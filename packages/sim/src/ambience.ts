@@ -279,7 +279,7 @@ export interface AmbienceStrike {
   /** Seconds from its beginning until the last of its glow is gone. */
   readonly lastsS: number;
 }
-/** How long the flash of a strike is seen; its glow stays in the fog after it. */
+/** Base flash duration. Late returns can extend it, and the glow lingers. */
 export const STRIKE_S = 0.9;
 /** Of the time from one near strike to the next: how much a strike may come later than its turn. With 22 s
  * there are 14 to 30 s between two. */
@@ -304,7 +304,7 @@ export interface StrikeBranch {
   readonly endS: number;
 }
 const BRANCHES = 8;
-/** The arms of a strike, equal for everybody: the picture and the sound of it both read them. */
+/** The arms of a strike use the same geometry for every viewer. */
 export function strikeBranches(seed: number): StrikeBranch[] {
   const reached = (at: number) =>
     Math.max(0, ((Math.min(1, at) + 1) / 2 - RUN_FROM) * RUN_S);
@@ -336,19 +336,52 @@ export function strikeBend(turns: readonly number[], along: number) {
   return turns[i]! + (turns[i + 1]! - turns[i]!) * f * f * (3 - 2 * f);
 }
 /** The flashes of a strike: when each begins, how bright it is, and how fast it fades. */
-export const strikePeaks = (seed: number) =>
+const impactPeaks = (seed: number) =>
   [
     { atS: 0, level: 1, fallS: 0.07 },
     { atS: 0.14 + (seed % 97) / 900, level: 0.62, fallS: 0.16 },
   ] as const;
+/** One clock for the light and the sound of an atmospheric discharge.
+ * Values are [seconds from the first flash, strength]. In each group, any
+ * four successive peaks span more than a second. */
+const discharges = [
+  [[0, 1]],
+  [
+    [0, 1],
+    [0.37, 0.78],
+  ],
+  [
+    [0, 0.55],
+    [0.21, 0.74],
+    [0.57, 1],
+  ],
+  [
+    [0, 1],
+    [0.39, 0.64],
+    [1.24, 0.81],
+    [1.56, 0.53],
+  ],
+  [
+    [0, 0.44],
+    [0.16, 0.55],
+    [0.61, 1],
+  ],
+] as const;
+export function strikePeaks(seed: number) {
+  return discharges[Math.max(0, (seed % 10) - 5)].map(([atS, level]) => ({
+    atS,
+    level,
+    fallS: 0.12,
+  }));
+}
 const hash = (n: number, salt: number) => {
   let h = Math.imul(n ^ (salt * 0x9e3779b1), 0x85ebca6b);
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 /** The strike of this moment, if there is one. `clockS` is the time of day, equal for everybody. Strikes close
- * by come `perMinute` times, and half way between two of them there is one far away. Each has two peaks and
- * the next is seconds later: never three flashes in a second. */
+ * by come `perMinute` times, and half way between two of them there is one far away. Each group permits
+ * at most three strong flashes per second. */
 export function strikeAt(
   storm: Pick<AmbienceStorm, "perMinute">,
   clockS: number,
@@ -365,8 +398,7 @@ export function strikeAt(
   for (let n = 2 * k + 1; n >= 2 * k - 1; n--) {
     const age = clockS - begins(n);
     if (age < 0) continue;
-    // It glows as long as its thunder echoes (`storm-sounds.ts`: 11 s close by; a deep one is heard 3 to 6 s
-    // after its light and rolls longer), and never into the next strike.
+    // The glow ends before the next strike. Sound may linger across several glows.
     const near = n % 2 === 0,
       deep = !near && hash(n, 3) < 0.6,
       lastsS = Math.min(
@@ -381,7 +413,7 @@ export function strikeAt(
   }
   return undefined;
 }
-/** How bright a strike is, 0 to 1: a flash and a weaker second one. With `calm` it only swells and fades, much
+/** How bright a strike is, 0 to 1: the peaks share one discharge. With `calm` it only swells and fades, much
  * weaker, for players who want fewer flashes. A deep one always only swells and sinks. */
 export function strikeLight(
   {
@@ -389,8 +421,9 @@ export function strikeLight(
     seed,
     deep,
     lastsS,
+    n,
   }: Pick<AmbienceStrike, "age" | "seed"> &
-    Partial<Pick<AmbienceStrike, "deep" | "lastsS">>,
+    Partial<Pick<AmbienceStrike, "deep" | "lastsS" | "n">>,
   calm = false,
 ) {
   if (deep) {
@@ -406,10 +439,16 @@ export function strikeLight(
       out
     );
   }
-  if (age < 0 || age > STRIKE_S) return 0;
-  const end = Math.min(1, (STRIKE_S - age) / 0.2);
+  if (age < 0 || age > 2) return 0;
+  // Ship impacts use their own leader and short two-peak flash.
+  const peaks = n === undefined ? impactPeaks(seed) : strikePeaks(seed);
+  const duration = calm
+    ? STRIKE_S
+    : Math.max(STRIKE_S, peaks[peaks.length - 1].atS + 0.4);
+  if (age > duration) return 0;
+  const end = Math.min(1, (duration - age) / 0.2);
   if (calm) return 0.28 * Math.sin((Math.PI * age) / STRIKE_S) ** 2;
-  const lit = strikePeaks(seed).map(({ atS, level, fallS }) =>
+  const lit = peaks.map(({ atS, level, fallS }) =>
     age < atS
       ? 0
       : level *

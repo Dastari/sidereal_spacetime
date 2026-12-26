@@ -4,65 +4,93 @@ import { it, expect, vi } from "vitest";
 import { sampleBank } from "./sample-bank";
 import {
   createLightning,
+  createThunderPicker,
+  crackBias,
   lightningUrl,
   layout,
-  speakerLevels,
+  thunderTakes,
   type ThunderPart,
 } from "./lightning-sound";
-it("uses a real centre, rears and sides and sends only filtered bass to the sub", () => {
+
+it("balances the initial crack by less than 6 dB and leaves the rest of each stereo take alone", () => {
   expect(layout("automatic", 8)).toBe(8);
+  expect(layout("surround", 6)).toBe(6);
   expect(layout("surround", 2)).toBe("speakers");
   expect(layout("headphones", 6)).toBe("headphones");
-  expect(layout("speakers", 8)).toBe("speakers");
-  for (const count of [6, 8] as const) {
-    for (let d = -180; d <= 180; d++) {
-      const g = speakerLevels((d * Math.PI) / 180, count);
-      expect(g[3]).toBe(0);
-      expect(g.reduce((s, v) => s + v * v, 0)).toBeCloseTo(1);
-    }
-    expect(speakerLevels(0, count)[2]).toBeCloseTo(1);
-    expect(speakerLevels(Math.PI, count)[4]).toBeCloseTo(Math.SQRT1_2);
+  for (const angle of [-Math.PI / 2, Math.PI / 2]) {
+    const b = crackBias("near", angle, 0.2);
+    expect(Math.sign(b)).toBe(Math.sign(angle));
+    expect(Math.abs(20 * Math.log10((1 + b) / (1 - b)))).toBeLessThan(6);
+    expect(crackBias("far", angle, 0)).toBe(0);
+    expect(crackBias("near", angle, 0.8)).toBe(0);
   }
-  expect(speakerLevels(-Math.PI / 2, 8)[6]).toBeCloseTo(1);
-  expect(speakerLevels(Math.PI / 2, 8)[7]).toBeCloseTo(1);
-});
-it("pins all five cuts of each independently timed layer, including the long return", () => {
-  const site = new URL("../../../apps/client/public/", import.meta.url);
-  const total = { opus: 0, mp3: 0 };
-  for (const key of ["crack", "fork", "rip", "body", "swell"] as const) {
-    const url = new URL(lightningUrl(key).slice(1), site);
-    const rows = JSON.parse(readFileSync(new URL("bank.json", url), "utf8"));
-    expect(rows[key].count).toBe(5);
-    if (key === "body" || key === "swell")
-      expect(rows[key].frames).toBe((key === "body" ? 4.75 : 5.46) * 48000);
-    for (const ext of ["opus", "mp3"] as const) {
-      const b = readFileSync(new URL(key + "." + ext, url));
-      expect(createHash("sha256").update(b).digest("hex")).toBe(
-        rows[key][ext].sha256,
-      );
-      total[ext] += b.length;
-    }
-  }
-  // Five 4.75 + 5.46 s pairs replace five 9.6 s rolls. Echoes reuse crack and fork.
-  expect(total.opus).toBeLessThanOrEqual(685280);
-  expect(total.mp3).toBeLessThanOrEqual(689620);
 });
 
-it("carries a delayed return into the helm and retires only the oldest sounding strike", () => {
+it("excludes the previous three takes independently for every range and sprite", () => {
+  const pick = createThunderPicker();
+  for (const key of ["near", "group", "far", "return", "static"] as const) {
+    const recent: number[] = [];
+    for (let i = 0; i < 50; i++) {
+      const take = pick(key);
+      expect(take).toBeGreaterThan(0);
+      expect(take).toBeLessThanOrEqual(thunderTakes[key]);
+      expect(recent.slice(-3)).not.toContain(take);
+      recent.push(take);
+    }
+  }
+});
+it("pins both codecs for ten full discharges, five rolls and two small sprites", () => {
+  const site = new URL("../../../apps/client/public/", import.meta.url);
+  const total = { opus: 0, mp3: 0 };
+  const names = new Set<string>();
+  expect(thunderTakes).toEqual({
+    near: 6,
+    group: 4,
+    far: 5,
+    return: 6,
+    static: 4,
+  });
+  for (const key of ["near", "group", "far", "return", "static"] as const) {
+    const sprite = key === "static" || key === "return";
+    for (let take = 1; take <= (sprite ? 1 : thunderTakes[key]); take++) {
+      const url = new URL(lightningUrl(key, take).slice(1), site);
+      const rows = JSON.parse(readFileSync(new URL("bank.json", url), "utf8"));
+      const name = sprite ? key : key + "-" + take;
+      const row = rows[name];
+      expect(row).toMatchObject({
+        count: sprite ? thunderTakes[key] : 1,
+        channels: 2,
+      });
+      if (!sprite) expect(row.frames / 48000).toBeGreaterThanOrEqual(10);
+      for (const ext of ["opus", "mp3"] as const) {
+        const b = readFileSync(new URL(name + "." + ext, url));
+        const digest = createHash("sha256").update(b).digest("hex");
+        expect(digest).toBe(row[ext].sha256);
+        names.add(digest);
+        total[ext] += b.length;
+      }
+    }
+  }
+  expect(names.size).toBe(34);
+  // Continuous stereo takes replace five mono layers. Middle and hull reuse them.
+  expect(total.opus).toBeLessThanOrEqual(2115929);
+  expect(total.mp3).toBeLessThanOrEqual(2792500);
+});
+it("warms on entry, never repeats a take, keeps the clock through the hull and fades the oldest when a fourth starts", () => {
   const param = () => ({
     value: 0,
     setTargetAtTime: vi.fn(),
     setValueAtTime: vi.fn(),
+    cancelScheduledValues: vi.fn(),
     linearRampToValueAtTime: vi.fn(),
   });
   const node = () => ({
     connect: (out: AudioNode) => out,
     disconnect: vi.fn(),
     gain: param(),
+    playbackRate: param(),
     frequency: param(),
     Q: param(),
-    pan: param(),
-    playbackRate: param(),
     stop: vi.fn(),
     start: vi.fn(),
   });
@@ -70,53 +98,62 @@ it("carries a delayed return into the helm and retires only the oldest sounding 
     currentTime: 0,
     createGain: node,
     createBiquadFilter: vi.fn(node),
-    createStereoPanner: vi.fn(node),
+    createChannelMerger: node,
+    createChannelSplitter: node,
     createBufferSource: vi.fn(node),
   };
   const context = ctx as unknown as BaseAudioContext;
   const bank = sampleBank(context);
-  vi.spyOn(bank, "preload").mockResolvedValue();
+  const preload = vi.spyOn(bank, "preload").mockResolvedValue();
   vi.spyOn(bank, "get").mockImplementation((url) =>
-    url.includes("body") ? ({ duration: 5 * 4.75 } as AudioBuffer) : undefined,
+    url.includes("near")
+      ? ({ duration: 17, url } as unknown as AudioBuffer)
+      : undefined,
   );
   const out = node() as unknown as AudioNode;
   const storm = createLightning(context, out, out);
-  const body: ThunderPart = {
-    key: "body",
+  const bolt: ThunderPart = {
+    key: "near",
     angle: 1,
-    elevation: 0,
-    rate: 1,
     delay: 1,
-    echo: false,
     level: 1,
-    cutoff: 480,
-    hull: { level: 1.1, cutoff: 177 },
+    cutoff: 10500,
   };
   const frame = {
-    parts: [body],
+    parts: [bolt],
     strength: 1,
     alpha: 0,
     inside: false,
     busy: false,
   };
+  expect(preload).not.toHaveBeenCalled();
   storm.moment(frame);
+  expect(preload).toHaveBeenCalledTimes(6);
+  expect(ctx.createBufferSource).not.toHaveBeenCalled();
   ctx.currentTime = 1.3;
-  storm.moment({ ...frame, parts: [], alpha: 1, inside: true });
+  storm.moment({ ...frame, parts: [], inside: true });
   const first = ctx.createBufferSource.mock.results[0].value;
-  expect(first.start).toHaveBeenCalledWith(1.3, expect.any(Number), 4.45);
-  expect(ctx.createBiquadFilter.mock.results[0].value.frequency.value).toBe(
-    177,
+  expect(first.start.mock.calls[0][1]).toBeCloseTo(
+    0.3 * first.playbackRate.value + 0.05,
   );
-  expect(
-    ctx.createStereoPanner.mock.results[0].value.pan.setTargetAtTime,
-  ).toHaveBeenCalledWith(0, 1.3, 0.014);
-  for (const t of [2, 3]) {
+  expect(ctx.createBiquadFilter.mock.results[0].value.frequency.value).toBe(
+    2500,
+  );
+  for (const t of [2, 3, 4]) {
     ctx.currentTime = t;
-    storm.moment({ ...frame, parts: [{ ...body, delay: 0 }] });
-    expect(first.stop).toHaveBeenCalledTimes(t - 2);
+    storm.moment({ ...frame, parts: [{ ...bolt, delay: 0 }] });
   }
+  expect(
+    ctx.createBiquadFilter.mock.results[0].value.frequency.setTargetAtTime,
+  ).toHaveBeenCalledWith(10500, 2, 0.04);
+  expect(ctx.createBufferSource).toHaveBeenCalledTimes(4);
+  expect(first.stop).toHaveBeenCalledWith(6);
   expect(
     ctx.createBufferSource.mock.results[1].value.stop,
   ).not.toHaveBeenCalled();
+  const starts = ctx.createBufferSource.mock.results;
+
+  for (let j = 1; j < starts.length; j++)
+    expect(starts[j].value.buffer.url).not.toBe(starts[j - 1].value.buffer.url);
   storm.dispose();
 });
