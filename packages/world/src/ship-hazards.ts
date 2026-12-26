@@ -129,7 +129,7 @@ function maybeStrike(
         damage: strikes.damage,
       },
       ...{ startMicros: now, hitMicros: now + LEAD, localX, localY },
-      ...{ caught: !!rock, x: rock?.x ?? 0, y: rock?.y ?? 0, done: false },
+      ...{ caught: !!rock, x: rock?.x ?? 0, y: rock?.y ?? 0, result: "" },
     };
   if (last) db.shipLightning.shipId.update(row);
   else db.shipLightning.insert(row);
@@ -142,11 +142,11 @@ function hitShip(
   local: [number, number],
   damage: number,
   now: bigint,
-) {
+): "shield" | "hull" | "none" {
   const binding = shipPrefabBinding(ctx.db, shipId);
   // At a berth the station keeps it safe.
   if (!binding || isShipLost(ctx, shipId) || isShipClamped(ctx.db, shipId))
-    return;
+    return "none";
   const { physical } = resolveShipStrike(
     ctx,
     shipId,
@@ -155,7 +155,7 @@ function hitShip(
     "energy",
     "",
   );
-  if (physical <= 0) return;
+  if (physical <= 0) return "shield";
   const id = impactedMount(
       binding.doc,
       outsideObjects(binding),
@@ -167,7 +167,7 @@ function hitShip(
       mount &&
       prefabComponentDefinition(mount.component, binding.catalog.revision)
         ?.integrity.hp;
-  if (!id || !whole) return;
+  if (!id || !whole) return "none";
   const row = ctx.db.shipComponentDamage.id.find(`${shipId}|${id}`),
     maxHp = row?.maxHp ?? whole,
     hp = row?.hp ?? maxHp,
@@ -188,6 +188,7 @@ function hitShip(
   if (!old) ctx.db.shipDisruption.insert({ key, shipId, mountId, untilMicros });
   else if (old.untilMicros < untilMicros)
     ctx.db.shipDisruption.key.update({ ...old, untilMicros });
+  return "hull";
 }
 /** Every step, so that a strike hits when it is seen to. */
 function stepLightning(ctx: Context) {
@@ -195,12 +196,14 @@ function stepLightning(ctx: Context) {
     now = ctx.timestamp.microsSinceUnixEpoch;
   if (!db.shipLightning.count()) return;
   for (const row of [...db.shipLightning.iter()]) {
-    if (!row.done && row.hitMicros <= now) {
+    if (!row.result && row.hitMicros <= now) {
+      const { shipId, localX, localY, damage } = row,
+        result = row.caught
+          ? "rock"
+          : hitShip(ctx, shipId, [localX, localY], damage, now);
       // The very time of the hit on the shield: so a client knows that hit from a shot.
-      db.shipLightning.shipId.update({ ...row, hitMicros: now, done: true });
-      if (!row.caught)
-        hitShip(ctx, row.shipId, [row.localX, row.localY], row.damage, now);
-    } else if (row.done && row.hitMicros + REST <= now)
+      db.shipLightning.shipId.update({ ...row, hitMicros: now, result });
+    } else if (row.result && row.hitMicros + REST <= now)
       db.shipLightning.shipId.delete(row.shipId);
   }
 }
@@ -290,7 +293,7 @@ export function visibleShipLightning(ctx: ReadContext) {
   return visibleShipIds(ctx).flatMap((id) => {
     const row = ctx.db.shipLightning.shipId.find(id);
     if (!row) return [];
-    const { damage: _, done: __, ...seen } = row;
+    const { damage: _, ...seen } = row;
     return [seen];
   });
 }

@@ -613,15 +613,17 @@ const lift: KitPage = {
         },
         {
           label: "What a pilot is told of a place that harms ships",
-          height: 560,
+          height: 720,
           draw: (r) => {
             const now = performance.now();
             let { y } = r;
             for (const [stage, inS, failsInS] of [
               ["ahead", 20, 30],
+              ["ahead", 20, Infinity],
               ["holds", 8, 0],
               ["holds", 0, 0],
               ["fails", 0, 40],
+              ["fails", 0, 0],
               ["bare", 0, 0],
               ["parts", 0, 0],
               ["calm", 0, 0],

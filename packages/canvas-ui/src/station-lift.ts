@@ -190,7 +190,8 @@ export type StationWayNotice =
       /** ahead: it is still outside. Inside: how the shield stands against it; there is none and nothing
        * wears yet; the outside parts wear. calm: inside, and nothing harms but lightning. */
       stage: "ahead" | "holds" | "fails" | "bare" | "parts" | "calm";
-      /** Seconds until the shield is gone. Ahead: in the heart of it, at the least. */
+      /** Seconds until the first side of the shield is gone. Ahead: in the heart of it, at the least; Infinity
+       * when it stands there. */
       failsInS?: number;
       /** Lightning strikes ships there. */
       lightning?: boolean;
@@ -271,9 +272,11 @@ export function stationWayNotice(
           text:
             notice.failsInS === undefined
               ? "Lightning strikes ships there"
-              : fails > 0
-                ? `It wears your shield down. In its heart that holds ${time} or longer`
-                : "It wears ships down, and you have no shield. Turn away",
+              : fails === Infinity
+                ? "It wears shields down. Yours holds, also in its heart"
+                : fails > 0
+                  ? `It wears your shield down. In its heart that holds ${time} or longer`
+                  : "It wears ships down, and your shield is down. Turn away",
         };
       return {
         title: notice.title,
@@ -285,7 +288,9 @@ export function stationWayNotice(
               : notice.stage === "holds"
                 ? "Shield holds. A side that is hit does not recharge for 5 s"
                 : notice.stage === "fails"
-                  ? `Shield fails in ${time}. Fly out in time`
+                  ? fails > 0
+                    ? `Shield fails in ${time}. Fly out in time`
+                    : "One side of your shield is down. Fly out"
                   : notice.stage === "bare"
                     ? "You have no shield. Fly out"
                     : "No shield left, outside parts wear. Fly out",

@@ -453,6 +453,7 @@ import {
   hazardWarning,
   knownHazards,
   shieldNow,
+  shieldOfDocument,
   shipLightning,
 } from "./star-radiation";
 import { inventoryView, inventoryAppearance } from "./inventory";
@@ -1952,7 +1953,12 @@ export default function App({
             activeSpaceRegion?.zones,
           ),
           ship,
-          shieldNow(shieldRows),
+          shieldNow(
+            shieldRows,
+            constructionInstance?.id === actor.shipId
+              ? shieldOfDocument(constructionInstance.documentJson)
+              : undefined,
+          ),
         )
       : undefined;
   const outsideView = allowsOutsideView({ atHelm: seated });

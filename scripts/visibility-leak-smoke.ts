@@ -46,6 +46,7 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
     "hitMicros",
     "localX",
     "localY",
+    "result",
     "seed",
     "shipId",
     "startMicros",

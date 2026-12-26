@@ -133,7 +133,7 @@ async function main() {
       state.shipLightning = [
         {
           ...{ shipId: "own", seed, localX, localY, startMs: hitMs - 1500 },
-          ...{ hitMs, caught: false, x: 0, y: 0, hitMicros: 0n },
+          ...{ hitMs, caught: false, x: 0, y: 0, hitMicros: 0n, result: "" },
         },
       ];
       areas.show();

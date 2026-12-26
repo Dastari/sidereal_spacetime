@@ -16,13 +16,14 @@ const strike = {
   caught: t.bool(),
   x: t.f64(),
   y: t.f64(),
+  /** What it hit: "shield", "hull", "rock" or "none", and nothing before that. */
+  result: t.string(),
 };
 export const shipLightning = table(
   { name: "ship_lightning" },
   {
     ...strike,
     damage: t.f64(),
-    done: t.bool(),
   },
 );
 export const visibleShipLightningProjection = t.row(

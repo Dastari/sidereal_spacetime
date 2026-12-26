@@ -26,12 +26,15 @@ export interface ShipStrike {
   readonly caught: boolean;
   readonly x: number;
   readonly y: number;
+  /** What it hit: "shield", "hull", "rock" or "none", and nothing before that. The server says it. */
+  readonly result: string;
 }
 /** A strike of now, for its light and its sound. */
 export interface ShipStrikeNow {
   readonly shipId: string;
   readonly seed: number;
   readonly caught: boolean;
+  readonly result: string;
   /** Seconds until it hits; below 0 it has. */
   readonly inS: number;
   /** 0 to 1. The leader is weak and even. */
@@ -142,6 +145,7 @@ export function createAreaStrike(
       });
       return {
         ...{ shipId: s.shipId, seed: s.seed, caught: s.caught },
+        result: s.result,
         ...{ inS: now.inS, light: now.light, at, from },
       };
     },

@@ -72,6 +72,7 @@ import type { FurnishingOverride } from "@sidereal/content/wayfarer-furnishings"
 import { cabinLighting, type ParkedCabinLighting } from "./cabin-lighting";
 import { getAuthoredAssetLightSources } from "./authored-asset-lighting";
 import { createPbrLightBudget } from "./pbr-light-budget";
+import { LIGHTNING } from "@sidereal/sim/area-hazards";
 import {
   ambienceLooksIn,
   type AmbienceMusic,
@@ -710,6 +711,10 @@ export interface AreaMoment {
     readonly own: boolean;
     readonly caught: boolean;
     readonly inS: number;
+    /** "shield", "hull", "rock" or "none" once it has hit; the server says it. */
+    readonly result: string;
+    /** So long a part stands still that it hit on the bare hull. */
+    readonly tripS: number;
     readonly x: number;
     readonly y: number;
   };
@@ -3651,7 +3656,8 @@ async function buildWorld(
         shipStrike: area.shipStrike && {
           ...{ seed: area.shipStrike.seed, caught: area.shipStrike.caught },
           own: area.shipStrike.shipId === state.mountShipId,
-          inS: area.shipStrike.inS,
+          ...{ inS: area.shipStrike.inS, result: area.shipStrike.result },
+          tripS: LIGHTNING.tripS,
           x: displayed.x + area.shipStrike.at.x,
           y: displayed.y - area.shipStrike.at.z,
         },

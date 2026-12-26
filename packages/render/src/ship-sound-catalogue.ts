@@ -286,6 +286,9 @@ const periods: Partial<Record<ShipLoop, number>> = {
   "storm-bed": 24.0,
 };
 export const loopSeconds = (key: ShipLoop) => periods[key] ?? LOOP_SECONDS;
+/** Whether the bank has this loop. One with a length of its own is in `periods`. */
+export const hasLoop = (name: string): name is ShipLoop =>
+  Object.hasOwn(periods, name);
 export const equipmentSounds = new Set<string>([
   "come-round",
   "fade-out",
