@@ -213,7 +213,7 @@ import { PILOT_LAYOUT } from "@sidereal/content/pilot-layout";
 import type { InstalledPlacement } from "./installed-equipment";
 import { createObjectPresentation } from "./object-presentation";
 import { applyCutawayVisibility, prepareCutawayMeshes } from "./cutaway";
-import { createSeePlayer } from "./see-player";
+import { bodyInPicture, createSeePlayer } from "./see-player";
 import {
   createFlightEffects,
   type FlightEffectActuator,
@@ -3470,10 +3470,12 @@ async function buildWorld(
     // What hides the body opens up around it, once the camera stands still.
     if (
       seePlayer.update(
-        vesselPresented &&
-          (state.interior || eva) &&
-          !focusedBodyId &&
-          !freePose
+        bodyInPicture({
+          eva: !!eva,
+          interior: state.interior,
+          roomsPresented: vesselPresented,
+          away: !!focusedBodyId || !!freePose,
+        })
           ? avatar.getAbsolutePosition()
           : undefined,
         camera.globalPosition,
@@ -5296,6 +5298,10 @@ async function buildWorld(
      * back to their work. */
     holdPerson(...hold: Parameters<StationVessel["holdPerson"]>) {
       stationVessel?.holdPerson(...hold);
+    },
+    /** Lets somebody on the station say a line of a talk that the server runs. */
+    tellPerson(next?: Parameters<StationVessel["tellPerson"]>[0]) {
+      stationVessel?.tellPerson(next);
     },
     /** What people on the station say now: where above their heads on the
      * canvas, in CSS pixels. */

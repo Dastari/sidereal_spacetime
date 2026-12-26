@@ -213,6 +213,26 @@ function linesTo(deck: CompiledStationDeck, cell: CellSight, portal: Portal) {
   return lines;
 }
 
+/** Rooms from which one hears what is said in this one: its own space, and those
+ * behind an open door, an arch or a counter. Glass and shut doors keep it in. */
+export function stationRoomsInEarshot(
+  deck: CompiledStationDeck,
+  roomId: string,
+  openDoors: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const own = sightOf(deck).spaces.get(roomId) ?? [roomId];
+  return new Set([
+    ...own,
+    ...deck.openings
+      .filter(
+        ({ id, kind, rooms }) =>
+          (stationOpeningAlwaysOpen(kind) || openDoors.has(id)) &&
+          rooms.some((room) => own.includes(room)),
+      )
+      .flatMap(({ rooms }) => rooms.filter(Boolean)),
+  ]);
+}
+
 /** A space further on stays shown while a line of sight is this near, so that
  * small steps never switch it. */
 export const STATION_KEEP_SIGHT_M = 2;

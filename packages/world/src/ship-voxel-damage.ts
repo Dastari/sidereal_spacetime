@@ -42,11 +42,14 @@ import {
   shipVoxelDamageId,
   voxelCellKey,
   voxelRepairDistanceM,
+  voxelToMetresCenter,
+  type VoxelCoord,
   type VoxelDamageCell,
   type VoxelImpact,
 } from "@sidereal/sim/ship-voxel-damage";
 import { shipMotionOf } from "./ship-motion";
 import { noteShipWounds } from "./ship-wounds";
+import { guestSight } from "./visitor-ship";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -91,12 +94,16 @@ function authorizedVoxelShipIds(ctx: ReadContext): Set<string> {
   return shipIds;
 }
 
-/** Filtered public view: damaged voxel cells ONLY for ships the actor owns or currently occupies. */
+/** Filtered public view: every damaged cell for the owner and the crew. A guest reads the cells on the
+ * outside and in the rooms in sight, and nothing once they may not be aboard (#1786). Floor and roof
+ * of a room count as that room. */
 export function ownShipVoxelDamage(ctx: ReadContext) {
   const shipIds = authorizedVoxelShipIds(ctx);
   const rows = [];
   for (const shipId of shipIds) {
+    const hidden = hiddenFromGuest(ctx, shipId);
     for (const r of ctx.db.shipVoxelDamage.by_ship.filter(shipId)) {
+      if (hidden?.(r)) continue;
       rows.push({
         id: r.id,
         shipId: r.shipId,
@@ -110,6 +117,30 @@ export function ownShipVoxelDamage(ctx: ReadContext) {
     }
   }
   return rows;
+}
+
+/** Undefined for the owner and the crew. */
+function hiddenFromGuest(ctx: ReadContext, shipId: string) {
+  const guest = guestSight(ctx, shipId);
+  if (!guest) return undefined;
+  const decks = new Map(
+      [...(ctx.db.constructionDeck?.by_instance.filter(shipId) ?? [])].map(
+        (deck) => [deck.sourceDeckId, deck],
+      ),
+    ),
+    // The cells of a hole lie above each other.
+    known = new Map<string, boolean>();
+  return ({ deckIndex, vx, vy, vz }: VoxelCoord) => {
+    const column = `${deckIndex}:${vx}:${vy}`;
+    let hidden = known.get(column);
+    if (hidden === undefined) {
+      const [x, y] = voxelToMetresCenter({ vx, vy, vz });
+      hidden =
+        guest.room(x, y, decks.get(`deck-${deckIndex}`) ?? null) === false;
+      known.set(column, hidden);
+    }
+    return hidden;
+  };
 }
 
 export interface AppliedVoxelDamage {
