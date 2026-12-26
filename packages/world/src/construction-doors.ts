@@ -32,13 +32,11 @@ import {
   ownNativeAirlocks,
 } from "./construction-airlock";
 import { compilePublishedNativeExternalAirlock } from "@sidereal/sim/construction-airlock-published";
-import { nativeStairRoomCollision } from "@sidereal/sim/construction-stairs-document";
 import {
   validateNativePressureRoomDocument,
   nativePressureRoomCollision,
 } from "@sidereal/sim/construction-pressure-document";
 import { pinnedFamilyCollision } from "@sidereal/sim/construction-boundary-family";
-import { nativeTraversalRoomCollision } from "@sidereal/sim/construction-traversal-document";
 import { prefabConstructionObstacles } from "@sidereal/sim/prefab-deck-objects";
 import {
   SenderError,
@@ -330,15 +328,11 @@ export function constructionCollision(
             safePrefabObstacles(document, furnishing.overrides, deckId)
           : document.boundaryKit?.id === CONSTRUCTION_INSET_VISUAL_PIN.id
             ? planPinnedInsetBoundaries(document, deckId).obstacles
-            : document.stairRoom
-              ? nativeStairRoomCollision(document, deckId)
-              : document.traversalRoom
-                ? nativeTraversalRoomCollision(document, deckId)
-                : document.pressureRoom
-                  ? nativePressureRoomCollision(document, deckId)
-                  : document.boundaryKit?.revision === "r004"
-                    ? pinnedFamilyCollision(document.layout, deckId)
-                    : [],
+            : document.pressureRoom
+              ? nativePressureRoomCollision(document, deckId)
+              : document.boundaryKit?.revision === "r004"
+                ? pinnedFamilyCollision(document.layout, deckId)
+                : [],
     });
     cached = {
       source: instance.documentJson,

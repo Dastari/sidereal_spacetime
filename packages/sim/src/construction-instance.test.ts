@@ -28,7 +28,7 @@ test('two spawns allocate disjoint IDs while sharing only immutable native asset
   expect(a.document.layout.id).toBe(a.instanceId);
   expect(a.blueprintSha256).toBe(compiled.sha256);
   expect(a.blueprintRevisionId).toBe('blueprint-revision-7');
-  expect(a.mappings.traversalLinks).toEqual([]); expect(a.mappings.cargoGrids).toEqual([]);
+  expect(a.mappings.cargoGrids).toEqual([]);
   expect(() => readConstructionDraft(JSON.stringify(a.document))).not.toThrow();
   expect(compileConstruction(JSON.stringify(a.document)).readiness).toEqual(a.readiness);
 });

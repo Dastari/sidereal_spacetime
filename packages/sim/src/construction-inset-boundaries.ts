@@ -39,11 +39,7 @@ export function planPinnedInsetBoundaries(
     "exact visual kit pin required",
   );
   requireMatch(
-    !document.roofKit &&
-      !document.stairRoom &&
-      !document.traversalRoom &&
-      !document.airlockRoom &&
-      !document.pressureRoom,
+    !document.roofKit && !document.airlockRoom && !document.pressureRoom,
     "mixed legacy/physical adapters unsupported",
   );
   const doc = document.layout,
