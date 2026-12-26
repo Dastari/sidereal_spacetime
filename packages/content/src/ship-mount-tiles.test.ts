@@ -13,6 +13,7 @@ import {
   type ShipPrefabDocumentV1,
 } from "./ship-prefab";
 import { defaultPrefabComponentCatalog } from "./ship-prefab-catalog";
+import { isShipLamp } from "./ship-lamps";
 import {
   arcAllows,
   mountTileAccepts,
@@ -98,7 +99,7 @@ describe("mount rules in prefab documents", () => {
         const spec = catalog.get(m.component)!;
         if (spec.category === "weapon" || spec.category === "sensor")
           expect(m.tile, `${p.id}/${m.id}`).toBeDefined();
-        if (m.attach === "face" && !p.authoredGameplay)
+        if (m.attach === "face" && !p.authoredGameplay && !isShipLamp(spec.id))
           expect(spec.category, `${p.id}/${m.id}`).toBe("propulsion");
       }
       // Strict parse (the construction admission path) round-trips.

@@ -772,7 +772,9 @@ export function createQuestLog(
       blocked = !view.connected;
     detail.draw(
       { x: r.x, y: r.y, w: r.w, h: r.h - (keys.length ? h + 12 : 0) },
-      (v) => ({ h: drawAbout(ui, { ...v, w: v.w - 6 }, item) - v.y }),
+      (v) => ({
+        h: drawAbout(ui, { x: v.x, y: v.y, w: v.w - 6, h: 0 }, item) - v.y,
+      }),
     );
     const gap = 10,
       bw = (r.w - gap * 2) / 3;

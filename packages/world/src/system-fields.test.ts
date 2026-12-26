@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
 import {
+  DARK_FIELD,
+  DARK_FIELD_AREA,
   KEYSTONE_DEEP_FIELD,
   KEYSTONE_FIELD,
   KEYSTONE_ICE_FIELD,
@@ -250,6 +252,28 @@ test(
     undo(false, 2n);
     expect(map().revision).toBe(2n);
     expect(apply(false, 2n)).toMatchObject({ changed: true, revision: "3" });
+
+    // The dark field is placed only by its own word, and one step takes its rocks and its area off.
+    const zones = () =>
+      (JSON.parse(map().documentJson) as SystemMapDocument).zones ?? [];
+    expect(names()).not.toContain(DARK_FIELD.name);
+    const before = map().documentJson,
+      dark = (dryRun: boolean, expectedRevision = 0n) =>
+        operator((ctx) =>
+          worldModule.operatorRemoveSystemField(ctx, {
+            ...{ operationId: `undo-dark-${++n}`, system: "dark-field" },
+            ...{ fieldId: "dark-field", dryRun, expectedRevision },
+          }),
+        );
+    expect(apply(false, 3n, "dark-field")).toMatchObject({ changed: true });
+    expect(names()).toContain(DARK_FIELD.name);
+    expect(zones().find(({ id }) => id === DARK_FIELD_AREA.id)).toMatchObject({
+      ...{ x: station.x + DARK_FIELD_AREA.x, y: station.y + DARK_FIELD_AREA.y },
+      ambience: { look: "dark-field" },
+    });
+    expect(apply(false, 4n)).toMatchObject({ changed: false });
+    dark(false, 4n);
+    expect(map().documentJson).toBe(before);
 
     // Everybody has it on the chart, without what is in it, and Keystone is not inside.
     const [scape] = [

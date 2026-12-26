@@ -567,6 +567,8 @@ export const CharacterQuest = __t.object("CharacterQuest", {
   finishedMs: __t.f64(),
   endsMicros: __t.u64(),
   failed: __t.string(),
+  lostMs: __t.f64(),
+  givenUp: __t.bool(),
 });
 export type CharacterQuest = __Infer<typeof CharacterQuest>;
 
@@ -3387,6 +3389,25 @@ export const OwnQuest = __t.object("OwnQuest", {
 });
 export type OwnQuest = __Infer<typeof OwnQuest>;
 
+export const OwnQuestPast = __t.object("OwnQuestPast", {});
+export type OwnQuestPast = __Infer<typeof OwnQuestPast>;
+
+export const OwnQuestPastRow = __t.object("OwnQuestPastRow", {
+  questId: __t.string(),
+  name: __t.string(),
+  summary: __t.string(),
+  giver: __t.string(),
+  level: __t.u32(),
+  get reward() {
+    return QuestRewardRow;
+  },
+  state: __t.string(),
+  endedMicros: __t.u64(),
+  times: __t.u32(),
+  againMicros: __t.u64(),
+});
+export type OwnQuestPastRow = __Infer<typeof OwnQuestPastRow>;
+
 export const OwnQuests = __t.object("OwnQuests", {});
 export type OwnQuests = __Infer<typeof OwnQuests>;
 
@@ -3552,6 +3573,16 @@ export type OwnShipPowerDevices = __Infer<typeof OwnShipPowerDevices>;
 
 export const OwnShipPropellant = __t.object("OwnShipPropellant", {});
 export type OwnShipPropellant = __Infer<typeof OwnShipPropellant>;
+
+export const OwnShipRadiation = __t.object("OwnShipRadiation", {});
+export type OwnShipRadiation = __Infer<typeof OwnShipRadiation>;
+
+export const OwnShipRadiationProjection = __t.object("OwnShipRadiationProjection", {
+  starId: __t.string(),
+  shipId: __t.string(),
+  harmMicros: __t.u64(),
+});
+export type OwnShipRadiationProjection = __Infer<typeof OwnShipRadiationProjection>;
 
 export const OwnShipRearm = __t.object("OwnShipRearm", {});
 export type OwnShipRearm = __Infer<typeof OwnShipRearm>;
@@ -4980,6 +5011,15 @@ export const ShipJumpDriveStatus = __t.object("ShipJumpDriveStatus", {
 });
 export type ShipJumpDriveStatus = __Infer<typeof ShipJumpDriveStatus>;
 
+export const ShipLamps = __t.object("ShipLamps", {
+  shipId: __t.string(),
+  front: __t.bool(),
+  spot: __t.bool(),
+  heading: __t.f32(),
+  out: __t.string(),
+});
+export type ShipLamps = __Infer<typeof ShipLamps>;
+
 export const ShipLoadedTubes = __t.object("ShipLoadedTubes", {
   key: __t.string(),
   shipId: __t.string(),
@@ -5409,6 +5449,13 @@ export const ShipPropellantStatus = __t.object("ShipPropellantStatus", {
   capacityL: __t.f64(),
 });
 export type ShipPropellantStatus = __Infer<typeof ShipPropellantStatus>;
+
+export const ShipRadiation = __t.object("ShipRadiation", {
+  shipId: __t.string(),
+  starId: __t.string(),
+  toldMicros: __t.u64(),
+});
+export type ShipRadiation = __Infer<typeof ShipRadiation>;
 
 export const ShipRailCharge = __t.object("ShipRailCharge", {
   key: __t.string(),
@@ -7716,6 +7763,18 @@ export type VisibleShipExhaust = __Infer<typeof VisibleShipExhaust>;
 
 export const VisibleShipJumpDrives = __t.object("VisibleShipJumpDrives", {});
 export type VisibleShipJumpDrives = __Infer<typeof VisibleShipJumpDrives>;
+
+export const VisibleShipLamps = __t.object("VisibleShipLamps", {});
+export type VisibleShipLamps = __Infer<typeof VisibleShipLamps>;
+
+export const VisibleShipLampsRow = __t.object("VisibleShipLampsRow", {
+  shipId: __t.string(),
+  front: __t.bool(),
+  spot: __t.bool(),
+  heading: __t.f32(),
+  out: __t.string(),
+});
+export type VisibleShipLampsRow = __Infer<typeof VisibleShipLampsRow>;
 
 export const VisibleShipLogic = __t.object("VisibleShipLogic", {});
 export type VisibleShipLogic = __Infer<typeof VisibleShipLogic>;

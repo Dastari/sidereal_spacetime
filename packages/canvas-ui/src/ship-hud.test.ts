@@ -621,3 +621,15 @@ test("takes gun keys at the helm for the ship, but not from a filled slot or a r
   expect(asksForGuns({ raise: true }, bar, true)).toBe(false);
   expect(asksForGuns({}, bar, false)).toBe(false);
 });
+
+test("only a ship with lamps shows their switches, and each turns its own kind", () => {
+  const lamps = vi.fn();
+  expect(paint(ship, { lamps }).hit("lamp-front")).toBeUndefined();
+  const { hit } = paint(
+    { ...ship, lamps: { front: true, spot: false } },
+    { lamps },
+  );
+  hit("lamp-front").action?.();
+  hit("lamp-spot").action?.();
+  expect(lamps.mock.calls).toEqual([["front"], ["spot"]]);
+});
