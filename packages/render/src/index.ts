@@ -2468,9 +2468,11 @@ async function buildWorld(
       ? orbitalDeckFrame(constructionFrame.halfExtent, deckAspect()).overview
       : Math.max(3, Math.min(12, constructionFrame.halfExtent * 1.5))
     : 12;
-  const initialFlightZoom = constructionFrame
-    ? Math.max(4, constructionFrame.halfExtent * 1.5)
-    : 55;
+  // The same for a ship that was there at once and for one that came later: a pilot looks ahead.
+  const initialFlightZoom = Math.max(
+    55,
+    (constructionFrame?.halfExtent ?? 0) * 1.5,
+  );
   const firstOrbit = () =>
     firstDeckOrbit(!!stationVessel, state.heading, state.berthHeading);
   let blend = 0,
