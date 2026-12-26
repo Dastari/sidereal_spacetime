@@ -71,8 +71,10 @@ test("remaining heat belongs to one nozzle, and losing the instruments clears th
       mesh.metadata = metadata;
       return mesh;
     };
-    const hot = lamp("emit_a", { driveSource: "mount-a" }),
-      cold = lamp("emit_a", { driveSource: "mount-b" }),
+    const hot = lamp("emit_a@high", { driveSource: "mount-a" }),
+      marker = lamp("emit_a", { driveSource: "mount-a" }),
+      glass = lamp("emit_b", { instrumentLamp: "mount:tank" }),
+      cold = lamp("emit_a@high", { driveSource: "mount-b" }),
       trace = lamp("trace.1", { instrumentLamp: "mount:tank" });
     controls.thrustByMount = new Map();
     controls.generating = false;
@@ -80,19 +82,30 @@ test("remaining heat belongs to one nozzle, and losing the instruments clears th
       ["mount:a", { heat: 1 }],
       ["mount:tank", { load: 0.5 }],
     ]);
-    const step = machineryMotion([hot, cold, trace], controls)!;
+    controls.charge = new Map([
+      ["mount:tank", { level: 0.5, charging: false }],
+    ]);
+    const step = machineryMotion([hot, cold, marker, trace, glass], controls)!;
     const glow = (mesh: typeof hot) =>
       (mesh.material as PBRMaterial).emissiveIntensity;
     step(0.05);
     expect(glow(hot)).toBeGreaterThan(0);
     expect(glow(cold)).toBe(0);
+    expect(glow(marker)).toBe(0);
+    const half = glow(glass);
+    expect(half).toBeGreaterThan(0);
+    controls.charge = new Map([["mount:tank", { level: 1, charging: false }]]);
+    step(0.05);
+    expect(glow(glass)).toBeGreaterThan(half);
     expect(glow(trace)).toBeGreaterThan(0);
     controls.damage = new Map([["mount:a", 1]]);
     step(0.05);
     expect(glow(hot)).toBe(0);
+    controls.charge = undefined;
     controls.instruments = undefined;
     step(0.05);
     expect(glow(trace)).toBe(0);
+    expect(glow(glass)).toBe(0);
   } finally {
     engine.dispose();
   }

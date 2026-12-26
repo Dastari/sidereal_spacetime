@@ -35,6 +35,7 @@ export class MachineState {
   open = 0;
   charge?: StoreCharge;
   signals?: MachineSignals;
+  measuredLoad = false;
   private repair = 0;
 
   advance(
@@ -47,6 +48,7 @@ export class MachineState {
   ) {
     const key = mount ?? "";
     const instrument = controls.instruments?.get(key);
+    this.measuredLoad = instrument?.load !== undefined;
     const signals = (this.signals = controls.machines?.get(key));
     this.charge = controls.charge?.get(key);
     const fault = controls.mountFaults?.get(key);

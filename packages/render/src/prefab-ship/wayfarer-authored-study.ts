@@ -872,7 +872,10 @@ export async function loadAuthoredStudy(
             /^module\.(fuel-tank|life-support|air-filter|oxygen-tank)\./.test(
               piece.id,
             ) &&
-            /^(trace\.|emit_[ag])/.test(original.name);
+            (/^(trace\.|emit_[ag])/.test(original.name) ||
+              // The original fuel tank has a single sight glass instead of bars.
+              (piece.id.startsWith("module.fuel-tank.") &&
+                original.name === "emit_b"));
           const shieldLamp =
             fitted && shieldPart(piece.id) && /^emit_[ab]/.test(original.name);
           const ownLamp =
