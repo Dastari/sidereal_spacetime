@@ -59,6 +59,7 @@ function checkedCopy(
   const { instance, catalog, catalogPin: pin } = berthed;
   if (instance.revision !== expectedInstanceRevision)
     throw new SenderError("Your ship has changed since. Open it again");
+  if (commandsJson === "[]") return { ship: berthed.design, pin, catalog };
   const request = JSON.stringify([
     shipId,
     String(expectedInstanceRevision),

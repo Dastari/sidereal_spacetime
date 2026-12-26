@@ -39,6 +39,7 @@ import type { VesselPiece } from "@sidereal/sim/vessel-edit";
 import type { VesselPlan } from "@sidereal/sim/vessel-plan";
 import type { FlightKey } from "../developer/flight";
 import { createDesignLines, unjoined } from "../developer/vessel-lines";
+import type { TrialHelm } from "./trial";
 import { createBuilderCamera } from "./camera";
 import {
   isHullTool,
@@ -94,6 +95,8 @@ export interface ShipBenchHost {
   /** The ground the design has to stay on. Left out: no border is drawn. */
   readonly border?: (ship: ShipPrefabDocumentV1) => VesselPlan;
   /** What is to be paid, with the button for it. Left out: no money is shown. */
+  readonly flight?: () => TrialHelm | undefined;
+  readonly tryDraft?: () => ShipDesignerProps["tryDraft"];
   readonly order?: () => NonNullable<ShipDesignerProps["order"]>;
   /** Optional notice in the ship panel (e.g. a newer design version, #1065). */
   readonly notice?: () => ShipDesignerProps["notice"];
@@ -202,6 +205,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
   ui.reducedMotion = still;
   ui.padPoints = () => true;
   ui.padEdits = true;
+  const flight = () => host.flight?.();
   const { renderer } = host,
     screen = createShipDesigner(ui),
     leaving = createAlertDialog(ui, "designer-leave-ask"),
@@ -281,7 +285,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       frame = planFrame(base, ship.pose);
       shown = "";
     }
-    if (closed || !host.built()) return;
+    if (closed || flight() || !host.built()) return;
     const next = looseShow(design, true, base),
       key = JSON.stringify([
         next.pieces.map(({ piece, tint }) => [
@@ -421,6 +425,8 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     return slow ? [slow] : quick;
   };
   ui.draw = () => {
+    const helm = flight();
+    if (helm) return helm.draw();
     screen.draw({
       ...{ title: host.title, shipName: ship.name, place: host.place() },
       undo: locked() ? undefined : step(design.undoLabel, design.undo),
@@ -471,6 +477,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       problems: problems(),
       notice: darkMachine() ?? host.notice?.(),
       checklist: host.checklist?.(),
+      tryDraft: host.tryDraft?.(),
       order: host.order?.(),
       camera: {
         nearer: () => camera.zoom(0.75),
@@ -505,6 +512,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     toasts.draw({ ...world, h: world.h - 90 });
   };
   ui.escape = () => {
+    if (flight()) return flight()!.escape();
     if (underFloor) {
       if (!underFloor.close?.()) closeLines();
       return ui.invalidate();
@@ -525,6 +533,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
   // ---------------------------------------------------------------- input
   let grabbing = false;
   const release = () => {
+    flight()?.release();
     camera.held.clear();
     grabbing = false;
   };
@@ -538,6 +547,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       e.target instanceof HTMLTextAreaElement;
     // The canvas UI had this key first. What is left must not reach the game below.
     if (!typing) e.stopImmediatePropagation();
+    if (flight()) return flight()!.key(e, true);
     if (typing || underFloor || ui.blocked() || busy()) return;
     if (e.ctrlKey || e.metaKey) {
       if (locked()) return;
@@ -582,6 +592,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     act(action);
   };
   const keyUp = (e: KeyboardEvent) => {
+    if (flight()) return flight()!.key(e, false);
     const key = KEYS[e.code];
     if (key) camera.held.delete(key);
     if (e.code === "Space") {
@@ -623,6 +634,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     | { id: number; button: number; x: number; y: number; moved: boolean }
     | undefined;
   canvas.addEventListener("pointerdown", (e) => {
+    if (flight()) return;
     canvas.focus();
     holdPointer(canvas, e.pointerId);
     press = {
@@ -633,6 +645,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     if (design.held && !grabbing) carry(e);
   });
   canvas.addEventListener("pointermove", (e) => {
+    if (flight()) return;
     if (press?.id === e.pointerId) {
       if (
         !press.moved &&
@@ -675,7 +688,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     if (was?.id !== e.pointerId) return;
     press = undefined;
     if (e.type !== "pointerup" || was.moved || was.button !== 0) return;
-    if (locked() || underFloor) return;
+    if (flight() || locked() || underFloor) return;
     const hit = under(e);
     if (design.held || design.fitting) {
       if (design.held) carry(e);
@@ -697,7 +710,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     "wheel",
     (e) => {
       e.preventDefault();
-      if (ui.pointerBlocked()) return;
+      if (flight() || ui.pointerBlocked()) return;
       const lines = e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? 400 : 1;
       camera.zoom(
         Math.exp(Math.max(-300, Math.min(300, e.deltaY * lines)) * 0.0016),
@@ -729,13 +742,20 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     host.builtChanged();
     changed();
   }, 100);
-  renderer.setFreeCamera((seconds) => camera.next(seconds));
+  renderer.setFreeCamera((seconds) => flight()?.pose() ?? camera.next(seconds));
   ui.invalidate();
 
   return {
     ui,
     toasts,
     close,
+    beginFlight() {
+      release();
+      press = undefined;
+      shown = "";
+      renderer.showLoosePieces(undefined);
+      ui.invalidate();
+    },
     /** Something outside the window is different: the design, the prices, an answer. */
     refresh() {
       shelf = undefined;
@@ -763,10 +783,10 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     /** What the camera looks at, for the scene underneath. */
     /** Seen from outside. */
     get roof() {
-      return roof;
+      return !!flight() || roof;
     },
     get pose() {
-      return camera.pose;
+      return flight()?.pose() ?? camera.pose;
     },
   };
 }
