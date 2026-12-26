@@ -496,6 +496,19 @@ it("knows which hatches of a docked ship open into the station", () => {
   // A hangar has air all around the ship, a cargo bay has none.
   expect(open({ berthId: of("bay") })).toEqual(["lock", "other"]);
   expect(open({ berthId: of("cargo") })).toEqual([]);
+  // The lock of a station that a player owns: on both sides of the collar.
+  const locked = Object.assign(world({}), {
+    visibleOwnStations: table("shipId", [{ shipId: "home" }]),
+    ownShipDockingLinks: table("id", [
+      {
+        ...{ id: "l", state: "docked", shipAId: "home", entryAId: "dock" },
+        ...{ shipBId: "wren", entryBId: "lock" },
+      },
+    ]),
+  });
+  expect(hatchesIntoStation(locked, "wren")?.("lock")).toBe(true);
+  expect(hatchesIntoStation(locked, "home")?.("dock")).toBe(true);
+  expect(hatchesIntoStation(locked, "home")?.("lock")).toBe(false);
 });
 
 describe("the way across a collar", () => {

@@ -15,13 +15,14 @@ export const ownStationHere = (db: Pick<Db, "visibleOwnStations">) =>
   [...db.visibleOwnStations.iter()].find(({ mine }) => mine);
 /** Somebody who stands near, so that nobody has to spell a name. */
 function peopleNear(db: Db) {
+  const self = new Set([...db.ownCharacters.iter()].map(({ name }) => name));
   return [
     ...new Set(
       [...db.currentInteriorCrew.iter(), ...db.visibleEvaBodies.iter()].map(
         ({ name }) => name,
       ),
     ),
-  ].filter(Boolean);
+  ].filter((name) => name && !self.has(name));
 }
 const reason = (e: unknown) =>
   (e instanceof Error ? e.message : String(e)).replace(/^.*?Error: /, "");

@@ -706,11 +706,22 @@ export function dockingPanel(
 }
 
 /** The outer hatches of a ship at a berth that open into the station's air, by the server's rule
- * (`openToStationAir`): the one at the collar, and in a hangar all of them. */
+ * (`openToStationAir`): the one at the collar, and in a hangar all of them. At the lock of a station that
+ * a player owns that is so for the ship and for the station. */
 export function hatchesIntoStation(
   db: Db,
   shipId: string,
 ): ((hatchId: string) => boolean) | undefined {
+  const locks = [...(db.ownShipDockingLinks?.iter() ?? [])].flatMap((link) =>
+    link.state === "docked" && db.visibleOwnStations.shipId.find(link.shipAId)
+      ? link.shipAId === shipId
+        ? [link.entryAId]
+        : link.shipBId === shipId
+          ? [link.entryBId]
+          : []
+      : [],
+  );
+  if (locks.length) return (hatchId) => locks.includes(hatchId);
   const claim = db.ownStationBerth.shipId.find(shipId);
   if (claim?.phase !== "docked" && claim?.phase !== "releasing") return;
   const kind = berthKind(db, claim);

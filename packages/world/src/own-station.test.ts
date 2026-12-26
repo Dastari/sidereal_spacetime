@@ -10,17 +10,20 @@ import { YARD } from "@sidereal/content/yard-ships";
 import { computeDockedPoseB } from "@sidereal/sim/eva-docking";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import { wingToStation } from "@sidereal/sim/station-structure";
+import { saveCharacter } from "./character-place";
 import { damageComponent, isShipDestroyed } from "./combat-damage";
+import { tryStepOut } from "./eva";
 import { createWorldTestContext } from "./module-test-harness";
 import { ownStationGuests, visibleOwnStations } from "./own-station";
 import { lockAhead, lockOf, lockSteering } from "./own-station-docking";
 import { ownStationOffers, storagesOn } from "./own-station-trade";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
-import { shipPrefabBinding } from "./ship-logic";
+import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
 import { shipRestOf } from "./ship-rest";
 import { applyShipStrike } from "./ship-strike";
+import { openToStationAir } from "./station-berths";
 import { noteStationHit } from "./station-defence";
 import { setUpShelves } from "./station-economy";
 import { placeOnStation } from "./station-plan-host";
@@ -235,15 +238,66 @@ it("lets in whom its owner names, and tells the others whose it is", () => {
   expect(link()).toMatchObject({ state: "docked", shipAId: mine() });
   world.stepWorldTicks(20);
   expect(shipMotionOf(db(), mine())).toEqual(place);
-  const docked = link();
-  run(
-    (ctx) =>
-      worldModule.undockShip(ctx, {
-        ...{ linkId: docked.id, operationId: "undock-guest" },
-        expectedRevision: docked.revision,
-      }),
-    guest,
-  );
+  // Nobody is in the station to open its hatch: both open by themselves, with air on both sides.
+  const hatches = () =>
+    [
+      [mine(), "visitors-outer"],
+      [theirs, link()?.entryBId ?? hatch],
+    ].map(([shipId, entryId]) =>
+      openExteriorDoors(db(), shipPrefabBinding(db(), shipId!)!).has(entryId!),
+    );
+  const hatch = link().entryBId as string;
+  expect(hatches()).toEqual([true, true]);
+  expect(openToStationAir(db(), mine(), "visitors-outer")).toBe(true);
+  expect(openToStationAir(db(), theirs, hatch)).toBe(true);
+  /** Through the collar on foot, from the hatch of the vessel they are in. */
+  const cross = (shipId: string, entryId: string) =>
+    operator((ctx) => {
+      const { hatch: way, normal } = shipPrefabBinding(
+          ctx.db,
+          shipId,
+        )!.eva.entries.find((e) => e.id === entryId)!,
+        actor = {
+          ...ctx.db.character.id.find(them),
+          localX: way[0] - normal[0] * 0.1,
+          localY: way[1] - normal[1] * 0.1,
+        };
+      saveCharacter(ctx, actor);
+      return tryStepOut(ctx, actor, { dx: normal[0], dy: normal[1] });
+    });
+  const at = () => db().character.id.find(them).shipId;
+  expect(cross(theirs, hatch)).toBe(true);
+  expect(at()).toBe(mine());
+  world.stepWorldTicks(4);
+  expect(at()).toBe(mine());
+  expect(cross(mine(), "visitors-outer")).toBe(true);
+  expect(at()).toBe(theirs);
+  world.stepWorldTicks(4);
+  const docked = link(),
+    undock = () =>
+      run(
+        (ctx) =>
+          worldModule.undockShip(ctx, {
+            ...{ linkId: docked.id, operationId: "undock-guest" },
+            expectedRevision: docked.revision,
+          }),
+        guest,
+      );
+  // They still stand in the hatch.
+  expect(undock).toThrow(/stands in the hatch/);
+  expect(hatches()).toEqual([true, true]);
+  operator((ctx) => {
+    const { inside } = shipPrefabBinding(ctx.db, theirs)!.eva.entries.find(
+      (e) => e.id === hatch,
+    )!;
+    saveCharacter(ctx, {
+      ...ctx.db.character.id.find(them),
+      ...{ localX: inside[0], localY: inside[1] },
+    });
+  });
+  undock();
+  // Open space is behind them now.
+  expect(hatches()).toEqual([false, false]);
   expect(shipMotionOf(db(), mine())).toEqual(place);
   const away = shipMotionOf(db(), theirs) as any;
   expect(Math.hypot(away.vx, away.vy)).toBeGreaterThan(0);

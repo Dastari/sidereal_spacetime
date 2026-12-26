@@ -26,7 +26,12 @@ import {
 } from "@sidereal/sim/eva-docking";
 import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import { isDead } from "./combat-damage";
-import { shipPrefabBinding, openExteriorDoors } from "./ship-logic";
+import {
+  commandDoor,
+  logicDoorOpen,
+  openExteriorDoors,
+  shipPrefabBinding,
+} from "./ship-logic";
 import { isShipClamped } from "./station-berths";
 import { GATE_HOLD_TEXT, isShipLockedInTransit } from "./gate-hold";
 import { shipFeatureQualified } from "./ship-feature-qualification";
@@ -410,7 +415,8 @@ function couple(
     state,
     requestedBy: actor.owner,
     requestedByCharacterId: actor.id,
-    sealPressurized: immediate,
+    // At a station the seal holds once both hatches stand open (`openLock`).
+    sealPressurized: immediate && !isOwnStation(ctx.db, a.ship.id),
     revision: 1n,
     createdMicros: now,
     updatedMicros: now,
@@ -564,6 +570,8 @@ export function undockShip(
   }
 
   const wasDocked = link.state === "docked";
+  if (wasDocked && isOwnStation(ctx.db, link.shipAId) && !shutLock(ctx, link))
+    throw new SenderError("Somebody stands in the hatch");
   ctx.db.shipDockingLink.id.delete(link.id);
   wakeShip(ctx.db, link.shipAId);
   wakeShip(ctx.db, link.shipBId);
@@ -628,6 +636,42 @@ export function undockShip(
   );
 }
 
+/** At the lock of a station that a player owns there is nobody to open it from within: both hatches open
+ * as soon as the collars are closed, and after that each one follows the other. */
+function openLock(ctx: Context, link: DockingLinkRow) {
+  // Twice a second is enough for a door.
+  if ((ctx.timestamp.microsSinceUnixEpoch / 50_000n) % 10n) return;
+  const sides = lockSides(ctx, link),
+    open = sides.filter(({ binding, entryId }) =>
+      logicDoorOpen(ctx.db, binding, entryId),
+    ).length;
+  if (link.sealPressurized && (open === 0 || open === sides.length)) return;
+  const done = sides.map(({ binding, entryId }) =>
+    commandDoor(ctx, binding, entryId, "open"),
+  );
+  if (!link.sealPressurized && done.every(Boolean))
+    ctx.db.shipDockingLink.id.update({
+      ...link,
+      sealPressurized: true,
+      revision: link.revision + 1n,
+    });
+}
+/** Before they part: open space is behind these hatches then. False while somebody stands in one. */
+const shutLock = (ctx: Context, link: DockingLinkRow) =>
+  lockSides(ctx, link)
+    .map(({ binding, entryId }) => commandDoor(ctx, binding, entryId, "close"))
+    .every(Boolean);
+const lockSides = ({ db }: Context, link: DockingLinkRow) =>
+  (
+    [
+      [link.shipAId, link.entryAId],
+      [link.shipBId, link.entryBId],
+    ] as const
+  ).flatMap(([shipId, entryId]) => {
+    const binding = shipPrefabBinding(db, shipId);
+    return binding ? [{ binding, entryId }] : [];
+  });
+
 const MOTION_KEYS = ["x", "y", "vx", "vy", "heading", "omega"] as const;
 /**
  * Scheduled 20 Hz coupling step (runs right after `stepSharedWorld`):
@@ -645,6 +689,8 @@ export function stepDockedShips(ctx: Context) {
     const motionA = shipMotionOf(ctx.db, link.shipAId);
     const motionB = shipMotionOf(ctx.db, link.shipBId);
     if (!motionA || !motionB || motionA.systemId !== motionB.systemId) {
+      if (link.state === "docked" && isOwnStation(ctx.db, link.shipAId))
+        shutLock(ctx, link);
       ctx.db.shipDockingLink.id.delete(link.id);
       clearDockedBoardingRequestsForLink(ctx, link.id);
       continue;
@@ -675,6 +721,7 @@ export function stepDockedShips(ctx: Context) {
     if (!MOTION_KEYS.every((key) => motionB[key] === coupledB[key]))
       updateShipWorldPose(ctx, motionB, coupledB);
     zeroShipPilotInputs(ctx, link.shipBId);
+    if (isOwnStation(ctx.db, link.shipAId)) openLock(ctx, link);
   }
   pruneDockedBoardingRequests(ctx);
 }
