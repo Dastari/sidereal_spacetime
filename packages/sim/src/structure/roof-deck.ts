@@ -60,7 +60,7 @@ export function deckOf(
   }
   return out;
 }
-type Place = [x: number, y: number, w: number, d: number];
+export type Place = [x: number, y: number, w: number, d: number];
 export function sunkDeck(
   shape: RoofShape,
   tiles: ReadonlySet<string>,
@@ -104,27 +104,9 @@ export function sunkDeck(
   const kinds = ["pods", "well", "bars", "pipes"],
     first = Math.floor(hash01(input.id, "deck") * kinds.length);
   sections.forEach((place, i) => {
-    const [x, y, w, d] = place,
-      { pen, top } = shape;
-    // The deck itself.
-    pen.box(
-      "deck.plate",
-      "plate",
-      "metal",
-      "up",
-      [x * 16 + 0.4, (x + w) * 16 - 0.4],
-      [y * 16 + 0.4, (y + d) * 16 - 0.4],
-      [top, top + 1],
-      {
-        skip: "<",
-        soft: EDGE,
-        skin: "deck",
-        sunk: 7,
-        shade: 1 + (hash01(input.id, i) - 0.5) * 0.16,
-      },
-    );
+    ground(shape, place, 1 + (hash01(input.id, i) - 0.5) * 0.16);
     if (place === field) {
-      emblem(shape, place, input);
+      emblem(shape, place);
       last = "emblem";
       return;
     }
@@ -134,12 +116,42 @@ export function sunkDeck(
     PARTS[kind]!.call(PARTS, shape, place, middle);
   });
 }
+/** The deck itself. */
+function ground({ pen, top }: RoofShape, [x, y, w, d]: Place, shade: number) {
+  pen.box(
+    "deck.plate",
+    "plate",
+    "metal",
+    "up",
+    [x * 16 + 0.4, (x + w) * 16 - 0.4],
+    [y * 16 + 0.4, (y + d) * 16 - 0.4],
+    [top, top + 1],
+    { skip: "<", soft: EDGE, skin: "deck", sunk: 7, shade },
+  );
+}
+/** The deck of a small Aurelian ship is too narrow for the great sign, so the sign lies
+ * in a field of its own before the bow. Tiles of it, or nothing. */
+export function bowField(
+  free: ReadonlySet<string>,
+  [x0, y0, x1, y1]: [number, number, number, number],
+): Place | undefined {
+  if ((y1 - y0) % 2 || y1 - y0 < 8) return;
+  const y = (y0 + y1) / 2 - 2;
+  for (const w of [3])
+    for (let x = x1 - w; x > (x0 + x1) / 2; x--)
+      if (
+        Array.from({ length: w * 4 }, (_, i) =>
+          free.has(`${x + (i % w)},${y + Math.floor(i / w)}`),
+        ).every(Boolean)
+      )
+        return [x, y, w, 4];
+}
+export function signField(shape: RoofShape, place: Place) {
+  ground(shape, place, 1);
+  emblem(shape, place);
+}
 /** One large quiet slab for the sign of the ship. */
-function emblem(
-  { pen, top }: RoofShape,
-  [x, y, w, d]: Place,
-  input: StructureInput,
-) {
+function emblem({ pen, top }: RoofShape, [x, y, w, d]: Place) {
   const u: Range = [x * 16 + 3, (x + w) * 16 - 3],
     v: Range = [y * 16 + 4, (y + d) * 16 - 4];
   pen.box("roof.field", "plate", "secondary", "up", u, v, [top + 1, top + 3], {
@@ -168,7 +180,6 @@ function emblem(
           [top + 1, top + 2],
           { skip: "<" },
         );
-  void input;
 }
 type Part = (
   this: Record<string, Part>,

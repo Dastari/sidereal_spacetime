@@ -24,7 +24,7 @@ import {
   partsIn,
   sideNumbers,
 } from "./outline";
-import { deckOf, sunkDeck } from "./roof-deck";
+import { bowField, deckOf, signField, sunkDeck } from "./roof-deck";
 import { cargoRoof } from "./roof-cargo";
 import { isHorn } from "./jaws";
 import { RIM, browOf, rimOf } from "./rim";
@@ -45,6 +45,10 @@ export interface RoofShape {
   top: number;
   /** Its plates come from many ships. */
   mended?: boolean;
+  /** A short ship has few plates: every large one carries something. */
+  full?: boolean;
+  /** Beside glowing crystals the lamps round a name have their colour. */
+  crystals?: boolean;
   /** The parts of a rectangle of tiles that lie inside the rim. */
   shapeOf(rect: Rect, inset?: number, cut?: number): Pt2[][];
 }
@@ -100,6 +104,8 @@ export function roof(
       pen,
       top,
       mended: input.patched,
+      full: tall && input.front && !!input.crystals && x1 - x0 < 16,
+      crystals: !!input.crystals,
       shapeOf: ([x, y, w, d], inset = 0.5, cut = 0) =>
         partsIn(
           octagon(
@@ -165,7 +171,21 @@ export function roof(
           input.front ?? false,
         )
       : new Set<string>();
+  const field =
+    tall && input.front && input.crystals && deckWidth(deck) < 4
+      ? bowField(
+          new Set([...free].filter((k) => isWhole(k, loops.get(1)!))),
+          refBox,
+        )
+      : undefined;
+  if (field)
+    for (let i = 0; i < field[2] * field[3]; i++) {
+      const k = `${field[0] + (i % field[2])},${field[1] + Math.floor(i / field[2])}`;
+      deck.delete(k);
+      free.delete(k);
+    }
   sunkDeck(shape, deck, middle, input);
+  if (field) signField(shape, field);
   const armoured = new Set([...free].filter((k) => !deck.has(k)));
   if (tall && input.front)
     for (const k of cargoRoof(pen, input, {
@@ -185,6 +205,7 @@ export function roof(
     tall,
     pod,
     deck,
+    field,
   });
   seatFrames(pen, seats, top);
   if (tall && input.checks) checks(out, outline, seats, top, input.checks);
@@ -264,6 +285,8 @@ export function roof(
   });
 }
 
+const deckWidth = (deck: ReadonlySet<string>) =>
+  new Set([...deck].map((k) => k.split(",")[1])).size;
 /** The whole tile lies inside of these outlines. */
 function isWhole(tile: string, loops: Pt2[][]) {
   const [x, y] = tile.split(",").map((v) => Number(v) * 16) as [number, number];
@@ -307,6 +330,8 @@ interface Armour {
   tall: boolean;
   pod: boolean;
   deck: ReadonlySet<string>;
+  /** Where the sign lies before the bow. */
+  field?: Rect;
 }
 type Kind = "plate" | "vent" | "block" | "well" | "plain";
 interface Plate {
@@ -414,6 +439,13 @@ function armour(
     });
   }
   if (tall) accents(plates, input, box);
+  // Beside the sign the bow breathes.
+  if (a.field)
+    for (const plate of plates) {
+      const [x, , w, d] = plate.rect;
+      if (x < a.field[0] + a.field[2] && x + w > a.field[0] && w * d >= 4)
+        Object.assign(plate, { kind: "vent", high: PLATE });
+    }
   if (tall && input.front && input.name)
     nameOn(shape, plates, input.name, middle);
   if (tall && input.front && !shape.pen.out.signs.length)
@@ -427,7 +459,7 @@ function armour(
 /** The name on the roof: on the largest pair of plates near the bow. One reads it
  * from the side of the ship that it is nearer to. */
 function nameOn(
-  { pen, top, shapeOf }: RoofShape,
+  { pen, top, shapeOf, full, crystals }: RoofShape,
   plates: Plate[],
   letters: number,
   middle: number,
@@ -487,6 +519,87 @@ function nameOn(
       w: size,
       h: high,
     });
+    if (full) {
+      const vs = shapeOf(plate.rect)[0]!.map((p) => p[1]);
+      fitted(
+        pen,
+        plate.rect,
+        [Math.min(...vs), Math.max(...vs)],
+        high,
+        top + HIGH,
+        middle,
+        crystals ? "emit_a" : "emit_b",
+      );
+    }
+  }
+}
+/** What stands round a name, so that its plate is no empty slab: a rail along both
+ * edges, a locker with a lamp on the outer side and a hatch on the inner one. */
+function fitted(
+  pen: Pen,
+  [x, y, w, d]: Rect,
+  /** Its edges inside the rim. */
+  v: Range,
+  letters: number,
+  top: number,
+  middle: number,
+  glow: "emit_a" | "emit_b",
+) {
+  const u: Range = [x * 16, (x + w) * 16],
+    m = (y + d / 2) * 16,
+    outer = m < middle * 16 ? 0 : 1,
+    /** The middle between the letters and the rail on this side, if there is room. */
+    beside = (side: number) => {
+      const from = m + (side ? 8 : -8) * letters,
+        to = v[side]! + (side ? -5 : 5);
+      return Math.abs(to - from) < 9 ? undefined : (from + to) / 2;
+    },
+    on = (
+      part: string,
+      slot: StructureSlot,
+      along: Range,
+      wide: Range,
+      up: number,
+      look: { cut?: number; skin?: string } = {},
+    ) =>
+      pen.box(part, "service", slot, "up", along, wide, [top, top + up], {
+        skip: "<",
+        soft: [0.6, 0.7],
+        ...look,
+      });
+  const lamp = (along: Range, at: number, up: number) =>
+    pen.box(
+      "roof.line",
+      "light",
+      glow,
+      "up",
+      along,
+      [at - 0.8, at + 0.8],
+      [top + up, top + up + 0.3],
+      { skip: "<" },
+    );
+  for (const at of [v[0] + 2.5, v[1] - 5])
+    on("roof.bar", "secondary", [u[0] + 6, u[1] - 6], [at, at + 2.5], 2);
+  const locker = beside(outer),
+    hatch = beside(1 - outer);
+  if (locker !== undefined) {
+    on(
+      "roof.bar",
+      "secondary",
+      [u[1] - 21, u[1] - 7],
+      [locker - 3.5, locker + 3.5],
+      4,
+    );
+    lamp([u[1] - 18, u[1] - 10], locker, 4);
+  }
+  if (hatch !== undefined) {
+    const across: Range = [hatch - 4, hatch + 4];
+    on("roof.hatch", "primary", [u[0] + 7, u[0] + 25], across, 3, {
+      cut: 2.5,
+      skin: "block",
+    });
+    lamp([u[0] + 11, u[0] + 21], hatch, 3);
+    on("roof.clamp", "accent", [u[0] + 28, u[0] + 32], across, 2);
   }
 }
 /** A ship without room for the great sign wears its emblem on its bright plates. */
@@ -727,7 +840,7 @@ function paintOf(
 /** A few red blocks, each beside an open well: the only bright spots. */
 function accents(
   plates: Plate[],
-  { front }: StructureInput,
+  { front, crystals }: StructureInput,
   [x0, y0, x1, y1]: [number, number, number, number],
 ) {
   const long = x1 - x0,
@@ -736,7 +849,8 @@ function accents(
     lower = plates.filter(
       ({ rect: [, y, w, d] }) => y + d / 2 < middle && w >= 2 && d >= 2,
     );
-  places.forEach((wish, i) => {
+  let laid = 0;
+  const lay = (wish: number, i: number) => {
     const far = ({ rect: [x, y, w] }: Plate) =>
         Math.abs((x + w / 2 - x0) / long - wish) * long +
         // One beside the deck, one at the edge.
@@ -753,6 +867,7 @@ function accents(
         (plate.rect[1] === y || plate.rect[1] === y0 + y1 - y - d) &&
         plate.rect[2] === w
       ) {
+        laid++;
         Object.assign(plate, {
           kind: "block",
           slot: "accent",
@@ -767,10 +882,13 @@ function accents(
             rect: [x + 2, plate.rect[1], w - 2, d],
           });
       }
-  });
+  };
+  places.forEach(lay);
+  // Something stands where the twin of the only one would lie.
+  if (crystals && laid === 1) lay(0.6, 0);
 }
 function lay(
-  { pen, top, shapeOf, mended }: RoofShape,
+  { pen, top, shapeOf, mended, full }: RoofShape,
   { rect, kind, slot, high }: Plate,
   strong: boolean,
   middle: number,
@@ -811,6 +929,8 @@ function lay(
       box,
       shade,
     });
+  const often = full ? 1 : 0.5;
+  let locker = false;
   if (
     kind === "plate" &&
     !welded &&
@@ -818,7 +938,7 @@ function lay(
     !small &&
     w >= 2 &&
     d >= 2 &&
-    hash01("box", x, Math.abs(y + d / 2 - middle)) < 0.5
+    hash01("box", x, Math.abs(y + d / 2 - middle)) < often
   ) {
     // A locker for tools, with its lamp, away from the middle of the plate.
     const low = Math.min(...shapes[0]!.map((p) => p[1])) + 4,
@@ -827,6 +947,7 @@ function lay(
       v: Range = y + d / 2 < middle ? [low, low + 7] : [far - 7, far],
       u: Range = [(x + w) * 16 - 19, (x + w) * 16 - 5];
     if (far - low > 20 && Math.max(...shapes[0]!.map((p) => p[0])) > u[1] + 3) {
+      locker = true;
       pen.box(
         "roof.bar",
         "service",
@@ -859,9 +980,12 @@ function lay(
     !small &&
     w >= 3 &&
     d >= 2 &&
-    hash01("lid", x, Math.abs(y + d / 2 - middle)) < 0.5
+    hash01("lid", x, Math.abs(y + d / 2 - middle)) < often
   ) {
-    const u: Range = [x * 16 + 7, (x + w) * 16 - (w > 3 ? 22 : 7)],
+    const u: Range = [
+        x * 16 + 7,
+        (x + w) * 16 - (w > 3 || (full && locker) ? 22 : 7),
+      ],
       v: Range = [y * 16 + 7, (y + d) * 16 - 7],
       us = shapes[0]!.map((p) => p[0]),
       vs = shapes[0]!.map((p) => p[1]);
