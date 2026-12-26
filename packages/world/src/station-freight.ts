@@ -82,6 +82,7 @@ function loadShip(
   causationId: string,
   itemSource: string = SHOP_ITEM_SOURCE,
   grade = 1,
+  preview = false,
 ): number {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const d = defs.preview(definitionId);
@@ -106,7 +107,7 @@ function loadShip(
     });
   let left = quantity;
   while (left > 0) {
-    const id = ctx.newUuidV4().toString();
+    const id = preview ? "preview:" + left : ctx.newUuidV4().toString();
     if (ctx.db.inventoryItem.id.find(id)) fail("Item identity conflict");
     const units = Math.min(left, maxStack);
     const dock: CargoTransferContainerState = {
@@ -152,46 +153,48 @@ function loadShip(
       frameId: containerId,
     });
     if (plan.mode === "move") {
-      defs.stage(id, definitionId);
-      ctx.db.inventoryItem.insert({
-        id,
-        characterId: "",
-        definitionId,
-        containerId,
-        equipmentSlot: "",
-        ...plan.placement!,
-        quantity: units,
-        grade,
-      });
-      commitPin(ctx, defs, id, itemSource);
-      // What a machine made and its owner left lying (#1436): it gets here what the bag would have given.
-      if (itemSource === CRAFTED_ITEM_SOURCE) {
-        const inside = storageOf(d, { id, characterId: "" }, () =>
-          ctx.newUuidV4().toString(),
-        );
-        if (inside) ctx.db.inventoryContainer.insert({ ...inside, shipId });
-        createRoll(ctx, {
-          itemId: id,
+      if (!preview) {
+        defs.stage(id, definitionId);
+        ctx.db.inventoryItem.insert({
+          id,
+          characterId: "",
           definitionId,
-          level: madeLevel(characterLevel(ctx, actor.id)),
-          source: "crafted",
-          event: `made:${id}`,
-          characterId: actor.id,
-          makerId: actor.id,
+          containerId,
+          equipmentSlot: "",
+          ...plan.placement!,
+          quantity: units,
+          grade,
+        });
+        commitPin(ctx, defs, id, itemSource);
+        // What a machine made and its owner left lying (#1436): it gets here what the bag would have given.
+        if (itemSource === CRAFTED_ITEM_SOURCE) {
+          const inside = storageOf(d, { id, characterId: "" }, () =>
+            ctx.newUuidV4().toString(),
+          );
+          if (inside) ctx.db.inventoryContainer.insert({ ...inside, shipId });
+          createRoll(ctx, {
+            itemId: id,
+            definitionId,
+            level: madeLevel(characterLevel(ctx, actor.id)),
+            source: "crafted",
+            event: `made:${id}`,
+            characterId: actor.id,
+            makerId: actor.id,
+          });
+        }
+        ctx.db.inventoryItemMembership.insert({
+          itemId: id,
+          revision: 1n,
+          containerId,
+          rootContainerId: containerId,
+          rootCharacterId: "",
+        });
+        recordLifecycleEvent(ctx, mentioned(id), "object.created", cause, {
+          reason: "bought",
+          quantity: units,
+          grade,
         });
       }
-      ctx.db.inventoryItemMembership.insert({
-        itemId: id,
-        revision: 1n,
-        containerId,
-        rootContainerId: containerId,
-        rootCharacterId: "",
-      });
-      recordLifecycleEvent(ctx, mentioned(id), "object.created", cause, {
-        reason: "bought",
-        quantity: units,
-        grade,
-      });
       crate.state = {
         ...crate.state,
         items: [
@@ -201,32 +204,42 @@ function loadShip(
       };
     } else {
       // Onto a stack of the same that has room for all of these.
-      const target = ctx.db.inventoryItem.id.find(plan.mergeTargetItemId!)!;
+      const targetId = plan.mergeTargetItemId!;
       const total = plan.destinationQuantity!;
-      ctx.db.inventoryItem.id.update({ ...target, quantity: total });
-      if (itemSource === CRAFTED_ITEM_SOURCE) {
-        const pin = ctx.db.inventoryItemPin.itemId.find(target.id);
-        if (pin && pin.source !== CRAFTED_ITEM_SOURCE) {
-          ctx.db.inventoryItemPin.itemId.update({
-            ...pin,
-            source: CRAFTED_ITEM_SOURCE,
-          });
+      if (!preview) {
+        const target = ctx.db.inventoryItem.id.find(targetId)!;
+        ctx.db.inventoryItem.id.update({ ...target, quantity: total });
+        if (itemSource === CRAFTED_ITEM_SOURCE) {
+          const pin = ctx.db.inventoryItemPin.itemId.find(target.id);
+          if (pin && pin.source !== CRAFTED_ITEM_SOURCE) {
+            ctx.db.inventoryItemPin.itemId.update({
+              ...pin,
+              source: CRAFTED_ITEM_SOURCE,
+            });
+          }
         }
+        recordLifecycleEvent(
+          ctx,
+          mentioned(target.id),
+          "object.updated",
+          cause,
+          {
+            quantity: total,
+            bought: units,
+          },
+        );
       }
-      recordLifecycleEvent(ctx, mentioned(target.id), "object.updated", cause, {
-        quantity: total,
-        bought: units,
-      });
       crate.state = {
         ...crate.state,
         items: crate.state.items.map((item) =>
-          item.id === target.id ? { ...item, quantity: total } : item,
+          item.id === targetId ? { ...item, quantity: total } : item,
         ),
       };
     }
     crate.used = true;
     left -= units;
   }
+  if (preview) return quantity - left;
   const bumped = new Set<string>();
   for (const crate of crates)
     if (crate.used) bumpContainerRevision(ctx, crate.access, now, bumped);
@@ -234,7 +247,80 @@ function loadShip(
   return quantity - left;
 }
 
-/** Deliver something just paid for. Returns where the most of it went. */
+/** A berth claim alone (including a queue position) gives no right to the hold. */
+export function stationShips(
+  ctx: Context,
+  actor: Character,
+  stationId: string,
+) {
+  const ships = dockedShips(ctx, stationId).flatMap((id) => {
+    const ship = ctx.db.ship.id.find(id);
+    const access = ctx.db.gameShipAccess.shipId.find(id);
+    return ship?.owner.isEqual(actor.owner) &&
+      access?.characterId === actor.id &&
+      access.lifecycle === "active"
+      ? [{ id, name: ship.name }]
+      : [];
+  });
+  const id = JSON.stringify([actor.id, stationId]);
+  const saved = ctx.db.stationDeliveryChoice.id.find(id);
+  const came = ctx.db.stationVisit.characterId.find(actor.id)?.returnShipId;
+  const selectedShipId =
+    ships.find((s) => s.id === saved?.shipId)?.id ??
+    ships.find((s) => s.id === came)?.id ??
+    ships[0]?.id ??
+    "";
+  return { id, saved, ships, selectedShipId };
+}
+
+export function deliveryOptions(
+  ctx: Context,
+  actor: Character,
+  stationId: string,
+  definitionId: string,
+  quantity: number,
+) {
+  const { ships, selectedShipId } = stationShips(ctx, actor, stationId);
+  const defs = itemDefinitions(ctx);
+  return deliveryList(
+    stationId,
+    ships,
+    selectedShipId,
+    (id) =>
+      !definitionId ||
+      loadShip(
+        ctx,
+        actor,
+        defs,
+        id,
+        definitionId,
+        quantity,
+        "",
+        SHOP_ITEM_SOURCE,
+        1,
+        true,
+      ) === quantity,
+  );
+}
+
+/** The marked ship can be full. Keep it in the list, and quote freight separately. */
+export function deliveryList(
+  stationId: string,
+  ships: { id: string; name: string }[],
+  chosenShipId: string,
+  fits: (id: string) => boolean,
+) {
+  const options = ships.map((ship) => ({ ...ship, full: !fits(ship.id) }));
+  return {
+    stationId,
+    ships: options,
+    chosenShipId,
+    selectedShipId: options.some((s) => s.id === chosenShipId && !s.full)
+      ? chosenShipId
+      : "",
+  };
+}
+
 export function deliverFreight(
   ctx: Context,
   actor: Character,
@@ -242,27 +328,34 @@ export function deliverFreight(
   { definitionId, quality }: { definitionId: string; quality: string },
   quantity: number,
   causationId: string,
+  expectedShipId: string | undefined,
 ): string {
-  const defs = itemDefinitions(ctx);
-  let left = quantity,
-    where = "";
-  for (const shipId of dockedShips(ctx, stationId)) {
-    const ship = ctx.db.ship.id.find(shipId);
-    if (!left || !ship?.owner.isEqual(actor.owner)) continue;
-    const loaded = loadShip(
+  const { selectedShipId } = deliveryOptions(
+    ctx,
+    actor,
+    stationId,
+    definitionId,
+    quantity,
+  );
+  if (expectedShipId !== selectedShipId)
+    fail("Delivery changed. Check the destination before buying.");
+  if (!selectedShipId) {
+    keepFreight(ctx, actor, stationId, definitionId, quality, quantity);
+    return "freight";
+  }
+  if (
+    loadShip(
       ctx,
       actor,
-      defs,
-      shipId,
+      itemDefinitions(ctx),
+      selectedShipId,
       definitionId,
-      left,
+      quantity,
       causationId,
-    );
-    if (loaded) where ||= shipId;
-    left -= loaded;
-  }
-  if (left) keepFreight(ctx, actor, stationId, definitionId, quality, left);
-  return where || "freight";
+    ) !== quantity
+  )
+    fail("No room for the whole order");
+  return selectedShipId;
 }
 
 /** Write goods down as waiting at the Freight exchange. */

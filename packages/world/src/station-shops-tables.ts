@@ -36,6 +36,11 @@ export const stationShopState = table(
     updatedMicros: t.i64(),
   },
 );
+/** Last explicit selection, scoped to one character at one station (#2131). */
+export const stationDeliveryChoice = table(
+  { name: "station_delivery_choice", public: false },
+  { id: t.string().primaryKey(), shipId: t.string() },
+);
 /** Heavy goods that were paid for and wait at the Freight exchange. */
 export const stationFreight = table(
   {

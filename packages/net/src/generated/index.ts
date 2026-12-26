@@ -52,13 +52,16 @@ import AttachEvaTetherReducer from "./attach_eva_tether_reducer";
 import BindGameSessionReducer from "./bind_game_session_reducer";
 import BoardShipPassengerReducer from "./board_ship_passenger_reducer";
 import BoardTetheredRescueReducer from "./board_tethered_rescue_reducer";
+import BringShipPartsReducer from "./bring_ship_parts_reducer";
 import BuildFactoryLineReducer from "./build_factory_line_reducer";
+import BuyBulkDeliveryReducer from "./buy_bulk_delivery_reducer";
 import BuyBulkGoodsReducer from "./buy_bulk_goods_reducer";
 import BuyContrabandReducer from "./buy_contraband_reducer";
 import BuyOwnStationReducer from "./buy_own_station_reducer";
 import BuySecondHandReducer from "./buy_second_hand_reducer";
 import BuyShipFuelReducer from "./buy_ship_fuel_reducer";
 import BuyShipRepairReducer from "./buy_ship_repair_reducer";
+import BuyShopFreightReducer from "./buy_shop_freight_reducer";
 import BuyShopItemReducer from "./buy_shop_item_reducer";
 import BuyYardShipReducer from "./buy_yard_ship_reducer";
 import CallShipTowReducer from "./call_ship_tow_reducer";
@@ -79,6 +82,7 @@ import ChangeShipReducer from "./change_ship_reducer";
 import ChooseDialogueReducer from "./choose_dialogue_reducer";
 import ChooseHangarReducer from "./choose_hangar_reducer";
 import ChooseShipScreenReducer from "./choose_ship_screen_reducer";
+import ChooseStationShipReducer from "./choose_station_ship_reducer";
 import ClaimCharacterArmoryReducer from "./claim_character_armory_reducer";
 import ClaimHullPlanReducer from "./claim_hull_plan_reducer";
 import ClaimInputControlReducer from "./claim_input_control_reducer";
@@ -377,6 +381,7 @@ import * as OperatorNewestPlanProcedure from "./operator_newest_plan_procedure";
 import * as PreviewDockCraneProcedure from "./preview_dock_crane_procedure";
 import * as PublishedStationPlanProcedure from "./published_station_plan_procedure";
 import * as ShipsAtCounterProcedure from "./ships_at_counter_procedure";
+import * as ShopDeliveryProcedure from "./shop_delivery_procedure";
 
 // Import all table schema definitions
 import AdminAuthoredRulesRow from "./admin_authored_rules_table";
@@ -2446,13 +2451,16 @@ const reducersSchema = __reducers(
   __reducerSchema("bind_game_session", BindGameSessionReducer),
   __reducerSchema("board_ship_passenger", BoardShipPassengerReducer),
   __reducerSchema("board_tethered_rescue", BoardTetheredRescueReducer),
+  __reducerSchema("bring_ship_parts", BringShipPartsReducer),
   __reducerSchema("build_factory_line", BuildFactoryLineReducer),
+  __reducerSchema("buy_bulk_delivery", BuyBulkDeliveryReducer),
   __reducerSchema("buy_bulk_goods", BuyBulkGoodsReducer),
   __reducerSchema("buy_contraband", BuyContrabandReducer),
   __reducerSchema("buy_own_station", BuyOwnStationReducer),
   __reducerSchema("buy_second_hand", BuySecondHandReducer),
   __reducerSchema("buy_ship_fuel", BuyShipFuelReducer),
   __reducerSchema("buy_ship_repair", BuyShipRepairReducer),
+  __reducerSchema("buy_shop_freight", BuyShopFreightReducer),
   __reducerSchema("buy_shop_item", BuyShopItemReducer),
   __reducerSchema("buy_yard_ship", BuyYardShipReducer),
   __reducerSchema("call_ship_tow", CallShipTowReducer),
@@ -2473,6 +2481,7 @@ const reducersSchema = __reducers(
   __reducerSchema("choose_dialogue", ChooseDialogueReducer),
   __reducerSchema("choose_hangar", ChooseHangarReducer),
   __reducerSchema("choose_ship_screen", ChooseShipScreenReducer),
+  __reducerSchema("choose_station_ship", ChooseStationShipReducer),
   __reducerSchema("claim_character_armory", ClaimCharacterArmoryReducer),
   __reducerSchema("claim_hull_plan", ClaimHullPlanReducer),
   __reducerSchema("claim_input_control", ClaimInputControlReducer),
@@ -2773,6 +2782,7 @@ const proceduresSchema = __procedures(
   __procedureSchema("preview_dock_crane", PreviewDockCraneProcedure.params, PreviewDockCraneProcedure.returnType),
   __procedureSchema("published_station_plan", PublishedStationPlanProcedure.params, PublishedStationPlanProcedure.returnType),
   __procedureSchema("ships_at_counter", ShipsAtCounterProcedure.params, ShipsAtCounterProcedure.returnType),
+  __procedureSchema("shop_delivery", ShopDeliveryProcedure.params, ShopDeliveryProcedure.returnType),
 );
 
 /** The remote SpacetimeDB module schema, both runtime and type information. */

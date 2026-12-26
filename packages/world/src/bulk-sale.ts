@@ -33,6 +33,7 @@ import type { inventoryItem } from "./inventory-tables";
 import { spendItemUnit } from "./medkit-use";
 import { paySale } from "./progression";
 import { synchronizeLegacyInventory } from "./scoped-inventory-authority";
+import { deliveryList, stationShips } from "./station-freight";
 import { ownShipsHere } from "./ship-cargo-sale";
 import { moveStock, shelfRow, shopPurse } from "./station-economy";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
@@ -161,7 +162,8 @@ export function ownBulkOffers(ctx: ReadContext) {
     // Room for what a shop here sells of it (#1441).
     const room = sold.has(definitionId)
       ? ships.reduce(
-          (sum, id) => sum + roomFor(ctx, id, definitionId, MOST_KG).kg,
+          (max, id) =>
+            Math.max(max, roomFor(ctx, id, definitionId, MOST_KG).kg),
           0,
         )
       : 0;
@@ -191,6 +193,36 @@ function roomFor(
   return { kg: fits[definitionId] ?? 0, ops };
 }
 
+export function bulkDelivery(
+  ctx: Context,
+  {
+    shopId,
+    definitionId,
+    quantity,
+  }: { shopId: string; definitionId: string; quantity: number },
+) {
+  const actor = connectedActor(ctx);
+  const { place, shop } = servedAt(ctx, actor, shopId);
+  if (
+    !bulkOffers(shop).some(
+      (o) => o.definitionId === definitionId && o.price > 0,
+    ) ||
+    quantity < 1 ||
+    quantity > MOST_KG
+  )
+    fail("Choose goods for delivery");
+  const { stationId } = place;
+  const { selectedShipId, ships } = stationShips(ctx, actor, stationId);
+  return JSON.stringify(
+    deliveryList(
+      stationId,
+      ships,
+      selectedShipId,
+      (id) => roomFor(ctx, id, definitionId, quantity).kg === quantity,
+    ),
+  );
+}
+
 /** Buys ore or metal by the kilogram, straight into the crates on the cargo grid of the docked ships of
  * the player (#1441). */
 export function buyBulkGoods(
@@ -199,6 +231,7 @@ export function buyBulkGoods(
     shopId: string;
     definitionId: string;
     quantity: number;
+    expectedShipId?: string;
     /** What the player saw for all of them. They never pay more. */
     expectedCredits: bigint;
     operationId: string;
@@ -212,6 +245,7 @@ export function buyBulkGoods(
     definitionId,
     quantity,
     expectedCredits.toString(),
+    ...(args.expectedShipId === undefined ? [] : [args.expectedShipId]),
   ]);
   const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
   if (receipt.replay) return;
@@ -239,18 +273,13 @@ export function buyBulkGoods(
   if (moneyOf(ctx.db, actor.id, CREDITS).balance < credits)
     fail(SHOP_REFUSAL_TEXT["too-expensive"]);
 
-  let left = quantity;
-  const loads = ownShipsHere(ctx, actor, stationId).map((shipId) => {
-    const { kg, ops } = roomFor(ctx, shipId, definitionId, left);
-    left -= kg;
-    return { shipId, ops };
-  });
-  if (left)
-    fail(
-      "There is no room for that in the crates on the cargo grid of your ship",
-    );
-  for (const { shipId, ops } of loads)
-    putGoods(ctx, actor, shipId, ops, new Set(), SHOP_ITEM_SOURCE);
+  const { selectedShipId } = stationShips(ctx, actor, stationId);
+  if (!selectedShipId || args.expectedShipId !== selectedShipId)
+    fail("Delivery changed. Check the destination before buying.");
+  const { kg, ops } = roomFor(ctx, selectedShipId, definitionId, quantity);
+  if (kg !== quantity)
+    fail("There is no room for that on the selected ship's cargo grid");
+  putGoods(ctx, actor, selectedShipId, ops, new Set(), SHOP_ITEM_SOURCE);
   const paid = changeMoney(ctx, actor, {
     currency: CREDITS,
     delta: -credits,

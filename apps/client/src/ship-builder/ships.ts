@@ -154,7 +154,12 @@ export function shipToBuild(
 ): { ship: BuilderShip; choose: boolean } | { why: string } {
   const works = shipInWorks(answer),
     here = answer.ships.length + (works ? 1 : 0),
-    ship = answer.ships.find(({ problem }) => !problem) ?? works;
+    ship =
+      answer.ships.find(
+        (s) => s.shipId === answer.selectedShipId && !s.problem,
+      ) ??
+      answer.ships.find(({ problem }) => !problem) ??
+      works;
   if (ship) return { ship, choose: here > 1 };
   const fresh =
     answer.newShip && !answer.newShip.problem

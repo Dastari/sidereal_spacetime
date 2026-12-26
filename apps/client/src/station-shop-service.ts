@@ -458,6 +458,101 @@ export function createOrders(
   };
 }
 
+/** A quote is for one whole order. The server also checks the displayed ship at payment. */
+function deliveryAt(
+  connection: DbConnection,
+  shopId: string,
+  host: Pick<ShopHost, "invalidate">,
+  orders: ReturnType<typeof createOrders>,
+) {
+  type Quote = {
+    stationId: string;
+    selectedShipId: string;
+    chosenShipId: string;
+    ships: { id: string; name: string; full: boolean }[];
+  };
+  let current: { key: string; quote?: Quote; error?: string } | undefined;
+  const clear = () => {
+    current = undefined;
+  };
+  return {
+    clear,
+    read(definitionId = "", quantity = 1, bulk = false) {
+      const args = { shopId, definitionId, quantity, bulk };
+      const key = JSON.stringify(args);
+      if (current?.key !== key) {
+        const entry: NonNullable<typeof current> = { key };
+        current = entry;
+        void connection.procedures
+          .shopDelivery(args)
+          .then((text) => {
+            entry.quote = JSON.parse(text) as Quote;
+          })
+          .catch((error) => {
+            entry.error = reason(error);
+          })
+          .finally(() => {
+            if (current === entry) host.invalidate();
+          });
+      }
+      const { quote, error } = current;
+      if (!quote)
+        return {
+          label: error ?? "Checking delivery…",
+          blocked: true,
+          retry: error
+            ? () => {
+                clear();
+                host.invalidate();
+              }
+            : undefined,
+        };
+      const { stationId, selectedShipId, chosenShipId, ships } = quote;
+      const selected = ships.find((s) => s.id === selectedShipId);
+      const chosen = ships.find((s) => s.id === chosenShipId);
+      return {
+        label: selected
+          ? nameText(selected.name)
+          : bulk
+            ? "Choose a ship"
+            : "Station freight",
+        shipId: selectedShipId,
+        explanation: chosen?.full
+          ? "No room aboard " + nameText(chosen.name)
+          : undefined,
+        choices: ships.map((s) => ({
+          value: s.id,
+          label: nameText(s.name),
+          disabled: s.full,
+          reason: s.full ? "No room for this order" : undefined,
+          chosen: s.id === chosenShipId,
+        })),
+        choose:
+          ships.length > 1 || chosen?.full
+            ? (shipId: string) => {
+                if (
+                  shipId === chosenShipId ||
+                  !ships.some((s) => s.id === shipId && !s.full)
+                )
+                  return;
+                void orders.send("", async () => {
+                  try {
+                    await connection.reducers.chooseStationShip({
+                      stationId,
+                      shipId,
+                    });
+                  } finally {
+                    clear();
+                  }
+                });
+              }
+            : undefined,
+        blocked: bulk && !selected,
+      };
+    },
+  };
+}
+
 /** The Freight exchange: heavy goods that were paid for, and the player's ship
  * at a berth here to load them into. */
 function openFreight(
@@ -467,28 +562,15 @@ function openFreight(
 ) {
   const { db } = connection;
   const orders = createOrders(connection, host);
-  const allDocked = (stationId?: string) =>
-    [...db.ownStationBerth.iter()].filter(
-      (b) => b.phase === "docked" && b.stationId === stationId,
-    );
-  let chosen: string | undefined;
-  // With several ships here: the chosen one, at first that which the player came with.
-  const dockedAt = (stationId?: string) => {
-    const docked = allDocked(stationId);
-    const came = [...(db.ownStationVisit?.iter() ?? [])][0]?.returnShipId;
-    return (
-      docked.find((b) => b.shipId === chosen) ??
-      docked.find((b) => b.shipId === came) ??
-      docked[0]
-    )?.shipId;
-  };
+  const destinations = deliveryAt(connection, shop.id, host, orders);
   const shipName = (id: string) =>
     [...db.ownShips.iter()].find((s) => s.id === id)?.name || "your ship";
   const waiting = (stationId?: string) =>
     [...db.ownStationFreight.iter()].filter((g) => g.stationId === stationId);
   const read = (): FreightView => {
     const { row, ...front } = frontOf(connection, shop, host);
-    const shipId = dockedAt(row?.stationId);
+    const destination = destinations.read();
+    const shipId = destination.shipId;
     return {
       ...front,
       ...orders.state(),
@@ -500,19 +582,13 @@ function openFreight(
       ),
       hauls: haulsOf(connection, (host.now ?? Date.now)()),
       ship: shipId && shipName(shipId),
-      otherShips: allDocked(row?.stationId).length > 1,
+      delivery: destination,
     };
   };
   const display = createFreightWindow(read, {
-    nextShip() {
-      const { row } = frontOf(connection, shop),
-        ids = allDocked(row?.stationId).map((b) => b.shipId);
-      chosen = ids[(ids.indexOf(dockedAt(row?.stationId)!) + 1) % ids.length];
-      orders.clear();
-    },
     load(freightId) {
       const { row } = frontOf(connection, shop);
-      const shipId = dockedAt(row?.stationId);
+      const shipId = destinations.read().shipId;
       const before = waiting(row?.stationId).find((g) => g.id === freightId);
       if (!shipId || !before) return;
       const { name } = inventoryDefinition(before.definitionId)!;
@@ -651,6 +727,7 @@ export function openStationShopService(
   };
   const orders = createOrders(connection, host);
   const order = orders.send;
+  const destinations = deliveryAt(connection, shopId, host, orders);
   // The shop row can leave the view while its window is still open. Remember
   // which station to use when giving directions back to the counter.
   const service = host.service?.(shop.id);
@@ -866,6 +943,7 @@ export function openStationShopService(
     return {
       ...front,
       pending,
+      delivery: destinations.read,
       notice: way ? { text: way, tone: "danger" } : notice,
       service: service && {
         ...service,
@@ -1041,15 +1119,6 @@ export function openStationShopService(
     };
   }
   const expectedRevision = () => BigInt(host.inventory().revision);
-  /** Where heavy goods went is known once the server has sold them. */
-  const sentTo = (definitionId: string) =>
-    !offers.some((o) => o.offer.freight && o.definition.id === definitionId)
-      ? ""
-      : [...connection.db.ownStationFreight.iter()].some(
-            (g) => g.definitionId === definitionId,
-          )
-        ? `. Collect it at the ${freightAt}`
-        : ". Loaded into your ship";
   const nameOf = (d: InventoryDefinition | undefined) =>
     nameText(d?.name ?? "item");
   const actions = {
@@ -1058,24 +1127,42 @@ export function openStationShopService(
       quantity: number,
       price: number,
       quality: ItemQuality,
-    ) =>
+    ) => {
+      const heavy = offers.some(
+        (o) => o.offer.freight && o.definition.id === definitionId,
+      );
+      const delivery = heavy
+        ? destinations.read(definitionId, quantity)
+        : undefined;
+      if (delivery?.blocked) return;
+      const sent = delivery
+        ? delivery.shipId
+          ? ". Loaded into " + delivery.label
+          : ". Collect it at the " + freightAt
+        : "";
+      const args = {
+        shopId,
+        definitionId,
+        quality,
+        quantity,
+        expectedUnitPrice: BigInt(price),
+        expectedRevision: expectedRevision(),
+        operationId: createOperationId(),
+      };
       void order(
         () => (
           host.bought?.(shopId),
-          `Bought ${quantity > 1 ? `${quantity} × ` : ""}${nameOf(inventoryDefinition(definitionId))}${sentTo(definitionId)}`
+          `Bought ${quantity > 1 ? `${quantity} × ` : ""}${nameOf(inventoryDefinition(definitionId))}${sent}`
         ),
         () =>
-          connection.reducers.buyShopItem({
-            shopId,
-            definitionId,
-            quality,
-            quantity,
-            expectedUnitPrice: BigInt(price),
-            expectedRevision: expectedRevision(),
-            operationId: createOperationId(),
-          }),
+          delivery?.shipId !== undefined
+            ? connection.reducers
+                .buyShopFreight({ ...args, expectedShipId: delivery.shipId })
+                .finally(destinations.clear)
+            : connection.reducers.buyShopItem(args),
         "buy",
-      ),
+      );
+    },
     buyUsed: (itemId: string, credits: number) => {
       const row = [...(connection.db.visibleSecondHand?.iter() ?? [])].find(
         (p) => p.itemId === itemId,
@@ -1096,22 +1183,29 @@ export function openStationShopService(
         "buy",
       );
     },
-    buyBulk: (definitionId: string, units: number, credits: number) =>
+    buyBulk: (definitionId: string, units: number, credits: number) => {
+      const delivery = destinations.read(definitionId, units, true);
+      const expectedShipId = delivery.shipId;
+      if (!expectedShipId) return;
       void order(
         () => (
           host.bought?.(shopId),
-          `Bought ${kg(units)} of ${nameOf(inventoryDefinition(definitionId)).toLowerCase()}, now in the crates of your ship`
+          `Bought ${kg(units)} of ${nameOf(inventoryDefinition(definitionId)).toLowerCase()}, now aboard ${delivery.label}`
         ),
         () =>
-          connection.reducers.buyBulkGoods({
-            shopId,
-            definitionId,
-            quantity: units,
-            expectedCredits: BigInt(credits),
-            operationId: createOperationId(),
-          }),
+          connection.reducers
+            .buyBulkDelivery({
+              expectedShipId,
+              shopId,
+              definitionId,
+              quantity: units,
+              expectedCredits: BigInt(credits),
+              operationId: createOperationId(),
+            })
+            .finally(destinations.clear),
         "buy",
-      ),
+      );
+    },
     sell: (itemId: string, credits: number, units = 1) => {
       if (itemId.startsWith(BULK)) {
         const definitionId = itemId.slice(BULK.length);

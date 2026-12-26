@@ -26,6 +26,7 @@ import * as OperatorNewestPlanProcedure from "../operator_newest_plan_procedure"
 import * as PreviewDockCraneProcedure from "../preview_dock_crane_procedure";
 import * as PublishedStationPlanProcedure from "../published_station_plan_procedure";
 import * as ShipsAtCounterProcedure from "../ships_at_counter_procedure";
+import * as ShopDeliveryProcedure from "../shop_delivery_procedure";
 
 export type DeveloperDefinitionArgs = __Infer<typeof DeveloperDefinitionProcedure.params>;
 export type DeveloperDefinitionResult = __Infer<typeof DeveloperDefinitionProcedure.returnType>;
@@ -67,4 +68,6 @@ export type PublishedStationPlanArgs = __Infer<typeof PublishedStationPlanProced
 export type PublishedStationPlanResult = __Infer<typeof PublishedStationPlanProcedure.returnType>;
 export type ShipsAtCounterArgs = __Infer<typeof ShipsAtCounterProcedure.params>;
 export type ShipsAtCounterResult = __Infer<typeof ShipsAtCounterProcedure.returnType>;
+export type ShopDeliveryArgs = __Infer<typeof ShopDeliveryProcedure.params>;
+export type ShopDeliveryResult = __Infer<typeof ShopDeliveryProcedure.returnType>;
 

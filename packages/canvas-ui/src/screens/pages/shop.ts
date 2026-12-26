@@ -29,6 +29,7 @@ type Place =
   | { at: "home" }
   | { at: "kind"; section: string }
   | { at: "good"; id: string; quality?: string }
+  | { at: "destination"; id: string }
   | { at: "sell" }
   | { at: "owned"; itemId: string }
   | { at: "jobs" }
@@ -164,11 +165,20 @@ export function createShopSource(
         view.notice?.tone === "danger"
           ? view.notice.text
           : buyBlock(view, found),
+      delivery =
+        found.freight && !found.bulk
+          ? view.delivery?.(definition.id, 1)
+          : undefined,
       most = affordable(view, found),
       buy = (n: number): ScreenKeyButton => ({
         ...{ id: "buy-" + n, label: `Buy ${n}`, icon: "cart" },
         ...{ variant: n === 1 ? "primary" : "secondary" },
-        ...{ disabled: !!buyBlock(view, found, n), pending: view.pending },
+        ...{
+          disabled:
+            !!buyBlock(view, found, n) ||
+            (!!found.freight && (!delivery || delivery.blocked)),
+          pending: view.pending,
+        },
         run: () => actions.buy(definition.id, n, price, quality),
       });
     return {
@@ -179,7 +189,13 @@ export function createShopSource(
         ...(block && { tone: "quiet" as const }),
       },
       // Ore by the kilogram needs its slider.
-      text: found.bulk ? "Sold by the kilogram in the window." : block,
+      text: found.bulk
+        ? "Sold by the kilogram in the window."
+        : delivery
+          ? [`DELIVER TO: ${delivery.label}`, delivery.explanation, block]
+              .filter(Boolean)
+              .join(" · ")
+          : block,
       ...(all.length > 1 && {
         tiles: all.map((g) => ({
           ...{ id: "quality-" + g.quality, label: capital(g.quality) },
@@ -191,7 +207,25 @@ export function createShopSource(
         })),
       }),
       note: purse(view),
-      keys: found.bulk ? inWindow : [...(most >= 5 ? [buy(5)] : []), buy(1)],
+      keys: found.bulk
+        ? inWindow
+        : [
+            ...(delivery?.choose || delivery?.retry
+              ? [
+                  {
+                    id: "destination",
+                    label: "Change ship",
+                    icon: "chevron-right" as const,
+                    run:
+                      delivery.retry ??
+                      (() => go({ at: "destination", id: definition.id })),
+                  },
+                ]
+              : !found.freight && most >= 5
+                ? [buy(5)]
+                : []),
+            buy(1),
+          ],
     };
   }
 
@@ -341,6 +375,27 @@ export function createShopSource(
           return kind(view, at.section);
         case "good":
           return good(view, at);
+        case "destination": {
+          const delivery = view.delivery?.(at.id, 1);
+          return {
+            id: "delivery-" + at.id,
+            title: "Change ship",
+            icon: "ship" as const,
+            back,
+            text: delivery?.explanation,
+            tiles: delivery?.choices?.map((o) => ({
+              id: o.value,
+              label: o.label,
+              value: o.reason,
+              chosen: o.chosen,
+              disabled: o.disabled,
+              run: () => {
+                delivery.choose?.(o.value);
+                back();
+              },
+            })),
+          };
+        }
         case "sell":
           return sell(view);
         case "owned":

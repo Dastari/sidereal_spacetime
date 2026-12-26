@@ -35,6 +35,7 @@ export interface DesignerReviewProps {
   /** Why the yard cannot start now. */
   readonly blocked?: string;
   readonly pending?: boolean;
+  readonly bring?: () => void;
   readonly accept: () => void;
   readonly closed: () => void;
 }
@@ -78,6 +79,17 @@ export function createDesignerReview(ui: CanvasUI) {
         onClose: p.closed,
         actions: [
           { id: "cancel", label: "Back to the ship", action: () => {} },
+          ...(p.bring
+            ? [
+                {
+                  id: "bring",
+                  label: "Bring parts",
+                  disabled: !!p.pending,
+                  stay: true,
+                  action: p.bring,
+                },
+              ]
+            : []),
           {
             id: "pay",
             label: p.acceptLabel ?? "Pay and rebuild",

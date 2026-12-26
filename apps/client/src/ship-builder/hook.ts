@@ -28,6 +28,8 @@ const callsOf = (c: DbConnection): ShipBuilderCalls => ({
   fly: (args) => c.procedures.flyDraft(args),
   leaveTrial: (args) => c.reducers.leaveDraftFlight(args),
   ships: () => c.procedures.shipsAtCounter({}),
+  choose: (args) => c.reducers.chooseStationShip(args),
+  bring: (args) => c.reducers.bringShipParts(args),
   change: (args) => c.reducers.changeShip(args),
   upgrade: (args) => c.reducers.upgradeChangedShip(args),
   startQueue: (args) => c.reducers.startShipBuildQueue(args),

@@ -143,6 +143,23 @@ it("sells metal by the kilogram into the crates of a ship (#1441)", () => {
     ];
     f.paint();
   };
+  const choose = vi.fn();
+  f.state.delivery = () => ({
+    label: "Wren",
+    choose,
+    blocked: false,
+    choices: [
+      { value: "wren", label: "Wren", chosen: true },
+      {
+        value: "full",
+        label: "Curlew",
+        chosen: false,
+        disabled: true,
+        reason: "No room for this order",
+      },
+      { value: "other", label: "Teal", chosen: false },
+    ],
+  });
   show(600);
   f.click("shop-good-iron-ingot");
   // In a small window only what stands above the card is seen.
@@ -152,7 +169,21 @@ it("sells metal by the kilogram into the crates of a ship (#1441)", () => {
   const lineOf = (text: RegExp) => drawn.findIndex((t) => text.test(t));
   expect(lineOf(/Tumbe paid/)).toBeGreaterThan(-1);
   expect(lineOf(/Tumbe paid/)).toBeLessThan(lineOf(/^Mass/));
+  expect(lineOf(/room for 600/)).toBeGreaterThan(-1);
   expect(lineOf(/room for 600/)).toBeLessThan(lineOf(/^Mass/));
+  expect(f.find("shop-delivery").label).toMatch(/DELIVER TO: Wren/);
+  f.click("shop-delivery");
+  f.paint();
+  expect(choose).not.toHaveBeenCalled();
+  expect(f.find("delivery-options-row-wren").a11y?.selected).toBe(true);
+  expect(drawn).toContain("No room for this order");
+  expect(f.has("delivery-options-row-full")).toBe(false);
+  f.click("delivery-options-row-other");
+  expect(choose).toHaveBeenCalledWith("other");
+  f.state.delivery = () => ({ label: "Checking delivery…", blocked: true });
+  f.paint();
+  expect(f.find("shop-buy").disabled).toBe(true);
+  f.state.delivery = () => ({ label: "Wren", blocked: false });
   f.click("shop-quantity-all");
   f.paint();
   f.click("shop-buy");

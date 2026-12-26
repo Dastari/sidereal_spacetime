@@ -2,9 +2,9 @@
  * Focused client tests for the five Ship Hall build-queue UI states (#986):
  * 1. not enough material (confirm step blocked, sources & shortage shown)
  * 2. running (now, next, time left, drones at work + repair-drone flights)
- * 3. paused (plain-words pause reason, Cancel with "you get everything back", drones stopped)
+ * 3. paused (plain-words pause reason, Cancel with refund terms, drones stopped)
  * 4. done (queue completes -> ship panel returns to editable order view, no active drone flights)
- * 5. cancelled (clicking Cancel invokes cancel action and reports full refund)
+ * 5. cancelled (clicking Cancel invokes cancel action and disables the button)
  */
 import { describe, expect, it, vi } from "vitest";
 import { partMaterials } from "@sidereal/content/ship-materials";
@@ -108,6 +108,7 @@ describe("Ship Hall build queue UI states (#986)", () => {
     });
 
     expect(confirm.reviewPatch.acceptLabel).toBe("Queue and wait");
+    expect(confirm.reviewPatch.note?.title).toContain("unused material");
     expect(confirm.reviewPatch.totalLabel).toBe("Build time");
     expect(confirm.totalTimeText).toMatch(/\d+\s*(s|min)/);
     expect(confirm.reviewPatch.balanceLabel).toBe("Drones");
@@ -152,6 +153,58 @@ describe("Ship Hall build queue UI states (#986)", () => {
     expect(first({ "part.crew-bunk.sm": owned }).price).toBe("1 of 1");
   });
 
+  it("offers a finished part from a different docked ship before recommending the shop", () => {
+    const confirm = queueConfirmView(
+      designWithSecondBunk(),
+      {},
+      undefined,
+      () => ({ price: 1030, left: 2, shop: "Ship Hall" }),
+      [
+        {
+          shipId: "other",
+          name: "Wren",
+          materialSources: {
+            "part.crew-bunk.sm": { station: 2, crates: 1, inventory: 0 },
+          },
+        },
+      ],
+    );
+    expect(confirm.lines[0]?.detail).toBe("Aboard WREN");
+    expect(confirm.bring).toMatchObject({
+      fromShipId: "other",
+      quantity: 1,
+      definitionId: "part.crew-bunk.sm",
+    });
+    expect(confirm.reviewPatch.subtitle).toMatch(/WREN to station freight/);
+  });
+  it("points to an advanced part aboard another ship without a second line telling you to buy it", () => {
+    const design = createShipDesign(
+      WREN_PLAN,
+      prefabComponentCatalogAt(SHIP_BUILD_CATALOG_REVISION),
+    );
+    const radiator = design.pieces.find((p) => p.what === "radiator.md")!;
+    const id = "radiator.t2.md";
+    design.startSwap(radiator.id, [id]);
+    const offer = swapGroups(design, undefined, {
+      ownPart: () => 0,
+      aboard: () => "Wren",
+    });
+    expect(offer[0]?.parts.find((p) => p.id === id)?.price).toBe("Aboard WREN");
+    expect(design.swapFor(id)).toEqual([]);
+    const confirm = queueConfirmView(design, {}, undefined, undefined, [
+      {
+        shipId: "other",
+        name: "Wren",
+        materialSources: {
+          "part.radiator.t2.md": { station: 0, crates: 1, inventory: 0 },
+        },
+      },
+    ]);
+    expect(confirm.bring?.definitionId).toBe("part.radiator.t2.md");
+    const rows = confirm.lines.filter((l) => /radiator/i.test(l.label));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.detail).toBe("Aboard WREN");
+  });
   it("running: shows now, next, time left, drones at work, Cancel, and active repair-drone flights", () => {
     const q = baseQueue();
     const cancel = vi.fn();
@@ -170,7 +223,7 @@ describe("Ship Hall build queue UI states (#986)", () => {
     expect(view.order.label).toBe("Cancel build");
     expect(view.order.danger).toBe(true);
     expect(view.notice.detail).toContain(
-      "Cancel anytime. You get everything back that is not built yet.",
+      "Cancel to recover unused material. Finished work stays.",
     );
     expect(view.notice.detail).not.toContain("—");
 
@@ -209,7 +262,12 @@ describe("Ship Hall build queue UI states (#986)", () => {
     expect(view.notice.tone).toBe("warning");
     expect(view.notice.title).toBe("Build paused");
     expect(view.notice.detail).toContain("Drone bay has no power");
-    expect(view.notice.detail).toMatch(/you get everything back/i);
+    expect(view.notice.detail).toContain(
+      "Cancel to recover unused material. Finished work stays.",
+    );
+    const fresh = queuePanelView(q, 1_010_000_000n, { cancel: vi.fn() }, true);
+    expect(fresh.notice.detail).toContain("You get everything back");
+    expect(fresh.notice.detail).not.toContain("Finished work stays");
     // Drones stop welding when the queue is paused; the piece stays as far as it is built.
     const [bay] = queueRepairBays([q], 12_500);
     expect(JSON.parse(bay!.dronesJson)).toEqual([]);

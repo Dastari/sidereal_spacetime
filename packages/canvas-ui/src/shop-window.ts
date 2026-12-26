@@ -39,6 +39,7 @@ import {
   buyBlock,
   creditText,
   drawPartScale,
+  deliveryList,
   drawShopFront,
   drawShopNotice,
   drawShopSteps,
@@ -93,6 +94,7 @@ export function createShopWindow(
     (id && read().goods.find((g) => g.definition.id === id)?.section) || ALL;
   let storeInfo = false;
   let owner: CanvasUI | undefined;
+  let destinations: ReturnType<typeof deliveryList>;
   let manager: ReturnType<typeof createWindowManager>;
   let shelf: ReturnType<typeof createScrollArea>;
   let about: ReturnType<typeof createScrollArea>;
@@ -280,8 +282,14 @@ export function createShopWindow(
     const max = bulk ? bulk.most : affordable(view, good);
     const several = (d.maxStack ?? 1) > 1;
     quantity = Math.max(1, Math.min(quantity, Math.max(1, max)));
-    const split = !!ui.phone && several && r.w >= 550;
-    const actionsH = h + 8 + (several ? 150 : 0);
+    const delivers = !good.soldAt && (good.freight || !!bulk);
+    const destination = delivers
+      ? view.delivery?.(d.id, quantity, !!bulk)
+      : undefined;
+    const split = !!ui.phone && (several || delivers) && r.w >= 550;
+    const reasonH = destination?.explanation ? 21 : 0;
+    const actionsH =
+      reasonH + h + 8 + (several ? 150 : 0) + (delivers ? h + 6 : 0);
     const area = split
       ? { ...r, w: r.w * 0.49 }
       : { ...r, h: Math.max(80, r.h - actionsH - 6) };
@@ -346,7 +354,7 @@ export function createShopWindow(
         if (good.bulk)
           line(
             bulk
-              ? `Your crates have room for ${kilograms(bulk.room)}.`
+              ? `One ship has room for ${kilograms(bulk.room)}.`
               : "Dock with a crate on the grid to buy by weight.",
           );
         const at = { x: page.x, y: page.y + y, w: page.w, h: card.height };
@@ -383,9 +391,8 @@ export function createShopWindow(
           line("In the store room: it has no place in the shop.");
         if (good.freight && !good.soldAt) {
           line("Too heavy to carry.", palette.gold);
-          line("It goes into your docked ship if a crate has room.");
           line(
-            `Otherwise it waits at the ${good.freightAt ?? "freight counter"}.`,
+            `Collect station freight at the ${good.freightAt ?? "freight counter"}.`,
           );
         }
         if (mine)
@@ -448,6 +455,37 @@ export function createShopWindow(
       );
       y += 150;
     }
+    if (delivers) {
+      const label = "DELIVER TO: " + (destination?.label ?? "Checking…");
+      if (destination?.explanation) {
+        drawText(ui, destination.explanation, r.x + 3, y, {
+          size: 14,
+          least: 11,
+          width: r.w - 6,
+          color: palette.gold,
+        });
+        y += reasonH;
+      }
+      if (destination?.choose || destination?.retry)
+        drawButton(
+          ui,
+          "shop-delivery",
+          label,
+          { x: r.x, y, w: r.w, h },
+          destination.retry ?? (() => destinations.open(destination)),
+          {
+            disabled: view.pending,
+            description: label + " · Change delivery ship",
+            icon: "chevron-right",
+          },
+        );
+      else
+        drawText(ui, label, r.x + 3, y + (h - 16) / 2, {
+          size: 15,
+          width: r.w - 6,
+        });
+      y += h + 6;
+    }
     const canTry = wearable(d);
     const tryW = canTry ? Math.min(128, r.w * 0.36) : 0;
     if (canTry)
@@ -486,7 +524,8 @@ export function createShopWindow(
       {
         variant: "primary",
         pending: view.pending,
-        disabled: !!block,
+        disabled:
+          !!block || (!!delivers && (!destination || destination.blocked)),
         fontSize: 17,
         description: `Buy ${what} ${d.name} for ${price}`,
       },
@@ -1167,6 +1206,7 @@ export function createShopWindow(
     figure = undefined;
     owner = ui;
     manager = createWindowManager(ui);
+    destinations = deliveryList(ui);
     shelf = createScrollArea(ui, "shop-shelf", { label: "goods" });
     about = createScrollArea(ui, "shop-about", { label: "item details" });
     board = createScrollArea(ui, "shop-board", { label: "jobs" });
@@ -1282,6 +1322,7 @@ export function createShopWindow(
         ],
         { touch: ui.pointerType === "touch" || ui.width < 540 },
       );
+      destinations.draw();
     },
   };
 }
