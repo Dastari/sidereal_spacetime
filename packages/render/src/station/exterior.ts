@@ -672,7 +672,12 @@ export function createStationExteriors(
         return {};
       })
       .then((set) => {
-        if (!disposed) pieces = createStationPieces(set);
+        if (disposed) return;
+        // Stations with the pieces from before are built again.
+        for (const old of entries.values()) old.dispose();
+        entries.clear();
+        for (const { own } of left.splice(0)) own.dispose();
+        pieces = createStationPieces(set);
       });
   }
   interface Entry {
@@ -1011,6 +1016,12 @@ export function createStationExteriors(
     },
     /** For parts on the outside: station frame, metres. */
     root: (stationId: string) => entries.get(stationId)?.root,
+    /** Pieces that were missing are here: asks for all of them again. */
+    askAgain() {
+      if (!pieces) return;
+      asked = false;
+      ask();
+    },
     dispose() {
       disposed = true;
       for (const old of entries.values()) old.dispose();

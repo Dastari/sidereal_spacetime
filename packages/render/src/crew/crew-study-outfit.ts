@@ -5,6 +5,7 @@ import {
   fitStudyPack,
   type PackFit,
   flightlinePaint,
+  flightlineUrl,
   loadFlightlinePart,
 } from "./crew-flightline";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
@@ -32,6 +33,7 @@ import {
 import type { CrewAppearance } from "./appearance";
 import { resolveCrewAppearance, schemeColours } from "./appearance";
 import type { createVoxelCrewVisual } from "./voxel-crew";
+import { lateFiles } from "../late-files";
 import { cutToRegions, partitionCrewTriangles } from "./voxel-crew-regions";
 import { studyCrewPalette, studyMaterials } from "./crew-study-materials";
 import {
@@ -450,6 +452,15 @@ export function createStudyCrewOutfit(
         active.delete(slot);
         changed();
         console.warn(`Crew study part ${request.id} unavailable`, error);
+        if (options.load) return;
+        lateFiles.ask(
+          flightlineUrl(file.file) ?? crewStudyUrl(file.file),
+          () => {
+            if (disposed || generations.get(slot) !== generation) return;
+            wanted.delete(slot);
+            sync(slot, request, female, false);
+          },
+        );
       })
       .finally(() => {
         pending--;
