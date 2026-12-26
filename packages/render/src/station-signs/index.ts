@@ -603,10 +603,15 @@ export function createStationSigns(
         mesh.setEnabled(on && !leaves(room));
       if (on && neon?.setWalls(state)) changed = true;
     }
-    guideLine?.show(shown);
+    showGuide();
     escape?.show(shown);
     return changed;
   }
+  /** Whoever has an errand forgets it while everybody leaves: the floor shows one way. */
+  const showGuide = () =>
+    guideLine?.show(
+      station.now.level === "evacuation" ? new Set<string>() : shown,
+    );
   /** Its panels already lead out of the station. */
   const leaves = (room: string) =>
     station.now.level === "evacuation" && !turning.includes(room);
@@ -817,7 +822,7 @@ export function createStationSigns(
           lineZ,
           nodeOf,
         );
-      guideLine?.show(shown);
+      showGuide();
       swapped = true;
     },
     /** An alarm: red ways on the floor from each unsafe room to a safe one. */
