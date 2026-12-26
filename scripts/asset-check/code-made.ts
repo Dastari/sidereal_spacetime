@@ -86,6 +86,30 @@ export const CODE_MADE = [
     "every berth",
   ],
   [
+    "lanes",
+    "Flight lanes: lamps, arrows, rings and gates",
+    "packages/render/src/station-docking/index.ts",
+    "flight near a station",
+  ],
+  [
+    "jump-gate",
+    "Jump gates",
+    "packages/render/src/jump-gate/ring.ts",
+    "flight, jumps",
+  ],
+  [
+    "wild-gate",
+    "Wild gate",
+    "packages/render/src/jump-gate/wild.ts",
+    "flight far out",
+  ],
+  [
+    "landing",
+    "Landing struts and stairs of ships",
+    "packages/render/src/structure/landing.ts",
+    "under every ship",
+  ],
+  [
     "signs",
     "Station signs, neon and floor words",
     "packages/render/src/station-signs/atlas.ts",

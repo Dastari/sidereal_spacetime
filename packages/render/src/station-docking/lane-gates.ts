@@ -28,7 +28,7 @@ const HEAD_UP_M = 10.5,
   BOARD_ARM_M = 2.6,
   BOARD_HALF_M = [11.7, 3.3] as const;
 /** Height of a row of print on the board; its longest name just fits. */
-export const GATE_PRINT = { heightM: 7, upM: HEAD_UP_M + 0.12 } as const;
+export const GATE_PRINT = { heightM: 5.4, upM: HEAD_UP_M + 0.12 } as const;
 /** Height of the dark lens in a floating lamp, and its size beside the way and at every third. */
 const LAMP = { topM: 1, small: 0.95, big: 1.35, pier: 0.8 };
 

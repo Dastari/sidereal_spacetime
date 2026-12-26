@@ -1,4 +1,5 @@
 /** The station kit as the game loads it: once, when a station comes near. */
+import { lateFiles } from "../late-files";
 import type { StationPieceSet } from "../station/pieces";
 import { createStationKit, loadStationKit, type StationKit } from "./kit-file";
 import { stationKitPieces } from "./kit-pieces";
@@ -55,9 +56,14 @@ export const stationPiecesFromKit = async (
     link: stationKitLinks(kit),
   };
 };
-/** For rooms and berths; plain boxes are drawn when the files cannot be had. */
-export const stationKitOrNone = (): Promise<StationKit | undefined> =>
+/** For rooms and berths; plain boxes are drawn when the files cannot be had, until
+ * they come after all and `redraw` is called. */
+export const stationKitOrNone = (
+  redraw?: () => void,
+): Promise<StationKit | undefined> =>
   insideKit().catch((error: unknown) => {
     console.warn("station kit unavailable", error);
+    if (redraw)
+      for (const url of STATION_INSIDE_URLS) lateFiles.ask(url, redraw);
     return undefined;
   });

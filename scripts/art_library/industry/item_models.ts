@@ -1162,6 +1162,7 @@ function wafers(far: boolean): Soup {
     }
     const top = discs * thick;
     face("dark", ...ring(radius - 0.002, top).reverse());
+    face("dark", ...ring(radius, 0));
     const colours: Slot[] = ["secondary", "primary", "secondary", "metal"];
     colours.push("accent", "accent", "primary", "secondary");
     const above = piles[pile + 1];

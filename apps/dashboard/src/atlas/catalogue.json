@@ -25632,7 +25632,7 @@
     "group": "Equipment",
     "category": "Field equipment",
     "path": "/assets/crew/field-items-r001/field/part_silicon_wafer.glb",
-    "triangles": 1418,
+    "triangles": 1470,
     "materials": [
       "slot:accent@orion",
       "slot:dark@orion",
@@ -52476,7 +52476,7 @@
     "name": "Dock lane tower",
     "group": "Structure",
     "category": "Station docks",
-    "triangles": 3404,
+    "triangles": 2936,
     "piece": {
       "set": "station",
       "id": "dock.lane.tower"
