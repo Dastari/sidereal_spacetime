@@ -2351,6 +2351,20 @@ export const HandRepairEnd = __t.object("HandRepairEnd", {
 });
 export type HandRepairEnd = __Infer<typeof HandRepairEnd>;
 
+export const HangarGuest = __t.object("HangarGuest", {
+  id: __t.string(),
+  shipId: __t.string(),
+  characterId: __t.string(),
+  chosenMicros: __t.u64(),
+});
+export type HangarGuest = __Infer<typeof HangarGuest>;
+
+export const HangarGuestName = __t.object("HangarGuestName", {
+  characterId: __t.string(),
+  name: __t.string(),
+});
+export type HangarGuestName = __Infer<typeof HangarGuestName>;
+
 export const HullPlanReceipt = __t.object("HullPlanReceipt", {
   id: __t.string(),
   characterId: __t.string(),
@@ -3177,6 +3191,33 @@ export const OwnHandRepairRow = __t.object("OwnHandRepairRow", {
   outcome: __t.string(),
 });
 export type OwnHandRepairRow = __Infer<typeof OwnHandRepairRow>;
+
+export const OwnHangarStatus = __t.object("OwnHangarStatus", {
+  shipId: __t.string(),
+  stationId: __t.string(),
+  berthId: __t.string(),
+  shipName: __t.string(),
+  ownerName: __t.string(),
+  mine: __t.bool(),
+  enters: __t.bool(),
+  get guests() {
+    return __t.array(HangarGuestName);
+  },
+  entryId: __t.string(),
+  phase: __t.string(),
+  collarM: __t.f64(),
+  shiftM: __t.f64(),
+  toX: __t.f64(),
+  toY: __t.f64(),
+  toHeading: __t.f64(),
+  moveSeconds: __t.f64(),
+  phaseMicros: __t.u64(),
+  revision: __t.u64(),
+});
+export type OwnHangarStatus = __Infer<typeof OwnHangarStatus>;
+
+export const OwnHangars = __t.object("OwnHangars", {});
+export type OwnHangars = __Infer<typeof OwnHangars>;
 
 export const OwnHullPlans = __t.object("OwnHullPlans", {});
 export type OwnHullPlans = __Infer<typeof OwnHullPlans>;
@@ -6863,6 +6904,7 @@ export const StationVisit = __t.object("StationVisit", {
   returnX: __t.f64(),
   returnY: __t.f64(),
   revision: __t.u64(),
+  hangarId: __t.string(),
 });
 export type StationVisit = __Infer<typeof StationVisit>;
 
@@ -6875,6 +6917,7 @@ export const StationVisitStatus = __t.object("StationVisitStatus", {
   linkId: __t.string(),
   returnShipId: __t.string(),
   revision: __t.u64(),
+  hangarId: __t.string(),
 });
 export type StationVisitStatus = __Infer<typeof StationVisitStatus>;
 

@@ -752,6 +752,7 @@ import * as stationPowerTables from "./station-power-tables";
 import * as stationDefenceTables from "./station-defence-tables";
 import * as stationDefence from "./station-defence";
 import { stepStationGuns } from "./station-guns";
+import * as hangarGuests from "./hangar-guests";
 import { stepStationGunStores } from "./station-gun-stores";
 import * as stationDocking from "./station-docking";
 import * as stationDockingTables from "./station-docking-tables";
@@ -845,11 +846,7 @@ import { walk, assertRevision } from "@sidereal/sim";
 import { CABIN_COLLIDERS } from "@sidereal/content/interior";
 import { bodyDiscoverable } from "@sidereal/content/space";
 import { actuatorOutput, spaceBody } from "./space";
-import {
-  noticeForeignMotions,
-  shipMotionOf,
-  shipMotionsIn,
-} from "./ship-motion";
+import { noticeForeignMotions, shipMotionOf, everyShipIn } from "./ship-motion";
 const character = table(
   {
     name: "character",
@@ -1279,6 +1276,7 @@ const db = schema(
     stationOutlook: stationPlanTables.stationOutlook,
     stationBerthClaim: stationDockingTables.stationBerthClaim,
     stationBerthState: stationDockingTables.stationBerthState,
+    hangarGuest: stationDockingTables.hangarGuest,
     stationHatch: stationDockingTables.stationHatch,
     stationCargoRelease: stationCargoTables.stationCargoRelease,
     stationBeamJob: stationCargoTables.stationBeamJob,
@@ -2723,7 +2721,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             }
           } else {
             let count = 0;
-            for (const ship of shipMotionsIn(ctx.db, systemId)) {
+            for (const ship of everyShipIn(ctx.db, systemId)) {
               if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS)
                 throw Error("Flight migration admission budget");
               if (shipRestOf(ctx.db, ship.shipId)?.flight) continue;
@@ -5573,6 +5571,19 @@ export const ownStationBerth = db.view(
   { name: "own_station_berth", public: true },
   t.array(stationDockingTables.ownStationBerthProjection),
   auth.gameView(stationDocking.ownStationBerths),
+);
+export const ownHangars = db.view(
+  { name: "own_hangars", public: true },
+  t.array(stationDockingTables.ownHangarProjection),
+  auth.gameView(hangarGuests.ownHangars),
+);
+export const letIntoHangar = db.reducer(
+  { shipId: t.string(), characterId: t.string(), allowed: t.bool() },
+  auth.gameAction(alive(hangarGuests.letIntoHangar), true),
+);
+export const chooseHangar = db.reducer(
+  { shipId: t.string() },
+  auth.gameAction(alive(hangarGuests.chooseHangar), true),
 );
 export const requestStationBerth = db.reducer(
   { stationId: t.string(), berthId: t.string(), operationId: t.string() },
