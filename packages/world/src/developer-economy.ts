@@ -14,6 +14,7 @@ import type world from "./index";
 import {
   ECONOMY_FIELD_IDS,
   economyFactors,
+  economySettings,
   PUBLISHED_ECONOMY,
   setEconomyFactors,
   type EconomyFactors,
@@ -80,7 +81,9 @@ export const priced =
 export const visibleEconomy = () =>
   Object.entries(economyFactors()).flatMap(
     ([definitionId, { price = 1, stock = 1, swing = 1 }]) =>
-      price === 1 && stock === 1 && swing === 1
+      (definitionId.startsWith("setting:") &&
+        !economySettings.get(definitionId)?.visible) ||
+      (price === 1 && stock === 1 && swing === 1)
         ? []
         : [{ definitionId, price, stock, swing }],
   );
@@ -113,6 +116,7 @@ function write(ctx: Context, next: EconomyFactors, key: string) {
   readEconomy(ctx.db);
 }
 interface Notes {
+  readonly trial: boolean;
   readonly ctx: Context;
   readonly operationId: string;
   readonly lines: string[];
@@ -138,7 +142,7 @@ function change(w: Notes, next: EconomyFactors): EconomyEffect {
   w.lines.push(...economyLines(before, next));
   w.warnings.push(...warnings);
   w.basis.push(keyOf(ctx.db));
-  write(ctx, next, w.operationId);
+  if (!w.trial) write(ctx, next, w.operationId);
   return { did: "economy", id: "", moves };
 }
 export const changeEconomy = (w: Notes, edits: readonly EconomyEdit[]) =>

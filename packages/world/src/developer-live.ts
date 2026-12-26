@@ -1442,6 +1442,7 @@ function perform(w: Work, change: DeveloperChange): Effect {
     case "patrol":
       return setPatrol(w, change);
     case "economy":
+      if (change.reason) w.lines.push(change.reason);
       return changeEconomy(w, change.edits);
     case "money":
       return giveMoney(w, change);
