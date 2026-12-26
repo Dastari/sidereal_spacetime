@@ -6,6 +6,7 @@
 import {
   ECONOMY_FIELD_IDS,
   ECONOMY_FIELDS,
+  economySettings,
   factorOf,
   hundredths,
   perEconomy,
@@ -57,7 +58,7 @@ import {
 } from "./station-shops";
 
 /** A kind of goods, or the sums that hang on no good. */
-export type EconomyClass = ShopGoods | "sums";
+export type EconomyClass = ShopGoods | "sums" | `settings:${string}`;
 export type EconomyScope =
   | { readonly good: string }
   | { readonly class: EconomyClass }
@@ -167,7 +168,16 @@ export function economyGoods(): ReadonlyMap<string, EconomyGood> {
   }
   return listed;
 }
-const nameOf = (id: string) => economyGoods().get(id)?.name ?? id;
+export function settingGroups() {
+  return Object.fromEntries(
+    [...economySettings.values()].map(({ group }) => [
+      `settings:${group}`,
+      group,
+    ]),
+  );
+}
+const nameOf = (id: string) =>
+  economySettings.get(id)?.name ?? economyGoods().get(id)?.name ?? id;
 
 /** The base price of one now. Ore has none in a shop: there it is what the recipe list counts. */
 export function goodPrice(id: string): number {
@@ -242,6 +252,20 @@ const clamp = (field: EconomyField, value: number) => {
 };
 /** Pay and fees do not follow when all goods get dearer: they are changed on their own. */
 export const inScope = (of: EconomyScope): readonly EconomyGood[] => {
+  if ("good" in of || ("class" in of && of.class.startsWith("settings:"))) {
+    const settings =
+      "good" in of
+        ? [economySettings.get(of.good)]
+        : [...economySettings.values()].filter(
+            (s) => `settings:${s.group}` === of.class,
+          );
+    if (settings[0])
+      return settings.flatMap((s) =>
+        s
+          ? [{ id: s.id, name: s.name, class: `settings:${s.group}` as const }]
+          : [],
+      );
+  }
   const all = [...economyGoods().values()];
   return "all" in of
     ? all.filter((g) => g.class !== "sums")
@@ -257,6 +281,22 @@ export function applyEconomyEdits(
   const out: Record<string, GoodsFactors> = { ...factors };
   for (const { of, field, to, times } of edits)
     for (const { id, class: kind } of inScope(of)) {
+      const setting = economySettings.get(id);
+      if (setting) {
+        if (field !== "price") throw Error("Only the value can change");
+        const value =
+          to === undefined
+            ? setting.read(out) * (times ?? 1)
+            : to === 1
+              ? setting.base
+              : setting.base
+                ? setting.base * to
+                : to - 1;
+        const factor = setting.factor(value);
+        if (factor === 1) delete out[id];
+        else out[id] = { price: factor };
+        continue;
+      }
       if (kind === "sums" && field !== "price") continue;
       const now = out[id]?.[field] ?? 1,
         next = clamp(field, to ?? now * (times ?? 1)),
@@ -306,7 +346,14 @@ export function economyLines(
         new Map(
           moves.map(([id]) => [
             id,
-            { price: plain(goodPrice(id)), stock: goodShelf(id)?.offer.full },
+            {
+              price: plain(
+                economySettings.get(id)?.read(factors) ?? goodPrice(id),
+              ),
+              stock: economySettings.has(id)
+                ? undefined
+                : goodShelf(id)?.offer.full,
+            },
           ]),
         ),
     );
@@ -314,6 +361,13 @@ export function economyLines(
   const lines: string[] = [];
   let kept = 0;
   for (const [id, fields] of moves) {
+    const setting = economySettings.get(id);
+    if (setting) {
+      lines.push(
+        `${setting.name}: ${setting.read(before)} → ${setting.read(after)} ${setting.unit}`,
+      );
+      continue;
+    }
     const [a, b] = [was.get(id)!, is.get(id)!];
     const words = Object.entries(fields).flatMap(([field, [from, to]]) =>
       field === "price"
@@ -479,7 +533,8 @@ export interface EconomyAnswer {
 }
 
 const isClass = (v: unknown): v is EconomyClass =>
-  typeof v === "string" && Object.hasOwn(GOODS_CLASSES, v);
+  typeof v === "string" &&
+  (Object.hasOwn(GOODS_CLASSES, v) || Object.hasOwn(settingGroups(), v));
 export const EDITS_MOST = 60;
 /** The edits, with nothing in them that was not asked for. Throws what is wrong. */
 export function readEconomyEdits(value: unknown): EconomyEdit[] {
@@ -495,7 +550,8 @@ export function readEconomyEdits(value: unknown): EconomyEdit[] {
         ? { all: true }
         : isClass(of.class)
           ? { class: of.class }
-          : typeof of.good === "string" && economyGoods().has(of.good)
+          : typeof of.good === "string" &&
+              (economyGoods().has(of.good) || economySettings.has(of.good))
             ? { good: of.good }
             : undefined;
     if (!scope) throw Error("There is no such good");

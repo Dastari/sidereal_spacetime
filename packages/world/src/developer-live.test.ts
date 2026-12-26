@@ -1,3 +1,4 @@
+import { patrolMinutes, STATION_JOBS } from "@sidereal/content/station-jobs";
 /** Changing the world from developer mode (#876), against the real module. */
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, test } from "vitest";
@@ -676,6 +677,28 @@ describe("stations and people", () => {
     undo(done.operationId);
     expect(answer().factors).toEqual({});
     expect(seen()).toEqual([]);
+
+    const wait = () => STATION_JOBS[0]!.waitMs;
+    expect(wait()).toBe(900_000);
+    const faster: DeveloperChange = {
+      do: "economy",
+      edits: [{ of: { class: "settings:Jobs" }, field: "price", times: 0.8 }],
+    };
+    expect(() => plan(faster, player)).toThrow();
+    const timed = does(faster);
+    expect(seen()).toEqual([
+      { definitionId: patrolMinutes.id, price: 0.8, stock: 1, swing: 1 },
+    ]);
+    expect(wait()).toBe(720_000);
+    expect(
+      refused({
+        do: "economy",
+        edits: [{ of: { good: patrolMinutes.id }, field: "price", to: 0 }],
+      }),
+    ).toMatch("between");
+    undo(timed.operationId);
+    expect(seen()).toEqual([]);
+    expect(wait()).toBe(900_000);
   });
 
   test("a player gets money and loses it again, and only the record of the wallet grows", () => {
