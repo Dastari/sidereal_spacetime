@@ -475,6 +475,8 @@ export interface ShipPrefabDocumentV1 {
   markings: PrefabMarkings;
   /** Another cockpit than the design has. Only looks. */
   cockpit?: CockpitStyle;
+  /** A station: it stays where it is put, and needs no engines. */
+  station?: true;
   /** Of the pictures of its cameras, when it is not the one of its faction. Only looks. */
   cameraLook?: CameraLook;
   /**
@@ -685,6 +687,7 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
       "cockpit",
       "cameraLook",
       "serviceLines",
+      "station",
     ],
   );
   if (o.schema !== SHIP_PREFAB_SCHEMA)
@@ -1022,6 +1025,10 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
   };
   if (o.cockpit !== undefined)
     doc.cockpit = oneOf(o.cockpit, "cockpit", COCKPIT_STYLES);
+  if (o.station !== undefined) {
+    if (o.station !== true) fail("station", "expected true");
+    doc.station = true;
+  }
   if (o.cameraLook !== undefined)
     doc.cameraLook = oneOf(o.cameraLook, "cameraLook", CAMERA_LOOKS);
   if (o.logic !== undefined) doc.logic = readPrefabLogic(o.logic);
@@ -3612,7 +3619,14 @@ function checkShipPrefab(
       );
   }
   const stats = prefabStats(doc, catalog);
-  if (stats.thrustN <= 0)
+  if (doc.station) {
+    if (
+      doc.mounts.some(
+        (m) => catalog.get(m.component)?.category === "propulsion",
+      )
+    )
+      push("error", "station.engine", "A station has no engines", docRef);
+  } else if (stats.thrustN <= 0)
     push(
       "warning",
       "flight.no-thrust",

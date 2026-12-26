@@ -5,6 +5,8 @@
   "type": "module",
   "exports": {
     "./autopilot": "./src/autopilot.ts",
+    "./collar-dock": "./src/collar-dock.ts",
+    "./own-station": "./src/own-station.ts",
     "./dock-pilot": "./src/dock-pilot.ts",
     "./ship-facts": "./src/ship-facts.ts",
     "./ship-captain": "./src/ship-captain.ts",

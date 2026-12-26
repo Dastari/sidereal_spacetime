@@ -1,3 +1,4 @@
+import type { OwnStationActions, OwnStationView } from "./shop-own-station";
 import {
   CREDITS,
   type Currency,
@@ -136,6 +137,8 @@ export interface ShopView extends ShopFront {
   readonly yard?: readonly YardShipView[];
   /** The player's own ships at this station, which the yard may buy. */
   readonly ownShips?: readonly YardOwnShip[];
+  /** A station of one's own, where the yard has tugs to bring one. */
+  readonly ownStation?: OwnStationView;
   /** Ways to earn the price of a ship here, one sentence each. */
   readonly earn?: readonly string[];
   /** The customer's skills with a rank, the best first. */
@@ -166,6 +169,7 @@ export interface ShopActions {
   readonly orders?: ShopOrderActions;
   buyShip?(id: string, price: number): void;
   sellShip?(id: string, credits: number): void;
+  readonly ownStation?: OwnStationActions;
   /** Hull plan actions at the Ship Hall counter (#987). */
   readonly hullPlans?: {
     readonly claim: () => void;

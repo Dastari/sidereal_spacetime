@@ -9,6 +9,9 @@ import {
 import { signTextWidth } from "@sidereal/content/station-sign-text";
 import type { SignAtlas, SignFace, UvRect } from "./atlas";
 
+/** Long before the first picture: the page stands. */
+const NEVER = -1000;
+
 export type Rgba = readonly [number, number, number, number];
 export type Vec3 = readonly [number, number, number];
 /** Sign colours are written as they should look; vertices are not graded. */
@@ -126,9 +129,6 @@ export class SignQuads {
     }
   }
 }
-
-/** Long before the first picture: the page stands. */
-const NEVER = -1000;
 
 /** Above zero if a, b, c run anticlockwise seen from where `n` points. */
 function faces(a: Vec3, b: Vec3, c: Vec3, n: Vec3) {
