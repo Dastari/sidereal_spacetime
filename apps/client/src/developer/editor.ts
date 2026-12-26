@@ -18,7 +18,11 @@ import {
   type PaletteCommand,
   type ToolbarItem,
 } from "@sidereal/canvas-ui/kit";
-import { CURRENCIES, type CurrencyInfo } from "@sidereal/content/currencies";
+import {
+  CREDITS,
+  CURRENCIES,
+  type CurrencyInfo,
+} from "@sidereal/content/currencies";
 import {
   STATION_STAGE_NAMES,
   undoAndRedo,
@@ -232,7 +236,7 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
     try {
       const plan = await tryOut(change);
       if (looking !== mine || !plan) return;
-      if (!always && !plan.blocked && !plan.warnings.length) {
+      if (!always && !plan.blocked && !plan.warnings.length && !plan.sure) {
         await perform(change, plan);
         looking = undefined;
         return;
@@ -478,7 +482,7 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
   };
   const askMoney = ({ id, name }: EditedThing, currency: CurrencyInfo) => {
     named = {
-      title: `How many ${currency.name.toLowerCase()} for ${name}?`,
+      title: `How many ${currency.id === CREDITS ? "credits" : currency.name} for ${name}?`,
       label: "Amount, with a minus to take them away",
       ...{ accept: "See what it does", value: "" },
       good: (value) => !!amountOf(value),
@@ -487,6 +491,7 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
           { do: "money", id, currency: currency.id, amount: amountOf(value)! },
           `Change the money of ${name}?`,
           "Change it",
+          true,
         ),
     };
     naming.open();

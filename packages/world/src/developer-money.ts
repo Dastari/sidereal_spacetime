@@ -4,7 +4,7 @@
  * it out first, writes it down and takes it back.
  */
 import { SenderError } from "spacetimedb/server";
-import { currencyInfo } from "@sidereal/content/currencies";
+import { CREDITS, currencyInfo } from "@sidereal/content/currencies";
 import type { DeveloperChange } from "@sidereal/sim/developer-change";
 import type { Context } from "./developer-drafts";
 import { changeMoney } from "./wallet";
@@ -14,6 +14,7 @@ interface Notes {
   readonly operationId: string;
   readonly lines: string[];
   readonly warnings: string[];
+  sure?: string;
   readonly basis: unknown[];
 }
 type Change = Extract<DeveloperChange, { do: "money" }>;
@@ -24,6 +25,11 @@ export interface MoneyEffect {
   /** What came. Less than nothing: what went. */
   readonly amount: number;
 }
+/** More than this has to be ticked first: a new character has 500 credits. */
+const LARGE_CREDITS = 50_000;
+/** 1250 is 1,250. */
+const spaced = (n: number | bigint) =>
+  String(n).replace(/\B(?=(\d{3})+$)/g, ",");
 export function giveMoney(
   w: Notes,
   { id, currency, amount }: Omit<Change, "do">,
@@ -41,11 +47,15 @@ export function giveMoney(
       // Goods that somebody has to earn stay closed.
       earned: 0n,
     }),
-    many = `${Math.abs(amount)} ${info.name.toLowerCase()}`;
+    size = Math.abs(amount),
+    many = `${spaced(size)} ${info.id === CREDITS ? "credits" : info.name}`,
+    has = spaced(balance);
+  if (size > (info.limit ? info.limit / 4 : LARGE_CREDITS))
+    w.sure = `Yes, ${many} ${amount > 0 ? "for" : "away from"} ${person.name}`;
   w.lines.push(
     amount > 0
-      ? `${person.name} gets ${many} and has ${balance} then`
-      : `${person.name} loses ${many} and has ${balance} then`,
+      ? `${person.name} gets ${many} and has ${has} then`
+      : `${person.name} loses ${many} and has ${has} then`,
   );
   if (amount > 0)
     w.warnings.push(`${many} come from nowhere: nobody earned them`);

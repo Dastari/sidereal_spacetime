@@ -474,6 +474,8 @@ export interface DeveloperPlan {
   readonly lines: readonly string[];
   /** What somebody loses or notices. With any of these the person has to agree first. */
   readonly warnings: readonly string[];
+  /** Has to be ticked first, so that a zero too many does not slip through. */
+  readonly sure?: string;
   /** Why it cannot be done. */
   readonly blocked?: string;
   /** What the answer rests on; the real run compares it. */

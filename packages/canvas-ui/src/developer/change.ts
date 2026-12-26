@@ -12,6 +12,7 @@ import {
   drawText,
   textWidth,
 } from "../kit/display/text";
+import { drawCheckbox } from "../kit/choices/toggles";
 import { drawTextField } from "../kit/forms/text-fields";
 import type { Rect } from "../layout";
 import { palette, type CanvasUI } from "../toolkit";
@@ -35,6 +36,8 @@ export interface DeveloperReviewProps {
   readonly plan?: {
     readonly lines: readonly string[];
     readonly warnings: readonly string[];
+    /** A box to tick before the button works. */
+    readonly sure?: string;
     readonly blocked?: string;
     readonly unplaced?: readonly DeveloperReviewUnplaced[];
   };
@@ -55,6 +58,7 @@ const LINE = 20;
 /** Always the same list first: what happens, and what to look out for. */
 export function createDeveloperReview(ui: CanvasUI, id: string) {
   const dialog = createDialog(ui, id);
+  let ticked: string | undefined;
   const list = (
     r: Rect,
     y: number,
@@ -78,11 +82,15 @@ export function createDeveloperReview(ui: CanvasUI, id: string) {
   };
   return {
     isOpen: dialog.isOpen,
-    open: dialog.open,
+    open() {
+      ticked = undefined;
+      dialog.open();
+    },
     close: dialog.close,
     draw(p: DeveloperReviewProps) {
       const { plan } = p,
-        blocked = plan?.blocked;
+        blocked = plan?.blocked,
+        sure = blocked ? undefined : plan?.sure;
       dialog.draw({
         title: p.title,
         subtitle: blocked
@@ -122,7 +130,7 @@ export function createDeveloperReview(ui: CanvasUI, id: string) {
                     : plan?.warnings.length
                       ? ("warning" as const)
                       : ("primary" as const),
-                  disabled: !plan,
+                  disabled: !plan || ticked !== sure,
                   pending: p.pending,
                   stay: true,
                   action: p.accept,
@@ -195,6 +203,20 @@ export function createDeveloperReview(ui: CanvasUI, id: string) {
           }
           y = list(r, y, "What happens", plan.lines, "check", palette.green);
           y = list(r, y, "Look out", plan.warnings, "warning", palette.gold);
+          if (sure)
+            y += drawCheckbox(
+              ui,
+              id + "-sure",
+              { ...r, y, h: 30 },
+              {
+                label: sure,
+                checked: ticked === sure,
+                change: (on) => {
+                  ticked = on ? sure : undefined;
+                  ui.invalidate();
+                },
+              },
+            );
           return y - r.y;
         },
       });

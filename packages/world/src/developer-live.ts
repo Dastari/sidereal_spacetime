@@ -204,6 +204,8 @@ interface Work {
   readonly trial: boolean;
   readonly lines: string[];
   readonly warnings: string[];
+  /** What somebody has to tick before it happens. */
+  sure?: string;
   readonly unplaced: DeveloperUnplacedItem[];
   /** What the answer rests on. Nothing that moves by itself belongs in here. */
   readonly basis: unknown[];
@@ -1480,6 +1482,7 @@ export function developerPlan(
         plan = {
           lines: w.lines,
           warnings: w.warnings,
+          ...(w.sure && { sure: w.sure }),
           basis: basisOf(change, w),
           ...(w.unplaced.length ? { unplaced: w.unplaced } : {}),
         };

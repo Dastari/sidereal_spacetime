@@ -658,6 +658,8 @@ describe("stations and people", () => {
     undo(done.operationId);
     expect(has(CREDITS).balance).toBe(before);
     expect(refused(give(CREDITS, -Number(before) - 1))).toMatch("Not enough");
+    expect(plan(give(CREDITS, 50_000)).sure).toBeUndefined();
+    expect(plan(give(CREDITS, 500_000)).sure).toMatch("Yes, 500,000 credits");
     // A present opens nothing that somebody has to earn.
     does(give(chits, 30));
     expect(has(chits)).toMatchObject({ balance: 30n, earned: 0n });
