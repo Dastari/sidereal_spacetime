@@ -7085,6 +7085,8 @@ export const StationSight = __t.object("StationSight", {
   roomId: __t.option(__t.string()),
   stamp: __t.string(),
   roomsJson: __t.string(),
+  seenStamp: __t.string(),
+  seenRoomsJson: __t.string(),
 });
 export type StationSight = __Infer<typeof StationSight>;
 
