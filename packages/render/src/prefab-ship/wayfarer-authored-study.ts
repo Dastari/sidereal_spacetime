@@ -1,5 +1,6 @@
 import { primeCombatPick } from "../combat-pick";
 import { steps } from "../steps";
+import { shieldPart } from "../shield-motion";
 import { isChargeLamp } from "./store-lights";
 import { paintFamily, type PaintSpan } from "./ship-palette";
 import { ShipFinishes, solidFinish, solidKey } from "./ship-finishes";
@@ -554,6 +555,7 @@ export async function loadAuthoredStudy(
       gunLamp?: string;
       reactorLamp?: string;
       chargeLamp?: string;
+      shieldLamp?: boolean;
       joint?: string;
       frame?: Matrix;
     }
@@ -802,7 +804,10 @@ export async function loadAuthoredStudy(
             piece.id.startsWith("reactor.") &&
             /^(core|alarm|trace|ion)(\.|$)/.test(original.name);
           const chargeLamp = fitted && isChargeLamp(piece.id, original.name);
-          const ownLamp = drive || gunLamp || reactorLamp || chargeLamp;
+          const shieldLamp =
+            fitted && shieldPart(piece.id) && /^emit_[ab]/.test(original.name);
+          const ownLamp =
+            drive || gunLamp || reactorLamp || chargeLamp || shieldLamp;
           if (options.mergeDeckStatic && !joint && !ownLamp) {
             if (/^(emit_.*@|scr_|SR_tex|trace\.)/.test(original.name)) {
               region = "deck-emit";
@@ -925,7 +930,7 @@ export async function loadAuthoredStudy(
                 clonedTextures.add(texture);
               // Drive lamps pulse every frame; gun lamps are steady while idle
               // and unfreeze on demand in gun-lamps.ts only when state changes.
-              if (drive || reactorLamp || chargeLamp) {
+              if (drive || reactorLamp || chargeLamp || shieldLamp) {
                 material.metadata = {
                   ...material.metadata,
                   mutableMaterial: true,
@@ -949,6 +954,7 @@ export async function loadAuthoredStudy(
               gunLamp: gunLamp ? row.object : undefined,
               reactorLamp: reactorLamp ? reactorMount(row.object) : undefined,
               chargeLamp: chargeLamp ? row.object : undefined,
+              shieldLamp,
               materialKey: ownLamp || familyKey ? compatibleKey : key,
             };
             groups.set(batchKey, group);
@@ -969,8 +975,8 @@ export async function loadAuthoredStudy(
             placed = adjusted.geometry;
             transform = adjusted.transform;
           }
-          if (joint) {
-            group.joint = joint;
+          if (joint || shieldLamp) {
+            group.joint = joint ?? "shieldLamp";
             group.frame ??= transform;
           }
           const start = group.geometry.indices.length;
@@ -1045,6 +1051,7 @@ export async function loadAuthoredStudy(
         ...(group.gunLamp ? { gunLamp: group.gunLamp } : {}),
         ...(group.reactorLamp ? { reactorLamp: group.reactorLamp } : {}),
         ...(group.chargeLamp ? { chargeLamp: group.chargeLamp } : {}),
+        ...(group.shieldLamp ? { shieldLamp: true } : {}),
         ...(group.joint
           ? {
               orbitalJoint: group.joint,

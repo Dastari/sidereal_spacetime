@@ -2,6 +2,7 @@ import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { STOCK_JOINT } from "./magazine-stock";
+import { shieldJoint, shieldPart } from "./shield-motion";
 import { MachineState } from "./machine-state";
 import type { Playback } from "./orbital-motion";
 import { gunKitPiece, SHIP_GUN_FOOT_M } from "./gun-kit/pieces";
@@ -49,7 +50,10 @@ function shutter(
     : 0.58 + 0.52 * Math.sin(phase);
 }
 
-function jointDrive({ tag, meshes, min, max, frame }: Joint) {
+function jointDrive(
+  { tag, meshes, min, max, frame }: Joint,
+  controls: Playback,
+) {
   const centre = Vector3.Center(min, max);
   const span = max.subtract(min);
   const spin = tag.startsWith("rotor");
@@ -141,6 +145,9 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
   radial.subtractInPlace(yaw.scale(Vector3.Dot(radial, yaw)));
   const turn = (basis: Vector3, angle: number) =>
     Quaternion.RotationAxisToRef(basis, angle, rotation);
+  const shield = shieldPart(meshes[0].metadata?.orbitalPiece)
+    ? shieldJoint(tag, meshes, yaw, radial, span, controls)
+    : undefined;
   const index = Number(tag.match(/\d+$/)?.[0] ?? 0);
   // Reuse the quaternions and translations even when an assembly has many finishes.
   return (
@@ -283,6 +290,7 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
       offset.addInPlace(translated).subtractInPlace(arm);
       bearing.multiplyToRef(rotation, rotation);
     }
+    if (machine) shield?.(time, machine, turn, offset, rotation);
     for (let i = 0; i < meshes.length; i++) {
       const mesh = meshes[i];
       mesh.rotationQuaternion!.copyFrom(rotation);
@@ -350,7 +358,7 @@ export function articulateParts(
       joint.meshes[0].metadata?.authoredStudy?.placementRanges[0]?.object ?? "";
     const id = object.replace(/^(propulsion|core):/, "mount:");
     const bank = banks.get(id) ?? [];
-    bank.push(jointDrive(joint));
+    bank.push(jointDrive(joint, controls));
     banks.set(id, bank);
   }
   if (instancedTargets.length) {

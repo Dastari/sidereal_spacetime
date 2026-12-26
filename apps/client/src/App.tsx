@@ -7332,6 +7332,7 @@ export default function App({
               lights,
               reactors: shipStores?.reactors,
               stores: shipStores?.stores,
+              shields: actor?.shipId === ship.id ? shieldRows : undefined,
               resting: restingParts(
                 ship.id,
                 c.db.ownShipSwitches.iter(),
