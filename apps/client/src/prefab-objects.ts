@@ -452,7 +452,7 @@ export function prefabObjectDetails(
   if (def.power.storageKwh > 0)
     stats.push({ label: "Storage", value: `${def.power.storageKwh} kWh` });
   if (def.heat.activeKw > 0)
-    stats.push({ label: "Heat", value: kw(def.heat.activeKw) });
+    stats.push({ label: "Rated heat", value: kw(def.heat.activeKw) });
   if (def.heat.rejectionKw > 0)
     stats.push({ label: "Heat rejection", value: kw(def.heat.rejectionKw) });
   if (def.propulsion)
@@ -521,6 +521,11 @@ export function prefabObjectDetails(
       value: Math.floor(tank.remainingL) + " / " + tank.capacityL + " L",
       meter: tank.remainingL / tank.capacityL,
     });
+  const instrument = live.stores?.instruments?.get(object.id);
+  if (instrument)
+    stats.unshift(
+      ...instrument.figures.filter((row) => !tank || row.label !== "Fuel"),
+    );
   if (flow) stats.unshift(...flow.stats);
   stats.unshift({
     label: "Integrity",

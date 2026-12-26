@@ -1404,7 +1404,7 @@ export function createGameUI(
     const { touchButtons } = controls.bindings.settings;
     if (
       touchButtons === "off" ||
-      (touchButtons === "auto" && controls.device !== "touch") ||
+      (touchButtons === "auto" && controls.device !== "touch" && !ui.phone) ||
       !state.hasActor ||
       !state.connected ||
       state.status !== "ready" ||
@@ -1427,6 +1427,8 @@ export function createGameUI(
       hidden,
     };
   };
+  const phonePlay = () =>
+    ui.phone?.playing(state) && !comms.isOpen() && !objectDetails?.isOpen();
   const touchHud = () => {
     const now = touchNow();
     if (!now) return;
@@ -1435,6 +1437,13 @@ export function createGameUI(
       : actionBarRect(ui.width, ui.height);
     return {
       now,
+      phone: phonePlay()
+        ? ui.phone?.layout(
+            ui,
+            controls,
+            !!state.combat?.enabled && !ui.phone?.pickerOpen(ui),
+          )
+        : undefined,
       ...touchHudRects(
         bar,
         touchTop,
@@ -2290,6 +2299,9 @@ export function createGameUI(
       "aria-description",
       `${state.modelStatus}. Connection ${state.status}. ${state.hasActor ? `${state.shipName}. ${state.interior ? "Deck" : "Flight"} view. ${state.seated ? "Control seat occupied" : state.resting ? "Seated" : "On foot"}.` : "Character entry"} ${state.error}`,
     );
+    if (ui.phone)
+      ui.modal = menu || !state.hasActor || state.status !== "ready";
+    if (ui.phone && (windowOpen() || talking())) touch.release();
     if (kitGallery.draw()) return;
     const service = currentActions.readService?.();
     lastService = service;
@@ -2319,6 +2331,26 @@ export function createGameUI(
     if (tactical.draw(state)) {
       if (targetShown())
         objectDetails?.draw(state.objectDetails, state.pending);
+      return;
+    }
+    if (ui.phone && phonePlay() && touchNow()) {
+      hudReadings = readingsPart = undefined;
+      touch.draw();
+      ui.phone.foot({
+        ui,
+        state,
+        controls,
+        actions: currentActions,
+        menu: setMenu,
+        map: () => tactical.show(state),
+        tip: tipNow(),
+        quick: (i) =>
+          state.inventory && inventory?.quickItem(i, state.inventory),
+      });
+      instruments = [
+        ...ui.hits.map((h) => h.rect),
+        ...ui.phone.zones(ui, controls),
+      ];
       return;
     }
     const berth = dockingState() ?? targetHint();

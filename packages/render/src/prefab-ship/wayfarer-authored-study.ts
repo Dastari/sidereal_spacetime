@@ -593,6 +593,7 @@ export async function loadAuthoredStudy(
       gunLamp?: string;
       sensorLamp?: boolean;
       reactorLamp?: string;
+      instrumentLamp?: string;
       chargeLamp?: string;
       shieldLamp?: boolean;
       joint?: string;
@@ -861,12 +862,20 @@ export async function loadAuthoredStudy(
             (joint?.startsWith("powerFin") ||
               joint?.startsWith("powerEdge") ||
               isChargeLamp(piece.id, original.name));
+          const instrumentLamp =
+            fitted &&
+            !chargeLamp &&
+            /^module\.(fuel-tank|life-support|air-filter|oxygen-tank)\./.test(
+              piece.id,
+            ) &&
+            /^(trace\.|emit_[ag])/.test(original.name);
           const shieldLamp =
             fitted && shieldPart(piece.id) && /^emit_[ab]/.test(original.name);
           const ownLamp =
             sensorLamp ||
             drive ||
             gunLamp ||
+            instrumentLamp ||
             reactorLamp ||
             chargeLamp ||
             shieldLamp;
@@ -995,6 +1004,7 @@ export async function loadAuthoredStudy(
               if (
                 sensorLamp ||
                 drive ||
+                instrumentLamp ||
                 reactorLamp ||
                 chargeLamp ||
                 shieldLamp
@@ -1022,6 +1032,7 @@ export async function loadAuthoredStudy(
               gunLamp: gunLamp ? row.object : undefined,
               sensorLamp,
               reactorLamp: reactorLamp ? reactorMount(row.object) : undefined,
+              instrumentLamp: instrumentLamp ? row.object : undefined,
               chargeLamp: chargeLamp ? row.object : undefined,
               shieldLamp,
               materialKey: ownLamp || familyKey ? compatibleKey : key,
@@ -1124,6 +1135,9 @@ export async function loadAuthoredStudy(
         ...(group.gunLamp ? { gunLamp: group.gunLamp } : {}),
         ...(group.sensorLamp ? { sensorLamp: true } : {}),
         ...(group.reactorLamp ? { reactorLamp: group.reactorLamp } : {}),
+        ...(group.instrumentLamp
+          ? { instrumentLamp: group.instrumentLamp }
+          : {}),
         ...(group.chargeLamp ? { chargeLamp: group.chargeLamp } : {}),
         ...(group.shieldLamp ? { shieldLamp: true } : {}),
         ...(group.joint

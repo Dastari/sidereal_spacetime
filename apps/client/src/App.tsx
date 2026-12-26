@@ -7493,9 +7493,9 @@ export default function App({
               reactors: shipStores?.reactors,
               stores: shipFuelGauges(
                 shipStores?.stores,
-                prefabShip?.doc.mounts,
-                c.db.ownShipPropellant.shipId.find(ship.id) ?? undefined,
+                shipStores?.instruments,
               ),
+              instruments: shipStores?.instruments,
               shields: actor?.shipId === ship.id ? shieldRows : undefined,
               resting: restingParts(
                 ship.id,

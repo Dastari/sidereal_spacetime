@@ -1,12 +1,14 @@
 /** What the picture, the cards and the helm show of the power of a ship: its batteries,
  * capacitors and reactors (#1220). The server sends the charge in whole steps with the watts
  * that flow, so nothing is drawn again for every joule and time left is reckoned here. */
+import { partReading, type Instrument, type PartSample } from "./part-readings";
+import type { ShipComponentDefinition } from "@sidereal/content/ship-components";
 import { useMemo, useSyncExternalStore } from "react";
 import { tables, type DbConnection } from "@sidereal/net";
 import { kilowatts } from "@sidereal/sim/component-control";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 
-export interface PowerDeviceRow {
+export interface PowerDeviceRow extends PartSample {
   shipId: string;
   mountId: string;
   /** `catalogue/component@revision`. */
@@ -26,6 +28,7 @@ export interface StoreReading {
   capacitor: boolean;
 }
 export interface ShipStores {
+  instruments?: ReadonlyMap<string, Instrument>;
   /** Reactors by mount: does it run. */
   reactors: ReadonlyMap<string, boolean>;
   /** Batteries and capacitors by mount. */
@@ -33,7 +36,9 @@ export interface ShipStores {
   /** All batteries together. */
   battery?: { level: number; energyJ: number; flowW: number };
 }
-interface PowerPart {
+interface PowerPart extends Partial<
+  Pick<ShipComponentDefinition, "fluids" | "ports">
+> {
   power: { generationKw: number; storageKwh: number };
 }
 
@@ -43,10 +48,10 @@ const componentOf = (definition: string) =>
 export function shipStoreReader(
   part: (component: string) => PowerPart | undefined,
 ) {
-  const parts = new Map<string, PowerPart["power"] | undefined>();
+  const parts = new Map<string, PowerPart | undefined>();
   const powerOf = (definition: string) => {
     if (!parts.has(definition))
-      parts.set(definition, part(componentOf(definition))?.power);
+      parts.set(definition, part(componentOf(definition)));
     return parts.get(definition);
   };
   let shown: ShipStores | undefined,
@@ -57,10 +62,14 @@ export function shipStoreReader(
     shipId: string,
   ): ShipStores | undefined => {
     const reactors = new Map<string, boolean>(),
-      stores = new Map<string, StoreReading>();
+      stores = new Map<string, StoreReading>(),
+      instruments = new Map<string, Instrument>();
     for (const row of rows) {
-      const power = row.shipId === shipId ? powerOf(row.definition) : undefined;
-      if (!power) continue;
+      const def = row.shipId === shipId ? powerOf(row.definition) : undefined;
+      if (!def) continue;
+      const { power, fluids, ports } = def;
+      const instrument = fluids && ports && partReading(row, { fluids, ports });
+      if (instrument) instruments.set(row.mountId, instrument);
       if (power.generationKw > 0) reactors.set(row.mountId, row.running);
       if (!(power.storageKwh > 0)) continue;
       const capacityJ = power.storageKwh * 3_600_000,
@@ -74,15 +83,21 @@ export function shipStoreReader(
         capacitor: componentOf(row.definition).startsWith("capacitor."),
       });
     }
-    const next = JSON.stringify([shipId, [...reactors], [...stores]]);
+    const next = JSON.stringify([
+      shipId,
+      [...reactors],
+      [...stores],
+      [...instruments],
+    ]);
     if (next !== key) {
       key = next;
       const batteries = [...stores.values()].filter((s) => !s.capacitor),
         sum = (of: "energyJ" | "capacityJ" | "flowW") =>
           batteries.reduce((all, s) => all + s[of], 0);
       shown =
-        reactors.size || stores.size
+        reactors.size || stores.size || instruments.size
           ? {
+              instruments,
               reactors,
               stores,
               ...(batteries.length && {
@@ -327,6 +342,17 @@ export function powerCard(
   };
 }
 
+/** Join by installed device UUID. A replacement in the same mount cannot
+ * inherit a reading from the old device, even during a subscription change. */
+export function* meteredDevices(
+  db: DbConnection["db"],
+): IterableIterator<PowerDeviceRow> {
+  for (const row of db.ownShipPowerDevices.iter()) {
+    const sample = db.ownShipInstruments?.id.find(row.id);
+    yield sample ? { ...row, ...sample } : row;
+  }
+}
+
 /** Reads them for the ship the character is aboard. */
 export function useShipStores(
   connection: DbConnection | null,
@@ -335,22 +361,29 @@ export function useShipStores(
 ) {
   const store = useMemo(() => {
     if (!connection || !shipId || !revision) return undefined;
-    const table = connection.db.ownShipPowerDevices,
+    const sources = [
+        connection.db.ownShipPowerDevices,
+        connection.db.ownShipInstruments,
+      ],
       read = shipStoreReader((id) => prefabComponentDefinition(id, revision));
     return {
-      now: () => read(table.iter(), shipId),
+      now: () => read(meteredDevices(connection.db), shipId),
       subscribe(changed: () => void) {
-        table.onInsert(changed);
-        table.onUpdate(changed);
-        table.onDelete(changed);
+        for (const table of sources) {
+          table.onInsert(changed);
+          table.onUpdate(changed);
+          table.onDelete(changed);
+        }
         const subscription = connection
           .subscriptionBuilder()
           .onApplied(changed)
-          .subscribe([tables.ownShipPowerDevices]);
+          .subscribe([tables.ownShipPowerDevices, tables.ownShipInstruments]);
         return () => {
-          table.removeOnInsert(changed);
-          table.removeOnUpdate(changed);
-          table.removeOnDelete(changed);
+          for (const table of sources) {
+            table.removeOnInsert(changed);
+            table.removeOnUpdate(changed);
+            table.removeOnDelete(changed);
+          }
           if (subscription.isActive()) subscription.unsubscribe();
         };
       },

@@ -1124,6 +1124,18 @@ export function stepSharedWorld(
       // A pilot waiting at a pad can miss the 300 ms input window, then
       // send another neutral heartbeat. Neither changes flight rest (#1927).
       // Still solve the controls and require zero actual output below.
+      // A valid pilot can start moving on the safety tick itself. Wake
+      // here just as a cached ship wakes on output, before testing drift.
+      if (
+        safetyDue &&
+        piloted &&
+        !steered &&
+        command &&
+        (command.throttle || command.turn)
+      ) {
+        wakeShipFlight(ctx.db, ship.shipId);
+        flightSafetyRecheck.delete(ship.shipId);
+      }
       const idleHelm =
         piloted &&
         !steered &&
