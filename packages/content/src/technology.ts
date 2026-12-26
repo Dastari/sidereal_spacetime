@@ -229,7 +229,7 @@ export function technologyPlanId(componentId: string): string | undefined {
 export const engineerParts = (engineeringRank: number) =>
   Math.floor(engineeringRank / 2);
 export const technologyAtLevel = (level: number): Technology =>
-  TECHNOLOGIES.findLast((t) => level >= TECHNOLOGY_LEVEL[t]) ?? 1;
+  TECHNOLOGIES.filter((t) => level >= TECHNOLOGY_LEVEL[t]).at(-1) ?? 1;
 /**
  * Why somebody may not have a ship built to `after`. Only parts that go in count: what stands in the
  * ship already may stay, whoever fitted it.
