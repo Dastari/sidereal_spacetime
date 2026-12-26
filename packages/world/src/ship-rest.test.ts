@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import { COMPARTMENT_PRESSURE } from "@sidereal/sim/compartment-pressure";
 import { createWorldTestContext } from "./module-test-harness";
 import { FED_BASTION_PIN } from "./prefab-ship-pins";
+import { constructionPilotRepository } from "./construction-pilot-authority";
 import { currentShipPower } from "./ship-power";
 import {
   REST_SAFETY_INTERVAL_TICKS,
@@ -24,7 +25,7 @@ describe("resting ship world step (#943)", () => {
   const w = createWorldTestContext();
   w.configureStarterPrefab(FED_BASTION_PIN);
   const alice = w.connectDevPlayer("rest-alice");
-  const { shipId } = w.enterPlayer(alice, "Alice");
+  const { shipId, characterId } = w.enterPlayer(alice, "Alice");
   /** Steps until everything of the ship rests that can. */
   const settle = () => {
     for (let i = 0; i < 34; i++) {
@@ -34,6 +35,22 @@ describe("resting ship world step (#943)", () => {
       if (rest?.power && rest.flight && (rest.air || !air)) return;
     }
   };
+  test("taking the helm wakes the parked grid before its next safety check (#1927)", () => {
+    settle();
+    expect(shipRestOf(w.harness.db, shipId)?.power).toBe(true);
+    w.harness.withReducerTx(w.operatorAuth, (ctx) => {
+      const seat = ctx.db.station.shipId.find(shipId)!;
+      const pilot = constructionPilotRepository(ctx, characterId);
+      const station = pilot.station(seat.id)!;
+      pilot.updateStation({
+        ...station,
+        occupantId: characterId,
+        revision: station.revision + 1n,
+      });
+      expect(shipRestOf(ctx.db, shipId)?.power ?? false).toBe(false);
+      pilot.updateStation({ ...station, revision: station.revision + 2n });
+    });
+  });
   test("a settled ship enters ship_rest for power, flight and air, and wakes cleanly on switch, strike, vent and door without catch-up jumps", () => {
     settle();
 

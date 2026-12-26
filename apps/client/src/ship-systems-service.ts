@@ -41,7 +41,12 @@ import {
   partDamageDirectoryEntries,
   severedRouteDirectoryEntries,
 } from "./ship-repair-fit";
-import { powerText, reactorsKw, restingParts } from "./ship-stores";
+import {
+  meteredDevices,
+  powerText,
+  reactorsKw,
+  restingParts,
+} from "./ship-stores";
 import { quantumTankState, runFillQuantumTank } from "./quantum-tank";
 import { buyStationRepair, stationRepairOffer } from "./station-repair";
 import { isCrewHere } from "./component-control-ship";
@@ -136,7 +141,7 @@ export function openShipSystemsService(
             exhaust: db.visibleShipExhaust.iter(),
             slots: db.ownShipMountSlots.iter(),
             routes: db.ownShipServiceRoutes.iter(),
-            devices: db.ownShipPowerDevices.iter(),
+            devices: meteredDevices(db),
             damage: db.ownShipComponentDamage.iter(),
             logic: db.visibleShipLogic.iter(),
             cargo: db.ownShipCargoContainers.iter(),
@@ -731,6 +736,7 @@ export function openShipSystemsService(
   }
   const readings = [
     connection.db.ownShipPowerDevices,
+    connection.db.ownShipInstruments,
     connection.db.visibleShipLogic,
     connection.db.visibleShipExhaust,
     connection.db.ownShipSwitches,
@@ -777,6 +783,7 @@ export function openShipSystemsService(
       tables.ownShipTanks,
       tables.ownShipServiceRoutes,
       tables.ownShipPowerDevices,
+      tables.ownShipInstruments,
       tables.visibleShipJumpDrives,
     ]);
   refresh();

@@ -99,9 +99,13 @@ export function noteSafetyChecked(
   LAST_SAFETY_TICK.set(shipId + "|" + part, tick);
 }
 
-export function warnUnwokenDrift(shipId: string, part: RestSubsystem) {
+export function warnUnwokenDrift(
+  shipId: string,
+  part: RestSubsystem,
+  reason?: string,
+) {
   console.warn(
-    `[ship-rest] drift detected without wake: ship=${shipId} part=${part}`,
+    `[ship-rest] drift detected without wake: ship=${shipId} part=${part}${reason ? " reason=" + reason : ""}`,
   );
 }
 
