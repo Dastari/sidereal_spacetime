@@ -30,6 +30,8 @@ export interface StationSpot {
   deck: number;
   x: number;
   y: number;
+  /** They are on the stairs of a ship, which are closed at the sides: every way begins here. */
+  foot?: readonly [number, number];
 }
 export interface FixtureAction {
   id: string;

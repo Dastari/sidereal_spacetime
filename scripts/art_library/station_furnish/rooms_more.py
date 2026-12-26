@@ -558,12 +558,12 @@ def mess():
     r.person("sit.a", 6.55, 9.0, 0)
     r.person("sit.c", 3.5, 4.8, 0)
     r.person("crew.a", 7.6, 17.4, 180)
-    for x in (4.2, 7.25, 10.3):
-        t = r.put("table.long", x, 12.4)
+    for x in (4.2, 7.25, 10.3):  # clear of the way from the door to the hangar lobby
+        t = r.put("table.long", x, 14.6)
         r.on(t, "top.2", "good.bowl")
         for s in (-1, 1):
             for k in (-0.5, 0.5):
-                r.put("chair.cafe", x + 2 * k, 12.4 + s * 0.8, 0 if s > 0 else 180)
+                r.put("chair.cafe", x + 2 * k, 14.6 + s * 0.8, 0 if s > 0 else 180)
     _nook(r, 14.6, 5.2)
     _nook(r, 14.6, 10.4)
     r.tree(14.8, 19.6)

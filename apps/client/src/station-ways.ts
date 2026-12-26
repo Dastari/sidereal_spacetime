@@ -34,6 +34,7 @@ import {
   liftOf,
   stationLiftGapM,
   stationLiftInReach,
+  stationShaftBlocked,
   type StationDoorway,
 } from "@sidereal/sim/station-ways";
 import {
@@ -149,6 +150,10 @@ export function stationWaysView(
         to: state.to,
         phase: state.phase,
         ...(dead ? { dead } : {}),
+        // The doors do not shut on them, and the lift waits.
+        ...(state.calls && stationShaftBlocked(shaft, place.deck, [place])
+          ? { inDoors: true }
+          : {}),
         way: input.way?.legs.find(({ link }) => link?.id === id)?.link?.toDeck,
         called: shaft.spec.decks.filter((deck) => state.calls & (1 << deck)),
       };
