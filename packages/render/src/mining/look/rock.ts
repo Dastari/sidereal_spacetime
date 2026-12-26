@@ -23,7 +23,7 @@ export type RGB = readonly [number, number, number];
 
 export interface RockVein {
   mineral: AsteroidMineral;
-  /** Per cell, 1 where it is. */
+  /** Per cell, 1 where it is and may be seen: in a cut and beside it. */
   mask: ArrayLike<number>;
 }
 export interface RockVolume {
@@ -38,7 +38,10 @@ export interface RockVolume {
   heat?: ArrayLike<number>;
   pit?: ArrayLike<number>;
   host: AsteroidMineral;
+  /** The first is the one whose colour the cracks have. */
   veins: readonly RockVein[];
+  /** Squares of the skin, 1 where the first ore comes up to it (`rock-sight.ts`). */
+  skinOre?: { n: number; mask: ArrayLike<number> };
   /** How high it is for its width, 0.4 to 1. */
   tall?: number;
   /** Metres: a massive rock is a quarry with a low top and a floor under each cut. */
@@ -54,7 +57,7 @@ export interface RockSkin {
   colors: Float32Array;
   /** Metal, roughness, how much of a side crack is there, and half the width of a main seam. */
   skin: Float32Array;
-  /** Colour of the ore in the seams, and how wide they are; less than 0: grains of it, no seam. */
+  /** Colour of the ore in the seams, and how wide they are. */
   vein: Float32Array;
   /** Metal, roughness and shine of that vein. */
   veinSkin: Float32Array;
@@ -796,7 +799,9 @@ export function buildRock(rock: RockVolume): RockSkin {
       mineral,
       at: distanceMap(mask, n, R),
     }));
-  const cracks = cracksOf(seed, R),
+  const onSkin =
+      rock.skinOre && distanceMap(rock.skinOre.mask, rock.skinOre.n, R),
+    cracks = cracksOf(seed, R),
     /** Half the width of a main seam in metres. */
     seam = clamp(0.1 + R * 0.0125, 0.16, 1);
   let widest = 0;
@@ -876,8 +881,8 @@ export function buildRock(rock: RockVolume): RockSkin {
       ...{ ore: first, crack: cracks.near },
     }),
     /**
-     * How wide the seams are at a place, 1 being the usual, and whose ore is in them. Outside only the
-     * first ore of a rock has seams, and only near its cells; less than 0: grains of another ore.
+     * How wide the seams are at a place, 1 being the usual. Outside they hold only the first ore of a
+     * rock, near the squares where it comes up. In a cut each ore shows where it lies.
      */
     seams = (x: number, y: number, z: number, fresh: number) => {
       if (fresh) {
@@ -886,20 +891,19 @@ export function buildRock(rock: RockVolume): RockSkin {
         const here = smooth(-1.1 * unit, 0.5 * unit, v);
         return quarry ? 2.1 * here : 0.9 + 1.1 * here;
       }
-      const near = Math.max(unit * 2.2, R * 0.16),
-        first = veins[0]!.at(x, z),
-        run = noise3(
-          seed + 8,
-          x / (0.55 * cracks.long),
-          y / (0.55 * cracks.long),
-          z / (0.55 * cracks.long),
-        ),
-        wide =
-          smooth(-near, 0.3 * near, first) * smooth(-0.32, 0.25, run) * 1.15;
       veinNow = 0;
-      if (wide > 0.02 || veins.length < 2) return wide;
-      veinNow = 1;
-      return -smooth(-unit, unit, veins[1]!.at(x, z));
+      if (!onSkin) return 0;
+      const run = noise3(
+        seed + 8,
+        x / (0.55 * cracks.long),
+        y / (0.55 * cracks.long),
+        z / (0.55 * cracks.long),
+      );
+      return (
+        smooth(-0.1 * R, 0.05 * R, onSkin(x, z)) *
+        smooth(-0.32, 0.25, run) *
+        1.15
+      );
     };
   const skinField: Field = (x, y, z) => {
       const plain = body(x, y, z);

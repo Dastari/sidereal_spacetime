@@ -22,7 +22,7 @@ const VARYINGS = [
   ["vRockSkin", 4],
   // Place in the rock, and how much it glows.
   ["vStoneAt", 4],
-  // Colour of the ore, and how wide its seams are; less than 0: grains of it.
+  // Colour of the ore, and how wide its seams are.
   ["vRockVein", 4],
   ["vRockVeinSkin", 4],
   // How the rock is turned: its x axis in the picture.
@@ -124,10 +124,7 @@ class RockGrain extends MaterialPluginBase {
         // Never softer than the triangles are wide.
         ${set(f, "rockSoft", "clamp(fwidth(rockEdge)*0.7,0.012,0.5)")}
         ${set(f, "rockSeam", "smoothstep(-rockSoft,rockSoft,rockEdge)*smoothstep(0.03,0.14,rockWide)")}
-        // Grains of another ore, one in a few of the cubes of 0.9 m.
-        ${set(v3, "rockG", "floor(rockP*1.1)")}
-        ${set(f, "rockSpeck", `(1.0-smoothstep(0.17,0.24,length(fract(rockP*1.1)-0.3-0.4*${v3}(rockDot(rockG+0.5),rockDot(rockG+17.5),rockDot(rockG+31.5)))))*step(1.0+0.34*rockWide,rockDot(rockG+5.5))*step(rockWide,-0.02)`)}
-        rockOre=max(rockSeam,rockSpeck);
+        rockOre=rockSeam;
         // The crack goes on as a dark line where there is no ore, and lies dark along the ore.
         ${set(f, "rockGap", `min(rockMain,rockSide+(1.0-${input}vRockSkin.z)*3.0*rockU)`)}
         ${set(f, "rockLine", `(1.0-rockOre)*step(0.001,abs(${input}vRockHeat.z)+abs(${input}vRockHeat.w))*max(0.8*(1.0-smoothstep(0.1*rockU,0.75*rockU,rockGap)),smoothstep(-0.7*rockU,-0.05*rockU,rockEdge)*smoothstep(0.03,0.14,rockWide))`)}

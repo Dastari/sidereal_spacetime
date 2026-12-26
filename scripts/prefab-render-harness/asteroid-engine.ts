@@ -68,6 +68,7 @@ async function main() {
           buildRock({
             ...{ look, seed, n, radius, solid, left, pit, heat, step: 0.5 },
             ...{ host: mineral, veins: [{ mineral, mask: ore }] },
+            skinOre: { n, mask: ore },
           }),
           material,
         );

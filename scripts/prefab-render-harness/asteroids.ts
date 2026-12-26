@@ -26,6 +26,11 @@ import {
 } from "@sidereal/sim/rock-pieces";
 import { rockColumns, type AsteroidMineral } from "@sidereal/sim/rock-shape";
 import { nextCell, rockInside } from "@sidereal/sim/rock-carving";
+import {
+  oreInCuts,
+  oreOnSkin,
+  ROCK_SIGHT,
+} from "../../packages/sim/src/rock-sight";
 import type { RemoteShipSnapshot } from "../../packages/render/src/prefab-ship/remote-exteriors";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import {
@@ -198,7 +203,12 @@ async function main() {
           });
         return;
       }
+      // Only what the server would tell somebody who sees this rock.
+      const of =
+          inside?.vein ?? Int8Array.from(columns.ore, (ore) => (ore ? 0 : -1)),
+        told = oreInCuts(of, grid.solid, cells, grid.n);
       const volume: RockVolume = {
+          skinOre: { n: ROCK_SIGHT.squares, mask: oreOnSkin(of, grid.n) },
           // Plain rock is cut stone, rock with ore is crust and heart.
           look:
             r.look === "mix"
@@ -213,11 +223,16 @@ async function main() {
           veins: massive
             ? names.map((mineral, v) => ({
                 mineral: mineral as AsteroidMineral,
-                mask: Uint8Array.from(inside!.vein, (of) => (of === v ? 1 : 0)),
+                mask: Uint8Array.from(told, (it) => (it === v ? 1 : 0)),
               }))
             : names[0] === "none"
               ? []
-              : [{ mineral: names[0] as AsteroidMineral, mask: columns.ore }],
+              : [
+                  {
+                    mineral: names[0] as AsteroidMineral,
+                    mask: Uint8Array.from(told, (it) => (it === 0 ? 1 : 0)),
+                  },
+                ],
           ...(massive && { quarry: { top: 5.5, floor: -4.8 } }),
           step:
             r.step ??
