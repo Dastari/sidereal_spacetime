@@ -232,11 +232,24 @@ export function buildFactoryLine(
           containerId: ctx.newUuidV4().toString(),
           lineId,
           storeId: id,
-          name: "Line crate",
+          name: "Crate",
           at: [site.at[0] + x, site.at[1] + y],
           access: access.get(id)!,
           place,
         });
+    // Numbered as the windows of the machines call them ("to Crate 2").
+    const crateOf = new Map(
+      [...db.factoryStore.by_line.filter(lineId)].map((row) => [
+        row.storeId,
+        row.containerId,
+      ]),
+    );
+    layout.stores.forEach(({ id }, i, { length }) => {
+      const container = db.inventoryContainer.id.find(crateOf.get(id) ?? "");
+      const name = length > 1 ? `Crate ${i + 1}` : "Crate";
+      if (container && container.name !== name)
+        db.inventoryContainer.id.update({ ...container, name });
+    });
 
     // ------------------------------------------------- the price, both ways
     const old = db.factoryBuild.lineId.find(lineId);
