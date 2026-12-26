@@ -77,6 +77,7 @@ describe("freight window", () => {
       },
       [320, 568],
     );
+    expect(f.find("freight-next-ship").label).toContain("MORNING STAR");
     f.click("freight-next-ship");
     f.paint();
     f.click("delivery-options-row-curlew");

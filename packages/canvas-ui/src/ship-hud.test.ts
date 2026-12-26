@@ -674,3 +674,17 @@ test("stands the panel of a lift beside the quick slots, or over them", () => {
   expect(small.panel.y + small.panel.h).toBeLessThan(small.bar.y);
   expect(wide.panel.y + wide.panel.h).toBe(wide.low);
 });
+
+test("puts the hangar lift between thumbs on a sideways phone (#2149)", () => {
+  const bar = actionBarRect(844, 390);
+  const { interaction } = contextHudRects(844, 390, false);
+  const between = { x: 140, w: 546 };
+  const lift = sidePanelRect(844, { bar, interaction, between }, 64, {
+    w: 230,
+    h: 154,
+  });
+  expect(lift.x).toBeGreaterThanOrEqual(between.x);
+  expect(lift.x + lift.w).toBeLessThanOrEqual(between.x + between.w);
+  expect(lift.x + lift.w).toBeLessThan(606); // tracked quest
+  expect(lift.y + lift.h).toBeLessThan(bar.y);
+});

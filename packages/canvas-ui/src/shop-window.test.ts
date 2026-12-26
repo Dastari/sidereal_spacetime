@@ -134,6 +134,28 @@ it("sells a chosen weight of ore", () => {
   expect(f.actions.sell).toHaveBeenCalledWith("bulk:iron-ore", 160, 320);
 });
 
+it.each([
+  [390, 844],
+  [844, 390],
+])(
+  "separates the touch quantity presets from Sell at %i × %i (#2150)",
+  (w, h) => {
+    const f = open("hull-and-paint", [w, h]);
+    f.ui.phone = phone;
+    f.ui.phonePage = true;
+    f.paint();
+    f.click("Sell");
+    f.click("shop-resale-bulk:iron-ore");
+    f.ui.pointerType = "touch";
+    f.paint();
+    const half = f.find("shop-quantity-half").rect;
+    expect(half.y + half.h).toBeLessThanOrEqual(f.find("shop-sell").rect.y);
+    f.click("shop-quantity-half");
+    expect(f.actions.sell).not.toHaveBeenCalled();
+    expect(f.find("shop-sell").label).toMatch(/Sell 320 kg/);
+  },
+);
+
 function metalOrder(size: [number, number]) {
   const f = open("general", size);
   const metal = f.view().goods.find((g) => g.definition.id === "iron-ingot")!;
