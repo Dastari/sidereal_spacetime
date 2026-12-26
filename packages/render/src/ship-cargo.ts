@@ -31,7 +31,8 @@ import freightHashes from "./freight-hashes.json";
 import { freightPaintKey } from "@sidereal/content/freight-paint";
 import { finishFreight } from "./freight-paint";
 import { addFarVersion } from "./screen-detail";
-import { createCargoPreview } from "./cargo-preview";
+import type { DockTarget } from "@sidereal/sim/station-cargo";
+import { cargoOutlines, createCargoPreview } from "./cargo-preview";
 import { assetSha256 } from "./asset-digest";
 import "./gltf2-loader";
 import { setMeshRole } from "./mesh-roles";
@@ -301,6 +302,7 @@ export function createShipCargo(
   root.parent = vessel;
   root.setEnabled(false);
   const fit = fitting(deck);
+  const outlines = cargoOutlines(root);
   const paint = freightPaintKey(deck.doc?.theme);
   const batches = new Map<CargoContainerSizeClass, Batch>();
   const entries = new Map<string, Entry>();
@@ -401,6 +403,26 @@ export function createShipCargo(
   }
 
   return {
+    destinations(
+      shipId: string | undefined,
+      targets: readonly DockTarget[] | undefined,
+      shown: (x: number, y: number, door: boolean) => boolean,
+    ) {
+      if (
+        outlines.update(shipId === deck.shipId ? targets : undefined, (t) => {
+          if (t.deckId !== deck.deckId) return;
+          const centre = fit({
+            ...t,
+            shipId: deck.shipId,
+            revision: 0n,
+          })?.center;
+          return centre && shown(centre.m[12], -centre.m[14], false)
+            ? centre
+            : undefined;
+        })
+      )
+        hooks.changed?.();
+    },
     get previewActive() {
       return !!preview;
     },
@@ -545,6 +567,7 @@ export function createShipCargo(
     dispose() {
       if (disposed) return;
       disposed = true;
+      outlines.dispose();
       preview?.visual.dispose();
       preview = undefined;
       for (const batch of batches.values()) {

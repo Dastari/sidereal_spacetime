@@ -8,9 +8,9 @@ import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
 import {
   cargoBayAt,
   dockCrane,
-  CARGO_WAIT_TEXT,
-  type CargoWait,
+  type DockTarget,
 } from "@sidereal/sim/station-cargo";
+import { createDockPlan, queueStage, type DockFloor } from "./dock-crane-plan";
 import { createOperationId } from "./operation-id";
 import { shipPlan } from "./grid-storage";
 import { around } from "./station-near";
@@ -35,16 +35,22 @@ export function openDockCrane(
   initialLoad: boolean,
   close: () => void,
   invalidate: () => void,
+  showFloor: (floor?: DockFloor) => void,
 ) {
   const { db } = connection,
     orders = createOrders(connection, { invalidate }),
     selected = new Set<string>();
   let load = initialLoad,
     speed = 1,
-    preview = "";
+    preview: ReturnType<typeof createDockPlan> | undefined;
+  let disposed = false;
+  function clearPlan() {
+    preview = undefined;
+    showFloor();
+  }
   function reset() {
     selected.clear();
-    preview = "";
+    clearPlan();
     orders.clear();
     invalidate();
   }
@@ -81,13 +87,7 @@ export function openDockCrane(
       );
       for (const c of queue) {
         const label = nameText(c.label || "Crate");
-        const state =
-          c.place === "stowing"
-            ? "Landed · parking hook"
-            : !c.released
-              ? "Returning"
-              : CARGO_WAIT_TEXT[c.note as CargoWait] ||
-                (c.place === "beam" ? "Moving" : "Queued");
+        const state = queueStage(db, c);
         rows.push({
           kind: "entry",
           id: "queue-" + c.containerId,
@@ -146,52 +146,28 @@ export function openDockCrane(
     const request = { ...here, load, containerIds: [...selected], speed };
     const direction = load ? "Load" : "Unload";
     if (preview) {
-      rows.push({
-        kind: "heading",
-        text: load ? "Ship grid" : "Quay grid",
-        trailing: "Metres",
-      });
-      for (const target of JSON.parse(preview) as {
-        id: string;
-        x: number;
-        y: number;
-        quarterTurns: number;
-      }[]) {
-        rows.push({
-          kind: "entry",
-          id: "slot-" + target.id,
-          mark: "container",
-          title: nameText(
-            options.find((o) => o.id === target.id)?.label || "Crate",
-          ),
-          detail:
-            "X " +
-            target.x +
-            "  ·  Y " +
-            target.y +
-            "  ·  " +
-            target.quarterTurns * 90 +
-            "°",
-        });
-      }
+      const plan = preview;
+      const result = plan.rows(pending);
+      rows.push(...result.rows);
       rows.push(
         {
           kind: "button",
           id: "confirm",
           text: direction + " (" + selected.size + ")",
+          beside: true,
           primary: true,
-          disabled: pending,
+          disabled: pending || result.blocked,
           run: () =>
             void orders.send(
               "Order queued",
               async () => {
-                const confirmed = preview;
-                preview = "";
+                const confirmed = JSON.stringify(plan.plan.targets);
                 await connection.reducers.orderDockCrane({
                   ...request,
                   preview: confirmed,
                   operationId: createOperationId(),
                 });
+                clearPlan();
                 selected.clear();
               },
               "console",
@@ -200,10 +176,11 @@ export function openDockCrane(
         {
           kind: "button",
           id: "back",
+          beside: true,
           text: "Back",
           disabled: pending,
           run: () => {
-            preview = "";
+            clearPlan();
             invalidate();
           },
         },
@@ -287,7 +264,25 @@ export function openDockCrane(
             disabled: pending || !selected.size,
             run: () =>
               void orders.send("", async () => {
-                preview = await connection.procedures.previewDockCrane(request);
+                const targets: DockTarget[] = JSON.parse(
+                  await connection.procedures.previewDockCrane(request),
+                );
+                if (disposed) return;
+                const floor = { ...here, load, targets };
+                preview = createDockPlan(
+                  db,
+                  floor,
+                  (id) =>
+                    nameText(
+                      options.find((o) => o.id === id)?.label || "Crate",
+                    ),
+                  () => {
+                    orders.clear();
+                    showFloor(floor);
+                    invalidate();
+                  },
+                );
+                showFloor(floor);
               }),
           },
           {
@@ -319,6 +314,8 @@ export function openDockCrane(
   return {
     display,
     dispose() {
+      disposed = true;
+      clearPlan();
       clearInterval(tick);
       orders.dispose();
     },

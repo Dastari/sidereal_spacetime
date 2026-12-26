@@ -490,6 +490,56 @@ describe("a station's cargo bay", () => {
     expect(f.db.inventoryItem.rows).toHaveLength(2);
     expect(f.crate(next).shipId).toBe(STATION);
   });
+  it("lands on the shown snap and turn on both floors and refuses an occupied or off-grid edit", () => {
+    const ids = f.crates(2);
+    const req = {
+      stationId: STATION,
+      bayId: bay.id,
+      shipId: "ship",
+      containerIds: ids,
+      load: false,
+      speed: 1,
+    };
+    const targets = JSON.parse(previewDockCrane(f.ctx(), req));
+    const confirm = () =>
+      orderDockCrane(f.ctx(), {
+        ...req,
+        preview: JSON.stringify(targets),
+        operationId: f.op(),
+      });
+    targets[0].x = targets[1].x;
+    targets[0].y = targets[1].y;
+    expect(confirm).toThrow(/clear/);
+    targets[0].x = 12;
+    expect(confirm).toThrow(/Outside/);
+    targets[0].x = 40.25;
+    expect(confirm).toThrow(/snapped/);
+    targets[0].x = 40.5;
+    targets[0].quarterTurns = 1;
+    confirm();
+    f.run(90);
+    expect(f.crate(ids[0]!)).toMatchObject({
+      x: 40.5,
+      y: targets[0].y,
+      quarterTurns: 1,
+      shipId: STATION,
+    });
+    req.load = true;
+    req.containerIds = ids.slice(0, 1);
+    targets.length = 0;
+    targets.push(...JSON.parse(previewDockCrane(f.ctx(), req)));
+    targets[0].x = 16.5;
+    targets[0].y = 6;
+    targets[0].quarterTurns = 3;
+    confirm();
+    f.run(60);
+    expect(f.crate(ids[0]!)).toMatchObject({
+      x: 16.5,
+      y: 6,
+      quarterTurns: 3,
+      shipId: "ship",
+    });
+  });
   it("rejects a guest, off-grid and stale previews, yields to hand moves and returns cancelled freight", () => {
     const ids = f.crates(2),
       id = ids[0]!,
@@ -837,7 +887,19 @@ describe("a station's cargo bay", () => {
     const { deckId } = f.crate(ids[0]!);
     for (const row of f.db.shipCargoContainer.rows)
       if (row.id.startsWith("other-")) row.deckId = deckId;
-    expect(() => order([ids[1]!])).toThrow(/grid is full/);
+    const full = {
+      stationId: STATION,
+      bayId: bay.id,
+      shipId: "ship",
+      containerIds: [ids[1]!],
+      load: false,
+      speed: 1,
+    };
+    const preview = previewDockCrane(f.ctx(), full);
+    expect(JSON.parse(preview)[0].reason).toMatch(/grid is full/);
+    expect(() =>
+      orderDockCrane(f.ctx(), { ...full, preview, operationId: f.op() }),
+    ).toThrow(/metre clear/);
     f.release([ids[1]!]);
     f.run(10);
     expect(f.job(ids[1]!)).toBeUndefined();

@@ -1,4 +1,5 @@
 import { downloads } from "@sidereal/render/asset-downloads";
+import { drawSlotPlan, slotPlanHeight, type SlotPlan } from "./slot-plan";
 import { drawButton } from "./kit/display/button";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawText, textWidth } from "./kit/display/text";
@@ -160,6 +161,7 @@ export function drawServiceChoice(
 
 export type ServiceRow =
   | ServiceStateRow
+  | ({ kind: "slots" } & SlotPlan)
   | (ServiceChoice & { kind: "choice" })
   | {
       kind: "text";
@@ -239,6 +241,7 @@ function rowHeight(
   controlHeight: number,
   first: boolean,
 ) {
+  if (row.kind === "slots") return slotPlanHeight(width, row);
   if (isStateRow(row)) return stateRowHeight(ui, row, width, first);
   if (row.kind === "choice") return 72;
   if (row.kind === "button") return controlHeight + 10;
@@ -282,7 +285,9 @@ function drawRows(
       y += height;
       continue;
     }
-    if (isStateRow(row)) {
+    if (row.kind === "slots")
+      drawSlotPlan(ui, { x: content.x, y, w: content.w, h: height }, row);
+    else if (isStateRow(row)) {
       drawStateRow(ui, row, { x: content.x, y, w: content.w, h: height }, !i);
     } else if (row.kind === "choice") {
       drawServiceChoice(
