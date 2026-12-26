@@ -2,7 +2,9 @@ import { sampleBank } from "./sample-bank";
 
 export type SoundOutput = "automatic" | "headphones" | "speakers" | "surround";
 export interface ThunderPart {
-  key: "crack" | "fork" | "rip" | "roll";
+  key: "crack" | "fork" | "rip" | "body" | "swell";
+  hull?: { level: number; cutoff: number };
+  attack?: number;
   angle: number;
   elevation: number;
   delay: number;
@@ -26,10 +28,11 @@ type Settings = {
   muted: boolean;
 };
 type Key = ThunderPart["key"] | "bed";
-const url = (k: Key) =>
+const low = (k: Key) => k === "body" || k === "swell";
+export const lightningUrl = (k: Key) =>
   k === "bed"
     ? "/audio/ship/r008/storm-bed.opus"
-    : "/audio/lightning/r001/" + k + ".opus";
+    : `/audio/lightning/${low(k) ? "r002" : "r001"}/${k}.opus`;
 const TAU = 2 * Math.PI;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export function layout(mode: SoundOutput, max: number) {
@@ -83,15 +86,21 @@ export function createLightning(
     next = 0,
     start = 0,
     warm = 0;
+  type Strike = { id: number; crack?: number };
+  let serial = 0,
+    newest = 0;
   const live = new Set<{
     source: AudioBufferSourceNode;
     gain: GainNode;
     key: Key;
-    echo: boolean;
+    strike?: Strike;
+    part: Omit<ThunderPart, "key">;
+    filter: BiquadFilterNode;
     level: number;
     rotate: (delta: number) => void;
   }>();
-  let queue: (ThunderPart & { at: number; alpha: number })[] = [];
+  let queue: (ThunderPart & { at: number; alpha: number; strike: Strike })[] =
+    [];
   const gain = (key: Key, level: number) => {
     const mix =
       typeof mode === "number"
@@ -102,12 +111,16 @@ export function createLightning(
       level * mix * (frame?.busy || ctx.currentTime < duckUntil ? 0.14 : 1)
     );
   };
-  function stop() {
+  function fadeBefore(id: number) {
     for (const v of live) {
+      if (v.strike ? v.strike.id >= id : id !== Infinity) continue;
       v.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.012);
       v.source.stop(ctx.currentTime + 0.055);
+      live.delete(v);
     }
-    live.clear();
+  }
+  function stop() {
+    fadeBefore(Infinity);
     queue = [];
     frame = undefined;
     warm = next = 0;
@@ -154,11 +167,22 @@ export function createLightning(
     }
     if (s.muted || !s.master) stop();
   }
-  function voice(key: Key, part: Omit<ThunderPart, "key">, alpha: number) {
-    const buffer = bank.get(url(key));
+  function voice(
+    key: Key,
+    part: Omit<ThunderPart, "key">,
+    alpha: number,
+    strike?: Strike,
+  ) {
+    const buffer = bank.get(lightningUrl(key));
     if (!buffer) return false;
     const bed = key === "bed";
     if (live.size >= (part.echo ? 24 : 36)) return true;
+    const skip = Math.max(0, -part.delay) * part.rate;
+    const length =
+      key === "rip" ? Math.min(1.21, buffer.duration / 5) : buffer.duration / 5;
+    if (!bed && skip >= length) return true;
+    const when = ctx.currentTime + Math.max(0, part.delay);
+    const perspective = frame?.inside && part.hull ? part.hull : part;
     const source = ctx.createBufferSource(),
       filter = ctx.createBiquadFilter(),
       volume = ctx.createGain();
@@ -167,10 +191,36 @@ export function createLightning(
     source.buffer = buffer;
     source.playbackRate.value = part.rate;
     filter.type = "lowpass";
-    filter.frequency.value = part.cutoff;
+    filter.frequency.value = perspective.cutoff;
     filter.Q.value = -3;
-    source.connect(filter).connect(volume);
-    volume.gain.value = gain(key, part.level);
+    let input: AudioNode = source;
+    if (part.echo && !low(key)) {
+      // Echoes carry the snap. The recorded pressure layers carry the bass.
+      const high = ctx.createBiquadFilter();
+      high.type = "highpass";
+      high.frequency.value = 215;
+      high.Q.value = -3;
+      nodes.push(high);
+      input = input.connect(high);
+    }
+    if (part.attack || key === "rip" || skip > 0) {
+      const envelope = ctx.createGain();
+      const end = when + (length - skip) / part.rate;
+      const rise = Math.min(
+        (end - when) / 2,
+        skip > 0 ? 0.012 : (part.attack ?? 0.001),
+      );
+      envelope.gain.setValueAtTime(0, when);
+      envelope.gain.linearRampToValueAtTime(1, when + rise);
+      if (key === "rip") {
+        envelope.gain.setValueAtTime(1, Math.max(when + rise, end - 0.14));
+        envelope.gain.linearRampToValueAtTime(0, end);
+      }
+      input = input.connect(envelope);
+      nodes.push(envelope);
+    }
+    input.connect(filter).connect(volume);
+    volume.gain.value = gain(key, perspective.level);
     const out = bed ? ambience : effects;
     let position: (a: number) => void;
     if (typeof mode === "number" && merger) {
@@ -178,7 +228,7 @@ export function createLightning(
       // Reserve headroom and limit each feed before the discrete merger.
       const count = mode;
       const weights = Array.from({ length: count }, (_, i) => {
-        if (i === 3 && key !== "roll") return;
+        if (i === 3 && !low(key)) return;
         const g = ctx.createGain();
         g.gain.value = 0;
         nodes.push(g);
@@ -236,8 +286,10 @@ export function createLightning(
       source,
       gain: volume,
       key,
-      echo: part.echo,
-      level: part.level,
+      strike,
+      part,
+      filter,
+      level: perspective.level,
       rotate,
     };
     live.add(v);
@@ -254,44 +306,63 @@ export function createLightning(
       source.start(ctx.currentTime, 0.1);
     } else {
       const prev = last.get(key);
+      // The returning wave should sound like the shot that made it.
+      const repeated = part.echo && key === "crack" ? strike?.crack : undefined;
       const take =
-        prev === undefined
-          ? Math.floor(Math.random() * 5)
-          : (prev + 1 + Math.floor(Math.random() * 4)) % 5;
+        repeated !== undefined && repeated !== prev
+          ? repeated
+          : prev === undefined
+            ? Math.floor(Math.random() * 5)
+            : (prev + 1 + Math.floor(Math.random() * 4)) % 5;
+      if (strike && key === "crack" && !part.echo) strike.crack ??= take;
       last.set(key, take);
-      source.start(
-        ctx.currentTime + part.delay,
-        (take * buffer.duration) / 5,
-        buffer.duration / 5,
-      );
+      source.start(when, (take * buffer.duration) / 5 + skip, length - skip);
     }
     return true;
   }
   function moment(f?: ThunderFrame) {
     if (!f || settings.muted || !settings.master) return stop();
     const now = ctx.currentTime;
-    if (frame && frame.inside !== f.inside) stop();
+    // Entering the helm changes the filter, not the clock or strike location.
+    if (frame && frame.inside !== f.inside) {
+      for (const v of live) {
+        const p = f.inside && v.part.hull ? v.part.hull : v.part;
+        v.filter.frequency.setTargetAtTime(p.cutoff, now, 0.04);
+        v.level = p.level;
+      }
+    }
     if (!frame) start = now;
     frame = f;
     if (now >= warm) {
       warm = now + 1;
       if (settings.effects)
-        for (const k of ["crack", "fork", "rip", "roll"] as const)
-          void bank.preload(url(k), k === "roll");
-      if (settings.ambience) void bank.preload(url("bed"), true);
+        for (const k of ["crack", "fork", "rip", "body", "swell"] as const)
+          void bank.preload(lightningUrl(k), low(k));
+      if (settings.ambience) void bank.preload(lightningUrl("bed"), true);
     }
-    if (settings.effects)
+    if (settings.effects && f.parts.length) {
+      const strike = { id: ++serial };
+      // 43 parts per near strike. Keep room for a delayed third arrival.
       for (const part of f.parts) {
-        if (queue.length < 64)
-          queue.push({ ...part, at: now + part.delay, alpha: f.alpha });
+        if (queue.length < 3 * 43)
+          queue.push({ ...part, at: now + part.delay, alpha: f.alpha, strike });
       }
+    }
     if (queue.length)
       queue = queue.filter((p) => {
         const delay = p.at - now;
-        if (!settings.effects || delay < -0.125) return false;
-        return (
-          delay > 0.11 ||
-          !voice(p.key, { ...p, delay: Math.max(0, delay) }, p.alpha)
+        if (!settings.effects || p.strike.id < newest - 1) return false;
+        if (delay > 0.11) return true;
+        if (delay < (low(p.key) ? -8 : -0.12)) return false;
+        if (p.strike.id > newest) {
+          newest = p.strike.id;
+          fadeBefore(newest - 1);
+        }
+        return !voice(
+          p.key,
+          { ...p, delay: low(p.key) ? delay : Math.max(0, delay) },
+          p.alpha,
+          p.strike,
         );
       });
     if (now < next) return;
@@ -304,7 +375,8 @@ export function createLightning(
           angle: -1.7,
           elevation: 0,
           delay: 0,
-          cutoff: f.inside ? 211 : 750,
+          cutoff: 750,
+          hull: { cutoff: 211, level: 0 },
           level: 0,
           rate: 1,
           echo: false,
