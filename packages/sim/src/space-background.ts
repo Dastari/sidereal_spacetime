@@ -1,4 +1,6 @@
-import { compileZones, type CompiledZone } from "./zones";
+import type { AreaAmbience } from "@sidereal/content/ambience";
+import type { ZoneBand } from "@sidereal/content/zones";
+import { compileZones, fieldBand, type CompiledZone } from "./zones";
 import {
   chartField,
   fieldWorldBounds,
@@ -29,12 +31,15 @@ export type BackgroundField = Pick<
   | "backgroundId"
   | "feather"
   | "priority"
->;
+  | "ambience"
+> & { band?: ZoneBand };
 export interface SpaceRegion {
   center: MapPoint;
   radius: number;
   backgroundId: string;
   feather?: number;
+  /** What space is like everywhere in the system; `fields` and `zones` change it. */
+  ambience?: AreaAmbience;
   fields: BackgroundField[];
   zones?: CompiledZone[];
   /** The asteroid fields that everybody finds on the chart. */
@@ -52,17 +57,20 @@ export function spaceRegion(doc: SystemMapDocument): SpaceRegion {
     radius: doc.radius,
     backgroundId: doc.backgroundId,
     feather: doc.feather,
+    ...(doc.ambience ? { ambience: doc.ambience } : {}),
     zones: compileZones(doc),
     charted: doc.fields.map((f) => chartField(f, doc.bodies)),
     fields: doc.fields
-      .filter((f) => f.backgroundId)
+      .filter((f) => f.backgroundId || f.ambience)
       .map((f) => {
         if (isProceduralFieldShape(f.shape)) {
-          const b = fieldWorldBounds(f, doc.bodies);
+          const b = fieldWorldBounds(f, doc.bodies),
+            x = (b.minX + b.maxX) / 2,
+            y = (b.minY + b.maxY) / 2,
+            band = fieldBand(f, x, y, doc.bodies);
           return {
-            id: f.id,
-            x: (b.minX + b.maxX) / 2,
-            y: (b.minY + b.maxY) / 2,
+            ...{ id: f.id, x, y },
+            ...(band ? { band } : {}),
             height: (b.minH + b.maxH) / 2,
             shape: "box" as const,
             width: Math.max(1, b.maxX - b.minX),
@@ -72,6 +80,7 @@ export function spaceRegion(doc: SystemMapDocument): SpaceRegion {
             backgroundId: f.backgroundId,
             feather: f.feather,
             priority: f.priority,
+            ...(f.ambience ? { ambience: f.ambience } : {}),
           };
         }
         return {
@@ -87,6 +96,7 @@ export function spaceRegion(doc: SystemMapDocument): SpaceRegion {
           backgroundId: f.backgroundId,
           feather: f.feather,
           priority: f.priority,
+          ...(f.ambience ? { ambience: f.ambience } : {}),
         };
       }),
   };
@@ -112,18 +122,31 @@ function edgeDistance(
     : 0;
   return Math.hypot(x - a.x - t * dx, y - a.y - t * dy);
 }
+/** Metres from the edge, inside positive. Ships fly on one plane, so it is measured along that plane; above
+ * and below, an area that is flat ends within a part of its thickness. */
 export function fieldInteriorDistance(f: BackgroundField, p: MapPoint) {
   const x = p.x - f.x,
     y = p.y - f.y,
-    z = p.height - f.height;
+    z = p.height - f.height,
+    wide = Math.min(f.width, f.length);
   if (f.shape === "ellipsoid")
     return (
       ((1 -
         Math.hypot(x / (f.width / 2), y / (f.length / 2), z / (f.depth / 2))) *
-        Math.min(f.width, f.length, f.depth)) /
+        wide) /
       2
     );
-  const depth = f.depth / 2 - Math.abs(z);
+  const over = f.depth / 2 - Math.abs(z),
+    depth = over < 0 ? over : over * Math.max(1, wide / f.depth);
+  if (f.band) {
+    const { halfM, points, radiusM } = f.band;
+    let off = Infinity;
+    if (radiusM !== undefined) off = Math.abs(Math.hypot(x, y) - radiusM);
+    points?.slice(1).forEach((to, i) => {
+      off = Math.min(off, edgeDistance(x, y, points[i]!, to));
+    });
+    return Math.min(halfM - off, depth);
+  }
   if (f.shape === "box")
     return Math.min(
       f.width / 2 - Math.abs(x),
@@ -137,11 +160,21 @@ export function fieldInteriorDistance(f: BackgroundField, p: MapPoint) {
   );
   return Math.min(insidePolygon({ x, y }, f.vertices) ? d : -d, depth);
 }
-/** Precompute deterministic ordering/bounds once for a raster or repeated position samples. */
-export function prepareSpaceBackground(region: SpaceRegion | undefined) {
+/** How wide the soft edge is where the map does not say it. */
+const softEdge = (f: BackgroundField) =>
+  f.band
+    ? Math.min(f.feather ?? Infinity, f.band.halfM * 0.6)
+    : (f.feather ?? Math.min(f.width, f.length) * 0.1);
+export interface AreaShare {
+  readonly area: BackgroundField;
+  /** 0 outside, 1 past the soft edge. */
+  readonly share: number;
+}
+/** The areas that change something, lowest first, and how far a place lies in each. */
+export function prepareSpaceAreas(region: SpaceRegion | undefined) {
   const zoneById = new Map(region?.zones?.map((z) => [z.id, z]) ?? []);
   const fields = (region?.zones?.filter((z) => !z.root) ?? region?.fields ?? [])
-    .filter((f) => f.backgroundId)
+    .filter((f) => f.backgroundId || f.ambience)
     .sort(
       (a, b) =>
         ((a as CompiledZone).level ?? 0) - ((b as CompiledZone).level ?? 0) ||
@@ -171,56 +204,53 @@ export function prepareSpaceBackground(region: SpaceRegion | undefined) {
           ? Math.max(...f.vertices.map((p) => p.y))
           : f.length / 2),
     }));
-  return (p: MapPoint): BackgroundWeight[] => {
-    const weights = new Map<string, number>([[DEFAULT_SPACE_VISTA, 1]]);
-    const overlay = (id: string, alpha: number) => {
-      if (alpha <= 0) return;
-      for (const [key, w] of weights) weights.set(key, w * (1 - alpha));
-      weights.set(id, (weights.get(id) ?? 0) + alpha);
-    };
-    if (region) {
-      const d =
-        region.radius -
+  return (p: MapPoint): { system: number; areas: AreaShare[] } => {
+    const areas: AreaShare[] = [];
+    if (!region) return { system: 0, areas };
+    const system = smooth(
+      region.radius -
         Math.hypot(
           p.x - region.center.x,
           p.y - region.center.y,
           p.height - region.center.height,
-        );
-      const system = smooth(
-        d,
-        region.feather ?? Math.min(region.radius * 0.05, 100000),
-      );
-      overlay(region.backgroundId, system);
-      if (system > 0)
-        for (const { field: f, minX, maxX, minY, maxY } of fields) {
-          if (
-            p.x < minX ||
-            p.x > maxX ||
-            p.y < minY ||
-            p.y > maxY ||
-            Math.abs(p.height - f.height) > f.depth / 2
-          )
-            continue;
-          let clipped = system;
-          for (const id of (f as CompiledZone).ancestors ?? []) {
-            const parent = zoneById.get(id);
-            if (parent && !parent.root)
-              clipped *= smooth(
-                fieldInteriorDistance(parent, p),
-                parent.feather ??
-                  Math.min(parent.width, parent.length, parent.depth) * 0.1,
-              );
-          }
-          overlay(
-            f.backgroundId!,
-            clipped *
-              smooth(
-                fieldInteriorDistance(f, p),
-                f.feather ?? Math.min(f.width, f.length, f.depth) * 0.1,
-              ),
-          );
+        ),
+      region.feather ?? Math.min(region.radius * 0.05, 100000),
+    );
+    if (system > 0)
+      for (const { field: f, minX, maxX, minY, maxY } of fields) {
+        if (
+          p.x < minX ||
+          p.x > maxX ||
+          p.y < minY ||
+          p.y > maxY ||
+          Math.abs(p.height - f.height) > f.depth / 2
+        )
+          continue;
+        let share = system;
+        for (const id of (f as CompiledZone).ancestors ?? []) {
+          const parent = zoneById.get(id);
+          if (parent && !parent.root)
+            share *= smooth(fieldInteriorDistance(parent, p), softEdge(parent));
         }
-    }
+        share *= smooth(fieldInteriorDistance(f, p), softEdge(f));
+        if (share > 0) areas.push({ area: f, share });
+      }
+    return { system, areas };
+  };
+}
+/** Precompute deterministic ordering/bounds once for a raster or repeated position samples. */
+export function prepareSpaceBackground(region: SpaceRegion | undefined) {
+  const at = prepareSpaceAreas(region);
+  return (p: MapPoint): BackgroundWeight[] => {
+    const weights = new Map<string, number>([[DEFAULT_SPACE_VISTA, 1]]);
+    const overlay = (id: string | undefined, alpha: number) => {
+      if (!id || alpha <= 0) return;
+      for (const [key, w] of weights) weights.set(key, w * (1 - alpha));
+      weights.set(id, (weights.get(id) ?? 0) + alpha);
+    };
+    const { system, areas } = at(p);
+    overlay(region?.backgroundId, system);
+    for (const { area, share } of areas) overlay(area.backgroundId, share);
     return [...weights]
       .filter(([, weight]) => weight > 0)
       .map(([id, weight]) => ({ id, weight }));
