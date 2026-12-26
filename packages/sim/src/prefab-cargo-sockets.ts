@@ -91,6 +91,9 @@ const PLAN_NORMAL: Record<FaceNormal, [number, number]> = {
   starboard: [0, -1],
 };
 const APPROACH_GAPS_M = [0.45, 0.6, 0.8];
+/** In front of a wide piece one may also stand a little to the side of its middle. */
+const WIDE_M = 1.2;
+const BESIDE_MIDDLE_M = [0, 0.3, -0.3];
 const FACES = ["fore", "aft", "port", "starboard"] as const;
 /** Where one can stand to reach a box on the plan: in front of it first, and close to it. */
 export function plansBeside(
@@ -187,7 +190,8 @@ export function prefabCargoSockets(
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
     const cx = s.at[0] + s.size[0] / 2 + (offset?.dx ?? 0),
-      cy = s.at[1] + s.size[1] / 2 + (offset?.dy ?? 0);
+      cy = s.at[1] + s.size[1] / 2 + (offset?.dy ?? 0),
+      wide = PLAN_NORMAL[s.facing][0] ? s.size[1] : s.size[0];
     out.push({
       sourceId,
       key: n ? `${base}#${n}` : base,
@@ -195,9 +199,12 @@ export function prefabCargoSockets(
       room: s.room,
       centreM: local(cx, cy),
       facing: s.facing,
-      approachesM: plansBeside([cx, cy], s.size, s.facing).map((at) =>
-        local(...at),
-      ),
+      approachesM: plansBeside(
+        [cx, cy],
+        s.size,
+        s.facing,
+        wide < WIDE_M ? undefined : BESIDE_MIDDLE_M,
+      ).map((at) => local(...at)),
     });
   }
   if (catalog && deck === 0)
