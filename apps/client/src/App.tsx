@@ -230,6 +230,7 @@ import {
   openContrabandService,
   openLawService,
 } from "./contraband-service";
+import type { DockFloor } from "./dock-crane-plan";
 import { craneAtBerth, openDockCrane } from "./dock-crane";
 import { openCraneService } from "./crane-service";
 import { openResearchService } from "./research-service";
@@ -703,6 +704,7 @@ export default function App({
   /** On a hosted station: where the character stands, and what it opened. */
   /** The machine that the control window opens at. */
   const controlFocus = useRef("");
+  const dockFloor = useRef<DockFloor | undefined>(undefined);
   const stationSpot = useRef<StationSpot | undefined>(undefined),
     fixture = useRef<FixtureAction | undefined>(undefined);
   const servicePanelOpen = useRef("");
@@ -1420,6 +1422,9 @@ export default function App({
             servicePanel === "dock-load",
             closeServicePanel,
             invalidate,
+            (floor) => {
+              dockFloor.current = floor;
+            },
           );
         case "crane": {
           const station = () =>
@@ -6122,6 +6127,11 @@ export default function App({
                             live.current.uiState.interior,
                           )
                         : undefined;
+                    if (
+                      scene &&
+                      dockFloor.current?.stationId === scene.stationId
+                    )
+                      scene.cargoPlan = dockFloor.current;
                     worldSound.dockMoment(scene);
                     return scene;
                   },
@@ -8108,6 +8118,10 @@ export default function App({
     const driveHit = jumpDrive?.installed
       ? currentShipDamage?.find((d) => d.componentId.startsWith("warp-drive"))
       : undefined;
+    if (builder.practice()) {
+      gui.current?.update(uiState);
+      return;
+    }
     worldSound(sceneState.current, {
       repair: handRepairRow,
       dialogue: !!scenePlayer.talkView() || !!talk.read(),

@@ -741,6 +741,7 @@ import {
   visibleStationOrderProjection,
 } from "./station-orders-tables";
 import * as shipBuilding from "./ship-build";
+import * as trials from "./draft-flight";
 import * as shipBuildNew from "./ship-build-new";
 import * as shipBuildQueueOps from "./ship-build-queue";
 import * as hullPlansOps from "./hull-plans";
@@ -756,6 +757,8 @@ import {
   shipBuildPolicy,
   shipBuildQueue,
   shipBuildWake,
+  draftFlight,
+  draftFlightState,
   shipExterior,
   shipIssue,
 } from "./ship-build-tables";
@@ -1457,6 +1460,8 @@ const db = schema(
     shipBuildPolicy,
     shipBuildQueue,
     shipBuildWake,
+    draftFlight,
+    draftFlightState,
     shipNewestWake,
     shipExterior,
     shipIssue,
@@ -1739,6 +1744,7 @@ export const bindGameSession = db.reducer(
 );
 function leaveGame(ctx: StepContext, logout: boolean) {
   componentCatalog.syncComponentSnapshots(ctx.db);
+  trials.dropDraftFlight(ctx);
   inputControl.disconnectInputControl(ctx);
   if (lastDisconnected(ctx, logout)) {
     screenUseRules.setScreenUse(ctx, { screenId: "" });
@@ -6599,6 +6605,40 @@ export const shipsAtCounter = db.procedure(t.string(), (ctx) =>
     readEconomy(tx.db);
     return shipBuilding.shipsAtCounter(tx);
   }),
+);
+export const startDraftFlight = db.reducer(
+  {
+    shipId: t.string(),
+    startId: t.string(),
+    expectedInstanceRevision: t.u64(),
+    commandsJson: t.string(),
+    trialId: t.string(),
+  },
+  auth.gameAction(alive(trials.startDraftFlight)),
+);
+export const flyDraft = db.procedure(
+  {
+    trialId: t.string(),
+    throttle: t.f32(),
+    turn: t.f32(),
+    fire: t.bool(),
+    target: t.u8(),
+    aimX: t.f64(),
+    aimY: t.f64(),
+    boost: t.bool(),
+    cruise: t.bool(),
+  },
+  t.string(),
+  (ctx, args) => ctx.withTx((tx) => trials.flyDraft(tx, args)),
+);
+export const leaveDraftFlight = db.reducer(
+  { trialId: t.string() },
+  auth.gameAction((ctx, args) => trials.dropDraftFlight(ctx, args.trialId)),
+);
+export const expireDraftFlight = db.reducer(
+  { onSchedule: draftFlight },
+  { wake: draftFlight.rowType },
+  trials.expireDraftFlight,
 );
 /** Additive (#985): change the inside of your own ship at the counter of the Ship Hall. */
 export const changeShip = db.reducer(

@@ -23,6 +23,10 @@ type Door = Pick<
   readonly opened: () => void;
 };
 const callsOf = (c: DbConnection): ShipBuilderCalls => ({
+  connected: () => c.isActive,
+  tryDraft: (args) => c.reducers.startDraftFlight(args),
+  fly: (args) => c.procedures.flyDraft(args),
+  leaveTrial: (args) => c.reducers.leaveDraftFlight(args),
   ships: () => c.procedures.shipsAtCounter({}),
   change: (args) => c.reducers.changeShip(args),
   upgrade: (args) => c.reducers.upgradeChangedShip(args),
@@ -40,6 +44,7 @@ export function useShipBuilder(door: Door) {
   const [active, setActive] = useState(false);
   const draw = useCallback(() => {
     const { renderer, scene } = now.current;
+    mode.current?.practice()?.audio(scene.current);
     renderer.current?.update(
       mode.current ? mode.current.scene(scene.current) : scene.current,
     );
@@ -127,6 +132,7 @@ export function useShipBuilder(door: Door) {
       scene: (game: SceneState) => mode.current?.scene(game) ?? game,
       vessel: () => mode.current?.vessel(),
       builtVesselId: () => mode.current?.builtVesselId(),
+      practice: () => mode.current?.practice(),
     }),
     [active, open],
   );

@@ -14,6 +14,9 @@ import {
   drawSlot,
   drawForbidden,
   slotGrid,
+  slotGrab,
+  snapSlot,
+  wireSlotDrag,
   slotDestination,
   holdStack,
   heldStack,
@@ -917,13 +920,7 @@ export function createInventoryUI(
     context = undefined;
     inspecting = undefined;
     message = "";
-    const fraction = (p: number | undefined, start: number, size: number) =>
-      p === undefined || size <= 0
-        ? 0
-        : Math.max(0, Math.min(1, (p - start) / size));
-    grab = box
-      ? { fx: fraction(px, box.x, box.w), fy: fraction(py, box.y, box.h) }
-      : { fx: 0, fy: 0 };
+    grab = box ? slotGrab(box, px, py) : { fx: 0, fy: 0 };
     ui.holding = true;
     invalidate();
   }
@@ -1457,16 +1454,14 @@ export function createInventoryUI(
       const box = heldBox(d, px, py, grid.cell),
         w = rotated ? d.height : d.width,
         h = rotated ? d.width : d.height;
-      const clamp = (v: number, max: number) =>
-        Math.max(0, Math.min(Math.max(0, max), v));
-      const x = clamp(
-          Math.round((box.x - 2 - grid.rect.x) / grid.cell),
-          grid.container.width - w,
-        ),
-        y = clamp(
-          Math.round((box.y - 2 - grid.rect.y) / grid.cell),
-          grid.container.height - h,
-        );
+      const { x, y } = snapSlot(
+        grid,
+        box,
+        grid.container.width,
+        grid.container.height,
+        w,
+        h,
+      );
       const reason = inventoryPlacement(
         state,
         item,
@@ -1646,17 +1641,17 @@ export function createInventoryUI(
     };
     hit.actionsOnActivate = true;
     wireContext(hit, item);
-    hit.cancel = () => {
-      dragging = undefined;
-    };
-    hit.drag = (dx, dy) => {
-      if (current?.pending || dragging) return;
-      // The first drag step is measured from the press, so the press point is the grab point.
-      const p = ui.pointerPosition();
-      select(item, box, p.x - dx, p.y - dy);
-      dragging = { id: item.id, source: window };
-    };
-    hit.drop = (px, py) => dropAt(item, px, py);
+    wireSlotDrag(ui, hit, {
+      held: () => !!current?.pending || !!dragging,
+      grab(x, y) {
+        select(item, box, x, y);
+        dragging = { id: item.id, source: window };
+      },
+      cancel() {
+        dragging = undefined;
+      },
+      drop: (px, py) => dropAt(item, px, py),
+    });
   }
   /** "75 of 125 rounds", when only a part of the stack goes there. */
   function partOf(

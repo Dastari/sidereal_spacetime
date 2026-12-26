@@ -172,3 +172,27 @@ export const ownRepairOfferProjection = t.row("OwnRepairOfferProjection", {
   /** JSON string[]: goods the shops are short of. */
   shortJson: t.string(),
 });
+
+/** Only a live trial owns a timer. There is no ship, berth, cargo or world position for it. */
+export const draftFlight = table(
+  { name: "draft_flight", public: false },
+  {
+    scheduledId: t.u64().primaryKey().autoInc(),
+    scheduledAt: t.scheduleAt(),
+    owner: t.identity().unique(),
+    connection: t.string().unique(),
+    characterId: t.string(),
+    stationId: t.string(),
+    trialId: t.string(),
+    expires: t.i64(),
+    modelJson: t.string(),
+  },
+);
+export const draftFlightState = table(
+  { name: "draft_flight_state", public: false },
+  {
+    id: t.u64().primaryKey(),
+    stepped: t.i64(),
+    stateJson: t.string(),
+  },
+);

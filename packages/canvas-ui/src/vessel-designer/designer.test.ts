@@ -73,7 +73,10 @@ const press = (ui: ReturnType<typeof open>["ui"], id: string) => {
 
 test("undo, the chosen piece and the check work on every width", () => {
   for (const width of [1920, 1366, 900, 390]) {
-    const { ui, calls } = open(width);
+    const tryDraft = vi.fn();
+    const { ui, calls } = open(width, { tryDraft });
+    press(ui, "designer-try");
+    expect(tryDraft).toHaveBeenCalledOnce();
     press(ui, "designer-undo");
     press(ui, "designer-piece-out");
     expect(calls.undo).toHaveBeenCalledOnce();

@@ -24,9 +24,11 @@ import {
   crateCentre,
   cratePoseAt,
   type CratePose,
+  type DockTarget,
 } from "@sidereal/sim/station-cargo";
 import { stationLiftHeight, stationLiftSpec } from "@sidereal/sim/station-lift";
 import { stationDockDeck } from "@sidereal/sim/station-structure";
+import { cargoOutlines } from "../cargo-preview";
 import { setMeshRole } from "../mesh-roles";
 import { createDockCrane } from "./dock-crane";
 import { loadFreight } from "../ship-cargo";
@@ -146,6 +148,7 @@ export function createStationCargo(
 ) {
   let portal: ReturnType<typeof createDockCrane> | undefined;
   const batches = new Map<CargoContainerSizeClass, Batch>();
+  const outlines = cargoOutlines(root);
   let beams: Mesh | undefined,
     drawn = "";
   /** A cone of length 1 along +Y: narrow at the emitter, wide at the crate. */
@@ -195,8 +198,12 @@ export function createStationCargo(
       rows: readonly StationCargoRow[],
       serverSeconds: number,
       showPortal = true,
+      targets?: readonly DockTarget[],
     ): boolean {
-      let changed = false;
+      let changed = outlines.update(targets, (t) => {
+        const [x, y] = crateCentre(t);
+        return matrixOf({ x, y, z: 0, turn: (t.quarterTurns * Math.PI) / 2 });
+      });
       let frame: ReturnType<typeof stationCratePose>["crane"],
         paused = false;
       if (!portal && showPortal)
@@ -290,6 +297,7 @@ export function createStationCargo(
     },
     dispose() {
       for (const batch of batches.values()) drop(batch);
+      outlines.dispose();
       portal?.dispose();
       batches.clear();
       beams?.dispose(false, true);
