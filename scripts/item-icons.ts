@@ -6,9 +6,14 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { gunItem, gunIconUrl } from "@sidereal/content/gun-items";
-import { itemModel, wornModel } from "@sidereal/content/item-models";
+import { technologyOf } from "@sidereal/content/technology";
+import {
+  itemModel,
+  shipPartPictureId,
+  wornModel,
+} from "@sidereal/content/item-models";
 import { shipCoverItem } from "@sidereal/content/ship-covers";
-import { isJumpPart, jumpPartModel } from "@sidereal/content/jump-parts";
+import { jumpPartModel } from "@sidereal/content/jump-parts";
 import { hasShipHead, wholeHeadModel } from "@sidereal/content/ship-cameras";
 import { SHIP_BUILD_CATALOG_REVISION } from "@sidereal/content/ship-components-source";
 import { prefabComponentCatalogAt } from "@sidereal/content/ship-prefab-catalog";
@@ -16,17 +21,14 @@ import { shipPart } from "@sidereal/content/ship-part-items";
 import cabinIcons from "../packages/content/src/cabin-icons.catalog.json";
 import gunIcons from "../packages/content/src/gun-icons.catalog.json";
 import handIcons from "../packages/content/src/item-icons.catalog.json";
-import {
-  technologyPieces,
-  technologyIcons,
-} from "@sidereal/content/technology-art";
+import { technologyIcons } from "@sidereal/content/technology-art";
 import partIcons from "../packages/content/src/ship-part-icons.catalog.json";
 import {
   gearPicture,
   inventoryIconUrl,
 } from "../packages/canvas-ui/src/inventory";
 import cabinKit from "../packages/render/src/prefab-ship/cabin-kit.json";
-import shipKit from "../packages/render/src/prefab-ship/orbital-kit.json";
+import { fleetModel } from "../packages/render/src/prefab-ship/fleet-components";
 import partLooks from "../packages/render/src/prefab-ship/part-looks.json";
 import { GEAR_ICON_SHEETS } from "../packages/canvas-ui/src/gear-icon-sheets";
 import { gunIconJobs } from "./gun-icon-list";
@@ -84,26 +86,18 @@ function sum(file: string) {
 /** Everything that the ship builder offers. */
 const builderParts = () =>
   prefabComponentCatalogAt(SHIP_BUILD_CATALOG_REVISION).list();
-/** Checksums of the models of ship parts, by part. */
-function partModels() {
-  const plain = (id: string) => id.replace(/^(drive|module)\./, ""),
-    out = new Map(
-      [...shipKit.pieces, ...technologyPieces].map((p) => [
-        plain(p.id),
-        p.sha256,
-      ]),
-    );
-  for (const p of partLooks.pieces) out.set(plain(p.part), p.sha256);
-  for (const { id } of builderParts()) {
-    const url = isJumpPart(id)
-        ? jumpPartModel(id)
-        : hasShipHead(id)
-          ? wholeHeadModel(id)
-          : undefined,
-      model = url && sum(below(url));
-    if (model) out.set(id, model);
-  }
-  return out;
+/** Match shownPart: use the installed kit mesh, including its fallback to T1, independently
+ * of which picture the item selected. Only plain jump parts have a separate model. */
+const looks = new Map(partLooks.pieces.map((p) => [p.part, p.sha256]));
+function partModel(id: string) {
+  const kit = fleetModel(id);
+  const url = hasShipHead(id)
+    ? wholeHeadModel(id)
+    : kit && technologyOf(kit.id) > 1
+      ? undefined
+      : jumpPartModel(id);
+  if (url) return sum(below(url));
+  return kit && (looks.get(kit.id) ?? kit.sha256);
 }
 /** The common part whose cover stands for a set, as in build_ship_part_icons.py. */
 const COVERS: Record<string, string> = {
@@ -114,9 +108,10 @@ const COVERS: Record<string, string> = {
 };
 
 const partPicture = (id: string, modelNow?: string) => {
-  const pin =
-      technologyIcons[id] ?? (partIcons.parts as Record<string, Pin>)[id],
-    picture = `ship-components/icons-r001/${id}.webp`;
+  const shown = shipPartPictureId(id),
+    picture = `ship-components/icons-r001/${shown}.webp`,
+    pin =
+      technologyIcons[shown] ?? (partIcons.parts as Record<string, Pin>)[shown];
   return {
     model: "ship part " + id,
     modelNow,
@@ -129,8 +124,7 @@ const partPicture = (id: string, modelNow?: string) => {
 };
 
 export function itemPictures(): PictureRow[] {
-  const parts = partModels(),
-    hand = handIcons.items as Record<string, Pin>,
+  const hand = handIcons.items as Record<string, Pin>,
     guns = gunIcons.icons as Record<string, Pin>;
   return INVENTORY_DEFINITIONS.map((d) => {
     const { id, name } = d,
@@ -161,7 +155,7 @@ export function itemPictures(): PictureRow[] {
           sum(`ship-components/covers-r001/${COVERS[cover.kind]}.glb`),
         ),
       };
-    if (part) return { id, name, ...partPicture(part, parts.get(part)) };
+    if (part) return { id, name, ...partPicture(part, partModel(part)) };
     const shown = itemModel(d),
       gun = gunItem(id),
       picture = below(inventoryIconUrl(d)),
@@ -182,7 +176,6 @@ export function itemPictures(): PictureRow[] {
 
 /** Pictures that are not of an item: marks and skins of guns, all parts of the ship builder, furniture. */
 export function otherPictures(): PictureRow[] {
-  const parts = partModels();
   const guns = Object.entries(gunIconJobs()).map(([picture, job]) => {
     const pin = (gunIcons.icons as Record<string, Pin>)[picture];
     return {
@@ -200,7 +193,7 @@ export function otherPictures(): PictureRow[] {
   const builder = builderParts().map((p) => ({
     id: p.id,
     name: p.id,
-    ...partPicture(p.id, parts.get(p.id)),
+    ...partPicture(p.id, partModel(p.id)),
   }));
   const furniture = cabinKit.pieces.map((p) => {
     const id = p.id.replace(/^prop\./, ""),

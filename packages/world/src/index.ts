@@ -288,8 +288,7 @@ import {
   enterConstructionPilotAuthority,
   canConsumeConstructionPilot,
   canRecordConstructionPilot,
-  noteSteering,
-  steeredJustNow,
+  canRepeatSteering,
   recoverConstructionPilotAuthority,
   recoverPendingConstructionPilots,
 } from "./construction-pilot-authority";
@@ -2053,17 +2052,27 @@ export const setIntent = db.reducer(
       actor.shipId,
     );
     const repeats =
+      (args.throttle !== 0 || args.turn !== 0) &&
+      !command.dx &&
+      !command.dy &&
       command.throttle === args.throttle &&
       command.turn === args.turn &&
       command.sprint === (args.sprint && args.throttle > 0) &&
       !args.dx &&
       !args.dy;
     const controlled =
+      !!(args.throttle || args.turn || args.dx || args.dy) &&
       !evaBody &&
       seat?.operational &&
       seat.occupantId === actor.id &&
       (!boundFlight ||
-        (repeats && steeredJustNow(ctx, actor.id, actor.shipId)) ||
+        (repeats &&
+          canRepeatSteering(
+            ctx,
+            actor.id,
+            actor.shipId,
+            command.updatedMicros,
+          )) ||
         canRecordConstructionPilot(ctx, actor.id));
     if ((args.throttle !== 0 || args.turn !== 0) && !controlled && !jetpack) {
       const reason =
@@ -2077,7 +2086,13 @@ export const setIntent = db.reducer(
     }
     // Dead characters' movement and helm intents are ignored (their input was zeroed).
     if (combatDamage.isDead(ctx, actor.id)) return;
-    if (!inputControl.recordInput(ctx, actor.id, args.sequence)) return;
+    // The update below commits the validated sequence with the controls.
+    // Only walking can have changed the lease since canRecordInput above.
+    if (
+      (command.dx || command.dy) &&
+      !inputControl.canRecordInput(ctx, actor.id, args.sequence)
+    )
+      return;
     if (controlled && (args.throttle !== 0 || args.turn !== 0))
       endShipAutopilot(ctx.db, actor.shipId, "Manual control");
     progression.noteActivity(ctx, actor.id, command, args);
@@ -2940,7 +2955,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           stepZones(ctx, systemId, ships, trace, tick),
         canPilot: (characterId, shipId, definition, shipMotion) => {
           const actor = ctx.db.character.id.find(characterId);
-          const able =
+          return (
             !!actor &&
             !combatDamage.isDead(ctx, characterId) &&
             !(lockedTransitShips
@@ -2965,9 +2980,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
                         !!powerOf(shipId)?.corePowered,
                     }
                   : undefined,
-              ));
-          noteSteering(ctx, characterId, actor?.shipId ?? "", able);
-          return able;
+              ))
+          );
         },
       });
     };

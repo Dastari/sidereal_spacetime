@@ -89,6 +89,97 @@
   "item.pistol": ["compact-pistol", "heavy-handgun", "pistol"],
   "item.rifle": ["long-rifle", "rifle"],
   "item.utility_cutter": ["plasma-cutter", "utility-cutter"],
+  "part.armor-plate.heavy.sm": [
+    "part.armor-plate.heavy.sm",
+    "part.armor-plate.heavy.t2.sm",
+    "part.armor-plate.heavy.t3.sm",
+    "part.armor-plate.heavy.t4.sm",
+    "part.armor-plate.heavy.t5.sm"
+  ],
+  "part.armor-plate.light.sm": [
+    "part.armor-plate.light.sm",
+    "part.armor-plate.light.t2.sm",
+    "part.armor-plate.light.t3.sm",
+    "part.armor-plate.light.t4.sm",
+    "part.armor-plate.light.t5.sm"
+  ],
+  "part.armor-plate.medium.sm": [
+    "part.armor-plate.medium.sm",
+    "part.armor-plate.medium.t2.sm",
+    "part.armor-plate.medium.t3.sm",
+    "part.armor-plate.medium.t4.sm",
+    "part.armor-plate.medium.t5.sm"
+  ],
+  "part.armor-plate.reactive.sm": [
+    "part.armor-plate.reactive.sm",
+    "part.armor-plate.reactive.t2.sm",
+    "part.armor-plate.reactive.t3.sm",
+    "part.armor-plate.reactive.t4.sm",
+    "part.armor-plate.reactive.t5.sm"
+  ],
+  "part.aux-generator.sm": [
+    "part.aux-generator.sm",
+    "part.aux-generator.t2.sm",
+    "part.aux-generator.t3.sm",
+    "part.aux-generator.t4.sm",
+    "part.aux-generator.t5.sm"
+  ],
+  "part.computer-core.lg": [
+    "part.computer-core.lg",
+    "part.computer-core.t2.lg",
+    "part.computer-core.t3.lg",
+    "part.computer-core.t4.lg",
+    "part.computer-core.t5.lg"
+  ],
+  "part.computer-core.md": [
+    "part.computer-core.md",
+    "part.computer-core.t2.md",
+    "part.computer-core.t3.md",
+    "part.computer-core.t4.md",
+    "part.computer-core.t5.md"
+  ],
+  "part.computer-core.sm": [
+    "part.computer-core.sm",
+    "part.computer-core.t2.sm",
+    "part.computer-core.t3.sm",
+    "part.computer-core.t4.sm",
+    "part.computer-core.t5.sm"
+  ],
+  "part.solar-array.md": [
+    "part.solar-array.md",
+    "part.solar-array.t2.md",
+    "part.solar-array.t3.md",
+    "part.solar-array.t4.md",
+    "part.solar-array.t5.md"
+  ],
+  "part.solar-array.sm": [
+    "part.solar-array.sm",
+    "part.solar-array.t2.sm",
+    "part.solar-array.t3.sm",
+    "part.solar-array.t4.sm",
+    "part.solar-array.t5.sm"
+  ],
+  "part.tractor-projector.lg": [
+    "part.tractor-projector.lg",
+    "part.tractor-projector.t2.lg",
+    "part.tractor-projector.t3.lg",
+    "part.tractor-projector.t4.lg",
+    "part.tractor-projector.t5.lg"
+  ],
+  "part.tractor-projector.md": [
+    "part.tractor-projector.md",
+    "part.tractor-projector.t2.md",
+    "part.tractor-projector.t3.md",
+    "part.tractor-projector.t4.md",
+    "part.tractor-projector.t5.md"
+  ],
+  "part.tractor-projector.sm": [
+    "part.tractor-projector.sm",
+    "part.tractor-projector.t2.sm",
+    "part.tractor-projector.t3.sm",
+    "part.tractor-projector.t4.sm",
+    "part.tractor-projector.t5.sm"
+  ],
   "uniform.captain": [
     "wardrobe-study-clothing-captain",
     "wardrobe-uniform-command"
