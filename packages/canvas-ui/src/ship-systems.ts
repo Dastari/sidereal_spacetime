@@ -342,7 +342,7 @@ export function createShipSystemsWindow(
         { x: r.x - 8, y, w: r.w + 16, h: 0 },
         row,
       );
-      y += choiceRowHeight(ui, row) + 2;
+      y += choiceRowHeight(ui, row) + (ui.phone ? 8 : 2);
     }
     return y + 16 - r.y;
   }
@@ -367,7 +367,7 @@ export function createShipSystemsWindow(
         { x: r.x - 8, y, w: r.w + 16, h: 0 },
         row,
       );
-      y += choiceRowHeight(ui, row) + 2;
+      y += choiceRowHeight(ui, row) + (ui.phone ? 8 : 2);
     }
     return y + 16 - r.y;
   }
@@ -819,7 +819,7 @@ export function createShipSystemsWindow(
     }
     const current = shown.find((entry) => entry.id === selected) ?? shown[0];
     selected = current?.id ?? "";
-    together = r.w >= BESIDE;
+    together = !ui.phone && r.w >= BESIDE;
     const width = together ? Math.min(330, r.w * 0.46) : r.w;
     if (together || !reading || !current)
       lists[kind].draw(
@@ -829,7 +829,7 @@ export function createShipSystemsWindow(
           keyOf: (entry) => entry.id,
           labelOf: (entry) => entry.name,
           rowHeight: 52,
-          gap: 4,
+          gap: ui.phone ? 8 : 4,
           mode: "single",
           selected: new Set(together ? [selected] : []),
           status: shown.length
@@ -878,7 +878,7 @@ export function createShipSystemsWindow(
         { x: side.x - 13, y: r.y, w: 1, h: r.h },
         { vertical: true },
       );
-    } else {
+    } else if (!ui.phone) {
       drawButton(
         ui,
         "systems-back",
@@ -954,7 +954,12 @@ export function createShipSystemsWindow(
           minimumWidth: 320,
           minimumHeight: 300,
           minimizable: false,
-          onClose: actions.close,
+          onClose: () => {
+            if (ui.phone && reading) {
+              reading = false;
+              ui.invalidate();
+            } else actions.close();
+          },
           draw: ({ viewport: v }) => {
             if (!state.ready) {
               if (state.error) status(ui, v, state);
@@ -963,6 +968,41 @@ export function createShipSystemsWindow(
                   kind: "loading",
                   label: "Loading ship connections…",
                 });
+              return;
+            }
+            if (ui.phone) {
+              let body = live
+                ? ui.phone.pageLinks(
+                    ui,
+                    "systems-tab",
+                    v,
+                    PAGES,
+                    group ?? "Overview",
+                    (id) => open(id === "Overview" ? undefined : (id as Group)),
+                  )
+                : v;
+              if (live && group)
+                return directory(ui, body, state.directory!, group, state);
+              body = ui.phone.overview(
+                ui,
+                body,
+                state.name,
+                state.power ?? "Grid reading unavailable",
+                (choice) => {
+                  if (choice === "plans") {
+                    if (state.canInspect) actions.inspect();
+                    return;
+                  }
+                  if (!actions.map?.()) return;
+                  kit(ui).map.reset();
+                  showingMap = true;
+                },
+                live && !!actions.map,
+                !!state.canInspect,
+              );
+              page.draw(body, ({ x, y, w }) =>
+                overview(ui, { x: x + 2, y, w: w - 6 }, state),
+              );
               return;
             }
             const wide = v.w >= BESIDE;

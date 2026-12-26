@@ -1,3 +1,26 @@
+import { haulCrate } from "./station-hauls";
+import { yardShip } from "./station-yard";
+import "@sidereal/content/arena-prizes";
+import "@sidereal/content/research";
+import "@sidereal/content/drone-rules";
+import "@sidereal/content/station-workshops";
+import "@sidereal/content/shop-works";
+import { OWN_STATION } from "@sidereal/content/own-station";
+import { STATION_ORDERS } from "@sidereal/content/station-orders";
+import { STATION_HAULS } from "@sidereal/content/station-hauls";
+import { YARD, YARD_SHIPS } from "@sidereal/content/yard-ships";
+import { MINING } from "@sidereal/content/asteroid-fields";
+import "@sidereal/content/hull-plans";
+import { machineNumbers } from "@sidereal/content/machine-numbers";
+import {
+  BUY_BACK,
+  SHOP_PRICES,
+  DELIVERY_ROUTES,
+  SHOP_PURSE,
+  SUPPLY,
+  SUPPLY_LINES,
+} from "@sidereal/content/shop-economy";
+import { STATION_JOBS, jobWages } from "@sidereal/content/station-jobs";
 /**
  * Changing the economy in developer mode (#876): what an edit is, what it does to the factors of
  * `@sidereal/content/economy-factors`, and what must not come of it. Pure: the page shows the new
@@ -6,10 +29,12 @@
 import {
   ECONOMY_FIELD_IDS,
   ECONOMY_FIELDS,
+  economySettings,
   factorOf,
   hundredths,
   perEconomy,
   withEconomyFactors,
+  type SettingDefinition,
   type EconomyFactors,
   type EconomyField,
   type GoodsFactors,
@@ -27,7 +52,10 @@ import {
 } from "@sidereal/content/item-sources";
 import { DEPOT_PLAN } from "@sidereal/content/service-depots";
 import { fuelCreditsPerL, SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
-import { shipMaterialPrice } from "@sidereal/content/ship-materials";
+import {
+  materialCredits,
+  shipMaterialPrice,
+} from "@sidereal/content/ship-materials";
 import {
   basePrice,
   isReplaced,
@@ -57,7 +85,7 @@ import {
 } from "./station-shops";
 
 /** A kind of goods, or the sums that hang on no good. */
-export type EconomyClass = ShopGoods | "sums";
+export type EconomyClass = ShopGoods | "sums" | `settings:${string}`;
 export type EconomyScope =
   | { readonly good: string }
   | { readonly class: EconomyClass }
@@ -167,7 +195,21 @@ export function economyGoods(): ReadonlyMap<string, EconomyGood> {
   }
   return listed;
 }
-const nameOf = (id: string) => economyGoods().get(id)?.name ?? id;
+let groupCount = -1;
+let groups: Record<string, string> = {};
+export function settingGroups() {
+  economyGoods();
+  if (groupCount === economySettings.size) return groups;
+  groupCount = economySettings.size;
+  return (groups = Object.fromEntries(
+    [...economySettings.values()].map(({ group }) => [
+      `settings:${group}`,
+      group,
+    ]),
+  ));
+}
+const nameOf = (id: string) =>
+  economySettings.get(id)?.name ?? economyGoods().get(id)?.name ?? id;
 
 /** The base price of one now. Ore has none in a shop: there it is what the recipe list counts. */
 export function goodPrice(id: string): number {
@@ -242,6 +284,20 @@ const clamp = (field: EconomyField, value: number) => {
 };
 /** Pay and fees do not follow when all goods get dearer: they are changed on their own. */
 export const inScope = (of: EconomyScope): readonly EconomyGood[] => {
+  if ("good" in of || ("class" in of && of.class.startsWith("settings:"))) {
+    const settings =
+      "good" in of
+        ? [economySettings.get(of.good)]
+        : [...economySettings.values()].filter(
+            (s) => `settings:${s.group}` === of.class,
+          );
+    if (settings[0])
+      return settings.flatMap((s) =>
+        s
+          ? [{ id: s.id, name: s.name, class: `settings:${s.group}` as const }]
+          : [],
+      );
+  }
   const all = [...economyGoods().values()];
   return "all" in of
     ? all.filter((g) => g.class !== "sums")
@@ -257,6 +313,22 @@ export function applyEconomyEdits(
   const out: Record<string, GoodsFactors> = { ...factors };
   for (const { of, field, to, times } of edits)
     for (const { id, class: kind } of inScope(of)) {
+      const setting = economySettings.get(id);
+      if (setting) {
+        if (field !== "price") throw Error("Only the value can change");
+        const value =
+          to === undefined
+            ? setting.read(out) * (times ?? 1)
+            : to === 1
+              ? setting.base
+              : setting.base
+                ? setting.base * to
+                : to - 1;
+        const factor = setting.factor(value);
+        if (factor === 1) delete out[id];
+        else out[id] = { price: factor };
+        continue;
+      }
       if (kind === "sums" && field !== "price") continue;
       const now = out[id]?.[field] ?? 1,
         next = clamp(field, to ?? now * (times ?? 1)),
@@ -306,7 +378,14 @@ export function economyLines(
         new Map(
           moves.map(([id]) => [
             id,
-            { price: plain(goodPrice(id)), stock: goodShelf(id)?.offer.full },
+            {
+              price: plain(
+                economySettings.get(id)?.read(factors) ?? goodPrice(id),
+              ),
+              stock: economySettings.has(id)
+                ? undefined
+                : goodShelf(id)?.offer.full,
+            },
           ]),
         ),
     );
@@ -314,6 +393,13 @@ export function economyLines(
   const lines: string[] = [];
   let kept = 0;
   for (const [id, fields] of moves) {
+    const setting = economySettings.get(id);
+    if (setting) {
+      lines.push(
+        `${setting.name}: ${setting.read(before)} → ${setting.read(after)} ${setting.unit}`,
+      );
+      continue;
+    }
     const [a, b] = [was.get(id)!, is.get(id)!];
     const words = Object.entries(fields).flatMap(([field, [from, to]]) =>
       field === "price"
@@ -414,6 +500,106 @@ const some = (title: string, lines: readonly string[]) =>
         `${title} ${lines.slice(0, LISTED).join(". ")}${lines.length > LISTED ? `. And ${lines.length - LISTED} more` : ""}`,
       ]
     : [];
+/** Run against the same candidate snapshot as the trade graph. */
+function invalidSettings(before: EconomyFactors): string[] {
+  if (OWN_STATION.credits <= SHOP_PURSE.most)
+    return [
+      "The station must cost more than a full shop purse to prevent an immediate resale profit.",
+    ];
+  if (STATION_ORDERS.stepKg > STATION_ORDERS.mostKg)
+    return ["The order increment cannot exceed the largest order."];
+  if (STATION_HAULS.giverShare <= STATION_HAULS.takerShare)
+    return [
+      "Dispatch goods above the receiving threshold to prevent repeated haul fees.",
+    ];
+  for (const [id, sizes] of Object.entries(STATION_HAULS.crates)) {
+    if (sizes.some((kg) => !haulCrate(itemOf(id)!, kg)))
+      return [nameOf(id) + " will not fit in a haul crate."];
+    if (sizes.length > 1 && sizes[0]! <= sizes[1]!)
+      return [nameOf(id) + " needs a smaller second crate."];
+  }
+  for (const id of YARD_SHIPS) {
+    const ship = yardShip(id)!;
+    if (Math.floor(BUY_BACK.ship * materialCredits(ship.bill)) >= ship.price)
+      return [
+        "The yard would buy a ship back for at least its sale price. Reduce the used ship share or raise part prices.",
+      ];
+  }
+  if (YARD.leaves === 1)
+    return ["The yard needs some material to build ships."];
+  const { pay } = SHOP_PRICES;
+  if (pay.least > pay.full || pay.full > pay.empty)
+    return ["A fuller shelf cannot pay more than an emptier one."];
+  if (SUPPLY_LINES.least > SUPPLY_LINES.most)
+    return ["The fewest shelves filled cannot exceed the most."];
+  if (SHOP_PURSE.aDay > SHOP_PURSE.most)
+    return ["Daily shop funds cannot exceed the purse limit."];
+  for (const route of Object.values(DELIVERY_ROUTES))
+    if (route.everyHours < SUPPLY.lead)
+      return [`${route.name} must have time to load between visits.`];
+  if (MINING.minChunkSeconds > MINING.maxChunkSeconds)
+    return ["The shortest cut cannot take longer than the longest cut."];
+  const products = keptProducts();
+  for (const product of products.values())
+    for (const batch of [product.recipe, product.recycled]) {
+      if (!batch || batch.facility === "drydock") continue;
+      let input = 0,
+        units = 0;
+      for (const [id, n] of Object.entries(batch.inputs)) {
+        input += n * (products.get(id)?.massKg ?? 1);
+        units += n;
+      }
+      const output =
+        product.massKg * batch.output +
+        Object.values(batch.waste ?? {}).reduce((n, m) => n + m, 0);
+      if (output > input + 1e-6)
+        return [
+          `${product.name} needs ${plain(output)} kg for the product and waste, but only ${plain(input)} kg goes in.`,
+        ];
+      const buffer = machineNumbers(batch.facility).bufferUnits;
+      if (
+        Math.max(units, batch.output) > buffer &&
+        withEconomyFactors(before, () => {
+          const prior =
+            batch.facility === "recycler" ? product.recycled! : product.recipe!;
+          return (
+            Math.max(
+              Object.values(prior.inputs).reduce((sum, n) => sum + n, 0),
+              prior.output,
+            ) <= buffer
+          );
+        })
+      )
+        return [
+          `${product.name} needs more than the ${buffer} units its machine can hold.`,
+        ];
+    }
+  return [];
+}
+
+/** Cost of a batch at catalogue prices, expressed per finished small reactor.
+ * Patrol time is a comparison at the posted pay and minimum repeat interval. */
+export function reactorPreview(factors: EconomyFactors) {
+  return withEconomyFactors(factors, () => {
+    const product = keptProducts().get("part.reactor.sm")!,
+      recipe = product.recipe!;
+    const kg =
+      Object.entries(recipe.inputs).reduce(
+        (sum, [id, n]) => sum + n * (keptProducts().get(id)?.massKg ?? 1),
+        0,
+      ) / recipe.output;
+    const credits = materialWorth({ id: "part.reactor.sm" })!;
+    const job = STATION_JOBS[0]!;
+    return {
+      kg: hundredths(kg),
+      credits: hundredths(credits),
+      hours: hundredths(
+        ((credits / jobWages(job).credits) * job.waitMs) / 3600000,
+      ),
+    };
+  });
+}
+
 /**
  * What must not come of a change, and what somebody has to agree to. Only what is new: numbers that are
  * wrong already must not stand in the way of putting them right.
@@ -423,6 +609,8 @@ export function economyFaults(
   after: EconomyFactors,
   quests: readonly Quest[],
 ): { readonly refused: readonly string[]; readonly warnings: string[] } {
+  const invalid = withEconomyFactors(after, () => invalidSettings(before));
+  if (invalid.length) return { refused: invalid, warnings: [] };
   const now = withEconomyFactors(after, () => findings(quests)),
     was = [now.leaks, now.dear, now.cheap, now.jobs, now.high].some(
       (m) => m.size,
@@ -462,6 +650,7 @@ export function economyFaults(
 // ------------------------------------------------------------------ what the server answers
 
 export interface EconomyAnswer {
+  readonly privateSettings?: readonly SettingDefinition[];
   /** Names the state that the answer is about. */
   readonly key: string;
   readonly factors: EconomyFactors;
@@ -479,12 +668,15 @@ export interface EconomyAnswer {
 }
 
 const isClass = (v: unknown): v is EconomyClass =>
-  typeof v === "string" && Object.hasOwn(GOODS_CLASSES, v);
+  typeof v === "string" &&
+  (Object.hasOwn(GOODS_CLASSES, v) || Object.hasOwn(settingGroups(), v));
 export const EDITS_MOST = 60;
 /** The edits, with nothing in them that was not asked for. Throws what is wrong. */
 export function readEconomyEdits(value: unknown): EconomyEdit[] {
   if (!Array.isArray(value) || !value.length || value.length > EDITS_MOST)
     throw Error(`Change 1 to ${EDITS_MOST} numbers at a time`);
+  // Register generated recipes before validating a first edit on a cold module.
+  keptProducts();
   return value.map((one: unknown): EconomyEdit => {
     const v = (one ?? {}) as Record<string, unknown>,
       of = (v.of ?? {}) as Record<string, unknown>,
@@ -495,12 +687,23 @@ export function readEconomyEdits(value: unknown): EconomyEdit[] {
         ? { all: true }
         : isClass(of.class)
           ? { class: of.class }
-          : typeof of.good === "string" && economyGoods().has(of.good)
+          : typeof of.good === "string" &&
+              (economyGoods().has(of.good) || economySettings.has(of.good))
             ? { good: of.good }
             : undefined;
     if (!scope) throw Error("There is no such good");
     const by = v.to === undefined ? v.times : v.to;
-    if (typeof by !== "number" || !Number.isFinite(by) || by < 0 || by > 1_000)
+    if (
+      typeof by !== "number" ||
+      !Number.isFinite(by) ||
+      by < 0 ||
+      by >
+        (v.to !== undefined &&
+        "good" in scope &&
+        economySettings.has(scope.good)
+          ? Number.MAX_SAFE_INTEGER
+          : 1000)
+    )
       throw Error("Invalid amount");
     return v.to === undefined
       ? { of: scope, field, times: by }

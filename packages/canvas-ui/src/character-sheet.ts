@@ -500,7 +500,7 @@ export function createCharacterSheet(
   ) {
     const painting = page === "Paint";
     const { gap, columns, slot: cell, side } = paperDoll(r);
-    const controls = controlHeight(ui);
+    const controls = ui.phone ? 48 : controlHeight(ui);
     const view = painting
       ? paintViewport(r, controls)
       : {
@@ -908,6 +908,11 @@ export function createCharacterSheet(
     return titleH + shown.length * stride - ROW_GAP;
   }
   return {
+    backGear() {
+      if (page !== "Gear") return false;
+      navigate("Equipment");
+      return true;
+    },
     draw(
       state: InventoryState,
       r: Rect,
@@ -916,7 +921,7 @@ export function createCharacterSheet(
       visibleViewport?: Rect,
       status?: CrewStatus,
     ) {
-      const tabs = controlHeight(ui);
+      const tabs = ui.phone ? 48 : controlHeight(ui);
       const top = tabs + 12;
       viewport = visibleViewport
         ? {
@@ -931,25 +936,35 @@ export function createCharacterSheet(
       ];
       if (options.cosmetics?.change) pages.push(["Paint", "Paint", "palette"]);
       const shown = page === "Gear" ? "Equipment" : page;
-      drawTabs(
-        ui,
-        "character-page",
-        { x: r.x, y: r.y, w: r.w, h: tabs },
-        {
-          items: pages.map(([, label, icon], i) => ({
-            id: String(i),
-            label,
-            // Tabs paint their own small icon set; this lends them the full one.
-            icon:
-              r.w >= 340
-                ? (canvas: CanvasUI, box: Rect, color: string) =>
-                    drawIcon(canvas, box, icon, { color })
-                : undefined,
-          })),
-          value: String(pages.findIndex(([id]) => id === shown)),
-          change: (i) => navigate(pages[Number(i)][0]),
-        },
-      );
+      if (ui.phone)
+        ui.phone.pageLinks(
+          ui,
+          "character-page",
+          r,
+          pages.map((p) => p[0]),
+          shown,
+          (next) => navigate(next),
+        );
+      else
+        drawTabs(
+          ui,
+          "character-page",
+          { x: r.x, y: r.y, w: r.w, h: tabs },
+          {
+            items: pages.map(([, label, icon], i) => ({
+              id: String(i),
+              label,
+              // Tabs paint their own small icon set; this lends them the full one.
+              icon:
+                r.w >= 340
+                  ? (canvas: CanvasUI, box: Rect, color: string) =>
+                      drawIcon(canvas, box, icon, { color })
+                  : undefined,
+            })),
+            value: String(pages.findIndex(([id]) => id === shown)),
+            change: (i) => navigate(pages[Number(i)][0]),
+          },
+        );
       const body = {
         ...r,
         y: r.y + top,

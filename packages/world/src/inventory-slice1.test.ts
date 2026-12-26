@@ -1219,6 +1219,7 @@ describe("Slice 1 Parts 4 & 5: shared ground drops, race-safe pickup, and crew c
       "deckId",
       "definitionId",
       "elevationM",
+      "grade",
       "id",
       "instanceId",
       "localX",

@@ -1,3 +1,4 @@
+import { tunedRow } from "./economy-factors";
 /**
  * Research at a station (#465, wiki `Design/Features/Proposed/RPG Research and Blueprints`, the
  * smallest version). Somebody takes a spare piece of a soldiers' armour set apart, waits, and
@@ -20,21 +21,107 @@ export const MADE_LEVEL_MOST = 30;
 /** What a finished study counts toward the next hull plan (`researchData` in hull-plans.ts). */
 export const STUDY_RESEARCH_DATA = 20;
 /** Used up beside the spare piece. */
-export const STUDY_BILL: Bill = {
-  "alloy-sheet": 2,
-  "pressure-seal": 2,
-  wire: 2,
-};
+export const STUDY_BILL: Bill = tunedRow(
+  "research",
+  "Study materials",
+  {
+    "alloy-sheet": 2,
+    "pressure-seal": 2,
+    wire: 2,
+  },
+  {
+    "alloy-sheet": ["Alloy Sheet", "units", 1, 100],
+    "pressure-seal": ["Pressure Seal", "units", 1, 100],
+    wire: ["Wire", "units", 1, 100],
+  },
+  true,
+);
 
 const PIECES = {
-  helmet: { "alloy-sheet": 2, "pressure-seal": 2, wire: 1 },
-  chest: { "alloy-sheet": 6, "metal-frame": 2, "pressure-seal": 2 },
-  shoulders: { "alloy-sheet": 3, "metal-frame": 1 },
-  gloves: { "alloy-sheet": 1, "pressure-seal": 2 },
-  belt: { "alloy-sheet": 1, "metal-frame": 1 },
-  legs: { "alloy-sheet": 4, "metal-frame": 1, "pressure-seal": 1 },
-  boots: { "alloy-sheet": 2, "pressure-seal": 2 },
-  back: { "alloy-sheet": 3, "metal-frame": 2, wire: 1 },
+  helmet: tunedRow(
+    "study-helmet",
+    "Armour materials",
+    { "alloy-sheet": 2, "pressure-seal": 2, wire: 1 },
+    {
+      "alloy-sheet": ["Helmet \u00b7 alloy sheet", "kg", 1, 1000],
+      "pressure-seal": ["Helmet \u00b7 pressure seal", "kg", 1, 1000],
+      wire: ["Helmet \u00b7 wire", "kg", 1, 1000],
+    },
+    true,
+  ),
+  chest: tunedRow(
+    "study-chest",
+    "Armour materials",
+    { "alloy-sheet": 6, "metal-frame": 2, "pressure-seal": 2 },
+    {
+      "alloy-sheet": ["Chest \u00b7 alloy sheet", "kg", 1, 1000],
+      "metal-frame": ["Chest \u00b7 metal frame", "kg", 1, 1000],
+      "pressure-seal": ["Chest \u00b7 pressure seal", "kg", 1, 1000],
+    },
+    true,
+  ),
+  shoulders: tunedRow(
+    "study-shoulders",
+    "Armour materials",
+    { "alloy-sheet": 3, "metal-frame": 1 },
+    {
+      "alloy-sheet": ["Shoulders \u00b7 alloy sheet", "kg", 1, 1000],
+      "metal-frame": ["Shoulders \u00b7 metal frame", "kg", 1, 1000],
+    },
+    true,
+  ),
+  gloves: tunedRow(
+    "study-gloves",
+    "Armour materials",
+    { "alloy-sheet": 1, "pressure-seal": 2 },
+    {
+      "alloy-sheet": ["Gloves \u00b7 alloy sheet", "kg", 1, 1000],
+      "pressure-seal": ["Gloves \u00b7 pressure seal", "kg", 1, 1000],
+    },
+    true,
+  ),
+  belt: tunedRow(
+    "study-belt",
+    "Armour materials",
+    { "alloy-sheet": 1, "metal-frame": 1 },
+    {
+      "alloy-sheet": ["Belt \u00b7 alloy sheet", "kg", 1, 1000],
+      "metal-frame": ["Belt \u00b7 metal frame", "kg", 1, 1000],
+    },
+    true,
+  ),
+  legs: tunedRow(
+    "study-legs",
+    "Armour materials",
+    { "alloy-sheet": 4, "metal-frame": 1, "pressure-seal": 1 },
+    {
+      "alloy-sheet": ["Legs \u00b7 alloy sheet", "kg", 1, 1000],
+      "metal-frame": ["Legs \u00b7 metal frame", "kg", 1, 1000],
+      "pressure-seal": ["Legs \u00b7 pressure seal", "kg", 1, 1000],
+    },
+    true,
+  ),
+  boots: tunedRow(
+    "study-boots",
+    "Armour materials",
+    { "alloy-sheet": 2, "pressure-seal": 2 },
+    {
+      "alloy-sheet": ["Boots \u00b7 alloy sheet", "kg", 1, 1000],
+      "pressure-seal": ["Boots \u00b7 pressure seal", "kg", 1, 1000],
+    },
+    true,
+  ),
+  back: tunedRow(
+    "study-back",
+    "Armour materials",
+    { "alloy-sheet": 3, "metal-frame": 2, wire: 1 },
+    {
+      "alloy-sheet": ["Back \u00b7 alloy sheet", "kg", 1, 1000],
+      "metal-frame": ["Back \u00b7 metal frame", "kg", 1, 1000],
+      wire: ["Back \u00b7 wire", "kg", 1, 1000],
+    },
+    true,
+  ),
 } satisfies Record<string, Bill>;
 type Slot = keyof typeof PIECES;
 const SLOTS = Object.keys(PIECES) as Slot[];
@@ -77,6 +164,25 @@ export const pieceBill = (definitionId: string) =>
 /** Custom Order: how much more material it takes, and how many stats somebody names. The first ones
  * go in, as many as the quality of the piece has room for. */
 export const ORDER_BILL = 2;
+export const LAB = tunedRow(
+  "lab",
+  "Research",
+  {
+    study: Number(STUDY_MICROS / 60000000n),
+    make: Number(MAKE_MICROS / 60000000n),
+    data: STUDY_RESEARCH_DATA,
+    custom: ORDER_BILL,
+  },
+  {
+    study: ["Study a set", "min", 1, 10080],
+    make: ["Make one piece", "min", 1, 10080],
+    data: ["Data per study", "data", 1, 10000],
+    custom: ["Custom order materials", "×", 1, 20],
+  },
+  true,
+);
+export const studyMicros = () => BigInt(LAB.study) * 60_000_000n;
+export const makeMicros = () => BigInt(LAB.make) * 60_000_000n;
 export const orderedStats = (definitionId: string) =>
   rollModel(definitionId)?.pool ?? [];
 export const orderLength = (definitionId: string) =>
@@ -100,7 +206,7 @@ export function isOrder(
 }
 export const orderBill = (bill: Bill): Bill =>
   Object.fromEntries(
-    Object.entries(bill).map(([id, n]) => [id, n * ORDER_BILL]),
+    Object.entries(bill).map(([id, n]) => [id, n * LAB.custom]),
   );
 /** A piece that can be taken apart. A backpack may have things in it. */
 export const canStudy = (definitionId: string) =>

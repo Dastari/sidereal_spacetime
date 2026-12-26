@@ -138,15 +138,18 @@ export const BUILD_KINDS = [
 ] as const;
 export type BuildKind = (typeof BUILD_KINDS)[number];
 /** Removal returns the recorded bill, even if the price has changed. */
-export const BUILD_PRICES: Readonly<Record<BuildKind, Bill>> = {
-  ...fittings,
-  ...(Object.fromEntries(
+export const BUILD_PRICES = Object.defineProperties(
+  { ...fittings } as Partial<Record<BuildKind, Bill>>,
+  Object.fromEntries(
     machineKinds.map((kind) => {
       const { facility, size } = BUILD_MACHINES[kind];
-      return [kind, machineBuildPrice(facility, size)];
+      return [
+        kind,
+        { enumerable: true, get: () => machineBuildPrice(facility, size) },
+      ];
     }),
-  ) as Record<MachineKind, Bill>),
-};
+  ),
+) as Readonly<Record<BuildKind, Bill>>;
 /** Single pieces of a line that join the belts around them. */
 type JointKind = "ramp" | "splitter" | "merger";
 const isJoint = (kind: unknown): kind is JointKind =>

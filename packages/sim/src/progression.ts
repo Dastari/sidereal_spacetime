@@ -37,7 +37,7 @@ export interface LevelProgress {
   step: number;
 }
 export function levelProgress(experience: number): LevelProgress {
-  const total = Math.min(MAX_EXPERIENCE, whole(experience));
+  const total = Math.min(levelStart(LEVELS.max), whole(experience));
   let level = 1;
   while (level < LEVELS.max && total >= levelStart(level + 1)) level++;
   return level === LEVELS.max
@@ -50,7 +50,7 @@ export const rankStart = (rank: number) =>
   (SKILL_RANKS.perRank * rank * (rank + 1)) / 2;
 export const MAX_SKILL_EXPERIENCE = rankStart(SKILL_RANKS.max);
 export function skillProgress(experience: number) {
-  const total = Math.min(MAX_SKILL_EXPERIENCE, whole(experience));
+  const total = Math.min(rankStart(SKILL_RANKS.max), whole(experience));
   let rank = 0;
   while (rank < SKILL_RANKS.max && total >= rankStart(rank + 1)) rank++;
   return rank === SKILL_RANKS.max
@@ -137,9 +137,12 @@ export function payDeed(
   const bonus = Math.min(earned, Math.max(0, EXPERIENCE.dailyBonus - dayBonus));
   const next: PayState = {
     ...state,
-    experience: Math.min(
-      MAX_EXPERIENCE,
-      whole(state.experience) + earned + bonus,
+    experience: Math.max(
+      state.experience,
+      Math.min(
+        levelStart(LEVELS.max),
+        whole(state.experience) + earned + bonus,
+      ),
     ),
   };
   const oldestDay = newestDay - PAST_PAY_DAYS + 1,

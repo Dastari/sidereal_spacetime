@@ -3,7 +3,7 @@
 import type { Lamp, LampBlocker, Point3 } from "./types";
 
 /** Real lights at once, and what may stand in their way. */
-export const MOST_LAMPS = 8,
+export const MOST_LAMPS = 12,
   MOST_BOXES = 8,
   MOST_BALLS = 12;
 /** Lamps that know the walls round them, which are the first of all, and in how many directions. */

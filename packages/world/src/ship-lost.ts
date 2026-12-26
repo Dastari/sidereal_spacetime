@@ -1,3 +1,4 @@
+import { SALVAGE } from "@sidereal/content/economy-private";
 /**
  * When a ship is lost (#422): it has no working reactor, and nobody of its crew is alive to get one
  * going again. Until then it is disabled, and a patch by hand brings it back.
@@ -45,9 +46,6 @@ export function isShipLost(ctx: Pick<ReadContext, "db">, shipId: string) {
   );
 }
 
-/** This share of the rounds of a pirate can still be used. It comes back every day, and with all of them
- * they were worth more than ten jobs. */
-const ROUNDS_LEFT = 1 / 3;
 /**
  * An undamaged part of a ship that can be taken whole out of its wreck. The server picks it; the rest is
  * scrap, and so is a part that is no goods or too large.
@@ -119,7 +117,7 @@ export function settleShipLoss(
         besideM: (shipPrefabBinding(ctx.db, shipId)?.eva.radiusM ?? 20) + 12,
       },
       takeRoundsOff(ctx, shipId).flatMap((rounds) => {
-        const count = Math.floor(rounds.count * ROUNDS_LEFT);
+        const count = Math.floor(rounds.count * SALVAGE.rounds);
         return count ? [{ ...rounds, count }] : [];
       }),
     );
@@ -128,7 +126,12 @@ export function settleShipLoss(
     shipId,
     cause,
     pirate
-      ? JSON.stringify(warshipLootTable(lootSeed(ctx.db, shipId), gear))
+      ? JSON.stringify(
+          warshipLootTable(
+            lootSeed(ctx.db, shipId),
+            gear ?? { level: WARSHIP_LOOT_LEVEL, share: SALVAGE.gear },
+          ),
+        )
       : undefined,
     pirate ? (gear?.level ?? WARSHIP_LOOT_LEVEL) : undefined,
     whole ? [whole.itemId] : [],

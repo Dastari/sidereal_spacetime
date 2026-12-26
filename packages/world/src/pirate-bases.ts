@@ -1,3 +1,4 @@
+import { SALVAGE } from "@sidereal/content/economy-private";
 /** Where pirates wait, with which ship, and whom they leave alone (wiki `Design/Features/Proposed/Pirates
  * by Place and Level`). What they do is in `pirate-ships`. */
 import {
@@ -71,7 +72,12 @@ export const PIRATE_BASES: readonly (Fix & {
     // A starter ship loses its helm to this one in 18 s, however good its pilot is.
     fromSize: "M",
     buildMicros: 86_400_000_000n,
-    gear: { level: 15, share: 0.35 },
+    gear: {
+      level: 15,
+      get share() {
+        return SALVAGE.heavy;
+      },
+    },
   },
 ];
 

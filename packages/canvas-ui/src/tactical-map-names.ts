@@ -108,7 +108,7 @@ export function writeNames(
       { free, lines } = all.free ? all : look(name, name.lines.slice(0, 1)),
       place =
         free ??
-        (name.always
+        (name.always && !ui.phone
           ? all.onScreen.sort((a, b) => hidden(a) - hidden(b))[0]
           : undefined);
     if (!place) continue;

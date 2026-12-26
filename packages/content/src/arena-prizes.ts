@@ -1,3 +1,4 @@
+import { tunedRow } from "./economy-factors";
 /**
  * What the drones of an arena can be beaten for (#459, wiki `Design/Features/Proposed/RPG Item Rolls
  * and Uniques`): the one source of the special military guns and of what is Unique to a faction. The
@@ -17,6 +18,16 @@ export interface ArenaPrize {
 export const PRIZE_WAVE = 5;
 /** Prizes for one character in one day (UTC). */
 export const PRIZES_A_DAY = 3;
+export const PRIZES = tunedRow(
+  "arena",
+  "Arena",
+  { wave: PRIZE_WAVE, daily: PRIZES_A_DAY },
+  {
+    wave: ["First prize wave", "wave", 1, 100],
+    daily: ["Daily limit", "prizes", 1, 100],
+  },
+  true,
+);
 const DAY_MICROS = 86_400_000_000n;
 
 /** Who the drones fight as: "" is nobody, the arena's own drones. */
@@ -84,7 +95,7 @@ export interface ClearedWave {
 }
 /** Only drones that move and shoot in earnest are worth a prize. */
 export const wavePays = (g: ClearedWave) =>
-  g.wave >= PRIZE_WAVE && g.fire === "full" && g.behaviour !== "still";
+  g.wave >= PRIZES.wave && g.fire === "full" && g.behaviour !== "still";
 
 /** The lowest prize of this wave that the character has not had. */
 export function nextArenaPrize(
