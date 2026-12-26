@@ -268,6 +268,9 @@ export function duel(
   );
   const at: Record<string, number> = {},
     refused: Record<string, number> = {};
+  /** What a computer captain fired, by mount. */
+  const fired: Record<string, number> = {},
+    ready: Record<string, bigint> = {};
   let shots = 0,
     n = 0,
     t = 0,
@@ -450,6 +453,13 @@ export function duel(
     }
     storm(tick);
     w.stepWorldTicks(1);
+    if (!SHIP[from])
+      for (const { key, nextFireMicros } of db.shipWeaponCycle.iter())
+        if (key.startsWith(a.shipId) && ready[key] !== nextFireMicros) {
+          const mount = key.slice(a.shipId.length + 1);
+          ready[key] = nextFireMicros;
+          fired[mount] = (fired[mount] ?? 0) + 1;
+        }
     t = began < 0 ? 0 : (tick + 1 - began) / 20;
     const hp = (id: string) =>
       db.shipComponentDamage.id.find(`${b.shipId}|${id}`)?.hp;
@@ -491,6 +501,7 @@ export function duel(
   }
   return {
     ...{ from: fromShip, to: toShip, aim, shield0, shots, ...at, refused },
+    ...(!SHIP[from] && { fired }),
     ...(rules.storm && { storm: rules.storm }),
   };
 }
