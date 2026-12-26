@@ -10,10 +10,12 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { privateSettings } from "@sidereal/content/economy-private";
 import type world from "./index";
 import {
   ECONOMY_FIELD_IDS,
   economyFactors,
+  economySettings,
   PUBLISHED_ECONOMY,
   setEconomyFactors,
   type EconomyFactors,
@@ -22,6 +24,7 @@ import {
 import { isJobQuest, type Quest } from "@sidereal/scripting/rules";
 import {
   applyEconomyEdits,
+  economyGoods,
   economyFaults,
   economyLines,
   economyMoves,
@@ -67,6 +70,8 @@ export function readEconomy(db: Db) {
         )
       : PUBLISHED_ECONOMY,
   );
+  // Register generated recipes before a cold module projects its first override.
+  if (key) economyGoods();
   loaded = key;
 }
 /** For a view that says prices: it runs again when somebody changes them. */
@@ -80,7 +85,9 @@ export const priced =
 export const visibleEconomy = () =>
   Object.entries(economyFactors()).flatMap(
     ([definitionId, { price = 1, stock = 1, swing = 1 }]) =>
-      price === 1 && stock === 1 && swing === 1
+      (definitionId.startsWith("setting:") &&
+        !economySettings.get(definitionId)?.visible) ||
+      (price === 1 && stock === 1 && swing === 1)
         ? []
         : [{ definitionId, price, stock, swing }],
   );
@@ -113,6 +120,7 @@ function write(ctx: Context, next: EconomyFactors, key: string) {
   readEconomy(ctx.db);
 }
 interface Notes {
+  readonly trial: boolean;
   readonly ctx: Context;
   readonly operationId: string;
   readonly lines: string[];
@@ -138,7 +146,7 @@ function change(w: Notes, next: EconomyFactors): EconomyEffect {
   w.lines.push(...economyLines(before, next));
   w.warnings.push(...warnings);
   w.basis.push(keyOf(ctx.db));
-  write(ctx, next, w.operationId);
+  if (!w.trial) write(ctx, next, w.operationId);
   return { did: "economy", id: "", moves };
 }
 export const changeEconomy = (w: Notes, edits: readonly EconomyEdit[]) =>
@@ -232,6 +240,7 @@ export function developerEconomy(ctx: Context): string {
     },
   );
   return JSON.stringify({
+    privateSettings,
     ...{ key: keyOf(db), factors: economyFactors(), stations },
   } satisfies EconomyAnswer);
 }

@@ -1,3 +1,4 @@
+import { tunedRow } from "./economy-factors";
 import type { ItemQuality } from "./item-rolls";
 import { isGoodOpen } from "./technology";
 
@@ -155,3 +156,22 @@ export function isProceduralField(field: {
     (field.finds && field.finds.length > 0),
   );
 }
+
+export const MINING_DEFAULTS = {
+  chunkUnits: 5,
+  minChunkSeconds: 1.5,
+  maxChunkSeconds: 8,
+  rate: 3.5,
+};
+export const MINING = tunedRow(
+  "mining",
+  "Mining",
+  MINING_DEFAULTS,
+  {
+    chunkUnits: ["Ore per cut", "kg", 1, 100],
+    minChunkSeconds: ["Shortest cut", "s", 0.1, 60, 2],
+    maxChunkSeconds: ["Longest cut", "s", 0.1, 600, 2],
+    rate: ["Laser yield", "×", 0.1, 20, 2],
+  },
+  true,
+);

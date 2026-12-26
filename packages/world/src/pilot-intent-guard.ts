@@ -1,3 +1,4 @@
+import { FUEL_RULES } from "@sidereal/content/ship-fuel";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { POWER_STEP_SECONDS } from "@sidereal/sim/ship-power";
 import { isDead, prefabBindingOf } from "./combat-damage";
@@ -76,7 +77,8 @@ export function isShipOutOfFuel(
     for (const mount of binding.doc.mounts) {
       const part = parts.get(mount.component);
       if (part && part.kind !== "ion-drive" && part.fluids.fuelActiveLps > 0) {
-        stepBudgetL += part.fluids.fuelActiveLps * POWER_STEP_SECONDS;
+        stepBudgetL +=
+          part.fluids.fuelActiveLps * POWER_STEP_SECONDS * FUEL_RULES.use;
       }
     }
     return (

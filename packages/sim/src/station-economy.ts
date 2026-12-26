@@ -5,22 +5,20 @@
  */
 import { hash01 } from "@sidereal/content/construction-grammar";
 import {
-  DELIVERY_LEAD_HOURS,
+  SUPPLY,
   DELIVERY_ROUTES,
   type DeliveryRoute,
   PARTS_PIECES,
-  QUANTUM_FUEL_A_DAY,
   RESIDENTS,
   SHOP_PRICES,
   SHOP_PURSE,
   SHOP_STOCK,
   type StockKind,
   stockKind,
-  SUPPLY_FILL,
   SUPPLY_LINES,
 } from "@sidereal/content/shop-economy";
 import { METAL_A_DAY } from "@sidereal/content/shop-metal";
-import { STATION_WORKS, WORKS_AN_HOUR } from "@sidereal/content/shop-works";
+import { STATION_WORKS, WORKS } from "@sidereal/content/shop-works";
 import { factorOf, perEconomy } from "@sidereal/content/economy-factors";
 import { itemSources } from "@sidereal/content/item-sources";
 import {
@@ -37,7 +35,7 @@ import {
   pumpOffers,
   stationPump,
 } from "@sidereal/content/service-depots";
-import { SHIP_FUEL_A_VISIT, SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
+import { FUEL_DELIVERY, SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
 import {
   LACK_SHARE,
   lackAt,
@@ -66,7 +64,7 @@ export interface Shelf {
 }
 const MINUTE = 60_000_000n;
 const HOUR = 60n * MINUTE;
-const RESERVE_MICROS = BigInt(SHOP_STOCK.reserveMinutes) * MINUTE;
+const reserveMicros = () => BigInt(SHOP_STOCK.reserveMinutes) * MINUTE;
 
 /** The shops of a place: those of a station's plan and the pumps at its berths, or the one of a depot in
  * open space. */
@@ -184,14 +182,14 @@ export function shelfNow(
     return { quantity: row.quantity, sinceMicros: nowMicros };
   const passed = nowMicros - row.sinceMicros;
   const made =
-    passed > 0n ? Number((passed * BigInt(reserve)) / RESERVE_MICROS) : 0;
+    passed > 0n ? Number((passed * BigInt(reserve)) / reserveMicros()) : 0;
   return row.quantity + made >= reserve
     ? { quantity: reserve, sinceMicros: nowMicros }
     : {
         quantity: row.quantity + made,
         // What is half made stays half made.
         sinceMicros:
-          row.sinceMicros + (BigInt(made) * RESERVE_MICROS) / BigInt(reserve),
+          row.sinceMicros + (BigInt(made) * reserveMicros()) / BigInt(reserve),
       };
 }
 
@@ -336,19 +334,19 @@ export interface PurseRow {
   /** Up to when the daily money has been counted. */
   sinceMicros: bigint;
 }
-const MICROS_PER_CREDIT = (24n * HOUR) / BigInt(SHOP_PURSE.aDay);
-const PURSE_MOST = BigInt(SHOP_PURSE.most);
+const microsPerCredit = () => (24n * HOUR) / BigInt(SHOP_PURSE.aDay);
+const purseMost = () => BigInt(SHOP_PURSE.most);
 /** What the shops can pay now. Money comes in evenly over the day. */
 export function purseNow(row: PurseRow, nowMicros: bigint): PurseRow {
-  if (row.credits >= PURSE_MOST)
+  if (row.credits >= purseMost())
     return { credits: row.credits, sinceMicros: nowMicros };
   const passed = nowMicros - row.sinceMicros;
-  const came = passed > 0n ? passed / MICROS_PER_CREDIT : 0n;
-  return row.credits + came >= PURSE_MOST
-    ? { credits: PURSE_MOST, sinceMicros: nowMicros }
+  const came = passed > 0n ? passed / microsPerCredit() : 0n;
+  return row.credits + came >= purseMost()
+    ? { credits: purseMost(), sinceMicros: nowMicros }
     : {
         credits: row.credits + came,
-        sinceMicros: row.sinceMicros + came * MICROS_PER_CREDIT,
+        sinceMicros: row.sinceMicros + came * microsPerCredit(),
       };
 }
 export const openingPurse = (nowMicros: bigint): PurseRow => ({
@@ -358,19 +356,19 @@ export const openingPurse = (nowMicros: bigint): PurseRow => ({
 /** The purse after a sale. What it holds never goes over the limit by it. */
 export function purseAfterSale({ credits }: PurseRow, spent: bigint): bigint {
   const share = BigInt(Math.floor(Number(spent) * SHOP_PURSE.spentShare));
-  return credits >= PURSE_MOST
+  return credits >= purseMost()
     ? credits
-    : credits + share > PURSE_MOST
-      ? PURSE_MOST
+    : credits + share > purseMost()
+      ? purseMost()
       : credits + share;
 }
 /** As much of this money as the purse still holds. */
 export const purseRoom = (credits: bigint, more: bigint): bigint =>
-  credits >= PURSE_MOST
+  credits >= purseMost()
     ? 0n
-    : more < PURSE_MOST - credits
+    : more < purseMost() - credits
       ? more
-      : PURSE_MOST - credits;
+      : purseMost() - credits;
 /** Whether a shop still takes one more of something it has a shelf for. */
 export const takesMore = (quantity: number, full: number) =>
   quantity < full * SHOP_STOCK.most;
@@ -383,7 +381,7 @@ export function nextVisit(route: DeliveryRoute, afterMicros: bigint): bigint {
   return ((afterMicros - offset) / every + 1n) * every + offset;
 }
 export const loadedAt = (arrivesMicros: bigint) =>
-  arrivesMicros - BigInt(DELIVERY_LEAD_HOURS) * HOUR;
+  arrivesMicros - BigInt(SUPPLY.lead) * HOUR;
 
 /** Goods aboard a ship as they are written down: shop, model, quality, count. */
 export type Cargo = [string, string, string, number][];
@@ -460,7 +458,7 @@ const materialIds = () =>
       ),
     ),
   ));
-const makings = new Map<string, Making | undefined>();
+const makingsNow = perEconomy(() => new Map<string, Making | undefined>());
 /** How the station makes the goods of a shelf (#1440): each step by the recipe of players, down to
  * material that lies on its shelves. Undefined: they come by ship. */
 export function makingOf({ shop, offer, kind }: Shelf): Making | undefined {
@@ -471,6 +469,7 @@ export function makingOf({ shop, offer, kind }: Shelf): Making | undefined {
   )
     return undefined;
   const { definitionId } = offer;
+  const makings = makingsNow();
   if (makings.has(definitionId)) return makings.get(definitionId);
   const room = STATION_WORKSHOPS.find(({ goods }) =>
       goods.includes(offer.goods),
@@ -610,7 +609,7 @@ export function loadDelivery(
     const isFuel = ({ kind, offer }: Shelf) =>
       kind === "scarce" && offer.goods === "ship-fuel";
     take(shelves.filter(isFuel), Infinity, 0, ({ offer }) =>
-      load(offer.definitionId, QUANTUM_FUEL_A_DAY),
+      load(offer.definitionId, SUPPLY.quantum),
     );
     take(
       below(0.5, "scarce").filter((shelf) => !isFuel(shelf)),
@@ -650,7 +649,7 @@ export function loadDelivery(
   // In tanks, not in the hold, and always the same: much may be sold after the ship was loaded.
   for (const shelf of shelves)
     if (shelf.kind === "fuel")
-      lines.push({ shelf, count: load(SHIP_FUEL_ID, SHIP_FUEL_A_VISIT) });
+      lines.push({ shelf, count: load(SHIP_FUEL_ID, FUEL_DELIVERY.litres) });
   // For the rooms where the station makes its own goods.
   take(shelves.filter(isMaterial), Infinity, 0, (shelf) => {
     const {
@@ -674,9 +673,9 @@ export function loadDelivery(
       0,
     ) / Math.max(1, ordinary.length);
   // At 35% it brings the most, at the share it fills up to the least.
-  const short = Math.min(1, Math.max(0, (SUPPLY_FILL - filled) / 0.4));
+  const short = Math.min(1, Math.max(0, (SUPPLY.fill - filled) / 0.4));
   take(
-    below(SUPPLY_FILL, "ordinary", "basic").filter(
+    below(SUPPLY.fill, "ordinary", "basic").filter(
       (shelf) =>
         !makes ||
         !makingOf(shelf) ||
@@ -742,7 +741,7 @@ export function worksRound(
       : ore.quantity;
     const batches = Math.floor(
       Math.min(
-        Math.min(left, WORKS_AN_HOUR * comes(to)) / 10,
+        Math.min(left, WORKS.rate * comes(to)) / 10,
         (made.offer.full - made.quantity) / gives,
       ),
     );
