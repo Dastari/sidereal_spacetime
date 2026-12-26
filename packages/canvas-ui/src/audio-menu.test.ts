@@ -27,5 +27,7 @@ it("changes storm output without touching mute or any level", () => {
     [{ output: "headphones" }],
     [{ output: "surround" }],
   ]);
+  f.click("audio-ringing");
+  expect(change).toHaveBeenLastCalledWith({ ringing: false });
   expect(mix.muted).toBe(true);
 });

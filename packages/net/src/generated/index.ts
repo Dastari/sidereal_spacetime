@@ -487,6 +487,7 @@ import OwnShipComponentDamageRow from "./own_ship_component_damage_table";
 import OwnShipDefenseRow from "./own_ship_defense_table";
 import OwnShipDockingLinksRow from "./own_ship_docking_links_table";
 import OwnShipGravityRow from "./own_ship_gravity_table";
+import OwnShipInstrumentsRow from "./own_ship_instruments_table";
 import OwnShipInventoryGrantsRow from "./own_ship_inventory_grants_table";
 import OwnShipMiningNoticeRow from "./own_ship_mining_notice_table";
 import OwnShipMountSlotsRow from "./own_ship_mount_slots_table";
@@ -1474,6 +1475,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipGravityRow),
+  ownShipInstruments: __table({
+    name: 'own_ship_instruments',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipInstrumentsRow),
   ownShipInventoryGrants: __table({
     name: 'own_ship_inventory_grants',
     indexes: [

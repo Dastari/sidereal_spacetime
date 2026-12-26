@@ -40,3 +40,25 @@ it("leaves other pins intact and keeps reducing ordinary model files", () => {
     file: { file: file.file },
   });
 });
+
+import { technologyPacks } from "@sidereal/content/technology-art";
+import { technologyOf } from "@sidereal/content/technology";
+
+it("ships only open technology with verified models and the same icon URLs", () => {
+  for (const [file, pack] of Object.entries(technologyPacks)) {
+    const path =
+      "/packages/content/src/technology-art/" + file.split("/").pop();
+    expect(clientCatalogue(path, pack, 1)).toEqual({ pieces: [], parts: {} });
+    for (const open of [3, 5] as const) {
+      const parts = Object.fromEntries(
+        Object.keys(pack.parts)
+          .filter((id) => technologyOf(id) <= open)
+          .map((id) => [id, { sha256: shipPartIcon(id)!.split("?v=")[1] }]),
+      );
+      expect(clientCatalogue(path, pack, open)).toEqual({
+        pieces: pack.pieces.filter((p) => technologyOf(p.id) <= open),
+        parts,
+      });
+    }
+  }
+});

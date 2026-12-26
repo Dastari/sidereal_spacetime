@@ -1,29 +1,33 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { shipFuelGauges } from "./ship-fuel-gauges";
+import { partReading } from "./part-readings";
+import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 
-vi.mock("@sidereal/content/technology-open", () => ({ OPEN_TECHNOLOGY: 4 }));
-
-it("uses the reported total for every visible upgraded tank without inferring flow", () => {
-  const power = new Map([["mount:b", { level: 0.8, charging: true }]]);
-  const mounts = [
-    "fuel-tank.sm",
-    "fuel-tank.t2.sm",
-    "fuel-tank.t4.lg",
-    "fuel-tank.t5.sm",
-    "oxygen-tank.t3.md",
-  ].map((component, i) => ({ component, id: String(i) }));
-  const read = (remainingL: number, capacityL = 80) =>
-    shipFuelGauges(power, mounts, { remainingL, capacityL });
-  expect(read(20)).toEqual(
+it("reads the two outlets independently and shows neither flow nor filling without a sample", () => {
+  const tank = prefabComponentDefinition("fuel-tank.sm")!;
+  const a = partReading({ fuelL: 100, fuelMlS: -250 }, tank)!;
+  const b = partReading({ fuelL: 200, fuelMlS: 100 }, tank)!;
+  expect(a.figures.map((f) => f.value)).toEqual([
+    "100 / 400 L",
+    "0.25 L/s",
+    "50%",
+  ]);
+  expect(b.figures.at(-1)).toMatchObject({
+    label: "Filling",
+    value: "0.1 L/s",
+  });
+  const power = new Map([["battery", { level: 1, charging: false }]]);
+  const gauges = shipFuelGauges(
+    power,
     new Map([
-      ...power,
-      ["mount:1", { level: 0.25, charging: false }],
-      ["mount:2", { level: 0.25, charging: false }],
+      ["a", a],
+      ["b", b],
     ]),
-  );
-  expect(read(0)?.get("mount:2")?.level).toBe(0);
-  expect(read(10, 0)).toBe(power);
-  expect(read(NaN)).toBe(power);
-  expect(shipFuelGauges(power, mounts, undefined)).toBe(power);
+  )!;
+  expect(gauges.get("a")).toEqual({ level: 0.25, charging: false });
+  expect(gauges.get("b")).toEqual({ level: 0.5, charging: true });
   expect(power.size).toBe(1);
+  expect(partReading({}, tank)).toBeUndefined();
+  expect(partReading({ fuelL: 20 }, tank)?.figures).toHaveLength(1);
+  expect(shipFuelGauges(power)).toBe(power);
 });

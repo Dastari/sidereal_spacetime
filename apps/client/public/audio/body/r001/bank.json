@@ -1,0 +1,15 @@
+{
+  "ringing": {
+    "count": 1,
+    "channels": 1,
+    "frames": 192000,
+    "opus": {
+      "sha256": "795b357fc592fbe2f9dc96306c05c0065b2df069e9fe5dcd25b186e688a0230b",
+      "bytes": 32097
+    },
+    "mp3": {
+      "sha256": "3df77324ceba79463f7f8748375f6cb4378d087c2fab6ac31aaebc0f9caa32e3",
+      "bytes": 32492
+    }
+  }
+}

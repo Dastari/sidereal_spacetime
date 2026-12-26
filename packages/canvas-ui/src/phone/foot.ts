@@ -1,0 +1,224 @@
+import {
+  itemDefinitionOf,
+  weaponDefinitionOf,
+} from "@sidereal/content/item-presentation";
+import { thumbButton } from "../kit/phone/thumb";
+import { drawButton } from "../kit/display/button";
+import { actionText, nameText } from "../kit/display/text";
+import { palette, type CanvasUI } from "../toolkit";
+import { instruments, pads, press, rect, trigger, type Play } from "./play";
+import type { GameUIState } from "../index";
+import { isCarried } from "../inventory";
+const pickers = new WeakMap<CanvasUI, string>();
+export const pickerOpen = (ui: CanvasUI) => !!pickers.get(ui);
+export function playing(s: GameUIState) {
+  return (
+    !s.seated &&
+    !s.eva &&
+    s.interior &&
+    !s.resting &&
+    !s.objectMenuAt &&
+    !s.objectDetails?.placement &&
+    !s.stationLift &&
+    !s.stationHangar &&
+    !s.stationStaff &&
+    !s.airlock &&
+    !s.suitWarning &&
+    !s.offer &&
+    !s.rescue &&
+    !s.error &&
+    s.vitals?.state !== "downed"
+  );
+}
+export function foot(p: Play) {
+  const { state: s, actions, ui, controls, tip } = p;
+  const gun = s.combat,
+    armed = !!gun?.enabled,
+    v = s.vitals,
+    oxygen = s.suit?.reserves?.oxygenLitres;
+  const a = instruments(p, [
+    [
+      "heart",
+      String(v?.health ?? "–"),
+      v ? v.health / v.maxHealth : 0,
+      palette.red,
+    ],
+    [
+      "oxygen",
+      oxygen ? Math.round((100 * oxygen.current) / oxygen.max) + "%" : "–",
+      oxygen ? oxygen.current / oxygen.max : 0,
+      palette.blue,
+    ],
+    armed
+      ? [
+          "rifle",
+          gun.energy + "/" + gun.capacity,
+          gun.energy / gun.capacity,
+          palette.gold,
+        ]
+      : ["hand", "Free", 0, palette.muted],
+  ]);
+  const { leftHanded, touchSize } = controls.bindings.settings;
+  const { corner, reflect, fire } = pads(a, leftHanded, touchSize);
+  const b = a.y + a.h,
+    right = a.x + a.w,
+    tall = a.h > a.w;
+  const raw = s.inventory;
+  const weapons =
+    raw?.items
+      .filter((item) => isCarried(raw, item) && weaponDefinitionOf(item))
+      .map((item) => ({
+        item,
+        slot: raw.hotbar.find((h) => h.itemId === item.id)?.slot,
+      })) ?? [];
+  function equip({ item, slot }: (typeof weapons)[number]) {
+    if (s.pending) return;
+    if (slot !== undefined) actions.inventory?.activateHotbar(slot);
+    else if (!item.equipmentSlot) actions.inventory?.equipItem(item.id);
+  }
+  const choose = (key = "") => {
+    pickers.set(ui, key);
+    ui.invalidate();
+  };
+  const picker = pickers.get(ui);
+  if (picker) {
+    const options =
+      picker === "swap"
+        ? [
+            ...weapons
+              .filter(({ item }) => !item.equipmentSlot)
+              .slice(0, 7)
+              .map(({ item, slot }) => ({
+                label: nameText(
+                  itemDefinitionOf(item)?.name ?? item.definitionId,
+                ),
+                run: () => equip({ item, slot }),
+              })),
+            {
+              label: armed ? "Stow" : "Draw",
+              run: () => press(controls, "combat"),
+            },
+          ]
+        : [0, 1].map((i) => ({
+            label: nameText(
+              itemDefinitionOf(p.quick?.(i))?.name ?? "Quick " + (i + 1),
+            ),
+            run: () => press(controls, i ? "quick-2" : "quick-1"),
+          }));
+    const w = Math.min(150, (a.w - 10) / 2);
+    options.forEach(({ label, run }, i) =>
+      drawButton(
+        ui,
+        "phone-pick-" + i,
+        label,
+        reflect(
+          rect(
+            picker === "swap"
+              ? right - w - (i % 2) * (w + 10)
+              : a.x + i * (w + 10),
+            b - 114 - 56 * Math.floor(i / 2),
+            w,
+            48,
+          ),
+        ),
+        () => {
+          choose();
+          run();
+        },
+        { fontSize: 15 },
+      ),
+    );
+    drawButton(
+      ui,
+      "phone-dismiss",
+      "Back",
+      reflect(rect(picker === "swap" ? right - w : a.x, b - 55, w, 48)),
+      () => choose(),
+      { icon: "arrow-left" },
+    );
+    return;
+  }
+  if (armed) {
+    trigger(p, fire);
+    thumbButton(
+      ui,
+      "phone-reload",
+      "Reload",
+      "refresh",
+      corner(150, 69, 60, 56),
+      () => press(controls, "reload"),
+    );
+  }
+  const vault = !!s.vaultPrompt;
+  thumbButton(
+    ui,
+    "phone-crouch",
+    vault ? "Vault" : "Crouch",
+    vault ? "arrow-up" : "arrow-down",
+    corner(150, 133, 60, 56),
+    () => press(controls, vault ? "climb" : "crouch"),
+  );
+  thumbButton(
+    ui,
+    "phone-swap",
+    armed ? "Swap" : "Draw",
+    armed ? "arrow-left-right" : "guns",
+    corner(75, 159, 68, 54),
+    () => {
+      const next = weapons.find(
+        (w) =>
+          !w.item.equipmentSlot && w.item.definitionId !== gun?.definitionId,
+      );
+      if (armed && next && actions.inventory) equip(next);
+      else press(controls, "combat");
+    },
+    { hold: () => choose("swap") },
+  );
+  if (s.lamp || s.nightVision)
+    thumbButton(
+      ui,
+      "phone-lamp",
+      s.lamp ? "Light" : "Vision",
+      s.lamp ? "spotlight" : "eye",
+      reflect(rect(a.x, b - 194, 64, 54)),
+      () => press(controls, s.lamp ? "lamp" : "night-vision"),
+      {
+        hold: s.nightVision ? () => press(controls, "night-vision") : undefined,
+      },
+    );
+  if (raw) {
+    const kit = p.quick?.(0);
+    thumbButton(
+      ui,
+      "phone-kit",
+      kit?.definitionId === "medkit" ? "Kit ×" + kit.quantity : "Quick 1",
+      "heart",
+      reflect(rect(a.x + 72, b - 194, 66, 54)),
+      () => press(controls, "quick-1"),
+      { hold: () => choose("quick") },
+    );
+  }
+  const row = !s.pending && tip?.rows.find((r) => r.allowed);
+  if (tip && row) {
+    const width = Math.min(208, tall ? a.w : a.w - 318);
+    const box = armed
+      ? rect(
+          tall ? a.x + (a.w - width) / 2 : right - 162 - width,
+          tall ? b - 256 : b - 58,
+          width,
+          52,
+        )
+      : rect(right - 161, b - 68, 161, 60);
+    const label = row.label.toLowerCase().includes(tip.name.toLowerCase())
+      ? row.label
+      : actionText(row.label, tip.name);
+    drawButton(
+      ui,
+      "phone-use",
+      label,
+      reflect(box),
+      () => actions.objectAction?.(row.id),
+      { fontSize: 16, variant: "primary" },
+    );
+  }
+}
