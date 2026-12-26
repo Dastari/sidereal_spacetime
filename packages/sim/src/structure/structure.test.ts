@@ -827,6 +827,7 @@ it("puts a single small engine between blocks of armour, and leaves its way out 
 // Armour round the drone bays on the roofs of Mule, Albatross and Bastion (#1241).
 // Every plan: frames of the front lights and the spot light (#1717).
 // The plates under the large number on the left fin of the Watch ships lie flat (#1652).
+// Shield emitters on the roofs of Crest, Long Watch, Mule, Marauder and Albatross (#1881).
 it("keeps the layers of the approved ship plans as they are", () => {
   const expected: Record<string, string> = {
     "fed.s.wren-plan": "0d792a2dc9765f01",
@@ -847,21 +848,21 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "fed.l.albatross-fleet": "26b9a02ae5de9148",
     "fed.m.wayfarer-plan": "f1cbd5a16c291448",
     "fed.s.petrel-plan": "1136792189d7579e",
-    "fed.m.crest-plan": "6742b5919f2ecc06",
+    "fed.m.crest-plan": "e41a5613ae00dc54",
     "fed.l.kestrel-plan": "6a3508c068d51a2f",
     "fed.l.bastion-plan": "89809b52cc5947f5",
     "au.s.lumen-plan": "74b766edef289283",
     "au.m.crescent-plan": "6cdd73f128f50016",
     "au.l.cathedral-plan": "f028628eb6ef1e71",
-    "ind.m.mule-plan": "8209900af56e17ec",
+    "ind.m.mule-plan": "bb5383d441efa5f1",
     "cry.m.shard-plan": "25f35fa5430e5d20",
-    "rj.m.marauder-plan": "8ff274fe1bf8a1d9",
+    "rj.m.marauder-plan": "622bf14654b6b122",
     "fed.m.heron-plan": "555d0d0a5892b06b",
-    "fed.l.albatross-plan": "d35d9875e3884ff5",
+    "fed.l.albatross-plan": "1818d53512080117",
     "rj.l.maw-plan": "fe47d3f5d555217f",
     "rj.s.jackal-plan": "dc3ed3eb106bc60b",
     "cw.s.patrol-plan": "2cfcd1d47ba4140c",
-    "cw.m.cutter-plan": "2fbfb5f379883b5d",
+    "cw.m.cutter-plan": "e3f45105a6f16da8",
     "fed.s.shuttle-plan": "e7f6983d1ead569b",
     "au.s.shuttle-plan": "d5f9a6030ab15998",
     "rj.s.shuttle-plan": "10a3c55f50aa2f7b",
