@@ -997,6 +997,8 @@ async function buildWorld(
   const worldPipelinePrewarm = pipelinePrewarm;
   let lastPipelineTargetRevision = -1;
   let evaPrewarmDirty = true;
+  let prepareEva = !engine.isWebGPU && !!options.sharedWorld?.ships;
+  let suitMeshes: AbstractMesh[] | undefined;
   let arrivalFeedTick = 0;
   let parkedEvaRoot: TransformNode | undefined;
   configureShipGlass(scene, pageUrl?.searchParams);
@@ -1811,7 +1813,11 @@ async function buildWorld(
     if (environment.fogHere) shipLamps.setFog(environment.fogHere);
     const lamps = surround.complete ? [] : shown,
       moved = lampModels.update(
-        blend > 0.5 && !focusedBodyId ? withoutRoofLamps(lamps) : lamps,
+        // Under the loading cover the roof lamps can build their glass
+        // shaders too. Restore the cutaway before releasing the cover.
+        blend > 0.5 && !focusedBodyId && !prepareEva
+          ? withoutRoofLamps(lamps)
+          : lamps,
         shipLamps.hasHalo,
       );
     const lit = shipLamps.update(
@@ -4161,7 +4167,15 @@ async function buildWorld(
       loadProgress.begin("finish");
       loadProgress.advance("finish", waiting.part, undefined, waiting.parts);
     }
-    if (
+    if (prepareEva && initialStateApplied && !crewOutfit?.pending) {
+      // The uniform can arrive after the initial readiness pass, already
+      // under cabin lights. Give it the real exterior lights in small steps.
+      suitMeshes ??= avatar.getChildMeshes();
+      const until = performance.now() + STATION_SLICE_MS;
+      while (suitMeshes.length && performance.now() < until)
+        deckLight.prepareOutside(suitMeshes.pop()!);
+      if (!suitMeshes.length) prepareEva = false;
+    } else if (
       firstFrame &&
       initialStateApplied &&
       !crewOutfit?.pending &&

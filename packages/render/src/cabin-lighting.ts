@@ -358,6 +358,25 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
       rimPeople();
       dirty = true;
     },
+    /** Start the EVA variant of a dressed crew mesh under the loading cover.
+     * No draw or await may see the temporary light list. */
+    prepareOutside(mesh: AbstractMesh) {
+      if (!covered.has(mesh) || mesh.isDisposed() || !mesh.getTotalVertices())
+        return;
+      const mask = mesh.layerMask;
+      const material = mesh.material;
+      const coat = material instanceof PBRMaterial && finish.get(material)?.coat;
+      try {
+        mesh.layerMask &= ~COVERED;
+        mesh._resyncLightSources();
+        if (coat) material.clearCoat.isEnabled = true;
+        mesh.isReady(true);
+      } finally {
+        if (coat) material.clearCoat.isEnabled = false;
+        mesh.layerMask = mask;
+        mesh._resyncLightSources();
+      }
+    },
     refresh() {
       // F3 just reapplied the preferred finish, including an explicit OFF.
       for (const m of finish.keys())
