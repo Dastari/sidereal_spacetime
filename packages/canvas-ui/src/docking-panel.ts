@@ -709,7 +709,7 @@ function note(s: DockingPanelState, ranOut: string) {
     ? "1 free berth fits your ship."
     : `${s.free.length} free berths fit your ship.`;
 }
-function primary(
+export function primary(
   s: DockingPanelState,
 ): { id: string; text: string; gate?: GateCommand } | undefined {
   if (s.gate) {
