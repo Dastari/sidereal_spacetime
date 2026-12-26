@@ -654,6 +654,19 @@ export const CharacterSkill = __t.object("CharacterSkill", {
 });
 export type CharacterSkill = __Infer<typeof CharacterSkill>;
 
+export const CharacterStationMap = __t.object("CharacterStationMap", {
+  key: __t.string(),
+  characterId: __t.string(),
+  owner: __t.identity(),
+  stationId: __t.string(),
+  planId: __t.string(),
+  planRevision: __t.u32(),
+  name: __t.string(),
+  seen: __t.array(__t.string()),
+  told: __t.array(__t.string()),
+});
+export type CharacterStationMap = __Infer<typeof CharacterStationMap>;
+
 export const CharacterStruck = __t.object("CharacterStruck", {
   characterId: __t.string(),
   hitMicros: __t.u64(),
@@ -3832,6 +3845,19 @@ export type OwnStationCautions = __Infer<typeof OwnStationCautions>;
 
 export const OwnStationFreight = __t.object("OwnStationFreight", {});
 export type OwnStationFreight = __Infer<typeof OwnStationFreight>;
+
+export const OwnStationMap = __t.object("OwnStationMap", {
+  stationId: __t.string(),
+  planId: __t.string(),
+  planRevision: __t.u32(),
+  name: __t.string(),
+  seen: __t.array(__t.string()),
+  told: __t.array(__t.string()),
+});
+export type OwnStationMap = __Infer<typeof OwnStationMap>;
+
+export const OwnStationMaps = __t.object("OwnStationMaps", {});
+export type OwnStationMaps = __Infer<typeof OwnStationMaps>;
 
 export const OwnStationNotice = __t.object("OwnStationNotice", {
   id: __t.string(),

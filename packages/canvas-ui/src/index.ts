@@ -714,6 +714,14 @@ export type GameUIActions = FireActions &
     /** Open a canvas service window by id ("account", "ship-systems", …). */
     openService?: (id: string) => void;
     readService?: () => CanvasServiceView | undefined;
+    /** The map of the station that the player stands on, and of those they remember. */
+    stationMap?: {
+      /** On foot on a station: the key for the map opens and closes this one. False: the map of space. */
+      toggle(): boolean;
+      /** They have a map of this station. */
+      knows(stationId: string): boolean;
+      open(stationId: string): void;
+    };
     /** Close the open canvas service window; true when one was open. */
     closeService?: () => boolean;
     /** Back to the list of characters. */
@@ -1049,6 +1057,19 @@ export function createGameUI(
       for (let n = 1; n <= last; n++)
         if (on(`${name}-${n}` as ActionId)) return n;
     };
+    if (
+      on("map") &&
+      !tactical.open &&
+      !kitGallery.isOpen() &&
+      !menu &&
+      !inventory?.isOpen() &&
+      state.connected &&
+      state.status === "ready" &&
+      actions.stationMap?.toggle()
+    ) {
+      actions.sound?.("scan");
+      return true;
+    }
     if (actions.readService?.()) return false;
     if (kitGallery.isOpen()) return false;
     if (
@@ -2051,6 +2072,16 @@ export function createGameUI(
           state.connected,
           () => (navVisible = !navVisible),
           navVisible,
+        ),
+        command(
+          "chart",
+          "Map",
+          "map-pin",
+          { action: "map" },
+          state.connected && !!state.tactical,
+          () => {
+            if (!actions.stationMap?.toggle()) tactical.show(state);
+          },
         ),
         command(
           "combat",
@@ -4089,6 +4120,8 @@ export function createGameUI(
       change();
       return true;
     },
+    /** The map of space. */
+    openChart: () => tactical.show(state),
     openContainer(id: string) {
       if (!state.connected || !state.inventory || !inventory) return false;
       const opened = inventory.openContainer(id, state.inventory);

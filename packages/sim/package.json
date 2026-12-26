@@ -235,6 +235,7 @@
     "./station-door": "./src/station-door.ts",
     "./station-lift": "./src/station-lift.ts",
     "./station-checkpoint": "./src/station-checkpoint.ts",
+    "./station-map": "./src/station-map.ts",
     "./station-ways": "./src/station-ways.ts",
     "./station-ways-step": "./src/station-ways-step.ts",
     "./station-floor-signs": "./src/station-floor-signs.ts",

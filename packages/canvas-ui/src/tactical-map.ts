@@ -605,6 +605,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     ui.keyboard = false;
     ui.invalidate();
   }
+  function openStation(stationId: string) {
+    close();
+    actions.stationMap?.open(stationId);
+  }
   function togglePilot() {
     close();
     actions.autopilot?.();
@@ -1485,7 +1489,17 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       () => view.track([ship.x, ship.y], CLOSE),
       { icon: "locate" },
     );
-    if (reach > 0)
+    const stationId = nav.onStation?.stationId;
+    if (stationId && actions.stationMap?.knows(stationId))
+      drawButton(
+        ui,
+        "chart-station",
+        "Station map",
+        { x: 130, y: 12, w: 148, h: size },
+        () => openStation(stationId),
+        { icon: "map-pin" },
+      );
+    else if (reach > 0)
       drawButton(
         ui,
         "chart-scan",
@@ -1700,7 +1714,17 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         label: "Set waypoint",
         action: () => actions.waypoint?.({ x: point.x, y: point.y }),
       });
-    const { scale } = view.camera;
+    const { scale } = view.camera,
+      stationId = id?.startsWith("pubstation:")
+        ? id.slice("pubstation:".length)
+        : undefined;
+    if (stationId && actions.stationMap?.knows(stationId))
+      entries.push({
+        id: "station-map",
+        icon: iconPainter("map-pin"),
+        label: "Station map",
+        action: () => openStation(stationId),
+      });
     entries.push(
       {
         id: "zoom",

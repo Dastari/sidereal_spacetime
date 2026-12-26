@@ -307,6 +307,7 @@ import TakeAllInventoryItemsReducer from "./take_all_inventory_items_reducer";
 import TakeApartInventoryItemReducer from "./take_apart_inventory_item_reducer";
 import TakeStationHaulReducer from "./take_station_haul_reducer";
 import TakeStationJobReducer from "./take_station_job_reducer";
+import TakeStationMapReducer from "./take_station_map_reducer";
 import TakeStationOrderReducer from "./take_station_order_reducer";
 import TransferBetweenContainersReducer from "./transfer_between_containers_reducer";
 import TransferInventoryItemReducer from "./transfer_inventory_item_reducer";
@@ -498,6 +499,7 @@ import OwnStationBerthRow from "./own_station_berth_table";
 import OwnStationCargoRow from "./own_station_cargo_table";
 import OwnStationCautionsRow from "./own_station_cautions_table";
 import OwnStationFreightRow from "./own_station_freight_table";
+import OwnStationMapsRow from "./own_station_maps_table";
 import OwnStationNoticesRow from "./own_station_notices_table";
 import OwnStationPowerRow from "./own_station_power_table";
 import OwnStationRoleRow from "./own_station_role_table";
@@ -1650,6 +1652,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnStationFreightRow),
+  ownStationMaps: __table({
+    name: 'own_station_maps',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStationMapsRow),
   ownStationNotices: __table({
     name: 'own_station_notices',
     indexes: [
@@ -2557,6 +2566,7 @@ const reducersSchema = __reducers(
   __reducerSchema("take_apart_inventory_item", TakeApartInventoryItemReducer),
   __reducerSchema("take_station_haul", TakeStationHaulReducer),
   __reducerSchema("take_station_job", TakeStationJobReducer),
+  __reducerSchema("take_station_map", TakeStationMapReducer),
   __reducerSchema("take_station_order", TakeStationOrderReducer),
   __reducerSchema("transfer_between_containers", TransferBetweenContainersReducer),
   __reducerSchema("transfer_inventory_item", TransferInventoryItemReducer),
