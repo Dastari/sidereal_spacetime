@@ -6,6 +6,21 @@ import {
 } from "@sidereal/sim/cargo-containers";
 
 type Jobs = {
+  shipHoldCrane?: {
+    containerId: { find(id: string): unknown };
+    shipId: {
+      find(id: string):
+        | {
+            deckId: string;
+            x: number;
+            y: number;
+            width: number;
+            height: number;
+          }
+        | null
+        | undefined;
+    };
+  };
   stationHaul?: { by_container?: { filter(id: string): Iterable<unknown> } };
   stationBeamJob?: {
     containerId?: {
@@ -24,9 +39,10 @@ type Jobs = {
   };
 };
 
-export const CRATE_IN_BEAM = "The station's beams hold this crate";
+export const CRATE_IN_BEAM = "A crane or tractor beam holds this crate";
 export const crateInStationBeam = (db: unknown, containerId: string) =>
-  !!(db as Jobs).stationBeamJob?.containerId?.find(containerId);
+  !!(db as Jobs).stationBeamJob?.containerId?.find(containerId) ||
+  !!(db as Jobs).shipHoldCrane?.containerId.find(containerId);
 
 export const CRATE_SEALED =
   "This crate is sealed. Give the haul up in the quest list to open it: the deposit is then gone";
@@ -44,6 +60,16 @@ export function placeKeptForBeam(
   deckId: string,
   at: { x: number; y: number; width: number; height: number },
 ): boolean {
+  const lift = (db as Jobs).shipHoldCrane?.shipId.find(shipId);
+  if (
+    lift &&
+    lift.deckId === deckId &&
+    at.x < lift.x + lift.width &&
+    at.x + at.width > lift.x &&
+    at.y < lift.y + lift.height &&
+    at.y + at.height > lift.y
+  )
+    return true;
   for (const job of (db as Jobs).stationBeamJob?.by_ship?.filter(shipId) ??
     []) {
     const spec = job.deckId === deckId && cargoContainerSpec(job.sizeClass),
