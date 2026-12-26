@@ -7,6 +7,7 @@ import {
   registryFromRows,
   resolveItemDefinition,
   resolveWeaponDefinition,
+  type DefinitionRegistryReader,
   type ItemPin,
 } from "@sidereal/sim/pinned-definitions";
 import {
@@ -15,6 +16,11 @@ import {
   type ItemRollView,
 } from "@sidereal/content/item-presentation";
 import { setEconomyFactors } from "@sidereal/content/economy-factors";
+import {
+  FACILITY_IDS,
+  setMachineNumbers,
+  type MachineNumbers,
+} from "@sidereal/content/machine-numbers";
 import {
   isItemQuality,
   readStatPoints,
@@ -41,11 +47,24 @@ function installEconomy(connection: DbConnection) {
   economy = next;
   setEconomyFactors(factors);
 }
+/** The factory machines as somebody published them (#876). */
+function installMachines(reader: DefinitionRegistryReader) {
+  setMachineNumbers(
+    Object.fromEntries(
+      FACILITY_IDS.flatMap((id) => {
+        const revision = reader.currentRevision?.("facility", id),
+          row = revision && reader.revision(`facility:${id}@${revision}`);
+        return row ? [[id, JSON.parse(row.payloadJson) as MachineNumbers]] : [];
+      }),
+    ),
+  );
+}
 export function installItemPresentation(connection: DbConnection) {
   installEconomy(connection);
   const reader = registryFromRows(
     connection.db.publishedItemDefinitions.iter(),
   );
+  installMachines(reader);
   const pins = new Map<string, ItemPin & { definitionId: string }>();
   for (const p of connection.db.ownItemDefinitionPins.iter())
     pins.set(p.itemId, p);

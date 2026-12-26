@@ -2,6 +2,7 @@
  * refinery and a fabricator come from the view, never from a separate layout. */
 import { uiTheme } from "@sidereal/ui/theme";
 import type { Product } from "@sidereal/content/industry-core";
+import { batchSeconds } from "@sidereal/content/machine-numbers";
 import { drawStepper } from "../glass-controls";
 import { drawSearchField, drawStackBadge } from "../inventory-controls";
 import type { Rect } from "../layout";
@@ -1617,7 +1618,7 @@ export function createMachineWindow(
       drawText(
         ui,
         shown.recipe
-          ? `Makes ${shown.recipe.output} in ${lengthText(shown.recipe.seconds)}`
+          ? `Makes ${shown.recipe.output} in ${lengthText(batchSeconds(shown.recipe))}`
           : "From a deposit",
         x + 76,
         y + 35,

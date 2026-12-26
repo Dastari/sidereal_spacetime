@@ -211,6 +211,7 @@
     "./crew-items": "./src/crew-items.ts",
     "./eva-rating": "./src/eva-rating.ts",
     "./crew-wardrobe": "./src/crew-wardrobe.ts",
+    "./machine-numbers": "./src/machine-numbers.ts",
     "./content-definition-seed": "./src/content-definition-seed.ts",
     "./item-presentation": "./src/item-presentation.ts",
     "./definition-references": "./src/definition-references.ts",

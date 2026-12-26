@@ -31,6 +31,7 @@ import {
 } from "@sidereal/sim/economy-edit";
 import { shelfNow, tradedShelves } from "@sidereal/sim/station-economy";
 import { requireDeveloper } from "./developer";
+import { readMachineNumbers } from "./machine-numbers";
 import { runningQuests } from "./rules/definitions";
 import { shelfRow, tradingStations } from "./station-economy";
 
@@ -38,7 +39,10 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = Partial<
   Pick<
     ViewCtx<InferSchema<typeof world>>["db"],
-    "economyState" | "economyFactor"
+    | "economyState"
+    | "economyFactor"
+    | "contentDefinitionHead"
+    | "contentDefinition"
   >
 >;
 
@@ -46,6 +50,7 @@ type Db = Partial<
 let loaded = "";
 const keyOf = (db: Db) => db.economyState?.id.find(0)?.key ?? "";
 export function readEconomy(db: Db) {
+  readMachineNumbers(db);
   const key = keyOf(db);
   if (key === loaded) return;
   setEconomyFactors(

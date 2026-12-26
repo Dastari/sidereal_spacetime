@@ -7,16 +7,16 @@ import {
   TICK_MS,
   type BeltSpeed,
 } from "@sidereal/content/conveyor";
-import {
-  FACTORY_PROFILES,
-  transportFor,
-  type MachineSize,
-} from "@sidereal/content/factory";
+import { transportFor, type MachineSize } from "@sidereal/content/factory";
 import {
   madeIn,
   type Bill,
   type Product,
 } from "@sidereal/content/industry-core";
+import {
+  batchSeconds,
+  machineNumbers,
+} from "@sidereal/content/machine-numbers";
 import type { FactoryLayout, FloorPort, MachineSpot } from "./conveyor-layout";
 import {
   carryOver,
@@ -220,7 +220,7 @@ function pump({ state, catalog }: Floor) {
       PIPE_UNITS,
       tank.stock,
       need - (plant.input[tank.product] ?? 0),
-      FACTORY_PROFILES[plant.facility].bufferUnits - total(plant.input),
+      machineNumbers(plant.facility).bufferUnits - total(plant.input),
     );
     if (n <= 0) continue;
     tank.stock -= n;
@@ -693,7 +693,7 @@ export function floorReport(floor: Floor): FloorReport {
     machines: state.layout.machines.map((m) => {
       const plant = state.plants[m.id];
       const recipe = recipeOf(catalog, plant);
-      const length = (recipe?.seconds ?? 1) * 1000;
+      const length = (recipe ? batchSeconds(recipe) : 1) * 1000;
       const remainingMs = plant.job?.remainingMs ?? 0;
       const missing: Bill = {};
       for (const [id, n] of Object.entries(recipe?.inputs ?? {}))

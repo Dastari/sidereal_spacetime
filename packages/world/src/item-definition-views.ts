@@ -29,8 +29,9 @@ export const publishedItemDefinitionProjection = t.row(
     sha256: t.string(),
   },
 );
+/** Factory machines as well (#876): the browser works their lines out by the same numbers. */
 export function publishedItemDefinitions(ctx: ReadContext) {
-  return (["item", "weapon"] as const).flatMap((kind) =>
+  return (["item", "weapon", "facility"] as const).flatMap((kind) =>
     [...ctx.db.contentDefinition.by_kind.filter(kind)].map((r) => ({
       definitionRef: r.definitionRef,
       kind: r.kind,
