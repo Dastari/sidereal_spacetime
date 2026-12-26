@@ -86,6 +86,7 @@ import { EVERYTHING, inspectorPages } from "./pages";
 import { pickPressed, pickSeen, type Seen } from "./pick";
 import {
   developerScene,
+  keptDeck,
   stationDecks,
   structureOf,
   stationMiddle,
@@ -351,8 +352,12 @@ export function openDeveloperMode(host: DeveloperHost) {
     return inside && !!kind && roomsInSight(kind, flight.pose.halfExtent);
   };
   const setPlace = (next: DeveloperPlace) => {
+    const station =
+      next.kind === "open"
+        ? undefined
+        : look?.stations.find(({ id }) => id === next.id);
+    deck = keptDeck(place, next, deck, station);
     place = next;
-    deck = undefined;
     aboardNow = "";
     host.changed("place");
   };

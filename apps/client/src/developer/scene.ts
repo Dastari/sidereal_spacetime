@@ -121,6 +121,21 @@ export function stationDecks(s: LookStation) {
       }
     : undefined;
 }
+/** The deck that stays open when the rooms of the same station are read again, after a change to it. */
+export const keptDeck = (
+  was: DeveloperPlace,
+  next: DeveloperPlace,
+  deck: number | undefined,
+  station: LookStation | undefined,
+) =>
+  deck !== undefined &&
+  was.kind !== "open" &&
+  next.kind !== "open" &&
+  was.id === next.id &&
+  station &&
+  stationDecks(station)?.decks.includes(deck)
+    ? deck
+    : undefined;
 
 const looks = new Map<string, ReturnType<typeof presentationLook>>();
 /** The same clothes are read once, not ten times a second. */
