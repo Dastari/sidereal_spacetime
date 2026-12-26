@@ -181,11 +181,12 @@ describe("station power", () => {
     const later = run(lost, 24 * 3600);
     expect(later.solve.nextS).toBeUndefined();
     expect(later.solve.storedJ).toBeCloseTo(0, 3);
-    // One large reactor nearly runs the station while no gun is in use.
+    // One large reactor runs all but the factory while no gun is in use.
     const works = later.solve.supply["load:works:services"]!;
     expect(works).toBeLessThan(1);
-    expect(works).toBeGreaterThan(0.5);
-    expect(dark(later.state)).toEqual([]);
+    expect(works).toBeGreaterThan(0.45);
+    // Only the factory runs low.
+    expect(dark(later.state)).toEqual(["works:low"]);
 
     const fight = run({ ...later.state, mode: "combat" }, 24 * 3600);
     const levels = [...fight.solve.sections.values()];

@@ -287,7 +287,8 @@ it.each(["fed.xs.fighter-plan", "au.s.shuttle-plan"])(
     run(pilot.auth, (ctx) =>
       worldModule.leaveStationBerth(ctx, { operationId: "leave" }),
     );
-    seconds(8);
+    // The lift takes it up to the pad.
+    seconds(20);
     seconds(12, -1);
     expect(berth() ?? undefined).toBeUndefined();
     seconds(6);

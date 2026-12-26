@@ -56,8 +56,8 @@ it("puts a gun and its ring on every mount, and takes all of it away", async () 
   await settle();
   expect(guns.update(0.05, false)).toBe(true);
   expect(guns.update(0.1, false)).toBe(false);
-  // Six arms with three weapons of three parts, ring, body and barrels.
-  expect(looks()).toEqual({ idle: 54 });
+  // Seven arms with three weapons of three parts, ring, body and barrels.
+  expect(looks()).toEqual({ idle: 63 });
   guns.dispose();
   expect(scene.meshes).toHaveLength(0);
   expect(scene.materials).toHaveLength(0);
@@ -72,19 +72,19 @@ it("lights its lamps by what it does", async () => {
   guns.update(0, false);
   guns.aim(new Set([id]), new Map([[id, 0.5]]), 0);
   guns.update(0.05, false);
-  expect(looks()).toEqual({ idle: 51, firing: 3 });
+  expect(looks()).toEqual({ idle: 60, firing: 3 });
   expect(node("barrel").position.z).toBeGreaterThan(0);
   for (let t = 0.1; t < 2; t += 0.05) guns.update(t, false);
-  expect(looks()).toEqual({ idle: 51, tracking: 3 });
+  expect(looks()).toEqual({ idle: 60, tracking: 3 });
   expect(node("barrel").position.z).toBe(0);
   const pointed = turn();
   // Without power all lamps go out, the barrels sink and the gun stays where it looks.
   for (let t = 2; t < 14; t += 0.05) guns.update(t, false, false);
-  expect(looks()).toEqual({ off: 54 });
+  expect(looks()).toEqual({ off: 63 });
   expect(node("pitch").rotation.x).toBeLessThan(-0.1);
   expect(turn()).toBe(pointed);
   for (let t = 14; t < 20; t += 0.05) guns.update(t, false);
-  expect(looks()).toEqual({ idle: 54 });
+  expect(looks()).toEqual({ idle: 63 });
   expect(node("pitch").rotation.x).toBe(0);
   expect(turn()).toBeCloseTo(0, 2);
 });
@@ -98,11 +98,11 @@ it("goes with the roof it stands on, and with the platform of its strut", async 
       ).length;
     };
   await settle();
-  // Six batteries of three guns; one of them stands on a strut.
-  expect(drawn("all")).toBe(18);
+  // Seven batteries of three guns; one of them stands on a strut.
+  expect(drawn("all")).toBe(21);
   expect(drawn("struts")).toBe(3);
   expect(drawn("none")).toBe(0);
-  expect(drawn("all")).toBe(18);
+  expect(drawn("all")).toBe(21);
   guns.dispose();
 });
 

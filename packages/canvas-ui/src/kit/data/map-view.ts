@@ -584,6 +584,8 @@ export function createMapView(
       if (covered < best.covered) best = { kind, block, covered };
       if (!covered) break;
     }
+    // A small room full of lifts: they say what it is, a symbol half under them does not.
+    if (best.covered > 12 && !best.kind.name && !on) return;
     const { kind, block } = best,
       cx = block.x + block.w / 2;
     frame.taken.push(block);

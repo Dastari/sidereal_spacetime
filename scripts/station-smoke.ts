@@ -231,7 +231,7 @@ export function placeKeystone(
   testers: readonly string[],
   second?: { x: number; y: number },
   pose?: { at: readonly [number, number]; heading: number },
-  revision = 1,
+  revision = station.plan.revision,
 ) {
   let up: readonly [number, number] = [0, 1];
   if (second) {

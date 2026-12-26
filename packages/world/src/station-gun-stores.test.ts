@@ -47,7 +47,7 @@ test("the guns of a station are storage: they fire from it, fill up from their m
         (r) => r.definitionId === SHELLS && r.id.includes(STATION),
       )?.quantity ?? 1500;
   ship.stepWorldTicks(21);
-  expect(ammoBoxes(db, GUNS).size).toBe(18);
+  expect(ammoBoxes(db, GUNS).size).toBe(21);
   const fullGun = rounds("gun-4-cannon"),
     fullMagazine = rounds("gun-4-magazine");
   expect(fullGun).toBeGreaterThan(100);

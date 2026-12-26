@@ -80,7 +80,7 @@ describe("station shields", () => {
     for (const { id, mount, at } of emitters) {
       expect(mount, id).toBe("roof");
       // The foot covers three whole tiles.
-      for (const v of at) expect(v % 1, id).toBe(0.5);
+      for (const v of at) expect(Math.abs(v % 1), id).toBe(0.5);
       expect(hullEdgeDistance(model, at)!.distance, id).toBeLessThanOrEqual(
         STATION_STRIKE_REACH_M,
       );

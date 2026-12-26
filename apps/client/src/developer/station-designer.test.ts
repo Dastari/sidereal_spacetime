@@ -70,7 +70,7 @@ function freePlace(d: ReturnType<typeof desk>, wingId: string) {
     (w) => w.id === wingId,
   )!.bounds;
   // North of the landing pads.
-  for (let y = 4; y < y1 - 4; y += 2)
+  for (let y = 20; y < y1 - 4; y += 2)
     for (let x = x0 + 4; x < x1 - 4; x += 2)
       if (!d.designer.place()!.shape([x, y]).reason) return [x, y] as const;
   throw new Error("No room for a room");

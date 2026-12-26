@@ -830,7 +830,7 @@ describe("stations and people", () => {
     expect(playerCanonical.length).toBeGreaterThan(0);
     const parsedForPlayer = parseStationPlanBlueprint(playerCanonical);
     expect(parsedForPlayer.revision).toBe(1_000_001);
-    expect(parsedForPlayer.baseRevision).toBe(1);
+    expect(parsedForPlayer.baseRevision).toBe(KEYSTONE_PLAN.revision);
     expect(parsedForPlayer.rooms.find((r) => r.id === "wharf")?.name).toBe(
       "The Main Wharf",
     );

@@ -428,7 +428,7 @@ describe("station power on the server", () => {
         .map(({ id }) => id);
     atPanel(0);
     tick();
-    expect(guns()).toHaveLength(18);
+    expect(guns()).toHaveLength(21);
     // A station of the release before: it has never heard of guns.
     for (const table of [db.stationPowerFault, db.stationPowerDevice])
       for (const row of [...table.iter()])
@@ -436,13 +436,13 @@ describe("station power on the server", () => {
     const old = db.stationPower.stationId.find("keystone");
     db.stationPower.stationId.update({ ...old, services: "older" });
     tick();
-    expect(guns()).toHaveLength(18);
+    expect(guns()).toHaveLength(21);
     expect(visibleStationSections(ctx)).toEqual([]);
     flip("gun-1-laser", true);
     const now = db.stationPower.stationId.find("keystone");
     db.stationPower.stationId.update({ ...now, services: "older" });
     tick();
-    expect(guns()).toHaveLength(17);
+    expect(guns()).toHaveLength(20);
   });
 
   it("keeps every room lit at action stations with all guns on", () => {
@@ -454,7 +454,7 @@ describe("station power on the server", () => {
     const row = ownStationPower(ctx)[0]!;
     expect(row.sections.filter(({ level }) => level !== "mains")).toEqual([]);
     const guns = row.devices.filter(({ id }) => /^gun-/.test(id));
-    expect(guns).toHaveLength(24);
+    expect(guns).toHaveLength(28);
     for (const { id, supply } of guns) expect(supply, id).toBeCloseTo(1, 6);
     setStationMode(ctx, "keystone", "industry");
     expect(ownStationPower(ctx)[0]!.demandW).toBeLessThan(row.demandW);
