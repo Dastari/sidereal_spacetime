@@ -900,6 +900,35 @@ describe("scene-owned public authored sources", () => {
     secondary: { family: "plastic-dark" },
     trim: { family: "plastic-dark" },
   };
+  it("retains only the finished paint batches across repeated visits", async () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    scene.useRightHandedSystem = true;
+    const unrelated = new PBRMaterial("unrelated", scene);
+    try {
+      for (const id of ["first", "return"]) {
+        const visit = await loadAuthoredStudy(
+          scene,
+          [piece],
+          [placement(id)],
+          palette,
+          [0, 0],
+          async () => bytes(),
+          { reuseSources: true, paintKit: new Map() },
+        );
+        const used = new Set(visit.meshes.map((mesh) => mesh.material));
+        expect(used.size).toBeLessThan(visit.report.materialPolicy.length);
+        expect(scene.materials).toHaveLength(used.size + 1);
+        for (const material of used)
+          expect(scene.materials).toContain(material);
+        visit.dispose();
+        expect(scene.materials).toEqual([unrelated]);
+      }
+    } finally {
+      scene.dispose();
+      engine.dispose();
+    }
+  });
   it("imports once, rebuilds new placements and keeps mutable materials and shared reflections independent", async () => {
     const { Texture } =
       await import("@babylonjs/core/Materials/Textures/texture");

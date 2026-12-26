@@ -1108,6 +1108,16 @@ export async function loadAuthoredStudy(
     const usedMaterials = new Set(
       [...groups.values()].map((group) => group.material),
     );
+    // Paint batches and independent lamps can replace their source clones.
+    // Only this visit's clones are ours to release. Textures keep their
+    // existing lifetime, including the studio reflection shared by batches.
+    if (options.reuseSources) {
+      for (const [key, material] of materials) {
+        if (usedMaterials.has(material)) continue;
+        materials.delete(key);
+        material.dispose(false, false);
+      }
+    }
     for (const material of usedMaterials)
       if (!scene.materials.includes(material)) scene.addMaterial(material);
     for (const [key, group] of groups) {
