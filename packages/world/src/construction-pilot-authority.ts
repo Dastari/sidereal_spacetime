@@ -1,7 +1,7 @@
 import { updatePart } from "./ship-parts-kept";
 import { saveCharacter } from "./character-place";
 import { activeCharacterFor } from "./active-character";
-import { prefabPowerReady, prefabPowerStatus } from "./ship-power";
+import { fleetSolve, prefabPowerReady, prefabPowerStatus } from "./ship-power";
 import { compileShipFlight } from "./construction-flight-compilation";
 import { readConstructionFlightInput } from "./construction-flight-input";
 import { commitFlightCharacter } from "./construction-flight-dirty";
@@ -500,36 +500,39 @@ export function canRecordConstructionPilot(
     characterId,
   );
 }
-/** What the last world step found for each pilot. Bounded, and only ever an answer that a step gave
- * a moment ago: a missing one means the whole check. */
-const steers = new Map<string, { shipId: string; micros: bigint }>();
-const STEERS_FOR_MICROS = 200_000n;
-type Clock = Pick<ConstructionPilotContext, "timestamp">;
-export function noteSteering(
-  ctx: Clock,
+/** A heartbeat can renew an unchanged, unexpired manual command for the same
+ * occupied seat. The entire admitted fleet gets a power solve, but only a
+ * subset gets a physics turn (#2075). Use the fleet stamp for the existing
+ * 200 ms repeat window. A heartbeat must never start a manoeuvre, displace
+ * an autopilot or grant control. Consumption still checks the full authority
+ * and the 100 ms power window before moving the ship. */
+export function canRepeatSteering(
+  ctx: ConstructionPilotContext,
   characterId: string,
   shipId: string,
-  able: boolean,
+  updatedMicros: bigint,
 ) {
-  if (!able) return void steers.delete(characterId);
-  if (steers.size >= 1024) steers.clear();
-  const micros = ctx.timestamp.microsSinceUnixEpoch;
-  steers.set(characterId, { shipId, micros });
-}
-/**
- * A step let this pilot steer this ship a moment ago. Enough for a command that only repeats the
- * controls (ten in a second from every pilot): the next step checks the pilot again before it uses
- * them. A change of the controls gets the whole check at once, with its reason (#616).
- */
-export function steeredJustNow(
-  ctx: Clock,
-  characterId: string,
-  shipId: string,
-) {
-  const last = steers.get(characterId);
-  if (last?.shipId !== shipId) return false;
-  const age = ctx.timestamp.microsSinceUnixEpoch - last.micros;
-  return age >= 0n && age <= STEERS_FOR_MICROS;
+  const { db } = ctx,
+    now = ctx.timestamp.microsSinceUnixEpoch,
+    age = now - updatedMicros;
+  if (age < 0n || age >= 300_000n) return false;
+  const solved = fleetSolve(db);
+  if (!solved || now < solved.micros || now - solved.micros > 200_000n)
+    return false;
+  const seat = db.constructionPilotSeat.characterId.find(characterId),
+    power = db.shipPowerState.shipId.find(shipId);
+  return !!(
+    seat?.shipId === shipId &&
+    !seat.recoveryRequested &&
+    seat.owner.isEqual(ctx.sender) &&
+    power?.corePowered &&
+    power.instanceRevision === seat.instanceRevision &&
+    power.tick <= solved.tick &&
+    db.shipPowerClock.id.find(0)?.admissionValid &&
+    !db.shipSystemsDirty.shipId.find(shipId) &&
+    !db.constructionFlightDirty.shipId.find(shipId) &&
+    !db.shipAutopilot.shipId.find(shipId)?.active
+  );
 }
 export function canConsumeConstructionPilot(
   ctx: ConstructionPilotContext,
