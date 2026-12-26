@@ -13,13 +13,13 @@ import {
   blueprintOf,
   BLUEPRINTS,
   canStudy,
-  MAKE_MICROS,
+  makeMicros,
   orderBill,
   orderLength,
   RESEARCH_LEVEL,
   setLevel,
   STUDY_BILL,
-  STUDY_MICROS,
+  studyMicros,
 } from "@sidereal/content/research";
 import {
   nextPlan,
@@ -103,8 +103,11 @@ export function openResearchService(
             leftMs,
           }
         : undefined,
-      study: { needs: needs(STUDY_BILL), takesMs: Number(STUDY_MICROS) / 1000 },
-      make: { takesMs: Number(MAKE_MICROS) / 1000 },
+      study: {
+        needs: needs(STUDY_BILL),
+        takesMs: Number(studyMicros()) / 1000,
+      },
+      make: { takesMs: Number(makeMicros()) / 1000 },
       level,
       plans: plans(level, needs),
       blueprints: BLUEPRINTS.map((b) => {

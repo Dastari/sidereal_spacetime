@@ -167,6 +167,7 @@ export type DeveloperChange =
       /** Prices, shelves and supply of goods (`economy-edit.ts`), all at once. */
       readonly do: "economy";
       readonly edits: readonly EconomyEdit[];
+      readonly reason?: string;
     }
   | {
       /** Money for a player, or away from them. */
@@ -450,7 +451,13 @@ const READ: Readonly<Record<string, (v: Fields) => DeveloperChange>> = {
   },
   economy: (v) => {
     try {
-      return { do: "economy", edits: readEconomyEdits(v.edits) };
+      return {
+        do: "economy",
+        edits: readEconomyEdits(v.edits),
+        ...(v.reason !== undefined && {
+          reason: text(v.reason, 160, "reason").replace(/\s+/g, " ").trim(),
+        }),
+      };
     } catch (error) {
       return refuse((error as Error).message);
     }

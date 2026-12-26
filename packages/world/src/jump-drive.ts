@@ -1,3 +1,4 @@
+import { QUANTUM } from "@sidereal/content/ship-fuel";
 /**
  * Server-authoritative jump drive for large ships (#248).
  *
@@ -820,6 +821,7 @@ export function startShipJump(
   const exclusionName = nearJumpExclusion(ctx.db, motion.systemId, motion);
 
   const decision = evaluateJumpDriveStart({
+    rates: QUANTUM,
     sizeClass,
     installed: !!row?.installed,
     driveDamaged: isDriveMountDamaged(ctx.db, args.shipId),

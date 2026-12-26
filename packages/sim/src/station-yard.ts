@@ -32,7 +32,7 @@ import {
 } from "./ship-build-queue";
 import { firstCrate } from "./first-crate";
 import { takesMore, type StockedShelf } from "./station-economy";
-import { CRAFTED_SHARE } from "./station-shops";
+import { BUY_BACK } from "@sidereal/content/shop-economy";
 
 export interface YardShip {
   readonly prefab: ShipPrefabDocumentV1;
@@ -170,10 +170,13 @@ export interface UsedShip {
   readonly credits: number;
 }
 type Damage = Parameters<typeof repairQueueSteps>[1];
-const materials = new WeakMap<
-  ShipPrefabDocumentV1,
-  { all: Bill; mounts: { id: string; item: string; bill: Bill }[] }
->();
+const materialsNow = perEconomy(
+  () =>
+    new WeakMap<
+      ShipPrefabDocumentV1,
+      { all: Bill; mounts: { id: string; item: string; bill: Bill }[] }
+    >(),
+);
 /** Crates cost nothing to put down, so one counts and no bigger than the one that the design came with:
  * taking it away and putting down others never earns anything. */
 function countedCrate(
@@ -196,6 +199,7 @@ export function usedShip(
   /** The crates on its floor, all empty. */
   crates: readonly CargoContainerSizeClass[] = [],
 ): UsedShip {
+  const materials = materialsNow();
   let known = materials.get(doc);
   if (!known) {
     const { built, parts } = shipMaterials(doc, catalog);
@@ -224,7 +228,7 @@ export function usedShip(
   return {
     bill,
     whole: known.mounts.filter(({ id }) => !harmed.has(`mount:${id}`)),
-    credits: Math.floor(CRAFTED_SHARE * materialCredits(bill)),
+    credits: Math.floor(BUY_BACK.ship * materialCredits(bill)),
   };
 }
 

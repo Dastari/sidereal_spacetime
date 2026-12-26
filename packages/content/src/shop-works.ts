@@ -1,3 +1,4 @@
+import { tunedRow } from "./economy-factors";
 /**
  * What a station buys to make its own metal (#924): ore out of the rocks, and the metal and resin that
  * no shop sells. Players bring it, and a ship a little of some (`station-workshops.ts`). The station pays out of its limited
@@ -37,6 +38,17 @@ export const STATION_WORKS: readonly StationWork[] = [
   { from: "raw-scrap", to: "iron-ingot", gives: 7 },
   { from: "silica", to: "glass", gives: 9 },
   { from: "carbonaceous-rock", to: "polymer-resin", gives: 7 },
-];
+].map((row) =>
+  tunedRow("works-" + row.from, "Station smelter", row, {
+    gives: [row.from.replaceAll("-", " ") + " · Yield from 10 kg", "kg", 1, 10],
+  }),
+);
 /** Units of each ore that the works take in an hour. */
 export const WORKS_AN_HOUR = 120;
+
+export const WORKS = tunedRow(
+  "works",
+  "Station smelter",
+  { rate: WORKS_AN_HOUR },
+  { rate: ["Ore per hour", "kg", 1, 10000] },
+);

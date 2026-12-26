@@ -20,6 +20,7 @@ export interface Workcell {
     remainingMs: number;
     escrow: Bill;
     output: number;
+    waste?: Bill;
   };
 }
 
@@ -88,7 +89,10 @@ function beginBatch(
   cell: Workcell,
   stock: Bill,
   product: string,
-  r: Pick<NonNullable<Product["recipe"]>, "inputs" | "seconds" | "output">,
+  r: Pick<
+    NonNullable<Product["recipe"]>,
+    "inputs" | "seconds" | "output" | "waste"
+  >,
 ) {
   reserveMaterials(stock, r.inputs);
   cell.job = {
@@ -97,6 +101,7 @@ function beginBatch(
     remainingMs: r.seconds * 1000,
     escrow: { ...r.inputs },
     output: r.output,
+    ...(r.waste && { waste: { ...r.waste } }),
   };
 }
 

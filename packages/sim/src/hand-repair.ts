@@ -5,20 +5,16 @@
  * part runs again at the worst level it can have, a hole is closed by a thin skin that the next hit
  * opens again. A proper repair of a part takes patch kits and more time; drones do the same work.
  */
+import { REPAIR_DEFAULTS } from "@sidereal/content/industry-core";
 import { repairPatchKitsForComponent } from "./repair-drones";
 
 /** Reach from the middle of the body to the damage (m). As for hull repairs. */
 export const HAND_REPAIR_REACH_M = 4;
 /** Whoever moves further than this has stopped working (m). */
 export const HAND_REPAIR_SLACK_M = 0.35;
-export const PATCH_PART_MS = 12_000;
-const PATCH_HOLE_MS = 5_000,
-  KIT_MS = 3_000,
-  LONGEST_MS = 30_000;
-/** What is left in a patched part, as a share of its strength: "damaged", so half its work. */
-export const PATCHED_PART_SHARE = 0.05;
-/** The same for a hole in the hull: airtight, and no more. */
-export const PATCHED_HOLE_INTEGRITY = 0.05;
+export const PATCH_PART_MS = REPAIR_DEFAULTS.patchPart * 1000;
+export const PATCHED_PART_SHARE = REPAIR_DEFAULTS.partShare;
+export const PATCHED_HOLE_INTEGRITY = REPAIR_DEFAULTS.holeShare;
 
 export type HandRepairOutcome =
   "done" | "cancelled" | "moved" | "hurt" | "left" | "gone" | "kits";
@@ -40,21 +36,28 @@ export function partRepairPlan(
   hp: number,
   maxHp: number,
   withKits: boolean,
+  rules = REPAIR_DEFAULTS,
 ): HandRepairPlan | string {
   if (hp >= maxHp) return "This part is whole";
   if (!withKits)
     return hp > 0
       ? "This part still works. A full repair needs patch kits"
-      : { kits: 0, ms: PATCH_PART_MS };
-  const kits = repairPatchKitsForComponent(hp, maxHp);
+      : { kits: 0, ms: rules.patchPart * 1000 };
+  const kits = repairPatchKitsForComponent(hp, maxHp, rules.component);
   return {
     kits,
-    ms: Math.min(LONGEST_MS, Math.max(PATCH_PART_MS / 2, kits * KIT_MS)),
+    ms: Math.round(
+      1000 *
+        Math.min(
+          rules.longest,
+          Math.max(rules.patchPart / 2, kits * rules.perKit),
+        ),
+    ),
   };
 }
-export const holePatchPlan = (): HandRepairPlan => ({
+export const holePatchPlan = (rules = REPAIR_DEFAULTS): HandRepairPlan => ({
   kits: 0,
-  ms: PATCH_HOLE_MS,
+  ms: rules.patchHole * 1000,
 });
 
 /** Distance from a point to a box in the plan (m). */

@@ -1,3 +1,4 @@
+import { BUY_BACK } from "@sidereal/content/shop-economy";
 import { QUALITY_PRICE, uniqueQuality } from "@sidereal/content/item-rolls";
 import type { ItemRoll } from "./item-rolls";
 import {
@@ -153,7 +154,7 @@ export function resaleWorth(
     ),
     // The most a shop pays is a share of the worth, so the share counts back from there.
     source === CRAFTED_ITEM_SOURCE
-      ? Math.floor((CRAFTED_SHARE * (material ?? 0)) / SHOP_PRICES.pay.empty)
+      ? Math.floor((BUY_BACK.crafted * (material ?? 0)) / SHOP_PRICES.pay.empty)
       : Infinity,
   );
   return worth > 0 ? BigInt(worth) : undefined;
@@ -185,7 +186,7 @@ export function bulkWorth(
   const raw = rawWorth(d);
   if (raw !== undefined) return raw;
   const material = materialWorth(d);
-  return material && (CRAFTED_SHARE * material) / SHOP_PRICES.pay.empty;
+  return material && (BUY_BACK.crafted * material) / SHOP_PRICES.pay.empty;
 }
 /** The shelves of a shop that take goods by the kilogram. */
 export const bulkOffers = (shop: StationShop): readonly ShopOffer[] =>

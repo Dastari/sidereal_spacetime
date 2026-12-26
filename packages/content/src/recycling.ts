@@ -1,3 +1,4 @@
+import { perEconomy, tunedRow } from "./economy-factors";
 /**
  * What a recycler takes besides scrap (#1045, #422): worn and unwanted things of metal, by hand. They
  * count as scrap by the metal that is in them, and a quarter is lost, before the recipes of the
@@ -12,15 +13,27 @@ import { shipPart } from "./ship-part-items";
 export const SCRAP = "raw-scrap";
 /** Kept of the metal in a thing. */
 export const SCRAP_SHARE = 0.75;
+export const RECOVERY = tunedRow(
+  "recovery",
+  "Recycling",
+  { kept: SCRAP_SHARE, machine: 0.5, hull: 0.1 },
+  {
+    kept: ["Metal kept by recycler", "share", 0.01, 1, 3],
+    machine: ["Destroyed machine", "share", 0, 1, 3],
+    hull: ["Destroyed hull and parts", "share", 0, 0.5, 3],
+  },
+  true,
+);
 const BARS: readonly string[] = [
   "iron-ingot",
   "copper-cathode",
   "nickel-ingot",
 ];
 
-const metals = new Map<string, number>();
+const byRevision = perEconomy(() => new Map<string, number>());
 /** Kilograms of metal in one unit, worked out down to the bars it was made of. */
 function metalIn(id: string): number {
+  const metals = byRevision();
   if (BARS.includes(id)) return 1;
   let kg = metals.get(id);
   if (kg === undefined) {
@@ -42,7 +55,7 @@ function metalIn(id: string): number {
 export function scrapShare(id: string): number {
   if (id === SCRAP || BARS.includes(id) || shipPart(id) || /ammo/.test(id))
     return 0;
-  const kg = metalIn(id) * SCRAP_SHARE;
+  const kg = metalIn(id) * RECOVERY.kept;
   return kg < 0.3 || kg > FACTORY_PROFILES.recycler.bufferUnits ? 0 : kg;
 }
 /** Whole units of scrap out of so many. A single thing gives one at least. */
