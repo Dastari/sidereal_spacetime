@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { every } from "@sidereal/content/test-every";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Process } from "@babylonjs/core/Engines/Processors/shaderProcessor";
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
@@ -70,17 +71,15 @@ describe.each([
   ["pbr", true],
   ["default", true],
 ] as const)("%s, WGSL %s", (name, wgsl) => {
-  test.each(Object.entries(ONLY_WITH))(
-    "%s changes nothing without %s",
-    (setting, needed) => {
+  test("a define changes nothing without the one it goes with", () =>
+    every(Object.entries(ONLY_WITH), (setting, needed) => {
       for (const build of BUILDS) {
         if (build.includes(needed)) continue;
         expect(shader(name, wgsl, [...build, setting])).toEqual(
           shader(name, wgsl, build),
         );
       }
-    },
-  );
+    }));
   test("room for more lights changes nothing", () => {
     for (const build of BUILDS)
       expect(shader(name, wgsl, [...build, `${NEVER_READ} 8`], 8)).toEqual(

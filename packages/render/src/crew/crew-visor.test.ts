@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { every } from "@sidereal/content/test-every";
 import "@babylonjs/loaders/glTF";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
@@ -205,9 +206,8 @@ it.each(HELMETS)(
   },
 );
 
-it.each(HELMETS)(
-  "%s closed hides the head; open leaves the face free and stays close to the shell",
-  async (helmet) => {
+it("every helmet hides the head when closed; open it leaves the face free and stays close to the shell", () =>
+  every(HELMETS, async (helmet) => {
     await wear(helmet, false, {
       hairStyle: "hair.long_wavy",
       facialHair: "full",
@@ -286,8 +286,7 @@ it.each(HELMETS)(
     await settled();
     expect(lowest()).toBeCloseTo(39, 1);
     expect(enabled("facial.")).toEqual([]);
-  },
-);
+  }));
 
 it("shows the right state at once when a wearer comes into view, dresses, or the state was unknown", async () => {
   const eva = "headwear.eva_helmet";

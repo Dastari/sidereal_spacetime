@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { every } from "@sidereal/content/test-every";
 import {
   PREFAB_SHIPS,
   prefabById,
@@ -112,31 +113,37 @@ it("Bastion hauls its full dry mass and has counter-thrust on both yaw axes", ()
   expect(h.envelope.angularNegative).toBeGreaterThan(0.6);
 });
 
-it.each([
-  ["au.s.lumen-plan", "au.s.lumen"],
-  ["fed.s.petrel-plan", "fed.s.petrel-fleet"],
-  ["fed.s.wren-plan", "fed.s.wren"],
-  ["cw.s.patrol-plan", "cw.s.patrol"],
-  ["rj.s.jackal-plan", "rj.s.jackal"],
-  ["fed.m.wayfarer-plan", "fed.m.wayfarer"],
-  ["rj.m.marauder-plan", "rj.m.marauder"],
-  ["fed.m.crest-plan", "fed.m.crest"],
-  ["cw.m.cutter-plan", "cw.m.cutter"],
-  ["fed.m.heron-plan", "fed.m.heron-fleet"],
-  ["au.m.crescent-plan", "au.m.crescent"],
-  ["ind.m.mule-plan", "ind.m.mule"],
-  ["cry.m.shard-plan", "cry.m.shard"],
-  ["fed.l.kestrel-plan", "fed.l.kestrel-fleet"],
-  ["fed.l.albatross-plan", "fed.l.albatross-fleet"],
-  ["fed.l.bastion-plan", "fed.l.bastion"],
-  ["rj.l.maw-plan", "rj.l.maw"],
-  ["au.l.cathedral-plan", "au.l.cathedral"],
-])("%s speeds up, stops and turns like %s", (planId, todayId) => {
-  const [plan, today] = [planId, todayId].map((id) => {
-    const ship = prefabById(id)!;
-    return handling.get(id) ?? prefabHandling(ship, catalog);
-  });
-  expect(plan.zeroToCruiseS).toBeLessThanOrEqual(today.zeroToCruiseS * 1.02);
-  expect(plan.stopS).toBeLessThanOrEqual(today.stopS * 1.02);
-  expect(plan.turn90S).toBeLessThanOrEqual(today.turn90S * 1.05);
-});
+it("the new ships speed up, stop and turn like those before them", () =>
+  every(
+    [
+      ["au.s.lumen-plan", "au.s.lumen"],
+      ["fed.s.petrel-plan", "fed.s.petrel-fleet"],
+      ["fed.s.wren-plan", "fed.s.wren"],
+      ["cw.s.patrol-plan", "cw.s.patrol"],
+      ["rj.s.jackal-plan", "rj.s.jackal"],
+      ["fed.m.wayfarer-plan", "fed.m.wayfarer"],
+      ["rj.m.marauder-plan", "rj.m.marauder"],
+      ["fed.m.crest-plan", "fed.m.crest"],
+      ["cw.m.cutter-plan", "cw.m.cutter"],
+      ["fed.m.heron-plan", "fed.m.heron-fleet"],
+      ["au.m.crescent-plan", "au.m.crescent"],
+      ["ind.m.mule-plan", "ind.m.mule"],
+      ["cry.m.shard-plan", "cry.m.shard"],
+      ["fed.l.kestrel-plan", "fed.l.kestrel-fleet"],
+      ["fed.l.albatross-plan", "fed.l.albatross-fleet"],
+      ["fed.l.bastion-plan", "fed.l.bastion"],
+      ["rj.l.maw-plan", "rj.l.maw"],
+      ["au.l.cathedral-plan", "au.l.cathedral"],
+    ],
+    (planId, todayId) => {
+      const [plan, today] = [planId, todayId].map((id) => {
+        const ship = prefabById(id)!;
+        return handling.get(id) ?? prefabHandling(ship, catalog);
+      });
+      expect(plan.zeroToCruiseS).toBeLessThanOrEqual(
+        today.zeroToCruiseS * 1.02,
+      );
+      expect(plan.stopS).toBeLessThanOrEqual(today.stopS * 1.02);
+      expect(plan.turn90S).toBeLessThanOrEqual(today.turn90S * 1.05);
+    },
+  ));

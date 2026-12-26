@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { every } from "@sidereal/content/test-every";
 import {
   PREFAB_SHIPS,
   SHIP_PLANS,
@@ -311,63 +312,67 @@ function* visit(c: Case, dt = 0.1): Generator<ChannelShip> {
   for (let d = 0; d < far; d += 4 * dt) yield ship(pose(d));
 }
 
-it.each([
-  "fed.m.crest in H2",
-  "cry.m.shard in ORE",
-  "fed.m.wayfarer in H3",
-  "fed.l.albatross-fleet in H1",
-  "rj.l.maw-plan in REFIT",
-])(
-  "moves a crowd aside gently while %s comes and goes",
-  (name) => {
-    const c = cases.find((x) => x.name === name)!,
-      { to } = place(c),
-      { channel } = stateOf(c),
-      [wall0, wall1] = channel.walls,
-      empty = stationDeckFrame(
-        station,
-        "s",
-        deck,
-        CLOSED_PASSAGES,
-        middleOf(c),
-      )!,
-      crowd: StationPoint[] = [];
-    for (let u = wall0 + 0.5; u < wall1 - 0.4; u += 1.7)
-      for (let v = 0.6; v < channel.rows + 0.5; v += 2.3) {
-        const spot = to(u, v);
-        if (canOccupyDeck(empty, at(spot), R)) crowd.push(spot);
-      }
-    expect(crowd.length).toBeGreaterThan(80);
-    let farthest = 0,
-      n = 0;
-    for (const ship of visit(c)) {
-      const over = shipsOverChannel(plan, [
-          { pose: ship.pose, model: c.model },
-        ]).find(({ berthId }) => berthId === c.berth.id),
-        state = channelState(plan, { berthId: c.berth.id, ship })!;
-      // From far away nothing opens; the rule finds the bay before it has to.
-      if (!over) {
-        expect(state.gaps.some(channelOpen)).toBe(false);
-        continue;
-      }
-      const frame = n++ % 10 ? undefined : frameOf(c, ship, false);
-      crowd.forEach((from, i) => {
-        const now = channelStand(plan, state, from, R);
-        farthest = Math.max(
-          farthest,
-          Math.hypot(now[0] - from[0], now[1] - from[1]),
-        );
-        crowd[i] = now;
-        if (frame && !canOccupyDeck(frame, at(now), R))
-          expect.fail(
-            `somebody is stuck at ${now} with the ship at ${ship.pose.x}`,
-          );
-      });
-    }
-    // In a tenth of a second the ship comes 0.3 m, and the edge of a cover with it. Only who is caught
-    // between the hull and the wall steps back one whole cover.
-    expect(farthest).toBeLessThan(1.05);
-  },
+it(
+  "moves a crowd aside gently while a ship comes and goes",
+  () =>
+    every(
+      [
+        "fed.m.crest in H2",
+        "cry.m.shard in ORE",
+        "fed.m.wayfarer in H3",
+        "fed.l.albatross-fleet in H1",
+        "rj.l.maw-plan in REFIT",
+      ],
+      (name) => {
+        const c = cases.find((x) => x.name === name)!,
+          { to } = place(c),
+          { channel } = stateOf(c),
+          [wall0, wall1] = channel.walls,
+          empty = stationDeckFrame(
+            station,
+            "s",
+            deck,
+            CLOSED_PASSAGES,
+            middleOf(c),
+          )!,
+          crowd: StationPoint[] = [];
+        for (let u = wall0 + 0.5; u < wall1 - 0.4; u += 1.7)
+          for (let v = 0.6; v < channel.rows + 0.5; v += 2.3) {
+            const spot = to(u, v);
+            if (canOccupyDeck(empty, at(spot), R)) crowd.push(spot);
+          }
+        expect(crowd.length).toBeGreaterThan(80);
+        let farthest = 0,
+          n = 0;
+        for (const ship of visit(c)) {
+          const over = shipsOverChannel(plan, [
+              { pose: ship.pose, model: c.model },
+            ]).find(({ berthId }) => berthId === c.berth.id),
+            state = channelState(plan, { berthId: c.berth.id, ship })!;
+          // From far away nothing opens; the rule finds the bay before it has to.
+          if (!over) {
+            expect(state.gaps.some(channelOpen)).toBe(false);
+            continue;
+          }
+          const frame = n++ % 10 ? undefined : frameOf(c, ship, false);
+          crowd.forEach((from, i) => {
+            const now = channelStand(plan, state, from, R);
+            farthest = Math.max(
+              farthest,
+              Math.hypot(now[0] - from[0], now[1] - from[1]),
+            );
+            crowd[i] = now;
+            if (frame && !canOccupyDeck(frame, at(now), R))
+              expect.fail(
+                `somebody is stuck at ${now} with the ship at ${ship.pose.x}`,
+              );
+          });
+        }
+        // In a tenth of a second the ship comes 0.3 m, and the edge of a cover with it. Only who is caught
+        // between the hull and the wall steps back one whole cover.
+        expect(farthest).toBeLessThan(1.05);
+      },
+    ),
   30_000,
 );
 
@@ -394,26 +399,27 @@ it("keeps a hatch on the side where there is room in a narrow bay", () => {
     }
 });
 
-it.each(bays.map((berth) => [berth.id, berth] as const))(
-  "keeps things off the covers of %s: they slide",
-  (_, berth) => {
-    const [x0, y0, x1, y1] = stationChannel(plan, berth)!.rect,
-      over = (KEYSTONE_FURNISH.blockers[berth.room] ?? []).filter(
-        ([x, y, w, d, , turn = 0]) => {
-          const c = Math.abs(Math.cos((turn * Math.PI) / 180)),
-            s = Math.abs(Math.sin((turn * Math.PI) / 180)),
-            [half, deep] = [(w * c + d * s) / 2, (w * s + d * c) / 2];
-          return (
-            x + half > x0 + 0.05 &&
-            x - half < x1 - 0.05 &&
-            y + deep > y0 + 0.05 &&
-            y - deep < y1 - 0.05
-          );
-        },
-      );
-    expect(over).toEqual([]);
-  },
-);
+it("keeps things off the covers of every bay: they slide", () =>
+  every(
+    bays.map((berth) => [berth.id, berth] as const),
+    (_, berth) => {
+      const [x0, y0, x1, y1] = stationChannel(plan, berth)!.rect,
+        over = (KEYSTONE_FURNISH.blockers[berth.room] ?? []).filter(
+          ([x, y, w, d, , turn = 0]) => {
+            const c = Math.abs(Math.cos((turn * Math.PI) / 180)),
+              s = Math.abs(Math.sin((turn * Math.PI) / 180)),
+              [half, deep] = [(w * c + d * s) / 2, (w * s + d * c) / 2];
+            return (
+              x + half > x0 + 0.05 &&
+              x - half < x1 - 0.05 &&
+              y + deep > y0 + 0.05 &&
+              y - deep < y1 - 0.05
+            );
+          },
+        );
+      expect(over).toEqual([]);
+    },
+  ));
 
 it("knows which engines stand in the field of the mouth, and where (#1305)", () => {
   const mouth = (name: string) => {

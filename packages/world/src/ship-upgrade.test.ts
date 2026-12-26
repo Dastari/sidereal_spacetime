@@ -1,5 +1,6 @@
 import { isShipLamp } from "@sidereal/content/ship-lamps";
 import { expect, test, vi } from "vitest";
+import { every } from "@sidereal/content/test-every";
 import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
@@ -428,106 +429,110 @@ test("the plans without a magazine have room on a cargo grid for the rounds, and
 
 // The plans that got a cargo grid (#1241), and three that lost their magazines: the outside is the same,
 // and a ship that was issued before keeps its plan until an operator upgrades it with what lies aboard.
-test.each(
-  [
-    ...SHIP_PLAN_R1_PINS,
-    ...SHIP_PLAN_CLOSED_SEAT_PINS,
-    // The grid of the Lapwing has not enough room for the rounds of its old magazines: it refuses.
-    ...SHIP_PLAN_MAGAZINE_PINS.filter(
-      (p) => p.prefabId !== "fed.l.kestrel-plan",
-    ),
-    // Ships of today get their lamps (#1717): the first ship of every player, and the Lapwing. The other
-    // three get their drone bay too (#1241).
-    ...SHIP_PLAN_UNLIT_PINS.filter((p) =>
-      [
-        ...["fed.s.wren-plan", "fed.l.kestrel-plan", "ind.m.mule-plan"],
-        ...["fed.l.albatross-plan", "fed.l.bastion-plan"],
-      ].includes(p.prefabId),
-    ),
-  ].map((pin) => [pin.description, pin] as const),
-)(
-  "a ship of the older plan %s upgrades in place to the plan of today",
+test(
+  "a ship of every older plan upgrades in place to the plan of today",
   HEAVY,
-  (_, pin) => {
-    clearConstructionCollisionCache();
-    const { prefabId } = pin,
-      old = planBefore(pin),
-      now = prefabById(prefabId)!,
-      target = REGISTERED_PREFAB_PINS.find((p) => p.prefabId === prefabId)!;
-    expect(prefabCargoGrids(now).length).toBeGreaterThan(0);
-    const outside = (d: typeof old) => [
-      d.volumes,
-      // Lamps and the drone bays are the only things that came later.
-      d.mounts.filter(
-        (m) =>
-          m.attach !== "interior" &&
-          m.id !== "drones" &&
-          !isShipLamp(m.component),
-      ),
-      d.mountTiles,
-      d.skylights,
-    ];
-    expect(outside(now)).toEqual(outside(old));
-    expect(now.mounts.some((m) => isShipLamp(m.component))).toBe(true);
+  () =>
+    every(
+      [
+        ...SHIP_PLAN_R1_PINS,
+        ...SHIP_PLAN_CLOSED_SEAT_PINS,
+        // The grid of the Lapwing has not enough room for the rounds of its old magazines: it refuses.
+        ...SHIP_PLAN_MAGAZINE_PINS.filter(
+          (p) => p.prefabId !== "fed.l.kestrel-plan",
+        ),
+        // Ships of today get their lamps (#1717): the first ship of every player, and the Lapwing. The other
+        // three get their drone bay too (#1241).
+        ...SHIP_PLAN_UNLIT_PINS.filter((p) =>
+          [
+            ...["fed.s.wren-plan", "fed.l.kestrel-plan", "ind.m.mule-plan"],
+            ...["fed.l.albatross-plan", "fed.l.bastion-plan"],
+          ].includes(p.prefabId),
+        ),
+      ].map((pin) => [pin.description, pin] as const),
+      (_, pin) => {
+        clearConstructionCollisionCache();
+        const { prefabId } = pin,
+          old = planBefore(pin),
+          now = prefabById(prefabId)!,
+          target = REGISTERED_PREFAB_PINS.find((p) => p.prefabId === prefabId)!;
+        expect(prefabCargoGrids(now).length).toBeGreaterThan(0);
+        const outside = (d: typeof old) => [
+          d.volumes,
+          // Lamps and the drone bays are the only things that came later.
+          d.mounts.filter(
+            (m) =>
+              m.attach !== "interior" &&
+              m.id !== "drones" &&
+              !isShipLamp(m.component),
+          ),
+          d.mountTiles,
+          d.skylights,
+        ];
+        expect(outside(now)).toEqual(outside(old));
+        expect(now.mounts.some((m) => isShipLamp(m.component))).toBe(true);
 
-    const f = fixture();
-    f.as(OWNER);
-    const characterId = onboardNewCharacter(f.ctx, "Toby");
-    f.as(SHIP_OPERATOR);
-    const template = trustedPrefabTemplateFor(
-      old,
-      prefabComponentCatalogFor(pin.catalogRevision),
-    );
-    expect(template.snapshot.sha256).toBe(pin.blueprintSha256);
-    const { shipId } = installPrefabShip(
-      f.ctx,
-      f.db.character.id.find(characterId),
-      { prefabId, pose: { kind: "berth" } },
-      { template },
-    );
-    for (const c of f.db.inventoryContainer.rows)
-      if (c.characterId === characterId) c.shipId = shipId;
-    const suit = pin.issueStock![0]!;
-    stockShipCargo(f.ctx, {
-      operationId: "stock-suit",
-      dryRun: false,
-      characterId,
-      shipId,
-      socketKey: suit.socketKey,
-      containerName: suit.containerName,
-      definitionIdsJson: JSON.stringify(CREW_WARDROBE_KITS[suit.kit]),
-    });
-    fillHolders(f, shipId, old, pin);
-    // The rounds are goods by now, as in every ship that has flown.
-    settleAmmoStores(f.ctx, shipId);
-    const before = heldInventory(f, shipId),
-      goods = goodsAboard(f, shipId),
-      { args, summary } = operator(f, shipId, pin, target);
-    upgradePrefabShip(f.ctx, args("plan", true));
-    expect(summary("plan").refusals).toEqual([]);
-    upgradePrefabShip(f.ctx, args("apply"));
-    // What is new in the plan can be opened too.
-    const bound = f.db.instanceInventoryBinding.rows.map((b: Row) =>
-      b.placedObjectId.split(":").slice(2).join(":"),
-    );
-    for (const { key } of prefabCargoSockets(
-      now,
-      0,
-      prefabComponentCatalogFor(target.catalogRevision),
-    ))
-      expect(bound).toContain(key);
-    // Not one round is lost, nor one made: those of a magazine that goes are in the guns and in crates.
-    expect(goodsAboard(f, shipId)).toEqual(goods);
-    expect(f.db.constructionInstance.id.find(shipId).blueprintSha256).toBe(
-      target.blueprintSha256,
-    );
-    const after = heldInventory(f, shipId);
-    expect(after.containers).toEqual(expect.arrayContaining(before.containers));
-    expect(after.items).toEqual(expect.arrayContaining(before.items));
-    expect(() => upgradePrefabShip(f.ctx, args("again"))).toThrow(
-      /source blueprint differs/,
-    );
-  },
+        const f = fixture();
+        f.as(OWNER);
+        const characterId = onboardNewCharacter(f.ctx, "Toby");
+        f.as(SHIP_OPERATOR);
+        const template = trustedPrefabTemplateFor(
+          old,
+          prefabComponentCatalogFor(pin.catalogRevision),
+        );
+        expect(template.snapshot.sha256).toBe(pin.blueprintSha256);
+        const { shipId } = installPrefabShip(
+          f.ctx,
+          f.db.character.id.find(characterId),
+          { prefabId, pose: { kind: "berth" } },
+          { template },
+        );
+        for (const c of f.db.inventoryContainer.rows)
+          if (c.characterId === characterId) c.shipId = shipId;
+        const suit = pin.issueStock![0]!;
+        stockShipCargo(f.ctx, {
+          operationId: "stock-suit",
+          dryRun: false,
+          characterId,
+          shipId,
+          socketKey: suit.socketKey,
+          containerName: suit.containerName,
+          definitionIdsJson: JSON.stringify(CREW_WARDROBE_KITS[suit.kit]),
+        });
+        fillHolders(f, shipId, old, pin);
+        // The rounds are goods by now, as in every ship that has flown.
+        settleAmmoStores(f.ctx, shipId);
+        const before = heldInventory(f, shipId),
+          goods = goodsAboard(f, shipId),
+          { args, summary } = operator(f, shipId, pin, target);
+        upgradePrefabShip(f.ctx, args("plan", true));
+        expect(summary("plan").refusals).toEqual([]);
+        upgradePrefabShip(f.ctx, args("apply"));
+        // What is new in the plan can be opened too.
+        const bound = f.db.instanceInventoryBinding.rows.map((b: Row) =>
+          b.placedObjectId.split(":").slice(2).join(":"),
+        );
+        for (const { key } of prefabCargoSockets(
+          now,
+          0,
+          prefabComponentCatalogFor(target.catalogRevision),
+        ))
+          expect(bound).toContain(key);
+        // Not one round is lost, nor one made: those of a magazine that goes are in the guns and in crates.
+        expect(goodsAboard(f, shipId)).toEqual(goods);
+        expect(f.db.constructionInstance.id.find(shipId).blueprintSha256).toBe(
+          target.blueprintSha256,
+        );
+        const after = heldInventory(f, shipId);
+        expect(after.containers).toEqual(
+          expect.arrayContaining(before.containers),
+        );
+        expect(after.items).toEqual(expect.arrayContaining(before.items));
+        expect(() => upgradePrefabShip(f.ctx, args("again"))).toThrow(
+          /source blueprint differs/,
+        );
+      },
+    ),
 );
 
 /** Every storage that the plan of a ship has room for, with something in it that belongs there. */
