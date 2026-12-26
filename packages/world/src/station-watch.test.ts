@@ -528,13 +528,15 @@ describe("a plan with other patrols", () => {
       old = seen().map(({ id }) => id);
     with_([{ ...arrivals!, drones: ["trooper", "scout", "scout"] }], 1_000_501);
     expect(seen().map((d) => d.droneType)).toEqual([
-      ...["trooper", "scout", "scout"],
+      "trooper",
+      "scout",
+      "scout",
     ]);
     // The one that still fits stays where it is.
     expect(seen().filter(({ id }) => old.includes(id))).toHaveLength(1);
     with_([], 1_000_502);
     expect(seen()).toHaveLength(0);
-    expect(w.db.stationDrone.count()).toBe(0n);
+    expect([...w.db.stationDrone.iter()]).toHaveLength(0);
     expect(w.db.watchPerson.characterId.find("c1")?.sees ?? "").toBe("");
   });
 });
