@@ -6,11 +6,12 @@
 import type { ShipPrefabDocumentV1 } from "../ship-prefab";
 import {
   armed,
+  commandPost,
   door,
   edge,
   face,
   fixture,
-  commandPost,
+  frontLights,
   furnished,
   lockLogic,
   module,
@@ -18,6 +19,7 @@ import {
   polygonTiles,
   prefab,
   room,
+  spotLight,
   top,
   volume,
 } from "./builders";
@@ -196,6 +198,9 @@ export const BASTION_PLAN: ShipPrefabDocumentV1 = prefab({
     module("fire", "console.fire-control.sm", [35, -3.5]),
     module("sensors", "console.sensor.sm", [35, 2.5]),
     module("core", "computer-core.lg", [30, 6], "starboard"),
+    ...frontLights("md", [31, 7], [31, -7]),
+    ...frontLights("sm", [27.5, 7], [27.5, -7], "-2"),
+    spotLight("md", [30, -1]),
   ],
   armed: [
     armed("rail-s", "fixed", "LG", [21, -8], "fore", "railgun.lg"),

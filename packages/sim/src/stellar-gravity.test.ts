@@ -26,4 +26,10 @@ it("Helion has a soft centre and edge and accelerates freely drifting bodies tow
   expect(step.bodies[0].x).toBeLessThan(source.x);
   expect(step.changedBodyIds).toEqual(["ship"]);
   expect(stepSystemSpace([source]).changedBodyIds).toEqual([]);
+  // Not a ship that nobody flies (#1716).
+  const left = stepSystemSpace(
+    ...([[source], [], undefined, undefined, [star]] as const),
+    new Set(["ship"]),
+  );
+  expect(left.bodies[0]).toMatchObject({ x: 6000, vx: 0 });
 });

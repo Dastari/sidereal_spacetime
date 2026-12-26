@@ -12,6 +12,7 @@ import {
   edge,
   face,
   fixture,
+  frontLights,
   furnished,
   lockLogic,
   module,
@@ -19,6 +20,7 @@ import {
   polygonTiles,
   prefab,
   room,
+  spotLight,
   top,
   volume,
 } from "./builders";
@@ -146,6 +148,8 @@ export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
     // The drones are flown from here.
     module("sensors", "console.sensor.sm", [25, -2.5]),
     module("core", "computer-core.md", [24, 2], "starboard"),
+    ...frontLights("md", [25, 3], [25, -3]),
+    spotLight("md", [24, -1]),
   ],
   armed: [
     armed("pd", "turret", "MD", [14, -1], "fore", "point-defense.sm"),

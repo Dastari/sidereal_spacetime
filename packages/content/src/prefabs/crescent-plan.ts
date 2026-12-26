@@ -12,6 +12,7 @@ import {
   edge,
   face,
   fixture,
+  frontLights,
   furnished,
   lockLogic,
   module,
@@ -19,6 +20,7 @@ import {
   prefab,
   rectTiles,
   room,
+  spotLight,
   top,
   volume,
 } from "./builders";
@@ -27,7 +29,7 @@ const locker = "shipyard.equipment.wall-locker";
 
 export const CRESCENT_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "au.m.crescent-plan",
-  revision: 3,
+  revision: 4,
   name: "Crescent",
   description:
     "Envoy ship: guests sit under one half-round of glass, the garden lies under the other.",
@@ -138,6 +140,8 @@ export const CRESCENT_PLAN: ShipPrefabDocumentV1 = prefab({
     module("helm", "console.navigation.sm", [24, -0.5]),
     module("command", "console.command.sm", [23.5, 1.5]),
     module("core", "computer-core.md", [22, -3], "fore"),
+    ...frontLights("md", [21, 5], [21, -5]),
+    spotLight("md", [20, -1]),
   ],
   armed: [
     armed("plasma", "turret", "LG", [7, -1.5], "fore", "plasma-turret.md"),

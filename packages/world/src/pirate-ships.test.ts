@@ -387,8 +387,8 @@ test("the supply ship of the depot flies between the ice rocks, unloads there an
       .filter((r) => r.stationId === ACUBENS.depot.id)
       .map((r) => r.kind),
   ).toEqual(["opening", "supply"]);
-  // The rocks on its way out cost it more or less time: a kilogram more aboard is another course.
-  v.until(() => !s.hauler(), 2_400);
+  // Which gap between the rocks it takes changes with a few metres at its start.
+  v.until(() => !s.hauler(), 2_800);
   expect(v.db.ship.id.find(shipId)).toBeNull();
 }, 240_000);
 

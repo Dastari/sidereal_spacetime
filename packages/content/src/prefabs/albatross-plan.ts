@@ -7,20 +7,22 @@ import type { Pt } from "../construction-grammar";
 import type { ShipPrefabDocumentV1 } from "../ship-prefab";
 import {
   armed,
+  commandPost,
   door,
   edge,
   face,
   fixture,
+  frontLights,
+  furnished,
   lockLogic,
   module,
   opening,
   polygonTiles,
   prefab,
   room,
+  spotLight,
   top,
   volume,
-  commandPost,
-  furnished,
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
@@ -155,6 +157,9 @@ export const ALBATROSS_PLAN: ShipPrefabDocumentV1 = prefab({
     module("sensors", "console.sensor.sm", [40.5, 1.5]),
     module("command", "console.command.sm", [40.5, -2.5]),
     module("core", "computer-core.md", [38, -4], "port"),
+    ...frontLights("md", [35, 8], [35, -8]),
+    ...frontLights("md", [24, 10], [24, -10], "-2"),
+    spotLight("md", [38, -1]),
   ],
   armed: [
     armed("defense", "turret", "MD", [19, -1], "fore", "point-defense.sm"),

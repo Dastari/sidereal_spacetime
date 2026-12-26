@@ -132,6 +132,8 @@ export function stepSystemSpace(
   traceIds?: ReadonlySet<string>,
   tracePoint?: (body: RigidBody) => { x: number; y: number },
   stars: readonly StellarWell[] = [],
+  /** What no star pulls: ships that nobody flies. */
+  left: ReadonlySet<string> = new Set(),
 ): SystemSpaceStep {
   const budgetResult = (
     reason: "body-budget" | "actuator-budget",
@@ -305,9 +307,10 @@ export function stepSystemSpace(
         omega: stopAngular ? 0 : flight.motion.omega,
       };
     });
-    // The same field affects powered and drifting ships and loose rocks.
+    // The same field affects ships that are flown, and loose rocks.
     if (stars.length)
       for (const b of kicked) {
+        if (left.has(b.id)) continue;
         const { ax, ay } = stellarPull(b, stars);
         b.vx += ax * DT;
         b.vy += ay * DT;

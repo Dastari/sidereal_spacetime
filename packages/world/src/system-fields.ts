@@ -6,11 +6,11 @@
  * fields stays as it is, so the step can be repeated. The map from before is in `systemMapEdit`.
  * A new rock that would stand on a ship or on somebody outside is not there for the first days.
  *
- * `removeSystemField` is the way back: it takes one of these fields off the map again.
+ * `removeSystemField` is the way back: it takes one of these fields off the map again, or everything that
+ * belongs to the word (`dark-field`: its rocks and its area).
  */
 import { SenderError } from "spacetimedb/server";
 import { MAPPED_FIELDS } from "@sidereal/content/mapped-fields";
-import type { AsteroidField } from "@sidereal/content/system-map";
 import { estimateFieldStats } from "@sidereal/sim/asteroid-fields";
 import { constructionHash } from "@sidereal/sim/construction-transactions";
 import { plainSystemMap, systemDifference } from "@sidereal/sim/system-draft";
@@ -57,9 +57,14 @@ function fieldStep(ctx: Context, args: Step, gone?: string) {
     fail(
       `Unknown system. There is ${MAPPED_FIELDS.map(({ key }) => key).join(", ")}`,
     );
-  if (gone !== undefined && !mapped.fields.some(({ id }) => id === gone))
+  const all = gone === mapped.key;
+  if (
+    gone !== undefined &&
+    !all &&
+    !mapped.fields.some(({ id }) => id === gone)
+  )
     fail(
-      `Unknown field. There is ${mapped.fields.map(({ id }) => id).join(", ")}`,
+      `Unknown field. There is ${[...mapped.fields.map(({ id }) => id), mapped.key].join(", ")}`,
     );
   const { document: before, revision } = liveMap(ctx, mapped.systemId);
   if (!args.dryRun && revision !== args.expectedRevision)
@@ -72,24 +77,38 @@ function fieldStep(ctx: Context, args: Step, gone?: string) {
       return fail(`The station ${mapped.station} is not in this system`);
     middle = { x: Math.round(host.x), y: Math.round(host.y) };
   }
-  const fields = mapped.fields.map((f): AsteroidField =>
-      mapped.station ? { ...f, x: middle.x + f.x, y: middle.y + f.y } : f,
-    ),
-    own = new Map(fields.map((f) => [f.id, f]));
-  // In their old places on the list, new ones at the end.
-  const next =
-    gone === undefined
-      ? [
-          ...before.fields.map((f) => own.get(f.id) ?? f),
-          ...fields.filter(({ id }) => !before.fields.some((f) => f.id === id)),
-        ]
-      : before.fields.filter(({ id }) => id !== gone);
+  const placed = <T extends { x: number; y: number }>(list: readonly T[]) =>
+    mapped.station
+      ? list.map((f) => ({ ...f, x: middle.x + f.x, y: middle.y + f.y }))
+      : [...list];
+  const fields = placed(mapped.fields),
+    zones = placed(mapped.zones ?? []),
+    own = new Set(fields.map(({ id }) => id));
+  /** In their old places on the list, new ones at the end. */
+  const put = <T extends { id: string }>(old: readonly T[], ours: T[]) => {
+    if (gone !== undefined)
+      return old.filter(({ id }) =>
+        all ? !ours.some((f) => f.id === id) : id !== gone,
+      );
+    return [
+      ...old.map((f) => ours.find(({ id }) => id === f.id) ?? f),
+      ...ours.filter(({ id }) => !old.some((f) => f.id === id)),
+    ];
+  };
   const after = plainSystemMap(
-      readSystemMap(JSON.stringify({ ...before, fields: next })),
+      readSystemMap(
+        JSON.stringify({
+          ...before,
+          fields: put(before.fields, fields),
+          zones: put(before.zones ?? [], zones),
+        }),
+      ),
     ),
-    fingerprint = (list: readonly AsteroidField[]) =>
-      list.map((f) => constructionHash(archiveJson(f))).join(),
-    changed = fingerprint(before.fields) !== fingerprint(after.fields);
+    fingerprint = (map: typeof before) =>
+      [...map.fields, ...(map.zones ?? [])]
+        .map((f) => constructionHash(archiveJson(f)))
+        .join(),
+    changed = fingerprint(before) !== fingerprint(after);
   const now = changed
     ? putSystemMap(
         ctx,

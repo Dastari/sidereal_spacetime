@@ -1,3 +1,4 @@
+import { isShipLamp } from "@sidereal/content/ship-lamps";
 import { expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", async () =>
@@ -70,7 +71,7 @@ import {
   PREFAB_UPGRADE_SOURCES,
   REGISTERED_PREFAB_PINS,
   SHIP_PLAN_CLOSED_SEAT_PINS,
-  SHIP_PLAN_NO_BAY_PINS,
+  SHIP_PLAN_UNLIT_PINS,
   SHIP_PLAN_MAGAZINE_PINS,
   SHIP_PLAN_R1_PINS,
   RJ_MARAUDER_PIN,
@@ -391,7 +392,7 @@ test("upgrade table lists classify wiped per-ship tables once; the rest refuse",
     ...SHIP_PLAN_R1_PINS,
     ...SHIP_PLAN_MAGAZINE_PINS,
     ...SHIP_PLAN_CLOSED_SEAT_PINS,
-    ...SHIP_PLAN_NO_BAY_PINS,
+    ...SHIP_PLAN_UNLIT_PINS,
   ]);
   expect(trustedPrefabTemplate("fed.s.wren").snapshot.sha256).toBe(
     FED_WREN_PIN.blueprintSha256,
@@ -431,10 +432,17 @@ test.each(
   [
     ...SHIP_PLAN_R1_PINS,
     ...SHIP_PLAN_CLOSED_SEAT_PINS,
-    ...SHIP_PLAN_NO_BAY_PINS,
     // The grid of the Lapwing has not enough room for the rounds of its old magazines: it refuses.
     ...SHIP_PLAN_MAGAZINE_PINS.filter(
       (p) => p.prefabId !== "fed.l.kestrel-plan",
+    ),
+    // Ships of today get their lamps (#1717): the first ship of every player, and the Lapwing. The other
+    // three get their drone bay too (#1241).
+    ...SHIP_PLAN_UNLIT_PINS.filter((p) =>
+      [
+        ...["fed.s.wren-plan", "fed.l.kestrel-plan", "ind.m.mule-plan"],
+        ...["fed.l.albatross-plan", "fed.l.bastion-plan"],
+      ].includes(p.prefabId),
     ),
   ].map((pin) => [pin.description, pin] as const),
 )(
@@ -449,12 +457,18 @@ test.each(
     expect(prefabCargoGrids(now).length).toBeGreaterThan(0);
     const outside = (d: typeof old) => [
       d.volumes,
-      // The drone bay is the one part on a roof that a later plan got.
-      d.mounts.filter((m) => m.attach !== "interior" && m.id !== "drones"),
+      // Lamps and the drone bays are the only things that came later.
+      d.mounts.filter(
+        (m) =>
+          m.attach !== "interior" &&
+          m.id !== "drones" &&
+          !isShipLamp(m.component),
+      ),
       d.mountTiles,
       d.skylights,
     ];
     expect(outside(now)).toEqual(outside(old));
+    expect(now.mounts.some((m) => isShipLamp(m.component))).toBe(true);
 
     const f = fixture();
     f.as(OWNER);

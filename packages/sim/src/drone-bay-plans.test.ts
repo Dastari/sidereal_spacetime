@@ -63,12 +63,13 @@ it.each(BAYS)("one walks to the drone bay of %s and reaches it", (id) => {
 });
 
 it.each(BAYS)("%s flies as well as before with its bay", (id, _, before) => {
-  const [old, now] = [publishedPrefab(id, before)!, prefabById(id)!].map(
-    (doc) => ({
-      ...prefabHandling(doc, catalog),
-      ...prefabStats(doc, catalog),
-    }),
-  );
+  const [old, now] = [
+    { ...publishedPrefab(id, before)!, revision: Number(before) },
+    prefabById(id)!,
+  ].map((doc) => ({
+    ...prefabHandling(doc, catalog),
+    ...prefabStats(doc, catalog),
+  }));
   for (const key of ["zeroToCruiseS", "stopS", "turn90S"] as const)
     expect(now[key], key).toBeLessThanOrEqual(old[key]);
   expect(now.powerBalanceW).toBeGreaterThan(0);
