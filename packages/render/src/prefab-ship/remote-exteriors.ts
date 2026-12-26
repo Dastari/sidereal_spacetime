@@ -705,7 +705,7 @@ export function createRemoteShipExteriors(
   const budget = options.fullDetailBudget ?? SHIP_LOD.fullDetailBudget;
   const fades = appearFades(scene);
   const group = canAppear(new TransformNode("remote-ships", scene));
-  const markerSource = createMarkerSource(scene);
+  const markerSource = canAppear(createMarkerSource(scene));
   const panelLibrary = createExteriorPanelLibrary(scene);
   const darkness = createRemoteDarkness(scene);
   /** Designs whose far version was asked for, and when the next may be. */

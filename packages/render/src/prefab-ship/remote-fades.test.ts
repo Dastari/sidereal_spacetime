@@ -6,6 +6,7 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { APPEAR_MS, createAppearFades, shareOf } from "../appear-fade";
+import { renderRootReady } from "../mesh-readiness";
 import {
   createRemoteShipExteriors,
   type RemoteExteriorPrototype,
@@ -73,10 +74,11 @@ async function setup(options: Partial<RemoteShipExteriorsOptions> = {}) {
       rows = snapshot();
       for (const listener of listeners) listener();
     },
+    update = () => ships.update({ x: 0, y: 0 }, now, camera, 720, undefined, 0),
     pass = (ms: number) => {
       for (const end = now + ms; now < end;) {
         now = Math.min(end, now + 50);
-        ships.update({ x: 0, y: 0 }, now, camera, 720, undefined, 0);
+        update();
         fades.step(now);
       }
     },
@@ -90,6 +92,9 @@ async function setup(options: Partial<RemoteShipExteriorsOptions> = {}) {
   pass(1100);
   see("a");
   await ships.settled();
+  update();
+  // No time passes meanwhile.
+  await vi.waitFor(() => expect(renderRootReady(root()!)).toBe(true), 10_000);
   return {
     ...{ scene, fades, ships, see, pass, root, share, camera },
     leaveSystem() {
@@ -173,7 +178,7 @@ it("the simple and the full model take turns without a hole", async () => {
   pass(1000);
   expect(models()).toEqual([{ name: "full", share: 1 }]);
   camera.position.y = 500;
-  camera.computeWorldMatrix(true);
+  camera.computeWorldMatrix();
   pass(200);
   const both = models();
   expect(both.map(({ name }) => name)).toEqual(["full", "proxy"]);

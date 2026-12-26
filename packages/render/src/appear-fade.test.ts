@@ -95,7 +95,7 @@ describe("coming into and going out of view", () => {
     takeTurns(far, near);
     for (const back of [false, true]) {
       if (back) takeTurns(near, far);
-      pass(150);
+      pass(back ? 50 : 150);
       const w = [near, far].map((node) => {
         share(node);
         return node.getWorldMatrix().m[15]! - 1;
@@ -118,6 +118,7 @@ describe("coming into and going out of view", () => {
       gone = vi.fn();
     fades.leave(root, gone);
     fades.settle();
+    // One slow picture does not use up the time that a new place needs.
     fades.step(1e6);
     expect(gone).toHaveBeenCalledTimes(1);
     fades.arrive(root);

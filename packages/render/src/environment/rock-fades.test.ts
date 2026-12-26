@@ -16,8 +16,7 @@ it("fades a rock that comes or goes, not one that mining takes over or that brea
       ),
     rock = (id: string) => ({ node: new TransformNode(id, scene), x: 5, y: 0 });
   fades.settle();
-  fades.step(0);
-  fades.step(1000);
+  for (let ms = 0; ms <= 1000; ms += 100) fades.step(ms);
 
   see("a");
   const a = rock("a");

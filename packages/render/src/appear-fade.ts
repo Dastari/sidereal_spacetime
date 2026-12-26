@@ -274,8 +274,11 @@ export function createAppearFades(scene: Scene) {
     leaving: (node: TransformNode) => fading.get(node)?.to === 0,
     /** Once a frame, before the picture. Says whether something changed. */
     step(nowMs: number) {
-      const passed = Math.max(0, nowMs - (last ?? nowMs)),
-        way = still ? 1 : Math.min(LONGEST_STEP_MS, passed) / APPEAR_MS;
+      const passed = Math.max(
+          0,
+          Math.min(LONGEST_STEP_MS, nowMs - (last ?? nowMs)),
+        ),
+        way = still ? 1 : passed / APPEAR_MS;
       last = nowMs;
       still = Math.max(0, still - passed);
       if (!fading.size) return false;
