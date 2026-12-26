@@ -779,8 +779,12 @@ export async function loadAuthoredStudy(
           (/^(module|drive)\./.test(piece.id)
             ? original.name.split("~")[1]
             : undefined);
+        const airColumn =
+          piece.id.startsWith("module.life-support.") &&
+          original.name === "leaf_light";
         const paint =
           options.paintKit &&
+          !airColumn &&
           !ownedEmission &&
           (!definition.extensions ||
             Object.keys(object(definition.extensions)).every(
@@ -872,7 +876,11 @@ export async function loadAuthoredStudy(
             /^module\.(fuel-tank|life-support|air-filter|oxygen-tank)\./.test(
               piece.id,
             ) &&
-            /^(trace\.|emit_[ag])/.test(original.name);
+            (airColumn ||
+              /^(trace\.|emit_[ag])/.test(original.name) ||
+              // The original fuel tank has a single sight glass instead of bars.
+              (piece.id.startsWith("module.fuel-tank.") &&
+                original.name === "emit_b"));
           const shieldLamp =
             fitted && shieldPart(piece.id) && /^emit_[ab]/.test(original.name);
           const ownLamp =
@@ -1108,6 +1116,16 @@ export async function loadAuthoredStudy(
     const usedMaterials = new Set(
       [...groups.values()].map((group) => group.material),
     );
+    // Paint batches and independent lamps can replace their source clones.
+    // Only this visit's clones are ours to release. Textures keep their
+    // existing lifetime, including the studio reflection shared by batches.
+    if (options.reuseSources) {
+      for (const [key, material] of materials) {
+        if (usedMaterials.has(material)) continue;
+        materials.delete(key);
+        material.dispose(false, false);
+      }
+    }
     for (const material of usedMaterials)
       if (!scene.materials.includes(material)) scene.addMaterial(material);
     for (const [key, group] of groups) {

@@ -130,6 +130,70 @@ it("refuses a hull nobody has the plan for, and one that nobody could stand in",
   expect(works()).toBeUndefined();
 });
 
+it("explains why a new hull that drones could start cannot fly yet", () => {
+  expect(() =>
+    run((ctx) =>
+      worldModule.startDraftFlight(ctx, {
+        ...{
+          shipId: "",
+          startId: HULL,
+          trialId: "new",
+          expectedInstanceRevision: 0n,
+        },
+        commandsJson: JSON.stringify(SHELL),
+      }),
+    ),
+  ).toThrow(/missing.*reactor/i);
+  expect(db().draftFlight.count()).toBe(0n);
+  expect(works()).toBeUndefined();
+});
+
+it("flies a complete new plan before any material is supplied or a berth assigned", () => {
+  const part = (
+    id: string,
+    what: string,
+    x: number,
+    y: number,
+    turn?: "port" | "starboard" | "aft",
+  ): VesselCommand => ({ do: "place", id, what, at: [x, y], turn });
+  const commands = [
+    ...SHELL,
+    room("plant", "room.cargo.m", 4, -2),
+    room("more", "room.corridor.2x2", 8, 1),
+    part("power", "reactor.sm", 4, -2),
+    part("fuel", "fuel-tank.sm", 5, 0),
+    part("air", "life-support.sm", 8, 2),
+    part("left", "thrust-block.sm", 0, -2, "aft"),
+    part("right", "thrust-block.sm", 0, 2, "aft"),
+    part("jet1", "rcs.sm", 10.5, -4, "starboard"),
+    part("jet2", "rcs.sm", 10.5, 4, "port"),
+    part("heat1", "radiator.md", 1, 1),
+    part("heat2", "radiator.md", 1, -3),
+    part("pump", "coolant-pump.sm", 6, -2),
+  ];
+  const trialId = "ready",
+    before = mine(),
+    count = db().ship.count();
+  run((ctx) =>
+    worldModule.startDraftFlight(ctx, {
+      shipId: "",
+      startId: HULL,
+      trialId,
+      expectedInstanceRevision: 0n,
+      commandsJson: JSON.stringify(commands),
+    }),
+  );
+  expect(db().draftFlight.count()).toBe(1n);
+  expect(db().ship.count()).toBe(count);
+  expect(works()).toBeUndefined();
+  expect(mine()).toEqual(before);
+  world.advanceMicros(1_801_000_000n);
+  const [wake] = db().draftFlight.iter();
+  operator((ctx) => worldModule.expireDraftFlight(ctx, { wake }));
+  expect(db().draftFlight.count()).toBe(0n);
+  expect(db().draftFlightState.count()).toBe(0n);
+});
+
 it("gives everything back when it is cancelled, also what stands already", () => {
   bring(MATERIAL);
   const before = mine();

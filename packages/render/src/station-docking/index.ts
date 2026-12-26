@@ -124,6 +124,11 @@ export interface StationDockingState {
   ships: readonly DockedShipState[];
   /** Hatches that people use as airlocks now. */
   hatches?: readonly HatchNow[];
+  cargoPlan?: {
+    shipId: string;
+    load: boolean;
+    targets: readonly import("@sidereal/sim/station-cargo").DockTarget[];
+  };
   /** Crates in the cargo bays, and the server's clock (s). */
   cargo?: { rows: readonly StationCargoRow[]; serverSeconds: number };
   /** The viewer walks on the station or in a ship: roofs and roof signs are away. */
@@ -643,7 +648,7 @@ function createStation(
   const { quads, lights } = stationLights(plan);
   const glow = createGlowMesh(scene, outside, quads);
   const numbers = createNumbers(plan, scene, outside);
-  const cargo = createStationCargo(scene, root);
+  const cargo = createStationCargo(scene, root, factionId);
   const guns = createStationGuns(scene, root, plan, factionId);
   /** Collars, gates and hatches, once the kit's pieces are there. */
   let berths: ReturnType<typeof createBerths> | undefined;
@@ -838,6 +843,14 @@ function createStation(
           plan,
           state.cargo?.rows ?? [],
           state.cargo?.serverSeconds ?? 0,
+          sight === "all" ||
+            !!state.floorSeen?.("cargo") ||
+            !!state.cargo?.rows.some((row) => row.craneSpeed),
+          state.cargoPlan &&
+            !state.cargoPlan.load &&
+            (sight === "all" || state.floorSeen?.("cargo"))
+            ? state.cargoPlan.targets
+            : undefined,
         )
       )
         changed = true;

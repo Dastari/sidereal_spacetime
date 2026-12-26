@@ -629,7 +629,7 @@ export class CanvasUI {
   private touched =
     globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
   private selectLayout(w: number, h: number) {
-    if (this.onGlass || this.scopedInput) return;
+    if (this.onGlass || (this.scopedInput && !this.allowPhone)) return;
     if (!phoneSize(w, h)) {
       this.phone = undefined;
       return;
@@ -1385,6 +1385,7 @@ export class CanvasUI {
   ) => void = () => {};
   shortcut: (code: string) => boolean = () => false;
   private readonly scopedInput: boolean;
+  private readonly allowPhone: boolean;
   /** Set on a screen in the world. */
   screen?: CanvasScreen;
   /** Other colours, corners and letters than those of the game. */
@@ -1398,6 +1399,7 @@ export class CanvasUI {
     options: {
       label?: string;
       scopedInput?: boolean;
+      allowPhone?: boolean;
       /** On a screen in the world: keys come from here and the size is that of
        * the glass, in its own pixels. */
       glass?: Listens;
@@ -1406,6 +1408,7 @@ export class CanvasUI {
     this.keys = options.glass ?? (window as unknown as Listens);
     this.onGlass = !!options.glass;
     this.scopedInput = !!options.scopedInput;
+    this.allowPhone = !!options.allowPhone;
     this.defaultLabel =
       options.label ??
       "Sidereal game. WASD moves. Shift sprints on deck. E uses the control seat, and Tab there shows the outside view. Escape opens the console. F6 focuses interface controls.";

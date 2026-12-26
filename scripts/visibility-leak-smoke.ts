@@ -82,6 +82,9 @@ export const PLAIN_VIEWS = (
 const PREFAB_SOURCE = /^mount-[A-Za-z0-9][A-Za-z0-9._-]*(#[A-Za-z0-9._-]+)?$/;
 /** Private base tables behind the interior and exterior views; never directly subscribable. */
 const PRIVATE_TABLES = [
+  "station_beam_job",
+  "station_cargo_release",
+  "station_crate",
   "own_station",
   "station_attack_report",
   "station_found",

@@ -29,5 +29,6 @@ export default __t.row({
   atSeconds: __t.f64().name("at_seconds"),
   markMicros: __t.u64().name("mark_micros"),
   heading: __t.i32(),
+  craneSpeed: __t.f64().name("crane_speed"),
   revision: __t.u64(),
 });

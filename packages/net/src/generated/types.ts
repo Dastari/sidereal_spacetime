@@ -1784,6 +1784,26 @@ export const DockedBoardingRequestStatus = __t.object("DockedBoardingRequestStat
 });
 export type DockedBoardingRequestStatus = __Infer<typeof DockedBoardingRequestStatus>;
 
+export const DraftFlight = __t.object("DraftFlight", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  owner: __t.identity(),
+  connection: __t.string(),
+  characterId: __t.string(),
+  stationId: __t.string(),
+  trialId: __t.string(),
+  expires: __t.i64(),
+  modelJson: __t.string(),
+});
+export type DraftFlight = __Infer<typeof DraftFlight>;
+
+export const DraftFlightState = __t.object("DraftFlightState", {
+  id: __t.u64(),
+  stepped: __t.i64(),
+  stateJson: __t.string(),
+});
+export type DraftFlightState = __Infer<typeof DraftFlightState>;
+
 export const DroneArena = __t.object("DroneArena", {
   arenaId: __t.string(),
   stationId: __t.string(),
@@ -3892,6 +3912,7 @@ export const OwnStationCargoStatus = __t.object("OwnStationCargoStatus", {
   released: __t.bool(),
   load: __t.bool(),
   note: __t.string(),
+  queuedMicros: __t.u64(),
   revision: __t.u64(),
 });
 export type OwnStationCargoStatus = __Infer<typeof OwnStationCargoStatus>;
@@ -5265,6 +5286,7 @@ export const ShipInstrumentStatus = __t.object("ShipInstrumentStatus", {
   fuelL: __t.option(__t.f64()),
   airLps: __t.option(__t.f64()),
   airOverCapacity: __t.bool(),
+  outletMlS: __t.option(__t.u32()),
 });
 export type ShipInstrumentStatus = __Infer<typeof ShipInstrumentStatus>;
 
@@ -6587,6 +6609,7 @@ export const StationBeamJob = __t.object("StationBeamJob", {
   slotY: __t.f64(),
   slotTurns: __t.u8(),
   revision: __t.u64(),
+  craneSpeed: __t.f64(),
 });
 export type StationBeamJob = __Infer<typeof StationBeamJob>;
 
@@ -6676,6 +6699,8 @@ export const StationCargoRelease = __t.object("StationCargoRelease", {
   note: __t.string(),
   queuedMicros: __t.u64(),
   revision: __t.u64(),
+  destination: __t.string(),
+  craneSpeed: __t.f64(),
 });
 export type StationCargoRelease = __Infer<typeof StationCargoRelease>;
 
@@ -6698,6 +6723,7 @@ export const StationCargoStatus = __t.object("StationCargoStatus", {
   atSeconds: __t.f64(),
   markMicros: __t.u64(),
   heading: __t.i32(),
+  craneSpeed: __t.f64(),
   revision: __t.u64(),
 });
 export type StationCargoStatus = __Infer<typeof StationCargoStatus>;

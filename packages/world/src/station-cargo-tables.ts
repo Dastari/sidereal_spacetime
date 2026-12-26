@@ -31,6 +31,9 @@ export const stationCargoRelease = table(
     note: t.string(),
     queuedMicros: t.u64(),
     revision: t.u64(),
+    /** Empty for beam-only transfers. The server keeps the exact confirmed slot. */
+    destination: t.string().default(""),
+    craneSpeed: t.f64().default(0),
   },
 );
 
@@ -77,6 +80,7 @@ export const stationBeamJob = table(
     slotY: t.f64(),
     slotTurns: t.u8(),
     revision: t.u64(),
+    craneSpeed: t.f64().default(0),
   },
 );
 
@@ -128,6 +132,7 @@ export const visibleStationCargoProjection = t.row("StationCargoStatus", {
   atSeconds: t.f64(),
   markMicros: t.u64(),
   heading: t.i32(),
+  craneSpeed: t.f64(),
   revision: t.u64(),
 });
 
@@ -143,5 +148,6 @@ export const ownStationCargoProjection = t.row("OwnStationCargoStatus", {
   released: t.bool(),
   load: t.bool(),
   note: t.string(),
+  queuedMicros: t.u64(),
   revision: t.u64(),
 });

@@ -1,3 +1,4 @@
+import { drawSlotPlan } from "./slot-plan";
 import { expect, test, vi } from "vitest";
 import type { CanvasUI } from "./toolkit";
 import {
@@ -103,4 +104,43 @@ test.each(["disabled", "rejected", "cancelled", "hidden", "replaced", "edge"])(
 );
 test("rejects a stack above its requested limit", () => {
   expect(slotRefusal({ ...iron, quantity: 65 }, { maxUnits: 64 })).toBeTruthy();
+});
+
+test("a planned stack snaps by its grabbed point on a narrow window and fixed stacks remain still", () => {
+  const { ui } = fixture();
+  const move = vi.fn(),
+    select = vi.fn();
+  const plan = {
+    id: "floor",
+    columns: 16,
+    rows: 6,
+    items: [
+      { id: "crate", label: "Crate", x: 0, y: 0, w: 2, h: 2, turns: 0 },
+      {
+        id: "taken",
+        label: "Taken",
+        x: 6,
+        y: 0,
+        w: 2,
+        h: 2,
+        turns: 0,
+        fixed: true,
+      },
+    ],
+    selected: "crate",
+    move,
+    select,
+  };
+  const render = () => {
+    ui.hits.length = 0;
+    drawSlotPlan(ui, { x: 0, y: 0, w: 288, h: 180 }, plan);
+  };
+  render();
+  expect(ui.hits.find((h) => h.id === "floor-taken")).toBeUndefined();
+  const hit = ui.hits.find((h) => h.id === "floor-crate")!;
+  ui.pointerPosition = () => ({ x: 63, y: 30 });
+  hit.drag!(36, 0);
+  hit.drop!(63, 30);
+  expect(move).toHaveBeenCalledExactlyOnceWith("crate", 2, 0);
+  expect(select).toHaveBeenCalledWith("crate");
 });

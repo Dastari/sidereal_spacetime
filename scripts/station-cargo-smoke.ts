@@ -40,7 +40,7 @@ type Operator = (reducer: string, ...args: string[]) => void;
 let serial = 0;
 const operation = () => `cargo-smoke-${Date.now()}-${++serial}`;
 
-export const FREIGHTER = { prefabId: "fed.m.heron-fleet", catalog: 4 };
+export const FREIGHTER = { prefabId: "fed.l.albatross-plan", catalog: 4 };
 export const freighterModel = () => {
   const doc = prefabById(FREIGHTER.prefabId)!,
     catalog = prefabComponentCatalogFor(
@@ -65,7 +65,6 @@ export const setStarter = (
     JSON.stringify(operation()),
     JSON.stringify(prefabId),
     JSON.stringify(revision),
-    // The freighter of this check is a ship of an earlier plan.
     "true",
   );
 
@@ -167,8 +166,9 @@ export async function stationCargoSmoke(
     const deckId = [...c.db.ownConstructionLocation.iter()][0]!.deckId;
     const added = () => crates().filter(({ id }) => !already.has(id));
     let why: unknown;
-    search: for (let y = room.rect[1]; y < room.rect[3]; y += 0.5)
-      for (let x = room.rect[2] - 1; x >= room.rect[0]; x -= 0.5) {
+    assert(room.cargoGrid);
+    search: for (const y of [room.cargoGrid[3] - 1, room.cargoGrid[1]])
+      for (const x of [17, 16]) {
         const before = added().length;
         if (before === 2) break search;
         try {
@@ -208,7 +208,7 @@ export async function stationCargoSmoke(
     // Put on the freighter's EVA suit before opening the cargo hold to vacuum so a slow
     // machine never lets the player suffocate between bay steps (#970).
     const suitSocket = prefabCargoSockets(doc, 0, catalog).find(
-      ({ key }) => key === "lock/shipyard.equipment.wall-locker",
+      ({ key }) => key === "suit/cabin.locker.suit",
     );
     if (suitSocket?.approachesM[0]) {
       await walkTo(suitSocket.approachesM[0]);
@@ -288,9 +288,32 @@ export async function stationCargoSmoke(
       "alive again",
       1200n,
     );
-    await release([ids[0]!], true);
+    const request = {
+      stationId,
+      bayId: bay.id,
+      shipId,
+      containerIds: [ids[0]!],
+      load: true,
+      speed: 1,
+    };
+    const [target] = JSON.parse(await c.procedures.previewDockCrane(request));
+    assert(!target.reason, target.reason);
+    // Move and turn the offered ghost before confirming.
+    Object.assign(target, { x: 16.5, y: 6, quarterTurns: 1 });
+    const preview = JSON.stringify([target]);
+    await c.reducers.orderDockCrane({
+      ...request,
+      preview,
+      operationId: operation(),
+    });
+    await until(
+      () => !!c.db.visibleStationCargo.containerId.find(ids[0]!)?.craneSpeed,
+      "crane takes the crate",
+    );
     await until(() => added().length === 1, "one crate back aboard");
     assert.equal(added()[0]!.id, ids[0]);
+    assert.equal(added()[0]!.quarterTurns, target.quarterTurns);
+    assert.deepEqual([added()[0]!.x, added()[0]!.y], [target.x, target.y]);
     await until(() => !own(ids[0]!), "nothing left of it at the station", 600n);
     assert.equal(own(ids[1]!)?.place, "store");
     return { bay: bay.id, unloadMs, loadMs: Date.now() - started - unloadMs };

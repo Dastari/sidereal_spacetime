@@ -18,7 +18,9 @@ import type {
   StationCargoBay,
   StationPlan,
 } from "@sidereal/content/station-plan";
-import { prefabOrigin } from "@sidereal/content/ship-prefab";
+import { CRANE_LOAD_KG } from "@sidereal/content/gantry";
+import { planDeckOf, standsOnCargoGrid } from "@sidereal/sim/grid-storage";
+import { prefabOrigin, prefabCargoGrids } from "@sidereal/content/ship-prefab";
 import {
   CARGO_STANDING_OFFSET_M,
   cargoContainerSpec,
@@ -38,6 +40,9 @@ import { shipToStation } from "@sidereal/sim/station-berth-floor";
 import {
   STATION_CARGO,
   cargoAt,
+  dockCrane,
+  dockTrip,
+  dockApproachM,
   cargoHeading,
   cargoPath,
   chooseEmitter,
@@ -46,6 +51,7 @@ import {
   type CargoFlight,
   type CargoWait,
   type FloorCrate,
+  type DockTarget,
 } from "@sidereal/sim/station-cargo";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { stationToWorld } from "@sidereal/sim/station-docking";
@@ -76,7 +82,11 @@ import {
   type ShipPrefabBinding,
 } from "./ship-logic";
 import { berthClaimOf, type BerthClaim } from "./station-berths";
-import { stationPowered } from "./station-power";
+import {
+  stationPowered,
+  stationPower,
+  changeStationLoad,
+} from "./station-power";
 import { stationKnownTo } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
 import { stationPeople, stationPlace, stationSight } from "./station-visit";
@@ -231,6 +241,53 @@ const clearToDoor = (
   return deckLineOfSight(frame, at(from), at(door.inside));
 };
 
+/** Check the body of the crate along both legs. The last approach runs
+ * perpendicular to the door, without turning the crate inside the ship. */
+function clearForCrane(
+  frame: DeckCollisionFrame,
+  door: NonNullable<ReturnType<typeof doorOf>>,
+  p: NonNullable<ReturnType<typeof projected>>,
+  sizeClass: string,
+) {
+  const [cx, cy] = p.centreM;
+  const depth = dockApproachM(sizeClass);
+  const along =
+    (cx - door.hatch[0]) * door.along[0] + (cy - door.hatch[1]) * door.along[1];
+  const [ax, ay] = [
+    door.hatch[0] - door.normal[0] * depth,
+    door.hatch[1] - door.normal[1] * depth,
+  ];
+  const bx = ax + along * door.along[0],
+    by = ay + along * door.along[1];
+  if (
+    !clearToDoor(frame, { inside: [bx, by] }, p.centreM) ||
+    !clearToDoor(frame, { inside: [ax, ay] }, [bx, by])
+  )
+    return false;
+  return p.polygonM.every(([x, y]) => {
+    const dx = x - cx,
+      dy = y - cy;
+    const across = dx * door.along[0] + dy * door.along[1];
+    if (door.clearHalfM !== undefined && Math.abs(across) > door.clearHalfM)
+      return false;
+    const corner = [ax + dx, ay + dy] as const;
+    return (
+      clearToDoor(frame, { inside: [bx + dx, by + dy] }, [x, y]) &&
+      clearToDoor(frame, { inside: corner }, [bx + dx, by + dy]) &&
+      clearToDoor(
+        frame,
+        {
+          inside: [
+            door.inside[0] + across * door.along[0],
+            door.inside[1] + across * door.along[1],
+          ],
+        },
+        corner,
+      )
+    );
+  });
+}
+
 /** A free place in the room behind the cargo door, far from the door first; or only `prefer`. */
 function holdSpot(
   ctx: Context,
@@ -238,6 +295,8 @@ function holdSpot(
   claim: BerthClaim,
   crate: Crate,
   prefer?: HoldPlace,
+  reserved: Crate[] = [],
+  crane = false,
 ): { place: HoldPlace; access: readonly [number, number, number] } | undefined {
   const { shipId } = binding,
     door = doorOf(binding, claim),
@@ -248,7 +307,10 @@ function holdSpot(
   const deck = [...ctx.db.constructionDeck.by_instance.filter(shipId)].find(
     ({ elevation }) => Math.max(0, Math.round(elevation / 3)) === room.deck,
   );
-  const existing = [...ctx.db.shipCargoContainer.by_ship.filter(shipId)];
+  const existing = [
+    ...ctx.db.shipCargoContainer.by_ship.filter(shipId),
+    ...reserved,
+  ];
   if (!deck || existing.length >= MAX_CONTAINERS_PER_SHIP) return;
   const frame = constructionCollision(ctx, instance, deck.id),
     protectedSegments = constructionProtectedOpenings(instance, deck.id),
@@ -286,6 +348,15 @@ function holdSpot(
   );
   if (prefer?.deckId === deck.id) spots.push({ ...prefer, d: 0 });
   for (const { x, y, quarterTurns } of spots) {
+    if (
+      !standsOnCargoGrid(binding.doc, room.deck, {
+        sizeClass: crate.sizeClass,
+        x,
+        y,
+        quarterTurns,
+      })
+    )
+      continue;
     const grid = validateCargoGridPlacement({
       deckId: deck.id,
       sizeClass: crate.sizeClass,
@@ -314,7 +385,12 @@ function holdSpot(
       crewPositionsM,
       protectedSegments,
     });
-    if (fits.ok && clearToDoor(frame, door, p.centreM))
+    if (
+      fits.ok &&
+      (crane
+        ? clearForCrane(frame, door, p, crate.sizeClass)
+        : clearToDoor(frame, door, p.centreM))
+    )
       return {
         place: { deckId: deck.id, x, y, baseZM: 0, quarterTurns },
         access: fits.accessPointM,
@@ -471,24 +547,59 @@ function ownerAtBay(ctx: Context, args: { stationId: string; bayId: string }) {
   return { actor, ...at };
 }
 
-/**
- * Give crates to the bay. From a ship held at the bay they go out to the landing zone; with `load`,
- * crates of the same owner at the station go into the ship. Asking twice changes nothing.
- */
-export function releaseStationCargo(
+interface Transfer {
+  stationId: string;
+  bayId: string;
+  shipId: string;
+  containerIds: string[];
+  load: boolean;
+}
+interface CraneRequest extends Transfer {
+  speed: number;
+}
+type Destination = Omit<DockTarget, "grid" | "reason">;
+const sourceOf = (crate: Crate) =>
+  JSON.stringify([
+    crate.deckId,
+    crate.x,
+    crate.y,
+    crate.baseZM,
+    crate.quarterTurns,
+    crate.revision.toString(),
+  ]);
+
+function stationGrid(at: Bay, crate: Crate, stored: Stored, crane = false) {
+  const deck = stationDockDeck(at.plan);
+  const rect =
+    stored.place === "store"
+      ? at.bay.store.rect
+      : crane
+        ? dockCrane(at.plan, at.bay)?.grid
+        : at.bay.landing;
+  if (!rect) return false;
+  const spec = cargoContainerSpec(crate.sizeClass);
+  const size =
+    spec?.mountKind === "floor" &&
+    cargoFootprintForRotation(spec, crate.quarterTurns);
+  return (
+    !!size &&
+    crate.deckId ===
+      stationDeckId(
+        stored.stationId,
+        stored.place === "store" ? liftDecks(at, true).toDeck : deck,
+      ) &&
+    crate.x >= rect[0] &&
+    crate.y >= rect[1] &&
+    crate.x + size.width <= rect[2] &&
+    crate.y + size.height <= rect[3]
+  );
+}
+function checkRelease(
   ctx: Context,
-  args: {
-    stationId: string;
-    bayId: string;
-    shipId: string;
-    containerIds: string[];
-    load: boolean;
-    operationId: string;
-  },
+  args: Transfer,
+  at: ReturnType<typeof ownerAtBay>,
 ) {
-  const { actor, bay, host } = ownerAtBay(ctx, args);
-  const request = JSON.stringify({ kind: "station_cargo_release", ...args });
-  if (checkReceipt(ctx, actor.id, args.operationId, request)) return;
+  const { actor, bay, host } = at;
   const { db } = ctx,
     ship = db.ship.id.find(args.shipId);
   if (!ship?.owner.isEqual(ctx.sender))
@@ -518,12 +629,31 @@ export function releaseStationCargo(
       throw new SenderError(
         args.load ? "That crate is not yours to load" : "No such crate aboard",
       );
+    if (!args.load) {
+      const binding = shipPrefabBinding(db, ship.id);
+      if (
+        !binding ||
+        !standsOnCargoGrid(
+          binding.doc,
+          planDeckOf(db.constructionDeck.id.find(crate.deckId)?.elevation),
+          crate,
+        )
+      )
+        fail("Put the crate on the ship cargo grid first");
+    } else if (
+      !stored ||
+      stored.place === "lift" ||
+      !stationGrid(at, crate, stored)
+    )
+      fail("Wait for the crate to stand on the station grid");
     const old = db.stationCargoRelease.containerId.find(containerId);
     if (old) {
       // The same wish again. A crate cannot be released both ways: its row is on one side.
       if (old.shipId === ship.id && old.load === args.load) continue;
       fail("This crate is already released");
     }
+    if (crateInStationBeam(db, containerId))
+      fail("The crate is already moving");
     if (heldByPerson(db, containerId))
       fail("Someone holds this crate with a tractor beam");
     added.push({
@@ -535,6 +665,8 @@ export function releaseStationCargo(
       load: args.load,
       note: "",
       queuedMicros: queued++,
+      destination: "",
+      craneSpeed: 0,
       revision: 1n,
     });
   }
@@ -552,8 +684,218 @@ export function releaseStationCargo(
       STATION_CARGO.storeLimit
   )
     fail("Your store at this station is full");
-  for (const row of added) db.stationCargoRelease.insert(row);
-  writeReceipt(ctx, actor.id, args.operationId, request, ship.id, 1n);
+  return added;
+}
+
+export function releaseStationCargo(
+  ctx: Context,
+  args: Transfer & { operationId: string },
+) {
+  const at = ownerAtBay(ctx, args);
+  const request = JSON.stringify({ kind: "station_cargo_release", ...args });
+  if (checkReceipt(ctx, at.actor.id, args.operationId, request)) return;
+  for (const row of checkRelease(ctx, args, at))
+    ctx.db.stationCargoRelease.insert(row);
+  writeReceipt(ctx, at.actor.id, args.operationId, request, args.shipId, 1n);
+}
+
+const targetOf = (r: Release): Destination => JSON.parse(r.destination);
+/** A rotated quay footprint must keep the same working aisle at preview,
+ * confirmation and collection. Never search for a substitute at commit. */
+function quaySlot(target: FloorCrate, floor: FloorCrate[]) {
+  const spec = cargoContainerSpec(target.sizeClass);
+  const size = spec && cargoFootprintForRotation(spec, target.quarterTurns);
+  if (!size) return;
+  return freeFloorSpot(
+    [target.x, target.y, target.x + size.width, target.y + size.height],
+    floor,
+    target.sizeClass,
+    STATION_CARGO.landingGapM,
+    [target.x, target.y],
+    target.quarterTurns,
+  );
+}
+function requestedSlots(preview: string, count: number): FloorCrate[] {
+  let slots;
+  try {
+    slots = JSON.parse(preview);
+  } catch {
+    return fail("Cargo changed. Check the places again");
+  }
+  if (
+    !Array.isArray(slots) ||
+    slots.length !== count ||
+    slots.some(
+      (slot) =>
+        !slot ||
+        typeof slot.x !== "number" ||
+        typeof slot.y !== "number" ||
+        !Number.isSafeInteger(slot.x * 2) ||
+        !Number.isSafeInteger(slot.y * 2) ||
+        !Number.isInteger(slot.quarterTurns) ||
+        slot.quarterTurns < 0 ||
+        slot.quarterTurns > 3,
+    )
+  )
+    fail("Choose snapped places on the cargo grid");
+  return slots;
+}
+function dockPlan(
+  ctx: Context,
+  args: CraneRequest,
+  at: ReturnType<typeof ownerAtBay>,
+  confirmed?: string,
+) {
+  const { db } = ctx,
+    { stationId, shipId, speed, load } = args;
+  const dock = dockCrane(at.plan, at.bay);
+  if (!dock || ![0.5, 1, 1.5].includes(speed))
+    return fail("No such crane or speed");
+  const releases = checkRelease(ctx, args, at);
+  if (releases.length !== args.containerIds.length)
+    fail("Choose each free crate once");
+  const claim = berthClaimOf(db, shipId)!,
+    binding = shipPrefabBinding(db, shipId);
+  if (!binding) return fail("No cargo hold here");
+  const deck = stationDockDeck(at.plan),
+    floor = floorCrates(ctx, stationId, at.plan, deck),
+    reserved: Crate[] = [];
+  const reserve = (slot: Destination) => {
+    if (load)
+      reserved.push({
+        ...db.shipCargoContainer.id.find(slot.id)!,
+        ...slot,
+        baseZM: 0,
+        shipId,
+      });
+    else floor.push(slot);
+  };
+  for (const r of db.stationCargoRelease.by_station.filter(stationId))
+    if (
+      r.destination &&
+      r.load === load &&
+      r.shipId === shipId &&
+      !crateInStationBeam(db, r.containerId)
+    )
+      reserve(targetOf(r));
+  const entry = doorOf(binding, claim);
+  const room = load && binding.doc.rooms.find((r) => r.id === entry?.room);
+  const grid = room
+    ? prefabCargoGrids(binding.doc, room.deck).find((g) => g.room === room.id)
+        ?.rect
+    : load
+      ? undefined
+      : dock.grid;
+  if (!grid) return fail("No cargo grid at this door");
+  const deckId = room
+    ? [...db.constructionDeck.by_instance.filter(shipId)].find(
+        (d) => planDeckOf(d.elevation) === room.deck,
+      )?.id
+    : stationDeckId(stationId, deck);
+  if (!deckId) return fail("No deck at this cargo door");
+  const picks =
+    confirmed === undefined
+      ? undefined
+      : requestedSlots(confirmed, releases.length);
+  const targets = releases.map((r, i): DockTarget => {
+    const crate = db.shipCargoContainer.id.find(r.containerId)!;
+    const spec = cargoContainerSpec(crate.sizeClass)!;
+    const pick = picks?.[i];
+    const target: DockTarget = {
+      id: crate.id,
+      source: sourceOf(crate),
+      sizeClass: crate.sizeClass,
+      deckId,
+      grid,
+      x: pick?.x ?? grid[0],
+      y: pick?.y ?? grid[1],
+      quarterTurns: pick?.quarterTurns ?? 0,
+    };
+    const reject = (reason: string) => {
+      if (picks) fail("Crate " + (i + 1) + " · " + reason);
+      return { ...target, reason };
+    };
+    if (
+      load &&
+      !stationGrid(at, crate, db.stationCrate.containerId.find(crate.id)!, true)
+    )
+      return reject("Beyond the rails. Wait for the lift or use the beam");
+    const mass = containerContentsMassKg(ctx, crate.id);
+    if (!mass.ok || mass.massKg + spec.tareMassKg > CRANE_LOAD_KG.dock)
+      return reject("Over the crane limit of 2,000 kg");
+    const size = cargoFootprintForRotation(spec, target.quarterTurns)!;
+    if (
+      pick &&
+      (target.x < grid[0] ||
+        target.y < grid[1] ||
+        target.x + size.width > grid[2] ||
+        target.y + size.height > grid[3])
+    )
+      return reject("Outside the cargo grid");
+    if (
+      pick &&
+      load &&
+      placeKeptForBeam(db, shipId, deckId, {
+        x: target.x,
+        y: target.y,
+        ...size,
+      })
+    )
+      return reject("Another crate is on its way here");
+    const spot = load
+      ? holdSpot(
+          ctx,
+          binding,
+          claim,
+          crate,
+          pick && { ...target, baseZM: 0 },
+          reserved,
+          true,
+        )?.place
+      : pick
+        ? quaySlot(target, floor)
+        : freeFloorSpot(
+            dock.grid,
+            floor,
+            crate.sizeClass,
+            STATION_CARGO.landingGapM,
+            [34, 142],
+          );
+    if (!spot)
+      return reject(
+        load
+          ? "No clear place or route to the ship grid"
+          : pick
+            ? "Keep a metre clear around the crate"
+            : "The crane grid is full",
+      );
+    target.x = spot.x;
+    target.y = spot.y;
+    target.quarterTurns = spot.quarterTurns;
+    reserve(target);
+    r.destination = JSON.stringify(target);
+    r.craneSpeed = speed;
+    return target;
+  });
+  return { releases, preview: JSON.stringify(targets) };
+}
+
+/** No reservations or writes on preview. Confirmation recomputes every slot in one transaction. */
+export function previewDockCrane(ctx: Context, args: CraneRequest) {
+  return dockPlan(ctx, args, ownerAtBay(ctx, args)).preview;
+}
+export function orderDockCrane(
+  ctx: Context,
+  args: CraneRequest & { preview: string; operationId: string },
+) {
+  const at = ownerAtBay(ctx, args),
+    request = JSON.stringify({ kind: "dock_crane", ...args });
+  if (checkReceipt(ctx, at.actor.id, args.operationId, request)) return;
+  const { releases, preview } = dockPlan(ctx, args, at, args.preview);
+  if (preview !== args.preview)
+    fail("Cargo changed. Check the new places before confirming");
+  for (const row of releases) ctx.db.stationCargoRelease.insert(row);
+  writeReceipt(ctx, at.actor.id, args.operationId, request, args.shipId, 1n);
 }
 
 /** Take crates back. One that is in the air returns to where it came from. */
@@ -589,7 +931,8 @@ const heldByPerson = (db: Db, containerId: string) =>
  */
 export function shipMayLeaveCargoBay(ctx: Context, shipId: string): boolean {
   const jobs = [...ctx.db.stationBeamJob.by_ship.filter(shipId)];
-  if (jobs.some(({ heading }) => heading !== 0)) return false;
+  if (jobs.some(({ heading, craneSpeed }) => craneSpeed || heading !== 0))
+    return false;
   for (const job of jobs) {
     const at = bayOf(ctx.db, job.stationId, job.bayId);
     if (
@@ -630,7 +973,10 @@ export function stepStationCargo(ctx: Context) {
 
 /** `releaseToo` is false for a crate that came back: a release that is there now is a new wish. */
 function endJob(ctx: Context, job: Job, releaseToo = true) {
-  ctx.db.stationBeamJob.containerId.delete(job.containerId);
+  const remove = () =>
+    ctx.db.stationBeamJob.containerId.delete(job.containerId);
+  if (job.craneSpeed) changeStationLoad(ctx, job.stationId, remove);
+  else remove();
   if (releaseToo)
     ctx.db.stationCargoRelease.containerId.delete(job.containerId);
 }
@@ -641,11 +987,65 @@ function stepJob(ctx: Context, job: Job) {
     crate = db.shipCargoContainer.id.find(job.containerId);
   // Without the station, or the crate itself, there is nothing to carry: the row says where it is.
   if (!at || !crate) return endJob(ctx, job);
-  const path = cargoPath(at.plan, flightOf(at.plan, job)),
+  const path = job.craneSpeed
+      ? dockTrip(job)
+      : cargoPath(at.plan, flightOf(at.plan, job)),
     atSeconds = cargoAt(job, path.seconds, now(ctx)),
     claim = claimAt(db, job.stationId, at.bay, job.shipId),
     binding = claim && shipPrefabBinding(db, job.shipId),
     release = db.stationCargoRelease.containerId.find(job.containerId);
+  if (job.craneSpeed && "frame" in path) {
+    const dock = dockCrane(at.plan, at.bay);
+    if (!dock) return endJob(ctx, job);
+    const shipHere =
+      !!claim &&
+      !!binding &&
+      !!db.ship.id.find(job.shipId)?.owner.isEqual(job.owner);
+    // Once the jaws have opened, only the empty hook goes back to park.
+    const settled = !job.load && crate.shipId === job.stationId;
+    const heading = settled || !shipHere || !!release !== job.load ? 1 : -1;
+    const fault = db.stationPowerFault?.id.find(
+      job.stationId + "/broken/" + dock.id,
+    );
+    const power =
+      stationPower(ctx, job.stationId).room(dock.room).level === "mains" &&
+      stationPowered(ctx, job.stationId, { kind: "beam", id: job.emitterId });
+    const block = !power
+      ? "power"
+      : fault
+        ? "broken"
+        : shipHere &&
+            atSeconds <= path.reach &&
+            !logicDoorOpen(db, binding!, claim!.entryId)
+          ? "door"
+          : dockBlocked(ctx, job, claim, at.plan, path.frame(atSeconds))
+            ? "people"
+            : "";
+    const direction = block ? 0 : heading;
+    if (release && block !== release.note)
+      db.stationCargoRelease.containerId.update({
+        ...release,
+        note: block,
+        revision: release.revision + 1n,
+      });
+    if (direction !== job.heading) {
+      db.stationBeamJob.containerId.update({
+        ...job,
+        heading: direction,
+        atSeconds,
+        markMicros: now(ctx),
+        revision: job.revision + 1n,
+      });
+      return;
+    }
+    if (!direction) return;
+    if (settled) {
+      if (atSeconds >= path.seconds) endJob(ctx, job);
+      return;
+    }
+    if (direction > 0 && !job.load && atSeconds >= path.free)
+      return land(ctx, at, job, crate);
+  }
   if (job.heading > 0 && atSeconds >= path.seconds)
     return land(ctx, at, job, crate);
   if (job.heading < 0 && atSeconds <= 0 && claim && binding) {
@@ -653,13 +1053,21 @@ function stepJob(ctx: Context, job: Job) {
       note(ctx, crate.id, "cargo.returned-to-hold", job);
       return endJob(ctx, job, false);
     }
-    const spot = holdSpot(ctx, binding, claim, crate, {
-      deckId: job.deckId,
-      x: job.deckX,
-      y: job.deckY,
-      baseZM: 0,
-      quarterTurns: job.deckTurns,
-    });
+    const spot = holdSpot(
+      ctx,
+      binding,
+      claim,
+      crate,
+      {
+        deckId: job.deckId,
+        x: job.deckX,
+        y: job.deckY,
+        baseZM: 0,
+        quarterTurns: job.deckTurns,
+      },
+      [],
+      !!job.craneSpeed,
+    );
     if (spot) {
       placeCrate(ctx, crate, {
         ...spot.place,
@@ -675,6 +1083,7 @@ function stepJob(ctx: Context, job: Job) {
     // Its place was taken while it flew: back to the landing zone, where it can be released again.
     db.stationCargoRelease.containerId.delete(crate.id);
   }
+  if ("frame" in path) return;
   const heading = cargoHeading({
     load: job.load,
     released:
@@ -699,6 +1108,37 @@ function stepJob(ctx: Context, job: Job) {
       markMicros: now(ctx),
       revision: job.revision + 1n,
     });
+}
+function dockBlocked(
+  ctx: Context,
+  job: Job,
+  claim: BerthClaim | undefined,
+  plan: StationPlan,
+  { pose, hook }: ReturnType<ReturnType<typeof dockTrip>["frame"]>,
+) {
+  const spec = cargoContainerSpec(job.sizeClass)!,
+    radius = Math.hypot(spec.footprintCellsX, spec.footprintCellsY) / 2 + 0.65;
+  const near = (x: number, y: number) =>
+    Math.hypot(x - pose.x, y - pose.y) < radius;
+  for (const p of stationPeople(ctx, job.stationId)) {
+    if (p.deck !== stationDockDeck(plan)) continue;
+    if (
+      near(p.x, p.y) ||
+      (Math.abs(p.x - hook[0]) < 2.25 &&
+        (Math.abs(p.y - 139.5) < 0.95 || Math.abs(p.y - 136.5) < 0.95))
+    )
+      return true;
+  }
+  if (claim)
+    for (const c of ctx.db.character.by_ship.filter(job.shipId)) {
+      if (
+        ctx.db.constructionLocation.characterId.find(c.id)?.deckId ===
+          job.deckId &&
+        near(...shipToStation(poseOf(claim), [c.localX, c.localY]))
+      )
+        return true;
+    }
+  return false;
 }
 function slotClear(ctx: Context, plan: StationPlan, job: Job) {
   const spec = cargoContainerSpec(job.sizeClass),
@@ -746,7 +1186,7 @@ function land(ctx: Context, at: Bay, job: Job, crate: Crate) {
     stationId: job.stationId,
     bayId: job.bayId,
     owner: job.owner,
-    place: "landing",
+    place: job.craneSpeed ? "quay" : "landing",
     liftId: "",
     down: false,
     readyMicros,
@@ -756,7 +1196,8 @@ function land(ctx: Context, at: Bay, job: Job, crate: Crate) {
     db.stationCrate.containerId.update(row);
   else db.stationCrate.insert(row);
   note(ctx, crate.id, "cargo.unloaded", job);
-  endJob(ctx, job);
+  if (job.craneSpeed) db.stationCargoRelease.containerId.delete(crate.id);
+  else endJob(ctx, job);
 }
 
 // ------------------------------------------------------------------ lifts
@@ -831,7 +1272,10 @@ function takeLift(
       return "store";
     }
   }
-  const rect = down ? bay.store.rect : bay.landing;
+  const release = ctx.db.stationCargoRelease.containerId.find(crate.id);
+  const rect = down
+    ? bay.store.rect
+    : (release?.craneSpeed && dockCrane(plan, bay)?.grid) || bay.landing;
   const slot = freeFloorSpot(
     rect,
     floorCrates(ctx, stationId, plan, toDeck),
@@ -938,6 +1382,15 @@ function serveBay(ctx: Context, releases: Release[]) {
       crate = db.shipCargoContainer.id.find(release.containerId);
     if (
       claim?.phase !== "docked" ||
+      !db.ship.id.find(release.shipId)?.owner.isEqual(release.owner) ||
+      (release.load &&
+        !db.stationCrate.containerId
+          .find(release.containerId)
+          ?.owner.isEqual(release.owner)) ||
+      (crate &&
+        release.destination &&
+        !release.load &&
+        targetOf(release).source !== sourceOf(crate)) ||
       crate?.shipId !== (release.load ? stationId : release.shipId)
     )
       db.stationCargoRelease.containerId.delete(release.containerId);
@@ -966,13 +1419,23 @@ function serveBay(ctx: Context, releases: Release[]) {
   const way = jobs[0]?.load ?? waiting[0]!.load;
   for (const release of waiting) {
     let why: CargoWait = "busy";
-    if (release.load === way) {
+    if (
+      release.load === way &&
+      !jobs.some((j) => j.craneSpeed) &&
+      (!release.craneSpeed || (!jobs.length && release === waiting[0]))
+    ) {
       const started = tryStart(ctx, at, release, mayStart);
       if (started === true) {
         mayStart = false;
         why = "";
       } else why = started;
     }
+    if (
+      !why &&
+      release.craneSpeed &&
+      db.stationBeamJob.containerId.find(release.containerId)?.heading === 0
+    )
+      continue;
     if (why !== release.note)
       db.stationCargoRelease.containerId.update({
         ...release,
@@ -998,6 +1461,18 @@ function tryStart(
     door = binding && doorOf(binding, claim),
     spec = cargoContainerSpec(crate.sizeClass);
   if (!binding || !door || !spec) return "blocked";
+  if (
+    !release.load &&
+    !standsOnCargoGrid(
+      binding.doc,
+      planDeckOf(db.constructionDeck.id.find(crate.deckId)?.elevation),
+      crate,
+    )
+  )
+    return "blocked";
+  const target = release.destination ? targetOf(release) : undefined;
+  const dock = target && dockCrane(plan, bay);
+  if (target && !dock) return "blocked";
   if (!logicDoorOpen(db, binding, claim.entryId)) return "door";
   if (heldByPerson(db, containerId)) return "in-use";
   const stored = release.load
@@ -1006,6 +1481,7 @@ function tryStart(
   if (release.load) {
     if (!stored) return "blocked";
     if (stored.place === "lift") return "store";
+    if (!stationGrid(at, crate, stored, !!dock)) return "blocked";
     if (stored.place === "store")
       return may ? takeLift(ctx, at, stored, crate, false) : "store";
   }
@@ -1021,7 +1497,15 @@ function tryStart(
 
   let place: HoldPlace, slot: FloorCrate;
   if (release.load) {
-    const spot = holdSpot(ctx, binding, claim, crate);
+    const spot = holdSpot(
+      ctx,
+      binding,
+      claim,
+      crate,
+      target && { ...target, baseZM: 0 },
+      [],
+      !!dock,
+    );
     if (!spot) return "no-room";
     place = spot.place;
     slot = crate;
@@ -1039,28 +1523,39 @@ function tryStart(
     if (
       findStackedCargoAbove(containerId, aboard).length ||
       !frame ||
-      !clearToDoor(
-        frame,
-        door,
-        projected(binding, crate.sizeClass, crate)!.centreM,
-      )
+      !(dock
+        ? clearForCrane(
+            frame,
+            door,
+            projected(binding, crate.sizeClass, crate)!,
+            crate.sizeClass,
+          )
+        : clearToDoor(
+            frame,
+            door,
+            projected(binding, crate.sizeClass, crate)!.centreM,
+          ))
     )
       return "blocked";
     const deck = stationDockDeck(plan),
       [doorX, doorY] = shipToStation(poseOf(claim), door.hatch);
-    const spot = freeFloorSpot(
-      bay.landing,
-      floorCrates(ctx, stationId, plan, deck),
-      crate.sizeClass,
-      STATION_CARGO.landingGapM,
-      [doorX, doorY],
-    );
+    const floor = floorCrates(ctx, stationId, plan, deck);
+    const spot = target
+      ? quaySlot(target, floor)
+      : freeFloorSpot(
+          bay.landing,
+          floor,
+          crate.sizeClass,
+          STATION_CARGO.landingGapM,
+          [doorX, doorY],
+        );
     if (!spot) return "full";
     place = crate;
     slot = { sizeClass: crate.sizeClass, ...spot };
   }
   const mass = containerContentsMassKg(ctx, containerId);
-  if (!mass.ok) return "too-heavy";
+  if (!mass.ok || (dock && spec.tareMassKg + mass.massKg > CRANE_LOAD_KG.dock))
+    return "too-heavy";
   const hold = holdPose(ctx, binding, claim, crate.sizeClass, place),
     landing = landingPose(slot),
     beam = chooseEmitter(
@@ -1098,11 +1593,17 @@ function tryStart(
     slotX: slot.x,
     slotY: slot.y,
     slotTurns: slot.quarterTurns,
+    craneSpeed: release.craneSpeed,
     revision: 1n,
   };
   if (release.load)
-    job.atSeconds = cargoPath(plan, flightOf(plan, job)).seconds;
-  db.stationBeamJob.insert(job);
+    job.atSeconds = dock
+      ? dockTrip(job).seconds
+      : cargoPath(plan, flightOf(plan, job)).seconds;
+  if (dock) {
+    changeStationLoad(ctx, stationId, () => db.stationBeamJob.insert(job));
+    stepJob(ctx, job);
+  } else db.stationBeamJob.insert(job);
   return true;
 }
 
@@ -1171,13 +1672,34 @@ export function visibleStationCargo(ctx: ReadContext) {
         )) {
           if (job.bayId !== bay.id) continue;
           flying.add(job.containerId);
-          rows.push({ ...job, place: "beam" });
+          rows.push({
+            containerId: job.containerId,
+            stationId: job.stationId,
+            bayId: job.bayId,
+            sizeClass: job.sizeClass,
+            place: "beam",
+            slotX: job.slotX,
+            slotY: job.slotY,
+            slotTurns: job.slotTurns,
+            emitterId: job.emitterId,
+            holdX: job.holdX,
+            holdY: job.holdY,
+            holdZ: job.holdZ,
+            holdTurn: job.holdTurn,
+            doorX: job.doorX,
+            doorY: job.doorY,
+            atSeconds: job.atSeconds,
+            markMicros: job.markMicros,
+            heading: job.heading,
+            craneSpeed: job.craneSpeed,
+            revision: job.revision,
+          });
         }
       for (const stored of ctx.db.stationCrate.by_station.filter(
         host.stationId,
       )) {
         if (stored.bayId !== bay.id || flying.has(stored.containerId)) continue;
-        if (stored.place === "landing") {
+        if (stored.place === "landing" || stored.place === "quay") {
           if (!seesLanding) continue;
           const crate = ctx.db.shipCargoContainer.id.find(stored.containerId);
           if (crate)
@@ -1191,6 +1713,7 @@ export function visibleStationCargo(ctx: ReadContext) {
               slotY: crate.y,
               slotTurns: crate.quarterTurns,
               emitterId: "",
+              craneSpeed: 0,
               holdX: 0,
               holdY: 0,
               holdZ: 0,
@@ -1218,6 +1741,7 @@ export function visibleStationCargo(ctx: ReadContext) {
             slotY: crate.y,
             slotTurns: crate.quarterTurns,
             emitterId: stored.liftId,
+            craneSpeed: 0,
             holdX: cx,
             holdY: cy,
             holdZ: stationDeckElevation(plan!, lift?.to ?? dockDeck),
@@ -1252,7 +1776,15 @@ export function ownStationCargo(ctx: ReadContext) {
   for (const row of stationCrate.by_owner.filter(ctx.sender))
     mine.set(row.containerId, row);
   for (const row of stationBeamJob.by_owner.filter(ctx.sender))
-    mine.set(row.containerId, { ...row, place: "beam" });
+    mine.set(row.containerId, {
+      ...row,
+      place:
+        row.craneSpeed &&
+        !row.load &&
+        mine.get(row.containerId)?.place === "quay"
+          ? "stowing"
+          : "beam",
+    });
   return [...mine.values()].flatMap((row) => {
     const crate = ctx.db.shipCargoContainer.id.find(row.containerId),
       release = stationCargoRelease.containerId.find(row.containerId);
@@ -1268,6 +1800,7 @@ export function ownStationCargo(ctx: ReadContext) {
             released: !!release,
             load: release?.load ?? false,
             note: release?.note ?? "",
+            queuedMicros: release?.queuedMicros ?? 0n,
             revision: row.revision,
           },
         ]

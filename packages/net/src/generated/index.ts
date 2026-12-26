@@ -146,6 +146,7 @@ import LaunchShipMissileReducer from "./launch_ship_missile_reducer";
 import LearnTalentReducer from "./learn_talent_reducer";
 import LeaveAuthoredPilotReducer from "./leave_authored_pilot_reducer";
 import LeaveDeveloperReducer from "./leave_developer_reducer";
+import LeaveDraftFlightReducer from "./leave_draft_flight_reducer";
 import LeaveInterviewReducer from "./leave_interview_reducer";
 import LeaveStationReducer from "./leave_station_reducer";
 import LeaveStationBerthReducer from "./leave_station_berth_reducer";
@@ -215,6 +216,7 @@ import OperatorSupplyFactoryLineReducer from "./operator_supply_factory_line_red
 import OperatorSupplyRepairBayReducer from "./operator_supply_repair_bay_reducer";
 import OperatorUpgradePrefabShipReducer from "./operator_upgrade_prefab_ship_reducer";
 import OperatorWipePlayerShipsReducer from "./operator_wipe_player_ships_reducer";
+import OrderDockCraneReducer from "./order_dock_crane_reducer";
 import OrderFactoryMachineReducer from "./order_factory_machine_reducer";
 import PickupGroundItemReducer from "./pickup_ground_item_reducer";
 import PlaceCargoContainerReducer from "./place_cargo_container_reducer";
@@ -307,6 +309,7 @@ import SpawnConstructionBlueprintReducer from "./spawn_construction_blueprint_re
 import SpawnDronesReducer from "./spawn_drones_reducer";
 import SplitInventoryStackReducer from "./split_inventory_stack_reducer";
 import StartCustomOrderReducer from "./start_custom_order_reducer";
+import StartDraftFlightReducer from "./start_draft_flight_reducer";
 import StartHandRepairReducer from "./start_hand_repair_reducer";
 import StartMakingReducer from "./start_making_reducer";
 import StartMiningRockReducer from "./start_mining_rock_reducer";
@@ -367,7 +370,9 @@ import * as DeveloperRightsProcedure from "./developer_rights_procedure";
 import * as DeveloperSearchProcedure from "./developer_search_procedure";
 import * as DeveloperShopsProcedure from "./developer_shops_procedure";
 import * as DeveloperVesselProcedure from "./developer_vessel_procedure";
+import * as FlyDraftProcedure from "./fly_draft_procedure";
 import * as OperatorNewestPlanProcedure from "./operator_newest_plan_procedure";
+import * as PreviewDockCraneProcedure from "./preview_dock_crane_procedure";
 import * as PublishedStationPlanProcedure from "./published_station_plan_procedure";
 import * as ShipsAtCounterProcedure from "./ships_at_counter_procedure";
 
@@ -2525,6 +2530,7 @@ const reducersSchema = __reducers(
   __reducerSchema("learn_talent", LearnTalentReducer),
   __reducerSchema("leave_authored_pilot", LeaveAuthoredPilotReducer),
   __reducerSchema("leave_developer", LeaveDeveloperReducer),
+  __reducerSchema("leave_draft_flight", LeaveDraftFlightReducer),
   __reducerSchema("leave_interview", LeaveInterviewReducer),
   __reducerSchema("leave_station", LeaveStationReducer),
   __reducerSchema("leave_station_berth", LeaveStationBerthReducer),
@@ -2594,6 +2600,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_supply_repair_bay", OperatorSupplyRepairBayReducer),
   __reducerSchema("operator_upgrade_prefab_ship", OperatorUpgradePrefabShipReducer),
   __reducerSchema("operator_wipe_player_ships", OperatorWipePlayerShipsReducer),
+  __reducerSchema("order_dock_crane", OrderDockCraneReducer),
   __reducerSchema("order_factory_machine", OrderFactoryMachineReducer),
   __reducerSchema("pickup_ground_item", PickupGroundItemReducer),
   __reducerSchema("place_cargo_container", PlaceCargoContainerReducer),
@@ -2686,6 +2693,7 @@ const reducersSchema = __reducers(
   __reducerSchema("spawn_drones", SpawnDronesReducer),
   __reducerSchema("split_inventory_stack", SplitInventoryStackReducer),
   __reducerSchema("start_custom_order", StartCustomOrderReducer),
+  __reducerSchema("start_draft_flight", StartDraftFlightReducer),
   __reducerSchema("start_hand_repair", StartHandRepairReducer),
   __reducerSchema("start_making", StartMakingReducer),
   __reducerSchema("start_mining_rock", StartMiningRockReducer),
@@ -2748,7 +2756,9 @@ const proceduresSchema = __procedures(
   __procedureSchema("developer_search", DeveloperSearchProcedure.params, DeveloperSearchProcedure.returnType),
   __procedureSchema("developer_shops", DeveloperShopsProcedure.params, DeveloperShopsProcedure.returnType),
   __procedureSchema("developer_vessel", DeveloperVesselProcedure.params, DeveloperVesselProcedure.returnType),
+  __procedureSchema("fly_draft", FlyDraftProcedure.params, FlyDraftProcedure.returnType),
   __procedureSchema("operator_newest_plan", OperatorNewestPlanProcedure.params, OperatorNewestPlanProcedure.returnType),
+  __procedureSchema("preview_dock_crane", PreviewDockCraneProcedure.params, PreviewDockCraneProcedure.returnType),
   __procedureSchema("published_station_plan", PublishedStationPlanProcedure.params, PublishedStationPlanProcedure.returnType),
   __procedureSchema("ships_at_counter", ShipsAtCounterProcedure.params, ShipsAtCounterProcedure.returnType),
 );

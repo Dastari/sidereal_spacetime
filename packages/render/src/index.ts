@@ -43,6 +43,7 @@ import {
   type ShieldImpactEvent,
 } from "./ship-activation";
 import { createFieldJolt } from "./field-jolt";
+import { createPracticeBuoys } from "./practice-buoys";
 import { createFlightMotion, type FlightStamp } from "./flight-motion";
 import { createDeckInUse } from "./deck-in-use";
 import { createEvaReturn } from "./eva-return";
@@ -457,6 +458,8 @@ import { DEFAULT_SPACE_VISTA } from "@sidereal/content/environment";
 import { createPresentationFrameGate } from "./presentation-suspension";
 import "@babylonjs/loaders/glTF";
 export type SceneState = {
+  /** A private range uses the normal flight camera and no shared-world bodies. */
+  practice?: ShipLampState;
   /** Rooms the server shows this character aboard a ship it does not own. Absent on an owned ship,
    * which is always drawn whole. */
   interiorScope?: InteriorScopeState;
@@ -1115,6 +1118,7 @@ async function buildWorld(
     };
   /** The viewer goes down on a landing pad: so far the station has risen round their ship (m). */
   let padLiftM = 0;
+  const buoys = createPracticeBuoys(scene, stationKit);
   const jumpGates = createJumpGates(scene, {
     kit: stationKit,
     paintSets: stationFurnishPaintSets(),
@@ -1208,7 +1212,7 @@ async function buildWorld(
       deck: floorM,
     });
   let leavingStation = () => {};
-  const remoteShips = sharedShips
+  const sharedExteriors = sharedShips
     ? await import("./prefab-ship/remote-exteriors").then(
         ({ createRemoteShipExteriors }) =>
           createRemoteShipExteriors(scene, sharedShips.store, {
@@ -1250,6 +1254,7 @@ async function buildWorld(
           }),
       )
     : undefined;
+  let remoteShips = sharedExteriors;
   // Stations are built before the switches exist.
   let glowOn = () => true;
   const stationGlow = () => glowOn();
@@ -1805,7 +1810,7 @@ async function buildWorld(
     dt: number,
     seconds: number,
   ) {
-    const world = options.sharedWorld,
+    const world = state.practice ? undefined : options.sharedWorld,
       states = world?.lamps?.(),
       // The server says nothing about a ship whose lamps are as every ship starts.
       stateOf = (id: string) => states && (states.get(id) ?? NEW_SHIP_LAMPS),
@@ -1815,7 +1820,7 @@ async function buildWorld(
         state: stateOf(ship.id),
       }));
     if (prefabBinding && vesselPresented) {
-      const mine = stateOf(own),
+      const mine = state.practice ?? stateOf(own),
         aims =
           !!mine?.spot && state.seated && !state.interior && !focusedBodyId;
       // Whoever stands up leaves the head where it points, until somebody else turns it.
@@ -2777,7 +2782,9 @@ async function buildWorld(
   // (wiki `Architecture/Visibility and Interest Management`). Loads in the background; a ship
   // whose hull is still loading is drawn as a marker, never hidden.
   const visibleBodies = (nowMs: number) =>
-    options.sharedWorld?.bodies(nowMs) ?? state.bodies ?? [];
+    (state.practice ? undefined : options.sharedWorld?.bodies(nowMs)) ??
+    state.bodies ??
+    [];
   const debugVisibilityRevision = createDebugVisibilityRevision();
   const drawMeshCandidates = createDrawMeshCandidates(
     scene,
@@ -3114,7 +3121,7 @@ async function buildWorld(
     // Even an identical Babylon vector write dirties the entire ship hierarchy.
     const turning = shipRoot.rotation.y !== displayed.heading;
     if (turning) shipRoot.rotation.y = displayed.heading;
-    gatesNow = options.sharedWorld?.gates?.();
+    gatesNow = state.practice ? undefined : options.sharedWorld?.gates?.();
     const stretched = jumpStretches.own(
       shipRoot,
       state.reducedMotion ? [] : gatesNow?.waves,
@@ -3575,7 +3582,7 @@ async function buildWorld(
       )
     )
       fastSnapshot?.invalidate();
-    const aboard = sharedShips?.localShipId();
+    const aboard = state.practice ? undefined : sharedShips?.localShipId();
     if (
       aboard &&
       prefabView?.setCovers?.(sharedShips?.covers?.().get(aboard) ?? "")
@@ -3635,7 +3642,15 @@ async function buildWorld(
     });
     prefabView?.updatePanels(state.shipLogic?.panels, Date.now());
     camera.getViewMatrix(true);
-    docksNow = options.sharedWorld?.docks?.();
+    docksNow = state.practice ? undefined : options.sharedWorld?.docks?.();
+    const order = docksNow?.cargoPlan;
+    shipCargo?.destinations(
+      order?.shipId,
+      order?.load && state.interior && vesselPresented
+        ? order.targets
+        : undefined,
+      roomShown,
+    );
     const pad = landingPadSeen(docksNow);
     padLiftM = pad?.liftM ?? 0;
     if (docksNow) stationExteriors.setHangar(docksNow.stationId, pad?.hangar);
@@ -3919,6 +3934,7 @@ async function buildWorld(
       antialiasing.resetHistory();
     }
     if (
+      buoys.update(!!state.practice, displayed) ||
       jumpGates.update(gatesNow?.gates ?? [], displayed, frameStarted / 1000, {
         still: state.reducedMotion,
         hidden: environment.jumpCovers,
@@ -5830,6 +5846,13 @@ async function buildWorld(
         evaCollars.update(next.evaDocking?.collars ?? []);
       received = next;
       if (interiorScope) next = { ...next, ...interiorScope.rows(next) };
+      // Shared exteriors have their own store, independent of the bodies in a frame.
+      if (!!state.practice !== !!next.practice) {
+        remoteShips = next.practice ? undefined : sharedExteriors;
+        sharedExteriors?.group.setEnabled(!next.practice);
+        flightActiveSet.invalidate();
+        fastSnapshot?.invalidate();
+      }
       state = next;
       remoteCrew?.sync(next.crewmates ?? [], {
         x: next.localX,
@@ -6014,8 +6037,9 @@ async function buildWorld(
       combatAim.dispose();
       shipLightBars.dispose();
       landingGear.dispose();
-      remoteShips?.dispose();
+      sharedExteriors?.dispose();
       docks.dispose();
+      buoys.dispose();
       jumpGates.dispose();
       jumpWaves.dispose();
       screenEffects.dispose();

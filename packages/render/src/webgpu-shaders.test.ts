@@ -56,6 +56,7 @@ import { ShipFinishes } from "./prefab-ship/ship-finishes";
 import { createLinePlan } from "./station-factory/plan";
 import { ShipSkin } from "./structure/skin";
 import { DISPLAY_ATTRIBUTE, SignDisplay } from "./station-signs/display";
+import { InstrumentGlass } from "./prefab-ship/instrument-glass";
 import { InstrumentMotion } from "./prefab-ship/orbital-instrument-motion";
 import { createObjectOutline } from "./object-outline";
 import { createSelectionSilhouette } from "./selection-silhouette";
@@ -399,6 +400,10 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
 
   it("compiles the shared animated cabin glass and printed signs", async () => {
     const scene = sceneWithCamera();
+    const gauge = CreateBox("sight-glass", {}, scene);
+    const lamp = new PBRMaterial("emit_b", scene);
+    gauge.material = lamp;
+    new InstrumentGlass(lamp, gauge).cutoff = 0.5;
     const glass = new StandardMaterial("instrument", scene, true);
     glass.disableLighting = true;
     new InstrumentMotion(glass);

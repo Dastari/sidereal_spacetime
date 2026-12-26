@@ -47,7 +47,9 @@ function shutter(
 ) {
   if (damage) return 0.15;
   const phase = time * 2.6 - index * 0.21;
-  return machine?.signals?.load !== undefined || machine?.phase === "overloaded"
+  return machine?.measuredLoad ||
+    machine?.signals?.load !== undefined ||
+    machine?.phase === "overloaded"
     ? machine.open * (1.1 + 0.05 * Math.sin(phase))
     : 0.58 + 0.52 * Math.sin(phase);
 }
@@ -539,7 +541,7 @@ export function articulateParts(
           dt *
           machine.speed *
           (bank.metered
-            ? controls.instruments?.get(bank.id)?.load === undefined
+            ? !machine.measuredLoad
               ? 0
               : machine.load * (damage ? 0.23 : 1)
             : damage

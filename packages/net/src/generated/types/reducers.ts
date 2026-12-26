@@ -118,6 +118,7 @@ import LaunchShipMissileReducer from "../launch_ship_missile_reducer";
 import LearnTalentReducer from "../learn_talent_reducer";
 import LeaveAuthoredPilotReducer from "../leave_authored_pilot_reducer";
 import LeaveDeveloperReducer from "../leave_developer_reducer";
+import LeaveDraftFlightReducer from "../leave_draft_flight_reducer";
 import LeaveInterviewReducer from "../leave_interview_reducer";
 import LeaveStationReducer from "../leave_station_reducer";
 import LeaveStationBerthReducer from "../leave_station_berth_reducer";
@@ -187,6 +188,7 @@ import OperatorSupplyFactoryLineReducer from "../operator_supply_factory_line_re
 import OperatorSupplyRepairBayReducer from "../operator_supply_repair_bay_reducer";
 import OperatorUpgradePrefabShipReducer from "../operator_upgrade_prefab_ship_reducer";
 import OperatorWipePlayerShipsReducer from "../operator_wipe_player_ships_reducer";
+import OrderDockCraneReducer from "../order_dock_crane_reducer";
 import OrderFactoryMachineReducer from "../order_factory_machine_reducer";
 import PickupGroundItemReducer from "../pickup_ground_item_reducer";
 import PlaceCargoContainerReducer from "../place_cargo_container_reducer";
@@ -279,6 +281,7 @@ import SpawnConstructionBlueprintReducer from "../spawn_construction_blueprint_r
 import SpawnDronesReducer from "../spawn_drones_reducer";
 import SplitInventoryStackReducer from "../split_inventory_stack_reducer";
 import StartCustomOrderReducer from "../start_custom_order_reducer";
+import StartDraftFlightReducer from "../start_draft_flight_reducer";
 import StartHandRepairReducer from "../start_hand_repair_reducer";
 import StartMakingReducer from "../start_making_reducer";
 import StartMiningRockReducer from "../start_mining_rock_reducer";
@@ -435,6 +438,7 @@ export type LaunchShipMissileParams = __Infer<typeof LaunchShipMissileReducer>;
 export type LearnTalentParams = __Infer<typeof LearnTalentReducer>;
 export type LeaveAuthoredPilotParams = __Infer<typeof LeaveAuthoredPilotReducer>;
 export type LeaveDeveloperParams = __Infer<typeof LeaveDeveloperReducer>;
+export type LeaveDraftFlightParams = __Infer<typeof LeaveDraftFlightReducer>;
 export type LeaveInterviewParams = __Infer<typeof LeaveInterviewReducer>;
 export type LeaveStationParams = __Infer<typeof LeaveStationReducer>;
 export type LeaveStationBerthParams = __Infer<typeof LeaveStationBerthReducer>;
@@ -504,6 +508,7 @@ export type OperatorSupplyFactoryLineParams = __Infer<typeof OperatorSupplyFacto
 export type OperatorSupplyRepairBayParams = __Infer<typeof OperatorSupplyRepairBayReducer>;
 export type OperatorUpgradePrefabShipParams = __Infer<typeof OperatorUpgradePrefabShipReducer>;
 export type OperatorWipePlayerShipsParams = __Infer<typeof OperatorWipePlayerShipsReducer>;
+export type OrderDockCraneParams = __Infer<typeof OrderDockCraneReducer>;
 export type OrderFactoryMachineParams = __Infer<typeof OrderFactoryMachineReducer>;
 export type PickupGroundItemParams = __Infer<typeof PickupGroundItemReducer>;
 export type PlaceCargoContainerParams = __Infer<typeof PlaceCargoContainerReducer>;
@@ -596,6 +601,7 @@ export type SpawnConstructionBlueprintParams = __Infer<typeof SpawnConstructionB
 export type SpawnDronesParams = __Infer<typeof SpawnDronesReducer>;
 export type SplitInventoryStackParams = __Infer<typeof SplitInventoryStackReducer>;
 export type StartCustomOrderParams = __Infer<typeof StartCustomOrderReducer>;
+export type StartDraftFlightParams = __Infer<typeof StartDraftFlightReducer>;
 export type StartHandRepairParams = __Infer<typeof StartHandRepairReducer>;
 export type StartMakingParams = __Infer<typeof StartMakingReducer>;
 export type StartMiningRockParams = __Infer<typeof StartMiningRockReducer>;

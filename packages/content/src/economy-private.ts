@@ -183,13 +183,31 @@ export const slowStepMs = defineSetting({
   min: 50,
   max: 5000,
 });
+export const trialSeconds = defineSetting({
+  id: "trial:duration",
+  group: "Ship builder",
+  name: "Time to try a ship",
+  unit: "seconds",
+  base: 300,
+  min: 10,
+  max: 1800,
+});
+export const trialPlaces = defineSetting({
+  id: "trial:places",
+  group: "Ship builder",
+  name: "Ships on trial at once",
+  unit: "ships",
+  base: 4,
+  min: 1,
+  max: 16,
+});
 export const privateSettings: readonly SettingDefinition[] = [
   ...economySettings.values(),
 ]
   .filter(
     ({ id, visible }) =>
       !visible &&
-      /^setting:(entry|shop_stock|second_hand|contacts|fields|finds|scrap-quality|field-rarity|rarity-found|rarity-crafted):/.test(
+      /^setting:(trial|entry|shop_stock|second_hand|contacts|fields|finds|scrap-quality|field-rarity|rarity-found|rarity-crafted):/.test(
         id,
       ),
   )

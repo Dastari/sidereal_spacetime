@@ -15,9 +15,13 @@ type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type Reader = ViewCtx<InferSchema<typeof world>>["db"];
 type Samples = {
   heat: Record<string, number>;
-  tanks: Record<string, ReturnType<typeof tankSample>>;
+  tanks: Record<string, ReturnType<typeof tankSample> & { outletMlS?: number }>;
 };
-export type DriveLoads = Map<string, { load: number; burning: boolean }>;
+export interface PropulsionSample {
+  drives: Map<string, { load: number; burning: boolean }>;
+  /** Installed tank id to delivered fuel on this power step. */
+  outlets?: Map<string, number>;
+}
 
 export function readSamples(db: Reader, shipId: string) {
   const raw = db.shipInstruments?.shipId.find(shipId)?.samplesJson;
@@ -30,7 +34,7 @@ export function sampleInstruments(
   db: Db,
   shipId: string,
   tick: bigint,
-  loads?: DriveLoads,
+  loads?: PropulsionSample,
 ) {
   const previous = db.shipInstruments.shipId.find(shipId)?.samplesJson;
   const before = previous ? (JSON.parse(previous) as Samples) : undefined;
@@ -40,7 +44,9 @@ export function sampleInstruments(
     !loads &&
     before &&
     !Object.keys(before.heat).length &&
-    Object.values(before.tanks).every((tank) => tank.flow === 0)
+    Object.values(before.tanks).every(
+      (tank) => tank.flow === 0 && !tank.outletMlS,
+    )
   ) {
     const rest = shipRestOf(db, shipId);
     if (rest?.power && rest.checkedTick + 20n < tick) return;
@@ -49,10 +55,10 @@ export function sampleInstruments(
     tanks: Samples["tanks"] = {};
   const ids = new Set([
     ...Object.keys(before?.heat ?? {}),
-    ...(loads?.keys() ?? []),
+    ...(loads?.drives.keys() ?? []),
   ]);
   for (const id of ids) {
-    const sample = loads?.get(id);
+    const sample = loads?.drives.get(id);
     const next = driveHeat(
       before?.heat[id] ?? 0,
       sample?.load ?? 0,
@@ -63,7 +69,9 @@ export function sampleInstruments(
   for (const tank of tanksOf(db, shipId).sort((a, b) =>
     a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
   )) {
-    tanks[tank.id] = tankSample(tank.remainingL, before?.tanks[tank.id]?.ml);
+    const sample = tankSample(tank.remainingL, before?.tanks[tank.id]?.ml);
+    const outletMlS = loads?.outlets?.get(tank.id);
+    tanks[tank.id] = outletMlS ? { ...sample, outletMlS } : sample;
   }
   saveShipInstruments(
     db,
