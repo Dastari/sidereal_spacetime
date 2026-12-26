@@ -1,4 +1,8 @@
-import { resolveControlStyle, type ControlState } from "@sidereal/ui/theme";
+import {
+  resolveControlStyle,
+  uiTheme,
+  type ControlState,
+} from "@sidereal/ui/theme";
 import type { GlassInputModality } from "./glass-focus";
 
 /** Legacy accent means an amber action; explicit variants take precedence. */
@@ -77,4 +81,35 @@ export function controlAction(
 /** Corner cuts stay inside even the compact close/key controls. */
 export function controlCornerCut(width: number, height: number, cut: number) {
   return Math.max(0, Math.min(cut, width / 4, height / 4));
+}
+
+/** How large this theme draws a corner, beside the look of the game. Small parts
+ * have a corner of their own and follow it. */
+export const cornerShare = () => uiTheme.frame.cornerCut / 8;
+/** The outline of every control: cut corners, or round ones where the theme asks. */
+export function outlinePath(
+  c: Pick<
+    CanvasRenderingContext2D,
+    "beginPath" | "moveTo" | "lineTo" | "closePath" | "roundRect"
+  >,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  cut: number,
+) {
+  c.beginPath();
+  if (uiTheme.frame.corner === "round") {
+    c.roundRect(x, y, w, h, cut);
+    return;
+  }
+  c.moveTo(x + cut, y);
+  c.lineTo(x + w - cut, y);
+  c.lineTo(x + w, y + cut);
+  c.lineTo(x + w, y + h - cut);
+  c.lineTo(x + w - cut, y + h);
+  c.lineTo(x + cut, y + h);
+  c.lineTo(x, y + h - cut);
+  c.lineTo(x, y + cut);
+  c.closePath();
 }

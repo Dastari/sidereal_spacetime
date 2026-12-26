@@ -39,6 +39,7 @@ import { canvasPen, type LinePen } from "./line-pen";
 import { drawGlassMedia, type GlassMediaSource } from "./glass-media";
 import {
   panelFrameGeometry,
+  themed,
   uiTheme,
   type ControlVariant,
 } from "@sidereal/ui/theme";
@@ -46,13 +47,14 @@ import {
   canvasControlState,
   controlAction,
   controlCornerCut,
+  outlinePath,
   type CanvasControlState,
 } from "./component-state";
 /** Compatibility names used by existing HUD compositions; all resolve to shared tokens. */
 export const palette: Record<
   "text" | "muted" | "line" | "blue" | "gold" | "red" | "green" | "well",
   string
-> = {
+> = themed(() => ({
   text: uiTheme.colors.text,
   muted: uiTheme.colors.textSecondary,
   line: uiTheme.colors.border,
@@ -61,7 +63,7 @@ export const palette: Record<
   red: uiTheme.colors.danger,
   green: uiTheme.colors.success,
   well: uiTheme.colors.input,
-};
+}));
 export const rgba = (hex: string, alpha: number) => {
   const value = Number.parseInt(hex.slice(1), 16);
   return `rgba(${(value >> 16) & 255},${(value >> 8) & 255},${value & 255},${Math.max(0, Math.min(1, alpha))})`;
@@ -2649,16 +2651,7 @@ export class CanvasUI {
       w = Math.max(0, r.w - inset * 2),
       h = Math.max(0, r.h - inset * 2),
       cut = Math.max(0, this.controlCut(r) - inset * 0.586);
-    c.beginPath();
-    c.moveTo(x + cut, y);
-    c.lineTo(x + w - cut, y);
-    c.lineTo(x + w, y + cut);
-    c.lineTo(x + w, y + h - cut);
-    c.lineTo(x + w - cut, y + h);
-    c.lineTo(x + cut, y + h);
-    c.lineTo(x, y + h - cut);
-    c.lineTo(x, y + cut);
-    c.closePath();
+    outlinePath(c, x, y, w, h, cut);
   }
   private controlCut(r: Rect) {
     const { cornerCut } = uiTheme.frame;

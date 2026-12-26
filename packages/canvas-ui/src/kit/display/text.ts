@@ -1,3 +1,4 @@
+import { cornerShare, outlinePath } from "../../component-state";
 import { uiTheme } from "@sidereal/ui/theme";
 import type { Rect } from "../../layout";
 import { palette, type CanvasUI } from "../../toolkit";
@@ -25,17 +26,8 @@ export function chamfer(ui: CanvasUI, r: Rect, cut: number, offset = 0.5) {
     y = r.y + offset,
     w = Math.max(0, r.w - offset * 2),
     h = Math.max(0, r.h - offset * 2),
-    k = Math.max(0, Math.min(cut, w / 2, h / 2));
-  c.beginPath();
-  c.moveTo(x + k, y);
-  c.lineTo(x + w - k, y);
-  c.lineTo(x + w, y + k);
-  c.lineTo(x + w, y + h - k);
-  c.lineTo(x + w - k, y + h);
-  c.lineTo(x + k, y + h);
-  c.lineTo(x, y + h - k);
-  c.lineTo(x, y + k);
-  c.closePath();
+    k = Math.max(0, Math.min(cut * cornerShare(), w / 2, h / 2));
+  outlinePath(c, x, y, w, h, k);
 }
 
 /** A name as the game shows it, whatever the data says (#944): in capitals.

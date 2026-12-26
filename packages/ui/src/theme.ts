@@ -36,6 +36,7 @@ export const uiTheme = {
     panelCut: 12,
     borderWidth: 1,
     focusWidth: 2,
+    corner: "cut" as "cut" | "round",
   },
   /** Multiples of 4, so neighbouring components share one rhythm. */
   space: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 },
@@ -79,44 +80,33 @@ export function panelFrameGeometry(width: number, height: number) {
   const target =
     Math.min(w, h) >= 120 ? uiTheme.frame.panelCut : uiTheme.frame.cornerCut;
   const cut = Math.min(target, w / 4, h / 4);
+  const round = uiTheme.frame.corner === "round";
+  /** The corner from its first to its last point: one cut, or a quarter circle. */
+  const corner = (from: number[], to: number[], around: number[]) =>
+    round
+      ? Array.from({ length: 7 }, (_, i) => {
+          const a = (i / 6) * (Math.PI / 2);
+          return [0, 1].map(
+            (k) =>
+              around[k]! +
+              (from[k]! - around[k]!) * Math.cos(a) +
+              (to[k]! - around[k]!) * Math.sin(a),
+          );
+        })
+      : [from, to];
+  const topLeft = corner([0, cut], [cut, 0], [cut, cut]),
+    topRight = corner([w - cut, 0], [w, cut], [w - cut, cut]),
+    bottomRight = corner([w, h - cut], [w - cut, h], [w - cut, h - cut]),
+    bottomLeft = corner([cut, h], [0, h - cut], [cut, h - cut]);
   const across = Math.min(40, w / 3);
   const down = Math.min(30, h / 3);
   return {
-    outline: [
-      [cut, 0],
-      [w - cut, 0],
-      [w, cut],
-      [w, h - cut],
-      [w - cut, h],
-      [cut, h],
-      [0, h - cut],
-      [0, cut],
-    ],
+    outline: [...topLeft, ...topRight, ...bottomRight, ...bottomLeft],
     accents: [
-      [
-        [0, down],
-        [0, cut],
-        [cut, 0],
-        [across, 0],
-      ],
-      [
-        [w - across, h],
-        [w - cut, h],
-        [w, h - cut],
-        [w, h - down],
-      ],
-      [
-        [w - across, 0],
-        [w - cut, 0],
-        [w, cut],
-        [w, down],
-      ],
-      [
-        [0, h - down],
-        [0, h - cut],
-        [cut, h],
-        [across, h],
-      ],
+      [[0, down], ...topLeft, [across, 0]],
+      [[w, h - down], ...bottomRight, [w - across, h]],
+      [[w - across, 0], ...topRight, [w, down]],
+      [[across, h], ...bottomLeft, [0, h - down]],
     ],
   };
 }
@@ -134,10 +124,15 @@ export type ControlState = {
 };
 
 /** Rest, hover, pressed and selected fills, the rim, and the label colour. */
-const controlPaint: Record<
-  ControlVariant,
-  readonly [string, string, string, string, string, string]
-> = {
+export type ControlPaint = readonly [
+  rest: string,
+  hover: string,
+  press: string,
+  selected: string,
+  rim: string,
+  label: string,
+];
+const controlPaint: Record<ControlVariant, ControlPaint> = {
   primary: ["#04306a", "#07478f", "#021d45", "#064590", "#2fe6ff", "#5cedff"],
   secondary: ["#02183f", "#06306a", "#010f2b", "#042c62", "#1c81c6", "#f4faff"],
   ghost: ["#010f2d", "#052a5c", "#010b22", "#042c62", "#175285", "#b9daf5"],
@@ -205,6 +200,77 @@ export function resolveControlStyle(state: ControlState = {}) {
     /** Corner brackets mark a selection without relying on colour. */
     bracketed: !!state.selected,
   };
+}
+
+type Loose<T> = {
+  -readonly [K in keyof T]?: T[K] extends number
+    ? number
+    : T[K] extends "cut" | "round"
+      ? "cut" | "round"
+      : string;
+};
+/** What a theme changes. Everything it leaves out stays as in `uiTheme`. */
+export interface UiSkin {
+  readonly colors?: Loose<typeof uiTheme.colors>;
+  readonly surface?: Loose<typeof uiTheme.surface>;
+  readonly frame?: Loose<typeof uiTheme.frame>;
+  readonly glow?: Loose<typeof uiTheme.glow>;
+  readonly tracking?: Loose<typeof uiTheme.tracking>;
+  readonly controls?: Partial<Record<ControlVariant, ControlPaint>>;
+  /** Another typeface for a role, and its size beside the usual one. */
+  readonly faces?: Partial<
+    Record<UiFace, { readonly face: UiFace; readonly scale?: number }>
+  >;
+}
+export type UiFace = "label" | "body" | "title" | "number";
+const groups = {
+  colors: uiTheme.colors,
+  surface: uiTheme.surface,
+  frame: uiTheme.frame,
+  glow: uiTheme.glow,
+  tracking: uiTheme.tracking,
+  controls: controlPaint,
+};
+let worn: UiSkin | undefined;
+/** The skin that is painted with now. Undefined: the look of the game itself. */
+export const wornSkin = () => worn;
+/** Paints with another skin. The tokens change in place, only for as long as
+ * `paint` runs, so every part of the kit follows without knowing about themes. */
+export function withSkin<T>(skin: UiSkin | undefined, paint: () => T): T {
+  if (skin === worn) return paint();
+  const before = worn;
+  wear(skin);
+  try {
+    return paint();
+  } finally {
+    wear(before);
+  }
+}
+const plain = new Map<object, object>(
+  Object.values(groups).map((group) => [group, { ...group }]),
+);
+function wear(skin: UiSkin | undefined) {
+  for (const [name, group] of Object.entries(groups))
+    Object.assign(group, plain.get(group), skin?.[name as keyof typeof groups]);
+  worn = skin;
+}
+/** A table of theme colours made once for a module. Its entries follow the skin. */
+export function themed<T extends object>(build: () => T): T {
+  const made = new WeakMap<object, T>();
+  const first = build();
+  const now = () => {
+    if (!worn) return first;
+    let table = made.get(worn);
+    if (!table) made.set(worn, (table = build()));
+    return table;
+  };
+  const live = (Array.isArray(first) ? [] : {}) as T;
+  for (const key of Object.keys(first) as (keyof T)[])
+    Object.defineProperty(live, key, {
+      enumerable: true,
+      get: () => now()[key],
+    });
+  return live;
 }
 
 const CUT = `${uiTheme.frame.panelCut}px`;
