@@ -334,7 +334,7 @@ def solids(part):
 LARGE = {"xl": (2, 2.32, (0,)), "xxl": (3, 3.76, (-1.7, 1.7))}
 
 
-def large(Block, size):
+def large(Block, size, turning=True):
     """The large reactor with a longer drum: more collars of the same make between
     the same two end bells. No higher, because a ship has no room above it."""
     from orbital_drives import drum
@@ -358,7 +358,22 @@ def large(Block, size):
             part.faces.append(loop if side[1] > 0 else loop[::-1])
             part.slots.append(one.slots[n])
 
+    # Collars that turn: one row at each end bell, and one in each gap between two
+    # drum sections. A station adds its own (machine_kit/ship_bodies.py). Each drum has
+    # its own paint name, because it has its own axis.
+    rows = [(i - collars / 2) * step for i in range(collars + 1)]
+    rows[0], rows[-1] = -(0.983 + end - 1.85), 0.983 + end - 1.85
+    wheel = [f for f in solids(one) if turning and one.slots[f[0]] == "rotor" and one.verts[one.faces[f[0]][0]][0] > 0]
+    for n, y in enumerate(drums):
+        for at in rows:
+            first = len(part.slots)
+            for faces in wheel:
+                put(faces, lambda x: x - 0.983 + at, (y, 1))
+            part.slots[first:] = ["rotor" + (f"~{n}" if n else "")] * (len(part.slots) - first)
+
     for faces in solids(one):
+        if one.slots[faces[0]] == "rotor":
+            continue
         xs = [one.verts[i][0] for n in faces for i in one.faces[n]]
         lo, hi, mid = min(xs), max(xs), (min(xs) + max(xs)) / 2
         # Bolts and hose clamps would cost a third of the triangles of a machine
@@ -416,7 +431,7 @@ def plain(Block, size, far=False):
     small fittings, and with one band of light for each collar."""
     from orbital_drives import drum
 
-    whole, part = large(Block, size), Block("reactor." + size)
+    whole, part = large(Block, size, False), Block("reactor." + size)
     collars, end, drums = LARGE[size]
     small = 1.3 if far else 0.42
     for faces in solids(whole):
