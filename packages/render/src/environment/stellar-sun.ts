@@ -96,7 +96,7 @@ void main(){
  float dark=mix(cool(normalize(p+(cell-.5)*.075+(grain-.5)*.03+w*.05)),vPlate.z,plates*(1.-more.y)*.2);
  float hot=clamp((heat-.5)*2.1+.5,0.,1.);
  vec3 c=mix(deep,body,smoothstep(.02,.52,hot));
- c=mix(c,core,smoothstep(.72,1.1,hot)*.7);
+ c=mix(c,core,smoothstep(.72,1.1,hot)*(.7-.4*more.y));
  c+=core*vein*(1.-dark)*.55;
  // The seams between the plates glow where it is hot and are dark where it is not.
  float seam=smoothstep(.8,1.,vPlate.x)*cells;

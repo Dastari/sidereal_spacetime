@@ -93,7 +93,7 @@ export const STAR_KINDS: readonly StarKind[] = [
     "Red giant",
     "sun",
     [3500, 11, 12, 4, 130],
-    [0.26, 1.7, 0.75, 0.6, 0.6, 1, 0.4],
+    [0.42, 1.7, 0.75, 0.6, 0.6, 1, 0.4],
   ),
   kind("black-hole-r001", "Black hole", "black-hole", [4300, 8, 100, 0.5, 40]),
   kind("neutron-star-r001", "Neutron star", "neutron", [30000, 1, 14, 0.5, 9]),
