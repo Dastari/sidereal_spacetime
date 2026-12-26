@@ -14,6 +14,13 @@ export const SHIP_SHIELD = {
   output: { SM: 0.375, LG: 1.6 } as Partial<Record<ShipSizeClass, number>>,
 } as const;
 
+/** Damage of a plasma storm on each square metre in a second, before what plasma costs a shield. */
+export const PLASMA_STORM = {
+  kind: "plasma",
+  edge: 0.04,
+  heart: 0.12,
+} as const;
+
 export interface ShieldStrength {
   chargePerM2: number;
   /** With the power that the generators have now. */
