@@ -1,5 +1,6 @@
 import { LEGACY_SYSTEM_SEED } from "./legacy-system-seed";
 import { SOLAR_SYSTEM } from "./solar-system";
+import { FIRST_STAR } from "./stars";
 export {
   LEGACY_SYSTEM_SEED,
   LEGACY_SYSTEM_SEED_SHA256,
@@ -46,26 +47,34 @@ export const SHARED_STOCK_EXTERIOR_ID =
 
 // Scenic defaults for the original Helion chart. Keep the seed and persisted
 // survey coordinates stable. Explicit custom appearances take precedence.
-const moonSkins = new Map(
-  SOLAR_SYSTEM.bodies
+const skins = new Map<string, { original: string; skin: string }>([
+  // The star of Acubens was made when the game had one star. Its kind fits a cold, blue system (#1716).
+  [
+    "a8c0cbf5-a9a7-59a3-91a4-46c6d1228570",
+    { original: FIRST_STAR, skin: "star-white-r001" },
+  ] as const,
+  ...SOLAR_SYSTEM.bodies
     .filter((b) => b.key.includes("-moon-"))
-    .map((b, i) => [
-      b.id,
-      {
-        original: b.appearance,
-        skin:
-          b.key === "amethyst-moon-3"
-            ? "crystal-moon-1-r010"
-            : b.key === "frost-ice-moon-1"
-              ? "ice-moon-1-r002"
-              : b.key === "cinder-volcanic-moon-2"
-                ? "volcanic-moon-2-r006"
-                : i % 2
-                  ? "rocky-moon-2-r001"
-                  : "rocky-moon-r002",
-      },
-    ]),
-);
+    .map(
+      (b, i) =>
+        [
+          b.id,
+          {
+            original: b.appearance,
+            skin:
+              b.key === "amethyst-moon-3"
+                ? "crystal-moon-1-r010"
+                : b.key === "frost-ice-moon-1"
+                  ? "ice-moon-1-r002"
+                  : b.key === "cinder-volcanic-moon-2"
+                    ? "volcanic-moon-2-r006"
+                    : i % 2
+                      ? "rocky-moon-2-r001"
+                      : "rocky-moon-r002",
+          },
+        ] as const,
+    ),
+]);
 export function scenicBody(body: {
   id: string;
   kind: string;
@@ -73,10 +82,9 @@ export function scenicBody(body: {
   height: number;
   radius: number;
 }) {
-  const moon = moonSkins.get(body.id);
+  const own = skins.get(body.id);
   return {
-    appearance:
-      moon?.original === body.appearance ? moon.skin : body.appearance,
+    appearance: own?.original === body.appearance ? own.skin : body.appearance,
     height: isBackdrop(body.kind)
       ? Math.min(body.height, -180 - 2 * body.radius)
       : body.height,

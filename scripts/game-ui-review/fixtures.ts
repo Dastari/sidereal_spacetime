@@ -93,6 +93,8 @@ const foot: GameUIState = {
   vistaId: "blue",
   reducedMotion: false,
   reducedFlash: false,
+  effectAmount: 1,
+  nightVision: true,
   destinations: [
     ["Aster Station", "station", 5200, 3100],
     ["Kepler Reach", "planet", 48200, -21000],
@@ -545,6 +547,7 @@ export function fixtureActions(
     vista: (vistaId) => set({ vistaId }),
     motion: (reducedMotion) => set({ reducedMotion }),
     flash: (reducedFlash) => set({ reducedFlash }),
+    effectAmount: (effectAmount) => set({ effectAmount }),
     camera: call("camera"),
     focusDestination: call("focus-destination"),
     crew: call("crew"),

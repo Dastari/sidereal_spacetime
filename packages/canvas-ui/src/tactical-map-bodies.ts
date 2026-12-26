@@ -1,6 +1,7 @@
 import {
   celestialAsset,
   portraitRadiusFraction,
+  portraitUrl,
 } from "@sidereal/content/celestial-assets";
 import type { GameUIState } from "./index";
 import type { CanvasUI } from "./toolkit";
@@ -27,7 +28,7 @@ export function chartPortraits(ui: CanvasUI) {
     if (!image) {
       image = new Image();
       image.onload = () => ui.invalidate();
-      image.src = "/map-snapshots/" + id + "-alpha-v1.webp";
+      image.src = portraitUrl(id);
       images.set(id, image);
     }
     return image.complete && image.naturalWidth ? image : undefined;
