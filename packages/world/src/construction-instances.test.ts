@@ -1092,6 +1092,12 @@ test("persisted prefab.furnishings collide and allow walkaround on spawned playa
   expect(Math.abs(slid.localX - startX)).toBeGreaterThan(0.5);
   expect(slid.localY).toBeGreaterThan(centerY);
 
+  // Back in the workspace: a ship of the game is not refitted this way.
+  db.constructionInstance.id.update({
+    ...db.constructionInstance.id.find(inst.id),
+    workspaceId: "w",
+  });
+
   // Capture preserves prefab.furnishings verbatim (exact SHA match).
   captureBlueprint(ctx, {
     instanceId: inst.id,
