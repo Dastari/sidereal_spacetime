@@ -135,7 +135,7 @@ export function caveFields(plan: CavePlan) {
       const bay = smooth(0, 0.55, cell.second - cell.first) * (0.4 + cell.id);
       cells3(seed + 16, x / 8, h / 16, z / 8, cell);
       v +=
-        smooth(-10, -2, v) *
+        smooth(-13, -5, v) *
         (5.5 * bay + 1.5 * smooth(0, 0.5, cell.second - cell.first)) *
         smooth(-16, -9, h);
     }
@@ -235,9 +235,9 @@ export function buildCave(
     const { positions: p, normals: q } = net,
       n = p.length / 3,
       colors = new Float32Array(4 * n),
-      skin = new Float32Array(3 * n),
+      skin = new Float32Array(4 * n),
       vein = new Float32Array(4 * n),
-      veinSkin = new Float32Array(3 * n);
+      veinSkin = new Float32Array(4 * n);
     for (let i = 0; i < n; i++) vein[4 * i + 3] = -9;
     for (let i = 0; i < n; i++) {
       const [x, h, z] = [p[3 * i]!, p[3 * i + 1]!, p[3 * i + 2]!],
@@ -274,15 +274,12 @@ export function buildCave(
       for (const s of plan.seams) {
         const d = 1 - Math.hypot(x - s.x, h * 1.6, -z - s.y) / s.r;
         if (d < 0) continue;
-        const ridge = Math.abs(
-            noise3(seed + 12, x / 17, h / 12, z / 17) +
-              0.3 * noise3(seed + 13, x / 7, h / 7, z / 7),
-          ),
-          away = Math.min((0.13 - ridge) * 14, d * s.r * 0.4);
+        const away =
+          d * s.r * 0.4 + 5 * noise3(seed + 12, x / 17, h / 12, z / 17);
         if (away < vein[4 * i + 3]!) continue;
         const ore = ORES[s.mineral];
         vein.set([...ore.colour, away], 4 * i);
-        veinSkin.set([ore.metal, ore.rough, ore.glow], 3 * i);
+        veinSkin.set([ore.metal, ore.rough, ore.glow, ore.out], 4 * i);
       }
       let open = 0;
       for (const [far, share] of [
@@ -300,7 +297,7 @@ export function buildCave(
         [colour[0] * light, colour[1] * light, colour[2] * light, 0],
         4 * i,
       );
-      skin.set([stone.metal, stone.rough, 1], 3 * i);
+      skin.set([stone.metal, stone.rough, 4.5, turn], 4 * i);
       for (let o = 0; o < 3; o++) vein[4 * i + o]! *= 0.45 + 0.55 * light;
     }
     return { ...net, colors, skin, vein, veinSkin };
@@ -354,7 +351,7 @@ export function buildCave(
           within,
           (x, h, z) =>
             !flat(h) &&
-            hollow(x, h, z) > -3.4 &&
+            hollow(x, h, z) > -6.5 &&
             hollow(x, h, z) < 9 &&
             outside(x, h, z) > -1.2 &&
             walls(x, h, z) < outside(x, h, z) + 1,
@@ -529,7 +526,7 @@ export function caveCut(plan: CavePlan) {
           fresh[2] * light,
           0.12 * light,
         );
-        skin.push(0, light ? 0.6 : 1, light ? 0.6 : 0);
+        skin.push(0, light ? 0.6 : 1, 1, 0);
       }
     for (let i = 0; i < (closed ? n : n - 1); i++) {
       const j = (i + 1) % n;
@@ -568,7 +565,7 @@ export function caveCut(plan: CavePlan) {
           )
         : [],
     ),
-    veinSkin: new Float32Array(positions.length),
+    veinSkin: new Float32Array((positions.length / 3) * 4),
     indices: Uint32Array.from(indices),
     asked: 0,
   };

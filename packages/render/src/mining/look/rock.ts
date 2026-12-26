@@ -72,15 +72,15 @@ interface Stone {
 }
 export const STONES: Readonly<Record<AsteroidMineral, Stone>> = {
   none: {
-    a: [0.1, 0.062, 0.043],
-    b: [0.259, 0.169, 0.108],
-    fresh: [0.446, 0.288, 0.173],
-    ...{ rough: 0.82, metal: 0 },
+    a: [0.06, 0.046, 0.04],
+    b: [0.125, 0.098, 0.082],
+    fresh: [0.27, 0.2, 0.15],
+    ...{ rough: 0.85, metal: 0 },
   },
   iron: {
-    a: [0.085, 0.025, 0.015],
-    b: [0.245, 0.072, 0.032],
-    fresh: [0.432, 0.144, 0.061],
+    a: [0.05, 0.016, 0.014],
+    b: [0.105, 0.034, 0.025],
+    fresh: [0.23, 0.075, 0.042],
     ...{ rough: 0.62, metal: 0.25 },
   },
   copper: {
@@ -136,7 +136,7 @@ export const ORES: Readonly<Record<AsteroidMineral, Ore>> = {
   },
   iron: {
     colour: [1, 0.36, 0.05],
-    ...{ metal: 0.75, rough: 0.34, glow: 0.35, out: 0.16 },
+    ...{ metal: 0.75, rough: 0.34, glow: 0.4, out: 0.16 },
   },
   copper: {
     colour: [0.05, 0.85, 0.5],
@@ -152,7 +152,7 @@ export const ORES: Readonly<Record<AsteroidMineral, Ore>> = {
   },
   titanium: {
     colour: [0.7, 0.83, 1],
-    ...{ metal: 0.95, rough: 0.2, glow: 0.1, out: 0.24 },
+    ...{ metal: 0.95, rough: 0.2, glow: 0.06, out: -0.2 },
   },
   silica: {
     colour: [1, 0.86, 0.55],
@@ -640,8 +640,9 @@ function geode({ rock, stone, ore, body }: Plain): Making {
         p.b *= 0.72;
         const open = 1 - smooth(0.1, 0.55, g);
         // The colour of the heart shows through the cracks.
-        mixTo(p, ore.colour, open * 0.75);
-        p.glow = open * 0.5 * (ore.glow + 0.25);
+        const alive = rock.veins.length ? 1 : 0;
+        mixTo(p, alive ? ore.colour : stone.a, open * 0.75);
+        p.glow = alive * open * 0.5 * (ore.glow + 0.25);
         return;
       }
       if (deep < crust * 0.95) {
@@ -652,8 +653,9 @@ function geode({ rock, stone, ore, body }: Plain): Making {
       mixTo(p, stone.fresh, 1);
       spikes(x, y, z);
       const id = cell.id;
-      mixTo(p, ore.colour, heart * (0.45 + 0.5 * id));
-      p.glow = heart * (0.12 + 0.35 * ore.glow * id);
+      const alive = rock.veins.length ? 1 : 0.25;
+      mixTo(p, ore.colour, alive * heart * (0.3 + 0.55 * id));
+      p.glow = alive * heart * (0.08 + 0.35 * ore.glow * id);
       p.rough = 0.6 - 0.45 * heart;
       p.metal = ore.metal * heart * 0.6;
     },
@@ -695,6 +697,9 @@ export function buildRock(rock: RockVolume): RockSkin {
       mineral,
       at: distanceMap(mask, n, R),
     }));
+  /** Metres from one strand of a vein to the next, and the way they run. */
+  const strands = clamp(R * 0.085, 0.55, 5),
+    aslant = hash3(seed, 3, 3, 9) * Math.PI;
   let widest = 0;
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++)
@@ -749,36 +754,20 @@ export function buildRock(rock: RockVolume): RockSkin {
     return Math.max(wall, floor);
   };
   cutAt = plainCut;
-  const unit = (2 * R) / n,
-    grain = hash3(seed, 3, 3, 9) * 6.283,
-    grainX = Math.cos(grain),
-    grainZ = Math.sin(grain);
+  const unit = (2 * R) / n;
   const veinAt = (x: number, y: number, z: number) => {
     // A vein goes down through the rock a little aslant.
     const wide = Math.max(1, unit * 0.9),
       w = 0.6 * wide * noise3(seed + 6, x / (2 * wide), y / 2, z / (2 * wide)),
       tx = x + 0.3 * y + w,
-      tz = z - 0.22 * y - 0.8 * w,
-      // Strands with rock between them, all along one way.
-      strand = Math.abs(
-        noise3(
-          seed + 9,
-          (x * grainX + z * grainZ) / ((quarry ? 9 : 4.4) * wide),
-          y / (1.6 * wide),
-          (z * grainX - x * grainZ) / (1.35 * wide),
-        ),
-      );
+      tz = z - 0.22 * y - 0.8 * w;
     let most = -Infinity;
     veinNow = -1;
     for (let i = 0; i < veins.length; i++) {
       const v = veins[i]!.at(tx, tz);
       if (v > most) [most, veinNow] = [v, i];
     }
-    return (
-      most +
-      0.16 * noise3(seed + 7, x / 0.8, y / 0.8, z / 0.8) -
-      (quarry ? 0.45 : 0.75) * wide * (1 - smooth(0.03, 0.16, strand))
-    );
+    return most + 0.16 * noise3(seed + 7, x / 0.8, y / 0.8, z / 0.8);
   };
   let veinNow = -1;
   const stone = STONES[rock.host],
@@ -832,9 +821,9 @@ export function buildRock(rock: RockVolume): RockSkin {
     { positions, normals } = net,
     count = positions.length / 3,
     colors = new Float32Array(count * 4),
-    skin = new Float32Array(count * 3),
+    skin = new Float32Array(count * 4),
     vein = new Float32Array(count * 4),
-    veinSkin = new Float32Array(count * 3),
+    veinSkin = new Float32Array(count * 4),
     p: Paint = { r: 0, g: 0, b: 0, glow: 0, metal: 0, rough: 1 };
   for (let i = 0; i < count; i++) {
     const [x, y, z] = [
@@ -857,8 +846,8 @@ export function buildRock(rock: RockVolume): RockSkin {
       const { ore } = veins[veinNow]!;
       vein.set([...ore.colour, away], 4 * i);
       veinSkin.set(
-        [ore.metal, ore.rough, ore.glow * (fresh ? 1.2 : 0.8)],
-        3 * i,
+        [ore.metal, ore.rough, ore.glow * (fresh ? 1.2 : 0.8), ore.out],
+        4 * i,
       );
     } else vein[4 * i + 3] = away;
     // How open a place is, and how sharp its edge: the shadows of the shape itself.
@@ -886,7 +875,7 @@ export function buildRock(rock: RockVolume): RockSkin {
       p.glow = Math.max(p.glow, 4.5 * spot);
     }
     colors.set([p.r, p.g, p.b, p.glow], 4 * i);
-    skin.set([p.metal, p.rough, 1], 3 * i);
+    skin.set([p.metal, p.rough, strands, aslant], 4 * i);
   }
   cutAt = undefined;
   return { ...net, colors, skin, vein, veinSkin };
