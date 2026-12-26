@@ -1,6 +1,8 @@
 /** Building a production line in a room of a ship (#699): the pieces, what the
  * plan costs, and why it cannot be built. The room itself is the drawing board,
  * so both panels keep to the edges. It shows what it is given. */
+import { drawGlassMedia } from "./glass-media";
+import { requestImage } from "./service-window";
 import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon, type KitIcon } from "./kit/display/icon";
@@ -13,6 +15,11 @@ import { palette, type CanvasUI } from "./toolkit";
 
 export interface BuildTool {
   readonly id: string;
+  readonly group?: string;
+  readonly family?: string;
+  readonly picture?: string;
+  readonly detail?: string;
+  readonly hint?: string;
   readonly name: string;
   /** Its name where there is little room. */
   readonly short?: string;
@@ -77,23 +84,29 @@ const PAD_LAYING: typeof HINTS = [
 
 /** Where the panels go. On a small screen the pieces lie above the plan. The last
  * place of `list` is for the level. */
-export function buildLineLayout(view: Rect, tools: number) {
+export function buildLineLayout(
+  view: Rect,
+  tools: number,
+  grouped = false,
+  machines = false,
+) {
+  const extra = (grouped ? 42 : 0) + (machines ? 78 : 0);
   const edge = view.w < 600 ? 8 : 16;
-  const places = tools + 1;
-  const singlePitch = Math.min(58, Math.floor((view.h - 360) / places));
-  const cols = view.w >= 900 && singlePitch < 44 ? 2 : 1;
+  const places = tools + (machines ? 0 : 1);
+  const singlePitch = Math.min(58, Math.floor((view.h - 360 - extra) / places));
+  const cols = view.w >= 900 && (grouped || singlePitch < 44) ? 2 : 1;
   const wideRows = Math.ceil(places / cols);
-  const pitch = Math.min(58, Math.floor((view.h - 360) / wideRows));
+  const pitch = Math.min(58, Math.floor((view.h - 360 - extra) / wideRows));
   const wide = view.w >= 900 && pitch >= 44;
   const barW = Math.min(wide ? 700 : 720, view.w - 2 * edge);
   const stacked = barW < 560;
   // Names need room for a word: as many rows as that takes, up to half the screen.
   const most = Math.floor((view.h / 2 - (stacked ? 158 : 78)) / 46);
   const rows = Math.max(
-    1,
+    Math.ceil(places / Math.max(1, Math.floor((barW - 14) / 46))),
     Math.min(most, Math.ceil(places / Math.floor((barW - 14) / 84))),
   );
-  const barH = wide ? 106 : (stacked ? 158 : 78) + 46 * rows;
+  const barH = wide ? 106 : (stacked ? 158 : 78) + 46 * rows + extra;
   const bar = {
     x: view.x + view.w - edge - barW,
     y: view.y + view.h - edge - barH,
@@ -107,13 +120,13 @@ export function buildLineLayout(view: Rect, tools: number) {
       x: view.x + view.w - edge - w,
       y: view.y + 30,
       w,
-      h: 58 + 22 + pitch * wideRows + 118,
+      h: 58 + 22 + pitch * wideRows + 118 + extra,
     };
     const gap = 8;
     const colW = (w - 28 - (cols - 1) * gap) / cols;
     const list = Array.from({ length: places }, (_, i) => ({
       x: panel.x + 14 + (i % cols) * (colW + gap),
-      y: panel.y + 80 + pitch * Math.floor(i / cols),
+      y: panel.y + 80 + extra + pitch * Math.floor(i / cols),
       w: colW,
       h: pitch - 6,
     }));
@@ -130,7 +143,7 @@ export function buildLineLayout(view: Rect, tools: number) {
     };
     return { wide, stacked, panel, bar, list, buttons, text };
   }
-  const row = { x: bar.x + 10, y: bar.y + 10, w: bar.w - 20, h: 40 };
+  const row = { x: bar.x + 10, y: bar.y + 10 + extra, w: bar.w - 20, h: 40 };
   const across = Math.ceil(places / rows);
   const list = Array.from({ length: rows }, (_, i) =>
     flex({ ...row, y: row.y + 46 * i }, Array(across).fill(1), 6),
@@ -151,7 +164,7 @@ export function buildLineLayout(view: Rect, tools: number) {
   );
   const text = {
     x: row.x,
-    y: bar.y + 14 + 46 * rows,
+    y: bar.y + 14 + extra + 46 * rows,
     w: stacked ? row.w : row.w - 342,
     h: stacked ? 86 : 60,
   };
@@ -165,10 +178,17 @@ export function drawBuildLine(
   view: Rect,
 ) {
   const state = read();
-  const { tools, pending } = state;
+  const { pending } = state;
+  const tool = state.tools.find((t) => t.id === state.selected);
+  const groups = [...new Set(state.tools.map((t) => t.group))];
+  const grouped = groups.length > 1;
+  const tools = state.tools.filter((t) => t.group === tool?.group);
+  const machines = !!tool?.group;
   const { wide, stacked, panel, bar, list, buttons, text } = buildLineLayout(
     view,
     tools.length,
+    grouped,
+    machines,
   );
   if (panel) {
     ui.windowFrame("build-line", "Build a line", panel, true, () => {}, close, {
@@ -178,7 +198,7 @@ export function drawBuildLine(
     drawPanelTitle(
       ui,
       { x: panel.x + 16, y: panel.y + 57, w: panel.w - 32, h: 0 },
-      "Pieces",
+      machines ? "Machines" : "Pieces",
     );
     let y = list.at(-1)!.y + list.at(-1)!.h + 10;
     for (const [text, most, color] of [
@@ -194,6 +214,68 @@ export function drawBuildLine(
     }
   }
   drawPlate(ui, bar, { opacity: 0.94 });
+  const picture = (source: string | undefined, rect: Rect) => {
+    if (!source) return false;
+    const image = requestImage(ui, source);
+    if (!image.complete || !image.naturalWidth) return false;
+    drawGlassMedia(ui, rect, { image });
+    return true;
+  };
+  if (grouped) {
+    const frame = panel ?? bar;
+    const pad = panel ? 14 : 10;
+    const row = {
+      x: frame.x + pad,
+      y: frame.y + (panel ? 80 : 10),
+      w: frame.w - pad * 2,
+      h: 36,
+    };
+    const tabs = flex(
+      row,
+      groups.map(() => 1),
+      4,
+    );
+    groups.forEach((group, i) => {
+      const choices = state.tools.filter((t) => t.group === group);
+      const choice =
+        choices.find((t) => t.family === tool?.family) ?? choices[0]!;
+      const name = group ?? "Line";
+      const label = tabs[i]!.w < 66 && group === "Medium" ? "Med." : name;
+      drawButton(
+        ui,
+        "build-group-" + name,
+        label,
+        tabs[i]!,
+        () => {
+          const now = read();
+          if (!now.pending && group !== tool?.group) now.choose(choice.id);
+        },
+        {
+          variant: "secondary",
+          selected: tool?.group === group,
+          disabled: pending,
+          description: name,
+        },
+      );
+    });
+    if (tool?.group) {
+      const y = row.y + 42;
+      picture(tool.picture, { x: row.x, y, w: 56, h: 56 });
+      const width = row.w - 62;
+      const lines = [tool.name, tool.detail, tool.text, tool.hint];
+      lines.forEach((line, i) => {
+        if (line)
+          drawText(ui, line, i === 3 ? row.x : row.x + 62, y + i * 18 + 2, {
+            size: i === 0 ? 14 : 13,
+            least: 10,
+            width: i === 3 ? row.w : width,
+            name: i === 0,
+            color:
+              i === 0 ? palette.text : i === 1 ? palette.blue : palette.muted,
+          });
+      });
+    }
+  }
   const { level } = state;
   const entries = [
     ...tools.map((tool) => ({
@@ -202,75 +284,108 @@ export function drawBuildLine(
       selected: tool.id === state.selected,
       press: (now: BuildLineState) => now.choose(tool.id),
     })),
-    {
-      ...level,
-      icon: "layers" as const,
-      button: "build-level",
-      selected: false,
-      press: (now: BuildLineState) => now.level.next(),
-    },
+    ...(machines
+      ? []
+      : [
+          {
+            ...level,
+            picture: undefined,
+            detail: undefined,
+            hint: undefined,
+            icon: "layers" as const,
+            button: "build-level",
+            selected: false,
+            press: (now: BuildLineState) => now.level.next(),
+          },
+        ]),
   ];
-  entries.forEach(({ button, name, short, text, icon, selected, press }, i) => {
-    const r = list[i]!;
-    const run = () => {
-      const now = read();
-      if (!now.pending) press(now);
-    };
-    ui.button(button, name, r, run, {
-      variant: "secondary",
-      selected,
-      disabled: pending,
-      description: `${name}. ${text}`,
-      content: ({ offset }) => {
-        const y = r.y + offset;
-        const color = selected ? palette.text : palette.muted;
-        if (!wide) {
-          const withIcon = r.w >= 96;
-          if (withIcon)
+  entries.forEach(
+    (
+      {
+        button,
+        name,
+        short,
+        text,
+        icon,
+        selected,
+        press,
+        picture: src,
+        detail,
+        hint,
+      },
+      i,
+    ) => {
+      const r = list[i]!;
+      const run = () => {
+        const now = read();
+        if (!now.pending) press(now);
+      };
+      ui.button(button, name, r, run, {
+        variant: "secondary",
+        selected,
+        disabled: pending,
+        description: [name, text, detail, hint].filter(Boolean).join(". "),
+        content: ({ offset }) => {
+          const y = r.y + offset;
+          const color = selected ? palette.text : palette.muted;
+          if (!wide) {
+            if (
+              src &&
+              r.w < 100 &&
+              picture(src, { x: r.x + (r.w - 36) / 2, y: y + 2, w: 36, h: 36 })
+            )
+              return;
+            const withIcon = r.w >= 96;
+            if (
+              withIcon &&
+              !picture(src, { x: r.x + 3, y: y + 5, w: 30, h: 30 })
+            )
+              drawIcon(
+                ui,
+                { x: r.x + 9, y: y + r.h / 2 - 9, w: 18, h: 18 },
+                icon,
+                { color },
+              );
+            const w = r.w - (withIcon ? 39 : 10);
+            const { lines, size } = nameLines(ui, short ?? name, w, 2, 13);
+            lines.forEach((line, i) =>
+              drawText(
+                ui,
+                line,
+                r.x + (withIcon ? 33 : 5),
+                y + r.h / 2 - 8 + (i - (lines.length - 1) / 2) * 14,
+                { size, width: w },
+              ),
+            );
+            return;
+          }
+          const middle = y + r.h / 2;
+          const compact = r.w < 210;
+          const iconSize = compact ? 20 : 26;
+          const iconX = r.x + (compact ? 9 : 13);
+          const textX = r.x + (compact ? 36 : 54);
+          if (!picture(src, { x: r.x + 3, y: middle - 16, w: 32, h: 32 }))
             drawIcon(
               ui,
-              { x: r.x + 9, y: y + r.h / 2 - 9, w: 18, h: 18 },
+              { x: iconX, y: middle - iconSize / 2, w: iconSize, h: iconSize },
               icon,
               { color },
             );
-          const w = r.w - (withIcon ? 39 : 10);
-          const { lines, size } = nameLines(ui, short ?? name, w, 2, 13);
-          lines.forEach((line, i) =>
-            drawText(
-              ui,
-              line,
-              r.x + (withIcon ? 33 : 5),
-              y + r.h / 2 - 8 + (i - (lines.length - 1) / 2) * 14,
-              { size, width: w },
-            ),
-          );
-          return;
-        }
-        const middle = y + r.h / 2;
-        const compact = r.w < 210;
-        const iconSize = compact ? 20 : 26;
-        const iconX = r.x + (compact ? 9 : 13);
-        const textX = r.x + (compact ? 36 : 54);
-        drawIcon(
-          ui,
-          { x: iconX, y: middle - iconSize / 2, w: iconSize, h: iconSize },
-          icon,
-          { color },
-        );
-        drawText(ui, compact ? (short ?? name) : name, textX, middle - 16, {
-          name: true,
-          size: compact ? 14 : 16,
-          least: 11,
-          width: r.x + r.w - textX - 8,
-        });
-        drawText(ui, text, textX, middle + 3, {
-          size: compact ? 11 : 13,
-          color: palette.muted,
-          width: r.x + r.w - textX - 8,
-        });
-      },
-    });
-  });
+          drawText(ui, compact ? (short ?? name) : name, textX, middle - 16, {
+            name: true,
+            size: compact ? 14 : 16,
+            least: 11,
+            width: r.x + r.w - textX - 8,
+          });
+          drawText(ui, text, textX, middle + 3, {
+            size: compact ? 11 : 13,
+            color: palette.muted,
+            width: r.x + r.w - textX - 8,
+          });
+        },
+      });
+    },
+  );
 
   const problem = state.tone === "problem";
   const color = problem
@@ -303,7 +418,6 @@ export function drawBuildLine(
       }),
     );
   // Without the list of prices beside it, the bar says what the chosen piece costs.
-  const tool = tools.find(({ id }) => id === state.selected);
   const cost = tool && `${tool.name}: ${tool.text}`;
   const { note } = state;
   if (one || !two.clipped)
