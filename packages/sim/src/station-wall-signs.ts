@@ -56,9 +56,9 @@ const VIEW_RISE = Math.SQRT1_2;
 const SCREENS: Readonly<
   Record<string, readonly [halfWidth: number, halfDepth: number, top: number]>
 > = {
-  "chart.orbit": [2, 0.12, 3.17],
-  "screen.wall.4": [2, 0.12, 3.17],
-  "screen.wall.2": [1.2, 0.12, 2.77],
+  "chart.orbit": [2, 0.17, 3.17],
+  "screen.wall.4": [2, 0.17, 3.17],
+  "screen.wall.2": [1.2, 0.17, 2.77],
 };
 /** Clear wall kept beside doors for their headers and lamps. */
 const DOOR_SIDE_M = 1.4;
