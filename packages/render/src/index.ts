@@ -3481,6 +3481,7 @@ async function buildWorld(
               },
             )
           : undefined,
+        !!eva,
       )
     ) {
       fastSnapshot?.invalidate();

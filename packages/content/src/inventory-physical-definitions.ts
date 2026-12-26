@@ -1802,6 +1802,7 @@ export const INVENTORY_PHYSICAL_DEFINITIONS: readonly FlightPhysicalDefinition[]
       greens: 1,
       "med-gel": 1,
       "liquid-oxygen": 1,
+      "liquid-hydrogen": 1,
       "quantum-canister": 25,
       "part.warp-drive.lg": 6500,
       "part.quantum-tank.md": 450,

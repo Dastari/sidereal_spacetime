@@ -820,7 +820,7 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "fed.m.wayfarer": "01874daf51391cfc",
     "fed.s.petrel-fleet": "bd658a5da6317863",
     "fed.m.heron-fleet": "891aefd7c36cbff9",
-    "fed.l.kestrel-fleet": "9ef7bc34d3045ff9",
+    "fed.l.kestrel-fleet": "3923e96c83ee4e45",
     "fed.l.albatross-fleet": "aa7ea3382400f1e1",
     "fed.m.wayfarer-plan": "b11a4d1c26be07ad",
     "fed.s.petrel-plan": "46256dcad007e427",

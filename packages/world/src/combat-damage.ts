@@ -65,7 +65,7 @@ import {
   hasTalent,
   stopDose,
 } from "./ability-state";
-import { standsAgain } from "./last-stand";
+import { justStood, standsAgain } from "./last-stand";
 import { forgetNumb, keepsForLater } from "./numb";
 import { noteFoes } from "./placed-gear";
 import { settleShipLoss } from "./ship-lost";
@@ -231,6 +231,10 @@ export function damageCharacter(
     cause === undefined &&
     !!ctx.db.evaBody?.characterId.find(characterId);
   const bypassArmor = options?.bypassArmor ?? implicitEvaImpactBypass;
+  // Bad air is not a hit.
+  const hit = !bypassArmor || !!cause?.actorId;
+  if (hit && damage > 0 && justStood(ctx.db, characterId, now))
+    return NO_DAMAGE;
   const mitigation =
     !bypassArmor && damage > 0
       ? bracedUntil(ctx.db, characterId, now) ||
@@ -292,8 +296,7 @@ export function damageCharacter(
   const struck = hitCharacter(baseVitals, effectiveDamage, now),
     result = standsAgain(ctx, characterId, struck, {
       now,
-      // Bad air is not a hit.
-      hit: !bypassArmor || !!cause?.actorId,
+      hit,
     });
   const next = {
     characterId,

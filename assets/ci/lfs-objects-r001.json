@@ -33712,6 +33712,26 @@
       ]
     },
     {
+      "path": "assets/ci/liquid-hydrogen-r001-lfs.tar.xz",
+      "bytes": 26212,
+      "sha256": "b5b223ce8435c7381e52bcd45d9c3b36b84bf28f754100f70d34cc2ad01f2213",
+      "status": "provisional, not owner-approved; CI-only runtime fixtures",
+      "objects": [
+        {
+          "sha256": "666db4dd5e3c5698c9bdc09f5132a391a8ea99bf25e7bf68d157f9d189ea2465",
+          "bytes": 170680
+        },
+        {
+          "sha256": "750af745793722797b02ec003a5d8055bd384ebe7c6ff74b3157df9969530c66",
+          "bytes": 55180
+        },
+        {
+          "sha256": "ad778f42007e3cd808dc19953830d61c99f428e22588d7acb6cae3ec57650631",
+          "bytes": 3409
+        }
+      ]
+    },
+    {
       "path": "assets/ci/machine-kit-r004-lfs.tar.xz",
       "bytes": 296524,
       "sha256": "9cf679923a118d15d9a98b1f9333a976b0c89791d740dd4916133a6e20d2a7ce",
@@ -33907,6 +33927,37 @@
         {
           "sha256": "ff4749e30ed82dc167f5745735c9a1dcfe363f22e0b5aced50129721e5097960",
           "bytes": 105647
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/recorded-ship-r008-lfs.tar.xz",
+      "sha256": "56945d20cbe2bddfa3b732d8af166346b9ccabe07027209f29c1dcfde020cfdb",
+      "bytes": 895788,
+      "objects": [
+        {
+          "sha256": "121adcdb1fbec8c52b1e316fce922f93274d3f96169b9a8f710acbca22596594",
+          "bytes": 140788
+        },
+        {
+          "sha256": "3742a2ca0c3814133a2b99674a1bd5b5d9d9cc03dcbf2377809a3e9574684d26",
+          "bytes": 194132
+        },
+        {
+          "sha256": "40f4d344ff6608141ba15621424ff5739377eb245b29c4c56c24ab102f79f50e",
+          "bytes": 163739
+        },
+        {
+          "sha256": "8c23045654f61c5f687fee3f245db2d0153d97f9774fd11f1d611ee6dd627a8a",
+          "bytes": 136532
+        },
+        {
+          "sha256": "aa592bc77e7287de986d342980defadbb7aa1792f02be7ca1324fb4da80d0b53",
+          "bytes": 184532
+        },
+        {
+          "sha256": "f907ed10e19594075c605b3185c47ed1b3a689fe4915d93f7f234c4765a9418f",
+          "bytes": 102092
         }
       ]
     },
