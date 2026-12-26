@@ -1,0 +1,392 @@
+{
+  "sha256": "efcda4c8b74ec3cc7737559db5ff7e8b91e2b188ffedd866c5795e1fad1925f7",
+  "bytes": 1087847,
+  "pieces": [
+    {
+      "id": "module.laser-cannon.t2.lg",
+      "sha256": "27d6227af101cefcafdfd0208ed89cbe502ee63a497c23b3947e465fde24796b",
+      "bytes": 168316,
+      "triangles": 2896
+    },
+    {
+      "id": "far.module.laser-cannon.t2.lg",
+      "sha256": "26ca65246d9136176c9dcbbab01911eea2b71f9b9ce4461c76282e43ed899cdd",
+      "bytes": 104008,
+      "triangles": 1712
+    },
+    {
+      "id": "module.laser-cannon.t2.md",
+      "sha256": "7070a72c8f87ac3a896367418bffe319058d4e6d404ad8451fd4c3593161936e",
+      "bytes": 130768,
+      "triangles": 2204
+    },
+    {
+      "id": "far.module.laser-cannon.t2.md",
+      "sha256": "7b0f895c1d6612d8c23255433b4c0d41eb29b418276924a1027b85cb1120bdca",
+      "bytes": 86584,
+      "triangles": 1382
+    },
+    {
+      "id": "module.laser-cannon.t2.sm",
+      "sha256": "be51ac92a0c5ecd1f2e8791f5f2070e5405d5949643eea00d2d972ec0ad8517c",
+      "bytes": 77520,
+      "triangles": 1208
+    },
+    {
+      "id": "far.module.laser-cannon.t2.sm",
+      "sha256": "557d3f8d8a100f19a5ba44471de3d1a68607eecb08d54be9eba8e2fbe6787ce5",
+      "bytes": 64144,
+      "triangles": 902
+    },
+    {
+      "id": "module.laser-cannon.t3.lg",
+      "sha256": "aea35c8412b96888845b5bcc9febe90fe3cb797ad005c6b0697c431ab7a63567",
+      "bytes": 147828,
+      "triangles": 2484
+    },
+    {
+      "id": "far.module.laser-cannon.t3.lg",
+      "sha256": "debb494d550fcf6d0b11cb99b1ee277856d3d6abb94d7a724c369f0061e09941",
+      "bytes": 96316,
+      "triangles": 1518
+    },
+    {
+      "id": "module.laser-cannon.t3.md",
+      "sha256": "c65097b15c0b8e90d79658110d17634ac9bc53f518027a1ece8d34015720018a",
+      "bytes": 136068,
+      "triangles": 2230
+    },
+    {
+      "id": "far.module.laser-cannon.t3.md",
+      "sha256": "b6538ac94bf1d1c10263e0ebcc74bce33ef95fc064fd80d823b3140f716ac38e",
+      "bytes": 86292,
+      "triangles": 1328
+    },
+    {
+      "id": "module.laser-cannon.t3.sm",
+      "sha256": "c6f95982aec8cde737fb466b41748dfa416d186e6f25937c5ab8480e22a03b5f",
+      "bytes": 81264,
+      "triangles": 1232
+    },
+    {
+      "id": "far.module.laser-cannon.t3.sm",
+      "sha256": "1fbe8b877753f0f4417bea9558b86183e3077b95b839cd9b6d444a4e8f84a6d8",
+      "bytes": 64760,
+      "triangles": 882
+    },
+    {
+      "id": "module.laser-cannon.t4.lg",
+      "sha256": "b093b1be031e5ca084f67359043095b4c0f0dfaba832e2ccacc88cc1b1a05026",
+      "bytes": 189424,
+      "triangles": 3328
+    },
+    {
+      "id": "far.module.laser-cannon.t4.lg",
+      "sha256": "3565388ea1a90984da57ab50b89f75de1e2307241a2eb1df17bae668453f463c",
+      "bytes": 134360,
+      "triangles": 2290
+    },
+    {
+      "id": "module.laser-cannon.t4.md",
+      "sha256": "fcf647a854c245fc1a5a27217db24beb6d8ac29af7d1b8410039a90c47367eb0",
+      "bytes": 119160,
+      "triangles": 1998
+    },
+    {
+      "id": "far.module.laser-cannon.t4.md",
+      "sha256": "719195fd305c32a94cda0b6a5572271309efc08d62cfefe39172401f952aa35c",
+      "bytes": 102992,
+      "triangles": 1672
+    },
+    {
+      "id": "module.laser-cannon.t4.sm",
+      "sha256": "9858628b00a9fc647772a77f53343e17e14de8b9ea8334a2dce6e5aae1f28aa0",
+      "bytes": 82848,
+      "triangles": 1252
+    },
+    {
+      "id": "far.module.laser-cannon.t4.sm",
+      "sha256": "b8ccb1ebba0a11854c5dfea792e95f8ede7b90b69e061dc13fd35a474c9dcd81",
+      "bytes": 68992,
+      "triangles": 980
+    },
+    {
+      "id": "module.laser-cannon.t5.lg",
+      "sha256": "b662c5c15a7066bf7f50840f40d31349af837bdef7facb795a50107e0dcbbf44",
+      "bytes": 200396,
+      "triangles": 3552
+    },
+    {
+      "id": "far.module.laser-cannon.t5.lg",
+      "sha256": "2bfc78c36bb4a3ab72f0878360fc07398d36dbd298702c0037e91d77f6ff5eb8",
+      "bytes": 139700,
+      "triangles": 2490
+    },
+    {
+      "id": "module.laser-cannon.t5.md",
+      "sha256": "2603ded04aa5016f81f76715f8a3289ed101afc93e5e2d5a0701616aeda654bc",
+      "bytes": 121608,
+      "triangles": 2132
+    },
+    {
+      "id": "far.module.laser-cannon.t5.md",
+      "sha256": "ec2a2b803992f2ea88e8b2cc60524e7d74661862831c871a254c056da721fc3b",
+      "bytes": 107796,
+      "triangles": 1806
+    },
+    {
+      "id": "module.laser-cannon.t5.sm",
+      "sha256": "a1e268fcb8cbc92c2106b6616cf2be0d6000044e9723ee747eb7dab4ebcaa1a6",
+      "bytes": 83136,
+      "triangles": 1278
+    },
+    {
+      "id": "far.module.laser-cannon.t5.sm",
+      "sha256": "f8de8f301c00579841b11ed1d89d2e789e64a2c6b0967e836512bfc9d332f9a9",
+      "bytes": 74572,
+      "triangles": 1060
+    },
+    {
+      "id": "module.missile-pod.t2.lg",
+      "sha256": "f3cb7428f7e00798b5e9bada1caafb08daa55f23298e063e8ad95f10145cd9b2",
+      "bytes": 151848,
+      "triangles": 2909
+    },
+    {
+      "id": "far.module.missile-pod.t2.lg",
+      "sha256": "cfbb35b5a5294b95e8c71ce96339358cc67d173a8e227510599ee86e3b4be115",
+      "bytes": 148800,
+      "triangles": 2837
+    },
+    {
+      "id": "module.missile-pod.t2.md",
+      "sha256": "1563f7fb2fd0131d56e5be9f55534b6561ee3da4860fa3f5ea97f542bef45ee3",
+      "bytes": 107616,
+      "triangles": 2008
+    },
+    {
+      "id": "far.module.missile-pod.t2.md",
+      "sha256": "f6df5e49fb3685e1f379cc69f57f0676b7dbc2373854eb886538aeeaed2134d5",
+      "bytes": 98040,
+      "triangles": 1804
+    },
+    {
+      "id": "module.missile-pod.t2.sm",
+      "sha256": "b412488f14d6cc6125bc4e518c2d6acd0507c9ebd077f9709953d579d6ea7c3b",
+      "bytes": 66984,
+      "triangles": 1116
+    },
+    {
+      "id": "far.module.missile-pod.t2.sm",
+      "sha256": "908bf63705eca0ade9619a256d9c23bd5a5b27aeece63f7caea5844970b3be75",
+      "bytes": 51688,
+      "triangles": 768
+    },
+    {
+      "id": "module.missile-pod.t3.lg",
+      "sha256": "5b28f552478d3f772b69081a502b9621eabce3c15d8ac5764e635808b69cd422",
+      "bytes": 150212,
+      "triangles": 2905
+    },
+    {
+      "id": "far.module.missile-pod.t3.lg",
+      "sha256": "04acfb28445d7f5f9de6e7c5b74b4fa61d9d7874ad77e5c5f67c12fc8f535d8f",
+      "bytes": 148004,
+      "triangles": 2837
+    },
+    {
+      "id": "module.missile-pod.t3.md",
+      "sha256": "d6ce960b4441e16f7d5696b282da612f4cd8075bb3fc6ac9357c7277da9f22ad",
+      "bytes": 111748,
+      "triangles": 2104
+    },
+    {
+      "id": "far.module.missile-pod.t3.md",
+      "sha256": "a04d933049137ab1b7f9a677fc47017274b144f7f6fa1b73f4aa634aeb631773",
+      "bytes": 105212,
+      "triangles": 1936
+    },
+    {
+      "id": "module.missile-pod.t3.sm",
+      "sha256": "f699cfc584c52bd48272080607732f75f61fd2147073f4c05eb1ef8de43cefa4",
+      "bytes": 72868,
+      "triangles": 1224
+    },
+    {
+      "id": "far.module.missile-pod.t3.sm",
+      "sha256": "1c343d0b7bbbf1a2b050752d094a557dd65f0c6c571af07fe94acb0c209717a7",
+      "bytes": 57256,
+      "triangles": 856
+    },
+    {
+      "id": "module.missile-pod.t4.lg",
+      "sha256": "9946dc93f1b833ee4ddcb016b89e3c679cad4a3cc3ac3ddcc4ad029a9e69729b",
+      "bytes": 151104,
+      "triangles": 2877
+    },
+    {
+      "id": "far.module.missile-pod.t4.lg",
+      "sha256": "21c6658182272b4d0dd8bd7af702f703d3ba2da154add6cdec6f1400137ce707",
+      "bytes": 147380,
+      "triangles": 2797
+    },
+    {
+      "id": "module.missile-pod.t4.md",
+      "sha256": "7f91ff3636e54d7dc04bb109288d111c942021e095832a77555cb051ef8334ce",
+      "bytes": 113524,
+      "triangles": 2138
+    },
+    {
+      "id": "far.module.missile-pod.t4.md",
+      "sha256": "b846290cd497af7dffaaba90ba356547d548a44e3d9e96d88673050b617f4ae6",
+      "bytes": 102308,
+      "triangles": 1886
+    },
+    {
+      "id": "module.missile-pod.t4.sm",
+      "sha256": "844cef25768d54176f0dfef289716fa90404ecc6502a06548b1aba6942e36884",
+      "bytes": 68228,
+      "triangles": 1118
+    },
+    {
+      "id": "far.module.missile-pod.t4.sm",
+      "sha256": "ed8026aaf5ad79d1823599d6c3bc477e2e3c1914bb747fa9dbe7eff462719d87",
+      "bytes": 54476,
+      "triangles": 814
+    },
+    {
+      "id": "module.missile-pod.t5.lg",
+      "sha256": "799ed43be3d9486028fba5a5139bef29343fbcc99ad6049bd0be0253a2ddae1d",
+      "bytes": 161120,
+      "triangles": 3072
+    },
+    {
+      "id": "far.module.missile-pod.t5.lg",
+      "sha256": "5fb509b6e9db013edad5836fdb009c3085eef8d90ba310aeea4f23239dc55318",
+      "bytes": 160924,
+      "triangles": 3068
+    },
+    {
+      "id": "module.missile-pod.t5.md",
+      "sha256": "f5d396bb057f6404879bd667396a16a14a5068fc1757b6b8ed8e0f5df17295be",
+      "bytes": 115676,
+      "triangles": 2178
+    },
+    {
+      "id": "far.module.missile-pod.t5.md",
+      "sha256": "8c4107beb8d4663909ecc07bb9aef4a2e1666193469e6862c502a561578c2dcc",
+      "bytes": 111920,
+      "triangles": 2084
+    },
+    {
+      "id": "module.missile-pod.t5.sm",
+      "sha256": "d90ffc6f015797c65f6eceb9e66c41096dd34713860c2ad70da22f163fea2334",
+      "bytes": 67536,
+      "triangles": 1092
+    },
+    {
+      "id": "far.module.missile-pod.t5.sm",
+      "sha256": "529150f9e3bb8dc77f972d62a7e3e7298cbcc5c51c591041546dc4a7f5fb3e5d",
+      "bytes": 61060,
+      "triangles": 934
+    }
+  ],
+  "parts": {
+    "laser-cannon.t2.lg": {
+      "sha256": "c653922976771b1ad5e9243c09167fdb7f35a65adb141bfd9fc90f82d0257768",
+      "model": "27d6227af101cefcafdfd0208ed89cbe502ee63a497c23b3947e465fde24796b"
+    },
+    "laser-cannon.t2.md": {
+      "sha256": "707059d1274a9d883c946c860c2e4e85966b8434c584b57d7c7aec1dabf8ec09",
+      "model": "7070a72c8f87ac3a896367418bffe319058d4e6d404ad8451fd4c3593161936e"
+    },
+    "laser-cannon.t2.sm": {
+      "sha256": "ebf0464f5e6c01346971bf83e9b94bc26876de8114dae7c805c1ac2bc4d25fa3",
+      "model": "be51ac92a0c5ecd1f2e8791f5f2070e5405d5949643eea00d2d972ec0ad8517c"
+    },
+    "laser-cannon.t3.lg": {
+      "sha256": "61dfa7280554104075f25e9ec065c68489da44f0dd456f40a17b219fc065dc6b",
+      "model": "aea35c8412b96888845b5bcc9febe90fe3cb797ad005c6b0697c431ab7a63567"
+    },
+    "laser-cannon.t3.md": {
+      "sha256": "721eae25dc64ba2cde814a1739ac5753a24825ff4734718f4932d3f0a80a3686",
+      "model": "c65097b15c0b8e90d79658110d17634ac9bc53f518027a1ece8d34015720018a"
+    },
+    "laser-cannon.t3.sm": {
+      "sha256": "a3c93441e06d61e2c66d82cebf1a53f1f5677a462bd7bdfa1a6aa71ef7382de8",
+      "model": "c6f95982aec8cde737fb466b41748dfa416d186e6f25937c5ab8480e22a03b5f"
+    },
+    "laser-cannon.t4.lg": {
+      "sha256": "a6132705f022faa63ba3878986b3f8dd218a4495ad3472dd949478c3f6b11088",
+      "model": "b093b1be031e5ca084f67359043095b4c0f0dfaba832e2ccacc88cc1b1a05026"
+    },
+    "laser-cannon.t4.md": {
+      "sha256": "ae7111c5662a993865c07eb9050bfc0c247c739acfe9bbeabbfb536f5d03cdbf",
+      "model": "fcf647a854c245fc1a5a27217db24beb6d8ac29af7d1b8410039a90c47367eb0"
+    },
+    "laser-cannon.t4.sm": {
+      "sha256": "8f92852c20397a86120580432485fb12e19bd6d3b2c0aeb6e8c6f987f5e099de",
+      "model": "9858628b00a9fc647772a77f53343e17e14de8b9ea8334a2dce6e5aae1f28aa0"
+    },
+    "laser-cannon.t5.lg": {
+      "sha256": "c32fcaf0c94d576481bc23eed6adecbc0609fc70bb4578fdc8b2c7c558917e38",
+      "model": "b662c5c15a7066bf7f50840f40d31349af837bdef7facb795a50107e0dcbbf44"
+    },
+    "laser-cannon.t5.md": {
+      "sha256": "4396c6bba1519296238fc9cb127e491652dbcf7dfa891059bac047c37c925637",
+      "model": "2603ded04aa5016f81f76715f8a3289ed101afc93e5e2d5a0701616aeda654bc"
+    },
+    "laser-cannon.t5.sm": {
+      "sha256": "977ccd348affb29d16fd55b1b3b4f963bd3e96511fca899961ea920ee6624826",
+      "model": "a1e268fcb8cbc92c2106b6616cf2be0d6000044e9723ee747eb7dab4ebcaa1a6"
+    },
+    "missile-pod.t2.lg": {
+      "sha256": "0f77381ad49629bb01368e6fb9f9b7d2daeffdff63cdccf9eb70d863d67b3cc7",
+      "model": "f3cb7428f7e00798b5e9bada1caafb08daa55f23298e063e8ad95f10145cd9b2"
+    },
+    "missile-pod.t2.md": {
+      "sha256": "f86ba804377992059f8c6a939c204cc85a63e71ac0a71875b6708caf13b798bb",
+      "model": "1563f7fb2fd0131d56e5be9f55534b6561ee3da4860fa3f5ea97f542bef45ee3"
+    },
+    "missile-pod.t2.sm": {
+      "sha256": "1ff13c164790b96aebef007b20075d24b00ee65d48da84c2a6b7d74a0f282b0c",
+      "model": "b412488f14d6cc6125bc4e518c2d6acd0507c9ebd077f9709953d579d6ea7c3b"
+    },
+    "missile-pod.t3.lg": {
+      "sha256": "a9382fa69a19b4a20d5d8d03874053025aec7bd7cfad29cd7987d77aaf9ce187",
+      "model": "5b28f552478d3f772b69081a502b9621eabce3c15d8ac5764e635808b69cd422"
+    },
+    "missile-pod.t3.md": {
+      "sha256": "5b0eb0754a62fee7de2fd350e57fe686e4f2dd810b4b48582786ad9d38023c81",
+      "model": "d6ce960b4441e16f7d5696b282da612f4cd8075bb3fc6ac9357c7277da9f22ad"
+    },
+    "missile-pod.t3.sm": {
+      "sha256": "a6caf15f5efa16171afc45f1ebaaf7f5fd86e4f4a8106d20b58538cf29d40cbb",
+      "model": "f699cfc584c52bd48272080607732f75f61fd2147073f4c05eb1ef8de43cefa4"
+    },
+    "missile-pod.t4.lg": {
+      "sha256": "0fcbaaf2b1930102291b6887ca27e57d59c821f75f3ddd4bd2c70cbdc0d02b26",
+      "model": "9946dc93f1b833ee4ddcb016b89e3c679cad4a3cc3ac3ddcc4ad029a9e69729b"
+    },
+    "missile-pod.t4.md": {
+      "sha256": "6f1f52d2609a914da240b4ea00d58afdbf5d16235da0f82d5d05245fdf320cb5",
+      "model": "7f91ff3636e54d7dc04bb109288d111c942021e095832a77555cb051ef8334ce"
+    },
+    "missile-pod.t4.sm": {
+      "sha256": "76cfa12413a435746f5ae8943156b0d25c7f09814eb3f6b8e3f5533506ff5e18",
+      "model": "844cef25768d54176f0dfef289716fa90404ecc6502a06548b1aba6942e36884"
+    },
+    "missile-pod.t5.lg": {
+      "sha256": "3ef88bef0a1fe41e86725aebaf226168fdf78de70f2e0e4b484824e9c316ff32",
+      "model": "799ed43be3d9486028fba5a5139bef29343fbcc99ad6049bd0be0253a2ddae1d"
+    },
+    "missile-pod.t5.md": {
+      "sha256": "5c980b5e50d4ff792988e748da8e0d2bf2285d3ac476683daabc94ce70b99af0",
+      "model": "f5d396bb057f6404879bd667396a16a14a5068fc1757b6b8ed8e0f5df17295be"
+    },
+    "missile-pod.t5.sm": {
+      "sha256": "ce4386cfe89b41bb3f3be1f151b0fb7a54a52affc50cc04f883e65d0494c8843",
+      "model": "d90ffc6f015797c65f6eceb9e66c41096dd34713860c2ad70da22f163fea2334"
+    }
+  }
+}
