@@ -246,6 +246,7 @@ import {
   createDockingCommands,
   dockingPanel,
   hangarPanelAt,
+  hangarStairsFoot,
   inHangar,
   opensHangar,
   hatchesIntoStation,
@@ -318,9 +319,11 @@ import { SPACE_VISTAS, DEFAULT_SPACE_VISTA } from "@sidereal/content";
 import { LAB_BODIES } from "@sidereal/content/space";
 import { rockLook } from "@sidereal/content/star-systems";
 import { LAB_INTERACTIONS } from "@sidereal/content/interactions";
+import { isOwnersStorage } from "@sidereal/sim/fitted-storage";
 import {
   containerSelection,
   containerSelectionForShip,
+  prefabStorageSocketKey,
   storageObjectDetails,
 } from "./container-selection";
 import { interiorScopeFor } from "./interior-scope";
@@ -445,7 +448,7 @@ import {
 import { stationBerthsNow } from "./station-berth-board";
 import { stationSuppliesNow } from "./station-supply-board";
 import { stationWaysView } from "./station-ways";
-import { pirateNotice } from "./pirate-notice";
+import { pirateMark, pirateNotice } from "./pirate-notice";
 import { stationAttackNotice } from "./station-attack";
 import { starWarning } from "./star-radiation";
 import { inventoryView, inventoryAppearance } from "./inventory";
@@ -2164,6 +2167,7 @@ export default function App({
           deck: stationVisit.deck,
           x: actor.localX,
           y: actor.localY,
+          foot: hangarStairsFoot(c!.db, { x: actor.localX, y: actor.localY }),
         }
       : undefined;
   const factoryLines =
@@ -2291,6 +2295,7 @@ export default function App({
     !!c &&
     !!actor &&
     [...c.db.ownShips.iter()].some((row) => row.id === actor.shipId);
+  const worksHere = !!c && ready && isCrewHere(c.db);
   const shipFuel =
     ready &&
     c &&
@@ -2305,9 +2310,9 @@ export default function App({
       ? buildShipFuelState(c.db, {
           shipId: actor.shipId,
           owned: ownsCurrentShip || !!gameShipAccess,
+          crew: worksHere,
         })
       : undefined;
-  const worksHere = !!c && ready && isCrewHere(c.db);
   const placementBinding = useMemo(
     () =>
       ownsCurrentShip && prefabShip ? preparePlacement(prefabShip) : undefined,
@@ -3014,6 +3019,15 @@ export default function App({
   const leadMount = pinnedMount ?? launcher;
   const lockedContact = contacts.find((t) => t.shipId === lockedShip);
   const lockedKey = "space:ship:" + lockedShip;
+  const shipDefense =
+    seated && c && ready && actor && prefabShip && helmMounts.length
+      ? (c.db.ownShipDefense.shipId.find(actor.shipId) ?? {
+          enabled: false,
+          status: "Manual",
+          shotsLeft: -1,
+          lastDamage: 0,
+        })
+      : undefined;
   const markerTarget =
     lockedContact && c && ship && sharedAdmission
       ? {
@@ -3220,6 +3234,10 @@ export default function App({
           )
         : undefined,
     markerTarget,
+    threat:
+      c && ready && ship && !evaBody && !stationHere
+        ? pirateMark(c.db)
+        : undefined,
     // The autopilot lets go by itself.
     letGo:
       seated && ship && envelope && !evaBody && !autopilot.active
@@ -3305,13 +3323,17 @@ export default function App({
     contextNotice:
       assignment.notice ??
       (c
-        ? pirateNotice(
-            c.db,
-            actor?.shipId,
-            outsideView && acceptedInterior && interior
-              ? playerControls.word("view")
-              : undefined,
-          )
+        ? pirateNotice(c.db, actor?.shipId, {
+            outside:
+              outsideView && acceptedInterior && interior
+                ? playerControls.word("view")
+                : undefined,
+            helmOut: troubles.some((t) => t.icon === "helm" && t.danger),
+            returnFire: shipDefense && {
+              key: playerControls.word("return-fire"),
+              on: shipDefense.enabled,
+            },
+          })
         : undefined) ??
       autopilotNotice(ship?.id, shipOrder) ??
       batteryNews ??
@@ -3503,15 +3525,7 @@ export default function App({
                   unlimited: magazine.unlimited,
                 }
               : undefined,
-          defense:
-            seated && c && ready && prefabShip && helmMounts.length
-              ? (c.db.ownShipDefense.shipId.find(actor.shipId) ?? {
-                  enabled: false,
-                  status: "Manual",
-                  shotsLeft: -1,
-                  lastDamage: 0,
-                })
-              : undefined,
+          defense: shipDefense,
           dark:
             seated && c && ready && prefabShip
               ? {
@@ -3825,17 +3839,26 @@ export default function App({
         piles: pilesInSpace(c.db),
         held: beamOf(c.db)?.targetId,
       });
-      const outside = c.db.visibleShipDescriptions.shipId.find(evaShipPose.id);
+      const outsideOf = (shipId: string) => {
+        const row = c.db.visibleShipDescriptions.shipId.find(shipId);
+        return (
+          row &&
+          publishedExteriorModels(
+            row.publishedExteriorAssetId,
+            row.appearanceRevision,
+          )?.ship
+        );
+      };
       const weaponBoxes = weaponStorageTips({
         containers: [...c.db.ownReachableCargoContainers.iter()].filter(
           (row) => !gunsOfStation(row.placedObjectId),
         ),
-        ship:
-          outside &&
-          publishedExteriorModels(
-            outside.publishedExteriorAssetId,
-            outside.appearanceRevision,
-          )?.ship,
+        ship: outsideOf(evaShipPose.id),
+        pose: evaShipPose,
+        other: (shipId) => {
+          const pose = c.db.visibleShipMotion.shipId.find(shipId);
+          return pose ? { pose, ship: outsideOf(shipId) } : undefined;
+        },
         at: { x: evaView.localX, y: evaView.localY },
       });
       const stationGuns = stationGunTips({
@@ -4005,6 +4028,10 @@ export default function App({
           !gameShipAccess &&
           // Whoever has the right to its cargo is only too far away.
           !worksHere,
+        ownersOnly: worksHere
+          ? (id) =>
+              isOwnersStorage(prefabStorageSocketKey(id, prefabShip) ?? "")
+          : undefined,
         byFacing: playerControls.device === "gamepad",
         containers: [...c.db.ownReachableCargoContainers.iter()].filter(
           (row) =>
@@ -6312,7 +6339,7 @@ export default function App({
                       : [];
                   },
                   questNotice: () => quests.notice(),
-                  berthPhase: () => berthNow()?.phase,
+                  berth: berthNow,
                   questGuide: () => {
                     const at = questWayRef.current.deck,
                       { localX, localY } = sceneState.current;
