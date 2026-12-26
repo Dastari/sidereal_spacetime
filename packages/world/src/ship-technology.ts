@@ -3,6 +3,7 @@ import { SenderError } from "spacetimedb/server";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import {
   OPEN_TECHNOLOGY,
+  technologyPlanId,
   technologyRefusal,
 } from "@sidereal/content/technology";
 import { skillProgress } from "@sidereal/sim/progression";
@@ -31,4 +32,17 @@ export function assertTechnologyAllowed(
       OPEN_TECHNOLOGY,
     );
   if (refusal) throw new SenderError(refusal);
+}
+
+/** Before a machine is told to make something: a better part needs its plan. */
+export function assertTechnologyPlan(
+  ctx: Context,
+  characterId: string,
+  productId: string,
+) {
+  const plan = productId.startsWith("component:")
+    ? technologyPlanId(productId.slice("component:".length))
+    : undefined;
+  if (plan && !ctx.db.characterBlueprint.id.find(`${characterId}|${plan}`))
+    throw new SenderError("You have not learned the plan for this part");
 }

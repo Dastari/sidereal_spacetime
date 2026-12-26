@@ -217,6 +217,13 @@ export function technologyBill(bill: Bill, technology: Technology): Bill {
   return next;
 }
 
+/** The plan that a machine needs before it makes this part, `reactor-3` for a reactor of technology 3
+ * in every size. Learned for good, like the blueprints of armour. Undefined for technology 1. */
+export function technologyPlanId(componentId: string): string | undefined {
+  const t = technologyOf(componentId);
+  return t > 1 ? `${componentId.split(".")[0]}-${t}` : undefined;
+}
+
 /** Engineers fit a few parts one technology above their level: from rank 2 on, one more part with
  * every second rank. */
 export const engineerParts = (engineeringRank: number) =>

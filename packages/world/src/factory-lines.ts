@@ -126,6 +126,7 @@ import {
   type StationReadContext,
 } from "./station-visit";
 import { stationStructureFor } from "./station-plans";
+import { assertTechnologyPlan } from "./ship-technology";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ViewContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -894,6 +895,7 @@ function tellMachine(
 ) {
   const { lineId, machineId, productId } = args;
   const { actor } = commanded(ctx, args);
+  assertTechnologyPlan(ctx, actor.id, productId);
   const floor = settleLine(ctx, lineId, (now) => {
     let back: Returned;
     try {

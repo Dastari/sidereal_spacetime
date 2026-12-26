@@ -22,6 +22,7 @@ import { freshProgress } from "./progression";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
 import { keepFreight } from "./station-freight";
+import { assertTechnologyPlan } from "./ship-technology";
 import { placeOnStation } from "./station-plan-host";
 
 const STATION = "hull-keystone";
@@ -159,3 +160,22 @@ it("fits a cooler of technology 3 from level 20 on, and gives the old one back",
     ),
   ).toEqual([shipPartItemId(plain)]);
 }, 120_000);
+
+it("lets a machine make a better part only for somebody who knows its plan", () => {
+  const order = (productId: string) => () =>
+    operator((ctx) => assertTechnologyPlan(ctx, me, productId));
+  expect(order("component:reactor.sm")).not.toThrow();
+  expect(order("alloy-sheet")).not.toThrow();
+  expect(order("component:reactor.t3.sm")).toThrow("learned the plan");
+  operator((ctx) =>
+    ctx.db.characterBlueprint.insert({
+      id: `${me}|reactor-3`,
+      characterId: me,
+      blueprintId: "reactor-3",
+      learnedMicros: 0n,
+    }),
+  );
+  expect(order("component:reactor.t3.sm")).not.toThrow();
+  expect(order("component:reactor.t3.xl")).not.toThrow();
+  expect(order("component:reactor.t2.sm")).toThrow("learned the plan");
+});
