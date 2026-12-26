@@ -1134,26 +1134,25 @@ export default function App({
       if (map)
         return openStationMap({
           ...map,
-          db: () => connection.current?.db,
+          db: () => connection.db,
           spot: () => stationSpot.current,
           take: (fixtureId) =>
-            connection.current?.reducers.takeStationMap({ fixtureId }) ??
-            Promise.reject(Error("No connection")),
+            connection.reducers.takeStationMap({ fixtureId }),
           guiding: () => stationWayRef.current?.to,
           questPins: () => quests.pins(),
           ownShip: () => {
-            const db = connection.current?.db,
+            const db = connection.db,
               here = stationSpot.current?.station.stationId;
             for (const {
               shipId,
               stationId,
               berthId,
               phase,
-            } of db?.ownStationBerth.iter() ?? [])
+            } of db.ownStationBerth.iter())
               if (stationId === here && phase === "docked")
                 return {
                   berth: berthId,
-                  name: db?.ownShips.id.find(shipId)?.name ?? "",
+                  name: db.ownShips.id.find(shipId)?.name ?? "",
                 };
           },
           guide: (room) => {
@@ -1163,7 +1162,7 @@ export default function App({
                 ? stationWayTo(
                     spot,
                     room,
-                    roomsSeen(connection.current?.db, spot.station.stationId),
+                    roomsSeen(connection.db, spot.station.stationId),
                   )
                 : undefined,
             );
