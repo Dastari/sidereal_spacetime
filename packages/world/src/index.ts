@@ -331,6 +331,7 @@ import {
   STEP_MICROS,
   stepWindow,
   wakingSteps,
+  noteStepBefore,
 } from "./world-clock";
 import { DRIFT, type Watch } from "./world-drift";
 import { worldDrift } from "./world-drift-tables";
@@ -2433,6 +2434,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
   try {
     // Until ship power runs, the clock row still holds the step before this one.
     const previous = stepWindow(ctx.db);
+    noteStepBefore(previous?.last);
     componentCatalog.syncComponentSnapshots(ctx.db);
     migrateSolarSystem(ctx.db, ctx.timestamp.microsSinceUnixEpoch);
     fillPlaces(ctx.db);
@@ -2942,8 +2944,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       ) {
         exploration.stepExploration(ctx, actor);
         // Once a second is enough to notice a stop at a station.
-        if (lifecycle.authorityTick(ctx) % 20n === 0n)
-          progression.payStationVisit(ctx, actor);
+        if (secondChanged) progression.payStationVisit(ctx, actor);
       }
       const now = ctx.timestamp.microsSinceUnixEpoch;
       const held = admitted && holdsWalk(ctx, actor, command) ? command : null;
@@ -2974,7 +2975,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     }
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
-    if (!asleep && lifecycle.authorityTick(ctx) % 20n === 0n) {
+    if (!asleep && secondChanged) {
       stationJobs.stepStationJobs(ctx);
       quests.stepQuestVisits(ctx);
       quests.stepQuestTimes(ctx);
@@ -3005,6 +3006,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     if (secondChanged) findPlaces(ctx);
     if (movedLately) refreshSignals(ctx, movedLately);
   } finally {
+    noteStepBefore(undefined);
     restoreCaller();
   }
 }

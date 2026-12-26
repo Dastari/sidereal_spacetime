@@ -107,7 +107,7 @@ test("a launcher fires its own missiles, fills up from aboard, and is unloaded b
       ...{ visitId: visit.visitId, deckId: visit.deckId },
       ...{ returnEndsMicros: 0n, serverTick: 0n, revision: 1n },
     });
-    stepOutsideReach(ctx, 0n);
+    stepOutsideReach(ctx, 200_000n);
   });
   expect(reachable()).toContain(box);
 

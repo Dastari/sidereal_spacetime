@@ -412,6 +412,26 @@ test("Push It gives a quarter more for wear every second, and ends before the pa
   expect(pushed.map((row: any) => row.id)).not.toContain(id);
 });
 
+test("a pushed part wears as much on a server whose steps are late (#1790)", () => {
+  const worn = (stepMs: number) => {
+    const p = world(),
+      objectId = "mount:reactor",
+      id = `${p.shipId}|${objectId}`;
+    p.operator((ctx) =>
+      ctx.db.pushedPart.insert({
+        ...{ id, shipId: p.shipId, objectId, characterId: p.me },
+        untilMicros: ctx.timestamp.microsSinceUnixEpoch + 60_000_000n,
+      }),
+    );
+    p.w.stepWorldTicks(6_000 / stepMs, BigInt(stepMs) * 1000n);
+    const { hp, maxHp } = p.db.shipComponentDamage.id.find(id)!;
+    return 1 - hp / maxHp;
+  };
+  expect(worn(50)).toBeCloseTo(6 * ABILITY_RULES.pushWear, 6);
+  for (const late of [100, 150, 200])
+    expect(worn(late)).toBeCloseTo(6 * ABILITY_RULES.pushWear, 6);
+});
+
 test("A pushed reactor gives more power and a pushed engine more thrust", () => {
   const push = (p: ReturnType<typeof world>, ...mounts: string[]) =>
     p.operator((ctx) => {
