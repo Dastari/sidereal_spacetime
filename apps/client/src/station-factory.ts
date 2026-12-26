@@ -1,3 +1,7 @@
+import {
+  orderChoice,
+  workshopProducts,
+} from "@sidereal/content/material-grades";
 import { itemKey } from "@sidereal/content/material-stock";
 /**
  * Machines and belts of a station or a ship in the client (#565): the machine beside the
@@ -23,6 +27,7 @@ import type { LineStock } from "@sidereal/sim/factory-line";
 import {
   MAX_BATCHES,
   orderLimit,
+  limitsAt,
   orderOpen,
 } from "@sidereal/sim/factory-orders";
 import {
@@ -283,7 +288,7 @@ interface Draft {
 }
 /** The machine as it will be with a drafted order: the same belts, other goods. */
 function withDraft(
-  { catalog, plant, links, order: last }: MachineSnapshot,
+  { catalog, plant, links, order: last, recipes }: MachineSnapshot,
   draft: Draft,
 ): Partial<MachineSnapshot> {
   const order = {
@@ -293,14 +298,18 @@ function withDraft(
     active: false,
     limit: MAX_BATCHES,
   };
-  const target = draft.product ?? plant.target;
-  if (target === plant.target) return { order };
+  if (!draft.product) return { order };
+  const work = draft.product.includes("|")
+    ? recipes?.find((p) => orderChoice(p) === draft.product)
+    : undefined;
+  const target = work?.id ?? draft.product.split("|")[0]!;
+  if (target === plant.target && work === plant.work) return { order };
   const parts = Object.keys(
-    recipeOf(catalog, { ...plant, target })?.inputs ?? {},
+    recipeOf(catalog, { ...plant, target, work })?.inputs ?? {},
   );
   return {
     order: { ...order, done: 0 },
-    plant: { ...plant, target },
+    plant: { ...plant, target, work },
     links: links?.map((link, i) => ({
       ...link,
       state: link.port.includes("_in") ? ("empty" as const) : link.state,
@@ -398,11 +407,17 @@ export function openMachineService(
     if (line?.floor !== floor || recipesOf !== laneId) {
       recipesOf = laneId;
       const own = floor.state.plants[laneId];
+      const limits = limitsAt(
+        floor,
+        laneId,
+        connection.db.ownSkills?.iter() ?? [],
+      );
       recipes = [...floor.catalog.values()]
+        .flatMap((p) => [p, ...workshopProducts(p, limits)])
         .filter(
-          ({ id, recipe }) =>
-            id === own?.target ||
-            (recipe && !orderLimit(floor, laneId, id, isInventoryItem)),
+          (p) =>
+            (p.id === own?.target && !p.recipe?.id.startsWith("workshop/")) ||
+            (p.recipe && !orderLimit(floor, laneId, p.id, isInventoryItem, p)),
         )
         .map((p) => (own ? madeIn(p, own.facility) : p));
       line = namedLine(floor, row);
@@ -431,7 +446,10 @@ export function openMachineService(
       choose: (product) => {
         change({ product });
         // Now, not at Start: the hand slot takes only goods for what it makes.
-        if (waits && product !== plant.target)
+        if (
+          waits &&
+          product !== (plant.work ? orderChoice(plant.work) : plant.target)
+        )
           send("Choosing", async () => {
             try {
               await connection.reducers.setFactoryRecipe({
@@ -454,7 +472,9 @@ export function openMachineService(
           await connection.reducers.orderFactoryMachine({
             lineId: row.id,
             machineId: laneId,
-            productId: product ?? plant!.target,
+            productId:
+              product ??
+              (plant!.work ? orderChoice(plant!.work) : plant!.target),
             batches: endless ? 0 : batches,
           });
           draft = undefined;
@@ -624,7 +644,7 @@ export function openMachineService(
                     : stacksFor(own, floor, stock),
                 crates: !!crates,
                 exchange: !!stationId,
-                ...(waits && withDraft(own, set)),
+                ...(waits && withDraft({ ...own, recipes }, set)),
               }),
             }),
           ]),

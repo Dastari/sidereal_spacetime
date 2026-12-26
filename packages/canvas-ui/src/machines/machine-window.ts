@@ -1,8 +1,12 @@
+import {
+  batchSeconds,
+  machineNumbers,
+} from "@sidereal/content/machine-numbers";
+import { orderChoice } from "@sidereal/content/material-grades";
 /** The one window for every factory machine. Differences between a smelter, a
  * refinery and a fabricator come from the view, never from a separate layout. */
 import { uiTheme } from "@sidereal/ui/theme";
 import { besideProduct, type Product } from "@sidereal/content/industry-core";
-import { batchSeconds } from "@sidereal/content/machine-numbers";
 import { drawStepper } from "../glass-controls";
 import { drawSearchField, drawStackBadge } from "../inventory-controls";
 import type { Rect } from "../layout";
@@ -330,6 +334,39 @@ export function createMachineWindow(
     const missing = v.inputs
       .filter((i) => i.count + i.staged < i.batch && !arrives(v, i.item.id))
       .map((i) => inSentence(i.item.name));
+    const recipe = v.product.recipe;
+    if (o && a.start && recipe?.id.startsWith("workshop/")) {
+      const n = o.endless ? 1 : o.batches;
+      const needed = v.inputs
+        .map((i) => {
+          const left = Math.max(0, i.batch * n - i.count - i.staged);
+          return (
+            i.batch * n +
+            " " +
+            i.item.name +
+            (left ? " (" + left + " short)" : "")
+          );
+        })
+        .join(", ");
+      const slag = (recipe.waste?.slag ?? 0) * n;
+      return {
+        icon: "clock",
+        tone: "neutral",
+        title:
+          (o.endless ? "Per batch" : n + " × " + batchSeconds(recipe) + " s") +
+          " · " +
+          machineNumbers(recipe.facility).powerKw +
+          " kW",
+        text:
+          needed +
+          " → " +
+          recipe.output * n +
+          " " +
+          name +
+          (slag ? " · " + slag + " kg slag" : ""),
+        progress,
+      };
+    }
     const made = o?.done
       ? `Made ${number(o.done * v.output.batch)} × ${name}. `
       : "";
@@ -1568,25 +1605,25 @@ export function createMachineWindow(
     }
     const items = listed!.items;
     const shown =
-      items.find((p) => p.id === looking) ??
-      items.find((p) => p.id === v.product.id) ??
+      items.find((p) => orderChoice(p) === looking) ??
+      items.find((p) => orderChoice(p) === orderChoice(v.product)) ??
       items[0];
     const choose = (p: Product) => {
-      if (p.id !== v.product.id) a.choose?.(p.id);
+      if (orderChoice(p) !== orderChoice(v.product)) a.choose?.(orderChoice(p));
       pick(false);
     };
     const top = (h + 8) * (grouped ? 2 : 1);
     const list = { x: r.x, y: r.y + top, w: left, h: r.h - top };
     recipes.draw(list, {
       items,
-      keyOf: (p) => p.id,
+      keyOf: orderChoice,
       labelOf: (p) => `${productName(p)}${recipeReady(v, p) ? ", ready" : ""}`,
       rowHeight: 56,
       gap: 4,
       activateOnClick: true,
       onActivate: (p) => {
         if (split) {
-          looking = p.id;
+          looking = orderChoice(p);
           ui.invalidate();
         } else choose(p);
       },
@@ -1614,10 +1651,14 @@ export function createMachineWindow(
         drawIcon(
           ui,
           { x: right - 16, y: box.y + 10, w: 16, h: 16 },
-          p.id === v.product.id ? "play" : ok ? "check" : "warning",
+          orderChoice(p) === orderChoice(v.product)
+            ? "play"
+            : ok
+              ? "check"
+              : "warning",
           {
             color:
-              p.id === v.product.id
+              orderChoice(p) === orderChoice(v.product)
                 ? palette.blue
                 : ok
                   ? colors.success
@@ -1689,7 +1730,7 @@ export function createMachineWindow(
       }
       return { h: y - view.y };
     });
-    const current = shown.id === v.product.id;
+    const current = orderChoice(shown) === orderChoice(v.product);
     drawButton(
       ui,
       `${id}-make`,

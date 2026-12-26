@@ -1,5 +1,6 @@
 import { RECOVERY } from "@sidereal/content/recycling";
 import { REPAIRS } from "@sidereal/content/industry-core";
+import { stockId } from "@sidereal/content/material-stock";
 /** A factory on a conveyor layout: machines run by `stepFactory`, stock bins, and
  * the belt network between them (#469). Local test rules with a fixed 50 ms step.
  * It never touches world state. A server can own exactly the same state later. */
@@ -149,7 +150,7 @@ export function createFloor(
     if (!bins[s.id]) throw Error("Missing stock bin " + s.id);
   for (const { lanes } of Object.values(bins))
     for (const id of lanes?.flat() ?? []) {
-      const product = catalog.get(id);
+      const product = catalog.get(stockId(id));
       if (!product || transportFor(product) !== "belt")
         throw Error("Not belt freight: " + id);
     }
@@ -246,9 +247,9 @@ export function goodsLeavingBy(
 /** What a machine is set to make, by the recipe of its kind. */
 export const recipeOf = (
   catalog: Floor["catalog"],
-  { target, facility }: Pick<Plant, "target" | "facility">,
+  { target, facility, work }: Pick<Plant, "target" | "facility" | "work">,
 ) => {
-  const product = catalog.get(target);
+  const product = work ?? catalog.get(target);
   return product && madeIn(product, facility).recipe;
 };
 
@@ -265,7 +266,7 @@ export function fitTanks(
 ) {
   const tanks = tanksOf(state, machineId),
     liquids = Object.keys(inputs)
-      .filter((id) => transportFor(catalog.get(id)!) === "liquid")
+      .filter((id) => transportFor(catalog.get(stockId(id))!) === "liquid")
       .sort(),
     fills = new Map<Tank, string>(),
     without = new Set<string>(),
@@ -340,7 +341,10 @@ function supply(floor: Floor, port: FloorPort): Load | undefined {
       const { output } = state.plants[id]!;
       const goods = Object.keys(output)
         .sort()
-        .find((g) => output[g] > 0 && transportFor(catalog.get(g)!) === "belt");
+        .find(
+          (g) =>
+            output[g] > 0 && transportFor(catalog.get(stockId(g))!) === "belt",
+        );
       if (!goods || output[goods]! <= most) continue;
       most = output[goods]!;
       [bill, product] = [output, goods];

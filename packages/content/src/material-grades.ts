@@ -1,5 +1,5 @@
-/** Proposed order quotes. See "Material Grades and Late Technology". The factory still runs
- * its existing recipes. No grade IDs are registered and no inventory is changed here. */
+import { stockKey, gradedMaterial } from "./material-stock";
+/** Material Grades and Late Technology. Shared server and preview rules. */
 import type { FieldRawMaterialId } from "./asteroid-fields";
 import { FACTORY_PROFILES } from "./factory";
 import type { Bill, Product } from "./industry-core";
@@ -49,6 +49,93 @@ export function veinGrades(
       selected = kg;
   }
   return { 1: kg - selected, 2: selected };
+}
+
+/** The selected core is last. A split transfers that part of its parent budget,
+ * never a newly rolled fraction of the fragment. */
+export function selectedCut(
+  {
+    remainingUnits,
+    selected = 0,
+  }: { remainingUnits: number; selected?: number },
+  kg: number,
+) {
+  return Math.max(0, kg - (remainingUnits - selected));
+}
+export function cutLots(kg: number, selected: number) {
+  return [
+    ...(kg > selected ? [{ units: kg - selected, grade: 1 }] : []),
+    ...(selected ? [{ units: selected, grade: 2 }] : []),
+  ];
+}
+
+/** Selection and acceptance include the exact bill. Authority constructs candidates
+ * locally and only ever stores the matching server recipe. */
+export function orderChoice(p: Product) {
+  return p.recipe?.id.startsWith("workshop/")
+    ? p.id + "|" + JSON.stringify(p.recipe)
+    : p.id;
+}
+
+export function workshopProducts(
+  p: Product,
+  limits: ReturnType<typeof workshopLimits>,
+): Product[] {
+  const r = p.recipe;
+  if (
+    !r ||
+    !gradedMaterial(p.id) ||
+    !["smelter", "chemical_refinery"].includes(r.facility)
+  )
+    return [];
+  const products: Product[] = [];
+  function add(
+    kind: string,
+    grade: number,
+    inputs: Bill,
+    output: number,
+    seconds: number,
+    slag: number,
+  ) {
+    const id = stockKey(p.id, grade);
+    products.push({
+      ...p,
+      id,
+      recycled: undefined,
+      recipe: {
+        id: "workshop/" + kind + "/" + id,
+        facility: r!.facility,
+        seconds,
+        energyKj: Math.round((r!.energyKj * seconds) / r!.seconds),
+        output,
+        inputs,
+        waste: { slag },
+      },
+    });
+  }
+  const raw = Object.keys(r.inputs)[0]!;
+  if (limits.grade >= 2 && gradedMaterial(raw))
+    add(
+      "smelt",
+      2,
+      { [stockKey(raw, 2)]: r.inputs[raw]! },
+      r.output,
+      r.seconds,
+      r.waste?.slag ?? 0,
+    );
+  for (const grade of MATERIAL_GRADES) {
+    const pass = refiningPass(grade, 1, limits);
+    if (pass)
+      add(
+        "refine",
+        pass.grade,
+        { [stockKey(p.id, grade)]: pass.inputKg },
+        pass.outputKg,
+        pass.seconds,
+        pass.slagKg,
+      );
+  }
+  return products;
 }
 
 function rank(value: number) {

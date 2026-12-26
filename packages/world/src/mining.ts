@@ -1,5 +1,6 @@
 import { MINING } from "@sidereal/content/asteroid-fields";
 import { SALVAGE } from "@sidereal/content/economy-private";
+import { selectedCut, cutLots } from "@sidereal/content/material-grades";
 /**
  * Server-authoritative asteroid mining (#1180, #1045):
  * - Mining laser cuts deterministic veins on procedural field rocks into floating `ore_chunk` pieces.
@@ -688,14 +689,16 @@ function carve(
     const units =
       of >= 0 ? oreInCell(inside, left, cell, veins[of]!.remainingUnits) : 0;
     left[cell] = 0;
-    const loose: { x: number; y: number; index: number; units: number }[] = [
-      { x: beam.rockX, y: beam.rockY, index: of, units },
+    const selected = units ? selectedCut(veins[of]!, units) : 0;
+    const loose = [
+      { x: beam.rockX, y: beam.rockY, index: of, units, selected },
     ];
     if (units)
       veins = veins.map((vein, v) =>
         v === of
           ? {
               ...vein,
+              selected: (vein.selected ?? 0) - selected,
               remainingUnits: vein.remainingUnits - units,
               cutUnits: vein.cutUnits + units,
             }
@@ -722,22 +725,23 @@ function carve(
       { veins, cellsLeft: packCells(left) },
       now,
     );
-    for (const { x, y, index, units } of loose) {
+    for (const { x, y, index, units, selected } of loose) {
       const materialId = veins[index]?.materialId,
         def =
           materialId &&
           itemDefinitions(ctx).find({ id: "", definitionId: materialId });
       if (!units || !def) continue;
-      spawnMiningPiece(ctx, {
-        ...{ rockId: rock.id, materialId, materialName: def.name, units },
-        // Not in the middle of its cell, or the ore would lie there like tiles.
-        systemId,
-        x: x + 1.8 * (rockHash(rock.seed, cell, index) - 0.5),
-        y: y + 1.8 * (rockHash(rock.seed, index, cell) - 0.5),
-        theme: veinAppearanceForMaterial(materialId),
-        ttlMicros: MINING_LIMITS.pieceTtlMicros,
-        gather: { m: CARVING.gatherM, units: CARVING.gatherUnits },
-      });
+      for (const lot of cutLots(units, selected))
+        spawnMiningPiece(ctx, {
+          ...{ rockId: rock.id, materialId, materialName: def.name, ...lot },
+          // Not in the middle of its cell, or the ore would lie there like tiles.
+          systemId,
+          x: x + 1.8 * (rockHash(rock.seed, cell, index) - 0.5),
+          y: y + 1.8 * (rockHash(rock.seed, index, cell) - 0.5),
+          theme: veinAppearanceForMaterial(materialId),
+          ttlMicros: MINING_LIMITS.pieceTtlMicros,
+          gather: { m: CARVING.gatherM, units: CARVING.gatherUnits },
+        });
       owedKg += units * (def.massKg ?? 1);
     }
     if (rock.find && !after.findClaimed && inside.depth[cell]! >= 0.6)
@@ -886,10 +890,12 @@ export function stepShipMiningBeams(ctx: Context): number {
       continue;
     }
 
+    const selected = selectedCut(target, cutUnits);
     const updatedVeins = veins.map((v) =>
       v.index === target.index
         ? {
             ...v,
+            selected: (v.selected ?? 0) - selected,
             remainingUnits: v.remainingUnits - cutUnits,
             cutUnits: v.cutUnits + cutUnits,
           }
@@ -906,17 +912,18 @@ export function stepShipMiningBeams(ctx: Context): number {
     );
 
     const pos = miningPiecePosition(rock, pose, live.chunksCut);
-    spawnMiningPiece(ctx, {
-      rockId: rock.id,
-      materialId: target.materialId,
-      materialName: def.name,
-      units: cutUnits,
-      systemId: live.systemId,
-      x: pos.x,
-      y: pos.y,
-      theme: veinAppearanceForMaterial(target.materialId),
-      ttlMicros: MINING_LIMITS.pieceTtlMicros,
-    });
+    for (const lot of cutLots(cutUnits, selected))
+      spawnMiningPiece(ctx, {
+        rockId: rock.id,
+        materialId: target.materialId,
+        materialName: def.name,
+        ...lot,
+        systemId: live.systemId,
+        x: pos.x,
+        y: pos.y,
+        theme: veinAppearanceForMaterial(target.materialId),
+        ttlMicros: MINING_LIMITS.pieceTtlMicros,
+      });
 
     // Paid when a vein ends. In the pieces of a broken rock it adds up, so that no small one is lost to
     // rounding.

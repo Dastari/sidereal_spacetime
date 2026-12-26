@@ -46,7 +46,9 @@ test("the sample recipes match the catalogue", () => {
 test("every gallery bench opens and its connected machines produce goods", () => {
   for (const [id, options] of Object.entries(MACHINE_BENCHES)) {
     const b = createMachineBench(options);
-    expect(b.view().product.id, id).toBe(options.target);
+    expect(b.view().product.id, id).toBe(
+      id === "grade-pass" ? "iron-ingot#G2" : options.target,
+    );
     if ("feeds" in options) {
       run(b, 60);
       expect(
