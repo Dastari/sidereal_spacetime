@@ -50,6 +50,7 @@ import {
 } from "@sidereal/sim/eva";
 import { RESPAWN_MICROS } from "@sidereal/sim/combat-damage";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
+import { visibleAppearance } from "./crew-presentation";
 import { stationAirlocks } from "@sidereal/sim/station-airlock";
 import { berthFrame } from "@sidereal/sim/station-docking";
 import {
@@ -58,6 +59,7 @@ import {
   evaModelFor,
   evaServiceSuit,
   evaSetHelmetSeal,
+  evaSetLamp,
   evaSetNightVision,
   exteriorPanelAllowed,
   ownEvaBody,
@@ -1745,6 +1747,37 @@ describe("EVA authority gaps slice 1: persistent suit life support & servicing",
     ctx.db.inventoryItem.id.update({ ...helmet, definitionId: goggles });
     evaSetNightVision(ctx, { on: true });
     expect(ctx.db.evaSuit.characterId.find("cap").nightVision).toBe(true);
+  });
+
+  it("lights the lamp of a helmet or a gun, and others see only one that shines", () => {
+    const seen = () => JSON.parse(visibleAppearance(ctx, "cap")).lamp;
+    expect(() => evaSetLamp(ctx, { on: true })).toThrow(/no lamp/);
+    suitUp("cap");
+    expect(seen()).toBeUndefined();
+    evaSetLamp(ctx, { on: true });
+    expect(seen()).toBe(true);
+    // The visor may be open: the lamp sits on the helmet.
+    setVisor(false, "lamp-open");
+    expect(seen()).toBe(true);
+    const suit = ctx.db.evaSuit.characterId.find("cap");
+    evaSetLamp(ctx, { on: true });
+    expect(ctx.db.evaSuit.characterId.find("cap")).toBe(suit);
+    // Without the helmet nothing shines and nobody learns of the switch, until a gun has a lamp.
+    const helmet = ctx.db.inventoryItem.id.find("cap-suit-helmet");
+    ctx.db.inventoryItem.id.update({ ...helmet, equipmentSlot: "" });
+    expect(seen()).toBeUndefined();
+    const hold = (definitionId: string) =>
+      ctx.db.inventoryItem.id.update({
+        ...helmet,
+        definitionId,
+        equipmentSlot: "hand",
+      });
+    hold("palisade-ballistic");
+    expect(seen()).toBeUndefined();
+    hold("stockade-ballistic");
+    expect(seen()).toBe(true);
+    evaSetLamp(ctx, { on: false });
+    expect(seen()).toBeUndefined();
   });
 
   it("closes an open visor before the first breath counts: hatch, stale requests, refusals (#475)", () => {

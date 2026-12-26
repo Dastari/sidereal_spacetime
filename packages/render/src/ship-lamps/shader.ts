@@ -1,10 +1,17 @@
 /** The light of the lamps in both shader languages. One text: only types and names differ. */
-import { MOST_BALLS, MOST_BOXES, MOST_LAMPS } from "./choose";
+import {
+  MOST_BALLS,
+  MOST_BOXES,
+  MOST_LAMPS,
+  MOST_WALLED,
+  WALL_RAYS,
+} from "./choose";
 
 /** `lampsAt`: place, reach. `lampsWay`: direction, cosine of the outer angle. `lampsLight`: colour times
  * strength, cosine of the inner angle. `lampsBoxAt`: middle and direction. `lampsBox`: half sides,
  * lowest and highest place. `lampsBall`: middle and radius. `lampsCount`: lamps, boxes, balls, time.
- * `lampsFog`: colour, density. `lampsPlace`: from the picture to the system, for clouds that stay put. */
+ * `lampsFog`: colour, density. `lampsPlace`: from the picture to the system, for clouds that stay put, and
+ * how many of the first lamps know the walls round them. `lampsWall`: metres to these, four in one. */
 export const LAMP_FIELDS = [
   ["lampsCount"],
   ["lampsFog"],
@@ -12,6 +19,7 @@ export const LAMP_FIELDS = [
   ["lampsAt", MOST_LAMPS],
   ["lampsWay", MOST_LAMPS],
   ["lampsLight", MOST_LAMPS],
+  ["lampsWall", (MOST_WALLED * WALL_RAYS) / 4],
   ["lampsBoxAt", MOST_BOXES],
   ["lampsBox", MOST_BOXES],
   ["lampsBall", MOST_BALLS],
@@ -58,11 +66,24 @@ ${fn(
   f,
   "lampFree",
   [
+    [int, "lamp"],
     [v3, "start"],
     [v3, "way"],
     [f, "far"],
   ],
   `
+  // Indoors only the walls count: the hull round them would stop all light.
+  if (lamp < ${int}(${u}lampsPlace.w)) {
+    ${set(v3, "mid", `${u}lampsWay[lamp].xyz`)}
+    ${set(f, "aside", `${gpu ? "atan2" : "atan"}(mid.x * way.z - mid.z * way.x, dot(mid.xz, way.xz)) / acos(${u}lampsWay[lamp].w)`)}
+    ${set(f, "ray", `clamp((aside + 1.0) * ${((WALL_RAYS - 1) / 2).toFixed(1)}, 0.0, ${(WALL_RAYS - 1).toFixed(1)})`)}
+    ${set(int, "one", `${int}(ray)`)}
+    ${set(int, "two", `min(one + 1, ${WALL_RAYS - 1})`)}
+    ${set(f, "left", `${u}lampsWall[lamp * ${WALL_RAYS / 4} + one / 4][one % 4]`)}
+    ${set(f, "right", `${u}lampsWall[lamp * ${WALL_RAYS / 4} + two / 4][two % 4]`)}
+    ${set(f, "wall", "mix(left, right, fract(ray))")}
+    return 1.0 - smoothstep(wall + 0.15, wall + 0.45, far * length(way.xz));
+  }
   ${keep(f, "free", "1.0")}
   ${each(
     "b",
@@ -140,10 +161,10 @@ ${fn(
       ${set(f, "cone", `smoothstep(${u}lampsWay[i].w, ${u}lampsLight[i].w, dot(way, ${u}lampsWay[i].xyz))`)}
       ${set(v3, "back", `normalize(${v3}(0.0, ${LIFT}, 0.0) - way)`)}
       ${set(f, "face", "max(0.0, dot(normal, back))")}
-      ${set(f, "bare", `cone * lampFall(far, ${u}lampsAt[i].w) * mix(${NEAR}, 1.0, smoothstep(2.0, ${NEAR_M.toFixed(1)}, far))`)}
+      ${set(f, "bare", `cone * lampFall(far, ${u}lampsAt[i].w) * mix(${NEAR}, 1.0, smoothstep(0.14, 1.0, far / (${NEAR_M.toFixed(1)} * min(1.0, ${u}lampsAt[i].w / 60.0))))`)}
       // What stands in the way is asked only where light would be seen: that is the dear part.
       if (bare * face * ${u}lampsLight[i].x > 0.004) {
-        ${set(f, "amount", `bare * lampFree(${u}lampsAt[i].xyz, way, far)`)}
+        ${set(f, "amount", `bare * lampFree(i, ${u}lampsAt[i].xyz, way, far)`)}
         ${set(f, "shine", "pow(max(0.0, dot(normal, normalize(back + eye))), 36.0) * gloss")}
         ${set(v3, "light", `${u}lampsLight[i].xyz * amount`)}
         sum = sum + light * face;
@@ -219,7 +240,7 @@ ${fn(
     cloud = 0.6 * hazeCloud(${v3}(place.x * 0.09 + time * 0.05, 3.0, place.z * 0.09 - time * 0.03)) + 0.4 * hazeCloud(${v3}(place.x * 0.31 - time * 0.09, 7.0, place.z * 0.31 + time * 0.06));
   }
   // Dust shines close to the lamp even in clear space; the start of the cone is bright.
-  ${set(f, "amount", `bare * (dust + 0.1 * fog * mix(0.35, 1.0, cloud)) * lampFree(${u}lampsAt[i].xyz, way, far)`)}
+  ${set(f, "amount", `bare * (dust + 0.1 * fog * mix(0.35, 1.0, cloud)) * lampFree(i, ${u}lampsAt[i].xyz, way, far)`)}
   // Near the lamp it has the colour of the lamp, farther out more and more that of the fog.
   ${set(v3, "light", `${u}lampsLight[i].xyz * mix(${v3}(1.0), ${u}lampsFog.xyz * 1.6, (0.3 + 0.6 * smoothstep(0.0, 70.0, far)) * fog) * amount`)}
   // In fog all cones of a place count together, so there is a ceiling where they cross.
@@ -228,9 +249,9 @@ ${fn(
     ${gpu ? "var crowd: f32" : "float crowd"} = 0.0;
     for (${gpu ? "var k: i32" : "int k"} = 0; k < ${MOST_LAMPS}; k++) {
       if (k >= ${gpu ? "i32" : "int"}(${u}lampsCount.x)) { break; }
-      ${set(v3, "from", `at - ${u}lampsAt[k].xyz`)}
-      ${set(f, "off", "max(length(from), 0.05)")}
-      ${set(f, "beam", `smoothstep(${u}lampsWay[k].w, mix(1.0, ${u}lampsLight[k].w, 0.8), dot(from / off, ${u}lampsWay[k].xyz))`)}
+      ${set(v3, "gap", `at - ${u}lampsAt[k].xyz`)}
+      ${set(f, "off", "max(length(gap), 0.05)")}
+      ${set(f, "beam", `smoothstep(${u}lampsWay[k].w, mix(1.0, ${u}lampsLight[k].w, 0.8), dot(gap / off, ${u}lampsWay[k].xyz))`)}
       crowd = crowd + ${u}lampsLight[k].x * beam * beam * lampFall(off, ${u}lampsAt[k].w) * step(off, ${u}lampsAt[k].w);
     }
     whole = whole + ${v3}(crowd * 0.3 * fog);

@@ -19,6 +19,7 @@ import type { CrewAppearance } from "./appearance";
 import type { SeatContact } from "./seat-presentation";
 import { createVoxelCrewVisual } from "./voxel-crew";
 import type { VisorEvent } from "./crew-visor";
+import type { LampBearer } from "../ship-lamps/bodies";
 import { createVoxelCrewOutfit } from "./voxel-crew-outfit";
 import { createVoxelHeldItem, type VoxelHeldItem } from "./voxel-held-item";
 import { createCrewLocomotion } from "./crew-locomotion";
@@ -649,6 +650,19 @@ export function createRemoteCrew(
         d.y / horizontal,
       );
       return hit ? hit.distanceM / horizontal : undefined;
+    },
+    /** Everybody whose lamp shines, also far away where only a simple body is drawn. */
+    *lampBearers(): Generator<LampBearer> {
+      for (const [id, { state, crew, held, marker }] of entries) {
+        const { lamps } = state.appearance,
+          root = crew?.root ?? marker;
+        if (lamps?.length && !state.dead && root?.isEnabled())
+          yield {
+            ...{ id, lamps, root },
+            head: crew?.joints.get("head"),
+            muzzle: held?.muzzle(),
+          };
+      }
     },
     /** Review diagnostics: loaded bodies and their current clip selection. */
     diagnostics() {

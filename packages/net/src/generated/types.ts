@@ -2003,6 +2003,7 @@ export const EvaSuit = __t.object("EvaSuit", {
   maglockRequested: __t.bool(),
   lastExposureMicros: __t.u64(),
   nightVision: __t.bool(),
+  lamp: __t.bool(),
 });
 export type EvaSuit = __Infer<typeof EvaSuit>;
 
@@ -2030,6 +2031,7 @@ export const EvaSuitStatus = __t.object("EvaSuitStatus", {
   maglockActive: __t.bool(),
   revision: __t.u64(),
   nightVision: __t.bool(),
+  lamp: __t.bool(),
 });
 export type EvaSuitStatus = __Infer<typeof EvaSuitStatus>;
 

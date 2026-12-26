@@ -392,6 +392,7 @@ import {
 } from "@sidereal/sim/factory-line-client";
 import { createShipLightBars } from "./prefab-ship/light-bars";
 import { createShipLamps } from "./ship-lamps";
+import { bodyLampsOf, type LampBearer } from "./ship-lamps/bodies";
 import { createShipLampModels } from "./ship-lamps/models";
 import {
   NEW_SHIP_LAMPS,
@@ -1686,6 +1687,33 @@ async function buildWorld(
     );
   /** Where the own pilot points the spot light. The picture does not wait for the server. */
   let spotAim: number | undefined, spotServed: number | undefined;
+  /** The lamps on helmets and guns of everybody in the picture. */
+  function* lampBearers(): Generator<LampBearer> {
+    const lamps = state.crewAppearance?.lamps;
+    if (lamps?.length && crew?.root.isEnabled())
+      yield {
+        ...{ id: "self", own: true, lamps, root: crew.root },
+        head: crew.joints.get("head"),
+        muzzle: heldItem?.muzzle(),
+      };
+    yield* remoteCrew?.lampBearers() ?? [];
+    yield* evaCrew?.lampBearers() ?? [];
+  }
+  function carriedLamps() {
+    const { constructionDeckId } = state;
+    return bodyLampsOf(
+      lampBearers(),
+      state.interior && !state.eva
+        ? {
+            root: shipRoot,
+            wall: (...way) =>
+              (stationVessel
+                ? stationVessel.wall(constructionDeckId, ...way)
+                : prefabBeamClip?.wall(...way)) ?? way[2],
+          }
+        : undefined,
+    );
+  }
   /** Front lights and spot lights of the own ship and of all ships in the picture. */
   function lightLamps(
     rocks: readonly SpaceBodyState[],
@@ -1733,7 +1761,7 @@ async function buildWorld(
         shipLamps.hasHalo,
       );
     const lit = shipLamps.update(
-      lampSources.lamps(lamps),
+      [...lampSources.lamps(lamps), ...carriedLamps()],
       function* () {
         yield* lampSources.hulls(ships);
         for (const { kind, x, y, height, radius } of rocks)

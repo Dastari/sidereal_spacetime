@@ -8,6 +8,8 @@ import {
   MOST_BALLS,
   MOST_BOXES,
   MOST_LAMPS,
+  MOST_WALLED,
+  WALL_RAYS,
 } from "./choose";
 import { createLampFans } from "./fans";
 import { lightMaterials } from "./light";
@@ -33,6 +35,7 @@ export function createShipLamps(scene: Scene) {
     lampsAt: new Array<number>(MOST_LAMPS * 4).fill(0),
     lampsWay: new Array<number>(MOST_LAMPS * 4).fill(0),
     lampsLight: new Array<number>(MOST_LAMPS * 4).fill(0),
+    lampsWall: new Array<number>(MOST_WALLED * WALL_RAYS).fill(0),
     lampsBoxAt: new Array<number>(MOST_BOXES * 4).fill(0),
     lampsBox: new Array<number>(MOST_BOXES * 4).fill(0),
     lampsBall: new Array<number>(MOST_BALLS * 4).fill(0),
@@ -40,6 +43,7 @@ export function createShipLamps(scene: Scene) {
   const count = [0, 0, 0, 0],
     place = [0, 0, 0];
   let fog = CLEAR_SPACE,
+    walled = 0,
     step = 0,
     chosen: ReadonlySet<string> = new Set(),
     fans: ReturnType<typeof createLampFans> | undefined;
@@ -75,11 +79,12 @@ export function createShipLamps(scene: Scene) {
         place[0]! + eye.x,
         place[1]! + eye.y,
         place[2]! + eye.z,
-        0,
+        walled,
       );
       buffer.updateArray("lampsAt", from(flat.lampsAt, eye.x, eye.y, eye.z));
       buffer.updateArray("lampsWay", flat.lampsWay);
       buffer.updateArray("lampsLight", flat.lampsLight);
+      if (walled) buffer.updateArray("lampsWall", flat.lampsWall);
       if (count[1]) {
         buffer.updateArray(
           "lampsBoxAt",
@@ -159,6 +164,11 @@ export function createShipLamps(scene: Scene) {
         const [r, g, b] = lamp.colour.map((c) => c * lamp.strength);
         put(flat.lampsLight, i, r!, g!, b!, cosine(lamp.inner));
       });
+      walled = best.filter((lamp) => lamp.walls).length;
+      for (let i = 0; i < walled; i++)
+        best[i]!.walls!().forEach(
+          (metres, ray) => (flat.lampsWall[i * WALL_RAYS + ray] = metres),
+        );
       const { boxes, balls } = best.length
         ? chooseBlockers(best, blockers())
         : { boxes: [], balls: [] };

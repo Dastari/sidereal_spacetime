@@ -20,6 +20,8 @@ export interface Lamp {
   readonly strength: number;
   /** Lamps of the player's own ship come first. */
   readonly own?: boolean;
+  /** Indoors: metres to the next wall, in WALL_RAYS directions from one edge of the cone to the other. */
+  readonly walls?: () => readonly number[];
 }
 
 /** What stops the light. A ship is a box round each part of its hull, a rock is a ball. */
