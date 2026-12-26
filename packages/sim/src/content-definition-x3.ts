@@ -3,6 +3,7 @@
  * `Systems/Content Definitions`). Real validators and Studio forms; components and interactions
  * are seeded from today's code. Since X-3b the game reads pinned components (new ships) and
  * interactions (new objects); loot tables keep drafts only until destruction profiles exist.
+ * Factory machines (#876) stand here as well: what is published counts for all of them at once.
  */
 import {
   SHIP_COMPONENT_CHANNELS,
@@ -24,6 +25,14 @@ import {
   type FieldSpec,
   type Payload,
 } from "./content-definition-schema";
+import {
+  isFacility,
+  MACHINE_LIMITS,
+  shippedMachineNumbers,
+  type MachineNumbers,
+} from "@sidereal/content/machine-numbers";
+import { madeIn } from "@sidereal/content/industry-core";
+import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import type { DefinitionKindSpec } from "./content-definitions";
 
 const ID = /^[a-z0-9][a-z0-9._-]{0,79}$/;
@@ -609,4 +618,80 @@ export const INTERACTION_KIND: DefinitionKindSpec = {
     permission: "aboard",
     occupancy: 0,
   }),
+};
+
+// -------------------------------------------------------------------- machine
+
+const machineNumber = (
+  key: keyof MachineNumbers,
+  label: string,
+  extra: NonNullable<Parameters<typeof num>[4]>,
+) => {
+  const [least, most] = MACHINE_LIMITS[key];
+  return num(key, label, least, most, { required: true, ...extra });
+};
+const MACHINE_FIELDS: readonly FieldSpec[] = [
+  machineNumber("speed", "Speed", {
+    unit: "×",
+    help: "2: every batch takes half as long. Batches last whole seconds. Prices do not follow.",
+  }),
+  machineNumber("powerKw", "Power", {
+    ...{ unit: "kW", integer: true },
+    help: "Drawn while it works. A ship or a station without it stops the line.",
+  }),
+  machineNumber("heatKw", "Heat", {
+    ...{ unit: "kW", integer: true },
+    help: "What the radiators of a ship must carry away. It limits how many machines fit.",
+  }),
+  machineNumber("fuelKw", "Fuel", { unit: "kW", integer: true }),
+  machineNumber("bufferUnits", "Room for goods", {
+    integer: true,
+    help: "Pieces that lie in it at most, before the work and again after it.",
+  }),
+];
+/** The largest batch of the recipes that such a machine works as it was shipped. */
+function largestBatch(id: keyof typeof LARGEST_BATCH) {
+  const { bufferUnits } = shippedMachineNumbers(id);
+  return (LARGEST_BATCH[id] ??= Math.max(
+    1,
+    ...[...manufacturingCatalog().values()].flatMap((product) => {
+      const { recipe } = madeIn(product, id);
+      if (recipe?.facility !== id) return [];
+      const parts = Object.values(recipe.inputs).reduce((a, b) => a + b, 0),
+        most = Math.max(parts, recipe.output);
+      return most <= bufferUnits ? [most] : [];
+    }),
+  ));
+}
+const LARGEST_BATCH: Partial<
+  Record<Parameters<typeof shippedMachineNumbers>[0], number>
+> = {};
+export const MACHINE_KIND: DefinitionKindSpec = {
+  kind: "facility",
+  label: "Machines",
+  description: "Speed, power, heat, fuel and room of the factory machines.",
+  stage: "seeded",
+  landsIn: "#876",
+  studioEditor: "ST-14",
+  runtimeConsumer:
+    "Production lines of stations and ships and repair bays: every machine at once",
+  seededFrom: "FACILITIES and FACTORY_PROFILES",
+  validator: "facility/v1",
+  fields: MACHINE_FIELDS,
+  rules: (v, id) => {
+    if (!isFacility(id))
+      return [
+        { path: "", message: "A new machine needs a model and recipes first" },
+      ];
+    const least = largestBatch(id);
+    return (v.bufferUnits as number) < least
+      ? [
+          {
+            path: "bufferUnits",
+            message: `At least ${least}, or its largest batch does not fit`,
+          },
+        ]
+      : [];
+  },
+  template: () => ({ ...shippedMachineNumbers("smelter") }),
 };

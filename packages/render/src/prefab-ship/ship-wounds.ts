@@ -30,6 +30,7 @@ import {
   readShipWounds,
   type ShipWounds as Wounds,
 } from "@sidereal/sim/ship-wounds";
+import { canAppear } from "../appear-fade";
 import { setMeshRole } from "../mesh-roles";
 
 /** Middle to edge of the torn metal, metres. Four holes side by side make a gash of a metre. */
@@ -71,7 +72,7 @@ class Shape {
     data.positions = this.positions;
     data.indices = this.indices;
     data.colors = this.colors;
-    const mesh = new Mesh(name, scene);
+    const mesh = canAppear(new Mesh(name, scene));
     data.applyToMesh(mesh);
     mesh.hasVertexAlpha = material.metadata?.blended === true;
     mesh.material = material;

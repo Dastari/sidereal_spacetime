@@ -352,7 +352,7 @@ export function workingCameras(
     });
 }
 /** Has light and is whole. */
-function worksNow(ctx: Context, stationId: string, now: number) {
+export function worksNow(ctx: Context, stationId: string, now: number) {
   const power = stationPower(ctx, stationId);
   return (c: CameraEye) =>
     power.room(c.room).level !== "emergency" &&

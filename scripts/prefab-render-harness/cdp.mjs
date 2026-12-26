@@ -151,7 +151,14 @@ export async function startHarness(port) {
   throw Error("Harness did not start on " + base);
 }
 
-export async function launchChrome(width, height) {
+/** WebGPU on the processor, for `launchChrome`. */
+export const WEBGPU_FLAGS = [
+  "--enable-unsafe-webgpu",
+  "--use-webgpu-adapter=swiftshader",
+  "--enable-features=Vulkan",
+];
+
+export async function launchChrome(width, height, flags = []) {
   const profile = mkdtempSync(join(tmpdir(), "prefab-capture-"));
   const chrome = spawn(
     chromium(),
@@ -168,6 +175,7 @@ export async function launchChrome(width, height) {
       "--ignore-gpu-blocklist",
       `--window-size=${width},${height}`,
       `--user-data-dir=${profile}`,
+      ...flags,
       "about:blank",
     ],
     { stdio: ["ignore", "pipe", "pipe"] },

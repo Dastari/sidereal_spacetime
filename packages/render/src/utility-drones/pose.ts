@@ -3,6 +3,7 @@
  * x, height, -y, metres and radians. The rules say where a drone is; this turns it into lift rings that
  * fold, claws that shut on a load and a welding arm that reaches the seam.
  */
+import type { Matrix } from "@babylonjs/core/Maths/math.vector";
 import {
   DRONE_LEVEL_SCALING,
   type DroneQuality,
@@ -66,6 +67,8 @@ export interface UtilityDrone {
   load?: number | "crate";
   /** The seam, while it welds. */
   seam?: Vec3;
+  /** Changes the matrix of its body before all its parts are placed by it (`../appear-fade`). */
+  mark?: (matrix: Matrix) => void;
 }
 export interface DronePose {
   at: [number, number, number];

@@ -91,10 +91,11 @@ export function compileBeat(
     wing = station.plan.wings.find(({ id }) => id === beat.wing)!;
   const rects = rooms.map(({ rect }) => rect);
   const bounds: StationRect = [
-    Math.min(...rects.map((r) => r[0])),
-    Math.min(...rects.map((r) => r[1])),
-    Math.max(...rects.map((r) => r[2])),
-    Math.max(...rects.map((r) => r[3])),
+    // The grid of the floor is one of whole metres.
+    Math.floor(Math.min(...rects.map((r) => r[0]))),
+    Math.floor(Math.min(...rects.map((r) => r[1]))),
+    Math.ceil(Math.max(...rects.map((r) => r[2]))),
+    Math.ceil(Math.max(...rects.map((r) => r[3]))),
   ];
   const box = (points: readonly (readonly [number, number])[], grow = 0) => {
     const at = points.map((p) => stationToWing(wing, [p[0], p[1]])),

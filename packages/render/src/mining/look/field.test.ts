@@ -10,6 +10,7 @@ import {
   createSpaceEnvironment,
   type SpaceBodyState,
 } from "../../environment/index";
+import { createAppearFades } from "../../appear-fade";
 import { createRockField } from "./field";
 import { madeFor, stepFor } from "./models";
 
@@ -47,6 +48,32 @@ test("rocks of a field share their pictures, and each has its own place and size
   expect(b!.isEnabled()).toBe(true);
   root.dispose();
   expect(scene.meshes).toHaveLength(0);
+  engine.dispose();
+});
+
+test("from one step of detail to the next both pictures are there until the fade is over", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    fades = createAppearFades(scene),
+    root = new TransformNode("environment", scene),
+    rock = createRockField(root)({ id: "r", radius: 12, seed: 5 });
+  let ms = 0;
+  const pass = (long: number) => {
+    for (const end = ms + long; ms < end; ms += 100) fades.step(ms);
+  };
+  fades.settle();
+  pass(1200);
+  expect(rock.ready()).toBe(false);
+  rock.detail(12);
+  expect(rock.node.getChildMeshes()).toHaveLength(1);
+  rock.detail(300);
+  expect(rock.node.getChildMeshes()).toHaveLength(2);
+  pass(5000);
+  expect(rock.node.getChildMeshes()).toHaveLength(1);
+  rock.detail(12);
+  root.dispose();
+  expect(scene.meshes).toHaveLength(0);
+  expect(fades.count).toBe(0);
   engine.dispose();
 });
 

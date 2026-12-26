@@ -1,3 +1,4 @@
+import { appearFades, canAppear } from "./appear-fade";
 import { lateFiles } from "./late-files";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
@@ -5,6 +6,7 @@ import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { readDebris } from "@sidereal/content/salvage-debris";
 import type { ShipKitSlot } from "@sidereal/content/ship-kit";
@@ -48,6 +50,10 @@ const HEIGHT_M = 0.9;
 const DECK_SCALE = 0.55;
 const MAX_PILES = 16;
 const MAX_FINDS = 64;
+/** So long after a ship went to pieces its wreck is new (ms). */
+const NEW_MS = 1000;
+/** Its wreck lies this near to its hull (m). */
+const WRECK_M = 5;
 
 const themeOf = (id: string): ShipThemeId =>
   Object.hasOwn(SHIP_THEMES, id) ? (id as ShipThemeId) : "federation";
@@ -71,6 +77,14 @@ interface Shown {
   local: boolean;
   /** Not where the server has it yet. */
   moving: boolean;
+  /** When it came into sight, by the clock of the page (ms). */
+  born: number;
+  /** It fades in or out (`./appear-fade`), and is drawn by itself for so long. */
+  fading?: boolean;
+  /** Out of sight: nobody can find it any more. */
+  leaving?: boolean;
+  /** A beam or a drone has it. */
+  taken?: boolean;
   /** Seconds in the beam of a ship, and where that comes from. */
   pulled: number;
   from?: { x: number; y: number };
@@ -78,6 +92,7 @@ interface Shown {
 /** Piles that are one mesh for each colour: all that lie still in one livery, or one in a beam. */
 interface Heap {
   key: string;
+  root: TransformNode;
   x: number;
   y: number;
   meshes: Mesh[];
@@ -160,7 +175,9 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
     return [...slots.values()].map((shape) => solid(shape, piles[0]!.theme));
   }
   function solid({ slot, ...shape }: Shape, theme: ShipThemeId) {
-    const mesh = setMeshRole(new Mesh(`salvage-${slot}`, scene), "cargo"),
+    const mesh = canAppear(
+        setMeshRole(new Mesh(`salvage-${slot}`, scene), "cargo"),
+      ),
       data = new VertexData();
     data.positions = shape.positions;
     data.normals = shape.normals;
@@ -187,14 +204,34 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
     first.setEnabled(false);
     return [first];
   });
-  const drop = (heap: Heap) => heap.meshes.forEach((mesh) => mesh.dispose());
+  const fades = appearFades(scene),
+    /** Wrecks of ships that were there until now. */
+    atOnce = new Set<string>();
+  const drop = (heap: Heap) => heap.root.dispose();
+  function leave(pile: Shown) {
+    const lone = heaps.get(`pile:${pile.id}`);
+    if (
+      !fades ||
+      fades.still ||
+      pile.local ||
+      pile.taken ||
+      (!pile.find && !pieces)
+    )
+      return shown.delete(pile.id);
+    pile.leaving = pile.fading = true;
+    if (lone) fades.leave(lone.root, () => gone(pile));
+  }
+  function gone(pile: Shown) {
+    if (shown.get(pile.id) === pile) shown.delete(pile.id);
+    heaps.get(`pile:${pile.id}`)?.root.setEnabled(false);
+  }
   function draw(deck?: { matrix: Matrix; floorY: number }) {
     const wanted = new Map<string, Shown[]>();
     for (const pile of shown.values()) {
       if (pile.find || (pile.local && !deck)) continue;
       const id = pile.local
         ? `deck:${pile.id}`
-        : pile.moving
+        : pile.moving || pile.fading
           ? `pile:${pile.id}`
           : `livery:${pile.theme}`;
       wanted.set(id, [...(wanted.get(id) ?? []), pile]);
@@ -213,7 +250,7 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
               p.id,
               p.debris,
               p.local ? "d" : "s",
-              ...(p.moving || p.local ? [] : [p.x, p.y]),
+              ...(p.moving || p.fading || p.local ? [] : [p.x, p.y]),
             ].join("|"),
           )
           .join(";"),
@@ -222,8 +259,12 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
       if (heap?.key !== key) {
         if (heap) drop(heap);
         const { x, y } = first;
-        heap = { key, x, y, meshes: build(piles, x, y) };
+        const root = new TransformNode(`salvage:${id}`, scene);
+        heap = { key, root, x, y, meshes: build(piles, x, y) };
+        for (const mesh of heap.meshes) mesh.parent = root;
         heaps.set(id, heap);
+        if (first.leaving) fades?.leave(root, () => gone(first));
+        else if (first.fading) fades?.arrive(root);
         other = true;
       }
       if (first.local && deck) {
@@ -233,18 +274,16 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
           -first.y,
         ).multiply(deck.matrix);
         mat.decompose(undefined, deckRot, deckPos);
-        for (const mesh of heap.meshes) {
-          mesh.position.copyFrom(deckPos);
-          mesh.rotationQuaternion = (
-            mesh.rotationQuaternion ?? new Quaternion()
-          ).copyFrom(deckRot);
-        }
+        heap.root.position.copyFrom(deckPos);
+        heap.root.rotationQuaternion = (
+          heap.root.rotationQuaternion ?? new Quaternion()
+        ).copyFrom(deckRot);
       } else {
-        const { x, y } = first.moving ? first : heap;
-        for (const mesh of heap.meshes) {
-          mesh.rotationQuaternion = null;
-          mesh.position.set(x - at.x, HEIGHT_M, at.y - y);
-        }
+        const { x, y } = first.moving || first.fading ? first : heap;
+        heap.root.rotationQuaternion = null;
+        heap.root.position.set(x - at.x, HEIGHT_M, at.y - y);
+        // All of it is there: from the next picture on it lies with the others.
+        if (first.fading && !fades?.fades(heap.root)) first.fading = false;
       }
     }
     if (other) changed();
@@ -252,16 +291,37 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
   let loading = false;
   return {
     /** The piles as they are drawn now. */
-    ids: () => shown.keys(),
+    *ids() {
+      for (const { id, leaving } of shown.values()) if (!leaving) yield id;
+    },
+    /** A ship is gone from this place in the world. Did it leave a wreck there just now? That one does not
+     * fade in: the ship went to pieces and did not fly out of sight. */
+    wreckAt(
+      piles: readonly SalvagePileSceneState[],
+      { x, y }: { x: number; y: number },
+      radius: number,
+    ) {
+      const now = performance.now();
+      for (const pile of piles) {
+        if (pile.find || pile.local) continue;
+        if (Math.hypot(pile.x - x, pile.y - y) > radius + WRECK_M) continue;
+        const known = shown.get(pile.id);
+        if (known && now - known.born > NEW_MS) continue;
+        if (!known) atOnce.add(pile.id);
+        return true;
+      }
+      return false;
+    },
     *finds() {
       for (const pile of shown.values())
-        if (pile.find) yield pile as Shown & { find: "ore" | "crate" };
+        if (pile.find && !pile.leaving)
+          yield pile as Shown & { find: "ore" | "crate" };
     },
     /** The middle of a pile as it is drawn now, which is a little behind the server. */
     place(id: string, out: Vector3) {
       const beam = id.startsWith(BEAM),
         pile = shown.get(beam ? id.slice(BEAM.length) : id);
-      if (!pile) return false;
+      if (!pile || pile.leaving) return false;
       if (beam) {
         if (!pile.from) return false;
         out.set(pile.from.x - at.x, 1.4, at.y - pile.from.y);
@@ -281,6 +341,8 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
       origin: { x: number; y: number },
       dt: number,
       deck?: { matrix: Matrix; floorY: number },
+      /** Those that a drone is out for. */
+      fetched?: ReadonlySet<string>,
     ) {
       placed.clear();
       if (!piles.length && !shown.size && !heaps.size) return;
@@ -309,8 +371,11 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
             MAX_FINDS,
           ),
         ];
-      for (const id of shown.keys())
-        if (!near.some((pile) => pile.id === id)) shown.delete(id);
+      for (const [id, pile] of shown)
+        if (!pile.leaving && !near.some((other) => other.id === id))
+          // The views of ore and of crates fade theirs.
+          if (pile.find) shown.delete(id);
+          else leave(pile);
       // The server moves a pile in the beam a few times a second.
       const follow = 1 - Math.exp(-dt * 6);
       for (const {
@@ -327,6 +392,11 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         let x = restX,
           y = restY;
         let pile = shown.get(id);
+        if (pile?.leaving) {
+          pile.leaving = false;
+          const lone = heaps.get(`pile:${id}`);
+          if (lone) fades?.arrive(lone.root);
+        }
         if (!pile || pile.local !== local)
           shown.set(
             id,
@@ -340,6 +410,9 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
               debris,
               local,
               moving: false,
+              born: performance.now(),
+              fading:
+                !!fades && !fades.still && !local && !find && !atOnce.has(id),
               pulled: 0,
             }),
           );
@@ -349,6 +422,7 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         pile.look = theme;
         pile.open = open;
         pile.from = local ? undefined : pull;
+        pile.taken = !!pile.from || !!fetched?.has(id);
         pile.pulled = !local && pull ? pile.pulled + dt : 0;
         if (!local && pull) {
           // Slowly at first. The server says when it is in.
@@ -385,6 +459,7 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
           });
         }
       }
+      atOnce.clear();
       if (pieces) draw(deck);
     },
     worldPositions() {

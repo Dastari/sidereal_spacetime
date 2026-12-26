@@ -1,5 +1,9 @@
 import { resolveControlStyle, uiTheme } from "@sidereal/ui/theme";
-import { controlCornerCut } from "../../component-state";
+import {
+  controlCornerCut,
+  cornerShare,
+  outlinePath,
+} from "../../component-state";
 import { drawGlassFocusRing } from "../../glass-focus";
 import { drawGlassMedia, type GlassMediaSource } from "../../glass-media";
 import { drawHudIcon, type HudIconKind } from "../../hud-icons";
@@ -19,7 +23,7 @@ export const toneColor = (tone: DataTone = "neutral"): string =>
       : colors[tone];
 
 /** Fill of anything selected, shared with the buttons. */
-export const selectedFill = resolveControlStyle({ selected: true }).fill;
+export const selectedFill = () => resolveControlStyle({ selected: true }).fill;
 
 export function alpha(hex: string, a: number) {
   const v = Number.parseInt(hex.slice(1), 16);
@@ -43,17 +47,8 @@ export function framePath(ui: CanvasUI, r: Rect, inset = 0.5, corner = 6) {
     y = r.y + inset,
     w = Math.max(0, r.w - inset * 2),
     h = Math.max(0, r.h - inset * 2),
-    cut = controlCornerCut(w, h, corner);
-  c.beginPath();
-  c.moveTo(x + cut, y);
-  c.lineTo(x + w - cut, y);
-  c.lineTo(x + w, y + cut);
-  c.lineTo(x + w, y + h - cut);
-  c.lineTo(x + w - cut, y + h);
-  c.lineTo(x + cut, y + h);
-  c.lineTo(x, y + h - cut);
-  c.lineTo(x, y + cut);
-  c.closePath();
+    cut = controlCornerCut(w, h, corner * cornerShare());
+  outlinePath(c, x, y, w, h, cut);
 }
 
 /** Background of a row or card. Selection adds a side bar and a bright frame,
@@ -76,7 +71,7 @@ export function drawItemSurface(
   if (options.card || state.selected || hovered || pressed) {
     framePath(ui, r);
     c.fillStyle = state.selected
-      ? selectedFill
+      ? selectedFill()
       : pressed
         ? colors.raised
         : hovered
@@ -503,7 +498,7 @@ export function drawGlyphButton(
     c.save();
     framePath(ui, r, 0.5, 5);
     c.fillStyle = options.selected
-      ? selectedFill
+      ? selectedFill()
       : down
         ? colors.raised
         : hovered
