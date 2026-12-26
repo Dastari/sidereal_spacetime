@@ -13,6 +13,7 @@ import {
 } from "./station-docking";
 import { createLandingGear } from "./ship-landing-gear";
 import { createRepairDroneView } from "./repair-drone-view";
+import { createBerthDrones } from "./berth-drones";
 import { createShipJumpDrive, type JumpDriveState } from "./jump-drive";
 import {
   fireEnvelopes,
@@ -1881,6 +1882,7 @@ async function buildWorld(
       : { x: p.x, y: p.y };
   };
   const repairDrones = createRepairDroneView(scene, shipRoot);
+  const berthDrones = createBerthDrones(scene);
   const jumpDrive = createShipJumpDrive(scene, shipRoot);
   /** Pieces of the ship that the design in the builder has moved or taken out. */
   let looseGone: readonly string[] | undefined;
@@ -3765,6 +3767,14 @@ async function buildWorld(
       prefabBinding,
       state,
     );
+    const berthed = berthDrones.update(
+      state.repairBays,
+      state.mountShipId,
+      () => remoteShips?.hulls() ?? [],
+      dt,
+      frameStarted,
+      state,
+    );
     salvagePiles.update(state.salvagePiles ?? [], displayed, dt, {
       matrix: shipRoot.computeWorldMatrix(true),
       floorY: avatar.position.y,
@@ -3817,7 +3827,8 @@ async function buildWorld(
           pixelsPerM: pixelsPerM(),
         },
       ) ||
-      servicing
+      servicing ||
+      berthed
     ) {
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
@@ -5631,6 +5642,7 @@ async function buildWorld(
       updateConstructionView = undefined;
       scene.onAfterAnimationsObservable.remove(combatObserver);
       repairDrones.dispose();
+      berthDrones.dispose();
       jumpDrive.dispose();
       arenaDrones.dispose();
       factoryScene.dispose();
