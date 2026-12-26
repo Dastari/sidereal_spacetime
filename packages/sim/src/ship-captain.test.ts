@@ -21,7 +21,7 @@ const next = (facts: Partial<CaptainFacts>) =>
   nextCaptainStage({ ...calm, ...facts });
 
 test("a captain warns, fights, breaks off and gives up in this order", () => {
-  const prey = { cargo: true, shotFirst: false, inSight: true },
+  const prey = { cargo: true, shotFirst: false, inSight: true, spared: false },
     far = { ...prey, inSight: false };
   expect(next({})).toBe("patrol");
   expect(next({ target: { ...prey, cargo: false } })).toBe("patrol");
@@ -30,6 +30,13 @@ test("a captain warns, fights, breaks off and gives up in this order", () => {
   expect(next({ stage: "warning", inStageS: 19, target: far })).toBe("warning");
   expect(next({ stage: "attack", target: far })).toBe("attack");
   expect(next({ target: prey })).toBe("warning");
+  // A crew below its level is only told so, unless it shoots.
+  const spared = { ...prey, spared: true };
+  expect(next({ stage: "watching", inStageS: 60, target: spared })).toBe(
+    "watching",
+  );
+  expect(next({ stage: "watching", target: prey })).toBe("warning");
+  expect(next({ target: { ...spared, shotFirst: true } })).toBe("attack");
   expect(next({ stage: "warning", inStageS: 19, target: prey })).toBe(
     "warning",
   );

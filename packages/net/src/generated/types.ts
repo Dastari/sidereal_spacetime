@@ -3925,6 +3925,7 @@ export const PirateNotice = __t.object("PirateNotice", {
   stage: __t.string(),
   stageMicros: __t.u64(),
   attackMicros: __t.u64(),
+  fromLevel: __t.u32(),
 });
 export type PirateNotice = __Infer<typeof PirateNotice>;
 
