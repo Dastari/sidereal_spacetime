@@ -241,7 +241,7 @@ it("keeps the key for actions free of the autopilot, which has its own, and none
 });
 
 it("takes a ship to the lock of a player's station and away again, if its owner lets them in", () => {
-  const rows = (own: object, change = {}, x = 0) =>
+  const rows = (own: object, change = {}, x = 0, order = {}) =>
     targetView(
       world({
         visibleOwnStations: table("shipId", [
@@ -256,7 +256,7 @@ it("takes a ship to the lock of a player's station and away again, if its owner 
       "space:ship:home",
       {
         ...{ from: { ...from, x }, places, canFly: true, offers: [] },
-        request: { pending: false, error: "" },
+        ...{ request: { pending: false, error: "" }, ...order },
       },
     )!;
   const ids = (view: ReturnType<typeof rows>) => view.rows.map(({ id }) => id);
@@ -265,6 +265,15 @@ it("takes a ship to the lock of a player's station and away again, if its owner 
   expect(stranger.note).toMatch(/belongs to Owner/);
   expect(ids(stranger)).toEqual(["fly"]);
   expect(ids(rows({ welcome: true }))).toEqual(["dock-lock", "fly"]);
+  // While it docks by itself there is one thing to do: stop it.
+  expect(
+    ids(
+      rows({ welcome: true }, {}, 0, {
+        flying: { x: 1950, y: 30 },
+        docksItself: true,
+      }),
+    ),
+  ).toEqual(["stop-flight"]);
   // It answers within three kilometres.
   expect(ids(rows({ welcome: true }, {}, -2000))).toEqual(["fly"]);
   const docked = rows(

@@ -149,6 +149,7 @@ it("is bought once for money and with the plan for its size, on a place that is 
   );
   expect(() => buy("far", { x: 90_000 })).toThrow(/Too far/);
   expect(() => buy("name", { name: "?" })).toThrow(/name/);
+  expect(() => buy("paint", { theme: "aurelian" })).toThrow(/colours/);
   expect(() => buy("cheap", { expectedCredits: 1n })).toThrow(/price/);
   const before = credits();
   buy("one");

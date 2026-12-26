@@ -16,6 +16,8 @@ export const OWN_STATION = {
   clearM: 1000,
   /** As far from the station that sells it as the tugs bring it (m). */
   farM: 20_000,
+  /** Its colours. The other sets that ships are sold in light it in cyan and magenta side by side. */
+  themes: ["federation", "industrial", "riftjack"] as readonly string[],
   /** People whom the owner can let in. */
   guests: 8,
   /** What cannot break falls no lower than this share of its health. */

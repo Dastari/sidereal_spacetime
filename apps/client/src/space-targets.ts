@@ -684,6 +684,8 @@ export interface TargetInput {
   held?: boolean;
   /** Where it flies by itself now. */
   flying?: Point;
+  /** That flight is a docking by itself. */
+  docksItself?: boolean;
   /** What the tooltip of this thing offers: the beam, the drones, the laser. */
   offers: readonly ActionTipRow[];
   /** The docking of the station that is selected, if the ship can ask it. */
@@ -777,9 +779,17 @@ export function targetView(
         : { text: "No pass", tone: "warning" };
     if (!own.welcome)
       note = `It belongs to ${own.ownerName}, who has not let you in.`;
-    const m = Math.hypot(own.x - from.x, own.y - from.y);
+    const m = Math.hypot(own.x - from.x, own.y - from.y),
+      { flying } = input;
     if (lock?.stationId === target.id)
       rows.push({ id: UNDOCK_LOCK, label: "Undock", allowed: true });
+    else if (
+      helm &&
+      input.docksItself &&
+      flying &&
+      Math.hypot(own.x - flying.x, own.y - flying.y) < 400
+    )
+      rows.push({ id: STOP_FLIGHT, label: "Stop docking", allowed: true });
     else if (helm && own.welcome && !held && m <= LOCK_CALL_M)
       rows.push({
         ...{ id: DOCK_LOCK, label: "Dock for me", allowed: input.canFly },
@@ -804,7 +814,12 @@ export function targetView(
       ? "A salvage projector or a salvage drone brings it aboard. Or go out to it."
       : "Come closer: the beam of the suit pulls it in.";
   const busy = docking?.phase && !/^(hold|assigned)$/.test(docking.phase);
-  if (helm && !busy && !jumping && !rows.some(({ id }) => id === GATE_STOP)) {
+  if (
+    helm &&
+    !busy &&
+    !jumping &&
+    !rows.some(({ id }) => id === GATE_STOP || id === STOP_FLIGHT)
+  ) {
     const goal = targetCourse(db, key, from, places);
     const there =
       !!goal &&

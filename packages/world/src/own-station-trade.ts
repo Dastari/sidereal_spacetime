@@ -193,6 +193,8 @@ export function buyOwnStation(
   const lettering = name.toUpperCase();
   if (name.length < 2 || !HULL_NAME.test(lettering))
     fail(`A station needs a name of ${NAME_TEXT}`);
+  if (!OWN_STATION.themes.includes(theme))
+    fail("These colours are not for sale");
   const host = db.stationPlanHost.stationId.find(stationId);
   if (!host) fail("This station has no tugs");
   const refusal = purchaseProblem(ctx, actor, host.systemId);

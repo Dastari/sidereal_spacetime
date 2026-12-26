@@ -5145,6 +5145,7 @@ export default function App({
       held: !!berth && /clamping|docked|releasing/.test(berth.phase),
       flying:
         autopilot.active && autopilot.waypoint ? autopilot.waypoint : undefined,
+      docksItself: autopilot.stage === "Docking",
       offers:
         tip?.object.id === key
           ? tip.rows.filter(({ id }) =>

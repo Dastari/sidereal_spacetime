@@ -93,6 +93,11 @@ it("calls the goal beside a gate by the station the ship flies to, not by the ga
       );
   expect(named(courseTo(near, "k", ship)!)).toBe("Outpost");
   expect(named(courseTo(near, "g", ship)!)).toBe("Gate");
+  // The small station of a player, a kilometre from the big one: its own name at its lock.
+  const small = { shipId: "o", systemId: "home", name: "Small", mine: true };
+  Object.assign(near, { owned: [{ ...small, x: -900, y: 400 }] });
+  expect(named({ x: -860, y: 420 })).toBe("Small");
+  expect(named(courseTo(near, "k", ship)!)).toBe("Outpost");
 });
 
 // Issue 1590: from the front of the gate in Acubens the way to the outpost led away from it.

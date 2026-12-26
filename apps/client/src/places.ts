@@ -110,10 +110,13 @@ export function placesOf(
 
 /** So near its waiting point a goal belongs to a gate. Beside a gate the ship is on its way elsewhere. */
 const GATE_GOAL_M = 100;
+/** The small station of a player: its own stop and no more, or it would name goals of its neighbours. */
+const OWNED_GOAL_M = 400;
 /** The places that give the goal of the autopilot its name. */
 export const goalPlaces = (rows: PlaceRows, systemId: string) => {
   const gates = [...rows.gates];
-  return placesOf({ stations: rows.stations, gates }, systemId).map((place) => {
+  return placesOf({ ...rows, gates }, systemId).map((place) => {
+    if (place.kind === "owned") return { ...place, reachM: OWNED_GOAL_M };
     const gate =
         place.kind === "gate"
           ? gates.find((row) => row.gateId === place.id)

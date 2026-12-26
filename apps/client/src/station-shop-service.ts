@@ -122,19 +122,21 @@ const shopHere = (connection: DbConnection, shopId: string) =>
     )?.planId,
   );
 
-const COLOURS = offeredThemes().map((id) => ({
-  ...{ id, label: GUN_SKIN_NAMES[id as keyof typeof GUN_SKIN_NAMES] ?? id },
-  // The theme has linear light; a swatch on the screen has not.
-  color:
-    "#" +
-    SHIP_THEMES[id].slots.primary.colour
-      .map((c) =>
-        Math.round(c ** (1 / 2.2) * 255)
-          .toString(16)
-          .padStart(2, "0"),
-      )
-      .join(""),
-}));
+const COLOURS = offeredThemes()
+  .filter((id) => OWN_STATION.themes.includes(id))
+  .map((id) => ({
+    ...{ id, label: GUN_SKIN_NAMES[id as keyof typeof GUN_SKIN_NAMES] ?? id },
+    // The theme has linear light; a swatch on the screen has not.
+    color:
+      "#" +
+      SHIP_THEMES[id].slots.primary.colour
+        .map((c) =>
+          Math.round(c ** (1 / 2.2) * 255)
+            .toString(16)
+            .padStart(2, "0"),
+        )
+        .join(""),
+  }));
 /** The station that a player can own, where the yard sells one. */
 function ownStationOf({ db }: DbConnection): OwnStationView | undefined {
   const offer = [...(db.ownStationOffers?.iter() ?? [])][0],
