@@ -115,10 +115,7 @@ it("keeps old device choices, review overrides and pending shader changes separa
     RENDER_QUALITY_STORAGE_KEY,
     JSON.stringify({ glow: false, renderScale: 0.8 }),
   );
-  const session = qualitySession(
-    store,
-    new URL("https://example.org/?glow=1"),
-  );
+  const session = qualitySession(store, new URL("https://example.org/?glow=1"));
   const live = session.edit(
     { ssao: true, frameLimit: 60 },
     session.initial,

@@ -4079,7 +4079,10 @@ export function createGameUI(
             liveObjectDetailsActions.action(id);
         },
       });
-    const lower = lastQualityHint = !menu && state.status === "ready" ? currentActions.qualityHint?.() : undefined;
+    const lower = (lastQualityHint =
+      !menu && state.status === "ready"
+        ? currentActions.qualityHint?.()
+        : undefined);
     if (lower)
       ui.text(
         "Slow picture · Try " + lower.toUpperCase() + " in Graphics",
@@ -4215,16 +4218,19 @@ export function createGameUI(
         nextActions === undefined || visualStateEqual(prevActions, nextActions);
       const serviceChanged = activeActions.readService?.() !== lastService;
       const graphicsExternalChanged =
-        (!menu && next.status === "ready" && activeActions.qualityHint?.() !== lastQualityHint) || menu &&
-        systemMenu.tab === "Graphics" &&
-        (!visualStateEqual(
-          lastGraphicsAntialiasing,
-          activeActions.readAntialiasing?.() ?? next.antialiasing,
-        ) ||
-          !visualStateEqual(
-            lastGraphicsBackend,
-            activeActions.readRenderBackend?.(),
-          ));
+        (!menu &&
+          next.status === "ready" &&
+          activeActions.qualityHint?.() !== lastQualityHint) ||
+        (menu &&
+          systemMenu.tab === "Graphics" &&
+          (!visualStateEqual(
+            lastGraphicsAntialiasing,
+            activeActions.readAntialiasing?.() ?? next.antialiasing,
+          ) ||
+            !visualStateEqual(
+              lastGraphicsBackend,
+              activeActions.readRenderBackend?.(),
+            )));
       state = next;
       if (nextActions !== undefined) currentActions = nextActions;
       if (

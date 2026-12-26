@@ -2208,9 +2208,13 @@ async function buildWorld(
     renderQuality = normalizeRenderQuality(next);
     installQuality();
     // Display cadence and budget changes do not change the shader target.
-    if (previous.ssao === next.ssao && previous.plastic === next.plastic &&
-        previous.clearCoat === next.clearCoat && previous.glow === next.glow &&
-        previous.renderScale === next.renderScale) {
+    if (
+      previous.ssao === next.ssao &&
+      previous.plastic === next.plastic &&
+      previous.clearCoat === next.clearCoat &&
+      previous.glow === next.glow &&
+      previous.renderScale === next.renderScale
+    ) {
       fastSnapshot?.invalidate();
       return;
     }

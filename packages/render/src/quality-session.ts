@@ -22,7 +22,10 @@ import { ANTIALIASING_STORAGE_KEY } from "./antialiasing-settings";
 // Once per page session, including returns to character selection.
 let offered = false;
 /** Keep URL-only review changes out of later writes, including F3 edits. */
-export function qualitySession(storage: Pick<Storage,"getItem"|"setItem"> | undefined, url?: URL) {
+export function qualitySession(
+  storage: Pick<Storage, "getItem" | "setItem"> | undefined,
+  url?: URL,
+) {
   const get = (key: string) => {
     try {
       return storage?.getItem(key);

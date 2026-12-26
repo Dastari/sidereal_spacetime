@@ -220,7 +220,8 @@ const groups: readonly [
   ],
 ];
 function caption(key: Key, v: string | number | boolean) {
-  if(key === "shadows") return v === "all" ? "Full" : v === 2 ? "Mid" : v === 1 ? "Low" : "Off";
+  if (key === "shadows")
+    return v === "all" ? "Full" : v === 2 ? "Mid" : v === 1 ? "Low" : "Off";
   if (typeof v === "boolean") return v ? "On" : "Off";
   if (typeof v === "string") return v[0]!.toUpperCase() + v.slice(1);
   if (!v)

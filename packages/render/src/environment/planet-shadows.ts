@@ -1,4 +1,4 @@
-import {qualityOf} from "../quality-presets";
+import { qualityOf } from "../quality-presets";
 import { planetShadowCoverage } from "./planet-shadow-coverage";
 import { applyPlanetShadowDepthOffset } from "./planet-shadow-depth-offset";
 import { createPlanetShadowPreparation } from "./planet-shadow-preparation";
@@ -29,7 +29,10 @@ export function createPlanetShadows(scene: Scene, defer?: () => boolean) {
   // Keep the preparation adapter for the far material even with shadows off.
   // A single texel replaces both full-size targets in that case.
   const tier = qualityOf(scene).shadows;
-  const shadows = new ShadowGenerator(tier === "all" ? 1024 : tier ? 256 * tier : 1, key);
+  const shadows = new ShadowGenerator(
+    tier === "all" ? 1024 : tier ? 256 * tier : 1,
+    key,
+  );
   const releaseDepthOffset = applyPlanetShadowDepthOffset(
     scene.getEngine(),
     shadows,
@@ -176,14 +179,19 @@ export function createPlanetShadows(scene: Scene, defer?: () => boolean) {
                 lights: pbrLightOrder(scene, far),
                 receiveShadows: mesh.receiveShadows,
               },
-              ...(!tier ? [] : [{
-                lights: pbrLightOrder(scene, returned),
-                receiveShadows: mesh.receiveShadows,
-              },
-              {
-                lights: pbrLightOrder(scene, [...other, key]),
-                receiveShadows: mesh.metadata?.planetShadow?.receive !== false,
-              }]),
+              ...(!tier
+                ? []
+                : [
+                    {
+                      lights: pbrLightOrder(scene, returned),
+                      receiveShadows: mesh.receiveShadows,
+                    },
+                    {
+                      lights: pbrLightOrder(scene, [...other, key]),
+                      receiveShadows:
+                        mesh.metadata?.planetShadow?.receive !== false,
+                    },
+                  ]),
             ],
           });
           check();
