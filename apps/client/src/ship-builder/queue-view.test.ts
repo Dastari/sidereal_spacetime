@@ -153,6 +153,58 @@ describe("Ship Hall build queue UI states (#986)", () => {
     expect(first({ "part.crew-bunk.sm": owned }).price).toBe("1 of 1");
   });
 
+  it("offers a finished part from a different docked ship before recommending the shop", () => {
+    const confirm = queueConfirmView(
+      designWithSecondBunk(),
+      {},
+      undefined,
+      () => ({ price: 1030, left: 2, shop: "Ship Hall" }),
+      [
+        {
+          shipId: "other",
+          name: "Wren",
+          materialSources: {
+            "part.crew-bunk.sm": { station: 2, crates: 1, inventory: 0 },
+          },
+        },
+      ],
+    );
+    expect(confirm.lines[0]?.detail).toBe("Aboard WREN");
+    expect(confirm.bring).toMatchObject({
+      fromShipId: "other",
+      quantity: 1,
+      definitionId: "part.crew-bunk.sm",
+    });
+    expect(confirm.reviewPatch.subtitle).toMatch(/WREN to station freight/);
+  });
+  it("points to an advanced part aboard another ship without a second line telling you to buy it", () => {
+    const design = createShipDesign(
+      WREN_PLAN,
+      prefabComponentCatalogAt(SHIP_BUILD_CATALOG_REVISION),
+    );
+    const radiator = design.pieces.find((p) => p.what === "radiator.md")!;
+    const id = "radiator.t2.md";
+    design.startSwap(radiator.id, [id]);
+    const offer = swapGroups(design, undefined, {
+      ownPart: () => 0,
+      aboard: () => "Wren",
+    });
+    expect(offer[0]?.parts.find((p) => p.id === id)?.price).toBe("Aboard WREN");
+    expect(design.swapFor(id)).toEqual([]);
+    const confirm = queueConfirmView(design, {}, undefined, undefined, [
+      {
+        shipId: "other",
+        name: "Wren",
+        materialSources: {
+          "part.radiator.t2.md": { station: 0, crates: 1, inventory: 0 },
+        },
+      },
+    ]);
+    expect(confirm.bring?.definitionId).toBe("part.radiator.t2.md");
+    const rows = confirm.lines.filter((l) => /radiator/i.test(l.label));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.detail).toBe("Aboard WREN");
+  });
   it("running: shows now, next, time left, drones at work, Cancel, and active repair-drone flights", () => {
     const q = baseQueue();
     const cancel = vi.fn();

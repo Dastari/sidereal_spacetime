@@ -53,7 +53,7 @@ function world(
     sellShopItem = vi.fn(async (_: unknown) => {}),
     sellShipCargo = vi.fn(async (_: unknown) => {}),
     sellBulkGoods = vi.fn(async (_: unknown) => {}),
-    buyBulkGoods = vi.fn(async (_: unknown) => {}),
+    buyBulkDelivery = vi.fn(async (_: unknown) => {}),
     buyYardShip = vi.fn(async (_: unknown) => {}),
     sellShipToYard = vi.fn(async (_: unknown) => {}),
     claimTestAllowance = vi.fn(async (_: unknown) => {}),
@@ -89,15 +89,31 @@ function world(
     ]),
     ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, rows(v)])),
   };
+  let selectedShipId = "wren";
   const connection = {
+    procedures: {
+      shopDelivery: async () =>
+        JSON.stringify({
+          stationId: "s1",
+          selectedShipId,
+          ships: [
+            { id: "wren", name: "Morning Star" },
+            { id: "new", name: "Curlew" },
+          ],
+        }),
+    },
     isActive: true,
     db,
     reducers: {
+      chooseStationShip: async ({ shipId }: { shipId: string }) => {
+        selectedShipId = shipId;
+      },
+      buyShopFreight: vi.fn(async () => {}),
       buyShopItem,
       sellShopItem,
       sellShipCargo,
       sellBulkGoods,
-      buyBulkGoods,
+      buyBulkDelivery,
       buyYardShip,
       sellShipToYard,
       claimTestAllowance,
@@ -132,7 +148,7 @@ function world(
     sellShopItem,
     sellShipCargo,
     sellBulkGoods,
-    buyBulkGoods,
+    buyBulkDelivery,
     buyYardShip,
     sellShipToYard,
     claimTestAllowance,
@@ -480,10 +496,13 @@ it("buys metal by the kilogram into the crates of the ship, at the price it show
   expect(resale.map((r: any) => r.definition.id)).not.toContain("iron-ingot");
   expect(iron.bulk.room).toBe(600);
   expect(iron.bulk.most).toBeGreaterThan(20);
+  windows.read().delivery("iron-ingot", 100, true);
+  await settled();
   windows.actions.buyBulk("iron-ingot", 100, iron.bulk.credits(100));
   await settled();
-  expect(w.buyBulkGoods.mock.calls[0]![0]).toMatchObject({
+  expect(w.buyBulkDelivery.mock.calls[0]![0]).toMatchObject({
     ...{ definitionId: "iron-ingot", quantity: 100 },
+    expectedShipId: "wren",
     expectedCredits: BigInt(iron.bulk.credits(100)),
   });
   // Each one costs a little more than the one before.
@@ -593,11 +612,16 @@ it("offers the ships of the yard with their price, and loads freight into the sh
     ],
     ownStationVisit: [{ returnShipId: "wren" }],
   });
+  windows.read();
+  await settled();
   expect(windows.read()).toMatchObject({
     ship: "Morning Star",
     otherShips: true,
   });
   windows.actions.nextShip();
+  await settled();
+  windows.read();
+  await settled();
   expect(windows.read().ship).toBe("your ship");
 });
 it("shows test credits only when the server offers them, and no goods once out of reach", () => {
@@ -667,13 +691,24 @@ it("offers the counter, and each item on show in the quality that is left", () =
 
 it("says where a part too heavy to carry went", async () => {
   const engine = "part.ion-drive.sm";
-  world("engines", {
-    ownCharacterWallet: [{ characterId: "me", credits: 1n }],
+  const aboard = world("engines", {
+    ownStationFreight: [{ definitionId: engine }],
   });
+  windows.read().delivery(engine, 1);
+  await settled();
+  expect(windows.read().delivery(engine, 1).label).toBe("MORNING STAR");
   windows.actions.buy(engine, 1, 5500, "common");
   await settled();
-  expect(windows.read().notice.text).toMatch(/Loaded into your ship/);
-  world("engines", { ownStationFreight: [{ definitionId: engine }] });
+  expect(aboard.connection.reducers.buyShopFreight).toHaveBeenCalledWith(
+    expect.objectContaining({ expectedShipId: "wren" }),
+  );
+  expect(windows.read().notice.text).toMatch(/Loaded into MORNING STAR/);
+  const waiting = world("engines");
+  vi.spyOn(waiting.connection.procedures, "shopDelivery").mockResolvedValue(
+    JSON.stringify({ stationId: "s1", ships: [], selectedShipId: "" }),
+  );
+  windows.read().delivery(engine, 1);
+  await settled();
   windows.actions.buy(engine, 1, 5500, "common");
   await settled();
   expect(windows.read().notice.text).toMatch(/Freight exchange/);
@@ -746,6 +781,8 @@ it("lists what waits at this station and loads it into the ship docked here", as
     ownStationFreight: goods,
     ownStationBerth: [{ shipId: "wren", stationId: "s1", phase: "docked" }],
   });
+  windows.read();
+  await settled();
   expect(windows.read()).toMatchObject({
     ship: "Morning Star",
     goods: [{ id: "f1", quantity: 2 }],

@@ -22,6 +22,7 @@ import {
 } from "@sidereal/content/inventory";
 import {
   FREIGHT_SHOP_ID,
+  SHOP_BUY_LIMIT,
   shopCurrency,
   type ShopOffer,
   shopOffers,
@@ -71,7 +72,13 @@ import { createRoll } from "./item-rolls";
 import { recordLifecycleEvent } from "./lifecycle";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { isShipOperator } from "./ship-operator";
-import { deliverFreight, loadFreight } from "./station-freight";
+import { connectedActor } from "./cargo-containers";
+import {
+  deliverFreight,
+  loadFreight,
+  deliveryOptions,
+  stationShips,
+} from "./station-freight";
 import { requireNoCase } from "./law-case";
 import {
   callDelivery,
@@ -412,6 +419,48 @@ function noRoomReason(
     : "No room in your bag";
 }
 
+export function chooseStationShip(
+  ctx: Context,
+  { stationId, shipId }: { stationId: string; shipId: string },
+) {
+  const actor = connectedActor(ctx);
+  if (!stationId || shopPlace(ctx, actor)?.stationId !== stationId)
+    fail("Visit this station first");
+  const { id, saved, ships } = stationShips(ctx, actor, stationId);
+  if (!ships.some((s) => s.id === shipId))
+    fail("Choose one of your ships docked here");
+  if (saved) ctx.db.stationDeliveryChoice.id.update({ id, shipId });
+  else ctx.db.stationDeliveryChoice.insert({ id, shipId });
+}
+export function shopDelivery(
+  ctx: Context,
+  {
+    shopId,
+    definitionId,
+    quantity,
+  }: { shopId: string; definitionId: string; quantity: number },
+) {
+  const actor = connectedActor(ctx);
+  const { place, shop } = servedAt(
+    ctx,
+    actor,
+    shopId,
+    definitionId || undefined,
+  );
+  if (
+    quantity < 1 ||
+    quantity > SHOP_BUY_LIMIT ||
+    (definitionId
+      ? !shopOffers(shop).some(
+          (o) => o.definitionId === definitionId && o.freight,
+        )
+      : shopId !== FREIGHT_SHOP_ID)
+  )
+    fail("Choose goods for delivery");
+  return JSON.stringify(
+    deliveryOptions(ctx, actor, place.stationId, definitionId, quantity),
+  );
+}
 export function buyShopItem(
   ctx: Context,
   args: Mutation & {
@@ -420,6 +469,7 @@ export function buyShopItem(
     quality: string;
     quantity: number;
     expectedUnitPrice: bigint;
+    expectedShipId?: string;
   },
 ) {
   const request = [
@@ -428,6 +478,7 @@ export function buyShopItem(
     args.quality,
     args.quantity,
     args.expectedUnitPrice.toString(),
+    ...(args.expectedShipId === undefined ? [] : [args.expectedShipId]),
   ];
   transaction(ctx, args, "shop-buy", request, (a) => {
     const operationId = `shop-buy:${args.operationId}`;
@@ -475,6 +526,7 @@ export function buyShopItem(
           quote.offer,
           args.quantity,
           cause,
+          args.expectedShipId,
         )
       : deliver(
           ctx,

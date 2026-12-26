@@ -144,6 +144,12 @@ export function plainPauseReason(status: string, reason: string): string {
 }
 
 export interface QueueConfirmSummary {
+  readonly bring?: {
+    fromShipId: string;
+    definitionId: string;
+    quantity: number;
+    description: string;
+  };
   readonly lines: readonly DesignerPriceLine[];
   readonly totalTimeText: string;
   readonly dronesText: string;
@@ -189,6 +195,11 @@ export function queueConfirmView(
   fallbackOwn?: (definitionId: string) => number,
   /** What the shops here ask for a finished part. */
   offer?: (componentId: string) => PartOffer | undefined,
+  otherShips: readonly {
+    shipId: string;
+    name: string;
+    materialSources?: Readonly<Record<string, MaterialSourceBreakdown>>;
+  }[] = [],
 ): QueueConfirmSummary {
   const fresh = !!design.profile.unbuilt;
   const order = fresh
@@ -242,12 +253,16 @@ export function queueConfirmView(
   const entries = Object.entries(required).sort(([a], [b]) =>
     a < b ? -1 : a > b ? 1 : 0,
   );
+  const aboard = (id: string) =>
+    otherShips.find((s) => s.materialSources?.[id]?.crates);
   const lines: DesignerPriceLine[] = entries.map(([id, needed]) => {
     const src = sourcesOf(id);
     const have = totalOf(src);
     const short = Math.max(0, needed - have);
-    const where =
-      short > 0
+    const source = short > 0 && aboard(id);
+    const where = source
+      ? "Aboard " + nameText(source.name)
+      : short > 0
         ? (src.elsewhereAt ?? describeItemWhere(id))
         : describeSources(src);
     return {
@@ -258,11 +273,30 @@ export function queueConfirmView(
     };
   });
   // The materials of a reactor are in no shop, but the finished one is.
+  let bring: QueueConfirmSummary["bring"];
   const sold = partsToMake(order, (id) => totalOf(sourcesOf(id))).flatMap(
     ([what, n]): DesignerPriceLine[] => {
+      const name = nameText(vesselPieceName(what, design.catalog));
+      const definitionId = shipPartItemId(what);
+      const source = aboard(definitionId);
+      if (source) {
+        const quantity = Math.min(
+          n,
+          source.materialSources![definitionId]!.crates,
+        );
+        const detail = "Aboard " + nameText(source.name);
+        bring ??= {
+          fromShipId: source.shipId,
+          definitionId,
+          quantity,
+          description: `${quantity} × ${name} from ${nameText(source.name)}`,
+        };
+        // Advanced parts appear in the required bill themselves. Do not list or price them twice.
+        if (missing.some((m) => m.definitionId === definitionId)) return [];
+        return [{ label: name, detail, price: `${quantity} of ${n}` }];
+      }
       const { shop, left, price } = offer?.(what) ?? { left: 0, price: 0 };
       if (!shop || left < n) return [];
-      const name = nameText(vesselPieceName(what, design.catalog));
       return [
         {
           label: `${name}${n > 1 ? ` × ${n}` : ""}`,
@@ -277,12 +311,16 @@ export function queueConfirmView(
     lines.push({ label: "No extra material needed", price: "Ready" });
   }
 
-  const missingReason = missing.length
-    ? missingMaterialGuidance(missing)
-    : undefined;
+  const missingReason =
+    missing.length && bring
+      ? "Bring " + bring.description
+      : missing.length
+        ? missingMaterialGuidance(missing)
+        : undefined;
 
   return {
     lines,
+    bring,
     steps,
     totalTimeText,
     dronesText,
@@ -293,11 +331,13 @@ export function queueConfirmView(
         : fresh
           ? "Build this new ship?"
           : "Start building your ship?",
-      subtitle: missing.length
-        ? `${missingReason} Drones will wait and start as soon as the material is on the cargo grid or in station storage.`
-        : fresh
-          ? "All material is set aside when the drones start. The ship stands at a free berth when they are done."
-          : "Nothing has changed yet. All material is set aside when the drones start.",
+      subtitle: bring
+        ? `Bring ${bring.description} to station freight to use here, then check the order again.`
+        : missing.length
+          ? `${missingReason} Drones will wait and start as soon as the material is on the cargo grid or in station storage.`
+          : fresh
+            ? "All material is set aside when the drones start. The ship stands at a free berth when they are done."
+            : "Nothing has changed yet. All material is set aside when the drones start.",
       prices: lines,
       totalLabel: "Build time",
       total: totalTimeText,

@@ -126,11 +126,17 @@ import {
 } from "./ship-upgrade";
 import { berthClaimOf } from "./station-berths";
 import { deliveriesOf, moveStock, shelfRow } from "./station-economy";
-import { freightRow, keepFreight, takeFreight } from "./station-freight";
+import {
+  stationShips,
+  freightRow,
+  keepFreight,
+  takeFreight,
+} from "./station-freight";
 import { assertShipSizeAllowed, hullPlanStatusFor } from "./hull-plans";
 import { assertTechnologyAllowed } from "./ship-technology";
 import {
   availableMaterialSources,
+  reserveAvailableMaterials,
   buildDronesForShip,
   canInstantShipBuild,
   cratesAboard,
@@ -1152,6 +1158,75 @@ export function upgradeChangedShip(
   });
 }
 
+/** Only at the Hall, on request. Station freight is accessible even to an empty hull. */
+export function bringShipParts(
+  ctx: Context,
+  args: {
+    shipId: string;
+    fromShipId: string;
+    definitionId: string;
+    quantity: number;
+    operationId: string;
+  },
+) {
+  const actor = connectedActor(ctx);
+  const { shipId, fromShipId, definitionId, quantity } = args;
+  const operationId = "bring-parts:" + args.operationId;
+  const request = JSON.stringify([shipId, fromShipId, definitionId, quantity]);
+  const receipt = checkStationReceipt(ctx, actor.id, operationId, request);
+  if (receipt.replay) return;
+  const { place, shop } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID);
+  requireOpen(ctx, place, shop);
+  requireShelves(ctx, place);
+  const { stationId } = place;
+  const { ships, selectedShipId } = stationShips(ctx, actor, stationId);
+  if (
+    !shipId ||
+    shipId !== selectedShipId ||
+    shipId === fromShipId ||
+    !ships.some((s) => s.id === fromShipId)
+  )
+    fail("Check the ships at this station again");
+  if (
+    !shipPart(definitionId) ||
+    !quantity ||
+    (availableMaterialSources(ctx, actor.id, fromShipId, "")[definitionId]
+      ?.crates ?? 0) < quantity
+  )
+    fail("Those parts are no longer on the cargo grid");
+  // The grid is drained before any carried goods. Exclude station and ship-bound supplies.
+  const { missing, craftedDefs } = reserveAvailableMaterials(
+    ctx,
+    actor,
+    fromShipId,
+    "",
+    { [definitionId]: quantity },
+    false,
+  );
+  if (missing.length) fail("Check the parts again");
+  keepFreight(
+    ctx,
+    actor,
+    stationId,
+    definitionId,
+    COMMON,
+    quantity,
+    undefined,
+    craftedDefs.includes(definitionId) ? CRAFTED_ITEM_SOURCE : undefined,
+  );
+  writeStationReceipt(ctx, {
+    id: receipt.id,
+    actorId: actor.id,
+    stationId,
+    operationId,
+    kind: "bring-parts",
+    request,
+    targetId: shipId,
+    creditsDelta: 0n,
+    resultingRevision: 0n,
+  });
+}
+
 /**
  * What the window needs to start: the ships of this player that lie here, with their design. Asked
  * once when the window opens and after every order; only at the counter.
@@ -1166,10 +1241,9 @@ export function shipsAtCounter(
     { place } = servedAt(ctx, actor, SHIP_BUILD_SHOP_ID),
     { stationId } = place;
   requireShelves(ctx, place);
-  const ships = [...db.stationBerthClaim.by_station.filter(stationId)]
-    .map(({ shipId }) => shipId)
-    .filter((id) => db.ship.id.find(id)?.owner.isEqual(actor.owner))
-    .sort()
+  const own = stationShips(ctx, actor, stationId);
+  const ships = own.ships
+    .map(({ id }) => id)
     .map((shipId) => {
       const instance = db.constructionInstance.id.find(shipId)!,
         motion = shipMotionOf(db, shipId)!;
@@ -1253,6 +1327,7 @@ export function shipsAtCounter(
   );
   const buildMode = shipBuildMode(db);
   const answer: ShipsAtCounter = {
+    selectedShipId: own.selectedShipId,
     stationId,
     planId,
     nowMicros: ctx.timestamp.microsSinceUnixEpoch.toString(),

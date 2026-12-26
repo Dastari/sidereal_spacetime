@@ -6944,6 +6944,12 @@ export const StationDelivery = __t.object("StationDelivery", {
 });
 export type StationDelivery = __Infer<typeof StationDelivery>;
 
+export const StationDeliveryChoice = __t.object("StationDeliveryChoice", {
+  id: __t.string(),
+  shipId: __t.string(),
+});
+export type StationDeliveryChoice = __Infer<typeof StationDeliveryChoice>;
+
 export const StationDeliveryShip = __t.object("StationDeliveryShip", {
   id: __t.string(),
   stationId: __t.string(),
