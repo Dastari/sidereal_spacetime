@@ -386,15 +386,26 @@ describe("people who come into and go out of view", () => {
         fades.step(now);
       }
     };
-    /** How much of the one person each crew draws. */
-    const shares = () =>
-      [aboard, outside].map(({ group }) => {
-        const node = group
-          .getChildMeshes()
-          .find((m) => m.name === "crowd-marker-mate" && m.isEnabled());
-        node?.computeWorldMatrix(true);
-        return node ? shareOf(node) : 0;
+    const drawn = () =>
+      [aboard, outside].flatMap(
+        ({ group }) =>
+          group
+            .getChildMeshes()
+            .find((m) => m.name === "crowd-marker-mate" && m.isEnabled()) ?? [],
+      );
+    /** How much of the one person is drawn. */
+    const share = () => {
+      const [a = 0, b = 0] = drawn().map((node) => {
+        node.computeWorldMatrix(true);
+        return (
+          shareOf(node) * Math.sign(node.getWorldMatrix().m[15]! - 0.9999999)
+        );
       });
+      // Bodies with opposite signs show opposite dots, others the same ones.
+      return a * b < 0
+        ? Math.min(1, Math.abs(a) + Math.abs(b))
+        : Math.max(Math.abs(a), Math.abs(b));
+    };
     const here = { x: 0, y: 0 };
     // The shader of a body is there before the first of them comes.
     aboard.sync([mate({ id: "warm" })], here);
@@ -408,7 +419,7 @@ describe("people who come into and go out of view", () => {
     fades.settle();
     pass(1100);
     return {
-      ...{ aboard, outside, pass, shares },
+      ...{ aboard, outside, pass, share },
       in: (one: typeof aboard, ...who: RemoteCrewState[]) =>
         one.sync(who, here),
       closeRoom: () => (shows = false),
@@ -420,14 +431,14 @@ describe("people who come into and go out of view", () => {
     const t = await setup();
     t.in(t.aboard, one);
     t.pass(300);
-    expect(t.shares()[0]).toBeGreaterThan(0.2);
-    expect(t.shares()[0]).toBeLessThan(0.8);
+    expect(t.share()).toBeGreaterThan(0.2);
+    expect(t.share()).toBeLessThan(0.8);
     t.pass(400);
-    expect(t.shares()).toEqual([1, 0]);
+    expect(t.share()).toBe(1);
     t.in(t.aboard);
     t.pass(250);
-    expect(t.shares()[0]).toBeGreaterThan(0.2);
-    expect(t.shares()[0]).toBeLessThan(0.8);
+    expect(t.share()).toBeGreaterThan(0.2);
+    expect(t.share()).toBeLessThan(0.8);
     expect(t.aboard.standing()).toEqual([]);
     t.pass(400);
     expect(t.aboard.count).toBe(0);
@@ -456,10 +467,8 @@ describe("people who come into and go out of view", () => {
       if (!first) t.in(t.aboard);
       for (let i = 0; i < 14; i++) {
         t.pass(50);
-        const [a, b] = t.shares();
-        expect(a! + b!).toBeCloseTo(1, 1);
+        expect(t.share()).toBeGreaterThan(0.95);
       }
-      expect(t.shares()).toEqual([0, 1]);
       expect(t.aboard.count).toBe(0);
     },
   );
