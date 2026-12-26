@@ -419,7 +419,7 @@ import { reactionWarning } from "./reactions";
 import { LET_GO } from "@sidereal/sim/supercruise";
 import { characterEffects, levelStart } from "@sidereal/sim/progression";
 import { questLead, shownFrom, type QuestLead } from "./quest-lead";
-import { createQuests } from "./quests";
+import { createQuests, type QuestTarget } from "./quests";
 import { createScenePlayer } from "./scene-player";
 import { talkOfPanel } from "./npc-talk";
 import { createTalk, type TalkMusicStep } from "./talk";
@@ -949,6 +949,10 @@ export default function App({
   useEffect(() => () => talk.dispose(), [talk]);
   const questMusicRef = useRef<string | undefined>(undefined);
   const questWayRef = useRef<QuestLead>({});
+  /** Where something of a quest lies in space, wherever the player is now. */
+  const questInSpaceRef = useRef<(target: QuestTarget) => QuestLead["space"]>(
+    () => undefined,
+  );
   const sceneMusicRef = useRef<string | undefined>(undefined);
   const syncStoryMusic = () => {
     gameAudio.setQuestMusic(sceneMusicRef.current ?? questMusicRef.current);
@@ -962,6 +966,13 @@ export default function App({
           way = spot && stationWayTo(spot, room);
         if (way) setStationWayLit(way);
         return !!way;
+      },
+      chart(target) {
+        const place = questInSpaceRef.current(target);
+        return (
+          !!place &&
+          !!gui.current?.showOnChart({ x: place.x, y: place.y, across: 6000 })
+        );
       },
       who: () => {
         const c = connection.current;
@@ -3044,7 +3055,18 @@ export default function App({
     (r) => r.beaconSystem === sharedAdmission?.systemId,
   );
   const berthWay = c && ready && ship ? berthLead(c.db) : undefined;
+  const inSpace = {
+    stations: stationRows,
+    systemId: sharedAdmission?.systemId,
+    fields: activeSpaceRegion?.charted,
+    ship,
+    platform: beacon && { x: beacon.beaconX, y: beacon.beaconY },
+  };
+  questInSpaceRef.current = (target) =>
+    questLead({ ...inSpace, target, gates: c?.db.visibleTransitGates.iter() })
+      .space;
   const questWay = questLead({
+    ...inSpace,
     target: c && ready ? quests.target() : undefined,
     spot: stationSpot.current,
     ownShip: stationSpot.current && c ? ownShipDoor(c.db) : undefined,
@@ -3061,12 +3083,7 @@ export default function App({
             },
           }
         : undefined,
-    stations: stationRows,
-    systemId: sharedAdmission?.systemId,
     gates: c?.db.visibleTransitGates.iter(),
-    fields: activeSpaceRegion?.charted,
-    ship,
-    platform: beacon && { x: beacon.beaconX, y: beacon.beaconY },
   });
   questWayRef.current = questWay;
   // With a berth asked for, or in the middle of a flight, they have something to do.
@@ -6333,6 +6350,7 @@ export default function App({
                       : [];
                   },
                   questNotice: () => quests.notice(),
+                  questTracker: quests.tracker,
                   berth: berthNow,
                   questGuide: () => {
                     const at = questWayRef.current.deck,

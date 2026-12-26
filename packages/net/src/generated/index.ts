@@ -435,6 +435,7 @@ import OwnPassengerVisitRow from "./own_passenger_visit_table";
 import OwnPatrolNoticesRow from "./own_patrol_notices_table";
 import OwnPirateNoticesRow from "./own_pirate_notices_table";
 import OwnProgressRow from "./own_progress_table";
+import OwnQuestPastRow from "./own_quest_past_table";
 import OwnQuestsRow from "./own_quests_table";
 import OwnReachableCargoContainersRow from "./own_reachable_cargo_containers_table";
 import OwnReachableCargoItemsRow from "./own_reachable_cargo_items_table";
@@ -1222,6 +1223,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnProgressRow),
+  ownQuestPast: __table({
+    name: 'own_quest_past',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnQuestPastRow),
   ownQuests: __table({
     name: 'own_quests',
     indexes: [

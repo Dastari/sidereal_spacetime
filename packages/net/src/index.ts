@@ -137,6 +137,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownDialogue: "combat",
     ownScene: "combat",
     ownQuests: "combat",
+    ownQuestPast: "combat",
     ownStationWork: "combat",
     visibleBrokenCameras: "admission",
     visibleWatchingCameras: "combat",

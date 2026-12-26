@@ -141,6 +141,7 @@ export const GAME_VIEW_KEYS = [
   "ownDialogue",
   "ownScene",
   "ownQuests",
+  "ownQuestPast",
   "ownStationWork",
   "visibleBrokenCameras",
   "visibleWatchingCameras",

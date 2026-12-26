@@ -567,6 +567,8 @@ export const CharacterQuest = __t.object("CharacterQuest", {
   finishedMs: __t.f64(),
   endsMicros: __t.u64(),
   failed: __t.string(),
+  lostMs: __t.f64(),
+  givenUp: __t.bool(),
 });
 export type CharacterQuest = __Infer<typeof CharacterQuest>;
 
@@ -3394,6 +3396,25 @@ export const OwnQuest = __t.object("OwnQuest", {
   failed: __t.string(),
 });
 export type OwnQuest = __Infer<typeof OwnQuest>;
+
+export const OwnQuestPast = __t.object("OwnQuestPast", {});
+export type OwnQuestPast = __Infer<typeof OwnQuestPast>;
+
+export const OwnQuestPastRow = __t.object("OwnQuestPastRow", {
+  questId: __t.string(),
+  name: __t.string(),
+  summary: __t.string(),
+  giver: __t.string(),
+  level: __t.u32(),
+  get reward() {
+    return QuestRewardRow;
+  },
+  state: __t.string(),
+  endedMicros: __t.u64(),
+  times: __t.u32(),
+  againMicros: __t.u64(),
+});
+export type OwnQuestPastRow = __Infer<typeof OwnQuestPastRow>;
 
 export const OwnQuests = __t.object("OwnQuests", {});
 export type OwnQuests = __Infer<typeof OwnQuests>;

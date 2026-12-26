@@ -1,13 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { kitFixture } from "../kit/test-fixture";
-import {
-  createQuestLog,
-  drawQuestTracker,
-  lessonKeys,
-  questRevision,
-  type QuestLogView,
-  type QuestView,
-} from "./quest-log";
+import type { LeadView } from "./knowledge";
+import { createQuestLog, type QuestLogView, type QuestView } from "./quest-log";
+import { drawQuestTracker, lessonKeys, questRevision } from "./quest-tracker";
 
 const quest = (id: string, more: Partial<QuestView> = {}): QuestView => ({
   id,
@@ -149,10 +144,9 @@ it("is painted again for a new quest, a step, a clock and a notice, and for noth
     }),
     a = questRevision([quest("a", step(1))]);
   expect(questRevision([quest("a", step(1))])).toBe(a);
-  expect(
-    questRevision([quest("a", step(1)), quest("b", { tracked: false })]),
-  ).toBe(a);
   const others = [
+    // One that is not followed is named under the cards.
+    questRevision([quest("a", step(1)), quest("b", { tracked: false })]),
     questRevision([]),
     questRevision([quest("a", step(2))]),
     questRevision([quest("a", { ...step(1), leftS: 9.5 })]),
@@ -163,7 +157,7 @@ it("is painted again for a new quest, a step, a clock and a notice, and for noth
       until: 1,
     }),
   ];
-  expect(new Set([a, ...others]).size).toBe(6);
+  expect(new Set([a, ...others]).size).toBe(7);
 });
 it("shows who has work here, also without a quest, and leads there", () => {
   const visit = vi.fn();
@@ -211,4 +205,87 @@ it("names a set once and keeps the names of other goods", () => {
   pays("Nightshift pack", "Nightshift helmet", "Nightshift boots", "Medkit");
   expect(words).toContain("MEDKIT");
   expect(words.join()).not.toContain("pieces");
+});
+
+const lead = (id: string, more: Partial<LeadView> = {}): LeadView => ({
+  id,
+  name: `Lead ${id}`,
+  kind: "danger",
+  state: "open",
+  text: "Go and look.",
+  area: "An area of 6 km",
+  facts: [
+    {
+      id: "f",
+      text: "They wait.",
+      source: "Heard",
+      when: "now",
+      sure: "rumour",
+    },
+  ],
+  missing: 1,
+  tracked: false,
+  map: true,
+  ...more,
+});
+it("keeps open, leads, knowledge and finished apart, each with its own keys", () => {
+  const trackLead = vi.fn();
+  Object.assign(act, { trackLead });
+  view = {
+    ...view,
+    quests: [quest("a"), quest("b", { tracked: false })],
+    leads: [lead("x"), lead("y", { state: "crossed" })],
+    topics: [
+      {
+        id: "t",
+        name: "Ice",
+        kind: "danger",
+        facts: lead("x").facts,
+        lead: "x",
+      },
+    ],
+  };
+  again();
+  expect(words).toEqual(expect.arrayContaining(["Followed", "Not followed"]));
+  expect(words).not.toContain("LEAD X");
+  // The eye follows without choosing the row.
+  kit.click("quest-eye-b");
+  expect(act.track).toHaveBeenCalledWith("b");
+  kit.click("quest-tab-knowledge");
+  again();
+  expect(words).toContain("They wait.");
+  kit.click("quest-topic-lead");
+  again();
+  expect(words).toContain("LEAD X");
+  kit.click("quest-lead-track");
+  expect(trackLead).toHaveBeenCalledWith("x");
+  kit.click("quest-tab-finished");
+  again();
+  expect(words).toContain("Nothing finished yet");
+});
+it("follows, stops and chooses on the screen itself, and lets clicks through without that", () => {
+  const follow = vi.fn(),
+    choose = vi.fn(),
+    draw = (on: boolean, more: boolean) => {
+      kit.ui.draw = () =>
+        void drawQuestTracker(
+          kit.ui,
+          { x: 0, y: 0, w: 260, h: 0 },
+          [quest("a"), quest("b", { tracked: false })],
+          3,
+          [],
+          on ? { follow, choose, more, toggleMore() {} } : undefined,
+        );
+      again();
+    };
+  draw(false, true);
+  expect(kit.ui.hits.filter((h) => h.id.startsWith("tracker-"))).toEqual([]);
+  draw(true, false);
+  expect(words).toContain("1 more");
+  kit.click("tracker-eye-a");
+  kit.click("tracker-a");
+  draw(true, true);
+  kit.click("tracker-eye-b");
+  expect(follow.mock.calls).toEqual([["a"], ["b"]]);
+  expect(choose).toHaveBeenCalledWith("a");
 });

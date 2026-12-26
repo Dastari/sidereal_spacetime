@@ -229,6 +229,8 @@ function openQuest(
           BigInt(rule.minutes) * 60_000_000n
         : 0n,
       failed: "",
+      lostMs: old?.lostMs ?? 0,
+      givenUp: old?.givenUp ?? false,
     };
   if (old) ctx.db.characterQuest.id.update(row);
   else ctx.db.characterQuest.insert(row);
@@ -302,6 +304,8 @@ function failQuest(ctx: Context, row: QuestRow, why: "time" | QuestFail) {
     waits: "",
     endsMicros: 0n,
     failed: why,
+    lostMs: nowMs(ctx),
+    givenUp: false,
   });
   const quest = stepsOf(ctx, row);
   if (quest) takeBack(ctx, row.characterId, quest, row.questId);
@@ -346,6 +350,8 @@ export function beginFirstQuests(ctx: Context, characterId: string) {
         finishedMs: 0,
         endsMicros: 0n,
         failed: "",
+        lostMs: 0,
+        givenUp: false,
       }),
     );
 }
@@ -732,6 +738,8 @@ export function abandonQuest(ctx: Context, { questId }: { questId: string }) {
       waits: "",
       endsMicros: 0n,
       failed: "",
+      // One that failed was over before it was put away.
+      ...(row.open && { lostMs: nowMs(ctx), givenUp: true }),
     });
     const quest = stepsOf(ctx, row);
     if (quest) takeBack(ctx, own.id, quest, questId);
@@ -962,4 +970,55 @@ export function ownQuests(ctx: ReadContext) {
     ...orderQuests(ctx),
     ...haulQuests(ctx),
   ];
+}
+
+/** What the caller has finished, failed or given up, the latest first. One that is open again, or
+ * failed and still in the list, is not here. */
+export function ownQuestPast(ctx: ReadContext) {
+  const own = activeCharacterFor(ctx.db, ctx.sender);
+  if (!own) return [];
+  const micros = (ms: number) => BigInt(Math.floor(ms * 1000)),
+    past = [...(ctx.db.characterQuest?.by_character.filter(own.id) ?? [])]
+      .filter((row) => !row.open && !row.failed && (row.finished || row.lostMs))
+      .flatMap((row) => {
+        const quest = stepsOf(ctx, row),
+          card = quest && questCard(row.questId, quest),
+          lost = row.lostMs > row.finishedMs;
+        if (!quest || !card) return [];
+        return [
+          {
+            ...card,
+            state: !lost ? "done" : row.givenUp ? "given-up" : "failed",
+            endedMicros: micros(lost ? row.lostMs : row.finishedMs),
+            times: row.finished,
+            // One that begins by itself is not on offer anywhere.
+            againMicros: !row.finished
+              ? BigInt(quest.begins !== "new-character")
+              : quest.repeatMinutes
+                ? micros(row.finishedMs + quest.repeatMinutes * 60_000)
+                : 0n,
+          },
+        ];
+      }),
+    jobs = jobRows(ctx, own.id)
+      .filter((row) => !jobOpen(row.state))
+      .flatMap((row) => {
+        const one = questOfJob(ctx, row.jobId),
+          card = one && questCard(one.id, one.rule),
+          job = stationJob(row.jobId);
+        return card && job
+          ? [
+              {
+                ...card,
+                state: row.state === "paid" ? "done" : "given-up",
+                endedMicros: BigInt(row.updatedMicros),
+                times: row.paidCount,
+                againMicros: BigInt(jobReadyMicros(job, row.takenMicros)),
+              },
+            ]
+          : [];
+      });
+  return [...past, ...jobs].sort((a, b) =>
+    a.endedMicros < b.endedMicros ? 1 : -1,
+  );
 }

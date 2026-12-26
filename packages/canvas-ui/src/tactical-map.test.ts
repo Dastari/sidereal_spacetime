@@ -519,3 +519,30 @@ it("shows the point of the task by its name, and sets the way to it", () => {
     "Patrol point 1 of 4",
   );
 });
+
+it("shows a lead as an area whose sign is not at its middle, and opens what is known", () => {
+  const openLead = vi.fn(),
+    leads = [
+      {
+        ...{ id: "ice", name: "Pirates in the ice", x: 0, y: 0 },
+        ...{ radiusM: 800, note: "2 facts" },
+      },
+    ];
+  const { chart, circles, words, menu, click, show } = open(
+    { openLead },
+    { x: 9000, y: 9000, tactical: { ...tactical, leads } },
+  );
+  chart.show(
+    { ...base, x: 9000, y: 9000, tactical: { ...tactical, leads } },
+    { x: 0, y: 0 },
+  );
+  show();
+  // Four metres to a pixel: 200 pixels round the middle, with the sign on the upper edge.
+  expect(circles).toContainEqual([500, 320, 200]);
+  expect(circles).toContainEqual([500, 120, 13]);
+  menu(500, 120);
+  expect(words).toContain("Somewhere within 800 m");
+  click("chart-menu-lead");
+  expect(openLead).toHaveBeenCalledWith("ice");
+  expect(chart.open).toBe(false);
+});

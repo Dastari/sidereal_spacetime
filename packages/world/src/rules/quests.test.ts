@@ -48,6 +48,7 @@ import {
   abandonQuest,
   beginFirstQuests,
   giveItems,
+  ownQuestPast,
   ownQuests,
   questDeed,
   questEvent,
@@ -94,6 +95,7 @@ const choose = (text: string) => {
   chooseDialogue(w.as(1), { serial: view.serial, choice: choice.n });
 };
 const quests = (): any[] => ownQuests(w.as(1));
+const past = (): any[] => ownQuestPast(w.as(1));
 const credits = () => Number(moneyOf(w.db, "c1", "credits").balance);
 const chits = () => moneyOf(w.db, "c1", CHITS);
 const pay = (currency: string, delta: bigint) =>
@@ -334,6 +336,9 @@ describe("a quest from the first talk to the pay", () => {
     ).toBe(120); // Somebody who is rested gets it twice.
     expect(quests()).toEqual([]);
     expect(talk().text).toMatch(/^Here\. The next one/);
+    expect(past()).toMatchObject([
+      { questId: "find-your-feet", state: "done", times: 1, againMicros: 0n },
+    ]);
     // Never again.
     start(GENERAL);
     expect(talk().choices.map((c: any) => c.text)).not.toContain(
@@ -365,6 +370,7 @@ describe("a quest from the first talk to the pay", () => {
       ...{ id: "feet", questId: "find-your-feet", characterId: "c1", ref: "" },
       ...{ open: false, step: 0, have: 0, waits: "", startedMs: 0, failed: "" },
       ...{ finished: 1, finishedMs: 1, endsMicros: 0n },
+      ...{ lostMs: 0, givenUp: false },
     };
     const known = w.db.characterQuest.iter().length;
     start(GENERAL);
@@ -737,6 +743,8 @@ describe("the first job of a new player", () => {
     abandonQuest(w.as(1), { questId: "first-job" });
     pass();
     expect(now()).toBeUndefined();
+    // Nobody can give it to them again, and the log does not promise it.
+    expect(past()).toMatchObject([{ state: "given-up", againMicros: 0n }]);
   });
 });
 
@@ -983,6 +991,13 @@ describe("limits and changes", () => {
       take();
       wait(6);
       expect(quests()[0]).toMatchObject({ state: "failed", failed: "time" });
+      // Put away, the log still tells how it ended.
+      expect(past()).toEqual([]);
+      wait(3);
+      abandonQuest(w.as(1), { questId: name() });
+      expect(past()).toMatchObject([
+        { questId: name(), state: "failed", times: 0, againMicros: 1n },
+      ]);
     });
     test("is taken back when it fails, and can be tried again", () => {
       take();
@@ -1000,6 +1015,11 @@ describe("limits and changes", () => {
       abandonQuest(w.as(1), { questId: name() });
       expect(quests()).toEqual([]);
       expect(carried("cargo-box")).toBe(0);
+      expect(past()).toMatchObject([
+        { questId: name(), name: "Parcel", state: "given-up", times: 0 },
+      ]);
+      // Without a word of what it asked for.
+      expect(past()[0]).not.toHaveProperty("steps");
     });
   });
   test("a gift is given one time, and money is only taken from who has it", () => {
