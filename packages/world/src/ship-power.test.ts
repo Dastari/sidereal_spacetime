@@ -39,6 +39,7 @@ import {
   prefabPowerStatus,
   ownShipPower,
   ownShipPowerDevices,
+  ownShipInstruments,
   legacyQueuedPowerDamageLoss,
 } from "./ship-power";
 import { recordFlightConsumption } from "./construction-flight-consumption";
@@ -101,6 +102,7 @@ function fixture(prefab: any = prefabById("fed.s.wren")!) {
     by_ship: "shipId",
     by_character: "characterId",
     by_owner: "owner",
+    by_grantee: "granteeOwner",
     by_instance: "instanceId",
   };
   const db: any = new Proxy(
@@ -432,8 +434,9 @@ test("dirty/stale/revision mismatch fails closed immediately, destroyed core sto
 });
 test("owner/current admitted crew only; revocation, unaccepted passengers and strangers see no runtime rows", () => {
   const f = fixture();
+  installPrefabPower(f.ctx, "ship");
   f.compile();
-  f.tick();
+  settle(f);
   expect(ownShipPower(f.ctx)).toHaveLength(1);
   expect(ownShipPowerDevices(f.ctx).length).toBeGreaterThan(0);
   f.db.character.insert({ id: "guest", owner: GUEST, shipId: "ship" });
@@ -445,8 +448,22 @@ test("owner/current admitted crew only; revocation, unaccepted passengers and st
   expect(ownShipPower(guest)).toEqual([]);
   access.crew.add("guest");
   expect(ownShipPower(guest)).toHaveLength(1);
+  expect(ownShipInstruments(guest)).toEqual([]);
+  f.db.shipInventoryGrant.insert({
+    shipId: "ship",
+    granteeOwner: GUEST,
+    granteeId: "guest",
+    capability: "inventory.transfer",
+    revoked: false,
+  });
+  const aboard = ownShipInstruments(guest);
+  expect(aboard.length).toBeGreaterThan(0);
+  expect(aboard).toEqual(ownShipInstruments(f.ctx));
+  expect(aboard.some((row) => row.airLps! > 0)).toBe(true);
   access.crew.delete("guest");
   expect(ownShipPowerDevices(guest)).toEqual([]);
+  expect(ownShipInstruments(guest)).toEqual([]);
+  expect(ownShipInstruments({ ...f.ctx, sender: STRANGER })).toEqual([]);
   expect(ownShipPower({ ...f.ctx, sender: STRANGER })).toEqual([]);
 });
 function installFlight(
@@ -2100,4 +2117,36 @@ test("a pilot's cruise setting expires with the input or lease although the idle
   session.expiresMicros = 0n;
   f.tick();
   expect(protectedBy()).toBe(true);
+});
+
+test("only the firing RCS heats up, its own tank drains and a settled grid stops writing samples", () => {
+  const f = fixture(prefabById("fed.l.bastion")!);
+  installPrefabPower(f.ctx, "ship");
+  f.compile();
+  f.tick();
+  settle(f);
+  const meters = () => ownShipInstruments(f.ctx);
+  f.db.constructionFlightFitting.insert({
+    id: "jet",
+    shipId: "ship",
+    sourceDeviceId: "mount-rcs-bow-p#fore",
+  });
+  const m = meter(f);
+  for (let i = 0; i < 20; i++) {
+    f.fire({ id: "jet", newtonSeconds: 56000 * 0.5 * 0.05 });
+    f.tick();
+  }
+  expect(m.take().writes["shipInstruments.update"]).toBe(1);
+  expect(
+    meters()
+      .filter((r) => r.heatPct)
+      .map((r) => r.mountId),
+  ).toEqual(["mount:rcs-bow-p"]);
+  expect(meters().filter((r) => r.fuelMlS)).toHaveLength(1);
+  expect(meters().find((r) => r.fuelMlS)!.fuelMlS).toBeLessThan(0);
+  for (let i = 0; i < 100; i++) f.tick();
+  expect(meters().some((r) => r.heatPct || r.fuelMlS)).toBe(false);
+  m.take();
+  for (let i = 0; i < 40; i++) f.tick();
+  expect(m.take().writes["shipInstruments.update"]).toBeUndefined();
 });

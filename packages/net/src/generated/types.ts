@@ -3661,6 +3661,9 @@ export type OwnShipDockingLinks = __Infer<typeof OwnShipDockingLinks>;
 export const OwnShipGravity = __t.object("OwnShipGravity", {});
 export type OwnShipGravity = __Infer<typeof OwnShipGravity>;
 
+export const OwnShipInstruments = __t.object("OwnShipInstruments", {});
+export type OwnShipInstruments = __Infer<typeof OwnShipInstruments>;
+
 export const OwnShipInventoryGrants = __t.object("OwnShipInventoryGrants", {});
 export type OwnShipInventoryGrants = __Infer<typeof OwnShipInventoryGrants>;
 
@@ -5154,6 +5157,24 @@ export const ShipGravityStatus = __t.object("ShipGravityStatus", {
   revision: __t.u64(),
 });
 export type ShipGravityStatus = __Infer<typeof ShipGravityStatus>;
+
+export const ShipInstrumentStatus = __t.object("ShipInstrumentStatus", {
+  id: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  heatPct: __t.option(__t.u8()),
+  fuelMlS: __t.option(__t.i32()),
+  fuelL: __t.option(__t.f64()),
+  airLps: __t.option(__t.f64()),
+  airOverCapacity: __t.bool(),
+});
+export type ShipInstrumentStatus = __Infer<typeof ShipInstrumentStatus>;
+
+export const ShipInstruments = __t.object("ShipInstruments", {
+  shipId: __t.string(),
+  samplesJson: __t.string(),
+});
+export type ShipInstruments = __Infer<typeof ShipInstruments>;
 
 export const ShipInventoryGrant = __t.object("ShipInventoryGrant", {
   id: __t.string(),

@@ -297,3 +297,18 @@ export const flightFittings = (
   shipParts(db, shipId, "constructionFlightFitting", () =>
     db.constructionFlightFitting.by_ship.filter(shipId),
   );
+
+/** Instrument samples have their own indexed dependency. They change no
+ * fitting or plan, so do not evict the compiled parts cache. */
+export function saveShipInstruments(
+  db: Pick<Db, "shipInstruments">,
+  shipId: string,
+  previous: string | undefined,
+  samplesJson: string | undefined,
+) {
+  if (previous === samplesJson) return;
+  const table = db.shipInstruments;
+  if (!samplesJson) table.shipId.delete(shipId);
+  else if (!previous) table.insert({ shipId, samplesJson });
+  else table.shipId.update({ shipId, samplesJson });
+}
