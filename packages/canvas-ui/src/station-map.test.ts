@@ -477,6 +477,48 @@ describe("windows of every shape", () => {
     expect(after[0] - before[0]).toBeCloseTo(12);
     expect(after[1] - before[1]).toBeCloseTo(-30);
   });
+  it("keeps a hangar name and symbol visible beside north on a landscape phone", () => {
+    const f = kitFixture(844, 390),
+      view = createMapView(f.ui, "hangar", {
+        label: "Hangar",
+        limits: [0.01, 9],
+      }),
+      plot = { x: 26, y: 110, w: 400, h: 250 };
+    // The player stands below and to the right of the room centre, by the stairs.
+    view.start({ x: 41, y: -13.5, scale: 0.1 });
+    let frame!: ReturnType<typeof view.draw>;
+    f.ui.draw = () => {
+      frame = view.draw(
+        plot,
+        {
+          bounds: [1, -24, 55, 18],
+          areas: [
+            {
+              id: "P1",
+              name: "YOUR HANGAR",
+              symbol: () => {},
+              loops: [
+                [
+                  [1, -24],
+                  [55, -24],
+                  [55, 18],
+                  [1, 18],
+                ],
+              ],
+            },
+          ],
+        },
+        { north: true },
+      );
+    };
+    f.paint();
+    const label = frame.words.get("P1")!;
+    expect(label.w).toBeGreaterThan(34);
+    expect(overlap(label, { x: plot.x + 8, y: plot.y + 8, w: 38, h: 38 })).toBe(
+      0,
+    );
+    expect(overlap(label, plot)).toBeCloseTo(label.w * label.h);
+  });
   it("keeps the names of rooms clear of stairs, lifts and berths", () => {
     const f = kitFixture(1700, 1000),
       view = createMapView(f.ui, "names", {

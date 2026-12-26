@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { expect, it } from "vitest";
+import { every } from "@sidereal/content/test-every";
 import { prefabById } from "@sidereal/content/prefabs";
 import { FIRST_SHIP } from "@sidereal/content/ship-starts";
 import { SHIP_URLS, WORLD_URLS } from "./entry-files";
@@ -13,9 +14,10 @@ import { shipLampModel } from "@sidereal/content/ship-lamps";
 import { shipModelUrls } from "./prefab-ship/ship-models";
 
 // A wrong address here fails without a word, and the loading is only slower again.
-it.each([...WORLD_URLS, ...SHIP_URLS])("%s is a file of the game", (url) => {
-  expect(existsSync(url.replace("/assets/", "assets/runtime/"))).toBe(true);
-});
+it("knows only files of the game", () =>
+  every([...WORLD_URLS, ...SHIP_URLS], (url) => {
+    expect(existsSync(url.replace("/assets/", "assets/runtime/"))).toBe(true);
+  }));
 
 it("knows the machines and the furniture of the first ship of a player", () => {
   const urls = shipModelUrls(prefabById(FIRST_SHIP)!);

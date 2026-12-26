@@ -1,0 +1,69 @@
+{
+  "id": "bulkhead-ballistic",
+  "bytes": 71239,
+  "sha256": "481f71e33be0a93af720bd21b37618797bf2046769a7ae5d3766c4635fe6ee0b",
+  "pieces": [
+    {
+      "file": "bulkhead_ballistic.bin",
+      "bytes": 150240,
+      "sha256": "6b7f469939d867d1f82c6e0f75bf685aab40a3346503aba792b6e00e63a1abe6"
+    },
+    {
+      "file": "bulkhead_ballistic.lod1.bin",
+      "bytes": 42956,
+      "sha256": "55421c535132a9977681b1b3686f516f157387173833dd243f803d053c9fc06e"
+    },
+    {
+      "file": "bulkhead_ballistic.t2.glb",
+      "bytes": 40192,
+      "sha256": "dc11bcfb52ece0ce5affcd10c89ddad6ec3917f7745d212d5262a09c40cb6337",
+      "triangles": 2888,
+      "icon": "bulkhead-ballistic.t2.webp"
+    },
+    {
+      "file": "bulkhead_ballistic.t2.lod1.glb",
+      "bytes": 18040,
+      "sha256": "0f96a3757c61dec6e409111801fa7433492515d16725123695dde3042c7ce538",
+      "triangles": 716
+    },
+    {
+      "file": "bulkhead_ballistic.t3.glb",
+      "bytes": 42788,
+      "sha256": "32178cc9a1c2352132b3b00ade658cecf284b5a12499f0a880c10f5f4987f29e",
+      "triangles": 2932,
+      "icon": "bulkhead-ballistic.t3.webp"
+    },
+    {
+      "file": "bulkhead_ballistic.t3.lod1.glb",
+      "bytes": 19968,
+      "sha256": "f0ae9e44169bdfecb3947769f865fcb5502b3df2efee41ebe0c6ac760a1a599c",
+      "triangles": 748
+    },
+    {
+      "file": "bulkhead_ballistic.t4.glb",
+      "bytes": 44496,
+      "sha256": "7f9bce2ffa294c93f9637c472edd5ba0b824d87dbfc0b68bd5f0262090a1ec4d",
+      "triangles": 2980,
+      "icon": "bulkhead-ballistic.t4.webp"
+    },
+    {
+      "file": "bulkhead_ballistic.t4.lod1.glb",
+      "bytes": 20944,
+      "sha256": "aa9d8bcfcc2beac591c18a8012d7aee891a1abb578e5de301f3868e958c88521",
+      "triangles": 740
+    },
+    {
+      "file": "bulkhead_ballistic.t5.glb",
+      "bytes": 49860,
+      "sha256": "550610a8667688ee49d19bfc303fd9e9390613588c7a0bbb961623a0c72f52e9",
+      "triangles": 3060,
+      "icon": "bulkhead-ballistic.t5.webp"
+    },
+    {
+      "file": "bulkhead_ballistic.t5.lod1.glb",
+      "bytes": 21996,
+      "sha256": "2f373ebfd7898261b78c0f5240b70d0fd4895e4797b30eab9402eb502df4e4cd",
+      "triangles": 752
+    }
+  ]
+}

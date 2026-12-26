@@ -51,18 +51,6 @@ export function recoveredEnergy(
     Math.max(0, energy) + Math.max(0, Number(now - start) / 1e6) * 12,
   );
 }
-export function validateShot(
-  energy: number,
-  cost: number,
-  cooldownMs: number,
-  lastShot: bigint,
-  now: bigint,
-  hasFired: boolean,
-): void {
-  if (hasFired && now - lastShot < BigInt(cooldownMs) * 1000n)
-    throw new Error("Weapon cooling down");
-  if (energy < cost) throw new Error("Insufficient weapon energy");
-}
 
 /**
  * Settle stored weapon energy up to `now`.

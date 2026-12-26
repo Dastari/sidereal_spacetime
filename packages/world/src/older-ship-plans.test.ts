@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { every } from "@sidereal/content/test-every";
 import { prefabById, publishedPrefab } from "@sidereal/content/prefabs";
 import {
   readShipPrefab,
@@ -94,15 +95,16 @@ it("keeps the older plans to compare with", () => {
   ]);
 });
 
-it.each(kept)("shows %s from outside as it is", (name, pin) => {
-  const revision = revisionOf(pin),
-    old = readShipPrefab(
-      JSON.parse(readFileSync(fixtureOf(pin.prefabId, revision), "utf8")),
-    ),
-    known = publishedPrefab(pin.prefabId, BigInt(revision));
-  expect(old.revision).toBe(revision);
-  if (!known) return expect(CHANGED_OUTSIDE).toContain(name);
-  expect(outside(known, pin.catalogRevision)).toEqual(
-    outside(old, pin.catalogRevision),
-  );
-});
+it("shows every older plan from outside as it is", () =>
+  every(kept, (name, pin) => {
+    const revision = revisionOf(pin),
+      old = readShipPrefab(
+        JSON.parse(readFileSync(fixtureOf(pin.prefabId, revision), "utf8")),
+      ),
+      known = publishedPrefab(pin.prefabId, BigInt(revision));
+    expect(old.revision).toBe(revision);
+    if (!known) return expect(CHANGED_OUTSIDE).toContain(name);
+    expect(outside(known, pin.catalogRevision)).toEqual(
+      outside(old, pin.catalogRevision),
+    );
+  }));

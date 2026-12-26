@@ -8,6 +8,7 @@ import { CREW_GAITS, crewGaitUrl } from "@sidereal/content/crew-gaits";
 import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
 import { SEATING_STANDARD, STATION_SEATS } from "@sidereal/content/seating";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { every } from "@sidereal/content/test-every";
 import { createVoxelCrewVisual } from "./voxel-crew";
 import type { VoxelCrewMotion } from "./voxel-crew-clips";
 import { drawNothing } from "./crew-test-support";
@@ -111,103 +112,106 @@ async function standing() {
 }
 const lowest = (points: Vector3[]) => Math.min(...points.map((p) => p.y));
 
-it.each([0.8, 0.95, 1.05])(
-  "rests both hands on a counter %s m high",
-  async (height) => {
-    const body = await standing();
-    const use = { kind: "counter", height, ahead: 0.35 } as const;
-    body.step({ use }, 40);
-    for (let i = 0; i < 60; i++) {
-      body.step({ use });
+it(
+  "rests both hands on a counter",
+  () =>
+    every([0.8, 0.95, 1.05], async (height) => {
+      const body = await standing();
+      const use = { kind: "counter", height, ahead: 0.35 } as const;
+      body.step({ use }, 40);
+      for (let i = 0; i < 60; i++) {
+        body.step({ use });
+        for (const side of ["R", "L"]) {
+          const palm = lowest(
+            body.skin(new RegExp(`^(hand|index|fingers|thumb).${side}`)),
+          );
+          expect(palm - height).toBeGreaterThan(-0.012);
+          expect(palm - height).toBeLessThan(0.02);
+        }
+        // The arms stay off the edge.
+        for (const p of body.skin(/^(forearm|upper_arm)/))
+          if (p.z < -0.35) expect(p.y).toBeGreaterThan(height - 0.03);
+      }
+      body.step({}, 60);
+      expect(body.jump()).toBeLessThan(0.075);
+      body.crew.dispose();
+    }),
+  30000,
+);
+
+it(
+  "touches a screen without going through it",
+  () =>
+    every([0.9, 1.05, 1.2], async (height) => {
+      const body = await standing();
+      const use = { kind: "terminal", height, ahead: 0.42 } as const;
+      body.step({ use }, 30);
+      let touches = 0,
+        near = false;
+      for (let i = 0; i < 260; i++) {
+        body.step({ use });
+        const tip = Math.min(
+          ...body.skin(/^(hand|index|fingers|thumb).R/).map((p) => p.z),
+        );
+        expect(tip).toBeGreaterThan(-0.42 - 0.006);
+        if (tip < -0.42 + 0.008 && !near) touches++;
+        near = tip < -0.42 + (near ? 0.02 : 0.008);
+      }
+      expect(touches).toBeGreaterThanOrEqual(4);
+      // The other arm hangs.
+      expect(
+        body.crew.joints.get("hand.L")!.getAbsolutePosition().y,
+      ).toBeLessThan(0.75);
+      body.step({}, 60);
+      expect(body.jump()).toBeLessThan(0.075);
+      body.crew.dispose();
+    }),
+  30000,
+);
+
+it(
+  "sits down on a bench and gets up again",
+  () =>
+    every([0.28, 0.35, 0.42], async (height) => {
+      const body = await standing();
+      const place = body.crew.root.position.asArray();
+      const use = { kind: "bench", height, behind: 0.3 } as const;
+      body.step({ use }, 100);
+      expect(body.crew.activeClips).toEqual(["sit_idle"]);
+      for (let i = 0; i < 40; i++) {
+        body.step({ use });
+        const over = (bone: RegExp) =>
+          lowest(body.skin(bone).filter((p) => p.z > 0.3)) - height;
+        expect(over(/^pelvis/)).toBeGreaterThan(-0.005);
+        expect(over(/^pelvis/)).toBeLessThan(0.03);
+        // The thighs press the front edge of the cushion.
+        expect(over(/^thigh/)).toBeGreaterThan(-0.085);
+        for (const side of ["R", "L"]) {
+          const sole = lowest(body.skin(new RegExp(`^(foot|toe).${side}`)));
+          expect(Math.abs(sole)).toBeLessThan(0.015);
+        }
+      }
+      // The hands lie on the thighs, not in the air.
       for (const side of ["R", "L"]) {
         const palm = lowest(
-          body.skin(new RegExp(`^(hand|index|fingers|thumb).${side}`)),
+          body.skin(new RegExp(`^(hand|index|fingers).${side}`)),
         );
-        expect(palm - height).toBeGreaterThan(-0.012);
-        expect(palm - height).toBeLessThan(0.02);
+        const knee = Math.max(
+          ...body.skin(new RegExp(`^thigh.${side}`)).map((p) => p.y),
+        );
+        expect(palm).toBeLessThan(knee + 0.03);
       }
-      // The arms stay off the edge.
-      for (const p of body.skin(/^(forearm|upper_arm)/))
-        if (p.z < -0.35) expect(p.y).toBeGreaterThan(height - 0.03);
-    }
-    body.step({}, 60);
-    expect(body.jump()).toBeLessThan(0.075);
-    body.crew.dispose();
-  },
-  30000,
-);
-
-it.each([0.9, 1.05, 1.2])(
-  "touches a screen %s m up without going through it",
-  async (height) => {
-    const body = await standing();
-    const use = { kind: "terminal", height, ahead: 0.42 } as const;
-    body.step({ use }, 30);
-    let touches = 0,
-      near = false;
-    for (let i = 0; i < 260; i++) {
-      body.step({ use });
-      const tip = Math.min(
-        ...body.skin(/^(hand|index|fingers|thumb).R/).map((p) => p.z),
+      body.step({}, 90);
+      expect(body.jump()).toBeLessThan(0.075);
+      expect(body.crew.root.position.asArray()).toEqual(place);
+      const pelvis = Vector3.TransformCoordinates(
+        body.crew.joints.get("pelvis")!.getAbsolutePosition(),
+        Matrix.Invert(body.crew.root.computeWorldMatrix(true)),
       );
-      expect(tip).toBeGreaterThan(-0.42 - 0.006);
-      if (tip < -0.42 + 0.008 && !near) touches++;
-      near = tip < -0.42 + (near ? 0.02 : 0.008);
-    }
-    expect(touches).toBeGreaterThanOrEqual(4);
-    // The other arm hangs.
-    expect(
-      body.crew.joints.get("hand.L")!.getAbsolutePosition().y,
-    ).toBeLessThan(0.75);
-    body.step({}, 60);
-    expect(body.jump()).toBeLessThan(0.075);
-    body.crew.dispose();
-  },
-  30000,
-);
-
-it.each([0.28, 0.35, 0.42])(
-  "sits down on a bench %s m high and gets up again",
-  async (height) => {
-    const body = await standing();
-    const place = body.crew.root.position.asArray();
-    const use = { kind: "bench", height, behind: 0.3 } as const;
-    body.step({ use }, 100);
-    expect(body.crew.activeClips).toEqual(["sit_idle"]);
-    for (let i = 0; i < 40; i++) {
-      body.step({ use });
-      const over = (bone: RegExp) =>
-        lowest(body.skin(bone).filter((p) => p.z > 0.3)) - height;
-      expect(over(/^pelvis/)).toBeGreaterThan(-0.005);
-      expect(over(/^pelvis/)).toBeLessThan(0.03);
-      // The thighs press the front edge of the cushion.
-      expect(over(/^thigh/)).toBeGreaterThan(-0.085);
-      for (const side of ["R", "L"]) {
-        const sole = lowest(body.skin(new RegExp(`^(foot|toe).${side}`)));
-        expect(Math.abs(sole)).toBeLessThan(0.015);
-      }
-    }
-    // The hands lie on the thighs, not in the air.
-    for (const side of ["R", "L"]) {
-      const palm = lowest(
-        body.skin(new RegExp(`^(hand|index|fingers).${side}`)),
-      );
-      const knee = Math.max(
-        ...body.skin(new RegExp(`^thigh.${side}`)).map((p) => p.y),
-      );
-      expect(palm).toBeLessThan(knee + 0.03);
-    }
-    body.step({}, 90);
-    expect(body.jump()).toBeLessThan(0.075);
-    expect(body.crew.root.position.asArray()).toEqual(place);
-    const pelvis = Vector3.TransformCoordinates(
-      body.crew.joints.get("pelvis")!.getAbsolutePosition(),
-      Matrix.Invert(body.crew.root.computeWorldMatrix(true)),
-    );
-    expect(Math.hypot(pelvis.x, pelvis.z)).toBeLessThan(0.05);
-    expect(body.crew.activeClips).toEqual(["idle"]);
-    body.crew.dispose();
-  },
+      expect(Math.hypot(pelvis.x, pelvis.z)).toBeLessThan(0.05);
+      expect(body.crew.activeClips).toEqual(["idle"]);
+      body.crew.dispose();
+    }),
   30000,
 );
 
@@ -268,55 +272,59 @@ it("keeps to the numbers that seats are built to", async () => {
   body.crew.dispose();
 }, 30000);
 
-it.each([
-  [0.47, 1],
-  [0.58, -1],
-  [0.47, 0],
-] as const)(
-  "lies down in a bed %s m high over side %s and gets up again",
-  async (height, side) => {
-    const body = await standing();
-    const place = body.crew.root.position.asArray();
-    const edge = side ? 0.42 : 1.3;
-    const use = { kind: "bed", height, side, edge } as const;
-    body.step({ use }, 40);
-    expect(body.crew.activeClips).toEqual(["sit_down"]);
-    body.step({ use }, 140);
-    expect(body.crew.activeClips).toEqual(["idle"]);
-    // A pack would be under the back.
-    expect(body.crew.seated).toBe(true);
-    for (let i = 0; i < 30; i++) {
-      body.step({ use });
-      const all = body.skin(/./);
-      const under = lowest(all) - height;
-      expect(under).toBeGreaterThan(-0.06);
-      expect(under).toBeLessThan(0.02);
-      // Flat, and no longer or wider than the standard says.
-      const long = [
-        Math.min(...all.map((p) => p.z)),
-        Math.max(...all.map((p) => p.z)),
-      ];
-      const { lie } = SEATING_STANDARD;
-      expect(long[1] - long[0]).toBeLessThan(lie.length);
-      expect(Math.abs(long[0] + long[1])).toBeLessThan(0.12);
-      expect(Math.max(...all.map((p) => Math.abs(p.x)))).toBeLessThan(
-        lie.width / 2 + 0.05,
-      );
-      // The feet are ahead and the face is up.
-      expect(Math.max(...body.skin(/^foot/).map((p) => p.z))).toBeLessThan(
-        -0.4,
-      );
-    }
-    body.step({}, 160);
-    expect(body.jump()).toBeLessThan(0.085);
-    expect(body.crew.root.position.asArray()).toEqual(place);
-    expect(body.crew.activeClips).toEqual(["idle"]);
-    expect(lowest(body.skin(/^(foot|toe)/))).toBeGreaterThan(-0.02);
-    expect(
-      body.crew.joints.get("head")!.getAbsolutePosition().y,
-    ).toBeGreaterThan(1);
-    body.crew.dispose();
-  },
+it(
+  "lies down in a bed and gets up again",
+  () =>
+    every(
+      [
+        [0.47, 1],
+        [0.58, -1],
+        [0.47, 0],
+      ] as const,
+      async (height, side) => {
+        const body = await standing();
+        const place = body.crew.root.position.asArray();
+        const edge = side ? 0.42 : 1.3;
+        const use = { kind: "bed", height, side, edge } as const;
+        body.step({ use }, 40);
+        expect(body.crew.activeClips).toEqual(["sit_down"]);
+        body.step({ use }, 140);
+        expect(body.crew.activeClips).toEqual(["idle"]);
+        // A pack would be under the back.
+        expect(body.crew.seated).toBe(true);
+        for (let i = 0; i < 30; i++) {
+          body.step({ use });
+          const all = body.skin(/./);
+          const under = lowest(all) - height;
+          expect(under).toBeGreaterThan(-0.06);
+          expect(under).toBeLessThan(0.02);
+          // Flat, and no longer or wider than the standard says.
+          const long = [
+            Math.min(...all.map((p) => p.z)),
+            Math.max(...all.map((p) => p.z)),
+          ];
+          const { lie } = SEATING_STANDARD;
+          expect(long[1] - long[0]).toBeLessThan(lie.length);
+          expect(Math.abs(long[0] + long[1])).toBeLessThan(0.12);
+          expect(Math.max(...all.map((p) => Math.abs(p.x)))).toBeLessThan(
+            lie.width / 2 + 0.05,
+          );
+          // The feet are ahead and the face is up.
+          expect(Math.max(...body.skin(/^foot/).map((p) => p.z))).toBeLessThan(
+            -0.4,
+          );
+        }
+        body.step({}, 160);
+        expect(body.jump()).toBeLessThan(0.085);
+        expect(body.crew.root.position.asArray()).toEqual(place);
+        expect(body.crew.activeClips).toEqual(["idle"]);
+        expect(lowest(body.skin(/^(foot|toe)/))).toBeGreaterThan(-0.02);
+        expect(
+          body.crew.joints.get("head")!.getAbsolutePosition().y,
+        ).toBeGreaterThan(1);
+        body.crew.dispose();
+      },
+    ),
   30000,
 );
 

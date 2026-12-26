@@ -198,7 +198,9 @@ describe("game soundscape", () => {
     sound.play("seat", 1, -0.5);
     const weapon = voices()[1];
     const emitter = weapon.outputs[0].outputs[0];
-    expect(emitter.outputs[0].outputs[0].outputs).toContain(buses.effects);
+    expect(emitter.outputs[0].outputs[0].outputs[0].outputs).toContain(
+      buses.effects,
+    );
     expect(emitter.pan.value).toBe(-0.5);
     ctx.currentTime += 0.2;
     sound.play("seat");
@@ -955,7 +957,9 @@ it("opens the approved furnace layers with distance and follows the beam through
 it("restores the dry score and ambience on jumping out of a black hole", () => {
   const { sound, nodes, buses } = graph();
   const star = { id: "hole", sort: "black-hole" as const, near: 1, sweep: 0 };
-  const paths = [buses.music, buses.ambience].map((bus) =>
+  const ambienceTone = nodes.find((n) => n.outputs.includes(buses.ambience))!;
+  const ambience = nodes.find((n) => n.outputs.includes(ambienceTone))!;
+  const paths = [buses.music, ambience].map((bus) =>
     nodes.filter((n) => n.outputs.includes(bus)).slice(0, 2),
   );
   for (const [dry, wet] of paths) {
@@ -1029,5 +1033,37 @@ it("separates boots, remote steps, station calls and UI while sharing the room s
   expect(ui).toBe(buses.ui);
   expect(boots.outputs[1]).toBe(remote.outputs[1]);
   expect(comms.outputs[1]).toBe(remote.outputs[1]);
+  sound.dispose();
+});
+
+it("follows compartment pressure, preserves boots and clears vacuum on exit", () => {
+  const { sound, voices, ctx } = graph();
+  sound.update(helm);
+  sound.play("seat");
+  const tone =
+    voices()[0].outputs[0].outputs[0].outputs[0].outputs[0].outputs[0]
+      .frequency;
+  const cutoff = () => tone.setTargetAtTime.mock.lastCall![0];
+  const full = cutoff();
+  sound.update({ ...helm, pressureKpa: 50 });
+  expect(cutoff()).toBeLessThan(full);
+  expect(cutoff()).toBeGreaterThan(400);
+  sound.update({ ...helm, pressureKpa: 0, helmetSealed: true });
+  expect(cutoff()).toBe(400);
+  sound.play("step", 1, 0, 0, 1, { who: "remote" });
+  sound.play("door-open");
+  sound.weapon(
+    { kind: "shot", profile: "ballistic.pistol", characterId: "other" },
+    { distance: 1, own: false, pan: 0 },
+  );
+  expect(voices()).toHaveLength(1);
+  sound.play("magboot");
+  expect(voices()).toHaveLength(2);
+  ctx.currentTime++;
+  sound.update({ ...helm, scene: "menu" });
+  expect(cutoff()).toBe(full);
+  sound.update(helm);
+  sound.play("door-open");
+  expect(voices()).toHaveLength(3);
   sound.dispose();
 });

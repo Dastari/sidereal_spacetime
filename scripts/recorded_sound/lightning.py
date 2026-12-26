@@ -1,92 +1,104 @@
-"""Build the five variations of each lightning layer from the pinned field recordings.
+"""Package the stereo masters, or check the delivered bank without the originals.
 
-Run with SIDEREAL_SOUND_WORK pointing to the directory with raw/<id>/.
-The full ledger and uncompressed masters stay in that workspace.
+Use 'verify' on a hydrated checkout. 'publish' reads the 48 kHz masters from
+$SIDEREAL_SOUND_WORK/masters, with hashes and source prompts in lightning-r003.json.
 """
+
 import json
+import subprocess
+import sys
 
 import numpy as np
+from scipy.signal import resample_poly
 import soundfile as sf
 
 import publish
-from kit import SR, WORK, bp, db, deband, fade, finish, load, loud, path, speed
-from storm import COLUMNS, mix
+from kit import SR, WORK, rms
 
-# The initial discharge, the little splits down the branches, the rip through
-# the cloud and the rolling pressure are separate so the light can time them.
-ATTACKS = [(840628, .589), (434359, 2.206), (434359, 3.72),
-           (574412, 2.538), (721072, .808)]
-ROLLS = [(534023, 1.04), (574412, 3.14), (840628, 1.15),
-         (721072, 1.24), (434359, 4.06)]
-CLIPS = {
-    "crack": (.63, -17, [
-        [(i, t, .61, r, 108, 7300, 0, 0, .001, .28),
-         (j, u, .43, .73, 48, 540, -3, .012, .011, .33)]
-        for ((i, t), (j, u), r) in zip(ATTACKS, ROLLS, [1.09, 1, 1.13, .94, 1.05])
-    ]),
-    "fork": (.17, -20, [
-        [(396240, t, .165, r, 505, 8100, 0, 0, .001, .088),
-         (i, u, .14, 1.2, 195, 2980, -2, .006, .001, .071)]
-        for ((i, u), t, r) in zip(ATTACKS, [.398, .763, 1.041, 2.268, 3.086], [1.04, .93, 1.19, .89, 1.1])
-    ]),
-    "rip": (2.72, -20, [
-        [(i, t, 1.79, r, 77, 1720, -1, 0, .013, 1.04),
-         (j, u, 1.84, .72, 39, 387, 0, .09, .103, 1.11)]
-        for ((i, t), (j, u), r) in zip(ATTACKS, ROLLS, [.74, .78, .86, .72, .8])
-    ]),
+REVISION = "r003"
+OUT = publish.folder("lightning").with_name(REVISION)
+CLIPS = json.loads((publish.HERE / "lightning-r003.json").read_text())["clips"]
+CODECS = {
+    "opus": ["-vbr", "constrained", "-codec:a", "libopus", "-b:a", "72k"],
+    "mp3": ["-codec:a", "libmp3lame", "-b:a", "96k"],
 }
 
 
-def pressure(layers, seconds, target):
-    """The approved low return combines independently levelled frequency bands."""
-    out = np.zeros(round(seconds * SR))
-    for key, start, duration, rate, low, high, gain, at, attack, release in layers:
-        first, offset = round(start * SR), round(at * SR)
-        x = load(str(key))[first:first + round(duration * SR)]
-        x = bp(speed(x, rate), low, high, 3)[:len(out) - offset]
-        x = fade(deband(x, 2.45, 155), attack, release)
-        out[offset:offset + len(x)] += x * db(gain - loud(x) - 20)
-    return finish(out, target, mono=True, fo=.22)
+def encode(name, master):
+    info = sf.info(master)
+    count = {"static": 4, "return": 6}.get(name, 1)
+    assert info.channels == 2 and info.samplerate == SR and info.frames % count == 0
+    row = dict(count=count, channels=2, frames=info.frames // count)
+    for ext, args in CODECS.items():
+        path = OUT / f"{name}.{ext}"
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-nostdin",
+                "-v",
+                "error",
+                "-i",
+                str(master),
+                "-map_metadata",
+                "-1",
+                "-fflags",
+                "+bitexact",
+                "-flags:a",
+                "+bitexact",
+                *args,
+                "-threads",
+                "1",
+                str(path),
+            ],
+            check=True,
+        )
+        row[ext] = publish.pin(path)
+    return row
 
 
-def build(revision, clips, pins=None):
-    publish.REVISION = revision
-    folder = publish.folder("lightning")
-    folder.mkdir(exist_ok=True, parents=True)
-    out = WORK / "out/lightning"
-    out.mkdir(exist_ok=True, parents=True)
-    ledger = json.loads((publish.HERE / "sources.json").read_text())
-    sources = {r["id"]: r for r in ledger}
-    files, bank = {}, {}
-    for name, (seconds, level, takes) in clips.items():
-        ids = sorted({str(c[0]) for take in takes for c in take})
-        for i in ids:
-            row = sources[i]
-            assert row["licence"].startswith("CC0")
-            assert row["sha256"] == publish.pin(path(i))["sha256"]
-            assert "lightning/" + name in row["clips"]
-        if revision == "r002":
-            data = [pressure(take, seconds, level) for take in takes]
-        else:
-            data = [finish(mix(take, seconds), level, mono=True, ceil=.71,
-                           fo=min(.52, seconds * .24)) for take in takes]
-        file = out / (name + ".wav")
-        sf.write(file, np.concatenate(data), SR, subtype="PCM_24")
-        if pins and publish.pin(file)["sha256"] != pins[name]["sha256"]:
-            raise ValueError(f"{name} differs from its approved master")
-        files[name] = dict(sources={i: sources[i] for i in ids}, level=level,
-                           master=publish.pin(file), seconds=seconds,
-                           cuts=[[dict(zip(COLUMNS, c)) for c in take] for take in takes])
-        bank[name] = publish.encode(("lightning", name), count=len(takes))[1]
-    (folder / "bank.json").write_text(json.dumps(bank, indent=2) + "\n")
-    publish.pack("lightning", publish.REVISION)
-    (WORK / f"lightning-{revision}.json").write_text(json.dumps(dict(
-        files=files, changes="48 kHz mono, varispeed, band pass, narrow peak damping, fades and the shared finish. "
-        "Crack echoes use the recorded discharge and its forks. No generated waveforms."
-    ), indent=2, ensure_ascii=False) + "\n")
+def verify(bank):
+    assert bank.keys() == CLIPS.keys()
+    for name, row in bank.items():
+        for ext in CODECS:
+            path = OUT / f"{name}.{ext}"
+            assert row[ext] == publish.pin(path), path
+            data = subprocess.check_output(
+                ["ffmpeg", "-v", "error", "-i", str(path), "-f", "f32le", "-"]
+            )
+            y = np.frombuffer(data, np.float32).reshape(-1, 2)
+            peak = np.max(np.abs(resample_poly(y, 4, 1, axis=0)))
+            assert len(y) == row["frames"] * row["count"] and peak < 1, (path, peak)
+            if row["count"] != 1:
+                continue
+            assert len(y) >= 10 * SR and rms(y[9 * SR : 10 * SR]) > 0.01, path
+            if name.startswith("far"):
+                continue  # Slow swells deliberately omit the crack.
+            attack = SR // 20
+            crest = int(0.3 * SR)
+            jump = 20 * np.log10(rms(y[attack : attack * 2]) / rms(y[:attack]))
+            rise = 20 * np.log10(rms(y[:crest]) / rms(y[crest : SR * 3 // 2]))
+            energy = np.mean(y[: 4 * SR].reshape(200, -1) ** 2, axis=1)
+            fall = -min(np.diff(10 * np.log10(energy[3:])))
+            print(
+                path.name,
+                "jump, crest, worst 20 ms drop",
+                np.round([jump, rise, fall], 2),
+            )
+            assert jump >= 18 and 3 <= rise <= 6 and fall <= 6, path
 
 
 if __name__ == "__main__":
-    build("r001", CLIPS)
-    RETURNS = json.loads((publish.HERE / "lightning-r002.json").read_text())["clips"]
-    build("r002", {k: (v["seconds"], v["level"], v["cuts"]) for k, v in RETURNS.items()}, RETURNS)
+    if sys.argv[1:] == ["verify"]:
+        verify(json.loads((OUT / "bank.json").read_text()))
+    elif sys.argv[1:] == ["publish"]:
+        OUT.mkdir(parents=True, exist_ok=True)
+        masters = {name: WORK / "masters" / f"{name}.wav" for name in CLIPS}
+        for name, path in masters.items():
+            assert publish.pin(path) == CLIPS[name]["master"], path
+        bank = {name: encode(name, master) for name, master in masters.items()}
+        verify(bank)
+        (OUT / "bank.json").write_text(json.dumps(bank, indent=2) + "\n")
+        publish.pack("lightning", REVISION)
+    else:
+        raise SystemExit("lightning.py verify | publish")
