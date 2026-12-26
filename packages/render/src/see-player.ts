@@ -34,9 +34,9 @@ const OPEN_M = 0.7,
    * beside the player hides their legs. */
   AHEAD_M = 0.2,
   /** On a spacewalk the camera looks down on the body. There what hides it begins
-   * so far over its middle, along the line of sight. The body lies flat and can
-   * float right under a platform: that touches its back (#1719). */
-  OVER_M = 0.25,
+   * at its middle, along the line of sight. The body lies flat, and guns and gates
+   * do not stop it: it can float with its back inside of a platform (#1719). */
+  OVER_M = -0.05,
   /** Dots per picture pixel are the same on every screen. */
   DOT_CSS_PX = 4;
 /** Where a ray must reach the camera: across the view and up from the feet. No
