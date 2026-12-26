@@ -321,6 +321,8 @@ export function createAreaFog(
       const { fog } = now,
         on = !!camera && shown > 0.001 && fog.density > 0.002;
       mesh.setEnabled(on);
+      // Without a stream it lets go of the last one: that may be gone, and nothing is ready with a lost texture.
+      material.setTexture("fogBody", now.flow?.body ?? noise);
       if (!on) return;
       eye.copyFrom(camera.globalPosition);
       mesh.position.copyFrom(eye);
@@ -352,10 +354,7 @@ export function createAreaFog(
       );
       const { strike, flow } = now,
         light = strike?.light ?? 0;
-      if (flow) {
-        material.setTexture("fogBody", flow.body);
-        flowAt.copyFrom(flow.place);
-      }
+      if (flow) flowAt.copyFrom(flow.place);
       flowAt.w = flow?.share ?? 0;
       material.setVector4("fogFlow", flowAt);
       material.setVector4("fogSize", size.set(turns, shown, now.age, light));

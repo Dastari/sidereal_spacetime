@@ -169,7 +169,12 @@ export function createFogStream(
         much = shown * Math.min(1, fog.density * 1.25),
         on = !!camera && !!flow && much > 0.004;
       mesh.setEnabled(on);
-      if (!on) return;
+      if (!on) {
+        // A stream that is built anew would leave it with lost textures, and it would never be ready again.
+        material.setTexture("flowSpeed", noise);
+        material.setTexture("flowBody", noise);
+        return;
+      }
       material.setTexture("flowSpeed", flow.speed);
       material.setTexture("flowBody", flow.body);
       material.setVector4("flowAt", flow.place as Vector4);

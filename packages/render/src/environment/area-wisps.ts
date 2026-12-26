@@ -179,12 +179,11 @@ export function createAreaWisps(
         much = shown * above * Math.min(1, fog.density) * fog.lanes,
         on = much > 0.01 && rocks.length > 0;
       mesh.setEnabled(on);
+      // Without a stream it lets go of the last one: that may be gone, and nothing is ready with a lost texture.
+      material.setTexture("fogBody", now.flow?.body ?? noise);
       if (!on) return;
       material.setVector4("place", now.place as Vector4);
-      if (flow) {
-        material.setTexture("fogBody", flow.body);
-        flowAt.copyFrom(flow.place);
-      }
+      if (flow) flowAt.copyFrom(flow.place);
       flowAt.w = flow?.share ?? 0;
       material.setVector4("fogFlow", flowAt);
       material.setVector4(
