@@ -303,8 +303,23 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
   breath.connect(buses.ambience);
   const scene = filtered(world, true),
     contact = filtered(outside.tone, true),
-    body = filtered(boots, true),
-    comms = filtered(buses.effects, true);
+    body = filtered(boots, true);
+  // One receiver per listener, after source pan and obstruction. Keep the
+  // channel independent of the room, pressure and hearing recovery.
+  const comms = ctx.createBiquadFilter(),
+    radio = ctx.createWaveShaper(),
+    speaker = filtered(buses.effects);
+  comms.type = "highpass";
+  comms.frequency.value = 230;
+  comms.Q.value = -3;
+  speaker.frequency.value = 3700;
+  const curve = new Float32Array(513);
+  for (let i = 0; i < curve.length; i++) {
+    const x = i / 256 - 1;
+    curve[i] = Math.tanh(1.15 * x);
+  }
+  radio.curve = curve;
+  comms.connect(radio).connect(speaker);
   const cabin = filtered(shade.input),
     suit = filtered(breath);
   // Keep each source on its original slider, even inside the helmet.
@@ -396,7 +411,6 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
         scene.frequency.setTargetAtTime(tone, now, 0.17);
         contact.frequency.setTargetAtTime(tone, now, 0.17);
         body.frequency.setTargetAtTime(tone, now, 0.17);
-        comms.frequency.setTargetAtTime(tone, now, 0.17);
       }
       echo.update(
         !active || empty || s.scene === "eva" ? undefined : s.surroundings,
@@ -420,6 +434,8 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
     dispose() {
       for (const n of [
         contact,
+        radio,
+        speaker,
         outside.tone,
         background.tone,
         background.feed,

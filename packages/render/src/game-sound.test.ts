@@ -1020,7 +1020,7 @@ it("warms before the ring, sounds once per private visit and never replays an ex
   sound.dispose();
 });
 
-it("separates boots, remote steps, station calls and UI while sharing the room send", () => {
+it("shares the room between footsteps and keeps radio and UI dry", () => {
   const { sound, voices, buses } = graph();
   sound.play("step");
   sound.play("step", 1, 0, 0, 1, { who: "other" });
@@ -1032,7 +1032,16 @@ it("separates boots, remote steps, station calls and UI while sharing the room s
   expect(new Set([boots, remote, comms, ui]).size).toBe(4);
   expect(ui).toBe(buses.ui);
   expect(boots.outputs[1]).toBe(remote.outputs[1]);
-  expect(comms.outputs[1]).toBe(remote.outputs[1]);
+  expect(comms.outputs).toHaveLength(1);
+  const radio = comms.outputs[0],
+    speaker = radio.outputs[0];
+  expect(speaker.outputs).toEqual([buses.effects]);
+  expect(comms.frequency.value).toBe(230);
+  expect(speaker.frequency.value).toBe(3700);
+  sound.update({ ...helm, scene: "eva" });
+  expect(comms.frequency.setTargetAtTime).not.toHaveBeenCalled();
+  sound.play("air-loss");
+  expect(voices().at(-1)!.outputs[0].outputs[0].outputs[0]).toBe(comms);
   sound.dispose();
 });
 

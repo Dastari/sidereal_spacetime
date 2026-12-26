@@ -285,6 +285,9 @@ export function createSoundscape(
     const crowd = ui || critical.has(cue) ? 0 : Math.max(0, playing.size - 1);
     const overlap = count * 0.74 + crowd * 0.36;
     volume.gain.value = (Math.min(1, level) * gain) / Math.sqrt(1 + overlap);
+    // The air-loss warning has its strongest pulse at 89 Hz. Match the
+    // recorded notice level after the receiver removes that low end.
+    if (cue === "air-loss") volume.gain.value *= 1.39;
     position.pan.value = Number.isFinite(pan)
       ? Math.max(-1, Math.min(1, pan))
       : 0;
