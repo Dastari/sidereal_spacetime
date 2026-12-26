@@ -78,6 +78,8 @@ const gun = async (s, id, t, lod = "lod0") => {
 };
 // Model centre, width and working ends in the Blender authoring grid.
 const views = {
+  smg: ["Submachine gun", 4.6, 2.5, 32.8, 10.85, 4.6, 2.37],
+  "compact-carbine": ["Compact carbine", 5.66, 2.26, 39.75, 11.55, 5.66, 2.26],
   baton: ["Shock baton", 5.3, 0, 28.4, 11, 5.3, 0],
   "mining-drill": ["Mining drill", 8.8, 4.1, 32.4, 8, 8.8, 4.1],
   "rail-rifle": ["Plasma rifle", 9.1, 4.11, 37.85, 16.76, 9.1, 4.11],
@@ -286,7 +288,12 @@ export async function inspection(pair) {
               -(j === 1 ? views[id][5] : views[id][4]) / 32,
             ),
             j === 1
-              ? ["rail-rifle", "revet-ballistic"].includes(id)
+              ? [
+                  "rail-rifle",
+                  "revet-ballistic",
+                  "smg",
+                  "compact-carbine",
+                ].includes(id)
                 ? 2.31
                 : id === "pistol"
                   ? 1.55
