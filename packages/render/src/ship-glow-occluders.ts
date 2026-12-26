@@ -12,6 +12,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import type { Material } from "@babylonjs/core/Materials/material";
 import type { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
+import { isRotor } from "./orbital-motion";
 const mergeRoles = new Set([
   "hull",
   "roof",
@@ -661,7 +662,7 @@ export function createShipGlowOccluders(
             (p: { object: string }) => p.object !== placements[0].placementId,
           ) ||
           mesh.material?.clipPlane)) ||
-      mesh.material?.name === "rotor" ||
+      isRotor(mesh.material?.name) ||
       mesh.hasThinInstances ||
       !placements?.length ||
       !mergeRoles.has(mesh.metadata?.role) ||

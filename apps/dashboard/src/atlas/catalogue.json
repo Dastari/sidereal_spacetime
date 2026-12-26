@@ -50491,7 +50491,7 @@
     "name": "Planter ring",
     "group": "Interiors",
     "category": "Station green",
-    "triangles": 4222,
+    "triangles": 5534,
     "piece": {
       "set": "station",
       "id": "planter.ring"
@@ -50504,7 +50504,7 @@
     "name": "Planter round",
     "group": "Interiors",
     "category": "Station green",
-    "triangles": 1888,
+    "triangles": 2584,
     "piece": {
       "set": "station",
       "id": "planter.round"
@@ -51557,7 +51557,7 @@
     "name": "Bench 2",
     "group": "Interiors",
     "category": "Station seating",
-    "triangles": 460,
+    "triangles": 864,
     "piece": {
       "set": "station",
       "id": "bench.2"
@@ -52532,7 +52532,7 @@
     "name": "Dock clamp arm 1",
     "group": "Structure",
     "category": "Station docks",
-    "triangles": 28,
+    "triangles": 146,
     "piece": {
       "set": "station",
       "id": "dock.clamp.arm.1"
@@ -52805,7 +52805,7 @@
     "name": "Dock porch floor 1",
     "group": "Structure",
     "category": "Station docks",
-    "triangles": 102,
+    "triangles": 482,
     "piece": {
       "set": "station",
       "id": "dock.porch.floor.1"
@@ -52961,7 +52961,7 @@
     "name": "Dock tube 1",
     "group": "Structure",
     "category": "Station docks",
-    "triangles": 130,
+    "triangles": 462,
     "piece": {
       "set": "station",
       "id": "dock.tube.1"
@@ -59370,7 +59370,7 @@
     "name": "Cab floor 2",
     "group": "Structure",
     "category": "Station ways",
-    "triangles": 122,
+    "triangles": 666,
     "piece": {
       "set": "station",
       "id": "cab.floor.2"
@@ -59383,7 +59383,7 @@
     "name": "Cab floor 4",
     "group": "Structure",
     "category": "Station ways",
-    "triangles": 122,
+    "triangles": 1506,
     "piece": {
       "set": "station",
       "id": "cab.floor.4"
@@ -59396,7 +59396,7 @@
     "name": "Cab floor 6",
     "group": "Structure",
     "category": "Station ways",
-    "triangles": 122,
+    "triangles": 946,
     "piece": {
       "set": "station",
       "id": "cab.floor.6"

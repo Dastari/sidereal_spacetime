@@ -12,6 +12,7 @@ import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import "./gltf2-loader";
 import { setMeshRole } from "./mesh-roles";
+import { buildWhenQuiet } from "./shader-keeping";
 import { roleSlotMaterial, slotOfMaterialName } from "./prefab-ship/materials";
 import { composeDebris } from "./salvage-debris";
 
@@ -156,20 +157,36 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
         }
       }
     }
-    return [...slots.values()].map(({ slot, ...shape }) => {
-      const mesh = setMeshRole(new Mesh(`salvage-${slot}`, scene), "cargo"),
-        data = new VertexData();
-      data.positions = shape.positions;
-      data.normals = shape.normals;
-      data.indices = shape.indices;
-      data.applyToMesh(mesh);
-      mesh.material = roleSlotMaterial(scene, piles[0]!.theme, slot, "hull");
-      mesh.receiveShadows = true;
-      mesh.isPickable = false;
-      mesh.alwaysSelectAsActiveMesh = true;
-      return mesh;
-    });
+    return [...slots.values()].map((shape) => solid(shape, piles[0]!.theme));
   }
+  function solid({ slot, ...shape }: Shape, theme: ShipThemeId) {
+    const mesh = setMeshRole(new Mesh(`salvage-${slot}`, scene), "cargo"),
+      data = new VertexData();
+    data.positions = shape.positions;
+    data.normals = shape.normals;
+    data.indices = shape.indices;
+    data.applyToMesh(mesh);
+    mesh.material = roleSlotMaterial(scene, theme, slot, "hull");
+    mesh.receiveShadows = true;
+    mesh.isPickable = false;
+    mesh.alwaysSelectAsActiveMesh = true;
+    return mesh;
+  }
+  /** One triangle: the first wreck needs its shader in the middle of a fight. */
+  let first: Mesh | undefined;
+  const forget = buildWhenQuiet(scene, () => {
+    first ??= solid(
+      {
+        slot: "primary",
+        positions: [0, 0, 0, 1, 0, 0, 0, 0, 1],
+        normals: [0, 1, 0, 0, 1, 0, 0, 1, 0],
+        indices: [0, 1, 2],
+      },
+      "federation",
+    );
+    first.setEnabled(false);
+    return [first];
+  });
   const drop = (heap: Heap) => heap.meshes.forEach((mesh) => mesh.dispose());
   function draw(deck?: { matrix: Matrix; floorY: number }) {
     const wanted = new Map<string, Shown[]>();
@@ -375,6 +392,8 @@ export function createSalvagePiles(scene: Scene, changed: () => void) {
     },
     dispose() {
       disposed = true;
+      forget();
+      first?.dispose();
       heaps.forEach(drop);
       heaps.clear();
       asset?.dispose();

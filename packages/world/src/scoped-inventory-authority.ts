@@ -56,6 +56,7 @@ import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import { furnishingState } from "./ship-furnishings-tables";
 import { shipPlan } from "./ship-parts-kept";
 import { parseContainerSlotPolicy } from "@sidereal/sim/inventory-slot-policy";
+import { isGuestShip, isSuitLocker, OWNER_ONLY } from "./owners-storage";
 import { isRackContainer } from "@sidereal/sim/station-racks";
 import {
   STATION_HOSTING_LIMITS,
@@ -302,6 +303,10 @@ export function readCargoBase(
         }),
     };
   };
+  let guest: boolean | undefined;
+  /** The right to the cargo of a friend's ship leaves the suit lockers to its owner. */
+  const clothesOfOwner = (shipId: string, containerId: string) =>
+    (guest ??= isGuestShip(ctx, shipId)) && isSuitLocker(ctx, containerId);
   /** On a station, or at its guns on a spacewalk. */
   const atStation = () => onStation() ?? outside();
   const stationOf = (instanceId: string) =>
@@ -526,7 +531,16 @@ export function readCargoBase(
       visit,
     }) => {
       const station = stationOf(visit.instanceId);
-      if (!station) return { ok: true };
+      if (!station)
+        return clothesOfOwner(visit.instanceId, containerId)
+          ? {
+              ok: false,
+              error: {
+                code: "grant-denied",
+                message: OWNER_ONLY,
+              },
+            }
+          : { ok: true };
       if (station.lifecycle !== "active") {
         return {
           ok: false,
@@ -609,7 +623,7 @@ export function readCargoBase(
     },
     stationContainerInspectCheck: ({ containerId, actorId, visit }) => {
       const station = stationOf(visit.instanceId);
-      if (!station) return true;
+      if (!station) return !clothesOfOwner(visit.instanceId, containerId);
       if (station.lifecycle !== "active") return false;
       const admission =
         atStation()?.admission ??

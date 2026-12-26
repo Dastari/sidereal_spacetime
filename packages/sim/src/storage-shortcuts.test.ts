@@ -131,6 +131,7 @@ it("a tank fills from a canister and fills one, as far as there is fuel and room
       roomL = 100,
       spareL = 100,
       refusal = undefined as string | undefined,
+      keeps = undefined as string | undefined,
     } = {},
   ) =>
     storageShortcuts({
@@ -144,7 +145,7 @@ it("a tank fills from a canister and fills one, as far as there is fuel and room
           .map((id) => ({ id, definitionId: "resource-canister" })),
       ],
       litresIn: (id) => ({ amountLitres: litres[id]!, capacityLitres: 5 }),
-      tank: { roomL, spareL, refusal },
+      tank: { roomL, spareL, refusal, keeps },
       definitionOf,
     }).map(
       ({ label, itemId, refusal: why }) =>
@@ -167,6 +168,11 @@ it("a tank fills from a canister and fills one, as far as there is fuel and room
     "Fill from canister: a (Not your ship)",
   ]);
   expect(of({ a: 0 }, { refusal: "Not your ship" })).toEqual([]);
+  // A friend with the right to the cargo fills it, and takes nothing out.
+  expect(of({ a: 5, b: 0 }, { keeps: "Only the owner" })).toEqual([
+    "Fill from canister: a",
+    "Fill canister: b (Only the owner)",
+  ]);
   // A full tank takes nothing, one with only its last tenth gives nothing.
   expect(of({ a: 2 }, { roomL: 0, spareL: 0 })).toEqual([]);
 });
