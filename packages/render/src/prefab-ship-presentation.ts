@@ -1,3 +1,5 @@
+import { opensForPlayer } from "./see-player";
+import { cabinReceiver } from "./cabin-lighting";
 import { driveProfiles } from "./prefab-ship/drive-technology";
 import { batchDriveLights } from "./prefab-ship/formation-lights";
 import { shipBatchesEnabled } from "./prefab-ship/ship-palette";
@@ -30,7 +32,7 @@ import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { fetchAhead } from "./asset-downloads";
 import { shipModelUrls } from "./prefab-ship/ship-models";
 import { buildShadersAhead } from "./mesh-readiness";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { createGlowOccluders } from "./glow-occluders";
@@ -39,6 +41,7 @@ import { notifySceneViewTransition } from "./session-resources";
 import {
   enqueueWebGPUPipelinePrewarm,
   getWebGPUPipelinePrewarm,
+  prepareDrawsAhead,
 } from "./webgpu-pipeline-prewarm";
 import { moldedLightRig } from "./molded-plastic";
 import {
@@ -152,6 +155,64 @@ export function bankWarmup<T>(queue: T[], ready: (item: T) => boolean) {
     }
     return queue.length > 0;
   };
+}
+
+/** Start as the flight bank is assembled, before the parked ship and
+ * station queue hundreds of individual surfaces. */
+function warmFlightDraws(
+  scene: Scene,
+  root: TransformNode,
+  outside: TransformNode,
+  current: () => boolean,
+) {
+  const rig = moldedLightRig(scene);
+  const draws = outside
+    .getChildMeshes()
+    .filter(
+      (mesh) =>
+        mesh.isVisible &&
+        (mesh.metadata?.shipStructure ||
+          mesh.metadata?.helmBatch ||
+          mesh.hasThinInstances),
+    );
+  // The door leaves and the hull lamps also draw while the
+  // cutaway is closing. Their own material is still under the
+  // ceiling light then. Give the outside variant its own submesh
+  // with the same geometry and instancing as the real draw.
+  const samples: Mesh[] = [];
+  for (const source of [
+    ...draws.filter((m) => m.metadata?.shipStructure && cabinReceiver(m)),
+    ...root
+      .getChildMeshes()
+      .filter((m) => m.metadata?.flightDoor && m.hasThinInstances),
+  ]) {
+    if (!(source instanceof Mesh) || !source.geometry) continue;
+    const sample = new Mesh("flight-light-sample", scene);
+    sample.setEnabled(false);
+    sample.isVisible = sample.isPickable = false;
+    source.geometry.applyToMesh(sample);
+    sample.material = source.material;
+    sample.forcedInstanceCount = source.hasThinInstances ? 1 : 0;
+    sample.hasVertexAlpha = source.hasVertexAlpha;
+    sample.sideOrientation = source.sideOrientation;
+    sample.receiveShadows = source.receiveShadows;
+    sample.metadata = { seePlayer: opensForPlayer(source) };
+    // Babylon keys effects by the ordered defines. The first
+    // (cabin) light inserts LIGHTCOUNT before lights 1–3.
+    const outsideMask = sample.layerMask;
+    // Use the camera render pass, as prepareDrawsAhead does.
+    scene.onAfterRenderObservable.addOnce(() => {
+      if (sample.isDisposed()) return;
+      sample.layerMask = source.layerMask;
+      sample.isReady(true);
+      sample.layerMask = outsideMask;
+    });
+    samples.push(sample);
+    source.onDisposeObservable.addOnce(() => sample.dispose());
+  }
+  rig.include(samples);
+  draws.push(...samples);
+  void prepareDrawsAhead(scene, draws, current, "ship-bank");
 }
 
 type Binding = {
@@ -370,6 +431,13 @@ export async function loadPrefabShipPresentation(
         if (!outside) {
           outside = flightBank(view.root);
           guns = outside && turningBatches(outside);
+          if (outside && interior)
+            warmFlightDraws(
+              scene,
+              view.root,
+              outside,
+              () => !disposed && interior,
+            );
         }
         if (outside?.isEnabled()) guns?.update(true);
       });
@@ -709,6 +777,19 @@ export async function loadPrefabShipPresentation(
           }
           warmBank = bankWarmup(warmQueue, (mesh) => {
             if (mesh.isDisposed()) return true;
+            // A door batch with no boards still has its instance buffers.
+            // Babylon would compile a non-instanced variant it never draws.
+            if (!mesh.hasThinInstances && mesh.isVerticesDataPresent("world0"))
+              return true;
+            // The deck has already drawn with its room lights. Checking that
+            // same paint after switching them off builds an unused variant.
+            if (
+              !interior &&
+              cabinReceiver(mesh) &&
+              mesh.subMeshes?.length &&
+              mesh.subMeshes.every((sub) => sub.effect?.isReady())
+            )
+              return true;
             if (!warmedMeshes.has(mesh) && !mesh.isReady(true)) return false;
             warmedMeshes.add(mesh);
             if (prewarmer?.supported && !warmedPipelineMeshes.has(mesh)) {

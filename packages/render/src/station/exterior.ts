@@ -35,6 +35,7 @@ import {
   type StationSink,
 } from "./geometry";
 import { stationFarView } from "./far-view";
+import { approachFront, padRooms } from "./pad-fronts";
 import { stationFronts } from "./facades";
 import { ROOF_DROP_M, stationRoomStyle, stationSeed } from "./layout";
 import { createFadeIn, fadeableMaterial } from "./fade";
@@ -242,10 +243,10 @@ function* buildExterior(
   const tilt = createStationTilt();
   type Built = ReturnType<typeof createStationGeometry>;
   /** Lamps light the plates round them; the sun and the stars do the rest. */
-  const lit = (geometry: Built) => {
-    if (geometry.lamps.length)
+  const lit = (geometry: Built, lamps = geometry.lamps) => {
+    if (lamps.length)
       geometry.light(
-        geometry.lamps.map(({ at, watts, slot, row }) => ({
+        lamps.map(({ at, watts, slot, row }) => ({
           at,
           watts,
           color: materials.lampColor(slot, row),
@@ -303,6 +304,20 @@ function* buildExterior(
   };
   const shell = shellIn(STATION_OUTSIDE_ROW),
     shellOf = (wing: string) => shellIn(stationWingRow(plan, wing));
+  const pads = padRooms(station);
+  const padWalls = new Map<number, { full: Built; light: Built }>();
+  function padIn(row: number) {
+    let pair = padWalls.get(row);
+    if (!pair) {
+      shellIn(row);
+      pair = {
+        full: createStationGeometry(row),
+        light: createStationGeometry(row),
+      };
+      padWalls.set(row, pair);
+    }
+    return pair;
+  }
   // Bays keep a roof of their own, so a ship flying in can look inside.
   const bayRoofs = new Map<string, StationGeometry>();
   const items = stationRoofItems(plan),
@@ -339,20 +354,31 @@ function* buildExterior(
         pieces.roofGlass(place(clear), { ...size, part: "clear" });
       } else
         pieces.roofGlass(place(shellOf(room.wing)), { ...size, part: "glow" });
-    } else
-      pieces.roof(place(own ? bayRoofs.get(own)! : shellOf(room.wing)), {
-        ...size,
-        room: room.id,
-        bay: !!own,
-        clear: fields
-          .filter((field) => isOnRoof(station, field, room))
-          .map(rectOf),
-        taken: [
-          ...standing,
-          ...batteriesOver(station, batteries, { room, rect }),
-        ].map(rectOf),
-        busy: plan.detailedOutside,
-      });
+    } else {
+      // A shaft extends a metre past the bay. Keep those narrow strips
+      // with the pad instead of splitting them into tiny shell draws.
+      const rim =
+        !own && pieces.front && pads.get(room.id) === "shaft"
+          ? padIn(stationWingRow(plan, room.wing))
+          : undefined;
+      const roofs = rim
+        ? [rim.full, rim.light]
+        : [own ? bayRoofs.get(own)! : shellOf(room.wing)];
+      for (const roof of roofs)
+        pieces.roof(place(roof), {
+          ...size,
+          room: room.id,
+          bay: !!own,
+          clear: fields
+            .filter((field) => isOnRoof(station, field, room))
+            .map(rectOf),
+          taken: [
+            ...standing,
+            ...batteriesOver(station, batteries, { room, rect }),
+          ].map(rectOf),
+          busy: plan.detailedOutside,
+        });
+    }
     for (const { at, component, quarterTurns } of standing)
       pieces.roofItem?.(
         place(own ? bayRoofs.get(own)! : shellOf(room.wing)).at(
@@ -389,21 +415,41 @@ function* buildExterior(
       ["public", "medical", "garden"].includes(stationRoomStyle(room));
   // Walls in one line are one front; what the pieces cannot do is drawn below.
   const fronted = new Set<StationWall>();
+  const fullWalls: Mesh[] = [],
+    lightWalls: Mesh[] = [];
   if (pieces.front)
     for (const front of stationFronts(station, sections, cargoRooms(station))) {
       const { at, turn, elevationM, walls } = front,
-        shell = shellOf(walls[0]!.wing),
+        row = stationWingRow(plan, walls[0]!.wing),
         place = (geometry: StationGeometry) =>
           geometry.at(at[0], at[1], elevationM, turn),
         closed = (id: string | undefined) =>
           !isOpen(id === undefined ? id : station.rooms.get(id));
       for (const wall of walls) fronted.add(wall);
-      pieces.front(place(shell), {
-        front,
-        part: "frame",
-        room: (id) => !bayRoofs.has(id ?? ""),
-      });
-      pieces.front(place(shell), {
+      let frameShell = shellIn(row);
+      const frame = {
+        part: "frame" as const,
+        room: (id: string | undefined) => !bayRoofs.has(id ?? ""),
+      };
+      if (
+        walls.every((wall) => wall.rooms.every((id) => !id || pads.has(id)))
+      ) {
+        const pair = padIn(row);
+        frameShell = pair.full;
+        const sink = place(pair.light);
+        pieces.front(sink, {
+          ...frame,
+          front: approachFront(
+            sink,
+            front,
+            walls.every((w) =>
+              w.rooms.every((id) => !id || pads.get(id) === "shaft"),
+            ),
+          ),
+        });
+      }
+      pieces.front(place(frameShell), { front, ...frame });
+      pieces.front(place(shellIn(row)), {
         front,
         part: "glow",
         room: (id) => closed(id) && !bayRoofs.has(id ?? ""),
@@ -511,7 +557,26 @@ function* buildExterior(
     yield;
   }
   for (const [row, part] of shells) {
-    lit(part);
+    const pad = padWalls.get(row);
+    // Both versions share the shell's lamps. Only the original contributes
+    // glow cards and the roof samples used for the whole-station far view.
+    if (pad) {
+      const lamps = [...part.lamps, ...pad.full.lamps];
+      for (const geometry of [part, pad.full, pad.light]) lit(geometry, lamps);
+      for (const make of pad.full.parts("station-exterior:pad-front", scene)) {
+        const mesh = make();
+        put(mesh, near, materials.solid);
+        if (pad.light.triangles) fullWalls.push(mesh);
+        yield;
+      }
+      if (pad.full.triangles && pad.light.triangles) {
+        const mesh = pad.light.build("station-exterior:pad-approach", scene)!;
+        put(mesh, near, materials.solid);
+        mesh.setEnabled(false);
+        lightWalls.push(mesh);
+      }
+      yield;
+    } else lit(part);
     yield;
     const name = row === STATION_OUTSIDE_ROW ? "shell" : `shell:${row}`;
     for (const make of part.parts(`station-exterior:${name}`, scene)) {
@@ -526,7 +591,10 @@ function* buildExterior(
       room.glow,
       ...room.sides.map(({ fullGlow }) => fullGlow),
     ],
-    shellCards = [...shells.values()].map(cards),
+    shellCards = [
+      ...shells.values(),
+      ...[...padWalls.values()].map((pad) => pad.full),
+    ].map(cards),
     roofCards = [...bayRoofs].map(([id, roof]) => [id, cards(roof)] as const),
     bays = new Map<string, StationRoomView>();
   // A cargo bay is open to space, so its room belongs to the outside too.
@@ -619,6 +687,15 @@ function* buildExterior(
         return true;
       } while (performance.now() < until);
       return false;
+    },
+    detail(pixelsPerMetre: number, entering: boolean) {
+      if (!lightWalls.length) return false;
+      const light = lightWalls[0]!.isEnabled(false);
+      const next = !entering && pixelsPerMetre < (light ? 8 : 7);
+      if (next === light) return false;
+      for (const mesh of fullWalls) mesh.setEnabled(!next);
+      for (const mesh of lightWalls) mesh.setEnabled(next);
+      return true;
     },
     roofs,
     panes,
@@ -1029,6 +1106,19 @@ export function createStationExteriors(
         if (built.glow.sync()) changed = true;
         const open = openRoofs.get(pose.id),
           { bays, near, print } = built;
+        if (
+          !far &&
+          built.detail(
+            projectedRadiusPx(
+              1,
+              Math.abs(camera.globalPosition.y - root.position.y),
+              camera.fov,
+              heightPx,
+            ),
+            !!hangar || !!open?.size || !!own.opened.size,
+          )
+        )
+          changed = true;
         let turned = false;
         for (const [room, roof] of built.roofs) {
           const off = !!open?.has(room);
