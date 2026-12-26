@@ -25,6 +25,7 @@ import { vitalsOf } from "./character-death";
 import { deckOf } from "./cover";
 import { stationPlaceOf, stationSight } from "./station-visit";
 import { guestSight } from "./visitor-ship";
+import { stepStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -215,7 +216,7 @@ export function stepGear(ctx: Context) {
 }
 /** Triage Field: the same for everybody inside, friend or not, twice a second. */
 function healAround(ctx: Context, gear: GearRow, now: bigint) {
-  if ((now / 50_000n) % 10n !== 0n) return;
+  if (!stepStarts(now, 500_000n)) return;
   const { triageReachM, triagePerSecond } = ABILITY_RULES;
   for (const body of ctx.db.character.by_ship.filter(gear.shipId)) {
     const row = ctx.db.characterVitals.characterId.find(body.id);

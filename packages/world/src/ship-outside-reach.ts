@@ -24,6 +24,7 @@ import { shipMotionOf } from "./ship-motion";
 import { stationGunSockets } from "./station-gun-parts";
 import { distanceToStation, stationKnownTo } from "./station-near";
 import { poseOf } from "./station-plan-host";
+import { stepStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = ViewCtx<InferSchema<typeof world>>["db"];
@@ -112,8 +113,8 @@ export const outsideFrame = (shipId: string): DeckCollisionFrame => ({
 type Weapon = AmmoSocket & { reachM: number };
 const socketsOf = new WeakMap<object, Weapon[]>();
 /** After the bodies moved. */
-export function stepOutsideReach({ db, timestamp }: Context, tick: bigint) {
-  if (tick % 4n) return;
+export function stepOutsideReach({ db, timestamp }: Context, now: bigint) {
+  if (!stepStarts(now, 200_000n)) return;
   for (const body of db.evaBody.iter()) {
     const row = reachOf(db, body, timestamp.microsSinceUnixEpoch),
       old = db.characterCargoReach.id.find(body.characterId);

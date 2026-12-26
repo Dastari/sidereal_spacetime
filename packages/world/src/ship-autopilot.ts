@@ -86,6 +86,7 @@ import { leaveStationBerth } from "./station-docking";
 import { poseOf, stationKnownTo } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
 import { knownGates, lookOf } from "./transit-gate";
+import { stepStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -567,8 +568,7 @@ export function autopilotStep(
   if (db.shipAutopilot.count() > 0n)
     for (const row of db.shipAutopilot.by_active.filter(true))
       orders.set(row.shipId, row);
-  const now = ctx.timestamp.microsSinceUnixEpoch,
-    tick = now / 50_000n;
+  const now = ctx.timestamp.microsSinceUnixEpoch;
   const save = (row: AutopilotOrder) => {
     db.shipAutopilot.shipId.update(row);
     if (row.active) orders.set(row.shipId, row);
@@ -642,7 +642,7 @@ export function autopilotStep(
         return;
       }
       if (order.lostMicros) order = save({ ...order, lostMicros: 0n });
-      if (order.stage !== "Stopping" && tick % 10n === 0n) {
+      if (order.stage !== "Stopping" && stepStarts(now, 500_000n)) {
         const alone = !aboard(ctx, shipId);
         if (alone !== order.aloneMicros > 0n)
           order = save({ ...order, aloneMicros: alone ? now : 0n });
@@ -701,7 +701,7 @@ export function autopilotStep(
       }
       const goal = { x: order.goalX, y: order.goalY },
         own = radiusOf(db, shipId);
-      if (tick % 20n === 0n && makesNoWay(order, ship, now)) {
+      if (stepStarts(now, 1_000_000n) && makesNoWay(order, ship, now)) {
         const rock = rockInCircle(
           ...([db, ship.systemId, ship, own + ROCK_ROOM_M] as const),
           undefined,
@@ -776,7 +776,7 @@ export function autopilotStep(
         if (next?.x !== legX || next?.y !== legY)
           order = save({ ...order!, legX: next?.x, legY: next?.y });
       };
-      if (tick % 4n === 0n) look();
+      if (stepStarts(now, 200_000n)) look();
       const target = () =>
         order!.legX === undefined ? goal : { x: order!.legX, y: order!.legY! };
       const flown = guidance(ship, target(), envelope);

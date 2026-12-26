@@ -36,6 +36,7 @@ import {
 } from "./jump-drive";
 import { visibleShipIds } from "./shared-world-views";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
+import { stepStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -265,7 +266,7 @@ export function stepOvercharge(ctx: Context) {
 
 /** World tick: ships that drifted apart, lost their pilot or have jumped are on their own again. */
 export function stepPacts(ctx: Context) {
-  if ((ctx.timestamp.microsSinceUnixEpoch / 50_000n) % 20n === 0n)
+  if (stepStarts(ctx.timestamp.microsSinceUnixEpoch, 1_000_000n))
     offerUmbrellas(ctx);
   if (!ctx.db.skillPact?.count()) return;
   for (const pact of [...ctx.db.skillPact.iter()]) {
