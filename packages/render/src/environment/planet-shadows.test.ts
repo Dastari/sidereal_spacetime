@@ -24,6 +24,10 @@ test("a crossing between light variants defers the next link and resumes one per
     });
     await shadows.prepare(mesh, async () => {
       frame++;
+      if (frame === 1)
+        expect(
+          scene.textures.some((t) => t.name.includes("planet-preparation-key")),
+        ).toBe(false);
     });
     expect(links).toEqual([1, 4, 5]);
   } finally {
