@@ -39,7 +39,7 @@ export type KnowsId = (
 ) => boolean;
 
 const NAME = /^[a-z][a-z0-9-]{0,39}$/;
-const LEADS = /^(?:(helm)|(station|place|person):(.+))$/;
+const LEADS = /^(?:(helm|gun-platform)|(station|place|person|field):(.+))$/;
 const TRACK = /^[a-z0-9][a-z0-9-]{0,63}$/;
 type Row = Record<string, unknown>;
 export const isRow = (v: unknown): v is Row =>
@@ -492,7 +492,7 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
         "hidden",
         "editor",
         target,
-        ...(target === "leads" ? ["needs"] : []),
+        ...(target === "leads" ? ["needs"] : ["leads"]),
         ...(counts ? ["count"] : []),
         ...(deed ? ["deed", "place"] : []),
         ...(s.kind === "visit" ? ["seconds"] : []),
@@ -513,11 +513,21 @@ export function questIssues(v: unknown, knows: KnowsId): RuleIssue[] {
     if (s.hidden !== undefined && typeof s.hidden !== "boolean")
       check.add(`${at}.hidden`, "Yes or no");
     check.editor(s.editor, `${at}.editor`);
+    if (target === "leads" || s.leads !== undefined) {
+      const [, one, kind, id] = LEADS.exec(String(s.leads)) ?? [];
+      if (kind)
+        known(
+          kind === "field" ? "person" : (kind as "place"),
+          id,
+          `${at}.leads`,
+        );
+      else if (!one)
+        check.add(
+          `${at}.leads`,
+          "helm, gun-platform, or a station, place, person or field",
+        );
+    }
     if (target === "leads") {
-      const [, helm, kind, id] = LEADS.exec(String(s.leads)) ?? [];
-      if (kind) known(kind as "place", id, `${at}.leads`);
-      else if (!helm)
-        check.add(`${at}.leads`, "helm, or a station, place or person");
       if (!s.when) check.add(`${at}.when`, "When it is done");
     } else if (!deed || s.item !== undefined)
       known(target, s[target], `${at}.${target}`);
