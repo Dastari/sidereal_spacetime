@@ -59,6 +59,7 @@ import type {
   StationLiftRow,
 } from "@sidereal/sim/station-ways-client";
 import type { StationSpot } from "./station-arena";
+import { storeName } from "./station-factory";
 
 export { STATION_THING_PREFIX };
 
@@ -181,6 +182,22 @@ function linePart(
           },
           at: [line.x + machine.x, line.y + machine.y],
           name: machineName(machine.facility, machine.size),
+          stats: [],
+        }
+      );
+    }
+    case "store": {
+      const spot = layout.stores.find((s) => s.id === part);
+      return (
+        spot && {
+          text: {
+            name: "Line crate",
+            sort: "Storage",
+            about:
+              "A large crate at the end of a production line. Its belts take goods out of it or bring them in.",
+          },
+          at: [line.x + spot.x, line.y + spot.y],
+          name: storeName(line.designId, part),
           stats: [],
         }
       );
@@ -569,6 +586,7 @@ export function stationObjectDetails(
     }
     case "machine":
     case "belt":
+    case "store":
     case "crate": {
       const part = linePart(read, input.lines);
       if (!part) return undefined;

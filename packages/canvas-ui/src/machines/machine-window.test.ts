@@ -359,3 +359,22 @@ test("long jobs read in hours and slow rates per day", () => {
   expect(rateText(1, 180)).toBe("20 / h");
   expect(rateText(1, 18_071)).toBe("4.8 / day");
 });
+
+test("a tank with two goods does not count the second as the first", () => {
+  const f = kitFixture(1200, 900);
+  const window = createMachineWindow(f.ui, "m");
+  const view = machineView({
+    id: "m",
+    catalog: manufacturingCatalog(),
+    plant: {
+      ...{ facility: "chemical_refinery", size: "md", target: "liquid-oxygen" },
+      ...{ input: {}, output: { "liquid-oxygen": 14, "liquid-hydrogen": 6 } },
+    },
+  });
+  const words: string[] = [];
+  f.ui.ctx.fillText = (text) => void words.push(text);
+  f.ui.draw = () => window.draw({ x: 20, y: 60, w: 860, h: 700 }, view, {});
+  f.paint();
+  expect(words).toContain("14 stored");
+  expect(words).toContain("Also 6 Liquid hydrogen");
+});

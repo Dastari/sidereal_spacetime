@@ -168,6 +168,9 @@ it("finds each kind of leak", () => {
   // A recycler that loses nothing: scrap it, make it again, and there is more of it.
   const whole = { id: "iron-ingot", output: 12, inputs: { "raw-scrap": 7 } };
   expect(leak({ make: [...rules.make, whole] })).toContain("without end");
+  // A shop that pays for the oxygen as well, which comes out beside the hydrogen.
+  const air = new Map([...rules.sell, ["liquid-oxygen", 0.1]]);
+  expect(leak({ sell: air })).toContain("and liquid-hydrogen: made for");
   expect(leak({ resell: [{ id: "medkit", paid: 40, gets: 41 }] })).toContain(
     "medkit: bought for",
   );

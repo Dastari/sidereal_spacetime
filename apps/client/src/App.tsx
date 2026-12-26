@@ -428,6 +428,7 @@ import {
 } from "./station-arena";
 import { openBuildLineService } from "./build-line";
 import {
+  lineStores,
   machineTips,
   lookAtFactory,
   openMachineService,
@@ -832,7 +833,10 @@ export default function App({
   const shipLampsCache = useMemo(
     () =>
       createVersionedCache((conn: DbConnection | null) =>
-        shipLampStates(conn?.db.visibleShipLamps.iter() ?? []),
+        shipLampStates(
+          conn?.db.visibleShipLamps.iter() ?? [],
+          conn?.db.visibleShipLampAims.iter() ?? [],
+        ),
       ),
     [],
   );
@@ -1226,7 +1230,13 @@ export default function App({
         case "eva-suit":
           return openEvaSuitService(connection, closeServicePanel, invalidate);
         case "ship-systems":
-          return openShipSystemsService(connection, options);
+          return openShipSystemsService(connection, {
+            ...options,
+            openRepairStock: (deviceId) => {
+              closeServicePanel();
+              gui.current?.openRepairStock(deviceId);
+            },
+          });
         case "drones":
           return openDroneService(
             connection,
@@ -1491,7 +1501,7 @@ export default function App({
   useEffect(() => {
     if (!needsShipFiles) return;
     void renderModulePreloader.load().then(
-      ({ fetchShipFiles }) => fetchShipFiles(),
+      ({ fetchShipFiles }) => fetchShipFiles(newcomer),
       () => undefined,
     );
   }, [needsShipFiles]);
@@ -3991,6 +4001,7 @@ export default function App({
         machines: deckHere
           ? machineTips({ deckId: deckHere, ...at }, factoryLines ?? [])
           : [],
+        stores: deckHere ? lineStores(deckHere, factoryLines ?? []) : [],
         details: detailsOf,
       });
       near = [...tips.near, ...deckSalvage];
