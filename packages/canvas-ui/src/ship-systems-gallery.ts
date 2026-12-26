@@ -12,10 +12,9 @@ import {
 } from "./ship-systems";
 import { troublePage } from "./ship-trouble-gallery";
 
-/** A ship to work on. Nothing here reaches the game. */
-export function sampleShipSystems(
+function makeSampleState(
   initialTab: "Hull" | "Mounts" | undefined,
-  frame: (() => Rect) | undefined,
+  frame: () => Rect,
   invalidate: () => void,
 ) {
   let integrityA = 0.45;
@@ -33,7 +32,6 @@ export function sampleShipSystems(
   let error = "";
 
   let reactor = 0;
-  const off = new Set(["engine-3"]);
   const directory = (): ComponentDirectory => [
     ...(reactor < 1
       ? [
@@ -166,15 +164,7 @@ export function sampleShipSystems(
       { label: "Demand", value: "120 kW" },
     ],
     issues: [],
-    engines: [
-      "Main engine",
-      "Port engine",
-      "Starboard engine",
-      "Bow thruster",
-    ].map((label, i) => ({
-      ...{ id: `engine-${i}`, label, enabled: true },
-      connected: !off.has(`engine-${i}`),
-    })),
+    engines: [],
     fuel: {
       shipId: "ship-1",
       remainingL: fuelRemainingL,
@@ -227,11 +217,7 @@ export function sampleShipSystems(
     {
       close: () => {},
       inspect: () => {},
-      power: (id, on) => {
-        if (on) off.delete(id);
-        else off.add(id);
-        invalidate();
-      },
+      power: () => {},
       repairVoxel: (spotId, amount) => {
         error = "";
         if (patchKits < 1) {
@@ -313,7 +299,7 @@ const page = (
   title,
   create(ui) {
     let rect: Rect = { x: 0, y: 0, w: 780, h: 640 };
-    const view = sampleShipSystems(
+    const view = makeSampleState(
       tab,
       () => rect,
       () => ui.invalidate(),

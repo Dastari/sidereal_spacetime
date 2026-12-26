@@ -9,10 +9,10 @@
  */
 import { createContextMenu, type ContextMenuOpenRequest } from "./item-actions";
 import { drawTabs, type TabsProps } from "./kit/overlays/tabs";
-import { createDesktop, scrollWindow } from "./kit/overlays/window-desktop";
+import { createDesktop } from "./kit/overlays/window-desktop";
 import type { PlacementStore } from "./kit/overlays/window-geometry";
 import { contains, type Rect } from "./layout";
-import { drawIcon, type KitIcon } from "./kit/overlays/parts";
+import type { KitIcon } from "./kit/overlays/parts";
 import { type CanvasDialogOptions, type CanvasUI } from "./toolkit";
 import { WindowStack, type FloatingWindow } from "./windows";
 
@@ -365,7 +365,6 @@ export function createWindowManager(
       viewport: Rect,
       content: Rect,
       focused: boolean,
-      narrow = compact,
     ): ManagedWindowRenderContext => ({
       ui,
       window: win,
@@ -373,7 +372,7 @@ export function createWindowManager(
       viewport,
       content,
       focused,
-      compact: narrow,
+      compact,
       touch,
       openContextMenu: (request) =>
         openContextMenu({
@@ -403,39 +402,6 @@ export function createWindowManager(
       }
       windowHits.set(win.id, owned);
     };
-
-    if (ui.screen) {
-      const win = openSpecs.at(-1)!,
-        spec = specMap.get(win.id)!,
-        firstHit = ui.hits.length;
-      win.rect = { ...bounds };
-      renderedRects.set(win.id, win.rect);
-      const viewport = ui.screen.frame({
-        id: win.id,
-        title: spec.title,
-        icon:
-          spec.icon && ((ui, r, color) => drawIcon(ui, r, spec.icon!, color)),
-        close: spec.closable === false ? undefined : () => void close(win.id),
-        closeDisabled: spec.closeDisabled,
-      });
-      if (spec.tabs) {
-        const h = touch ? 44 : 38;
-        drawTabs(ui, `${win.id}-tabs`, { ...viewport, h }, spec.tabs);
-        viewport.y += h + 8;
-        viewport.h = Math.max(1, viewport.h - h - 8);
-      }
-      scrollWindow(
-        ui,
-        win,
-        viewport,
-        (content) =>
-          spec.draw(context(win, win.rect, viewport, content, true, false)) ||
-          0,
-      );
-      own(win, firstHit);
-      menu.draw({ bounds, revision: drawOptions.revision, touch });
-      return true;
-    }
 
     for (const win of toRender) {
       const spec = specMap.get(win.id)!;

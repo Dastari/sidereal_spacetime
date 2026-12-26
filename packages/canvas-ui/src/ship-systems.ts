@@ -20,7 +20,7 @@ import {
   drawPatchButton,
   type PartRepairInfo,
 } from "./ship-part-repair";
-import { drawMeter, drawMeterBar } from "./kit/charts/meters";
+import { drawMeter } from "./kit/charts/meters";
 import { choiceRowHeight, drawSwitch } from "./kit/choices/toggles";
 import { drawFactList } from "./kit/data/facts";
 import { drawRowContent } from "./kit/data/list-row";
@@ -38,7 +38,6 @@ import {
 } from "./kit/display";
 import { drawTabs } from "./kit/overlays/tabs";
 import type { Rect } from "./layout";
-import { drawPageRail, flowColumns } from "./screens/rail";
 import { palette, type CanvasUI } from "./toolkit";
 import { createWindowManager } from "./window-manager";
 export type CanvasServiceView = {
@@ -305,35 +304,6 @@ export function createShipSystemsWindow(
     );
   }
 
-  /** How much of the power is in use, for a screen across the room. */
-  function load(ui: CanvasUI, r: Row, state: ShipSystemsState) {
-    const read = /([\d.,]+) ?\/ ?([\d.,]+) (\w+)/.exec(state.power ?? "");
-    if (!read) return 0;
-    const [used, made] = [read[1]!, read[2]!].map((v) =>
-      Number(v.replaceAll(",", "")),
-    ) as [number, number];
-    if (!(made > 0)) return 0;
-    const top = heading(ui, r, "Power");
-    drawText(ui, `${read[1]} ${read[3]}`, r.x, r.y + top, {
-      ...{ size: 38, color: used > made ? palette.red : palette.text },
-    });
-    drawText(ui, `of ${read[2]} ${read[3]}`, r.x + r.w, r.y + top + 15, {
-      ...{ size: 19, align: "right", color: palette.muted },
-    });
-    const y = r.y + top + 46;
-    drawMeterBar(
-      ui,
-      { x: r.x, y, w: r.w, h: 12 },
-      Math.min(1, used / made),
-      used > made
-        ? palette.red
-        : used > made * 0.9
-          ? palette.gold
-          : palette.green,
-    );
-    return top + 46 + 12 + 24;
-  }
-
   function connections(ui: CanvasUI, r: Row, state: ShipSystemsState) {
     if (!state.engines.length) return 0;
     let y =
@@ -451,19 +421,6 @@ export function createShipSystemsWindow(
 
   function overview(ui: CanvasUI, r: Row, state: ShipSystemsState) {
     let y = r.y + status(ui, r, state);
-    // On a screen in the world the power comes first, and the parts stand side by side.
-    if (ui.screen)
-      return (
-        y +
-        flowColumns(
-          { ...r, y },
-          Math.min(ui.screen.columns, Math.floor(r.w / 340)),
-          [load, connections, budget, fuel, quantum, repair, covers].map(
-            (part) => (at: Row) => part(ui, at, state),
-          ),
-        ) -
-        r.y
-      );
     y += repair(ui, { ...r, y }, state);
     y += fuel(ui, { ...r, y }, state);
     y += quantum(ui, { ...r, y }, state);
@@ -994,48 +951,34 @@ export function createShipSystemsWindow(
               },
             );
             let y = v.y + (wide ? 56 : 100);
-            const items = PAGES.map((id) => ({
-              id,
-              label: id,
-              icon: id === "Overview" ? ("gauge" as const) : groupIcons[id],
-              count:
-                id === "Overview" || v.w < 440
-                  ? undefined
-                  : state.directory?.filter((d) => d.group === id).length,
-            }));
-            const pages = {
-              value: group ?? "Overview",
-              change: (id: string) =>
-                open(id === "Overview" ? undefined : (id as Group)),
-            };
-            const rail =
-              live &&
-              drawPageRail(ui, { ...v, y, h: v.y + v.h - y }, [
-                { id: "systems-tab", items, ...pages },
-              ]);
-            if (live && !rail) {
+            if (live) {
               drawTabs(
                 ui,
                 "systems-tab",
                 { x: v.x, y, w: v.w, h: 38 },
                 {
-                  items: items.map(({ icon: _, ...item }) => item),
-                  ...pages,
+                  items: PAGES.map((id) => ({
+                    id,
+                    label: id,
+                    count:
+                      id === "Overview" || v.w < 440
+                        ? undefined
+                        : state.directory!.filter((d) => d.group === id).length,
+                  })),
+                  value: group ?? "Overview",
+                  change: (id) =>
+                    open(id === "Overview" ? undefined : (id as Group)),
                 },
               );
               y += 50;
             }
-            const body = rail
-              ? rail.rest
-              : { x: v.x, y, w: v.w, h: v.y + v.h - y };
+            const body = { x: v.x, y, w: v.w, h: v.y + v.h - y };
             if (live && group)
               directory(ui, body, state.directory!, group, state);
             else
-              page.draw(body, ({ x, y, w }) => {
-                const h = overview(ui, { x: x + 2, y, w: w - 6 }, state);
-                ui.screen?.used?.("overview", h / body.h);
-                return h;
-              });
+              page.draw(body, ({ x, y, w }) =>
+                overview(ui, { x: x + 2, y, w: w - 6 }, state),
+              );
           },
         },
       ]);

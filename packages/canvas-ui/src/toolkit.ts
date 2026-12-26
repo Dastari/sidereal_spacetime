@@ -532,24 +532,14 @@ interface SurfaceLayer {
 /** What the interface needs of the place it is on: the canvas of the page, or
  * the glass of a screen in the world, which has no element of its own. */
 type Listens = Pick<HTMLElement, "addEventListener" | "removeEventListener">;
-/** The edge and the size of a page on a screen in the world. A window then fills
- * the glass and cannot be moved. */
+/** The page lies on a screen in the world, where the player's monitor has few
+ * pixels for it. The limit holds for every part of the kit. */
 export interface CanvasScreen {
-  readonly columns: 1 | 2 | 3;
-  readonly nav: "steps" | "tabs" | "list";
-  readonly low: boolean;
-  readonly far: boolean;
-  /** How much of its height a part of the page needs, 1 for all of it. What needs
-   * little is drawn larger, so that a wall is read from across the room. */
-  used?(part: string, share: number): void;
-  /** Paints what is around the page and says where the page goes. */
-  frame(page: {
-    readonly id: string;
-    readonly title: string;
-    readonly icon?: (ui: CanvasUI, r: Rect, color: string) => void;
-    readonly close?: () => void;
-    readonly closeDisabled?: boolean;
-  }): Rect;
+  /** No text is drawn smaller than this. */
+  readonly least: number;
+  /** For tests: a text that asked for less, and one that lost letters. */
+  small?(text: string, size: number): void;
+  cut?(text: string): void;
 }
 interface SurfaceLines {
   readonly pen: LinePen & { clear(): void };
@@ -2814,11 +2804,16 @@ export class CanvasUI {
     face: CanvasTypeface = "label",
   ) {
     const c = this.ctx;
+    if (this.screen && size < this.screen.least) {
+      this.screen.small?.(text, size);
+      size = this.screen.least;
+    }
     const font = canvasFont(size, face);
     if (c.font !== font) c.font = font;
     c.fillStyle = color;
     c.textBaseline = "top";
     if (maxWidth !== undefined && this.measureWidth(font, text) > maxWidth) {
+      this.screen?.cut?.(text);
       if (maxWidth <= 0 || this.measureWidth(font, "…") > maxWidth) return;
       // Binary search keeps long server labels cheap on compact controls.
       let lo = 0,

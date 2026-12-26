@@ -1,131 +1,132 @@
 import { MEDICAL_MARK } from "@sidereal/content/station-medical-mark";
 import { uiTheme } from "@sidereal/ui/theme";
 import { drawFactionEmblem } from "../faction-emblem";
-import { drawIcon, type KitIcon } from "../kit/display/icon";
+import { drawButton } from "../kit/display/button";
 import { drawText, textWidth } from "../kit/display/text";
 import type { Rect } from "../layout";
 import { type CanvasUI, palette, rgba } from "../toolkit";
-import type { ScreenFit } from "./fit";
+import { drawArt, type ScreenArt } from "./sheet";
 import type { ScreenLook } from "./themes";
 
 export interface ScreenPage {
   readonly id: string;
   readonly title: string;
-  readonly icon?: KitIcon | ((ui: CanvasUI, r: Rect, color: string) => void);
-  readonly close?: () => void;
-  readonly closeDisabled?: boolean;
-  /** Seconds since the page began: the marks of the strip move along with it.
-   * Left out on a page that somebody works with. */
-  readonly t?: number;
+  readonly icon?: ScreenArt;
+  readonly close: () => void;
 }
+const STRIP = 40,
+  EDGE = 12;
 
-/** The page as the screen shows it: the whole glass, a strip with the emblem,
- * the title and the way out, and below it the room for the page. */
+/** The page in use: the whole glass, a strip with the emblem, the title and the way
+ * out, and below it the room for the page. */
 export function drawScreenFrame(
   ui: CanvasUI,
   look: ScreenLook,
-  fit: ScreenFit,
   page: ScreenPage,
 ): Rect {
-  const { band } = look,
-    c = ui.ctx,
-    r = { x: 0, y: 0, w: ui.width, h: ui.height },
-    strip = fit.low ? 42 : fit.far ? 64 : 54,
-    edge = fit.low || fit.columns === 1 ? 14 : 22;
+  const r = { x: 0, y: 0, w: ui.width, h: ui.height };
   drawScreenGround(ui, look, r);
   ui.panels.push(r);
   ui.hits.push({
-    id: page.id + "-surface",
-    label: page.title,
-    rect: r,
-    surface: true,
-    skipTab: true,
-    action: () => {},
+    ...{ id: page.id + "-surface", label: page.title, rect: r },
+    ...{ surface: true, skipTab: true, action: () => {} },
   });
-  const title = page.title.toUpperCase(),
-    size = fit.low ? 19 : fit.far ? 28 : 22,
-    leave = page.close ? Math.max(44, strip - 10) : 0,
-    lead = look.emblem || page.icon ? strip - (fit.low ? 16 : 22) + 14 : 0,
-    room = r.w - lead - edge * 2 - leave - 10,
-    wide = lead + Math.min(room, textWidth(ui, title, size, "title")),
-    // The narrow screen has no room for a form of its own.
-    form = room > size * 14 ? band.form : undefined,
-    plate = edge + wide + strip * 1.1;
+  drawStrip(
+    ui,
+    look,
+    { ...r, h: STRIP },
+    {
+      ...{
+        title: page.title,
+        icon: page.icon,
+        size: 20,
+        edge: EDGE,
+        leave: 52,
+      },
+    },
+  );
+  drawButton(
+    ui,
+    page.id + "-close",
+    "",
+    { x: r.w - 50, y: 3, w: 46, h: STRIP - 7 },
+    page.close,
+    { icon: "close", description: "Leave the screen" },
+  );
+  return {
+    ...{ x: EDGE, y: STRIP + 10, w: r.w - EDGE * 2 },
+    h: r.h - STRIP - 10 - EDGE,
+  };
+}
+
+/** The strip in the colours and the form of the owner. */
+export function drawStrip(
+  ui: CanvasUI,
+  look: ScreenLook,
+  r: Rect,
+  p: {
+    title: string;
+    icon?: ScreenArt;
+    size: number;
+    edge: number;
+    /** Room for the way out. */
+    leave?: number;
+    /** Seconds since the page began: the marks move along with it. Left out on a
+     * page that somebody works with. */
+    t?: number;
+  },
+) {
+  const { band } = look,
+    c = ui.ctx,
+    title = p.title.toUpperCase(),
+    mark = look.emblem || p.icon ? r.h * 0.68 : 0,
+    lead = mark ? mark + p.edge * 0.8 : 0,
+    room = r.w - lead - p.edge * 2 - (p.leave ?? 0),
+    // The wide letters of titles, or the usual ones where those have no room.
+    face = textWidth(ui, title, p.size, "title") <= room ? "title" : "label",
+    least = ui.screen?.least ?? p.size,
+    size =
+      textWidth(ui, title, p.size, face) <= room
+        ? p.size
+        : Math.min(p.size, least),
+    fits = textWidth(ui, title, size, face) <= room,
+    wide = lead + (fits ? textWidth(ui, title, size, face) : 0),
+    // A narrow glass has no room for a form of its own.
+    form = r.w - (p.leave ?? 0) > wide + r.h * 2 ? band.form : undefined,
+    plate = p.edge + wide + r.h * 1.1,
+    bottom = r.y + r.h;
   c.fillStyle = band.fill;
   if (form === "plate") {
     c.fillStyle = uiTheme.surface.inset;
-    c.fillRect(0, 0, r.w, strip);
+    c.fillRect(r.x, r.y, r.w, r.h);
     c.fillStyle = band.fill;
     c.beginPath();
-    c.moveTo(0, 0);
+    c.moveTo(r.x, r.y);
     if (uiTheme.frame.corner === "round") {
-      c.lineTo(plate - strip * 0.5, 0);
-      c.arc(
-        plate - strip * 0.5,
-        strip / 2,
-        strip / 2,
-        -Math.PI / 2,
-        Math.PI / 2,
-      );
+      const x = r.x + plate - r.h / 2;
+      c.lineTo(x, r.y);
+      c.arc(x, r.y + r.h / 2, r.h / 2, -Math.PI / 2, Math.PI / 2);
     } else {
-      c.lineTo(plate, 0);
-      c.lineTo(plate - strip * 0.55, strip);
+      c.lineTo(r.x + plate, r.y);
+      c.lineTo(r.x + plate - r.h * 0.55, bottom);
     }
-    c.lineTo(0, strip);
+    c.lineTo(r.x, bottom);
     c.closePath();
     c.fill();
-  } else c.fillRect(0, 0, r.w, strip);
-  drawMark(ui, look, { x: 0, y: 0, w: r.w, h: strip }, page.t ?? 0);
-  let x = form === "centre" ? (r.w - wide) / 2 : edge;
-  const mark = strip - (fit.low ? 16 : 22),
-    markY = (strip - mark) / 2;
-  if (look.emblem) {
-    drawEmblem(ui, look, { x, y: markY, w: mark, h: mark });
-    x += mark + 14;
-  } else if (page.icon) {
-    const at = { x, y: markY, w: mark, h: mark };
-    if (typeof page.icon === "function") page.icon(ui, at, band.ink);
-    else drawIcon(ui, at, page.icon, { color: band.ink });
-    x += mark + 12;
-  }
-  drawText(ui, title, x, (strip - size) / 2, {
-    size,
-    face: "title",
-    color: band.ink,
-    width: Math.min(room, r.w - x - edge - leave - 10) + 1,
-  });
-  if (page.close) {
-    const at = {
-      x: r.w - edge - leave + 6,
-      y: (strip - leave + 8) / 2,
-      w: leave,
-      h: leave - 8,
-    };
-    ui.button(page.id + "-close", "", at, page.close, {
-      variant: "secondary",
-      disabled: page.closeDisabled,
-      description: "Leave the screen",
-      content: ({ style, offset }) => {
-        const [cx, cy, arm] = [at.x + at.w / 2, at.y + at.h / 2 + offset, 6.5];
-        c.beginPath();
-        c.moveTo(cx - arm, cy - arm);
-        c.lineTo(cx + arm, cy + arm);
-        c.moveTo(cx + arm, cy - arm);
-        c.lineTo(cx - arm, cy + arm);
-        c.strokeStyle = style.text;
-        c.lineWidth = 2.5;
-        c.stroke();
-      },
+  } else c.fillRect(r.x, r.y, r.w, r.h);
+  // Loose marks lie between the title and the way out.
+  const loose =
+    form === "centre" ? undefined : ([plate, r.w - (p.leave ?? 0)] as const);
+  drawMark(ui, look, r, p.t ?? 0, loose);
+  let x = r.x + (form === "centre" ? (r.w - wide) / 2 : p.edge);
+  const at = { x, y: r.y + (r.h - mark) / 2 - 1, w: mark, h: mark };
+  if (look.emblem) drawEmblem(ui, look, at);
+  else if (p.icon) drawArt(ui, at, p.icon, band.ink);
+  x += lead;
+  if (fits)
+    drawText(ui, title, x, r.y + (r.h - size) / 2 - 1, {
+      ...{ size, face, color: band.ink },
     });
-  }
-  const top = strip + (fit.low ? 10 : 16),
-    foot = fit.low ? 10 : 16;
-  return {
-    x: edge,
-    y: top,
-    w: Math.max(1, r.w - edge * 2),
-    h: Math.max(1, r.h - top - foot),
-  };
 }
 
 /** What lies behind a page. */
@@ -148,8 +149,15 @@ export function drawScreenGround(ui: CanvasUI, look: ScreenLook, r: Rect) {
 }
 
 /** The marks of a faction along the strip. */
-function drawMark(ui: CanvasUI, { band }: ScreenLook, r: Rect, t: number) {
+function drawMark(
+  ui: CanvasUI,
+  { band }: ScreenLook,
+  r: Rect,
+  t: number,
+  [from, to]: readonly [number, number] = [0, r.w],
+) {
   const c = ui.ctx,
+    thick = Math.max(2, r.h * 0.09),
     bottom = r.y + r.h;
   c.save();
   c.beginPath();
@@ -159,19 +167,27 @@ function drawMark(ui: CanvasUI, { band }: ScreenLook, r: Rect, t: number) {
   c.beginPath();
   switch (band.mark) {
     case "line":
-      c.rect(r.x, bottom - 3, r.w, 4);
+      c.rect(r.x, bottom - thick, r.w, thick + 1);
       // A longer light runs along the line.
-      if (t) c.rect(((t * 60) % (r.w * 1.3)) - r.w * 0.15, bottom - 6, 90, 4);
+      if (t)
+        c.rect(
+          ((t * 60) % (r.w * 1.3)) - r.w * 0.15,
+          bottom - thick * 2,
+          r.w * 0.15,
+          thick,
+        );
       break;
     case "bars":
-      c.rect(r.x, bottom - 3, r.w, 3);
-      c.rect(r.x, bottom - 8, r.w, 2);
+      c.rect(r.x, bottom - thick, r.w, thick);
       if (t)
-        for (let i = 0; i < 3; i++)
-          c.rect(r.w - 60 - i * 26 - ((t * 18) % 26), r.y + 8, 12, r.h - 22);
+        for (let i = 0; i < 3; i++) {
+          const x = to - r.h * (1.2 + i * 0.7) - ((t * 0.5) % 0.7) * r.h;
+          if (x > from)
+            c.rect(r.x + x, r.y + r.h * 0.2, r.h * 0.35, r.h * 0.45);
+        }
       break;
     case "checks": {
-      const cell = r.h / 9;
+      const cell = r.h / 8;
       const by = (t * cell) % (cell * 2);
       for (let i = -2; i * cell < r.w; i++)
         c.rect(
@@ -183,17 +199,22 @@ function drawMark(ui: CanvasUI, { band }: ScreenLook, r: Rect, t: number) {
       break;
     }
     case "studs":
-      c.rect(r.x, bottom - 3, r.w, 4);
-      for (const x of [6, r.w - 6])
-        for (const y of [r.y + 7, bottom - 10]) {
-          c.moveTo(x + 2.5, y);
-          c.arc(x, y, 2.5, 0, Math.PI * 2);
-        }
+      c.rect(r.x, bottom - thick, r.w, thick);
+      for (const right of [0.5, 1.2]) {
+        const x = r.x + to - r.h * right;
+        if (x < r.x + from + r.h * 0.2) continue;
+        const y = r.y + r.h * 0.44;
+        c.moveTo(x + r.h * 0.14, y);
+        c.arc(x, y, r.h * 0.14, 0, Math.PI * 2);
+      }
       break;
     case "facets":
       for (let i = 0; i < 7; i++) {
         const x = r.w * (0.05 + i * 0.145),
-          w = (14 + ((i * 29) % 34)) * (1 + 0.25 * Math.sin(t * 0.8 + i * 2));
+          w =
+            r.h *
+            (0.4 + ((i * 0.29) % 0.8)) *
+            (1 + 0.25 * Math.sin(t * 0.8 + i * 2));
         c.moveTo(x, bottom);
         c.lineTo(x + w, r.y + ((i * 17) % r.h) * 0.6);
         c.lineTo(x + w * 1.5, bottom);
@@ -203,16 +224,17 @@ function drawMark(ui: CanvasUI, { band }: ScreenLook, r: Rect, t: number) {
       break;
     case "scratches":
       for (let i = 0; i < 9; i++) {
-        const x = r.w * (0.45 + ((i * 0.173) % 0.5)),
-          y = r.y + ((i * 37) % (r.h - 8)) + 3,
-          w = 18 + ((i * 41) % 60);
-        c.moveTo(x, y + 3);
+        const w = r.h * (0.6 + ((i * 0.41) % 1.4)),
+          x = r.x + from + (to - from - w) * ((i * 0.346) % 1),
+          y = r.y + r.h * (0.12 + ((i * 0.37) % 0.6));
+        if (to - from < w) continue;
+        c.moveTo(x, y + thick * 1.4);
         c.lineTo(x + w, y);
-        c.lineTo(x + w - 5, y + 2);
-        c.lineTo(x + 6, y + 4);
+        c.lineTo(x + w * 0.9, y + thick);
+        c.lineTo(x + w * 0.1, y + thick * 2);
         c.closePath();
       }
-      c.rect(r.x, bottom - 2, r.w, 2);
+      c.rect(r.x, bottom - thick, r.w, thick);
       c.globalAlpha = 0.75;
       break;
   }

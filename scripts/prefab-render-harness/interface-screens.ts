@@ -6,14 +6,18 @@ import "@fontsource/barlow/600.css";
 import "@fontsource/barlow-condensed/500.css";
 import "@fontsource/barlow-condensed/600.css";
 import type { ScreenTheme, WorldScreen } from "@sidereal/content/world-screens";
-import { screenPixels } from "@sidereal/content/world-screens";
-import { createScreenPage } from "../../packages/canvas-ui/src/screens";
+import { canvasPixels, glassPixels } from "@sidereal/content/screen-fit";
+import {
+  createScreenPage,
+  createSheetView,
+} from "../../packages/canvas-ui/src/screens";
 import {
   SAMPLE_SIZES,
-  sampleIdle,
   sampleScreen,
-  sampleView,
+  sampleSource,
 } from "../../packages/canvas-ui/src/screens/samples";
+import { sampleShop } from "../../packages/canvas-ui/src/shop-gallery";
+import { createShopWindow } from "../../packages/canvas-ui/src/shop-window";
 import { CanvasUI } from "../../packages/canvas-ui/src/toolkit";
 
 interface Tile {
@@ -24,8 +28,8 @@ interface Tile {
   viewer?: WorldScreen["viewer"];
   /** Names of controls to press first, one after another. */
   press?: string[];
-  /** Pixels across, for a small picture. */
-  wide?: number;
+  /** Lines of the player's monitor: the picture is as large as it is there. */
+  lines?: 1080 | 720;
 }
 const errors: string[] = [];
 const sheet = {
@@ -41,10 +45,15 @@ const sheet = {
     const canvas = document.createElement("canvas");
     if (t.size === "today") today(canvas, t);
     else await glass(canvas, t);
-    if (!t.wide) return canvas.toDataURL("image/png");
+    if (!t.lines || t.size === "today") return canvas.toDataURL("image/png");
+    const real = glassPixels(
+      SAMPLE_SIZES.find((s) => s.id === t.size)!,
+      (t.viewer ?? "own") === "own" ? "use" : "room",
+      { width: (t.lines * 16) / 9, height: t.lines },
+    );
     const small = document.createElement("canvas");
-    small.width = t.wide;
-    small.height = Math.round((canvas.height * t.wide) / canvas.width);
+    small.width = Math.round(real.width);
+    small.height = Math.round(real.height);
     const g = small.getContext("2d")!;
     g.imageSmoothingQuality = "high";
     g.drawImage(canvas, 0, 0, small.width, small.height);
@@ -55,13 +64,14 @@ const sheet = {
 async function glass(canvas: HTMLCanvasElement, t: Tile) {
   const size = SAMPLE_SIZES.find((s) => s.id === t.size)!,
     screen = sampleScreen(size, t.theme ?? "plain", t.page, t.viewer),
-    pixels = screenPixels(screen);
+    pixels = canvasPixels(size, screen.viewer === "own" ? "use" : "room"),
+    source = sampleSource(t.page, () => host.ui?.invalidate());
   canvas.width = pixels.width;
   canvas.height = pixels.height;
   const g = canvas.getContext("2d")!;
   const host = createScreenPage({
-    view: () => sampleView(t.page, { invalidate: () => host.ui?.invalidate() }),
-    idle: () => sampleIdle(t.page),
+    view: () => createSheetView(source, () => {}),
+    room: () => source.room(),
     reducedMotion: () => true,
   });
   const paint = async () => {
@@ -104,7 +114,12 @@ function today(canvas: HTMLCanvasElement, t: Tile) {
     },
     stop() {},
   }));
-  const view = sampleView(t.page, ui);
+  const shop = sampleShop(
+      ui,
+      t.page === "jobs" ? "orion-quartermaster" : "weapons",
+    ),
+    view = createShopWindow(shop.view, shop.actions);
+  if (t.page === "jobs") view.showJobs();
   ui.reducedMotion = () => true;
   ui.draw = () => view.draw(ui);
   for (let i = 0; i < 2; i++) {

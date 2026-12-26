@@ -162,7 +162,7 @@ function skin(s: Seeds): UiSkin {
   };
 }
 
-const MONO = { face: "number", scale: 0.88 } as const;
+const MONO = { face: "number", scale: 1 } as const;
 const typed: UiSkin["faces"] = {
   label: MONO,
   body: MONO,

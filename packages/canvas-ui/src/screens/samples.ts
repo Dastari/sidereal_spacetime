@@ -1,65 +1,259 @@
 /** Pages and glasses to try the interface on. Nothing here reaches the game. */
-import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
+import type { GlassSize } from "@sidereal/content/screen-fit";
+import type {
+  BriefingKind,
+  ScreenBriefing,
+} from "@sidereal/content/screen-briefings";
 import type { ScreenTheme, WorldScreen } from "@sidereal/content/world-screens";
-import { sampleShipSystems } from "../ship-systems-gallery";
+import { createMachineBench, MACHINE_BENCHES } from "../machines/samples";
 import { sampleShop } from "../shop-gallery";
-import { createShopWindow } from "../shop-window";
-import { drawInventoryIcon } from "../inventory";
-import type { CanvasUI } from "../toolkit";
-import type { ScreenView } from "./glass";
-import type { ScreenSize } from "./fit";
-import type { IdlePage } from "./idle";
-import { goodsPicture, powerPicture, routePicture } from "./pictures";
+import type { ShipSystemsState } from "../ship-systems";
+import { createBerthsSource } from "./pages/berths";
+import { createBriefingSource } from "./pages/briefing";
+import { createMachineSource } from "./pages/machine";
+import { createPowerSource } from "./pages/power";
+import { createShopSource } from "./pages/shop";
+import type { ScreenSource } from "./sheet-view";
 
 /** From a thing in the hand to a wall seen across a hall. */
 export const SAMPLE_SIZES = [
-  {
-    ...{ id: "hand", name: "In the hand" },
-    ...{ widthM: 0.078, heightM: 0.162, pixelsWide: 780, readM: 0.35 },
-  },
-  {
-    ...{ id: "panel", name: "Small wall panel" },
-    ...{ widthM: 0.42, heightM: 0.32, pixelsWide: 1024, readM: 1.4 },
-  },
-  {
-    ...{ id: "desk", name: "Desk console" },
-    ...{ widthM: 0.62, heightM: 0.36, pixelsWide: 1600, readM: 0.9 },
-  },
-  {
-    ...{ id: "wall", name: "Large wall screen" },
-    ...{ widthM: 2.4, heightM: 1.35, pixelsWide: 1920, readM: 4 },
-  },
-  {
-    ...{ id: "wide", name: "Ultra wide" },
-    ...{ widthM: 3.2, heightM: 0.95, pixelsWide: 2400, readM: 3 },
-  },
-] as const satisfies readonly (ScreenSize & { id: string; name: string })[];
+  { id: "hand", name: "In the hand", widthM: 0.078, heightM: 0.162 },
+  { id: "panel", name: "Small wall panel", widthM: 0.42, heightM: 0.32 },
+  { id: "desk", name: "Desk console", widthM: 0.62, heightM: 0.36 },
+  { id: "board", name: "Public board", widthM: 1.04, heightM: 0.68 },
+  { id: "wall", name: "Large wall screen", widthM: 2.4, heightM: 1.35 },
+  { id: "wide", name: "Ultra wide", widthM: 3.2, heightM: 0.95 },
+] as const satisfies readonly (GlassSize & { id: string; name: string })[];
 
-export type SamplePage = "shop" | "jobs" | "power";
-export const SAMPLE_PAGES: readonly { id: SamplePage; name: string }[] = [
+export const SAMPLE_BRIEFINGS: Readonly<Record<BriefingKind, ScreenBriefing>> =
+  {
+    shipping: {
+      ...{
+        id: "shipping",
+        kind: "shipping",
+        headline: "Two freighters on the way",
+      },
+      map: {
+        places: [
+          { mark: "station", at: [0.12, 0.72], label: "Station" },
+          { mark: "gate", at: [0.9, 0.2], label: "Gate" },
+          { mark: "ship", at: [0.5, 0.3] },
+          { mark: "ship", at: [0.55, 0.85] },
+        ],
+        routes: [
+          [
+            [0.12, 0.72],
+            [0.5, 0.3],
+            [0.9, 0.2],
+          ],
+          [
+            [0.12, 0.72],
+            [0.55, 0.85],
+            [0.95, 0.75],
+          ],
+        ],
+      },
+      facts: [
+        { label: "Next one in", value: "2 h 10 min" },
+        { label: "It brings", value: "Iron, glass" },
+        { label: "Way", value: "Clear", tone: "good" },
+      ],
+      note: "Freighters call twice a day. Shops fill their shelves from them, so prices fall for an hour after one has docked.",
+    },
+    pirates: {
+      ...{
+        id: "pirates",
+        kind: "pirates",
+        headline: "Pirates near the ice field",
+      },
+      tone: "danger",
+      map: {
+        places: [
+          { mark: "danger", at: [0.66, 0.42], radius: 0.2, label: "Pirates" },
+          { mark: "station", at: [0.14, 0.76], label: "Station" },
+          { mark: "gate", at: [0.88, 0.86], label: "Gate" },
+        ],
+        routes: [
+          [
+            [0.14, 0.76],
+            [0.88, 0.86],
+          ],
+        ],
+      },
+      facts: [
+        { label: "Seen today", value: "3", tone: "danger" },
+        { label: "Ships", value: "Small" },
+        { label: "Last seen", value: "40 min ago" },
+      ],
+      note: "They wait where the ice hides them from radar. Patrols go past every two hours.",
+    },
+    lost: {
+      ...{ id: "lost", kind: "lost", headline: "One freighter is missing" },
+      tone: "warning",
+      map: {
+        places: [
+          { mark: "area", at: [0.6, 0.45], radius: 0.16, label: "Search here" },
+          { mark: "station", at: [0.12, 0.2], label: "Station" },
+        ],
+        routes: [
+          [
+            [0.12, 0.2],
+            [0.4, 0.4],
+          ],
+        ],
+      },
+      facts: [
+        { label: "Last signal", value: "Yesterday" },
+        { label: "Crew", value: "Safe", tone: "good" },
+        { label: "Cargo", value: "Still aboard" },
+      ],
+    },
+    security: {
+      ...{
+        id: "security",
+        kind: "security",
+        headline: "Watch the freight hall",
+      },
+      tone: "warning",
+      facts: [
+        { label: "Stolen", value: "4 crates", tone: "warning" },
+        { label: "When", value: "At night" },
+        { label: "Guards", value: "2" },
+      ],
+      note: "Somebody opens crates while the lights are low. Ask for a pass when you do not know a face.",
+    },
+    schedule: {
+      ...{
+        id: "schedule",
+        kind: "schedule",
+        headline: "Work on the lower deck",
+      },
+      facts: [
+        { label: "Smelter", value: "Open", tone: "good" },
+        { label: "Freight hall", value: "Until 18:00" },
+        { label: "Lift 2", value: "Repair", tone: "warning" },
+      ],
+    },
+  };
+
+export const SAMPLE_PAGES = [
   { id: "shop", name: "Shop" },
   { id: "jobs", name: "Job board" },
   { id: "power", name: "Ship power" },
-];
+  { id: "berths", name: "Berths" },
+  { id: "machine", name: "Smelter" },
+  { id: "briefing-shipping", name: "Briefing: shipping" },
+  { id: "briefing-pirates", name: "Briefing: pirates" },
+  { id: "briefing-lost", name: "Briefing: lost ships" },
+  { id: "briefing-security", name: "Briefing: security" },
+  { id: "briefing-schedule", name: "Briefing: work plan" },
+  { id: "unread", name: "Briefing, not read yet" },
+] as const;
 
-export function sampleView(
-  id: string,
-  ui: Pick<CanvasUI, "invalidate">,
-): ScreenView {
-  if (id === "power")
-    return sampleShipSystems(undefined, undefined, () => ui.invalidate());
-  const sample = sampleShop(
-    ui,
-    id === "jobs" ? "orion-quartermaster" : "weapons",
+function samplePower(change: () => void) {
+  const engines = ["Main port", "Main starboard", "Turn bow", "Turn stern"].map(
+    (label, i) => ({
+      id: "engine-" + i,
+      label,
+      enabled: true,
+      connected: i < 3,
+    }),
   );
-  if (id === "jobs") sample.setJob("active");
-  const shop = createShopWindow(sample.view, sample.actions);
-  if (id === "jobs") shop.showJobs();
-  return shop;
+  let fuelL = 620;
+  const state = (): ShipSystemsState => ({
+    ...{ ready: true, name: "Ship", status: "", error: "", pending: "" },
+    ...{ budget: [], issues: [], engines, canInspect: true },
+    fuel: {
+      ...{ shipId: "ship", remainingL: fuelL, capacityL: 1000, hasTank: true },
+      ...{ tankDestroyed: false, canRefuel: true },
+      ...{ canisterFuelL: 0, canisterCount: 0 },
+      sale: { stationId: "station", stationName: "Station", credits: 2400 },
+    },
+    repair: {
+      ...{ stationId: "station", stationName: "Station", repairs: 9 },
+      ...{ possible: 9, possibleCredits: 340, affordable: 9, credits: 340 },
+      ...{
+        seconds: 90,
+        goods: [{ name: "Alloy sheet", quantity: 6 }],
+        short: [],
+      },
+    },
+    quantum: {
+      ...{ shipId: "ship", fuelL: 40, capacityL: 120, tankDestroyed: false },
+      ...{ canFill: true, canisterL: 20, canisters: 1, canisterId: "canister" },
+    },
+  });
+  return createPowerSource(
+    state,
+    () => ({
+      madeKw: 480,
+      usedKw: engines.filter((e) => e.connected).length * 104,
+    }),
+    {
+      power(id, connected) {
+        engines.find((e) => e.id === id)!.connected = connected;
+        change();
+      },
+      buyFuel(litres) {
+        fuelL += litres;
+        change();
+      },
+      ...{ buyRepair() {}, fillQuantum() {}, refuel() {} },
+    },
+    { change, window() {} },
+  );
+}
+
+export function sampleSource(id: string, change: () => void): ScreenSource {
+  if (id === "power") return samplePower(change);
+  if (id === "berths")
+    return createBerthsSource(() =>
+      Array.from({ length: 9 }, (_, i) => ({
+        ...{ id: "berth-" + i, name: `${1 + (i % 5)}${i < 5 ? "A" : "B"}` },
+        now: {
+          berthId: "berth-" + i,
+          state: i % 3 === 1 ? "free" : i === 5 ? "leaving" : "docked",
+          ...(i % 3 !== 1 && {
+            shipName: ["Wren", "Heron", "Albatross"][i % 3],
+          }),
+          ...(i === 5 && { tone: "warn" }),
+        } as const,
+      })),
+    );
+  if (id === "machine") {
+    const bench = createMachineBench(MACHINE_BENCHES["small-smelter"]);
+    return createMachineSource(
+      () => bench.view(),
+      bench.actions,
+      {},
+      {
+        ...{ change, window() {} },
+      },
+    );
+  }
+  if (id === "unread" || id.startsWith("briefing-")) {
+    const briefing =
+      SAMPLE_BRIEFINGS[
+        (id === "unread" ? "pirates" : id.slice(9)) as BriefingKind
+      ];
+    return createBriefingSource(briefing, {
+      reading: () =>
+        id === "unread" ? { state: "unread" } : { state: "read", briefing },
+      ...{ change, read() {}, showOnMap: () => () => {} },
+    });
+  }
+  const jobs = id === "jobs",
+    sample = sampleShop(
+      { invalidate: change },
+      jobs ? "orion-quartermaster" : "weapons",
+    );
+  return createShopSource(sample.view, sample.actions, {
+    ...{ change, jobsOnly: jobs, window() {} },
+  });
 }
 
 export const sampleScreen = (
-  size: ScreenSize,
+  size: GlassSize,
   theme: ScreenTheme,
   page: string,
   viewer: WorldScreen["viewer"] = "own",
@@ -67,86 +261,7 @@ export const sampleScreen = (
   ...{ id: `sample-${page}`, deck: 0, room: "", at: [0, 0, 1.5] },
   owner: { kind: "station", id: "sample" },
   ...{ facingDeg: 0, leanDeg: 0, shape: "flat", brightness: 1 },
-  ...size,
+  ...{ widthM: size.widthM, heightM: size.heightM, pixelsWide: 512, readM: 1 },
   ...{ theme, viewer },
   shows: { kind: "page", page },
 });
-
-const GOODS = INVENTORY_DEFINITIONS.filter(({ id }) =>
-  ["alloy-sheet", "metal-frame", "medkit"].includes(id),
-);
-const ROUTE = [
-  [0.14, 0.7],
-  [0.36, 0.2],
-  [0.8, 0.3],
-  [0.68, 0.82],
-] as const;
-const SHIP = {
-  outline: [
-    ...([
-      [0, 2],
-      [2, 2],
-      [2, 0],
-      [6, 0],
-      [8, 2],
-      [16, 2.4],
-      [20, 4],
-    ] as const),
-    ...([
-      [20, 6],
-      [16, 7.6],
-      [8, 8],
-      [6, 10],
-      [2, 10],
-      [2, 8],
-      [0, 8],
-    ] as const),
-  ],
-  plant: [0.45, 0.5],
-  engines: [
-    { at: [0.05, 0.7], on: true },
-    { at: [0.05, 0.3], on: true },
-    { at: [0.2, 0.92], on: true },
-    { at: [0.2, 0.08], on: false },
-  ],
-} as const;
-const IDLE: Record<string, IdlePage> = {
-  shop: {
-    title: "Shop",
-    icon: "store",
-    headline: "Buy and sell",
-    picture: goodsPicture(
-      GOODS.map((good) => ({
-        draw: (ui, r) => drawInventoryIcon(ui, good, r),
-      })),
-    ),
-    facts: [
-      { label: "Goods", value: "24" },
-      { label: "Cheapest", value: "60 credits" },
-      { label: "Trades with", value: "Everybody" },
-    ],
-  },
-  jobs: {
-    title: "Job board",
-    icon: "waypoint",
-    headline: "3 jobs to take",
-    picture: routePicture(ROUTE),
-    facts: [
-      { label: "Patrol", value: "250" },
-      { label: "Delivery", value: "165" },
-      { label: "Escort", value: "400" },
-    ],
-  },
-  power: {
-    title: "Ship power",
-    icon: "bolt",
-    headline: "Power in order",
-    picture: powerPicture(SHIP),
-    facts: [
-      { label: "Made", value: "480 kW" },
-      { label: "Used", value: "312 kW" },
-      { label: "Engines on", value: "3 of 4" },
-    ],
-  },
-};
-export const sampleIdle = (page: string): IdlePage => IDLE[page]!;

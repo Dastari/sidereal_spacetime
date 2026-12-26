@@ -13,15 +13,14 @@ import type { ScreenDrawing } from "@sidereal/render/world-screens/drawing";
 import { withSkin } from "@sidereal/ui/theme";
 import { unite } from "../ink";
 import type { Rect } from "../layout";
-import { CanvasUI } from "../toolkit";
-import { drawScreenFrame } from "./frame";
-import { fitScreen, type ScreenFit } from "./fit";
-import { drawIdlePage, type IdlePage } from "./idle";
-import { screenLook } from "./themes";
+import { fitScreen, type ScreenFit } from "@sidereal/content/screen-fit";
+import { type CanvasScreen, CanvasUI } from "../toolkit";
+import { drawRoomPage, type RoomPage } from "./room";
+import { type ScreenLook, screenLook } from "./themes";
 
 /** What a page of the interface is to a screen: `CanvasServiceView` fits. */
 export interface ScreenView {
-  draw(ui: CanvasUI): void;
+  draw(ui: CanvasUI, look: ScreenLook): void;
   scroll?(delta: number, x?: number, y?: number): boolean;
   /** One step back inside the page. False: there is none. */
   close?(): boolean;
@@ -41,8 +40,6 @@ export interface ScreenKey {
   readonly repeat: boolean;
 }
 
-/** Letters are at most so much larger than the distance needs. */
-const MOST_ZOOM = 1.65;
 type Listener = (event: unknown) => void;
 /** Stands where `CanvasUI` expects an element. */
 function createGlass() {
@@ -103,13 +100,15 @@ export interface ScreenPageHost extends ScreenDrawing {
 }
 
 export function createScreenPage(options: {
-  /** The page for what the screen shows now. Undefined: its quiet page. */
+  /** The page for what the screen shows now. Undefined: the page for the room. */
   view: (screen: WorldScreen) => ScreenView | undefined;
-  /** The words of the quiet page. */
-  idle: (screen: WorldScreen) => IdlePage;
+  /** What people across the room see. */
+  room: (screen: WorldScreen) => RoomPage;
   /** The player leaves the screen: Escape with nothing left to go back from. */
   leave?: () => void;
   reducedMotion?: () => boolean;
+  /** For tests: text that breaks the limits. */
+  watch?: Pick<CanvasScreen, "small" | "cut">;
 }): ScreenPageHost {
   const glass = createGlass();
   let ui: CanvasUI | undefined,
@@ -155,48 +154,17 @@ export function createScreenPage(options: {
     w: glass.canvas.clientWidth,
     h: glass.canvas.clientHeight,
   });
-  /** How much larger than usual each part of the page is drawn. */
-  const zooms = new Map<string, { by: number; tries: number }>();
-  let part = "",
-    share = 0;
-  function used(id: string, needs: number) {
-    part = id;
-    share = needs;
-  }
-  /** Draws again with other letters until the part fits. True: it has to. */
-  function refit(page: CanvasUI) {
-    if (!part || !(share > 0)) return false;
-    const zoom = zooms.get(part) ?? { by: 1, tries: 0 };
-    zooms.set(part, zoom);
-    let by = zoom.by;
-    // It grows only when it is new. Later it may become smaller, never pump.
-    if (share < 0.8 && zoom.tries < 3)
-      by = Math.min(MOST_ZOOM, by * Math.sqrt(0.94 / share));
-    else if (share > 1 && by > 1) by = Math.max(1, by * 0.88);
-    zoom.tries++;
-    const changes = Math.abs(by - zoom.by) > 0.03;
-    if (changes) zoom.by = by;
-    const scale = fit!.scale * zoom.by;
-    if (Math.abs(page.scale - scale) < 1e-6) return false;
-    page.scale = scale;
-    page.invalidate();
-    return true;
-  }
   function draw() {
-    part = "";
     const page = ui!,
       now = drawn!;
-    if (view) view.draw(page);
+    if (view) view.draw(page, screenLook(now.theme));
     else
-      drawIdlePage(
+      drawRoomPage(
         page,
         screenLook(now.theme),
         fit!,
-        {
-          ...options.idle(now),
-          busy: now.viewer === "busy",
-        },
-        options.reducedMotion?.() ?? false,
+        { ...options.room(now), ...(now.viewer === "busy" && { busy: true }) },
+        options.reducedMotion?.(),
       );
   }
 
@@ -213,26 +181,21 @@ export function createScreenPage(options: {
       drawn = screen;
       glass.size(width, height);
       const page = (ui ??= start(g));
-      const next = `${width}:${height}:${screen.widthM}:${screen.readM}`;
+      const use = screen.viewer === "own" ? "use" : "room",
+        next = `${width}:${height}:${screen.widthM}:${use}`;
       if (next !== size) {
         size = next;
-        fit = fitScreen({ ...screen, pixelsWide: width });
-        zooms.clear();
-        page.scale = fit.scale;
+        fit = fitScreen(screen, use);
+        page.scale = width / fit.width;
+        page.screen = { ...options.watch, least: fit.least };
         page.invalidate();
       }
       const look = screenLook(screen.theme);
-      if (theme !== screen.theme || !page.screen) {
+      if (theme !== screen.theme) {
         theme = screen.theme;
         page.skin = look.skin;
         page.invalidate();
       }
-      const at = fit!;
-      page.screen = {
-        ...at,
-        used,
-        frame: (p) => drawScreenFrame(page, look, at, p),
-      };
       // Somebody else's page is never drawn: it may hold their figures.
       const now = screen.viewer === "own" ? JSON.stringify(screen.shows) : "";
       if (now !== shown) {
@@ -244,15 +207,13 @@ export function createScreenPage(options: {
       }
       const said = view
         ? (view.revision?.() ?? "")
-        : JSON.stringify([options.idle(screen), screen.viewer]);
+        : JSON.stringify([options.room(screen), screen.viewer]);
       if (said !== revision) {
         revision = said;
         page.invalidate();
       }
       changed = undefined;
       page.paint();
-      // A paint that was put off says nothing about its parts.
-      for (let n = 0; n < 6 && changed && refit(page); n++) page.paint();
       return changed;
     },
     feeds(): readonly ScreenFeedFrame[] {

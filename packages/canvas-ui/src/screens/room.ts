@@ -1,0 +1,189 @@
+/**
+ * The page of a screen that nobody uses, made for people across the room: one
+ * picture, one number, one word, and the state as colour and shape. On a small
+ * glass there is room for the picture alone. Only public things are on it.
+ */
+import type { ScreenFit } from "@sidereal/content/screen-fit";
+import { drawText, textWidth } from "../kit/display/text";
+import type { Rect } from "../layout";
+import { type CanvasUI, palette } from "../toolkit";
+import { drawEmblem, drawScreenGround, drawStrip } from "./frame";
+import type { IdlePicture } from "./pictures";
+import { drawArt, type ScreenArt, type ScreenTone, toneColor } from "./sheet";
+import type { ScreenLook } from "./themes";
+
+export interface RoomPage {
+  /** One short word: "Jobs". */
+  readonly title: string;
+  readonly icon: ScreenArt;
+  readonly picture?: IdlePicture;
+  readonly value?: string;
+  /** What is counted: "free". */
+  readonly word?: string;
+  /** The number says nothing without its word: both, or the picture alone. */
+  readonly together?: boolean;
+  readonly tone?: ScreenTone;
+  /** Somebody stands before it. No name and no figures of theirs. */
+  readonly busy?: boolean;
+  /** The server lets this player see nothing of it: a lock, and that is all. */
+  readonly closed?: boolean;
+}
+
+/** The picture takes this many steps a second. */
+const STEPS = 5;
+
+export function drawRoomPage(
+  ui: CanvasUI,
+  look: ScreenLook,
+  fit: ScreenFit,
+  p: RoomPage,
+  still = false,
+) {
+  const { width: w, height: h } = ui,
+    all = { x: 0, y: 0, w, h },
+    tone = p.busy ? "warning" : p.closed ? "quiet" : p.tone,
+    color = toneColor(tone),
+    c = ui.ctx,
+    moves = !!p.picture && !p.closed && !still,
+    step = moves ? Math.floor((performance.now() / 1000) * STEPS) : 0,
+    t = step / STEPS,
+    { least } = fit;
+  if (moves) ui.wake((step + 1) * (1000 / STEPS) - performance.now() + 1);
+  drawScreenGround(ui, look, all);
+  ui.hits.push({
+    ...{ id: "room", label: p.title, rect: all, surface: true, skipTab: true },
+    action: () => {},
+  });
+  // The state, wide enough to be seen as a colour.
+  const edge = Math.max(2, Math.min(6, h * 0.08));
+  const icon: ScreenArt = p.closed ? "lock" : p.icon;
+  if (least === Infinity) {
+    // One sign, as large as the glass.
+    drawArt(
+      ui,
+      inset({ ...all, h: h - edge }, Math.max(1, h * 0.1)),
+      icon,
+      color,
+    );
+    c.fillStyle = color;
+    c.fillRect(0, h - edge, w, edge);
+    return;
+  }
+  const strip = h >= least * 4 ? Math.round(least * 1.4) : 0;
+  if (strip)
+    drawStrip(
+      ui,
+      look,
+      { x: 0, y: 0, w, h: strip },
+      {
+        ...{ title: p.title, icon: p.icon, size: least, edge: 5, t },
+      },
+    );
+  const body = inset({ x: 0, y: strip, w, h: h - strip - edge }, 5);
+  c.fillStyle = color;
+  c.fillRect(0, h - edge, w, edge);
+  if (p.closed || p.busy) {
+    // No picture of what somebody does there.
+    const word = p.closed ? "Closed" : "In use",
+      size = largest(ui, word, body.w - body.h * 0.8, body.h * 0.5, least),
+      mark = Math.min(body.h * 0.8, body.w * 0.35);
+    drawArt(
+      ui,
+      { x: body.x, y: body.y + (body.h - mark) / 2, w: mark, h: mark },
+      p.closed ? "lock" : "user",
+      color,
+    );
+    if (textWidth(ui, word, size) <= body.w - mark - 7)
+      drawText(ui, word, body.x + mark + 7, body.y + (body.h - size) / 2, {
+        ...{ size, color: palette.text },
+      });
+    return;
+  }
+  const emblem = !strip && !!look.emblem && w > h * 2.4,
+    left = emblem ? body.h * 0.8 + 8 : 0,
+    half = Math.min((body.w - left) * 0.52, body.h * 1.5),
+    room = body.w - left - half - 8,
+    // Without a strip a wide glass says what it is in place of a number.
+    said = strip || p.value || p.word ? p : { ...p, word: p.title },
+    text = wordsOf(ui, said, room, body.h, least);
+  if (emblem)
+    drawEmblem(
+      ui,
+      { ...look, band: { ...look.band, ink: palette.blue } },
+      {
+        ...{ x: body.x, y: body.y + body.h * 0.1 },
+        ...{ w: body.h * 0.8, h: body.h * 0.8 },
+      },
+    );
+  const picture = {
+    ...{ ...body, x: body.x + left },
+    w: text.length ? half : body.w - left,
+  };
+  if (p.picture) p.picture(ui, picture, t);
+  else drawArt(ui, picture, icon, color);
+  for (const { value, x, y, size, main } of text)
+    drawText(ui, value, picture.x + half + 8 + x, body.y + y, {
+      ...{ size, color: main ? color : palette.text },
+    });
+}
+interface Word {
+  value: string;
+  x: number;
+  y: number;
+  size: number;
+  main?: boolean;
+}
+/** The number over its word, beside it on a low glass, or as much as has room. */
+function wordsOf(
+  ui: CanvasUI,
+  { value, word, together }: RoomPage,
+  w: number,
+  h: number,
+  least: number,
+): Word[] {
+  const wide = (text: string, size: number) => textWidth(ui, text, size);
+  const one = (text: string, main?: boolean): Word[] => {
+    const size = largest(ui, text, w, h, least);
+    return wide(text, size) <= w && size <= h
+      ? [{ value: text, x: 0, y: (h - size) / 2, size, main }]
+      : [];
+  };
+  if (!value || !word) return value || word ? one(value ?? word!, !!value) : [];
+  const under = largest(ui, value, w, h - least - 2, least);
+  if (
+    under + least + 2 <= h &&
+    Math.max(wide(value, under), wide(word, least)) <= w
+  ) {
+    const y = (h - under - least - 2) / 2;
+    return [
+      { value, x: 0, y, size: under, main: true },
+      { value: word, x: 0, y: y + under + 1, size: least },
+    ];
+  }
+  const beside = Math.min(h * 0.86, 64);
+  for (let size = beside; size >= least; size--) {
+    const at = wide(value, size) + size * 0.3;
+    if (at + wide(word, least) > w) continue;
+    return [
+      { value, x: 0, y: (h - size) / 2, size, main: true },
+      { value: word, x: at, y: (h + size) / 2 - least, size: least },
+    ];
+  }
+  return together ? [] : one(value, true);
+}
+/** The largest letters for a word in this room, never under the limit. */
+function largest(
+  ui: CanvasUI,
+  text: string,
+  w: number,
+  h: number,
+  least: number,
+) {
+  let size = Math.max(least, Math.min(h * 0.86, 64));
+  while (size > least && textWidth(ui, text, size) > w) size--;
+  return Math.max(least, size);
+}
+const inset = (r: Rect, by: number): Rect => ({
+  ...{ x: r.x + by, y: r.y + by },
+  ...{ w: Math.max(1, r.w - by * 2), h: Math.max(1, r.h - by * 2) },
+});

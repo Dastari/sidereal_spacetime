@@ -85,6 +85,7 @@ export function fitText(
   spacing = 0,
 ) {
   if (textWidth(ui, text, size, face, spacing) <= width) return text;
+  ui.screen?.cut?.(text);
   if (textWidth(ui, "…", size, face) > width) return "";
   let lo = 0,
     hi = text.length;
@@ -114,7 +115,10 @@ export function drawText(
       ? Math.min(size, Math.max(11, Math.round(size * 0.75)))
       : wornSkin()?.faces
         ? // Another typeface may run wider: smaller rather than cut.
-          Math.min(size, Math.max(11, Math.round(size * 0.72)))
+          Math.min(
+            size,
+            Math.max(ui.screen?.least ?? 11, Math.round(size * 0.72)),
+          )
         : size);
   const face = options.face ?? "label";
   const spacing = options.tracking ?? 0;

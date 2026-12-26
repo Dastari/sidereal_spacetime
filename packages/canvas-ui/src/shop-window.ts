@@ -20,7 +20,7 @@ import { compareItems, wornRival } from "./item-compare";
 import { itemCard } from "./item-details";
 import { ITEM_RARITY_PALETTES, itemRarity } from "./item-frame";
 import { createQuantityPicker } from "./kit/choices/quantity";
-import { createScrollArea, type ScrollView } from "./kit/data/scroll-area";
+import { createScrollArea } from "./kit/data/scroll-area";
 import { drawButton } from "./kit/display/button";
 import { drawEmptyState, drawSurface } from "./kit/display/card";
 import { controlHeight } from "./kit/display/layout";
@@ -53,7 +53,6 @@ import {
 import type { HullPlanId } from "@sidereal/sim/hull-plans";
 import { drawShopHullPlans } from "./shop-hull-plans";
 import { STATION_ORDERS } from "@sidereal/content/station-orders";
-import { drawPageRail } from "./screens/rail";
 import { drawShopJobs } from "./shop-jobs";
 import { drawShopOrders, orderReady } from "./shop-orders";
 import { usedBlock, type UsedPiece } from "./shop-second-hand";
@@ -582,15 +581,14 @@ export function createShopWindow(
     owner?.invalidate();
   }
 
-  function paint(ui: CanvasUI, page: Rect) {
-    let r = page;
+  function paint(ui: CanvasUI, r: Rect) {
     const view = read();
     // The last one there was bought, by this customer or by another.
     if (mode === "used" && !view.used?.length) mode = "buy";
     const control = controlHeight(ui);
     const wide = r.w >= 700;
     // A phone held sideways: every row counts, so two of them share one.
-    const low = r.h < 360 && r.w >= 560 && ui.screen?.nav !== "list";
+    const low = r.h < 360 && r.w >= 560;
     const front = { x: r.x, y: r.y, w: r.w, h: low ? 44 : 52 };
     const frontH = drawShopFront(
       ui,
@@ -603,24 +601,15 @@ export function createShopWindow(
     let y = front.y + frontH + 8;
     if (view.faction)
       y += drawShopSteps(ui, { x: r.x, y, w: r.w, h: 0 }, view, low) + 8;
-    const kinds = [...new Set(view.goods.map((g) => g.section))];
-    const sections = kinds.length > 1 ? [ALL, ...kinds] : kinds;
-    const choose = (id: string) => {
-      section = id;
-      shelf.scrollTo({ y: 0 });
-      const first = view.goods.find((g) => id === ALL || g.section === id);
-      if (first && wide) pick(first);
-      ui.invalidate();
-    };
     const tabItems = [
-      { id: "buy", label: "Buy", icon: "cart" as const },
+      { id: "buy", label: "Buy", icon: iconPainter("cart") },
       ...(view.used?.length
         ? [
             {
               id: "used",
               // On a phone held upright Sell has to stay in sight as well.
               label: r.w < 420 ? "Used" : "Second-hand",
-              icon: "star" as const,
+              icon: iconPainter("star"),
               count: view.used.length,
             },
           ]
@@ -629,14 +618,14 @@ export function createShopWindow(
         ? {
             id: "jobs",
             label: "Jobs",
-            icon: "waypoint" as const,
+            icon: iconPainter("waypoint"),
             count:
               view.jobs?.filter((j) => j.state === "done").length || undefined,
           }
         : {
             id: "sell",
             label: "Sell",
-            icon: "credits" as const,
+            icon: iconPainter("credits"),
             count: view.resale.length,
           },
       ...(view.orders
@@ -644,7 +633,7 @@ export function createShopWindow(
             {
               id: "orders",
               label: "Orders",
-              icon: "cargo" as const,
+              icon: iconPainter("cargo"),
               count:
                 view.orders.filter((o) => o.state !== "taken").length ||
                 undefined,
@@ -652,10 +641,10 @@ export function createShopWindow(
           ]
         : []),
       ...(view.yard?.length
-        ? [{ id: "ships", label: "Ships", icon: "thruster" as const }]
+        ? [{ id: "ships", label: "Ships", icon: iconPainter("thruster") }]
         : []),
       ...(view.hullPlans
-        ? [{ id: "plans", label: "Plans", icon: "ship" as const }]
+        ? [{ id: "plans", label: "Plans", icon: iconPainter("ship") }]
         : []),
     ];
     const modes = {
@@ -668,38 +657,13 @@ export function createShopWindow(
       ),
       h: control,
     };
-    if (!sections.includes(section)) section = sections[0]!;
-    const modeTabs = {
+    drawTabs(ui, "shop-mode", modes, {
+      variant: "pill",
       items: tabItems,
       value: mode,
-      change: (id: string) => go(id as typeof mode),
-    };
-    const rail = drawPageRail(ui, { ...r, y, h: r.y + r.h - y }, [
-      { id: "shop-mode", ...modeTabs },
-      ...(mode === "buy" && sections.length > 1
-        ? [
-            {
-              ...{ id: "shop-section", title: "Kinds", value: section },
-              items: sections.map((id) => ({ id, label: id })),
-              change: choose,
-            },
-          ]
-        : []),
-    ]);
-    if (rail) {
-      r = rail.rest;
-      y = r.y;
-    } else {
-      drawTabs(ui, "shop-mode", modes, {
-        variant: "pill",
-        ...modeTabs,
-        items: tabItems.map((item) => ({
-          ...item,
-          icon: iconPainter(item.icon),
-        })),
-      });
-      y += control + 10;
-    }
+      change: (id) => go(id as typeof mode),
+    });
+    y += control + 10;
     if (view.notice) {
       const x = modes.x + modes.w + 14;
       // On a low screen the choice of quality stands in the same row, at the right.
@@ -707,7 +671,7 @@ export function createShopWindow(
       y += drawShopNotice(
         ui,
         view.notice,
-        rail || (low && !wide) ? undefined : { ...modes, x, w: end - x },
+        low && !wide ? undefined : { ...modes, x, w: end - x },
         { x: r.x, y, w: r.w },
       );
     }
@@ -715,28 +679,17 @@ export function createShopWindow(
     if (view.trade && (mode === "buy" || mode === "sell") && (wide || !opened))
       y +=
         drawShopTrade(ui, { x: r.x, y, w: r.w }, view.trade, mode, {
-          low: low || !!ui.screen?.low,
+          low,
           call: view.allowance ? actions.callShip : undefined,
           callBlocked: view.pending || !view.connected,
         }) + 8;
     const body = { x: r.x, y, w: r.w, h: r.y + r.h - y };
-    const panel = !wide
-      ? r.w
-      : rail
-        ? Math.min(460, Math.max(PANEL_W, r.w * 0.34))
-        : PANEL_W;
+    const panel = wide ? PANEL_W : r.w;
     const left = wide ? { ...body, w: body.w - panel - 17 } : body;
     const under = { y: body.y + control + 8, h: body.h - control - 8 };
     const right = wide
       ? { ...body, x: body.x + body.w - panel, w: panel }
       : { ...body, ...(low ? {} : under) };
-    /** A list that fills the body: on a screen it says how much of it it needs. */
-    const listing = (id: string, draw: (page: ScrollView) => number) =>
-      board.draw(body, (page) => {
-        const h = draw(page);
-        ui.screen?.used?.("shop-" + id, h / body.h);
-        return { h };
-      });
     /** The row with the way back and the choice of quality. */
     const barX = wide ? right.x : low ? modes.x + modes.w + 8 : body.x;
     const bar = {
@@ -773,8 +726,8 @@ export function createShopWindow(
     if (mode === "plans" && view.hullPlans) {
       figure?.release();
       const plans = view.hullPlans;
-      listing("plans", (page) =>
-        drawShopHullPlans(ui, { ...page, h: 0 }, plans, {
+      board.draw(body, (page) => ({
+        h: drawShopHullPlans(ui, { ...page, h: 0 }, plans, {
           block: !view.connected ? "Offline" : view.closed,
           pending: view.pending,
           selectedTrialDef: trialDefId,
@@ -793,14 +746,14 @@ export function createShopWindow(
           build: view.service?.run,
           skills: view.skills,
         }),
-      );
+      }));
       return;
     }
     if (mode === "ships" && view.yard?.length) {
       figure?.release();
       const { yard } = view;
-      listing("ships", (page) =>
-        drawShopYard(ui, { ...page, h: 0 }, yard, {
+      board.draw(body, (page) => ({
+        h: drawShopYard(ui, { ...page, h: 0 }, yard, {
           own: view.ownShips,
           fleet: view.hullPlans?.fleet,
           earn: view.earn,
@@ -834,14 +787,14 @@ export function createShopWindow(
             actions.buyShip?.(id, price);
           },
         }),
-      );
+      }));
       return;
     }
     if (mode === "orders" && view.orders) {
       figure?.release();
       const { orders } = view;
-      listing("orders", (page) =>
-        drawShopOrders(ui, { ...page, h: 0 }, orders, {
+      board.draw(body, (page) => ({
+        h: drawShopOrders(ui, { ...page, h: 0 }, orders, {
           block: !view.connected ? "Offline" : view.closed,
           pending: view.pending,
           hours: STATION_ORDERS.hours,
@@ -859,13 +812,13 @@ export function createShopWindow(
             },
           },
         }),
-      );
+      }));
       return;
     }
     if (mode === "jobs") {
       figure?.release();
-      listing("jobs", (page) =>
-        drawShopJobs(ui, { ...page, h: 0 }, view.jobs ?? [], {
+      board.draw(body, (page) => ({
+        h: drawShopJobs(ui, { ...page, h: 0 }, view.jobs ?? [], {
           block: !view.connected ? "Offline" : view.closed,
           pending: view.pending,
           asking: dropping,
@@ -882,7 +835,7 @@ export function createShopWindow(
             },
           },
         }),
-      );
+      }));
       return;
     }
     if (wide)
@@ -951,6 +904,8 @@ export function createShopWindow(
     }
     if (!view.goods.length)
       return empty(view.closed ?? "The shelves are empty", "");
+    const kinds = [...new Set(view.goods.map((g) => g.section))];
+    const sections = kinds.length > 1 ? [ALL, ...kinds] : kinds;
     /** Every quality of one model that is for sale here. */
     const versions = (id?: string) =>
       view.goods.filter((g) => g.definition.id === id);
@@ -963,6 +918,7 @@ export function createShopWindow(
         : (all.find((g) => g.left > 0 && !locked(view, g)) ?? same);
     };
     const good = version(chosen);
+    if (!sections.includes(section)) section = sections[0]!;
     const inSection = (g: ShopGood) => section === ALL || g.section === section;
     // One tile for a model; its details offer the qualities.
     const shown = view.goods.filter(
@@ -973,8 +929,7 @@ export function createShopWindow(
     const current =
       good ?? (wide ? version(shown[0]?.definition.id) : undefined);
     if (wide || !opened || !current) {
-      const tabs =
-        sections.length > 1 && (rail?.placed ?? 1) < 2 ? control + 8 : 0;
+      const tabs = sections.length > 1 ? control + 8 : 0;
       if (tabs)
         drawTabs(
           ui,
@@ -983,7 +938,13 @@ export function createShopWindow(
           {
             items: sections.map((id) => ({ id, label: id })),
             value: section,
-            change: choose,
+            change: (id) => {
+              section = id;
+              shelf.scrollTo({ y: 0 });
+              const first = view.goods.find(inSection);
+              if (first && wide) pick(first);
+              ui.invalidate();
+            },
           },
         );
       tiles(
