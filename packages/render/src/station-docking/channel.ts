@@ -25,6 +25,7 @@ import {
   type BerthPart,
   type BerthRow,
 } from "./berth-kit";
+import { HULL_FLOOR_SHAPES, hullFloor, type HullFloorBits } from "./hull-floor";
 
 const { rowM } = STATION_CHANNEL;
 /** Depth of the front piece of a cover, and its speed in metres a second: more
@@ -61,10 +62,18 @@ export function createChannel(
     ),
     [lo, hi] = channel.sides,
     middle = (lo + hi) / 2,
-    shut: ChannelGap = [middle, middle];
+    shut: ChannelGap = [middle, middle],
+    patched =
+      plan.rooms.find(({ id }) => id === berth.room)?.floor === "patched";
   /** The front of a cover and what follows it, metres from the front. */
-  const lengths = coverLengths((hi - lo) / 2);
+  const lengths = coverLengths((hi - lo) / 2),
+    rowCount = channelRowCount(channel);
   let covers: BerthRow[] = [],
+    /** Old hull plates in place of the covers behind the front, one side after the other. */
+    plates: {
+      row: BerthRow;
+      sides: readonly [HullFloorBits, HullFloorBits];
+    }[] = [],
     shade: BerthRow | undefined,
     clamps: BerthPart[] = [],
     bridges: BerthPart[] = [],
@@ -83,12 +92,32 @@ export function createChannel(
   };
   function build(next: BerthDetail) {
     for (const cover of covers) cover.dispose();
+    for (const { row } of plates.splice(0)) row.dispose();
     shade?.dispose();
     detail = next;
     shade = kit.row(node, `channel-shade:${berth.id}`, next, (put) =>
       put("dock.channel.shade.1", 0, 1),
     );
-    covers = lengths.map((length, i) =>
+    if (patched) {
+      const reach = (hi - lo) / 2 + UNDER_RIM_M - FRONT_M,
+        [one, other] = [0, 1].map((side) =>
+          hullFloor(rowCount, reach, side + 1, next === "far"),
+        );
+      for (const shape of ["box", "rivet"] as const) {
+        const sides = [one![shape], other![shape]] as const;
+        if (sides[0].paints.length)
+          plates.push({
+            sides,
+            row: kit.row(
+              node,
+              `channel:${berth.id}:${shape}`,
+              next,
+              (_, sink) => sink && HULL_FLOOR_SHAPES[shape](sink),
+            ),
+          });
+      }
+    }
+    covers = (patched ? [FRONT_M] : lengths).map((length, i) =>
       kit.row(node, `channel:${berth.id}:${i}`, next, (put) => {
         if (i) put("dock.channel.cover.4", 0, length, 0, [1, length / 4, 1]);
         else put("dock.channel.edge.1", 0, FRONT_M);
@@ -205,6 +234,25 @@ export function createChannel(
       cover.set(out.slice(0, drawn * 16));
       from += length;
     });
+    for (const { row, sides } of plates) {
+      const count = sides[0].paints.length + sides[1].paints.length,
+        out = new Float32Array(count * 4),
+        paints = new Float32Array(count);
+      for (const side of [0, 1] as const) {
+        const from = side * sides[0].paints.length;
+        paints.set(sides[side].paints, from);
+        sides[side].place(
+          out,
+          from * 4,
+          (at) => Math.abs(now[at]![side] - middle) + FRONT_M,
+          (hi - lo) / 2 + UNDER_RIM_M,
+          middle,
+          side ? 1 : -1,
+          channelRowAt,
+        );
+      }
+      row.set(out, paints);
+    }
     // The hull keeps the light of the lamps from the floor under it.
     const dark = new Float32Array(now.length * 16);
     let rows = 0;
@@ -257,7 +305,7 @@ export function createChannel(
         ship = next;
         target = ship
           ? channelGaps(plan, berth, channel, ship)
-          : Array.from({ length: channelRowCount(channel) }, () => shut);
+          : Array.from({ length: rowCount }, () => shut);
         if (first) now = target.map(([a, b]) => [a, b]);
         settled = false;
         changed = true;
@@ -278,6 +326,7 @@ export function createChannel(
     },
     dispose() {
       for (const cover of covers) cover.dispose();
+      for (const { row } of plates) row.dispose();
       shade?.dispose();
       for (const part of clamps) part.dispose();
       for (const part of bridges) part.dispose();

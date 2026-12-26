@@ -56,6 +56,8 @@ export interface QuestView {
   readonly leftS?: number;
   /** Why it failed, in words. It can be taken again. */
   readonly failed?: string;
+  /** Its giver does not have it any more. */
+  readonly gone?: boolean;
   /** No quest at all: only a thought of what could be done, in one quiet line. */
   readonly idea?: boolean;
 }
@@ -323,7 +325,9 @@ export function createQuestLog(
       if (q.failed) {
         const words = clampLines(
           ui,
-          `${stateOf(q).text} ${nameText(q.giver)} gives it to you again.`,
+          q.gone
+            ? stateOf(q).text
+            : `${stateOf(q).text} ${nameText(q.giver)} gives it to you again.`,
           w,
           3,
           16,
@@ -550,21 +554,34 @@ export const lessonKeys = (at: {
   readonly call?: boolean;
   /** At the berth: there is nothing left to fly. */
   readonly docked?: boolean;
+  /** The station moves the ship, into its berth or out of it: no key does anything. */
+  readonly held?: boolean;
+  /** The station can fly the ship in, or does so. Then any flight key takes over, so none is named. */
+  readonly control?: "offered" | "flies";
 }): readonly (readonly [actions: readonly ActionId[], does: string])[] =>
   at.helm && at.docked
     ? [[["interact"], "Leave the helm"]]
-    : at.helm
-      ? [
-          ...(at.deck ? ([[["view"], "Look outside"]] as const) : []),
-          ...(at.call ? ([[["comms"], "Call the station"]] as const) : []),
-          [["forward", "back"], "Forward, back"],
-          [["left", "right"], "Turn"],
-          ...(at.deck ? [] : ([[["view"], "Look inside"]] as const)),
-        ]
-      : [
-          [["forward", "left", "back", "right"], "Walk"],
-          [["interact"], "Use"],
-        ];
+    : at.helm && at.held
+      ? []
+      : at.helm
+        ? [
+            ...(at.deck ? ([[["view"], "Look outside"]] as const) : []),
+            ...(at.call ? ([[["comms"], "Call the station"]] as const) : []),
+            ...(at.control === "offered"
+              ? ([[["interact"], "Dock for me"]] as const)
+              : []),
+            ...(at.control === "flies"
+              ? []
+              : ([
+                  [["forward", "back"], "Forward, back"],
+                  [["left", "right"], "Turn"],
+                ] as const)),
+            ...(at.deck ? [] : ([[["view"], "Look inside"]] as const)),
+          ]
+        : [
+            [["forward", "left", "back", "right"], "Walk"],
+            [["interact"], "Use"],
+          ];
 
 /** Changes when the tracker or the notice has to be painted again, also while nothing else happens. */
 export const questRevision = (

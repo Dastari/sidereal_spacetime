@@ -27,10 +27,13 @@ import {
 } from "@sidereal/sim/station-ways-client";
 import {
   DOOR_BUTTON_REACH_M,
+  HANGAR_LOCK_REACH_M,
+  hangarLockGapM,
   LIFT_CALL_REACH_M,
   liftOf,
   stationLiftGapM,
   stationLiftInReach,
+  stationShaftBlocked,
   type StationDoorway,
 } from "@sidereal/sim/station-ways";
 import {
@@ -38,6 +41,7 @@ import {
   stationWaysOf,
   wingPlace,
 } from "@sidereal/sim/station-ways-passages";
+import { padAbove } from "@sidereal/sim/station-pad";
 import type { TipOffer } from "./object-tip";
 
 export interface StationWaysInput {
@@ -50,6 +54,8 @@ export interface StationWaysInput {
   gates: Iterable<StationGateRow>;
   /** Staff of this station. The server says so and checks it again. */
   staff?: boolean;
+  /** There is a hangar for them under this landing pad. */
+  hangar?: (padId: string) => boolean;
   /** Sections that do not have all their power. */
   sections?: Iterable<Omit<StationSectionState, "level"> & { level: string }>;
   /** What the lamps of its batteries show. */
@@ -72,6 +78,8 @@ export interface StationWaysView {
   call(id: string): TipOffer | undefined;
   lift?: StationLiftPanelState;
   notice?: StationWayNotice;
+  /** They stand at the lock of the hangars under this pad. */
+  hangarLock?: { padId: string; near(at: { x: number; y: number }): boolean };
   /** The lock or barrier that staff can work from here. */
   staff?: StationStaffControl;
 }
@@ -131,6 +139,10 @@ export function stationWaysView(
         to: state.to,
         phase: state.phase,
         ...(dead ? { dead } : {}),
+        // The doors do not shut on them, and the lift waits.
+        ...(state.calls && stationShaftBlocked(shaft, place.deck, [place])
+          ? { inDoors: true }
+          : {}),
         way: input.way?.legs.find(({ link }) => link?.id === id)?.link?.toDeck,
         called: shaft.spec.decks.filter((deck) => state.calls & (1 << deck)),
       };
@@ -150,7 +162,11 @@ export function stationWaysView(
     return {
       id: "lift",
       verb: "lift",
-      label: "Call lift",
+      // It stands behind these doors.
+      label:
+        state.to === place.deck && state.phase !== "moving"
+          ? "Open lift"
+          : "Call lift",
       distanceM: stationLiftGapM(shaft, place),
       reachM: LIFT_CALL_REACH_M,
       refusal:
@@ -180,7 +196,9 @@ export function stationWaysView(
     const state = live.door(id);
     const crank = stationDoorDrive(power.door(id), now) === "crank";
     view.notice = state?.refused
-      ? { kind: state.locked ? "locked" : "staff-only" }
+      ? {
+          kind: state.locked ? "locked" : way.pad ? "no-ship" : "staff-only",
+        }
       : crank && !state?.open
         ? {
             kind: "no-power",
@@ -191,6 +209,17 @@ export function stationWaysView(
       view.staff = { kind: "door", id, shut: !!state?.locked };
     if (way.timing.mode !== "none") near.push({ sort: "door", id });
   }
+  if (!padAbove(station.plan, station.roomAt(feet.deck, at.x, at.y)?.id))
+    for (const { id: padId, kind } of station.plan.berths) {
+      if (kind !== "pad") continue;
+      const near = (who: { x: number; y: number }) => {
+        const spot = wingPlace(station, { deck: feet.deck, ...who });
+        return (
+          !!spot && hangarLockGapM(ways, padId, spot) <= HANGAR_LOCK_REACH_M
+        );
+      };
+      if (near(at)) view.hangarLock = { padId, near };
+    }
   const doorOffer = (id: string): TipOffer | undefined => {
     const way = ways.doorways.get(id);
     if (!way || way.timing.mode === "none") return undefined;
@@ -200,12 +229,14 @@ export function stationWaysView(
       leaving =
         place.x >= x0 && place.x <= x1 && place.y >= y0 && place.y <= y1,
       refusal =
-        leaving || input.staff
+        leaving || (way.pad ? input.hangar?.(way.pad) : input.staff)
           ? undefined
           : state?.locked
             ? "Locked"
             : way.staffOnly
-              ? "Staff only"
+              ? way.pad
+                ? "Your ship is not here"
+                : "Staff only"
               : undefined;
     const label = crank
       ? state?.open

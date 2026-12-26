@@ -25296,6 +25296,22 @@
     "icon": "/assets/crew/field-items-r001/icons/part_iron_ore.png"
   },
   {
+    "id": "crew/field-items-r001/field/part_liquid_hydrogen",
+    "name": "Part liquid hydrogen",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/field-items-r001/field/part_liquid_hydrogen.glb",
+    "triangles": 1878,
+    "materials": [
+      "slot:accent@orion",
+      "slot:dark@orion",
+      "slot:metal@orion",
+      "slot:primary@orion",
+      "slot:secondary@orion"
+    ],
+    "icon": "/assets/crew/field-items-r001/icons/part_liquid_hydrogen.png"
+  },
+  {
     "id": "crew/field-items-r001/field/part_liquid_oxygen",
     "name": "Part liquid oxygen",
     "group": "Equipment",
@@ -42622,6 +42638,176 @@
     "materials": ["glass", "secondary", "trim"]
   },
   {
+    "id": "ship-lamps/r001/front-light.md",
+    "name": "Front light MD",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/front-light.md.glb",
+    "triangles": 1744,
+    "materials": [
+      "accent~head",
+      "accent~side",
+      "dark~head",
+      "dark~roof",
+      "dark~side",
+      "emit_w~head",
+      "metal~head",
+      "metal~roof",
+      "metal~side",
+      "primary~head",
+      "primary~roof",
+      "primary~side",
+      "secondary~head",
+      "trim~roof",
+      "trim~side"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/front-light.md.whole",
+    "name": "Front light MD, put together",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/front-light.md.whole.glb",
+    "triangles": 1236,
+    "materials": [
+      "accent",
+      "dark",
+      "emit_w",
+      "metal",
+      "primary",
+      "secondary",
+      "trim"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/front-light.sm",
+    "name": "Front light SM",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/front-light.sm.glb",
+    "triangles": 1744,
+    "materials": [
+      "accent~head",
+      "accent~side",
+      "dark~head",
+      "dark~roof",
+      "dark~side",
+      "emit_w~head",
+      "metal~head",
+      "metal~roof",
+      "metal~side",
+      "primary~head",
+      "primary~roof",
+      "primary~side",
+      "secondary~head",
+      "trim~roof",
+      "trim~side"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/front-light.sm.whole",
+    "name": "Front light SM, put together",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/front-light.sm.whole.glb",
+    "triangles": 1236,
+    "materials": [
+      "accent",
+      "dark",
+      "emit_w",
+      "metal",
+      "primary",
+      "secondary",
+      "trim"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/spot-light.md",
+    "name": "Spot light MD",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/spot-light.md.glb",
+    "triangles": 2896,
+    "materials": [
+      "accent~head",
+      "accent~side",
+      "dark~head",
+      "dark~roof",
+      "dark~side",
+      "emit_w~head",
+      "metal~head",
+      "metal~roof",
+      "metal~side",
+      "primary~head",
+      "primary~roof",
+      "primary~side",
+      "secondary~head",
+      "trim~head",
+      "trim~roof",
+      "trim~side"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/spot-light.md.whole",
+    "name": "Spot light MD, put together",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/spot-light.md.whole.glb",
+    "triangles": 2380,
+    "materials": [
+      "accent",
+      "dark",
+      "emit_w",
+      "metal",
+      "primary",
+      "secondary",
+      "trim"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/spot-light.sm",
+    "name": "Spot light SM",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/spot-light.sm.glb",
+    "triangles": 2896,
+    "materials": [
+      "accent~head",
+      "accent~side",
+      "dark~head",
+      "dark~roof",
+      "dark~side",
+      "emit_w~head",
+      "metal~head",
+      "metal~roof",
+      "metal~side",
+      "primary~head",
+      "primary~roof",
+      "primary~side",
+      "secondary~head",
+      "trim~head",
+      "trim~roof",
+      "trim~side"
+    ]
+  },
+  {
+    "id": "ship-lamps/r001/spot-light.sm.whole",
+    "name": "Spot light SM, put together",
+    "group": "Ship systems",
+    "category": "Lamps outside",
+    "path": "/assets/ship-lamps/r001/spot-light.sm.whole.glb",
+    "triangles": 2380,
+    "materials": [
+      "accent",
+      "dark",
+      "emit_w",
+      "metal",
+      "primary",
+      "secondary",
+      "trim"
+    ]
+  },
+  {
     "id": "ship-logic/r001/logic.button.wall",
     "name": "Logic button wall",
     "group": "Interiors",
@@ -50305,7 +50491,7 @@
     "name": "Planter ring",
     "group": "Interiors",
     "category": "Station green",
-    "triangles": 4222,
+    "triangles": 5534,
     "piece": {
       "set": "station",
       "id": "planter.ring"
@@ -50318,7 +50504,7 @@
     "name": "Planter round",
     "group": "Interiors",
     "category": "Station green",
-    "triangles": 1888,
+    "triangles": 2584,
     "piece": {
       "set": "station",
       "id": "planter.round"
@@ -51371,7 +51557,7 @@
     "name": "Bench 2",
     "group": "Interiors",
     "category": "Station seating",
-    "triangles": 460,
+    "triangles": 864,
     "piece": {
       "set": "station",
       "id": "bench.2"
@@ -52346,7 +52532,7 @@
     "name": "Dock clamp arm 1",
     "group": "Structure",
     "category": "Station docks",
-    "triangles": 28,
+    "triangles": 146,
     "piece": {
       "set": "station",
       "id": "dock.clamp.arm.1"
@@ -52420,6 +52606,45 @@
   {
     "path": "/assets/station/kit-r001/docks.glb",
     "materials": [],
+    "id": "station/kit-r001/docks/dock.lane.board",
+    "name": "Dock lane board",
+    "group": "Structure",
+    "category": "Station docks",
+    "triangles": 672,
+    "piece": {
+      "set": "station",
+      "id": "dock.lane.board"
+    }
+  },
+  {
+    "path": "/assets/station/kit-r001/docks.glb",
+    "materials": [],
+    "id": "station/kit-r001/docks/dock.lane.girder.2",
+    "name": "Dock lane girder 2",
+    "group": "Structure",
+    "category": "Station docks",
+    "triangles": 250,
+    "piece": {
+      "set": "station",
+      "id": "dock.lane.girder.2"
+    }
+  },
+  {
+    "path": "/assets/station/kit-r001/docks.glb",
+    "materials": [],
+    "id": "station/kit-r001/docks/dock.lane.lamp",
+    "name": "Dock lane lamp",
+    "group": "Structure",
+    "category": "Station docks",
+    "triangles": 348,
+    "piece": {
+      "set": "station",
+      "id": "dock.lane.lamp"
+    }
+  },
+  {
+    "path": "/assets/station/kit-r001/docks.glb",
+    "materials": [],
     "id": "station/kit-r001/docks/dock.lane.post",
     "name": "Dock lane post",
     "group": "Structure",
@@ -52428,6 +52653,19 @@
     "piece": {
       "set": "station",
       "id": "dock.lane.post"
+    }
+  },
+  {
+    "path": "/assets/station/kit-r001/docks.glb",
+    "materials": [],
+    "id": "station/kit-r001/docks/dock.lane.tower",
+    "name": "Dock lane tower",
+    "group": "Structure",
+    "category": "Station docks",
+    "triangles": 2936,
+    "piece": {
+      "set": "station",
+      "id": "dock.lane.tower"
     }
   },
   {
@@ -52567,7 +52805,7 @@
     "name": "Dock porch floor 1",
     "group": "Structure",
     "category": "Station docks",
-    "triangles": 102,
+    "triangles": 482,
     "piece": {
       "set": "station",
       "id": "dock.porch.floor.1"
@@ -52723,7 +52961,7 @@
     "name": "Dock tube 1",
     "group": "Structure",
     "category": "Station docks",
-    "triangles": 130,
+    "triangles": 462,
     "piece": {
       "set": "station",
       "id": "dock.tube.1"
@@ -59132,7 +59370,7 @@
     "name": "Cab floor 2",
     "group": "Structure",
     "category": "Station ways",
-    "triangles": 122,
+    "triangles": 666,
     "piece": {
       "set": "station",
       "id": "cab.floor.2"
@@ -59145,7 +59383,7 @@
     "name": "Cab floor 4",
     "group": "Structure",
     "category": "Station ways",
-    "triangles": 122,
+    "triangles": 1506,
     "piece": {
       "set": "station",
       "id": "cab.floor.4"
@@ -59158,7 +59396,7 @@
     "name": "Cab floor 6",
     "group": "Structure",
     "category": "Station ways",
-    "triangles": 122,
+    "triangles": 946,
     "piece": {
       "set": "station",
       "id": "cab.floor.6"

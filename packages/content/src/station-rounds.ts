@@ -368,6 +368,139 @@ const KEYSTONE: readonly Omit<VisitorRound, "planId">[] = [
     ],
   },
 ];
-export const VISITOR_ROUNDS: readonly VisitorRound[] = KEYSTONE.map(
-  (round) => ({ planId: "keystone", ...round }),
-);
+/** Life on the outpost: two who wait for a ship, and the loader. Nobody leaves: there is one gate, and
+ * few fly through it. */
+const TUMBE: readonly Omit<VisitorRound, "planId">[] = [
+  {
+    postId: "loader",
+    party: "loader",
+    behindS: 0,
+    deck: 2,
+    everyMinutes: 0,
+    stops: [
+      { at: [5.6, 18.8], faceDeg: 180, minutes: 2 },
+      { at: [49.16, 16.62], faceDeg: -10, minutes: 2 },
+      { at: [6, -0.8], faceDeg: 0, minutes: 1.5 },
+      { at: [13.4, 18.4], faceDeg: 180, minutes: 1 },
+    ],
+    ways: [
+      [[5.6, 18.8]],
+      [
+        [5.6, 18.8],
+        [6.25, 20.5],
+        [45.75, 18.25],
+        [49.16, 16.62],
+      ],
+      [
+        [49.16, 16.62],
+        [38.25, 18.5],
+        [22.75, 19],
+        [20, 17.5],
+        [18.5, 16.5],
+        [11, 3.5],
+        [7.5, -0.25],
+        [7.25, -0.5],
+        [6, -0.8],
+      ],
+      [
+        [6, -0.8],
+        [7.75, 0],
+        [11.25, 3.75],
+        [15.75, 16],
+        [15.75, 16.25],
+        [14.5, 17.75],
+        [13.4, 18.4],
+      ],
+      [
+        [13.4, 18.4],
+        [10.5, 19.25],
+        [8.25, 20.5],
+        [6.25, 20.5],
+        [5.75, 20],
+        [5.6, 18.8],
+      ],
+    ],
+  },
+  {
+    postId: "visitor-hall",
+    party: "visitor-hall",
+    behindS: 0,
+    deck: 2,
+    everyMinutes: 0,
+    stops: [
+      { seat: "hall/chair.cafe-2/1", minutes: 5 },
+      { at: [11.3, 13], faceDeg: 90, minutes: 1 },
+      { seat: "hall/stool.bar-2/1", minutes: 4 },
+      { seat: "bunks/bench.2-1/1", minutes: 4 },
+    ],
+    ways: [
+      [[18, 7.07]],
+      [
+        [18, 7.07],
+        [16.25, 7],
+        [11.3, 13],
+      ],
+      [
+        [11.3, 13],
+        [21.25, 11.25],
+        [22, 11.5],
+      ],
+      [
+        [22, 11.5],
+        [19.25, 3.25],
+        [20, -2.13],
+      ],
+      [
+        [20, -2.13],
+        [19.75, -0.5],
+        [18, 7.07],
+      ],
+    ],
+  },
+  {
+    postId: "visitor-quay",
+    party: "visitor-quay",
+    behindS: 0,
+    deck: 2,
+    everyMinutes: 0,
+    stops: [
+      { seat: "quay/seat.row.3-1/2", minutes: 6 },
+      { at: [11, 21.4], faceDeg: 0, minutes: 1 },
+      { seat: "hall/booth.seat-1/1", minutes: 5 },
+    ],
+    ways: [
+      [[2.5, 20.1]],
+      [
+        [2.5, 20.1],
+        [6, 20.25],
+        [6.25, 20.5],
+        [11, 21.4],
+      ],
+      [
+        [11, 21.4],
+        [15.75, 16],
+        [21.75, 7],
+        [22.61, 6.94],
+      ],
+      [
+        [22.61, 6.94],
+        [21.75, 7],
+        [19.5, 10.25],
+        [15.5, 16.5],
+        [14.5, 17.75],
+        [14.25, 18],
+        [13.5, 18.25],
+        [12, 19.25],
+        [8, 20.5],
+        [5.75, 20.5],
+        [5, 20.25],
+        [3.5, 19.75],
+        [2.5, 20.1],
+      ],
+    ],
+  },
+];
+export const VISITOR_ROUNDS: readonly VisitorRound[] = [
+  ...KEYSTONE.map((round) => ({ planId: "keystone", ...round })),
+  ...TUMBE.map((round) => ({ planId: "tumbe", ...round })),
+];

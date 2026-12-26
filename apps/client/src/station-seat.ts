@@ -13,7 +13,7 @@ import {
 } from "@sidereal/sim/station-seats";
 import {
   hostedStation,
-  stationDeckId,
+  visitDeckId,
   stationDockDeck,
 } from "@sidereal/sim/station-structure";
 import type { StationSpot } from "./station-arena";
@@ -42,13 +42,13 @@ export function ownSeat<
 >(
   rows: Iterable<Row>,
   characterId: string | undefined,
-  station: { stationId: string; deck: number } | undefined,
+  station: Parameters<typeof visitDeckId>[0] | undefined,
   ship: { instanceId: string; deckId: string } | undefined,
 ): Row | undefined {
   const here = station
     ? {
         instanceId: station.stationId,
-        deckId: stationDeckId(station.stationId, station.deck),
+        deckId: visitDeckId(station),
       }
     : ship;
   if (!characterId || !here) return undefined;

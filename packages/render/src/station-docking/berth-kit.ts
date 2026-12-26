@@ -17,12 +17,14 @@ import {
   type BerthFrame,
 } from "@sidereal/sim/station-docking";
 import { setMeshRole } from "../mesh-roles";
+import { alwaysOpens } from "../see-player";
 import { createStationGeometry, type StationSink } from "../station/geometry";
 import {
   createStationMaterials,
   STATION_OUTSIDE_ROW,
 } from "../station/materials";
 import type { StationKit } from "../station-kit/kit-file";
+import { fadeableMaterial } from "../station/fade";
 
 const { porchDepthM: PORCH_M, porchHalfM: PORCH_HALF_M } = STATION_DOCKING;
 /** Half the frame that stands at the mouth of a porch. */
@@ -98,7 +100,8 @@ type Put = (
   stretch?: readonly [number, number, number],
   turn?: number,
 ) => void;
-type Draw = (put: Put) => void;
+/** `sink` for shapes that are no pieces of the kit; there is none for the glass. */
+type Draw = (put: Put, sink?: StationSink) => void;
 /** `near` for people on foot, `far` as the hull is drawn from space. */
 export type BerthDetail = "near" | "far";
 
@@ -203,11 +206,14 @@ export const doorLeaf =
 
 export interface BerthPart {
   readonly node: TransformNode;
+  /** 1 whole, 0 gone; for every copy of this part. */
+  fade(left: number): void;
   dispose(): void;
 }
 export interface BerthRow {
-  /** Places in the berth's frame, 16 numbers each. */
-  set(matrices: Float32Array): void;
+  /** Places in the berth's frame, 16 numbers each, and with `paints` the colour of
+   * each, 4 numbers. */
+  set(matrices: Float32Array, paints?: Float32Array): void;
   dispose(): void;
 }
 export function createBerthKit(
@@ -218,6 +224,7 @@ export function createBerthKit(
   factionId?: string,
 ) {
   const materials = createStationMaterials(scene, plan, [], factionId);
+  fadeableMaterial(materials.solid);
   interface Source {
     meshes: Mesh[];
     uses: number;
@@ -230,24 +237,27 @@ export function createBerthKit(
     const lod = detail === "near" ? 0 : 1;
     for (const clear of [false, true]) {
       const geometry = createStationGeometry(STATION_OUTSIDE_ROW);
-      draw((id, x, y, z = 0, stretch, turn = 0) => {
-        const piece = kit.piece(id);
-        for (const layer of clear
-          ? (["clear"] as const)
-          : (["solid", "signal"] as const))
-          if (piece?.lods[lod]?.[layer])
-            kit.stamp(
-              detail === "near" && FRAMES[id]
-                ? withoutTop(geometry, FRAMES[id], layer === "solid")
-                : geometry,
-              id,
-              x,
-              y,
-              z,
-              turn,
-              { lod, layer, stretch },
-            );
-      });
+      draw(
+        (id, x, y, z = 0, stretch, turn = 0) => {
+          const piece = kit.piece(id);
+          for (const layer of clear
+            ? (["clear"] as const)
+            : (["solid", "signal"] as const))
+            if (piece?.lods[lod]?.[layer])
+              kit.stamp(
+                detail === "near" && FRAMES[id]
+                  ? withoutTop(geometry, FRAMES[id], layer === "solid")
+                  : geometry,
+                id,
+                x,
+                y,
+                z,
+                turn,
+                { lod, layer, stretch },
+              );
+        },
+        clear ? undefined : geometry,
+      );
       if (!clear)
         geometry.light(
           geometry.lamps.map(({ at, watts, slot, row }) => ({
@@ -266,6 +276,7 @@ export function createBerthKit(
       mesh.parent = parent;
       mesh.isVisible = false;
       setMeshRole(mesh, "environment");
+      if (!clear) alwaysOpens(mesh);
       found.meshes.push(mesh);
     }
     sources.set(key, found);
@@ -290,10 +301,15 @@ export function createBerthKit(
         copy.parent = node;
         copy.isVisible = true;
         copy.isPickable = false;
-        return setMeshRole(copy, "environment");
+        // As its source: solid parts open up over a spacewalker, glass does not.
+        copy.metadata = { ...mesh.metadata };
+        return copy;
       });
       return {
         node,
+        fade(left) {
+          for (const mesh of from.meshes) mesh.visibility = left;
+        },
         dispose() {
           for (const copy of copies) copy.dispose();
           node.dispose();
@@ -317,11 +333,12 @@ export function createBerthKit(
         mesh.isPickable = false;
       }
       return {
-        set(matrices) {
+        set(matrices, paints) {
           for (const mesh of meshes) {
             mesh.isVisible = matrices.length > 0;
-            if (mesh.isVisible)
-              mesh.thinInstanceSetBuffer("matrix", matrices, 16, false);
+            if (!mesh.isVisible) continue;
+            mesh.thinInstanceSetBuffer("matrix", matrices, 16, false);
+            if (paints) mesh.thinInstanceSetBuffer("color", paints, 4, false);
           }
         },
         dispose() {

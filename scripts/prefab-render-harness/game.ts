@@ -1,3 +1,4 @@
+import { loadCanvasFonts } from "../../packages/canvas-ui/src/typography";
 import { addBowOverlay } from "./bow-overlay";
 import { Camera } from "@babylonjs/core/Cameras/camera";
 import { BOW_HOSTS } from "./bow-fixtures";
@@ -12,6 +13,9 @@ import { BOW_HOSTS } from "./bow-fixtures";
  *   any other value is the owner. window.__prefabMove(x, y) walks them and answers again.
  * &berth=REFIT: made fast at that berth of Keystone, with its roof as the game opens it;
  *   window.__berthMetres(out) moves the ship that far out along its way.
+ * &pads=1: Keystone with its landing pads.
+ * &eva=x,y: a spacewalk at this place of Keystone; window.__prefabEva(x, y, heading) moves it. The
+ *   ship lies far away, so nothing but the station and `&asteroids=` can hide the astronaut.
  * &wounds=<ship-wounds text>: holes in the hull and lost outside parts.
  * Sets window.__prefabReady once the world has rendered a few frames; __prefabError on failure;
  * __prefabMetrics = [{ id, meshes, drawCalls }].
@@ -21,13 +25,21 @@ import { createWorld, type SceneState } from "@sidereal/render";
 import type { Scene } from "@babylonjs/core/scene";
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import { starKind } from "@sidereal/content/stars";
+import {
+  prefabById,
+  PREFAB_SHIPS,
+  publishedPrefab,
+} from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { gateLook } from "@sidereal/content/jump-gates";
 import { gateParts } from "@sidereal/sim/jump-gate";
-import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
-import { prefabEvaModel } from "@sidereal/sim/eva";
+import {
+  KEYSTONE_PAD_PLAN,
+  KEYSTONE_PLAN,
+} from "@sidereal/content/station-plan";
+import { EVA, prefabEvaModel } from "@sidereal/sim/eva";
 import { fitBerth, shipDockProfile } from "@sidereal/sim/station-docking";
 import type { StationDockingState } from "../../packages/render/src/station-docking";
 import { visitorRooms } from "./visitor-rooms";
@@ -69,7 +81,10 @@ const cam = (
 const validCam = cam && cam.length >= 3 && cam.every(Number.isFinite);
 const plain =
   BOW_HOSTS.find((p) => p.id === q.get("prefab")) ??
-  prefabById(q.get("prefab") ?? "fed.s.wren") ??
+  // &rev=<n>: how a ship of an older plan looks from outside.
+  (q.has("rev")
+    ? publishedPrefab(q.get("prefab")!, BigInt(q.get("rev")!))
+    : prefabById(q.get("prefab") ?? "fed.s.wren")) ??
   PREFAB_SHIPS[0];
 // &theme=<id>: the same ship in the colours of another faction.
 const theme = q.get("theme") as typeof plain.theme | null;
@@ -140,9 +155,12 @@ if (perf) {
   });
 }
 
+/** `&pads=1`: with the landing pads. */
+const keystone = q.get("pads") === "1" ? KEYSTONE_PAD_PLAN : KEYSTONE_PLAN;
+
 /** This ship at a berth of Keystone, as the server and the client would report it. */
 function moored(berthId: string) {
-  const plan = KEYSTONE_PLAN,
+  const plan = keystone,
     fit = fitBerth(
       plan,
       berthId,
@@ -156,8 +174,9 @@ function moored(berthId: string) {
     { normal, kind } = plan.berths.find(({ id }) => id === berthId)!;
   let phase = "docked";
   return {
-    at(out: number) {
-      phase = out ? "assigned" : "docked";
+    /** `said`: what the station tells this ship, or "closed" for a lane that takes nobody. */
+    at(out: number, said = out ? "assigned" : "docked") {
+      phase = said;
       return {
         x: pose.x + normal[0] * out,
         y: pose.y + normal[1] * out,
@@ -175,13 +194,29 @@ function moored(berthId: string) {
       ...{ revision: phase, stationId: "keystone", plan },
       factionId: "federation",
       pose: { x: 0, y: 0, heading: 0 },
-      traffic: { taken: new Set([berthId]), closed: new Set() },
-      viewer: { berthId, phase, kind } as StationDockingState["viewer"],
+      traffic: {
+        taken: new Set([berthId]),
+        closed: new Set(phase === "closed" ? [berthId] : []),
+      },
+      viewer: {
+        berthId: /hold|closed/.test(phase) ? "" : berthId,
+        phase,
+        kind,
+      } as StationDockingState["viewer"],
       ships: [{ berthId, phase, collarM, shiftM }],
       inside: false,
     }),
   };
 }
+
+/** Keystone alone, for somebody outside. */
+const docksOfKeystone = (): StationDockingState => ({
+  ...{ revision: "spacewalk", stationId: "keystone", plan: keystone },
+  factionId: "federation",
+  pose: { x: 0, y: 0, heading: 0 },
+  traffic: { taken: new Set(), closed: new Set() },
+  ...{ ships: [], inside: false },
+});
 
 async function main() {
   const construction = prefabConstructionDocument(
@@ -215,6 +250,7 @@ async function main() {
     }),
   };
   const berth = q.get("berth") && moored(q.get("berth")!);
+  const spacewalk = q.get("eva")?.split(",").map(Number);
   // A jump gate (#248): &gate=wild&faction=riftjack, before the bow. `window.__prefabGate({ y: 90,
   // phase: "charging", elapsed: 3, length: 4 }, [alpha, beta, radius])` changes it and the camera.
   const gate = q.has("gate")
@@ -227,6 +263,8 @@ async function main() {
     : undefined;
   let scene: Scene | undefined;
   let probe: ReturnType<typeof createPerformanceProbe> | undefined;
+  // Letters on signs and hulls are drawn once, so the typefaces come first.
+  await loadCanvasFonts();
   const world = await createWorld(
     canvas,
     (text) => (document.getElementById("hud")!.textContent = text),
@@ -239,68 +277,71 @@ async function main() {
       instanceStaticAsteroids: q.get("asteroidInstances") !== "off",
       sharedWorld: berth
         ? { bodies: () => undefined, docks: berth.docks }
-        : fleetSize > 1
-          ? {
-              bodies: () => undefined,
-              ships: {
-                localShipId: () => "review-local",
-                store: {
-                  getSnapshot: () => snapshot,
-                  subscribeTable: () => () => {},
-                  sampleShip: (id) => {
-                    const pose = poses.find((p) => p.shipId === id);
-                    return pose && { x: pose.x, y: pose.y, heading: 0 };
-                  },
-                },
-              },
-            }
-          : q.has("wounds")
+        : spacewalk && !q.has("gate")
+          ? { bodies: () => undefined, docks: docksOfKeystone }
+          : fleetSize > 1
             ? {
-                // Damage to the outside: &wounds=16,-40 16,-32|turret,dish as in `ship-wounds`;
-                // window.__prefabWounds changes it afterwards.
                 bodies: () => undefined,
                 ships: {
                   localShipId: () => "review-local",
                   store: {
-                    getSnapshot: () => ({
-                      epoch: 1,
-                      shipMotion: [],
-                      shipDescription: [],
-                    }),
+                    getSnapshot: () => snapshot,
                     subscribeTable: () => () => {},
-                    sampleShip: () => undefined,
+                    sampleShip: (id) => {
+                      const pose = poses.find((p) => p.shipId === id);
+                      return pose && { x: pose.x, y: pose.y, heading: 0 };
+                    },
                   },
-                  wounds: () =>
-                    new Map([
-                      [
-                        "review-local",
-                        (window as { __prefabWounds?: string })
-                          .__prefabWounds ?? q.get("wounds")!,
-                      ],
-                    ]),
                 },
               }
-            : gate
-              ? { bodies: () => undefined, gates: () => ({ gates: [gate] }) }
-              : q.has("drive")
-                ? {
-                    // A fitted jump drive (#248): `window.__prefabDrive = {phase: "charging", charge: 0.5}`.
-                    bodies: () => undefined,
-                    gates: () => ({
-                      gates: [],
-                      driveTank: "large" as const,
-                      drive: {
-                        phase: "idle",
-                        part: 0,
-                        charge: 0,
-                        fuel: 0.7,
-                        tank: "large" as const,
-                        damaged: false,
-                        ...(window as { __prefabDrive?: object }).__prefabDrive,
-                      },
-                    }),
-                  }
-                : undefined,
+            : q.has("wounds")
+              ? {
+                  // Damage to the outside: &wounds=16,-40 16,-32|turret,dish as in `ship-wounds`;
+                  // window.__prefabWounds changes it afterwards.
+                  bodies: () => undefined,
+                  ships: {
+                    localShipId: () => "review-local",
+                    store: {
+                      getSnapshot: () => ({
+                        epoch: 1,
+                        shipMotion: [],
+                        shipDescription: [],
+                      }),
+                      subscribeTable: () => () => {},
+                      sampleShip: () => undefined,
+                    },
+                    wounds: () =>
+                      new Map([
+                        [
+                          "review-local",
+                          (window as { __prefabWounds?: string })
+                            .__prefabWounds ?? q.get("wounds")!,
+                        ],
+                      ]),
+                  },
+                }
+              : gate
+                ? { bodies: () => undefined, gates: () => ({ gates: [gate] }) }
+                : q.has("drive")
+                  ? {
+                      // A fitted jump drive (#248): `window.__prefabDrive = {phase: "charging", charge: 0.5}`.
+                      bodies: () => undefined,
+                      gates: () => ({
+                        gates: [],
+                        driveTank: "large" as const,
+                        drive: {
+                          phase: "idle",
+                          part: 0,
+                          charge: 0,
+                          fuel: 0.7,
+                          tank: "large" as const,
+                          damaged: false,
+                          ...(window as { __prefabDrive?: object })
+                            .__prefabDrive,
+                        },
+                      }),
+                    }
+                  : undefined,
       construction: {
         instanceId: construction.layout.id,
         documentJson: JSON.stringify(construction),
@@ -347,7 +388,7 @@ async function main() {
     probe?.dispose();
     world.dispose();
   });
-  const interior = q.get("interior") !== "0";
+  const interior = !spacewalk && q.get("interior") !== "0";
   const asteroidCount = Math.max(
     0,
     Math.min(140, Number(q.get("asteroids")) || 0),
@@ -381,10 +422,29 @@ async function main() {
           ],
         }
       : {}),
+    // `&star=black-hole-r001`: a star under the ship, at the place and depth of those in the world.
+    ...(starKind(q.get("star") ?? "")
+      ? {
+          bodies: [
+            {
+              ...{
+                id: "review-star",
+                kind: "star",
+                appearance: q.get("star")!,
+              },
+              ...{ x: Number(q.get("starX") ?? -40), vx: 0, vy: 0, heading: 0 },
+              ...{ y: Number(q.get("starY") ?? 45), omega: 0, seed: 3901 },
+              radius: Number(q.get("starRadius") ?? 72),
+              height: -180 - 2 * Number(q.get("starRadius") ?? 72),
+            },
+          ],
+        }
+      : {}),
   };
   if (berth) {
-    const show = (out = 0) => {
-      Object.assign(state, berth.at(out));
+    const show = (out = 0, said?: string, view?: number[]) => {
+      if (view) cam?.splice(0, view.length, ...view);
+      Object.assign(state, berth.at(out, said));
       world.update({ ...state });
     };
     Object.assign(state, berth.at(0));
@@ -403,6 +463,29 @@ async function main() {
     };
     show();
     Object.assign(window, { __prefabGate: show });
+  }
+  if (spacewalk) {
+    const AWAY_M = 150,
+      show = (x: number, y: number, heading = 0) => {
+        Object.assign(state, { x: x - AWAY_M, y, localX: AWAY_M, localY: 0 });
+        state.eva = {
+          ...{ phase: "free", local: false, cycling: false, walking: false },
+          ...{ localX: AWAY_M, localY: 0, localHeading: heading },
+          ...{ forward: 0, strafe: 0, turn: 0 },
+          elevation: 0.1875 + EVA.floatElevationM,
+        };
+        if (!gate)
+          state.stations = [
+            {
+              ...{ id: "keystone", planId: KEYSTONE_PLAN.id },
+              ...{ planRevision: KEYSTONE_PLAN.revision, heading: 0 },
+              ...{ factionId: "federation", x: 0, y: 0 },
+            },
+          ];
+        world.update({ ...state });
+      };
+    show(spacewalk[0]!, spacewalk[1]!);
+    Object.assign(window, { __prefabEva: show });
   }
   // `power=low|out`: the light of the rooms when the power fails, `power=dark` a ship that hides.
   const power = q.get("power");
@@ -440,7 +523,7 @@ async function main() {
   if (q.get("crew") === "t2") {
     world.customizeCrew({
       bodyType: "male",
-      hairStyle: "spiked_quiff",
+      hairStyle: "hair.spiky",
       weapon: "none",
       backpack: true,
       equippedComponents: {
@@ -534,7 +617,7 @@ async function main() {
       throw new Error(`Planet fixture failed: ${planets.errors[0].error}`);
     if (
       !pendingShips &&
-      (!q.has("planet") ||
+      (!(q.has("planet") || q.has("star")) ||
         (planets && planets.pendingBodies === 0 && planets.activeBodies > 0))
     )
       break;

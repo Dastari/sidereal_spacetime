@@ -227,6 +227,8 @@ def components(public):
     }
     rows = []
     for spec in catalog["components"]:
+        if spec["kind"] in ("front-light", "spot-light"):
+            continue  # Listed with their own files, "Lamps outside".
         pin = None
         key = spec["id"]
         relative = f"{COMPONENTS}/{key}.glb"
@@ -400,6 +402,10 @@ def classify(path, crew):
         return "Equipment", "Equipment models", name
     if family == "jump-drive":
         return "Ship systems", "Quantum fuel tanks" if kind == "quantum-tank" else "Jump drives", name
+    if family == "ship-lamps":
+        part, size = path.name.split(".")[:2]
+        whole = ", put together" if path.name.endswith(".whole.glb") else ""
+        return "Ship systems", "Lamps outside", f"{label(part)} {size.upper()}{whole}"
     if family == "mining":
         # Ore that a mining laser cuts off, and the crate that some rocks hide.
         return "Environment", "Asteroids", name

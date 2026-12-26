@@ -12,6 +12,7 @@ import { resolveInteriorVisibility } from "./interior-visibility";
 import { inspectableCargo } from "./scoped-inventory";
 import { readCargoBase } from "./scoped-inventory-authority";
 import { groundItemsInSight } from "./inventory-operations";
+import { secondHandIds } from "./second-hand-tables";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 
@@ -73,6 +74,11 @@ export function visibleItemIds(ctx: ReadContext) {
       ids.add(item.id);
   for (const id of deckCargoItemIds(ctx)) ids.add(id);
   for (const item of groundItemsInSight(ctx)) ids.add(item.id);
+  // What lies in the second-hand corners of the station one is on (#1438).
+  const actor = activeCharacterFor(ctx.db, ctx.sender),
+    station = actor && stationPlace(ctx, actor);
+  if (station)
+    for (const id of secondHandIds(ctx, station.stationId)) ids.add(id);
   return ids;
 }
 /** Items in the crates of the viewer's deck, near or far, that would open for them. Aboard a ship

@@ -12,6 +12,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import type { Material } from "@babylonjs/core/Materials/material";
 import type { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
+import { isRotor } from "./orbital-motion";
 const mergeRoles = new Set([
   "hull",
   "roof",
@@ -620,10 +621,9 @@ export function createShipGlowOccluders(
     }
     // Sources hidden from the camera are absent from its active mesh list.
     // Preserve their independent mask draws unless a glow proxy owns them.
-    if (detail)
-      for (const source of retained)
-        if (inHelmBatch(source) && !renderList.includes(source))
-          renderList.push(source);
+    for (const source of retained)
+      if (inHelmBatch(source) && !renderList.includes(source))
+        renderList.push(source);
     for (const proxy of proxies)
       if (proxy.isEnabled() && (!parked || !fullHullMasks.has(proxy)))
         renderList.push(proxy);
@@ -662,7 +662,7 @@ export function createShipGlowOccluders(
             (p: { object: string }) => p.object !== placements[0].placementId,
           ) ||
           mesh.material?.clipPlane)) ||
-      mesh.material?.name === "rotor" ||
+      isRotor(mesh.material?.name) ||
       mesh.hasThinInstances ||
       !placements?.length ||
       !mergeRoles.has(mesh.metadata?.role) ||

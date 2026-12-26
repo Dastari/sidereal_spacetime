@@ -4,7 +4,10 @@ import {
 } from "@sidereal/content/inventory";
 import { chitsOf, CHIT_FACTIONS } from "@sidereal/content/currencies";
 import { jobsAt } from "@sidereal/content/station-jobs";
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { hullPlanProgress } from "@sidereal/sim/hull-plans";
+import { shipFactsAndLine } from "@sidereal/sim/ship-facts";
 import {
   SHOP_BUY_LIMIT,
   STATION_SHOPS,
@@ -56,6 +59,8 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
     definition: inventoryDefinition(id),
     credits: i ? 128 : 288,
   }));
+  // What another player sold here, in the shop that deals in it.
+  let used = shopId === "weapons" ? ["postern-ballistic", "rifle"] : [];
   // What lies in a docked ship: sold out of the crate on its cargo grid, not out of a locker.
   let crated = true;
   const cargo = (): ShopView["resale"] => [
@@ -138,6 +143,11 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
       left: stock.get(wareKey(o)) ?? o.full,
     })),
     resale: [...bulk(), ...resale.slice(sold), ...cargo()],
+    used: used.map((id, i) => ({
+      itemId: "used-" + id,
+      definition: inventoryDefinition(id),
+      credits: i ? 4_320 : 1_980,
+    })),
     buysOre: !!shop.wants,
     orders: shop.wants && orders(),
     trade: {
@@ -191,6 +201,11 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
       else if (id === "crated") crated = false;
       else sold++;
       balance += price;
+      ui.invalidate();
+    },
+    buyUsed(itemId, credits) {
+      used = used.filter((id) => "used-" + id !== itemId);
+      balance -= credits;
       ui.invalidate();
     },
     orders: {
@@ -528,15 +543,19 @@ export const pages: readonly KitPage[] = [
         ...{ id, name, about, price, stock: 0, built: 0, waitsFor: [] },
         ...over,
       });
+      const facts = (id: string) =>
+        shipFactsAndLine(prefabById(id)!, defaultPrefabComponentCatalog());
       const yard = [
         ship("a", "Curlew", "Shuttle, 8 × 5 m, Orion Crest", 1_900, {
-          stock: 1,
+          ...{ stock: 1, facts: facts("fed.s.shuttle-plan") },
         }),
         ship("b", "Telfer", "Shuttle, 8 × 4 m, Windarra Industrial", 40_160, {
-          built: 0.62,
+          ...{ built: 0.62, facts: facts("ind.s.shuttle-plan") },
           waitsFor: ["Glass panes", "Nickel ingot"],
         }),
-        ship("c", "Vireo", "Fighter, 10 × 6 m, Orion Crest", 51_820, {}),
+        ship("c", "Vireo", "Fighter, 10 × 6 m, Orion Crest", 51_820, {
+          facts: facts("fed.xs.fighter-plan"),
+        }),
       ];
       // Three of the player's own: one to sell, one with things in it, one worth more than the purse.
       const own = { berth: "N1", credits: 12_630 };
@@ -547,13 +566,26 @@ export const pages: readonly KitPage[] = [
           refusal:
             "Take your things out first. Still aboard: 3 things in Weapon locker (Armory), 1,240 things in Cargo crate (Hold)",
         },
-        { ...own, id: "z", name: "Wren", credits: 23_990, worth: 27_788 },
+        {
+          ...{ ...own, id: "z", name: "Wren", credits: 23_990, worth: 27_788 },
+          facts: facts("fed.s.wren-plan"),
+        },
       ];
-      const window = createShopWindow(() => ({ ...view(), yard, ownShips }), {
-        ...actions,
-        buyShip: () => ui.invalidate(),
-        sellShip: () => ui.invalidate(),
-      });
+      const hullPlans = {
+        ...hullPlanProgress({
+          ...{ highestPlan: "S", xpSinceUnlock: 0, trialDeliveredKg: 0 },
+          ...{ researchDelivered: 0, skillRanks: [], canUseAboveS: true },
+        }),
+        fleet: { owned: 2, building: 0, most: 3 },
+      };
+      const window = createShopWindow(
+        () => ({ ...view(), yard, ownShips, hullPlans }),
+        {
+          ...actions,
+          buyShip: () => ui.invalidate(),
+          sellShip: () => ui.invalidate(),
+        },
+      );
       window.showShips();
       return window.paint;
     },

@@ -1,5 +1,8 @@
 import { expect, it, describe } from "vitest";
-import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
+import {
+  KEYSTONE_PAD_PLAN,
+  KEYSTONE_PLAN as plan,
+} from "@sidereal/content/station-plan";
 import { prefabById } from "@sidereal/content/prefabs";
 import { prefabComponentCatalogFor } from "./prefab-catalog";
 import { prefabEvaModel } from "./eva";
@@ -17,18 +20,20 @@ import {
   lineLength,
   nearestAlong,
   pointAlong,
+  wayAhead,
 } from "./station-lanes";
 
 const none = { taken: new Set<string>(), closed: new Set<string>() };
-const wren = (() => {
-  const doc = prefabById("fed.s.wren")!;
+const profileOf = (id: string) => {
+  const doc = prefabById(id)!;
   return shipDockProfile(
     prefabEvaModel(doc, prefabComponentCatalogFor("ship-components-v1@4")),
     doc.sizeClass,
   );
-})();
-const fitOf = (id: string) => {
-  const r = fitBerth(plan, id, wren);
+};
+const wren = profileOf("fed.s.wren");
+const fitOf = (id: string, ship = wren, of = plan) => {
+  const r = fitBerth(of, id, ship);
   if (!r.ok) throw Error(r.code);
   return r.fit;
 };
@@ -253,8 +258,49 @@ describe("approach helper", () => {
     expect(step(at(-100, 188, { vx: 60 }))).toBe("slow");
     expect(step(at(fit.pose.x - 15, 180, { vx: 15 }))).toBe("slow");
     expect(step(at(fit.pose.x, 176, { vy: -3 }))).toBe("come-in");
-    expect(step(at(fit.pose.x, 165, { heading: 0 }))).toBe("turn");
+    // Too far from the clamps to turn yet: there is no way in sideways.
+    expect(step(at(fit.pose.x, 165, { heading: 0 }))).toBe("come-in");
+    expect(step(at(fit.pose.x, 158, { heading: 0 }))).toBe("turn");
     expect(step(at(fit.pose.x, 160))).toBe("steady");
+  });
+  it("lets a large ship turn beside the wall only where the clamps then reach it", () => {
+    const L1 = { phase: "assigned", berthId: "L1" } as const,
+      { pose, ...rest } = fitOf("L1", profileOf("fed.l.bastion-plan")),
+      told = [];
+    for (let out = 40; out > 0; out--) {
+      const place = { x: pose.x + out, y: pose.y, vx: 0, vy: 0, omega: 0 },
+        next = (heading: number) =>
+          approachAdvice(plan, L1, { pose, ...rest }, { ...place, heading });
+      if (next(Math.PI / 2).step !== "turn") continue;
+      told.push(out);
+      expect(next(pose.heading).step).toBe("steady");
+    }
+    expect(told).toContain(20);
+  });
+  it("leads round the corner to the landing pad, not through the hangars beside it", () => {
+    const pads = KEYSTONE_PAD_PLAN,
+      way = pads.rooms.filter((r) => r.kind === "bay" && r.rect[1] > 17),
+      pad = fitOf("P1", profileOf("fed.m.wayfarer-plan"), pads),
+      { pose } = pad,
+      ship = { x: -16, y: 78, vx: 5, vy: 0, omega: 0, heading: 0 },
+      says = () =>
+        approachAdvice(pads, { phase: "assigned", berthId: "P1" }, pad, ship)
+          .text;
+    let flown = 0;
+    while (Math.hypot(pose.x - ship.x, pose.y - ship.y) > 1 && ++flown < 500) {
+      const [x, y] = wayAhead(pads, pad, ship),
+        far = Math.hypot(x - ship.x, y - ship.y);
+      ship.x += (x - ship.x) / far;
+      ship.y += (y - ship.y) / far;
+      if (ship.y > 17) {
+        expect(says()).toBe("Follow the green lights to P1.");
+        // The ship is 22 m wide.
+        for (const { rect } of way)
+          expect(ship.x < rect[0] - 11 || ship.y < rect[1]).toBe(true);
+      }
+    }
+    expect(flown).toBeLessThan(300);
+    expect(says()).not.toMatch(/green|Line up/);
   });
   it("tells forward from back as the pilot sees it", () => {
     const forward = [-Math.sin(fit.pose.heading), Math.cos(fit.pose.heading)];

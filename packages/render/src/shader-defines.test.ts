@@ -1,0 +1,135 @@
+import { describe, expect, test } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Process } from "@babylonjs/core/Engines/Processors/shaderProcessor";
+import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
+import { WebGL2ShaderProcessor } from "@babylonjs/core/Engines/WebGL/webGL2ShaderProcessors";
+import "@babylonjs/core/Shaders/pbr.vertex";
+import "@babylonjs/core/Shaders/pbr.fragment";
+import "@babylonjs/core/Shaders/default.vertex";
+import "@babylonjs/core/Shaders/default.fragment";
+import "@babylonjs/core/ShadersWGSL/pbr.vertex";
+import "@babylonjs/core/ShadersWGSL/pbr.fragment";
+import "@babylonjs/core/ShadersWGSL/default.vertex";
+import "@babylonjs/core/ShadersWGSL/default.fragment";
+import { definesThatMatter, NEVER_READ, ONLY_WITH } from "./shader-defines";
+import { keepShaders } from "./shader-keeping";
+
+const text = (list: string[]) => list.map((d) => `#define ${d}\n`).join("");
+
+/** The text Babylon gives to the graphics card, both stages. */
+function shader(name: string, wgsl: boolean, list: string[], lights = 4) {
+  const store = wgsl ? ShaderStore.ShadersStoreWGSL : ShaderStore.ShadersStore;
+  return ["Vertex", "Pixel"].map((stage) => {
+    let out = "";
+    Process(
+      store[`${name}${stage}Shader`],
+      {
+        defines: list.map((d) => `#define ${d}`),
+        indexParameters: { maxSimultaneousLights: lights },
+        isFragment: stage === "Pixel",
+        shouldUseHighPrecisionShader: true,
+        supportsUniformBuffers: true,
+        shadersRepository: "",
+        includesShadersStore: wgsl
+          ? ShaderStore.IncludesShadersStoreWGSL
+          : ShaderStore.IncludesShadersStore,
+        version: "300",
+        platformName: "WEBGL2",
+        processor: wgsl ? { shaderLanguage: 1 } : new WebGL2ShaderProcessor(),
+        processingContext: null,
+        isNDCHalfZRange: false,
+        useReverseDepthBuffer: false,
+      } as never,
+      (done) => (out = done),
+    );
+    expect(out.length).toBeGreaterThan(500);
+    return out;
+  });
+}
+
+const PLAIN = ["UV1", "DIFFUSE", "ALBEDO", "INSTANCES", "THIN_INSTANCES"];
+const BUILDS = [
+  PLAIN,
+  [...PLAIN, "ALPHABLEND", "EMISSIVE", "OPACITY", "VERTEXCOLOR", "BONETEXTURE"],
+  [
+    ...PLAIN,
+    "NORMAL",
+    "TANGENT",
+    "BUMP",
+    "BENTNORMAL",
+    "LIGHT0",
+    "DIRLIGHT0",
+    "SHADOWS",
+    "SHADOW0",
+  ],
+];
+
+describe.each([
+  ["pbr", false],
+  ["default", false],
+  ["pbr", true],
+  ["default", true],
+] as const)("%s, WGSL %s", (name, wgsl) => {
+  test.each(Object.entries(ONLY_WITH))(
+    "%s changes nothing without %s",
+    (setting, needed) => {
+      for (const build of BUILDS) {
+        if (build.includes(needed)) continue;
+        expect(shader(name, wgsl, [...build, setting])).toEqual(
+          shader(name, wgsl, build),
+        );
+      }
+    },
+  );
+  test("room for more lights changes nothing", () => {
+    for (const build of BUILDS)
+      expect(shader(name, wgsl, [...build, `${NEVER_READ} 8`], 8)).toEqual(
+        shader(name, wgsl, build),
+      );
+  });
+});
+
+test("only settings that change nothing are left out", () => {
+  const list = [
+    "PBR",
+    "NONUNIFORMSCALING",
+    "MAXLIGHTCOUNT 8",
+    "VERTEX_PULLING_INDEX_BUFFER_32BITS",
+    "UV1",
+  ];
+  expect(definesThatMatter(text(list))).toBe(text(["PBR", "UV1"]));
+  const needed = [...list, "NORMAL", "LIGHT0", "USE_VERTEX_PULLING"];
+  expect(definesThatMatter(text(needed))).toBe(
+    text(needed.filter((name) => !name.startsWith(NEVER_READ))),
+  );
+  // Another name that only begins the same is no reason to keep a setting.
+  expect(definesThatMatter(text(["NORMALXYSCALE", "NONUNIFORMSCALING"]))).toBe(
+    text(["NORMALXYSCALE"]),
+  );
+  expect(definesThatMatter("#define UV1\n#define NONUNIFORMSCALING")).toBe(
+    "#define UV1\n",
+  );
+});
+
+test("two meshes that differ in nothing the shader reads share one", () => {
+  const engine = new NullEngine();
+  keepShaders(engine);
+  const build = (defines: string) =>
+    engine.createEffect(
+      { vertexSource: "void main(){}", fragmentSource: "void main(){}" },
+      {
+        attributes: [],
+        uniformsNames: [],
+        uniformBuffersNames: [],
+        samplers: [],
+        defines,
+      } as never,
+      engine,
+    );
+  const small = build(text(["UV1"]));
+  expect(build(text(["UV1", "VERTEX_PULLING_INDEX_BUFFER_32BITS"]))).toBe(
+    small,
+  );
+  expect(build(text(["UV1", "NORMAL"]))).not.toBe(small);
+  engine.dispose();
+});

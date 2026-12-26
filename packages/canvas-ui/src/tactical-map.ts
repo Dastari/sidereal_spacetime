@@ -9,7 +9,7 @@ import {
 import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
 import { hostile, type FactionRow } from "./factions";
 import { palette, type CanvasUI } from "./toolkit";
-import { markerColors, objectiveStar } from "./edge-markers";
+import { exitBar, markerColors, objectiveStar } from "./edge-markers";
 import {
   createMapView,
   MAP_PAPER,
@@ -844,6 +844,29 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     }
     c.restore();
   }
+  /** Where the radiation of a star begins: a course that crosses it wears the shields down. */
+  function drawRadiation(chart: Chart) {
+    const c = ui.ctx,
+      { scale } = view.camera;
+    c.save();
+    for (const { radiationM, ...at } of chart.destinations) {
+      const radius = (radiationM ?? 0) / scale;
+      // From far away the sign of the star covers it.
+      if (radius < 30) continue;
+      const p = chart.project(at);
+      ring(p, radius, alpha(palette.red, 0.85));
+      c.fillStyle = alpha(palette.red, 0.06);
+      c.fill();
+      if (radius <= 60) continue;
+      // Under the ring, or over it where that is not in the picture.
+      const under = p.y + radius + 6,
+        y = under + 20 < ui.height ? under : p.y - radius - 20;
+      drawText(ui, `Radiation · ${units(radiationM!)}`, p.x, y, {
+        ...{ size: 13, align: "center", color: palette.red },
+      });
+    }
+    c.restore();
+  }
   function drawContact(q: ChartContact, at: Point, real: Point) {
     const c = ui.ctx,
       tone = contactTone(q);
@@ -877,6 +900,40 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       c.fill();
     }
     c.restore();
+  }
+  /** Where the ship ends up when the pilot lets go now, with the way there. */
+  function drawLetGo(
+    at: Point & { label: string; alert?: boolean },
+    { pixel, project }: Chart,
+  ) {
+    const c = ui.ctx,
+      color = at.alert ? markerColors.target : markerColors.exit,
+      p = project(at),
+      far = Math.hypot(p.x - pixel.x, p.y - pixel.y);
+    // Under the arrow of the ship it would only be a smudge.
+    if (far < 26) return;
+    c.save();
+    c.strokeStyle = color;
+    c.lineWidth = 1.4;
+    c.setLineDash([2, 5]);
+    c.beginPath();
+    c.moveTo(pixel.x, pixel.y);
+    c.lineTo(p.x, p.y);
+    c.stroke();
+    c.setLineDash([]);
+    c.translate(p.x, p.y);
+    c.rotate(Math.atan2(p.x - pixel.x, pixel.y - p.y));
+    c.lineWidth = 2;
+    c.beginPath();
+    exitBar(c);
+    c.stroke();
+    c.restore();
+    // So near, the name of the ship stands there.
+    if (far > 70)
+      drawText(ui, at.label, p.x + 16, p.y - 8, {
+        size: 13,
+        color,
+      });
   }
   function drawGoal(goal: Point, chart: Chart, beacon?: Rect) {
     const c = ui.ctx,
@@ -940,13 +997,21 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           color: palette.gold,
         });
   }
-  function drawFinds(finds: readonly ChartFind[], chart: Chart) {
+  /** Those in view, with their place and colour on the screen. */
+  const findsInView = (finds: readonly ChartFind[], { project }: Chart) =>
+    finds.flatMap((find) => {
+      const p = project(find),
+        color = find.heading === undefined ? palette.green : palette.gold;
+      return p.x < -20 ||
+        p.x > ui.width + 20 ||
+        p.y < -20 ||
+        p.y > ui.height + 20
+        ? []
+        : [{ ...find, p, color }];
+    });
+  function drawFinds(finds: ReturnType<typeof findsInView>) {
     const c = ui.ctx;
-    for (const { x, y, name, note, heading } of finds) {
-      const p = chart.project({ x, y }),
-        color = heading === undefined ? palette.green : palette.gold;
-      if (p.x < -20 || p.x > ui.width + 20 || p.y < -20 || p.y > ui.height + 20)
-        continue;
+    for (const { heading, p, color } of finds) {
       c.save();
       c.translate(p.x, p.y);
       c.strokeStyle = c.fillStyle = color;
@@ -969,11 +1034,35 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       }
       c.stroke();
       c.restore();
-      const left = p.x > ui.width - 190,
+    }
+  }
+  /** What the finds are called, clear of the own ship with its name and of each other. */
+  function drawFindNames(
+    finds: ReturnType<typeof findsInView>,
+    taken: readonly Rect[],
+  ) {
+    const used = [...taken];
+    for (const { name, note, p, color } of finds) {
+      const w = Math.min(
+          180,
+          Math.max(textWidth(ui, name, 14), textWidth(ui, note, 13)),
+        ),
+        side = p.x > ui.width - 190 ? [true, false] : [false, true],
+        places = [0, 40, -40, 76, -76].flatMap((down) =>
+          side.map((left) => ({
+            left,
+            box: {
+              ...{ x: left ? p.x - 17 - w : p.x + 17, y: p.y - 17 + down },
+              ...{ w, h: 34 },
+            },
+          })),
+        ),
+        { left, box } = places.find(({ box }) => fits(box, used)) ?? places[0]!,
         align = left ? "right" : "left",
-        at = p.x + (left ? -17 : 17);
-      drawText(ui, name, at, p.y - 17, { size: 14, color, align, width: 180 });
-      drawText(ui, note, at, p.y + 1, { size: 13, align, width: 180 });
+        at = left ? box.x + w : box.x;
+      used.push(box);
+      drawText(ui, name, at, box.y, { size: 14, color, align, width: 180 });
+      drawText(ui, note, at, box.y + 18, { size: 13, align, width: 180 });
     }
   }
   function drawPublicStations(chart: Chart, ship: Point) {
@@ -1042,6 +1131,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       });
     }
   }
+  /** Gives the places of the own ship and its name, which other names keep clear of. */
   function drawHelm(
     state: GameUIState,
     {
@@ -1056,7 +1146,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       publicStations,
     }: Chart,
     goal: Point | undefined,
-  ) {
+  ): Rect[] {
     const c = ui.ctx,
       sea = palette.blue;
     if (onStation) {
@@ -1122,7 +1212,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           },
         );
       }
-      return;
+      return [
+        { x: helm.x - 13, y: helm.y - 13, w: 26, h: 26 },
+        { x: helm.x - 16, y: helm.y + 13, w: 32, h: 20 },
+      ];
     }
     if (docked) {
       c.beginPath();
@@ -1178,6 +1271,11 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       width: 142,
       align: left ? "right" : "left",
     });
+    const w = Math.min(142, textWidth(ui, nameText(state.shipName), 15));
+    return [
+      { x: helm.x - 22, y: helm.y - 22, w: 44, h: 44 },
+      { x: left ? helm.x - 25 - w : helm.x + 25, y: helm.y - 12, w, h: 24 },
+    ];
   }
 
   function drawCommands(
@@ -1571,6 +1669,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             drawFields(ui, r, nav.fields ?? [], chart.project, {
               ...frame.camera,
             });
+            drawRadiation(chart);
             drawReach(state, ship, chart);
             for (const mark of chart.marks)
               if (chart.gravity.has(mark.id))
@@ -1651,10 +1750,12 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
               chosen &&
               targets.find((t) => spaceTargetId(t.id, nav) === chosen);
             if (mark) drawChosen(mark.pixel, mark.radius);
-            drawFinds(nav.finds ?? [], chart);
+            if (state.letGo) drawLetGo(state.letGo, chart);
+            const finds = findsInView(nav.finds ?? [], chart);
+            drawFinds(finds);
             if (goal) drawGoal(goal, chart, beacon);
             drawObjective(chart, ship);
-            drawHelm(state, chart, goal);
+            drawFindNames(finds, drawHelm(state, chart, goal));
           },
         },
       );

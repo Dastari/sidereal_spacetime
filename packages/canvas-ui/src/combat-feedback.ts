@@ -148,6 +148,11 @@ export function createCombatFeedback(
       vitals?: VitalsFeedback;
       struck?: StruckFeedback;
       rescue?: RescueState;
+      /** Bad air does harm four times a second. The picture closes in then; a red flash for each
+       * would flicker. */
+      suitWarning?: { danger: boolean; due: bigint };
+      /** 0: the player turned the full screen effects off, so the red edges are drawn here. */
+      effectAmount?: number;
     },
     redraw: () => void,
     /** Top of the player's own readings; the damage taken shows above it. */
@@ -212,9 +217,13 @@ export function createCombatFeedback(
         );
     }
     // Being hit: red edge flash and the damage taken.
-    const hurtK = (now - hurtAt) / FLASH_MS;
-    if (hurtK < 1) {
-      animating = true;
+    const hurtK = (now - hurtAt) / FLASH_MS,
+      choking =
+        !!state.suitWarning?.danger &&
+        state.suitWarning.due > 0n &&
+        Number(state.suitWarning.due) - wallMicros() < 400_000;
+    if (hurtK < 1) animating = true;
+    if (hurtK < 1 && !choking) {
       c.save();
       const alpha = (state.reducedMotion ? 0.16 : 0.55) * (1 - hurtK);
       const grad = c.createRadialGradient(
@@ -230,21 +239,21 @@ export function createCombatFeedback(
       c.fillStyle = grad;
       c.fillRect(0, 0, w, h);
       c.restore();
-      if (hurt > 0) {
-        c.save();
-        c.globalAlpha = 1 - hurtK;
-        drawText(
-          ui,
-          `-${Math.max(1, Math.round(hurt))} health`,
-          28,
-          readings - 28,
-          {
-            size: 20,
-            color: palette.red,
-          },
-        );
-        c.restore();
-      }
+    }
+    if (hurtK < 1 && hurt > 0) {
+      c.save();
+      c.globalAlpha = choking ? 0.85 : 1 - hurtK;
+      drawText(
+        ui,
+        `-${Math.max(1, Math.round(hurt))} health`,
+        28,
+        readings - 28,
+        {
+          size: 20,
+          color: palette.red,
+        },
+      );
+      c.restore();
     }
     // The shooter's damage number rises and fades above the combat panel.
     const shotK = (now - shotAt) / NUMBER_MS;
@@ -278,21 +287,24 @@ export function createCombatFeedback(
       c.restore();
     }
     if (vitals?.state === "dead") {
-      // Death screen: darken the view, keep the body (death animation) visible in the middle.
-      c.save();
-      const shade = c.createRadialGradient(
-        w / 2,
-        h / 2,
-        Math.min(w, h) * 0.15,
-        w / 2,
-        h / 2,
-        Math.max(w, h) * 0.7,
-      );
-      shade.addColorStop(0, "rgba(20,0,8,0.25)");
-      shade.addColorStop(1, "rgba(40,0,12,0.72)");
-      c.fillStyle = shade;
-      c.fillRect(0, 0, w, h);
-      c.restore();
+      // The lids of the blackout close round the body, which stays in sight (`render/screen-effects`).
+      // A player without screen effects gets a plain dark edge.
+      if (state.effectAmount === 0) {
+        c.save();
+        const shade = c.createRadialGradient(
+          w / 2,
+          h / 2,
+          Math.min(w, h) * 0.15,
+          w / 2,
+          h / 2,
+          Math.max(w, h) * 0.7,
+        );
+        shade.addColorStop(0, "rgba(20,0,8,0.25)");
+        shade.addColorStop(1, "rgba(40,0,12,0.72)");
+        c.fillStyle = shade;
+        c.fillRect(0, 0, w, h);
+        c.restore();
+      }
       const text = deathText(vitals, wallMicros());
       const width = Math.min(440, w - 32);
       const r = {

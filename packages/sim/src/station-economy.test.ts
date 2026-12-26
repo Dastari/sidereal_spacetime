@@ -4,6 +4,8 @@ import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { STATION_WORKS } from "@sidereal/content/shop-works";
 import {
   askPrice,
+  cargoKinds,
+  shelvesTold,
   loadDelivery,
   mostTaken,
   nextVisit,
@@ -113,6 +115,41 @@ describe("shop economy", () => {
       }
     }
   });
+  it("tells what is short and what the next ship brings from the same numbers (#1438)", () => {
+    const stocked = shelves
+        .filter((s) => s.shop.id === "weapons")
+        .map((s) => ({ ...s, quantity: s.offer.full })),
+      { shop, offer } = stocked[0]!,
+      ships = [
+        { route: "metal", arrivesMicros: HOUR },
+        { route: "supply", arrivesMicros: 3n * HOUR },
+      ],
+      told = (left: typeof stocked) => shelvesTold(shop, left, ships, 0n);
+    expect(told(stocked)).toBe("");
+    expect(
+      told(
+        stocked.map((s) =>
+          s.offer.definitionId === offer.definitionId
+            ? { ...s, quantity: 0 }
+            : s,
+        ),
+      ),
+    ).toBe(
+      `Just now I am out of {item:${offer.definitionId}}. The next ship comes in about 3 hours.`,
+    );
+    expect(told(stocked.map((s) => ({ ...s, quantity: 0 })))).toMatch(
+      /^Just now I am out of \{item:[^}]+\}, \{item:[^}]+\} and \d+ more things\. /,
+    );
+    const line = (s: Shelf) =>
+        [s.shop.id, s.offer.definitionId, s.offer.quality, 1] as const,
+      food = shelves.filter((s) => s.offer.section === "Drinks");
+    expect(
+      cargoKinds(
+        "keystone",
+        JSON.stringify([line(stocked[0]!), ...food.slice(0, 2).map(line)]),
+      ),
+    ).toEqual(["Drinks", offer.section]);
+  });
   it("lets the people of the station buy ordinary goods only, the same in the same round", () => {
     const stock = shelves.map((s) => ({ ...s, quantity: s.offer.full }));
     const round = residentsBuy(stock, "round 1");
@@ -158,16 +195,17 @@ describe("what a station makes itself (#1440)", () => {
       expect(made, id).toContain(id);
     for (const id of ["ship-ammo-torpedo-hvy", "rifle", "iron-ingot"])
       expect(made, id).not.toContain(id);
-    // Eight missiles of 12 kg in ten minutes would be too many: 79 seconds each.
+    // Ten missiles of 12 kg in ten minutes would be too many.
     const missiles = round({ "ship-ammo-missile-std": 0 });
     expect(missiles).toMatchObject({
-      ...{ "ship-ammo-missile-std": 7, "alloy-sheet": -24 },
-      "pressure-seal": -12,
+      ...{ "ship-ammo-missile-std": 8, "alloy-sheet": -22 },
+      ...{ "pressure-seal": -11, "liquid-hydrogen": -32 },
     });
     // A quarter of the metal is kept, and without rock there is no powder for a round.
     for (const [id, units] of [
       ["pressure-seal", 30],
       ["carbonaceous-rock", 0],
+      ["liquid-hydrogen", 3],
     ] as const)
       expect(round({ "ship-ammo-missile-std": 0, [id]: units })).toEqual({});
     // Bean stew for one shop of three: the ice is just enough for 12 of them.

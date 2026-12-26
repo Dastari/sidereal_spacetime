@@ -257,7 +257,11 @@ test("Ship systems shows the price before fuel is bought, and what an empty purs
     [1280, 720],
     [390, 844],
   ]) {
-    const draw = (credits: number | undefined, remainingL = 140) => {
+    const draw = (
+      credits: number | undefined,
+      remainingL = 140,
+      crew = false,
+    ) => {
       const { ui } = kitFixture(w, h);
       const text: string[] = [];
       ui.ctx.fillText = (part) => void text.push(part);
@@ -266,7 +270,7 @@ test("Ship systems shows the price before fuel is bought, and what an empty purs
       const buyFuel = vi.fn();
       const state = makeSystemsState(
         baseFuel({
-          ...{ capacityL: 1400, remainingL },
+          ...{ capacityL: 1400, remainingL, crew },
           sale:
             credits === undefined
               ? undefined
@@ -292,6 +296,8 @@ test("Ship systems shows the price before fuel is bought, and what an empty purs
     rich.buttons[1]!.action!();
     expect(rich.buyFuel).toHaveBeenCalledExactlyOnceWith(1260, 315);
     expect(draw(0).buttons).toEqual([]);
+    // A friend pours from a canister; the owner buys.
+    expect(draw(500, 140, true).buttons).toEqual([]);
     expect(draw(0).words).toContain("The first 10% of a tank is free");
     expect(draw(undefined, 0).words).toContain("a tow home is free");
   }

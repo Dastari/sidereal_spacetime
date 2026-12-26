@@ -6,6 +6,7 @@ import {
 } from "@sidereal/content/inventory";
 import { STATION_TRADE } from "@sidereal/content/station-trade";
 import { uniqueQuality } from "@sidereal/content/item-rolls";
+import { materialWorth } from "@sidereal/content/item-sources";
 import { blueprintOf } from "@sidereal/content/research";
 import {
   isReplaced,
@@ -93,6 +94,7 @@ it("follows the chains of mining and quantum fuel", () => {
     ...["wardrobe-basic-deck-boots", "field-pack"],
     // Food, drinks, medicine and air out of ice and carbon (#1437).
     ...["food-noodle-bowl", "drink-tea", "medkit", "medgun", "liquid-oxygen"],
+    ...["liquid-hydrogen"],
   ])
     step(id);
   const made = new Set(madeByPlayers());
@@ -118,6 +120,12 @@ it("leaves no way to earn from nothing, whatever is bought, made, taken apart an
   // Ore and metal by the kilogram are among it.
   expect(rules.sell.get("iron-ore")).toBeCloseTo(0.55);
   expect(rules.sell.get("iron-ingot")).toBeLessThan(1);
+  // Made goods without a use of their own for a player: at most 0.75 of their material (#1045).
+  for (const id of ["liquid-hydrogen", "shield-pack"]) {
+    const material = materialWorth({ id })!;
+    expect(rules.sell.get(id), id).toBeGreaterThan(material / 2);
+    expect(rules.sell.get(id), id).toBeLessThanOrEqual(material * 0.75);
+  }
   expect(freeMoney(rules)).toEqual([]);
 });
 it("pays more only for goods from elsewhere, so no station alone is a way to earn (#1441)", () => {
@@ -160,6 +168,9 @@ it("finds each kind of leak", () => {
   // A recycler that loses nothing: scrap it, make it again, and there is more of it.
   const whole = { id: "iron-ingot", output: 12, inputs: { "raw-scrap": 7 } };
   expect(leak({ make: [...rules.make, whole] })).toContain("without end");
+  // A shop that pays for the oxygen as well, which comes out beside the hydrogen.
+  const air = new Map([...rules.sell, ["liquid-oxygen", 0.1]]);
+  expect(leak({ sell: air })).toContain("and liquid-hydrogen: made for");
   expect(leak({ resell: [{ id: "medkit", paid: 40, gets: 41 }] })).toContain(
     "medkit: bought for",
   );

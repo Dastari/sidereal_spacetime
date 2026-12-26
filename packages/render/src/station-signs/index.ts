@@ -11,6 +11,7 @@ import {
   stationBerthBoards,
   type BerthNow,
 } from "@sidereal/content/station-berth-board";
+import type { SupplyNow } from "@sidereal/content/station-supply-board";
 import { roomIcon } from "@sidereal/content/station-sign-icons";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
@@ -44,6 +45,7 @@ import {
   createNeonRoom,
   type NeonSign,
 } from "./neon";
+import { padAbove } from "@sidereal/sim/station-pad";
 import { createGuideLine } from "./guide";
 import {
   NEON_BOARD,
@@ -56,6 +58,7 @@ import {
 } from "@sidereal/sim/station-sign-shadow";
 import {
   berthBoard,
+  supplyBoard,
   boardFacings,
   doorSign,
   gateSign,
@@ -88,6 +91,8 @@ const SIGN_LIGHT: Record<StationLighting, readonly [number, number, number]> = {
 };
 /** Paint sits this far above the floor plates and grates. */
 const PAINT_HEIGHT_M = 0.014;
+/** The plate of a landing pad with its marks and rivets, and a little more. */
+const PLATE_M = 0.05;
 
 export interface StationSignsOptions {
   /** Station frame of one wing; +Y north is the renderer's -Z. */
@@ -206,6 +211,7 @@ export function createStationSigns(
   const gates = plan.fixtures.filter((f) => f.kind === "scanner-gate");
   let shutGates: ReadonlySet<string> = new Set();
   let berths: ReadonlyMap<string, BerthNow> = new Map();
+  let supplies: readonly SupplyNow[] = [];
   const allDoors = stationDoorSigns(plan);
   const neonDoors = stationNeons(plan, allDoors);
   /** An open arch has no sign of its own, unless a shop's neon hangs over it. */
@@ -420,6 +426,10 @@ export function createStationSigns(
         for (const side of boardFacings(spec.rotationDeg))
           berthBoard(out, spec, side, z, color, plan.name, berths);
     for (const spec of plan.fixtures)
+      if (spec.kind === "supply-board" && spec.room === id)
+        for (const side of boardFacings(spec.rotationDeg))
+          supplyBoard(out, spec, side, z, color, plan.name, supplies);
+    for (const spec of plan.fixtures)
       if (spec.kind === "route-map" && spec.room === id)
         for (const side of boardFacings(spec.rotationDeg))
           routeMap(out, plan, floor.lines, spec, side, z, color);
@@ -489,7 +499,11 @@ export function createStationSigns(
   lamp.emissiveColor = Color3.White();
   lamp.backFaceCulling = false;
   lamp.disableDepthWrite = true;
-  const lineZ = (deck: number) => (deck - 2) * pitch + PAINT_HEIGHT_M + 0.006;
+  // In an own hangar it runs over the plate of the landing pad, which lies on the floor.
+  const lineZ = (deck: number, room: string) =>
+    (deck - 2) * pitch +
+    PAINT_HEIGHT_M +
+    (padAbove(plan, room) ? PLATE_M : 0.006);
   let guideLine: ReturnType<typeof createGuideLine> | undefined,
     escape: ReturnType<typeof createGuideLine> | undefined;
   function refresh(only: Iterable<string>) {
@@ -591,6 +605,13 @@ export function createStationSigns(
       if (list.length === berths.size && list.every(same)) return;
       berths = new Map(list.map((b) => [b.berthId, b]));
       for (const { room } of boards) repaint(room);
+    },
+    /** The next supply ships, for the board of them (#1438). */
+    setSupplies(list: readonly SupplyNow[]) {
+      if (JSON.stringify(list) === JSON.stringify(supplies)) return;
+      supplies = list;
+      for (const { kind, room } of plan.fixtures)
+        if (kind === "supply-board") repaint(room);
     },
     /** Lights the way one player asked the map for; only their client calls it. */
     setGuide(guide: StationGuide | undefined) {

@@ -54,7 +54,7 @@ SOLVER_CLOCKS = {
 RUNNING_TABLES = {
     'ship_motion',
     'ship_run', 'ship_running', 'ship_burner_shown', 'ship_burner_meter', 'ship_fuel_shown', 'ship_fuel_meter',
-    'ship_power_meter', 'ship_power_level', 'ship_tanks_shown', 'ship_jets_shown', 'ship_engines_shown',
+    'ship_lamps', 'ship_lamp_aim', 'ship_lamp_wish', 'ship_power_meter', 'ship_power_level', 'ship_tanks_shown', 'ship_jets_shown', 'ship_engines_shown',
     'ship_plumes', 'ship_vicinity', 'space_contacts',
 }
 EVA_MOVING_COLUMNS = MOTION_COLUMNS | {
@@ -151,7 +151,7 @@ def account_text(summary):
              f" -> r{target['prefabRevision']}"]
 
     def row(label, was, now):
-        lines.append(f'  {label:<34}{number(was):>12}' + (f'{number(now):>12}' if after is not None else '')
+        lines.append(f'  {label:<34} {number(was):>11}' + (f'{number(now):>12}' if after is not None else '')
                      + ('  <-- differs' if after is not None and was != now else ''))
 
     lines.append(f"  {'Aboard':<34}{'before':>12}" + (f"{'after':>12}" if after is not None else ''))
@@ -345,6 +345,15 @@ def moved_rounds(before, after, summary):
     return ids, {k: (totals[0][k], totals[1][k]) for k in totals[0]}
 
 
+def new_stores(before, after, ship_id):
+    """{id: name} of the stores that the new plan brings, such as a cold store. What is in them shows
+    in `inventory_item`, which has to stay the same."""
+    known = {r['id'] for r in before['inventory_container']}
+    fitted = {r['container_id'] for r in after['instance_inventory_binding'] if r['instance_id'] == ship_id}
+    return {r['id']: r['name'] for r in after['inventory_container']
+            if r['ship_id'] == ship_id and r['id'] in fitted - known}
+
+
 def _owned(row, ship_id):
     return any(row.get(c) == ship_id for c in ('id', 'ship_id', 'instance_id'))
 
@@ -392,8 +401,9 @@ def verify(args):
     # Rounds of magazines that are gone moved into other stacks and crates; the ledger holds their
     # account. Everything else is byte-identical.
     rounds, moved = moved_rounds(before, after, summary)
+    fresh = new_stores(before, after, ship_id)
     def besides_rounds(row):
-        return not rounds.intersection(v for v in row.values() if isinstance(v, str))
+        return not (rounds | fresh.keys()).intersection(v for v in row.values() if isinstance(v, str))
     for name in ('inventory_item', 'inventory_item_membership', 'instance_inventory_binding', 'storage_binding',
                  'inventory_hotbar', 'weapon_energy', 'inventory_item_pin', 'inventory_state', 'personal_starter_receipt',
                  'identity_link', 'character_appearance'):
@@ -430,6 +440,7 @@ def verify(args):
         'shipId': ship_id,
         'containers': len(held),
         'items': sum(1 for r in after['inventory_item'] if r['container_id'] in held),
+        'newStores': sorted(fresh.values()),
         'movedRounds': {i: now for i, (_, now) in moved.items()},
         'sockets': [{k: s[k] for k in ('socketKey', 'containerId', 'fromCentreM', 'toCentreM')} | {'items': len(s['itemIds'])}
                     for s in summary['sockets']],

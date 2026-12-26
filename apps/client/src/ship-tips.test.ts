@@ -1,11 +1,15 @@
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { BASTION_PLAN, WREN_PLAN } from "@sidereal/content/prefabs";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
+import { shipToWorld } from "@sidereal/sim/eva";
+import { stationThingId } from "@sidereal/content/station-things";
+import { lineDesign } from "@sidereal/sim/factory-line-designs";
 import { expect, it } from "vitest";
 import { readObjectTip, type TipObject } from "./object-tip";
 import { prefabObjectDetails } from "./prefab-objects";
 import { publishedExteriorModels } from "./eva";
 import { prefabStorageSocketKey } from "./container-selection";
+import { lineStores } from "./station-factory";
 import {
   HELM_OBJECT,
   shipObjectBoxes,
@@ -13,6 +17,7 @@ import {
   weaponStorageTips,
 } from "./ship-tips";
 
+const REST = { x: 0, y: 0, vx: 0, vy: 0, heading: 0, omega: 0 };
 it("puts the tag of a crate where the crate stands, not where the plan counts from (#1241)", () => {
   const cargo = {
     id: "crate",
@@ -196,6 +201,8 @@ it("puts the tag of a weapon at the weapon on a spacewalk, so the pointer can ch
         placedObjectId: `ship:deck:${id}/ammo`,
       })),
       ship,
+      pose: { ...REST, id: "ship" },
+      other: () => undefined,
       at,
     });
   expect(launcher!.box[0]).toBeCloseTo(3);
@@ -213,6 +220,38 @@ it("puts the tag of a weapon at the weapon on a spacewalk, so the pointer can ch
   expect(meant(launcher!.id)).toBe("missiles-s");
 });
 
+it("puts the tag of a friend's launcher where the friend's ship is (#1765)", () => {
+  const ship = publishedExteriorModels(
+      "prefab:" + BASTION_PLAN.id,
+      BigInt(BASTION_PLAN.revision),
+    )!.ship,
+    pose = { ...REST, id: "mine", x: 100, y: 40, heading: 0.4 },
+    theirs = { ...REST, x: 130, y: 60, heading: 2 },
+    containers = [
+      { id: "box", name: "Launcher", placedObjectId: "ship:d:missiles-s/ammo" },
+    ],
+    // The same place on a ship that is not turned.
+    [plain] = weaponStorageTips({
+      ...{ containers, ship, at: { x: 0, y: 0 }, other: () => undefined },
+      pose: { ...pose, id: "ship" },
+    }),
+    middle = (box: readonly number[]): [number, number] => [
+      (box[0]! + box[3]!) / 2,
+      (box[1]! + box[4]!) / 2,
+    ],
+    [tip] = weaponStorageTips({
+      ...{ containers, pose, at: { x: 0, y: 0 } },
+      other: (id) => (id === "ship" ? { pose: theirs, ship } : undefined),
+    }),
+    seen = shipToWorld(pose, middle(tip!.box)),
+    real = shipToWorld(theirs, middle(plain!.box));
+  expect(seen[0]).toBeCloseTo(real[0]);
+  expect(seen[1]).toBeCloseTo(real[1]);
+  expect(tip!.offers[0]).toMatchObject({
+    run: { kind: "container", id: "box" },
+  });
+});
+
 it("somebody else's locker says whose it is not, near and far (#1580)", () => {
   const ship = {
       doc: BASTION_PLAN,
@@ -222,10 +261,11 @@ it("somebody else's locker says whose it is not, near and far (#1580)", () => {
     locker = [...shipObjectBoxes(ship).keys()].find((id) =>
       prefabStorageSocketKey(id, ship)?.includes("locker"),
     )!;
-  const read = (foreign: boolean, distance: number) =>
+  const read = (foreign: boolean, distance: number, ownersOnly = false) =>
     readObjectTip({
       ...shipTips({
         ...{ at: { x: 0, y: 0 }, ship, foreign, interactions: [] },
+        ownersOnly: () => ownersOnly,
         ...{ containers: [], cargo: [], ground: [], machines: [] },
         details: () =>
           ({
@@ -245,4 +285,68 @@ it("somebody else's locker says whose it is not, near and far (#1580)", () => {
       { id: "open-storage", allowed: false, why: "Not your ship" },
     ]);
   expect(read(false, 8)).toMatchObject([{ why: "Too far away" }]);
+  // A friend with the right to the cargo, at the clothes of the owner.
+  expect(read(false, 0.5, true)).toMatchObject([
+    { allowed: false, why: "Only for the owner of the ship" },
+  ]);
+});
+
+it("a large crate of a line opens under the id the picture knows, and says when it is too far (#1732)", () => {
+  const design = lineDesign("bastion-iron")!,
+    id = stationThingId("store", "s/bastion-iron#ore"),
+    row = {
+      ...{ id: "s/bastion-iron", instanceId: "s", deckId: "d" },
+      ...{ designId: design.id, name: design.name, x: 0, y: 0 },
+      ...{ layoutJson: JSON.stringify(design.layout), stateJson: "{}" },
+      ...{ stockJson: "{}", savedMicros: 0n, mayOrder: true },
+      cratesJson: JSON.stringify({ ore: "box" }),
+    };
+  const stores = lineStores("d", [row]);
+  expect(stores.map((s) => s.id)).toEqual([id]);
+  expect(lineStores("another", [row])).toEqual([]);
+  const [x0, y0] = stores[0]!.box,
+    read = (near: boolean, foreign = false) => {
+      const at = near ? { x: x0 - 0.5, y: y0 } : { x: x0 - 9, y: y0 };
+      return readObjectTip({
+        ...shipTips({
+          ...{ at, interactions: [], cargo: [], ground: [], machines: [] },
+          ...{ stores, foreign, details: () => undefined },
+          containers: near
+            ? [{ id: "box", name: "Ore crate", placedObjectId: "" }]
+            : [],
+        }),
+        ...{ actor: { pose: "standing" }, at, facing: 0, selected: id },
+      })!;
+    };
+  expect(read(true)).toMatchObject({
+    object: { id },
+    rows: [{ id: "open-storage", allowed: true, label: "Open ORE CRATE" }],
+  });
+  expect(read(true).commands.get("open-storage")).toMatchObject({
+    kind: "container",
+    id: "box",
+  });
+  expect(read(false)).toMatchObject({
+    object: { id },
+    rows: [{ allowed: false, why: "Too far away" }],
+  });
+  expect(read(false, true).rows).toMatchObject([{ why: "Not your ship" }]);
+});
+
+it("a guest reads at the fuel tank why their canister stays full", () => {
+  const read = (refusal?: string) =>
+    shipTips({
+      ...{ at: { x: 0, y: 0 }, interactions: [], cargo: [], ground: [] },
+      machines: [],
+      containers: [{ id: "tank", name: "Fuel tank", placedObjectId: "tank" }],
+      shortcuts: () => [
+        { id: "fill-tank", label: "Fill from canister", refusal },
+      ],
+      details: () => undefined,
+    }).near[0]!.offers.map((offer) => [offer.label, offer.refusal]);
+  expect(read("Not your ship")).toEqual([
+    [expect.stringMatching(/^Open/), undefined],
+    ["Fill from canister", "Not your ship"],
+  ]);
+  expect(read()[1]).toEqual(["Fill from canister", undefined]);
 });

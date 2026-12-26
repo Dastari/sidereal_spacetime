@@ -20,6 +20,8 @@ export interface StationLiftPanelState {
   called: readonly number[];
   /** More people than it carries: it waits with open doors. */
   full?: boolean;
+  /** This player asked for a deck, and stands in the doors. */
+  inDoors?: boolean;
   /** The deck where the lit way of this player goes on. */
   way?: number;
   /** No power: it stands open at a deck and its buttons are dark. */
@@ -34,6 +36,7 @@ export function stationLiftStatus(state: StationLiftPanelState): string {
     return `${state.to > state.at ? "Up" : state.to < state.at ? "Down" : "Arriving"} · Deck ${state.to}`;
   if (state.dead) return "No power";
   if (state.full) return "Too many people";
+  if (state.inDoors) return "Step inside";
   if (state.phase === "closing") return "Doors closing";
   return `Deck ${state.at}`;
 }
@@ -49,9 +52,10 @@ export function drawStationLiftPanel(
 ): Rect {
   const stops = [...state.stops].sort((a, b) => b.deck - a.deck),
     r = { ...area, h: stationLiftPanelHeight(stops.length) },
-    moving = state.phase === "moving";
+    moving = state.phase === "moving",
+    warns = state.full || state.dead || (!moving && state.inDoors);
   drawPlate(ui, r, {
-    accent: state.full || state.dead ? palette.gold : palette.blue,
+    accent: warns ? palette.gold : palette.blue,
   });
   const status = drawText(
     ui,
@@ -61,7 +65,7 @@ export function drawStationLiftPanel(
     {
       size: 14,
       align: "right",
-      color: state.full || state.dead ? palette.gold : palette.muted,
+      color: warns ? palette.gold : palette.muted,
       width: r.w - 70,
     },
   );
@@ -149,6 +153,8 @@ export function drawStationStaffButton(
 /** What a door, gate or lift landing tells the person in front of it. */
 export type StationWayNotice =
   | { kind: "staff-only" }
+  /** The hangar behind this door opens to those whose ship is down there. */
+  | { kind: "no-ship" }
   | { kind: "locked" }
   | { kind: "no-power"; way: "door" | "lift" | "airlock" }
   | { kind: "gate"; reasons: readonly string[] }
@@ -179,6 +185,16 @@ export type StationWayNotice =
        * when the station lets the matter rest. */
       hostileAtMs: number;
       untilMs: number;
+    }
+  | {
+      /** To the pilot of a ship near a star. */
+      kind: "radiation";
+      star: string;
+      /** ahead: it is still outside. Inside, what wears: the shields; nothing yet, though they are
+       * gone; the outside parts. */
+      stage: "ahead" | "shields" | "bare" | "parts";
+      /** On the clock of `performance.now()`: nothing wears before. */
+      startsAtMs: number;
     };
 const REASONS: Record<string, string> = {
   "weapon-drawn": "Put your weapon away",
@@ -195,6 +211,11 @@ export function stationWayNotice(
   switch (notice.kind) {
     case "staff-only":
       return { title: "Staff only", text: "You may not open this door" };
+    case "no-ship":
+      return {
+        title: "Your ship is not here",
+        text: "Each ship has a hangar of its own behind this door",
+      };
     case "locked":
       return { title: "Locked", text: "Station staff can unlock this door" };
     case "no-power":
@@ -235,6 +256,25 @@ export function stationWayNotice(
       return {
         title: `${notice.station}: you are an attacker`,
         text: `${notice.armed ? "Its guns may shoot ·" : "The mark ends in"} ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`,
+      };
+    }
+    case "radiation": {
+      const wait = Math.ceil((notice.startsAtMs - nowMs) / 1000);
+      if (notice.stage === "ahead")
+        return {
+          title: `Radiation of ${notice.star} ahead`,
+          text: "It wears your shields down. Turn away",
+        };
+      return {
+        title: `Radiation of ${notice.star}`,
+        text:
+          wait > 0
+            ? `Fly away from it · Your ship wears in ${wait} s`
+            : notice.stage === "shields"
+              ? "Your shields wear down. Fly away from it"
+              : notice.stage === "bare"
+                ? "You have no shields. Fly away from it"
+                : "No shields left, outside parts wear. Fly away from it",
       };
     }
     case "gate-closed":
@@ -279,6 +319,8 @@ export function drawStationWayNotice(
     notice.kind === "no-power" ||
     (notice.kind === "struck" && notice.step < 3) ||
     (notice.kind === "watch" && notice.stage === "wary") ||
+    (notice.kind === "radiation" &&
+      (notice.stage === "ahead" || notice.startsAtMs > performance.now())) ||
     (notice.kind === "attacker" &&
       (!notice.armed || notice.hostileAtMs > performance.now()))
       ? palette.gold

@@ -2,7 +2,13 @@
 import { expect, test } from "vitest";
 import * as worldModule from "./index";
 import { saveCharacter } from "./character-place";
-import { createWorldTestContext } from "./module-test-harness";
+import {
+  createWorldTestContext,
+  type TestSession,
+  type WorldTestContext,
+} from "./module-test-harness";
+import { FED_WAYFARER_PLAN_PIN } from "./prefab-ship-pins";
+import { saveFuel, tanksOf } from "./ship-running";
 import { saveShipMotion } from "./ship-place";
 import { show } from "./view-scenario-test-support";
 
@@ -37,47 +43,7 @@ test("a passenger with the use of the cargo reads and switches the machines, a g
       (JSON.parse(show(name, ctx)) as any[]).filter((r) => r.shipId === shipId),
     ) as any[];
 
-  // Alongside, invited and aboard.
-  const at = db.shipWorldMotion.shipId.find(shipId);
-  run(w.operatorAuth, (ctx) =>
-    saveShipMotion(ctx.db, {
-      ...ctx.db.shipWorldMotion.shipId.find(theirs.shipId),
-      x: at.x + 30,
-      y: at.y + 30,
-    }),
-  );
-  const instance = db.constructionInstance.id.find(shipId);
-  expect(
-    run(owner.auth, (ctx) =>
-      worldModule.grantShipPassenger(ctx, {
-        shipId,
-        granteeId: theirs.characterId,
-        expectedInstanceRevision: instance.revision,
-        expectedFlightRevision:
-          ctx.db.constructionFlightBinding.shipId.find(shipId).revision,
-        durationSeconds: 3600,
-        operationId: "crew-invite",
-      }),
-    ),
-  ).toBe("");
-  const invite = [
-      ...db.constructionPassengerGrant.by_grantee.filter(guest.identity),
-    ][0],
-    place = db.constructionLocation.characterId.find(theirs.characterId);
-  expect(
-    run(guest.auth, (ctx) =>
-      worldModule.boardShipPassenger(ctx, {
-        grantId: invite.id,
-        expectedGrantRevision: invite.revision,
-        expectedVisitId: place.visitId,
-        expectedLocationRevision: place.revision,
-        expectedAdmissionRevision: ctx.db.worldAdmission.characterId.find(
-          theirs.characterId,
-        ).revision,
-        operationId: "crew-board",
-      }),
-    ),
-  ).toBe("");
+  aboard(w, owner, guest, shipId, theirs.characterId);
 
   const share = (allow: boolean, expectedRevision: bigint) =>
     run(owner.auth, (ctx) =>
@@ -151,8 +117,166 @@ test("a passenger with the use of the cargo reads and switches the machines, a g
     /Stand within reach/,
   );
 });
+/** Alongside, invited and aboard. */
+function aboard(
+  w: WorldTestContext,
+  owner: TestSession,
+  guest: TestSession,
+  shipId: string,
+  granteeId: string,
+) {
+  const db = w.harness.db as any,
+    at = db.shipWorldMotion.shipId.find(shipId),
+    own = db.character.id.find(granteeId).shipId;
+  w.harness.withReducerTx(w.operatorAuth, (ctx: any) =>
+    saveShipMotion(ctx.db, {
+      ...ctx.db.shipWorldMotion.shipId.find(own),
+      x: at.x + 30,
+      y: at.y + 30,
+    }),
+  );
+  w.harness.withReducerTx(owner.auth, (ctx: any) =>
+    worldModule.grantShipPassenger(ctx, {
+      shipId,
+      granteeId,
+      expectedInstanceRevision:
+        ctx.db.constructionInstance.id.find(shipId).revision,
+      expectedFlightRevision:
+        ctx.db.constructionFlightBinding.shipId.find(shipId).revision,
+      durationSeconds: 3600,
+      operationId: "crew-invite",
+    }),
+  );
+  const invite = [
+      ...db.constructionPassengerGrant.by_grantee.filter(guest.identity),
+    ][0],
+    place = db.constructionLocation.characterId.find(granteeId);
+  w.harness.withReducerTx(guest.auth, (ctx: any) =>
+    worldModule.boardShipPassenger(ctx, {
+      grantId: invite.id,
+      expectedGrantRevision: invite.revision,
+      expectedVisitId: place.visitId,
+      expectedLocationRevision: place.revision,
+      expectedAdmissionRevision:
+        ctx.db.worldAdmission.characterId.find(granteeId).revision,
+      operationId: "crew-board",
+    }),
+  );
+}
 /** `show` writes large numbers as text. */
 const big = (row: any) => ({
   ...row,
   revision: BigInt(String(row.revision).replace("n", "")),
+});
+
+test("a friend with the use of the cargo fills the tank, takes ammunition, and leaves the clothes to the owner", () => {
+  const w = createWorldTestContext(),
+    db = w.harness.db as any;
+  w.configureStarterPrefab(FED_WAYFARER_PLAN_PIN);
+  const owner = w.connectDevPlayer("crew-owner"),
+    guest = w.connectDevPlayer("crew-guest"),
+    { shipId } = w.enterPlayer(owner, "Owner"),
+    { characterId } = w.enterPlayer(guest, "Guest");
+  const as = (session: any, name: string, args: object) =>
+      w.harness.withReducerTx(session.auth, (ctx) =>
+        (worldModule as any)[name](ctx, args),
+      ),
+    operate = (act: (ctx: any) => void) =>
+      w.harness.withReducerTx(w.operatorAuth, act),
+    view = (name: string) =>
+      (worldModule as any)[name](w.harness.viewContext(guest.auth)) as any[];
+  as(guest, "claimStarterKit", {});
+  w.stepWorldTicks(2);
+  aboard(w, owner, guest, shipId, characterId);
+  const share = (allow: boolean, expectedRevision: bigint) =>
+    as(owner, "setShipInventoryGrant", {
+      ...{ shipId, granteeId: characterId, allow, expectedRevision },
+      durationSeconds: 600,
+      operationId: `friend-share-${allow}`,
+    });
+  const revision = () =>
+      db.inventoryState.characterId.find(characterId).revision,
+    canister = () => {
+      const item = [...db.inventoryItem.by_character.filter(characterId)].find(
+        (i: any) => i.definitionId === "resource-canister",
+      );
+      return [...db.inventoryContainer.iter()].find(
+        (c: any) => c.parentItemId === item.id,
+      );
+    };
+  let n = 0;
+  const pour = () =>
+    as(guest, "refuelShipFromCanister", {
+      ...{ containerId: canister().id, tankId: "", litres: 2 },
+      ...{ expectedRevision: revision(), operationId: `friend-pour-${n++}` },
+    });
+  const canId = canister().id;
+  operate((ctx) => {
+    saveFuel(
+      ctx.db,
+      shipId,
+      tanksOf(ctx.db, shipId).map((t) => ({ ...t, remainingL: 1 })),
+    );
+    const can = ctx.db.inventoryContainer.id.find(canId);
+    ctx.db.inventoryContainer.id.update({
+      ...can,
+      amountLitres: can.capacityLitres,
+      liquidType: "fuel",
+    });
+  });
+  const litres = () =>
+    tanksOf(db, shipId).reduce((sum, t) => sum + t.remainingL, 0);
+  const before = litres();
+  expect(pour).toThrow("You cannot refuel this ship");
+
+  share(true, 0n);
+  pour();
+  expect(litres()).toBeCloseTo(before + 2);
+  expect(() =>
+    as(guest, "fillCanisterFromShip", {
+      ...{ containerId: canister().id, expectedRevision: revision() },
+      operationId: "friend-draw",
+    }),
+  ).toThrow("Only the owner can take fuel out of this ship");
+
+  // Beside every storage of the ship: all of them open but the suit lockers.
+  const kinds = new Map<string, boolean>();
+  for (const root of [
+    ...db.inventoryContainerScope.by_instance_deck.filter([
+      shipId,
+      db.constructionLocation.characterId.find(characterId).deckId,
+    ]),
+  ].filter((r: any) => r.rootContainerId === r.containerId)) {
+    operate((ctx) =>
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(characterId),
+        ...{ localX: root.accessX, localY: root.accessY },
+      }),
+    );
+    const kind =
+      db.inventoryContainerSlotPolicy.containerId.find(root.containerId)
+        ?.fixtureKind ?? "box";
+    kinds.set(
+      kind,
+      view("ownReachableCargoContainers").some(
+        (c) => c.id === root.containerId,
+      ),
+    );
+    if (kind !== "suit-locker-open") continue;
+    expect(() =>
+      as(guest, "exchangeSuitLocker", {
+        operationId: `friend-suit-${n++}`,
+        sourceContainerId: root.containerId,
+        expectedSourceRevision: root.revision,
+        expectedCharacterRevision: revision(),
+      }),
+    ).toThrow("Only the owner of the ship can use this");
+  }
+  expect(kinds.get("suit-locker-open")).toBe(false);
+  kinds.delete("suit-locker-open");
+  expect([...kinds].filter(([, open]) => !open)).toEqual([]);
+  expect(kinds.size).toBeGreaterThan(2);
+
+  share(false, 1n);
+  expect(pour).toThrow("You cannot refuel this ship");
 });

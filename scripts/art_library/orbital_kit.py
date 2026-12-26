@@ -551,7 +551,8 @@ def export(part, folder):
             lo[i], hi[i] = max(-radius, lo[i]), min(radius, hi[i])
         source = dict(
             boundsMin=lo, boundsMax=[*hi[:2], min(hi[2], 37 / 16)],
-            triangles=40000 if part.name.endswith(".xxl") else 16000,  # the approved model of the plant room: two drums
+            # As drawn: ship_parts_unseen.py then takes about a third away. XXL has two drums, XL three rows of collars.
+            triangles={"reactor.xxl": 42000, "reactor.xl": 17000}.get(part.name, 16000),
         )
     if part.name == "medical.infusion":
         source = dict(

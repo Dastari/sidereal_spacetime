@@ -70,6 +70,8 @@ function graph() {
     attack = param();
     release = param();
     loop = false;
+    loopStart = 0;
+    loopEnd = 0;
     buffer?: AudioBuffer;
     onended?: () => void;
     outputs: NodeStub[] = [];
@@ -859,5 +861,157 @@ it("joins a timed pad movement at its server phase and finishes on the visual ed
     motion: { elapsed: 10, duration: 10 },
   });
   expect(starts.length).toBe(count);
+  sound.dispose();
+});
+
+it("uses the whole guarded storm bed, with no adjacent repeat of either thunder sprite", () => {
+  const { sound, starts, ctx } = graph();
+  const frame: SoundState = {
+    scene: "helm",
+    powered: false,
+    thrust: 0,
+    speed: 0,
+    cruise: false,
+  };
+  const url = (n: (typeof starts)[number]) =>
+    (n.buffer as unknown as { url?: string })?.url;
+  sound.update(frame);
+  expect(starts.some((n) => url(n)?.includes("storm-bed"))).toBe(false);
+  const storm = {
+    ...frame,
+    loops: [{ kind: "storm-bed", distance: 0, pan: 0, level: 0.25 }],
+  } as const;
+  sound.update(storm);
+  sound.update(storm);
+  const running = starts.filter((n) => url(n) === shipUrl("storm-bed"));
+  expect(running).toHaveLength(1);
+  expect(running[0].loopStart).toBeCloseTo(0.1);
+  expect(running[0].loopEnd).toBeCloseTo(24.1);
+  for (const cue of ["thunder-near", "thunder-far"] as const) {
+    let prior: number | undefined;
+    for (let i = 0; i < 6; i++) {
+      ctx.currentTime += 5;
+      sound.play(cue, 0.45);
+      const take = starts.at(-1)!;
+      expect(url(take)).toBe(shipUrl(cue));
+      expect(take.offset).not.toBe(prior);
+      prior = take.offset;
+      take.onended!();
+    }
+  }
+  sound.update(frame);
+  expect(running[0].stop).toHaveBeenCalledOnce();
+  sound.dispose();
+});
+
+const helm: SoundState = {
+  scene: "helm",
+  powered: true,
+  thrust: 0.4,
+  speed: 300,
+  cruise: false,
+};
+it("opens the approved furnace layers with distance and follows the beam through a silent pass", () => {
+  const { sound, starts } = graph();
+  const layers = () =>
+    starts.filter((n) =>
+      (n.buffer as unknown as { url?: string })?.url?.includes("/r009/"),
+    );
+  const approach = (near: number, sweep = 0, sort: "sun" | "pulsar" = "sun") =>
+    sound.update({ ...helm, star: { id: "a", sort, near, sweep } });
+  approach(0);
+  expect(layers()).toHaveLength(0);
+  approach(0.05);
+  expect(layers()).toHaveLength(3);
+  const [body, fire, flares] = layers();
+  expect(body.loopEnd).toBeCloseTo(36.1);
+  const level = (node: typeof body) =>
+    node.outputs[0].gain.setTargetAtTime.mock.lastCall![0];
+  expect(level(body)).toBeGreaterThan(level(fire));
+  expect(level(fire)).toBeGreaterThan(level(flares));
+  approach(1);
+  expect(level(flares)).toBeCloseTo(0.87 * 0.6, 3);
+  sound.update({
+    ...helm,
+    dialogue: true,
+    star: { id: "a", sort: "sun", near: 1, sweep: 0 },
+  });
+  expect(level(flares)).toBeCloseTo(0.87 * 0.2, 3);
+  expect(layers()).toHaveLength(3);
+  approach(1, 0.53, "pulsar");
+  const beam = layers().at(-1)!;
+  expect(level(beam)).toBeCloseTo(0.53 * 2.28 * 0.6, 3);
+  approach(1, 0, "pulsar");
+  expect(level(beam)).toBe(0);
+  expect(beam.stop).not.toHaveBeenCalled();
+  approach(1, 0.25, "pulsar");
+  expect(layers()).toHaveLength(4);
+  expect(level(beam)).toBeCloseTo(0.25 * 2.28 * 0.6, 3);
+  sound.update(helm);
+  expect(beam.stop).toHaveBeenCalledOnce();
+  sound.dispose();
+});
+
+it("restores the dry score and ambience on jumping out of a black hole", () => {
+  const { sound, nodes, buses } = graph();
+  const star = { id: "hole", sort: "black-hole" as const, near: 1, sweep: 0 };
+  const paths = [buses.music, buses.ambience].map((bus) =>
+    nodes.filter((n) => n.outputs.includes(bus)).slice(0, 2),
+  );
+  for (const [dry, wet] of paths) {
+    expect(dry.gain.value).toBe(1);
+    expect(wet.gain.value).toBe(0);
+  }
+  sound.update({ ...helm, star });
+  for (const [dry, wet] of paths) {
+    expect(dry.gain.setTargetAtTime.mock.lastCall![0]).toBeCloseTo(0.43);
+    expect(wet.gain.setTargetAtTime.mock.lastCall![0]).toBeCloseTo(0.245);
+  }
+  sound.update({ ...helm, star, jump: "travel" });
+  for (const [dry, wet] of paths) {
+    expect(dry.gain.setTargetAtTime.mock.lastCall![0]).toBe(1);
+    expect(wet.gain.setTargetAtTime.mock.lastCall![0]).toBe(0);
+  }
+  sound.dispose();
+});
+
+it("warms before the ring, sounds once per private visit and never replays an expired cold warning", async () => {
+  const { sound, starts, ctx } = graph();
+  const cue = shipUrl("radiation-warning");
+  const sources = (url: string) =>
+    starts.filter(
+      (n) => (n.buffer as unknown as { url?: string })?.url === url,
+    );
+  function crossing(harmMicros: bigint, inside: boolean, dose = 0) {
+    ctx.currentTime += 1;
+    sound.update({
+      ...helm,
+      radiation: { shipId: "ours", starId: "s", harmMicros, inside, dose },
+    });
+  }
+  files.cold.add(cue);
+  try {
+    crossing(1n, false);
+    expect(files.preload).toHaveBeenCalledWith(cue);
+    crossing(1n, true);
+    sound.update(helm);
+  } finally {
+    files.cold.delete(cue);
+  }
+  await Promise.resolve();
+  expect(sources(cue)).toHaveLength(0);
+  crossing(2n, false);
+  expect(sources(cue)).toHaveLength(0);
+  crossing(2n, true, 0.1);
+  expect(sources(cue)).toHaveLength(1);
+  expect(sources(shipUrl("radiation-ticks"))).toHaveLength(1);
+  expect(sources(shipUrl("radiation-shower"))).toHaveLength(0);
+  crossing(2n, true, 0.9);
+  expect(sources(shipUrl("radiation-shower"))).toHaveLength(1);
+  crossing(2n, false);
+  crossing(2n, true, 0.1);
+  expect(sources(cue)).toHaveLength(1);
+  crossing(3n, true);
+  expect(sources(cue)).toHaveLength(2);
   sound.dispose();
 });

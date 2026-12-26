@@ -75,6 +75,12 @@ import {
 } from "./developer-rows";
 import { goLive, mapBefore } from "./developer-draft-system";
 import { systemMapName } from "./system-map";
+import {
+  changeEconomy,
+  readEconomy,
+  takeEconomyBack,
+  type EconomyEffect,
+} from "./developer-economy";
 import { openShop, setStock, type ShopEffect } from "./developer-shops";
 import { VESSEL_BLUEPRINT_PREFIX } from "./developer-draft-vessel";
 import { takeLeftCharactersAlong } from "./developer-safety";
@@ -177,7 +183,8 @@ type Effect =
         | { installed: true; tank: "medium" | "large"; fuelL: number }
         | { installed: false };
     }
-  | ShopEffect;
+  | ShopEffect
+  | EconomyEffect;
 interface Work {
   readonly ctx: Context;
   readonly schema: SchemaTables;
@@ -1305,6 +1312,8 @@ function undo(w: Work, operationId: string): Effect {
       return openShop(w, effect.before);
     case "stock":
       return setStock(w, effect.before);
+    case "economy":
+      return takeEconomyBack(w, effect.moves);
   }
 }
 function copy(w: Work, change: DeveloperChange & { do: "copy" }): Effect {
@@ -1393,6 +1402,8 @@ function perform(w: Work, change: DeveloperChange): Effect {
       return openShop(w, change);
     case "stock":
       return setStock(w, change);
+    case "economy":
+      return changeEconomy(w, change.edits);
     case "undo":
       return undo(w, change.operationId);
   }
@@ -1435,6 +1446,7 @@ export function developerPlan(
   try {
     ctx.withTx((tx) => {
       requireDeveloper(tx, "developer.edit");
+      readEconomy(tx.db);
       const change = read(args.changeJson),
         w = workOf(tx, schema, "trial:" + tx.newUuidV4().toString(), true);
       try {
@@ -1547,6 +1559,7 @@ const KIND_OF: Readonly<Record<string, string>> = {
   charted: "system",
   shop: "station",
   stock: "station",
+  economy: "goods",
 };
 /** Designs that can be put into the world now. */
 export function developerDesigns(ctx: Context): string {

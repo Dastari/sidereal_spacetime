@@ -1,6 +1,6 @@
 import {
   FREE_FUEL_SHARE,
-  FUEL_CREDITS_PER_L,
+  fuelCreditsPerL,
   fuelOffers,
   spareFuelL,
 } from "@sidereal/content/ship-fuel";
@@ -26,7 +26,10 @@ export interface ShipFuelState {
   readonly capacityL: number;
   readonly hasTank: boolean;
   readonly tankDestroyed: boolean;
+  /** The owner, or a friend with the right to the cargo. */
   readonly canRefuel: boolean;
+  /** It is a friend: they fill it, and take nothing out. */
+  readonly crew?: boolean;
   /** First reachable fuel canister with fuel available to pour. */
   readonly canister?: ShipFuelCanister;
   /** Total fuel held across reachable fuel canisters. */
@@ -82,6 +85,9 @@ export function canisterView({
     tank: shipFuel && {
       roomL: shipTankNeedL(shipFuel),
       spareL: spareFuelL(shipFuel.capacityL, shipFuel.remainingL),
+      ...(!shipFuel.canRefuel
+        ? { refusal: "Not your ship" }
+        : shipFuel.crew && { keeps: "Only for the owner" }),
     },
   };
 }
@@ -222,7 +228,7 @@ function saleNotes(s: ShipFuelState): string[] {
   const free = `The first ${FREE_FUEL_SHARE * 100}% of a tank is free there.`;
   if (s.sale) return [free];
   return [
-    `Stations and depots sell fuel for ${FUEL_CREDITS_PER_L} credits a litre. ${free}`,
+    `Stations and depots sell fuel for ${fuelCreditsPerL()} credits a litre. ${free}`,
     ...(s.remainingL / s.capacityL < FREE_FUEL_SHARE
       ? [
           "If the ship cannot fly any more, a tow home is free: see Docking & rescue.",
@@ -233,7 +239,11 @@ function saleNotes(s: ShipFuelState): string[] {
 const noteLines = (ui: CanvasUI, s: ShipFuelState, width: number) =>
   saleNotes(s).flatMap((note) => ui.wrap(note, width, 13, "body"));
 const canBuy = (s: ShipFuelState) =>
-  s.canRefuel && s.hasTank && !s.tankDestroyed && s.capacityL > MIN_FUEL_L;
+  s.canRefuel &&
+  !s.crew &&
+  s.hasTank &&
+  !s.tankDestroyed &&
+  s.capacityL > MIN_FUEL_L;
 
 /** Fuel for credits, in the amounts a player can pay now. Returns the height it took. */
 export function drawFuelSale(
@@ -261,7 +271,7 @@ export function drawFuelSale(
     drawPlate(ui, { ...r, y, h });
     drawText(
       ui,
-      `${nameText(sale.stationName)} · ${FUEL_CREDITS_PER_L} credits a litre`,
+      `${nameText(sale.stationName)} · ${fuelCreditsPerL()} credits a litre`,
       r.x + 10,
       y + 8,
       { size: 15, width: textW },

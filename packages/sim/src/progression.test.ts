@@ -286,7 +286,10 @@ test("effects match their wording and stay inside every limit", () => {
     suitUse: 1,
     breathMs: 5000,
   });
-  expect(characterEffects(["light-touch"]).jetUse).toBeCloseTo(0.75);
+  expect(characterEffects(["light-touch"])).toMatchObject({
+    jetUse: 0.75,
+    jetPush: 1.1,
+  });
   expect(characterEffects(["cool-hands"]).gunHeat).toBeCloseTo(0.85);
   const max = Object.fromEntries(SKILL_IDS.map((s) => [s, 1e9]));
   const all = characterEffects(
@@ -298,6 +301,8 @@ test("effects match their wording and stay inside every limit", () => {
   expect(1 / all.craftTime).toBeCloseTo(1.1);
   expect(all.gunHeat).toBeGreaterThanOrEqual(0.65);
   expect(all.jetUse).toBeGreaterThanOrEqual(0.65);
+  expect(all.gunRange).toBeLessThanOrEqual(1.1);
+  expect(all.jetPush).toBeLessThanOrEqual(1.1);
   expect(all.medkitHealth).toBeLessThanOrEqual(0.5);
   expect(1 / all.oxygenUse).toBeLessThanOrEqual(2);
 });
@@ -328,6 +333,8 @@ test("two new players still beat a veteran", () => {
     rounds: magazine,
     /** Last Stand is left. */
     stands: extra > 0,
+    /** Until then no hit harms, after Last Stand. */
+    safe: 0,
     /** Moments, in ms, when the next shot, the running heal and the next medkit are due. */
     shot: random() * 300,
     healing: 0,
@@ -345,12 +352,13 @@ test("two new players still beat a veteran", () => {
     if (me.kits && me.hp <= CHARACTER_MAX_HEALTH - me.heal && now >= me.ready)
       return void (me.healing = now + medkit.useMs);
     if (now < me.shot) return;
-    if (random() < 0.5)
+    if (random() < 0.5 && now >= foe.safe)
       foe.hp -= mitigateCharacterDamage(gun.damage, foe.armour, piercing);
     if (foe.hp <= 0 && foe.stands) {
       foe.stands = false;
       foe.hp = ABILITY_RULES.lastStandHealth;
       foe.shot = Math.max(foe.shot, now + ABILITY_RULES.lastStandMs);
+      foe.safe = now + ABILITY_RULES.lastStandSafeMs;
     }
     me.shot = now + gun.cooldownMs;
     if (!--me.rounds) {
