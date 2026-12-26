@@ -44,7 +44,9 @@ export function openFloor(
     const off = along ? Math.min(x - x0, x1 - x) : Math.min(y - y0, y1 - y);
     let sum = off < LINE_OFF_WALL_M - 0.01 ? 1 + WALL : 1;
     for (const [tx, ty, w, d, c, s] of near) {
-      const [dx, dy] = [x - tx, y - ty];
+      const dx = x - tx,
+        dy = y - ty;
+      if (Math.abs(dx) + Math.abs(dy) > (w + d) * 1.5) continue;
       if (Math.abs(dx * c + dy * s) < w && Math.abs(dy * c - dx * s) < d) {
         sum += THING;
         break;
@@ -122,8 +124,9 @@ export function openFloor(
     for (const side of [-1, 1]) {
       const [a, b] = along ? [i, j + side] : [i + side, j];
       if (a < 0 || b < 0 || a >= n || b >= ys.length) continue;
-      const other = b * n + a,
-        [ax, ay, bx, by] = [xs[i]!, ys[j]!, xs[a]!, ys[b]!],
+      const other = b * n + a;
+      if (done[other * 2 + along]) continue;
+      const [ax, ay, bx, by] = [xs[i]!, ys[j]!, xs[a]!, ys[b]!],
         long = Math.abs(bx - ax) + Math.abs(by - ay),
         part = (k: number) =>
           cost(ax + (bx - ax) * k, ay + (by - ay) * k, along);
