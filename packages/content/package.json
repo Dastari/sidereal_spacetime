@@ -118,6 +118,7 @@
     "./appearance": "./src/appearance.ts",
     "./consumables": "./src/consumables.ts",
     "./progression": "./src/progression.ts",
+    "./skill-parts": "./src/skill-parts.ts",
     "./inventory": "./src/inventory.ts",
     "./item-tags": "./src/item-tags.ts",
     "./rack-kinds": "./src/rack-kinds.ts",
