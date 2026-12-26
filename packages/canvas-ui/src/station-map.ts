@@ -688,7 +688,8 @@ export function createStationMap(
         ownBerth: ownShip?.berth,
         owners,
       });
-      scene.bounds = knownBounds(shown) ?? scene.bounds;
+      const around = knownBounds(shown);
+      if (around) scene.bounds = [...around];
       scene.areas = scene.areas.map((area) => {
         const room = roomOf(area.id)!;
         return {
