@@ -91,6 +91,9 @@ export interface StationRoom {
   /** Printed on the door plate, for example 2-M1. */
   code: string;
   access: StationAccess;
+  /** On no public map, sign or way: people know of it only once they have found it. The plan itself is
+   * in the files of the game, so this keeps a room out of what the game says, not out of its files. */
+  secret?: boolean;
   storeys: number;
   /** Glass in the outer walls. Every other outer wall is plate. */
   outer?: StationOuterEdge[];

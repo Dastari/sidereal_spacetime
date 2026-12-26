@@ -8,7 +8,7 @@ import {
   STRIKE_RUN_S,
   strikeAt,
   strikeBranches,
-  strikeLight,
+  strikeGlow,
   strikeRun,
 } from "./ambience";
 import { spaceRegion } from "./space-background";
@@ -80,26 +80,66 @@ it("never cuts: a jump into the middle of an area takes seconds", () => {
   expect(last.effects.map((e) => e.name)).toEqual(Object.keys(LOOK.effects!));
 });
 
-it("shows lightning as often as asked and never three flashes in a second", () => {
-  const storm = { perMinute: 14 },
-    peaks: number[] = [];
-  const strikes = new Set<number>();
-  let before = 0,
-    rising = false;
-  for (let i = 0; i < 100 * 1200; i++) {
-    const s = strikeAt(storm, 1_000_000 + i / 100);
-    if (s) strikes.add(s.n);
-    const light = s ? strikeLight(s) : 0;
-    if (light > before) rising = true;
-    else if (light < before && rising) {
-      rising = false;
-      if (before > 0.1) peaks.push(i / 100);
-    }
-    before = light;
+it("strikes close by every 14 to 30 s with one far away between, and never three flashes in a second", () => {
+  const storm = { perMinute: 60 / 22 },
+    begun = new Map<number, { at: number; near: boolean; deep: boolean }>();
+  for (let i = 0; i < 20 * 3600; i++) {
+    const at = 1_000_000 + i / 20,
+      s = strikeAt(storm, at);
+    if (s && !begun.has(s.n))
+      begun.set(s.n, { at, near: s.near, deep: s.deep });
   }
-  expect(strikes.size / 20).toBeGreaterThan(11);
-  expect(strikes.size / 20).toBeLessThan(17);
-  expect(peaks.filter((t, i) => i > 1 && t - peaks[i - 2]! < 1)).toEqual([]);
+  const all = [...begun.values()],
+    close = all.filter((s) => s.near);
+  close.slice(1).forEach(({ at }, i) => {
+    expect(at - close[i]!.at).toBeGreaterThan(13.9);
+    expect(at - close[i]!.at).toBeLessThan(30.1);
+  });
+  all.slice(1).forEach((s, i) => {
+    expect(s.near).toBe(!all[i]!.near);
+    // Also at the fastest pace, which is less than four times as fast, two begin more than a second apart.
+    expect(s.at - all[i]!.at).toBeGreaterThan(5.9);
+  });
+  const deep = all.filter((s) => s.deep).length / (all.length - close.length);
+  expect(deep).toBeGreaterThan(0.4);
+  expect(deep).toBeLessThan(0.8);
+});
+it("the strikes do not change while a ship glides into a storm or out of it", () => {
+  const glide = createAmbienceGlide(),
+    storm = prepareAmbience(
+      spaceRegion({
+        ...newSystemMap("test"),
+        ambience: { look: "dark-field" },
+      }),
+    )({ x: 0, y: 0, height: 0 }),
+    clear = prepareAmbience(undefined)({ x: 0, y: 0, height: 0 }),
+    paces = new Set<number | undefined>();
+  for (let i = 0; i < 200; i++) {
+    const { perMinute, pace } = glide.update(
+      i < 100 ? storm : clear,
+      0.1,
+    ).storm;
+    if (perMinute > 0) paces.add(pace);
+  }
+  expect([...paces]).toEqual([60 / 22]);
+});
+it("its glow sinks for 4 to 6 seconds, softly, with flickers only for who wants them", () => {
+  for (const seed of [7, 4242, 999_983]) {
+    const s = (age: number) => ({ age, seed, lastsS: 5.2 });
+    expect(strikeGlow(s(1)).light).toBeGreaterThan(0.6);
+    expect(strikeGlow(s(4)).light).toBeGreaterThan(0.05);
+    expect(strikeGlow(s(5.2)).light).toBe(0);
+    let most = 0;
+    for (let age = 1, before = 0; age < 5.2; age += 0.02) {
+      const { flicker } = strikeGlow(s(age));
+      // Faint, and no jump that would be a flash.
+      expect(flicker - before).toBeLessThan(0.08);
+      most = Math.max(most, flicker);
+      before = flicker;
+      expect(strikeGlow(s(age), true).flicker).toBe(0);
+    }
+    expect(most).toBeGreaterThan(0.25);
+  }
 });
 
 it("the arms of a strike are the same for everybody and lie on its way", () => {

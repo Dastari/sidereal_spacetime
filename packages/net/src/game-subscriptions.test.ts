@@ -84,6 +84,7 @@ it("keeps the complete production actor baseline and conditional review view", (
     "ownJobs",
     "ownReactions",
     "ownStationAlarm",
+    "ownStationMaps",
     "ownDialogue",
     "ownScene",
     "ownQuests",

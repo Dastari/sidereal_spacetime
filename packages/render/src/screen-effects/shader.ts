@@ -152,7 +152,8 @@ void main(){
   if(cold>0.0){
     c=mix(c,c*vec3(0.80,0.95,1.14)+vec3(0.012,0.03,0.055)*r,cold*smoothstep(0.15,0.9,r));
     vec3 frost=mix(vec3(0.24,0.42,0.60),vec3(0.86,0.94,1.0),needles)*(0.62+0.24*ice);
-    c=mix(c,frost,ice*mix(0.38,0.92,max(needles,ice*ice*0.75)));
+    // A little cold is only a breath on the glass that the picture shows through.
+    c=mix(c,frost,ice*mix(0.38,0.92,max(needles,ice*ice*0.75))*smoothstep(0.0,0.45,cold));
   }
   if(shock>0.0){
     c*=1.0-0.16*shock*step(0.5,fract(vUV.y/pixel.y/4.0));

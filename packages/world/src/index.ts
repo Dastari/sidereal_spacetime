@@ -769,10 +769,16 @@ import * as researchTables from "./research-tables";
 import * as stationSight from "./station-sight";
 import * as stationSightTables from "./station-sight-tables";
 import * as stationAlarm from "./station-alarm";
+import * as stationMap from "./station-map";
 import {
-  ownShipRadiation as shipRadiationView,
-  stepStarRadiation,
-} from "./star-radiation";
+  characterStationMap,
+  ownStationMapProjection,
+} from "./station-map-tables";
+import * as hazards from "./ship-hazards";
+import {
+  shipLightning,
+  visibleShipLightningProjection,
+} from "./ship-hazard-tables";
 import {
   ownShipRadiationProjection,
   shipRadiation,
@@ -1148,6 +1154,7 @@ const db = schema(
     shipOrdnanceImpact,
     shieldSector,
     shipRadiation,
+    shipLightning,
     shieldImpact,
     shipDisruption,
     shipMountActivation,
@@ -1312,6 +1319,7 @@ const db = schema(
     stationNotice: stationSightTables.stationNotice,
     stationCameraFault: stationSightTables.stationCameraFault,
     stationAlarm: stationSightTables.stationAlarm,
+    characterStationMap,
     stationCameraWatch: stationSightTables.stationCameraWatch,
     ruleState: ruleTables.ruleState,
     personNote: ruleTables.personNote,
@@ -2504,7 +2512,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     compartmentPressure.stepShipAtmospheres(ctx);
     stepStruck(ctx);
     combatDamage.stepDamage(ctx);
-    stepStarRadiation(ctx, previous?.last);
+    hazards.stepShipHazards(ctx, previous?.last);
     stepItemEffects(ctx);
     substances.stepSubstances(ctx);
     // After this tick's damage: a dead character never finishes a medkit.
@@ -3985,7 +3993,12 @@ export const ownShipShields = db.view(
 export const ownShipRadiation = db.view(
   { name: "own_ship_radiation", public: true },
   t.array(ownShipRadiationProjection),
-  auth.gameView(shipRadiationView),
+  auth.gameView(hazards.ownShipRadiation),
+);
+export const visibleShipLightning = db.view(
+  { name: "visible_ship_lightning", public: true },
+  t.array(visibleShipLightningProjection),
+  auth.gameView(hazards.visibleShipLightning),
 );
 export const ownSimulationStats = db.view(
   { name: "own_simulation_stats", public: true },
@@ -5883,6 +5896,16 @@ export const ownStationAlarm = db.view(
   { name: "own_station_alarm", public: true },
   t.array(stationSightTables.stationAlarmProjection),
   auth.gameView(stationAlarm.ownStationAlarm),
+);
+// What the character who plays now knows of each station they have been on (#1808).
+export const ownStationMaps = db.view(
+  { name: "own_station_maps", public: true },
+  t.array(ownStationMapProjection),
+  auth.gameView(stationMap.ownStationMaps),
+);
+export const takeStationMap = db.reducer(
+  { fixtureId: t.string() },
+  auth.gameAction(alive(stationMap.takeStationMap), true),
 );
 // What a guard says to the player (#879).
 export const ownReactions = db.view(

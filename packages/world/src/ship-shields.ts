@@ -187,26 +187,6 @@ export function tickShipShields(
   return steady;
 }
 
-/** Takes this much from the whole field, the same on every side, and says how much is left. While it
- * goes on, nothing recharges. */
-export function drainShipShields(ctx: Context, shipId: string, hp: number) {
-  const now = ctx.timestamp.microsSinceUnixEpoch;
-  let left = 0;
-  for (const bank of shieldSectorsOf(ctx, shipId)) {
-    if (!bank.powered) continue;
-    // Also with nothing left: a ship at rest would not begin to recharge afterwards.
-    wakeShipPower(ctx.db, shipId);
-    const chargeHp = Math.max(0, bank.chargeHp - hp / SHIELD_SECTORS);
-    left += chargeHp;
-    ctx.db.shieldSector.key.update({
-      ...bank,
-      ...{ chargeHp, rechargePerS: 0, updatedMicros: now },
-      rechargeAtMicros: now + bank.delayMicros,
-    });
-  }
-  return left;
-}
-
 /**
  * A load on every square metre of the hull for `dtS` seconds: a storm, radiation. It only takes charge.
  * The generators go on against it, so a shield with more power than the load stands for ever. A side

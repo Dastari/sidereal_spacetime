@@ -13,7 +13,6 @@ import {
   shieldCharging,
   resolveShipStrike,
   mountDisabled,
-  drainShipShields,
   loadShipShields,
   ownShipShields,
   visibleShieldImpacts,
@@ -128,18 +127,6 @@ describe("server shield banks", () => {
     expect(front()).toMatchObject({ powered: true, chargeHp: 0 });
     step(0.05);
     expect(front().chargeHp).toBeCloseTo(0.25);
-  });
-  it("loses the same on every side to radiation, and recharges after the usual wait", () => {
-    const { ctx, step, front, charge } = rig();
-    charge();
-    expect(drainShipShields(ctx, "home", 200)).toBe(600);
-    expect(front().chargeHp).toBe(75);
-    expect(drainShipShields(ctx, "home", 5000)).toBe(0);
-    step(1);
-    expect(front().chargeHp).toBe(0);
-    step(1.05);
-    step(1);
-    expect(front().chargeHp).toBeGreaterThan(0);
   });
   it("stands under a storm that the generators can outdo, and falls to a stronger one", () => {
     // 40 HP/s over the eight sides of 118 m².
