@@ -1,9 +1,18 @@
 import { expect, it } from "vitest";
 import { stationWaysView, type StationWaysInput } from "./station-ways";
-import { stationWayTo } from "./station-map-service";
-import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { stationNextStep, stationWayTo } from "./station-map-service";
+import {
+  KEYSTONE_PAD_PLAN,
+  KEYSTONE_PLAN,
+} from "@sidereal/content/station-plan";
 import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
-import { stationStructure } from "@sidereal/sim/station-structure";
+import { canOccupyDeck } from "@sidereal/sim/construction-collision";
+import {
+  STATION_BODY_RADIUS_M,
+  stationDeckId,
+  stationStructure,
+} from "@sidereal/sim/station-structure";
+import { stationDeckFrame } from "@sidereal/sim/station-walk";
 import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
 
 const station = {
@@ -96,6 +105,55 @@ it("offers the lift at its landing and the panel in the cabin", () => {
   });
   expect(inside.lift!.stops.map(({ deck }) => deck).sort()).toEqual([1, 2, 3]);
   expect(inside.lift!.stops.every(({ name }) => name)).toBe(true);
+});
+
+it("leads into the middle of a lift, and says so to somebody in its doors", () => {
+  const door = lift.doors.get(2)!,
+    middle = [(x0 + x1) / 2, (y0 + y1) / 2] as const,
+    open = { lifts: [{ ...row, phase: "open", calls: 1 << 3 }] },
+    sill = [
+      door.a[0] + Math.sign(middle[0] - door.a[0]) * 0.1,
+      (door.a[1] + door.b[1]) / 2,
+    ] as const;
+  expect(at(2, ...sill, open).lift?.inDoors).toBe(true);
+  expect(at(2, ...middle, open).lift?.inDoors).toBeUndefined();
+  const step = stationNextStep(
+    { station, deck: 2, x: door.a[0] * 2 - middle[0], y: middle[1] },
+    "ring",
+  )!;
+  expect([step.x, step.y]).toEqual(middle);
+});
+
+it("keeps the way from the hangars through the mess free of tables", () => {
+  const pads = stationStructure(
+      KEYSTONE_PAD_PLAN.id,
+      KEYSTONE_PAD_PLAN.revision,
+    )!,
+    frame = stationDeckFrame(pads, "k", 2, {
+      doors: new Set(pads.plan.doors.map(({ id }) => id)),
+    })!,
+    way = stationWayTo(
+      {
+        station: { ...station, planRevision: KEYSTONE_PAD_PLAN.revision },
+        ...{ deck: 2, x: 77, y: 17 },
+      },
+      "general",
+    )!.legs.find(({ room }) => room === "mess")!;
+  for (const [i, b] of way.points.entries()) {
+    const a = way.points[i - 1];
+    for (let t = 0; a && t <= 1; t += 0.02)
+      expect(
+        canOccupyDeck(
+          frame,
+          {
+            shipId: "k",
+            deckId: stationDeckId("k", 2),
+            position: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
+          },
+          STATION_BODY_RADIUS_M,
+        ),
+      ).toBe(true);
+  }
 });
 
 it("tells only the person at the door that it is shut for them", () => {
