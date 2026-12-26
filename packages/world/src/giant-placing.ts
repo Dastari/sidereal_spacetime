@@ -59,8 +59,8 @@ export function setGiantAsteroid(
     kind = "set-giant-asteroid",
     request = archiveJson(args);
   if (priorOperation(db, ctx.sender, args.operationId, kind, request)) return;
-  const old: GiantRow | undefined =
-    db.giantAsteroid.id.find(args.id) ?? undefined;
+  const old = db.giantAsteroid.id.find(args.id),
+    wreck = db.giantAsteroidPlan.id.find(args.id)?.derelictId;
   // It neither comes nor goes round somebody, and it does not vanish before anybody's eyes.
   const free = ({
     systemId,
@@ -81,11 +81,7 @@ export function setGiantAsteroid(
   };
   if (old) {
     clearContents(ctx, old);
-    if (
-      old.derelictId &&
-      db.ship.id.find(old.derelictId) &&
-      !removeShip(ctx, old.derelictId)
-    )
+    if (wreck && db.ship.id.find(wreck) && !removeShip(ctx, wreck))
       throw new SenderError("Somebody is aboard the ship that lies there");
     free(old);
   }
@@ -93,7 +89,10 @@ export function setGiantAsteroid(
     const { operationId: _operation, ...plan } = args;
     if (!db.worldSystem.id.find(args.systemId))
       throw new SenderError("Unknown star system");
-    const row = giantAsRow(plan);
+    const row = giantAsRow({
+      ...plan,
+      version: ctx.timestamp.microsSinceUnixEpoch,
+    });
     free(row);
     for (const host of db.stationPlanHost.by_system.filter(args.systemId))
       if (
@@ -108,11 +107,19 @@ export function setGiantAsteroid(
           row.radius + other.radius + ROOM_M
       )
         throw new SenderError("Another giant asteroid is there");
-    if (old) db.giantAsteroid.id.update(row);
-    else db.giantAsteroid.insert(row);
-    db.giantAsteroid.id.update({ ...row, derelictId: layContents(ctx, row) });
-  } else if (old) db.giantAsteroid.id.delete(old.id);
-  else throw new SenderError("There is no such asteroid");
+    db.giantAsteroid.id.delete(row.id);
+    db.giantAsteroidPlan.id.delete(row.id);
+    const { id, systemId, x, y, radius, version } = row,
+      { shellJson, heartJson, walls, wallCells, contentsJson, backJson } = row;
+    db.giantAsteroid.insert({ id, systemId, x, y, radius, version });
+    db.giantAsteroidPlan.insert({
+      ...{ id, shellJson, heartJson, walls, wallCells, contentsJson, backJson },
+      derelictId: layContents(ctx, row),
+    });
+  } else if (old) {
+    db.giantAsteroid.id.delete(old.id);
+    db.giantAsteroidPlan.id.delete(old.id);
+  } else throw new SenderError("There is no such asteroid");
   bodiesChanged(db);
   db.shipOperatorOperation.insert({
     operationId: args.operationId,

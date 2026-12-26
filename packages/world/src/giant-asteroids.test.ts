@@ -1,10 +1,5 @@
 import { expect, test } from "vitest";
-import {
-  giantWalls,
-  inHeart,
-  type GiantHeart,
-  type GiantShell,
-} from "@sidereal/sim/giant-asteroid";
+import { giantWalls, inHeart } from "@sidereal/sim/giant-asteroid";
 import { unpackCells } from "@sidereal/sim/rock-pieces";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import {
@@ -14,32 +9,15 @@ import {
 } from "./asteroid-fields";
 import { nearbyGiants, sightPastGiants } from "./giant-asteroids";
 import { stepGiants } from "./giant-contents";
+import { TEST_HEART, TEST_SHELL } from "./giant-test-plan";
 import * as worldModule from "./index";
 import { miner } from "./mining-test-field";
 import { STANDS } from "./rock-pieces";
 
-/** Not one of the game: a lump with a straight way from the south into one round hall. */
-const SHELL: GiantShell = {
-    ...{ seed: 7, stone: "none", dents: [] },
-    body: [{ x: 0, y: 0, r: 180, tall: 0.6 }],
-    mouth: [
-      { x: 0, y: -190, r: 40, up: 90, down: 20 },
-      { x: 0, y: -110, r: 30, up: 24, down: 18 },
-    ],
-  },
-  HEART: GiantHeart = {
-    ...{ cut: 6, seams: [] },
-    hollows: [
-      [
-        { x: 0, y: -60, r: 28, up: 24, down: 18 },
-        { x: 0, y: 30, r: 70, up: 40, down: 22 },
-      ],
-    ],
-  },
-  ROCK = { x: 40, y: 40, radius: 6, seed: 3 };
+const ROCK = { x: 40, y: 40, radius: 6, seed: 3 };
 
 test("walls stand where the plan has none, and the hollow begins behind the mouth", () => {
-  const { n, radius, solid } = giantWalls(SHELL, HEART),
+  const { n, radius, solid } = giantWalls(TEST_SHELL, TEST_HEART),
     /** Beside the grid there is open space. */
     there = (x: number, y: number) => {
       const [i, j] = [x, y].map((v) =>
@@ -48,7 +26,7 @@ test("walls stand where the plan has none, and the hollow begins behind the mout
       return i < 0 || j < 0 || i >= n || j >= n ? 0 : solid[j * n + i];
     };
   // Nowhere narrower than on the plan.
-  for (const { x, y, r } of [...SHELL.mouth, ...HEART.hollows[0]!])
+  for (const { x, y, r } of [...TEST_SHELL.mouth, ...TEST_HEART.hollows[0]!])
     for (let a = 0; a < 6.3; a += 0.3)
       for (const far of [0, 0.5, 0.93])
         expect(
@@ -56,11 +34,11 @@ test("walls stand where the plan has none, and the hollow begins behind the mout
         ).toBe(0);
   expect(there(0, 140)).toBe(1);
   expect(there(-110, -40)).toBe(1);
-  expect(inHeart(SHELL, HEART, { x: 0, y: 30 })).toBe(true);
-  expect(inHeart(SHELL, HEART, { x: 0, y: -150 })).toBe(false);
-  expect(inHeart(SHELL, HEART, { x: 0, y: 160 })).toBe(false);
+  expect(inHeart(TEST_SHELL, TEST_HEART, { x: 0, y: 30 })).toBe(true);
+  expect(inHeart(TEST_SHELL, TEST_HEART, { x: 0, y: -150 })).toBe(false);
+  expect(inHeart(TEST_SHELL, TEST_HEART, { x: 0, y: 160 })).toBe(false);
   // Without its heart it is a rock with a bay, which says nothing of the ways.
-  const bay = giantWalls(SHELL);
+  const bay = giantWalls(TEST_SHELL);
   expect(bay.solid[Math.floor(n / 2) * n + Math.floor(n / 2)]).toBe(1);
 });
 
@@ -70,8 +48,8 @@ function giant() {
     place = { x: m.rock.x + 6_000, y: m.rock.y },
     args = {
       ...{ operationId: "place-giant-1", id: "test-lump", systemId, ...place },
-      shellJson: JSON.stringify(SHELL),
-      heartJson: JSON.stringify(HEART),
+      shellJson: JSON.stringify(TEST_SHELL),
+      heartJson: JSON.stringify(TEST_HEART),
       contentsJson: JSON.stringify({
         rocks: [{ ...ROCK, ores: [{ materialId: "iron-ore", units: 120 }] }],
         derelict: {
@@ -105,12 +83,12 @@ function giant() {
 test("its walls stop ships and shots, and the way in is open", () => {
   const { db, systemId, set, at } = giant();
   set();
-  const [giants] = [[...db.giantAsteroid.iter()]],
+  const [giants] = [[...db.giantAsteroidPlan.iter()]],
     n = giants[0]!.wallCells;
   expect(giants).toHaveLength(1);
   expect(
     unpackCells(giants[0]!.walls, { n, solid: new Uint8Array(n * n).fill(1) }),
-  ).toEqual(giantWalls(SHELL, HEART).solid);
+  ).toEqual(giantWalls(TEST_SHELL, TEST_HEART).solid);
   const shot = (from: [number, number], to: [number, number]) =>
       fieldRocksForShot(db, systemId, at(...from), at(...to)),
     mover = (from: [number, number], to: [number, number]) =>
@@ -127,7 +105,7 @@ test("its walls stop ships and shots, and the way in is open", () => {
 test("what is inside is told only to those who are inside or look in", () => {
   const { db, systemId, set, at, put, shipId, ...m } = giant();
   set();
-  const [row] = [...db.giantAsteroid.iter()],
+  const [row] = [...db.giantAsteroidPlan.iter()],
     wreck = row!.derelictId,
     told = () => {
       const view = m.view();
@@ -151,7 +129,7 @@ test("what is inside is told only to those who are inside or look in", () => {
   // Before the entrance one looks in.
   put(0, -260);
   now = told();
-  expect(now.giants[0]!.heartJson).toBe(JSON.stringify(HEART));
+  expect(now.giants[0]!.heartJson).toBe(JSON.stringify(TEST_HEART));
   expect(now.ships).toContain(wreck);
   expect(now.rocks).toHaveLength(1);
   put(0, 20);
@@ -209,13 +187,14 @@ test("an operator puts it there only where there is room, and takes it away with
   expect(() => set()).toThrow("is there");
   put(0, 3_000);
   set();
-  const wreck = [...db.giantAsteroid.iter()][0]!.derelictId;
+  const wreck = [...db.giantAsteroidPlan.iter()][0]!.derelictId;
   put(0, 20);
   const gone = { operationId: "remove-giant-1", shellJson: "", heartJson: "" };
   expect(() => set(gone)).toThrow(shipId);
   put(0, 3_000);
   set(gone);
   expect([...db.giantAsteroid.iter()]).toEqual([]);
+  expect([...db.giantAsteroidPlan.iter()]).toEqual([]);
   expect([...db.asteroidRockPiece.iter()]).toEqual([]);
   expect(db.ship.id.find(wreck)).toBeFalsy();
 });

@@ -18,6 +18,7 @@ import { packCells, unpackCells } from "@sidereal/sim/rock-pieces";
 import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
 import type { RockForm } from "./rock-pieces";
 
+/** Where each one is. Asked for every ship at every step, so it holds nothing more. */
 export const giantAsteroid = table(
   {
     name: "giant_asteroid",
@@ -32,6 +33,15 @@ export const giantAsteroid = table(
     y: t.f64(),
     /** Of a circle round all of it. */
     radius: t.f64(),
+    /** Another one with each plan. */
+    version: t.u64(),
+  },
+);
+/** The rest of it, read once for each version. */
+export const giantAsteroidPlan = table(
+  { name: "giant_asteroid_plan" },
+  {
+    id: t.string().primaryKey(),
     /** `GiantShell`: what everybody may see. */
     shellJson: t.string(),
     /** `GiantHeart`: secret. */
@@ -47,12 +57,16 @@ export const giantAsteroid = table(
     backJson: t.string(),
   },
 );
-export interface GiantRow {
+interface GiantPlace {
   id: string;
   systemId: string;
   x: number;
   y: number;
   radius: number;
+  version: bigint;
+}
+export interface GiantPlanRow {
+  id: string;
   shellJson: string;
   heartJson: string;
   walls: string;
@@ -61,10 +75,14 @@ export interface GiantRow {
   derelictId: string;
   backJson: string;
 }
+export type GiantRow = GiantPlace & GiantPlanRow;
 export interface GiantReadDb {
   giantAsteroid?: {
-    id: { find(id: string): GiantRow | null | undefined };
-    by_system: { filter(systemId: string): Iterable<GiantRow> };
+    id: { find(id: string): GiantPlace | null | undefined };
+    by_system: { filter(systemId: string): Iterable<GiantPlace> };
+  };
+  giantAsteroidPlan?: {
+    id: { find(id: string): GiantPlanRow | null | undefined };
   };
 }
 type Spot = { x: number; y: number };
@@ -73,6 +91,7 @@ const PREFIX = "giant:";
 export const isGiantId = (rockId: string) => rockId.startsWith(PREFIX);
 
 export interface Giant {
+  /** As it was placed: `derelictId` and `backJson` have to be read from the table. */
   row: GiantRow;
   shell: GiantShell;
   heart: GiantHeart;
@@ -82,18 +101,19 @@ export interface Giant {
   form: RockForm;
 }
 const known = new Map<string, Giant>();
-function giantOf(row: GiantRow): Giant {
-  const old = known.get(row.id);
+function giantOf(db: GiantReadDb, place: GiantPlace): Giant {
+  const old = known.get(place.id);
   if (
     old &&
-    old.row.walls === row.walls &&
-    old.row.heartJson === row.heartJson &&
-    old.row.shellJson === row.shellJson &&
-    old.row.x === row.x &&
-    old.row.y === row.y &&
-    old.row.systemId === row.systemId
+    (["version", "systemId", "x", "y", "radius"] as const).every(
+      (key) => old.row[key] === place[key],
+    )
   )
-    return Object.assign(old, { row });
+    return old;
+  const row: GiantRow = {
+    ...db.giantAsteroidPlan!.id.find(place.id)!,
+    ...place,
+  };
   const { id, x, y, radius, wallCells: n } = row,
     shell = JSON.parse(row.shellJson) as GiantShell,
     grid = { n, solid: new Uint8Array(n * n).fill(1) },
@@ -117,12 +137,14 @@ function giantOf(row: GiantRow): Giant {
   return giant;
 }
 export const giantsIn = (db: GiantReadDb, systemId: string): Giant[] =>
-  [...(db.giantAsteroid?.by_system.filter(systemId) ?? [])].map(giantOf);
+  [...(db.giantAsteroid?.by_system.filter(systemId) ?? [])].map((place) =>
+    giantOf(db, place),
+  );
 /** By the id that its rock has. */
 export function giantById(db: GiantReadDb, rockId: string) {
   const row =
     isGiantId(rockId) && db.giantAsteroid?.id.find(rockId.slice(PREFIX.length));
-  return row ? giantOf(row) : undefined;
+  return row ? giantOf(db, row) : undefined;
 }
 
 /** Those that something `pad` wide on each side comes near to on a straight way. */
@@ -192,6 +214,23 @@ export function sightPastGiants(
     });
 }
 
+/** Where a ship is for area passes (`ship-area.ts`), which know nothing of walls. "inside": no pass may show
+ * it. "near": its crew may look in, so it asks for itself. A ship that was near stays so a little farther. */
+export function placeAtGiants(
+  db: GiantReadDb,
+  systemId: string,
+  at: Spot,
+  wasNear: boolean,
+): "inside" | "near" | undefined {
+  let place: "near" | undefined;
+  for (const giant of giantsIn(db, systemId)) {
+    if (isInside(giant, at)) return "inside";
+    if (within(giant, at, SPACE_DISCOVERY_RADIUS_METERS + (wasNear ? 150 : 50)))
+      place = "near";
+  }
+  return place;
+}
+
 // ------------------------------------------------------------------- views
 
 export const nearbyGiantProjection = t.row("NearbyGiantAsteroid", {
@@ -229,6 +268,7 @@ export function giantAsRow(args: {
   shellJson: string;
   heartJson: string;
   contentsJson: string;
+  version: bigint;
 }): GiantRow {
   let shell: GiantShell, heart: GiantHeart;
   try {

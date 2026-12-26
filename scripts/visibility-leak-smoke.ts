@@ -95,6 +95,7 @@ const PRIVATE_TABLES = [
   "ship_world_motion",
   "station_camera_watch",
   "giant_asteroid",
+  "giant_asteroid_plan",
   "asteroid_rock_piece",
   "station_screen_pick",
   "station_screen_watch",

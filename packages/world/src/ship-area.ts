@@ -11,6 +11,7 @@ import type world from "./index";
 import type * as tables from "./area-pass-tables";
 import { transactionMicros } from "./access-marks";
 import { allShipMotions, shipsBelow, type ShipMotionRow } from "./ship-motion";
+import { placeAtGiants } from "./giant-asteroids";
 import { STEP_MICROS } from "./world-clock";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
@@ -32,7 +33,8 @@ export const AREA_CELL_M = 200;
 export const areaCellOf = (point: { x: number; y: number }): SpatialCell =>
   spatialCell(point, AREA_CELL_M);
 
-/** In supercruise a ship is in another cell at every step, and its crew looks for itself as before. */
+/** In supercruise a ship is in another cell at every step, and its crew looks for itself as before. So does
+ * the crew of a ship beside a giant asteroid, for passes know nothing of its walls. */
 const IN_FIELD = 18446744073709551615n;
 /** After supercruise two seconds without passes, so that they do not come and go with it. */
 const NO_PASS_TICKS = 2_000_000n / STEP_MICROS;
@@ -81,10 +83,16 @@ function write(
   below: boolean,
   inField: boolean,
 ) {
-  const { shipId, systemId } = row;
+  const { shipId, systemId } = row,
+    giant = placeAtGiants(
+      db as object,
+      systemId,
+      row,
+      old?.noPassUntilTick === IN_FIELD,
+    );
   let cell: SpatialCell | undefined;
   try {
-    cell = below ? undefined : areaCellOf(row);
+    cell = below || giant === "inside" ? undefined : areaCellOf(row);
   } catch {
     // No valid point: nobody sees such a ship.
   }
@@ -97,7 +105,7 @@ function write(
     systemId,
     cellX: BigInt(cell.cellX),
     cellY: BigInt(cell.cellY),
-    noPassUntilTick: noPassUntil(old, inField),
+    noPassUntilTick: noPassUntil(old, inField || giant === "near"),
     since: old && !jumped(old, systemId, cell) ? old.since : nextSince(old),
   };
   if (!old) db.shipArea!.insert(next);

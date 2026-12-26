@@ -38,7 +38,11 @@ import {
   rockLookout,
   shipRockAhead,
 } from "./rock-ahead";
-import { giantAsteroid, nearbyGiantProjection } from "./giant-asteroids";
+import {
+  giantAsteroid,
+  giantAsteroidPlan,
+  nearbyGiantProjection,
+} from "./giant-asteroids";
 import { stepGiants } from "./giant-contents";
 import { nearbyGiantsView, setGiantAsteroid } from "./giant-placing";
 import * as freighters from "./freighters";
@@ -1111,6 +1115,7 @@ const db = schema(
     shipAutopilot,
     shipRockAhead,
     giantAsteroid,
+    giantAsteroidPlan,
     pirateBase,
     pirateShip,
     freighterSwitch,

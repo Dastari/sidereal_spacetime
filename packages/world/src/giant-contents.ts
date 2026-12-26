@@ -142,7 +142,10 @@ export function layContents(ctx: Context, row: GiantRow) {
   return shipId;
 }
 /** Takes its rocks away again, with all pieces of them. */
-export function clearContents({ db }: Context, row: GiantRow) {
+export function clearContents(
+  { db }: Context,
+  row: Pick<GiantRow, "id" | "systemId">,
+) {
   for (const { id } of [
     ...db.asteroidRockPiece.by_field.filter([row.systemId, "in:" + row.id]),
   ])
@@ -159,8 +162,9 @@ export function stepGiants(ctx: Context, systemId: string) {
   looked.set(systemId, now);
   for (const giant of giantsIn(db, systemId)) {
     const { row } = giant,
-      contents = readContents(row.contentsJson),
-      back = JSON.parse(row.backJson || "{}") as Record<string, string>;
+      plan = db.giantAsteroidPlan.id.find(row.id)!,
+      contents = readContents(plan.contentsJson),
+      back = JSON.parse(plan.backJson || "{}") as Record<string, string>;
     let changed = false,
       busy: boolean | undefined;
     contents.rocks.forEach((_, i) => {
@@ -175,7 +179,7 @@ export function stepGiants(ctx: Context, systemId: string) {
       if (BigInt(due) > now) return;
       busy ??=
         [...shipMotionsIn<ShipMotionRow>(db, systemId)].some(
-          (ship) => ship.shipId !== row.derelictId && isInside(giant, ship),
+          (ship) => ship.shipId !== plan.derelictId && isInside(giant, ship),
         ) ||
         [...db.evaBody.iter()].some(
           (body) => body.systemId === systemId && isInside(giant, body),
@@ -186,6 +190,9 @@ export function stepGiants(ctx: Context, systemId: string) {
       changed = true;
     });
     if (changed)
-      db.giantAsteroid.id.update({ ...row, backJson: JSON.stringify(back) });
+      db.giantAsteroidPlan.id.update({
+        ...plan,
+        backJson: JSON.stringify(back),
+      });
   }
 }

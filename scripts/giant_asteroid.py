@@ -58,7 +58,7 @@ def main(argv=None):
     # Behind '--', because x and y can be negative.
     run = lambda *rest: cli(['call', '--server', args.server, '--yes', '--no-config', '--', args.database,
                              'operator_set_giant_asteroid', *map(json.dumps, rest)])
-    old = next((g for g in read('SELECT id, system_id, x, y, derelict_id FROM giant_asteroid') if g['id'] == plan['id']), None)
+    old = next((g for g in read('SELECT id, system_id, x, y FROM giant_asteroid') if g['id'] == plan['id']), None)
     print(f"Now: at {old['x']:.0f}, {old['y']:.0f}" if old else 'Now: not placed')
     if args.action == 'undo':
         if not old:
@@ -73,7 +73,8 @@ def main(argv=None):
         raise SystemExit(f"There is no station {near['station']}")
     x, y, radius = host['x'] + near['x'], host['y'] + near['y'], reach(plan['shell'])
     print(f"Place: {x:.0f}, {y:.0f}, about {radius:.0f} m all round, {math.hypot(near['x'], near['y']) / 1000:.1f} km from {near['station']}")
-    keep = sorted(surroundings(read, host['system_id'], old and old['derelict_id']), key=lambda k: math.dist((x, y), k[1:3]))
+    wreck = next((g['derelict_id'] for g in read('SELECT id, derelict_id FROM giant_asteroid_plan') if g['id'] == plan['id']), None)
+    keep = sorted(surroundings(read, host['system_id'], wreck), key=lambda k: math.dist((x, y), k[1:3]))
     for name, px, py, _ in keep[:6]:
         print(f'  {math.dist((x, y), (px, py)):7.0f} m from its middle to {name}')
     close = [name for name, px, py, need in keep if math.dist((x, y), (px, py)) < radius + need]

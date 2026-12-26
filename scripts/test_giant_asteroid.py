@@ -16,6 +16,7 @@ class GiantAsteroid(unittest.TestCase):
     def run_tool(self, *argv, giants=(), ships=()):
         calls, tables = [], {
             'giant_asteroid': list(giants),
+            'giant_asteroid_plan': list(giants),
             'station_plan_host': [{'station_id': 'port', 'system_id': 's', 'x': 1000.0, 'y': 50.0}],
             'ship_world_motion': [{'ship_id': i, 'system_id': 's', 'x': x, 'y': y} for i, x, y in ships],
         }
