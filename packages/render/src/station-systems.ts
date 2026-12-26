@@ -1,3 +1,4 @@
+import { createMixer } from "./sound-engine";
 import type { StationLayout } from "@sidereal/content/station-layout";
 import {
   createConveyorLane,
@@ -86,13 +87,14 @@ export function terminalSimulation(plan: StationLayout) {
  * travel. Muting or closing the studio releases this context and its nodes. */
 export function terminalAudio() {
   const context = new AudioContext();
+  const { buses } = createMixer(context);
   const tone = (frequency: number, type: OscillatorType) => {
     const oscillator = context.createOscillator(),
       level = context.createGain();
     oscillator.type = type;
     oscillator.frequency.value = frequency;
     level.gain.value = 0;
-    oscillator.connect(level).connect(context.destination);
+    oscillator.connect(level).connect(buses.effects);
     oscillator.start();
     return level.gain;
   };

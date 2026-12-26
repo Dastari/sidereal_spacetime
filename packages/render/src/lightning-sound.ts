@@ -1,6 +1,7 @@
+import { voiceLimit, layout, type SoundOutput } from "./sound-engine";
 import { sampleBank } from "./sample-bank";
 
-export type SoundOutput = "automatic" | "headphones" | "speakers" | "surround";
+export { layout, type SoundOutput } from "./sound-engine";
 export interface ThunderPart {
   key: "crack" | "fork" | "rip" | "body" | "swell";
   hull?: { level: number; cutoff: number };
@@ -35,11 +36,6 @@ export const lightningUrl = (k: Key) =>
     : `/audio/lightning/${low(k) ? "r002" : "r001"}/${k}.opus`;
 const TAU = 2 * Math.PI;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-export function layout(mode: SoundOutput, max: number) {
-  if (mode === "headphones") return "headphones";
-  if (mode === "speakers" || !(max >= 6)) return "speakers";
-  return max >= 8 ? 8 : 6;
-}
 // Web Audio order L R C LFE SL SR (5.1), L R C LFE BL BR SL SR (7.1).
 export function speakerLevels(angle: number, count: 6 | 8) {
   const positions =
@@ -73,7 +69,7 @@ export function createLightning(
     last = new Map<Key, number>();
   let mode: ReturnType<typeof layout> = "speakers",
     merger: ChannelMergerNode | undefined;
-  const feeds: DynamicsCompressorNode[] = [];
+  let bedMerger: ChannelMergerNode | undefined;
   let settings: Settings = {
     output: "automatic",
     master: 1,
@@ -102,14 +98,7 @@ export function createLightning(
   let queue: (ThunderPart & { at: number; alpha: number; strike: Strike })[] =
     [];
   const gain = (key: Key, level: number) => {
-    const mix =
-      typeof mode === "number"
-        ? settings.master *
-          (key === "bed" ? settings.ambience : settings.effects)
-        : 1;
-    return (
-      level * mix * (frame?.busy || ctx.currentTime < duckUntil ? 0.14 : 1)
-    );
+    return level * (frame?.busy || ctx.currentTime < duckUntil ? 0.14 : 1);
   };
   function fadeBefore(id: number) {
     for (const v of live) {
@@ -126,8 +115,8 @@ export function createLightning(
     warm = next = 0;
   }
   function disconnect() {
-    for (const channel of feeds) channel.disconnect();
-    feeds.length = 0;
+    bedMerger?.disconnect();
+    bedMerger = undefined;
     merger?.disconnect();
     merger = undefined;
   }
@@ -142,23 +131,11 @@ export function createLightning(
       disconnect();
       try {
         if (typeof output === "number") {
-          if (ctx.destination.channelCount !== output)
-            ctx.destination.channelCount = output;
-          if (ctx.destination.channelCount !== output)
-            throw new Error("channel count");
           merger = ctx.createChannelMerger(output);
-          for (let i = 0; i < output; i++) {
-            const limiter = ctx.createDynamicsCompressor();
-            limiter.channelCount = 1;
-            limiter.channelCountMode = "explicit";
-            limiter.threshold.value = -9;
-            limiter.ratio.value = 14;
-            limiter.knee.value = 4;
-            limiter.connect(merger, 0, i);
-            feeds.push(limiter);
-          }
-          merger.connect(ctx.destination);
-        } else if (typeof mode === "number") ctx.destination.channelCount = 2;
+          bedMerger = ctx.createChannelMerger(output);
+          merger.connect(effects);
+          bedMerger.connect(ambience);
+        }
       } catch {
         disconnect();
         output = "speakers";
@@ -176,7 +153,8 @@ export function createLightning(
     const buffer = bank.get(lightningUrl(key));
     if (!buffer) return false;
     const bed = key === "bed";
-    if (live.size >= (part.echo ? 24 : 36)) return true;
+    if (live.size >= (part.echo ? voiceLimit.echo : voiceLimit.thunder))
+      return true;
     const skip = Math.max(0, -part.delay) * part.rate;
     const length =
       key === "rip" ? Math.min(1.21, buffer.duration / 5) : buffer.duration / 5;
@@ -224,8 +202,7 @@ export function createLightning(
     const out = bed ? ambience : effects;
     let position: (a: number) => void;
     if (typeof mode === "number" && merger) {
-      // A stereo dynamics compressor would fold these channels back to two.
-      // Reserve headroom and limit each feed before the discrete merger.
+      // Keep the centre and LFE discrete through the shared master.
       const count = mode;
       const weights = Array.from({ length: count }, (_, i) => {
         if (i === 3 && !low(key)) return;
@@ -241,7 +218,7 @@ export function createLightning(
           nodes.push(sub);
           g.gain.value = 0.25;
         } else volume.connect(g);
-        g.connect(feeds[i]);
+        g.connect(bed ? bedMerger! : merger!, 0, i);
         return g;
       });
       position = (a) =>
