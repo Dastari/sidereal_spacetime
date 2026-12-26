@@ -8,7 +8,11 @@ import {
   roomOverhead,
   walkwayAt,
 } from "./overhead-place";
-import { editStation, readStationCommands } from "./station-draft";
+import {
+  editStation,
+  readStationCommands,
+  stationComparison,
+} from "./station-draft";
 import type { StationCommand } from "./station-draft";
 import { standingInRoom } from "./station-dress";
 
@@ -121,4 +125,31 @@ test("nothing hangs in the bay of a landing pad or in the hangar below", () => {
   expect(texts({})).toEqual([]);
   for (const pad of [{ room: ROOM }, { hangar: ROOM }])
     expect(texts(pad).join()).toMatch("landing pad");
+});
+
+test("the list of changes says what is new, and calls only a missing thing removed", () => {
+  const [ring, ...rest] = KEYSTONE_PLAN.gantries!,
+    [bridge, ...cranes] = KEYSTONE_PLAN.cranes!,
+    changes = (before: typeof KEYSTONE_PLAN, after: typeof KEYSTONE_PLAN) =>
+      stationComparison(before, after).changes.map(
+        ({ label, before, after }) => [label, before, after],
+      ),
+    less = { ...KEYSTONE_PLAN, gantries: rest, cranes },
+    ringWords = expect.stringMatching(/^\d+ m², 3 m up$/);
+  expect(bridge!.kind).toBe("bridge");
+  expect(changes(less, KEYSTONE_PLAN)).toEqual([
+    ["Adds a gantry in Factory floor", undefined, ringWords],
+    ["Adds a crane in Factory floor", undefined, "Bridge crane"],
+  ]);
+  expect(changes(KEYSTONE_PLAN, less)).toEqual([
+    ["Removes a gantry in Factory floor", ringWords, undefined],
+    ["Removes a crane in Factory floor", "Bridge crane", undefined],
+  ]);
+  const longer = {
+    ...KEYSTONE_PLAN,
+    gantries: [{ ...ring!, floors: ring!.floors.slice(1) }, ...rest],
+  };
+  expect(changes(longer, KEYSTONE_PLAN)).toEqual([
+    ["Changes a gantry in Factory floor", ringWords, ringWords],
+  ]);
 });
