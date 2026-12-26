@@ -47,3 +47,21 @@ export const stationCameras = (
   // An older plan that no longer ships loads as the one that does, and so do its cameras.
   return (fallback ?? planRevision) <= entry.planRevision ? entry.cameras : [];
 };
+/** What a picture is called: the place, and which of its cameras when there are several. */
+export function cameraNames(
+  rooms: readonly { id: string; name: string }[],
+  cameras: readonly Pick<StationCamera, "id" | "room">[],
+): ReadonlyMap<string, string> {
+  return new Map(
+    cameras.map(({ id, room }) => {
+      const name = rooms.find((r) => r.id === room)?.name ?? "",
+        all = cameras.filter((c) => c.room === room);
+      return [
+        id,
+        all.length > 1
+          ? `${name} ${all.findIndex((c) => c.id === id) + 1}`
+          : name,
+      ];
+    }),
+  );
+}

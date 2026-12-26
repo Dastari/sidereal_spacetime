@@ -465,6 +465,23 @@ export function developerLook(
           ...{ radius: r.radius, seed: r.seed },
         }),
       ),
+      // The machines of the vessel that is looked at, on every deck.
+      lines: args.vesselId
+        ? [...db.factoryLine.by_instance.filter(args.vesselId)].flatMap(
+            ({ createdMicros: _, ...line }) => {
+              const run = db.factoryRun.lineId.find(line.id);
+              return run
+                ? [
+                    {
+                      ...line,
+                      ...{ stateJson: run.stateJson, stockJson: run.stockJson },
+                      savedMicros: String(run.savedMicros),
+                    },
+                  ]
+                : [];
+            },
+          )
+        : [],
     }),
   });
 }

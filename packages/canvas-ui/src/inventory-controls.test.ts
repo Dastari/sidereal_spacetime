@@ -7,7 +7,7 @@ import {
   drawSearchField,
 } from "./inventory-controls";
 import { CanvasUI, palette } from "./toolkit";
-import { SLOT_REJECT } from "./slot-grid";
+import { slotTone } from "./slot-grid";
 
 function fixture() {
   const ctx = new Proxy(
@@ -102,7 +102,7 @@ test.each([false, true])(
       !valid,
     );
     expect(dash).toHaveBeenLastCalledWith([]);
-    expect(ui.ctx.strokeStyle).toBe(valid ? palette.green : SLOT_REJECT);
+    expect(ui.ctx.strokeStyle).toBe(valid ? palette.green : slotTone.reject);
     // The refused outline is broken, so the two never differ by colour alone.
     expect(ui.hits).toHaveLength(0);
   },

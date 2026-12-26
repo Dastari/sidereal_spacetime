@@ -1,16 +1,14 @@
 /**
  * The lightning of the dark field as numbered pictures, twenty a second, and a list of its strikes, so that
- * sounds can be laid under it. Four views of 13 seconds; each can be taken alone.
- *   node scripts/prefab-render-harness/ambience-lightning.mjs OUT_DIR [--views 0,1,2,3] [--port 5463] [--size 960x540]
+ * sounds can be laid under it. Four views of 15 seconds; each can be taken alone.
+ *   node scripts/prefab-render-harness/ambience-lightning.mjs OUT_DIR [--views 0,1,2,3] [--start 272.3] [--port 5463] [--size 960x540]
  * Writes OUT_DIR/00000.jpg ... and OUT_DIR/strikes-VIEW.json. Time 0 is picture 0.
  */
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { cdp, launchChrome, sleep, startHarness } from "./cdp.mjs";
 
-/** A minute of the clock with seven near strikes and seven far ones. */
-const START_S = 1_800_000_333,
-  FPS = 20,
-  VIEW_S = 13,
+const FPS = 20,
+  VIEW_S = 15,
   VIEWS = [
     { view: "flight", half: 75, x: 500, heading: 1.57 },
     { view: "helm", x: 340, heading: 1.57 },
@@ -21,6 +19,8 @@ const [out, ...rest] = process.argv.slice(2),
   option = (name, fallback) =>
     rest.includes(`--${name}`) ? rest[rest.indexOf(`--${name}`) + 1] : fallback,
   port = Number(option("port", 5463)),
+  /** The first two views have two strikes close by and one deep in the cloud between them. */
+  START_S = 1_800_000_000 + Number(option("start", 272.3)),
   [width, height] = option("size", "960x540").split("x").map(Number);
 mkdirSync(out, { recursive: true });
 process.env.NO_HMR = "1";

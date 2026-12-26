@@ -28,6 +28,8 @@ import {
   ITEM_TAGS,
   itemTags,
 } from "@sidereal/content/item-tags";
+import { FACILITY_NAMES } from "@sidereal/content/factory";
+import type { Facility } from "@sidereal/content/industry-core";
 import { itemModel, wornModel } from "@sidereal/content/item-models";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import type { WeaponDefinition } from "@sidereal/content/weapons";
@@ -125,12 +127,22 @@ const COLUMNS: Partial<Record<DefinitionKind, readonly DefinitionColumn[]>> = {
     { id: "sizeClass", title: "Size", width: 80 },
     { id: "massKg", title: "Weight", unit: "kg", ...NUMBER },
   ],
+  facility: [
+    { id: "speed", title: "Speed", unit: "×", ...NUMBER, width: 90 },
+    { id: "powerKw", title: "Power", unit: "kW", ...NUMBER },
+    { id: "heatKw", title: "Heat", unit: "kW", ...NUMBER },
+    { id: "fuelKw", title: "Fuel", unit: "kW", ...NUMBER },
+    { id: "bufferUnits", title: "Room", ...NUMBER },
+  ],
 };
+/** One set of numbers for every machine of a kind: no copies, no sources, and no new ones here. */
+const MACHINES = "facility" satisfies DefinitionKind;
 const SOURCE: DefinitionColumn = { id: "source", title: "Source", width: 104 };
 const ICONS: Partial<Record<DefinitionKind, KitIcon>> = {
   weapon: "crosshair",
   item: "package",
   component: "wrench",
+  facility: "settings",
 };
 /** What the table shows of one, from the draft if there is one. */
 export function definitionLine(
@@ -146,7 +158,12 @@ export function definitionLine(
     cooldown = Number(payload.cooldownMs);
   return {
     id: row.id,
-    name: String(payload.name ?? item?.name ?? row.id),
+    name: String(
+      payload.name ??
+        item?.name ??
+        (kind === MACHINES ? FACILITY_NAMES[row.id as Facility] : undefined) ??
+        row.id,
+    ),
     state: row.draft
       ? {
           label: row.latest ? "Draft" : "New",
@@ -438,8 +455,15 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
           (d) =>
             `${d.label}: ${d.before ?? "nothing"} → ${d.after ?? "nothing"}`,
         ),
-        "Everything made from now on follows it",
-        ...(inUse
+        ...(w.kind === MACHINES
+          ? [
+              inUse
+                ? `${inUse === 1 ? "The one that stands works" : `The ${inUse} that stand work`} by it at once`
+                : "None stands anywhere yet",
+              "Batches that run now end as they began. Prices do not follow",
+            ]
+          : ["Everything made from now on follows it"]),
+        ...(inUse && w.kind !== MACHINES
           ? [
               `${exist(inUse)} ${inUse === 1 ? "stays" : "stay"} as ${inUse === 1 ? "it is" : "they are"}, until you change that too`,
             ]
@@ -614,7 +638,7 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
     id,
   });
   const originOf = (w: Work) => {
-    const table = host.sources,
+    const table = w.kind === MACHINES ? undefined : host.sources,
       thing = known(w.kind, w.id, w.value);
     if (!table) return undefined;
     const sources = table.of(thing);
@@ -625,7 +649,7 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
   };
   const columnsOf = (of: DefinitionKind | undefined) => [
     ...((of && COLUMNS[of]) ?? []),
-    ...(host.sources ? [SOURCE] : []),
+    ...(host.sources && of !== MACHINES ? [SOURCE] : []),
   ];
   /** The table is made again with every letter typed; only the row in the form can have changed. */
   const origins = new WeakMap<
@@ -825,7 +849,7 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
             },
           ]
         : []),
-      ...(may("definition.write")
+      ...(may("definition.write") && w.kind !== MACHINES
         ? [
             {
               id: "copy",
@@ -1078,9 +1102,10 @@ export function createDefinitionsRoom(ui: Ui, host: DefinitionsHost) {
           : !all
             ? { kind: "loading", label: "Reading the definitions" }
             : undefined,
-        add: may("definition.write")
-          ? { label: "Make a new one", run: () => makeNew() }
-          : undefined,
+        add:
+          may("definition.write") && kind !== MACHINES
+            ? { label: "Make a new one", run: () => makeNew() }
+            : undefined,
         form: form(),
       });
       if (asking)

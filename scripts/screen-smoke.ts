@@ -1,0 +1,131 @@
+/**
+ * The wall of screens in the Security HQ over real websockets (#1761): whoever
+ * stands before it gets the people in the rooms of its cameras and nobody else,
+ * and loses them with the step away from it. Somebody aboard a ship gets nothing.
+ */
+import assert from "node:assert/strict";
+import { stationScreens } from "../packages/content/src/station-screens";
+import { tables } from "../packages/net/src/generated";
+import { cameraEyes } from "../packages/sim/src/station-cameras";
+import { stationStructure } from "../packages/sim/src/station-structure";
+import {
+  leaveStationCleanly,
+  placeKeystone,
+  putAboard,
+  stationPlayer,
+} from "./station-smoke";
+
+type Client = Parameters<typeof stationPlayer>[0];
+type Wait = Parameters<typeof stationPlayer>[1];
+type Operator = Parameters<typeof placeKeystone>[0];
+
+export async function screenSmoke(
+  client: Client,
+  wait: Wait,
+  operator: Operator,
+  put: (characterId: string, x: number, y: number) => void,
+) {
+  const guard = await stationPlayer(client, wait, "Screen Check"),
+    seen = await stationPlayer(client, wait, "Picture Check"),
+    outside = await stationPlayer(client, wait, "Ship Check"),
+    all = [guard, seen, outside],
+    station = stationStructure("keystone", 3)!,
+    wall = stationScreens("keystone").find(
+      ({ id }) => id === "screen-hq-wall",
+    )!;
+  try {
+    const ship = guard.c.db.visibleShipMotion.shipId.find(
+      guard.actor().shipId,
+    )!;
+    placeKeystone(
+      operator,
+      ship,
+      ship.systemId,
+      all.map((p) => p.actor().id),
+    );
+    await wait(
+      () => all.every((p) => p.c.db.visibleStations.count() === 1n),
+      "station seen",
+    );
+    let ready = 0;
+    for (const p of all)
+      p.c
+        .subscriptionBuilder()
+        .onApplied(() => ready++)
+        .subscribe([
+          tables.ownScreenFeeds,
+          tables.visibleScreenPeople,
+          tables.visibleScreenLooks,
+        ]);
+    await wait(() => ready === all.length, "screens read");
+    const { stationId } = [...guard.c.db.visibleStations.iter()][0]!,
+      feeds = (p = guard) => [...p.c.db.ownScreenFeeds.iter()],
+      people = (p = guard) => [...p.c.db.visibleScreenPeople.iter()],
+      looks = (p = guard) => [...p.c.db.visibleScreenLooks.iter()];
+    await putAboard(operator, seen, wait, stationId, "security");
+    await putAboard(operator, guard, wait, stationId, "hq");
+    put(guard.actor().id, 88, 45.1);
+    await wait(() => feeds().length === wall.slots.length, "pictures come up");
+    await wait(() => people().length === 1, "somebody on a picture");
+    assert.equal(people()[0]!.characterId, seen.actor().id);
+    await wait(() => looks().length === 1, "and how they look");
+    // Nobody else learns anything, and the names stay unknown.
+    for (const p of [seen, outside]) {
+      if (p === seen) await wait(() => !people(p).length, "no picture there");
+      assert.equal(people(p).length, 0);
+      assert.equal(looks(p).length, 0);
+    }
+    assert(!("name" in people()[0]!));
+    // They walk, and the picture follows.
+    const from = people()[0]!;
+    put(seen.actor().id, seen.at()[0] + 1.5, seen.at()[1]);
+    await wait(
+      () => Math.abs((people()[0]?.x ?? from.x) - from.x) > 1,
+      "the picture moves",
+    );
+    // Out of the rooms of its cameras: gone.
+    await putAboard(operator, seen, wait, stationId, "wharf");
+    const watched = new Set(
+      wall.slots.map(({ camera }) => cameraEyes(station).get(camera)!.room),
+    );
+    assert(!watched.has("wharf"));
+    await wait(() => !people().length && !looks().length, "nobody on it");
+    // Another camera for the large picture, chosen at the wall.
+    const wharf = [...cameraEyes(station).values()].find(
+      ({ room }) => room === "wharf",
+    );
+    if (wharf) {
+      const slot = wall.slots.findIndex(({ main }) => main);
+      await assert.rejects(
+        async () =>
+          seen.c.reducers.switchScreenCamera({
+            screenId: wall.id,
+            slot,
+            cameraId: wharf.id,
+          }),
+        "not from another room",
+      );
+      await guard.c.reducers.switchScreenCamera({
+        screenId: wall.id,
+        slot,
+        cameraId: wharf.id,
+      });
+      await wait(() => people().length === 1, "the other camera shows them");
+    }
+    // Away from the wall. From then on not one place of anybody may come.
+    let after = 0;
+    guard.c.db.visibleScreenPeople.onInsert(() => after++);
+    await putAboard(operator, guard, wait, stationId, "wharf");
+    await wait(() => !feeds().length && !people().length, "the wall is left");
+    after = 0;
+    for (let i = 0; i < 8; i++) {
+      put(seen.actor().id, seen.at()[0] + (i % 2 ? 0.4 : -0.4), seen.at()[1]);
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    assert.equal(after, 0, "no place after the wall was left");
+    return { pictures: wall.slots.length, switched: !!wharf };
+  } finally {
+    for (const p of [guard, seen]) await leaveStationCleanly(operator, p, wait);
+    for (const p of all) p.c.disconnect();
+  }
+}

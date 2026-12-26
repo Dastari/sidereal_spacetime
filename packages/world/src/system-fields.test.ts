@@ -272,6 +272,7 @@ test(
       ambience: { look: "dark-field" },
     });
     expect(apply(false, 4n)).toMatchObject({ changed: false });
+    expect(apply(true, 4n, "plasma-storm")).toMatchObject({ changed: true });
     dark(false, 4n);
     expect(map().documentJson).toBe(before);
 
@@ -417,3 +418,47 @@ test(
     ]);
   },
 );
+
+test("areas on the map lie clear of the ways from Keystone, and the operator script knows each of them", () => {
+  const home = JSON.parse(
+      readFileSync("packages/content/src/systems/home.json", "utf8"),
+    ) as SystemMapDocument,
+    script = readFileSync("scripts/system_fields.py", "utf8"),
+    // From the middle of Keystone. The gate stands five kilometres north-east of it.
+    gate = { x: 4_000, y: 3_000 },
+    bodies = home.bodies.map(({ x, y }) => ({
+      ...{ x: x - 599_880, y: y - 554_185 },
+    })),
+    areas = MAPPED_FIELDS.flatMap(({ zones = [] }) => zones),
+    distance = ({ x, y }: { x: number; y: number }) => Math.hypot(x, y);
+  for (const { key } of MAPPED_FIELDS) expect(script).toContain(`'${key}': `);
+  expect(areas).toHaveLength(6);
+  for (const area of areas) {
+    const radius = Math.max(area.width, area.length) / 2;
+    // The dark field is older and lies behind the depot of the start.
+    if (area.id !== DARK_FIELD_AREA.id)
+      for (const from of [{ x: 0, y: 0 }, gate])
+        for (const to of [gate, ...bodies]) {
+          const way = { x: to.x - from.x, y: to.y - from.y },
+            length = distance(way) || 1,
+            at = { x: area.x - from.x, y: area.y - from.y },
+            along = Math.max(0, at.x * way.x + at.y * way.y) / length,
+            reached = Math.min(length, along) / length;
+          expect(
+            distance({
+              ...{ x: at.x - way.x * reached, y: at.y - way.y * reached },
+            }) - radius,
+            area.id,
+          ).toBeGreaterThan(2_000);
+        }
+    for (const other of areas)
+      if (other !== area)
+        expect(
+          distance({ x: area.x - other.x, y: area.y - other.y }) - radius,
+        ).toBeGreaterThan(Math.max(other.width, other.length) / 2 + 5_000);
+  }
+  // The most dangerous one is the farthest.
+  expect(areas.sort((a, b) => distance(b) - distance(a))[0]!.id).toBe(
+    "plasma-storm",
+  );
+});

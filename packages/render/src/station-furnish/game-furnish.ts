@@ -159,7 +159,7 @@ export function stationFurnishPiecesOf(
 ): Pick<StationPieceSet, "dress" | "fixture"> {
   const plain = createStationPieces();
   return {
-    dress: stationFurnishDress(kit),
+    dress: stationFurnishDress(kit, { pages: true }),
     fixture: Object.fromEntries(
       Object.entries(stationFurnishFixtures(kit)).map(([kind, draw]) => [
         kind,

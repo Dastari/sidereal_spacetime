@@ -13,7 +13,8 @@ import {
   shotAtStationProperty,
 } from "./station-watch";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
-import { STATION_POSTS } from "@sidereal/content/station-posts";
+import { STATION_POSTS, stationPeople } from "@sidereal/content/station-posts";
+import { stationBeats, type WatchBeat } from "@sidereal/content/station-watch";
 import { shotCarriesM } from "@sidereal/content/weapon-noise";
 import { bangOf, heardAt } from "./station-hearing";
 import {
@@ -517,4 +518,34 @@ test("whoever leaves the station is forgotten, and an empty hall costs nothing",
   const writes = count();
   w.run(5_000);
   expect(count()).toEqual(writes);
+});
+
+describe("a plan with other patrols", () => {
+  const with_ = (beats: readonly WatchBeat[], revision: number) => {
+    registerPublishedStationPlan({
+      ...KEYSTONE_PLAN,
+      revision,
+      baseRevision: KEYSTONE_PLAN.revision,
+      people: { ...stationPeople(KEYSTONE_PLAN), beats },
+    });
+    const host = w.db.stationPlanHost.stationId.find(STATION)!;
+    w.db.stationPlanHost.stationId.update({ ...host, planRevision: revision });
+    w.run(1_500);
+  };
+  test("comes with its own drones, and the old ones are gone", () => {
+    const [arrivals] = stationBeats(KEYSTONE_PLAN),
+      old = seen().map(({ id }) => id);
+    with_([{ ...arrivals!, drones: ["trooper", "scout", "scout"] }], 1_000_501);
+    expect(seen().map((d) => d.droneType)).toEqual([
+      "trooper",
+      "scout",
+      "scout",
+    ]);
+    // The one that still fits stays where it is.
+    expect(seen().filter(({ id }) => old.includes(id))).toHaveLength(1);
+    with_([], 1_000_502);
+    expect(seen()).toHaveLength(0);
+    expect([...w.db.stationDrone.iter()]).toHaveLength(0);
+    expect(w.db.watchPerson.characterId.find("c1")?.sees ?? "").toBe("");
+  });
 });

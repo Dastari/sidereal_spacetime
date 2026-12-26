@@ -11,6 +11,7 @@ import { eraseTestItems } from "./armoury";
 import { leaveStationSeat } from "./station-seats";
 import { leaveArena, stepStationDrones } from "./drones";
 import { linesCooling, linesSectionPower } from "./factory-station-power";
+import { leaveScreens, stepScreenFeeds } from "./screen-feeds";
 import { forgetNotices } from "./station-sight";
 import { leaveLaw, stepStationLaw } from "./law";
 import { leaveWatch, stepStationWatch } from "./station-watch";
@@ -39,6 +40,7 @@ export function beforeStationWalk(ctx: Context, stationId: string) {
   stepScenes(ctx, stationId);
   stepStationLaw(ctx, stationId);
   stepStationWaysFor(ctx, stationId);
+  stepScreenFeeds(ctx, stationId);
   stepStationMaps(ctx, stationId);
 }
 
@@ -53,6 +55,7 @@ export function onStationLeave(
   eraseTestItems(ctx, characterId);
   leaveArena(ctx, characterId);
   leaveWatch(ctx, characterId);
+  leaveScreens(ctx, characterId);
   forgetNotices(ctx, characterId);
   leaveLaw(ctx, characterId);
   leaveReactions(ctx, characterId);

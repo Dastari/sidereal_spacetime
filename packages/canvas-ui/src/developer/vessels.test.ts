@@ -112,6 +112,59 @@ describe("DeveloperVessels", () => {
     );
   });
 
+  test("a new wing stays open when a frame comes without it, and is shown large", () => {
+    const f = kitFixture(936, 520),
+      view = createDeveloperStationPlanView(f.ui, "plan"),
+      base = KEYSTONE_PLAN.rooms.find((r) => r.id === "wharf")!,
+      withWing = {
+        ...KEYSTONE_PLAN,
+        wings: [
+          ...KEYSTONE_PLAN.wings,
+          {
+            ...KEYSTONE_PLAN.wings[0]!,
+            id: "far",
+            origin: [400, 0] as [number, number],
+            angleDeg: 90,
+            bounds: [0, 0, 16, 12] as [number, number, number, number],
+          },
+        ],
+        rooms: [
+          ...KEYSTONE_PLAN.rooms,
+          {
+            ...base,
+            id: "far-room",
+            wing: "far",
+            rect: [0, 0, 16, 12] as [number, number, number, number],
+          },
+        ],
+      };
+    const show = (plan: typeof KEYSTONE_PLAN) => {
+      f.ui.draw = () =>
+        view.draw(
+          { x: 0, y: 0, w: 936, h: 520 },
+          {
+            plan,
+            selected: { kind: "room", id: "far-room" },
+            onSelect: vi.fn(),
+          },
+        );
+      f.paint();
+      return view.wing;
+    };
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (now += 1000));
+    const main = KEYSTONE_PLAN.wings[0]!.id;
+    // The selection can be there before the plan has the wing.
+    expect(show(KEYSTONE_PLAN)).toBe(main);
+    const alone = view.near;
+    expect(show(withWing)).toBe("far");
+    // The open wing is large, with some of the station around it.
+    show(withWing);
+    expect(view.near).toBeLessThan(alone);
+    expect(show(KEYSTONE_PLAN)).toBe(main);
+    expect(show(withWing)).toBe("far");
+  });
+
   test("furniture of the open room is picked and dragged, and a click puts new things down", () => {
     const f = kitFixture(936, 520),
       view = createDeveloperStationPlanView(f.ui, "plan"),
@@ -122,10 +175,10 @@ describe("DeveloperVessels", () => {
       ],
       square = (at: MapPoint): MapPoint[] =>
         [
-          [-2, -2],
-          [2, -2],
-          [2, 2],
-          [-2, 2],
+          [-3, -3],
+          [3, -3],
+          [3, 3],
+          [-3, 3],
         ].map(([a, b]) => [at[0] + a!, at[1] + b!]),
       onSelect = vi.fn(),
       move = vi.fn(),

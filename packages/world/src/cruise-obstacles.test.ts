@@ -40,6 +40,7 @@ function world({
         specJson: JSON.stringify(DEFAULT_JUMP_GATE_SPEC),
       },
     ]),
+    systemZone: in_([]),
     systemBody: in_([
       { id: "sun", kind: "star", appearance: "star-yellow-r001" },
     ]),
