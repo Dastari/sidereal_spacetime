@@ -64,7 +64,8 @@ export function createFreightWindow(
   function paint(ui: CanvasUI, r: Rect) {
     list ??= createScrollArea(ui, "freight-goods");
     const view = read();
-    drawShopFront(ui, { x: r.x, y: r.y, w: r.w, h: FRONT }, view, "freight");
+    if (!ui.phone)
+      drawShopFront(ui, { x: r.x, y: r.y, w: r.w, h: FRONT }, view, "freight");
     const status = view.notice ?? {
       text:
         view.closed ??
@@ -73,67 +74,95 @@ export function createFreightWindow(
           : "Dock your ship at this station to load"),
       tone: undefined,
     };
-    drawText(ui, status.text, r.x + 2, r.y + FRONT + 12, {
-      size: 14,
-      color:
+    let area: Rect;
+    if (ui.phone) {
+      area = ui.phone.freightPage(
+        ui,
+        r,
+        mode,
+        (id) => {
+          mode = id as typeof mode;
+          dropping = "";
+          list.scrollTo({ y: 0 });
+        },
+        status.text,
         status.tone === "success"
           ? palette.green
           : status.tone === "danger"
             ? palette.red
             : palette.muted,
-      width: r.w - 4,
-    });
-    const tabH = controlHeight(ui, "md");
-    const choice =
-      view.otherShips && actions.nextShip && mode === "waiting"
-        ? Math.max(136, Math.min(260, r.w - 330))
-        : 0;
-    if (choice)
-      drawButton(
+        view.ship,
+        view.otherShips ? actions.nextShip : undefined,
+        view.pending,
+      );
+    } else {
+      drawText(ui, status.text, r.x + 2, r.y + FRONT + 12, {
+        size: 14,
+        color:
+          status.tone === "success"
+            ? palette.green
+            : status.tone === "danger"
+              ? palette.red
+              : palette.muted,
+        width: r.w - 4,
+      });
+      const tabH = controlHeight(ui, "md");
+      const choice =
+        view.otherShips && actions.nextShip && mode === "waiting"
+          ? Math.max(136, Math.min(260, r.w - 330))
+          : 0;
+      if (choice)
+        drawButton(
+          ui,
+          "freight-next-ship",
+          `Into ${view.ship ?? "your ship"}`,
+          {
+            ...{ x: r.x + r.w - choice + 8, y: r.y + FRONT + 36 },
+            ...{ w: choice - 8, h: tabH },
+          },
+          actions.nextShip!,
+          {
+            icon: "ship",
+            disabled: view.pending,
+            description: `Loads into ${view.ship}. Press for your next ship here`,
+          },
+        );
+      drawTabs(
         ui,
-        "freight-next-ship",
-        `Into ${view.ship ?? "your ship"}`,
+        "freight-mode",
         {
-          ...{ x: r.x + r.w - choice + 8, y: r.y + FRONT + 36 },
-          ...{ w: choice - 8, h: tabH },
+          x: r.x,
+          y: r.y + FRONT + 36,
+          w: Math.min(r.w - choice, 330),
+          h: tabH,
         },
-        actions.nextShip!,
         {
-          icon: "ship",
-          disabled: view.pending,
-          description: `Loads into ${view.ship}. Press for your next ship here`,
+          variant: "pill",
+          items: [
+            {
+              id: "haul",
+              label: "Haul",
+              icon: iconPainter("ship"),
+              count: view.hauls.length || undefined,
+            },
+            {
+              id: "waiting",
+              label: "Waiting",
+              icon: iconPainter("crate"),
+              count: view.goods.length || undefined,
+            },
+          ],
+          value: mode,
+          change(id) {
+            mode = id as typeof mode;
+            dropping = "";
+            ui.invalidate();
+          },
         },
       );
-    drawTabs(
-      ui,
-      "freight-mode",
-      { x: r.x, y: r.y + FRONT + 36, w: Math.min(r.w - choice, 330), h: tabH },
-      {
-        variant: "pill",
-        items: [
-          {
-            id: "haul",
-            label: "Haul",
-            icon: iconPainter("ship"),
-            count: view.hauls.length || undefined,
-          },
-          {
-            id: "waiting",
-            label: "Waiting",
-            icon: iconPainter("crate"),
-            count: view.goods.length || undefined,
-          },
-        ],
-        value: mode,
-        change(id) {
-          mode = id as typeof mode;
-          dropping = "";
-          ui.invalidate();
-        },
-      },
-    );
-    const top = FRONT + 46 + tabH;
-    const area = { x: r.x, y: r.y + top, w: r.w, h: r.h - top };
+      const top = FRONT + 46 + tabH;
+      area = { x: r.x, y: r.y + top, w: r.w, h: r.h - top };
+    }
     if (mode === "haul") {
       list.draw(area, (page) => ({
         h: drawShopOrders(ui, { ...page, h: 0 }, view.hauls, {
@@ -170,7 +199,7 @@ export function createFreightWindow(
     const block = !view.connected
       ? "Offline"
       : (view.closed ?? (view.ship ? undefined : "No ship docked"));
-    const h = controlHeight(ui, "md");
+    const h = ui.phone ? 48 : controlHeight(ui, "md");
     list.draw(area, (page) => {
       view.goods.forEach(({ id, definition: d, quantity, grade }, i) => {
         const row = {
@@ -251,7 +280,13 @@ export function createFreightWindow(
         [
           {
             id: "freight",
-            title: view.name,
+            title:
+              ui.phone && view.balance !== undefined
+                ? view.name +
+                  " · " +
+                  view.balance.toLocaleString("en-US") +
+                  " cr"
+                : view.name,
             icon: iconPainter(view.icon),
             rect,
             minimumWidth: 300,

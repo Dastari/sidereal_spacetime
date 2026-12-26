@@ -43,6 +43,7 @@ export function createMachineService(
     /** The lane shown of another machine of the line. */
     looked = 0;
   const close = () => {
+    if (owner?.phone && shown && window?.back()) return true;
     onClose();
     return true;
   };
