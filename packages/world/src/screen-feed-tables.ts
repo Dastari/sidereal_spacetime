@@ -44,6 +44,28 @@ export const stationScreenWatch = table(
     people: t.array(t.string()),
   },
 );
+/**
+ * Where the people in a room stood when the camera there last looked: one row for each
+ * room that is on a screen somebody watches, written once for all who watch it. The
+ * views read this and never the people themselves, whose rows change with every step
+ * they walk: each of these steps would run the view of every watcher again.
+ */
+export const stationScreenRoom = table(
+  {
+    name: "station_screen_room",
+    public: false,
+    indexes: [
+      { accessor: "by_station", algorithm: "btree", columns: ["stationId"] },
+    ],
+  },
+  {
+    /** `<stationId>/<room>` */
+    id: t.string().primaryKey(),
+    stationId: t.string(),
+    /** `ScreenPerson[]`, sorted by id. */
+    peopleJson: t.string(),
+  },
+);
 
 export const screenFeedProjection = t.row("OwnScreenFeed", {
   /** `<screenId>/<slot>` */

@@ -1,10 +1,12 @@
 import type { InventoryState } from "@sidereal/canvas-ui";
 import { fixtureSide } from "@sidereal/sim/station-armoury";
+import { stationPageScreens } from "@sidereal/sim/page-screens";
 import { stationRacks } from "@sidereal/sim/station-racks";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { holdsWeapons } from "@sidereal/sim/storage-shortcuts";
 import { expect, test } from "vitest";
-import { readObjectTip } from "./object-tip";
+import { pointerOffers, readObjectTip } from "./object-tip";
+import { pageScreenThing, readScreenPanel } from "./page-screens";
 import { rackShortcutsOf } from "./scoped-cargo";
 import { droneName } from "./station-arena";
 import { stationTips } from "./station-tips";
@@ -127,4 +129,52 @@ test("the wall of screens in the security room goes to the next camera and back"
     ...{ kind: "screen", cameraId: "cam-atrium-1" },
     ...at,
   });
+});
+
+test("the terminal of a shop and the board of its jobs open their page, each from its own place", () => {
+  let lit = false;
+  const station = stationStructure("keystone", 1)!,
+    offers = (id: string, metresBefore: number) => {
+      const place = stationPageScreens(station).find((p) => p.id === id)!,
+        turn = (place.facingDeg * Math.PI) / 180,
+        at = {
+          x: place.at[0] + Math.sin(turn) * metresBefore,
+          y: place.at[1] + Math.cos(turn) * metresBefore,
+        },
+        tips = stationTips(station, {
+          spot: {
+            station: { stationId: "s", planId: "keystone", planRevision: 1 },
+            ...{ deck: place.deck, ...at },
+          },
+          people: [],
+          lines: [],
+          shops: {
+            counter: (shop) => ({ panel: shop.id, label: "Open" }),
+            ware: () => undefined,
+          },
+        });
+      lit = pointerOffers(
+        { ...tips, at, actor: { pose: "standing" } },
+        pageScreenThing(id),
+      );
+      return tips.object(pageScreenThing(id))!.offers.map((offer) => ({
+        near: !offer.blocked && offer.distanceM <= offer.reachM,
+        page: offer.run.kind === "panel" && readScreenPanel(offer.run.panel),
+      }));
+    };
+  expect(offers("page:orion-quartermaster", 0.8)).toEqual([
+    {
+      near: true,
+      page: {
+        ...{ id: "page:orion-quartermaster", page: "shop" },
+        panel: "shop:orion-quartermaster",
+      },
+    },
+  ]);
+  // From across the room it only lights up under the pointer.
+  expect(offers("page:orion-quartermaster", 9)[0]!.near).toBe(false);
+  expect(lit).toBe(true);
+  expect(offers("page:orion-quartermaster:board", 2.5)).toMatchObject([
+    { near: true, page: { page: "jobs" } },
+  ]);
 });

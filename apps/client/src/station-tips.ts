@@ -73,6 +73,11 @@ import {
   type StationSpot,
 } from "./station-arena";
 import { machineTips } from "./station-factory";
+import { pageScreenThing, pageScreenTip } from "./page-screens";
+import {
+  type PageScreenPlace,
+  stationPageScreens,
+} from "@sidereal/sim/page-screens";
 import { KIOSK_REACH_M } from "./station-map-service";
 import { seatLabel } from "./station-seat";
 import { talkOffer, talkWith } from "./npc-talk";
@@ -267,7 +272,8 @@ function thingsOf(station: CompiledStation) {
     }
   for (const screen of stationScreens(plan.id)) {
     // Only those where somebody can choose, not the ones that turn by themselves.
-    if (!screen.slots.some(canChoose)) continue;
+    // Those with a page of the interface have the choice on it.
+    if (screen.page || !screen.slots.some(canChoose)) continue;
     for (const { id, row } of stationPieceRows(station.furnish, screen.room)) {
       const [x, y] = wingToStation(
         wingOf(station.rooms.get(screen.room)!.wing),
@@ -784,6 +790,25 @@ export function stationTips(
       input.lines,
     ));
 
+  /** The page is the window of the counter, so the same rule says who gets it. */
+  function pageThing(place: PageScreenPlace): TipObject {
+    const counter = counterOf(station, place.about)?.shop,
+      board = place.mount !== "desk";
+    return pageScreenTip(place, {
+      distanceM:
+        counter && !board
+          ? Math.min(...counter.desks.map(away))
+          : away({ x: place.at[0], y: place.at[1] }),
+      blocked: !(board ? [place.room] : (counter?.rooms ?? [])).includes(
+        room ?? "",
+      ),
+      refusal: counter && shops?.counter(counter.shop).refusal,
+    });
+  }
+  const pageThings = stationPageScreens(station).filter(
+    ({ deck, reachM }) => deck === spot.deck && reachM > 0,
+  );
+
   const here = (box: TipBox) => boxGapM(box, spot.x, spot.y);
   return {
     get near() {
@@ -813,6 +838,9 @@ export function stationTips(
           );
         }),
         ...machineThings().filter(({ box }) => here(box) <= NEAR_M),
+        ...pageThings
+          .filter(({ at: [x, y] }) => away({ x, y }) <= NEAR_M + 1)
+          .map(pageThing),
         ...persons.flatMap(({ pieceId }) => {
           const person = personThing(pieceId);
           return person && here(person.box) <= NEAR_M ? [person] : [];
@@ -834,7 +862,12 @@ export function stationTips(
         case "link":
           return liftThing(about.id);
         case "machine":
-          return machineThings().find((machine) => machine.id === id);
+          return (
+            machineThings().find((machine) => machine.id === id) ??
+            pageThings
+              .filter((place) => pageScreenThing(place.id) === id)
+              .map(pageThing)[0]
+          );
         case "staff": {
           const counter = counterOf(station, about.id);
           return counter ? { ...read(counter), id } : personThing(about.id);

@@ -380,6 +380,9 @@ import type { ArenaBoardState } from "./station-drones/board";
 import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
 import type { CameraFault, StationWatchState } from "./station-cameras";
 import type { StationScreensState } from "./world-screens/station-screens";
+import type { WorldScreen } from "@sidereal/content/world-screens";
+import type { ScreenDrawing } from "./world-screens/drawing";
+import type { PageScreensState } from "./world-screens/page-screens";
 import {
   createShipScreens,
   type ShipScreensState,
@@ -504,6 +507,8 @@ export type SceneState = {
   stationScreens?: StationScreensState;
   /** The cameras of the own ship, on the screens round its pilot's chair. */
   shipScreens?: ShipScreensState;
+  /** Screens with a page of the interface: the one in use, and by others. */
+  pageScreens?: PageScreensState;
   /** People that only a camera on one of those screens sees. */
   screenPeople?: readonly RemoteCrewState[];
   /** Live doors, lifts and gates of the station the player is on. */
@@ -717,6 +722,8 @@ export type EvaSceneState = VoxelCrewEva & {
 const EVA_FLIGHT_ZOOM = 7;
 const EVA_CAMERA_BETA = 0.22;
 export interface WorldOptions {
+  /** Draws the pages of the interface on screens in the world (#1775). */
+  pageDrawing?: (screen: WorldScreen) => ScreenDrawing;
   /** Exact reviewed proposal selection; absent keeps published presentation. */
   prefabVisualVariant?: import("./prefab-ship/visual-variant").VisualVariantSelection;
   /** Opt-in accepted shared projections, separate from the private local ship. */
@@ -1354,6 +1361,7 @@ async function buildWorld(
         ...stationBerths,
         onCameraFault,
         withPeople: withScreenPeople,
+        pageDrawing: options.pageDrawing,
         ...(await stationInside(redrawVessel)),
       });
       walkingElevation = stationVessel.walkingElevation;
@@ -1556,12 +1564,16 @@ async function buildWorld(
     ...(crew?.root.getChildMeshes() ?? []),
     ...(remoteCrew?.meshes() ?? []),
     ...(evaCrew?.meshes() ?? []),
-    ...(screenCrew?.meshes() ?? []),
     ...stationExteriors.peopleMeshes(),
   ];
   function withScreenPeople(draw: (meshes: readonly AbstractMesh[]) => void) {
-    // Who is in the same room as the player stands there anyway.
+    // Who is in the same room as the player stands there anyway. The others are only
+    // moved for a picture, not in every frame.
     screenCrew?.group.setEnabled(true);
+    screenCrew?.frame(true, {
+      aside: true,
+      reducedMotion: state.reducedMotion,
+    });
     try {
       draw(
         [
@@ -1592,7 +1604,10 @@ async function buildWorld(
     scene,
     withScreenPeople,
     withHullClosed,
+    options.pageDrawing,
   );
+  const pageScreens = () =>
+    stationVessel ? stationVessel.pages : shipScreens.pages;
   const refreshLocalGlow = () => {
     localGlowOcclusion.set([
       ...flightEffects.meshes,
@@ -1632,15 +1647,18 @@ async function buildWorld(
   // layer, receive the actor lighting and stay capped to a small emissive accent.
   refreshCrewPresentation = () => {
     if (!crew) return;
-    const meshes = actorMeshes();
+    const meshes = actorMeshes(),
+      onScreens = screenCrew?.meshes() ?? [];
     if (crewOutfit) {
       // Molded-plastic finish (inside toneCrewEmissive) plus the shared cool fill and rim.
-      toneCrewEmissive(meshes);
-      moldedLightRig(scene).include(meshes);
+      toneCrewEmissive([...meshes, ...onScreens]);
+      moldedLightRig(scene).include([...meshes, ...onScreens]);
     }
     refreshLocalGlow();
     environment.setOccluders([...imported.meshes, ...meshes]);
     lighting.addActor(meshes);
+    // They are hidden while the sun looks: as casters they would only cost time.
+    lighting.addActor(onScreens, false);
     lightRoomActors();
     setGlowOccludingActors(scene, meshes);
   };
@@ -2069,7 +2087,10 @@ async function buildWorld(
     deckId: () => state.constructionDeckId,
     drones: arenaDrones,
     crew: () => remoteCrew,
-    machines: factoryScene.machines,
+    machines: () => [
+      ...factoryScene.machines(),
+      ...(pageScreens()?.things() ?? []),
+    ],
     groundItems: () => groundItems.items(),
     beltOrCrate: {
       pick: factoryScene.pickBeltOrCrate,
@@ -3265,8 +3286,6 @@ async function buildWorld(
     evaCrew?.frame(debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
     });
-    screenCrew?.group.setEnabled(false);
-    screenCrew?.frame(true, { reducedMotion: state.reducedMotion });
     crew?.setSeatContact(seat && !seatUse ? seat : undefined);
     avatar.position.set(
       seat?.at?.x ?? displayed.localX,
@@ -3399,6 +3418,10 @@ async function buildWorld(
       camera.radius = observed.radius;
     }
     if (freePose) aimFreeCamera(camera, displayed, freePose);
+    // On the way to a screen that the player uses, and back.
+    const clearM = freePose
+      ? 0
+      : (pageScreens()?.aim(camera, dt, state.reducedMotion) ?? 0);
     options.onFrameCamera?.(camera);
     // Drawn only: undone right after the render, so picking and the aim sent never see it.
     feelSettings.reducedMotion = state.reducedMotion ?? false;
@@ -3420,7 +3443,7 @@ async function buildWorld(
       usualRadius = camera.radius;
     if (drawnAside && stretched) camera.radius *= stretched.back(!deckView);
     if (drawnAside) camera.target.addInPlace(viewKick);
-    camera.minZ = Math.max(0.1, camera.radius * 0.02);
+    camera.minZ = Math.max(0.1, camera.radius * 0.02, clearM);
     camera.maxZ = freePose
       ? Math.max(20_000, camera.radius * 6)
       : Math.max(1600, camera.radius + 1600);
@@ -4080,6 +4103,7 @@ async function buildWorld(
             : undefined,
         documentJson: options.construction?.documentJson,
         ...{ state: state.shipScreens, camera, dt, nowMs: Date.now() },
+        pages: state.pageScreens,
         reducedMotion: state.reducedMotion,
         reducedFlash: state.reducedFlash,
       })
@@ -4392,6 +4416,7 @@ async function buildWorld(
             ...stationBerths,
             onCameraFault,
             withPeople: withScreenPeople,
+            pageDrawing: options.pageDrawing,
             ...(await stationInside(redrawVessel)),
           })
         : input.constructionEgress
@@ -5187,6 +5212,22 @@ async function buildWorld(
       if (state.interior || focusedBodyId || !vesselPresented) return;
       return pickTarget(point);
     },
+    /** The pixel under the pointer on the screen that the player uses. */
+    pageScreenPoint(e: { clientX: number; clientY: number }, id: string) {
+      const { left, top, width, height } = canvas.getBoundingClientRect();
+      if (!width || !height) return;
+      return pageScreens()?.point(
+        (e.clientX - left) / width,
+        (e.clientY - top) / height,
+        id,
+      );
+    },
+    /** Pages on screens are around the player now. */
+    hasPageScreens: () => !!pageScreens()?.stats().screens,
+    /** So many pixels of the page in the browser is a glass high. */
+    pageScreenHigh: (id: string) =>
+      (pageScreens()?.high(id) ?? 0) * canvas.clientHeight,
+    pageScreenDrawing: (id: string) => pageScreens()?.drawing(id),
     shipObjectAt(point: { clientX: number; clientY: number }) {
       return (
         stationInspector.pick(point) ??
@@ -5665,11 +5706,13 @@ async function buildWorld(
         y: next.localY,
       });
       evaCrew?.sync(next.evaBodies ?? [], { x: next.localX, y: next.localY });
-      if (next.screenPeople?.length && !screenCrew && !assetFailure)
+      if (next.screenPeople?.length && !screenCrew && !assetFailure) {
         screenCrew = createRemoteCrew(scene, shipRoot, {
           onMeshesChanged: () => refreshCrewPresentation(),
           tracers: false,
         });
+        screenCrew.group.setEnabled(false);
+      }
       screenCrew?.sync(next.screenPeople ?? []);
       stationExteriors.syncPeople(next.stationPeople ?? []);
       const selection =

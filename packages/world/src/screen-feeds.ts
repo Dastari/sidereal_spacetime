@@ -106,18 +106,20 @@ const standsAt = (
   room === screen.room &&
   Math.hypot(person.x - screen.at[0], person.y - screen.at[1]) <= withinM;
 
-/** Whom a camera shows to somebody who watches its picture. Everything that hides
- * a person from others has to be asked here. */
-export const mayBeOnFeed = (
-  viewerId: string,
-  person: { body: { id: string }; visit: { hangarId?: string } },
-  personRooms: readonly string[],
-  watched: ReadonlySet<string>,
-) =>
-  person.body.id !== viewerId &&
-  // The hangar a ship has for itself is no room of the station.
-  !person.visit.hangarId &&
-  personRooms.some((room) => watched.has(room));
+/** Whom cameras see at all. Everything that hides a person from others has to be
+ * asked here. The hangar a ship has for itself is no room of the station. */
+const canBeOnFeed = ({ visit }: { visit: { hangarId?: string } }) =>
+  !visit.hangarId;
+/** One of a camera's room, as the picture shows them. */
+interface OnFeed {
+  characterId: string;
+  x: number;
+  y: number;
+  elevationM: number;
+  sprinting: boolean;
+  crouched: boolean;
+}
+const roomKey = (stationId: string, room: string) => `${stationId}/${room}`;
 
 /** What somebody chose, or else what it shows by itself. */
 function shownCamera(
@@ -149,10 +151,34 @@ export function stepScreenFeeds(ctx: Context, stationId: string) {
     screens = station ? stationScreens(station.plan.id) : [];
   if (!station || !screens.length) return;
   const people = [...stationPeople(ctx, stationId)],
-    /** Asked once for each person, and only while somebody watches. */
-    roomsOf = new Map<Person, string[]>();
+    /** Worked out once for all who watch, and only while somebody does. */
+    onFeeds = new Map<string, Person[]>();
   let power: ReturnType<typeof stationPower> | undefined,
-    works: ReturnType<typeof worksNow> | undefined;
+    works: ReturnType<typeof worksNow> | undefined,
+    roomsOf: (readonly [Person, string[]])[] | undefined;
+  /** Who is in the room of a camera. */
+  function inRoom(room: string) {
+    roomsOf ??= people.filter(canBeOnFeed).map(
+      (person) =>
+        [
+          person,
+          stationPersonRooms(ctx, {
+            ...placed(person),
+            station: station!,
+            stationId,
+          }),
+        ] as const,
+    );
+    let list = onFeeds.get(room);
+    if (!list)
+      onFeeds.set(
+        room,
+        (list = roomsOf
+          .filter(([, at]) => at.includes(room))
+          .map(([person]) => person)),
+      );
+    return list;
+  }
   for (const person of people) {
     const { body } = person,
       room =
@@ -188,34 +214,52 @@ export function stepScreenFeeds(ctx: Context, stationId: string) {
       if (old) watches.characterId.delete(body.id);
       continue;
     }
-    const seen = rooms.size
-      ? people
-          .filter((other) => {
-            let at = roomsOf.get(other);
-            if (!at)
-              roomsOf.set(
-                other,
-                (at = stationPersonRooms(ctx, {
-                  ...placed(other),
-                  station,
-                  stationId,
-                })),
-              );
-            return mayBeOnFeed(body.id, other, at, rooms);
-          })
-          .map((other) => other.body.id)
-          .sort()
-      : [];
+    const seen = new Set(
+      [...rooms].flatMap((room) => inRoom(room).map((other) => other.body.id)),
+    );
+    seen.delete(body.id);
     const row: WatchRow = {
       characterId: body.id,
       owner: body.owner,
       stationId,
       feedsJson: JSON.stringify(feeds),
       rooms: [...rooms].sort(),
-      people: seen,
+      people: [...seen].sort(),
     };
     if (!old) watches.insert(row);
     else if (!same(old, row)) watches.characterId.update(row);
+  }
+  keepRooms(ctx, stationId, onFeeds);
+}
+/** What the cameras see now, for everybody who watches. A room that nobody watches has
+ * no row. */
+function keepRooms(
+  ctx: Context,
+  stationId: string,
+  onFeeds: ReadonlyMap<string, readonly Person[]>,
+) {
+  const rows = ctx.db.stationScreenRoom,
+    kept = new Set([...onFeeds.keys()].map((room) => roomKey(stationId, room)));
+  for (const { id } of [...rows.by_station.filter(stationId)])
+    if (!kept.has(id)) rows.id.delete(id);
+  for (const [room, people] of onFeeds) {
+    const id = roomKey(stationId, room),
+      old = rows.id.find(id),
+      row = {
+        id,
+        stationId,
+        peopleJson: JSON.stringify(
+          people
+            .map(({ body, visit, x, y }): OnFeed => ({
+              ...{ characterId: body.id, x, y, elevationM: visit.z },
+              sprinting: !!body.sprinting,
+              crouched: !!ctx.db.crewStance.characterId.find(body.id)?.crouched,
+            }))
+            .sort((a, b) => (a.characterId < b.characterId ? -1 : 1)),
+        ),
+      };
+    if (!old) rows.insert(row);
+    else if (old.peopleJson !== row.peopleJson) rows.id.update(row);
   }
 }
 /** Positions are read on use; here they are used. */
@@ -327,39 +371,18 @@ export function ownScreenFeeds(ctx: ReadContext) {
       }))
     : [];
 }
-/** Where the people on the pictures stand. The room is asked again: between two
- * beats somebody may have left it. */
+/** Where the people on the pictures stood when the camera last looked, five times a
+ * second: always a place in a room the caller watches. */
 export function visibleScreenPeople(ctx: ReadContext) {
   const row = watchOf(ctx),
-    station = row?.people.length && stationStructureOf(ctx, row.stationId);
-  if (!row || !station) return [];
-  const rooms = new Set(row.rooms);
-  return row.people.flatMap((id) => {
-    const body = ctx.db.character.id.find(id),
-      visit = ctx.db.stationVisit.characterId.find(id);
-    if (
-      !body ||
-      body.shipId !== row.stationId ||
-      visit?.stationId !== row.stationId
-    )
-      return [];
-    const { localX: x, localY: y, sprinting } = body,
-      { deck, z: elevationM } = visit,
-      at = { station, stationId: row.stationId, deck, x, y, visit };
-    return mayBeOnFeed(
-      row.characterId,
-      { body, visit },
-      stationPersonRooms(ctx, at),
-      rooms,
-    )
-      ? [
-          {
-            ...{ characterId: id, x, y, elevationM, sprinting },
-            crouched: !!ctx.db.crewStance.characterId.find(id)?.crouched,
-          },
-        ]
-      : [];
-  });
+    seen = new Map<string, OnFeed>();
+  for (const room of row?.rooms ?? []) {
+    const at = ctx.db.stationScreenRoom.id.find(roomKey(row!.stationId, room));
+    for (const person of at ? (JSON.parse(at.peopleJson) as OnFeed[]) : [])
+      if (person.characterId !== row!.characterId)
+        seen.set(person.characterId, person);
+  }
+  return [...seen.values()];
 }
 /** How they look and what they hold, as anybody in that room sees it. */
 export function visibleScreenLooks(ctx: ReadContext) {

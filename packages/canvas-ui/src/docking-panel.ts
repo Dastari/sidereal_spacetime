@@ -1,3 +1,4 @@
+import { themed } from "@sidereal/ui/theme";
 import type { Rect } from "./layout";
 import { controlHeight } from "./kit/display/layout";
 import { choiceRowHeight, drawSwitch } from "./kit/choices/toggles";
@@ -82,7 +83,7 @@ export interface DockingPanelActions {
   keepGuns?(on: boolean): void;
 }
 
-const signal: Record<string, string> = {
+const signal: Record<string, string> = themed(() => ({
   hold: palette.gold,
   assigned: palette.green,
   clamping: palette.green,
@@ -91,12 +92,12 @@ const signal: Record<string, string> = {
   docked: palette.blue,
   releasing: palette.text,
   departing: palette.text,
-};
-const gateTones = {
+}));
+const gateTones = themed(() => ({
   ready: palette.green,
   wait: palette.gold,
   stop: palette.red,
-};
+}));
 const titles: Record<string, string> = {
   hold: "On hold",
   assigned: "Berth ready",

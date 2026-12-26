@@ -1,6 +1,6 @@
 /** The screens round the pilot's chair (#1761): cameras of the own ship. They show
  * what this client has anyway, so nothing is asked of the server. */
-import type { Camera } from "@babylonjs/core/Cameras/camera";
+import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
@@ -9,13 +9,24 @@ import {
   readShipPrefab,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import type { ScreenFeedRow } from "@sidereal/content/world-screens";
+import type {
+  ScreenFeedRow,
+  WorldScreen,
+} from "@sidereal/content/world-screens";
+import { isShipPageScreen, shipPageScreens } from "@sidereal/sim/page-screens";
 import {
   cameraYaw,
   shipCameras,
   shipScreens,
   type ShipCamera,
 } from "@sidereal/sim/ship-cameras";
+import type { ScreenDrawing } from "./drawing";
+import {
+  attachPageScreens,
+  type PageScreens,
+  type PageScreensState,
+  pageScreen,
+} from "./page-screens";
 import { attachScreens, type PlaceScreens } from "./place-screens";
 
 export interface ShipScreensState {
@@ -47,15 +58,21 @@ export function createShipScreens(
   withPeople: (draw: (meshes: readonly AbstractMesh[]) => void) => void,
   /** Closes the hull and the roof over the player while `draw` runs. */
   withHullClosed: (draw: () => void) => void,
+  /** Without it every glass shows a camera. */
+  pageDrawing?: (screen: WorldScreen) => ScreenDrawing,
 ) {
   let screens: PlaceScreens | undefined,
+    pages: PageScreens | undefined,
+    places: ReturnType<typeof shipPageScreens> = [],
+    owner: WorldScreen["owner"] = { kind: "ship", id: "" },
     parent: TransformNode | undefined,
     made = "",
     now = 0,
     cameras: ReadonlyMap<string, ShipCamera> = new Map();
   function clear() {
     screens?.dispose();
-    screens = parent = undefined;
+    pages?.dispose();
+    screens = pages = parent = undefined;
     made = "";
   }
   function build(root: TransformNode, documentJson: string) {
@@ -66,14 +83,24 @@ export function createShipScreens(
       list = doc && shipScreens(doc);
     if (!doc || !list?.length) return;
     cameras = new Map(shipCameras(doc).map((c) => [c.id, c]));
+    owner = { kind: "ship", id: doc.id };
+    if (pageDrawing) {
+      places = shipPageScreens(doc);
+      pages = attachPageScreens(scene, root, {
+        elevationM: () => FLOOR_M,
+        drawing: pageDrawing,
+      });
+    }
     const drawn = (mesh: AbstractMesh) =>
       mesh.isEnabled() && mesh.isVisible && mesh.getTotalVertices() > 0;
     screens = attachScreens(
       scene,
       root,
       {
-        owner: { kind: "ship", id: doc.id },
-        screens: list,
+        owner,
+        screens: pageDrawing
+          ? list.filter(({ id }) => !isShipPageScreen(id))
+          : list,
         floorM: () => FLOOR_M,
         pose(id) {
           const c = cameras.get(id);
@@ -110,8 +137,9 @@ export function createShipScreens(
       /** Undefined: no ship is shown from inside. */
       root: TransformNode | undefined;
       documentJson: string | undefined;
-      camera: Camera;
+      camera: ArcRotateCamera;
       state: ShipScreensState | undefined;
+      pages?: PageScreensState;
       nowMs: number;
       dt: number;
       reducedMotion?: boolean;
@@ -124,7 +152,16 @@ export function createShipScreens(
       }
       if (root !== parent || documentJson !== made) build(root, documentJson);
       now = f.nowMs;
-      return !!screens?.frame({
+      // Only who has the ship reads its figures.
+      const drawn = pages?.frame({
+        list:
+          state.inside === "live"
+            ? places.map((place) => pageScreen(place, owner, f.pages))
+            : [],
+        ...{ used: f.pages?.used, camera: f.camera, nowMs: f.nowMs },
+        inView: () => true,
+      });
+      const pictures = screens?.frame({
         deck: 0,
         feeds: screens.list.flatMap((screen) =>
           screen.slots.flatMap(({ camera }, slot) => {
@@ -147,6 +184,10 @@ export function createShipScreens(
         ...{ camera: f.camera, nowMs: f.nowMs, dt: f.dt },
         ...{ reducedMotion: f.reducedMotion, reducedFlash: f.reducedFlash },
       });
+      return !!drawn || !!pictures;
+    },
+    get pages() {
+      return pages;
     },
     stats: () => screens?.stats(),
     dispose: clear,

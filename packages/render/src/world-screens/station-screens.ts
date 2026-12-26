@@ -49,6 +49,14 @@ export function attachStationScreens(
       if (isLow) low.add(wallOf(room, x, y));
       else low.delete(wallOf(room, x, y));
     });
+  /** The normal of a wall looks into the room, as the glass does. */
+  const wallIsLow = ({
+    room,
+    facingDeg,
+  }: Pick<StationScreen, "room" | "facingDeg">) => {
+    const a = (facingDeg * Math.PI) / 180;
+    return low.has(wallOf(room, Math.sin(a), Math.cos(a)));
+  };
   const screens = attachScreens(
     scene,
     parent,
@@ -74,11 +82,7 @@ export function attachStationScreens(
       },
       named: (camera) => names.get(camera) ?? "",
       shows: ({ room }) => view.rooms.visible.has(room),
-      /** The normal of a wall looks into the room, as the glass does. */
-      isLow({ room, facingDeg, hung }: StationScreen) {
-        const a = (facingDeg * Math.PI) / 180;
-        return hung && low.has(wallOf(room, Math.sin(a), Math.cos(a)));
-      },
+      isLow: (screen) => screen.hung && wallIsLow(screen),
       withRoom: view.withRoom,
       keep: view.keepForScreens,
     },
@@ -86,6 +90,8 @@ export function attachStationScreens(
   );
   return {
     ...screens,
+    /** For the pages of the interface that hang there as well. */
+    onLowWall: wallIsLow,
     frame(f: ScreensFrame & { people?: readonly ScreenPerson[] }) {
       people = f.people ?? [];
       return screens.frame(f);

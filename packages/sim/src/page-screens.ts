@@ -1,0 +1,204 @@
+/** Where screens with a page of the interface stand (#1775): a terminal on the
+ * counter of every shop, the board of a faction's jobs, and the power page on the
+ * desk of a ship. Worked out from the plan, so a new shop has its terminal at once.
+ * They show what the window of the same name shows; who may use it, and from how
+ * near, is decided by the same rules as at the counter. */
+import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import {
+  JOB_BOARD_REACH_M,
+  STATION_JOB_BOARDS,
+} from "@sidereal/content/station-job-boards";
+import { jobsAt } from "@sidereal/content/station-jobs";
+import {
+  DESK_REACH_M,
+  shopLayout,
+} from "@sidereal/content/station-shop-layout";
+import { STATION_SHOPS } from "@sidereal/content/station-shops";
+import { stationGlass } from "@sidereal/content/station-screen-glass";
+import { stationScreens } from "@sidereal/content/station-screens";
+import {
+  factionTheme,
+  placeTheme,
+  type ScreenTheme,
+} from "@sidereal/content/world-screens";
+import { shipScreens } from "./ship-cameras";
+import { type CompiledStation, wingToStation } from "./station-structure";
+
+export type PageKind =
+  "shop" | "jobs" | "power" | "machine" | "cameras" | "map" | "berths";
+export interface PageScreenPlace {
+  id: string;
+  page: PageKind;
+  /** The shop behind it. */
+  about: string;
+  deck: number;
+  room: string;
+  /** Middle of the glass, metres of the station or ship; z over the floor. */
+  at: readonly [x: number, y: number, z: number];
+  facingDeg: number;
+  leanDeg: number;
+  widthM: number;
+  heightM: number;
+  theme: ScreenTheme;
+  /** `built`: in a housing that is there already. `panel`: such a one on a wall. */
+  mount: "desk" | "wall" | "built" | "panel";
+  /** From this near it can be used. 0: it only shows something. */
+  reachM: number;
+}
+
+const DESK = { widthM: 0.62, heightM: 0.36, leanDeg: 18 };
+
+function shopScreens(station: CompiledStation): PageScreenPlace[] {
+  const { plan } = station;
+  return STATION_SHOPS.flatMap((shop) => {
+    // A kiosk is a screen already, and heavy goods are handed out in person.
+    if (
+      shop.planId !== plan.id ||
+      shop.closed ||
+      shop.service ||
+      shop.kind === "kiosk"
+    )
+      return [];
+    const layout = shopLayout(station, shop),
+      desk = layout?.desks.find(({ service }) => service === "shop"),
+      counter = layout?.pieces.find(({ id }) => id === desk?.piece),
+      wing = plan.wings.find(({ id }) => id === layout?.wing);
+    if (!layout || !counter || !wing || counter.size[0] < 2.4) return [];
+    const [wide, deep, high] = counter.size,
+      room = layout.rooms[0]!,
+      theme =
+        factionTheme(shop.faction) ?? placeTheme(plan, station.rooms.get(room)),
+      turn = ((counter.rotationDeg + wing.angleDeg) * Math.PI) / 180,
+      [sin, cos] = [Math.sin(turn), Math.cos(turn)],
+      [x, y] = wingToStation(wing, counter.at),
+      // At one end of the counter, so that nobody hides behind it.
+      on = (id: string, page: PageKind, along: number): PageScreenPlace => {
+        const out = -deep / 2 + 0.24;
+        return {
+          ...{ id, page, about: shop.id, deck: layout.deck, room, theme },
+          at: [
+            x + cos * along - sin * out,
+            y + sin * along + cos * out,
+            high + 0.27,
+          ],
+          facingDeg: (180 - (turn * 180) / Math.PI + 360) % 360,
+          ...{ ...DESK, mount: "desk", reachM: DESK_REACH_M },
+        };
+      },
+      end = wide / 2 - 0.45,
+      jobs = jobsAt(shop.id).length > 0;
+    return [
+      on(`page:${shop.id}`, "shop", end),
+      ...(jobs ? [on(`page:${shop.id}:jobs`, "jobs", -end)] : []),
+      ...STATION_JOB_BOARDS.filter(
+        ({ planId, shopId }) => planId === plan.id && shopId === shop.id,
+      ).map(({ room, at, facingDeg, widthM }): PageScreenPlace => ({
+        ...{ id: `page:${shop.id}:board`, page: "jobs", about: shop.id },
+        ...{ deck: layout.deck, room, theme, at, facingDeg },
+        ...{ widthM, heightM: (widthM * 9) / 16, leanDeg: 0 },
+        ...{ mount: "wall", reachM: JOB_BOARD_REACH_M },
+      })),
+    ];
+  });
+}
+/** From so near somebody uses a panel on a wall. */
+const PANEL_REACH_M = 2.6;
+/** The panels on the walls: each has a page, so none is a dead picture, and a room
+ * with many of them does not show one thing on all. What the room is for comes
+ * first, the goods of its shop or its berths; then the map, berths and jobs in turn. A new room or station has its pages at once. */
+function wallPanels(station: CompiledStation): PageScreenPlace[] {
+  const { plan, furnish } = station;
+  if (!furnish) return [];
+  const shops = new Map<string, string>(),
+    /** Glasses that have camera pictures. */
+    taken = stationScreens(plan.id),
+    jobs = STATION_SHOPS.find(
+      ({ id, planId, closed }) =>
+        planId === plan.id && !closed && jobsAt(id).length > 0,
+    ),
+    turns = new Map<string, number>();
+  for (const shop of STATION_SHOPS)
+    if (shop.planId === plan.id && !shop.closed && !shop.service)
+      for (const room of shopLayout(station, shop)?.rooms ?? [])
+        shops.set(room, shop.id);
+  return stationGlass(plan, furnish)
+    .filter(({ piece }) => /^(chart|screen)\./.test(piece))
+    .flatMap((glass, i): PageScreenPlace[] => {
+      const { deck, room, facingDeg, leanDeg, widthM, heightM } = glass,
+        wing = plan.wings.find(
+          ({ id }) => id === station.rooms.get(room)?.wing,
+        );
+      if (!wing) return [];
+      const [x, y] = wingToStation(wing, [glass.at[0], glass.at[1]]);
+      if (
+        taken.some(
+          (s) => s.deck === deck && Math.hypot(s.at[0] - x, s.at[1] - y) < 1,
+        )
+      )
+        return [];
+      const shop = shops.get(room),
+        berths = plan.berths.some(({ kind }) => kind !== "eva"),
+        pages: PageKind[] = [
+          "map",
+          ...(shop ? (["shop"] as const) : []),
+          ...(berths ? (["berths"] as const) : []),
+          ...(jobs ? (["jobs"] as const) : []),
+        ],
+        turn = turns.get(room) ?? 0,
+        page = pages[turn % pages.length]!;
+      turns.set(room, turn + 1);
+      return [
+        {
+          ...{ id: `panel:${room}:${i}`, page, about: "", deck, room },
+          ...(page === "shop" && { about: shop! }),
+          ...(page === "jobs" && { about: jobs!.id }),
+          at: [x, y, glass.at[2]],
+          facingDeg: (facingDeg - wing.angleDeg + 360) % 360,
+          ...{ leanDeg, widthM, heightM, mount: "panel" },
+          theme: placeTheme(plan, station.rooms.get(room)),
+          // Goods are bought at the counter, and jobs taken there.
+          reachM: page === "map" || page === "berths" ? PANEL_REACH_M : 0,
+        },
+      ];
+    });
+}
+/** Panels with camera pictures: their page lies over the picture (#1761). */
+const cameraPanels = (station: CompiledStation): PageScreenPlace[] =>
+  stationScreens(station.plan.id).flatMap((screen) => {
+    const { id, page, deck, room, at, facingDeg, leanDeg } = screen,
+      { widthM, heightM, theme } = screen;
+    return page
+      ? [
+          {
+            ...{ id, page, about: "", deck, room, at, facingDeg, leanDeg },
+            ...{ widthM, heightM, theme, mount: "panel" },
+            reachM: PANEL_REACH_M,
+          },
+        ]
+      : [];
+  });
+const byStation = new WeakMap<CompiledStation, readonly PageScreenPlace[]>();
+export function stationPageScreens(station: CompiledStation) {
+  let places = byStation.get(station);
+  if (!places) {
+    places = [
+      ...shopScreens(station),
+      ...wallPanels(station),
+      ...cameraPanels(station),
+    ];
+    byStation.set(station, places);
+  }
+  return places;
+}
+
+/** The right glass of the round desk: the power of the ship. */
+export const isShipPageScreen = (id: string) => id.endsWith("/starboard");
+export const shipPageScreens = (doc: ShipPrefabDocumentV1) =>
+  shipScreens(doc)
+    .filter(({ id }) => isShipPageScreen(id))
+    .map((s): PageScreenPlace => ({
+      ...{ id: `page:${s.id}`, page: "power", about: "", deck: s.deck },
+      ...{ room: s.room, at: s.at, facingDeg: s.facingDeg },
+      ...{ leanDeg: s.leanDeg, widthM: s.widthM, heightM: s.heightM },
+      ...{ theme: "plain", mount: "built", reachM: 1.8 },
+    }));

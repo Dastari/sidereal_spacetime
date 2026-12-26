@@ -4,11 +4,30 @@
  * interface share. The 3D side makes the glass and the camera pictures
  * (packages/render/src/world-screens), the canvas interface draws the pages.
  */
-import type { UniqueFaction } from "./faction-uniques";
+import { UNIQUE_FACTIONS, type UniqueFaction } from "./faction-uniques";
 
 /** Looks of the interface on a screen: one for each faction, and plain ones. */
 export type ScreenTheme =
-  UniqueFaction | "plain" | "amber" | "medical" | "police" | "market";
+  UniqueFaction | "plain" | "amber" | "medical" | "market";
+
+/** The look of a screen or a sign: that of its room where the room has one, that
+ * of whoever runs it, or that of the station. A single device may still differ. */
+export const placeTheme = (
+  plan: { readonly screenTheme?: ScreenTheme } | undefined,
+  room:
+    | {
+        readonly screenTheme?: ScreenTheme;
+        readonly factionId?: string;
+        readonly district?: string;
+      }
+    | undefined,
+): ScreenTheme =>
+  room?.screenTheme ??
+  (room?.district === "medical" ? "medical" : factionTheme(room?.factionId)) ??
+  plan?.screenTheme ??
+  "plain";
+export const factionTheme = (faction: string | undefined) =>
+  faction && faction in UNIQUE_FACTIONS ? (faction as ScreenTheme) : undefined;
 
 /** The outline of the glass. A curved one bends towards who stands before it. */
 export type ScreenShape = "flat" | "rounded" | "curved";
@@ -46,6 +65,8 @@ export interface WorldScreen {
   pixelsWide: number;
   shape: ScreenShape;
   theme: ScreenTheme;
+  /** The place it hangs in is in danger: its theme in red, with arrows. */
+  alert?: boolean;
   shows: ScreenShows;
   /** 0..1 */
   brightness: number;
@@ -54,6 +75,8 @@ export interface WorldScreen {
   /** Who looks at it. `own`: this player uses it and gives it input. `busy`:
    * somebody else does; their private figures are never on the glass. */
   viewer: "nobody" | "own" | "busy";
+  /** `own` from where the player stands: so many real pixels is the glass high. */
+  highPx?: number;
 }
 
 /** Width and height in whole pixels, even numbers. */

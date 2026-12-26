@@ -127,7 +127,7 @@ const KEYSTONE: readonly StationScreen[] = [
     ...WALL,
     pixelsWide: 768,
     shape: "flat",
-    theme: "police",
+    theme: "security",
     hung: true,
     readM: 5,
     seeM: 14,

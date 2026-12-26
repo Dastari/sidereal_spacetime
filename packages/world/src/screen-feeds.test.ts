@@ -51,7 +51,9 @@ function put(n: number, [x, y, deck]: At) {
   w.db.stationVisit.characterId.update({ ...visit, deck, linkId: "" });
 }
 const seen = (n: number) =>
-    visibleScreenPeople(w.as(n)).map(({ characterId }) => characterId),
+    visibleScreenPeople(w.as(n))
+      .map(({ characterId }) => characterId)
+      .sort(),
   feeds = (n: number) => ownScreenFeeds(w.as(n)),
   feed = (n: number, slot: number) => feeds(n).find((f) => f.slot === slot);
 beforeEach(() => {
@@ -116,9 +118,24 @@ describe("who may watch", () => {
     expect(visibleScreenLooks(w.as(1))).toEqual([]);
   });
 
-  test("who leaves the room of the camera is gone at once, not a beat later", () => {
+  test("who leaves the room of the camera is gone at its next look, and never seen outside it", () => {
+    const [before] = visibleScreenPeople(w.as(1));
     put(2, MEDICAL);
+    expect(visibleScreenPeople(w.as(1))).toEqual([before]);
+    w.run(300);
     expect(seen(1)).toEqual([]);
+  });
+
+  test("nobody sees themselves on a picture, others do", () => {
+    // Before the board in the Atrium that shows the Atrium.
+    const wall = stationScreens("keystone").find(({ id }) => id === WALL)!;
+    switchScreenCamera(w.as(1), {
+      ...{ screenId: wall.id, slot: 0, cameraId: "cam-hq-1" },
+    });
+    put(3, [87, 47, 3]);
+    w.run(300);
+    expect(seen(1)).toEqual(["c2", "c3"]);
+    expect(seen(3)).toEqual(["c1", "c2"]);
   });
 
   test("a ship's own hangar is no part of the station, for who watches and who is seen", () => {
@@ -128,8 +145,8 @@ describe("who may watch", () => {
         hangarId,
       });
     inOwnHangar(2, "hangar-1");
-    expect(seen(1)).toEqual([]);
     w.run(300);
+    expect(seen(1)).toEqual([]);
     expect(w.db.stationScreenWatch.characterId.find("c1").people).toEqual([]);
     inOwnHangar(2, "");
     w.run(300);
@@ -224,14 +241,24 @@ test("a briefing panel goes from place to place, holds what somebody chose, and 
   expect(cycle).toContain(feed(1, 0)!.cameraId);
 });
 
-test("nothing is written while people only walk about", () => {
-  const { stationScreenWatch } = w.db,
-    before = stationScreenWatch.writes;
+test("while people walk, the camera writes one row for its room, whoever watches", () => {
+  put(3, [87, 47, 3]);
+  w.run(300);
+  const { stationScreenWatch, stationScreenRoom } = w.db,
+    before = [stationScreenWatch.writes, stationScreenRoom.writes];
   for (let i = 0; i < 10; i++) {
-    put(2, [130 + i, 103, 2]);
+    put(2, [131 + i, 103, 2]);
     put(1, [88 + i * 0.2, 45, 3]);
     w.run(250);
   }
-  expect(stationScreenWatch.writes).toBe(before);
-  expect(stationScreenWatch.rows.size).toBe(1);
+  expect(stationScreenWatch.writes).toBe(before[0]);
+  expect(stationScreenRoom.writes).toBe(before[1]! + 10);
+  expect(visibleScreenPeople(w.as(1))).toMatchObject([
+    { characterId: "c2", x: 140, y: 103 },
+  ]);
+  // Both go: nothing is left of what they saw.
+  put(1, [110, 45, 3]);
+  put(3, [110, 45, 3]);
+  w.run(300);
+  expect(stationScreenWatch.rows.size + stationScreenRoom.rows.size).toBe(0);
 });

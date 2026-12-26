@@ -92,9 +92,9 @@ function setup() {
       preventDefault() {},
       stopImmediatePropagation() {},
     });
-  const wheel = (deltaX: number, deltaY: number, shiftKey = false) =>
+  const wheel = (deltaX: number, deltaY: number, shiftKey = false, x = 20) =>
     handlers.get("wheel")!({
-      clientX: 20,
+      clientX: x,
       clientY: 20,
       deltaX,
       deltaY,
@@ -398,4 +398,73 @@ test("Tab keeps the keyboard in the game while a window stands beside it (#1591)
   key("Tab", { preventDefault });
   key("Tab", { preventDefault });
   expect(ui.focus).toBe("b");
+});
+
+test("what is used in the world gets the input that means nothing on the interface", () => {
+  const f = setup();
+  const through = {
+    ...{ pointer: vi.fn(), wheel: vi.fn(), cursor: () => "crosshair" },
+    key: vi.fn((e: KeyboardEvent) => e.key === "Escape"),
+  };
+  f.ui.through = through;
+  f.ui.escape = vi.fn();
+  f.pointer("pointermove", 400);
+  expect(f.ui.canvas.style.cursor).toBe("crosshair");
+  f.pointer("pointerdown", 400);
+  f.pointer("pointerup", 400);
+  f.wheel(0, 40);
+  const sent = () => through.pointer.mock.calls.map(([kind]) => kind);
+  expect(sent()).toEqual(["move", "down", "up"]);
+  // A key of the interface itself keeps its press.
+  f.pointer("pointermove", 30);
+  f.pointer("pointerdown", 30);
+  f.pointer("pointerup", 30);
+  expect(f.action).toHaveBeenCalledOnce();
+  expect(sent()).toEqual(["move", "down", "up", "leave"]);
+  f.key("Escape", "Escape");
+  expect(f.ui.escape).not.toHaveBeenCalled();
+  expect(f.ui.pointerBlocked()).toBe(true);
+});
+
+test("a page beside the interface has the pointer while it is over it, and a press until its end", () => {
+  const f = setup(),
+    page = () => ({
+      ...{ pointer: vi.fn(), wheel: vi.fn(), cursor: () => "text" },
+    }),
+    world = page(),
+    framed = page(),
+    sent = (p: typeof world) => p.pointer.mock.calls.map(([kind]) => kind);
+  // On a glass in the world from 300 to 400, and in a window from 500 on.
+  f.ui.near = {
+    ...world,
+    at: ({ clientX }) => clientX >= 300 && clientX < 400,
+  };
+  f.ui.hits.push({
+    ...{ id: "frame", label: "Page", rect: { x: 500, y: 0, w: 100, h: 400 } },
+    guest: framed,
+  });
+  f.pointer("pointermove", 250);
+  expect(f.ui.pointerBlocked()).toBe(false);
+  f.pointer("pointermove", 350);
+  expect(f.ui.canvas.style.cursor).toBe("text");
+  expect(f.ui.pointerBlocked()).toBe(true);
+  f.wheel(0, 40, false, 350);
+  expect(world.wheel).toHaveBeenCalledOnce();
+  f.pointer("pointerdown", 350);
+  f.pointer("pointermove", 450);
+  expect(sent(world)).toEqual(["move", "move", "down", "move"]);
+  f.pointer("pointerup", 450);
+  expect(sent(world).slice(4)).toEqual(["up", "leave"]);
+  expect(f.ui.pointerBlocked()).toBe(false);
+  f.pointer("pointermove", 550);
+  f.pointer("pointerdown", 550);
+  f.pointer("pointerup", 550);
+  f.pointer("pointermove", 450);
+  expect(sent(framed)).toEqual(["move", "move", "down", "up", "leave"]);
+  // It walks away under a pointer that stands still.
+  f.pointer("pointermove", 350);
+  f.ui.near.at = () => false;
+  f.ui.worldMoved();
+  expect(sent(world).at(-1)).toBe("leave");
+  expect(f.ui.pointerBlocked()).toBe(false);
 });

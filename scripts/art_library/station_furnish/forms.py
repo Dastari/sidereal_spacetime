@@ -419,7 +419,9 @@ def screen(p, x, z, w, h, y, kind="list"):
     e = y - 0.002
     p.plate("emit_a", x, z, x + w, z + h, y, min(w, h) * 0.05, shade=0.10)
     box = lambda a, b, c, d, s=0.8: p.plate("emit_a", x + w * a, z + h * b, x + w * c, z + h * d, e, 0, shade=s)
-    if kind != "logo":
+    if kind == "system":
+        box(0.04, 0.90, 0.20, 0.945, 0.45)
+    elif kind != "logo":
         box(0.06, 0.84, 0.50, 0.91, 1.0)
     if kind == "list":
         for i in range(5):
@@ -435,6 +437,26 @@ def screen(p, x, z, w, h, y, kind="list"):
     elif kind == "map":
         for a, b, c, d in ((0.08, 0.3, 0.30, 0.7), (0.33, 0.12, 0.52, 0.5), (0.33, 0.55, 0.70, 0.72), (0.56, 0.12, 0.92, 0.5), (0.74, 0.55, 0.92, 0.72)):
             box(a, b, c, d, 0.32)
+    elif kind == "system":
+        # Few and bold: seen from the ceiling of the room, a thin line is less than a dot wide.
+        c, tall = (x + w * 0.5, z + h * 0.46), h * 0.88 / w
+        put = lambda r, a: (c[0] + r * w * cos(a), c[1] + r * w * tall * sin(a))
+        orbits = ((0.13, 0.9, 0.030, "emit_a"), (0.23, 3.7, 0.045, "emit_a"), (0.335, 5.4, 0.040, "emit_b"), (0.445, 0.45, 0.060, "emit_a"))
+        n = 14 if p.lod else 40
+        for r, at, _, _ in orbits:
+            k = 0.013 / r / 2
+            for i in range(n):
+                a, b = 2 * pi * i / n, 2 * pi * (i + 1) / n
+                p.flat("emit_a", [put(r * (1 - k), a), put(r * (1 + k), a), put(r * (1 + k), b), put(r * (1 - k), b)], 0, e, shade=0.42)
+        # The way already gone shines behind each planet.
+        for r, at, size, slot in orbits:
+            for i in range(5):
+                a, b, k = at - 0.13 * (i + 1), at - 0.13 * i, 0.013 / r / 2
+                p.flat(slot, [put(r * (1 - k), a), put(r * (1 + k), a), put(r * (1 + k), b), put(r * (1 - k), b)], 0, e - 0.0015, shade=0.58 - i * 0.07)
+            p.flat("emit_a", ring(h * size * 1.55, 18, 0, put(r, at)), 0, e - 0.003, shade=0.10)
+            p.flat(slot, ring(h * size, 16, 0, put(r, at)), 0, e - 0.0045, shade=0.85 if slot == "emit_a" else 1.0)
+        p.flat("emit_b", ring(h * 0.115, 20, 0, c), 0, e, shade=0.35)
+        p.flat("emit_b", ring(h * 0.080, 20, 0, c), 0, e - 0.0015)
     elif kind == "orbit":
         for r in (0.16, 0.27, 0.38):
             n = 12 if p.lod else 28
