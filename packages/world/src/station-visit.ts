@@ -20,7 +20,11 @@ import { CLOSED_PASSAGES } from "@sidereal/sim/station-structure";
 import { joinsDecks } from "@sidereal/sim/station-ways";
 import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
 import { stationPassages } from "./station-passages";
-import { stationPersonRooms, stationRoomsToSend } from "./station-ways";
+import {
+  stationPersonRooms,
+  stationRoomsOfPerson,
+  stationRoomsToSend,
+} from "./station-ways";
 import { stationStructureFor } from "./station-plans";
 
 type Db = ViewCtx<InferSchema<typeof world>>["db"];
@@ -203,13 +207,11 @@ export function stationSight(ctx: StationReadContext, place: StationPlace) {
       deck: number;
       x: number;
       y: number;
-      visit: { linkId: string };
+      visit: { characterId: string; linkId: string };
     }) =>
       (other.visit.linkId === place.visit.linkId &&
         joinsDecks(stationWaysOf(place.station), place.visit.linkId)) ||
-      stationPersonRooms(ctx, { ...place, ...other }).some((id) =>
-        rooms.has(id),
-      ),
+      stationRoomsOfPerson(ctx, place, other).some((id) => rooms.has(id)),
   };
 }
 /** The place in the shape of a ship's `construction_location` row. */
