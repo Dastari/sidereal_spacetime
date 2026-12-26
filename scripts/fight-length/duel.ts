@@ -92,7 +92,7 @@ export function duel(
         prefabById("rj.l.maw-plan")!.mounts.find((m) =>
           m.component.startsWith("shield-generator."),
         )!,
-        { component: "shield-generator.lg" },
+        { component: "shield-generator.lg", at: [4, 5] },
       );
   }
   forgetShips();
