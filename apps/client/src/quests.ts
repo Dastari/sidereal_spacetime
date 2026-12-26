@@ -142,11 +142,14 @@ export function roomOf(target: string, spot: StationSpot | undefined) {
 /** What a step points at, for the marker: the helm of the own ship, or something on a station. */
 export type QuestTarget =
   | { kind: "helm" }
+  /** The gun platform that tells everybody where it is. */
+  | { kind: "gun-platform" }
   /** The asteroid field near that station. */
   | { kind: "field"; planId?: string }
   | { kind: "station"; planId: string; room?: string; person?: string };
 export function targetOf(leadsTo: string): QuestTarget | undefined {
-  if (leadsTo === "helm") return { kind: "helm" };
+  if (leadsTo === "helm" || leadsTo === "gun-platform")
+    return { kind: leadsTo };
   const [what, id = ""] = leadsTo.split(":");
   if (what === "station") return { kind: "station", planId: id };
   if (what === "place") {

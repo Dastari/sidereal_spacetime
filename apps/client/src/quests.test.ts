@@ -351,6 +351,12 @@ it("points from every place to where the followed quest goes on", () => {
     questLead({ target, stations, aboard: { helm, exit } }).deck,
   ).toMatchObject({ x: 3, y: 0 });
   expect(questLead({ target, stations }).space).toMatchObject({ x: 5, y: 6 });
+  // The gun platform tells where it is, but only in its own system.
+  const platform = targetOf("gun-platform");
+  expect(
+    questLead({ target: platform, stations, platform: { x: 9, y: 8 } }).space,
+  ).toMatchObject({ x: 9, y: 8 });
+  expect(questLead({ target: platform, stations })).toEqual({});
   // For ore: to the ship, and out there to the field near who wants it, wherever the ship is.
   const ore = targetOf("field:keystone.cargo-loader"),
     fields = [

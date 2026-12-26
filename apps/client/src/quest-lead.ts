@@ -2,6 +2,7 @@
  * Where the marker of the followed quest stands (#879): a point in space while the player flies, and a
  * thing or a person on the deck while they walk. Only for the eye; the server judges the step.
  */
+import { GUN_PLATFORM_NAME } from "@sidereal/content/display-names";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
@@ -30,6 +31,8 @@ export interface LeadInput {
   /** The asteroid fields on the chart, and the own ship. */
   fields?: readonly Pick<ChartedField, "name" | "at">[];
   ship?: { x: number; y: number };
+  /** The gun platform of this system. */
+  platform?: { x: number; y: number };
 }
 export interface QuestLead {
   /** In the world, in metres. */
@@ -111,6 +114,10 @@ export function questLead(input: LeadInput): QuestLead {
       return { deck: { x: exit.x, y: exit.y, label: "Way out" } };
     return helm ? { deck: { ...helm, label: "Helm" } } : {};
   }
+  if (target.kind === "gun-platform")
+    return input.platform
+      ? { space: { ...input.platform, lines: [GUN_PLATFORM_NAME] } }
+      : {};
   if (target.kind === "field") {
     // The chart does not tell what a field holds. Whoever asks for ore means the rocks near them.
     const { fields = [] } = input,
