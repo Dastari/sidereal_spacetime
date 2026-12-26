@@ -1,4 +1,8 @@
 import { ammoStore, ammoStoreMount } from "@sidereal/sim/ship-ammo-store";
+import {
+  planReplacementStorage,
+  moveReplacementStorage,
+} from "./ship-upgrade-storage";
 import { issueMissingStorage } from "./ship-cargo-operator";
 import { ammoBoxes, fitAmmoStores } from "./ship-ammo-stores";
 import { readShipArmament } from "./ship-mount-activation";
@@ -736,12 +740,13 @@ export function planPrefabUpgrade(
         ? catalogOf(currentComponentSnapshot(ctx.db))
         : currentComponentCatalog(ctx),
     );
-  const replacing = fleet && sourcePrefab.id !== args.targetPrefabId;
+  const replacing =
+    fleet && (!source || sourcePrefab.id !== args.targetPrefabId);
   if (!source) {
     const custom =
       ctx.db.shipBuild?.id.find(shipBuildId(S, instance.revision))
         ?.blueprintSha256 === instance.blueprintSha256;
-    // An archived family without a source pin still has its signed construction document.
+    // An archived family without a source pin still has its canonical construction document.
     if (
       !replacing ||
       custom ||
@@ -901,7 +906,10 @@ export function planPrefabUpgrade(
     { id: S, documentJson: template.snapshot.canonical },
     PREFAB_DECK_ID,
   );
-  const allPlacedCargo = [...ctx.db.shipCargoContainer.by_ship.filter(S)].sort(
+  const displaced = new Map<string, string | undefined>();
+  const existing = [...ctx.db.shipCargoContainer.by_ship.filter(S)];
+  if (replacing) for (const c of existing) displaced.set(c.id, undefined);
+  const allPlacedCargo = (replacing ? [] : existing).sort(
     (a, b) => a.baseZM - b.baseZM || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
   const placedCargoOnDeck = allPlacedCargo.filter((c) => c.deckId === deck.id);
@@ -1170,6 +1178,10 @@ export function planPrefabUpgrade(
       assigned.add(destination);
     }
     const to = targetSockets.get(destination);
+    if (!to && replacing && sourceSockets.has(key)) {
+      displaced.set(b.containerId, b.placedObjectId);
+      continue;
+    }
     if (!to || !sourceSockets.has(key)) {
       refuse(`storage socket ${key} has no equivalent in the target revision`);
       continue;
@@ -1230,6 +1242,7 @@ export function planPrefabUpgrade(
     )
       continue;
     const scope = ctx.db.inventoryContainerScope.containerId.find(c.id);
+    if (scope && displaced.has(scope.rootContainerId)) continue;
     if (scope?.rootKind === "instance") {
       refuse(`container ${c.id} is bound to an unknown ship object`);
       continue;
@@ -1311,6 +1324,10 @@ export function planPrefabUpgrade(
     ? undefined
     : planRounds(ctx, sourcePrefab, upgradeDeck);
   for (const reason of rounds?.refusals ?? []) refuse(reason);
+  const moves =
+    rounds && displaced.size
+      ? planReplacementStorage(ctx, upgradeDeck, rounds.taken, displaced)
+      : [];
   const people = planPeople(
     ctx,
     S,
@@ -1338,6 +1355,7 @@ export function planPrefabUpgrade(
     target,
     template,
     rounds,
+    moves,
     people,
     furnishings,
     furnishingBefore,
@@ -1396,6 +1414,9 @@ export function planPrefabUpgrade(
       sockets,
       placedCargo,
       groundDrops,
+      overflow: moves.flatMap(({ store, crate, containers }) =>
+        store ? [{ ...store, containerId: crate.id, containers }] : [],
+      ),
       inventoryBefore: shipInventory(ctx, S),
       ownerAboard: actor?.shipId === S,
       people,
@@ -1593,6 +1614,7 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
     });
   }
 
+  moveReplacementStorage(ctx, plan.moves, ship.owner, op, sequence);
   // Flight compilation during install resolves each payload against its new shell.
   for (const s of plan.summary.sockets) {
     const bound = ctx.db.instanceInventoryBinding.placedObjectId.find(
@@ -1751,12 +1773,26 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
       });
     }
   }
-  const placedCargoOnDeckAfter = plan.summary.placedCargo.length
+  const toQualify = [
+    ...plan.summary.placedCargo,
+    ...plan.moves.flatMap(({ store, crate, containers }) =>
+      store
+        ? []
+        : [
+            {
+              ...crate,
+              containerId: crate.id,
+              nestedContainerIds: containers.filter((id) => id !== crate.id),
+            },
+          ],
+    ),
+  ];
+  const placedCargoOnDeckAfter = toQualify.length
     ? [...ctx.db.shipCargoContainer.by_ship.filter(S)].filter(
         (c) => c.deckId === deck.id,
       )
     : [];
-  for (const pc of plan.summary.placedCargo) {
+  for (const pc of toQualify) {
     const cargoRow = ctx.db.shipCargoContainer.id.find(pc.containerId);
     if (
       !cargoRow ||
@@ -1889,11 +1925,12 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
 
   // 4. Verify: everything of worth is there, and all that was stored is where it was; people on
   // their feet, access active at the new revision, map state untouched.
-  const accountAfter = shipAccount(ctx, S, actor?.id ?? ""),
+  const stored = new Set(plan.summary.overflow.flatMap((m) => m.containers));
+  const accountAfter = shipAccount(ctx, S, actor?.id ?? "", stored),
     faults = accountFaults(accountBefore, accountAfter);
   if (faults.length)
     fail(`the account differs, so nothing was changed: ${faults.join("; ")}`);
-  const after = shipInventory(ctx, S),
+  const after = shipInventory(ctx, S, stored),
     took = new Set(plan.rounds!.inCrates.map((op) => op.containerId)),
     // A crate on the grid that took some of the rounds has a new revision, and nothing else.
     seen = (row: object) =>
@@ -1909,11 +1946,18 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
     "slotPolicies",
   ] as const) {
     const now = new Set<string>(after[kind].map(seen));
-    for (const row of inventoryBefore[kind])
+    for (const row of inventoryBefore[kind]) {
+      if (
+        kind === "placedCargo" &&
+        "id" in row &&
+        plan.moves.some((m) => m.crate.id === row.id)
+      )
+        continue;
       if (!now.has(seen(row)) && !wasFilledUp(row, plan.rounds!.inCrates))
         fail(
           `Ship inventory changed during the upgrade: ${kind} ${archiveJson(row)}`,
         );
+    }
   }
   const access = ctx.db.gameShipAccess.shipId.find(S);
   const finalFrame = constructionCollision(ctx, next, deck.id);
@@ -1991,10 +2035,16 @@ const wasFilledUp = (
 
 /** Ship containers, placed cargo, policies and items: identities, nesting, fluids and grid positions.
  * Without the rounds in guns and magazines: those are in the account. */
-function shipInventory(ctx: Context, shipId: string) {
+function shipInventory(
+  ctx: Context,
+  shipId: string,
+  stored = new Set<string>(),
+) {
   const rounds = new Set(ammoBoxes(ctx.db, shipId).values());
   const containers = [...ctx.db.inventoryContainer.iter()]
-    .filter((c) => c.shipId === shipId && !rounds.has(c.id))
+    .filter(
+      (c) => (c.shipId === shipId || stored.has(c.id)) && !rounds.has(c.id),
+    )
     .map((c) => ({
       id: c.id,
       characterId: c.characterId,
@@ -2038,6 +2088,10 @@ function shipInventory(ctx: Context, shipId: string) {
     .sort((a, b) => (a.id < b.id ? -1 : 1));
   const slotPolicies = [
     ...(ctx.db.inventoryContainerSlotPolicy?.by_instance.filter(shipId) ?? []),
+    ...[...stored].flatMap((id) => {
+      const policy = ctx.db.inventoryContainerSlotPolicy.containerId.find(id);
+      return policy ? [{ ...policy, instanceId: shipId }] : [];
+    }),
   ]
     .filter((p) => !rounds.has(p.containerId))
     .map((p) => ({

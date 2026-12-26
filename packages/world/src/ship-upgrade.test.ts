@@ -1,3 +1,5 @@
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { newestPlan, requestNewest, wakeNewest } from "./ships-newest";
 import { isShipLamp } from "@sidereal/content/ship-lamps";
 import { expect, test, vi } from "vitest";
 import { every } from "@sidereal/content/test-every";
@@ -55,6 +57,7 @@ import { compileShipFlight } from "./construction-flight-compilation";
 import { readConstructionFlightInput } from "./construction-flight-input";
 import {
   FED_WREN_PIN,
+  FED_WREN_PLAN_PIN,
   FED_BASTION_PIN,
   FED_BASTION_REPAIR_PIN,
   FED_BASTION_R4_PIN,
@@ -161,6 +164,8 @@ const PRIMARY: Record<string, string> = {
   shipReserve: "key",
   shipAmmoSpent: "key",
   stationBerthClaim: "shipId",
+  stationCrate: "containerId",
+  stationPlanHost: "stationId",
   stationVisit: "characterId",
   combatActionPin: "characterId",
   contentDefinition: "definitionRef",
@@ -2176,9 +2181,6 @@ test(
   },
 );
 
-import { newestPlan, requestNewest, wakeNewest } from "./ships-newest";
-import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
-
 function fleetShip(pin: PinnedPrefabShip, owned = true) {
   clearConstructionCollisionCache();
   const f = fixture();
@@ -2320,5 +2322,103 @@ test(
     expect(f.db.ship.id.find(shipId).owner).toEqual(f.ctx.databaseIdentity);
     expect(f.db.gameShipAccess.shipId.find(shipId)).toBeFalsy();
     expect(f.db.station.shipId.find(shipId).operational).toBe(false);
+  },
+);
+
+test(
+  "a full crate with no space on the Wren goes intact to the owner's nearest station store",
+  HEAVY,
+  () => {
+    const { f, shipId, args, actor, plan } = fleetShip(FED_WREN_PIN);
+    const db = f.db,
+      deckId = db.constructionInstance.id.find(shipId).spawnDeckId;
+    settleAmmoStores(f.ctx, shipId);
+    const motion = db.shipWorldMotion.shipId.find(shipId);
+    db.stationPlanHost.insert({
+      stationId: "keystone",
+      planId: KEYSTONE_PLAN.id,
+      planRevision: KEYSTONE_PLAN.revision,
+      stage: "public",
+      systemId: motion.systemId,
+      x: motion.x,
+      y: motion.y,
+      heading: 0,
+    });
+    const id = "crate",
+      sizeClass = "cargo-crate-large";
+    db.shipCargoContainer.insert({
+      id,
+      deckId,
+      shipId,
+      sizeClass,
+      label: "Storage crate",
+      x: 1,
+      y: 1,
+      baseZM: 0,
+      quarterTurns: 0,
+      revision: 1n,
+      updatedMicros: 0n,
+    });
+    const box = {
+      id,
+      shipId,
+      name: "Storage crate",
+      characterId: "",
+      parentItemId: "",
+      kind: "grid",
+      width: 16,
+      height: 12,
+      maxMassKg: 3600,
+      capacityLitres: 0,
+      amountLitres: 0,
+      liquidType: "",
+      localX: 0,
+      localY: 0,
+      carried: false,
+    };
+    db.inventoryContainer.insert(box);
+    const scope = {
+      containerId: id,
+      rootContainerId: id,
+      rootKind: "instance",
+      rootCharacterId: "",
+      placedObjectId: "cargo:" + id,
+      instanceId: shipId,
+      deckId,
+      instanceRevision: 1n,
+      definitionRevision: "cargo-container:" + sizeClass,
+      lifecycle: "active",
+      accessX: 0,
+      accessY: 0,
+      accessZ: 0,
+      revision: 1n,
+    };
+    db.inventoryContainerScope.insert(scope);
+    insertShipStock(
+      f.ctx,
+      itemDefinitions(f.ctx),
+      box,
+      scope,
+      Array.from({ length: 48 }, (_, i) => ({
+        definitionId: "medkit",
+        x: (i % 8) * 2,
+        y: Math.floor(i / 8) * 2,
+        rotated: false,
+        quantity: 1,
+      })),
+    );
+    const items = [...db.inventoryItem.by_container.filter(id)];
+    expect(plan()).toMatchObject({ action: "replace", reason: "" });
+    requestNewest(f.ctx, args);
+    expect(db.stationCrate.containerId.find(id)).toMatchObject({
+      place: "store",
+      owner: actor.owner,
+      stationId: "keystone",
+    });
+    expect(db.inventoryContainerScope.containerId.find(id)).toMatchObject({
+      instanceId: "keystone",
+      lifecycle: "stored",
+    });
+    expect([...db.inventoryItem.by_container.filter(id)]).toEqual(items);
   },
 );

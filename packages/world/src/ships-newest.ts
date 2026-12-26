@@ -61,6 +61,7 @@ function waiting({ db }: Context, id: string) {
     ].length
   )
     return "linked to another ship";
+  if ([...db.stationBeamJob.by_ship.filter(id)].length) return "cargo transfer";
   const station = db.station.shipId.find(id);
   if (
     station?.occupantId ||

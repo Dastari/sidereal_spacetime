@@ -99,13 +99,19 @@ const stockIn = (db: Context["db"], shipId: string) =>
   );
 /** Everything of worth aboard, and the credits of the owner. Rounds that were fired and still lie in
  * their stack do not count. */
-export function shipAccount(ctx: Context, shipId: string, ownerId: string) {
+export function shipAccount(
+  ctx: Context,
+  shipId: string,
+  ownerId: string,
+  stored?: ReadonlySet<string>,
+) {
   const { db } = ctx,
     goods: Goods = {},
     liquidsL: Goods = {},
     rounds = new Set(ammoBoxes(db, shipId).values());
   for (const box of [...db.inventoryContainer.iter()]) {
-    if (box.shipId !== shipId || rounds.has(box.id)) continue;
+    if ((box.shipId !== shipId && !stored?.has(box.id)) || rounds.has(box.id))
+      continue;
     add(liquidsL, box.liquidType, box.amountLitres);
     for (const item of db.inventoryItem.by_container.filter(box.id))
       add(goods, item.definitionId, item.quantity ?? 1);
@@ -253,7 +259,7 @@ interface NewCrate {
 }
 
 /** Room for one more crate on a cargo grid, where it is in nobody's way. */
-function findPlace(
+export function findPlace(
   deck: UpgradeDeck,
   sizeClass: string,
   taken: readonly CargoRow[],
