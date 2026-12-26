@@ -191,10 +191,11 @@ class RockGrain extends MaterialPluginBase {
         surfaceAlbedo=mix(surfaceAlbedo,0.35+0.65*${input}vRockVein.xyz,rockGlint*0.3*rockC.y);
         rockLit=rockOre*${input}vRockVeinSkin.z*(0.12+1.9*rockId*rockId*rockId)*smoothstep(0.0,0.9*rockU,rockEdge+0.25*rockU);
         // In a dark area pale stone and ice are darker.
-        surfaceAlbedo=surfaceAlbedo*mix(${v3}(1.0),${v3}(0.8,0.86,0.86)/(1.0+5.0*dot(surfaceAlbedo,${v3}(0.33))),${uniform}placeSky.w);
-        // While a strike shines, only its light counts: one side bright, the other black.
-        ${set(f, "placeNow", `min(1.0,2.6*max(${uniform}placeStrike.x,max(${uniform}placeStrike.y,${uniform}placeStrike.z)))`)}
-        surfaceAlbedo=surfaceAlbedo*(1.0-0.6*placeNow);`,
+        surfaceAlbedo=surfaceAlbedo*mix(${v3}(1.0),${v3}(0.8,0.86,0.86)/(1.0+7.0*dot(surfaceAlbedo,${v3}(0.33))),${uniform}placeSky.w);
+        // While a strike shines near by, only its light counts: one side bright, the other black.
+        ${set(v3, "placeGap", `${uniform}placeStrikeAt.xyz-${input}vPositionW`)}
+        ${set(f, "placeNow", `min(1.0,2.6*max(${uniform}placeStrike.x,max(${uniform}placeStrike.y,${uniform}placeStrike.z)))/(1.0+dot(placeGap,placeGap)*dot(placeGap,placeGap)/400000000.0)`)}
+        surfaceAlbedo=surfaceAlbedo*(1.0-0.42*placeNow);`,
       CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: `metallicRoughness=mix(${input}vRockSkin.xy,${input}vRockVeinSkin.xy,rockOre);
         metallicRoughness.y=clamp(metallicRoughness.y,0.05,1.0);`,
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
@@ -209,7 +210,7 @@ class RockGrain extends MaterialPluginBase {
           // a little of the sky and the edges none, or the rock would look like a bubble.
           ${set(f, "placeSide", `smoothstep(0.1,1.0,0.12+dot(normalW,${v3}(-0.74,0.22,-0.64)))`)}
           ${set(f, "placeTop", "smoothstep(0.1,1.0,normalW.y)")}
-          ${set(f, "placeEdge", "pow(1.0-clamp(abs(dot(normalW,viewDirectionW)),0.0,1.0),4.0)*(0.14+0.86*placeSide)*(1.0-0.85*placeNow)")}
+          ${set(f, "placeEdge", "pow(1.0-clamp(abs(dot(normalW,viewDirectionW)),0.0,1.0),4.0)*(0.14+0.86*placeSide)*(1.0-0.4*placeNow)")}
           ${set(v3, "placeWay", `${uniform}placeStrikeAt.xyz-${input}vPositionW`)}
           // A crack below the ships would light only the side that nobody sees: its light comes from beside the rock.
           placeWay.y=0.35*length(placeWay.xz);
@@ -217,8 +218,8 @@ class RockGrain extends MaterialPluginBase {
           ${set(f, "placeLit", `max(0.0,dot(normalW,placeWay*${gpu ? "inverseSqrt" : "inversesqrt"}(max(placeFar,1.0))))/(1.0+placeFar/9000.0)`)}
           ${set(v3, "placeOre", `${input}vRockVein.xyz/max(0.05,max(${input}vRockVein.x,max(${input}vRockVein.y,${input}vRockVein.z)))`)}
           finalEmissive=finalEmissive+${uniform}placeSky.w*(${uniform}placeSky.xyz*placeEdge*${edge.toFixed(2)}*0.95
-            +mix(${uniform}placeSky.xyz,${v3}(dot(${uniform}placeSky.xyz,${v3}(0.3,0.6,0.1))),0.85)*surfaceAlbedo*(0.4+6.0*placeSide*(1.0-0.75*placeNow)+3.4*placeTop)
-            +${uniform}placeStrike.xyz*placeLit*placeLit*(0.12+170.0*surfaceAlbedo)
+            +mix(${uniform}placeSky.xyz,${v3}(dot(${uniform}placeSky.xyz,${v3}(0.3,0.6,0.1))),0.85)*surfaceAlbedo*(0.4+6.0*placeSide*(1.0-0.75*placeNow)+3.4*placeTop+2.6*placeNow)
+            +${uniform}placeStrike.xyz*placeLit*placeLit*(0.12+120.0*surfaceAlbedo)
             +placeOre*rockOre*(0.02+0.55*${input}vRockVeinSkin.z)*(0.3+1.4*rockId*rockId));
         }`,
     };

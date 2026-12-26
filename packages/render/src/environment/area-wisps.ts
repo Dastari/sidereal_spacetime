@@ -50,7 +50,7 @@ void main(){
    vec2 q=(at-rock.xz)/rock.w,away=normalize(rock.xz-heavy.zw+.01);
    over=max(over,1.-length(q));
    float t=dot(q,away),s=abs(dot(q,vec2(-away.y,away.x)));
-   dark=max(dark,smoothstep(.95+.1*t,.45,s)*smoothstep(.1,.5,t)*smoothstep(3.8,.9,t));
+   dark=max(dark,smoothstep(1.,.15,s+.08*t)*smoothstep(.1,.5,t)*smoothstep(3.8,.9,t));
   }
  }
  for(int i=0;i<${SHIPS};i++){
