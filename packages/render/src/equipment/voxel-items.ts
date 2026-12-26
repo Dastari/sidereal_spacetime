@@ -23,9 +23,10 @@ import {
 import { setMeshRole } from "../mesh-roles";
 import { bindPoseEquipment } from "./pose-anchors";
 import { crewStudyItem, crewStudyUrl } from "@sidereal/content/crew-study";
+import { GUN_LAMP_URL, gunLampPlace } from "@sidereal/content/gun-lamp-model";
 import { silencerModel } from "@sidereal/content/item-models";
 import { readGunLook } from "@sidereal/content/gun-looks";
-import { attachSilencer } from "./silencer";
+import { attachGunLamp, attachSilencer } from "./silencer";
 import { handheldPalette, styleHandheld } from "./handheld-style";
 import { paintGunPattern } from "./gun-pattern";
 import { studyMaterials } from "../crew/crew-study-materials";
@@ -60,8 +61,10 @@ export async function createVoxelItemVisual(
   const lod = options.lod ?? "lod0",
     fitted = readGunLook(item.look).silenced
       ? silencerModel(item.id)
-      : undefined;
-  const [container, silencer] = await Promise.all([
+      : undefined,
+    // Too small to be seen on the coarse model.
+    lampAt = lod === "lod0" ? gunLampPlace(item) : undefined;
+  const [container, silencer, lamp] = await Promise.all([
     SceneLoader.LoadAssetContainerAsync(
       "",
       options.source ?? crewStudyUrl(studyItem.files[lod].file),
@@ -78,14 +81,24 @@ export async function createVoxelItemVisual(
           ".glb",
         )
       : undefined,
+    lampAt &&
+      SceneLoader.LoadAssetContainerAsync(
+        "",
+        GUN_LAMP_URL,
+        scene,
+        undefined,
+        ".glb",
+      ),
   ]);
-  const materials = [...container.materials, ...(silencer?.materials ?? [])];
+  const materials = [container, silencer, lamp].flatMap(
+    (file) => file?.materials ?? [],
+  );
   for (const material of materials)
     if (material instanceof PBRMaterial)
       setPbrLightBudget(material, GAME_PBR_LIGHT_LIMIT);
   const registry = studyMaterials(
     materials,
-    // A silencer wears the colours of the gun.
+    // A silencer and a lamp wear the colours of the gun.
     handheldPalette(item, item.look ? studyItem.palette : undefined),
     studyItem.families,
   );
@@ -107,6 +120,7 @@ export async function createVoxelItemVisual(
   for (const node of container.rootNodes) node.parent = root;
   // Shots leave from its tip.
   const tip = silencer && attachSilencer(container, silencer);
+  if (lamp && lampAt) attachGunLamp(container, lamp, lampAt);
   const imported = container.rootNodes[0];
   // Some compact props use one hand for carry and two for close poses.
   // The active study clip's supportIK windows own contact, including release.
@@ -187,6 +201,7 @@ export async function createVoxelItemVisual(
       disposed = true;
       if (sightObserver) scene.onBeforeRenderObservable.remove(sightObserver);
       silencer?.dispose();
+      lamp?.dispose();
       container.dispose();
       root.dispose();
     },

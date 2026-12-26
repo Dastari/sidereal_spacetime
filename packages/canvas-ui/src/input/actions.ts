@@ -171,7 +171,7 @@ export const PLAYER_ACTIONS = {
     when: body,
     label: "Lamp on helmet and gun",
     keys: ["KeyL"],
-    pad: "Pad4+Pad11",
+    pad: { foot: "Pad4+Pad10", eva: "Pad1" },
     hint: "L",
     touch: { icon: "spotlight", order: 8 },
   },

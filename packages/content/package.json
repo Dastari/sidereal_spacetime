@@ -31,6 +31,7 @@
     "./landing-pads": "./src/landing-pads.ts",
     "./jump-gates": "./src/jump-gates.ts",
     "./body-lamps": "./src/body-lamps.ts",
+    "./gun-lamp-model": "./src/gun-lamp-model.ts",
     "./ship-lamps": "./src/ship-lamps.ts",
     "./wild-gates": "./src/wild-gates.ts",
     "./jump-parts": "./src/jump-parts.ts",
