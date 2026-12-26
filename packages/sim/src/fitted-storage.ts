@@ -11,7 +11,11 @@ import {
   TOOL_CASE_DESIGN,
 } from "@sidereal/content/wayfarer-authored-gameplay";
 import { FUEL_TANK_PLACE, QUANTUM_TANK_PLACE } from "./prefab-cargo-sockets";
-import { GUN_LOCKER_DESIGN, GUN_LOCKER_RACK } from "./gun-locker";
+import {
+  FINDS_SHELF_DESIGN,
+  GUN_LOCKER_DESIGN,
+  GUN_LOCKER_RACK,
+} from "./gun-locker";
 import {
   buildPlacesPolicy,
   buildSuitLockerPolicy,
@@ -65,7 +69,7 @@ export const FITTED_STORAGE: Readonly<Record<string, DisplayFixturePreset>> = {
     25,
   ),
   // Two boards in three parts, as the piece is built.
-  "cabin.finds": shelves(
+  [FINDS_SHELF_DESIGN]: shelves(
     2,
     3,
     { width: 2, height: 2, allowedTags: ["size.compact"] },
