@@ -205,9 +205,11 @@ class RockGrain extends MaterialPluginBase {
         // The light of the place: the sky behind the rock on its edges, a strike on the side that faces it,
         // and the seams, which shine so weakly that one sees it only here.
         if(${uniform}placeSky.w>0.001){
-          // Heavy stone before a bright fog: one side takes its light, the other stays black.
+          // Heavy stone before a bright fog: one side takes its light, the other stays black. The top catches
+          // a little of the sky and the edges none, or the rock would look like a bubble.
           ${set(f, "placeSide", `smoothstep(0.1,1.0,0.12+dot(normalW,${v3}(-0.74,0.22,-0.64)))`)}
-          ${set(f, "placeEdge", "pow(1.0-clamp(abs(dot(normalW,viewDirectionW)),0.0,1.0),3.0)*(0.3+0.7*placeSide)")}
+          ${set(f, "placeTop", "smoothstep(0.1,1.0,normalW.y)")}
+          ${set(f, "placeEdge", "pow(1.0-clamp(abs(dot(normalW,viewDirectionW)),0.0,1.0),4.0)*(0.14+0.86*placeSide)*(1.0-0.85*placeNow)")}
           ${set(v3, "placeWay", `${uniform}placeStrikeAt.xyz-${input}vPositionW`)}
           // A crack below the ships would light only the side that nobody sees: its light comes from beside the rock.
           placeWay.y=0.35*length(placeWay.xz);
@@ -215,7 +217,7 @@ class RockGrain extends MaterialPluginBase {
           ${set(f, "placeLit", `max(0.0,dot(normalW,placeWay*${gpu ? "inverseSqrt" : "inversesqrt"}(max(placeFar,1.0))))/(1.0+placeFar/9000.0)`)}
           ${set(v3, "placeOre", `${input}vRockVein.xyz/max(0.05,max(${input}vRockVein.x,max(${input}vRockVein.y,${input}vRockVein.z)))`)}
           finalEmissive=finalEmissive+${uniform}placeSky.w*(${uniform}placeSky.xyz*placeEdge*${edge.toFixed(2)}*0.95
-            +mix(${uniform}placeSky.xyz,${v3}(dot(${uniform}placeSky.xyz,${v3}(0.3,0.6,0.1))),0.85)*surfaceAlbedo*(0.4+6.0*placeSide)*(1.0-0.75*placeNow)
+            +mix(${uniform}placeSky.xyz,${v3}(dot(${uniform}placeSky.xyz,${v3}(0.3,0.6,0.1))),0.85)*surfaceAlbedo*(0.4+6.0*placeSide*(1.0-0.75*placeNow)+3.4*placeTop)
             +${uniform}placeStrike.xyz*placeLit*placeLit*(0.12+170.0*surfaceAlbedo)
             +placeOre*rockOre*(0.02+0.55*${input}vRockVeinSkin.z)*(0.3+1.4*rockId*rockId));
         }`,

@@ -75,7 +75,9 @@ function lookOf({ id, seed, radius }: Body, scene: Scene) {
       look: host === "none" ? "facets" : "geode",
       // Heavy, not a flat cake.
       tall: 0.95,
-      ...{ seed: kind.seed * 7 + 3, n: grid.n, radius, solid: grid.solid },
+      // What is carved cell by cell has a low top, so that the ship in a cut can be seen.
+      ...(radius >= 30 && { quarry: { top: 5.5, floor: -4.8 } }),
+      ...{ seed: seed % 99991, n: grid.n, radius, solid: grid.solid },
       host,
       veins:
         host === "none"

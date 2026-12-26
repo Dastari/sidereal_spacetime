@@ -222,8 +222,8 @@ async function main() {
                 ? "facets"
                 : "geode"
               : r.look,
-          ...{ seed: kind.seed * 7 + 3, n: grid.n },
-          ...{ radius: r.radius, solid: grid.solid, pit: columns.pit, heat },
+          ...{ seed: r.seed % 99991, n: grid.n },
+          ...{ radius: r.radius, solid: grid.solid, heat },
           left: r.bites || r.broken ? cells : undefined,
           host: names[0] as AsteroidMineral,
           veins: massive

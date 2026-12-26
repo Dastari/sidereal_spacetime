@@ -689,8 +689,10 @@ function geode({ rock, stone, ore, body, crack }: Plain): Making {
     // Glass grows into the heart; metal lies in it as seams.
     glass = ore.metal > 0.5 ? 0.12 : 0.7,
     cell = newCell(),
-    craters: number[] = [];
-  for (let i = 0; i < 14 && craters.length < 7 * 4; i++) {
+    craters: number[] = [],
+    /** Most rocks have one crater or two, some none, few many. */
+    most = [0, 1, 1, 2, 2, 5][Math.floor(6 * hash3(seed + 30, 1, 0, 0))]!;
+  for (let i = 0; i < 14 && craters.length < most * 4; i++) {
     const phi = hash3(seed + 31, i, 0, 0) * 6.283,
       y = -0.2 + 1.15 * hash3(seed + 32, i, 0, 0),
       flat = Math.sqrt(Math.max(0, 1 - y * y));
@@ -712,11 +714,14 @@ function geode({ rock, stone, ore, body, crack }: Plain): Making {
             (x - craters[i]!) ** 2 +
               (y - craters[i + 1]!) ** 2 +
               (z - craters[i + 2]!) ** 2,
-          ) / r;
-      if (d < 1.35)
+          ) /
+            r +
+          // Old and broken, not a ring.
+          0.42 * noise3(seed + 36, (1.7 * x) / r, (1.7 * y) / r, (1.7 * z) / r);
+      if (d < 1.5)
         v +=
           r *
-          (0.2 * Math.exp(-(((d - 1) / 0.16) ** 2)) -
+          (0.11 * Math.exp(-(((d - 1) / 0.24) ** 2)) -
             (quarry ? 0.28 : 0.5) * Math.max(0, 1 - d * d));
     }
     return v;
@@ -846,6 +851,24 @@ export function buildRock(rock: RockVolume): RockSkin {
     lean = 0.16 * (hash3(seed, 8, 1, 1) - 0.5),
     leanZ = 0.16 * (hash3(seed, 8, 2, 1) - 0.5),
     big = clamp(R * 0.6, 3, 24);
+  /** Large planes where pieces came off, above and below: they never cut into the outline of the cells. */
+  const planes =
+    rock.look !== "geode" || rock.quarry
+      ? []
+      : Array.from({ length: 7 }, (_, i) => {
+          const turn = ((i + 0.8 * hash3(seed + 9, i, 0, 0)) / 7) * 6.283 * 2,
+            high = 0.55 + 0.4 * hash3(seed + 9, i, 1, 0),
+            wide = Math.sqrt(1 - high * high);
+          return [
+            Math.cos(turn) * wide,
+            i % 3 ? high : -high,
+            Math.sin(turn) * wide,
+            Math.max(
+              wide * R * 0.96,
+              (0.62 + 0.2 * hash3(seed + 9, i, 2, 0)) * up,
+            ),
+          ] as const;
+        });
   /** The body: in the plane of the ships exactly the outline of the cells, above and below it a dome. */
   const body: Field = (x, y, z) => {
     const S = outline(x, z),
@@ -861,6 +884,8 @@ export function buildRock(rock: RockVolume): RockSkin {
       over * slope +
       away * 0.16 * widest * noise3(seed + 1, x / big, y / big, z / big);
     v /= Math.sqrt(1 + slope * slope);
+    for (const [nx, ny, nz, far] of planes)
+      v = softMin(v, far - nx * x - ny * y - nz * z, 0.03 * R);
     if (pit && y > 0) v -= pit(x, z) * Math.min(0.11 * R, 2.2);
     if (quarry) {
       const relief =
