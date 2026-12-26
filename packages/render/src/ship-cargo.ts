@@ -1,3 +1,11 @@
+import { HOLD_CRANE } from "@sidereal/content/gantry";
+import {
+  holdTrip,
+  holdMotion,
+  craneRest,
+  craneAtRest,
+  type CranePose,
+} from "@sidereal/sim/crane";
 import "@babylonjs/core/Culling/ray";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { LoadAssetContainerAsync } from "@babylonjs/core/Loading/sceneLoader";
@@ -42,6 +50,13 @@ export type ShipCargoPlacement = Readonly<{
   baseZM?: number;
   quarterTurns: number;
   revision: bigint;
+  lift?: {
+    x: number;
+    y: number;
+    baseM: number;
+    startMicros: bigint;
+    pausedMicros: bigint;
+  };
 }>;
 
 type Deck = {
@@ -276,6 +291,7 @@ export function createShipCargo(
     loaded?: (meshes: Mesh[]) => void;
     changed?: () => void;
     previewMoved?: () => void;
+    crane?: (pose: CranePose, dt: number) => void;
   } = {},
 ) {
   const root = new TransformNode(
@@ -292,6 +308,35 @@ export function createShipCargo(
   let previous: readonly ShipCargoPlacement[] | undefined;
   const remaining = new Set<string>();
   const origin = deck.doc && prefabOrigin(deck.doc);
+  let lifting: Entry | undefined;
+  // Follow only an admitted trip. Reconnecting or pausing never restarts
+  // the lift. The original instance is carried, with no duplicate model.
+  function animate() {
+    const entry = lifting,
+      lift = entry?.row.lift;
+    if (!entry || !lift || !origin) return;
+    const trip = holdTrip(entry.row.sizeClass, entry.row, lift);
+    if (!trip) return;
+    const seconds = Math.max(
+      0,
+      Number(
+        (lift.pausedMicros || BigInt(Date.now()) * 1000n) - lift.startMicros,
+      ) / 1e6,
+    );
+    const {
+      pose,
+      load: { at, z },
+    } = holdMotion(trip, seconds);
+    if (lift.pausedMicros) pose.moving = false;
+    hooks.crane?.(pose, scene.getEngine().getDeltaTime() / 1000);
+    entry.pose = entry.center.clone();
+    entry.pose.setTranslationFromFloats(
+      origin[1] - at[1],
+      deck.floor + z,
+      origin[0] - at[0],
+    );
+    rebuild(entry.kind);
+  }
   let preview:
     | {
         entry: Entry;
@@ -438,7 +483,7 @@ export function createShipCargo(
       root.setEnabled(matches && visible);
       if (!matches) clearPreview();
       const accepted = matches ? rows : undefined;
-      if (previous === accepted) return;
+      if (previous === accepted) return animate();
       previous = accepted;
       let dirty: Set<CargoContainerSizeClass> | undefined;
       const mark = (kind: CargoContainerSizeClass) =>
@@ -453,7 +498,14 @@ export function createShipCargo(
             continue;
           remaining.delete(row.id);
           const old = entries.get(row.id);
-          if (old && old.row.revision >= row.revision) continue;
+          if (
+            old &&
+            (old.row.revision > row.revision ||
+              (old.row.revision === row.revision &&
+                old.row.lift?.startMicros === row.lift?.startMicros &&
+                old.row.lift?.pausedMicros === row.lift?.pausedMicros))
+          )
+            continue;
           if (old) mark(old.kind);
           const next = fit(row);
           if (!next?.inBounds) {
@@ -467,6 +519,12 @@ export function createShipCargo(
         mark(entries.get(id)!.kind);
         entries.delete(id);
       }
+      if (deck.doc?.rooms.some((r) => r.tallHold)) {
+        const next = [...entries.values()].find((e) => e.row.lift);
+        if (lifting && !next)
+          hooks.crane?.(craneAtRest(HOLD_CRANE, craneRest(HOLD_CRANE)), 0);
+        lifting = next;
+      }
       remaining.clear();
       // Revoke a move if the installed source disappears from the projection.
       // New placements intentionally start without an accepted source.
@@ -478,6 +536,7 @@ export function createShipCargo(
         preview.visual.dispose();
         preview = undefined;
       }
+      animate();
       if (dirty) {
         for (const kind of dirty) rebuild(kind);
         hooks.changed?.();

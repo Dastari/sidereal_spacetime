@@ -838,7 +838,7 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "cry.m.shard-plan": "25f35fa5430e5d20",
     "rj.m.marauder-plan": "622bf14654b6b122",
     "fed.m.heron-plan": "555d0d0a5892b06b",
-    "fed.l.albatross-plan": "92e86d3d79119e4f",
+    "fed.l.albatross-plan": "7542b76b0f28d889",
     "rj.l.maw-plan": "fe47d3f5d555217f",
     "rj.s.jackal-plan": "dc3ed3eb106bc60b",
     "cw.s.patrol-plan": "2cfcd1d47ba4140c",

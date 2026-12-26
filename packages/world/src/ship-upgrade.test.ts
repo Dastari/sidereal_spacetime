@@ -74,6 +74,7 @@ import {
   SHIP_PLAN_CLOSED_SEAT_PINS,
   SHIP_PLAN_UNLIT_PINS,
   SHIP_PLAN_UNSHIELDED_PINS,
+  ALBATROSS_R4_PIN,
   SHIP_PLAN_MAGAZINE_PINS,
   SHIP_PLAN_R1_PINS,
   RJ_MARAUDER_PIN,
@@ -396,6 +397,7 @@ test("upgrade table lists classify wiped per-ship tables once; the rest refuse",
     ...SHIP_PLAN_CLOSED_SEAT_PINS,
     ...SHIP_PLAN_UNLIT_PINS,
     ...SHIP_PLAN_UNSHIELDED_PINS,
+    ALBATROSS_R4_PIN,
   ]);
   expect(trustedPrefabTemplate("fed.s.wren").snapshot.sha256).toBe(
     FED_WREN_PIN.blueprintSha256,
@@ -452,6 +454,7 @@ test(
           ].includes(p.prefabId),
         ),
         ...SHIP_PLAN_UNSHIELDED_PINS,
+        ALBATROSS_R4_PIN,
       ].map((pin) => [pin.description, pin] as const),
       (_, pin) => {
         clearConstructionCollisionCache();

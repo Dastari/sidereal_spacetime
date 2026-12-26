@@ -538,6 +538,7 @@ export function takeAboard(
       returnShipId: "",
       returnX: 0,
       returnY: 0,
+      gantryVisit: "",
       revision: 0n,
     },
     [inside[0], inside[1]],

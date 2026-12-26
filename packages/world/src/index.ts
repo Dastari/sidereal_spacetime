@@ -639,6 +639,7 @@ import {
   shipCargoContainer,
   shipCargoReceipt,
   shipCargoContainerProjection,
+  shipHoldCrane,
 } from "./cargo-containers-tables";
 import * as cargoContainers from "./cargo-containers";
 import { fitShipStores } from "./ship-stores-fit";
@@ -1242,6 +1243,7 @@ const db = schema(
     shipInventoryGrant,
     shipCargoContainer,
     shipCargoReceipt,
+    shipHoldCrane,
     tractorBeamLink,
     tractorBeamReceipt,
     tractorBeamMotion,
@@ -2990,6 +2992,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stationDocking.stepStationBerths(ctx);
     stationCargo.stepStationCargo(ctx);
     stationCranes.stepStationCranes(ctx, previous?.last);
+    cargoContainers.stepHoldCranes(ctx, previous?.last);
     transitGate.stepTransitGatesTick(ctx);
     jumpDrive.stepShipJumpDrives(
       ctx,

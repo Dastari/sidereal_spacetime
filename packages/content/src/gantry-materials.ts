@@ -11,7 +11,7 @@ import {
   type GantryStairKind,
 } from "./gantry";
 import type { Bill } from "./industry-core";
-import { addBill } from "./ship-materials";
+import { addBill } from "./add-bill";
 
 /** Size as machines have it. */
 export const CRANE_SIZE = {

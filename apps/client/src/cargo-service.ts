@@ -1,3 +1,4 @@
+import { holdLift } from "@sidereal/sim/crane";
 import { placedName } from "./container-selection";
 import { constructionInstances } from "@sidereal/net/visited-ship";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
@@ -679,6 +680,16 @@ export function openCargoService(
         text(accessHelp, "warning");
       if (holds.length) text("Select a container to move or rotate it.");
       for (const hold of holds) {
+        if (hold.lift) {
+          text(
+            hold.label +
+              (hold.lift.pausedMicros
+                ? " · Crane waiting for power or a clear path"
+                : " · Bridge crane moving"),
+            "normal",
+          );
+          continue;
+        }
         const deckName =
           decks.find((d) => d.id === hold.deckId)?.name ?? "Other deck";
         button(
@@ -946,10 +957,14 @@ export function openCargoService(
           containerId: held.id,
           expectedRevision: held.revision,
         };
+        const crane =
+          plan.tallHold &&
+          result.ok &&
+          holdLift(spec.sizeClass, held, { ...coords, baseZM: result.baseZM });
         commit(
-          "Move container",
+          crane ? "Move by bridge crane" : "Move container",
           args,
-          "Container moved.",
+          crane ? "Bridge crane moving container." : "Container moved.",
           (operationId) =>
             reducers.moveCargoContainer({ ...args, operationId }),
           !!placementIssue || unchanged,

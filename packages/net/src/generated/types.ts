@@ -1269,6 +1269,7 @@ export const ConstructionLocation = __t.object("ConstructionLocation", {
   returnX: __t.f64(),
   returnY: __t.f64(),
   revision: __t.u64(),
+  gantryVisit: __t.string(),
 });
 export type ConstructionLocation = __Infer<typeof ConstructionLocation>;
 
@@ -4922,6 +4923,9 @@ export const ShipCargoContainerStatus = __t.object("ShipCargoContainerStatus", {
   revision: __t.u64(),
   updatedMicros: __t.u64(),
   sealed: __t.bool(),
+  get lift() {
+    return __t.option(ShipHoldLift);
+  },
 });
 export type ShipCargoContainerStatus = __Infer<typeof ShipCargoContainerStatus>;
 
@@ -5154,6 +5158,29 @@ export const ShipGravityStatus = __t.object("ShipGravityStatus", {
   revision: __t.u64(),
 });
 export type ShipGravityStatus = __Infer<typeof ShipGravityStatus>;
+
+export const ShipHoldCrane = __t.object("ShipHoldCrane", {
+  shipId: __t.string(),
+  containerId: __t.string(),
+  deckId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  width: __t.f64(),
+  height: __t.f64(),
+  baseZm: __t.f64(),
+  startMicros: __t.u64(),
+  pausedMicros: __t.u64(),
+});
+export type ShipHoldCrane = __Infer<typeof ShipHoldCrane>;
+
+export const ShipHoldLift = __t.object("ShipHoldLift", {
+  x: __t.f64(),
+  y: __t.f64(),
+  baseM: __t.f64(),
+  startMicros: __t.u64(),
+  pausedMicros: __t.u64(),
+});
+export type ShipHoldLift = __Infer<typeof ShipHoldLift>;
 
 export const ShipInventoryGrant = __t.object("ShipInventoryGrant", {
   id: __t.string(),

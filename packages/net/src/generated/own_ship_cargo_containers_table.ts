@@ -9,6 +9,10 @@ import {
   type AlgebraicTypeType as __AlgebraicTypeType,
   type Infer as __Infer,
 } from "spacetimedb";
+import {
+  ShipHoldLift,
+} from "./types";
+
 
 export default __t.row({
   id: __t.string().primaryKey(),
@@ -27,4 +31,7 @@ export default __t.row({
   revision: __t.u64(),
   updatedMicros: __t.u64().name("updated_micros"),
   sealed: __t.bool(),
+  get lift() {
+    return __t.option(ShipHoldLift);
+  },
 });

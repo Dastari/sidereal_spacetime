@@ -177,6 +177,8 @@ export interface PrefabRoom {
   /** Cell rectangle [x0, y0, x1, y1), whole cells. Clipped to the hull outline. */
   rect: [number, number, number, number];
   /** Cargo-only loading area in plan metres, on half-metre boundaries. Replaces default furniture. */
+  /** Albatross port hold with a roof crane and a raised service walk. */
+  tallHold?: true;
   cargoGrid?: [number, number, number, number];
   /** Part of a hold that a player built and then divided by a wall: see `isOpenHold`. */
   openHold?: true;
@@ -809,6 +811,7 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
         [
           "dressingSeed",
           "cargoGrid",
+          "tallHold",
           "openHold",
           "placedOnly",
           "finish",
@@ -844,6 +847,17 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
         )
           fail(`${p}.cargoGrid`, "expected a rectangle inside a cargo room");
         room.cargoGrid = grid as PrefabRoom["rect"];
+      }
+      if (r.tallHold !== undefined) {
+        if (
+          r.tallHold !== true ||
+          room.deck !== 0 ||
+          room.id !== "hp" ||
+          rect.join() !== "7,1,27,10" ||
+          room.cargoGrid?.join() !== "8,3,26,9"
+        )
+          fail(`${p}.tallHold`, "expected the Albatross port hold");
+        room.tallHold = true;
       }
       if (r.openHold !== undefined) {
         if (r.openHold !== true) fail(`${p}.openHold`, "expected true");

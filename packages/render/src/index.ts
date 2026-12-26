@@ -2766,6 +2766,7 @@ async function buildWorld(
             doc: prefabBinding?.doc,
           },
           {
+            crane: (pose, dt) => prefabView?.holdCrane?.(pose, dt),
             loaded: lighting.addActor,
             previewMoved: () => antialiasing.resetHistory(),
             changed() {
