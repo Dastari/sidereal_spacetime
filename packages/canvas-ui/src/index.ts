@@ -915,6 +915,8 @@ export function createGameUI(
     () => state.reducedMotion,
   );
   let navVisible = false;
+  /** On an upright phone the list of the damage opens with a tap. */
+  let troubleOpen = false;
   let releaseCharacterPreview: (() => void) | undefined;
   const inventory = initialActions.inventory
     ? createInventoryUI(ui, liveInventoryActions, {
@@ -3152,8 +3154,20 @@ export function createGameUI(
           open: hasShipSystems()
             ? () => actions.openService?.("ship-systems")
             : undefined,
+          // Upright the list would lie on the own ship.
+          fold:
+            thumbs && !low && w < 600
+              ? {
+                  open: troubleOpen,
+                  set(open) {
+                    troubleOpen = open;
+                    change();
+                  },
+                }
+              : undefined,
         },
       );
+      if (!state.shipTrouble?.items.length) troubleOpen = false;
       if (trouble) leftTop = trouble.y + trouble.h + 8;
       troublePanel = trouble;
     }
