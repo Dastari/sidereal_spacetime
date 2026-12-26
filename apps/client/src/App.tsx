@@ -596,6 +596,7 @@ const renderModulePreloader = createModulePreloader(
 );
 export type GamePresentation = {
   state: EntryState;
+  leaveGame?: () => Promise<void>;
   enter: () => void;
   cancel: () => void;
   /** These resolve to whether the server accepted the change. */
@@ -1198,6 +1199,8 @@ export default function App({
             ? {
                 kind: "waiting",
                 place: waiting.place,
+                total: waiting.total,
+                paused: waiting.paused,
                 cancel: () => {
                   const leave = () => onSignOutRef.current();
                   void waiting.cancel().then(leave, leave);
@@ -9221,6 +9224,9 @@ export default function App({
     canvasElement.inert = state.kind !== "world" || !!outage;
     onPresentation({
       state,
+      leaveGame: async () => {
+        await connection.current?.reducers.signOutGame({});
+      },
       outage,
       account: () => setServicePanel("account"),
       service: () => serviceDisplay.current,

@@ -1,3 +1,4 @@
+import { waitingLinePage } from "../waiting-line";
 import { phonePage } from "./phone/gallery";
 import { contains, type Rect } from "../layout";
 import { CanvasUI, palette } from "../toolkit";
@@ -29,7 +30,7 @@ export const kitSections: readonly KitSection[] = [
   {
     id: "overlays",
     title: "Windows and navigation",
-    pages: [...overlays, phonePage],
+    pages: [...overlays, phonePage, waitingLinePage],
   },
   { id: "controls", title: "Controls", pages: controls },
   { id: "shops", title: "Shops", pages: shops },

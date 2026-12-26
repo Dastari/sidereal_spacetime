@@ -47,7 +47,7 @@ describe("createConnectionSession (#574 reconnect stall recovery)", () => {
     vi.useFakeTimers();
     const { session, sockets, connections, statuses } = setup();
     sockets[0].emitStatus("waiting", undefined, {
-      line: { place: 2, cancel: vi.fn() },
+      line: { place: 2, total: 7, paused: false, cancel: vi.fn() },
     });
     vi.advanceTimersByTime(180_000);
     expect(sockets).toHaveLength(1);

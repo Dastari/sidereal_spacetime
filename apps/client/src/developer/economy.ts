@@ -515,7 +515,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
           unit,
           step: 10 ** -decimals,
           value: setting.read(draft),
-          description: `${min} to ${max} ${unit}`,
+          description: setting.description ?? `${min} to ${max} ${unit}`,
           onChange: (value) =>
             put({
               of,

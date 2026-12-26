@@ -8,7 +8,12 @@ export type GameAuthentication = {
   /** Called when reconnect or session proof terminates on auth/identity failure. */
   onAuthExpired?: (reason: string) => void;
 };
-export type PlayerLine = { place: number; cancel: () => Promise<void> };
+export type PlayerLine = {
+  place: number;
+  total: number;
+  paused: boolean;
+  cancel: () => Promise<void>;
+};
 export type ConnectionStatus = "waiting" | "connecting" | "ready" | "offline";
 /** How long an active connection may stay in SDK "connecting" before opening a fresh socket (#574). */
 export const RECONNECT_STALL_MS = 20_000;
