@@ -8,6 +8,8 @@ export type FloatingWindow = {
   /** Opens this far down, where there is room. */
   top?: number;
   moved?: boolean;
+  /** A neighbour has closed: it stays where it is, until there is no room. */
+  kept?: boolean;
   preferredSize?: { w: number; h: number };
 };
 // One opening order per canvas, separate from each panel's focus / draw order.
@@ -20,6 +22,7 @@ const desktops = new WeakMap<object, Desktop>();
 const margin = 8,
   gap = 14;
 
+/** False when a window had to lie on another one. */
 function tileWindows(
   windows: Set<FloatingWindow>,
   width: number,
@@ -38,13 +41,14 @@ function tileWindows(
   let savings = sum(minimum) <= room ? Math.max(0, sum(desired) - room) : 0;
   let flexible = sum(desired) - sum(minimum);
   const occupied: Rect[] = [];
+  let apart = true;
   for (const [i, pane] of panes.entries()) {
     const slack = desired[i] - minimum[i];
     const take = flexible ? Math.round((savings * slack) / flexible) : 0;
     savings -= take;
     flexible -= slack;
     pane.rect.w = Math.min(available, desired[i] - take);
-    if (pane.moved) {
+    if (pane.moved || pane.kept) {
       pane.rect.x = Math.max(
         left,
         Math.min(rightEdge - pane.rect.w, pane.rect.x),
@@ -53,7 +57,7 @@ function tileWindows(
     }
   }
   for (const [i, pane] of panes.entries()) {
-    if (pane.moved) continue;
+    if (pane.moved || pane.kept) continue;
     let x = left;
     occupied.sort((a, b) => a.x - b.x);
     for (const rect of occupied) {
@@ -61,6 +65,7 @@ function tileWindows(
       x = Math.max(x, rect.x + rect.w + gap);
     }
     const overflow = x + pane.rect.w > rightEdge;
+    if (overflow) apart = false;
     pane.rect.x = overflow
       ? left + Math.min(24 * i, Math.max(0, available - pane.rect.w))
       : x;
@@ -69,6 +74,7 @@ function tileWindows(
       : Math.max(top, pane.top ?? top);
     occupied.push(pane.rect);
   }
+  return apart;
 }
 
 /** The bounds that let a window fill this room and never leave it. */
@@ -143,6 +149,9 @@ export class WindowStack {
       const [removed] = this.windows.splice(index, 1);
       if (this.desktop) {
         this.desktop.panes.delete(removed);
+        // One that was made narrow for its neighbour gets its width back.
+        for (const pane of this.desktop.panes)
+          pane.kept = pane.rect.w === pane.preferredSize?.w;
         this.desktop.width = undefined;
       }
     }
@@ -168,7 +177,11 @@ export class WindowStack {
       this.desktop &&
       (this.desktop.width !== width || this.desktop.boundsKey !== boundsKey)
     ) {
-      tileWindows(this.desktop.panes, width, bounds);
+      const { panes } = this.desktop;
+      if (!tileWindows(panes, width, bounds)) {
+        for (const pane of panes) pane.kept = false;
+        tileWindows(panes, width, bounds);
+      }
       this.desktop.width = width;
       this.desktop.boundsKey = boundsKey;
     }

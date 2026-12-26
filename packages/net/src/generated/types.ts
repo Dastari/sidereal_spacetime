@@ -654,6 +654,19 @@ export const CharacterSkill = __t.object("CharacterSkill", {
 });
 export type CharacterSkill = __Infer<typeof CharacterSkill>;
 
+export const CharacterStationMap = __t.object("CharacterStationMap", {
+  key: __t.string(),
+  characterId: __t.string(),
+  owner: __t.identity(),
+  stationId: __t.string(),
+  planId: __t.string(),
+  planRevision: __t.u32(),
+  name: __t.string(),
+  seen: __t.array(__t.string()),
+  told: __t.array(__t.string()),
+});
+export type CharacterStationMap = __Infer<typeof CharacterStationMap>;
+
 export const CharacterStruck = __t.object("CharacterStruck", {
   characterId: __t.string(),
   hitMicros: __t.u64(),
@@ -3833,6 +3846,19 @@ export type OwnStationCautions = __Infer<typeof OwnStationCautions>;
 export const OwnStationFreight = __t.object("OwnStationFreight", {});
 export type OwnStationFreight = __Infer<typeof OwnStationFreight>;
 
+export const OwnStationMap = __t.object("OwnStationMap", {
+  stationId: __t.string(),
+  planId: __t.string(),
+  planRevision: __t.u32(),
+  name: __t.string(),
+  seen: __t.array(__t.string()),
+  told: __t.array(__t.string()),
+});
+export type OwnStationMap = __Infer<typeof OwnStationMap>;
+
+export const OwnStationMaps = __t.object("OwnStationMaps", {});
+export type OwnStationMaps = __Infer<typeof OwnStationMaps>;
+
 export const OwnStationNotice = __t.object("OwnStationNotice", {
   id: __t.string(),
   group: __t.string(),
@@ -4069,6 +4095,7 @@ export const PirateNotice = __t.object("PirateNotice", {
   stageMicros: __t.u64(),
   attackMicros: __t.u64(),
   fromLevel: __t.u32(),
+  tooSmall: __t.bool(),
 });
 export type PirateNotice = __Infer<typeof PirateNotice>;
 
@@ -5165,6 +5192,21 @@ export const ShipLamps = __t.object("ShipLamps", {
   out: __t.string(),
 });
 export type ShipLamps = __Infer<typeof ShipLamps>;
+
+export const ShipLightning = __t.object("ShipLightning", {
+  shipId: __t.string(),
+  seed: __t.u32(),
+  startMicros: __t.u64(),
+  hitMicros: __t.u64(),
+  localX: __t.f64(),
+  localY: __t.f64(),
+  caught: __t.bool(),
+  x: __t.f64(),
+  y: __t.f64(),
+  result: __t.string(),
+  damage: __t.f64(),
+});
+export type ShipLightning = __Infer<typeof ShipLightning>;
 
 export const ShipLoadedTubes = __t.object("ShipLoadedTubes", {
   key: __t.string(),
@@ -7950,6 +7992,23 @@ export const VisibleShipLampsRow = __t.object("VisibleShipLampsRow", {
   out: __t.string(),
 });
 export type VisibleShipLampsRow = __Infer<typeof VisibleShipLampsRow>;
+
+export const VisibleShipLightning = __t.object("VisibleShipLightning", {});
+export type VisibleShipLightning = __Infer<typeof VisibleShipLightning>;
+
+export const VisibleShipLightningProjection = __t.object("VisibleShipLightningProjection", {
+  shipId: __t.string(),
+  seed: __t.u32(),
+  startMicros: __t.u64(),
+  hitMicros: __t.u64(),
+  localX: __t.f64(),
+  localY: __t.f64(),
+  caught: __t.bool(),
+  x: __t.f64(),
+  y: __t.f64(),
+  result: __t.string(),
+});
+export type VisibleShipLightningProjection = __Infer<typeof VisibleShipLightningProjection>;
 
 export const VisibleShipLogic = __t.object("VisibleShipLogic", {});
 export type VisibleShipLogic = __Infer<typeof VisibleShipLogic>;
