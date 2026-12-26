@@ -489,12 +489,8 @@ test("Light Touch: a ship steered by hand brakes and turns 10% harder, and the s
       motion = () => shipMotionOf<ShipMotionRow>(p.db, p.shipId)!;
     p.w.stepShipPowerTicks(40);
     if (byHand) sitAtHelm(p);
-    p.operator((ctx) =>
-      saveShipMotion(ctx.db, {
-        ...motion(),
-        ...{ heading: 0, omega: 0, vx: 0, vy: 25 },
-      }),
-    );
+    const start = { ...motion(), heading: 0, omega: 0, vx: 0, vy: 25 };
+    p.operator((ctx) => saveShipMotion(ctx.db, start));
     for (let i = 1n; i <= 10n; i++) {
       if (byHand)
         p.call((ctx) =>

@@ -1032,7 +1032,7 @@ test("Cool Hands takes 15% off the heat of the pilot's guns, and they reach 10% 
     },
   };
   expect(read().heatPerShotJ).toBeCloseTo(77000 * 0.85);
-  const laserArc = catalog.get(read().component)!;
+  const laserArc = defaultPrefabComponentCatalog().get(read().component)!;
   ctx.db.shipWeaponCharge.insert({
     key: "wren/laser",
     deviceId: "device",

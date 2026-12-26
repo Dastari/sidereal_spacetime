@@ -84,8 +84,11 @@ test("a node with an effect can be learned; a waiting one has no button and says
 });
 
 test("a card says what the ship lacks for its skill, and where to get it", () => {
+  // The lines of a card break: read them in one piece.
   const words = (shipParts: ProgressState["shipParts"]) =>
-    mount({ ...fresh, shipParts }).scrollThrough().words;
+    mount({ ...fresh, shipParts })
+      .scrollThrough()
+      .words.replaceAll(" | ", " ");
   const none = "Needs a shield. Your ship has none.";
   const wren = words(["guns"]);
   expect(wren).toContain(none);
