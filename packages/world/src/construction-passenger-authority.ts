@@ -78,10 +78,7 @@ function requireStanding(ctx: Context, characterId: string, shipId: string) {
   if (
     ctx.db.couchSeat.characterId.find(characterId) ||
     ctx.db.constructionPilotSeat.characterId.find(characterId) ||
-    ctx.db.constructionStairWalk.characterId.find(characterId) ||
-    ctx.db.constructionTraversal.characterId.find(characterId) ||
     ctx.db.constructionFlightReview.characterId.find(characterId) ||
-    ctx.db.constructionReviewOrigin.characterId.find(characterId) ||
     ctx.db.station.shipId.find(shipId)?.occupantId === characterId
   )
     throw new SenderError(

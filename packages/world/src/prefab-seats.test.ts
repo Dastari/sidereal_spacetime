@@ -116,8 +116,6 @@ function fixture(prefabId = "fed.s.wren", medical = false) {
     contentDefinitionHead: store("definitionKey"),
     contentDefinition: store("definitionRef"),
     constructionGrant: store("id", { by_principal: "principal" }),
-    constructionStairWalk: store("characterId"),
-    constructionTraversal: store("characterId"),
   };
   db.character.insert({
     id: "actor",

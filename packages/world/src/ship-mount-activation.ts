@@ -1612,19 +1612,6 @@ function visibleIds(ctx: ReadContext) {
       ids.add(actor.shipId);
   return [...ids];
 }
-export function visibleShipMountActivations(ctx: ReadContext) {
-  return visibleIds(ctx).flatMap((id) =>
-    [...ctx.db.shipMountActivation.by_ship.filter(id)].map(
-      ({ key, shipId, mountId, sequence, activatedMicros }) => ({
-        key,
-        shipId,
-        mountId,
-        sequence,
-        activatedMicros,
-      }),
-    ),
-  );
-}
 export function visibleShipMountTraces(ctx: ReadContext) {
   return visibleIds(ctx).flatMap((id) => [
     ...ctx.db.shipMountTrace.by_ship.filter(id),

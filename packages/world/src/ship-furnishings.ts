@@ -127,8 +127,6 @@ export function editShipFurnishing(
         vitals.health > vitals.maxHealth)) ||
     ctx.db.couchSeat.characterId.find(actor.id) ||
     ctx.db.constructionPilotSeat.characterId.find(actor.id) ||
-    ctx.db.constructionTraversal.characterId.find(actor.id) ||
-    ctx.db.constructionStairWalk.characterId.find(actor.id) ||
     ctx.db.evaBody.characterId.find(actor.id)
   )
     fail("A living standing crew member is required");

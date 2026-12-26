@@ -193,9 +193,7 @@ export function pilotHoldsHelm(
     seat.occupantId !== characterId ||
     isDead(ctx, characterId) ||
     db.evaBody?.characterId.find(characterId) ||
-    db.stationVisitorAdmission?.characterId.find(characterId) ||
-    db.constructionStairWalk?.characterId.find(characterId) ||
-    db.constructionTraversal?.characterId.find(characterId)
+    db.stationVisitorAdmission?.characterId.find(characterId)
   )
     return false;
   if (!db.constructionFlightBinding?.shipId.find(shipId)) return true;

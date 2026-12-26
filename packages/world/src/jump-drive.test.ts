@@ -283,8 +283,6 @@ function createFixture(
         { characterId: "guest", instanceId: shipId, deckId },
       ],
     ),
-    constructionStairWalk: mockTable("characterId"),
-    constructionTraversal: mockTable("characterId"),
     stationVisitorAdmission: mockTable("characterId"),
     character: mockTable("id", { by_owner: "owner", by_ship: "shipId" }, [
       {

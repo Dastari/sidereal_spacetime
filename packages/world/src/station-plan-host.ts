@@ -400,8 +400,6 @@ export function requireFree(ctx: Context, actor: Actor) {
   if (
     db.couchSeat.characterId.find(id) ||
     db.constructionPilotSeat.characterId.find(id) ||
-    db.constructionTraversal.characterId.find(id) ||
-    db.constructionStairWalk.characterId.find(id) ||
     db.constructionFlightReview.characterId.find(id) ||
     db.station.shipId.find(actor.shipId)?.occupantId === id
   )

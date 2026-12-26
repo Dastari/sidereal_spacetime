@@ -860,8 +860,6 @@ export function toggleMaglock(ctx: Context) {
   if (
     ctx.db.couchSeat.characterId.find(actor.id) ||
     ctx.db.constructionPilotSeat.characterId.find(actor.id) ||
-    ctx.db.constructionTraversal.characterId.find(actor.id) ||
-    ctx.db.constructionStairWalk.characterId.find(actor.id) ||
     ctx.db.station.shipId.find(actor.shipId)?.occupantId === actor.id
   )
     throw new SenderError("Stand up before toggling mag boots");

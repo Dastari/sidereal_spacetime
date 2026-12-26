@@ -3,9 +3,7 @@
  * commerce policy tables & filtered view projections (#246).
  *
  * All base tables are private (`public: false`). Clients read station state only
- * through actor-scoped public views (`visible_station_instances`,
- * `own_station_admission`, `reachable_station_container_policies`,
- * `own_character_wallet`).
+ * through actor-scoped public views, such as `own_character_wallet`.
  */
 import { table, t } from "spacetimedb/server";
 
@@ -144,47 +142,6 @@ export const characterWallet = table(
     credits: t.u64(),
     revision: t.u64(),
     updatedMicros: t.u64(),
-  },
-);
-
-export const visibleStationInstanceProjection = t.row("StationInstanceStatus", {
-  stationId: t.string().primaryKey(),
-  constructionInstanceId: t.string(),
-  systemId: t.string(),
-  templateId: t.string(),
-  templateRevision: t.string(),
-  name: t.string(),
-  factionId: t.string(),
-  x: t.f64(),
-  y: t.f64(),
-  dockingRadiusM: t.f64(),
-  maxRootsPerQuery: t.u32(),
-  starterRespawn: t.bool(),
-  revision: t.u64(),
-});
-
-export const ownStationAdmissionProjection = t.row("StationAdmissionStatus", {
-  characterId: t.string().primaryKey(),
-  stationId: t.string(),
-  constructionInstanceId: t.string(),
-  visitId: t.string(),
-  role: t.string(),
-  admittedVia: t.string(),
-  admittedAtMicros: t.u64(),
-  revision: t.u64(),
-});
-
-export const reachableStationContainerPolicyProjection = t.row(
-  "StationContainerPolicyStatus",
-  {
-    containerId: t.string().primaryKey(),
-    stationId: t.string(),
-    roomId: t.string(),
-    roomAccessPolicy: t.string(),
-    transferPolicy: t.string(),
-    unitPriceCredits: t.u64(),
-    isLessee: t.bool(),
-    revision: t.u64(),
   },
 );
 

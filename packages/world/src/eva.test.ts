@@ -301,15 +301,6 @@ function fixture() {
       by_grantee: "granteeOwner",
     }),
     shipInventoryGrant: table("id", { by_grantee: "granteeOwner" }),
-    constructionTraversal: table("characterId"),
-    constructionTraversalReservation: table("linkId", {
-      by_instance: "instanceId",
-    }),
-    constructionStairLink: table("id", { by_instance: "instanceId" }),
-    constructionStairWalk: table("characterId"),
-    constructionStairReservation: table("stairId", {
-      by_instance: "instanceId",
-    }),
     constructionFlightBinding: table("shipId"),
     constructionFlightCompiled: table("shipId"),
     constructionFlightReview: table("characterId"),

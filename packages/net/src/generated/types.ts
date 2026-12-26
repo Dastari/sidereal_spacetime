@@ -424,48 +424,6 @@ export const BrokenStationCamera = __t.object("BrokenStationCamera", {
 });
 export type BrokenStationCamera = __Infer<typeof BrokenStationCamera>;
 
-export const CargoCarrierProjection = __t.object("CargoCarrierProjection", {
-  carrierId: __t.string(),
-  containerId: __t.string(),
-  placedObjectId: __t.string(),
-  instanceId: __t.string(),
-  deckId: __t.string(),
-  gridId: __t.string(),
-  carrierSize: __t.string(),
-  payloadAssetId: __t.string(),
-  carrierGlbSha256: __t.string(),
-  receiverGlbSha256: __t.string(),
-  payloadGlbSha256: __t.string(),
-  originX: __t.i32(),
-  originY: __t.i32(),
-  originZ: __t.i32(),
-  quarterTurns: __t.u8(),
-  placementRevision: __t.u64(),
-  assemblyRevision: __t.u64(),
-  inventoryRevision: __t.u64(),
-  gridRevision: __t.u64(),
-  secured: __t.bool(),
-  payloadMassKg: __t.f64(),
-  maxGrossMassKg: __t.f64(),
-});
-export type CargoCarrierProjection = __Infer<typeof CargoCarrierProjection>;
-
-export const CargoGridProjection = __t.object("CargoGridProjection", {
-  gridId: __t.string(),
-  instanceId: __t.string(),
-  deckId: __t.string(),
-  definitionSha256: __t.string(),
-  footprintUnitsJson: __t.string(),
-  baseZ: __t.i32(),
-  roofZ: __t.i32(),
-  horizontalStepUnits: __t.i32(),
-  snapOriginX: __t.i32(),
-  snapOriginY: __t.i32(),
-  maxLoadKg: __t.f64(),
-  revision: __t.u64(),
-});
-export type CargoGridProjection = __Infer<typeof CargoGridProjection>;
-
 export const CelestialMigrationReceipt = __t.object("CelestialMigrationReceipt", {
   id: __t.string(),
   status: __t.string(),
@@ -1463,21 +1421,6 @@ export const ConstructionStairAudit = __t.object("ConstructionStairAudit", {
 });
 export type ConstructionStairAudit = __Infer<typeof ConstructionStairAudit>;
 
-export const ConstructionStairEgressGeometry = __t.object("ConstructionStairEgressGeometry", {
-  characterId: __t.string(),
-  instanceId: __t.string(),
-  stairId: __t.string(),
-  visitId: __t.string(),
-  lowerDeckId: __t.string(),
-  upperDeckId: __t.string(),
-  sourceDeckId: __t.string(),
-  adapterId: __t.string(),
-  adapterRevision: __t.string(),
-  auditSha256: __t.string(),
-  proofHash: __t.string(),
-});
-export type ConstructionStairEgressGeometry = __Infer<typeof ConstructionStairEgressGeometry>;
-
 export const ConstructionStairLink = __t.object("ConstructionStairLink", {
   id: __t.string(),
   owner: __t.identity(),
@@ -1523,23 +1466,6 @@ export const ConstructionStairWalk = __t.object("ConstructionStairWalk", {
   interruption: __t.string(),
 });
 export type ConstructionStairWalk = __Infer<typeof ConstructionStairWalk>;
-
-export const ConstructionStairWalkStatus = __t.object("ConstructionStairWalkStatus", {
-  characterId: __t.string(),
-  walkId: __t.string(),
-  instanceId: __t.string(),
-  stairId: __t.string(),
-  sourceDeckId: __t.string(),
-  visitId: __t.string(),
-  phase: __t.string(),
-  egressOnly: __t.bool(),
-  interruption: __t.string(),
-  revision: __t.u64(),
-  x: __t.f64(),
-  y: __t.f64(),
-  z: __t.f64(),
-});
-export type ConstructionStairWalkStatus = __Infer<typeof ConstructionStairWalkStatus>;
 
 export const ConstructionTraversal = __t.object("ConstructionTraversal", {
   characterId: __t.string(),
@@ -1605,24 +1531,6 @@ export const ConstructionTraversalLink = __t.object("ConstructionTraversalLink",
 });
 export type ConstructionTraversalLink = __Infer<typeof ConstructionTraversalLink>;
 
-export const ConstructionTraversalLinkIntent = __t.object("ConstructionTraversalLinkIntent", {
-  id: __t.string(),
-  characterId: __t.string(),
-  instanceId: __t.string(),
-  linkId: __t.string(),
-  visitId: __t.string(),
-  sourceDeckId: __t.string(),
-  destinationDeckId: __t.string(),
-  locationRevision: __t.u64(),
-  instanceRevision: __t.u64(),
-  linkRevision: __t.u64(),
-  atLanding: __t.bool(),
-  x: __t.f64(),
-  y: __t.f64(),
-  z: __t.f64(),
-});
-export type ConstructionTraversalLinkIntent = __Infer<typeof ConstructionTraversalLinkIntent>;
-
 export const ConstructionTraversalReservation = __t.object("ConstructionTraversalReservation", {
   linkId: __t.string(),
   instanceId: __t.string(),
@@ -1634,22 +1542,6 @@ export const ConstructionTraversalReservation = __t.object("ConstructionTraversa
   reservationJson: __t.string(),
 });
 export type ConstructionTraversalReservation = __Infer<typeof ConstructionTraversalReservation>;
-
-export const ConstructionTraversalStatus = __t.object("ConstructionTraversalStatus", {
-  characterId: __t.string(),
-  traversalId: __t.string(),
-  instanceId: __t.string(),
-  linkId: __t.string(),
-  sourceDeckId: __t.string(),
-  destinationDeckId: __t.string(),
-  phase: __t.string(),
-  interruption: __t.string(),
-  revision: __t.u64(),
-  x: __t.f64(),
-  y: __t.f64(),
-  z: __t.f64(),
-});
-export type ConstructionTraversalStatus = __Infer<typeof ConstructionTraversalStatus>;
 
 export const ContentDefinition = __t.object("ContentDefinition", {
   definitionRef: __t.string(),
@@ -3114,12 +3006,6 @@ export type OwnBulkOffer = __Infer<typeof OwnBulkOffer>;
 export const OwnBulkOffers = __t.object("OwnBulkOffers", {});
 export type OwnBulkOffers = __Infer<typeof OwnBulkOffers>;
 
-export const OwnCargoCarriers = __t.object("OwnCargoCarriers", {});
-export type OwnCargoCarriers = __Infer<typeof OwnCargoCarriers>;
-
-export const OwnCargoGrids = __t.object("OwnCargoGrids", {});
-export type OwnCargoGrids = __Infer<typeof OwnCargoGrids>;
-
 export const OwnCargoResaleOffer = __t.object("OwnCargoResaleOffer", {
   itemId: __t.string(),
   shipId: __t.string(),
@@ -3190,18 +3076,6 @@ export const OwnConstructionSeatStatus = __t.object("OwnConstructionSeatStatus",
   releasePending: __t.bool(),
 });
 export type OwnConstructionSeatStatus = __Infer<typeof OwnConstructionSeatStatus>;
-
-export const OwnConstructionStairEgressGeometry = __t.object("OwnConstructionStairEgressGeometry", {});
-export type OwnConstructionStairEgressGeometry = __Infer<typeof OwnConstructionStairEgressGeometry>;
-
-export const OwnConstructionStairWalks = __t.object("OwnConstructionStairWalks", {});
-export type OwnConstructionStairWalks = __Infer<typeof OwnConstructionStairWalks>;
-
-export const OwnConstructionTraversalLinks = __t.object("OwnConstructionTraversalLinks", {});
-export type OwnConstructionTraversalLinks = __Infer<typeof OwnConstructionTraversalLinks>;
-
-export const OwnConstructionTraversals = __t.object("OwnConstructionTraversals", {});
-export type OwnConstructionTraversals = __Infer<typeof OwnConstructionTraversals>;
 
 export const OwnContrabandOfferRow = __t.object("OwnContrabandOfferRow", {
   definitionId: __t.string(),
@@ -3753,9 +3627,6 @@ export type OwnShipGravity = __Infer<typeof OwnShipGravity>;
 
 export const OwnShipInventoryGrants = __t.object("OwnShipInventoryGrants", {});
 export type OwnShipInventoryGrants = __Infer<typeof OwnShipInventoryGrants>;
-
-export const OwnShipManifest = __t.object("OwnShipManifest", {});
-export type OwnShipManifest = __Infer<typeof OwnShipManifest>;
 
 export const OwnShipMiningNotice = __t.object("OwnShipMiningNotice", {});
 export type OwnShipMiningNotice = __Infer<typeof OwnShipMiningNotice>;
@@ -4366,9 +4237,6 @@ export const QuestStepRow = __t.object("QuestStepRow", {
   of: __t.u32(),
 });
 export type QuestStepRow = __Infer<typeof QuestStepRow>;
-
-export const ReachableStationContainerPolicies = __t.object("ReachableStationContainerPolicies", {});
-export type ReachableStationContainerPolicies = __Infer<typeof ReachableStationContainerPolicies>;
 
 export const RepairBayStatus = __t.object("RepairBayStatus", {
   deviceId: __t.string(),
@@ -5427,25 +5295,6 @@ export const ShipLogicTimer = __t.object("ShipLogicTimer", {
 });
 export type ShipLogicTimer = __Infer<typeof ShipLogicTimer>;
 
-export const ShipManifestItem = __t.object("ShipManifestItem", {
-  itemId: __t.string(),
-  shipId: __t.string(),
-  definitionId: __t.string(),
-  name: __t.string(),
-  quantity: __t.u32(),
-  containerId: __t.string(),
-  containerName: __t.string(),
-  parentItemId: __t.string(),
-  rootContainerId: __t.string(),
-  rootName: __t.string(),
-  deckId: __t.string(),
-  placedObjectId: __t.string(),
-  revision: __t.u64(),
-  containerRevision: __t.u64(),
-  rootRevision: __t.u64(),
-});
-export type ShipManifestItem = __Infer<typeof ShipManifestItem>;
-
 export const ShipMiningBeam = __t.object("ShipMiningBeam", {
   mountKey: __t.string(),
   shipId: __t.string(),
@@ -5545,15 +5394,6 @@ export const ShipMountActivation = __t.object("ShipMountActivation", {
   recentRequests: __t.array(__t.string()),
 });
 export type ShipMountActivation = __Infer<typeof ShipMountActivation>;
-
-export const ShipMountActivationStatus = __t.object("ShipMountActivationStatus", {
-  key: __t.string(),
-  shipId: __t.string(),
-  mountId: __t.string(),
-  sequence: __t.u64(),
-  activatedMicros: __t.u64(),
-});
-export type ShipMountActivationStatus = __Infer<typeof ShipMountActivationStatus>;
 
 export const ShipMountReceipt = __t.object("ShipMountReceipt", {
   key: __t.string(),
@@ -6500,18 +6340,6 @@ export const Station = __t.object("Station", {
 });
 export type Station = __Infer<typeof Station>;
 
-export const StationAdmissionStatus = __t.object("StationAdmissionStatus", {
-  characterId: __t.string(),
-  stationId: __t.string(),
-  constructionInstanceId: __t.string(),
-  visitId: __t.string(),
-  role: __t.string(),
-  admittedVia: __t.string(),
-  admittedAtMicros: __t.u64(),
-  revision: __t.u64(),
-});
-export type StationAdmissionStatus = __Infer<typeof StationAdmissionStatus>;
-
 export const StationAlarm = __t.object("StationAlarm", {
   stationId: __t.string(),
   deck: __t.u32(),
@@ -6727,18 +6555,6 @@ export const StationContainerPolicy = __t.object("StationContainerPolicy", {
   updatedMicros: __t.u64(),
 });
 export type StationContainerPolicy = __Infer<typeof StationContainerPolicy>;
-
-export const StationContainerPolicyStatus = __t.object("StationContainerPolicyStatus", {
-  containerId: __t.string(),
-  stationId: __t.string(),
-  roomId: __t.string(),
-  roomAccessPolicy: __t.string(),
-  transferPolicy: __t.string(),
-  unitPriceCredits: __t.u64(),
-  isLessee: __t.bool(),
-  revision: __t.u64(),
-});
-export type StationContainerPolicyStatus = __Infer<typeof StationContainerPolicyStatus>;
 
 export const StationConveyorBinding = __t.object("StationConveyorBinding", {
   laneKey: __t.string(),
@@ -7090,23 +6906,6 @@ export const StationInstance = __t.object("StationInstance", {
   updatedMicros: __t.u64(),
 });
 export type StationInstance = __Infer<typeof StationInstance>;
-
-export const StationInstanceStatus = __t.object("StationInstanceStatus", {
-  stationId: __t.string(),
-  constructionInstanceId: __t.string(),
-  systemId: __t.string(),
-  templateId: __t.string(),
-  templateRevision: __t.string(),
-  name: __t.string(),
-  factionId: __t.string(),
-  x: __t.f64(),
-  y: __t.f64(),
-  dockingRadiusM: __t.f64(),
-  maxRootsPerQuery: __t.u32(),
-  starterRespawn: __t.bool(),
-  revision: __t.u64(),
-});
-export type StationInstanceStatus = __Infer<typeof StationInstanceStatus>;
 
 export const StationLiftInView = __t.object("StationLiftInView", {
   id: __t.string(),
@@ -8334,9 +8133,6 @@ export type VisibleShipLogic = __Infer<typeof VisibleShipLogic>;
 export const VisibleShipMotion = __t.object("VisibleShipMotion", {});
 export type VisibleShipMotion = __Infer<typeof VisibleShipMotion>;
 
-export const VisibleShipMountActivations = __t.object("VisibleShipMountActivations", {});
-export type VisibleShipMountActivations = __Infer<typeof VisibleShipMountActivations>;
-
 export const VisibleShipMountTraces = __t.object("VisibleShipMountTraces", {});
 export type VisibleShipMountTraces = __Infer<typeof VisibleShipMountTraces>;
 
@@ -8472,9 +8268,6 @@ export type VisibleStationHaul = __Infer<typeof VisibleStationHaul>;
 
 export const VisibleStationHauls = __t.object("VisibleStationHauls", {});
 export type VisibleStationHauls = __Infer<typeof VisibleStationHauls>;
-
-export const VisibleStationInstances = __t.object("VisibleStationInstances", {});
-export type VisibleStationInstances = __Infer<typeof VisibleStationInstances>;
 
 export const VisibleStationLifts = __t.object("VisibleStationLifts", {});
 export type VisibleStationLifts = __Infer<typeof VisibleStationLifts>;

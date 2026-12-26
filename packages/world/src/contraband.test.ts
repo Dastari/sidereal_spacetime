@@ -120,8 +120,6 @@ function fixture() {
     couchSeat: table("characterId"),
     station: table("shipId"),
     constructionPilotSeat: table("characterId"),
-    constructionTraversal: table("characterId"),
-    constructionStairWalk: table("characterId"),
     constructionFlightReview: table("characterId"),
     constructionInstance: table("id"),
     constructionLocation: table("characterId"),

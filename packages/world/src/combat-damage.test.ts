@@ -116,8 +116,6 @@ function fixture() {
     worldAdmission: table("characterId"),
     shipWorldMotion: table("shipId"),
     inventoryItem: table("id", { by_character: "characterId" }),
-    constructionTraversal: table("characterId"),
-    constructionStairWalk: table("characterId"),
     combatAim: table("characterId"),
     input: table("characterId"),
     constructionFlightFitting: table("id", { by_ship: "shipId" }),
@@ -310,8 +308,6 @@ test("only characters on the same ship and deck, standing, connected, are target
   other("offline", { connected: false });
   other("elsewhere", { shipId: "other" });
   other("upstairs", {}, { deckId: "deck-2" });
-  other("stairs");
-  db.constructionStairWalk.insert({ characterId: "stairs" });
   expect(
     characterTargets(ctx, { id: "pilot", shipId: "wren" }).map((t) => t.id),
   ).toEqual(["mate"]);

@@ -517,11 +517,6 @@ export function interactWithConstructionObject(
   }
   if (!consumeInputControl(ctx, actor.id))
     throw new SenderError("Current actor input control required");
-  if (
-    ctx.db.constructionStairWalk.characterId.find(actor.id) ||
-    ctx.db.constructionTraversal.characterId.find(actor.id)
-  )
-    throw new SenderError("Finish traversal before interacting");
   if (q.object.revision !== args.expectedRevision)
     throw new SenderError("Object changed; try again");
   const distance = Math.hypot(
