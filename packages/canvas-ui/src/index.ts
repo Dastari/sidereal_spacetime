@@ -4047,6 +4047,7 @@ export function createGameUI(
           abilities(),
         );
     }
+    if (ui.phone && inventory?.isOpen() && ui.modal) return;
     const context =
       !menu &&
       state.hasActor &&
