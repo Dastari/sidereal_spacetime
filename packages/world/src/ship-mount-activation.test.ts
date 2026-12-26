@@ -1046,6 +1046,7 @@ test("Cool Hands: the pilot's guns keep their full damage 10% further out", () =
   const shoot = (metres: number, node = "") => {
     const { ctx } = fixture(),
       at = { x: 0, y: 0, heading: 0, systemId: "home" };
+    ctx.db.characterSkill = { by_character: { filter: () => [] } };
     ctx.db.characterTalent = {
       by_character: { filter: () => (node ? [{ node }] : []) },
     };
