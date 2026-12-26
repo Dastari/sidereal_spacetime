@@ -10,6 +10,9 @@ import {
   workShipSounds,
   miningShipSounds,
   pressureShipSounds,
+  fieldSounds,
+  environmentSounds,
+  handlingSounds,
   equipmentSounds,
   stellarSounds,
   stormShipSounds,
@@ -115,8 +118,14 @@ export type LocatedLoop = Located & {
     | "builder-weld"
     | "hologram-hold"
     | "hull-air"
-    | "station-alarm-near"
-    | "station-alarm-far";
+    | "plasma-surge"
+    | "shield-simmer"
+    | "shield-strain"
+    | "grey-fog"
+    | "text-idle"
+    | "crane-travel"
+    | "winch-up"
+    | "winch-down";
   /** 0..1 before distance. */
   level?: number;
   rate?: number;
@@ -173,10 +182,29 @@ export function beltMix(belts: readonly Belt[]) {
     muffle: muffle / divisor,
   };
 }
+// A later cut supersedes the same key in an earlier bank. Resolve this once,
+// without fetching audio or searching every revision in the frame loop.
+const shipRevision = new Map<string, string>();
+for (const [revision, keys] of [
+  ["r003", revisedShipSounds],
+  ["r004", workShipSounds],
+  ["r005", miningShipSounds],
+  ["r006", pressureShipSounds],
+  ["r007", actionShipSounds],
+  ["r008", stormShipSounds],
+  ["r009", stellarSounds],
+  ["r010", equipmentSounds],
+  ["r011", fieldSounds],
+  ["r012", environmentSounds],
+  ["r013", handlingSounds],
+] as const)
+  for (const key of keys) shipRevision.set(key, revision);
+
 export const shipUrl = (key: ShipCue | ShipLoop) =>
   key === "air-loss" || key === "departure"
     ? `/audio/notices/r001/${key}.opus`
-    : `/audio/ship/${equipmentSounds.has(key) ? "r010" : stellarSounds.has(key) ? "r009" : stormShipSounds.has(key) ? "r008" : actionShipSounds.has(key) ? "r007" : pressureShipSounds.has(key) ? "r006" : miningShipSounds.has(key) ? "r005" : workShipSounds.has(key) ? "r004" : revisedShipSounds.has(key) ? "r003" : "r002"}/${key}.opus`;
+    : `/audio/ship/${shipRevision.get(key) ?? "r002"}/${key}.opus`;
+
 export function shipSamples(ctx: BaseAudioContext) {
   const bank = sampleBank(ctx),
     last = new Map<ShipCue, number>();
@@ -541,7 +569,7 @@ export function shipBeds(
         !(call === "oxygen" && s.localPressureWarning)
       )
         play(
-          call,
+          call === "reactor-alarm" ? "guide-alert" : call,
           call === "oxygen"
             ? 0.92
             : call === "warning"

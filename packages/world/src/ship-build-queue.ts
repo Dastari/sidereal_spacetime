@@ -10,6 +10,7 @@
  * - Station dock lends 4 small drones; away from a station the ship needs its own powered drone bay.
  * - Stopping returns 100% of all unbuilt reserved materials/parts.
  */
+import { BAY_WITHOUT_POWER } from "@sidereal/sim/power-help";
 import { SHOP_PURSE } from "@sidereal/content/shop-economy";
 import { ScheduleAt } from "spacetimedb";
 import {
@@ -353,7 +354,7 @@ export function shipBayDrones(
       itemLevel: 1,
       count: 0,
       fleet: [],
-      problem: "Drone bay has no power",
+      problem: BAY_WITHOUT_POWER,
     };
   const powerState = ctx.db.shipPowerState.shipId.find(shipId);
   if (
@@ -368,7 +369,7 @@ export function shipBayDrones(
       itemLevel: 1,
       count: 0,
       fleet: [],
-      problem: "Drone bay has no power",
+      problem: BAY_WITHOUT_POWER,
     };
   const devices = devicesOf(ctx.db, shipId);
   const hasPowerSupply = devices.some((d) => {
@@ -388,7 +389,7 @@ export function shipBayDrones(
       itemLevel: 1,
       count: 0,
       fleet: [],
-      problem: "Drone bay has no power",
+      problem: BAY_WITHOUT_POWER,
     };
   const summary = summarizeDroneFleet(fleet);
   return {

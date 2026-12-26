@@ -340,7 +340,8 @@ function visibleStationBodies(
   const place = stationPlace(ctx, a);
   if (!place) return undefined;
   const bodies = [];
-  // Positions are read only once somebody else is on the station.
+  // Who is in sight is remembered for each person (#1858), so positions are read by the views that
+  // show them.
   let sight: ReturnType<typeof stationSight> | undefined;
   for (const person of stationPeople(ctx, place.stationId, place.hangarId))
     if (

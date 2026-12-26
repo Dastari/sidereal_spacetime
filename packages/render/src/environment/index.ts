@@ -28,7 +28,6 @@ import {
 } from "./body-visibility";
 import { createBodyVisualRevision } from "./body-visual-revision";
 import { createAsteroidField } from "./asteroid-field";
-import { appearFades } from "../appear-fade";
 import { createRockFades } from "./rock-fades";
 import { createTransitDust } from "./dust";
 import { arrivalPreload } from "./arrival-preload";
@@ -775,7 +774,7 @@ export function createSpaceEnvironment(
     /** How large a body throws its shadow: it grows and goes with the fade. */
     shadeOf(id: string, radius: number) {
       const node = entries.get(id)?.node;
-      return radius * ((node && appearFades(scene)?.share(node)) ?? 1);
+      return node ? radius * rockFades.share(id, node) : radius;
     },
     /** Rocks that are out of sight and still fade. */
     leavingRocks: rockFades.leaving,

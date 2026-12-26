@@ -29,6 +29,8 @@ export interface FactoryLineRow {
   savedMicros: bigint;
   cratesJson: string;
   mayOrder: boolean;
+  /** False: may not open the crates, whose stock is `stockAtAGlance` then. */
+  mayUse?: boolean;
 }
 
 const MINUTE_TICKS = 1200;

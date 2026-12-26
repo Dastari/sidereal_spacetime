@@ -27,11 +27,22 @@ export function createRockFades(scene: Scene) {
       remove();
     });
   };
+  /** How much of a rock is there for its shadow. The model that it had before fills up what is missing. */
+  const share = (id: string, node: TransformNode) => {
+    const fades = appearFades(scene);
+    if (!fades) return 1;
+    let all = fades.share(node);
+    if (all < 1)
+      for (const [key, rock] of going)
+        if (key.startsWith(id + BEFORE)) all += fades.share(rock.node);
+    return Math.min(1, all);
+  };
   const fading = (node: TransformNode) => {
     const fades = appearFades(scene);
     return !!fades && !fades.still && node.isEnabled();
   };
   return {
+    share,
     /** First in a picture. `sight`: every body that the player sees, whoever draws it. */
     begin(sight: Iterable<{ id: string }>, origin: { x: number; y: number }) {
       before = now;
@@ -57,7 +68,7 @@ export function createRockFades(scene: Scene) {
         if (appearFades(scene)!.leaving(node) && !id.includes(BEFORE))
           yield {
             ...{ x, y, height: node.position.y },
-            radius: radius * appearFades(scene)!.share(node),
+            radius: radius * share(id, node),
           };
     },
     /** One that was leaving and is back. */

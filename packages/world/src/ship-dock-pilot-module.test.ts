@@ -125,6 +125,10 @@ test("a loaded ship flies into a hangar by itself, also with nobody in the seat"
   ship.stepWorldTicks(40);
   expect(ship.order()).toMatchObject({ active: true, stage: "Docking" });
   ship.helm(false);
+  // First through the gate of the lane, which the order remembers.
+  expect(ship.order()!.legX).toBeDefined();
+  ship.until(() => ship.order()!.legX === undefined, 250);
+  expect(ship.claim()).toMatchObject({ phase: "assigned" });
   ship.until(() => ship.claim()?.phase !== "assigned", 200);
   expect(ship.claim()).toMatchObject({ phase: "clamping", berthId: "H2" });
   expect(ship.order()).toMatchObject({ active: false, reason: "Docked" });
@@ -168,7 +172,7 @@ test("on the way out it waits for a ship before it, and a flight key takes over"
   const ship = near("undock-blocked", "N2");
   ship.ask();
   ship.dock();
-  ship.until(() => !!ship.claim()?.collarOut, 200);
+  ship.until(() => !!ship.claim()?.collarOut, 300);
   ship.undock();
   ship.other();
   ship.until(() => ship.order()!.stage === "Waiting", 30);
@@ -220,7 +224,7 @@ test("it waits before a ship that stands in its berth, and gives up after a whil
   ship.ask();
   ship.dock();
   ship.other();
-  ship.until(() => ship.order()!.stage === "Waiting", 100);
+  ship.until(() => ship.order()!.stage === "Waiting", 250);
   const waited = ship.until(() => !ship.order()!.active, 100);
   expect(waited).toBeGreaterThan(39);
   expect(ship.order()!.reason).toBe("The way is blocked");

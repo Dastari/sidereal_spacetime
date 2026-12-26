@@ -48,6 +48,7 @@ export interface ShipTroubleState {
 }
 
 export const SHIP_TROUBLE_W = 330;
+export const SHIP_TROUBLE_LINE_H = 48;
 const HEAD = 32,
   ROW = 44,
   WORK = 52,
@@ -80,6 +81,81 @@ const droneLines = (ui: CanvasUI, drones: DroneRepair, w: number) =>
       ).lines
     : [drones.detail];
 
+/** For a narrow screen, where the list would cover the ship: the worst fault or the work that goes
+ * on, in one line that opens the list. */
+function drawTroubleLine(
+  ui: CanvasUI,
+  r: Rect,
+  { items, work }: ShipTroubleState,
+  ended: ShipTroubleState["ended"],
+  patch: ((id: string) => void) | undefined,
+  unfold: () => void,
+  now: number,
+) {
+  const worst = items[0]!,
+    danger = items.some((item) => item.danger),
+    color = danger ? palette.red : palette.gold,
+    mend = !work && !ended && worst.patch,
+    button = mend && patch ? buttonWidth(ui, "Patch") : 0,
+    more = items.length > 1 ? `+${items.length - 1}` : "",
+    right = r.x + r.w - 12 - (button && button + 6),
+    left = work && Math.max(0, work.finishAt - now),
+    x = r.x + 38,
+    w = right - 26 - textWidth(ui, more, 14) - x;
+  drawPlate(ui, r, { accent: color });
+  // The whole line opens it; the button lies on top.
+  ui.hits.push({
+    id: "ship-trouble-fold",
+    rect: r,
+    label: `Ship damage: ${worst.title}. Show all ${items.length}`,
+    action: unfold,
+  });
+  drawIcon(ui, { x: r.x + 11, y: r.y + 15, w: 18, h: 18 }, worst.icon, {
+    color,
+  });
+  if (work) {
+    drawText(ui, `${work.label} · ${Math.ceil(left! / 1000)} s`, x, r.y + 8, {
+      size: 15,
+      width: w,
+    });
+    drawMeterBar(
+      ui,
+      { x, y: r.y + 31, w, h: 7 },
+      1 - left! / Math.max(1, work.finishAt - work.startedAt),
+      palette.blue,
+    );
+    ui.wake(33);
+  } else if (ended) {
+    drawText(ui, ended.text, x, r.y + 16, {
+      size: 15,
+      color: ended.good ? palette.green : palette.gold,
+      width: w,
+    });
+    ui.wake(Math.max(50, ended.at + ENDED_MS - now));
+  } else {
+    drawText(ui, worst.title, x, r.y + 6, { size: 15, width: w });
+    drawText(ui, worst.detail, x, r.y + 26, {
+      size: 13,
+      color: palette.muted,
+      width: w,
+    });
+  }
+  drawText(ui, more, right - 20, r.y + 17, { size: 14, align: "right", color });
+  drawIcon(ui, { x: right - 16, y: r.y + 16, w: 16, h: 16 }, "chevron-down", {
+    color: palette.muted,
+  });
+  if (button)
+    drawButton(
+      ui,
+      "patch-" + worst.id,
+      "Patch",
+      { x: r.x + r.w - 6 - button, y: r.y + 4, w: button, h: 40 },
+      () => patch!(worst.patch!),
+      { variant: "primary", description: `Patch: ${worst.title}` },
+    );
+  return r;
+}
+
 /** Returns the space it took, or nothing when all is well. */
 export function drawShipTrouble(
   ui: CanvasUI,
@@ -91,6 +167,8 @@ export function drawShipTrouble(
     drones?: (order: NonNullable<DroneRepair["order"]>) => void;
     /** The full list, in the ship systems window. */
     open?: () => void;
+    /** On a narrow screen: one line that opens the list, and closes it again. */
+    fold?: { readonly open: boolean; set(open: boolean): void };
   },
   now = performance.now(),
 ): Rect | undefined {
@@ -102,7 +180,18 @@ export function drawShipTrouble(
   const top = state.work || ended;
   if (!top && !state.items.length) return;
   const w = Math.min(SHIP_TROUBLE_W, area.w),
-    head = state.items.length ? HEAD : 8,
+    fold = state.items.length ? actions.fold : undefined;
+  if (fold && !fold.open)
+    return drawTroubleLine(
+      ui,
+      { x: area.x, y: area.y, w, h: SHIP_TROUBLE_LINE_H },
+      state,
+      ended,
+      actions.patch,
+      () => fold.set(true),
+      now,
+    );
+  const head = state.items.length ? HEAD : 8,
     drones = state.items.length ? state.drones : undefined,
     said = drones ? droneLines(ui, drones, w) : [],
     droneRow = ROW + Math.max(0, said.length - 1) * LINE,
@@ -138,7 +227,17 @@ export function drawShipTrouble(
       },
     );
     drawText(ui, "Ship damage", r.x + 36, y, { size: 16, color, width: w / 2 });
-    if (state.items.length > 1)
+    if (fold) {
+      ui.hits.push({
+        id: "ship-trouble-fold",
+        rect: { ...r, h: HEAD + 4 },
+        label: "Ship damage: show one line",
+        action: () => fold.set(false),
+      });
+      drawIcon(ui, { x: r.x + w - 28, y, w: 16, h: 16 }, "chevron-up", {
+        color: palette.muted,
+      });
+    } else if (state.items.length > 1)
       drawText(
         ui,
         "Worst first",

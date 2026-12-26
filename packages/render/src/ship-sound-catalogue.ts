@@ -88,7 +88,6 @@ export const takes = {
   intruder: 1,
   docking: 1,
   incoming: 1,
-  "reactor-alarm": 1,
   "glass-door-open": 5,
   "glass-door-close": 5,
   "station-door-open": 5,
@@ -162,7 +161,6 @@ export const takes = {
   "item-mineral": 4,
   "item-composite": 4,
   "item-crystal": 4,
-  "station-alarm-end": 4,
   "drive-enter": 1,
   "drive-exit": 1,
   "jump-front": 1,
@@ -201,6 +199,59 @@ export const takes = {
   "static-burst": 4,
   "vision-off": 4,
   "vision-on": 4,
+  "computer-strain": 4,
+  "helm-strain": 4,
+  "hull-deep": 4,
+  "knowledge-fact": 4,
+  "knowledge-lead": 4,
+  "note-unfold": 4,
+  "ore-arrive": 4,
+  "pad-read": 4,
+  "panel-key": 4,
+  "power-collapse": 4,
+  "power-stutter": 4,
+  "reactor-strain": 4,
+  "rock-breakaway": 4,
+  "rock-chip": 4,
+  "rock-cooling": 4,
+  "rock-cut-ice": 4,
+  "rock-cut-seam-crystal": 4,
+  "rock-cut-seam-metal": 4,
+  "rock-cut-stone": 4,
+  "screen-broken": 4,
+  "screen-no-signal": 4,
+  "screen-page": 4,
+  "screen-wake": 4,
+  "terminal-seek": 4,
+  "fog-creak": 4,
+  "guide-alert": 4,
+  "guide-clear": 4,
+  "guide-evacuate": 4,
+  "guide-notice": 4,
+  "guide-turn": 4,
+  "plasma-thread": 4,
+  "shield-fray": 4,
+  "strike-hull": 4,
+  "strike-leader": 4,
+  "strike-shield": 4,
+  "text-key": 4,
+  "text-line": 4,
+  "text-start": 4,
+  "trip-back": 4,
+  "trip-out": 4,
+  "arm-turn": 4,
+  "crane-carry": 4,
+  "crane-hold": 4,
+  "crane-power-loss": 4,
+  "crane-resume": 4,
+  "crane-start": 4,
+  "crane-stop": 4,
+  "crate-set": 4,
+  "grab-close": 4,
+  "grab-open": 4,
+  "ladder-foot": 4,
+  "ladder-hand": 4,
+  "strike-rock": 4,
 } as const;
 export type ShipCue = keyof typeof takes;
 /** Default duration in seconds between the guards. */
@@ -222,6 +273,7 @@ export type ShipLoop =
   | "composite_fabricator"
   | "coolant"
   | "corridor"
+  | "crane-travel"
   | "cruise"
   | "drive-lg"
   | "drive-md"
@@ -236,6 +288,7 @@ export type ShipLoop =
   | "fabricator_md"
   | "fabricator_sm"
   | "gate-hum"
+  | "grey-fog"
   | "hologram-hold"
   | "hull-air"
   | "idle"
@@ -247,6 +300,7 @@ export type ShipLoop =
   | "mask-breath"
   | "neutron-hum"
   | "own-hangar"
+  | "plasma-surge"
   | "polymer_plant"
   | "pulsar-beam"
   | "pulse"
@@ -256,36 +310,126 @@ export type ShipLoop =
   | "reactor"
   | "recycler"
   | "rock-beam"
+  | "rock-cave"
   | "rollers"
   | "rush"
+  | "screen-large"
+  | "screen-medium"
+  | "screen-small"
+  | "shield-simmer"
+  | "shield-strain"
   | "smelter"
   | "spot-turn"
   | "star-body"
   | "star-fire"
   | "star-flares"
   | "static-bed"
-  | "station-alarm-far"
-  | "station-alarm-near"
   | "storm-bed"
   | "suit"
+  | "text-idle"
   | "tractor-hold"
-  | "vision-hum";
+  | "vision-hum"
+  | "winch-down"
+  | "winch-up";
 const periods: Partial<Record<ShipLoop, number>> = {
   "black-hole": 36.0,
+  "crane-travel": 11.0,
+  "grey-fog": 19.0,
   "mask-breath": 14.0,
   "neutron-hum": 32.0,
   "own-hangar": 24.0,
+  "plasma-surge": 22.0,
   "pulsar-beam": 36.0,
   pulse: 4.0,
   "radiation-shower": 24.0,
   "radiation-ticks": 24.0,
+  "rock-cave": 21.0,
+  "screen-large": 14.0,
+  "screen-medium": 11.0,
+  "screen-small": 9.0,
+  "shield-simmer": 12.0,
+  "shield-strain": 13.0,
   "spot-turn": 4.0,
   "star-body": 36.0,
   "star-fire": 36.0,
   "star-flares": 36.0,
   "storm-bed": 24.0,
+  "text-idle": 12.0,
+  "winch-down": 8.0,
+  "winch-up": 9.0,
 };
 export const loopSeconds = (key: ShipLoop) => periods[key] ?? LOOP_SECONDS;
+export const handlingSounds = new Set<string>([
+  "arm-turn",
+  "crane-carry",
+  "crane-hold",
+  "crane-power-loss",
+  "crane-resume",
+  "crane-start",
+  "crane-stop",
+  "crane-travel",
+  "crate-set",
+  "grab-close",
+  "grab-open",
+  "ladder-foot",
+  "ladder-hand",
+  "strike-rock",
+  "winch-down",
+  "winch-up",
+]);
+export const environmentSounds = new Set<string>([
+  "fog-creak",
+  "grey-fog",
+  "guide-alert",
+  "guide-clear",
+  "guide-evacuate",
+  "guide-notice",
+  "guide-turn",
+  "plasma-surge",
+  "plasma-thread",
+  "shield-fray",
+  "shield-simmer",
+  "shield-strain",
+  "strike-hull",
+  "strike-leader",
+  "strike-shield",
+  "text-idle",
+  "text-key",
+  "text-line",
+  "text-start",
+  "trip-back",
+  "trip-out",
+]);
+export const fieldSounds = new Set<string>([
+  "computer-strain",
+  "helm-strain",
+  "hull-deep",
+  "knowledge-fact",
+  "knowledge-lead",
+  "note-unfold",
+  "ore-arrive",
+  "pad-read",
+  "panel-key",
+  "power-collapse",
+  "power-stutter",
+  "reactor-strain",
+  "rock-breakaway",
+  "rock-cave",
+  "rock-chip",
+  "rock-cooling",
+  "rock-cut-ice",
+  "rock-cut-seam-crystal",
+  "rock-cut-seam-metal",
+  "rock-cut-stone",
+  "screen-broken",
+  "screen-large",
+  "screen-medium",
+  "screen-no-signal",
+  "screen-page",
+  "screen-small",
+  "screen-wake",
+  "terminal-seek",
+]);
 export const equipmentSounds = new Set<string>([
   "come-round",
   "fade-out",
@@ -404,7 +548,6 @@ export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   intruder: [18031, 19940],
   docking: [13779, 14900],
   incoming: [6624, 7460],
-  "reactor-alarm": [21867, 24980],
   "glass-door-open": [34063, 42020],
   "glass-door-close": [40457, 49700],
   "station-door-open": [40988, 49700],
@@ -478,7 +621,6 @@ export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   "item-mineral": [20475, 22580],
   "item-composite": [18145, 18980],
   "item-crystal": [20860, 22100],
-  "station-alarm-end": [32457, 42260],
   "drive-enter": [11106, 11780],
   "drive-exit": [21241, 28580],
   "jump-front": [6220, 7220],
@@ -517,6 +659,59 @@ export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   "static-burst": [25757, 28580],
   "vision-off": [18722, 16100],
   "vision-on": [24644, 20900],
+  "computer-strain": [42739, 43460],
+  "helm-strain": [37390, 47060],
+  "hull-deep": [65320, 59060],
+  "knowledge-fact": [15921, 14420],
+  "knowledge-lead": [26850, 27860],
+  "note-unfold": [39839, 42980],
+  "ore-arrive": [25528, 23060],
+  "pad-read": [26381, 22580],
+  "panel-key": [8289, 6500],
+  "power-collapse": [72055, 81380],
+  "power-stutter": [29665, 30740],
+  "reactor-strain": [58012, 73460],
+  "rock-breakaway": [138327, 141332],
+  "rock-chip": [38935, 32900],
+  "rock-cooling": [108571, 143780],
+  "rock-cut-ice": [38023, 32660],
+  "rock-cut-seam-crystal": [28136, 29300],
+  "rock-cut-seam-metal": [22238, 23780],
+  "rock-cut-stone": [28851, 24500],
+  "screen-broken": [34979, 36980],
+  "screen-no-signal": [26374, 26180],
+  "screen-page": [11934, 10100],
+  "screen-wake": [32206, 30260],
+  "terminal-seek": [42058, 44660],
+  "fog-creak": [105837, 135380],
+  "guide-alert": [44916, 46100],
+  "guide-clear": [53113, 57380],
+  "guide-evacuate": [78263, 84500],
+  "guide-notice": [21247, 23540],
+  "guide-turn": [16508, 15380],
+  "plasma-thread": [38075, 44180],
+  "shield-fray": [58805, 70100],
+  "strike-hull": [111680, 140900],
+  "strike-leader": [53586, 60500],
+  "strike-shield": [93853, 118580],
+  "text-key": [10237, 8420],
+  "text-line": [7248, 6020],
+  "text-start": [59525, 70100],
+  "trip-back": [46777, 48980],
+  "trip-out": [50964, 57380],
+  "arm-turn": [30360, 32420],
+  "crane-carry": [10095, 9380],
+  "crane-hold": [45716, 47780],
+  "crane-power-loss": [41540, 55940],
+  "crane-resume": [17939, 18980],
+  "crane-start": [37698, 46100],
+  "crane-stop": [42889, 50660],
+  "crate-set": [29338, 40100],
+  "grab-close": [31742, 28580],
+  "grab-open": [28286, 28580],
+  "ladder-foot": [16838, 16820],
+  "ladder-hand": [15757, 13700],
+  "strike-rock": [79724, 75860],
 };
 export const stormShipSounds = new Set<string>([
   "storm-bed",
@@ -568,9 +763,6 @@ export const workShipSounds = new Set<string>([
   "quest-done",
   "quest-step",
   "rock-beam",
-  "station-alarm-end",
-  "station-alarm-far",
-  "station-alarm-near",
   "vein-break",
 ]);
 export const pressureShipSounds = new Set<string>([
@@ -580,9 +772,6 @@ export const pressureShipSounds = new Set<string>([
   "jump-exit",
   "jump-front",
   "jump-pull",
-  "station-alarm-end",
-  "station-alarm-far",
-  "station-alarm-near",
 ]);
 export const miningShipSounds = new Set<string>(["cutter-bite", "ore-split"]);
 export const revisedShipSounds = new Set<string>([

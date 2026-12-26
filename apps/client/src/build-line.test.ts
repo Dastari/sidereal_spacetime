@@ -177,7 +177,8 @@ test.each([
     );
     mouse("down", 3, 3);
     mouse("up", tool === "belt" ? 6 : 3, 3);
-    expect(said()).toMatch(/^Fits/);
+    // It can be built, but it leads nowhere yet.
+    expect(said()).toMatch(/^It fits, but a belt still ends at nothing/);
     commit();
     expect(submit).toHaveBeenCalledOnce();
     expect(gameAudio.play).not.toHaveBeenCalled();
@@ -194,7 +195,7 @@ test("a refused belt plan never sounds built", async () => {
   );
   mouse("down", 3, 3);
   mouse("up", 6, 3);
-  expect(said()).toMatch(/^Fits/);
+  expect(said()).toMatch(/^It fits/);
   submit.mockRejectedValueOnce(new Error("changed"));
   commit();
   await Promise.resolve();

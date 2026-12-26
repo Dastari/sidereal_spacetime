@@ -6,6 +6,7 @@
 import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Layer } from "@babylonjs/core/Layers/layer";
 import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
@@ -50,8 +51,9 @@ const FOV = 0.5,
   DOWN = 0.75;
 /** The sky and other wide shells hold everything, but are no part of the target. */
 const TOO_WIDE = 3;
-/** Haze and dust fill the space about the ship. From afar they would lie over the target. */
-const BACKDROP = /^(nebula-bank|volumetric-dust)$/;
+/** Haze and dust fill the space about the ship. From afar they would lie over the target. The black
+ * round a hangar covers whatever it is drawn into. */
+const BACKDROP = /^(nebula-bank|volumetric-dust|station-surround)$/;
 /** "GATE F1", HOLD and the berth numbers tell a pilot the way. In the picture they only cover it. */
 const SIGNPOST = /^station-berth-numbers$/;
 /** All wrecks of one livery that lie still are one mesh (`salvage-piles.ts`), so its middle is
@@ -111,11 +113,15 @@ export function createTargetView(
   camera: ArcRotateCamera,
   /** Undefined: it is not drawn now. */
   locate: (kind: string, id: string) => Sphere | undefined,
+  /** A part of it that the scene has switched off, and that belongs in the picture. */
+  switchedOff?: (kind: string, id: string) => TransformNode | undefined,
 ) {
   let own: ReturnType<typeof create> | undefined;
   let shown: { key: string; kind: string; id: string } | undefined;
   let drawnAt = -Infinity,
     listedAt = -Infinity;
+  /** Switched on for the moment in which the picture is drawn. */
+  let woken: TransformNode | undefined;
   const engine = scene.getEngine();
   const read = (key: string) => {
     const [, kind, id] = key.match(/^(?:space:)?([^:]+):(.+)$/) ?? [];
@@ -137,6 +143,8 @@ export function createTargetView(
     const eye = new FreeCamera("target-view", Vector3.Zero(), scene, false);
     eye.fov = FOV;
     texture.activeCamera = eye;
+    texture.onBeforeBindObservable.add(() => woken?.setEnabled(true));
+    texture.onAfterUnbindObservable.add(() => woken?.setEnabled(false));
     scene.customRenderTargets.push(texture);
     const layer = new Layer("target-view", null, scene, false);
     layer.texture = texture;
@@ -191,7 +199,7 @@ export function createTargetView(
       return isPartOf(sphere, centerWorld, radiusWorld);
     });
   function hide() {
-    shown = undefined;
+    shown = woken = undefined;
     own?.dispose();
     own = undefined;
   }
@@ -240,9 +248,16 @@ export function createTargetView(
       if (!sphere) return;
       drawnAt = now;
       aim(own.eye, sphere, ROOM[shown.kind]);
-      if (now - listedAt >= LIST_MS) {
+      const off = switchedOff?.(shown.kind, shown.id);
+      if (now - listedAt >= LIST_MS || off !== woken) {
         listedAt = now;
+        woken = off;
+        woken?.setEnabled(true);
+        // It has not moved along while it was off.
+        for (const mesh of woken?.getChildMeshes() ?? [])
+          mesh.computeWorldMatrix(true);
         own.texture.renderList = parts(shown.kind, sphere);
+        woken?.setEnabled(false);
       }
       own.texture.resetRefreshCounter();
     },
