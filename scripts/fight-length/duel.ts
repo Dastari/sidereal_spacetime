@@ -5,8 +5,8 @@
  *   node scripts/fight-length/table.mjs out.jsonl
  *
  * PAIRS chooses the fights as JSON, `[[attacker, target, aim, seed], ...]`; an aim is "helm" (every
- * shot at the middle of the ship) or "spread" (about every second shot misses), a target may be
- * "rock10". RULES tries other numbers: `{"fight": {...}, "armour": {...}, "platform": {...}, "captain": {...}}`.
+ * shot at the middle of the ship), "spread" (about every second shot misses) or "brawl" (both fly and
+ * shoot, until one has no helm, pilot or ship any more), a target may be "rock10". RULES tries other numbers: `{"fight": {...}, "armour": {...}, "platform": {...}, "captain": {...}}`.
  * Several processes share the work with PART=0/6 to PART=5/6.
  */
 import { spatialCell } from "@sidereal/sim/spatial-cells";
@@ -59,7 +59,7 @@ export const SHIP: Record<string, string> = {
 };
 const pinOf = (id: string) =>
   pins.CURRENT_SHIP_PINS.find((p) => p.prefabId === id)!;
-export type Aim = "helm" | "spread";
+export type Aim = "helm" | "spread" | "brawl";
 /** One ship fires as fast as it can at another one that keeps still, 230 m away, its nose to it. In seconds:
  * the first side of the shield is empty, the first hole, air for less than 60 kPa, no helm, the pilot dead, the ship lost. */
 export function duel(
@@ -218,8 +218,16 @@ export function duel(
         heading: 0,
       });
     });
-  const rig = readShipArmament({ db }, a.shipId)!,
-    guns = rig.arcs.filter((g: any) => rig.installed(g.mount)?.weapon);
+  const gunsOf = (shipId: string) => {
+    const rig = readShipArmament({ db }, shipId)!;
+    return {
+      rig,
+      guns: rig.arcs.filter(
+        (g: any) => rig.installed(g.mount)?.weapon,
+      ) as any[],
+    };
+  };
+  if (SHIP[from]) Object.assign(a, gunsOf(a.shipId));
   const bound = shipPrefabBinding(db, b.shipId)!,
     R = bound.eva.radiusM,
     cores = vitalMounts(bound.doc).filter((id) =>
@@ -243,9 +251,126 @@ export function duel(
     s = (s * 1103515245 + 12345) % 2147483648;
     return s / 2147483648;
   };
+  /** Every gun that is ready and can turn there shoots at `it`; "spread" sends about half past a ship of
+   * this radius. */
+  const fire = (side: any, me: any, it: any, reachM: number, aim: Aim) => {
+    for (const gun of side.guns) {
+      const cycle =
+          db.shipWeaponCycle.key.find(`${side.shipId}|${gun.mount}`) ??
+          db.shipWeaponCycle.key.find(`${side.shipId}:${gun.mount}`),
+        now = w.harness.clock.now().microsSinceUnixEpoch;
+      if (cycle && cycle.nextFireMicros > now + 1_600_000n) continue;
+      const off = aim === "helm" ? 0 : reachM * (2 * rnd() - 1),
+        d = Math.hypot(it.x - me.x, it.y - me.y);
+      const bearing = scanBearing(me, side.rig.doc, gun, {
+        x: it.x + (off * (it.y - me.y)) / d,
+        y: it.y - (off * (it.x - me.x)) / d,
+      });
+      if (bearing === undefined) {
+        refused["no bearing " + gun.mount] = 1;
+        continue;
+      }
+      const missile =
+        side.rig.installed(gun.mount)!.weapon!.class === "missile";
+      const cmd = {
+        shipId: side.shipId,
+        mountId: gun.mount,
+        operationId: `s-${++n}`,
+        localHeading: bearing,
+      };
+      try {
+        tx(side.s.auth, (ctx) =>
+          missile
+            ? worldModule.launchShipMissile(ctx, {
+                ...cmd,
+                payload: "he",
+                variant: "standard",
+                targetShipId: "",
+              } as any)
+            : worldModule.fireShipMountAt(ctx, cmd),
+        );
+        shots++;
+      } catch (e: any) {
+        const k = String(e.message ?? e).slice(0, 50);
+        refused[k] = (refused[k] ?? 0) + 1;
+      }
+    }
+  };
   const mark = (k: string, yes: boolean) => {
     if (yes && at[k] === undefined) at[k] = Math.round(t * 10) / 10;
   };
+  if (aim === "brawl") {
+    // Both fly and shoot, like two people: in and out again, the nose never still, and each aims at where
+    // the other one was a quarter of a second ago, with every second shot past it.
+    Object.assign(b, gunsOf(b.shipId));
+    const past: any[] = [],
+      far: number[] = [];
+    let sequence = 0n;
+    for (let tick = 0; tick < seconds * 20 && !at.over; tick++) {
+      t = tick / 20;
+      const now = [motion(a.shipId), motion(b.shipId)];
+      past.push(now);
+      const seen = past[Math.max(0, tick - 5)]!;
+      far.push(Math.hypot(now[0].x - now[1].x, now[0].y - now[1].y));
+      sequence++;
+      [a, b].forEach((side, i) => {
+        const me = now[i],
+          it = seen[1 - i],
+          // Not in step with each other.
+          beat = t + seed * 1.7 + i * 5,
+          keepM = beat % 14 < 7 ? 120 : 300,
+          weave = (beat % 9 < 4.5 ? 1 : -1) * 0.7,
+          off = Math.atan2(me.x - it.x, it.y - me.y) + weave - me.heading,
+          error = Math.atan2(Math.sin(off), Math.cos(off));
+        try {
+          tx(side.s.auth, (ctx) =>
+            worldModule.setIntent(ctx, {
+              sequence,
+              throttle: Math.max(-1, Math.min(1, (far.at(-1)! - keepM) / 60)),
+              turn: Math.max(-1, Math.min(1, error * 1.5)),
+              ...{ dx: 0, dy: 0, sprint: false },
+            }),
+          );
+        } catch (e: any) {
+          const k = "fly: " + String(e.message ?? e).slice(0, 50);
+          refused[k] = (refused[k] ?? 0) + 1;
+        }
+        fire(side, me, it, R, "spread");
+      });
+      w.stepWorldTicks(1);
+      t = (tick + 1) / 20;
+      [a, b].forEach((side, i) => {
+        const who = "ab"[i]!,
+          ends = {
+            helm: isHelmBroken(db, side.shipId),
+            dead: isDead({ db } as any, side.characterId),
+            lost: isShipDestroyed({ db } as any, side.shipId),
+          };
+        mark(
+          who + "Shield",
+          [...db.shieldSector.by_ship.filter(side.shipId)].some(
+            (r: any) => r.chargeHp <= 0.01,
+          ),
+        );
+        mark(
+          who + "Hole",
+          [...db.shipVoxelDamage.by_ship.filter(side.shipId)].some(
+            (c: any) => c.integrity === 0,
+          ),
+        );
+        for (const [k, yes] of Object.entries(ends)) mark(who + k, yes);
+        // Nobody steers it any more: that decides the fight.
+        mark("over", Object.values(ends).some(Boolean));
+      });
+    }
+    const speeds = past.map((p) => Math.hypot(p[0].vx, p[0].vy));
+    const mean = (all: number[]) =>
+      Math.round(all.reduce((x, y) => x + y, 0) / all.length);
+    return {
+      ...{ from, to, aim, shots, ...at, refused },
+      ...{ apartM: mean(far), speedMps: mean(speeds) },
+    };
+  }
   for (let tick = 0; tick < (seconds + 40) * 20; tick++) {
     const me = motion(a.shipId),
       it = motion(b.shipId);
@@ -272,46 +397,7 @@ export function duel(
         place(a.shipId, { heading: nose });
         me.heading = nose;
       }
-      for (const gun of guns as any[]) {
-        const cycle =
-            db.shipWeaponCycle.key.find(`${a.shipId}|${gun.mount}`) ??
-            db.shipWeaponCycle.key.find(`${a.shipId}:${gun.mount}`),
-          now = w.harness.clock.now().microsSinceUnixEpoch;
-        if (cycle && cycle.nextFireMicros > now + 1_600_000n) continue;
-        const off = aim === "helm" ? 0 : R * (2 * rnd() - 1),
-          d = Math.hypot(it.x - me.x, it.y - me.y);
-        const bearing = scanBearing(me, rig.doc, gun, {
-          x: it.x + (off * (it.y - me.y)) / d,
-          y: it.y - (off * (it.x - me.x)) / d,
-        });
-        if (bearing === undefined) {
-          refused["no bearing " + gun.mount] = 1;
-          continue;
-        }
-        const missile = rig.installed(gun.mount)!.weapon!.class === "missile";
-        const cmd = {
-          shipId: a.shipId,
-          mountId: gun.mount,
-          operationId: `s-${++n}`,
-          localHeading: bearing,
-        };
-        try {
-          tx(a.s.auth, (ctx) =>
-            missile
-              ? worldModule.launchShipMissile(ctx, {
-                  ...cmd,
-                  payload: "he",
-                  variant: "standard",
-                  targetShipId: "",
-                } as any)
-              : worldModule.fireShipMountAt(ctx, cmd),
-          );
-          shots++;
-        } catch (e: any) {
-          const k = String(e.message ?? e).slice(0, 50);
-          refused[k] = (refused[k] ?? 0) + 1;
-        }
-      }
+      fire(a, me, it, R, aim);
     } else if (tick % 100 === 0) {
       // It fights whoever hits it.
       op((ctx) =>
