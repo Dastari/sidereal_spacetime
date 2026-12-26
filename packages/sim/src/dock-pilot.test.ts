@@ -118,6 +118,7 @@ test.each([
   ["the ship with the weakest thrusters into a hangar", "rj.l.maw", "H1", NONE],
   ["the small starter ship to a landing pad", "fed.s.wren", "P1", IN],
   ["a large ship to a landing pad", "fed.l.bastion", "P2", IN],
+  ["a ship that is weak to the side to a landing pad", "ind.m.mule", "P1", IN],
 ])(
   "%s, from both sides through the gate and out again, without touching the station",
   (_, ship, berth, gates) => {
@@ -128,13 +129,13 @@ test.each([
       const way = fly(ship, berth, [x, y]);
       expect(way.impacts).toBe(0);
       expect(way.through.map(({ way }) => way)).toEqual(gates.in);
-      for (const { besideM } of way.through) expect(besideM).toBeLessThan(1.5);
+      for (const { besideM } of way.through) expect(besideM).toBeLessThan(1);
     }
     const out = fly(ship, berth);
     expect(out.impacts).toBe(0);
     expect(out.seconds).toBeLessThan(gates.out.length ? 120 : 60);
     expect(out.through.map(({ way }) => way)).toEqual(gates.out);
-    for (const { besideM } of out.through) expect(besideM).toBeLessThan(1.5);
+    for (const { besideM } of out.through) expect(besideM).toBeLessThan(1);
   },
   60_000,
 );
