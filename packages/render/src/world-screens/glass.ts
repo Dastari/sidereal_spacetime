@@ -95,11 +95,13 @@ export function createFeedGlass(
   };
 }
 /** The glass of a screen that shows a page of the interface, or any other picture.
- * The size comes from the mesh. */
+ * The size comes from the mesh. Without a picture it is dark until it gets one: never
+ * give it a canvas that was not sent yet, because the scene is not ready before that,
+ * and the loading screen waits for it. */
 export function createScreenGlass(
   scene: Scene,
   mesh: Mesh,
-  picture: BaseTexture,
+  picture: BaseTexture | undefined,
   options: {
     state?: ScreenMode;
     tone?: ScreenTone;
@@ -118,6 +120,7 @@ export function createScreenGlass(
   glass.show(options.state ?? "on");
   return {
     mesh,
+    picture: glass.picture,
     brightness: glass.brightness,
     state: glass.show,
     /** For the glass in use: no cells of the panel over small letters. */
@@ -129,7 +132,7 @@ export function createScreenGlass(
   };
 }
 /** A page over the camera pictures of the same screen. */
-export function createPageGlass(scene: Scene, mesh: Mesh, page: BaseTexture) {
+export function createPageGlass(scene: Scene, mesh: Mesh, page?: BaseTexture) {
   // After the black around the rooms, before lamps and dust.
   mesh.alphaIndex = 1;
   return createScreenGlass(scene, mesh, page, { seeThrough: true });

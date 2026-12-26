@@ -67,11 +67,18 @@ const PANEL_M = 0.19;
 const BEZEL_M = 0.025,
   DEPTH_M = 0.05;
 
-/** The glass with its canvas: a small one for the room, a larger one in use. */
+/** Pages are painted for so long in one frame, ms; the others follow in the next ones.
+ * All maps of a room change in the same moment, and all its screens are new at once. */
+const PAINT_MS = 2;
+
+/** The glass with its canvas: a small one for the room, a larger one in use. There is
+ * none before somebody can read the page. */
 interface Glass {
   use: ScreenUse;
   page: ReturnType<typeof createScreenGlass>;
-  texture: CanvasTexture;
+  texture?: CanvasTexture;
+  /** The page is on it. */
+  painted: boolean;
 }
 interface Shown {
   screen: PageScreen;
@@ -147,7 +154,9 @@ export function attachPageScreens(
     way = 0,
     glideTo: Shown | undefined,
     uploads = 0,
-    bytes = 0;
+    bytes = 0,
+    /** Whose turn it is in the next frame. */
+    turn = 0;
 
   /** Housing, and what holds it, as one mesh. */
   function standOf({ widthM, heightM, mount, leanDeg, theme }: PageScreen) {
@@ -216,31 +225,57 @@ export function attachPageScreens(
     mesh.isPickable = false;
     return setMeshRole(mesh, "equipment");
   }
-  function glassOf(screen: PageScreen, root: TransformNode, use: ScreenUse) {
-    const name = `page-screen:${screen.id}`,
-      // Smaller copies as well, so that nothing shimmers while the camera moves.
-      texture = new CanvasTexture(name, canvasPixels(screen, use), scene, true);
-    texture.anisotropicFilteringLevel = 8;
-    texture.hasAlpha = pictureBehind(screen);
+  function glassOf(
+    screen: PageScreen,
+    root: TransformNode,
+    use: ScreenUse,
+  ): Glass {
     const page = (pictureBehind(screen) ? createPageGlass : createScreenGlass)(
       scene,
       glassPart(
         scene,
-        `${name}:page`,
+        `page-screen:${screen.id}:page`,
         screen,
         { x: 0, y: 0, w: 1, h: 1 },
         LIFT_M,
       ),
-      texture,
+      undefined,
     );
     page.mesh.parent = root;
     page.sharp(use === "use");
-    return { use, page, texture };
+    return { use, page, painted: false };
+  }
+  function canvasOf(screen: PageScreen, use: ScreenUse) {
+    // Smaller copies as well, so that nothing shimmers while the camera moves.
+    const texture = new CanvasTexture(
+      `page-screen:${screen.id}`,
+      ...([canvasPixels(screen, use), scene, true] as const),
+    );
+    texture.anisotropicFilteringLevel = 8;
+    texture.hasAlpha = pictureBehind(screen);
+    return texture;
   }
   const drop = ({ page, texture }: Glass) => {
     page.dispose();
-    texture.dispose();
+    texture?.dispose();
   };
+  /** True when something on it changed. */
+  function paint({ screen, glass, drawing }: Shown, nowMs: number) {
+    const texture = (glass.texture ??= canvasOf(screen, glass.use)),
+      part = drawing.paint(
+        texture.getContext() as unknown as CanvasRenderingContext2D,
+        texture.getSize(),
+        screen,
+        nowMs,
+      );
+    if (!part) return false;
+    texture.send(part);
+    if (!glass.painted) glass.page.picture(texture);
+    glass.painted = true;
+    uploads++;
+    bytes += part.w * part.h * 4;
+    return true;
+  }
   function create(screen: PageScreen): Shown {
     const root = new TransformNode(`page-screen:${screen.id}`, scene),
       [x, y, z] = screen.at;
@@ -361,7 +396,8 @@ export function attachPageScreens(
       let changed = false;
       used = inUse;
       player = camera;
-      const wanted = new Map(list.map((screen) => [screen.id, screen]));
+      const wanted = new Map(list.map((screen) => [screen.id, screen])),
+        readable: Shown[] = [];
       for (const own of [...shown.values()]) {
         const next = wanted.get(own.screen.id);
         if (next && place(next) === place(own.screen) && inView(next)) {
@@ -386,28 +422,30 @@ export function attachPageScreens(
           drop(own.glass);
           own.glass = glassOf(screen, own.root, use);
         }
-        const { page, texture } = own.glass;
+        const { page } = own.glass;
         page.state(mode);
         own.light?.show(mode);
         page.brightness(screen.brightness);
         own.light?.brightness(screen.brightness);
         if (
-          mode !== "on" ||
-          heightPx(own, camera) < LEAST_PX ||
-          !camera.isInFrustum(page.mesh)
+          mode === "on" &&
+          heightPx(own, camera) >= LEAST_PX &&
+          camera.isInFrustum(page.mesh)
         )
-          continue;
-        const part = own.drawing.paint(
-          texture.getContext() as unknown as CanvasRenderingContext2D,
-          texture.getSize(),
-          screen,
-          nowMs,
-        );
-        if (!part) continue;
-        texture.send(part);
-        uploads++;
-        bytes += part.w * part.h * 4;
-        changed = true;
+          // What the player uses, or can use from here, answers in the same frame.
+          if (screen.viewer === "own") changed = paint(own, nowMs) || changed;
+          else readable.push(own);
+      }
+      const started = performance.now(),
+        first = turn;
+      turn = 0;
+      for (let i = 0; i < readable.length; i++) {
+        const at = (first + i) % readable.length;
+        if (i && performance.now() - started > PAINT_MS) {
+          turn = at;
+          break;
+        }
+        changed = paint(readable[at]!, nowMs) || changed;
       }
       return changed;
     },

@@ -101,7 +101,9 @@ interface Shown {
   /** Its frames and words. Undefined: a page of the interface has them. */
   page: ReturnType<typeof createPageGlass> | undefined;
   light: ReturnType<typeof createScreenLight> | undefined;
+  /** Dark until the page is on it: before that the scene would not be ready. */
   texture: CanvasTexture | undefined;
+  painted: boolean;
   names: CameraPageFeed[];
   /** A metre of the glass on the player's screen, pixels. */
   pxPerM: number;
@@ -164,7 +166,7 @@ export function attachScreens(
       texture.anisotropicFilteringLevel = 4;
     }
     const own: Shown = {
-      ...{ screen, world, root, texture, names: [], pxPerM: 0 },
+      ...{ screen, world, root, texture, painted: false, names: [], pxPerM: 0 },
       drawing: createCameraPage(
         () => own.names,
         () => own.pxPerM,
@@ -196,7 +198,6 @@ export function attachScreens(
             { x: 0, y: 0, w: 1, h: 1 },
             0.004,
           ),
-          texture,
         ),
       // A desk has its own; a wall gets light from the glass.
       light: screen.hung
@@ -309,7 +310,8 @@ export function attachScreens(
             );
         if (part) {
           texture.send(part);
-          changed = true;
+          if (!own.painted) own.page?.picture(texture);
+          own.painted = changed = true;
         }
         for (const [i, slot] of own.slots.entries()) {
           const px = own.pxPerM * screen.heightM * screen.slots[i]!.h;

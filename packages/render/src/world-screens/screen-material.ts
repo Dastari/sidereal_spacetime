@@ -254,19 +254,21 @@ export function keepScreensStill(scene: Scene, still: boolean) {
   clockOf(scene).still = still;
 }
 
-const empty = new WeakMap<Scene, BaseTexture>();
-/** For a screen without a picture: a texture must be there. */
-export function noPicture(scene: Scene): BaseTexture {
-  let texture = empty.get(scene);
-  if (!texture) {
-    texture = RawTexture.CreateRGBATexture(
-      new Uint8Array([4, 6, 12, 255]),
-      ...([1, 1, scene, false, false] as const),
-      Constants.TEXTURE_NEAREST_SAMPLINGMODE,
-    );
-    empty.set(scene, texture);
+const empty = new WeakMap<Scene, Record<"dark" | "clear", BaseTexture>>();
+/** For a screen without a picture: a texture must be there. A clear one lets the
+ * pictures below shine through. */
+export function noPicture(scene: Scene, clear = false): BaseTexture {
+  let both = empty.get(scene);
+  if (!both) {
+    const one = (alpha: number) =>
+      RawTexture.CreateRGBATexture(
+        new Uint8Array([4, 6, 12, alpha]),
+        ...([1, 1, scene, false, false] as const),
+        Constants.TEXTURE_NEAREST_SAMPLINGMODE,
+      );
+    empty.set(scene, (both = { dark: one(255), clear: one(0) }));
   }
-  return texture;
+  return clear ? both.clear : both.dark;
 }
 
 export interface ScreenMaterialOptions {
@@ -329,7 +331,7 @@ export function createScreenMaterial(
     state = new Vector4(0, 0, 0, 1),
     look = new Vector4(),
     cells = new Vector4(0, 0, widthM, heightM),
-    none = noPicture(scene),
+    none = noPicture(scene, seeThrough),
     clock = clockOf(scene),
     own = { state },
     isPage = options.page || seeThrough ? 1 : 0;
