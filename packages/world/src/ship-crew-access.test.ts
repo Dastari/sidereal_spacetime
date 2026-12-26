@@ -1,12 +1,14 @@
 /** Crew of somebody else's ship on the real module (#337): a passenger who may also use the cargo. */
 import { expect, test } from "vitest";
 import * as worldModule from "./index";
+import { abilityKey } from "./ability-state";
 import { saveCharacter } from "./character-place";
 import { createWorldTestContext } from "./module-test-harness";
 import { saveShipMotion } from "./ship-place";
-import { show } from "./view-scenario-test-support";
+import { show, watched } from "./view-scenario-test-support";
 
-test("a passenger with the use of the cargo reads and switches the machines, a guest does not", () => {
+/** A guest the owner has let aboard, without the use of the cargo until `share`. */
+function guestAboard() {
   const w = createWorldTestContext(),
     db = w.harness.db as any;
   w.configureStarterPrefab();
@@ -90,6 +92,11 @@ test("a passenger with the use of the cargo reads and switches the machines, a g
         operationId: `crew-share-${allow}`,
       }),
     );
+  return { w, db, owner, guest, mine, theirs, shipId, run, view, share };
+}
+
+test("a passenger with the use of the cargo reads and switches the machines, a guest does not", () => {
+  const { w, db, guest, theirs, shipId, run, view, share } = guestAboard();
   const flip = (row: any) =>
     run(guest.auth, (ctx) =>
       worldModule.setShipDeviceEnabled(ctx, {
@@ -208,4 +215,117 @@ test("a passenger with the use of the cargo reads and switches the machines, a g
 const big = (row: any) => ({
   ...row,
   revision: BigInt(String(row.revision).replace("n", "")),
+});
+
+test("a guest reads of beds, set-down things and holes only in the rooms in sight, and nothing once unwelcome", () => {
+  const { w, db, owner, guest, mine, theirs, shipId, run, view, share } =
+    guestAboard();
+  // Aft of a closed door lies the machine room; the bunk is in the port room.
+  const { deckId } = db.constructionLocation.characterId.find(
+    theirs.characterId,
+  );
+  const spots = { port: [-2, 1], aft: [0, -5], outside: [4, -1] } as const;
+  const put = run(w.operatorAuth, (ctx) => {
+    for (const [id, [x, y]] of Object.entries(spots)) {
+      ctx.db.shipVoxelDamage.insert({
+        ...{ id, shipId, deckIndex: 0, vx: x * 16, vy: y * 16, vz: 20 },
+        ...{ integrity: 0.5, revision: 1n, updatedMicros: 0n },
+      });
+      if (id !== "outside")
+        ctx.db.placedGear.insert({
+          ...{ id, characterId: mine.characterId, kind: "triage-field" },
+          ...{ shipId, deckId, localX: x, localY: y, health: 100 },
+          ...{ startedMicros: 0n, untilMicros: 1n << 60n },
+          ...{ chosenBy: "", foes: "" },
+        });
+    }
+    ctx.db.shipComponentDamage.insert({
+      ...{ id: "part", shipId, objectId: "mount:bunk", componentId: "" },
+      ...{ catalog: "", hp: 1, maxHp: 2, state: "damaged", performance: 0.5 },
+      ...{ revision: 1n, updatedMicros: 0n, vitalMicros: 0n },
+    });
+  });
+  expect(put).toBe("");
+  const stand = (localX: number, localY: number) =>
+    run(w.operatorAuth, (ctx) =>
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(theirs.characterId),
+        ...{ localX, localY },
+      }),
+    );
+  const reads = (auth = guest.auth) => {
+    const rows = (name: string) =>
+      w.harness.withReducerTx(auth, (ctx) =>
+        JSON.parse(show(name, ctx)),
+      ) as any[];
+    return {
+      beds: rows("ownInteractions").length > 0,
+      gear: rows("visiblePlacedGear").map((r) => r.id),
+      holes: rows("ownShipVoxelDamage").map((r) => r.id),
+    };
+  };
+  const all = {
+    ...{ beds: true, gear: ["port", "aft"] },
+    holes: ["port", "aft", "outside"],
+  };
+  expect(stand(3, -5.5)).toBe("");
+  const aft = { beds: false, gear: ["aft"], holes: ["aft", "outside"] };
+  expect(reads()).toEqual(aft);
+  expect(reads(owner.auth)).toEqual(all);
+  // Walking on within the room runs none of these views again.
+  // The rooms of a body are remembered from its first step on; until then it stands still.
+  run(w.operatorAuth, (ctx) =>
+    saveCharacter(ctx, ctx.db.character.id.find(mine.characterId)),
+  );
+  let positions = 0;
+  const looking = watched(w.harness.viewContext(guest.auth), () => positions++);
+  for (const name of [
+    ...["ownInteractions", "visiblePlacedGear", "ownShipVoxelDamage"],
+    "ownShipComponentDamage",
+  ])
+    expect(show(name, looking)).toMatch(/^\[/);
+  expect(positions).toBe(0);
+  // From the bridge the port room is in sight through its window.
+  stand(0.75, 3.125);
+  expect(reads()).toEqual({
+    ...{ beds: true, gear: ["port"], holes: ["port", "outside"] },
+  });
+  // Crew keep the whole deck, wherever they stand.
+  stand(3, -5.5);
+  expect(share(true, 0n)).toBe("");
+  expect(reads()).toEqual(all);
+  expect(view("ownShipComponentDamage")).toHaveLength(1);
+  expect(share(false, 1n)).toBe("");
+  expect(reads()).toEqual(aft);
+
+  // Fault Finder shows a guest the damaged parts, by design, and only while they are welcome.
+  expect(view("ownShipComponentDamage")).toEqual([]);
+  run(w.operatorAuth, (ctx) =>
+    ctx.db.characterTalent.insert({
+      key: abilityKey(theirs.characterId, "fault-finder"),
+      ...{ characterId: theirs.characterId, node: "fault-finder" },
+      learnedMicros: 0n,
+    }),
+  );
+  expect(view("ownShipComponentDamage")).toHaveLength(1);
+  // The owner takes the leave back while there is no way home.
+  run(w.operatorAuth, (ctx) => {
+    const visits = ctx.db.constructionPassengerVisit.characterId;
+    visits.update({ ...visits.find(theirs.characterId), sourceX: 999 });
+  });
+  const [leave] = db.constructionPassengerGrant.by_grantee.filter(
+    guest.identity,
+  );
+  expect(
+    run(owner.auth, (ctx) =>
+      worldModule.revokeShipPassenger(ctx, {
+        grantId: leave.id,
+        expectedRevision: leave.revision,
+        operationId: "crew-leave",
+      }),
+    ),
+  ).toBe("");
+  expect(db.character.id.find(theirs.characterId).shipId).toBe(shipId);
+  expect(reads()).toEqual({ beds: false, gear: [], holes: [] });
+  expect(view("ownShipComponentDamage")).toEqual([]);
 });

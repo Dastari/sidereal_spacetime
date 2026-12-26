@@ -5,6 +5,12 @@ vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
 
+// What a guest sees, who is not crew: "ship-crew-access.test.ts".
+vi.mock("./ship-crew-access", () => ({
+  isShipCrew: (_ctx: unknown, actor: { id: string }) =>
+    actor.id === "char-charlie",
+}));
+
 import {
   applyShipVoxelDamage,
   ownShipVoxelDamage,
@@ -312,7 +318,7 @@ test("applyShipVoxelDamage persists capped 1/16 m breach cells and ownShipVoxelD
   expect(aliceRows.length).toBe(hitA.affectedCount);
   expect(aliceRows.every((r) => r.shipId === "ship-a")).toBe(true);
 
-  // Charlie (occupying ship-a as passenger) sees ship-a damage, NOT ship-b.
+  // Charlie (crew of ship-a) sees ship-a damage, NOT ship-b.
   const charlieRows = ownShipVoxelDamage(f.ctxCharlie);
   expect(charlieRows.length).toBe(hitA.affectedCount);
   expect(charlieRows.every((r) => r.shipId === "ship-a")).toBe(true);
