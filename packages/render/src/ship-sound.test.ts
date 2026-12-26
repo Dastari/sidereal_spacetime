@@ -5,6 +5,7 @@ import {
   LOOP_GUARD,
   loopSeconds,
   type ShipLoop,
+  stellarSounds,
   stormShipSounds,
   takes,
   actionShipSounds,
@@ -24,8 +25,8 @@ type Row = {
 const rows: Record<string, Row> = Object.assign(
   {},
   JSON.parse(file("/audio/notices/r001/bank.json").toString()),
-  ...["r002", "r003", "r004", "r005", "r006", "r007", "r008"].map((rev) =>
-    JSON.parse(file(`/audio/ship/${rev}/bank.json`).toString()),
+  ...["r002", "r003", "r004", "r005", "r006", "r007", "r008", "r009"].map(
+    (rev) => JSON.parse(file(`/audio/ship/${rev}/bank.json`).toString()),
   ),
 );
 
@@ -37,7 +38,7 @@ it("ships every cue with its catalogued takes, and every bed at the loop length"
   for (const [cue, count] of Object.entries(takes))
     expect(rows[cue]?.count, cue).toBe(count);
   const beds = Object.keys(rows).filter((k) => !(k in takes));
-  expect(beds.length).toBe(49);
+  expect(beds.length).toBe(57);
   for (const key of beds) {
     expect(rows[key].channels, key).toBe(1);
     expect(rows[key].frames, key).toBe(
@@ -83,6 +84,7 @@ it("repeats the sounds heard most often with at least four takes", () => {
 it("pins both formats by content and stays inside the download budget", () => {
   // Charge the 19 on-demand sprites separately. Four takes each, including
   // two full-length pad movements. The first-minute allowance is unchanged.
+  const stars = { opus: 0, mp3: 0 };
   const storm = { opus: 0, mp3: 0 };
   const actions = { opus: 0, mp3: 0 };
   const notices = { opus: 0, mp3: 0 };
@@ -96,21 +98,27 @@ it("pins both formats by content and stays inside the download budget", () => {
           "." + ext,
         ),
       );
-      const budget = stormShipSounds.has(key)
-        ? storm
-        : actionShipSounds.has(key)
-          ? actions
-          : key === "air-loss" || key === "departure"
-            ? notices
-            : key === "cutter-bite" || key === "ore-split"
-              ? mining
-              : total;
+      const budget = stellarSounds.has(key)
+        ? stars
+        : stormShipSounds.has(key)
+          ? storm
+          : actionShipSounds.has(key)
+            ? actions
+            : key === "air-loss" || key === "departure"
+              ? notices
+              : key === "cutter-bite" || key === "ore-split"
+                ? mining
+                : total;
       budget[ext] += data.length;
       expect(data.length, key).toBe(row[ext].bytes);
       expect(createHash("sha256").update(data).digest("hex"), key).toBe(
         row[ext].sha256,
       );
     }
+  // Eight 24–36 s loops and one warning. A star requests at most three
+  // loops, plus the two density layers only inside a radiation ring.
+  expect(stars.opus).toBeLessThanOrEqual(2_021_803);
+  expect(stars.mp3).toBeLessThanOrEqual(2_107_092);
   // Four recorded strikes at each distance and a 24 s bed, requested only
   // by the dark field. The existing ship and first-minute budgets stay fixed.
   expect(storm.opus).toBeLessThanOrEqual(406_619);

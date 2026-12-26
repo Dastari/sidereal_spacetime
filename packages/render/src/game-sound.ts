@@ -1,3 +1,4 @@
+import { starShade } from "./star-sound";
 import { createFieldSound, type FieldState } from "./flight-sound";
 export { listMusic, type TalkStep } from "./game-sound-bed";
 import {
@@ -84,6 +85,7 @@ const uiCues = new Set<SoundCue>([
   "snap",
 ]);
 const critical = new Set<SoundCue>([
+  "radiation-warning",
   "hull-breach",
   "part-lost",
   "hold-full",
@@ -189,7 +191,11 @@ export function createSoundscape(
   wave?: { output: GainNode; dip: AudioParam },
 ) {
   let disposed = false;
-  const beds = createBeds(ctx, buses.music);
+  const scoreSpace = starShade(ctx, buses.music);
+  const cabinSpace = starShade(ctx, buses.ambience);
+  const stellar = ctx.createGain();
+  stellar.connect(buses.ambience);
+  const beds = createBeds(ctx, scoreSpace.input);
   const filter = ctx.createBiquadFilter();
   filter.type = "lowpass";
   filter.Q.value = -3;
@@ -237,7 +243,7 @@ export function createSoundscape(
   }
   const fieldDrive = createFieldSound(ctx, filter, buses.ambience, admit);
   const jumpDrive = createJumpDriveSound(ctx, filter, buses.ambience, admit);
-  const ship = shipBeds(ctx, buses.ambience, play);
+  const ship = shipBeds(ctx, cabinSpace.input, stellar, play);
   const rounds = createRoundAudio(ctx, filter, samples);
   // Personal weapons carry their own acoustics, so they bypass the scene filter and echo.
   const weapons = createWeaponSound(ctx, buses.effects);
@@ -430,6 +436,34 @@ export function createSoundscape(
       }
   }
 
+  // The private notice normally precedes the ring. If a cold client enters
+  // directly, play only while this exact visit is still inside.
+  let radiation: SoundState["radiation"];
+  let warned: SoundState["radiation"];
+  let loading = false;
+  function warn() {
+    if (disposed || !radiation) return;
+    if (
+      warned &&
+      warned.shipId === radiation.shipId &&
+      warned.starId === radiation.starId &&
+      warned.harmMicros === radiation.harmMicros
+    )
+      return;
+    if (!samples.ready("radiation-warning")) {
+      if (!loading) {
+        loading = true;
+        void samples.prepare("radiation-warning").then(() => {
+          loading = false;
+          if (samples.ready("radiation-warning")) warn();
+        });
+      }
+      return;
+    }
+    if (!radiation.inside) return;
+    warned = radiation;
+    play("radiation-warning", 0.94);
+  }
   return {
     mountAudio,
     playMusic: beds.playMusic,
@@ -448,6 +482,10 @@ export function createSoundscape(
     cancelWeapon: weapons.cancel,
     /** Dip weapon fire under speech. Alarms and interface cues do this by themselves. */
     duckWeapons(level: number, seconds: number) {
+      const now = ctx.currentTime;
+      stellar.gain.cancelScheduledValues(now);
+      stellar.gain.setTargetAtTime(0.32, now, 0.025);
+      stellar.gain.setTargetAtTime(1, now + seconds, 0.16);
       weapons.duck(level, seconds);
       beds.duck(seconds);
     },
@@ -466,7 +504,20 @@ export function createSoundscape(
         room.gain.setTargetAtTime(echo, ctx.currentTime, 0.11);
       }
       beds.update(state);
-      ship.update(state);
+      const away =
+        state.scene === "menu" ||
+        state.scene === "training" ||
+        state.scene === "eva" ||
+        state.jump === "travel";
+      const heard =
+        away && (state.star || state.radiation)
+          ? { ...state, star: undefined, radiation: undefined }
+          : state;
+      scoreSpace.update(heard.star);
+      cabinSpace.update(heard.star);
+      radiation = heard.radiation;
+      warn();
+      ship.update(heard);
       fieldDrive.update(state.fieldDrive);
       jumpDrive.update(state.jumpDrive);
       // A crossing in progress and an active siren need their next edge even
@@ -497,6 +548,9 @@ export function createSoundscape(
       weapons.dispose();
       beds.dispose();
       ship.dispose();
+      stellar.disconnect();
+      cabinSpace.dispose();
+      scoreSpace.dispose();
       fieldDrive.dispose();
       jumpDrive.dispose();
       for (const source of playing.keys()) {

@@ -6601,6 +6601,7 @@ export default function App({
       },
       factoryAudio: worldSound.factoryMoment,
       bayAudio: worldSound.bayMoment,
+      starAudio: worldSound.starMoment,
       shipSystems:
         deliverInterior &&
         c &&
@@ -7161,6 +7162,7 @@ export default function App({
       : undefined;
     worldSound(sceneState.current, {
       repair: handRepairRow,
+      dialogue: !!scenePlayer.talkView() || !!talk.read(),
       entered: enteredWorld,
       work:
         ready && c && actor?.connected

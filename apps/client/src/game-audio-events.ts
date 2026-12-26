@@ -103,6 +103,9 @@ function battery(id: string): SoundCue {
     : "cannon";
 }
 type Feedback = {
+  /** Private advance notice from the occupied ship, including its ring crossing. */
+  radiation?: SoundState["radiation"];
+  dialogue?: boolean;
   repair?: import("./ship-trouble").OwnHandRepairRow;
   /** Unset or true: the player is in the world. False: it loads behind a menu. */
   entered?: boolean;
@@ -560,6 +563,10 @@ export function createWorldSound(audio: Audio = gameAudio) {
     if (recent.size > 512) recent.delete(recent.keys().next().value!);
     return !baseline;
   }
+  // The star is heard through the occupied hull. Never keep a reading across
+  // a change of ship or system, an uncoupled listener, or a travel cut.
+  const hearsStar = (s: SceneState, meta: Feedback) =>
+    !!s.mountShipId && !meta.station && !s.stationWays && !s.dead && !s.eva;
   let bayOpen: boolean | undefined;
   function update(s: SceneState, meta: Feedback) {
     if (
@@ -622,6 +629,19 @@ export function createWorldSound(audio: Audio = gameAudio) {
     audio.update(
       (mix = {
         ...standing(s),
+        dialogue: meta.dialogue,
+        star:
+          hearsStar(s, meta) &&
+          prev &&
+          prev.mountShipId === s.mountShipId &&
+          prev.selfCharacterId === s.selfCharacterId &&
+          before?.systemId === meta.systemId
+            ? mix?.star
+            : undefined,
+        radiation:
+          hearsStar(s, meta) && meta.radiation?.shipId === s.mountShipId
+            ? meta.radiation
+            : undefined,
         fieldDrive:
           !meta.station &&
           !s.stationWays &&
@@ -1239,6 +1259,23 @@ export function createWorldSound(audio: Audio = gameAudio) {
   return Object.assign(update, {
     weaponEvent,
     mountAudio,
+    starMoment(star: SoundState["star"]) {
+      if (!previous || !last || !mix || !hearsStar(previous, last)) return;
+      const old = mix.star;
+      // The renderer runs every frame. A sub-perceptual change need not
+      // resubmit the entire soundscape, including its preload list.
+      if (
+        old === star ||
+        (old &&
+          star &&
+          old.id === star.id &&
+          old.sort === star.sort &&
+          Math.abs(old.near - star.near) < 0.002 &&
+          Math.abs(old.sweep - star.sweep) < 0.002)
+      )
+        return;
+      audio.update((mix = { ...mix, star }));
+    },
     // The renderer tracks proximity to the actual cradles. Cargo-supplied
     // builders have no mount. A formation makes one sound on each edge.
     bayMoment(ship: string | undefined, open: boolean) {
