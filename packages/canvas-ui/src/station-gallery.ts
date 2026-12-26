@@ -1,4 +1,5 @@
 /** Gallery samples of the station screens. Nothing is sent. */
+import { drawSlotPlan } from "./slot-plan";
 import type { Rect } from "./layout";
 import { ARENA_PRIZES } from "@sidereal/content/arena-prizes";
 import { inventoryDefinition } from "@sidereal/content/inventory";
@@ -763,44 +764,72 @@ const docking: KitPage = {
   title: "Docking",
   create: (ui) => {
     const panels = DOCKING.map(createDockingPanel);
+    const place = {
+      id: "moving",
+      label: "Crate",
+      x: 6,
+      y: 1,
+      w: 2,
+      h: 2,
+      turns: 0,
+    };
     const nothing = () => {};
     return ({ area }) =>
       drawSpecimens(
         ui,
         area,
-        DOCKING.map(([label, height, state], i) => ({
-          label,
-          height,
-          draw: (r) =>
-            panels[i].draw(
-              ui,
-              r,
-              {
-                station: "Keystone",
-                phase: "",
-                rangeM: 640,
-                free: ["N1", "N2", "P1"].map((id) => ({
-                  id,
-                  place: id === "P1" ? "Landing pads" : "The Wharf",
-                })),
-                berthId: "",
-                queue: 2,
-                pending: false,
-                ...state,
-              },
-              {
-                requestBerth: nothing,
-                cancelBerth: nothing,
-                leaveBerth: nothing,
-                dockByItself: nothing,
-                undockByItself: nothing,
-                moveCargo: nothing,
-                stopCargo: nothing,
-                useGate: nothing,
-              },
-              () => ui.invalidate(),
-            ),
-        })),
+        [
+          {
+            label: "Storage grid · drag the planned crate",
+            height: 168,
+            draw: (r: Rect) =>
+              drawSlotPlan(ui, r, {
+                id: "planned",
+                columns: 12,
+                rows: 4,
+                items: [{ ...place, id: "fixed", x: 1, fixed: true }, place],
+                selected: place.id,
+                select: nothing,
+                move: (_, x, y) => {
+                  Object.assign(place, { x, y });
+                  ui.invalidate();
+                },
+              }),
+          },
+          ...DOCKING.map(([label, height, state], i) => ({
+            label,
+            height,
+            draw: (r: Rect) =>
+              panels[i].draw(
+                ui,
+                r,
+                {
+                  station: "Keystone",
+                  phase: "",
+                  rangeM: 640,
+                  free: ["N1", "N2", "P1"].map((id) => ({
+                    id,
+                    place: id === "P1" ? "Landing pads" : "The Wharf",
+                  })),
+                  berthId: "",
+                  queue: 2,
+                  pending: false,
+                  ...state,
+                },
+                {
+                  requestBerth: nothing,
+                  cancelBerth: nothing,
+                  leaveBerth: nothing,
+                  dockByItself: nothing,
+                  undockByItself: nothing,
+                  moveCargo: nothing,
+                  stopCargo: nothing,
+                  useGate: nothing,
+                },
+                () => ui.invalidate(),
+              ),
+          })),
+        ],
         292,
       );
   },

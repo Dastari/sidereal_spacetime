@@ -368,3 +368,45 @@ export function drawTransferSlot(
   }
   ui.hits.push(hit);
 }
+
+/** Storage and floor plans keep the point the player picked up under the pointer. */
+export function slotGrab(box: Rect, px?: number, py?: number) {
+  const fraction = (p: number | undefined, start: number, size: number) =>
+    p === undefined || size <= 0
+      ? 0
+      : Math.max(0, Math.min(1, (p - start) / size));
+  return { fx: fraction(px, box.x, box.w), fy: fraction(py, box.y, box.h) };
+}
+export function snapSlot(
+  grid: { rect: Rect; cell: number },
+  box: Rect,
+  columns: number,
+  rows: number,
+  w: number,
+  h: number,
+) {
+  const clamp = (v: number, max: number) =>
+    Math.max(0, Math.min(Math.max(0, max), v));
+  return {
+    x: clamp(Math.round((box.x - 2 - grid.rect.x) / grid.cell), columns - w),
+    y: clamp(Math.round((box.y - 2 - grid.rect.y) / grid.cell), rows - h),
+  };
+}
+export function wireSlotDrag(
+  ui: CanvasUI,
+  hit: Hit,
+  handlers: {
+    held: () => boolean;
+    grab: (x: number, y: number) => void;
+    cancel: () => void;
+    drop: (x: number, y: number) => void;
+  },
+) {
+  hit.cancel = handlers.cancel;
+  hit.drag = (dx, dy) => {
+    if (hit.disabled || handlers.held()) return;
+    const p = ui.pointerPosition();
+    handlers.grab(p.x - dx, p.y - dy);
+  };
+  hit.drop = handlers.drop;
+}
