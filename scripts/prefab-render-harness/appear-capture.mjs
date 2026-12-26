@@ -284,22 +284,23 @@ try {
         })),
         engine = __scene.getEngine(),
         median = (all) => all.sort((a, b) => a - b)[all.length >> 1],
-        // Of each picture: the time until the next one, and the work of the page itself without the graphics card.
+        // Of each picture: the time until the next one, the work of the page itself without the graphics card, and the draw calls.
         times = (n) => new Promise((done) => {
-          const all = [], work = [];
-          let last, from;
+          const all = [], work = [], calls = [];
+          let last, from, drawn;
           const before = __scene.onBeforeAnimationsObservable.add(() => void (from = performance.now()));
           const o = __scene.onAfterRenderObservable.add(() => {
-            const now = performance.now();
-            if (last !== undefined) all.push(now - last), work.push(now - from);
+            const now = performance.now(), total = engine._drawCalls.current;
+            if (last !== undefined) all.push(now - last), work.push(now - from), calls.push(total - drawn);
             last = now;
+            drawn = total;
             if (all.length < n) return;
             __scene.onAfterRenderObservable.remove(o);
             __scene.onBeforeAnimationsObservable.remove(before);
-            done({ frame: all.map(Math.round), page: work.map((ms) => +ms.toFixed(1)) });
+            done({ frame: all.map(Math.round), page: work.map((ms) => +ms.toFixed(1)), calls });
           });
         }),
-        middle = ({ frame, page }) => ({ frame: median(frame), page: median(page) });
+        middle = ({ frame, page, calls }) => ({ frame: median(frame), page: median(page), calls: median(calls) });
       m.region = undefined;
       m.piles = [];
       m.bodies = [];
@@ -319,7 +320,6 @@ try {
         return made;
       };
       const rest = middle(await times(24));
-      const drawCalls = engine._drawCalls?.current;
       const during = [];
       for (let round = 0; round < 4; round++) {
         m.others = round % 2 ? fleet : fleet.slice(0, 10);
@@ -329,7 +329,7 @@ try {
       engine.createEffect = create;
       return {
         api: engine.name, meshes: __scene.getActiveMeshes().length,
-        drawCalls, rest, during, shadersBuilt: built,
+        rest, during, shadersBuilt: built,
       };
     })()`);
     writeFileSync(join(out, "cost.json"), JSON.stringify(costs, null, 2));
