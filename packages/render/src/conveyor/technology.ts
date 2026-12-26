@@ -52,7 +52,7 @@ export function factoryMotion(root: TransformNode, id: string) {
     .getDescendants()
     .filter(
       (node): node is TransformNode =>
-        /^GEO-(blocked|overheat|broken|service hatch|tap stream|furnace collar|weld arm -?1)(?:_\d+)?$/.test(
+        /^GEO-(blocked|overheat|broken|service hatch|tap stream|furnace collar|weld arm -?1|ram|stem|pressure wheel|condenser|reflux wheel|reflux pump)(?:_\d+)?$/.test(
           node.name,
         ) && "scaling" in node,
     )
@@ -108,6 +108,38 @@ export function factoryMotion(root: TransformNode, id: string) {
               0,
               node.rotationQuaternion,
             );
+            break;
+          case "ram":
+          case "stem":
+            if (phase !== "working" && phase !== "starting") {
+              const travel = part === "ram" ? 0.21 : 0.149;
+              node.position.y =
+                rest.y -
+                travel *
+                  (broken
+                    ? 1
+                    : hurt
+                      ? 0.62
+                      : hot
+                        ? 0.4 + 0.12 * Math.sin(8 * seconds)
+                        : 0);
+            }
+            break;
+          case "pressure wheel":
+          case "reflux wheel":
+          case "reflux pump":
+          case "condenser":
+            node.scaling.setAll(broken ? 0 : 1);
+            if (hurt || hot) {
+              const a = hot ? seconds * 6 : 0.18 * Math.sin(seconds * 4);
+              node.rotationQuaternion ??= Quaternion.Identity();
+              Quaternion.RotationYawPitchRollToRef(
+                part === "condenser" ? 0 : a,
+                part === "condenser" ? a : 0,
+                0,
+                node.rotationQuaternion,
+              );
+            }
             break;
           case "tap stream":
             node.scaling.setAll(active ? 1 : 0);

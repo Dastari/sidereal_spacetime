@@ -32,7 +32,18 @@ A, B, G, K, S, C, L, H = (
     "Output",
     "Plasma",
 )
-names = {"smelter": "smelter", "assembler": "fabricator_md"}
+names = {
+    "smelter": "smelter",
+    "assembler": "fabricator_md",
+    "press": "advanced_alloy_forge",
+    "refinery": "chemical_refinery",
+}
+heights = {
+    "smelter": 1.8,
+    "fabricator_md": 2.2,
+    "advanced_alloy_forge": 2.5,
+    "chemical_refinery": 2.6,
+}
 sides = (-1, 1)
 
 
@@ -92,12 +103,18 @@ class Tool(SmallLane):
             h,
             r,
             axis,
-            min(n, 6 if self.far else 10) if self.far or r < 0.15 else n,
+            min(n, 6)
+            if self.far
+            else min(n, 8)
+            if self.name == "chemical_refinery"
+            else min(n, 10)
+            if r < 0.15
+            else n,
             0 if self.far else e,
         )
 
     def pipe(self, m, pts, r=0.043):
-        coarse = self.far or self.key == "broken"
+        coarse = self.far or self.key == "broken" or self.name == "chemical_refinery"
         self.m.pipe(m, pts, r, 4 if coarse else 6, 0.12, 1 if coarse else 2)
 
     def wheel(self, x, y, z, r, key="impeller", axis=2):
@@ -557,6 +574,305 @@ class Tool(SmallLane):
             if k == 2:
                 self.wheel(0, 0.482, 1.275, 0.161, "tool carousel")
 
+    def press(self):
+        k = self.t - 2
+        b = self.b
+        c = self.c
+        h = 2.041 - 0.09 * k
+        w = 1.04 - 0.088 * k
+        d = 0.626 - 0.052 * k
+        b(G, 0, 0, 0.454, 3.04 - 0.164 * k, 2 * d + 0.276, 0.275, 0.099)
+        b(S, 0, 0, 0.641, 1.59 - 0.11 * k, 1.04, 0.147, 0.066)
+        b(K, 0, 0, 0.76, 1.32 - 0.08 * k, 0.875, 0.102, 0.04)
+        b(H, 0, 0, 0.847, 2.08, 0.56, 0.084)
+        for s in sides:
+            for i in range(4):
+                x = s * (0.84 + 0.164 * i)
+                c(S, x, 0, 0.682, 0.074, 0.773, 1, 8)
+                b(B, x, -0.394, 0.635, 0.147, 0.112, 0.224)
+            if k == 0:
+                for f in sides:
+                    c(S, s * w, f * d, (h + 0.48) / 2, 0.118, h - 0.38)
+                    for z in [0.734, h - 0.224, h + 0.065]:
+                        c(A, s * w, f * d, z, 0.189, 0.211, 2, 8)
+                    c(G, s * w, f * d, h + 0.209, 0.124, 0.139, 2, 6)
+            elif k == 1:
+                for f in sides:
+                    b(A, s * w, f * d, h / 2 + 0.25, 0.329, 0.313, h - 0.33, 0.089)
+                    b(B, s * w, f * d, h - 0.211, 0.391, 0.353, 0.225, 0.06)
+                    b(S, s * (w - 0.165), f * d, h / 2 + 0.228, 0.079, 0.134, h - 0.42)
+            else:
+                for f in sides:
+                    b(B, s * w, f * d, h / 2 + 0.241, 0.238, 0.193, h - 0.338, 0.06)
+                    b(S, s * w, f * (d + 0.104), h / 2 + 0.241, 0.128, 0.042, h - 0.398)
+                b(A, s * w, 0, h - 0.165, 0.427, d * 2 + 0.31, 0.433, 0.124)
+                b(A, s * w, 0, 0.684, 0.399, d * 2 + 0.287, 0.22, 0.078)
+            self.pipe(
+                C,
+                [
+                    (s * (w + 0.183), d, 0.518),
+                    (s * (w + 0.183), d, h + 0.178),
+                    (s * 0.29, d, h + 0.178),
+                    (s * 0.29, 0.206, h + 0.15),
+                ],
+                0.054,
+            )
+        if k == 3:
+            b(G, 0, 0, h, 2 * w + 0.366, 2 * d + 0.248, 0.191, 0.073)
+            for s in sides:
+                b(A, s * 0.607, 0, h + 0.094, 0.397, 2 * d + 0.278, 0.251, 0.081)
+                b(S, s * 0.402, -0.049, h + 0.189, 0.087, 2 * d + 0.468, 0.159, 0.021)
+                self.pipe(
+                    C,
+                    [
+                        (s * 0.297, -0.065, h + 0.317),
+                        (s * 0.297, -0.297, h + 0.421),
+                        (s * 0.297, -0.589, h + 0.421),
+                        (s * 0.297, -0.589, h + 0.242),
+                    ],
+                    0.049,
+                )
+                b(B, s * 0.405, -0.594, h + 0.093, 0.192, 0.148, 0.289, 0.027)
+        else:
+            b(A, 0, 0, h, 2 * w + 0.366, 2 * d + 0.267, 0.282, 0.09)
+        if k == 2:
+            for s in sides:
+                for i in range(4):
+                    b(
+                        S,
+                        s * 0.733,
+                        (i - 1.5) * 0.248,
+                        h + 0.165,
+                        0.306,
+                        0.122,
+                        0.096,
+                        0.028,
+                    )
+        b(K, 0, -d - 0.142, h, 0.995, 0.046, 0.177)
+        for i in range(6):
+            b(C, (i - 2.5) * 0.148, -d - 0.173, h, 0.076, 0.024, 0.131)
+        for x in [-0.419, 0.419] if k == 1 else [0]:
+            r = 0.319 if k == 1 else 0.526 - 0.027 * k
+            c(G, x, 0, h + 0.194, r, 0.195, 2, 14, 0.025)
+            c(B, x, 0, h + 0.304, r * 0.84, 0.073)
+            c("Bearing", x, 0, h + 0.35, r * 0.54, 0.038)
+            if k >= 2:
+                # Stroke visible through centre of the cap
+                c(K, x, 0, h + 0.379, r * 0.339, 0.032)
+                self.body("stem", ZERO, Z, -0.169, "press")
+                c(S, x, 0, h + 0.388, r * 0.229, 0.394, 2, 10)
+                c("Bearing", x, 0, h + 0.59, r * 0.289, 0.063, 2, 10)
+                self.body()
+                if k == 3:
+                    for a in sides:
+                        for j in range(5):
+                            b(
+                                S,
+                                0.637 * a,
+                                (j - 2) * 0.171,
+                                h + 0.264,
+                                0.263,
+                                0.082,
+                                0.078,
+                            )
+                        self.pipe(
+                            C,
+                            [
+                                (0.649 * a, 0.408, h + 0.213),
+                                (0.649 * a, 0.582, h + 0.372),
+                                (0.186 * a, 0.582, h + 0.372),
+                                (0.186 * a, 0.303, h + 0.303),
+                            ],
+                            0.044,
+                        )
+                    self.body("pressure wheel", (x, 0, h + 0.436), Z, 2)
+                    for j in range(8):
+                        self.m.sector(
+                            C,
+                            (x, 0, h + 0.436),
+                            0.169,
+                            0.298,
+                            0.059,
+                            j * 45,
+                            j * 45 + 29,
+                            1,
+                        )
+                    self.body()
+            self.m.bolts((x, 0, h + 0.362), r * 0.729, 6, 0.039, 0.046, S)
+            c(K, x, 0, h - 0.206, r * 0.732, 0.304)
+            self.body("ram", ZERO, Z, -0.239, "press")
+            c(S, x, 0, (h + 1.27) / 2, r * 0.637, h - 1.146)
+            self.body()
+        self.body("ram", ZERO, Z, -0.239, "press")
+        b(G, 0, 0, 1.305, 1.51 - 0.108 * k, 1.038, 0.253, 0.07)
+        b("Bearing", 0, 0, 1.182, 1.304 - 0.087 * k, 0.868, 0.102, 0.034)
+        b(B, 0, -0.514, 1.315, 1.113 - 0.08 * k, 0.082, 0.154, 0.024)
+        if k == 3:
+            for s in sides:
+                b(S, s * 0.421, -0.099, 1.203, 0.087, 1.11, 0.099)
+                self.pipe(
+                    C,
+                    [
+                        (s * 0.32, -0.465, 1.203),
+                        (s * 0.32, -0.649, 1.203),
+                        (s * 0.167, -0.649, 1.203),
+                        (s * 0.167, -0.465, 1.203),
+                    ],
+                    0.03,
+                )
+        self.body()
+
+    def refinery(self):
+        k = self.t - 2
+        b = self.b
+        c = self.c
+        high = 2.274 - 0.124 * k
+        # Welded vapour trees give way to a common reflux head, then an annular separator.
+        tanks = [
+            [
+                (-0.627, 0.016, 0.303, 1.67),
+                (0.015, 0.169, 0.306, high),
+                (0.658, 0.037, 0.284, 1.26),
+            ],
+            [(-0.518, 0.11, 0.373, high - 0.397), (0.327, 0.129, 0.397, high)],
+            [(-0.35, 0.131, 0.446, high), (0.421, 0.11, 0.308, high - 0.48)],
+            [(0, 0.094, 0.535, high)],
+        ][k]
+        for i, (x, y, r, h) in enumerate(tanks):
+            self.m.lathe(
+                A if i != 1 or k > 0 else S,
+                (x, y, 0),
+                [
+                    (0.308, r * 0.78),
+                    (0.479, r),
+                    (h - 0.158, r),
+                    (h - 0.041, r * 0.772),
+                    (h, r * 0.514),
+                ],
+                12,
+            )
+            for z in [0.519, h - 0.217]:
+                c(B, x, y, z, r + 0.026, 0.139)
+            for j in range(3 if k < 2 else 5):
+                c(
+                    S,
+                    x,
+                    y,
+                    0.755 + j * (h - 1.176) / (2 if k < 2 else 4),
+                    r + 0.021,
+                    0.036,
+                )
+            c("Bearing", x, y, h + 0.026, 0.161, 0.127)
+            if k == 3:
+                # A removable plate pack behind windows, held between two upright rails
+                for j in range(4):
+                    a = 90 * j
+                    self.m.sector(
+                        G, (x, y, 1.103), r + 0.024, r + 0.046, 0.816, a + 7, a + 52, 2
+                    )
+                    for m in range(3):
+                        self.m.sector(
+                            C,
+                            (x, y, 0.792 + 0.288 * m),
+                            r + 0.047,
+                            r + 0.069,
+                            0.076,
+                            a + 8,
+                            a + 51,
+                            2,
+                        )
+                for ss in sides:
+                    self.pipe(
+                        S,
+                        [
+                            (x + ss * 0.449, y - 0.303, 1.635),
+                            (x + ss * 0.449, y - 0.303, h + 0.258),
+                            (x + ss * 0.449, y + 0.262, h + 0.258),
+                            (x + ss * 0.449, y + 0.262, h - 0.252),
+                        ],
+                        0.049,
+                    )
+                    b(B, x + ss * 0.459, y - 0.311, 1.148, 0.114, 0.105, 1.004, 0.032)
+                    b(S, x + ss * 0.459, y - 0.364, 1.164, 0.062, 0.041, 0.882)
+                self.body("reflux wheel", (x, y, h + 0.167), Z, -1)
+                for j in range(10):
+                    self.m.sector(
+                        B if j % 2 else S,
+                        (x, y, h + 0.167),
+                        0.33,
+                        0.432,
+                        0.078,
+                        j * 36,
+                        j * 36 + 24,
+                        1,
+                    )
+                self.body()
+            b(K, x, y - r, (h + 0.302) * 0.5, 0.156, 0.075, h - 0.639)
+            b(L, x, y - r - 0.042, (h + 0.37) * 0.5, 0.067, 0.024, h - 0.812)
+            if k < 2:
+                self.pipe(
+                    C,
+                    [
+                        (x, y, h),
+                        (x, y, high + 0.216),
+                        (0, 0.476, high + 0.216),
+                        (0, 0.476, 0.531),
+                    ],
+                    0.066,
+                )
+            elif k == 2:
+                self.pipe(
+                    C,
+                    [(x, y, h), (x, y, high + 0.159), (0, 0.177, high + 0.159)],
+                    0.079,
+                )
+            else:
+                for s in sides:
+                    self.pipe(
+                        C,
+                        [
+                            (s * 0.33, 0.09, h - 0.056),
+                            (s * 0.606, 0.09, h - 0.056),
+                            (s * 0.606, 0.09, 0.573),
+                            (0, 0.09, 0.573),
+                        ],
+                        0.067,
+                    )
+                self.wheel(0, y, h + 0.1, 0.329, "reflux pump")
+        if k == 1:
+            b(B, 0, 0.14, high + 0.104, 1.29, 0.428, 0.173, 0.064)
+        if k >= 2:
+            x = 0.755 if k == 2 else -0.777
+            b(B, x, 0.407, 1.009, 0.328, 0.346, 1.339, 0.061)
+            for j in range(7):
+                b(S, x, 0.416, 0.581 + 0.149 * j, 0.422, 0.408, 0.05)
+            self.pipe(
+                C, [(x, 0.406, 1.654), (x, 0.406, 1.79), (0.041, 0.406, 1.79)], 0.059
+            )
+        y = -0.514 + 0.019 * k
+        z = 0.748
+        span = 1.407 - 0.102 * k
+        for s in sides:
+            b(B, s * span * 0.45, y, 0.517, 0.169, 0.364, 0.379, 0.038)
+        self.body("condenser", (0, y, z), X, 2)
+        c(G, 0, y, z, 0.204, span, 0, 12)
+        for i in range(5):
+            x = (i - 2) * span * 0.201
+            c(S, x, y, z, 0.229, 0.079, 0, 10)
+            b(C, x, y - 0.201, z + 0.086, 0.109, 0.094, 0.083)
+        self.body()
+        for s in sides:
+            self.pipe(
+                C,
+                [
+                    (s * span * 0.48, y, z),
+                    (s * 0.854, y, z),
+                    (s * 0.854, 0.064, z),
+                    (s * 0.34, 0.064, z),
+                ],
+                0.065,
+            )
+
     def indicators(self, id):
         # Additional pieces are posed as a group by the shared state sample. Keep
         # the colour of the body shared even when two neighbouring machines differ.
@@ -583,6 +899,14 @@ class Tool(SmallLane):
                 2,
                 14,
             )
+        elif id == "press":
+            self.b("Hot", 0, 0, 0.855, 1.433, 0.655, 0.079)
+            self.b("Hot", 0, -0.455, 0.79, 1.169, 0.063, 0.062)
+        elif id == "refinery":
+            for x in [-0.23, 0.0, 0.23]:
+                self.c(
+                    "Hot", x, -0.514 + 0.019 * (self.t - 2), 0.748, 0.235, 0.037, 0, 8
+                )
         else:
             self.c("Hot", 0, 0, 0.875, 0.248, 0.168, 2, 8)
         self.body("broken", ZERO, Z, 0, "rock")
@@ -598,6 +922,44 @@ class Tool(SmallLane):
                 ],
                 0.095,
             )
+        elif id == "press":
+            h = 2.041 - 0.09 * (self.t - 2)
+            for j in range(3):
+                self.pipe(
+                    K,
+                    [
+                        (0.021 * j, 0, h + 0.31),
+                        (0.356, -0.395 + j * 0.057, h + 0.34),
+                        (0.416 + 0.077 * j, -0.666, h + 0.17),
+                        (0.611 + j * 0.056, -0.774, h - 0.72),
+                    ],
+                    0.037,
+                )
+            self.c("Slag", 0, 0, h + 0.362, 0.29, 0.128)
+            self.b(B, 0.273, -0.397, 0.907, 0.691, 0.306, 0.173)
+        elif id == "refinery":
+            h = 2.274 - 0.124 * (self.t - 2)
+            self.pipe(
+                K,
+                [
+                    (-0.176, 0.146, h),
+                    (-0.585, -0.043, h + 0.106),
+                    (-0.729, -0.342, 1.489),
+                    (-0.688, -0.569, 0.626),
+                ],
+                0.065,
+            )
+            self.pipe(C, [(-0.688, -0.569, 0.626), (-0.554, -0.716, 0.539)], 0.043)
+            self.pipe(
+                "Slag",
+                [
+                    (0.504, -0.044, 0.347),
+                    (0.394, -0.732, 0.346),
+                    (-0.482, -0.721, 0.347),
+                ],
+                0.073,
+            )
+            self.b(B, -0.247, -0.577, 0.761, 0.347, 0.189, 0.329)
         else:
             self.c(S, 0.674, -0.187, 0.827, 0.167, 0.239, 2, 7)
             self.b(B, 0.394, -0.453, 0.746, 0.408, 0.293, 0.081)
@@ -616,7 +978,7 @@ class Tool(SmallLane):
     def fit_height(self):
         # Preserve the belt plane and fit the raised service handles below the
         # clearance already reserved for the machine in the conveyor layout.
-        limit = 1.8 if self.name == "smelter" else 2.2
+        limit = heights[self.name]
         top = max(
             z
             for mats in self.parts.values()
@@ -661,7 +1023,10 @@ stock = (
 
 
 def export():
+    selected = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     for key, facility in names.items():
+        if selected and facility not in selected:
+            continue
         for t in range(2, 6):
             for far in [False, True]:
                 for manual in [False, True]:

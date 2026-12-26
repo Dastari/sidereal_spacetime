@@ -23,7 +23,13 @@ test("two copies share the factory line but only the affected machine trips and 
     );
   };
   try {
-    for (const facility of ["fabricator_md", "smelter"] as const) {
+    const facilities = [
+      "advanced_alloy_forge",
+      "chemical_refinery",
+      "fabricator_md",
+      "smelter",
+    ] as const;
+    for (const facility of facilities) {
       const make = (id: string) =>
         createMachine(
           scene,
@@ -43,10 +49,15 @@ test("two copies share the factory line but only the affected machine trips and 
       const hatch = joint("first", "service hatch");
       a.update(0, "off", 0, 4);
       b.update(0, "working", 0.4, 4);
+      const screen = a.meshes.find(
+        (m) => m.material?.name === "Status display",
+      )!;
+      expect(screen.scaling.x).toBe(0);
       a.update(0.1, "idle", 0, 4);
       expect(shown("dark")).toBe(1);
       for (let i = 2; i < 41; i++) a.update(i / 10, "idle", 0, 4);
       expect(shown("lit")).toBe(1);
+      expect(screen.scaling.x).toBe(1);
       a.update(5, "starved", 0, 4);
       expect(shown("blocked")).toBe(0);
       a.update(6, "blocked", 0, 4);
@@ -70,7 +81,7 @@ test("two copies share the factory line but only the affected machine trips and 
       a.dispose();
       b.dispose();
     }
-    expect(loads).toHaveLength(2);
+    expect(loads).toHaveLength(facilities.length);
   } finally {
     scene.dispose();
     engine.dispose();

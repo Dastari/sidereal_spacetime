@@ -57,6 +57,9 @@ def icon(path):
     render.render(scene, str(path.with_suffix(".png")))
 
 
+selected = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 for model in sorted(ROOT.glob("*/*.glb")):
+    if selected and model.parent.name not in selected:
+        continue
     if not model.stem.endswith("-far"):
         icon(model)
