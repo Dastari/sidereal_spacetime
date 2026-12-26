@@ -10,7 +10,7 @@
 import { createWorld, type SceneState } from "@sidereal/render";
 import type { Scene } from "@babylonjs/core/scene";
 import { DARK_FIELD, DARK_FIELD_AREA } from "@sidereal/content/mapped-fields";
-import { ambienceLook } from "@sidereal/content/ambience";
+import { ambienceLook, type AreaAmbience } from "@sidereal/content/ambience";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabById } from "@sidereal/content/prefabs";
 import type { SystemMapDocument } from "@sidereal/content/system-map";
@@ -66,13 +66,13 @@ async function main() {
   const nozzles = prefabNozzleLayout(doc, defaultPrefabComponentCatalog());
   const ordinary = spaceRegion(map),
     /** The same place with another kind of field on it. */
-    field = (look: string) =>
+    field = (look: string, change?: Partial<AreaAmbience>) =>
       spaceRegion({
         ...map,
         zones: [
           ...(map.zones ?? []),
           {
-            ...{ ...DARK_FIELD_AREA, ...MIDDLE, ambience: { look } },
+            ...{ ...DARK_FIELD_AREA, ...MIDDLE, ambience: { look, ...change } },
             backgroundId: ambienceLook(look)!.backgroundId,
           },
         ],
@@ -94,6 +94,8 @@ async function main() {
     calm: false,
     /** Which kind of field lies there. */
     look: "dark-field",
+    /** What is different from that kind here, to compare two of them. */
+    change: undefined as Partial<AreaAmbience> | undefined,
     /** Only the ordinary space of the system. */
     plain: false,
     /** How hard the main engines burn, 0 to 1. */
@@ -109,8 +111,9 @@ async function main() {
         placedObjectId: `ship:${n.id}`,
         throttle: n.kind === "main" ? areas.thrust : 0,
       })) as never;
-      if (!fields.has(areas.look)) fields.set(areas.look, field(areas.look));
-      state.spaceRegion = areas.plain ? ordinary : fields.get(areas.look);
+      const key = areas.look + JSON.stringify(areas.change ?? "");
+      if (!fields.has(key)) fields.set(key, field(areas.look, areas.change));
+      state.spaceRegion = areas.plain ? ordinary : fields.get(key);
       world.update({ ...state });
     },
     storm(kind: "near" | "far" | "deep" | "none", after = 0) {

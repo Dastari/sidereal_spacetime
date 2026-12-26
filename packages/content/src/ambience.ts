@@ -35,6 +35,8 @@ export interface AmbienceFog {
   readonly threadColor?: AmbienceRgb;
   /** The colour of the flecks beside the ship. */
   readonly fleck?: AmbienceRgb;
+  /** Flecks of ice that flash up as they turn in the light, 0 to 1. */
+  readonly glitter?: number;
   /** How it gives way to what moves in it: 0 light and quick, 1 slow and heavy. */
   readonly weight?: number;
   /** Seconds until a hole in it has closed. */
@@ -108,7 +110,7 @@ export const CLEAR_AMBIENCE = {
     ...{ density: 0, color: [0, 0, 0], glow: [0, 0, 0] },
     ...{ clearM: 40, reachM: 400, lanes: 0.6, scaleM: 180, driftMs: 2 },
     ...{ rocks: 0, threads: 0, threadColor: [1, 1, 1], fleck: [0, 0, 0] },
-    ...{ weight: 0.5, healS: 8 },
+    ...{ weight: 0.5, healS: 8, glitter: 0 },
   } as AmbienceFog,
   light: {
     ...{ key: 1, ambient: 1, ambientTint: [1, 1, 1] },
@@ -244,14 +246,14 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
   {
     id: "ice-haze",
     name: "Ice haze",
-    description: "Fine ice that glitters in the light and freezes the glass.",
+    description: "Fine ice that glitters in the light.",
     backgroundId: "ice-haze",
     ambience: {
       fog: {
-        ...{ density: 0.7, color: [0.13, 0.19, 0.26] },
-        ...{ glow: [0.5, 0.66, 0.85], clearM: 46, reachM: 330 },
+        ...{ density: 0.78, color: [0.15, 0.21, 0.28] },
+        ...{ glow: [0.56, 0.74, 0.95], clearM: 40, reachM: 270 },
         ...{ lanes: 0.7, scaleM: 240, driftMs: 1.5, rocks: 0.2 },
-        ...{ fleck: [0.95, 1, 1], weight: 0.35, healS: 12 },
+        ...{ fleck: [0.95, 1, 1], weight: 0.35, healS: 12, glitter: 1 },
       },
       light: {
         ...{ key: 0.95, ambient: 1, ambientTint: [0.82, 0.93, 1] },
@@ -260,7 +262,8 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
       dust: 1,
       storm: { perMinute: 0, brightness: 0 },
       music: "field",
-      effects: { cold: 0.5 },
+      // Space is cold already: no more than a trace of frost in the corners.
+      effects: { cold: 0.14 },
     },
   },
   {

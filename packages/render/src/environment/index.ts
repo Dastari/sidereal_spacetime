@@ -1161,6 +1161,8 @@ export function createSpaceEnvironment(
           fog: {
             share: Math.min(1, fogNow.density * 1.4),
             color: fogNow.fleck!,
+            glitter: fogNow.glitter,
+            ageS: age,
           },
         });
     },

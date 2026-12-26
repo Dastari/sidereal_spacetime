@@ -18,7 +18,9 @@ import {
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 
 const names = [
+  // w: how much the grains glitter
   "dustOffset0",
+  // w: seconds
   "dustOffset1",
   "dustOffset2",
   "dustCamera",
@@ -80,6 +82,12 @@ let dustCenter = finalWorld[3].xyz + dustOffset;
 let dustDepth = max(0.0, dot(dustCenter - uniforms.dustCamera.xyz, uniforms.dustForward.xyz));
 vertexOutputs.dustFade = vec3f(vertexInputs.dustGrain.w * (0.18 + 0.82 * smoothstep(0.02, 1.5, dustDepth * uniforms.dustForward.w)), positionUpdated.z + 0.5, smoothstep(1.0, 4.0, uniforms.dustStreak.z));
 var dustSize = vertexInputs.dustGrain.z;
+if (uniforms.dustOffset0.w > 0.0) {
+  let dustTurn = fract(vertexInputs.dustGrain.x * 37.7 + vertexInputs.dustGrain.w * 91.3);
+  let dustGlint = pow(max(0.0, sin(6.2832 * (dustTurn + uniforms.dustOffset1.w * (0.1 + 0.16 * fract(dustTurn * 17.0))))), 14.0);
+  vertexOutputs.dustFade.x *= mix(1.0, 0.45 + 2.6 * dustGlint, uniforms.dustOffset0.w);
+  dustSize *= mix(1.0, 0.8 + 1.3 * dustGlint, uniforms.dustOffset0.w);
+}
 if (uniforms.dustCamera.w > 0.0) { dustSize = min(dustSize, dustDepth * uniforms.dustCamera.w); }
 var dustVertex = positionUpdated * dustSize;
 dustVertex.z *= 1.0 + (uniforms.dustStreak.z - 1.0) * vertexInputs.dustGrain.x;
@@ -99,6 +107,12 @@ vec3 dustCenter = finalWorld[3].xyz + dustOffset;
 float dustDepth = max(0.0, dot(dustCenter - dustCamera.xyz, dustForward.xyz));
 dustFade = vec3(dustGrain.w * (0.18 + 0.82 * smoothstep(0.02, 1.5, dustDepth * dustForward.w)), positionUpdated.z + 0.5, smoothstep(1.0, 4.0, dustStreak.z));
 float dustSize = dustGrain.z;
+if (dustOffset0.w > 0.0) {
+  float dustTurn = fract(dustGrain.x * 37.7 + dustGrain.w * 91.3);
+  float dustGlint = pow(max(0.0, sin(6.2832 * (dustTurn + dustOffset1.w * (0.1 + 0.16 * fract(dustTurn * 17.0))))), 14.0);
+  dustFade.x *= mix(1.0, 0.45 + 2.6 * dustGlint, dustOffset0.w);
+  dustSize *= mix(1.0, 0.8 + 1.3 * dustGlint, dustOffset0.w);
+}
 if (dustCamera.w > 0.0) dustSize = min(dustSize, dustDepth * dustCamera.w);
 vec3 dustVertex = positionUpdated * dustSize;
 dustVertex.z *= 1.0 + (dustStreak.z - 1.0) * dustGrain.x;
@@ -124,6 +138,9 @@ export interface DustFieldOptions {
   fog?: {
     readonly share: number;
     readonly color: readonly [number, number, number];
+    /** Grains of ice flash up one after the other as they turn, 0 to 1. The time stands still for calm motion. */
+    readonly glitter?: number;
+    readonly ageS?: number;
   };
 }
 function dustView(
@@ -351,6 +368,10 @@ export function createDustField(scene: Scene, root: TransformNode) {
         v[0] = a.x - (options.x + layer.center.x) + layer.center.x - a.centerX;
         v[2] = -a.y + (options.y - layer.center.z) + layer.center.z - a.centerZ;
       });
+      const glitter = (options.fog?.glitter ?? 0) * (options.fog?.share ?? 0);
+      plugin.values[0][3] = glitter;
+      // Back at zero before the numbers grow too large to turn smoothly.
+      plugin.values[1][3] = glitter ? (options.fog?.ageS ?? 0) % 3600 : 0;
       const motion = dustMotion(
         options.vx ?? 0,
         options.vy ?? 0,

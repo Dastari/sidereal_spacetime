@@ -371,6 +371,11 @@ export function ambienceGroups(
           ...(["fog", "rocks", "Rocks deep below", fog.rocks ?? 0] as const),
           ...([share, percent] as const),
         ),
+        slider(
+          ...(["fog", "glitter", "Glitter", fog.glitter ?? 0] as const),
+          ...([share, percent] as const),
+          { description: "Grains of ice that flash up in the light" },
+        ),
       ],
     },
     {
