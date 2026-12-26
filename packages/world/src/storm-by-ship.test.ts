@@ -1,4 +1,4 @@
-/** Two minutes in the heart of a plasma storm on the real module, for one ship of each class. */
+/** The heart of a plasma storm on the real module, for one ship of each class. */
 import { newMapZone } from "@sidereal/content/zones";
 import {
   newSystemMap,
@@ -12,7 +12,7 @@ import { shipPrefabBinding } from "./ship-logic";
 import { publishZones } from "./zones";
 
 /** What happens to a ship whose pilot stays, in seconds after the harm begins. */
-function twoMinutes(prefabId: string, seed: number) {
+function heartOfStorm(prefabId: string, seed: number) {
   const ship = pilotedShip(
       `storm-${prefabId}`,
       CURRENT_SHIP_PINS.find((pin) => pin.prefabId === prefabId)!,
@@ -48,36 +48,45 @@ function twoMinutes(prefabId: string, seed: number) {
   });
   ship.stepWorldTicks((HAZARD.tellS - 1) * 20);
   const early = { hurt: hurt().length, charge: charge() };
-  let emptyAt: number | undefined, wornAt: number | undefined;
-  for (let s = 0; s < 121; s++) {
+  let wornAt: number | undefined;
+  for (let s = 0; s < 46; s++) {
     ship.stepWorldTicks(20);
-    if (full && charge() < 1) emptyAt ??= s;
     if (hurt().length) wornAt ??= s;
   }
   const worn = hurt();
   return {
-    ...{ full, early, emptyAt, wornAt, left: charge() / (full || 1) },
+    ...{ full, early, wornAt, left: charge() / (full || 1) },
     worst: Math.min(1, ...worn.map(({ hp, maxHp }) => hp / maxHp)),
-    ...{ worn: worn.length, outside: outside.length },
     inside: worn.map(partOf).filter((id) => !outside.includes(id)),
     holes: [...db.shipVoxelDamage.by_ship.filter(shipId)].length,
   };
 }
 
+/** Measured over two minutes on 2026-12-26: a Wren has 94 % of its worst outside part left, a Wayfarer
+ * 97 %, and a Bastion 97 % of its shield. Less time is enough to tell them apart. */
 test.each([
-  ["fed.s.wren-plan", 71],
-  ["fed.m.wayfarer-plan", 72],
-  ["fed.l.bastion-plan", 73],
+  // No shield: the outside parts wear from the beginning.
+  { id: "fed.s.wren-plan", seed: 71, wornS: [0, 4] },
+  // One medium generator: half a minute.
+  { id: "fed.m.wayfarer-plan", seed: 72, wornS: [26, 34] },
+  // One large generator gives more than the storm takes.
+  { id: "fed.l.bastion-plan", seed: 73, wornS: undefined },
 ])(
-  "%s in the heart of a plasma storm",
-  (id, seed) => {
-    const r = twoMinutes(id, seed);
-    console.log(id, JSON.stringify(r));
+  "$id in the heart of a plasma storm",
+  ({ id, seed, wornS }) => {
+    const r = heartOfStorm(id, seed);
     // Told first, and only what stands outside the hull ever wears.
     expect(r.early).toEqual({ hurt: 0, charge: r.full });
     expect(r.inside).toEqual([]);
     expect(r.holes).toBe(0);
-    expect(r.worst).toBeGreaterThanOrEqual(HAZARD.leastShare);
+    if (wornS) {
+      expect(r.wornAt).toBeGreaterThanOrEqual(wornS[0]!);
+      expect(r.wornAt).toBeLessThanOrEqual(wornS[1]!);
+      expect(r.worst).toBeGreaterThan(0.9);
+    } else {
+      expect(r.wornAt).toBeUndefined();
+      expect(r.left).toBeGreaterThan(0.9);
+    }
   },
   240_000,
 );
