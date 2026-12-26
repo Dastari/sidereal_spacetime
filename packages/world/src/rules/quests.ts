@@ -66,7 +66,13 @@ import { dropStationHaul, haulQuests } from "../station-hauls";
 import { dropStationOrder, orderQuests } from "../station-orders";
 import { stationPlaceOf } from "../station-visit";
 import { changeMoney, moneyOf } from "../wallet";
-import { firstQuests, pinned, questOfJob, runningQuest } from "./definitions";
+import {
+  firstQuests,
+  pinned,
+  questOfJob,
+  runningQuest,
+  type runningQuests,
+} from "./definitions";
 import { runAction } from "./actions";
 import { factsOf, nowMs, type Context } from "./facts";
 import { refreshStationWork } from "./work";
@@ -160,7 +166,7 @@ export function questStateOf(
   stationId: string,
   questId: string,
   facts: Facts,
-  current?: ReturnType<typeof runningQuest>,
+  current?: ReturnType<typeof runningQuests>,
 ): QuestState {
   const row =
       ctx.db.characterQuest.id.find(keyOf(questId, characterId)) ?? undefined,
@@ -168,9 +174,10 @@ export function questStateOf(
     begun = row?.open ? stepsOf(ctx, row) : undefined,
     quest =
       begun ??
-      (current?.id === questId
-        ? current.rule
-        : runningQuest(ctx, questId)?.rule);
+      (current
+        ? current.find(({ id }) => id === questId)
+        : runningQuest(ctx, questId)
+      )?.rule;
   if (!quest) return "locked";
   return isJobQuest(quest)
     ? jobState(ctx, characterId, stationId, quest.job)

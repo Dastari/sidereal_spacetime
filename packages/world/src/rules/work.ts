@@ -58,16 +58,15 @@ export function refreshStationWork(
     quests = offers
       ? (offers.quests ??= runningQuests(ctx))
       : runningQuests(ctx),
-    people = quests.flatMap((current) => {
-      const { id, rule } = current;
+    people = quests.flatMap(({ id, rule }) => {
       if (wanted || !rule.giver.startsWith(here)) return [];
       const state = questStateOf(
           ctx,
           characterId,
           stationId,
           id,
-          factsOf(ctx, characterId, stationId, rule.giver),
-          offers ? current : undefined,
+          factsOf(ctx, characterId, stationId, rule.giver, offers?.quests),
+          offers?.quests,
         ),
         ready = state === "ready";
       return ready || canTakeQuest(state)
