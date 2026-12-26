@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { pilotedShip } from "./pilot-test-support";
+import { FED_WAYFARER_PIN } from "./prefab-ship-pins";
 
 test("turning at the helm keeps the cruise; braking ends it", () => {
   const ship = pilotedShip("cruise-turn");
@@ -31,3 +32,29 @@ test("turning at the helm keeps the cruise; braking ends it", () => {
   expect(input().sprint).toBe(false);
   expect(speed()).toBeLessThan(75);
 });
+
+test("a heavy ship stands soon after its turn and its slide end", () => {
+  const ship = pilotedShip("heavy-hand", FED_WAYFARER_PIN, 51);
+  const deg = Math.PI / 180,
+    hold = (ticks: number, turn: number) => {
+      for (let i = 0; i < ticks; i++) {
+        ship.intent(0, turn, false);
+        ship.stepWorldTicks(1);
+      }
+      return ship.motion();
+    };
+  // Four seconds of D, then nothing. It used to swing on by 150 degrees.
+  const go = hold(80, 0.999),
+    { heading, omega } = hold(80, 0);
+  expect(go.omega).toBeGreaterThan(30 * deg);
+  expect(Math.abs(omega)).toBeLessThan(2 * deg);
+  const swing = Math.atan2(
+    Math.sin(heading - go.heading),
+    Math.cos(heading - go.heading),
+  );
+  expect(swing).toBeGreaterThan(20 * deg);
+  expect(swing).toBeLessThan(47 * deg);
+  // Sideways at 120 m/s and the cruise is off: about 5 m/s² instead of 0.7.
+  ship.move({ heading: 0, omega: 0, vx: 120, vy: 0 });
+  expect(hold(100, 0).vx).toBeLessThan(100);
+}, 60_000);
