@@ -32,6 +32,7 @@ import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { takeMaterials, returnMaterials } from "./ship-build-queue";
 import { berthClaimOf } from "./station-berths";
 import { persistedMountSlotsOf } from "./ship-mounts";
+import { guestSight } from "./visitor-ship";
 import { recordLifecycleEvent } from "./lifecycle";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 import {
@@ -126,7 +127,26 @@ function readableRouteShipIds(ctx: ReadContext): Set<string> {
   return shipIds;
 }
 
-/** Public filtered view (`own_ship_service_routes`): scoped to owned/admitted ships. */
+type Guest = NonNullable<ReturnType<typeof guestSight>>;
+const onGuestDeck = (
+  ctx: ReadContext,
+  guest: Guest,
+  shipId: string,
+  deckId: string,
+) => !!guest.deck && sameShipDeck(ctx.db, shipId, deckId, guest.deck.id);
+/** Where a line was cut, if this guest sees that place. Then they may mend it. */
+function seesCut(ctx: ReadContext, guest: Guest, shipId: string, json: string) {
+  if (!json) return false;
+  const { deckId, x, y } = JSON.parse(json) as {
+    deckId: string;
+    x: number;
+    y: number;
+  };
+  return onGuestDeck(ctx, guest, shipId, deckId) && guest.point(x, y);
+}
+
+/** Public filtered view (`own_ship_service_routes`): all lines for the owner and the crew. A guest
+ * reads a line between two parts in sight, and of any other cut in sight only that it is there. */
 export function ownShipServiceRoutes(ctx: ReadContext) {
   if (
     ctx.db.authSession &&
@@ -137,16 +157,24 @@ export function ownShipServiceRoutes(ctx: ReadContext) {
     return [];
   const rows = [];
   for (const shipId of readableRouteShipIds(ctx)) {
+    const guest = guestSight(ctx, shipId);
     for (const r of ctx.db.shipServiceRoute.by_ship.filter(shipId)) {
+      const whole =
+        !guest || (guest.mount(r.fromNodeId) && guest.mount(r.toNodeId));
+      if (
+        !whole &&
+        !(r.severed && seesCut(ctx, guest!, shipId, r.severedByCellJson))
+      )
+        continue;
       rows.push({
         key: r.key,
         shipId: r.shipId,
         routeId: r.routeId,
         deckId: r.deckId,
         networkKind: r.networkKind,
-        fromNodeId: r.fromNodeId,
-        toNodeId: r.toNodeId,
-        waypointsJson: r.waypointsJson,
+        fromNodeId: whole ? r.fromNodeId : "",
+        toNodeId: whole ? r.toNodeId : "",
+        waypointsJson: whole ? r.waypointsJson : "[]",
         severed: r.severed,
         severedByCellJson: r.severedByCellJson,
         revision: r.revision,
@@ -156,7 +184,7 @@ export function ownShipServiceRoutes(ctx: ReadContext) {
   return rows;
 }
 
-/** Public filtered view (`own_ship_service_feedthroughs`): scoped to owned/admitted ships. */
+/** Public filtered view (`own_ship_service_feedthroughs`): for a guest those in sight. */
 export function ownShipServiceFeedthroughs(ctx: ReadContext) {
   if (
     ctx.db.authSession &&
@@ -167,7 +195,18 @@ export function ownShipServiceFeedthroughs(ctx: ReadContext) {
     return [];
   const rows = [];
   for (const shipId of readableRouteShipIds(ctx)) {
+    const guest = guestSight(ctx, shipId);
     for (const ft of ctx.db.shipServiceFeedthrough.by_ship.filter(shipId)) {
+      if (
+        guest &&
+        !(
+          guest.point(ft.x, ft.y) &&
+          [ft.fromDeckId, ft.toDeckId].some((id) =>
+            onGuestDeck(ctx, guest, shipId, id),
+          )
+        )
+      )
+        continue;
       rows.push({
         key: ft.key,
         shipId: ft.shipId,
@@ -185,7 +224,8 @@ export function ownShipServiceFeedthroughs(ctx: ReadContext) {
   return rows;
 }
 
-/** Public filtered view (`own_ship_service_graph_state`): scoped to owned/admitted ships. */
+/** Public filtered view (`own_ship_service_graph_state`): what the lines cost is for the owner and
+ * the crew. */
 export function ownShipServiceGraphState(ctx: ReadContext) {
   if (
     ctx.db.authSession &&
@@ -197,6 +237,7 @@ export function ownShipServiceGraphState(ctx: ReadContext) {
   if (!ctx.db.shipServiceGraphState) return [];
   const rows = [];
   for (const shipId of readableRouteShipIds(ctx)) {
+    if (guestSight(ctx, shipId)) continue;
     const state = ctx.db.shipServiceGraphState.shipId.find(shipId);
     if (state) {
       rows.push({
@@ -297,7 +338,7 @@ export function bumpShipServiceGraphState(
 }
 
 function resolveDeckIndex(
-  db: Partial<Pick<Db, "constructionDeck">>,
+  db: Partial<Pick<ReadContext["db"], "constructionDeck">>,
   shipId: string,
   deckId: string,
 ): number | undefined {
@@ -322,7 +363,7 @@ function resolveDeckIndex(
 }
 
 function sameShipDeck(
-  db: Partial<Pick<Db, "constructionDeck">>,
+  db: Partial<Pick<ReadContext["db"], "constructionDeck">>,
   shipId: string,
   a: string,
   b: string,

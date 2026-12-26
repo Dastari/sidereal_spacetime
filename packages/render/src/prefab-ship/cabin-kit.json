@@ -1,6 +1,6 @@
 {
-  "bytes": 558497,
-  "sha256": "79f7873f8e939b46fae38f95d0a137678df8b41adc459b978fa87edb43c18a5f",
+  "bytes": 545318,
+  "sha256": "bbfa7f358a8712f6ce2d78b4d9cdf215ee31c87048c271f969d1d63be1ba079e",
   "pieces": [
     {
       "id": "prop.cabin.shower",
@@ -228,9 +228,9 @@
     },
     {
       "id": "prop.cabin.finds",
-      "sha256": "0383458fcf3f4709d50235e16d67009435e52d529e5015bb2e697f2a97df96d6",
-      "triangles": 1729,
-      "bytes": 98752,
+      "sha256": "7f6623b55bc6d8a67e7dafca1f85649171c9b4d9083be14373e8843d9311aee6",
+      "triangles": 869,
+      "bytes": 49648,
       "boundsMin": [-0.75, -0.25, 0],
       "boundsMax": [0.75, 0.25, 1.25]
     },

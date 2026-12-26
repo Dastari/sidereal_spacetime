@@ -191,8 +191,8 @@ export function stationPageScreens(station: CompiledStation) {
   return places;
 }
 
-/** The right glass of the round desk: the power of the ship. */
-export const isShipPageScreen = (id: string) => id.endsWith("/starboard");
+/** The glass of the desk to starboard: the power of the ship. */
+export const isShipPageScreen = (id: string) => id.endsWith("/side");
 export const shipPageScreens = (doc: ShipPrefabDocumentV1) =>
   shipScreens(doc).flatMap((s): PageScreenPlace[] => {
     const wall = !!s.page;

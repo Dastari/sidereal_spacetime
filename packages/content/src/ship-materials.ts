@@ -55,7 +55,7 @@ type Mix = Partial<Record<ShipMaterial, number>>;
 const SHELL: Mix = { "alloy-sheet": 6, "metal-frame": 3, "pressure-seal": 1 };
 const HALF: Mix = { "alloy-sheet": 1, "metal-frame": 1 };
 /** Furniture that needs power and is glass in a frame. */
-const SCREENS: readonly string[] = ["cabin.screen.wall"];
+const SCREENS: readonly string[] = ["cabin.screen.wall", "cabin.camera"];
 const PANE: Mix = { "metal-frame": 1, glass: 1 };
 /** The crystal in a jump drive: 200 kg in one of 6.5 t. */
 const CRYSTAL_PARTS = 2,

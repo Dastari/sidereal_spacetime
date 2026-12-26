@@ -21,7 +21,7 @@ import {
   type Observer,
   type SystemPlaces,
 } from "./space-targets";
-import { createHelmTap, FIGHT_RANGE_M } from "./helm-tap";
+import { createHelmTap, enemyNear } from "./helm-tap";
 import { flushSync } from "react-dom";
 import { chartView } from "./chart-view";
 import { letGoMark } from "./let-go";
@@ -62,6 +62,7 @@ import {
   stationRacks,
 } from "@sidereal/sim/station-racks";
 import { berthOpensToSpace } from "@sidereal/content/station-plan";
+import { berthHoldsShip } from "@sidereal/sim/station-docking";
 import {
   hasStationPlan,
   hostedStation,
@@ -225,7 +226,6 @@ import {
 import { openResearchService } from "./research-service";
 import { jobObjective } from "./station-jobs";
 import { hasWallet, openWalletService } from "./wallet-service";
-import { openShipReviewService, testShipCount } from "./ship-review-service";
 import { PILOT_LAYOUT } from "@sidereal/content/pilot-layout";
 import { downloads } from "@sidereal/render/asset-downloads";
 import { loadProgress } from "@sidereal/render/load-progress";
@@ -249,6 +249,7 @@ import {
   hangarPanelAt,
   hangarStairsFoot,
   inHangar,
+  insideStation,
   opensHangar,
   hatchesIntoStation,
   stationDockingScene,
@@ -405,7 +406,7 @@ import {
   tractorBeamsForScene,
   tractorLanding,
 } from "./tractor-beam-service";
-import { stationTips } from "./station-tips";
+import { READ_PANEL, stationTips } from "./station-tips";
 import {
   createPageScreens,
   type PageOptions,
@@ -440,7 +441,8 @@ import { reactionWarning } from "./reactions";
 import { LET_GO } from "@sidereal/sim/supercruise";
 import { characterEffects, levelStart } from "@sidereal/sim/progression";
 import { questLead, shownFrom, type QuestLead } from "./quest-lead";
-import { createQuests } from "./quests";
+import { createKnowledge, type Knowledge } from "./knowledge";
+import { createQuests, type QuestTarget } from "./quests";
 import { createScenePlayer } from "./scene-player";
 import { talkOfPanel } from "./npc-talk";
 import { createTalk, type TalkMusicStep } from "./talk";
@@ -538,6 +540,7 @@ import {
   evaScene,
   evaReserves,
   evaStatusLabel,
+  breathSeconds,
   suitWarning,
   visorClosedItself,
   localAimAngle,
@@ -602,10 +605,9 @@ export default function App({
   accountName?: string;
   onSignOut?: () => void;
 }) {
-  const [sharedReview] = useState(() => {
-    const params = new URLSearchParams(location.search);
-    return params.has("sharedWorldReview") && !params.has("constructionReview");
-  });
+  const [sharedReview] = useState(() =>
+    new URLSearchParams(location.search).has("sharedWorldReview"),
+  );
   const [sharedEnabled] = useState(true);
   const [sharedPresentation] = useState(() => createSharedWorldPresentation());
   const sharedStore = sharedPresentation.store;
@@ -1004,6 +1006,10 @@ export default function App({
   useEffect(() => () => talk.dispose(), [talk]);
   const questMusicRef = useRef<string | undefined>(undefined);
   const questWayRef = useRef<QuestLead>({});
+  /** Where something of a quest lies in space, wherever the player is now. */
+  const questInSpaceRef = useRef<(target: QuestTarget) => QuestLead["space"]>(
+    () => undefined,
+  );
   const sceneMusicRef = useRef<string | undefined>(undefined);
   const syncStoryMusic = () => {
     gameAudio.setQuestMusic(sceneMusicRef.current ?? questMusicRef.current);
@@ -1018,6 +1024,13 @@ export default function App({
         if (way) setStationWayLit(way);
         return !!way;
       },
+      chart(target) {
+        const place = questInSpaceRef.current(target);
+        return (
+          !!place &&
+          !!gui.current?.showOnChart({ x: place.x, y: place.y, across: 6000 })
+        );
+      },
       who: () => {
         const c = connection.current;
         return c?.isActive ? activeCharacter(c.db)?.id : undefined;
@@ -1028,12 +1041,39 @@ export default function App({
         return !!row && Number(row.experience) < levelStart(5);
       },
       idea: () => spaceIdea.current,
+      knowledge: (): Knowledge => knowledge,
       setMusic(track) {
         questMusicRef.current = track;
         syncStoryMusic();
       },
       failed: (reason) => setError(cargoFailure(reason)),
       changed: () => gui.current?.invalidate(),
+    }),
+  );
+  const systemIdRef = useRef<string | undefined>(undefined);
+  const [knowledge] = useState(() =>
+    createKnowledge({
+      connection: () => connection.current,
+      who: () => {
+        const c = connection.current;
+        return c?.isActive ? activeCharacter(c.db)?.id : undefined;
+      },
+      plan: () => stationSpot.current?.station.planId,
+      systemId: () => systemIdRef.current,
+      follows: (topic): boolean => quests.followsLead(topic),
+      chart: ({ x, y, radiusM }) =>
+        !!gui.current?.showOnChart({ x, y, across: radiusM * 3 }),
+      onEvent(event) {
+        if (event.kind === "fact")
+          quests.announce("You learned something", event.text);
+        else if (event.kind === "lead")
+          quests.announce(
+            `New lead: ${event.name}`,
+            "There is an area to search on your map",
+          );
+        gui.current?.invalidate();
+      },
+      failed: (reason) => setError(cargoFailure(reason)),
     }),
   );
   const [scenePlayer] = useState(() =>
@@ -1070,6 +1110,8 @@ export default function App({
   );
   useEffect(() => () => scenePlayer.dispose(), [scenePlayer]);
   const questLogOpen = useRef(false);
+  /** Where the log opens the next time. */
+  const questLogAt = useRef<Parameters<typeof quests.open>[1]>(undefined);
   useEffect(
     () => (shopOfPanel(servicePanel) ? () => talk.goodsClosed() : undefined),
     [talk, servicePanel],
@@ -1226,6 +1268,15 @@ export default function App({
           look: () => shopLook.current.look,
           reducedMotion: () => shopLook.current.reducedMotion,
         });
+      if (servicePanel.startsWith(READ_PANEL))
+        return {
+          display: knowledge.open(
+            servicePanel.slice(READ_PANEL.length),
+            closeServicePanel,
+            () => openServicePanel("quests"),
+          ),
+          dispose: () => knowledge.stop(),
+        };
       switch (servicePanel) {
         case "inventory-operations":
           return openInventoryOperations(
@@ -1344,8 +1395,11 @@ export default function App({
         case "quests":
           questLogOpen.current = true;
           return {
-            display: quests.open(closeServicePanel),
-            dispose: () => (questLogOpen.current = false),
+            display: quests.open(closeServicePanel, questLogAt.current),
+            dispose: () => {
+              questLogOpen.current = false;
+              questLogAt.current = undefined;
+            },
           };
         case "station-map":
           return openStationMap({
@@ -1362,13 +1416,6 @@ export default function App({
             close: closeServicePanel,
             reducedMotion: () => sceneState.current.reducedMotion ?? false,
           });
-        case "test-ships":
-          return openShipReviewService(
-            connection,
-            closeServicePanel,
-            invalidate,
-            setError,
-          );
       }
     }
     const panel = onScreen && panelPages.current?.(onScreen.id, onScreen.page),
@@ -1415,7 +1462,9 @@ export default function App({
                 "law",
                 "wallet",
                 "quests",
-              ].includes(servicePanel) || !!shopOfPanel(servicePanel),
+              ].includes(servicePanel) ||
+              !!shopOfPanel(servicePanel) ||
+              servicePanel.startsWith(READ_PANEL),
           };
     invalidate();
     // Shelves, offers and orders are not part of the HUD state, whose changes redraw it.
@@ -1710,8 +1759,6 @@ export default function App({
     actor?.id,
     ownLocations,
     c ? constructionInstances(c.db) : [],
-    c ? [...c.db.ownConstructionStairWalks.iter()] : [],
-    c ? [...c.db.ownConstructionStairEgressGeometry.iter()] : [],
   );
   const constructionVisit = constructionScene.visit;
   const constructionInstance = constructionScene.instance;
@@ -1753,8 +1800,7 @@ export default function App({
     c?.db.ownShips.id.find(actor.shipId)
       ? actor.shipId
       : undefined;
-  const evaReturnShipId =
-    evaBody && !constructionScene.egress ? ownedVesselId : undefined;
+  const evaReturnShipId = evaBody ? ownedVesselId : undefined;
   // Missing pieces of the place have come: it is built again, but not under a
   // player who flies or fights.
   const [vesselOutdated, setVesselOutdated] = useState(0),
@@ -1769,8 +1815,6 @@ export default function App({
     sceneDocument.current.version,
     ownedVesselId,
     evaReturnShipId,
-    constructionScene.egress?.proofHash,
-    constructionScene.egress?.stairId,
     interiorNow,
     stationHere?.stationId,
     stationHere?.planId,
@@ -1781,7 +1825,6 @@ export default function App({
     ownedVesselId,
     evaReturnShipId,
     construction: interiorNow ? constructionScene.construction : undefined,
-    constructionEgress: !evaBody ? constructionScene.egress : undefined,
     station:
       interiorNow && stationHere
         ? {
@@ -1862,7 +1905,6 @@ export default function App({
               ...vesselNow,
               evaReturnShipId: ownedVesselId,
               construction: undefined,
-              constructionEgress: undefined,
               station: undefined,
               ...developerVessel.input,
             } as typeof vesselNow,
@@ -2030,7 +2072,6 @@ export default function App({
       seated: false,
       seatContact: undefined,
       constructionDeckId: undefined,
-      constructionTraversal: null,
       constructionSupportElevation: undefined,
     };
     view.current?.update(builder.scene(developer.scene(sceneState.current)));
@@ -2983,7 +3024,6 @@ export default function App({
       }
     : undefined;
   const isAdmin = developer.allowed;
-  const testShips = isAdmin && !passengerVisit ? testShipCount(c) : undefined;
   const vesselServices: MenuService[] = awaitingShip
     ? []
     : [
@@ -3022,9 +3062,6 @@ export default function App({
           ? [{ id: "eva-links", label: "Docking & rescue" }]
           : []),
         ...(evaSuitRow ? [{ id: "eva-suit", label: "EVA suit" }] : []),
-        ...(testShips !== undefined
-          ? [{ id: "test-ships", label: `Shipyard test ships (${testShips})` }]
-          : []),
         ...developer.menu,
       ];
   const routeScope =
@@ -3270,7 +3307,19 @@ export default function App({
     (r) => r.beaconSystem === sharedAdmission?.systemId,
   );
   const berthWay = c && ready && ship ? berthLead(c.db) : undefined;
+  const inSpace = {
+    stations: stationRows,
+    systemId: sharedAdmission?.systemId,
+    fields: activeSpaceRegion?.charted,
+    ship,
+    platform: beacon && { x: beacon.beaconX, y: beacon.beaconY },
+  };
+  systemIdRef.current = sharedAdmission?.systemId;
+  questInSpaceRef.current = (target) =>
+    questLead({ ...inSpace, target, gates: c?.db.visibleTransitGates.iter() })
+      .space;
   const questWay = questLead({
+    ...inSpace,
     target: c && ready ? quests.target() : undefined,
     spot: stationSpot.current,
     ownShip: stationSpot.current && c ? ownShipDoor(c.db) : undefined,
@@ -3287,12 +3336,7 @@ export default function App({
             },
           }
         : undefined,
-    stations: stationRows,
-    systemId: sharedAdmission?.systemId,
     gates: c?.db.visibleTransitGates.iter(),
-    fields: activeSpaceRegion?.charted,
-    ship,
-    platform: beacon && { x: beacon.beaconX, y: beacon.beaconY },
   });
   questWayRef.current = questWay;
   // With a berth asked for, or in the middle of a flight, they have something to do.
@@ -3349,11 +3393,15 @@ export default function App({
       c?.db.ownExposure.characterId.find(evaSuitRow.characterId)
         ?.exposureDueMicros) ??
     0n;
+  const breathS = breathSeconds(
+    [...(c?.db.ownTalents.iter() ?? [])].map((t) => t.node),
+  );
   bodyReading.current =
     ready && actor?.connected
       ? {
           vitals: ownVitals,
           exposureDueMicros,
+          breathS,
           suit: evaSuitRow,
           visor: wornGear.some(
             (i) => i.slot === "helmet" && isVisoredHelmet(i.id),
@@ -3457,7 +3505,13 @@ export default function App({
                 : selectedTarget?.kind !== "body" && contactKey
                   ? targetAt(c!.db, contactKey, observer!, systemPlaces)
                   : undefined,
-            rocks: c?.db.nearbyFieldAsteroids.iter(),
+            // Beyond the 400 m of the others the server names the first one on the way.
+            rocks: c
+              ? [
+                  ...c.db.nearbyFieldAsteroids.iter(),
+                  ...c.db.ownRockAhead.iter(),
+                ]
+              : undefined,
             radiusM: shipRadiusM,
           })
         : undefined,
@@ -3493,6 +3547,7 @@ export default function App({
             ),
             fields: activeSpaceRegion?.charted,
             finds: findsOnChart(airCaches, shipWakes, Date.now() * 1000),
+            leads: knowledge.chart(),
             onStation: stationHere
               ? (() => {
                   const ownShip = c
@@ -3646,11 +3701,7 @@ export default function App({
         !evaBody &&
         !seated &&
         !couch &&
-        !constructionSeat &&
-        !constructionScene.acceptedStair &&
-        ![...(c?.db.ownConstructionTraversals.iter() ?? [])].some(
-          (t) => t.characterId === actor?.id,
-        ),
+        !constructionSeat,
       maglockActive: evaSuitRow.maglockActive,
       maglockRequested: evaSuitRow.maglockRequested,
     },
@@ -3947,6 +3998,7 @@ export default function App({
       !!evaBody,
       wornGear,
       visorNote,
+      breathS,
     ),
     eva: evaHud,
     airlocks:
@@ -3977,9 +4029,8 @@ export default function App({
     shipName: awaitingShip
       ? "No ship assigned"
       : ((gameShipAccess ? ship?.name : constructionInstance?.name) ??
-        (constructionScene.egress
-          ? "Stairway / safe exit"
-          : (ship?.name ?? ""))),
+        ship?.name ??
+        ""),
     stationAboard: !!stationHere,
     seated,
     interior,
@@ -4274,6 +4325,14 @@ export default function App({
         machines: deckHere
           ? machineTips({ deckId: deckHere, ...at }, factoryLines ?? [])
           : [],
+        reactors: [...c.db.ownShipSwitches.iter()].flatMap((row) => {
+          const id = "mount:" + row.mountId;
+          return row.shipId === actor.shipId &&
+            row.reachable &&
+            shipStores?.reactors.get(id) === false
+            ? [id]
+            : [];
+        }),
         stores: deckHere ? lineStores(deckHere, factoryLines ?? []) : [],
         details: detailsOf,
       });
@@ -4333,26 +4392,23 @@ export default function App({
       actor: {
         pose,
         dead,
-        way: stationVisit?.linkId
-          ? "link"
-          : [...c.db.ownConstructionTraversals.iter()].some(
-                (row) => row.characterId === actor.id,
-              )
-            ? "traversal"
-            : undefined,
+        way: stationVisit?.linkId ? "link" : undefined,
       },
       at,
     };
   };
 
-  const heldBerth = (() => {
+  const heldShip = (() => {
     if (!c || !ready || !ship || stationHere || evaBody) return undefined;
     const claim = c.db.ownStationBerth.shipId.find(ship.id);
-    return claim && (claim.phase === "docked" || claim.phase === "clamping")
-      ? claim
-      : undefined;
+    return claim && berthHoldsShip(claim.phase) ? claim : undefined;
   })();
-  const dockedAtStation = !!heldBerth;
+  // Its guns point at nothing from the moment that a clamp or a pad has it.
+  const dockedAtStation = !!heldShip;
+  const heldBerth =
+    heldShip && /^(clamping|docked)$/.test(heldShip.phase)
+      ? heldShip
+      : undefined;
   // Whoever takes the helm of a docked ship finds the way out of the berth at once. In an own hangar
   // there is no space to look into first.
   const heldStation =
@@ -6591,6 +6647,7 @@ export default function App({
                             lastTarget.current?.key === key
                               ? lastTarget.current.approach
                               : undefined,
+                            insideStation(conn.db, from.shipId),
                           )
                         : [];
                     },
@@ -6650,6 +6707,11 @@ export default function App({
                       : [];
                   },
                   questNotice: () => quests.notice(),
+                  questTracker: quests.tracker,
+                  openLead: (id) => {
+                    questLogAt.current = { tab: "leads", id };
+                    openServicePanel("quests");
+                  },
                   berth: berthNow,
                   questGuide: () => {
                     const at = questWayRef.current.deck,
@@ -7316,16 +7378,6 @@ export default function App({
         heldBerth &&
         c?.db.visibleStations.stationId.find(heldBerth.stationId)?.heading,
       stationWays: deliverInterior ? stationWays?.scene : undefined,
-      constructionTraversal: deliverInterior
-        ? (constructionScene.acceptedStair ??
-          (c && constructionVisit
-            ? ([...c.db.ownConstructionTraversals.iter()].find(
-                (t) =>
-                  t.characterId === actor?.id &&
-                  t.instanceId === constructionVisit.instanceId,
-              ) ?? null)
-            : null))
-        : null,
       constructionDoors:
         deliverInterior && c && constructionVisit
           ? buildConstructionDoors(
@@ -7743,6 +7795,8 @@ export default function App({
       bodies: !staticConstruction ? navigationBodies : [],
     };
     view.current?.update(builder.scene(developer.scene(sceneState.current)));
+    // Two people say in the room what the server lets this character hear (#1783).
+    view.current?.tellPerson(knowledge.hearing());
     const reserve = uiState.suit?.reserves?.oxygenLitres;
     const sectors =
       !stationHere && !evaBody ? uiState.shipHud?.shields : undefined;
@@ -8342,17 +8396,7 @@ export default function App({
         db = connection.current?.db,
         from = observerNow();
       if (lock) return true;
-      if (!db || !from) return false;
-      for (const row of db.ownScannerContacts.iter()) {
-        if (!row.hostile && !row.atWar) continue;
-        const at = db.visibleShipMotion.shipId.find(row.shipId);
-        if (
-          at?.systemId === from.systemId &&
-          Math.hypot(at.x - from.x, at.y - from.y) < FIGHT_RANGE_M
-        )
-          return true;
-      }
-      return false;
+      return !!db && !!from && enemyNear(db, from);
     };
     const pointerUp = (event: PointerEvent) => {
       if (event.type === "pointercancel") helmTap.cancel();

@@ -10,6 +10,7 @@ import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { stationPeople } from "@sidereal/content/station-posts";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
+  KEYSTONE_CLOSED_PLAN,
   KEYSTONE_PAD_PLAN,
   KEYSTONE_PLAN,
   TUMBE_PLAN,
@@ -36,6 +37,12 @@ import {
   STATION_FURNISH_NOT_OVER,
   STATION_FURNISH_RUNS,
 } from "@sidereal/content/station-furnish";
+import {
+  TUMBE_BOTH_FURNISH,
+  TUMBE_BOTH_PLAN,
+  TUMBE_OLD_FURNISH,
+  TUMBE_OLD_PLAN,
+} from "@sidereal/content/station-tumbe-old";
 import { GATE_LOOKS } from "@sidereal/content/jump-gates";
 import type {
   DeckColliderSegment,
@@ -796,7 +803,10 @@ export interface StationPlanDocument {
 export const PINNED_STATION_PLANS: readonly StationPlanDocument[] = [
   { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
   { plan: KEYSTONE_PAD_PLAN, furnish: KEYSTONE_FURNISH },
+  { plan: KEYSTONE_CLOSED_PLAN, furnish: KEYSTONE_FURNISH },
   { plan: TUMBE_PLAN, furnish: TUMBE_FURNISH },
+  { plan: TUMBE_BOTH_PLAN, furnish: TUMBE_BOTH_FURNISH },
+  { plan: TUMBE_OLD_PLAN, furnish: TUMBE_OLD_FURNISH },
   ...Object.values(GATE_LOOKS).map(({ plan }) => ({ plan })),
 ];
 const registeredPlans = new Map<string, StationPlanDocument>();

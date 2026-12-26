@@ -284,6 +284,17 @@ export const SHIP_ROOM_STAMPS: readonly ShipRoomStamp[] = [
     mounts: [],
   },
   {
+    // The least floor for a production line with any small machine: a crate, a belt, the machine, a
+    // belt and another crate, and the way past them.
+    id: "room.cargo.l",
+    name: "Cargo hold L",
+    label: "HOLD",
+    type: "cargo",
+    size: [6, 8],
+    fixtures: [],
+    mounts: [],
+  },
+  {
     id: "room.workshop.s",
     name: "Workshop",
     label: "WORKSHOP",

@@ -328,7 +328,7 @@ function liveWren(pin: PinnedPrefabShip, revision: number) {
 /** Guns that had no places for their rounds get them with the upgrade, and tanks one for a canister. */
 const isNew = (f: ReturnType<typeof fixture>, b: Row) =>
   !!ammoStoreMount(b.placedObjectId) ||
-  (b.placedObjectId.includes("/fuel-tank.canister") &&
+  (/\/(fuel-tank\.canister|pale-studless\.kitchen)/.test(b.placedObjectId) &&
     !f.db.inventoryItem.rows.some((i: Row) => i.containerId === b.containerId));
 /** What is not new. */
 const heldInventory = (f: ReturnType<typeof fixture>, shipId: string) => {

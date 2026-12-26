@@ -38,6 +38,7 @@ import {
   loadLine,
   saveLine,
   STEP_BUDGET,
+  stockAtAGlance,
   wakeBudget,
   TICK_MICROS,
   ticksBetween,
@@ -55,7 +56,7 @@ import {
   lineTanks,
   type LineDesign,
 } from "@sidereal/sim/factory-line-designs";
-import { BUILD_MACHINES } from "@sidereal/sim/factory-build";
+import { BUILD_MACHINES, machineKindOf } from "@sidereal/sim/factory-build";
 import { isMachineBox, readMachineBoxId } from "@sidereal/sim/machine-box";
 import {
   handLoad,
@@ -517,9 +518,8 @@ export function relayLine(ctx: Context, line: LineRow, layout: FactoryLayout) {
   const goods: Bill = rebuildFloor(
     floor,
     layout,
-    ({ facility }) =>
-      Object.values(BUILD_MACHINES).find((m) => m.facility === facility)!
-        .target,
+    ({ facility, size }) =>
+      BUILD_MACHINES[machineKindOf(facility, size)].target,
   );
   serveOrders(floor, isItem);
   ctx.db.factoryLine.id.update({ ...line, layoutJson: JSON.stringify(layout) });
@@ -1017,13 +1017,18 @@ export function visibleFactoryLines(ctx: ViewContext) {
     out.push({
       ...line,
       stateJson: run.stateJson,
-      stockJson: run.stockJson,
+      // What lies in the crates is for whoever may open them (#1786).
+      stockJson: use
+        ? run.stockJson
+        : JSON.stringify(stockAtAGlance(JSON.parse(run.stockJson))),
       savedMicros: run.savedMicros,
       cratesJson: JSON.stringify(
         Object.fromEntries(
-          [...ctx.db.factoryStore.by_line.filter(line.id)].map(
-            ({ storeId, containerId }) => [storeId, containerId],
-          ),
+          use
+            ? [...ctx.db.factoryStore.by_line.filter(line.id)].map(
+                ({ storeId, containerId }) => [storeId, containerId],
+              )
+            : [],
         ),
       ),
       mayOrder: mayOrder(ctx, line),

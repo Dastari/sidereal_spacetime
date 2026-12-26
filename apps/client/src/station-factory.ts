@@ -315,26 +315,30 @@ function withDraft(
 /** A line with the names of its machines and crates. */
 export const namedLine = (
   floor: Floor,
-  { designId }: Pick<FactoryLineRow, "designId">,
+  { designId, mayUse }: Pick<FactoryLineRow, "designId" | "mayUse">,
 ) =>
-  createFloorLine(floor, {
-    ...Object.fromEntries(
-      floor.state.layout.machines.map((m) => [
-        m.id,
-        machineName(m.facility, m.size),
-      ]),
-    ),
-    // What a player built has no names of its own.
-    ...Object.fromEntries(
-      floor.state.layout.stores.map(({ id }, i, { length }) => [
-        id,
-        length > 1 ? `Crate ${i + 1}` : "Crate",
-      ]),
-    ),
-    ...Object.fromEntries(
-      (lineDesign(designId)?.crates ?? []).map((c) => [c.store, c.name]),
-    ),
-  });
+  createFloorLine(
+    floor,
+    {
+      ...Object.fromEntries(
+        floor.state.layout.machines.map((m) => [
+          m.id,
+          machineName(m.facility, m.size),
+        ]),
+      ),
+      // What a player built has no names of its own.
+      ...Object.fromEntries(
+        floor.state.layout.stores.map(({ id }, i, { length }) => [
+          id,
+          length > 1 ? `Crate ${i + 1}` : "Crate",
+        ]),
+      ),
+      ...Object.fromEntries(
+        (lineDesign(designId)?.crates ?? []).map((c) => [c.store, c.name]),
+      ),
+    },
+    mayUse !== false,
+  );
 
 export function openMachineService(
   connection: DbConnection,
@@ -455,6 +459,14 @@ export function openMachineService(
     // Aboard a ship the crates of the room feed it too.
     if (byHand && !readStationDeckId(row.deckId))
       crates ??= watchRoomCrates(connection);
+    const stationId = readStationDeckId(row.deckId)?.stationId;
+    /** Common goods that wait for the player at the Freight exchange of this station. */
+    const waiting = () =>
+      Object.fromEntries(
+        [...connection.db.ownStationFreight.iter()]
+          .filter((f) => f.stationId === stationId && f.quality === "common")
+          .map((f) => [f.definitionId, f.quantity]),
+      );
     const hand = (
       what: string,
       request: (once: {
@@ -503,7 +515,8 @@ export function openMachineService(
                   carriedStacks(connection.db)
                     .filter((s) => s.definitionId === definitionId)
                     .reduce((sum, s) => sum + (s.quantity ?? 1), 0) +
-                    (crates?.goods(row)[definitionId] ?? 0),
+                    (crates?.goods(row)[definitionId] ?? 0) +
+                    (waiting()[definitionId] ?? 0),
                 ),
               }),
         ),
@@ -515,6 +528,14 @@ export function openMachineService(
         hand("Taking it out", (once) =>
           reducers.unloadFactoryMachine({ ...once, slot: "out" }),
         ),
+      // A gun gets its quality in the hands of whoever takes it.
+      toExchange:
+        stationId && !plant?.target.startsWith("item:")
+          ? () =>
+              hand("Sending it", (once) =>
+                reducers.unloadFactoryMachine({ ...once, slot: "freight" }),
+              )
+          : undefined,
       dismissRefusal: () => (refused = undefined),
     };
     return {
@@ -569,13 +590,24 @@ export function openMachineService(
                           quantity,
                         }),
                       ),
+                      ...Object.entries(waiting()).map(
+                        ([definitionId, quantity]) => ({
+                          id: "freight:" + definitionId,
+                          definitionId,
+                          quantity,
+                          exchange: true,
+                        }),
+                      ),
                     ].map((stack): CarriedStack => ({
                       ...stack,
                       width: 1,
                       height: 1,
                     }))
-                  : stacksFor(own, floor, stock),
+                  : row.mayUse === false
+                    ? []
+                    : stacksFor(own, floor, stock),
                 crates: !!crates,
+                exchange: !!stationId,
                 ...(waits && withDraft(own, set)),
               }),
             }),

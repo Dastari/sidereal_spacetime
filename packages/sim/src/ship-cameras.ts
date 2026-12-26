@@ -20,6 +20,7 @@ import {
 import {
   COMMAND_POST,
   fixtureSize,
+  type PrefabFixture,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -219,15 +220,24 @@ function numbered(cameras: ShipCamera[]) {
   });
 }
 
-/** The glasses of the round desk, from its middle: metres to the right of who sits
- * there, away from them, and over the floor. From `cabin.command.front`, a good
- * centimetre before what is painted there. */
-const DESK = [
+/** The glasses of the desks round the pilot, from the middle of the desk: metres to the
+ * right of who sits there, away from them, and over the floor. From
+ * `cabin.command.front` and `.side`, a good centimetre before what is painted there. */
+const FRONT = [
   // The two round corners beside the middle turn by 15 degrees.
   { id: "port", right: -0.708, off: 0.277, turn: -15, wide: 0.352 },
   { id: "main", right: 0, off: 0.333, turn: 0, wide: 0.86 },
   { id: "starboard", right: 0.708, off: 0.277, turn: 15, wide: 0.352 },
-] as const;
+];
+/** Of the straight desk to starboard. Players look at a deck from its port bow, so this
+ * glass is in view, and the front ones only when somebody turns the view. */
+const SIDE = [{ id: "side", right: 0.3125, off: 0.083, turn: 0, wide: 0.55 }];
+const desksOf = ({ design, facing }: PrefabFixture) =>
+  design === COMMAND_POST
+    ? FRONT
+    : design === "cabin.command.side" && facing === "port"
+      ? SIDE
+      : [];
 const DESK_Z_M = 1.012,
   DESK_HIGH_M = 0.362,
   DESK_LEAN_DEG = 12;
@@ -287,7 +297,8 @@ export function shipScreens(doc: ShipPrefabDocumentV1): StationScreen[] {
     toShip = prefabToShipMetres(doc);
   if (!cameras.length) return [];
   const desks = (doc.fixtures ?? []).flatMap((fixture) => {
-    if (fixture.design !== COMMAND_POST) return [];
+    const glasses = desksOf(fixture);
+    if (!glasses.length) return [];
     const [w, d] = fixtureSize(fixture),
       middle = toShip([fixture.at[0] + w / 2, fixture.at[1] + d / 2]),
       room = roomAt(doc, fixture.at),
@@ -295,7 +306,7 @@ export function shipScreens(doc: ShipPrefabDocumentV1): StationScreen[] {
       look = YAW[fixture.facing] + Math.PI,
       [sin, cos] = [Math.sin(look), Math.cos(look)];
     if (!room) return [];
-    return DESK.map(({ id, right, off, turn, wide }): StationScreen => ({
+    return glasses.map(({ id, right, off, turn, wide }): StationScreen => ({
       id: `${fixture.id}/${id}`,
       ...{ deck: 0, room: room.id },
       at: [

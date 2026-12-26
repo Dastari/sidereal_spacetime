@@ -1,5 +1,13 @@
-import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
-import { FED_SENTINEL, publishedPrefab } from "@sidereal/content/prefabs";
+import {
+  applyExteriorSwaps,
+  exteriorSwapsOf,
+  prefabIdOfExterior,
+} from "@sidereal/sim/ship-exterior";
+import {
+  FED_SENTINEL,
+  prefabById,
+  publishedPrefab,
+} from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import type {
   PrefabComponentCatalog,
@@ -8,21 +16,45 @@ import type {
 import { proxySurface } from "./hull-proxy";
 
 type Design = { doc: ShipPrefabDocumentV1; catalog: PrefabComponentCatalog };
-const images = new WeakMap<ShipPrefabDocumentV1, HTMLCanvasElement>();
+const images = new WeakMap<
+  ShipPrefabDocumentV1,
+  Map<number, HTMLCanvasElement>
+>();
+/** Designs with changes of their owner, so that each is worked out and drawn once. */
+const changed = new Map<string, ShipPrefabDocumentV1>();
+const MOST_CHANGED = 64;
 let chartCatalog: PrefabComponentCatalog | undefined;
-export function publishedChartHull(asset: string, revision: bigint) {
-  const id = prefabIdOfExterior(asset);
-  const doc = id && publishedPrefab(id, revision);
+/** The design behind a public outside, with what its owner changed on it. */
+export function chartDesign(asset: string, revision: bigint) {
+  const id = prefabIdOfExterior(asset),
+    base = id && (publishedPrefab(id, revision) ?? prefabById(id, revision)),
+    swaps = exteriorSwapsOf(asset);
+  if (!base || !swaps) return base || undefined;
+  const key = `${asset}@${revision}`;
+  let doc = changed.get(key);
+  if (!doc) {
+    if (changed.size >= MOST_CHANGED) changed.clear();
+    changed.set(key, (doc = applyExteriorSwaps(base, swaps)));
+  }
+  return doc;
+}
+export function publishedChartHull(
+  asset: string,
+  revision: bigint,
+  px?: number,
+) {
+  const doc = chartDesign(asset, revision);
   if (doc)
-    return chartHull("ship", {
-      doc,
-      catalog: (chartCatalog ??= defaultPrefabComponentCatalog()),
-    });
+    return chartHull(
+      "ship",
+      { doc, catalog: (chartCatalog ??= defaultPrefabComponentCatalog()) },
+      px,
+    );
 }
 
 // Reuse the distant fleet's public hull and mount paint. Project only upward
 // faces, once per immutable design, with fore at the top and port at left.
-export function chartHull(kind: "ship" | "sentinel", ship?: Design) {
+export function chartHull(kind: "ship" | "sentinel", ship?: Design, px = 192) {
   const design =
     kind === "ship"
       ? ship
@@ -32,7 +64,7 @@ export function chartHull(kind: "ship" | "sentinel", ship?: Design) {
         };
   if (!design) return;
   const { doc, catalog } = design;
-  const existing = images.get(doc);
+  const existing = images.get(doc)?.get(px);
   if (existing) return existing;
   const hull = proxySurface(doc, catalog);
   if (!hull) return;
@@ -53,14 +85,14 @@ export function chartHull(kind: "ship" | "sentinel", ship?: Design) {
       bottom = Math.max(bottom, -p[k]);
     }
   }
-  if (!faces.length) return;
+  if (!faces.length || typeof document === "undefined") return;
   faces.sort((a, b) => p[indices[a] * 3 + 2] - p[indices[b] * 3 + 2]);
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 192;
+  canvas.width = canvas.height = px;
   const c = canvas.getContext("2d");
   if (!c) return;
-  const scale = 186 / Math.max(right - left, bottom - top);
-  c.translate(96, 96);
+  const scale = (px - 6) / Math.max(right - left, bottom - top);
+  c.translate(px / 2, px / 2);
   c.scale(scale, scale);
   c.translate(-(left + right) / 2, -(top + bottom) / 2);
   c.lineWidth = 1 / scale;
@@ -80,6 +112,6 @@ export function chartHull(kind: "ship" | "sentinel", ship?: Design) {
     c.fill();
     c.stroke();
   }
-  images.set(doc, canvas);
+  images.set(doc, (images.get(doc) ?? new Map()).set(px, canvas));
   return canvas;
 }

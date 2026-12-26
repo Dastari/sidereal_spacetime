@@ -81,8 +81,8 @@ PUBLISHED_RUNTIME = (
     "construction/boundary-r001",
     "construction/boundary-r004",
     "construction/floor-finishes",
-    # Only the unique GLBs of these three native review rooms publish to the
-    # client; their wall/floor/roof/door files are exact SHA-256 copies of
+    # Only the unique GLBs of the pressure room publish to the
+    # client; its wall/floor/roof/door files are exact SHA-256 copies of
     # boundary-r004, assembly/floor/r002, roof-r001 and boundary-r001 (24.9 MB,
     # #759). Source files and pins stay intact; dashboard keeps full folders
     # for its art atlas.
@@ -90,8 +90,6 @@ PUBLISHED_RUNTIME = (
     "construction/pressure-room-r006/gasket.glb",
     "construction/pressure-room-r006/junction.glb",
     "construction/roof-r001",
-    "construction/stairs-r000-a003/stair-kit.glb",
-    "construction/traversal-r000-a003/ladder-kit.glb",
     "construction/doorway250-r004/frame.glb",
     "construction/doorway250-r004/gasket.glb",
     "construction/doorway250-r004/leaf.glb",

@@ -11,6 +11,8 @@ import {
   approachAdvice,
   berthLamps,
   berthRoute,
+  gateFor,
+  gateSignal,
   holdRings,
   lampLevel,
   lampSignal,
@@ -149,6 +151,28 @@ describe("lamps", () => {
       .map((l) => lampSignal(l, signals, true));
     expect(runs.every(({ signal }) => signal === "outbound")).toBe(true);
     expect(runs[0]!.run).toBeGreaterThan(runs.at(-1)!.run);
+  });
+  it("light a gate only for a ship that flies through it", () => {
+    const lane = (id: string) => plan.lanes.find((l) => l.id === id)!,
+      sign = (berthId: string, phase: string, wide: boolean) => {
+        const viewer = { phase, berthId, wide };
+        return gateSignal(
+          lane(berthRoute(plan, berthId)!.lane.id),
+          laneSignals(plan, none, viewer),
+          viewer,
+        );
+      };
+    expect(sign("H1", "assigned", false)).toBe("inbound");
+    expect(sign("H1", "assigned", true)).toBe("idle");
+    // Ships leave the freight lane at its other end, the large lane by its gate.
+    expect(sign("H1", "departing", false)).toBe("idle");
+    expect(sign("L1", "departing", false)).toBe("outbound");
+    const fits = (id: string, berthId: string) =>
+      !!gateFor(plan, berthId, profileOf(id));
+    expect(fits("fed.s.wren", "H1")).toBe(true);
+    expect(fits("fed.l.bastion", "H1")).toBe(true);
+    expect(fits("fed.l.albatross-fleet", "H1")).toBe(false);
+    expect(fits("fed.l.albatross-fleet", "L1")).toBe(true);
   });
   it("blink amber on hold, show red when taken or closed", () => {
     expect(

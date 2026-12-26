@@ -84,13 +84,13 @@ function setup() {
       preventDefault() {},
       stopImmediatePropagation() {},
     });
-  const key = (key: string, code: string, ctrlKey = false) =>
+  const key = (key: string, code: string, ctrlKey = false, stop = () => {}) =>
     handlers.get("keydown")!({
       key,
       code,
       ctrlKey,
       preventDefault() {},
-      stopImmediatePropagation() {},
+      stopImmediatePropagation: stop,
     });
   const wheel = (deltaX: number, deltaY: number, shiftKey = false, x = 20) =>
     handlers.get("wheel")!({
@@ -424,6 +424,15 @@ test("what is used in the world gets the input that means nothing on the interfa
   f.key("Escape", "Escape");
   expect(f.ui.escape).not.toHaveBeenCalled();
   expect(f.ui.pointerBlocked()).toBe(true);
+  // A key that the page has no use for goes on to the game: one walks away.
+  f.ui.modal = true;
+  const stopped = vi.fn();
+  f.key("s", "KeyS", false, stopped);
+  expect(through.key).toHaveBeenCalledTimes(2);
+  expect(stopped).not.toHaveBeenCalled();
+  f.ui.through = undefined;
+  f.key("s", "KeyS", false, stopped);
+  expect(stopped).toHaveBeenCalledOnce();
 });
 
 test("a page beside the interface has the pointer while it is over it, and a press until its end", () => {

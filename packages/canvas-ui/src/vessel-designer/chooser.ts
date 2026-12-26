@@ -8,7 +8,11 @@ import { clampLines, drawText, nameText } from "../kit/display/text";
 import { drawRowContent } from "../kit/data/list-row";
 import { createVirtualList } from "../kit/data/virtual-list";
 import { createDialog } from "../kit/overlays/dialog";
-import { drawHullOutline } from "../hull-outline";
+import {
+  drawHullOutline,
+  drawShipPicture,
+  type ShipPicture,
+} from "../hull-outline";
 import type { Rect } from "../layout";
 import { palette, type CanvasUI } from "../toolkit";
 import { drawDesignerPriceLine, type DesignerPriceLine } from "./screen";
@@ -22,6 +26,8 @@ export interface ChooserShip {
   readonly detail: string;
   /** The hull from above in metres: x to the bow, y to port. */
   readonly outline: readonly Point[];
+  /** How it looks from above, where that is known. */
+  readonly picture?: ShipPicture;
   /** Why it cannot be taken now, in words for the player. */
   readonly off?: string;
   /** Size, material and what else one wants to know before. */
@@ -61,12 +67,16 @@ export function createShipChooser(ui: CanvasUI) {
 
   const about = (r: Rect, ship: ChooserShip) => {
     const picture = Math.min(190, Math.round(r.w * 0.52));
-    drawHullOutline(
-      ui,
-      { x: r.x + 12, y: r.y + 8, w: r.w - 24, h: picture - 16 },
-      ship.outline,
-      ship.off ? palette.muted : palette.gold,
-    );
+    const box = { x: r.x + 12, y: r.y + 8, w: r.w - 24, h: picture - 16 },
+      seen = ship.picture,
+      k = seen ? Math.min(box.w / seen.lengthM, box.h / seen.beamM) : 0;
+    if (!seen || !drawShipPicture(ui, box, seen, k, !!ship.off))
+      drawHullOutline(
+        ui,
+        box,
+        ship.outline,
+        ship.off ? palette.muted : palette.gold,
+      );
     let y = r.y + picture + 6;
     drawText(ui, nameText(ship.name), r.x, y, {
       ...{ size: 21, face: "title", width: r.w },

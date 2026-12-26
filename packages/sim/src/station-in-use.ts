@@ -2,8 +2,8 @@
  * A new revision of a station while somebody is aboard (#876). Rooms, doors, furniture and people can
  * change round everybody who is there, as long as nobody loses the floor or the seat they are on, and
  * nothing that is in use goes: berths, lifts, machines and production lines stay as they are. New ones
- * may come, and a berth, a lift or stairs that nobody uses may go: that is how the landing pads get onto
- * Keystone, and off it again. Pure.
+ * may come, and a berth, a lift, stairs or a whole wing that nobody uses may go: that is how the landing
+ * pads get onto Keystone and Tumbe, and how the old bay leaves Tumbe. Pure.
  */
 import type { StationPlan } from "@sidereal/content/station-plan";
 import { stationBaseRevision } from "@sidereal/content/station-plan";
@@ -174,13 +174,17 @@ const standsFree = (
     )
   );
 };
-type Row = { readonly id: string };
-const FREE = new Set<string>(["links", "berths"]);
+type Row = { readonly id: string; readonly kind?: string };
+/** May go when nobody uses it. Who or what is still in a room of a wing is asked below; a way for ships
+ * and the mark where they wait go with the last berth. Guns and masts stay. */
+const FREE = new Set<string>(["wings", "joints", "links", "berths", "lanes"]),
+  mayGo = (key: string, { kind }: Row) => FREE.has(key) || kind === "hold";
 /** What keeps a part from changing. New parts are in nobody's way. */
 function held(
   key: keyof typeof HELD,
   before: StationPlan,
   after: StationPlan,
+  { ships }: StationUse,
 ): boolean {
   if (alike(before[key], after[key])) return false;
   // A wing may reach further than before, and have more decks.
@@ -191,7 +195,12 @@ function held(
     next = new Map(rows(after).map((row) => [row.id, row]));
   return rows(before).some((row) => {
     const now = next.get(row.id);
-    return now ? !alike(row, now) : !FREE.has(key);
+    if (!now) return !mayGo(key, row);
+    // A berth without a ship may change too.
+    return (
+      !alike(row, now) &&
+      (key !== "berths" || ships.some(({ berth }) => berth === row.id))
+    );
   });
 }
 /** How far it is to the nearest room (m), whatever the deck. */
@@ -220,7 +229,7 @@ export function whyNotInUse(
     next = after.plan;
   if (inUse(use)) {
     for (const key of Object.keys(HELD) as (keyof typeof HELD)[])
-      if (held(key, old, next))
+      if (held(key, old, next, use))
         return `Its ${HELD[key]} change, and ${leave(use)}`;
     if (!alike(machines(old), machines(next)))
       return `Its machines change, and ${leave(use)}`;
@@ -276,8 +285,11 @@ export function whyNotInUse(
   }
   for (const { deck, x, y } of use.things) {
     const room = before.roomAt(deck, x, y);
-    if (room && !after.rooms.has(room.id))
-      return `Something still lies in ${room.name}, which goes`;
+    if (!room) continue;
+    const { access } = after.rooms.get(room.id) ?? {};
+    if (!access) return `Something still lies in ${room.name}, which goes`;
+    if (access === "staff" && room.access !== "staff")
+      return `Something still lies in ${room.name}, which nobody can walk into any more`;
   }
   for (const { name, x, y, reachM = 1 } of use.outside) {
     const will = nearestRoom(after, x, y);

@@ -626,6 +626,8 @@ export interface ShipHullSystemsProfile {
   lengthM: number;
   beamM: number;
   heightM: number;
+  /** The outside that shields have to cover (m²). Left out by the reference fits. */
+  outerAreaM2?: number;
   decks: number;
   /** Heat the bare hull radiates without radiators. */
   passiveHeatRejectionKw: number;
