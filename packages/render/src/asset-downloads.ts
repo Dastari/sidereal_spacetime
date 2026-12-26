@@ -202,6 +202,9 @@ async function untilItArrives<T>(
       } catch (error) {
         if (signal?.aborted || i >= AGAIN_MS.length || !passes(error))
           throw error;
+        // In case a difference to an older file failed: whole files for ten minutes.
+        if (/^part |^\/assets\/[^/]+\.(?:js|css)$/.test(name))
+          document.cookie = "whole=1;path=/;max-age=600;samesite=strict";
         downloads.again(name, offline() ? Infinity : AGAIN_MS[i]!);
         await pause(AGAIN_MS[i]!, signal);
       }
