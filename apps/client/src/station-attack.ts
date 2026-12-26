@@ -63,3 +63,35 @@ export function stationAttackNotice(
     untilMs,
   };
 }
+
+/** Newest unread incident first, including attacks that ended while offline.
+ * Use the owner's existing chart data. A distant station's coordinates do not
+ * belong on this system's chart, so point at its gate when known. */
+export function stationAttackReport(
+  db: Pick<
+    DbConnection["db"],
+    "ownStationAttacks" | "visibleOwnStations" | "visibleTransitGates"
+  >,
+  systemId: string | undefined,
+) {
+  let newest;
+  for (const row of db.ownStationAttacks.iter())
+    if (!newest || row.startedMicros > newest.startedMicros) newest = row;
+  if (!newest) return;
+  const station = db.visibleOwnStations.shipId.find(newest.shipId);
+  if (!station?.mine) return;
+  const here = station.systemId === systemId;
+  const at = here
+    ? station
+    : [...db.visibleTransitGates.iter()].find(
+        (gate) =>
+          gate.systemId === systemId &&
+          gate.destinationSystemId === station.systemId,
+      );
+  return {
+    id: newest.id,
+    name: station.name,
+    startedMs: Number(newest.startedMicros / 1000n),
+    place: at ? { x: at.x, y: at.y, gate: !here } : undefined,
+  };
+}

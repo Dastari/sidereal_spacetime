@@ -219,6 +219,7 @@ import PressShipButtonReducer from "./press_ship_button_reducer";
 import PressStationDoorReducer from "./press_station_door_reducer";
 import PublishConstructionBlueprintReducer from "./publish_construction_blueprint_reducer";
 import PublishDefinitionReducer from "./publish_definition_reducer";
+import ReadStationAttackReducer from "./read_station_attack_reducer";
 import ReadThingReducer from "./read_thing_reducer";
 import ReadyAbilityReducer from "./ready_ability_reducer";
 import RearmShipReducer from "./rearm_ship_reducer";
@@ -513,6 +514,7 @@ import OwnSkillsRow from "./own_skills_table";
 import OwnSpaceBodiesRow from "./own_space_bodies_table";
 import OwnSpareShipPartsRow from "./own_spare_ship_parts_table";
 import OwnStationAlarmRow from "./own_station_alarm_table";
+import OwnStationAttacksRow from "./own_station_attacks_table";
 import OwnStationBerthRow from "./own_station_berth_table";
 import OwnStationCargoRow from "./own_station_cargo_table";
 import OwnStationCautionsRow from "./own_station_cautions_table";
@@ -1661,6 +1663,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnStationAlarmRow),
+  ownStationAttacks: __table({
+    name: 'own_station_attacks',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStationAttacksRow),
   ownStationBerth: __table({
     name: 'own_station_berth',
     indexes: [
@@ -2550,6 +2559,7 @@ const reducersSchema = __reducers(
   __reducerSchema("press_station_door", PressStationDoorReducer),
   __reducerSchema("publish_construction_blueprint", PublishConstructionBlueprintReducer),
   __reducerSchema("publish_definition", PublishDefinitionReducer),
+  __reducerSchema("read_station_attack", ReadStationAttackReducer),
   __reducerSchema("read_thing", ReadThingReducer),
   __reducerSchema("ready_ability", ReadyAbilityReducer),
   __reducerSchema("rearm_ship", RearmShipReducer),
