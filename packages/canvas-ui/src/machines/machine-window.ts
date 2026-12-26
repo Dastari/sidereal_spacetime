@@ -171,6 +171,7 @@ export function createMachineWindow(
   /** What is being typed as the number of batches, which may be nothing yet. */
   let typed: string | undefined,
     of = "";
+  let phonePage = "Run";
   let picking = false,
     query = "",
     readyOnly = false,
@@ -192,12 +193,12 @@ export function createMachineWindow(
   };
 
   function header(r: Rect, v: MachineView, a: MachineActions, mode: Mode) {
-    const size = mode === "short" ? 42 : 50;
+    const size = ui.phone ? 48 : mode === "short" ? 42 : 50;
     const box = { x: r.x, y: r.y, w: size, h: size };
     drawItemTile(ui, box, v.output.item, art);
     let right = r.x + r.w;
     if (picking || (a.choose && v.recipes.length > 1)) {
-      const h = controlHeight(ui, "md");
+      const h = ui.phone ? 48 : controlHeight(ui, "md");
       const label = picking
         ? "Back"
         : mode === "tall"
@@ -237,7 +238,7 @@ export function createMachineWindow(
       ["storage", "Storage", "package", a.openStorage],
     ] as const) {
       if (!run || picking) continue;
-      const h = controlHeight(ui, "md");
+      const h = ui.phone ? 48 : controlHeight(ui, "md");
       const y = r.y + (size - h) / 2;
       const w = mode === "wide" ? buttonWidth(ui, label, { icon }) : h;
       const box = { x: right - w, y, w, h };
@@ -634,7 +635,7 @@ export function createMachineWindow(
         );
         y += 26;
       }
-      const cell = controlHeight(ui, "lg");
+      const cell = ui.phone ? 48 : controlHeight(ui, "lg");
       const columns = Math.max(1, Math.floor((r.w + 6) / (cell + 6)));
       // What the batch still needs comes first when not everything fits here.
       const lacking = new Set(
@@ -731,7 +732,7 @@ export function createMachineWindow(
     y += size + 12;
     y += beltRow(r, y, v, "out", mode === "short");
     if (a.collect) {
-      const h = controlHeight(ui, "md");
+      const h = ui.phone ? 48 : controlHeight(ui, "md");
       // Nobody carries a ship part or a torpedo: it waits at the station.
       const part = kept.item.freight;
       drawButton(
@@ -1326,7 +1327,7 @@ export function createMachineWindow(
     /** The way out of a stop, when the strip has no room for its button. */
     way?: StripAction,
   ) {
-    const h = controlHeight(ui, "lg");
+    const h = ui.phone ? 48 : controlHeight(ui, "lg");
     const o = v.order;
     const busy = !!v.pending || v.state === "locked" || v.state === "damaged";
     let x = r.x,
@@ -1421,7 +1422,7 @@ export function createMachineWindow(
         );
       } else end("start", "Start", "play", a.start, start, 112);
       if (a.setBatches && !o.endless) {
-        const w = Math.min(154, right - x);
+        const w = Math.min(ui.phone ? 174 : 154, right - x);
         // Hundreds of batches are typed; a few are stepped.
         const typing = limit > 20;
         drawStepper(
@@ -1524,7 +1525,7 @@ export function createMachineWindow(
   function picker(r: Rect, v: MachineView, a: MachineActions) {
     const split = r.w >= 620;
     const left = split ? Math.min(360, r.w * 0.46) : r.w;
-    const h = controlHeight(ui, "md");
+    const h = ui.phone ? 48 : controlHeight(ui, "md");
     const ready = buttonWidth(ui, "Ready", { icon: "check" });
     drawSearchField(
       ui,
@@ -1636,7 +1637,7 @@ export function createMachineWindow(
       keyOf: orderChoice,
       labelOf: (p) => `${productName(p)}${recipeReady(v, p) ? ", ready" : ""}`,
       rowHeight: 56,
-      gap: 4,
+      gap: ui.phone ? 8 : 4,
       activateOnClick: true,
       onActivate: (p) => {
         if (split) {
@@ -1703,7 +1704,7 @@ export function createMachineWindow(
     const pane = { x: r.x + left + GAP, y: r.y, w: r.w - left - GAP, h: r.h };
     drawSurface(ui, pane, { kind: "inset" });
     const box = inset(pane, 16, 14);
-    const bh = controlHeight(ui, "lg");
+    const bh = ui.phone ? 48 : controlHeight(ui, "lg");
     const limit = connectionLimit(v, shown);
     recipeInfo.draw({ ...box, h: box.h - bh - 10 }, (view) => {
       const { x, w } = view;
@@ -1790,7 +1791,14 @@ export function createMachineWindow(
     openRecipes: () => pick(true),
     /** Leave the recipe list first; the window closes on the next Escape. */
     back() {
-      if (!picking) return false;
+      if (!picking) {
+        if (ui.phone && phonePage !== "Run") {
+          phonePage = "Run";
+          ui.invalidate();
+          return true;
+        }
+        return false;
+      }
       pick(false);
       return true;
     },
@@ -1809,6 +1817,90 @@ export function createMachineWindow(
           : rect.w >= 680 && rect.h >= 420
             ? "wide"
             : "short";
+      if (ui.phone) {
+        if (picking && a.choose) {
+          picker(rect, v, a);
+          return;
+        }
+        const controls = !!(
+          (a.setOn && v.on !== undefined) ||
+          (v.order &&
+            (v.order.active ? a.pause || a.cancel || a.stop : a.start))
+        );
+        const run = phonePage === "Run";
+        const {
+          page,
+          dock: bar,
+          tall,
+        } = ui.phone.workshopLayout(
+          rect,
+          run && controls,
+          !!(
+            rect.w < 540 &&
+            a.start &&
+            !v.order?.active &&
+            (a.setEndless || a.setBatches)
+          ),
+        );
+        ui.phone.pageLinks(
+          ui,
+          id + "-page",
+          rect,
+          ["Run", "Materials", "Status"],
+          phonePage,
+          (key) => {
+            phonePage = key;
+            main.scrollTo({ y: 0 });
+          },
+        );
+        if (run && controls) dock(bar, v, a);
+        main.draw(page, (view) => {
+          const r = { x: view.x, y: view.y, w: view.w - 4, h: 0 };
+          let used = 0;
+          if (lanes && lanes.views.length > 1)
+            used += drawLanes(ui, id, r, lanes, true, art) + 10;
+          if (run) {
+            used +=
+              header({ ...r, y: r.y + used }, v, a, tall ? "tall" : "short") +
+              10;
+            used +=
+              drawStateStrip(
+                ui,
+                id,
+                { ...r, y: r.y + used },
+                v.refused
+                  ? {
+                      icon: "close",
+                      tone: "danger",
+                      title: "Order refused",
+                      text: v.refused,
+                      action: a.dismissRefusal && {
+                        id: "dismiss",
+                        label: "OK",
+                        variant: "secondary",
+                        run: a.dismissRefusal,
+                      },
+                    }
+                  : strip(v, a),
+              ) + 10;
+            used += digest({ ...r, y: r.y + used }, v);
+          } else if (phonePage === "Materials")
+            used += flow(
+              { ...r, y: r.y + used },
+              v,
+              a,
+              tall ? "tall" : "short",
+              0,
+            );
+          else {
+            used += supplies({ ...r, y: r.y + used }, v) + 10;
+            used += production({ ...r, y: r.y + used }, v);
+          }
+          return { h: used };
+        });
+        drawDragged(v);
+        return;
+      }
       const gap = mode === "wide" ? GAP : 9;
       let y = rect.y + header({ ...rect }, v, a, mode) + gap;
       if (picking && a.choose) {

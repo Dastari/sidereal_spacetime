@@ -7,6 +7,29 @@ import type { MenuEntry } from "../kit/overlays/menu";
 import type { Rect } from "../layout";
 import { palette, type CanvasUI } from "../toolkit";
 import { rect } from "./play";
+const stripHeight = (a: Rect) => (a.h > a.w ? 162 : 106);
+/** Fit once on selection or rotation. Subsequent drags and zooms belong to the player. */
+export function selectionCamera(
+  a: Rect,
+  screen: Rect,
+  ship: { x: number; y: number },
+  place: { x: number; y: number },
+  current: number,
+) {
+  const clear = rect(a.x, a.y + 56, a.w - 60, a.h - 64 - stripHeight(a));
+  const padX = Math.min(42, clear.w / 4),
+    padY = Math.min(44, clear.h / 3);
+  const scale = Math.max(
+    current,
+    Math.abs(place.x - ship.x) / Math.max(1, clear.w - 2 * padX),
+    Math.abs(place.y - ship.y) / Math.max(1, clear.h - 2 * padY),
+  );
+  return {
+    x: (ship.x + place.x) / 2 + (screen.w / 2 - clear.x - clear.w / 2) * scale,
+    y: (ship.y + place.y) / 2 - (screen.h / 2 - clear.y - clear.h / 2) * scale,
+    scale,
+  };
+}
 export function chartReserved(ui: CanvasUI, selected: boolean) {
   const a = room(ui);
   return [
@@ -14,9 +37,9 @@ export function chartReserved(ui: CanvasUI, selected: boolean) {
     rect(a.x + a.w - 60, a.y + 56, 60, a.h - 56),
     rect(
       0,
-      a.y + a.h - (selected ? (a.h > a.w ? 170 : 114) : 56),
+      a.y + a.h - (selected ? stripHeight(a) + 8 : 56),
       ui.width,
-      selected ? (a.h > a.w ? 170 : 114) : 56,
+      selected ? stripHeight(a) + 8 : 56,
     ),
   ];
 }
@@ -127,7 +150,7 @@ export function placeStrip(
   close: () => void,
 ) {
   const a = room(ui),
-    y = a.y + a.h - (a.h > a.w ? 162 : 106);
+    y = a.y + a.h - stripHeight(a);
   const captions = entries.flatMap((e) =>
     e.kind === "label" ? [e.label] : [],
   );
@@ -137,7 +160,7 @@ export function placeStrip(
     s.title = title;
     s.scroll.offset = 0;
   }
-  drawPlate(ui, rect(a.x, y, a.w, a.h > a.w ? 162 : 106), { opacity: 0.96 });
+  drawPlate(ui, rect(a.x, y, a.w, stripHeight(a)), { opacity: 0.96 });
   const wide = a.w >= 490;
   drawText(ui, title, a.x + 10, y + 6, {
     size: 17,

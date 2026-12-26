@@ -4,7 +4,10 @@ import { cardTimer, type TimerEngine } from "./fog-cost-timer";
 import { frameCost, median, motionCost } from "./fog-cost-stats";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AreaView } from "../../packages/render/src/environment/area-view";
-import type { RenderQuality } from "../../packages/render/src/render-quality";
+import {
+  RENDER_QUALITY_STORAGE_KEY,
+  type RenderQuality,
+} from "../../packages/render/src/render-quality";
 
 const el = (id: string) => document.getElementById(id)!,
   asked = new URLSearchParams(location.search),
@@ -76,7 +79,13 @@ const SETTINGS = [
 type Place = (typeof PLACES)[number];
 interface Sample {
   cardMs: number;
+  /** Elapsed submission time, including synchronous driver stalls. */
   scriptMs: number;
+  beforeSceneMs: number;
+  sceneMs: number;
+  afterSceneMs: number;
+  evaluated: number;
+  active: number;
   readbackMs: number;
   fog: number | undefined;
 }
@@ -92,10 +101,10 @@ const card = (samples: Sample[]) => samples.map((s) => s.cardMs);
 const ms = (value: number) => (Number.isFinite(value) ? value.toFixed(2) : "–");
 function draw(rows: Row[]) {
   el("rows").innerHTML =
-    `<table><tr><th>Setting</th><th>Where</th><th>No fog, ms</th><th>Still, ms</th><th>Moving, ms</th><th>Moving adds, ms</th><th>Pairs</th></tr>${rows
+    `<table><tr><th>Scale</th><th>Where</th><th>No fog, ms</th><th>Still, ms</th><th>Moving, ms</th><th>Moving adds, ms</th><th>Pairs</th></tr>${rows
       .map((r) => {
         const { by, spread, pairs } = motionCost(card(r.still), card(r.moving));
-        return `<tr><td>${r.setting}</td><td>${r.place}</td>${[r.clear, r.still, r.moving].map((a) => `<td>${ms(median(card(a).filter(Number.isFinite)))}</td>`).join("")}<td><b>${ms(by)}</b>${pairs > 1 ? " ± " + ms(spread) : ""}</td><td>${pairs}</td></tr>`;
+        return `<tr><td>${r.setting} · ${r.points}</td><td>${r.place}</td>${[r.clear, r.still, r.moving].map((a) => `<td>${ms(median(card(a).filter(Number.isFinite)))}</td>`).join("")}<td><b>${ms(by)}</b>${pairs > 1 ? " ± " + ms(spread) : ""}</td><td>${pairs}</td></tr>`;
       })
       .join("")}</table>`;
 }
@@ -123,7 +132,7 @@ function picture(place: { x: number; y: number }, stepMs = STEP_MS) {
     })),
   });
   // Leave performance.now() real. Freezing it defeats the time budgets for
-  // background work such as thinning the ship's glow masks.
+  // other background work.
   delta = stepMs;
   areas.clock(1_800_000_000 + clock / 1000);
   areas.show();
@@ -136,11 +145,22 @@ async function measure() {
   const { __areas: areas, __world: world, __scene: scene } = page,
     engine = scene.getEngine(),
     kept = world.renderQuality(),
+    saved = localStorage.getItem(RENDER_QUALITY_STORAGE_KEY),
     began = now(),
     expired = () => !quick && now() - began >= 82_000,
     timer = cardTimer(engine as unknown as TimerEngine, expired),
     rows: Row[] = [],
     has = () => !!scene.getMeshByName("fog-stream")?.isEnabled();
+  // The game persists each patch. Leave saved preferences intact even if
+  // the tab closes in the middle of a run.
+  function setQuality(patch: Partial<RenderQuality>) {
+    try {
+      world.setRenderQuality(patch);
+    } finally {
+      if (saved === null) localStorage.removeItem(RENDER_QUALITY_STORAGE_KEY);
+      else localStorage.setItem(RENDER_QUALITY_STORAGE_KEY, saved);
+    }
+  }
   let hidden = document.hidden,
     timedOut = false;
   const hide = () => {
@@ -162,19 +182,59 @@ async function measure() {
     await breathe();
   }
   async function sample(place: Place): Promise<Sample> {
-    let script = 0;
-    const from = now(),
-      times = await timer!(() => {
-        const start = now();
-        picture(place);
-        script += now() - start;
-      }, FRAMES);
-    return {
-      cardMs: frameCost(times, FRAMES),
-      scriptMs: script / FRAMES,
-      readbackMs: now() - from - script,
-      fog: areas.now?.ambience.fog.density,
+    // The frame loop is synchronous. Measure around the real scene call,
+    // outside the timer's query allocation, readback and event-loop waits.
+    const render = scene.render,
+      candidates = scene.getActiveMeshCandidates;
+    let before = 0,
+      inside = 0,
+      after = 0,
+      evaluated = 0,
+      active = 0,
+      start = 0,
+      submitted: number | undefined;
+    scene.render = function (...args) {
+      if (submitted !== undefined)
+        throw Error("Multiple scenes in a measured frame");
+      const entering = now();
+      before += entering - start;
+      render.apply(this, args);
+      submitted = now();
+      inside += submitted - entering;
     };
+    scene.getActiveMeshCandidates = function () {
+      const list = candidates.call(this);
+      evaluated += list.length;
+      return list;
+    };
+    try {
+      const from = now(),
+        times = await timer!(() => {
+          submitted = undefined;
+          start = now();
+          picture(place);
+          const end = now();
+          if (submitted === undefined)
+            throw Error("Measured frame did not render");
+          after += end - submitted;
+          active += scene.getActiveMeshes().length;
+        }, FRAMES);
+      const script = before + inside + after;
+      return {
+        cardMs: frameCost(times, FRAMES),
+        scriptMs: script / FRAMES,
+        beforeSceneMs: before / FRAMES,
+        sceneMs: inside / FRAMES,
+        afterSceneMs: after / FRAMES,
+        evaluated: evaluated / FRAMES,
+        active: active / FRAMES,
+        readbackMs: now() - from - script,
+        fog: areas.now?.ambience.fog.density,
+      };
+    } finally {
+      scene.render = render;
+      scene.getActiveMeshCandidates = candidates;
+    }
   }
   // Lightning must not fall into only one half of a pair.
   const style = asked.get("style") === "smoke" ? "smoke" : "streaks";
@@ -185,7 +245,7 @@ async function measure() {
   try {
     el("head").textContent =
       "Warming up the ship and fog. Keep this window in front.";
-    world.setRenderQuality({ fogMotion: "full", renderScale: 1 });
+    setQuality({ fogMotion: "full", renderScale: 1 });
     areas.change = calm;
     const thick = PLACES[0]!;
     await run(thick, quick ? 8 : 64, 100);
@@ -198,7 +258,7 @@ async function measure() {
     if (timer)
       outer: for (const setting of SETTINGS) {
         if (expired()) break;
-        world.setRenderQuality({ renderScale: setting.renderScale });
+        setQuality({ renderScale: setting.renderScale });
         for (const place of PLACES) {
           // Only one field transition per location. Discard the entire glide.
           areas.change = calm;
@@ -217,7 +277,7 @@ async function measure() {
               `${setting.name}, ${place.name} fog · round ${round + 1} of ${ROUNDS}. Keep this window in front.`;
             for (const moving of [false, true]) {
               if (expired()) break outer;
-              world.setRenderQuality({ fogMotion: moving ? "full" : "off" });
+              setQuality({ fogMotion: moving ? "full" : "off" });
               // Same approach and turn for A and B. Let the wake fade in for
               // more than 1.6 simulated seconds, then settle at normal speed.
               phase = -2;
@@ -244,7 +304,7 @@ async function measure() {
     timedOut = expired();
   } finally {
     document.removeEventListener("visibilitychange", hide);
-    world.setRenderQuality(kept);
+    setQuality(kept);
     areas.change = undefined;
   }
   const first = rows[0],
@@ -284,6 +344,13 @@ async function measure() {
           : `Moving fog costs ${ms(most.by)} ms, give or take ${ms(most.spread)}.`;
   el("small").textContent =
     `Goal ≤ 0.60 ms. Median of paired differences ± median absolute deviation. ${report.backend}, ${first?.points ?? size} at high, ${gl?.renderer ?? ""}, ${report.seconds} s. ${timedOut ? "Time limit reached. Only completed samples are shown." : ""}`;
+  if (first?.moving.length) {
+    const samples = first.moving,
+      part = (key: keyof Sample) => ms(median(samples.map((s) => s[key]!)));
+    const p = document.createElement("p");
+    p.textContent = `Submitting a moving frame took ${part("scriptMs")} ms. Median time before the scene was ${part("beforeSceneMs")} ms, drawing it ${part("sceneMs")} ms and finishing the frame ${part("afterSceneMs")} ms. This includes any driver stalls. The wait for results is separate.`;
+    el("small").append(p);
+  }
   el("other").textContent =
     report.backend === "webgl" ? "Measure with WebGPU" : "Measure with WebGL2";
   el("buttons").hidden = false;
@@ -318,6 +385,10 @@ async function main() {
     key = "sidereal.render-backend.v1",
     previous = localStorage.getItem(key);
   localStorage.setItem(key, backend);
+  // Compare scales with all other features held fixed. A saved frame
+  // limit would otherwise drop synchronous frames in a timing batch.
+  asked.set("quality", "high");
+  asked.set("frameLimit", "0");
   asked.set("w", String(width));
   asked.set("h", String(height));
   history.replaceState(null, "", `?${asked}`);
