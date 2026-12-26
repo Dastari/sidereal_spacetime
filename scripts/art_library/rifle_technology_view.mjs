@@ -70,20 +70,26 @@ const gun = async (s, id, t, lod = "lod0") => {
     throw Error("no vent " + id + " " + t);
   return a;
 };
-export async function icons() {
+// Model centre, width and working ends in the Blender authoring grid.
+const views = {
+  rifle: ["Ballistic rifle", 9, 4.38, 37.76, 15, 5, 1.76],
+  "beam-rifle": ["Laser rifle", 9, 4.38, 37.76, 15, 5, 8.9],
+  shotgun: ["Shotgun", 7.7, 3.7, 36, 15.8, 4, 7.2],
+  pistol: ["Pistol", 3.9, 2.4, 31, 6.5, 0.6, 1.6],
+};
+export async function icons(pair) {
   const s = studio(780, 440),
     out = {};
   const board = make(2400, 1160),
     c = board.getContext("2d");
   c.fillStyle = "#131e2d";
   c.fillRect(0, 0, 2400, 1160);
-  for (const [row, id] of ["rifle", "beam-rifle"].entries()) {
+  for (const [row, id] of pair.entries()) {
     const y = row * 580;
     c.fillStyle = row ? "#58deee" : "#ff9b4e";
     c.font = "bold 28px DejaVu Sans";
     c.fillText(
-      (row ? "Laser" : "Ballistic") +
-        " rifle     /     Game models     •     Near and far",
+      views[id][0] + "     /     Game models     •     Near and far",
       28,
       y + 47,
     );
@@ -94,7 +100,8 @@ export async function icons() {
       c.fillText("T" + t, x + 26, y + 90);
       for (const lod of ["lod0", "lod1"]) {
         const a = await gun(s, id, t, lod);
-        s.pose([1, 0.16, -0.1], new V(0, 0.137, -0.282), 1.18);
+        const [, centre, height, span] = views[id];
+        s.pose([1, 0.16, -0.1], new V(0, height / 32, -centre / 32), span / 32);
         await s.scene.whenReadyAsync();
         s.scene.render();
         s.scene.render();
@@ -127,7 +134,7 @@ function damaged(s, a, t, laser) {
   }
   const jacket = cover?.parent;
   if (!jacket) return;
-  const y = 12.6 + (t === 4 ? 3 : 0.2);
+  const y = -32 * cover.position.z + 0.35;
   const wire = (x, u, z, w, l, h, theta, c) => {
     const m = CreateBox(
       "torn cable",
@@ -135,7 +142,7 @@ function damaged(s, a, t, laser) {
       s.scene,
     );
     m.parent = jacket;
-    m.position.set(x / 32, z / 32, -u / 32);
+    m.position.set(x / 32, (z - 8.22 + baseHeight) / 32, -u / 32);
     m.rotation.x = theta;
     const mat = new StandardMaterial("cable sheath", s.scene);
     mat.diffuseColor = Color3.FromHexString(c).toLinearSpace();
@@ -143,6 +150,7 @@ function damaged(s, a, t, laser) {
     m.material = mat;
   };
   const side = 2.09;
+  const baseHeight = 32 * cover.position.y;
   wire(side, y, 8.22, 0.3, 0.31, 3.1, 0.18, "#312127");
   wire(side, y + 0.93, 6.1, 0.29, 0.31, 1.94, 0.84, "#382421");
   wire(side, y + 1.86, 5.24, 0.19, 0.22, 0.82, 0.56, "#d57832");
@@ -163,7 +171,7 @@ function damaged(s, a, t, laser) {
     m.setVerticesData("color", out, false, stride);
   }
 }
-export async function inspection() {
+export async function inspection(pair) {
   const s = studio(780, 440),
     board = make(2240, 1060),
     c = board.getContext("2d");
@@ -172,34 +180,45 @@ export async function inspection() {
   c.fillStyle = "#fff";
   c.font = "bold 28px DejaVu Sans";
   c.fillText(
-    "Rifle equipment     /     Heat and ammunition cues     •     Damage is an unused study pose",
+    "Handheld equipment     /     Heat and ammunition cues     •     Damage is an unused study pose",
     26,
     47,
   );
-  for (const [i, id] of ["rifle", "beam-rifle"].entries()) {
+  for (const [i, id] of pair.entries()) {
     for (let t = 2; t <= 5; t++) {
       const x = (t - 2) * 560,
         y = 69 + i * 493;
       c.fillStyle = i ? "#58deee" : "#ff9b4e";
-      c.fillText((i ? "Laser" : "Ballistic") + "   T" + t, x + 24, y + 23);
+      c.fillText(views[id][0] + "   T" + t, x + 24, y + 23);
       for (const [j, title] of ["Hot", "Spent", "Damaged"].entries()) {
         const a = await gun(s, id, t);
         const lamp = createLampLight(s.scene, crewStudyItem({ id }).lights);
         lamp.bind(a.root);
         if (j === 0) for (let n = 0; n < 22; n++) lamp.play("fire");
-        if (j === 1) lamp.setEmpty(true);
+        if (j === 1) {
+          lamp.setEmpty(true);
+          // Show the existing reload opening for feeds concealed in the grip or pump.
+          if (id === "shotgun" || id === "pistol") {
+            const clip = a.partClip("reload");
+            if (clip) {
+              clip.start(false, 0);
+              clip.pause();
+              clip.goToFrame(clip.from + (clip.to - clip.from) * 0.37);
+            }
+          }
+        }
         if (j === 2) {
           lamp.dispose();
-          damaged(s, a, t, i === 1);
+          damaged(s, a, t, id === "beam-rifle");
         }
         s.pose(
           [1, 0.08, -0.09],
           new V(
             0,
-            j === 1 ? (i ? 0.278 : 0.055) : 0.26,
-            j === 1 ? -0.156 : -0.47,
+            j === 1 ? views[id][6] / 32 : 0.26,
+            -(j === 1 ? views[id][5] : views[id][4]) / 32,
           ),
-          j === 1 ? 0.96 : 0.86,
+          j === 1 && id === "pistol" ? 1.55 : j === 1 ? 0.96 : 0.86,
         );
         await s.scene.whenReadyAsync();
         s.scene.render();

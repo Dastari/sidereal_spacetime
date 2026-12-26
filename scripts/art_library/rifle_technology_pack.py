@@ -210,7 +210,11 @@ def separate(g, geometry, level, laser, far):
         glass.update(name="cradle", alphaMode="BLEND")
         glass["pbrMetallicRoughness"]["baseColorFactor"] = [0.12, 0.7, 0.86, 0.21]
         g["materials"].append(glass)
-    for part, parent in [("vent", "body"), ("rounds", "part.mag")]:
+    return attach(g, groups, "body")
+
+
+def attach(g, groups, vent_parent):
+    for part, parent in [("vent", vent_parent), ("rounds", "part.mag")]:
         if not any(n == part for n, _ in groups):
             continue
         holder = next(
@@ -262,6 +266,10 @@ def pack(name, lod, models, directory):
         separate(g, faces(g, b), i, name == "beam_rifle", bool(lod))
         for i, (g, b) in enumerate(parsed, first)
     ]
+    pack_groups(name, lod, directory, first, parsed, fitted)
+
+
+def pack_groups(name, lod, directory, first, parsed, fitted):
     common = {
         key: set(rows).intersection(*(table.get(key, []) for table in fitted[1:]))
         for key, rows in fitted[0].items()

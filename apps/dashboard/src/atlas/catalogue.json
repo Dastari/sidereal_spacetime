@@ -76686,6 +76686,46 @@
     "materials": []
   },
   {
+    "id": "crew/first-guns-r001/items/tech/pistol.t2",
+    "name": "Pistol, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/pistol.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/pistol.t2.webp",
+    "triangles": 1086,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/pistol.t3",
+    "name": "Pistol, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/pistol.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/pistol.t3.webp",
+    "triangles": 1170,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/pistol.t4",
+    "name": "Pistol, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/pistol.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/pistol.t4.webp",
+    "triangles": 1250,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/pistol.t5",
+    "name": "Pistol, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/pistol.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/pistol.t5.webp",
+    "triangles": 1382,
+    "materials": []
+  },
+  {
     "id": "crew/first-guns-r001/items/tech/rifle.t2",
     "name": "Ballistic rifle, technology 2",
     "group": "Equipment",
@@ -76723,6 +76763,46 @@
     "path": "/assets/crew/first-guns-r001/items/tech/rifle.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/rifle.t5.webp",
     "triangles": 2512,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/shotgun.t2",
+    "name": "Shotgun, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/shotgun.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/shotgun.t2.webp",
+    "triangles": 1998,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/shotgun.t3",
+    "name": "Shotgun, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/shotgun.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/shotgun.t3.webp",
+    "triangles": 2110,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/shotgun.t4",
+    "name": "Shotgun, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/shotgun.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/shotgun.t4.webp",
+    "triangles": 1998,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/shotgun.t5",
+    "name": "Shotgun, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/shotgun.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/shotgun.t5.webp",
+    "triangles": 2254,
     "materials": []
   }
 ]

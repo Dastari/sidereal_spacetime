@@ -4,6 +4,9 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { cdp, launchChrome, repo } from "../prefab-render-harness/cdp.mjs";
 // Run after rifle_technology_pack.py. This isolated renderer opens every level locally.
 const wd = resolve(process.argv[2]);
+const ids = process.argv.slice(3);
+if (ids.length && ids.length !== 2) throw Error("Expected two model ids");
+const pair = JSON.stringify(ids.length ? ids : ["rifle", "beam-rifle"]);
 const src = (
   await build({
     entryPoints: [join(import.meta.dirname, "rifle_technology_view.mjs")],
@@ -89,14 +92,14 @@ try {
   };
   await go(src + "\n; true");
   mkdirSync(join(root, "first-guns-r001/icons/tech"), { recursive: true });
-  const pics = await go("Bench.icons()");
+  const pics = await go(`Bench.icons(${pair})`);
   for (const [file, value] of Object.entries(pics)) {
     const path = file.endsWith(".webp")
       ? join(root, "first-guns-r001/icons/tech", file)
       : join(wd, file);
     writeFileSync(path, Buffer.from(value.split(",")[1], "base64"));
   }
-  const poses = await go("Bench.inspection()");
+  const poses = await go(`Bench.inspection(${pair})`);
   writeFileSync(
     join(wd, "inspection.png"),
     Buffer.from(poses.split(",")[1], "base64"),

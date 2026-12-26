@@ -1,7 +1,7 @@
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import type { CrewItemDefinition } from "@sidereal/content/crew-items";
-import { rifleTechnology } from "@sidereal/content/crew-study";
+import { handTechnology } from "@sidereal/content/crew-study";
 import { readGunLook } from "@sidereal/content/gun-looks";
 import { ENERGY_COLOR, SHOCK_COLOR } from "@sidereal/content/weapon-feel";
 
@@ -51,11 +51,11 @@ export function handheldPalette(
 ) {
   const style = handheldStyle(item);
   // The stun gun's model brings its own colours; its style only lights the effects.
-  // A selected rifle finish supplies its own enamel and metal colours.
+  // A selected weapon finish supplies its own enamel and metal colours.
   if (
     style &&
     authored &&
-    rifleTechnology(item.id, item.look) &&
+    handTechnology(item.id, item.look) &&
     readGunLook(item.look).skin
   )
     return authored;

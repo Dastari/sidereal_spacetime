@@ -3,23 +3,23 @@ import { gunzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { expect, it, vi } from "vitest";
-import { crewModelUrls, crewStudyItem, rifleTechnology } from "./crew-study";
+import { crewModelUrls, crewStudyItem, handTechnology } from "./crew-study";
 import { gunLookKey, readGunLook, withLook } from "./gun-looks";
 import { itemModel } from "./item-models";
 import first from "./first-guns.catalog.json";
 
 vi.mock("./technology-open", () => ({ OPEN_TECHNOLOGY: 5 }));
 
-it("leaves the original look keys alone and gates just the two rifle fits", () => {
+it("leaves the original look keys alone and gates just the supported weapon fits", () => {
   const look = { mark: 3, skin: "riftjack", silenced: true };
   expect(gunLookKey({ ...look, technology: 1 })).toBe("3.riftjack.quiet");
   expect(readGunLook("3.riftjack.quiet")).toEqual(look);
   const key = gunLookKey({ ...look, technology: 4 });
   expect(readGunLook(key)).toEqual({ ...look, technology: 4 });
-  expect(rifleTechnology("rifle", key, 3)).toBeUndefined();
-  expect(rifleTechnology("rifle", key, 4)).toBe(4);
-  expect(rifleTechnology("beam-rifle", "3...t6")).toBeUndefined();
-  expect(rifleTechnology("pistol", key)).toBeUndefined();
+  expect(handTechnology("rifle", key, 3)).toBeUndefined();
+  expect(handTechnology("rifle", key, 4)).toBe(4);
+  expect(handTechnology("beam-rifle", "3...t6")).toBeUndefined();
+  expect(handTechnology("smg", key)).toBeUndefined();
   expect(crewStudyItem({ id: "rifle" })?.files).toEqual(
     first.items["item.rifle"].files,
   );
@@ -49,7 +49,7 @@ type Model = {
   buffers: { uri?: string; byteLength: number }[];
 };
 const assets = new Map<string, Buffer>();
-for (const gun of ["rifle", "beam-rifle"]) {
+for (const gun of ["rifle", "beam-rifle", "shotgun", "pistol"]) {
   const archive = readFileSync(
     "assets/source/crew/technology/" + gun + ".kit.gz",
   );
@@ -134,24 +134,27 @@ function model(url: string) {
     common: g.buffers[1]?.uri,
   };
 }
-it.each(["rifle", "beam-rifle"])(
+it.each(["rifle", "beam-rifle", "shotgun", "pistol"])(
   "keeps %s rig, actions, shared buffers, triangle limits and inventory pictures",
   (id) => {
     const original = itemModel({ id, crewItemId: id })!;
     const published = new Set(crewModelUrls());
     for (const lod of ["near", "far"] as const) {
       const base = model(original[lod]);
-      if (id === "rifle" && lod === "far") {
+      if (["rifle", "pistol", "shotgun"].includes(id) && lod === "far") {
         const live = model(
           "/assets/crew/" +
             first.revision +
             "/" +
-            first.items["item.rifle"].files.lod1.file,
+            first.items[("item." + id) as keyof typeof first.items].files.lod1
+              .file,
         );
         expect(base.count).toBe(live.count);
         expect(base.sockets).toEqual(live.sockets);
         expect(base.clips).toEqual(live.clips);
-        expect(base.accentTriangles).toBeGreaterThanOrEqual(20);
+        expect(base.accentTriangles).toBeGreaterThanOrEqual(
+          id === "rifle" ? 20 : 10,
+        );
       }
       const buffers = new Set<string | undefined>();
       for (const technology of [2, 3, 4, 5] as const) {
@@ -172,6 +175,8 @@ it.each(["rifle", "beam-rifle"])(
         expect(current.clips).toEqual(base.clips);
         expect(current.count).toBeLessThanOrEqual(base.count);
         expect(current.names).toContain("vent");
+        if (id === "pistol" || id === "shotgun")
+          expect(current.accentTriangles).toBeGreaterThanOrEqual(10);
         if (id === "rifle" && lod === "far")
           expect(current.accentTriangles).toBeGreaterThanOrEqual(20);
         if (lod === "near" && id === "rifle" && technology === 5)
