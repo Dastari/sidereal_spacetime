@@ -88,7 +88,11 @@ import {
   stationPowerAnswers,
   type StationSectionState,
 } from "@sidereal/sim/station-sections";
-import { hostedStation, stationToWing } from "@sidereal/sim/station-structure";
+import {
+  hostedStation,
+  stationToWing,
+  wingToStation,
+} from "@sidereal/sim/station-structure";
 import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
 import { pictureOfExterior } from "./ship-picture";
@@ -319,8 +323,7 @@ interface ShopHost {
 function frontOf(
   connection: DbConnection,
   shop: StationShop,
-  host?: Pick<ShopHost, "talk" | "service">,
-  send?: ReturnType<typeof createOrders>["send"],
+  host?: Pick<ShopHost, "talk">,
 ): Omit<ShopFront, "pending" | "notice"> & {
   row?: { stationId: string; open: boolean; testCredits: boolean };
 } {
@@ -328,8 +331,7 @@ function frontOf(
   const row = [...db.visibleStationShops.iter()].find(
     (r) => r.shopId === shop.id,
   );
-  const actor = activeCharacter(db),
-    service = host?.service?.(shop.id);
+  const actor = activeCharacter(db);
   return {
     row,
     name: shop.name,
@@ -346,10 +348,6 @@ function frontOf(
       (row ? shutText(connection, row, shop) : "Too far from the counter"),
     connected: connection.isActive && !!actor?.connected,
     talk: host?.talk?.(),
-    service: service && {
-      ...service,
-      run: () => void send?.("", service.run),
-    },
   };
 }
 /** One order at a time, and what came of the last one. */
@@ -429,7 +427,7 @@ function openFreight(
   const waiting = (stationId?: string) =>
     [...db.ownStationFreight.iter()].filter((g) => g.stationId === stationId);
   const read = (): FreightView => {
-    const { row, ...front } = frontOf(connection, shop, host, orders.send);
+    const { row, ...front } = frontOf(connection, shop, host);
     const shipId = dockedAt(row?.stationId);
     return {
       ...front,
@@ -593,6 +591,44 @@ export function openStationShopService(
   };
   const orders = createOrders(connection, host);
   const order = orders.send;
+  // The shop row can leave the view while its window is still open. Remember
+  // which station to use when giving directions back to the counter.
+  const service = host.service?.(shop.id);
+  const stationId = service && frontOf(connection, shop).row?.stationId;
+  const directions = () => {
+    const spot = host.spot?.(),
+      here = [...connection.db.visibleStations.iter()].find(
+        (s) => s.stationId === stationId,
+      ),
+      station = here && hostedStation(here),
+      layout = station && shopLayout(station, shop!),
+      wing = station?.plan.wings.find((w) => w.id === layout?.wing);
+    if (!spot || !layout || !wing || spot.deck !== layout.deck) return;
+    let nearest = Infinity,
+      way = "";
+    for (const desk of layout.desks) {
+      if (desk.service !== "shop") continue;
+      const [x, y] = wingToStation(wing, desk.at),
+        dx = x - spot.x,
+        dy = y - spot.y,
+        distance = Math.hypot(dx, dy);
+      if (distance >= nearest) continue;
+      nearest = distance;
+      const turn = Math.round((Math.atan2(dx, dy) * 4) / Math.PI);
+      way = [
+        "north",
+        "north-east",
+        "east",
+        "south-east",
+        "south",
+        "south-west",
+        "west",
+        "north-west",
+      ][(turn + 8) % 8]!;
+    }
+    if (way && nearest >= 1)
+      return `Go to the counter, ${Math.round(nearest)} m ${way}.`;
+  };
 
   /** The player's ships at this station, the newest last. */
   const moored = (stationId?: string) =>
@@ -649,7 +685,7 @@ export function openStationShopService(
 
   function read(): ShopView {
     const { db } = connection;
-    const { row, ...front } = frontOf(connection, shop!, host, orders.send);
+    const { row, ...front } = frontOf(connection, shop!, host);
     const left = shelvesOf(connection, shop!, (host.now ?? Date.now)());
     const progress = [...db.ownProgress.iter()][0];
     const hullPlans = shopId === SHIP_BUILD_SHOP_ID ? plansOf() : undefined;
@@ -761,9 +797,19 @@ export function openStationShopService(
         ];
       },
     );
+    const { pending, notice } = orders.state();
+    const way =
+      service &&
+      notice?.text.includes("Go to the counter first") &&
+      directions();
     return {
       ...front,
-      ...orders.state(),
+      pending,
+      notice: way ? { text: way, tone: "danger" } : notice,
+      service: service && {
+        ...service,
+        run: () => void order("", service.run),
+      },
       buysOre: shop!.wants?.includes("iron-ore"),
       goods: [
         ...offers.map(({ offer, definition }) => ({
