@@ -182,7 +182,7 @@ export function skillNote(
       case "numb-lands":
         return `${target} damage still lands. Heal it if you can`;
       case "last-stand":
-        return `Last Stand: ${ABILITY_RULES.lastStandHealth} health left. You cannot shoot for ${ABILITY_RULES.lastStandMs / 1000} s`;
+        return `Last Stand: ${ABILITY_RULES.lastStandHealth} health left. No hit harms you for ${ABILITY_RULES.lastStandSafeMs / 1000} s, no shooting for ${ABILITY_RULES.lastStandMs / 1000} s`;
       case "treat":
         return `Treating ${names(personOf, "them")}. Stay close`;
       case "shared-air":

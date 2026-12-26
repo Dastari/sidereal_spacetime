@@ -41,6 +41,18 @@ test("a pile is pulled in from afar and opened from near by, on the one key ther
   expect(key(1005)).toBe("Open");
 });
 
+test("a wreck and a body near by offer their window and everything at once", () => {
+  const near = { ...pile(1005), kind: "ship_wreck" };
+  const offers = (tips: ReturnType<typeof salvageTips>) =>
+    tips[0]!.offers.map(({ label, run }) => [label, run.kind]);
+  const both = [
+    ["Open", "container"],
+    ["Take all", "take-all"],
+  ];
+  expect(offers(salvageTips({ ship, body, piles: [near] }))).toEqual(both);
+  expect(offers(deckSalvageTips({ at: body, piles: [near] }))).toEqual(both);
+});
+
 /** A server that holds a wreck with two medkits beside a suit with a pack. */
 function world(at: number) {
   const calls: [string, Record<string, unknown>][] = [],
