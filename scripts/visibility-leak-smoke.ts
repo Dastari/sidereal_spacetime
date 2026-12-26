@@ -122,6 +122,7 @@ const PRIVATE_TABLES = [
   "ship_lamp_aim",
   "ship_lamp_wish",
   "ship_cover",
+  "ship_screen",
   "character_struck",
   "ship_charge",
   "ship_running_order",

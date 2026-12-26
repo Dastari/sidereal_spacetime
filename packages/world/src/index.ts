@@ -301,6 +301,8 @@ import {
 import * as evaDocking from "./eva-docking";
 import * as runningDark from "./ship-running-dark";
 import * as shipLampRules from "./ship-lamps";
+import * as shipScreenRules from "./ship-screens";
+import { ownShipScreensProjection, shipScreen } from "./ship-screen-tables";
 import {
   shipLampAim,
   shipLamps,
@@ -1217,6 +1219,7 @@ const db = schema(
     shipLampAim,
     shipLampWish,
     shipCover,
+    shipScreen,
     shipCharge,
     shipRunningOrder,
     pilotLayoutReceipt,
@@ -4187,6 +4190,25 @@ export const visibleShipLampAims = db.view(
   { name: "visible_ship_lamp_aims", public: true },
   t.array(visibleShipLampAimsProjection),
   auth.gameView(shipLampRules.visibleShipLampAims),
+);
+/** Screens in the own ship and the cameras on them (#1761). */
+export const ownShipScreens = db.view(
+  { name: "own_ship_screens", public: true },
+  t.array(ownShipScreensProjection),
+  auth.gameView(shipScreenRules.ownShipScreens),
+);
+export const chooseShipScreen = db.reducer(
+  { shipId: t.string(), screenId: t.string(), cameraId: t.string() },
+  auth.gameAction(alive(shipScreenRules.chooseShipScreen), true),
+);
+export const wireShipScreen = db.reducer(
+  {
+    shipId: t.string(),
+    screenId: t.string(),
+    cameraId: t.string(),
+    wired: t.bool(),
+  },
+  auth.gameAction(alive(shipScreenRules.wireShipScreen), true),
 );
 /** Fit a carried cover to the own ship, or take it off (`content/ship-covers.ts`). */
 export const fitShipCover = db.reducer(
