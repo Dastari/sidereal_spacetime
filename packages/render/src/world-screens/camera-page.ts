@@ -34,9 +34,12 @@ const TONE = {
 export const LEAST_LETTER_PX = 14;
 /** Height of a capital letter in the height of its line. */
 const CAPITAL = 0.7;
-/** Letters as large as they can be under or over a picture, metres. */
-export const letterM = (pictureM: number) =>
-  Math.min(0.3, Math.max(0.06, pictureM * 0.2));
+/** Letters as large as they can be under or over a picture, metres. On an upright
+ * glass the width decides. */
+export const letterM = (highM: number, wideM = Infinity) =>
+  Math.min(0.3, Math.max(0.06, Math.min(highM * 0.2, wideM * 0.15)));
+/** On a glass that is not wider than this the time has a line of its own. */
+const TWO_LINES = 1.3;
 /** With a little play, so that a word does not come and go at one distance. */
 export const readable = (letter: number, pxPerM: number, now = false) =>
   letter * CAPITAL * pxPerM >= LEAST_LETTER_PX * (now ? 0.92 : 1);
@@ -50,6 +53,18 @@ export function clockOf(nowMs: number) {
 
 const font = (px: number) =>
   `700 ${Math.round(px)}px Rajdhani, "Arial Narrow", sans-serif`;
+/** Smaller letters for a word that is too long: letters are never pressed together. */
+function write(
+  g: CanvasRenderingContext2D,
+  text: string,
+  [x, y, wide]: readonly [x: number, y: number, wide: number],
+  px: number,
+) {
+  g.font = font(px);
+  const long = g.measureText(text).width;
+  if (long > wide) g.font = font((px * wide) / long);
+  g.fillText(text, x, y);
+}
 
 export function createCameraPage(
   feeds: () => readonly CameraPageFeed[],
@@ -64,7 +79,10 @@ export function createCameraPage(
       const all = feeds(),
         metre = width / screen.widthM,
         main = all.find((f) => f.main),
-        letter = letterM((main?.h ?? 0) * screen.heightM);
+        letter = letterM(
+          (main?.h ?? 0) * screen.heightM,
+          (main?.w ?? 0) * screen.widthM,
+        );
       words = readable(letter, pxPerM(), words);
       const time = words && main?.state === "live" ? clockOf(nowMs) : "",
         key = JSON.stringify([width, height, words, time, all]);
@@ -89,8 +107,12 @@ export function createCameraPage(
           g.textBaseline = "middle";
           g.textAlign = "center";
           g.fillStyle = TONE.off;
-          g.font = font(letter * 1.25 * metre);
-          g.fillText(WORDS[f.state], x + w / 2, y + h / 2, w * 0.9);
+          write(
+            g,
+            WORDS[f.state],
+            [x + w / 2, y + h / 2, w * 0.9],
+            letter * 1.25 * metre,
+          );
         } else if (off) {
           // A crossed ring: the same without a word.
           const r = Math.min(w, h) * 0.2;
@@ -110,7 +132,8 @@ export function createCameraPage(
           under = (main.y + main.h) * height,
           // Below the picture when there is room, or else over its lower edge.
           below = height - under >= px * 0.8,
-          high = below ? height - under : px * 1.1,
+          two = !!time && w < main.h * height * TWO_LINES,
+          high = below ? height - under : px * (two ? 2.1 : 1.1),
           top = below ? under : under - high,
           dot = Math.max(px * 0.26, 0.03 * metre),
           live = main.state === "live";
@@ -124,7 +147,9 @@ export function createCameraPage(
           g.beginPath();
           g.arc(
             words ? x + dot * 1.8 : x + dot * 2,
-            words ? top + high / 2 : main.y * height + dot * 2,
+            words
+              ? top + (two ? high * 0.27 : high / 2)
+              : main.y * height + dot * 2,
             dot,
             0,
             7,
@@ -133,20 +158,21 @@ export function createCameraPage(
         }
         if (words) {
           const from = x + dot * (live ? 3.6 : 1.4),
-            line = top + high * 0.54,
+            line = top + high * (two ? 0.29 : 0.54),
             to = x + w - dot;
           g.textBaseline = "middle";
-          g.font = font(px);
-          g.textAlign = "right";
+          g.textAlign = two ? "left" : "right";
           g.fillStyle = TONE.time;
-          if (time) g.fillText(time, to, line);
+          if (time && two)
+            write(g, time, [from, top + high * 0.75, to - from], px);
+          else if (time) write(g, time, [to, line, px * 2.4], px);
           g.textAlign = "left";
           g.fillStyle = TONE.text;
-          g.fillText(
+          write(
+            g,
             main.name.toUpperCase(),
-            from,
-            line,
-            to - from - (time ? px * 2.5 : 0),
+            [from, line, to - from - (time && !two ? px * 2.5 : 0)],
+            px,
           );
         }
       }

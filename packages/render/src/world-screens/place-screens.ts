@@ -24,7 +24,7 @@ import { createCameraPage, type CameraPageFeed } from "./camera-page";
 import type { ScreenDrawing } from "./drawing";
 import {
   createCameraFeeds,
-  FEED_PX,
+  feedPixels,
   type FeedPose,
   type FeedWorld,
   type WantedFeed,
@@ -85,7 +85,11 @@ const WALL_M = 0.17;
 
 /** Lines of the tube: two rows of the picture each. */
 const rowsOf = (screen: StationScreen, slot: number) =>
-  FEED_PX[screen.slots[slot]!.main ? "main" : "small"].height / 2;
+  feedPixels(screen.slots[slot]!.main ? "main" : "small", shapeOf(screen, slot))
+    .height / 2;
+/** Width over height of the glass that shows one camera. */
+const shapeOf = ({ slots, widthM, heightM }: StationScreen, slot: number) =>
+  (slots[slot]!.w * widthM) / (slots[slot]!.h * heightM);
 
 interface Shown {
   screen: StationScreen;
@@ -280,7 +284,7 @@ export function attachScreens(
           }
           slot.state = !row
             ? "no-access"
-            : row.state === "live" && !feeds.picture(camera)
+            : row.state === "live" && !feeds.picture(camera, shapeOf(screen, i))
               ? "connecting"
               : row.state;
         }
@@ -312,14 +316,15 @@ export function attachScreens(
           changed = true;
         }
         for (const [i, slot] of own.slots.entries()) {
-          const px = own.pxPerM * screen.heightM * screen.slots[i]!.h;
+          const px = own.pxPerM * screen.heightM * screen.slots[i]!.h,
+            shape = shapeOf(screen, i);
           slot.close =
             !!screen.slots[i]!.main &&
             (f.inUse === screen.id ||
               px > (slot.close ? CLOSE_PX.until : CLOSE_PX.from));
           if (slot.state === "connecting" || (slot.state === "live" && large))
             wanted.push({
-              id: slot.camera,
+              ...{ id: slot.camera, shape },
               main: !!screen.slots[i]!.main,
               close: slot.close,
             });
@@ -330,10 +335,11 @@ export function attachScreens(
             comingCamera(screen.slots[i]!, f.nowMs, AHEAD_MS);
           if (next)
             wanted.push({
-              ...{ id: next, main: !!screen.slots[i]!.main, close: slot.close },
+              ...{ id: next, shape, main: !!screen.slots[i]!.main },
+              close: slot.close,
             });
           slot.glass.sharp(f.inUse === screen.id);
-          slot.glass.update(feeds.picture(slot.camera), slot.state, {
+          slot.glass.update(feeds.picture(slot.camera, shape), slot.state, {
             dt: f.dt,
             brightness: own.world.brightness,
           });

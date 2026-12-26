@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { Camera } from "@babylonjs/core/Cameras/camera";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import {
@@ -9,6 +10,7 @@ import {
   FEED_EVERY_MS,
   FEED_GAP_MS,
   feedAim,
+  feedPixels,
   nextFeed,
 } from "./feeds";
 
@@ -73,23 +75,64 @@ test("a picture stays on the glass while its camera changes to another size", ()
       withRoom: (_, draw) => (draw([]), true),
     }),
     both = [
-      { id: "cam", main: false },
-      { id: "cam", main: true },
+      { id: "cam", shape: 16 / 9, main: false },
+      { id: "cam", shape: 16 / 9, main: true },
     ];
-  expect(feeds.picture("cam")).toBeUndefined();
+  expect(feeds.picture("cam", 16 / 9)).toBeUndefined();
   feeds.frame(both, 1000);
-  const first = feeds.picture("cam")!;
+  const first = feeds.picture("cam", 16 / 9)!;
   expect(first.getSize().width).toBe(384);
   // On a small and a large glass at once: one camera, and it stays as it is.
   for (let now = 1300; now < 3000; now += 300) feeds.frame(both, now);
-  expect(feeds.picture("cam")).toBe(first);
+  expect(feeds.picture("cam", 16 / 9)).toBe(first);
   // Somebody uses the large one: the old picture until the sharp one is there.
-  feeds.frame([{ id: "cam", main: true, close: true }], 3010);
-  const seen = feeds.picture("cam")!;
-  feeds.frame([{ id: "cam", main: true, close: true }], 3400);
+  feeds.frame([{ id: "cam", shape: 16 / 9, main: true, close: true }], 3010);
+  const seen = feeds.picture("cam", 16 / 9)!;
+  feeds.frame([{ id: "cam", shape: 16 / 9, main: true, close: true }], 3400);
   expect(seen.getSize().width).toBeGreaterThanOrEqual(384);
-  expect(feeds.picture("cam")!.getSize().width).toBe(768);
+  expect(feeds.picture("cam", 16 / 9)!.getSize().width).toBe(768);
   expect(feeds.stats().feeds).toBe(1);
   feeds.dispose();
   engine.dispose();
 });
+
+test.each([16 / 9, 4 / 3, 1, 0.5, 2.2, 5])(
+  "a ball in the room is round on a glass of shape %f",
+  (shape) => {
+    const engine = new NullEngine(),
+      scene = new Scene(engine),
+      place = new TransformNode("place", scene);
+    scene.activeCamera = new FreeCamera("player", Vector3.Zero(), scene);
+    const feeds = createCameraFeeds(scene, place, {
+      pose: () => ({ room: "hall", x: 0, y: 0, z: 2.6, yaw: 0 }),
+      withRoom: (_, draw) => (draw([]), true),
+    });
+    // As large as the glass is and no matter which pixels it has.
+    const glass = { widthM: shape, heightM: 1 };
+    feeds.frame([{ id: "cam", shape, main: true }], 1000);
+    const picture = feeds.picture("cam", shape)!,
+      { width, height } = picture.getSize(),
+      eye = picture.activeCamera!;
+    // Half of a ball of one metre, eight metres before the lens, on the glass.
+    const middle = eye.position.add(eye.getForwardRay().direction.scale(8)),
+      at = (point: Vector3) => {
+        const p = Vector3.TransformCoordinates(
+          point,
+          eye.getViewMatrix(true).multiply(projection(eye, width / height)),
+        );
+        return [(p.x * glass.widthM) / 2, (p.y * glass.heightM) / 2] as const;
+      },
+      [x, y] = at(middle),
+      [right] = at(middle.add(eye.getDirection(Vector3.Right()))),
+      [, up] = at(middle.add(eye.getDirection(Vector3.Up())));
+    expect(Math.abs(right - x) / Math.abs(up - y)).toBeCloseTo(1, 1);
+    // About as many pixels for every shape.
+    const { width: w, height: h } = feedPixels("main", shape);
+    expect((w * h) / (384 * 216)).toBeCloseTo(1, 1);
+    feeds.dispose();
+    engine.dispose();
+  },
+);
+/** What the engine does for a picture of this shape. */
+const projection = (eye: Camera, aspect: number) =>
+  Matrix.PerspectiveFovRH(eye.fov, aspect, eye.minZ, eye.maxZ);
