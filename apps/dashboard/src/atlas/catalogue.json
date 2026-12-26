@@ -81249,6 +81249,46 @@
     "materials": []
   },
   {
+    "id": "crew/first-guns-r001/items/tech/repair_tool.t2",
+    "name": "Repair tool, technology 2",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/repair_tool.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/repair-tool.t2.webp",
+    "triangles": 1022,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/repair_tool.t3",
+    "name": "Repair tool, technology 3",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/repair_tool.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/repair-tool.t3.webp",
+    "triangles": 1006,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/repair_tool.t4",
+    "name": "Repair tool, technology 4",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/repair_tool.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/repair-tool.t4.webp",
+    "triangles": 1114,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/repair_tool.t5",
+    "name": "Repair tool, technology 5",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/repair_tool.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/repair-tool.t5.webp",
+    "triangles": 1254,
+    "materials": []
+  },
+  {
     "id": "crew/first-guns-r001/items/tech/revet_ballistic.t2",
     "name": "Revet rifle, technology 2",
     "group": "Equipment",
@@ -81406,6 +81446,46 @@
     "path": "/assets/crew/first-guns-r001/items/tech/smg.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/smg.t5.webp",
     "triangles": 2336,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/utility_cutter.t2",
+    "name": "Utility cutter, technology 2",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/utility_cutter.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/utility-cutter.t2.webp",
+    "triangles": 282,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/utility_cutter.t3",
+    "name": "Utility cutter, technology 3",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/utility_cutter.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/utility-cutter.t3.webp",
+    "triangles": 390,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/utility_cutter.t4",
+    "name": "Utility cutter, technology 4",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/utility_cutter.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/utility-cutter.t4.webp",
+    "triangles": 354,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/utility_cutter.t5",
+    "name": "Utility cutter, technology 5",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/utility_cutter.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/utility-cutter.t5.webp",
+    "triangles": 538,
     "materials": []
   },
   {
