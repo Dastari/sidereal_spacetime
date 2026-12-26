@@ -48,7 +48,12 @@ import {
   shipById,
   type BuilderShip,
 } from "./ships";
-import { trialHelm, type TrialHelm } from "./trial";
+import {
+  flightReport,
+  trialHelm,
+  type TrialHelm,
+  type FlightView,
+} from "./trial";
 import type { DraftControls } from "@sidereal/sim/draft-flight";
 import { credits, orderView } from "./view";
 export { shipToBuild } from "./ships";
@@ -95,7 +100,7 @@ export interface ShipBuilderCalls {
 export interface ShipBuilderHost {
   /** Undefined while the connection is down. */
   readonly calls: () => ShipBuilderCalls | undefined;
-  readonly renderer: () => ShipBenchHost["renderer"] | undefined;
+  readonly renderer: () => (ShipBenchHost["renderer"] & FlightView) | undefined;
   readonly covered: HTMLCanvasElement;
   /** What the game itself would draw now. */
   readonly game: () => SceneState;
@@ -596,11 +601,15 @@ export function openShipBuilder(
         host.renderer()!,
         calls,
         trialId,
-        (reason) => {
+        copyJson,
+        ship.name,
+        (reason, frame) => {
           trial = undefined;
           pending = false;
           if (closed) return;
-          bench.toasts.push({ title: reason });
+          bench.endFlight();
+          if (frame) report.show(reason, frame);
+          else bench.toasts.push({ title: reason });
           host.changed("place");
           bench.refresh();
         },
@@ -751,6 +760,7 @@ export function openShipBuilder(
     },
     onBench(),
   );
+  const report = flightReport(bench);
   const review = createDesignerReview(bench.ui),
     chooser = createShipChooser(bench.ui);
   function openChooser() {
@@ -771,6 +781,7 @@ export function openShipBuilder(
     });
   }
   function drawReview() {
+    report.draw();
     drawChooser();
     if (isQueueMode()) {
       const confirm = confirmView();
@@ -919,11 +930,13 @@ export function openShipBuilder(
         : previewDoc === design.original
           ? `build:${ship.shipId}:${ship.revision}`
           : `build:${ship.shipId}:${ship.revision}:${previewHullSig}`,
-      input: vesselInputOf(place(), []),
+      input: { ...vesselInputOf(place(), []), authoredFlightEffects: !!trial },
     }),
     builtVesselId: () => ship.shipId,
+    practice: () => trial,
     scene: (game: SceneState): SceneState => {
-      const flight = trial?.frame;
+      if (trial)
+        return { ...trial.scene(game), constructionDeckId: ship.deckId };
       const bare = developerScene(
         game,
         place(),
@@ -934,14 +947,14 @@ export function openShipBuilder(
               ...{ id: ship.shipId, heading: ship.heading },
               name: shipLookOf(previewDoc).name || ship.name,
               ...{ x: ship.x, y: ship.y, vx: 0, vy: 0, omega: 0 },
-              ...(trial ? (flight?.motion ?? { x: 0, y: 0, heading: 0 }) : {}),
+
               ...{ asset: "", assetRevision: 0 },
             },
           ],
         } as unknown as Parameters<typeof developerScene>[2],
         { built: host.built(), rooms: !bench.roof, at: bench.pose },
       );
-      if (trial) return { ...bare, flightStamp: undefined };
+
       const base = { ...bare, factoryLines: lines() };
       const q = activeQueue();
       return q

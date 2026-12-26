@@ -44,6 +44,7 @@ export function useShipBuilder(door: Door) {
   const [active, setActive] = useState(false);
   const draw = useCallback(() => {
     const { renderer, scene } = now.current;
+    mode.current?.practice()?.audio(scene.current);
     renderer.current?.update(
       mode.current ? mode.current.scene(scene.current) : scene.current,
     );
@@ -131,6 +132,7 @@ export function useShipBuilder(door: Door) {
       scene: (game: SceneState) => mode.current?.scene(game) ?? game,
       vessel: () => mode.current?.vessel(),
       builtVesselId: () => mode.current?.builtVesselId(),
+      practice: () => mode.current?.practice(),
     }),
     [active, open],
   );

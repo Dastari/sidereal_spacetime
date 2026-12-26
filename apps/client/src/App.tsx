@@ -8077,6 +8077,10 @@ export default function App({
     const driveHit = jumpDrive?.installed
       ? currentShipDamage?.find((d) => d.componentId.startsWith("warp-drive"))
       : undefined;
+    if (builder.practice()) {
+      gui.current?.update(uiState);
+      return;
+    }
     worldSound(sceneState.current, {
       repair: handRepairRow,
       dialogue: !!scenePlayer.talkView() || !!talk.read(),

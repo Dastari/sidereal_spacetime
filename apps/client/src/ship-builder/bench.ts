@@ -426,7 +426,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
   };
   ui.draw = () => {
     const helm = flight();
-    if (helm) return helm.draw();
+    if (helm) return;
     screen.draw({
       ...{ title: host.title, shipName: ship.name, place: host.place() },
       undo: locked() ? undefined : step(design.undoLabel, design.undo),
@@ -512,7 +512,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     toasts.draw({ ...world, h: world.h - 90 });
   };
   ui.escape = () => {
-    if (flight()) return flight()!.escape();
+    if (flight()) return;
     if (underFloor) {
       if (!underFloor.close?.()) closeLines();
       return ui.invalidate();
@@ -742,14 +742,23 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
     host.builtChanged();
     changed();
   }, 100);
-  renderer.setFreeCamera((seconds) => flight()?.pose() ?? camera.next(seconds));
+  const orbit = () => renderer.setFreeCamera((seconds) => camera.next(seconds));
+  orbit();
   ui.invalidate();
 
   return {
     ui,
     toasts,
     close,
+    endFlight() {
+      orbit();
+      ui.invalidate();
+    },
     beginFlight() {
+      // The helm gets keyboard focus and dialog keys before the bench swallows input.
+      window.removeEventListener("keydown", keyDown, true);
+      window.addEventListener("keydown", keyDown, true);
+      renderer.setFreeCamera(undefined);
       release();
       press = undefined;
       shown = "";
@@ -786,7 +795,7 @@ export function openShipBench(host: ShipBenchHost, first: BenchShip) {
       return !!flight() || roof;
     },
     get pose() {
-      return flight()?.pose() ?? camera.pose;
+      return camera.pose;
     },
   };
 }
