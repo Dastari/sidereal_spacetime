@@ -280,7 +280,7 @@ export function stationWayNotice(
                 ? "It wears shields down. Yours holds, also in its heart"
                 : fails > 0
                   ? `It wears your shield down. In its heart that holds ${time} or longer`
-                  : "It wears ships down, and your shield is down. Turn away",
+                  : "It wears ships down, and no shield protects yours. Turn away",
         };
       return {
         title: notice.title,
@@ -297,7 +297,7 @@ export function stationWayNotice(
                     : "One side of your shield is down. Fly out"
                   : notice.stage === "bare"
                     ? "You have no shield. Fly out"
-                    : "No shield left, outside parts wear. Fly out",
+                    : "No shield, outside parts wear. Fly out",
       };
     }
     case "gate-closed":

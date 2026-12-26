@@ -2998,6 +2998,7 @@ export const NearbyFieldRockVeinStatus = __t.object("NearbyFieldRockVeinStatus",
   hasFind: __t.bool(),
   findKind: __t.string(),
   findClaimed: __t.bool(),
+  known: __t.bool(),
 });
 export type NearbyFieldRockVeinStatus = __Infer<typeof NearbyFieldRockVeinStatus>;
 
@@ -3029,6 +3030,8 @@ export const NearbyRockShape = __t.object("NearbyRockShape", {
   fromY: __t.f64(),
   cellsLeft: __t.string(),
   minerals: __t.string(),
+  skin: __t.string(),
+  ore: __t.string(),
 });
 export type NearbyRockShape = __Infer<typeof NearbyRockShape>;
 

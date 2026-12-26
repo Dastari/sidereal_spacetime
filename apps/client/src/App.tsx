@@ -856,6 +856,11 @@ export default function App({
             v.veinAppearance,
           ]),
         );
+        const skins = new Map(
+          [...(conn.db.nearbyRockShapes?.iter() ?? [])].map(
+            ({ rockId, skin }) => [rockId, skin],
+          ),
+        );
         return [...conn.db.nearbyFieldAsteroids.iter()].map((r) => {
           const veinLook = veins.get(r.id);
           return {
@@ -865,6 +870,7 @@ export default function App({
             kind: "asteroid",
             appearance:
               veinLook && veinLook !== "none" ? veinLook : rockLook(r.systemId),
+            skin: skins.get(r.id),
             x: r.x,
             y: r.y,
             height: r.height,

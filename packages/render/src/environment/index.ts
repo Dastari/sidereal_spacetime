@@ -123,6 +123,8 @@ export interface SpaceBodyState {
   height: number;
   radius: number;
   seed: number;
+  /** Of a large rock, where its first ore comes up to the skin (`packSkin`). */
+  skin?: string;
   recipe?: PlanetRecipe;
   /** What a star has of its own; without it, it is like most of its kind. */
   star?: StarTraits;

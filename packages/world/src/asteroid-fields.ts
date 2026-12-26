@@ -29,7 +29,7 @@ import {
   spatialCell,
   withinSpaceDiscovery,
 } from "@sidereal/sim/spatial-cells";
-import { veinAppearanceForMaterial } from "@sidereal/sim/mining";
+import { MINING_LIMITS, veinAppearanceForMaterial } from "@sidereal/sim/mining";
 import { CARVING, isMassive } from "@sidereal/sim/rock-carving";
 import { cellAt, cellOnLine } from "@sidereal/sim/rock-pieces";
 import type { SpaceMover } from "./shared-world-physics";
@@ -53,6 +53,12 @@ import {
   type PieceReadDb,
   type PieceWriteDb,
 } from "./rock-pieces";
+import {
+  amountsSeen,
+  oreSeen,
+  withContents,
+  type SecretDb,
+} from "./rock-secrets";
 import { rowsOfStep } from "./step-memory";
 import { onPlane, ROCK_BANDS } from "@sidereal/sim/rock-bands";
 
@@ -85,7 +91,8 @@ export interface AsteroidRockStateRow {
   cellsLeft: string;
 }
 
-export interface FieldReadDb extends PieceReadDb, KeepClearDb, GiantReadDb {
+export interface FieldReadDb
+  extends PieceReadDb, KeepClearDb, SecretDb, GiantReadDb {
   systemMapDefinition?: {
     id: {
       find(
@@ -172,7 +179,12 @@ function cachedFieldRocksInCell(
   const rocks = fieldRocksInCell(entry.field, compiled.bodies, cellX, cellY, {
     systemId,
     bounds: entry.bounds,
-  }).filter((rock) => !compiled.clear.blocks(rock));
+  }).flatMap((rock) =>
+    compiled.clear.blocks(rock)
+      ? []
+      : // What the field draws for it here everybody could work out. See `rock-secrets.ts`.
+        [{ ...rock, veins: [], find: undefined }],
+  );
   if (compiled.cellCache.size >= MAX_CACHED_CELLS_PER_SYSTEM) {
     compiled.cellCache.clear();
   }
@@ -330,7 +342,11 @@ export function resolveProceduralFieldRock(
   const state = db.asteroidRockState?.rockId.find(rockId);
   const rock = applyRockState(entry.field, compiled, base, state);
   if (!rock) return undefined;
-  return { field: entry.field, rock, state };
+  return {
+    field: entry.field,
+    rock: withContents(db, entry.field, rock, state),
+    state,
+  };
 }
 
 /** Authoritative remaining vein state for a procedural rock (clamped strictly to generated totals). */
@@ -480,9 +496,11 @@ export interface NearbyFieldRockVeinSummary {
   hasFind: boolean;
   findKind: string;
   findClaimed: boolean;
+  known: boolean;
 }
 
-/** Public visible vein & find indicators on nearby procedural rocks (never unrolled loot/seeds). */
+/** What an observer may know of what is in the rocks nearby: the first ore of each. Amounts, and any
+ * other ore, only of what was cut free or lies within `scannerM`; what is hidden only from close by. */
 export function nearbyProceduralFieldRockVeins(
   db: FieldReadDb,
   systemId: string,
@@ -493,6 +511,7 @@ export function nearbyProceduralFieldRockVeins(
     height: number;
     radius: number;
   }) => boolean,
+  scannerM = 0,
   cap = 128,
 ): NearbyFieldRockVeinSummary[] {
   const rocks = nearbyProceduralFieldRocks(db, systemId, observer, inStation);
@@ -503,19 +522,33 @@ export function nearbyProceduralFieldRockVeins(
       (a.id < b.id ? -1 : 1),
   );
   const out: NearbyFieldRockVeinSummary[] = [];
-  for (const rock of rocks.slice(0, cap)) {
-    const state = isPieceId(rock.id)
-      ? findRockPiece(db, systemId, rock.id)?.state
-      : db.asteroidRockState?.rockId.find(rock.id);
-    const veins = readRockVeins(rock, state);
-    const totalUnits = rock.veins.reduce((sum, v) => sum + v.totalUnits, 0);
+  for (const { id, x, y } of rocks.slice(0, cap)) {
+    const found = resolveProceduralFieldRock(db, systemId, id);
+    if (!found) continue;
+    const { rock, state } = found,
+      gapM = Math.hypot(x - observer.x, y - observer.y) - rock.radius,
+      amounts =
+        gapM > scannerM
+          ? amountsSeen(db, found, () => solidCells(db, rock))
+          : undefined,
+      find = gapM <= MINING_LIMITS.revealFindRangeM ? rock.find : undefined;
+    const veins = readRockVeins(rock, state).filter(
+      ({ index }) => amounts?.has(index) ?? true,
+    );
+    const totalUnits = veins.reduce(
+      (sum, v) => sum + v.remainingUnits + v.cutUnits,
+      0,
+    );
     const remainingUnits = veins.reduce((sum, v) => sum + v.remainingUnits, 0);
     const primary =
       veins.find((v) => v.remainingUnits > 0)?.materialId ??
       rock.veins[0]?.materialId ??
       "";
-    const veinAppearance =
-      remainingUnits > 0 ? veinAppearanceForMaterial(primary) : "none";
+    const known = !amounts || veins.length > 0,
+      veinAppearance =
+        primary && (remainingUnits > 0 || !known)
+          ? veinAppearanceForMaterial(primary)
+          : "none";
     out.push({
       rockId: rock.id,
       systemId,
@@ -523,9 +556,10 @@ export function nearbyProceduralFieldRockVeins(
       veinAppearance,
       remainingUnits,
       totalUnits,
-      hasFind: !!rock.find,
-      findKind: rock.find?.kind ?? "",
-      findClaimed: !!state?.findClaimed,
+      hasFind: !!find,
+      findKind: find?.kind ?? "",
+      findClaimed: !!find && !!state?.findClaimed,
+      known,
     });
   }
   return out;
@@ -989,7 +1023,8 @@ export function proceduralRocksNear(
   return found;
 }
 
-/** The form of the rocks near an observer that are no longer whole. Whole ones have no row at all. */
+/** The form of the rocks near an observer that are no longer whole, and what a massive one shows of its
+ * ore. A small whole one has no row at all: its picture follows from its seed and its first ore. */
 export function nearbyRockForms(
   db: FieldReadDb,
   systemId: string,
@@ -998,72 +1033,51 @@ export function nearbyRockForms(
 ) {
   const compiled = compiledFieldsFor(db, systemId);
   if (!compiled?.fields.length) return [];
-  // A massive rock always has a row, also while it is whole: its picture shows every cell and vein.
-  const massive = isMassive(compiled.maxRockRadius)
-    ? nearbyProceduralFieldRocks(db, systemId, observer, inStation).filter(
-        ({ id, radius }) => isMassive(radius) && !isPieceId(id),
-      )
-    : [];
   const past = sightPastGiants(db, systemId, () => observer),
     cells = neighboringSpatialCells(
       placedCellOf(observer)?.() ?? spatialCell(observer),
     ),
-    out = massive.map((rock) => ({
-      rockId: rock.id,
-      systemId,
-      seed: rock.seed,
-      rockRadius: rock.radius,
-      frameX: rock.x,
-      frameY: rock.y,
-      fromX: rock.x,
-      fromY: rock.y,
-      cellsLeft: db.asteroidRockState?.rockId.find(rock.id)?.cellsLeft ?? "",
-      minerals: mineralsOf(rock).join(),
-    }));
+    ids = new Set(
+      isMassive(compiled.maxRockRadius)
+        ? nearbyProceduralFieldRocks(
+            ...([db, systemId, observer, inStation] as const),
+          ).flatMap(({ id, radius }) =>
+            isMassive(radius) && !isPieceId(id) ? [id] : [],
+          )
+        : [],
+    );
   for (const { cellX, cellY } of cells)
     for (const state of db.asteroidRockState?.by_cell?.filter([
       systemId,
       BigInt(cellX),
       BigInt(cellY),
-    ]) ?? []) {
-      if (state.depleted || !state.cellsLeft) continue;
-      const rock = resolveProceduralFieldRock(db, systemId, state.rockId)?.rock;
-      if (
-        rock &&
-        !isMassive(rock.radius) &&
-        withinSpaceDiscovery(observer, rock) &&
-        (!past || past(rock))
-      )
-        out.push({
-          rockId: rock.id,
-          systemId,
-          seed: rock.seed,
-          rockRadius: rock.radius,
-          frameX: rock.x,
-          frameY: rock.y,
-          fromX: rock.x,
-          fromY: rock.y,
-          cellsLeft: state.cellsLeft,
-          minerals: "",
-        });
-    }
-  for (const row of rockPiecesIn(db, systemId, cells))
-    if (withinSpaceDiscovery(observer, row) && (!past || past(row)))
-      out.push({
-        rockId: row.id,
-        systemId,
-        seed: row.seed,
-        rockRadius: row.rockRadius,
-        frameX: row.frameX,
-        frameY: row.frameY,
-        fromX: row.fromX,
-        fromY: row.fromY,
-        cellsLeft: row.cellsLeft,
-        minerals: isMassive(row.rockRadius)
-          ? mineralsOf(pieceAsRock(row).rock).join()
-          : "",
-      });
-  return out;
+    ]) ?? [])
+      if (!state.depleted && state.cellsLeft) ids.add(state.rockId);
+  for (const row of rockPiecesIn(db, systemId, cells)) ids.add(row.id);
+  return [...ids].flatMap((id) => {
+    const found = resolveProceduralFieldRock(db, systemId, id);
+    if (
+      !found ||
+      !withinSpaceDiscovery(observer, found.rock) ||
+      (past && !past(found.rock))
+    )
+      return [];
+    const { rock, state } = found,
+      piece = isPieceId(id) ? db.asteroidRockPiece?.id.find(id) : undefined,
+      form = solidCells(db, rock),
+      { frame } = form,
+      { skin, ore, minerals } = isMassive(frame.radius)
+        ? oreSeen(db, found, form)
+        : { skin: "", ore: "", minerals: "" };
+    return [
+      {
+        ...{ rockId: id, systemId, seed: rock.seed, rockRadius: frame.radius },
+        ...{ frameX: frame.x, frameY: frame.y },
+        ...{ fromX: piece?.fromX ?? rock.x, fromY: piece?.fromY ?? rock.y },
+        ...{ cellsLeft: state?.cellsLeft ?? "", minerals, skin, ore },
+      },
+    ];
+  });
 }
 
 /** Record partial mining or find claim on a single touched rock. Untouched rocks stay rowless. */

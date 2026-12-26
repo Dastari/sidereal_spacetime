@@ -82,6 +82,21 @@ it("names every ore of a massive rock, and the one of a rock that breaks", () =>
     ["Massive asteroid", "Iron, Crystal, Ice (90/100)"],
     ["Asteroid", "Iron Ore (90/100)"],
   ]);
+  // Out of the scanner one sees which ore comes first, and can cut it.
+  const [far] = shipMiningTips({
+    ship: { id: "a", x: 0, y: 0, heading: 0, vx: 0, vy: 0, omega: 0 },
+    lasers: [{ mountId: "m", at: [0, 0], rangeM: 90, rateKgPerS: 1 }],
+    rocks: [{ ...rock, id: "small", radius: 8 }],
+    veins: [
+      {
+        ...{ ...vein, rockId: "small", known: false },
+        ...{ remainingUnits: 0, totalUnits: 0 },
+      },
+    ],
+    beams: [],
+  });
+  expect(far!.note).toBe("Iron Ore (amount not scanned)");
+  expect(far!.offers).toHaveLength(1);
 });
 
 it("offers a rock below the ship where it is drawn, and counts the way down", () => {
