@@ -59,8 +59,7 @@ export function stepAreaPasses(ctx: Pick<Context, "db" | "timestamp">) {
     period = periodOf(micros),
     tick = micros / 50_000n;
   if (!now?.on) return;
-  if (period > now.period)
-    ctx.db.areaPassSwitch.id.update({ ...now, period });
+  if (period > now.period) ctx.db.areaPassSwitch.id.update({ ...now, period });
   if (tick % 5n === 0n) endNoPass(ctx.db, tick);
 }
 /** Operator only: turns the passes on or off while the game runs. */
