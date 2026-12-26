@@ -399,9 +399,7 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
         comms.frequency.setTargetAtTime(tone, now, 0.17);
       }
       echo.update(
-        !active || empty || s.scene === "eva"
-          ? undefined
-          : s.surroundings,
+        !active || empty || s.scene === "eva" ? undefined : s.surroundings,
       );
       const tone = s.scene === "eva" ? 1450 : s.exterior ? 10800 : 5900;
       if (tone !== lastTone) {

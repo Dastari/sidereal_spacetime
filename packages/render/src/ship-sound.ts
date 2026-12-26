@@ -505,7 +505,12 @@ export function shipBeds(
           near.set(l.kind, l);
       }
       // The emergency loop already follows the oxygen reading. Never double it.
-      if ((eva || s.helmetSealed) && !s.dead && s.jump !== "travel" && !near.has("mask-breath"))
+      if (
+        (eva || s.helmetSealed) &&
+        !s.dead &&
+        s.jump !== "travel" &&
+        !near.has("mask-breath")
+      )
         bed("mask-breath", 0.145, 0.88);
       for (const [kind, l] of near)
         bed(
