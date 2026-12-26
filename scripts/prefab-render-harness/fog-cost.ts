@@ -76,7 +76,13 @@ const SETTINGS = [
 type Place = (typeof PLACES)[number];
 interface Sample {
   cardMs: number;
+  /** Elapsed submission time, including synchronous driver stalls. */
   scriptMs: number;
+  beforeSceneMs: number;
+  sceneMs: number;
+  afterSceneMs: number;
+  evaluated: number;
+  active: number;
   readbackMs: number;
   fog: number | undefined;
 }
@@ -123,7 +129,7 @@ function picture(place: { x: number; y: number }, stepMs = STEP_MS) {
     })),
   });
   // Leave performance.now() real. Freezing it defeats the time budgets for
-  // background work such as thinning the ship's glow masks.
+  // other background work.
   delta = stepMs;
   areas.clock(1_800_000_000 + clock / 1000);
   areas.show();
@@ -162,19 +168,59 @@ async function measure() {
     await breathe();
   }
   async function sample(place: Place): Promise<Sample> {
-    let script = 0;
-    const from = now(),
-      times = await timer!(() => {
-        const start = now();
-        picture(place);
-        script += now() - start;
-      }, FRAMES);
-    return {
-      cardMs: frameCost(times, FRAMES),
-      scriptMs: script / FRAMES,
-      readbackMs: now() - from - script,
-      fog: areas.now?.ambience.fog.density,
+    // The frame loop is synchronous. Measure around the real scene call,
+    // outside the timer's query allocation, readback and event-loop waits.
+    const render = scene.render,
+      candidates = scene.getActiveMeshCandidates;
+    let before = 0,
+      inside = 0,
+      after = 0,
+      evaluated = 0,
+      active = 0,
+      start = 0,
+      submitted: number | undefined;
+    scene.render = function (...args) {
+      if (submitted !== undefined)
+        throw Error("Multiple scenes in a measured frame");
+      const entering = now();
+      before += entering - start;
+      render.apply(this, args);
+      submitted = now();
+      inside += submitted - entering;
     };
+    scene.getActiveMeshCandidates = function () {
+      const list = candidates.call(this);
+      evaluated += list.length;
+      return list;
+    };
+    try {
+      const from = now(),
+        times = await timer!(() => {
+          submitted = undefined;
+          start = now();
+          picture(place);
+          const end = now();
+          if (submitted === undefined)
+            throw Error("Measured frame did not render");
+          after += end - submitted;
+          active += scene.getActiveMeshes().length;
+        }, FRAMES);
+      const script = before + inside + after;
+      return {
+        cardMs: frameCost(times, FRAMES),
+        scriptMs: script / FRAMES,
+        beforeSceneMs: before / FRAMES,
+        sceneMs: inside / FRAMES,
+        afterSceneMs: after / FRAMES,
+        evaluated: evaluated / FRAMES,
+        active: active / FRAMES,
+        readbackMs: now() - from - script,
+        fog: areas.now?.ambience.fog.density,
+      };
+    } finally {
+      scene.render = render;
+      scene.getActiveMeshCandidates = candidates;
+    }
   }
   // Lightning must not fall into only one half of a pair.
   const style = asked.get("style") === "smoke" ? "smoke" : "streaks";
@@ -284,6 +330,13 @@ async function measure() {
           : `Moving fog costs ${ms(most.by)} ms, give or take ${ms(most.spread)}.`;
   el("small").textContent =
     `Goal ≤ 0.60 ms. Median of paired differences ± median absolute deviation. ${report.backend}, ${first?.points ?? size} at high, ${gl?.renderer ?? ""}, ${report.seconds} s. ${timedOut ? "Time limit reached. Only completed samples are shown." : ""}`;
+  if (first?.moving.length) {
+    const samples = first.moving,
+      part = (key: keyof Sample) => ms(median(samples.map((s) => s[key]!)));
+    const p = document.createElement("p");
+    p.textContent = `Submitting a moving frame took ${part("scriptMs")} ms. Median time before the scene was ${part("beforeSceneMs")} ms, drawing it ${part("sceneMs")} ms and finishing the frame ${part("afterSceneMs")} ms. This includes any driver stalls. The wait for results is separate.`;
+    el("small").append(p);
+  }
   el("other").textContent =
     report.backend === "webgl" ? "Measure with WebGPU" : "Measure with WebGL2";
   el("buttons").hidden = false;
