@@ -113,7 +113,7 @@ float cracks(vec2 p) {
   float turn = atan(p.y,p.x)*1.5915;
   // Each ray has its own length and a small kink.
   float ray = floor(mod(turn,10.0));
-  float off = abs(fract(turn+0.10*sin(away*7.0+ray*2.4))-0.5);
+  float off = abs(fract(turn+0.05*sin(away*5.0+ray*2.4))-0.5);
   float rays = 1.0-smoothstep(0.0,0.03/(0.25+away*3.5),off);
   rays *= step(away,0.35+1.3*hash(vec2(ray,3.0)));
   // Straight pieces from ray to ray, and not between all of them.
