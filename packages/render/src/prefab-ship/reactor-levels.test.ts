@@ -42,7 +42,8 @@ it("has a model and a picture of its own for every size and technology", () => {
       "utf8",
     ),
   );
-  for (const { id } of levels) expect(parts, id).toHaveProperty([id]);
+  for (const { id } of levels)
+    expect(parts[id]?.model, id).toBe(fleetModel(id)!.sha256);
 });
 
 const source = () =>

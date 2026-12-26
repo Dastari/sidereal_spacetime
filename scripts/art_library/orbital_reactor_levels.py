@@ -232,7 +232,17 @@ def unit(t,size):
     # service side: a hatch and the display on one plinth
     cx,cw=(.30 if n<2 else .42),(.56,.52,.48,.44)[t-2]*(1 if n<2 else 1.18)
     m.box('secondary',0,f-.03,.37,2*cx+cw+.12,.24,.40,.05)
-    m.hatch(cx,f+.10,.38,cw*.84,.28,(4,4,2,2)[t-2]); m.console(-cx,f+.15,.62,cw,.5,.2,t)
+    m.hatch(cx,f+.10,.38,cw*.84,.28,(4,4,2,2)[t-2])
+    if t==5:
+        # Keep a full-sized display even when the drum shrinks. Four windows
+        # along the back edge repeat the coil readings for the service aisle.
+        width=.61 if n==1 else .72
+        m.console(-cx,f+.15,.704,width,.60,.2,t)
+        for phase in range(4):
+            m.slab('trace.%d'%phase,-cx+(phase-1.5)*width*.20,f-.034,1.003,
+                   width*.144,.059,.029,.006,0)
+    else:
+        m.console(-cx,f+.15,.62,cw,.5,.2,t)
     pr=(.085,.115,.09,.08)[t-2]
     if t==2:
         for q in (-1,1):
