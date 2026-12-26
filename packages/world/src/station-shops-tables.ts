@@ -114,6 +114,8 @@ export const visibleStationDeliveryProjection = t.row(
     goods: t.string(),
     /** lost: the ship before this one never came (#1441). late: this one was held up. */
     news: t.string(),
+    /** JSON list: the kinds of goods for all shops of the station, most first, for the board (#1438). */
+    brings: t.string(),
   },
 );
 /** Goods in the docked ships of the caller that shops buy (#1241). */
