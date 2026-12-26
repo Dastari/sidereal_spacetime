@@ -7424,7 +7424,7 @@ export default function App({
       screenEffectAmount: effectAmount,
       stationAlarm:
         c && stationVisit ? [...c.db.ownStationAlarm.iter()][0] : undefined,
-      stationState: c && [...c.db.ownStationState.iter()][0],
+      stationState: c ? [...c.db.ownStationState.iter()][0] : undefined,
       stationTalk: {
         // Both are read in every frame: they change between two updates.
         // While a guard warns the player nobody makes small talk.
