@@ -1,10 +1,5 @@
-/**
- * The first rock that a ship flown by hand cannot pass, told in time to brake (#1743; wiki
- * `Systems/Flight and IFCS`, "Handling by hand"). Rocks go to a client within 400 m only, and a fast
- * ship needs more than that to stop. So the server looks along the way that the ship needs, and says
- * where the first rock is, and how large, when it is in sight or a working scanner of the ship reaches
- * it. Never what is in it.
- */
+/** Twice a second the flight computer checks the braking path. Only the distance to
+ * the first solid cell leaves the server, even with a working scanner (#1743). */
 import {
   table,
   t,
@@ -13,22 +8,18 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import { meets } from "@sidereal/sim/autopilot";
-import {
-  SPACE_DISCOVERY_RADIUS_METERS,
-  withinSpaceDiscovery,
-} from "@sidereal/sim/spatial-cells";
-import { ROCK_WARNING_S, warnedWay } from "@sidereal/sim/supercruise";
+import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
+import { warnedWay } from "@sidereal/sim/supercruise";
 import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
 import { fieldRocksForShot } from "./asteroid-fields";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
 import type world from "./index";
 import { shipPrefabBinding } from "./ship-logic";
-import { scannerReaches } from "./ship-mount-activation";
 import type { ShipMotionRow } from "./ship-motion";
 import { ownWorldAdmission } from "./shared-world-views";
 import { rockInStation } from "./station-rocks";
 
-/** Private. A row only while there is such a rock, written when it is another one. */
+/** Private. A row only while there is such a rock, sampled twice a second. */
 export const shipRockAhead = table(
   { name: "ship_rock_ahead" },
   {
@@ -37,6 +28,7 @@ export const shipRockAhead = table(
     x: t.f64(),
     y: t.f64(),
     radius: t.f64(),
+    distanceM: t.u32().default(0),
   },
 );
 
@@ -45,53 +37,54 @@ type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 /** Steps between two looks: half a second. */
 const EVERY = 10n;
 
+export function firstRockAhead(
+  db: Context["db"],
+  ship: ShipMotionRow,
+  definition: ReturnType<typeof resolveShipFlightDefinition>,
+  minimumM = 0,
+) {
+  if (definition.status !== "ready") return;
+  const to = warnedWay(
+    ship,
+    compiledCruiseSpeed(definition.actuators),
+    definition.envelope,
+  );
+  if (!to || Math.hypot(to.x - ship.x, to.y - ship.y) < minimumM) return;
+  const owner = db.ship.id.find(ship.shipId)?.owner;
+  if (!owner) return;
+  const hullM = shipPrefabBinding(db, ship.shipId)?.eva.radiusM ?? 30,
+    inStation = rockInStation(db, owner, ship.systemId);
+  let first:
+      { x: number; y: number; radius: number; distanceM: number } | undefined,
+    nearest = Infinity;
+  for (const { x, y, radius } of fieldRocksForShot(
+    ...([db, ship.systemId, ship, to, inStation, hullM] as const),
+  )) {
+    const along = meets(ship, to, { x, y, radius: radius + hullM });
+    if (along === undefined || along >= nearest) continue;
+    nearest = along;
+    first = { x, y, radius, distanceM: Math.round(along) };
+  }
+  return first;
+}
+
 export function rockLookout(ctx: Context, tick: bigint) {
   if (tick % EVERY) return;
   const { db } = ctx,
     found = new Set<string>();
-  type Rock = { x: number; y: number; radius: number };
-  function firstRock(
-    ship: ShipMotionRow,
-    definition: ReturnType<typeof resolveShipFlightDefinition>,
-  ) {
-    const owner = db.character.id.find(
-      db.station.shipId.find(ship.shipId)?.occupantId ?? "",
-    )?.owner;
-    if (!owner || definition.status !== "ready") return;
-    // The next look comes a little later.
-    const to = warnedWay(
-      ship,
-      compiledCruiseSpeed(definition.actuators),
-      definition.envelope,
-      ROCK_WARNING_S + 1,
-    );
-    // The client has all rocks that are so near, and warns by itself.
-    if (
-      !to ||
-      Math.hypot(to.x - ship.x, to.y - ship.y) < SPACE_DISCOVERY_RADIUS_METERS
-    )
-      return;
-    const hullM = shipPrefabBinding(db, ship.shipId)?.eva.radiusM ?? 30,
-      inStation = rockInStation(db, owner, ship.systemId);
-    let first: Rock | undefined,
-      nearest = Infinity;
-    for (const { x, y, radius } of fieldRocksForShot(
-      ...([db, ship.systemId, ship, to, inStation, hullM] as const),
-    )) {
-      const along = meets(ship, to, { x, y, radius: radius + hullM });
-      if (along === undefined || along >= nearest) continue;
-      nearest = along;
-      first = { x, y, radius };
-    }
-    return first &&
-      (withinSpaceDiscovery(ship, first) || scannerReaches(ctx, ship, first))
-      ? first
-      : undefined;
-  }
   return {
     /** For each ship that somebody flies by hand in this step. */
-    look(...[ship, definition]: Parameters<typeof firstRock>) {
-      const rock = firstRock(ship, definition);
+    look(
+      ship: ShipMotionRow,
+      definition: ReturnType<typeof resolveShipFlightDefinition>,
+    ) {
+      // Shorter paths are covered by the ordinary picture.
+      const rock = firstRockAhead(
+        db,
+        ship,
+        definition,
+        SPACE_DISCOVERY_RADIUS_METERS,
+      );
       if (!rock) return;
       const { shipId, systemId } = ship,
         next = { shipId, systemId, ...rock },
@@ -99,6 +92,7 @@ export function rockLookout(ctx: Context, tick: bigint) {
       found.add(shipId);
       if (!old) db.shipRockAhead.insert(next);
       else if (
+        old.distanceM !== next.distanceM ||
         old.x !== next.x ||
         old.y !== next.y ||
         old.radius !== next.radius ||
@@ -115,10 +109,7 @@ export function rockLookout(ctx: Context, tick: bigint) {
 }
 
 export const ownRockAheadProjection = t.row("RockAhead", {
-  shipId: t.string(),
-  x: t.f64(),
-  y: t.f64(),
-  radius: t.f64(),
+  distanceM: t.u32(),
 });
 /** Only for whoever sits at the helm of that ship. */
 export function ownRockAhead(ctx: ReadContext) {
@@ -128,6 +119,6 @@ export function ownRockAhead(ctx: ReadContext) {
     rock = ctx.db.shipRockAhead.shipId.find(shipId);
   return rock?.systemId === systemId &&
     ctx.db.station.shipId.find(shipId)?.occupantId === characterId
-    ? [{ shipId, x: rock.x, y: rock.y, radius: rock.radius }]
+    ? [{ distanceM: rock.distanceM }]
     : [];
 }

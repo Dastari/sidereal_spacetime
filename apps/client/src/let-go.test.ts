@@ -49,6 +49,9 @@ it("marks where ordinary flight stops, also out of a slide, and a rock before it
       Math.hypot(at!.x - ship.x, at!.y - ship.y);
   const stop = letGoMark(going(150), envelope, {})!;
   expect(stop).toMatchObject({ label: "Stops" });
+  expect(letGoMark(going(150), envelope, { rockDistanceM: 712 })).toMatchObject(
+    { alert: true, lines: ["Rock in the way · 712 m"] },
+  );
   expect(away(stop)).toBeGreaterThan(600);
   // The side jets, eight times as strong down to 31.5 m/s: 150² / (2 × 8 m/s²), and the rest at 1 m/s².
   const slide = letGoMark(going(150, Math.PI / 2), envelope, {});

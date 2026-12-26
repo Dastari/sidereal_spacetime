@@ -4333,10 +4333,7 @@ export const RetiredIdentity = __t.object("RetiredIdentity", {
 export type RetiredIdentity = __Infer<typeof RetiredIdentity>;
 
 export const RockAhead = __t.object("RockAhead", {
-  shipId: __t.string(),
-  x: __t.f64(),
-  y: __t.f64(),
-  radius: __t.f64(),
+  distanceM: __t.u32(),
 });
 export type RockAhead = __Infer<typeof RockAhead>;
 
@@ -5802,6 +5799,7 @@ export const ShipRockAhead = __t.object("ShipRockAhead", {
   x: __t.f64(),
   y: __t.f64(),
   radius: __t.f64(),
+  distanceM: __t.u32(),
 });
 export type ShipRockAhead = __Infer<typeof ShipRockAhead>;
 

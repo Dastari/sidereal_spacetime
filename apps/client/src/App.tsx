@@ -3636,12 +3636,9 @@ export default function App({
                 : selectedTarget?.kind !== "body" && contactKey
                   ? targetAt(c!.db, contactKey, observer!, systemPlaces)
                   : undefined,
-            // Beyond the 400 m of the others the server names the first one on the way.
-            rocks: c
-              ? [
-                  ...c.db.nearbyFieldAsteroids.iter(),
-                  ...c.db.ownRockAhead.iter(),
-                ]
+            rocks: c?.db.nearbyFieldAsteroids.iter(),
+            rockDistanceM: c
+              ? [...c.db.ownRockAhead.iter()][0]?.distanceM
               : undefined,
             radiusM: shipRadiusM,
           })
