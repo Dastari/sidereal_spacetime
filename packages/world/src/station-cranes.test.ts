@@ -35,11 +35,20 @@ const supply = (line: string, storeId: string, quantity: number) =>
     definitionId: "iron-ore",
     quantity,
   });
-/** The world step, for the cranes only. */
+/** The world step, for the cranes and the timers of the lines only. */
 function run(seconds: number, each?: () => void) {
   for (let i = 0; i < seconds * 20; i++) {
     const before = micros();
     world.advanceMicros(50_000n);
+    for (const wake of [...db().factoryWake.iter()])
+      if (
+        wake.scheduledAt.tag === "Time" &&
+        wake.scheduledAt.value.microsSinceUnixEpoch <= micros()
+      )
+        world.harness.withReducerTx(world.operatorAuth, (ctx) => {
+          worldModule.wakeFactoryLine(ctx, { wake });
+          ctx.db.factoryWake.scheduledId.delete(wake.scheduledId);
+        });
     world.harness.withReducerTx(world.operatorAuth, (ctx) =>
       stepStationCranes(ctx as any, before),
     );
@@ -152,20 +161,15 @@ test("a crate that fills up while the load is in the air keeps the rest on the h
   untilItCarries();
   const load = inTheAir();
   // Somebody fills the other crate meanwhile.
-  let more = 0;
-  for (const n of [4000, 1000, 400, 100, 40, 10, 1])
-    try {
-      for (;;) {
-        supply("keystone-yard", "metal-1", n);
-        more += n;
-      }
-    } catch {
-      // Not so much more.
-    }
+  expect(() => {
+    for (;;) supply("keystone-yard", "metal-1", 4000);
+  }).toThrow("full");
+  const all = ore();
+  expect(all).toBeGreaterThan(300);
   run(60);
   expect(row()).toMatchObject({ stage: "carry", note: "full" });
   expect(inTheAir()).toBe(load);
-  expect(ore()).toBe(300 + more);
+  expect(ore()).toBe(all);
 });
 
 test("it stops over people, holds its load there and goes on when they leave", () => {
@@ -173,10 +177,16 @@ test("it stops over people, holds its load there and goes on when they leave", (
   supply("keystone-yard", "ore-1", 300);
   untilItCarries();
   const hook = () => craneNow(bridge, row() as unknown as CraneRun, micros());
-  const { at } = hook();
-  stand(characterId, at[0] + 0.3, at[1] - 1.05);
-  run(1);
-  expect(row()).toMatchObject({ note: "people" });
+  // On the free floor between the two crates, where the load comes along.
+  const { toX, toY } = row()!,
+    [x, y] = hook().at;
+  stand(characterId, (x + toX) / 2, (y + toY) / 2);
+  const { localX, localY } = db().character.id.find(characterId)!;
+  for (let i = 0; i < 20 && !row()?.note; i++) run(1);
+  expect(row()).toMatchObject({ stage: "carry", note: "people" });
+  expect(
+    Math.hypot(hook().at[0] - localX, hook().at[1] - localY),
+  ).toBeGreaterThan(0.5);
   const held = hook().at;
   run(20);
   expect(hook().at).toEqual(held);
