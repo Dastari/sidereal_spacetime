@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
+import { KEYSTONE_PAD_PLAN as plan } from "@sidereal/content/station-plan";
 import { contactOutline } from "./collision";
 import {
   canDockItself,
@@ -24,7 +24,7 @@ import { stationStructure } from "./station-structure";
 import { stepSystemSpace } from "./system-space";
 
 const catalog = defaultPrefabComponentCatalog(),
-  station = stationRigidBody(stationStructure("keystone", 1)!, {
+  station = stationRigidBody(stationStructure("keystone", plan.revision)!, {
     ...{ id: "station", x: 0, y: 0, heading: 0 },
   });
 
@@ -92,6 +92,8 @@ test.each([
   ["the small starter ship into a hangar", "fed.s.wren", "H2"],
   ["a large ship to a side berth", "fed.l.bastion", "L1"],
   ["the ship with the weakest thrusters into a hangar", "rj.l.maw", "H1"],
+  ["the small starter ship to a landing pad", "fed.s.wren", "P1"],
+  ["a large ship to a landing pad", "fed.l.bastion", "P2"],
 ])(
   "%s, from both sides and out again, without touching the station",
   (_, ship, berth) => {

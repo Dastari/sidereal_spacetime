@@ -43,6 +43,11 @@ function browser({ importmap = true, answers = [] as number[], tries = 0 }) {
       heard.set(name, f),
     removeEventListener: (name: string) => heard.delete(name),
   };
+  const doc = {
+    documentElement: page,
+    createElement: () => canvas,
+    cookie: "",
+  };
   new Function(
     ..."window document sessionStorage location XMLHttpRequest HTMLScriptElement".split(
       " ",
@@ -50,7 +55,7 @@ function browser({ importmap = true, answers = [] as number[], tries = 0 }) {
     firstScreenCode(),
   )(
     window,
-    { documentElement: page, createElement: () => canvas },
+    doc,
     {
       getItem: (key: string) => kept.get(key) ?? null,
       setItem: (key: string, value: string) => kept.set(key, value),
@@ -63,6 +68,7 @@ function browser({ importmap = true, answers = [] as number[], tries = 0 }) {
     shown,
     page,
     reload,
+    cookie: () => doc.cookie,
     tries: () => Number(kept.get("sidereal.first.tries")),
     lose: () =>
       heard.get("error")?.({ target: { tagName: "SCRIPT", type: "module" } }),
@@ -91,6 +97,8 @@ it("loads the page again when the program is lost, but only from a server that a
   const b = browser({ answers: [0, 503, 200] });
   b.lose();
   expect(b.shown.said).toContain("Trying again");
+  // The delivery then sends no differences to older files.
+  expect(b.cookie()).toMatch(/^whole=1;/);
   vi.advanceTimersByTime(1100);
   expect(b.shown.said).toContain("No connection to the game");
   vi.advanceTimersByTime(4100);

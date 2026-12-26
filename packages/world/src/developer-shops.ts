@@ -19,6 +19,7 @@ import {
 } from "@sidereal/sim/station-economy";
 import { requireDeveloper } from "./developer";
 import type { Context } from "./developer-drafts";
+import { readEconomy } from "./developer-economy";
 import { moveStock, shelfRow, shopKeyOf } from "./station-economy";
 
 type Db = Context["db"];
@@ -41,6 +42,7 @@ const mostOn = ({ offer }: Shelf) => offer.full * SHOP_STOCK.most;
 export function developerShops(ctx: Context): string {
   requireDeveloper(ctx, "developer.edit");
   const { db } = ctx;
+  readEconomy(db);
   return JSON.stringify({
     stations: [...db.stationPlanHost.iter()].flatMap(
       ({ stationId, name, planId, planRevision }) => {

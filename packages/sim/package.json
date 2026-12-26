@@ -6,6 +6,7 @@
   "exports": {
     "./autopilot": "./src/autopilot.ts",
     "./dock-pilot": "./src/dock-pilot.ts",
+    "./ship-facts": "./src/ship-facts.ts",
     "./ship-captain": "./src/ship-captain.ts",
     "./ship-patrol": "./src/ship-patrol.ts",
     "./freighter": "./src/freighter.ts",
@@ -65,6 +66,7 @@
     "./station-shops": "./src/station-shops.ts",
     "./station-yard": "./src/station-yard.ts",
     "./first-crate": "./src/first-crate.ts",
+    "./economy-edit": "./src/economy-edit.ts",
     "./station-economy": "./src/station-economy.ts",
     "./economy-graph": "./src/economy-graph.ts",
     "./station-delivery-ship": "./src/station-delivery-ship.ts",
@@ -245,6 +247,7 @@
     "./station-structure": "./src/station-structure.ts",
     "./station-walk": "./src/station-walk.ts",
     "./station-outlook": "./src/station-outlook.ts",
+    "./station-pad": "./src/station-pad.ts",
     "./station-visibility": "./src/station-visibility.ts",
     "./tractor-beam": "./src/tractor-beam.ts",
     "./salvage": "./src/salvage.ts",

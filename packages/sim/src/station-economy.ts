@@ -21,6 +21,7 @@ import {
 } from "@sidereal/content/shop-economy";
 import { METAL_A_DAY } from "@sidereal/content/shop-metal";
 import { STATION_WORKS, WORKS_AN_HOUR } from "@sidereal/content/shop-works";
+import { factorOf, perEconomy } from "@sidereal/content/economy-factors";
 import { itemSources } from "@sidereal/content/item-sources";
 import {
   STATION_WORKSHOPS,
@@ -33,7 +34,7 @@ import {
   DEPOT_SHOP,
   depotOffers,
   PUMP_ID,
-  PUMP_OFFERS,
+  pumpOffers,
   stationPump,
 } from "@sidereal/content/service-depots";
 import { SHIP_FUEL_A_VISIT, SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
@@ -80,11 +81,12 @@ const offersOf = (shop: StationShop) =>
   shop === DEPOT_SHOP
     ? depotOffers()
     : shop.id === PUMP_ID
-      ? PUMP_OFFERS
+      ? pumpOffers()
       : shopOffers(shop);
-const plans = new Map<string, readonly Shelf[]>();
+const plansNow = perEconomy(() => new Map<string, readonly Shelf[]>());
 /** Every shelf of the shops of a plan that sells something. */
 export function planShelves(planId: string): readonly Shelf[] {
+  const plans = plansNow();
   let shelves = plans.get(planId);
   if (!shelves) {
     shelves = shopsOf(planId).flatMap((shop) =>
@@ -98,9 +100,10 @@ export function planShelves(planId: string): readonly Shelf[] {
   }
   return shelves;
 }
-const traded = new Map<string, readonly Shelf[]>();
+const tradedNow = perEconomy(() => new Map<string, readonly Shelf[]>());
 /** Those, and the shelves for what the shops only buy (`StationShop.wants`). */
 export function tradedShelves(planId: string): readonly Shelf[] {
+  const traded = tradedNow();
   let shelves = traded.get(planId);
   if (!shelves) {
     shelves = [
@@ -192,12 +195,14 @@ export function shelfNow(
       };
 }
 
-/** Times the price, by how full the shelf is. */
-export function askTimes(filled: number) {
-  const { empty, full, least } = SHOP_PRICES.ask;
-  return filled <= 1
-    ? empty - (empty - full) * filled
-    : Math.max(least, full - (full - least) * (filled - 1));
+/** Times the price, by how full the shelf is, and how strongly this good reacts to that. */
+export function askTimes(filled: number, swing = 1) {
+  const { empty, full, least } = SHOP_PRICES.ask,
+    times =
+      filled <= 1
+        ? empty - (empty - full) * filled
+        : Math.max(least, full - (full - least) * (filled - 1));
+  return full + (times - full) * swing;
 }
 /** What one costs now. Basics and the goods of a faction keep their price. */
 export function askPrice(
@@ -207,14 +212,26 @@ export function askPrice(
   const kind = stockKind(shop, offer);
   if (kind === "basic" || kind === "issue") return offer.price;
   // Rounded up, or cheap goods would fall below the least a shop may ask.
-  return Math.ceil(offer.price * askTimes(quantity / offer.full) - 1e-9);
+  return Math.ceil(
+    offer.price * askTimes(quantity / offer.full, offer.swing) - 1e-9,
+  );
 }
-/** The share of the worth that a shop pays, by how full its shelf is. */
-function payShare(filled: number) {
-  const { empty, full, least } = SHOP_PRICES.pay;
-  return filled <= 1
-    ? empty - (empty - full) * filled
-    : Math.max(least, full - (full - least) * (filled - 1));
+/** What `payPrice` and its like need to know of a shelf. */
+export interface PayShelf {
+  readonly quantity: number;
+  readonly full: number;
+  readonly swing?: number;
+}
+/** The share of the worth that a shop pays, by how full its shelf is. Never more than on an empty one,
+ * however strongly the good reacts, so nothing can break the rule of three quarters. */
+function payShare({ quantity, full: whole, swing = 1 }: PayShelf) {
+  const { empty, full, least } = SHOP_PRICES.pay,
+    filled = quantity / whole,
+    share =
+      filled <= 1
+        ? empty - (empty - full) * filled
+        : Math.max(least, full - (full - least) * (filled - 1));
+  return Math.max(least, empty - (empty - share) * swing);
 }
 /** Goods by the kilogram out of a shop: each unit costs what the shelf says once the ones before it are
  * gone, and only the sum is rounded. Buying in one go or in ten is the same. */
@@ -227,7 +244,7 @@ export function askSum(
     fixed = kind === "basic" || kind === "issue";
   let sum = 0;
   for (let i = 0; i < units; i++)
-    sum += fixed ? 1 : askTimes((quantity - i) / offer.full);
+    sum += fixed ? 1 : askTimes((quantity - i) / offer.full, offer.swing);
   return offer.price * sum;
 }
 export const askMany = (...of: Parameters<typeof askSum>) =>
@@ -252,27 +269,23 @@ export function mostBought(
 /** What a shop pays for something of this worth. Without a shelf for it: as for a full one. */
 export function payPrice(
   worth: bigint,
-  shelf?: { quantity: number; full: number },
+  shelf: PayShelf = { quantity: 1, full: 1 },
 ): bigint {
-  const share = payShare(shelf ? shelf.quantity / shelf.full : 1);
+  const share = payShare(shelf);
   return BigInt(Math.floor(Number(worth) * share + 1e-9));
 }
 /** Goods by the kilogram, such as ore: each unit pays what the shelf says once the ones before it lie
  * there, and only the sum is rounded. Selling in one go or in ten is the same. */
-export function payMany(
-  worth: number,
-  shelf: { quantity: number; full: number },
-  units: number,
-): bigint {
+export function payMany(worth: number, shelf: PayShelf, units: number): bigint {
   let sum = 0;
   for (let i = 0; i < units; i++)
-    sum += worth * payShare((shelf.quantity + i) / shelf.full);
+    sum += worth * payShare({ ...shelf, quantity: shelf.quantity + i });
   return BigInt(Math.floor(sum + 1e-6));
 }
 /** How many of so many the shop takes: what the shelf has room for and the purse can pay. */
 export function mostTaken(
   worth: number,
-  shelf: { quantity: number; full: number },
+  shelf: PayShelf,
   units: number,
   purse: bigint,
 ): number {
@@ -407,6 +420,12 @@ export interface DeliveryLine {
   shelf: Shelf;
   count: number;
 }
+/** How much more or less of it comes, and is used, than the game was written with. */
+const comes = (id: string) => factorOf(id, "comes");
+/** So many of a good, by that. A little of it stays at least one. */
+const load = (id: string, units: number) =>
+  units > 0 && comes(id) > 0 ? Math.max(1, Math.round(units * comes(id))) : 0;
+const goes = ({ offer }: Shelf) => factorOf(offer.definitionId, "goes");
 /** What a room of the station works into one of these goods. */
 export interface Making {
   room: (typeof STATION_WORKSHOPS)[number]["id"];
@@ -502,7 +521,7 @@ export function workshopRound(
           parts = Object.entries(bill),
           change = Math.floor(
             Math.min(
-              Math.ceil(full * WORKSHOP.batch),
+              load(shelf.offer.definitionId, Math.ceil(full * WORKSHOP.batch)),
               Math.ceil(full * WORKSHOP.fill) - shelf.quantity,
               time.get(room)! / seconds,
               ...parts.map(([id, units]) => {
@@ -535,11 +554,11 @@ export function loadDelivery(
   visit: string,
   massOf: (definitionId: string) => InventoryDefinition["massKg"],
 ): DeliveryLine[] {
-  let massLeft = DELIVERY_ROUTES[route].massKg;
+  let massLeft: number = DELIVERY_ROUTES[route].massKg;
   const lines: DeliveryLine[] = [];
   const luck = ({ shop, offer }: Shelf) =>
     hash01(visit, shop.id, offer.definitionId, offer.quality);
-  const load = (
+  const take = (
     from: readonly StockedShelf[],
     most: number,
     luckShare: number,
@@ -572,16 +591,19 @@ export function loadDelivery(
         kinds.includes(kind) && quantity < Math.max(1, offer.full * share),
     );
   if (route === "parts") {
+    const one = ({ offer }: Shelf) => load(offer.definitionId, 1);
     const isFuel = ({ kind, offer }: Shelf) =>
       kind === "scarce" && offer.goods === "ship-fuel";
-    load(shelves.filter(isFuel), Infinity, 0, () => QUANTUM_FUEL_A_DAY);
-    load(
+    take(shelves.filter(isFuel), Infinity, 0, ({ offer }) =>
+      load(offer.definitionId, QUANTUM_FUEL_A_DAY),
+    );
+    take(
       below(0.5, "scarce").filter((shelf) => !isFuel(shelf)),
       PARTS_PIECES.scarce,
       0.6,
-      () => 1,
+      one,
     );
-    load(below(0.5, "issue"), PARTS_PIECES.issue, 0.6, () => 1);
+    take(below(0.5, "issue"), PARTS_PIECES.issue, 0.6, one);
     return lines;
   }
   /** Ships leave it to traders to fill the shelf of what a place lacks (#1441). */
@@ -590,7 +612,7 @@ export function loadDelivery(
       ? Math.max(0, Math.ceil(offer.full * LACK_SHARE) - quantity)
       : Infinity;
   if (route === "metal") {
-    load(
+    take(
       // Of what the station only buys, the ship brings what the yard needs.
       shelves.filter(({ kind }) => kind === "metal" || kind === "works"),
       Infinity,
@@ -598,9 +620,12 @@ export function loadDelivery(
       (shelf) => {
         const { definitionId } = shelf.offer;
         return Math.min(
-          STATION_TRADE[shelf.shop.planId]?.has[definitionId] ??
-            METAL_A_DAY[definitionId] ??
-            0,
+          load(
+            definitionId,
+            STATION_TRADE[shelf.shop.planId]?.has[definitionId] ??
+              METAL_A_DAY[definitionId] ??
+              0,
+          ),
           ownRoom(shelf),
         );
       },
@@ -609,16 +634,17 @@ export function loadDelivery(
   }
   // In tanks, not in the hold, and always the same: much may be sold after the ship was loaded.
   for (const shelf of shelves)
-    if (shelf.kind === "fuel") lines.push({ shelf, count: SHIP_FUEL_A_VISIT });
+    if (shelf.kind === "fuel")
+      lines.push({ shelf, count: load(SHIP_FUEL_ID, SHIP_FUEL_A_VISIT) });
   // For the rooms where the station makes its own goods.
-  load(shelves.filter(isMaterial), Infinity, 0, (shelf) => {
+  take(shelves.filter(isMaterial), Infinity, 0, (shelf) => {
     const {
       kind,
       quantity,
       offer: { definitionId, full },
     } = shelf;
     return Math.min(
-      WORKSHOP_MATERIAL[definitionId] ?? 0,
+      load(definitionId, WORKSHOP_MATERIAL[definitionId] ?? 0),
       ownRoom(shelf),
       kind === "works" && !METAL_A_DAY[definitionId]
         ? Math.ceil(full * WORKSHOP.keepRock) - quantity
@@ -634,7 +660,7 @@ export function loadDelivery(
     ) / Math.max(1, ordinary.length);
   // At 35% it brings the most, at the share it fills up to the least.
   const short = Math.min(1, Math.max(0, (SUPPLY_FILL - filled) / 0.4));
-  load(
+  take(
     below(SUPPLY_FILL, "ordinary", "basic").filter(
       (shelf) =>
         !makes ||
@@ -645,7 +671,7 @@ export function loadDelivery(
       SUPPLY_LINES.least + (SUPPLY_LINES.most - SUPPLY_LINES.least) * short,
     ),
     4,
-    ({ offer }) => Math.ceil(offer.full / 4),
+    ({ offer }) => load(offer.definitionId, Math.ceil(offer.full / 4)),
   );
   return lines;
 }
@@ -665,10 +691,11 @@ export function residentsBuy(
         shelf.kind === "ordinary" &&
         shelf.quantity > 0 &&
         chance(shelf, "look") <
-          shelf.quantity / shelf.offer.full + RESIDENTS.leastChance &&
+          (shelf.quantity / shelf.offer.full + RESIDENTS.leastChance) *
+            goes(shelf) &&
         (shelf.quantity > 1 || chance(shelf, "last") >= RESIDENTS.leaveLast),
     )
-    .map((shelf) => ({ shelf, turn: chance(shelf, "turn") }))
+    .map((shelf) => ({ shelf, turn: chance(shelf, "turn") / goes(shelf) }))
     .sort((a, b) => a.turn - b.turn)
     .slice(0, RESIDENTS.piecesARound)
     .map(({ shelf }) => ({ shelf, count: 1 }));
@@ -677,7 +704,7 @@ export function residentsBuy(
     const { shop, offer, quantity } = shelf,
       { usesADay = 0 } = lackAt(shop.planId, offer.definitionId) ?? {},
       count = Math.min(
-        usesADay / 24,
+        Math.round(usesADay / 24),
         quantity - Math.ceil(offer.full * LACK_SHARE),
       );
     return count > 0 ? [{ shelf, count }] : [];
@@ -700,7 +727,7 @@ export function worksRound(
       : ore.quantity;
     const batches = Math.floor(
       Math.min(
-        Math.min(left, WORKS_AN_HOUR) / 10,
+        Math.min(left, WORKS_AN_HOUR * comes(to)) / 10,
         (made.offer.full - made.quantity) / gives,
       ),
     );

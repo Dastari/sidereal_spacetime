@@ -67,6 +67,7 @@ import { bindPickedUp, holdsBoundItem, requireBoundMove } from "./item-binding";
 import { spaceObserver } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
+import { stationDeckOf } from "./station-visit";
 export {
   visibleSalvageContainerProjection,
   visibleSalvageItemProjection,
@@ -389,7 +390,7 @@ export function spawnCorpseSalvage(
         : undefined;
       systemId = admission?.systemId ?? motion?.systemId ?? "";
       shipId = actor.shipId;
-      deckId = loc?.deckId ?? "";
+      deckId = loc?.deckId ?? stationDeckOf(ctx, characterId) ?? "";
       x = actor.localX;
       y = actor.localY;
     }
@@ -1733,7 +1734,8 @@ export function lootSalvageItem(ctx: Context, args: LootSalvageItemArgs) {
     if (eva || actor.shipId !== salvage.shipId)
       fail("Board the ship containing this salvage to loot it");
     const loc = ctx.db.constructionLocation?.characterId.find(actor.id);
-    if (loc && salvage.deckId && loc.deckId !== salvage.deckId)
+    const here = loc?.deckId ?? stationDeckOf(ctx, actor.id);
+    if (here && salvage.deckId && here !== salvage.deckId)
       fail("Move onto the salvage deck to loot it");
     const instance = ctx.db.constructionInstance?.id.find(salvage.shipId);
     if (instance) {
@@ -2016,9 +2018,11 @@ export function visibleSalvageContainers(ctx: ReadContext) {
       // Resolved at the first container: it reads the position, which changes at every walking step.
       let visibility: ReturnType<typeof resolveInteriorVisibility> | undefined;
       let scanned = 0;
+      // On a station the hangar below a pad is a deck of its own for each ship.
+      const here = loc?.deckId ?? stationDeckOf(ctx, actor.id);
       for (const row of ctx.db.salvageContainer.by_ship.filter(actor.shipId)) {
         if (++scanned > MAX_VISIBLE_SCAN) break;
-        if (loc?.deckId && row.deckId && row.deckId !== loc.deckId) continue;
+        if (here && row.deckId && row.deckId !== here) continue;
         if (!holdsLoot(ctx, row.containerId)) continue;
         if (instance && deck && deck.instanceId === instance.id)
           visibility ??= resolveInteriorVisibility(ctx, actor, instance, deck);

@@ -28,6 +28,7 @@ import type {
   DeveloperPlan,
   DeveloperShops,
 } from "@sidereal/sim/developer-change";
+import type { EconomyAnswer } from "@sidereal/sim/economy-edit";
 import { setUpShelves } from "./station-economy";
 import { leftCharacterSafety } from "./developer-safety";
 import { shipMotionOf } from "./ship-motion";
@@ -558,6 +559,58 @@ describe("stations and people", () => {
     expect(refused({ ...shop, do: "shop", shopId: PUMP_ID, open: false })).toBe(
       "There is no such shop on this station",
     );
+  });
+
+  test("prices change for everybody at once, with a record, and are taken back", () => {
+    const { id } = makeStation();
+    run(admin.session, (ctx) => setUpShelves(ctx, id!, KEYSTONE_PLAN.id));
+    const answer = (who = admin) =>
+      readDeveloperAnswer<EconomyAnswer>(
+        worldModule.developerEconomy(asked(who), {}),
+      );
+    expect(() => answer(player)).toThrow("Developer access required");
+    const station = answer().stations.find((s) => s.id === id)!,
+      [, good] = station.shelves.find(([shop]) => shop === "general")!;
+    const edit = { of: { good }, field: "price", to: 1.5 } as const,
+      dearer: DeveloperChange = { do: "economy", edits: [edit] };
+    const seen = () =>
+      (worldModule.visibleEconomy as any)(
+        world.harness.viewContext(player.session.auth),
+      );
+
+    // A look writes nothing, and leaves no other price behind in the program.
+    const before = everything();
+    expect(plan(dearer).lines[0]).toMatch("price");
+    expect(everything()).toEqual(before);
+    expect(answer().factors).toEqual({});
+    expect(() => plan(dearer, player)).toThrow();
+
+    const done = does(dearer);
+    expect(done).toMatchObject({ kind: "goods", mine: true });
+    expect(answer()).toMatchObject({
+      ...{ key: done.operationId, factors: { [good]: { price: 1.5 } } },
+    });
+    expect(seen()).toEqual([
+      { definitionId: good, price: 1.5, stock: 1, swing: 1 },
+    ]);
+    expect(refused(dearer)).toBe("These are the numbers already");
+    expect(
+      refused({
+        do: "economy",
+        edits: [{ of: { class: "metal" }, field: "price", times: 0.05 }],
+      }),
+    ).toMatch("money out of nothing");
+
+    // Somebody else changed the same number since: taking the first back would lose that.
+    const again = does({ do: "economy", edits: [{ ...edit, to: 2 }] });
+    expect(refused({ do: "undo", operationId: done.operationId })).toMatch(
+      "changed again since",
+    );
+    undo(again.operationId);
+    expect(answer().factors).toEqual({ [good]: { price: 1.5 } });
+    undo(done.operationId);
+    expect(answer().factors).toEqual({});
+    expect(seen()).toEqual([]);
   });
 
   test("a person goes to a station and back to where they stood", () => {

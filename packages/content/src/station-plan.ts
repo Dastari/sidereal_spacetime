@@ -1,6 +1,8 @@
 import type { StationFurnish } from "./station-furnish";
 import type { StationPeople } from "./station-posts";
 import keystone from "./station-keystone.v1.json";
+import { LANDING_PAD, landingPadSize } from "./landing-pads";
+import { recordStationBaseRevision } from "./station-base-revision";
 import tumbe from "./station-tumbe.v1.json";
 import {
   KEYSTONE_SERVICES,
@@ -98,6 +100,9 @@ export interface StationRoom {
    * default: light and no more. "open": from close by the real room and the
    * people in it, never what is behind its doors. */
   glassMode?: "glow" | "open";
+  /** The covers in the floor of a hangar are plates of many old ships, each in
+   * the colour that it came with. */
+  floor?: "patched";
 }
 export interface StationDoor {
   id: string;
@@ -138,8 +143,9 @@ export interface StationBerth {
   /**
    * collar and gate: a tube to the ship's airlock. bay: the ship lands inside. cargo: the ship stops
    * in front, and the station's tractor beams move crates through its cargo door. eva: people in suits.
+   * pad: the ship flies in over a pad, which sinks with it into the hangar below.
    */
-  kind: "collar" | "gate" | "bay" | "cargo" | "eva";
+  kind: "collar" | "gate" | "bay" | "cargo" | "eva" | "pad";
   at: StationPoint;
   /** Unit vector pointing away from the station. */
   normal: StationPoint;
@@ -147,10 +153,12 @@ export interface StationBerth {
   lane: string;
   /** Rows of lamps lead in from the lane. Only large cargo bays have them (owner, 2026-12-23). */
   approachLights?: boolean;
+  /** Pads: the room below. Each ship has it for itself: its people see nobody else's ship or people. */
+  hangar?: string;
 }
 /** The whole side of the room is open to space, behind a force curtain. */
 export const berthOpensToSpace = (kind: StationBerth["kind"]) =>
-  kind === "bay" || kind === "cargo";
+  kind === "bay" || kind === "cargo" || kind === "pad";
 /** A large cargo bay: beams between a waiting ship and the landing zone, lifts down to the store. */
 export interface StationCargoBay {
   id: string;
@@ -284,6 +292,187 @@ export const STATION_PLANS: readonly StationPlan[] = [
   KEYSTONE_PLAN,
   TUMBE_PLAN,
 ];
+
+/** A landing bay with its hangar below, on the grid of a wing: the mouth looks west (-x). The hangar
+ * ends below the mouth, or ships would hit it on their way in. */
+function landingPad(
+  id: string,
+  size: "S" | "M" | "L",
+  /** The middle of the mouth. */
+  at: StationPoint,
+) {
+  const { bayM, hangarM } = landingPadSize(size)!,
+    rect = ([long, wide]: typeof bayM): StationRect => [
+      at[0],
+      at[1] - wide / 2,
+      at[0] + long,
+      at[1] + wide / 2,
+    ];
+  return {
+    bay: rect(bayM),
+    hangar: rect(hangarM),
+    berth: {
+      id,
+      wing: "main",
+      room: `pad-bay-${id}`,
+      kind: "pad",
+      at,
+      normal: [-1, 0],
+      maxClass: size,
+      lane: "freight",
+      approachLights: true,
+      hangar: `own-hangar-${id}`,
+    } satisfies StationBerth,
+  };
+}
+const padM = landingPad("P1", "M", [1, -3]),
+  padL = landingPad("P2", "L", [-17, -50]);
+/**
+ * The same station with two landing pads and a hangar for each ship below them: a wing at its free
+ * south-west corner. Nothing uses it until an operator places the station with this revision.
+ */
+export const KEYSTONE_PAD_PLAN: StationPlan = {
+  ...KEYSTONE_PLAN,
+  revision: 2,
+  baseRevision: 1,
+  wings: KEYSTONE_PLAN.wings.map((wing) => ({
+    ...wing,
+    bounds: [padL.hangar[0], padL.hangar[1], 220, 144],
+    decks: [-1, 0, ...wing.decks],
+  })),
+  rooms: [
+    ...KEYSTONE_PLAN.rooms,
+    ...(
+      [
+        ["pad-bay-P1", 2, padM.bay, "bay", "Landing bay 1", "2-F13", "staff"],
+        ["pad-bay-P2", 2, padL.bay, "bay", "Landing bay 2", "2-F15", "staff"],
+        ["own-hangar-P1", -1, padM.hangar, "room", "Your hangar", "B-F1"],
+        ["own-hangar-P2", -1, padL.hangar, "room", "Your hangar", "B-F2"],
+        ["hangar-way", -1, [40, 18, 82, 26], "room", "Hangar passage", "B-F3"],
+        ["hangar-way-2", -1, [57, -52, 65, 18], "room", "To bay 2", "B-F4"],
+        ["hangar-lifts", -1, [70, 10, 82, 18], "room", "Hangar lifts", "B-F5"],
+        ["hangar-lobby", 2, [70, 10, 82, 20], "room", "Hangar lobby", "2-F14"],
+      ] as const
+    ).map(([id, deck, rect, kind, name, code, access]) => ({
+      id,
+      wing: "main",
+      deck,
+      rect: [...rect] as StationRect,
+      kind,
+      district: "freight",
+      name,
+      code,
+      access: (access ??
+        (id.startsWith("own") ? "staff" : "public")) as StationAccess,
+      storeys: id.startsWith("pad")
+        ? LANDING_PAD.bayStoreys
+        : id.startsWith("own")
+          ? LANDING_PAD.hangarStoreys
+          : 1,
+    })),
+    // The upper storeys of the bays and the hangars.
+    ...[padM, padL].flatMap(({ bay, hangar, berth }) =>
+      (
+        [
+          [3, bay, "Landing bay"],
+          [0, hangar, "hangar"],
+          [1, hangar, "hangar"],
+        ] as const
+      ).map(([deck, rect, name]): StationRoom => ({
+        id: `v-${berth.id}-${deck}`,
+        wing: "main",
+        deck,
+        rect: [...rect],
+        kind: "void",
+        district: "freight",
+        name: `open to the ${name}`,
+        code: `${deck}-V${berth.id.slice(1)}`,
+        access: "staff",
+        storeys: 1,
+      })),
+    ),
+  ],
+  doors: [
+    ...KEYSTONE_PLAN.doors,
+    ...(
+      [
+        ["own-hangar-P1", "hangar-way", "x", [47, 18]],
+        ["own-hangar-P2", "hangar-way-2", "y", [57, -40]],
+      ] as const
+    ).map(([a, b, axis, at]): StationDoor => ({
+      id: `${a}--way`,
+      wing: "main",
+      deck: -1,
+      ...{ a, b, axis, at: [...at] },
+      width: 4,
+      kind: "airlock",
+      chamber: 3,
+    })),
+    {
+      id: "hangar-way--way-2",
+      wing: "main",
+      deck: -1,
+      a: "hangar-way-2",
+      b: "hangar-way",
+      axis: "x",
+      at: [61, 18],
+      width: 6,
+      kind: "arch",
+    },
+    {
+      id: "hangar-way--lifts",
+      wing: "main",
+      deck: -1,
+      a: "hangar-lifts",
+      b: "hangar-way",
+      axis: "x",
+      at: [76, 18],
+      width: 6,
+      kind: "arch",
+    },
+    {
+      id: "hangar-lobby--mess",
+      wing: "main",
+      deck: 2,
+      a: "hangar-lobby",
+      b: "mess",
+      axis: "x",
+      at: [77, 20],
+      width: 2,
+      kind: "sliding",
+    },
+  ],
+  links: [
+    ...KEYSTONE_PLAN.links,
+    ...([71, 77] as const).map((x, i): StationLink => ({
+      id: `hangar-lift-${i + 1}`,
+      name: "Hangars",
+      wing: "main",
+      kind: "lift",
+      rect: [x, 11, x + 4, 15],
+      stops: [
+        { deck: -1, room: "hangar-lifts", side: "n" },
+        { deck: 2, room: "hangar-lobby", side: "n" },
+      ],
+    })),
+  ],
+  berths: [...KEYSTONE_PLAN.berths, padM.berth, padL.berth],
+};
+recordStationBaseRevision(
+  KEYSTONE_PAD_PLAN.id,
+  KEYSTONE_PAD_PLAN.revision,
+  KEYSTONE_PLAN.revision,
+);
+
+/** The rooms that each ship has for itself, and the pad above each. */
+export const stationHangars = (
+  plan: Pick<StationPlan, "berths">,
+): ReadonlyMap<string, StationBerth> =>
+  new Map(
+    plan.berths.flatMap((berth) =>
+      berth.hangar ? [[berth.hangar, berth] as const] : [],
+    ),
+  );
 
 /** The service belongs to the station. A plan published before it existed keeps what the plan that
  * ships with the game says; any other plan has it only when it says so. */
@@ -523,6 +712,43 @@ export function stationPlanErrors(plan: StationPlan): string[] {
   }
   for (const item of [...plan.fixtures, ...plan.berths])
     if (!rooms.has(item.room)) errors.push(`${item.id} is in a missing room`);
+  for (const berth of plan.berths) {
+    if (berth.kind !== "pad") continue;
+    const bay = rooms.get(berth.room),
+      hangar = rooms.get(berth.hangar ?? "");
+    if (!bay || !hangar) {
+      errors.push(`${berth.id} has no hangar`);
+      continue;
+    }
+    join(bay.id, hangar.id);
+    if (
+      hangar.wing !== bay.wing ||
+      hangar.deck + hangar.storeys !== bay.deck ||
+      !inside([bay.rect[0], bay.rect[1]], hangar.rect) ||
+      !inside([bay.rect[2], bay.rect[3]], hangar.rect)
+    )
+      errors.push(`${berth.id} is not right above ${hangar.id}`);
+    const size = landingPadSize(berth.maxClass);
+    if (!size) {
+      errors.push(`${berth.id} is for ships that dock at collars only`);
+      continue;
+    }
+    const least = (
+      room: StationRoom,
+      [long, wide]: readonly [number, number],
+      storeys: number,
+    ) => {
+      const [x0, y0, x1, y1] = room.rect,
+        east = Math.abs(berth.normal[0]) > 0.5,
+        [l, w] = east ? [x1 - x0, y1 - y0] : [y1 - y0, x1 - x0];
+      if (l < long || w < wide || room.storeys < storeys)
+        errors.push(
+          `${room.id} is too small for ships of size ${berth.maxClass}`,
+        );
+    };
+    least(bay, size.bayM, LANDING_PAD.bayStoreys);
+    least(hangar, size.hangarM, LANDING_PAD.hangarStoreys);
+  }
   for (const fixture of plan.fixtures) {
     const room = rooms.get(fixture.room);
     if (room && !inside(fixture.at, room.rect))
