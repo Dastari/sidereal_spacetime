@@ -78,18 +78,18 @@ export function layoutBodies(
   return marks;
 }
 
+/** The planets, with their names clear of `avoid`. The map of the player writes the names itself. */
 export function drawBodies(
   ui: CanvasUI,
   marks: ReturnType<typeof layoutBodies>,
   portrait: ReturnType<typeof chartPortraits>,
-  avoid: ChartPoint[],
+  avoid?: ChartPoint[],
 ) {
   const c = ui.ctx;
   c.save();
   c.imageSmoothingEnabled = true;
   c.imageSmoothingQuality = "high";
-  const labels: ChartPoint[] = [],
-    boxes: Rect[] = [];
+  const labels: ChartPoint[] = [];
   for (const {
     pixel: { x, y },
     radius,
@@ -107,6 +107,7 @@ export function drawBodies(
       c.fillStyle = palette.muted;
       c.fill();
     }
+    if (!avoid) continue;
     const label = name + (nearby ? "  +" + nearby : "");
     const lx = Math.max(50, Math.min(ui.width - 50, x));
     for (const ly of [y + radius + 10, y - radius - 25]) {
@@ -127,11 +128,8 @@ export function drawBodies(
         continue;
       drawText(ui, label, lx, ly, { size: 13, width: 96, align: "center" });
       labels.push({ x: lx, y: ly });
-      const w = Math.min(96, textWidth(ui, label, 13));
-      boxes.push({ x: lx - w / 2, y: ly, w, h: 17 });
       break;
     }
   }
   c.restore();
-  return boxes;
 }

@@ -129,6 +129,41 @@ const review = {
     });
     game.showOnChart({ x: -2000, y: 1500, across: 13000 });
   },
+  /** The chart with many things near each other, seen from far or near. */
+  crowd(across = 9000) {
+    apply({
+      ...{ x: 700, y: -500 },
+      objective: { x: 1500, y: -900, lines: ["Hand over the parcel"] },
+      tactical: {
+        ...state.tactical!,
+        waypoint: { x: -700, y: 1300 },
+        stations: [
+          { id: "k", name: "Keystone", kind: "station", x: 0, y: 0 },
+          { id: "g", name: "Helios Gate", kind: "gate", x: 2600, y: 1500 },
+          {
+            id: "o",
+            name: "Mining outpost",
+            kind: "station",
+            x: -1500,
+            y: 700,
+          },
+        ],
+        finds: [
+          {
+            ...{ id: "w", name: "Wake of a size L ship", note: "Just now" },
+            ...{ heading: 1, x: 100, y: -1300 },
+          },
+        ],
+        leads: [
+          {
+            ...{ id: "ice", name: "Pirates in the ice", radiusM: 1200 },
+            ...{ x: -1200, y: -1500, note: "2 facts · Certain", ageS: 9000 },
+          },
+        ],
+      },
+    });
+    game.showOnChart({ x: 300, y: 0, across });
+  },
   shop(id: string) {
     service = talks.shop(id, () => (service = undefined));
     ui.invalidate();
