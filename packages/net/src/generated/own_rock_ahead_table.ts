@@ -11,8 +11,5 @@ import {
 } from "spacetimedb";
 
 export default __t.row({
-  shipId: __t.string().name("ship_id"),
-  x: __t.f64(),
-  y: __t.f64(),
-  radius: __t.f64(),
+  distanceM: __t.u32().name("distance_m"),
 });
