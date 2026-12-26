@@ -8,8 +8,15 @@ import type {
 } from "@sidereal/sim/developer-change";
 import { turnOf } from "@sidereal/sim/developer-change";
 import { prefabHull } from "@sidereal/sim/eva";
+import type { Facility } from "@sidereal/content/industry-core";
+import {
+  handMachineSize,
+  handPlace,
+  type HandTurns,
+} from "@sidereal/sim/hand-machines";
 import {
   pinnedStationPlan,
+  stationStructure,
   wingToStation,
 } from "@sidereal/sim/station-structure";
 
@@ -69,6 +76,23 @@ export function stationOutline(design: string): Outline {
     : NOTHING;
 }
 
+/** A small machine, looking along x. */
+export function machineOutline(facility: Facility): Outline {
+  const [w, d] = handMachineSize(facility, 0),
+    [x, y] = [w / 2, d / 2];
+  return {
+    shapes: [
+      [
+        [-x, -y],
+        [x, -y],
+        [x, y],
+        [-x, y],
+      ],
+    ],
+    middle: [0, 0],
+  };
+}
+
 export const GRID_M = 1;
 const STEP = Math.PI / 12;
 const snap = (v: number, step: number) => {
@@ -123,8 +147,54 @@ export type Carried = {
         x: number;
         y: number;
       }) => DeveloperChange | undefined;
+      /** What it says while it waits for a place. */
+      readonly hint?: string;
+      readonly accept?: string;
+    }
+  | {
+      /** It turns by quarters, and stands on the grid of its station. */
+      readonly kind: "machine";
+      readonly facility: Facility;
+      readonly change: (to: {
+        x: number;
+        y: number;
+        heading: number;
+      }) => DeveloperChange | undefined;
     }
 );
+const QUARTER = Math.PI / 2;
+/** How a thing at this heading is turned on the floor of a vessel. */
+export const quarters = (heading: number, vessel: { heading: number }) =>
+  (((Math.round((heading - vessel.heading) / QUARTER) % 4) + 4) %
+    4) as HandTurns;
+/** The place of a machine on the floor of a station. Nothing: it does not stand there. */
+export function machineAt(
+  floor: { x: number; y: number; heading: number; deck: number; id: string },
+  design: string,
+  facility: Facility,
+  pointer: { x: number; y: number },
+  heading: number,
+) {
+  const cut = design.lastIndexOf("@"),
+    station = stationStructure(
+      design.slice(0, cut),
+      Number(design.slice(cut + 1)),
+    ),
+    turns = quarters(heading, floor),
+    place =
+      station &&
+      handPlace(
+        station,
+        facility,
+        floorPlace(floor, floor.deck, pointer),
+        turns,
+      );
+  if (!place || "wrong" in place) return undefined;
+  return {
+    ...toWorld(floor, place.at),
+    heading: turnOf(floor.heading + turns * QUARTER),
+  };
+}
 /** The same point in the frame of a vessel. */
 export function floorPlace(
   vessel: { id: string; x: number; y: number; heading: number },

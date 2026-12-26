@@ -1,5 +1,6 @@
 /** Installs a hosted station where the renderer expects the deck of a ship. */
 import type { Ray } from "@babylonjs/core/Culling/ray";
+import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -71,6 +72,19 @@ import { createStationOverview } from "./overview";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationInside } from "./surround";
 import { createStationPieces } from "./pieces";
+import {
+  attachStationScreens,
+  type ScreenPerson,
+  type StationScreensState,
+} from "../world-screens/station-screens";
+import type { WorldScreen } from "@sidereal/content/world-screens";
+import { stationPageScreens } from "@sidereal/sim/page-screens";
+import type { ScreenDrawing } from "../world-screens/drawing";
+import {
+  attachPageScreens,
+  pageScreen,
+  type PageScreensState,
+} from "../world-screens/page-screens";
 
 interface StationSceneState {
   constructionDeckId?: string;
@@ -103,6 +117,12 @@ interface StationSceneState {
   overview?: { readonly reachM: number };
   /** Who watches the player, and the cameras that do not work. */
   watch?: StationWatchState;
+  /** Camera pictures on the screens around the player. */
+  stationScreens?: StationScreensState;
+  /** Who is on them. */
+  screenPeople?: readonly ScreenPerson[];
+  /** Screens with a page of the interface (#1775). */
+  pageScreens?: PageScreensState;
 }
 interface Displayed {
   localX: number;
@@ -123,6 +143,10 @@ export function createStationVessel(
     docked?: (berthId: string) => boolean;
     /** The computer's clock, for review pages that step time themselves. */
     localMs?: () => number;
+    /** Shows the people that security cameras see while `draw` runs. */
+    withPeople?: (draw: (meshes: readonly AbstractMesh[]) => void) => void;
+    /** Draws the pages on the terminals and boards. Without it there are none. */
+    pageDrawing?: (screen: WorldScreen) => ScreenDrawing;
   } = {},
 ) {
   let live = false;
@@ -187,6 +211,15 @@ export function createStationVessel(
       options.onCameraFault?.(fault);
     },
   );
+  const screens = attachStationScreens(scene, parent, view, {
+    withPeople: options.withPeople,
+  });
+  const pages =
+    options.pageDrawing &&
+    attachPageScreens(scene, parent, {
+      elevationM: (deck) => view.station.decks.get(deck)!.elevationM,
+      drawing: options.pageDrawing,
+    });
   let signs: AttachedStationSigns | undefined,
     guide: StationGuide | undefined,
     signsLeft = !globalThis.document?.fonts,
@@ -516,8 +549,46 @@ export function createStationVessel(
       });
     },
     noticed: () => cameras.noticed(),
+    screens,
+    /** Last of all, with the camera where it stays: the pictures on screens. */
+    drawScreens(state: StationSceneState, camera: ArcRotateCamera, dt: number) {
+      const deck = state.overview ? undefined : deckOf(state),
+        owner = { kind: "station", id: input.id } as const;
+      const drawn = pages?.frame({
+        list:
+          deck === undefined
+            ? []
+            : stationPageScreens(view.station)
+                .filter(
+                  (place) =>
+                    place.deck === deck && view.rooms.visible.has(place.room),
+                )
+                .map((place) => pageScreen(place, owner, state.pageScreens)),
+        ...{ used: state.pageScreens?.used, camera },
+        nowMs: performance.now(),
+        inView: ({ id, room, mount, facingDeg }) =>
+          (mount !== "wall" && mount !== "panel") ||
+          id === state.pageScreens?.used ||
+          !screens.onLowWall({ room, facingDeg }),
+      });
+      const pictures = screens.frame({
+        deck: state.overview ? undefined : deckOf(state),
+        camera,
+        feeds: state.stationScreens?.feeds,
+        inUse: state.pageScreens?.used,
+        people: state.screenPeople,
+        nowMs: live ? ways.nowMs() : (options.localMs ?? Date.now)(),
+        dt: Number.isFinite(dt) ? Math.min(dt, 0.1) : 0,
+        reducedMotion: state.reducedMotion,
+        reducedFlash: state.reducedFlash,
+      });
+      return pictures || !!drawn;
+    },
+    pages,
     dispose() {
       disposed = true;
+      pages?.dispose();
+      screens.dispose();
       cameras.dispose();
       armoury.dispose();
       signs?.dispose();

@@ -106,6 +106,8 @@ type Track = {
   weight: number;
   from: number;
   target: number;
+  /** Of a body that is drawn now and then: how far the clip has come. */
+  asideFrames?: number;
 };
 
 const UPPER = new Set<string>([
@@ -916,7 +918,11 @@ export async function createVoxelCrewVisual(
       restart?: boolean;
     }[],
     reducedMotion: boolean,
+    /** Seconds since this body was drawn last, when it is drawn only now and then:
+     * its clips stand still between two pictures and no pose fades into another. */
+    aside?: number,
   ) => {
+    const still = reducedMotion || aside !== undefined;
     // EVA clips authored in parallel: play the fallback while the bundle lacks one.
     wanted = wanted.map((w) => ({
       ...w,
@@ -940,11 +946,15 @@ export async function createVoxelCrewVisual(
       // Babylon ignores start() on a paused group. Resume the same track
       // when leaving reduced motion, even if the pose signature is unchanged.
       const visible = root.isEnabled();
-      if (!reducedMotion && visible && g.isStarted && !g.isPlaying) g.restart();
+      if (!still && visible && g.isStarted && !g.isPlaying) g.restart();
       // Non-looping base clips (death) play once and hold; loops restart if something stopped them.
-      if (fresh || w.restart || (w.loop && visible && !g.isPlaying)) {
+      if (
+        fresh ||
+        w.restart ||
+        (aside === undefined && w.loop && visible && !g.isPlaying)
+      ) {
         g.start(w.loop, w.speed, g.from, g.to);
-        if (fresh && w.loop && w.mask !== "upper" && !reducedMotion) {
+        if (fresh && w.loop && w.mask !== "upper" && !still) {
           const previous = tracks.get(footPoseKey)?.group;
           const at = previous?.animatables[0]?.masterFrame;
           if (
@@ -969,7 +979,18 @@ export async function createVoxelCrewVisual(
         gripClip = w.clip;
       }
       g.speedRatio = w.speed;
-      if (reducedMotion) {
+      if (aside !== undefined && !reducedMotion) {
+        const length = g.to - g.from,
+          fps = g.targetedAnimations[0]?.animation.framePerSecond ?? 60;
+        t.asideFrames = (t.asideFrames ?? 0) + aside * fps * w.speed;
+        g.goToFrame(
+          g.from +
+            (w.loop
+              ? t.asideFrames % Math.max(1, length)
+              : Math.min(length, t.asideFrames)),
+        );
+        g.pause();
+      } else if (reducedMotion) {
         g.goToFrame(g.from);
         g.pause();
       } else if (!root.isEnabled()) {
@@ -978,7 +999,7 @@ export async function createVoxelCrewVisual(
       }
     }
     if (signature === lastKey) {
-      if (reducedMotion && blendElapsed < blendDuration) {
+      if (still && blendElapsed < blendDuration) {
         blendElapsed = blendDuration;
         applyBlend(1);
       }
@@ -986,7 +1007,7 @@ export async function createVoxelCrewVisual(
     }
     const next = wanted.map((w) => w.clip).join("+");
     blendDuration =
-      reducedMotion || !lastKey ? 0 : voxelCrewBlendDuration(lastKey, next);
+      still || !lastKey ? 0 : voxelCrewBlendDuration(lastKey, next);
     // A moving gesture swaps full and lower masks on the same phase-matched
     // gait. That leaves the planted foot unchanged, including its deck anchor.
     const legs = wanted.find((w) => w.mask !== "upper");
@@ -994,8 +1015,8 @@ export async function createVoxelCrewVisual(
     if (nextFootPose !== footPoseKey) {
       const stride = footClip && isStudyStride(footClip);
       const arriving = legs?.clip;
-      if (!stride || footClip !== arriving || reducedMotion) {
-        const forward = !reducedMotion;
+      if (!stride || footClip !== arriving || still) {
+        const forward = !still;
         const start =
           forward &&
           footClip === "idle" &&
@@ -1346,6 +1367,7 @@ export async function createVoxelCrewVisual(
     motion: VoxelCrewMotion,
     speed = 1,
   ) => {
+    if (motion.asideS !== undefined) return;
     clip = resolveClip(clip);
     if (poseClass(motion) === "pistol1h" && clip.startsWith("pistol."))
       clip = clip.replace("pistol.", "pistol1h.") as VoxelCrewAction;
@@ -1432,7 +1454,7 @@ export async function createVoxelCrewVisual(
       if (CREW_STUDY.clips[request.clip]?.nominalSpeed)
         request.speed /= modelScale;
     }
-    setDesired(wanted, reduced);
+    setDesired(wanted, reduced, motion.asideS);
   };
 
   customize(appearance);

@@ -8,6 +8,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { ABILITY_RULES } from "@sidereal/content/progression";
+import { appearFades, canAppear } from "./appear-fade";
 import { buildWhenQuiet } from "./shader-keeping";
 import { setMeshRole } from "./mesh-roles";
 import type { SkillGearModels } from "./skill-gear";
@@ -107,6 +108,9 @@ export function createSpaceFinds(
     root: TransformNode;
     light: Mesh;
     lamps: Mesh[];
+    /** World metres. */
+    x: number;
+    y: number;
   }
   const tanks = new Map<string, Tank>(),
     trails = new Map<string, Mesh>(),
@@ -149,8 +153,8 @@ export function createSpaceFinds(
     first.setEnabled(false);
     return [first];
   });
-  function tank(): Tank {
-    const root = new TransformNode("air-cache", scene);
+  function tank(x: number, y: number): Tank {
+    const root = canAppear(new TransformNode("air-cache", scene));
     const glow = paint(AIR, 1),
       ball = (name: string, diameter: number, y: number, z: number) => {
         const mesh = effect(
@@ -169,7 +173,7 @@ export function createSpaceFinds(
         ball("air-lamp", 0.13, 0.3, -0.35 + n * 0.22),
       ),
       light = ball("air-light", 0.3, 0.45, -0.62);
-    return { root, light, lamps };
+    return { root, light, lamps, x, y };
   }
   return {
     update(
@@ -186,11 +190,13 @@ export function createSpaceFinds(
         here.add(id);
         let entry = tanks.get(id);
         if (!entry) {
-          tanks.set(id, (entry = tank()));
+          tanks.set(id, (entry = tank(x, y)));
+          appearFades(scene)?.arrive(entry.root);
           changed = true;
-        }
-        const { root, light, lamps } = entry;
-        root.position.set(x - origin.x, HEIGHT_M, origin.y - y);
+        } else if (appearFades(scene)?.leaving(entry.root))
+          appearFades(scene)!.arrive(entry.root);
+        const { light, lamps } = entry;
+        Object.assign(entry, { x, y });
         lamps.forEach((lamp, n) => lamp.setEnabled(n < left));
         // It blinks like a lamp at sea: a short flash, then dark.
         const beat = options.reducedMotion()
@@ -213,12 +219,19 @@ export function createSpaceFinds(
         mesh.visibility =
           0.25 + 0.75 * wakeStrength(jumpedMicros, options.nowMicros());
       }
-      for (const [id, { root }] of tanks)
+      for (const [id, { root, x, y }] of tanks) {
+        root.position.set(x - origin.x, HEIGHT_M, origin.y - y);
         if (!here.has(id)) {
-          root.dispose();
-          tanks.delete(id);
-          changed = true;
+          const gone = () => {
+            root.dispose();
+            tanks.delete(id);
+            options.changed();
+          };
+          const fades = appearFades(scene);
+          if (!fades) gone();
+          else if (!fades.leaving(root)) fades.leave(root, gone);
         }
+      }
       for (const [id, mesh] of trails)
         if (!here.has(id)) {
           mesh.dispose();

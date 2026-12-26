@@ -113,6 +113,9 @@ export function stationWorld() {
     stationState: table("stationId"),
     stationCameraFault: table("id", { by_station: "stationId" }),
     stationCameraWatch: table("id", { by_station: "stationId" }),
+    stationScreenPick: table("id", { by_station: "stationId" }),
+    stationScreenWatch: table("characterId"),
+    stationScreenRoom: table("id", { by_station: "stationId" }),
     factoryLine: table("id", { by_instance: "instanceId" }),
     watchPerson: table("characterId", {
       by_owner: "owner",
@@ -123,6 +126,8 @@ export function stationWorld() {
     evaAirlockCycle: table("characterId"),
     input: table("characterId"),
     combatAim: table("characterId"),
+    combatImpact: table("characterId"),
+    characterAppearance: table("characterId"),
     couchSeat: table("characterId"),
     crewStance: table("characterId", { by_ship: "shipId" }),
     station: table("shipId"),

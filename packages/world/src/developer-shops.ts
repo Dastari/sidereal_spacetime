@@ -21,6 +21,7 @@ import { requireDeveloper } from "./developer";
 import type { Context } from "./developer-drafts";
 import { readEconomy } from "./developer-economy";
 import { noteStationClosed, setStationState } from "./station-state";
+import { patrolOf } from "./developer-patrols";
 import { moveStock, shelfRow, shopKeyOf } from "./station-economy";
 
 type Db = Context["db"];
@@ -39,13 +40,13 @@ const nowOn = (ctx: Context, stationId: string, shelf: Shelf) =>
 /** A shop takes no more than this from players and ships either. */
 const mostOn = ({ offer }: Shelf) => offer.full * SHOP_STOCK.most;
 
-/** Stations with shops, and what lies on their shelves now. */
+/** The stations, what lies on the shelves of their shops now, and their patrol ships. */
 export function developerShops(ctx: Context): string {
   requireDeveloper(ctx, "developer.edit");
   const { db } = ctx;
   readEconomy(db);
   return JSON.stringify({
-    stations: [...db.stationPlanHost.iter()].flatMap(
+    stations: [...db.stationPlanHost.iter()].map(
       ({ stationId, name, planId, planRevision }) => {
         const shops = new Map<
           string,
@@ -75,21 +76,18 @@ export function developerShops(ctx: Context): string {
               ...{ full: offer.full, most: mostOn(shelf) },
             });
           }
-        return shops.size
-          ? [
-              {
-                ...{ id: stationId, name, planId, planRevision },
-                shops: [...shops.values()],
-              },
-            ]
-          : [];
+        return {
+          ...{ id: stationId, name, planId, planRevision },
+          shops: [...shops.values()],
+          patrol: patrolOf(ctx, stationId),
+        };
       },
     ),
   } satisfies DeveloperShops);
 }
 
 /** The words, warnings and grounds that a change collects. */
-interface Notes {
+export interface Notes {
   readonly ctx: Context;
   readonly operationId: string;
   readonly lines: string[];

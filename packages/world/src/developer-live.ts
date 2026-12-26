@@ -81,6 +81,7 @@ import {
   takeEconomyBack,
   type EconomyEffect,
 } from "./developer-economy";
+import { setPatrol, type PatrolEffect } from "./developer-patrols";
 import {
   callStation,
   openShop,
@@ -101,6 +102,12 @@ import {
   zeroShipPilotInputs,
 } from "./eva-docking";
 import { LINE_ABOARD } from "./factory-floor-space";
+import {
+  addMachine,
+  takeMachine,
+  undoMachine,
+  type MachineEffect,
+} from "./developer-machines";
 import {
   installPrefabShip,
   trustedPrefabTemplateFor,
@@ -158,6 +165,7 @@ type Effect =
       claimOf?: string;
     }
   | { did: "stood"; id: string; from: FloorPlace }
+  | MachineEffect
   | { did: "made"; kind: VesselKind; id: string }
   | { did: "gone"; kind: VesselKind; id: string }
   | {
@@ -189,6 +197,7 @@ type Effect =
         | { installed: false };
     }
   | ShopEffect
+  | PatrolEffect
   | EconomyEffect;
 interface Work {
   readonly ctx: Context;
@@ -1001,10 +1010,11 @@ function editStation(
     }
     if (beforePlan?.id === plan.id)
       w.lines.push(
-        ...peopleDifference(peopleOfPlan(beforePlan), peopleOfPlan(plan)).slice(
-          0,
-          10,
-        ),
+        ...peopleDifference(
+          peopleOfPlan(beforePlan),
+          peopleOfPlan(plan),
+          plan,
+        ).slice(0, 10),
       );
     w.basis.push(after.planId, String(after.planRevision));
   }
@@ -1276,6 +1286,8 @@ function undo(w: Work, operationId: string): Effect {
         : moveStation(w, effect.id, effect.from);
     case "stood":
       return standPerson(w, effect.id, effect.from);
+    case "machine":
+      return undoMachine(w, effect);
     case "made":
       return effect.kind === "ship"
         ? removeShip(w, effect.id)
@@ -1319,6 +1331,8 @@ function undo(w: Work, operationId: string): Effect {
       return callStation(w, effect.before);
     case "stock":
       return setStock(w, effect.before);
+    case "patrol":
+      return setPatrol(w, effect.before);
     case "economy":
       return takeEconomyBack(w, effect.moves);
   }
@@ -1348,6 +1362,10 @@ function perform(w: Work, change: DeveloperChange): Effect {
         : moveStation(w, change.id, change.to);
     case "stand":
       return standPerson(w, change.id, change.to);
+    case "machine":
+      return addMachine(w, change);
+    case "no-machine":
+      return takeMachine(w, change);
     case "make": {
       if (change.kind === "ship")
         return makeShip(w, change.design, change.name, change.to);
@@ -1411,6 +1429,8 @@ function perform(w: Work, change: DeveloperChange): Effect {
       return callStation(w, change);
     case "stock":
       return setStock(w, change);
+    case "patrol":
+      return setPatrol(w, change);
     case "economy":
       return changeEconomy(w, change.edits);
     case "undo":
@@ -1560,6 +1580,7 @@ export function developerHistory(ctx: Context): string {
   );
 }
 const KIND_OF: Readonly<Record<string, string>> = {
+  machine: "station",
   stood: "person",
   swapped: "ship",
   named: "ship",

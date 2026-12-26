@@ -58,6 +58,7 @@ import {
   stationDoorName,
   stationFixtureKindLabel,
   stationProtectedIds,
+  stationWingName,
   type StationCommand,
   type StationDraftDetail,
 } from "@sidereal/sim/station-draft";
@@ -2010,6 +2011,7 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
               selected: stationPick,
               editable: editable && !busy,
               summary: stationSummaryText(plan),
+              wingName: (wing) => stationWingName(plan, wing),
               refusal: stationDragRefusal,
               onClearRefusal: () => {
                 stationDragRefusal = undefined;

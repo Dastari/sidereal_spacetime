@@ -93,7 +93,9 @@ import { spaceVista } from "@sidereal/content/environment";
 import { fullAreaAmbience } from "@sidereal/sim/ambience";
 import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
 import { createSignalBars } from "./signal-lights";
+import { screenFace } from "./world-screens/screen-material";
 import { createSeePlayer, opensForShip } from "./see-player";
+import { canAppear, createAppearFades } from "./appear-fade";
 import { createShipLamps } from "./ship-lamps";
 import { setMeshRole } from "./mesh-roles";
 import { readsPackedLight } from "./packed-light";
@@ -265,6 +267,52 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
     scene.dispose();
   }, 30_000);
 
+  it("compiles the dots of what comes into view, for every kind of copy", async () => {
+    const scene = sceneWithCamera();
+    createAppearFades(scene);
+    createSeePlayer(scene);
+    const kinds = {
+      single: () => {},
+      copied: (mesh: Mesh) => void mesh.createInstance("copy"),
+      thin: (mesh: Mesh) => {
+        mesh.thinInstanceSetBuffer(
+          "matrix",
+          new Float32Array(Matrix.Identity().asArray()),
+        );
+      },
+      boned: (mesh: Mesh) => {
+        mesh.skeleton = new Skeleton("bones", "bones", scene);
+        new Bone("bone", mesh.skeleton);
+        for (const kind of ["matricesIndices", "matricesWeights"])
+          mesh.setVerticesData(
+            kind,
+            new Float32Array(mesh.getTotalVertices() * 4),
+          );
+      },
+      never: () => {},
+    };
+    const meshes = [PBRMaterial, StandardMaterial].flatMap((Paint) =>
+      Object.entries(kinds).map(([kind, prepare]) => {
+        const mesh = CreateBox(kind, {}, scene);
+        mesh.material = new Paint(kind, scene);
+        if (kind !== "never") canAppear(mesh);
+        prepare(mesh);
+        return mesh;
+      }),
+    );
+    const { failures } = await compileScene(scene);
+    expectClean(failures, "coming into view");
+    for (const mesh of meshes) {
+      const sub = mesh.subMeshes[0]!,
+        instanced = mesh.name === "copied" || mesh.name === "thin";
+      expect(mesh.material!.isReadyForSubMesh(mesh, sub, instanced)).toBe(true);
+      expect(sub.effect!.fragmentSourceCode.includes("vAppear")).toBe(
+        mesh.name !== "never",
+      );
+    }
+    scene.dispose();
+  }, 30_000);
+
   it("compiles baked light in four bytes, with and without colours", async () => {
     const scene = sceneWithCamera(),
       geometry = createStationGeometry(0);
@@ -322,6 +370,19 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
     expectClean(failures, "signal light bars");
     expect(modules).toBeGreaterThan(0);
     bars.dispose();
+    scene.dispose();
+  }, 30_000);
+
+  it("compiles the glass of a screen in the world and its light", async () => {
+    const scene = sceneWithCamera();
+    const size = { widthM: 2.4, heightM: 1.35, wallM: 0.1, floorM: 1.8 };
+    const faces = [false, true].map((seeThrough) =>
+      screenFace(scene, `screen-${seeThrough}`, { ...size, seeThrough }),
+    );
+    const { failures, modules } = await compileScene(scene);
+    expectClean(failures, "screen in the world");
+    expect(modules).toBeGreaterThan(0);
+    for (const face of faces) face.dispose();
     scene.dispose();
   }, 30_000);
 
