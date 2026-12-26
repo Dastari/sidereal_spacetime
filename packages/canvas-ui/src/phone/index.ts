@@ -9,6 +9,7 @@ export { pinch } from "../kit/phone/pinch";
 export {
   stationPage,
   closePlaces,
+  selectionCamera,
   chartReserved,
   chartHeader,
   placeStrip,

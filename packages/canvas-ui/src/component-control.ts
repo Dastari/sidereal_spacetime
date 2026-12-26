@@ -345,7 +345,11 @@ export function createComponentControlWindow(
       y += drawSectionHeading(ui, { ...r, y, h: 20 }, title, { trailing }) + 8;
     };
     if (state.shortage?.length) {
-      heading("When power is short, these go dark in turn");
+      heading(
+        ui.phone
+          ? "Power cut order"
+          : "When power is short, these go dark in turn",
+      );
       y +=
         drawFactList(
           ui,
