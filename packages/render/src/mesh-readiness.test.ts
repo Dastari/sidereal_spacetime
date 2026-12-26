@@ -54,10 +54,12 @@ test("the suit warms under the exterior lights and keeps its cabin finish for th
   const check = vi.spyOn(visible, "isReady").mockImplementation(() => {
     expect(lights()).toEqual(["sun"]);
     expect(suit.clearCoat.isEnabled).toBe(true);
+    expect(suit.checkReadyOnEveryCall).toBe(true);
     return false;
   });
   cabin.prepareOutside(visible);
   expect(check).toHaveBeenCalledWith(true);
+  expect(suit.checkReadyOnEveryCall).toBe(false);
   expect(lights()).toEqual(["cabin-ceiling"]);
   expect(suit.clearCoat.isEnabled).toBe(false);
 });

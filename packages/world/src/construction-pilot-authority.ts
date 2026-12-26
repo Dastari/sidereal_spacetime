@@ -5,7 +5,7 @@ import { prefabPowerReady, prefabPowerStatus } from "./ship-power";
 import { compileShipFlight } from "./construction-flight-compilation";
 import { readConstructionFlightInput } from "./construction-flight-input";
 import { commitFlightCharacter } from "./construction-flight-dirty";
-import { wakeShipFlight } from "./ship-rest";
+import { wakeShip } from "./ship-rest";
 import {
   ownedGameShipAccessForInstance,
   GAME_OWNED_TEMPLATE_NAMESPACE,
@@ -430,7 +430,9 @@ export function constructionPilotRepository(
         ...binding,
         revision: s.revision,
       });
-      wakeShipFlight(ctx.db, s.shipId);
+      // Occupancy switches the grid between parked and combat demand as
+      // well as changing the flight binding (#1927).
+      wakeShip(ctx.db, s.shipId);
     },
     setActorPose: (id, p) => {
       const a = ctx.db.character.id.find(id);

@@ -174,8 +174,6 @@ export function createCombatBatch(scene: Scene) {
   // A partial index range is no longer Babylon's global submesh. The
   // transparent sorter still requires bounds when frustum clipping is off.
   mesh.subMeshes[0].setBoundingInfo(mesh.getBoundingInfo());
-  // Queue compilation during helm acquisition, before the first burst.
-  material.isReady(mesh);
   let count = 0;
   const shine = fogShine(scene);
   function strip(
@@ -211,6 +209,7 @@ export function createCombatBatch(scene: Scene) {
     }
   }
   return {
+    mesh,
     strip,
     shieldSurface(
       corners: readonly (readonly [number, number])[],

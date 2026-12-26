@@ -142,6 +142,22 @@ test("the accepted own exterior is warm while suppressed and reveals without ano
   await remote.warmLocal();
   expect(load).toHaveBeenCalledTimes(1);
   expect(remote.count).toBe(0);
+  remote.prepareLanded();
+  const formation = scene.getTransformNodeByName(
+    "remote-ship-home:full:formation",
+  )!;
+  expect(formation.isEnabled(false)).toBe(false);
+  expect(
+    scene
+      .getTransformNodeByName("remote-ship-home:full:close")!
+      .isEnabled(false),
+  ).toBe(true);
+  const check = vi.spyOn(formation.getChildMeshes()[0]!, "isReady");
+  for (let i = 0; i < 8; i++) {
+    scene.onAfterRenderObservable.notifyObservers(scene);
+    await Promise.resolve();
+  }
+  expect(check).toHaveBeenCalledWith(true);
   local = undefined;
   const camera = new FreeCamera("camera", new Vector3(0, 60, 0), scene);
   remote.update({ x: 0, y: 0 }, 0, camera, 1000);

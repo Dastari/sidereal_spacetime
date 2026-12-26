@@ -41,7 +41,8 @@ import type { StationLighting } from "../station/materials";
 import { stationHasBand } from "../station-kit/paints";
 import { createSignAtlas, createWearTexture } from "./atlas";
 import { furnishTag } from "./furniture";
-import { floorBand, floorPrint, floorRuns } from "./floor";
+import { floorBand, floorPrint, floorRuns, ribbon } from "./floor";
+import { prepareDrawsAhead } from "../webgpu-pipeline-prewarm";
 import {
   createNeonGlow,
   createNeonMaterials,
@@ -603,6 +604,29 @@ export function createStationSigns(
   lamp.backFaceCulling = false;
   lamp.disableDepthWrite = true;
   displays.push(new SignDisplay(lamp, LINE_ROUND_S, 0.45));
+  // The route arrives with the player. While the station is still hidden,
+  // prepare its unlit, animated strip without requesting a destination.
+  const wing = wings.values().next().value?.node;
+  if (wing && parent && !parent.isEnabled()) {
+    const out = new SignQuads(atlas);
+    ribbon(
+      out,
+      [
+        [0, 0],
+        [1, 0],
+      ],
+      0.52,
+      [1, 1, 1, 1],
+      0,
+    );
+    const strip = meshOf(out, "guide-preparation", lamp, wing, -900)!;
+    strip.setEnabled(false);
+    strip.isVisible = strip.receiveShadows = false;
+    strip.layerMask &= ~COVERED;
+    strip._resyncLightSources();
+    const current = () => !strip.isDisposed() && !scene.isDisposed;
+    void prepareDrawsAhead(scene, [strip], current);
+  }
   // In an own hangar it runs over the plate of the landing pad, which lies on the floor.
   const lineZ = (deck: number, room: string) =>
     (deck - 2) * pitch +
