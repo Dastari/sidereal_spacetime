@@ -70,6 +70,7 @@ const PRIVATE_TABLES = [
   "station_camera_watch",
   "station_screen_pick",
   "station_screen_watch",
+  "station_screen_room",
   "ship_place",
   "space_contacts",
   "ship_vicinity",
