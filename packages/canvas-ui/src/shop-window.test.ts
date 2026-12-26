@@ -4,6 +4,7 @@ import {
   inventoryDefinition,
 } from "@sidereal/content/inventory";
 import { hullPlanProgress } from "@sidereal/sim/hull-plans";
+import type { ShipFacts } from "@sidereal/sim/ship-facts";
 import { kitFixture } from "./kit/test-fixture";
 import { sampleShop } from "./shop-gallery";
 import { createKioskWindow } from "./shop-kiosk";
@@ -49,6 +50,14 @@ function open(
   };
 }
 
+/** Turns the page until the control is in sight, and presses it. */
+function press(f: ReturnType<typeof open>, id: string) {
+  // What the edge of the page cuts off is lower than a button.
+  const inSight = () => f.has(id) && f.find(id).rect.h >= 28;
+  f.wheel(640, 420, -9_000);
+  for (let i = 0; i < 60 && !inSight(); i++) f.wheel(640, 420, 90);
+  f.click(id);
+}
 it("shows what the station asks for, and hands it over only when all of it is there (#1438)", () => {
   const f = open("hull-and-paint"),
     orders = { take: vi.fn(), deliver: vi.fn(), drop: vi.fn() },
@@ -170,6 +179,7 @@ it("asks once more before it buys a ship, and says what the next one waits for",
       },
       { ...ship, id: "b", name: "Telfer", about: "small", price: 90_000 },
     ],
+    earn: ["A patrol pays 600 credits."],
   });
   const buyShip = vi.fn(),
     sellShip = vi.fn();
@@ -180,23 +190,85 @@ it("asks once more before it buys a ship, and says what the next one waits for",
   f.paint();
   expect(drawn.join(" | ")).toMatch(/Yours, at berth N1/);
   expect(drawn.join(" | ")).toMatch(/Waits for: GLASS PANES/);
-  expect(f.find("shop-yard-b").label).toMatch(/None ready now/);
-  f.click("shop-yard-a");
+  expect(drawn.join(" | ")).toMatch(/None ready now/);
+  press(f, "shop-yard-a");
   expect(buyShip).not.toHaveBeenCalled();
-  f.click("shop-yard-a");
+  press(f, "shop-yard-a");
   expect(buyShip).toHaveBeenCalledWith("a", 1_900);
   // Selling takes a second button that has the name of the ship on it.
-  f.click("shop-own-x");
+  press(f, "shop-own-x");
   expect(sellShip).not.toHaveBeenCalled();
   expect(f.find("shop-own-sell-x").label).toMatch(/sell CURLEW/);
-  f.click("shop-own-y");
-  drawn.length = 0;
-  f.paint();
+  // What keeps the yard from buying the other one stands there without a press.
   expect(drawn.join(" ")).toMatch(/Locker .Armory/);
-  expect(() => f.find("shop-own-sell-y").label).toThrow();
-  f.click("shop-own-x");
-  f.click("shop-own-sell-x");
+  expect(() => f.find("shop-own-y").label).toThrow();
+  press(f, "shop-own-sell-x");
   expect(sellShip).toHaveBeenCalledWith("x", 12_630);
+});
+
+it("holds the ships of the yard against one's own, and says what is missing", () => {
+  const facts: ShipFacts = {
+    ...{ size: "S" as const, lengthM: 8, beamM: 5, massKg: 9_000, outline: [] },
+    ...{ beds: 0, cargoM2: 6, guns: 1, accelerationMs2: 3.8, cruiseMs: 90 },
+    line: "nothing",
+  };
+  const base = { about: "small", stock: 1, built: 0, waitsFor: [] };
+  const own = {
+    ...{ id: "w", name: "Wren", berth: "N1", credits: 20_000 },
+    facts: { ...facts, beds: 2 },
+  };
+  const plans = hullPlanProgress({
+    ...{ highestPlan: "S", xpSinceUnlock: 0, trialDeliveredKg: 0 },
+    ...{ researchDelivered: 0, skillRanks: [], canUseAboveS: true },
+  });
+  const f = open("ship-hall", [1280, 1600], {
+    balance: 5_000,
+    ownShips: [own],
+    earn: ["A patrol pays 600 credits."],
+    yard: [
+      { ...base, id: "a", name: "Curlew", price: 40_000, facts },
+      {
+        ...{ ...base, id: "b", name: "Vireo", price: 50_000 },
+        thenPays: 15_000,
+        facts: { ...facts, guns: 2, cargoM2: 0 },
+      },
+    ],
+    hullPlans: { ...plans, fleet: { owned: 1, building: 0, most: 3 } },
+  });
+  Object.assign(f.actions, { buyShip: vi.fn(), sellShip: vi.fn() });
+  f.click("Ships");
+  const read = () => {
+    const drawn: string[] = [];
+    f.ui.ctx.fillText = ((text: string) => void drawn.push(text)) as never;
+    f.paint();
+    return drawn.join(" ");
+  };
+  const first = read();
+  expect(first).toMatch(/cheapest ship that is ready costs 40,000 credits/);
+  expect(first).toMatch(/A patrol pays 600/);
+  expect(first).toMatch(/35,000 credits short/);
+  expect(first).toMatch(
+    /empty WREN for 20,000 credits. .* costs you 20,000 credits/,
+  );
+  expect(first).toMatch(
+    /for 15,000 credits, or for 20,000 credits when .* costs you 35,000 credits/,
+  );
+  expect(first).toMatch(/Compared with WREN/);
+  expect(first).toMatch(/2 → None/);
+  expect(first).toMatch(/1 of at most 3 ships/);
+  press(f, "shop-compare-a");
+  expect(read()).toMatch(/Compared with CURLEW.*1 → 2/);
+  // Nobody has a fourth ship.
+  f.state.hullPlans = { ...plans, fleet: { owned: 2, building: 1, most: 3 } };
+  f.state.balance = 90_000;
+  expect(read()).toMatch(/one that is being built, and 3 is the most/);
+  expect(read()).toMatch(/enough ships/);
+  // Larger ones are not for sale: the plans say how one gets there.
+  press(f, "shop-yard-larger-action");
+  const all = read();
+  expect(all).toMatch(/Plan XL/);
+  expect(all).toMatch(/After plan M: 20,000 experience/);
+  expect(all).toMatch(/production line needs plan M and a ship of your own/);
 });
 
 it("goes on with the next quality when the last common one was bought", () => {
@@ -597,7 +669,7 @@ describe("Ship Hall hull plans tab (#987)", () => {
     const f = open("ship-hall", [1280, 720], { hullPlans });
     f.click("Plans");
     const text = said(f);
-    expect(text).toMatch(/Owned hull plans/);
+    expect(text).toMatch(/All hull plans/);
     expect(text).toMatch(/Plan XS/);
     expect(text).toMatch(/Plan S/);
     expect(text).toMatch(/Plans above S are in testing/);
@@ -686,9 +758,9 @@ describe("Ship Hall hull plans tab (#987)", () => {
     const text = said(f);
     expect(text).toMatch(/Crafted here: 600 kg Alloy sheet · takes 600 kg/i);
     expect(text).toMatch(/Ship in berth — Change plan size/);
-    f.click("shop-deliver-hull-trial");
+    press(f, "shop-deliver-hull-trial");
     expect(deliverTrial).toHaveBeenCalledWith("alloy-sheet", 600);
-    f.click("shop-resize-ship-ship-wren");
+    press(f, "shop-resize-ship-ship-wren");
     expect(resizeShip).toHaveBeenCalledWith("ship-wren", "9", "M");
 
     // Plain reason when only bought shop goods are present
