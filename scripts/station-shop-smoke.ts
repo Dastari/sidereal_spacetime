@@ -4,6 +4,7 @@
  * and no order is served twice, at an old price, or away from the counter.
  */
 import assert from "node:assert/strict";
+import { OPENING_STOCK } from "../packages/content/src/economy-private";
 import { KEYSTONE_PLAN } from "../packages/content/src/station-plan";
 import { shopLayout } from "../packages/content/src/station-shop-layout";
 import { shopOffers, stationShop } from "../packages/content/src/station-shops";
@@ -99,6 +100,7 @@ export async function stationShopSmoke(
       planShelves(shop.planId).find(
         (s) => s.shop.id === shop.id && s.offer.definitionId === "medkit",
       )!,
+      OPENING_STOCK,
     );
   const first = order("medkit");
   await c.reducers.buyShopItem(first);

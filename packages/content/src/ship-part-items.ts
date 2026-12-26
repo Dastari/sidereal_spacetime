@@ -3,7 +3,7 @@ import type { ShipComponentDefinition } from "./ship-components";
 import { isJumpPart } from "./jump-parts";
 import { playerShipComponents } from "./ship-components-source";
 import { drawnSizeM } from "./ship-part-sizes";
-import { plainPartId, SOLD_TECHNOLOGY, technologyOf } from "./technology";
+import { plainPartId, soldTechnology, technologyOf } from "./technology";
 
 /**
  * Ship components as goods (#490): one crated part, too heavy to carry, that
@@ -32,6 +32,10 @@ const FITTINGS: Readonly<Record<string, string>> = {
   "sensor-dish.lg": "Ship sensor",
   "radar-array.md": "Ship sensor",
   "radar-array.lg": "Ship sensor",
+  "scanner-mast.sm": "Ship sensor",
+  "scanner-mast.md": "Ship sensor",
+  "oxygen-tank.sm": "Ship life support",
+  "oxygen-tank.md": "Ship life support",
   "crew-bunk.sm": "Ship cabin",
   "hydroponics.sm": "Ship cabin",
   "console.navigation.sm": "Ship bridge",
@@ -56,10 +60,7 @@ const roleOf = (c: ShipComponentDefinition): string | undefined =>
 const isLarge = (c: ShipComponentDefinition) =>
   c.sizeClass !== "SM" && c.sizeClass !== "MD";
 const isItem = (c: ShipComponentDefinition) =>
-  c.status === "proposed" &&
-  !!roleOf(c) &&
-  // Side guns are built with a ship. Nobody has them as a thing yet.
-  !(c.family === "weapon" && c.mount.frame === "face");
+  c.status === "proposed" && !!roleOf(c);
 
 /** The largest crate takes 3,600 kg on 16 by 12 squares, so a part takes one
  * square for every 18.75 kg: a crate fills up in weight and in room together. */
@@ -95,7 +96,12 @@ export const isLargePart = (definitionId: string) => {
 };
 /** Made by players and never on a shelf: the large ones, and technologies 3 to 5. */
 export const isMadeOnly = (definitionId: string) =>
-  isLargePart(definitionId) || technologyOf(definitionId) > SOLD_TECHNOLOGY;
+  // Previously built in place only. Their first spares come from a workshop or a refit.
+  /^part\.(torpedo-launcher|side-cannon|scanner-mast|oxygen-tank)\./.test(
+    definitionId,
+  ) ||
+  isLargePart(definitionId) ||
+  technologyOf(definitionId) > soldTechnology();
 export const isShipFitting = (componentId: string) =>
   plainPartId(componentId) in FITTINGS;
 

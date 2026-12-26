@@ -1,3 +1,4 @@
+import { REPAIR_DEFAULTS } from "@sidereal/content/industry-core";
 /**
  * Pure rules and timing for the drone build queue (#940, #986).
  *
@@ -743,6 +744,7 @@ export function repairQueueSteps(
     readonly distanceM?: number;
     readonly availableOf?: (definitionId: string) => number;
   },
+  repairs = REPAIR_DEFAULTS,
 ): { readonly steps: BuildQueueStep[]; readonly required: Bill } {
   const [ox, oy] = prefabOrigin(doc);
   const geoms = doc.volumes.map(volumeGeometry);
@@ -811,7 +813,7 @@ export function repairQueueSteps(
         deckIndex: grp.deckIndex,
         cell: grp.cell,
         voxelIds: grp.voxelIds.sort(),
-        kits: repairPatchKitsForIntegrity(grp.maxLoss),
+        kits: repairPatchKitsForIntegrity(grp.maxLoss, repairs.cell),
       },
     });
   }
@@ -843,7 +845,8 @@ export function repairQueueSteps(
         0,
         options.availableOf(partItemId) - (usedParts[partItemId] ?? 0),
       ) >= 1;
-    if (havePart) {
+    // A wrecked advanced module must be replaced. Raw stock cannot bypass its plan and tooling.
+    if (havePart || (destroyed && technologyOf(mount.component) > 1)) {
       usedParts[partItemId] = (usedParts[partItemId] ?? 0) + 1;
       materialBill[partItemId] = 1;
     } else {
@@ -883,7 +886,7 @@ export function repairQueueSteps(
         objectId: dmg.objectId,
         mountId,
         componentId: mount.component,
-        kits: repairPatchKitsForComponent(dmg.hp, dmg.maxHp),
+        kits: repairPatchKitsForComponent(dmg.hp, dmg.maxHp, repairs.component),
       },
     });
   }

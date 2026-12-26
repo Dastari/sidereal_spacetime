@@ -1,3 +1,7 @@
+import {
+  workshopProducts,
+  workshopLimits,
+} from "@sidereal/content/material-grades";
 import { expect, test } from "vitest";
 import { FACTORY_PROFILES } from "@sidereal/content/factory";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
@@ -359,4 +363,36 @@ test("a small press lays several batches of each part aside, and a small refiner
   handLoad(floor, "refinery", "iron-ore", 5);
   advanceFloor(floor, 300);
   expect(floor.state.plants.refinery!.output).toEqual({ "hull-paint": 9 });
+});
+
+test("a selected pass takes ten once, keeps its yield through pause and save, and sends only that grade down the belt", () => {
+  const floor = line("keystone-iron", 0);
+  stop(floor);
+  const [work] = workshopProducts(
+    catalog.get("iron-ingot")!,
+    workshopLimits(1, { industry: 4, engineering: 0 }, 5),
+  ).filter((p) => p.recipe!.inputs["iron-ingot"]);
+  const feed = Object.values(floor.state.bins).find((b) =>
+    b.lanes?.some((l) => l.includes("iron-ore")),
+  )!;
+  feed.stock = { "iron-ingot": 10 };
+  startOrder(floor, "smelter", work.id, 1, any, work);
+  expect(() => startOrder(floor, "smelter", work.id, 1, any, work)).toThrow(
+    "Stop",
+  );
+  for (let i = 0; i < 500 && !floor.state.plants.smelter.job; i++)
+    stepFloor(floor);
+  expect(floor.state.plants.smelter.job?.escrow).toEqual({ "iron-ingot": 10 });
+  changeOrder(floor, "smelter", "pause");
+  const restored = loadLine(
+    catalog,
+    floor.state.layout,
+    saveLine(floor),
+    floor.state.bins,
+  );
+  advanceFloor(restored, HOUR);
+  expect(restored.state.orders!.smelter.done).toBe(0);
+  changeOrder(restored, "smelter", "resume");
+  advanceFloor(restored, HOUR);
+  expect(restored.state.bins.goods.stock).toEqual({ "iron-ingot#G2": 3 });
 });

@@ -12,7 +12,7 @@ import {
   ITEM_STATS,
   LINE_SPREAD,
   QUALITY_BUDGET,
-  QUALITY_ODDS,
+  type QualityWeights,
   SLOT_SHARE,
   uniqueQuality,
   type ItemQuality,
@@ -50,8 +50,7 @@ export const settledItemLevel = (
     Math.min(ITEM_LEVELS.max, Math.max(1, Math.floor(level) || 1)),
   );
 
-export function rollQuality(unit: number, source: RollSource): ItemQuality {
-  const odds = QUALITY_ODDS[source];
+export function rollQuality(unit: number, odds: QualityWeights): ItemQuality {
   let left = unit * ITEM_QUALITIES.reduce((sum, q) => sum + odds[q], 0);
   for (const q of ITEM_QUALITIES) if ((left -= odds[q]) < 0) return q;
   return "common";
@@ -68,13 +67,13 @@ export function rollItem(
   definitionId: string,
   level: number,
   source: RollSource,
-  quality?: ItemQuality,
+  quality: ItemQuality | QualityWeights,
   ordered?: readonly ItemStat[],
 ): ItemRoll | undefined {
   if (isDroneItemId(definitionId)) {
     const next = createSeededPrng(seed);
-    const drawn = rollQuality(next(), source);
-    const q = quality ?? drawn;
+    const q =
+      typeof quality === "string" ? quality : rollQuality(next(), quality);
     const itemLevel = Math.min(
       ITEM_LEVELS.max,
       Math.max(1, Math.floor(level) || 1),
@@ -98,7 +97,7 @@ export function uniqueItem(
       "unique:" + definitionId,
       level,
       source,
-      uniqueQuality(definitionId),
+      uniqueQuality(definitionId)!,
     )
   );
 }
@@ -109,12 +108,13 @@ export function drawItem(
   seed: string,
   level: number,
   source: RollSource,
-  quality?: ItemQuality,
+  quality: ItemQuality | QualityWeights,
   ordered?: readonly ItemStat[],
 ): ItemRoll {
   const next = createSeededPrng(seed),
-    drawn = rollQuality(next(), source);
-  const q = quality ?? drawn,
+    // Always consume the draw, including when the quality is pinned for replay.
+    unit = next();
+  const q = typeof quality === "string" ? quality : rollQuality(unit, quality),
     itemLevel = settledItemLevel(m, level, source),
     budget = QUALITY_BUDGET[q],
     base = basePoints(m, itemLevel);

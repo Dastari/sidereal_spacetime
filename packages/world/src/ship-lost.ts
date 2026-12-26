@@ -1,3 +1,4 @@
+import { technologyOf, wreckTechnology } from "@sidereal/content/technology";
 import { SALVAGE } from "@sidereal/content/economy-private";
 /**
  * When a ship is lost (#422): it has no working reactor, and nobody of its crew is alive to get one
@@ -60,7 +61,12 @@ export function wholePart(
     .flatMap(({ id, component }) => {
       const itemId = shipPartItemId(component),
         hit = ctx.db.shipComponentDamage.id.find(`${shipId}|mount:${id}`);
-      if (!shipPart(itemId) || (hit && hit.hp < hit.maxHp)) return [];
+      if (
+        technologyOf(component) > wreckTechnology() ||
+        !shipPart(itemId) ||
+        (hit && hit.hp < hit.maxHp)
+      )
+        return [];
       const { width, height } = inventoryDefinition(itemId);
       return width <= gridWidth && height <= gridHeight
         ? [{ id, itemId, order: constructionHash(shipId + id) }]

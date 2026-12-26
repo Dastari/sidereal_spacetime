@@ -218,6 +218,18 @@ test(
         }),
       ),
     ).toThrow("operator");
+    const rollout = {
+      operationId: "test-grade-rollout",
+      action: "open",
+      expectedRevision: 0n,
+      expectedTechnology: 1,
+    };
+    expect(() =>
+      player((ctx) => worldModule.operatorGradeRollout(ctx, rollout)),
+    ).toThrow("operator");
+    expect(() =>
+      operator((ctx) => worldModule.operatorGradeRollout(ctx, rollout)),
+    ).toThrow("Verify titanium");
     expect(apply(true)).toMatchObject({
       changed: true,
       differences: [

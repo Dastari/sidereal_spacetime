@@ -2,6 +2,7 @@
  * What somebody may ask developer mode to change in the running world (#876). The client builds
  * these and the server reads them again from text: nothing in here is believed before it is checked.
  */
+import { TECHNOLOGIES, type Technology } from "@sidereal/content/technology";
 import type { Facility } from "@sidereal/content/industry-core";
 import { readEconomyEdits, type EconomyEdit } from "./economy-edit";
 import { isHandMachine, type HandTurns } from "./hand-machines";
@@ -59,6 +60,7 @@ export type DeveloperChange =
       /** The station. */
       readonly id: string;
       readonly facility: Facility;
+      readonly technology?: Technology;
       readonly at: FloorPlace;
       readonly turns: HandTurns;
     }
@@ -328,6 +330,11 @@ const READ: Readonly<Record<string, (v: Fields) => DeveloperChange>> = {
   stand: (v) => ({ do: "stand", id: id(v.id), to: floor(v.to) }),
   machine: (v) => ({
     ...{ do: "machine", id: id(v.id), at: floor(v.at) },
+    ...(v.technology !== undefined && {
+      technology: TECHNOLOGIES.includes(v.technology as Technology)
+        ? (v.technology as Technology)
+        : refuse("Invalid machine technology"),
+    }),
     facility: isHandMachine(v.facility)
       ? v.facility
       : refuse("Invalid machine"),

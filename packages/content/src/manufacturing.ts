@@ -16,7 +16,7 @@ import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
 import { playerShipComponents } from "./ship-components-source";
 import {
   CRYSTAL_CHARGE,
-  isGoodOpen,
+  inGoodsCatalogue,
   plainPartId,
   technologyBill,
   technologyOf,
@@ -43,7 +43,7 @@ const RAW: Record<string, Bill> = {
   "rocky asteroid": {
     ...{ "copper-ore": 1, silica: 5 },
     // For ship parts of technology 4 and 5.
-    ...(isGoodOpen("titanium-ore") && { "titanium-ore": 7 }),
+    ...(inGoodsCatalogue("titanium-ore") && { "titanium-ore": 7 }),
   },
   "carbonaceous asteroid": { "carbonaceous-rock": 1 },
   "comet core": { "water-ice": 1, "phase-quartz": 36 },
@@ -99,7 +99,7 @@ const CHAINS: Record<string, Chain> = {
     { "liquid-oxygen": 7 },
   ],
   "enriched-uranium": ["chemical_refinery", 32, 3, "16 uraninite"],
-  ...(isGoodOpen("titanium-sponge") && {
+  ...(inGoodsCatalogue("titanium-sponge") && {
     "titanium-sponge": ["smelter", 18, 6, "12 titanium-ore", { slag: 6 }],
   }),
   "phase-quartz-lattice": [
@@ -456,7 +456,7 @@ export function manufacturingCatalog() {
     60,
     2,
   );
-  if (isGoodOpen(CRYSTAL_CHARGE.to))
+  if (inGoodsCatalogue(CRYSTAL_CHARGE.to))
     add({
       ...{ id: CRYSTAL_CHARGE.to, name: "Charged Crystal", massKg: 1 },
       ...{ model: model(CRYSTAL_CHARGE.from), costCredits: 0, tier: 0 },

@@ -1,3 +1,4 @@
+import { REPAIRS } from "@sidereal/content/industry-core";
 /**
  * Server authority for 1/16 m voxel ship structure damage & repair (issue #188).
  *
@@ -422,6 +423,7 @@ export function repairShipVoxel(
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const kitsNeeded = repairPatchKitsForIntegrity(
     repair.nextIntegrity - row.integrity,
+    REPAIRS.cell,
   );
   consumePatchKits(ctx, {
     actor,

@@ -7184,6 +7184,15 @@ export default function App({
                             }),
                         }
                       : undefined,
+                    useOrdinaryStock: (itemId, fromGrade, grade) =>
+                      void perform(() =>
+                        connection.current!.reducers.useOrdinaryStock({
+                          itemId,
+                          fromGrade,
+                          grade,
+                          ...inventoryCommand(),
+                        }),
+                      ),
                     destroyItem: (itemId) =>
                       void perform(() =>
                         connection.current!.reducers.destroyInventoryItem({

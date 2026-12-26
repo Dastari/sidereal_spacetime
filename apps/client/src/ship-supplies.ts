@@ -1,3 +1,4 @@
+import { SHOP_TERMS } from "@sidereal/content/shop-economy";
 import {
   shipAmmoPrice,
   shipAmmoTypeOf,
@@ -14,6 +15,7 @@ export const suppliesAt = (
         place.planId,
         JSON.parse(place.suppliesJson) as SupplyRow[],
         BigInt(Math.floor(nowMs * 1000)),
+        SHOP_TERMS,
       )
     : undefined;
 

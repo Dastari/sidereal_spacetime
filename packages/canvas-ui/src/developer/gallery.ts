@@ -206,6 +206,7 @@ const definitions: KitPage = {
   title: "Definitions",
   create(ui) {
     const view = createDeveloperDefinitions(ui, "sample-definitions");
+    let section = "drafts";
     let selected: string | undefined = "1",
       look = "card",
       damage = 58;
@@ -236,7 +237,19 @@ const definitions: KitPage = {
           { id: "damage", title: "Damage", number: true },
           { id: "range", title: "Range", unit: "m", number: true },
         ],
-        lines,
+        sections: {
+          items: [
+            { id: "drafts", label: "Drafts" },
+            { id: "all", label: "All weapons" },
+          ],
+          value: section,
+          change: (next) => {
+            section = next;
+            ui.invalidate();
+          },
+          searchRows: () => lines,
+        },
+        lines: section === "drafts" ? lines.slice(1, 2) : lines,
         selected,
         select: (next) => {
           selected = next;

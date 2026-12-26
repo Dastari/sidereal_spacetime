@@ -166,6 +166,7 @@ import OperatorBringBelowReducer from "./operator_bring_below_reducer";
 import OperatorCheckItemRollsReducer from "./operator_check_item_rolls_reducer";
 import OperatorDamageFactoryMachineReducer from "./operator_damage_factory_machine_reducer";
 import OperatorFitShipStoresReducer from "./operator_fit_ship_stores_reducer";
+import OperatorGradeRolloutReducer from "./operator_grade_rollout_reducer";
 import OperatorGrantCurrencyReducer from "./operator_grant_currency_reducer";
 import OperatorImportContentSeedReducer from "./operator_import_content_seed_reducer";
 import OperatorInstallFactionFleetReducer from "./operator_install_faction_fleet_reducer";
@@ -340,6 +341,7 @@ import UpdateTractorTargetReducer from "./update_tractor_target_reducer";
 import UpgradeChangedShipReducer from "./upgrade_changed_ship_reducer";
 import UseAbilityReducer from "./use_ability_reducer";
 import UseInventoryItemReducer from "./use_inventory_item_reducer";
+import UseOrdinaryStockReducer from "./use_ordinary_stock_reducer";
 import UseStationReducer from "./use_station_reducer";
 import UseStationAirlockReducer from "./use_station_airlock_reducer";
 import VaultReducer from "./vault_reducer";
@@ -2516,6 +2518,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_check_item_rolls", OperatorCheckItemRollsReducer),
   __reducerSchema("operator_damage_factory_machine", OperatorDamageFactoryMachineReducer),
   __reducerSchema("operator_fit_ship_stores", OperatorFitShipStoresReducer),
+  __reducerSchema("operator_grade_rollout", OperatorGradeRolloutReducer),
   __reducerSchema("operator_grant_currency", OperatorGrantCurrencyReducer),
   __reducerSchema("operator_import_content_seed", OperatorImportContentSeedReducer),
   __reducerSchema("operator_install_faction_fleet", OperatorInstallFactionFleetReducer),
@@ -2690,6 +2693,7 @@ const reducersSchema = __reducers(
   __reducerSchema("upgrade_changed_ship", UpgradeChangedShipReducer),
   __reducerSchema("use_ability", UseAbilityReducer),
   __reducerSchema("use_inventory_item", UseInventoryItemReducer),
+  __reducerSchema("use_ordinary_stock", UseOrdinaryStockReducer),
   __reducerSchema("use_station", UseStationReducer),
   __reducerSchema("use_station_airlock", UseStationAirlockReducer),
   __reducerSchema("vault", VaultReducer),

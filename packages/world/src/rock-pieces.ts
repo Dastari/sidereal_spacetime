@@ -1,3 +1,4 @@
+import { selectedCut } from "@sidereal/content/material-grades";
 /**
  * The remains of broken field rocks (#1180): real rocks with ore of their own, each one row. A piece
  * answers to its id wherever a rock of a field does, so mining, scanning, contact and shots do not
@@ -291,7 +292,13 @@ export function loosenParts(
 ) {
   const { frame, grid, left } = form,
     [main, ...others] = groups(left, grid.n),
-    crumbs: { x: number; y: number; index: number; units: number }[] = [];
+    crumbs: {
+      x: number;
+      y: number;
+      index: number;
+      units: number;
+      selected: number;
+    }[] = [];
   let rest: TouchedRockVein[] = [...veins],
     pieces: string[] = [];
   if (!main) return { veins: rest, crumbs, pieces };
@@ -328,8 +335,10 @@ export function loosenParts(
         return own ? shareUnits(vein.remainingUnits, [others, own])[1]! : 0;
       });
     for (const k of cells) left[k] = 0;
+    const moved = rest.map((vein, v) => selectedCut(vein, shares[v]!));
     rest = rest.map((vein, v) => ({
       ...vein,
+      selected: (vein.selected ?? 0) - moved[v]!,
       remainingUnits: vein.remainingUnits - shares[v]!,
       cutUnits: vein.cutUnits + shares[v]!,
     }));
@@ -340,6 +349,7 @@ export function loosenParts(
             x: frame.x + part.x,
             y: frame.y + part.y,
             index: v,
+            selected: moved[v]!,
             units,
           });
       });
@@ -416,6 +426,7 @@ export function loosenParts(
           remainingUnits: shares[v]!,
           cutUnits: 0,
           totalUnits: shares[v]!,
+          selected: moved[v]!,
         })),
       ),
       expiresMicros: until < lastMicros ? until : lastMicros,
@@ -530,7 +541,8 @@ export function breakRock(
     until = nowMicros + ROCK_RULES.untouchedMicros,
     shares = veins
       .filter(({ remainingUnits }) => remainingUnits > 0)
-      .map(({ index, materialId, remainingUnits }) => ({
+      .map(({ index, materialId, remainingUnits, selected = 0 }) => ({
+        selected,
         index,
         materialId,
         of: shareUnits(
@@ -550,18 +562,26 @@ export function breakRock(
       most.of[i] = 1;
     });
   driftApart(parts, grid.n, frame.radius).forEach((part, i) => {
-    const held: PieceVein[] = shares.flatMap(({ index, materialId, of }) =>
-      of[i]
-        ? [
-            {
-              index,
-              materialId,
-              remainingUnits: of[i]!,
-              cutUnits: 0,
-              totalUnits: of[i]!,
-            },
-          ]
-        : [],
+    const held: PieceVein[] = shares.flatMap(
+      ({ index, materialId, of, selected }) =>
+        of[i]
+          ? [
+              {
+                index,
+                materialId,
+                remainingUnits: of[i]!,
+                cutUnits: 0,
+                totalUnits: of[i]!,
+                selected: Math.max(
+                  0,
+                  Math.min(
+                    of[i]!,
+                    selected - of.slice(i + 1).reduce((n, v) => n + v, 0),
+                  ),
+                ),
+              },
+            ]
+          : [],
     );
     // Out of the way of ships and other rocks. In its old place there is room in any case.
     const far =

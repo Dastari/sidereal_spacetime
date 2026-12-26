@@ -1,3 +1,4 @@
+import { LEVELS } from "@sidereal/content/progression";
 /**
  * What a character's rolled items do for them: figures, the health limit and the level an item
  * needs. Rolls are made in `./item-rolls`; this module stays low, so that inventory may import it.
@@ -62,6 +63,7 @@ export const characterLevel = (ctx: Pick<Context, "db">, characterId: string) =>
     Number(
       ctx.db.characterProgress?.characterId.find(characterId)?.experience ?? 0n,
     ),
+    LEVELS,
   ).level;
 
 /** The level this item needs and the character does not have, or 0. */

@@ -272,6 +272,7 @@ import {
 import { readConstructionFlightInput } from "./construction-flight-input";
 import { HOME_SYSTEM } from "@sidereal/content/star-systems";
 import * as starSystem from "./star-system";
+import { gradeRollout } from "./grade-rollout";
 import { applySystemFields, removeSystemField } from "./system-fields";
 import { constructionFlightDamageEvent } from "./construction-flight-damage-tables";
 import { constructionFlightConsumption } from "./construction-flight-consumption-tables";
@@ -3219,6 +3220,16 @@ export const pickupGroundItem = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(alive(inventoryOperations.pickupGroundItem)),
+);
+export const useOrdinaryStock = db.reducer(
+  {
+    itemId: t.string(),
+    fromGrade: t.u8(),
+    grade: t.u8(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(inventoryOperations.useOrdinaryStock)),
 );
 export const splitInventoryStack = db.reducer(
   {
@@ -6853,6 +6864,15 @@ export const registerTransitGate = db.reducer(
 export const operatorOpenStarSystem = db.reducer(
   { operationId: t.string(), key: t.string(), open: t.bool() },
   starSystem.openStarSystem,
+);
+export const operatorGradeRollout = db.reducer(
+  {
+    operationId: t.string(),
+    action: t.string(),
+    expectedRevision: t.u64(),
+    expectedTechnology: t.u32(),
+  },
+  gradeRollout,
 );
 /** Release step: the asteroid fields of a star system onto its live map (#1180). */
 export const operatorApplySystemFields = db.reducer(

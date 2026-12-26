@@ -5,7 +5,11 @@
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import { CHARACTER_CARRY_LIMIT_KG } from "@sidereal/content/inventory";
-import { SKILL_IDS, type SkillId } from "@sidereal/content/progression";
+import {
+  SKILL_RANKS,
+  SKILL_IDS,
+  type SkillId,
+} from "@sidereal/content/progression";
 import { isJumpDrivePreCommitPhase } from "@sidereal/sim/jump-drive";
 import { waitSeconds } from "@sidereal/sim/medkit-use";
 import {
@@ -70,7 +74,7 @@ export function effectsOf(
         skills[row.skill as SkillId] = Number(row.experience);
   }
   if (!nodes.length && !Object.keys(skills).length) return NO_EFFECTS;
-  return characterEffects(nodes, skills);
+  return characterEffects(nodes, skills, SKILL_RANKS);
 }
 
 /** True when the character has learned this node. */

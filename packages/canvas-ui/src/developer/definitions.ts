@@ -27,6 +27,8 @@ export interface DefinitionLine {
   readonly name: string;
   readonly icon?: DataIcon;
   readonly state: { readonly label: string; readonly tone: DataTone };
+  /** Show small changes to a rate at the precision of its editor. */
+  readonly decimals?: number;
   /** What the columns of this kind show. */
   readonly values: Readonly<Record<string, string | number | undefined>>;
   /** What a column said before a change that is not made yet. */
@@ -74,6 +76,13 @@ export interface DefinitionFormProps {
 export interface DeveloperDefinitionsProps {
   readonly tabs: readonly NavItem[];
   readonly tab: string;
+  /** Optional sections within a tab. Search can expand a short initial list on demand. */
+  readonly sections?: {
+    readonly items: readonly NavItem[];
+    readonly value: string;
+    readonly change: (id: string) => void;
+    readonly searchRows?: () => readonly DefinitionLine[];
+  };
   /** What the search says that it looks for. */
   readonly things?: string;
   readonly openTab: (id: string) => void;
@@ -90,11 +99,15 @@ export interface DeveloperDefinitionsProps {
   readonly form?: DefinitionFormProps;
 }
 
-const numberText = (value: string | number | undefined, unit?: string) =>
+const numberText = (
+  value: string | number | undefined,
+  unit?: string,
+  decimals = 2,
+) =>
   value === undefined || value === ""
     ? "—"
     : (typeof value === "number"
-        ? value.toLocaleString("en-AU", { maximumFractionDigits: 2 })
+        ? value.toLocaleString("en-AU", { maximumFractionDigits: decimals })
         : value) + (unit ? ` ${unit}` : "");
 const GAP = 12;
 /** Less than this for the values and the list of changes together: only the values. Each changed one is
@@ -130,7 +143,8 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
     columns,
     things = "definitions",
   }: DeveloperDefinitionsProps) => {
-    let table = tables.get(tab);
+    const key = JSON.stringify([tab, things]);
+    let table = tables.get(key);
     if (!table) {
       const shown: TableColumn<DefinitionLine>[] = [
         {
@@ -147,8 +161,9 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
           filter: c.number ? "number" : c.choice ? "choice" : "text",
           ...(c.number && {
             cell: (d) => {
-              const now = numberText(d.values[c.id], c.unit),
-                old = d.before && numberText(d.before[c.id], c.unit);
+              const now = numberText(d.values[c.id], c.unit, d.decimals),
+                old =
+                  d.before && numberText(d.before[c.id], c.unit, d.decimals);
               return old === undefined || old === now
                 ? { text: now }
                 : { text: `${old} → ${now}`, tone: "warning" };
@@ -170,7 +185,7 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
         keyOf: (d) => d.id,
         columns: shown,
       });
-      tables.set(tab, table);
+      tables.set(key, table);
     }
     return table;
   };
@@ -302,12 +317,36 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
             { icon: "add" },
           );
         }
-        const table = { ...body, h };
+        const data = tableOf(p);
+        let y = body.y;
+        if (p.sections) {
+          const sections = p.sections;
+          drawTabs(
+            ui,
+            id + "-sections",
+            { ...body, h: 36 },
+            {
+              items: sections.items,
+              value: sections.value,
+              variant: "pill",
+              change: (next) => {
+                data.setState({ query: "", filters: [], sort: [] });
+                sections.change(next);
+              },
+            },
+          );
+          y += 44;
+          h -= 44;
+        }
+        const table = { ...body, y, h: Math.max(0, h) };
         if (p.status && !p.lines.length)
           drawStatusMessage(ui, id + "-status", table, p.status);
         else
-          tableOf(p).draw(table, {
-            rows: p.lines,
+          data.draw(table, {
+            rows:
+              data.state.query.trim() && p.sections?.searchRows
+                ? p.sections.searchRows()
+                : p.lines,
             mode: "single",
             selected: new Set(p.selected === undefined ? [] : [p.selected]),
             onSelect: (next) => p.select([...next][0]),
