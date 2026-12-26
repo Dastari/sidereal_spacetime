@@ -1,3 +1,4 @@
+import { loadCanvasFonts } from "../../packages/canvas-ui/src/typography";
 import { addBowOverlay } from "./bow-overlay";
 import { Camera } from "@babylonjs/core/Cameras/camera";
 import { BOW_HOSTS } from "./bow-fixtures";
@@ -235,6 +236,8 @@ async function main() {
     : undefined;
   let scene: Scene | undefined;
   let probe: ReturnType<typeof createPerformanceProbe> | undefined;
+  // Letters on signs and hulls are drawn once, so the typefaces come first.
+  await loadCanvasFonts();
   const world = await createWorld(
     canvas,
     (text) => (document.getElementById("hud")!.textContent = text),
