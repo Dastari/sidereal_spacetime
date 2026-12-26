@@ -5,6 +5,7 @@ import {
 } from "@sidereal/content/inventory";
 import { hullPlanProgress } from "@sidereal/sim/hull-plans";
 import type { ShipFacts } from "@sidereal/sim/ship-facts";
+import * as phone from "./phone/index";
 import { kitFixture } from "./kit/test-fixture";
 import { SAMPLE_OWN_STATION, sampleShop } from "./shop-gallery";
 import { createKioskWindow } from "./shop-kiosk";
@@ -131,6 +132,59 @@ it("sells a chosen weight of ore", () => {
   expect(f.find("shop-sell").label).toMatch(/Sell 320 kg for 160/);
   f.click("shop-sell");
   expect(f.actions.sell).toHaveBeenCalledWith("bulk:iron-ore", 160, 320);
+});
+
+function metalOrder(size: [number, number]) {
+  const f = open("general", size);
+  const metal = f.view().goods.find((g) => g.definition.id === "iron-ingot")!;
+  f.state.goods = [
+    { ...metal, bulk: { room: 600, most: 450, credits: (n) => n * 5 } },
+  ];
+  f.state.delivery = () => ({
+    label: "Choose a ship",
+    blocked: true,
+    explanation: "No room aboard Curlew",
+    choose: vi.fn(),
+  });
+  return f;
+}
+
+it("keeps touch presets above the delivery refusal on a sideways phone (#2141)", () => {
+  const f = metalOrder([844, 390]);
+  f.ui.phone = phone;
+  f.ui.phonePage = true;
+  f.ui.pointerType = "touch";
+  (f.window as ReturnType<typeof createShopWindow>).show("iron-ingot");
+  f.paint();
+  const all = f.find("shop-quantity-all").rect;
+  expect(all.h).toBeGreaterThanOrEqual(44);
+  expect(all.y + all.h).toBeLessThanOrEqual(
+    f.find("shop-delivery").rect.y - 21,
+  );
+  expect(
+    f.find("shop-buy").rect.y + f.find("shop-buy").rect.h,
+  ).toBeLessThanOrEqual(390);
+});
+
+it("keeps the weight controls clear of the cargo details in a short shop (#2141)", () => {
+  const f = metalOrder([960, 540]);
+  f.paint();
+  f.click("shop-good-iron-ingot");
+  let capacity = 0;
+  f.ui.ctx.fillText = ((text: string, _x: number, y: number) => {
+    if (text.includes("room for 600")) capacity = y;
+  }) as never;
+  f.paint();
+  const all = f.find("shop-quantity-all").rect;
+  expect(capacity).toBeGreaterThan(all.y + all.h);
+  expect(all.h).toBeGreaterThanOrEqual(28);
+  f.click("shop-quantity-all");
+  expect(f.find("shop-buy").label).toContain("450 kg");
+  expect(f.find("shop-buy").disabled).toBe(true);
+  const ship = f.find("shop-delivery").rect;
+  f.wheel(all.x, all.y, 114);
+  expect(capacity).toBeLessThan(ship.y - 21);
+  expect(f.find("shop-delivery").rect).toEqual(ship);
 });
 
 it("sells metal by the kilogram into the crates of a ship (#1441)", () => {
