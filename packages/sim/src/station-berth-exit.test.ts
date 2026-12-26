@@ -50,8 +50,10 @@ const catalog = defaultPrefabComponentCatalog(),
 function clearance(
   frame: DeckCollisionFrame,
   [x0, y0, x1, y1]: StationRect,
-  STEP_M = 0.05,
+  STEP_M = 0.1,
 ) {
+  // Where one can stand is told every 20 cm, however fine the way there is looked for.
+  const told = Math.round(0.2 / STEP_M);
   const left = x0 - ROUND_M,
     low = y0 - ROUND_M,
     wide = Math.ceil((x1 - x0 + 2 * ROUND_M) / STEP_M),
@@ -95,7 +97,8 @@ function clearance(
         if (seen[at] || free[at]! < bodyM) return;
         seen[at] = 1;
         next.push(at);
-        found.push([left + i * STEP_M, low + j * STEP_M]);
+        if (i % told === 0 && j % told === 0)
+          found.push([left + i * STEP_M, low + j * STEP_M]);
       };
     for (const [x, y] of starts) look(cell(x, left, wide), cell(y, low, high));
     while (next.length) {
@@ -224,8 +227,9 @@ it.each(berths)(
           x * Math.sin(pose.heading) + y * Math.cos(pose.heading),
         ],
         known = new Map<string, ReturnType<typeof clearance>>(),
-        walk = (door?: string) => {
-          let found = known.get(door ?? "");
+        walk = (stepM: number, door = "") => {
+          const key = `${stepM} ${door}`;
+          let found = known.get(key);
           if (!found) {
             const passages = withBerthPassages(
               stationWaysPassages(
@@ -252,12 +256,13 @@ it.each(berths)(
               ),
             );
             known.set(
-              door ?? "",
+              key,
               (found = clearance(
                 stationDeckFrame(station, "s", deck, passages)!,
                 bay
                   ? roomBox(station, room)
                   : boxOf([frame.at, [pose.x, pose.y]]),
+                stepM,
               )),
             );
           }
@@ -282,47 +287,51 @@ it.each(berths)(
                 frame.out[1] * bridge.at,
             ]
           : [pose.x + hatch[0] + out[0], pose.y + hatch[1] + out[1]];
-        const floor = walk()([start], EASY_M),
-          inStation = (points: readonly StationPoint[]) =>
-            points.some(([x, y]) => {
-              const at = station.roomAt(deck, x, y);
-              return at && (bay ? at.id !== room.id : at.id === room.id);
-            });
-        const free =
-          inStation(floor) ||
-          [...ways.doorways.values()].some((way) => {
-            const { door } = way;
-            if (!bay || door.wing !== room.wing || door.deck !== deck)
-              return false;
-            if (door.a !== room.id && door.b !== room.id) return false;
-            const local = floor.map((p) => stationToWing(wing, p)),
-              front = local.findIndex(
-                ([x, y]) =>
-                  Math.hypot(
-                    x - (way.a[0] + way.b[0]) / 2,
-                    y - (way.a[1] + way.b[1]) / 2,
-                  ) < 6 &&
-                  senseStationDoors(ways, [
+        const inStation = (points: readonly StationPoint[]) =>
+          points.some(([x, y]) => {
+            const at = station.roomAt(deck, x, y);
+            return at && (bay ? at.id !== room.id : at.id === room.id);
+          });
+        // A way found with long steps is one. Only a narrow one needs the short steps.
+        const free = [0.1, 0.05].some((stepM) => {
+          const floor = walk(stepM)([start], EASY_M);
+          return (
+            inStation(floor) ||
+            [...ways.doorways.values()].some((way) => {
+              const { door } = way;
+              if (!bay || door.wing !== room.wing || door.deck !== deck)
+                return false;
+              if (door.a !== room.id && door.b !== room.id) return false;
+              const [cx, cy] = wingToStation(wing, [
+                  (way.a[0] + way.b[0]) / 2,
+                  (way.a[1] + way.b[1]) / 2,
+                ]),
+                front = floor.find((p) => {
+                  if (Math.hypot(p[0] - cx, p[1] - cy) >= 6) return false;
+                  const [x, y] = stationToWing(wing, p);
+                  return senseStationDoors(ways, [
                     {
                       ...{ id: "p", wing: door.wing, deck, x, y },
                       ...{ link: "", staff: false },
                       hangar: (id: string) => pad && id === berth.id,
                     },
-                  ]).get(way.id)?.welcome,
-              );
-            if (front < 0) return false;
-            let through = walk(way.id)([floor[front]!], EASY_M);
-            if (way.pair)
-              through = walk(way.pair)(
-                through
-                  .filter((p) =>
-                    inside(stationToWing(wing, p), way.chamber!, -0.6),
-                  )
-                  .slice(0, 1),
-                EASY_M,
-              );
-            return inStation(through);
-          });
+                  ]).get(way.id)?.welcome;
+                });
+              if (!front) return false;
+              let through = walk(stepM, way.id)([front], EASY_M);
+              if (way.pair)
+                through = walk(stepM, way.pair)(
+                  through
+                    .filter((p) =>
+                      inside(stationToWing(wing, p), way.chamber!, -0.6),
+                    )
+                    .slice(0, 1),
+                  EASY_M,
+                );
+              return inStation(through);
+            })
+          );
+        });
         expect(free, `${id} at ${berth.id}, hatch ${entry.id}`).toBe(true);
       }
     }
