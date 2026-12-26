@@ -20,7 +20,7 @@ import {
   type BuildEdit,
 } from "./factory-build";
 import { census, createFloor, rebuildFloor, type Floor } from "./factory-floor";
-import { emptyLayout, lay, stockBin } from "./factory-floor-demo";
+import { emptyBin, emptyLayout, lay, stockBin } from "./factory-floor-demo";
 import { advanceFloor } from "./factory-line";
 import { lineDesign } from "./factory-line-designs";
 import {
@@ -851,10 +851,27 @@ test("a heavy fabricator turns alloy and vessels into a quantum tank, by hand an
     orderLimit(floor, id, product, isInventoryItem);
   expect(limit(tank)).toBeUndefined();
   expect(limit("component:warp-drive.lg")).toBeUndefined();
-  // So are the engines, reactors and guns of large ships (#1435); a side gun is nothing one can own.
-  for (const part of ["ion-drive.lg", "ion-drive.xl", "reactor.xxl"])
+  // Side guns now travel as spares, just like the engines and reactors.
+  for (const part of [
+    "ion-drive.lg",
+    "ion-drive.xl",
+    "reactor.xxl",
+    "side-cannon.lg",
+  ])
     expect(limit("component:" + part), part).toBeUndefined();
-  expect(limit("component:side-cannon.lg")).toMatch("cannot take that away");
+  const line = emptyLayout(21, 9);
+  const { facility, size, target } = BUILD_MACHINES.heavyFabricator;
+  line.machines = [{ id, facility, size, x: 9.5, y: 4.5, turns: 0 }];
+  line.stores = [{ id: "goods", x: 18, y: 4, turns: 0 }];
+  const connected = createFloor(
+    catalog,
+    lay(line, "out", [12, 4], [16, 4]),
+    { [id]: target },
+    { goods: emptyBin() },
+  );
+  expect(
+    orderLimit(connected, id, "component:side-cannon.lg", isInventoryItem),
+  ).toMatch("cannot take that away");
 
   startOrder(floor, id, tank, 1, isInventoryItem);
   const { inputs, seconds } = catalog.get(tank)!.recipe!;

@@ -7,7 +7,11 @@
 import { AMMO_ITEM_IDS } from "@sidereal/content/weapon-ammunition";
 import { isContraband } from "@sidereal/content/contraband";
 import { FACTORY_PROFILES } from "@sidereal/content/factory";
-import { besideProduct, type Bill } from "@sidereal/content/industry-core";
+import {
+  PLASMA_STORM,
+  besideProduct,
+  type Bill,
+} from "@sidereal/content/industry-core";
 import {
   INVENTORY_DEFINITIONS,
   type InventoryDefinition,
@@ -179,23 +183,37 @@ export function economyThings(): readonly EconomyThing[] {
   });
 }
 
-/** What a player can make today with the machines they can put up, from things they can hold. */
+/** What a player can make today in a storm or with the machines they can put up, from things they can hold. */
 export function madeByPlayers(): readonly string[] {
   const facilities = new Set(
     Object.values(BUILD_MACHINES).map(({ facility }) => facility),
   );
   const held = new Set(INVENTORY_DEFINITIONS.map((d) => d.id));
-  return [...keptProducts()].flatMap(([id, { id: product, recipe }]) => {
-    if (!recipe || !facilities.has(recipe.facility) || !held.has(id)) return [];
-    // Guns and clothes by hand, but not what is given or belongs to somebody (#1436).
-    if (product.startsWith("item:") && !isHandmade(id)) return [];
-    const { bufferUnits } = FACTORY_PROFILES[recipe.facility];
-    return Object.keys(recipe.inputs).every((part) => held.has(nameOf(part))) &&
-      recipe.output <= bufferUnits &&
-      Object.values(recipe.inputs).reduce((sum, n) => sum + n, 0) <= bufferUnits
-      ? [id]
-      : [];
-  });
+  return [...keptProducts()].flatMap(
+    ([id, { id: product, recipe, source, charged }]) => {
+      if (!held.has(id)) return [];
+      // On a cargo grid the storm supplies the energy, with no machine or input buffer.
+      if (
+        charged &&
+        source === PLASMA_STORM &&
+        charged.output > 0 &&
+        Object.keys(charged.inputs).every((part) => held.has(nameOf(part)))
+      )
+        return [id];
+      if (!recipe || !facilities.has(recipe.facility)) return [];
+      // Guns and clothes by hand, but not what is given or belongs to somebody (#1436).
+      if (product.startsWith("item:") && !isHandmade(id)) return [];
+      const { bufferUnits } = FACTORY_PROFILES[recipe.facility];
+      return Object.keys(recipe.inputs).every((part) =>
+        held.has(nameOf(part)),
+      ) &&
+        recipe.output <= bufferUnits &&
+        Object.values(recipe.inputs).reduce((sum, n) => sum + n, 0) <=
+          bufferUnits
+        ? [id]
+        : [];
+    },
+  );
 }
 
 /** How far a skill or a talent can change amounts or prices, as a share. Every effect is here, so a new

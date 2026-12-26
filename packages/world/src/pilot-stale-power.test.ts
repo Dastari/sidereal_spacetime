@@ -112,8 +112,8 @@ test("all pilot() helm commands report stale power instead of lost pilot control
   ).toBe("");
   expect(read).toBe(1);
 
-  // Steering that only repeats the controls takes the answer of the last world step instead, also
-  // of one that is a little late. A change, or a step long ago, still gets the whole check.
+  // A ship can miss several physics turns while the fleet still solves its
+  // power. Only an identical, live command may use the heartbeat path.
   let sequence = 0n;
   const steer = (throttle: number) =>
     call(
@@ -135,6 +135,17 @@ test("all pilot() helm commands report stale power instead of lost pilot control
   expect(steer(0.6)).toBe(STALE_SHIP_POWER_ERROR);
   w.advanceMicros(100_000n);
   expect(steer(0.5)).toBe(STALE_SHIP_POWER_ERROR);
+  // The fleet solved power 120 ms ago, but this ship last flew 220 ms ago.
+  // Reproduce a skipped physics turn without creating another 60 ships.
+  w.harness.withReducerTx(w.operatorAuth, (ctx) => {
+    const clock = ctx.db.worldStep.id.find(0)!;
+    ctx.db.worldStep.id.update({ ...clock, last: clock.last + 100_000n });
+  });
+  read = 0;
+  expect(steer(0.5)).toBe("");
+  expect(read).toBe(0);
+  expect(steer(0.6)).toBe(STALE_SHIP_POWER_ERROR);
+  expect(db.input.characterId.find(me.characterId).throttle).toBe(0.5);
   w.stepWorldTicks(2);
   expect(steer(0)).toBe("");
   w.stepWorldTicks(1);
