@@ -18,6 +18,7 @@ import {
   cellAt,
   cellsFor,
   driftApart,
+  fitsForm,
   partCircle,
   groups,
   packCells,
@@ -187,7 +188,7 @@ export type RockForm = ReturnType<typeof rockForm>;
 export const isCarved = (rock: { radius: number }, frameRadius: number) =>
   isMassive(frameRadius) && rock.radius > CARVING.pieceRadiusM;
 const known = new Map<string, { cellsLeft: string; form: RockForm }>();
-/** The form of a massive rock for those who only look: ships and shots ask for it in every step. */
+/** The form of a rock for those who only look: ships and shots ask for it in every step. */
 export function solidForm(
   rock: Pick<ProceduralFieldRock, "id" | "x" | "y" | "radius" | "seed">,
   piece: RockPieceRow | null | undefined,
@@ -202,11 +203,11 @@ export function solidForm(
   )
     return hit.form;
   const form = rockForm(rock, piece, cellsLeft);
-  if (known.size >= 64) known.clear();
+  if (known.size >= 512) known.clear();
   known.set(rock.id, { cellsLeft, form });
   return form;
 }
-/** The part of a massive rock near a way, as a body for the contact rules. Undefined for open space. */
+/** The part of a rock near a way, as a body for the contact rules. Undefined for open space. */
 export function solidBody(
   id: string,
   { frame, grid, left }: RockForm,
@@ -608,9 +609,11 @@ export function stepRockPieces(
   if (!table) return 0;
   let gone = 0;
   for (const row of [...table.by_system.filter(systemId)]) {
-    if (row.expiresMicros > nowMicros) continue;
+    // A piece of a rock of an older form fits nothing any more.
+    const old = !fitsForm(row.cellsLeft);
+    if (row.expiresMicros > nowMicros && !old) continue;
     const later = nowMicros + ROCK_RULES.untouchedMicros / 6n;
-    if (later < row.lastMicros && shipNear(row))
+    if (!old && later < row.lastMicros && shipNear(row))
       table.id.update({ ...row, expiresMicros: later });
     else {
       table.id.delete(row.id);

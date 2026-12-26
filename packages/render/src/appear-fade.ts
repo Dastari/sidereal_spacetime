@@ -272,7 +272,12 @@ export function createAppearFades(scene: Scene) {
     },
     /** One model takes the place of another, as soon as it can be drawn. Each shows the dots that the other
      * leaves out. To turn round, say it with the two the other way about. */
-    swap(from: TransformNode, to: TransformNode, gone: () => void) {
+    swap(
+      from: TransformNode,
+      to: TransformNode,
+      gone: () => void,
+      ready = () => drawable(to),
+    ) {
       const old = fading.get(from),
         back = fading.get(to);
       if (old && back) {
@@ -287,7 +292,7 @@ export function createAppearFades(scene: Scene) {
         // A change inside of them comes to its end first.
         const waits: Wait = {
           ready: () =>
-            drawable(to) &&
+            ready() &&
             ![...fading].some(
               ([node, own]) =>
                 own.turns &&

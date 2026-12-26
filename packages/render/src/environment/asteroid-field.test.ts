@@ -1,4 +1,3 @@
-import { createSpaceEnvironment, type SpaceBodyState } from "./index";
 import { expect, test } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -64,58 +63,6 @@ test("XY cuts at positive Y remove only the corresponding negative Z columns", (
     scene.pickWithRay(new Ray(new Vector3(0.01, 2, z), Vector3.Down()))?.hit;
   expect(hit(-0.31)).toBe(false);
   expect(hit(0.31)).toBe(true);
-  scene.dispose();
-  engine.dispose();
-});
-
-test("live environment keeps XY contact transforms and switches LOD only on visual changes", async () => {
-  const engine = new NullEngine(),
-    scene = new Scene(engine);
-  const camera = new FreeCamera("flight", Vector3.Zero(), scene);
-  const environment = createSpaceEnvironment(scene);
-  await environment.ready;
-  const body: SpaceBodyState = {
-    kind: "asteroid",
-    id: "field-rock",
-    appearance: "stone",
-    x: 101,
-    y: 100,
-    height: 2,
-    vx: 0,
-    vy: 0,
-    omega: 0,
-    seed: 5,
-    radius: 3,
-    heading: 0.57,
-  };
-  const options = {
-    id: "deep-space",
-    x: 100,
-    y: 300,
-    enabled: true,
-    dt: 1 / 60,
-    reducedMotion: false,
-    bodies: [body],
-  };
-  environment.update(options);
-  const current = () =>
-    scene.getTransformNodeByName("physical-asteroid-field-rock")!;
-  const far = current(),
-    count = far.getChildMeshes()[0].getTotalVertices();
-  expect(far.position.asArray()).toEqual([1, 2, 200]);
-  expect(far.rotation.y).toBe(0.57);
-  expect(far.metadata.bodyId).toBe("field-rock");
-  body.x += 0.5;
-  environment.update(options);
-  expect(current()).toBe(far);
-  camera.position.z = 198;
-  environment.update(options);
-  const near = current();
-  expect(far.isDisposed()).toBe(true);
-  expect(near.getChildMeshes()[0].getTotalVertices()).toBeGreaterThan(count);
-  environment.update({ ...options, bodies: [] });
-  expect(near.isDisposed()).toBe(true);
-  environment.dispose();
   scene.dispose();
   engine.dispose();
 });

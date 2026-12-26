@@ -14,6 +14,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { AmbienceFog } from "@sidereal/content/ambience";
 import { setMeshRole } from "../mesh-roles";
 import { AREA_FOG_ORDER } from "./area-fog";
+import { rockPlace } from "./rock-place";
 
 /** Metres from the ship to the end of the sheet, and its height: about the middle of the upper side of a rock. */
 const REACH_M = 560,
@@ -39,22 +40,33 @@ uniform vec3 glow;
 uniform vec3 strike;
 uniform vec4 rocks[${ROCKS}];   // place from the ship with its share of strands between, radius
 uniform vec4 ships[${SHIPS}];
+uniform vec3 shade;    // how deep the shadow of a rock is, and where the strike is
 void main(){
- float there=0.;
+ float there=0.,over=0.,dark=0.,free=1.;
  for(int i=0;i<${ROCKS};i++){
   vec4 rock=rocks[i];
   there=max(there,smoothstep(rock.w*2.3+10.,rock.w*.8,distance(at,rock.xz))*rock.y);
+  // Rocks are heavy stone: fog lies behind them and at their foot, only thin wisps cross them, and a
+  // strike throws their shadow into the fog.
+  if(rock.w>.1){
+   vec2 q=(at-rock.xz)/rock.w,away=normalize(rock.xz-shade.yz+.01);
+   over=max(over,(1.-length(q))*rock.y);
+   float t=dot(q,away),s=abs(dot(q,vec2(-away.y,away.x)));
+   dark=max(dark,smoothstep(1.,.15,s+.08*t)*smoothstep(.1,.5,t)*smoothstep(3.8,.9,t)*rock.y);
+  }
  }
  for(int i=0;i<${SHIPS};i++){
   vec4 ship=ships[i];
-  there*=smoothstep(ship.w+2.,ship.w+18.,distance(at,ship.xz));
+  free*=smoothstep(ship.w+2.,ship.w+18.,distance(at,ship.xz));
  }
- there*=smoothstep(how.z*.62,how.z,length(at))*how.y;
- if(there<.004)discard;
+ there*=free*smoothstep(how.z*.62,how.z,length(at))*how.y;
+ dark*=free*shade.x;
+ if(there<.004&&dark<.004)discard;
  vec2 p=place.xy+at*how.x;
  vec4 big=texture2DLodEXT(areaNoise,p+place.zw,0.);
  vec4 small=texture2DLodEXT(areaNoise,p*4.-place.zw*2.6,0.);
  vec2 curl=(big.rg-.5)*.42+(small.rg-.5)*.30;
+ there*=1.-.72*smoothstep(.0,.45,over+(small.g-.5)*.9+(big.r-.5)*.5);
  // Their end is as torn as they are, not a circle.
  there*=smoothstep(.05,.55,there+(small.r-.5)*1.3+(big.b-.5)*.8);
  // Two layers of drawn out strands, which pass each other.
@@ -65,8 +77,8 @@ void main(){
  float strand=smoothstep(.5,.98,one)*.62+smoothstep(.72,.98,two)*.48;
  float veil=smoothstep(.34,.66,small.b*.6+big.b*.4);
  float a=min(.55,1.5*strand*(.35+.65*veil)+veil*.10)*there;
- if(a<.004)discard;
- gl_FragColor=vec4((glow*(.55+.75*strand)+strike*how.w*.34)*a,a);
+ if(a<.004&&dark<.004)discard;
+ gl_FragColor=vec4((glow*(.55+.75*strand)+strike*how.w*.34*(1.-dark))*a,a+(1.-a)*dark);
 }`;
 
 /** A rock or a ship, in the scene, metres from the own ship. */
@@ -74,6 +86,8 @@ export interface FogBody {
   readonly x: number;
   readonly z: number;
   readonly radius: number;
+  /** Of its middle, metres above the plane of the ships. */
+  readonly height?: number;
 }
 /** Strands begin and end over this many metres. */
 const COMES_M = 40;
@@ -112,7 +126,7 @@ export function createAreaWisps(
       attributes: ["position"],
       uniforms: [
         ...["worldViewProjection", "place", "how", "glow", "strike"],
-        ...["rocks", "ships"],
+        ...["rocks", "ships", "shade"],
       ],
       samplers: ["areaNoise"],
       needAlphaBlending: true,
@@ -130,6 +144,19 @@ export function createAreaWisps(
     color = new Vector3(),
     over = new Array<number>(ROCKS * 4).fill(0),
     clear = new Array<number>(SHIPS * 4).fill(0);
+  /** The sheet lies over the rocks. Each of them counts where the camera sees it through the sheet. */
+  const seen = (all: readonly FogBody[], camera: Camera | null) => {
+    if (!camera) return all;
+    const eye = camera.globalPosition;
+    return all.map((b) => {
+      const k = (eye.y - HEIGHT_M) / Math.max(1, eye.y - (b.height ?? 0));
+      return {
+        x: eye.x + (b.x - eye.x) * k,
+        z: eye.z + (b.z - eye.z) * k,
+        radius: b.radius * k,
+      };
+    });
+  };
   /** The nearest of them; an empty place lies far away and is of no size. */
   const nearest = (name: string, into: number[], all: readonly FogBody[]) => {
     const n = into.length / 4,
@@ -142,6 +169,9 @@ export function createAreaWisps(
   };
   material.setVector4("place", how);
   material.setVector4("how", how);
+  const stone = rockPlace(scene),
+    shade = new Vector3();
+  material.setVector3("shade", shade);
   material.setVector3("glow", color);
   material.setVector3("strike", color);
   nearest("rocks", over, []);
@@ -176,9 +206,17 @@ export function createAreaWisps(
         "how",
         how.set(1 / (fog.scaleM * 4), much, fog.clearM, now.light),
       );
+      material.setVector3(
+        "shade",
+        shade.set(
+          Math.min(0.8, 2.2 * Math.max(...stone.strike)),
+          stone.strikeAt[0],
+          stone.strikeAt[2],
+        ),
+      );
       material.setVector3("glow", color.set(...fog.glow).clone());
       material.setVector3("strike", color.set(...now.strike).clone());
-      nearest("rocks", over, rocks);
+      nearest("rocks", over, seen(rocks, camera));
       nearest("ships", clear, ships);
     },
     dispose() {
