@@ -365,16 +365,17 @@ export function strikeAt(
   for (let n = 2 * k + 1; n >= 2 * k - 1; n--) {
     const age = clockS - begins(n);
     if (age < 0) continue;
-    // It glows as long as its thunder rolls, and never into the next strike.
-    const lastsS = Math.min(
-        9 + 1.5 * hash(n, 5),
+    // It glows as long as its thunder echoes (`storm-sounds.ts`: 11 s close by; a deep one is heard 3 to 6 s
+    // after its light and rolls longer), and never into the next strike.
+    const near = n % 2 === 0,
+      deep = !near && hash(n, 3) < 0.6,
+      lastsS = Math.min(
+        (deep ? 15 : 10.8) + 1.2 * hash(n, 5),
         begins(n + 1) - begins(n) - 0.2,
-      ),
-      near = n % 2 === 0;
+      );
     if (age > lastsS) return undefined;
     return {
-      ...{ n, age, near, lastsS },
-      deep: !near && hash(n, 3) < 0.6,
+      ...{ n, age, near, deep, lastsS },
       seed: Math.floor(hash(n, 6) * 1e6),
     };
   }
@@ -401,7 +402,7 @@ export function strikeLight(
       up *
       up *
       (3 - 2 * up) *
-      Math.exp(-Math.max(0, age - 0.6) / 2.6) *
+      Math.exp(-Math.max(0, age - 0.6) / 4) *
       out
     );
   }

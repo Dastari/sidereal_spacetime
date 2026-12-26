@@ -90,7 +90,11 @@ it("strikes close by every 14 to 30 s with one far away between, and never three
     const at = 1_000_000 + i / 20,
       s = strikeAt(storm, at);
     if (s && !begun.has(s.n))
-      begun.set(s.n, { at, near: s.near, deep: s.deep, lastsS: s.lastsS });
+      begun.set(s.n, {
+        // The first may have begun before the clock of this test.
+        at: at - s.age,
+        ...{ near: s.near, deep: s.deep, lastsS: s.lastsS },
+      });
   }
   const all = [...begun.values()],
     close = all.filter((s) => s.near);
@@ -104,7 +108,7 @@ it("strikes close by every 14 to 30 s with one far away between, and never three
     expect(s.at - all[i]!.at).toBeGreaterThan(5.9);
     // And the glow of one is gone before the next.
     expect(s.at - all[i]!.at).toBeGreaterThan(all[i]!.lastsS);
-    expect(s.lastsS).toBeLessThan(10.6);
+    expect(s.lastsS).toBeLessThan(s.deep ? 16.3 : 12.1);
   });
   const deep = all.filter((s) => s.deep).length / (all.length - close.length);
   expect(deep).toBeGreaterThan(0.4);
