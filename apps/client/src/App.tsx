@@ -832,7 +832,10 @@ export default function App({
   const shipLampsCache = useMemo(
     () =>
       createVersionedCache((conn: DbConnection | null) =>
-        shipLampStates(conn?.db.visibleShipLamps.iter() ?? []),
+        shipLampStates(
+          conn?.db.visibleShipLamps.iter() ?? [],
+          conn?.db.visibleShipLampAims.iter() ?? [],
+        ),
       ),
     [],
   );

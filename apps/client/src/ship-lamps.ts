@@ -14,14 +14,20 @@ export function shipLampStates(
     shipId: string;
     front: boolean;
     spot: boolean;
-    heading: number;
     out: string;
   }>,
+  aims: Iterable<{ shipId: string; heading: number }> = [],
 ): ReadonlyMap<string, ShipLampState> {
+  const headings = new Map(Array.from(aims, (a) => [a.shipId, a.heading]));
   return new Map(
-    Array.from(rows, ({ shipId, out, ...row }) => [
+    Array.from(rows, ({ shipId, front, spot, out }) => [
       shipId,
-      { ...row, out: new Set(out ? out.split(",") : []) },
+      {
+        front,
+        spot,
+        heading: headings.get(shipId) ?? 0,
+        out: new Set(out ? out.split(",") : []),
+      },
     ]),
   );
 }

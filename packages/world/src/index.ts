@@ -298,7 +298,13 @@ import {
 import * as evaDocking from "./eva-docking";
 import * as runningDark from "./ship-running-dark";
 import * as shipLampRules from "./ship-lamps";
-import { shipLamps, visibleShipLampsProjection } from "./ship-lamps-tables";
+import {
+  shipLampAim,
+  shipLamps,
+  shipLampWish,
+  visibleShipLampAimsProjection,
+  visibleShipLampsProjection,
+} from "./ship-lamps-tables";
 import {
   fitShipCover as fitCover,
   visibleShipCovers as shipCoversSeen,
@@ -1191,6 +1197,8 @@ const db = schema(
     shipRunning,
     shipRunningDark,
     shipLamps,
+    shipLampAim,
+    shipLampWish,
     shipCover,
     shipCharge,
     shipRunningOrder,
@@ -2525,6 +2533,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       shipPower.legacyQueuedPowerDamageLoss(ctx, event, fitting),
     );
     runningDark.stepRunningDark(ctx, shipDocked);
+    shipLampRules.stepShipLampAims(ctx, previous?.completedSteps ?? 0);
     const instanceCache = new Map<
       string,
       ReturnType<typeof ctx.db.constructionInstance.id.find>
@@ -4123,6 +4132,11 @@ export const visibleShipLamps = db.view(
   { name: "visible_ship_lamps", public: true },
   t.array(visibleShipLampsProjection),
   auth.gameView(shipLampRules.visibleShipLamps),
+);
+export const visibleShipLampAims = db.view(
+  { name: "visible_ship_lamp_aims", public: true },
+  t.array(visibleShipLampAimsProjection),
+  auth.gameView(shipLampRules.visibleShipLampAims),
 );
 /** Fit a carried cover to the own ship, or take it off (`content/ship-covers.ts`). */
 export const fitShipCover = db.reducer(
