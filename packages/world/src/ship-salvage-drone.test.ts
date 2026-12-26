@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
+import { spatialCell } from "@sidereal/sim/spatial-cells";
 import * as worldModule from "./index";
 import { saveCharacter } from "./character-place";
 import { layScrap } from "./salvage";
+import { saveShipMotion } from "./ship-place";
 import {
   findHitShipSalvageDrone,
   stepShipSalvageDrones,
@@ -204,7 +206,32 @@ describe("ship salvage drones (#1034)", () => {
         harness.viewContext(alice.auth),
       );
       expect(visible).toHaveLength(1);
-      expect(visible[0]!.salvageId).toBe(pileNoBay);
+      expect(visible[0]).toMatchObject({ salvageId: pileNoBay, shipId });
+      // Somebody at the pile who cannot see the ship is not told whose drone it is, nor where from.
+      const mine = pose();
+      const move = (east: number) =>
+        harness.withReducerTx(alice.auth, (ctx) =>
+          saveShipMotion(ctx.db, {
+            ...mine,
+            x: mine.x + east,
+            cellX: BigInt(spatialCell({ ...mine, x: mine.x + east }).cellX),
+          }),
+        );
+      move(50_000);
+      const [seen, ...others] = worldModule.visibleShipSalvageDrones(
+        harness.viewContext(bob.auth),
+      );
+      move(0);
+      const flying = harness.db.shipSalvageDrone.salvageId.find(pileNoBay)!;
+      expect(others).toEqual([]);
+      expect(seen).toMatchObject({
+        salvageId: pileNoBay,
+        shipId: "",
+        mountId: "",
+        targetX: flying.targetX,
+        arriveMicros: flying.arriveMicros,
+      });
+      expect(seen!.fromX).not.toBe(flying.fromX);
 
       // Beam cannot steal a pile held by a drone.
       expect(() =>

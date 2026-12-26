@@ -13,6 +13,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { stationKnownTo } from "./station-near";
 import type { inventoryContainer, inventoryItem } from "./inventory-tables";
 import {
   LIQUID_DENSITY_KG_PER_LITRE,
@@ -844,7 +845,9 @@ export function visibleTradeNews(ctx: ReadContext) {
       news.stationId === seen.place.stationId
         ? undefined
         : ctx.db.stationPlanHost.stationId.find(news.stationId);
-    return host ? [{ ...news, planId: host.planId, name: host.name }] : [];
+    return host && stationKnownTo(ctx.db, host, ctx.sender)
+      ? [{ ...news, planId: host.planId, name: host.name }]
+      : [];
   });
 }
 export function ownResaleOffers(ctx: ReadContext) {
