@@ -15,7 +15,7 @@ function open(
   vi.stubGlobal("Image", class {});
   const { view } = sampleFreight(f.ui, "Morning Star");
   const hauls = { take: vi.fn(), deliver: vi.fn(), drop: vi.fn() };
-  const actions = { load: vi.fn(), nextShip: vi.fn(), hauls, close: vi.fn() };
+  const actions = { load: vi.fn(), hauls, close: vi.fn() };
   const window = createFreightWindow(() => ({ ...view(), ...patch }), actions);
   f.ui.draw = () => window.draw(f.ui);
   f.paint();
@@ -48,9 +48,25 @@ describe("freight window", () => {
     expect(open().ui.hits.some((h) => h.id === "freight-next-ship")).toBe(
       false,
     );
-    const f = open({ otherShips: true }, [320, 568]);
+    const choose = vi.fn();
+    const f = open(
+      {
+        delivery: {
+          label: "Wren",
+          blocked: false,
+          choose,
+          choices: [
+            { label: "Wren", value: "wren", chosen: true },
+            { label: "Curlew", value: "curlew", chosen: false },
+          ],
+        },
+      },
+      [320, 568],
+    );
     f.click("freight-next-ship");
-    expect(f.actions.nextShip).toHaveBeenCalledOnce();
+    f.paint();
+    f.click("delivery-options-row-curlew");
+    expect(choose).toHaveBeenCalledWith("curlew");
   });
   it("gives out sealed crates, and asks once more before the deposit is lost", () => {
     const f = open({ goods: [] }),

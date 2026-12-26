@@ -282,29 +282,41 @@ export function deliveryOptions(
 ) {
   const { ships, selectedShipId } = stationShips(ctx, actor, stationId);
   const defs = itemDefinitions(ctx);
-  const fits = definitionId
-    ? ships.filter(
-        ({ id }) =>
-          loadShip(
-            ctx,
-            actor,
-            defs,
-            id,
-            definitionId,
-            quantity,
-            "",
-            SHOP_ITEM_SOURCE,
-            1,
-            true,
-          ) === quantity,
-      )
-    : ships;
-  // Never silently substitute a different ship for the one chosen at the Hall.
+  return deliveryList(
+    stationId,
+    ships,
+    selectedShipId,
+    (id) =>
+      !definitionId ||
+      loadShip(
+        ctx,
+        actor,
+        defs,
+        id,
+        definitionId,
+        quantity,
+        "",
+        SHOP_ITEM_SOURCE,
+        1,
+        true,
+      ) === quantity,
+  );
+}
+
+/** The marked ship can be full. Keep it in the list, and quote freight separately. */
+export function deliveryList(
+  stationId: string,
+  ships: { id: string; name: string }[],
+  chosenShipId: string,
+  fits: (id: string) => boolean,
+) {
+  const options = ships.map((ship) => ({ ...ship, full: !fits(ship.id) }));
   return {
     stationId,
-    ships: fits,
-    selectedShipId: fits.some((s) => s.id === selectedShipId)
-      ? selectedShipId
+    ships: options,
+    chosenShipId,
+    selectedShipId: options.some((s) => s.id === chosenShipId && !s.full)
+      ? chosenShipId
       : "",
   };
 }

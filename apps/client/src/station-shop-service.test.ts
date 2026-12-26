@@ -96,6 +96,7 @@ function world(
         JSON.stringify({
           stationId: "s1",
           selectedShipId,
+          chosenShipId: selectedShipId,
           ships: [
             { id: "wren", name: "Morning Star" },
             { id: "new", name: "Curlew" },
@@ -616,9 +617,9 @@ it("offers the ships of the yard with their price, and loads freight into the sh
   await settled();
   expect(windows.read()).toMatchObject({
     ship: "Morning Star",
-    otherShips: true,
+    delivery: { choose: expect.any(Function) },
   });
-  windows.actions.nextShip();
+  windows.read().delivery.choose("new");
   await settled();
   windows.read();
   await settled();

@@ -39,6 +39,7 @@ import {
   buyBlock,
   creditText,
   drawPartScale,
+  deliveryList,
   drawShopFront,
   drawShopNotice,
   drawShopSteps,
@@ -93,6 +94,7 @@ export function createShopWindow(
     (id && read().goods.find((g) => g.definition.id === id)?.section) || ALL;
   let storeInfo = false;
   let owner: CanvasUI | undefined;
+  let destinations: ReturnType<typeof deliveryList>;
   let manager: ReturnType<typeof createWindowManager>;
   let shelf: ReturnType<typeof createScrollArea>;
   let about: ReturnType<typeof createScrollArea>;
@@ -285,7 +287,9 @@ export function createShopWindow(
       ? view.delivery?.(d.id, quantity, !!bulk)
       : undefined;
     const split = !!ui.phone && (several || delivers) && r.w >= 550;
-    const actionsH = h + 8 + (several ? 150 : 0) + (delivers ? h + 6 : 0);
+    const reasonH = destination?.explanation ? 21 : 0;
+    const actionsH =
+      reasonH + h + 8 + (several ? 150 : 0) + (delivers ? h + 6 : 0);
     const area = split
       ? { ...r, w: r.w * 0.49 }
       : { ...r, h: Math.max(80, r.h - actionsH - 6) };
@@ -453,13 +457,22 @@ export function createShopWindow(
     }
     if (delivers) {
       const label = "DELIVER TO: " + (destination?.label ?? "Checking…");
-      if (destination?.change)
+      if (destination?.explanation) {
+        drawText(ui, destination.explanation, r.x + 3, y, {
+          size: 14,
+          least: 11,
+          width: r.w - 6,
+          color: palette.gold,
+        });
+        y += reasonH;
+      }
+      if (destination?.choose || destination?.retry)
         drawButton(
           ui,
           "shop-delivery",
           label,
           { x: r.x, y, w: r.w, h },
-          destination.change,
+          destination.retry ?? (() => destinations.open(destination)),
           {
             disabled: view.pending,
             description: label + " · Change delivery ship",
@@ -1193,6 +1206,7 @@ export function createShopWindow(
     figure = undefined;
     owner = ui;
     manager = createWindowManager(ui);
+    destinations = deliveryList(ui);
     shelf = createScrollArea(ui, "shop-shelf", { label: "goods" });
     about = createScrollArea(ui, "shop-about", { label: "item details" });
     board = createScrollArea(ui, "shop-board", { label: "jobs" });
@@ -1308,6 +1322,7 @@ export function createShopWindow(
         ],
         { touch: ui.pointerType === "touch" || ui.width < 540 },
       );
+      destinations.draw();
     },
   };
 }

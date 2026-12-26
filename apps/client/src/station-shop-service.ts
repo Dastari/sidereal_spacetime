@@ -468,7 +468,8 @@ function deliveryAt(
   type Quote = {
     stationId: string;
     selectedShipId: string;
-    ships: { id: string; name: string }[];
+    chosenShipId: string;
+    ships: { id: string; name: string; full: boolean }[];
   };
   let current: { key: string; quote?: Quote; error?: string } | undefined;
   const clear = () => {
@@ -499,36 +500,54 @@ function deliveryAt(
         return {
           label: error ?? "Checking delivery…",
           blocked: true,
-          change: error
+          retry: error
             ? () => {
                 clear();
                 host.invalidate();
               }
             : undefined,
         };
-      const { stationId, selectedShipId, ships } = quote;
-      const selected = ships.findIndex((s) => s.id === selectedShipId);
-      const next = ships[(selected + 1) % ships.length];
-      const change =
-        next && next.id !== selectedShipId
-          ? () =>
-              void orders.send("", async () => {
-                try {
-                  await connection.reducers.chooseStationShip({
-                    stationId,
-                    shipId: next.id,
-                  });
-                } finally {
-                  clear();
-                }
-              })
-          : undefined;
-      const name = selected >= 0 ? nameText(ships[selected]!.name) : undefined;
+      const { stationId, selectedShipId, chosenShipId, ships } = quote;
+      const selected = ships.find((s) => s.id === selectedShipId);
+      const chosen = ships.find((s) => s.id === chosenShipId);
       return {
-        label: name ?? (bulk ? "Choose a ship" : "Station freight"),
+        label: selected
+          ? nameText(selected.name)
+          : bulk
+            ? "Choose a ship"
+            : "Station freight",
         shipId: selectedShipId,
-        change,
-        blocked: bulk && !name,
+        explanation: chosen?.full
+          ? "No room aboard " + nameText(chosen.name)
+          : undefined,
+        choices: ships.map((s) => ({
+          value: s.id,
+          label: nameText(s.name),
+          disabled: s.full,
+          reason: s.full ? "No room for this order" : undefined,
+          chosen: s.id === chosenShipId,
+        })),
+        choose:
+          ships.length > 1 || chosen?.full
+            ? (shipId: string) => {
+                if (
+                  shipId === chosenShipId ||
+                  !ships.some((s) => s.id === shipId && !s.full)
+                )
+                  return;
+                void orders.send("", async () => {
+                  try {
+                    await connection.reducers.chooseStationShip({
+                      stationId,
+                      shipId,
+                    });
+                  } finally {
+                    clear();
+                  }
+                });
+              }
+            : undefined,
+        blocked: bulk && !selected,
       };
     },
   };
@@ -563,13 +582,10 @@ function openFreight(
       ),
       hauls: haulsOf(connection, (host.now ?? Date.now)()),
       ship: shipId && shipName(shipId),
-      otherShips: !!destination.change,
+      delivery: destination,
     };
   };
   const display = createFreightWindow(read, {
-    nextShip() {
-      destinations.read().change?.();
-    },
     load(freightId) {
       const { row } = frontOf(connection, shop);
       const shipId = destinations.read().shipId;

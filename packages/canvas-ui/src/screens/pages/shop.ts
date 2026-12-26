@@ -29,6 +29,7 @@ type Place =
   | { at: "home" }
   | { at: "kind"; section: string }
   | { at: "good"; id: string; quality?: string }
+  | { at: "destination"; id: string }
   | { at: "sell" }
   | { at: "owned"; itemId: string }
   | { at: "jobs" }
@@ -191,7 +192,9 @@ export function createShopSource(
       text: found.bulk
         ? "Sold by the kilogram in the window."
         : delivery
-          ? [`DELIVER TO: ${delivery.label}`, block].filter(Boolean).join(" · ")
+          ? [`DELIVER TO: ${delivery.label}`, delivery.explanation, block]
+              .filter(Boolean)
+              .join(" · ")
           : block,
       ...(all.length > 1 && {
         tiles: all.map((g) => ({
@@ -207,13 +210,15 @@ export function createShopSource(
       keys: found.bulk
         ? inWindow
         : [
-            ...(delivery?.change
+            ...(delivery?.choose || delivery?.retry
               ? [
                   {
                     id: "destination",
                     label: "Change ship",
                     icon: "chevron-right" as const,
-                    run: delivery.change,
+                    run:
+                      delivery.retry ??
+                      (() => go({ at: "destination", id: definition.id })),
                   },
                 ]
               : !found.freight && most >= 5
@@ -370,6 +375,27 @@ export function createShopSource(
           return kind(view, at.section);
         case "good":
           return good(view, at);
+        case "destination": {
+          const delivery = view.delivery?.(at.id, 1);
+          return {
+            id: "delivery-" + at.id,
+            title: "Change ship",
+            icon: "ship" as const,
+            back,
+            text: delivery?.explanation,
+            tiles: delivery?.choices?.map((o) => ({
+              id: o.value,
+              label: o.label,
+              value: o.reason,
+              chosen: o.chosen,
+              disabled: o.disabled,
+              run: () => {
+                delivery.choose?.(o.value);
+                back();
+              },
+            })),
+          };
+        }
         case "sell":
           return sell(view);
         case "owned":

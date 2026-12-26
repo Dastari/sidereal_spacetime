@@ -15,7 +15,13 @@ import {
   type ShopOrder,
   type ShopOrderActions,
 } from "./shop-orders";
-import { drawShopFront, iconPainter, type ShopFront } from "./shop-parts";
+import {
+  type ShopDelivery,
+  deliveryList,
+  drawShopFront,
+  iconPainter,
+  type ShopFront,
+} from "./shop-parts";
 import { type CanvasUI, palette } from "./toolkit";
 import { createWindowManager } from "./window-manager";
 
@@ -31,12 +37,11 @@ export interface FreightView extends ShopFront {
   readonly hauls: readonly ShopOrder[];
   /** Name of the player's ship at a berth of this station. */
   readonly ship?: string;
-  /** More ships of the player lie here: a button goes on to the next. */
-  readonly otherShips?: boolean;
+  readonly delivery?: ShopDelivery;
 }
 export interface FreightActions {
   load(id: string): void;
-  nextShip?(): void;
+
   readonly hauls: ShopOrderActions;
   close(): void;
 }
@@ -53,6 +58,7 @@ export function createFreightWindow(
   actions: FreightActions,
 ) {
   let owner: CanvasUI | undefined;
+  let destinations: ReturnType<typeof deliveryList>;
   let manager: ReturnType<typeof createWindowManager>;
   let list: ReturnType<typeof createScrollArea>;
   const start = read();
@@ -66,6 +72,11 @@ export function createFreightWindow(
     const view = read();
     if (!ui.phone)
       drawShopFront(ui, { x: r.x, y: r.y, w: r.w, h: FRONT }, view, "freight");
+    const pick =
+      view.delivery?.retry ??
+      (view.delivery?.choose
+        ? () => destinations.open(view.delivery!)
+        : undefined);
     const status = view.notice ?? {
       text:
         view.closed ??
@@ -92,7 +103,7 @@ export function createFreightWindow(
             ? palette.red
             : palette.muted,
         view.ship,
-        view.otherShips ? actions.nextShip : undefined,
+        pick,
         view.pending,
       );
     } else {
@@ -108,7 +119,7 @@ export function createFreightWindow(
       });
       const tabH = controlHeight(ui, "md");
       const choice =
-        view.otherShips && actions.nextShip && mode === "waiting"
+        pick && mode === "waiting"
           ? Math.max(136, Math.min(260, r.w - 330))
           : 0;
       if (choice)
@@ -120,11 +131,11 @@ export function createFreightWindow(
             ...{ x: r.x + r.w - choice + 8, y: r.y + FRONT + 36 },
             ...{ w: choice - 8, h: tabH },
           },
-          actions.nextShip!,
+          pick!,
           {
             icon: "ship",
             disabled: view.pending,
-            description: `Loads into ${view.ship}. Press for your next ship here`,
+            description: `Loads into ${view.ship}. Choose a ship`,
           },
         );
       drawTabs(
@@ -270,6 +281,7 @@ export function createFreightWindow(
       if (owner !== ui) {
         owner = ui;
         manager = createWindowManager(ui);
+        destinations = deliveryList(ui);
       }
       const view = read();
       const w = Math.min(660, ui.width - 16),
@@ -305,6 +317,7 @@ export function createFreightWindow(
         ],
         { touch: ui.pointerType === "touch" || ui.width < 540 },
       );
+      destinations.draw();
     },
   };
 }

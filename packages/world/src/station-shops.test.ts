@@ -772,7 +772,11 @@ describe("station shops", () => {
       choose("a");
       expect(options(2)).toMatchObject({
         selectedShipId: "",
-        ships: [{ id: "b" }],
+        chosenShipId: "a",
+        ships: [
+          { id: "a", full: true },
+          { id: "b", full: false },
+        ],
       });
       expect(
         JSON.parse(

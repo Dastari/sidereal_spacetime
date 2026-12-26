@@ -1,3 +1,5 @@
+import { createOptionList, type ChoiceOption } from "./kit/choices/options";
+import { createDialog } from "./kit/overlays/dialog";
 import type { OwnStationActions, OwnStationView } from "./shop-own-station";
 import {
   CREDITS,
@@ -114,12 +116,66 @@ export interface ShopFront {
     readonly run: () => void;
   };
 }
+export interface ShopDelivery {
+  label: string;
+  blocked: boolean;
+  explanation?: string;
+  choices?: readonly (ChoiceOption & { chosen: boolean })[];
+  choose?: (shipId: string) => void;
+  retry?: () => void;
+}
+
+/** The same list at the till and the Freight exchange. No change until a ship is picked. */
+export function deliveryList(ui: CanvasUI) {
+  const dialog = createDialog(ui, "delivery-ships"),
+    list = createOptionList<string>(ui, "delivery-options");
+  let delivery: ShopDelivery | undefined;
+  return {
+    open(value: ShopDelivery) {
+      delivery = value;
+      list.reset(value.choices?.find((o) => o.chosen)?.value);
+      dialog.open();
+    },
+    draw() {
+      const current = delivery;
+      if (!current || !dialog.isOpen()) return;
+      const options = current.choices ?? [];
+      const props = {
+        label: "Change ship",
+        options,
+        selected: (id: string) =>
+          options.some((o) => o.value === id && o.chosen),
+        pick: (option: ChoiceOption) => {
+          dialog.close();
+          current.choose?.(option.value);
+        },
+      };
+      dialog.draw({
+        title: "Change ship",
+        subtitle: current.explanation,
+        icon: iconPainter("ship"),
+        size: "sm",
+        height: list.height(props) + 110,
+        flush: true,
+        initialFocus: "delivery-options",
+        draw: (r) => {
+          list.draw(
+            { x: r.x + 12, y: r.y + 6, w: r.w - 24, h: r.h - 12 },
+            props,
+          );
+          return r.h;
+        },
+      });
+    },
+  };
+}
+
 export interface ShopView extends ShopFront {
   delivery?(
     definitionId: string,
     quantity: number,
     bulk?: boolean,
-  ): { label: string; change?: () => void; blocked: boolean };
+  ): ShopDelivery;
   readonly goods: readonly ShopGood[];
   readonly resale: readonly ShopResale[];
   readonly trade?: ShopTrade;
