@@ -2405,7 +2405,7 @@ export function ownScannerPlot(ctx: ReadContext) {
           continue;
         echoes.push({
           ...UNKNOWN,
-          channel: "Hollow",
+          channel: "Rock",
           station: false,
           contactId: mark("giant:" + row.id),
           x: Math.round(row.x / 100) * 100 || 0,

@@ -8,6 +8,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
+import type { Giant } from "./giant-asteroids";
 import type world from "./index";
 import { ownWorldAdmission, type spaceObserver } from "./shared-world-views";
 
@@ -34,6 +35,27 @@ export const giantDiscovery = table(
 );
 export const discoveryProjection = t.row("ChartedGiant", fields());
 
+const fixKey = (characterId: string, systemId: string, id: string) =>
+  JSON.stringify([characterId, systemId, id]);
+
+/** The pilot may plan for a surveyed location. An echo or an obsolete fix is insufficient. */
+export function giantKnownTo(
+  db: ReducerCtx<InferSchema<typeof world>>["db"],
+  ship: { x: number; y: number },
+  characterId: string,
+  place: Giant["row"],
+) {
+  if (
+    Math.hypot(place.x - ship.x, place.y - ship.y) <
+    place.radius + SPACE_DISCOVERY_RADIUS_METERS
+  )
+    return true;
+  const fix = db.giantDiscovery.key.find(
+    fixKey(characterId, place.systemId, place.id),
+  );
+  return fix?.x === place.x && fix.y === place.y;
+}
+
 export function discoverGiants(
   ctx: ReducerCtx<InferSchema<typeof world>>,
   origin: NonNullable<ReturnType<typeof spaceObserver>>,
@@ -50,7 +72,7 @@ export function discoverGiants(
       !origin.sees(point)
     )
       continue;
-    const key = JSON.stringify([characterId, systemId, place.id]),
+    const key = fixKey(characterId, systemId, place.id),
       old = db.giantDiscovery.key.find(key);
     if (old?.x === place.x && old.y === place.y) continue;
     const row = {

@@ -1819,7 +1819,7 @@ function scannerFixture(id = "fed.l.bastion") {
   return { ...f, local, plot };
 }
 
-test("a hollow echo is anonymous, coarse and goes away with coverage", () => {
+test("a rock echo is anonymous, coarse and goes away with coverage", () => {
   const { ctx, local, plot, power } = scannerFixture();
   const place = giantAsRow({
     id: "scanner-test",
@@ -1837,7 +1837,7 @@ test("a hollow echo is anonymous, coarse and goes away with coverage", () => {
   ctx.db.giantAsteroidPlan.insert(place);
   expect(plot().echoes).toEqual([
     {
-      channel: "Hollow",
+      channel: "Rock",
       contactId: expect.stringMatching(/^[0-9a-f]{32}$/),
       x: 0,
       y: 2800,

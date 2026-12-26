@@ -230,7 +230,7 @@ test("a survey belongs to the observer and an inside order ends outside", () => 
     ...worldModule.ownGiantDiscoveries(w.harness.viewContext(who.auth)),
   ];
   expect(marks()).toEqual([]);
-  w.move({ x, y: center.y - 305, heading: 0 });
+  w.move({ x, y, heading: 0 });
   w.run(w.pilot.auth, (ctx) =>
     worldModule.startShipAutopilot(ctx, {
       goalX: center.x,
@@ -239,7 +239,19 @@ test("a survey belongs to the observer and an inside order ends outside", () => 
     }),
   );
   const order = () => db.shipAutopilot.shipId.find(shipId)!;
-  for (let i = 0; i < 900 && order().active; i++) w.stepWorldTicks();
+  expect(order()).toMatchObject({
+    goalX: center.x,
+    goalY: center.y,
+    reason: "",
+    stage: "Aligning",
+  });
+  w.stepWorldTicks(6);
+  expect(order()).toMatchObject({
+    goalX: center.x,
+    goalY: center.y,
+    reason: "",
+  });
+  for (let i = 0; i < 1800 && order().active; i++) w.stepWorldTicks();
   expect(order()).toMatchObject({
     active: false,
     reason: expect.stringContaining("outside the asteroid"),
