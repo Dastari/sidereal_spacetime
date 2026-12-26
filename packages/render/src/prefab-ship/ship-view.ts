@@ -139,7 +139,9 @@ import {
   validateSurfaceChannels,
   type SurfaceChannels,
 } from "./surface-attributes";
+import { plasmaTurret } from "../gun-kit/pieces";
 import {
+  plasmaLightMaterial,
   placeholderMaterial,
   plumeMaterial,
   roleSlotMaterial,
@@ -990,7 +992,15 @@ async function createPrefabShipViewImpl(
       scene,
       `${kitBase}manifest.json`,
     );
-    const byPiece = new Map<string, Buckets>();
+    const plasmaTiles = new Set(
+      out.document.mounts.flatMap((m) =>
+        m.tile && plasmaTurret(m.component) ? [m.tile] : [],
+      ),
+    );
+    const byPiece = new Map<
+      string,
+      { piece: string; matrices: Buckets; plasma: boolean }
+    >();
     for (const k of out.dressed.kit) {
       if (out.separateAccess && k.piece === "exterior.airlock") continue;
       // Of the kit's pieces only gun mounts stand on a hull built from layers.
@@ -1000,19 +1010,32 @@ async function createPrefabShipViewImpl(
         !retainedAuthoredTemplateKitPlacement(out.authored.plan, k)
       )
         continue;
-      let b = byPiece.get(k.piece);
-      if (!b) byPiece.set(k.piece, (b = buckets()));
+      const plasma = !!k.tile && plasmaTiles.has(k.tile);
+      const key = plasma ? "plasma:" + k.piece : k.piece;
+      let group = byPiece.get(key);
+      if (!group)
+        byPiece.set(
+          key,
+          (group = { piece: k.piece, matrices: buckets(), plasma }),
+        );
       pushMatrix(
-        b[k.view],
+        group.matrices[k.view],
         kitInstanceMatrix(k.x, k.y, k.z, k.rotDeg, k.mirror),
       );
     }
     await Promise.all(
-      [...byPiece].map(async ([piece, matrices]) => {
+      [...byPiece.values()].map(async ({ piece, matrices, plasma }) => {
         if (out.variant) {
           const geom = out.variant.kit.get(piece);
           if (geom)
-            addInstanced(out, geom, piece, matrices, roleOfPiece(piece));
+            addInstanced(
+              out,
+              geom,
+              piece,
+              matrices,
+              roleOfPiece(piece),
+              plasma,
+            );
           return;
         }
         const file =
@@ -1034,7 +1057,7 @@ async function createPrefabShipViewImpl(
             `prefab-ship: kit piece ${piece} failed to load from ${kitBase}${file}`,
           );
         }
-        addInstanced(out, geom, piece, matrices, roleOfPiece(piece));
+        addInstanced(out, geom, piece, matrices, roleOfPiece(piece), plasma);
       }),
     );
   }
@@ -1045,6 +1068,7 @@ async function createPrefabShipViewImpl(
     piece: string | null,
     matrices: Buckets,
     role: MeshRole,
+    plasma = false,
   ) {
     geom.primitives.forEach((p, i) => {
       if (
@@ -1068,12 +1092,10 @@ async function createPrefabShipViewImpl(
       );
       const finishRole =
         piece?.startsWith("bow.") && slot === "emit_b" ? "effect" : role;
-      mesh.material = roleSlotMaterial(
-        scene,
-        theme,
-        slot ?? "primary",
-        finishRole,
-      );
+      mesh.material =
+        plasma && slot === "emit_a"
+          ? plasmaLightMaterial(scene)
+          : roleSlotMaterial(scene, theme, slot ?? "primary", finishRole);
       if (
         out.variant &&
         slot &&
@@ -1981,7 +2003,10 @@ async function createPrefabShipViewImpl(
       if (!built) return;
       built.authored?.setTheme(t);
       for (const e of built.instanced)
-        if (e.slot)
+        if (
+          e.slot &&
+          e.mesh.material?.metadata?.shipAuthoredPalette !== "plasma"
+        )
           e.mesh.material = e.mesh.material?.metadata?.shipAuthoredPalette
             ? referenceFloraMaterial(
                 scene,
@@ -1993,6 +2018,8 @@ async function createPrefabShipViewImpl(
                 meshGeometry(e.mesh) ?? undefined,
               );
       for (const s of built.statics) {
+        if (s.mesh.material?.metadata?.shipAuthoredPalette === "plasma")
+          continue;
         if (s.kind === "generated" || s.kind === "standin")
           s.mesh.material = s.mesh.material?.metadata?.shipAuthoredPalette
             ? referenceFloraMaterial(

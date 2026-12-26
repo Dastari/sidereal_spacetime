@@ -42,6 +42,13 @@ export const gunMuzzles = (component: string): Point[] =>
     name.startsWith("socket.muzzle") ? [at] : [],
   );
 
+/** Warm white indicators beside the magenta chamber. Linear RGB. */
+export const PLASMA_LAMP = [0.9, 0.65, 0.4] as const;
+export const plasmaTurret = (id: string) =>
+  /^(?:far\.)?(?:module\.)?plasma-turret\./.test(id);
+export const plasmaLamp = (piece: string, name: string) =>
+  plasmaTurret(piece) && /^emit_[aw]@gun(?:~|$)/.test(name);
+
 export const GUN_STATES = ["idle", "tracking", "firing", "off"] as const;
 export type GunState = (typeof GUN_STATES)[number];
 /** Share of a lamp's full light: power lamps and lamps that say it is armed. */

@@ -8,6 +8,7 @@ import { technologyPieces } from "@sidereal/content/technology-art";
 import { plainPartId } from "@sidereal/content/technology";
 import { expect, it, vi } from "vitest";
 import {
+  PLASMA_LAMP,
   gunKitPiece,
   gunMuzzles,
   turretFor,
@@ -21,7 +22,7 @@ import { fleetAsset } from "./fleet-test-assets";
 import kit from "./orbital-kit.json";
 import { fleetUrl } from "./fleet-components";
 import { shipSystems } from "./orbital-systems";
-import { gunLamps } from "./gun-lamps";
+import { gunLamps, repaintPlasmaLamp } from "./gun-lamps";
 
 const mount = "mount:gun";
 const models = technologyPieces.filter((p) =>
@@ -108,6 +109,38 @@ it("keeps the real sockets, moving assemblies, lamps and launcher openings in ev
       const pos = doc.accessors[lip.attributes.POSITION];
       expect(side ? pos.max[2] : pos.min[2], id).toBeCloseTo(end, 4);
     }
+  }
+});
+
+it("warms only the plasma foot and windows, keeping chamber colours and playback intensity", async () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  try {
+    for (const pin of [...kit.pieces, ...models].filter((p) =>
+      p.id.includes("module.plasma-turret."),
+    )) {
+      const raw = Buffer.from(
+        await fleetAsset(fleetUrl(pin.sha256)).arrayBuffer(),
+      );
+      const doc = JSON.parse(
+        raw.subarray(20, 20 + raw.readUInt32LE(12)).toString(),
+      );
+      const warm: string[] = [];
+      for (const { name } of doc.materials) {
+        const lamp = new PBRMaterial(name, scene);
+        lamp.emissiveIntensity = 0.4;
+        expect(repaintPlasmaLamp("module.autocannon.t5.md", lamp)).toBe(false);
+        if (repaintPlasmaLamp(pin.id, lamp)) {
+          warm.push(name);
+          expect(lamp.emissiveColor.asArray()).toEqual(PLASMA_LAMP);
+          expect(lamp.emissiveIntensity).toBe(0.4);
+        }
+        lamp.dispose();
+      }
+      expect(warm.sort(), pin.id).toEqual(["emit_a@gun", "emit_w@gun~yaw"]);
+    }
+  } finally {
+    engine.dispose();
   }
 });
 

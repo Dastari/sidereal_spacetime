@@ -61,6 +61,8 @@ for (const gun of [
   "revet-ballistic",
   "baton",
   "mining-drill",
+  "utility-cutter",
+  "repair-tool",
   "smg",
   "compact-carbine",
 ]) {
@@ -159,6 +161,8 @@ it.each([
   "revet-ballistic",
   "baton",
   "mining-drill",
+  "utility-cutter",
+  "repair-tool",
   "smg",
   "compact-carbine",
 ])(
@@ -201,7 +205,11 @@ it.each([
         expect(current.sockets).toEqual(base.sockets);
         expect(current.clips).toEqual(base.clips);
         expect(current.count).toBeLessThanOrEqual(base.count);
-        if (id === "baton" || id === "mining-drill")
+        if (
+          ["baton", "mining-drill", "utility-cutter", "repair-tool"].includes(
+            id,
+          )
+        )
           expect(current.names).toEqual(base.names);
         else expect(current.names).toContain("vent");
         if (id === "pistol" || id === "shotgun")

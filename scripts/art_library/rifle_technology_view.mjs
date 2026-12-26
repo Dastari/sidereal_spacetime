@@ -61,13 +61,15 @@ function studio(w = 768, h = 434) {
   const parent = new TransformNode("turntable", scene);
   return { tile, engine, scene, pose, parent };
 }
-const field = (id) => id === "baton" || id === "mining-drill";
+const field = (id) =>
+  ["baton", "mining-drill", "utility-cutter", "repair-tool"].includes(id);
 const gun = async (s, id, t, lod = "lod0") => {
   const a = await createVoxelItemVisual(s.scene, s.parent, label(id, t), {
     lod,
   });
   a.setPalette(studyItemPalette({}, a.item));
-  s.parent.rotation.x = id === "baton" ? -Math.PI / 2 : 0;
+  s.parent.rotation.x =
+    id === "baton" || id === "utility-cutter" ? -Math.PI / 2 : 0;
   if (
     !field(id) &&
     t > 1 &&
@@ -80,6 +82,8 @@ const gun = async (s, id, t, lod = "lod0") => {
 const views = {
   smg: ["Submachine gun", 4.6, 2.5, 32.8, 10.85, 4.6, 2.37],
   "compact-carbine": ["Compact carbine", 5.66, 2.26, 39.75, 11.55, 5.66, 2.26],
+  "utility-cutter": ["Utility cutter", 6.8, 0.3, 29.66, 10, 6.8, 0.3],
+  "repair-tool": ["Repair tool", 4.15, 2.25, 29.67, 6, 4.15, 2.25],
   baton: ["Shock baton", 5.3, 0, 28.4, 11, 5.3, 0],
   "mining-drill": ["Mining drill", 8.8, 4.1, 32.4, 8, 8.8, 4.1],
   "rail-rifle": ["Plasma rifle", 9.1, 4.11, 37.85, 16.76, 9.1, 4.11],
@@ -187,7 +191,14 @@ function damaged(s, a, t, laser) {
 }
 // These tools have fixed lights. Review only, never synthesize gameplay readings.
 function fieldPose(a, id, pose) {
-  const baton = id === "baton";
+  const baton = id === "baton",
+    cutter = id === "utility-cutter";
+  if (pose === 1 && id === "repair-tool") {
+    const cartridge = a.root
+      .getDescendants()
+      .find((n) => n.name === "part.cartridge");
+    cartridge?.setEnabled(false);
+  }
   for (const mesh of a.root.getChildMeshes()) {
     const mat = mesh.material,
       name = mat?.name ?? "";
@@ -199,7 +210,7 @@ function fieldPose(a, id, pose) {
     }
     if (
       pose === 0 &&
-      ((cell && (baton || !name.includes("emit_a"))) ||
+      ((cell && (baton || cutter || !name.includes("emit_a"))) ||
         name.endsWith("@chuck") ||
         (baton &&
           name.startsWith("slot:metal") &&
@@ -214,10 +225,21 @@ function fieldPose(a, id, pose) {
     if (pose !== 2 || !/@(cover|tie)$/.test(name)) continue;
     const tie = name.endsWith("@tie");
     const pos = mesh.getVerticesData("position").slice();
-    const angle = tie ? -0.85 : baton ? 0.42 : -0.39;
+    const angle = tie ? -0.85 : baton ? 0.42 : cutter ? -0.54 : -0.39;
     for (let k = 0; k < pos.length; k += 3) {
-      const y = pos[k + 1] - (baton ? (tie ? 2.33 : 0.22) : 5.04) / 32,
-        z = pos[k + 2] - (baton ? 1.11 : -2.38) / 32;
+      const y =
+          pos[k + 1] -
+          (baton ? (tie ? 2.33 : 0.22) : cutter ? 4.78 : 5.04) / 32,
+        z =
+          pos[k + 2] -
+          (baton
+            ? 1.11
+            : cutter
+              ? -2.93
+              : id === "repair-tool"
+                ? -5.82
+                : -2.38) /
+            32;
       pos[k + 1] += y * (Math.cos(angle) - 1) - z * Math.sin(angle);
       pos[k + 2] += z * (Math.cos(angle) - 1) + y * Math.sin(angle);
     }
@@ -277,7 +299,13 @@ export async function inspection(pair) {
           s.pose(
             [1, 0.09, -0.055],
             new V(0, views[id][2] / 32, -views[id][1] / 32),
-            id === "baton" ? 0.94 : 1.99,
+            id === "utility-cutter"
+              ? 1.04
+              : id === "repair-tool"
+                ? 1.77
+                : id === "baton"
+                  ? 0.94
+                  : 1.99,
           );
         else
           s.pose(
