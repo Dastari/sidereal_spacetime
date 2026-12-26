@@ -18,6 +18,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
+import { EffectWrapper } from "@babylonjs/core/Materials/effectRenderer";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -85,6 +86,8 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { createAreaFog } from "./environment/area-fog";
 import { createAreaWisps } from "./environment/area-wisps";
 import { createAreaNoise } from "./environment/area-noise";
+import { flowBodyFragment, flowSpeedFragment } from "./environment/fog-flow";
+import { createFogStream } from "./environment/fog-stream";
 import { createAreaSky } from "./environment/area-sky";
 import { asteroidMaterial } from "./environment/asteroid-field";
 import { createAreaBolt } from "./environment/area-bolt";
@@ -430,6 +433,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       fog = createAreaFog(scene, root, noise),
       wisps = createAreaWisps(scene, root, noise),
       bolt = createAreaBolt(scene, root, noise),
+      stream = createFogStream(scene, root, noise),
       at = { x: 0, y: 0, age: 0 };
     sky.update(0.5, Vector3.Zero(), at);
     fog.update(1, scene.activeCamera, {
@@ -438,6 +442,16 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       lights: [{ x: 0, y: 0, z: 0, reach: 40, color: [1, 1, 1] }],
     });
     wisps.mesh.setEnabled(true);
+    stream.mesh.setEnabled(true);
+    // The two steps of the flow draw into pictures of their own.
+    const flow = [flowSpeedFragment, flowBodyFragment].map(
+      (fragmentShader, i) =>
+        new EffectWrapper({
+          ...{ engine: scene.getEngine(), name: `flow-${i}`, fragmentShader },
+          uniforms: ["field", "moved", "srcAt", "srcHow", "srcGo", "ways"],
+          samplers: ["speedWas", "bodyWas", "speedNow"],
+        }),
+    );
     bolt.update(scene.activeCamera, {
       ...{ center: new Vector3(40, -30, 20), size: 100, seed: 7 },
       ...{ along: new Vector3(100, 0, 0), across: new Vector3(0, 0, 80) },
@@ -451,6 +465,8 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       "combat, fog, lightning, rock and moving sky shaders",
     );
     expect(glsl).toBeGreaterThanOrEqual(4);
+    for (const step of flow) step.dispose();
+    stream.dispose();
     wisps.dispose();
     bolt.dispose();
     sky.dispose();

@@ -52,7 +52,7 @@ const experiments: readonly [DebugFeature, string][] = [
   ["captureGlobalsOnly", "Capture globals only"],
   ["exhaustInstances", "Exhaust instances"],
 ];
-type Finish = Exclude<keyof RenderQuality, "renderScale">;
+type Finish = Exclude<keyof RenderQuality, "renderScale" | "fogMotion">;
 const finishes: readonly [Finish, string][] = [
   ["plastic", "Plastic finish"],
   ["ssao", "SSAO"],

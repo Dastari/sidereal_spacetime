@@ -83,6 +83,15 @@ async function main() {
     plain: false,
     /** How hard the main engines burn, 0 to 1. */
     thrust: 0,
+    /** What flies and bursts, metres from the middle of the dark field (living-fog.mjs). */
+    missiles: [] as {
+      id: string;
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+    }[],
+    bursts: [] as { id: string; x: number; y: number; at: number }[],
     show() {
       const x = MIDDLE.x + areas.at.x,
         y = MIDDLE.y + areas.at.y;
@@ -95,6 +104,16 @@ async function main() {
         throttle: n.kind === "main" ? areas.thrust : 0,
       })) as never;
       state.spaceRegion = areas.plain ? ordinary : dark;
+      const micros = BigInt(Math.round(Date.now() * 1000));
+      state.missiles = areas.missiles.map((m) => ({
+        ...{ ...m, x: MIDDLE.x + m.x, y: MIDDLE.y + m.y },
+        ...{ payload: "he", launchedMicros: 0n, updatedMicros: micros },
+      }));
+      state.ordnanceImpacts = areas.bursts.map((b) => ({
+        ...{ id: b.id, x: MIDDLE.x + b.x, y: MIDDLE.y + b.y },
+        ...{ payload: "he", radiusM: 9, hit: true },
+        impactMicros: BigInt(Math.round(b.at * 1000)),
+      }));
       world.update({ ...state });
     },
     storm(kind: "near" | "far" | "none", after = 0) {
@@ -111,6 +130,19 @@ async function main() {
       }
     },
     go: () => (stopped = undefined),
+    /** Both clocks of the page stand still and go on only when they are told to: a film takes its time. */
+    hold(ms: number) {
+      performance.now = () => ms;
+      stopped = 1_800_000_000_000 + ms;
+    },
+    /** The time of day, in milliseconds from the start of `hold`, at which a near strike begins. */
+    nearStrike(after: number) {
+      for (let ms = after; ms < after + 900_000; ms += 20) {
+        const s = strikeAt({ perMinute: 14 }, 1_800_000_000 + ms / 1000);
+        if (s?.near && s.age < 0.03) return ms;
+      }
+      return after;
+    },
     /** The time of day of the next picture, in seconds. */
     clock: (s: number) => void (stopped = s * 1000),
     strikes: (s: number) => !!strikeAt({ perMinute: 14 }, s),

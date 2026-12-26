@@ -51,6 +51,8 @@ const fragmentSource = /* glsl */ `
 precision highp float;
 varying vec3 fromEye;varying float thick;
 uniform sampler2D areaNoise;
+uniform sampler2D fogBody; // how the fog was carried (fog-flow.ts)
+uniform vec4 fogFlow;   // where the ship is in it, metres across, how much of it counts
 uniform vec3 eye;       // the camera from the ship
 uniform vec4 fogPlace;  // where the ship is in the banks, and how far they have drifted, in turns
 uniform vec4 fogShape;  // density, clear, reach, lanes
@@ -74,6 +76,12 @@ void main(){
  vec3 ray=normalize(fromEye);
  float s=fogSize.x;
  vec2 at=fogPlace.xy+p.xz*s+p.y*vec2(.41,-.29)*s;
+ // Ships, shots and blasts have moved it, most of all at the height of the ships.
+ vec4 stream=vec4(0.);
+ vec2 inFlow=abs(p.xz+fogFlow.xy)/fogFlow.z;
+ if(fogFlow.w>0.&&max(inFlow.x,inFlow.y)<.5)
+  stream=texture2DLodEXT(fogBody,(p.xz+fogFlow.xy)/fogFlow.z+.5,0.)*fogFlow.w*exp(-pow((p.y+6.)/42.,2.));
+ at-=stream.xy*s;
  vec4 big=texture2DLodEXT(areaNoise,at+fogPlace.zw,0.);
  vec2 bend=(big.rg-.5)*.17;
  vec4 small=texture2DLodEXT(areaNoise,at*4.+bend-fogPlace.zw*2.6,0.);
@@ -86,7 +94,7 @@ void main(){
  // Far away it ends softly, or the edge of each slice would be a line at the horizon.
  float body=smoothstep(top+7.,top-9.-.09*max(0.,len-150.),p.y)*smoothstep(${(-BELOW_M).toFixed(1)},${(-BELOW_M * 0.55).toFixed(1)},p.y);
  float lane=mix(1.,.14+1.5*bank,fogShape.w);
- float sigma=fogShape.x*lane*body*(.0035+.040*away*away*(60./(60.+fogShape.z*.25)));
+ float sigma=max(0.,1.+stream.z)*fogShape.x*lane*body*(.0035+.040*away*away*(60./(60.+fogShape.z*.25)));
  float a=(1.-exp(-sigma*thick))*fogSize.y;
  if(a<.0015)discard;
  // Light comes up from below and gets through where the banks are thin.
@@ -144,6 +152,12 @@ export interface AreaFogNow {
     readonly near: boolean;
   };
   readonly lights?: readonly FogLight[];
+  /** How it was moved, and how much of that counts, 0 to 1. */
+  readonly flow?: {
+    readonly body: BaseTexture;
+    readonly place: Readonly<Vector4>;
+    readonly share: number;
+  };
 }
 /** The first and the last depth at which a camera can see fog. */
 export function fogSpan(
@@ -206,9 +220,9 @@ export function createAreaFog(
         ...["worldViewProjection", "ahead", "right", "up", "span", "eye"],
         ...["fogPlace", "fogShape", "fogSize", "fogColor", "fogGlow"],
         ...["fogStrike", "fogStrikeHue"],
-        ...["fogLights", "fogLightAt", "fogLightHue"],
+        ...["fogLights", "fogLightAt", "fogLightHue", "fogFlow"],
       ],
-      samplers: ["areaNoise"],
+      samplers: ["areaNoise", "fogBody"],
       needAlphaBlending: true,
     },
   );
@@ -216,6 +230,7 @@ export function createAreaFog(
   material.disableDepthWrite = true;
   material.backFaceCulling = false;
   material.setTexture("areaNoise", noise);
+  material.setTexture("fogBody", noise);
   mesh.material = material;
   mesh.setEnabled(false);
   const axes = createViewAxes(),
@@ -226,6 +241,7 @@ export function createAreaFog(
     shape = new Vector4(),
     size = new Vector4(),
     strikeAt = new Vector4(),
+    flowAt = new Vector4(0, 0, 1, 0),
     color = new Vector3(),
     at = new Array<number>(FOG_LIGHTS * 4).fill(0),
     hue = new Array<number>(FOG_LIGHTS * 4).fill(0);
@@ -272,8 +288,14 @@ export function createAreaFog(
         "fogShape",
         shape.set(fog.density, fog.clearM, fog.reachM, fog.lanes),
       );
-      const { strike } = now,
+      const { strike, flow } = now,
         light = strike?.light ?? 0;
+      if (flow) {
+        material.setTexture("fogBody", flow.body);
+        flowAt.copyFrom(flow.place);
+      }
+      flowAt.w = flow?.share ?? 0;
+      material.setVector4("fogFlow", flowAt);
       material.setVector4("fogSize", size.set(turns, shown, now.age, light));
       material.setVector3("fogColor", color.set(...fog.color).clone());
       // Seen from above the banks lie behind everything: a third darker there than from the helm.

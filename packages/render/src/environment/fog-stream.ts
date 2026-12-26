@@ -1,0 +1,214 @@
+/**
+ * The upper side of the fog under the ships, where it is seen how it moves: wakes, whirls, tunnels and rings.
+ * One sheet a few metres below them, so nothing that flies is ever covered. Its pattern is that of the fog
+ * (`area-fog.ts`) with finer threads; the flow carries it, opens it and heaps it. Only there while the flow is.
+ */
+import { Constants } from "@babylonjs/core/Engines/constants";
+import type { Camera } from "@babylonjs/core/Cameras/camera";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
+import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
+import type { AmbienceFog } from "@sidereal/content/ambience";
+import { setMeshRole } from "../mesh-roles";
+import { AREA_FOG_ORDER, FOG_LIGHTS, type FogLight } from "./area-fog";
+import { softCeiling } from "./area-sky";
+import { FLOW_M, type FogFlow } from "./fog-flow";
+
+const HEIGHT_M = -7,
+  REACH_M = 178;
+const vertexSource = /* glsl */ `
+precision highp float;
+attribute vec3 position;
+uniform mat4 worldViewProjection;
+varying vec2 at;
+void main(){
+ at=position.xz;
+ gl_Position=worldViewProjection*vec4(position,1.);
+}`;
+const fragmentSource = /* glsl */ `
+precision highp float;
+varying vec2 at;
+uniform sampler2D areaNoise;
+uniform sampler2D flowSpeed;
+uniform sampler2D flowBody;
+uniform vec3 eye;
+uniform vec4 place;    // where the ship is in the banks, and how far they have drifted, in turns
+uniform vec4 flowAt;   // where the ship is in the flow, metres across, seconds since its last step
+uniform vec4 how;      // turns a metre, how much is seen, lanes, light of a strike on all of it
+uniform vec3 color;
+uniform vec3 glow;
+uniform vec4 strike;   // place from the ship, how bright
+uniform vec3 strikeHue;
+uniform float lights;
+uniform vec4 lightAt[${FOG_LIGHTS}];
+uniform vec4 lightHue[${FOG_LIGHTS}];
+${softCeiling(0.34, 1.9)}
+void main(){
+ float len=length(at);
+ float there=(1.-smoothstep(${(REACH_M * 0.55).toFixed(1)},${REACH_M.toFixed(1)},len))*how.y;
+ // Along the sheet it would be a hard line.
+ vec3 ray=normalize(vec3(at.x,${HEIGHT_M.toFixed(1)},at.y)-eye);
+ there*=smoothstep(.02,.22,abs(ray.y));
+ if(there<.004)discard;
+ vec2 uv=(at+flowAt.xy)/flowAt.z+.5;
+ vec4 speed=texture2DLodEXT(flowSpeed,uv,0.);
+ vec4 body=texture2DLodEXT(flowBody,uv,0.);
+ float cell=2.5/flowAt.z;
+ float east=texture2DLodEXT(flowBody,uv+vec2(cell,0.),0.).z;
+ float south=texture2DLodEXT(flowBody,uv+vec2(0.,cell),0.).z;
+ vec2 rise=vec2(east,south)-body.z;
+ vec2 q=place.xy+(at-body.xy-speed.xy*flowAt.w)*how.x;
+ vec4 big=texture2DLodEXT(areaNoise,q+place.zw,0.);
+ vec2 bend=(big.rg-.5)*.17;
+ vec4 mid=texture2DLodEXT(areaNoise,q*4.+bend-place.zw*2.6,0.);
+ vec4 fine=texture2DLodEXT(areaNoise,q*15.+(mid.rg-.5)*.62+place.zw*4.,0.);
+ float cloud=big.r*.42+mid.g*.36+fine.g*.22;
+ float lane=smoothstep(.36,.68,cloud);
+ float thread=smoothstep(.45,.95,1.-abs(fine.r*2.-1.))*.6+fine.b*.4;
+ float hole=clamp(-body.z,0.,1.);
+ float heap=smoothstep(.04,.75,body.z);
+ float stir=clamp(body.w,0.,1.);
+ // The slope of a heap catches the light on one side: that is what makes it look round.
+ float slope=clamp(.5+dot(rise,vec2(-.62,-.78))*1.9,0.,1.);
+ float quiet=mix(1.,lane,how.z);
+ float a=.20*quiet;
+ a+=heap*(.26+.34*thread);
+ a+=stir*(1.-hole*.75)*(.05+.30*thread*lane);
+ a*=1.-hole*.94;
+ a=min(.62,a)*there;
+ if(a<.003)discard;
+ vec3 c=color*(.5+1.2*cloud*cloud);
+ c+=glow*(.10+.34*cloud*thread+heap*(.16+.62*slope*slope)+stir*.24*thread);
+ float billow=.05+1.5*cloud*cloud*(.4+thread)+heap*slope*.8;
+ c+=glow*speed.w*billow*.9;
+ c+=strikeHue*how.w*.10*billow;
+ vec3 p=vec3(at.x,${HEIGHT_M.toFixed(1)},at.y);
+ if(strike.w>.001){
+  vec3 d=p-strike.xyz;
+  c+=strikeHue*strike.w*.9*exp(-dot(d,d)/2600.)*billow;
+ }
+ for(int i=0;i<${FOG_LIGHTS};i++){
+  if(float(i)>=lights)break;
+  vec3 d=p-lightAt[i].xyz;
+  float reach=lightAt[i].w;
+  float near=1.-min(1.,dot(d,d)/(reach*reach));
+  c+=lightHue[i].rgb*near*near*near*(.15+.8*billow);
+ }
+ gl_FragColor=vec4(ceiling(c)*a,a);
+}`;
+
+export interface FogStreamNow {
+  readonly fog: AmbienceFog;
+  readonly place: Readonly<Vector4>;
+  readonly lights?: readonly FogLight[];
+  readonly strike?: {
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+    readonly light: number;
+    readonly hue: readonly [number, number, number];
+    readonly near: boolean;
+  };
+}
+export function createFogStream(
+  scene: Scene,
+  parent: TransformNode,
+  noise: BaseTexture,
+) {
+  const mesh = setMeshRole(new Mesh("fog-stream", scene), "environment"),
+    r = Math.min(REACH_M, FLOW_M / 2);
+  mesh.setVerticesData("position", [-r, 0, -r, r, 0, -r, r, 0, r, -r, 0, r]);
+  mesh.setIndices([0, 1, 2, 0, 2, 3]);
+  mesh.parent = parent;
+  mesh.position.y = HEIGHT_M;
+  mesh.isPickable = false;
+  mesh.alwaysSelectAsActiveMesh = true;
+  mesh.alphaIndex = AREA_FOG_ORDER + 0.1;
+  const material = new ShaderMaterial(
+    "fog-stream",
+    scene,
+    { vertexSource, fragmentSource },
+    {
+      attributes: ["position"],
+      uniforms: [
+        ...["worldViewProjection", "eye", "place", "flowAt", "how"],
+        ...["color", "glow", "strike", "strikeHue"],
+        ...["lights", "lightAt", "lightHue"],
+      ],
+      samplers: ["areaNoise", "flowSpeed", "flowBody"],
+      needAlphaBlending: true,
+    },
+  );
+  material.alphaMode = Constants.ALPHA_PREMULTIPLIED;
+  material.disableDepthWrite = true;
+  material.backFaceCulling = false;
+  for (const name of ["areaNoise", "flowSpeed", "flowBody"])
+    material.setTexture(name, noise);
+  mesh.material = material;
+  mesh.setEnabled(false);
+  const how = new Vector4(),
+    strikeAt = new Vector4(),
+    color = new Vector3(),
+    at = new Array<number>(FOG_LIGHTS * 4).fill(0),
+    hue = new Array<number>(FOG_LIGHTS * 4).fill(0);
+  material.setArray4("lightAt", at);
+  material.setArray4("lightHue", hue);
+  return {
+    mesh,
+    ready: () => material.isReady(mesh),
+    /** `shown` 0 to 1. */
+    update(
+      shown: number,
+      camera: Camera | null,
+      flow: FogFlow | undefined,
+      now: FogStreamNow,
+    ) {
+      const { fog, strike } = now,
+        much = shown * Math.min(1, fog.density * 1.25),
+        on = !!camera && !!flow && much > 0.004;
+      mesh.setEnabled(on);
+      if (!on) return;
+      material.setTexture("flowSpeed", flow.speed);
+      material.setTexture("flowBody", flow.body);
+      material.setVector4("flowAt", flow.place as Vector4);
+      material.setVector4("place", now.place as Vector4);
+      material.setVector3("eye", camera.globalPosition);
+      material.setVector4(
+        "how",
+        how.set(1 / (fog.scaleM * 4), much, fog.lanes, strike?.light ?? 0),
+      );
+      material.setVector3("color", color.set(...fog.color).clone());
+      material.setVector3("glow", color.set(...fog.glow).clone());
+      material.setVector4(
+        "strike",
+        strikeAt.set(
+          ...([strike?.x ?? 0, strike?.y ?? 0, strike?.z ?? 0] as const),
+          strike?.near ? strike.light : 0,
+        ),
+      );
+      material.setVector3(
+        "strikeHue",
+        color.set(...(strike?.hue ?? [0, 0, 0])).clone(),
+      );
+      const lights = now.lights ?? [],
+        n = Math.min(FOG_LIGHTS, lights.length);
+      for (let i = 0; i < n; i++) {
+        const l = lights[i]!;
+        at.splice(i * 4, 4, l.x, l.y, l.z, l.reach);
+        hue.splice(i * 4, 4, ...l.color, 0);
+      }
+      material.setFloat("lights", n);
+      if (n) {
+        material.setArray4("lightAt", at);
+        material.setArray4("lightHue", hue);
+      }
+    },
+    dispose() {
+      mesh.dispose();
+      material.dispose();
+    },
+  };
+}

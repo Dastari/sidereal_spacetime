@@ -28,6 +28,9 @@ import { createAreaFog, type FogLight } from "./area-fog";
 import { createAreaNoise } from "./area-noise";
 import { createAreaSky } from "./area-sky";
 import { createAreaWisps, type FogBody } from "./area-wisps";
+import { createFogFlow, type FogFlow, type FogMotion } from "./fog-flow";
+import { fogStir, type FogHull } from "./fog-stir";
+import { createFogStream } from "./fog-stream";
 import type { AreaLight } from "./jump-light";
 import { createViewAxes } from "./jump-wave-pass";
 import { rockPlace } from "./rock-place";
@@ -48,6 +51,9 @@ export interface AreaFrame {
   readonly lights?: readonly FogLight[];
   readonly rocks?: readonly FogBody[];
   readonly ships?: readonly FogBody[];
+  /** How the fog answers to what moves in it, and the hulls that are drawn, the own one too. */
+  readonly motion?: FogMotion;
+  readonly hulls?: readonly FogHull[];
 }
 export interface AreaView {
   readonly ambience: Ambience;
@@ -97,12 +103,17 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     fog: ReturnType<typeof createAreaFog> | undefined,
     bolt: ReturnType<typeof createAreaBolt> | undefined,
     wisps: ReturnType<typeof createAreaWisps> | undefined,
+    flow: FogFlow | undefined,
+    flowMotion: FogMotion = "off",
+    stream: ReturnType<typeof createFogStream> | undefined,
     strikes = -1,
     lies = { along: Vector3.Zero(), across: Vector3.Zero() },
     lines: Pick<AreaStrike, "way" | "branches"> | undefined,
     warmed = false,
     skyIn = 0,
-    fogIn = 0;
+    fogIn = 0,
+    flowIn = 0;
+  const stir = fogStir(scene);
   const glide = createAmbienceGlide(),
     toStrike = new Vector3(),
     center = new Vector3(),
@@ -115,6 +126,43 @@ export function createAreaView(scene: Scene, root: TransformNode) {
   const theFog = () => (fog ??= createAreaFog(scene, root, picture()));
   const theWisps = () => (wisps ??= createAreaWisps(scene, root, picture()));
   const theBolt = () => (bolt ??= createAreaBolt(scene, root, picture()));
+  const theStream = () => (stream ??= createFogStream(scene, root, picture()));
+  /** Built anew when the setting changes. Undefined: off, or the card cannot. */
+  function theFlow(motion: FogMotion) {
+    if (motion !== flowMotion) {
+      flow?.dispose();
+      flow = motion === "off" ? undefined : createFogFlow(scene, motion);
+      flowMotion = motion;
+      flowIn = 0;
+    }
+    return flow;
+  }
+  /** One picture of the moving fog. What is drawn afterwards reads it. */
+  function moveFog(f: AreaFrame, ambience: Ambience) {
+    const { fog } = ambience,
+      // Set by the kind of field; a fog that says nothing is a middling one.
+      heavy: { weight?: number; healS?: number } = fog,
+      now = theFlow(f.motion ?? "off");
+    stir.set(!!now && !now.failed);
+    if (!now || !theStream().ready()) return;
+    const wind = {
+        x: -fog.driftMs,
+        z: fog.driftMs * 0.6,
+      },
+      rocks = (f.rocks ?? []).map(({ x, z, radius }) => ({
+        ...{ x: f.x + x, y: f.y - z, radius },
+      })),
+      moves = now.update({
+        ...{ x: f.x, y: f.y, dt: f.dt },
+        weight: heavy.weight ?? 0.5,
+        healS: heavy.healS ?? 9,
+        sources: (dt, middle) =>
+          stir.take(dt, middle, f, f.hulls ?? [], rocks, wind),
+      });
+    if (!moves) return;
+    flowIn = Math.min(1, flowIn + f.dt / COME_IN_S);
+    return { body: now.body, place: now.place, share: flowIn * fogIn };
+  }
   /** Where a strike is seen: somewhere in the view of its first moment, else most of them would be behind
    * one's back. A near one stands in the fog, a far one in the sky. It keeps its place in the system. */
   function place(s: AmbienceStrike, f: AreaFrame) {
@@ -163,6 +211,9 @@ export function createAreaView(scene: Scene, root: TransformNode) {
           point(b.from + b.length, b.length * b.slope, b.endS),
         ]),
       };
+      if (s.near)
+        for (const [i, [a, b]] of [lines.way, ...lines.branches].entries())
+          stir.blast(a.x, a.y, i ? 4 : 7, i ? 0.4 : 0.75, b);
     }
     // The scene goes with the ship.
     center.copyFrom(stood).addInPlace(from).addInPlaceFromFloats(-f.x, 0, f.y);
@@ -173,7 +224,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     return { x: (center.x / l) * 0.86, y: 0.5, z: (center.z / l) * 0.86 };
   }
   /** One thing in each picture, long before the edge of an area. True when nothing is left. */
-  function prepare() {
+  function prepare(motion: FogMotion) {
     if (!noise) return void picture();
     if (!sky) return void theSky();
     if (!sky.ready()) return;
@@ -183,10 +234,16 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     if (!wisps.ready()) return;
     if (!bolt) return void theBolt();
     if (!bolt.ready()) return;
+    if (motion !== "off") {
+      if (!stream) return void theStream();
+      if (!stream.ready()) return;
+      const now = theFlow(motion);
+      if (now && !now.failed && !now.ready()) return;
+    }
     warmed = true;
     enqueueWebGPUPipelinePrewarm(
       scene,
-      [sky.mesh, fog.mesh, wisps.mesh, bolt.mesh],
+      [sky, fog, wisps, bolt, stream].flatMap((part) => part?.mesh ?? []),
       "scene",
     );
   }
@@ -205,7 +262,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
         target.dust = spaceVista(f.id).dust;
       }
       const ambience = glide.update(target, f.dt, f.hidden);
-      if (any && f.quiet && !warmed) prepare();
+      if (any && f.quiet && !warmed) prepare(f.motion ?? "off");
       let moving = 0;
       for (const { id, weight } of ambience.backdrop)
         if (spaceVista(id).moving) moving += weight;
@@ -253,17 +310,29 @@ export function createAreaView(scene: Scene, root: TransformNode) {
           bright * (struck.near ? 1 : 0.85) * Math.max(moving * skyIn, fogIn),
       };
       bolt?.update(f.camera, now);
-      fog?.update(showsFog ? fogIn : 0, f.camera, {
-        ...{ fog: ambience.fog, x: f.x, y: f.y, age: f.age, lights: f.lights },
-        strike: struck && {
+      const moved = showsFog && fogIn ? moveFog(f, ambience) : undefined,
+        lit = struck && {
           ...{ x: center.x, y: center.y, z: center.z, light: bright, hue },
           near: struck.near,
-        },
+        };
+      if (!moved) stir.set(false);
+      if (!showsFog) {
+        flow?.forget();
+        flowIn = 0;
+      }
+      fog?.update(showsFog ? fogIn : 0, f.camera, {
+        ...{ fog: ambience.fog, x: f.x, y: f.y, age: f.age, lights: f.lights },
+        ...{ strike: lit, flow: moved },
       });
+      if (fog)
+        stream?.update(moved?.share ?? 0, f.camera, flow, {
+          ...{ fog: ambience.fog, place: fog.place },
+          ...{ lights: f.lights, strike: lit },
+        });
       if (showsFog && fog && f.rocks?.length)
         theWisps().update(fogIn, f.camera, {
           ...{ fog: ambience.fog, place: fog.place, strike: hue },
-          ...{ rocks: f.rocks, ships: f.ships, light: bright },
+          ...{ rocks: f.rocks, ships: f.ships, light: bright, flow: moved },
         });
       else wisps?.mesh.setEnabled(false);
       stone.share = showsFog
@@ -309,6 +378,8 @@ export function createAreaView(scene: Scene, root: TransformNode) {
       sky?.dispose();
       fog?.dispose();
       wisps?.dispose();
+      flow?.dispose();
+      stream?.dispose();
       bolt?.dispose();
       noise?.dispose();
     },
