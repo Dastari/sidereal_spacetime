@@ -33,6 +33,8 @@ def originals():
 
 
 class Drive(Machine):
+    distant = False
+
     def __init__(self, Block, spec, tech):
         self.block = Block
         super().__init__(spec["id"])
@@ -51,6 +53,10 @@ class Drive(Machine):
         self.scale = scale
 
     def plate(self, slot, x, y, z, w, h, d, bevel=0):
+        # At shelf distance omit complete fins, clamps and screw heads. Keep
+        # cover panels and their chamfers intact, including at material seams.
+        if self.distant and slot == "metal" and min(w, h, d) <= 0.07:
+            return
         self.slab(slot, x, y, z, w, h, d, bevel, 0)
 
     def radial(self, slot, angle, radius, z, w, h, d):
@@ -163,7 +169,8 @@ class Drive(Machine):
         # The pump must be round in metres even on the long single drive.
         start = len(self.p.verts)
         self.rod("dark", (x, y, z), 0.056, r * 1.06, 1, 10)
-        self.fan(x, y + 0.037, z, r, 1, 0, 5)
+        if not self.distant:
+            self.fan(x, y + 0.037, z, r, 1, 0, 5)
         for i in range(start, len(self.p.verts)):
             u, v, d = self.p.verts[i]
             self.p.verts[i] = (u, v, z + (d - z) * self.width / self.length)
@@ -321,7 +328,6 @@ class Drive(Machine):
             (0.768, 0.697),
             (0.475, 0.604),
         ]
-        self.lathe("trim", (0, 0, 0), profile, n)
         slots = [
             "metal",
             "secondary",
@@ -333,6 +339,11 @@ class Drive(Machine):
             "dark",
             "emit_a@high",
         ]
+        if self.distant:
+            # Retain complete cross sections around the lip and the luminous bore.
+            profile = [profile[k] for k in (0, 3, 4, 6, 7, 8, 9)]
+            slots = ["metal", "primary", "trim", "secondary", "dark", "emit_a@high"]
+        self.lathe("trim", (0, 0, 0), profile, n)
         offset = len(p.slots) - 1 - n * len(slots)
         for j, slot in enumerate(slots):
             p.slots[offset + j * n : offset + (j + 1) * n] = [slot] * n
@@ -346,7 +357,7 @@ class Drive(Machine):
             for b, sign in enumerate(SIDES):
                 self.plate(f"metal~louver{i*2+b}", 0, sign * 0.248, 0.814, 1.413, 0.091, 0.175)
                 self.plate("accent", sign * 0.874, 0, 0.707, 0.161, 1.05, 0.298)
-                if t >= 4:
+                if t >= 4 and not self.distant:
                     for j in range(4):
                         self.plate(
                             "metal",
@@ -362,12 +373,12 @@ class Drive(Machine):
         else:
             self.rod("trim", (0, 0, 0.59), 0.183, 0.257, 2, 8)
             self.rod("emit_a", (0, 0, 0.697), 0.039, 0.175, 2, 8)
-            count = {2: 8, 3: 6, 4: 4, 5: 6}[t]
+            count = 3 if self.distant else {2: 8, 3: 6, 4: 4, 5: 6}[t]
             for j in range(count):
                 a = j * tau / count
                 self.radial(f"metal~blower{2*i}", a, 0.462, 0.717, 0.493, 0.064, 0.069)
             if t == 5:
-                for j in range(8):
+                for j in range(0, 8, 2 if self.distant else 1):
                     self.radial(
                         f"secondary~blower{2*i+1}",
                         j * pi / 4,
@@ -426,3 +437,9 @@ def level(Block, spec, technology):
     if spec["kind"] not in KINDS or technology not in SCALE:
         raise ValueError((spec["id"], technology))
     return Drive(Block, spec, technology).build()
+
+
+def far_level(Block, spec, technology):
+    part = Drive(Block, spec, technology)
+    part.distant = True
+    return part.build()

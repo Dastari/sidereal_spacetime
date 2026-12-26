@@ -1,6 +1,6 @@
 {
-  "sha256": "bb04327966b681779d6cb6e99018e82a39fb05c04a3d80db12e9c5bddf65f0e6",
-  "bytes": 1354967,
+  "sha256": "6239fbc19cdce73e4e8da0a9f142656307c35011d5a288e968b07c1af2e727f3",
+  "bytes": 1196015,
   "pieces": [
     {
       "id": "drive.ion-drive.t2.lg",
@@ -30,9 +30,9 @@
     },
     {
       "id": "far.drive.ion-drive.t2.lg",
-      "sha256": "19c72fa643b25885be9ac463aef387806b90d687d538cfc991f2fd2048044a57",
-      "bytes": 128404,
-      "triangles": 1708,
+      "sha256": "331eda4a3c980436f4831253cd81c4ccbf298b494867d80f3425d98d6d65a2d2",
+      "bytes": 105176,
+      "triangles": 1396,
       "exits": [
         [
           -0.669,
@@ -70,9 +70,9 @@
     },
     {
       "id": "far.drive.ion-drive.t2.md",
-      "sha256": "04328c819be8c1989b5b79526eadb63eb974b071ad6d5b82677ba63d04de503d",
-      "bytes": 83460,
-      "triangles": 1060,
+      "sha256": "6ec1b2742de9a3ac24211a65b98c614f943ab1941c102e0556ee094c45849722",
+      "bytes": 68144,
+      "triangles": 844,
       "exits": [
         [
           0,
@@ -98,9 +98,9 @@
     },
     {
       "id": "far.drive.ion-drive.t2.sm",
-      "sha256": "8ee5824d7f4fe4bcae51569942bdcaabf1a52793c110f48632450f4d143224e9",
-      "bytes": 66996,
-      "triangles": 790,
+      "sha256": "0aa1d237526d89e877e89c4cc38918243f69d31219720cb1006786d30718c152",
+      "bytes": 68172,
+      "triangles": 844,
       "exits": [
         [
           0,
@@ -144,9 +144,9 @@
     },
     {
       "id": "far.drive.ion-drive.t2.xl",
-      "sha256": "76bb812f3f642c422bc0e9d67e78ecd99107979d87f70788a655924267d7d3a4",
-      "bytes": 154708,
-      "triangles": 2096,
+      "sha256": "a81a3fa8700f64c732e5ec6a17d5a309fe4f400257cd1151dda5693b77671d4f",
+      "bytes": 125372,
+      "triangles": 1700,
       "exits": [
         [
           -0.96,
@@ -202,9 +202,9 @@
     },
     {
       "id": "far.drive.ion-drive.t3.lg",
-      "sha256": "86310ed1186d625f30e9e975dd24487ce5f4a1da35d010434d9c15b886686ce9",
-      "bytes": 131008,
-      "triangles": 1762,
+      "sha256": "ebcc332700d0d049b8724c9e259cce87ba237d00f3a93742753cd44748a4f3dc",
+      "bytes": 106984,
+      "triangles": 1452,
       "exits": [
         [
           -0.669,
@@ -242,9 +242,9 @@
     },
     {
       "id": "far.drive.ion-drive.t3.md",
-      "sha256": "756f7e76270d7419beb69440052f2ed6883ec2bf84777ad38cbe5da800bf1ade",
-      "bytes": 81604,
-      "triangles": 1046,
+      "sha256": "bc5a77835783e66690649cd6aad2ba47dc06ff013855cc4fca0aa4b5c4866bfe",
+      "bytes": 69936,
+      "triangles": 900,
       "exits": [
         [
           0,
@@ -270,9 +270,9 @@
     },
     {
       "id": "far.drive.ion-drive.t3.sm",
-      "sha256": "f366a78f6f9a25fdc72f592677459dc98c42ca3201036ed73351fc493f12ba08",
-      "bytes": 60856,
-      "triangles": 714,
+      "sha256": "63f4356cebb0840fafc079efed8b4fe53fee80c962ef0c81b344289bb3e15fe4",
+      "bytes": 69972,
+      "triangles": 900,
       "exits": [
         [
           0,
@@ -316,9 +316,9 @@
     },
     {
       "id": "far.drive.ion-drive.t3.xl",
-      "sha256": "7ddfa5bdb4c369c6784e0b269aacf6e664820f36099f25ea77c00cc6aa1a95fa",
-      "bytes": 158344,
-      "triangles": 2166,
+      "sha256": "9b1fd513cc6f4bba70694dc175e4c7ede5ba0f2c0e9527c5d60c63b93ce26190",
+      "bytes": 127180,
+      "triangles": 1756,
       "exits": [
         [
           -0.96,
@@ -374,9 +374,9 @@
     },
     {
       "id": "far.drive.ion-drive.t4.lg",
-      "sha256": "d38f592093b312f2661f23e22894b8811298153a9fe9407bade133bdd6fb9111",
-      "bytes": 127644,
-      "triangles": 1700,
+      "sha256": "a89922270e25abed6656dcad6f7b8de18368cadf622baed5251e799d9f8c0cef",
+      "bytes": 98828,
+      "triangles": 1308,
       "exits": [
         [
           -0.669,
@@ -414,9 +414,9 @@
     },
     {
       "id": "far.drive.ion-drive.t4.md",
-      "sha256": "2f805d0c8ef399ebbfff6b8d069bec666b386049e39e5741b937c5ec4b5d6cfb",
-      "bytes": 74756,
-      "triangles": 938,
+      "sha256": "a6a948fbb94236fdfe7d52013927ae438d974bd5faef47c6c455e7249cc4575e",
+      "bytes": 61788,
+      "triangles": 756,
       "exits": [
         [
           0,
@@ -442,9 +442,9 @@
     },
     {
       "id": "far.drive.ion-drive.t4.sm",
-      "sha256": "61f82be7575caa0b1f7e346833c510522b9ae3e193d4db2c70298d7b87635a4d",
-      "bytes": 54996,
-      "triangles": 628,
+      "sha256": "fe36a2d1633150dc63676a451a264eb4b1a06c7baa7382274318c53ff8ccabf7",
+      "bytes": 61800,
+      "triangles": 756,
       "exits": [
         [
           0,
@@ -488,9 +488,9 @@
     },
     {
       "id": "far.drive.ion-drive.t4.xl",
-      "sha256": "f4bc898cb39d36b5c0c50d449860792ee1986dbe976eff5880bdae4840ba9e08",
-      "bytes": 153928,
-      "triangles": 2088,
+      "sha256": "c2a5952256e15102f4ef5008ee531a604bf5cbc08d25f9995cf913f7d47252c8",
+      "bytes": 118988,
+      "triangles": 1612,
       "exits": [
         [
           -0.96,
@@ -546,9 +546,9 @@
     },
     {
       "id": "far.drive.ion-drive.t5.lg",
-      "sha256": "37ec7743896200d1aa8f215320bf17141c50dfa57b6e856d059628eed1c60ae6",
-      "bytes": 163500,
-      "triangles": 2154,
+      "sha256": "a8c1a223e063508a096f8e15d9a05402650711d36597c9c3371f698e85a32f8a",
+      "bytes": 135484,
+      "triangles": 1800,
       "exits": [
         [
           -0.669,
@@ -586,9 +586,9 @@
     },
     {
       "id": "far.drive.ion-drive.t5.md",
-      "sha256": "b37b493a27c1f1acfa73ceae24fccc21f45415fed9abf62c438be9e29a93037b",
-      "bytes": 106928,
-      "triangles": 1366,
+      "sha256": "a9c9a68d02ec3d00d5205141a15a797a97718424fc7d79a523712b89f79644ff",
+      "bytes": 90068,
+      "triangles": 1152,
       "exits": [
         [
           0,
@@ -614,9 +614,9 @@
     },
     {
       "id": "far.drive.ion-drive.t5.sm",
-      "sha256": "bda0e47147f48c858ec7b42f077e45ac5d7bfa29a113006497067cb123525366",
-      "bytes": 70296,
-      "triangles": 782,
+      "sha256": "15efe74c624796e4f87ed5422492c0124469d01410fe8b8b650b47e33a7e78c6",
+      "bytes": 90112,
+      "triangles": 1152,
       "exits": [
         [
           0,
@@ -660,9 +660,9 @@
     },
     {
       "id": "far.drive.ion-drive.t5.xl",
-      "sha256": "92c38876792832948b290f1401795a96afd1220ab1539d92ec115ce1f63efbee",
-      "bytes": 223472,
-      "triangles": 3006,
+      "sha256": "fd9c9548f5725e82db1862fe7efbcd8709d62401f6c60b4a956cef3ca00786b9",
+      "bytes": 159876,
+      "triangles": 2152,
       "exits": [
         [
           -0.96,
@@ -718,9 +718,9 @@
     },
     {
       "id": "far.drive.thrust-block.t2.lg",
-      "sha256": "bb636f4c2df6da64fb6e06cbf2a4bb2992aeac38abf8bbbd2e7789c50d019b09",
-      "bytes": 91700,
-      "triangles": 1084,
+      "sha256": "6f60aad7ac17e09a77ed893afde17037a1c8055d09b42621111232e827a53a64",
+      "bytes": 71224,
+      "triangles": 816,
       "exits": [
         [
           -0.928,
@@ -764,9 +764,9 @@
     },
     {
       "id": "far.drive.thrust-block.t2.md",
-      "sha256": "1896b6cbc41001e86c330cd1b4cf2a6525e3eea77a4a95f1277b6af980ae152f",
-      "bytes": 74820,
-      "triangles": 864,
+      "sha256": "28568e682cc12805e9f18ead4152968746e8ba7144b8e048cac97da0ffd842e9",
+      "bytes": 59284,
+      "triangles": 660,
       "exits": [
         [
           -0.464,
@@ -798,9 +798,9 @@
     },
     {
       "id": "far.drive.thrust-block.t2.sm",
-      "sha256": "f098f2f2ed429aa9d275ad80ac807bd065400d9b276cf9a5994163e39bceae90",
-      "bytes": 49396,
-      "triangles": 524,
+      "sha256": "b539e872e7bc44ea15046ce75c3fa00d19365777fe822525a7f2e5a598cc2998",
+      "bytes": 47348,
+      "triangles": 504,
       "exits": [
         [
           0,
@@ -856,9 +856,9 @@
     },
     {
       "id": "far.drive.thrust-block.t2.xl",
-      "sha256": "b74c20f5c5664253e2b5abd0152decec8603d0a0783fe9143808bde7cce45666",
-      "bytes": 136036,
-      "triangles": 1648,
+      "sha256": "174c7f896679f536b2b2af2a4a8f373e9a323ea020ef9c5d75590f4f76ed9386",
+      "bytes": 107056,
+      "triangles": 1284,
       "exits": [
         [
           -1.2373333333333334,
@@ -926,9 +926,9 @@
     },
     {
       "id": "far.drive.thrust-block.t3.lg",
-      "sha256": "205851d0740683cfc81521f39b28d84f1a323a635584f57edcfae64ee3c53e5e",
-      "bytes": 84944,
-      "triangles": 1012,
+      "sha256": "56ae322671bfd5fdb62f0b854f55a3387e199fd85f41ff6c7aadc4d442ae9d7f",
+      "bytes": 71892,
+      "triangles": 872,
       "exits": [
         [
           -0.928,
@@ -972,9 +972,9 @@
     },
     {
       "id": "far.drive.thrust-block.t3.md",
-      "sha256": "f84d916623cddc428534a20a6a7184bab42c68fea161140f79ab5a8a31969f8b",
-      "bytes": 64804,
-      "triangles": 744,
+      "sha256": "64d182cc6fa3aada968840b79abb7f4534233c5f8f87e1dc4c5b4ae9ce8972c6",
+      "bytes": 59928,
+      "triangles": 716,
       "exits": [
         [
           -0.464,
@@ -1006,9 +1006,9 @@
     },
     {
       "id": "far.drive.thrust-block.t3.sm",
-      "sha256": "073d11484ac34679fac45530e2db78609d3b5cec1ef59aa600ee9623ab71e4d9",
-      "bytes": 42360,
-      "triangles": 432,
+      "sha256": "34c046890243dd7a4bcfc983a3eb74d8a9c7a77dd5ca1470466280a0b375f3bc",
+      "bytes": 47996,
+      "triangles": 560,
       "exits": [
         [
           0,
@@ -1064,9 +1064,9 @@
     },
     {
       "id": "far.drive.thrust-block.t3.xl",
-      "sha256": "63f6169e5fcb093958930652361e35e1177606781027c4fd80366ba17fd79a45",
-      "bytes": 142788,
-      "triangles": 1784,
+      "sha256": "a6fbfa7c080123a9977fc81ed2aeb67e40844f8e2eeb498dd6243d3237a70a85",
+      "bytes": 107692,
+      "triangles": 1340,
       "exits": [
         [
           -1.2373333333333334,
@@ -1134,9 +1134,9 @@
     },
     {
       "id": "far.drive.thrust-block.t4.lg",
-      "sha256": "e6ab9cbb517c73b6a92db41ceda92f4fa7c3055e8c6333f8c479e07d50aea8c4",
-      "bytes": 98116,
-      "triangles": 1192,
+      "sha256": "1325a3aba5963e12860e00a353a467cfbfea910615c537deb63a69b867d661b9",
+      "bytes": 70004,
+      "triangles": 816,
       "exits": [
         [
           -0.928,
@@ -1180,9 +1180,9 @@
     },
     {
       "id": "far.drive.thrust-block.t4.md",
-      "sha256": "e5b89f887a69bbc362f02831d625741343c01d483e87a526870ea7c054b12a62",
-      "bytes": 75280,
-      "triangles": 888,
+      "sha256": "597d254f8687446dd4ad2ba05b2065566b2db6154b7366ae7634b6c7c9cd1823",
+      "bytes": 58060,
+      "triangles": 660,
       "exits": [
         [
           -0.464,
@@ -1214,9 +1214,9 @@
     },
     {
       "id": "far.drive.thrust-block.t4.sm",
-      "sha256": "eb41ab4dfa2a6bf1a4e6a934347c00b79385443c64957a4f60ed12e8d89244cf",
-      "bytes": 39672,
-      "triangles": 400,
+      "sha256": "cb33bc566de3756b01a7578373ce4d35423342edb4b4532f35b6ff32a2d201e9",
+      "bytes": 46092,
+      "triangles": 504,
       "exits": [
         [
           0,
@@ -1272,9 +1272,9 @@
     },
     {
       "id": "far.drive.thrust-block.t4.xl",
-      "sha256": "ddae815fc28a8e9b6e30398044b6a681da3cba165848646fefc39a6a646a2ff8",
-      "bytes": 154980,
-      "triangles": 1936,
+      "sha256": "3ef5e4eb6512feddf2e152e3295b6cb00c1642152f72a0c8de31428ec5283476",
+      "bytes": 105828,
+      "triangles": 1284,
       "exits": [
         [
           -1.2373333333333334,
@@ -1342,9 +1342,9 @@
     },
     {
       "id": "far.drive.thrust-block.t5.lg",
-      "sha256": "199bc3987b556132377539531a7874e0e284ae1f6e4f794d35051903a415b874",
-      "bytes": 119632,
-      "triangles": 1492,
+      "sha256": "0545249b26b79da09f58a9000f5cbe9323523652489291bda29f41ce4fb23b65",
+      "bytes": 86868,
+      "triangles": 1048,
       "exits": [
         [
           -0.928,
@@ -1388,9 +1388,9 @@
     },
     {
       "id": "far.drive.thrust-block.t5.md",
-      "sha256": "6debffc55eb70c72649ade8d7eaa604c19a1754b2b7d1120abc7af3b0b95c30d",
-      "bytes": 90232,
-      "triangles": 1088,
+      "sha256": "644b99060bf9c1724392ad0292aa22f3d67c78cf433c67cfc0a0ec12e4ecc4cf",
+      "bytes": 73144,
+      "triangles": 868,
       "exits": [
         [
           -0.464,
@@ -1422,9 +1422,9 @@
     },
     {
       "id": "far.drive.thrust-block.t5.sm",
-      "sha256": "5193f041944f9343929cc374a05b74c3136432503904b038d8be07a321858054",
-      "bytes": 51108,
-      "triangles": 532,
+      "sha256": "548186c87a9dc114415268e95565fd8ec749c7f6fb767f0307378ff3c3d37f20",
+      "bytes": 59416,
+      "triangles": 688,
       "exits": [
         [
           0,
@@ -1480,9 +1480,9 @@
     },
     {
       "id": "far.drive.thrust-block.t5.xl",
-      "sha256": "594978465c54fd3463ed7ed3c908f8f1416a0d502b8672e20a7c01e7ede113db",
-      "bytes": 182320,
-      "triangles": 2320,
+      "sha256": "da719522cad6c3cd6b938776767dc379c18fb0bf3c14d191f1f29f5e7f52c85c",
+      "bytes": 128012,
+      "triangles": 1588,
       "exits": [
         [
           -1.2373333333333334,
