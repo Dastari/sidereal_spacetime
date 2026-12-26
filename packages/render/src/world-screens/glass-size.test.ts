@@ -57,7 +57,7 @@ test("the pictures on a ship's desks stand before what is painted there", async 
     ship = prefabById("fed.m.heron-plan")!,
     screens = shipScreens(ship);
   expect(screens.map(({ id }) => id).sort()).toEqual(
-    ["front/main", "front/port", "front/starboard", "s/side"].map(
+    ["front/main", "front/port", "front/starboard", "s/side", "s/watch"].map(
       (id) => `post-${id}`,
     ),
   );

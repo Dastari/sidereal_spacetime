@@ -7,6 +7,7 @@ import type { Camera } from "@babylonjs/core/Cameras/camera";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import type { CameraLook } from "@sidereal/content/camera-looks";
 import {
   comingCamera,
   SCREEN_CYCLE_MS,
@@ -35,11 +36,7 @@ import {
   FEED_LOOKS,
   glassPart,
 } from "./glass";
-import {
-  createScreenLight,
-  keepScreensStill,
-  type ScreenTone,
-} from "./screen-material";
+import { createScreenLight, keepScreensStill } from "./screen-material";
 
 export interface ScreensFrame {
   /** Undefined: the player is not there. */
@@ -63,6 +60,8 @@ export interface ScreenPlace extends Pick<FeedWorld, "withRoom"> {
   floorM(deck: number): number;
   /** Where a camera is and looks now. */
   pose(camera: string, nowMs: number): FeedPose | undefined;
+  /** How the pictures of this camera look. */
+  look(camera: string): CameraLook;
   /** The name of the place that a camera shows. */
   named(camera: string): string;
   /** The room of this screen is in the picture. */
@@ -120,13 +119,11 @@ export function attachScreens(
   options: {
     /** Shows the people that cameras see while `draw` runs. */
     withPeople?: (draw: (meshes: readonly AbstractMesh[]) => void) => void;
-    look?: ScreenTone;
   } = {},
 ) {
   const list = place.screens,
     shown = new Map<string, Shown>();
-  let latest: ScreensFrame | undefined,
-    look = options.look ?? FEED_LOOKS.colour;
+  let latest: ScreensFrame | undefined;
   const feeds = createCameraFeeds(scene, parent, {
     pose: (id) => latest && place.pose(id, latest.nowMs),
     withRoom: (room, draw) =>
@@ -213,8 +210,9 @@ export function attachScreens(
     };
     if (own.page) own.page.mesh.parent = root;
     if (own.light) own.light.mesh.parent = root;
+    // Until it has a camera.
     for (const [i, { glass }] of own.slots.entries())
-      glass.look(look, rowsOf(screen, i));
+      glass.look(FEED_LOOKS.colour, rowsOf(screen, i));
     return own;
   }
   function remove(own: Shown) {
@@ -272,6 +270,11 @@ export function attachScreens(
           if (slot.camera !== camera) {
             if (slot.camera) slot.glass.switched();
             slot.camera = camera;
+            if (camera)
+              slot.glass.look(
+                FEED_LOOKS[place.look(camera)],
+                rowsOf(screen, i),
+              );
           }
           const part = screen.slots[i]!;
           for (const id of [
@@ -349,12 +352,6 @@ export function attachScreens(
       }
       place.keep?.(rooms);
       return feeds.frame(wanted, performance.now()) || changed;
-    },
-    setLook(next: ScreenTone) {
-      look = next;
-      for (const own of shown.values())
-        for (const [i, { glass }] of own.slots.entries())
-          glass.look(look, rowsOf(own.screen, i));
     },
     stats: feeds.stats,
     dispose() {
