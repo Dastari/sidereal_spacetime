@@ -160,12 +160,17 @@ export function questStateOf(
   stationId: string,
   questId: string,
   facts: Facts,
+  current?: ReturnType<typeof runningQuest>,
 ): QuestState {
   const row =
       ctx.db.characterQuest.id.find(keyOf(questId, characterId)) ?? undefined,
     // One that is open goes on as it began, also when the quest was changed or switched off.
     begun = row?.open ? stepsOf(ctx, row) : undefined,
-    quest = begun ?? runningQuest(ctx, questId)?.rule;
+    quest =
+      begun ??
+      (current?.id === questId
+        ? current.rule
+        : runningQuest(ctx, questId)?.rule);
   if (!quest) return "locked";
   return isJobQuest(quest)
     ? jobState(ctx, characterId, stationId, quest.job)

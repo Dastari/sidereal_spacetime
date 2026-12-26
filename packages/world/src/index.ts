@@ -2401,7 +2401,18 @@ function walkFor(
             saveWalkStep(ctx, row),
         }
       : undefined;
-  walkSteps(ctx, characterId, paid.command, paid.micros, poweredAt, batch);
+  const remaining =
+    batch && before && paid.micros > WALK_STEP_MICROS
+      ? stationPlan.walkStationFloor(
+          ctx,
+          before,
+          walkFloor.turnWalk(ctx.db, before.shipId, paid.command),
+          paid.micros,
+          batch,
+        )
+      : paid.micros;
+  if (remaining > 0n)
+    walkSteps(ctx, characterId, paid.command, remaining, poweredAt, batch);
   const after = ctx.db.character.id.find(characterId);
   if (
     after &&
@@ -2431,7 +2442,11 @@ function walkFor(
           stationSweeps.set(afterVisit.stationId, map);
         }
         map.set(characterId, from);
-      } else {
+      } else if (
+        !batch ||
+        beforeVisit.linkId ||
+        stationWays.touchesStationWay(ctx, after, from)
+      ) {
         stationWays.stepStationWaysFor(
           ctx,
           afterVisit.stationId,

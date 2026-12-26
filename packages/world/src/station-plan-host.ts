@@ -1,7 +1,7 @@
 /**
  * Placing plan stations, arriving, leaving and walking on them (#490).
- * Walking uses the ship's collision, speeds and step payments: `walkFor` in
- * index.ts calls `stepStationActor` for each 50 ms like it does for a ship deck.
+ * Walking uses the ship's collision, speeds and step payments. Each
+ * sweep covers at most 50 ms, even when saving several at once.
  */
 import {
   SenderError,
@@ -22,6 +22,7 @@ import {
   readStationDeckId,
   STATION_BODY_RADIUS_M,
   stationDeckElevation,
+  stationDockDeck,
   wingToStation,
 } from "@sidereal/sim/station-structure";
 import { shuttleStop } from "@sidereal/sim/station-shuttle";
@@ -47,6 +48,7 @@ import {
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
+import { WALK_STEP_MICROS } from "@sidereal/sim/walking-catch-up";
 import { saveCharacter } from "./character-place";
 import type { StepOver } from "./crew-stance";
 import { layoutOf } from "./factory-floor-space";
@@ -63,6 +65,7 @@ import {
   settleOnStation,
   stationPassages,
 } from "./station-passages";
+import { berthedShips } from "./station-berths";
 import { hangarOf, padUnder } from "./station-hangars";
 import {
   findPublishedStationBlueprint,
@@ -683,15 +686,99 @@ export function stepStationActor(
       batch.passages.set(place.stationId, ways);
     }
   }
+  const result = sweepStation(ctx, actor, place, ways, command, seconds, over);
+  if (result) {
+    if (result.row !== actor) {
+      if (batch) batch.save(result.row);
+      else saveCharacter(ctx, result.row);
+    }
+    if (result.next) {
+      const { visit } = place,
+        { next } = result,
+        { hangarId } = next;
+      ctx.db.stationVisit.characterId.update({
+        ...visit,
+        ...next,
+        revision:
+          next.deck === visit.deck && hangarId === place.hangarId
+            ? visit.revision
+            : visit.revision + 1n,
+      });
+      // Onto a stair, into a lift or to another deck: they see other rooms from the same spot.
+      if (next.deck !== visit.deck || next.linkId !== visit.linkId)
+        syncStationSight(ctx.db, ctx.db.character.id.find(actor.id)!);
+    }
+  }
+  return true;
+}
+
+/** A late step may owe the same walker many sweeps. Without an EVA exit or
+ * a ship to board there is no other reader of the intermediate positions.
+ * Stop before a visit change and let the ordinary path handle that sweep. */
+export function walkStationFloor(
+  ctx: Context,
+  actor: Actor,
+  command: { dx: number; dy: number; sprint: boolean },
+  micros: bigint,
+  batch: NonNullable<Parameters<typeof stepStationActor>[5]>,
+) {
+  const place = stationPlace(ctx, actor);
+  if (
+    !place ||
+    place.hangarId ||
+    place.visit.linkId ||
+    ctx.db.constructionLocation.characterId.find(actor.id) ||
+    (place.deck === stationDockDeck(place.station.plan) &&
+      berthedShips(ctx.db, place.stationId).length > 0)
+  )
+    return micros;
+  let ways = batch.passages.get(place.stationId);
+  if (!ways) {
+    ways = stationPassages(ctx, place.stationId);
+    batch.passages.set(place.stationId, ways);
+  }
+  let current = actor;
+  while (micros > 0n) {
+    const step = micros < WALK_STEP_MICROS ? micros : WALK_STEP_MICROS;
+    const result = sweepStation(
+      ctx,
+      current,
+      place,
+      ways,
+      command,
+      Number(step) / 1e6,
+    );
+    if (result?.next) break;
+    const prev = current;
+    current = result?.row ?? current;
+    if (current.localX === prev.localX && current.localY === prev.localY) {
+      micros = 0n;
+      break;
+    }
+    micros -= step;
+  }
+  if (current !== actor) batch.save(current);
+  return micros;
+}
+
+function sweepStation(
+  ctx: Context,
+  actor: Actor,
+  place: NonNullable<ReturnType<typeof stationPlace>>,
+  ways: ReturnType<typeof stationPassages> | undefined,
+  command: { dx: number; dy: number; sprint: boolean },
+  seconds: number,
+  over?: StepOver,
+) {
   const position: [number, number] = [actor.localX, actor.localY],
     start = { shipId: place.stationId, deckId: place.deckId, position },
     frame = withoutPenetratedObstacles(
-      stationFrame(ctx, place, place, ways),
+      stationFrame(ctx, place, { x: actor.localX, y: actor.localY }, ways),
       position,
       STATION_BODY_RADIUS_M,
     );
   // Like a ship deck: an unsupported body stays where it is.
-  if (!canOccupyDeck(frame, start, STATION_BODY_RADIUS_M)) return true;
+  if (!canOccupyDeck(frame, start, STATION_BODY_RADIUS_M)) return;
   const norm = Math.max(1, Math.hypot(command.dx, command.dy)),
     reach =
       ((command.sprint ? SPRINT_SPEED_MPS : WALK_SPEED_MPS) * seconds) / norm;
@@ -703,7 +790,7 @@ export function stepStationActor(
         [command.dx * reach, command.dy * reach],
         STATION_BODY_RADIUS_M,
       ).position;
-  if (!to) return true;
+  if (!to) return;
   const [localX, localY] = to;
   // Through the inner door of the lock everybody comes into the hangar of their own ship.
   const pad = padUnder(place.station, {
@@ -714,14 +801,13 @@ export function stepStationActor(
     hangarId = !pad
       ? ""
       : place.hangarId || hangarOf(ctx, actor.id, place.stationId, pad);
-  if (pad && !hangarId) return true;
+  if (pad && !hangarId) return;
   const moved = localX !== actor.localX || localY !== actor.localY,
     sprinting = command.sprint && moved;
-  if (moved || sprinting !== actor.sprinting) {
-    const row = { ...actor, localX, localY, sprinting };
-    if (batch) batch.save(row);
-    else saveCharacter(ctx, row);
-  }
+  const row =
+    moved || sprinting !== actor.sprinting
+      ? { ...actor, localX, localY, sprinting }
+      : actor;
   const next = {
       ...settleOnStation(ctx, place, { x: localX, y: localY }),
       hangarId,
@@ -733,19 +819,9 @@ export function stepStationActor(
     next.linkId !== visit.linkId ||
     hangarId !== place.hangarId
   ) {
-    ctx.db.stationVisit.characterId.update({
-      ...visit,
-      ...next,
-      revision:
-        next.deck === visit.deck && hangarId === place.hangarId
-          ? visit.revision
-          : visit.revision + 1n,
-    });
-    // Onto a stair, into a lift or to another deck: they see other rooms from the same spot.
-    if (next.deck !== visit.deck || next.linkId !== visit.linkId)
-      syncStationSight(ctx.db, ctx.db.character.id.find(actor.id)!);
+    return { row, next };
   }
-  return true;
+  return { row };
 }
 /** Once per world step, before anybody walks. Empty stations cost nothing. */
 export function stepStations(ctx: Context) {

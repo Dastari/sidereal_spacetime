@@ -29,8 +29,20 @@ const same = (a: readonly Entry[], b: readonly Entry[]) =>
       one.ready === b[i]!.ready,
   );
 
+/** Only the public offers and definitions are common during this one read
+ * pass. Each visitor still has their own restrictions, quest state and cargo. */
+interface Offers {
+  quests?: ReturnType<typeof runningQuests>;
+  orders: Map<string, Entry[]>;
+  hauls: Map<string, Entry[]>;
+}
+
 /** Looks again for one player. Writes only when something is different. */
-export function refreshStationWork(ctx: Context, characterId: string) {
+export function refreshStationWork(
+  ctx: Context,
+  characterId: string,
+  offers?: Offers,
+) {
   if (!ctx.db.stationWork) return;
   const old = ctx.db.stationWork.characterId.find(characterId),
     place = stationPlaceOf(ctx, characterId),
@@ -43,7 +55,11 @@ export function refreshStationWork(ctx: Context, characterId: string) {
     here = `${place.station.plan.id}.`,
     // Until they have answered the law nobody gives them work or takes it.
     wanted = !!caseAt(ctx.db, characterId, stationId),
-    people = runningQuests(ctx).flatMap(({ id, rule }) => {
+    quests = offers
+      ? (offers.quests ??= runningQuests(ctx))
+      : runningQuests(ctx),
+    people = quests.flatMap((current) => {
+      const { id, rule } = current;
       if (wanted || !rule.giver.startsWith(here)) return [];
       const state = questStateOf(
           ctx,
@@ -51,6 +67,7 @@ export function refreshStationWork(ctx: Context, characterId: string) {
           stationId,
           id,
           factsOf(ctx, characterId, stationId, rule.giver),
+          offers ? current : undefined,
         ),
         ready = state === "ready";
       return ready || canTakeQuest(state)
@@ -60,8 +77,8 @@ export function refreshStationWork(ctx: Context, characterId: string) {
     orders = wanted
       ? []
       : [
-          ...orderPeople(ctx, characterId, stationId),
-          ...haulPeople(ctx, characterId, stationId),
+          ...orderPeople(ctx, characterId, stationId, offers?.orders),
+          ...haulPeople(ctx, characterId, stationId, offers?.hauls),
         ];
   if (
     old?.stationId === stationId &&
@@ -84,9 +101,12 @@ export function refreshWorkAt(ctx: Context, stationId: string) {
 /** Once a second: work comes back after its time, and a pack fills up. What a player does themselves
  * shows at once. */
 export function stepStationWork(ctx: Context) {
+  const offers: Offers | undefined = ctx.db.crewPassSwitch?.id.find(0)
+    ? { orders: new Map(), hauls: new Map() }
+    : undefined;
   for (const { characterId } of [...ctx.db.stationVisit.iter()])
     if (ctx.db.character.id.find(characterId)?.connected)
-      refreshStationWork(ctx, characterId);
+      refreshStationWork(ctx, characterId, offers);
 }
 export const leaveStationWork = (
   ctx: Pick<Context, "db">,

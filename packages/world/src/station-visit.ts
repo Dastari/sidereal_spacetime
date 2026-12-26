@@ -153,6 +153,9 @@ export function* stationPeople(
   ctx: StationReadContext,
   stationId: string,
   hangarId = "",
+  include?: (
+    visit: NonNullable<ReturnType<Db["stationVisit"]["characterId"]["find"]>>,
+  ) => boolean,
 ) {
   for (const visit of ctx.db.stationVisit?.by_station?.filter(stationId) ??
     []) {
@@ -162,6 +165,7 @@ export function* stationPeople(
       hangarId !== ALL_HANGARS
     )
       continue;
+    if (include && !include(visit)) continue;
     const body = ctx.db.character.id.find(visit.characterId);
     if (body?.shipId === stationId)
       yield {

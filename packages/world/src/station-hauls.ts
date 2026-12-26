@@ -522,24 +522,40 @@ export function haulPeople(
   ctx: Context,
   characterId: string,
   stationId: string,
+  offers?: Map<string, { npcId: string; name: string; ready: boolean }[]>,
 ) {
   if (!ctx.db.stationHaul) return [];
   const own = haulsOf(ctx, characterId).filter((h) => h.state === "taken"),
-    actor = ctx.db.character.id.find(characterId),
-    clerk = clerkOf(ctx, stationId),
+    actor = own.length && ctx.db.character.id.find(characterId),
     ships = own.length && actor ? ownShipsHere(ctx, actor, stationId) : [],
     done = own.find(
       (h) => h.toStation === stationId && standsReady(ctx, h, ships),
     );
-  if (done) return [{ npcId: clerk, name: haulName(ctx, done), ready: true }];
-  const open =
-    own.length < RULES.most &&
-    [...ctx.db.stationHaul.by_state.filter("open")].find(
-      (h) => h.fromStation === stationId,
-    );
-  return open
-    ? [{ npcId: clerk, name: haulName(ctx, open), ready: false }]
+  if (done)
+    return [
+      {
+        npcId: clerkOf(ctx, stationId),
+        name: haulName(ctx, done),
+        ready: true,
+      },
+    ];
+  if (own.length >= RULES.most) return [];
+  const cached = offers?.get(stationId);
+  if (cached) return cached;
+  const open = [...ctx.db.stationHaul.by_state.filter("open")].find(
+    (h) => h.fromStation === stationId,
+  );
+  const entries = open
+    ? [
+        {
+          npcId: clerkOf(ctx, stationId),
+          name: haulName(ctx, open),
+          ready: false,
+        },
+      ]
     : [];
+  offers?.set(stationId, entries);
+  return entries;
 }
 
 // ----------------------------------------------------------------------- views

@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import * as characterPlace from "./character-place";
 import * as worldModule from "./index";
 import { createWorldTestContext } from "./module-test-harness";
 import { markShipFlightDirty } from "./construction-flight-dirty";
@@ -263,6 +264,10 @@ describe("production world module: walking while the world step is late (#435)",
         stationId: "keystone",
         roomId: "atrium",
       });
+      worldModule.operatorSetCrewPasses(ctx, {
+        operationId: "crew-639",
+        on: true,
+      });
       // Stand just outside scanner-gate-2's 1.2 m scan zone (centre y = 103.5, halfDeep = 0.6).
       ctx.db.character.id.update({
         ...ctx.db.character.id.find(f.characterId)!,
@@ -276,7 +281,12 @@ describe("production world module: walking while the world step is late (#435)",
     ).toBeFalsy();
     // Sprint straight through the 1.2 m gate in a single 200 ms late step (1.344 m: 104.2 -> 102.856).
     f.send({ dy: -1, sprint: true });
+    const saves = vi.spyOn(characterPlace, "saveWalkStep");
     f.step(200);
+    expect(
+      saves.mock.calls.filter(([, row]) => row.id === f.characterId),
+    ).toHaveLength(1);
+    saves.mockRestore();
     expect(f.at()[1]).toBeLessThan(102.9);
     expect(
       f.db.stationGateState.id.find("keystone/scanner-gate-2"),
