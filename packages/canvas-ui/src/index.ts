@@ -2578,6 +2578,14 @@ export function createGameUI(
     const rims = thumbs
       ? touchRects(thumbs.area, thumbs.now, controls.bindings.settings)
       : [];
+    // At a large interface size the thumbs reach the weapon keys. Use the
+    // gap between the actual controls, including the mirrored layout.
+    if (thumbs && helm && thumbs.between.w > 0) {
+      for (const strip of [bar, status]) {
+        if (rims.some((r) => overlaps(r, strip)))
+          Object.assign(strip, thumbs.between);
+      }
+    }
     // A phone held across: every panel goes between the thumbs, and the exit into the corner
     // under the stick, where the bar leaves one.
     const low = thumbs?.low && helm ? thumbs.between : undefined;
@@ -2599,6 +2607,26 @@ export function createGameUI(
         interaction,
         topHud.buttons[0]!.x,
       );
+    // When there is no corner below the stick, put Exit beside the target.
+    if (room && helm && w > h && overlaps(room, interaction)) {
+      const size = actionTipSize(ui, {
+        name: "Seat",
+        brief: true,
+        rows: [{ id: "exit", label: "Exit", allowed: true }],
+      });
+      const beside = {
+        w: size.w,
+        h: size.h,
+        x: room.x < w / 2 ? room.x + room.w + 4 : room.x - size.w - 4,
+        y: topHud.bottom + 4,
+      };
+      if (
+        beside.x >= 0 &&
+        beside.x + beside.w <= w &&
+        ![bar, ...rims].some((r) => overlaps(r, beside))
+      )
+        Object.assign(interaction, beside);
+    }
     let payload: Rect | undefined;
     // The list of destinations takes the place of the warheads where both do not fit.
     const listOnly = navVisible && h < 680 && w < 1320;
@@ -3906,7 +3934,7 @@ export function createGameUI(
         shown,
         state.pending,
         tip && tip.id === shown.placementId ? tip.rows : [],
-        thumbs ? undefined : readings?.y,
+        thumbs ? status.y : readings?.y,
         room,
       );
     }

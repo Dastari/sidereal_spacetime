@@ -158,6 +158,12 @@ export function touchWindowRoom(
     );
   for (const y of [top + edge, edge])
     if (floor - y >= 216) return { x: edge, y, w: tall, h: floor - y };
+  // A small upright phone at a large interface size still needs the full
+  // width. The actions come first when the ship leaves too little height.
+  if (w < h) {
+    const bottom = Math.min(...[stick!, ...buttons].map((r) => r.y), prompt.y);
+    return { x: edge, y: edge, w: tall, h: bottom - edge - 3 };
+  }
   const left = stick!.x < w / 2,
     reach = left
       ? Math.min(...buttons.map((b) => b.x), w) - edge * 2
@@ -184,7 +190,7 @@ export function touchHudRects(
   const status = { x: bar.x, y: bar.y - 34, w: bar.w, h: 30 };
   const area = {
     x: 0,
-    y: top,
+    y: Math.min(top, bar.y + bar.h - 120),
     w: width,
     h: Math.max(120, status.y - 6 - top),
   };
