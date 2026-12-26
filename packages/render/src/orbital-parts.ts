@@ -1,3 +1,4 @@
+import { powerJoint } from "./power-parts";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -142,6 +143,9 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
   const turn = (basis: Vector3, angle: number) =>
     Quaternion.RotationAxisToRef(basis, angle, rotation);
   const index = Number(tag.match(/\d+$/)?.[0] ?? 0);
+  const power = tag.startsWith("power")
+    ? powerJoint(tag, meshes, span, pitch, yaw, roll)
+    : undefined;
   // Reuse the quaternions and translations even when an assembly has many finishes.
   return (
     time: number,
@@ -157,6 +161,7 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
     rotation.set(0, 0, 0, 1);
     offset.setAll(0);
 
+    if (power && machine) power(machine, time, rotation, offset);
     if (tag.startsWith("casing")) {
       const loss = machine?.damage ?? 0;
       turn(roll, loss * 0.35);

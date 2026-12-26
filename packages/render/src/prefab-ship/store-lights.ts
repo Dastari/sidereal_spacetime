@@ -11,8 +11,21 @@ import type { Playback, StoreCharge } from "../orbital-motion";
 import { DARK_ROOM } from "./running-dark";
 
 export const isChargeLamp = (piece: string, material: string) =>
+  material.startsWith("emit_a~power") ||
   (piece.startsWith("module.battery.") && material.startsWith("emit_g")) ||
   (piece.startsWith("module.capacitor.") && material.startsWith("emit_a"));
+
+/** Original cassette bars run from -168 to -10 mm in the local socket,
+ * on rails 420 mm either side of centre in the large bank. Extend the
+ * light across the unused half of its recess without changing the source. */
+export function batteryDisplay(positions: ArrayLike<number>, twin: boolean) {
+  const copy = Float32Array.from(positions);
+  for (let i = 0; i < copy.length; i += 3) {
+    const rail = twin ? Math.sign(copy[i]) * 0.42 : 0;
+    copy[i] = rail + 2 * (copy[i] - rail + 0.089);
+  }
+  return copy;
+}
 
 export const LOW_CHARGE = 0.25;
 export const EMPTY_CHARGE = 0.1;
@@ -69,6 +82,7 @@ export function storeLights(
       found = mesh.getIndices();
     if (
       !mount ||
+      mesh.metadata?.orbitalJoint?.startsWith("power") ||
       !(mesh instanceof Mesh) ||
       !(lamp instanceof PBRMaterial) ||
       !positions ||
@@ -130,6 +144,9 @@ export function storeLights(
     for (const store of stores) {
       const { mount, lamp, mesh, unlit, starts, foot, bars, on, off } = store;
       const charge: StoreCharge =
+          controls.state === "off" ||
+          controls.supply === 0 ||
+          controls.damage?.get(mount) === 1 ||
           controls.mountFaults?.get(mount) === "off"
             ? { level: 0, charging: false }
             : // A model on show, and a store nobody told us about, is full.
