@@ -40,7 +40,9 @@ const PLAIN = TILES.get("plain")![0]!,
   /** Strips that are cut from a long picture. */
   LONG = new Set(["rail", "foot", "edge", "low"]),
   /** How far from the edge of its tile a face without a picture stays. */
-  INSET = 0.2;
+  INSET = 0.2,
+  /** The share of a strip's picture that its sloping border takes, on each side. */
+  KEEL_IN = 0.06;
 
 /** Place of a tile in the maps. */
 export const tileOf = (name: string) =>
@@ -168,7 +170,11 @@ export function skinOf(layer: StructureLayer): Skin {
             long < tile.w
               ? (from01 * (tile.w - long) * 0.98 + run) / tile.w
               : run / long,
-            1 - at / wide,
+            // The border of the picture slopes like the edge of a plate. On the keel,
+            // which has none, the sun made a thin bright line of it.
+            layer.part === "hull.keel"
+              ? 1 - KEEL_IN - (1 - 2 * KEEL_IN) * (at / wide)
+              : 1 - at / wide,
           ),
           1,
         ];

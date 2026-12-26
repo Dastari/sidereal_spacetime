@@ -50,9 +50,9 @@ it("marks where ordinary flight stops, also out of a slide, and a rock before it
   const stop = letGoMark(going(150), envelope, {})!;
   expect(stop).toMatchObject({ label: "Stops" });
   expect(away(stop)).toBeGreaterThan(600);
-  // Only the side jets stop a ship that slides sideways: 150² / (2 × 1 m/s²).
+  // The side jets, eight times as strong down to 31.5 m/s: 150² / (2 × 8 m/s²), and the rest at 1 m/s².
   const slide = letGoMark(going(150, Math.PI / 2), envelope, {});
-  expect(away(slide)).toBeCloseTo(11_250, -2);
+  expect(away(slide)).toBeCloseTo(1_970, -1);
   expect(letGoMark(going(8), envelope, {})).toBeUndefined();
 
   const lines = (part: number) => {
@@ -65,6 +65,8 @@ it("marks where ordinary flight stops, also out of a slide, and a rock before it
       .lines;
   };
   expect(lines(0.8)).toEqual(["Rock in the way"]);
-  expect(lines(1.3)).toBeUndefined();
+  // Told three seconds, 450 m, before it is too late to brake.
+  expect(lines(1.3)).toEqual(["Rock in the way"]);
+  expect(lines(1.8)).toBeUndefined();
   expect(lines(-0.3)).toBeUndefined();
 });

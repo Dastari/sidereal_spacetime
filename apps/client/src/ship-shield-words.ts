@@ -10,29 +10,29 @@ const NONE: ShieldStrength = { chargePerM2: 0, rechargePerM2S: 0 };
 export const shieldPerM2 = ({ chargePerM2 }: ShieldStrength) =>
   chargePerM2 ? `${chargePerM2.toFixed(1)} per m²` : "None";
 
-/** How long it stands in a plasma storm: "Edge: stands, heart: 30 s". */
-export function stormWords(shield: ShieldStrength = NONE) {
-  if (!shield.chargePerM2) return "Nothing holds it off";
-  const [edge, heart] = [PLASMA_STORM.edge, PLASMA_STORM.heart].map(
-    (perM2S) => {
-      const { holds, failsInS } = shieldEndurance(shield, {
-        kind: PLASMA_STORM.kind,
-        perM2S,
-      });
-      return holds
-        ? "stands"
-        : failsInS < 100
-          ? `${Math.round(failsInS)} s`
-          : `${Math.round(failsInS / 60)} min`;
-    },
-  );
-  return `Edge: ${edge}, heart: ${heart}`;
+/** How long it stands at one place in a plasma storm: "Stands", "30 s". */
+export function stormTime(shield: ShieldStrength, place: "edge" | "heart") {
+  const { kind } = PLASMA_STORM,
+    { holds, failsInS } = shieldEndurance(shield, {
+      ...{ kind, perM2S: PLASMA_STORM[place] },
+    });
+  return holds
+    ? "Stands"
+    : !failsInS
+      ? "Not at all"
+      : failsInS < 100
+        ? `${Math.round(failsInS)} s`
+        : `${Math.round(failsInS / 60)} min`;
 }
+/** Both places in one line: "Edge: stands, heart: 30 s". */
+export const stormWords = (shield: ShieldStrength = NONE) =>
+  shield.chargePerM2
+    ? `Edge: ${stormTime(shield, "edge").toLowerCase()}, heart: ${stormTime(shield, "heart").toLowerCase()}`
+    : "Nothing holds it off";
 const SIZES: Readonly<Record<string, string>> = { SM: "S", MD: "M", LG: "L" };
-export const oneMore = ({ more }: PlannedShield) => ({
-  label: `One more generator ${SIZES[more.sizeClass]}${more.needsEmitter ? " and an emitter" : ""}`,
-  value: `${shieldPerM2(more)}. ${stormWords(more)}`,
-});
+export const oneMore = ({ sizeClass }: PlannedShield["more"]) =>
+  `One more generator ${SIZES[sizeClass]}`;
+
 /** For Ship systems: what the server worked out for the ship as it is now, with its damage and power. */
 export function shieldLines(
   now: ShieldStrength | undefined,
@@ -43,20 +43,17 @@ export function shieldLines(
     { label: "Shield", value: shieldPerM2(now) },
     { label: "Plasma storm", value: stormWords(now) },
   ];
-  if (plan)
-    lines.push(
-      oneMore({
-        ...plan,
-        more: {
-          ...plan.more,
-          chargePerM2:
-            now.chargePerM2 + plan.more.chargePerM2 - plan.now.chargePerM2,
-          rechargePerM2S:
-            now.rechargePerM2S +
-            plan.more.rechargePerM2S -
-            plan.now.rechargePerM2S,
-        },
-      }),
-    );
+  if (plan) {
+    const more: ShieldStrength = {
+      chargePerM2:
+        now.chargePerM2 + plan.more.chargePerM2 - plan.now.chargePerM2,
+      rechargePerM2S:
+        now.rechargePerM2S + plan.more.rechargePerM2S - plan.now.rechargePerM2S,
+    };
+    lines.push({
+      label: oneMore(plan.more),
+      value: `${shieldPerM2(more)}${plan.more.needsEmitter ? ", with an emitter" : ""}. ${stormWords(more)}`,
+    });
+  }
   return lines;
 }

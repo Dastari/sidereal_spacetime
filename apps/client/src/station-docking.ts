@@ -15,6 +15,7 @@ import type {
 } from "@sidereal/render/station-docking";
 import { hostedStation } from "@sidereal/sim/station-structure";
 import {
+  berthName,
   hasDockingControl,
   type StationPlan,
 } from "@sidereal/content/station-plan";
@@ -59,6 +60,9 @@ import {
   holdRings,
   laneGates,
   berthRoute,
+  gateFor,
+  type LaneViewer,
+  wayAhead,
 } from "@sidereal/sim/station-lanes";
 import {
   CARGO_WAIT_TEXT,
@@ -265,9 +269,9 @@ const hangarRows = (db: Db, stationId: string) =>
 /** The kind of the berth that a claim names. */
 function berthKind(db: Db, claim: { stationId: string; berthId: string }) {
   const host = db.visibleStations.stationId.find(claim.stationId);
-  return (
-    host && planOf(host)?.berths.find(({ id }) => id === claim.berthId)?.kind
-  );
+  return host
+    ? planOf(host)?.berths.find(({ id }) => id === claim.berthId)?.kind
+    : undefined;
 }
 /** The ship stands in its own hangar, where there is nothing of space to see. Read from its berth:
  * `own_hangars` has rows only for who walks on the station, not for the pilot aboard. */
@@ -275,6 +279,12 @@ export function inHangar(db: Db, shipId: string) {
   const claim = db.ownStationBerth.shipId.find(shipId);
   return !!claim && inOwnHangar(berthKind(db, claim) ?? "", claim.phase);
 }
+/** The station that the player is inside of: on a walk there, or aboard in their own hangar. */
+export const insideStation = (db: Db, shipId: string) =>
+  [...db.ownStationVisit.iter()][0]?.stationId ??
+  (inHangar(db, shipId)
+    ? db.ownStationBerth.shipId.find(shipId)?.stationId
+    : undefined);
 /** The lock under this pad opens to the player. */
 export const opensHangar = (db: Db, stationId: string) => (padId: string) =>
   hangarRows(db, stationId).some(({ berthId }) => berthId === padId);
@@ -385,8 +395,33 @@ function landings(
   return { pads, landed };
 }
 
-/** Somebody on the stairs of a ship in its own hangar: where the stairs reach the floor. */
-export function hangarStairsFoot(db: Db, at: { x: number; y: number }) {
+type Near = NonNullable<ReturnType<typeof around>>;
+/** The berth of the last visit, for the gate by which docking control still flies the ship out. */
+let last: { shipId: string; stationId: string; berthId: string } | undefined;
+/** What the ship is doing here, and whether it fits through the gate of its lane. */
+function viewerOf(
+  db: Db,
+  { plan, claim, shipId, host: { stationId } }: Near,
+): LaneViewer | undefined {
+  if (claim) last = { shipId, stationId, berthId: claim.berthId };
+  const out =
+      !claim &&
+      last?.shipId === shipId &&
+      last.stationId === stationId &&
+      fliesIn(db, shipId) === "out",
+    visit = claim ?? (out ? { phase: "departing", ...last! } : undefined);
+  if (!visit) return;
+  const { phase, berthId } = visit,
+    profile = berthId ? profileOf(db, shipId) : undefined;
+  return {
+    phase,
+    berthId,
+    wide: !!profile && !gateFor(plan, berthId, profile),
+  };
+}
+
+/** The stairs of the ship in whose hangar they stand. */
+function stairsHere(db: Db) {
   const visit = [...db.ownStationVisit.iter()][0];
   if (!visit?.hangarId) return;
   const row = hangarRows(db, visit.stationId).find(
@@ -395,12 +430,24 @@ export function hangarStairsFoot(db: Db, at: { x: number; y: number }) {
     model = row && modelOf(db, row.shipId),
     door = model?.entries.find(({ id }) => id === row?.entryId);
   if (!row || !model || !door) return;
-  const stairs = padStairs(
-    { x: row.toX, y: row.toY, heading: row.toHeading },
-    door,
-    padStand(model),
-  );
-  return stairs.heightM([at.x, at.y]) ? stairs.foot : undefined;
+  return {
+    shipId: row.shipId,
+    ...padStairs(
+      { x: row.toX, y: row.toY, heading: row.toHeading },
+      door,
+      padStand(model),
+    ),
+  };
+}
+/** Somebody on the stairs of a ship in its own hangar: where the stairs reach the floor. */
+export function hangarStairsFoot(db: Db, at: { x: number; y: number }) {
+  const stairs = stairsHere(db);
+  return stairs?.heightM([at.x, at.y]) ? stairs.foot : undefined;
+}
+/** Somebody in the hangar of this ship: where one goes up to it. */
+export function hangarWayUp(db: Db, shipId: string) {
+  const stairs = stairsHere(db);
+  return stairs?.shipId === shipId ? stairs.foot : undefined;
 }
 
 /** For the scene. `inside` is true while the player looks at a deck instead of space. */
@@ -410,7 +457,7 @@ export function stationDockingScene(
 ): StationDockingState | undefined {
   const near = around(db);
   if (!near) return;
-  const { host, plan, claim, shipId, visit } = near;
+  const { host, plan, shipId, visit } = near;
   const ships = [...db.visibleStationBerths.iter()].filter(
     (row) =>
       row.stationId === host.stationId &&
@@ -422,13 +469,15 @@ export function stationDockingScene(
   const status = traffic(db, host.stationId, shipId);
   const within = inside || !!visit,
     hatches = hatchesOf(db, host.stationId),
-    deep = deepShips(db, host, plan);
+    deep = deepShips(db, host, plan),
+    viewer = viewerOf(db, near);
   return {
     revision: [
       host.stationId,
       within,
-      claim?.phase,
-      claim?.berthId,
+      viewer?.phase,
+      viewer?.berthId,
+      viewer?.wide,
       ...[...db.visibleStationBerths.iter()].map(
         (row) => row.key + row.state + row.revision,
       ),
@@ -444,7 +493,7 @@ export function stationDockingScene(
     ),
     pose: { x: host.x, y: host.y, heading: host.heading },
     traffic: status,
-    viewer: claim ? { phase: claim.phase, berthId: claim.berthId } : undefined,
+    viewer,
     ships: [
       ...ships.map(({ berthId, state, collarM, shiftM }) => ({
         berthId,
@@ -547,13 +596,12 @@ function berthsForWalker(
 }
 
 let offers:
-  | { key: string; free: { id: string; place: string }[]; any: boolean }
-  | undefined;
+  { key: string; free: DockingPanelState["free"]; any: boolean } | undefined;
 /** Every berth to walk ashore from that nobody has, whatever its size. */
 const openBerths = (plan: StationPlan, status: BerthTraffic) =>
   shipBerths(plan).flatMap(({ id, kind }) =>
     kind !== "cargo" && berthState(plan, id, status) === "free"
-      ? [{ id, place: "" }]
+      ? [{ id, kind, place: "" }]
       : [],
   );
 function freeBerths(
@@ -570,7 +618,8 @@ function freeBerths(
   const name = (id: string) => {
     const berth = berths.get(id)!,
       room = rooms.get(berth.room);
-    if (berth.kind !== "bay" && berth.kind !== "pad") return room?.name ?? "";
+    if (berth.kind === "pad") return "Landing pads";
+    if (berth.kind !== "bay") return room?.name ?? "";
     // Hangars have a room each: name the district they are in.
     return plan.districts.find((d) => d.id === room?.district)?.name ?? "";
   };
@@ -583,7 +632,9 @@ function freeBerths(
         ({ state, kind }) =>
           state === "free" || (kind === "cargo" && !profile.cargoDoors?.length),
       )
-      .map(({ berthId }) => ({ id: berthId, place: name(berthId) })),
+      .map(({ berthId, kind }) => ({
+        ...{ id: berthId, kind, place: name(berthId) },
+      })),
   };
   return offers;
 }
@@ -646,19 +697,20 @@ function waiting(
 ) {
   // Somebody who waits for any berth gets the first one that is free.
   if (!wanted) return { free: [], text: undefined };
-  const free = profile
+  const berths = shipBerths(plan),
+    asked = berthName(berths.find(({ id }) => id === wanted) ?? { id: wanted }),
+    free = profile
       ? freeBerths(plan, profile, status, key).free.filter(
           ({ id }) =>
             id !== wanted &&
             (profile.cargoDoors?.length ||
-              shipBerths(plan).find((berth) => berth.id === id)?.kind !==
-                "cargo"),
+              berths.find((berth) => berth.id === id)?.kind !== "cargo"),
         )
       : [],
     why = {
-      taken: `Berth ${wanted} is taken.`,
-      closed: `Berth ${wanted} is closed.`,
-      free: `Something is in the way of berth ${wanted}.`,
+      taken: `${asked} is taken.`,
+      closed: `${asked} is closed.`,
+      free: `Something is in the way of ${asked}.`,
     }[berthState(plan, wanted, status)];
   return {
     free,
@@ -692,6 +744,7 @@ export function dockingPanel(
     error: request.error || undefined,
     free: [] as DockingPanelState["free"],
     berthId: claim?.berthId ?? "",
+    kind: claim ? berthKind(db, claim) : undefined,
     queue: claim?.queue ?? 0,
   };
   if (claim) {
@@ -739,7 +792,7 @@ export function dockingPanel(
               }
             : approachAdvice(
                 plan,
-                claim,
+                viewerOf(db, near)!,
                 result?.ok ? result.fit : undefined,
                 ship,
               ),
@@ -805,7 +858,7 @@ export function berthLead(db: Db):
   }
   const { step } = approachAdvice(
       plan,
-      claim,
+      viewerOf(db, near)!,
       fit,
       motionInStation(host, motion),
     ),
@@ -819,7 +872,8 @@ export function berthLead(db: Db):
         ? holdRings(plan, route?.lane)[0]?.at
         : claim.phase !== "assigned"
           ? undefined
-          : (gate?.at ?? (fit && ([fit.pose.x, fit.pose.y] as const)));
+          : (gate?.at ??
+            (fit && wayAhead(plan, fit, motionInStation(host, motion))));
   if (!at) return { planId };
   const [x, y] = stationToWorld(host, at);
   return {
@@ -832,7 +886,10 @@ export function berthLead(db: Db):
           ? "Wait here"
           : gate
             ? `Gate ${gate.letter}`
-            : `Berth ${claim.berthId}`,
+            : berthName({
+                id: claim.berthId,
+                kind: berthKind(db, claim),
+              }),
       ],
     },
   };

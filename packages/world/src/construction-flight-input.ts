@@ -470,7 +470,9 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
   // Production lines (#565): the machines and belts of each as one weight at
   // their middle, then its crates. Small databases of older tests lack the tables.
   for (const line of ctx.db.factoryLine?.by_instance.filter(shipId) ?? []) {
-    const mass = lineMass(layoutOf(line.layoutJson).layout);
+    const { layout } = layoutOf(line.layoutJson),
+      run = layout.tanks?.length && ctx.db.factoryRun.lineId.find(line.id);
+    const mass = lineMass(layout, run ? JSON.parse(run.stateJson).tanks : {});
     if (mass)
       cargo.push({
         containerId: `factory:${line.id}`,

@@ -56,6 +56,16 @@ class StationRevision(unittest.TestCase):
         self.assertIn('inventory_item "cell": gone', said)
         self.assertIn('x 1.0 -> 9.0', said)
 
+    def test_a_ship_is_brought_below_and_only_its_berth_changes(self):
+        def below(world):
+            world['station_berth_claim'][0]['berth_id'] = 'P1'
+            world['ship_world_motion'][0]['x'] = 9.0
+        bring = ['bring', *ARGS, '--ship', 'moth', '--confirm-database', 'copy']
+        (call,), ended, said = self.run_tool(bring, change=below)
+        self.assertEqual(json.loads(call[-1]), 'moth')
+        self.assertIsNone(ended)
+        self.assertIn('Nothing is gone', said)
+
     def test_a_layout_from_the_designer_is_not_thrown_away(self):
         calls, ended, _ = self.run_tool(PLACE, {**WORLD, 'station_plan_host': [{**HOST, 'plan_revision': 1_000_001}]})
         self.assertEqual(calls, [])

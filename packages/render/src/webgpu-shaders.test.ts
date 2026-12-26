@@ -497,6 +497,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       new TransformNode("wild gate", scene),
       GATE_LOOKS.wild!,
       () => Color3.White(),
+      new Map(),
     );
     const { failures, modules } = await compileScene(scene);
     expectClean(failures, "environment shaders");

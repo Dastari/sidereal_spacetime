@@ -15,7 +15,11 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { stepHaulItems } from "./drone-rules";
 import { prefabComponentDefinition } from "./prefab-deck-objects";
-import { shipBuildProblems, STOPS_FLYING } from "./ship-build-check";
+import {
+  isUnfinishedShip,
+  shipBuildProblems,
+  STOPS_FLYING,
+} from "./ship-build-check";
 import {
   buildQueueSteps,
   stepDurationMicros,
@@ -136,6 +140,25 @@ export function flightNeeds(
       hint: "Put in life support, so that the air on board stays good",
     },
   ];
+}
+
+const notes = new WeakMap<ShipPrefabDocumentV1, string>();
+/** What a ship that its owner still builds is short of, or nothing for one that flies. */
+export function cannotFlyYet(
+  ship: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+): string | undefined {
+  let note = notes.get(ship);
+  if (note === undefined) {
+    const open = isUnfinishedShip(ship, catalog)
+      ? flightNeeds(ship, catalog).filter((n) => !n.done)
+      : [];
+    note = open.length
+      ? `Still missing: ${open.map((n) => n.label.toLowerCase()).join(", ")}`
+      : "";
+    notes.set(ship, note);
+  }
+  return note || undefined;
 }
 
 /** Why the drones cannot start with this ship. Power, engines and cooling may come later. */

@@ -293,8 +293,7 @@ const buildLine: KitPage = {
       status: planned ? "Fits: 1 belt and a crate" : "Choose a piece",
       tone: planned ? "ok" : "idle",
       price: planned ? "Costs 24 iron ingots and 4 copper cathodes" : "",
-      metal:
-        "Carried: 10 iron ingots and 4 copper cathodes. In crates here: 30 iron ingots and 12 copper cathodes.",
+      metal: "In crates: 30 iron, 12 copper. Carried: 10 iron, 4 copper",
       planned,
       plan: String(planned),
       canBuild: planned,

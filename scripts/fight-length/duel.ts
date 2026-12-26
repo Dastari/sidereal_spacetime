@@ -92,7 +92,7 @@ export function duel(
         prefabById("rj.l.maw-plan")!.mounts.find((m) =>
           m.component.startsWith("shield-generator."),
         )!,
-        { component: "shield-generator.lg" },
+        { component: "shield-generator.lg", at: [4, 5] },
       );
   }
   forgetShips();
@@ -268,6 +268,9 @@ export function duel(
   );
   const at: Record<string, number> = {},
     refused: Record<string, number> = {};
+  /** What a computer captain fired, by mount. */
+  const fired: Record<string, number> = {},
+    ready: Record<string, bigint> = {};
   let shots = 0,
     n = 0,
     t = 0,
@@ -450,6 +453,13 @@ export function duel(
     }
     storm(tick);
     w.stepWorldTicks(1);
+    if (!SHIP[from])
+      for (const { key, nextFireMicros } of db.shipWeaponCycle.iter())
+        if (key.startsWith(a.shipId) && ready[key] !== nextFireMicros) {
+          const mount = key.slice(a.shipId.length + 1);
+          ready[key] = nextFireMicros;
+          fired[mount] = (fired[mount] ?? 0) + 1;
+        }
     t = began < 0 ? 0 : (tick + 1 - began) / 20;
     const hp = (id: string) =>
       db.shipComponentDamage.id.find(`${b.shipId}|${id}`)?.hp;
@@ -471,12 +481,14 @@ export function duel(
       isHelmBroken(db, b.shipId) ||
         (cores.length > 0 && cores.every((id) => hp(id) === 0)),
     );
+    const armament = readShipArmament({ db }, b.shipId);
+    // A pirate that was beaten or got away is taken out of the world.
+    mark("gone", !armament);
+    if (!armament) break;
     mark(
       "guns",
       bound.doc.mounts
-        .filter(
-          (m) => readShipArmament({ db }, b.shipId)!.installed(m.id)?.weapon,
-        )
+        .filter((m) => armament.installed(m.id)?.weapon)
         .every((m) => hp("mount:" + m.id) === 0),
     );
     if (b.characterId) mark("dead", isDead({ db } as any, b.characterId));
@@ -489,6 +501,7 @@ export function duel(
   }
   return {
     ...{ from: fromShip, to: toShip, aim, shield0, shots, ...at, refused },
+    ...(!SHIP[from] && { fired }),
     ...(rules.storm && { storm: rules.storm }),
   };
 }
