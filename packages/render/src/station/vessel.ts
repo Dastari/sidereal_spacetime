@@ -567,6 +567,7 @@ export function createStationVessel(
         deck: state.overview ? undefined : deckOf(state),
         camera,
         feeds: state.stationScreens?.feeds,
+        inUse: state.pageScreens?.used,
         people: state.screenPeople,
         nowMs: live ? ways.nowMs() : (options.localMs ?? Date.now)(),
         dt: Number.isFinite(dt) ? Math.min(dt, 0.1) : 0,

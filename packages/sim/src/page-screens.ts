@@ -157,11 +157,30 @@ function wallPanels(station: CompiledStation): PageScreenPlace[] {
       ];
     });
 }
+/** Panels with camera pictures: their page lies over the picture (#1761). */
+const cameraPanels = (station: CompiledStation): PageScreenPlace[] =>
+  stationScreens(station.plan.id).flatMap((screen) => {
+    const { id, page, deck, room, at, facingDeg, leanDeg } = screen,
+      { widthM, heightM, theme } = screen;
+    return page
+      ? [
+          {
+            ...{ id, page, about: "", deck, room, at, facingDeg, leanDeg },
+            ...{ widthM, heightM, theme, mount: "panel" },
+            reachM: PANEL_REACH_M,
+          },
+        ]
+      : [];
+  });
 const byStation = new WeakMap<CompiledStation, readonly PageScreenPlace[]>();
 export function stationPageScreens(station: CompiledStation) {
   let places = byStation.get(station);
   if (!places) {
-    places = [...shopScreens(station), ...wallPanels(station)];
+    places = [
+      ...shopScreens(station),
+      ...wallPanels(station),
+      ...cameraPanels(station),
+    ];
     byStation.set(station, places);
   }
   return places;

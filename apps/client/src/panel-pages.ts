@@ -1,7 +1,10 @@
 /** Pages of the panels on the walls that no window has (#1775): the map with the way
- * to a place, and the berths. They show what everybody may know of the station. */
+ * to a place, the berths, and the pictures of cameras. The first two show what
+ * everybody may know of the station. */
 import {
+  type CamerasNow,
   createBerthsSource,
+  createCamerasSource,
   createMapSource,
   type ScreenSource,
 } from "@sidereal/canvas-ui/screens";
@@ -17,6 +20,9 @@ export function createPanelPages(host: {
   station(): CompiledStation | undefined;
   places(): readonly PageScreenPlace[];
   berths(): readonly BerthNow[] | undefined;
+  /** What a camera panel offers. Undefined: the server tells this player nothing. */
+  cameras(screenId: string): CamerasNow | undefined;
+  choose(screenId: string, cameraId: string): void;
   /** Light the way to a room for this player, or put it out. */
   guide(room: string | undefined): void;
   change(): void;
@@ -40,6 +46,17 @@ export function createPanelPages(host: {
         }));
       });
     }
+    if (page === "cameras")
+      return createCamerasSource(
+        () => host.cameras(id),
+        {
+          choose: (cameraId) => host.choose(id, cameraId),
+          // Those of a station are wired by its plan.
+          wirable: () => [],
+          wire() {},
+        },
+        { change: () => host.change() },
+      );
     const place = host.places().find((it) => it.id === id),
       room = place && station.rooms.get(place.room),
       wing = plan.wings.find((it) => it.id === room?.wing);

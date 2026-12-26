@@ -272,7 +272,8 @@ function thingsOf(station: CompiledStation) {
     }
   for (const screen of stationScreens(plan.id)) {
     // Only those where somebody can choose, not the ones that turn by themselves.
-    if (!screen.slots.some(canChoose)) continue;
+    // Those with a page of the interface have the choice on it.
+    if (screen.page || !screen.slots.some(canChoose)) continue;
     for (const { id, row } of stationPieceRows(station.furnish, screen.room)) {
       const [x, y] = wingToStation(
         wingOf(station.rooms.get(screen.room)!.wing),

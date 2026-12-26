@@ -35,14 +35,16 @@ const STATES: ReadonlySet<string> = new Set([
   "no-access",
 ] satisfies ScreenFeedRow["state"][]);
 
-export function stationScreensView(db: Views) {
-  const feeds = [...db.ownScreenFeeds.iter()].map((row) => ({
+export const screenFeedsOf = (db: Pick<Views, "ownScreenFeeds">) =>
+  [...db.ownScreenFeeds.iter()].map((row) => ({
     ...row,
     // A word this client does not know yet is no picture.
     state: (STATES.has(row.state)
       ? row.state
       : "no-signal") as ScreenFeedRow["state"],
   }));
+export function stationScreensView(db: Views) {
+  const feeds = screenFeedsOf(db);
   if (!feeds.length) return { stationScreens: { feeds }, screenPeople: [] };
   const looks = [...db.visibleScreenLooks.iter()],
     shipId = looks[0]?.shipId ?? "",

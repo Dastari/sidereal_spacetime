@@ -452,7 +452,12 @@ import {
   stationWatchView,
   watchNotice,
 } from "./station-arena";
-import { shipScreensView, stationScreensView } from "./station-screens";
+import {
+  screenFeedsOf,
+  shipScreensView,
+  stationPanelCameras,
+  stationScreensView,
+} from "./station-screens";
 import { openBuildLineService } from "./build-line";
 import {
   lineStores,
@@ -2522,12 +2527,28 @@ export default function App({
             c.db.visibleShipDescriptions.shipId.find(shipId)?.displayName,
         )
       : undefined;
-  const panelFacts = useRef({ stationNow, berthsHere });
-  panelFacts.current = { stationNow, berthsHere };
+  const chooseCamera = (screenId: string, cameraId: string) =>
+      void perform(() =>
+        connection.current!.reducers.switchScreenCamera({
+          // A panel with a page has one picture.
+          ...{ screenId, slot: 0, cameraId },
+        }),
+      ),
+    panelFacts = useRef({ stationNow, berthsHere, chooseCamera });
+  panelFacts.current = { stationNow, berthsHere, chooseCamera };
   panelPages.current ??= createPanelPages({
     station: () => panelFacts.current.stationNow,
     berths: () => panelFacts.current.berthsHere,
     places: () => screenPlaces.current,
+    cameras(screenId) {
+      const { stationNow } = panelFacts.current,
+        db = connection.current?.db;
+      return stationNow && db
+        ? stationPanelCameras(stationNow, screenFeedsOf(db), screenId)
+        : undefined;
+    },
+    choose: (screenId, cameraId) =>
+      panelFacts.current.chooseCamera(screenId, cameraId),
     guide(room) {
       const spot = stationSpot.current;
       setStationWayLit(room && spot ? stationWayTo(spot, room) : undefined);
