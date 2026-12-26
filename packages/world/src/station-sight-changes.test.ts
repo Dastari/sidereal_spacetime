@@ -2,7 +2,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { berthFrame } from "@sidereal/sim/station-docking";
 import { hatchRoomId, stationHatches } from "@sidereal/sim/station-airlock";
-import { wingToStation } from "@sidereal/sim/station-structure";
+import {
+  registerPublishedStationPlan,
+  stationStructure,
+  wingToStation,
+} from "@sidereal/sim/station-structure";
 import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
 import { saveCharacter } from "./character-place";
 import { putRows, takeRows } from "./developer-rows";
@@ -344,22 +348,17 @@ test("machines and gates stop feet, not eyes", () => {
   ]);
 });
 
-test("rows of an older plan are nobody's answer, and are renewed", () => {
-  const { alice, bob, run, sight } = pair();
-  const ids = [alice.id, bob.id],
-    right = ids.map((id) => sight(id));
-  // [plan, revision, lift]
-  for (const { stamp } of right) expect(JSON.parse(stamp)[1]).toBe(3);
-  run(({ db }) => {
-    for (const row of right)
-      db.stationSight.characterId.update({
-        ...row,
-        stamp: row.stamp.replace(",3,", ",2,"),
-        roomsJson: "[]",
-      });
-    renewStationSights(db, stationId);
-  });
-  expect(ids.map((id) => sight(id))).toEqual(right);
+test("another revision of the plan makes the old rows nobody's answer and renews them", () => {
+  const { alice, bob, run, harness } = pair();
+  const { plan } = stationStructure("keystone", 3)!;
+  registerPublishedStationPlan({ ...plan, revision: 4 }, 3);
+  const host = harness.db.stationPlanHost.stationId.find(stationId)!;
+  const revision = (planRevision: number) =>
+    run((ctx) => {
+      ctx.db.stationPlanHost.stationId.update({ ...host, planRevision });
+      renewStationSights(ctx.db, stationId);
+    });
+  expect(revision(4)).toEqual(expect.arrayContaining([alice.id, bob.id]));
 });
 
 const views = [
