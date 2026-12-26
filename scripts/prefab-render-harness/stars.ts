@@ -150,6 +150,8 @@ async function portrait(appearance: string) {
   return to.toDataURL("image/webp", 0.86);
 }
 let age = 0;
+/** The next picture of the last look, `dt` seconds later, with the eye moved there. */
+let next: (dt: number, eye?: [number, number, number]) => Promise<void>;
 const frame = () => new Promise(requestAnimationFrame);
 const still = { vx: 0, vy: 0, heading: 0, omega: 0 };
 const stars = {
@@ -157,6 +159,7 @@ const stars = {
   portrait,
   kinds: STAR_KINDS.map(({ id }) => id),
   broken,
+  next: (dt: number, eye?: [number, number, number]) => next(dt, eye),
   async look(l: Look) {
     const [x, y] = l.at ?? [0, 0],
       height = l.height ?? -324,
@@ -202,6 +205,11 @@ const stars = {
       scene.render();
       engine.endFrame();
       await frame();
+    };
+    next = async (dt, eye) => {
+      if (eye) [camera.alpha, camera.beta, camera.radius] = eye;
+      age += dt;
+      await draw(dt);
     };
     for (let i = 0; i < 900; i++) {
       await draw(0);

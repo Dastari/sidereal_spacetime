@@ -93,11 +93,13 @@ export const STAR_KINDS: readonly StarKind[] = [
     "Red giant",
     "sun",
     [3500, 11, 12, 4, 130],
-    [0.26, 1.7, 0.75, 0.6, 0.6, 1, 0.4],
+    [0.42, 1.7, 0.75, 0.6, 0.6, 1, 0.4],
   ),
 ];
 /** The first sun of the game. It is a yellow star like the others now. */
 export const FIRST_STAR = "yellow-main-sequence-r013";
+/** A star is heard from here on, louder the nearer. */
+export const STAR_HEARD_M = 12_000;
 export const STAR_LIMITS = {
   temperatureK: { min: 2000, max: 1_000_000 },
   ageGyr: { min: 0, max: 14 },

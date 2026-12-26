@@ -262,6 +262,48 @@
       "seed": 3901,
       "sha256": "436beb1a3e82747769d71ed279c15f5870d58c5fa184bb43ec8d0c8f6ad5013f",
       "alpha": true
+    },
+    "star-blue-giant-r001": {
+      "url": "/map-snapshots/star-blue-giant-r001-alpha-v1.webp",
+      "source": "scripts/prefab-render-harness/stars.ts",
+      "seed": 3901,
+      "sha256": "9a2c0b3fd434a37228db17b7f1a70cda3450260f109ca3804df75b00c85f8023",
+      "alpha": true
+    },
+    "star-orange-r001": {
+      "url": "/map-snapshots/star-orange-r001-alpha-v1.webp",
+      "source": "scripts/prefab-render-harness/stars.ts",
+      "seed": 3901,
+      "sha256": "403edbd0d64a914d67d869dd776913c80b43491251d830f7342900419bd1b546",
+      "alpha": true
+    },
+    "star-red-dwarf-r001": {
+      "url": "/map-snapshots/star-red-dwarf-r001-alpha-v1.webp",
+      "source": "scripts/prefab-render-harness/stars.ts",
+      "seed": 3901,
+      "sha256": "576ce8a995f8858efd95708c4c33d589c3b4a67b69335e0217a5cf9fb31aedd6",
+      "alpha": true
+    },
+    "star-red-giant-r001": {
+      "url": "/map-snapshots/star-red-giant-r001-alpha-v1.webp",
+      "source": "scripts/prefab-render-harness/stars.ts",
+      "seed": 3901,
+      "sha256": "e2a0c7d7743f66b1b26f0b74141d982faa8a51f987b4f96484879bc4c6f2baf2",
+      "alpha": true
+    },
+    "star-white-r001": {
+      "url": "/map-snapshots/star-white-r001-alpha-v1.webp",
+      "source": "scripts/prefab-render-harness/stars.ts",
+      "seed": 3901,
+      "sha256": "746773d4672152f82a578e118fac5ea922e04b7c3a5d3f96ad5cdc9148440800",
+      "alpha": true
+    },
+    "star-yellow-r001": {
+      "url": "/map-snapshots/star-yellow-r001-alpha-v1.webp",
+      "source": "scripts/prefab-render-harness/stars.ts",
+      "seed": 3901,
+      "sha256": "a0ec9356ea5ea2d71beb9762e475c98d8c7a2583effae80db759b550c296406f",
+      "alpha": true
     }
   }
 }

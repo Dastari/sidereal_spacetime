@@ -13,6 +13,7 @@ import {
 import { createGlassShaders } from "../transmission-lifecycle";
 import type { StarSky } from "./stellar-parts";
 import { orientStellarLight } from "./stellar-runtime";
+import { starHeard, type StarHeard } from "./stellar-sound";
 import { createNativeIceLODRuntime } from "./native-ice-lod-runtime";
 import { createNativeVolcanicLODRuntime } from "./native-volcanic-lod-runtime";
 import { createPlanetWorkerClient } from "./planet-worker-client";
@@ -323,7 +324,8 @@ export function createSpaceEnvironment(
       });
   }
   const rotationClock = createPlanetRotationClock();
-  let rotationPaused = false;
+  let rotationPaused = false,
+    heard: StarHeard | undefined;
   const visibilityRotation = () =>
     rotationClock.step(performance.now(), rotationPaused || document.hidden);
   if (typeof document !== "undefined")
@@ -765,6 +767,8 @@ export function createSpaceEnvironment(
         () => undefined,
       );
     },
+    /** The star of the last picture, for its sound. */
+    starHeard: () => heard,
     planetBuildSnapshot() {
       return {
         ...planetWorker.snapshot(),
@@ -915,6 +919,7 @@ export function createSpaceEnvironment(
           );
         if (seen > size) [star, size] = [body, seen];
       }
+      heard = star && starHeard(star, options);
       if (star && primaryLight) {
         tempStarPos.set(star.x - options.x, star.height, -(star.y - options.y));
         orientStellarLight(
