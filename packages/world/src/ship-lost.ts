@@ -19,6 +19,7 @@ import {
 import { takeRoundsOff } from "./crew-ship-rounds";
 import type { LifecycleCause } from "./lifecycle";
 import { payShipDestroyed } from "./progression";
+import { PIRATE_BASES } from "./pirate-bases";
 import { layCargo } from "./salvage";
 import { shedPart } from "./scrap";
 import { shipPrefabBinding } from "./ship-logic";
@@ -103,7 +104,8 @@ export function settleShipLoss(
       binding.doc.sizeClass,
     );
   // Players' ships leave their own cargo; a pirate carries guns and armour too, a gun platform nothing.
-  const pirate = !!ctx.db.pirateShip?.shipId.find(shipId),
+  const pirate = ctx.db.pirateShip?.shipId.find(shipId),
+    gear = PIRATE_BASES.find(({ id }) => id === pirate?.baseId)?.gear,
     whole = pirate ? wholePart(ctx, shipId, binding.doc.mounts) : undefined,
     at = pirate && shipMotionOf(ctx.db, shipId);
   // Its rounds fill crates of their own, so that they leave room for the rest.
@@ -126,9 +128,9 @@ export function settleShipLoss(
     shipId,
     cause,
     pirate
-      ? JSON.stringify(warshipLootTable(lootSeed(ctx.db, shipId)))
+      ? JSON.stringify(warshipLootTable(lootSeed(ctx.db, shipId), gear))
       : undefined,
-    pirate ? WARSHIP_LOOT_LEVEL : undefined,
+    pirate ? (gear?.level ?? WARSHIP_LOOT_LEVEL) : undefined,
     whole ? [whole.itemId] : [],
   );
   // Nobody mends it, so what still hangs on it comes down as scrap.
