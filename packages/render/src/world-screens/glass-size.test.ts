@@ -1,7 +1,7 @@
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { prefabById } from "@sidereal/content/prefabs";
-import { COMMAND_POST } from "@sidereal/content/ship-prefab";
+import { fixtureSize } from "@sidereal/content/ship-prefab";
 import { SCREEN_GLASS } from "@sidereal/content/station-screen-glass";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { shipScreens } from "@sidereal/sim/ship-cameras";
@@ -51,30 +51,43 @@ test("a page covers the whole visible glass of a wall screen, not only its shape
   engine.dispose();
 });
 
-test("the pictures on a ship's desk stand before what is painted there", async () => {
+test("the pictures on a ship's desks stand before what is painted there", async () => {
   const engine = new NullEngine(),
     scene = new Scene(engine),
-    { sha256 } = cabin.pieces.find(({ id }) => id === `prop.${COMMAND_POST}`)!,
-    file = await fleetAsset(fleetUrl(sha256)).arrayBuffer(),
-    desk = await loadVerifiedGlbGeometry(
-      scene,
-      "desk",
-      new Uint8Array(file),
-      sha256,
-    ),
-    points = desk.primitives
-      .filter(({ material }) => material.startsWith("emit"))
-      .flatMap(({ positions }) =>
-        Array.from({ length: positions.length / 3 }, (_, i) =>
-          positions.slice(i * 3, i * 3 + 3),
-        ),
-      ),
     ship = prefabById("fed.m.heron-plan")!,
-    post = ship.fixtures!.find(({ design }) => design === COMMAND_POST)!,
-    // The desk is three metres wide and one deep.
-    [x, y] = prefabToShipMetres(ship)([post.at[0] + 0.5, post.at[1] + 1.5]);
-  for (const screen of shipScreens(ship)) {
-    const [turn, lean] = [screen.facingDeg, screen.leanDeg].map(
+    screens = shipScreens(ship);
+  expect(screens.map(({ id }) => id).sort()).toEqual(
+    ["front/main", "front/port", "front/starboard", "s/side"].map(
+      (id) => `post-${id}`,
+    ),
+  );
+  for (const screen of screens) {
+    const desk = ship.fixtures!.find(
+        ({ id }) => id === screen.id.split("/")[0],
+      )!,
+      { sha256 } = cabin.pieces.find(({ id }) => id === `prop.${desk.design}`)!,
+      file = await fleetAsset(fleetUrl(sha256)).arrayBuffer(),
+      { primitives } = await loadVerifiedGlbGeometry(
+        scene,
+        desk.design,
+        new Uint8Array(file),
+        sha256,
+      ),
+      points = primitives
+        .filter(({ material }) => material.startsWith("emit"))
+        .flatMap(({ positions }) =>
+          Array.from({ length: positions.length / 3 }, (_, i) =>
+            positions.slice(i * 3, i * 3 + 3),
+          ),
+        ),
+      [w, d] = fixtureSize(desk),
+      [x, y] = prefabToShipMetres(ship)([
+        desk.at[0] + w / 2,
+        desk.at[1] + d / 2,
+      ]),
+      // The front desk looks to the stern, the other one to port.
+      look = desk.facing === "aft" ? 0 : Math.PI / 2,
+      [turn, lean] = [screen.facingDeg, screen.leanDeg].map(
         (deg) => (deg * Math.PI) / 180,
       ) as [number, number],
       out = [
@@ -83,11 +96,11 @@ test("the pictures on a ship's desk stand before what is painted there", async (
         Math.sin(lean),
       ] as const,
       before = points.flatMap(([right, up, away]) => {
-        const [dx, dy, dz] = [
-            x + right! - screen.at[0],
-            y + away! - screen.at[1],
-            up! - screen.at[2],
-          ],
+        const dx =
+            x + Math.cos(look) * right! + Math.sin(look) * away! - screen.at[0],
+          dy =
+            y - Math.sin(look) * right! + Math.cos(look) * away! - screen.at[1],
+          dz = up! - screen.at[2],
           side = dx * Math.cos(turn) - dy * Math.sin(turn);
         return Math.abs(side) < screen.widthM / 2 &&
           Math.abs(dz) < screen.heightM / 2
