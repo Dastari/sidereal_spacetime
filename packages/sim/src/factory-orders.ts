@@ -215,10 +215,11 @@ function planFor(
   const beltedOut = net.sources.some(
     (source, i) => source.owner === owner && sinksFrom(net, i).length > 0,
   );
-  // People take a liquid out of a machine of any size.
+  // People collect liquids and finished equipment at every size. A connected
+  // output belt still cannot carry these, and only small machines accept hand feeds.
   if (
-    !(isItem(product.id) || (byHand && ofHands(product.id))) ||
-    (transportFor(product) !== "belt" && beltedOut)
+    !(isItem(product.id) || ofHands(product.id)) ||
+    ((ofHands(product.id) || transportFor(product) !== "belt") && beltedOut)
   )
     return "A belt cannot take that away";
   const parts: string[] = [];
