@@ -64,3 +64,42 @@ it("fades a rock that comes or goes, not one that mining takes over or that brea
   expect(fades.share(near.node)).toBeLessThan(1);
   expect(rocks.share("b", near.node)).toBeCloseTo(1);
 });
+
+it("hands a rock to mining and back mid-fade, retaining its shadow and only the winning mesh", () => {
+  const scene = new Scene(new NullEngine()),
+    fades = createAppearFades(scene),
+    rocks = createRockFades(scene);
+  const sight = () => rocks.begin([{ id: "a" }], { x: 0, y: 0 });
+  const model = () => ({
+    node: new TransformNode("rock", scene),
+    x: 1,
+    y: 2,
+    radius: 3,
+  });
+  const whole = model(),
+    cut = model(),
+    gone = vi.fn();
+  fades.settle();
+  for (let ms = 0; ms <= 1100; ms += 100) fades.step(ms);
+  sight();
+  rocks.cut("a", cut);
+  sight();
+  rocks.leave("a", whole, gone);
+  fades.step(1200);
+  fades.step(1300);
+  const partial = fades.share(cut.node);
+  expect(partial).toBeGreaterThan(0);
+  expect(partial).toBeLessThan(1);
+  expect(rocks.share("a", cut.node)).toBeCloseTo(1);
+  const release = vi.fn(() => rocks.forgetCut("a", cut.node));
+  rocks.retireCut("a", true, release);
+  sight();
+  expect(rocks.back("a")).toBe(whole);
+  fades.step(1400);
+  expect(fades.share(cut.node)).toBeLessThan(partial);
+  expect(rocks.share("a", whole.node)).toBeCloseTo(1);
+  for (let ms = 1500; ms < 2100; ms += 100) fades.step(ms);
+  expect(release).toHaveBeenCalledTimes(1);
+  expect(gone).not.toHaveBeenCalled();
+  scene.dispose();
+});
