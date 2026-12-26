@@ -3643,6 +3643,14 @@ async function buildWorld(
     prefabView?.updatePanels(state.shipLogic?.panels, Date.now());
     camera.getViewMatrix(true);
     docksNow = state.practice ? undefined : options.sharedWorld?.docks?.();
+    const order = docksNow?.cargoPlan;
+    shipCargo?.destinations(
+      order?.shipId,
+      order?.load && state.interior && vesselPresented
+        ? order.targets
+        : undefined,
+      roomShown,
+    );
     const pad = landingPadSeen(docksNow);
     padLiftM = pad?.liftM ?? 0;
     if (docksNow) stationExteriors.setHangar(docksNow.stationId, pad?.hangar);

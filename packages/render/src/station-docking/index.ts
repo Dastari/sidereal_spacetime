@@ -124,6 +124,11 @@ export interface StationDockingState {
   ships: readonly DockedShipState[];
   /** Hatches that people use as airlocks now. */
   hatches?: readonly HatchNow[];
+  cargoPlan?: {
+    shipId: string;
+    load: boolean;
+    targets: readonly import("@sidereal/sim/station-cargo").DockTarget[];
+  };
   /** Crates in the cargo bays, and the server's clock (s). */
   cargo?: { rows: readonly StationCargoRow[]; serverSeconds: number };
   /** The viewer walks on the station or in a ship: roofs and roof signs are away. */
@@ -841,6 +846,11 @@ function createStation(
           sight === "all" ||
             !!state.floorSeen?.("cargo") ||
             !!state.cargo?.rows.some((row) => row.craneSpeed),
+          state.cargoPlan &&
+            !state.cargoPlan.load &&
+            (sight === "all" || state.floorSeen?.("cargo"))
+            ? state.cargoPlan.targets
+            : undefined,
         )
       )
         changed = true;
