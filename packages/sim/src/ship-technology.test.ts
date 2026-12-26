@@ -4,6 +4,8 @@ import { SHIP_TECHNOLOGY_CATALOG_REVISION } from "@sidereal/content/ship-compone
 import { prefabComponentCatalogAt } from "@sidereal/content/ship-prefab-catalog";
 import { technologyPartId } from "@sidereal/content/technology";
 import { catalogAfterBuild } from "./prefab-catalog";
+import { buildOrderMaterials } from "./ship-build-queue";
+import { shipOrder } from "./ship-order";
 import { compilePrefabShipSystems } from "./prefab-ship-systems";
 import { powerDevices } from "./ship-power";
 
@@ -39,4 +41,13 @@ it("keeps a ship on its own list of parts until a better one goes in", () => {
   const pin = "ship-components-v1@4";
   expect(catalogAfterBuild(pin, wren).revision).toBe(pin);
   expect(catalogAfterBuild(pin, withReactor(3)).revision).not.toBe(pin);
+});
+
+it("asks for the finished part: drones make no better technology out of plain metal", () => {
+  const { required } = buildOrderMaterials(
+    shipOrder(wren, withReactor(3), catalog),
+    catalog,
+    () => 0,
+  );
+  expect(required).toEqual({ "part.reactor.t3.md": 1 });
 });

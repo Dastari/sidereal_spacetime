@@ -85,16 +85,16 @@ export const shipPartItemId = (componentId: string) => `part.${componentId}`;
 const parts = playerShipComponents().filter(isItem);
 const byItem = new Map(parts.map((c) => [shipPartItemId(c.id), c]));
 export const shipPart = (definitionId: string) => byItem.get(definitionId);
-/** Made by players and never on a shelf: all large parts but the smaller jump drive and its tank, and
- * everything above technology 2. */
-export const isMadeOnly = (definitionId: string) => {
+/** All large parts but the smaller jump drive and its tank. */
+export const isLargePart = (definitionId: string) => {
   const part = shipPart(definitionId);
   return (
-    !!part &&
-    ((isLarge(part) && !(isJumpPart(part.id) && part.sizeClass === "LG")) ||
-      technologyOf(part.id) > 2)
+    !!part && isLarge(part) && !(isJumpPart(part.id) && part.sizeClass === "LG")
   );
 };
+/** Made by players and never on a shelf: the large ones, and every better technology. */
+export const isMadeOnly = (definitionId: string) =>
+  isLargePart(definitionId) || technologyOf(definitionId) > 1;
 export const isShipFitting = (componentId: string) =>
   plainPartId(componentId) in FITTINGS;
 

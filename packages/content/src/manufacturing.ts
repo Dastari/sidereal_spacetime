@@ -13,7 +13,7 @@ import {
 } from "./factory";
 import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
 import { playerShipComponents } from "./ship-components-source";
-import { technologyBill, technologyOf } from "./technology";
+import { plainPartId, technologyBill, technologyOf } from "./technology";
 import { shipPart } from "./ship-part-items";
 import { FED_SENTINEL, PREFAB_SHIPS, SMALL_CRAFT } from "./prefabs/index";
 import { machineBuildPrice } from "./build-prices";
@@ -560,7 +560,7 @@ export function manufacturingCatalog() {
           ? jumpPartModel(c.id)!.replace("/assets/", "assets/runtime/")
           : isShipLamp(c.id)
             ? wholeLampModel(c.id).replace("/assets/", "assets/runtime/")
-            : model(c.id)),
+            : model(plainPartId(c.id))),
       c.massKg,
       c.name,
       shipPartPrice(c),
