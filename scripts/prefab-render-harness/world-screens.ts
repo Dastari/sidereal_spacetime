@@ -21,6 +21,8 @@ const realWait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 interface Look {
   at: [number, number];
+  /** Where the player stands, if it is not the point looked at. */
+  stand?: [number, number];
   deck?: number;
   /** 1 is the view a station opens with. */
   zoom?: number;
@@ -193,8 +195,8 @@ async function main() {
         heading: 0,
         x: 0,
         y: 0,
-        localX: l.at[0],
-        localY: l.at[1],
+        localX: (l.stand ?? l.at)[0],
+        localY: (l.stand ?? l.at)[1],
         interior: true,
         inspect: false,
         grid: false,
