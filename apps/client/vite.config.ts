@@ -136,8 +136,19 @@ export default defineConfig({
               priority: 5,
             },
             {
-              name: "babylon-wgsl",
+              debugName: "babylon-wgsl",
               test: /\/@babylonjs\/core\/ShadersWGSL\//,
+              // The tone-map guard and Babylon's EffectRenderer import these
+              // even on WebGL. Let them follow their importers so the rest of
+              // the WGSL shaders load with the WebGPU backend.
+              name(id) {
+                if (
+                  id.endsWith("/ShadersInclude/imageProcessingFunctions.js") ||
+                  id.endsWith("/postprocess.vertex.js")
+                )
+                  return null;
+                return "babylon-wgsl";
+              },
               priority: 20,
             },
             {
