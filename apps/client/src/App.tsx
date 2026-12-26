@@ -402,11 +402,20 @@ import { stationTips } from "./station-tips";
 import {
   createPageScreens,
   type PageOptions,
+  pageScreenDetails,
+  pageScreenThing,
   pageScreenTip,
+  readPageThing,
   readScreenPanel,
+  type ScreenStand,
 } from "./page-screens";
 import type { ScreenSource } from "@sidereal/canvas-ui/screens";
-import { shipPageScreens } from "@sidereal/sim/page-screens";
+import {
+  type PageScreenPlace,
+  shipPageScreens,
+  stationPageScreens,
+} from "@sidereal/sim/page-screens";
+import { usableFromHere } from "@sidereal/content/screen-fit";
 import { cargoCard, hasGridStorage } from "./grid-storage";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
@@ -678,13 +687,21 @@ export default function App({
   const pageScreens = useMemo(
     () =>
       createPageScreens({
-        view: () => view.current,
+        view: () => view.current ?? undefined,
         leave: closeServicePanel,
         goods: (shopId) => goodsOnShow(connection.current ?? undefined, shopId),
         reducedMotion: () => sceneState.current.reducedMotion ?? false,
       }),
     [closeServicePanel],
   );
+  /** Screens whose page is there without going close: the one in the window about it,
+   * or else a large one near the player. */
+  const [screenHere, setScreenHere] = useState(""),
+    /** The screens on this deck, and in which of the two ways the one above is used. */
+    screenPlaces = useRef<readonly PageScreenPlace[]>([]),
+    screenStand = useRef<ScreenStand>("window"),
+    screenDisplay = useRef(false);
+  const shownPanel = openPanel || screenHere;
   const openDeveloper = useRef<() => unknown>(() => {});
   const openBuilder = useRef<() => unknown>(() => {});
   /** A ship stands on the bench of the ship builder: nothing of the world around it is drawn. */
@@ -1132,8 +1149,8 @@ export default function App({
   useEffect(() => {
     if (!c) return;
     // The page of a screen is a window of the player's on a glass in the world.
-    const onScreen = readScreenPanel(openPanel),
-      servicePanel = onScreen?.panel ?? openPanel;
+    const onScreen = readScreenPanel(shownPanel),
+      servicePanel = onScreen?.panel ?? shownPanel;
     const invalidate = () => {
       gui.current?.invalidate();
       if (onScreen) pageScreens.changed();
@@ -1340,39 +1357,32 @@ export default function App({
             change: invalidate,
           })
         : undefined;
-    const from = standsAt.current;
-    // Whoever walks away leaves the screen.
-    const watch =
-      source &&
-      setInterval(() => {
-        const at = standsAt.current;
-        if (!from || !at || Math.hypot(at.x - from.x, at.y - from.y) > 0.4)
-          closeServicePanel();
-      }, 100);
-    serviceDisplay.current = source && {
-      ...pageScreens.open(onScreen!.id, source),
-    };
-    serviceDisplay.current ??= {
-      ...service.display,
-      allowWalking:
-        [
-          "eva-suit",
-          "eva-links",
-          "ship-systems",
-          "component-control",
-          "atmosphere",
-          "inventory-operations",
-          "cargo",
-          "build-line",
-          "drones",
-          "machine",
-          "contraband",
-          "research",
-          "law",
-          "wallet",
-          "quests",
-        ].includes(servicePanel) || !!shopOfPanel(servicePanel),
-    };
+    screenDisplay.current = !!source;
+    if (source) pageScreens.open(onScreen!.id, source);
+    // Where a page is used is decided below, without making it again.
+    serviceDisplay.current = source
+      ? undefined
+      : {
+          ...service.display,
+          allowWalking:
+            [
+              "eva-suit",
+              "eva-links",
+              "ship-systems",
+              "component-control",
+              "atmosphere",
+              "inventory-operations",
+              "cargo",
+              "build-line",
+              "drones",
+              "machine",
+              "contraband",
+              "research",
+              "law",
+              "wallet",
+              "quests",
+            ].includes(servicePanel) || !!shopOfPanel(servicePanel),
+        };
     invalidate();
     // Shelves, offers and orders are not part of the HUD state, whose changes redraw it.
     const unlisten = shopOfPanel(servicePanel)
@@ -1380,7 +1390,6 @@ export default function App({
       : undefined;
     return () => {
       unlisten?.();
-      clearInterval(watch);
       if (source) pageScreens.close();
       service.dispose();
       serviceDisplay.current = undefined;
@@ -1388,7 +1397,37 @@ export default function App({
     };
   }, [
     c,
-    servicePanel,
+    shownPanel,
+    closeServicePanel,
+    accountName,
+    !!auth,
+    onCanvasInvalidate,
+  ]);
+  /** The page that is open now is used close before its glass, or from here. */
+  const usesScreen = !!readScreenPanel(openPanel);
+  useEffect(() => {
+    if (!screenDisplay.current) return;
+    serviceDisplay.current = pageScreens.stand(
+      usesScreen ? "used" : screenStand.current,
+    );
+    onCanvasInvalidate();
+    if (!usesScreen) return;
+    const from = standsAt.current;
+    // Whoever walks away leaves the screen.
+    const watch = setInterval(() => {
+      const at = standsAt.current;
+      if (!from || !at || Math.hypot(at.x - from.x, at.y - from.y) > 0.4)
+        closeServicePanel();
+    }, 100);
+    return () => {
+      clearInterval(watch);
+      serviceDisplay.current = undefined;
+      pageScreens.stand(screenStand.current);
+    };
+  }, [
+    c,
+    shownPanel,
+    usesScreen,
     closeServicePanel,
     accountName,
     !!auth,
@@ -2442,63 +2481,79 @@ export default function App({
       storageOf(id),
       ownsCurrentShip,
     );
+  screenPlaces.current = stationNow
+    ? stationPageScreens(stationNow)
+    : prefabShip && ownsCurrentShip
+      ? shipPageScreens(prefabShip.doc)
+      : [];
+  const inspectedScreen = screenPlaces.current.find(
+    ({ id }) => pageScreenThing(id) === selectedObject,
+  );
   const stationDetails =
-    selectedObject?.startsWith(STATION_THING_PREFIX) && c && actor
-      ? stationSpot.current && stationHere
-        ? stationObjectDetails(selectedObject, {
-            spot: { ...stationSpot.current, station: stationHere },
-            drones: c.db.visibleDrones.iter(),
-            people: [...c.db.currentInteriorCrew.iter()].flatMap((row) => {
-              const look = c.db.visibleCrewPresentation.characterId.find(
-                row.characterId,
-              );
-              return row.shipId === actor.shipId && row.characterId !== actor.id
-                ? [{ ...row, id: row.characterId, seated: !!look?.seated }]
-                : [];
-            }),
-            doors: c.db.visibleStationDoors.iter(),
-            lifts: c.db.visibleStationLifts.iter(),
-            sections: c.db.visibleStationSections.iter(),
-            lines: factoryLines ?? [],
-            brokenCameras: new Set(
-              [...c.db.visibleBrokenCameras.iter()].map((row) => row.cameraId),
-            ),
-            rackSlots: c.db.visibleRackSlots.iter(),
-          })
-        : (shipLineDetails(selectedObject, {
-            lines: factoryLines ?? [],
-            from: { x: actor.localX, y: actor.localY },
-          }) ??
-          (() => {
-            const pose = c.db.visibleShipMotion.shipId.find(actor.shipId);
-            const from = evaBody
-              ? { x: evaBody.x, y: evaBody.y }
-              : pose
-                ? { x: pose.x, y: pose.y }
-                : undefined;
-            if (!from) return undefined;
-            return stationOutsideDetails(selectedObject, {
-              stations: [...c.db.visibleStations.iter()].flatMap((row) => {
-                const m = c.db.visibleShipMotion.shipId.find(row.stationId);
-                return m
-                  ? [
-                      {
-                        stationId: row.stationId,
-                        name: row.name,
-                        factionId: row.factionId,
-                        planId: row.planId,
-                        planRevision: row.planRevision,
-                        x: m.x,
-                        y: m.y,
-                        heading: m.heading,
-                      },
-                    ]
+    inspectedScreen && actor
+      ? pageScreenDetails(inspectedScreen, {
+          x: actor.localX,
+          y: actor.localY,
+        })
+      : selectedObject?.startsWith(STATION_THING_PREFIX) && c && actor
+        ? stationSpot.current && stationHere
+          ? stationObjectDetails(selectedObject, {
+              spot: { ...stationSpot.current, station: stationHere },
+              drones: c.db.visibleDrones.iter(),
+              people: [...c.db.currentInteriorCrew.iter()].flatMap((row) => {
+                const look = c.db.visibleCrewPresentation.characterId.find(
+                  row.characterId,
+                );
+                return row.shipId === actor.shipId &&
+                  row.characterId !== actor.id
+                  ? [{ ...row, id: row.characterId, seated: !!look?.seated }]
                   : [];
               }),
-              from,
-            });
-          })())
-      : undefined;
+              doors: c.db.visibleStationDoors.iter(),
+              lifts: c.db.visibleStationLifts.iter(),
+              sections: c.db.visibleStationSections.iter(),
+              lines: factoryLines ?? [],
+              brokenCameras: new Set(
+                [...c.db.visibleBrokenCameras.iter()].map(
+                  (row) => row.cameraId,
+                ),
+              ),
+              rackSlots: c.db.visibleRackSlots.iter(),
+            })
+          : (shipLineDetails(selectedObject, {
+              lines: factoryLines ?? [],
+              from: { x: actor.localX, y: actor.localY },
+            }) ??
+            (() => {
+              const pose = c.db.visibleShipMotion.shipId.find(actor.shipId);
+              const from = evaBody
+                ? { x: evaBody.x, y: evaBody.y }
+                : pose
+                  ? { x: pose.x, y: pose.y }
+                  : undefined;
+              if (!from) return undefined;
+              return stationOutsideDetails(selectedObject, {
+                stations: [...c.db.visibleStations.iter()].flatMap((row) => {
+                  const m = c.db.visibleShipMotion.shipId.find(row.stationId);
+                  return m
+                    ? [
+                        {
+                          stationId: row.stationId,
+                          name: row.name,
+                          factionId: row.factionId,
+                          planId: row.planId,
+                          planRevision: row.planRevision,
+                          x: m.x,
+                          y: m.y,
+                          heading: m.heading,
+                        },
+                      ]
+                    : [];
+                }),
+                from,
+              });
+            })())
+        : undefined;
   const storageSelection = storageOf(selectedObject);
   const propellantSource =
     ready && c ? suitPropellantSource(c.db, selectedObject) : undefined;
@@ -5005,6 +5060,8 @@ export default function App({
     if (talk.read()) return undefined;
     const waiting = onePressAtATime.shown();
     if (waiting) return waiting;
+    // It would lie over the page that the player points at.
+    if (pageScreens.pointed()) return undefined;
     const { tipsHere, selectedObject } = live.current,
       last = lastTip.current,
       facing = view.current?.playerFacing() ?? 0,
@@ -5057,6 +5114,47 @@ export default function App({
       };
     return asked.current.here;
   };
+  useEffect(() => {
+    if (!c) return;
+    // Which screen can be used from where the player stands.
+    const look = () => {
+      const { selectedObject, combatEnabled } = live.current,
+        renderer = view.current,
+        open = servicePanelOpen.current,
+        here =
+          renderer?.hasPageScreens() &&
+          !entryBlocked.current &&
+          !loadingRef.current &&
+          (!open || !!readScreenPanel(open))
+            ? tipsOnce()
+            : undefined,
+        inspected = readPageThing(
+          selectedObject ? here?.object(selectedObject) : undefined,
+        );
+      const large = here?.near.flatMap((thing) => {
+        const page = readPageThing(thing),
+          place = screenPlaces.current.find(({ id }) => id === page?.id);
+        return page &&
+          place &&
+          !page.far &&
+          !combatEnabled &&
+          usableFromHere(
+            place,
+            renderer!.pageScreenHigh(place.id),
+            pageScreens.state.live?.id === place.id,
+          )
+          ? [page.panel]
+          : [];
+      })[0];
+      const next = (!inspected?.far && inspected?.panel) || large || "";
+      // In both ways at once: on the glass and in the window about it.
+      screenStand.current = next && next === large ? "here" : "window";
+      if (!servicePanelOpen.current) pageScreens.stand(screenStand.current);
+      setScreenHere(next);
+    };
+    const timer = setInterval(look, 200);
+    return () => clearInterval(timer);
+  }, [c]);
   const offersAction = (id: string) => {
     if (!pointerAsks()) return false;
     const here = tipsOnce(),
@@ -6090,7 +6188,20 @@ export default function App({
                   // The page that opens is the list of characters: nothing of this one is left.
                   changeCharacter: () => location.reload(),
                   signOut: () => onSignOutRef.current(),
+                  nearPage: pageScreens.near,
+                  eachFrame: pageScreens.tick,
                   objectDetails: {
+                    page: (ui, id, r) => {
+                      const place = screenPlaces.current.find(
+                        (screen) => pageScreenThing(screen.id) === id,
+                      );
+                      if (!place) return;
+                      const about = readPageThing(tipsOnce()?.object(id));
+                      pageScreens.inspect(ui, r, {
+                        place,
+                        far: about ? about.far : "Go to the screen to use it.",
+                      });
+                    },
                     preview: (id, invalidate) =>
                       view.current?.objectPreview(id, invalidate),
                     live: (id, at, seen) =>

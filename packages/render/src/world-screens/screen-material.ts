@@ -357,23 +357,62 @@ export type ScreenMaterial = ReturnType<typeof createScreenMaterial>;
 
 /** Bends towards who stands before it, metres in the middle of each metre of width. */
 const BEND = 0.06;
+const CURVE_STEPS = 12;
+type GlassShape = { widthM: number; heightM: number; shape: ScreenShape };
+const depthAt = ({ widthM, shape }: GlassShape, u: number) =>
+  shape === "curved" ? (2 * u - 1) ** 2 * widthM * BEND : 0;
+/** Where a line meets the front of a glass, in the frame of the glass: 0..1 from its
+ * top left, and beyond that beside it. The same flat pieces as the mesh. */
+export function glassHit(
+  size: GlassShape,
+  from: { x: number; y: number; z: number },
+  way: { x: number; y: number; z: number },
+  liftM = 0,
+): { u: number; v: number; distance: number } | undefined {
+  const steps = size.shape === "curved" ? CURVE_STEPS : 1;
+  let nearest: { u: number; v: number; distance: number } | undefined;
+  for (let i = 0; i < steps; i++) {
+    const [a, b] = [i / steps, (i + 1) / steps],
+      x = (a - 0.5) * size.widthM,
+      z = depthAt(size, a) + liftM,
+      dx = size.widthM / steps,
+      dz = depthAt(size, b) + liftM - z,
+      // Below zero: from the front.
+      facing = way.z * dx - way.x * dz;
+    if (facing >= -1e-9) continue;
+    const distance = ((z - from.z) * dx - (x - from.x) * dz) / facing,
+      part = (from.x + way.x * distance - x) / dx;
+    if (
+      distance <= 0 ||
+      (i && part < 0) ||
+      (i < steps - 1 && part > 1) ||
+      (nearest?.distance ?? Infinity) <= distance
+    )
+      continue;
+    nearest = {
+      ...{ u: a + part / steps, distance },
+      v: 0.5 - (from.y + way.y * distance) / size.heightM,
+    };
+  }
+  return nearest;
+}
 /** A part of a glass as a mesh, in the frame of the glass: x to the right of who
  * looks at it, y up, z towards them. */
 export function glassPart(
   scene: Scene,
   name: string,
-  size: { widthM: number; heightM: number; shape: ScreenShape },
+  size: GlassShape,
   part: GlassPart = WHOLE,
   liftM = 0,
 ) {
-  const steps = size.shape === "curved" ? 12 : 1,
+  const steps = size.shape === "curved" ? CURVE_STEPS : 1,
     positions: number[] = [],
     uvs: number[] = [],
     indices: number[] = [];
   for (let i = 0; i <= steps; i++) {
     const u = part.x + (part.w * i) / steps,
       x = (u - 0.5) * size.widthM,
-      z = size.shape === "curved" ? (2 * u - 1) ** 2 * size.widthM * BEND : 0;
+      z = depthAt(size, u);
     for (const v of [part.y + part.h, part.y]) {
       positions.push(x, (0.5 - v) * size.heightM, z + liftM);
       uvs.push(i / steps, v === part.y ? 1 : 0);

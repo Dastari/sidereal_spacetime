@@ -29,9 +29,13 @@ export interface Hung {
   facingDeg: number;
   leanDeg?: number;
   viewer?: WorldScreen["viewer"];
+  /** Metres, where it is not one of the sizes. */
+  glass?: [widthM: number, heightM: number];
 }
 export function hang(scene: Scene, floorM: number, screens: readonly Hung[]) {
-  let used: string | undefined;
+  let used: string | undefined,
+    /** Used from where the player stands. */
+    live: string | undefined;
   const hosts = new Map<string, ScreenPageHost>(),
     glass = attachPageScreens(scene, new TransformNode("interface", scene), {
       elevationM: () => floorM,
@@ -51,10 +55,13 @@ export function hang(scene: Scene, floorM: number, screens: readonly Hung[]) {
       SAMPLE_SIZES.find((s) => s.id === h.size)!,
       h.theme,
       h.page,
-      h.id === used ? "own" : (h.viewer ?? "nobody"),
+      h.id === used || h.id === live ? "own" : (h.viewer ?? "nobody"),
     ),
     ...{ id: h.id, at: h.at, facingDeg: h.facingDeg },
     ...{ leanDeg: h.leanDeg ?? 0, mount: h.mount },
+    ...(h.glass && { widthM: h.glass[0], heightM: h.glass[1] }),
+    ...(h.id === live &&
+      h.id !== used && { highPx: glass.high(h.id) * innerHeight }),
   });
   const camera = () => scene.activeCamera as ArcRotateCamera;
   let last = 0;
@@ -73,6 +80,40 @@ export function hang(scene: Scene, floorM: number, screens: readonly Hung[]) {
   return {
     glass,
     use: (id?: string) => (used = id),
+    live: (id?: string) => (live = id),
+    /** The player's pointer, in pixels of the picture: what the page makes of it. */
+    pointer(id: string, kind: "move" | "down" | "up", x: number, y: number) {
+      const at = glass.point(x / innerWidth, y / innerHeight, id),
+        host = hosts.get(id);
+      if (at) host?.input?.({ kind, x: at.x, y: at.y, button: 0 });
+      return { ...at, cursor: host?.cursor() };
+    },
+    /** Where the picture shows a control of the page. */
+    seen(id: string, control: string) {
+      const ui = hosts.get(id)!.ui!,
+        hit = [...ui.hits].reverse().find((h) => h.id === control);
+      if (!hit) return undefined;
+      const X = (hit.rect.x + hit.rect.w / 2) * ui.scale,
+        Y = (hit.rect.y + hit.rect.h / 2) * ui.scale;
+      let best = { x: 0, y: 0, off: Infinity };
+      for (
+        let step = 16, span = Infinity;
+        step >= 1;
+        span = step * 2, step /= 4
+      ) {
+        const { x, y, off } = best,
+          [x0, y0] = off < Infinity ? [x - span, y - span] : [0, 0],
+          [x1, y1] =
+            off < Infinity ? [x + span, y + span] : [innerWidth, innerHeight];
+        for (let py = y0; py <= y1; py += step)
+          for (let px = x0; px <= x1; px += step) {
+            const p = glass.point(px / innerWidth, py / innerHeight, id),
+              away = p ? Math.hypot(p.x - X, p.y - Y) : Infinity;
+            if (away < best.off) best = { x: px, y: py, off: away };
+          }
+      }
+      return best;
+    },
     hits: (id: string) => hosts.get(id)?.ui?.hits.map((h) => h.id),
     /** The pointer goes to a control of the page: its place in pixels. */
     find(id: string, control: string) {

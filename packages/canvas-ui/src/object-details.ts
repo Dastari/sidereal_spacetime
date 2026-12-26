@@ -155,6 +155,8 @@ export interface ObjectDetailsState {
   target?: boolean;
   /** Many things at once have no picture, as an asteroid field. */
   noPicture?: boolean;
+  /** A device with a screen: its page stands where the picture would. Height by width. */
+  page?: { shape: number };
   /** Commands of the thing itself. The window shows the rows of its tooltip, made from these. */
   actions: readonly {
     id: string;
@@ -174,6 +176,8 @@ export interface ObjectDetailsActions {
   /** Shows the thing itself behind this part of the window, in CSS pixels, of which `seen` is
    * not scrolled away. False: it cannot be shown now. */
   live?(placementId: string, at: Rect, seen: Rect): boolean;
+  /** Draws the page of a device with a screen, live and usable. */
+  page?(ui: CanvasUI, placementId: string, r: Rect): void;
   /** Whether it could be shown now. */
   sees?(placementId: string): boolean;
   fireMode?: (placement: string, mode: "rotating" | "salvo") => void;
@@ -235,7 +239,9 @@ const metres = ({
   `${widthM.toFixed(2)} × ${depthM.toFixed(2)} × ${heightM.toFixed(2)} m`;
 /** Head of the window and the space under the last row. */
 const TOP = 52,
-  PAD = 14;
+  PAD = 14,
+  /** With the page of a screen: letters of 16 are then drawn at about their size. */
+  PAGE_W = 460;
 
 /** One nonmodal canvas window. All displayed state and actions come from the caller. */
 /** The window of a target opens under the flight controls. */
@@ -326,6 +332,17 @@ export function createObjectDetailsUI(
     c.restore();
     return true;
   }
+  /** The page is as wide as the window: its letters have to be read. */
+  function drawPage(r: Rect, state: ObjectDetailsState) {
+    const h = Math.min(r.w * state.page!.shape, ui.height * 0.5),
+      w = h / state.page!.shape;
+    if (!measuring)
+      actions.page!(ui, state.placementId, {
+        ...{ x: r.x + (r.w - w) / 2, y: r.y },
+        ...{ w, h },
+      });
+    return h;
+  }
   function drawPicture(r: Rect, state: ObjectDetailsState) {
     if (drawLive(r, state)) return;
     const image =
@@ -401,7 +418,10 @@ export function createObjectDetailsUI(
       state.noPicture
     )
       y += identity({ ...r, y }) + 6;
-    else if (picture === "small") {
+    else if (state.page && actions.page) {
+      y += drawPage(r, state) + 12;
+      y += identity({ ...r, y }) + 6;
+    } else if (picture === "small") {
       // A low window keeps the picture small, beside the words.
       const w = 104,
         h = 72;
@@ -770,7 +790,8 @@ export function createObjectDetailsUI(
       if (room && room.w >= WIDE_ROOM) return drawWide(room, state, busy);
       // Everything that sets the height is known before painting, so the
       // window opens at its size and does not grow while it is read.
-      const width = (room?.w ?? Math.min(340, ui.width - 16)) - PAD * 2;
+      const wide = state.page ? PAGE_W : 340,
+        width = (room?.w ?? Math.min(wide, ui.width - 16)) - PAD * 2;
       const short = ui.height < 560;
       const footerH = measure(width, (box) => drawFooter(box, state, busy));
       const facts = (small: boolean) => (r: Rect) =>
@@ -798,7 +819,7 @@ export function createObjectDetailsUI(
       const r = frame(
         state,
         {
-          w: room?.w ?? 340,
+          w: room?.w ?? wide,
           h: Math.min(
             room?.h ??
               (state.target && !short

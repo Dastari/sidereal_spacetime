@@ -24,7 +24,11 @@ import { CanvasTexture } from "../canvas-texture";
 import { setMeshRole } from "../mesh-roles";
 import type { ScreenDrawing } from "./drawing";
 import { createScreenGlass, glassPart } from "./glass";
-import { createScreenLight, type ScreenMode } from "./screen-material";
+import {
+  createScreenLight,
+  glassHit,
+  type ScreenMode,
+} from "./screen-material";
 
 /** How a page screen stands: on its foot on a counter, on a wall, or in a housing
  * that is there already. */
@@ -36,6 +40,9 @@ export interface PageScreen extends WorldScreen {
 export interface PageScreensState {
   /** The one that this player uses. */
   used?: string;
+  /** One that is near and large enough to be used from where the player stands, and how
+   * many pixels of the monitor it is high. */
+  live?: { id: string; highPx: number };
   /** Those that somebody else uses. */
   busy?: ReadonlySet<string>;
 }
@@ -54,6 +61,8 @@ const LEAST_PX = 12;
 const GLIDE_S = 0.55;
 /** In use, everything farther than this before the glass is left out. */
 const CLEAR_M = 0.45;
+/** The page lies so far before the glass. */
+const LIFT_M = 0.002;
 const BEZEL_M = 0.025,
   DEPTH_M = 0.05;
 
@@ -79,8 +88,10 @@ export const pageScreen = (
   ...{ ...place, owner, pixelsWide: 0, brightness: 1 },
   ...{ shape: "flat", readM: place.reachM },
   shows: { kind: "page", page: place.page, about: place.about },
+  ...(now?.live?.id === place.id &&
+    now.used !== place.id && { highPx: now.live.highPx }),
   viewer:
-    now?.used === place.id
+    now?.used === place.id || now?.live?.id === place.id
       ? "own"
       : now?.busy?.has(place.id)
         ? "busy"
@@ -209,7 +220,7 @@ export function attachPageScreens(
         `${name}:page`,
         screen,
         { x: 0, y: 0, w: 1, h: 1 },
-        0.002,
+        LIFT_M,
       ),
       texture,
     );
@@ -261,7 +272,17 @@ export function attachPageScreens(
     front = new Vector3(),
     aim = new Vector3(),
     offset = new Vector3(),
-    back = new Matrix();
+    way3 = new Vector3(),
+    back = new Matrix(),
+    /** The camera of the picture that the player looks at, and where it stood. */
+    seen = Matrix.Identity(),
+    eye = new Vector3();
+  let player: ArcRotateCamera | undefined;
+  const watch = scene.onAfterRenderCameraObservable.add((camera) => {
+    if (camera !== player) return;
+    seen.copyFrom(camera.getTransformationMatrix());
+    eye.copyFrom(camera.globalPosition);
+  });
   /** Where the camera stands before a glass: its place around the middle. */
   function before({ root, screen }: Shown, camera: ArcRotateCamera) {
     root.computeWorldMatrix(true);
@@ -327,6 +348,7 @@ export function attachPageScreens(
     frame({ list, used: inUse, camera, nowMs, inView }: PageScreensFrame) {
       let changed = false;
       used = inUse;
+      player = camera;
       const wanted = new Map(list.map((screen) => [screen.id, screen]));
       for (const own of [...shown.values()]) {
         const next = wanted.get(own.screen.id);
@@ -347,7 +369,7 @@ export function attachPageScreens(
         }
         const { kind } = screen.shows,
           mode: ScreenMode = kind === "off" || kind === "broken" ? kind : "on",
-          use = screen.id === used ? "use" : "room";
+          use = screen.viewer === "own" ? "use" : "room";
         if (own.glass.use !== use) {
           drop(own.glass);
           own.glass = glassOf(screen, own.root, use);
@@ -377,35 +399,51 @@ export function attachPageScreens(
       }
       return changed;
     },
-    /** The pixel of a glass under a point of the canvas, CSS pixels. Without `id`:
-     * of the nearest glass there. */
-    point(x: number, y: number, camera: ArcRotateCamera, id?: string) {
-      const ray = scene.createPickingRay(x, y, null, camera);
+    /** The pixel of a glass under a point of the picture, 0..1 from its top left: with
+     * the camera of that picture, so the size of the canvas behind it means nothing.
+     * With `id` also beside the glass, for a pointer that is held down; without it only
+     * on the nearest one. */
+    point(x: number, y: number, id?: string) {
+      way3.set(2 * x - 1, 1 - 2 * y, 0.5);
+      seen.invertToRef(back);
+      Vector3.TransformCoordinatesToRef(way3, back, way3);
+      way3.subtractInPlace(eye);
       let nearest:
         { id: string; x: number; y: number; distance: number } | undefined;
-      for (const own of shown.values()) {
-        if (id !== undefined && own.screen.id !== id) continue;
-        own.root.getWorldMatrix().invertToRef(back);
-        const from = Vector3.TransformCoordinates(ray.origin, back),
-          way = Vector3.TransformNormal(ray.direction, back);
-        // Only from the front.
-        if (way.z >= -1e-6 || from.z <= 0) continue;
-        const distance = -from.z / way.z,
-          u = (from.x + way.x * distance) / own.screen.widthM + 0.5,
-          v = 0.5 - (from.y + way.y * distance) / own.screen.heightM,
-          inside = u >= 0 && u <= 1 && v >= 0 && v <= 1;
+      for (const { screen, root, glass } of shown.values()) {
+        if (id !== undefined && screen.id !== id) continue;
+        root.getWorldMatrix().invertToRef(back);
+        const hit = glassHit(
+          screen,
+          Vector3.TransformCoordinates(eye, back),
+          Vector3.TransformNormal(way3, back),
+          LIFT_M,
+        );
         if (
-          (!inside && id === undefined) ||
-          (nearest?.distance ?? Infinity) < distance
+          !hit ||
+          (id === undefined &&
+            Math.max(Math.abs(hit.u - 0.5), Math.abs(hit.v - 0.5)) > 0.5) ||
+          (nearest?.distance ?? Infinity) < hit.distance
         )
           continue;
-        const size = own.glass.texture.getSize();
+        const { width, height } = glass.texture.getSize();
         nearest = {
-          ...{ id: own.screen.id, distance },
-          ...{ x: u * size.width, y: v * size.height },
+          ...{ id: screen.id, distance: hit.distance },
+          ...{ x: hit.u * width, y: hit.v * height },
         };
       }
       return nearest;
+    },
+    /** So high is a glass in the picture, as a part of it. */
+    high(id: string) {
+      const it = shown.get(id);
+      if (!it || !player) return 0;
+      return (
+        it.screen.heightM /
+        (2 *
+          Math.max(0.01, Vector3.Distance(it.root.getAbsolutePosition(), eye)) *
+          Math.tan(player.fov / 2))
+      );
     },
     /** The glass before the camera: its pictures are worth more pixels. */
     used: () => (used !== undefined && shown.has(used) ? used : undefined),
@@ -419,6 +457,7 @@ export function attachPageScreens(
     /** For measuring. */
     stats: () => ({ screens: shown.size, uploads, bytes, way }),
     dispose() {
+      scene.onAfterRenderCameraObservable.remove(watch);
       for (const own of [...shown.values()]) remove(own);
       housing.dispose();
     },

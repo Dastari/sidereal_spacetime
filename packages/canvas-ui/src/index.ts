@@ -216,6 +216,7 @@ import {
 import type { Scene } from "@babylonjs/core/scene";
 import {
   CanvasUI,
+  type InputNear,
   palette,
   visualStateEqual,
   type CanvasUIPaintMetrics,
@@ -708,6 +709,10 @@ export type GameUIActions = FireActions &
     signOut?: () => void;
     inventory?: InventoryActions;
     objectDetails?: ObjectDetailsActions;
+    /** Pages on glasses in the world, used from where the player stands. */
+    nearPage?: InputNear;
+    /** Once in every frame, before anything is read. */
+    eachFrame?: () => void;
     /** The object the player means and what it offers, read each frame. */
     objectTip?: () => ObjectTipState | undefined;
     /** One of its rows was clicked. */
@@ -1735,7 +1740,10 @@ export function createGameUI(
         );
     },
   };
+  ui.near = actions.nearPage;
   ui.frameRevision = () => {
+    ui.worldMoved();
+    actions.eachFrame?.();
     helmAim = undefined;
     overlay = undefined;
     tracked = undefined;

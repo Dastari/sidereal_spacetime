@@ -7,10 +7,14 @@
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import { drawButton, nameText } from "@sidereal/canvas-ui/kit";
 import {
+  type CanvasUI,
   createScreenPage,
   createSheetView,
+  type InputGuest,
+  type InputNear,
   jobsRoomPage,
   powerRoomPage,
+  type Rect,
   type RoomGood,
   type RoomPage,
   screenLook,
@@ -25,6 +29,20 @@ import type { PageKind, PageScreenPlace } from "@sidereal/sim/page-screens";
 import type { TipBox, TipObject, TipOffer } from "./object-tip";
 import { shopPanel } from "./station-shop-service";
 
+/** The screen that a nearby thing is, and whether the player may use it from here. */
+export function readPageThing(thing: TipObject | undefined) {
+  const use = thing?.offers.find(({ id }) => id === "use-screen"),
+    panel = use?.run.kind === "panel" ? use.run.panel : "",
+    about = readScreenPanel(panel);
+  if (!use || !about) return undefined;
+  const far =
+    use.distanceM > use.reachM
+      ? "Go to the screen to use it."
+      : use.blocked
+        ? use.refusal || "It cannot be used from here."
+        : undefined;
+  return { ...{ id: about.id, panel, far } };
+}
 /** What a window needs to be a page as well. */
 export interface PageOptions {
   jobsOnly?: boolean;
@@ -46,6 +64,16 @@ const NAMES: Readonly<Record<PageKind, string>> = {
   jobs: "Job board",
   power: "Power console",
 };
+/** What the window about a screen says beside its page. */
+export const pageScreenDetails = (
+  place: PageScreenPlace,
+  from: { x: number; y: number },
+) => ({
+  placementId: pageScreenThing(place.id),
+  ...{ name: NAMES[place.page], category: "Screen", stats: [], actions: [] },
+  distance: Math.hypot(place.at[0] - from.x, place.at[1] - from.y),
+  page: { shape: place.heightM / place.widthM },
+});
 /** A terminal as something to point at and to use with the key. */
 export function pageScreenTip(
   place: PageScreenPlace,
@@ -101,12 +129,12 @@ function roomPage(
 
 /** Of the renderer: the pixel under the pointer, and the page on a glass. */
 interface Glasses {
-  pageScreenPoint(
-    e: { clientX: number; clientY: number },
-    id: string,
-  ): { x: number; y: number } | undefined;
+  pageScreenPoint(e: Spot, id: string): { x: number; y: number } | undefined;
   pageScreenDrawing(id: string): unknown;
+  pageScreenHigh(id: string): number;
+  shipObjectAt(e: Spot): string | undefined;
 }
+type Spot = { clientX: number; clientY: number };
 
 /** What can be heard of a screen that this player uses, at the place of the glass. */
 export type ScreenSound =
@@ -116,6 +144,47 @@ export type ScreenSound =
   /** A text terminal has typed another line of its list. */
   | "screen-line";
 
+/** `used`: close before the glass. `here`: from where the player stands. `window`: in
+ * the window about it only. */
+export type ScreenStand = "used" | "here" | "window";
+/** A screen as the window about it shows it. */
+export interface InspectedScreen {
+  place: PageScreenPlace;
+  /** Why it cannot be used now: its page for everybody is shown, with this. */
+  far?: string;
+}
+/** How often it is looked again what stands before a glass. */
+const LOOK_MS = 100;
+
+/** What a screen says to somebody who only looks at it from far. */
+function farSource(read: () => RoomPage, why: string): ScreenSource {
+  return {
+    sheet() {
+      const page = read(),
+        now = { ...page, ...page.turns?.[0] };
+      return {
+        ...{ id: "far", title: now.title, icon: now.icon, text: why },
+        ...(now.picture && {
+          picture: (ui, r) => now.picture!(ui, r, 0),
+        }),
+        ...(now.value && {
+          figure: { value: now.value, label: now.word, tone: now.tone },
+        }),
+        keys: [
+          {
+            id: "use",
+            label: "Use it",
+            icon: "lock",
+            disabled: true,
+            run() {},
+          },
+        ],
+      };
+    },
+    room: read,
+  };
+}
+
 export function createPageScreens(options: {
   view(): Glasses | undefined | null;
   leave(): void;
@@ -124,7 +193,15 @@ export function createPageScreens(options: {
   goods(shopId: string): readonly RoomGood[];
   heard?(sound: ScreenSound, screenId: string, textTerminal?: boolean): void;
 }) {
-  let now: { id: string; source: ScreenSource } | undefined;
+  /** One page with one state, on the glass and in the window about it. */
+  let now: { id: string; source: ScreenSource } | undefined,
+    stand: ScreenStand = "window",
+    display: CanvasServiceView | undefined,
+    over = false,
+    looked = { atMs: -Infinity, x: NaN, y: NaN, clear: false },
+    frame: ReturnType<typeof inspected> | undefined;
+  /** What each page was told last of the pointer. */
+  const sent = new WeakMap<ScreenPageHost, string>();
   /** The old terminals that only show text. */
   const textual = new Set<string>();
   const heard = (sound: ScreenSound, id: string) =>
@@ -132,58 +209,191 @@ export function createPageScreens(options: {
   const page = () =>
     now &&
     (options.view()?.pageScreenDrawing(now.id) as ScreenPageHost | undefined);
+  function viewOf(id: string) {
+    if (now?.id !== id) return undefined;
+    let last = now.source;
+    // After a new connection the page goes on with the new facts.
+    const source = () => (last = now?.id === id ? now.source : last);
+    return createSheetView(
+      {
+        sheet: () => source().sheet(),
+        back: () => source().back?.() ?? false,
+        room: () => source().room(),
+        wake: () => source().wake?.(),
+      },
+      options.leave,
+      () => heard("screen-line", id),
+    );
+  }
+
+  /** The pointer goes to a page. A move that changes nothing is not sent again. */
+  function send(
+    host: ScreenPageHost | undefined,
+    kind: "move" | "down" | "up" | "leave",
+    spot: { x: number; y: number } | undefined,
+    button: number,
+  ) {
+    if (!host) return;
+    const key =
+      kind === "leave" || !spot
+        ? "leave"
+        : kind === "move" && `${Math.round(spot.x)}:${Math.round(spot.y)}`;
+    if (key && key === sent.get(host)) return;
+    sent.set(host, key || "");
+    if (kind === "down" && now && host.cursor() === "pointer")
+      heard("screen-key", now.id);
+    host.input?.(
+      kind === "leave" || !spot ? { kind: "leave" } : { kind, ...spot, button },
+    );
+  }
+  const onGlass: InputGuest = {
+    pointer: (kind, e) =>
+      send(
+        page(),
+        kind,
+        now && kind !== "leave"
+          ? options.view()?.pageScreenPoint(e, now.id)
+          : undefined,
+        e.button,
+      ),
+    wheel(e, by) {
+      const spot = now && options.view()?.pageScreenPoint(e, now.id);
+      if (spot) page()?.input?.({ kind: "wheel", ...spot, by });
+    },
+    cursor: () => page()?.cursor() ?? "default",
+  };
+  const near: InputNear = {
+    ...onGlass,
+    at: (e) => (over = pointedAt(e)),
+  };
+  function pointedAt(e: Spot) {
+    const view = options.view(),
+      ui = page()?.ui;
+    if (!now || stand !== "here" || !view || !ui) return false;
+    const spot = view.pageScreenPoint(e, now.id);
+    if (
+      !spot ||
+      Math.min(spot.x, spot.y) < 0 ||
+      spot.x > ui.width * ui.scale ||
+      spot.y > ui.height * ui.scale
+    )
+      return false;
+    // Somebody may stand before it.
+    const { clientX: x, clientY: y } = e,
+      atMs = performance.now();
+    if (x !== looked.x || y !== looked.y || atMs - looked.atMs > LOOK_MS)
+      looked = {
+        ...{ atMs, x, y },
+        clear: view.shipObjectAt(e) === pageScreenThing(now.id),
+      };
+    return looked.clear;
+  }
+
+  /** The page of a screen in the window about it, laid out for that frame. */
+  function inspected({ place, far }: InspectedScreen) {
+    const canvas = document.createElement("canvas"),
+      g = canvas.getContext("2d")!,
+      about = place.about,
+      screen: WorldScreen = {
+        ...{ ...place, owner: { kind: "station", id: "" }, pixelsWide: 0 },
+        ...{ brightness: 1, shape: "flat", readM: place.reachM },
+        ...{ shows: { kind: "page", page: place.page, about }, viewer: "own" },
+      },
+      read = () => roomPage(screen, options.goods);
+    const host = createScreenPage({
+      view: () =>
+        far !== undefined
+          ? createSheetView(farSource(read, far), () => {})
+          : viewOf(place.id),
+      room: read,
+      reducedMotion: options.reducedMotion,
+    });
+    let rect: Rect | undefined, on: CanvasUI | undefined;
+    const spot = (e: Spot) => {
+      const { left, top } = on!.canvas.getBoundingClientRect();
+      return {
+        x:
+          (((e.clientX - left) / on!.scale - rect!.x) / rect!.w) * canvas.width,
+        y:
+          (((e.clientY - top) / on!.scale - rect!.y) / rect!.h) * canvas.height,
+      };
+    };
+    const input: InputGuest = {
+      pointer: (kind, e) => send(host, kind, spot(e), e.button),
+      wheel: (e, by) => void host.input?.({ kind: "wheel", ...spot(e), by }),
+      cursor: () => host.cursor(),
+    };
+    const paint = () =>
+      host.paint(
+        g,
+        canvas,
+        {
+          ...screen,
+          highPx: rect!.h * on!.scale,
+          // Its own page takes the place of the one for everybody once it is there.
+          viewer: far !== undefined || now?.id === place.id ? "own" : "nobody",
+        },
+        performance.now(),
+      );
+    return {
+      key: `${place.id}|${far}`,
+      host,
+      draw(ui: CanvasUI, r: Rect) {
+        [on, rect] = [ui, r];
+        const sharp = ui.scale * (globalThis.devicePixelRatio || 1),
+          w = Math.round(r.w * sharp),
+          h = Math.round(r.h * sharp);
+        if (canvas.width !== w || canvas.height !== h)
+          [canvas.width, canvas.height] = [w, h];
+        paint();
+        ui.ctx.drawImage(canvas, r.x, r.y, r.w, r.h);
+        ui.hits.push({
+          ...{ id: "screen-page", label: nameText(NAMES[place.page]), rect: r },
+          ...{ guest: input, surface: true, skipTab: true },
+        });
+      },
+      /** In every frame while the window is there. */
+      tick() {
+        if (on?.hits.some(({ guest }) => guest === input) && paint())
+          on.invalidatePart(rect!);
+      },
+    };
+  }
+
   return {
     /** Read by the renderer in every frame. */
     state: {
       get used() {
-        return now?.id;
+        return stand === "used" ? now?.id : undefined;
+      },
+      get live() {
+        return now && stand === "here"
+          ? { id: now.id, highPx: options.view()?.pageScreenHigh(now.id) ?? 0 }
+          : undefined;
       },
     },
+    near,
+    /** The pointer is on the page of a glass near by. */
+    pointed: () => over,
     drawing({ id, theme }: WorldScreen): ScreenPageHost {
       if (screenLook(theme).text) textual.add(id);
       else textual.delete(id);
       return createScreenPage({
-        view: ({ id }) =>
-          now?.id === id
-            ? createSheetView(now.source, options.leave, () =>
-                heard("screen-line", id),
-              )
-            : undefined,
+        view: () => viewOf(id),
         room: (screen) => roomPage(screen, options.goods),
         leave: options.leave,
         reducedMotion: options.reducedMotion,
       });
     },
-    /** The player uses this screen. What comes back stands where a window would. */
-    open(id: string, source: ScreenSource): CanvasServiceView {
+    /** The page of this screen is there now, wherever it is shown. */
+    open(id: string, source: ScreenSource) {
       now = { id, source };
-      heard("screen-open", id);
-      const at = (e: { clientX: number; clientY: number }) =>
-        options.view()?.pageScreenPoint(e, id);
-      return {
+      display = {
         allowWalking: true,
         draw(ui) {
           const w = 132,
             h = 44;
-          ui.through = {
-            pointer(kind, e) {
-              const spot = kind === "leave" ? undefined : at(e);
-              if (kind === "down" && spot && page()?.cursor() === "pointer")
-                heard("screen-key", id);
-              page()?.input?.(
-                kind === "leave" || !spot
-                  ? { kind: "leave" }
-                  : { kind, x: spot.x, y: spot.y, button: e.button },
-              );
-            },
-            wheel(e, by) {
-              const spot = at(e);
-              if (spot)
-                page()?.input?.({ kind: "wheel", x: spot.x, y: spot.y, by });
-            },
-            key: (e) => page()?.key(e) ?? false,
-            cursor: () => page()?.cursor() ?? "default",
-          };
+          ui.through = { ...onGlass, key: (e) => page()?.key(e) ?? false };
           // On the player's own interface, wherever the glass is.
           drawButton(
             ui,
@@ -201,11 +411,36 @@ export function createPageScreens(options: {
         },
       };
     },
+    /** Where the player uses it. What comes back stands where a window would. */
+    stand(how: ScreenStand): CanvasServiceView | undefined {
+      if (now && how !== stand) {
+        if (how === "used") heard("screen-open", now.id);
+        if (stand === "used") heard("screen-leave", now.id);
+        over = false;
+      }
+      stand = how;
+      return how === "used" ? display : undefined;
+    },
+    /** The window about a screen has this room for its page. */
+    inspect(ui: CanvasUI, r: Rect, about: InspectedScreen) {
+      const key = `${about.place.id}|${about.far}`;
+      if (frame?.key !== key) {
+        frame?.host.dispose?.();
+        frame = inspected(about);
+      }
+      frame.draw(ui, r);
+    },
+    tick: () => frame?.tick(),
     /** Something on the page is new: no wait for the next look at it. */
-    changed: () => page()?.ui?.invalidate(),
+    changed() {
+      page()?.ui?.invalidate();
+      frame?.host.ui?.invalidate();
+    },
     close() {
-      if (now) heard("screen-leave", now.id);
-      now = undefined;
+      if (now && stand === "used") heard("screen-leave", now.id);
+      now = display = undefined;
+      stand = "window";
+      over = false;
     },
   };
 }

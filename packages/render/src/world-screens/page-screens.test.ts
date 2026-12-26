@@ -1,0 +1,123 @@
+import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
+import { afterEach, expect, test, vi } from "vitest";
+import { attachPageScreens, type PageScreen } from "./page-screens";
+
+const cleanup: (() => void)[] = [];
+afterEach(() => {
+  for (const run of cleanup.splice(0)) run();
+  vi.unstubAllGlobals();
+});
+const screen = (more: Partial<PageScreen>): PageScreen => ({
+  ...{ id: "a", owner: { kind: "station", id: "s" }, deck: 1, room: "r" },
+  ...{ at: [3, 2, 1.6], facingDeg: 180, leanDeg: 0, widthM: 1.8 },
+  ...{ heightM: 1, pixelsWide: 0, shape: "flat", theme: "plain" },
+  ...{ shows: { kind: "page", page: "jobs", about: "" }, brightness: 1 },
+  ...{ readM: 3, viewer: "own", mount: "wall" },
+  ...more,
+});
+
+/** One picture is drawn; then every corner of the grid on the glass has to be found
+ * again from where the picture shows it. */
+function setup(own: PageScreen, scaling: number) {
+  const pen = new Proxy({}, { get: () => () => ({ width: 1 }) });
+  vi.stubGlobal("document", {
+    createElement: () => ({ width: 1, height: 1, getContext: () => pen }),
+  });
+  vi.stubGlobal(
+    "OffscreenCanvas",
+    class {
+      constructor(
+        public width: number,
+        public height: number,
+      ) {}
+      getContext = () => pen;
+    },
+  );
+  const engine = new NullEngine({
+    ...{ renderWidth: 1366, renderHeight: 768, textureSize: 512 },
+    ...{ deterministicLockstep: false, lockstepMaxSteps: 4 },
+  });
+  engine.setHardwareScalingLevel(scaling);
+  const scene = new Scene(engine),
+    camera = new ArcRotateCamera(
+      "camera",
+      ...([-1.9, 0.95, 5.2, new Vector3(3.1, 1.2, -2.2), scene] as const),
+    ),
+    // The ship or station lies and turns somewhere in the world.
+    parent = new TransformNode("place", scene);
+  camera.fov = 0.5;
+  parent.position.set(0.4, 0.2, -0.3);
+  parent.rotation.y = 0.2;
+  const pages = attachPageScreens(scene, parent, {
+    elevationM: () => 0,
+    drawing: () => ({ paint: () => undefined }),
+  });
+  cleanup.push(() => {
+    scene.dispose();
+    engine.dispose();
+  });
+  pages.frame({
+    ...{ list: [own], camera, nowMs: 0, inView: () => true },
+  });
+  scene.render();
+  const seen = camera.getTransformationMatrix().clone(),
+    mesh = scene.meshes.find(({ name }) => name === "page-screen:a:page")!,
+    world = mesh.getWorldMatrix(),
+    at = mesh.getVerticesData("position")!,
+    uv = mesh.getVerticesData("uv")!;
+  /** Where the picture shows this part of the page, 0..1. */
+  const shown = (u: number, v: number) => {
+    const pieces = at.length / 6 - 1,
+      i = Math.min(pieces - 1, Math.floor(u * pieces)),
+      part = u * pieces - i,
+      corner = (n: number) => Vector3.FromArray(at, n * 3),
+      // Two corners stand above each other: the lower one first.
+      [low, high] = uv[i * 4 + 1]! < 0.5 ? [0, 1] : [1, 0],
+      side = (n: number) =>
+        Vector3.Lerp(corner(i * 2 + n), corner(i * 2 + 2 + n), part),
+      p = Vector3.TransformCoordinates(
+        Vector3.TransformCoordinates(
+          Vector3.Lerp(side(high), side(low), v),
+          world,
+        ),
+        seen,
+      );
+    return [(p.x + 1) / 2, (1 - p.y) / 2] as const;
+  };
+  return { pages, camera, shown };
+}
+
+test.each([
+  ["on a wall", {}],
+  ["leaning on a desk", { leanDeg: 18, facingDeg: 205, mount: "desk" }],
+  ["bent", { shape: "curved", facingDeg: 160, leanDeg: 6 }],
+] as [string, Partial<PageScreen>][])(
+  "the pointer meets the pixel that the picture shows there: %s",
+  (_, more) => {
+    for (const scaling of [0.5, 1, 1.7]) {
+      const own = screen(more),
+        { pages, camera, shown } = setup(own, scaling),
+        [w, h] = [1280, 712];
+      // The camera goes on, and the picture on the monitor is still the old one.
+      camera.alpha += 0.05;
+      camera.getViewMatrix(true);
+      let checked = 0;
+      for (let u = 0.01; u < 1; u += 0.07)
+        for (let v = 0.01; v < 1; v += 0.07) {
+          const hit = pages.point(...shown(u, v))!;
+          expect(hit.id).toBe("a");
+          expect(Math.abs(hit.x - u * w)).toBeLessThan(1);
+          expect(Math.abs(hit.y - v * h)).toBeLessThan(1);
+          checked++;
+        }
+      expect(checked).toBe(225);
+      // Beside it: nothing, unless a press that began there is held.
+      expect(pages.point(...shown(1.05, 0.5))).toBeUndefined();
+      expect(pages.point(...shown(1.05, 0.5), "a")!.x).toBeGreaterThan(w);
+    }
+  },
+);

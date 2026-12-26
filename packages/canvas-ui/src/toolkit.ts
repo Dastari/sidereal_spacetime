@@ -186,6 +186,8 @@ export interface GridNavigation {
   hint: string;
 }
 type Hit = {
+  /** A page of its own lies in this frame and takes the pointer. */
+  guest?: InputGuest;
   /** Where it would be if its scroll area showed everything. Set for a control
    * that is scrolled out of sight, so the arrow keys still find it. */
   home?: Rect;
@@ -590,6 +592,14 @@ export interface InputThrough {
   /** False: it has no use for this key. */
   key(e: KeyboardEvent): boolean;
   cursor(): string;
+}
+/** A page of its own in a frame of a window: it has the pointer while that is over it,
+ * and no keys. */
+export type InputGuest = Omit<InputThrough, "key">;
+/** The same for a page on a glass in the world that is used without going close. */
+export interface InputNear extends InputGuest {
+  /** The pointer is on it, and nothing stands before it. */
+  at(e: Pick<PointerEvent, "clientX" | "clientY">): boolean;
 }
 export class CanvasUI {
   readonly texture: SurfaceTexture;
@@ -1169,6 +1179,11 @@ export class CanvasUI {
   /** What is used now stands in the world, such as a screen on a wall: whatever
    * means nothing here goes there. Set anew in every frame. */
   through?: InputThrough;
+  /** Asked with every move of the pointer that nothing here takes. */
+  near?: InputNear;
+  /** The page that has the pointer now. It keeps a press until its end. */
+  private guest?: { input: InputGuest; held?: boolean };
+  private lastAt = { clientX: -1, clientY: -1, button: 0 };
   /** True for a whole screen that is worked with a pointer. */
   padPoints?: () => boolean;
   /** True where parts are moved and taken out and steps undone: with LB held a
@@ -1229,25 +1244,27 @@ export class CanvasUI {
     this.canvas.style.cursor =
       this.holding || (this.active?.moved && this.active.hit.drag)
         ? cursors.grab
-        : hit?.disabled
-          ? cursors["not-allowed"]
-          : hit?.surface && hit.skipTab
-            ? cursors.default
-            : hit?.cursor
-              ? hit.cursor
-              : hit?.edit
-                ? cursors.text
-                : hit
-                  ? cursors.interact
-                  : this.through
-                    ? this.through.cursor()
-                    : this.pointerBlocked()
-                      ? cursors.default
-                      : this.worldCursor !== "default"
-                        ? this.worldCursor
-                        : worldHover
-                          ? cursors.interact
-                          : cursors.default;
+        : this.guest
+          ? this.guest.input.cursor()
+          : hit?.disabled
+            ? cursors["not-allowed"]
+            : hit?.surface && hit.skipTab
+              ? cursors.default
+              : hit?.cursor
+                ? hit.cursor
+                : hit?.edit
+                  ? cursors.text
+                  : hit
+                    ? cursors.interact
+                    : this.through
+                      ? this.through.cursor()
+                      : this.pointerBlocked()
+                        ? cursors.default
+                        : this.worldCursor !== "default"
+                          ? this.worldCursor
+                          : worldHover
+                            ? cursors.interact
+                            : cursors.default;
   }
   private passiveRegions?: Rect[];
   /** Hover-only information may react to entry or exit without consuming
@@ -1477,6 +1494,7 @@ export class CanvasUI {
       !!this.topOverlay() ||
       (this.modal && !this.allowScenePointer) ||
       !!this.through ||
+      !!this.guest ||
       !!this.active ||
       this.panels.some((r) => contains(r, this.pointer.x, this.pointer.y)) ||
       !!this.marksPanels?.some((r) =>
@@ -1485,6 +1503,8 @@ export class CanvasUI {
     );
   }
   private point(e: PointerEvent | WheelEvent) {
+    const { clientX, clientY } = e;
+    this.lastAt = { clientX, clientY, button: 0 };
     const r = this.canvas.getBoundingClientRect();
     return {
       x: (e.clientX - r.left) / this.scale,
@@ -1502,6 +1522,34 @@ export class CanvasUI {
       ? undefined
       : this.through;
   }
+  /** The page that takes the pointer here, if one does. The one it leaves is told. */
+  private guestAt(e: Pick<PointerEvent, "clientX" | "clientY">) {
+    const { guest: before } = this;
+    if (before?.held) return before.input;
+    this.guest = undefined;
+    const hit = this.hitAt(this.pointer.x, this.pointer.y),
+      input = hit
+        ? this.actionMenu || this.picker || this.active
+          ? undefined
+          : hit.guest
+        : !this.through && !this.pointerBlocked() && this.near?.at(e)
+          ? this.near
+          : undefined;
+    if (before && before.input !== input)
+      before.input.pointer("leave", this.lastAt);
+    if (input) this.guest = { input };
+    return input;
+  }
+  /** In every frame: what lies under a pointer that stands still may have moved. */
+  worldMoved() {
+    if (!this.guest && !this.near && !this.through) return;
+    const had = this.guest?.input;
+    if (this.through) {
+      if (!this.active && this.beyond())
+        this.through.pointer("move", this.lastAt);
+    } else this.guestAt(this.lastAt)?.pointer("move", this.lastAt);
+    if (had || this.guest || this.through) this.updateCursor();
+  }
   private down = (e: PointerEvent) => {
     this.textInput?.countPress();
     // The controller's own pointer is not a mouse in the player's hand.
@@ -1516,6 +1564,15 @@ export class CanvasUI {
       e.preventDefault();
       e.stopImmediatePropagation();
       return beyond.pointer("down", e);
+    }
+    const guest = this.guestAt(e);
+    if (guest) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      guest.pointer("move", e);
+      this.guest = { input: guest, held: true };
+      guest.pointer("down", e);
+      return;
     }
     const event = { ...this.pointer, button: e.button, shiftKey: e.shiftKey };
     // A toast above a dialog is not a press outside that dialog.
@@ -1643,7 +1700,7 @@ export class CanvasUI {
     if (this.through && !this.active) {
       e.stopImmediatePropagation();
       this.through.pointer(this.beyond() ? "move" : "leave", e);
-    }
+    } else if (!this.active) this.guestAt(e)?.pointer("move", e);
     if (this.active) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -1685,6 +1742,15 @@ export class CanvasUI {
   private afterMove = () => this.updateCursor();
   private up = (e: PointerEvent) => {
     if (!this.active) {
+      if (this.guest?.held) {
+        const { input } = this.guest;
+        this.guest = { input };
+        e.stopImmediatePropagation();
+        input.pointer("up", e);
+        // Released beside it, or it went meanwhile.
+        this.guestAt(e);
+        return this.updateCursor();
+      }
       if (!this.through) return;
       e.stopImmediatePropagation();
       return this.through.pointer("up", e);
@@ -1729,6 +1795,8 @@ export class CanvasUI {
     }
   };
   private cancel = () => {
+    this.guest?.input.pointer("leave", this.lastAt);
+    this.guest = undefined;
     this.active?.hit.cancel?.();
     this.active = undefined;
     this.textInput?.release();
@@ -1760,6 +1828,13 @@ export class CanvasUI {
       return;
     }
     this.pointer = this.point(e);
+    const guest = this.guestAt(e);
+    if (guest) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const line = e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? this.height : 1;
+      return guest.wheel(e, (e.deltaY * line) / this.scale);
+    }
     if (this.picker) {
       e.preventDefault();
       e.stopImmediatePropagation();

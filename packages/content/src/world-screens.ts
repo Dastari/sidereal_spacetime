@@ -75,6 +75,8 @@ export interface WorldScreen {
   /** Who looks at it. `own`: this player uses it and gives it input. `busy`:
    * somebody else does; their private figures are never on the glass. */
   viewer: "nobody" | "own" | "busy";
+  /** `own` from where the player stands: so many real pixels is the glass high. */
+  highPx?: number;
 }
 
 /** Width and height in whole pixels, even numbers. */

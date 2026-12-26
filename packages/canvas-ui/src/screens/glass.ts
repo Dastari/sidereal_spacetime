@@ -229,10 +229,11 @@ export function createScreenPage(options: {
       glass.size(width, height);
       const page = (ui ??= start(g));
       const use = screen.viewer === "own" ? "use" : "room",
-        next = `${width}:${height}:${screen.widthM}:${use}`;
+        now = fitScreen(screen, use, screen.highPx),
+        next = `${width}:${height}:${now.width}:${use}`;
       if (next !== size) {
         size = next;
-        fit = fitScreen(screen, use);
+        fit = now;
         page.scale = width / fit.width;
         page.invalidate();
       }
@@ -246,11 +247,11 @@ export function createScreenPage(options: {
       if (page.screen?.least !== least || page.screen.text !== look.text)
         page.screen = { ...options.watch, least, text: look.text };
       // Somebody else's page is never drawn: it may hold their figures.
-      const now = screen.viewer === "own" ? JSON.stringify(screen.shows) : "";
-      if (now !== shown) {
-        shown = now;
+      const its = screen.viewer === "own" ? JSON.stringify(screen.shows) : "";
+      if (its !== shown) {
+        shown = its;
         view?.dispose?.();
-        view = now ? options.view(screen) : undefined;
+        view = its ? options.view(screen) : undefined;
         page.focus = page.hover = "";
         page.invalidate();
         askedMs = -Infinity;

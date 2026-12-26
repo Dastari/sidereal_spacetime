@@ -5193,12 +5193,19 @@ async function buildWorld(
     },
     /** The pixel under the pointer on the screen that the player uses. */
     pageScreenPoint(e: { clientX: number; clientY: number }, id: string) {
-      const rect = canvas.getBoundingClientRect();
+      const { left, top, width, height } = canvas.getBoundingClientRect();
+      if (!width || !height) return;
       return pageScreens()?.point(
-        ...([e.clientX - rect.left, e.clientY - rect.top] as const),
-        ...([camera, id] as const),
+        (e.clientX - left) / width,
+        (e.clientY - top) / height,
+        id,
       );
     },
+    /** Pages on screens are around the player now. */
+    hasPageScreens: () => !!pageScreens()?.stats().screens,
+    /** So many pixels of the page in the browser is a glass high. */
+    pageScreenHigh: (id: string) =>
+      (pageScreens()?.high(id) ?? 0) * canvas.clientHeight,
     pageScreenDrawing: (id: string) => pageScreens()?.drawing(id),
     shipObjectAt(point: { clientX: number; clientY: number }) {
       return (

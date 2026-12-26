@@ -1,3 +1,5 @@
+export type { Rect } from "../layout";
+export type { CanvasUI, InputGuest, InputNear } from "../toolkit";
 export * from "./elements";
 export * from "./frame";
 export * from "./glass";

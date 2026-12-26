@@ -61,8 +61,33 @@ const ROOM_CANVAS_PER_M = 213,
   MOST = { room: [768, 384], use: [1280, 720] } as const;
 const even = (v: number) => Math.max(2, Math.round(v / 2) * 2);
 
+/** Pages for a screen that is used from where the player stands: less on each of them,
+ * so that the letters keep their real pixels. In steps, so that a page does not move
+ * with every turn of the wheel. */
+const NEAR_HEIGHTS = [288, 240, 208];
+const unitsFor = (highPx: number) => (highPx * USE_LEAST) / LEAST_LETTER_PX;
+const nearHeight = (highPx: number) =>
+  NEAR_HEIGHTS.find((h) => h <= unitsFor(highPx)) ?? NEAR_HEIGHTS.at(-1)!;
+/** Whether a glass this high in the picture can be used from there. */
+export function usableFromHere(
+  { widthM, heightM }: GlassSize,
+  highPx: number,
+  /** It is already: then a little less is still enough. */
+  now = false,
+) {
+  const units = unitsFor(highPx) * (now ? 1.08 : 1);
+  return heightM > widthM
+    ? units * (widthM / heightM) >= USE_WIDTH
+    : units >= NEAR_HEIGHTS.at(-1)!;
+}
+
 /** Size of a page and of its canvas for a glass in one of its two states. */
-export function fitScreen(size: GlassSize, use: ScreenUse): ScreenFit {
+export function fitScreen(
+  size: GlassSize,
+  use: ScreenUse,
+  /** Used from where the player stands: so many real pixels is the glass high. */
+  highPx?: number,
+): ScreenFit {
   const { widthM, heightM } = size;
   if (use === "room") {
     const { across, up } = roomPixelsPerM(),
@@ -75,7 +100,10 @@ export function fitScreen(size: GlassSize, use: ScreenUse): ScreenFit {
       scale: canvasPixels(size, use).width / (widthM * across),
     };
   }
-  const k = heightM > widthM ? USE_WIDTH / widthM : USE_HEIGHT / heightM,
+  const k =
+      heightM > widthM
+        ? USE_WIDTH / widthM
+        : (highPx === undefined ? USE_HEIGHT : nearHeight(highPx)) / heightM,
     width = widthM * k;
   return {
     ...{ use, width, height: heightM * k, least: USE_LEAST },
