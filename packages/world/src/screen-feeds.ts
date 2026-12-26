@@ -20,6 +20,8 @@ import {
   stationScreens,
   type StationScreen,
 } from "@sidereal/content/station-screens";
+import { stationAlertRooms } from "@sidereal/sim/station-escape";
+import { stationAlarmReach } from "@sidereal/sim/station-alarm-rooms";
 import { cameraEyes } from "@sidereal/sim/station-cameras";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 import { activeCharacterFor } from "./active-character";
@@ -106,6 +108,36 @@ const standsAt = (
   room === screen.room &&
   Math.hypot(person.x - screen.at[0], person.y - screen.at[1]) <= withinM;
 
+/** Only public pictures yield to the station warning. Cache the reach of an
+ * alarm across watchers and steps, until the alarm moves or ends. */
+const alerts = new WeakMap<
+  CompiledStation,
+  { key: string; rooms: ReadonlySet<string> }
+>();
+function warningOn(
+  ctx: Context,
+  stationId: string,
+  station: CompiledStation,
+  screen: StationScreen,
+) {
+  if (screen.access !== "public") return false;
+  const state = ctx.db.stationState?.stationId.find(stationId);
+  if (state?.level === "evacuation") return true;
+  const alarm = ctx.db.stationAlarm?.stationId.find(stationId);
+  if (!alarm && state?.level !== "alert") return false;
+  const key = JSON.stringify(
+    alarm ? [alarm.deck, alarm.x, alarm.y] : state!.danger,
+  );
+  let alert = alerts.get(station);
+  if (alert?.key !== key) {
+    const rooms = alarm
+      ? stationAlarmReach(station, alarm).rooms
+      : stationAlertRooms(station.plan, new Set(state!.danger));
+    alerts.set(station, (alert = { key, rooms }));
+  }
+  return alert.rooms.has(screen.room);
+}
+
 /** Whom cameras see at all. Everything that hides a person from others has to be
  * asked here. The hangar a ship has for itself is no room of the station. */
 const canBeOnFeed = ({ visit }: { visit: { hangarId?: string } }) =>
@@ -190,6 +222,7 @@ export function stepScreenFeeds(ctx: Context, stationId: string) {
     if (room)
       for (const screen of screens) {
         if (!standsAt(screen, person, room) || isDead(ctx, body.id)) continue;
+        if (warningOn(ctx, stationId, station, screen)) continue;
         power ??= stationPower(ctx, stationId);
         if (power.room(screen.room).level === "emergency") continue;
         works ??= worksNow(ctx, stationId, now);
@@ -301,6 +334,7 @@ function stillWatches(ctx: Context, row: WatchRow) {
     (screen) =>
       !watched.has(screen.id) ||
       (standsAt(screen, place, place.room) &&
+        !warningOn(ctx, row.stationId, place.station, screen) &&
         power.room(screen.room).level !== "emergency"),
   );
 }

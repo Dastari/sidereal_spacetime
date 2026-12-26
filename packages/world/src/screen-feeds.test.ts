@@ -4,6 +4,7 @@ vi.mock("spacetimedb/server", async () =>
 );
 vi.mock("./auth", () => ({ requireGame: () => {} }));
 import { stationScreens } from "@sidereal/content/station-screens";
+import { cameraEyes } from "@sidereal/sim/station-cameras";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import {
   checkScreenWatchers,
@@ -155,6 +156,33 @@ describe("who may watch", () => {
     checkScreenWatchers(w.ctx);
     w.run(300);
     expect(feeds(1)).toEqual([]);
+  });
+
+  test("a drill takes public feeds and their people away until it ends, the watch stays live", () => {
+    put(3, [122, 98, 2]);
+    w.run(300);
+    const camera = feed(3, 0)!.cameraId,
+      eye = cameraEyes(station).get(camera)!;
+    put(4, [eye.x, eye.y, eye.deck]);
+    w.run(300);
+    expect(seen(3)).toContain("c4");
+    w.db.stationState.insert({
+      stationId: STATION,
+      level: "evacuation",
+      drill: true,
+      danger: [],
+      closed: [],
+    });
+    checkScreenWatchers(w.ctx);
+    expect(feeds(3)).toEqual([]);
+    expect(seen(3)).toEqual([]);
+    expect(visibleScreenLooks(w.as(3))).toEqual([]);
+    w.run(300);
+    expect(feeds(3)).toEqual([]);
+    expect(seen(1)).toContain("c2");
+    w.db.stationState.stationId.delete(STATION);
+    w.run(300);
+    expect(seen(3)).toContain("c4");
   });
 
   test("a public screen shows public rooms and nothing else, and nobody switches it", () => {

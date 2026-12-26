@@ -90,6 +90,23 @@ function waysOf(plan: StationPlan) {
   return ways;
 }
 
+/** Panels in the rooms beside the place itself go on with it. */
+export function stationAlertRooms(
+  plan: StationPlan,
+  danger: ReadonlySet<string>,
+) {
+  const ways = waysOf(plan);
+  const near = new Set(danger);
+  for (const { rooms, across } of ways.nodes.values())
+    if (rooms.some((room) => danger.has(room)))
+      for (const room of [
+        ...rooms,
+        ...across.flatMap(({ node }) => ways.nodes.get(node)!.rooms),
+      ])
+        near.add(room);
+  return near;
+}
+
 export function stationRoutes(plan: StationPlan, blocks: StationBlocks = {}) {
   const ways = waysOf(plan),
     doors = new Map(plan.doors.map((door) => [door.id, door])),
