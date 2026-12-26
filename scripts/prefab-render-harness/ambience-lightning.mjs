@@ -2,7 +2,8 @@
  * The lightning of the dark field as numbered pictures, twenty a second, and a list of its strikes, so that
  * sounds can be laid under it. Four views of 15 seconds; each can be taken alone.
  *   node scripts/prefab-render-harness/ambience-lightning.mjs OUT_DIR [--views 0,1,2,3] [--part 1/3] [--start 272.3] [--port 5463] [--size 960x540]
- * A part of a view goes through the seconds before it with small pictures, so that the parts fit together.
+ * A part of a view goes through the seconds before it with small pictures, but the fog does not fit exactly
+ * where two parts meet: take a view whole for a film that is shown.
  * Writes OUT_DIR/00000.jpg ... and OUT_DIR/strikes-VIEW.json. Time 0 is picture 0.
  */
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -68,6 +69,8 @@ try {
         at: { x: x - go * Math.sin(heading), y: 60 + go * Math.cos(heading), heading } });
       __areas.show();
       await new Promise((r) => __scene.onAfterRenderObservable.addOnce(r));
+      // The page goes on drawing between two pictures of the film; no time passes in those.
+      __step = 0.001;
       return __areas.now?.strike;
     }`);
   for (const n of option("views", "0,1,2,3").split(",").map(Number)) {
