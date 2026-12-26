@@ -211,6 +211,8 @@ const handModelsById = new Set([
   "vantage-ballistic",
   "rail-rifle",
   "revet-ballistic",
+  "baton",
+  "mining-drill",
 ]);
 export function handTechnology(
   id: string,

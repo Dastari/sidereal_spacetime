@@ -58,6 +58,8 @@ for (const gun of [
   "vantage-ballistic",
   "rail-rifle",
   "revet-ballistic",
+  "baton",
+  "mining-drill",
 ]) {
   const archive = readFileSync(
     "assets/source/crew/technology/" + gun + ".kit.gz",
@@ -152,6 +154,8 @@ it.each([
   "vantage-ballistic",
   "rail-rifle",
   "revet-ballistic",
+  "baton",
+  "mining-drill",
 ])(
   "keeps %s rig, actions, shared buffers, triangle limits and inventory pictures",
   (id) => {
@@ -192,7 +196,9 @@ it.each([
         expect(current.sockets).toEqual(base.sockets);
         expect(current.clips).toEqual(base.clips);
         expect(current.count).toBeLessThanOrEqual(base.count);
-        expect(current.names).toContain("vent");
+        if (id === "baton" || id === "mining-drill")
+          expect(current.names).toEqual(base.names);
+        else expect(current.names).toContain("vent");
         if (id === "pistol" || id === "shotgun")
           expect(current.accentTriangles).toBeGreaterThanOrEqual(10);
         if (id === "rifle" && lod === "far")

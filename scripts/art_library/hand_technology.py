@@ -210,7 +210,7 @@ class Bench:
         bpy.data.meshes.remove(mesh)
         return [(row[0], row[1], vs, row[-1]) for row, vs in zip(self.build, result)]
 
-    def write(self, filterfn):
+    def write(self, filterfn, *, cooler=True):
         # Keep the original glTF scene, rigs, animation accessors and carried frames.
         pending = []
         for n, mat, b, vs in self.orig:
@@ -286,9 +286,13 @@ class Bench:
             groups[target, label].extend(
                 tuple(tri[i : i + 3]) for i in range(0, len(tri), 3)
             )
-        if self.t > 1 and (
-            not any(n == "vent" for n, _ in groups)
-            or not any(m.endswith("@core") for _, m in groups)
+        if (
+            cooler
+            and self.t > 1
+            and (
+                not any(n == "vent" for n, _ in groups)
+                or not any(m.endswith("@core") for _, m in groups)
+            )
         ):
             raise ValueError(("cooler", self.name, self.t, self.lod))
         self.groups = attach(

@@ -1,0 +1,69 @@
+{
+  "id": "baton",
+  "bytes": 26184,
+  "sha256": "58743cc170b90346765928a5d67e098308ffdbd43de41292b8625740bdb1c3a9",
+  "pieces": [
+    {
+      "file": "baton.bin",
+      "bytes": 23988,
+      "sha256": "6af10fe6ae53aa6e436028ddae36dcac03858cf39531263c0a71820ab5aad8b5"
+    },
+    {
+      "file": "baton.lod1.bin",
+      "bytes": 13868,
+      "sha256": "83f8f061bd1b4fc3b198066b0ed3258cb744818b7c5b25d8477e07cf0883555b"
+    },
+    {
+      "file": "baton.t2.glb",
+      "bytes": 27848,
+      "sha256": "aa706d23b0a716522d6c49e99c09fcb6f745ecfce1aa2c6d40f27b23f4b175e6",
+      "triangles": 688,
+      "icon": "baton.t2.webp"
+    },
+    {
+      "file": "baton.t2.lod1.glb",
+      "bytes": 22088,
+      "sha256": "ddd4fa87f28fbaf5041bdc15bcae235a88cdf38de7942e3bc103e356e2acdcc0",
+      "triangles": 332
+    },
+    {
+      "file": "baton.t3.glb",
+      "bytes": 31956,
+      "sha256": "a3cb825ca93422b4ea392f249b2ce058e2ea2ba8ec6e70baea7ffd205dfd4108",
+      "triangles": 780,
+      "icon": "baton.t3.webp"
+    },
+    {
+      "file": "baton.t3.lod1.glb",
+      "bytes": 22432,
+      "sha256": "5184f64adf1a3b1e0292088a3653284c3c40b9fe3d496357025aaa1e89c88a32",
+      "triangles": 376
+    },
+    {
+      "file": "baton.t4.glb",
+      "bytes": 33036,
+      "sha256": "67001e7b49935d381b6a780fe4cae841b066e08be2bb46dbafff4ea2c5544790",
+      "triangles": 772,
+      "icon": "baton.t4.webp"
+    },
+    {
+      "file": "baton.t4.lod1.glb",
+      "bytes": 23588,
+      "sha256": "e6977a6a48a98c3877de1bf45ad63ee6c0387b37f4ea019bf712e797ae2de1c2",
+      "triangles": 356
+    },
+    {
+      "file": "baton.t5.glb",
+      "bytes": 36952,
+      "sha256": "1b2e45abcfbc7912db8ee7f9946b9d13def05c3b28e98ca9199982a579960b51",
+      "triangles": 814,
+      "icon": "baton.t5.webp"
+    },
+    {
+      "file": "baton.t5.lod1.glb",
+      "bytes": 22604,
+      "sha256": "fdf643ff0b4cf3dd723879fc5defb92c8756516c151cbe72054374ba935924c5",
+      "triangles": 350
+    }
+  ]
+}
