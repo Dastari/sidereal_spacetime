@@ -13,7 +13,7 @@ import {
   componentOf,
   type PowerDevice,
 } from "@sidereal/sim/ship-power";
-import type { DriveLoads } from "./ship-instruments";
+import type { PropulsionSample } from "./ship-instruments";
 import { serviceStation } from "./ship-service-station";
 import { effectsOf } from "./ability-state";
 import { fuelIsShown, syncFuel } from "./shown-figures";
@@ -73,7 +73,7 @@ export function applyPropulsionLoad(
       PrefabShipSystemsCompile["input"]["catalog"]["components"][number]
     >;
     deferFuelSave?: boolean;
-    instrumentLoads?: DriveLoads;
+    instrumentLoads?: PropulsionSample;
   },
 ) {
   const impulses = delivered(
@@ -147,7 +147,7 @@ export function applyPropulsionLoad(
     if (preRead?.instrumentLoads && load.energy > 0) {
       const device = installedByMount.get(d.id);
       if (device)
-        preRead.instrumentLoads.set(device.id, {
+        preRead.instrumentLoads.drives.set(device.id, {
           load: load.energy,
           burning: mode === "burn" && load.energy > 1,
         });
@@ -184,6 +184,13 @@ export function applyPropulsionLoad(
       const draw = Math.min(used, tank.remainingL);
       if (draw > 0) {
         tank.remainingL -= draw;
+        // Measure the same draw we actually delivered, after the tank limit.
+        // Net tank change also includes sales, hand transfers and refilling.
+        const sample = preRead?.instrumentLoads;
+        if (sample) {
+          const outlets = (sample.outlets ??= new Map());
+          outlets.set(tank.id, Math.round((draw * 1000) / POWER_STEP_SECONDS));
+        }
         changed = true;
       }
       used -= draw;

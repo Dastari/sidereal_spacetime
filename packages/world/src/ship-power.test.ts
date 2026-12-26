@@ -43,7 +43,7 @@ import {
   legacyQueuedPowerDamageLoss,
 } from "./ship-power";
 import { recordFlightConsumption } from "./construction-flight-consumption";
-import { devicesOf, settleShip, tanksOf } from "./ship-running";
+import { devicesOf, saveFuel, settleShip, tanksOf } from "./ship-running";
 import {
   ownShipSwitches,
   setShipDeviceEnabled,
@@ -2143,7 +2143,23 @@ test("only the firing RCS heats up, its own tank drains and a settled grid stops
       .map((r) => r.mountId),
   ).toEqual(["mount:rcs-bow-p"]);
   expect(meters().filter((r) => r.fuelMlS)).toHaveLength(1);
-  expect(meters().find((r) => r.fuelMlS)!.fuelMlS).toBeLessThan(0);
+  const feeding = meters().find((r) => r.fuelMlS)!;
+  expect(feeding.fuelMlS).toBeLessThan(0);
+  expect(feeding.outletMlS).toBe(20);
+  expect(meters().filter((r) => r.outletMlS)).toHaveLength(1);
+
+  // Removing a litre by hand changes the tank, without running the pump.
+  const tanks = tanksOf(f.db, "ship");
+  tanks.find((tank) => tank.id === feeding.id)!.remainingL -= 1;
+  saveFuel(f.db, "ship", tanks);
+  for (let i = 0; i < 20; i++) f.tick();
+  expect(meters().find((r) => r.id === feeding.id)).toMatchObject({
+    outletMlS: 0,
+    fuelMlS: expect.any(Number),
+  });
+  expect(
+    meters().find((r) => r.id === feeding.id)!.fuelMlS,
+  ).toBeLessThanOrEqual(-1000);
   for (let i = 0; i < 100; i++) f.tick();
   expect(meters().some((r) => r.heatPct || r.fuelMlS)).toBe(false);
   m.take();

@@ -5266,6 +5266,7 @@ export const ShipInstrumentStatus = __t.object("ShipInstrumentStatus", {
   fuelL: __t.option(__t.f64()),
   airLps: __t.option(__t.f64()),
   airOverCapacity: __t.bool(),
+  outletMlS: __t.option(__t.u32()),
 });
 export type ShipInstrumentStatus = __Infer<typeof ShipInstrumentStatus>;
 
