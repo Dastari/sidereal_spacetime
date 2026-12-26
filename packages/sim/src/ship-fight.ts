@@ -1,3 +1,5 @@
+import type { BlueprintSizeClassId } from "@sidereal/content/construction-grammar";
+
 /**
  * How long ships last under the guns of ships and stations. One set of numbers for every ship, so that
  * the figures of the single weapons stay what they are. The hull itself is `ARMOUR_HP.hull`. Two equal
@@ -16,16 +18,32 @@ export const SHIP_FIGHT = {
   vitalHit: 0.25,
 };
 
+/** How thick the plates of a size class are, against each other. */
+const PLATES: Record<BlueprintSizeClassId, number> = {
+  XS: 1,
+  S: 1,
+  M: 1.4,
+  L: 2,
+  XL: 3,
+  XXL: 4,
+};
+/** What of a hit gets into the hull of a larger ship, as a share. Guns do not become better against a
+ * smaller one. The shield takes no account of it, so everybody can do something to everybody. */
+export const sizeShare = (
+  from: BlueprintSizeClassId,
+  to: BlueprintSizeClassId,
+) => Math.min(1, PLATES[from] / PLATES[to]);
+
 /** What a vital part may lose is saved up over time, for all guns together: many small hits do not use it
- * up for a heavy one. `usedS` is the time up to which it is used (s). */
+ * up for a heavy one. `usedS` is the time up to which it is used (s), `lastsS` how long all of it lasts. */
 export function vitalLoss(
   damage: number,
   maxHp: number,
   usedS: number,
   nowS: number,
+  lastsS = SHIP_FIGHT.vitalS,
 ) {
-  const { vitalS, vitalHit } = SHIP_FIGHT,
-    from = Math.max(usedS, nowS - vitalHit * vitalS),
-    loss = Math.min(damage, (Math.max(0, nowS - from) / vitalS) * maxHp);
-  return { loss, usedS: from + (loss / maxHp) * vitalS };
+  const from = Math.max(usedS, nowS - SHIP_FIGHT.vitalHit * lastsS),
+    loss = Math.min(damage, (Math.max(0, nowS - from) / lastsS) * maxHp);
+  return { loss, usedS: from + (loss / maxHp) * lastsS };
 }

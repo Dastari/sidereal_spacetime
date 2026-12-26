@@ -557,7 +557,7 @@ export function handleShipDestruction(
 /** How the cause of the damage to a part begins that was stripped to mend another one. */
 export const STRIPPED = "strip:";
 /** Damage a placed component (`mount:<id>`) of the prefab ship `shipId`. */
-const WHOLE_HIT = { share: 1, vital: false };
+const WHOLE_HIT = { share: 1, vitalS: 0 };
 export function damageComponent(
   ctx: Context,
   shipId: string,
@@ -566,8 +566,8 @@ export function damageComponent(
   disclose: boolean,
   cause: LifecycleCause = { causationId: "damage:" + shipId },
   armorMultiplier = 1,
-  /** What of it counts, and whether the ship cannot do without the part. */
-  { share, vital } = WHOLE_HIT,
+  /** What of it counts, and how long a part lasts at least that the ship cannot do without (s). */
+  { share, vitalS } = WHOLE_HIT,
 ): AppliedDamage {
   if (!objectId.startsWith("mount:")) return NO_DAMAGE;
   const instance = ctx.db.constructionInstance.id.find(shipId);
@@ -588,12 +588,13 @@ export function damageComponent(
     componentHitDamage(damage, definition.integrity.armor, armorMultiplier) *
       (platform ? GUN_PLATFORM.damageShare : share),
   );
-  const { loss, usedS } = vital
+  const { loss, usedS } = vitalS
     ? vitalLoss(
         wanted,
         maxHp,
         Number(row?.vitalMicros ?? 0n) / 1e6,
         Number(ctx.timestamp.microsSinceUnixEpoch) / 1e6,
+        vitalS,
       )
     : { loss: wanted, usedS: 0 };
   // What is left of a part after the last hit is nothing, not a trace.
@@ -639,7 +640,7 @@ export function damageComponent(
       performance: state.performance,
       revision: (row?.revision ?? 0n) + 1n,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-      vitalMicros: vital
+      vitalMicros: vitalS
         ? BigInt(Math.round(usedS * 1e6))
         : (row?.vitalMicros ?? 0n),
     };

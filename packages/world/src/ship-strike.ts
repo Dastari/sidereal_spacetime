@@ -11,7 +11,7 @@ import {
   voxelCellKey,
   voxelToMetresCenter,
 } from "@sidereal/sim/ship-voxel-damage";
-import { SHIP_FIGHT } from "@sidereal/sim/ship-fight";
+import { SHIP_FIGHT, sizeShare } from "@sidereal/sim/ship-fight";
 import { settleHullHit } from "@sidereal/sim/hull-holes";
 import { writeHullDamage } from "./ship-voxel-damage";
 import { resolveShipStrike } from "./ship-shields";
@@ -71,8 +71,8 @@ export function applyShipStrike(
     isShipLockedInTransit(ctx.db, victimId)
   )
     return "Blocked";
-  if (ctx.db.defensePlatform?.shipId.find(shipId))
-    amount *= GUN_PLATFORM.shotShare;
+  const platform = !!ctx.db.defensePlatform?.shipId.find(shipId);
+  if (platform) amount *= GUN_PLATFORM.shotShare;
   const patrol = !!ctx.db.patrolShip?.shipId.find(shipId);
   if (patrol || ctx.db.pirateShip?.shipId.find(shipId))
     amount *= CAPTAIN.shotShare;
@@ -107,11 +107,17 @@ export function applyShipStrike(
     outward,
     SHIP_FIGHT.shieldShare,
   );
+  // A station has no size class, and neither has a gun platform, which belongs to one.
+  const from = platform
+      ? undefined
+      : shipPrefabBinding(ctx.db, shipId)?.doc.sizeClass,
+    size = from ? sizeShare(from, other.doc.sizeClass) : 1,
+    physical = result.physical * size;
   const structure =
-    result.physical > 0
-      ? strikeHull(ctx, victimId, other, local, result.physical, outward)
+    physical > 0
+      ? strikeHull(ctx, victimId, other, local, physical, outward)
       : undefined;
-  const penetration = structure?.penetration ?? result.physical;
+  const penetration = structure?.penetration ?? physical;
   const cause = {
     causationId,
     actorId: ctx.db.station?.shipId.find(shipId)?.occupantId,
@@ -120,7 +126,9 @@ export function applyShipStrike(
     penetration > 0
       ? damageComponent(ctx, victimId, objectId, penetration, false, cause, 1, {
           share: SHIP_FIGHT.partShare,
-          vital: vitalMounts(other.doc).includes(objectId),
+          vitalS: vitalMounts(other.doc).includes(objectId)
+            ? SHIP_FIGHT.vitalS / size
+            : 0,
         }).damage
       : 0;
   const core =

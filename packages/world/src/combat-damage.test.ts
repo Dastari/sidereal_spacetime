@@ -767,7 +767,7 @@ test("no salvo destroys a part that the ship cannot do without at once: there is
   const hit = () =>
     damageComponent(ctx, "wren", "mount:core", 1e6, true, undefined, 1, {
       share: 1,
-      vital: true,
+      vitalS: SHIP_FIGHT.vitalS,
     }).targetHp;
   const start = 1_000_000_000n;
   ctx.timestamp = { microsSinceUnixEpoch: start } as any;
