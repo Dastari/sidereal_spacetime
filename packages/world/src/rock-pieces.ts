@@ -638,8 +638,8 @@ export function stepRockPieces(
   if (!table) return 0;
   let gone = 0;
   for (const row of [...table.by_system.filter(systemId)]) {
-    // A piece of a rock of an older form fits nothing any more.
-    const old = !fitsForm(row.cellsLeft);
+    // A piece of a rock of an older form fits nothing any more. Without cells it is a whole rock.
+    const old = row.cellsLeft !== "" && !fitsForm(row.cellsLeft);
     if (row.expiresMicros > nowMicros && !old) continue;
     const later = nowMicros + ROCK_RULES.untouchedMicros / 6n;
     if (!old && later < row.lastMicros && shipNear(row))
