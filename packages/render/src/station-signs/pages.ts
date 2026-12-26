@@ -166,7 +166,7 @@ export function wayOutPage(
   const { text } = PANEL_LOOKS.evacuation,
     { left, right, half } = inside(width, height),
     high = half * 2,
-    gap = Math.max(0.12, high * 0.13),
+    gap = Math.max(0.16, high * 0.18),
     arrow = way.aim && signArrow(way.at, way.aim, facing);
   const words =
       arrow === undefined
