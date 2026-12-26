@@ -170,6 +170,17 @@ it("says when a berth is no longer kept, but not after the pilot gave it up", ()
   expect(draw(panel).words.join(" ")).not.toContain(lost);
 });
 
+it("calls a landing pad a pad, in the list and afterwards", () => {
+  const panel = createDockingPanel(),
+    pad = { kind: "pad", place: "Landing pads" } as const;
+  draw(panel, { free: [{ id: "P2", ...pad }] }).buttons.get("dock-ask")!();
+  expect(draw(panel, { free: [{ id: "P2", ...pad }] }).words).toContain(
+    "Pad P2",
+  );
+  draw(panel, { phase: "assigned", berthId: "P2", kind: "pad" });
+  expect(draw(panel).words.join(" ")).toContain("Pad P2 is no longer kept");
+});
+
 it("offers the queue, undocking and nothing at all when a ship cannot dock", () => {
   const wait = draw(createDockingPanel(), { free: [] });
   wait.buttons.get("dock-queue")!();

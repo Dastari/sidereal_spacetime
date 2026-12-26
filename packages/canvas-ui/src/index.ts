@@ -294,6 +294,7 @@ import {
 import {
   actionBarRect,
   contextHudRects,
+  sidePanelRect,
   helmBarRect,
   playerStatusRect,
 } from "./action-bar";
@@ -2613,6 +2614,11 @@ export function createGameUI(
         ui.invalidate();
       readingsPart = undefined;
       if (lock) drawAirlockStatus(ui, airlock, lock);
+      const beside = (width: number, height: number) =>
+        sidePanelRect(w, { interaction, bar }, topHud.bottom + 6, {
+          w: width,
+          h: height,
+        });
       const { stationLift, stationStaff, stationHangar } = state,
         shout = warned(),
         // The guard says it already.
@@ -2631,12 +2637,7 @@ export function createGameUI(
           height = stationLiftPanelHeight(stationLift.stops.length);
         drawStationLiftPanel(
           ui,
-          {
-            x: w - 16 - width,
-            y: Math.max(topHud.bottom + 6, interaction.y - 10 - height),
-            w: width,
-            h: height,
-          },
+          beside(width, height),
           stationLift,
           (deck) => currentActions.chooseLiftDeck?.(stationLift.liftId, deck),
         );
@@ -2645,12 +2646,7 @@ export function createGameUI(
           height = hangarPanelHeight(stationHangar);
         drawHangarPanel(
           ui,
-          {
-            x: w - 16 - width,
-            y: Math.max(topHud.bottom + 6, interaction.y - 10 - height),
-            w: width,
-            h: height,
-          },
+          beside(width, height),
           stationHangar,
           {
             choose: (shipId) => currentActions.chooseHangar?.(shipId),
@@ -2662,12 +2658,7 @@ export function createGameUI(
         const width = Math.min(170, w - 24);
         drawStationStaffButton(
           ui,
-          {
-            x: w - 16 - width,
-            y: Math.max(topHud.bottom + 6, interaction.y - 10 - 40),
-            w: width,
-            h: 40,
-          },
+          beside(width, 40),
           stationStaff,
           (control, shut) => currentActions.setStationLock?.(control, shut),
         );

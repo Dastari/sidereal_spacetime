@@ -31,6 +31,9 @@ if (what === "cargo") { const ship = a[0]!, plan = prefabById(STARTER_PREFAB_ID)
 if (what === "pad-station") { const [x, y, system, id] = a as string[]; const s = (v: unknown) => JSON.stringify(v);
   operatorCall(url, db, "operator_place_station", ...["pad" + Date.now(), "keystone-test", "keystone", 2, system, "Keystone", "federation", Number(x), Number(y), 0, "testers"].map(s));
   operatorCall(url, db, "operator_set_station_tester", ...["pt" + Date.now(), id, true].map(s)); }
+if (what === "tumbe-station") { const [x, y, system, id] = a as string[]; const s = (v: unknown) => JSON.stringify(v);
+  operatorCall(url, db, "operator_place_station", ...["pad" + Date.now(), "tumbe-test", "tumbe", 3, system, "Tumbe", "industrial", Number(x), Number(y), 0, "testers"].map(s));
+  operatorCall(url, db, "operator_set_station_tester", ...["pt" + Date.now(), id, true].map(s)); }
 if (what === "move") { const [ship, x, y, h] = a, c = spatialCell({ x: Number(x), y: Number(y) });
   sql(`UPDATE ship_world_motion SET x = ${Number(x).toFixed(2)}, y = ${Number(y).toFixed(2)}, heading = ${Number(h).toFixed(4)}, cell_x = ${c.cellX}, cell_y = ${c.cellY}, vx = 0, vy = 0, omega = 0, motion_id = 0 WHERE ship_id = '${ship}'`); }
 import { prefabEvaModel } from "__REPO__/packages/sim/src/eva";

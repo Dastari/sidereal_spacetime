@@ -34,7 +34,7 @@ import {
 } from "@sidereal/sim/station-ways";
 import { setMeshRole } from "./mesh-roles";
 import { readsPackedLight } from "./packed-light";
-import { staysSolid } from "./see-player";
+import { alwaysOpens, staysSolid } from "./see-player";
 import {
   createStationGeometry,
   type StationGlow,
@@ -1015,6 +1015,9 @@ export function stationWaysKit(
     mesh.receiveShadows = !glows;
     mesh.layerMask |= COVERED;
     setMeshRole(mesh, glows ? "effect" : "wall");
+    // Tinted panes hide a person too: a lift has four of them, one behind the other.
+    if (material === materials.clear && mesh.metadata.seePlayer === undefined)
+      alwaysOpens(mesh);
     return mesh;
   };
   const LAYERS = ["solid", "clear"] as const;
@@ -1043,7 +1046,8 @@ export function stationWaysKit(
               `${name} ${mine[0]!.id} ${layer}`,
               scene,
             );
-            if (mesh && mine[0]!.id.startsWith("leaf.")) staysSolid(mesh);
+            if (mesh && /^leaf\.(?!lift)/.test(mine[0]!.id))
+              staysSolid(mesh);
             return mesh
               ? [finish(mesh, node, materials[layer], layer === "clear")]
               : [];
