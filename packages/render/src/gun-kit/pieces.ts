@@ -1,4 +1,5 @@
 /** The list of the gun kit: files, muzzles, pivots and lamp states, without anything that draws. */
+import { plainPartId } from "@sidereal/content/technology";
 import list from "./gun-kit.json";
 
 /** The nodes of the mount standard. */
@@ -22,7 +23,7 @@ export interface GunKitPiece {
 const pieces = new Map(
   Object.entries(list.pieces as unknown as Record<string, GunKitPiece>),
 );
-export const gunKitPiece = (id: string) => pieces.get(id);
+export const gunKitPiece = (id: string) => pieces.get(plainPartId(id));
 export const gunKitIds = () => [...pieces.keys()];
 export const gunKitUrl = (file: string) =>
   `/assets/gun-kit/${list.revision}/${file}`;
@@ -32,12 +33,12 @@ const SIZES = ["sm", "md", "lg", "xl", "xxl"];
 export function turretFor(component: string): string | undefined {
   const size = SIZES.indexOf(component.split(".").at(-1)!),
     mount = `mount.turret.${SIZES[size + 1]}`;
-  if (pieces.get(component)?.side) return undefined;
+  if (gunKitPiece(component)?.side) return undefined;
   return size >= 0 && pieces.has(mount) ? mount : undefined;
 }
 /** Muzzles in the gun's own frame, in the order of the barrels. */
 export const gunMuzzles = (component: string): Point[] =>
-  Object.entries(pieces.get(component)?.sockets ?? {}).flatMap(([name, at]) =>
+  Object.entries(gunKitPiece(component)?.sockets ?? {}).flatMap(([name, at]) =>
     name.startsWith("socket.muzzle") ? [at] : [],
   );
 

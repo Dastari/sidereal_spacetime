@@ -1,4 +1,5 @@
 import { shieldReadings, type ShieldBank } from "../shield-motion";
+import type { MachineSignals } from "../machine-state";
 import { offLamps } from "./off-lamps";
 import { pressureLights } from "./pressure-light";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
@@ -39,6 +40,15 @@ export interface ShipSystems {
   shields?: readonly ShieldBank[];
   /** Parts that are switched off or get no power, by object id: they stand still and dark. */
   resting?: ReadonlySet<string>;
+  /** Private telemetry for this ship, in the same units used in fire control. */
+  weapons?: readonly {
+    mountId: string;
+    heatJ: number;
+    heatPerShotJ: number;
+    heatCapacityJ: number;
+    ammoLeft: number;
+    unlimited: boolean;
+  }[];
   damage?: readonly {
     id: string;
     objectId?: string;
@@ -241,6 +251,36 @@ export function shipSystems(
       for (const id of state?.resting ?? []) faults.set(id, "off");
       if (!sameRows(controls.damage, damage, (a, b) => a === b)) {
         controls.damage = damage;
+        shown = true;
+      }
+      const machines = new Map<string, MachineSignals>();
+      for (const row of state?.weapons ?? []) {
+        const id = "mount:" + row.mountId;
+        // Weapon readiness also goes false while the next shot charges.
+        // Power cuts come from the switches and grid in restingParts.
+        const before =
+          !changed &&
+          previous?.weapons?.find((weapon) => weapon.mountId === row.mountId);
+        machines.set(id, {
+          loading:
+            !!before && before.ammoLeft >= 0 && row.ammoLeft > before.ammoLeft,
+          overheated:
+            row.heatCapacityJ > 0 &&
+            row.heatJ + row.heatPerShotJ > row.heatCapacityJ,
+          empty: !row.unlimited && row.ammoLeft === 0,
+        });
+      }
+      if (
+        !sameRows(
+          controls.machines,
+          machines,
+          (a, b) =>
+            a.empty === b.empty &&
+            a.overheated === b.overheated &&
+            a.loading === b.loading,
+        )
+      ) {
+        controls.machines = machines;
         shown = true;
       }
       controls.mountFaults = faults;

@@ -7507,6 +7507,7 @@ export default function App({
                 c.db.ownShipSwitches.iter(),
                 shipPower,
               ),
+              weapons: weaponRows,
               damage: currentShipDamage?.map(
                 ({ id, objectId, hp, maxHp, revision }) => ({
                   id,
