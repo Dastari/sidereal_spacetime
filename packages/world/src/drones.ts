@@ -1097,8 +1097,10 @@ export function arenaBoard(ctx: ReadContext) {
       standing,
       room: MAX_DRONES - standing,
       wave: board?.wave ?? 0,
-      scores: (board?.scores ?? []).map((line) => ({
+      scores: (board?.scores ?? []).map((line, i) => ({
         ...line,
+        // The id of the row holds that of the person (#1786).
+        id: String(i),
         own: line.id === `${v.arenaId}|${v.characterId}`,
       })),
       deaths: board?.deaths ?? [],
