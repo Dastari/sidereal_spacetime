@@ -495,7 +495,7 @@ test("a pilot who still fires at a pirate that has given up gets no error (#1740
   const damage = ctx.db.shipComponentDamage.values.size;
   expect(damage).toBeGreaterThan(0);
   ctx.db.pirateShip.insert({ shipId: "pirate", stage: "beaten" });
-  fire(ctx, { ...cmd, mountId: "guns-a", operationId: "still held" });
+  fire(ctx, { ...cmd, mountId: "guns-a", operationId: "held" });
   // The gun falls silent: no shot, no harm.
   expect(events.has("wren/guns-a")).toBe(false);
   expect(ctx.db.shipComponentDamage.values.size).toBe(damage);
