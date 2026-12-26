@@ -43,8 +43,8 @@ it("gets a new revision when what a piece is made of changes", () => {
   const sum = createHash("sha256").update(JSON.stringify(table)).digest("hex");
   // Changed on purpose? Count the revision up, and write its number and sum here.
   expect([SHIP_MATERIALS_REVISION, sum.slice(0, 16)]).toEqual([
-    3,
-    "ca34b5d5124b74d9",
+    4,
+    "b7bd9a14648b5caa",
   ]);
 });
 it("builds hull, walls and floors only of goods that have a shelf", () => {

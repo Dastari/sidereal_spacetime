@@ -22,6 +22,7 @@ import {
 } from "@sidereal/content/component-grades";
 import { scannerDisposition, stationDisposition } from "./faction-relations";
 import { scannerMarks } from "./scanner-marks";
+import { areaRulesReader } from "./zones";
 import { signalsFor } from "./scanner-signals";
 import {
   Range,
@@ -2263,6 +2264,8 @@ export function ownScannerPlot(ctx: ReadContext) {
     const { boresightRad, arcDeg, rangeM } = arc;
     return { x, y, boresightRad, arcDeg, rangeM };
   });
+  // An area of the map may let scanners reach less far.
+  const share = areaRulesReader(ctx.db)(at).sensorShare;
   const receivers = scan.map((arc) => ({
     arc,
     sensitivity:
@@ -2286,7 +2289,7 @@ export function ownScannerPlot(ctx: ReadContext) {
         scanBearing(
           source,
           doc,
-          { ...arc, rangeM: arc.rangeM * fraction },
+          { ...arc, rangeM: arc.rangeM * fraction * share },
           point,
         ) !== undefined
       )

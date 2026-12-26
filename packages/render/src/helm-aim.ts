@@ -60,10 +60,17 @@ function pointerRay(
     scene.activeCamera,
   );
 }
-/** The side of the ship the pointer is on, as a ship-local heading. */
-export function pointerHeading(...at: Parameters<typeof pointerRay>) {
-  const ray = pointerRay(...at);
-  return ray && mountBearing({ x: 0, y: 0, height: 1 }, ray);
+/** The side of the ship the pointer is on, as a ship-local heading, seen from the middle of the ship or
+ * from a place on it. */
+export function pointerHeading(
+  scene: Scene,
+  canvas: HTMLCanvasElement,
+  root: TransformNode,
+  pointer: { x: number; y: number },
+  from = { x: 0, y: 0 },
+) {
+  const ray = pointerRay(scene, canvas, root, pointer);
+  return ray && mountBearing({ ...from, height: 1 }, ray);
 }
 
 export function createHelmAim() {

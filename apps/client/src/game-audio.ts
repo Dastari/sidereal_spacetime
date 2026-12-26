@@ -2,6 +2,8 @@ import {
   createSoundscape,
   listMusic,
   type MountAudio,
+  type SoundOutput,
+  type ThunderFrame,
   type SoundCue,
   type SoundFrom,
   type SoundState,
@@ -20,6 +22,7 @@ export const defaults = {
   effects: 0.95,
   ui: 0.8,
   muted: false,
+  output: "automatic" as SoundOutput,
 };
 type Mix = typeof defaults;
 const channels = ["music", "ambience", "effects", "ui"] as const;
@@ -27,6 +30,13 @@ export function normalizeMix(value: unknown, base = defaults) {
   const mix = { ...base };
   if (!value || typeof value !== "object") return mix;
   const patch = value as Partial<Mix>;
+  switch (patch.output) {
+    case "automatic":
+    case "speakers":
+    case "headphones":
+    case "surround":
+      mix.output = patch.output;
+  }
   if (typeof patch.muted === "boolean") mix.muted = patch.muted;
   for (const id of ["master", ...channels] as const) {
     const n = patch[id];
@@ -93,6 +103,7 @@ export function createGameAudio() {
     const { master, buses, wave } = createMixer(ctx);
     const sound = createSoundscape(ctx, buses, wave);
     function apply() {
+      sound.lightning.configure(mix);
       sound.enableMusic(!mix.muted && mix.master > 0 && mix.music > 0);
       const t = ctx.currentTime;
       master.gain.setTargetAtTime(mix.muted ? 0 : mix.master, t, 0.018);
@@ -127,6 +138,7 @@ export function createGameAudio() {
   function visibility() {
     if (!graph) return;
     if (document.hidden) {
+      graph.sound.lightning.stop();
       graph.sound.clearRounds();
       void graph.ctx.suspend().catch(() => {});
     } else wake();
@@ -169,6 +181,10 @@ export function createGameAudio() {
     return mix.effects > 0 ? emit : undefined;
   };
   return {
+    storm(frame?: ThunderFrame) {
+      if (!frame) graph?.sound.lightning.stop();
+      else audible()?.lightning.moment(frame);
+    },
     listMusic,
     playMusic(id: string) {
       if (!listMusic().some((track) => track.id === id)) return false;
