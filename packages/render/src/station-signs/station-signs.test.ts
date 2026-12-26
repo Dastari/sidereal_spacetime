@@ -1,0 +1,53 @@
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Scene } from "@babylonjs/core/scene";
+import { STATION_AT_REST } from "@sidereal/content/station-panels";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { afterEach, expect, it, vi } from "vitest";
+import { createStationSigns } from "./index";
+
+/** A canvas that draws nothing. */
+const pen: unknown = new Proxy(
+  {},
+  {
+    get: (_pen, name) =>
+      name === "measureText"
+        ? () => ({ width: 1 })
+        : String(name).startsWith("create")
+          ? () => ({ addColorStop() {} })
+          : () => {},
+    set: () => true,
+  },
+);
+afterEach(() => vi.unstubAllGlobals());
+
+it("turns every panel red and back again, also where nobody was when it began", () => {
+  const canvas = () => ({ width: 1, height: 1, getContext: () => pen });
+  const engine = new NullEngine();
+  vi.stubGlobal("document", { createElement: canvas });
+  engine.createCanvas = canvas as unknown as typeof engine.createCanvas;
+  const signs = createStationSigns(new Scene(engine), KEYSTONE_PLAN),
+    from = { deck: 2, at: [134, 118] as [number, number] };
+  let at = 0;
+  const pass = () => {
+    for (const end = at + 2; at < end; at += 0.05)
+      signs.update({ toCamera: [0, -1] }, at, false);
+    return signs.stats().triangles;
+  };
+  const look = (room: string) => {
+    for (const one of ["arrivals", "wharf"])
+      signs.setRoomVisible(one, one === room);
+    return pass();
+  };
+  const wharf = look("wharf"),
+    arrivals = look("arrivals");
+  signs.setStation(
+    { ...STATION_AT_REST, level: "evacuation", drill: true },
+    from,
+  );
+  expect(pass()).not.toBe(arrivals);
+  expect(look("wharf")).not.toBe(wharf);
+  signs.setStation(STATION_AT_REST, from);
+  expect(pass()).toBe(wharf);
+  expect(look("arrivals")).toBe(arrivals);
+  signs.dispose();
+});

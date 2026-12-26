@@ -130,7 +130,9 @@ const shopRooms = (plan: StationPlan, shut = false) =>
   );
 
 /** From one room to the next, seconds. */
-const TURN_EVERY_S = 0.06;
+const TURN_EVERY_S = 0.06,
+  /** And when it is over: softly, part by part. */
+  CALM_EVERY_S = 0.16;
 /** Neon hangs before its board and is seen from above: a little higher. */
 const NEON_RAISE_M = 0.13;
 
@@ -387,23 +389,15 @@ export function createStationSigns(
       },
     };
   }
-  /** One mesh for all the paint of a room, on its floor and its walls. */
-  /** Rooms whose floor shows no coloured lines now. */
-  const linesOff = new Set<string>();
-  function buildPaint(id: string) {
-    if (leaves(id)) linesOff.add(id);
-    else linesOff.delete(id);
+  /** One mesh for all the paint of a room, on its floor and its walls, with the coloured lines or without. */
+  function buildPaint(id: string, lines: boolean) {
     const out = new SignQuads(atlas);
     const room = rooms.get(id)!,
       ground = (room.deck - 2) * pitch,
       z = ground + PAINT_HEIGHT_M;
     for (const band of floor.bands)
       if (band.room === id) floorBand(out, band, z);
-    floorRuns(
-      out,
-      leaves(id) ? [] : floor.runs.filter((run) => run.room === id),
-      z,
-    );
+    floorRuns(out, lines ? floor.runs.filter((run) => run.room === id) : [], z);
     for (const print of floor.prints)
       if (print.room === id) floorPrint(out, print, z);
     // The numbers on lockers and desks are paint too: no mesh of their own.
@@ -417,7 +411,7 @@ export function createStationSigns(
         );
     const mesh = meshOf(
       out,
-      `station-paint-${id}`,
+      `station-paint-${id}${lines ? "" : "-out"}`,
       paint,
       nodeOf(id),
       -1000,
@@ -588,16 +582,23 @@ export function createStationSigns(
     let changed = false;
     for (const room of only) {
       const on = shown.has(room),
+        out = leaves(room),
         state = wallState(room);
-      for (const [key, make] of [
-        [`${room}/paint`, buildPaint],
-        [`${room}/panel`, buildPanels],
+      // The coloured lines to the districts go dark, and only the way out is lit. Both floors are
+      // kept, so that nothing is made again when it is over.
+      for (const [key, seen, make] of [
+        [`${room}/paint`, on && !out, () => buildPaint(room, true)],
+        [`${room}/paint-out`, on && out, () => buildPaint(room, false)],
+        [`${room}/panel`, on, () => buildPanels(room)],
       ] as const) {
-        if (on && !meshes.has(key)) meshes.set(key, make(room));
+        if (seen && !meshes.has(key)) meshes.set(key, make());
         const mesh = meshes.get(key);
         if (!mesh) continue;
-        if (mesh.isEnabled() !== on) mesh.setEnabled(on);
-        if (on && hung.get(mesh)?.show(state)) changed = true;
+        if (mesh.isEnabled() !== seen) {
+          mesh.setEnabled(seen);
+          changed = true;
+        }
+        if (seen && hung.get(mesh)?.show(state)) changed = true;
       }
       if (on && !neons.has(room)) {
         const made = buildNeon(room);
@@ -606,8 +607,7 @@ export function createStationSigns(
       }
       const neon = neons.get(room);
       // While everybody leaves, no name of a shop stands in the way out.
-      for (const mesh of neon?.meshes ?? [])
-        mesh.setEnabled(on && !leaves(room));
+      for (const mesh of neon?.meshes ?? []) mesh.setEnabled(on && !out);
       if (on && neon?.setWalls(state)) changed = true;
     }
     showGuide();
@@ -629,13 +629,6 @@ export function createStationSigns(
     if (mesh) hung.delete(mesh);
     mesh?.dispose();
     if (meshes.delete(name)) swapped = true;
-    // The coloured lines to the districts go dark, and only the way out is lit.
-    const paint = meshes.get(`${room}/paint`);
-    if (paint && linesOff.has(room) !== leaves(room)) {
-      hung.delete(paint);
-      paint.dispose();
-      meshes.delete(`${room}/paint`);
-    }
     stale.add(room);
   }
   /** Rooms to look at again; done once a frame, after all the news is in. */
@@ -644,7 +637,9 @@ export function createStationSigns(
   let swapped = false;
   /** The next room turns its page: a wave runs out from the player, and no frame makes them all. */
   function turn() {
-    if (!turning.length || seconds - lastTurn < TURN_EVERY_S) return;
+    const { level } = station.now,
+      every = level === "normal" ? CALM_EVERY_S : TURN_EVERY_S;
+    if (!turning.length || seconds - lastTurn < every) return;
     const room = turning.shift()!,
       page = pageOf(room);
     if ((pages.get(room) ?? "") === page) return;
@@ -722,7 +717,11 @@ export function createStationSigns(
     turning = [];
     for (const room of [...rooms.values()].sort((a, b) => far(a) - far(b)))
       if (shown.has(room.id)) turning.push(room.id);
-      else repaint(room.id);
+      else {
+        // Nobody sees it turn. It must still be known what it says, or it never turns back.
+        pages.set(room.id, pageOf(room.id));
+        repaint(room.id);
+      }
   }
   /** Panels and neon burn as the light of their room and the state of the station let them. */
   function relight() {

@@ -579,6 +579,14 @@ export function doorSign(
       body,
     );
     if (way) return wayOutPage(page, width, height, way, facing);
+    if (state === "open" || state === "way-out") {
+      // Nothing to say but where it goes: large, with a green edge.
+      const lamp = signColor(PLACE_LOOKS[state].color);
+      tile(page, door.tile, -width / 2 + 0.32, 0.04, 0.44);
+      page.text(code, 0.24, -0.13, 0.36, TEXT, { align: "center", layer: 1 });
+      page.mark("solid", width / 2 - 0.05, 0.035, 0.1, height - 0.07, lamp, 1);
+      return;
+    }
     tile(page, door.tile, -width / 2 + 0.31, 0.02, 0.42);
     const size = signTextScale(code, 0.34, "label", 0.46, 0.5) ?? 0.5;
     page.text(code, 0, 0.02 - 0.17 * size, 0.34 * size, TEXT, {
