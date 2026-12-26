@@ -14,6 +14,7 @@ import {
 import { createGlassShaders } from "../transmission-lifecycle";
 import type { StarSky } from "./stellar-parts";
 import { orientStellarLight } from "./stellar-runtime";
+import { createRadiationRing } from "./stellar-ring";
 import { starHeard, type StarHeard } from "./stellar-sound";
 import { createNativeIceLODRuntime } from "./native-ice-lod-runtime";
 import { createNativeVolcanicLODRuntime } from "./native-volcanic-lod-runtime";
@@ -330,7 +331,8 @@ export function createSpaceEnvironment(
   }
   const rotationClock = createPlanetRotationClock();
   let rotationPaused = false,
-    heard: StarHeard | undefined;
+    heard: StarHeard | undefined,
+    radiationRing: ReturnType<typeof createRadiationRing> | undefined;
   const visibilityRotation = () =>
     rotationClock.step(performance.now(), rotationPaused || document.hidden);
   if (typeof document !== "undefined")
@@ -962,6 +964,8 @@ export function createSpaceEnvironment(
         if (seen > size) [star, size] = [body, seen];
       }
       heard = star && starHeard(star, options, age);
+      if (star) radiationRing ??= createRadiationRing(scene);
+      radiationRing?.update(star, options, age);
       if (star && primaryLight) {
         tempStarPos.set(star.x - options.x, star.height, -(star.y - options.y));
         orientStellarLight(
@@ -1155,6 +1159,7 @@ export function createSpaceEnvironment(
         releaseLegacyEntryGlow(entry.glowMeshes);
         entry.lodRuntime?.dispose();
       }
+      radiationRing?.dispose();
       reviewedSystem.dispose();
       planetWorker.dispose();
       if (typeof document !== "undefined")

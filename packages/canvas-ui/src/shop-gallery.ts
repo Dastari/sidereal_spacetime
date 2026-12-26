@@ -59,6 +59,8 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
     definition: inventoryDefinition(id),
     credits: i ? 128 : 288,
   }));
+  // What another player sold here, in the shop that deals in it.
+  let used = shopId === "weapons" ? ["postern-ballistic", "rifle"] : [];
   // What lies in a docked ship: sold out of the crate on its cargo grid, not out of a locker.
   let crated = true;
   const cargo = (): ShopView["resale"] => [
@@ -141,6 +143,11 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
       left: stock.get(wareKey(o)) ?? o.full,
     })),
     resale: [...bulk(), ...resale.slice(sold), ...cargo()],
+    used: used.map((id, i) => ({
+      itemId: "used-" + id,
+      definition: inventoryDefinition(id),
+      credits: i ? 4_320 : 1_980,
+    })),
     buysOre: !!shop.wants,
     orders: shop.wants && orders(),
     trade: {
@@ -194,6 +201,11 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
       else if (id === "crated") crated = false;
       else sold++;
       balance += price;
+      ui.invalidate();
+    },
+    buyUsed(itemId, credits) {
+      used = used.filter((id) => "used-" + id !== itemId);
+      balance -= credits;
       ui.invalidate();
     },
     orders: {

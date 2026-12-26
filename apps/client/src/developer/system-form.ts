@@ -36,6 +36,7 @@ import {
 import {
   STAR_LIMITS,
   starKind,
+  starRadiation,
   type StarTraits,
 } from "@sidereal/content/stars";
 import type { ZoneAnchor } from "@sidereal/content/zones";
@@ -394,7 +395,8 @@ function starFields(
         if (!star.colour) delete star.colour;
         b.star = star;
       }),
-    { temperatureK, ageGyr } = STAR_LIMITS,
+    { temperatureK, ageGyr, radiationM, radiationPerS } = STAR_LIMITS,
+    harm = starRadiation(body.appearance, body.star),
     colour = body.star?.colour ?? "";
   return [
     {
@@ -420,6 +422,18 @@ function starFields(
         ...STAR_COLOURS.map(([value, label]) => ({ value, label })),
       ],
       onChange: (to: string) => set({ colour: to }),
+    },
+    {
+      ...{ id: "radiation", label: "Radiation reaches", kind: "number" },
+      ...{ value: (harm?.reachM ?? 0) / 1000, unit: "km", step: 0.5, disabled },
+      ...{ min: radiationM.min / 1000, max: radiationM.max / 1000 },
+      onChange: (n: number) => set({ radiationM: Math.round(n * 1000) }),
+    },
+    {
+      ...{ id: "radiation-strength", label: "Wears shields", kind: "number" },
+      ...{ value: harm?.perS ?? 0, unit: "HP a second", step: 5, disabled },
+      ...radiationPerS,
+      onChange: (n: number) => set({ radiationPerS: n }),
     },
   ];
 }

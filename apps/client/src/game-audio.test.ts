@@ -4,6 +4,7 @@ import {
   type WeaponSound,
 } from "@sidereal/content/weapon-sound";
 import { it, expect, vi } from "vitest";
+import { starWarning } from "./star-radiation";
 import { createGameAudio, normalizeMix } from "./game-audio";
 import {
   createWorldSound,
@@ -99,7 +100,8 @@ it("keeps the title music and loads no ship sounds until the player enters the w
 });
 it("brings the storm and the dark music of an area and takes both away again", () => {
   const update = vi.fn(),
-    tick = createWorldSound({ ...createGameAudio(), update });
+    storm = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), storm, update });
   tick(
     { ...deck, selfCharacterId: "me", mountShipId: "ship" },
     { cruise: false },
@@ -108,13 +110,13 @@ it("brings the storm and the dark music of an area and takes both away again", (
     at = { x: 0, y: 0 };
   tick.areaMoment({ ...at, music: "dark", storm: 1 });
   expect(heard()).toMatchObject({ musicZone: "dark" });
-  expect(heard().loops).toContainEqual(
-    expect.objectContaining({ kind: "storm-bed", level: 0.43 }),
+  expect(storm).toHaveBeenCalledWith(
+    expect.objectContaining({ inside: true, strength: 1 }),
   );
-  expect(heard().soon).toContain("thunder-far");
+  expect(heard().soon).not.toContain("thunder-far");
   tick.areaMoment({ ...at, storm: 0 });
   expect(heard()).toMatchObject({ musicZone: "cabin" });
-  expect(JSON.stringify(heard().loops)).not.toContain("storm-bed");
+  expect(storm).toHaveBeenLastCalledWith(undefined);
 });
 it("plays one step on accepted travel and never for a teleport or standing still", () => {
   const play = vi.fn(),
@@ -1261,4 +1263,44 @@ it("keeps the launch on the accepted trace of this hull, with a dry response for
   world(frame, { cruise: false, error: "Missile launcher empty" });
   world(frame, { cruise: false, error: "Missile launcher empty" });
   expect(play.mock.calls.map(([cue]) => cue)).toEqual(["missile", "empty"]);
+});
+
+it("keeps the star and the private radiation notice with the occupied hull", () => {
+  const update = vi.fn();
+  const tick = createWorldSound({ ...createGameAudio(), update });
+  const state = {
+    ...deck,
+    selfCharacterId: "me",
+    mountShipId: "hull",
+    seated: true,
+  };
+  const visit = { shipId: "hull", starId: "sun", harmMicros: 100000000n };
+  const body = { id: "sun", name: "Sun", x: 0, y: 0, radiationM: 1000 };
+  const approach = (x: number) => starWarning(visit, [body], { x, y: 0 }, 40)!;
+  const radiation = approach(1100);
+  expect(radiation.inside).toBe(false);
+  const meta = { cruise: false, radiation, systemId: "one" };
+  const sun = { id: "sun", sort: "sun" as const, near: 0.61, sweep: 0 };
+  tick(state, meta);
+  tick.starMoment(sun);
+  tick(state, meta);
+  expect(update.mock.lastCall![0]).toMatchObject({ star: sun, radiation });
+  tick(state, { ...meta, radiation: approach(500) });
+  expect(update.mock.lastCall![0].radiation).toMatchObject({
+    inside: true,
+    dose: 0.25,
+  });
+  tick.starMoment(undefined);
+  expect(update.mock.lastCall![0].star).toBeUndefined();
+  tick.starMoment(sun);
+  tick({ ...state, mountShipId: "another" }, meta);
+  expect(update.mock.lastCall![0].star).toBeUndefined();
+  expect(update.mock.lastCall![0].radiation).toBeUndefined();
+  tick(state, { ...meta, station: true });
+  tick.starMoment(sun);
+  expect(update.mock.lastCall![0].star).toBeUndefined();
+  expect(update.mock.lastCall![0].radiation).toBeUndefined();
+  tick(state, { ...meta, entered: false });
+  tick.starMoment(sun);
+  expect(update.mock.lastCall).toEqual([]);
 });

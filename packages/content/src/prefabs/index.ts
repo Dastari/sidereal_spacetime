@@ -2,6 +2,7 @@
  * Registered developer ships. Grammar presets are editable Shipyard data; authored
  * gameplay profiles remain exact code-owned trial ships outside the grammar editor.
  */
+import { isShipLamp } from "../ship-lamps";
 import type { ShipPrefabDocumentV1 } from "../ship-prefab";
 import { AU_CATHEDRAL, AU_CRESCENT, AU_LUMEN } from "./aurelian";
 import { FED_BASTION, FED_CREST, FED_WREN } from "./federation";
@@ -184,6 +185,48 @@ const OUTSIDE_SINCE: Readonly<Record<string, number>> = {
   "rj.m.marauder": 5,
   "fed.m.wayfarer": 3,
 };
+/** The first revision with front lights and a spot light (#1717). The ones before look the same without them. */
+const LAMPS_SINCE: Readonly<Record<string, number>> = {
+  "au.l.cathedral-plan": 3,
+  "au.m.crescent-plan": 4,
+  "au.s.lumen-plan": 3,
+  "au.s.shuttle-plan": 2,
+  "au.xs.fighter-plan": 2,
+  "cry.m.shard-plan": 3,
+  "cry.s.shuttle-plan": 2,
+  "cry.xs.fighter-plan": 2,
+  "cw.m.cutter-plan": 5,
+  "cw.s.patrol-plan": 3,
+  "cw.s.shuttle-plan": 3,
+  "cw.xs.fighter-plan": 2,
+  "fed.l.albatross-plan": 3,
+  "fed.l.bastion-plan": 3,
+  "fed.l.kestrel-plan": 3,
+  "fed.m.crest-plan": 3,
+  "fed.m.heron-plan": 4,
+  "fed.m.wayfarer-plan": 3,
+  "fed.s.petrel-plan": 4,
+  "fed.s.shuttle-plan": 3,
+  "fed.s.wren-plan": 3,
+  "fed.xs.fighter-plan": 2,
+  "ind.m.mule-plan": 4,
+  "ind.s.shuttle-plan": 3,
+  "ind.xs.fighter-plan": 2,
+  "rj.l.maw-plan": 3,
+  "rj.m.marauder-plan": 3,
+  "rj.s.jackal-plan": 3,
+  "rj.s.shuttle-plan": 3,
+  "rj.xs.fighter-plan": 2,
+};
+const unlit = new WeakMap<ShipPrefabDocumentV1, ShipPrefabDocumentV1>();
+function withoutLamps(doc: ShipPrefabDocumentV1) {
+  let plain = unlit.get(doc);
+  if (!plain) {
+    const mounts = doc.mounts.filter((m) => !isShipLamp(m.component));
+    unlit.set(doc, (plain = { ...doc, mounts }));
+  }
+  return plain;
+}
 /**
  * The document that shows the outside of a published ship of this revision. A new revision of a plan
  * reaches the page long before the ships that fly are rebuilt to it (#1603), so an older one is found
@@ -201,8 +244,7 @@ export function publishedPrefab(
     return WAYFARER_ACCESS_SOURCE;
   const doc = prefabById(id, revision);
   if (!doc || revision > BigInt(doc.revision)) return undefined;
-  return revision === BigInt(doc.revision) ||
-    revision >= BigInt(OUTSIDE_SINCE[id] ?? 1)
-    ? doc
-    : undefined;
+  if (revision === BigInt(doc.revision)) return doc;
+  if (revision < BigInt(OUTSIDE_SINCE[id] ?? 1)) return undefined;
+  return revision < BigInt(LAMPS_SINCE[id] ?? 0) ? withoutLamps(doc) : doc;
 }

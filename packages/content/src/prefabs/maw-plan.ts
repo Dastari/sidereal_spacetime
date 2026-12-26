@@ -7,20 +7,22 @@ import type { Pt } from "../construction-grammar";
 import type { ShipPrefabDocumentV1 } from "../ship-prefab";
 import {
   armed,
+  commandPost,
   door,
   edge,
   face,
   fixture,
+  frontLights,
+  furnished,
   lockLogic,
   module,
   opening,
   polygonTiles,
   prefab,
   room,
+  spotLight,
   top,
   volume,
-  commandPost,
-  furnished,
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
@@ -49,7 +51,7 @@ const OUTLINE: Pt[] = [
 ];
 export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "rj.l.maw-plan",
-  revision: 2,
+  revision: 3,
   name: "Maw",
   description:
     "Carrier raider that eats wrecks: the hold opens between its jaws.",
@@ -216,6 +218,9 @@ export const MAW_PLAN: ShipPrefabDocumentV1 = prefab({
     module("fire", "console.fire-control.sm", [34, 7.5]),
     module("command", "console.command.sm", [32, 6], "aft"),
     module("core", "computer-core.lg", [30, -9], "port"),
+    ...frontLights("md", [39, -4], [39, 4]),
+    ...frontLights("md", [35, -4], [35, 4], "-2"),
+    spotLight("md", [33, 4]),
   ],
   armed: [
     armed("guns", "turret", "XL", [8, -6], "fore", "autocannon.lg"),
