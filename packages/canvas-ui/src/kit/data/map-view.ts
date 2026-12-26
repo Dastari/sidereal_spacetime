@@ -904,6 +904,7 @@ export function createMapView(
       ui.invalidate();
     },
     draw(r: Rect, scene: MapScene, p: MapViewProps = {}) {
+      ui.phone?.pinch(ui, id, zoom);
       props = p;
       box = r;
       turned = !!p.turned;
@@ -1013,7 +1014,8 @@ export function createMapView(
         c.restore();
       });
       if (p.tools !== false) {
-        const s = targetSize(ui, 34),
+        const s = ui.phone ? 48 : targetSize(ui, 34),
+          gap = ui.phone ? 8 : 4,
           x = r.x + r.w - s - 10,
           y = r.y + r.h - 10 - (p.tools?.bottom ?? 0);
         const tools: [string, KitIcon, string, () => void, boolean][] = [
@@ -1033,7 +1035,7 @@ export function createMapView(
             `${id}-${name}`,
             icon,
             label,
-            { x, y: y - (tools.length - i) * (s + 4) + 4, w: s, h: s },
+            { x, y: y - (tools.length - i) * (s + gap) + gap, w: s, h: s },
             run,
             { variant: "secondary", disabled: off },
           ),
