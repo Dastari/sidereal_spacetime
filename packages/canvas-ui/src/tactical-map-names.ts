@@ -1,0 +1,120 @@
+import { drawText, nameText, textWidth } from "./kit/display/text";
+import type { Rect } from "./layout";
+import type { CanvasUI } from "./toolkit";
+
+type Point = { x: number; y: number };
+type Align = "left" | "center" | "right";
+type Line = { words: string; size: number; color?: string; name?: boolean };
+/** Who gets the free place on a crowded chart, first to last (#1868). */
+export const NAME_RANK = {
+  own: 0,
+  task: 1,
+  letGo: 2,
+  ship: 3,
+  station: 4,
+  waypoint: 5,
+  body: 6,
+  field: 7,
+  find: 8,
+  lead: 9,
+};
+export type ChartName = {
+  id: string;
+  rank: number;
+  lines: Line[];
+  /** The middle of the sign, and how far from it the words begin. */
+  at: Point;
+  gap: number;
+  width: number;
+  /** Tried first; else beside the sign. */
+  first?: "under" | "on";
+  /** The edge of an area, where the name may stand as well. */
+  around?: { at: Point; radius: number };
+  /** Written even where nothing is free, at the place that hides least. */
+  always?: boolean;
+};
+
+const shared = (a: Rect, b: Rect) =>
+  Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
+  Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+type Place = Rect & { align: Align };
+function places(name: ChartName, w: number, h: number): Place[] {
+  const { at, gap, first, around } = name,
+    box = (x: number, y: number, align: Align) => ({ x, y, w, h, align }),
+    right = (down: number) => box(at.x + gap, at.y - h / 2 + down, "left"),
+    left = (down: number) => box(at.x - gap - w, at.y - h / 2 + down, "right"),
+    middle = (y: number) => box(at.x - w / 2, y, "center"),
+    under = middle(at.y + gap),
+    over = middle(at.y - gap - h),
+    beside = [right(0), left(0)],
+    // Further up and down, still at the side of the sign.
+    aslant = [0.35, -0.35, 0.7, -0.7, 1.4, -1.4].flatMap((n) => [
+      right(n * h),
+      left(n * h),
+    ]);
+  return [
+    ...(first === "on" ? [middle(at.y - h / 2)] : []),
+    ...(first ? [under, over, ...beside] : [...beside, over, under]),
+    ...aslant,
+    ...(around
+      ? [
+          box(around.at.x + around.radius + 8, around.at.y - h / 2, "left"),
+          box(
+            around.at.x - around.radius - 8 - w,
+            around.at.y - h / 2,
+            "right",
+          ),
+          box(around.at.x - w / 2, around.at.y + around.radius + 6, "center"),
+        ]
+      : []),
+  ];
+}
+
+/** Writes the names of one picture so that none lies over another or over a sign. The higher rank
+ * chooses first; what finds no free place stays away, and its sign stands alone. Gives where each
+ * name stands. */
+export function writeNames(
+  ui: CanvasUI,
+  names: readonly ChartName[],
+  keep: readonly Rect[],
+) {
+  const taken = [...keep],
+    written = new Map<string, Rect>();
+  const hidden = (b: Rect) => taken.reduce((sum, o) => sum + shared(b, o), 0);
+  const look = (name: ChartName, lines: readonly Line[]) => {
+    const wide = (line: Line) =>
+        textWidth(ui, line.name ? nameText(line.words) : line.words, line.size),
+      w = Math.min(name.width, Math.max(...lines.map(wide))),
+      h = lines.reduce((sum, line) => sum + line.size + 4, 0),
+      onScreen = places(name, w, h).filter(
+        (b) => b.x >= 5 && b.x + w <= ui.width - 5,
+      ),
+      // Clear of the tools above and below.
+      free = onScreen.find(
+        (b) => b.y > 56 && b.y + h < ui.height - 56 && !hidden(b),
+      );
+    return { onScreen, free, lines };
+  };
+  for (const name of [...names].sort((a, b) => a.rank - b.rank)) {
+    const all = look(name, name.lines),
+      // Rather the name alone than nothing.
+      { free, lines } = all.free ? all : look(name, name.lines.slice(0, 1)),
+      place =
+        free ??
+        (name.always
+          ? all.onScreen.sort((a, b) => hidden(a) - hidden(b))[0]
+          : undefined);
+    if (!place) continue;
+    taken.push(place);
+    written.set(name.id, place);
+    const { x, w, align } = place,
+      at = align === "left" ? x : align === "right" ? x + w : x + w / 2;
+    let y = place.y;
+    for (const { words, ...line } of free ? lines : name.lines) {
+      drawText(ui, words, at, y, { ...line, align, width: w + 1 });
+      y += line.size + 4;
+    }
+  }
+  return written;
+}
