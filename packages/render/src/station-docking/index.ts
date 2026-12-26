@@ -52,7 +52,7 @@ import {
   type ShipOverChannel,
 } from "@sidereal/sim/station-channel";
 import { stationToWing } from "@sidereal/sim/station-structure";
-import { buildShadersAhead } from "../mesh-readiness";
+import { buildShadersAhead, framePassed } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
 import type { StationMounts } from "../ship-activation";
 import type { StationField } from "../ship-shield-wave";
@@ -1008,11 +1008,7 @@ export function createStationDockingView(
     lastSight: DockSight = "all",
     /** False while the docks are only prepared: too far away to be drawn. */
     shown = false;
-  const drawn = () => (shown ? station : undefined),
-    nextFrame = () =>
-      new Promise<void>((done) =>
-        scene.onAfterRenderObservable.addOnce(() => done()),
-      );
+  const drawn = () => (shown ? station : undefined);
   const fetchKit = async () => (kit ??= await loadKit());
   /** Builds the docks and their shaders before they come into view; else the picture stops for them (#1694). */
   async function prepare(
@@ -1033,7 +1029,11 @@ export function createStationDockingView(
           mesh,
         ]),
     );
-    await buildShadersAhead([...meshes.values()], nextFrame, current);
+    await buildShadersAhead(
+      [...meshes.values()],
+      () => framePassed(scene),
+      current,
+    );
   }
   return {
     /** `origin` is the world point at the scene's origin. True when draws were added or removed. */
