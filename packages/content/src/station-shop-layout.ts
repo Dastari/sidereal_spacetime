@@ -9,6 +9,7 @@ import { drawnSizeM } from "./ship-part-sizes";
 import {
   KIOSK_SLOTS,
   placedShopPieces,
+  PLACED_SHOP_PIECES,
   placesOn,
   roomToStand,
   SHOP_PIECE_SLOTS,
@@ -524,7 +525,8 @@ export function buildShopLayout(
     };
     pieces.push(piece);
     if (desk) counter = piece;
-    else extra.push(...placesOn(piece));
+    else
+      extra.push(...placesOn(piece, PLACED_SHOP_PIECES["shelf.wide"]!.slots));
   }
   const { desks, keeper } = served(counter, shop.name, stands);
   pieces.push(keeper);

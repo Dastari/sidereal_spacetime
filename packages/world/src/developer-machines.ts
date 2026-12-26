@@ -117,6 +117,9 @@ function whyNot(
         )
           return "Something stands in the way there";
   }
+  // A plan machine is already a solid in furnitureFaults. Count it once.
+  // Physical lines, other players and walls have still been checked above.
+  if (planMachines(station.plan).has(design.id)) return;
   // Every door, post and seat is reached as before.
   const boxes = here.map(({ vertices }) => {
       const [a, , b] = vertices,
@@ -229,8 +232,9 @@ export const undoMachine = (
 
 export function planMachines(plan?: StationPlan) {
   const ids = new Set<string>();
-  for (const f of plan?.fixtures ?? []) {
-    const mark = machineOf(plan!, f);
+  if (!plan) return ids;
+  for (const f of plan.fixtures) {
+    const mark = machineOf(plan, f);
     if (mark) ids.add(mark.designId);
   }
   return ids;

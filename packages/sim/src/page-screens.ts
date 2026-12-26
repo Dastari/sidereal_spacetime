@@ -63,7 +63,15 @@ function shopScreens(station: CompiledStation): PageScreenPlace[] {
       desk = layout?.desks.find(({ service }) => service === "shop"),
       counter = layout?.pieces.find(({ id }) => id === desk?.piece),
       wing = plan.wings.find(({ id }) => id === layout?.wing);
-    if (!layout || !counter || !wing || counter.size[0] < 2.4) return [];
+    if (!layout || !counter || !wing) return [];
+    // A single two-metre till has room for the same pair of small screens.
+    if (
+      counter.size[0] < 2.4 &&
+      !plan.fixtures.some(
+        (f) => f.id === counter.id && f.kind === "work-counter",
+      )
+    )
+      return [];
     const [wide, deep, high] = counter.size,
       room = layout.rooms[0]!,
       theme =

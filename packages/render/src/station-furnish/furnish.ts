@@ -206,6 +206,11 @@ export function stationFurnishFixtures(
     ),
     "kiosk-shop": one("kiosk.shell", () => "fit:warm"),
     "map-kiosk": one("kiosk.info"),
+    "work-counter": one("till.mid.2"),
+    "work-shelf": one("shelf.wide"),
+    "work-lift": one("cabinet.power"),
+    // Its factory line supplies the complete moving machine.
+    "work-machine"() {},
     "drone-pad": one("pad.drone"),
     // The room brings the console. A second one in its place would flicker (#768).
     "drone-console"() {},

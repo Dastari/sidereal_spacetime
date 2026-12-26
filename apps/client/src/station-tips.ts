@@ -301,7 +301,7 @@ function thingsOf(station: CompiledStation) {
   );
   for (const fixture of plan.fixtures)
     if (
-      /^(map-kiosk|power-console|berth-board|drill-panel|equipment:.*)$/.test(
+      /^(map-kiosk|power-console|berth-board|drill-panel|work-lift|equipment:.*)$/.test(
         fixture.kind,
       )
     ) {
@@ -336,7 +336,8 @@ function thingsOf(station: CompiledStation) {
       kiosk = "fixture" in shop.place ? shop.place.fixture : undefined;
     const add = (piece: string) => {
       const made =
-        piece === kiosk
+        piece === kiosk ||
+        plan.fixtures.some((f) => f.id === piece && f.connection === shop.id)
           ? thing("fixture", piece, layout.rooms[0]!)
           : thing("piece", piece, piece.slice(0, piece.indexOf("/")));
       if (made && !made.shop) {
@@ -534,6 +535,10 @@ export function stationTips(
       run: { kind: "panel", panel: stationMapPanel({ fixture: fixture.id }) },
     });
     switch (fixture.kind) {
+      case "work-lift": {
+        const call = fixture.connection && ways?.call(fixture.connection);
+        return call ? [{ ...call, blocked: elsewhere, distanceM: middle }] : [];
+      }
       case "map-kiosk":
         return [map("Open the map")];
       case "power-console":

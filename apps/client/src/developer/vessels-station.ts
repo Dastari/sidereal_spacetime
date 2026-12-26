@@ -3,6 +3,8 @@
  * validation checks, and editable property groups for rooms, doors, and
  * non-service fixtures.
  */
+import { nameText } from "@sidereal/canvas-ui/kit";
+import { workChoices, sectionOf } from "@sidereal/sim/station-work";
 import type {
   StationPlanPick,
   VesselCheckLine,
@@ -384,7 +386,37 @@ export function stationPropertyGroups(
     const fix = plan.fixtures.find((f) => f.id === selection.id);
     if (fix) {
       const locked = prot.fixtures.has(fix.id) || isServiceFixture(fix);
-      const kindLabel = stationFixtureKindLabel(fix.kind);
+      const room = plan.rooms.find((r) => r.id === fix.room);
+      const choice =
+        room &&
+        fix.connection &&
+        workChoices(plan, room).find(
+          (c) => c.target === fix.connection && c.kind === fix.kind,
+        );
+      const kindLabel = choice
+        ? nameText(choice.label)
+        : stationFixtureKindLabel(fix.kind);
+      if (choice)
+        groups.push({
+          id: "station-work",
+          title: "Connections",
+          fields: [
+            {
+              id: "work-service",
+              label: "Service",
+              kind: "fact",
+              value: nameText(choice.detail),
+            },
+            {
+              id: "work-power",
+              label: "Power",
+              kind: "fact",
+              value: nameText(
+                sectionOf(plan, fix.room)?.name ?? "No switchboard",
+              ),
+            },
+          ],
+        });
       const roomName =
         plan.rooms.find((r) => r.id === fix.room)?.name ?? fix.room;
       groups.push({
@@ -450,7 +482,7 @@ export function stationPropertyGroups(
                   value: fix.rotationDeg,
                   min: -360,
                   max: 360,
-                  step: 15,
+                  step: choice ? 90 : 15,
                   unit: "°",
                   disabled,
                   onChange: (rotationDeg) =>

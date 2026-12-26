@@ -18,14 +18,8 @@ import {
   type HandTurns,
 } from "./hand-machines";
 
-export const WORK_KINDS = [
-  "work-counter",
-  "work-shelf",
-  "work-machine",
-  "work-lift",
-  "map-kiosk",
-] as const;
-type WorkKind = (typeof WORK_KINDS)[number];
+type WorkKind =
+  "work-counter" | "work-shelf" | "work-machine" | "work-lift" | "map-kiosk";
 export interface WorkChoice {
   kind: WorkKind;
   target: string;
@@ -135,6 +129,7 @@ export function workFault(plan: StationPlan, f: StationFixture) {
     return "Choose a room on this deck";
   if (!sectionOf(plan, f.room))
     return "No power reaches this room. Choose a room on a switchboard";
+  if (f.size) return "A working fixture keeps its own size";
   if (!Number.isInteger(f.rotationDeg / 90))
     return "Turn this in quarter turns";
   if (
