@@ -5,7 +5,7 @@
  * windows, so the server checks them as before.
  */
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
-import { drawButton, nameText } from "@sidereal/canvas-ui/kit";
+import { drawButton, drawIcon, nameText } from "@sidereal/canvas-ui/kit";
 import {
   type CanvasUI,
   createScreenPage,
@@ -112,6 +112,7 @@ const NAMES: Readonly<Record<PageKind, string>> = {
   power: "Power console",
   machine: "Machine",
   cameras: "Camera screen",
+  map: "Map screen",
 };
 /** What the window about a screen says beside its page. */
 export const pageScreenDetails = (
@@ -150,7 +151,11 @@ export function pageScreenTip(
           panel: screenPanel(
             place.id,
             place.page,
-            place.page === "power" ? "ship-systems" : shopPanel(place.about),
+            place.page === "power"
+              ? "ship-systems"
+              : place.page === "cameras"
+                ? "cameras"
+                : shopPanel(place.about),
           ),
         },
       },
@@ -160,11 +165,17 @@ export function pageScreenTip(
 /** The renderer knows it as one of the machines that stand there. */
 export const pageScreenThing = (id: string) => stationThingId("machine", id);
 
+/** Whoever has no right to its cameras. */
+const NO_CAMERAS: RoomPage = {
+  ...{ title: "Cameras", icon: "camera", closed: true },
+};
 /** What everybody in the room sees: only what is public anyway. */
 function roomPage(
-  { shows }: WorldScreen,
-  goods: (shopId: string) => readonly RoomGood[],
+  { id, shows }: WorldScreen,
+  { goods, cameras }: Pick<PageScreenOptions, "goods" | "cameras">,
 ): RoomPage {
+  if (shows.kind === "page-with-feeds")
+    return cameras?.(id)?.room() ?? NO_CAMERAS;
   if (shows.kind !== "page") return { title: "", icon: "dash" };
   const { page, about = "" } = shows;
   if (page === "power") return powerRoomPage;
@@ -239,14 +250,17 @@ function farSource(
   };
 }
 
-export function createPageScreens(options: {
+export interface PageScreenOptions {
   view(): Glasses | undefined | null;
   leave(): void;
   reducedMotion(): boolean;
   /** What a shop has on its shelves now. */
   goods(shopId: string): readonly RoomGood[];
+  /** The page of a screen with camera pictures. */
+  cameras?(screenId: string): ScreenSource | undefined;
   heard?(sound: ScreenSound, screenId: string, textTerminal?: boolean): void;
-}) {
+}
+export function createPageScreens(options: PageScreenOptions) {
   /** One page with one state, on the glass and in the window about it. */
   let now: { id: string; source: ScreenSource } | undefined,
     stand: ScreenStand = "window",
@@ -352,9 +366,13 @@ export function createPageScreens(options: {
         ...{ deck: 0, room: "", at: [0, 0, 0], facingDeg: 0, leanDeg: 0 },
         ...{ ...place, owner: { kind: "station", id: "" }, pixelsWide: 0 },
         ...{ brightness: 1, shape: "flat", readM: place.reachM },
-        ...{ shows: { kind: "page", page: place.page, about }, viewer: "own" },
+        shows:
+          place.page === "cameras"
+            ? { kind: "page-with-feeds", page: "cameras", feeds: [] }
+            : { kind: "page", page: place.page, about },
+        viewer: "own",
       },
-      read = () => roomPage(screen, options.goods);
+      read = () => roomPage(screen, options);
     const host = createScreenPage({
       view: () =>
         far !== undefined
@@ -401,6 +419,21 @@ export function createPageScreens(options: {
         if (canvas.width !== w || canvas.height !== h)
           [canvas.width, canvas.height] = [w, h];
         paint();
+        if (place.page === "cameras") {
+          // The live picture is only on the glass itself.
+          ui.ctx.fillStyle = "#070c1c";
+          ui.ctx.fillRect(r.x, r.y, r.w, r.h);
+          const size = r.h * 0.34;
+          drawIcon(
+            ui,
+            {
+              ...{ x: r.x + (r.w - size) / 2, y: r.y + (r.h - size) / 2 },
+              ...{ w: size, h: size },
+            },
+            "camera",
+            { color: "#2f5c9e" },
+          );
+        }
         ui.ctx.drawImage(canvas, r.x, r.y, r.w, r.h);
         ui.hits.push({
           ...{ id: "screen-page", label: nameText(name), rect: r },
@@ -435,7 +468,7 @@ export function createPageScreens(options: {
       else textual.delete(id);
       return createScreenPage({
         view: () => viewOf(id),
-        room: (screen) => roomPage(screen, options.goods),
+        room: (screen) => roomPage(screen, options),
         leave: options.leave,
         reducedMotion: options.reducedMotion,
       });

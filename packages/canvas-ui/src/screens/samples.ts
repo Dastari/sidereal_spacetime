@@ -4,6 +4,8 @@ import type {
   BriefingKind,
   ScreenBriefing,
 } from "@sidereal/content/screen-briefings";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { stationWays } from "@sidereal/content/station-wayfinding";
 import type { ScreenTheme, WorldScreen } from "@sidereal/content/world-screens";
 import { createMachineBench, MACHINE_BENCHES } from "../machines/samples";
 import { sampleShop } from "../shop-gallery";
@@ -23,6 +25,7 @@ import { createBriefingSource } from "./pages/briefing";
 import { createMachineSource } from "./pages/machine";
 import { createPowerSource } from "./pages/power";
 import { createCamerasSource } from "./pages/cameras";
+import { createMapSource } from "./pages/map";
 import { createShopSource } from "./pages/shop";
 import type { ScreenSource } from "./sheet-view";
 import type { ScreenLook } from "./themes";
@@ -156,6 +159,7 @@ export const SAMPLE_PAGES = [
   { id: "berths", name: "Berths" },
   { id: "machine", name: "Smelter" },
   { id: "cameras", name: "Cameras" },
+  { id: "map", name: "Map" },
   { id: "briefing-shipping", name: "Briefing: shipping" },
   { id: "briefing-pirates", name: "Briefing: pirates" },
   { id: "briefing-lost", name: "Briefing: lost ships" },
@@ -233,6 +237,13 @@ export function sampleSource(id: string, change: () => void): ScreenSource {
           ...(i === 5 && { tone: "warn" }),
         } as const,
       })),
+    );
+  if (id === "map")
+    return createMapSource(
+      stationWays(KEYSTONE_PLAN),
+      { wing: "main", deck: 2, room: "arrivals", at: [130, 123] },
+      () => {},
+      { change },
     );
   if (id === "cameras") {
     let chosen = "in:hold";

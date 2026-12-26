@@ -7,6 +7,7 @@ export * from "./pages/berths";
 export * from "./pages/briefing";
 export * from "./pages/cameras";
 export * from "./pages/machine";
+export * from "./pages/map";
 export * from "./pages/power";
 export * from "./pages/shop";
 export * from "./pictures";

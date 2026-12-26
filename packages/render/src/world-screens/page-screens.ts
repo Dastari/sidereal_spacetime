@@ -76,7 +76,7 @@ interface Shown {
   screen: PageScreen;
   root: TransformNode;
   stand?: Mesh;
-  light: ReturnType<typeof createScreenLight>;
+  light?: ReturnType<typeof createScreenLight>;
   glass: Glass;
   drawing: ScreenDrawing;
 }
@@ -252,11 +252,13 @@ export function attachPageScreens(
     );
     // A desk of a ship has its housing.
     const stand = screen.mount === "built" ? undefined : standOf(screen),
-      light = createScreenLight(scene, `page-screen:${screen.id}:light`, {
-        ...{ widthM: screen.widthM, heightM: screen.heightM },
-        ...(screen.mount === "wall" && { wallM: DEPTH_M + 0.01 }),
-      });
-    light.mesh.parent = root;
+      light = pictureBehind(screen)
+        ? undefined
+        : createScreenLight(scene, `page-screen:${screen.id}:light`, {
+            ...{ widthM: screen.widthM, heightM: screen.heightM },
+            ...(screen.mount === "wall" && { wallM: DEPTH_M + 0.01 }),
+          });
+    if (light) light.mesh.parent = root;
     if (stand) stand.parent = root;
     return {
       ...{ screen, root, stand, light },
@@ -267,7 +269,7 @@ export function attachPageScreens(
   function remove(own: Shown) {
     own.drawing.dispose?.();
     drop(own.glass);
-    own.light.dispose();
+    own.light?.dispose();
     own.stand?.dispose();
     own.root.dispose();
     shown.delete(own.screen.id);
@@ -384,9 +386,9 @@ export function attachPageScreens(
         }
         const { page, texture } = own.glass;
         page.state(mode);
-        own.light.show(mode);
+        own.light?.show(mode);
         page.brightness(screen.brightness);
-        own.light.brightness(screen.brightness);
+        own.light?.brightness(screen.brightness);
         if (
           mode !== "on" ||
           heightPx(own, camera) < LEAST_PX ||
