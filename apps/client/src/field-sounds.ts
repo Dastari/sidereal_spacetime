@@ -34,7 +34,6 @@ const NOW_AND_THEN: Readonly<
 const HITS: Readonly<Record<string, readonly [cue: string, gain: number]>> = {
   shield: ["strike-shield", 0.614],
   hull: ["strike-hull", 0.658],
-  // Waits for the owner's yes.
   rock: ["strike-rock", 0.5],
 };
 const LEADER = 0.438,

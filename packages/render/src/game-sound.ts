@@ -92,14 +92,9 @@ const uiCues = new Set<SoundCue>([
   "snap",
 ]);
 const critical = new Set<string>([
-  // Lightning at a ship, and what it does to its power. The leader ends at a set moment.
-  "strike-leader",
-  "strike-shield",
-  "strike-hull",
-  "strike-rock",
+  // What a strike does to the power of a ship.
   "trip-out",
   "trip-back",
-  "shield-fray",
   "radiation-warning",
   "hull-breach",
   "part-lost",

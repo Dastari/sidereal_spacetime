@@ -67,6 +67,9 @@ test("a shield that takes it keeps the power on, and a leader that leads nowhere
   moment(20, { shipStrike: { ...strike(1.5), seed: 5 } });
   moment(20.5);
   expect(stop).toHaveBeenCalledWith("strike-leader");
+  moment(40, { shipStrike: { ...strike(0.1), seed: 6 } });
+  moment(40.1, { shipStrike: { ...strike(0, "rock"), seed: 6 } });
+  expect(cues().at(-1)).toBe("strike-rock");
 });
 test("a storm and its load on the shield glide in and out, with one warning near the end", () => {
   const { moment, cues, beds, clear } = sounds(),
