@@ -46,59 +46,73 @@ export const LOW_TOP_M = 5.5,
   HIGH_FROM_M = 2.5,
   FLOOR_M = -4.8;
 
-/** A skin in 40 bytes a corner instead of 100, and 8 more while something in it is hot. */
+/**
+ * A skin in 40 bytes a corner instead of 100, and 8 more while something in it is hot. All of a corner lies
+ * together, because WebGPU takes no more than eight buffers for one mesh.
+ */
 export interface PackedRock {
-  positions: Float32Array;
-  normals: Int8Array;
-  /** Roots of the colour, so that dark stone keeps its shades. */
-  colors: Uint16Array;
-  skin: Uint8Array;
-  vein: Uint8Array;
-  veinSkin: Uint8Array;
-  lines: Int16Array;
+  /** As `CORNER` says. */
+  corners: Uint8Array;
   /** Two for each corner: how hot, and the second when it was. */
   heat?: Float32Array;
   indices: Uint32Array | Uint16Array;
 }
+/** Bytes of a corner, and where in it each value starts: how many of which kind. */
+export const CORNER_BYTES = 40;
+export const CORNER = {
+  position: [0, 3, "float"],
+  normal: [12, 4, "byte"],
+  /** Roots of the colour, so that dark stone keeps its shades, and of how much of it glows. */
+  color: [16, 4, "unsigned short"],
+  skin: [24, 4, "unsigned byte"],
+  vein: [28, 4, "unsigned byte"],
+  veinSkin: [32, 4, "unsigned byte"],
+  lines: [36, 2, "short"],
+} as const;
 /** What the shader multiplies by, for values that go beyond 1. */
 export const PACK = { colour: 4, wide: 4, glow: 2, lines: 16 } as const;
 
 /** `now`: the clock by which `rock.heat` cools. */
 export function packRock(rock: RockSkin, now = 0): PackedRock {
   const count = rock.positions.length / 3,
+    corners = new Uint8Array(CORNER_BYTES * count),
+    floats = new Float32Array(corners.buffer),
+    bytes = new Int8Array(corners.buffer),
+    words = new Uint16Array(corners.buffer),
+    shorts = new Int16Array(corners.buffer),
     byte = (v: number) => Math.round(255 * Math.min(1, Math.max(0, v))),
-    root = (v: number) => Math.sqrt(Math.min(1, Math.max(0, v / PACK.colour))),
-    normals = new Int8Array(4 * count),
-    colors = new Uint16Array(4 * count),
-    skin = new Uint8Array(4 * count),
-    vein = new Uint8Array(4 * count),
-    veinSkin = new Uint8Array(4 * count),
-    lines = new Int16Array(2 * count);
-  const hot = rock.heat.some((heat) => heat > 0.01);
+    root = (v: number) => Math.sqrt(Math.min(1, Math.max(0, v / PACK.colour)));
   for (let i = 0; i < count; i++) {
-    const at = 4 * i;
+    const at = i * CORNER_BYTES,
+      skin = at + CORNER.skin[0],
+      vein = at + CORNER.vein[0],
+      veinSkin = at + CORNER.veinSkin[0];
     for (let o = 0; o < 3; o++) {
-      normals[at + o] = Math.round(127 * rock.normals[3 * i + o]!);
-      vein[at + o] = byte(root(rock.vein[at + o]!));
+      floats[at / 4 + o] = rock.positions[3 * i + o]!;
+      bytes[at + CORNER.normal[0] + o] = Math.round(
+        127 * rock.normals[3 * i + o]!,
+      );
+      corners[vein + o] = byte(root(rock.vein[4 * i + o]!));
     }
     for (let o = 0; o < 4; o++) {
-      colors[at + o] = Math.round(65535 * root(rock.colors[at + o]!));
-      skin[at + o] = byte(rock.skin[at + o]!);
+      words[(at + CORNER.color[0]) / 2 + o] = Math.round(
+        65535 * root(rock.colors[4 * i + o]!),
+      );
+      corners[skin + o] = byte(rock.skin[4 * i + o]!);
     }
-    vein[at + 3] = byte(rock.vein[at + 3]! / PACK.wide);
-    veinSkin[at] = byte(rock.veinSkin[at]!);
-    veinSkin[at + 1] = byte(rock.veinSkin[at + 1]!);
-    veinSkin[at + 2] = byte(rock.veinSkin[at + 2]! / PACK.glow);
-    veinSkin[at + 3] = byte((rock.veinSkin[at + 3]! + 1) / 2);
+    corners[vein + 3] = byte(rock.vein[4 * i + 3]! / PACK.wide);
+    corners[veinSkin] = byte(rock.veinSkin[4 * i]!);
+    corners[veinSkin + 1] = byte(rock.veinSkin[4 * i + 1]!);
+    corners[veinSkin + 2] = byte(rock.veinSkin[4 * i + 2]! / PACK.glow);
+    corners[veinSkin + 3] = byte((rock.veinSkin[4 * i + 3]! + 1) / 2);
     for (let o = 0; o < 2; o++)
-      lines[2 * i + o] = Math.round(
+      shorts[(at + CORNER.lines[0]) / 2 + o] = Math.round(
         32767 * Math.max(-1, Math.min(1, rock.lines[2 * i + o]! / PACK.lines)),
       );
   }
   return {
-    ...{ positions: rock.positions, normals, colors, skin, vein, veinSkin },
-    lines,
-    ...(hot && {
+    corners,
+    ...(rock.heat.some((heat) => heat > 0.01) && {
       heat: Float32Array.from({ length: 2 * count }, (_, i) =>
         i % 2 ? now : rock.heat[i >> 1]!,
       ),
@@ -106,41 +120,27 @@ export function packRock(rock: RockSkin, now = 0): PackedRock {
     indices: count < 65536 ? Uint16Array.from(rock.indices) : rock.indices,
   };
 }
-export const cornersOf = (rock: PackedRock) => rock.positions.length / 3;
+export const cornersOf = (rock: PackedRock) =>
+  rock.corners.length / CORNER_BYTES;
 /** Parts that lie side by side as one, so that a rock takes one draw. */
 export function joinRocks(rocks: readonly PackedRock[]): PackedRock {
   if (rocks.length === 1) return rocks[0]!;
   const count = rocks.reduce((sum, rock) => sum + cornersOf(rock), 0),
     size = rocks.reduce((sum, { indices }) => sum + indices.length, 0),
-    all: PackedRock = {
-      positions: new Float32Array(3 * count),
-      normals: new Int8Array(4 * count),
-      colors: new Uint16Array(4 * count),
-      skin: new Uint8Array(4 * count),
-      vein: new Uint8Array(4 * count),
-      veinSkin: new Uint8Array(4 * count),
-      lines: new Int16Array(2 * count),
-      ...(rocks.some(({ heat }) => heat) && {
-        heat: new Float32Array(2 * count),
-      }),
-      indices: count < 65536 ? new Uint16Array(size) : new Uint32Array(size),
-    };
+    corners = new Uint8Array(CORNER_BYTES * count),
+    heat = rocks.some((rock) => rock.heat) && new Float32Array(2 * count),
+    indices = count < 65536 ? new Uint16Array(size) : new Uint32Array(size);
   let first = 0,
     at = 0;
   for (const rock of rocks) {
-    all.positions.set(rock.positions, 3 * first);
-    for (const name of [
-      ...(["normals", "colors", "skin", "vein", "veinSkin"] as const),
-    ])
-      all[name].set(rock[name], 4 * first);
-    all.lines.set(rock.lines, 2 * first);
-    if (rock.heat) all.heat!.set(rock.heat, 2 * first);
+    corners.set(rock.corners, CORNER_BYTES * first);
+    if (heat && rock.heat) heat.set(rock.heat, 2 * first);
     for (let i = 0; i < rock.indices.length; i++)
-      all.indices[at + i] = rock.indices[i]! + first;
+      indices[at + i] = rock.indices[i]! + first;
     at += rock.indices.length;
     first += cornersOf(rock);
   }
-  return all;
+  return { corners, ...(heat && { heat }), indices };
 }
 
 const maskOf = (cells: ArrayLike<number>, value: number) =>

@@ -3,14 +3,14 @@ import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { Buffer, VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import type { Scene } from "@babylonjs/core/scene";
 import { setMeshRole } from "../../mesh-roles";
 import { alwaysOpens } from "../../see-player";
 import { applySurfaceFinish } from "../../molded-plastic";
 import { ROCK_PLACE_LOOK, rockPlace } from "../../environment/rock-place";
-import { PACK, packRock, type PackedRock } from "./job";
+import { CORNER, CORNER_BYTES, PACK, packRock, type PackedRock } from "./job";
 import type { RockSkin } from "./rock";
 
 const SKIN = "rockSkin",
@@ -338,6 +338,18 @@ export function rockMaterial(scene: Scene) {
     },
   });
 }
+const NAMES: Record<keyof typeof CORNER, string> = {
+    ...{ position: VertexBuffer.PositionKind, normal: VertexBuffer.NormalKind },
+    ...{ color: VertexBuffer.ColorKind, skin: SKIN, vein: VEIN },
+    ...{ veinSkin: VEIN_SKIN, lines: LINES },
+  },
+  TYPES = {
+    float: VertexBuffer.FLOAT,
+    byte: VertexBuffer.BYTE,
+    short: VertexBuffer.SHORT,
+    "unsigned byte": VertexBuffer.UNSIGNED_BYTE,
+    "unsigned short": VertexBuffer.UNSIGNED_SHORT,
+  };
 /** `madeAt`: the clock of the material when its cuts were as hot as the heat of `data` says. */
 export function rockMesh(
   data: RockSkin | PackedRock,
@@ -347,24 +359,22 @@ export function rockMesh(
   const rock = "asked" in data ? packRock(data, madeAt) : data,
     engine = material.getScene().getEngine(),
     mesh = setMeshRole(new Mesh("rock", material.getScene()), "environment"),
-    put = (
-      name: string,
-      values: Int8Array | Uint8Array | Int16Array | Uint16Array,
-      size: number,
-      type: number,
-    ) =>
-      mesh.setVerticesBuffer(
-        new VertexBuffer(engine, values, name, {
-          ...{ updatable: false, size, type, normalized: true },
-        }),
-      );
-  mesh.setVerticesData(VertexBuffer.PositionKind, rock.positions, false, 3);
-  put(VertexBuffer.NormalKind, rock.normals, 4, VertexBuffer.BYTE);
-  put(VertexBuffer.ColorKind, rock.colors, 4, VertexBuffer.UNSIGNED_SHORT);
-  put(SKIN, rock.skin, 4, VertexBuffer.UNSIGNED_BYTE);
-  put(VEIN, rock.vein, 4, VertexBuffer.UNSIGNED_BYTE);
-  put(VEIN_SKIN, rock.veinSkin, 4, VertexBuffer.UNSIGNED_BYTE);
-  put(LINES, rock.lines, 2, VertexBuffer.SHORT);
+    corners = new Buffer(
+      engine,
+      rock.corners,
+      false,
+      CORNER_BYTES,
+      false,
+      false,
+      true,
+    );
+  for (const [name, [byteOffset, size, type]] of Object.entries(CORNER))
+    mesh.setVerticesBuffer(
+      new VertexBuffer(engine, corners, NAMES[name as keyof typeof CORNER], {
+        ...{ offset: byteOffset, stride: CORNER_BYTES, useBytes: true, size },
+        ...{ type: TYPES[type], normalized: type !== "float" },
+      }),
+    );
   // Without it the shader reads 0, which is cold.
   if (rock.heat) mesh.setVerticesData(HEAT, rock.heat, false, 2);
   mesh.setIndices(rock.indices);

@@ -2,7 +2,7 @@ import { bite, rockGrid } from "@sidereal/sim/rock-pieces";
 import { oreInCuts } from "@sidereal/sim/rock-sight";
 import { expect, test } from "vitest";
 import { partsNear, partsOf } from "./carved";
-import { joinRocks, runRockJob, type PackedRock } from "./job";
+import { CORNER_BYTES, joinRocks, runRockJob, type PackedRock } from "./job";
 import { madeFor, rockModel, veinOf } from "./models";
 
 /** What a cut changes must lie in the parts that are made anew, or gaps open between them. */
@@ -23,7 +23,7 @@ test.each([
         runRockJob({
           ...{ kind: "parts", rock: model, left: left.slice(), parts },
           told: oreInCuts(vein, solid, left, n),
-        }).map((rock) => rock && [...rock.positions, ...rock.colors].join());
+        }).map((rock) => rock?.corners.join());
     let before = make(),
       spared = 0;
     for (let i = 0; i < 6; i++) {
@@ -55,11 +55,14 @@ test("parts joined into one keep every corner", () => {
       parts: partsOf(8).parts,
     }).filter((rock): rock is PackedRock => !!rock),
     all = joinRocks(made);
+  const place = ({ buffer }: Uint8Array, i: number) => [
+    ...new Float32Array(buffer, i * CORNER_BYTES, 3),
+  ];
   let at = 0;
-  for (const { positions, indices } of made)
+  for (const { corners, indices } of made)
     for (const corner of indices) {
       const to = all.indices[at++]!;
-      expect(all.positions[3 * to + 1]).toBe(positions[3 * corner + 1]);
+      expect(place(all.corners, to)).toEqual(place(corners, corner));
     }
   expect(at).toBe(all.indices.length);
 });

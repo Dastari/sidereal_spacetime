@@ -1,6 +1,6 @@
 /**
- * Review of looks for asteroids with the real game renderer: the rocks of today beside the proposals
- * of `packages/render/src/mining/look`, whole, cut and broken, with a ship beside them.
+ * Review of asteroids with the real game renderer: whole, cut and broken, with a ship beside them. The
+ * look "game" goes the way of the game (field, worker, mining); the others are built here by themselves.
  *   ?prefab=ind.m.mule-plan&w=1280&h=720
  *   __rocks.show({ rocks: [...], camera: { at: [x, y, height], radius, beta, alpha } })
  */
@@ -22,6 +22,7 @@ import {
   breakLines,
   driftApart,
   packCells,
+  ROCK_RULES,
   rockGrid,
   rockKind,
 } from "@sidereal/sim/rock-pieces";
@@ -46,6 +47,7 @@ import {
   rockMesh,
 } from "../../packages/render/src/mining/look/material";
 
+import { rockBuilderOf } from "../../packages/render/src/mining/look/rock-builder";
 import { createCave, type CaveView } from "./asteroid-cave";
 
 const q = new URLSearchParams(location.search),
@@ -59,8 +61,7 @@ canvas.style.height = `${canvas.height}px`;
 type Body = NonNullable<SceneState["bodies"]>[number];
 type Mined = NonNullable<SceneState["mining"]>["rocks"][number];
 interface Rock {
-  /** The rock of today, or one of the proposals. */
-  look: "old" | "mix" | RockLook;
+  look: "game" | "mix" | RockLook;
   /** Metres above the plane in which the ships fly; how much darker and bluer it is, 0 to 1. */
   height?: number;
   haze?: number;
@@ -113,11 +114,18 @@ interface View {
   }[];
   rocks: Rock[];
   ship?: { x: number; y: number; heading: number };
-  /** Where the lasers are. */
-  beam?: { x: number; y: number };
+  /** What the lasers are on, and the number of its rock. */
+  beam?: { x: number; y: number; rock?: number };
+  /** The rocks are the ones of the view before, cut a little further. */
+  keep?: boolean;
   camera: { at: number[]; radius: number; beta: number; alpha?: number };
 }
 
+/** The share of the ore that is gone with these cells (`cellsFor`). */
+const goneOf = (solid: Uint8Array, left: Uint8Array) => {
+  const count = (cells: Uint8Array) => cells.reduce((sum, one) => sum + one, 0);
+  return Math.min(0.95, (1 - count(left) / count(solid)) / ROCK_RULES.eaten);
+};
 /** In the game a cave tells its own haze; here it is written over that of open space. */
 let haze = 0;
 const float4 = UniformBuffer.prototype.updateFloat4;
@@ -151,7 +159,7 @@ async function main() {
     const today = rockGrid(r.seed, r.radius),
       // The proposed form of a rock, for ships and lasers as well.
       grid =
-        r.look === "old"
+        r.look === "game"
           ? today
           : { n: today.n, solid: rockForm(r.seed, today.n) },
       massive = r.radius >= 30,
@@ -206,18 +214,24 @@ async function main() {
       triangles = 0;
     pieces.forEach(({ cells, x, y }, i) => {
       const at = { x: r.x + x, y: r.y + y };
-      if (r.look === "old") {
+      if (r.look === "game") {
         const id = r.broken
           ? `rock-${views}-${index}~0.${i}`
           : `rock-${views}-${index}`;
         bodies.push({
           ...{ id, x: at.x, y: at.y, radius: r.radius, seed: r.seed, heading },
-          ...{ kind: "asteroid", vx: 0, vy: 0, omega: 0, height: 0 },
+          ...{ kind: "asteroid", vx: 0, vy: 0, omega: 0 },
+          height: r.height ?? 0,
           appearance: names[0]!,
         });
-        if (r.bites || r.broken || massive)
+        if (r.bites || r.broken)
           mined.push({
-            ...{ id, left: 100, total: 100 },
+            // So much goes with the cells that a laser takes.
+            ...{
+              id,
+              left: Math.round(100 - 100 * goneOf(grid.solid, left)),
+              total: 100,
+            },
             form: {
               cellsLeft: packCells(cells),
               rockRadius: r.radius,
@@ -308,7 +322,7 @@ async function main() {
   const rocks = {
     show(next: View) {
       view = next;
-      views++;
+      if (!next.keep) views++;
       haze = next.beams?.haze ?? 0;
       for (const mesh of meshes) mesh.dispose();
       meshes = [];
@@ -377,7 +391,11 @@ async function main() {
                 const [x, y] = shipToWorld(at, seat);
                 return {
                   ...{ id: mountId, shipId: "own", mountId },
-                  ...{ rockId: "none", rock: view.beam!, from: { x, y } },
+                  ...{
+                    rockId: `rock-${views}-${view.beam!.rock ?? "none"}`,
+                    rock: view.beam!,
+                    from: { x, y },
+                  },
                 };
               })
             : [],
@@ -397,6 +415,13 @@ async function main() {
       for (const tell of [...listeners]) tell();
       world.update({ ...state });
       return view.cave ? [cave!.cost, ...cost] : cost;
+    },
+    /** Nothing is with the worker any more. */
+    get idle() {
+      return !rockBuilderOf(scene).waiting;
+    },
+    get times() {
+      return rockBuilderOf(scene).times;
     },
     camera(camera: View["camera"]) {
       view = { ...view, camera };

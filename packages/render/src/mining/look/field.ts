@@ -3,13 +3,12 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { rockLookOf, rockMesh } from "./material";
-import { cornersOf, type RockModel } from "./job";
+import type { RockModel } from "./job";
 import { madeFor, rockModel, stepFor, type SeenRock } from "./models";
 import { rockBuilderOf } from "./rock-builder";
 
 /** Pictures that no rock shows any more are kept for the next one, up to so much. */
 const KEPT_BYTES = 25e6;
-const BYTES_A_CORNER = 40;
 
 /** One picture, which many rocks of the same form, size and ore share. */
 interface Kind {
@@ -120,7 +119,7 @@ export function createRockField(root: TransformNode, useInstances = true) {
         // The owner of instances is on, though it is not drawn itself.
         mesh.isVisible = false;
         kind.mesh = mesh;
-        kind.bytes = BYTES_A_CORNER * cornersOf(made) + made.indices.byteLength;
+        kind.bytes = made.corners.byteLength + made.indices.byteLength;
         const waiting = [...kind.waiting];
         kind.waiting.clear();
         for (const rock of waiting) show(rock, kind);
