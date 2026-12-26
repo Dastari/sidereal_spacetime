@@ -323,8 +323,10 @@ export function dressRoom(room: StationRoom, rows: StationFurnishRow[]) {
       if (
         b &&
         [1 - k, 3 - k, 4].every((i) => Math.abs(a[i]! - b[i]!) < 0.35) &&
+        b[k]! - 0.5 < a[k + 2]! &&
         a[k]! < b[k + 2]! + 0.5
       ) {
+        b[k] = Math.min(a[k]!, b[k]!);
         b[k + 2] = Math.max(a[k + 2]!, b[k + 2]!);
         b[1 - k] = Math.min(a[1 - k]!, b[1 - k]!);
         b[3 - k] = Math.max(a[3 - k]!, b[3 - k]!);
