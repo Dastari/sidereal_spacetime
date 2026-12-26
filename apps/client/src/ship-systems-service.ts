@@ -287,7 +287,11 @@ export function openShipSystemsService(
         : estimate?.report;
       issues =
         parsed?.issues
-          ?.filter((i: { severity: string }) => i.severity !== "info")
+          // The size of the bubble no longer matters, but a ship keeps its last report until something in it changes.
+          ?.filter(
+            (i: { severity: string; code: string }) =>
+              i.severity !== "info" && i.code !== "shield-bubble-small",
+          )
           .slice(0, 5)
           .map((i: { message: string }) => i.message) ?? [];
       shield = parsed?.defense?.shieldPerM2;

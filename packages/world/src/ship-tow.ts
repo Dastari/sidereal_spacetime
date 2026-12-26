@@ -25,6 +25,7 @@ import { distanceToStation, stationKnownTo } from "./station-near";
 import { zeroShipPilotInputs } from "./eva-docking";
 import { isShipLockedInTransit } from "./gate-hold";
 import { recordLifecycleEvent } from "./lifecycle";
+import { isOwnStation, STAYS_TEXT } from "./own-station";
 import { shipMotionOf } from "./ship-motion";
 import { isShipDestroyed } from "./combat-damage";
 import { resolveShipFlightDefinition } from "./construction-flight-resolver";
@@ -107,6 +108,7 @@ function heldBack(
   shipId: string,
   destinationSystemId: string,
 ): string | undefined {
+  if (isOwnStation(ctx.db, shipId)) return STAYS_TEXT;
   const systemId = shipMotionOf(ctx.db, shipId)?.systemId;
   if (!systemId) return "The ship is nowhere a tow could find it";
   if (

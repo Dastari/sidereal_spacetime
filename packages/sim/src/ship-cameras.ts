@@ -1,8 +1,9 @@
 /**
  * The cameras of a ship and the screens that show them (#1761). Both follow from
  * its plan: one camera in the hold and in the airlock, one over each hatch
- * outside, and one under the first gun on the roof. The pictures are on the desk
- * round the pilot's chair. Metres in the frame of the ship: x starboard, y fore.
+ * outside, one under the first gun on the roof, and those that its owner has put
+ * up. The pictures are on the desk round the pilot's chair and on the screens on
+ * the walls. Metres in the frame of the ship: x starboard, y fore.
  */
 import {
   G,
@@ -10,24 +11,37 @@ import {
   TEXEL,
   type FaceNormal,
 } from "@sidereal/content/construction-grammar";
+import { cabinPiece } from "@sidereal/content/cabin-furniture";
+import {
+  CAMERA_DIP_RAD,
+  cameraHeading,
+  isShipCamera,
+} from "@sidereal/content/ship-cameras";
 import {
   COMMAND_POST,
   fixtureSize,
   type PrefabFixture,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import type {
   ScreenSlot,
   StationScreen,
 } from "@sidereal/content/station-screens";
 import { prefabToShipMetres } from "./prefab-construction";
+import { shipHeadPlaces } from "./ship-lamps";
 
 export interface ShipCamera {
   id: string;
-  /** What its picture is called: the name of the room, from the plan. */
+  /** What its picture is called: the name of the room, from the plan, or the side
+   * of the ship. */
   name: string;
   /** Under the name. */
   part: "inside" | "outside" | "gun";
+  /** The part it is, for one that needs power and can break. */
+  mountId?: string;
+  /** On the roof one goes round: see `cameraYaw`. */
+  round?: true;
   room: string | undefined;
   x: number;
   y: number;
@@ -39,6 +53,10 @@ export interface ShipCamera {
 }
 const FLOOR_M = G.deck.floorTopTexels * TEXEL,
   ROOF_M = G.deck.roofTexels * TEXEL;
+/** A camera on a post, from the ship builder: its lens before the post and over
+ * the floor. */
+const CAMERA = "cabin.camera",
+  CAMERA_LENS = [0.42, 1.69] as const;
 /** Clear of the corner of a room, under the top of its walls. */
 const CORNER_M = 0.4;
 /** Clear of the hull over a hatch. */
@@ -49,6 +67,68 @@ const YAW: Record<FaceNormal, number> = {
   aft: Math.PI,
   port: -Math.PI / 2,
 };
+
+/** Where it looks now. */
+export const cameraYaw = (
+  { yaw, round }: Pick<ShipCamera, "yaw" | "round">,
+  nowMs: number,
+) => (round ? -cameraHeading(undefined, nowMs) : yaw);
+
+const SIDES: Record<FaceNormal, string> = {
+  fore: "Bow",
+  port: "Port side",
+  starboard: "Starboard side",
+  aft: "Stern",
+};
+/** What the owner has put up: cameras on the hull, and in the rooms. */
+function placedCameras(doc: ShipPrefabDocumentV1): ShipCamera[] {
+  const toShip = prefabToShipMetres(doc),
+    fixtures = (doc.fixtures ?? []).filter(({ design }) => design === CAMERA);
+  if (!fixtures.length && !doc.mounts.some((m) => isShipCamera(m.component)))
+    return [];
+  const outside = shipHeadPlaces(doc, defaultPrefabComponentCatalog()).flatMap(
+    ({ mountId, spec, out, head: [px, py, z] }): ShipCamera[] => {
+      if (spec.kind !== "camera") return [];
+      const [x, y] = toShip([px, py]),
+        yaw = -cameraHeading(out, 0),
+        side = doc.mounts.find(({ id }) => id === mountId)?.normal;
+      return [
+        {
+          ...{ id: `cam:${mountId}`, name: side ? SIDES[side] : "Roof" },
+          ...{ part: "outside", room: undefined, mountId, z, yaw },
+          // Before its own glass, so that it does not film itself.
+          x: x + (side ? Math.sin(yaw) * spec.glassM : 0),
+          y: y + (side ? Math.cos(yaw) * spec.glassM : 0),
+          ...(!side && { round: true }),
+          down: CAMERA_DIP_RAD,
+        },
+      ];
+    },
+  );
+  const inside = fixtures.flatMap((fixture): ShipCamera[] => {
+    const [w, d] = fixtureSize(fixture),
+      middle: [number, number] = [fixture.at[0] + w / 2, fixture.at[1] + d / 2],
+      room = roomAt(doc, middle),
+      yaw = YAW[fixture.facing],
+      [x, y] = toShip(middle);
+    if (!room) return [];
+    return [
+      {
+        ...{ id: `cam:${fixture.id}`, name: room.label, part: "inside" },
+        ...{ room: room.id, yaw, down: 0.42 },
+        x: x + Math.sin(yaw) * CAMERA_LENS[0],
+        y: y + Math.cos(yaw) * CAMERA_LENS[0],
+        z: FLOOR_M + CAMERA_LENS[1],
+      },
+    ];
+  });
+  return [...outside, ...inside];
+}
+const roomAt = (doc: ShipPrefabDocumentV1, [x, y]: readonly [number, number]) =>
+  doc.rooms.find(
+    ({ rect: [x0, y0, x1, y1], deck }) =>
+      deck === 0 && x >= x0 && x < x1 && y >= y0 && y < y1,
+  );
 
 /** The airlock first: who waits there is what a crew asks most. */
 export function shipCameras(doc: ShipPrefabDocumentV1): readonly ShipCamera[] {
@@ -125,7 +205,19 @@ export function shipCameras(doc: ShipPrefabDocumentV1): readonly ShipCamera[] {
         ];
       })()
     : [];
-  return [...outside, ...inside, ...gun];
+  return numbered([...outside, ...inside, ...gun, ...placedCameras(doc)]);
+}
+/** Two pictures with the same name and the same words under it get a number. */
+function numbered(cameras: ShipCamera[]) {
+  const count = new Map<string, number>(),
+    key = ({ name, part }: ShipCamera) => `${name}/${part}`;
+  return cameras.map((camera) => {
+    const same = cameras.filter((c) => key(c) === key(camera)).length;
+    if (same < 2) return camera;
+    const n = (count.get(key(camera)) ?? 0) + 1;
+    count.set(key(camera), n);
+    return { ...camera, name: `${camera.name} ${n}` };
+  });
 }
 
 /** The glasses of the desks round the pilot, from the middle of the desk: metres to the
@@ -137,9 +229,13 @@ const FRONT = [
   { id: "main", right: 0, off: 0.333, turn: 0, wide: 0.86 },
   { id: "starboard", right: 0.708, off: 0.277, turn: 15, wide: 0.352 },
 ];
-/** Of the straight desk to starboard. Players look at a deck from its port bow, so this
- * glass is in view, and the front ones only when somebody turns the view. */
-const SIDE = [{ id: "side", right: 0.3125, off: 0.083, turn: 0, wide: 0.55 }];
+/** Of the straight desk to starboard: a camera and the page of the ship. Players look at
+ * a deck from its port bow, so these are in view, and the front ones only when somebody
+ * turns the view. */
+const SIDE = [
+  { id: "watch", right: -0.3125, off: 0.083, turn: 0, wide: 0.55 },
+  { id: "side", right: 0.3125, off: 0.083, turn: 0, wide: 0.55 },
+];
 const desksOf = ({ design, facing }: PrefabFixture) =>
   design === COMMAND_POST
     ? FRONT
@@ -162,34 +258,64 @@ function deskSlots(id: string, wide: number, cameras: readonly ShipCamera[]) {
       ...(main && { main }),
     };
   };
+  // In view all the time, so a room with light in it: outside is mostly black in flight.
+  if (id === "watch") {
+    const inside = cameras.findIndex(({ part }) => part === "inside");
+    return [slot(Math.max(0, inside), 0, wide, true)];
+  }
   const whole = DESK_HIGH_M / SHAPE;
   return id === "main"
     ? [slot(0, (wide - whole) / 2, whole, true)]
     : [slot(id === "port" ? 1 : 2, 0, wide)];
+}
+/** So many cameras at most on one wall screen. */
+export const MAX_WIRED_CAMERAS = 8;
+/** A screen on the wall of a room: its owner connects cameras to it. */
+function wallScreens(doc: ShipPrefabDocumentV1): StationScreen[] {
+  const toShip = prefabToShipMetres(doc);
+  return (doc.fixtures ?? []).flatMap((fixture) => {
+    const glass = cabinPiece(fixture.design)?.glass,
+      [w, d] = fixtureSize(fixture),
+      middle: [number, number] = [fixture.at[0] + w / 2, fixture.at[1] + d / 2],
+      room = roomAt(doc, middle);
+    if (!glass || !room) return [];
+    const yaw = YAW[fixture.facing],
+      [sin, cos] = [Math.sin(yaw), Math.cos(yaw)],
+      [x, y] = toShip(middle),
+      [along, off, z] = glass.at;
+    return [
+      {
+        ...{ id: fixture.id, deck: 0, room: room.id },
+        at: [x + cos * along + sin * off, y - sin * along + cos * off, z],
+        ...{ facingDeg: (yaw * 180) / Math.PI, leanDeg: 0 },
+        ...{ widthM: glass.widthM, heightM: glass.heightM, pixelsWide: 512 },
+        ...{ shape: "flat", theme: "plain", hung: true },
+        // Its light falls on the wall at the back of the piece.
+        wallM:
+          off +
+          (fixture.facing === "fore" || fixture.facing === "aft" ? w : d) / 2,
+        ...{ readM: 3, seeM: 10, access: "security", page: "cameras" },
+        slots: [{ x: 0, y: 0, w: 1, h: 1, camera: "", main: true }],
+      },
+    ];
+  });
 }
 /** Empty for a ship without such a desk or without a camera. */
 export function shipScreens(doc: ShipPrefabDocumentV1): StationScreen[] {
   const cameras = shipCameras(doc),
     toShip = prefabToShipMetres(doc);
   if (!cameras.length) return [];
-  return (doc.fixtures ?? []).flatMap((fixture) => {
-    const desks = desksOf(fixture);
-    if (!desks.length) return [];
+  const desks = (doc.fixtures ?? []).flatMap((fixture) => {
+    const glasses = desksOf(fixture);
+    if (!glasses.length) return [];
     const [w, d] = fixtureSize(fixture),
       middle = toShip([fixture.at[0] + w / 2, fixture.at[1] + d / 2]),
-      room = doc.rooms.find(
-        ({ rect: [x0, y0, x1, y1], deck }) =>
-          deck === 0 &&
-          fixture.at[0] >= x0 &&
-          fixture.at[0] < x1 &&
-          fixture.at[1] >= y0 &&
-          fixture.at[1] < y1,
-      ),
+      room = roomAt(doc, fixture.at),
       // Who sits there looks the other way than the desk.
       look = YAW[fixture.facing] + Math.PI,
       [sin, cos] = [Math.sin(look), Math.cos(look)];
     if (!room) return [];
-    return desks.map(({ id, right, off, turn, wide }): StationScreen => ({
+    return glasses.map(({ id, right, off, turn, wide }): StationScreen => ({
       id: `${fixture.id}/${id}`,
       ...{ deck: 0, room: room.id },
       at: [
@@ -199,10 +325,11 @@ export function shipScreens(doc: ShipPrefabDocumentV1): StationScreen[] {
       ],
       facingDeg: (YAW[fixture.facing] * 180) / Math.PI + turn,
       ...{ leanDeg: DESK_LEAN_DEG, widthM: wide, heightM: DESK_HIGH_M },
-      pixelsWide: id === "main" ? 512 : 192,
+      pixelsWide: id === "main" || id === "watch" ? 512 : 192,
       ...{ shape: "flat", theme: "plain", hung: false },
       ...{ readM: 1.2, seeM: 8, access: "security" },
       slots: deskSlots(id, wide, cameras),
     }));
   });
+  return [...desks, ...wallScreens(doc)];
 }

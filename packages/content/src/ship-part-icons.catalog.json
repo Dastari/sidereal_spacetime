@@ -340,6 +340,10 @@
       "sha256": "5689c98aa00ef3a14121ebfbd0ba7169c2183738553a05bfa8e4cbdebd85f97c",
       "model": "2d729e15dc30b56ee034f1461d5953b9e662bb56019115d05f56ad0046bf58ef"
     },
+    "outside-camera.sm": {
+      "sha256": "5f9a5a2323ba3dc6b03d1b1b639726864710ca8fa87e5c1092ab05c91a46a585",
+      "model": "cfac9a1f25fcfb62dc1a40eb31a18a06aacc6ee25bb5b11bca13ab824c89d791"
+    },
     "oxygen-tank.md": {
       "sha256": "c80ac0d1c0e8af41ba33520bcf0a56f96bd2f3a952c8d95140444e1d5813365b",
       "model": "d4798ef0eca6ec065c0554effd4f76c42121238bc5f52098edd84a758936dbf8"

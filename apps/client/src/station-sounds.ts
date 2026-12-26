@@ -95,6 +95,20 @@ const CAMERA_FAULTS = {
 } satisfies Record<string, { cue: SoundCue; level: number; rate: number }>;
 const CAMERA_CUES = Object.values(CAMERA_FAULTS).map(({ cue }) => cue);
 
+/** The calls of the panels (#1816). They hang everywhere, so a call comes from no side. */
+const CALLS = {
+  /** Everybody out: again after so many seconds. */
+  againS: 8,
+  out: 0.466,
+  /** Later ones are softer: by then everybody knows. */
+  outLater: 0.29,
+  laterS: 40,
+  clear: 0.453,
+  notice: 0.389,
+  /** Under it the panels turn their page. */
+  turn: 0.32,
+} as const;
+
 export const falloff = (metres: number) => 1 / (1 + metres / 8);
 const since = (now: bigint, then: bigint) => Number(now - then) / 1e6;
 const fit = (clip: number, real: number) =>
@@ -128,7 +142,10 @@ export function createStationSounds(
     heardOn: CompiledStation | undefined,
     movesUntil = 0,
     easedAt = 0,
-    localAlert: { sinceMs: number; audible: boolean } | undefined;
+    localAlert: { sinceMs: number; audible: boolean } | undefined,
+    /** What the panels said last. */
+    called: { level: string; atS: number } | undefined,
+    callAt = Infinity;
   const doors = new Map<string, StationDoorState>(),
     lifts = new Map<string, StationLiftState>(),
     stopped = new Map<string, bigint>(),
@@ -365,22 +382,56 @@ export function createStationSounds(
       return;
     }
     const way = paths.from(alarm.x, alarm.y, alarm.deck);
-    const audible = !!way && way.shut === 0 && way.metres <= ALARM_REACH_M;
+    // While everybody has to leave, only the call for that is heard, and this one is not made up for.
+    const leaving = s.stationState?.level === "evacuation",
+      audible =
+        !leaving && !!way && way.shut === 0 && way.metres <= ALARM_REACH_M;
     if (localAlert?.sinceMs === alarm.sinceMs) {
       localAlert.audible = audible;
       return;
     }
     localAlert = undefined;
-    if (!audible) return;
+    if (!audible && !leaving) return;
     const call = { sinceMs: alarm.sinceMs, audible };
     localAlert = call;
+    if (!way || !audible) return;
     play("guide-alert", 0.398, panOf(way.x, way.y), 0, 1, {
       stillActive: () => localAlert === call && call.audible,
     });
   }
 
+  /** One call when the panels change, and one again and again while everybody has to leave. Whoever
+   * arrives later hears only that one. */
+  function panelCalls({ stationState: row, stationAlarm }: SceneState) {
+    const time = steady(),
+      level = row?.level ?? "normal",
+      before = called;
+    const say = (cue: SoundCue, loud: number) => {
+      const now = called;
+      play(cue, loud, 0, 0, 1, { stillActive: () => called === now });
+    };
+    if (before?.level !== level) {
+      called = { level, atS: time };
+      callAt = level === "evacuation" ? time : Infinity;
+      if (before) {
+        say("guide-turn", CALLS.turn);
+        if (before.level === "evacuation") say("guide-clear", CALLS.clear);
+        // Where the alarm is, its own call sounds.
+        else if (level === "notice" || (level === "alert" && !stationAlarm))
+          say("guide-notice", CALLS.notice);
+      }
+    }
+    if (time < callAt || !called) return;
+    callAt = time + CALLS.againS;
+    say(
+      "guide-evacuate",
+      time - called.atS < CALLS.laterS ? CALLS.out : CALLS.outLater,
+    );
+  }
+
   function clear() {
-    localAlert = undefined;
+    localAlert = called = undefined;
+    callAt = Infinity;
     place = "";
     stair = ladder = false;
     craneRows = [];
@@ -476,6 +527,7 @@ export function createStationSounds(
         return {};
       }
       alertNearby(s);
+      panelCalls(s);
       craneRows = s.stationWays.cranes ?? [];
       const loops = [...cabins, ...cranes.loops(), ...flyDrones(s)];
       if (privateBay)

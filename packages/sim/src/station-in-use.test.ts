@@ -238,3 +238,24 @@ test.each([
       expect(whyNotInUse(pads, live, use(more))).toMatch(why);
   },
 );
+
+test("who is up on a walkway keeps only that walkway from changing", () => {
+  const compile = (plan: typeof KEYSTONE_PLAN) =>
+      compileStation(plan, furnishOf(plan)),
+    before = compile(KEYSTONE_PLAN),
+    up: StationUse = {
+      people: [{ name: "Ana", deck: 1, x: 122, y: 44, link: "factory-ring" }],
+      ...{ outside: [], ships: [], lines: [], things: [] },
+    },
+    [ring, ...rest] = KEYSTONE_PLAN.gantries!;
+  expect(whyNotInUse(before, compile(withoutPads(KEYSTONE_PLAN)), up)).toBe(
+    undefined,
+  );
+  // The other walkway may go, the one below their feet may not.
+  expect(
+    whyNotInUse(before, compile({ ...KEYSTONE_PLAN, gantries: [ring!] }), up),
+  ).toBe(undefined);
+  expect(
+    whyNotInUse(before, compile({ ...KEYSTONE_PLAN, gantries: rest }), up),
+  ).toBe("Ana is on a walkway that changes. They have to come down first");
+});

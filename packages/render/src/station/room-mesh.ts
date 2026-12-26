@@ -232,7 +232,7 @@ export function stationSideOfWall(
   return nearest && off(nearest) < 1 ? nearest : undefined;
 }
 
-/** Where the code of the room is printed or a large screen hangs on a wall, in
+/** Where the code of the room is printed or a screen hangs on a wall, in
  * metres along it: there it stays flat, or a pilaster or a vent would hide the
  * letters, and a screen would hang over a hatch or an emergency station. */
 function flatOnWall(
@@ -261,7 +261,7 @@ function flatOnWall(
       .flatMap((print) => span(print.at, print.width / 2 + 0.1, 0.05)),
     ...(furnish?.rooms[room.id] ?? []).flatMap(([piece, x, y]) => {
       const wide = SCREEN_GLASS[piece]?.widthM ?? 0;
-      return wide > 1.5 ? span([x, y], wide / 2 + 0.12, 0.35) : [];
+      return wide > 1 ? span([x, y], wide / 2 + 0.12, 0.35) : [];
     }),
   ];
 }

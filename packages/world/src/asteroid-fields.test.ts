@@ -23,6 +23,7 @@ import {
   depleteFieldRock,
   massiveFieldRocksAlong,
   nearbyFieldPhysicsBodies,
+  fieldRocksForShot,
   nearbyFieldRocksForMover,
   stepFieldRespawns,
   touchFieldRock,
@@ -456,8 +457,21 @@ test("60 ships inside a procedural ring are all stopped by their own nearest roc
     const rock = targetRocks[i]!;
     const shipId = `ship-${String(i).padStart(2, "0")}`;
     // Ship approaches along +X at heading = 0 (capsule spine along Y, radius along X).
-    const startX = rock.x - rock.radius - shipBoundR - 0.8;
     const startY = rock.y;
+    // Beside the first stone on its way, which is no circle.
+    const startX =
+      Math.min(
+        ...[-1, -0.5, 0, 0.5, 1].flatMap((aside) => {
+          const y = rock.y + aside * shipBoundR,
+            from = { x: rock.x - rock.radius - 1, y },
+            to = { x: rock.x + rock.radius, y };
+          return fieldRocksForShot(db, "sys-ring-60", from, to)
+            .filter(({ id }) => id === rock.id)
+            .map(({ x, radius }) => x - radius);
+        }),
+      ) -
+      shipBoundR -
+      0.8;
     const cell = spatialCell({ x: startX, y: startY });
     db.ship.insert({ id: shipId });
     db.shipWorldMotion.insert({
@@ -535,8 +549,8 @@ test("60 ships inside a procedural ring are all stopped by their own nearest roc
   let stopped = 0;
   for (const [shipId, rock] of targets) {
     const after = db.shipWorldMotion.shipId.find(shipId)!;
-    // Deflected back (vx < 0) and kept outside the rock (did not pass through).
-    if (after.vx < 0 && after.x < rock.x) stopped++;
+    // Thrown back, or aside by a corner, and kept outside the rock.
+    if (after.vx < 45 && after.x < rock.x) stopped++;
   }
   expect(stopped).toBe(60);
   // Still ZERO DB writes to asteroid_rock_state.

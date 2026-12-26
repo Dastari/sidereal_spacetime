@@ -3574,6 +3574,17 @@
       "text": "Supply ships"
     },
     {
+      "id": "drill-panel-hq",
+      "wing": "main",
+      "deck": 3,
+      "room": "hq",
+      "kind": "drill-panel",
+      "at": [95.6, 53.4],
+      "rotationDeg": 0,
+      "size": [1.7, 0.3, 1.92],
+      "text": "Evacuation drill"
+    },
+    {
       "id": "berth-board-3",
       "wing": "main",
       "deck": 2,

@@ -125,7 +125,7 @@ const rowsOf = (id: string) =>
           ),
       ),
   );
-const makeShip = (name = "Target", x = 3000, design = "fed.s.wren") =>
+const makeShip = (name = "Target", x = 3000, design = "fed.s.wren-plan") =>
   does({ do: "make", kind: "ship", design, name, to: at(x, 0, 1) });
 const makeStation = (x = 9000) =>
   does({
@@ -194,10 +194,10 @@ describe("rights and receipts", () => {
       kept = [...db().shipWipeArchive.iter()].length;
     for (const what of [
       { do: "remove", kind: "ship", id },
-      { do: "design", kind: "ship", id, design: "cw.s.patrol" },
+      { do: "design", kind: "ship", id, design: "cw.s.patrol-plan" },
       {
         ...{ do: "design", kind: "ship", id: player.shipId },
-        design: "rj.m.marauder",
+        design: "rj.m.marauder-plan",
       },
       { do: "move", kind: "ship", id, to: at(4000, 0) },
       {
@@ -213,7 +213,12 @@ describe("rights and receipts", () => {
   });
   test("the same call twice does it once, and an ID serves one change", () => {
     const what: DeveloperChange = {
-        ...{ do: "make", kind: "ship", design: "fed.s.wren", name: "Once" },
+        ...{
+          do: "make",
+          kind: "ship",
+          design: "fed.s.wren-plan",
+          name: "Once",
+        },
         to: at(3000, 0),
       },
       id = change(what);
@@ -316,7 +321,12 @@ describe("ships", () => {
     makeShip();
     expect(
       refused({
-        ...{ do: "make", kind: "ship", design: "fed.s.wren", name: "Second" },
+        ...{
+          do: "make",
+          kind: "ship",
+          design: "fed.s.wren-plan",
+          name: "Second",
+        },
         to: at(3005, 0),
       }),
     ).toMatch(/^Target is in the way\. \d+ m more room is needed$/);
@@ -358,7 +368,7 @@ describe("ships", () => {
     expect(
       refused({
         ...{ do: "design", kind: "ship", id: player.shipId },
-        design: "rj.m.marauder",
+        design: "rj.m.marauder-plan",
       }),
     ).toMatch("Player is playing");
   });
@@ -376,16 +386,34 @@ describe("ships", () => {
     expect(db().ship.id.find(id).name).toBe("Target");
     undo(swapped.operationId);
     expect(sha()).toBe(old);
-    // Two designs of one name are told apart.
-    expect(
-      plan({ do: "design", kind: "ship", id, design: "fed.s.wren-plan" })
-        .lines[0],
-    ).toMatch("from Wren (fed.s.wren) to Wren (fed.s.wren-plan)");
     // A number is never used for two layouts.
     expect(revision()).toBe(3n);
     expect(
       db().constructionFlightBinding.shipId.find(id).instanceRevision,
     ).toBe(3n);
+  });
+  test("a ship of an earlier plan can change to one of today, and nothing changes back (#509)", () => {
+    const id = admin.shipId,
+      go = (design: string) =>
+        ({ do: "design", kind: "ship", id, design }) as DeveloperChange;
+    // Two designs of one name are told apart.
+    expect(plan(go("fed.s.wren-plan")).lines[0]).toMatch(
+      "from Wren (fed.s.wren) to Wren (fed.s.wren-plan)",
+    );
+    for (const design of ["rj.m.marauder", "fed.m.heron-fleet"]) {
+      expect(refused(go(design))).toMatch("from before the ships of today");
+      expect(
+        refused({
+          ...{ do: "make", kind: "ship", design, name: "Old" },
+          to: at(3000, 0),
+        }),
+      ).toMatch("from before the ships of today");
+    }
+    const { ship } = JSON.parse(
+      worldModule.developerDesigns(asked(admin), {}),
+    ) as { ship: { id: string }[] };
+    expect(ship.map(({ id }) => id)).not.toContain("fed.s.wren");
+    expect(ship.map(({ id }) => id)).toContain("fed.s.wren-plan");
   });
   test("the own ship changes its design with the character aboard, and back", () => {
     world.stepWorldTicks(20);
@@ -399,7 +427,7 @@ describe("ships", () => {
       person = db().character.id.find(characterId);
     const what: DeveloperChange = {
       ...{ do: "design", kind: "ship", id: shipId },
-      design: "rj.m.marauder",
+      design: "rj.m.marauder-plan",
     };
     const swapped = does(what);
     expect(db().ship.id.find(shipId)).toBeTruthy();
@@ -439,7 +467,7 @@ describe("ships", () => {
       swap = () =>
         does({
           ...{ do: "design", kind: "ship", id: shipId },
-          design: "rj.m.marauder",
+          design: "rj.m.marauder-plan",
         });
     run(admin.session, (ctx) => worldModule.enterDeveloper(ctx, {}));
     world.advanceMicros(40_000_000n);
@@ -458,13 +486,23 @@ describe("ships", () => {
     expect(safety()).toMatchObject({ safe: false, why: "moved" });
   });
   test("a copy has the design and not the owner", () => {
-    const { id } = does({
-      ...{ do: "copy", kind: "ship", id: player.shipId, name: "Twin" },
+    const copy = (id: string): DeveloperChange => ({
+      ...{ do: "copy", kind: "ship", id, name: "Twin" },
       to: at(5000, 0),
     });
+    // The Wren of an earlier plan is not made again.
+    expect(refused(copy(player.shipId))).toMatch(
+      "from before the ships of today",
+    );
+    does({
+      ...{ do: "design", kind: "ship", id: admin.shipId },
+      design: "fed.s.wren-plan",
+    });
+    const { id } = does(copy(admin.shipId));
     const sha = (s: string) =>
       db().constructionInstance.id.find(s).blueprintSha256;
-    expect(sha(id!)).toBe(sha(player.shipId));
+    expect(sha(id!)).toBe(sha(admin.shipId));
+
     expect(db().gameShipAccess.shipId.find(id)).toBeFalsy();
   });
 });

@@ -22,6 +22,7 @@ import {
   type StationRoom,
   type StationWing,
 } from "@sidereal/content/station-plan";
+import type { Crane, Gantry } from "@sidereal/content/gantry";
 import { stationPeople } from "@sidereal/content/station-posts";
 import {
   shippedStationServices,
@@ -44,6 +45,7 @@ import {
   withRoomFurniture,
 } from "./station-dress";
 import {
+  CRANE_NAMES,
   overheadFaults,
   readRoomOverhead,
   roomOverhead,
@@ -1416,6 +1418,12 @@ export interface StationComparison {
   readonly totalDiffs: number;
 }
 
+/** How much of a gantry there is, or what kind of crane. */
+const overheadWords = (it: Gantry | Crane) =>
+  "floors" in it
+    ? `${it.floors.reduce((m2, [x0, y0, x1, y1]) => m2 + (x1 - x0) * (y1 - y0), 0)} m², ${it.heightM} m up`
+    : CRANE_NAMES[it.kind];
+
 export function stationComparison(
   before: StationPlan | undefined,
   after: StationPlan,
@@ -1446,9 +1454,9 @@ export function stationComparison(
     lines.push(`Turns docking control ${has}`);
   }
 
-  for (const [kind, label, was, now] of [
-    ["gantry", "gantry", before.gantries, after.gantries],
-    ["crane", "crane", before.cranes, after.cranes],
+  for (const [kind, was, now] of [
+    ["gantry", before.gantries, after.gantries],
+    ["crane", before.cranes, after.cranes],
   ] as const) {
     const roomName = (id: string) =>
         [...after.rooms, ...before.rooms].find((r) => r.id === id)?.name ?? id,
@@ -1466,9 +1474,11 @@ export function stationComparison(
       const what = !a ? "Adds" : !b ? "Removes" : "Changes";
       changes.push({
         ...{ id: `${kind}:${v.id}`, group: "Gantries and cranes" },
-        label: `${what} a ${label} in ${roomName(v.room)}`,
+        label: `${what} a ${kind} in ${roomName(v.room)}`,
+        ...(a && { before: overheadWords(a) }),
+        ...(b && { after: overheadWords(b) }),
       });
-      lines.push(`${what} a ${label} in ${roomName(v.room)}`);
+      lines.push(`${what} a ${kind} in ${roomName(v.room)}`);
     }
   }
 

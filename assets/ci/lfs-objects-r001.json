@@ -26968,6 +26968,30 @@
       ]
     },
     {
+      "path": "assets/ci/ship-cameras-r001-lfs.tar.xz",
+      "bytes": 27236,
+      "sha256": "9869a61a65181238ceb2576a095990b5cb75c53543c2f40715f1313b67243d1a",
+      "status": "provisional, not owner-approved; CI-only runtime fixtures",
+      "objects": [
+        {
+          "sha256": "425cf5e0f67d6f75b29e59aa54f8bd5107dbeebb5a6a9c8b6d64247fc880469f",
+          "bytes": 62252
+        },
+        {
+          "sha256": "5f9a5a2323ba3dc6b03d1b1b639726864710ca8fa87e5c1092ab05c91a46a585",
+          "bytes": 5990
+        },
+        {
+          "sha256": "cfac9a1f25fcfb62dc1a40eb31a18a06aacc6ee25bb5b11bca13ab824c89d791",
+          "bytes": 42988
+        },
+        {
+          "sha256": "ef155d22f86d7b1f3c1425b3b277a200d4b7e9e25d2b5735dd2ea81022064304",
+          "bytes": 2770
+        }
+      ]
+    },
+    {
       "path": "assets/ci/recorded-notices-r001-lfs.tar.xz",
       "sha256": "1a7008805eee04577d24be209203c3c5f363d0a3e96cef4aab894709de963ce8",
       "bytes": 208868,
@@ -34702,8 +34726,8 @@
     },
     {
       "path": "assets/ci/recorded-lightning-r001-lfs.tar.xz",
-      "sha256": "fed07bbc6b0e018722ab653a303f9f48380a3984f94f9af5694f47c4d33d7ae6",
-      "bytes": 1170204,
+      "sha256": "bc5166fb75b31c7231418aba3436878e428afb70e62f2a903ab05a46896af5f1",
+      "bytes": 322876,
       "objects": [
         {
           "sha256": "365318e25495db7bb6399faed3b1296dd770a3932b6446f49e5138b6aafcfad5",
@@ -34722,20 +34746,12 @@
           "bytes": 9994
         },
         {
-          "sha256": "7496c9a19e503e150f2d3a13171dd1c2721393353c77277919370a18d6a4c1e9",
-          "bytes": 480500
-        },
-        {
           "sha256": "84837592bfc355cde7c7346d1660a30226ac4f8bd1cdd7285c94a5e85f9a482d",
           "bytes": 9140
         },
         {
           "sha256": "bee5661923e815d441cfb49fe6e2c0c63fd63534243a03f28107a0aaef2fa372",
           "bytes": 112037
-        },
-        {
-          "sha256": "fbe8ff831a274be04694914aeead67df74d2b9d4485fb57e59818c5e5f68d164",
-          "bytes": 530777
         }
       ]
     },
@@ -34857,6 +34873,29 @@
         {
           "sha256": "d5a1191ee888e6191ba52e89f042d5c44c1d39ec0cbeca73a02cc20c799797c6",
           "bytes": 25604
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/recorded-lightning-r002-lfs.tar.xz",
+      "sha256": "57186aaa50cac44b4c9a37d59bd49ae48e9568813b235951ee1d9a4e3f53f938",
+      "bytes": 900936,
+      "objects": [
+        {
+          "sha256": "19b27b73d919ce1e089596ca761f8da7f5e6c0960ac7ed011641f04bae1e77a5",
+          "bytes": 280808
+        },
+        {
+          "sha256": "a607ec9fa21d8d50fcace2209737bd24bb21b1b92ef3314cf992cc5ededd8f9c",
+          "bytes": 253971
+        },
+        {
+          "sha256": "e7b3905203274985a233111750c650faa7136aa4c4636ca0b28c5d54ad20168a",
+          "bytes": 273620
+        },
+        {
+          "sha256": "ee2312c69a7584bf0485eb793dafbf3c2e9b6e8546fc3ac662752493f3d4c601",
+          "bytes": 238100
         }
       ]
     }

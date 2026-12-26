@@ -6,6 +6,7 @@
  */
 import list from "./station-keystone-cameras.v1.json";
 import { stationBaseRevisionFor } from "./station-base-revision";
+import type { CameraLook } from "./camera-looks";
 import type { StationPoint } from "./station-plan";
 
 export interface StationCamera {
@@ -23,6 +24,8 @@ export interface StationCamera {
   swingDeg: number;
   /** One way and back. */
   periodMs: number;
+  /** Its picture looks different from those of the station. */
+  look?: CameraLook;
 }
 /** From the wall to the lens, and its height above the floor. */
 export const CAMERA_ARM_M = 0.42;

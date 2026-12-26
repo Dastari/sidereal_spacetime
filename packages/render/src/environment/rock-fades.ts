@@ -53,9 +53,10 @@ export function createRockFades(scene: Scene) {
         node.position.z = origin.y - y;
       }
     },
-    arrive(id: string, node: TransformNode) {
+    /** `ready`: its picture is made. */
+    arrive(id: string, node: TransformNode, ready?: () => boolean) {
       if (!before.has(id) && !before.has(parentOf(id)))
-        appearFades(scene)?.arrive(node);
+        appearFades(scene)?.arrive(node, ready);
     },
     leave(id: string, rock: Rock, remove: () => void) {
       if (!fading(rock.node) || now.has(id)) return remove();
@@ -80,14 +81,25 @@ export function createRockFades(scene: Scene) {
       return rock as T;
     },
     /** Another model of the same rock, nearer or farther. */
-    swap(id: string, from: Rock, to: TransformNode, remove: () => void) {
+    swap(
+      id: string,
+      from: Rock,
+      to: TransformNode,
+      remove: () => void,
+      ready?: () => boolean,
+    ) {
       if (!fading(from.node)) return remove();
       const key = id + BEFORE + to.uniqueId;
       going.set(key, from);
-      appearFades(scene)!.swap(from.node, to, () => {
-        going.delete(key);
-        remove();
-      });
+      appearFades(scene)!.swap(
+        from.node,
+        to,
+        () => {
+          going.delete(key);
+          remove();
+        },
+        ready,
+      );
     },
   };
 }

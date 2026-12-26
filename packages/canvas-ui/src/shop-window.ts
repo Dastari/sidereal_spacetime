@@ -55,6 +55,7 @@ import { drawShopHullPlans } from "./shop-hull-plans";
 import { STATION_ORDERS } from "@sidereal/content/station-orders";
 import { drawShopJobs } from "./shop-jobs";
 import { drawShopOrders, orderReady } from "./shop-orders";
+import { createOwnStationPage } from "./shop-own-station";
 import { usedBlock, type UsedPiece } from "./shop-second-hand";
 import { drawShopYard } from "./shop-yard";
 import { drawShopTrade, stockNotes } from "./shop-trade";
@@ -95,6 +96,7 @@ export function createShopWindow(
   let about: ReturnType<typeof createScrollArea>;
   let board: ReturnType<typeof createScrollArea>;
   let amount: ReturnType<typeof createQuantityPicker>;
+  let station: ReturnType<typeof createOwnStationPage>;
   let figure: ReturnType<typeof createCrewFigure> | undefined;
   let mode: "buy" | "used" | "sell" | "jobs" | "orders" | "ships" | "plans" =
       // Whoever comes with the goods of an order wants to hand them over.
@@ -640,7 +642,7 @@ export function createShopWindow(
             },
           ]
         : []),
-      ...(view.yard?.length
+      ...(view.yard?.length || view.ownStation
         ? [{ id: "ships", label: "Ships", icon: iconPainter("thruster") }]
         : []),
       ...(view.hullPlans
@@ -749,11 +751,24 @@ export function createShopWindow(
       }));
       return;
     }
-    if (mode === "ships" && view.yard?.length) {
+    if (mode === "ships" && (view.yard?.length || view.ownStation)) {
       figure?.release();
-      const { yard } = view;
+      const { yard = [], ownStation } = view,
+        shared = {
+          block: !view.connected ? "Offline" : view.closed,
+          ...{ balance: view.balance, pending: view.pending },
+        };
+      station.use(actions.ownStation ?? {});
+      if (ownStation && !ownStation.own && station.open) {
+        station.drawPlace(body, ownStation, shared);
+        return;
+      }
       board.draw(body, (page) => ({
         h: drawShopYard(ui, { ...page, h: 0 }, yard, {
+          station: ownStation && {
+            first: !!ownStation.own || !ownStation.refusal,
+            draw: (r) => station.drawCard(r, ownStation, shared),
+          },
           own: view.ownShips,
           fleet: view.hullPlans?.fleet,
           earn: view.earn,
@@ -1022,6 +1037,7 @@ export function createShopWindow(
     about = createScrollArea(ui, "shop-about", { label: "item details" });
     board = createScrollArea(ui, "shop-board", { label: "jobs" });
     amount = createQuantityPicker(ui, "shop-quantity");
+    station = createOwnStationPage(ui);
   }
 
   return {
@@ -1045,6 +1061,12 @@ export function createShopWindow(
     showShips() {
       mode = "ships";
       owner?.invalidate();
+    },
+    /** The map for a station of one's own. */
+    showOwnStation(ui: CanvasUI) {
+      adopt(ui);
+      mode = "ships";
+      station.show();
     },
     /** Hull plan licences and requirements at the Ship Hall counter (#987). */
     showPlans() {

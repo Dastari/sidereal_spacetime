@@ -36,9 +36,9 @@ import { counterPrices, createReviewLock } from "./prices";
 import {
   queueConfirmView,
   queuePanelView,
-  queueRepairBays,
   type ShipBuildQueueRow,
 } from "./queue-view";
+import { queueRepairBays } from "./queue-bays";
 import {
   canBegin,
   chooserGroups,

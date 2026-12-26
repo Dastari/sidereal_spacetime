@@ -359,6 +359,7 @@ import { FADE_IN_MS } from "./station/fade";
 import type { StationInput } from "./station/station-view";
 import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { SupplyNow } from "@sidereal/content/station-supply-board";
+import type { StationStateRow } from "./station-signs/attach";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { bodiesFromStation } from "./station/space-openings";
 import { createStationSurround } from "./station/surround";
@@ -367,7 +368,7 @@ import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { createStationAhead, type StationDoorstep } from "./station/ahead";
 import { createStationInspector } from "./station/inspect";
 import { createStationVessel, type StationVessel } from "./station/vessel";
-import { createLastPicture } from "./last-picture";
+import { arrivalView, createLastPicture } from "./last-picture";
 import { createVesselAhead } from "./vessel-ahead";
 import type { ShopStock } from "./station-shops/attach";
 import type { ArenaBoardState } from "./station-drones/board";
@@ -403,6 +404,7 @@ import {
   type LampShip,
   type ShipLampState,
   spotLightAt,
+  shownLamps,
   withoutRoofLamps,
 } from "./ship-lamps/ships";
 export type { ShipLampState } from "./ship-lamps/ships";
@@ -428,6 +430,7 @@ import {
 } from "./jump-gate";
 import type { StarHeard } from "./environment/stellar-sound";
 import { createJumpWaves } from "./environment/jump-wave-pass";
+import { stormInterference } from "./screen-effects/interference";
 import { createScreenEffects } from "./screen-effects/pass";
 import type { ScreenEffect } from "@sidereal/content/screen-effects";
 import { createJumpStretches } from "./environment/jump-stretches";
@@ -481,6 +484,8 @@ export type SceneState = {
   stationTalk?: { quiet?: boolean; busy?: boolean };
   /** Where something happened on the station a moment ago. */
   stationAlarm?: { deck: number; x: number; y: number; sinceMs: number };
+  /** What goes on at the station: its panels, lines and doors follow. */
+  stationState?: StationStateRow;
   /** Places in the racks where something else hangs than the station keeps. */
   rackSlots?: readonly import("./station-armoury/goods").RackSlotLook[];
   /** The way a map kiosk lit on the station floor, for this player only. */
@@ -1554,9 +1559,24 @@ async function buildWorld(
       screenCrew?.group.setEnabled(false);
     }
   }
+  /** What a camera outside sees of the own ship, while the player stands in it. */
+  function withHullClosed(draw: () => void) {
+    const open = roof.filter((mesh) => !mesh.isDisposed() && !mesh.isEnabled()),
+      close = () => {
+        for (const mesh of open) applyCutawayVisibility(mesh, 1);
+        try {
+          draw();
+        } finally {
+          for (const mesh of open) applyCutawayVisibility(mesh, 0);
+        }
+      };
+    if (prefabView) prefabView.withHullClosed(close);
+    else close();
+  }
   const shipScreens = createShipScreens(
     scene,
     withScreenPeople,
+    withHullClosed,
     options.pageDrawing,
   );
   const pageScreens = () =>
@@ -1780,7 +1800,7 @@ async function buildWorld(
       });
     }
     const shown = lampSources.step(ships, dt);
-    state.lampAudio?.(shown, dt);
+    state.lampAudio?.(shownLamps(shown), dt);
     if (environment.fogHere) shipLamps.setFog(environment.fogHere);
     const lamps = surround.complete ? [] : shown,
       moved = lampModels.update(
@@ -1788,7 +1808,7 @@ async function buildWorld(
         shipLamps.hasHalo,
       );
     const lit = shipLamps.update(
-      [...lampSources.lamps(lamps), ...carriedLamps()],
+      [...lampSources.lamps(shownLamps(lamps)), ...carriedLamps()],
       function* () {
         yield* lampSources.hulls(ships);
         for (const { id, kind, x, y, height, radius } of rocks) {
@@ -2919,10 +2939,11 @@ async function buildWorld(
     // is hidden again before scene.render, with its public exterior retained.
     if (!vesselPresented) vesselRoot.setEnabled(stageVessel);
     const cameraInterior = state.interior && vesselPresented;
-    if (cameraInterior && !arrived) {
-      // The roof and walls do not open once more behind the last picture.
+    const seenAs = arrived ? undefined : arrivalView(state, vesselPresented);
+    if (seenAs) {
+      // The roof and walls do not open or close once more behind the last picture.
       arrived = true;
-      blend = 1;
+      blend = seenAs === "inside" ? 1 : 0;
     }
     tendAhead();
     // Reconcile overrides only when normal visibility/power intent changes.
@@ -3833,6 +3854,7 @@ async function buildWorld(
     const requestedEffects = effectsAsked();
     state.equipmentAudio?.(requestedEffects);
     screenEffects.update(requestedEffects, dt, {
+      storm: stormInterference(area, displayed),
       amount: state.screenEffectAmount,
       atOnce: state.screenEffectsAtOnce,
       calm: state.reducedFlash || state.reducedMotion,

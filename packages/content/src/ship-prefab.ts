@@ -1,3 +1,4 @@
+import { CAMERA_LOOKS, type CameraLook } from "./camera-looks";
 import {
   isWayfarerHullAccessProfile,
   hullAccessInterior,
@@ -83,7 +84,7 @@ import {
   sideGunLengthM,
   type MountArc,
 } from "./ship-mount-tiles";
-import { isShipLamp } from "./ship-lamps";
+import { hasShipHead } from "./ship-cameras";
 import {
   readPrefabLogic,
   validateLogicWiring,
@@ -474,6 +475,10 @@ export interface ShipPrefabDocumentV1 {
   markings: PrefabMarkings;
   /** Another cockpit than the design has. Only looks. */
   cockpit?: CockpitStyle;
+  /** A station: it stays where it is put, and needs no engines. */
+  station?: true;
+  /** Of the pictures of its cameras, when it is not the one of its faction. Only looks. */
+  cameraLook?: CameraLook;
   /**
    * Ship logic (wiki `Systems/Ship Logic`): signal devices (wall buttons, door actuators, airlock
    * controllers) and the wires between their ports. Absent = no logic: every actuated door stays
@@ -680,7 +685,9 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
     [
       ...["mountTiles", "logic", "fixtures", "wakeBeside", "authoredGameplay"],
       "cockpit",
+      "cameraLook",
       "serviceLines",
+      "station",
     ],
   );
   if (o.schema !== SHIP_PREFAB_SCHEMA)
@@ -1018,6 +1025,12 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
   };
   if (o.cockpit !== undefined)
     doc.cockpit = oneOf(o.cockpit, "cockpit", COCKPIT_STYLES);
+  if (o.station !== undefined) {
+    if (o.station !== true) fail("station", "expected true");
+    doc.station = true;
+  }
+  if (o.cameraLook !== undefined)
+    doc.cameraLook = oneOf(o.cameraLook, "cameraLook", CAMERA_LOOKS);
   if (o.logic !== undefined) doc.logic = readPrefabLogic(o.logic);
   if (o.fixtures !== undefined)
     doc.fixtures = arr(o.fixtures, "fixtures", SHIP_PREFAB_LIMITS.fixtures).map(
@@ -2824,10 +2837,10 @@ export function validateMount(
   if (strict && mount.attach === "face" && spec.category !== "propulsion") {
     const along =
       mount.normal === "port" || mount.normal === "starboard" ? 0 : 1;
-    if (!isSideGun(spec) && !isShipLamp(spec.id))
+    if (!isSideGun(spec) && !hasShipHead(spec.id))
       err(
         "mount.side-engines-only",
-        `Only engines, side guns and lamps mount on side or aft faces; move ${spec.label} to the roof`,
+        `Only engines, side guns, lamps and cameras mount on side or aft faces; move ${spec.label} to the roof`,
       );
     else if (!Number.isInteger(mount.at[along] - spec.cells[0] / 2))
       err("mount.face-grid", `${spec.label} must stand on whole tiles`);
@@ -3606,7 +3619,14 @@ function checkShipPrefab(
       );
   }
   const stats = prefabStats(doc, catalog);
-  if (stats.thrustN <= 0)
+  if (doc.station) {
+    if (
+      doc.mounts.some(
+        (m) => catalog.get(m.component)?.category === "propulsion",
+      )
+    )
+      push("error", "station.engine", "A station has no engines", docRef);
+  } else if (stats.thrustN <= 0)
     push(
       "warning",
       "flight.no-thrust",

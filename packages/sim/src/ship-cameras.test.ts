@@ -1,7 +1,12 @@
+import { cabinPiece } from "@sidereal/content/cabin-furniture";
 import { SHIP_PLANS } from "@sidereal/content/prefabs";
+import {
+  fixtureSize,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
 import { expect, test } from "vitest";
 import { prefabToShipMetres } from "./prefab-construction";
-import { shipCameras, shipScreens } from "./ship-cameras";
+import { cameraYaw, shipCameras, shipScreens } from "./ship-cameras";
 
 test.each(
   SHIP_PLANS.filter(({ name }) => ["Wayfarer", "Bastion"].includes(name)),
@@ -17,6 +22,10 @@ test.each(
     name: "AIRLOCK",
     part: "outside",
   });
+  // The desk beside them is always in view: it begins with a room, not with black space.
+  const [watch] = screens.find(({ id }) => id.endsWith("/watch"))!.slots;
+  expect(watch!.main).toBe(true);
+  expect(cameras.find(({ id }) => id === watch!.camera)!.part).toBe("inside");
   expect(new Set(cameras.map(({ part }) => part))).toEqual(
     new Set(["inside", "outside", "gun"]),
   );
@@ -46,5 +55,67 @@ test.each(
     expect(
       (Math.sin(a) * dx + Math.cos(a) * dy) / Math.hypot(dx, dy),
     ).toBeGreaterThan(0.85);
+  }
+});
+
+test("a camera that the owner puts up looks away from the hull, one on the roof goes round", () => {
+  const isLamp = (m: ShipPrefabDocumentV1["mounts"][number]) =>
+      m.component === "front-light.sm" && m.attach === "face",
+    plan = SHIP_PLANS.find(({ mounts }) => mounts.some(isLamp))!,
+    lamp = plan.mounts.find(isLamp)!,
+    side = { ...lamp, id: "eye", component: "outside-camera.sm" },
+    withCamera = (mounts: (typeof side)[]) =>
+      shipCameras({ ...plan, mounts: [...plan.mounts, ...mounts] });
+  const own = withCamera([side]).find(({ mountId }) => mountId === "eye")!;
+  expect(own).toMatchObject({ part: "outside", room: undefined });
+  const toShip = prefabToShipMetres(plan),
+    [x, y] = toShip(lamp.at),
+    // Away from the hull is where the lamp's side looks.
+    out = lamp.normal === "port" ? -1 : 1;
+  expect(Math.sin(own.yaw) * out).toBeCloseTo(1);
+  expect((own.x - x) * out).toBeGreaterThan(0.5);
+  expect(Math.abs(own.y - y)).toBeLessThan(0.6);
+  expect(cameraYaw(own, 0)).toBe(cameraYaw(own, 9_000));
+  const { normal: _, z: __, ...roof } = { z: 0, ...side },
+    round = withCamera([{ ...roof, attach: "top" }]).find(
+      ({ mountId }) => mountId === "eye",
+    )!;
+  expect(round.name).toBe("Roof");
+  expect(cameraYaw(round, 0)).not.toBeCloseTo(cameraYaw(round, 9_000));
+  // Two on one side are told apart.
+  expect(
+    withCamera([side, { ...side, id: "eye-2" }])
+      .filter(({ mountId }) => mountId)
+      .map(({ name }) => name.at(-1)),
+  ).toEqual(["1", "2"]);
+});
+
+test("a screen on the wall of a room has its glass before the wall and looks into the room", () => {
+  const design = "cabin.screen.wall",
+    { texels, glass } = cabinPiece(design)!,
+    [along, off] = glass!.at;
+  const plan = SHIP_PLANS.find(({ name }) => name === "Wayfarer")!,
+    room = plan.rooms.find(({ cargoGrid }) => cargoGrid)!,
+    [x0, y0, x1, y1] = room.rect,
+    at: [number, number] = [(x0 + x1) / 2, (y0 + y1) / 2];
+  for (const facing of ["fore", "aft", "port", "starboard"] as const) {
+    const fixture = { ...plan.fixtures![0]!, id: "tv", design, facing, at },
+      { screen, middle } = (() => {
+        const doc = { ...plan, fixtures: [fixture] } as ShipPrefabDocumentV1,
+          [w, d] = fixtureSize(fixture as never);
+        return {
+          screen: shipScreens(doc).find(({ id }) => id === "tv")!,
+          middle: prefabToShipMetres(doc)([at[0] + w / 2, at[1] + d / 2]),
+        };
+      })(),
+      a = (screen.facingDeg * Math.PI) / 180,
+      [dx, dy] = [screen.at[0] - middle[0], screen.at[1] - middle[1]];
+    expect(screen).toMatchObject({ room: room.id, page: "cameras" });
+    // Out of the wall, and along it as far as the drawing says.
+    expect(dx * Math.sin(a) + dy * Math.cos(a)).toBeCloseTo(off);
+    expect(dx * Math.cos(a) - dy * Math.sin(a)).toBeCloseTo(along);
+    expect(screen.wallM).toBeCloseTo(off + texels[1] / 32);
+    // Nothing is on it before somebody connects a camera.
+    expect(screen.slots.map(({ camera }) => camera)).toEqual([""]);
   }
 });

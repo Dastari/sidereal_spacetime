@@ -32,6 +32,7 @@ import { askPrice, shelfNow, type ShelfRow } from "./station-economy";
 
 export type ShopRefusal =
   | "closed"
+  | "evacuation"
   | "no-power"
   | "not-sold"
   | "bad-quantity"
@@ -44,6 +45,7 @@ export type ShopRefusal =
   | "too-expensive";
 export const SHOP_REFUSAL_TEXT: Readonly<Record<ShopRefusal, string>> = {
   closed: "This shop is closed",
+  evacuation: "Everybody out. The shop opens again afterwards",
   "no-power": "This shop has no power",
   "not-sold": "This shop does not sell that",
   "bad-quantity": `Buy between 1 and ${SHOP_BUY_LIMIT} at a time`,

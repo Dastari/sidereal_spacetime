@@ -6,8 +6,10 @@
 import { insidePolygon } from "@sidereal/content/construction-grammar";
 import {
   STATION_SEATS,
+  TREE_RING_M,
   seatsShareCushion,
   type SeatPose,
+  type SeatSpec,
 } from "@sidereal/content/seating";
 import type { StationPlan } from "@sidereal/content/station-plan";
 import { stationPeople } from "@sidereal/content/station-posts";
@@ -31,8 +33,9 @@ export interface StationSeat {
   room: string;
   deck: number;
   spec: SeatPose;
-  /** The piece, `<room>/<piece>-<n>`. */
+  /** The piece, `<room>/<piece>-<n>`, or the id of a fixture of the plan. */
   piece: string;
+  fixture?: true;
   /** What the piece is made for; the other way to use it comes second. */
   main: boolean;
   /** Places that need a cushion of this one: taken with it, and in its way when taken. */
@@ -81,6 +84,11 @@ function facesCounter(
   return false;
 }
 const indexes = new WeakMap<CompiledStation, Index>();
+interface PieceSpot {
+  room: { id: string; deck: number };
+  wing: StationPlan["wings"][number];
+  pieceId: string;
+}
 /** Seats of the people of a station: who has a round has one at each stop (#879). */
 const residentSeats = (plan: StationPlan) =>
   new Set(
@@ -97,6 +105,76 @@ function indexOf(station: CompiledStation): Index {
   index = { byId: new Map(), cells: new Map() };
   indexes.set(station, index);
   const residents = residentSeats(station.plan);
+  const add = (
+    { room, wing, pieceId }: PieceSpot,
+    spec: SeatSpec,
+    [px, py, pz]: readonly [number, number, number],
+    turnDeg: number,
+    /** How much wider than its model a fixture is drawn. */
+    wide = 1,
+    fixture = false,
+  ) => {
+    const turn = (turnDeg * Math.PI) / 180,
+      c = Math.cos(turn),
+      s = Math.sin(turn);
+    const made: { seat: StationSeat; pose: SeatPose; at: number }[] = [];
+    /** `side` -1 puts a place that is given for the side to +X on the other one. */
+    const place = (pose: SeatPose, at: number, side: 1 | -1) => {
+      const [ox, oy, faceDeg, height = pose.height] = pose.places[at]!,
+        face = (faceDeg * Math.PI) / 180,
+        // On a piece that is drawn wider one still sits near its edge.
+        ahead = (pose.front ?? 0) * (wide - 1),
+        sx = ox * wide - Math.sin(face) * ahead,
+        sy = oy * wide + Math.cos(face) * ahead;
+      const [x, y] = wingToStation(wing, [
+        px + c * sx * side - s * sy,
+        py + s * sx * side + c * sy,
+      ]);
+      let facing = ((wing.angleDeg + turnDeg + faceDeg * side) * Math.PI) / 180;
+      if (
+        pose.turns &&
+        !facesCounter(station, room.deck, x, y, facing) &&
+        facesCounter(station, room.deck, x, y, facing + Math.PI)
+      )
+        facing += Math.PI;
+      const seatId = `${pieceId}/${made.length + 1}`;
+      const seat: StationSeat = {
+        id: seatId,
+        room: room.id,
+        deck: room.deck,
+        spec: pose,
+        piece: pieceId,
+        ...(fixture && { fixture: true }),
+        main: pose === spec,
+        shares: [],
+        resident: residents.has(seatId),
+        x,
+        y,
+        facing,
+        heightM: pz + height,
+      };
+      made.push({ seat, pose, at });
+      return seat;
+    };
+    spec.places.forEach((_, i) => place(spec, i, 1));
+    const { also } = spec;
+    if (also) {
+      const bed = made[0]!.seat;
+      // One sits on the side of a bed that is free to get in over.
+      const side = also.pose === "sit" ? stationBedSide(station, bed) : 1;
+      also.places.forEach((_, i) => place(also, i, side));
+    }
+    for (const { seat, pose, at } of made) {
+      seat.shares = made
+        .filter((other) => seatsShareCushion(pose, at, other.pose, other.at))
+        .map((other) => other.seat.id);
+      index!.byId.set(seat.id, seat);
+      const key = cellOf(seat.deck, seat.x, seat.y);
+      const cell = index!.cells.get(key);
+      if (cell) cell.push(seat);
+      else index!.cells.set(key, [seat]);
+    }
+  };
   for (const [roomId, rows] of Object.entries(station.furnish?.rooms ?? {})) {
     const room = station.rooms.get(roomId),
       wing = room && station.plan.wings.find(({ id }) => id === room.wing);
@@ -107,63 +185,23 @@ function indexOf(station: CompiledStation): Index {
       if (!spec) continue;
       const n = (count.get(piece) ?? 0) + 1;
       count.set(piece, n);
-      const turn = (turnDeg * Math.PI) / 180,
-        c = Math.cos(turn),
-        s = Math.sin(turn);
-      const pieceId = `${roomId}/${piece}-${n}`,
-        made: { seat: StationSeat; pose: SeatPose; at: number }[] = [];
-      /** `side` -1 puts a place that is given for the side to +X on the other one. */
-      const place = (pose: SeatPose, at: number, side: 1 | -1) => {
-        const [sx, sy, faceDeg, height = pose.height] = pose.places[at]!;
-        const [x, y] = wingToStation(wing, [
-          px + c * sx * side - s * sy,
-          py + s * sx * side + c * sy,
-        ]);
-        let facing =
-          ((wing.angleDeg + turnDeg + faceDeg * side) * Math.PI) / 180;
-        if (
-          pose.turns &&
-          !facesCounter(station, room.deck, x, y, facing) &&
-          facesCounter(station, room.deck, x, y, facing + Math.PI)
-        )
-          facing += Math.PI;
-        const seatId = `${pieceId}/${made.length + 1}`;
-        const seat: StationSeat = {
-          id: seatId,
-          room: roomId,
-          deck: room.deck,
-          spec: pose,
-          piece: pieceId,
-          main: pose === spec,
-          shares: [],
-          resident: residents.has(seatId),
-          x,
-          y,
-          facing,
-          heightM: pz + height,
-        };
-        made.push({ seat, pose, at });
-        return seat;
-      };
-      spec.places.forEach((_, i) => place(spec, i, 1));
-      const { also } = spec;
-      if (also) {
-        const bed = made[0]!.seat;
-        // One sits on the side of a bed that is free to get in over.
-        const side = also.pose === "sit" ? stationBedSide(station, bed) : 1;
-        also.places.forEach((_, i) => place(also, i, side));
-      }
-      for (const { seat, pose, at } of made) {
-        seat.shares = made
-          .filter((other) => seatsShareCushion(pose, at, other.pose, other.at))
-          .map((other) => other.seat.id);
-        index!.byId.set(seat.id, seat);
-        const key = cellOf(seat.deck, seat.x, seat.y);
-        const cell = index!.cells.get(key);
-        if (cell) cell.push(seat);
-        else index!.cells.set(key, [seat]);
-      }
+      const pieceId = `${roomId}/${piece}-${n}`;
+      add({ room, wing, pieceId }, spec, [px, py, pz], turnDeg);
     }
+  }
+  // The ring round a tree belongs to the plan, not to the furniture of a room.
+  for (const { id, kind, size, at, raisedM, ...of } of station.plan.fixtures) {
+    const room = station.rooms.get(of.room),
+      wing = station.plan.wings.find((one) => one.id === of.wing);
+    if (kind !== "tree" || !size || !room || !wing) continue;
+    add(
+      { room, wing, pieceId: id },
+      STATION_SEATS["planter.ring"]!,
+      [at[0], at[1], raisedM ?? 0],
+      of.rotationDeg,
+      size[0] / TREE_RING_M,
+      true,
+    );
   }
   return index;
 }

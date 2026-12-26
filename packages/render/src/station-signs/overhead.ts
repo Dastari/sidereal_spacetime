@@ -30,6 +30,7 @@ import type {
 } from "@sidereal/content/station-plan";
 import {
   SIGN_PAD_M as PAD_M,
+  type SignRow,
   type SignTile,
   type StationDoorSign,
   type StationFacing,
@@ -55,7 +56,24 @@ import {
   WALL_FACE_M,
 } from "@sidereal/sim/station-sign-shadow";
 import {
+  DRILL_PANEL,
+  PLACE_LOOKS,
+  type PlaceState,
+} from "@sidereal/content/station-panels";
+import {
+  cornerCut,
+  hazardStripes,
+  inside,
+  PANEL_LOOKS,
+  wayOutPage,
+  type PanelLook,
+  type RowNow,
+  type WayOut,
+} from "./pages";
+import {
   areaTile,
+  INK_ABOVE,
+  INK_BELOW,
   SignPage,
   signColor,
   type Rgba,
@@ -72,36 +90,6 @@ const BODY = signColor("#0a0e15"),
 const LEAN = (18 * Math.PI) / 180;
 const opposite = (facing: StationFacing) => ((facing + 2) % 4) as StationFacing;
 
-/** What a door lets you do now. Colour, word and picture say it together. */
-export type SignDoorState =
-  | "open"
-  | "locked"
-  | "staff"
-  /** A shop that cannot trade: its section lacks power, or it is shut. */
-  | "no-power"
-  | "closed"
-  /** The way out of such a shop. */
-  | "way-out";
-const STATE: Record<
-  SignDoorState,
-  { color: Rgba; word: string; short: string }
-> = {
-  open: { color: signColor("#46d17a"), word: "OPEN TO ALL", short: "OPEN" },
-  locked: { color: signColor("#ff5148"), word: "LOCKED", short: "LOCKED" },
-  staff: {
-    color: signColor("#f2b52c"),
-    word: "AUTHORISED CREW ONLY",
-    short: "CREW ONLY",
-  },
-  "no-power": {
-    color: signColor("#f2b52c"),
-    word: "NO POWER",
-    short: "NO POWER",
-  },
-  closed: { color: QUIET, word: "CLOSED", short: "CLOSED" },
-  "way-out": { color: signColor("#46d17a"), word: "WAY OUT", short: "EXIT" },
-};
-
 /** A flat box standing at `at` and facing a reader who looks along `facing`. */
 export function board(
   out: SignQuads,
@@ -115,6 +103,7 @@ export function board(
   /** Dark at the back, for whoever comes round it. Not where two boards stand
    * back to back. */
   back = true,
+  body: Rgba = BODY,
 ) {
   const [fx, fy] = FACING_DIR[facing];
   const right = [fy, -fx, 0] as const,
@@ -124,7 +113,7 @@ export function board(
     at[1] + (up[1] * height) / 2,
     bottom + (up[2] * height) / 2,
   ] as const;
-  const page = new SignPage(out, middle, right, up, 0.008);
+  const page = new SignPage(out, middle, right, up, 0.008, width);
   const solid = out.atlas.mark("solid");
   const n = [
     right[1] * up[2] - right[2] * up[1],
@@ -139,7 +128,8 @@ export function board(
     ] as const;
   // The case: a black plate with cut corners, and a thin light all round.
   const [w, h] = [width / 2, height / 2],
-    cut = Math.min(0.24, height * 0.24);
+    cut = cornerCut(height);
+  page.note("panel", "panel", [-w, -h, w, h], cut);
   const outline = [
     [cut - w, -h],
     [w - cut, -h],
@@ -180,7 +170,7 @@ export function board(
       BODY,
     );
   }
-  page.plate(0, 0, width, height, cut, BODY);
+  page.plate(0, 0, width, height, cut, body);
   page.rim(width - 0.05, height - 0.05, cut - 0.015, 0.035, edge, 1);
   return page;
 }
@@ -221,21 +211,25 @@ function row(
   /** The line above already shows this arrow. */
   same: boolean,
   icon: string | undefined,
+  { text: TEXT, quiet: QUIET, other }: PanelLook,
+  now: RowNow,
 ) {
   const c = SIGN_CELL;
   const width = column * span;
   const twoLines = single && r.cells === 2;
   let pen = x + c.gap + c.arrow / 2;
-  if (!same)
+  if (now.closed)
+    page.mark(closedMark(now.closed), pen, y, c.arrow, c.arrow, other, 1);
+  else if (!same)
     page.mark(
       "arrow",
       pen,
       y,
       c.arrow * 0.92,
       c.arrow * 0.92,
-      TEXT,
+      now.detour ? other : TEXT,
       1,
-      (r.arrow * Math.PI) / 4,
+      (now.arrow * Math.PI) / 4,
     );
   pen += c.arrow / 2 + c.gap + c.tile / 2;
   tile(page, r.tile, pen, y, c.tile, icon);
@@ -258,8 +252,17 @@ function row(
   }
   let edge = twoLines ? x + width - c.gap : right;
   for (const more of [...(r.more ?? [])].reverse()) {
-    const size = c.tile * 0.84;
-    tile(page, more, edge - size / 2, low, size);
+    const size = c.tile * 0.84,
+      shut = now.closedRooms?.has(more.room);
+    tile(
+      page,
+      shut ? { letter: more.letter, color: "#5b6470" } : more,
+      edge - size / 2,
+      low,
+      size,
+    );
+    if (shut)
+      page.mark("solid", edge - size / 2, low, size, 0.06, other, 4, 0.7);
     edge -= size + 0.06;
   }
   if (r.more?.length) edge -= c.gap;
@@ -287,10 +290,23 @@ function row(
   }
   const space = (twoLines ? right : edge) - start;
   const scale = signTextScale(r.name, c.cap, "label", space, 0.5) ?? 0.5;
-  page.text(r.name, start, y - (c.cap * scale) / 2, c.cap * scale, TEXT, {
-    layer: 1,
-  });
+  const long = page.text(
+    r.name,
+    start,
+    y - (c.cap * scale) / 2,
+    c.cap * scale,
+    now.closed ? QUIET : TEXT,
+    { layer: 1 },
+  );
+  // Struck out.
+  if (now.closed)
+    page.mark("solid", start + long / 2, y, long + 0.12, 0.055, other, 2);
 }
+/** Before the name of a place that nobody can go to: its own picture, or the bar. */
+const closedMark = (state: PlaceState) =>
+  (state === "closed" ? "no-entry" : PLACE_LOOKS[state].mark) as Parameters<
+    SignPage["mark"]
+  >[0];
 
 /** Two boards back to back, one for each way of walking. */
 function backToBack(
@@ -302,6 +318,7 @@ function backToBack(
   sides: readonly StationFacing[],
   edge: Rgba,
   draw: (page: SignPage, facing: StationFacing) => void,
+  body?: Rgba,
 ) {
   const off = signHalfDepth(height);
   for (const facing of sides) {
@@ -317,6 +334,7 @@ function backToBack(
         edge,
         SIGN_LEAN,
         false,
+        body,
       ),
       facing,
     );
@@ -332,7 +350,9 @@ export function overheadSign(
   color: string,
   iconOf: (room: string) => string,
   frame: SignFrame | undefined,
+  now: GuideNow = {},
 ) {
+  const { way, look = PANEL_LOOKS.normal } = now;
   const { sides, at, width, height } = overheadBox(sign, room);
   signFrame(out, frame, floorZ, sign.across[0], room, { at, width, height });
   backToBack(
@@ -342,14 +362,24 @@ export function overheadSign(
     width,
     height,
     sign.across,
-    signColor(color),
+    way ? WHITE : look.stripes ? look.body : signColor(color),
     (page, facing) => {
+      if (way) return wayOutPage(page, width, height, way, facing);
+      if (look.stripes) hazardStripes(page, width, height);
       const { rows } = sides.find((side) => side.facing === facing)!;
+      const live = new Map(
+        rows.map(({ row }) => [
+          row,
+          now.row?.(row, facing) ?? { arrow: row.arrow },
+        ]),
+      );
       for (const placed of rows) {
         // An arrow is shown once for the lines under it, in the same column.
         const above = rows.find(
-          (r) => r.line === placed.line - 1 && r.column === placed.column,
-        );
+            (r) => r.line === placed.line - 1 && r.column === placed.column,
+          ),
+          mine = live.get(placed.row)!,
+          over = above && live.get(above.row)!;
         row(
           page,
           placed,
@@ -357,15 +387,28 @@ export function overheadSign(
           height / 2 - PAD_M - (placed.line + 0.5) * SIGN_CELL.height,
           sign.cellWidth,
           sign.columns === 1,
-          above?.row.arrow === placed.row.arrow,
+          !!over &&
+            !over.closed &&
+            over.arrow === mine.arrow &&
+            over.detour === mine.detour,
           placed.row.to.district ? undefined : iconOf(placed.row.to.room),
+          look,
+          mine,
         );
       }
       // A thin line between two columns.
       if (rows.some((r) => r.column === 1) && rows.every((r) => r.span === 1))
         page.mark("solid", 0, 0.02, 0.02, height - 0.4, EDGE, 1);
     },
+    way ? PANEL_LOOKS.evacuation.body : look.body,
   );
+}
+const WHITE = signColor("#ffffff");
+/** What the state of the station makes of a guide. Nothing: its own page. */
+export interface GuideNow {
+  way?: WayOut;
+  look?: PanelLook;
+  row?: (row: SignRow, facing: StationFacing) => RowNow;
 }
 
 const STEEL = signColor("#23282f"),
@@ -475,7 +518,9 @@ export interface DoorSignLook {
   /** Width of the shop's neon: it shares one dark board with the code. */
   neon: number;
   icon: string;
-  state: SignDoorState;
+  state: PlaceState;
+  /** Everybody out: the way from this door. */
+  way?: WayOut;
   /** The room the sign is in. */
   room: StationRect;
   cutHeight: number;
@@ -490,11 +535,11 @@ export function doorSign(
   door: StationDoorSign,
   floorZ: number,
   low: boolean,
-  { neon, icon, state, room, cutHeight }: DoorSignLook,
+  { neon, icon, state, way, room, cutHeight }: DoorSignLook,
 ) {
-  const color = signColor(door.tile.color);
+  const color = way ? WHITE : signColor(door.tile.color),
+    body = way ? PANEL_LOOKS.evacuation.body : BODY;
   const code = door.code.slice(door.code.indexOf("-") + 1);
-  const { color: lamp, word, short } = STATE[state];
   if (neon) {
     const { at, bottom, facing, lean, width } = neonBoardPlace(
       door,
@@ -503,63 +548,105 @@ export function doorSign(
       low,
       cutHeight,
     );
+    const { height } = NEON_BOARD;
     const page = board(
       out,
       at,
       floorZ + bottom,
       width,
-      NEON_BOARD.height,
+      height,
       facing,
       color,
       lean,
+      true,
+      body,
     );
-    const x = width / 2 - NEON_CODE_M / 2;
-    page.mark(
-      "solid",
-      width / 2 - NEON_CODE_M,
-      0,
-      0.02,
-      NEON_BOARD.height - 0.4,
-      EDGE,
-      1,
-    );
-    page.text(code, x, 0.02, 0.4, TEXT, { align: "center", layer: 1 });
-    // The longer words a little smaller, clear of the edge and the divider.
-    const size = Math.min(
-      0.2,
-      (0.2 * (NEON_CODE_M - 0.24)) / signTextWidth(short, 0.2, "label"),
-    );
-    page.text(short, x, -0.34, size, lamp, { align: "center", layer: 1 });
+    if (way) return wayOutPage(page, width, height, way, facing);
+    // A shop that nobody can enter has no neon: its board says why, as at every other door. One
+    // that only does not trade keeps its name.
+    if (noNeon(state)) {
+      // On one line if there is a size of the state that leaves room for it.
+      const ends = [...LOUD_M, STATE_M.word, STATE_M.mark],
+        lines = (m: number) => nameBeside(door, width, m)?.lines.length,
+        end = ends.find((m) => lines(m) === 1) ?? ends.find(lines);
+      return doorPage(
+        page,
+        door,
+        code,
+        icon,
+        state,
+        width,
+        height,
+        end ?? STATE_M.mark,
+      );
+    }
+    const line = width / 2 - NEON_CODE_M,
+      { right, half } = inside(width, height),
+      space = right - line - 0.12,
+      x = right - space / 2,
+      cap = Math.min(0.38, space / signTextWidth(code, 1, "label"));
+    page.mark("solid", line, 0, 0.02, height - 0.4, EDGE, 1);
+    page.text(code, x, half - 0.06 - cap, cap, TEXT, {
+      align: "center",
+      layer: 1,
+    });
+    placeState(page, state, x, 0.17 - half, space, 0.34, true);
     return;
   }
   if (low) {
-    const { width, height } = DOOR_PLATE;
+    const { width, height } = DOOR_PLATE,
+      facing = opposite(door.facing);
     const page = board(
       out,
       doorPlateAt(door, room),
       floorZ + cutHeight + LOW_BOARD_M,
       width,
       height,
-      opposite(door.facing),
+      facing,
       color,
+      LEAN,
+      true,
+      body,
     );
-    tile(page, door.tile, -width / 2 + 0.32, 0.04, 0.44);
-    page.text(code, 0.24, -0.13, 0.36, TEXT, { align: "center", layer: 1 });
-    page.mark("solid", width / 2 - 0.05, 0.035, 0.1, height - 0.07, lamp, 1);
+    if (way) return wayOutPage(page, width, height, way, facing);
+    // Three fields: whose it is, where it goes, and what is there now.
+    const { left, right } = inside(width, height),
+      size = 0.42,
+      gap = 0.12,
+      from = left + size + gap,
+      to = right - size - gap,
+      cap = Math.min(0.36, (to - from) / signTextWidth(code, 1, "label"));
+    tile(page, door.tile, left + size / 2, 0, size);
+    page.text(code, (from + to) / 2, -cap / 2, cap, TEXT, {
+      align: "center",
+      layer: 1,
+    });
+    placeState(page, state, right - size / 2, 0, size, size);
     return;
   }
-  // Over the opening: picture, name, and a small second line.
-  // As wide as the opening, and wider when the name needs it.
+  // Over the opening: picture, name and code, and at the end what the place behind it is now.
+  // As wide as the opening, and wider when the name needs it. The state never changes the size.
   const [from, to] = signWallSpan(door, room),
     most = Math.min(9, to - from);
-  let width = Math.min(most, Math.max(2.8, Math.min(8, door.width + 1.6)));
-  let name = signNameLines(door.name, 0.46, width - 1.75);
-  while (!name && width < most) {
-    width = Math.min(most, width + 0.5);
-    name = signNameLines(door.name, 0.46, width - 1.75);
+  let width = most,
+    end: number = STATE_M.mark,
+    name: ReturnType<typeof signNameLines>;
+  for (end of [STATE_M.word, STATE_M.mark]) {
+    width = Math.min(most, Math.max(2.8, Math.min(8, door.width + 1.6)));
+    name = nameBeside(door, width, end);
+    while (!name && width < most) {
+      width = Math.min(most, width + 0.5);
+      name = nameBeside(door, width, end);
+    }
+    if (name) break;
   }
-  const { lines, scale } = name ?? { lines: [], scale: 1 };
-  const height = 0.5 + Math.max(lines.length, 1) * 0.52;
+  const rows = Math.max(name?.lines.length ?? 0, 1),
+    height = rows > 1 ? 1.58 : 1.12;
+  // What keeps people out is as large as the name leaves room for.
+  if (PLACE_LOOKS[state].loud)
+    end =
+      LOUD_M.find((m) => nameBeside(door, width, m)?.lines.length === rows) ??
+      end;
   const [fx, fy] = FACING_DIR[door.facing],
     [px, py] = doorBoardAt(door, width, room),
     off = doorBoardOut(door);
@@ -572,26 +659,101 @@ export function doorSign(
     door.facing,
     color,
     0,
+    true,
+    body,
   );
-  const top = height / 2 - 0.12,
-    left = -width / 2;
-  const size = Math.min(0.94, height - 0.24);
-  tile(page, door.tile, left + 0.2 + size / 2, 0, size, icon);
-  const x = left + size + 0.36;
-  lines.forEach((line, i) =>
-    page.text(line, x, top - 0.46 - i * 0.52, 0.46 * scale, TEXT, {
-      layer: 1,
-    }),
+  if (way) return wayOutPage(page, width, height, way, door.facing);
+  doorPage(page, door, code, icon, state, width, height, end);
+}
+/** Letters of a name on one line and on two, and from one line to the next. */
+const NAME_M = [0.46, 0.4] as const,
+  /** From the heads of its letters to their feet, in parts of a capital. */
+  LINE = 1 + INK_ABOVE + INK_BELOW,
+  LINES_APART_M = 0.035,
+  CODE_M = 0.2;
+/** What a door's board needs beside its name and state: margins, picture and the gaps between. */
+const BESIDE_M = 1.9;
+/** The name of a door as it fits beside the picture and a state of this width. */
+const nameBeside = (door: StationDoorSign, width: number, end: number) =>
+  signNameLines(door.name, NAME_M[0], width - BESIDE_M - end);
+/** Picture, name and code, and at the end the state of the place behind the door. */
+function doorPage(
+  page: SignPage,
+  door: StationDoorSign,
+  code: string,
+  icon: string,
+  state: PlaceState,
+  width: number,
+  height: number,
+  end: number,
+) {
+  const { lines, scale } = nameBeside(door, width, end) ?? {
+    lines: [],
+    scale: 1,
+  };
+  const { left, right, half } = inside(width, height),
+    size = Math.min(0.9, half * 2);
+  tile(page, door.tile, left + size / 2, 0, size, icon);
+  const x = left + size + 0.16,
+    // Name and code together stand in the middle.
+    tall = LINE * lines.length,
+    foot = CODE_M + 0.05 + LINES_APART_M * (lines.length - 1),
+    cap = Math.min(
+      NAME_M[0] * scale,
+      NAME_M[lines.length > 1 ? 1 : 0],
+      (half * 2 - foot) / tall,
+    ),
+    all = cap * tall + foot;
+  if (lines.length) {
+    const top = all / 2 - cap * (1 + INK_ABOVE);
+    lines.forEach((line, i) =>
+      page.text(line, x, top - i * (cap * LINE + LINES_APART_M), cap, TEXT, {
+        layer: 1,
+      }),
+    );
+    page.text(code, x, -all / 2, CODE_M, QUIET, { layer: 1 });
+  } else page.text(code, x, -0.12, 0.24, TEXT, { layer: 1 });
+  placeState(page, state, right - end / 2, 0, end, half * 2 - 0.06);
+}
+/** At the end of a door's board: picture and word, or the picture alone where the wall is short. */
+const STATE_M = { word: 2.1, mark: 0.72 } as const,
+  /** What keeps people out, widest first. */
+  LOUD_M = [3.4, 3, 2.6] as const;
+/** Nobody can go in: the board of the shop says why, large, in place of its neon. */
+export const noNeon = (state: PlaceState) =>
+  state !== "closed" && PLACE_LOOKS[state].loud;
+/** What the place behind a door is now: a picture of its own, a word and a colour. */
+function placeState(
+  page: SignPage,
+  state: PlaceState,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  /** Beside the neon of a shop everything is small, without a plate. */
+  quiet = false,
+) {
+  const { color, word, short, mark, ...look } = PLACE_LOOKS[state],
+    loud = look.loud && !quiet,
+    lamp = signColor(color),
+    ink = loud ? INK : lamp,
+    picture = mark as Parameters<SignPage["mark"]>[0];
+  if (loud)
+    page.plate(x, y, width, height, Math.min(0.14, height * 0.22), lamp, 1);
+  const size = Math.min(height * 0.74, 0.56, width * 0.8);
+  // Room for the word beside the picture?
+  const space = width - size - (loud ? 0.36 : 0.12),
+    cap = Math.min(loud ? 0.4 : 0.28, height * (quiet ? 0.6 : 0.5)),
+    least = Math.min(0.2, height * 0.36);
+  const say = [word, short].find(
+    (w) => space > 0 && signTextWidth(w, least, "label") <= space,
   );
-  const foot = -height / 2 + 0.14;
-  // Above the empty lower edge of the letters over it.
-  page.text(code, x, foot, 0.24, lines.length ? QUIET : TEXT, { layer: 2 });
-  const space = width - size - 0.96 - signTextWidth(code, 0.24, "label");
-  const says = signTextWidth(word, 0.2, "label") > space ? short : word;
-  page.text(says, width / 2 - 0.2, foot, 0.2, lamp, {
-    align: "right",
-    layer: 2,
-  });
+  if (!say) return page.mark(picture, x, y, size, size, ink, 2);
+  const fits = Math.min(cap, (cap * space) / signTextWidth(say, cap, "label")),
+    long = size + 0.12 + signTextWidth(say, fits, "label"),
+    from = x - long / 2;
+  page.mark(picture, from + size / 2, y, size, size, ink, 2);
+  page.text(say, from + size + 0.12, y - fits / 2, fits, ink, { layer: 2 });
 }
 
 const TONE: Record<ReturnType<typeof berthLine>["tone"], Rgba> = {
@@ -608,6 +770,46 @@ export const frontFacing = (rotationDeg: number) =>
 export function boardFacings(rotationDeg: number) {
   const own = frontFacing(rotationDeg);
   return [own, opposite(own)] as const;
+}
+/** The panel in the security room: what it does, or that it is on. */
+export function drillPanel(
+  out: SignQuads,
+  spec: { at: StationPoint },
+  facing: StationFacing,
+  floorZ: number,
+  color: string,
+  way?: WayOut,
+) {
+  const { width, height, foot } = DRILL_PANEL,
+    amber = PANEL_LOOKS.normal.other;
+  const page = board(
+    out,
+    spec.at,
+    floorZ + foot,
+    width,
+    height,
+    facing,
+    way ? WHITE : signColor(color),
+    0,
+    false,
+    way && PANEL_LOOKS.evacuation.body,
+  );
+  boardLegs(out, spec.at, facing, width + 0.7, floorZ, foot);
+  const { left, right } = inside(width, height),
+    size = 0.46,
+    from = left + size + 0.12;
+  page.mark("run", left + size / 2, 0, size, size, way ? WHITE : amber, 1);
+  const lines = way
+    ? [way.drill ? "DRILL ON" : "EVACUATION", way.drill ? "End it here" : ""]
+    : ["DRILL", "Everybody out"];
+  for (const [i, line] of lines.entries()) {
+    const cap = Math.min(
+      i ? 0.12 : 0.2,
+      (right - from) / Math.max(0.01, signTextWidth(line, 1, "label")),
+    );
+    const color = way ? WHITE : i ? QUIET : TEXT;
+    page.text(line, from, i ? -0.2 : 0.03, cap, color, { layer: 1 });
+  }
 }
 export function boardLegs(
   out: SignQuads,
@@ -638,6 +840,7 @@ export function berthBoard(
   color: string,
   station: string,
   now: ReadonlyMap<string, BerthNow>,
+  way?: WayOut,
 ) {
   const { row, head, foot, cap, pad, column } = BERTH_BOARD;
   const [width, , top] = spec.size,
@@ -650,11 +853,13 @@ export function berthBoard(
     width,
     height,
     facing,
-    signColor(color),
+    way ? WHITE : signColor(color),
     0,
     false,
+    way && PANEL_LOOKS.evacuation.body,
   );
   boardLegs(out, spec.at, facing, width, floorZ, foot);
+  if (way) return wayOutPage(page, width, height, way, facing);
   const left = -width / 2 + pad,
     y0 = height / 2 - head;
   page.text(spec.title, left + 0.16, y0 + 0.18, 0.36, TEXT, { layer: 1 });
@@ -715,6 +920,7 @@ export function supplyBoard(
   color: string,
   station: string,
   ships: readonly SupplyNow[],
+  way?: WayOut,
 ) {
   const { row, head, foot, pad, width } = SUPPLY_BOARD,
     height = supplyBoardSize(SUPPLY_ROWS)[2] - foot;
@@ -726,11 +932,13 @@ export function supplyBoard(
     width,
     height,
     facing,
-    signColor(color),
+    way ? WHITE : signColor(color),
     0,
     false,
+    way && PANEL_LOOKS.evacuation.body,
   );
   boardLegs(out, spec.at, facing, width, floorZ, foot);
+  if (way) return wayOutPage(page, width, height, way, facing);
   const left = -width / 2 + pad + 0.16,
     right = width / 2 - pad - 0.16,
     y0 = height / 2 - head;
@@ -785,7 +993,7 @@ export function gateSign(
   bottom: number,
   go: boolean,
 ) {
-  const lamp = STATE[go ? "open" : "locked"].color;
+  const lamp = signColor(PLACE_LOOKS[go ? "open" : "locked"].color);
   backToBack(
     out,
     at,

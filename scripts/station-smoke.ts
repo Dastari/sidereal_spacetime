@@ -16,6 +16,7 @@ import { roundFurniture } from "./station-smoke-route";
 import { stationCoverSmoke } from "./station-cover-smoke";
 import { stationSeatSmoke } from "./station-seat-smoke";
 import { stationWaysSmoke } from "./station-ways-smoke";
+import { stationStateLeakSmoke } from "./visibility-leak-smoke";
 
 type Client = () => Promise<{ connection: DbConnection; token: string }>;
 type Wait = (fn: () => boolean, message: string) => Promise<void>;
@@ -36,6 +37,7 @@ export async function stationPlayer(
     .subscribe([
       tables.visibleStations,
       tables.ownStationVisit,
+      tables.ownStationState,
       tables.ownStationRole,
       tables.currentInteriorCrew,
       tables.visibleCrewPresentation,
@@ -395,8 +397,10 @@ export async function stationSmoke(
     const { liftId, ...ways } = await stationWaysSmoke(a!, b!, stranger!, wait);
     const power = await stationPowerSmoke(a!, b!, stranger!, liftId, wait);
     await assert.rejects(a!.c.reducers.leaveStation({}), /berth boards/);
+    const state = await stationStateLeakSmoke(a!.c, b!.c, stranger!.c, wait);
     for (const p of [a!, b!])
       await shuttleHome(operator, p, wait, shipOf.get(p)!);
+    await state.left();
     return {
       entered: 2,
       hiddenFromStrangers: true,

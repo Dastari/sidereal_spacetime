@@ -6,13 +6,8 @@
  * A rock and all of its pieces share the grid of the rock that they came from. What is left of one is
  * one bit per cell.
  */
-import {
-  beside,
-  rockColumns,
-  rockHash,
-  rockNoise,
-  type AsteroidShape,
-} from "./rock-shape";
+import { formSeed, rockForm } from "./rock-form";
+import { beside, rockHash, rockNoise, type AsteroidShape } from "./rock-shape";
 
 export const ROCK_RULES = {
   /** This part of the ore has been cut when a rock breaks. */
@@ -64,30 +59,25 @@ export interface RockGrid {
   readonly solid: Uint8Array;
 }
 const grids = new Map<number, RockGrid>();
-export function rockGrid(seed: number, radiusM: number): RockGrid {
-  const kind = rockKind(seed),
-    n = rockResolution(radiusM),
-    key = n * 8 + kind.seed;
+export const rockGrid = (seed: number, radiusM: number): RockGrid =>
+  formGrid(formSeed(seed), rockResolution(radiusM));
+/** The same by the number of its form (`rock-form.ts`). */
+export function formGrid(form: number, n: number): RockGrid {
+  const key = n * 1000 + form;
   let grid = grids.get(key);
-  if (!grid)
-    grids.set(
-      key,
-      (grid = {
-        n,
-        solid: Uint8Array.from(
-          rockColumns({ ...kind, resolution: n }).high,
-          (high) => (high ? 1 : 0),
-        ),
-      }),
-    );
+  if (!grid) grids.set(key, (grid = { n, solid: rockForm(form, n) }));
   return grid;
 }
 
+/** What was carved out of a rock of an older form has no such mark. It does not fit the rock of today. */
+const MARK = ".";
+export const fitsForm = (packed: string) => packed.startsWith(MARK);
 const DIGITS =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-/** Six cells in a letter: 171 letters for a rock that breaks, 267 for one of 100 m that is carved. */
+/** The mark and six cells in a letter: 172 letters for a rock that breaks, 1068 for one of 100 m that is
+ * carved. */
 export function packCells(left: Uint8Array): string {
-  let out = "";
+  let out = MARK;
   for (let k = 0; k < left.length; k += 6) {
     let six = 0;
     for (let i = 0; i < 6; i++) if (left[k + i]) six |= 1 << i;
@@ -95,13 +85,15 @@ export function packCells(left: Uint8Array): string {
   }
   return out;
 }
-/** The cells that are left. Nothing written down means that all of them are. */
+/** The cells that are left. Nothing written down means that all of them are, and so does what was written
+ * down for an older form: such a rock is whole again. */
 export function unpackCells(packed: string, { n, solid }: RockGrid) {
-  if (packed.length !== Math.ceil((n * n) / 6)) return solid.slice();
+  if (!fitsForm(packed) || packed.length !== 1 + Math.ceil((n * n) / 6))
+    return solid.slice();
   const left = new Uint8Array(n * n);
   for (let k = 0; k < left.length; k++)
     left[k] =
-      solid[k]! & (DIGITS.indexOf(packed[Math.floor(k / 6)]!) >> (k % 6));
+      solid[k]! & (DIGITS.indexOf(packed[1 + Math.floor(k / 6)]!) >> (k % 6));
   return left;
 }
 

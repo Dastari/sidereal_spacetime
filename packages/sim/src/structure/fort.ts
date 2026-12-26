@@ -278,7 +278,12 @@ function hoist(pen: Pen, m: number) {
     );
 }
 /** Tiers under the hull, each smaller than the one above, and a mast at the end. */
-function keel(out: BuiltStructure, outline: readonly Pt2[], under: number) {
+/** Also the middle of a station seen from below. */
+export function keel(
+  out: BuiltStructure,
+  outline: readonly Pt2[],
+  under: number,
+) {
   const mid = [0, 1].map(
       (k) =>
         (Math.min(...outline.map((p) => p[k]!)) +

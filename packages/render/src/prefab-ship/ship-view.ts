@@ -1,5 +1,5 @@
 import { isJumpPart } from "@sidereal/content/jump-parts";
-import { isShipLamp } from "@sidereal/content/ship-lamps";
+import { hasShipHead } from "@sidereal/content/ship-cameras";
 import { shownMarkings } from "@sidereal/content/display-names";
 import { sessionTemplate } from "../orbital-session";
 export { createPbrLightBudget } from "../pbr-light-budget";
@@ -305,6 +305,9 @@ export interface PrefabShipView {
   root: TransformNode;
   readonly dressed: DressedShip;
   setView(v: PrefabShipPresentation): void;
+  /** While `draw` runs, somebody outside looks at the ship: its hull and roof are
+   * closed. Only for a second picture, as lights and equipment stay as they are. */
+  withHullClosed?(draw: () => void): void;
   update(
     doc: ShipPrefabDocumentV1,
     kit?: LocalTemplate,
@@ -1184,7 +1187,7 @@ async function createPrefabShipViewImpl(
     const standins: ComponentPlacement[] = [];
     for (const c of out.dressed.components) {
       // The live model of `../jump-drive` stands there, with everything it does.
-      if (isJumpPart(c.component) || isShipLamp(c.component)) continue;
+      if (isJumpPart(c.component) || hasShipHead(c.component)) continue;
       // The exact native frame and moving leaves are owned by the access adapter.
       if (
         (out.separateAccess || out.authored?.layered) &&
@@ -1921,6 +1924,21 @@ async function createPrefabShipViewImpl(
       if (v === view || options.exteriorOnly) return;
       view = v;
       if (built) apply(built);
+    },
+    withHullClosed(draw) {
+      const b = built;
+      if (!b || view === "flight") return draw();
+      const show = (v: PrefabShipPresentation) => {
+        b.authored?.showHull(v);
+        for (const { mesh, tag } of [...b.statics, ...b.decals])
+          mesh.setEnabled(shows(tag, v));
+      };
+      show("flight");
+      try {
+        draw();
+      } finally {
+        show(view);
+      }
     },
     update: (d, kit, installations) => rebuild(d, kit, installations),
     async prepareRooms(d, installations, furnishings, pause) {

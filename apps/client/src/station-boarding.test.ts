@@ -2,7 +2,7 @@ import type { DbConnection } from "@sidereal/net";
 import { berthDoorstep } from "@sidereal/sim/station-doorstep";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { expect, it } from "vitest";
-import { boardingAhead, ownShipDoor } from "./station-boarding";
+import { asPrepared, boardingAhead, ownShipDoor } from "./station-boarding";
 
 const table = (key: string, rows: object[] = []) => ({
   iter: () => rows.values(),
@@ -143,4 +143,79 @@ it("makes the room behind the nearest hatch ready for somebody who floats there 
   // The same while they drift about.
   expect(boardingAhead(world({ floats: [62, 0] }))!.key).toBe(near.key);
   expect(boardingAhead(world({ floats: [59, -60] }))).toBeUndefined();
+});
+
+/** A ship at (0, 0) and a station of a player `away` metres from it. */
+const atLock = (o: {
+  away: number;
+  joined?: boolean;
+  /** The server has given the inside of the station: the player may enter. */
+  mayEnter?: boolean;
+  aboard?: string;
+}) => {
+  const row = (id: string) => ({
+    ...{ id, revision: 1n, documentJson: `{${id}}`, spawnDeckId: id + "/main" },
+    ...{ furnishingsJson: "{}", furnishingRevision: 0n },
+  });
+  const db = world({}) as unknown as Record<string, unknown>;
+  return {
+    ...db,
+    ownCharacters: table("id", [
+      { id: "me", connected: true, shipId: o.aboard ?? "wren" },
+    ]),
+    ownShips: table("id", [{ id: "wren" }]),
+    // The server tells of the ship one is aboard, and of a station that one may enter.
+    ownConstructionInstances: table("id", [
+      ...(o.aboard === "quiet" ? [] : [row("wren")]),
+      ...(o.mayEnter === false ? [] : [row("quiet")]),
+    ]),
+    visibleShipMotion: table("shipId", [
+      { shipId: "wren", systemId: "sol", x: 0, y: 0 },
+    ]),
+    visibleOwnStations: table("shipId", [
+      { shipId: "quiet", systemId: "sol", x: o.away, y: 0 },
+    ]),
+    ownShipDockingLinks: table(
+      "id",
+      o.joined
+        ? [{ id: "l", shipAId: "quiet", shipBId: "wren", state: "docked" }]
+        : [],
+    ),
+    visibleShipDockingLinks: table("id"),
+  } as unknown as DbConnection["db"];
+};
+
+it("makes the rooms behind a collar ready before the hatches open, both ways", () => {
+  const ahead = (o: Parameters<typeof atLock>[0]) => {
+    const way = boardingAhead(
+      atLock(o),
+      undefined,
+      new Map([["wren", ship]]),
+    )?.ahead;
+    return way && [way.input.construction!.instanceId, way.begin];
+  };
+  expect(ahead({ away: 2_000 })).toBeUndefined();
+  // Far off it is not loaded, and close by it is there before the collars close.
+  expect(ahead({ away: 300 })).toEqual(["quiet", false]);
+  expect(ahead({ away: 60 })).toEqual(["quiet", true]);
+  expect(ahead({ away: 20, joined: true })).toEqual(["quiet", true]);
+  expect(ahead({ away: 20, joined: true, aboard: "quiet" })).toEqual([
+    "wren",
+    true,
+  ]);
+  expect(ahead({ away: 20, joined: true, mayEnter: false })).toBeUndefined();
+});
+
+it("shows the vessel as it was made ready, though a guest now sees more of it", () => {
+  const { input } = boardingAhead(atLock({ away: 20, joined: true }))!.ahead!,
+    now = {
+      ...input.construction!,
+      ...{ documentJson: "{quiet, lock}", visitId: "v" },
+    };
+  expect(asPrepared(now, input.construction)).toEqual({
+    ...input.construction,
+    visitId: "v",
+  });
+  expect(asPrepared(now, ship)).toBe(now);
+  expect(asPrepared(now, undefined)).toBe(now);
 });

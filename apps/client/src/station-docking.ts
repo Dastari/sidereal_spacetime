@@ -533,11 +533,7 @@ function berthsForWalker(
       .filter(({ phase }) => phase === "open")
       .map(({ berthId }) => berthId),
   );
-  const key = [
-    ...keys,
-    "/",
-    ...[...airlocks].sort(),
-  ].join("|");
+  const key = [...keys, "/", ...[...airlocks].sort()].join("|");
   if (walked?.key !== key)
     walked = { key, berths: berthPassages(plan, held, airlocks) };
   return walked.berths;
@@ -768,11 +764,22 @@ export function dockingPanel(
 }
 
 /** The outer hatches of a ship at a berth that open into the station's air, by the server's rule
- * (`openToStationAir`): the one at the collar, and on a pad all of them. */
+ * (`openToStationAir`): the one at the collar, and on a pad all of them. At the lock of a station that
+ * a player owns that is so for the ship and for the station. */
 export function hatchesIntoStation(
   db: Db,
   shipId: string,
 ): ((hatchId: string) => boolean) | undefined {
+  const locks = [...(db.ownShipDockingLinks?.iter() ?? [])].flatMap((link) =>
+    link.state === "docked" && db.visibleOwnStations.shipId.find(link.shipAId)
+      ? link.shipAId === shipId
+        ? [link.entryAId]
+        : link.shipBId === shipId
+          ? [link.entryBId]
+          : []
+      : [],
+  );
+  if (locks.length) return (hatchId) => locks.includes(hatchId);
   const claim = db.ownStationBerth.shipId.find(shipId);
   if (claim?.phase !== "docked" && claim?.phase !== "releasing") return;
   const kind = berthKind(db, claim);

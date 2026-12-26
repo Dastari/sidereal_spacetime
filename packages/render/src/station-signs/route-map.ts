@@ -7,8 +7,10 @@ import type {
   StationFacing,
   StationFloorLine,
 } from "@sidereal/content/station-wayfinding";
+import { signTextWidth } from "@sidereal/content/station-sign-text";
 import { FACING_DIR } from "@sidereal/sim/station-floor-signs";
 import { board, boardLegs } from "./overhead";
+import { PANEL_LOOKS, wayOutPage, type WayOut } from "./pages";
 import { areaTile, signColor, type SignPage, type SignQuads } from "./quads";
 
 /** Frame, heading and foot of the map board, in metres. */
@@ -55,6 +57,7 @@ export function routeMap(
   facing: StationFacing,
   floorZ: number,
   color: string,
+  way?: WayOut,
 ) {
   const [width, , top] = spec.size ?? [5.8, 0.3, 4.4];
   const { foot, head, pad } = ROUTE_MAP;
@@ -67,11 +70,13 @@ export function routeMap(
     width,
     height,
     facing,
-    signColor(color),
+    way ? TEXT : signColor(color),
     0,
     false,
+    way && PANEL_LOOKS.evacuation.body,
   );
   boardLegs(out, spec.at, facing, width, floorZ, foot);
+  if (way) return wayOutPage(page, width, height, way, facing);
   page.text(
     (spec.text ?? `Deck ${spec.deck}`).toUpperCase(),
     pad - width / 2,
@@ -106,6 +111,26 @@ export function routeMap(
     (y - (y0 + y1) / 2) * scale + middleY,
   ];
   const districts = new Map(plan.districts.map((d) => [d.id, d]));
+  const [hx, hy] = at(spec.at);
+  // Names keep off each other and off the mark of the reader.
+  const taken: [x0: number, y0: number, x1: number, y1: number][] = [
+    [hx - 0.1, hy - 0.1, hx + 0.1, hy + 0.1],
+  ];
+  /** The first of these places where nothing stands yet, else the first. */
+  const free = (w: number, h: number, places: readonly StationPoint[]) => {
+    const boxes = places.map(
+        ([x, y]) => [x - w / 2, y - h / 2, x + w / 2, y + h / 2] as const,
+      ),
+      i = boxes.findIndex(
+        ([x0, y0, x1, y1]) =>
+          Math.max(-x0, x1) < width / 2 - pad &&
+          y1 < height / 2 - head &&
+          !taken.some((t) => x0 < t[2] && x1 > t[0] && y0 < t[3] && y1 > t[1]),
+      ),
+      found = Math.max(0, i);
+    taken.push([...boxes[found]!]);
+    return places[found]!;
+  };
   for (const room of rooms) {
     const [px, py] = at([
       (room.rect[0] + room.rect[2]) / 2,
@@ -129,6 +154,30 @@ export function routeMap(
   for (const line of lines)
     if (line.wing === spec.wing && line.deck === spec.deck)
       stroke(page, line.points.map(at), 0.045, signColor(line.tile.color), 2);
+  for (const berth of plan.berths) {
+    const room = rooms.find((r) => r.id === berth.room);
+    if (!room || berth.kind === "eva") continue;
+    const [px, py] = at(berth.at);
+    const [nx, ny] = berth.normal,
+      [x, y] = free(
+        signTextWidth(berth.id, 0.11, "label"),
+        0.11,
+        // Outside the hull, further out, or along it.
+        [
+          [0.16, 0.12, 0],
+          [0.28, 0.26, 0],
+          [0.16, 0.12, 0.24],
+          [0.16, 0.12, -0.24],
+        ].map(([ox, oy, along]): StationPoint => [
+          px + nx * ox! + ny * along!,
+          py + ny * oy! + nx * along!,
+        ]),
+      );
+    page.text(berth.id, x, y - 0.055, 0.11, QUIET, {
+      align: "center",
+      layer: 3,
+    });
+  }
   // One name for each area, on its largest public room.
   for (const d of plan.districts) {
     const size = (r: (typeof rooms)[number]) =>
@@ -141,24 +190,32 @@ export function routeMap(
       (room.rect[0] + room.rect[2]) / 2,
       (room.rect[1] + room.rect[3]) / 2,
     ]);
-    areaTile(page, d, px, py + 0.06, [0.28, 0.28], 0.18, { layer: 3 });
-    page.text(d.name, px, py - 0.27, 0.13, TEXT, { align: "center", layer: 4 });
-  }
-  for (const berth of plan.berths) {
-    const room = rooms.find((r) => r.id === berth.room);
-    if (!room || berth.kind === "eva") continue;
-    const [px, py] = at(berth.at);
-    page.text(
-      berth.id,
-      px + berth.normal[0] * 0.16,
-      py + berth.normal[1] * 0.12 - 0.05,
-      0.11,
-      QUIET,
-      { align: "center", layer: 3 },
+    // The tile and the name under it.
+    const [x, y] = free(
+      Math.max(0.28, signTextWidth(d.name, 0.13, "label")),
+      0.54,
+      [0, 0.45, -0.45].flatMap((aside) =>
+        [0, 0.15, -0.15, 0.3, -0.3, 0.45, -0.45].map((up): StationPoint => [
+          px + aside,
+          py - 0.06 + up,
+        ]),
+      ),
     );
+    areaTile(page, d, x, y + 0.12, [0.28, 0.28], 0.18, { layer: 3 });
+    page.text(d.name, x, y - 0.21, 0.13, TEXT, { align: "center", layer: 4 });
   }
-  const [hx, hy] = at(spec.at);
+  const here = "You are here",
+    wide = signTextWidth(here, 0.14, "label"),
+    aside = wide / 2 + 0.14,
+    [tx, ty] = free(wide, 0.18, [
+      [hx + aside, hy],
+      [hx - aside, hy],
+      [hx, hy - 0.24],
+      [hx, hy + 0.24],
+      [hx + aside, hy - 0.2],
+      [hx - aside, hy - 0.2],
+    ]);
   page.mark("round", hx, hy, 0.17, 0.17, TEXT, 5);
   page.mark("round", hx, hy, 0.12, 0.12, HERE, 6);
-  page.text("You are here", hx + 0.14, hy - 0.05, 0.14, HERE, { layer: 6 });
+  page.text(here, tx, ty - 0.05, 0.14, HERE, { align: "center", layer: 6 });
 }

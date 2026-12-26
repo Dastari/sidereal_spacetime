@@ -620,6 +620,28 @@ it("keeps a wall flat where the code of the room is printed on it", () => {
   engine.dispose();
 });
 
+it("puts no pilaster behind a small wall screen", () => {
+  const { scene, root, engine } = setup();
+  const flat: number[] = [],
+    view = createStationView(scene, root, KEYSTONE, {
+      pieces: {
+        wall: (_, { low, plain }) =>
+          void (low || flat.push(...(plain ?? []).map(([a, b]) => b - a))),
+      },
+    });
+  // In the canteen one hangs on the east wall.
+  view.update({
+    deck: 3,
+    player: [107, 71.8],
+    toCamera: [0, -1],
+    people: [],
+    dt: Infinity,
+  });
+  expect(flat.some((width) => width > 1 && width < 1.5)).toBe(true);
+  view.dispose();
+  engine.dispose();
+});
+
 it("knows the face and material of an accepted hit on every deck", () => {
   const { scene, engine, root } = setup();
   const view = createStationView(scene, root, KEYSTONE);

@@ -3,6 +3,8 @@
  * is to be painted, so open space without any reason for an effect costs nothing. The interface lies on its
  * own canvas above the picture and is never touched.
  */
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { stormInterference } from "./interference";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
@@ -15,6 +17,7 @@ import { SCREEN_EFFECTS_UNIFORMS } from "./shader";
 export interface ScreenEffectOptions extends EffectMixOptions {
   /** Fewer flashes and shaking: no tears, no sway, only soft and slow changes. */
   readonly calm?: boolean;
+  readonly storm?: ReturnType<typeof stormInterference>;
 }
 /** Torn lines change this often: no more than three times a second. */
 const TICKS_PER_S = 3;
@@ -28,6 +31,8 @@ export function createScreenEffects(scene: Scene) {
     attached = false,
     wanted = false,
     calm = false,
+    storm: ScreenEffectOptions["storm"],
+    amount = 1,
     seconds = 0,
     picture = 0;
   const detach = () => {
@@ -59,9 +64,40 @@ export function createScreenEffects(scene: Scene) {
         now.hurt,
         now.stun,
       );
+      // The bolt is timed by the area clock. Smoothing it again would put the tear after the flash.
+      const burst = calm ? 0 : (storm?.strength ?? 0) * amount,
+        at =
+          burst && storm?.at && camera
+            ? Vector3.Project(
+                storm.at,
+                Matrix.IdentityReadOnly,
+                scene.getTransformMatrix(),
+                camera.viewport,
+              )
+            : undefined,
+        tint =
+          storm &&
+          Math.max(burst, storm.base * amount) >=
+            Math.max(now.interference, now.stun * 0.4)
+            ? storm.color
+            : undefined;
+      effect.setFloat4(
+        "storm",
+        at?.x ?? 0.5,
+        1 - (at?.y ?? 0.5),
+        burst,
+        (storm?.seed ?? 0) % 997,
+      );
+      effect.setFloat4(
+        "hue",
+        tint?.[0] ?? 1,
+        tint?.[1] ?? 1,
+        tint?.[2] ?? 1,
+        0,
+      );
       effect.setFloat4(
         "place",
-        now.interference,
+        now.interference * 0.78,
         now.heat,
         now.cold,
         now.poison,
@@ -107,6 +143,8 @@ export function createScreenEffects(scene: Scene) {
       options: ScreenEffectOptions = {},
     ) {
       calm = !!options.calm;
+      storm = options.areas === false ? undefined : options.storm;
+      amount = options.amount ?? 1;
       seconds = (seconds + Math.min(0.25, dt)) % 600;
       wanted = mix.step(asked, dt, options);
       if (!wanted) detach();

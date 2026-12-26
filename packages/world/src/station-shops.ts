@@ -84,6 +84,7 @@ import {
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { reachNow } from "./seat-reach";
 import { stationPower } from "./station-power";
+import { noteStationClosed, stationEvacuated } from "./station-state";
 import { takeSold } from "./second-hand";
 import { stationRoomInView } from "./station-ways";
 import { shopPlace, type ShopPlace } from "./station-shop-place";
@@ -143,7 +144,8 @@ function shutReason(
   ctx: ReadContext,
   place: ShopPlace,
   shop: StationShop,
-): "closed" | "no-power" | undefined {
+): "closed" | "no-power" | "evacuation" | undefined {
+  if (stationEvacuated(ctx, place.stationId)) return "evacuation";
   const row = ctx.db.stationShopState.shopKey.find(
     shopKeyOf(place.stationId, shop.id),
   );
@@ -740,6 +742,7 @@ export function setStationShopOpen(
   if (ctx.db.stationShopState.shopKey.find(shopKey))
     ctx.db.stationShopState.shopKey.update(row);
   else ctx.db.stationShopState.insert(row);
+  noteStationClosed(ctx, args.stationId);
 }
 
 /** For a test: let the next ship come at once. */

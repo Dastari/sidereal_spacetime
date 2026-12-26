@@ -96,6 +96,9 @@ export interface MapFrame {
   /** The symbol and name of an area. */
   readonly words: Map<string, Rect>;
 }
+/** The side of the symbol in the middle of an area. */
+export const symbolSize = ({ w, h }: Rect) =>
+  Math.round(clamp(Math.min(w, h) * 0.32, 20, 34));
 /** Pixels that two boxes share. */
 export const overlap = (a: Rect, b: Rect) =>
   Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
@@ -536,7 +539,7 @@ export function createMapView(
       [x, y] = [at.x + w / 2, at.y + h / 2],
       size = Math.round(clamp(Math.min(w / 8, h / 4), 15, 20)),
       line = size + 4,
-      mark = Math.round(clamp(Math.min(w, h) * 0.32, 20, 34));
+      mark = symbolSize(at);
     const lines = area.name ? ui.wrap(area.name, w - 10, size, "label") : [];
     const fits =
       lines.length > 0 &&

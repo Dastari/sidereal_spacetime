@@ -1023,6 +1023,7 @@ export function applyPublishedShipDesign(
   );
 
   const covers = [...db.shipCover.by_ship.filter(shipId)],
+    screens = db.shipScreen.shipId.find(shipId),
     jumpDriveRow = db.shipJumpDrive.shipId.find(shipId);
 
   const snap = shipRows(ctx, shipId, captain?.id);
@@ -1101,6 +1102,7 @@ export function applyPublishedShipDesign(
 
   for (const row of keptBays) db.shipRepairBay.insert(row);
   for (const row of covers) db.shipCover.insert(row);
+  if (screens) db.shipScreen.insert(screens);
   if (jumpDriveRow) db.shipJumpDrive.insert(jumpDriveRow);
 
   // Rebuild ship via existing trusted installPrefabShip authority path.

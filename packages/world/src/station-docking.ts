@@ -9,6 +9,7 @@
 import { SenderError } from "spacetimedb/server";
 import { wakeShip } from "./ship-rest";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
+import { requireMovable } from "./own-station";
 import type world from "./index";
 import {
   berthOpensToSpace,
@@ -71,11 +72,10 @@ import {
 } from "./eva-docking";
 import { recordLifecycleEvent } from "./lifecycle";
 import {
-  logicDeviceState,
+  commandDoor,
   logicDoorOpen,
   openExteriorDoors,
   shipPrefabBinding,
-  signalShipLogic,
   type ShipPrefabBinding,
 } from "./ship-logic";
 import {
@@ -437,6 +437,7 @@ export function requestStationBerth(
   const request = JSON.stringify({ kind: "station_berth_request", ...args });
   if (checkReceipt(ctx, actor.id, args.operationId, request)) return;
   if (isShipLockedInTransit(ctx.db, shipId)) fail(GATE_HOLD_TEXT);
+  requireMovable(ctx.db, shipId);
   const host = ctx.db.stationPlanHost.stationId.find(args.stationId);
   const plan = host && planOf(ctx.db, host);
   if (!host || !plan || !stationKnownTo(ctx.db, host, ctx.sender))
@@ -671,37 +672,6 @@ export function setStationBerthClosed(
     }),
     createdMicros: now(ctx),
   });
-}
-
-// ------------------------------------------------------------------ the ship's door
-
-/** Work the ship's door at the collar. True once it stands as asked. */
-function commandDoor(
-  ctx: Context,
-  binding: ShipPrefabBinding,
-  entryId: string,
-  command: "open" | "close",
-): boolean {
-  const { logic, shipId } = binding;
-  const door = logic?.doors.find(({ doorId }) => doorId === entryId);
-  if (!logic || !door) return true;
-  const isOpen = () => !!logicDoorOpen(ctx.db, binding, entryId);
-  if (isOpen() === (command === "open")) return true;
-  if (command === "open") {
-    // An airlock that is out of air fills first; its inner door opens by itself.
-    const entry = binding.eva.entries.find(({ id }) => id === entryId);
-    for (const chamber of logic.chambers) {
-      if (chamber.room !== entry?.room) continue;
-      const lock = logicDeviceState(ctx.db, binding, chamber.controllerId);
-      if (lock?.kind !== "airlock-controller" || lock.phase === "pressurised")
-        continue;
-      if (lock.phase === "vacuum")
-        signalShipLogic(ctx, shipId, chamber.controllerId, "open_inner");
-      return false;
-    }
-  }
-  signalShipLogic(ctx, shipId, door.deviceId, "command", command);
-  return isOpen() === (command === "open");
 }
 
 // ------------------------------------------------------------------ world step

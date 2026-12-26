@@ -51,12 +51,20 @@ export function isShipClamped(db: ClaimDb, shipId: string): boolean {
   return !!claim && berthHoldsShip(claim.phase);
 }
 
-/** This open door leads into a station's air: the collar is on it, or the ship stands in a bay. */
+/** This open door leads into a station's air: the collar is on it, or the ship stands in a bay. At the
+ * lock of a station that a player owns that is so for both of them. */
 export function openToStationAir(
-  db: ClaimDb,
+  db: ClaimDb & Partial<Pick<Db, "shipDockingLink" | "ownStation">>,
   shipId: string,
   entryId: string,
 ): boolean {
+  const collar = `${shipId}/${entryId}`,
+    link =
+      db.shipDockingLink?.collarAKey?.find(collar) ??
+      db.shipDockingLink?.collarBKey?.find(collar);
+  // The station is always the first of a link.
+  if (link?.state === "docked" && db.ownStation?.shipId.find(link.shipAId))
+    return true;
   const claim = berthClaimOf(db, shipId);
   return (
     !!claim &&

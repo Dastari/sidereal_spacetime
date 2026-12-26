@@ -3,8 +3,7 @@
  * writes an immutable `constructionBlueprint` revision using the existing prefab construction
  * format and never touches live ships. */
 import { SenderError } from "spacetimedb/server";
-import { HULL_ACCESS_SOURCE } from "@sidereal/content/hull-access-profile";
-import { EDITABLE_PREFAB_SHIPS, SHIP_PLANS } from "@sidereal/content/prefabs";
+import { SHIP_PLANS, WREN_PLAN } from "@sidereal/content/prefabs";
 import {
   canonicalShipPrefabJson,
   parseShipPrefabJson,
@@ -34,12 +33,9 @@ export const VESSEL_BLUEPRINT_PREFIX = "bp:";
 export const LIVE_SHIP_PREFIX = "ship:";
 const MAX_PUBLISHED_BLUEPRINTS = 256;
 
-/** What a draft can begin with: every design with an inside of its own, and the plans that are not
- * issued yet. */
-const DESIGNS: readonly ShipPrefabDocumentV1[] = [
-  ...EDITABLE_PREFAB_SHIPS.filter((p) => p !== HULL_ACCESS_SOURCE),
-  ...SHIP_PLANS,
-];
+/** What a draft can begin with: the ships of today. A design made from an earlier plan would bring
+ * its old walls back into the world (#509). */
+const DESIGNS: readonly ShipPrefabDocumentV1[] = [WREN_PLAN, ...SHIP_PLANS];
 
 const fail = (why: string): never => {
   throw new SenderError(why);
