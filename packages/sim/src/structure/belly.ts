@@ -159,7 +159,7 @@ export function belly(
         [11, top - deep],
       ],
       whole,
-      // Its inner side shows from below: without it one looked into the ship.
+      // Its inner side shows from below.
       { skip: "<>", hide: [] },
     );
   if (gilded && glazed)
