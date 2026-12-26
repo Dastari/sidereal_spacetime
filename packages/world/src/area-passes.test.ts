@@ -20,7 +20,8 @@ type Row = Record<string, unknown> & { shipId: string };
 type Pass = { pass: string; area: string };
 const json = (value: unknown) =>
   JSON.stringify(value, (_key, v) => (typeof v === "bigint" ? `${v}n` : v));
-const sorted = (rows: Iterable<object>) => [...rows].map(json).sort();
+const sorted = (rows: Iterable<object>) =>
+  [...rows].map((row) => json(Object.entries(row).sort())).sort();
 const ask = <R>(name: string, ctx: object, args?: object) =>
   (worldModule as unknown as Record<string, (c: object, a?: object) => R[]>)[
     name
@@ -188,6 +189,7 @@ test("a pass opens its own cell only, and nothing without the signature of this 
 
 test("a pass counts in its period and the next one, and not after the passes were turned off", () => {
   w.place(reader, 100, 100);
+  w.place(other, 5000, 5000);
   w.step();
   const at = () =>
       w.passes(reader).find(({ area }) => area.endsWith("/0/0"))!.pass,
@@ -282,7 +284,7 @@ describe("a flight", () => {
           return found;
         };
       const table = (real: any) =>
-        new Proxy(real, {
+        new Proxy({} as any, {
           get(_t, member: string) {
             const value = real[member];
             if (member === "iter") return () => note([...real.iter()]);
@@ -339,7 +341,16 @@ describe("a flight", () => {
 
   test("every way in which a ship gets elsewhere keeps its cell right", () => {
     const { db } = w,
-      hangar = { shipId: other.shipId, kind: "pad", phase: "docked" };
+      hangar = {
+        ...{ shipId: other.shipId, kind: "pad", phase: "docked" },
+        ...{ stationId: "none", berthKey: "none/pad", berthId: "pad" },
+        ...{ wantedBerthId: "", entryId: "", characterId: other.characterId },
+        ...{ collarM: 0, shiftM: 0, moveSeconds: 0 },
+        ...{ fromX: 0, fromY: 0, fromVx: 0, fromVy: 0 },
+        ...{ fromHeading: 0, fromOmega: 0, toX: 0, toY: 0, toHeading: 0 },
+        ...{ collarOut: false, doorOpened: false, revision: 0n },
+        ...{ queuedMicros: 0n, phaseMicros: 0n, expiresMicros: 0n },
+      };
     w.place(reader, 10, 10);
     w.place(other, 60, 10);
     w.step();
@@ -403,7 +414,9 @@ test("no passes in a suit, on a station, in supercruise, outside the game or bef
   // In supercruise the ship is still where others look for it.
   w.operator((ctx) => {
     ctx.db.shipTransit.insert({
-      ...{ shipId: reader.shipId, reason: "" },
+      ...{ shipId: reader.shipId, reason: "", ending: "", holdTicks: 0 },
+      ...{ characterId: reader.characterId, connectionId: "", speed: 0 },
+      ...{ initialHeading: 0, goalX: undefined, goalY: undefined },
       systemId: shipMotionOf<ShipMotionRow>(ctx.db, reader.shipId)!.systemId,
     });
     saveShipMotion(ctx.db, shipMotionOf<ShipMotionRow>(ctx.db, reader.shipId)!);
@@ -429,6 +442,10 @@ test("no passes in a suit, on a station, in supercruise, outside the game or bef
       owner: reader.session.identity,
       ...{ systemId, x: x + 30, y, vx: 0, vy: 0, heading: 0 },
       ...{ cellX: 0n, cellY: 0n, phase: "free", anchorShipId: "" },
+      ...{ localX: 0, localY: 0, localHeading: 0, forward: 0, strafe: 0 },
+      ...{ refShipId: "", refVx: 0, refVy: 0, turn: 0, walking: false },
+      ...{ exitShipId: "", visitId: "", deckId: "", returnEndsMicros: 0n },
+      ...{ serverTick: 0n, revision: 0n },
     }),
   );
   without("in a suit");
