@@ -1,3 +1,4 @@
+import { SALVAGE } from "@sidereal/content/asteroid-fields";
 /**
  * Server-authoritative asteroid mining (#1180, #1045):
  * - Mining laser cuts deterministic veins on procedural field rocks into floating `ore_chunk` pieces.
@@ -187,6 +188,8 @@ export function spawnRockFindOnce(
       rock.find.level,
       rock.find.rarity,
       `${rock.id}:${nextState.respawnCount}`,
+      undefined,
+      SALVAGE,
     );
     spawnFieldLootCrate(ctx, {
       rockId: rock.id,
@@ -206,6 +209,7 @@ export function spawnRockFindOnce(
     rock.find.rarity,
     rock.find.level,
     `${rock.id}:${nextState.respawnCount}`,
+    SALVAGE,
   );
   layScrap(
     ctx,

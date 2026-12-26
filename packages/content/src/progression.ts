@@ -1,3 +1,4 @@
+import { tunedRow } from "./economy-factors";
 /**
  * Every tuning number of character progress (#471): levels, experience, skill ranks and the points
  * tree. The rules that read them are in `@sidereal/sim/progression`; the server is the only one
@@ -59,55 +60,110 @@ export const SKILLS: readonly SkillDefinition[] = Object.freeze([
   },
 ]);
 
-export const LEVELS = Object.freeze({
-  max: 50,
-  /** The step from level L to L + 1 costs `base + perLevel * L`. */
-  base: 300,
-  perLevel: 80,
-  /** Skill points at level 1, and for each level after it. */
-  pointsPerLevel: 1,
-});
-export const SKILL_RANKS = Object.freeze({
-  max: 10,
-  /** Rank N costs `perRank * N` experience in that skill. */
-  perRank: 1000,
-});
+export const LEVELS = Object.freeze(
+  tunedRow(
+    "progression",
+    "Level curve",
+    {
+      max: 50,
+      /** The step from level L to L + 1 costs `base + perLevel * L`. */
+      base: 300,
+      perLevel: 80,
+      /** Skill points at level 1, and for each level after it. */
+      pointsPerLevel: 1,
+    },
+    {
+      base: ["First step base", "XP", 1, 10000],
+      perLevel: ["Extra per level", "XP", 1, 2000],
+    },
+    true,
+  ),
+);
+export const SKILL_RANKS = Object.freeze(
+  tunedRow(
+    "progression",
+    "Level curve",
+    {
+      max: 10,
+      /** Rank N costs `perRank * N` experience in that skill. */
+      perRank: 1000,
+    },
+    { perRank: ["Cost per skill rank", "XP", 10, 100000] },
+    true,
+  ),
+);
 
-export const EXPERIENCE = Object.freeze({
-  /** The first experience of each UTC day counts double towards the level. */
-  dailyBonus: 1000,
-  /** Most experience one hour can pay, before the daily bonus. */
-  hourlyLimit: 1200,
-  mapArea: 5,
-  /** New map areas pay only while the player has steered or walked in this time. */
-  mapActiveMs: 600_000,
-  station: 100,
-  sentinel: 170,
-  ship: Object.freeze({ S: 170, M: 250, L: 350, XL: 500 } as Record<
-    string,
-    number
-  >),
-  /** One owner's ships pay the same character once in this time, and the Sentinel likewise. */
-  shipRepeatMs: 24 * 3_600_000,
-  sentinelRepeatMs: 3_600_000,
-  /** A finished batch, paid to whoever loaded its parts: the first of each recipe, then the rest. */
-  firstBatch: 50,
-  batch: 5,
-  /** A machine goes on while its loader is away. It pays for this long after they last used it. */
-  awayMs: 8 * 3_600_000,
-  /** One patrol of a counter, paid with its credits. Its own waiting time keeps it from being farmed. */
-  patrol: 150,
-  /** Credits of a sale for one point. What was bought in a shop pays nothing. */
-  saleCredits: 10,
-  /** Kilograms of a vein for one point, paid when a laser has cut all of it. A rock is gone for days. */
-  minedKg: 2,
-  /** A kind of part, hull tile or room that is new on a ship, once per kind in this time: to take it
-   * off and fit it again pays nothing. */
-  fitPart: 20,
-  fitPartRepeatMs: 24 * 3_600_000,
-  /** Most people aboard the attacking ship who are paid for one kill. */
-  crewLimit: 6,
-});
+export const EXPERIENCE = Object.freeze(
+  tunedRow(
+    "progression",
+    "Experience",
+    {
+      /** The first experience of each UTC day counts double towards the level. */
+      dailyBonus: 1000,
+      /** Most experience one hour can pay, before the daily bonus. */
+      hourlyLimit: 1200,
+      mapArea: 5,
+      /** New map areas pay only while the player has steered or walked in this time. */
+      mapActiveMs: 600_000,
+      station: 100,
+      sentinel: 170,
+      ship: Object.freeze(
+        tunedRow(
+          "destroyed",
+          "Ship rewards",
+          { S: 170, M: 250, L: 350, XL: 500 },
+          {
+            S: ["S ship destroyed", "XP", 0, 20000],
+            M: ["M ship destroyed", "XP", 0, 20000],
+            L: ["L ship destroyed", "XP", 0, 20000],
+            XL: ["XL ship destroyed", "XP", 0, 20000],
+          },
+          true,
+        ) as Record<string, number>,
+      ),
+      /** One owner's ships pay the same character once in this time, and the Sentinel likewise. */
+      shipRepeatMs: 24 * 3_600_000,
+      sentinelRepeatMs: 3_600_000,
+      /** A finished batch, paid to whoever loaded its parts: the first of each recipe, then the rest. */
+      firstBatch: 50,
+      batch: 5,
+      /** A machine goes on while its loader is away. It pays for this long after they last used it. */
+      awayMs: 8 * 3_600_000,
+      /** One patrol of a counter, paid with its credits. Its own waiting time keeps it from being farmed. */
+      patrol: 150,
+      /** Credits of a sale for one point. What was bought in a shop pays nothing. */
+      saleCredits: 10,
+      /** Kilograms of a vein for one point, paid when a laser has cut all of it. A rock is gone for days. */
+      minedKg: 2,
+      /** A kind of part, hull tile or room that is new on a ship, once per kind in this time: to take it
+       * off and fit it again pays nothing. */
+      fitPart: 20,
+      fitPartRepeatMs: 24 * 3_600_000,
+      /** Most people aboard the attacking ship who are paid for one kill. */
+      crewLimit: 6,
+    },
+    {
+      dailyBonus: ["Daily bonus pool", "XP", 0, 50000],
+      hourlyLimit: ["Hourly limit", "XP", 0, 50000],
+      mapArea: ["New map area", "XP", 0, 50000],
+      station: ["First station visit", "XP", 0, 50000],
+      sentinel: ["Sentinel destroyed", "XP", 0, 50000],
+      firstBatch: ["First batch", "XP", 0, 50000],
+      batch: ["Later batches", "XP", 0, 50000],
+      patrol: ["Patrol completed", "XP", 0, 50000],
+      fitPart: ["New part fitted", "XP", 0, 50000],
+      saleCredits: ["Sales for 1 XP", "credits", 1, 10000],
+      minedKg: ["Mining for 1 XP", "kg", 1, 10000],
+      crewLimit: ["Crew paid for a kill", "people", 1, 32],
+      mapActiveMs: ["Recent movement", "ms", 1000, 604800000],
+      awayMs: ["Machine work while away", "ms", 1000, 604800000],
+      fitPartRepeatMs: ["Repeat fitting wait", "ms", 1000, 604800000],
+      shipRepeatMs: ["Repeat ship wait", "ms", 1000, 604800000],
+      sentinelRepeatMs: ["Repeat Sentinel wait", "ms", 1000, 604800000],
+    },
+    true,
+  ),
+);
 
 /** Total limits after gear, ranks and tree are added up. */
 export const EFFECT_LIMITS = Object.freeze({

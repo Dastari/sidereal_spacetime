@@ -17,7 +17,11 @@ import {
   CHARACTER_CARRY_LIMIT_KG,
   LIQUID_DENSITY_KG_PER_LITRE,
 } from "@sidereal/content/inventory";
-import { EXPERIENCE, type SkillId } from "@sidereal/content/progression";
+import {
+  EXPERIENCE,
+  SKILL_RANKS,
+  type SkillId,
+} from "@sidereal/content/progression";
 import { inventoryMass } from "@sidereal/sim/inventory";
 import {
   PLAN_AWAY_MS,
@@ -26,7 +30,7 @@ import {
 } from "@sidereal/content/hull-plans";
 import {
   FRESH_PAY,
-  MAX_SKILL_EXPERIENCE,
+  rankStart,
   deedPays,
   levelProgress,
   payDeed,
@@ -177,7 +181,13 @@ function writePay(
   const key = keyOf(characterId, deed.skill);
   const skill = ctx.db.characterSkill.key.find(key);
   const experience = BigInt(
-    Math.min(MAX_SKILL_EXPERIENCE, Number(skill?.experience ?? 0n) + earned),
+    Math.max(
+      Number(skill?.experience ?? 0n),
+      Math.min(
+        rankStart(SKILL_RANKS.max),
+        Number(skill?.experience ?? 0n) + earned,
+      ),
+    ),
   );
   if (skill) ctx.db.characterSkill.key.update({ ...skill, experience });
   else

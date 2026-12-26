@@ -141,9 +141,19 @@ export type BuildKind = (typeof BUILD_KINDS)[number];
 export const BUILD_PRICES: Readonly<Record<BuildKind, Bill>> = {
   ...fittings,
   ...(Object.fromEntries(
-    machineKinds.map((kind) => {
+    machineKinds.map((kind): [MachineKind, Bill] => {
       const { facility, size } = BUILD_MACHINES[kind];
-      return [kind, machineBuildPrice(facility, size)];
+      return [
+        kind,
+        {
+          get ["iron-ingot"]() {
+            return machineBuildPrice(facility, size)["iron-ingot"]!;
+          },
+          get ["copper-cathode"]() {
+            return machineBuildPrice(facility, size)["copper-cathode"]!;
+          },
+        },
+      ];
     }),
   ) as Record<MachineKind, Bill>),
 };

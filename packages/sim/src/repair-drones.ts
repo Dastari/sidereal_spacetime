@@ -1,3 +1,4 @@
+import { REPAIRS } from "@sidereal/content/industry-core";
 import type { ShipComponentDefinition } from "@sidereal/content/ship-components";
 import { REPAIR_RECIPES } from "@sidereal/content/industry-core";
 import type { Bill } from "@sidereal/content/manufacturing";
@@ -22,7 +23,7 @@ export const COMPONENT_REPAIR_HP_PER_KIT = 120;
  */
 export function repairPatchKitsForIntegrity(repairedIntegrity: number): number {
   if (!Number.isFinite(repairedIntegrity) || repairedIntegrity <= 0) return 0;
-  return Math.max(1, Math.ceil(repairedIntegrity * REPAIR_PATCH_KITS_PER_CELL));
+  return Math.max(1, Math.ceil(repairedIntegrity * REPAIRS.cell));
 }
 
 /**
@@ -33,7 +34,7 @@ export function repairPatchKitsForComponent(hp: number, maxHp: number): number {
   if (!Number.isFinite(hp) || !Number.isFinite(maxHp) || maxHp <= 0) return 0;
   const missing = Math.max(0, maxHp - Math.max(0, hp));
   if (missing <= 0) return 0;
-  return Math.max(1, Math.ceil(missing / COMPONENT_REPAIR_HP_PER_KIT));
+  return Math.max(1, Math.ceil(missing / REPAIRS.component));
 }
 
 export interface RepairDrone {
@@ -98,7 +99,11 @@ export function goodsInBay({
     all: Bill = {};
   addBill(all, goods);
   addBill(all, bench.job?.escrow ?? {});
-  addBill(all, REPAIR_RECIPES["repair-drone"].inputs, loose + drones.length);
+  const recipe = REPAIR_RECIPES["repair-drone"];
+  for (const [id, units] of Object.entries(recipe.inputs)) {
+    const count = Math.floor((units * (loose + drones.length)) / recipe.output);
+    if (count) addBill(all, { [id]: count });
+  }
   addBill(all, {
     [REPAIR_PATCH_KIT_ITEM_ID]: drones.reduce(
       (n, drone) => n + droneCarriedKits(drone),

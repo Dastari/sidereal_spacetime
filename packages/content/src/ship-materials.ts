@@ -13,7 +13,7 @@ import {
   CARGO_CONTAINER_SPECS,
   type CargoContainerSizeClass,
 } from "./cargo-containers";
-import { factorOf, hundredths } from "./economy-factors";
+import { factorOf, hundredths, tunedRow } from "./economy-factors";
 import { SHIP_GOODS_PRICE } from "./goods-prices";
 import type { Bill } from "./industry-core";
 import { isJumpDrivePart } from "./jump-parts";
@@ -94,10 +94,24 @@ const KINDS: Record<keyof typeof MIX, string> = {
   plate: "armor-plate",
   soft: "crew-bunk",
 };
+const materialMix = (name: string, mix: Mix): Mix =>
+  tunedRow(
+    "mix-" + name,
+    "Ship materials",
+    mix,
+    Object.fromEntries(
+      Object.keys(mix).map((id) => [
+        id,
+        [name + " · " + id.replaceAll("-", " "), "parts", 1, 100],
+      ]),
+    ),
+    true,
+  );
 const mixOf = new Map(
-  (Object.keys(KINDS) as (keyof typeof MIX)[]).flatMap((mix) =>
-    KINDS[mix].split(" ").map((kind) => [kind, MIX[mix] as Mix] as const),
-  ),
+  (Object.keys(KINDS) as (keyof typeof MIX)[]).flatMap((mix) => {
+    const materials = mix === "jump" ? MIX.jump : materialMix(mix, MIX[mix]);
+    return KINDS[mix].split(" ").map((kind) => [kind, materials] as const);
+  }),
 );
 
 /** Whole units that add up to `units`; what is left over goes to the first material. */
@@ -139,7 +153,13 @@ const WALL_M = 0.25,
   /** The outer wall with the armour on it is a whole tile thick. */
   HULL_M = 1,
   /** Square metres of outer skin that one unit of paint covers. */
-  PAINT_M2 = 8;
+  paint = tunedRow(
+    "skin",
+    "Building",
+    { area: 8 },
+    { area: ["Area covered by paint", "m²/kg", 1, 100, 2] },
+    true,
+  );
 const structure = (volumeM3: number) =>
   buildPrice("structure", volumeM3)["iron-ingot"];
 const wall = (lengthM: number) => structure(lengthM * WALL_HEIGHT_M * WALL_M);
@@ -173,7 +193,7 @@ export const STRUCTURE_MATERIALS = {
       kind === "turret" ? { "metal-frame": 8, wire: 2 } : { "metal-frame": 1 },
     ),
   paint: (areaM2: number): Bill => ({
-    "hull-paint": Math.ceil(areaM2 / PAINT_M2),
+    "hull-paint": Math.ceil(areaM2 / paint.area),
   }),
 } as const;
 

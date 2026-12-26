@@ -108,7 +108,8 @@ export function defineSetting(def: SettingDefinition): EconomySetting {
     id,
     read: (factors) => valueAt(factors[id]?.price ?? 1),
     factor(value) {
-      if (!Number.isFinite(value) || value < min || value > max)
+      if (value === base) return 1;
+      if (!Number.isFinite(value) || value < min - 1e-10 || value > max + 1e-10)
         throw Error(
           `${def.name} must be between ${min} and ${max} ${def.unit}`,
         );
@@ -118,4 +119,40 @@ export function defineSetting(def: SettingDefinition): EconomySetting {
   };
   settings.set(id, setting);
   return setting;
+}
+
+type Limits = readonly [
+  name: string,
+  unit: string,
+  min: number,
+  max: number,
+  decimals?: number,
+];
+/** Keep authored rows readable. Resolve only the named numeric fields, once per revision.
+ * Readers that hold a catalogue across an edit still see the current row. */
+export function tunedRow<T extends object>(
+  id: string,
+  group: string,
+  row: T,
+  fields: Partial<Record<keyof T, Limits>>,
+  visible = false,
+): T {
+  const result = { ...row };
+  for (const key of Object.keys(fields) as (keyof T & string)[]) {
+    const [name, unit, min, max, decimals] = fields[key]!;
+    const setting = defineSetting({
+      id: `${id}:${key}`,
+      group,
+      name,
+      unit,
+      min,
+      max,
+      decimals,
+      visible,
+      base: Number(row[key]),
+    });
+    const value = perEconomy(() => setting.read(economyFactors()));
+    Object.defineProperty(result, key, { enumerable: true, get: value });
+  }
+  return result;
 }

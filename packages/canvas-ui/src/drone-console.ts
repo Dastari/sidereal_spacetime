@@ -19,8 +19,7 @@ import { itemDefinitionOf } from "@sidereal/content/item-presentation";
 import {
   ARENA_PRIZES,
   ARENA_SIDES,
-  PRIZE_WAVE,
-  PRIZES_A_DAY,
+  PRIZES,
 } from "@sidereal/content/arena-prizes";
 import { drawInventoryIcon } from "./inventory";
 import { createSelect, type ChoiceOption } from "./kit/choices";
@@ -518,7 +517,7 @@ export function createPrizeBoard(ui: CanvasUI, id: string) {
       );
       const rule = clampLines(
         ui,
-        `Clear wave ${PRIZE_WAVE} or later of endless waves that fire in full, with your own ammunition. Each cleared wave wins the next prize the drones are strong enough for, up to ${PRIZES_A_DAY} a day. Each comes once.`,
+        `Clear wave ${PRIZES.wave} or later of endless waves that fire in full, with your own ammunition. Each cleared wave wins the next prize the drones are strong enough for, up to ${PRIZES.daily} a day. Each comes once.`,
         r.w,
         4,
         14,

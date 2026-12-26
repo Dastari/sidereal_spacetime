@@ -3941,7 +3941,7 @@ export const transferRepairStock = db.reducer(
 export const ownRepairBays = db.view(
   { name: "own_repair_bays", public: true },
   t.array(repairBay.repairBayProjection),
-  auth.gameView(repairBay.ownRepairBays),
+  auth.gameView(priced(repairBay.ownRepairBays)),
 );
 export const ownShipVoxelDamage = db.view(
   { name: "own_ship_voxel_damage", public: true },
@@ -3973,7 +3973,7 @@ export const cancelHandRepair = db.reducer(
 export const ownHandRepair = db.view(
   { name: "own_hand_repair", public: true },
   t.array(handRepairs.handRepairProjection),
-  auth.gameView(handRepairs.ownHandRepairView),
+  auth.gameView(priced(handRepairs.ownHandRepairView)),
 );
 export const visibleShipMountTraces = db.view(
   { name: "visible_ship_mount_traces", public: true },
@@ -6242,7 +6242,7 @@ export const collectArenaPrize = db.reducer(
 export const ownResearch = db.view(
   { name: "own_research", public: true },
   t.array(researchTables.ownResearchProjection),
-  auth.gameView(research.ownResearch),
+  auth.gameView(priced(research.ownResearch)),
 );
 export const startStudy = db.reducer(
   {
@@ -6525,7 +6525,7 @@ export const resizeShipPlan = db.reducer(
 export const ownHullPlans = db.view(
   { name: "own_hull_plans", public: true },
   t.array(ownHullPlansProjection),
-  auth.gameView(hullPlansOps.ownHullPlans),
+  auth.gameView(priced(hullPlansOps.ownHullPlans)),
 );
 export const buyShopItem = db.reducer(
   {
@@ -6637,7 +6637,7 @@ export const ownStationGuests = db.view(
 export const ownStationOffers = db.view(
   { name: "own_station_offers", public: true },
   t.array(ownStationTables.ownStationOfferProjection),
-  auth.gameView(ownStationTrade.ownStationOffers),
+  auth.gameView(priced(ownStationTrade.ownStationOffers)),
 );
 /** Sealed crates between two stations (#1438). */
 export const visibleStationHauls = db.view(
@@ -6753,7 +6753,7 @@ export const ownCurrencyChanges = db.view(
 export const ownJobs = db.view(
   { name: "own_jobs", public: true },
   t.array(walletTables.ownJobProjection),
-  auth.gameView(stationJobs.ownJobs),
+  auth.gameView(priced(stationJobs.ownJobs)),
 );
 export const takeStationJob = db.reducer(
   { jobId: t.string(), operationId: t.string() },
