@@ -34304,8 +34304,8 @@
     },
     {
       "path": "assets/ci/ship-cameras-r001-lfs.tar.xz",
-      "bytes": 24376,
-      "sha256": "46ff327ae0a2565845326b1f609f56bc6f0bc57aabaece2964f00d7213250244",
+      "bytes": 27236,
+      "sha256": "9869a61a65181238ceb2576a095990b5cb75c53543c2f40715f1313b67243d1a",
       "status": "provisional, not owner-approved; CI-only runtime fixtures",
       "objects": [
         {
@@ -34319,6 +34319,10 @@
         {
           "sha256": "cfac9a1f25fcfb62dc1a40eb31a18a06aacc6ee25bb5b11bca13ab824c89d791",
           "bytes": 42988
+        },
+        {
+          "sha256": "ef155d22f86d7b1f3c1425b3b277a200d4b7e9e25d2b5735dd2ea81022064304",
+          "bytes": 2770
         }
       ]
     }
