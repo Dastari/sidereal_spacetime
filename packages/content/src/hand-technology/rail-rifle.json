@@ -1,0 +1,69 @@
+{
+  "id": "rail-rifle",
+  "bytes": 97874,
+  "sha256": "d7fc0626bfc3d090d0ec87127f57f7ae0edf7d85bb01419ad518a3852b22c32c",
+  "pieces": [
+    {
+      "file": "rail_rifle.bin",
+      "bytes": 88536,
+      "sha256": "1d45f1948784e07fdbc2aface798d47b1f7385ee5de23dfbda6ac4e5214fa754"
+    },
+    {
+      "file": "rail_rifle.lod1.bin",
+      "bytes": 36660,
+      "sha256": "405a5b9ba1937ce2ac904ae95683f2da95e45368b3376d7a1ce9fe366d9795c9"
+    },
+    {
+      "file": "rail_rifle.t2.glb",
+      "bytes": 72612,
+      "sha256": "e2a415df550417d82a6fb81f46d6c66d92851d3faa7c19e899fc4d53f0181c43",
+      "triangles": 2548,
+      "icon": "rail-rifle.t2.webp"
+    },
+    {
+      "file": "rail_rifle.t2.lod1.glb",
+      "bytes": 33120,
+      "sha256": "9f4410d95274394b690f05d219e44de2f4754e1966baf286989c891ad1a03e9d",
+      "triangles": 764
+    },
+    {
+      "file": "rail_rifle.t3.glb",
+      "bytes": 80160,
+      "sha256": "32172918889efa93a3727029cd544cc689afef2f0834a4f08d8c9809c121f1c9",
+      "triangles": 2692,
+      "icon": "rail-rifle.t3.webp"
+    },
+    {
+      "file": "rail_rifle.t3.lod1.glb",
+      "bytes": 31928,
+      "sha256": "46282567a1d5d12fc7d7a530137146be12593643764d7addc9c36b93d94242d5",
+      "triangles": 772
+    },
+    {
+      "file": "rail_rifle.t4.glb",
+      "bytes": 76240,
+      "sha256": "3043eaa1904fb3f7e29bfcd19cad8ad27289e58589ee620b992b4d4c480c4700",
+      "triangles": 2608,
+      "icon": "rail-rifle.t4.webp"
+    },
+    {
+      "file": "rail_rifle.t4.lod1.glb",
+      "bytes": 33004,
+      "sha256": "ada852d2e8b6ddcb4cf24194e83ce190a372b80a65d05660b825ed84eeef756d",
+      "triangles": 776
+    },
+    {
+      "file": "rail_rifle.t5.glb",
+      "bytes": 87916,
+      "sha256": "e9a769b781fd9250bab7d86a7094195ecc02644f242dec2f419fb18b88088fb5",
+      "triangles": 2780,
+      "icon": "rail-rifle.t5.webp"
+    },
+    {
+      "file": "rail_rifle.t5.lod1.glb",
+      "bytes": 34524,
+      "sha256": "d2d20621879114e4a0011c429ced6bf50beb9035973e260bcdf08438a3a704fa",
+      "triangles": 788
+    }
+  ]
+}

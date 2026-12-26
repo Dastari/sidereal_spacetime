@@ -32303,6 +32303,46 @@
       ]
     },
     {
+      "path": "assets/ci/hand-induction-r001-lfs.tar.xz",
+      "bytes": 65488,
+      "sha256": "83a6cadfe10637d868d0270e4262f67f5e2bbdc954957c7f23a4afc4a48f4eab",
+      "status": "Equipment inventory icons for technology review",
+      "objects": [
+        {
+          "sha256": "0d1a029e88aec8ebf88208eec48c8b33e4a5820f32cd6c040337c63e80712d0a",
+          "bytes": 7428
+        },
+        {
+          "sha256": "3d85c63c80205e6719856001f18f4c07111c2e3cac85ce1f266c8d2d173cfc22",
+          "bytes": 8516
+        },
+        {
+          "sha256": "4837002ea18fb5b4fc695064db3b6647ec26d6bbf61ac295951b09aec9290137",
+          "bytes": 9082
+        },
+        {
+          "sha256": "7c5592964de5f01799bad304d5944891bc6c3c4fb42579f7e9e7262322eac772",
+          "bytes": 8024
+        },
+        {
+          "sha256": "87cc2c62e5a042b67e0996761c2d5006a31e53b8a5799fee603bbfd8bbbd0cab",
+          "bytes": 8588
+        },
+        {
+          "sha256": "98bcf3e68751c13a74713f7feeb235ffba2d2da69c56fb4e358fe870fcaf4919",
+          "bytes": 8154
+        },
+        {
+          "sha256": "c6254c925d0cb802ec04b2b2c67af71ed58795a69147d87bde6e59d06dca957b",
+          "bytes": 9574
+        },
+        {
+          "sha256": "f99115d3d7994bf517ac1cce547dd77f27d639b3e112cddf4026c25647bd3952",
+          "bytes": 8584
+        }
+      ]
+    },
+    {
       "path": "assets/ci/hand-longarms-r001-lfs.tar.xz",
       "bytes": 67876,
       "sha256": "da62610cf2966d61fadb55d9766bc16559362bc8c9d216f69c8ec744bef03a7a",
