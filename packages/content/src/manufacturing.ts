@@ -579,12 +579,15 @@ export function manufacturingCatalog() {
     recipe(
       "component:" + c.id,
       facility,
-      c.kind === "warp-drive"
-        ? {
-            ...bill(inputs, c.massKg),
+      technologyBill(
+        {
+          ...(c.kind === "warp-drive" && {
             "phase-quartz-lattice": jumpDriveCrystalKg(c.massKg),
-          }
-        : technologyBill(bill(inputs, c.massKg), technologyOf(c.id)),
+          }),
+          ...bill(inputs, c.massKg),
+        },
+        technologyOf(c.id),
+      ),
       c.art.glb ??
         (isJumpPart(c.id)
           ? jumpPartModel(c.id)!.replace("/assets/", "assets/runtime/")
