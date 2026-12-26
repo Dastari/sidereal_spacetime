@@ -154,7 +154,7 @@ export function cannotFlyYet(
       ? flightNeeds(ship, catalog).filter((n) => !n.done)
       : [];
     note = open.length
-      ? `This ship cannot fly yet. Still missing: ${open.map((n) => n.label.toLowerCase()).join(", ")}`
+      ? `Still missing: ${open.map((n) => n.label.toLowerCase()).join(", ")}`
       : "";
     notes.set(ship, note);
   }

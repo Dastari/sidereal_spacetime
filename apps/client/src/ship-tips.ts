@@ -444,7 +444,7 @@ export function shipTips(input: ShipTipsInput): {
       detailOffers(details, input.foreign).filter((offer) =>
         offer.id.startsWith(HAND_START),
       );
-    if (box && start?.length) {
+    if (details && box && start?.length) {
       add(id, details.name, box, start);
       found.set(id, { ...found.get(id)!, priority: 1 });
     }

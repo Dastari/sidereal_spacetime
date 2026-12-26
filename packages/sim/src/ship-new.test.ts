@@ -92,9 +92,7 @@ describe("a new ship from an empty plan (#1491)", () => {
     ship = does(ship, FIRST.slice(2));
     expect(newShipProblem(ship, catalog)).toBeUndefined();
     // It can be built, but not flown: the helm says what is open.
-    expect(cannotFlyYet(ship, catalog)).toMatch(
-      /^This ship cannot fly yet. Still missing: .*engine/,
-    );
+    expect(cannotFlyYet(ship, catalog)).toMatch(/^Still missing: .*engine/);
     expect(missing(ship)).toEqual([
       ...["reactor", "fuel", "engine", "thrusters", "cooling", "air"],
     ]);

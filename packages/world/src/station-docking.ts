@@ -516,7 +516,7 @@ export function leaveStationBerth(ctx: Context, args: { operationId: string }) {
   if (claim.kind === "cargo" && !shipMayLeaveCargoBay(ctx, shipId))
     fail("A crate is in the beams. Wait, or take it back");
   const open = cannotFlyYet(binding.doc, binding.catalog);
-  if (open) fail(open);
+  if (open) fail(`This ship cannot fly yet. ${open}`);
   const { revision } = save(ctx, claim, {
     phase: "releasing",
     collarOut: false,

@@ -6,7 +6,7 @@
  *   node scripts/prefab-render-harness/ship-pictures.mjs [--out DIR] ID...
  *
  * Without --out the pictures go to assets/runtime/ship-components/pictures-r001 and are entered in
- * packages/content/src/ship-pictures.catalog.json. A test asks for a new picture when a design changes.
+ * packages/content/src/ship-pictures.catalog.json. Take a picture again when a design changes to the eye.
  */
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -151,7 +151,11 @@ try {
     };
     if (!own)
       writeFileSync(catalogFile, JSON.stringify(catalog, null, 2) + "\n");
-    console.log(id, catalog[id], `${((Date.now() - began) / 1000).toFixed(0)} s`);
+    console.log(
+      id,
+      catalog[id],
+      `${((Date.now() - began) / 1000).toFixed(0)} s`,
+    );
   }
 } finally {
   session.close?.();
