@@ -1,5 +1,6 @@
 import { askBeforeBinding } from "./item-binding";
 import {
+  aboveWords,
   drawMarker,
   edgeLayout,
   markerBounds,
@@ -1550,7 +1551,9 @@ export function createGameUI(
     return {
       framed,
       edge: edgeLayout(ui.width, ui.height, edge, instruments),
-      guide: guide?.shown ? guide : undefined,
+      guide: guide?.shown
+        ? { ...guide, y: aboveWords({ ...guide.marker, ...guide }, words) }
+        : undefined,
     };
   };
   /** The thing on the deck that the followed quest points at: a mark over it, or at the edge of the
@@ -1587,6 +1590,8 @@ export function createGameUI(
   };
   /** Panels painted last. Edge markers keep clear of them. */
   let instruments: Rect[] = [];
+  /** What people say on the deck. The mark of a quest stands above it. */
+  let words: readonly Rect[] = [];
   /** The tooltip beside an object. It moves with the world, so not one of them. */
   let tipBox: Rect | undefined;
   const showHatches = () =>
@@ -2513,8 +2518,9 @@ export function createGameUI(
     }
     // A short landscape view has the character panel at the same height.
     const gainLeft = messageTop + 60 > status.y ? status.x + status.w : 0;
+    let gainRect: Rect | undefined;
     if (gain && showStatus) {
-      drawGainMessage(ui, messageTop, gain, gainLeft);
+      gainRect = drawGainMessage(ui, messageTop, gain, gainLeft);
       messageTop += 68;
     }
     const stepDone = showStatus ? currentActions.questNotice?.() : undefined;
@@ -2537,6 +2543,7 @@ export function createGameUI(
     /** The tooltip while it stands down here, without its object. */
     let docked: Rect | undefined;
     hudReadings = undefined;
+    words = [];
     if (showStatus) {
       const r = status;
       const locker =
@@ -2863,6 +2870,7 @@ export function createGameUI(
         faceBox({ x: x / ui.scale, y: y / ui.scale, h: h / ui.scale }),
       );
       const placedBubbles: Rect[] = [];
+      words = placedBubbles;
       for (const bubble of speechNow()) {
         const box = drawSpeechBubble(ui, bubble, {
           bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
@@ -2878,10 +2886,16 @@ export function createGameUI(
         });
         if (box) placedBubbles.push(box);
       }
+      const star = tracked?.guide;
       for (const mark of marksNow())
         drawWorkMark(ui, mark, {
           bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
-          avoid: [...(tipAt ? [tipAt] : []), ...placedBubbles],
+          avoid: [
+            ...(tipAt ? [tipAt] : []),
+            ...placedBubbles,
+            // The star of the followed quest already stands over them.
+            ...(star ? [markerBounds({ ...star.marker, ...star })] : []),
+          ],
         });
     }
     if (medkit)
@@ -3477,6 +3491,7 @@ export function createGameUI(
       ? [
           topHud.vessel,
           ...topHud.buttons,
+          ...[contextPlate, gainRect, stepRect].flatMap((r) => r ?? []),
           ...(readings ? [readings, bar] : []),
           ...(docked ? [docked] : []),
           ...(showCombat ? [weapon] : []),

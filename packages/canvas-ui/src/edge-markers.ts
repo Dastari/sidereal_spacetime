@@ -1,7 +1,7 @@
 import { uiTheme } from "@sidereal/ui/theme";
 import type { CanvasUI } from "./toolkit";
 import { drawValueTag } from "./kit/display/hud";
-import { textWidth, nameText } from "./kit/display/text";
+import { nameText } from "./kit/display/text";
 import type { Rect } from "./layout";
 
 export type BearingMarker = {
@@ -70,6 +70,18 @@ const covers = (r: Rect, x: number, y: number, below: number, half: number) =>
   x - half < r.x + r.w &&
   y + below > r.y &&
   y - ABOVE < r.y + r.h;
+/** Over somebody who speaks: the mark goes up above their words, so that both can be read. */
+export function aboveWords(
+  mark: Texts & { x: number; y: number },
+  words: readonly Rect[],
+) {
+  let { y } = mark;
+  // Words may be stacked, so the lowest first.
+  for (const r of [...words].sort((a, b) => b.y - a.y))
+    if (covers(r, mark.x, y, belowOf(mark), halfOf(mark)))
+      y = r.y - belowOf(mark) - 6;
+  return y;
+}
 /** The nearest height at which a marker at `x` is clear of every panel. */
 function clearHeight(
   x: number,
@@ -229,11 +241,8 @@ export function drawMarker(
   c.stroke();
   c.restore();
   drawValueTag(ui, rangeLabel(p.distance), x, y + 6, color);
-  if (p.label) {
-    const label = nameText(p.label),
-      w = Math.min(HALF * 2 - 4, textWidth(ui, label, 13));
-    ui.text(label, x - w / 2, y + 6 + NAME, 13, color, w + 1);
-  }
+  // On a plate like the range: bare letters are lost on a light floor.
+  if (p.label) drawValueTag(ui, nameText(p.label), x, y + 6 + NAME, color);
   drawMarkerLines(ui, p, x, y + 6 + (p.label ? NAME * 2 : NAME));
 }
 /** What to do at the place, under its range. */
