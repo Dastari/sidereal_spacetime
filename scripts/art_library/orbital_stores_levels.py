@@ -115,10 +115,10 @@ def battery(m, t):
             y = (k - 1) * 0.34
             tray = "~powerCover" if k == 1 else "~powerShift" if k == 2 else ""
             b("trim" + tray, 0, y, 1.21, 0.396, 0.326, 0.126)
-            for j in range(4 if m.small else 6):
+            for j in range(3 if m.small else 6):
                 b(
                     "metal" + tray,
-                    (j - (1.5 if m.small else 2.5)) * (0.087 if m.small else 0.058),
+                    (j - (1 if m.small else 2.5)) * (0.1 if m.small else 0.058),
                     y,
                     1.278,
                     0.044,
@@ -131,7 +131,8 @@ def battery(m, t):
                 b("metal", 0.066, 0.773, 0.415 + 0.283 * k, 0.24, 0.054, 0.042)
             for sign in (-1, 1):
                 x = sign * 0.28
-                b("secondary", x, y * 1.29, 0.707, 0.062, 0.401, 0.952)
+                if not m.small:
+                    b("secondary", x, y * 1.29, 0.707, 0.062, 0.401, 0.952)
                 for j in range(2 if m.small else 4):
                     idx = k * 4 + j + (12 if sign > 0 else 0)
                     z = 0.44 + j * (0.42 if m.small else 0.205)
@@ -215,6 +216,10 @@ def capacitor(m, t):
         slots = []
         for i in range(5):
             z = 0.194 + i * 0.191
+            if m.small and t in (2, 3):
+                rings.extend([(z + 0.124, r), (z + 0.177, r * 0.918)])
+                slots.extend(["primary", "emit_a~powerPulse%d" % i])
+                continue
             rings.extend(
                 [(z, r), (z + 0.124, r), (z + 0.132, r * 0.891), (z + 0.177, r * 0.891)]
             )
@@ -251,18 +256,33 @@ def capacitor(m, t):
         else:
             m.drum("emit_a~powerPulse4", 0, 0, 1.326, 0.205, 0.094, 12)
             m.drum("glass_canopy~powerCover", 0, 0, 1.385, 0.221, 0.013, 12)
-            for i in range(10):
+            clamps = 7 if m.small else 10
+            for i in range(clamps):
                 m.spoke(
-                    "metal~powerCover", tau * i / 10, 0.214, 1.412, 0.211, 0.048, 0.073
+                    "metal~powerCover",
+                    tau * i / clamps,
+                    0.214,
+                    1.412,
+                    0.211,
+                    0.048,
+                    0.073,
                 )
-                m.spoke(
-                    "orange~powerCover", tau * i / 10, 0.271, 1.451, 0.052, 0.046, 0.021
-                )
+                if not m.small:
+                    m.spoke(
+                        "orange~powerCover",
+                        tau * i / clamps,
+                        0.271,
+                        1.451,
+                        0.052,
+                        0.046,
+                        0.021,
+                    )
             if not m.small:
                 for i in range(2):
                     m.drum("metal", 0, 0, 0.34 + i * 0.614, 0.269, 0.037, 14)
-            for i in range(16):
-                m.spoke("metal~fan1", tau * i / 16, 0.267, 1.21, 0.043, 0.026, 0.121)
+            fins = 9 if m.small else 16
+            for i in range(fins):
+                m.spoke("metal~fan1", tau * i / fins, 0.267, 1.21, 0.043, 0.026, 0.121)
         m.drum("primary", 0, 0, 1.414, 0.122, 0.092, 12)
         m.drum("orange", 0, 0, 1.483, 0.091, 0.061, 10)
         m.drum("metal", 0, 0, 1.523, 0.068, 0.027, 8)
