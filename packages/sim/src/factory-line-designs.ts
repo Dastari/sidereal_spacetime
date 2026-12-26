@@ -10,7 +10,8 @@ import {
   type PieceLook,
 } from "@sidereal/content/conveyor";
 import { machineLayout } from "@sidereal/content/factory";
-import { FACILITIES, type Facility } from "@sidereal/content/industry-core";
+import type { Facility } from "@sidereal/content/industry-core";
+import { machineNumbers } from "@sidereal/content/machine-numbers";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type {
   DeckCollisionFrame,
@@ -700,7 +701,7 @@ export const lineLoadKw = ({
   machines,
   pieces,
 }: Pick<FactoryLayout, "machines" | "pieces">) =>
-  machines.reduce((sum, m) => sum + FACILITIES[m.facility][0], 0) +
+  machines.reduce((sum, m) => sum + machineNumbers(m.facility).powerKw, 0) +
   pieces.reduce((sum, p) => sum + PIECE_POWER_KW[p.kind], 0);
 
 /** Empty weight of what stands there without its crates, which weigh
