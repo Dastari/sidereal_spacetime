@@ -219,6 +219,7 @@ import RevokeShipPassengerReducer from "../revoke_ship_passenger_reducer";
 import SaveConstructionDraftReducer from "../save_construction_draft_reducer";
 import SaveDefinitionDraftReducer from "../save_definition_draft_reducer";
 import SavePrefabShipDraftReducer from "../save_prefab_ship_draft_reducer";
+import SayAreasReadyReducer from "../say_areas_ready_reducer";
 import ScrapInMachineReducer from "../scrap_in_machine_reducer";
 import SelectCharacterReducer from "../select_character_reducer";
 import SellBulkGoodsReducer from "../sell_bulk_goods_reducer";
@@ -516,6 +517,7 @@ export type RevokeShipPassengerParams = __Infer<typeof RevokeShipPassengerReduce
 export type SaveConstructionDraftParams = __Infer<typeof SaveConstructionDraftReducer>;
 export type SaveDefinitionDraftParams = __Infer<typeof SaveDefinitionDraftReducer>;
 export type SavePrefabShipDraftParams = __Infer<typeof SavePrefabShipDraftReducer>;
+export type SayAreasReadyParams = __Infer<typeof SayAreasReadyReducer>;
 export type ScrapInMachineParams = __Infer<typeof ScrapInMachineReducer>;
 export type SelectCharacterParams = __Infer<typeof SelectCharacterReducer>;
 export type SellBulkGoodsParams = __Infer<typeof SellBulkGoodsReducer>;

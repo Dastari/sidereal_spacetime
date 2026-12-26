@@ -30,7 +30,7 @@ interface AggregateTable<R> {
  * pending token renewal must not erase the still-active connection's presentation.
  * SDK aggregate events own row removal across overlapping cell subscriptions. */
 export function bindSharedWorld(options: {
-  connection: Pick<DbConnection, "db" | "subscriptionBuilder"> & {
+  connection: Pick<DbConnection, "db" | "subscriptionBuilder" | "reducers"> & {
     isActive?: boolean;
   };
   resources: ReturnType<typeof createConnectionResources>;

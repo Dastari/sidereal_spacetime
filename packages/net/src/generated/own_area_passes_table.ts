@@ -13,4 +13,5 @@ import {
 export default __t.row({
   pass: __t.string().primaryKey(),
   area: __t.string(),
+  since: __t.u64(),
 });

@@ -169,6 +169,14 @@ export const AreaPassSwitch = __t.object("AreaPassSwitch", {
 });
 export type AreaPassSwitch = __Infer<typeof AreaPassSwitch>;
 
+export const AreaReady = __t.object("AreaReady", {
+  connectionId: __t.string(),
+  characterId: __t.string(),
+  shipId: __t.string(),
+  since: __t.u64(),
+});
+export type AreaReady = __Infer<typeof AreaReady>;
+
 export const AreaShipExhaust = __t.object("AreaShipExhaust", {
   pass: __t.string(),
 });
@@ -2986,6 +2994,7 @@ export type OwnAppearance = __Infer<typeof OwnAppearance>;
 export const OwnAreaPass = __t.object("OwnAreaPass", {
   pass: __t.string(),
   area: __t.string(),
+  since: __t.u64(),
 });
 export type OwnAreaPass = __Infer<typeof OwnAreaPass>;
 
@@ -4547,6 +4556,7 @@ export const ShipArea = __t.object("ShipArea", {
   cellX: __t.i64(),
   cellY: __t.i64(),
   noPassUntilTick: __t.u64(),
+  since: __t.u64(),
 });
 export type ShipArea = __Infer<typeof ShipArea>;
 
