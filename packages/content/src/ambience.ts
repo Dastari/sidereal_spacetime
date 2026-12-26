@@ -35,6 +35,10 @@ export interface AmbienceFog {
   readonly threadColor?: AmbienceRgb;
   /** The colour of the flecks beside the ship. */
   readonly fleck?: AmbienceRgb;
+  /** How it gives way to what moves in it: 0 light and quick, 1 slow and heavy. */
+  readonly weight?: number;
+  /** Seconds until a hole in it has closed. */
+  readonly healS?: number;
 }
 export interface AmbienceLight {
   /** How much of the star's light arrives, 0 to 1. */
@@ -104,6 +108,7 @@ export const CLEAR_AMBIENCE = {
     ...{ density: 0, color: [0, 0, 0], glow: [0, 0, 0] },
     ...{ clearM: 40, reachM: 400, lanes: 0.6, scaleM: 180, driftMs: 2 },
     ...{ rocks: 0, threads: 0, threadColor: [1, 1, 1], fleck: [0, 0, 0] },
+    ...{ weight: 0.5, healS: 8 },
   } as AmbienceFog,
   light: {
     ...{ key: 1, ambient: 1, ambientTint: [1, 1, 1] },
@@ -138,7 +143,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
         ...{ density: 0.85, color: [0.006, 0.058, 0.048] },
         ...{ glow: [0.045, 0.4, 0.18], clearM: 38, reachM: 260 },
         ...{ lanes: 0.85, scaleM: 130, driftMs: 3.5, rocks: 0.6 },
-        fleck: [0.059, 0.52, 0.234],
+        ...{ fleck: [0.059, 0.52, 0.234], weight: 0.55, healS: 9 },
       },
       light: {
         ...{ key: 0.16 },
@@ -163,7 +168,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
         ...{ density: 0.45, color: [0.02, 0.06, 0.13] },
         ...{ glow: [0.08, 0.24, 0.42], clearM: 60, reachM: 520 },
         ...{ lanes: 0.9, scaleM: 260, driftMs: 2 },
-        fleck: [0.104, 0.312, 0.546],
+        ...{ fleck: [0.104, 0.312, 0.546], weight: 0.5, healS: 10 },
       },
       light: { key: 0.7, ambient: 0.8, ambientTint: [0.7, 0.88, 1] },
       dust: 0.5,
@@ -179,7 +184,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
         ...{ density: 0.5, color: [0.09, 0.035, 0.015] },
         ...{ glow: [0.42, 0.17, 0.06], clearM: 50, reachM: 420 },
         ...{ lanes: 0.7, scaleM: 220, driftMs: 5 },
-        fleck: [0.546, 0.221, 0.078],
+        ...{ fleck: [0.546, 0.221, 0.078], weight: 0.4, healS: 8 },
       },
       light: { key: 0.75, ambient: 0.8 },
       dust: 1,
@@ -197,7 +202,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
         ...{ glow: [0.5, 0.075, 0.52], clearM: 42, reachM: 320 },
         ...{ lanes: 0.85, scaleM: 150, driftMs: 9, rocks: 0.3 },
         ...{ threads: 0.9, threadColor: [1, 0.34, 0.8] },
-        fleck: [1, 0.36, 0.78],
+        ...{ fleck: [1, 0.36, 0.78], weight: 0.15, healS: 3 },
       },
       light: {
         ...{ key: 0.3, ambient: 0.55, ambientTint: [1, 0.6, 0.95] },
@@ -222,7 +227,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
         ...{ density: 1, color: [0.13, 0.136, 0.145] },
         ...{ glow: [0.27, 0.283, 0.3], clearM: 26, reachM: 150 },
         ...{ lanes: 0.3, scaleM: 210, driftMs: 1.2, rocks: 0 },
-        fleck: [0.3, 0.31, 0.33],
+        ...{ fleck: [0.3, 0.31, 0.33], weight: 0.9, healS: 22 },
       },
       light: {
         ...{ key: 0.35, ambient: 0.95, ambientTint: [0.96, 0.98, 1] },
@@ -245,7 +250,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
         ...{ density: 0.6, color: [0.075, 0.11, 0.155] },
         ...{ glow: [0.33, 0.44, 0.58], clearM: 50, reachM: 360 },
         ...{ lanes: 0.7, scaleM: 240, driftMs: 1.5, rocks: 0.2 },
-        fleck: [0.95, 1, 1],
+        ...{ fleck: [0.95, 1, 1], weight: 0.35, healS: 12 },
       },
       light: {
         ...{ key: 0.95, ambient: 1, ambientTint: [0.82, 0.93, 1] },
@@ -268,7 +273,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
         ...{ glow: [0.56, 0.18, 0.03], clearM: 48, reachM: 380 },
         ...{ lanes: 0.95, scaleM: 170, driftMs: 8, rocks: 0.3 },
         ...{ threads: 0.12, threadColor: [1, 0.5, 0.1] },
-        fleck: [1, 0.5, 0.1],
+        ...{ fleck: [1, 0.5, 0.1], weight: 0.25, healS: 6 },
       },
       light: {
         ...{ key: 0.7, ambient: 0.7, ambientTint: [1, 0.72, 0.48] },
@@ -291,7 +296,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
         ...{ density: 1, color: [0.002, 0.002, 0.003] },
         ...{ glow: [0.014, 0.014, 0.02], clearM: 32, reachM: 170 },
         ...{ lanes: 0.3, scaleM: 260, driftMs: 0.4, rocks: 0 },
-        fleck: [0.05, 0.05, 0.06],
+        ...{ fleck: [0.05, 0.05, 0.06], weight: 1, healS: 30 },
       },
       light: {
         ...{ key: 0.03, ambient: 0.16, ambientTint: [0.85, 0.88, 1] },

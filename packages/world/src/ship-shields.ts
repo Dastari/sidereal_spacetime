@@ -180,33 +180,6 @@ export function tickShipShields(
   return steady;
 }
 
-/** STAND-IN until t3/shield-area is joined, which brings the real one. */
-export function loadShipShields(
-  ctx: Context,
-  shipId: string,
-  { kind, perM2S }: { kind: string; perM2S: number },
-  dtS: number,
-) {
-  const cost = kind === "plasma" ? 1.25 : kind === "radiation" ? 1 : 1.5,
-    wanted = perM2S * dtS * cost * 118;
-  let short = 0,
-    sides = 0;
-  for (const bank of shieldSectorsOf(ctx, shipId)) {
-    if (!bank.powered) continue;
-    sides++;
-    const taken = Math.min(bank.chargeHp, wanted);
-    short += wanted - taken;
-    if (!taken) continue;
-    wakeShipPower(ctx.db, shipId);
-    ctx.db.shieldSector.key.update({
-      ...bank,
-      ...{ chargeHp: bank.chargeHp - taken },
-      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-    });
-  }
-  const through = sides ? short / sides / cost / 118 : perM2S * dtS;
-  return { through, holds: !short && sides > 0, failsInS: Infinity };
-}
 /** Takes this much from the whole field, the same on every side, and says how much is left. While it
  * goes on, nothing recharges. */
 export function drainShipShields(ctx: Context, shipId: string, hp: number) {
