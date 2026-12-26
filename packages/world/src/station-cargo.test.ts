@@ -403,7 +403,7 @@ describe("a station's cargo bay", () => {
     expect(f.crate(first).shipId).toBe("ship");
     const owned = f.db.character.id.find("owner");
     expect(() => resolveContainerAccess(f.ctx(), owned, first, 0n)).toThrow(
-      /beams hold/,
+      /beam holds/,
     );
     f.run(12);
     const jobs = f.db.stationBeamJob.rows;
@@ -521,7 +521,7 @@ describe("a station's cargo bay", () => {
         expectedRevision: 1n,
         operationId: f.op(),
       }),
-    ).toThrow(/beams hold/);
+    ).toThrow(/beam holds/);
     f.db.constructionPilotSeat.characterId.delete("owner");
     expect(() =>
       engageTractorBeam(f.ctx(), {
