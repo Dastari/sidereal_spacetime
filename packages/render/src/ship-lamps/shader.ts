@@ -217,9 +217,20 @@ ${fn(
   }
   // Dust shines close to the lamp even in clear space; the start of the cone is bright.
   ${set(f, "amount", `bare * (dust + 0.1 * fog * mix(0.35, 1.0, cloud)) * lampFree(${u}lampsAt[i].xyz, way, far)`)}
-  ${set(v3, "light", `${u}lampsLight[i].xyz * mix(${v3}(1.0), ${u}lampsFog.xyz * 1.6, 0.12 * fog) * amount`)}
-  // Never burnt out to white close to the lamp.
-  return light / (${v3}(1.0) + light * 0.9);`,
+  ${set(v3, "light", `${u}lampsLight[i].xyz * mix(${v3}(1.0), ${u}lampsFog.xyz * 1.6, 0.4 * fog) * amount`)}
+  // A rock behind it stays a solid thing: it is lit itself.
+  ${gpu ? "var over: f32" : "float over"} = 1.0;
+  ${set(v3, "look", `normalize(at - ${u}vEyePosition.xyz)`)}
+  for (${gpu ? "var b: i32" : "int b"} = 0; b < ${MOST_BALLS}; b++) {
+    if (b >= ${gpu ? "i32" : "int"}(${u}lampsCount.z)) { break; }
+    ${set(v3, "rock", `${u}lampsBall[b].xyz - at`)}
+    ${set(f, "size", `${u}lampsBall[b].w`)}
+    ${set(f, "deep", "dot(rock, look)")}
+    ${set(f, "cover", "1.0 - (dot(rock, rock) - deep * deep) / (size * size)")}
+    if (deep > -size) { over = min(over, 1.0 - 0.7 * smoothstep(0.0, 0.25, cover)); }
+  }
+  // Never burnt out to white close to the lamp, least of all where cones cross in thick fog.
+  return light * over / (${v3}(1.0) + light * (0.9 + 1.8 * fog));`,
 )}
 ${fn(
   v3,
