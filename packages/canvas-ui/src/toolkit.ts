@@ -2804,7 +2804,7 @@ export class CanvasUI {
     face: CanvasTypeface = "label",
   ) {
     const c = this.ctx;
-    if (this.screen && size < this.screen.least) {
+    if (text && this.screen && size < this.screen.least) {
       this.screen.small?.(text, size);
       size = this.screen.least;
     }

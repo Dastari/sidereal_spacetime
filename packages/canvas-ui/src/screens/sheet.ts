@@ -85,7 +85,9 @@ const GAP = 8,
   LETTER = 16,
   LARGE = 20,
   /** Between the edge of a key, its sign and its word. */
-  KEY_AIR = 28;
+  KEY_AIR = 28,
+  /** A tile so high has the value under its label where they are too long. */
+  TWO_LINES = 46;
 export const drawArt = (
   ui: CanvasUI,
   r: Rect,
@@ -117,7 +119,7 @@ export function drawSheet(
   let body: Rect = { ...r };
   // The keys stay where they are, so their room is taken before it is known
   // whether the tiles need a second page.
-  const measure = () => grid(body, tiles, upright);
+  const measure = () => grid(ui, body, tiles, upright);
   const needsKeys = keys.length > 0 || !!sheet.back || !!sheet.note;
   // On an upright glass the keys stand one above the other over the way back.
   const keyRows = needsKeys ? (upright ? keys.length + 1 : 1) : 0;
@@ -157,7 +159,8 @@ export function drawSheet(
       ? { ...body, h: Math.min(body.h * 0.4, 150) }
       : { ...body, w: Math.min(body.w * 0.4, 250) };
   };
-  const figure = place();
+  const figure = place(),
+    whole = body;
   const rest = () => {
     if (!figure) return body;
     return upright
@@ -169,16 +172,30 @@ export function drawSheet(
       : { ...body, x: body.x + figure.w + 14, w: body.w - figure.w - 14 };
   };
   body = tiles.length ? rest() : body;
-  let cells = measure(),
-    pages = Math.ceil(tiles.length / cells.each);
-  if (pages > 1 && !keyRows) {
+  let cells = measure();
+  // On a narrow glass the picture has a page of its own, before the tiles.
+  const alone =
+    !!figure && !upright && tiles.some((t) => tooLong(ui, t, cells));
+  if (alone) {
+    body = whole;
+    cells = measure();
+  }
+  const count = () => Math.ceil(tiles.length / cells.each) + (alone ? 1 : 0);
+  if (count() > 1 && !keyRows) {
     body = { ...body, h: body.h - KEY_H - 10 };
     cells = measure();
-    pages = Math.ceil(tiles.length / cells.each);
   }
-  const page = Math.min(at.page, Math.max(0, pages - 1));
-  if (figure) drawFigure(ui, figure, sheet, !tiles.length && !upright);
-  tiles.slice(page * cells.each, (page + 1) * cells.each).forEach((tile, i) => {
+  const pages = count(),
+    page = Math.min(at.page, Math.max(0, pages - 1)),
+    from = (alone ? page - 1 : page) * cells.each;
+  if (figure && (!alone || !page))
+    drawFigure(
+      ui,
+      alone ? body : figure,
+      sheet,
+      (alone || !tiles.length) && !upright,
+    );
+  tiles.slice(Math.max(0, from), from + cells.each).forEach((tile, i) => {
     const column = i % cells.columns,
       row = Math.floor(i / cells.columns);
     drawTile(
@@ -196,37 +213,78 @@ export function drawSheet(
   return Math.max(1, pages);
 }
 
+const markOf = (h: number) => Math.min(30, h - 16);
+/** The name of a tile has not even a line of its own. */
+const tooLong = (
+  ui: CanvasUI,
+  { label, art }: ScreenTile,
+  cell: { w: number; h: number; pictures: unknown },
+) =>
+  !cell.pictures &&
+  textWidth(ui, label, LETTER) > cell.w - 20 - (art ? markOf(cell.h) + 9 : 0);
+
 /** How many tiles fit, and how large they are. */
-function grid(r: Rect, tiles: readonly ScreenTile[], upright: boolean) {
-  // Facts lie closer than things to press.
-  const gap = tiles.some((t) => t.run) ? GAP : 6;
-  const pictures = tiles.some((t) => typeof t.art === "function"),
-    least = pictures
-      ? { w: 146, h: 82 }
-      : { w: 168, h: tiles.some((t) => t.run) ? 50 : 36 },
-    columns = Math.max(
-      1,
-      Math.min(5, Math.floor((r.w + gap) / ((upright ? 108 : least.w) + gap))),
-    ),
-    fit = pictures
-      ? columns
-      : upright || (tiles.length <= 3 && !tiles.some((t) => t.run))
-        ? 1
-        : columns,
-    rows = Math.max(1, Math.min(4, Math.floor((r.h + gap) / (least.h + gap)))),
+function grid(
+  ui: CanvasUI,
+  r: Rect,
+  tiles: readonly ScreenTile[],
+  upright: boolean,
+) {
+  const facts = !tiles.some((t) => t.run),
+    // Facts lie closer than things to press.
+    gap = facts ? 6 : GAP,
+    pictures = tiles.some((t) => typeof t.art === "function"),
+    // On a narrow glass a picture stands beside its name, one tile a row.
+    beside = pictures && r.w < 300,
+    least = beside
+      ? { w: r.w, h: 70 }
+      : pictures
+        ? { w: 146, h: 82 }
+        : { w: 168, h: 50 },
+    // A name breaks between its words, never within one.
+    word =
+      pictures && !beside
+        ? Math.max(
+            ...tiles
+              .flatMap(({ label }) => label.split(" "))
+              .map((part) => textWidth(ui, part, LETTER)),
+          )
+        : 0,
+    narrow = Math.max(upright && !pictures ? 100 : least.w, word + 20),
+    most = Math.floor((r.w + gap) / (narrow + gap)),
+    fits = Math.max(1, Math.min(5, most)),
+    columns = !pictures && (upright || (facts && tiles.length <= 3)) ? 1 : fits,
+    w = (r.w - gap * (columns - 1)) / columns;
+  // Facts need one line as long as every value has room beside its name.
+  if (
+    facts &&
+    !pictures &&
+    tiles.every(
+      ({ label, value = "", art }) =>
+        textWidth(ui, label, LETTER) + textWidth(ui, value, LETTER) + 30 <=
+        w - (art ? 32 : 0),
+    )
+  )
+    least.h = 36;
+  const rows = Math.floor((r.h + gap) / (least.h + gap)),
+    shown = Math.max(1, Math.min(4, rows)),
     // Few tiles are not stretched over the whole glass.
-    used = Math.min(rows, Math.max(1, Math.ceil(tiles.length / fit)));
+    used = Math.min(shown, Math.max(1, Math.ceil(tiles.length / columns)));
   return {
-    ...{ pictures, columns: fit, each: fit * rows },
-    gap,
-    w: (r.w - gap * (fit - 1)) / fit,
+    pictures: beside ? ("beside" as const) : pictures && ("above" as const),
+    ...{ columns, each: columns * shown, gap, w },
     h: Math.min(least.h * 1.7, (r.h - gap * (used - 1)) / used),
   };
 }
 
-const lettersOf = (ui: CanvasUI, text: string, w: number) =>
-  clampLines(ui, text, w, 2, LETTER, "label").lines;
-function drawTile(ui: CanvasUI, r: Rect, tile: ScreenTile, pictures: boolean) {
+const lettersOf = (ui: CanvasUI, text: string, w: number, most = 2) =>
+  clampLines(ui, text, w, most, LETTER, "label").lines;
+function drawTile(
+  ui: CanvasUI,
+  r: Rect,
+  tile: ScreenTile,
+  pictures: false | "above" | "beside",
+) {
   const run = tile.run,
     color = toneColor(tile.tone);
   const inside = (ink: string, dy: number) => {
@@ -235,6 +293,29 @@ function drawTile(ui: CanvasUI, r: Rect, tile: ScreenTile, pictures: boolean) {
       y = r.y + dy,
       value = tile.value;
     let large = LARGE;
+    if (pictures === "beside") {
+      const line = LETTER + 1,
+        under = value ? LARGE + 3 : 0,
+        lines = lettersOf(
+          ui,
+          tile.label,
+          w - 66,
+          Math.floor((r.h - 10 - under) / line),
+        ),
+        top = y + (r.h - lines.length * line - under) / 2;
+      if (tile.art)
+        drawArt(ui, { x, y: y + 8, w: 56, h: r.h - 16 }, tile.art, color);
+      lines.forEach((part, i) =>
+        drawText(ui, part, x + 66, top + i * line, {
+          ...{ size: LETTER, color: ink, width: w - 66 },
+        }),
+      );
+      if (value)
+        drawText(ui, value, x + 66, top + lines.length * line + 2, {
+          ...{ size: LARGE, color, width: w - 66 },
+        });
+      return;
+    }
     if (pictures) {
       const lines = lettersOf(ui, tile.label, w),
         text = lines.length * (LETTER + 1),
@@ -258,13 +339,13 @@ function drawTile(ui: CanvasUI, r: Rect, tile: ScreenTile, pictures: boolean) {
       );
       return;
     }
-    const mark = tile.art ? Math.min(30, r.h - 16) : 0,
+    const mark = tile.art ? markOf(r.h) : 0,
       left = x + (mark ? mark + 9 : 0),
       room = x + w - left,
       name = textWidth(ui, tile.label, LETTER),
       besides = () => room - (value ? textWidth(ui, value, large) + 10 : 0);
     // A smaller value rather than half a word.
-    if (r.h < 54 && name > besides()) large = LETTER;
+    if (r.h < TWO_LINES && name > besides()) large = LETTER;
     const beside = besides(),
       one = name <= beside;
     if (tile.art)
@@ -274,7 +355,7 @@ function drawTile(ui: CanvasUI, r: Rect, tile: ScreenTile, pictures: boolean) {
         tile.art,
         color,
       );
-    if (one || r.h < 54) {
+    if (one || r.h < TWO_LINES) {
       const lines = one ? [tile.label] : lettersOf(ui, tile.label, beside);
       const top = y + (r.h - lines.length * (LETTER + 1)) / 2;
       lines.forEach((line, i) =>
@@ -394,7 +475,7 @@ function drawKeys(
   let left = r.x,
     right = r.x + r.w;
   if (sheet.back) {
-    const w = !upright ? 92 : at.pages < 2 ? r.w : 46;
+    const w = at.pages < 2 ? (upright ? r.w : 92) : r.w < 300 ? 46 : 92;
     key(
       { id: "back", label: "Back", icon: "chevron-left", run: sheet.back },
       { x: left, y: end, w, h: KEY_H },

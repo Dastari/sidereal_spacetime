@@ -191,7 +191,7 @@ export function createBriefingSource(
     if (noteOpen)
       return {
         ...{ id: "note", title, icon, back, text: b.note },
-        figure: { value: b.headline, tone: b.tone, art: icon },
+        ...{ headline: b.headline, headlineTone: b.tone, picture: icon },
         keys: [again, ...map],
       };
     return {

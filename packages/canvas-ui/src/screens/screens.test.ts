@@ -62,7 +62,10 @@ beforeEach(() => {
     ...{ innerWidth: 900, innerHeight: 600 },
     ...{ addEventListener() {}, removeEventListener() {} },
   });
-  vi.stubGlobal("document", { fonts: { ready: Promise.resolve() } });
+  vi.stubGlobal("document", {
+    fonts: { ready: Promise.resolve() },
+    createElement: () => ({ getContext: () => paper().g }),
+  });
   vi.stubGlobal(
     "Path2D",
     class {
@@ -109,7 +112,7 @@ function open(
   paint();
   const press = (id: string) => {
     const ui = host.ui!,
-      { rect } = ui.hits.findLast((h) => h.id === id)!,
+      { rect } = [...ui.hits].reverse().find((h) => h.id === id)!,
       at = {
         x: (rect.x + rect.w / 2) * ui.scale,
         y: (rect.y + rect.h / 2) * ui.scale,

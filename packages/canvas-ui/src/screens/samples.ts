@@ -23,6 +23,7 @@ export const SAMPLE_SIZES = [
   { id: "board", name: "Public board", widthM: 1.04, heightM: 0.68 },
   { id: "wall", name: "Large wall screen", widthM: 2.4, heightM: 1.35 },
   { id: "wide", name: "Ultra wide", widthM: 3.2, heightM: 0.95 },
+  { id: "side", name: "Side of the desk", widthM: 0.352, heightM: 0.362 },
 ] as const satisfies readonly (GlassSize & { id: string; name: string })[];
 
 export const SAMPLE_BRIEFINGS: Readonly<Record<BriefingKind, ScreenBriefing>> =

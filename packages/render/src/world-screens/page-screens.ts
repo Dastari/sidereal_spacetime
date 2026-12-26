@@ -13,13 +13,16 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import {
-  screenPixels,
-  type WorldScreen,
-} from "@sidereal/content/world-screens";
+  canvasPixels,
+  type ScreenUse,
+  USE_FILLS,
+} from "@sidereal/content/screen-fit";
+import type { WorldScreen } from "@sidereal/content/world-screens";
 import { CanvasTexture } from "../canvas-texture";
 import { setMeshRole } from "../mesh-roles";
 import type { ScreenDrawing } from "./drawing";
-import { createPageGlass, glassPart } from "./glass";
+import { createScreenGlass, glassPart } from "./glass";
+import { createScreenLight, type ScreenMode } from "./screen-material";
 
 /** How a page screen stands: on its foot on a counter, on a wall, or in a housing
  * that is there already. */
@@ -35,25 +38,29 @@ export interface PageScreensFrame {
   inView(screen: PageScreen): boolean;
 }
 /** Nobody reads a page this small, pixels of the player's screen. */
-const LEAST_PX = 26;
+const LEAST_PX = 12;
 /** Seconds of the way to a screen and back. */
 const GLIDE_S = 0.55;
-/** So much of the player's view the glass fills. */
-const FILLS = 0.86;
 const BEZEL_M = 0.025,
   DEPTH_M = 0.05;
 
+/** The glass with its canvas: a small one for the room, a larger one in use. */
+interface Glass {
+  use: ScreenUse;
+  page: ReturnType<typeof createScreenGlass>;
+  texture: CanvasTexture;
+}
 interface Shown {
   screen: PageScreen;
   root: TransformNode;
   stand: Mesh;
-  page: ReturnType<typeof createPageGlass>;
-  texture: CanvasTexture;
+  light: ReturnType<typeof createScreenLight>;
+  glass: Glass;
   drawing: ScreenDrawing;
 }
 const ease = (t: number) => t * t * (3 - 2 * t);
 const place = (s: PageScreen) =>
-  [s.deck, ...s.at, s.facingDeg, s.leanDeg, s.widthM, s.heightM, s.pixelsWide]
+  [s.deck, ...s.at, s.facingDeg, s.leanDeg, s.widthM, s.heightM]
     .concat(s.shape === "curved" ? 1 : 0)
     .join();
 
@@ -121,15 +128,33 @@ export function attachPageScreens(
     mesh.isPickable = false;
     return setMeshRole(mesh, "equipment");
   }
+  function glassOf(screen: PageScreen, root: TransformNode, use: ScreenUse) {
+    const name = `page-screen:${screen.id}`,
+      // Smaller copies as well, so that nothing shimmers while the camera moves.
+      texture = new CanvasTexture(name, canvasPixels(screen, use), scene, true);
+    texture.anisotropicFilteringLevel = 8;
+    const page = createScreenGlass(
+      scene,
+      glassPart(
+        scene,
+        `${name}:page`,
+        screen,
+        { x: 0, y: 0, w: 1, h: 1 },
+        0.002,
+      ),
+      texture,
+    );
+    page.mesh.parent = root;
+    page.sharp(use === "use");
+    return { use, page, texture };
+  }
+  const drop = ({ page, texture }: Glass) => {
+    page.dispose();
+    texture.dispose();
+  };
   function create(screen: PageScreen): Shown {
     const root = new TransformNode(`page-screen:${screen.id}`, scene),
-      [x, y, z] = screen.at,
-      texture = new CanvasTexture(
-        `page-screen:${screen.id}`,
-        screenPixels(screen),
-        scene,
-        true,
-      );
+      [x, y, z] = screen.at;
     root.parent = parent;
     root.position.set(x, options.elevationM(screen.deck) + z, -y);
     root.rotation.set(
@@ -137,32 +162,23 @@ export function attachPageScreens(
       Math.PI - (screen.facingDeg * Math.PI) / 180,
       0,
     );
-    texture.hasAlpha = true;
-    texture.anisotropicFilteringLevel = 8;
-    const page = createPageGlass(
-        scene,
-        glassPart(
-          scene,
-          `page-screen:${screen.id}:page`,
-          screen,
-          { x: 0, y: 0, w: 1, h: 1 },
-          0.002,
-        ),
-        texture,
-      ),
-      stand = standOf(screen);
-    page.mesh.parent = stand.parent = root;
-    page.brightness(screen.brightness);
+    const stand = standOf(screen),
+      light = createScreenLight(scene, `page-screen:${screen.id}:light`, {
+        ...{ widthM: screen.widthM, heightM: screen.heightM },
+        ...(screen.mount === "wall" && { wallM: DEPTH_M + 0.01 }),
+      });
+    stand.parent = light.mesh.parent = root;
     return {
-      ...{ screen, root, stand, page, texture },
+      ...{ screen, root, stand, light },
+      glass: glassOf(screen, root, "room"),
       drawing: options.drawing(screen),
     };
   }
   function remove(own: Shown) {
     own.drawing.dispose?.();
-    own.page.dispose();
+    drop(own.glass);
+    own.light.dispose();
     own.stand.dispose();
-    own.texture.dispose();
     own.root.dispose();
     shown.delete(own.screen.id);
     if (glideTo === own) {
@@ -190,7 +206,7 @@ export function attachPageScreens(
       tan = Math.tan(camera.fov / 2);
     return (
       Math.max(screen.heightM / (2 * tan), screen.widthM / (2 * tan * aspect)) /
-      FILLS
+      USE_FILLS
     );
   }
   const heightPx = ({ root, screen }: Shown, camera: ArcRotateCamera) =>
@@ -246,8 +262,6 @@ export function attachPageScreens(
       for (const own of [...shown.values()]) {
         const next = wanted.get(own.screen.id);
         if (next && place(next) === place(own.screen) && inView(next)) {
-          if (next.brightness !== own.screen.brightness)
-            own.page.brightness(next.brightness);
           own.screen = next;
           continue;
         }
@@ -263,22 +277,31 @@ export function attachPageScreens(
           changed = true;
         }
         const { kind } = screen.shows,
-          lit = kind !== "off" && kind !== "broken";
-        own.page.mesh.setEnabled(lit);
+          mode: ScreenMode = kind === "off" || kind === "broken" ? kind : "on",
+          use = screen.id === used ? "use" : "room";
+        if (own.glass.use !== use) {
+          drop(own.glass);
+          own.glass = glassOf(screen, own.root, use);
+        }
+        const { page, texture } = own.glass;
+        page.state(mode);
+        own.light.show(mode);
+        page.brightness(screen.brightness);
+        own.light.brightness(screen.brightness);
         if (
-          !lit ||
+          mode !== "on" ||
           heightPx(own, camera) < LEAST_PX ||
-          !camera.isInFrustum(own.page.mesh)
+          !camera.isInFrustum(page.mesh)
         )
           continue;
         const part = own.drawing.paint(
-          own.texture.getContext() as unknown as CanvasRenderingContext2D,
-          own.texture.getSize(),
+          texture.getContext() as unknown as CanvasRenderingContext2D,
+          texture.getSize(),
           screen,
           nowMs,
         );
         if (!part) continue;
-        own.texture.send(part);
+        texture.send(part);
         uploads++;
         bytes += part.w * part.h * 4;
         changed = true;
@@ -307,7 +330,7 @@ export function attachPageScreens(
           (nearest?.distance ?? Infinity) < distance
         )
           continue;
-        const size = own.texture.getSize();
+        const size = own.glass.texture.getSize();
         nearest = {
           ...{ id: own.screen.id, distance },
           ...{ x: u * size.width, y: v * size.height },
@@ -315,6 +338,8 @@ export function attachPageScreens(
       }
       return nearest;
     },
+    /** The glass before the camera: its pictures are worth more pixels. */
+    used: () => (used !== undefined && shown.has(used) ? used : undefined),
     drawing: (id: string) => shown.get(id)?.drawing,
     /** For measuring. */
     stats: () => ({ screens: shown.size, uploads, bytes, way }),

@@ -6,13 +6,13 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { WorldScreen } from "@sidereal/content/world-screens";
 import {
   createScreenPage,
+  createSheetView,
   type ScreenPageHost,
 } from "../../packages/canvas-ui/src/screens";
 import {
   SAMPLE_SIZES,
-  sampleIdle,
   sampleScreen,
-  sampleView,
+  sampleSource,
 } from "../../packages/canvas-ui/src/screens/samples";
 import {
   attachPageScreens,
@@ -31,21 +31,21 @@ export interface Hung {
   viewer?: WorldScreen["viewer"];
 }
 export function hang(scene: Scene, floorM: number, screens: readonly Hung[]) {
+  let used: string | undefined;
   const hosts = new Map<string, ScreenPageHost>(),
     glass = attachPageScreens(scene, new TransformNode("interface", scene), {
       elevationM: () => floorM,
       drawing({ id }) {
         const { page } = screens.find((s) => s.id === id)!,
+          source = sampleSource(page, () => host.ui?.invalidate()),
           host = createScreenPage({
-            view: () =>
-              sampleView(page, { invalidate: () => host.ui?.invalidate() }),
-            idle: () => sampleIdle(page),
+            view: () => createSheetView(source, () => (used = undefined)),
+            room: () => source.room(),
           });
         hosts.set(id, host);
         return host;
       },
     });
-  let used: string | undefined;
   const own = (h: Hung): PageScreen => ({
     ...sampleScreen(
       SAMPLE_SIZES.find((s) => s.id === h.size)!,
