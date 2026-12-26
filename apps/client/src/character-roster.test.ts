@@ -103,6 +103,11 @@ describe("the roster", () => {
       }),
     );
     expect(b).toMatchObject({ shipName: "Keystone", onStation: true });
+    // In another system the server does not tell of the station.
+    const [far] = createRosterReader().read(
+      database({ ownCharacters: rows({ ...character("b"), shipId: "tumbe" }) }),
+    );
+    expect(far).toMatchObject({ shipName: "Tumbe", onStation: true });
   });
   it("keeps every character in its slot whatever order the rows arrive in", () => {
     const read = (...ids: string[]) =>

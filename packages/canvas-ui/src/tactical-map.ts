@@ -940,13 +940,21 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           color: palette.gold,
         });
   }
-  function drawFinds(finds: readonly ChartFind[], chart: Chart) {
+  /** Those in view, with their place and colour on the screen. */
+  const findsInView = (finds: readonly ChartFind[], { project }: Chart) =>
+    finds.flatMap((find) => {
+      const p = project(find),
+        color = find.heading === undefined ? palette.green : palette.gold;
+      return p.x < -20 ||
+        p.x > ui.width + 20 ||
+        p.y < -20 ||
+        p.y > ui.height + 20
+        ? []
+        : [{ ...find, p, color }];
+    });
+  function drawFinds(finds: ReturnType<typeof findsInView>) {
     const c = ui.ctx;
-    for (const { x, y, name, note, heading } of finds) {
-      const p = chart.project({ x, y }),
-        color = heading === undefined ? palette.green : palette.gold;
-      if (p.x < -20 || p.x > ui.width + 20 || p.y < -20 || p.y > ui.height + 20)
-        continue;
+    for (const { heading, p, color } of finds) {
       c.save();
       c.translate(p.x, p.y);
       c.strokeStyle = c.fillStyle = color;
@@ -969,11 +977,35 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       }
       c.stroke();
       c.restore();
-      const left = p.x > ui.width - 190,
+    }
+  }
+  /** What the finds are called, clear of the own ship with its name and of each other. */
+  function drawFindNames(
+    finds: ReturnType<typeof findsInView>,
+    taken: readonly Rect[],
+  ) {
+    const used = [...taken];
+    for (const { name, note, p, color } of finds) {
+      const w = Math.min(
+          180,
+          Math.max(textWidth(ui, name, 14), textWidth(ui, note, 13)),
+        ),
+        side = p.x > ui.width - 190 ? [true, false] : [false, true],
+        places = [0, 40, -40, 76, -76].flatMap((down) =>
+          side.map((left) => ({
+            left,
+            box: {
+              ...{ x: left ? p.x - 17 - w : p.x + 17, y: p.y - 17 + down },
+              ...{ w, h: 34 },
+            },
+          })),
+        ),
+        { left, box } = places.find(({ box }) => fits(box, used)) ?? places[0]!,
         align = left ? "right" : "left",
-        at = p.x + (left ? -17 : 17);
-      drawText(ui, name, at, p.y - 17, { size: 14, color, align, width: 180 });
-      drawText(ui, note, at, p.y + 1, { size: 13, align, width: 180 });
+        at = left ? box.x + w : box.x;
+      used.push(box);
+      drawText(ui, name, at, box.y, { size: 14, color, align, width: 180 });
+      drawText(ui, note, at, box.y + 18, { size: 13, align, width: 180 });
     }
   }
   function drawPublicStations(chart: Chart, ship: Point) {
@@ -1042,6 +1074,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       });
     }
   }
+  /** Gives the places of the own ship and its name, which other names keep clear of. */
   function drawHelm(
     state: GameUIState,
     {
@@ -1056,7 +1089,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       publicStations,
     }: Chart,
     goal: Point | undefined,
-  ) {
+  ): Rect[] {
     const c = ui.ctx,
       sea = palette.blue;
     if (onStation) {
@@ -1122,7 +1155,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           },
         );
       }
-      return;
+      return [
+        { x: helm.x - 13, y: helm.y - 13, w: 26, h: 26 },
+        { x: helm.x - 16, y: helm.y + 13, w: 32, h: 20 },
+      ];
     }
     if (docked) {
       c.beginPath();
@@ -1178,6 +1214,11 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       width: 142,
       align: left ? "right" : "left",
     });
+    const w = Math.min(142, textWidth(ui, nameText(state.shipName), 15));
+    return [
+      { x: helm.x - 22, y: helm.y - 22, w: 44, h: 44 },
+      { x: left ? helm.x - 25 - w : helm.x + 25, y: helm.y - 12, w, h: 24 },
+    ];
   }
 
   function drawCommands(
@@ -1651,10 +1692,11 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
               chosen &&
               targets.find((t) => spaceTargetId(t.id, nav) === chosen);
             if (mark) drawChosen(mark.pixel, mark.radius);
-            drawFinds(nav.finds ?? [], chart);
+            const finds = findsInView(nav.finds ?? [], chart);
+            drawFinds(finds);
             if (goal) drawGoal(goal, chart, beacon);
             drawObjective(chart, ship);
-            drawHelm(state, chart, goal);
+            drawFindNames(finds, drawHelm(state, chart, goal));
           },
         },
       );

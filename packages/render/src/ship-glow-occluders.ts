@@ -621,10 +621,9 @@ export function createShipGlowOccluders(
     }
     // Sources hidden from the camera are absent from its active mesh list.
     // Preserve their independent mask draws unless a glow proxy owns them.
-    if (detail)
-      for (const source of retained)
-        if (inHelmBatch(source) && !renderList.includes(source))
-          renderList.push(source);
+    for (const source of retained)
+      if (inHelmBatch(source) && !renderList.includes(source))
+        renderList.push(source);
     for (const proxy of proxies)
       if (proxy.isEnabled() && (!parked || !fullHullMasks.has(proxy)))
         renderList.push(proxy);

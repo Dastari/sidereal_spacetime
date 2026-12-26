@@ -328,6 +328,8 @@ test("two new players still beat a veteran", () => {
     rounds: magazine,
     /** Last Stand is left. */
     stands: extra > 0,
+    /** Until then no hit harms, after Last Stand. */
+    safe: 0,
     /** Moments, in ms, when the next shot, the running heal and the next medkit are due. */
     shot: random() * 300,
     healing: 0,
@@ -345,12 +347,13 @@ test("two new players still beat a veteran", () => {
     if (me.kits && me.hp <= CHARACTER_MAX_HEALTH - me.heal && now >= me.ready)
       return void (me.healing = now + medkit.useMs);
     if (now < me.shot) return;
-    if (random() < 0.5)
+    if (random() < 0.5 && now >= foe.safe)
       foe.hp -= mitigateCharacterDamage(gun.damage, foe.armour, piercing);
     if (foe.hp <= 0 && foe.stands) {
       foe.stands = false;
       foe.hp = ABILITY_RULES.lastStandHealth;
       foe.shot = Math.max(foe.shot, now + ABILITY_RULES.lastStandMs);
+      foe.safe = now + ABILITY_RULES.lastStandSafeMs;
     }
     me.shot = now + gun.cooldownMs;
     if (!--me.rounds) {
