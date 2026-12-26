@@ -1,16 +1,26 @@
 import { readFileSync } from "node:fs";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
+import {
+  KEYSTONE_PAD_PLAN as padPlan,
+  KEYSTONE_PLAN as plan,
+  TUMBE_PLAN,
+  type StationPlan,
+} from "@sidereal/content/station-plan";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { stationChannel } from "@sidereal/sim/station-channel";
 import { holdRings, laneGates, laneLamps } from "@sidereal/sim/station-lanes";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
 import { stationCratePose } from "./cargo";
+import type { BerthKit } from "./berth-kit";
+import { createChannel } from "./channel";
 import {
   createStationDockingView,
+  landingPadSeen,
   openHangars,
   roofHeight,
   shipsUnderRoof,
@@ -294,6 +304,54 @@ it("says stop, go and wait at a gate by shape, not by colour alone", async () =>
   ];
   expect(seen.map((set) => set.size)).toEqual([1, 1, 1, 1]);
   expect(new Set(seen.flatMap((set) => [...set])).size).toBe(4);
+  // "Wait" swells and fades, but nobody meets a dark sign.
+  view.update(
+    state({ viewer: { phase: "hold", berthId: "" } }),
+    origin,
+    2.8 / 2,
+  );
+  const { lights } = stationLights(plan),
+    darkest = view
+      .levels()
+      .filter((_, i) => lights[i]!.kind === "gate" && lights[i]!.face)
+      .map(({ level }) => level);
+  expect(Math.min(...darkest)).toBeGreaterThan(0.3);
+});
+
+it("lays the hangar floor of the outpost from plates of many ships, in as many draws as any other", () => {
+  /** The paint of every plate of a floor, by its row of draws. */
+  const floor = (at: StationPlan, id: string) => {
+    const paints: (string[] | undefined)[] = [],
+      berth = at.berths.find((b) => b.id === id)!,
+      rows = {
+        row: () => ({
+          set: (places: Float32Array, own?: Float32Array) =>
+            paints.push(
+              own &&
+                Array.from({ length: places.length / 16 }, (_, i) =>
+                  own.slice(i * 4, i * 4 + 3).join(),
+                ),
+            ),
+          dispose() {},
+        }),
+      } as unknown as BerthKit;
+    createChannel(
+      scene,
+      new TransformNode("station", scene),
+      rows,
+      at,
+      berth,
+      stationChannel(at, berth)!,
+    ).set(true, undefined, 0, "near");
+    return paints;
+  };
+  const [edge, ...plates] = floor(TUMBE_PLAN, "R1");
+  expect(new Set(edge)).toEqual(new Set(["1,1,1"]));
+  expect(plates.length).toBeGreaterThan(2);
+  for (const row of plates.slice(0, -1))
+    expect(new Set(row).size).toBeGreaterThan(4);
+  // Every other hangar keeps the floor of its maker.
+  expect(floor(plan, "H2").every((paints) => !paints)).toBe(true);
 });
 
 it("takes the roof off the hangar of a pilot who is near it", () => {
@@ -542,4 +600,54 @@ it("draws a crate where the server's own path has it", () => {
   expect(beams()!.isEnabled()).toBe(false);
   view.dispose();
   expect(scene.meshes).toHaveLength(0);
+});
+
+it("shuts the hatch over a landing pad inside its bay, and then has only the hangar round the ship", async () => {
+  const at = (hatch: number) =>
+      state({
+        plan: padPlan,
+        floorSeen: () => true,
+        pads: [
+          {
+            berthId: "P1",
+            motion: { down: 1, hatch, struts: 1 },
+            below: hatch === 0,
+          },
+        ],
+        landed: [
+          {
+            shipId: "own",
+            berthId: "P1",
+            dropM: 12.6,
+            struts: 1,
+            stairs: 0,
+            entryId: "",
+            aboard: true,
+          },
+        ],
+      }),
+    room = padPlan.rooms.find(
+      ({ id }) => id === padPlan.berths.find(({ id }) => id === "P1")!.room,
+    )!,
+    half =
+      Math.min(room.rect[2] - room.rect[0], room.rect[3] - room.rect[1]) / 2,
+    view = await dockingView(at(1));
+  for (const hatch of [0.98, 0.7]) {
+    view.update(at(hatch), origin, Infinity);
+    for (const leaf of ["pad-leaf-l:P1", "pad-leaf-r:P1"]) {
+      const { low, high } = span(leaf, "pad-root:P1");
+      expect(Math.max(-low.z, high.z)).toBeLessThan(half);
+    }
+  }
+  const seen = (hatch: number) => {
+    const { hangar, inside } = landingPadSeen(at(hatch))!;
+    return [!!inside, hangar.alone];
+  };
+  // The black round the hangar is there before the station behind it goes.
+  expect([0.7, 0.2, 0].map(seen)).toEqual([
+    [false, false],
+    [true, false],
+    [true, true],
+  ]);
+  view.dispose();
 });

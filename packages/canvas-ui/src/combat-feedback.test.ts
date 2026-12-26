@@ -158,6 +158,48 @@ it("displays only a newly accepted impact and preserves the underlying pointer t
   }
 });
 
+it("flashes red for a blow, but not four times a second while the air is bad", () => {
+  let flashes = 0;
+  const said: string[] = [];
+  const ui = {
+    ctx: new Proxy(
+      {},
+      {
+        get: (_, name) =>
+          name === "createRadialGradient"
+            ? () => (flashes++, { addColorStop() {} })
+            : () => {},
+      },
+    ),
+    panels: [],
+    measureWidth: () => 10,
+    text: (msg: string) => said.push(msg),
+  } as unknown as CanvasUI;
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  try {
+    const draw = createCombatFeedback(
+        () => 100,
+        () => 5_000_000,
+      ),
+      state = (hitSequence: bigint, due: bigint) => ({
+        connected: true,
+        vitals: {
+          ...{ health: 60, maxHealth: 100, state: "active", hitSequence },
+          ...{ lastHitDamage: 4, downedUntilMicros: 0n },
+        },
+        suitWarning: { danger: true, due },
+      });
+    draw(ui, 640, 480, state(1n, 0n), () => {});
+    draw(ui, 640, 480, state(2n, 5_250_000n), () => {});
+    expect([flashes, said]).toEqual([0, ["-4 health"]]);
+    // Shot while the breath is still held: that is a blow like any other.
+    draw(ui, 640, 480, state(3n, 9_000_000n), () => {});
+    expect(flashes).toBe(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("shows the damage dealt above the panels at the weapon", () => {
   const at: number[] = [];
   const ui = {

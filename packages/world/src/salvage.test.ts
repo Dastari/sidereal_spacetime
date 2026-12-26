@@ -51,6 +51,7 @@ import WREN_R2 from "./fixtures/fed-s-wren-r2.prefab.json";
 type Row = Record<string, any>;
 
 const PRIMARY: Record<string, string> = {
+  stationVisit: "characterId",
   salvageReceipt: "key",
   salvageExpirySchedule: "salvageId",
   salvageExpiryCursor: "id",
@@ -416,6 +417,28 @@ describe("salvage world authority", () => {
       characterId: "char-other",
       containerId: "pockets-other",
     });
+  });
+
+  it("shows who died in the hangar of a ship to those in that hangar only", () => {
+    const { db, ctxFor } = makeFixture(),
+      stands = (characterId: string, hangarId: string) => {
+        db.stationVisit.characterId.delete(characterId);
+        db.stationVisit.insert({
+          ...{ characterId, stationId: "ship-1", deck: -1, hangarId, z: -15 },
+        });
+      },
+      seen = () => visibleSalvageContainers(ctxFor(OWNER)).length;
+    stands("char-other", "ship-a");
+    const corpse = spawnCorpseSalvage(ctxFor(OWNER), "char-other")!;
+    expect(corpse.deckId).toBe("ship-1/deck--1/of-ship-a");
+    db.inventoryItem.insert({
+      ...{ id: "loot", characterId: "", definitionId: "medkit", quantity: 1 },
+      ...{ containerId: corpse.containerId, equipmentSlot: "", x: 0, y: 0 },
+    });
+    stands("char-owner", "ship-b");
+    expect(seen()).toBe(0);
+    stands("char-owner", "ship-a");
+    expect(seen()).toBe(1);
   });
 
   it("gives guns and armour in the loot a roll and a receipt, and nothing else", () => {
