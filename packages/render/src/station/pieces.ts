@@ -117,6 +117,8 @@ export interface StationFloorSpec extends StationLookSpec {
   /** The channel of a berth, x0, y0, x1, y1: an open pit whose covers are drawn
    * with the docks. */
   channel?: readonly [number, number, number, number];
+  /** The opening over a landing pad, x0, y0, x1, y1: nothing lies there. */
+  hole?: readonly [number, number, number, number];
   /** Seen only from another room or far away: use lighter kit LOD. */
   far?: boolean;
 }

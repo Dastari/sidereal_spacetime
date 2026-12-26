@@ -1,4 +1,4 @@
-import { helmBatches } from "./helm-detail-batches";
+import { flightBank, helmBatches } from "./helm-detail-batches";
 import { applySurfaceFinish } from "../molded-plastic";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -65,11 +65,7 @@ export function helmDetail(
 ) {
   const scene = root.getScene();
   if (!usesStructuralDetail(scene) || typeof Worker === "undefined") return;
-  const bank = root.getChildTransformNodes(
-    false,
-    (n) =>
-      n.name.startsWith("authored-template:") && n.name.endsWith(":flight"),
-  )[0];
+  const bank = flightBank(root);
   if (!bank) return;
   const sources: Mesh[] = [],
     batches: PaintBatch[] = [];

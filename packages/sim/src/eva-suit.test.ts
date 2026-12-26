@@ -238,6 +238,15 @@ describe("suit life-support resources, exposure, availability and weapon recoil"
     );
     expect(freeIdle.propellantKg).toBe(EVA_SUIT_RESOURCES.maxPropellantKg);
 
+    const seeing = (helmetSealed: boolean) =>
+      freeIdle.powerJ -
+      stepEvaSuitResources(
+        { ...fullResources(), helmetSealed, nightVision: true },
+        { allocation: idleAlloc, dt: 1, mode: "free" },
+      ).powerJ;
+    expect(seeing(true)).toBeCloseTo(EVA_SUIT_RESOURCES.nightVisionPowerW, 9);
+    expect(seeing(false)).toBeCloseTo(0, 9);
+
     const holdAlloc = allocateEvaSuit({ fx: 0, fy: 600, torque: 0 }, mass);
     const burning = stepEvaSuitResources(fullResources(), {
       allocation: holdAlloc,

@@ -37,6 +37,7 @@ import { stationCargoSmoke } from "./station-cargo-smoke";
 import { gridCrateSmoke } from "./grid-crate-smoke";
 import { stationAirlockSmoke } from "./station-airlock-smoke";
 import { stationDockSmoke, stationHangarSmoke } from "./station-dock-smoke";
+import { stationPadSmoke } from "./station-pad-smoke";
 import { combatSmoke } from "./combat-smoke";
 import { inventorySmoke } from "./inventory-smoke";
 import {
@@ -1299,6 +1300,14 @@ if (restore) {
         wait,
         operator,
       );
+    });
+
+    await runner.step("station", "station-pad", async () => {
+      freeBerths();
+      summary.plan_station_pad = await stationPadSmoke(client, wait, operator, {
+        host,
+        database,
+      });
     });
   }
 

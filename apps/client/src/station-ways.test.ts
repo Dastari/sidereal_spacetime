@@ -54,11 +54,17 @@ it("offers the lift at its landing and the panel in the cabin", () => {
     landing = [door.a[0] + out * 1.2, y] as const;
   const call = at(2, ...landing).call(lift.link.id)!;
   expect(call).toMatchObject({
-    label: "Call lift",
+    label: "Open lift",
     refusal: undefined,
     run: { kind: "lift", id: lift.link.id, deck: 2 },
   });
   expect(call.distanceM).toBeLessThanOrEqual(call.reachM);
+  // Behind these doors it stands already; from another deck it has to come.
+  expect(
+    at(2, ...landing, {
+      lifts: [{ ...row, phase: "idle", fromDeck: 3, toDeck: 3 }],
+    }).call(lift.link.id)!.label,
+  ).toBe("Call lift");
   expect(at(2, ...landing).near).toContainEqual({
     sort: "link",
     id: lift.link.id,

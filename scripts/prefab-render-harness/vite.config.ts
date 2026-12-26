@@ -36,6 +36,7 @@ const MOUNTS: [string, string[]][] = [
     "/reviewed-planets/",
     [".runtime/planet-packs", "assets/reviewed-celestials/reviewed-planets"],
   ],
+  ["/reviewed-stars/", ["assets/reviewed-celestials/reviewed-stars"]],
   ["/assets/ship-kit/", ["assets/runtime/ship-kit"]],
   ["/assets/materials/", ["assets/runtime/materials"]],
   ["/assets/gun-kit/", ["assets/runtime/gun-kit"]],

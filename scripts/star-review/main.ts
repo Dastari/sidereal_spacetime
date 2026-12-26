@@ -7,7 +7,8 @@ import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
-import { createYellowStarRuntime } from "../../packages/render/src/environment/yellow-star-runtime";
+import { createStarRuntime } from "../../packages/render/src/environment/stellar-runtime";
+import { STAR_KINDS } from "../../packages/content/src/stars";
 const canvas = document.querySelector("canvas")!;
 const engine = new Engine(canvas, true, { preserveDrawingBuffer: true });
 engine.setSize(768, 768);
@@ -40,13 +41,6 @@ const glow = new GlowLayer("star-corona", scene, {
   mainTextureRatio: 0.5,
 });
 glow.intensity = 0.3;
-glow.customEmissiveColorSelector = (mesh, _sub, material, result) => {
-  const c = (material as PBRMaterial)?.emissiveColor;
-  if (mesh.metadata?.stellarEjecta) result.set(14, 4, 0.08, 1);
-  else if (mesh.metadata?.stellarFlare) result.set(10, 2, 0.025, 0.6);
-  else if (c) result.set(c.r * 0.5, c.g * 0.5, c.b * 0.5, 1);
-  else result.set(0, 0, 0, 1);
-};
 const receiver = CreateSphere(
   "neutral-light-receiver",
   { diameter: 0.25, segments: 24 },
@@ -61,7 +55,7 @@ receiver.material = material;
 let frames = 0;
 let start = performance.now();
 let fixedTime: number | undefined;
-let runtime: Awaited<ReturnType<typeof createYellowStarRuntime>> | undefined;
+let runtime: Awaited<ReturnType<typeof createStarRuntime>> | undefined;
 const controller = new AbortController();
 Object.assign(window, {
   starReview: {
@@ -88,17 +82,17 @@ document.querySelector("#angle")!.addEventListener("click", () => {
   camera.alpha += Math.PI * 0.65;
 });
 engine.runRenderLoop(() => {
-  runtime?.update(fixedTime ?? (performance.now() - start) / 1000);
+  runtime?.update(
+    fixedTime ?? (performance.now() - start) / 1000,
+    camera.position,
+    768 / (2 * camera.radius * Math.tan(camera.fov / 2)),
+  );
   (engine as any)._drawCalls.fetchNewFrame();
   scene.render();
   frames++;
   canvas.dataset.state = JSON.stringify({
     frames,
     ready: !!runtime,
-    flareCount: runtime?.flareCount,
-    activeFlares: runtime?.activeFlares,
-    ejectaCount: runtime?.ejectaCount,
-    convectionMaterials: runtime?.convectionMaterials,
     time: fixedTime ?? (performance.now() - start) / 1000,
     glow: glow.isEnabled,
     lighting: scene.lightsEnabled,
@@ -107,16 +101,18 @@ engine.runRenderLoop(() => {
     drawCalls: (engine as any)._drawCalls.current,
   });
 });
-createYellowStarRuntime(scene, {
-  bodyId: "yellow-review",
-  radius: 1,
+createStarRuntime(scene, {
+  bodyId: "review",
+  // `?star=` one of STAR_KINDS.
+  appearance:
+    new URLSearchParams(location.search).get("star") ?? STAR_KINDS[2]!.id,
+  ...{ radius: 1, seed: 3901 },
   signal: controller.signal,
 })
   .then((r) => {
     runtime = r;
     r.root.setEnabled(true);
-    document.querySelector("#status")!.textContent =
-      `Native star · rare animated eruptions`;
+    document.querySelector("#status")!.textContent = r.meshes[0]!.name;
   })
   .catch((e) => {
     document.querySelector("#status")!.textContent = String(e);

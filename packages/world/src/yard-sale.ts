@@ -30,6 +30,7 @@ import { ammoBoxes, removeItem } from "./ship-ammo-stores";
 import { contentsOf, keepFromShip, madeAboard } from "./ship-build";
 import { shipPrefabBinding } from "./ship-logic";
 import { berthClaimOf } from "./station-berths";
+import { giveUpHangar } from "./station-docking";
 import { moveStock, shopPurse, stockedShelves } from "./station-economy";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import {
@@ -39,7 +40,7 @@ import {
   stationOfShopInView,
   type ReadContext,
 } from "./station-shops";
-import { stationPeople } from "./station-visit";
+import { ALL_HANGARS, stationPeople } from "./station-visit";
 import { changeMoney } from "./wallet";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -119,7 +120,11 @@ function saleProblem(
     [...db.constructionPassengerVisit.by_ship.filter(shipId)].length
   )
     return "Somebody is still aboard";
-  for (const { visit } of stationPeople(ctx as ReadContext, stationId))
+  for (const { visit } of stationPeople(
+    ctx as ReadContext,
+    stationId,
+    ALL_HANGARS,
+  ))
     if (visit.returnShipId === shipId && visit.characterId !== actor.id)
       return "Somebody who came with it is still on the station";
   if (db.shipBuildQueue?.shipId.find(shipId))
@@ -229,6 +234,7 @@ export function sellShipToYard(
     shipId,
     ownShipsAt(ctx, actor, stationId).find((id) => id !== shipId)!,
   );
+  giveUpHangar(ctx, shipId);
   const { rows } = shipRows(ctx, shipId);
   forgetMoments(ctx, shipId);
   takeRows(ctx, `ship-sell:${shipId}`, rows);

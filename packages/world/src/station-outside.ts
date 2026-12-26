@@ -25,7 +25,7 @@ export const personOf = (stationId: string, { body, visit, deck }: Person) => ({
     characterId: body.id,
     visitId: visit.visitId,
     instanceId: stationId,
-    deckId: stationDeckId(stationId, deck),
+    deckId: stationDeckId(stationId, deck, visit.hangarId),
     returnShipId: "",
     returnX: 0,
     returnY: 0,
