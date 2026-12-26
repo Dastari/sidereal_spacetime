@@ -83,7 +83,12 @@ import {
   type EconomyEffect,
 } from "./developer-economy";
 import { setPatrol, type PatrolEffect } from "./developer-patrols";
-import { openShop, setStock, type ShopEffect } from "./developer-shops";
+import {
+  callStation,
+  openShop,
+  setStock,
+  type ShopEffect,
+} from "./developer-shops";
 import { VESSEL_BLUEPRINT_PREFIX } from "./developer-draft-vessel";
 import { takeLeftCharactersAlong } from "./developer-safety";
 import {
@@ -1320,6 +1325,8 @@ function undo(w: Work, operationId: string): Effect {
         : configureJumpDrive(w, effect.id, false);
     case "shop":
       return openShop(w, effect.before);
+    case "station-state":
+      return callStation(w, effect.before);
     case "stock":
       return setStock(w, effect.before);
     case "patrol":
@@ -1416,6 +1423,8 @@ function perform(w: Work, change: DeveloperChange): Effect {
       };
     case "shop":
       return openShop(w, change);
+    case "station-state":
+      return callStation(w, change);
     case "stock":
       return setStock(w, change);
     case "patrol":

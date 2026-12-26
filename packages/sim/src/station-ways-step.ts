@@ -28,6 +28,8 @@ export interface StationWaysInput {
   mayPass?: (person: StationWalker, gate: StationGate) => boolean;
   /** Doors whose button was pressed by somebody who may. */
   pressed?: ReadonlySet<string>;
+  /** Doors that stand open for everybody, locked or not: people leave by them. */
+  held?: ReadonlySet<string>;
   /** Rooms with a fight in them: their blast doors stay shut. */
   fights?: ReadonlySet<string>;
   /** What moves a door, and whether a lift has power. Without it all have. */
@@ -67,6 +69,7 @@ export function stepStationWays(
   const due = new Set<string>([
     ...crowds.keys(),
     ...input.doors,
+    ...(input.held ?? []),
     ...(input.pressed ?? []),
   ]);
   const write = (id: string, next: StationDoorState | undefined) => {
@@ -93,6 +96,7 @@ export function stepStationWays(
         way.timing,
         {
           ...sense(crowds.get(id), state),
+          standsOpen: input.held?.has(id),
           pressed: input.pressed?.has(id) ?? false,
           crank: crank(id),
           sealed:

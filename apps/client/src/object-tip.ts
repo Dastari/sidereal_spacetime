@@ -46,6 +46,7 @@ export type TipCommand =
   | { kind: "lift"; id: string; deck: number }
   | { kind: "airlock"; stationId: string }
   | { kind: "shuttle" }
+  | { kind: "drill"; on: boolean }
   /** Another camera on a screen. */
   | { kind: "screen"; screenId: string; slot: number; cameraId: string }
   /** The same on the own ship, only for this player: `<screen>:<slot>`. */

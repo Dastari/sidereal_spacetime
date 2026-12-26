@@ -1419,9 +1419,8 @@ export function createWorldSound(audio: Audio = gameAudio) {
           !!now.station ||
           !!s.stationWays ||
           (!s.eva &&
-            !s.seated &&
             s.interior &&
-            (!cabin || cabin.inside(s.localX, s.localY)));
+            (s.seated || !cabin || cabin.inside(s.localX, s.localY)));
         thunder.moment(area, {
           alpha: audio.cameraAlpha(),
           inside: !!inside,

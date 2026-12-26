@@ -11,7 +11,7 @@ import {
   mountTileRequired,
   mountTileSizes,
 } from "@sidereal/content/ship-mount-tiles";
-import { isShipLamp } from "@sidereal/content/ship-lamps";
+import { hasShipHead } from "@sidereal/content/ship-cameras";
 import {
   roomStampSize,
   shipRoomStamp,
@@ -259,7 +259,7 @@ export function createShipDesign(
   /** Whether a piece that is turned like this stands on the side of the hull. A lamp can stand on the roof too. */
   const onSide = (what: string, turn?: Turn) =>
     !!sideGunSpec(what) &&
-    (!isShipLamp(what) || turn === "port" || turn === "starboard");
+    (!hasShipHead(what) || turn === "port" || turn === "starboard");
   const engineSpec = (what: string) => {
     const part = catalog.get(what);
     return part &&
@@ -637,7 +637,7 @@ export function createShipDesign(
       const snapped = snapSideGun(ship, what, near, { catalog });
       // Away from the sides of the hull a lamp goes on the roof.
       if (
-        !isShipLamp(what) ||
+        !hasShipHead(what) ||
         Math.hypot(near[0] - snapped.at[0], near[1] - snapped.at[1]) <
           LAMP_SIDE_REACH_M
       )
@@ -769,7 +769,7 @@ export function createShipDesign(
                   catalog,
                   profile,
                 )
-              : sideGunSpec(what) && !isShipLamp(what)
+              : sideGunSpec(what) && !hasShipHead(what)
                 ? hasSideGunSlot(ship, what, { catalog, profile })
                 : engineSpec(what)
                   ? hasEngineSocket(ship, what, { catalog, profile })
