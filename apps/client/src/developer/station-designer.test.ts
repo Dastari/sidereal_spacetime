@@ -136,3 +136,32 @@ test("furniture is moved with what stands on it, and not into the way of people"
   d.choose({ kind: "room", id: room.id });
   expect(d.designer.tools().map((t) => t.id)).not.toContain("remove");
 });
+
+test("a walkway and a crane are put up in a hall, shown on its plan, and taken away", () => {
+  const d = desk(),
+    hall = KEYSTONE_PLAN.rooms.find((r) => r.id === "belts")!,
+    [x0, y0, x1, y1] = hall.rect;
+  d.choose({ kind: "room", id: hall.id });
+  d.add("walkway-3-8");
+  const free = () => {
+    for (let y = y0 + 1; y < y1; y++)
+      for (let x = x0 + 5; x < x1; x += 2)
+        if (!d.designer.place()!.shape([x, y]).reason) return [x, y] as const;
+    throw new Error("No place for a walkway");
+  };
+  d.designer.place()!.place(free());
+  // The next one can follow at once.
+  expect(d.designer.placing()).toBe(true);
+  d.designer.stop();
+  d.add("crane-bridge");
+  d.designer.place()!.place([(x0 + x1) / 2, (y0 + y1) / 2]);
+  expect(d.designer.placing()).toBe(false);
+  expect(d.designer.furniture(true)!.above!.map(({ kind }) => kind)).toEqual([
+    "walkway",
+    "stair",
+    "crane",
+  ]);
+  d.tool("remove-overhead");
+  d.tool("remove-overhead");
+  expect(d.plan()).toEqual(KEYSTONE_PLAN);
+});
