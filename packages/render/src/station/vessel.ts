@@ -52,6 +52,7 @@ import {
   attachStationBatteryLamps,
   stationPiecesWithBatteryLamps,
 } from "../station-battery-lamps";
+import { attachStationCranes, cranesNow } from "../cranes";
 import {
   attachStationMachines,
   stationPiecesWithoutMachineParts,
@@ -188,7 +189,8 @@ export function createStationVessel(
     batteries = drawBattery
       ? attachStationBatteryLamps(scene, view, drawBattery)
       : undefined,
-    machines = drawBattery ? attachStationMachines(scene, view) : undefined;
+    machines = drawBattery ? attachStationMachines(scene, view) : undefined,
+    cranes = drawBattery ? attachStationCranes(scene, view) : undefined;
   const none: readonly Float32Array[] = [];
   let soft = {
     of: [none, none],
@@ -325,6 +327,14 @@ export function createStationVessel(
       live ? ways.groundAt({ x, y }, z) : undefined,
     heightOf: (x: number, y: number, z: number) =>
       live ? ways.heightOf({ x, y }, z) : z,
+    /** Is the room at this place drawn, on whatever deck this height is? */
+    shows(x: number, y: number, z: number) {
+      const { decks } = view.station,
+        off = (deck: number) => Math.abs(decks.get(deck)!.elevationM - z),
+        deck = [...decks.keys()].sort((a, b) => off(a) - off(b))[0]!,
+        room = view.station.roomAt(deck, x, y);
+      return !room || view.rooms.visible.has(room.id);
+    },
     carry: <T extends { localX: number; localY: number; elevationM?: number }>(
       items: readonly T[],
     ) => (live ? ways.carry(items) : items),
@@ -389,6 +399,14 @@ export function createStationVessel(
     },
     /** Rooms that have no more than emergency lamps at this moment. */
     dark: () => dark,
+    /** Whether the room at a place is one of them. */
+    darkAt(deckId: string | undefined, x: number, y: number) {
+      const deck = deckOf({ constructionDeckId: deckId });
+      return (
+        deck !== undefined &&
+        dark.has(view.station.roomAt(deck, x, y)?.id ?? "")
+      );
+    },
     /** The first look at the rooms and signs is complete. */
     settled: () => view.settled() && (signs !== undefined || signsLeft),
     /** `dt` Infinity: the first look, with doors already where they belong.
@@ -449,7 +467,17 @@ export function createStationVessel(
         nowMs: sharedMs,
         still: state.reducedMotion || state.reducedFlash,
       });
-      changed = lit || charged || moved || warned || changed;
+      const { shown, crates } = cranesNow(
+        view.station.plan,
+        state.stationWays?.cranes ?? [],
+        BigInt(Math.round(sharedMs * 1000)),
+      );
+      const carried = cranes?.update(
+        shown,
+        crates,
+        Number.isFinite(dt) ? dt : 0,
+      );
+      changed = lit || charged || moved || carried || warned || changed;
       shops.look(frame.deck, [at.x, at.y]);
       changed =
         shops.live({
@@ -589,6 +617,7 @@ export function createStationVessel(
       ways.dispose();
       view.dispose();
       machines?.dispose();
+      cranes?.dispose();
     },
   };
 }

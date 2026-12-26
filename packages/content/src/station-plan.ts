@@ -1,5 +1,6 @@
 import type { StationFurnish } from "./station-furnish";
 import type { StationPeople } from "./station-posts";
+import type { Crane, Gantry } from "./gantry";
 import type { ScreenTheme } from "./world-screens";
 import keystone from "./station-keystone.v1.json";
 import { LANDING_PAD, landingPadSize } from "./landing-pads";
@@ -261,6 +262,9 @@ export interface StationPlan {
   fixtures: StationFixture[];
   outside?: StationOutsideItem[];
   cargoBays?: StationCargoBay[];
+  /** Raised walkways and cranes (#1823). */
+  gantries?: Gantry[];
+  cranes?: Crane[];
   /** The service "docking control": it flies a ship with a berth in, when its pilot asks. Read it
    * through `hasDockingControl`. */
   dockingControl?: boolean;
@@ -443,10 +447,37 @@ export function stationPlanErrors(plan: StationPlan): string[] {
     fixture: plan.fixtures,
     outside: plan.outside ?? [],
     "cargo bay": plan.cargoBays ?? [],
+    gantry: plan.gantries ?? [],
+    crane: plan.cranes ?? [],
     emitter: (plan.cargoBays ?? []).flatMap(({ emitters }) => emitters),
   }))
     if (new Set(list.map(({ id }) => id)).size !== list.length)
       errors.push(`duplicate ${name} id`);
+  const within = ([x0, y0, x1, y1]: StationRect, roomId: string) => {
+    const r = rooms.get(roomId)?.rect;
+    return !!r && x0 >= r[0] && y0 >= r[1] && x1 <= r[2] && y1 <= r[3];
+  };
+  for (const { id, room, floors, stairs, cabins = [] } of plan.gantries ?? []) {
+    const boxes = [
+      ...floors,
+      ...stairs.map(({ rect }) => rect),
+      ...cabins.map(({ at: [x, y] }): StationRect => [x, y, x + 3, y + 3]),
+    ];
+    if (boxes.some((box) => box.some((v) => !Number.isInteger(v))))
+      errors.push(`${id} is off the 1 m grid`);
+    if (boxes.some((box) => !within(box, room)))
+      errors.push(`${id} leaves its room`);
+    if (!stairs.length) errors.push(`nobody gets up to ${id}`);
+  }
+  for (const { id, room, kind, field, at } of plan.cranes ?? []) {
+    const box: StationRect | undefined =
+      kind === "bridge" || kind === "dock"
+        ? field
+        : at && [at[0], at[1], at[0], at[1]];
+    if (!box) errors.push(`${id} has no place`);
+    // The rails of a dock crane run along the quay, its boom over the ship.
+    else if (!within(box, room)) errors.push(`${id} leaves its room`);
+  }
   const solid = plan.rooms.filter(({ kind }) => kind !== "void");
   solid.forEach((a, i) => {
     if (a.rect.some((v) => !Number.isInteger(v)))

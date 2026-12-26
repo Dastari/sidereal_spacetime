@@ -278,6 +278,7 @@ import SetShipGravityReducer from "./set_ship_gravity_reducer";
 import SetShipInventoryGrantReducer from "./set_ship_inventory_grant_reducer";
 import SetShipLampsReducer from "./set_ship_lamps_reducer";
 import SetSkillChoiceReducer from "./set_skill_choice_reducer";
+import SetStationCraneReducer from "./set_station_crane_reducer";
 import SetStationShopOpenReducer from "./set_station_shop_open_reducer";
 import SetStationSwitchReducer from "./set_station_switch_reducer";
 import SetSupercruiseReducer from "./set_supercruise_reducer";
@@ -578,6 +579,7 @@ import VisibleSkillPactsRow from "./visible_skill_pacts_table";
 import VisibleStationBatteriesRow from "./visible_station_batteries_table";
 import VisibleStationBerthsRow from "./visible_station_berths_table";
 import VisibleStationCargoRow from "./visible_station_cargo_table";
+import VisibleStationCranesRow from "./visible_station_cranes_table";
 import VisibleStationDeliveriesRow from "./visible_station_deliveries_table";
 import VisibleStationDoorsRow from "./visible_station_doors_table";
 import VisibleStationGatesRow from "./visible_station_gates_table";
@@ -2197,6 +2199,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleStationCargoRow),
+  visibleStationCranes: __table({
+    name: 'visible_station_cranes',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleStationCranesRow),
   visibleStationDeliveries: __table({
     name: 'visible_station_deliveries',
     indexes: [
@@ -2571,6 +2580,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_ship_inventory_grant", SetShipInventoryGrantReducer),
   __reducerSchema("set_ship_lamps", SetShipLampsReducer),
   __reducerSchema("set_skill_choice", SetSkillChoiceReducer),
+  __reducerSchema("set_station_crane", SetStationCraneReducer),
   __reducerSchema("set_station_shop_open", SetStationShopOpenReducer),
   __reducerSchema("set_station_switch", SetStationSwitchReducer),
   __reducerSchema("set_supercruise", SetSupercruiseReducer),

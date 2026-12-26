@@ -28,6 +28,7 @@ import {
   type StationFurniture,
   type StationFurnitureItem,
 } from "./furniture";
+import { overheadRows } from "../gantry-rows";
 import { createInsetNativeBatches } from "../inset-native-batches";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
 import {
@@ -99,7 +100,7 @@ const CEILING_M = 3.5;
  * jambs of the doors. */
 const CORNER_M = { along: 0.0035, up: 0.0015 };
 /** Pieces of the furnishing that one walks below. */
-const DECK_ON_LEGS = /^(gantry|walkway)\.\d/;
+const DECK_ON_LEGS = /^(gantry|walkway|crane)\./;
 
 export interface StationRoomView {
   id: string;
@@ -550,9 +551,10 @@ export function* stationRoomSteps(
           : [],
       ),
       wallOf = stationFurnishWalls(station.furnish, roomId);
-    for (const [index, row] of (
-      station.furnish?.rooms[roomId] ?? []
-    ).entries()) {
+    for (const [index, row] of [
+      ...(station.furnish?.rooms[roomId] ?? []),
+      ...overheadRows(plan, roomId),
+    ].entries()) {
       const item: StationFurnitureItem = {
           at: wingToStation(wing, [row[1], row[2]]),
           turn,

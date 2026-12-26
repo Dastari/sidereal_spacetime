@@ -20,6 +20,7 @@ import {
   stepStationActor,
   stepStations,
 } from "./station-plan-host";
+import { stationPlaceOf, stationReach } from "./station-visit";
 import {
   callLift,
   closeGate,
@@ -450,4 +451,40 @@ test("a door opens before a visitor of the station walks through it (#879)", () 
   expect(
     db.stationDoorState.iter().find((d: any) => d.wayId === door.id),
   ).toMatchObject({ open: true, locked: false });
+});
+
+test("somebody up on a gantry is on the server's height, seen in their hall only, and gets down again", () => {
+  put(0, 87, 44, 1);
+  put(1, 95, 47.5, 1);
+  put(2, 118, 80, 1);
+  expect(at(0)).toMatchObject({ z: -5, linkId: "" });
+  go(0, 93, 44);
+  expect(at(0)).toMatchObject({ deck: 1, z: -2, linkId: "factory-ring" });
+  // Below them people walk on, on the floor.
+  go(1, 95, 42);
+  expect(at(1)).toMatchObject({ z: -5, linkId: "" });
+  // The hall sees both. Behind its closed door nobody does.
+  expect(seenBy(1)).toEqual(["c0", "c1"]);
+  expect(seenBy(2)).toEqual(["c2"]);
+  // From up there nobody reaches what stands on the floor.
+  const near = (n: number) =>
+    stationReach(
+      ctx,
+      stationPlaceOf(ctx, "c" + n)!,
+      { deck: 1, x: at(n).x + 0.5, y: at(n).y },
+      2,
+    );
+  expect([near(0), near(1)]).toEqual([false, true]);
+  go(0, 120.5, 44);
+  go(0, 120.5, 48);
+  expect(at(0)).toMatchObject({ z: -5, linkId: "" });
+});
+
+test("somebody whose gantry is gone from the plan stands on the floor again", () => {
+  put(0, 87, 44, 1);
+  go(0, 93, 44);
+  const visit = db.stationVisit.characterId.find("c0");
+  db.stationVisit.characterId.update({ ...visit, linkId: "an-old-gantry" });
+  go(0, 93.3, 44);
+  expect(at(0)).toMatchObject({ deck: 1, z: -5, linkId: "" });
 });
