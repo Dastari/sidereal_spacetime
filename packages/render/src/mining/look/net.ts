@@ -28,9 +28,6 @@ export function netOf(
     nx = bx * B + 1,
     ny = by * B + 1,
     nz = bz * B + 1,
-    layer = nx * ny,
-    value = new Float32Array(layer * nz).fill(NaN),
-    vertex = new Int32Array(layer * nz).fill(-1),
     points: number[] = [],
     where: number[] = [],
     // A brick of 4 steps: from its middle to a corner.
@@ -43,7 +40,17 @@ export function netOf(
           Math.round((part[2] - x0) / step),
           Math.round((part[3] - z0) / step),
         ]
-      : [0, 0, nx, nz];
+      : [0, 0, nx, nz],
+    // Only the part has a place in memory, and one row round it.
+    iw = Math.max(0, i0 - 1),
+    kw = Math.max(0, k0 - 1),
+    wide = Math.max(0, Math.min(nx - 1, i1 + 1) - iw + 1),
+    deep = Math.max(0, Math.min(nz - 1, k1 + 1) - kw + 1),
+    layer = wide * ny,
+    value = new Float32Array(layer * deep).fill(NaN),
+    vertex = new Int32Array(layer * deep).fill(-1),
+    place = (i: number, j: number, k: number) =>
+      (k - kw) * layer + j * wide + i - iw;
   let asked = 0;
   const live: number[] = [];
   for (let c = 0; c < bz; c++)
@@ -59,7 +66,7 @@ export function netOf(
         if (Math.abs(v) < far) live.push(a, b, c);
       }
   const read = (i: number, j: number, k: number) => {
-    const at = k * layer + j * nx + i;
+    const at = place(i, j, k);
     let v = value[at]!;
     if (v !== v) {
       asked++;
@@ -69,13 +76,13 @@ export function netOf(
   };
   const corner = new Float32Array(8),
     // Where the skin crosses an edge of the grid, and which way it faces there.
-    crossing = new Map<number, number>(),
+    crossing = new Int32Array(3 * layer * deep).fill(-1),
     met: number[] = [],
     e = step * 0.12,
     meet = (i: number, j: number, k: number, axis: 0 | 1 | 2, t: number) => {
-      const at = (k * layer + j * nx + i) * 3 + axis;
-      let c = crossing.get(at);
-      if (c !== undefined) return c;
+      const at = place(i, j, k) * 3 + axis;
+      let c = crossing[at]!;
+      if (c >= 0) return c;
       const x = x0 + (i + (axis === 0 ? t : 0)) * step,
         y = y0 + (j + (axis === 1 ? t : 0)) * step,
         z = z0 + (k + (axis === 2 ? t : 0)) * step,
@@ -92,7 +99,7 @@ export function netOf(
       const off = (v / l) * e;
       c = met.length;
       met.push(x + a * off, y + b * off, z + d * off, a, b, d);
-      crossing.set(at, c);
+      crossing[at] = c;
       return c;
     },
     here: number[] = [],
@@ -180,7 +187,7 @@ export function netOf(
               z = mz + ((z - mz) * most) / far;
             }
           }
-          vertex[k * layer + j * nx + i] = points.length / 3;
+          vertex[place(i, j, k)] = points.length / 3;
           points.push(x, y, z);
           normal.push(a / l, b / l, d / l);
           sharp.push(apart < 0.93 ? 1 : 0);
@@ -189,14 +196,14 @@ export function netOf(
   const indices: number[] = [];
   for (let q = 0; q < where.length; q += 3) {
     const [i, j, k] = [where[q]!, where[q + 1]!, where[q + 2]!],
-      at = k * layer + j * nx + i,
+      at = place(i, j, k),
       solid = value[at]! > 0;
     if (i < i0 || i >= i1 || k < k0 || k >= k1) continue;
     // Three edges start at a corner; each that crosses the skin has four cells round it.
     for (const [axis, u, v, edge] of [
-      [1, nx, layer, j && k],
-      [nx, layer, 1, k && i],
-      [layer, 1, nx, i && j],
+      [1, wide, layer, j && k],
+      [wide, layer, 1, k && i],
+      [layer, 1, wide, i && j],
     ] as const) {
       if (!edge || value[at + axis]! > 0 === solid) continue;
       const a = vertex[at]!,

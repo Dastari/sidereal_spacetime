@@ -38,7 +38,6 @@ import {
   cutRockPiece,
   findRockPiece,
   forgetRockPieces,
-  isCarved,
   isPieceId,
   mineralsOf,
   pieceAsRock,
@@ -729,24 +728,22 @@ export function fieldRocksAlong(
   return found;
 }
 
-/** The cells that are left of a rock that is carved, for those who only look. Undefined for the others,
- * which are round. */
-export function carvedForm(
+/** The cells that are left of a rock, for those who only look. Ships, shots and people meet these, and
+ * the picture is made from them. */
+export function solidCells(
   db: FieldReadDb,
   rock: Pick<ProceduralFieldRock, "id" | "x" | "y" | "radius" | "seed">,
 ) {
   const piece = isPieceId(rock.id)
     ? db.asteroidRockPiece?.id.find(rock.id)
     : undefined;
-  return isCarved(rock, piece?.rockRadius ?? rock.radius)
-    ? solidForm(
-        rock,
-        piece,
-        piece
-          ? piece.cellsLeft
-          : db.asteroidRockState?.rockId.find(rock.id)?.cellsLeft,
-      )
-    : undefined;
+  return solidForm(
+    rock,
+    piece,
+    piece
+      ? piece.cellsLeft
+      : db.asteroidRockState?.rockId.find(rock.id)?.cellsLeft,
+  );
 }
 /** Rocks near the straight way to this place, no farther ahead than `aheadM`: what a ship that a computer
  * flies looks out for, a pirate as well as the autopilot. */
@@ -855,16 +852,13 @@ export function nearbyFieldRocksForMover(
   }
   const solidFor = new Set([mover.id]);
   return near.slice(0, maxRocks).flatMap((rock) => {
-    const form = carvedForm(db, rock),
-      body = form
-        ? solidBody(
-            rock.id,
-            form,
-            mover,
-            { x: mover.nextX, y: mover.nextY },
-            mover.boundRadius + CARVING.cellM,
-          )
-        : { id: rock.id, x: rock.x, y: rock.y, radius: rock.radius };
+    const body = solidBody(
+      rock.id,
+      solidCells(db, rock),
+      mover,
+      { x: mover.nextX, y: mover.nextY },
+      mover.boundRadius + CARVING.cellM,
+    );
     return body
       ? {
           ...body,
@@ -890,15 +884,14 @@ export const rockInCircle = (
   /** Rocks so far over or under the plane of flight count too. */
   marginM = 0,
 ) =>
-  fieldRocksAlong(db, systemId, at, at, radius, marginM).some((rock) => {
-    if (rock.id === except) return false;
-    const form = carvedForm(db, rock);
-    return form
-      ? !!solidBody(rock.id, form, at, at, radius)
-      : Math.hypot(rock.x - at.x, rock.y - at.y) < rock.radius + radius;
-  });
+  fieldRocksAlong(db, systemId, at, at, radius, marginM).some(
+    (rock) =>
+      rock.id !== except &&
+      !!solidBody(rock.id, solidCells(db, rock), at, at, radius),
+  );
 
-/** The rocks that a shot in the plane of the ships can hit on its way: those that stop a ship. Of a rock that is carved it is the place where the first solid cell is met. */
+/** The rocks that a shot in the plane of the ships can hit on its way: those that stop a ship. Each is
+ * the place where the first solid cell of the rock is met. */
 export const fieldRocksForShot = (
   db: FieldReadDb,
   systemId: string,
@@ -915,10 +908,7 @@ export const fieldRocksForShot = (
     FIELD_FLIGHT_PLANE_MARGIN_M,
     inStation,
   ).flatMap((rock) => {
-    const { id, x, y, radius } = rock,
-      form = carvedForm(db, rock);
-    if (!form) return { id, x, y, radius };
-    const { frame, grid, left, inFrame } = form,
+    const { frame, grid, left, inFrame } = solidCells(db, rock),
       far = Math.hypot(to.x - from.x, to.y - from.y),
       [ux, uy] = [(to.x - from.x) / far, (to.y - from.y) / far],
       met = cellOnLine(left, grid.n, inFrame(from), inFrame(to));
@@ -935,7 +925,7 @@ export const fieldRocksForShot = (
         u ? (c - Math.sign(u) * half) / u : -Infinity,
       along = Math.max(0, enter(cx, ux), enter(cy, uy)) + half;
     return {
-      id,
+      id: rock.id,
       x: from.x + ux * along,
       y: from.y + uy * along,
       radius: half,

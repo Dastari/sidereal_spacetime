@@ -52,6 +52,77 @@ export interface RockColumns {
     flatten: number;
   };
 }
+function grainOf(seed: number) {
+  const phase = rockHash(seed, 1, 2) * Math.PI * 2;
+  return {
+    ...{ phase, c: Math.cos(phase), s: Math.sin(phase) },
+    flatten: 1.02 + rockHash(seed, 9, 4) * 0.39,
+  };
+}
+/** How a mineral lies in a rock seen from above, whatever form the rock has: per column 0 for none, 1 for
+ * a vein and 2 for a pocket beside it. */
+export function orePattern(seed: number, n: number, mineral: AsteroidMineral) {
+  const { phase, c, s, flatten } = grainOf(seed),
+    unit = 2 / n;
+  return (i: number, j: number): 0 | 1 | 2 => {
+    if (mineral === "none") return 0;
+    if (mineral === "titanium") {
+      // Straight bars side by side along the grid, some of them broken off.
+      const [along, across] = rockHash(seed, 4, 21) < 0.5 ? [i, j] : [j, i],
+        step = Math.max(3, Math.round(n / 4.7)),
+        lane = Math.floor(across / step);
+      return across % step < Math.max(1, Math.round(n / 15)) &&
+        rockNoise(seed + 21, (along / n) * 5 + 0.5, 9 * lane + 0.5) > -0.27
+        ? 1
+        : 0;
+    }
+    if (mineral === "silica") {
+      // Rings about one heart like those of an agate, a cell of ore and two or more of rock.
+      const heart = [
+          0.43 + 0.14 * rockHash(seed, 5, 21),
+          0.62 - 0.1 * rockHash(seed, 6, 21),
+        ],
+        step = Math.max(3, Math.round(n / 5.2)),
+        r = Math.hypot(i + 0.5 - heart[0]! * n, j + 0.5 - heart[1]! * n);
+      return Math.round(r + 0.12 * step) % step <
+        Math.max(1, Math.round(n / 16)) && r < n * 0.46
+        ? 1
+        : 0;
+    }
+    if (mineral === "carbon") {
+      // Beads in black rock, evenly spread, never two side by side.
+      const step = Math.max(2, Math.round(n / 9)),
+        row = Math.floor(j / step),
+        aside = i + (row % 2) * Math.ceil(step / 2),
+        size = n > 24 ? 2 : 1;
+      return j % step < size &&
+        aside % step < size &&
+        rockHash(seed + 31, Math.floor(aside / step), row) > 0.22
+        ? 1
+        : 0;
+    }
+    const x = (i + 0.5) * unit - 1,
+      y = (j + 0.5) * unit - 1,
+      u = x * c - y * s,
+      v = (y * c + x * s) * flatten,
+      grit = rockNoise(seed + 1, 8 * x, 8 * y),
+      distance =
+        v +
+        0.23 * Math.sin(4.7 * u + phase) +
+        0.25 * rockNoise(seed + 3, 4 * u, 4 * v),
+      branch = distance - 0.49 * Math.sin(2.95 * u - 0.3),
+      width = mineral === "iron" ? Math.max(0.05, unit * 0.45) : 0.092;
+    if (
+      (mineral === "ice" && rockNoise(seed + 15, 3 * u, 3 * v) > 0.263) ||
+      (mineral === "copper" && rockNoise(seed + 15, 4.4 * u, 4.4 * v) > 0.21)
+    )
+      return 2;
+    return Math.abs(distance) < width + 0.08 * grit ||
+      (u > 0.08 && Math.abs(branch) < 0.058)
+      ? 1
+      : 0;
+  };
+}
 /** The whole rock, before anybody has touched it. Always the same for the same seed. */
 export function rockColumns({
   seed,
@@ -69,10 +140,8 @@ export function rockColumns({
     high = new Int16Array(n * n);
   const pit = new Float32Array(n * n);
   const ore = new Uint8Array(n * n);
-  const phase = rockHash(seed, 1, 2) * Math.PI * 2,
-    c = Math.cos(phase),
-    s = Math.sin(phase);
-  const flatten = 1.02 + rockHash(seed, 9, 4) * 0.39;
+  const { phase, c, s, flatten } = grainOf(seed),
+    oreAt = orePattern(seed, n, mineral);
   const binary = shape === "binary" || shape === "dumbbell";
   const cratered = shape === "cratered";
   const craters = Array.from({ length: 6 }, (_, i) => {
@@ -157,50 +226,7 @@ export function rockColumns({
         Math.round((h + 0.2 * rockNoise(seed + 2, 5 * x, 5 * y)) / unit),
       );
       if (mineral !== "none") {
-        const distance =
-          v +
-          0.23 * Math.sin(4.7 * u + phase) +
-          0.25 * rockNoise(seed + 3, 4 * u, 4 * v);
-        const branch = distance - 0.49 * Math.sin(2.95 * u - 0.3);
-        const width = mineral === "iron" ? Math.max(0.05, unit * 0.45) : 0.092;
-        const pocket =
-          (mineral === "ice" && rockNoise(seed + 15, 3 * u, 3 * v) > 0.263) ||
-          (mineral === "copper" &&
-            rockNoise(seed + 15, 4.4 * u, 4.4 * v) > 0.21);
-        let found =
-          Math.abs(distance) < width + 0.08 * grit ||
-          (u > 0.08 && Math.abs(branch) < 0.058) ||
-          pocket;
-        if (mineral === "titanium") {
-          // Straight bars side by side along the grid, some of them broken off.
-          const [along, across] = rockHash(seed, 4, 21) < 0.5 ? [i, j] : [j, i],
-            step = Math.max(3, Math.round(n / 4.7)),
-            lane = Math.floor(across / step);
-          found =
-            across % step < Math.max(1, Math.round(n / 15)) &&
-            rockNoise(seed + 21, (along / n) * 5 + 0.5, 9 * lane + 0.5) > -0.27;
-        } else if (mineral === "silica") {
-          // Rings about one heart like those of an agate, a cell of ore and two or more of rock.
-          const heart = [
-              0.43 + 0.14 * rockHash(seed, 5, 21),
-              0.62 - 0.1 * rockHash(seed, 6, 21),
-            ],
-            step = Math.max(3, Math.round(n / 5.2)),
-            r = Math.hypot(i + 0.5 - heart[0]! * n, j + 0.5 - heart[1]! * n);
-          found =
-            Math.round(r + 0.12 * step) % step <
-              Math.max(1, Math.round(n / 16)) && r < n * 0.46;
-        } else if (mineral === "carbon") {
-          // Beads in black rock, evenly spread, never two side by side.
-          const step = Math.max(2, Math.round(n / 9)),
-            row = Math.floor(j / step),
-            col = Math.floor((i + (row % 2) * Math.ceil(step / 2)) / step),
-            size = n > 24 ? 2 : 1;
-          found =
-            j % step < size &&
-            (i + (row % 2) * Math.ceil(step / 2)) % step < size &&
-            rockHash(seed + 31, col, row) > 0.22;
-        }
+        const found = oreAt(i, j);
         if (found) {
           ore[k] = 1;
           if (mineral === "iron")
@@ -208,7 +234,7 @@ export function rockColumns({
           else if (
             mineral === "titanium" ||
             mineral === "silica" ||
-            (mineral === "copper" && pocket)
+            (mineral === "copper" && found === 2)
           )
             high[k] += Math.ceil(0.03 * n);
         }

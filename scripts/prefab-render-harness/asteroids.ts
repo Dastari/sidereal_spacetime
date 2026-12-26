@@ -408,6 +408,19 @@ async function main() {
   const world = await createWorld(canvas, () => {}, {
     sharedWorld: {
       bodies: () => bodies,
+      lamps: () =>
+        new Map(
+          [
+            "own",
+            ...(view.ships ?? []).flatMap((s) => (s.dark ? [] : [s.id])),
+          ].map(
+            (id) =>
+              [
+                id,
+                { front: !!view.beams, spot: !!view.beams, heading: 0 },
+              ] as const,
+          ),
+        ),
       ships: {
         localShipId: () => "own",
         runningDark: () =>
@@ -416,19 +429,6 @@ async function main() {
           new Map(
             (view.ships ?? []).flatMap((s) =>
               s.wounds ? [[s.id, s.wounds] as const] : [],
-            ),
-          ),
-        lamps: () =>
-          new Map(
-            [
-              "own",
-              ...(view.ships ?? []).flatMap((s) => (s.dark ? [] : [s.id])),
-            ].map(
-              (id) =>
-                [
-                  id,
-                  { front: !!view.beams, spot: !!view.beams, heading: 0 },
-                ] as const,
             ),
           ),
         store: {

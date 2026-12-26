@@ -1,11 +1,11 @@
-/** Rocks of an asteroid field are solid to people in suits, as they are to ships (#1473): a massive one
- * with its cuts, every other one as a ball. Rocks never move, so beside one a person is at rest. */
+/** Rocks of an asteroid field are solid to people in suits, as they are to ships (#1473), with
+ * their cuts. Rocks never move, so beside one a person is at rest. */
 import { EVA, type EvaFreeState, type EvaStation } from "@sidereal/sim/eva";
 import { pushOutOfCells } from "@sidereal/sim/rock-carving";
 import {
-  carvedForm,
   FIELD_FLIGHT_PLANE_MARGIN_M,
   fieldRocksAlong,
+  solidCells,
   type FieldReadDb,
 } from "./asteroid-fields";
 
@@ -57,27 +57,15 @@ export function rockContact(
       rock.radius + EVA.bodyRadiusM
     )
       continue;
-    const form = carvedForm(db, rock);
-    let to: { x: number; y: number } | undefined;
-    if (form) {
-      const { frame, grid, left } = form;
-      to = pushOutOfCells(
+    const { frame, grid, left } = solidCells(db, rock),
+      out = pushOutOfCells(
         left,
         grid.n,
         frame.radius,
         { x: now.x - frame.x, y: now.y - frame.y },
         EVA.bodyRadiusM,
-      );
-      if (to) to = { x: frame.x + to.x, y: frame.y + to.y };
-    } else {
-      const dx = now.x - rock.x,
-        dy = now.y - rock.y,
-        far = Math.hypot(dx, dy),
-        out = rock.radius + EVA.bodyRadiusM;
-      to = far
-        ? { x: rock.x + (dx / far) * out, y: rock.y + (dy / far) * out }
-        : { x: rock.x + out, y: rock.y };
-    }
+      ),
+      to = out && { x: frame.x + out.x, y: frame.y + out.y };
     if (!to) continue;
     const dx = to.x - now.x,
       dy = to.y - now.y,

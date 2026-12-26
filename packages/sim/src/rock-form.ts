@@ -2,6 +2,18 @@ import { rockHash, rockNoise } from "./rock-shape";
 
 /** How much of its circle a rock fills, and how thin it may be at its thinnest, as a share of its width. */
 export const ROCK_FORM = { least: 0.6, most: 0.8, thin: 0.25 } as const;
+/** The forms that rocks have, so that a field of hundreds shares a few pictures: those of the first 160
+ * that differ most from each other, however they are turned. */
+const FORMS = [
+  0, 87, 63, 20, 102, 75, 155, 1, 35, 85, 148, 17, 50, 61, 23, 22, 6, 74, 138,
+  142, 119, 70, 24, 65,
+] as const;
+export const ROCK_FORMS: readonly number[] = FORMS;
+/** Which of them a rock with this seed has. */
+export const formSeed = (seed: number) =>
+  FORMS[
+    ((Math.imul(seed ^ (seed >>> 16), 0x9e3779b1) >>> 8) * FORMS.length) >>> 24
+  ]!;
 /**
  * The form of a rock in the plane of the ships: a bulky mass with an edge of a few large planes, broken by
  * a notch or two, a piece that is missing, or a waist. Each seed is a rock of its own. Picture, ships, shots
