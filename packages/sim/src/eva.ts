@@ -455,6 +455,24 @@ export function evaBodyBlocked(
   return false;
 }
 
+/** A model of nothing but solid outlines, without rooms or doors. */
+export const evaSolids = (
+  parts: readonly { id: string; outer: P2[] }[],
+): EvaShipModel => ({
+  entries: [],
+  airlocks: [],
+  engines: [],
+  hull: parts.map(({ id, outer }) => ({
+    id,
+    outline: { outer, holes: [] },
+    roofM: 10,
+  })),
+  radiusM: Math.max(
+    0,
+    ...parts.flatMap(({ outer }) => outer.map(([x, y]) => Math.hypot(x, y))),
+  ),
+});
+
 /**
  * Push a body out of solid hull to the nearest free point beyond the nearest hull edge. Returns
  * the free point and the unit push direction (the contact normal), or undefined if it is free.

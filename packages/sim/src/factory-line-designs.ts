@@ -21,7 +21,7 @@ import {
   machineCells,
   pieceCells,
   storeCells,
-  tankPort,
+  tankCells,
   surfaceM,
   undersideM,
   type FactoryLayout,
@@ -739,9 +739,14 @@ export const lineLoadKw = ({
  * `LINE_CRATE_TARE_KG` each with their goods. */
 const MACHINE_KG = { sm: 300, md: 1600, lg: 5000, xl: 14_000 } as const;
 const PIECE_KG = 35;
-/** The weight of the machines and belts of a line, and its middle in the metres
- * of the layout. */
-export function lineMass({ machines, pieces }: FactoryLayout) {
+const TANK_KG = 120;
+/** The weight of the machines, belts and tanks of a line, and its middle in the metres
+ * of the layout. `held`: what is in each tank now. */
+export function lineMass(
+  layout: FactoryLayout,
+  held: Readonly<Record<string, { stock: number }>> = {},
+) {
+  const { machines, pieces, tanks = [] } = layout;
   let [massKg, x, y] = [0, 0, 0];
   const add = (kg: number, px: number, py: number) => {
     massKg += kg;
@@ -750,6 +755,10 @@ export function lineMass({ machines, pieces }: FactoryLayout) {
   };
   for (const m of machines) add(MACHINE_KG[m.size], m.x, m.y);
   for (const p of pieces) add(PIECE_KG, p.x + 0.5, p.y + 0.5);
+  for (const t of tanks)
+    for (const { x, y } of tankCells({ ...layout, tanks: [t] }))
+      // A liquid is counted in kilograms.
+      add(TANK_KG + (held[t.id]?.stock ?? 0), x + 0.5, y + 0.5);
   return massKg && { massKg, x: x / massKg, y: y / massKg };
 }
 
@@ -1008,12 +1017,6 @@ export function lineBeamObjects(
       factoryMachineBeamId(lineId, m.id),
     );
   return out;
-}
-function tankCells(layout: FactoryLayout) {
-  return (layout.tanks ?? []).flatMap((t) => {
-    const machine = layout.machines.find((m) => m.id === t.machine);
-    return (machine && tankPort(machine, t.lane)) || [];
-  });
 }
 /** The same floor as collision, in metres of the place the line stands in. */
 export const lineObstacles = (

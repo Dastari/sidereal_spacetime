@@ -1,5 +1,13 @@
 import { expect, it } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import "@babylonjs/core/Materials/standardMaterial";
+import { Scene } from "@babylonjs/core/scene";
 import {
+  createTargetView,
   holdsPile,
   isPartOf,
   leftOut,
@@ -18,6 +26,8 @@ it("leaves out the sky and the signs that show a pilot the way, not the station"
   expect(leftOut("nebula-bank")).toBe(true);
   expect(leftOut("station-berth-numbers")).toBe(true);
   expect(leftOut("station-lane-gates")).toBe(false);
+  // Black all over the picture while the ship stands in its hangar.
+  expect(leftOut("station-surround")).toBe(true);
 });
 
 it("shows a wreck although all wrecks of a livery are one mesh", () => {
@@ -62,4 +72,39 @@ it("lies over the aim lines and under the panels", () => {
   const alone = [{ name: "other" }, own];
   underPanels(alone, own);
   expect(alone[0]).toBe(own);
+});
+
+it("shows the outside of a station that the scene hides from a ship in its hangar", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    camera = new ArcRotateCamera("game", 0, 1, 20, Vector3.Zero(), scene),
+    station = new TransformNode("station", scene),
+    outside = new TransformNode("outside", scene),
+    hull = CreateBox("hull", { size: 20 }, scene);
+  outside.parent = station;
+  hull.parent = outside;
+  scene.render();
+  outside.setEnabled(false);
+  // It has risen round the ship since it was drawn last.
+  station.position.set(200, 15, 0);
+  const box = { x: 0, y: 0, w: 60, h: 40 },
+    view = createTargetView(
+      scene,
+      camera,
+      () => ({ x: 200, y: 15, z: 0, radius: 20 }),
+      () => outside,
+    );
+  engine.getRenderingCanvasClientRect = () =>
+    ({ width: 512, height: 256 }) as DOMRect;
+  expect(view.show("space:station:k", box, box)).toBe(true);
+  view.frame(0);
+  const picture = scene.customRenderTargets[0]!,
+    drawn: boolean[] = [];
+  expect(picture.renderList!.map(({ name }) => name)).toEqual(["hull"]);
+  picture.onBeforeRenderObservable.add(() => drawn.push(outside.isEnabled()));
+  scene.render();
+  expect(drawn).toEqual([true]);
+  // The game's own picture never has it.
+  expect(outside.isEnabled()).toBe(false);
+  engine.dispose();
 });

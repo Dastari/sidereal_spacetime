@@ -27,7 +27,6 @@ import type { StationDoorway, StationShaft } from "@sidereal/sim/station-ways";
 import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
 import {
   createSoundPaths,
-  heardM,
   stationSoundPlan,
   type SoundPaths,
   type SoundWay,
@@ -83,17 +82,6 @@ const DRONE_BEDS: Record<
   brute: { kind: "drone-heavy", rate: 1, level: 1 },
 };
 const DRONE_CUES: SoundCue[] = ["drone-wake", "drone-alert", "drone-down"];
-/** The security siren: full where the lights turn red (#879), and from there on it goes over into the
- * same calls heard down the hall. After four pairs the level drops. */
-const SIREN = {
-  level: 0.5,
-  later: 0.28,
-  laterS: 16,
-  /** Metres of the way from the one to the other. */
-  overM: 12,
-  /** Nobody on this deck misses it: it never gets farther away than this. */
-  farM: 30,
-};
 /** A camera that is shot to pieces, and its wires that touch now and then. */
 const CAMERA_FAULTS = {
   break: { cue: "drone-down", level: 0.75, rate: 1.35 },
@@ -132,9 +120,7 @@ export function createStationSounds(
     heardOn: CompiledStation | undefined,
     movesUntil = 0,
     easedAt = 0,
-    /** Seconds of `steady` at the first second of the clock of the station. */
-    epochS: number | undefined,
-    siren: { distance: number; pan: number; muffle: number } | undefined;
+    localAlert: { sinceMs: number; audible: boolean } | undefined;
   const doors = new Map<string, StationDoorState>(),
     lifts = new Map<string, StationLiftState>(),
     stopped = new Map<string, bigint>(),
@@ -358,49 +344,31 @@ export function createStationSounds(
     );
   }
 
-  /** The two recordings run side by side in step, so that going from one to the other is no jump. */
-  function sound(s: SceneState): Loops {
+  /** One call on entering the affected area, even with several panels.
+   * Keep its identity while out of reach so that walking back cannot retrigger it. */
+  function alertNearby(s: SceneState) {
     const alarm = s.stationAlarm;
-    if (!alarm || epochS === undefined) {
-      if (siren)
-        play(
-          "station-alarm-end",
-          falloff(siren.distance) * 0.6,
-          siren.pan,
-          0,
-          1,
-          {
-            muffle: siren.muffle,
-          },
-        );
-      siren = undefined;
-      return [];
+    if (!alarm || !paths) {
+      localAlert = undefined;
+      return;
     }
-    const way = placeOf(s, alarm.x, alarm.y, { deck: alarm.deck }),
-      beyond = Math.max(0, heardM(way) - ALARM_REACH_M),
-      far = Math.min(1, beyond / SIREN.overM),
-      sinceS = epochS + alarm.sinceMs / 1000,
-      level = steady() - sinceS < SIREN.laterS ? SIREN.level : SIREN.later;
-    siren = {
-      distance: Math.min(beyond, SIREN.farM),
-      // In the rooms where it sounds it comes from all sides.
-      pan: panOf(way.x, way.y) * far,
-      muffle: beyond ? Math.min(way.shut, 1) : 0,
-    };
-    const { pan, muffle, distance } = siren;
-    return (
-      [
-        ["station-alarm-near", Math.cos((far * Math.PI) / 2)],
-        ["station-alarm-far", Math.sin((far * Math.PI) / 2)],
-      ] as const
-    ).map(([kind, share]) => ({
-      ...{ kind, distance, pan, muffle, sinceS },
-      level: level * share,
-    }));
+    const way = paths.from(alarm.x, alarm.y, alarm.deck);
+    const audible = !!way && way.shut === 0 && way.metres <= ALARM_REACH_M;
+    if (localAlert?.sinceMs === alarm.sinceMs) {
+      localAlert.audible = audible;
+      return;
+    }
+    localAlert = undefined;
+    if (!audible) return;
+    const call = { sinceMs: alarm.sinceMs, audible };
+    localAlert = call;
+    play("guide-alert", 0.398, panOf(way.x, way.y), 0, 1, {
+      stillActive: () => localAlert === call && call.audible,
+    });
   }
 
   function clear() {
-    siren = epochS = undefined;
+    localAlert = undefined;
     place = "";
     stair = false;
     privateBay = false;
@@ -438,7 +406,6 @@ export function createStationSounds(
         place = m.station.plan.id;
         loadAt = 0;
       }
-      epochS = time - Number(m.now) / 1e6;
       if (heardOn !== m.station) {
         heardOn = m.station;
         paths = createSoundPaths(planOf(m.station));
@@ -475,12 +442,12 @@ export function createStationSounds(
         if (place || seenDrones) clear();
         return {};
       }
-      const loops = [...cabins, ...flyDrones(s), ...sound(s)];
+      alertNearby(s);
+      const loops = [...cabins, ...flyDrones(s)];
       if (privateBay)
         loops.push({ kind: "own-hangar", level: 0.245, distance: 0, pan: 0 });
       const soon = [...ways, ...CAMERA_CUES];
       if (s.arenaBoard || s.drones?.length) soon.push(...DRONE_CUES);
-      if (siren) soon.push("station-alarm-end");
       return { loops, soon };
     },
   };

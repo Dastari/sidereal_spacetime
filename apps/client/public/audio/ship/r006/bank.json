@@ -76,44 +76,5 @@
       "bytes": 13741,
       "sha256": "7615d1aab6b9d70554bbd83866ba701c8a05b3fc527559d6af1900db63dfd7ff"
     }
-  },
-  "station-alarm-end": {
-    "channels": 1,
-    "count": 4,
-    "frames": 49920,
-    "mp3": {
-      "bytes": 42260,
-      "sha256": "7281ec5d605dfd79f996a348343a785231c9c1da04295e58b850f2e940f0b238"
-    },
-    "opus": {
-      "bytes": 32457,
-      "sha256": "afdb211036cbb57159ccb2aee733e78ab483d5236bb17ff9a21a2491684138cb"
-    }
-  },
-  "station-alarm-far": {
-    "channels": 1,
-    "count": 1,
-    "frames": 777600,
-    "mp3": {
-      "bytes": 130004,
-      "sha256": "60cc0978a162ee48bf8b797237d4d28b148f536061fb209b5ca133a37a0d4afb"
-    },
-    "opus": {
-      "bytes": 104664,
-      "sha256": "d1bc8cdaaf673b28cf7b8fc0506e0f876c0be9b636ebd751c15f1953c3cd702a"
-    }
-  },
-  "station-alarm-near": {
-    "channels": 1,
-    "count": 1,
-    "frames": 777600,
-    "mp3": {
-      "bytes": 130004,
-      "sha256": "d82eac0bc000719990c2427a656b4fa7a9c5d829b88657de6c2abfe350a3dba5"
-    },
-    "opus": {
-      "bytes": 79446,
-      "sha256": "127370171e88a20ab273621ff9205ae78cfccef02f3cee4a5092e2ce065dec4c"
-    }
   }
 }

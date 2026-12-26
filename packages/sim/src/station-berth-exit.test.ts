@@ -176,8 +176,12 @@ const berths = stations.flatMap((hosted) =>
   hosted.plan.berths
     // No ship is held at a spacewalk hatch, and nobody walks off at a cargo berth.
     .filter(({ kind }) => kind !== "eva" && kind !== "cargo")
-    // The station with landing pads is the same one otherwise.
-    .filter(({ kind }) => hosted.plan !== KEYSTONE_PAD_PLAN || kind === "pad")
+    // The later revisions of Keystone are the same station otherwise.
+    .filter(
+      ({ kind }) =>
+        !hosted.plan.baseRevision ||
+        (hosted.plan === KEYSTONE_PAD_PLAN && kind === "pad"),
+    )
     .map((berth) => [hosted.plan.name, berth.id, hosted, berth] as const),
 );
 it.each(berths)(

@@ -4,10 +4,12 @@ It never picks a server by itself.
 
   station_revision.py show  --server URL --database NAME --station keystone
   station_revision.py place --server URL --database NAME --station keystone --revision 2 --confirm-database NAME
+  station_revision.py bring --server URL --database NAME --station keystone --ship ID --confirm-database NAME
 
 show only reads: the revision now, the ships at its berths, and how many of each thing there are. place
 does the same, changes the revision, reads all of it again and names every row that is gone or moved.
-The way back is place with the old revision. The server refuses, and changes nothing, when somebody or
+The way back is place with the old revision. bring takes a docked ship into its own hangar, with everything
+aboard, for a berth that is about to close. The server refuses, and changes nothing, when somebody or
 something is where a part comes or goes; it says who.
 """
 import argparse
@@ -69,15 +71,18 @@ def compare(before, after):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('action', choices=('show', 'place'))
+    parser.add_argument('action', choices=('show', 'place', 'bring'))
     parser.add_argument('--server', required=True, help='Explicit SpacetimeDB URL')
     parser.add_argument('--database', required=True, help='Explicit database name')
     parser.add_argument('--station', required=True, help='Id of the placed station')
     parser.add_argument('--revision', type=int, help='The revision of its plan that it gets')
-    parser.add_argument('--confirm-database', help='Repeat --database exactly to place')
+    parser.add_argument('--ship', help='Id of the ship to bring below')
+    parser.add_argument('--confirm-database', help='Repeat --database exactly to place or bring')
     args = parser.parse_args(argv)
-    if args.action == 'place' and (args.confirm_database != args.database or not args.revision):
-        raise SystemExit('place needs --revision, and --confirm-database must repeat --database exactly')
+    if args.action != 'show' and args.confirm_database != args.database:
+        raise SystemExit('--confirm-database must repeat --database exactly')
+    if args.action == 'place' and not args.revision or args.action == 'bring' and not args.ship:
+        raise SystemExit('place needs --revision, bring needs --ship')
     read = lambda query: sql(args.server, args.database, query)
     old = next((h for h in read('SELECT * FROM station_plan_host') if h['station_id'] == args.station), None)
     if not old:
@@ -94,19 +99,27 @@ def main(argv=None):
         for table, rows in before.items():
             print(f'  {len(rows):6} {table}')
         return
-    if old['plan_revision'] > DESIGNER:
-        raise SystemExit('Its layout was made in the station designer, and another revision would throw that away')
-    if old['plan_revision'] == args.revision:
-        raise SystemExit('It has that revision already')
+    stamp = time.strftime('%Y%m%d-%H%M%S', time.gmtime())
     # Behind '--', because x and y can be negative.
-    cli(['call', '--server', args.server, '--yes', '--no-config', '--', args.database, 'operator_place_station', *map(json.dumps, (
-        f"station-revision-{args.revision}-{time.strftime('%Y%m%d-%H%M%S', time.gmtime())}", args.station, old['plan_id'], args.revision,
-        old['system_id'], old['name'], old['faction_id'], old['x'], old['y'], old['heading'], old['stage']))])
+    run = lambda reducer, *rest: cli(['call', '--server', args.server, '--yes', '--no-config', '--', args.database, reducer, *map(json.dumps, rest)])
+    if args.action == 'bring':
+        run('operator_bring_below', f'ship-below-{stamp}', args.ship)
+        done = f"{names.get(args.ship, args.ship)} is in its own hangar now"
+    else:
+        if old['plan_revision'] > DESIGNER:
+            raise SystemExit('Its layout was made in the station designer, and another revision would throw that away')
+        if old['plan_revision'] == args.revision:
+            raise SystemExit('It has that revision already')
+        run('operator_place_station', f'station-revision-{args.revision}-{stamp}', args.station, old['plan_id'], args.revision,
+            old['system_id'], old['name'], old['faction_id'], old['x'], old['y'], old['heading'], old['stage'])
+        done = f'{args.station} has revision {args.revision} now'
     after = look(read, args.station)
-    print(f'{args.station} has revision {args.revision} now')
+    print(done)
     for table, rows in before.items():
         print(f'  {len(rows):6} before {len(after[table]):6} after  {table}')
-    found = compare(before, after)
+    # The ship that was brought changes its berth, and that is all.
+    moves = {f'{table} {json.dumps(args.ship)}: ' for table in ('station_berth_claim', 'ships at the station')} if args.action == 'bring' else ()
+    found = [line for line in compare(before, after) if line.endswith(': gone') or not line.startswith(tuple(moves))]
     print('Nothing is gone and nothing moved' if not found else 'LOOK AT THESE:\n  ' + '\n  '.join(found[:40]))
     if found:
         raise SystemExit(1)

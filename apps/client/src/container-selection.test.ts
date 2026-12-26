@@ -110,7 +110,8 @@ test("Wayfarer storage inspection retains furnishing tools independently of inve
     if (socket.key.startsWith("Cargo_crate_")) {
       expect(details.draggableCrate).toBe(true);
       expect(unavailable.actions).toHaveLength(1);
-    } else
+    } else if (socket.key !== "Galley_galley_floor_unit")
+      // The kitchen cupboard is built in.
       expect(
         unavailable.actions.find((a) => a.id === "furnishing-move"),
       ).toMatchObject({ enabled: true });
