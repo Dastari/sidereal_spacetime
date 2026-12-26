@@ -708,9 +708,10 @@ function placeState(
   const size = Math.min(height * 0.74, 0.56, width * 0.8);
   // Room for the word beside the picture?
   const space = width - size - 0.36,
-    cap = Math.min(loud ? 0.4 : 0.28, height * 0.5);
+    cap = Math.min(loud ? 0.4 : 0.28, height * 0.5),
+    least = Math.min(0.2, height * 0.36);
   const say = [word, short].find(
-    (w) => space > 0 && signTextWidth(w, cap * 0.72, "label") <= space,
+    (w) => space > 0 && signTextWidth(w, least, "label") <= space,
   );
   if (!say) return page.mark(picture, x, y, size, size, ink, 2);
   const fits = Math.min(cap, (cap * space) / signTextWidth(say, cap, "label")),

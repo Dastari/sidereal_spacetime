@@ -1,9 +1,10 @@
 /** What each panel shows in the state the station is in now: which way out, which rows are struck out,
  * and which way round. Asked once when a panel is made, never once a frame. */
-import type {
-  ClosedPlace,
-  PlaceState,
-  StationNow,
+import {
+  PLACE_LOOKS,
+  type ClosedPlace,
+  type PlaceState,
+  type StationNow,
 } from "@sidereal/content/station-panels";
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
 import {
@@ -79,6 +80,11 @@ export function panelsNow(
     const { wing, deck } = rooms.get(room)!;
     return { wing, deck, room, at };
   };
+  /** Struck out on the guides. A place in use or behind a busy air lock is still there. */
+  const shut = (id: string) => {
+    const state = why.get(id);
+    return !!state && state !== "cycling" && PLACE_LOOKS[state].loud;
+  };
   const changed = why.size > 0 || doors.size > 0;
   function rowNow(
     sign: StationSign,
@@ -87,9 +93,8 @@ export function panelsNow(
   ): RowNow {
     const at = place(sign.room, sign.at);
     const reachable = (room: string) =>
-      !why.has(room) && (room === sign.room || !!routes.to(at, room));
-    const berthsShut =
-      !!to.berths?.length && to.berths.every((berth) => why.has(berth));
+      !shut(room) && (room === sign.room || !!routes.to(at, room));
+    const berthsShut = !!to.berths?.length && to.berths.every(shut);
     // An area is closed when none of its rooms can be reached.
     const goal = [
       to.room,
