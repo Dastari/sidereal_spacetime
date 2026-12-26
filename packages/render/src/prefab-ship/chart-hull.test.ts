@@ -1,5 +1,5 @@
 import { it, expect, vi } from "vitest";
-import { chartHull } from "./chart-hull";
+import { chartDesign, chartHull } from "./chart-hull";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 
@@ -31,4 +31,12 @@ it("draws public ship and platform silhouettes once per immutable design", () =>
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("shows what the owner changed on the outside, worked out once", () => {
+  const plain = chartDesign("prefab:fed.s.wren-plan", 1n)!,
+    green = chartDesign("prefab:fed.s.wren-plan;theme=aurelian", 1n)!;
+  expect(plain.theme).not.toBe("aurelian");
+  expect(green.theme).toBe("aurelian");
+  expect(chartDesign("prefab:fed.s.wren-plan;theme=aurelian", 1n)).toBe(green);
 });

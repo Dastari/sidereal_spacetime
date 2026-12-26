@@ -30,14 +30,14 @@ import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { activeCharacterFor } from "./active-character";
 import { prefabBindingOf } from "./combat-damage";
 import { constructionCollision } from "./construction-doors";
-import { pilotHoldsHelm } from "./pilot-intent-guard";
+import { NO_FUEL_ERROR, pilotHoldsHelm } from "./pilot-intent-guard";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { isShipCrew } from "./ship-crew-access";
 import { bodyPose } from "./seat-reach";
 import { placeOf } from "./standing";
 import { REACTOR_HAND_START_MS } from "@sidereal/sim/ship-power";
 import { reactorCanRun } from "./ship-power";
-import { fittedDevices } from "./ship-running";
+import { fittedDevices, tanksOf } from "./ship-running";
 import { lampKind, lampsAreOn, lampSwitched } from "./ship-lamps";
 import { wakeShipPower } from "./ship-rest";
 
@@ -320,7 +320,14 @@ export function startReactorByHand(
   if (device.running && target.enabled)
     throw new SenderError("This reactor is running");
   if (!reactorCanRun(ctx, shipId, device.mountId))
-    throw new SenderError("This reactor is broken or gets no fuel");
+    throw new SenderError(
+      ctx.db.shipComponentDamage.id.find(`${shipId}|mount:${device.mountId}`)
+        ?.state === "destroyed"
+        ? "This reactor is destroyed. Repair or replace it"
+        : tanksOf(ctx.db, shipId).every((t) => t.remainingL <= 0)
+          ? NO_FUEL_ERROR
+          : "No fuel reaches this reactor. Look at its pipes in the systems window",
+    );
   if (step === "begin") {
     const row = { deviceId, shipId, characterId: actor.id, startedMicros: now };
     if (held) table.deviceId.update(row);

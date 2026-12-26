@@ -1,4 +1,5 @@
 import { alpha } from "./kit/overlays/parts";
+import { requestIcon } from "./inventory";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
 
@@ -35,4 +36,39 @@ export function drawHullOutline(
   c.lineJoin = "round";
   c.stroke();
   c.restore();
+}
+
+/** A ship from above as it looks in the game. */
+export interface ShipPicture {
+  /** A file, bow to the right, which loads when it is first drawn. */
+  readonly src?: string;
+  /** Or one that is drawn already: a square with the bow at the top, filled by the longer side. */
+  readonly chart?: HTMLCanvasElement;
+  readonly lengthM: number;
+  readonly beamM: number;
+}
+/** Draws it in the middle of the box, so many pixels to a metre. False: it is not there (yet). */
+export function drawShipPicture(
+  ui: CanvasUI,
+  r: Rect,
+  { src, chart, lengthM, beamM }: ShipPicture,
+  k: number,
+  faint = false,
+): boolean {
+  const image = src ? requestIcon(ui, src) : undefined;
+  if (!chart && !(image?.complete && image.naturalWidth)) return false;
+  const c = ui.ctx,
+    w = lengthM * k,
+    h = beamM * k;
+  c.save();
+  if (faint) c.globalAlpha *= 0.55;
+  c.imageSmoothingQuality = "high";
+  c.translate(r.x + r.w / 2, r.y + r.h / 2);
+  if (chart) {
+    c.rotate(Math.PI / 2);
+    const side = Math.max(w, h);
+    c.drawImage(chart, -side / 2, -side / 2, side, side);
+  } else c.drawImage(image!, -w / 2, -h / 2, w, h);
+  c.restore();
+  return true;
 }

@@ -20,6 +20,8 @@ import type { StationPoint } from "@sidereal/content/station-plan";
 import { tables, type DbConnection } from "@sidereal/net";
 import type { LinePlan } from "@sidereal/render";
 import {
+  connectionNotices,
+  FloorIndex,
   planRun,
   surfaceM,
   type FactoryLayout,
@@ -243,7 +245,7 @@ const LEVELS = [
 const NOTES = {
   line: "A whole line fits here: crate, belt, smelter, belt, crate.",
   smelter:
-    "This room is too small for belts. A smelter fits: put ore in and take the ingots out by hand.",
+    "A single smelter fits here, filled and emptied by hand. A line with crates and belts takes a hold of 6 × 8 m, as the ship builder has it, without other crates in the way.",
   nothing: "This room is too small, or too full, for a smelter.",
 } as const;
 
@@ -284,6 +286,21 @@ const powerText = (added: BuildDraft["added"]) => {
   }, 0);
   return kw ? `. Needs ${kw} kW at work` : "";
 };
+/** What the plan leaves without a joint. It can be built like that, and gone on with. */
+const LOOSE = {
+  open: "It fits, but a belt still ends at nothing",
+  wall: "It fits, but a wall stands at the end of a belt",
+  "head-on": "It fits, but two belts run into each other",
+  "side-on": "It fits, but a belt meets the side of another. Use a merger",
+  "passes-over": "It fits, but the belts lie on two levels. Use a ramp",
+} as const;
+function looseText({ layout, added }: BuildDraft) {
+  const mine = new Set(added.map(({ id }) => id));
+  const loose = connectionNotices(new FloorIndex(layout)).find(
+    ({ owner, other }) => mine.has(owner) || mine.has(other ?? ""),
+  );
+  return loose && LOOSE[loose.code];
+}
 const only = (layout: FactoryLayout, ids: ReadonlySet<string>) => ({
   ...layout,
   tanks: layout.tanks?.filter(({ id }) => ids.has(id)),
@@ -356,10 +373,15 @@ export function priceOf(
     const short = n - carried(id) - (crates[id] ?? 0);
     if (short > 0) missing[id] = short;
   }
-  const has = (count: (id: string) => number) =>
-    goodsText(Object.fromEntries(METALS.map((id) => [id, count(id)]))) ||
-    "no metal";
-  const metal = `Carried: ${has(carried)}. In crates here: ${has((id) => crates[id] ?? 0)}.`;
+  const has = (where: string, count: (id: string) => number) => {
+    const metal = Object.fromEntries(METALS.map((id) => [id, count(id)]));
+    return goodsText(metal) && `${where}: ${shortPrice(metal)}`;
+  };
+  const metal = METALS.some((id) => carried(id) || crates[id])
+    ? [has("In crates", (id) => crates[id] ?? 0), has("Carried", carried)]
+        .filter(Boolean)
+        .join(". ")
+    : "No metal here. Place a crate in this hold, then load metal into it at the Freight exchange.";
   const text = [
     goodsText(due) && "Costs " + goodsText(due),
     goodsText(gain) && "Gives back " + goodsText(gain),
@@ -576,6 +598,8 @@ export function openBuildLineService(
   }
   type Look = {
     draft?: BuildDraft;
+    /** What the plan leaves unjoined. */
+    loose?: string;
     hover?: BuildEdit;
     problem?: string;
     plan?: LinePlan;
@@ -614,12 +638,14 @@ export function openBuildLineService(
     const wrong = hover && next?.problem ? alone(hover) : {};
     look = {
       draft,
+      loose: edits.length ? looseText(draft) : undefined,
       hover,
       problem: next?.problem,
       plan: {
         deckId: now.deckId,
         x: site.at[0],
         y: site.at[1],
+        room: now.room,
         level: levelNow(),
         closed: site.taken,
         add: only(
@@ -743,7 +769,7 @@ export function openBuildLineService(
         canBuild: false,
       };
     }
-    const { draft, hover, problem, plan } = planned(now);
+    const { draft, loose, hover, problem, plan } = planned(now);
     show(plan);
     const { added, removed } = draft!;
     const price = priceOf(
@@ -784,7 +810,9 @@ export function openBuildLineService(
               }
             : price.missing
               ? { status: `You need ${price.missing} more`, tone: "problem" }
-              : { status: wants + powerText(added), tone: "ok" };
+              : loose
+                ? { status: loose, tone: "idle" }
+                : { status: wants + powerText(added), tone: "ok" };
     return {
       ...base,
       ...said,

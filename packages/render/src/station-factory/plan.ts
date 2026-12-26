@@ -22,6 +22,8 @@ export type LinePlan = {
   /** Corner of the layouts, in metres of the ship. */
   x: number;
   y: number;
+  /** The room it is built in, in metres of the ship: its whole floor shows meanwhile. */
+  room?: { x0: number; y0: number; x1: number; y1: number };
   /** The belts that are drawn now lie on this level; its grid shows. */
   level?: number;
   /** Cells where nothing can stand: past the hull, or under other things. */
