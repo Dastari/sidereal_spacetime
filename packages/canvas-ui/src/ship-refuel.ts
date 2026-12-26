@@ -87,7 +87,7 @@ export function canisterView({
       spareL: spareFuelL(shipFuel.capacityL, shipFuel.remainingL),
       ...(!shipFuel.canRefuel
         ? { refusal: "Not your ship" }
-        : shipFuel.crew && { keeps: "Only the owner can take fuel out" }),
+        : shipFuel.crew && { keeps: "Only for the owner" }),
     },
   };
 }

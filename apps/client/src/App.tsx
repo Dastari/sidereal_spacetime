@@ -3659,17 +3659,26 @@ export default function App({
         piles: pilesInSpace(c.db),
         held: beamOf(c.db)?.targetId,
       });
-      const outside = c.db.visibleShipDescriptions.shipId.find(evaShipPose.id);
+      const outsideOf = (shipId: string) => {
+        const row = c.db.visibleShipDescriptions.shipId.find(shipId);
+        return (
+          row &&
+          publishedExteriorModels(
+            row.publishedExteriorAssetId,
+            row.appearanceRevision,
+          )?.ship
+        );
+      };
       const weaponBoxes = weaponStorageTips({
         containers: [...c.db.ownReachableCargoContainers.iter()].filter(
           (row) => !gunsOfStation(row.placedObjectId),
         ),
-        ship:
-          outside &&
-          publishedExteriorModels(
-            outside.publishedExteriorAssetId,
-            outside.appearanceRevision,
-          )?.ship,
+        ship: outsideOf(evaShipPose.id),
+        pose: evaShipPose,
+        other: (shipId) => {
+          const pose = c.db.visibleShipMotion.shipId.find(shipId);
+          return pose ? { pose, ship: outsideOf(shipId) } : undefined;
+        },
         at: { x: evaView.localX, y: evaView.localY },
       });
       const stationGuns = stationGunTips({
