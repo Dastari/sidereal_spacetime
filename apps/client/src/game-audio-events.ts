@@ -103,8 +103,6 @@ function battery(id: string): SoundCue {
     : "cannon";
 }
 type Feedback = {
-  /** Private advance notice from the occupied ship, including its ring crossing. */
-  radiation?: SoundState["radiation"];
   dialogue?: boolean;
   repair?: import("./ship-trouble").OwnHandRepairRow;
   /** Unset or true: the player is in the world. False: it loads behind a menu. */
@@ -112,6 +110,8 @@ type Feedback = {
   work?: ReturnType<typeof workReadings>;
   station?: boolean;
   systemId?: string;
+  /** A star wears down the shields of the ship, or is about to. */
+  radiation?: import("./star-radiation").StarWarning;
   chargingDrive?: boolean;
   jumpDrive?: SoundState["jumpDrive"];
   field?: boolean;

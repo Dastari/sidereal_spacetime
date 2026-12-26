@@ -1254,6 +1254,7 @@ it("keeps the star and the private radiation notice with the occupied hull", () 
     seated: true,
   };
   const radiation = {
+    notice: { kind: "radiation", star: "Sun", startsAtMs: 10, stage: "ahead" } as const,
     shipId: "hull",
     starId: "sun",
     harmMicros: 10n,

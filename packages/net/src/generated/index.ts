@@ -464,6 +464,7 @@ import OwnShipNetworksRow from "./own_ship_networks_table";
 import OwnShipPowerRow from "./own_ship_power_table";
 import OwnShipPowerDevicesRow from "./own_ship_power_devices_table";
 import OwnShipPropellantRow from "./own_ship_propellant_table";
+import OwnShipRadiationRow from "./own_ship_radiation_table";
 import OwnShipRearmRow from "./own_ship_rearm_table";
 import OwnShipRunningDarkRow from "./own_ship_running_dark_table";
 import OwnShipServiceFeedthroughsRow from "./own_ship_service_feedthroughs_table";
@@ -1424,6 +1425,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipPropellantRow),
+  ownShipRadiation: __table({
+    name: 'own_ship_radiation',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipRadiationRow),
   ownShipRearm: __table({
     name: 'own_ship_rearm',
     indexes: [
