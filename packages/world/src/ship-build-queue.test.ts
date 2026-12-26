@@ -1514,6 +1514,7 @@ it("waits for missing material, pauses on undock/combat without losing progress,
   const beforePart = freightQty(partItemId);
   operator((ctx) => {
     ctx.db.shipComponentDamage.insert({
+      vitalMicros: 0n,
       id: `${S}|mount:${mountId}`,
       shipId: S,
       objectId: `mount:${mountId}`,
@@ -1933,6 +1934,7 @@ it("repairs destroyed hull sections and machines via the same drone build queue 
       updatedMicros: t0 - 60_000_000n,
     });
     ctx.db.shipComponentDamage.insert({
+      vitalMicros: 0n,
       id: compDamageId,
       shipId: S,
       objectId: `mount:${targetMount.id}`,
@@ -2103,6 +2105,7 @@ it("mends a ship at a berth for credits, with material off the shelves (#1442)",
       ctx.db.stationFreight.id.delete(row.id);
     ctx.db.character.id.update({ ...where, shipId: S });
     ctx.db.shipComponentDamage.insert({
+      vitalMicros: 0n,
       id: damageId,
       shipId: S,
       objectId: `mount:${mount.id}`,
@@ -2208,6 +2211,7 @@ it("mends a ship at a berth for credits, with material off the shelves (#1442)",
       )
         ctx.db.stationShopStock.id.update({ ...row, quantity: 0 });
     ctx.db.shipComponentDamage.insert({
+      vitalMicros: 0n,
       id: damageId,
       shipId: S,
       objectId: `mount:${mount.id}`,
@@ -2242,6 +2246,7 @@ it("puts in a finished machine that comes while the drones wait, and says the re
       BigInt(queued().stepFinishesMicros - queued().stepStartedMicros),
     lose = (ctx: any) =>
       ctx.db.shipComponentDamage.insert({
+        vitalMicros: 0n,
         ...{ id: damageId, shipId: S, objectId: `mount:${mount.id}` },
         ...{ componentId: mount.component, catalog: catalog.revision },
         ...{ hp: 0, maxHp: 120, state: "destroyed", performance: 0 },
