@@ -904,9 +904,12 @@ export function resolve(
           "helm:" + key + ":" + sequence,
           outward,
         );
-    if (typeof result === "string") return result;
-    damage = result.damage;
-    offsetM = result.offsetM;
+    if (typeof result !== "string") {
+      damage = result.damage;
+      offsetM = result.offsetM;
+    }
+    // A shot by hand at a beaten ship is still a shot; it only does no harm.
+    else if (target || result !== "Disabled contact") return result;
     noteStationHit(ctx, hit.shipId, shipId);
   } else if (trace?.blockedBy) {
     const [x, y] = shipToWorld(field!.source, mountOrigin(rig.doc, arc)),

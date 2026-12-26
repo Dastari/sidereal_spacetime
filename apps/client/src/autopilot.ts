@@ -17,7 +17,7 @@ export type ShipOrder = {
   reason: string;
 };
 /** Stages beside those of a flight to a point: into a berth or out of it, and to a stop. */
-type OwnStage = "Docking" | "Undocking" | "Waiting" | "Stopping";
+type OwnStage = "Docking" | "Undocking" | "Waiting" | "Queueing" | "Stopping";
 /** The pilot did this, or the docking panel says it, so it needs no notice. */
 const QUIET = ["Stopped", "Manual control", "Docked", NOBODY_FLIES];
 /** It ended because it did what it was asked to. */

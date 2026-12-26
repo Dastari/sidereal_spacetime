@@ -24,6 +24,7 @@ import {
 import { createHelmTap, FIGHT_RANGE_M } from "./helm-tap";
 import { flushSync } from "react-dom";
 import { chartView } from "./chart-view";
+import { letGoMark } from "./let-go";
 import { courseTo, goalPlaces, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
@@ -2252,6 +2253,13 @@ export default function App({
       ),
     [constructionInstance?.documentJson, constructionInstance?.furnishingsJson],
   );
+  const shipRadiusM = useMemo(
+    () =>
+      constructionInstance
+        ? evaModelOfDocument(constructionInstance.documentJson)?.radiusM
+        : undefined,
+    [constructionInstance?.documentJson],
+  );
   const shipStores = useShipStores(
     ready ? c : null,
     constructionInstance?.id,
@@ -3202,6 +3210,21 @@ export default function App({
           )
         : undefined,
     markerTarget,
+    // The autopilot lets go by itself.
+    letGo:
+      seated && ship && envelope && !evaBody && !autopilot.active
+        ? letGoMark(ship, envelope, {
+            field: transit,
+            goal:
+              autopilot.waypoint?.scope === routeScope
+                ? autopilot.waypoint
+                : selectedTarget?.kind !== "body" && contactKey
+                  ? targetAt(c!.db, contactKey, observer!, systemPlaces)
+                  : undefined,
+            rocks: c?.db.nearbyFieldAsteroids.iter(),
+            radiusM: shipRadiusM,
+          })
+        : undefined,
     objective:
       c && ready && (ship || evaBody) && !stationHere
         ? ((seated ? berthWay?.space : undefined) ??
