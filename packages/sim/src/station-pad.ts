@@ -157,6 +157,8 @@ interface Stairs {
   heightM(at: readonly [number, number]): number;
   /** Where people step onto the stairs from the ship. */
   top: StationPoint;
+  /** The first step clear of the stairs on the hangar floor. */
+  foot: StationPoint;
 }
 /** The stairs from the ship's door down to the hangar floor. */
 export function padStairs(
@@ -192,6 +194,7 @@ export function padStairs(
   return {
     sides: [...side(1), ...side(-1)],
     top: p(0, stairTopM / 2),
+    foot: p(0, stairRunM + 0.6),
     heightM([x, y]) {
       const d = [x - foot[0]!, y - foot[1]!],
         far = d[0]! * out[0] + d[1]! * out[1],

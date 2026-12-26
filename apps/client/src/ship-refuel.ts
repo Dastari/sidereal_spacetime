@@ -25,9 +25,14 @@ type FuelDb = Pick<
 /** Build the current ship's refuel state and plain-words refusal from replicated views. */
 export function buildShipFuelState(
   db: FuelDb,
-  options: { readonly shipId: string; readonly owned: boolean },
+  options: {
+    readonly shipId: string;
+    readonly owned: boolean;
+    /** Somebody whom the owner gave the right to the cargo. */
+    readonly crew?: boolean;
+  },
 ): ShipFuelState {
-  const { shipId, owned } = options;
+  const { shipId, owned, crew = false } = options;
   const propellant = [...db.ownShipPropellant.iter()].find(
     (row) => row.shipId === shipId,
   );
@@ -111,7 +116,8 @@ export function buildShipFuelState(
     capacityL,
     hasTank,
     tankDestroyed,
-    canRefuel: owned,
+    canRefuel: owned || crew,
+    crew: !owned && crew,
     canister,
     canisterFuelL,
     canisterCount,

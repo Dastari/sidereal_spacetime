@@ -17,12 +17,14 @@ import {
   stationStructure,
 } from "@sidereal/sim/station-structure";
 import { publishedExteriorModels } from "./eva";
+import { stationWayTo } from "./station-map-service";
 import {
   atStationBerth,
   cratesInBeams,
   dockingPanel,
   hatchesIntoStation,
   hangarPanelAt,
+  hangarStairsFoot,
   inHangar,
   stationDockingScene,
 } from "./station-docking";
@@ -173,6 +175,10 @@ const hangar = {
   ...{ guests: [] as { characterId: string; name: string }[] },
   ...{ toX: 27, toY: -3, toHeading: 0, moveSeconds: 1, phaseMicros: 0n },
 };
+const door = publishedExteriorModels(
+  prefabExteriorAssetId(wren.id),
+  BigInt(wren.revision),
+)!.eva.entries[0]!;
 it("draws the ship of a friend in the hangar where the player was let in", () => {
   const friend = { ...hangar, shipId: "heron", mine: false, enters: false },
     landed = (hangarId: string) =>
@@ -237,6 +243,39 @@ it("leaves the own ship in its hangar in sight from the lock, and nowhere else",
   expect(drawn(-1, "", "hangar-way", "own-hangar-P1")).toEqual(["wren"]);
   expect(drawn(-1, "", "hangar-way")).toEqual([]);
   expect(drawn(2, "", "hangar-lobby")).toEqual([]);
+});
+
+it("starts the lit way at the foot of the ship's stairs, not through their closed sides", () => {
+  const db = world({
+      plan: KEYSTONE_PAD_PLAN,
+      visit: { deck: -1, hangarId: "wren" },
+      hangars: [{ ...hangar, entryId: door.id }],
+    }),
+    from = (x: number, y: number) =>
+      stationWayTo(
+        {
+          station: {
+            stationId: "keystone",
+            planId: KEYSTONE_PAD_PLAN.id,
+            planRevision: KEYSTONE_PAD_PLAN.revision,
+          },
+          ...{ deck: -1, x, y, foot: hangarStairsFoot(db, { x, y }) },
+        },
+        "hangar-way",
+      )!.legs[0]!.points[0]!;
+  const [hx, hy] = door.hatch,
+    out = (far: number) =>
+      [
+        hangar.toX + hx + door.normal[0] * far,
+        hangar.toY + hy + door.normal[1] * far,
+      ] as const,
+    [x, y] = out(1.5);
+  expect(hangarStairsFoot(db, { x, y })).toBeDefined();
+  const [fx, fy] = hangarStairsFoot(db, { x, y })!;
+  expect(Math.hypot(fx - x, fy - y)).toBeGreaterThan(1);
+  // On the floor beside them the way starts at the person.
+  expect(hangarStairsFoot(db, { x: fx, y: fy })).toBeUndefined();
+  expect(from(x, y)).toEqual(from(fx, fy));
 });
 
 it("knows from the helm that the ship is in its own hangar, where no visit is on record", () => {
