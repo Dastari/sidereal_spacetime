@@ -186,7 +186,11 @@ export function machineryMotion(
     const drive: string | undefined =
       mesh.metadata?.driveSource ??
       (inspectionId?.startsWith("drive.") ? "preview" : undefined);
-    if ((inspectionId || drive) && /^(emit_|scr_|screen)/.test(m.name))
+    if (
+      (inspectionId || drive) &&
+      !mesh.metadata?.orbitalJoint?.startsWith("power") &&
+      /^(emit_|scr_|screen)/.test(m.name)
+    )
       lamps.set(m, {
         drive,
         phase: 0,

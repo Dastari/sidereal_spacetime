@@ -1,0 +1,110 @@
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { type Vector3, Quaternion } from "@babylonjs/core/Maths/math.vector";
+import { markPulsing, setGlowStrength } from "./glow-strength";
+import type { MachineState } from "./machine-state";
+import { barsLit } from "./prefab-ship/store-lights";
+
+/** One local assembly on one mount. A falling observed charge sends a wave up
+ * through the windings. A loss of power leaves the cartridges attached. */
+export function powerJoint(
+  tag: string,
+  meshes: AbstractMesh[],
+  span: Vector3,
+  pitch: Vector3,
+  yaw: Vector3,
+  roll: Vector3,
+) {
+  const part = tag.replace(/\d+$/, ""),
+    index = Number(tag.slice(part.length));
+  const gauge = part === "powerGauge",
+    coil = part === "powerPulse",
+    scan = part === "powerScan",
+    edge = part === "powerEdge";
+  const lamps =
+    gauge || coil || scan || edge
+      ? meshes.flatMap((mesh) => {
+          const m = mesh.material;
+          if (!(m instanceof PBRMaterial)) return [];
+          markPulsing(m);
+          return [m];
+        })
+      : [];
+  // The merged ship mesh is in deck space. Use the short side of the
+  // indicator, including on a mount turned through a quarter turn.
+  const travel = Math.min(0.2, 6 * Math.min(span.x, span.z));
+  let previous = 0,
+    discharge = -Infinity;
+  return (
+    machine: MachineState,
+    time: number,
+    rotation: Quaternion,
+    offset: Vector3,
+  ) => {
+    const { phase, damage, speed, load } = machine;
+    const off = phase === "off" || phase === "broken",
+      broken = phase === "broken",
+      hot = phase === "overloaded";
+    const level = machine.charge?.level ?? 1,
+      charging = machine.charge?.charging;
+    if (off || time < discharge) discharge = -Infinity;
+    else if (previous > level && time - discharge > 0.75) discharge = time;
+    previous = level;
+    if (part === "powerCover" || (scan && index === 1))
+      for (const mesh of meshes) {
+        if (mesh.isEnabled(false) === broken) mesh.setEnabled(!broken);
+      }
+    if (part === "powerShift" || (scan && index === 2))
+      yaw.scaleToRef(damage * 0.097, offset);
+    if (part === "powerHose") {
+      Quaternion.RotationAxisToRef(pitch, 0.61 * damage, rotation);
+      roll.scaleToRef(-damage * 0.089, offset);
+    }
+    if (part === "powerLeaf") {
+      Quaternion.RotationAxisToRef(
+        pitch,
+        (index < 12 ? 1 : -1) * (off ? 0 : 0.13 + 0.84 * machine.open),
+        rotation,
+      );
+    }
+    if (scan && !off) {
+      const stroke =
+        travel * speed * (0.5 + 0.5 * Math.sin(time * 2.8 + index * 0.2));
+      offset.addInPlaceFromFloats(
+        roll.x * stroke,
+        roll.y * stroke,
+        roll.z * stroke,
+      );
+    }
+    if (!lamps.length) return;
+    const step = barsLit(level, 5);
+    const wave = Math.max(0, 1 - Math.abs((time - discharge) * 6 - index));
+    const active = charging && index === Math.floor(time * 2.3) % 5;
+    const heat = !gauge && (hot || (damage > 0 && index === 0));
+    let value =
+      gauge || coil
+        ? index < step
+          ? 0.86
+          : 0
+        : edge
+          ? 0.28 + 0.67 * load
+          : level > 0
+            ? 0.95
+            : 0;
+    if (coil) value += wave * 2.2;
+    if (active) value += 1.25;
+    if (heat) value = hot ? 2 : 1.22 + 0.33 * Math.sin(time * 5);
+    for (const m of lamps) {
+      if (heat) m.emissiveColor.set(1, 0.113, 0.004);
+      else if (phase === "starting" || (gauge && level < 0.25))
+        m.emissiveColor.set(1, 0.39, 0.014);
+      else if (charging) m.emissiveColor.set(0.01, 0.94, 0.33);
+      else m.emissiveColor.set(0.02, 0.48, 1);
+      m.albedoColor.set(0.009, 0.022, 0.048);
+      setGlowStrength(
+        m,
+        off ? 0 : value * speed * (phase === "idle" ? 0.76 : 1.4),
+      );
+    }
+  };
+}

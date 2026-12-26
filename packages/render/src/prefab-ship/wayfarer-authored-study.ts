@@ -1,6 +1,6 @@
 import { primeCombatPick } from "../combat-pick";
 import { steps } from "../steps";
-import { isChargeLamp } from "./store-lights";
+import { batteryDisplay, isChargeLamp } from "./store-lights";
 import { paintFamily, type PaintSpan } from "./ship-palette";
 import { ShipFinishes, solidFinish, solidKey } from "./ship-finishes";
 import { takesCoating } from "./orbital-surface";
@@ -983,7 +983,11 @@ export async function loadAuthoredStudy(
           });
           appendTransformed(
             group.geometry,
-            placed.positions,
+            chargeLamp &&
+              original.name === "emit_g@mid" &&
+              /^module\.battery\.(sm|md|lg)$/.test(piece.id)
+              ? batteryDisplay(placed.positions, piece.id.endsWith(".lg"))
+              : placed.positions,
             placed.normals,
             placed.indices,
             transform.asArray(),
