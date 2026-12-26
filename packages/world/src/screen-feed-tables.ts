@@ -64,9 +64,17 @@ export const stationScreenRoom = table(
     stationId: t.string(),
     /** `ScreenPerson[]`, sorted by id. */
     peopleJson: t.string(),
+    dronesJson: t.string().default("[]"),
   },
 );
 
+/** A patrol silhouette. No target, health, route or shot endpoints. */
+const drone = t.object("ScreenPatrol", {
+  droneType: t.string(),
+  x: t.f64(),
+  y: t.f64(),
+  yaw: t.f64(),
+});
 export const screenFeedProjection = t.row("OwnScreenFeed", {
   /** `<screenId>/<slot>` */
   id: t.string().primaryKey(),
@@ -75,6 +83,7 @@ export const screenFeedProjection = t.row("OwnScreenFeed", {
   cameraId: t.string(),
   /** live | no-signal */
   state: t.string(),
+  drones: t.array(drone),
 });
 /** Where somebody stands whom only a camera sees. No name: a camera knows none. */
 export const screenPersonProjection = t.row("ScreenPerson", {
