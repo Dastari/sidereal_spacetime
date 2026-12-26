@@ -1,0 +1,427 @@
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import type { Scene } from "@babylonjs/core/scene";
+import { setMeshRole } from "./mesh-roles";
+
+interface Surface {
+  positions: ArrayLike<number>;
+  indices: ArrayLike<number>;
+  indexStart?: number;
+  indexCount?: number;
+  transform?: Matrix;
+  moving?: boolean;
+}
+
+const paints = new WeakMap<Scene, PBRMaterial>();
+function tornMetal(scene: Scene) {
+  let paint = paints.get(scene);
+  if (!paint) {
+    paint = new PBRMaterial("scorched steel", scene);
+    paint.backFaceCulling = false;
+    paint.twoSidedLighting = true;
+    paint.roughness = 0.82;
+    paint.metallic = 0.08;
+    paint.zOffset = -1;
+    paints.set(scene, paint);
+  }
+  return paint;
+}
+
+const steel = [0.29, 0.33, 0.38],
+  edge = [0.71, 0.74, 0.77],
+  char = [0.013, 0.011, 0.014],
+  copper = [0.68, 0.19, 0.039],
+  inside = [0.042, 0.051, 0.067];
+
+/** Sample the actual upper surface. A shared paint batch can contain many
+ * machines, so only the index ranges of this mount take part. */
+function roof(surfaces: Surface[]) {
+  const low = new Vector3(Infinity, Infinity, Infinity),
+    high = low.negate();
+  const point = new Vector3();
+  function visit(
+    f: (a: Vector3, b: Vector3, c: Vector3) => void,
+    staticOnly = false,
+  ) {
+    const a = new Vector3(),
+      b = new Vector3(),
+      c = new Vector3();
+    for (const {
+      positions,
+      indices,
+      indexStart = 0,
+      indexCount = indices.length,
+      transform,
+      moving,
+    } of surfaces) {
+      if (staticOnly && moving) continue;
+      const read = (i: number, out: Vector3) => {
+        const j = indices[i]! * 3;
+        point.set(positions[j]!, positions[j + 1]!, positions[j + 2]!);
+        if (transform) Vector3.TransformCoordinatesToRef(point, transform, out);
+        else out.copyFrom(point);
+      };
+      for (let i = indexStart; i < indexStart + indexCount; i += 3) {
+        read(i, a);
+        read(i + 1, b);
+        read(i + 2, c);
+        f(a, b, c);
+      }
+    }
+  }
+  visit((a, b, c) => {
+    low.minimizeInPlace(a).minimizeInPlace(b).minimizeInPlace(c);
+    high.maximizeInPlace(a).maximizeInPlace(b).maximizeInPlace(c);
+  });
+  const span = high.subtract(low);
+  if (Math.min(span.x, span.z) < 0.01) return;
+  // Project once onto a small grid. Keep the first metal seen from above,
+  // including stepped lids, recessed fans and the crowns of cylindrical tanks.
+  const n = 24,
+    heights = new Float32Array(n * n).fill(-Infinity);
+  const dx = span.x / n,
+    dz = span.z / n,
+    x0 = low.x + dx / 2,
+    z0 = low.z + dz / 2;
+  visit((a, b, c) => {
+    const bx = b.x - a.x,
+      bz = b.z - a.z,
+      cx = c.x - a.x,
+      cz = c.z - a.z,
+      det = bx * cz - bz * cx;
+    if (Math.abs(det) < 1e-10) return;
+    const left = Math.ceil((Math.min(a.x, b.x, c.x) - x0) / dx),
+      right = Math.floor((Math.max(a.x, b.x, c.x) - x0) / dx),
+      top = Math.ceil((Math.min(a.z, b.z, c.z) - z0) / dz),
+      bottom = Math.floor((Math.max(a.z, b.z, c.z) - z0) / dz);
+    for (let z = top; z <= bottom; z++)
+      for (let x = left; x <= right; x++) {
+        const u = x0 + x * dx - a.x,
+          v = z0 + z * dz - a.z;
+        const s = (u * cz - v * cx) / det,
+          t = (v * bx - u * bz) / det;
+        if (s >= 0 && t >= 0 && s + t <= 1) {
+          const i = x + z * n;
+          heights[i] = Math.max(
+            heights[i]!,
+            a.y + s * (b.y - a.y) + t * (c.y - a.y),
+          );
+        }
+      }
+  });
+  let best = -Infinity,
+    at = 0;
+  heights.forEach((y, i) => {
+    const score =
+      (y - low.y) / Math.max(0.01, span.y) -
+      Math.hypot((i % n) - 15, Math.floor(i / n) - 14) / n;
+    if (score > best) {
+      best = score;
+      at = i;
+    }
+  });
+  if (!Number.isFinite(best)) return;
+  const x = at % n,
+    z = Math.floor(at / n);
+  return {
+    x: x0 + x * dx,
+    y: heights[at]!,
+    z: z0 + z * dz,
+    span,
+    visit,
+    high,
+    height: (u: number, v: number) => {
+      const a = Math.round(x + u / dx),
+        b = Math.round(z + v / dz);
+      return a < 0 || b < 0 || a >= n || b >= n
+        ? -Infinity
+        : heights[a + b * n]!;
+    },
+  };
+}
+
+/** One opaque draw only while damaged. The folded skin stays attached at the
+ * seam. At zero HP the other lip tears out and the severed loom hangs free.
+ * No light, particle emitter, texture, or edit to the shared original. */
+export function damagedCover(
+  parent: TransformNode,
+  surfaces: Surface[],
+  broken: boolean,
+) {
+  const top = roof(surfaces);
+  if (!top) return;
+  const { span } = top,
+    r =
+      Math.min(
+        span.x,
+        span.z,
+        Math.max(span.y * 1.35, 0.45 * Math.min(span.x, span.z)),
+      ) * (broken ? 0.28 : 0.16);
+  const across = top.high.x - top.x < top.high.z - top.z;
+  const rise = Math.min(1, (span.y * 0.24) / r);
+  const local = (x: number, z: number) =>
+    across ? ([z, -x] as const) : ([x, z] as const);
+  const positions: number[] = [],
+    colors: number[] = [],
+    indices: number[] = [];
+  const point = (x: number, y: number, z: number, paint: number[]) => {
+    const [u, v] = local(x, z);
+    positions.push(top.x + u * r, top.y + y * r, top.z + v * r);
+    colors.push(...paint, 1);
+    return positions.length / 3 - 1;
+  };
+  function quad(a: number, b: number, c: number, d: number) {
+    indices.push(a, b, c, a, c, d);
+  }
+  // Burn the actual neighbouring facets, including the shoulder visible
+  // from outside. Stop at a fixed triangle budget even on a capital ship.
+  const centre = new Vector3(),
+    ab = new Vector3(),
+    ac = new Vector3();
+  top.visit((a, b, c) => {
+    if (indices.length >= 3 * 360) return;
+    centre
+      .copyFrom(a)
+      .addInPlace(b)
+      .addInPlace(c)
+      .scaleInPlace(1 / 3);
+    const x = (centre.x - top.x) / r,
+      z = (centre.z - top.z) / r,
+      depth = (top.y - centre.y) / r;
+    const d = x * x + z * z + depth * depth * 0.62;
+    if (d > 2.9 + 0.42 * Math.sin(11 * x + 7 * z)) return;
+    a.subtractToRef(b, ab);
+    a.subtractToRef(c, ac);
+    Vector3.CrossToRef(ab, ac, centre);
+    // Do not spend triangles on the small bevels inside a housing.
+    if (centre.lengthSquared() < r ** 4 * 0.000025) return;
+    const n = positions.length / 3;
+    const shade = 0.016 + 0.019 * d;
+    for (const v of [a, b, c]) {
+      positions.push(v.x, v.y, v.z);
+      colors.push(shade * 1.2, shade, shade, 1);
+    }
+    indices.push(n, n + 1, n + 2);
+  }, true);
+  const sides = 15;
+  const hub = point(0, 0.028, 0, char);
+  let previous: number[] = [];
+  for (const radius of [0.57, 0.84, 1.12]) {
+    const row = Array.from({ length: sides }, (_, i) => {
+      const angle = (i * 2 * Math.PI) / sides,
+        reach = radius * (1 + 0.16 * Math.sin(i * 17));
+      const x = reach * Math.cos(angle),
+        z = reach * Math.sin(angle);
+      const h = (top.height(...local(x * r, z * r)) - top.y) / r;
+      const y =
+        radius < 0.6 ? 0.024 : Math.min(0.05, Math.max(-0.55, h) + 0.03);
+      return point(x, y, z, radius > 1 ? inside : char);
+    });
+    for (let i = 0; i < sides; i++) {
+      const j = (i + 1) % sides;
+      if (!previous.length) indices.push(hub, row[j]!, row[i]!);
+      else quad(previous[i]!, previous[j]!, row[j]!, row[i]!);
+    }
+    previous = row;
+  }
+  // A sheet folds at the hinge, then creases again along its torn edge.
+  function flap(side: number, lift: number, length: number) {
+    let last: number[] = [];
+    for (let j = 0; j <= 6; j++) {
+      const z = (j / 3 - 1) * length,
+        tear = [0, 0.07, -0.18, 0.09, -0.04, 0.16, -0.14][j]!;
+      const row = [
+        point(side * 0.57, -0.46, z, char),
+        point(side * 0.56, 0.03, z, inside),
+        point(side * 0.86, lift * 0.55, z, j === 1 || j === 5 ? edge : steel),
+        point(side * (0.65 + tear), lift * (1 + tear), z + 0.09, steel),
+        point(side * (0.61 + tear), lift * (1.07 + tear), z + 0.09, edge),
+      ];
+      if (j)
+        for (let i = 1; i < row.length; i++)
+          quad(last[i - 1]!, last[i]!, row[i]!, row[i - 1]!);
+      last = row;
+    }
+  }
+  flap(-1, broken ? 0.78 * rise : 0.37 * rise, 0.72);
+  if (broken) flap(1, 0.43 * rise, 0.5);
+  // The severed ends of three cooling ribs pick out the dark interior from above.
+  for (const z of [-0.33, -0.06, 0.21]) {
+    quad(
+      point(-0.46, 0.05, z, inside),
+      point(0.47, 0.05, z, inside),
+      point(0.47, 0.1, z + 0.06, steel),
+      point(-0.46, 0.1, z + 0.06, steel),
+    );
+  }
+  function wire(path: [number, number, number][], thickness: number) {
+    let last: number[] = [];
+    for (const [i, [x, y, z]] of path.entries()) {
+      const paint =
+        i === path.length - 1 ? edge : i === path.length - 2 ? char : copper;
+      const row = Array.from({ length: 5 }, (_, j) => {
+        const a = (2 * Math.PI * j) / 5;
+        return point(
+          x + Math.cos(a) * thickness,
+          y + Math.sin(a) * thickness,
+          z + Math.sin(a) * thickness,
+          paint,
+        );
+      });
+      if (i)
+        for (let j = 0; j < 5; j++)
+          quad(last[j]!, last[(j + 1) % 5]!, row[(j + 1) % 5]!, row[j]!);
+      last = row;
+    }
+  }
+  wire(
+    [
+      [-0.31, -0.21, -0.5],
+      [-0.28, 0.16, -0.41],
+      [0.02, 0.22, -0.13],
+      [0.14, 0.13, 0.19],
+      [0.28, -0.18, 0.47],
+    ],
+    0.07,
+  );
+  if (broken) {
+    const end = Math.min(
+      2,
+      (across ? top.high.x - top.x : top.high.z - top.z) / r + 0.09,
+    );
+    wire(
+      [
+        [0.19, -0.3, -0.45],
+        [0.22, 0.21, -0.25],
+        [-0.18, 0.36, 0.28],
+        [-0.36, 0.28, 0.7],
+        [-0.2, 0.08, end],
+        [-0.13, -0.32, end + 0.08],
+        [-0.26, -0.77, end + 0.04],
+        [-0.24, -0.94, end + 0.07],
+      ],
+      0.062,
+    );
+  }
+  const scene = parent.getScene(),
+    mesh = new Mesh("torn machine cover", scene);
+  const data = new VertexData();
+  data.positions = positions;
+  data.indices = indices;
+  data.colors = colors;
+  data.normals = [];
+  VertexData.ComputeNormals(positions, indices, data.normals);
+  data.applyToMesh(mesh);
+  mesh.material = tornMetal(scene);
+  mesh.parent = parent;
+  mesh.isPickable = false;
+  setMeshRole(mesh, "equipment");
+  return mesh;
+}
+
+function moves(mesh: AbstractMesh) {
+  return (
+    !!mesh.metadata?.orbitalJoint ||
+    /^rotor(~\d+)?$/.test(mesh.material?.name ?? "")
+  );
+}
+
+export function machineCover(
+  root: TransformNode,
+  meshes: readonly AbstractMesh[],
+  broken: boolean,
+) {
+  const inverse = Matrix.Invert(root.computeWorldMatrix(true));
+  return damagedCover(
+    root,
+    meshes.flatMap((mesh) => {
+      if (!mesh.getTotalVertices() || !mesh.isEnabled(false) || !mesh.isVisible)
+        return [];
+      const transform = mesh.computeWorldMatrix(true).multiply(inverse);
+      const positions = mesh.getVerticesData("position"),
+        indices = mesh.getIndices();
+      return positions && indices && Math.abs(transform.determinant()) > 1e-9
+        ? [{ positions, indices, transform, moving: moves(mesh) }]
+        : [];
+    }),
+    broken,
+  );
+}
+
+interface Placement {
+  object: string;
+  piece: string;
+  indexStart: number;
+  indexCount: number;
+}
+
+export function takesCover(piece: string) {
+  return (
+    /^(drive|module|reactor)\./.test(piece) &&
+    (piece.startsWith("drive.") || !/\.t[2-5]\./.test(piece))
+  );
+}
+
+/** Deck and flight batches have independent parents and visibility. Do not
+ * touch their shared materials, index buffers, or neighbouring placements. */
+export function shipCovers(meshes: readonly AbstractMesh[]) {
+  const made = new Map<string, { broken: boolean; covers: Mesh[] }>();
+  function update(damage: ReadonlyMap<string, number>) {
+    for (const [id, record] of made) {
+      if (damage.has(id) && record.broken === (damage.get(id) === 1)) continue;
+      for (const mesh of record.covers) mesh.dispose();
+      made.delete(id);
+    }
+    for (const [id, loss] of damage) {
+      if (made.has(id)) continue;
+      const groups = new Map<TransformNode, Surface[]>();
+      for (const mesh of meshes) {
+        if (
+          !(mesh.parent instanceof TransformNode) ||
+          mesh.isDisposed() ||
+          mesh.metadata?.instancedJoints
+        )
+          continue;
+        const ranges = mesh.metadata?.authoredStudy?.placementRanges as
+          Placement[] | undefined;
+        for (const range of ranges ?? []) {
+          const { object, piece } = range;
+          if (
+            !object ||
+            !piece ||
+            object.replace(/^(propulsion|core):/, "mount:") !== id ||
+            !takesCover(piece)
+          )
+            continue;
+          const positions = mesh.getVerticesData("position"),
+            indices = mesh.getIndices();
+          if (!positions || !indices) continue;
+          const surfaces = groups.get(mesh.parent) ?? [];
+          surfaces.push({
+            positions,
+            indices,
+            moving: moves(mesh),
+            indexStart: range.indexStart,
+            indexCount: range.indexCount,
+          });
+          groups.set(mesh.parent, surfaces);
+        }
+      }
+      const covers: Mesh[] = [];
+      for (const [parent, surfaces] of groups) {
+        const cover = damagedCover(parent, surfaces, loss === 1);
+        if (cover) covers.push(cover);
+      }
+      made.set(id, { broken: loss === 1, covers });
+    }
+  }
+  return {
+    update,
+    shows: (id: string) => !!made.get("mount:" + id)?.covers.length,
+  };
+}

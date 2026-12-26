@@ -586,6 +586,7 @@ export async function loadPrefabShipPresentation(
         wounds ??= createShipWoundLayer(scene, view.root, doc, catalog, {
           view: interior ? "deck" : "flight",
           hide: createHiddenPieces(view.root),
+          outside: systems.outside,
         });
         return wounds.set(text);
       },
