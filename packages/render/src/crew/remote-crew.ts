@@ -543,7 +543,8 @@ export function createRemoteCrew(
           y: number,
           z: number,
         ) => VoxelCrewMotion["ground"];
-        /** Is this place drawn? Whoever left goes with their room, before they have faded. */
+        /** Is this place drawn? The server sends people a little before their room comes into
+         * view, and whoever left goes with their room, however much of them has faded. */
         shows?: (x: number, y: number, z: number) => boolean;
       } = {},
     ) {
@@ -557,22 +558,14 @@ export function createRemoteCrew(
       const grounded = <T extends { x: number; y: number; z: number }>(
         at: T,
       ): T | undefined => {
-        if (!heightOf) return at;
-        const z = heightOf(at.x, at.y, at.z);
-        return z === undefined ? undefined : { ...at, z };
+        const z = heightOf ? heightOf(at.x, at.y, at.z) : at.z;
+        return z === undefined || options.shows?.(at.x, at.y, z) === false
+          ? undefined
+          : { ...at, z };
       };
       for (const entry of entries.values()) {
         const { crew, state } = entry;
         const from = entry.motion.last;
-        if (
-          entry.leaving &&
-          from &&
-          !state.eva &&
-          options.shows?.(from.x, from.y, from.z) === false
-        ) {
-          destroy(state.id);
-          continue;
-        }
         if (entry.leaving && state.eva) {
           // The frame of the ship moves on; without rows the body would go with it.
           const node = nodeOf(entry);
@@ -604,7 +597,8 @@ export function createRemoteCrew(
           if (!visible || !entry.motion.ready) continue;
           const d = grounded(across(entry.motion.sample(t, pose), over));
           if (!d) {
-            marker.setEnabled(false);
+            if (entry.leaving) destroy(state.id);
+            else marker.setEnabled(false);
             continue;
           }
           marker.position.set(
@@ -625,6 +619,10 @@ export function createRemoteCrew(
         entry.label?.setEnabled(visible && !entry.leaving);
         if (!visible) continue;
         const d = grounded(across(entry.motion.sample(t, pose), over));
+        if (!d && entry.leaving) {
+          destroy(state.id);
+          continue;
+        }
         if (!d) {
           crew.root.setEnabled(false);
           entry.label?.setEnabled(false);

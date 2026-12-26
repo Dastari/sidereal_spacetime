@@ -422,7 +422,7 @@ describe("people who come into and go out of view", () => {
       ...{ aboard, outside, pass, share },
       in: (one: typeof aboard, ...who: RemoteCrewState[]) =>
         one.sync(who, here),
-      closeRoom: () => (shows = false),
+      room: (drawn: boolean) => (shows = drawn),
     };
   };
   const one = mate({ id: "mate" });
@@ -444,14 +444,19 @@ describe("people who come into and go out of view", () => {
     expect(t.aboard.count).toBe(0);
   });
 
-  it("go with their room, however much of them is left", async () => {
+  it("come and go with their room, however much of them is left", async () => {
     const t = await setup();
+    t.room(false);
     t.in(t.aboard, one);
     t.pass(800);
+    expect(t.share()).toBe(0);
+    t.room(true);
+    t.pass(50);
+    expect(t.share()).toBe(1);
     t.in(t.aboard);
     t.pass(100);
     expect(t.aboard.count).toBe(1);
-    t.closeRoom();
+    t.room(false);
     t.pass(50);
     expect(t.aboard.count).toBe(0);
   });
