@@ -30,12 +30,14 @@ test("a giant opens for who is inside, also when they begin there, and closes be
     be = (y: number, one = seen) => giants.update([one], { x: 1000, y }, 0.3);
   // Seen for the first time from within.
   be(10);
+  expect(be(10)!.open).toBe(0.5);
+  be(10);
   expect(be(10)).toMatchObject({ open: 1 });
   expect(be(10)!.dark).toBeGreaterThan(0.3);
-  be(-300);
+  for (let i = 0; i < 3; i++) be(-300);
   expect(be(-300)).toBeUndefined();
   // Told nothing of its inside any more, they still know it.
-  be(10, { ...seen, heartJson: "" });
+  for (let i = 0; i < 3; i++) be(10, { ...seen, heartJson: "" });
   expect(be(10, { ...seen, heartJson: "" })).toMatchObject({ open: 1 });
   expect(giants.idle).toBe(true);
   giants.dispose();

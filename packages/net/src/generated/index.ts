@@ -436,6 +436,7 @@ import OwnExplorationChunksRow from "./own_exploration_chunks_table";
 import OwnExposureRow from "./own_exposure_table";
 import OwnFactionsRow from "./own_factions_table";
 import OwnGameShipAccessRow from "./own_game_ship_access_table";
+import OwnGiantDiscoveriesRow from "./own_giant_discoveries_table";
 import OwnGroundItemsRow from "./own_ground_items_table";
 import OwnHandRepairRow from "./own_hand_repair_table";
 import OwnHangarsRow from "./own_hangars_table";
@@ -1078,6 +1079,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnGameShipAccessRow),
+  ownGiantDiscoveries: __table({
+    name: 'own_giant_discoveries',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnGiantDiscoveriesRow),
   ownGroundItems: __table({
     name: 'own_ground_items',
     indexes: [

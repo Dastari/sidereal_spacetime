@@ -21,6 +21,7 @@ import {
   SPACE_DISCOVERY_RADIUS_METERS,
 } from "@sidereal/sim/spatial-cells";
 import type world from "./index";
+import { discoverGiants } from "./giant-discovery";
 import { payMapAreas } from "./progression";
 import { shipMotionOf } from "./ship-motion";
 import { ownWorldAdmission, spaceObserver } from "./shared-world-views";
@@ -194,6 +195,7 @@ export function stepExploration(
     Math.hypot(x - prevSurvey!.x, y - prevSurvey!.y) < SURVEY_STEP_M
   )
     return;
+  discoverGiants(ctx, origin);
   const bridgeFrom = sameSurvey ? prevSurvey! : (last ?? undefined);
   const bridge =
     same &&

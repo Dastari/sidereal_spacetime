@@ -16,6 +16,7 @@ export function openExploration(
 ) {
   const detail = new Map<string, Uint8Array>(),
     overview = new Map<string, Uint8Array>();
+  const discoveries = c.db.ownGiantDiscoveries;
   const table = c.db.ownExplorationChunks;
   let closed = false,
     ready = false,
@@ -49,6 +50,9 @@ export function openExploration(
       queueMicrotask(rebuild);
     }
   }
+  discoveries.onInsert(schedule);
+  discoveries.onUpdate(schedule);
+  discoveries.onDelete(schedule);
   table.onInsert(schedule);
   table.onDelete(schedule);
   table.onUpdate(schedule);
@@ -65,10 +69,24 @@ export function openExploration(
       ready = false;
       rebuild();
     })
-    .subscribe([tables.ownExplorationChunks, tables.ownScannerPlot]);
+    .subscribe([
+      tables.ownExplorationChunks,
+      tables.ownScannerPlot,
+      tables.ownGiantDiscoveries,
+    ]);
   return {
     detail,
     overview,
+    get giants() {
+      return ready && !closed
+        ? [...discoveries.iter()]
+            .filter(
+              (row) =>
+                row.characterId === characterId && row.systemId === systemId,
+            )
+            .map(({ key, x, y, seenMicros }) => ({ id: key, x, y, seenMicros }))
+        : [];
+    },
     get scanner() {
       if (ready && !closed && sourceId) {
         const row = c.db.ownScannerPlot.sourceId.find(sourceId);
@@ -102,6 +120,9 @@ export function openExploration(
       if (closed) return;
       closed = true;
       clearTimeout(timer);
+      discoveries.removeOnInsert(schedule);
+      discoveries.removeOnUpdate(schedule);
+      discoveries.removeOnDelete(schedule);
       table.removeOnInsert(schedule);
       table.removeOnDelete(schedule);
       table.removeOnUpdate(schedule);
