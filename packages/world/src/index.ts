@@ -74,6 +74,7 @@ import { findPlaces, setWildGates } from "./hidden-places";
 import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
 import { lastingSecretRow, makeLastingSecret } from "./lasting-secret";
+import * as crewPasses from "./crew-passes";
 import * as areaPasses from "./area-passes";
 import { areaPassSwitch, areaReady, shipArea } from "./area-pass-tables";
 import {
@@ -1283,6 +1284,8 @@ const db = schema(
     viewMark,
     scannerMarkKey,
     lastingSecretRow,
+    crewPassSwitch: crewPasses.crewPassSwitch,
+    crewReady: crewPasses.crewReady,
     areaPassSwitch,
     areaReady,
     shipArea,
@@ -5409,6 +5412,25 @@ export const currentPassengerInterior = db.view(
   auth.gameView(passengerViews.currentPassengerInterior),
 );
 
+export const operatorSetCrewPasses = db.reducer(
+  { operationId: t.string(), on: t.bool() },
+  crewPasses.setCrewPasses,
+);
+export const sayCrewReady = db.reducer(
+  { pass: t.string() },
+  auth.gameAction(crewPasses.sayCrewReady),
+);
+export const ownCrewPass = db.view(
+  { name: "own_crew_pass", public: true },
+  t.array(crewPasses.passRow),
+  auth.gameView(crewPasses.ownCrewPass),
+);
+export const roomCrew = db.anonymousView(
+  { name: "room_crew", public: true },
+  { pass: t.string() },
+  t.array(passengerViews.interiorCrewProjection),
+  crewPasses.roomCrew,
+);
 export const currentInteriorCrew = db.view(
   { name: "current_interior_crew", public: true },
   t.array(passengerViews.interiorCrewProjection),

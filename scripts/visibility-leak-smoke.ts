@@ -71,7 +71,7 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
   ],
 };
 /** They take a pass and answer nothing without one: `areaPassSmoke`. */
-const PASS_VIEWS = ["areaShipMotion", "areaShipExhaust"];
+const PASS_VIEWS = ["areaShipMotion", "areaShipExhaust", "roomCrew"];
 /** Every view that can be asked for as it is. */
 export const PLAIN_VIEWS = (
   Object.keys(tables) as (keyof typeof tables)[]
@@ -120,6 +120,8 @@ const PRIVATE_TABLES = [
   "scanner_mark_key",
   "lasting_secret",
   "area_pass_switch",
+  "crew_pass_switch",
+  "crew_ready",
   "ship_area",
   "area_ready",
   "asteroid_rock_state",

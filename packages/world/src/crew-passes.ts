@@ -1,0 +1,189 @@
+/** Shared station positions (#1858). Only ordinary rooms participate. A pass
+ * binds the room to the complete set of game sessions entitled to receive it.
+ * The anonymous view reads those dependencies too, so leaving or losing
+ * access retracts its rows even from a subscription that never lets go. */
+import { bytesToHex } from "@noble/hashes/utils.js";
+import {
+  table,
+  t,
+  SenderError,
+  type InferSchema,
+  type ReducerCtx,
+  type ViewCtx,
+  type AnonymousViewCtx,
+} from "spacetimedb/server";
+import type world from "./index";
+import { activeCharacterFor } from "./active-character";
+import { placedContext } from "./character-place";
+import { crewRows } from "./construction-passenger-views";
+import { hasGameReadAccess } from "./game-read-access";
+import { lastingSecret } from "./lasting-secret";
+import {
+  archiveJson,
+  priorOperation,
+  requireShipOperator,
+} from "./ship-operator";
+import { personOf } from "./station-outside";
+import {
+  stationPeople,
+  stationPlace,
+  stationSight,
+  stationStructureOf,
+} from "./station-visit";
+import { stationRoomInView, stationRoomsOfPerson } from "./station-ways";
+import { leaveOutQueryBuilder } from "./view-query-builder";
+
+type Schema = InferSchema<typeof world>;
+type Context = ReducerCtx<Schema>;
+type View = Pick<ViewCtx<Schema>, "db" | "sender">;
+type Shared = Pick<AnonymousViewCtx<Schema>, "db">;
+export const crewPassSwitch = table(
+  { name: "crew_pass_switch" },
+  { id: t.u8().primaryKey(), generation: t.string() },
+);
+export const crewReady = table(
+  { name: "crew_ready" },
+  { connectionId: t.string().primaryKey(), pass: t.string() },
+);
+export const passRow = t.row("CrewPass", { pass: t.string().primaryKey() });
+
+export function setCrewPasses(
+  ctx: Context,
+  args: { operationId: string; on: boolean },
+) {
+  requireShipOperator(ctx);
+  const { db } = ctx,
+    kind = "set-crew-passes",
+    request = archiveJson(args);
+  if (priorOperation(db, ctx.sender, args.operationId, kind, request)) return;
+  if (args.on && !db.lastingSecretRow.id.find(0))
+    throw new SenderError("The world has no secret yet");
+  db.crewPassSwitch.id.delete(0);
+  for (const row of [...db.crewReady.iter()])
+    db.crewReady.connectionId.delete(row.connectionId);
+  if (args.on)
+    db.crewPassSwitch.insert({ id: 0, generation: args.operationId });
+  db.shipOperatorOperation.insert({
+    operationId: args.operationId,
+    principal: ctx.sender,
+    kind,
+    request,
+    summaryJson: request,
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
+}
+
+function room(ctx: Shared, stationId: string, roomId: string) {
+  const generation = ctx.db.crewPassSwitch.id.find(0)?.generation;
+  if (!generation) return;
+  const station = stationStructureOf(ctx, stationId);
+  if (!station?.rooms.has(roomId)) return;
+  const bodies = [],
+    readers: string[] = [];
+  for (const person of stationPeople(ctx, stationId)) {
+    const { body, visit } = person;
+    // No hangars (stationPeople's default), stairs, lifts or hatches.
+    if (visit.linkId) continue;
+    const rooms = stationRoomsOfPerson(ctx, { station, stationId }, person);
+    if (rooms.length !== 1 || rooms[0] !== roomId) continue;
+    bodies.push(personOf(stationId, person));
+    if (
+      !body.connected ||
+      !hasGameReadAccess(ctx.db, body.owner) ||
+      activeCharacterFor(ctx.db, body.owner)?.id !== body.id
+    )
+      continue;
+    const place = stationPlace(ctx, body);
+    if (
+      !place ||
+      stationRoomInView(ctx, place) !== roomId ||
+      !stationSight(ctx, place).seesRoom(roomId)
+    )
+      continue;
+    for (const session of ctx.db.authSession.by_owner.filter(body.owner))
+      if (session.game)
+        readers.push(
+          JSON.stringify([body.id, visit.visitId, session.connectionId]),
+        );
+  }
+  if (!readers.length) return;
+  const area = JSON.stringify([stationId, roomId]);
+  const signature = lastingSecret(
+    ctx.db,
+    "station-crew",
+    JSON.stringify([generation, area, readers.sort()]),
+  );
+  if (signature) return { pass: bytesToHex(signature) + area, bodies };
+}
+
+function ownRoom(ctx: View) {
+  if (!ctx.db.crewPassSwitch?.id.find(0)) return;
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (!actor?.connected) return;
+  const place = stationPlace(ctx, actor);
+  if (!place || place.hangarId || place.visit.linkId) return;
+  const id = stationRoomInView(ctx, place);
+  if (!id || !stationSight(ctx, place).seesRoom(id)) return;
+  const group = room(ctx, place.stationId, id);
+  if (group?.bodies.some(({ body }) => body.id === actor.id)) return group;
+}
+export function ownCrewPass(ctx: View) {
+  const group = ownRoom(ctx);
+  return group ? [{ pass: group.pass }] : [];
+}
+
+export function roomCrew(raw: Shared, { pass }: { pass: string }) {
+  leaveOutQueryBuilder();
+  if (
+    typeof pass !== "string" ||
+    pass.length > 1024 ||
+    !/^([0-9a-f]{64})\["/.test(pass)
+  )
+    return [];
+  let area: unknown;
+  try {
+    area = JSON.parse(pass.slice(64));
+  } catch {
+    return [];
+  }
+  if (
+    !Array.isArray(area) ||
+    area.length !== 2 ||
+    !area.every((x) => typeof x === "string")
+  )
+    return [];
+  const ctx = placedContext(raw),
+    group = room(ctx, area[0], area[1]);
+  return group?.pass === pass ? crewRows(ctx, group.bodies) : [];
+}
+
+/** Pages that do not understand the pass, or have not received their rows
+ * yet, keep the complete crew. A readiness claim can only subtract rows. */
+export function sayCrewReady(ctx: Context, { pass }: { pass: string }) {
+  const connectionId = ctx.connectionId!.toHexString(),
+    table = ctx.db.crewReady;
+  if (!pass) {
+    table.connectionId.delete(connectionId);
+    return;
+  }
+  if (ownRoom(ctx as unknown as View)?.pass !== pass)
+    throw new SenderError("The room changed");
+  const row = { connectionId, pass };
+  if (table.connectionId.find(connectionId)) table.connectionId.update(row);
+  else table.insert(row);
+}
+export function sharedCrew(ctx: View) {
+  const group = ownRoom(ctx);
+  if (!group) return;
+  let ready = false;
+  for (const session of ctx.db.authSession.by_owner.filter(ctx.sender)) {
+    if (!session.game) continue;
+    if (
+      ctx.db.crewReady.connectionId.find(session.connectionId)?.pass !==
+      group.pass
+    )
+      return;
+    ready = true;
+  }
+  if (ready) return new Set(group.bodies.map(({ body }) => body.id));
+}

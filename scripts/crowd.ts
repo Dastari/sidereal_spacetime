@@ -1,4 +1,5 @@
 /** One measured minute after admission. Aggregate results only. */
+import { crewSight } from "../packages/net/src/crew-sight";
 import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -108,6 +109,7 @@ async function connect(index: number) {
       await wait(
         () =>
           world.readiness.getSnapshot() &&
+          (pilot || !shared || crewSight(c)?.ready === true) &&
           (pilot
             ? !!c.db.visibleShipMotion.shipId.find(actor().shipId)
             : c.db.currentInteriorCrew.count() >= BigInt(walkers)),

@@ -1629,6 +1629,17 @@ export const CrateWithMetal = __t.object("CrateWithMetal", {
 });
 export type CrateWithMetal = __Infer<typeof CrateWithMetal>;
 
+export const CrewPass = __t.object("CrewPass", {
+  pass: __t.string(),
+});
+export type CrewPass = __Infer<typeof CrewPass>;
+
+export const CrewPassSwitch = __t.object("CrewPassSwitch", {
+  id: __t.u8(),
+  generation: __t.string(),
+});
+export type CrewPassSwitch = __Infer<typeof CrewPassSwitch>;
+
 export const CrewPresentation = __t.object("CrewPresentation", {
   characterId: __t.string(),
   shipId: __t.string(),
@@ -1645,6 +1656,12 @@ export const CrewPresentation = __t.object("CrewPresentation", {
   shotStruck: __t.bool(),
 });
 export type CrewPresentation = __Infer<typeof CrewPresentation>;
+
+export const CrewReady = __t.object("CrewReady", {
+  connectionId: __t.string(),
+  pass: __t.string(),
+});
+export type CrewReady = __Infer<typeof CrewReady>;
 
 export const CrewStance = __t.object("CrewStance", {
   characterId: __t.string(),
@@ -3128,6 +3145,9 @@ export type OwnContrabandOfferRow = __Infer<typeof OwnContrabandOfferRow>;
 export const OwnContrabandOffers = __t.object("OwnContrabandOffers", {});
 export type OwnContrabandOffers = __Infer<typeof OwnContrabandOffers>;
 
+export const OwnCrewPass = __t.object("OwnCrewPass", {});
+export type OwnCrewPass = __Infer<typeof OwnCrewPass>;
+
 export const OwnCurrencies = __t.object("OwnCurrencies", {});
 export type OwnCurrencies = __Infer<typeof OwnCurrencies>;
 
@@ -4347,6 +4367,11 @@ export const RockAhead = __t.object("RockAhead", {
   distanceM: __t.u32(),
 });
 export type RockAhead = __Infer<typeof RockAhead>;
+
+export const RoomCrew = __t.object("RoomCrew", {
+  pass: __t.string(),
+});
+export type RoomCrew = __Infer<typeof RoomCrew>;
 
 export const RosterEquipment = __t.object("RosterEquipment", {
   characterId: __t.string(),
