@@ -385,6 +385,24 @@ function landings(
   return { pads, landed };
 }
 
+/** Somebody on the stairs of a ship in its own hangar: where the stairs reach the floor. */
+export function hangarStairsFoot(db: Db, at: { x: number; y: number }) {
+  const visit = [...db.ownStationVisit.iter()][0];
+  if (!visit?.hangarId) return;
+  const row = hangarRows(db, visit.stationId).find(
+      ({ shipId }) => shipId === visit.hangarId,
+    ),
+    model = row && modelOf(db, row.shipId),
+    door = model?.entries.find(({ id }) => id === row?.entryId);
+  if (!row || !model || !door) return;
+  const stairs = padStairs(
+    { x: row.toX, y: row.toY, heading: row.toHeading },
+    door,
+    padStand(model),
+  );
+  return stairs.heightM([at.x, at.y]) ? stairs.foot : undefined;
+}
+
 /** For the scene. `inside` is true while the player looks at a deck instead of space. */
 export function stationDockingScene(
   db: Db,
