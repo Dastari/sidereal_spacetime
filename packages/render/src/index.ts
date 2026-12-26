@@ -3869,7 +3869,10 @@ async function buildWorld(
     }
     if (
       docks.update(
-        docksNow,
+        // Like the outside of the station, its docks wait for the first picture, unless the player is at one.
+        firstFrame && !docksNow?.viewer && !stationVessel
+          ? undefined
+          : docksNow,
         displayed,
         frameStarted / 1000,
         state.reducedMotion,

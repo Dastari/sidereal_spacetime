@@ -1494,7 +1494,7 @@ export default function App({
   useEffect(() => {
     if (!needsShipFiles) return;
     void renderModulePreloader.load().then(
-      ({ fetchShipFiles }) => fetchShipFiles(),
+      ({ fetchShipFiles }) => fetchShipFiles(newcomer),
       () => undefined,
     );
   }, [needsShipFiles]);
