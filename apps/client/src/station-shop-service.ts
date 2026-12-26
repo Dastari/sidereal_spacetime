@@ -21,6 +21,8 @@ import {
 } from "@sidereal/content/currencies";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { inventoryDefinition } from "@sidereal/content/inventory";
+import { createShopSource, type RoomGood } from "@sidereal/canvas-ui/screens";
+import type { PageOptions } from "./page-screens";
 import {
   itemDefinitionOf,
   itemRollOf,
@@ -310,6 +312,35 @@ export function shopStock(connection: DbConnection, now = Date.now()) {
       definitionId,
       left: units,
     }));
+  });
+}
+
+/** What the terminal of a shop shows to the room: what is on its shelves, at the price
+ * of the counter. Prices only while the server sends this player the shelves. */
+export function goodsOnShow(
+  connection: DbConnection | undefined,
+  shopId: string,
+  now = Date.now(),
+): RoomGood[] {
+  const shop = STATION_SHOPS.find(({ id }) => id === shopId);
+  if (!shop) return [];
+  const near =
+      !!connection &&
+      [...connection.db.visibleShopShelves.iter()].some(
+        (r) => r.shopId === shopId,
+      ),
+    left = near ? shelvesOf(connection, shop, now) : undefined;
+  return shopOffers(shop).flatMap((offer) => {
+    const definition = inventoryDefinition(offer.definitionId);
+    if (!definition) return [];
+    const units = left?.(offer);
+    return {
+      ...{ definition, section: offer.section },
+      ...(units !== undefined && {
+        left: units,
+        asks: moneyText(shopCurrency(shop), askPrice({ shop, offer }, units)),
+      }),
+    };
   });
 }
 
@@ -1217,12 +1248,14 @@ export function openStationShopService(
       ),
     close: host.close,
   };
+  const page = ({ jobsOnly, window, change }: PageOptions) =>
+    createShopSource(read, actions, { jobsOnly, window, change });
   const display =
     shop.kind === "kiosk"
       ? createKioskWindow(read, actions)
       : createShopWindow(read, actions, { definitionId: host.definitionId });
   return {
-    display,
+    ...{ display, page },
     dispose() {
       orders.dispose();
       display.dispose();

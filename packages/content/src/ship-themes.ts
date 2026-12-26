@@ -138,6 +138,10 @@ function theme(
   };
 }
 
+/** The words on a side of a ship. A faction without any shows its number there. */
+export const SHIP_SLOGANS: Partial<Record<ShipThemeId, string>> = {
+  federation: "Explore\nBuild\nBelong",
+};
 export const SHIP_THEMES: Record<ShipThemeId, ShipTheme> = {
   federation: theme(
     "federation",

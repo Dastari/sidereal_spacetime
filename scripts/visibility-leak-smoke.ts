@@ -41,6 +41,18 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
   visibleShipLamps: ["front", "out", "shipId", "spot"],
   visibleShipLampAims: ["heading", "shipId"],
   visibleActuatorExhaust: ["key", "redline", "shipId", "sourceId", "throttle"],
+  visibleShipLightning: [
+    "caught",
+    "hitMicros",
+    "localX",
+    "localY",
+    "result",
+    "seed",
+    "shipId",
+    "startMicros",
+    "x",
+    "y",
+  ],
   visibleShipLogic: [
     "deviceId",
     "endsMicros",
@@ -74,13 +86,20 @@ const PRIVATE_TABLES = [
   "inventory_container",
   "ship_world_motion",
   "station_camera_watch",
+  "station_state",
+  "station_screen_pick",
+  "station_screen_watch",
+  "station_screen_room",
   "ship_place",
   "ship_rock_ahead",
   "space_contacts",
   "ship_vicinity",
   "view_mark",
   "station_outlook",
+  "character_station_map",
   "station_sight",
+  "station_crane",
+  "station_crane_orders",
   "scanner_mark_key",
   "lasting_secret",
   "ship_power_level",
@@ -104,6 +123,7 @@ const PRIVATE_TABLES = [
   "ship_lamp_aim",
   "ship_lamp_wish",
   "ship_cover",
+  "ship_screen",
   "character_struck",
   "ship_charge",
   "ship_running_order",
@@ -558,6 +578,42 @@ export async function watchRemoteExhaust(options: {
       } finally {
         watcher.disconnect();
       }
+    },
+  };
+}
+
+/** `own_station_state` (#1816): told to those on the station, without who caused it, until they leave. */
+export async function stationStateLeakSmoke(
+  staff: DbConnection,
+  visitor: DbConnection,
+  stranger: DbConnection,
+  wait: (fn: () => boolean, label: string) => Promise<void>,
+) {
+  const { stationId } = [...staff.db.ownStationVisit.iter()][0]!,
+    row = (c: DbConnection) => [...c.db.ownStationState.iter()][0],
+    shut = (open: boolean) =>
+      staff.reducers.setStationShopOpen({
+        ...{ stationId, shopId: "general" },
+        open,
+      });
+  await shut(false);
+  for (const c of [staff, visitor])
+    await wait(() => row(c)?.level === "notice", "the panels tell of a shop");
+  assert.deepEqual(
+    Object.keys(row(visitor)!).sort(),
+    ["before", "closed", "danger", "drill", "level", "sinceMs", "stationId"],
+    "own_station_state exposes only its columns",
+  );
+  assert.equal(stranger.db.ownStationState.count(), 0n, "nothing elsewhere");
+  return {
+    /** After they have left, while the shop is still shut. */
+    async left() {
+      for (const c of [staff, visitor])
+        await wait(
+          () => c.db.ownStationState.count() === 0n,
+          "whoever left the station is told no more",
+        );
+      await shut(true);
     },
   };
 }

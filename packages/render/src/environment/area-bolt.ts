@@ -10,7 +10,7 @@ import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { strikeBranches } from "@sidereal/sim/ambience";
+import { strikeBranches, strikeTurns } from "@sidereal/sim/ambience";
 import { setMeshRole } from "../mesh-roles";
 import { AREA_FOG_ORDER } from "./area-fog";
 
@@ -25,23 +25,30 @@ void main(){
  at=position.xy;
  gl_Position=worldViewProjection*vec4(along*position.x+across*position.y,1.);
 }`;
+/** Where a bolt ends that hits something, on its way from -1 to 1. */
+export const BOLT_TIP = 0.9;
 const fragmentSource = /* glsl */ `
 precision highp float;
+#define TIP ${BOLT_TIP}
 varying vec2 at;
 uniform sampler2D areaNoise;
 uniform vec4 bolt;   // seed, how far it has run 0..1, brightness, width of the core
 uniform vec3 hue;
+uniform float tip;     // 1: it ends at one point of the way and lights it, instead of fading out
+uniform vec4 turns[4];  // its large turns: sideways at the beginning and the end of each quarter
 uniform vec4 arms[8];  // where it leaves the way, sideways, length, a number of its own
 float hash(float n){return fract(sin(n*127.1)*43758.5453);}
 float wave(float x,float s){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(hash(i+s),hash(i+1.+s),f)-.5;}
 float way(float x,float s){return wave(x*2.6,s)*.42+wave(x*8.,s+7.)*.15+wave(x*24.,s+19.)*.06+wave(x*66.,s+31.)*.024;}
+float large(float x){float a=clamp(x*2.+2.,0.,3.999),i=floor(a),f=a-i;vec4 t=turns[int(i)];return mix(t.x,t.y,f*f*(3.-2.*f));}
+float bend(float x,float s){return (large(x)+wave(x*8.,s+7.)*.15+wave(x*24.,s+19.)*.06+wave(x*66.,s+31.)*.024)*(1.-tip*smoothstep(.35,TIP,x));}
 void main(){
  float s=bolt.x,wide=bolt.w;
  vec4 cloud=texture2D(areaNoise,at*.42+s*.013);
  vec4 small=texture2D(areaNoise,at*1.3+s*.029+(cloud.rg-.5)*.3);
- float head=mix(-1.,1.,bolt.y);
+ float head=mix(-1.,mix(1.,TIP,tip),bolt.y);
  float on=step(-1.,at.x)*smoothstep(head+.02,head-.02,at.x);
- float d=abs(at.y-way(at.x,s));
+ float d=abs(at.y-bend(at.x,s));
  float w=wide*(1.25-.6*abs(at.x));
  float core=on*smoothstep(w,w*.25,d);
  float glow=on*(exp(-d*34.)*.55+exp(-d*9.)*.20);
@@ -50,12 +57,13 @@ void main(){
   float x0=arm.x,l=arm.z,k=arm.w;
   float u=at.x-x0;
   float q=clamp(u/l,0.,1.);
-  float y=way(x0,s)+u*arm.y+way(at.x*1.6+k*11.,s+k*41.)*.42*smoothstep(0.,.12,q);
+  float y=bend(x0,s)+u*arm.y+way(at.x*1.6+k*11.,s+k*41.)*.42*smoothstep(0.,.12,q);
   float e=abs(at.y-y),fade=(1.-q)*step(0.,u)*step(u,l)*smoothstep(head+.02,head-.02,at.x);
   core+=fade*smoothstep(w*.75,w*.1,e)*.85;
   glow+=fade*(exp(-e*48.)*.30+exp(-e*13.)*.06);
  }
- float rim=smoothstep(1.,.72,abs(at.x))*smoothstep(1.,.7,abs(at.y));
+ glow+=tip*step(1.,bolt.y)*(exp(-length(at-vec2(TIP,0.))*46.)*2.2+exp(-length(at-vec2(TIP,0.))*15.)*.5);
+ float rim=smoothstep(1.,mix(.72,.94,tip*step(0.,at.x)),abs(at.x))*smoothstep(1.,.7,abs(at.y));
  float shape=.18+1.5*pow(cloud.r*.6+small.g*.4,2.);
  vec3 c=(mix(hue,vec3(1.),.68)*min(1.3,core)*1.25+hue*glow*shape)*bolt.z*rim;
  gl_FragColor=vec4(c,1.);
@@ -73,6 +81,10 @@ export interface AreaBoltNow {
   readonly run: number;
   readonly light: number;
   readonly hue: readonly [number, number, number];
+  /** The core against that of a full strike: a leader is thinner. */
+  readonly wide?: number;
+  /** It ends at `BOLT_TIP` of its way, at the point that it hits. */
+  readonly tip?: boolean;
 }
 /** How a strike lies that begins now. It keeps that while it is seen, however the camera turns. */
 export function boltStand(
@@ -103,8 +115,9 @@ export function createAreaBolt(
   scene: Scene,
   parent: TransformNode,
   noise: BaseTexture,
+  name = "area-bolt",
 ) {
-  const mesh = setMeshRole(new Mesh("area-bolt", scene), "environment");
+  const mesh = setMeshRole(new Mesh(name, scene), "environment");
   mesh.setVerticesData("position", [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]);
   mesh.setIndices([0, 1, 2, 0, 2, 3]);
   mesh.parent = parent;
@@ -113,13 +126,22 @@ export function createAreaBolt(
   // Over the fog, under lamps and flames.
   mesh.alphaIndex = AREA_FOG_ORDER + 0.5;
   const material = new ShaderMaterial(
-    "area-bolt",
+    name,
     scene,
     { vertexSource, fragmentSource },
     {
       attributes: ["position"],
       uniforms: [
-        ...["worldViewProjection", "along", "across", "bolt", "hue", "arms"],
+        ...[
+          "worldViewProjection",
+          "along",
+          "across",
+          "bolt",
+          "hue",
+          "arms",
+          "turns",
+          "tip",
+        ],
       ],
       samplers: ["areaNoise"],
       needAlphaBlending: true,
@@ -133,13 +155,16 @@ export function createAreaBolt(
   mesh.setEnabled(false);
   const how = new Vector4(),
     hue = new Vector3(),
-    arms = new Array<number>(32).fill(0);
+    arms = new Array<number>(32).fill(0),
+    turns = new Array<number>(16).fill(0);
   let shown = -1;
   material.setVector3("along", hue);
   material.setVector3("across", hue);
   material.setArray4("arms", arms);
+  material.setArray4("turns", turns);
   material.setVector4("bolt", how);
   material.setVector3("hue", hue);
+  material.setFloat("tip", 0);
   return {
     mesh,
     ready: () => material.isReady(mesh),
@@ -154,6 +179,11 @@ export function createAreaBolt(
           arms.splice(k * 4, 4, from, slope, length, k),
         );
         material.setArray4("arms", arms);
+        strikeTurns(seed).forEach((y, i) => {
+          if (i < 4) turns[i * 4] = y;
+          if (i) turns[i * 4 - 3] = y;
+        });
+        material.setArray4("turns", turns);
       }
       mesh.position.copyFrom(center);
       const far = Vector3.Distance(center, camera.globalPosition);
@@ -164,10 +194,12 @@ export function createAreaBolt(
         // The core is about three points wide on the screen, near or far.
         how.set(
           ...([seed % 1000, now.run, now.light] as const),
-          Math.min(0.02, Math.max(0.003, (far / size) * 0.0032)),
+          Math.min(0.02, Math.max(0.003, (far / size) * 0.0032)) *
+            (now.wide ?? 1),
         ),
       );
       material.setVector3("hue", hue.set(...now.hue));
+      material.setFloat("tip", Number(!!now.tip));
     },
     dispose() {
       mesh.dispose();

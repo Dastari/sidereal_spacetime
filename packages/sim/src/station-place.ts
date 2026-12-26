@@ -12,6 +12,7 @@ import {
 } from "@sidereal/content/station-plan";
 import type { FurnitureFault } from "./station-dress";
 import { stationToWing } from "./station-structure";
+import { crossedWings, isAddedWing, toWing } from "./station-wings";
 
 type Shared = {
   readonly axis: "x" | "y";
@@ -42,6 +43,8 @@ const crosses = (a: StationRect, b: StationRect) =>
 
 /** How far a ship reaches in front of its berth, and people in front of a lock. */
 const FRONT_M = { ship: 24, eva: 4 } as const;
+/** The space that a parked ship and what else stands round a station keep to a new wing. */
+const AROUND_M = { mooring: 15, other: 3 } as const;
 /** A room in the way of ships: before a berth, or on a lane. */
 export function outsideFaults(
   plan: StationPlan,
@@ -55,7 +58,7 @@ export function outsideFaults(
   if (!wing || room.kind === "void") return out;
   for (const berth of plan.berths) {
     const own = plan.rooms.find((r) => r.id === berth.room);
-    if (!own || own.id === room.id || berth.wing !== room.wing) continue;
+    if (!own || own.id === room.id) continue;
     if (own.deck !== room.deck) continue;
     const half = berthOpensToSpace(berth.kind)
         ? Math.abs(berth.normal[0]) > 0.5
@@ -63,9 +66,14 @@ export function outsideFaults(
           : (own.rect[2] - own.rect[0]) / 2
         : 2,
       far = berth.kind === "eva" ? FRONT_M.eva : FRONT_M.ship,
-      [nx, ny] = berth.normal;
+      at = toWing(plan, berth.wing, wing, berth.at),
+      ahead = toWing(plan, berth.wing, wing, [
+        berth.at[0] + berth.normal[0],
+        berth.at[1] + berth.normal[1],
+      ]),
+      [nx, ny] = [ahead[0] - at[0], ahead[1] - at[1]];
     for (let d = 0.5; d < far; d++)
-      if (inside([berth.at[0] + nx * d, berth.at[1] + ny * d], half)) {
+      if (inside([at[0] + nx * d, at[1] + ny * d], half)) {
         out.push({
           key: `outside:${room.id}:berth:${berth.id}`,
           text: `${room.name} stands in front of a berth of ${own.name}`,
@@ -96,7 +104,25 @@ export function outsideFaults(
         key: `outside:${room.id}:lane:${lane.id}`,
         text: `${room.name} stands on a lane for ships`,
       });
-  return out;
+  if (isAddedWing(wing))
+    for (const { id, kind, at } of plan.outside ?? [])
+      if (
+        inside(
+          stationToWing(wing, at),
+          kind === "mooring" ? AROUND_M.mooring : AROUND_M.other,
+        )
+      )
+        out.push({
+          key: `outside:${room.id}:${id}`,
+          text: `${room.name} stands where ${
+            kind === "mooring"
+              ? "a ship is parked"
+              : kind === "turret"
+                ? "a gun of the station is"
+                : "something outside the station is"
+          }`,
+        });
+  return [...out, ...crossedWings(plan, room)];
 }
 
 const freeId = (all: readonly { readonly id: string }[], stem: string) => {
@@ -172,7 +198,8 @@ export function roomAt(
       ? "There is a room already"
       : !beside.length
         ? "A room needs a wall of another one, so that a door fits in"
-        : rect[0] < bx0 || rect[1] < by0 || rect[2] > bx1 || rect[3] > by1
+        : !isAddedWing(wing) &&
+            (rect[0] < bx0 || rect[1] < by0 || rect[2] > bx1 || rect[3] > by1)
           ? "This is outside the station"
           : outsideFaults(plan, room)[0]?.text,
   };

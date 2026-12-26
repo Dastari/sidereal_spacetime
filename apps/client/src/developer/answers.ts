@@ -4,6 +4,7 @@ import type {
   DeveloperPage,
 } from "@sidereal/sim/developer-inspect";
 import type { DeveloperSafety } from "@sidereal/sim/developer-rights";
+import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
 
 export interface FoundPlace {
   readonly systemId: string;
@@ -96,6 +97,20 @@ export interface LookRock {
   readonly radius: number;
   readonly seed: number;
 }
+/** A production line, or a machine by itself. */
+export type LookLine = Pick<
+  FactoryLineRow,
+  | "id"
+  | "instanceId"
+  | "deckId"
+  | "designId"
+  | "name"
+  | "x"
+  | "y"
+  | "layoutJson"
+  | "stateJson"
+  | "stockJson"
+> & { readonly savedMicros: string };
 export type LeftSafety =
   | { readonly safe: true }
   | {
@@ -116,6 +131,7 @@ export interface LookAnswer {
   })[];
   readonly bodies?: readonly LookBody[];
   readonly rocks?: readonly LookRock[];
+  readonly lines?: readonly LookLine[];
 }
 export interface VesselAnswer {
   readonly station?: {

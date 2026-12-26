@@ -91,6 +91,8 @@ export type Navigation = {
   stations?: readonly ChartStation[];
   /** The asteroid fields of this system: everybody has them on the chart. */
   fields?: readonly ChartedField[];
+  /** Areas that harm ships: everybody has them on the chart too. */
+  harms?: readonly ChartedHarm[];
   /** What skills show there: tanks of air, and trails with the way a ship went. */
   finds?: readonly ChartFind[];
   /** Where something may be, from what this character has learned. */
@@ -418,6 +420,49 @@ export function fieldOnScreen(
     ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
     : undefined;
 }
+/** An area that wears ships down, or where lightning strikes them. */
+export interface ChartedHarm {
+  id: string;
+  /** "Plasma storm · wears shields down". */
+  text: string;
+  /** It harms all the time, not only now and then. */
+  always: boolean;
+  loop: readonly (readonly [number, number])[];
+}
+/** Its outline, and what it does under it. */
+function drawHarms(
+  ui: CanvasUI,
+  harms: readonly ChartedHarm[],
+  project: (p: Point) => Point,
+) {
+  const c = ui.ctx;
+  for (const { loop, text, always } of harms) {
+    const at = loop.map(([x, y]) => project({ x, y })),
+      xs = at.map((p) => p.x),
+      ys = at.map((p) => p.y),
+      left = Math.min(...xs),
+      right = Math.max(...xs),
+      low = Math.max(...ys),
+      tone = always ? palette.red : palette.gold;
+    if (right - left < 12 || right < 0 || left > ui.width) continue;
+    c.save();
+    c.beginPath();
+    at.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
+    c.closePath();
+    c.fillStyle = alpha(tone, 0.07);
+    c.fill();
+    c.strokeStyle = alpha(tone, 0.85);
+    c.lineWidth = 1;
+    c.stroke();
+    if (right - left > 90) {
+      const y = low + 26 < ui.height ? low + 6 : Math.min(...ys) - 20;
+      drawText(ui, text, (left + right) / 2, y, {
+        ...{ size: 13, align: "center", color: tone },
+      });
+    }
+    c.restore();
+  }
+}
 /** Asteroid fields: a faint patch full of small rocks, under everything else on the chart. The rocks
  * are only a pattern. Where the real ones are the chart does not say. */
 export function drawFields(
@@ -608,6 +653,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     ui.modal = false;
     ui.keyboard = false;
     ui.invalidate();
+  }
+  function openStation(stationId: string) {
+    close();
+    actions.stationMap?.open(stationId);
   }
   function togglePilot() {
     close();
@@ -1507,7 +1556,17 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       () => view.track([ship.x, ship.y], CLOSE),
       { icon: "locate" },
     );
-    if (reach > 0)
+    const stationId = nav.onStation?.stationId;
+    if (stationId && actions.stationMap?.knows(stationId))
+      drawButton(
+        ui,
+        "chart-station",
+        "Station map",
+        { x: 130, y: 12, w: 148, h: size },
+        () => openStation(stationId),
+        { icon: "map-pin" },
+      );
+    else if (reach > 0)
       drawButton(
         ui,
         "chart-scan",
@@ -1722,7 +1781,17 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         label: "Set waypoint",
         action: () => actions.waypoint?.({ x: point.x, y: point.y }),
       });
-    const { scale } = view.camera;
+    const { scale } = view.camera,
+      stationId = id?.startsWith("pubstation:")
+        ? id.slice("pubstation:".length)
+        : undefined;
+    if (stationId && actions.stationMap?.knows(stationId))
+      entries.push({
+        id: "station-map",
+        icon: iconPainter("map-pin"),
+        label: "Station map",
+        action: () => openStation(stationId),
+      });
     entries.push(
       {
         id: "zoom",
@@ -1903,6 +1972,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             drawFields(ui, r, nav.fields ?? [], chart.project, {
               ...frame.camera,
             });
+            drawHarms(ui, nav.harms ?? [], chart.project);
             drawLeadAreas(ui, r, nav.leads ?? [], chart.project, scale);
             drawRadiation(chart);
             drawReach(state, ship, chart);

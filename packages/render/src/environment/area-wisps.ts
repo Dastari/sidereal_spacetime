@@ -16,7 +16,7 @@ import { setMeshRole } from "../mesh-roles";
 import { AREA_FOG_ORDER } from "./area-fog";
 
 /** Metres from the ship to the end of the sheet, and its height: about the middle of the upper side of a rock. */
-const REACH_M = 260,
+const REACH_M = 560,
   HEIGHT_M = 14,
   ROCKS = 8,
   SHIPS = 6;
@@ -37,13 +37,13 @@ uniform vec4 place;    // where the ship is in the banks, and how far they have 
 uniform vec4 how;      // turns a metre, how much is there, how far round the ship is clear, light of a strike
 uniform vec3 glow;
 uniform vec3 strike;
-uniform vec4 rocks[${ROCKS}];   // place from the ship, radius
+uniform vec4 rocks[${ROCKS}];   // place from the ship with its share of strands between, radius
 uniform vec4 ships[${SHIPS}];
 void main(){
  float there=0.;
  for(int i=0;i<${ROCKS};i++){
   vec4 rock=rocks[i];
-  there=max(there,smoothstep(rock.w*2.3+10.,rock.w*.8,distance(at,rock.xz)));
+  there=max(there,smoothstep(rock.w*2.3+10.,rock.w*.8,distance(at,rock.xz))*rock.y);
  }
  for(int i=0;i<${SHIPS};i++){
   vec4 ship=ships[i];
@@ -74,6 +74,21 @@ export interface FogBody {
   readonly x: number;
   readonly z: number;
   readonly radius: number;
+}
+/** Strands begin and end over this many metres. */
+const COMES_M = 40;
+/** The nearest `n` and how much of the strands each has: none where the sheet ends, and none as another one
+ * takes its place among them. So nothing is cut off and nothing jumps. */
+export function nearestBodies(all: readonly FogBody[], n: number) {
+  const far = ({ x, z, radius }: FogBody) => Math.hypot(x, z) - radius,
+    sorted = [...all].sort((a, b) => far(a) - far(b)),
+    next = sorted[n] ? far(sorted[n]) : Infinity;
+  return sorted.slice(0, n).map((body) => {
+    // Strands reach this far from the middle of a rock: see the shader.
+    const end = Math.hypot(body.x, body.z) + body.radius * 2.3 + 10,
+      room = Math.min(REACH_M - end, next - far(body));
+    return { body, share: Math.max(0, Math.min(1, room / COMES_M)) };
+  });
 }
 export function createAreaWisps(
   scene: Scene,
@@ -118,14 +133,10 @@ export function createAreaWisps(
   /** The nearest of them; an empty place lies far away and is of no size. */
   const nearest = (name: string, into: number[], all: readonly FogBody[]) => {
     const n = into.length / 4,
-      far = ({ x, z, radius }: FogBody) => Math.hypot(x, z) - radius,
-      kept =
-        all.length > n
-          ? [...all].sort((a, b) => far(a) - far(b)).slice(0, n)
-          : all;
+      kept = nearestBodies(all, n);
     for (let i = 0; i < n; i++) {
-      const b = kept[i];
-      into.splice(i * 4, 4, b?.x ?? 1e5, 0, b?.z ?? 1e5, b?.radius ?? 0);
+      const { body: b, share = 0 } = kept[i] ?? {};
+      into.splice(i * 4, 4, b?.x ?? 1e5, share, b?.z ?? 1e5, b?.radius ?? 0);
     }
     material.setArray4(name, into);
   };

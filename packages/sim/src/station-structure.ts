@@ -5,6 +5,7 @@
  * metres (+X east, +Y north), also inside a turned wing, so nobody changes
  * coordinates when they walk through a joint.
  */
+import { overheadBlockers } from "./gantry";
 import { hearPeople } from "@sidereal/content/npcs";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { stationPeople } from "@sidereal/content/station-posts";
@@ -690,6 +691,18 @@ export function compileStation(
       ),
     });
   }
+  // Legs, pillars and columns of what hangs overhead (#1823).
+  for (const { id, wing, deck, room, boxes } of overheadBlockers(plan))
+    boxes.forEach(({ rect, heightM }, i) =>
+      decks.get(deck)!.blockers.push({
+        id: `${id}:leg-${i}`,
+        deck,
+        room,
+        kind: "overhead",
+        heightM,
+        polygon: corners(rect).map((p) => wingToStation(wings.get(wing)!, p)),
+      }),
+    );
   for (const [id, boxes] of Object.entries(furnish?.blockers ?? {})) {
     const room = plan.rooms.find((spec) => spec.id === id);
     if (!room) continue;

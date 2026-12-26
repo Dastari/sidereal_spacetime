@@ -14,11 +14,13 @@ import {
   type StationDoor,
   type StationDoorKind,
   type StationFixture,
+  type StationJoint,
   type StationOuterEdge,
   type StationPlan,
   type StationPoint,
   type StationRect,
   type StationRoom,
+  type StationWing,
 } from "@sidereal/content/station-plan";
 import { stationPeople } from "@sidereal/content/station-posts";
 import {
@@ -38,9 +40,28 @@ import {
   furnitureNeeded,
   readFurnitureRows,
   roomRows,
+  standingInRoom,
   withRoomFurniture,
 } from "./station-dress";
+import {
+  overheadFaults,
+  readRoomOverhead,
+  roomOverhead,
+  withRoomOverhead,
+  type RoomOverhead,
+} from "./overhead-place";
 import { outsideFaults } from "./station-place";
+import {
+  fitWings,
+  isAddedWing,
+  PASSAGE_M,
+  passageFaults,
+  WING_TURN,
+  wingFrame,
+  WINGS_MOST,
+  wingTurn,
+  type PlacedWing,
+} from "./station-wings";
 
 export * from "./station-blueprint";
 
@@ -59,6 +80,13 @@ export function stationFixtureKindLabel(kind: string): string {
   }
   const clean = kind.replace(/[-_]+/g, " ").trim();
   return clean ? clean[0]!.toUpperCase() + clean.slice(1) : "Prop";
+}
+
+/** A new wing is called after the room that its passage leads to. */
+export function stationWingName(plan: StationPlan, id: string): string {
+  if (!isAddedWing({ id })) return id[0]!.toUpperCase() + id.slice(1);
+  const to = plan.joints.find((j) => j.b.wing === id)?.b.room;
+  return plan.rooms.find((r) => r.id === to)?.name ?? "New wing";
 }
 
 export function stationDoorName(plan: StationPlan, door: StationDoor): string {
@@ -127,6 +155,18 @@ export function plainStationPlanError(plan: StationPlan, raw: string): string {
   if (m)
     return `${linkText(m[1]!)} needs room to step on and off on deck ${m[2]!}`;
 
+  const over = [...(plan.gantries ?? []), ...(plan.cranes ?? [])],
+    overText = (id: string) =>
+      over.some((v) => v.id === id && "kind" in v) ? "The crane" : "The gantry";
+  m = /^(\S+) leaves its room$/.exec(raw);
+  if (m) return `${overText(m[1]!)} would stand outside its room`;
+
+  m = /^nobody gets up to (\S+)$/.exec(raw);
+  if (m) return "A gantry needs stairs or a ladder";
+
+  if (/^\S+ joins a missing room$/.test(raw))
+    return "The passage to another wing begins in this room";
+
   m = /^(\S+) is in a missing room$/.exec(raw);
   if (m) return `${fixText(m[1]!)} has no room under it`;
 
@@ -179,6 +219,18 @@ export type StationCommand =
       readonly patch: StationFixturePatch;
     }
   | { readonly do: "remove-fixture"; readonly id: string }
+  /** A wing with its first room and the passage to it. */
+  | ({ readonly do: "add-wing" } & PlacedWing)
+  /** Only one that has nothing but its first room left. */
+  | { readonly do: "remove-wing"; readonly id: string }
+  /** Degrees against straight on. */
+  | {
+      readonly do: "turn-wing";
+      readonly id: string;
+      readonly turnDeg: number;
+      /** Where it stood, to take a turn back after its room was changed. */
+      readonly origin?: StationPoint;
+    }
   /** The services of the station itself. */
   | { readonly do: "set-services"; readonly dockingControl: boolean }
   /** All furniture of a room at once. `null`: what ships with the plan. */
@@ -186,6 +238,12 @@ export type StationCommand =
       readonly do: "set-furniture";
       readonly room: string;
       readonly rows: readonly StationFurnishRow[] | null;
+    }
+  /** All gantries and cranes of a room at once (#1823). */
+  | {
+      readonly do: "set-overhead";
+      readonly room: string;
+      readonly overhead: RoomOverhead;
     };
 
 export type StationDraftChange = DraftChange<StationPlan, StationCommand>;
@@ -368,6 +426,9 @@ function findProblems(
       }
     }
     if (!out.length)
+      for (const { key, text, piece } of passageFaults(plan))
+        out.push({ code: key, text, piece, severity: "error" });
+    if (!out.length)
       for (const room of plan.rooms) {
         const old = baseline.rooms.find((r) => r.id === room.id);
         if (old && sameRoom(baseline, plan, old, room)) continue;
@@ -385,6 +446,7 @@ function findProblems(
 const roomFaults = (plan: StationPlan, room: StationRoom) => [
   ...outsideFaults(plan, room),
   ...furnitureFaults(plan, room),
+  ...overheadFaults(plan, room, standingInRoom(plan, room.id)),
 ];
 /** Nothing about the room itself, its doors, fixtures and furniture was changed. */
 function sameRoom(
@@ -396,8 +458,10 @@ function sameRoom(
   const of = (plan: StationPlan, room: StationRoom) =>
     stableStringify([
       room.rect,
+      // The wings that ship with the station never move; a new one brings new rooms.
       plan.doors.filter((d) => d.a === room.id || d.b === room.id),
       plan.fixtures.filter((f) => f.room === room.id),
+      roomOverhead(plan, room.id),
     ]);
   return (
     roomRows(a, was.id) === roomRows(b, now.id) && of(a, was) === of(b, now)
@@ -430,6 +494,62 @@ function readOuterEdges(raw: unknown): StationOuterEdge[] | undefined {
     }
     return out;
   });
+}
+
+/** The furthest that the middle of a wing can be from that of the station, metres. */
+const WING_FAR_M = 2000;
+const isWingOrigin = (v: unknown): v is StationPoint =>
+  isPoint(v) && v.every((n) => Math.abs(n) <= WING_FAR_M);
+function readWing(raw: Record<string, unknown>): PlacedWing {
+  const { wing: w, joint: j } = raw,
+    [added] = readStationCommands([{ do: "add-room", room: raw.room }]),
+    room = added?.do === "add-room" ? added.room : undefined;
+  if (
+    !room ||
+    !isRecord(w) ||
+    typeof w.id !== "string" ||
+    !isAddedWing({ id: w.id }) ||
+    room.wing !== w.id ||
+    !isWingOrigin(w.origin) ||
+    typeof w.angleDeg !== "number" ||
+    !(Math.abs(w.angleDeg) <= 360)
+  )
+    throw new Error("Invalid new wing");
+  const end = (v: unknown) => {
+    if (
+      !isRecord(v) ||
+      typeof v.wing !== "string" ||
+      typeof v.room !== "string" ||
+      !isPoint(v.at)
+    )
+      throw new Error("Invalid passage");
+    return {
+      ...{ wing: v.wing, room: v.room },
+      at: [v.at[0], v.at[1]] as StationPoint,
+    };
+  };
+  if (
+    !isRecord(j) ||
+    typeof j.id !== "string" ||
+    !ID_RE.test(j.id) ||
+    j.width !== PASSAGE_M
+  )
+    throw new Error("Invalid passage");
+  const joint: StationJoint = {
+    ...{ id: j.id, deck: room.deck, width: PASSAGE_M },
+    ...{ a: end(j.a), b: end(j.b) },
+  };
+  if (joint.b.wing !== w.id || joint.b.room !== room.id)
+    throw new Error("The passage must lead into the new wing");
+  const wing: StationWing = {
+    ...{ id: w.id, shape: "rect" },
+    ...{ origin: [w.origin[0], w.origin[1]], angleDeg: w.angleDeg },
+    ...{ bounds: [...room.rect], decks: [room.deck] },
+    ...(typeof w.factionId === "string" && w.factionId
+      ? { factionId: w.factionId }
+      : {}),
+  };
+  return { wing, room, joint };
 }
 
 export function readStationCommands(raw: unknown): StationCommand[] {
@@ -697,6 +817,26 @@ export function readStationCommands(raw: unknown): StationCommand[] {
         if (typeof item.id !== "string" || !ID_RE.test(item.id))
           throw new Error("Invalid fixture id");
         return { do: "remove-fixture", id: item.id };
+      case "add-wing":
+        return { do: "add-wing", ...readWing(item) };
+      case "remove-wing":
+        if (typeof item.id !== "string" || !ID_RE.test(item.id))
+          throw new Error("Invalid wing id");
+        return { do: "remove-wing", id: item.id };
+      case "turn-wing":
+        if (typeof item.id !== "string" || !ID_RE.test(item.id))
+          throw new Error("Invalid wing id");
+        if (
+          typeof item.turnDeg !== "number" ||
+          !(item.turnDeg >= WING_TURN[0] && item.turnDeg <= WING_TURN[1])
+        )
+          throw new Error(`A wing turns by ${WING_TURN[1]} degrees at most`);
+        if (item.origin !== undefined && !isWingOrigin(item.origin))
+          throw new Error("Invalid place of a wing");
+        return {
+          ...{ do: "turn-wing", id: item.id, turnDeg: item.turnDeg },
+          ...(item.origin ? { origin: item.origin } : {}),
+        };
       case "set-services":
         if (typeof item.dockingControl !== "boolean")
           throw new Error("Docking control is on or off");
@@ -708,6 +848,14 @@ export function readStationCommands(raw: unknown): StationCommand[] {
           do: "set-furniture",
           room: item.room,
           rows: item.rows === null ? null : readFurnitureRows(item.rows),
+        };
+      case "set-overhead":
+        if (typeof item.room !== "string" || !ID_RE.test(item.room))
+          throw new Error("Invalid room id");
+        return {
+          do: "set-overhead",
+          room: item.room,
+          overhead: readRoomOverhead(item.overhead, item.room),
         };
       default:
         throw new Error(`Unknown station command "${item.do}"`);
@@ -840,11 +988,14 @@ export function editStation(
   options: { readonly baseline?: StationPlan } = {},
 ): StationEditResult {
   const prot = stationProtectedIds(before, options.baseline ?? before);
+  let wings = [...before.wings];
+  let joints = [...before.joints];
   let rooms = [...before.rooms];
   let doors = [...before.doors];
   let fixtures = [...before.fixtures];
   let dockingControl = before.dockingControl;
   const furniture = new Map<string, readonly StationFurnishRow[] | undefined>();
+  const overhead = new Map<string, RoomOverhead>();
   const undo: StationCommand[] = [];
 
   const reject = (text: string, piece?: string): StationEditResult => ({
@@ -880,9 +1031,10 @@ export function editStation(
               cmd.id,
             );
           }
-          const wing = before.wings.find((w) => w.id === old.wing);
+          const wing = wings.find((w) => w.id === old.wing);
           if (
             wing &&
+            !isAddedWing(wing) &&
             (x0 < wing.bounds[0] ||
               y0 < wing.bounds[1] ||
               x1 > wing.bounds[2] ||
@@ -910,7 +1062,7 @@ export function editStation(
       case "add-room": {
         if (rooms.some((r) => r.id === cmd.room.id))
           return reject(`Room "${cmd.room.id}" already exists`, cmd.room.id);
-        if (!before.wings.some((w) => w.id === cmd.room.wing))
+        if (!wings.some((w) => w.id === cmd.room.wing))
           return reject(`Unknown wing "${cmd.room.wing}"`, cmd.room.id);
         if (!before.districts.some((d) => d.id === cmd.room.district))
           return reject(`Unknown district "${cmd.room.district}"`, cmd.room.id);
@@ -1013,6 +1165,69 @@ export function editStation(
         undo.unshift({ do: "add-fixture", fixture: old });
         break;
       }
+      case "add-wing": {
+        const { wing, room, joint } = cmd;
+        if (wings.some((w) => w.id === wing.id))
+          return reject(`Wing "${wing.id}" already exists`, room.id);
+        if (joints.some((j) => j.id === joint.id))
+          return reject(`Passage "${joint.id}" already exists`, room.id);
+        if (rooms.some((r) => r.id === room.id))
+          return reject(`Room "${room.id}" already exists`, room.id);
+        if (!before.districts.some((d) => d.id === room.district))
+          return reject(`Unknown district "${room.district}"`, room.id);
+        if (wings.filter(isAddedWing).length >= WINGS_MOST)
+          return reject(`A station gets ${WINGS_MOST} new wings at most`);
+        wings.push(wing);
+        rooms.push(room);
+        joints.push(joint);
+        undo.unshift({ do: "remove-wing", id: wing.id });
+        break;
+      }
+      case "remove-wing": {
+        const wing = wings.find((w) => w.id === cmd.id);
+        if (!wing) return reject(`Wing "${cmd.id}" does not exist`);
+        const [room, ...others] = rooms.filter((r) => r.wing === wing.id),
+          [joint, ...ways] = joints.filter(
+            (j) => j.a.wing === wing.id || j.b.wing === wing.id,
+          );
+        if (!isAddedWing(wing) || (room && prot.rooms.has(room.id)))
+          return reject("This wing belongs to the station and stays", room?.id);
+        if (!room || !joint || others.length || ways.length)
+          return reject(
+            "Take away the other rooms and wings that hang on this one first",
+            room?.id,
+          );
+        wings = wings.filter((w) => w !== wing);
+        rooms = rooms.filter((r) => r !== room);
+        joints = joints.filter((j) => j !== joint);
+        undo.unshift({ do: "add-wing", wing, room, joint });
+        break;
+      }
+      case "turn-wing": {
+        const plan = { ...before, wings, joints, rooms },
+          now = wingTurn(plan, cmd.id),
+          wing = wings.find((w) => w.id === cmd.id);
+        if (!wing) return reject(`Wing "${cmd.id}" does not exist`);
+        const frame =
+          now && isAddedWing(wing)
+            ? wingFrame(plan, now.joint.a, now.to, cmd.turnDeg)
+            : undefined;
+        if (!frame)
+          return reject(
+            "Only a new wing with nothing behind it can turn",
+            now?.joint.b.room,
+          );
+        wings = wings.map((w) =>
+          w === wing
+            ? { ...w, ...frame, origin: cmd.origin ?? frame.origin }
+            : w,
+        );
+        undo.unshift({
+          ...{ do: "turn-wing", id: cmd.id, turnDeg: now!.turnDeg },
+          origin: wing.origin,
+        });
+        break;
+      }
       case "set-services":
         undo.unshift({
           do: "set-services",
@@ -1032,13 +1247,30 @@ export function editStation(
         furniture.set(cmd.room, cmd.rows ?? undefined);
         break;
       }
+      case "set-overhead": {
+        const room = [...rooms, ...before.rooms].find((r) => r.id === cmd.room);
+        if (!room) return reject(`Room "${cmd.room}" does not exist`, cmd.room);
+        undo.unshift({
+          do: "set-overhead",
+          room: cmd.room,
+          overhead: overhead.get(cmd.room) ?? roomOverhead(before, cmd.room),
+        });
+        const at = { wing: room.wing, deck: room.deck, room: room.id };
+        overhead.set(cmd.room, {
+          gantries: cmd.overhead.gantries.map((g) => ({ ...g, ...at })),
+          cranes: cmd.overhead.cranes.map((c) => ({ ...c, ...at })),
+        });
+        break;
+      }
     }
   }
 
   let next: StationPlan = {
-    ...{ ...before, rooms, doors, fixtures },
+    ...{ ...before, rooms, doors, fixtures, joints },
+    wings: fitWings(wings, rooms),
     ...(dockingControl === undefined ? {} : { dockingControl }),
   };
+  for (const [id, now] of overhead) next = withRoomOverhead(next, id, now);
   // What hangs on a wall and hides a print follows from the walls too.
   for (const room of rooms) {
     const old = before.rooms.find((r) => r.id === room.id),
@@ -1110,12 +1342,23 @@ export function stationStepWords(
         const f = before.fixtures.find((x) => x.id === c.id);
         return `Removed fixture ${f?.text || c.id}`;
       }
+      case "add-wing":
+        return "Added a wing";
+      case "remove-wing":
+        return "Removed a wing";
+      case "turn-wing":
+        return `Turned a wing to ${c.turnDeg}°`;
       case "set-services":
         return `Docking control ${c.dockingControl ? "on" : "off"}`;
       case "set-furniture": {
         const name =
           before.rooms.find((r) => r.id === c.room)?.name ?? "the new room";
         return `${furnitureWords(roomRows(before, c.room), c.rows ?? []) || "Furniture"} in ${name}`;
+      }
+      case "set-overhead": {
+        const name =
+          before.rooms.find((r) => r.id === c.room)?.name ?? "the new room";
+        return `Changed the gantries and cranes in ${name}`;
       }
     }
   });
@@ -1202,6 +1445,59 @@ export function stationComparison(
     });
     lines.push(`Turns docking control ${has}`);
   }
+
+  for (const [kind, label, was, now] of [
+    ["gantry", "gantry", before.gantries, after.gantries],
+    ["crane", "crane", before.cranes, after.cranes],
+  ] as const) {
+    const roomName = (id: string) =>
+        [...after.rooms, ...before.rooms].find((r) => r.id === id)?.name ?? id,
+      old = new Map((was ?? []).map((v) => [v.id, v])),
+      next = new Map((now ?? []).map((v) => [v.id, v]));
+    for (const v of [...next.values(), ...old.values()]) {
+      const a = old.get(v.id),
+        b = next.get(v.id);
+      // One that is in both is looked at once.
+      if (
+        (a && b && v === a && a !== b) ||
+        stableStringify(a ?? 0) === stableStringify(b ?? 0)
+      )
+        continue;
+      const what = !a ? "Adds" : !b ? "Removes" : "Changes";
+      changes.push({
+        ...{ id: `${kind}:${v.id}`, group: "Gantries and cranes" },
+        label: `${what} a ${label} in ${roomName(v.room)}`,
+      });
+      lines.push(`${what} a ${label} in ${roomName(v.room)}`);
+    }
+  }
+
+  for (const wing of after.wings) {
+    const was = before.wings.find((w) => w.id === wing.id),
+      name = stationWingName(after, wing.id);
+    if (!was) {
+      changes.push({
+        ...{ id: `wing-add:${wing.id}`, group: "Wings" },
+        ...{ label: `Added ${name}`, after: `${wing.angleDeg}°` },
+      });
+      lines.push(`Adds ${name}, a wing at the end of a passage`);
+    } else if (was.angleDeg !== wing.angleDeg) {
+      changes.push({
+        ...{ id: `wing-turn:${wing.id}`, group: "Wings", label: name },
+        ...{ before: `${was.angleDeg}°`, after: `${wing.angleDeg}°` },
+      });
+      lines.push(`Turns ${name} from ${was.angleDeg}° to ${wing.angleDeg}°`);
+    }
+  }
+  for (const wing of before.wings)
+    if (!after.wings.some((w) => w.id === wing.id)) {
+      const name = stationWingName(before, wing.id);
+      changes.push({
+        ...{ id: `wing-rem:${wing.id}`, group: "Wings" },
+        label: `Removed ${name}`,
+      });
+      lines.push(`Removes ${name}`);
+    }
 
   const oldRooms = new Map(before.rooms.map((r) => [r.id, r]));
   const newRooms = new Map(after.rooms.map((r) => [r.id, r]));

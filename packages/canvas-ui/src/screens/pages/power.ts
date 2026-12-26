@@ -1,0 +1,226 @@
+/** The engineering console of a ship: power as one bar, every engine as a switch,
+ * and fuel, repair and jump fuel as pages of their own. */
+import { fuelOffers } from "@sidereal/content/ship-fuel";
+import { quantumTankRefusal } from "../../quantum-tank";
+import {
+  formatFuelLitres,
+  shipFuelRefusal,
+  shipTankNeedL,
+} from "../../ship-refuel";
+import type {
+  createShipSystemsWindow,
+  ShipSystemsState,
+} from "../../ship-systems";
+import { creditsText, repairsText } from "../../station-repair";
+import type {
+  ScreenKeyButton,
+  ScreenSheet,
+  ScreenTile,
+  ScreenTone,
+} from "../sheet";
+import type { RoomPage } from "../room";
+import type { ScreenSource } from "../sheet-view";
+
+type Actions = Parameters<typeof createShipSystemsWindow>[1];
+
+export interface ScreenPower {
+  readonly madeKw: number;
+  readonly usedKw: number;
+}
+/** Only its owner sees figures of a ship. */
+export const powerRoomPage: RoomPage = {
+  ...{ title: "Power", icon: "bolt", tone: "good" },
+};
+export function createPowerSource(
+  read: () => ShipSystemsState,
+  power: () => ScreenPower | undefined,
+  actions: Pick<
+    Actions,
+    "power" | "refuel" | "buyFuel" | "buyRepair" | "fillQuantum"
+  >,
+  options: { readonly window?: () => void; readonly change: () => void },
+): ScreenSource {
+  let at: "home" | "fuel" | "repair" | "quantum" = "home";
+  const go = (next: typeof at) => {
+    at = next;
+    options.change();
+  };
+  const back = () => {
+    if (at === "home") return false;
+    go("home");
+    return true;
+  };
+  const key = (
+    s: ShipSystemsState,
+    k: Omit<ScreenKeyButton, "pending">,
+  ): ScreenKeyButton => ({ ...k, pending: !!s.pending });
+
+  function home(s: ShipSystemsState): ScreenSheet {
+    const p = power(),
+      share = p && p.madeKw > 0 ? p.usedKw / p.madeKw : 0,
+      tone: ScreenTone =
+        !p || share > 1 ? "danger" : share > 0.9 ? "warning" : "good",
+      // An engine is only "Engine 2" here; its place is on the plan.
+      tiles: ScreenTile[] = s.engines.map(
+        ({ id, label, connected, enabled }) => ({
+          ...{ id, label, art: "thruster", value: connected ? "On" : "Off" },
+          tone: connected ? "good" : "quiet",
+          ...{ chosen: connected, disabled: !enabled || !!s.pending },
+          run: () => actions.power(id, !connected),
+        }),
+      );
+    if (s.fuel?.hasTank) {
+      const left = s.fuel.remainingL / Math.max(1, s.fuel.capacityL);
+      tiles.push({
+        ...{ id: "fuel", label: "Fuel", art: "fuel" },
+        value: Math.round(left * 100) + "%",
+        tone: left < 0.1 ? "danger" : left < 0.3 ? "warning" : "good",
+        run: () => go("fuel"),
+      });
+    }
+    if (s.repair)
+      tiles.push({
+        ...{ id: "repair", label: "Repair", art: "repair", tone: "warning" },
+        value: String(s.repair.repairs),
+        run: () => go("repair"),
+      });
+    if (s.quantum)
+      tiles.push({
+        ...{ id: "quantum", label: "Jump fuel", art: "bolt" },
+        value: Math.round(s.quantum.fuelL) + " L",
+        run: () => go("quantum"),
+      });
+    return {
+      ...{ id: "power", title: "Power", icon: "bolt", tiles },
+      figure: p
+        ? {
+            ...{
+              art: "bolt",
+              value: `${Math.round(p.usedKw)} kW`,
+              tone,
+              share,
+            },
+            label: `used of ${Math.round(p.madeKw)}`,
+          }
+        : { art: "bolt", value: s.ready ? "No power" : "Wait", tone },
+      text: s.error || s.issues[0],
+      keys: options.window
+        ? [
+            {
+              id: "window",
+              label: "Full window",
+              icon: "expand",
+              run: options.window,
+            },
+          ]
+        : [],
+    };
+  }
+  function fuel(s: ShipSystemsState): ScreenSheet {
+    const f = s.fuel;
+    if (!f) return home(s);
+    const left = f.remainingL / Math.max(1, f.capacityL),
+      offers = f.sale
+        ? fuelOffers(
+            f.capacityL,
+            shipTankNeedL(f),
+            f.sale.credits,
+            f.sale.litres,
+          )
+        : [],
+      can = f.canister,
+      refusal = shipFuelRefusal(f);
+    return {
+      ...{ id: "fuel", title: "Fuel", icon: "fuel", back },
+      figure: {
+        ...{ art: "fuel", value: Math.round(left * 100) + "%", share: left },
+        tone: left < 0.1 ? "danger" : left < 0.3 ? "warning" : "good",
+        label: formatFuelLitres(f.remainingL),
+      },
+      text: offers.length || can ? undefined : refusal,
+      keys: [
+        ...(can && !refusal
+          ? [
+              key(s, {
+                ...{ id: "pour", label: "Pour canister", icon: "fuel" },
+                run: () => actions.refuel?.(can.containerId, can.amountLitres),
+              }),
+            ]
+          : []),
+        ...offers.slice(-2).map((offer, i, all) =>
+          key(s, {
+            id: "buy-" + i,
+            label: `${Math.round(offer.litres)} L, ${creditsText(offer.credits)}`,
+            variant: i === all.length - 1 ? "primary" : "secondary",
+            run: () => actions.buyFuel?.(offer.litres, offer.credits),
+          }),
+        ),
+      ],
+    };
+  }
+  function repair(s: ShipSystemsState): ScreenSheet {
+    const r = s.repair;
+    if (!r)
+      return {
+        ...{ id: "repaired", title: "Repair", icon: "repair", back },
+        figure: { art: "check", value: "All mended", tone: "good" },
+      };
+    return {
+      ...{ id: "repair", title: "Repair", icon: "repair", back },
+      figure: {
+        ...{ art: "repair", value: creditsText(r.credits), tone: "warning" },
+        label: repairsText(r.affordable, r.repairs),
+      },
+      text: r.short.length
+        ? `The shops are short of ${r.short[0]}.`
+        : undefined,
+      keys: [
+        key(s, {
+          ...{
+            id: "mend",
+            label: "Repair",
+            icon: "repair",
+            variant: "primary",
+          },
+          disabled: !r.affordable,
+          run: () => actions.buyRepair?.(r.credits),
+        }),
+      ],
+    };
+  }
+  function quantum(s: ShipSystemsState): ScreenSheet {
+    const q = s.quantum;
+    if (!q) return home(s);
+    const refusal = quantumTankRefusal(q);
+    return {
+      ...{ id: "quantum", title: "Jump fuel", icon: "bolt", back },
+      figure: {
+        ...{ art: "bolt", value: `${Math.round(q.fuelL)} L` },
+        label: `of ${Math.round(q.capacityL)} L`,
+        share: q.fuelL / Math.max(1, q.capacityL),
+      },
+      text: refusal,
+      keys: [
+        key(s, {
+          ...{ id: "fill", label: "Pour canister", variant: "primary" },
+          disabled: !!refusal,
+          run: () => q.canisterId && actions.fillQuantum?.(q.canisterId),
+        }),
+      ],
+    };
+  }
+  return {
+    back,
+    sheet() {
+      const s = read();
+      return at === "fuel"
+        ? fuel(s)
+        : at === "repair"
+          ? repair(s)
+          : at === "quantum"
+            ? quantum(s)
+            : home(s);
+    },
+    room: () => powerRoomPage,
+  };
+}

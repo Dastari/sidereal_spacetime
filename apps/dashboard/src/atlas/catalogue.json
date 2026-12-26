@@ -26231,6 +26231,15 @@
     ]
   },
   {
+    "id": "crew/gun-lamp-r001/gun_lamp",
+    "name": "Clip-on gun lamp",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-lamp-r001/gun_lamp.glb",
+    "triangles": 696,
+    "materials": ["slot:dark@orion", "slot:emit_a@orion", "slot:primary@orion"]
+  },
+  {
     "id": "crew/gun-looks-r001/items/abutment_ballistic.mk1",
     "name": "Abutment ballistic · Mk 1",
     "group": "Equipment",
@@ -36415,6 +36424,41 @@
       "access.trim",
       "access.white"
     ]
+  },
+  {
+    "id": "ship-cameras/r001/outside-camera.sm",
+    "name": "Outside camera SM",
+    "group": "Ship systems",
+    "category": "Cameras outside",
+    "path": "/assets/ship-cameras/r001/outside-camera.sm.glb",
+    "triangles": 2378,
+    "materials": [
+      "accent~head",
+      "accent~side",
+      "dark~head",
+      "dark~roof",
+      "dark~side",
+      "emit_w~head",
+      "metal~head",
+      "metal~roof",
+      "metal~side",
+      "primary~head",
+      "primary~roof",
+      "primary~side",
+      "secondary~head",
+      "trim~head",
+      "trim~roof",
+      "trim~side"
+    ]
+  },
+  {
+    "id": "ship-cameras/r001/outside-camera.sm.whole",
+    "name": "Outside camera SM, put together",
+    "group": "Ship systems",
+    "category": "Cameras outside",
+    "path": "/assets/ship-cameras/r001/outside-camera.sm.whole.glb",
+    "triangles": 1862,
+    "materials": ["accent", "dark", "metal", "primary", "secondary", "trim"]
   },
   {
     "id": "ship-components/covers-r001/ion-drive.lg",
@@ -50017,6 +50061,253 @@
     }
   },
   {
+    "path": "/assets/station/furnish-r008/crane.glb",
+    "materials": [],
+    "id": "station/furnish-r008/crane/crane.arm.foot",
+    "name": "Crane arm foot",
+    "group": "Interiors",
+    "category": "Station crane",
+    "triangles": 192,
+    "piece": {
+      "set": "station",
+      "id": "crane.arm.foot"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/crane.glb",
+    "materials": [],
+    "id": "station/furnish-r008/crane/crane.arm.hand",
+    "name": "Crane arm hand",
+    "group": "Interiors",
+    "category": "Station crane",
+    "triangles": 228,
+    "piece": {
+      "set": "station",
+      "id": "crane.arm.hand"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/crane.glb",
+    "materials": [],
+    "id": "station/furnish-r008/crane/crane.arm.lower",
+    "name": "Crane arm lower",
+    "group": "Interiors",
+    "category": "Station crane",
+    "triangles": 196,
+    "piece": {
+      "set": "station",
+      "id": "crane.arm.lower"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/crane.glb",
+    "materials": [],
+    "id": "station/furnish-r008/crane/crane.arm.turn",
+    "name": "Crane arm turn",
+    "group": "Interiors",
+    "category": "Station crane",
+    "triangles": 342,
+    "piece": {
+      "set": "station",
+      "id": "crane.arm.turn"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/crane.glb",
+    "materials": [],
+    "id": "station/furnish-r008/crane/crane.arm.upper",
+    "name": "Crane arm upper",
+    "group": "Interiors",
+    "category": "Station crane",
+    "triangles": 196,
+    "piece": {
+      "set": "station",
+      "id": "crane.arm.upper"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/crane.glb",
+    "materials": [],
+    "id": "station/furnish-r008/crane/crane.desk",
+    "name": "Crane desk",
+    "group": "Interiors",
+    "category": "Station crane",
+    "triangles": 414,
+    "piece": {
+      "set": "station",
+      "id": "crane.desk"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/crane.glb",
+    "materials": [],
+    "id": "station/furnish-r008/crane/crane.girder.1",
+    "name": "Crane girder 1",
+    "group": "Interiors",
+    "category": "Station crane",
+    "triangles": 220,
+    "piece": {
+      "set": "station",
+      "id": "crane.girder.1"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/crane.glb",
+    "materials": [],
+    "id": "station/furnish-r008/crane/crane.grab",
+    "name": "Crane grab",
+    "group": "Interiors",
+    "category": "Station crane",
+    "triangles": 636,
+    "piece": {
+      "set": "station",
+      "id": "crane.grab"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/crane.glb",
+    "materials": [],
+    "id": "station/furnish-r008/crane/crane.jib.arm",
+    "name": "Crane jib arm",
+    "group": "Interiors",
+    "category": "Station crane",
+    "triangles": 364,
+    "piece": {
+      "set": "station",
+      "id": "crane.jib.arm"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/crane.glb",
+    "materials": [],
+    "id": "station/furnish-r008/crane/crane.jib.mast",
+    "name": "Crane jib mast",
+    "group": "Interiors",
+    "category": "Station crane",
+    "triangles": 362,
+    "piece": {
+      "set": "station",
+      "id": "crane.jib.mast"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/crane.glb",
+    "materials": [],
+    "id": "station/furnish-r008/crane/crane.jib.trolley",
+    "name": "Crane jib trolley",
+    "group": "Interiors",
+    "category": "Station crane",
+    "triangles": 180,
+    "piece": {
+      "set": "station",
+      "id": "crane.jib.trolley"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/crane.glb",
+    "materials": [],
+    "id": "station/furnish-r008/crane/crane.pillar",
+    "name": "Crane pillar",
+    "group": "Interiors",
+    "category": "Station crane",
+    "triangles": 156,
+    "piece": {
+      "set": "station",
+      "id": "crane.pillar"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/crane.glb",
+    "materials": [],
+    "id": "station/furnish-r008/crane/crane.portal",
+    "name": "Crane portal",
+    "group": "Interiors",
+    "category": "Station crane",
+    "triangles": 1490,
+    "piece": {
+      "set": "station",
+      "id": "crane.portal"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/crane.glb",
+    "materials": [],
+    "id": "station/furnish-r008/crane/crane.rope",
+    "name": "Crane rope",
+    "group": "Interiors",
+    "category": "Station crane",
+    "triangles": 24,
+    "piece": {
+      "set": "station",
+      "id": "crane.rope"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/crane.glb",
+    "materials": [],
+    "id": "station/furnish-r008/crane/crane.runway.1",
+    "name": "Crane runway 1",
+    "group": "Interiors",
+    "category": "Station crane",
+    "triangles": 84,
+    "piece": {
+      "set": "station",
+      "id": "crane.runway.1"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/crane.glb",
+    "materials": [],
+    "id": "station/furnish-r008/crane/crane.runway.4",
+    "name": "Crane runway 4",
+    "group": "Interiors",
+    "category": "Station crane",
+    "triangles": 80,
+    "piece": {
+      "set": "station",
+      "id": "crane.runway.4"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/crane.glb",
+    "materials": [],
+    "id": "station/furnish-r008/crane/crane.track.2",
+    "name": "Crane track 2",
+    "group": "Interiors",
+    "category": "Station crane",
+    "triangles": 30,
+    "piece": {
+      "set": "station",
+      "id": "crane.track.2"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/crane.glb",
+    "materials": [],
+    "id": "station/furnish-r008/crane/crane.trolley",
+    "name": "Crane trolley",
+    "group": "Interiors",
+    "category": "Station crane",
+    "triangles": 568,
+    "piece": {
+      "set": "station",
+      "id": "crane.trolley"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/crane.glb",
+    "materials": [],
+    "id": "station/furnish-r008/crane/crane.truck",
+    "name": "Crane truck",
+    "group": "Interiors",
+    "category": "Station crane",
+    "triangles": 516,
+    "piece": {
+      "set": "station",
+      "id": "crane.truck"
+    }
+  },
+  {
     "path": "/assets/station/furnish-r008/displays.glb",
     "materials": [],
     "id": "station/furnish-r008/displays/case.wall",
@@ -50222,6 +50513,279 @@
     "piece": {
       "set": "station",
       "id": "console.drone"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.bracket.1",
+    "name": "Gantry bracket 1",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 160,
+    "piece": {
+      "set": "station",
+      "id": "gantry.bracket.1"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.bracket.2",
+    "name": "Gantry bracket 2",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 160,
+    "piece": {
+      "set": "station",
+      "id": "gantry.bracket.2"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.cabin",
+    "name": "Gantry cabin",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 2084,
+    "piece": {
+      "set": "station",
+      "id": "gantry.cabin"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.edge.1",
+    "name": "Gantry edge 1",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 92,
+    "piece": {
+      "set": "station",
+      "id": "gantry.edge.1"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.edge.2",
+    "name": "Gantry edge 2",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 102,
+    "piece": {
+      "set": "station",
+      "id": "gantry.edge.2"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.edge.4",
+    "name": "Gantry edge 4",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 122,
+    "piece": {
+      "set": "station",
+      "id": "gantry.edge.4"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.grate.1",
+    "name": "Gantry grate 1",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 72,
+    "piece": {
+      "set": "station",
+      "id": "gantry.grate.1"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.grate.2",
+    "name": "Gantry grate 2",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 84,
+    "piece": {
+      "set": "station",
+      "id": "gantry.grate.2"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.grate.4",
+    "name": "Gantry grate 4",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 108,
+    "piece": {
+      "set": "station",
+      "id": "gantry.grate.4"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.ladder.30",
+    "name": "Gantry ladder 30",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 824,
+    "piece": {
+      "set": "station",
+      "id": "gantry.ladder.30"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.leg.15",
+    "name": "Gantry leg 15",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 162,
+    "piece": {
+      "set": "station",
+      "id": "gantry.leg.15"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.leg.30",
+    "name": "Gantry leg 30",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 162,
+    "piece": {
+      "set": "station",
+      "id": "gantry.leg.30"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.plate",
+    "name": "Gantry plate",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 62,
+    "piece": {
+      "set": "station",
+      "id": "gantry.plate"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.post",
+    "name": "Gantry post",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 56,
+    "piece": {
+      "set": "station",
+      "id": "gantry.post"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.sill.1",
+    "name": "Gantry sill 1",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 34,
+    "piece": {
+      "set": "station",
+      "id": "gantry.sill.1"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.sill.2",
+    "name": "Gantry sill 2",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 34,
+    "piece": {
+      "set": "station",
+      "id": "gantry.sill.2"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.sill.4",
+    "name": "Gantry sill 4",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 34,
+    "piece": {
+      "set": "station",
+      "id": "gantry.sill.4"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.stair.15",
+    "name": "Gantry stair 15",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 592,
+    "piece": {
+      "set": "station",
+      "id": "gantry.stair.15"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.stair.30",
+    "name": "Gantry stair 30",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 936,
+    "piece": {
+      "set": "station",
+      "id": "gantry.stair.30"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.steep.15",
+    "name": "Gantry steep 15",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 592,
+    "piece": {
+      "set": "station",
+      "id": "gantry.steep.15"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/gantry.glb",
+    "materials": [],
+    "id": "station/furnish-r008/gantry/gantry.steep.30",
+    "name": "Gantry steep 30",
+    "group": "Interiors",
+    "category": "Station gantry",
+    "triangles": 760,
+    "piece": {
+      "set": "station",
+      "id": "gantry.steep.30"
     }
   },
   {

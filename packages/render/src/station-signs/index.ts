@@ -15,6 +15,7 @@ import type { SupplyNow } from "@sidereal/content/station-supply-board";
 import { roomIcon } from "@sidereal/content/station-sign-icons";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
+  doorSignReader,
   stationDoorSigns,
   stationEscapes,
   stationSigns,
@@ -45,8 +46,17 @@ import {
   createNeonRoom,
   type NeonSign,
 } from "./neon";
+import {
+  PLACE_LOOKS,
+  STATION_AT_REST,
+  worstPlace,
+  type PlaceState,
+  type StationNow,
+} from "@sidereal/content/station-panels";
 import { padAbove } from "@sidereal/sim/station-pad";
-import { createGuideLine } from "./guide";
+import { DISPLAY_ATTRIBUTE, SignDisplay } from "./display";
+import { createGuideLine, LINE_ROUND_S } from "./guide";
+import { panelsNow } from "./now";
 import {
   NEON_BOARD,
   NEON_CODE_M,
@@ -61,10 +71,10 @@ import {
   supplyBoard,
   boardFacings,
   doorSign,
+  drillPanel,
   gateSign,
   neonBoardPlace,
   overheadSign,
-  type SignDoorState,
 } from "./overhead";
 import { frontOnly, SignQuads } from "./quads";
 import { routeMap } from "./route-map";
@@ -76,8 +86,6 @@ import {
   type WallState,
 } from "./wall-parts";
 import { roofPrint, wallPrint } from "./walls";
-
-export type { SignDoorState } from "./overhead";
 
 /** Same bit as the station rooms: lit by the light of the deck, not the sun. */
 const COVERED = 0x10000000;
@@ -122,6 +130,10 @@ const shopRooms = (plan: StationPlan, shut = false) =>
     ),
   );
 
+/** From one room to the next, seconds. */
+const TURN_EVERY_S = 0.06,
+  /** And when it is over: softly, part by part. */
+  CALM_EVERY_S = 0.16;
 /** Neon hangs before its board and is seen from above: a little higher. */
 const NEON_RAISE_M = 0.13;
 
@@ -179,6 +191,8 @@ export function createStationSigns(
   // Pieces lie in one plane and are drawn in order; none writes depth.
   paint.disableDepthWrite = true;
 
+  /** Pages that wipe in and arrows that run: worked out by the shader. */
+  const displays: SignDisplay[] = [];
   // Lit panels: solid, so they hide what is behind them.
   const panelIn = (how: StationLighting) => {
     const light = new Color3(...SIGN_LIGHT[how]);
@@ -190,6 +204,7 @@ export function createStationSigns(
     panel.emissiveColor = light.scale(0.8);
     frontOnly(panel, scene);
     panel.forceDepthWrite = true;
+    displays.push(new SignDisplay(panel));
     return panel;
   };
   // Only panels dim. The floor lines lead to the exits, so they stay readable.
@@ -200,6 +215,9 @@ export function createStationSigns(
   };
   let light: ReadonlyMap<string, StationRoomLight> = new Map();
   const shownIn = (room: string) => light.get(room)?.shown ?? "mains";
+  /** The way out is shown with a battery of the panel's own. */
+  const panelsOf = (room: string) =>
+    panels[station.now.level === "evacuation" ? "mains" : shownIn(room)];
 
   const floor = stationFloor(plan, furnish);
   const wallPrints = wallPrintsOf(plan, furnish);
@@ -222,21 +240,30 @@ export function createStationSigns(
   const locked = new Set<StationDoorSign>();
   const shopIn = shopRooms(plan);
   /** Why a shop does not trade. With little power there is light, but no shop. */
-  const noTrade = (room: string) =>
+  const noTrade = (room: string): PlaceState | undefined =>
     !shopIn.has(room)
       ? undefined
       : (light.get(room)?.level ?? "mains") !== "mains"
         ? "no-power"
-        : shutShops.has(room)
+        : shutShops.has(room) || station.now.level === "evacuation"
           ? "closed"
           : undefined;
-  const doorState = (sign: StationDoorSign): SignDoorState =>
-    sign.access === "staff"
-      ? "staff"
-      : locked.has(sign)
-        ? "locked"
-        : (noTrade(sign.to) ??
-          (noTrade(sign.from) && !shopIn.has(sign.to) ? "way-out" : "open"));
+  /** Shut on one side at least: what the ways of the panels go round. */
+  const shutDoors = () => new Set([...locked].map(({ door }) => door));
+  let station = panelsNow(plan, STATION_AT_REST, new Set());
+  /** Sides of an air lock that wait until the other one is shut. */
+  let waiting: ReadonlySet<StationDoorSign> = new Set();
+  /** The one worst thing that is true behind a door. */
+  const doorState = (sign: StationDoorSign): PlaceState => {
+    const { access, from, to } = sign,
+      states: PlaceState[] = [];
+    if (access === "staff") states.push("staff");
+    if (locked.has(sign)) states.push("locked");
+    if (waiting.has(sign)) states.push("cycling");
+    for (const why of [noTrade(to), station.why(to)]) if (why) states.push(why);
+    if (!states.length && noTrade(from) && !shopIn.has(to)) return "way-out";
+    return worstPlace(states);
+  };
   /** What each door says now, to see which signs must be made again. */
   const doorStates = new Map(doors.map((sign) => [sign, doorState(sign)]));
   function restate() {
@@ -244,9 +271,29 @@ export function createStationSigns(
       const state = doorState(sign);
       if (doorStates.get(sign) === state) continue;
       doorStates.set(sign, state);
+      doorCameOn.set(sign, seconds);
       repaint(sign.from);
     }
+    // While everybody leaves no neon is seen, and nothing about it is made again.
+    if (station.now.level === "evacuation") return;
+    for (const { door } of neonPlaces) {
+      const dead = noEntry(door);
+      if (dead === dark.has(door)) continue;
+      if (dead) dark.add(door);
+      else dark.delete(door);
+      neons.get(door.from)?.dispose();
+      neons.delete(door.from);
+      stale.add(door.from);
+      swapped = true;
+    }
   }
+  /** Seconds of the last `update`, and when the pages of a room and of a door came on. */
+  let seconds = -1;
+  const cameOn = new Map<string, number>(),
+    doorCameOn = new Map<StationDoorSign, number>();
+  /** Rooms whose panels still have to follow the state, nearest first. */
+  let turning: string[] = [],
+    lastTurn = 0;
   const pitch = plan.deckPitchM;
   const rooms = new Map(plan.rooms.map((room) => [room.id, room]));
   const shown = new Set<string>();
@@ -269,6 +316,10 @@ export function createStationSigns(
     color:
       fixture.color ?? districts.get(rooms.get(fixture.room)!.district)!.color,
   }));
+  /** Doors whose board says why nobody can go in, in place of the neon. */
+  const noEntry = (door: StationDoorSign) =>
+      PLACE_LOOKS[doorStates.get(door)!].loud,
+    dark = new Set(neonPlaces.map(({ door }) => door).filter(noEntry));
   /** Walls the station view has cut low: `room/facing`. */
   const cuts = new Set<string>();
   /** Does the camera stand behind this wall of a room? */
@@ -294,40 +345,42 @@ export function createStationSigns(
     const signs = neonPlaces
       .filter(({ door }) => door.from === room)
       .flatMap((place, i) =>
-        (["whole", "cut"] as const).map((when): NeonSign => {
-          const { fixture, door, color } = place;
-          const { cap, width } = neonSize(place);
-          const { at, bottom, facing, lean } = neonBoardPlace(
-            door,
-            width,
-            rooms.get(room)!.rect,
-            when === "cut",
-            cutWallHeight,
-          );
-          const [fx, fy] = FACING_DIR[facing];
-          // Just before the dark board, beside the code.
-          const [off, left] = [0.09, NEON_CODE_M / 2];
-          return {
-            id: fixture.id,
-            text: fixture.text ?? door.name,
-            icon: fixture.icon,
-            color,
-            at: [at[0] - fx * off - fy * left, at[1] - fy * off + fx * left],
-            z:
-              (door.deck - 2) * pitch +
-              bottom +
-              (NEON_BOARD.height - cap) / 2 +
-              NEON_RAISE_M,
-            facing,
-            lean,
-            cap,
-            maxWidth: NEON_MOST_M,
-            lit: neonLit(fixture.room),
-            // One or two in a street, never all.
-            flicker: i % 3 === 1,
-            on: { wall: door.facing, when },
-          };
-        }),
+        (dark.has(place.door) ? [] : (["whole", "cut"] as const)).map(
+          (when): NeonSign => {
+            const { fixture, door, color } = place;
+            const { cap, width } = neonSize(place);
+            const { at, bottom, facing, lean } = neonBoardPlace(
+              door,
+              width,
+              rooms.get(room)!.rect,
+              when === "cut",
+              cutWallHeight,
+            );
+            const [fx, fy] = FACING_DIR[facing];
+            // Just before the dark board, beside the code.
+            const [off, left] = [0.09, NEON_CODE_M / 2];
+            return {
+              id: fixture.id,
+              text: fixture.text ?? door.name,
+              icon: fixture.icon,
+              color,
+              at: [at[0] - fx * off - fy * left, at[1] - fy * off + fx * left],
+              z:
+                (door.deck - 2) * pitch +
+                bottom +
+                (NEON_BOARD.height - cap) / 2 +
+                NEON_RAISE_M,
+              facing,
+              lean,
+              cap,
+              maxWidth: NEON_MOST_M,
+              lit: neonLit(fixture.room),
+              // One or two in a street, never all.
+              flicker: i % 3 === 1,
+              on: { wall: door.facing, when },
+            };
+          },
+        ),
       );
     return signs.length
       ? createNeonRoom(
@@ -355,19 +408,15 @@ export function createStationSigns(
       },
     };
   }
-  /** One mesh for all the paint of a room, on its floor and its walls. */
-  function buildPaint(id: string) {
+  /** One mesh for all the paint of a room, on its floor and its walls, with the coloured lines or without. */
+  function buildPaint(id: string, lines: boolean) {
     const out = new SignQuads(atlas);
     const room = rooms.get(id)!,
       ground = (room.deck - 2) * pitch,
       z = ground + PAINT_HEIGHT_M;
     for (const band of floor.bands)
       if (band.room === id) floorBand(out, band, z);
-    floorRuns(
-      out,
-      floor.runs.filter((run) => run.room === id),
-      z,
-    );
+    floorRuns(out, lines ? floor.runs.filter((run) => run.room === id) : [], z);
     for (const print of floor.prints)
       if (print.room === id) floorPrint(out, print, z);
     // The numbers on lockers and desks are paint too: no mesh of their own.
@@ -381,7 +430,7 @@ export function createStationSigns(
         );
     const mesh = meshOf(
       out,
-      `station-paint-${id}`,
+      `station-paint-${id}${lines ? "" : "-out"}`,
       paint,
       nodeOf(id),
       -1000,
@@ -395,10 +444,13 @@ export function createStationSigns(
   /** One mesh for every hanging sign, header and door plate of a room. */
   const iconOf = (room: string) => roomIcon(rooms.get(room)!);
   function buildPanels(id: string) {
-    const out = new SignQuads(atlas);
+    const out = new SignQuads(atlas),
+      since = cameOn.get(id) ?? out.cameOn;
+    out.cameOn = since;
     const room = rooms.get(id)!;
     const z = (room.deck - 2) * pitch;
     const color = districts.get(room.district)!.color;
+    const wayFrom = (at: StationPoint) => station.way(id, at);
     for (const sign of overhead)
       if (sign.room === id)
         for (const one of sign.second ? [sign, sign.second] : [sign])
@@ -410,6 +462,7 @@ export function createStationSigns(
             color,
             iconOf,
             floor.frames.get(one.id),
+            station.guide(one),
           );
     for (const gate of gates)
       if (gate.room === id)
@@ -417,39 +470,74 @@ export function createStationSigns(
           out,
           gate,
           z + (stationFixtureSize(gate)?.[2] ?? 2.4) + 0.05,
-          !shutGates.has(gate.id),
+          station.now.level === "evacuation" || !shutGates.has(gate.id),
         );
     if (id === ARMOURY_ROOM && furnish)
       for (const rack of uniquesRacks(furnish, id)) uniquesSign(out, rack, z);
     for (const spec of boards)
       if (spec.room === id)
         for (const side of boardFacings(spec.rotationDeg))
-          berthBoard(out, spec, side, z, color, plan.name, berths);
+          berthBoard(
+            out,
+            spec,
+            side,
+            z,
+            color,
+            plan.name,
+            berths,
+            wayFrom(spec.at),
+          );
     for (const spec of plan.fixtures)
       if (spec.kind === "supply-board" && spec.room === id)
         for (const side of boardFacings(spec.rotationDeg))
-          supplyBoard(out, spec, side, z, color, plan.name, supplies);
+          supplyBoard(
+            out,
+            spec,
+            side,
+            z,
+            color,
+            plan.name,
+            supplies,
+            wayFrom(spec.at),
+          );
+    for (const spec of plan.fixtures)
+      if (spec.kind === "drill-panel" && spec.room === id)
+        for (const side of boardFacings(spec.rotationDeg))
+          drillPanel(out, spec, side, z, color, wayFrom(spec.at));
     for (const spec of plan.fixtures)
       if (spec.kind === "route-map" && spec.room === id)
         for (const side of boardFacings(spec.rotationDeg))
-          routeMap(out, plan, floor.lines, spec, side, z, color);
+          routeMap(
+            out,
+            plan,
+            floor.lines,
+            spec,
+            side,
+            z,
+            color,
+            wayFrom(spec.at),
+          );
     const { ranges, add } = wallRanges(out);
     for (const door of doors)
-      if (door.from === id)
+      if (door.from === id) {
+        const way = wayFrom(doorSignReader(door));
+        out.cameOn = Math.max(since, doorCameOn.get(door) ?? since);
         for (const when of ["whole", "cut"] as const)
           add({ wall: door.facing, when }, () =>
             doorSign(out, door, z, when === "cut", {
               neon: neonWidths.get(door) ?? 0,
               icon: iconOf(door.to),
               state: doorStates.get(door)!,
+              way,
               room: room.rect,
               cutHeight: cutWallHeight,
             }),
           );
+      }
     const mesh = meshOf(
       out,
       `station-signs-${id}`,
-      panels[shownIn(id)],
+      panelsOf(id),
       nodeOf(id),
       0,
       ranges.length > 0,
@@ -477,6 +565,8 @@ export function createStationSigns(
     data.indices = out.indices;
     const mesh = new Mesh(name, scene);
     data.applyToMesh(mesh, updatable);
+    if (material !== paint)
+      mesh.setVerticesData(DISPLAY_ATTRIBUTE, out.display, false, 3);
     mesh.material = material;
     mesh.isPickable = false;
     mesh.cullingStrategy = AbstractMesh.CULLINGSTRATEGY_STANDARD;
@@ -499,6 +589,7 @@ export function createStationSigns(
   lamp.emissiveColor = Color3.White();
   lamp.backFaceCulling = false;
   lamp.disableDepthWrite = true;
+  displays.push(new SignDisplay(lamp, LINE_ROUND_S, 0.45));
   // In an own hangar it runs over the plate of the landing pad, which lies on the floor.
   const lineZ = (deck: number, room: string) =>
     (deck - 2) * pitch +
@@ -510,16 +601,23 @@ export function createStationSigns(
     let changed = false;
     for (const room of only) {
       const on = shown.has(room),
+        out = leaves(room),
         state = wallState(room);
-      for (const [key, make] of [
-        [`${room}/paint`, buildPaint],
-        [`${room}/panel`, buildPanels],
+      // The coloured lines to the districts go dark, and only the way out is lit. Both floors are
+      // kept, so that nothing is made again when it is over.
+      for (const [key, seen, make] of [
+        [`${room}/paint`, on && !out, () => buildPaint(room, true)],
+        [`${room}/paint-out`, on && out, () => buildPaint(room, false)],
+        [`${room}/panel`, on, () => buildPanels(room)],
       ] as const) {
-        if (on && !meshes.has(key)) meshes.set(key, make(room));
+        if (seen && !meshes.has(key)) meshes.set(key, make());
         const mesh = meshes.get(key);
         if (!mesh) continue;
-        if (mesh.isEnabled() !== on) mesh.setEnabled(on);
-        if (on && hung.get(mesh)?.show(state)) changed = true;
+        if (mesh.isEnabled() !== seen) {
+          mesh.setEnabled(seen);
+          changed = true;
+        }
+        if (seen && hung.get(mesh)?.show(state)) changed = true;
       }
       if (on && !neons.has(room)) {
         const made = buildNeon(room);
@@ -527,13 +625,22 @@ export function createStationSigns(
         for (const mesh of made?.meshes ?? []) alwaysOpens(mesh);
       }
       const neon = neons.get(room);
-      for (const mesh of neon?.meshes ?? []) mesh.setEnabled(on);
+      // While everybody leaves, no name of a shop stands in the way out.
+      for (const mesh of neon?.meshes ?? []) mesh.setEnabled(on && !out);
       if (on && neon?.setWalls(state)) changed = true;
     }
-    guideLine?.show(shown);
+    showGuide();
     escape?.show(shown);
     return changed;
   }
+  /** Whoever has an errand forgets it while everybody leaves: the floor shows one way. */
+  const showGuide = () =>
+    guideLine?.show(
+      station.now.level === "evacuation" ? new Set<string>() : shown,
+    );
+  /** Its panels already lead out of the station. */
+  const leaves = (room: string) =>
+    station.now.level === "evacuation" && !turning.includes(room);
   /** What a panel says has changed: make it again when it is next seen. */
   function repaint(room: string) {
     const name = `${room}/panel`,
@@ -547,6 +654,104 @@ export function createStationSigns(
   const stale = new Set<string>();
   /** Meshes came or went since the last `update`. */
   let swapped = false;
+  /** The next room turns its page: a wave runs out from the player, and no frame makes them all. */
+  function turn() {
+    const { level } = station.now,
+      every = level === "normal" ? CALM_EVERY_S : TURN_EVERY_S;
+    if (!turning.length || seconds - lastTurn < every) return;
+    const room = turning.shift()!,
+      page = pageOf(room);
+    if ((pages.get(room) ?? "") === page) return;
+    pages.set(room, page);
+    lastTurn = seconds;
+    cameOn.set(room, seconds);
+    repaint(room);
+  }
+  /** What the state makes of the panels of a room, to leave those alone that stay as they are. */
+  const pages = new Map<string, string>();
+  function pageOf(room: string) {
+    if (station.now.level === "evacuation") {
+      const { drill, danger, closed } = station.now;
+      return JSON.stringify([drill, danger, closed, [...shutDoors()]]);
+    }
+    // Only what differs from the plan: nothing at all while the station is at rest.
+    const page: unknown[] = [];
+    for (const sign of overhead)
+      if (sign.room === room)
+        for (const one of sign.second ? [sign, sign.second] : [sign]) {
+          const { look, row } = station.guide(one);
+          if (look) page.push(one.id);
+          if (row)
+            for (const { rows, facing } of one.faces)
+              rows.forEach((r, i) => {
+                const now = row(r, facing),
+                  rooms = [...(now.closedRooms ?? [])];
+                if (now.closed || now.detour || rooms.length)
+                  page.push([one.id, facing, i, now.arrow, now.closed, rooms]);
+              });
+        }
+    return page.length ? JSON.stringify(page) : "";
+  }
+  function setEscape(guides: readonly StationGuide[]) {
+    escape?.dispose();
+    escape = guides.length
+      ? createGuideLine(
+          scene,
+          "station-escape",
+          guides,
+          "#ff3b30",
+          atlas,
+          lamp,
+          lineZ,
+          nodeOf,
+        )
+      : undefined;
+    escape?.show(shown);
+    swapped = true;
+  }
+  let unsafeRooms: ReadonlySet<string> | undefined;
+  /** Out of the station, or, in an alarm, out of the rooms where it is. */
+  function showEscape() {
+    const unsafe = unsafeRooms;
+    if (station.now.level === "evacuation") setEscape(station.routes.lines());
+    else if (unsafe?.size)
+      setEscape(stationEscapes(plan, (room) => unsafe.has(room)));
+    else if (escape) setEscape([]);
+  }
+  let reach: ReadonlySet<string> | undefined;
+  function setNow(now: StationNow, from?: { deck: number; at: StationPoint }) {
+    const before = station.now.level;
+    station = panelsNow(plan, now, shutDoors(), reach);
+    relight();
+    restate();
+    if (before === "evacuation" || now.level === "evacuation") showEscape();
+    const far = ({
+      deck,
+      rect: [x0, y0, x1, y1],
+    }: StationPlan["rooms"][number]) =>
+      from
+        ? Math.hypot((x0 + x1) / 2 - from.at[0], (y0 + y1) / 2 - from.at[1]) +
+          Math.abs(deck - from.deck) * 100
+        : 0;
+    turning = [];
+    for (const room of [...rooms.values()].sort((a, b) => far(a) - far(b)))
+      if (shown.has(room.id)) turning.push(room.id);
+      else {
+        // Nobody sees it turn. It must still be known what it says, or it never turns back.
+        pages.set(room.id, pageOf(room.id));
+        repaint(room.id);
+      }
+  }
+  /** Panels and neon burn as the light of their room and the state of the station let them. */
+  function relight() {
+    for (const [name, mesh] of meshes) {
+      const [room, kind] = name.split("/");
+      if (mesh && kind === "panel") mesh.material = panelsOf(room);
+    }
+    for (const { fixture } of neonPlaces)
+      for (const neon of neons.values())
+        neon?.setLit(fixture.id, neonLit(fixture.room));
+  }
   function flush() {
     if (!stale.size) return;
     if (refresh(stale)) swapped = true;
@@ -582,15 +787,29 @@ export function createStationSigns(
      */
     setWays({
       doorShut,
+      doorWaits,
       gateShut,
     }: {
       doorShut: (door: string, from: string) => boolean;
+      /** This side of an air lock while the other one is open. */
+      doorWaits?: (door: string, from: string) => boolean;
       gateShut: (gate: string) => boolean;
     }) {
+      const before = shutDoors();
       for (const sign of doors)
         if (doorShut(sign.door, sign.from)) locked.add(sign);
         else locked.delete(sign);
+      waiting = new Set(
+        doors.filter(({ door, from }) => doorWaits?.(door, from)),
+      );
       restate();
+      const after = shutDoors();
+      // A lock changes the ways of every panel.
+      if (
+        after.size !== before.size ||
+        [...after].some((id) => !before.has(id))
+      )
+        setNow(station.now);
       const shut = new Set(
         gates.filter(({ id }) => gateShut(id)).map((g) => g.id),
       );
@@ -628,26 +847,28 @@ export function createStationSigns(
           lineZ,
           nodeOf,
         );
-      guideLine?.show(shown);
+      showGuide();
       swapped = true;
     },
     /** An alarm: red ways on the floor from each unsafe room to a safe one. */
     setAlarm(unsafe: ReadonlySet<string> | undefined) {
-      escape?.dispose();
-      escape = unsafe?.size
-        ? createGuideLine(
-            scene,
-            "station-escape",
-            stationEscapes(plan, (room) => unsafe.has(room)),
-            "#ff3b30",
-            atlas,
-            lamp,
-            lineZ,
-            nodeOf,
-          )
-        : undefined;
-      escape?.show(shown);
-      swapped = true;
+      unsafeRooms = unsafe;
+      if (station.now.level !== "evacuation") showEscape();
+    },
+    /** The ways out that the panels show while everybody has to leave. */
+    escape: () =>
+      station.now.level === "evacuation" ? station.routes : undefined,
+    /**
+     * The state of the station. Every panel follows, nearest first; `from` is where the player
+     * stands, and `near` the rooms whose panels warn of an alarm.
+     */
+    setStation(
+      now: StationNow,
+      from?: { deck: number; at: StationPoint },
+      near?: ReadonlySet<string>,
+    ) {
+      reach = near;
+      setNow(now, from);
     },
     /** The print on the roof: on while the station is seen from outside. */
     setRoofVisible(on: boolean) {
@@ -670,13 +891,7 @@ export function createStationSigns(
     setLight(next: ReadonlyMap<string, StationRoomLight>) {
       const before = light;
       light = next;
-      for (const [name, mesh] of meshes) {
-        const [room, kind] = name.split("/");
-        if (mesh && kind === "panel") mesh.material = panels[shownIn(room)];
-      }
-      for (const { fixture } of neonPlaces)
-        for (const neon of neons.values())
-          neon?.setLit(fixture.id, neonLit(fixture.room));
+      relight();
       if (
         [...shopIn].some(
           (room) => before.get(room)?.level !== next.get(room)?.level,
@@ -688,12 +903,16 @@ export function createStationSigns(
      * Once a frame. `still` holds every tube steady: pass it for reduced
      * motion or reduced flashing. True when meshes came or went.
      */
-    update(seconds: number, still: boolean) {
+    update(at: number, still: boolean) {
+      seconds = at;
+      for (const display of displays) {
+        display.seconds = at;
+        display.still = still;
+      }
+      turn();
       flush();
       for (const [room, neon] of neons)
         if (shown.has(room)) neon?.update(seconds, still);
-      guideLine?.update(seconds, still);
-      escape?.update(seconds, still);
       const changed = swapped;
       swapped = false;
       return changed;

@@ -147,9 +147,11 @@ export function settleStationWalk(
   live: StationLive,
   at: StationAt,
   now: bigint,
+  /** The link before this step: up on a gantry one stays up. */
+  was = "",
 ): { deck: number; z: number; linkId: string } {
   const ways = stationWaysOf(station);
-  const place = wingPlace(station, at);
+  const place = wingPlace(station, at, was);
   if (!place) return { deck: at.deck, z: 0, linkId: "" };
   const settled = settleStationPlace(ways, live, place);
   return {

@@ -62,6 +62,8 @@ const STRONG: Partial<Record<ShipThemeId, Strong>> = {
       "hull.corner": ["trim", 1],
       "roof.clamp": ["trim", 1],
       "door.jamb": ["trim", 0.9],
+      // Dark steel between them: in the red light of its rooms pale leaves turn pink.
+      "door.leaf": ["primary", 0.42],
       // Struts and stairs like the engines and guns, not dull grey.
       "gear.cheek": ["trim", 1],
       "gear.shield": ["trim", 1],

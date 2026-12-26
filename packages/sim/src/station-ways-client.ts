@@ -208,6 +208,8 @@ export type StationStanding = Parameters<typeof withStationObstacles>[1];
 export function createStationFooting() {
   let place = "",
     deck = 0,
+    /** The gantry the feet are on, or another link. */
+    link = "",
     ahead = 0;
   let kept:
     | {
@@ -227,7 +229,7 @@ export function createStationFooting() {
       live: StationLive,
       /** `character/station/visit`: another one is a relocation. */
       visit: string,
-      accepted: { deck: number },
+      accepted: { deck: number; linkId?: string },
       shown: { x: number; y: number },
       now: bigint,
       seconds = 0,
@@ -235,15 +237,25 @@ export function createStationFooting() {
       if (place !== visit) {
         place = visit;
         deck = accepted.deck;
+        link = accepted.linkId ?? "";
         ahead = 0;
       }
-      if (deck === accepted.deck) ahead = 0;
+      if (deck === accepted.deck && link === (accepted.linkId ?? link))
+        ahead = 0;
       else if ((ahead += seconds) > LAG_S) {
         deck = accepted.deck;
+        link = accepted.linkId ?? link;
         ahead = 0;
       }
-      const next = settleStationWalk(station, live, { deck, ...shown }, now);
+      const next = settleStationWalk(
+        station,
+        live,
+        { deck, ...shown },
+        now,
+        link,
+      );
       deck = next.deck;
+      link = next.linkId;
       return next;
     },
     /** Walls and doors for `createWalkPrediction`, for the whole deck. The same
@@ -260,7 +272,8 @@ export function createStationFooting() {
       standing?: StationStanding,
     ): DeckCollisionFrame | undefined {
       clock += seconds;
-      const key = `${stationId}:${deck}`;
+      const up = stationWaysOf(station).gantries.has(link) ? link : "",
+        key = `${stationId}:${deck}:${up}`;
       if (
         kept?.key === key &&
         kept.live === live.door &&
@@ -278,6 +291,8 @@ export function createStationFooting() {
         stationId,
         deck,
         standing ? withStationObstacles(ways, standing) : ways,
+        undefined,
+        up,
       );
       if (!frame) return undefined;
       // Leaves may be moving while a row exists; without rows nothing moves.

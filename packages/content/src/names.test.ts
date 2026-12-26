@@ -12,6 +12,7 @@ import { REACTIONS } from "./stories/reactions";
  *
  * `names.json`: `names` have a source; `shelf` are approved names that wait for something new:
  * take the first free one of its row and move it to `names`; `before` were in the game on 2026-12-24 and were checked;
+ * `working` are plain words that only say what a thing is, until the owner has seen it and it gets a name;
  * `warning` are the words that AI models give again and again (sessions out of 60);
  * `plain` are words of that list that the game uses as ordinary words.
  */
@@ -20,7 +21,11 @@ const HOW =
   "Nothing fits: draw one from a real source, use a plain working name, and ask the owner.";
 const game = namesInGame();
 const sourced = [...registry.names, ...Object.values(registry.shelf).flat()];
-const known = new Set([...sourced.map((n) => n.name), ...registry.before]);
+const known = new Set([
+  ...sourced.map((n) => n.name),
+  ...registry.before,
+  ...registry.working,
+]);
 const plain = new Set(registry.plain);
 const stock = (name: string) =>
   name
@@ -76,7 +81,9 @@ test("new names say where they come from and are easy to read", () => {
     expect(words.join(" "), name).toMatch(/^[A-Za-z ]{3,10}$/);
     expect(stock(words.join(" ")), name).toEqual([]);
   }
-  expect(known.size).toBe(sourced.length + registry.before.length);
+  expect(known.size).toBe(
+    sourced.length + registry.before.length + registry.working.length,
+  );
 });
 
 /** Words with a capital inside a sentence. Links like {person:…} name their thing by its id. */
