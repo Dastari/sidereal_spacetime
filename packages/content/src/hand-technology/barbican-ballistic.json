@@ -1,0 +1,69 @@
+{
+  "id": "barbican-ballistic",
+  "bytes": 58109,
+  "sha256": "6614f88342bdf62aa6cd336d32da539e19d457366c49a5641c8c2cf3fddb91d1",
+  "pieces": [
+    {
+      "file": "barbican_ballistic.bin",
+      "bytes": 122868,
+      "sha256": "dd91c14ea2c7ab76db6ee0df440ae3b8bf0d5d460bb50af1e88657c849b5ccdd"
+    },
+    {
+      "file": "barbican_ballistic.lod1.bin",
+      "bytes": 34052,
+      "sha256": "325fe554c409866711c745e40f2b06ae7bcf1ef7d91558b896cf315b66628e87"
+    },
+    {
+      "file": "barbican_ballistic.t2.glb",
+      "bytes": 35744,
+      "sha256": "3ad817426a3c3a69bbb5b0586be678b3dcbce23ca946323c732fe3e2d0cb3a50",
+      "triangles": 2356,
+      "icon": "barbican-ballistic.t2.webp"
+    },
+    {
+      "file": "barbican_ballistic.t2.lod1.glb",
+      "bytes": 15724,
+      "sha256": "c39e4f5f74d4998174ba0f343015e3d47820557655055b3fdb50b21757d0c32b",
+      "triangles": 594
+    },
+    {
+      "file": "barbican_ballistic.t3.glb",
+      "bytes": 34936,
+      "sha256": "849e6c1d58c0a14740afbbc80a81a7e788c423c7d54990acd473bd3657c8e754",
+      "triangles": 2348,
+      "icon": "barbican-ballistic.t3.webp"
+    },
+    {
+      "file": "barbican_ballistic.t3.lod1.glb",
+      "bytes": 16108,
+      "sha256": "99bbcbb86535018e3360662b2c15b98b16dbb540273b09bfb31375b5903bd7ee",
+      "triangles": 602
+    },
+    {
+      "file": "barbican_ballistic.t4.glb",
+      "bytes": 37692,
+      "sha256": "bf827bf57aa1ed6a0aeab8e4c7df9f1919a6008fbf44c4178d21aef907172728",
+      "triangles": 2388,
+      "icon": "barbican-ballistic.t4.webp"
+    },
+    {
+      "file": "barbican_ballistic.t4.lod1.glb",
+      "bytes": 15720,
+      "sha256": "08180758a1037936f75b94313f745b45263e3ff6eef36d490fcb48627a17f8da",
+      "triangles": 594
+    },
+    {
+      "file": "barbican_ballistic.t5.glb",
+      "bytes": 41456,
+      "sha256": "ca79f0711c0bf26d8fcaacc790d8afb9fed28172cb7157ed3e56b2aee03e49a3",
+      "triangles": 2444,
+      "icon": "barbican-ballistic.t5.webp"
+    },
+    {
+      "file": "barbican_ballistic.t5.lod1.glb",
+      "bytes": 15720,
+      "sha256": "2407c1a42485f4ff553b1fa47e43e1801e1d987ae78111a10a772d1e94424f3a",
+      "triangles": 594
+    }
+  ]
+}

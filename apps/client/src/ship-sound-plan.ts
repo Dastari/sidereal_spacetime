@@ -1,3 +1,4 @@
+import { acousticPlan } from "./room-acoustics";
 /** Which way a sound comes to the player aboard a ship: its rooms and doors as the
  * client was sent them, for the ways of `@sidereal/sim/sound-path`. */
 import type { PrefabComponentCatalog } from "@sidereal/content/ship-prefab";
@@ -81,7 +82,24 @@ export function shipSoundPlan({ documentJson, deckId, prefab }: ShipCabin) {
         y: (g.y0 + g.y1) / 2,
         gap: g.id,
       });
+  const acoustics = acousticPlan();
+  for (const room of deck.rooms) {
+    const x = (room.minX + room.maxX) / 2,
+      y = (room.minY + room.maxY) / 2;
+    const carpet = carpets.some(
+      (r) => x >= r.x0 && y >= r.y0 && x < r.x1 && y < r.y1,
+    );
+    acoustics.add(
+      room.roomId,
+      room.maxX - room.minX,
+      room.maxY - room.minY,
+      deck.height,
+      carpet ? 0.88 : 0,
+    );
+  }
+  acoustics.connect(gaps);
   return {
+    acoustics,
     gaps,
     mounts,
     hasCarpets: carpets.length > 0,

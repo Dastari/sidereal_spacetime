@@ -1,0 +1,69 @@
+{
+  "id": "casemate-ballistic",
+  "bytes": 65596,
+  "sha256": "3e2c079de838435e8ef37f5b25e7d63afdf2dcbb68e6295a843860c1ea27fcbf",
+  "pieces": [
+    {
+      "file": "casemate_ballistic.bin",
+      "bytes": 147588,
+      "sha256": "00a69cb67da5592f231e0a5d2d56de409e1221b3188dc0d6b1528a7963f9d6a2"
+    },
+    {
+      "file": "casemate_ballistic.lod1.bin",
+      "bytes": 39148,
+      "sha256": "890efb9a3eb61e4c3b056f3f8071e5937b9445abe00a22920fb5ae97e74c9d82"
+    },
+    {
+      "file": "casemate_ballistic.t2.glb",
+      "bytes": 36312,
+      "sha256": "402ff70172ab767234eec13a55e0fed28674aac29acaa02fd6cdf74ee6554d6d",
+      "triangles": 2824,
+      "icon": "casemate-ballistic.t2.webp"
+    },
+    {
+      "file": "casemate_ballistic.t2.lod1.glb",
+      "bytes": 17044,
+      "sha256": "0c86dc888382176b17bca82622e0687254025aeec39e097a02f9ecfdbc056c46",
+      "triangles": 666
+    },
+    {
+      "file": "casemate_ballistic.t3.glb",
+      "bytes": 34972,
+      "sha256": "a1658d4b7fc1870c770b5365cb170889041a1192cab03073c6a34c207e2316b2",
+      "triangles": 2800,
+      "icon": "casemate-ballistic.t3.webp"
+    },
+    {
+      "file": "casemate_ballistic.t3.lod1.glb",
+      "bytes": 17544,
+      "sha256": "eba9fec220af8f744a0c0096acc218d17bbb6dcf13bfd6ebfcf04bba5882d18d",
+      "triangles": 674
+    },
+    {
+      "file": "casemate_ballistic.t4.glb",
+      "bytes": 38560,
+      "sha256": "4cfe3ba4e02415177a4fdbd5fc14d1f76d594d645638878b1facc2be37ea8fd5",
+      "triangles": 2860,
+      "icon": "casemate-ballistic.t4.webp"
+    },
+    {
+      "file": "casemate_ballistic.t4.lod1.glb",
+      "bytes": 17044,
+      "sha256": "794257461c41f39176e4ab853d4aa352c44c526a6785d428799ae44bc12bbad5",
+      "triangles": 666
+    },
+    {
+      "file": "casemate_ballistic.t5.glb",
+      "bytes": 47984,
+      "sha256": "2941cfbe9d479af3acaf49113f815aad4a70a540f82803ac73bd88e4175d41be",
+      "triangles": 2992,
+      "icon": "casemate-ballistic.t5.webp"
+    },
+    {
+      "file": "casemate_ballistic.t5.lod1.glb",
+      "bytes": 18568,
+      "sha256": "6beb382c3dd2da141bb471c3d89a47eced19fff5bee5cf552f053517e0fd4aa6",
+      "triangles": 678
+    }
+  ]
+}

@@ -1,3 +1,6 @@
+import { starShade } from "./star-sound";
+import { COMPARTMENT_PRESSURE as pressure } from "@sidereal/sim/compartment-pressure";
+import { createRoomEcho } from "./room-echo";
 import type { SoundState } from "./game-sound";
 import type { ShipCue as SoundCue } from "./ship-sound-catalogue";
 export type SoundOutput = "automatic" | "headphones" | "speakers" | "surround";
@@ -7,7 +10,6 @@ export function layout(mode: SoundOutput, max: number) {
   return max >= 8 ? 8 : 6;
 }
 
-import { starShade } from "./star-sound";
 export const suitCutoff = 480;
 // Separate reservations prevent one family from consuming another's last
 // voice. Earlier cutoffs reserve UI, local gunfire and the direct strike.
@@ -189,12 +191,12 @@ const spaces: Record<SoundState["scene"], "interior" | "open" | "vacuum"> = {
   helm: "interior",
   eva: "vacuum",
 };
-const acoustic: Record<SoundState["scene"], [number, number]> = {
-  menu: [9500, 0],
-  deck: [6700, 0.19],
-  training: [9700, 0.126],
-  helm: [7700, 0.072],
-  eva: [3300, 0.012],
+const acoustic: Record<SoundState["scene"], number> = {
+  menu: 9500,
+  deck: 6700,
+  training: 9700,
+  helm: 7700,
+  eva: 3300,
 };
 
 const bodyCues = new Set<SoundCue>([
@@ -221,55 +223,124 @@ export function category(cue: SoundCue, who?: string) {
   if (!who && bodyCues.has(cue)) return "body";
   if (cue.startsWith("guide-") || cue === "air-loss" || cue === "departure")
     return "comms";
+  if (!who && contactCues.has(cue)) return "contact";
   return "scene";
 }
 
+/** Missing or invalid telemetry must never keep the last compartment's vacuum. */
+export function airFraction(s: SoundState) {
+  if (
+    s.dead ||
+    s.scene === "menu" ||
+    s.jump === "travel" ||
+    s.scene === "training"
+  )
+    return 1;
+  if (s.scene === "eva") return 0;
+  const kpa = s.pressureKpa;
+  return kpa !== undefined && Number.isFinite(kpa)
+    ? Math.max(0, Math.min(1, kpa / pressure.nominalKpa))
+    : 1;
+}
+const contactCues = new Set<SoundCue>([
+  "hull-hit",
+  "frame",
+  "hull-deep",
+  "creak",
+  "explosion",
+  "strike-hull",
+  "hull-breach",
+  "part-lost",
+  "cutter-bite",
+  "puff",
+  "hatch",
+  "airlock",
+  "drive-enter",
+  "drive-exit",
+  "jump-enter",
+  "jump-exit",
+  "jump-pull",
+  "jump-front",
+]);
+
 export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
-  const score = starShade(ctx, buses.music),
-    shade = starShade(ctx, buses.ambience);
-  const stellar = ctx.createGain();
-  stellar.connect(buses.ambience);
-  const world = ctx.createGain();
-  world.connect(buses.effects);
-  const room = ctx.createGain(),
-    damp = ctx.createBiquadFilter();
-  room.gain.value = 0;
-  damp.frequency.value = 2840;
-  room.connect(damp);
-  const taps: AudioNode[] = [];
-  for (const [offset, side] of [
-    [0.043, -0.64],
-    [0.078, 0.68],
-  ]) {
-    const delay = ctx.createDelay(0.1),
-      pan = ctx.createStereoPanner();
-    delay.delayTime.value = offset;
-    pan.pan.value = side;
-    damp.connect(delay).connect(pan).connect(world);
-    taps.push(delay, pan);
+  const full = (ctx.sampleRate || 48000) / 2;
+  function medium(output: AudioNode) {
+    const tone = ctx.createBiquadFilter(),
+      feed = ctx.createGain();
+    tone.Q.value = -3;
+    tone.frequency.value = full;
+    feed.connect(tone).connect(output);
+    return { feed, tone };
   }
+  const outside = medium(buses.effects),
+    background = medium(buses.ambience);
+  const score = starShade(ctx, buses.music),
+    shade = starShade(ctx, background.feed);
+  const stellar = ctx.createGain();
+  stellar.connect(background.feed);
+  const world = outside.feed;
+  const echo = createRoomEcho(ctx, world);
+  const weapon = ctx.createGain();
+  weapon.connect(outside.tone);
+  weapon.connect(echo.weapon);
   function filtered(out: AudioNode, reflect = false) {
     const node = ctx.createBiquadFilter();
     node.type = "lowpass";
     node.Q.value = -3;
     node.connect(out);
     if (reflect) {
-      node.frequency.value = acoustic.menu[0];
-      node.connect(room);
+      node.frequency.value = acoustic.menu;
+      node.connect(echo.send);
     }
     return node;
   }
   // Preserve the approved tone and slider of every recording, including
   // breathing on Ambience and one's own footsteps on Effects.
+  const boots = ctx.createGain(),
+    breath = ctx.createGain();
+  boots.connect(buses.effects);
+  breath.connect(buses.ambience);
   const scene = filtered(world, true),
-    body = filtered(buses.effects, true),
+    contact = filtered(outside.tone, true),
+    body = filtered(boots, true),
     comms = filtered(buses.effects, true);
   const cabin = filtered(shade.input),
-    suit = filtered(shade.input);
+    suit = filtered(breath);
+  // Keep each source on its original slider, even inside the helmet.
+  function helmetSend(input: AudioNode, out: AudioNode) {
+    const delay = ctx.createDelay(0.02),
+      wet = ctx.createGain();
+    delay.delayTime.value = 0.007;
+    wet.gain.value = 0;
+    input.connect(delay).connect(wet).connect(out);
+    return { delay, wet };
+  }
+  const foot = helmetSend(body, boots),
+    mask = helmetSend(suit, breath);
+  let air = -1,
+    closed = false,
+    low = false,
+    touch = false,
+    vacuum = false;
+
   let previous: SoundState["scene"] = "menu",
     lastTone = 0;
   return {
+    echoReady: echo.ready,
     world,
+    contact,
+    vacuum: () => vacuum,
+    touching: () => touch,
+    canHear(cue: SoundCue, who?: string) {
+      if (!vacuum) return true;
+      if (who) return false;
+      const bus = category(cue);
+      if (bus === "contact")
+        return touch || cue === "cutter-bite" || cue === "puff";
+      return bus !== "scene";
+    },
+    weapon,
     scene,
     body,
     comms,
@@ -278,21 +349,58 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
     stellar,
     ui: buses.ui,
     music: score.input,
-    ambience: buses.ambience,
+    ambience: background.feed,
     update(
       s: SoundState,
       weaponSpace: (space: (typeof spaces)[keyof typeof spaces]) => void,
     ) {
       const now = ctx.currentTime;
-      if (previous !== s.scene) {
+      const fraction = airFraction(s);
+      const active = !s.dead && s.scene !== "menu" && s.jump !== "travel";
+      const sealed = active && (s.scene === "eva" || !!s.helmetSealed);
+      const oxygen = active && !!s.lowOxygen;
+      const coupled = active && !!s.hullContact;
+      const empty = fraction <= 0.005;
+      if (
+        air !== fraction ||
+        closed !== sealed ||
+        low !== oxygen ||
+        touch !== coupled
+      ) {
+        air = fraction;
+        closed = sealed;
+        low = oxygen;
+        touch = coupled;
+        const cutoff = Math.min(
+          closed ? 6000 : full,
+          400 * (full / 400) ** air,
+        );
+        outside.tone.frequency.setTargetAtTime(cutoff, now, 0.08);
+        background.tone.frequency.setTargetAtTime(cutoff, now, 0.08);
+        world.gain.setTargetAtTime(Math.sqrt(air), now, 0.09);
+        background.feed.gain.setTargetAtTime(Math.sqrt(air), now, 0.09);
+        boots.gain.setTargetAtTime(1 + 0.24 * (1 - air), now, 0.09);
+        breath.gain.setTargetAtTime(
+          1 + 0.31 * (1 - air) + (low ? 0.22 : 0),
+          now,
+          0.11,
+        );
+        mask.wet.gain.setTargetAtTime(closed ? 0.105 : 0, now, 0.07);
+        foot.wet.gain.setTargetAtTime(closed ? 0.105 : 0, now, 0.07);
+      }
+      if (previous !== s.scene || vacuum !== empty) {
+        vacuum = empty;
         previous = s.scene;
-        weaponSpace(spaces[previous]);
-        const [tone, echo] = acoustic[previous];
+        weaponSpace(vacuum ? "vacuum" : spaces[previous]);
+        const tone = acoustic[previous];
         scene.frequency.setTargetAtTime(tone, now, 0.17);
+        contact.frequency.setTargetAtTime(tone, now, 0.17);
         body.frequency.setTargetAtTime(tone, now, 0.17);
         comms.frequency.setTargetAtTime(tone, now, 0.17);
-        room.gain.setTargetAtTime(echo, now, 0.11);
       }
+      echo.update(
+        !active || empty || s.scene === "eva" ? undefined : s.surroundings,
+      );
       const tone = s.scene === "eva" ? 1450 : s.exterior ? 10800 : 5900;
       if (tone !== lastTone) {
         lastTone = tone;
@@ -310,20 +418,23 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
       shade.update(star);
     },
     dispose() {
+      for (const n of [
+        contact,
+        outside.tone,
+        background.tone,
+        background.feed,
+        boots,
+        breath,
+        mask.wet,
+        mask.delay,
+        foot.wet,
+        foot.delay,
+      ])
+        n.disconnect();
+      echo.dispose();
       score.dispose();
       shade.dispose();
-      for (const n of [
-        scene,
-        world,
-        body,
-        comms,
-        stellar,
-        cabin,
-        suit,
-        room,
-        damp,
-        ...taps,
-      ])
+      for (const n of [scene, world, body, comms, stellar, cabin, suit, weapon])
         n.disconnect();
     },
   };

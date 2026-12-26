@@ -1,0 +1,69 @@
+{
+  "id": "palisade-ballistic",
+  "bytes": 82521,
+  "sha256": "e37e35a5536de5a3e1d36f0f5c98bcc890c9cbd140178ccc42dd8c1377a18923",
+  "pieces": [
+    {
+      "file": "palisade_ballistic.bin",
+      "bytes": 190544,
+      "sha256": "cd6ce8fd3284f4637f90074c85db38d8697f489abad2ae9b255b57c748e00973"
+    },
+    {
+      "file": "palisade_ballistic.lod1.bin",
+      "bytes": 44576,
+      "sha256": "062ae954b4f1536f577efa534806ea4f439ad9f010552de4bb1051e28288c78e"
+    },
+    {
+      "file": "palisade_ballistic.t2.glb",
+      "bytes": 32848,
+      "sha256": "4eca174877673d7da57b572f56cad8df919d600212af6d6d9a8e0872d0dba771",
+      "triangles": 3584,
+      "icon": "palisade-ballistic.t2.webp"
+    },
+    {
+      "file": "palisade_ballistic.t2.lod1.glb",
+      "bytes": 18372,
+      "sha256": "996cc20901c47214e6707f76cdd315c4e2b3e0afbe34a01fe9d6634599d6922b",
+      "triangles": 772
+    },
+    {
+      "file": "palisade_ballistic.t3.glb",
+      "bytes": 39372,
+      "sha256": "252e9c790de5d41a0c62472867575fd2317c5d0d07d796a006831dd283fe18db",
+      "triangles": 3676,
+      "icon": "palisade-ballistic.t3.webp"
+    },
+    {
+      "file": "palisade_ballistic.t3.lod1.glb",
+      "bytes": 21100,
+      "sha256": "f75220985086b66fbc33f365978a8993fdab4f9b4d83bae2b057ca9345b6e2dd",
+      "triangles": 804
+    },
+    {
+      "file": "palisade_ballistic.t4.glb",
+      "bytes": 53988,
+      "sha256": "fcb6c29c50a6fcd3cd5c6cf457b5ae1cb4e5f9ef3d61dae10a70a069b235ee48",
+      "triangles": 3936,
+      "icon": "palisade-ballistic.t4.webp"
+    },
+    {
+      "file": "palisade_ballistic.t4.lod1.glb",
+      "bytes": 21360,
+      "sha256": "bbf15afdd2b0693dbbc2cc0f83a66fe97d7d0ecf1558ce4d58cde469189004a6",
+      "triangles": 796
+    },
+    {
+      "file": "palisade_ballistic.t5.glb",
+      "bytes": 62344,
+      "sha256": "2f8d11f6e4f98c3d5004866ae364592e7de76af3a194a34e23f87f2e97b628f3",
+      "triangles": 4076,
+      "icon": "palisade-ballistic.t5.webp"
+    },
+    {
+      "file": "palisade_ballistic.t5.lod1.glb",
+      "bytes": 21724,
+      "sha256": "e61e757e6716ca4cdc6c9246889c78f7de22bb3c55bf4c57ca5a03aeef09bca8",
+      "triangles": 796
+    }
+  ]
+}
