@@ -1,4 +1,7 @@
-import { holdTread } from "@sidereal/sim/gantry";
+import { layoutOf } from "./factory-floor-space";
+import { walksOf } from "@sidereal/sim/factory-overhead";
+import type { StationRect } from "@sidereal/content/station-plan";
+import { holdTread, gantryModel, onGantry } from "@sidereal/sim/gantry";
 import { updatePart } from "./ship-parts-kept";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { saveCharacter, saveWalkStep, supportedBody } from "./character-place";
@@ -715,6 +718,7 @@ export interface WalkGround {
   mayWalk?: boolean;
   onStation?: boolean;
   solid?: DeckCollisionFrame;
+  walks?: ReturnType<typeof gantryModel>[];
   gravity?: boolean;
   maglocked?: boolean;
 }
@@ -775,14 +779,43 @@ export function stepActor(
     location.deckId,
   ));
   const walk = shipServiceWalk(instance);
+  const raisedWalks = (ground.walks ??= [
+    ...(ctx.db.factoryLine?.by_instance.filter(instance.id) ?? []),
+  ].flatMap((line) => {
+    if (line.deckId !== location.deckId) return [];
+    const shift = ([l, b, r, t]: StationRect): StationRect => [
+      l + line.x,
+      b + line.y,
+      r + line.x,
+      t + line.y,
+    ];
+    return walksOf(layoutOf(line.layoutJson).layout).map((g) =>
+      gantryModel({
+        ...g,
+        id: line.id + "#" + g.id,
+        floors: g.floors.map(shift),
+        stairs: g.stairs.map((s) => ({ ...s, rect: shift(s.rect) })),
+      }),
+    );
+  }));
   const above =
     !!location.gantryVisit && location.gantryVisit === location.visitId;
+  const current = raisedWalks.find(
+    (g) =>
+      location.gantryVisit ===
+      location.visitId + "/walk/" + JSON.stringify(g.gantry),
+  );
+  const rails =
+    current?.walk.segments ??
+    (above
+      ? (walk?.above ?? [])
+      : [...(walk?.below ?? []), ...raisedWalks.flatMap((g) => g.ground)]);
   const frame = withoutPenetratedObstacles(
-    walk
+    rails.length
       ? {
           ...base,
-          segments: [...base.segments, ...(above ? walk.above : walk.below)],
-          ...(above && { obstacles: [] }),
+          segments: current ? rails : [...base.segments, ...rails],
+          ...((above || current) && { obstacles: [] }),
         }
       : base,
     start.position,
@@ -868,13 +901,20 @@ export function stepActor(
   }
   const moved =
     next.position[0] !== actor.localX || next.position[1] !== actor.localY;
-  if (walk && moved) {
-    const [x, y] = walk.plan(next.position);
-    const raised = holdTread(x, y, above) > 0;
-    if (raised !== above)
+  if ((walk || raisedWalks.length || location.gantryVisit) && moved) {
+    const raised = walk && holdTread(...walk.plan(next.position), above) > 0;
+    const onWalk = raisedWalks.find((g) =>
+      onGantry(g, next.position[0], next.position[1], g === current),
+    );
+    const gantryVisit = onWalk
+      ? location.visitId + "/walk/" + JSON.stringify(onWalk.gantry)
+      : raised
+        ? location.visitId
+        : "";
+    if (gantryVisit !== location.gantryVisit)
       ctx.db.constructionLocation.characterId.update({
         ...location,
-        gantryVisit: raised ? location.visitId : "",
+        gantryVisit,
       });
   }
   const sprinting = gravity && command.sprint && moved;

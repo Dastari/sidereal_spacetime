@@ -124,6 +124,7 @@ const PRIVATE_TABLES = [
   "character_station_map",
   "station_sight",
   "station_crane",
+  "factory_crane",
   "station_crane_orders",
   "scanner_mark_key",
   "lasting_secret",

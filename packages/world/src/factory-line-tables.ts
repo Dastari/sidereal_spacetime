@@ -130,6 +130,38 @@ export const factoryLoad = table(
     loadW: t.f64(),
   },
 );
+/** Only running jobs occupy the active index range. A stopped job retains its route. */
+export const factoryCrane = table(
+  {
+    name: "factory_crane",
+    public: false,
+    indexes: [
+      { accessor: "by_line", algorithm: "btree", columns: ["lineId"] },
+      {
+        accessor: "by_work",
+        algorithm: "btree",
+        columns: ["lineId", "active"],
+      },
+      { accessor: "by_active", algorithm: "btree", columns: ["active"] },
+      { accessor: "by_source", algorithm: "btree", columns: ["fromId"] },
+      { accessor: "by_target", algorithm: "btree", columns: ["toId"] },
+    ],
+  },
+  {
+    id: t.string().primaryKey(),
+    lineId: t.string(),
+    craneId: t.string(),
+    active: t.u8(),
+    on: t.bool(),
+    fromId: t.string(),
+    toId: t.string(),
+    keep: t.u32(),
+    goods: t.string(),
+    runJson: t.string(),
+    note: t.string(),
+    loadW: t.u32(),
+  },
+);
 export const factoryLineProjection = t.row("VisibleFactoryLine", {
   ...lineColumns,
   ...runColumns,
@@ -141,4 +173,5 @@ export const factoryLineProjection = t.row("VisibleFactoryLine", {
   mayUse: t.bool(),
   /** What was paid for its pieces, see `factory_build`; for those who may use it. */
   paidJson: t.string(),
+  cranesJson: t.string(),
 });

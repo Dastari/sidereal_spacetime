@@ -176,6 +176,23 @@ export function buildFactoryLine(
     const { layout, added, removed, back, access, problem } = site.draft(edits);
     if (problem) fail(problem);
     if (!added.length && !removed.length) fail("Nothing changes");
+    if (
+      edits.some((e) =>
+        ["walk", "stairs", "jib", "bridge", "unmount"].includes(e.do),
+      ) &&
+      !instance.owner.isEqual(ctx.sender)
+    )
+      fail("Only the owner can fit or remove overhead equipment.");
+    if (standing && removed.length) {
+      for (const loc of db.constructionLocation.by_instance.filter(shipId)) {
+        if (!loc.gantryVisit?.startsWith(loc.visitId + "/walk/")) continue;
+        const { id } = JSON.parse(
+          loc.gantryVisit.slice(loc.visitId.length + 6),
+        );
+        if (removed.some((piece) => id === standing.id + "#" + piece))
+          fail("Wait for everyone to leave the walkway.");
+      }
+    }
     // Check the builder's plans before taking any metal. An existing machine
     // needs no plan to run, remove or supply with a belt or tank.
     for (const { kind } of added) {
@@ -304,7 +321,8 @@ export function buildFactoryLine(
     if (
       !layout.pieces.length &&
       !layout.machines.length &&
-      !layout.stores.length
+      !layout.stores.length &&
+      !layout.overhead?.length
     )
       dropLine(ctx, line);
     else {

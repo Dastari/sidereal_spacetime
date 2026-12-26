@@ -244,6 +244,16 @@ function stockOf(
 }
 /** Make the items in a crate agree with what the line did. No revision changes:
  * a person who moves a stack at the same time is checked against the items. */
+function wakeCraneOrders(ctx: Context, id: string) {
+  if (id && ctx.db.factoryCrane) {
+    for (const job of [
+      ...ctx.db.factoryCrane.by_source.filter(id),
+      ...ctx.db.factoryCrane.by_target.filter(id),
+    ])
+      if (job.on && !job.active)
+        ctx.db.factoryCrane.id.update({ ...job, active: 1 });
+  }
+}
 function writeCrate(
   ctx: Context,
   defs: Definitions,
@@ -253,10 +263,15 @@ function writeCrate(
   source?: string,
 ) {
   const { container, items, taken } = crate;
+  let notified = false;
   const put = (item: Item, quantity: number) =>
     ctx.db.inventoryItem.id.update({ ...item, quantity });
   for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
     let change = (after[id] ?? 0) - (before[id] ?? 0);
+    if (change && !notified) {
+      wakeCraneOrders(ctx, container.id);
+      notified = true;
+    }
     const mine = items.filter((item) => itemKey(item) === id);
     if (change < 0) {
       // Small stacks go first, so that cells come free.
@@ -337,6 +352,13 @@ export function takeFromCrate(
   writeCrate(ctx, defs, crate, { [id]: quantity }, { [id]: 0 });
 }
 /** Put up to so many of these goods into a crate. Returns how many it took. */
+export function crateRoom(ctx: Context, containerId: string, id: string) {
+  const defs = itemDefinitions(ctx);
+  const { stock, capacity } = stockOf(crateOf(ctx, defs, containerId), defs, [
+    id,
+  ]);
+  return capacity - (stock[id] ?? 0);
+}
 export function addToCrate(
   ctx: Context,
   containerId: string,
@@ -659,6 +681,15 @@ export function settleLine(
     restMicros: changed ? 0n : run.restMicros,
   });
   if (changed) wakeAt(ctx, lineId, nowOf(ctx) + SOON_MICROS);
+  if (change || finished.length)
+    for (const job of ctx.db.factoryCrane?.by_line.filter(lineId) ?? [])
+      if (
+        job.on &&
+        !job.active &&
+        job.toId.startsWith("input:") &&
+        job.note.startsWith("Input")
+      )
+        ctx.db.factoryCrane.id.update({ ...job, active: 1 });
   // Every lane with an order, until the timer has found out which of them really work.
   syncLoad(
     ctx,
@@ -681,6 +712,18 @@ export function relayLine(ctx: Context, line: LineRow, layout: FactoryLayout) {
     if (plant.target) produced.add(plant.target);
     if (plant.job?.product) produced.add(plant.job.product);
     for (const id of Object.keys(plant.output)) produced.add(id);
+  }
+  for (const job of [...(ctx.db.factoryCrane?.by_line.filter(line.id) ?? [])]) {
+    if (
+      !layout.overhead?.some((p) => p.id === job.craneId) ||
+      (job.toId.startsWith("input:") &&
+        !layout.machines.some((m) =>
+          job.toId.startsWith("input:" + m.id + ":"),
+        ))
+    ) {
+      ctx.db.factoryCrane.id.delete(job.id);
+      if (job.loadW) wakeShipPower(ctx.db, line.instanceId);
+    }
   }
   const goods: Bill = rebuildFloor(
     floor,
@@ -777,6 +820,7 @@ export function beforeCrateChange(
   const lines = new Set<string>();
   const boxes = new Map<string, BoxGoods>();
   for (const id of containerIds) {
+    if (id) wakeCraneOrders(ctx, id);
     const store = id && ctx.db.factoryStore?.containerId.find(id);
     if (store) lines.add(store.lineId);
     const box = id && readMachineBoxId(id);
@@ -1265,6 +1309,25 @@ export function visibleFactoryLines(ctx: ViewContext) {
       ),
       mayOrder: mayOrder(ctx, line),
       mayUse: use,
+      cranesJson: JSON.stringify(
+        [...(ctx.db.factoryCrane?.by_line.filter(line.id) ?? [])].map(
+          (job) => ({
+            id: job.craneId,
+            run: JSON.parse(job.runJson),
+            on: job.on,
+            note: use ? job.note : "",
+            ...(use &&
+              mayOrder(ctx, line) && {
+                job: {
+                  from: job.fromId,
+                  to: job.toId,
+                  keep: job.keep,
+                  goods: job.goods,
+                },
+              }),
+          }),
+        ),
+      ),
       paidJson:
         (use && ctx.db.factoryBuild.lineId.find(line.id)?.paidJson) || "{}",
     });
@@ -1511,6 +1574,8 @@ export function dropLine(ctx: Context, line: LineRow) {
     db.factoryOrder.id.delete(id);
   db.factoryRun.lineId.delete(line.id);
   db.factoryBuild.lineId.delete(line.id);
+  for (const job of [...(db.factoryCrane?.by_line.filter(line.id) ?? [])])
+    db.factoryCrane.id.delete(job.id);
   const drop = () => db.factoryLoad.lineId.delete(line.id);
   if (readStationDeckId(line.deckId))
     changeStationLoad(ctx, line.instanceId, drop);

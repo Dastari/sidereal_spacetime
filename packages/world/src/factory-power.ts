@@ -61,7 +61,16 @@ export function shipLinesDevice(
     id: LINES,
     definition: LINES,
     alive: true,
-    demandW: loads.reduce((sum, { loadW }) => sum + loadW, 0),
+    demandW: loads.reduce(
+      (sum, { loadW, lineId }) =>
+        sum +
+        loadW +
+        [...(ctx.db.factoryCrane?.by_work.filter([lineId, 1]) ?? [])].reduce(
+          (w, c) => w + c.loadW,
+          0,
+        ),
+      0,
+    ),
     idleW: 0,
     generationW: 0,
     capacityJ: 0,

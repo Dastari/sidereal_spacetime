@@ -2208,6 +2208,22 @@ export const FactoryBuild = __t.object("FactoryBuild", {
 });
 export type FactoryBuild = __Infer<typeof FactoryBuild>;
 
+export const FactoryCrane = __t.object("FactoryCrane", {
+  id: __t.string(),
+  lineId: __t.string(),
+  craneId: __t.string(),
+  active: __t.u8(),
+  on: __t.bool(),
+  fromId: __t.string(),
+  toId: __t.string(),
+  keep: __t.u32(),
+  goods: __t.string(),
+  runJson: __t.string(),
+  note: __t.string(),
+  loadW: __t.u32(),
+});
+export type FactoryCrane = __Infer<typeof FactoryCrane>;
+
 export const FactoryLine = __t.object("FactoryLine", {
   id: __t.string(),
   instanceId: __t.string(),
@@ -8034,6 +8050,7 @@ export const VisibleFactoryLine = __t.object("VisibleFactoryLine", {
   mayOrder: __t.bool(),
   mayUse: __t.bool(),
   paidJson: __t.string(),
+  cranesJson: __t.string(),
 });
 export type VisibleFactoryLine = __Infer<typeof VisibleFactoryLine>;
 

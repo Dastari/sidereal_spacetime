@@ -1,5 +1,6 @@
 /** What a ship has left for production machines (#1353). No fixed number of machines:
  * the room, the power and the cooling of the ship are the limit. */
+import { CRANE_POWER_KW } from "@sidereal/content/gantry";
 import { machineNumbers } from "@sidereal/content/machine-numbers";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import type { FactoryLayout } from "./conveyor-layout";
@@ -16,7 +17,7 @@ export type MachineBudget = {
   /** Heat of the reactors for each kW that they make. */
   heatPerKw: number;
 };
-type Standing = Pick<FactoryLayout, "machines" | "pieces">;
+type Standing = Pick<FactoryLayout, "machines" | "pieces" | "overhead">;
 
 /** The whole ship under way, with nothing damaged. Batteries do not count: machines
  * never run on them alone. */
@@ -49,6 +50,8 @@ export function budgetLeft(
     heat = 0;
   for (const line of lines) {
     load += lineLoadKw(line);
+    for (const part of line.overhead ?? [])
+      if ("kind" in part) load += CRANE_POWER_KW[part.kind];
     for (const machine of line.machines)
       heat += machineNumbers(machine.facility).heatKw * laneIds(machine).length;
   }

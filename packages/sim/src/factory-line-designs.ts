@@ -1,3 +1,9 @@
+import {
+  supports,
+  assemblyKind,
+  assemblyBill,
+  footprint,
+} from "./factory-overhead";
 /** Production lines that an operator can set up (#565), each for one room of a
  * station plan or one kind of ship. */
 import {
@@ -770,6 +776,14 @@ export function lineMass(
     x += kg * px;
     y += kg * py;
   };
+  for (const a of layout.overhead ?? []) {
+    const b = footprint(a);
+    add(
+      Object.values(assemblyBill(assemblyKind(a))).reduce((n, m) => n + m, 0),
+      (b.x0 + b.x1) / 2,
+      (b.y0 + b.y1) / 2,
+    );
+  }
   for (const m of machines) add(MACHINE_KG[m.size], m.x, m.y);
   for (const p of pieces) add(PIECE_KG, p.x + 0.5, p.y + 0.5);
   for (const t of tanks)
@@ -935,6 +949,7 @@ export function lineBoxes(layout: FactoryLayout): Box[] {
     boxesOf(own).map((b) => (topM === undefined ? b : { ...b, topM })),
   );
   boxes.push(...layout.machines.map(machineBox));
+  if (layout.overhead) boxes.push(...layout.overhead.flatMap(supports));
   return boxes;
 }
 /** A machine stands half a metre into its outer rows and leaves the rest free. */

@@ -58,6 +58,7 @@ export type TankSpot = { id: string; machine: string; lane?: number };
 /** A wall on the edge of cell x,y that faces `side`. */
 export type WallEdge = { x: number; y: number; side: Heading };
 export type FactoryLayout = {
+  overhead?: import("./factory-overhead").Assembly[];
   bounds: { x0: number; y0: number; x1: number; y1: number };
   ceilingM: number;
   pieces: ConveyorPiece[];

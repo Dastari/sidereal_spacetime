@@ -15,6 +15,7 @@ import { machineModelPath } from "@sidereal/content/factory";
 import type { Product } from "@sidereal/content/industry-core";
 import type { loadPieceShapes, loadStock } from "../conveyor/assets";
 import { createFloorView } from "../conveyor/floor-view";
+import { drawOverhead } from "./overhead";
 import { createMachine } from "../conveyor/machines";
 
 export type LinePlan = {
@@ -69,7 +70,8 @@ const empty = (layout: FactoryLayout) =>
   !layout.pieces.length &&
   !layout.machines.length &&
   !layout.stores.length &&
-  !layout.tanks?.length;
+  !layout.tanks?.length &&
+  !layout.overhead?.length;
 /** What the drawing of a line asks of a tank; the plan has no goods. */
 const WATER: Product = {
   ...{ id: "distilled-water", name: "", category: "", model: "" },
@@ -119,6 +121,8 @@ function createGhost(
   };
   const copies: Copy[] = [];
   let gone = false;
+  let overhead: ReturnType<typeof drawOverhead>,
+    overheadKey = "";
   function copyOf(path: string, spot: FactoryLayout["machines"][number]) {
     const hall = new TransformNode("line plan machine", scene);
     hall.parent = root;
@@ -143,6 +147,15 @@ function createGhost(
   return {
     show(layout: FactoryLayout, hosts: LinePlan["hosts"] = []) {
       root.setEnabled(!empty(layout));
+      const key = JSON.stringify(layout.overhead ?? []);
+      if (key !== overheadKey) {
+        overheadKey = key;
+        overhead?.dispose();
+        overhead = drawOverhead(scene, root, layout, (mesh) => {
+          paint(mesh);
+          changed();
+        });
+      }
       const { machines, tanks = [] } = layout;
       const fed = hosts.filter(
         ({ id }, i) =>
@@ -186,6 +199,7 @@ function createGhost(
     },
     dispose() {
       gone = true;
+      overhead?.dispose();
       view.dispose();
       for (const { model } of copies) model?.dispose();
       root.dispose();

@@ -21,6 +21,7 @@ import { batchMachines } from "../conveyor/machine-batches";
 import { createMachine } from "../conveyor/machines";
 import type { StationVessel } from "../station/vessel";
 import type { StationInspectModel } from "../station/inspect-model";
+import { drawOverhead } from "./overhead";
 import { createLinePlan, type LinePlan } from "./plan";
 
 const theme = "federation";
@@ -61,6 +62,9 @@ function createLine(
   let together: ReturnType<typeof batchMachines> | undefined;
   let drawn: LiveLine["floor"] | undefined;
   let gone = false;
+  const overhead = drawOverhead(scene, root, layout, (mesh) =>
+    onMesh(mesh, true),
+  );
   void (async () => {
     const [{ shapes, stock }, ...loaded] = await Promise.all([
       models,
@@ -114,6 +118,9 @@ function createLine(
       at: { x: number; y: number; z: number },
       seconds: number,
       visible: boolean,
+      cranes: string | undefined,
+      now: bigint,
+      dt: number,
     ) {
       const show = visible && !!view;
       if (root.isEnabled() !== show) root.setEnabled(show);
@@ -124,7 +131,11 @@ function createLine(
       // Moving goods never fit into the recorded picture of a scene at rest.
       const [mark] = together!.meshes;
       if (mark) mark.metadata.snapshotRevision = seconds;
-      return together!.update() + view!.stats().batches;
+      return (
+        together!.update() +
+        view!.stats().batches +
+        (overhead?.update(cranes, now, dt) ?? 0)
+      );
     },
     /** The meshes of one machine, while the line is drawn. */
     machine: (id: string) =>
@@ -158,6 +169,7 @@ function createLine(
         : undefined,
     dispose() {
       gone = true;
+      overhead?.dispose();
       view?.dispose();
       together?.dispose();
       for (const machine of machines) machine.dispose();
@@ -288,6 +300,9 @@ export function createFactoryScene(
           { x: row.x, y: row.y, z: z ?? 0 },
           seconds,
           z !== undefined,
+          row.cranesJson,
+          live.now(),
+          dt,
         );
         if (known.before && (drawnNow || z === undefined)) {
           known.before.dispose();
