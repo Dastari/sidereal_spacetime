@@ -336,11 +336,14 @@ export function priceOf(
     const short = n - carried(id) - (crates[id] ?? 0);
     if (short > 0) missing[id] = short;
   }
-  const has = (count: (id: string) => number) =>
-    goodsText(Object.fromEntries(METALS.map((id) => [id, count(id)]))) ||
-    "no metal";
+  const has = (where: string, count: (id: string) => number) => {
+    const metal = Object.fromEntries(METALS.map((id) => [id, count(id)]));
+    return goodsText(metal) && `${where}: ${shortPrice(metal)}`;
+  };
   const metal = METALS.some((id) => carried(id) || crates[id])
-    ? `Carried: ${has(carried)}. In crates here: ${has((id) => crates[id] ?? 0)}.`
+    ? [has("In crates", (id) => crates[id] ?? 0), has("Carried", carried)]
+        .filter(Boolean)
+        .join(". ")
     : "No metal here. Place a crate in this hold, then load metal into it at the Freight exchange.";
   const text = [
     goodsText(due) && "Costs " + goodsText(due),
@@ -598,6 +601,7 @@ export function openBuildLineService(
         deckId: now.deckId,
         x: site.at[0],
         y: site.at[1],
+        room: now.room,
         level: levelNow(),
         closed: site.taken,
         add: only(
