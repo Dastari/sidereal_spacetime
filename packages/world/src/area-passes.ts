@@ -180,13 +180,15 @@ export function ownAreaPasses(ctx: View) {
   });
 }
 
-const motionRow = ({
-  ...{ shipId, systemId, cellX, cellY, x, y, vx, vy, heading, omega },
-  serverTick,
-}: ShipMotionRow) => ({
-  ...{ shipId, systemId, cellX, cellY, x, y, vx, vy, heading, omega },
-  serverTick,
-});
+/** The columns of `visible_ship_motion`. */
+const motionRow = (ship: ShipMotionRow) => {
+  const { shipId, systemId, cellX, cellY, serverTick } = ship,
+    { x, y, vx, vy, heading, omega } = ship;
+  return {
+    ...{ shipId, systemId, cellX, cellY, serverTick },
+    ...{ x, y, vx, vy, heading, omega },
+  };
+};
 const shipsIn = (db: Db, cell: AreaCell) =>
   db.shipArea.by_cell.filter([cell.systemId, cell.cellX, cell.cellY]);
 /** The passing on of a pass is not hindered: it opens what everybody there may see anyway. */
