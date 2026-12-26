@@ -294,12 +294,12 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
     ambience: {
       fog: {
         ...{ density: 1, color: [0.002, 0.002, 0.003] },
-        ...{ glow: [0.014, 0.014, 0.02], clearM: 32, reachM: 170 },
+        ...{ glow: [0.024, 0.024, 0.034], clearM: 36, reachM: 170 },
         ...{ lanes: 0.3, scaleM: 260, driftMs: 0.4, rocks: 0 },
         ...{ fleck: [0.05, 0.05, 0.06], weight: 1, healS: 30 },
       },
       light: {
-        ...{ key: 0.03, ambient: 0.16, ambientTint: [0.85, 0.88, 1] },
+        ...{ key: 0.05, ambient: 0.28, ambientTint: [0.85, 0.88, 1] },
         rockTint: [0.4, 0.4, 0.44],
       },
       dust: 0.1,

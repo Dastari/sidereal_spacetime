@@ -12,8 +12,10 @@ import {
   strikeRock,
   type Hazard,
 } from "@sidereal/sim/area-hazards";
-import { prefabComponentDefinition } from "@sidereal/content/ship-prefab-catalog";
-import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
+import {
+  prefabComponentDefinition,
+  prefabShipObjects,
+} from "@sidereal/sim/prefab-deck-objects";
 import { impactedMount, partPoint } from "@sidereal/sim/ship-defense";
 import { fieldRocksAlong } from "./asteroid-fields";
 import { damageComponent, wearComponent } from "./combat-damage";
@@ -137,12 +139,14 @@ function maybeStrike(
 function hitShip(
   ctx: Context,
   shipId: string,
-  local: readonly [number, number],
+  local: [number, number],
   damage: number,
   now: bigint,
 ) {
   const binding = shipPrefabBinding(ctx.db, shipId);
-  if (!binding || isShipLost(ctx, shipId)) return;
+  // At a berth the station keeps it safe.
+  if (!binding || isShipLost(ctx, shipId) || isShipClamped(ctx.db, shipId))
+    return;
   const { physical } = resolveShipStrike(
     ctx,
     shipId,
@@ -161,7 +165,8 @@ function hitShip(
     mount = binding.doc.mounts.find((m) => "mount:" + m.id === id),
     whole =
       mount &&
-      prefabComponentDefinition(mount.component, binding.catalog)?.integrity.hp;
+      prefabComponentDefinition(mount.component, binding.catalog.revision)
+        ?.integrity.hp;
   if (!id || !whole) return;
   const row = ctx.db.shipComponentDamage.id.find(`${shipId}|${id}`),
     maxHp = row?.maxHp ?? whole,

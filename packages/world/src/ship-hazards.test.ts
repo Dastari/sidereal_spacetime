@@ -41,13 +41,11 @@ vi.mock("@sidereal/sim/prefab-deck-objects", () => ({
   prefabShipObjects: () => [
     { id: "mount:gun", kind: "component", attach: "top" },
   ],
+  prefabComponentDefinition: () => ({ integrity: { hp: 200 } }),
 }));
 vi.mock("@sidereal/sim/ship-defense", () => ({
   partPoint: () => [3, 8],
   impactedMount: () => "mount:gun",
-}));
-vi.mock("@sidereal/content/ship-prefab-catalog", () => ({
-  prefabComponentDefinition: () => ({ integrity: { hp: 200 } }),
 }));
 vi.mock("./ship-logic", () => ({
   shipPrefabBinding: () => ({
