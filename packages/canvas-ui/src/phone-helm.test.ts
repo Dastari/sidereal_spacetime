@@ -1,0 +1,186 @@
+/** The whole flight screen on phones: nothing one can open there may lie on a thumb (#1754). */
+import { afterEach, expect, it, vi } from "vitest";
+import {
+  fixtureActions,
+  states,
+} from "../../../scripts/game-ui-review/fixtures";
+import { createGameUI, type GameUIActions } from "./index";
+import { helmBarRect } from "./action-bar";
+import { touchHudRects, touchRects } from "./input/touch-controls";
+import { kitFixture } from "./kit/test-fixture";
+import { overlaps, type Rect } from "./layout";
+import { CanvasUI } from "./toolkit";
+
+vi.mock("./scene-surface", () => ({ sceneSurface: () => undefined }));
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const { invalidate } = CanvasUI.prototype;
+type Listener = (e: object) => void;
+/** The game at the helm on a touch screen of this size. */
+function helm(
+  w: number,
+  h: number,
+  name: string,
+  change: Partial<GameUIActions> = {},
+) {
+  vi.stubGlobal("innerWidth", w);
+  vi.stubGlobal("innerHeight", h);
+  vi.stubGlobal(
+    "Image",
+    class {
+      addEventListener() {}
+    },
+  );
+  const f = kitFixture(w, h),
+    on = new Map<string, Listener[]>(),
+    listen = (name: string, run: Listener) =>
+      on.set(name, [...(on.get(name) ?? []), run]);
+  let ui!: CanvasUI;
+  vi.spyOn(CanvasUI.prototype, "invalidate").mockImplementation(function (
+    this: CanvasUI,
+  ) {
+    if (this !== f.ui) ui = this;
+    invalidate.call(this);
+  });
+  const { canvas } = f.ui;
+  vi.spyOn(window, "addEventListener").mockImplementation(listen as never);
+  canvas.addEventListener = listen as never;
+  let state = states[name]!;
+  const actions = {
+      ...fixtureActions(
+        () => state,
+        (patch) => (state = { ...state, ...patch }),
+        () => {},
+      ),
+      ...change,
+    },
+    game = createGameUI(canvas, undefined as never, state, actions, []);
+  const settle = () => {
+    for (let i = 0; i < 3; i++) {
+      f.advance(60);
+      game.update({ ...state }, actions);
+      game.invalidate();
+      ui.paint();
+    }
+  };
+  const tap = (x: number, y: number) => {
+    for (const type of ["pointerdown", "pointerup"]) {
+      let stopped = false;
+      for (const run of on.get(type) ?? [])
+        if (!stopped)
+          run({
+            ...{ clientX: x, clientY: y, button: 0, pointerId: 1 },
+            ...{ pointerType: "touch", target: canvas },
+            preventDefault() {},
+            stopPropagation() {},
+            stopImmediatePropagation: () => (stopped = true),
+          });
+    }
+    settle();
+  };
+  settle();
+  // The first touch brings up the thumbs.
+  tap(w / 2, h - 2);
+  const hit = (id: string) => ui.hits.find((q) => q.id === id)?.rect,
+    now = {
+      ...{ situation: "helm" as const, aiming: false },
+      hidden: new Set(["lock", "climb"] as const),
+    },
+    settings = { leftHanded: false, touchSize: 1 },
+    top = ui.panels[0]!.y + ui.panels[0]!.h,
+    bar = helmBarRect(w, h),
+    { area } = touchHudRects(bar, top, w, now, settings),
+    [stick, fire] = touchRects(area, now, settings) as [Rect, Rect];
+  return {
+    ...{ ui, hit, stick, fire },
+    press(id: string) {
+      const { x, y, w, h } = hit(id)!;
+      tap(x + w / 2, y + h / 2);
+    },
+    /** What lies on the stick or on the fire button. */
+    onThumbs: () =>
+      [...ui.panels, ...ui.hits.map((q) => q.rect)].filter(
+        (r) =>
+          // On the smallest phone across the bar itself reaches the fire button.
+          r.y < bar.y && (overlaps(r, stick) || overlaps(r, fire)),
+      ),
+  };
+}
+const gate = { ...states.helm, x: 0, y: 0 };
+const berth = (which: "assigned" | "gate"): Partial<GameUIActions> => {
+  const { docking } = fixtureActions(
+      () => gate,
+      () => {},
+      () => {},
+    ),
+    base = {
+      ...{ station: "Keystone", rangeM: 900, free: [], queue: 0 },
+      ...{ pending: false, control: true },
+    };
+  return {
+    docking: {
+      ...docking!,
+      read: () =>
+        which === "assigned"
+          ? {
+              ...{ ...base, phase: "assigned", berthId: "P1" },
+              approach: {
+                ...{ text: "Slow down", distanceM: 230 },
+                ...{ speedMs: 22, offsetM: 4 },
+              },
+            }
+          : {
+              ...{ ...base, phase: "", berthId: "" },
+              gate: {
+                ...{ title: "Ready", tone: "ready", text: "Charge it." },
+                command: { id: "open", text: "Charge" },
+              },
+            },
+    },
+  };
+};
+
+it.each([
+  [390, 844],
+  [320, 568],
+  [844, 390],
+  [667, 375],
+  [568, 320],
+  [932, 430],
+  [1024, 768],
+])("leaves the stick and the fire button free at %i x %i", (w, h) => {
+  const free = (what: string, game: ReturnType<typeof helm>) =>
+    expect(game.onThumbs(), what).toEqual([]);
+
+  const target = helm(w, h, "gate");
+  free("a gate", target);
+  // Both buttons of the gate are there to press, whole.
+  for (const id of ["object-action-gate-open", "object-action-fly"])
+    expect(target.hit(id)!.h, id).toBeGreaterThanOrEqual(40);
+  free("a station", helm(w, h, "station"));
+
+  const comms = helm(w, h, "helm");
+  comms.press("ship-comms");
+  expect(comms.hit("comms-surface")).toBeDefined();
+  free("comms", comms);
+
+  const places = helm(w, h, "missiles");
+  places.press("ship-navigation");
+  // The smallest phone has no room for it.
+  if (h > 320) expect(places.hit("look-destination")).toBeDefined();
+  free("destinations", places);
+
+  free("damage", helm(w, h, "trouble"));
+  free("a shared system", helm(w, h, "offer-helm"));
+  for (const [which, id] of [
+    ["assigned", "dock-self"],
+    ["gate", "gate-open"],
+  ] as const) {
+    const panel = helm(w, h, "helm", berth(which));
+    expect(panel.hit(id), which).toBeDefined();
+    free(which, panel);
+  }
+});

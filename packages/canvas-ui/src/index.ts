@@ -31,6 +31,7 @@ import type { ActionId } from "./input/actions";
 import {
   createTouchControls,
   touchHudRects,
+  touchWindowRoom,
   touchRects,
   type TouchSituation,
 } from "./input/touch-controls";
@@ -130,6 +131,7 @@ import {
 } from "./hatch-guidance";
 import {
   createDockingPanel,
+  DOCKING_STRIP_H,
   dockingRevision,
   type DockingPanelActions,
   type DockingPanelState,
@@ -194,7 +196,11 @@ export type {
   ObjectDetailsActions,
   ObjectPlacementState,
 } from "./object-details";
-import { destinationPagination } from "./destinations";
+import {
+  DESTINATION_STRIP_H,
+  destinationPagination,
+  drawDestinationStrip,
+} from "./destinations";
 import {
   createInventoryUI,
   type InventoryState,
@@ -323,7 +329,7 @@ import {
 } from "./ship-hud";
 import { createDiagnosticsUI } from "./diagnostics";
 import type { RenderDiagnostics } from "@sidereal/render/diagnostics";
-import { contains, destinationBearing, type Rect } from "./layout";
+import { contains, destinationBearing, overlaps, type Rect } from "./layout";
 
 /** How long the note about the guns of the ship stands. */
 const GUNS_NOTE_S = 4;
@@ -2459,17 +2465,52 @@ export function createGameUI(
     const { interaction, weapon, airlock } =
       thumbs ?? contextHudRects(w, h, showCombat, shipContext);
     const bar = helm?.weapons ?? actionBarRect(w, h);
+    const rims = thumbs
+      ? touchRects(thumbs.area, thumbs.now, controls.bindings.settings)
+      : [];
+    // A phone held across: every panel goes between the thumbs, and the exit under the buttons
+    // at the top, where that is free.
+    const low = thumbs?.low && helm ? thumbs.between : undefined;
+    const corner = {
+      ...{ x: menuButton.x + menuButton.w - 66, y: underButtons + 6 },
+      ...{ w: 66, h: 50 },
+    };
+    if (low && !rims.some((r) => overlaps(r, corner))) {
+      airlock.y = interaction.y;
+      Object.assign(interaction, { x: corner.x, y: corner.y, w: corner.w });
+    }
+    /** Where a window may stand while the thumbs steer. */
+    const room =
+      thumbs &&
+      touchWindowRoom(
+        { w, h },
+        topHud.bottom,
+        rims,
+        interaction,
+        topHud.buttons[0]!.x,
+      );
     let payload: Rect | undefined;
-    if (thumbs && helm && state.shipHud?.fire?.missile) {
+    // The list of destinations takes the place of the warheads where both do not fit.
+    const listOnly = navVisible && h < 680 && w < 1320;
+    if (thumbs && helm && state.shipHud?.fire?.missile && !listOnly) {
       // Between the thumbs, or under the buttons at the top.
-      const { x, y, w } = weapon;
-      payload = { x, y, w, h: payloadHeight(w) };
-      drawPayload(ui, payload, state.shipHud.fire.missile, actions, overlay);
-    } else if (
-      helm &&
-      state.shipHud?.fire?.missile &&
-      !(navVisible && h < 680 && w < 1320)
-    ) {
+      const { y, w } = weapon,
+        h = payloadHeight(w),
+        trouble =
+          state.shipTrouble?.work || state.shipTrouble?.items.length ? 1 : 0;
+      payload = low
+        ? {
+            // Damage to the ship has the left side.
+            x: low.x + ((low.w - w) / 2) * (1 + trouble),
+            ...{ y: status.y - 5 - h, w, h },
+          }
+        : { ...weapon, y, h };
+      // On a small phone damage has all of the room.
+      if (trouble && (low ? low.w < w + 258 : rims[0]!.y - y - h < 150))
+        payload = undefined;
+      else
+        drawPayload(ui, payload, state.shipHud.fire.missile, actions, overlay);
+    } else if (helm && state.shipHud?.fire?.missile && !thumbs && !listOnly) {
       const right = bar.x + bar.w;
       const beside = Math.max(bar.x, status.x + status.w + 12);
       const stack = right - beside < 204;
@@ -3009,13 +3050,38 @@ export function createGameUI(
     }
     // The left side below the top row: first the damage, then the berth.
     // On a small screen it begins under the notice of a ship without air.
-    let leftTop =
+    // Between two thumbs it begins under the warheads or an open window.
+    const covered = !!low && (comms.isOpen() || !!objectDetails?.isOpen()),
+      upright =
+        thumbs && payload && payload.y < topHud.bottom + 10
+          ? payload.y + payload.h + 8
+          : 0;
+    let leftTop = Math.max(
         rescueLeft < SHIP_TROUBLE_W + 20 ? rescueEnd : topHud.bottom + 10,
+        covered ? room!.y + room!.h + 6 : upright,
+      ),
       troublePanel: Rect | undefined;
+    /** What is left there for a panel this wide: down to the status, or to a thumb. */
+    const leftArea = (wide: number, beside?: Rect): Rect => {
+      const x = low?.x ?? 12;
+      return {
+        ...{ x, y: leftTop },
+        w: low ? (beside ? beside.x - 8 - x : low.w) : w - 24,
+        h:
+          Math.min(
+            status.y,
+            ...(low ? [] : rims)
+              .filter((r) => r.x < x + wide + 8)
+              .map((r) => r.y),
+          ) -
+          leftTop -
+          8,
+      };
+    };
     if (showStatus && state.connected && state.vitals?.state !== "dead") {
       const trouble = drawShipTrouble(
         ui,
-        { x: 12, y: leftTop, w: w - 24, h: status.y - leftTop - 8 },
+        leftArea(SHIP_TROUBLE_W, payload),
         state.shipTrouble,
         {
           patch: actions.patchShip && ((id) => currentActions.patchShip?.(id)),
@@ -3032,33 +3098,33 @@ export function createGameUI(
       troublePanel = trouble;
     }
     let berthPanel: Rect | undefined;
+    const berthArea = leftArea(292);
     if (
       berth &&
       "phase" in berth &&
       actions.docking &&
-      leftTop + 170 < status.y
+      berthArea.h >= (thumbs ? DOCKING_STRIP_H : 163)
     )
       berthPanel = docking.draw(
         ui,
-        {
-          x: 12,
-          y: leftTop,
-          w: w - 24,
-          h: status.y - leftTop - 8,
-        },
+        low ? { ...berthArea, h: DOCKING_STRIP_H } : berthArea,
         berth,
         actions.docking,
         change,
       );
     const hint = berthPanel || comms.isOpen() ? undefined : targetHint();
+    const left = low?.x ?? 12;
     if (hint && leftTop + 44 < status.y) {
       const window = state.objectDetails && objectDetails?.bounds(),
         x =
-          window && window.x < 200 && window.y < leftTop + 44
+          !low && window && window.x < 200 && window.y < leftTop + 44
             ? window.x + window.w + 10
-            : 12;
+            : left;
       // Beside the window it would lie on the notice in the middle.
-      if (x === 12 || !contextPlate || contextPlate.y > leftTop + 44)
+      if (
+        w - x > 120 &&
+        (x === left || !contextPlate || contextPlate.y > leftTop + 44)
+      )
         berthPanel = drawTargetHint(
           ui,
           { x, y: leftTop, w: w - x - 12 },
@@ -3068,9 +3134,10 @@ export function createGameUI(
     }
     // Use the open space to the right of the instruments in landscape.
     // In portrait reserve the actual bounds of prompts and status below.
-    const navX = w >= status.x + status.w + 292 ? w - 280 : 18;
-    const navWidth = w - navX - 18;
-    const clearance = (r: Rect) => (r.x + r.w + 8 > navX ? r.y - 8 : h);
+    const navX = low?.x ?? (w >= status.x + status.w + 292 ? w - 280 : 18);
+    const navWidth = low?.w ?? w - navX - 18;
+    const clearance = (r: Rect) =>
+      r.x + r.w + 8 > navX && r.x < navX + navWidth ? r.y - 8 : h;
     const navBottom = Math.min(
       h,
       clearance(bar),
@@ -3078,6 +3145,7 @@ export function createGameUI(
       showStatus ? clearance(status) : h,
       lock ? clearance(airlock) : docked ? clearance(docked) : h,
       showCombat ? clearance(weapon) : h,
+      ...rims.map(clearance),
     );
     let destinationPanel: Rect | undefined, offerPanel: Rect | undefined;
     const offer =
@@ -3100,13 +3168,18 @@ export function createGameUI(
     const offerHeight = offer
       ? sharedEntryHeight(ui, navWidth, offer, brief) + 10
       : 0;
-    let navigationTop = Math.max(
-      offer ? navLimit : topHud.bottom + 14,
-      Math.min(
-        narrow ? 106 : 140,
-        navBottom - (offer ? offerHeight + destinationRoom - 10 : 245),
-      ),
-    );
+    let navigationTop = low
+      ? berthPanel
+        ? berthPanel.y + berthPanel.h + 6
+        : leftTop
+      : Math.max(
+          upright,
+          offer ? navLimit : topHud.bottom + 14,
+          Math.min(
+            narrow ? 106 : 140,
+            navBottom - (offer ? offerHeight + destinationRoom - 10 : 245),
+          ),
+        );
     if (offer) {
       offerPanel = {
         x: navX,
@@ -3128,8 +3201,9 @@ export function createGameUI(
       state.connected &&
       navVisible &&
       places.length &&
-      (offer ? navBottom : h) - navigationTop >= 153 &&
-      h > 360
+      (low
+        ? navBottom - navigationTop >= DESTINATION_STRIP_H
+        : (offer ? navBottom : h) - navigationTop >= 153 && h > 360)
     ) {
       const destination =
         places.find((d) => d.id === selectedDestination) ?? places[0];
@@ -3142,96 +3216,41 @@ export function createGameUI(
         [x, y, heading, destination.x, destination.y].every(Number.isFinite)
           ? destinationBearing(x, y, heading, destination.x, destination.y)
           : undefined;
-      const pagination = destinationPagination(
-        places.length,
-        Math.max(navBottom, navigationTop + 153),
-        navigationTop,
-        destinationPage,
-      );
-      const { rows: destinationRows, pages: destinationPages } = pagination;
-      destinationPage = pagination.page;
-      const r = {
-        x: navX,
-        y: pagination.top,
-        w: navWidth,
-        h: navExpanded ? pagination.panelHeight : 153,
-      };
-      drawPlate(ui, r);
-      destinationPanel = r;
-      drawButton(
-        ui,
-        "destinations",
-        nameText(destination.name),
-        { x: r.x + 10, y: r.y + 9, w: r.w - 20, h: 32 },
-        () => {
-          navExpanded = !navExpanded;
-          change();
-        },
-        {
-          icon: "waypoint",
-          trailingIcon: navExpanded ? "chevron-up" : "chevron-down",
-          selected: navExpanded,
-          a11y: { expanded: navExpanded },
-        },
-      );
-      if (!navExpanded || !pagination.compact) {
-        if (route) {
-          const { distance, bearing, turn } = route;
-          drawBearing(ui, { x: r.x + 9, y: r.y + 44, w: 60, h: 60 }, turn);
-          const range =
-            distance >= 1000
-              ? num(distance / 1000, 2) + " km"
-              : num(distance, 0) + " m";
-          drawText(
-            ui,
-            range + "   /   " + num(Math.round(bearing) % 360, 0) + "°",
-            r.x + 76,
-            r.y + 50,
-            { size: 18, width: r.w - 88 },
-          );
-          drawText(
-            ui,
-            state.seated
-              ? Math.abs(turn) < 3
-                ? `Aligned · ${controls.word("forward")} thrust`
-                : (turn > 0
-                    ? `${controls.word("left")}  left `
-                    : `${controls.word("right")}  right `) +
-                  num(Math.abs(turn), 0) +
-                  "°"
-              : "Known destination",
-            r.x + 76,
-            r.y + 78,
-            { size: 15, color: palette.muted, width: r.w - 88 },
-          );
-        } else {
-          drawText(ui, "Ship position unavailable", r.x + 14, r.y + 66, {
-            size: 15,
-            color: palette.muted,
-            width: r.w - 28,
-          });
+      const way =
+        route &&
+        (route.distance >= 1000
+          ? num(route.distance / 1000, 2) + " km"
+          : num(route.distance, 0) + " m") +
+          "   /   " +
+          num(Math.round(route.bearing) % 360, 0) +
+          "°";
+      const pick = (d: (typeof places)[number]) => {
+        chosenDestination = selectedDestination = d.id;
+        if (inspectingDestination) {
+          // The view goes to a body; a station is only a mark out there.
+          inspectingDestination = !d.place;
+          actions.focusDestination(d.place ? undefined : d.id);
         }
-        const button = { x: r.x + 12, y: r.y + 111, w: r.w - 24, h: 29 };
-        if (destination.place)
-          drawButton(
-            ui,
-            "course-destination",
-            "Set course",
-            button,
-            () => actions.courseTo?.(destination.id),
-            {
-              icon: "autopilot",
-              size: "sm",
-              disabled: !!state.tactical?.onStation,
-            },
-          );
-        else
-          drawButton(
-            ui,
-            "look-destination",
-            inspectingDestination ? "Return to ship" : "Observe destination",
-            button,
-            () => {
+        navExpanded = false;
+        change();
+      };
+      const go = destination.place
+        ? {
+            id: "course-destination",
+            label: "Set course",
+            icon: "autopilot" as const,
+            disabled: !!state.tactical?.onStation,
+            run: () => actions.courseTo?.(destination.id),
+          }
+        : {
+            id: "look-destination",
+            label: inspectingDestination
+              ? "Return to ship"
+              : low
+                ? "Observe"
+                : "Observe destination",
+            icon: inspectingDestination ? ("ship" as const) : ("eye" as const),
+            run() {
               inspectingDestination = !inspectingDestination;
               const currentDestination =
                 state.destinations.find((d) => d.id === selectedDestination) ??
@@ -3241,64 +3260,143 @@ export function createGameUI(
               );
               change();
             },
-            { icon: inspectingDestination ? "ship" : "eye", size: "sm" },
-          );
-      }
-      if (navExpanded) {
-        places
-          .slice(
-            destinationPage * destinationRows,
-            (destinationPage + 1) * destinationRows,
-          )
-          .forEach((d, i) =>
-            drawButton(
-              ui,
-              "destination-" + d.id,
-              nameText(d.name),
-              {
-                x: r.x + 12,
-                y: r.y + pagination.listTop + i * 34,
-                w: r.w - 24,
-                h: 29,
-              },
-              () => {
-                chosenDestination = selectedDestination = d.id;
-                if (inspectingDestination) {
-                  // The view goes to a body; a station is only a mark out there.
-                  inspectingDestination = !d.place;
-                  actions.focusDestination(d.place ? undefined : d.id);
-                }
-                navExpanded = false;
-                change();
-              },
-              {
-                icon:
-                  d.kind === "station"
-                    ? "station"
-                    : d.kind === "gate"
-                      ? "jump-gate"
-                      : "planet",
-                // Here a ship can dock.
-                trailingIcon: d.kind === "station" ? "star" : undefined,
-                align: "start",
-                selected: destination.id === d.id,
-              },
+          };
+      if (low) {
+        destinationPanel = {
+          ...{ x: navX, y: navigationTop },
+          ...{ w: navWidth, h: DESTINATION_STRIP_H },
+        };
+        drawDestinationStrip(
+          ui,
+          destinationPanel,
+          {
+            name: nameText(destination.name),
+            way: way ?? "Ship position unavailable",
+            turn: route?.turn,
+          },
+          (by) =>
+            pick(
+              places.at((places.indexOf(destination) + by) % places.length)!,
             ),
-          );
-        const pageY = r.y + pagination.listTop + 4 + destinationRows * 34;
-        drawStepper(
+          go,
+        );
+      } else {
+        const pagination = destinationPagination(
+          places.length,
+          Math.max(navBottom, navigationTop + 153),
+          navigationTop,
+          destinationPage,
+        );
+        const { rows: destinationRows, pages: destinationPages } = pagination;
+        destinationPage = pagination.page;
+        const r = {
+          x: navX,
+          y: pagination.top,
+          w: navWidth,
+          h: navExpanded ? pagination.panelHeight : 153,
+        };
+        drawPlate(ui, r);
+        destinationPanel = r;
+        drawButton(
           ui,
           "destinations",
-          { x: r.x + 12, y: pageY, w: r.w - 24, h: 28 },
-          destinationPage + 1,
-          1,
-          destinationPages,
-          (value) => {
-            destinationPage = value - 1;
+          nameText(destination.name),
+          { x: r.x + 10, y: r.y + 9, w: r.w - 20, h: 32 },
+          () => {
+            navExpanded = !navExpanded;
             change();
           },
-          { label: "page", pages: true },
+          {
+            icon: "waypoint",
+            trailingIcon: navExpanded ? "chevron-up" : "chevron-down",
+            selected: navExpanded,
+            a11y: { expanded: navExpanded },
+          },
         );
+        if (!navExpanded || !pagination.compact) {
+          if (route) {
+            const { turn } = route;
+            drawBearing(ui, { x: r.x + 9, y: r.y + 44, w: 60, h: 60 }, turn);
+            drawText(ui, way!, r.x + 76, r.y + 50, {
+              size: 18,
+              width: r.w - 88,
+            });
+            drawText(
+              ui,
+              state.seated
+                ? Math.abs(turn) < 3
+                  ? `Aligned · ${controls.word("forward")} thrust`
+                  : (turn > 0
+                      ? `${controls.word("left")}  left `
+                      : `${controls.word("right")}  right `) +
+                    num(Math.abs(turn), 0) +
+                    "°"
+                : "Known destination",
+              r.x + 76,
+              r.y + 78,
+              { size: 15, color: palette.muted, width: r.w - 88 },
+            );
+          } else {
+            drawText(ui, "Ship position unavailable", r.x + 14, r.y + 66, {
+              size: 15,
+              color: palette.muted,
+              width: r.w - 28,
+            });
+          }
+          const button = { x: r.x + 12, y: r.y + 111, w: r.w - 24, h: 29 };
+          drawButton(ui, go.id, go.label, button, go.run, {
+            icon: go.icon,
+            size: "sm",
+            disabled: go.disabled,
+          });
+        }
+        if (navExpanded) {
+          places
+            .slice(
+              destinationPage * destinationRows,
+              (destinationPage + 1) * destinationRows,
+            )
+            .forEach((d, i) =>
+              drawButton(
+                ui,
+                "destination-" + d.id,
+                nameText(d.name),
+                {
+                  x: r.x + 12,
+                  y: r.y + pagination.listTop + i * 34,
+                  w: r.w - 24,
+                  h: 29,
+                },
+                () => pick(d),
+                {
+                  icon:
+                    d.kind === "station"
+                      ? "station"
+                      : d.kind === "gate"
+                        ? "jump-gate"
+                        : "planet",
+                  // Here a ship can dock.
+                  trailingIcon: d.kind === "station" ? "star" : undefined,
+                  align: "start",
+                  selected: destination.id === d.id,
+                },
+              ),
+            );
+          const pageY = r.y + pagination.listTop + 4 + destinationRows * 34;
+          drawStepper(
+            ui,
+            "destinations",
+            { x: r.x + 12, y: pageY, w: r.w - 24, h: 28 },
+            destinationPage + 1,
+            1,
+            destinationPages,
+            (value) => {
+              destinationPage = value - 1;
+              change();
+            },
+            { label: "page", pages: true },
+          );
+        }
       }
     }
     if (state.error && (!inventory?.isOpen() || state.status !== "ready")) {
@@ -3313,8 +3411,9 @@ export function createGameUI(
       };
       const width = Math.min(500, w - 36);
       // A short screen has room only under the buttons.
-      const box =
-        h < 500
+      const box = low
+        ? { x: low.x, y: topHud.bottom + 8, w: Math.min(500, low.w), h: 0 }
+        : h < 500
           ? {
               x: noticeX,
               y: (wide ? underButtons : topHud.bottom) + 8,
@@ -3335,7 +3434,7 @@ export function createGameUI(
                   )
                   .map((hit) => hit.rect),
                 ...[berthPanel, destinationPanel, offerPanel, questPanel],
-                ...[stepRect, contextPlate, troublePanel],
+                ...[stepRect, contextPlate, troublePanel, ...rims],
                 {
                   ...{ x: w / 2 - 215, y: topHud.bottom },
                   ...{ w: 430, h: messageTop - topHud.bottom - 8 },
@@ -3487,9 +3586,7 @@ export function createGameUI(
           ...(offerPanel ? [offerPanel] : []),
           ...(berthPanel ? [berthPanel] : []),
           ...(questPanel ? [questPanel] : []),
-          ...(thumbs
-            ? touchRects(thumbs.area, thumbs.now, controls.bindings.settings)
-            : []),
+          ...rims,
         ]
       : [];
     if (menu) {
@@ -3626,10 +3723,14 @@ export function createGameUI(
         state.pending,
         tip && tip.id === shown.placementId ? tip.rows : [],
         thumbs ? undefined : readings?.y,
+        room,
       );
     }
-    if (canCall()) comms.draw();
+    if (canCall()) comms.draw(room);
     else if (comms.isOpen()) comms.close();
+    // The panels between the thumbs make way for it, or come back.
+    if (low && covered !== (comms.isOpen() || !!objectDetails?.isOpen()))
+      ui.invalidate();
     sceneOverlay.draw(ui);
     talkWindow.draw(ui);
     diagnostics.draw();
