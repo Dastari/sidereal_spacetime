@@ -37808,6 +37808,21 @@
           "bytes": 5588
         }
       ]
+    },
+    {
+      "path": "assets/ci/grade-icons-r001-lfs.tar.xz",
+      "bytes": 10336,
+      "sha256": "97d4b0b471ee43ec6d0b4958dad2ab2ac9a9f255b7ae783705d7f2da5b54a0e1",
+      "objects": [
+        {
+          "sha256": "9437624ac272dd77d6d243cebdce958313659c6d7aa06a6fac8d956f38c11102",
+          "bytes": 4042
+        },
+        {
+          "sha256": "ed3fbed93ccc9ba7394a2e520fb7f68d329213c001fa3479dfd7b85afa4984d4",
+          "bytes": 6090
+        }
+      ]
     }
   ]
 }

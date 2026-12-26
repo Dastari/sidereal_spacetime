@@ -276,22 +276,8 @@ const handModels = () =>
       ),
     ),
   );
-// Reassign existing faces to their near colour where T1 lost the muzzle or stock accent.
-const fittedColours = new Map(
-  ["rifle", "pistol", "shotgun"].map((id) => [
-    "items/" + id + ".lod1.glb",
-    handFile(id, 1, true),
-  ]),
-);
-// The original heavy retains its geometry. Only the spinning tubes take barrel heat.
-for (const far of [false, true])
-  fittedColours.set(
-    "items/heavy_gun" + (far ? ".lod1" : "") + ".glb",
-    handFile("heavy_gun", 1, far),
-  );
 /** Encode filename fragments (#/@) as path data, never browser URL fragments. */
 export const crewStudyUrl = (file: string) => {
-  if (OPEN_TECHNOLOGY > 1) file = fittedColours.get(file) ?? file;
   const pack = arsenalPackUrl(file);
   if (pack) return pack;
   const revision = Object.hasOwn(CREW_ANIMS.packs, file)
@@ -338,7 +324,6 @@ export const crewModelUrls = () => [
     ),
     ...[...GUN_FILES.keys()].map(crewStudyUrl),
     ...handModels(),
-    ...[...fittedColours.values()].map(crewStudyUrl),
     GUN_LAMP_URL,
   ]),
 ];
