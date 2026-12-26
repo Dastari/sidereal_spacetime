@@ -399,16 +399,16 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
       const oxygen = active && !!s.lowOxygen;
       const coupled = active && !!s.hullContact;
       const empty = fraction <= 0.005;
-      if (air < 0 || sealed !== closed || empty !== vacuum) {
-        fade(roomSpeech.gain, !sealed && !empty, now);
-        fade(receiver.gain, sealed, now);
-      }
       if (
         air !== fraction ||
         closed !== sealed ||
         low !== oxygen ||
         touch !== coupled
       ) {
+        if (air < 0 || sealed !== closed || empty !== vacuum) {
+          fade(roomSpeech.gain, !sealed && !empty, now);
+          fade(receiver.gain, sealed, now);
+        }
         air = fraction;
         closed = sealed;
         low = oxygen;

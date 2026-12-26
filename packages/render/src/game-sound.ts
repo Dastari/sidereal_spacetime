@@ -50,12 +50,12 @@ export const hasCue = (name: string): name is SoundCue =>
 export type SoundFrom = {
   /** Shut doors and walls on the way, see `muffled`. */
   muffle?: number;
-  /** Path length for a nearby recorded speaker, after visibility checks. */
-  speechMetres?: number;
   /** A local warning may still be active when its first download finishes. */
   stillActive?: () => boolean;
   /** Who makes it: the steps of others must not swallow your own. */
   who?: string;
+  /** Path length for a nearby recorded speaker, after visibility checks. */
+  speechMetres?: number;
   /** Seconds left to the jump wave on its first visible frame. */
   waveRemaining?: number;
   /** The jump whose strike this is: it is struck once, and moved while it still waits. */
