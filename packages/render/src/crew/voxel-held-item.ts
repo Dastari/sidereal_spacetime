@@ -691,6 +691,10 @@ export function createVoxelHeldItem(
       const { visual } = held;
       return inPlace(held, () => visual.getMuzzleWorld());
     },
+    /** The glass of its lamp and where that shines, while the gun is in the hand. */
+    lamp() {
+      return held?.phase === "held" ? held.visual.getLampWorld() : undefined;
+    },
     /** Play the held item's part clip for an accepted action (slide, pump, barrel spin, cell). */
     playItem(action: "fire" | "reload" | "use") {
       if (action === "fire" && held && travel.active) {

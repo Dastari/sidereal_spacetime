@@ -26,6 +26,7 @@ import {
   shopOffers,
   wantedOffers,
   STATION_SHOPS,
+  stationShop,
   type StationShop,
   wareKey,
 } from "@sidereal/content/station-shops";
@@ -121,14 +122,17 @@ export function servedAt(
   actor: Customer,
   shopId: string,
   definitionId?: string,
+  /** Another place of this shop where the customer may stand. */
+  elsewhere?: (place: ShopPlace) => boolean,
 ) {
   const place = shopPlace(ctx, actor);
   if (!place) fail("There is no shop here");
-  const shop = reachableShops(
-    place,
-    definitionId,
-    reachNow(ctx, actor.id, "screen", Infinity) ?? -1,
-  ).find((s) => s.id === shopId);
+  const mostM = reachNow(ctx, actor.id, "screen", Infinity) ?? -1,
+    shop =
+      reachableShops(place, definitionId, mostM).find((s) => s.id === shopId) ??
+      (mostM === Infinity && elsewhere?.(place)
+        ? stationShop(shopId, place.plan.id)
+        : undefined);
   if (!shop) fail("Go to the counter first");
   requireNoCase(ctx.db, actor.id, place.stationId);
   return { place, shop };

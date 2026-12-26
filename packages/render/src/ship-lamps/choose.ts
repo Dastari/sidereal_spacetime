@@ -6,6 +6,9 @@ import type { Lamp, LampBlocker, Point3 } from "./types";
 export const MOST_LAMPS = 8,
   MOST_BOXES = 8,
   MOST_BALLS = 12;
+/** Lamps that know the walls round them, which are the first of all, and in how many directions. */
+export const MOST_WALLED = 4,
+  WALL_RAYS = 32;
 /** A lamp that is lit stays so until another is this much better: two equal ones never take turns. */
 const STAYS = 1.25;
 
@@ -36,7 +39,15 @@ export function chooseLamps(
         (lamp.own ? 1e6 : 1),
     }));
   ranked.sort((a, b) => b.worth - a.worth || (a.lamp.id < b.lamp.id ? -1 : 1));
-  return ranked.slice(0, most).map(({ lamp }) => lamp);
+  // A lamp indoors for which there is no room would shine through walls: rather none.
+  const walled = ranked.filter(({ lamp }) => lamp.walls).slice(0, MOST_WALLED),
+    kept = ranked
+      .filter((entry) => !entry.lamp.walls || walled.includes(entry))
+      .slice(0, most);
+  return [
+    ...kept.filter(({ lamp }) => lamp.walls),
+    ...kept.filter(({ lamp }) => !lamp.walls),
+  ].map(({ lamp }) => lamp);
 }
 
 /** Only what a lamp can reach, the nearest first. */

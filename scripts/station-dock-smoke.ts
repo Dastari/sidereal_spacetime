@@ -170,7 +170,18 @@ export async function goAboard(
   p: StationPlayer,
   shipId: string,
   lock: StationPoint,
+  /** The foot of the stairs, reached first: from half a metre beside it a shoulder catches the rail. */
+  foot?: StationPoint,
 ) {
+  if (foot)
+    for (const inTime = gameTime(p, 30); inTime();) {
+      const [x, y] = p.at(),
+        d = Math.hypot(foot[0] - x, foot[1] - y);
+      if (d < 0.2) break;
+      const scale = Math.min(1, d / 1.2) / d;
+      await p.push((foot[0] - x) * scale, (foot[1] - y) * scale);
+      await sleep(60);
+    }
   const { toX, toY, toHeading } = p.c.db.ownStationBerth.shipId.find(shipId)!;
   const c = Math.cos(toHeading),
     s = Math.sin(toHeading),

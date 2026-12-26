@@ -149,6 +149,14 @@ export type DeveloperChange =
       readonly quantity: number;
     }
   | {
+      /** Whether a station sends patrol ships against pirates, and how many are ready. */
+      readonly do: "patrol";
+      /** The station. */
+      readonly id: string;
+      readonly on: boolean;
+      readonly ships: number;
+    }
+  | {
       /** Prices, shelves and supply of goods (`economy-edit.ts`), all at once. */
       readonly do: "economy";
       readonly edits: readonly EconomyEdit[];
@@ -163,7 +171,16 @@ export interface DeveloperShops {
     readonly planId: string;
     readonly planRevision: number;
     readonly shops: readonly DeveloperShop[];
+    readonly patrol: DeveloperPatrol;
   }[];
+}
+/** The ships of a station that come when pirates threaten somebody near it. */
+export interface DeveloperPatrol {
+  readonly on: boolean;
+  readonly ships: number;
+  readonly most: number;
+  /** `PatrolStage` of each one that is out. */
+  readonly flying: readonly string[];
 }
 export interface DeveloperShop {
   readonly id: string;
@@ -393,6 +410,16 @@ const READ: Readonly<Record<string, (v: Fields) => DeveloperChange>> = {
       ...{ id: id(v.id), shopId: id(v.shopId) },
       ...{ definitionId: id(v.definitionId), quality: id(v.quality) },
       quantity,
+    };
+  },
+  patrol: (v) => {
+    const ships = number(v.ships, 100);
+    if (!Number.isInteger(ships) || ships < 0) refuse("Invalid amount");
+    return {
+      do: "patrol",
+      id: id(v.id),
+      on: typeof v.on === "boolean" ? v.on : refuse("Invalid patrol"),
+      ships,
     };
   },
   economy: (v) => {
