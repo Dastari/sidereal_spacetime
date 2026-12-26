@@ -1026,7 +1026,7 @@ it("warms before the ring, sounds once per private visit and never replays an ex
   sound.dispose();
 });
 
-it("separates boots, remote steps, station calls and UI while sharing the room send", () => {
+it("crossfades a playing announcement between the room and the dry receiver", () => {
   const { sound, voices, buses } = graph();
   sound.play("step");
   sound.play("step", 1, 0, 0, 1, { who: "other" });
@@ -1038,7 +1038,62 @@ it("separates boots, remote steps, station calls and UI while sharing the room s
   expect(new Set([boots, remote, comms, ui]).size).toBe(4);
   expect(ui).toBe(buses.ui);
   expect(boots.outputs[1]).toBe(remote.outputs[1]);
-  expect(comms.outputs[1]).toBe(remote.outputs[1]);
+  const [room, receiver] = comms.outputs;
+  expect(room.outputs[0]).toBe(remote);
+  const high = receiver.outputs[0],
+    speaker = high.outputs[0].outputs[0];
+  expect(high.frequency.value).toBe(230);
+  expect(speaker.frequency.value).toBe(3700);
+  expect(speaker.outputs).toEqual([buses.effects]);
+  sound.update(helm);
+  expect(room.gain.value).toBe(1);
+  expect(receiver.gain.value).toBe(0);
+  sound.update({ ...helm, helmetSealed: true });
+  expect(room.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(0, 0.2);
+  expect(receiver.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(
+    1,
+    0.2,
+  );
+  sound.update({ ...helm, helmetSealed: false });
+  expect(room.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(1, 0.2);
+  expect(receiver.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(
+    0,
+    0.2,
+  );
+  expect(voices()).toHaveLength(4);
+  sound.dispose();
+});
+
+it("requires a sealed visor for speech without air and keeps nearby speakers on disclosed paths", () => {
+  const { sound, voices } = graph();
+  sound.update({ ...helm, scene: "eva" });
+  sound.play("departure");
+  sound.update({ ...helm, pressureKpa: 0, helmetSealed: false });
+  sound.play("air-loss");
+  expect(voices()).toHaveLength(0);
+  sound.update({ ...helm, pressureKpa: 0, helmetSealed: true });
+  sound.play("guide-alert", 1, 0.4, 0, 1, {
+    who: "hidden",
+    muffle: 1,
+    speechMetres: 4,
+  });
+  expect(voices()).toHaveLength(0);
+  sound.play("guide-alert", 1, 0.4, 0, 1, { who: "near", speechMetres: 8 });
+  const level = voices()[0].outputs[0],
+    pan = level.outputs[0];
+  expect(level.gain.value).toBe(0.5);
+  expect(pan.pan.value).toBe(0.4);
+  const [room, receiver] = pan.outputs[0].outputs;
+  sound.play("air-loss");
+  const warning = voices()[1].outputs[0].outputs[0].outputs[0];
+  expect(warning.outputs[0]).toBe(room);
+  expect(warning.outputs[1].outputs[0]).toBe(receiver);
+  sound.update({ ...helm, pressureKpa: 0, helmetSealed: false });
+  expect(room.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(0, 0.2);
+  expect(receiver.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(
+    0,
+    0.2,
+  );
   sound.dispose();
 });
 
