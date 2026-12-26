@@ -609,6 +609,24 @@ export function atStationBerth(db: Db): boolean {
   );
 }
 
+/** A freighter can have holds on both sides. Only the assigned door faces the quay. */
+export function cargoGridAdvice(db: Db, shipId: string) {
+  const entry = db.ownStationBerth.shipId.find(shipId)?.entryId;
+  const door = profileOf(db, shipId)?.cargoDoors?.find((d) => d.id === entry);
+  if (!door) return "Use the grid by the cargo door.";
+  // Ship-local X is starboard, Y is forward.
+  const [x, y] = door.normal;
+  const side =
+    Math.abs(x) > Math.abs(y)
+      ? x < 0
+        ? "port"
+        : "starboard"
+      : y < 0
+        ? "aft"
+        : "forward";
+  return `Use the grid by the ${side} cargo door.`;
+}
+
 /** The pilot's crates at the cargo bay that holds the ship. */
 function cargoAtBay(db: Db, shipId: string, stationId: string, bayId: string) {
   const own = [...db.ownStationCargo.iter()].filter(
@@ -755,12 +773,17 @@ export function dockingPanel(
                 speedMs: Math.hypot(ship.vx, ship.vy),
                 offsetM: 0,
               }
-            : approachAdvice(
-                plan,
-                viewerOf(db, near)!,
-                result?.ok ? result.fit : undefined,
-                ship,
-              ),
+            : {
+                ...approachAdvice(
+                  plan,
+                  viewerOf(db, near)!,
+                  result?.ok ? result.fit : undefined,
+                  ship,
+                ),
+                ...(bay && {
+                  text: `${claim.berthId} · ${cargoGridAdvice(db, shipId)}`,
+                }),
+              },
     };
   }
   // The berth is free again before the ship is clear of the others.
