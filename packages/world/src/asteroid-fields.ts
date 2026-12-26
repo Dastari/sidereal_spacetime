@@ -1297,7 +1297,12 @@ export function pruneFieldRockStates(
   systemId: string,
   validFieldIds: ReadonlySet<string>,
 ): number {
-  forgetRockPieces(db, systemId, ({ fieldId }) => validFieldIds.has(fieldId));
+  // What lies in a giant asteroid belongs to it, not to a field of the map.
+  forgetRockPieces(
+    db,
+    systemId,
+    ({ fieldId }) => validFieldIds.has(fieldId) || fieldId.startsWith("in:"),
+  );
   const table = db.asteroidRockState;
   if (!table) return 0;
   let removed = 0;

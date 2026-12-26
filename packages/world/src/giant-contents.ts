@@ -14,6 +14,7 @@ import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { damageComponent } from "./combat-damage";
 import { putDamage } from "./freighters";
 import { giantsIn, isInside, type GiantRow } from "./giant-asteroids";
+import { fitFreight } from "./giant-freight";
 import type world from "./index";
 import { installPrefabShip } from "./prefab-ship-authority";
 import { STANDS, type RockPieceRow } from "./rock-pieces";
@@ -31,6 +32,7 @@ export interface GiantContents {
     ores: { materialId: string; units: number }[];
   }[];
   derelict?: {
+    freight?: { id: string; revision: string };
     prefabId: string;
     name: string;
     x: number;
@@ -112,7 +114,7 @@ export function layContents(ctx: Context, row: GiantRow) {
   );
   if (!derelict) return "";
   const { prefabId, name, heading } = derelict,
-    { shipId } = installPrefabShip(
+    { shipId, deckId } = installPrefabShip(
       ctx,
       undefined,
       {
@@ -125,6 +127,7 @@ export function layContents(ctx: Context, row: GiantRow) {
       // Its tanks and batteries are empty.
       { boardActor: false, unowned: true, refit: true },
     );
+  if (derelict.freight) fitFreight(ctx, shipId, deckId, derelict.freight);
   if (derelict.holes.length)
     putDamage(
       ctx,

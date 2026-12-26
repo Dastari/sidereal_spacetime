@@ -66,6 +66,7 @@ export type ChartStation = {
   y: number;
 };
 export type ChartFind = Point & {
+  asteroid?: boolean;
   id: string;
   name: string;
   note: string;
@@ -114,6 +115,7 @@ export type Navigation = {
   };
 };
 export type Survey = {
+  giants?: readonly (Point & { id: string; seenMicros: bigint })[];
   scanner?: {
     arcs: (Point & { arcDeg: number; boresightRad: number; rangeM: number })[];
     echoes: (Omit<ChartContact, "name" | "heading" | "shipId"> & {
@@ -760,7 +762,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           ...{ pixel: project({ x, y }), radius: 18 },
         });
     }
-    for (const find of state.tactical?.finds ?? [])
+    for (const find of chartFinds(state.tactical?.finds))
       targets.push({
         ...{ id: "find:" + find.id, name: find.name, point: find },
         ...{ pixel: project(find), radius: 12 },
@@ -962,6 +964,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         : []),
       ...(actions.chartContacts?.() ?? []),
       ...(survey?.scanner?.echoes ?? []),
+      ...(survey?.giants ?? []),
     ]) {
       if (!Number.isFinite(x + y)) continue;
       box[0] = Math.min(box[0], x);
@@ -1213,11 +1216,31 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       });
     }
   }
+  function chartFinds(finds: readonly ChartFind[] = []): readonly ChartFind[] {
+    if (!survey?.giants?.length) return finds;
+    return [
+      ...finds,
+      ...survey.giants.map(({ x, y, id, seenMicros }) => ({
+        x,
+        y,
+        id,
+        asteroid: true,
+        name: "Giant asteroid",
+        note:
+          "Seen " +
+          new Date(Number(seenMicros / 1000n)).toISOString().slice(0, 10),
+      })),
+    ];
+  }
   /** Those in view, with their place and colour on the screen. */
   const findsInView = (finds: readonly ChartFind[], { project }: Chart) =>
     finds.flatMap((find) => {
       const p = project(find),
-        color = find.heading === undefined ? palette.green : palette.gold;
+        color = find.asteroid
+          ? palette.gold
+          : find.heading === undefined
+            ? palette.green
+            : palette.gold;
       return p.x < -20 ||
         p.x > ui.width + 20 ||
         p.y < -20 ||
@@ -1227,7 +1250,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     });
   function drawFinds(finds: ReturnType<typeof findsInView>) {
     const c = ui.ctx;
-    for (const { id, name, note, heading, p, color } of finds) {
+    for (const { id, name, note, heading, p, color, asteroid } of finds) {
       names.push({
         ...{ id: "find:" + id, rank: NAME_RANK.find, at: p, gap: 17 },
         width: 180,
@@ -1241,7 +1264,15 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       c.strokeStyle = c.fillStyle = color;
       c.lineWidth = 2;
       c.beginPath();
-      if (heading === undefined) {
+      if (asteroid) {
+        c.moveTo(-9, -2);
+        c.lineTo(-4, -9);
+        c.lineTo(6, -7);
+        c.lineTo(10, 1);
+        c.lineTo(3, 9);
+        c.lineTo(-7, 6);
+        c.closePath();
+      } else if (heading === undefined) {
         // A tank with the cross of help.
         c.arc(0, 0, 9, 0, Math.PI * 2);
         c.moveTo(-4, 0);
@@ -1996,7 +2027,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
               targets.find((t) => spaceTargetId(t.id, nav) === chosen);
             if (mark) drawChosen(mark.pixel, mark.radius);
             if (state.letGo) drawLetGo(state.letGo, chart);
-            const finds = findsInView(nav.finds ?? [], chart);
+            const finds = findsInView(chartFinds(nav.finds), chart);
             drawFinds(finds);
             if (goal) drawGoal(goal, chart, beacon);
             drawObjective(chart, ship);
