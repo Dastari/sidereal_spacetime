@@ -364,7 +364,9 @@ export function createTalkWindow(
     key = view.key;
     since = now();
     all = ui.still();
-    selected = view.choices.findIndex((c) => !c.locked);
+    // Pay that waits comes before the shop.
+    selected = view.choices.findIndex((c) => !c.locked && c.hint === "reward");
+    if (selected < 0) selected = view.choices.findIndex((c) => !c.locked);
     history = false;
     letters = plainText(view.parts).length;
     body = undefined;

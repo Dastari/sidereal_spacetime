@@ -20,6 +20,8 @@ export interface SpaceVista {
   dust: number;
   seed: number;
   nebulaAsset?: string;
+  /** A sky that is not a picture but moves: `render/environment/area-sky` draws it. */
+  moving?: "green-storm";
   bodies: readonly CelestialAppearance[];
 }
 export const SPACE_VISTAS: readonly SpaceVista[] = [
@@ -191,6 +193,17 @@ export const SPACE_VISTAS: readonly SpaceVista[] = [
     // Nearby motion cues are independent of the hidden distant nebula.
     dust: 0.28,
     seed: 17,
+    bodies: [],
+  },
+  {
+    id: "green-storm",
+    name: "Fair Isle",
+    description: "Slow green murk with cracks of light that run through it.",
+    nebulaTint: [0, 0, 0],
+    nebulaStrength: 0,
+    moving: "green-storm",
+    dust: 0.6,
+    seed: 53,
     bodies: [],
   },
 ];

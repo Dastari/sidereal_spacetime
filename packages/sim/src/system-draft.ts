@@ -9,6 +9,7 @@ import {
 } from "@sidereal/content/system-map";
 import { celestialAsset } from "@sidereal/content/celestial-assets";
 import { gateLook } from "@sidereal/content/jump-gates";
+import { readAreaAmbience } from "./area-rules";
 import { fieldCount, validateSystemMap } from "./system-map";
 
 export const SYSTEM_LISTS = [
@@ -26,7 +27,13 @@ export type SystemItem<L extends SystemList = SystemList> = NonNullable<
 export type SystemSettings = Partial<
   Pick<
     SystemMapDocument,
-    "name" | "radius" | "backgroundId" | "color" | "primaryStarId" | "center"
+    | "name"
+    | "radius"
+    | "backgroundId"
+    | "ambience"
+    | "color"
+    | "primaryStarId"
+    | "center"
   >
 >;
 export type SystemCommand =
@@ -62,17 +69,27 @@ const pick = (v: unknown, keys: readonly string[]) => {
   );
 };
 const SETTINGS = [
-  ...["name", "radius", "backgroundId", "color", "primaryStarId", "center"],
+  ...["name", "radius", "backgroundId", "ambience", "color", "primaryStarId"],
+  "center",
 ];
 const PLACE = ["x", "y", "height"] as const,
   VOLUME = [
     ...["id", "name", "parentId", "color", "backgroundId", "feather"],
-    ...["priority", "shape", ...PLACE, "width", "length", "depth", "vertices"],
+    ...[
+      "ambience",
+      "priority",
+      "shape",
+      ...PLACE,
+      "width",
+      "length",
+      "depth",
+      "vertices",
+    ],
   ],
   KEYS: Readonly<Record<SystemList, readonly string[]>> = {
     bodies: [
       ...["id", "name", "kind", "parentId", "appearance", "seed", "radius"],
-      ...PLACE,
+      ...["star", ...PLACE],
     ],
     fields: [
       ...VOLUME,
@@ -111,6 +128,16 @@ function readName(v: unknown) {
 function readItem(list: SystemList, v: unknown) {
   const item = pick(v, KEYS[list]) as Record<string, unknown>;
   readName(item.name);
+  if (item.ambience !== undefined)
+    item.ambience = readAreaAmbience(item.ambience);
+  if (item.star !== undefined) {
+    const star = pick(item.star, [
+      ...["temperatureK", "ageGyr", "colour"],
+      ...["radiationM", "radiationPerS"],
+    ]);
+    if (Object.keys(star).length) item.star = star;
+    else delete item.star;
+  }
   if (item.vertices !== undefined)
     item.vertices = Array.isArray(item.vertices)
       ? item.vertices.map((at: unknown) => {
@@ -168,6 +195,7 @@ export function readSystemCommands(v: unknown): SystemCommand[] {
     if (c.do !== "set") return refuse("Unknown change");
     const to = pick(c.to, SETTINGS) as SystemSettings;
     if (to.name !== undefined) readName(to.name);
+    if (to.ambience) to.ambience = readAreaAmbience(to.ambience);
     if (to.center) to.center = pick(to.center, PLACE) as never;
     return { do: "set", to };
   });
@@ -185,7 +213,7 @@ export function plainSystemMap(document: SystemMapDocument): SystemMapDocument {
   return {
     ...pick(document, [
       ...["version", "id", "name", "color", "center", "primaryStarId"],
-      ...["feather", "radius", "backgroundId"],
+      ...["feather", "radius", "backgroundId", "ambience"],
     ]),
     ...lists,
   } as unknown as SystemMapDocument;
@@ -202,7 +230,7 @@ function checkLook(
   if (!asset) refuse(`${name} needs a look that the game has`);
   else if ((kind === "star") !== (asset.kind === "star"))
     refuse(`${name} is a ${kind} and cannot look like ${asset.label}`);
-  else if (asset.kind === "star" && seed !== asset.seed)
+  else if (asset.seed !== undefined && seed !== asset.seed)
     refuse(`The look of ${name} has a fixed number`);
 }
 /** Does a step. Throws what is wrong with it; nothing has happened then. `again`: this step was
@@ -322,6 +350,7 @@ function difference(
     "appearance",
     `looks like ${celestialAsset(String(b.appearance))?.label ?? "another one"}`,
   );
+  if (list === "bodies") say("star", "burns another way");
   if (
     (list === "fields" || list === "zones") &&
     ["shape", "width", "length", "vertices"].some((k) => !same(a[k], b[k]))
@@ -356,6 +385,7 @@ function difference(
     say("resources", "holds other resources");
   }
   say("backgroundId", "has another sky");
+  say("ambience", "has other fog, light or sound");
   say("parentId", "belongs to something else");
   // Whatever is not worth words of its own still has to show.
   return words.length || same(was, is) ? words : ["changes a little"];
@@ -375,6 +405,8 @@ export function systemDifference(
     lines.push(`The system reaches out to ${far(is.radius)}`);
   if (was.backgroundId !== is.backgroundId)
     lines.push("The system has another sky");
+  if (!same(was.ambience, is.ambience))
+    lines.push("The system has other fog, light or sound");
   for (const list of SYSTEM_LISTS) {
     const before = new Map(
         (was[list] ?? []).map((item) => [item.id, item as SystemItem]),

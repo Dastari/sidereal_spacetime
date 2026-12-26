@@ -148,6 +148,7 @@ test("refuelShipFromCanister refuses full tanks, destroyed tanks, non-fuel conta
       performance: 0,
       revision: 1n,
       updatedMicros: 1n,
+      vitalMicros: 0n,
     });
   });
   expect(() =>

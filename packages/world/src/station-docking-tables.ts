@@ -95,6 +95,8 @@ export const ownStationBerthProjection = t.row("OwnStationBerthStatus", {
   phaseMicros: t.u64(),
   expiresMicros: t.u64(),
   revision: t.u64(),
+  /** The one berth that was asked for, or empty for any. */
+  wantedBerthId: t.string(),
 });
 
 /** A hatch that people use as an airlock (issue #772). No row: both doors shut, air inside. */
@@ -129,5 +131,59 @@ export const stationHatchProjection = t.row("StationHatchStatus", {
   phase: t.string(),
   direction: t.string(),
   sinceMicros: t.u64(),
+  revision: t.u64(),
+});
+
+/**
+ * Who may come into a ship's own hangar besides its owner, while the ship is down there. The owner has
+ * a row too once they said into which of several hangars they go.
+ */
+export const hangarGuest = table(
+  {
+    name: "hangar_guest",
+    public: false,
+    indexes: [
+      { accessor: "by_ship", algorithm: "btree", columns: ["shipId"] },
+      {
+        accessor: "by_character",
+        algorithm: "btree",
+        columns: ["characterId"],
+      },
+    ],
+  },
+  {
+    /** `<shipId>/<characterId>` */
+    id: t.string().primaryKey(),
+    shipId: t.string(),
+    characterId: t.string(),
+    /** When they chose this hangar at its lock; 0 while they did not. */
+    chosenMicros: t.u64(),
+  },
+);
+const hangarGuestName = t.object("HangarGuestName", {
+  characterId: t.string(),
+  name: t.string(),
+});
+/** A hangar that the viewer may go into: of a ship of their own, or where they were let in. */
+export const ownHangarProjection = t.row("OwnHangarStatus", {
+  shipId: t.string().primaryKey(),
+  stationId: t.string(),
+  berthId: t.string(),
+  shipName: t.string(),
+  ownerName: t.string(),
+  mine: t.bool(),
+  /** The lock under this pad leads them into this one. */
+  enters: t.bool(),
+  /** Who else may go in. Only its owner reads this. */
+  guests: t.array(hangarGuestName),
+  entryId: t.string(),
+  phase: t.string(),
+  collarM: t.f64(),
+  shiftM: t.f64(),
+  toX: t.f64(),
+  toY: t.f64(),
+  toHeading: t.f64(),
+  moveSeconds: t.f64(),
+  phaseMicros: t.u64(),
   revision: t.u64(),
 });

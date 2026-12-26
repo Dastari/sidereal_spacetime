@@ -4,6 +4,7 @@ import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { SHIELD_SECTORS, shieldSectorOf } from "@sidereal/sim/combat-damage";
 import { castEvaHullBeam } from "@sidereal/sim/eva";
 import { weaponCycle } from "@sidereal/sim/ship-defense";
+import { SHIP_FIGHT } from "@sidereal/sim/ship-fight";
 import type world from "./index";
 import { shipPrefabBinding } from "./ship-logic";
 import { wakeShipPower } from "./ship-rest";
@@ -122,6 +123,7 @@ export function shieldRangePulse(
       kind,
       "",
       outward,
+      SHIP_FIGHT.shieldShare,
     );
     const afterHp = db.shieldSector.key.find(key)!.chargeHp;
     return {

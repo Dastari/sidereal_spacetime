@@ -7,6 +7,7 @@ import { stationHullModel } from "@sidereal/sim/station-hull";
 import { massiveFieldRocksAlong } from "./asteroid-fields";
 import type world from "./index";
 import { poseOf, stationKnownTo } from "./station-plan-host";
+import { radiatingStars } from "./star-radiation";
 import { stationStructureFor } from "./station-plans";
 import { knownGates, lookOf } from "./transit-gate";
 
@@ -18,7 +19,7 @@ const CLEAR_M = 3;
 /** So far a turn moves the end of one step sideways, and a little more. */
 const TURN_M = 30;
 
-/** Stations and gates that the owner of the ship knows of, and massive asteroids. What nobody may
+/** Stations and gates that the owner of the ship knows of, massive asteroids and the radiation of stars. What nobody may
  * know of yet stays a secret: the ship passes through it, as in normal flight. */
 export function cruiseObstacles(
   db: Db,
@@ -42,6 +43,8 @@ export function cruiseObstacles(
       stationKnownTo(db, host, owner) && stationStructureFor(db, host);
     if (station) add(poseOf(host), stationHullModel(station).radiusM);
   }
+  for (const { x, y, reachM } of radiatingStars(db, systemId))
+    found.push({ x, y, radius: reachM, kind: "Radiation of the star" });
   for (const gate of knownGates(db, systemId, owner, inReach))
     add(gate, gateRadiusM(lookOf(gate)));
   const to = {

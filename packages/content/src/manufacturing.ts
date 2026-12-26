@@ -1,5 +1,6 @@
 import { shipAmmoItemId } from "./ship-ammunition";
 import { isJumpPart, jumpPartModel } from "./jump-parts";
+import { isShipLamp, wholeLampModel } from "./ship-lamps";
 import { isContraband } from "./contraband";
 import { silencerItem } from "./silencers";
 import { shipCoverItem } from "./ship-covers";
@@ -76,8 +77,14 @@ const CHAINS: Record<string, Chain> = {
     "10 distilled-water",
     { "liquid-hydrogen": 3 },
   ],
-  // A small refinery has one outlet: whoever wants the hydrogen lets the oxygen go.
-  "liquid-hydrogen": ["chemical_refinery", 14, 3, "10 distilled-water"],
+  // The same water: a small refinery has one outlet and loses the other half, a larger one keeps both.
+  "liquid-hydrogen": [
+    "chemical_refinery",
+    14,
+    3,
+    "10 distilled-water",
+    { "liquid-oxygen": 7 },
+  ],
   "enriched-uranium": ["chemical_refinery", 32, 3, "16 uraninite"],
   "phase-quartz-lattice": [
     "chemical_refinery",
@@ -281,6 +288,8 @@ const PARTS: Record<string, string> = {
   "salvage-arm": "metal-frame servo",
   "docking-clamp": "metal-frame servo",
   "drone-bay": "metal-frame servo logic-board",
+  "front-light": "metal-frame optics glass",
+  "spot-light": "metal-frame optics servo",
   "cargo-door": "alloy-sheet metal-frame servo",
   airlock: "alloy-sheet pressure-seal servo",
   hatch: "alloy-sheet pressure-seal",
@@ -548,7 +557,9 @@ export function manufacturingCatalog() {
       c.art.glb ??
         (isJumpPart(c.id)
           ? jumpPartModel(c.id)!.replace("/assets/", "assets/runtime/")
-          : model(c.id)),
+          : isShipLamp(c.id)
+            ? wholeLampModel(c.id).replace("/assets/", "assets/runtime/")
+            : model(c.id)),
       c.massKg,
       c.name,
       shipPartPrice(c),

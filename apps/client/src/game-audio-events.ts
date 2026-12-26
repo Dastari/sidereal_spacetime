@@ -1,10 +1,16 @@
+import { createLampSound, type HeardLamp } from "./lamp-sound";
+import { createEquipmentSounds } from "./equipment-sound";
+import type { ScreenEffect } from "@sidereal/content/screen-effects";
+import { inOwnHangar } from "@sidereal/sim/station-pad";
 import type {
+  AreaMoment,
   CombatActionState,
   SceneState,
   StationMoment,
 } from "@sidereal/render";
 import type { WeaponEvent } from "@sidereal/render/weapon-events";
 import { hasHood } from "@sidereal/sim/structure/from-ship";
+import type { AmbienceMusic } from "@sidereal/content/ambience";
 import { findCrewItem } from "@sidereal/content/crew-items";
 import { heardWeapon, weaponFeelId } from "@sidereal/content/weapon-feel";
 import { weaponSound } from "@sidereal/content/weapon-sound";
@@ -22,6 +28,7 @@ import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { createWorkSounds, type workReadings } from "./train-audio";
 import { gameAudio } from "./game-audio";
+import { createStormSounds } from "./storm-sounds";
 import { createPadSounds, preparePad, type PadVisit } from "./pad-sound";
 import { createFactorySounds } from "./factory-sounds";
 import { createGateSounds, type GateListener } from "./gate-sounds";
@@ -41,7 +48,7 @@ type Audio = Pick<
   | "update"
   | "cameraAlpha"
 > &
-  Partial<Pick<typeof gameAudio, "combatMusic">>;
+  Partial<Pick<typeof gameAudio, "combatMusic" | "storm">>;
 /** Whether the renderer sends weapon events for this action (the rule in combat-fx.ts). */
 function sendsEvents(a: CombatActionState) {
   if (a.mode === "melee" || a.mode === "thrown") return false;
@@ -103,12 +110,15 @@ function battery(id: string): SoundCue {
     : "cannon";
 }
 type Feedback = {
+  dialogue?: boolean;
   repair?: import("./ship-trouble").OwnHandRepairRow;
   /** Unset or true: the player is in the world. False: it loads behind a menu. */
   entered?: boolean;
   work?: ReturnType<typeof workReadings>;
   station?: boolean;
   systemId?: string;
+  /** A star wears down the shields of the ship, or is about to. */
+  radiation?: import("./star-radiation").StarWarning;
   chargingDrive?: boolean;
   jumpDrive?: SoundState["jumpDrive"];
   field?: boolean;
@@ -199,10 +209,32 @@ function propulsion(s: SceneState, meta: Feedback) {
   return { drives, jets };
 }
 
+/** Which music belongs to where the player is. `area` is what the place in space asks for. */
+function musicZoneOf(
+  s: SceneState,
+  meta: Feedback,
+  area: AmbienceMusic | undefined,
+): SoundState["musicZone"] {
+  if (meta.station) return "station";
+  const aboard = s.interior && !s.eva,
+    shipDark =
+      s.shipSystems?.dark ||
+      meta.powered === false ||
+      s.shipSystems?.power?.corePowered === false;
+  if (area === "dark" || (aboard && shipDark)) return "dark";
+  if (area === "field" || (meta.field && area !== "flight")) return "field";
+  return aboard && !s.seated ? "cabin" : undefined;
+}
 export function createWorldSound(audio: Audio = gameAudio) {
   const { play } = audio;
   const work = createWorkSounds(play);
   const pad = createPadSounds(audio);
+  const lamps = createLampSound(play);
+  const equipment = createEquipmentSounds((cue, level = 1) =>
+    play(cue, level * (last?.dialogue ? 0.3 : 1)),
+  );
+  let visionReady = false,
+    receiver = false;
   let local: ReturnType<typeof work> = {
     loops: [],
     soon: [],
@@ -403,6 +435,9 @@ export function createWorldSound(audio: Audio = gameAudio) {
     previous ? panOf(previous, x, y) : 0,
   );
   const factory = createFactorySounds();
+  const thunder = createStormSounds((frame) => audio.storm?.(frame));
+  /** 0 to 1, in tenths: how much of a storm it is where the ship is. */
+  let stormy = 0;
   const gates = createGateSounds(play, audio.stop, audio.callOff);
   /** The field of a gate takes hold of the whole hull. A suit that floats free hears nothing. */
   const atGates = (s: SceneState): GateListener => ({
@@ -443,6 +478,13 @@ export function createWorldSound(audio: Audio = gameAudio) {
       ...(gate.loops ?? []),
     ];
     const soon: SoundCue[] = [...local.soon];
+    equipment.add(loops, soon, visionReady, receiver);
+    if (coupled(s) && !s.dead) {
+      if (lamps.installed())
+        soon.push("front-on", "front-off", "spot-on", "spot-off");
+      if (lamps.turning())
+        loops.push({ kind: "spot-turn", level: 0.25, distance: 0, pan: 0.085 });
+    }
     if (aboard(s)) {
       soon.push("power-loss", "breaker", "door-crank");
       if (
@@ -525,8 +567,17 @@ export function createWorldSound(audio: Audio = gameAudio) {
       !s.stationWays
     ) {
       if (bay.phase === "hold") soon.push("console");
-      if (bay.pad) preparePad(bay.phase, soon);
-      else {
+      if (bay.pad) {
+        preparePad(bay.phase, soon);
+        if (inOwnHangar("pad", bay.phase))
+          loops.push({
+            kind: "own-hangar",
+            level: 0.14,
+            distance: 0,
+            pan: 0,
+            muffle: 0.28,
+          });
+      } else {
         if (bay.phase === "assigned") soon.push("dock-clamp");
         if (bay.phase === "clamping") soon.push("confirm");
         if (bay.phase === "docked") soon.push("dock-release");
@@ -560,7 +611,12 @@ export function createWorldSound(audio: Audio = gameAudio) {
     if (recent.size > 512) recent.delete(recent.keys().next().value!);
     return !baseline;
   }
+  // The star is heard through the occupied hull. Never keep a reading across
+  // a change of ship or system, an uncoupled listener, or a travel cut.
+  const hearsStar = (s: SceneState, meta: Feedback) =>
+    !!s.mountShipId && !meta.station && !s.stationWays && !s.dead && !s.eva;
   let bayOpen: boolean | undefined;
+  let areaMusic: AmbienceMusic | undefined;
   function update(s: SceneState, meta: Feedback) {
     if (
       !s.selfCharacterId ||
@@ -572,12 +628,23 @@ export function createWorldSound(audio: Audio = gameAudio) {
       bayOpen = undefined;
     const prev = previous,
       before = last;
+    if (
+      !s.selfCharacterId ||
+      meta.entered === false ||
+      s.dead ||
+      s.mountShipId !== prev?.mountShipId ||
+      s.selfCharacterId !== prev?.selfCharacterId ||
+      meta.systemId !== before?.systemId
+    )
+      thunder.clear();
     previous = s;
     last = meta;
     // The world is built behind the character screen. Its hum, steps and music
     // wait for Play, so they neither sound there nor slow the first picture.
     if (!s.selfCharacterId || meta.entered === false) {
       pad();
+      equipment.moment(undefined, false);
+      lamps.moment([], undefined, 0);
       local = work(s);
       previous = last = mix = undefined;
       recent.clear();
@@ -593,7 +660,11 @@ export function createWorldSound(audio: Audio = gameAudio) {
       factory.clear();
       walkers.clear();
     }
-    if (s.selfCharacterId !== prev?.selfCharacterId) pad();
+    if (s.selfCharacterId !== prev?.selfCharacterId) {
+      pad();
+      equipment.moment(undefined, false);
+      lamps.moment([], undefined, 0);
+    }
     pad(
       !s.dead &&
         !s.eva &&
@@ -622,6 +693,19 @@ export function createWorldSound(audio: Audio = gameAudio) {
     audio.update(
       (mix = {
         ...standing(s),
+        dialogue: meta.dialogue,
+        star:
+          hearsStar(s, meta) &&
+          prev &&
+          prev.mountShipId === s.mountShipId &&
+          prev.selfCharacterId === s.selfCharacterId &&
+          before?.systemId === meta.systemId
+            ? mix?.star
+            : undefined,
+        radiation:
+          hearsStar(s, meta) && meta.radiation?.shipId === s.mountShipId
+            ? meta.radiation
+            : undefined,
         fieldDrive:
           !meta.station &&
           !s.stationWays &&
@@ -650,19 +734,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
             ? mix?.jump
             : undefined,
         musicSystemId: meta.systemId,
-        musicZone: meta.station
-          ? "station"
-          : s.interior &&
-              !eva &&
-              (s.shipSystems?.dark ||
-                meta.powered === false ||
-                s.shipSystems?.power?.corePowered === false)
-            ? "dark"
-            : meta.field
-              ? "field"
-              : s.interior && !s.seated && !eva
-                ? "cabin"
-                : undefined,
+        musicZone: musicZoneOf(s, meta, areaMusic),
         scene: eva ? "eva" : s.seated ? "helm" : "deck",
         thrust,
         drives: engines?.drives,
@@ -1239,6 +1311,23 @@ export function createWorldSound(audio: Audio = gameAudio) {
   return Object.assign(update, {
     weaponEvent,
     mountAudio,
+    starMoment(star: SoundState["star"]) {
+      if (!previous || !last || !mix || !hearsStar(previous, last)) return;
+      const old = mix.star;
+      // The renderer runs every frame. A sub-perceptual change need not
+      // resubmit the entire soundscape, including its preload list.
+      if (
+        old === star ||
+        (old &&
+          star &&
+          old.id === star.id &&
+          old.sort === star.sort &&
+          Math.abs(old.near - star.near) < 0.002 &&
+          Math.abs(old.sweep - star.sweep) < 0.002)
+      )
+        return;
+      audio.update((mix = { ...mix, star }));
+    },
     // The renderer tracks proximity to the actual cradles. Cargo-supplied
     // builders have no mount. A formation makes one sound on each edge.
     bayMoment(ship: string | undefined, open: boolean) {
@@ -1253,10 +1342,69 @@ export function createWorldSound(audio: Audio = gameAudio) {
       }
       bayOpen = open;
     },
+    lampMoment(shown: readonly HeardLamp[], dt: number) {
+      const s = previous;
+      if (!s || !mix) return;
+      const shipId = !s.dead && coupled(s) ? s.mountShipId : undefined;
+      if (lamps.moment(shown, shipId, dt))
+        audio.update((mix = { ...mix, ...standing(s) }));
+    },
+    equipmentMoment(
+      effects: readonly ScreenEffect[] | undefined,
+      active: boolean,
+      ready: boolean,
+    ) {
+      if (!previous || !mix) return;
+      const changed = equipment.moment(effects, active);
+      if (!changed && visionReady === ready && receiver === active) return;
+      visionReady = ready;
+      receiver = active;
+      audio.update((mix = { ...mix, ...standing(previous) }));
+    },
     stationMoment(moment: StationMoment) {
       const s = previous;
       if (onStation.moment(moment) && s?.stationWays && mix)
         audio.update((mix = { ...mix, ...standing(s) }));
+    },
+    /** In each frame: the music and the storm of the area where the ship is. */
+    areaMoment(area: AreaMoment) {
+      const storm = Math.round(Math.min(1, area.storm) * 10) / 10,
+        changed = storm !== stormy;
+      stormy = storm;
+      const s = previous;
+      if (
+        storm &&
+        s &&
+        last &&
+        mix &&
+        !mix.jump &&
+        !s.dead &&
+        (coupled(s) || (s.eva && last.helmetSealed) || last.station)
+      ) {
+        const inside =
+          !!last.station ||
+          !!s.stationWays ||
+          (!s.eva &&
+            !s.seated &&
+            s.interior &&
+            (!cabin || cabin.inside(s.localX, s.localY)));
+        thunder.moment(area, {
+          alpha: audio.cameraAlpha(),
+          inside: !!inside,
+          station:
+            !!last.berth ||
+            !!s.stations?.some(
+              (p) => Math.hypot(p.x - area.x, p.y - area.y) < 950,
+            ),
+          busy: !!s.stationTalk?.busy || !!s.stationAlarm,
+        });
+      } else thunder.clear();
+      if (area.music === areaMusic && !changed) return;
+      areaMusic = area.music;
+      if (!previous || !last || !mix) return;
+      const musicZone = musicZoneOf(previous, last, areaMusic);
+      if (changed || musicZone !== mix.musicZone)
+        audio.update((mix = { ...mix, musicZone, ...standing(previous) }));
     },
     /** In each frame: what the gates in view do now. */
     gateMoment(scene: ReturnType<typeof jumpGateScene>) {

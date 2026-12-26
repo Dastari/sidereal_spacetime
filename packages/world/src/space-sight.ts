@@ -13,6 +13,7 @@ import {
   outlookShows,
   type StationOutlook,
 } from "@sidereal/sim/station-outlook";
+import { inOwnHangar } from "@sidereal/sim/station-pad";
 import type world from "./index";
 import { stationStructureFor } from "./station-plans";
 
@@ -45,9 +46,10 @@ export function sightFromStation(
       ? (JSON.parse(row.outlookJson) as StationOutlook)
       : NO_OUTLOOK;
   };
-  const claims = () => [
-    ...(db.stationBerthClaim?.by_station.filter(stationId) ?? []),
-  ];
+  const claims = () =>
+    [...(db.stationBerthClaim?.by_station.filter(stationId) ?? [])].filter(
+      ({ kind, phase }) => !inOwnHangar(kind, phase),
+    );
   /** A ship at a collar or gate is known to everybody on the station and part of the way aboard;
    * one in a bay belongs to the bay. */
   const atBerth = (shipId: string) =>

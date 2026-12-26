@@ -30,8 +30,10 @@ import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { advanceIonHeat, ionColour } from "./ion-colour";
+import { fogShine } from "../environment/fog-shine";
 import { engineLight } from "../structure/switch";
 import {
   EMBER_DENSITY,
@@ -849,6 +851,39 @@ export function createShipExhaust(
     heat = 0,
     ember = 0;
   const puff = cold.emissiveColor.clone();
+  const shine = fogShine(scene),
+    middle = new Vector3();
+  /** One light for all main engines of the ship, behind them. */
+  function shineIntoFog(jets: readonly ExhaustJet[]) {
+    let x = 0,
+      y = 0,
+      z = 0,
+      sum = 0,
+      size = 0;
+    for (const j of jets) {
+      if (j.kind === "rcs" || !(j.throttle > EXHAUST_VISIBLE_THROTTLE))
+        continue;
+      const w = j.throttle * j.radius * j.radius,
+        back = j.radius * 7 * j.throttle;
+      x += (j.nozzleX + j.exhaustX * back) * w;
+      y += j.height * w;
+      z -= (j.nozzleY + j.exhaustY * back) * w;
+      sum += w;
+      size += w;
+    }
+    if (!sum) return;
+    middle.set(x / sum, y / sum, z / sum);
+    Vector3.TransformCoordinatesToRef(middle, root.getWorldMatrix(), middle);
+    const c = hot.emissiveColor,
+      top = Math.max(0.001, c.r, c.g, c.b);
+    shine.add(
+      ...([middle.x, middle.y, middle.z] as const),
+      30 + Math.min(90, Math.sqrt(size) * 34),
+      [c.r / top, c.g / top, c.b / top],
+      // A ship that runs dark does not give itself away in the fog.
+      (0.25 + 0.6 * Math.min(1, Math.sqrt(size))) * (1 - ember),
+    );
+  }
   return {
     update(jets, nowMs, redline = false, dark = 0) {
       if (disposed) return;
@@ -962,6 +997,7 @@ export function createShipExhaust(
           jet.scaling.set(w, w, baseLen * flicker);
         }
       }
+      if (shine.on && activeLitCount) shineIntoFog(jets);
       if (matchedExisting < previousSize) {
         for (const [id, e] of entries) {
           if (e.seenStamp !== stamp) {
