@@ -260,8 +260,8 @@ test("placing something can be turned and stopped, and its strip is no world", (
   }
 });
 
-function definitionsRoom(width = 1400, over: object = {}) {
-  const f = kitFixture(width, 800),
+function definitionsRoom(width = 1400, over: object = {}, height = 800) {
+  const f = kitFixture(width, height),
     screen = createDeveloperScreen(f.ui),
     view = createDeveloperDefinitions(f.ui, "defs");
   const calls = {
@@ -331,6 +331,14 @@ test("what cannot be published yet has a button that does nothing", () => {
     publish: { label: "Publish", run: () => {}, blocked: "Not yet" },
   });
   expect(f.has("defs-publish") && f.calls.publish.mock.calls.length).toBe(0);
+});
+test("a phone keeps the values of a draft in reach", () => {
+  const f = definitionsRoom(
+    844,
+    { tools: [{ id: "revisions", label: "Revisions" }], problems: ["Wrong"] },
+    390,
+  );
+  expect(f.has("defs-fields-values-damage")).toBe(true);
 });
 test("the room covers the world, and a small screen shows one part at a time", () => {
   const { ui, pointer } = definitionsRoom();
