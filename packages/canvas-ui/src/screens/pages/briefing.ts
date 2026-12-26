@@ -69,7 +69,7 @@ export function drawBriefingMap(
   c.strokeStyle = rgba(palette.blue, 0.28);
   c.lineWidth = 1.5;
   c.beginPath();
-  const step = size / 3;
+  const step = Math.max(1, size / 3);
   for (let x = r.x + step / 2; x < r.x + r.w; x += step) {
     c.moveTo(x, r.y);
     c.lineTo(x, r.y + r.h);
@@ -211,7 +211,7 @@ export function createBriefingSource(
     const onMap = p.showOnMap?.(),
       again: ScreenKeyButton = {
         id: "again",
-        label: "Read again",
+        label: "Reread",
         icon: "refresh",
         run: p.read,
       },
@@ -219,7 +219,7 @@ export function createBriefingSource(
         ? [
             {
               id: "map",
-              label: "On the map",
+              label: "Map",
               icon: "map-pin",
               variant: "primary",
               run: onMap,

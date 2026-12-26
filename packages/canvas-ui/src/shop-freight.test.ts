@@ -38,6 +38,20 @@ describe("freight window", () => {
     f.click("freight-load-waiting-0");
     expect(f.actions.load).not.toHaveBeenCalled();
   });
+  it("shows the server refusal and disables Load for a docked ship without room (#2143)", () => {
+    const f = open({
+      delivery: {
+        label: "Wren",
+        blocked: true,
+        explanation: "No room aboard WREN",
+      },
+    });
+    const said: string[] = [];
+    f.ui.ctx.fillText = ((s: string) => void said.push(s)) as never;
+    f.paint();
+    expect(said).toContain("No room aboard WREN");
+    expect(f.find("freight-load-waiting-0").disabled).toBe(true);
+  });
   it("keeps every button inside a phone screen", () => {
     const f = open({}, [320, 568]);
     for (const hit of f.ui.hits.filter((h) => h.id.startsWith("freight-load")))

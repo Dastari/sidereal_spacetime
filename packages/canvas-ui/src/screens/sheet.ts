@@ -141,13 +141,24 @@ export function drawSheet(
     keys = sheet.keys ?? [],
     // The lowest row has the way back and the page keys, when there are any.
     low = !!sheet.back || !!sheet.note,
+    needed = keys.map((k) => Math.ceil(textWidth(ui, k.label, LETTER)) + 26),
+    total = needed.reduce((n, w) => n + w + GAP, -GAP),
+    // Leave a row for navigation, or wrap the actions on a small glass.
+    separate = (turns: boolean) =>
+      !upright &&
+      keys.length > 0 &&
+      (turns || !!sheet.back) &&
+      r.w <
+        (sheet.back ? 92 + GAP : 0) +
+          (turns ? (r.w < 300 ? 108 : 180) : 0) +
+          total,
+    wrap = !upright && total > r.w,
     rowsFor = (turns: boolean) =>
-      // On an upright glass the keys stand one above the other over that row.
       upright
         ? keys.length + (low || turns ? 1 : 0)
-        : low || turns || keys.length
-          ? 1
-          : 0;
+        : Number(!!(low || turns || keys.length)) +
+          Number(separate(turns)) +
+          Number(wrap);
   // The keys stay where they are, so their room is taken before it is known
   // whether the rest needs a second page.
   const above = (rows: number) =>
@@ -166,10 +177,18 @@ export function drawSheet(
       wide = sheet.headline ? textWidth(ui, sheet.headline, LARGE) : 0;
     c.fillStyle = THROUGH;
     if (wide) c.fillRect(r.x - 6, r.y - 5, wide + 12, LARGE + 10);
-    if (keyRows) c.fillRect(0, r.y + r.h - KEY_H - 8, ui.width, ui.height);
+    if (keyRows)
+      c.fillRect(0, r.y + r.h - keyRows * (KEY_H + GAP), ui.width, ui.height);
   }
   leaves[page]!();
-  drawKeys(ui, r, sheet, upright, { page, pages, turn: at.turn });
+  drawKeys(ui, r, sheet, upright, {
+    page,
+    pages,
+    turn: at.turn,
+    separate: separate(pages > 1),
+    needed,
+    wrap,
+  });
   return pages;
 }
 
@@ -736,25 +755,35 @@ function drawKeys(
   r: Rect,
   sheet: ScreenSheet,
   upright: boolean,
-  at: { page: number; pages: number; turn: (page: number) => void },
+  at: {
+    page: number;
+    pages: number;
+    turn: (page: number) => void;
+    separate: boolean;
+    needed: number[];
+    wrap: boolean;
+  },
 ) {
   const keys = sheet.keys ?? [],
     end = r.y + r.h - KEY_H;
   const key = (k: ScreenKeyButton, box: Rect) => {
     const size = LARGE - 2,
-      // A sign alone rather than half a word.
-      whole =
-        !k.icon || textWidth(ui, k.label, size) + size + 2 + KEY_AIR <= box.w;
-    drawButton(ui, "key-" + k.id, whole ? k.label : "", box, k.run, {
-      ...{ variant: k.variant ?? "secondary", icon: k.icon },
-      ...{ disabled: k.disabled, pending: k.pending, fontSize: size },
+      width = textWidth(ui, k.label, size),
+      icon = width + size + 2 + KEY_AIR <= box.w ? k.icon : undefined;
+    drawButton(ui, "key-" + k.id, k.label, box, k.run, {
+      ...{ variant: k.variant ?? "secondary", icon },
+      ...{
+        disabled: k.disabled,
+        pending: k.pending,
+        fontSize: width + 26 > box.w ? LETTER : size,
+      },
       description: k.label,
     });
   };
   let left = r.x,
     right = r.x + r.w;
   if (sheet.back) {
-    const w = at.pages < 2 ? (upright ? r.w : 92) : r.w < 300 ? 46 : 92;
+    const w = at.pages < 2 ? (upright ? r.w : 92) : r.w < 300 ? 72 : 92;
     key(
       { id: "back", label: "Back", icon: "chevron-left", run: sheet.back },
       { x: left, y: end, w, h: KEY_H },
@@ -817,15 +846,30 @@ function drawKeys(
     );
     return;
   }
-  const w = Math.min(
-    230,
-    (right - left - GAP * (keys.length - 1)) / keys.length,
-  );
-  // From the right, where the way on is.
-  keys.forEach((k, i) =>
-    key(k, {
-      ...{ y: end, w, h: KEY_H },
-      x: right - (keys.length - i) * (w + GAP) + GAP,
-    }),
-  );
+  if (at.separate) {
+    left = r.x;
+    right = r.x + r.w;
+  }
+  const drawRow = (start: number, count: number, y: number) => {
+    const widths = at.needed.slice(start, start + count);
+    const space = right - left - GAP * (count - 1);
+    const extra = (space - widths.reduce((n, w) => n + w, 0)) / count;
+    let x = right;
+    for (let i = count - 1; i >= 0; i--) {
+      const w = Math.min(
+        230,
+        Math.max(...widths) * count <= space
+          ? space / count
+          : widths[i]! + extra,
+      );
+      x -= w;
+      key(keys[start + i]!, { x, y, w, h: KEY_H });
+      x -= GAP;
+    }
+  };
+  const y = at.separate ? end - KEY_H - GAP : end;
+  if (at.wrap) {
+    drawRow(0, keys.length - 1, y - KEY_H - GAP);
+    drawRow(keys.length - 1, 1, y);
+  } else drawRow(0, keys.length, y);
 }

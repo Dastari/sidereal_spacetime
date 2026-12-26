@@ -151,6 +151,41 @@ test("letters keep 14 real pixels on every glass and monitor, or are left out", 
   }
 });
 
+test("wall actions keep their words on every glass, including beside page keys (#2142)", () => {
+  for (const size of SAMPLE_SIZES)
+    for (const pages of [false, true]) {
+      const run = vi.fn();
+      const page = open("shop", size, "plain", "own", () =>
+        createSheetView(
+          {
+            room: () => ({ title: "Shop", icon: "store" }),
+            sheet: () => ({
+              id: "parts",
+              title: "Shop",
+              back: run,
+              text: pages ? "Parts ".repeat(400) : "Parts",
+              keys: [
+                {
+                  id: "destination",
+                  label: "Change ship",
+                  icon: "chevron-right",
+                  run,
+                },
+                { id: "buy", label: "Buy 1", icon: "cart", run },
+              ],
+            }),
+          },
+          run,
+        ),
+      );
+      expect(page.said, size.id).toEqual(
+        expect.arrayContaining(["Change ship", "Buy 1"]),
+      );
+      page.press("key-destination");
+      expect(run).toHaveBeenCalledTimes(1);
+    }
+});
+
 // Three kinds of letters: usual, a wider face for titles, and one width for all.
 for (const theme of ["plain", "industrial", "amber"] as const)
   test(`no page in the ${theme} look has small or cut text`, () => {
