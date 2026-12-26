@@ -230,6 +230,11 @@ export const droneProjection = t.row("VisibleDrone", {
    * warned | answered. */
   notice: t.string(),
 });
+/** Derived lamp state. The per-person notices stay in watch_person. */
+export const watchSignalState = table(
+  { name: "watch_signal_state" },
+  { stationId: t.string().primaryKey(), alarm: t.bool() },
+);
 /**
  * What the Common Watch of a station knows about a person: a warning, who hit
  * them first, and if they look into the rooms of a patrol. A row is written only

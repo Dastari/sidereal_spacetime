@@ -15,6 +15,7 @@ import type world from "./index";
 import { stationPassages } from "./station-passages";
 import { stationPlaceOf, type StationReadContext } from "./station-visit";
 import { stationRoomsInView } from "./station-ways";
+import { openForSight } from "./station-sight-changes";
 
 /** A door opens when somebody is 3 m from it, and their picture shows the next room at once. What the
  * windows there show is sent from this far on: half a second before, also when they run. */
@@ -22,9 +23,14 @@ const DOOR_AHEAD_M = 6.5;
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 
+type Windows = Map<
+  string,
+  { sightDoors: ReadonlySet<string>; doors: ReadonlySet<string> }
+>;
 function outlookOf(
   ctx: StationReadContext,
   characterId: string,
+  windows?: Windows,
 ): StationOutlook {
   const place = stationPlaceOf(ctx, characterId);
   if (!place) return NO_OUTLOOK;
@@ -35,10 +41,23 @@ function outlookOf(
     hatchBehind(station.plan, { deck, x, y })
   )
     return WHOLE_OUTLOOK;
+  // No door or berth changes while these windows are measured.
+  let openings = windows?.get(stationId);
+  if (windows && !openings) {
+    openings = {
+      sightDoors: openForSight(ctx.db, stationId, station),
+      doors: stationPassages(ctx, stationId).doors,
+    };
+    windows.set(stationId, openings);
+  }
   const outlook = stationOutlook(
       station,
-      stationRoomsInView(ctx, place, DOOR_AHEAD_M),
-      stationPassages(ctx, stationId).doors,
+      stationRoomsInView(
+        openings ? { db: ctx.db, sightDoors: openings.sightDoors } : ctx,
+        place,
+        DOOR_AHEAD_M,
+      ),
+      openings?.doors ?? stationPassages(ctx, stationId).doors,
     ),
     room = station.roomAt(deck, x, y)?.id,
     // A ship of a type they have not seen yet takes a while to load, so they get those in the bays
@@ -63,13 +82,13 @@ export function startOutlook(ctx: { db: Db }, characterId: string) {
     // Measured by what they saw before; the next step fills it in again.
     ctx.db.spaceContacts?.observerId.delete(characterId);
 }
-function save(db: Db, characterId: string): boolean {
+function save(db: Db, characterId: string, windows?: Windows): boolean {
   const table = db.stationOutlook,
     visit = db.stationVisit.characterId.find(characterId);
   if (!visit) return false;
   const old = table.characterId.find(characterId),
     { stationId } = visit,
-    outlookJson = JSON.stringify(outlookOf({ db }, characterId));
+    outlookJson = JSON.stringify(outlookOf({ db }, characterId, windows));
   if (old?.stationId === stationId && old.outlookJson === outlookJson)
     return false;
   const row = { characterId, stationId, outlookJson };
@@ -85,11 +104,14 @@ export function syncOutlooks(
 ): boolean {
   const table = db.stationOutlook,
     left = new Set([...table.iter()].map((row) => row.characterId));
+  const windows: Windows | undefined = db.crewPassSwitch?.id.find(0)
+    ? new Map()
+    : undefined;
   let changed = false;
   for (const { id } of connected) {
     if (!db.stationVisit.characterId.find(id)) continue;
     left.delete(id);
-    if (save(db, id)) changed = true;
+    if (save(db, id, windows)) changed = true;
   }
   for (const id of left) table.characterId.delete(id);
   return changed;

@@ -657,6 +657,11 @@ export function returnToShip(
 
 // ------------------------------------------------------------------- walking
 
+/** Doors, lifts and gates do not change inside a batch of walk sweeps.
+ * Each body still asks for collision at its exact position. Hangars use
+ * their own ship and stairs and never use these shared passages. */
+export type WalkPassages = Map<string, ReturnType<typeof stationPassages>>;
+
 /** One step of at most 50 ms. False: this character is not on a station. */
 export function stepStationActor(
   ctx: Context,
@@ -665,14 +670,23 @@ export function stepStationActor(
   seconds: number,
   /** Asked instead of walking: a way over an obstacle. */
   over?: StepOver,
+  batch?: { passages: WalkPassages; save: (row: Actor) => void },
 ): boolean {
   if (!ctx.db.stationVisit?.characterId.find(actor.id)) return false;
   const place = stationPlace(ctx, actor);
   if (!place || (over && place.visit.linkId)) return true;
+  let ways;
+  if (batch && !place.hangarId) {
+    ways = batch.passages.get(place.stationId);
+    if (!ways) {
+      ways = stationPassages(ctx, place.stationId);
+      batch.passages.set(place.stationId, ways);
+    }
+  }
   const position: [number, number] = [actor.localX, actor.localY],
     start = { shipId: place.stationId, deckId: place.deckId, position },
     frame = withoutPenetratedObstacles(
-      stationFrame(ctx, place, place),
+      stationFrame(ctx, place, place, ways),
       position,
       STATION_BODY_RADIUS_M,
     );
@@ -703,8 +717,11 @@ export function stepStationActor(
   if (pad && !hangarId) return true;
   const moved = localX !== actor.localX || localY !== actor.localY,
     sprinting = command.sprint && moved;
-  if (moved || sprinting !== actor.sprinting)
-    saveCharacter(ctx, { ...actor, localX, localY, sprinting });
+  if (moved || sprinting !== actor.sprinting) {
+    const row = { ...actor, localX, localY, sprinting };
+    if (batch) batch.save(row);
+    else saveCharacter(ctx, row);
+  }
   const next = {
       ...settleOnStation(ctx, place, { x: localX, y: localY }),
       hangarId,

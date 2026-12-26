@@ -509,6 +509,21 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
   const watched = countingPositions(view());
   expect(show("currentInteriorCrew", watched.ctx)).toBe("[]");
   expect(pass(watched.ctx)).toBe(key);
+  const sameRoom = {
+    ...watched.ctx,
+    db: Object.create(watched.ctx.db, {
+      stationSight: {
+        get() {
+          throw Error(
+            "Outlook through other doors should not invalidate this room",
+          );
+        },
+      },
+    }),
+  };
+  expect(pass(sameRoom)).toBe(key);
+  for (const name of ["currentInteriorCrew", ...crewViews])
+    expect(show(name, sameRoom)).toEqual(show(name, view()));
   expect(watched.read).toEqual([]);
   harness.withReducerTx(operatorAuth, (ctx) => {
     const body = ctx.db.character.id.find(other)!;
