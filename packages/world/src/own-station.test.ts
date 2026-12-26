@@ -12,6 +12,7 @@ import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import { wingToStation } from "@sidereal/sim/station-structure";
 import { saveCharacter } from "./character-place";
 import { damageComponent, isShipDestroyed } from "./combat-damage";
+import { ownInstances } from "./construction-instances";
 import { tryStepOut } from "./eva";
 import { createWorldTestContext } from "./module-test-harness";
 import {
@@ -252,10 +253,19 @@ it("is on the map of others only after they have seen it", () => {
     run((ctx) =>
       worldModule.setStationGuest(ctx, { name: "Guest", uses: false, allow }),
     );
+  const told = () =>
+    run(ownInstances, guest).find(({ id }) => id === mine())?.documentJson;
+  expect(told()).toBeUndefined();
   pass(true);
   expect(shown()).toMatchObject([{ welcome: true }]);
+  // Its shell comes with the pass, so that it can be drawn in time, and nothing of what is in its rooms.
+  const shell = told()!,
+    whole = run(ownInstances).find(({ id }) => id === mine())!.documentJson;
+  expect(JSON.parse(shell).prefab.document.id).toBe(OWN_STATION.prefabId);
+  expect(shell.length).toBeLessThan(whole.length);
   pass(false);
   expect(shown()).toEqual([]);
+  expect(told()).toBeUndefined();
 }, 120_000);
 
 it("lets in whom its owner names, and tells the others whose it is", () => {
@@ -318,6 +328,13 @@ it("lets in whom its owner names, and tells the others whose it is", () => {
   const at = () => db().character.id.find(them).shipId;
   expect(cross(theirs, hatch)).toBe(true);
   expect(at()).toBe(mine());
+  // They come in on the deck that was made ready for them.
+  expect(run(ownInstances, guest)).toMatchObject([
+    {
+      id: mine(),
+      spawnDeckId: db().constructionLocation.characterId.find(them).deckId,
+    },
+  ]);
   world.stepWorldTicks(4);
   expect(at()).toBe(mine());
   expect(cross(mine(), "visitors-outer")).toBe(true);

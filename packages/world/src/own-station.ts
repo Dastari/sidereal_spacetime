@@ -111,6 +111,19 @@ export function welcomeAt(
     if (grant.granteeId === actor.id) return true;
   return false;
 }
+/** The stations of players that let this character in: their own, and those they have a pass for. */
+export function* openStations(
+  ctx: ReadContext,
+  characterId: string,
+): Generator<string> {
+  const own = ownStationOf(ctx.db, characterId);
+  if (own) yield own.shipId;
+  for (const grant of ctx.db.constructionPassengerGrant.by_grantee.filter(
+    ctx.sender,
+  ))
+    if (grant.granteeId === characterId && isOwnStation(ctx.db, grant.shipId))
+      yield grant.shipId;
+}
 /** Said at the lock to people who are not let in. */
 export function refusedAtLock(db: ReadContext["db"], shipId: string) {
   const row = db.ownStation.shipId.find(shipId)!;

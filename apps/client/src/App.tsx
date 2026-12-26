@@ -486,6 +486,7 @@ import {
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import type { SceneState, SpaceBodyState } from "@sidereal/render";
 import {
+  asPrepared,
   boardingAhead,
   ownShipDoor,
   type ShipInside,
@@ -1479,10 +1480,15 @@ export default function App({
     hasStationPlan(stationHere.planId, stationHere.planRevision);
   // Its parts come in next to the rest instead of after it, for a ship on its way to a berth too.
   const lastInside = useRef<ShipInside | undefined>(undefined);
+  const [seenInside] = useState(() => new Map<string, ShipInside>());
   const boarding =
     c && status === "ready"
-      ? boardingAhead(c.db, lastInside.current)
+      ? boardingAhead(c.db, lastInside.current, seenInside)
       : undefined;
+  // Vessels behind a lock as they were made ready, each until the player is aboard it.
+  const [preparedInside] = useState(() => new Map<string, ShipInside>());
+  const insideAhead = boarding?.ahead?.input.construction;
+  if (insideAhead) preparedInside.set(insideAhead.instanceId, insideAhead);
   const aboardStation = !!stationHere || !!boarding?.files;
   const spotHere: StationSpot | undefined = stationVisit &&
     stationHere &&
@@ -1769,9 +1775,28 @@ export default function App({
     const timer = setTimeout(() => refresh((v) => v + 1), RESUME_MS + 50);
     return () => clearTimeout(timer);
   }, [paused, status]);
-  const requestedVessel = useRef({ key: sceneKey, input: vesselInput });
-  requestedVessel.current = { key: sceneKey, input: vesselInput };
-  if (vesselInput.construction) lastInside.current = vesselInput.construction;
+  const insideNow = vesselInput.construction;
+  if (insideNow && loadedSceneKey === sceneKey)
+    preparedInside.delete(insideNow.instanceId);
+  const vesselWanted = insideNow
+    ? {
+        ...vesselInput,
+        construction: asPrepared(
+          insideNow,
+          preparedInside.get(insideNow.instanceId),
+        ),
+      }
+    : vesselInput;
+  const requestedVessel = useRef({ key: sceneKey, input: vesselWanted });
+  requestedVessel.current = { key: sceneKey, input: vesselWanted };
+  if (vesselInput.construction) {
+    lastInside.current = vesselInput.construction;
+    // This one and the one before it.
+    const { instanceId } = vesselInput.construction;
+    seenInside.delete(instanceId);
+    seenInside.set(instanceId, vesselInput.construction);
+    if (seenInside.size > 2) seenInside.delete([...seenInside.keys()][0]!);
+  }
   acceptedSceneKey.current = sceneKey;
   loadingRef.current =
     !worldReady ||

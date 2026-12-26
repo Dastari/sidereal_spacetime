@@ -4,6 +4,7 @@ import { saveCharacter, saveWalkStep, supportedBody } from "./character-place";
 import { activeCharacterFor } from "./active-character";
 import { furnishingState } from "./ship-furnishings-tables";
 import { visitorShell } from "./visitor-ship";
+import { openStations } from "./own-station";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import {
   acceptedStationVisitorAccess,
@@ -602,8 +603,26 @@ export const instanceProjection = t.row("ConstructionInstanceStatus", {
   furnishingRevision: t.u64(),
   furnishingsJson: t.string(),
 });
+/** The owner of a station and whoever has a pass for it get its plan before they are there, so that its
+ * rooms can be drawn as soon as they step through the lock. A guest gets the shell only: what stands in
+ * the rooms comes when they see them. */
+function withOpenStations(ctx: ReadContext) {
+  const readable = readableInstances(ctx),
+    actor = ctx.db.ownStation && actorFor(ctx);
+  if (actor)
+    for (const shipId of openStations(ctx, actor.id)) {
+      const station = ctx.db.constructionInstance.id.find(shipId);
+      if (
+        station &&
+        (station.owner.isEqual(ctx.sender) || visitorShell(station)) &&
+        !readable.some(({ id }) => id === shipId)
+      )
+        readable.push(station);
+    }
+  return readable;
+}
 export function ownInstances(ctx: ReadContext) {
-  return readableInstances(ctx).map((instance) => {
+  return withOpenStations(ctx).map((instance) => {
     const {
         id,
         workspaceId,
