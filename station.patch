@@ -1,0 +1,527 @@
+diff --git a/packages/world/src/crew-passes.ts b/packages/world/src/crew-passes.ts
+index 2f794157b..551eed59f 100644
+--- a/packages/world/src/crew-passes.ts
++++ b/packages/world/src/crew-passes.ts
+@@ -13,7 +13,7 @@ import {
+   type AnonymousViewCtx,
+ } from "spacetimedb/server";
+ import type world from "./index";
+-import { activeCharacterFor } from "./active-character";
++import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
+ import { placedContext } from "./character-place";
+ import { crewRows } from "./construction-passenger-views";
+ import { hasGameReadAccess } from "./game-read-access";
+@@ -27,14 +27,9 @@ import { personOf } from "./station-outside";
+ import {
+   stationPeople,
+   stationPlace,
+-  stationSight,
+   stationStructureOf,
+ } from "./station-visit";
+-import {
+-  checkStationSights,
+-  stationRoomInView,
+-  stationSeenAt,
+-} from "./station-ways";
++import { checkStationSights, stationSeenAt } from "./station-ways";
+ import { leaveOutQueryBuilder } from "./view-query-builder";
+ 
+ type Schema = InferSchema<typeof world>;
+@@ -80,6 +75,8 @@ export function setCrewPasses(
+     db.crewReady.connectionId.delete(row.connectionId);
+   for (const row of [...db.stationSeen.iter()])
+     db.stationSeen.characterId.delete(row.characterId);
++  for (const row of [...db.watchSignalState.iter()])
++    db.watchSignalState.stationId.delete(row.stationId);
+   if (args.on) {
+     db.crewPassSwitch.insert({ id: 0, generation: args.operationId });
+     checkStationSights(db);
+@@ -121,7 +118,7 @@ function room(ctx: Shared, stationId: string, roomId: string) {
+     if (
+       !body.connected ||
+       !hasGameReadAccess(ctx.db, body.owner) ||
+-      activeCharacterFor(ctx.db, body.owner)?.id !== body.id
++      activeCharacterIdFor(ctx.db, body.owner) !== body.id
+     )
+       continue;
+     for (const session of ctx.db.authSession.by_owner.filter(body.owner))
+@@ -147,8 +144,10 @@ function ownRoom(ctx: View) {
+   if (!actor?.connected) return;
+   const place = stationPlace(ctx, actor);
+   if (!place || place.hangarId || place.visit.linkId) return;
+-  const id = stationRoomInView(ctx, place);
+-  if (!id || !stationSight(ctx, place).seesRoom(id)) return;
++  // sharedRoom is set only when this person sees the room and is
++  // visible there alone. Their outlook through other doors is irrelevant.
++  const id = stationSeenAt(ctx, place)?.sharedRoom;
++  if (!id) return;
+   const group = room(ctx, place.stationId, id);
+   if (group?.bodies.some(({ body }) => body.id === actor.id)) return group;
+ }
+diff --git a/packages/world/src/drones-tables.ts b/packages/world/src/drones-tables.ts
+index f3e12ee1e..7bf3c1191 100644
+--- a/packages/world/src/drones-tables.ts
++++ b/packages/world/src/drones-tables.ts
+@@ -230,6 +230,11 @@ export const droneProjection = t.row("VisibleDrone", {
+    * warned | answered. */
+   notice: t.string(),
+ });
++/** Derived lamp state. The per-person notices stay in watch_person. */
++export const watchSignalState = table(
++  { name: "watch_signal_state" },
++  { stationId: t.string().primaryKey(), alarm: t.bool() },
++);
+ /**
+  * What the Common Watch of a station knows about a person: a warning, who hit
+  * them first, and if they look into the rooms of a patrol. A row is written only
+diff --git a/packages/world/src/index.ts b/packages/world/src/index.ts
+index 5c9bb8eab..8ef15f1e5 100644
+--- a/packages/world/src/index.ts
++++ b/packages/world/src/index.ts
+@@ -1365,6 +1365,7 @@ const db = schema(
+     droneBoard: droneTables.droneBoard,
+     arenaFighter: droneTables.arenaFighter,
+     watchPerson: droneTables.watchPerson,
++    watchSignalState: droneTables.watchSignalState,
+     stationNotice: stationSightTables.stationNotice,
+     stationCameraFault: stationSightTables.stationCameraFault,
+     stationAlarm: stationSightTables.stationAlarm,
+@@ -2381,6 +2382,7 @@ function walkFor(
+   micros: bigint,
+   poweredAt = ctx.timestamp,
+   stationSweeps?: Map<string, Map<string, readonly [number, number]>>,
++  passages?: stationPlan.WalkPassages,
+ ) {
+   const before = ctx.db.character.id.find(characterId);
+   const beforeVisit = ctx.db.stationVisit.characterId.find(characterId);
+@@ -2391,13 +2393,24 @@ function walkFor(
+     micros,
+     ctx.timestamp.microsSinceUnixEpoch,
+   );
+-  walkSteps(ctx, characterId, paid.command, paid.micros, poweredAt);
++  const batch =
++    beforeVisit && (passages || ctx.db.crewPassSwitch?.id.find(0))
++      ? {
++          passages: passages ?? new Map(),
++          save: (row: Infer<typeof character.rowType>) =>
++            saveWalkStep(ctx, row),
++        }
++      : undefined;
++  walkSteps(ctx, characterId, paid.command, paid.micros, poweredAt, batch);
+   const after = ctx.db.character.id.find(characterId);
+   if (
+     after &&
+     (after.localX !== before?.localX || after.localY !== before.localY)
+   ) {
+     syncSight(ctx.db, after);
++    // Movement can take several collision sweeps. Only the final point
++    // can reach a view, in the transaction that also settles the doors.
++    if (batch) stationWays.syncStationSight(ctx.db, after);
+     const afterVisit = ctx.db.stationVisit.characterId.find(characterId);
+     if (!afterVisit && after.shipId && shipRestOf(ctx.db, after.shipId)?.air) {
+       wakeShipAir(ctx.db, after.shipId);
+@@ -2435,6 +2448,7 @@ function walkSteps(
+   sent: WalkCommand,
+   micros: bigint,
+   poweredAt: Timestamp,
++  batch?: Parameters<typeof stationPlan.stepStationActor>[5],
+ ) {
+   const ground: constructionInstances.WalkGround = {};
+   for (let left = micros; left > 0n; left -= WALK_STEP_MICROS) {
+@@ -2447,7 +2461,14 @@ function walkSteps(
+     // From a station through a collar, or up to a ship in a bay, onto its deck.
+     if (stationDocking.tryBoardFromStation(ctx, actor, command)) return;
+     if (
+-      !stationPlan.stepStationActor(ctx, actor, command, Number(step) / 1e6) &&
++      !stationPlan.stepStationActor(
++        ctx,
++        actor,
++        command,
++        Number(step) / 1e6,
++        undefined,
++        batch,
++      ) &&
+       !constructionInstances.stepActor(
+         ctx,
+         actor,
+@@ -3067,6 +3088,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
+     stationDefence.stepStationDefence(ctx);
+     stepStationGuns(ctx);
+     const connected: Infer<typeof character.rowType>[] = [];
++    const passages: stationPlan.WalkPassages | undefined =
++      ctx.db.crewPassSwitch?.id.find(0) ? new Map() : undefined;
+     const stationSweeps = new Map<
+       string,
+       Map<string, readonly [number, number]>
+@@ -3151,6 +3174,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
+         due + pay.walk,
+         ctx.timestamp,
+         stationSweeps,
++        passages,
+       );
+     }
+     for (const [stationId, sweptFrom] of stationSweeps)
+diff --git a/packages/world/src/station-outlook.ts b/packages/world/src/station-outlook.ts
+index 003efc785..26a0b5253 100644
+--- a/packages/world/src/station-outlook.ts
++++ b/packages/world/src/station-outlook.ts
+@@ -15,6 +15,7 @@ import type world from "./index";
+ import { stationPassages } from "./station-passages";
+ import { stationPlaceOf, type StationReadContext } from "./station-visit";
+ import { stationRoomsInView } from "./station-ways";
++import { openForSight } from "./station-sight-changes";
+ 
+ /** A door opens when somebody is 3 m from it, and their picture shows the next room at once. What the
+  * windows there show is sent from this far on: half a second before, also when they run. */
+@@ -22,9 +23,14 @@ const DOOR_AHEAD_M = 6.5;
+ 
+ type Db = ReducerCtx<InferSchema<typeof world>>["db"];
+ 
++type Windows = Map<
++  string,
++  { sightDoors: ReadonlySet<string>; doors: ReadonlySet<string> }
++>;
+ function outlookOf(
+   ctx: StationReadContext,
+   characterId: string,
++  windows?: Windows,
+ ): StationOutlook {
+   const place = stationPlaceOf(ctx, characterId);
+   if (!place) return NO_OUTLOOK;
+@@ -35,10 +41,23 @@ function outlookOf(
+     hatchBehind(station.plan, { deck, x, y })
+   )
+     return WHOLE_OUTLOOK;
++  // No door or berth changes while these windows are measured.
++  let openings = windows?.get(stationId);
++  if (windows && !openings) {
++    openings = {
++      sightDoors: openForSight(ctx.db, stationId, station),
++      doors: stationPassages(ctx, stationId).doors,
++    };
++    windows.set(stationId, openings);
++  }
+   const outlook = stationOutlook(
+       station,
+-      stationRoomsInView(ctx, place, DOOR_AHEAD_M),
+-      stationPassages(ctx, stationId).doors,
++      stationRoomsInView(
++        openings ? { db: ctx.db, sightDoors: openings.sightDoors } : ctx,
++        place,
++        DOOR_AHEAD_M,
++      ),
++      openings?.doors ?? stationPassages(ctx, stationId).doors,
+     ),
+     room = station.roomAt(deck, x, y)?.id,
+     // A ship of a type they have not seen yet takes a while to load, so they get those in the bays
+@@ -63,13 +82,13 @@ export function startOutlook(ctx: { db: Db }, characterId: string) {
+     // Measured by what they saw before; the next step fills it in again.
+     ctx.db.spaceContacts?.observerId.delete(characterId);
+ }
+-function save(db: Db, characterId: string): boolean {
++function save(db: Db, characterId: string, windows?: Windows): boolean {
+   const table = db.stationOutlook,
+     visit = db.stationVisit.characterId.find(characterId);
+   if (!visit) return false;
+   const old = table.characterId.find(characterId),
+     { stationId } = visit,
+-    outlookJson = JSON.stringify(outlookOf({ db }, characterId));
++    outlookJson = JSON.stringify(outlookOf({ db }, characterId, windows));
+   if (old?.stationId === stationId && old.outlookJson === outlookJson)
+     return false;
+   const row = { characterId, stationId, outlookJson };
+@@ -85,11 +104,14 @@ export function syncOutlooks(
+ ): boolean {
+   const table = db.stationOutlook,
+     left = new Set([...table.iter()].map((row) => row.characterId));
++  const windows: Windows | undefined = db.crewPassSwitch?.id.find(0)
++    ? new Map()
++    : undefined;
+   let changed = false;
+   for (const { id } of connected) {
+     if (!db.stationVisit.characterId.find(id)) continue;
+     left.delete(id);
+-    if (save(db, id)) changed = true;
++    if (save(db, id, windows)) changed = true;
+   }
+   for (const id of left) table.characterId.delete(id);
+   return changed;
+diff --git a/packages/world/src/station-plan-host.ts b/packages/world/src/station-plan-host.ts
+index f76520afa..be3afe5a5 100644
+--- a/packages/world/src/station-plan-host.ts
++++ b/packages/world/src/station-plan-host.ts
+@@ -657,6 +657,11 @@ export function returnToShip(
+ 
+ // ------------------------------------------------------------------- walking
+ 
++/** Doors, lifts and gates do not change inside a batch of walk sweeps.
++ * Each body still asks for collision at its exact position. Hangars use
++ * their own ship and stairs and never use these shared passages. */
++export type WalkPassages = Map<string, ReturnType<typeof stationPassages>>;
++
+ /** One step of at most 50 ms. False: this character is not on a station. */
+ export function stepStationActor(
+   ctx: Context,
+@@ -665,14 +670,23 @@ export function stepStationActor(
+   seconds: number,
+   /** Asked instead of walking: a way over an obstacle. */
+   over?: StepOver,
++  batch?: { passages: WalkPassages; save: (row: Actor) => void },
+ ): boolean {
+   if (!ctx.db.stationVisit?.characterId.find(actor.id)) return false;
+   const place = stationPlace(ctx, actor);
+   if (!place || (over && place.visit.linkId)) return true;
++  let ways;
++  if (batch && !place.hangarId) {
++    ways = batch.passages.get(place.stationId);
++    if (!ways) {
++      ways = stationPassages(ctx, place.stationId);
++      batch.passages.set(place.stationId, ways);
++    }
++  }
+   const position: [number, number] = [actor.localX, actor.localY],
+     start = { shipId: place.stationId, deckId: place.deckId, position },
+     frame = withoutPenetratedObstacles(
+-      stationFrame(ctx, place, place),
++      stationFrame(ctx, place, place, ways),
+       position,
+       STATION_BODY_RADIUS_M,
+     );
+@@ -703,8 +717,11 @@ export function stepStationActor(
+   if (pad && !hangarId) return true;
+   const moved = localX !== actor.localX || localY !== actor.localY,
+     sprinting = command.sprint && moved;
+-  if (moved || sprinting !== actor.sprinting)
+-    saveCharacter(ctx, { ...actor, localX, localY, sprinting });
++  if (moved || sprinting !== actor.sprinting) {
++    const row = { ...actor, localX, localY, sprinting };
++    if (batch) batch.save(row);
++    else saveCharacter(ctx, row);
++  }
+   const next = {
+       ...settleOnStation(ctx, place, { x: localX, y: localY }),
+       hangarId,
+diff --git a/packages/world/src/station-sight.test.ts b/packages/world/src/station-sight.test.ts
+index 9f5c019af..00cca0911 100644
+--- a/packages/world/src/station-sight.test.ts
++++ b/packages/world/src/station-sight.test.ts
+@@ -509,6 +509,21 @@ test("one crew pass serves a room, revokes on exit and never reveals a closed li
+   const watched = countingPositions(view());
+   expect(show("currentInteriorCrew", watched.ctx)).toBe("[]");
+   expect(pass(watched.ctx)).toBe(key);
++  const sameRoom = {
++    ...watched.ctx,
++    db: Object.create(watched.ctx.db, {
++      stationSight: {
++        get() {
++          throw Error(
++            "Outlook through other doors should not invalidate this room",
++          );
++        },
++      },
++    }),
++  };
++  expect(pass(sameRoom)).toBe(key);
++  for (const name of ["currentInteriorCrew", ...crewViews])
++    expect(show(name, sameRoom)).toEqual(show(name, view()));
+   expect(watched.read).toEqual([]);
+   harness.withReducerTx(operatorAuth, (ctx) => {
+     const body = ctx.db.character.id.find(other)!;
+diff --git a/packages/world/src/station-visit.ts b/packages/world/src/station-visit.ts
+index 399b539ff..b73cddb89 100644
+--- a/packages/world/src/station-visit.ts
++++ b/packages/world/src/station-visit.ts
+@@ -24,6 +24,7 @@ import {
+   stationPersonRooms,
+   stationRoomsOfPerson,
+   stationRoomsToSend,
++  stationSeenAt,
+ } from "./station-ways";
+ import { stationStructureFor } from "./station-plans";
+ 
+@@ -187,13 +188,35 @@ export function stationDeckOf(ctx: StationReadContext, characterId: string) {
+  * must ask this for each row.
+  */
+ export function stationSight(ctx: StationReadContext, place: StationPlace) {
+-  const rooms = stationRoomsToSend(ctx, place);
++  // People in the same shared room already see one another. Reading
++  // the outlook here would repeat every crew view when somebody walks
++  // past a window, even if no one is on the other side.
++  let seen: ReadonlySet<string> | undefined, shared: string | undefined;
++  const rooms = () => (seen ??= stationRoomsToSend(ctx, place));
++  const sameRoom = (
++    other: Pick<StationPlace, "deck"> & {
++      visit: { characterId: string; linkId: string };
++    },
++  ) => {
++    shared ??= stationSeenAt(ctx, place)?.sharedRoom ?? "";
++    return (
++      !!shared &&
++      stationSeenAt(ctx, {
++        station: place.station,
++        stationId: place.stationId,
++        deck: other.deck,
++        visit: other.visit,
++      })?.sharedRoom === shared
++    );
++  };
+   return {
+-    rooms,
+-    seesRoom: (roomId: string) => rooms.has(roomId),
++    get rooms() {
++      return rooms();
++    },
++    seesRoom: (roomId: string) => rooms().has(roomId),
+     sees: (at: { deck: number; x: number; y: number }) => {
+       const room = place.station.roomAt(at.deck, at.x, at.y);
+-      return !!room && rooms.has(room.id);
++      return !!room && rooms().has(room.id);
+     },
+     /** For what may also lie or hang in the hatch to a ship, where no room is. */
+     seesThing: (at: { deck: number; x: number; y: number }) =>
+@@ -201,7 +224,7 @@ export function stationSight(ctx: StationReadContext, place: StationPlace) {
+         station: place.station,
+         stationId: place.stationId,
+         ...{ deck: at.deck, x: at.x, y: at.y, visit: { linkId: "" } },
+-      }).some((id) => rooms.has(id)),
++      }).some((id) => rooms().has(id)),
+     /** For people instead of `sees`: on a stair they are seen from both decks, in
+      * a lift with shut doors only by who rides with them. */
+     seesPerson: (other: {
+@@ -212,7 +235,8 @@ export function stationSight(ctx: StationReadContext, place: StationPlace) {
+     }) =>
+       (other.visit.linkId === place.visit.linkId &&
+         joinsDecks(stationWaysOf(place.station), place.visit.linkId)) ||
+-      stationRoomsOfPerson(ctx, place, other).some((id) => rooms.has(id)),
++      sameRoom(other) ||
++      stationRoomsOfPerson(ctx, place, other).some((id) => rooms().has(id)),
+   };
+ }
+ /** The place in the shape of a ship's `construction_location` row. */
+@@ -294,6 +318,7 @@ export const stationFrame = (
+     visit?: { linkId: string };
+   },
+   at?: { x: number; y: number },
++  passages?: ReturnType<typeof stationPassages>,
+ ) => ({
+   ...stationDeckFrame(
+     place.station,
+@@ -302,7 +327,7 @@ export const stationFrame = (
+     // Up on a gantry there are no doors, and nothing that comes and goes.
+     stationGantries(place.station.plan).has(place.visit?.linkId ?? "")
+       ? CLOSED_PASSAGES
+-      : stationPassages(ctx, place.stationId, place.hangarId),
++      : (passages ?? stationPassages(ctx, place.stationId, place.hangarId)),
+     at,
+     place.visit?.linkId,
+   )!,
+diff --git a/packages/world/src/station-watch.test.ts b/packages/world/src/station-watch.test.ts
+index e600920f6..c5fdf67c9 100644
+--- a/packages/world/src/station-watch.test.ts
++++ b/packages/world/src/station-watch.test.ts
+@@ -33,7 +33,13 @@ import {
+   stationDeckId,
+   stationStructure,
+ } from "@sidereal/sim/station-structure";
+-import { HALL, MEDICAL, STATION, stationWorld } from "./station-test-world";
++import {
++  HALL,
++  MEDICAL,
++  STATION,
++  stationWorld,
++  table,
++} from "./station-test-world";
+ 
+ vi.mock("./station-ways", async (original) => ({
+   ...(await original<object>()),
+@@ -117,7 +123,15 @@ describe("the patrol at the checkpoint", () => {
+     expect(stage()).toBe("");
+   });
+   test("warn first, answer a second attack, stop after ten quiet seconds", () => {
++    const signals = table("stationId");
++    Object.assign(w.db, {
++      watchSignalState: signals,
++      crewPassSwitch: { id: { find: () => ({}) } },
++    });
++    w.run(100);
++    expect(signals.stationId.find(STATION)?.alarm).toBe(false);
+     shoot();
++    expect(signals.stationId.find(STATION)?.alarm).toBe(true);
+     expect(stage()).toBe("warned");
+     w.run(4_100);
+     expect(seen()[0]).toMatchObject({ signal: "alarm", notice: "warned" });
+@@ -141,6 +155,7 @@ describe("the patrol at the checkpoint", () => {
+     w.run(11_000);
+     expect(health()).toBe(100);
+     expect(stage()).toBe("");
++    expect(signals.stationId.find(STATION)?.alarm).toBe(false);
+     expect(seen()[0].signal).toBe("patrol");
+   });
+   test("they never shoot somebody who is down", () => {
+diff --git a/packages/world/src/station-watch.ts b/packages/world/src/station-watch.ts
+index 239b7f064..9a45c652b 100644
+--- a/packages/world/src/station-watch.ts
++++ b/packages/world/src/station-watch.ts
+@@ -147,6 +147,21 @@ const caseOf = (row: PersonRow): WatchCase => ({
+   sinceMs: row.sinceMs,
+   harmMs: row.harmMs,
+ });
++/** Every drone watcher needs the same lamp signal. Rebuild it once per
++ * station when a case opens or closes, including a departure mid-warning. */
++function alarmAt(db: ReadContext["db"], stationId: string) {
++  for (const person of db.watchPerson.by_station.filter(stationId))
++    if (person.stage) return true;
++  return false;
++}
++function refreshSignal(ctx: Context, stationId: string) {
++  const table = ctx.db.watchSignalState;
++  if (!table || !ctx.db.crewPassSwitch?.id.find(0)) return;
++  const old = table.stationId.find(stationId),
++    alarm = alarmAt(ctx.db, stationId);
++  if (!old) table.insert({ stationId, alarm });
++  else if (old.alarm !== alarm) table.stationId.update({ stationId, alarm });
++}
+ function savePerson(
+   ctx: Context,
+   characterId: string,
+@@ -176,6 +191,9 @@ function savePerson(
+     changed(old, { ...row, owner: old.owner })
+   )
+     ctx.db.watchPerson.characterId.update(row);
++  if (old?.stage && old.stationId !== stationId)
++    refreshSignal(ctx, old.stationId);
++  if (!!base.stage !== !!row.stage) refreshSignal(ctx, stationId);
+ }
+ /** A patrol hears everything loud in its rooms. */
+ function onBeat(ctx: Context, characterId: string) {
+@@ -430,7 +448,9 @@ export function attackedPerson(
+   charge(ctx, attackerId, stationId, "person");
+ }
+ export function leaveWatch(ctx: Context, characterId: string) {
++  const old = ctx.db.watchPerson?.characterId.find(characterId);
+   ctx.db.watchPerson?.characterId.delete(characterId);
++  if (old?.stage) refreshSignal(ctx, old.stationId);
+ }
+ 
+ // ------------------------------------------------------------------------ step
+@@ -439,6 +459,8 @@ export function leaveWatch(ctx: Context, characterId: string) {
+ export function stepStationWatch(ctx: Context, stationId: string) {
+   const station = stationStructureOf(ctx, stationId);
+   if (!station || !ctx.db.watchPerson) return;
++  if (!ctx.db.watchSignalState?.stationId.find(stationId))
++    refreshSignal(ctx, stationId);
+   securityLooks(ctx, stationId, station);
+   for (const floor of floorsOf(station))
+     stepFloor(ctx, stationId, station, floor);
+@@ -810,8 +832,8 @@ export function watchSees(ctx: ReadContext) {
+       .map((id) => own.stationId + MARK + id),
+     // Told to behave is not the warning before fire.
+     notice: own.stage && !own.harmMs ? "wary" : own.stage,
+-    alarm: [...ctx.db.watchPerson.by_station.filter(own.stationId)].some(
+-      (p) => p.stage,
+-    ),
++    alarm:
++      ctx.db.watchSignalState?.stationId.find(own.stationId)?.alarm ??
++      alarmAt(ctx.db, own.stationId),
+   };
+ }
