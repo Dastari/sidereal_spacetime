@@ -33,7 +33,13 @@ import {
   stationDeckId,
   stationStructure,
 } from "@sidereal/sim/station-structure";
-import { HALL, MEDICAL, STATION, stationWorld } from "./station-test-world";
+import {
+  HALL,
+  MEDICAL,
+  STATION,
+  stationWorld,
+  table,
+} from "./station-test-world";
 
 vi.mock("./station-ways", async (original) => ({
   ...(await original<object>()),
@@ -117,7 +123,15 @@ describe("the patrol at the checkpoint", () => {
     expect(stage()).toBe("");
   });
   test("warn first, answer a second attack, stop after ten quiet seconds", () => {
+    const signals = table("stationId");
+    Object.assign(w.db, {
+      watchSignalState: signals,
+      crewPassSwitch: { id: { find: () => ({}) } },
+    });
+    w.run(100);
+    expect(signals.stationId.find(STATION)?.alarm).toBe(false);
     shoot();
+    expect(signals.stationId.find(STATION)?.alarm).toBe(true);
     expect(stage()).toBe("warned");
     w.run(4_100);
     expect(seen()[0]).toMatchObject({ signal: "alarm", notice: "warned" });
@@ -141,6 +155,7 @@ describe("the patrol at the checkpoint", () => {
     w.run(11_000);
     expect(health()).toBe(100);
     expect(stage()).toBe("");
+    expect(signals.stationId.find(STATION)?.alarm).toBe(false);
     expect(seen()[0].signal).toBe("patrol");
   });
   test("they never shoot somebody who is down", () => {

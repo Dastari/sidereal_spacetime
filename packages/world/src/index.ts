@@ -1366,6 +1366,7 @@ const db = schema(
     droneBoard: droneTables.droneBoard,
     arenaFighter: droneTables.arenaFighter,
     watchPerson: droneTables.watchPerson,
+    watchSignalState: droneTables.watchSignalState,
     stationNotice: stationSightTables.stationNotice,
     stationCameraFault: stationSightTables.stationCameraFault,
     stationAlarm: stationSightTables.stationAlarm,
@@ -2366,6 +2367,7 @@ function walkFor(
   micros: bigint,
   poweredAt = ctx.timestamp,
   stationSweeps?: Map<string, Map<string, readonly [number, number]>>,
+  passages?: stationPlan.WalkPassages,
 ) {
   const before = ctx.db.character.id.find(characterId);
   const beforeVisit = ctx.db.stationVisit.characterId.find(characterId);
@@ -2376,13 +2378,24 @@ function walkFor(
     micros,
     ctx.timestamp.microsSinceUnixEpoch,
   );
-  walkSteps(ctx, characterId, paid.command, paid.micros, poweredAt);
+  const batch =
+    beforeVisit && (passages || ctx.db.crewPassSwitch?.id.find(0))
+      ? {
+          passages: passages ?? new Map(),
+          save: (row: Infer<typeof character.rowType>) =>
+            saveWalkStep(ctx, row),
+        }
+      : undefined;
+  walkSteps(ctx, characterId, paid.command, paid.micros, poweredAt, batch);
   const after = ctx.db.character.id.find(characterId);
   if (
     after &&
     (after.localX !== before?.localX || after.localY !== before.localY)
   ) {
     syncSight(ctx.db, after);
+    // Movement can take several collision sweeps. Only the final point
+    // can reach a view, in the transaction that also settles the doors.
+    if (batch) stationWays.syncStationSight(ctx.db, after);
     const afterVisit = ctx.db.stationVisit.characterId.find(characterId);
     if (!afterVisit && after.shipId && shipRestOf(ctx.db, after.shipId)?.air) {
       wakeShipAir(ctx.db, after.shipId);
@@ -2420,6 +2433,7 @@ function walkSteps(
   sent: WalkCommand,
   micros: bigint,
   poweredAt: Timestamp,
+  batch?: Parameters<typeof stationPlan.stepStationActor>[5],
 ) {
   const ground: constructionInstances.WalkGround = {};
   for (let left = micros; left > 0n; left -= WALK_STEP_MICROS) {
@@ -2432,7 +2446,14 @@ function walkSteps(
     // From a station through a collar, or up to a ship in a bay, onto its deck.
     if (stationDocking.tryBoardFromStation(ctx, actor, command)) return;
     if (
-      !stationPlan.stepStationActor(ctx, actor, command, Number(step) / 1e6) &&
+      !stationPlan.stepStationActor(
+        ctx,
+        actor,
+        command,
+        Number(step) / 1e6,
+        undefined,
+        batch,
+      ) &&
       !constructionInstances.stepActor(
         ctx,
         actor,
@@ -3053,6 +3074,8 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stationDefence.stepStationDefence(ctx);
     stepStationGuns(ctx);
     const connected: Infer<typeof character.rowType>[] = [];
+    const passages: stationPlan.WalkPassages | undefined =
+      ctx.db.crewPassSwitch?.id.find(0) ? new Map() : undefined;
     const stationSweeps = new Map<
       string,
       Map<string, readonly [number, number]>
@@ -3137,6 +3160,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         due + pay.walk,
         ctx.timestamp,
         stationSweeps,
+        passages,
       );
     }
     for (const [stationId, sweptFrom] of stationSweeps)

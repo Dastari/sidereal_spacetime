@@ -125,6 +125,7 @@ const PRIVATE_TABLES = [
   "crew_pass_switch",
   "crew_ready",
   "station_seen",
+  "watch_signal_state",
   "ship_area",
   "area_ready",
   "asteroid_rock_state",
