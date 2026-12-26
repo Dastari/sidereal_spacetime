@@ -731,6 +731,21 @@ describe("the first job of a new player", () => {
     pass();
     expect(w.db.characterProgress.characterId.find("c1").experience).toBe(80n);
   });
+  test("asks for a new berth when the reservation ends before landing", () => {
+    w.db.constructionPilotSeat.insert({ characterId: "c1" });
+    claim("assigned");
+    pass();
+    expect(now()).toEqual([3, "station:keystone"]);
+    w.db.stationBerthClaim.shipId.delete(SHIP);
+    pass();
+    expect(now()).toEqual([2, "station:keystone"]);
+    claim("assigned");
+    pass();
+    expect(now()).toEqual([3, "station:keystone"]);
+    claim("docked");
+    pass();
+    expect(now()).toEqual([4, "place:keystone.general"]);
+  });
   test("skips what is done already, and tells who has flown away the way back", () => {
     // Begins docked: nobody is sent to the helm to dock again.
     claim("docked");
