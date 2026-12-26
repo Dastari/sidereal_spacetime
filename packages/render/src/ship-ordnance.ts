@@ -1,4 +1,5 @@
 import { createSmoke } from "./ship-smoke";
+import { MISSILE_TRAIL } from "./environment/fog-stir";
 import {
   Shape,
   type CombatBatch,
@@ -380,6 +381,10 @@ export function createOrdnance() {
       if (blasts.length >= 24) blasts.shift();
       if (!reduced && event.payload !== "emp")
         smoke.burst(event, event.radiusM, now);
+      batch.fog.blast(
+        ...([event.x, event.y, Math.max(3, event.radiusM * 0.8)] as const),
+        event.payload === "emp" ? 0.55 : 1,
+      );
       blasts.push({
         row: event,
         start: now,
@@ -419,6 +424,10 @@ export function createOrdnance() {
       }
       const { x, y } = flight;
       update(flight, row, now);
+      batch.fog.trail(
+        `missile:${row.id}`,
+        ...([flight.x, flight.y, MISSILE_TRAIL] as const),
+      );
       if (!reduced) smoke.trail(flight, x, y, now, size);
       drawMissile(batch, flight, now, frame, size, reduced, a, b);
     }

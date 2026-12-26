@@ -1,3 +1,4 @@
+import { RAIL_TRAIL, SHELL_TRAIL, SHOT_TRAIL } from "./environment/fog-stir";
 import type { AimedTool } from "./mining";
 import {
   createOrdnance,
@@ -335,6 +336,21 @@ function flight(
     x = p.x - frame.x,
     z = p.z + frame.y,
     y = p.y;
+  if (burst.type === "beam")
+    batch.fog.line(
+      ...([p.x, -p.z, p.x + dx * length, -p.z - dz * length] as const),
+      SHOT_TRAIL,
+    );
+  else if (burst.type !== "launch")
+    batch.fog.trail(
+      p,
+      ...([p.x + dx * length * t, -p.z - dz * length * t] as const),
+      burst.type === "heavy"
+        ? SHELL_TRAIL
+        : burst.type === "rail"
+          ? RAIL_TRAIL
+          : SHOT_TRAIL,
+    );
   if (burst.type === "beam") {
     batch.strip(
       Shape.Beam,

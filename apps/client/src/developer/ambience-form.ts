@@ -323,6 +323,25 @@ export function ambienceGroups(
       title: "Fog",
       fields: [
         slider("fog", "density", "Thickness", fog.density, share, percent),
+        {
+          ...{ id: "ambience-fog-motion", label: "Moving fog", disabled },
+          kind: "choice",
+          value: (fog.smoke ?? 0) >= 0.5 ? "smoke" : "streaks",
+          options: [
+            { value: "streaks", label: "Streaks" },
+            { value: "smoke", label: "Smoke" },
+          ],
+          onChange: (value: string) =>
+            edit?.now((a) =>
+              putPart(a, "fog", { smoke: value === "smoke" ? 1 : 0 }),
+            ),
+          ...(own.fog?.smoke !== undefined && edit
+            ? {
+                onReset: () =>
+                  edit.now((a) => putPart(a, "fog", { smoke: undefined })),
+              }
+            : {}),
+        },
         slider(
           ...(["fog", "clearM", "Clear round the ship", fog.clearM] as const),
           ...([{ min: 5, max: 300, step: 1 }, metres] as const),

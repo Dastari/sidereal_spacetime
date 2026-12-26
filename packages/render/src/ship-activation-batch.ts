@@ -4,6 +4,7 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { fogShine } from "./environment/fog-shine";
+import { fogStir } from "./environment/fog-stir";
 import { setMeshRole } from "./mesh-roles";
 
 // One indexed draw for all active ships, without dynamic lights, textures,
@@ -210,6 +211,8 @@ export function createCombatBatch(scene: Scene) {
   }
   return {
     mesh,
+    /** What flies or bursts here also moves the fog. */
+    fog: fogStir(scene),
     strip,
     shieldSurface(
       corners: readonly (readonly [number, number])[],
