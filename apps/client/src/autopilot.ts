@@ -116,8 +116,9 @@ export function createAutopilot(now = () => performance.now()) {
   };
 }
 
-/** A goal this close to a station or gate is called by its name. */
-const NEAR_PLACE_M = 1500;
+/** A goal this close to a station or gate is called by its name. A course to a station stops 1 km
+ * before its hull; the points of a patrol lie at 1.5 km and are not the station. */
+const NEAR_PLACE_M = 1300;
 export function timeLeft(seconds: number) {
   if (!Number.isFinite(seconds)) return "";
   return seconds < 90

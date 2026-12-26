@@ -1,0 +1,101 @@
+import { expect, it, vi } from "vitest";
+import type { DeveloperDefinitionsProps } from "@sidereal/canvas-ui/developer";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import type { DeveloperDone } from "@sidereal/sim/developer-change";
+import type { EconomyAnswer } from "@sidereal/sim/economy-edit";
+import { planShelves } from "@sidereal/sim/station-economy";
+import { createEconomyRoom } from "./economy";
+
+vi.mock("@sidereal/canvas-ui/developer", () => ({
+  createDeveloperDefinitions: (ui: Record<string, unknown>) => ({
+    draw: (_r: unknown, props: unknown) => {
+      ui.view = props;
+    },
+  }),
+}));
+
+const shelf = planShelves(KEYSTONE_PLAN.id).find(
+    ({ kind, offer, shop }) =>
+      kind === "ordinary" && !shop.faction && offer.price >= 100,
+  )!,
+  { definitionId: ware, full, price } = shelf.offer;
+async function bench(factors: EconomyAnswer["factors"] = {}) {
+  const answer: EconomyAnswer = {
+    ...{ key: "", factors },
+    stations: [
+      {
+        ...{ id: "a", name: "First", planId: KEYSTONE_PLAN.id, hours: 24 },
+        shelves: [[shelf.shop.id, ware, full]],
+        flow: { [ware]: [2, 1.5] },
+      },
+    ],
+  };
+  const ui = { invalidate: vi.fn() } as Record<string, unknown>,
+    live = vi.fn(),
+    room = createEconomyRoom(ui as never, {
+      ...{ live, may: () => true, steps: () => undefined },
+      ask: async <T>() => answer as T,
+    });
+  room.open();
+  await Promise.resolve();
+  await Promise.resolve();
+  const view = () => {
+    room.draw({ x: 0, y: 0, w: 1200, h: 700 });
+    return ui.view as DeveloperDefinitionsProps;
+  };
+  const line = (id = ware) => view().lines.find((l) => l.id === id)!;
+  const set = (id: string, value: number | string) => {
+    const field = view()
+      .form!.groups.flatMap((g) => g.fields)
+      .find((f) => f.id === id)!;
+    (field as { onChange: (v: unknown) => void }).onChange(value);
+  };
+  return { room, live, view, line, set };
+}
+
+it("shows the new numbers beside the old, and asks the server before anything happens", async () => {
+  const { room, live, view, line, set } = await bench();
+  expect(line().values).toMatchObject({
+    ...{ price, "at:a": price, has: full, full, came: 2, went: 1.5 },
+  });
+  view().select(ware);
+  set("price", price * 2);
+  expect(line().before!.price).toBe(price);
+  expect(line().values["at:a"]).toBe(line().values.price);
+  expect(Number(line().values.price) / price).toBeCloseTo(2, 1);
+  // The same field again replaces the first wish.
+  set("price", price * 3);
+  expect(view().form!.changes).toHaveLength(1);
+  view().form!.publish!.run();
+  expect(live).toHaveBeenCalledWith(
+    {
+      do: "economy",
+      edits: [{ of: { good: ware }, field: "price", to: 3 }],
+    },
+    ...[expect.any(String), expect.any(String)],
+  );
+  // Taking something else back does not lose the wishes; making this change does.
+  room.refresh({ kind: "goods", undoes: "x" } as DeveloperDone);
+  expect(view().form!.changes).toHaveLength(1);
+  room.refresh({ kind: "goods" } as DeveloperDone);
+  expect(view().form!.changes).toHaveLength(0);
+  room.close();
+});
+it("changes a class by a percentage, and one of it by hand after that", async () => {
+  const { room, view, line, set } = await bench({ [ware]: { goes: 2 } });
+  view().add!.run();
+  set("scope", `class:${shelf.offer.goods}`);
+  set("price", 150);
+  expect(Number(line().values.price) / price).toBeCloseTo(1.5, 1);
+  view().select(ware);
+  set("price", price);
+  expect(line().values.price).toBe(price);
+  expect(view().form!.changes).toHaveLength(2);
+  view().form!.discard!();
+  expect(line().state.label).toBe("Changed");
+  // Back to how the game was written.
+  (view().form!.tools[0] as { action: () => void }).action();
+  view().openTab("changed");
+  expect(line().state.label).toBe("New");
+  room.close();
+});

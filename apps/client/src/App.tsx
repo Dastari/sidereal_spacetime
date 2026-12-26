@@ -64,7 +64,7 @@ import { berthOpensToSpace } from "@sidereal/content/station-plan";
 import {
   hasStationPlan,
   hostedStation,
-  stationDeckId,
+  visitDeckId,
 } from "@sidereal/sim/station-structure";
 import { stationKept, syncVisibleStationPlans } from "./station-plan-loader";
 import { helmLayout, helmTrigger } from "./helm-mounts";
@@ -156,7 +156,11 @@ import {
   shortcutsOf,
   moveCargoBatch,
 } from "./scoped-cargo";
-import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
+import {
+  evaSuitCheck,
+  isNightGoggles,
+  isVisoredHelmet,
+} from "@sidereal/content/crew-wardrobe";
 import { useSharedWorldEntry } from "./use-shared-world-entry";
 import { remoteExhaustByShip, remoteRedlineShips } from "./remote-exhaust";
 import { createDeliveryShips, keepStationTime } from "./delivery-ships";
@@ -233,6 +237,9 @@ import {
   berthLead,
   createDockingCommands,
   dockingPanel,
+  hangarPanelAt,
+  inHangar,
+  opensHangar,
   hatchesIntoStation,
   stationDockingScene,
   serverSeconds,
@@ -427,6 +434,7 @@ import {
   stationHatchCues,
 } from "./station-airlock";
 import { stationBerthsNow } from "./station-berth-board";
+import { stationSuppliesNow } from "./station-supply-board";
 import { stationWaysView } from "./station-ways";
 import { pirateNotice } from "./pirate-notice";
 import { stationAttackNotice } from "./station-attack";
@@ -434,6 +442,14 @@ import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
 import { readReducedFlash, writeReducedFlash } from "./reduced-flash";
+import {
+  createBodyEffects,
+  isElectronics,
+  nightVisionReady,
+  readEffectAmount,
+  writeEffectAmount,
+  type BodyReading,
+} from "./screen-effects";
 import { readStationChatter, writeStationChatter } from "./station-chatter";
 import { ideaInSpace, readIdeas, writeIdeas } from "./ideas";
 import { nextGoal, readMeans, withGoal } from "./goals";
@@ -688,6 +704,15 @@ export default function App({
   );
   const [flashChoice, setFlashChoice] = useState(readReducedFlash);
   const reducedFlash = flashChoice ?? reducedMotion;
+  const [effectAmount, setEffectAmount] = useState(readEffectAmount);
+  const helmNightVision = useRef(false);
+  const bodyReading = useRef<BodyReading | undefined>(undefined);
+  const [bodyEffects] = useState(() =>
+    createBodyEffects(
+      () => bodyReading.current,
+      () => helmNightVision.current,
+    ),
+  );
   const [chatter, setChatter] = useState(readStationChatter);
   const [ideas, setIdeas] = useState(readIdeas);
   const spaceIdea = useRef<string | undefined>(undefined);
@@ -2064,6 +2089,7 @@ export default function App({
             (row) =>
               row.stationId === stationHere.stationId && row.role === "staff",
           ),
+          hangar: opensHangar(c.db, stationHere.stationId),
           sections: c.db.visibleStationSections.iter(),
           batteries: c.db.visibleStationBatteries.iter(),
           machines: c.db.visibleStationMachines.iter(),
@@ -2099,7 +2125,7 @@ export default function App({
   const deckHere = !acceptedInterior
     ? undefined
     : stationVisit
-      ? stationDeckId(stationVisit.stationId, stationVisit.deck)
+      ? visitDeckId(stationVisit)
       : constructionVisit?.deckId;
   useEffect(
     () => (c && factoryHere ? watchFactory(c) : undefined),
@@ -3024,6 +3050,38 @@ export default function App({
     (stationHere || berthWay?.exit || (!berthWay && !autopilot.active))
       ? nextGoal(readMeans(c, inventory.items, goalShip.current))
       : undefined;
+  const exposureDueMicros =
+    (evaSuitRow &&
+      c?.db.ownExposure.characterId.find(evaSuitRow.characterId)
+        ?.exposureDueMicros) ??
+    0n;
+  bodyReading.current =
+    ready && actor?.connected
+      ? {
+          vitals: ownVitals,
+          exposureDueMicros,
+          suit: evaSuitRow,
+          visor: wornGear.some(
+            (i) => i.slot === "helmet" && isVisoredHelmet(i.id),
+          ),
+          goggles: wornGear.some(
+            (i) => i.slot === "helmet" && isNightGoggles(i.id),
+          ),
+          outside: !!evaBody,
+          seated,
+          stunnedUntil: itemEffects.find(
+            (e) => e.targetId === actor.id && e.effect === "knockout",
+          )?.endsAt,
+          brownout: shipPower?.brownout,
+          electronics: seated
+            ? new Map(
+                currentShipDamage
+                  ?.filter((d) => isElectronics(d.componentId))
+                  .map((d) => [d.objectId, d.hp]),
+              )
+            : undefined,
+        }
+      : undefined;
   const uiState: GameUIState = {
     networkTelemetry: network.read,
     flightTelemetry:
@@ -3549,12 +3607,26 @@ export default function App({
         ? stationAttackNotice(c.db)
         : undefined,
     stationStaff: onStationWays ? stationWays?.staff : undefined,
+    stationHangar:
+      onStationWays && c && stationHere && stationWays?.hangarLock
+        ? hangarPanelAt(
+            c.db,
+            stationHere.stationId,
+            stationWays.hangarLock.padId,
+            [...c.db.currentInteriorCrew.iter()].flatMap((row) =>
+              row.shipId === actor!.shipId &&
+              row.characterId !== actor!.id &&
+              row.deckId === visitDeckId(stationVisit!) &&
+              stationWays.hangarLock!.near({ x: row.localX, y: row.localY })
+                ? [{ id: row.characterId, name: row.name }]
+                : [],
+            ),
+          )
+        : undefined,
     suitWarning: suitWarning(
       evaSuitRow && {
         ...evaSuitRow,
-        exposureDueMicros:
-          c?.db.ownExposure.characterId.find(evaSuitRow.characterId)
-            ?.exposureDueMicros ?? 0n,
+        exposureDueMicros,
       },
       !!evaBody,
       wornGear,
@@ -3618,6 +3690,9 @@ export default function App({
     vistaId,
     reducedMotion,
     reducedFlash,
+    effectAmount,
+    nightVision:
+      !!bodyReading.current && nightVisionReady(bodyReading.current).ready,
     chatter,
     ideas,
     destinations: bodyDestinations(navigationBodies),
@@ -3830,7 +3905,12 @@ export default function App({
             logicRows,
           ),
         shipId: logicShipId,
-        foreign: !!prefabShip && !ownsCurrentShip && !gameShipAccess,
+        foreign:
+          !!prefabShip &&
+          !ownsCurrentShip &&
+          !gameShipAccess &&
+          // Whoever has the right to its cargo is only too far away.
+          !worksHere,
         byFacing: playerControls.device === "gamepad",
         containers: [...c.db.ownReachableCargoContainers.iter()].filter(
           (row) =>
@@ -3923,9 +4003,10 @@ export default function App({
       : undefined;
   })();
   const dockedAtStation = !!heldBerth;
-  // Whoever takes the helm of a docked ship finds the way out of the berth at once.
+  // Whoever takes the helm of a docked ship finds the way out of the berth at once. In an own hangar
+  // there is no space to look into first.
   const heldStation =
-    seated && !interior && c && ship
+    seated && c && ship && (!interior || inHangar(c.db, ship.id))
       ? c.db.ownStationBerth.shipId.find(ship.id)?.stationId
       : undefined;
   useEffect(() => {
@@ -4228,6 +4309,19 @@ export default function App({
         operationId: createOperationId(),
       });
     });
+  }
+  /** The night vision of the visor, which the server keeps, or the one of the helm. */
+  function toggleNightVision() {
+    const body = bodyReading.current;
+    if (!body) return;
+    if (body.seated) {
+      helmNightVision.current = !helmNightVision.current;
+      return;
+    }
+    const on = !body.suit?.nightVision,
+      { ready, reason } = nightVisionReady(body);
+    if (on && !ready) return setError(reason!);
+    void perform(() => connection.current!.reducers.evaSetNightVision({ on }));
   }
   /** Repairs of the ship, which go on beside whatever else is asked. */
   const mend = async (order: (c: DbConnection) => Promise<unknown>) => {
@@ -4869,7 +4963,7 @@ export default function App({
     // stays until it is let go or gone.
     if (
       !contactKeyNow.current &&
-      !/^(object|storage|button|door|lift|place|mine-start|carve|mine-stop|mine-find)$/.test(
+      !/^(object|storage|take-all|button|door|lift|place|mine-start|carve|mine-stop|mine-find)$/.test(
         command.kind,
       )
     )
@@ -4898,6 +4992,8 @@ export default function App({
       case "container":
         lookAtFactory(current);
         return void gui.current?.openContainer(command.id);
+      case "take-all":
+        return void perform(() => moveCargoBatch(current, command.id, ""));
       case "storage":
         return void perform(async () => {
           if (command.rackId)
@@ -5875,6 +5971,16 @@ export default function App({
                         current.reducers.callStationLift({ liftId, deck }),
                       );
                   },
+                  chooseHangar: (shipId) =>
+                    void perform(() =>
+                      connection.current!.reducers.chooseHangar({ shipId }),
+                    ),
+                  letIntoHangar: (shipId, characterId, allowed) =>
+                    void perform(() =>
+                      connection.current!.reducers.letIntoHangar({
+                        ...{ shipId, characterId, allowed },
+                      }),
+                    ),
                   setStationLock: ({ kind, id }, shut) => {
                     const current = connection.current;
                     if (current)
@@ -5917,6 +6023,10 @@ export default function App({
                   flash(reduced) {
                     setFlashChoice(reduced);
                     writeReducedFlash(reduced);
+                  },
+                  effectAmount(amount) {
+                    setEffectAmount(amount);
+                    writeEffectAmount(amount);
                   },
                   chatter: (on) => {
                     setChatter(on);
@@ -6709,7 +6819,7 @@ export default function App({
       },
       constructionDeckId: deliverInterior
         ? stationVisit
-          ? stationDeckId(stationVisit.stationId, stationVisit.deck)
+          ? visitDeckId(stationVisit)
           : constructionVisit?.deckId
         : undefined,
       constructionSupportElevation: !deliverInterior
@@ -6732,6 +6842,10 @@ export default function App({
               (shipId) =>
                 c.db.visibleShipDescriptions.shipId.find(shipId)?.displayName,
             )
+          : undefined,
+      stationSupplies:
+        c && deliverInterior && stationHere
+          ? stationSuppliesNow(c.db.visibleStationDeliveries.iter(), Date.now())
           : undefined,
       berthHeading:
         heldBerth &&
@@ -7120,6 +7234,8 @@ export default function App({
           : undefined,
       reducedMotion,
       reducedFlash,
+      screenEffects: bodyEffects,
+      screenEffectAmount: effectAmount,
       stationAlarm:
         c && stationVisit ? [...c.db.ownStationAlarm.iter()][0] : undefined,
       stationTalk: {
@@ -7300,6 +7416,7 @@ export default function App({
     vistaId,
     reducedMotion,
     reducedFlash,
+    effectAmount,
     chatter,
     status,
     error,
@@ -7895,6 +8012,8 @@ export default function App({
           });
         case "visor":
           return once(toggleVisor);
+        case "night-vision":
+          return once(toggleNightVision);
         case "beacon":
           if (!live.current.evaBeaconAvailable) return;
           return once(() => {

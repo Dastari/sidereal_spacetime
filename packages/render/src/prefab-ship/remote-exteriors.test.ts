@@ -1056,6 +1056,50 @@ test("zoom keeps painted articulated shells in spare slots and never requests di
   remote.dispose();
 });
 
+test("a ship first seen from afar gets its own far shape, one design at a time, never by a download", async () => {
+  const scene = headless();
+  const store = fakeStore([
+    { id: "a", x: 0, y: 0, exterior: "prefab:fed.s.wren" },
+    { id: "b", x: 0, y: 0, exterior: "prefab:fed.m.heron-fleet" },
+    { id: "c", x: 0, y: 0, exterior: "prefab:ind.m.mule" },
+  ]);
+  const asked: string[] = [];
+  const remote = createRemoteShipExteriors(scene, store, {
+    localShipId: () => undefined,
+    load: async (s, r) => ({
+      ...(await loadRemoteExteriorPrototype(s, r, {
+        standinComponents: true,
+      })),
+      radius: 10,
+      fullReady: () => r.doc.id !== "ind.m.mule",
+      prepareProxy: () => {
+        asked.push(r.doc.id);
+        return false;
+      },
+    }),
+  });
+  await remote.settled();
+  const camera = new FreeCamera("camera", new Vector3(0, 100, 0), scene);
+  camera.getViewMatrix(true);
+  const look = (px: number, now: number) =>
+    remote.update(
+      { x: 0, y: 0 },
+      now,
+      camera,
+      (2 * px * 100 * Math.tan(camera.fov / 2)) / 10,
+    );
+  look(8, 100);
+  expect(asked).toHaveLength(0);
+  look(30, 200);
+  look(30, 216);
+  expect(asked).toHaveLength(1);
+  for (let now = 1000; now < 9000; now += 1000) look(30, now);
+  expect(asked).toHaveLength(2);
+  expect(new Set(asked).size).toBe(2);
+  expect(asked).not.toContain("ind.m.mule");
+  remote.dispose();
+});
+
 test("a coupled hull follows the rendered deck through rotation and releases to interpolation", () => {
   const scene = headless();
   const store = fakeStore([

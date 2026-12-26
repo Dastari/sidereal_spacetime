@@ -14,6 +14,11 @@ import {
   STAR_SYSTEMS,
 } from "../packages/content/src/star-systems";
 import type { SystemMapDocument } from "../packages/content/src/system-map";
+import {
+  ECONOMY_FIELD_IDS,
+  type EconomyFactors,
+  type EconomyField,
+} from "../packages/content/src/economy-factors";
 import { CONTENT_DEFINITION_SEED } from "../packages/content/src/content-definition-seed";
 import { stableStringify } from "../packages/sim/src/layout-geometry";
 import { peopleOfPlan } from "../packages/sim/src/people-draft";
@@ -30,6 +35,7 @@ import { validateSystemMap } from "../packages/sim/src/system-map";
 /** As in `developer-draft-vessel.ts`, which only the server can load. */
 const VESSEL_WORKSPACE = "developer:vessel";
 export const DEFINITIONS_FILE = "published/definitions.json";
+export const ECONOMY_FILE = "published/economy.json";
 
 export interface DesignRows {
   readonly maps: readonly { id: string; revision: number; json: string }[];
@@ -46,6 +52,8 @@ export interface DesignRows {
     status: string;
     json: string;
   }[];
+  /** Undefined: nobody has changed the economy of this database, so the file is what holds. */
+  readonly economy?: readonly ({ id: string } & Record<EconomyField, number>)[];
 }
 export interface DesignFile {
   /** Under packages/content/src. */
@@ -198,5 +206,32 @@ export function designFiles(rows: DesignRows): DesignFile[] {
       };
     },
   });
+  if (rows.economy) {
+    const value: EconomyFactors = Object.fromEntries(
+      [...rows.economy]
+        .sort((a, b) => (a.id < b.id ? -1 : 1))
+        .map((row) => [
+          row.id,
+          Object.fromEntries(
+            ECONOMY_FIELD_IDS.filter((f) => row[f] !== 1).map((f) => [
+              f,
+              row[f],
+            ]),
+          ),
+        ]),
+    );
+    files.push({
+      ...{ path: ECONOMY_FILE, title: "Economy", value },
+      differences(old) {
+        const before = (old ?? {}) as EconomyFactors;
+        return [...new Set([...Object.keys(before), ...Object.keys(value)])]
+          .filter((id) => !same(before[id], value[id]))
+          .map(
+            (id) =>
+              `${id}: ${stableStringify(before[id] ?? {})} is now ${stableStringify(value[id] ?? {})}`,
+          );
+      },
+    });
+  }
   return files;
 }

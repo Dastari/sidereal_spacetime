@@ -8,7 +8,9 @@ import { SMOOTH, type curveAt } from "./outline";
 /** Texels that the rim of a roof covers, inside of the hull line. */
 export const RIM = 9,
   /** Height of the edge of a cut wall, texels. */
-  CUT_RIM = 7;
+  CUT_RIM = 7,
+  /** Height of the edge of a wing. It reaches over the cut wall beside it, never level. */
+  LOW_RIM = 3.25;
 
 interface Rim {
   length: number;
@@ -167,7 +169,7 @@ export function rimOf(
       tall ? "primary" : "secondary",
       rimBlock(
         top,
-        (tall ? 6.7 : 3.15) + own,
+        (tall ? 6.7 : LOW_RIM) + own,
         (tall ? 8.2 : 3) + own,
         tall,
         own,
@@ -200,7 +202,7 @@ export function rimOf(
       strip(
         "roof.rim",
         "secondary",
-        rimBlock(top, 3.15 + own, 3 + own, false, own),
+        rimBlock(top, LOW_RIM + own, 3 + own, false, own),
         u,
         "",
         1,

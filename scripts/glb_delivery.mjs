@@ -8,6 +8,8 @@
  * - Precompressed `.br` / `.gz` sidecars (see precompress_assets.mjs) are
  *   served when the client accepts them; otherwise compressible types are
  *   gzipped on the fly and incompressible ones go out as identity.
+ * - A part of the program goes out as the difference to the one of an earlier
+ *   release that the browser says it holds (`programDifferences`).
  * - A release may hold the `.br` file alone (`precompress_assets.mjs --only-packed`).
  *   The hash and the size are those of the unpacked bytes all the same, and a
  *   client that takes no Brotli gets them unpacked, or as gzip.
@@ -21,10 +23,18 @@
  *   than the address names, comes from the releases before it.
  */
 import { createReadStream, readdirSync, readFileSync } from "node:fs";
-import { realpath, stat } from "node:fs/promises";
+import { readFile, readdir, realpath, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { basename, dirname, extname, join, resolve, sep } from "node:path";
-import { createBrotliDecompress, createGzip } from "node:zlib";
+import {
+  brotliDecompress,
+  constants,
+  createBrotliDecompress,
+  createGzip,
+  zstdCompress,
+  zstdDecompress,
+} from "node:zlib";
+import { promisify } from "node:util";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
@@ -95,6 +105,16 @@ const HASHED_BUNDLE =
 /** Explicitly revisioned, hash-pinned runtime asset directories whose bytes never mutate in place. */
 const REVISIONED_ASSET =
   /^(?:\/reviewed-planets\/[^/]+-r\d+\/|\/assets\/(?:ship-kit|ship-components|ship-objects|ship-logic|ship-access|wayfarer-access|hull-access|gun-kit|machine-kit)\/r\d+\/|\/assets\/(?:ship-study|construction)\/[^/]+-r\d+\/|\/assets\/crew\/(?:study-v\d+-r\d+|flightline-r\d+|refit-r\d+|eva-pack-r\d+|packs-r\d+|visors-r\d+|medical-r\d+|anims-r\d+|arsenal-[a-z]+-r\d+|voxel\/r\d+|items\/r\d+)\/)/;
+/** A part of the program: `<name>-<8 char hash>`, a new one whenever its bytes change. */
+const PROGRAM_FILE = /^\/assets\/([\w.-]+)-[\w-]{8}\.(js|css)$/;
+/**
+ * Lets a browser that can (Chrome, Edge) keep a program file as the base for the
+ * next one of the same name, of which it then needs the difference alone (RFC 9842).
+ */
+export function dictionaryPattern(pathname) {
+  const named = PROGRAM_FILE.exec(pathname);
+  return named && `match="/assets/${named[1]}-*.${named[2]}"`;
+}
 export const isImmutableAssetPath = (pathname) =>
   HASHED_BUNDLE.test(pathname) || REVISIONED_ASSET.test(pathname);
 /** Files that this delivery can send from their `.br` file alone; the plain one is not needed beside it. */
@@ -130,6 +150,7 @@ function qualities(header) {
   }
   const wildcard = values.get("*");
   return {
+    dcz: values.get("dcz") ?? 0,
     br: values.get("br") ?? wildcard ?? 0,
     gzip: values.get("gzip") ?? wildcard ?? 0,
     identity: values.get("identity") ?? (wildcard === 0 ? 0 : 1),
@@ -229,12 +250,90 @@ export function earlierReleases(root, count = 3) {
     .map((name) => join(releases, name));
 }
 
+/** In front of every difference: the mark of the format, then the hash of the base. */
+const DCZ_MARK = Buffer.from([0x5e, 0x2a, 0x4d, 0x18, 0x20, 0, 0, 0]);
+const unpackBrotli = promisify(brotliDecompress);
+const packZstd = promisify(zstdCompress);
+const unpackZstd = promisify(zstdDecompress);
+/** The page asks for whole files for ten minutes after a part of the program did not arrive. */
+const wantsWhole = (cookie) => /(?:^|;\s*)whole=1(?:;|$)/.test(cookie ?? "");
+
+/**
+ * The parts of this release's program as differences to those of the releases
+ * before it. Made once after the start, in the background and in memory (about
+ * half a second for each release); until then, and whenever a base is not known,
+ * the whole file goes out.
+ */
+export function programDifferences(base, earlier) {
+  const made = new Map();
+  const parts = async (folder) =>
+    [
+      ...new Set(
+        (await readdir(join(folder, "assets"))).map(
+          (name) => "/assets/" + name.replace(/\.br$/, ""),
+        ),
+      ),
+    ].filter((path) => PROGRAM_FILE.test(path));
+  const plain = async (folder, path) => {
+    try {
+      return await readFile(join(folder, path));
+    } catch {
+      return unpackBrotli(await readFile(join(folder, `${path}.br`)));
+    }
+  };
+  async function make(path, file, from) {
+    const hash = createHash("sha256").update(from).digest();
+    const packed = await packZstd(file, {
+      dictionary: from,
+      params: {
+        [constants.ZSTD_c_compressionLevel]: 12,
+        [constants.ZSTD_c_windowLog]: 23, // The most every browser takes.
+      },
+    });
+    if (!(await unpackZstd(packed, { dictionary: from })).equals(file)) return;
+    if (packed.length > file.length / 6) return; // The whole file is as good.
+    made.set(
+      `${path} ${hash.toString("base64")}`,
+      Buffer.concat([DCZ_MARK, hash, packed]),
+    );
+  }
+  const ready = (async () => {
+    const own = earlier.length ? await parts(base) : [];
+    const done = new Set(own);
+    for (const folder of earlier) {
+      const bases = new Map();
+      for (const path of await parts(folder)) {
+        if (done.has(path)) continue;
+        done.add(path);
+        const pattern = dictionaryPattern(path);
+        bases.set(pattern, [...(bases.get(pattern) ?? []), path]);
+      }
+      for (const path of own) {
+        const before = bases.get(dictionaryPattern(path));
+        if (!before) continue;
+        const file = await plain(base, path);
+        for (const old of before)
+          await make(path, file, await plain(folder, old));
+      }
+    }
+  })().catch((error) => {
+    console.error("Program differences are not complete:", error.message);
+  });
+  return {
+    ready,
+    /** `held`: the header `Available-Dictionary`, a hash between colons. */
+    find: (path, held) =>
+      made.get(`${path} ${/^:([\w+/=]+):$/.exec((held ?? "").trim())?.[1]}`),
+  };
+}
+
 export function assetDelivery(root) {
   const base = resolve(root);
   const earlier = earlierReleases(base);
   const lists = new Map(
     [base, ...earlier].map((folder) => [folder, packedList(folder)]),
   );
+  const differences = programDifferences(base, earlier);
   const hashes = new Map();
   /** Hash and size of the plain bytes; `packed`: the file holds them as Brotli. */
   async function digest(file, info, packed) {
@@ -306,7 +405,7 @@ export function assetDelivery(root) {
     }
     return current;
   }
-  return function middleware(req, res, next) {
+  const middleware = (req, res, next) => {
     let pathname, wanted;
     try {
       const url = new URL(req.url, "http://local");
@@ -336,7 +435,13 @@ export function assetDelivery(root) {
       }
       const { file, info, packed, sha, size } = found;
       const q = qualities(req.headers["accept-encoding"]);
-      res.setHeader("Vary", "Accept-Encoding");
+      const dictionary = dictionaryPattern(pathname);
+      res.setHeader(
+        "Vary",
+        dictionary
+          ? "Accept-Encoding, Available-Dictionary"
+          : "Accept-Encoding",
+      );
       if (q.br === 0 && q.gzip === 0 && q.identity === 0) {
         res.writeHead(406).end();
         return;
@@ -356,7 +461,15 @@ export function assetDelivery(root) {
       // gzip, only for compressible types and never alongside a byte range.
       let encoding;
       let source = file;
-      if (range === undefined && COMPRESSIBLE.has(extension)) {
+      const difference =
+        dictionary &&
+        range === undefined &&
+        q.dcz > 0 &&
+        !wantsWhole(req.headers.cookie)
+          ? differences.find(pathname, req.headers["available-dictionary"])
+          : undefined;
+      if (difference) encoding = "dcz";
+      else if (range === undefined && COMPRESSIBLE.has(extension)) {
         const preferBr = q.br > 0 && q.br >= q.gzip && q.br >= q.identity;
         const preferGzip = q.gzip > 0 && q.gzip >= q.identity;
         if (preferBr && (packed || (await sidecar(file, info, ".br")))) {
@@ -411,6 +524,7 @@ export function assetDelivery(root) {
         res.writeHead(416).end();
         return;
       }
+      if (dictionary && !range) res.setHeader("Use-As-Dictionary", dictionary);
       if (range) {
         res.setHeader(
           "Content-Range",
@@ -418,11 +532,16 @@ export function assetDelivery(root) {
         );
         res.setHeader("Content-Length", range.end - range.start + 1);
         res.statusCode = 206;
-      } else if (!encoding) res.setHeader("Content-Length", size);
+      } else if (difference) res.setHeader("Content-Length", difference.length);
+      else if (!encoding) res.setHeader("Content-Length", size);
       else if (source !== file || encoding === "br")
         res.setHeader("Content-Length", (await stat(source)).size);
       if (req.method === "HEAD") {
         res.end();
+        return;
+      }
+      if (difference) {
+        res.end(difference);
         return;
       }
       const unpack = packed && encoding !== "br";
@@ -450,4 +569,7 @@ export function assetDelivery(root) {
         .end();
     });
   };
+  /** Until then program files go out whole. */
+  middleware.ready = differences.ready;
+  return middleware;
 }

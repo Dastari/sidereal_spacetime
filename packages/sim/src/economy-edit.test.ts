@@ -1,0 +1,145 @@
+import {
+  setEconomyFactors,
+  withEconomyFactors,
+  type EconomyFactors,
+} from "@sidereal/content/economy-factors";
+import { inventoryDefinition } from "@sidereal/content/inventory";
+import { materialWorth } from "@sidereal/content/item-sources";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { afterEach, expect, it } from "vitest";
+import {
+  applyEconomyEdits,
+  economyFaults,
+  economyGoods,
+  economyLines,
+  economyMoves,
+  goodPrice,
+  goodShelf,
+  readEconomyEdits,
+  shelfAsks,
+  shelfPays,
+  shelvesOf,
+  type EconomyEdit,
+} from "./economy-edit";
+import { askPrice, payPrice, planShelves } from "./station-economy";
+
+afterEach(() => setEconomyFactors({}));
+const after = (...edits: EconomyEdit[]) => applyEconomyEdits({}, edits);
+/** An ordinary good that a station sells, dear enough that a tenth shows. */
+const ware = planShelves(KEYSTONE_PLAN.id).find(
+  ({ kind, offer, shop }) =>
+    kind === "ordinary" && !shop.faction && offer.price >= 100,
+)!.offer.definitionId;
+const shelf = () => shelvesOf(KEYSTONE_PLAN.id, ware)[0]!;
+
+it("moves the base, and the shelf goes on moving the price on top of it", () => {
+  const { full, price } = shelf().offer,
+    was = [0, full, full * 2].map((n) => askPrice(shelf(), n));
+  const dearer = after({ of: { good: ware }, field: "price", to: 2 });
+  withEconomyFactors(dearer, () => {
+    expect(shelf().offer.price / price).toBeCloseTo(2, 1);
+    const now = [0, full, full * 2].map((n) => askPrice(shelf(), n));
+    now.forEach((n, i) => expect(n / was[i]!).toBeCloseTo(2, 1));
+  });
+  const fuller = after({ of: { good: ware }, field: "stock", to: 2 });
+  withEconomyFactors(fuller, () => {
+    expect(shelf().offer.full).toBe(full * 2);
+    expect(askPrice(shelf(), full * 2)).toBe(price);
+  });
+  // Nothing of a question stays.
+  expect(shelf().offer.price).toBe(price);
+});
+it("never pays more than the rule allows, however strongly a good reacts", () => {
+  for (const to of [0, 1, 3])
+    withEconomyFactors(after({ of: { all: true }, field: "swing", to }), () => {
+      const { offer } = shelf();
+      for (const quantity of [0, offer.full / 2, offer.full, offer.full * 2]) {
+        const of = { quantity, full: offer.full, swing: offer.swing };
+        expect(Number(payPrice(10_000n, of))).toBeLessThanOrEqual(5_500);
+        expect(askPrice(shelf(), quantity)).toBeGreaterThan(
+          Number(payPrice(BigInt(offer.price), of)),
+        );
+      }
+      if (!to) expect(askPrice(shelf(), 0)).toBe(offer.price);
+    });
+});
+it("changes one, a class or everything, and says each move so that it can be taken back", () => {
+  const { class: kind } = economyGoods().get(ware)!;
+  const next = after(
+    { of: { all: true }, field: "price", times: 1.1 },
+    { of: { class: kind }, field: "price", times: 2 },
+    { of: { good: ware }, field: "price", to: 1 },
+  );
+  expect(next[ware]).toBeUndefined();
+  const moves = economyMoves({}, next);
+  expect(Object.keys(moves)).toHaveLength(economyGoods().size - 1);
+  const other = [...economyGoods().values()].find(
+    (g) => g.class === kind && g.id !== ware,
+  )!;
+  expect(moves[other.id]).toEqual({ price: [1, 2.2] });
+  const lines = economyLines({}, next);
+  expect(lines[0]).toMatch(/goods change$/);
+  expect(lines.at(-1)).toMatch(/stay the same in whole credits$/);
+  const back = Object.entries(moves).map(([good, { price }]): EconomyEdit => ({
+    ...{ of: { good }, field: "price", to: price![0] },
+  }));
+  expect(applyEconomyEdits(next, back)).toEqual({});
+});
+it("refuses what makes money out of nothing, and asks about what is only unwise", () => {
+  const made = [...economyGoods().keys()].find((id) => {
+    const d = inventoryDefinition(id);
+    return d && goodShelf(id)?.offer.price && (materialWorth(d) ?? 0) > 5;
+  })!;
+  const cheap = economyFaults(
+    {},
+    after({ of: { good: made }, field: "price", to: 0.05 }),
+    [],
+  );
+  expect([...cheap.refused, ...cheap.warnings].join()).toMatch(
+    economyGoods().get(made)!.name,
+  );
+  // Everything made dearer while its material stays as it is: buy the material, sell the thing.
+  const metals = after({ of: { class: "metal" }, field: "price", to: 0.05 });
+  expect(economyFaults({}, metals, []).refused.join()).toMatch(
+    "makes money out of nothing",
+  );
+  // What is wrong already does not stand in the way of putting it right.
+  expect(economyFaults(metals, {}, []).refused).toEqual([]);
+  // The same step for everything keeps every rule. If not, something has a price that is not in
+  // `economyGoods`, or one that does not follow its factor.
+  for (const times of [0.5, 1.2, 3])
+    expect(
+      economyFaults({}, after({ of: { all: true }, field: "price", times }), [])
+        .refused,
+    ).toEqual([]);
+}, 30_000);
+it("believes nothing that a client says", () => {
+  const edit = { of: { good: ware }, field: "price", to: 2 };
+  expect(readEconomyEdits([{ ...edit, extra: 1 }])).toEqual([edit]);
+  for (const bad of [
+    [],
+    [{ ...edit, field: "magic" }],
+    [{ ...edit, of: { good: "nothing" } }],
+    [{ ...edit, to: -1 }],
+    [{ ...edit, to: "2" }],
+  ])
+    expect(() => readEconomyEdits(bad)).toThrow();
+  const far: EconomyFactors = after({
+    of: { good: ware },
+    field: "price",
+    to: 900,
+  });
+  expect(far[ware]!.price).toBe(20);
+  expect(goodPrice(ware)).toBeGreaterThan(0);
+});
+it("says the prices that the shops use", () => {
+  const at = (planId: string, id: string) => shelvesOf(planId, id)[0]!;
+  // Keystone lacks ice and pays the most for the first kilogram; it does not sell any.
+  expect(shelfPays(at("keystone", "water-ice"), 0)).toBeCloseTo(3.6);
+  expect(
+    shelfAsks(at("tumbe", "iron-ingot"), at("tumbe", "iron-ingot").offer.full),
+  ).toBe(7);
+  const { offer } = shelf();
+  expect(shelfAsks(shelf(), 0)).toBe(askPrice(shelf(), 0));
+  expect(shelfPays(shelf(), offer.full) ?? 0).toBeLessThan(offer.price * 0.55);
+});

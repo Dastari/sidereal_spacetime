@@ -479,7 +479,7 @@ function keeper(p: {
       ...Object.assign({}, ...quests.map((q) => questNodes(q, goods))),
       work: {
         mood: "amused",
-        text: p.work,
+        text: sells ? `${p.work} {shelves}` : p.work,
         choices: [...goods, ask[1]!, bye("Good luck with that.")],
       },
       tip: {

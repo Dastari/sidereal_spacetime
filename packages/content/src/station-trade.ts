@@ -5,10 +5,12 @@
  * from the rule that a station never pays more than three quarters of the material in a thing; it pays
  * only over the counter of the place that lacks it. All numbers are proposals.
  */
+import { factorOf, perEconomy } from "./economy-factors";
+
 export interface Lack {
   /** Credits for the first kilogram on an empty shelf. It falls as every pay does (`SHOP_PRICES`). */
   readonly pays: number;
-  /** The people there use this much, evenly over the day, in kilograms. A multiple of 24. */
+  /** The people there use this much, evenly over the day, in kilograms. A multiple of 24 here. */
   readonly usesADay: number;
   /** Units on a full shelf where the shop only buys it. */
   readonly full?: number;
@@ -39,5 +41,22 @@ export const STATION_TRADE: Readonly<Record<string, StationTrade>> = {
 /** The ships of a place fill the shelf of what it lacks up to this share, and its people leave that much:
  * enough for repairs, and the rest is for traders. */
 export const LACK_SHARE = 0.25;
+const lacksNow = perEconomy(() =>
+  Object.fromEntries(
+    Object.entries(STATION_TRADE).map(([planId, { lacks }]) => [
+      planId,
+      Object.fromEntries(
+        Object.entries(lacks).map(([id, { pays, usesADay, full }]) => [
+          id,
+          {
+            pays: pays * factorOf(id, "price"),
+            usesADay: usesADay * factorOf(id, "goes"),
+            full: full && Math.ceil(full * factorOf(id, "stock") - 1e-6),
+          } satisfies Lack,
+        ]),
+      ),
+    ]),
+  ),
+);
 export const lackAt = (planId: string, definitionId: string) =>
-  STATION_TRADE[planId]?.lacks[definitionId];
+  lacksNow()[planId]?.[definitionId];

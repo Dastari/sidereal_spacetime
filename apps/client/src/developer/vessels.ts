@@ -919,10 +919,13 @@ export function createVesselsRoom(ui: Ui, host: VesselsHost) {
     }
   };
 
-  /** Opens the designer on one thing of a station in the world: the draft that is there already goes on. */
+  /** Opens the designer on a station in the world, or on one thing of it: the draft that is there already goes on. */
   const workOn = async (
     station: { readonly id: string; readonly name: string },
-    { pick, row }: Pick<StationSpot, "pick"> & { row?: StationFurnishRow },
+    {
+      pick,
+      row,
+    }: Partial<Pick<StationSpot, "pick">> & { row?: StationFurnishRow } = {},
   ) => {
     await refresh();
     const mine = stationList?.drafts.find(

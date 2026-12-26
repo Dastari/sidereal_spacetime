@@ -41,6 +41,7 @@ export async function crewEquipmentSmoke(
         .subscribe([
           tables.publishedItemDefinitions,
           tables.ownItemDefinitionPins,
+          tables.ownEvaSuit,
         ]),
     );
   try {
@@ -229,11 +230,23 @@ export async function crewEquipmentSmoke(
       "RP glasses replace the pressure helmet",
     );
     assert.deepEqual(protection().missing, ["helmet"]);
+    await assert.rejects(
+      a.reducers.evaSetNightVision({ on: true }),
+      /helmet with a visor/,
+    );
     const helmet = items().find(
       (i) => i.definitionId === "wardrobe-study-eva-medic-helmet",
     )!;
     await a.reducers.equipInventoryItem({ ...mutation(), itemId: helmet.id });
     assert(protection().ready);
+    // The night vision of its shut visor is a switch the server keeps.
+    for (const on of [true, false]) {
+      await a.reducers.evaSetNightVision({ on });
+      await wait(
+        () => [...a.db.ownEvaSuit.iter()][0]?.nightVision === on,
+        `night vision ${on ? "on" : "off"}`,
+      );
+    }
     assert.equal(
       [...a.db.ownAppearance.iter()][0]!.appearanceJson,
       savedAppearance,
