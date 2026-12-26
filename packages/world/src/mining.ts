@@ -1163,7 +1163,8 @@ export function visibleMiningBeams(ctx: ReadContext) {
   const out = [];
   for (const beam of beams) {
     if (
-      withinSpaceDiscovery(center, { x: beam.rockX, y: beam.rockY }) ||
+      (withinSpaceDiscovery(center, { x: beam.rockX, y: beam.rockY }) &&
+        observer.sees({ x: beam.rockX, y: beam.rockY })) ||
       shipInRange(beam.shipId)
     ) {
       out.push({

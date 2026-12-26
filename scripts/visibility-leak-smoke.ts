@@ -68,6 +68,8 @@ const PRIVATE_TABLES = [
   "inventory_container",
   "ship_world_motion",
   "station_camera_watch",
+  "giant_asteroid",
+  "asteroid_rock_piece",
   "ship_place",
   "ship_rock_ahead",
   "space_contacts",

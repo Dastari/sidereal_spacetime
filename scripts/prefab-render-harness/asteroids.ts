@@ -29,6 +29,7 @@ import { nextCell } from "@sidereal/sim/rock-carving";
 import type { RemoteShipSnapshot } from "../../packages/render/src/prefab-ship/remote-exteriors";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 
+import { REVIEW_HEART, REVIEW_SHELL } from "./giant-plan";
 import { rockBuilderOf } from "../../packages/render/src/mining/look/rock-builder";
 
 const q = new URLSearchParams(location.search),
@@ -83,6 +84,8 @@ interface View {
     wounds?: string;
   }[];
   rocks: Rock[];
+  /** The giant asteroid of `giant-plan.ts` round 0,0; "told" for somebody who may know its inside. */
+  giant?: "told" | "outside";
   ship?: { x: number; y: number; heading: number };
   /** What the lasers are on, and the number of its rock. */
   beam?: { x: number; y: number; rock?: number };
@@ -259,6 +262,16 @@ async function main() {
       Object.assign(state, {
         ...{ x: at.x, y: at.y, heading: at.heading, vx: 0, vy: 0, omega: 0 },
         ...{ mountShipId: "own", reducedMotion: false },
+        giants: view.giant
+          ? [
+              {
+                ...{ id: "review", x: 0, y: 0 },
+                shellJson: JSON.stringify(REVIEW_SHELL),
+                heartJson:
+                  view.giant === "told" ? JSON.stringify(REVIEW_HEART) : "",
+              },
+            ]
+          : [],
         mining: {
           rocks: mined,
           beams: view.beam
@@ -290,7 +303,19 @@ async function main() {
     },
     /** Nothing is with the worker any more. */
     get idle() {
-      return !rockBuilderOf(scene).waiting;
+      return (
+        !rockBuilderOf(scene).waiting &&
+        (!view.giant ||
+          scene.transformNodes.some(
+            (node) =>
+              node.name === "giant-asteroid" &&
+              // The fine one, not the rough one that comes first.
+              node
+                .getChildMeshes()
+                .reduce((sum, mesh) => sum + mesh.getTotalVertices(), 0) >
+                (view.giant === "told" ? 120_000 : 60_000),
+          ))
+      );
     },
     get times() {
       return rockBuilderOf(scene).times;

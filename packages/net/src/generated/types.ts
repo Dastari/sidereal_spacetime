@@ -2312,6 +2312,22 @@ export const GameShipAccessStatus = __t.object("GameShipAccessStatus", {
 });
 export type GameShipAccessStatus = __Infer<typeof GameShipAccessStatus>;
 
+export const GiantAsteroid = __t.object("GiantAsteroid", {
+  id: __t.string(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  radius: __t.f64(),
+  shellJson: __t.string(),
+  heartJson: __t.string(),
+  walls: __t.string(),
+  wallCells: __t.u32(),
+  contentsJson: __t.string(),
+  derelictId: __t.string(),
+  backJson: __t.string(),
+});
+export type GiantAsteroid = __Infer<typeof GiantAsteroid>;
+
 export const GravityEcho = __t.object("GravityEcho", {
   bodyId: __t.string(),
   x: __t.f64(),
@@ -2872,6 +2888,20 @@ export type NearbyFieldRockVeinStatus = __Infer<typeof NearbyFieldRockVeinStatus
 
 export const NearbyFieldRockVeins = __t.object("NearbyFieldRockVeins", {});
 export type NearbyFieldRockVeins = __Infer<typeof NearbyFieldRockVeins>;
+
+export const NearbyGiantAsteroid = __t.object("NearbyGiantAsteroid", {
+  id: __t.string(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  radius: __t.f64(),
+  shellJson: __t.string(),
+  heartJson: __t.string(),
+});
+export type NearbyGiantAsteroid = __Infer<typeof NearbyGiantAsteroid>;
+
+export const NearbyGiantAsteroids = __t.object("NearbyGiantAsteroids", {});
+export type NearbyGiantAsteroids = __Infer<typeof NearbyGiantAsteroids>;
 
 export const NearbyRockShape = __t.object("NearbyRockShape", {
   rockId: __t.string(),

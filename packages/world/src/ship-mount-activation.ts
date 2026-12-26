@@ -7,6 +7,7 @@ import {
   shipAmmoName,
 } from "@sidereal/content/ship-ammunition";
 import { fieldRocksForShot } from "./asteroid-fields";
+import { sightPastGiants } from "./giant-asteroids";
 import { gunPowerLack, mountedDraw } from "@sidereal/sim/mount-draw";
 import { isBackdrop } from "@sidereal/content/shared-system";
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
@@ -2309,6 +2310,7 @@ export function ownScannerPlot(ctx: ReadContext) {
   const own = ships.find((ship) => ship.shipId === working.shipId);
   if (!own) return [];
   const source: ShipMotionRow = own;
+  const past = sightPastGiants(ctx.db, source.systemId, () => source, true);
   const arcs = scan.map((arc) => {
     const [x, y] = mountOrigin(doc, arc);
     const { boresightRad, arcDeg, rangeM } = arc;
@@ -2361,7 +2363,8 @@ export function ownScannerPlot(ctx: ReadContext) {
     if (
       Math.hypot(row.x - source.x, row.y - source.y) <=
         SPACE_DISCOVERY_RADIUS_METERS ||
-      !scan.some((s) => scanBearing(source, doc, s, row) !== undefined)
+      !scan.some((s) => scanBearing(source, doc, s, row) !== undefined) ||
+      (past && !past(row))
     )
       continue;
     const hit = identify(row.shipId);

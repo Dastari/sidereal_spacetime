@@ -6,6 +6,7 @@ import {
   stationDeckElevation,
   stationDistanceM,
 } from "@sidereal/sim/station-structure";
+import { giantsIn, type GiantReadDb } from "./giant-asteroids";
 import type world from "./index";
 import { stationStructureFor } from "./station-plans";
 import { stationKnownTo } from "./station-plan-host";
@@ -25,7 +26,9 @@ interface Placed {
   x: number;
   y: number;
 }
-export interface KeepClearDb {
+/** Nor so near to the outside of a giant asteroid. */
+const GIANT_CLEAR_M = 60;
+export interface KeepClearDb extends GiantReadDb {
   stationPlanHost?: {
     by_system: {
       filter(systemId: string): Iterable<Host>;
@@ -54,7 +57,8 @@ export function keepClear(db: KeepClearDb, systemId: string): KeepClear {
   const hosts = [
       ...(db.stationPlanHost?.by_system.filter(systemId) ?? []),
     ].filter(({ stage }) => stage !== "off"),
-    gates = [...(db.transitGateStructure?.by_system.filter(systemId) ?? [])];
+    gates = [...(db.transitGateStructure?.by_system.filter(systemId) ?? [])],
+    giants = giantsIn(db, systemId).map(({ row }) => row);
   let stations: { host: Host; station: Station }[] | undefined;
   return {
     key: JSON.stringify([
@@ -67,11 +71,17 @@ export function keepClear(db: KeepClearDb, systemId: string): KeepClear {
         h.heading,
       ]),
       gates.map((g) => [g.gateId, g.x, g.y]),
+      giants.map((g) => [g.id, g.x, g.y, g.radius]),
     ]),
     blocks: (rock) => {
       const room = ROCK_CLEAR_M + rock.radius;
       return (
         gates.some((g) => Math.hypot(g.x - rock.x, g.y - rock.y) < room) ||
+        giants.some(
+          (g) =>
+            Math.hypot(g.x - rock.x, g.y - rock.y) <
+            g.radius + rock.radius + GIANT_CLEAR_M,
+        ) ||
         (stations ??= hosts.flatMap((host) => {
           const station = stationStructureFor(db as Db, host);
           return station ? [{ host, station }] : [];

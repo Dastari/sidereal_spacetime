@@ -28,6 +28,11 @@ import {
 } from "./body-visibility";
 import { createBodyVisualRevision } from "./body-visual-revision";
 import { createRockField } from "../mining/look/field";
+import {
+  createGiants,
+  type GiantInside,
+  type SeenGiant,
+} from "../mining/look/giants";
 import { createTransitDust } from "./dust";
 import { arrivalPreload } from "./arrival-preload";
 import { createBackgroundMotion } from "./background-motion";
@@ -288,7 +293,10 @@ export function createSpaceEnvironment(
     root,
     options.instanceStaticAsteroids !== false,
   );
-  const deep = createDeepRocks(root, rocks);
+  const deep = createDeepRocks(root, rocks),
+    giants = createGiants(scene, root);
+  /** The player is inside of one. */
+  let within: GiantInside | undefined;
   let disposed = false,
     active = "",
     age = 0;
@@ -779,6 +787,13 @@ export function createSpaceEnvironment(
       const { fog, light } = seen.ambience,
         most = Math.max(...fog.glow, 0.001),
         [r, g, b] = fog.glow.map((part) => 0.3 + (0.7 * part) / most);
+      // Dust in the hollow of a giant asteroid, so that the beams of lamps are seen in it.
+      if (within?.dark)
+        return {
+          density: 0.3 * within.dark,
+          colour: [0.5, 0.46, 0.4] as const,
+          dark: within.dark,
+        };
       return {
         density: foggy ? fog.density : 0,
         colour: [r!, g!, b!] as const,
@@ -851,6 +866,8 @@ export function createSpaceEnvironment(
       deckDust?: boolean;
       aspect?: number;
       bodies: readonly SpaceBodyState[];
+      /** Giant asteroids near by, with their inside if the player may know it. */
+      giants?: readonly SeenGiant[];
       /** Other ships in the scene. Asked only where there is fog, which keeps clear of them. */
       ships?: () => FogBody[];
       /** The own ship's jump: bends the sky and hides what is left behind. */
@@ -894,6 +911,16 @@ export function createSpaceEnvironment(
             })),
         }),
       });
+      within = giants.update(options.giants ?? [], options, options.dt);
+      if (within?.dark)
+        seen = {
+          ...seen,
+          light: {
+            ...seen.light,
+            key: seen.light.key * (1 - 0.94 * within.dark),
+            ambient: seen.light.ambient * (1 - 0.88 * within.dark),
+          },
+        };
       // Clear parts of the bodies stay behind the fog. New ones come with the levels of detail.
       foggy = seen.ambience.fog.density > 0.002 && !jumpCovers && !options.jump;
       if (!foggy) {
@@ -1179,6 +1206,7 @@ export function createSpaceEnvironment(
       jumpSky?.dispose();
       starfield.dispose();
       deep.dispose();
+      giants.dispose();
       area.dispose();
       bakedSky?.dispose();
       root.dispose(false, true);

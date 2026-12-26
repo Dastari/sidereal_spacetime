@@ -186,6 +186,8 @@
     "./mining": "./src/mining.ts",
     "./rock-shape": "./src/rock-shape.ts",
     "./rock-bands": "./src/rock-bands.ts",
+    "./rock-noise": "./src/rock-noise.ts",
+    "./giant-asteroid": "./src/giant-asteroid.ts",
     "./rock-form": "./src/rock-form.ts",
     "./rock-pieces": "./src/rock-pieces.ts",
     "./rock-sight": "./src/rock-sight.ts",

@@ -647,7 +647,7 @@ function damageOf(db: Context["db"], shipId: string) {
     ]);
   return parts.length || cells.length ? JSON.stringify({ parts, cells }) : "";
 }
-function putDamage(ctx: Context, shipId: string, damage: string) {
+export function putDamage(ctx: Context, shipId: string, damage: string) {
   if (!damage) return;
   const { db } = ctx,
     { parts, cells } = JSON.parse(damage) as {

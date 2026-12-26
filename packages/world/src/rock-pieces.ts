@@ -77,6 +77,12 @@ interface PieceVein extends TouchedRockVein {
   totalUnits: number;
 }
 
+/** A rock with this as its last moment stands where it was put until it is cut up. */
+export const STANDS = 1n << 62n;
+/** When the parts of this one are gone at the latest, if that is known already. */
+const lastOf = (row: RockPieceRow | null | undefined) =>
+  row?.lastMicros === STANDS ? undefined : row?.lastMicros;
+
 export const isPieceId = (rockId: string) => rockId.includes("~");
 
 export interface RockPiece {
@@ -158,7 +164,10 @@ export function cutRockPiece(
         )
       : row.veinsJson,
     cellsLeft: cellsLeft ?? row.cellsLeft,
-    expiresMicros: until < row.lastMicros ? until : row.lastMicros,
+    expiresMicros:
+      row.lastMicros === STANDS || row.lastMicros < until
+        ? row.lastMicros
+        : until,
   });
 }
 
@@ -296,7 +305,7 @@ export function loosenParts(
     parent = table.id.find(rock.id),
     longest = BigInt(Math.floor(respawnSeconds / 2)) * 1_000_000n,
     lastMicros =
-      parent?.lastMicros ??
+      lastOf(parent) ??
       nowMicros +
         (longest < ROCK_RULES.longestMicros
           ? longest
@@ -513,7 +522,7 @@ export function breakRock(
   const parent = table.id.find(rock.id),
     longest = BigInt(Math.floor(respawnSeconds / 2)) * 1_000_000n,
     lastMicros =
-      parent?.lastMicros ??
+      lastOf(parent) ??
       nowMicros +
         (longest < ROCK_RULES.longestMicros
           ? longest
