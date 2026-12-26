@@ -258,8 +258,11 @@ function deskSlots(id: string, wide: number, cameras: readonly ShipCamera[]) {
       ...(main && { main }),
     };
   };
-  // The first camera is at the airlock: it can be seen without turning the view.
-  if (id === "watch") return [slot(0, 0, wide, true)];
+  // In view all the time, so a room with light in it: outside is mostly black in flight.
+  if (id === "watch") {
+    const inside = cameras.findIndex(({ part }) => part === "inside");
+    return [slot(Math.max(0, inside), 0, wide, true)];
+  }
   const whole = DESK_HIGH_M / SHAPE;
   return id === "main"
     ? [slot(0, (wide - whole) / 2, whole, true)]
