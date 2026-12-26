@@ -3471,6 +3471,9 @@ export type OwnPatrolNotices = __Infer<typeof OwnPatrolNotices>;
 export const OwnPirateNotices = __t.object("OwnPirateNotices", {});
 export type OwnPirateNotices = __Infer<typeof OwnPirateNotices>;
 
+export const OwnPlayerPlace = __t.object("OwnPlayerPlace", {});
+export type OwnPlayerPlace = __Infer<typeof OwnPlayerPlace>;
+
 export const OwnProgress = __t.object("OwnProgress", {});
 export type OwnProgress = __Infer<typeof OwnProgress>;
 
@@ -4168,6 +4171,26 @@ export const PlacedGear = __t.object("PlacedGear", {
   foes: __t.string(),
 });
 export type PlacedGear = __Infer<typeof PlacedGear>;
+
+export const PlayerLimit = __t.object("PlayerLimit", {
+  id: __t.string(),
+  places: __t.u32(),
+  updatedMicros: __t.u64(),
+});
+export type PlayerLimit = __Infer<typeof PlayerLimit>;
+
+export const PlayerLinePosition = __t.object("PlayerLinePosition", {
+  id: __t.string(),
+  place: __t.u32(),
+});
+export type PlayerLinePosition = __Infer<typeof PlayerLinePosition>;
+
+export const PlayerPlace = __t.object("PlayerPlace", {
+  owner: __t.identity(),
+  place: __t.u32(),
+  untilMicros: __t.u64(),
+});
+export type PlayerPlace = __Infer<typeof PlayerPlace>;
 
 export const PrefabCompartmentAtmosphere = __t.object("PrefabCompartmentAtmosphere", {
   id: __t.string(),
@@ -8426,6 +8449,14 @@ export type VisibleYardShip = __Infer<typeof VisibleYardShip>;
 
 export const VisibleYardShips = __t.object("VisibleYardShips", {});
 export type VisibleYardShips = __Infer<typeof VisibleYardShips>;
+
+export const WaitingProof = __t.object("WaitingProof", {
+  connectionId: __t.string(),
+  owner: __t.identity(),
+  kind: __t.string(),
+  expiresMicros: __t.u64(),
+});
+export type WaitingProof = __Infer<typeof WaitingProof>;
 
 export const WatchPerson = __t.object("WatchPerson", {
   characterId: __t.string(),

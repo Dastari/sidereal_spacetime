@@ -72,6 +72,7 @@ function isStaff(ctx: Context, owner: Identity, kind:string) {
     [...ctx.db.constructionGrant.by_principal.filter(owner)].some(
       (g) =>
         g.workspaceId.startsWith("definitions:") &&
+        (g.capability === "definition.write" || g.capability === "definition.publish") &&
         !g.revoked &&
         g.expiresMicros > now,
     )
@@ -81,9 +82,13 @@ const limitOf = (ctx: Context) =>
   ctx.db.playerLimit.id.find("players")?.places ?? DEFAULT_PLAYER_LIMIT;
 
 function occupancy(ctx: Context) {
+  // A maintenance call also runs the connection lifecycle. It must not
+  // occupy the very place the operator just opened.
+  const operator=resolveShipOperator(ctx);
   const online = new Set<string>();
   for (const s of ctx.db.authSession.iter())
     if (s.game) online.add(s.owner.toHexString());
+  if(operator.ok) online.delete(operator.identity);
   const held = [...ctx.db.playerPlace.by_place.filter(0)].length;
   return {free: limitOf(ctx) - online.size - held,
     waiting: Number(ctx.db.playerPlace.count()) - held};
@@ -157,8 +162,10 @@ export function waitForPlace(ctx:Context, proof:{connectionId:string; owner:Iden
 /** Last proven socket only. A transient HTTP connection or pending OIDC ticket
  * must neither acquire a place nor extend the hold. */
 export function holdPlace(ctx:Context,owner:Identity) {
-  if([...ctx.db.authSession.by_owner.filter(owner)].some(s=>s.game) ||
-     ctx.db.waitingProof.by_owner.filter(owner).next().value ||
+  const operator=resolveShipOperator(ctx);
+  if((operator.ok && operator.identity===owner.toHexString()) ||
+     [...ctx.db.authSession.by_owner.filter(owner)].some(s=>s.game) ||
+     [...ctx.db.waitingProof.by_owner.filter(owner)].length ||
      ctx.db.retiredIdentity.source.find(owner)) return;
   const places=ctx.db.playerPlace, old=places.owner.find(owner);
   const untilMicros=ctx.timestamp.microsSinceUnixEpoch+PLACE_HELD_MICROS;

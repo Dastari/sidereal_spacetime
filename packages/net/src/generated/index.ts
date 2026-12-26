@@ -66,6 +66,7 @@ import CallStationLiftReducer from "./call_station_lift_reducer";
 import CancelDockedBoardingRequestReducer from "./cancel_docked_boarding_request_reducer";
 import CancelHandRepairReducer from "./cancel_hand_repair_reducer";
 import CancelMedkitUseReducer from "./cancel_medkit_use_reducer";
+import CancelPlayerLineReducer from "./cancel_player_line_reducer";
 import CancelShipBuildQueueReducer from "./cancel_ship_build_queue_reducer";
 import CancelShipJumpDriveReducer from "./cancel_ship_jump_drive_reducer";
 import CancelShipTransitReducer from "./cancel_ship_transit_reducer";
@@ -190,6 +191,7 @@ import OperatorSetFactoryCratePolicyReducer from "./operator_set_factory_crate_p
 import OperatorSetFreightersReducer from "./operator_set_freighters_reducer";
 import OperatorSetItemLookReducer from "./operator_set_item_look_reducer";
 import OperatorSetPirateBaseReducer from "./operator_set_pirate_base_reducer";
+import OperatorSetPlayerLimitReducer from "./operator_set_player_limit_reducer";
 import OperatorSetShipAmmoTestAccessReducer from "./operator_set_ship_ammo_test_access_reducer";
 import OperatorSetShipBuildModeReducer from "./operator_set_ship_build_mode_reducer";
 import OperatorSetShipJumpDriveReducer from "./operator_set_ship_jump_drive_reducer";
@@ -447,6 +449,7 @@ import OwnPassengerGrantsRow from "./own_passenger_grants_table";
 import OwnPassengerVisitRow from "./own_passenger_visit_table";
 import OwnPatrolNoticesRow from "./own_patrol_notices_table";
 import OwnPirateNoticesRow from "./own_pirate_notices_table";
+import OwnPlayerPlaceRow from "./own_player_place_table";
 import OwnProgressRow from "./own_progress_table";
 import OwnQuestPastRow from "./own_quest_past_table";
 import OwnQuestsRow from "./own_quests_table";
@@ -1259,6 +1262,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnPirateNoticesRow),
+  ownPlayerPlace: __table({
+    name: 'own_player_place',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnPlayerPlaceRow),
   ownProgress: __table({
     name: 'own_progress',
     indexes: [
@@ -2387,6 +2397,7 @@ const reducersSchema = __reducers(
   __reducerSchema("cancel_docked_boarding_request", CancelDockedBoardingRequestReducer),
   __reducerSchema("cancel_hand_repair", CancelHandRepairReducer),
   __reducerSchema("cancel_medkit_use", CancelMedkitUseReducer),
+  __reducerSchema("cancel_player_line", CancelPlayerLineReducer),
   __reducerSchema("cancel_ship_build_queue", CancelShipBuildQueueReducer),
   __reducerSchema("cancel_ship_jump_drive", CancelShipJumpDriveReducer),
   __reducerSchema("cancel_ship_transit", CancelShipTransitReducer),
@@ -2511,6 +2522,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_set_freighters", OperatorSetFreightersReducer),
   __reducerSchema("operator_set_item_look", OperatorSetItemLookReducer),
   __reducerSchema("operator_set_pirate_base", OperatorSetPirateBaseReducer),
+  __reducerSchema("operator_set_player_limit", OperatorSetPlayerLimitReducer),
   __reducerSchema("operator_set_ship_ammo_test_access", OperatorSetShipAmmoTestAccessReducer),
   __reducerSchema("operator_set_ship_build_mode", OperatorSetShipBuildModeReducer),
   __reducerSchema("operator_set_ship_jump_drive", OperatorSetShipJumpDriveReducer),

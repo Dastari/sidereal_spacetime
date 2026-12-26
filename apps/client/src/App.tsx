@@ -1178,7 +1178,8 @@ export default function App({
       },
       (s, e, waiting) => {
         setLine(waiting ? {kind:"waiting",place:waiting.place,cancel:()=>{
-          void waiting.cancel().then(()=>onSignOutRef.current(),()=>onSignOutRef.current());
+          const leave = () => onSignOutRef.current();
+          void waiting.cancel().then(leave,leave);
         }} : undefined);
         if (s !== "ready") clearControlsRef.current();
         setStatus(s);
@@ -9018,7 +9019,7 @@ export default function App({
     if (ready) wasReady.current = true;
     // The roster needs no world. It loads behind this screen for the active
     // character, and Play waits for it.
-    const state: EntryState = line ? line : enteredWorld
+    const state: EntryState = line ?? (enteredWorld
       ? { kind: "world" }
       : ready && c && !(entering && actor)
         ? {
@@ -9048,7 +9049,7 @@ export default function App({
                 : "",
             reconnecting: !ready && wasReady.current,
             cancellable: ready,
-          };
+          });
     worldEntryReportedRef.current = report;
     canvasElement.inert = state.kind !== "world" || !!outage;
     onPresentation({

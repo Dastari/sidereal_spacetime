@@ -86,6 +86,7 @@ export function createConnectionSession<T extends { disconnect(): void }>(
     pending = undefined;
     previousPending?.disconnect();
     const run = ++generation;
+    let inLine = false;
     const startTimeout = () => {
       clearTimeout(timeout);
     timeout = setTimeout(() => {
@@ -107,9 +108,11 @@ export function createConnectionSession<T extends { disconnect(): void }>(
         if (disposed || (run !== generation && candidate !== current)) return;
         if (state === "waiting" && pending === candidate) {
           // Waiting is a healthy connection. The world has no reason to reply yet.
+          inLine=true;
           clearTimeout(timeout);
           onStatus(state,undefined,options?.line);
-        } else if (state==="connecting" && pending===candidate) {
+        } else if (inLine && state==="connecting" && pending===candidate) {
+          inLine=false;
           startTimeout();
           onStatus(state,error);
         } else if (state === "ready" && pending === candidate) {
