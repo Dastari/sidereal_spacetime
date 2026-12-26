@@ -22,9 +22,9 @@ export const SHIP_FIGHT = {
 const PLATES: Record<BlueprintSizeClassId, number> = {
   XS: 1,
   S: 1,
-  M: 1.4,
-  L: 2,
-  XL: 3,
+  M: 1.25,
+  L: 1.6,
+  XL: 2.2,
 };
 /** What of a hit gets into the hull of a larger ship, as a share. Guns do not become better against a
  * smaller one. The shield takes no account of it, so everybody can do something to everybody. */
