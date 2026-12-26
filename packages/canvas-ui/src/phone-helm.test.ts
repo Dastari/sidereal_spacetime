@@ -174,7 +174,10 @@ it.each([
   free("destinations", places);
 
   free("damage", helm(w, h, "trouble"));
-  free("a shared system", helm(w, h, "offer-helm"));
+  const offer = helm(w, h, "offer-helm");
+  offer.press("ship-navigation");
+  if (h > 320) expect(offer.hit("shared-world-join")).toBeDefined();
+  free("a shared system", offer);
   for (const [which, id] of [
     ["assigned", "dock-self"],
     ["gate", "gate-open"],
