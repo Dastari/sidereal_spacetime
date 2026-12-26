@@ -573,6 +573,7 @@ export function sellShopItem(
     const now = ctx.timestamp.microsSinceUnixEpoch;
     const shelf = offer && {
       full: offer.full,
+      swing: offer.swing,
       quantity: shelfNow(
         shelfRow(ctx, place.stationId, shop.id, offer),
         { shop, offer },

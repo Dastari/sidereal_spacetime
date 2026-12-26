@@ -14,6 +14,7 @@ import {
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { helmDetail } from "./prefab-ship/helm-detail";
+import { flightBank, turningBatches } from "./prefab-ship/helm-detail-batches";
 import { createShipShutters } from "./prefab-ship/shutters";
 import { createShipCovers } from "./prefab-ship/ship-covers";
 import { createHiddenPieces } from "./prefab-ship/loose-pieces";
@@ -334,6 +335,22 @@ export async function loadPrefabShipPresentation(
           })
         : undefined;
     if (detail) cleanups.push(() => detail.dispose());
+    if (!local && !visualVariant) {
+      let guns: ReturnType<typeof turningBatches> | undefined,
+        outside: TransformNode | undefined;
+      // After the guns were turned and their lamps set.
+      const turned = scene.onBeforeRenderObservable.add(() => {
+        if (!outside) {
+          outside = flightBank(view.root);
+          guns = outside && turningBatches(outside);
+        }
+        if (outside?.isEnabled()) guns?.update(true);
+      });
+      cleanups.push(() => {
+        scene.onBeforeRenderObservable.remove(turned);
+        guns?.dispose();
+      });
+    }
     const glowBatches = createShipGlowOccluders(
       scene,
       view.root,
