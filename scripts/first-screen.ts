@@ -1,7 +1,35 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { minifySync, type Plugin } from "vite";
+import { minifySync, type HtmlTagDescriptor, type Plugin } from "vite";
 import { uiTheme } from "../packages/ui/src/theme";
+
+/** Match the initial FontFace requests in typography.ts. Extra character
+ * ranges (-more) stay on demand. Let the entry scripts take priority. */
+export function fontPreloads(
+  assets: { originalFileNames: string[]; fileName: string }[],
+): HtmlTagDescriptor[] {
+  return assets
+    .filter(({ originalFileNames }) =>
+      originalFileNames.some(
+        (name) =>
+          name.includes("/canvas-ui/src/fonts/") &&
+          name.endsWith(".woff2") &&
+          !name.endsWith("-more.woff2"),
+      ),
+    )
+    .map(({ fileName }) => ({
+      tag: "link",
+      injectTo: "head",
+      attrs: {
+        rel: "preload",
+        as: "font",
+        type: "font/woff2",
+        crossorigin: true,
+        fetchpriority: "low",
+        href: "/" + fileName,
+      },
+    }));
+}
 
 const FILE = fileURLToPath(
   new URL("../packages/canvas-ui/src/first-screen.js", import.meta.url),
@@ -34,10 +62,14 @@ export const firstScreen = (): Plugin => ({
   name: "sidereal-first-screen",
   transformIndexHtml: {
     order: "post",
-    handler: (html) =>
-      html.replace(
+    handler: (html, { bundle }) => ({
+      html: html.replace(
         "</title>",
         () => `</title><script data-first>${firstScreenCode()}</script>`,
       ),
+      tags: fontPreloads(
+        Object.values(bundle ?? {}).filter((file) => file.type === "asset"),
+      ),
+    }),
   },
 });
