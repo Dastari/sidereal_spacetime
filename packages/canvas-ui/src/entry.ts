@@ -709,7 +709,8 @@ export function createCanvasEntryUI(
     if (mode === "select")
       for (const spot of order) {
         // The crew strip names the others where the stage is narrow.
-        if (!spot.id || (l.shape === "tall" && spot.focus < 0.5)) continue;
+        if (!spot.id || ((l.shape === "tall" || ui.phone) && spot.focus < 0.5))
+          continue;
         const label = nameOf(spot.id);
         const r = { ...layout.plateRect(spot) };
         // Keep the plates of the outer characters clear of the panels.
@@ -731,7 +732,7 @@ export function createCanvasEntryUI(
             ) <
               (r.w + layout.plateRect(other).w) / 2,
         );
-        if (cover) continue;
+        if (cover || (ui.phone && r.y + r.h > clip.y + clip.h - 4)) continue;
         drawNamePlate(ui, r, {
           ...label,
           emphasis: spot.focus,
@@ -850,10 +851,15 @@ export function createCanvasEntryUI(
         ? Math.min(l.free.w / 2 - size / 2 - 4, frame.w / 2 + size * 0.9)
         : 0;
     controls.forEach(([key, label, icon, run, disabled], i) => {
-      const x =
+      const desiredX =
         mode === "select"
           ? frame.x + frame.w / 2 + (i ? spread : -spread) - size / 2
-          : middle + (i - (controls.length - 1) / 2) * (size + 10) - size / 2;
+          : middle +
+            (i - (controls.length - 1) / 2) * (size + (ui.phone ? 8 : 10)) -
+            size / 2;
+      const x = ui.phone
+        ? Math.max(l.free.x, Math.min(l.free.x + l.free.w - size, desiredX))
+        : desiredX;
       drawIconButton(ui, key, icon, label, { x, y, w: size, h: size }, run, {
         variant: "secondary",
         disabled,
@@ -1067,6 +1073,7 @@ export function createCanvasEntryUI(
       });
       y += factHeight * (paired ? 1 : facts.length) + (wide ? 10 : 5);
       const { suit } = character;
+      const short = ui.phone && inner < 190;
       const meters: [
         KitIcon,
         string,
@@ -1075,11 +1082,23 @@ export function createCanvasEntryUI(
         Partial<Vital>?,
       ][] = [
         ["heart", "Health", character.health, vitalColors.health],
-        ["oxygen", "Suit oxygen", suit?.oxygen, palette.blue, { unit: "L" }],
-        ["bolt", "Suit power", suit?.power, vitalColors.energy, { unit: "kJ" }],
+        [
+          "oxygen",
+          short ? "O2" : "Suit oxygen",
+          suit?.oxygen,
+          palette.blue,
+          { unit: "L" },
+        ],
+        [
+          "bolt",
+          short ? "Power" : "Suit power",
+          suit?.power,
+          vitalColors.energy,
+          { unit: "kJ" },
+        ],
         [
           "flame",
-          "Propellant",
+          short ? "Fuel" : "Propellant",
           suit?.propellant,
           vitalColors.stamina,
           { unit: "kg", decimals: 1 },
@@ -1690,6 +1709,7 @@ export function createCanvasEntryUI(
       if (state.kind === "loading")
         return ui.phone.loadingPage(ui, state, actions, back);
       ui.phone.rosterPage(ui, state, {
+        quality: state.busy || wanted ? undefined : stage()?.qualityStatus,
         id,
         slots,
         portrait,
@@ -1699,7 +1719,7 @@ export function createCanvasEntryUI(
         create: startCreate,
         signOut: actions.signOut,
         waiting: state.busy === "select" || state.busy === "enter" || !!wanted,
-        details: (c) => drawDetails({ ...l, right: l.left }, state, c),
+        details: (c, box) => drawDetails({ ...l, right: box }, state, c),
       });
       canvas.setAttribute(
         "aria-description",

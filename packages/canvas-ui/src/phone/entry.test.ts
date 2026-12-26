@@ -10,6 +10,7 @@ it("keeps the stage clear of the crew and Play in either orientation", () => {
   ]) {
     const a = safeRect({ x: 0, y: 0, w, h }, 1),
       { list, stage, bar } = entryBoxes(a);
+    if (w > h) expect(stage.x + 48 + 8).toBeLessThan(w / 2 - 36);
     expect(stage.w).toBeGreaterThan(220);
     expect(list.h).toBeGreaterThan(150);
     expect(

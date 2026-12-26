@@ -16,7 +16,7 @@ export function entryBoxes(a: Rect) {
   const tall = a.h > a.w,
     b = a.y + a.h;
   const bar = rect(a.x, b - (tall ? 116 : 56), a.w, tall ? 116 : 56);
-  const w = tall ? a.w : Math.min(292, a.w * 0.4);
+  const w = tall ? a.w : Math.min(248, a.w * 0.31);
   const list = rect(
     a.x,
     tall ? bar.y - Math.min(a.h * 0.33, 260) - 12 : a.y + 64,
@@ -41,8 +41,10 @@ export function entrySpace(ui: CanvasUI, l: EntryLayout, state: EntryState) {
     l.right = rect(a.x + a.w, stage.y, 0, stage.h);
     if (tall) l.region = { x: 0, y: 0, w: ui.width, h: list.y + 6 };
   } else if (state.kind === "loading") {
-    l.free = rect(a.x, a.y + 56, a.w, a.h - 224);
-    l.bar = rect(a.x, a.y + a.h - 158, a.w, 158);
+    const h = tall ? 158 : 98;
+    l.free = rect(a.x, a.y + (tall ? 56 : 8), a.w, a.h - h - (tall ? 66 : 12));
+    l.bar = rect(a.x, a.y + a.h - h, a.w, h);
+    l.region.h = l.bar.y + 20;
   }
 }
 export function accountPage(
@@ -126,8 +128,7 @@ export function loadingPage(
 ) {
   const a = room(ui),
     b = a.y + a.h,
-    w = Math.min(a.w, 570),
-    x = a.x + (a.w - w) / 2;
+    row = a.w > a.h;
   const now = actions.progress?.() ?? { fraction: 0, label: "Loading game" },
     retry = !!s.error || now.stuck;
   const label = s.error
@@ -135,7 +136,10 @@ export function loadingPage(
     : s.reconnecting
       ? "Reconnecting"
       : now.label;
-  const y = b - 158;
+  const tools = retry ? 240 : 126,
+    w = row ? a.w - tools - 10 : Math.min(a.w, 570),
+    x = row ? a.x : a.x + (a.w - w) / 2,
+    y = b - (row ? 92 : 158);
   drawPlate(ui, rect(x, y, w, 92), { passive: true, opacity: 0.96 });
   drawText(ui, label, x + 14, y + 10, { size: 18, width: w - 92 });
   drawText(ui, Math.round(now.fraction * 100) + "%", x + w - 12, y + 10, {
@@ -168,12 +172,15 @@ export function loadingPage(
         return h;
       },
     );
-  const bw = retry ? (w - 10) / 2 : w;
+  const area = row ? tools : w,
+    bw = retry ? (area - 10) / 2 : area,
+    bx = row ? x + w + 10 : x,
+    by = row ? y + 19 : b - 54;
   drawButton(
     ui,
     s.cancellable ? "cancel-loading" : "sign-out",
     s.cancellable ? "Back" : "Sign out",
-    rect(x, b - 54, bw, 54),
+    rect(bx, by, bw, 54),
     s.cancellable ? back : actions.signOut,
     { icon: "arrow-left", fontSize: 17 },
   );
@@ -182,7 +189,7 @@ export function loadingPage(
       ui,
       "retry-loading",
       "Try again",
-      rect(x + bw + 10, b - 54, bw, 54),
+      rect(bx + bw + 10, by, bw, 54),
       actions.retry,
       { variant: "primary", fontSize: 17 },
     );
@@ -213,8 +220,9 @@ export function rosterPage(
     create: () => void;
     edit: () => void;
     signOut: () => void;
-    details: (c: CharacterEntry) => void;
+    details: (c: CharacterEntry, box: Rect) => void;
     waiting: boolean;
+    quality?: string;
   },
 ) {
   const a = room(ui),
@@ -247,8 +255,9 @@ export function rosterPage(
       },
       { fontSize: 16 },
     );
-  if (state.error) list.h -= 28;
-  if (c && nav.details) p.details(c);
+  const message = state.error || p.quality;
+  if (message) list.h -= 28;
+  if (c && nav.details) p.details(c, list);
   else
     scrollView(ui, "roster-choices", list, nav.scroll, (r) => {
       state.characters.forEach((actor, i) => {
@@ -273,10 +282,10 @@ export function rosterPage(
     });
   const w = tall ? (bar.w - 10) / 2 : (bar.w - 20) / 3,
     y = bar.y + bar.h - 52;
-  if (state.error)
-    drawText(ui, state.error, list.x, list.y + list.h + 4, {
+  if (message)
+    drawText(ui, message, list.x, list.y + list.h + 4, {
       size: 15,
-      color: palette.red,
+      color: state.error ? palette.red : palette.muted,
       width: list.w,
     });
   drawButton(
