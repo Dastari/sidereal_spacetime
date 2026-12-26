@@ -22,8 +22,10 @@ const RISE_S = 5,
   LEGS_MOST = 40,
   /** They know their way so far ahead, metres. */
   AHEAD_M = 12,
-  /** Time to look for ways in one frame, milliseconds. */
-  SEARCH_MS = 1.5;
+  /** Milliseconds in each second to look for ways, and the most in one frame: with few frames in a
+   * second nobody waits longer. */
+  SEARCH_MS = 90,
+  SEARCH_MOST_MS = 4;
 
 export interface Leaver {
   id: string;
@@ -194,8 +196,8 @@ export function createLeaving(station: CompiledStation) {
 
   return {
     /** Once a frame, before everybody. `next`: the ways while everybody has to leave. */
-    begin(next: StationRoutes | undefined) {
-      leftMs = SEARCH_MS;
+    begin(next: StationRoutes | undefined, dt: number) {
+      leftMs = Math.min(SEARCH_MOST_MS, dt * SEARCH_MS);
       if (next === routes) return;
       routes = next;
       atExit.clear();
