@@ -13,7 +13,13 @@ import { DT, type Intent, type Motion } from "./index";
 import { compileFlightDefinition } from "./flight-definition";
 import { toAuthoredFrameMotion, toCenterOfMassMotion } from "./flight-frame";
 import { stepSystemSpace, SYSTEM_SPACE_LIMITS } from "./system-space";
-import { overdriveLoad, stepEngineHeat } from "./afterburner";
+import {
+  overdriveLoad,
+  stepEngineHeat,
+  cruiseBrakes,
+  overdrive,
+  AFTERBURNER,
+} from "./afterburner";
 import { catalogAfterBuild } from "./prefab-catalog";
 import {
   prefabFlightInput,
@@ -35,17 +41,36 @@ import {
   weaponCycle,
 } from "./ship-defense";
 import { powerDevices, stepPower, type PowerDeviceState } from "./ship-power";
-import { shipToWorld } from "./eva";
 
 export interface DraftControls extends Intent {
   fire: boolean;
+  /** Range index, or free aim at the cursor. No hit or ship pose is accepted. */
   target: number;
+  aimX: number;
+  aimY: number;
+  boost: boolean;
 }
 export const rangeTargets = [
-  { id: "1", x: 0, y: 95, radius: 5 },
-  { id: "2", x: 65, y: 155, radius: 5 },
-  { id: "3", x: -65, y: 155, radius: 5 },
+  { id: "practice-1", x: 0, y: 100, radius: 6 },
+  { id: "practice-2", x: -150, y: 200, radius: 9 },
+  { id: "practice-3", x: 300, y: 400, radius: 13 },
 ];
+export function targetsAt(seconds: number) {
+  return rangeTargets.map((t, i) => ({
+    ...t,
+    x: t.x + (i === 1 ? 32 * Math.sin(seconds / 8) : 0),
+    vx: i === 1 ? 4 * Math.cos(seconds / 8) : 0,
+  }));
+}
+export interface FlightResult {
+  speed: number;
+  stop?: { seconds: number; metres: number };
+  turn: number;
+  heat: number;
+  spareKw: number;
+  fired: number;
+  hits: number;
+}
 export interface DraftFrame {
   motion: Motion;
   seconds: number;
@@ -57,7 +82,22 @@ export interface DraftFrame {
   rounds: number;
   weapons: number;
   heat: number;
-  shots: { x: number; y: number; toX: number; toY: number }[];
+  elapsed: number;
+  hull: number;
+  generationKw: number;
+  capacityL: number;
+  boosting: boolean;
+  locked: boolean;
+  jets: number[];
+  result: FlightResult;
+  shots: {
+    mountId: string;
+    componentId: string;
+    localHeading: number;
+    distanceM: number;
+    hit: boolean;
+    sequence: number;
+  }[];
 }
 const deviceOf = (source: string) => "mount:" + prefabSourceMountId(source);
 export function compileDraftFlight(doc: ShipPrefabDocumentV1, pin: string) {
@@ -168,11 +208,22 @@ export function atDraftHelm(model: DraftModel, seconds: number) {
     weapons: model.guns.length,
     heat: 0,
     shots: [],
+    elapsed: 0,
+    hull: 100,
+    generationKw: model.cruise.reduce((n, d) => n + d.generationW / 1000, 0),
+    capacityL: model.fuel.capacityL,
+    boosting: false,
+    locked: false,
+    jets: [],
+    result: { speed: 0, turn: 0, heat: 0, spareKw: 0, fired: 0, hits: 0 },
   };
   return {
     frame,
     power,
     heatKj: 0,
+    impactWait: 0,
+    reset: rangeTargets.map(() => 0),
+    braking: undefined as { seconds: number; metres: number } | undefined,
     loads: model.drives.map(() => 0),
     engine: { heat: 0, locked: false },
     guns: model.guns.map(({ arc, rounds, cycle }) => ({
@@ -195,7 +246,8 @@ function fireGuns(
 ) {
   const { frame } = state,
     { motion } = frame,
-    target = rangeTargets[controls.target];
+    targets = targetsAt(frame.elapsed),
+    target = targets[controls.target] ?? { x: controls.aimX, y: controls.aimY };
   frame.heat = 0;
   for (const [i, { arc, cycle }] of model.guns.entries()) {
     const gun = state.guns[i]!;
@@ -206,9 +258,7 @@ function fireGuns(
       gun.heatJ / Math.max(1, cycle.heatCapacityJ),
     );
     if (
-      !controls.fire ||
-      !target ||
-      !frame.health[controls.target] ||
+      (targets[controls.target] && !frame.health[controls.target]) ||
       (supply["mount:" + arc.mount] ?? 0) < 1
     ) {
       gun.charge = 0;
@@ -218,7 +268,8 @@ function fireGuns(
     if (aim === undefined) continue;
     gun.bearing = turnMount(arc, gun.bearing, aim, dt);
     if (
-      gun.bearing !== aim ||
+      !controls.fire ||
+      Math.abs(gun.bearing - aim) > 0.001 ||
       gun.wait > 0 ||
       gun.rounds < cycle.roundsPerShot ||
       gun.heatJ + cycle.heatPerShotJ > cycle.heatCapacityJ
@@ -232,7 +283,7 @@ function fireGuns(
       arc,
       aim,
       [],
-      rangeTargets.filter((_, j) => frame.health[j]! > 0),
+      targets.filter((_, j) => frame.health[j]! > 0),
     );
     if (hit.ownHull) continue;
     if (gun.pulse < cycle.energyPerShotJ) continue;
@@ -249,12 +300,17 @@ function fireGuns(
         frame.health[index]! -
           cycle.damagePerShot * mountDamageFactor(arc, hit.distanceM),
       );
-    const [x, y] = shipToWorld(motion, mountOrigin(model.doc, arc));
+    if (index >= 0) {
+      frame.result.hits++;
+      if (!frame.health[index]) state.reset[index] = frame.elapsed + 5;
+    }
     frame.shots.push({
-      x,
-      y,
-      toX: x - Math.sin(motion.heading + aim) * hit.distanceM,
-      toY: y + Math.cos(motion.heading + aim) * hit.distanceM,
+      mountId: arc.mount,
+      componentId: arc.component,
+      localHeading: aim,
+      distanceM: hit.distanceM,
+      hit: index >= 0,
+      sequence: ++frame.result.fired,
     });
   }
 }
@@ -270,14 +326,38 @@ export function stepDraftFlight(
     mode = controls.fire ? "combat" : "cruise";
   f.shots = [];
   for (let i = 0; i < steps; i++) {
-    const dt = DT * 3;
+    const dt = DT * 3,
+      targets = targetsAt(f.elapsed),
+      r = f.result;
+    for (const [j, t] of targets.entries()) {
+      if (
+        !f.health[j] &&
+        f.elapsed >= state.reset[j]! &&
+        Math.hypot(t.x - f.motion.x, t.y - f.motion.y) >
+          t.radius + m.hull.radius + m.hull.halfLength + 1
+      )
+        f.health[j] = 100;
+    }
+    f.elapsed += dt;
+    state.impactWait -= dt;
+    const brakes = cruiseBrakes(f.motion, SHIP_FLIGHT_SPEED.forward);
+    const driveMode =
+      controls.boost &&
+      controls.throttle > 0 &&
+      !state.engine.locked &&
+      f.fuel > 0
+        ? "burn"
+        : brakes.length
+          ? "brake"
+          : "";
+    f.boosting = driveMode === "burn";
     // As in ship-power, a laser has one pulse, charged by supply above idle and mount draw.
     const devices = m[mode].slice();
     // As on the ship, the previous solve's delivered impulse sets each drive's
     // electrical load and fuel draw, including the side nozzles of an RCS cluster.
     let burning = 0;
     for (const [j, drive] of m.drives.entries()) {
-      const load = overdriveLoad(state.loads[j]!, "", !drive.jets);
+      const load = overdriveLoad(state.loads[j]!, driveMode, !drive.jets);
       const at = devices.findIndex((d) => d.id === drive.id),
         device = devices[at]!;
       devices[at] = {
@@ -314,6 +394,8 @@ export function stepDraftFlight(
     for (const charge of charging) charge(p.supply);
     state.power = p.devices;
     f.powerKw = p.networks.reduce((w, n) => w + n.loadJ / dt / 1000, 0);
+    const spare = f.generationKw - f.powerKw;
+    r.spareKw = f.elapsed === dt ? spare : Math.min(r.spareKw, spare);
     f.heatKw = -m.heat.modes[mode].balanceKw;
     state.heatKj = Math.max(0, state.heatKj + f.heatKw * dt);
     if (state.heatKj > m.heat.sinkMj * 1000) return "The copy overheated";
@@ -331,6 +413,23 @@ export function stepDraftFlight(
           ? 0
           : 1),
     }));
+    const control = overdrive(
+      {
+        bodyId: "draft",
+        intent: { throttle: controls.throttle, turn: controls.turn },
+        enabled,
+        actuators,
+        mass: m.mass,
+        envelope: m.envelope,
+        profile,
+        maxForwardSpeed:
+          SHIP_FLIGHT_SPEED.forward * (f.boosting ? AFTERBURNER.speed : 1),
+        maxReverseSpeed: SHIP_FLIGHT_SPEED.reverse,
+      },
+      driveMode,
+      m.mass.massKg,
+      brakes,
+    );
     const result = stepSystemSpace(
       [
         {
@@ -340,35 +439,34 @@ export function stepDraftFlight(
           massKg: m.mass.massKg,
           inertia: m.mass.inertiaKgM2,
         },
-        ...rangeTargets
+        ...targets
           .filter((_, i) => f.health[i])
           .map((t) => ({
             ...t,
             heading: 0,
             omega: 0,
-            vx: 0,
             vy: 0,
-            massKg: 1000,
+            massKg: 1e7,
             inertia: 12500,
             halfLength: 0,
           })),
       ],
-      [
-        {
-          bodyId: "draft",
-          intent: controls,
-          enabled,
-          actuators,
-          mass: m.mass,
-          envelope: m.envelope,
-          profile,
-          maxForwardSpeed: SHIP_FLIGHT_SPEED.forward,
-          maxReverseSpeed: SHIP_FLIGHT_SPEED.reverse,
-        },
-      ],
+      [control],
     );
-    if (result.impacts) return "The copy hit a target and was destroyed";
-    if (result.exhausted)
+    const speedBefore = Math.hypot(f.motion.vx, f.motion.vy);
+    if (result.impacts && state.impactWait <= 0) {
+      f.hull = Math.max(
+        0,
+        f.hull - Math.min(50, Math.max(6, Math.ceil(speedBefore * 1.5))),
+      );
+      state.impactWait = 1;
+      if (!f.hull) return "The copy was destroyed";
+    }
+    const throttles = new Map(
+      result.commands[0]?.actuators.map((a) => [a.id, a.throttle]),
+    );
+    f.jets = m.actuators.map((a) => throttles.get(a.id) ?? 0);
+    if (result.exhausted && result.reason !== "contact-budget")
       return "This design reached the flight simulator limit";
     const { x, y, vx, vy, heading, omega } = result.bodies.find(
       (b) => b.id === "draft",
@@ -389,9 +487,37 @@ export function stepDraftFlight(
       0,
       ...state.loads.filter((_, j) => !m.drives[j]!.jets),
     );
-    for (let k = 0; k < result.completedSubsteps; k++)
-      state.engine = stepEngineHeat(state.engine, main, "");
+    state.engine = stepEngineHeat(state.engine, main, driveMode);
+    f.locked = state.engine.locked;
     fireGuns(m, state, controls, p.supply, dt);
-    f.heat = Math.max(f.heat, state.engine.heat);
+    f.heat = Math.max(
+      f.heat,
+      state.engine.heat,
+      state.heatKj / Math.max(1, m.heat.sinkMj * 1000),
+    );
+    const speed = Math.hypot(f.motion.vx, f.motion.vy);
+    r.heat = Math.max(r.heat, f.heat);
+    r.turn = Math.max(r.turn, (Math.abs(omega) * 180) / Math.PI);
+    if (speed > r.speed) {
+      r.speed = speed;
+      r.stop = undefined;
+    }
+    // Only count an uninterrupted hands-off stop from the highest speed.
+    if (controls.throttle || result.impacts) state.braking = undefined;
+    else if (
+      !r.stop &&
+      !state.braking &&
+      speedBefore >= r.speed - 0.05 &&
+      speedBefore > 1
+    )
+      state.braking = { seconds: 0, metres: 0 };
+    if (state.braking) {
+      state.braking.seconds += dt;
+      state.braking.metres += ((speedBefore + speed) * dt) / 2;
+      if (speed < 0.2) {
+        r.stop = state.braking;
+        state.braking = undefined;
+      }
+    }
   }
 }

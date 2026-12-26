@@ -222,7 +222,16 @@ it("keeps the draft at a private helm and leaves no goods, progress or rows", ()
   const trialId = "try-a-change",
     args = { ...request(LOCKERS), startId: "", trialId };
   const begin = () => pilot((ctx) => worldModule.startDraftFlight(ctx, args));
-  const input = { trialId, throttle: 0, turn: 0, fire: true, target: 0 };
+  const input = {
+    trialId,
+    throttle: 0,
+    turn: 0,
+    fire: true,
+    target: 0,
+    aimX: 0,
+    aimY: 0,
+    boost: false,
+  };
   const before = () =>
     JSON.stringify(
       [
@@ -267,7 +276,7 @@ it("keeps the draft at a private helm and leaves no goods, progress or rows", ()
   clean();
   begin();
   let end;
-  for (let i = 0; i < 50 && !end; i++) {
+  for (let i = 0; i < 160 && !end; i++) {
     world.advanceMicros(250_000n);
     end = JSON.parse(
       pilot((ctx) => flyDraft(ctx, { ...input, throttle: 1, fire: false })),

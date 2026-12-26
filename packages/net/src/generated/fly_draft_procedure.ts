@@ -12,9 +12,12 @@ import {
 
 export const params = {
   trialId: __t.string(),
-  throttle: __t.i8(),
-  turn: __t.i8(),
+  throttle: __t.f32(),
+  turn: __t.f32(),
   fire: __t.bool(),
   target: __t.u8(),
+  aimX: __t.f64(),
+  aimY: __t.f64(),
+  boost: __t.bool(),
 };
 export const returnType = __t.string()

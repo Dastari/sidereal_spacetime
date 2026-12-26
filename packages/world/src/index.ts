@@ -6585,10 +6585,13 @@ export const startDraftFlight = db.reducer(
 export const flyDraft = db.procedure(
   {
     trialId: t.string(),
-    throttle: t.i8(),
-    turn: t.i8(),
+    throttle: t.f32(),
+    turn: t.f32(),
     fire: t.bool(),
     target: t.u8(),
+    aimX: t.f64(),
+    aimY: t.f64(),
+    boost: t.bool(),
   },
   t.string(),
   (ctx, args) => ctx.withTx((tx) => trials.flyDraft(tx, args)),

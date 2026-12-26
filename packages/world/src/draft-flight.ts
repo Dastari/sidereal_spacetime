@@ -178,10 +178,16 @@ export function flyDraft(
   const row = own(ctx);
   if (!row || row.trialId !== args.trialId)
     return JSON.stringify({ end: "Flight ended" });
+  if (
+    ![args.throttle, args.turn, args.aimX, args.aimY].every(Number.isFinite) ||
+    Math.abs(args.throttle) > 1 ||
+    Math.abs(args.turn) > 1
+  )
+    throw new SenderError("Invalid flight controls");
   const current = ctx.db.draftFlightState.id.find(row.scheduledId);
-  const finish = (end: string) => {
+  const finish = (end: string, frame?: DraftState["frame"]) => {
     remove(ctx, row);
-    return JSON.stringify({ end });
+    return JSON.stringify({ end, frame });
   };
   if (!current) return finish("Flight ended");
   const reason = ended(ctx, row, current.stepped);
@@ -197,7 +203,7 @@ export function flyDraft(
       args,
       Math.min(5, Number(elapsed)),
     );
-    if (end) return finish(end);
+    if (end) return finish(end, state.frame);
     ctx.db.draftFlightState.id.update({
       ...current,
       stepped: current.stepped + elapsed * STEP,
