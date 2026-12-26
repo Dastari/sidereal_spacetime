@@ -652,7 +652,7 @@ export function dockingPanel(
     error: request.error || undefined,
     free: [] as DockingPanelState["free"],
     berthId: claim?.berthId ?? "",
-    kind: claim && berthKind(db, claim),
+    kind: claim ? berthKind(db, claim) : undefined,
     queue: claim?.queue ?? 0,
   };
   if (claim) {

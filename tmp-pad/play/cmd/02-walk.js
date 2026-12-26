@@ -22,7 +22,6 @@ const side = lo[1] < 20 ? 4 : 36;
 say("to the lock", await G(W(lo[0], side), W(50, side), W(50.5, 20)), await where()); await look("d2-lock");
 say("lock", await G(W(57.5, 20)), await where()); await look("d3-passage"); await see(/./);
 say("before the lift", await G(W(62, 19)), await where()); await look("d4-lift");
-say("behind it", await G(W(58.5, 19), W(58.5, 25.3), W(62, 25.4)), await where()); await look("d5-behind-lift");
-say("in", await G(W(58.5, 25.3), W(58.5, 19), W(62, 19)), await where()); await sleep(1000); await see(/lift|./); await key("KeyE", 120); await sleep(3500);
+say("in", await G(W(62, 19.6)), await where()); await sleep(1000); await see(/lift|./); await key("KeyE", 120); await sleep(3500);
 say("in the lift", await G(W(62, 23)), await where()); await sleep(1000); await see(/lift/); await look("d6-lift-panel");
 await ev(`window.F = ${JSON.stringify({ step85: step(8.5), step2: step(-2), lo, side })}`);
