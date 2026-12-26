@@ -533,6 +533,26 @@ export function createStationView(
   /** When a room was last in view or not far, in seconds of this clock. */
   const wanted = new Map<string, number>();
   let clock = 0;
+  /** Rooms that a camera shows on a screen: built and kept like those nearby. */
+  let onScreens: ReadonlySet<string> = new Set();
+  /** Rooms whose batches hold the whole walls. */
+  const whole = new WeakSet<StationRoomView>();
+  /** All walls of a room at full height, as a camera on its wall sees them. */
+  function makeWhole(id: string, view: StationRoomView) {
+    const state = shown.get(id)!;
+    let changed = !whole.has(view);
+    view.sides.forEach(({ side, full, low }, i) => {
+      if (!state[i]) return;
+      state[i] = false;
+      changed = true;
+      for (const mesh of full) mesh.setEnabled(true);
+      for (const mesh of low) mesh.setEnabled(false);
+      for (const listener of cut) listener(id, side.normal, false);
+    });
+    if (!changed) return;
+    whole.add(view);
+    view.syncBatches();
+  }
   function release(id: string) {
     rooms.get(id)?.node.dispose();
     rooms.delete(id);
@@ -587,7 +607,7 @@ export function createStationView(
       if (performance.now() > until) return;
     }
     const beside = besidePeople(frame);
-    for (const id of [...visible, ...ahead.keys(), ...beside])
+    for (const id of [...visible, ...ahead.keys(), ...beside, ...onScreens])
       wanted.set(id, clock);
     for (;;) {
       const next =
@@ -597,6 +617,7 @@ export function createStationView(
           ...[...ahead]
             .filter(([, walk]) => walk < STATION_AHEAD_M)
             .map(([id]) => id),
+          ...onScreens,
         ].find((id) => !tried.has(id) && canBuild(id));
       if (next === undefined) break;
       wanted.set(next, clock);
@@ -906,6 +927,47 @@ export function createStationView(
       light();
     },
     alarmGlow: glow.alarm,
+    /** The rooms that cameras show now. */
+    keepForScreens(rooms: ReadonlySet<string>) {
+      onScreens = rooms;
+    },
+    /** One room as a camera in it sees it, only while `draw` runs. A room in view
+     * is given as it stands. False: it is not built yet. */
+    withRoom(id: string, draw: (meshes: readonly AbstractMesh[]) => void) {
+      const view = rooms.get(id);
+      if (!view) return false;
+      const hidden = !view.node.isEnabled(false),
+        leaves: InstancedMesh[] = [];
+      if (hidden) {
+        view.node.setEnabled(true);
+        makeWhole(id, view);
+        for (const door of doors.values()) {
+          if (!door.opening.rooms.includes(id) || door.open >= 0.98) continue;
+          for (const leaf of leavesOf(door)) {
+            if (leaf.isEnabled(false)) continue;
+            leaf.scaling.set(Math.max(0.02, 1 - door.open), 1, 1);
+            leaf.setEnabled(true);
+            leaves.push(leaf);
+            // The next frame that sees this door sets it as it needs it.
+            door.drawn = "";
+          }
+        }
+      }
+      try {
+        draw([
+          ...view.node
+            .getChildMeshes()
+            .filter((mesh) => mesh.isVisible && mesh.isEnabled()),
+          ...leaves,
+        ]);
+      } finally {
+        if (hidden) {
+          view.node.setEnabled(false);
+          for (const leaf of leaves) leaf.setEnabled(false);
+        }
+      }
+      return true;
+    },
     /** For measuring: what is drawn now. */
     stats() {
       let triangles = 0,

@@ -416,6 +416,7 @@ import {
   stationWatchView,
   watchNotice,
 } from "./station-arena";
+import { stationScreensView } from "./station-screens";
 import { openBuildLineService } from "./build-line";
 import {
   machineTips,
@@ -3813,6 +3814,7 @@ export default function App({
           sentTo: quests.sentTo(),
           shuttle: !atStationBerth(c.db),
           staff: [...c.db.ownStationPower.iter()].length > 0,
+          feeds: [...c.db.ownScreenFeeds.iter()],
           rackShortcuts: (rackId, slotId) => {
             const rack = stationRacks(stationNow).get(rackId);
             return rack
@@ -5099,6 +5101,14 @@ export default function App({
         );
       case "shuttle":
         return void perform(() => current.reducers.leaveStation({}));
+      case "screen":
+        return void perform(() =>
+          current.reducers.switchScreenCamera({
+            screenId: command.screenId,
+            slot: command.slot,
+            cameraId: command.cameraId,
+          }),
+        );
     }
   };
   /** The observer of this moment: the rows of the server are newer than the last render. */
@@ -7154,6 +7164,11 @@ export default function App({
           ? [...c.db.visibleDrones.iter()]
           : undefined,
       factoryLines: deliverInterior && ready ? factoryLines : undefined,
+      ...(deliverInterior &&
+        ready &&
+        c &&
+        stationVisit &&
+        stationScreensView(c.db)),
       watch:
         deliverInterior && ready && c && stationVisit && actor
           ? stationWatchView(c.db, {

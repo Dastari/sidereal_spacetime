@@ -1,0 +1,171 @@
+/** The screens of the hosted stations: where their glass is, and which cameras
+ * each one can show. Who may look is decided by the server. */
+import { stationCameras, type StationCamera } from "./station-cameras";
+import type { ScreenShape, ScreenTheme } from "./world-screens";
+
+/** `public`: places where anybody may be. `security`: every camera of the station,
+ * for its staff and for who got in. */
+export type ScreenAccess = "public" | "security";
+
+/** One camera picture on a screen, 0..1 from the top left of the glass. */
+export interface ScreenSlot {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** What it shows until somebody chooses another camera. */
+  camera: string;
+  /** The one that people look at: drawn more often. */
+  main?: boolean;
+  /** Goes through these by itself, and nobody chooses. */
+  cycle?: readonly string[];
+}
+/** So long a public screen stays with one place. */
+export const SCREEN_CYCLE_MS = 12_000;
+/** From this near somebody switches a screen to another camera, metres. */
+export const SCREEN_REACH_M = 5;
+/** The camera a slot shows by itself at this moment. */
+export const slotCamera = (slot: ScreenSlot, nowMs: number) =>
+  slot.cycle?.length
+    ? slot.cycle[Math.floor(nowMs / SCREEN_CYCLE_MS) % slot.cycle.length]!
+    : slot.camera;
+export interface StationScreen {
+  id: string;
+  deck: number;
+  room: string;
+  /** Middle of the glass over the floor of the deck, station metres. */
+  at: readonly [x: number, y: number, z: number];
+  facingDeg: number;
+  leanDeg: number;
+  widthM: number;
+  heightM: number;
+  pixelsWide: number;
+  shape: ScreenShape;
+  theme: ScreenTheme;
+  /** Hangs on a wall and goes with it when that is cut low. */
+  hung: boolean;
+  readM: number;
+  /** From this near, in the same room, somebody gets its live pictures, metres. */
+  seeM: number;
+  access: ScreenAccess;
+  slots: readonly ScreenSlot[];
+}
+
+/** Height over width of a camera picture. */
+export const FEED_SHAPE = 9 / 16;
+
+/** Slots in metres of a glass, from its top left; the height follows from the width. */
+const slotsOf =
+  (widthM: number, heightM: number) =>
+  (
+    ...slots: (readonly [
+      camera: string,
+      x: number,
+      y: number,
+      w: number,
+      main?: "main",
+    ])[]
+  ): ScreenSlot[] =>
+    slots.map(([camera, x, y, w, main]) => ({
+      camera,
+      x: x / widthM,
+      y: y / heightM,
+      w: w / widthM,
+      h: (w * FEED_SHAPE) / heightM,
+      ...(main && { main: true }),
+    }));
+
+/** The wall of screens in the Security HQ covers its three painted ones. */
+const WALL = { widthM: 3.76, heightM: 1.78 };
+/** The small screen in its pale frame that hangs in public places. */
+const BOARD = { widthM: 1.04, heightM: 0.68 };
+/** What travellers want to see: where they arrive, eat and leave. */
+const PLACES = [
+  "cam-liner-1",
+  "cam-street-2",
+  "cam-lounge-1",
+  "cam-promw-2",
+  "cam-arrivals-2",
+];
+const KEYSTONE: readonly StationScreen[] = [
+  {
+    id: "screen-hq-wall",
+    deck: 3,
+    room: "hq",
+    at: [84.375, 45.15, 1.23],
+    facingDeg: 90,
+    leanDeg: 0,
+    ...WALL,
+    pixelsWide: 1024,
+    shape: "flat",
+    theme: "police",
+    hung: true,
+    readM: 5,
+    seeM: 14,
+    access: "security",
+    slots: slotsOf(WALL.widthM, WALL.heightM)(
+      ["cam-atrium-1", 0.94, 0, 1.88, "main"],
+      ["cam-vault-1", 0, 0, 0.88],
+      ["cam-security-1", 0, 0.59, 0.88],
+      ["cam-promw-1", 0, 1.18, 0.88],
+      ["cam-liner-1", 2.88, 0, 0.88],
+      ["cam-street-1", 2.88, 0.59, 0.88],
+      ["cam-cargo-1", 2.88, 1.18, 0.88],
+    ),
+  },
+  {
+    id: "screen-atrium-north",
+    deck: 2,
+    room: "atrium",
+    at: [122.125, 99.736, 1.72],
+    facingDeg: 180,
+    leanDeg: 0,
+    ...BOARD,
+    pixelsWide: 512,
+    shape: "flat",
+    theme: "plain",
+    hung: true,
+    readM: 4,
+    seeM: 12,
+    access: "public",
+    slots: slotsOf(
+      BOARD.widthM,
+      BOARD.heightM,
+    )([PLACES[0]!, 0, 0, 1.04, "main"]).map((slot) => ({
+      ...slot,
+      cycle: PLACES,
+    })),
+  },
+];
+
+const PLANS: Readonly<Record<string, readonly StationScreen[]>> = {
+  keystone: KEYSTONE,
+};
+export const stationScreens = (planId: string): readonly StationScreen[] =>
+  PLANS[planId] ?? [];
+
+/** The cameras that a screen can be switched to. */
+export function screenCameras(
+  planId: string,
+  planRevision: number,
+  screen: Pick<StationScreen, "access">,
+  isPublic: (roomId: string) => boolean,
+): readonly StationCamera[] {
+  const all = stationCameras(planId, planRevision);
+  return screen.access === "security"
+    ? all
+    : all.filter(({ room }) => isPublic(room));
+}
+
+/** The next camera for the large picture, or the one before. */
+export function turnedCamera(
+  cameras: readonly { id: string }[],
+  now: string,
+  step: 1 | -1,
+): string | undefined {
+  const at = cameras.findIndex(({ id }) => id === now),
+    count = cameras.length;
+  return cameras[
+    at < 0 ? (step > 0 ? 0 : count - 1) : (at + step + count) % count
+  ]?.id;
+}

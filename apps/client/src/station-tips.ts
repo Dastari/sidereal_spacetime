@@ -4,6 +4,13 @@
  * what everybody there can see. Distances are measured as the server measures
  * them, and it checks every request again.
  */
+import {
+  SCREEN_REACH_M,
+  screenCameras,
+  stationScreens,
+  turnedCamera,
+  type StationScreen,
+} from "@sidereal/content/station-screens";
 import { actionText } from "@sidereal/canvas-ui/kit";
 import { FACTION_EMBLEMS } from "@sidereal/content/faction-emblems";
 import {
@@ -94,6 +101,8 @@ export interface StationTipsInput {
   ) => readonly StorageShortcut[];
   /** The shuttle comes only for somebody whose ship is not docked here. */
   shuttle?: boolean;
+  /** What the screens near the player show now. */
+  feeds?: readonly { screenId: string; slot: number; cameraId: string }[];
   /** Staff may open and switch the equipment (#337). */
   staff?: boolean;
 }
@@ -122,6 +131,7 @@ interface Thing {
     wares: { definitionId: string; x: number; y: number; reachM: number }[];
   };
   fixture?: CompiledStation["plan"]["fixtures"][number];
+  screen?: StationScreen;
 }
 /** Goods of one shelf in the list: the nearest ones. */
 const MOST_WARES = 5;
@@ -254,6 +264,23 @@ function thingsOf(station: CompiledStation) {
       made.fixture = fixture;
       made.name = equipment.get(fixture.id) ?? made.name;
     }
+  for (const screen of stationScreens(plan.id)) {
+    // Only those where somebody can choose, not the ones that turn by themselves.
+    if (screen.slots.every(({ cycle }) => cycle)) continue;
+    for (const { id, row } of stationPieceRows(station.furnish, screen.room)) {
+      const [x, y] = wingToStation(
+        wingOf(station.rooms.get(screen.room)!.wing),
+        [row[1], row[2]],
+      );
+      if (
+        !row[0].startsWith("screen.") ||
+        Math.hypot(x - screen.at[0], y - screen.at[1]) > screen.widthM / 2
+      )
+        continue;
+      const made = thing("piece", id, screen.room);
+      if (made) made.screen = screen;
+    }
+  }
   for (const shop of STATION_SHOPS) {
     if (shop.planId !== plan.id || shop.closed) continue;
     const layout = shopLayout(station, shop);
@@ -510,6 +537,43 @@ export function stationTips(
           : [];
     }
   }
+  /** Its large picture goes to the next camera, or back to the one before. */
+  function screenOffers({ screen }: Thing): TipOffer[] {
+    const slot = screen?.slots.findIndex(({ main }) => main) ?? -1,
+      now = input.feeds?.find(
+        (feed) => feed.screenId === screen?.id && feed.slot === slot,
+      )?.cameraId;
+    // Dark or too far away: there is nothing to switch.
+    if (!screen || !now) return [];
+    const { plan } = station,
+      cameras = screenCameras(
+        plan.id,
+        plan.revision,
+        screen,
+        (id) => station.rooms.get(id)?.access === "public",
+      );
+    return ([1, -1] as const).flatMap((step) => {
+      const cameraId = turnedCamera(cameras, now, step);
+      return cameraId && cameraId !== now
+        ? [
+            {
+              id: step > 0 ? "camera-next" : "camera-back",
+              verb: "switch" as const,
+              label: step > 0 ? "Next camera" : "Previous camera",
+              distanceM: away({ x: screen.at[0], y: screen.at[1] }),
+              reachM: SCREEN_REACH_M,
+              blocked: room !== screen.room,
+              run: {
+                kind: "screen" as const,
+                screenId: screen.id,
+                slot,
+                cameraId,
+              },
+            },
+          ]
+        : [];
+    });
+  }
   const under =
     input.sitting && stationSeatAt(station, spot.deck, spot.x, spot.y)?.piece;
   const rackSight = {
@@ -599,7 +663,11 @@ export function stationTips(
       }
     }
     if (seats) offers.push(...seatOffers(thing, seats));
-    offers.push(...shopOffers(thing), ...fixtureOffers(thing));
+    offers.push(
+      ...shopOffers(thing),
+      ...fixtureOffers(thing),
+      ...screenOffers(thing),
+    );
     return {
       id,
       name,
@@ -721,7 +789,11 @@ export function stationTips(
       return [
         ...(byDeck.get(spot.deck) ?? []).flatMap((thing) =>
           here(thing.box) <=
-          (thing.fixture?.kind === "berth-board" ? SHUTTLE_REACH_M + 1 : NEAR_M)
+          (thing.fixture?.kind === "berth-board"
+            ? SHUTTLE_REACH_M + 1
+            : thing.screen
+              ? SCREEN_REACH_M
+              : NEAR_M)
             ? [read(thing)]
             : [],
         ),

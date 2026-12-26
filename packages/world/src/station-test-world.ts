@@ -74,6 +74,8 @@ export function stationWorld() {
     stationAlarm: table("stationId"),
     stationCameraFault: table("id", { by_station: "stationId" }),
     stationCameraWatch: table("id", { by_station: "stationId" }),
+    stationScreenPick: table("id", { by_station: "stationId" }),
+    stationScreenWatch: table("characterId"),
     factoryLine: table("id", { by_instance: "instanceId" }),
     watchPerson: table("characterId", {
       by_owner: "owner",
