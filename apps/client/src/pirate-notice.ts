@@ -48,12 +48,30 @@ function patrolLine(db: Db) {
 /** The ship a pirate deals with, and how long the news stands that it stopped (s of this page). */
 let dealt: { shipId: string; until?: number } | undefined;
 
+/** The pirate that warns or shoots, while it can be seen: it often stands outside of the picture. */
+export function pirateMark(db: Db) {
+  for (const { shipId, stage } of db.ownPirateNotices.iter()) {
+    if (stage !== "warning" && stage !== "attack") continue;
+    const at = db.visibleShipMotion.shipId.find(shipId);
+    if (at)
+      return { key: `space:ship:${shipId}`, name: "Pirate", x: at.x, y: at.y };
+  }
+}
+
 /** `shipId`: the ship the player is aboard. `outside`: the key that shows the view outside, for a pilot who
- * looks at the deck. `helmOut`: their helm is broken, which is why it stopped. */
+ * looks at the deck. `returnFire`: for a pilot with guns, the key for it and whether it is on. `helmOut`: their helm is broken, which is why it stopped. */
 export function pirateNotice(
   db: Db,
   shipId: string | undefined,
-  { outside, helmOut }: { outside?: string; helmOut?: boolean } = {},
+  {
+    outside,
+    helmOut,
+    returnFire,
+  }: {
+    outside?: string;
+    helmOut?: boolean;
+    returnFire?: { key: string; on: boolean };
+  } = {},
   nowS = performance.now() / 1000,
 ): ContextNotice | undefined {
   const rows = [...db.ownPirateNotices.iter()];
@@ -128,7 +146,11 @@ export function pirateNotice(
         title: "Pirate ship attacks",
         lines: [
           "It shoots at your guns and engines.",
-          "Shoot back, or fly away.",
+          !returnFire
+            ? "Shoot back, or fly away."
+            : returnFire.on
+              ? "Your guns shoot back by themselves."
+              : `${returnFire.key}: your guns shoot back. Or fly away.`,
           ...place,
           ...patrolLine(db),
         ],

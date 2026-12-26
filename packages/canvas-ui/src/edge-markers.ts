@@ -8,6 +8,7 @@ export type BearingMarker = {
   kind:
     | "waypoint"
     | "target"
+    | "threat"
     | "selection"
     | "objective"
     | "airlock"
@@ -30,6 +31,7 @@ export const SELECTED_COLOR = "#64eaff";
 export const markerColors = {
   waypoint: "#ffc654",
   target: "#ff6779",
+  threat: "#ff6779",
   selection: SELECTED_COLOR,
   objective: "#ca99ff",
   airlock: uiTheme.colors.signalGreen,
@@ -217,6 +219,16 @@ export function drawMarker(
       c.lineTo(11, 0);
       c.rotate(Math.PI / 2);
     }
+  } else if (p.kind === "threat") {
+    // A warning triangle.
+    c.moveTo(0, -10);
+    c.lineTo(10, 8);
+    c.lineTo(-10, 8);
+    c.closePath();
+    c.moveTo(0, -3);
+    c.lineTo(0, 2);
+    c.moveTo(0, 4.5);
+    c.lineTo(0, 5.5);
   } else if (p.kind === "selection") {
     for (let i = 0; i < 4; i++) {
       c.moveTo(3, 8);

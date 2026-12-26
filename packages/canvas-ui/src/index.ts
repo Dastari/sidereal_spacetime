@@ -410,6 +410,8 @@ const NEW_PLAYER_LEVEL = 3;
 export type GameUIState = {
   tactical?: Navigation;
   markerTarget?: { x: number; y: number; key?: string; vitals?: TargetVitals };
+  /** A ship that warns or attacks this one, to be found before it is locked. */
+  threat?: { x: number; y: number; key: string; name: string };
   /** Where the ship comes out of supercruise, or to a stand, when the pilot lets go now. */
   letGo?: Pick<BearingMarker, "lines" | "alert"> & {
     x: number;
@@ -1510,6 +1512,10 @@ export function createGameUI(
         ...(lines ? { lines } : {}),
         ...(alert ? { alert } : {}),
       });
+    }
+    if (state.threat) {
+      const { key, name } = state.threat;
+      add("threat", state.threat, false, { key, lines: [name] });
     }
     const locked = state.markerTarget;
     add("target", locked, false, { key: locked?.key, vitals: locked?.vitals });
