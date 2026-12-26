@@ -284,15 +284,20 @@ export function createAreaView(scene: Scene, root: TransformNode) {
 
       // The time of day, so that all who are there see the same strike.
       const clock = Date.now() / 1000,
-        struck = f.hidden ? undefined : strikeAt(ambience.storm, clock),
-        bright = struck
-          ? strikeLight(struck, f.reducedFlash) * ambience.storm.brightness
-          : 0,
+        { perMinute, pace = perMinute } = ambience.storm,
+        // At the edge the same strikes are seen, only weaker.
+        stormy =
+          ambience.storm.brightness * Math.min(1, perMinute / (pace || 1)),
+        struck =
+          f.hidden || stormy < 0.01
+            ? undefined
+            : strikeAt({ perMinute: pace }, clock),
+        bright = struck ? strikeLight(struck, f.reducedFlash) * stormy : 0,
         glow = struck
           ? strikeGlow(struck, f.reducedFlash)
           : { light: 0, flicker: 0, along: 0 },
         // What it leaves is dim beside its flash.
-        left = glow.light * 0.42 * ambience.storm.brightness,
+        left = glow.light * 0.42 * stormy,
         hue = ambience.storm.color;
       const eye = f.camera?.globalPosition ?? Vector3.ZeroReadOnly;
       if (struck) {
@@ -433,7 +438,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
         strike: struck && {
           ...{ ...struck, ...lines!, light: bright, calm: f.reducedFlash },
           ...{ startS: clock - struck.age, lengthS: struck.lastsS },
-          brightness: ambience.storm.brightness,
+          brightness: stormy,
           ...{ x: f.x + center.x, y: f.y - center.z, height: center.y },
         },
       };

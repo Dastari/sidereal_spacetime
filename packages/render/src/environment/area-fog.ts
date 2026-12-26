@@ -94,7 +94,7 @@ void main(){
  float lane=mix(1.,.14+1.5*bank,fogShape.w);
  float sigma=fogShape.x*lane*body*(.0035+.040*away*away*(60./(60.+fogShape.z*.25)));
  float a=(1.-exp(-sigma*thick))*fogSize.y;
- if(a<.0015&&fogThreads.w<.001)discard;
+ if(a<.0015&&fogThreads.w<.001&&fogTrailFrom[0].w<.001)discard;
  // Light comes up from below and gets through where the banks are thin.
  float deep=clamp(-p.y/${BELOW_M.toFixed(1)},0.,1.);
  float open=1.-bank;
@@ -115,24 +115,26 @@ void main(){
   gap/=fogStrikeWide;
   c+=fogStrikeHue*fogStrike.w*(.95*exp(-gap/2600.)+.11*exp(-gap/9000.))*billow;
  }
- // What a strike leaves glows on along its way. The fog tears the line, so it is no tube.
+ // What a strike leaves glows on along its way, also where the fog is thin. The fog tears the line, so it is no
+ // tube, and it is as wide as a slice is thick, or the slices would be seen in it.
+ vec3 left=vec3(0.);
  if(fogTrailFrom[0].w>.001){
   vec3 torn=(vec3(small.r,big.g,small.b)-.5)*vec3(34.,18.,34.);
-  float glow=0.;
+  float glow=0.;float soft=thick*thick*.55;
   for(int i=0;i<${FOG_TRAILS};i++){
    vec3 a=p+torn-fogTrailFrom[i].xyz;vec3 b=fogTrailTo[i].xyz-fogTrailFrom[i].xyz;
    vec3 d=a-b*clamp(dot(a,b)/max(1.,dot(b,b)),0.,1.);
    float gap=dot(d,d);
-   glow+=fogTrailFrom[i].w*(.62*exp(-gap/190.)+.34*exp(-gap/1900.));
+   glow+=fogTrailFrom[i].w*(.62*exp(-gap/(190.+soft))*190./(190.+soft)*(1.+thick/14.)+.30*exp(-gap/(1900.+soft)));
   }
-  c+=fogStrikeHue*glow*(.12+.9*billow);
+  left=fogStrikeHue*glow*(.18+.9*billow)*min(1.,thick/22.)*fogSize.y;
  }
  for(int i=0;i<${FOG_LIGHTS};i++){
   if(float(i)>=fogLights)break;
   vec3 d=p-fogLightAt[i].xyz;float reach=fogLightAt[i].w,q=1.-min(1.,dot(d,d)/(reach*reach));
   c+=fogLightHue[i].rgb*q*q*q*(.35+.9*cloud);
  }
- c=ceiling(c)*a;
+ c=ceiling(c)*a+ceiling(left);
  // White-hot threads that crawl through the banks and tear. They lie in one sheet below the ships and one
  // over the horizon, and only the slice that holds the sheet draws them, or each slice would show its own.
  if(fogThreads.w>.001){

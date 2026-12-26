@@ -42,16 +42,19 @@ export interface Ambience {
   light: Readonly<AmbienceLight>;
   /** Flecks beside the ship, 0 to 1. */
   dust: number;
-  storm: Readonly<AmbienceStorm>;
+  storm: Readonly<PacedStorm>;
   /** Undefined: the usual music. */
   music?: AmbienceMusic;
   /** Only those that are there. */
   effects: readonly ScreenEffect[];
 }
+/** `pace`: strikes a minute as the area has them. `perMinute` glides, so at an edge it says only how much of the
+ * storm is there: a pace that changes all the time would make other strikes in each picture. */
+type PacedStorm = AmbienceStorm & { pace?: number };
 interface Mixed {
   fog: Writable<AmbienceFog>;
   light: Writable<AmbienceLight>;
-  storm: Writable<AmbienceStorm>;
+  storm: Writable<PacedStorm>;
   dust: number;
   /** One number for each of AREA_SCREEN_EFFECTS. */
   effects: number[];
@@ -116,7 +119,11 @@ function towardsSeen<K extends string, T extends { [P in K]: number }>(
 function mix(now: Mixed, a: AreaAmbience, share: number) {
   if (a.fog) towardsSeen(now.fog, a.fog as never, "density", share);
   if (a.light) towards(now.light, a.light as never, share);
-  if (a.storm) towardsSeen(now.storm, a.storm as never, "perMinute", share);
+  if (a.storm) {
+    const { pace = a.storm.perMinute, ...storm }: Partial<PacedStorm> = a.storm;
+    towardsSeen(now.storm, storm as never, "perMinute", share);
+    if (pace && share > 0) now.storm.pace = pace;
+  }
   if (a.dust !== undefined) now.dust += (a.dust - now.dust) * share;
   if (a.effects)
     AREA_SCREEN_EFFECTS.forEach((name, i) => {
@@ -206,7 +213,9 @@ export function createAmbienceGlide() {
   const step = (from: Mixed, to: Mixed, share: number) => {
     towardsSeen(from.fog, to.fog, "density", share);
     towards(from.light, to.light, share);
-    towardsSeen(from.storm, to.storm, "perMinute", share);
+    const { pace, ...storm } = to.storm;
+    towardsSeen(from.storm, storm, "perMinute", share);
+    if (pace) from.storm.pace = pace;
     from.dust += (to.dust - from.dust) * share;
     towards(from.effects, to.effects, share);
   };

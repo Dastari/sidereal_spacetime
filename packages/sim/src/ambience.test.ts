@@ -104,6 +104,25 @@ it("strikes close by every 14 to 30 s with one far away between, and never three
   expect(deep).toBeGreaterThan(0.4);
   expect(deep).toBeLessThan(0.8);
 });
+it("the strikes do not change while a ship glides into a storm or out of it", () => {
+  const glide = createAmbienceGlide(),
+    storm = prepareAmbience(
+      spaceRegion({
+        ...newSystemMap("test"),
+        ambience: { look: "dark-field" },
+      }),
+    )({ x: 0, y: 0, height: 0 }),
+    clear = prepareAmbience(undefined)({ x: 0, y: 0, height: 0 }),
+    paces = new Set<number | undefined>();
+  for (let i = 0; i < 200; i++) {
+    const { perMinute, pace } = glide.update(
+      i < 100 ? storm : clear,
+      0.1,
+    ).storm;
+    if (perMinute > 0) paces.add(pace);
+  }
+  expect([...paces]).toEqual([60 / 22]);
+});
 it("its glow sinks for 4 to 6 seconds, softly, with flickers only for who wants them", () => {
   for (const seed of [7, 4242, 999_983]) {
     const s = (age: number) => ({ age, seed, lastsS: 5.2 });
