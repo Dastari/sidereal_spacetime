@@ -98,6 +98,7 @@
     "./walking-catch-up": "./src/walking-catch-up.ts",
     ".": "./src/index.ts",
     "./prefab-flight": "./src/prefab-flight.ts",
+    "./draft-flight": "./src/draft-flight.ts",
     "./prefab-handling": "./src/prefab-handling.ts",
     "./prefab-flight-supply": "./src/prefab-flight-supply.ts",
     "./prefab-construction": "./src/prefab-construction.ts",
