@@ -323,6 +323,11 @@ function fixture() {
     fieldAsteroid: table("id", { by_system: "systemId" }),
     bodyWorldMotion: table("bodyId", { by_system: "systemId" }),
     stationPlanHost: table("stationId", { by_system: "systemId" }),
+    transitGateStructure: table("gateId", { by_system: "systemId" }),
+    stationHatch: table("key", { by_station: "stationId" }),
+    stationBerthClaim: table("shipId", { by_station: "stationId" }, [
+      "berthKey",
+    ]),
     stationTester: table("owner"),
     systemBody: table("id", { by_system: "systemId" }),
     inventoryItem: table("id", { by_character: "characterId" }),
