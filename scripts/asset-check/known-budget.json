@@ -341,6 +341,9 @@
   "prop.cabin.mess.3": {
     "triangles": 3484
   },
+  "prop.cabin.screen.wall": {
+    "floor": 0.38
+  },
   "prop.cabin.tree": {
     "triangles": 4184
   },

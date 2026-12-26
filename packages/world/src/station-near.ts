@@ -30,6 +30,6 @@ export function stationKnownTo(
 /** Metres from a world point to the station's rooms, 0 when over them. */
 export const distanceToStation = (
   db: unknown,
-  host: StationPlace,
+  host: Omit<StationPlace, "updatedMicros">,
   point: { x: number; y: number },
 ) => stationDistanceM(host, point, stationStructureFor(db, host));
