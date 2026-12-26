@@ -157,6 +157,49 @@ export function createShopWindow(
       run: () => void;
     }[],
   ) {
+    if (ui.phone) {
+      shelf.draw(r, (view) => {
+        const columns = view.w >= 560 ? 2 : 1,
+          w = (view.w + 10) / columns - 10;
+        list.forEach((tile, i) => {
+          const b = {
+            x: view.x + (i % columns) * (w + 10),
+            y: view.y + Math.floor(i / columns) * 86,
+            w,
+            h: 76,
+          };
+          if (b.y + b.h < r.y || b.y > r.y + r.h) return;
+          ui.button(tile.id, tile.definition.name, b, tile.run, {
+            selected: tile.selected,
+            content: () => {
+              drawInventoryIcon(ui, tile.definition, {
+                x: b.x + 8,
+                y: b.y + 10,
+                w: 56,
+                h: 56,
+              });
+              drawText(ui, nameText(tile.definition.name), b.x + 74, b.y + 13, {
+                width: b.w - 84,
+                size: 16,
+                color: tile.dim ? palette.muted : palette.text,
+              });
+              drawMoney(ui, tile.currency, tile.amount, b.x + 74, b.y + 43, {
+                width: (b.w - 84) * 0.52,
+              });
+              if (tile.note)
+                drawText(ui, tile.note, b.x + b.w - 10, b.y + 43, {
+                  width: (b.w - 84) * 0.46,
+                  size: 14,
+                  align: "right",
+                  color: tile.noteColor ?? palette.muted,
+                });
+            },
+          });
+        });
+        return { h: Math.ceil(list.length / columns) * 86 - 10 };
+      });
+      return;
+    }
     shelf.draw(r, (view) => {
       const columns = Math.max(2, Math.floor((view.w + 8) / 126));
       const w = (view.w - 8 * (columns - 1)) / columns;
@@ -231,13 +274,17 @@ export function createShopWindow(
 
   function details(ui: CanvasUI, r: Rect, view: ShopView, good: ShopGood) {
     const d = good.definition;
-    const h = controlHeight(ui, "lg");
+    const h = ui.phone ? 48 : controlHeight(ui, "lg");
     const bulk = good.bulk?.room ? good.bulk : undefined;
     const max = bulk ? bulk.most : affordable(view, good);
     const several = (d.maxStack ?? 1) > 1;
     quantity = Math.max(1, Math.min(quantity, Math.max(1, max)));
+    const split = !!ui.phone && several && r.w >= 550;
     const actionsH = h + 8 + (several ? 150 : 0);
-    const area = { ...r, h: Math.max(80, r.h - actionsH - 6) };
+    const area = split
+      ? { ...r, w: r.w * 0.49 }
+      : { ...r, h: Math.max(80, r.h - actionsH - 6) };
+    if (split) r = { ...r, x: r.x + area.w + 16, w: r.w - area.w - 16 };
     if (trying && wearable(d)) {
       figure ??= createCrewFigure(ui, "shop-figure");
       const tried: Worn = {
@@ -447,7 +494,7 @@ export function createShopWindow(
 
   function sale(ui: CanvasUI, r: Rect, view: ShopView, item: ShopResale) {
     figure?.release();
-    const h = controlHeight(ui, "lg");
+    const h = ui.phone ? 48 : controlHeight(ui, "lg");
     const { bulk } = item;
     const units = bulk && Math.max(1, Math.min(weight ?? bulk.most, bulk.most));
     const picking = bulk && !item.refusal ? 150 : 0;
@@ -521,7 +568,7 @@ export function createShopWindow(
   /** One piece of the second-hand corner: the card with its own bonuses, and its price. */
   function usedPiece(ui: CanvasUI, r: Rect, view: ShopView, piece: UsedPiece) {
     figure?.release();
-    const h = controlHeight(ui, "lg"),
+    const h = ui.phone ? 48 : controlHeight(ui, "lg"),
       ref = { id: piece.itemId, definitionId: piece.definition.id };
     about.draw({ ...r, h: r.h - h - 14 }, (page) => {
       drawText(
@@ -585,20 +632,61 @@ export function createShopWindow(
     const view = read();
     // The last one there was bought, by this customer or by another.
     if (mode === "used" && !view.used?.length) mode = "buy";
-    const control = controlHeight(ui);
-    const wide = r.w >= 700;
+    const control = ui.phone ? 48 : controlHeight(ui);
+    const wide = !ui.phone && r.w >= 700;
+    const itemPage = !!ui.phone && opened;
+    if (itemPage) {
+      if (mode === "sell") {
+        const item = view.resale.find((i) => i.itemId === offered);
+        if (item) return sale(ui, r, view, item);
+      } else if (mode === "used") {
+        const piece = view.used?.find((p) => p.itemId === used);
+        if (piece) return usedPiece(ui, r, view, piece);
+      } else if (mode === "buy") {
+        const choices = view.goods.filter((g) => g.definition.id === chosen);
+        const current =
+          choices.find((g) => g.quality === quality) ?? choices[0];
+        if (current) {
+          const section =
+            choices.length > 1
+              ? ui.phone!.pageLinks(
+                  ui,
+                  "shop-quality",
+                  r,
+                  choices.map((g) => g.quality),
+                  current.quality,
+                  (id) => {
+                    quality = id as typeof quality;
+                    asked = true;
+                    quantity = 1;
+                  },
+                )
+              : r;
+          return details(ui, section, view, current);
+        }
+      }
+      opened = false;
+    }
     // A phone held sideways: every row counts, so two of them share one.
     const low = r.h < 360 && r.w >= 560;
-    const front = { x: r.x, y: r.y, w: r.w, h: low ? 44 : 52 };
-    const frontH = drawShopFront(
-      ui,
-      front,
-      view,
-      "shop",
-      // Test money is in credits, which a faction does not take.
-      view.allowance && !view.faction ? actions.allowance : undefined,
-    );
-    let y = front.y + frontH + 8;
+    const front = {
+      x: r.x,
+      y: r.y,
+      w: r.w,
+      h: low ? (ui.phone ? 48 : 44) : 52,
+    };
+    const frontH =
+      ui.phone && !view.talk && !view.service && !view.allowance
+        ? 0
+        : drawShopFront(
+            ui,
+            front,
+            view,
+            "shop",
+            // Test money is in credits, which a faction does not take.
+            view.allowance && !view.faction ? actions.allowance : undefined,
+          );
+    let y = front.y + (ui.phone && !frontH ? 0 : frontH + 8);
     if (view.faction)
       y += drawShopSteps(ui, { x: r.x, y, w: r.w, h: 0 }, view, low) + 8;
     const tabItems = [
@@ -657,15 +745,25 @@ export function createShopWindow(
       ),
       h: control,
     };
-    drawTabs(ui, "shop-mode", modes, {
-      variant: "pill",
-      items: tabItems,
-      value: mode,
-      change: (id) => go(id as typeof mode),
-    });
+    if (ui.phone && tabItems.length <= 5)
+      ui.phone.pageLinks(
+        ui,
+        "shop-mode",
+        { ...modes, w: r.w },
+        tabItems.map((t) => t.id),
+        mode,
+        (id) => go(id as typeof mode),
+      );
+    else
+      drawTabs(ui, "shop-mode", modes, {
+        variant: "pill",
+        items: tabItems,
+        value: mode,
+        change: (id) => go(id as typeof mode),
+      });
     y += control + 10;
     if (view.notice) {
-      const x = modes.x + modes.w + 14;
+      const x = modes.x + (ui.phone ? r.w : modes.w) + 14;
       // On a low screen the choice of quality stands in the same row, at the right.
       const end = r.x + r.w - (low ? PANEL_W + 17 : 0);
       y += drawShopNotice(
@@ -1038,9 +1136,19 @@ export function createShopWindow(
     station = createOwnStationPage(ui);
   }
 
+  function close() {
+    if (read().pending) return;
+    if (owner?.phone && opened) {
+      opened = false;
+      figure?.release();
+      owner.invalidate();
+      return;
+    }
+    actions.close();
+  }
   return {
     close: () => {
-      if (!read().pending) actions.close();
+      close();
       return true;
     },
     scroll: (delta: number, x?: number, y?: number) =>
@@ -1098,16 +1206,19 @@ export function createShopWindow(
         [
           {
             id: "shop",
-            title: view.name,
+            title:
+              ui.phone &&
+              (opened || (!view.talk && !view.service && !view.allowance)) &&
+              view.balance !== undefined
+                ? view.name + " · " + priceText(view, view.balance)
+                : view.name,
             icon: iconPainter(view.icon),
             rect,
             minimumWidth: 300,
             minimumHeight: 300,
             minimizable: false,
             closeDisabled: view.pending,
-            onClose: () => {
-              if (!read().pending) actions.close();
-            },
+            onClose: close,
             draw: ({ viewport }) => {
               paint(ui, viewport);
               return viewport.h;

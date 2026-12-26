@@ -94,7 +94,7 @@ export function createDownloads(
     // Full names win for older lists and colliding prefixes (asset_list.mjs).
     return (
       files?.[name] ??
-      (folder === "/assets/ship-components/fleet/plain" &&
+      (folder.endsWith("/ship-components/fleet/plain") &&
       /^[a-f0-9]{64}\.bin$/.test(name)
         ? files?.[name.slice(0, 12)]
         : undefined)

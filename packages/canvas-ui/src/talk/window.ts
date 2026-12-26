@@ -430,7 +430,7 @@ export function createTalkWindow(
       name: true,
       size,
       least: 14,
-      width: p.w - 20 - mark,
+      width: p.w - 20 - (ui.phone ? 0 : mark),
     });
     drawText(ui, view.role, p.x + 12, p.y + 30, {
       size: 14,
@@ -570,6 +570,43 @@ export function createTalkWindow(
         return;
       }
       follow(ui, view);
+      if (ui.phone) {
+        rect = ui.phone.room(ui);
+        ui.phone.conversation(ui, view, {
+          history,
+          leave: actions.leave,
+          toggle: () => {
+            history = !history;
+            ui.invalidate();
+          },
+          skip:
+            typing() && !history
+              ? () => {
+                  all = true;
+                  ui.invalidate();
+                }
+              : undefined,
+          face: (l) => drawFace(ui, view, l),
+          words: (l) => drawBody(ui, view, l),
+          reply: (box, i) =>
+            drawTalkChoice(
+              ui,
+              "talk-choice-" + view.choices[i].n,
+              box,
+              view.choices[i],
+              i,
+              {
+                selected: i === selected,
+                blocked: view.pending || !view.connected,
+                press: () => choose(view, i),
+              },
+            ),
+        });
+        if (laid && !history && !view.offer)
+          drawLinkCard(ui, "talk", laid.layout.links, rect.y);
+        if (typing() || waiting || !ui.still()) ui.wake(typing() ? 33 : 100);
+        return;
+      }
       const status = options.status?.();
       let textHeight: number | undefined;
       if (view.choices.length === 0 && !view.offer && !history) {

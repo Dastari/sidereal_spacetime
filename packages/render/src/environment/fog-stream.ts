@@ -1,3 +1,4 @@
+import { qualityOf } from "../quality-presets";
 /**
  * The upper side of the fog under the ships, where it is seen how it moves: wakes, whirls, tunnels and rings.
  * One sheet a few metres below them, so nothing that flies is ever covered. Its pattern is that of the fog
@@ -231,7 +232,11 @@ export function createFogStream(
       at.splice(i * 4, 4, l.x, l.y, l.z, l.reach);
       hue.splice(i * 4, 4, ...l.color, 0);
     }
-    effect.setFloat("smoke", fog.smoke ?? 0);
+    const kind = qualityOf(scene).fogKind;
+    effect.setFloat(
+      "smoke",
+      kind === "auto" ? (fog.smoke ?? 0) : kind === "smoke" ? 1 : 0,
+    );
     effect.setFloat("lights", n);
 
     effect.setArray4("lightAt", at);

@@ -1,3 +1,4 @@
+import { qualityOf } from "../quality-presets";
 /**
  * Pictures of security cameras (#1761): one small second look at the scene for
  * each camera that somebody can see on a screen now. At most one is drawn in a
@@ -240,6 +241,7 @@ export function createCameraFeeds(
       now: number,
       held: ReadonlySet<RenderTargetTexture> = new Set(),
     ): boolean {
+      const rate = qualityOf(scene).cameras;
       // One camera on two glasses has the larger picture, at the faster pace.
       const sizes = new Map<string, { of: WantedFeed; size: Feed["size"] }>();
       for (const of of wanted) {
@@ -266,8 +268,10 @@ export function createCameraFeeds(
           feed.before.dispose();
           feed.before = undefined;
         }
-        feed.everyMs =
-          size === "small" ? FEED_EVERY_MS.small : FEED_EVERY_MS.main;
+        feed.everyMs = Math.max(
+          size === "small" ? FEED_EVERY_MS.small : FEED_EVERY_MS.main,
+          rate ? 1000 / rate : 0,
+        );
       }
       for (const feed of feeds.values())
         if (
@@ -278,7 +282,9 @@ export function createCameraFeeds(
           drop(feed);
       if (now - lastAt < FEED_GAP_MS) return false;
       const next = nextFeed(
-        [...feeds.values()].filter(({ id }) => sizes.has(id)),
+        [...feeds.values()].filter(
+          ({ id, drawn }) => sizes.has(id) && (rate || !drawn),
+        ),
         now,
       );
       if (!next) return false;

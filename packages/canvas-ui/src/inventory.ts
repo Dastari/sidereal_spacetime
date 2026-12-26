@@ -1113,7 +1113,8 @@ export function createInventoryUI(
     equipment: (slot) => {
       if (!current || current.pending) return;
       const item = current.state.items.find((i) => i.equipmentSlot === slot);
-      if (item) select(item);
+      if (item && ui.phone) ui.phone.inspectWorn(ui, item);
+      else if (item) select(item);
     },
     holdingItem: () => !!selected,
     compatibleSlot: () => compatibleSlot,
@@ -1131,7 +1132,8 @@ export function createInventoryUI(
     },
     equipmentHit: (slot, box) => {
       const item = current?.state.items.find((i) => i.equipmentSlot === slot);
-      if (item) wireItem(ui.hits[ui.hits.length - 1], item, box, "character");
+      if (item && !ui.phone)
+        wireItem(ui.hits[ui.hits.length - 1], item, box, "character");
     },
   });
   // A phone on its side gives windows the whole screen.
@@ -3548,10 +3550,23 @@ export function createInventoryUI(
         }
       }
     const top = stack.windows.at(-1)?.id;
+    if (ui.phone && top === "character" && !ui.phone.viewingWorn(ui, state)) {
+      ui.phone.character(
+        ui,
+        name,
+        () => {
+          if (!characterSheet.backGear()) closeWindow(top);
+        },
+        (r, visible) =>
+          characterSheet.draw(state, r, name, pending, visible, status),
+      );
+      return;
+    }
     if (
       ui.phone &&
       top &&
       (top === "inventory" ||
+        top === "character" ||
         state.containers.some(
           (c) => c.id === top && c.kind === "grid" && !bayView(c.slotPolicy),
         ))

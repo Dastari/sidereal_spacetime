@@ -1,3 +1,4 @@
+import { deviceQuality } from "./render-quality";
 import { afterStudioPrefilter } from "./studio-prefilter";
 import type { VoxelCrewMotion } from "./crew/voxel-crew-clips";
 import { withSceneCoordinateContext } from "./scene-coordinate-context";
@@ -145,7 +146,12 @@ function buildCharacterPreview(
   rim.diffuse = new Color3(0.24, 0.53, 1);
   rim.specular = new Color3(0.54, 0.79, 1);
   rim.intensity = 2.35;
-  const disc = createHolographicDisc(scene, { radius: 0.64 });
+  const quality = deviceQuality();
+  const disc = createHolographicDisc(scene, {
+    radius: 0.64,
+    reflections: quality.reflections,
+    bloom: quality.glow,
+  });
   const placement = new TransformNode("portrait-display-pivot", scene);
   placement.rotation.y = 0.38;
   let previewMotion: Partial<VoxelCrewMotion> | undefined;
