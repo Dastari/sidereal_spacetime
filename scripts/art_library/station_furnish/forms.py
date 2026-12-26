@@ -481,10 +481,9 @@ GLASS = -1.88, 1.19, 3.76, 1.78
 GLASS_2 = -1.08, 1.35, 2.16, 1.215
 
 
-def wall_case(p, back, glass=GLASS, out=0.305, gap=0.105, arm=0.20, cable=True, glow=4):
+def wall_case(p, back, glass=GLASS, out=0.305, gap=0.105, arm=0.20, cable=True):
     """The case behind a dark glass with its arms and its cable. `back` is the wall, `out` how far the rim behind the
-    glass stands from it, `gap` the air behind the case, `glow` how many hands' breadths of light lie on the wall.
-    Returns where the glass lies."""
+    glass stands from it, `gap` the air behind the case. Returns where the glass lies."""
     face, skin = back - out, back - gap
     x, z, w, h = glass
     top, half, run = z + h, w / 2 + 0.12, min(0.52, h * 0.3)
@@ -496,12 +495,11 @@ def wall_case(p, back, glass=GLASS, out=0.305, gap=0.105, arm=0.20, cable=True, 
             p.box("metal", (at + a - 0.028, at + a + 0.028), (skin - 0.03, back - 0.015), (z + 0.32, top + arm - 0.055), 0.010, 1, STEEL)
         studs(p, [(at + a, top + arm - 0.035) for a in (-0.13, 0.0, 0.13)], back - 0.022, 0.015)
     p.prism("metal", octagon(-half, z - 0.13, half, top + 0.10, 0.17), face + 0.035, skin, "y", 0.022, 1, GRAPHITE * 1.5)
-    # Light from its back falls on the wall all round: that is what shows from steep above that it hangs free.
-    with p.pin("screen"):
-        for i, shade in enumerate((0.55, 0.30, 0.15, 0.07)[:glow]):
-            a, b = (octagon(-half - g, z - 0.13 - g, half + g, top + 0.10 + g, 0.17 + g * 0.6) for g in (0.045 * i - 0.05, 0.045 * i - 0.005))
-            for k in range(8):
-                p.flat("emit_a", [a[k], a[(k + 1) % 8], b[(k + 1) % 8], b[k]], 0, back - 0.004, shade=shade)
+    # A line of light on the wall round its back, in the light of the room: that is what shows from steep above that it
+    # hangs free. Narrow at the sides, where the next screen is 5 cm away.
+    a, b = (octagon(-half - n, z - 0.13 - g, half + n, top + 0.10 + g, 0.17 + g * 0.6) for g, n in ((-0.05, -0.05), (0.032, 0.012)))
+    for k in range(8):
+        p.flat("emit_a", [a[k], a[(k + 1) % 8], b[(k + 1) % 8], b[k]], 0, back - 0.004)
     # The rim before the glass stands proud, in the colour of the room; its corners are bolted.
     for s in (-1, 1):
         rim = [(-0.40, -0.13), (-0.17, -0.13), (0, 0.04), (0, run), (-0.09, run - 0.08), (-0.09, 0.02), (-0.14, -0.03), (-0.30, -0.03)]

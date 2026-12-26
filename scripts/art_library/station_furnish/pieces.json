@@ -2046,19 +2046,19 @@
       "size": [4, 0.34, 3.18],
       "cells": [4, 1],
       "bounds": [
-        [-2.13, -0.283, 0.36],
-        [2.13, 0.06, 3.2]
+        [-2.012, -0.283, 0.36],
+        [2.012, 0.06, 3.17]
       ],
       "lamps": 1,
       "slots": ["primary", "accent", "metal", "dark", "emit_a", "emit_b"],
-      "pinned": ["screen"],
+      "pinned": [],
       "collision": [],
       "sockets": [
         { "name": "screen", "at": [0.0, -0.268, 2.08], "size": [3.76, 1.78] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 1582, "vertices": 1724, "draws": 1 },
-      "lod1": { "triangles": 502, "vertices": 700, "draws": 1 }
+      "lod0": { "triangles": 1484, "vertices": 1640, "draws": 1 },
+      "lod1": { "triangles": 406, "vertices": 620, "draws": 1 }
     },
     {
       "id": "picture.chart.orbit",
@@ -2267,19 +2267,19 @@
       "size": [4, 0.34, 3.18],
       "cells": [4, 1],
       "bounds": [
-        [-2.13, -0.243, 0.36],
-        [2.13, 0.1, 3.2]
+        [-2.012, -0.243, 0.36],
+        [2.012, 0.1, 3.17]
       ],
       "lamps": 1,
       "slots": ["primary", "accent", "metal", "dark", "emit_a", "emit_b"],
-      "pinned": ["screen"],
+      "pinned": [],
       "collision": [],
       "sockets": [
         { "name": "screen", "at": [0.0, -0.228, 2.08], "size": [3.76, 1.78] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 1582, "vertices": 1724, "draws": 1 },
-      "lod1": { "triangles": 502, "vertices": 700, "draws": 1 }
+      "lod0": { "triangles": 1484, "vertices": 1640, "draws": 1 },
+      "lod1": { "triangles": 406, "vertices": 620, "draws": 1 }
     },
     {
       "id": "picture.screen.wall.4",
@@ -2306,19 +2306,19 @@
       "size": [2.4, 0.34, 2.78],
       "cells": [3, 1],
       "bounds": [
-        [-1.33, -0.243, 0.36],
-        [1.33, 0.1, 2.795]
+        [-1.212, -0.243, 0.36],
+        [1.212, 0.1, 2.765]
       ],
       "lamps": 1,
       "slots": ["primary", "accent", "metal", "dark", "emit_a", "emit_b"],
-      "pinned": ["screen"],
+      "pinned": [],
       "collision": [],
       "sockets": [
         { "name": "screen", "at": [0.0, -0.228, 1.957], "size": [2.16, 1.215] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 1510, "vertices": 1580, "draws": 1 },
-      "lod1": { "triangles": 502, "vertices": 700, "draws": 1 }
+      "lod0": { "triangles": 1416, "vertices": 1504, "draws": 1 },
+      "lod1": { "triangles": 406, "vertices": 620, "draws": 1 }
     },
     {
       "id": "picture.screen.wall.2",
