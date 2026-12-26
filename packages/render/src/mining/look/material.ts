@@ -321,7 +321,6 @@ export function rockMaterial(scene: Scene) {
   material.directIntensity = 1.4;
   material.environmentIntensity = 0.55;
   material.maxSimultaneousLights = 6;
-  rockPlace(scene).heavy = true;
   const grain = new RockGrain(material);
   return Object.assign(material, {
     /** Cuts cool while this clock runs. */

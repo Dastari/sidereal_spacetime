@@ -40,14 +40,16 @@ uniform vec3 glow;
 uniform vec3 strike;
 uniform vec4 rocks[${ROCKS}];   // place from the ship, radius
 uniform vec4 ships[${SHIPS}];
-uniform vec4 heavy;    // rocks of heavy stone or not, how deep their shadow is, where the strike is
+uniform vec3 shade;    // how deep the shadow of a rock is, and where the strike is
 void main(){
  float there=0.,over=0.,dark=0.,free=1.;
  for(int i=0;i<${ROCKS};i++){
   vec4 rock=rocks[i];
   there=max(there,smoothstep(rock.w*2.3+10.,rock.w*.8,distance(at,rock.xz)));
-  if(heavy.x>.5&&rock.w>.1){
-   vec2 q=(at-rock.xz)/rock.w,away=normalize(rock.xz-heavy.zw+.01);
+  // Rocks are heavy stone: fog lies behind them and at their foot, only thin wisps cross them, and a
+  // strike throws their shadow into the fog.
+  if(rock.w>.1){
+   vec2 q=(at-rock.xz)/rock.w,away=normalize(rock.xz-shade.yz+.01);
    over=max(over,1.-length(q));
    float t=dot(q,away),s=abs(dot(q,vec2(-away.y,away.x)));
    dark=max(dark,smoothstep(1.,.15,s+.08*t)*smoothstep(.1,.5,t)*smoothstep(3.8,.9,t));
@@ -58,7 +60,7 @@ void main(){
   free*=smoothstep(ship.w+2.,ship.w+18.,distance(at,ship.xz));
  }
  there*=free*smoothstep(how.z*.62,how.z,length(at))*how.y;
- dark*=free*heavy.y;
+ dark*=free*shade.x;
  if(there<.004&&dark<.004)discard;
  vec2 p=place.xy+at*how.x;
  vec4 big=texture2DLodEXT(areaNoise,p+place.zw,0.);
@@ -109,7 +111,7 @@ export function createAreaWisps(
       attributes: ["position"],
       uniforms: [
         ...["worldViewProjection", "place", "how", "glow", "strike"],
-        ...["rocks", "ships", "heavy"],
+        ...["rocks", "ships", "shade"],
       ],
       samplers: ["areaNoise"],
       needAlphaBlending: true,
@@ -129,7 +131,7 @@ export function createAreaWisps(
     clear = new Array<number>(SHIPS * 4).fill(0);
   /** The sheet lies over the rocks. Each of them counts where the camera sees it through the sheet. */
   const seen = (all: readonly FogBody[], camera: Camera | null) => {
-    if (!camera || !stone.heavy) return all;
+    if (!camera) return all;
     const eye = camera.globalPosition;
     return all.map((b) => {
       const k = (eye.y - HEIGHT_M) / Math.max(1, eye.y - (b.height ?? 0));
@@ -157,8 +159,8 @@ export function createAreaWisps(
   material.setVector4("place", how);
   material.setVector4("how", how);
   const stone = rockPlace(scene),
-    heavy = new Vector4();
-  material.setVector4("heavy", heavy);
+    shade = new Vector3();
+  material.setVector3("shade", shade);
   material.setVector3("glow", color);
   material.setVector3("strike", color);
   nearest("rocks", over, []);
@@ -193,10 +195,9 @@ export function createAreaWisps(
         "how",
         how.set(1 / (fog.scaleM * 4), much, fog.clearM, now.light),
       );
-      material.setVector4(
-        "heavy",
-        heavy.set(
-          +stone.heavy,
+      material.setVector3(
+        "shade",
+        shade.set(
           Math.min(0.8, 2.2 * Math.max(...stone.strike)),
           stone.strikeAt[0],
           stone.strikeAt[2],

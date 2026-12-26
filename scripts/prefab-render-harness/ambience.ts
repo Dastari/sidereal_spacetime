@@ -4,8 +4,6 @@
  *   ?prefab=ind.m.mule-plan&w=960&h=540&engine=webgl
  *   __areas.at = {x, y, heading} counts from the middle of the dark field.
  *   __areas.view = "flight" | "deck" | "helm"; __areas.half = metres from the middle to the upper edge
- *   ?rocks=new draws the proposed rocks (#1751) in the places of today's.
- *   __areas.more = [{x, y, radius, seed, ore, height}] adds rocks, metres from the ship; __areas.front: its front light.
  *   __areas.storm("near" | "far" | "none") stops the clock of the lightning in its brightest moment.
  */
 import { createWorld, type SceneState } from "@sidereal/render";
@@ -21,21 +19,6 @@ import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { spaceRegion } from "@sidereal/sim/space-background";
 
 import { prefabNozzleLayout } from "../../packages/render/src/prefab-ship/exhaust";
-import {
-  buildRock,
-  type RockMineral,
-} from "../../packages/render/src/mining/look/rock";
-import {
-  rockMaterial,
-  rockMesh,
-} from "../../packages/render/src/mining/look/material";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { rockGrid, rockKind } from "@sidereal/sim/rock-pieces";
-import { rockColumns } from "@sidereal/sim/rock-shape";
-import { oreOnSkin, ROCK_SIGHT } from "../../packages/sim/src/rock-sight";
-import { rockForm } from "../../packages/sim/src/rock-form";
-import { deepRockIn } from "../../packages/render/src/environment/deep-rocks";
-import { settledHeight } from "../../packages/sim/src/rock-bands";
 import { asteroidMineral } from "../../packages/render/src/environment/asteroid-voxel";
 const q = new URLSearchParams(location.search),
   canvas = document.getElementById("view") as HTMLCanvasElement,
@@ -51,57 +34,6 @@ const KEYSTONE = { x: 599_880, y: 554_185 },
   map = home as unknown as SystemMapDocument;
 type Body = NonNullable<SceneState["bodies"]>[number];
 
-const LOOK_OF: Record<string, RockMineral> = {
-    "iron-ore": "iron",
-    "nickel-ore": "nickel",
-    uraninite: "uranium",
-    "water-ice": "ice",
-  },
-  /** The first ore of a rock on the page. */
-  oreOf = new Map<string, string | undefined>();
-/** The proposed look of a whole rock. */
-function lookOf({ id, seed, radius }: Body, scene: Scene) {
-  const { n } = rockGrid(seed, radius),
-    grid = { n, solid: rockForm(seed, n) },
-    kind = rockKind(seed),
-    host = LOOK_OF[oreOf.get(id) ?? ""] ?? "none",
-    { ore } = rockColumns({
-      ...kind,
-      resolution: grid.n,
-      mineral: host === "none" ? "none" : "iron",
-    });
-  const mesh = rockMesh(
-    buildRock({
-      look: host === "none" ? "facets" : "geode",
-      // Heavy, not a flat cake.
-      tall: 0.95,
-      ...{ seed: seed % 99991, n: grid.n, radius, solid: grid.solid },
-      host,
-      veins:
-        host === "none"
-          ? []
-          : [{ mineral: host, mask: new Uint8Array(ore.length) }],
-      skinOre: {
-        n: ROCK_SIGHT.squares,
-        mask: oreOnSkin(
-          Int8Array.from(ore, (it) => (it ? 0 : -1)),
-          grid.n,
-        ),
-      },
-      step: Math.min(1.4, Math.max(0.3, radius * 0.045)),
-    }),
-    (stone ??= rockMaterial(scene)),
-  );
-  if (id.startsWith("deep-")) {
-    far ??= rockMaterial(scene);
-    far.albedoColor.set(0.42, 0.45, 0.45);
-    mesh.material = far;
-  }
-  return mesh;
-}
-let stone: ReturnType<typeof rockMaterial> | undefined,
-  far: ReturnType<typeof rockMaterial> | undefined;
-
 /** What a ship sees: every rock whose middle is within 400 m. */
 function rocksNear(x: number, y: number): Body[] {
   const out: Body[] = [];
@@ -110,8 +42,7 @@ function rocksNear(x: number, y: number): Body[] {
       for (const rock of fieldRocksInCell(field, undefined, cx, cy, {
         systemId: map.id,
       }))
-        if (Math.hypot(rock.x - x, rock.y - y) < 400) {
-          oreOf.set(rock.id, rock.veins[0]?.materialId);
+        if (Math.hypot(rock.x - x, rock.y - y) < 400)
           out.push({
             ...{ id: rock.id, x: rock.x, y: rock.y, height: rock.height },
             ...{ radius: rock.radius, seed: rock.seed, kind: "asteroid" },
@@ -120,7 +51,6 @@ function rocksNear(x: number, y: number): Body[] {
             ),
             ...{ vx: 0, vy: 0, heading: 0, omega: 0 },
           });
-        }
   return out;
 }
 
@@ -137,8 +67,6 @@ async function main() {
       ...map,
       zones: [...(map.zones ?? []), { ...DARK_FIELD_AREA, ...MIDDLE }],
     });
-  const proposed = q.get("rocks") === "new",
-    drawn = new Map<string, Mesh>();
   let scene: Scene,
     rocks: Body[] = [];
   const state: SceneState = {
@@ -150,18 +78,7 @@ async function main() {
     at: { x: 0, y: 0, heading: 0 },
     view: "flight" as "flight" | "deck" | "helm",
     half: 60,
-    front: false,
-    more: [] as {
-      x: number;
-      y: number;
-      radius: number;
-      seed: number;
-      ore: string;
-      height?: number;
-    }[],
     calm: false,
-    /** Another strike than before: a strike keeps the place where it was seen first. */
-    turn: 0,
     /** Only the ordinary space of the system. */
     plain: false,
     /** How hard the main engines burn, 0 to 1. */
@@ -169,56 +86,7 @@ async function main() {
     show() {
       const x = MIDDLE.x + areas.at.x,
         y = MIDDLE.y + areas.at.y;
-      rocks = rocksNear(x, y).filter(
-        (r) =>
-          !areas.more.some(
-            (m) =>
-              Math.hypot(r.x - x - m.x, r.y - y - m.y) < r.radius + m.radius,
-          ),
-      );
-      for (const m of areas.more) {
-        const id = `more-${m.x}-${m.y}-${m.radius}-${m.seed}`;
-        oreOf.set(id, m.ore);
-        rocks.push({
-          ...{ id, x: x + m.x, y: y + m.y, height: m.height ?? 0 },
-          ...{ radius: m.radius, seed: m.seed, kind: "asteroid" },
-          appearance: asteroidMineral(m.ore.replace("water-", "")),
-          ...{ vx: 0, vy: 0, heading: 0, omega: 0 },
-        });
-      }
-      if (proposed) {
-        // The proposed heights as well (#1752): what is near the plane of the ships lies on it.
-        rocks = rocks.map((r) => ({
-          ...r,
-          height: settledHeight(r.height ?? 0, r.radius),
-        }));
-        for (const mesh of drawn.values()) mesh.setEnabled(false);
-        // The rocks deep down that are only picture (`deep-rocks.ts`).
-        const deep = Array.from({ length: 49 }, (_, i) =>
-          deepRockIn(
-            Math.floor(x / 105) + (i % 7) - 3,
-            Math.floor(y / 105) + Math.floor(i / 7) - 3,
-            0.6,
-          ),
-        ).flatMap((r) =>
-          r
-            ? [
-                {
-                  ...{ id: `deep-${r.key}`, x: r.x, y: r.y, height: -r.depth },
-                  ...{ radius: r.radius, seed: r.seed, heading: r.seed % 6 },
-                } as Body,
-              ]
-            : [],
-        );
-        for (const rock of [...rocks, ...deep]) {
-          // Far outside of every picture.
-          if (Math.hypot(rock.x - x, rock.y - y) - rock.radius > 190) continue;
-          let mesh = drawn.get(rock.id);
-          if (!mesh) drawn.set(rock.id, (mesh = lookOf(rock, scene)));
-          mesh.setEnabled(true);
-          mesh.position.set(rock.x - x, rock.height ?? 0, y - rock.y);
-        }
-      }
+      rocks = rocksNear(x, y);
       Object.assign(state, { x, y, heading: areas.at.heading });
       state.reducedFlash = areas.calm;
       state.flightActuators = nozzles.map((n) => ({
@@ -231,11 +99,7 @@ async function main() {
     },
     storm(kind: "near" | "far" | "none", after = 0) {
       let best = 0;
-      for (
-        let t = 1_800_000_000 + 1200 * areas.turn, end = t + 1200;
-        t < end;
-        t += 0.02
-      ) {
+      for (let t = 1_800_000_000; t < 1_800_001_200; t += 0.02) {
         const s = strikeAt({ perMinute: 14 }, t);
         if (kind === "none") {
           if (s) continue;
@@ -263,13 +127,7 @@ async function main() {
     },
   };
   const world = await createWorld(canvas, () => {}, {
-    sharedWorld: {
-      bodies: () => rocks,
-      lamps: () =>
-        new Map([
-          ["own", { front: areas.front, spot: areas.front, heading: 0 }],
-        ]),
-    },
+    sharedWorld: { bodies: () => rocks },
     construction: {
       instanceId: ship.layout.id,
       documentJson: JSON.stringify(ship),
@@ -277,12 +135,6 @@ async function main() {
     },
     onScene: (s) => {
       page.__scene = scene = s;
-      if (proposed)
-        s.onBeforeRenderObservable.add(() => {
-          for (const mesh of s.meshes)
-            if (mesh.material?.name === "asteroid-basalt")
-              mesh.isVisible = false;
-        });
     },
     onLoadError: (m) => (page.__error = m),
     blocksCameraInput: () => true,

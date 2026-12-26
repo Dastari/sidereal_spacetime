@@ -1,7 +1,7 @@
 /**
- * What somebody who looks at a rock may be told about its ore (#1786). A proposal: nothing uses this yet.
- * Place, size and outline of a rock are open to all. Where its ore lies has to come from a secret of the
- * server, and only this much of it leaves the server while the rock is in sight.
+ * What somebody who looks at a rock may be told about its ore (#1786).
+ * Place, size and outline of a rock are open to all. Where its ore lies is to come from a secret of
+ * the server, of which only this much leaves the server while the rock is in sight.
  */
 export const ROCK_SIGHT = {
   /** The skin of a rock is told in so many squares either way. */

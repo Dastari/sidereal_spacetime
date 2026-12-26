@@ -18,9 +18,6 @@ export interface RockPlace {
   /** The strike: scene metres from the ship, and its light. */
   strikeAt: Three;
   strike: Three;
-  /** Rocks are heavy stone: fog lies behind them and at their foot, only thin wisps cross them, and a
-   * strike throws their shadow into the fog. The proposed rocks (`mining/look`) turn it on. */
-  heavy: boolean;
 }
 const all = new WeakMap<Scene, RockPlace>();
 export function rockPlace(scene: Scene): RockPlace {
@@ -31,7 +28,6 @@ export function rockPlace(scene: Scene): RockPlace {
       (place = {
         ...{ share: 0, rim: [0, 0, 0] },
         ...{ strikeAt: [0, 0, 0], strike: [0, 0, 0] },
-        heavy: false,
       }),
     );
   return place;
