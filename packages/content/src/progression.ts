@@ -472,7 +472,7 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     name: "Cool Hands",
     cost: 1,
     text: "The guns of a ship you fly keep their full damage 10% further out, and make 15% less heat.",
-    why: "You hit first, and large guns fire for longer.",
+    why: "Your shots hurt more from far away, and large guns fire for longer.",
     needs: [],
     effect: { gunHeat: 0.15, gunRange: 0.1 },
     uses: "guns",
