@@ -115,6 +115,8 @@ export const EFFECT_LIMITS = Object.freeze({
   suitEndurance: 1,
   propellant: 0.35,
   gunHeat: 0.35,
+  gunRange: 0.1,
+  jetPush: 0.1,
   /** 48 kg with the 32 kg everybody can carry. */
   carryKg: 16,
 });
@@ -130,9 +132,15 @@ export interface TalentEffect {
   readonly propellant?: number;
   /** Share of heat removed from ship guns you fire. */
   readonly gunHeat?: number;
+  /** Share added to how far the guns of a ship you fly reach. Missiles have their own fuel. */
+  readonly gunRange?: number;
+  /** Share added to how hard a ship you steer by hand brakes and turns. */
+  readonly jetPush?: number;
   /** Extra kilograms you can carry. */
   readonly carryKg?: number;
 }
+/** What a skill works with, so that its card can say what a ship lacks (`skill-parts.ts`). */
+export type SkillPart = "shield" | "flak" | "guns" | "jump-drive" | "drone-bay";
 export interface TalentNode {
   readonly id: string;
   readonly branch: SkillId;
@@ -144,6 +152,8 @@ export interface TalentNode {
   readonly effect?: TalentEffect;
   /** The server has its own rule for this node. */
   readonly live?: true;
+  /** Without one of these on the ship the skill does nothing. */
+  readonly uses?: SkillPart;
   /** This node masters another one, and is shown inside it. */
   readonly masters?: string;
   /** The end of a path. Only one of them in each branch. */
@@ -343,8 +353,8 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     branch: "exploration",
     name: "Throw a Line",
     cost: 1,
-    text: "From an open airlock, throw a line to somebody outside within 40 m and reel them in.",
-    why: "You can save people without going out yourself.",
+    text: "From an open airlock, throw a line to somebody outside within 40 m and reel them in. It also catches loose crates and wreckage up to 300 kg, and brings what is in them into your hold.",
+    why: "You can save people and goods without going out yourself.",
     needs: ["deep-breath"],
     live: true,
   },
@@ -353,7 +363,7 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     branch: "exploration",
     name: "Throw a Line, mastered",
     cost: 2,
-    text: "It also catches loose crates and wreckage up to 1,500 kg, and brings what is in them into your hold.",
+    text: "It holds crates and wreckage up to 1,500 kg.",
     why: "",
     needs: ["throw-line"],
     masters: "throw-line",
@@ -386,10 +396,10 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     branch: "piloting",
     name: "Light Touch",
     cost: 1,
-    text: "The manoeuvring jets of a ship you fly use 25% less propellant.",
-    why: "Fewer stops to refuel.",
+    text: "A ship you steer by hand brakes and turns 10% harder. Its manoeuvring jets use 25% less propellant.",
+    why: "You feel it at every berth.",
     needs: [],
-    effect: { propellant: 0.25 },
+    effect: { propellant: 0.25, jetPush: 0.1 },
   },
   {
     id: "redline",
@@ -443,6 +453,7 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     needs: ["run-cold+"],
     final: true,
     live: true,
+    uses: "jump-drive",
   },
   {
     id: "break-lock",
@@ -460,10 +471,11 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     branch: "gunnery",
     name: "Cool Hands",
     cost: 1,
-    text: "Ship guns you fire make 15% less heat.",
-    why: "One more burst before you wait.",
+    text: "The guns of a ship you fly reach 10% further and make 15% less heat.",
+    why: "You hit first, and large guns fire for longer.",
     needs: [],
-    effect: { gunHeat: 0.15 },
+    effect: { gunHeat: 0.15, gunRange: 0.1 },
+    uses: "guns",
   },
   {
     id: "shift-shields",
@@ -474,6 +486,7 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     why: "You block by guessing where the next hit lands.",
     needs: ["cool-hands"],
     live: true,
+    uses: "shield",
   },
   {
     id: "shift-shields+",
@@ -485,6 +498,7 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     needs: ["shift-shields"],
     masters: "shift-shields",
     live: true,
+    uses: "shield",
   },
   {
     id: "umbrella",
@@ -496,6 +510,7 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     needs: ["shift-shields+"],
     final: true,
     live: true,
+    uses: "flak",
   },
   {
     id: "called-shot",
@@ -506,6 +521,7 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     why: "You decide what breaks.",
     needs: ["cool-hands"],
     live: true,
+    uses: "guns",
   },
   {
     id: "called-shot+",
@@ -517,6 +533,7 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     needs: ["called-shot"],
     masters: "called-shot",
     live: true,
+    uses: "guns",
   },
   {
     id: "overcharge",
@@ -528,6 +545,7 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     needs: ["called-shot+"],
     final: true,
     live: true,
+    uses: "guns",
   },
   {
     id: "fault-finder",
@@ -618,10 +636,11 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     branch: "industry",
     name: "Rush Job",
     cost: 1,
-    text: "Set a repair bay to finish batches in half the time, for one more of each material.",
+    text: "Set the workbench of a drone bay to finish batches in half the time, for one more of each material.",
     why: "Speed or thrift, batch by batch.",
     needs: ["strong-back"],
     live: true,
+    uses: "drone-bay",
   },
   {
     id: "rush-job+",
@@ -633,6 +652,7 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     needs: ["rush-job"],
     masters: "rush-job",
     live: true,
+    uses: "drone-bay",
   },
   {
     id: "custom-order",
@@ -721,6 +741,7 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     why: "Leave fast, or leave shooting.",
     needs: [],
     live: true,
+    uses: "jump-drive",
   },
   {
     id: "vent-arc",
@@ -732,6 +753,7 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     why: "Trade safety on one side for another volley.",
     needs: [],
     live: true,
+    uses: "shield",
   },
   {
     id: "drone-foreman",
@@ -743,6 +765,7 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     why: "Your ship can be the repair ship.",
     needs: [],
     live: true,
+    uses: "drone-bay",
   },
 ]);
 
@@ -959,8 +982,9 @@ export const ABILITY_RULES = Object.freeze({
   lineReachM: 40,
   lineDoorM: 3,
   lineReelMs: 3,
-  /** What a mastered line can pull. */
-  lineMassKg: 1_500,
+  /** The heaviest crate or wreckage it pulls in, and with the skill mastered. */
+  lineMassKg: 300,
+  lineMassMasteredKg: 1_500,
   /** Air Cache: the share of a suit that has to be in it, and what it pays in; how near somebody has
    * to come, how low their suit is, how full it gets, and how many people it serves. */
   cacheNeeds: 0.5,

@@ -198,7 +198,7 @@ export function madeByPlayers(): readonly string[] {
 
 /** How far a skill or a talent can change amounts or prices, as a share. Every effect is here, so a new
  * one does not build until somebody has said what it does to the economy. Today none of them gives
- * more goods or a better price; they save time, air, fuel and heat. */
+ * more goods or a better price; they save time, air, fuel and heat, or make a ship handle and shoot better. */
 export const GOODS_BONUS: Readonly<
   Record<keyof CharacterEffects, { more?: number; cheaper?: number }>
 > = {
@@ -207,7 +207,9 @@ export const GOODS_BONUS: Readonly<
   suitUse: {},
   breathMs: {},
   jetUse: {},
+  jetPush: {},
   gunHeat: {},
+  gunRange: {},
   carryKg: {},
   craftTime: {},
 };

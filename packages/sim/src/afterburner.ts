@@ -133,6 +133,49 @@ export function scaleThrust<T extends ThrustControl>(
   };
 }
 
+/** One list for each compiled ship: the allocator keeps its preparation by the list. */
+const pushedJets = new WeakMap<
+  ThrustControl["actuators"],
+  { scale: number; actuators: ThrustControl["actuators"] }
+>();
+/** Light Touch (#471): everything but the main drives pushes harder, so the ship brakes, slides and
+ * turns harder. It gets no faster, neither ahead nor round. */
+export function pushJets<T extends ThrustControl>(
+  control: T,
+  scale: number,
+): T {
+  const e = control.envelope;
+  if (scale === 1 || !e) return control;
+  let jets = pushedJets.get(control.actuators);
+  if (jets?.scale !== scale) {
+    jets = {
+      scale,
+      actuators: control.actuators.map((a) =>
+        isMainDrive(a) ? a : { ...a, maxThrustN: a.maxThrustN * scale },
+      ),
+    };
+    pushedJets.set(control.actuators, jets);
+  }
+  const { profile } = control,
+    envelope = {
+      ...e,
+      reverse: e.reverse * scale,
+      left: e.left * scale,
+      right: e.right * scale,
+      angularPositive: e.angularPositive * scale,
+      angularNegative: e.angularNegative * scale,
+    };
+  return {
+    ...control,
+    actuators: jets.actuators,
+    envelope,
+    profile: {
+      ...profile,
+      maxAcceleration: Math.max(profile.maxAcceleration, envelope.reverse),
+    },
+  };
+}
+
 export function overdrive<T extends ThrustControl>(
   control: T,
   mode: OverdriveMode,
