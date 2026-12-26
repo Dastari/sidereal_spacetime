@@ -1,7 +1,7 @@
 {
   "schema": "sidereal.station-services.v1",
   "planId": "keystone",
-  "planRevision": 1,
+  "planRevision": 3,
   "revision": 9,
   "catalog": "ship-components-v1@5",
   "sections": [
@@ -157,6 +157,23 @@
       ],
       "board": "board-arrivals",
       "breakerKw": 600
+    },
+    {
+      "id": "hangars",
+      "name": "Hangars",
+      "wing": "main",
+      "rooms": [
+        "pad-bay-P1",
+        "pad-bay-P2",
+        "own-hangar-P1",
+        "own-hangar-P2",
+        "hangar-way",
+        "hangar-way-2",
+        "hangar-lifts",
+        "hangar-lobby"
+      ],
+      "board": "board-hangars",
+      "breakerKw": 600
     }
   ],
   "nodes": [
@@ -247,6 +264,14 @@
       "deck": 2,
       "room": "secoff",
       "at": [151, 105]
+    },
+    {
+      "id": "board-hangars",
+      "kind": "section-board",
+      "wing": "main",
+      "deck": -1,
+      "room": "hangar-way",
+      "at": [66, 24]
     }
   ],
   "equipment": [
@@ -2589,6 +2614,48 @@
       "from": "main-a",
       "to": "C1-beam-4",
       "trunk": "SM"
+    },
+    {
+      "id": "power:board-freight:board-hangars",
+      "channel": "power",
+      "from": "board-freight",
+      "to": "board-hangars",
+      "trunk": "XL"
+    },
+    {
+      "id": "power:board-hangars:board-medical",
+      "channel": "power",
+      "from": "board-hangars",
+      "to": "board-medical",
+      "trunk": "XL"
+    },
+    {
+      "id": "data:board-freight:board-hangars",
+      "channel": "data",
+      "from": "board-freight",
+      "to": "board-hangars",
+      "trunk": "MD"
+    },
+    {
+      "id": "data:board-hangars:board-medical",
+      "channel": "data",
+      "from": "board-hangars",
+      "to": "board-medical",
+      "trunk": "MD"
+    },
+    {
+      "id": "ventilation:board-freight:board-hangars",
+      "channel": "ventilation",
+      "from": "board-freight",
+      "to": "board-hangars",
+      "trunk": "LG"
+    },
+    {
+      "id": "ventilation:board-hangars:board-medical",
+      "channel": "ventilation",
+      "from": "board-hangars",
+      "to": "board-medical",
+      "trunk": "LG"
     }
   ],
   "roomLoadKw": {

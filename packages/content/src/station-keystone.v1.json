@@ -1,7 +1,7 @@
 {
   "schema": "sidereal.station-plan.v1",
   "id": "keystone",
-  "revision": 1,
+  "revision": 3,
   "name": "Keystone",
   "status": "layout-r1",
   "dockingControl": true,
@@ -69,8 +69,8 @@
       "shape": "rect",
       "origin": [0, 0],
       "angleDeg": 0,
-      "bounds": [0, 0, 220, 144],
-      "decks": [1, 2, 3]
+      "bounds": [-17, -74, 220, 144],
+      "decks": [-1, 0, 1, 2, 3]
     }
   ],
   "joints": [],
@@ -80,11 +80,11 @@
       "wing": "main",
       "deck": 2,
       "rect": [0, 100, 54, 132],
-      "kind": "bay",
+      "kind": "room",
       "district": "freight",
       "name": "Hangar 1",
       "code": "2-F1",
-      "access": "public",
+      "access": "staff",
       "storeys": 1
     },
     {
@@ -92,11 +92,11 @@
       "wing": "main",
       "deck": 2,
       "rect": [14, 72, 54, 96],
-      "kind": "bay",
+      "kind": "room",
       "district": "freight",
       "name": "Hangar 2",
       "code": "2-F2",
-      "access": "public",
+      "access": "staff",
       "storeys": 1
     },
     {
@@ -104,11 +104,11 @@
       "wing": "main",
       "deck": 2,
       "rect": [14, 44, 54, 68],
-      "kind": "bay",
+      "kind": "room",
       "district": "freight",
       "name": "Hangar 3",
       "code": "2-F3",
-      "access": "public",
+      "access": "staff",
       "storeys": 1
     },
     {
@@ -116,11 +116,11 @@
       "wing": "main",
       "deck": 2,
       "rect": [14, 20, 54, 40],
-      "kind": "bay",
+      "kind": "room",
       "district": "freight",
       "name": "Ore dock",
       "code": "2-F4",
-      "access": "public",
+      "access": "staff",
       "storeys": 1
     },
     {
@@ -494,11 +494,11 @@
       "wing": "main",
       "deck": 2,
       "rect": [172, 26, 220, 54],
-      "kind": "bay",
+      "kind": "room",
       "district": "ships",
       "name": "Refit dock",
       "code": "2-S8",
-      "access": "public",
+      "access": "staff",
       "storeys": 1
     },
     {
@@ -1080,6 +1080,174 @@
       "code": "1-W15",
       "access": "staff",
       "storeys": 1
+    },
+    {
+      "id": "pad-bay-P1",
+      "wing": "main",
+      "deck": 2,
+      "rect": [1, -23, 53, 17],
+      "kind": "bay",
+      "district": "freight",
+      "name": "Landing pad P1",
+      "code": "2-P1",
+      "access": "staff",
+      "storeys": 2
+    },
+    {
+      "id": "pad-bay-P2",
+      "wing": "main",
+      "deck": 2,
+      "rect": [-17, -73, 55, -27],
+      "kind": "bay",
+      "district": "freight",
+      "name": "Landing pad P2",
+      "code": "2-P2",
+      "access": "staff",
+      "storeys": 2
+    },
+    {
+      "id": "own-hangar-P1",
+      "wing": "main",
+      "deck": -1,
+      "rect": [1, -24, 55, 18],
+      "kind": "room",
+      "district": "freight",
+      "name": "Your hangar",
+      "code": "B-P1",
+      "access": "staff",
+      "storeys": 3
+    },
+    {
+      "id": "own-hangar-P2",
+      "wing": "main",
+      "deck": -1,
+      "rect": [-17, -74, 57, -26],
+      "kind": "room",
+      "district": "freight",
+      "name": "Your hangar",
+      "code": "B-P2",
+      "access": "staff",
+      "storeys": 3
+    },
+    {
+      "id": "hangar-way",
+      "wing": "main",
+      "deck": -1,
+      "rect": [40, 18, 82, 26],
+      "kind": "room",
+      "district": "freight",
+      "name": "Hangar passage",
+      "code": "B-F3",
+      "access": "public",
+      "storeys": 1
+    },
+    {
+      "id": "hangar-way-2",
+      "wing": "main",
+      "deck": -1,
+      "rect": [57, -52, 65, 18],
+      "kind": "room",
+      "district": "freight",
+      "name": "To pad P2",
+      "code": "B-F4",
+      "access": "public",
+      "storeys": 1
+    },
+    {
+      "id": "hangar-lifts",
+      "wing": "main",
+      "deck": -1,
+      "rect": [70, 10, 82, 18],
+      "kind": "room",
+      "district": "freight",
+      "name": "Hangar lifts",
+      "code": "B-F5",
+      "access": "public",
+      "storeys": 1
+    },
+    {
+      "id": "hangar-lobby",
+      "wing": "main",
+      "deck": 2,
+      "rect": [70, 10, 82, 20],
+      "kind": "room",
+      "district": "freight",
+      "name": "Hangar lobby",
+      "code": "2-F14",
+      "access": "public",
+      "storeys": 1
+    },
+    {
+      "id": "v-P1-3",
+      "wing": "main",
+      "deck": 3,
+      "rect": [1, -23, 53, 17],
+      "kind": "void",
+      "district": "freight",
+      "name": "open to the Landing bay",
+      "code": "3-V1",
+      "access": "staff",
+      "storeys": 1
+    },
+    {
+      "id": "v-P1-0",
+      "wing": "main",
+      "deck": 0,
+      "rect": [1, -24, 55, 18],
+      "kind": "void",
+      "district": "freight",
+      "name": "open to the hangar",
+      "code": "0-V1",
+      "access": "staff",
+      "storeys": 1
+    },
+    {
+      "id": "v-P1-1",
+      "wing": "main",
+      "deck": 1,
+      "rect": [1, -24, 55, 18],
+      "kind": "void",
+      "district": "freight",
+      "name": "open to the hangar",
+      "code": "1-V1",
+      "access": "staff",
+      "storeys": 1
+    },
+    {
+      "id": "v-P2-3",
+      "wing": "main",
+      "deck": 3,
+      "rect": [-17, -73, 55, -27],
+      "kind": "void",
+      "district": "freight",
+      "name": "open to the Landing bay",
+      "code": "3-V2",
+      "access": "staff",
+      "storeys": 1
+    },
+    {
+      "id": "v-P2-0",
+      "wing": "main",
+      "deck": 0,
+      "rect": [-17, -74, 57, -26],
+      "kind": "void",
+      "district": "freight",
+      "name": "open to the hangar",
+      "code": "0-V2",
+      "access": "staff",
+      "storeys": 1
+    },
+    {
+      "id": "v-P2-1",
+      "wing": "main",
+      "deck": 1,
+      "rect": [-17, -74, 57, -26],
+      "kind": "void",
+      "district": "freight",
+      "name": "open to the hangar",
+      "code": "1-V2",
+      "access": "staff",
+      "storeys": 1
     }
   ],
   "doors": [
@@ -1092,7 +1260,7 @@
       "axis": "y",
       "at": [54, 116],
       "width": 8,
-      "kind": "cargo"
+      "kind": "staff"
     },
     {
       "id": "h2--street",
@@ -1103,7 +1271,7 @@
       "axis": "y",
       "at": [54, 84],
       "width": 8,
-      "kind": "cargo"
+      "kind": "staff"
     },
     {
       "id": "h3--street",
@@ -1114,7 +1282,7 @@
       "axis": "y",
       "at": [54, 56],
       "width": 8,
-      "kind": "cargo"
+      "kind": "staff"
     },
     {
       "id": "ore--street",
@@ -1125,7 +1293,7 @@
       "axis": "y",
       "at": [54, 30],
       "width": 2,
-      "kind": "sliding"
+      "kind": "staff"
     },
     {
       "id": "street--inspect",
@@ -1256,7 +1424,7 @@
       "b": "guns",
       "axis": "x",
       "at": [89.5, 88],
-      "width": 3.0,
+      "width": 3,
       "kind": "window"
     },
     {
@@ -1267,7 +1435,7 @@
       "b": "guns",
       "axis": "x",
       "at": [94.5, 88],
-      "width": 3.0,
+      "width": 3,
       "kind": "window"
     },
     {
@@ -1289,7 +1457,7 @@
       "b": "armour",
       "axis": "x",
       "at": [105.5, 88],
-      "width": 3.0,
+      "width": 3,
       "kind": "window"
     },
     {
@@ -1300,7 +1468,7 @@
       "b": "armour",
       "axis": "x",
       "at": [110.5, 88],
-      "width": 3.0,
+      "width": 3,
       "kind": "window"
     },
     {
@@ -1321,8 +1489,8 @@
       "a": "promw",
       "b": "general",
       "axis": "x",
-      "at": [87.0, 76],
-      "width": 2.0,
+      "at": [87, 76],
+      "width": 2,
       "kind": "window"
     },
     {
@@ -1332,8 +1500,8 @@
       "a": "promw",
       "b": "general",
       "axis": "x",
-      "at": [91.0, 76],
-      "width": 2.0,
+      "at": [91, 76],
+      "width": 2,
       "kind": "window"
     },
     {
@@ -1354,8 +1522,8 @@
       "a": "promw",
       "b": "eva-shop",
       "axis": "x",
-      "at": [97.0, 76],
-      "width": 2.0,
+      "at": [97, 76],
+      "width": 2,
       "kind": "window"
     },
     {
@@ -1365,8 +1533,8 @@
       "a": "promw",
       "b": "eva-shop",
       "axis": "x",
-      "at": [101.0, 76],
-      "width": 2.0,
+      "at": [101, 76],
+      "width": 2,
       "kind": "window"
     },
     {
@@ -1607,8 +1775,8 @@
       "a": "row",
       "b": "engines",
       "axis": "x",
-      "at": [156.0, 88],
-      "width": 2.0,
+      "at": [156, 88],
+      "width": 2,
       "kind": "window"
     },
     {
@@ -1618,8 +1786,8 @@
       "a": "row",
       "b": "engines",
       "axis": "x",
-      "at": [160.0, 88],
-      "width": 2.0,
+      "at": [160, 88],
+      "width": 2,
       "kind": "window"
     },
     {
@@ -1640,8 +1808,8 @@
       "a": "row",
       "b": "power-s",
       "axis": "x",
-      "at": [168.0, 88],
-      "width": 2.0,
+      "at": [168, 88],
+      "width": 2,
       "kind": "window"
     },
     {
@@ -1651,8 +1819,8 @@
       "a": "row",
       "b": "power-s",
       "axis": "x",
-      "at": [172.0, 88],
-      "width": 2.0,
+      "at": [172, 88],
+      "width": 2,
       "kind": "window"
     },
     {
@@ -1673,8 +1841,8 @@
       "a": "row",
       "b": "mounts",
       "axis": "x",
-      "at": [156.0, 76],
-      "width": 2.0,
+      "at": [156, 76],
+      "width": 2,
       "kind": "window"
     },
     {
@@ -1684,8 +1852,8 @@
       "a": "row",
       "b": "mounts",
       "axis": "x",
-      "at": [160.0, 76],
-      "width": 2.0,
+      "at": [160, 76],
+      "width": 2,
       "kind": "window"
     },
     {
@@ -1706,8 +1874,8 @@
       "a": "row",
       "b": "paint",
       "axis": "x",
-      "at": [168.0, 76],
-      "width": 2.0,
+      "at": [168, 76],
+      "width": 2,
       "kind": "window"
     },
     {
@@ -1717,8 +1885,8 @@
       "a": "row",
       "b": "paint",
       "axis": "x",
-      "at": [172.0, 76],
-      "width": 2.0,
+      "at": [172, 76],
+      "width": 2,
       "kind": "window"
     },
     {
@@ -1763,7 +1931,7 @@
       "axis": "x",
       "at": [196, 54],
       "width": 4,
-      "kind": "airlock",
+      "kind": "staff",
       "chamber": 3
     },
     {
@@ -2242,6 +2410,63 @@
       "at": [59, 128],
       "width": 8,
       "kind": "cargo"
+    },
+    {
+      "id": "own-hangar-P1--way",
+      "wing": "main",
+      "deck": -1,
+      "a": "own-hangar-P1",
+      "b": "hangar-way",
+      "axis": "x",
+      "at": [47, 18],
+      "width": 4,
+      "kind": "airlock",
+      "chamber": 3
+    },
+    {
+      "id": "own-hangar-P2--way",
+      "wing": "main",
+      "deck": -1,
+      "a": "own-hangar-P2",
+      "b": "hangar-way-2",
+      "axis": "y",
+      "at": [57, -40],
+      "width": 4,
+      "kind": "airlock",
+      "chamber": 3
+    },
+    {
+      "id": "hangar-way--way-2",
+      "wing": "main",
+      "deck": -1,
+      "a": "hangar-way-2",
+      "b": "hangar-way",
+      "axis": "x",
+      "at": [61, 18],
+      "width": 6,
+      "kind": "arch"
+    },
+    {
+      "id": "hangar-way--lifts",
+      "wing": "main",
+      "deck": -1,
+      "a": "hangar-lifts",
+      "b": "hangar-way",
+      "axis": "x",
+      "at": [76, 18],
+      "width": 12,
+      "kind": "arch"
+    },
+    {
+      "id": "hangar-lobby--mess",
+      "wing": "main",
+      "deck": 2,
+      "a": "hangar-lobby",
+      "b": "mess",
+      "axis": "x",
+      "at": [77, 20],
+      "width": 2,
+      "kind": "sliding"
     }
   ],
   "links": [
@@ -2701,8 +2926,16 @@
       "kind": "goods-lift",
       "rect": [56, 134, 62, 138],
       "stops": [
-        { "deck": 1, "room": "cargolift", "side": "w" },
-        { "deck": 2, "room": "cargo", "side": "w" }
+        {
+          "deck": 1,
+          "room": "cargolift",
+          "side": "w"
+        },
+        {
+          "deck": 2,
+          "room": "cargo",
+          "side": "w"
+        }
       ]
     },
     {
@@ -2712,8 +2945,54 @@
       "kind": "goods-lift",
       "rect": [56, 139, 62, 143],
       "stops": [
-        { "deck": 1, "room": "cargolift", "side": "w" },
-        { "deck": 2, "room": "cargo", "side": "w" }
+        {
+          "deck": 1,
+          "room": "cargolift",
+          "side": "w"
+        },
+        {
+          "deck": 2,
+          "room": "cargo",
+          "side": "w"
+        }
+      ]
+    },
+    {
+      "id": "hangar-lift-1",
+      "name": "Hangars",
+      "wing": "main",
+      "kind": "lift",
+      "rect": [71, 11, 75, 15],
+      "stops": [
+        {
+          "deck": -1,
+          "room": "hangar-lifts",
+          "side": "n"
+        },
+        {
+          "deck": 2,
+          "room": "hangar-lobby",
+          "side": "n"
+        }
+      ]
+    },
+    {
+      "id": "hangar-lift-2",
+      "name": "Hangars",
+      "wing": "main",
+      "kind": "lift",
+      "rect": [77, 11, 81, 15],
+      "stops": [
+        {
+          "deck": -1,
+          "room": "hangar-lifts",
+          "side": "n"
+        },
+        {
+          "deck": 2,
+          "room": "hangar-lobby",
+          "side": "n"
+        }
       ]
     }
   ],
@@ -2779,57 +3058,6 @@
       "lane": "big"
     },
     {
-      "id": "H1",
-      "wing": "main",
-      "room": "h1",
-      "kind": "bay",
-      "at": [0, 116],
-      "normal": [-1, 0],
-      "maxClass": "L",
-      "lane": "freight"
-    },
-    {
-      "id": "H2",
-      "wing": "main",
-      "room": "h2",
-      "kind": "bay",
-      "at": [14, 84],
-      "normal": [-1, 0],
-      "maxClass": "M",
-      "lane": "freight"
-    },
-    {
-      "id": "H3",
-      "wing": "main",
-      "room": "h3",
-      "kind": "bay",
-      "at": [14, 56],
-      "normal": [-1, 0],
-      "maxClass": "M",
-      "lane": "freight"
-    },
-    {
-      "id": "ORE",
-      "wing": "main",
-      "room": "ore",
-      "kind": "bay",
-      "at": [14, 30],
-      "normal": [-1, 0],
-      "maxClass": "M",
-      "lane": "freight",
-      "approachLights": true
-    },
-    {
-      "id": "REFIT",
-      "wing": "main",
-      "room": "refit",
-      "kind": "bay",
-      "at": [220, 40],
-      "normal": [1, 0],
-      "maxClass": "L",
-      "lane": "refit"
-    },
-    {
       "id": "EVA",
       "wing": "main",
       "room": "wharf",
@@ -2859,6 +3087,30 @@
       "maxClass": "L",
       "lane": "cargo",
       "approachLights": true
+    },
+    {
+      "id": "P1",
+      "wing": "main",
+      "room": "pad-bay-P1",
+      "kind": "pad",
+      "at": [1, -3],
+      "normal": [-1, 0],
+      "maxClass": "M",
+      "lane": "freight",
+      "approachLights": true,
+      "hangar": "own-hangar-P1"
+    },
+    {
+      "id": "P2",
+      "wing": "main",
+      "room": "pad-bay-P2",
+      "kind": "pad",
+      "at": [-17, -50],
+      "normal": [-1, 0],
+      "maxClass": "L",
+      "lane": "freight",
+      "approachLights": true,
+      "hangar": "own-hangar-P2"
     }
   ],
   "lanes": [
@@ -2894,16 +3146,6 @@
       "points": [
         [385, 98],
         [256, 98]
-      ]
-    },
-    {
-      "id": "refit",
-      "district": "ships",
-      "width": 30,
-      "oneWay": false,
-      "points": [
-        [385, 40],
-        [228, 40]
       ]
     },
     {
@@ -3041,55 +3283,6 @@
       "points": [
         [57, 24],
         [57, 81]
-      ]
-    },
-    {
-      "id": "hangar-ore",
-      "district": "atrium",
-      "deck": 2,
-      "points": [
-        [34, 30],
-        [57, 30]
-      ]
-    },
-    {
-      "id": "hangar-h3",
-      "district": "atrium",
-      "deck": 2,
-      "points": [
-        [34, 56],
-        [57, 56]
-      ]
-    },
-    {
-      "id": "hangar-h2",
-      "district": "atrium",
-      "deck": 2,
-      "points": [
-        [34, 84],
-        [57, 84]
-      ]
-    },
-    {
-      "id": "hangar-h1",
-      "district": "atrium",
-      "deck": 2,
-      "points": [
-        [27, 116],
-        [57, 116]
-      ]
-    },
-    {
-      "id": "refit",
-      "district": "atrium",
-      "deck": 2,
-      "points": [
-        [196, 40],
-        [196, 56.3],
-        [150, 56.3],
-        [150, 55],
-        [136.5, 55],
-        [136.5, 82]
       ]
     },
     {
@@ -3632,7 +3825,7 @@
       "deck": 2,
       "room": "arena",
       "kind": "platform",
-      "at": [127.0, 17.0],
+      "at": [127, 17],
       "rotationDeg": 0,
       "size": [6, 6, 1.5]
     },
@@ -3642,7 +3835,7 @@
       "deck": 2,
       "room": "arena",
       "kind": "platform",
-      "at": [162.0, 43.5],
+      "at": [162, 43.5],
       "rotationDeg": 0,
       "size": [8, 7, 1.5]
     },
@@ -3652,7 +3845,7 @@
       "deck": 2,
       "room": "arena",
       "kind": "platform",
-      "at": [144.0, 30.0],
+      "at": [144, 30],
       "rotationDeg": 0,
       "size": [6, 6, 3]
     },
@@ -3662,7 +3855,7 @@
       "deck": 2,
       "room": "arena",
       "kind": "cover",
-      "at": [125.0, 26.5],
+      "at": [125, 26.5],
       "rotationDeg": 0,
       "size": [6, 0.7, 1.1],
       "material": "metal"
@@ -3684,7 +3877,7 @@
       "deck": 2,
       "room": "arena",
       "kind": "cover",
-      "at": [137.0, 38.5],
+      "at": [137, 38.5],
       "rotationDeg": 0,
       "size": [6, 0.7, 1.1],
       "material": "glass"
@@ -3717,7 +3910,7 @@
       "deck": 2,
       "room": "arena",
       "kind": "cover",
-      "at": [161.5, 28.0],
+      "at": [161.5, 28],
       "rotationDeg": 0,
       "size": [1, 8, 2],
       "material": "glass"
@@ -3739,7 +3932,7 @@
       "deck": 2,
       "room": "arena",
       "kind": "cover",
-      "at": [141.0, 45.5],
+      "at": [141, 45.5],
       "rotationDeg": 0,
       "size": [6, 0.7, 1.1],
       "material": "metal"
@@ -3750,7 +3943,7 @@
       "deck": 2,
       "room": "arena",
       "kind": "cover",
-      "at": [165.5, 15.0],
+      "at": [165.5, 15],
       "rotationDeg": 0,
       "size": [1, 6, 2],
       "material": "metal"
@@ -4253,14 +4446,18 @@
       "kind": "turret",
       "at": [60, 41],
       "rotationDeg": 270,
-      "holdFire": { "moorings": ["mooring-1"] }
+      "holdFire": {
+        "moorings": ["mooring-1"]
+      }
     },
     {
       "id": "turret-3",
       "kind": "turret",
       "at": [190, 5],
       "rotationDeg": 270,
-      "holdFire": { "moorings": ["mooring-1"] }
+      "holdFire": {
+        "moorings": ["mooring-1"]
+      }
     },
     {
       "id": "turret-4",
@@ -4274,14 +4471,18 @@
       "kind": "turret",
       "at": [185, 133],
       "rotationDeg": 90,
-      "holdFire": { "moorings": ["mooring-1"] }
+      "holdFire": {
+        "moorings": ["mooring-1"]
+      }
     },
     {
       "id": "turret-6",
       "kind": "turret",
       "at": [120, 133],
       "rotationDeg": 90,
-      "holdFire": { "moorings": ["mooring-1"] }
+      "holdFire": {
+        "moorings": ["mooring-1"]
+      }
     },
     {
       "id": "mooring-1",
@@ -4301,8 +4502,18 @@
       "at": [-105, 112],
       "lane": "freight"
     },
-    { "id": "hold-big", "kind": "hold", "at": [318, 132], "lane": "big" },
-    { "id": "hold-cargo", "kind": "hold", "at": [-195, 134], "lane": "cargo" }
+    {
+      "id": "hold-big",
+      "kind": "hold",
+      "at": [318, 132],
+      "lane": "big"
+    },
+    {
+      "id": "hold-cargo",
+      "kind": "hold",
+      "at": [-195, 134],
+      "lane": "cargo"
+    }
   ],
   "cargoBays": [
     {
@@ -4310,7 +4521,10 @@
       "berth": "C1",
       "landing": [20, 134, 54, 143],
       "lifts": ["cargo-lift-1", "cargo-lift-2"],
-      "store": { "room": "ware", "rect": [66, 104, 90, 124] },
+      "store": {
+        "room": "ware",
+        "rect": [66, 104, 90, 124]
+      },
       "emitters": [
         {
           "id": "C1-beam-1",
