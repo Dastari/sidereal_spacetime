@@ -36,6 +36,7 @@ import type { RemoteShipSnapshot } from "../../packages/render/src/prefab-ship/r
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import {
   buildRock,
+  rockLid,
   type RockLook,
   type RockVolume,
 } from "../../packages/render/src/mining/look/rock";
@@ -78,6 +79,8 @@ interface Rock {
   /** Apart in the parts that it breaks into. */
   broken?: number;
   hot?: boolean;
+  /** A large rock: metres round the ship in which its high part is away. Without it all of it is there. */
+  open?: number;
   step?: number;
 }
 interface View {
@@ -117,6 +120,7 @@ async function main() {
   let scene: Scene,
     material: ReturnType<typeof rockMaterial> | undefined,
     far: ReturnType<typeof rockMaterial> | undefined,
+    lidded: ReturnType<typeof rockMaterial> | undefined,
     bodies: Body[] = [],
     meshes: Mesh[] = [],
     view: View = {
@@ -239,13 +243,18 @@ async function main() {
                     mask: Uint8Array.from(told, (it) => (it === 0 ? 1 : 0)),
                   },
                 ],
-          ...(massive && { quarry: { top: 5.5, floor: -4.8 } }),
           step:
             r.step ??
             (massive ? 1.4 : Math.max(0.3, Math.min(0.55, r.radius * 0.055))),
         },
         t0 = performance.now(),
-        data = buildRock(volume);
+        cut = !!volume.left,
+        // A cut in a large rock is a quarry; what stands higher is a part of its own that can go away.
+        data = buildRock({
+          ...volume,
+          ...(massive && cut && { quarry: { top: 5.5, floor: -4.8 } }),
+        }),
+        lid = massive && cut && rockLid(buildRock(volume), 2.5);
       ms += performance.now() - t0;
       triangles += data.indices.length / 3;
       const mesh = rockMesh(data, (material ??= rockMaterial(scene)));
@@ -262,6 +271,15 @@ async function main() {
       mesh.position.set(at.x, r.height ?? 0, -at.y);
       mesh.rotation.y = heading;
       meshes.push(mesh);
+      if (lid) {
+        triangles += lid.indices.length / 3;
+        lidded ??= rockMaterial(scene);
+        lidded.setOpen(0, 0, r.open ?? 0);
+        const top = rockMesh(lid, lidded);
+        top.position.copyFrom(mesh.position);
+        top.rotation.y = heading;
+        meshes.push(top);
+      }
     });
     return { ms: Math.round(ms), triangles };
   };
@@ -285,6 +303,7 @@ async function main() {
         at = view.ship ?? { x: 0, y: -4000, heading: 0 };
       material?.setClock(view.cooled ?? 0);
       far?.setClock(view.cooled ?? 0);
+      lidded?.setClock(view.cooled ?? 0);
       if (view.plane) {
         const { x, y, half } = view.plane;
         for (let i = -6; i <= 6; i++)

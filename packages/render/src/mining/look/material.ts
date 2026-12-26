@@ -32,7 +32,13 @@ const VARYINGS = [
   ["vRockHeat", 4],
 ] as const;
 /** The place where the rocks lie (`rock-place.ts`): how much of it and its light, the strike, and the light of that. */
-const PLACE = ["rockClock", "placeSky", "placeStrikeAt", "placeStrike"];
+const PLACE = [
+  "rockClock",
+  "placeSky",
+  "placeStrikeAt",
+  "placeStrike",
+  "rockOpen",
+];
 class RockGrain extends MaterialPluginBase {
   constructor(material: PBRMaterial) {
     super(material, "RockGrain", 191, {}, true, true);
@@ -49,6 +55,8 @@ class RockGrain extends MaterialPluginBase {
   }
   /** Seconds on the clock by which cuts cool. */
   now = 0;
+  /** Where it opens and how far, metres in the scene: nothing is drawn inside of that. */
+  open = { x: 0, z: 0, radius: 0 };
   override getUniforms(language = ShaderLanguage.GLSL) {
     return {
       ubo: PLACE.map((name) => ({ name, size: 4, type: "vec4" })),
@@ -61,6 +69,8 @@ class RockGrain extends MaterialPluginBase {
   override bindForSubMesh(buffer: UniformBuffer, scene: Scene) {
     const { share, rim, strikeAt, strike } = rockPlace(scene);
     buffer.updateFloat4("rockClock", this.now, 0, 0, 0);
+    const { x, z, radius } = this.open;
+    buffer.updateFloat4("rockOpen", x, z, radius, 0);
     buffer.updateFloat4("placeSky", ...rim, share);
     buffer.updateFloat4("placeStrikeAt", ...strikeAt, 0);
     buffer.updateFloat4("placeStrike", ...strike, 0);
@@ -129,6 +139,12 @@ class RockGrain extends MaterialPluginBase {
            return ${v4}(rockDot(who+7.5),rockDot(who+3.5),rockDot(who+13.5),sqrt(two)-sqrt(one));`,
         )}`,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
+        // The high part of a large rock opens round the ship, with an edge of fine dots.
+        if(${uniform}rockOpen.z>0.0){
+          ${set(f, "openAt", `distance(${input}vPositionW.xz,${uniform}rockOpen.xy)`)}
+          ${set(f, "openDot", `length(fract(${gpu ? "fragmentInputs.position" : "gl_FragCoord"}.xy/5.0)-0.5)*1.42`)}
+          if(openDot<clamp((${uniform}rockOpen.z-openAt)/7.0,0.0,1.001)){discard;}
+        }
         ${set(v3, "rockP", `${input}vStoneAt.xyz`)}
         ${set(f, "rockPx", `length(fwidth(rockP))`)}
         // From afar the grain is finer than a pixel and goes away.
@@ -242,6 +258,10 @@ export function rockMaterial(scene: Scene) {
     /** Cuts cool while this clock runs. */
     setClock(seconds: number) {
       grain.now = seconds;
+    },
+    /** For the high part of a large rock: open round this place in the scene. */
+    setOpen(x: number, z: number, radius: number) {
+      grain.open = { x, z, radius };
     },
   });
 }

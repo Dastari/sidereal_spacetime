@@ -8,6 +8,7 @@ import {
   smooth,
   softMin,
 } from "./noise";
+import { LARGE_M, landscapeOf } from "./large";
 import { netOf, type Field } from "./net";
 import { distanceMap, softMap, type PlanMap } from "./plan";
 
@@ -795,6 +796,16 @@ function geode({ rock, stone, ore, body, crack }: Plain): Making {
 }
 const MAKERS = { facets, strata, shards, geode };
 
+/** Only what lies above a height: the part of a large rock that goes away while a ship is in its cut. */
+export function rockLid(skin: RockSkin, above: number): RockSkin {
+  const { indices, positions } = skin,
+    kept: number[] = [];
+  for (let i = 0; i < indices.length; i += 3)
+    if ([0, 1, 2].some((k) => positions[3 * indices[i + k]! + 1]! > above))
+      kept.push(indices[i]!, indices[i + 1]!, indices[i + 2]!);
+  return { ...skin, indices: Uint32Array.from(kept) };
+}
+
 /** 1 where rock stands. The skin bulges over the cells; what bulges goes with the cell nearest to it. */
 function standing(
   solid: ArrayLike<number>,
@@ -870,7 +881,7 @@ export function buildRock(rock: RockVolume): RockSkin {
           ] as const;
         });
   /** The body: in the plane of the ships exactly the outline of the cells, above and below it a dome. */
-  const body: Field = (x, y, z) => {
+  const lump: Field = (x, y, z) => {
     const S = outline(x, z),
       h = Math.min(0.94, Math.abs(y + lean * x + leanZ * z) / up),
       over = Math.max(0, Math.abs(y + lean * x + leanZ * z) - 0.94 * up),
@@ -896,6 +907,11 @@ export function buildRock(rock: RockVolume): RockSkin {
     }
     return v;
   };
+  const land =
+      R >= LARGE_M && !quarry
+        ? landscapeOf(seed, R, up, outline, lump)
+        : undefined,
+    body: Field = land ? (x, y, z) => land.body(x, y, z, lump(x, y, z)) : lump;
   // A cut shows two ores in their colours, the first one and the one there is most of; the first is the
   // strong one. Any other is there as a dull glint.
   const much = rock.veins.map(({ mask }) => {
@@ -1046,6 +1062,7 @@ export function buildRock(rock: RockVolume): RockSkin {
     p.metal = stone.metal;
     p.rough = stone.rough;
     make.paint(x, y, z, deep, fresh, p);
+    if (land && !fresh) mixTo(p, stone.fresh, 0.7 * land.fresh(x, y, z));
     // The vein itself is drawn in the shader, with an edge sharper than the triangles.
     skin.set([p.metal, p.rough, 0, seam], 4 * i);
     if (veins.length) {
