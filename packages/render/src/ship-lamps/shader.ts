@@ -228,9 +228,9 @@ ${fn(
     ${gpu ? "var crowd: f32" : "float crowd"} = 0.0;
     for (${gpu ? "var k: i32" : "int k"} = 0; k < ${MOST_LAMPS}; k++) {
       if (k >= ${gpu ? "i32" : "int"}(${u}lampsCount.x)) { break; }
-      ${set(v3, "from", `at - ${u}lampsAt[k].xyz`)}
-      ${set(f, "off", "max(length(from), 0.05)")}
-      ${set(f, "beam", `smoothstep(${u}lampsWay[k].w, mix(1.0, ${u}lampsLight[k].w, 0.8), dot(from / off, ${u}lampsWay[k].xyz))`)}
+      ${set(v3, "gap", `at - ${u}lampsAt[k].xyz`)}
+      ${set(f, "off", "max(length(gap), 0.05)")}
+      ${set(f, "beam", `smoothstep(${u}lampsWay[k].w, mix(1.0, ${u}lampsLight[k].w, 0.8), dot(gap / off, ${u}lampsWay[k].xyz))`)}
       crowd = crowd + ${u}lampsLight[k].x * beam * beam * lampFall(off, ${u}lampsAt[k].w) * step(off, ${u}lampsAt[k].w);
     }
     whole = whole + ${v3}(crowd * 0.3 * fog);
