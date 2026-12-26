@@ -2,6 +2,16 @@ name: Crowd load
 on:
   workflow_dispatch:
     inputs:
+      players:
+        description: Player count
+        type: choice
+        options: [all, "50", "100", "200"]
+        default: all
+      scene:
+        description: Scene
+        type: choice
+        options: [all, atrium, space, mixed]
+        default: all
       shared:
         description: Enable station crew passes
         type: boolean
@@ -19,8 +29,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        players: [50, 100, 200]
-        scene: [atrium, space, mixed]
+        players: ${{ fromJSON(inputs.players == 'all' && '[50,100,200]' || format('[{0}]', inputs.players)) }}
+        scene: ${{ fromJSON(inputs.scene == 'all' && '["atrium","space","mixed"]' || format('["{0}"]', inputs.scene)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -29,6 +39,8 @@ jobs:
           lfs: false
       - uses: ./.github/actions/setup
       - run: python scripts/dev.py setup
-      - run: python scripts/crowd.py ${{ matrix.players }} ${{ matrix.scene }}
+      - run: python scripts/crowd.py "$PLAYERS" "$SCENE"
         env:
+          PLAYERS: ${{ matrix.players }}
+          SCENE: ${{ matrix.scene }}
           SHARED: ${{ inputs.shared }}
