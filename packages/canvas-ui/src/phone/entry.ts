@@ -1,3 +1,4 @@
+import { drawWaitingLine } from "../waiting-line";
 import type { EntryLayout } from "../entry-layout";
 import type { EntryActions, EntryState, CharacterEntry } from "../entry";
 import type { Rect } from "../layout";
@@ -56,12 +57,13 @@ export function accountPage(
     w = Math.min(a.w, 408),
     x = a.x + (a.w - w) / 2,
     b = a.y + a.h;
-  const queued = s.kind === "waiting",
-    title = queued ? "In line · " + s.place : "Sign in";
-  const note = queued
-    ? "Waiting to join the game"
-    : s.error || "Continue with your Dastari account.";
-  const reserved = queued ? 65 : s.development ? 130 : 66;
+  if (s.kind === "waiting") {
+    const h = Math.min(224, a.h - 44);
+    return drawWaitingLine(ui, rect(x, b - h, w, h), s);
+  }
+  const title = "Sign in",
+    note = s.error || "Continue with your Dastari account.";
+  const reserved = s.development ? 130 : 66;
   const top = Math.max(a.y + 54, b - reserved - 142),
     h = b - reserved - top;
   ui.canvas.setAttribute("aria-description", title + ". " + note);
@@ -74,28 +76,17 @@ export function accountPage(
     local(ui, "login-note", scrollState),
     (r) => {
       const text =
-        note +
-        (!queued && !s.error
-          ? " Register on the sign-in page if you’re new."
-          : "");
+        note + (!s.error ? " Register on the sign-in page if you’re new." : "");
       const n = ui.wrap(text, r.w, 16, "body").length * 23;
       ui.paragraph(
         text,
         { ...r, h: n },
         16,
-        !queued && s.error ? palette.red : palette.text,
+        s.error ? palette.red : palette.text,
       );
       return n;
     },
   );
-  if (queued)
-    return drawButton(
-      ui,
-      "cancel-wait",
-      "Cancel",
-      rect(x, b - 54, w, 54),
-      s.cancel,
-    );
   drawButton(
     ui,
     "sign-in",

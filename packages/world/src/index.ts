@@ -474,6 +474,7 @@ import * as developerDrafts from "./developer-drafts";
 import * as developerLive from "./developer-live";
 import {
   developerEconomy as readDeveloperEconomy,
+  operatorSetPlayerLimit as setPlayerLimit,
   priced,
   readEconomy,
   visibleEconomy as visibleEconomyRows,
@@ -1167,6 +1168,8 @@ const db = schema(
     authSession,
     gameReadAccess,
     playerLimit: playerLine.playerLimit,
+    playerLineState: playerLine.playerLineState,
+    slowSteps: playerLine.slowSteps,
     playerPlace: playerLine.playerPlace,
     waitingProof: playerLine.waitingProof,
     retiredIdentity,
@@ -1726,16 +1729,21 @@ export const bindGameSession = db.reducer(
   { connectionId: t.string() },
   auth.bindGameSession,
 );
-export const disconnect = db.clientDisconnected((ctx) => {
+function leaveGame(ctx: StepContext, logout: boolean) {
   componentCatalog.syncComponentSnapshots(ctx.db);
   inputControl.disconnectInputControl(ctx);
-  if (lastDisconnected(ctx)) {
+  if (lastDisconnected(ctx, logout)) {
     tractorBeam.releaseTractorBeamForOwner(ctx, ctx.sender);
     auth.clearOwner(ctx, ctx.sender, "disconnect");
     reactions.leaveOwner(ctx, ctx.sender);
     dialogues.leaveTalks(ctx, ctx.sender);
     scenes.leaveScenes(ctx, ctx.sender);
   }
+}
+export const disconnect = db.clientDisconnected((ctx) => leaveGame(ctx, false));
+export const signOutGame = db.reducer((ctx) => {
+  auth.requireGame(ctx);
+  leaveGame(ctx, true);
 });
 export const claimInputControl = db.reducer((ctx) => {
   auth.requireGame(ctx);
@@ -3045,6 +3053,12 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         : window,
     );
     if (sample && !asleep) {
+      playerLine.noteStepTime(
+        ctx,
+        sample.meanMs,
+        (previous?.count ?? 0) + 1,
+        sample.peakMs,
+      );
       if (ctx.db.simulationSample.id.find(0))
         ctx.db.simulationSample.id.update(sample);
       else ctx.db.simulationSample.insert(sample);
@@ -4907,10 +4921,17 @@ export const ownPlayerPlace = db.view(
   t.array(playerLine.ownPlayerPlaceProjection),
   playerLine.ownPlayerPlace,
 );
-export const cancelPlayerLine = db.reducer(playerLine.cancelPlayerLine);
+export const cancelPlayerLine = db.reducer((ctx) => {
+  // A place may have opened while the leave button was in flight.
+  const id = ctx.connectionId?.toHexString();
+  if (id && ctx.db.authSession.connectionId.find(id)?.game) {
+    auth.requireGame(ctx);
+    leaveGame(ctx, true);
+  } else playerLine.cancelPlayerLine(ctx);
+});
 export const operatorSetPlayerLimit = db.reducer(
   { operationId: t.string(), places: t.u32() },
-  playerLine.operatorSetPlayerLimit,
+  setPlayerLimit,
 );
 export const ownWorldAdmission = db.view(
   { name: "own_world_admission", public: true },

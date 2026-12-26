@@ -11,7 +11,18 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
-import { privateSettings } from "@sidereal/content/economy-private";
+import { movePlaces, noteStepTime } from "./player-line";
+import {
+  archiveJson,
+  priorOperation,
+  requireShipOperator,
+} from "./ship-operator";
+import {
+  privateSettings,
+  playerCapacity,
+  lateSeconds,
+  slowStepMs,
+} from "@sidereal/content/economy-private";
 import type world from "./index";
 import {
   ECONOMY_FIELD_IDS,
@@ -43,6 +54,7 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = Partial<
   Pick<
     ViewCtx<InferSchema<typeof world>>["db"],
+    | "playerLimit"
     | "economyState"
     | "economyFactor"
     | "contentDefinitionHead"
@@ -51,25 +63,37 @@ type Db = Partial<
 >;
 
 /** The state that this copy of the program works with; "" is the one of the files. */
-let loaded = "";
+let loaded: string | undefined;
 const keyOf = (db: Db) => db.economyState?.id.find(0)?.key ?? "";
 export function readEconomy(db: Db) {
   readMachineNumbers(db);
   const key = keyOf(db);
   if (key === loaded) return;
+  const factors: EconomyFactors = key
+    ? Object.fromEntries(
+        [...db.economyFactor!.iter()].map(({ definitionId, ...row }) => [
+          definitionId,
+          Object.fromEntries(
+            ECONOMY_FIELD_IDS.flatMap((field) =>
+              row[field] === 1 ? [] : [[field, row[field]]],
+            ),
+          ) as GoodsFactors,
+        ]),
+      )
+    : // A fresh module already has its starting factors. Only reset them when
+      // returning from an explicit revision to the original settings.
+      loaded === undefined
+      ? economyFactors()
+      : PUBLISHED_ECONOMY;
+  // The first edit carries the pre-upgrade operator value into the common journal.
+  const legacy = db.playerLimit?.id.find("players");
   setEconomyFactors(
-    key
-      ? Object.fromEntries(
-          [...db.economyFactor!.iter()].map(({ definitionId, ...row }) => [
-            definitionId,
-            Object.fromEntries(
-              ECONOMY_FIELD_IDS.flatMap((field) =>
-                row[field] === 1 ? [] : [[field, row[field]]],
-              ),
-            ) as GoodsFactors,
-          ]),
-        )
-      : PUBLISHED_ECONOMY,
+    legacy
+      ? {
+          ...factors,
+          [playerCapacity.id]: { price: playerCapacity.factor(legacy.places) },
+        }
+      : factors,
   );
   // Register generated recipes before a cold module projects its first override.
   if (key) economyGoods();
@@ -94,6 +118,7 @@ export const visibleEconomy = () =>
   );
 
 function write(ctx: Context, next: EconomyFactors, key: string) {
+  const before = economyFactors();
   const { economyFactor, economyState } = ctx.db;
   const old = new Map(
     [...economyFactor.iter()].map((r) => [r.definitionId, r]),
@@ -118,7 +143,46 @@ function write(ctx: Context, next: EconomyFactors, key: string) {
   };
   if (economyState.id.find(0)) economyState.id.update(state);
   else economyState.insert(state);
+  ctx.db.playerLimit.id.delete("players");
   readEconomy(ctx.db);
+  if ([lateSeconds, slowStepMs].some((s) => s.read(before) !== s.read(next)))
+    noteStepTime(ctx, 0, 0);
+  if (playerCapacity.read(before) !== playerCapacity.read(next))
+    movePlaces(ctx);
+}
+
+/** The operator and the developer editor change the same private setting. */
+export function operatorSetPlayerLimit(
+  ctx: Context,
+  { operationId, places }: { operationId: string; places: number },
+) {
+  requireShipOperator(ctx);
+  if (places > playerCapacity.max)
+    throw new SenderError("Use a number of places between 0 and 10,000");
+  const kind = "player-limit",
+    request = JSON.stringify({ places });
+  if (priorOperation(ctx.db, ctx.sender, operationId, kind, request)) return;
+  const before = playerCapacity.read(economyFactors());
+  if (before !== places)
+    write(
+      ctx,
+      applyEconomyEdits(economyFactors(), [
+        {
+          of: { good: playerCapacity.id },
+          field: "price",
+          to: playerCapacity.factor(places),
+        },
+      ]),
+      "player-limit:" + operationId,
+    );
+  ctx.db.shipOperatorOperation.insert({
+    operationId,
+    principal: ctx.sender,
+    kind,
+    request,
+    summaryJson: archiveJson({ before, places }),
+    createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+  });
 }
 interface Notes {
   readonly trial: boolean;

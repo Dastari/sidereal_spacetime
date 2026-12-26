@@ -40,6 +40,7 @@ import { plasmaTurret } from "./gun-kit/pieces";
 import {
   plasmaLightMaterial,
   roleSlotMaterial,
+  solarCellMaterial,
   slotOfMaterialName,
 } from "./prefab-ship/materials";
 import {
@@ -478,12 +479,13 @@ function buildView(
           m.material =
             plasmaTurret(c.definition.id) && p.material?.startsWith("emit_")
               ? plasmaLightMaterial(scene, p.material.startsWith("emit_c"))
-              : roleSlotMaterial(
+              : (solarCellMaterial(scene, c.definition.id, p.material) ??
+                roleSlotMaterial(
                   scene,
                   doc.theme,
                   systemsMaterialSlot(p.material),
                   "equipment",
-                );
+                ));
           m.metadata = { componentId: c.id };
           m.setEnabled(!belowOnly || c.belowDeck);
           parts.push(m);

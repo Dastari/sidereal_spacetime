@@ -624,7 +624,7 @@ export function connect(
   const url = new URL(window.location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   const requireProof = !!auth && !isDevelopmentToken(auth.token);
-  let waitingPlace = 0;
+  let waitingPlace = false;
   let domainHandle: DomainRevisionHandle | undefined;
   let sharedBinding: ReturnType<typeof bindSharedWorld> | undefined;
   const worldWatch = createWorldWatch({
@@ -684,8 +684,7 @@ export function connect(
         !localStorage.getItem("sidereal.lab.token")
       )
         localStorage.setItem("sidereal.lab.token", token);
-      // Keep the line separate from every world subscription. Older servers
-      // reject this single query and still understand the normal game queries.
+      // Wait for the private admission query before opening any world subscription.
       const line = conn.db.ownPlayerPlace;
       let applied = false,
         started = false,
@@ -696,7 +695,7 @@ export function connect(
         stop();
         resources.remove("line");
         if (waitingPlace) onStatus("connecting");
-        waitingPlace = 0;
+        waitingPlace = false;
         if (!sharedBinding) {
           sharedBinding = bindSharedWorld({
             connection: conn,
@@ -711,13 +710,15 @@ export function connect(
       };
       const changed = () => {
         if (!applied || started || cancelling || !conn.isActive) return;
-        const place = line.id.find("own")?.place;
-        if (!place) return proceed();
-        if (waitingPlace === place) return;
-        waitingPlace = place;
+        const row = line.id.find("own");
+        if (!row) return proceed();
+        const { place, total, paused } = row;
+        waitingPlace = true;
         onStatus("waiting", undefined, {
           line: {
             place,
+            total,
+            paused,
             cancel: async () => {
               if (started || cancelling) return;
               cancelling = true;
@@ -742,7 +743,9 @@ export function connect(
           applied = true;
           changed();
         })
-        .onError(proceed)
+        .onError(() =>
+          onStatus("offline", "Could not check your place in line."),
+        )
         .subscribe(tables.ownPlayerPlace);
       resources.retain("line", subscription);
     },

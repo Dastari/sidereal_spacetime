@@ -422,7 +422,9 @@ interface Placement {
 export function takesCover(piece: string) {
   return (
     /^(drive|module|reactor)\./.test(piece) &&
-    (piece.startsWith("drive.") || !/\.t[2-5]\./.test(piece))
+    (piece.startsWith("drive.") ||
+      piece.startsWith("module.armor-plate.") ||
+      !/\.t[2-5]\./.test(piece))
   );
 }
 
