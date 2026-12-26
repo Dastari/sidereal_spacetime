@@ -511,7 +511,7 @@ def technology_weapons():
                 raise FileNotFoundError(icon)
             level = Path(path).stem[-1]
             yield dict(id=path[:-4], name=f"{title}, technology {level}", group="Equipment",
-                       category="Firearms", path="/assets/" + path, icon="/assets/" + icon,
+                       category="Field equipment" if file.stem in ("baton","mining-drill") else "Firearms", path="/assets/" + path, icon="/assets/" + icon,
                        triangles=piece["triangles"], materials=[])
 
 

@@ -76091,6 +76091,46 @@
     }
   },
   {
+    "id": "crew/first-guns-r001/items/tech/baton.t2",
+    "name": "Baton, technology 2",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/baton.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/baton.t2.webp",
+    "triangles": 688,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/baton.t3",
+    "name": "Baton, technology 3",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/baton.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/baton.t3.webp",
+    "triangles": 780,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/baton.t4",
+    "name": "Baton, technology 4",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/baton.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/baton.t4.webp",
+    "triangles": 772,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/baton.t5",
+    "name": "Baton, technology 5",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/baton.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/baton.t5.webp",
+    "triangles": 814,
+    "materials": []
+  },
+  {
     "id": "crew/first-guns-r001/items/tech/beam_rifle.t2",
     "name": "Laser rifle, technology 2",
     "group": "Equipment",
@@ -76168,6 +76208,46 @@
     "path": "/assets/crew/first-guns-r001/items/tech/heavy_gun.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/heavy-gun.t5.webp",
     "triangles": 1922,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/mining_drill.t2",
+    "name": "Mining drill, technology 2",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/mining_drill.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/mining-drill.t2.webp",
+    "triangles": 1870,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/mining_drill.t3",
+    "name": "Mining drill, technology 3",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/mining_drill.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/mining-drill.t3.webp",
+    "triangles": 1894,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/mining_drill.t4",
+    "name": "Mining drill, technology 4",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/mining_drill.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/mining-drill.t4.webp",
+    "triangles": 1970,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/mining_drill.t5",
+    "name": "Mining drill, technology 5",
+    "group": "Equipment",
+    "category": "Field equipment",
+    "path": "/assets/crew/first-guns-r001/items/tech/mining_drill.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/mining-drill.t5.webp",
+    "triangles": 2070,
     "materials": []
   },
   {
