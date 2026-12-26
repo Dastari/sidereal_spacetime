@@ -24,6 +24,7 @@ import {
 import { stationPeople } from "@sidereal/content/station-posts";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
+import { overheadBlockers } from "./gantry";
 import {
   furnishOf,
   stationFixtureSize,
@@ -37,12 +38,7 @@ const FACE = 0.165,
   BODY = 0.35,
   STEP = 0.125;
 /** Goes away with its wall although it stands on the floor. */
-const PANELS = new Set([
-  "slats.2",
-  "chart.orbit",
-  "screen.wall.4",
-  "plant.hang",
-]);
+const PANELS = new Set(["slats.2", "plant.hang"]);
 /** Stands under or round a machine of the plan. */
 const ROUND_MACHINES = /^(plinth\.|frame\.battery)/;
 /** May stand at any angle and off the grid. */
@@ -328,8 +324,10 @@ export function dressRoom(room: StationRoom, rows: StationFurnishRow[]) {
       if (
         b &&
         [1 - k, 3 - k, 4].every((i) => Math.abs(a[i]! - b[i]!) < 0.35) &&
+        b[k]! - 0.5 < a[k + 2]! &&
         a[k]! < b[k + 2]! + 0.5
       ) {
+        b[k] = Math.min(a[k]!, b[k]!);
         b[k + 2] = Math.max(a[k + 2]!, b[k + 2]!);
         b[1 - k] = Math.min(a[1 - k]!, b[1 - k]!);
         b[3 - k] = Math.max(a[3 - k]!, b[3 - k]!);
@@ -461,8 +459,27 @@ function boxesOfPlan(plan: StationPlan, room: StationRoom): Box[] {
       hole.wing === room.wing
     )
       out.push(box(hole.rect, 1, [0, 0], 0));
+  // Legs of gantries and pillars of cranes, and stairs with nothing below them.
+  for (const { room: id, boxes } of overheadBlockers(plan))
+    if (id === room.id)
+      for (const { rect, heightM } of boxes)
+        out.push(box(rect, heightM, [0, 0], 0));
+  for (const { room: id, stairs, heightM } of plan.gantries ?? [])
+    if (id === room.id)
+      for (const { rect } of stairs) out.push(box(rect, heightM, [0, 0], 0));
   return out;
 }
+/** Where furniture stands on the floor of a room, as upright boxes. */
+export const standingInRoom = (
+  plan: StationPlan,
+  room: string,
+): StationRect[] =>
+  roomRows(plan, room)
+    .flatMap(boxesOf)
+    .map((b) => {
+      const [x, y] = reach(b);
+      return [b.x - x, b.y - y, b.x + x, b.y + y];
+    });
 const TREE_TOP_M = 9;
 
 /** Everything that keeps people from using a room as it is furnished. */
@@ -470,6 +487,8 @@ export function furnitureFaults(
   plan: StationPlan,
   room: StationRoom,
   rows: readonly StationFurnishRow[] = roomRows(plan, room.id),
+  /** What else stands on the floor, from corner to corner in metres of the wing: machines. */
+  standing: readonly StationRect[] = [],
 ): FurnitureFault[] {
   if (room.kind === "void") return [];
   const faults = new Map<string, string>(),
@@ -478,7 +497,7 @@ export function furnitureFaults(
     },
     [x0, y0, x1, y1] = room.rect,
     fixed = boxesOfPlan(plan, room),
-    mine: Box[] = [],
+    mine: Box[] = standing.map((rect) => box(rect, 2, [0, 0], 0)),
     count = new Map<string, number>();
   for (const row of rows) {
     const [piece] = row,

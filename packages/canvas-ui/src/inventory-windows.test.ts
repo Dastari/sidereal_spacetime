@@ -1,4 +1,4 @@
-import { drawTransferSlot, SLOT_ACCEPT, SLOT_REJECT } from "./slot-grid";
+import { drawTransferSlot, slotTone } from "./slot-grid";
 import { paintChannels } from "./gear-paint";
 import {
   schemeColours,
@@ -712,7 +712,7 @@ test("held item outlines its full landing footprint and rotation changes fit wit
     slot.w * 4 - 4,
     slot.h * 2 - 4,
   ]);
-  expect(strokes.at(-1)?.color).toBe(SLOT_REJECT);
+  expect(strokes.at(-1)?.color).toBe(slotTone.reject);
   hit("slot-bag-5-1").action?.();
   expect(actions.moveItem).not.toHaveBeenCalled();
   expect(JSON.stringify(state)).toBe(before);
@@ -798,14 +798,14 @@ test("a compatible slot lights up in yellow before hover and equips through auth
   hit("item-inventory-gun").action?.();
   draw();
   // The hand, five available actions and two quick bindings accept the carried carbine.
-  expect(colors.filter((c) => c === SLOT_ACCEPT)).toHaveLength(8);
-  expect(colors).toContain(SLOT_REJECT);
+  expect(colors.filter((c) => c === slotTone.accept)).toHaveLength(8);
+  expect(colors).toContain(slotTone.reject);
   colors.length = 0;
   pointer.mockReturnValue({ x: hand.x + 10, y: hand.y + 10 });
   draw();
   // The hand, five available actions and two quick bindings accept the carried carbine.
-  expect(colors.filter((c) => c === SLOT_ACCEPT)).toHaveLength(8);
-  expect(colors).toContain(SLOT_REJECT);
+  expect(colors.filter((c) => c === slotTone.accept)).toHaveLength(8);
+  expect(colors).toContain(slotTone.reject);
   expect(square).not.toHaveBeenCalledWith(hand.x, hand.y, hand.w, hand.h);
   expect(
     ui.pointerAction({
@@ -1084,6 +1084,23 @@ test("storage cannot seed, bind or activate quick supplies, even after transfer"
   draw();
   expect(ui.hits.some((h) => h.id === "use-supply")).toBe(false);
   expect(actions.openSupply).not.toHaveBeenCalled();
+});
+test("an action slot takes only what is worn or used", () => {
+  const { board, draw, hit, actions, state } = fixture();
+  const gun = state.items.find((i) => i.id === "gun")!;
+  const press = () => {
+    board.open("inventory");
+    draw();
+    hit("item-inventory-gun").action?.();
+    draw();
+    hit("tool-2").action?.();
+  };
+  press();
+  expect(actions.assignHotbar).toHaveBeenCalledWith(2, "gun");
+  actions.assignHotbar.mockClear();
+  gun.definitionId = "alloy-sheet";
+  press();
+  expect(actions.assignHotbar).not.toHaveBeenCalled();
 });
 test("hotbar quick slots bind locally without mutating inventory", () => {
   const { board, draw, hit, actions, state } = fixture();

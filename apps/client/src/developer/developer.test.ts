@@ -8,6 +8,7 @@ import { EVERYTHING, inspectorPages, rowName } from "./pages";
 import { pickPressed, pickSeen } from "./pick";
 import {
   developerScene,
+  keptDeck,
   stationDecks,
   stationMiddle,
   vesselInputOf,
@@ -227,6 +228,16 @@ test("a station shows the people of the deck that is open", () => {
     }).crewmates!.map((p) => p.id);
   expect(names()).toEqual(["dock"]);
   expect(names(other)).toEqual(["other"]);
+});
+test("the open deck stays when the station has changed, as long as it is there", () => {
+  const here = { kind: "station", id: "keystone" } as const,
+    { decks, dock } = stationDecks(station)!,
+    other = decks.find((d) => d !== dock)!;
+  expect(keptDeck(here, here, other, station)).toBe(other);
+  expect(keptDeck(here, here, 99, station)).toBeUndefined();
+  expect(
+    keptDeck({ ...here, id: "elsewhere" }, here, other, station),
+  ).toBeUndefined();
 });
 test("a station is looked at in its middle, whichever way it is turned", () => {
   const { x, y, radius } = stationMiddle(station),

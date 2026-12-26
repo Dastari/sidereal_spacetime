@@ -46,6 +46,7 @@ import {
 import { mountTileSpec } from "@sidereal/content/ship-mount-tiles";
 import { G } from "@sidereal/content/construction-grammar";
 import { prefabComponentCatalogFor } from "./prefab-catalog";
+import { shipOuterAreaM2 } from "./ship-outer-area";
 import { prefabToShipMetres } from "./prefab-construction";
 import {
   SHIP_SYSTEMS_MODES,
@@ -291,6 +292,7 @@ export function prefabShipSystemsInput(
     lengthM: stats.lengthM,
     beamM: stats.beamM,
     heightM,
+    outerAreaM2: shipOuterAreaM2(doc),
     decks: doc.decks.length,
     passiveHeatRejectionKw: PASSIVE_REJECTION_KW[sizeClass],
     hardpoints,

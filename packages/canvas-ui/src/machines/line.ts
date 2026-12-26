@@ -19,6 +19,8 @@ export interface LineStore extends Stop {
     readonly count: number;
   }[];
   readonly capacity: number;
+  /** The reader may not open it: how much lies in it is not known. */
+  readonly uncounted?: boolean;
   /** Takes nothing more, whatever room it has. */
   readonly closed?: boolean;
 }

@@ -7,6 +7,7 @@ import { Buffer, VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import type { Scene } from "@babylonjs/core/scene";
 import { setMeshRole } from "../../mesh-roles";
+import { canAppear } from "../../appear-fade";
 import { alwaysOpens } from "../../see-player";
 import { applySurfaceFinish } from "../../molded-plastic";
 import { ROCK_PLACE_LOOK, rockPlace } from "../../environment/rock-place";
@@ -321,7 +322,6 @@ export function rockMaterial(scene: Scene) {
   material.directIntensity = 1.4;
   material.environmentIntensity = 0.55;
   material.maxSimultaneousLights = 6;
-  rockPlace(scene).heavy = true;
   const grain = new RockGrain(material);
   return Object.assign(material, {
     /** Cuts cool while this clock runs. */
@@ -382,7 +382,7 @@ export function rockMesh(
   mesh.material = material;
   mesh.isPickable = false;
   // A rock over somebody opens round them.
-  alwaysOpens(mesh);
+  alwaysOpens(canAppear(mesh));
   return mesh;
 }
 

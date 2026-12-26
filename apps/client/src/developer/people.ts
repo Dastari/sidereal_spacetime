@@ -1,8 +1,9 @@
 /**
  * The People room of developer mode (#876, #877): everybody of a station on its real floor plan.
  * A draft changes posts and who stands behind the counters: name from the sourced lists, look,
- * manner and place. Publishing writes the next revision of the station plan and touches no station;
- * bringing it to one is a change of the world of its own, like the stock and the opening of shops.
+ * manner and place; and the patrols of drones: how many, which, where and how they go round. Publishing writes the next revision of the station plan and touches no station;
+ * bringing it to one is a change of the world of its own, like the stock and the opening of shops, and
+ * the patrol ships.
  */
 import { createCrewFigure } from "@sidereal/canvas-ui/crew-figure";
 import {
@@ -47,6 +48,7 @@ import type {
 } from "@sidereal/content/station-posts";
 import type { VisitorStop } from "@sidereal/content/station-rounds";
 import type { NpcLook } from "@sidereal/content/station-shop-keepers";
+import type { WatchBeat } from "@sidereal/content/station-watch";
 import { SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
 import { PUMP_ID, stationPump } from "@sidereal/content/service-depots";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
@@ -76,6 +78,7 @@ import {
   type PeopleCommand,
   type StationPeopleDocument,
 } from "@sidereal/sim/people-draft";
+import { DRONES, DRONE_TYPES, type DroneType } from "@sidereal/sim/drones";
 import { stationPostPlace } from "@sidereal/sim/station-posts";
 import {
   searchRoundWays,
@@ -91,10 +94,17 @@ import {
   furnishOf,
   hostedStation,
   stationStructure,
+  stationToWing,
   wingToStation,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
 import { roundMinutes } from "@sidereal/sim/station-visitors";
+import {
+  BEAT_LIMITS,
+  beatBlocked,
+  beatName,
+  firstRound,
+} from "@sidereal/sim/watch-beats";
 import { bringStation, stationsBehind } from "./bring-station";
 import {
   browserFiles,
@@ -206,6 +216,18 @@ const readPostNode = (node: string | undefined) =>
 const readShopNode = (node: string | undefined) =>
   node?.startsWith("shop:") ? node.slice(5) : undefined;
 
+const beatNode = (id: string) => `beat:${id}`;
+const readBeatNode = (node: string | undefined) =>
+  node?.startsWith("beat:") ? node.slice(5) : undefined;
+const PATROL_NODE = "patrol-ships";
+const PATROL_LABELS: Labels = {
+  coming: "On the way to help",
+  warning: "Warns a pirate",
+  attack: "Fights a pirate",
+  home: "Flies home",
+  beaten: "Beaten",
+};
+
 const toFigureArgs = (look: NpcLook) => {
   const items = Object.entries(look.equippedComponents).map(
     ([slot, definitionId]) => ({
@@ -306,7 +328,7 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
     preview: Doc | undefined,
     placing = false,
     /** The next click on the floor is a place of the round of the selected person. */
-    pointing: "stop" | "move-stop" | "door" | undefined,
+    pointing: "stop" | "move-stop" | "door" | "patrol" | undefined,
     /** Which stop of the round the form is about. */
     stopAt = 0,
     publishing = false,
@@ -642,7 +664,14 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
   };
 
   const select = (node: string | undefined) => {
-    if (node && !readPostNode(node) && !readShopNode(node)) return;
+    if (
+      node &&
+      node !== PATROL_NODE &&
+      !readPostNode(node) &&
+      !readShopNode(node) &&
+      !readBeatNode(node)
+    )
+      return;
     if (node !== selected) {
       pointing = undefined;
       stopAt = 0;
@@ -656,6 +685,8 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
         const post = d.posts.find((p) => p.id === pid);
         const placed = post && stationPostPlace(st, post);
         if (placed) deck = placed.deck;
+      } else if (readBeatNode(node)) {
+        deck = beatOf(d, node)?.deck ?? deck;
       } else {
         const sid = readShopNode(node);
         const shop = STATION_SHOPS.find((s) => s.id === sid);
@@ -670,6 +701,16 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
     const d = doc(),
       st = d && stationOf(d.planId);
     if (!d || !st) return view.fit();
+    const beat = beatOf(d, node);
+    if (beat) {
+      const corners = cornersOf(st, beat),
+        middle = (of: (p: Place) => number) =>
+          (Math.min(...corners.map(of)) + Math.max(...corners.map(of))) / 2;
+      deck = beat.deck;
+      if (corners.length)
+        view.focus({ x: middle((p) => p.x), y: middle((p) => p.y) }, 14);
+      return;
+    }
     const pid = readPostNode(node);
     if (pid) {
       const post = d.posts.find((p) => p.id === pid);
@@ -712,6 +753,286 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
     if (edit((m) => void m.posts.push(next))) select(postNode(id));
     else placing = true;
     ui.invalidate();
+  };
+
+  // ---------------------------------------------------- patrols of drones
+  const beatOf = (d: Doc, node: string | undefined) => {
+    const id = readBeatNode(node);
+    return id === undefined ? undefined : d.beats.find((b) => b.id === id);
+  };
+  const cornersOf = (st: CompiledStation, beat: WatchBeat): Place[] => {
+    const wing = st.plan.wings.find(({ id }) => id === beat.wing);
+    return wing
+      ? beat.round.map((at) => {
+          const [x, y] = wingToStation(wing, at);
+          return { x, y };
+        })
+      : [];
+  };
+  const beatLabel = (d: Doc, beat: WatchBeat) => {
+    const st = stationOf(d.planId);
+    return st ? nameText(beatName(st.plan, beat)) : beat.id;
+  };
+  const changeBeat = (id: string, part: Partial<WatchBeat>) =>
+    edit((m) => {
+      m.beats = m.beats.map((b) => (b.id === id ? { ...b, ...part } : b));
+    });
+  /** The room under a click, and the place on the grid of its wing. */
+  const inWing = (st: CompiledStation, at: Place) => {
+    const room = st.roomAt(deck, at.x, at.y),
+      wing = room && st.plan.wings.find(({ id }) => id === room.wing);
+    if (!room || !wing) return undefined;
+    const [x, y] = stationToWing(wing, [at.x, at.y]);
+    return {
+      ...{ room, wing },
+      spot: [Number(x.toFixed(1)), Number(y.toFixed(1))] as StationPoint,
+    };
+  };
+  const putPatrol = (at: Place) => {
+    const d = draft()?.document,
+      st = d && stationOf(d.planId),
+      here = st && inWing(st, at);
+    if (!d || !st) return;
+    const beat = here && {
+        id: `patrol-${crypto.randomUUID().slice(0, 8)}`,
+        ...{ wing: here.wing.id, deck, rooms: [here.room.id] },
+        ...{ drones: ["trooper"], level: 5 },
+      },
+      round = beat && firstRound(st, beat, here.spot);
+    if (!round)
+      return say(
+        "That is not possible",
+        Error("A drone has no room to fly there"),
+      );
+    if (edit((m) => void m.beats.push({ ...beat, round }))) {
+      pointing = undefined;
+      select(beatNode(beat.id));
+    }
+  };
+  /** A new corner goes behind the one the form is about. Its room belongs to the patrol from then on. */
+  const putCorner = (beat: WatchBeat, at: Place) => {
+    const d = draft()?.document,
+      st = d && stationOf(d.planId),
+      here = st && inWing(st, at);
+    if (!here || here.wing.id !== beat.wing)
+      return say(
+        "That is not possible",
+        Error("The round stays in one wing of the station"),
+      );
+    const moves = pointing === "move-stop",
+      { id: room } = here.room,
+      round = [...beat.round];
+    round.splice(moves ? stopAt : stopAt + 1, moves ? 1 : 0, here.spot);
+    if (
+      !changeBeat(beat.id, {
+        round,
+        rooms: beat.rooms.includes(room) ? beat.rooms : [...beat.rooms, room],
+      })
+    )
+      return;
+    if (moves) pointing = undefined;
+    else stopAt++;
+    if (round.length >= BEAT_LIMITS.corners[1]) pointing = undefined;
+  };
+  const beatForm = (d: Doc, beat: WatchBeat) => {
+    const st = stationOf(d.planId),
+      disabled = !draft(),
+      { round, rooms, drones } = beat,
+      at = Math.min(stopAt, round.length - 1),
+      name = beatLabel(d, beat),
+      roomName = (id: string) =>
+        nameText(st?.plan.rooms.find((r) => r.id === id)?.name ?? id),
+      change = (part: Partial<WatchBeat>) => void changeBeat(beat.id, part),
+      metres = round.reduce((sum, [x, y], i) => {
+        const [nx, ny] = round[(i + 1) % round.length]!;
+        return sum + Math.hypot(nx - x, ny - y);
+      }, 0),
+      others = (st?.plan.rooms ?? []).filter(
+        (r) =>
+          r.wing === beat.wing &&
+          r.deck === beat.deck &&
+          r.kind !== "void" &&
+          !rooms.includes(r.id),
+      ),
+      blocked = st && beatBlocked(st, beat),
+      tool = (
+        what: "stop" | "move-stop",
+        label: string,
+        icon: Parameters<typeof iconPainter>[0],
+      ): ToolbarItem => ({
+        kind: "toggle",
+        ...{ id: `corner-${what}`, label, icon: iconPainter(icon) },
+        active: pointing === what,
+        change: () => {
+          pointing = pointing === what ? undefined : what;
+          placing = false;
+          if (pointing) focus(beatNode(beat.id));
+          ui.invalidate();
+        },
+      });
+    return {
+      title: name,
+      detail: `${drones.length} drone${drones.length === 1 ? "" : "s"}${draft() ? " · Draft" : ""}`,
+      icon: "shield" as const,
+      close: () => select(undefined),
+      tools: [
+        {
+          id: "focus",
+          label: "Show",
+          text: true,
+          icon: iconPainter("target-lock"),
+          action: () => focus(beatNode(beat.id)),
+        },
+        ...(disabled
+          ? []
+          : [
+              ...(round.length < BEAT_LIMITS.corners[1]
+                ? [tool("stop", `Add a corner behind ${at + 1}`, "route")]
+                : []),
+              tool("move-stop", `Put corner ${at + 1} somewhere else`, "move"),
+              ...(round.length > BEAT_LIMITS.corners[0]
+                ? [
+                    {
+                      id: "remove-corner",
+                      label: `Leave out corner ${at + 1}`,
+                      icon: iconPainter("remove"),
+                      action: () => {
+                        if (
+                          changeBeat(beat.id, {
+                            round: round.filter((_, i) => i !== at),
+                          })
+                        )
+                          stopAt = Math.max(0, at - 1);
+                      },
+                    },
+                  ]
+                : []),
+              {
+                id: "remove",
+                label: "Remove",
+                danger: true,
+                icon: iconPainter("trash"),
+                action: removeSelected,
+              },
+            ]),
+      ],
+      groups: [
+        {
+          id: "drones",
+          title: "Drones",
+          fields: [
+            {
+              id: "count",
+              label: "How many",
+              kind: "number",
+              ...{ min: 1, max: BEAT_LIMITS.drones[1], step: 1 },
+              disabled,
+              value: drones.length,
+              onChange: (n: number) =>
+                change({
+                  drones: Array.from(
+                    { length: Math.round(n) },
+                    (_, i) => drones[i] ?? drones.at(-1)!,
+                  ),
+                }),
+            },
+            ...drones.map((type, n) => ({
+              id: `type-${n}`,
+              label: `Drone ${n + 1}`,
+              kind: "choice" as const,
+              disabled,
+              value: type,
+              options: DRONE_TYPES.map((t) => ({
+                value: t,
+                label: DRONES[t].name,
+              })),
+              onChange: (t: string) =>
+                change({ drones: drones.map((old, i) => (i === n ? t : old)) }),
+            })),
+            {
+              id: "level",
+              label: "Level",
+              kind: "number",
+              min: BEAT_LIMITS.level[0],
+              max: BEAT_LIMITS.level[1],
+              step: 1,
+              disabled,
+              value: beat.level,
+              onChange: (level: number) => change({ level: Math.round(level) }),
+            },
+          ],
+        },
+        {
+          id: "round",
+          title: "Round",
+          fields: [
+            {
+              id: "round-long",
+              label: "Once round",
+              kind: "fact",
+              value: `${Math.round(metres)} m, ${round.length} corners`,
+            },
+            {
+              id: "corner",
+              label: "Corner",
+              kind: "choice",
+              value: String(at),
+              options: round.map((_, i) => ({
+                value: String(i),
+                label: `${i + 1}`,
+              })),
+              onChange: (v: string) => {
+                stopAt = Number(v);
+                ui.invalidate();
+              },
+            },
+            {
+              id: "way",
+              label: "The way",
+              kind: "fact",
+              value: blocked
+                ? blocked[0]!.toUpperCase() + blocked.slice(1)
+                : "Free",
+            },
+          ],
+        },
+        {
+          id: "rooms",
+          title: "Looks after",
+          fields: [
+            ...rooms.map((id) => ({
+              id: `room-${id}`,
+              label: roomName(id),
+              kind: "toggle" as const,
+              disabled: disabled || rooms.length === 1,
+              value: true,
+              onChange: () => change({ rooms: rooms.filter((r) => r !== id) }),
+            })),
+            ...(!disabled &&
+            others.length &&
+            rooms.length < BEAT_LIMITS.rooms[1]
+              ? [
+                  {
+                    id: "more",
+                    label: "One more room",
+                    kind: "choice" as const,
+                    value: "",
+                    options: [
+                      { value: "", label: "Which room?" },
+                      ...others.map((r) => ({
+                        value: r.id,
+                        label: nameText(r.name),
+                      })),
+                    ],
+                    onChange: (id: string) =>
+                      id && change({ rooms: [...rooms, id] }),
+                  },
+                ]
+              : []),
+          ],
+        },
+      ] satisfies PropertyGroup[],
+    };
   };
 
   // -------------------------------------------------------------- the round
@@ -783,8 +1104,11 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
   const putStop = (at: Place) => {
     const d = draft()?.document,
       post = d?.posts.find(({ id }) => id === readPostNode(selected)),
+      beat = d && beatOf(d, selected),
       what = pointing;
-    if (!d || !post || !what) return;
+    if (what === "patrol") putPatrol(at);
+    else if (beat && what) putCorner(beat, at);
+    if (!d || !post || !what || what === "patrol") return ui.invalidate();
     let own = post.round?.stops ?? [firstStop(post)];
     if (what === "door") {
       if (post.round && setRound(post, own, [at.x, at.y])) pointing = undefined;
@@ -1094,10 +1418,17 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
   };
 
   const removeSelected = () => {
-    const pid = readPostNode(selected);
-    if (!pid) return;
+    const pid = readPostNode(selected),
+      bid = readBeatNode(selected);
+    if (!pid && !bid) return;
     const before = selected;
     selected = undefined;
+    pointing = undefined;
+    if (bid) {
+      if (!edit((m) => void (m.beats = m.beats.filter((b) => b.id !== bid))))
+        selected = before;
+      return;
+    }
     if (
       !edit((m) => {
         const idx = m.posts.findIndex((p) => p.id === pid);
@@ -1556,11 +1887,101 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
     };
   };
 
+  /** The stations of this plan in the world, and the one that is looked at. */
+  const inWorld = () => {
+    const d = doc(),
+      here = shops?.stations.filter((s) => s.planId === d?.planId) ?? [];
+    return { here, station: here.find((s) => s.id === shopsAt) ?? here[0] };
+  };
+  const stationField = (): PropertyGroup["fields"][number] => {
+    const { here, station } = inWorld();
+    return here.length > 1
+      ? {
+          id: "station",
+          label: "Station",
+          kind: "choice",
+          value: station!.id,
+          options: here.map((s) => ({ value: s.id, label: nameText(s.name) })),
+          onChange: (id: string) => {
+            shopsAt = id;
+            ui.invalidate();
+          },
+        }
+      : {
+          id: "station",
+          label: "Station",
+          kind: "fact",
+          value: nameText(station?.name ?? "None in the world"),
+        };
+  };
+  /** The ships that come when pirates threaten somebody near the station. */
+  const patrolForm = () => {
+    const { station } = inWorld(),
+      { live } = host;
+    if (!station) return undefined;
+    const { on, ships, most, flying } = station.patrol,
+      ask = (part: { on?: boolean; ships?: number }, title: string) =>
+        live?.(
+          { do: "patrol", id: station.id, on, ships, ...part },
+          title,
+          "Change it",
+        );
+    return {
+      title: "PATROL SHIPS",
+      detail: "Against pirates nearby",
+      icon: "ship" as const,
+      close: () => select(undefined),
+      tools: [],
+      groups: [
+        {
+          id: "now",
+          title: "In the world now",
+          fields: [
+            stationField(),
+            {
+              id: "patrol",
+              label: "Sends them",
+              kind: "toggle",
+              disabled: !live,
+              value: on,
+              onChange: (next: boolean) =>
+                ask(
+                  { on: next },
+                  `${next ? "Send" : "No more"} patrol ships from ${nameText(station.name)}?`,
+                ),
+            },
+            {
+              id: "ready",
+              label: "Ready",
+              kind: "number",
+              ...{ min: 0, max: most, step: 1 },
+              disabled: !live,
+              value: ships,
+              onChange: (n: number) => {
+                const next = Math.round(n);
+                if (next !== ships)
+                  ask(
+                    { ships: next },
+                    `${next} ship${next === 1 ? "" : "s"} ready at ${nameText(station.name)}?`,
+                  );
+              },
+            },
+            {
+              id: "out",
+              label: "Out there",
+              kind: "fact",
+              value:
+                flying.map((stage) => PATROL_LABELS[stage]).join(", ") ||
+                "None",
+            },
+          ],
+        },
+      ] satisfies PropertyGroup[],
+    };
+  };
   /** What the shop has on a station in the world. Every change is tried out and asked first. */
   const shopNow = (shopId: string): PropertyGroup | undefined => {
-    const d = doc(),
-      here = shops?.stations.filter((s) => s.planId === d?.planId) ?? [],
-      station = here.find((s) => s.id === shopsAt) ?? here[0],
+    const { station } = inWorld(),
       shop = station?.shops.find((s) => s.id === shopId),
       name = nameText(
         (shopId === PUMP_ID
@@ -1581,31 +2002,7 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
       id: "now",
       title: "In the world now",
       fields: [
-        ...(here.length > 1
-          ? [
-              {
-                id: "station",
-                label: "Station",
-                kind: "choice" as const,
-                value: station.id,
-                options: here.map((s) => ({
-                  value: s.id,
-                  label: nameText(s.name),
-                })),
-                onChange: (id: string) => {
-                  shopsAt = id;
-                  ui.invalidate();
-                },
-              },
-            ]
-          : [
-              {
-                id: "station",
-                label: "Station",
-                kind: "fact" as const,
-                value: nameText(station.name),
-              },
-            ]),
+        stationField(),
         ...(shop.open === undefined
           ? []
           : [
@@ -1856,7 +2253,13 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
   };
 
   const diffs = () =>
-    open && live ? peopleDifference(live.document, open.document) : [];
+    open && live
+      ? peopleDifference(
+          live.document,
+          open.document,
+          stationOf(open.document.planId)?.plan,
+        )
+      : [];
 
   return {
     any: () => host.may(),
@@ -1888,7 +2291,8 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
       figure.release();
     },
     refresh() {
-      if (open && !waiting) void show(open.id);
+      if (!open) return;
+      if (!waiting) void show(open.id);
       void readShops();
     },
     close() {
@@ -1908,7 +2312,7 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
       if (
         (e.code === "Delete" || e.code === "Backspace") &&
         draft() &&
-        readPostNode(selected)
+        (readPostNode(selected) || readBeatNode(selected))
       ) {
         removeSelected();
         return true;
@@ -1943,6 +2347,17 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
           run: () => {
             select(shopNode(s.id));
             focus(shopNode(s.id));
+          },
+        })),
+        ...d.beats.map((b) => ({
+          id: beatNode(b.id),
+          label: beatLabel(d, b),
+          detail: "Drones",
+          group: "People",
+          icon: iconPainter("shield"),
+          run: () => {
+            select(beatNode(b.id));
+            focus(beatNode(b.id));
           },
         })),
       ];
@@ -2025,6 +2440,20 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
             draggable: false,
           });
         }
+        for (const beat of d.beats) {
+          const [first] = beat.deck === deck ? cornersOf(st, beat) : [];
+          // The numbers of its corners show where the chosen one is.
+          if (first && beatNode(beat.id) !== selected)
+            people.push({
+              id: beatNode(beat.id),
+              name: beatLabel(d, beat),
+              icon: "shield",
+              color: "#e07a6a",
+              ...first,
+              facing: 0,
+              draggable: false,
+            });
+        }
         const links: PeopleFloorLink[] = [];
         const linked = new Set<string>();
         for (const post of d.posts) {
@@ -2053,6 +2482,22 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
               ui.invalidate();
             },
           };
+        const flies = beatOf(d, selected);
+        if (flies?.deck === deck) {
+          const corners = cornersOf(st, flies);
+          round = {
+            ways: corners.map((at, i) => [
+              at,
+              corners[(i + 1) % corners.length]!,
+            ]),
+            stops: corners.map((at, i) => ({ ...at, label: `${i + 1}` })),
+            at: Math.min(stopAt, corners.length - 1),
+            choose: (i) => {
+              stopAt = i;
+              ui.invalidate();
+            },
+          };
+        }
         floor = { bounds, rooms, people, links, round };
         if (!fitted) {
           fitted = true;
@@ -2060,7 +2505,8 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
         }
       }
 
-      const pumpNow = shopNow(PUMP_ID);
+      const pumpNow = shopNow(PUMP_ID),
+        patrolNow = inWorld().station?.patrol;
       const nodes: TreeItem[] = d
         ? [
             {
@@ -2098,6 +2544,31 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
                   detail: nameText(p.role),
                   icon: iconPainter("user"),
                 })),
+            },
+            {
+              id: "drones",
+              label: "Drones and patrol ships",
+              icon: iconPainter("shield"),
+              children: [
+                ...d.beats.map((b) => ({
+                  id: beatNode(b.id),
+                  label: beatLabel(d, b),
+                  detail: `${b.drones.length} drones, level ${b.level}`,
+                  icon: iconPainter("shield"),
+                })),
+                ...(patrolNow
+                  ? [
+                      {
+                        id: PATROL_NODE,
+                        label: "PATROL SHIPS",
+                        detail: patrolNow.on
+                          ? `${patrolNow.ships} ready`
+                          : "Off",
+                        icon: iconPainter("ship"),
+                      },
+                    ]
+                  : []),
+              ],
             },
             {
               id: "visitors",
@@ -2156,6 +2627,19 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
                 active: placing,
                 change: () => {
                   placing = !placing;
+                  pointing = undefined;
+                  ui.invalidate();
+                },
+              },
+              {
+                kind: "toggle" as const,
+                id: "new-patrol",
+                label: "New patrol of drones",
+                icon: iconPainter("shield"),
+                active: pointing === "patrol",
+                change: () => {
+                  pointing = pointing === "patrol" ? undefined : "patrol";
+                  placing = false;
                   ui.invalidate();
                 },
               },
@@ -2231,7 +2715,8 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
         selectedPost =
           d && selectedPostId
             ? d.posts.find((p) => p.id === selectedPostId)
-            : undefined;
+            : undefined,
+        selectedBeat = d && beatOf(d, selected);
       const nDiff = diffs().length;
 
       view.draw(r, {
@@ -2240,7 +2725,10 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
           icon: "users",
           nodes,
           total:
-            (d?.posts.length ?? 0) + STATION_SHOPS.length + (pumpNow ? 1 : 0),
+            (d ? d.posts.length + d.beats.length : 0) +
+            STATION_SHOPS.length +
+            (pumpNow ? 1 : 0) +
+            (patrolNow ? 1 : 0),
           selected,
           select,
           goTo: (node) => {
@@ -2253,6 +2741,7 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
               label: "New person",
               run: () => {
                 placing = !placing;
+                pointing = undefined;
                 ui.invalidate();
               },
             }
@@ -2285,11 +2774,17 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
           : pointing
             ? {
                 label: `${
-                  pointing === "door"
-                    ? "Click where they come in and leave"
-                    : pointing === "stop"
-                      ? "Click where they go next: a seat, or the floor"
-                      : `Click where stop ${stopAt + 1} goes: a seat, or the floor`
+                  pointing === "patrol"
+                    ? "Click on the floor of the room that the new patrol looks after"
+                    : selectedBeat
+                      ? pointing === "stop"
+                        ? `Click where they fly after corner ${stopAt + 1}`
+                        : `Click where corner ${stopAt + 1} goes`
+                      : pointing === "door"
+                        ? "Click where they come in and leave"
+                        : pointing === "stop"
+                          ? "Click where they go next: a seat, or the floor"
+                          : `Click where stop ${stopAt + 1} goes: a seat, or the floor`
                 } (deck ${deck}). Esc stops`,
                 put: putStop,
               }
@@ -2297,11 +2792,15 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
         form:
           selectedPost && d
             ? postForm(d, selectedPost)
-            : selectedShopId
-              ? selectedShopId === PUMP_ID
-                ? pumpNow && pumpForm(pumpNow)
-                : d && shopForm(d, selectedShopId)
-              : undefined,
+            : selectedBeat && d
+              ? beatForm(d, selectedBeat)
+              : selected === PATROL_NODE
+                ? patrolForm()
+                : selectedShopId
+                  ? selectedShopId === PUMP_ID
+                    ? pumpNow && pumpForm(pumpNow)
+                    : d && shopForm(d, selectedShopId)
+                  : undefined,
       });
 
       if (renaming !== undefined)

@@ -77,7 +77,17 @@ export function packOre(seen: ArrayLike<number>) {
     }
   return out;
 }
-export function unpackOre(packed: string, n: number) {
+/** What a row of a view says of the ore of a massive rock. */
+export const toldOre = (
+  vein: ArrayLike<number>,
+  { n, solid }: { n: number; solid: ArrayLike<number> },
+  left: ArrayLike<number>,
+) => ({
+  skin: packSkin(oreOnSkin(vein, n)),
+  ore: packOre(oreInCuts(vein, solid, left, n)),
+});
+/** Nothing is to be seen where it says nothing. */
+export function unpackOre(packed = "", n: number) {
   const seen = new Int8Array(n * n).fill(-2);
   let k = 0;
   for (const [, letter, many] of packed.matchAll(/([A-Z])(\d+)/g)) {

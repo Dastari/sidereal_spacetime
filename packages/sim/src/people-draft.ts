@@ -1,6 +1,6 @@
 /**
- * Work on the people of a station in developer mode (#876, #877): posts, and who stands behind the
- * counters. Every step puts or takes one of them so undo is symmetric. Pure; client and server run
+ * Work on the people of a station in developer mode (#876, #877): posts, who stands behind the
+ * counters, and the patrols of drones. Every step puts or takes one of them so undo is symmetric. Pure; client and server run
  * the same rules against the compiled station plan.
  */
 import {
@@ -20,11 +20,19 @@ import {
   type StationPost,
 } from "@sidereal/content/station-posts";
 import { STATION_SHOPS, stationShop } from "@sidereal/content/station-shops";
+import { stationBeats, type WatchBeat } from "@sidereal/content/station-watch";
 import type { DraftProblem } from "./developer-draft";
 import { stationPostPlace } from "./station-posts";
 import { roundBlocked } from "./station-round-ways";
 import { stationSeat } from "./station-seats";
 import type { CompiledStation } from "./station-structure";
+import {
+  beatBlocked,
+  beatName,
+  beatsRefused,
+  readBeat,
+  readBeats,
+} from "./watch-beats";
 
 export const PEOPLE_POSTS_MOST = 128;
 export const PEOPLE_TRADES = ["watch", "dock", "visitor"] as const;
@@ -73,11 +81,15 @@ export interface StationPeopleDocument {
   posts: StationPost[];
   /** Shopkeepers who differ from those that ship with the game. */
   keepers: StationKeeper[];
+  /** Patrols of drones. */
+  beats: WatchBeat[];
 }
 export type PeopleCommand =
   | { readonly do: "put"; readonly post: StationPost; readonly at?: number }
   | { readonly do: "take"; readonly id: string }
-  | { readonly do: "keep"; readonly keeper: StationKeeper };
+  | { readonly do: "keep"; readonly keeper: StationKeeper }
+  | { readonly do: "fly"; readonly beat: WatchBeat; readonly at?: number }
+  | { readonly do: "land"; readonly id: string };
 
 const COMMANDS_MOST = 64;
 const ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
@@ -312,6 +324,8 @@ export function plainPeopleDocument(v: unknown): StationPeopleDocument {
       ? (r.keepers as unknown[]).slice(0, STATION_SHOPS.length)
       : []
     ).map((k) => readKeeper(k, planId)),
+    // Lists from before patrols could be changed have those that ship with the game.
+    beats: readBeats(r.beats ?? stationBeats({ id: planId })),
   };
 }
 /** The people of a plan as a list to work on. */
@@ -321,14 +335,15 @@ export const peopleOfPlan = (plan: StationPlan): StationPeopleDocument => {
     version: 1,
     planId: plan.id,
     name: plan.name,
-    ...{ posts, keepers },
+    ...{ posts, keepers, beats: stationBeats(plan) },
   });
 };
 /** What a plan keeps of the list. */
 export const peopleForPlan = ({
   posts,
   keepers,
-}: StationPeopleDocument): StationPeople => ({ posts, keepers });
+  beats,
+}: StationPeopleDocument): StationPeople => ({ posts, keepers, beats });
 /** Why this list cannot be published for a station. `needed`: people a story has a part for. */
 export function peopleProblems(
   doc: StationPeopleDocument,
@@ -365,6 +380,16 @@ export function peopleProblems(
         severity: "warning",
       });
   }
+  for (const beat of doc.beats) {
+    const blocked = beatBlocked(station, beat);
+    if (blocked)
+      out.push({
+        code: "patrol-blocked",
+        piece: beat.id,
+        text: `${beatName(station.plan, beat)} cannot fly its round: ${blocked}`,
+        severity: "error",
+      });
+  }
   const round = new Set(
     doc.posts.flatMap(({ id, round }) =>
       round ? [npcId(doc.planId, id)] : [],
@@ -396,6 +421,8 @@ export function validatePeopleDocument(
   cleanText(doc.name, "station name", 80);
   if (doc.posts.length > PEOPLE_POSTS_MOST)
     refuse(`A station may have at most ${PEOPLE_POSTS_MOST} posts`);
+  const refused = beatsRefused(doc.beats);
+  if (refused) refuse(refused);
   const ids = new Set<string>();
   const seats = new Set<string>();
   for (const post of doc.posts) {
@@ -456,6 +483,14 @@ export function readPeopleCommands(
       return { do: "take", id: c.id };
     if (c.do === "keep" && planId)
       return { do: "keep", keeper: readKeeper(c.keeper, planId) };
+    if (c.do === "fly")
+      return {
+        do: "fly",
+        beat: readBeat(c.beat),
+        ...(Number.isInteger(c.at) ? { at: c.at as number } : {}),
+      };
+    if (c.do === "land" && typeof c.id === "string" && ID_RE.test(c.id))
+      return { do: "land", id: c.id };
     return refuse("Unknown change");
   });
 }
@@ -477,6 +512,19 @@ export function editPeopleDocument(
         ...(saysNothing(keeper) ? [] : [copy(keeper)]),
       ].sort((a, b) => (a.shopId < b.shopId ? -1 : 1));
       undo.unshift({ do: "keep", keeper: old ?? { shopId } });
+      continue;
+    }
+    if (c.do === "fly" || c.do === "land") {
+      const id = c.do === "fly" ? c.beat.id : c.id,
+        { beats } = document,
+        at = beats.findIndex((b) => b.id === id),
+        old = beats[at];
+      if (c.do === "fly") {
+        if (old) beats[at] = copy(c.beat);
+        else beats.splice(c.at ?? beats.length, 0, copy(c.beat));
+      } else if (old) beats.splice(at, 1);
+      else refuse("That patrol is not on the station any more");
+      undo.unshift(old ? { do: "fly", beat: old, at } : { do: "land", id });
       continue;
     }
     const id = c.do === "put" ? c.post.id : c.id;
@@ -523,12 +571,20 @@ export function peopleCommands(
   }
   for (const shopId of kept.keys())
     out.push({ do: "keep", keeper: { shopId } });
+  const flown = new Map(before.beats.map((b) => [b.id, b]));
+  for (const beat of after.beats) {
+    if (!same(flown.get(beat.id), beat)) out.push({ do: "fly", beat });
+    flown.delete(beat.id);
+  }
+  for (const id of flown.keys()) out.push({ do: "land", id });
   return out;
 }
 
+/** With the plan, patrols have the names of their rooms. */
 export function peopleDifference(
   was: StationPeopleDocument,
   is: StationPeopleDocument,
+  plan: Pick<StationPlan, "rooms"> = { rooms: [] },
 ): string[] {
   const lines: string[] = [];
   const before = new Map(was.posts.map((p) => [p.id, p]));
@@ -592,6 +648,31 @@ export function peopleDifference(
       parts.push("changes look");
     lines.push(`Behind the counter of ${shop.name}: ${parts.join(", ")}`);
   }
+  const drones = (n: number) => `${n} drone${n === 1 ? "" : "s"}`,
+    where = (beat: WatchBeat) => beatName(plan, beat),
+    flew = new Map(was.beats.map((b) => [b.id, b]));
+  for (const beat of is.beats) {
+    const old = flew.get(beat.id);
+    flew.delete(beat.id);
+    if (!old) {
+      lines.push(`New: ${where(beat)}, ${drones(beat.drones.length)}`);
+      continue;
+    }
+    if (same(old, beat)) continue;
+    const parts: string[] = [];
+    if (!same(old.drones, beat.drones))
+      parts.push(
+        old.drones.length === beat.drones.length
+          ? "has other types"
+          : `has ${drones(beat.drones.length)} instead of ${old.drones.length}`,
+      );
+    if (old.level !== beat.level)
+      parts.push(`is level ${beat.level} instead of ${old.level}`);
+    if (!same(old.rooms, beat.rooms)) parts.push("looks after other rooms");
+    if (!same(old.round, beat.round)) parts.push("has another round");
+    lines.push(`${where(beat)} ${parts.join(", ") || "changes"}`);
+  }
+  for (const beat of flew.values()) lines.push(`${where(beat)} is removed`);
   return lines;
 }
 

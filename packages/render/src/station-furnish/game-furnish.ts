@@ -1,5 +1,6 @@
 /** The furniture as the game loads it: first the files that the rooms in view
  * need, the others after the first picture (#966). */
+import { overheadRows } from "../gantry-rows";
 import { lateFiles } from "../late-files";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import {
@@ -32,7 +33,7 @@ import pieceFiles from "./piece-files.json";
 /** Which file a piece is in. A test compares the list with the files. */
 const FILE_OF: ReadonlyMap<string, string> = new Map([
   ...Object.entries(pieceFiles).flatMap(([group, ids]) =>
-    ids.map((id) => [id, `/assets/station/furnish-r007/${group}.glb`] as const),
+    ids.map((id) => [id, `/assets/station/furnish-r008/${group}.glb`] as const),
   ),
   // The same machines as on ships (#858).
   ...STATION_MACHINES.map((id) => [id, machineKitUrl(id)] as const),
@@ -63,7 +64,12 @@ export function stationFurnishFiles(
   if (!rooms) needs.set(station, (rooms = new Map()));
   let files = rooms.get(roomId);
   if (files) return files;
-  const used = new Set(station.furnish?.rooms[roomId]?.map(([piece]) => piece));
+  const used = new Set(
+    [
+      ...(station.furnish?.rooms[roomId] ?? []),
+      ...overheadRows(station.plan, roomId),
+    ].map(([piece]) => piece),
+  );
   for (const fixture of station.plan.fixtures) {
     if (fixture.room !== roomId) continue;
     const { id, kind, group, material } = fixture,
@@ -159,7 +165,7 @@ export function stationFurnishPiecesOf(
 ): Pick<StationPieceSet, "dress" | "fixture"> {
   const plain = createStationPieces();
   return {
-    dress: stationFurnishDress(kit),
+    dress: stationFurnishDress(kit, { pages: true }),
     fixture: Object.fromEntries(
       Object.entries(stationFurnishFixtures(kit)).map(([kind, draw]) => [
         kind,

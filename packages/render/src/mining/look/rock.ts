@@ -13,13 +13,12 @@ import { netOf, type Field } from "./net";
 import { distanceMap, softMap, type PlanMap } from "./plan";
 
 /**
- * Four looks for a rock that a laser carves. All of them are made from the cells that the server has
+ * The two looks of rocks that a laser carves: bare ones are cut stone, those with ore have a crust and a
+ * heart. Both are made from the cells that the server has
  * anyway (`rock-pieces.ts`): its outline in the plane of the ships is that of the cells, so ships, shots
  * and people meet the rock where they see it. What lies above and below that plane is only picture.
- *
- * A proposal: nothing in the game uses this before the owner has chosen.
  */
-export type RockLook = "facets" | "strata" | "shards" | "geode";
+export type RockLook = "facets" | "geode";
 export type RGB = readonly [number, number, number];
 /** The ores that a rock can show: those of the game's rocks today, and two more of the dark field. */
 export type RockMineral = AsteroidMineral | "nickel" | "uranium";
@@ -39,7 +38,6 @@ export interface RockVolume {
   left?: ArrayLike<number>;
   /** Per cell, 0..1: how hot the place still is where one was. */
   heat?: ArrayLike<number>;
-  pit?: ArrayLike<number>;
   host: RockMineral;
   /** The first is the one whose colour the cracks have. */
   veins: readonly RockVein[];
@@ -477,212 +475,6 @@ function facets({ rock, stone, body }: Plain): Making {
   };
 }
 
-/** A smooth body of hard and soft layers, worn into ledges, with deep cracks across them. */
-function strata({ rock, stone, body }: Plain): Making {
-  const { radius: R, seed } = rock,
-    turn = hash3(seed, 1, 2, 3) * 6.283,
-    lean = 0.28 + 0.5 * hash3(seed, 2, 3, 4),
-    ax = Math.cos(turn) * Math.sin(lean),
-    ay = Math.cos(lean),
-    az = Math.sin(turn) * Math.sin(lean),
-    thick = clamp(R * 0.17, 0.95, 2.2 + R * 0.045),
-    out = thick * (rock.quarry ? 0.6 : 0.95),
-    C = clamp(R * 1.05, 5, 34),
-    cell = newCell();
-  const layer = (x: number, y: number, z: number) =>
-    (x * ax + y * ay + z * az) / thick +
-    0.4 * noise3(seed + 11, x / (R * 0.8), y / (R * 0.8), z / (R * 0.8)) +
-    40;
-  /** How hard a layer is, 0 to 1, with a round edge between two of them. */
-  const hard = (t: number) => {
-    const i = Math.floor(t),
-      u = t - i,
-      // Hard and soft in turn, none like the other.
-      of = (j: number) => (j & 1 ? 0.62 : 0) + 0.38 * hash3(seed + 12, j, 0, 0),
-      a = of(i),
-      b = of(i + 1);
-    return a + (b - a) * smooth(0.8, 1, u);
-  };
-  const crack = (x: number, y: number, z: number) => {
-    const w = 0.22 * noise3(seed + 14, x / 2.1, y / 2.1, z / 2.1);
-    cells3(seed + 13, x / C + w, (y / C) * 0.45, z / C - w, cell);
-    return (cell.second - cell.first) * C;
-  };
-  return {
-    slack: out + 0.9,
-    body(x, y, z, plain) {
-      const gap = crack(x, y, z);
-      return (
-        plain -
-        out * (1 - hard(layer(x, y, z))) +
-        0.3 * noise3(seed + 15, x / 2.6, y / 2.6, z / 2.6) -
-        0.85 * (1 - smooth(0.05, 0.62, gap))
-      );
-    },
-    cut(x, y, z, plain) {
-      const t = layer(x, y, z);
-      return (
-        plain +
-        0.9 * (hard(t) - 0.5) +
-        0.3 * noise3(seed + 16, x / 0.9, y / 0.9, z / 0.9)
-      );
-    },
-    paint(x, y, z, _deep, fresh, p) {
-      const t = layer(x, y, z),
-        i = Math.floor(t),
-        tone = (i & 1 ? 0.6 : 0) + 0.4 * hash3(seed + 17, i, 0, 0),
-        fine = 0.5 + 0.5 * Math.sin(t * 19);
-      if (fresh) {
-        mixTo(p, stone.b, 1);
-        mixTo(p, stone.fresh, clamp(0.25 + tone * 0.9 + 0.14 * fine));
-      } else {
-        mixTo(p, stone.b, clamp(tone * 1.6 - 0.2 + 0.12 * fine));
-        // Every few layers one of pale stone.
-        if (hash3(seed + 19, i, 0, 0) > 0.72) mixTo(p, stone.fresh, 0.8);
-        const gap = crack(x, y, z),
-          dark = (0.6 + 0.75 * tone) * (0.35 + 0.65 * smooth(0, 0.7, gap));
-        p.r *= dark;
-        p.g *= dark;
-        p.b *= dark;
-      }
-    },
-  };
-}
-
-/** Long prisms side by side, all in one direction, each broken off at its own height. */
-function shards({ rock, stone, body }: Plain): Making {
-  const { radius: R, seed } = rock,
-    turn = hash3(seed, 5, 2, 3) * 6.283,
-    lean = 0.5 + 0.35 * hash3(seed, 6, 3, 4),
-    a: RGB = [
-      Math.cos(turn) * Math.sin(lean),
-      Math.cos(lean),
-      Math.sin(turn) * Math.sin(lean),
-    ],
-    l = Math.hypot(a[0], a[2]) || 1,
-    u: RGB = [-a[2] / l, 0, a[0] / l],
-    v: RGB = [
-      a[1] * u[2] - a[2] * u[1],
-      a[2] * u[0] - a[0] * u[2],
-      a[0] * u[1] - a[1] * u[0],
-    ],
-    W = clamp(R * 0.19, 1.15, 2.6 + R * 0.055),
-    bevel = 0.2;
-  interface Prism {
-    top: number;
-    bottom: number;
-    s: number;
-    w: number;
-    id: number;
-    tilt: number;
-    aim: number;
-  }
-  const prisms = new Map<number, Prism>();
-  const prism = (i: number, j: number) => {
-    const key = (i + 2048) * 4096 + j + 2048;
-    let p = prisms.get(key);
-    if (p) return p;
-    const s = (i + 0.12 + 0.76 * hash3(seed + 21, i, j, 0)) * W,
-      w = (j + 0.12 + 0.76 * hash3(seed + 22, i, j, 0)) * W,
-      id = hash3(seed + 23, i, j, 0);
-    let top = -Infinity,
-      bottom = Infinity;
-    const step = 0.35;
-    for (let t = -1.6 * R; t < 1.6 * R; t += step)
-      if (
-        body(
-          s * u[0] + w * v[0] + t * a[0],
-          s * u[1] + w * v[1] + t * a[1],
-          s * u[2] + w * v[2] + t * a[2],
-        ) > 0
-      ) {
-        top = Math.max(top, t);
-        bottom = Math.min(bottom, t);
-      }
-    if (top > bottom) {
-      top += (id - 0.6) * W * 2.1;
-      bottom -= (hash3(seed + 24, i, j, 0) - 0.6) * W * 2.1;
-    }
-    p = {
-      ...{ top, bottom, s, w, id },
-      tilt: 0.25 + 0.45 * hash3(seed + 25, i, j, 0),
-      aim: 6.283 * hash3(seed + 26, i, j, 0),
-    };
-    prisms.set(key, p);
-    return p;
-  };
-  /** The prism of a place, and how far its nearest side is. */
-  let side = 0,
-    along = 0;
-  const at = (x: number, y: number, z: number) => {
-    const s = x * u[0] + y * u[1] + z * u[2],
-      w = x * v[0] + y * v[1] + z * v[2],
-      i = Math.floor(s / W),
-      j = Math.floor(w / W);
-    along = x * a[0] + y * a[1] + z * a[2];
-    let best: Prism | undefined,
-      first = Infinity;
-    for (let dj = -1; dj <= 1; dj++)
-      for (let di = -1; di <= 1; di++) {
-        const p = prism(i + di, j + dj),
-          d = (p.s - s) ** 2 + (p.w - w) ** 2;
-        if (d < first) [first, best] = [d, p];
-      }
-    side = Infinity;
-    // The true distance to the side between two of them.
-    for (let dj = -2; dj <= 2; dj++)
-      for (let di = -2; di <= 2; di++) {
-        const p = prism(i + di, j + dj);
-        if (p === best) continue;
-        const ds = p.s - best!.s,
-          dw = p.w - best!.w,
-          far = Math.hypot(ds, dw),
-          d =
-            ((p.s + best!.s) / 2 - s) * (ds / far) +
-            ((p.w + best!.w) / 2 - w) * (dw / far);
-        side = side === Infinity ? d : softMin(side, d, bevel);
-      }
-    return best!;
-  };
-  return {
-    slack: W * 1.7,
-    body(x, y, z) {
-      const p = at(x, y, z);
-      if (p.top <= p.bottom) return -0.6 * W;
-      const s = x * u[0] + y * u[1] + z * u[2] - p.s,
-        w = x * v[0] + y * v[1] + z * v[2] - p.w,
-        roof = p.tilt * (s * Math.cos(p.aim) + w * Math.sin(p.aim)),
-        caps = softMin(p.top - along + roof, along - p.bottom + roof, bevel);
-      return softMin(caps, side + 0.05, bevel * 1.4);
-    },
-    cut(x, y, z, plain) {
-      const p = at(x, y, z),
-        // Each prism breaks off as a whole.
-        s = p.s - (x * u[0] + y * u[1] + z * u[2]),
-        w = p.w - (x * v[0] + y * v[1] + z * v[2]),
-        t = (hash3(seed + 27, Math.floor(p.id * 1e6), 0, 0) - 0.5) * W * 0.5;
-      const L = rock.left ? cutAt : undefined;
-      if (!L) return plain;
-      return (
-        L(
-          x + 0.7 * (s * u[0] + w * v[0]),
-          y + 0.7 * (s * u[1] + w * v[1]),
-          z + 0.7 * (s * u[2] + w * v[2]),
-        ) + t
-      );
-    },
-    paint(x, y, z, _deep, fresh, p) {
-      const { id, top } = at(x, y, z),
-        end = smooth(W * 0.8, 0, top - along);
-      mixTo(p, stone.b, clamp(id * 1.1 - 0.2 + 0.7 * end));
-      if (fresh) mixTo(p, stone.fresh, 0.6 + 0.35 * (id - 0.5));
-      p.rough = stone.rough * (0.38 + 0.25 * id);
-    },
-  };
-}
-/** Set while a rock is built, for the look whose pieces break off as a whole. */
-let cutAt: Field | undefined;
-
 /** Dark plates of old crust with craters in it; under them paler rock, and at the heart coloured crystal. */
 function geode({ rock, stone, ore, body, crack }: Plain): Making {
   const { radius: R, seed, quarry } = rock,
@@ -800,7 +592,7 @@ function geode({ rock, stone, ore, body, crack }: Plain): Making {
     },
   };
 }
-const MAKERS = { facets, strata, shards, geode };
+const MAKERS = { facets, geode };
 
 /** Only what lies above a height: the part of a large rock that goes away while a ship is in its cut. */
 export function rockLid(skin: RockSkin, above: number): RockSkin {
@@ -850,7 +642,6 @@ export function rockBuilder(rock: RockVolume): (part?: RockPart) => RockSkin {
     gone = whole ? undefined : standing(solid, left!, n),
     cutPlan = gone && distanceMap(gone, n, R),
     heat = rock.heat && softMap(rock.heat, n, R),
-    pit = rock.pit && softMap(rock.pit, n, R),
     veins = rock.veins.map(({ mineral, mask }) => ({
       ore: ORES[mineral],
       mineral,
@@ -909,7 +700,6 @@ export function rockBuilder(rock: RockVolume): (part?: RockPart) => RockSkin {
     v /= Math.sqrt(1 + slope * slope);
     for (const [nx, ny, nz, far] of planes)
       v = softMin(v, far - nx * x - ny * y - nz * z, 0.03 * R);
-    if (pit && y > 0) v -= pit(x, z) * Math.min(0.11 * R, 2.2);
     if (quarry) {
       const relief =
         quarry.top +
@@ -1077,7 +867,6 @@ export function rockBuilder(rock: RockVolume): (part?: RockPart) => RockSkin {
       rock.above === undefined ? -up * 1.3 - make.slack : rock.above - 3 * step,
     edge = R * 1.03 + make.slack;
   return (part) => {
-    cutAt = plainCut;
     const net = netOf(
         field,
         rough,
@@ -1144,7 +933,6 @@ export function rockBuilder(rock: RockVolume): (part?: RockPart) => RockSkin {
           clamp(0.75 + 0.8 * noise3(seed + 44, x / 0.8, y / 0.8, z / 0.8));
       colors.set([p.r, p.g, p.b, p.glow], 4 * i);
     }
-    cutAt = undefined;
     return { ...net, colors, skin, vein, veinSkin, lines, heat: hot };
   };
 }

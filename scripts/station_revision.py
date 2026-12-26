@@ -33,6 +33,8 @@ KEEP = {
     'station_shop_stock': (None, ()),
     'station_yard': (None, ()),
     'station_crate': (None, ()),
+    'station_crane': (None, ()),
+    'station_crane_orders': (None, ()),
     'factory_line': ('id', ('instance_id', 'deck_id', 'x', 'y')),
     'station_visit': ('character_id', ('station_id', 'deck')),
 }

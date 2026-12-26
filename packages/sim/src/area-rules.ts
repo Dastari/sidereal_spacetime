@@ -2,6 +2,8 @@
 import {
   AMBIENCE_MUSIC,
   ambienceLook,
+  fullAreaAmbience,
+  HAZARD_KINDS,
   type AreaAmbience,
 } from "@sidereal/content/ambience";
 import { AREA_SCREEN_EFFECTS } from "@sidereal/content/screen-effects";
@@ -45,10 +47,11 @@ const AMBIENCE = object({
     ...{ density: one, color: rgb, glow: rgb },
     ...{ clearM: number(5, 5000), reachM: number(20, 20_000) },
     ...{ lanes: one, scaleM: number(10, 20_000), driftMs: number(0, 100) },
-    rocks: one,
+    ...{ rocks: one, threads: one, threadColor: rgb, fleck: rgb },
+    ...{ weight: one, healS: number(0.5, 120), glitter: one },
   }),
   light: object({
-    ...{ key: one, ambient: one, ambientTint: rgb },
+    ...{ key: one, ambient: one, ambientTint: rgb, rockTint: rgb },
   }),
   dust: one,
   storm: object({ perMinute: number(0, 20), brightness: one, color: rgb }),
@@ -59,6 +62,13 @@ const AMBIENCE = object({
   rules: object({
     speedLimitMs: number(5, 100_000),
     sensorShare: number(0.05, 1),
+  }),
+  hazards: object({
+    harm: object({
+      kind: among((v) => (HAZARD_KINDS as readonly unknown[]).includes(v)),
+      ...{ perM2S: number(0, 5), edge: one },
+    }),
+    strikes: object({ perMinute: number(0, 6), damage: number(0, 1000) }),
   }),
 });
 /** The ambience with nothing in it that is not known. Throws what is wrong. */
@@ -85,7 +95,7 @@ export function areaRules(
   let speed = -Infinity,
     sensors = -Infinity;
   for (const z of zones) {
-    const own = z.ambience?.rules;
+    const own = z.ambience && fullAreaAmbience(z.ambience).rules;
     if (!own || !active.includes(z.id)) continue;
     // As the picture: first how deep it lies, then its priority.
     const rank = z.level * 1000 + (z.priority ?? 0);

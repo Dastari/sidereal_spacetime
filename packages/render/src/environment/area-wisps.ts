@@ -17,7 +17,7 @@ import { AREA_FOG_ORDER } from "./area-fog";
 import { rockPlace } from "./rock-place";
 
 /** Metres from the ship to the end of the sheet, and its height: about the middle of the upper side of a rock. */
-const REACH_M = 260,
+const REACH_M = 560,
   HEIGHT_M = 14,
   ROCKS = 8,
   SHIPS = 6;
@@ -38,19 +38,21 @@ uniform vec4 place;    // where the ship is in the banks, and how far they have 
 uniform vec4 how;      // turns a metre, how much is there, how far round the ship is clear, light of a strike
 uniform vec3 glow;
 uniform vec3 strike;
-uniform vec4 rocks[${ROCKS}];   // place from the ship, radius
+uniform vec4 rocks[${ROCKS}];   // place from the ship with its share of strands between, radius
 uniform vec4 ships[${SHIPS}];
-uniform vec4 heavy;    // rocks of heavy stone or not, how deep their shadow is, where the strike is
+uniform vec3 shade;    // how deep the shadow of a rock is, and where the strike is
 void main(){
  float there=0.,over=0.,dark=0.,free=1.;
  for(int i=0;i<${ROCKS};i++){
   vec4 rock=rocks[i];
-  there=max(there,smoothstep(rock.w*2.3+10.,rock.w*.8,distance(at,rock.xz)));
-  if(heavy.x>.5&&rock.w>.1){
-   vec2 q=(at-rock.xz)/rock.w,away=normalize(rock.xz-heavy.zw+.01);
-   over=max(over,1.-length(q));
+  there=max(there,smoothstep(rock.w*2.3+10.,rock.w*.8,distance(at,rock.xz))*rock.y);
+  // Rocks are heavy stone: fog lies behind them and at their foot, only thin wisps cross them, and a
+  // strike throws their shadow into the fog.
+  if(rock.w>.1){
+   vec2 q=(at-rock.xz)/rock.w,away=normalize(rock.xz-shade.yz+.01);
+   over=max(over,(1.-length(q))*rock.y);
    float t=dot(q,away),s=abs(dot(q,vec2(-away.y,away.x)));
-   dark=max(dark,smoothstep(1.,.15,s+.08*t)*smoothstep(.1,.5,t)*smoothstep(3.8,.9,t));
+   dark=max(dark,smoothstep(1.,.15,s+.08*t)*smoothstep(.1,.5,t)*smoothstep(3.8,.9,t)*rock.y);
   }
  }
  for(int i=0;i<${SHIPS};i++){
@@ -58,7 +60,7 @@ void main(){
   free*=smoothstep(ship.w+2.,ship.w+18.,distance(at,ship.xz));
  }
  there*=free*smoothstep(how.z*.62,how.z,length(at))*how.y;
- dark*=free*heavy.y;
+ dark*=free*shade.x;
  if(there<.004&&dark<.004)discard;
  vec2 p=place.xy+at*how.x;
  vec4 big=texture2DLodEXT(areaNoise,p+place.zw,0.);
@@ -87,6 +89,21 @@ export interface FogBody {
   /** Of its middle, metres above the plane of the ships. */
   readonly height?: number;
 }
+/** Strands begin and end over this many metres. */
+const COMES_M = 40;
+/** The nearest `n` and how much of the strands each has: none where the sheet ends, and none as another one
+ * takes its place among them. So nothing is cut off and nothing jumps. */
+export function nearestBodies(all: readonly FogBody[], n: number) {
+  const far = ({ x, z, radius }: FogBody) => Math.hypot(x, z) - radius,
+    sorted = [...all].sort((a, b) => far(a) - far(b)),
+    next = sorted[n] ? far(sorted[n]) : Infinity;
+  return sorted.slice(0, n).map((body) => {
+    // Strands reach this far from the middle of a rock: see the shader.
+    const end = Math.hypot(body.x, body.z) + body.radius * 2.3 + 10,
+      room = Math.min(REACH_M - end, next - far(body));
+    return { body, share: Math.max(0, Math.min(1, room / COMES_M)) };
+  });
+}
 export function createAreaWisps(
   scene: Scene,
   parent: TransformNode,
@@ -109,7 +126,7 @@ export function createAreaWisps(
       attributes: ["position"],
       uniforms: [
         ...["worldViewProjection", "place", "how", "glow", "strike"],
-        ...["rocks", "ships", "heavy"],
+        ...["rocks", "ships", "shade"],
       ],
       samplers: ["areaNoise"],
       needAlphaBlending: true,
@@ -129,7 +146,7 @@ export function createAreaWisps(
     clear = new Array<number>(SHIPS * 4).fill(0);
   /** The sheet lies over the rocks. Each of them counts where the camera sees it through the sheet. */
   const seen = (all: readonly FogBody[], camera: Camera | null) => {
-    if (!camera || !stone.heavy) return all;
+    if (!camera) return all;
     const eye = camera.globalPosition;
     return all.map((b) => {
       const k = (eye.y - HEIGHT_M) / Math.max(1, eye.y - (b.height ?? 0));
@@ -143,22 +160,18 @@ export function createAreaWisps(
   /** The nearest of them; an empty place lies far away and is of no size. */
   const nearest = (name: string, into: number[], all: readonly FogBody[]) => {
     const n = into.length / 4,
-      far = ({ x, z, radius }: FogBody) => Math.hypot(x, z) - radius,
-      kept =
-        all.length > n
-          ? [...all].sort((a, b) => far(a) - far(b)).slice(0, n)
-          : all;
+      kept = nearestBodies(all, n);
     for (let i = 0; i < n; i++) {
-      const b = kept[i];
-      into.splice(i * 4, 4, b?.x ?? 1e5, 0, b?.z ?? 1e5, b?.radius ?? 0);
+      const { body: b, share = 0 } = kept[i] ?? {};
+      into.splice(i * 4, 4, b?.x ?? 1e5, share, b?.z ?? 1e5, b?.radius ?? 0);
     }
     material.setArray4(name, into);
   };
   material.setVector4("place", how);
   material.setVector4("how", how);
   const stone = rockPlace(scene),
-    heavy = new Vector4();
-  material.setVector4("heavy", heavy);
+    shade = new Vector3();
+  material.setVector3("shade", shade);
   material.setVector3("glow", color);
   material.setVector3("strike", color);
   nearest("rocks", over, []);
@@ -193,10 +206,9 @@ export function createAreaWisps(
         "how",
         how.set(1 / (fog.scaleM * 4), much, fog.clearM, now.light),
       );
-      material.setVector4(
-        "heavy",
-        heavy.set(
-          +stone.heavy,
+      material.setVector3(
+        "shade",
+        shade.set(
           Math.min(0.8, 2.2 * Math.max(...stone.strike)),
           stone.strikeAt[0],
           stone.strikeAt[2],

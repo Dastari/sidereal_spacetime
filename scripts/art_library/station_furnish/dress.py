@@ -29,7 +29,7 @@ AHEAD_M = 6  # straight on from a big door, a stair or a lift
 CHECKS = {"security", "fcheck"}
 TREE_HIGH = 9
 # Pieces that go when their wall is cut low: what hangs clear of the floor, and flat panels.
-CUT_CLEAR, PANELS = 0.25, {"slats.2", "chart.orbit", "screen.wall.4", "plant.hang"}
+CUT_CLEAR, PANELS = 0.25, {"slats.2", "plant.hang"}
 # Pieces made to go under or round a machine of the plan.
 ROUND_MACHINES = "plinth.", "frame.battery"
 PLAN_SIZE = {"armoury-crate": (1.4, 0.9, 1.1), "kiosk-shop": (3, 3, 2.8), "map-kiosk": (0.8, 0.8, 2), "drone-dock": (1.6, 1.6, 1.2)}
@@ -329,8 +329,8 @@ def tall(room, placed, facts):
         joined = []
         for a in row:
             b = joined[-1] if joined else None
-            if b and all(abs(a[i] - b[i]) < 0.35 for i in (1 - k, 3 - k, 4)) and a[k] < b[k + 2] + 0.5:
-                b[k + 2] = max(a[k + 2], b[k + 2])
+            if b and all(abs(a[i] - b[i]) < 0.35 for i in (1 - k, 3 - k, 4)) and b[k] - 0.5 < a[k + 2] and a[k] < b[k + 2] + 0.5:
+                b[k], b[k + 2] = min(a[k], b[k]), max(a[k + 2], b[k + 2])
                 b[1 - k], b[3 - k], b[4] = min(a[1 - k], b[1 - k]), max(a[3 - k], b[3 - k]), max(a[4], b[4])
             else:
                 joined.append(a)

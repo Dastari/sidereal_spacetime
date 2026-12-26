@@ -100,7 +100,9 @@ def eva():
     for s in r.wall("s", 13.0, ["shelf"] * 4):
         r.fill(s, "boxes", "clothes", "boxes")
     r.wall("e", 1.0, ["cabinet.power", "cabinet.power", 0.5, "tank.2"])
-    r.wall("e", 18.0, ["bench.work.3"])
+    bench = r.wall("e", 18.0, ["bench.work.3"])[0]
+    # The folded note of packages/content/src/station-readables.ts.
+    r.put("top.tablet", bench["x"] - 0.12, bench["y"] - 0.9, 250, z=0.92)
     r.put("cart.tool", 20.4, 16.6, 250, "cargo:red")
     r.wall("w", 17.0, ["cabinet.medical", 0.4, "bench.2"])
     # Boots under the way out, and what is needed after a walk outside.
@@ -561,6 +563,8 @@ def mess():
     for x in (4.2, 7.25, 10.3):  # clear of the way from the door to the hangar lobby
         t = r.put("table.long", x, 14.6)
         r.on(t, "top.2", "good.bowl")
+        if x == 7.25:  # The left data pad of packages/content/src/station-readables.ts.
+            r.on(t, "top.1", "top.tablet", 20)
         for s in (-1, 1):
             for k in (-0.5, 0.5):
                 r.put("chair.cafe", x + 2 * k, 14.6 + s * 0.8, 0 if s > 0 else 180)
@@ -656,7 +660,8 @@ def council():
         r.on(t, "top.6", "top.lamp")
     r.wall("w", 5.0, ["chart.orbit"])
     r.wall("e", 5.0, ["chart.orbit"])
-    r.wall("n", 1.0, ["slats.2", "shelf.office", "slats.2", "shelf.office"])
+    # The screen that both tables look at, where the camera of the game sees it.
+    r.wall("n", 1.0, ["slats.2", "chart.orbit", "shelf.office"])
     r.wall("n", 14.6, ["shelf.office", "slats.2", "shelf.office", "slats.2"])
     r.wall("s", 1.0, ["slats.2", "bench.2", "bench.2", "slats.2"])
     r.wall("s", 14.6, ["slats.2", "bench.2", "bench.2", "slats.2"])
@@ -950,6 +955,8 @@ def hq():
     r.on(run[1], "top.1", "top.monitor", 180)
     r.on(run[2], "top.1", "top.trays")
     r.put("chair.desk", 13.6, 15.7)
+    # The first screen that somebody sees who comes in: a live camera hangs in it.
+    r.wall("n", 14.9, ["screen.wall.2"])
     r.wall("n", 18.0, ["mug.wall.1"])
     r.put("camera.stand", 18.55, 15.3, 180)
     r.wall("e", 14.6, ["rack.duty.2"])
@@ -1155,34 +1162,29 @@ def belts():
 
 def factory():
     """Assembly hall. Its machines and belts are real production lines (keystone-* in factory-line-designs.ts) and stand in
-    x 3-33 and 35-63, y 5-23, in x 4-32, y 29-34 and in x 42-63, y 37-46. Here is only what stands around them."""
+    x 3-33 and 35-63, y 5-23, in x 4-32, y 29-34 and in x 42-63, y 37-46. Here is only what stands around them.
+    Gantries and cranes are in the plan (`gantries`, `cranes`); the ground below the travelling crane stays free for its crates."""
     r = Room("factory", window=(0, 14, 30, 40))
     r.wall("n", 1.0, ["bench.work.3", 0.4, "bench.work.3", 0.4, "rack.paint", 0.4, "cabinet.power", "cabinet.power", "cabinet.power", 0.4, "locker.row.2", "locker.row.2", 0.4, "bench.work.3", 0.4])
     r.wall("n", 42.0, ["bench.work.3", 0.4, "bench.work.3", 0.4, "tank.2", 0.2, "tank.2", 0.4, "cabinet.power", "cabinet.power", "cabinet.power", 0.4, "locker.row.2"])
     r.wall("w", 2.0, ["crate.stack.a", "crate.stack.b", 0.4, "barrel.4", "barrel.4", 0.6, "crate.stack.a", 0.6, "bench.work.3", 0.4, "bench.work.3", 0.4, "cabinet.power", "cabinet.power"])
     r.wall("w", 43.6, ["locker.row.2", 0.4, "bench.work.3", 0.4, "crate.stack.b", 0.4, "tank.2"])
     r.wall("e", 2.0, ["tank.4", 0.3, "tank.4", 0.3, "tank.4", 0.5, "cabinet.power", "cabinet.power", 0.5, "crate.stack.a", "crate.stack.b", 0.6, "bench.work.3", 0.4, "bench.work.3", 0.5, "crate.stack.a", 0.4, "barrel.4", "barrel.4", 0.5, "bench.work.3"])
-    r.wall("s", 2.0, ["crate.stack.b", 0.15, "crate.stack.a", 0.85, "gantry.4", "gantry.4", "gantry.4", "gantry.4", 1.0, "crate.stack.a", "crate.stack.b", 1.0, "barrel.4", "barrel.4", 1.0, "hopper.4", 0.4, "hopper.4"])
+    r.wall("s", 2.0, ["crate.stack.b", 0.15, "crate.stack.a"])
+    r.wall("s", 33.1, ["hopper.4", 0.4, "hopper.4"])
     for x, y in ((15.4, 45.4), (26.0, 46.0), (44.0, 46.0)):
-        r.put("arm.loader", x, y, 180)
         r.put("cart.tool", x + 2.6, y + 1.4, 30, "cargo:red")
-    for x in (12.0, 18.0, 44.0, 50.0):
+    for x in (12.0, 18.0):
         r.put("console.end", x, 27.4)
-    # Yellow rails keep people off the hot side of the smelters; loads wait beside the way in and out.
-    for y in (24.2, 5.4):
-        for x in (12.0, 14.0, 16.0, 26.0, 42.0, 44.0, 46.0, 54.0):
-            r.put("rail.guard.2", x, y)
-    for x in (39.0, 43.0, 57.0, 61.0):
-        for y in (33.6, 30.0):
-            r.put("pallet", x, y)
-            for i, (dx, dy, z) in enumerate(((0, 0, 0.16), (0, 0, 1.01), (0.1, -1.2, 0))):
-                r.put("crate.store", x + dx, y + dy, 0, ("cargo:amber", "cargo:dark", "cargo:white", "cargo:amber")[(i + int(x)) % 4], z)
-    for x, y in ((8.0, 26.0), (24.0, 25.6), (40.0, 26.0), (56.0, 25.6)):
+    # Yellow rails keep people off the hot side of the smelters.
+    for x in (12.0, 14.0, 16.0, 42.0, 44.0, 46.0):
+        r.put("rail.guard.2", x, 5.4)
+    for x, y in ((8.0, 26.0), (24.0, 25.6)):
         r.put("barrel.4", x, y)
         r.put("cart.tool", x + 1.8, y + 0.2, 20, "cargo:red")
-    for x, y in ((16.0, 35.6), (48.0, 35.6)):
-        r.put("drum.cable", x, y, 15, "cargo:amber")
+    r.put("drum.cable", 16.0, 35.6, 15, "cargo:amber")
     r.put("lifter", 24.0, 38.0, 200)
+    r.put("crane.desk", 51.5, 30.5)
     r.person("crew.b", 13.6, 29.0, 200)
     r.person("crew.a", 20.0, 28.6, 0)
     r.person("crew.c", 11.0, 27.2, 90)

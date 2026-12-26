@@ -32,6 +32,9 @@ import {
 export type { DriveSound, ShipTelemetry } from "./ship-sound";
 export type { MountAudio } from "./game-sound-rounds";
 export type { ShipCue as SoundCue } from "./ship-sound-catalogue";
+/** Whether the bank has this sound: a name may be used before its recording is there. */
+export const hasCue = (name: string): name is SoundCue =>
+  Object.hasOwn(cueBytes, name);
 
 /** Where an event is heard from. */
 export type SoundFrom = {
@@ -88,7 +91,10 @@ const uiCues = new Set<SoundCue>([
   "sell",
   "snap",
 ]);
-const critical = new Set<SoundCue>([
+const critical = new Set<string>([
+  // What a strike does to the power of a ship.
+  "trip-out",
+  "trip-back",
   "radiation-warning",
   "hull-breach",
   "part-lost",
@@ -108,6 +114,9 @@ const critical = new Set<SoundCue>([
   "strike-leader",
   "strike-shield",
   "strike-hull",
+  "strike-rock",
+  "crane-hold",
+  "crane-power-loss",
   "shield-fray",
   "breach",
   "fire",

@@ -7,7 +7,7 @@ the piece and no items: nobody can take them. scripts/art_library/ship_furniture
 from math import cos, pi, sin, tau
 from random import Random
 
-from forms import GRAPHITE, STEEL, Vector, cut_rect, fillet, fitting, handle, inset, medmark, octagon, panel, ring, screen, slashes, strip, ticks
+from forms import GRAPHITE, STEEL, Vector, cut_rect, fillet, fitting, handle, inset, medmark, octagon, panel, ring, screen, slashes, strip, ticks, wall_case
 from green import crown, limb, rosette, soil
 from habitat import bowl as pan_of_toilet
 
@@ -1490,6 +1490,13 @@ def _(p):
     p.use(0, 0, 180, "lie")
     p.solid((-0.45, -0.88, 0.46, 0.88, 0.62))
     p.light(0.06, 0.1, 1.05, "cool", 8, 0.1)
+
+
+@fitting("cabin.screen.wall", (2.0, 0.25, 1.6875), "Wall screen on two arms, two tiles wide, for a camera or a page of the ship", "cabin")
+def _(p):
+    x, z, w, h = glass = -0.80, 0.66, 1.60, 0.90
+    wall_case(p, 0.125, glass, out=0.22, gap=0.06, arm=0.125, cable=False)
+    p.light(0, -0.4, z + h / 2, "cool", 4, 0.3)
 
 
 @fitting("cabin.scanner", (2.5, 0.5, 1.6), "Wall scanner: a wide screen with a body outline, two arms and a chart", "cabin", "medical")

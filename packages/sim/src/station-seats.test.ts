@@ -87,6 +87,26 @@ test("everyone can sit down on Keystone's seats and get up again", () => {
   expect(places.size).toBe(seats.length);
 }, 60_000);
 
+test("the ring round the tree of the atrium has eight places at its edge", () => {
+  const ring = [...allStationSeats(keystone)].filter((s) => s.fixture);
+  expect(ring.map(({ id }) => id)).toEqual(
+    [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `tree-127/${n}`),
+  );
+  const { at, size } = keystone.plan.fixtures.find(
+    ({ id }) => id === "tree-127",
+  )!;
+  for (const { x, y, facing } of ring) {
+    const out = [x - at[0], y - at[1]] as const,
+      away = Math.hypot(...out);
+    // As far behind the edge as on any other seat, looking away from the tree.
+    expect(size![0] / 2 - away).toBeGreaterThan(0.3);
+    expect(size![0] / 2 - away).toBeLessThan(0.7);
+    expect(
+      (-Math.sin(facing) * out[0] + Math.cos(facing) * out[1]) / away,
+    ).toBeGreaterThan(0.95);
+  }
+});
+
 test("a bed is sat on by two or lain in by one, and so is a couch", () => {
   const seats = [...allStationSeats(keystone)];
   for (const kind of ["bed.medical", "bench.2", "booth.seat"]) {

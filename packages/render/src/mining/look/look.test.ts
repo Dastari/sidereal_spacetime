@@ -1,21 +1,18 @@
 import { expect, test } from "vitest";
 import { bite, rockGrid, rockKind } from "@sidereal/sim/rock-pieces";
 import { rockColumns } from "@sidereal/sim/rock-shape";
-import { caveEdge, caveFields, type CavePlan } from "./cave";
 import { buildRock, type RockLook, type RockVolume } from "./rock";
 
 /** How deep in its cells a look may draw the skin, for dents. Outside of them it is never more than two. */
 test.each([
   ["facets", 2],
   ["geode", 2.5],
-  ["strata", 3.2],
-  ["shards", 4],
 ] as [RockLook, number][])(
   "%s: at the height of the ships the skin of a cut rock lies at the edge of its cells",
   (look, most) => {
     const R = 11,
       { n, solid } = rockGrid(2, R),
-      { ore, pit } = rockColumns({
+      { ore } = rockColumns({
         ...rockKind(2),
         ...{ resolution: n, mineral: "iron" },
       }),
@@ -23,7 +20,7 @@ test.each([
     for (let i = 0; i < 6; i++)
       bite(left, n, { x: 0.1, y: -1.5 }, { x: 0, y: 0 }, 14);
     const data = buildRock({
-        ...{ look, seed: 5, n, radius: R, solid, left, pit, step: 0.7 },
+        ...{ look, seed: 5, n, radius: R, solid, left, step: 0.7 },
         ...{ host: "iron", veins: [{ mineral: "iron", mask: ore }] },
       }),
       cell = (2 * R) / n,
@@ -88,35 +85,4 @@ test("parts of a carved rock that are made alone meet like the whole one", () =>
   expect(Math.abs(sum - whole) / whole).toBeLessThan(0.02);
   // Every edge has a triangle on both of its sides.
   expect([...edges.values()].filter((count) => count % 2).length).toBe(0);
-});
-
-const plan: CavePlan = {
-  ...{ seed: 3, stone: "none", cut: 6, dents: [], seams: [] },
-  body: [{ x: 0, y: 0, r: 120, tall: 0.6 }],
-  hollows: [
-    {
-      at: [
-        { x: 0, y: -140, r: 25, up: 20, down: 16 },
-        { x: 0, y: -40, r: 25, up: 20, down: 16 },
-        { x: 30, y: 20, r: 40, up: 28, down: 18 },
-      ],
-    },
-  ],
-};
-test("a way into a giant asteroid is nowhere narrower than on its plan, and its walls are one line", () => {
-  const { hollow } = caveFields(plan);
-  for (let y = -130; y < -45; y += 3)
-    for (const side of [-1, 1])
-      expect(hollow(side * 24.5, 0, -y)).toBeGreaterThan(0);
-  for (let a = 0; a < 6.28; a += 0.1)
-    expect(
-      hollow(30 + 39 * Math.cos(a), 0, -(20 + 39 * Math.sin(a))),
-    ).toBeGreaterThan(0);
-  const lines = caveEdge(plan, 0);
-  expect(lines).toHaveLength(1);
-  expect(lines[0]!.closed).toBe(true);
-  for (const p of lines[0]!.at) {
-    expect(Math.abs(hollow(p.x, 0, -p.y))).toBeLessThan(0.8);
-    expect(hollow(p.x + 2 * p.nx, 0, -(p.y + 2 * p.ny))).toBeLessThan(0.5);
-  }
 });

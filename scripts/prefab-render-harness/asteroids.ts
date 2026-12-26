@@ -1,6 +1,6 @@
 /**
- * Review of asteroids with the real game renderer: whole, cut and broken, with a ship beside them. The
- * look "game" goes the way of the game (field, worker, mining); the others are built here by themselves.
+ * Review of asteroids with the real game renderer: whole, cut and broken, with a ship beside them. All
+ * goes the way of the game (field, worker, mining).
  *   ?prefab=ind.m.mule-plan&w=1280&h=720
  *   __rocks.show({ rocks: [...], camera: { at: [x, y, height], radius, beta, alpha } })
  */
@@ -24,31 +24,13 @@ import {
   packCells,
   ROCK_RULES,
   rockGrid,
-  rockKind,
 } from "@sidereal/sim/rock-pieces";
-import { rockColumns, type AsteroidMineral } from "@sidereal/sim/rock-shape";
 import { nextCell, rockInside } from "@sidereal/sim/rock-carving";
-import {
-  oreInCuts,
-  oreOnSkin,
-  ROCK_SIGHT,
-} from "../../packages/sim/src/rock-sight";
-import { rockForm } from "../../packages/sim/src/rock-form";
+import { toldOre } from "@sidereal/sim/rock-sight";
 import type { RemoteShipSnapshot } from "../../packages/render/src/prefab-ship/remote-exteriors";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
-import {
-  buildRock,
-  rockLid,
-  type RockLook,
-  type RockVolume,
-} from "../../packages/render/src/mining/look/rock";
-import {
-  rockMaterial,
-  rockMesh,
-} from "../../packages/render/src/mining/look/material";
 
 import { rockBuilderOf } from "../../packages/render/src/mining/look/rock-builder";
-import { createCave, type CaveView } from "./asteroid-cave";
 
 const q = new URLSearchParams(location.search),
   canvas = document.getElementById("view") as HTMLCanvasElement,
@@ -61,10 +43,8 @@ canvas.style.height = `${canvas.height}px`;
 type Body = NonNullable<SceneState["bodies"]>[number];
 type Mined = NonNullable<SceneState["mining"]>["rocks"][number];
 interface Rock {
-  look: "game" | "mix" | RockLook;
-  /** Metres above the plane in which the ships fly; how much darker and bluer it is, 0 to 1. */
+  /** Metres above the plane in which the ships fly. */
   height?: number;
-  haze?: number;
   x: number;
   y: number;
   radius: number;
@@ -80,10 +60,6 @@ interface Rock {
   aim?: { x: number; y: number };
   /** Apart in the parts that it breaks into. */
   broken?: number;
-  hot?: boolean;
-  /** A large rock: metres round the ship in which its high part is away. Without it all of it is there. */
-  open?: number;
-  step?: number;
 }
 interface View {
   /** Draws the plane in which the ships fly, so many metres to each side of `at`. */
@@ -95,11 +71,6 @@ interface View {
     wide: number;
     colour: number[];
   }[];
-  /** Where a scanner or a laser points: the ore of the rock there glints. */
-  aim?: { x: number; y: number; radius: number; strength: number };
-  /** Seconds since the last bite. */
-  cooled?: number;
-  cave?: CaveView;
   /** The ships have their front and spot lights on, as in the game; so much dust hangs in the beams. */
   beams?: { haze: number };
   /** Other ships; `dark` ones have no power, `wounds` as in `ship-wounds`. */
@@ -126,7 +97,7 @@ const goneOf = (solid: Uint8Array, left: Uint8Array) => {
   const count = (cells: Uint8Array) => cells.reduce((sum, one) => sum + one, 0);
   return Math.min(0.95, (1 - count(left) / count(solid)) / ROCK_RULES.eaten);
 };
-/** In the game a cave tells its own haze; here it is written over that of open space. */
+/** The haze of an area, written over that of open space. */
 let haze = 0;
 const float4 = UniformBuffer.prototype.updateFloat4;
 UniformBuffer.prototype.updateFloat4 = function (name, x, y, z, w) {
@@ -140,44 +111,23 @@ async function main() {
     ship = prefabConstructionDocument(doc, defaultPrefabComponentCatalog()),
     lasers = miningLasers(doc);
   let scene: Scene,
-    material: ReturnType<typeof rockMaterial> | undefined,
-    far: ReturnType<typeof rockMaterial> | undefined,
-    lidded: ReturnType<typeof rockMaterial> | undefined,
     bodies: Body[] = [],
     meshes: Mesh[] = [],
     view: View = {
       rocks: [],
       camera: { at: [0, 0, 0], radius: 60, beta: 0.5 },
     };
-  let views = 0,
-    cave: ReturnType<typeof createCave> | undefined;
-  const build = (
-    r: Rock,
-    index: number,
-    mined: Mined[],
-  ): { ms: number; triangles: number } => {
-    const today = rockGrid(r.seed, r.radius),
-      // The proposed form of a rock, for ships and lasers as well.
-      grid =
-        r.look === "game"
-          ? today
-          : { n: today.n, solid: rockForm(r.seed, today.n) },
+  let views = 0;
+  const build = (r: Rock, index: number, mined: Mined[]) => {
+    const grid = rockGrid(r.seed, r.radius),
       massive = r.radius >= 30,
       names = r.minerals.split(","),
-      kind = rockKind(r.seed),
-      columns = rockColumns({
-        ...kind,
-        resolution: grid.n,
-        mineral: names[0] as AsteroidMineral,
-      }),
       inside = massive ? rockInside(r.seed, r.radius, names) : undefined,
       heading = r.heading ?? 0,
       left = grid.solid.slice(),
-      heat = new Float32Array(left.length),
       from = r.from ?? { x: 0.15, y: -1.5 },
       aim = r.aim ?? { x: 0, y: 0 };
     for (let i = 0; i < (r.bites ?? 0); i++) {
-      const before = left.slice();
       if (massive) {
         const k = nextCell(
           left,
@@ -189,12 +139,6 @@ async function main() {
         );
         if (k >= 0) left[k] = 0;
       } else bite(left, grid.n, from, aim, r.bite ?? 12);
-      const age = r.bites! - i,
-        lasting = massive ? 14 : 3;
-      if (r.hot !== false && age <= lasting)
-        left.forEach((there, k) => {
-          if (!there && before[k]) heat[k] = 1 - (age - 1) / lasting;
-        });
     }
     const pieces: {
       cells: Uint8Array;
@@ -220,110 +164,39 @@ async function main() {
         });
       });
     } else pieces.push({ cells: left, x: 0, y: 0 });
-    let ms = 0,
-      triangles = 0;
     pieces.forEach(({ cells, x, y, own }, i) => {
       const at = { x: r.x + x, y: r.y + y };
-      if (r.look === "game") {
-        const id = r.broken
-          ? `rock-${views}-${index}~0.${i}`
-          : `rock-${views}-${index}`;
-        bodies.push({
-          ...{ id, x: at.x + (own?.x ?? 0), y: at.y + (own?.y ?? 0) },
-          ...{ radius: own?.radius ?? r.radius, seed: r.seed, heading },
-          ...{ kind: "asteroid", vx: 0, vy: 0, omega: 0 },
-          height: r.height ?? 0,
-          appearance: names[0]!,
+      const id = r.broken
+        ? `rock-${views}-${index}~0.${i}`
+        : `rock-${views}-${index}`;
+      bodies.push({
+        ...{ id, x: at.x + (own?.x ?? 0), y: at.y + (own?.y ?? 0) },
+        ...{ radius: own?.radius ?? r.radius, seed: r.seed, heading },
+        ...{ kind: "asteroid", vx: 0, vy: 0, omega: 0 },
+        height: r.height ?? 0,
+        appearance: names[0]!,
+        ...(inside && { skin: toldOre(inside.vein, grid, left).skin }),
+      });
+      if (r.bites || r.broken)
+        mined.push({
+          // So much goes with the cells that a laser takes.
+          ...{
+            id,
+            left: own ? 100 : Math.round(100 - 100 * goneOf(grid.solid, left)),
+            total: 100,
+          },
+          form: {
+            cellsLeft: packCells(cells),
+            rockRadius: r.radius,
+            ...{ frameX: at.x, frameY: at.y },
+            ...{ fromX: r.x, fromY: r.y },
+            ...(massive && {
+              minerals: r.minerals,
+              ...toldOre(inside!.vein, grid, cells),
+            }),
+          },
         });
-        if (r.bites || r.broken)
-          mined.push({
-            // So much goes with the cells that a laser takes.
-            ...{
-              id,
-              left: own
-                ? 100
-                : Math.round(100 - 100 * goneOf(grid.solid, left)),
-              total: 100,
-            },
-            form: {
-              cellsLeft: packCells(cells),
-              rockRadius: r.radius,
-              ...{ frameX: at.x, frameY: at.y },
-              ...{ fromX: r.x, fromY: r.y },
-              ...(massive && { minerals: r.minerals }),
-            },
-          });
-        return;
-      }
-      // Only what the server would tell somebody who sees this rock.
-      const of =
-          inside?.vein ?? Int8Array.from(columns.ore, (ore) => (ore ? 0 : -1)),
-        told = oreInCuts(of, grid.solid, cells, grid.n);
-      const volume: RockVolume = {
-          skinOre: { n: ROCK_SIGHT.squares, mask: oreOnSkin(of, grid.n) },
-          // Plain rock is cut stone, rock with ore is crust and heart.
-          look:
-            r.look === "mix"
-              ? names[0] === "none"
-                ? "facets"
-                : "geode"
-              : r.look,
-          ...{ seed: r.seed % 99991, n: grid.n },
-          ...{ radius: r.radius, solid: grid.solid, heat },
-          left: r.bites || r.broken ? cells : undefined,
-          host: names[0] as AsteroidMineral,
-          veins: massive
-            ? names.map((mineral, v) => ({
-                mineral: mineral as AsteroidMineral,
-                mask: Uint8Array.from(told, (it) => (it === v ? 1 : 0)),
-              }))
-            : names[0] === "none"
-              ? []
-              : [
-                  {
-                    mineral: names[0] as AsteroidMineral,
-                    mask: Uint8Array.from(told, (it) => (it === 0 ? 1 : 0)),
-                  },
-                ],
-          step:
-            r.step ??
-            (massive ? 1.4 : Math.max(0.3, Math.min(0.55, r.radius * 0.055))),
-        },
-        t0 = performance.now(),
-        cut = !!volume.left,
-        // A cut in a large rock is a quarry; what stands higher is a part of its own that can go away.
-        data = buildRock({
-          ...volume,
-          ...(massive && cut && { quarry: { top: 5.5, floor: -4.8 } }),
-        }),
-        lid = massive && cut && rockLid(buildRock(volume), 2.5);
-      ms += performance.now() - t0;
-      triangles += data.indices.length / 3;
-      const mesh = rockMesh(data, (material ??= rockMaterial(scene)));
-      if (r.haze) {
-        far ??= rockMaterial(scene);
-        far.albedoColor.set(
-          1 - 0.72 * r.haze,
-          1 - 0.62 * r.haze,
-          1 - 0.48 * r.haze,
-        );
-        mesh.material = far;
-      }
-      mesh.metadata = { ...mesh.metadata, at };
-      mesh.position.set(at.x, r.height ?? 0, -at.y);
-      mesh.rotation.y = heading;
-      meshes.push(mesh);
-      if (lid) {
-        triangles += lid.indices.length / 3;
-        lidded ??= rockMaterial(scene);
-        lidded.setOpen(0, 0, r.open ?? 0);
-        const top = rockMesh(lid, lidded);
-        top.position.copyFrom(mesh.position);
-        top.rotation.y = heading;
-        meshes.push(top);
-      }
     });
-    return { ms: Math.round(ms), triangles };
   };
   const light = ([r, g, b]: number[], alpha: number) => {
     const m = new StandardMaterial("light", scene);
@@ -342,14 +215,8 @@ async function main() {
       meshes = [];
       bodies = [];
       const mined: Mined[] = [],
-        cost = view.rocks.map((r, i) => build(r, i, mined)),
         at = view.ship ?? { x: 0, y: -4000, heading: 0 };
-      material?.setClock(view.cooled ?? 0);
-      far?.setClock(view.cooled ?? 0);
-      lidded?.setClock(view.cooled ?? 0);
-      const point = view.aim ?? { x: 0, y: 0, radius: 0, strength: 0 };
-      for (const m of [material, far, lidded])
-        m?.setAim(point.x - at.x, at.y - point.y, point.radius, point.strength);
+      view.rocks.forEach((r, i) => build(r, i, mined));
       if (view.plane) {
         const { x, y, half } = view.plane;
         for (let i = -6; i <= 6; i++)
@@ -396,7 +263,7 @@ async function main() {
         mesh.position.z += at.y;
       }
       Object.assign(state, {
-        ...{ x: at.x, y: at.y, heading: at.heading },
+        ...{ x: at.x, y: at.y, heading: at.heading, vx: 0, vy: 0, omega: 0 },
         ...{ mountShipId: "own", reducedMotion: false },
         mining: {
           rocks: mined,
@@ -415,8 +282,6 @@ async function main() {
             : [],
         },
       });
-      if (view.cave) cave ??= createCave(scene);
-      cave?.show(view.cave, at);
       others = {
         epoch: ++epoch,
         shipMotion: (view.ships ?? []).map(({ id }) => ({ shipId: id })),
@@ -428,7 +293,6 @@ async function main() {
       };
       for (const tell of [...listeners]) tell();
       world.update({ ...state });
-      return view.cave ? [cave!.cost, ...cost] : cost;
     },
     /** Nothing is with the worker any more. */
     get idle() {

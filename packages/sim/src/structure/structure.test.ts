@@ -343,7 +343,7 @@ describe("a small station", () => {
         );
         expect(highest).toBeLessThanOrEqual(cut ?? plan[3] + 17);
         expect(
-          new Set(structureLeaves(input).map(({ run }) => run)).size,
+          new Set(structureLeaves(input).layers.map(({ run }) => run)).size,
         ).toBeGreaterThanOrEqual(cut ? 3 : 1);
       }
     }
@@ -609,6 +609,28 @@ describe("boards on the sides", () => {
       for (const { w, h } of names) expect(Math.min(w, h)).toBeGreaterThan(0.2);
     }
   });
+  it("every ship carries emblem and number on both sides, between all its lamps, doors and nozzles (#1876)", () => {
+    const catalog = defaultPrefabComponentCatalog(),
+      missing: string[] = [];
+    for (const doc of [prefabById("fed.s.wren-plan")!, ...SHIP_PLANS]) {
+      const input = structureOfShip(doc, catalog, 0),
+        { names } = buildStructure(input);
+      for (const [side, y] of [
+        ["port", 1],
+        ["starboard", -1],
+      ] as const) {
+        const has = (what: string) =>
+          names.some(
+            (n) => n.what === what && !n.flat && -Math.cos(n.turn) * y > 0.5,
+          );
+        // Shuttles and fighters have room for the number only.
+        if (!has("number") || (!input.small && !has("emblem")))
+          missing.push(`${doc.id} ${side}`);
+      }
+    }
+    // Between the nozzles and the door of this shuttle no plate has room.
+    expect(missing).toEqual(["rj.s.shuttle-plan starboard"]);
+  });
   it("bolts yellow plates on the raiders only, never under a name", () => {
     const layers = (id: string) =>
         buildStructure(
@@ -807,55 +829,55 @@ it("puts a single small engine between blocks of armour, and leaves its way out 
 // The plates under the large number on the left fin of the Watch ships lie flat (#1652).
 it("keeps the layers of the approved ship plans as they are", () => {
   const expected: Record<string, string> = {
-    "fed.s.wren-plan": "12b0e818bd8b026b",
-    "fed.m.crest": "670c5967b697572e",
-    "fed.l.bastion": "961034285fd979c6",
-    "rj.s.jackal": "2bb855f9225a1f86",
-    "rj.m.marauder": "4f398e40ea62d86d",
-    "rj.l.maw": "129ed3735867bbff",
-    "au.s.lumen": "5c2019d0f69ba6d6",
-    "au.m.crescent": "c7c961008071106d",
-    "au.l.cathedral": "2c08275c59203384",
-    "ind.m.mule": "17ad5379829993a3",
-    "cry.m.shard": "3cc26d3d3384beb0",
-    "fed.m.wayfarer": "01874daf51391cfc",
-    "fed.s.petrel-fleet": "bd658a5da6317863",
-    "fed.m.heron-fleet": "891aefd7c36cbff9",
-    "fed.l.kestrel-fleet": "3923e96c83ee4e45",
-    "fed.l.albatross-fleet": "aa7ea3382400f1e1",
-    "fed.m.wayfarer-plan": "b11a4d1c26be07ad",
-    "fed.s.petrel-plan": "46256dcad007e427",
-    "fed.m.crest-plan": "455a2a4aad976a9e",
-    "fed.l.kestrel-plan": "1fa57fbb770be6cb",
-    "fed.l.bastion-plan": "d4ce5eadcc605b28",
-    "au.s.lumen-plan": "834a2b66065d8914",
-    "au.m.crescent-plan": "608e9318b38051fc",
-    "au.l.cathedral-plan": "20d99e61a5920b69",
-    "ind.m.mule-plan": "f2631e04252f848a",
-    "cry.m.shard-plan": "7f9e1855c3e560ee",
-    "rj.m.marauder-plan": "6298c824567e4147",
-    "fed.m.heron-plan": "5e3aaec181dc60c9",
-    "fed.l.albatross-plan": "d3e28cbbb9a90b52",
-    "rj.l.maw-plan": "18721150c380eebb",
-    "rj.s.jackal-plan": "394dfce2503914db",
-    "cw.s.patrol-plan": "2ac8f15bc8af5e5c",
-    "cw.m.cutter-plan": "05303ea97ef62973",
-    "fed.s.shuttle-plan": "5f75bfe1f4d4961c",
-    "au.s.shuttle-plan": "47a9fcbc510f72a6",
-    "rj.s.shuttle-plan": "ad35705e1d908ae1",
-    "cw.s.shuttle-plan": "060eb4766dec1683",
-    "ind.s.shuttle-plan": "2cf9a53838771282",
-    "cry.s.shuttle-plan": "8af2697608422cb6",
-    "cw.s.patrol": "f019a2101c61e8d1",
-    "cw.m.cutter": "1ff9ff81cbe68670",
-    "fed.s.sentinel": "671b47018ae30b7b",
-    "fed.s.wren": "a86eca52c9cf8948",
-    "fed.xs.fighter-plan": "d3cd147da25268f2",
-    "rj.xs.fighter-plan": "de9ca2f213a2ae90",
-    "au.xs.fighter-plan": "3cbb214f0b24d134",
-    "cw.xs.fighter-plan": "95b4940005b7e607",
-    "ind.xs.fighter-plan": "12225e50b7f5dd6d",
-    "cry.xs.fighter-plan": "375309234ccb0a58",
+    "fed.s.wren-plan": "0d792a2dc9765f01",
+    "fed.m.crest": "667b0a90ee1b024b",
+    "fed.l.bastion": "c9b0dbd44081a2bb",
+    "rj.s.jackal": "3c3b943148c0aff5",
+    "rj.m.marauder": "b71a7675c453efd1",
+    "rj.l.maw": "e166a641b8e25eae",
+    "au.s.lumen": "7d1ca8bb81934040",
+    "au.m.crescent": "a67416430c505341",
+    "au.l.cathedral": "ca5635e026bc7d7e",
+    "ind.m.mule": "18f6a29102856b40",
+    "cry.m.shard": "e34c585ab53ab239",
+    "fed.m.wayfarer": "1d645f95fb1a3958",
+    "fed.s.petrel-fleet": "2b985544505cce8a",
+    "fed.m.heron-fleet": "d8c2294de9479772",
+    "fed.l.kestrel-fleet": "098cff3e33f99225",
+    "fed.l.albatross-fleet": "26b9a02ae5de9148",
+    "fed.m.wayfarer-plan": "f1cbd5a16c291448",
+    "fed.s.petrel-plan": "1136792189d7579e",
+    "fed.m.crest-plan": "6742b5919f2ecc06",
+    "fed.l.kestrel-plan": "6a3508c068d51a2f",
+    "fed.l.bastion-plan": "89809b52cc5947f5",
+    "au.s.lumen-plan": "74b766edef289283",
+    "au.m.crescent-plan": "6cdd73f128f50016",
+    "au.l.cathedral-plan": "f028628eb6ef1e71",
+    "ind.m.mule-plan": "8209900af56e17ec",
+    "cry.m.shard-plan": "25f35fa5430e5d20",
+    "rj.m.marauder-plan": "8ff274fe1bf8a1d9",
+    "fed.m.heron-plan": "555d0d0a5892b06b",
+    "fed.l.albatross-plan": "d35d9875e3884ff5",
+    "rj.l.maw-plan": "fe47d3f5d555217f",
+    "rj.s.jackal-plan": "dc3ed3eb106bc60b",
+    "cw.s.patrol-plan": "2cfcd1d47ba4140c",
+    "cw.m.cutter-plan": "2fbfb5f379883b5d",
+    "fed.s.shuttle-plan": "e7f6983d1ead569b",
+    "au.s.shuttle-plan": "d5f9a6030ab15998",
+    "rj.s.shuttle-plan": "10a3c55f50aa2f7b",
+    "cw.s.shuttle-plan": "4e30d700d507c861",
+    "ind.s.shuttle-plan": "f532f18a32194d22",
+    "cry.s.shuttle-plan": "480292f67cb225e1",
+    "cw.s.patrol": "c19e17e5271981b2",
+    "cw.m.cutter": "61c7d0e57b7313d7",
+    "fed.s.sentinel": "4734c6bf997d657e",
+    "fed.s.wren": "1cbfcd51c46d70c4",
+    "fed.xs.fighter-plan": "1dad30009fd4bd72",
+    "rj.xs.fighter-plan": "eda7299123d00913",
+    "au.xs.fighter-plan": "ac41470448bc3627",
+    "cw.xs.fighter-plan": "e43dcdc314fda272",
+    "ind.xs.fighter-plan": "40e3c57cbd47769b",
+    "cry.xs.fighter-plan": "413548083494becf",
   };
   const seen = new Set<string>();
   const all = [

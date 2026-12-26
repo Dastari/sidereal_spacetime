@@ -17,12 +17,7 @@ import {
   veinsOf,
   type RockKeys,
 } from "@sidereal/sim/rock-contents";
-import {
-  oreInCuts,
-  oreOnSkin,
-  packOre,
-  packSkin,
-} from "@sidereal/sim/rock-sight";
+import { oreInCuts, toldOre } from "@sidereal/sim/rock-sight";
 import type { AsteroidRockStateRow, TouchedRockVein } from "./asteroid-fields";
 import { lastingSecret } from "./lasting-secret";
 import { isCarved, isPieceId, mineralsOf, type RockForm } from "./rock-pieces";
@@ -107,19 +102,15 @@ export function oreSeen(
   { frame, grid, left }: Pick<RockForm, "frame" | "grid" | "left">,
 ) {
   const { vein } = oreIn(db, of, frame.radius),
-    cuts = oreInCuts(vein, grid.solid, left, grid.n),
-    skin = oreOnSkin(vein, grid.n),
-    seen = new Set(cuts);
-  if (skin.includes(1)) seen.add(0);
+    // The first ore is told of every rock.
+    seen = new Set([0, ...oreInCuts(vein, grid.solid, left, grid.n)]);
   return {
-    skin: packSkin(skin),
-    ore: packOre(cuts),
+    ...toldOre(vein, grid, left),
     /** Its ores in their order, "" for one that nobody has seen yet. */
     minerals: mineralsOf(of.rock)
       .map((name, i) => (seen.has(i) ? name : ""))
       .join()
       .replace(/,+$/, ""),
-    seen,
   };
 }
 

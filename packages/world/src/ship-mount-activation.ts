@@ -2359,7 +2359,10 @@ export function ownScannerPlot(ctx: ReadContext) {
           channel,
           station,
           // Chart key only: no game action takes it and it does not name the ship.
-          contactId: mark(id),
+          // Going dark ends the old mark, so nobody can tell that it is the same ship (#1786).
+          contactId: mark(
+            !station && isRunningDark(ctx.db, id) ? `${id}|dark` : id,
+          ),
           x: Math.round(point.x / 100) * 100 || 0,
           y: Math.round(point.y / 100) * 100 || 0,
         };

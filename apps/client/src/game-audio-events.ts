@@ -19,6 +19,7 @@ import {
   weaponProfileOf,
   type DriveSound,
   type MountAudio,
+  hasCue,
   type SoundCue,
   type SoundState,
   type Surface,
@@ -29,6 +30,7 @@ import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { createWorkSounds, type workReadings } from "./train-audio";
 import { gameAudio } from "./game-audio";
 import { createStormSounds } from "./storm-sounds";
+import { createFieldSounds, type FieldBeds } from "./field-sounds";
 import { createPadSounds, preparePad, type PadVisit } from "./pad-sound";
 import { createFactorySounds } from "./factory-sounds";
 import { createGateSounds, type GateListener } from "./gate-sounds";
@@ -48,7 +50,7 @@ type Audio = Pick<
   | "update"
   | "cameraAlpha"
 > &
-  Partial<Pick<typeof gameAudio, "combatMusic" | "storm">>;
+  Partial<Pick<typeof gameAudio, "combatMusic" | "storm" | "prepare">>;
 /** Whether the renderer sends weapon events for this action (the rule in combat-fx.ts). */
 function sendsEvents(a: CombatActionState) {
   if (a.mode === "melee" || a.mode === "thrown") return false;
@@ -118,7 +120,7 @@ type Feedback = {
   station?: boolean;
   systemId?: string;
   /** A star wears down the shields of the ship, or is about to. */
-  radiation?: import("./star-radiation").StarWarning;
+  radiation?: import("./star-radiation").HazardWarning;
   chargingDrive?: boolean;
   jumpDrive?: SoundState["jumpDrive"];
   field?: boolean;
@@ -435,7 +437,14 @@ export function createWorldSound(audio: Audio = gameAudio) {
     previous ? panOf(previous, x, y) : 0,
   );
   const factory = createFactorySounds();
-  const thunder = createStormSounds((frame) => audio.storm?.(frame));
+  const thunder = createStormSounds((frame) => audio.storm?.(frame)),
+    inFields = createFieldSounds(
+      play,
+      audio.stop,
+      (levels) => (fieldBeds = levels),
+      (...cues) => audio.prepare?.(...cues),
+    );
+  let fieldBeds: FieldBeds | undefined;
   /** 0 to 1, in tenths: how much of a storm it is where the ship is. */
   let stormy = 0;
   const gates = createGateSounds(play, audio.stop, audio.callOff);
@@ -592,6 +601,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       loops,
       soon,
       ...floor,
+      fields: fieldBeds,
     };
   };
   let previous: SceneState | undefined,
@@ -637,6 +647,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       meta.systemId !== before?.systemId
     )
       thunder.clear();
+    inFields.clear();
     previous = s;
     last = meta;
     // The world is built behind the character screen. Its hum, steps and music
@@ -703,7 +714,9 @@ export function createWorldSound(audio: Audio = gameAudio) {
             ? mix?.star
             : undefined,
         radiation:
-          hearsStar(s, meta) && meta.radiation?.shipId === s.mountShipId
+          hearsStar(s, meta) &&
+          meta.radiation?.star &&
+          meta.radiation.shipId === s.mountShipId
             ? meta.radiation
             : undefined,
         fieldDrive:
@@ -822,8 +835,14 @@ export function createWorldSound(audio: Audio = gameAudio) {
         e.shipId === hull &&
         timely(e.activatedMicros)
       ) {
-        audio.combatMusic?.();
-        play("shield", 0.94, e.localX / 14);
+        // Lightning is not a fight.
+        const lightning = s.shipLightning?.some(
+          (l) => l.shipId === e.shipId && l.hitMicros === e.activatedMicros,
+        );
+        if (!lightning) audio.combatMusic?.();
+        // A strike has its own sound, see field-sounds.ts.
+        if (!lightning || !hasCue("strike-shield"))
+          play("shield", 0.94, e.localX / 14);
       }
     }
     for (const e of s.ordnanceImpacts ?? []) {
@@ -1216,9 +1235,15 @@ export function createWorldSound(audio: Audio = gameAudio) {
       ((s.interior && prev.interior) || eva?.walking) &&
       delta < 2
     ) {
-      stride += delta;
+      const ladder = !eva && onStation.onLadder();
+      // One climbs far more than one goes forward.
+      stride += delta * (ladder ? 3 : 1);
       const length = strideOf(s.sprinting);
-      if (stride >= length) {
+      if (ladder && stride >= length) {
+        stride %= length;
+        play("ladder-foot", 0.55);
+        play("ladder-hand", 0.4, 0, 0.16);
+      } else if (stride >= length) {
         stride %= length;
         const carpet = !eva && cabin?.carpet(s.localX, s.localY);
         play(
@@ -1371,18 +1396,27 @@ export function createWorldSound(audio: Audio = gameAudio) {
       const storm = Math.round(Math.min(1, area.storm) * 10) / 10,
         changed = storm !== stormy;
       stormy = storm;
-      const s = previous;
-      if (
-        storm &&
-        s &&
-        last &&
-        mix &&
-        !mix.jump &&
-        !s.dead &&
-        (coupled(s) || (s.eva && last.helmetSealed) || last.station)
-      ) {
+      const beds = JSON.stringify(fieldBeds),
+        s = previous,
+        now = last,
+        playing = mix,
+        hears =
+          s &&
+          now &&
+          playing &&
+          !playing.jump &&
+          !s.dead &&
+          (coupled(s) || (s.eva && now.helmetSealed) || now.station);
+      // The hull carries them: outside in a suit, or on a station, there is nothing of it.
+      if (hears && coupled(s))
+        inFields.moment(
+          area,
+          now?.radiation?.shipId === s.mountShipId ? now?.radiation : undefined,
+        );
+      else inFields.clear();
+      if (storm && hears) {
         const inside =
-          !!last.station ||
+          !!now.station ||
           !!s.stationWays ||
           (!s.eva &&
             !s.seated &&
@@ -1392,18 +1426,19 @@ export function createWorldSound(audio: Audio = gameAudio) {
           alpha: audio.cameraAlpha(),
           inside: !!inside,
           station:
-            !!last.berth ||
+            !!now.berth ||
             !!s.stations?.some(
               (p) => Math.hypot(p.x - area.x, p.y - area.y) < 950,
             ),
           busy: !!s.stationTalk?.busy || !!s.stationAlarm,
         });
       } else thunder.clear();
-      if (area.music === areaMusic && !changed) return;
+      const newBeds = beds !== JSON.stringify(fieldBeds);
+      if (area.music === areaMusic && !changed && !newBeds) return;
       areaMusic = area.music;
       if (!previous || !last || !mix) return;
       const musicZone = musicZoneOf(previous, last, areaMusic);
-      if (changed || musicZone !== mix.musicZone)
+      if (changed || newBeds || musicZone !== mix.musicZone)
         audio.update((mix = { ...mix, musicZone, ...standing(previous) }));
     },
     /** In each frame: what the gates in view do now. */

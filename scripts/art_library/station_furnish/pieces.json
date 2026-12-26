@@ -2058,20 +2058,41 @@
     {
       "id": "chart.orbit",
       "group": "office",
-      "note": "Dark wall chart of the system with orbit rings",
-      "size": [4, 0.12, 2.4],
+      "note": "Large wall screen at eye height, on two arms",
+      "size": [4, 0.34, 3.18],
       "cells": [4, 1],
       "bounds": [
-        [-2.0, -0.112, 0.0],
-        [2.0, 0.06, 2.415]
+        [-2.012, -0.283, 0.36],
+        [2.012, 0.06, 3.17]
       ],
       "lamps": 1,
-      "slots": ["metal", "emit_a", "emit_b"],
-      "pinned": ["screen"],
+      "slots": ["primary", "accent", "metal", "dark", "emit_a", "emit_b"],
+      "pinned": [],
       "collision": [],
+      "sockets": [
+        { "name": "screen", "at": [0.0, -0.268, 2.08], "size": [3.76, 1.78] }
+      ],
       "paint": "faction",
-      "lod0": { "triangles": 368, "vertices": 318, "draws": 1 },
-      "lod1": { "triangles": 164, "vertices": 218, "draws": 1 }
+      "lod0": { "triangles": 1484, "vertices": 1640, "draws": 1 },
+      "lod1": { "triangles": 406, "vertices": 620, "draws": 1 }
+    },
+    {
+      "id": "picture.chart.orbit",
+      "group": "office",
+      "note": "Painted picture for chart.orbit: the system with its orbits",
+      "size": [4, 0.34, 3.18],
+      "cells": [4, 1],
+      "bounds": [
+        [-1.88, -0.261, 1.19],
+        [1.88, -0.253, 2.97]
+      ],
+      "lamps": 0,
+      "slots": ["dark", "emit_a", "emit_b"],
+      "pinned": ["screen"],
+      "collision": [[-2.0, -0.17, 2.0, 0.17, 3.18]],
+      "paint": "faction",
+      "lod0": { "triangles": 538, "vertices": 572, "draws": 1 },
+      "lod1": { "triangles": 330, "vertices": 364, "draws": 1 }
     },
     {
       "id": "screen.wall.1",
@@ -2084,12 +2105,33 @@
         [0.6, 0.05, 2.14]
       ],
       "lamps": 1,
-      "slots": ["primary", "emit_a", "emit_b"],
-      "pinned": ["screen"],
+      "slots": ["primary", "dark", "emit_b"],
+      "pinned": [],
       "collision": [],
+      "sockets": [
+        { "name": "screen", "at": [0.0, -0.044, 1.72], "size": [1.04, 0.68] }
+      ],
       "paint": "faction",
-      "lod0": { "triangles": 136, "vertices": 128, "draws": 1 },
-      "lod1": { "triangles": 72, "vertices": 128, "draws": 1 }
+      "lod0": { "triangles": 114, "vertices": 84, "draws": 1 },
+      "lod1": { "triangles": 50, "vertices": 84, "draws": 1 }
+    },
+    {
+      "id": "picture.screen.wall.1",
+      "group": "office",
+      "note": "Painted picture for screen.wall.1: a list of news",
+      "size": [1.2, 0.1, 2.2],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.52, -0.037, 1.38],
+        [0.52, -0.034, 2.06]
+      ],
+      "lamps": 0,
+      "slots": ["dark", "emit_a"],
+      "pinned": ["screen"],
+      "collision": [[-0.6, -0.05, 0.6, 0.05, 2.2]],
+      "paint": "faction",
+      "lod0": { "triangles": 42, "vertices": 68, "draws": 1 },
+      "lod1": { "triangles": 42, "vertices": 68, "draws": 1 }
     },
     {
       "id": "shelf.wall.2",
@@ -2221,7 +2263,12 @@
       "pinned": ["cargo:amber", "leather"],
       "collision": [[-0.5, -0.45, 0.5, 0.45, 1.05]],
       "sockets": [
-        { "name": "screen", "at": [0.0, -0.13, 0.76], "size": [0.72, 0.36] },
+        {
+          "name": "screen",
+          "at": [0.0, -0.13, 0.76],
+          "size": [0.72, 0.36],
+          "tilt": 0.98
+        },
         { "name": "drone", "at": [0.0, 0.18, 0.8], "size": [0.6, 0.6] }
       ],
       "use": [{ "kind": "use", "at": [0, -0.85], "faceDeg": 0 }],
@@ -2232,23 +2279,80 @@
     {
       "id": "screen.wall.4",
       "group": "control",
-      "note": "Wall of screens in a chamfered frame: map in the middle, lists at the sides",
-      "size": [4, 0.2, 2.3],
+      "note": "Wall of screens at eye height, on two arms",
+      "size": [4, 0.34, 3.18],
       "cells": [4, 1],
       "bounds": [
-        [-2.0, -0.122, 0.0],
-        [2.0, 0.1, 2.3]
+        [-2.012, -0.243, 0.36],
+        [2.012, 0.1, 3.17]
       ],
       "lamps": 1,
-      "slots": ["accent", "metal", "dark", "emit_a", "emit_b"],
-      "pinned": ["screen"],
+      "slots": ["primary", "accent", "metal", "dark", "emit_a", "emit_b"],
+      "pinned": [],
       "collision": [],
       "sockets": [
-        { "name": "screen.main", "at": [0.0, -0.09, 1.23], "size": [1.8, 1.7] }
+        { "name": "screen", "at": [0.0, -0.228, 2.08], "size": [3.76, 1.78] }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 390, "vertices": 428, "draws": 1 },
-      "lod1": { "triangles": 246, "vertices": 428, "draws": 1 }
+      "lod0": { "triangles": 1484, "vertices": 1640, "draws": 1 },
+      "lod1": { "triangles": 406, "vertices": 620, "draws": 1 }
+    },
+    {
+      "id": "picture.screen.wall.4",
+      "group": "control",
+      "note": "Painted picture for screen.wall.4: map in the middle, lists at the sides",
+      "size": [4, 0.34, 3.18],
+      "cells": [4, 1],
+      "bounds": [
+        [-1.88, -0.216, 1.19],
+        [1.88, -0.213, 2.97]
+      ],
+      "lamps": 0,
+      "slots": ["dark", "emit_a"],
+      "pinned": ["screen"],
+      "collision": [[-2.0, -0.17, 2.0, 0.17, 3.18]],
+      "paint": "faction",
+      "lod0": { "triangles": 118, "vertices": 180, "draws": 1 },
+      "lod1": { "triangles": 118, "vertices": 180, "draws": 1 }
+    },
+    {
+      "id": "screen.wall.2",
+      "group": "control",
+      "note": "Wall screen at eye height, on two arms, as wide as two people",
+      "size": [2.4, 0.34, 2.78],
+      "cells": [3, 1],
+      "bounds": [
+        [-1.212, -0.243, 0.36],
+        [1.212, 0.1, 2.765]
+      ],
+      "lamps": 1,
+      "slots": ["primary", "accent", "metal", "dark", "emit_a", "emit_b"],
+      "pinned": [],
+      "collision": [],
+      "sockets": [
+        { "name": "screen", "at": [0.0, -0.228, 1.957], "size": [2.16, 1.215] }
+      ],
+      "paint": "faction",
+      "lod0": { "triangles": 1416, "vertices": 1504, "draws": 1 },
+      "lod1": { "triangles": 406, "vertices": 620, "draws": 1 }
+    },
+    {
+      "id": "picture.screen.wall.2",
+      "group": "control",
+      "note": "Painted picture for screen.wall.2: a map",
+      "size": [2.4, 0.34, 2.78],
+      "cells": [3, 1],
+      "bounds": [
+        [-1.08, -0.216, 1.35],
+        [1.08, -0.213, 2.565]
+      ],
+      "lamps": 0,
+      "slots": ["dark", "emit_a"],
+      "pinned": ["screen"],
+      "collision": [[-1.2, -0.17, 1.2, 0.17, 2.78]],
+      "paint": "faction",
+      "lod0": { "triangles": 32, "vertices": 48, "draws": 1 },
+      "lod1": { "triangles": 32, "vertices": 48, "draws": 1 }
     },
     {
       "id": "kiosk.info",
@@ -2265,7 +2369,12 @@
       "pinned": ["screen"],
       "collision": [[-0.4, -0.4, 0.4, 0.4, 2.0]],
       "sockets": [
-        { "name": "map", "at": [0.0, -0.001, 1.275], "size": [0.62, 1.04] }
+        {
+          "name": "map",
+          "at": [0.0, -0.001, 1.275],
+          "size": [0.62, 1.04],
+          "tilt": 0.26
+        }
       ],
       "use": [{ "kind": "map", "at": [0, -0.9], "faceDeg": 0 }],
       "paint": "faction",
@@ -4821,7 +4930,7 @@
     {
       "id": "table.cafe",
       "group": "seating",
-      "note": "Square café table with cut corners",
+      "note": "Square caf\u00e9 table with cut corners",
       "size": [1, 1, 0.58],
       "cells": [1, 1],
       "bounds": [
@@ -6012,6 +6121,740 @@
       "paint": "faction",
       "lod0": { "triangles": 890, "vertices": 1074, "draws": 1 },
       "lod1": { "triangles": 274, "vertices": 371, "draws": 1 }
+    },
+    {
+      "id": "gantry.edge.1",
+      "group": "gantry",
+      "note": "Edge of a gantry with its rail, 1 m",
+      "size": [1, 0.15, 1.3],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.5, -0.002, -0.26],
+        [0.5, 0.15, 1.035]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent"],
+      "pinned": [],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 92, "vertices": 168, "draws": 1 },
+      "lod1": { "triangles": 92, "vertices": 168, "draws": 1 }
+    },
+    {
+      "id": "gantry.sill.1",
+      "group": "gantry",
+      "note": "Edge of a gantry without a rail, 1 m: here stairs begin",
+      "size": [1, 0.15, 0.3],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.5, -0.13, -0.26],
+        [0.5, 0.15, 0.003]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent"],
+      "pinned": ["safety"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 34, "vertices": 60, "draws": 1 },
+      "lod1": { "triangles": 34, "vertices": 60, "draws": 1 }
+    },
+    {
+      "id": "gantry.edge.2",
+      "group": "gantry",
+      "note": "Edge of a gantry with its rail, 2 m",
+      "size": [2, 0.15, 1.3],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.002, -0.26],
+        [1.0, 0.15, 1.035]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent"],
+      "pinned": [],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 102, "vertices": 188, "draws": 1 },
+      "lod1": { "triangles": 102, "vertices": 188, "draws": 1 }
+    },
+    {
+      "id": "gantry.sill.2",
+      "group": "gantry",
+      "note": "Edge of a gantry without a rail, 2 m: here stairs begin",
+      "size": [2, 0.15, 0.3],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.13, -0.26],
+        [1.0, 0.15, 0.003]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent"],
+      "pinned": ["safety"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 34, "vertices": 60, "draws": 1 },
+      "lod1": { "triangles": 34, "vertices": 60, "draws": 1 }
+    },
+    {
+      "id": "gantry.edge.4",
+      "group": "gantry",
+      "note": "Edge of a gantry with its rail, 4 m",
+      "size": [4, 0.15, 1.3],
+      "cells": [4, 1],
+      "bounds": [
+        [-2.0, -0.002, -0.26],
+        [2.0, 0.15, 1.035]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent"],
+      "pinned": [],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 122, "vertices": 228, "draws": 1 },
+      "lod1": { "triangles": 122, "vertices": 228, "draws": 1 }
+    },
+    {
+      "id": "gantry.sill.4",
+      "group": "gantry",
+      "note": "Edge of a gantry without a rail, 4 m: here stairs begin",
+      "size": [4, 0.15, 0.3],
+      "cells": [4, 1],
+      "bounds": [
+        [-2.0, -0.13, -0.26],
+        [2.0, 0.15, 0.003]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent"],
+      "pinned": ["safety"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 34, "vertices": 60, "draws": 1 },
+      "lod1": { "triangles": 34, "vertices": 60, "draws": 1 }
+    },
+    {
+      "id": "gantry.post",
+      "group": "gantry",
+      "note": "Corner post of a gantry",
+      "size": [0.24, 0.24, 1.35],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.12, -0.12, -0.28],
+        [0.12, 0.12, 1.065]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent"],
+      "pinned": [],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 56, "vertices": 96, "draws": 1 },
+      "lod1": { "triangles": 56, "vertices": 96, "draws": 1 }
+    },
+    {
+      "id": "gantry.grate.1",
+      "group": "gantry",
+      "note": "Open grating of a gantry, a strip of 1 m",
+      "size": [1, 1, 0.13],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.5, -0.5, -0.13],
+        [0.5, 0.5, -0.004]
+      ],
+      "lamps": 0,
+      "slots": ["metal"],
+      "pinned": [],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 72, "vertices": 144, "draws": 1 },
+      "lod1": { "triangles": 72, "vertices": 144, "draws": 1 }
+    },
+    {
+      "id": "gantry.grate.2",
+      "group": "gantry",
+      "note": "Open grating of a gantry, a strip of 2 m",
+      "size": [2, 1, 0.13],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.5, -0.13],
+        [1.0, 0.5, -0.004]
+      ],
+      "lamps": 0,
+      "slots": ["metal"],
+      "pinned": [],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 84, "vertices": 168, "draws": 1 },
+      "lod1": { "triangles": 84, "vertices": 168, "draws": 1 }
+    },
+    {
+      "id": "gantry.grate.4",
+      "group": "gantry",
+      "note": "Open grating of a gantry, a strip of 4 m",
+      "size": [4, 1, 0.13],
+      "cells": [4, 1],
+      "bounds": [
+        [-2.0, -0.5, -0.13],
+        [2.0, 0.5, -0.004]
+      ],
+      "lamps": 0,
+      "slots": ["metal"],
+      "pinned": [],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 108, "vertices": 216, "draws": 1 },
+      "lod1": { "triangles": 108, "vertices": 216, "draws": 1 }
+    },
+    {
+      "id": "gantry.plate",
+      "group": "gantry",
+      "note": "Closed floor of a gantry, one tile",
+      "size": [1, 1, 0.12],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.5, -0.5, -0.1],
+        [0.5, 0.5, -0.003]
+      ],
+      "lamps": 0,
+      "slots": ["metal"],
+      "pinned": [],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 62, "vertices": 124, "draws": 1 },
+      "lod1": { "triangles": 12, "vertices": 24, "draws": 1 }
+    },
+    {
+      "id": "gantry.leg.30",
+      "group": "gantry",
+      "note": "Leg of a gantry one storey up",
+      "size": [1.4, 0.48, 2.86],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.741, -0.24, 0.0],
+        [0.741, 0.24, 2.861]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent"],
+      "pinned": [],
+      "collision": [[-0.18, -0.18, 0.18, 0.18, 2.86]],
+      "paint": "faction",
+      "lod0": { "triangles": 162, "vertices": 280, "draws": 1 },
+      "lod1": { "triangles": 162, "vertices": 280, "draws": 1 }
+    },
+    {
+      "id": "gantry.leg.15",
+      "group": "gantry",
+      "note": "Leg of a gantry at half height",
+      "size": [1.1, 0.48, 1.36],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.581, -0.24, 0.0],
+        [0.581, 0.24, 1.361]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent"],
+      "pinned": [],
+      "collision": [[-0.18, -0.18, 0.18, 0.18, 1.3599999999999999]],
+      "paint": "faction",
+      "lod0": { "triangles": 162, "vertices": 280, "draws": 1 },
+      "lod1": { "triangles": 162, "vertices": 280, "draws": 1 }
+    },
+    {
+      "id": "gantry.bracket.1",
+      "group": "gantry",
+      "note": "Wall bracket below a gantry of 1 m",
+      "size": [0.4, 1, 1.25],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.18, -0.95, -1.25],
+        [0.18, 0.0, -0.13]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent"],
+      "pinned": [],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 160, "vertices": 120, "draws": 1 },
+      "lod1": { "triangles": 64, "vertices": 120, "draws": 1 }
+    },
+    {
+      "id": "gantry.bracket.2",
+      "group": "gantry",
+      "note": "Wall bracket below a gantry of 2 m",
+      "size": [0.4, 2, 1.25],
+      "cells": [1, 2],
+      "bounds": [
+        [-0.18, -1.95, -1.25],
+        [0.18, 0.0, -0.13]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent"],
+      "pinned": [],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 160, "vertices": 120, "draws": 1 },
+      "lod1": { "triangles": 64, "vertices": 120, "draws": 1 }
+    },
+    {
+      "id": "gantry.stair.30",
+      "group": "gantry",
+      "note": "Stairs of a gantry, 3 m up over 4 m",
+      "size": [4, 2, 4.1],
+      "cells": [4, 2],
+      "bounds": [
+        [-2.0, -0.995, 0.0],
+        [2.039, 0.995, 3.962]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "metal"],
+      "pinned": ["safety"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 936, "vertices": 1136, "draws": 1 },
+      "lod1": { "triangles": 584, "vertices": 1128, "draws": 1 }
+    },
+    {
+      "id": "gantry.stair.15",
+      "group": "gantry",
+      "note": "Stairs of a gantry, 1.5 m up over 2 m",
+      "size": [2, 2, 2.6],
+      "cells": [2, 2],
+      "bounds": [
+        [-1.0, -0.995, 0.0],
+        [1.039, 0.995, 2.462]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "metal"],
+      "pinned": ["safety"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 592, "vertices": 704, "draws": 1 },
+      "lod1": { "triangles": 368, "vertices": 696, "draws": 1 }
+    },
+    {
+      "id": "gantry.steep.30",
+      "group": "gantry",
+      "note": "Steep stairs of a gantry, 3 m up over 2 m",
+      "size": [2, 1, 4.1],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.037, -0.495, 0.0],
+        [1.054, 0.495, 3.886]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "metal"],
+      "pinned": ["safety"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 760, "vertices": 1040, "draws": 1 },
+      "lod1": { "triangles": 536, "vertices": 1032, "draws": 1 }
+    },
+    {
+      "id": "gantry.steep.15",
+      "group": "gantry",
+      "note": "Steep stairs of a gantry, 1.5 m up over 1 m",
+      "size": [1, 1, 2.6],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.541, -0.495, 0.0],
+        [0.554, 0.495, 2.386]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "metal"],
+      "pinned": ["safety"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 592, "vertices": 704, "draws": 1 },
+      "lod1": { "triangles": 368, "vertices": 696, "draws": 1 }
+    },
+    {
+      "id": "gantry.ladder.30",
+      "group": "gantry",
+      "note": "Caged ladder of a gantry, 3 m",
+      "size": [1, 1, 4.1],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.465, -0.47, -0.001],
+        [0.5, 0.47, 4.0]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent"],
+      "pinned": ["safety"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 824, "vertices": 1256, "draws": 1 },
+      "lod1": { "triangles": 696, "vertices": 1248, "draws": 1 }
+    },
+    {
+      "id": "gantry.cabin",
+      "group": "gantry",
+      "note": "Control cabin of a crane on a gantry: glass on four sides, open to the front",
+      "size": [3.26, 3.26, 2.22],
+      "cells": [4, 4],
+      "bounds": [
+        [-1.632, -1.632, -0.26],
+        [1.632, 1.632, 2.223]
+      ],
+      "lamps": 1,
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "metal",
+        "dark",
+        "emit_a",
+        "emit_b",
+        "glass"
+      ],
+      "pinned": ["safety"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 2084, "vertices": 1580, "draws": 2 },
+      "lod1": { "triangles": 752, "vertices": 1321, "draws": 2 }
+    },
+    {
+      "id": "crane.runway.1",
+      "group": "crane",
+      "note": "Runway of a crane with its rail, 1 m",
+      "size": [1, 0.34, 0.52],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.5, -0.17, -0.52],
+        [0.5, 0.17, 0.0]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent", "metal"],
+      "pinned": [],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 84, "vertices": 152, "draws": 1 },
+      "lod1": { "triangles": 84, "vertices": 152, "draws": 1 }
+    },
+    {
+      "id": "crane.runway.4",
+      "group": "crane",
+      "note": "Runway of a crane with its rail, 4 m",
+      "size": [4, 0.34, 0.52],
+      "cells": [4, 1],
+      "bounds": [
+        [-2.0, -0.17, -0.52],
+        [2.0, 0.17, 0.0]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "accent", "metal"],
+      "pinned": [],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 80, "vertices": 144, "draws": 1 },
+      "lod1": { "triangles": 80, "vertices": 144, "draws": 1 }
+    },
+    {
+      "id": "crane.pillar",
+      "group": "crane",
+      "note": "Pillar below a crane runway",
+      "size": [1.55, 0.7, 2.78],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.774, -0.35, 0.0],
+        [0.774, 0.35, 2.784]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent"],
+      "pinned": [],
+      "collision": [[-0.24, -0.24, 0.24, 0.24, 3.3]],
+      "paint": "faction",
+      "lod0": { "triangles": 156, "vertices": 272, "draws": 1 },
+      "lod1": { "triangles": 156, "vertices": 272, "draws": 1 }
+    },
+    {
+      "id": "crane.truck",
+      "group": "crane",
+      "note": "Wheels of a crane bridge on one rail",
+      "size": [2.04, 0.5, 0.46],
+      "cells": [3, 1],
+      "bounds": [
+        [-1.02, -0.245, 0.004],
+        [1.02, 0.245, 0.46]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "metal", "dark"],
+      "pinned": ["safety"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 516, "vertices": 664, "draws": 1 },
+      "lod1": { "triangles": 68, "vertices": 128, "draws": 1 }
+    },
+    {
+      "id": "crane.girder.1",
+      "group": "crane",
+      "note": "Two girders of a crane bridge, 1 m of its span",
+      "size": [1, 1.3, 0.54],
+      "cells": [1, 2],
+      "bounds": [
+        [-0.5, -0.634, 0.1],
+        [0.5, 0.634, 0.54]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "metal", "dark"],
+      "pinned": ["safety"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 220, "vertices": 168, "draws": 1 },
+      "lod1": { "triangles": 80, "vertices": 144, "draws": 1 }
+    },
+    {
+      "id": "crane.trolley",
+      "group": "crane",
+      "note": "Trolley of a crane with its winch",
+      "size": [1.2, 1.36, 0.56],
+      "cells": [2, 2],
+      "bounds": [
+        [-0.55, -0.62, 0.0],
+        [0.55, 0.62, 0.555]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "metal", "dark"],
+      "pinned": [],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 568, "vertices": 416, "draws": 1 },
+      "lod1": { "triangles": 148, "vertices": 248, "draws": 1 }
+    },
+    {
+      "id": "crane.grab",
+      "group": "crane",
+      "note": "Grab of a crane: a frame with four jaws for a crate",
+      "size": [1.2, 1.2, 0.6],
+      "cells": [2, 2],
+      "bounds": [
+        [-0.52, -0.44, -0.3],
+        [0.52, 0.44, 0.46]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "dark"],
+      "pinned": ["safety"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 636, "vertices": 336, "draws": 1 },
+      "lod1": { "triangles": 188, "vertices": 336, "draws": 1 }
+    },
+    {
+      "id": "crane.rope",
+      "group": "crane",
+      "note": "Ropes of a crane, 1 m; the game draws them longer or shorter",
+      "size": [0.36, 0.24, 1],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.152, -0.022, 0.0],
+        [0.152, 0.022, 1.0]
+      ],
+      "lamps": 0,
+      "slots": ["dark"],
+      "pinned": [],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 24, "vertices": 48, "draws": 1 },
+      "lod1": { "triangles": 24, "vertices": 48, "draws": 1 }
+    },
+    {
+      "id": "crane.jib.mast",
+      "group": "crane",
+      "note": "Column of a jib crane",
+      "size": [0.9, 0.9, 3.1],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.45, -0.45, 0.0],
+        [0.45, 0.45, 3.0]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "dark"],
+      "pinned": [],
+      "collision": [[-0.3, -0.3, 0.3, 0.3, 3.1]],
+      "paint": "faction",
+      "lod0": { "triangles": 362, "vertices": 329, "draws": 1 },
+      "lod1": { "triangles": 186, "vertices": 224, "draws": 1 }
+    },
+    {
+      "id": "crane.jib.arm",
+      "group": "crane",
+      "note": "Turning arm of a jib crane, reaches 4 m to +X",
+      "size": [4.8, 0.5, 0.9],
+      "cells": [5, 1],
+      "bounds": [
+        [-0.62, -0.3, 0.0],
+        [4.38, 0.3, 0.63]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "dark"],
+      "pinned": ["safety"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 364, "vertices": 248, "draws": 1 },
+      "lod1": { "triangles": 140, "vertices": 248, "draws": 1 }
+    },
+    {
+      "id": "crane.jib.trolley",
+      "group": "crane",
+      "note": "Trolley of a jib crane, hangs below the arm",
+      "size": [0.5, 0.56, 0.4],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.25, -0.26, -0.2],
+        [0.25, 0.26, 0.2]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary"],
+      "pinned": [],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 180, "vertices": 96, "draws": 1 },
+      "lod1": { "triangles": 52, "vertices": 96, "draws": 1 }
+    },
+    {
+      "id": "crane.portal",
+      "group": "crane",
+      "note": "Dock crane: a portal on two rails with a boom over the ship, 8 m",
+      "size": [8.4, 3.4, 4.9],
+      "cells": [9, 4],
+      "bounds": [
+        [-3.44, -1.6, 0.0],
+        [5.04, 1.6, 4.44]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_a"],
+      "pinned": ["safety"],
+      "collision": [
+        [-3.3, -1.45, -2.7, -0.8499999999999999, 4.0],
+        [-3.3, 0.8499999999999999, -2.7, 1.45, 4.0],
+        [-0.3, -1.45, 0.3, -0.8499999999999999, 4.0],
+        [-0.3, 0.8499999999999999, 0.3, 1.45, 4.0]
+      ],
+      "paint": "faction",
+      "lod0": { "triangles": 1490, "vertices": 1060, "draws": 1 },
+      "lod1": { "triangles": 594, "vertices": 1060, "draws": 1 }
+    },
+    {
+      "id": "crane.track.2",
+      "group": "crane",
+      "note": "Rail in the floor below a dock crane, 2 m",
+      "size": [2, 0.5, 0.06],
+      "cells": [2, 1],
+      "bounds": [
+        [-1.0, -0.22, 0.0],
+        [1.0, 0.22, 0.055]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "metal", "dark"],
+      "pinned": ["safety"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 30, "vertices": 60, "draws": 1 },
+      "lod1": { "triangles": 30, "vertices": 60, "draws": 1 }
+    },
+    {
+      "id": "crane.arm.foot",
+      "group": "crane",
+      "note": "Foot of a robot arm",
+      "size": [1, 1, 0.55],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.48, -0.48, 0.0],
+        [0.48, 0.48, 0.5]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary"],
+      "pinned": [],
+      "collision": [[-0.45, -0.45, 0.45, 0.45, 2.2]],
+      "paint": "faction",
+      "lod0": { "triangles": 192, "vertices": 129, "draws": 1 },
+      "lod1": { "triangles": 78, "vertices": 89, "draws": 1 }
+    },
+    {
+      "id": "crane.arm.turn",
+      "group": "crane",
+      "note": "Turning shoulder of a robot arm; its joint is 0.42 m up",
+      "size": [0.8, 0.8, 0.7],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.32, -0.34, 0.0],
+        [0.32, 0.34, 0.62]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "dark"],
+      "pinned": ["safety"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 342, "vertices": 243, "draws": 1 },
+      "lod1": { "triangles": 120, "vertices": 158, "draws": 1 }
+    },
+    {
+      "id": "crane.arm.lower",
+      "group": "crane",
+      "note": "Lower half of a robot arm, 1.2 m",
+      "size": [1.6, 0.36, 0.34],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.17, -0.2, -0.17],
+        [1.35, 0.2, 0.17]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "dark"],
+      "pinned": ["safety"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 196, "vertices": 164, "draws": 1 },
+      "lod1": { "triangles": 84, "vertices": 144, "draws": 1 }
+    },
+    {
+      "id": "crane.arm.upper",
+      "group": "crane",
+      "note": "Upper half of a robot arm, 1.1 m",
+      "size": [1.5, 0.28, 0.34],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.17, -0.17, -0.17],
+        [1.25, 0.17, 0.17]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "dark"],
+      "pinned": ["safety"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 196, "vertices": 164, "draws": 1 },
+      "lod1": { "triangles": 84, "vertices": 144, "draws": 1 }
+    },
+    {
+      "id": "crane.arm.hand",
+      "group": "crane",
+      "note": "Hand of a robot arm; z = 0 is its joint, it hangs down",
+      "size": [0.6, 0.6, 0.5],
+      "cells": [1, 1],
+      "bounds": [
+        [-0.275, -0.15, -0.52],
+        [0.275, 0.15, 0.06]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "dark"],
+      "pinned": ["safety"],
+      "collision": [],
+      "paint": "faction",
+      "lod0": { "triangles": 228, "vertices": 146, "draws": 1 },
+      "lod1": { "triangles": 80, "vertices": 126, "draws": 1 }
+    },
+    {
+      "id": "crane.desk",
+      "group": "crane",
+      "note": "Control desk of a crane: levers and a picture of its field",
+      "size": [1.24, 0.7, 1.42],
+      "cells": [2, 1],
+      "bounds": [
+        [-0.62, -0.35, 0.0],
+        [0.62, 0.35, 1.42]
+      ],
+      "lamps": 0,
+      "slots": ["primary", "secondary", "trim", "metal", "dark", "emit_a"],
+      "pinned": ["safety", "signal"],
+      "collision": [[-0.62, -0.35, 0.62, 0.35, 1.42]],
+      "paint": "faction",
+      "lod0": { "triangles": 414, "vertices": 276, "draws": 1 },
+      "lod1": { "triangles": 106, "vertices": 180, "draws": 1 }
     }
   ]
 }
