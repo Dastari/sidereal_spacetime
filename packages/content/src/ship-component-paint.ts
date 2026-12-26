@@ -260,6 +260,23 @@ export function shieldEmitterSurface(piece: string, name: string) {
   );
 }
 
+// Photovoltaic glass uses the two original cell colours, even on hulls
+// that would normally dye blue plastic in their accent colour.
+const CELL_BLUE: RGB = [0.02, 0.12, 0.55];
+const CELL_NAVY: RGB = [0.022, 0.04, 0.17];
+export function solarCellColour(
+  piece: string,
+  surface?: string,
+): RGB | undefined {
+  if (!/^(?:far\.)?(?:module\.)?solar-array\./.test(piece)) return;
+  const name = surface?.split(/[@~]/)[0];
+  return name === "blue"
+    ? CELL_BLUE
+    : name === "x_bridge_navyblue"
+      ? CELL_NAVY
+      : undefined;
+}
+
 const paints = new Map<ShipThemeId, ShipStructurePaint>();
 /** The colour of a surface, or undefined when the model's usual paint stays. */
 export function componentPaint(
@@ -267,6 +284,8 @@ export function componentPaint(
   piece: string,
   surface: string,
 ): RGB | undefined {
+  const cell = solarCellColour(piece, surface);
+  if (cell) return cell;
   if (shieldEmitterSurface(piece, surface) && surface.startsWith("blue")) {
     const [r, g, b] = shieldEmitterLight(theme);
     return [r * 0.57, g * 0.57, b * 0.57];
