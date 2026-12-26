@@ -32,11 +32,15 @@ import type { DbConnection } from "@sidereal/net";
 import { RULE_LIMITS } from "@sidereal/scripting/rules";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
+import type { createKnowledge } from "./knowledge";
 import type { StationSpot } from "./station-arena";
 import { stationWayTo } from "./station-map-service";
 import { talkParts, talkWords, type LinkHost } from "./talk-text";
 import { serverSeconds } from "./station-docking";
 
+type Knowledge = ReturnType<typeof createKnowledge>;
+/** A lead among the quests. */
+const LEAD = "lead:";
 type Rows = DbConnection["db"];
 type Row = Parameters<Parameters<Rows["ownQuests"]["onInsert"]>[0]>[1];
 type PastRow = Parameters<Parameters<Rows["ownQuestPast"]["onInsert"]>[0]>[1];
@@ -58,6 +62,8 @@ export interface QuestHost {
   idea?(): string | undefined;
   /** Optional call point for the active quest's music track id (player supplied separately). */
   setMusic?(trackId: string | undefined): void;
+  /** What the character knows (#1783): leads are followed like quests, and stand in the same window. */
+  knowledge?(): Knowledge | undefined;
   failed(error: unknown): void;
   changed(): void;
 }
@@ -147,6 +153,15 @@ export function roomOf(target: string, spot: StationSpot | undefined) {
 
 /** What a step points at, for the marker: the helm of the own ship, or something on a station. */
 export type QuestTarget =
+  /** Somewhere in here: the area of a lead. */
+  | {
+      kind: "area";
+      name: string;
+      systemId: string;
+      x: number;
+      y: number;
+      radiusM: number;
+    }
   | { kind: "helm" }
   /** The gun platform that tells everybody where it is. */
   | { kind: "gun-platform" }
@@ -251,6 +266,12 @@ export function createQuests(host: QuestHost) {
   /** What is still in the list: not what ended by itself. */
   const going = (row: Row) => row.state !== "done";
   const rows = () => all().filter(going);
+  /** The open leads that are followed, the newest first. */
+  const openLeads = () => host.knowledge?.()?.openLeads() ?? [];
+  const followedLeads = () =>
+    openLeads()
+      .filter(({ topic }) => !wishes.hidden.has(LEAD + topic))
+      .sort((a, b) => Number(b.changedMicros - a.changedMicros));
   function syncMusic(now: readonly Row[]) {
     const tracked = now.find((r) => !wishes.hidden.has(r.questId) && r.music);
     const active = tracked ?? now.find((r) => r.music);
@@ -419,9 +440,19 @@ export function createQuests(host: QuestHost) {
       : undefined;
   }
   /** The followed quest that leads somewhere: the one that was chosen, else the one whose time runs
-   * out, then the newest. */
-  const leader = () =>
-    rows()
+   * out, then the newest. A lead comes after the quests, if it was not chosen itself. */
+  const leader = (): { questId: string; leadsTo: string } | undefined => {
+    const [lead] = followedLeads().sort(
+        (a, b) =>
+          Number(LEAD + b.topic === wishes.lead) -
+          Number(LEAD + a.topic === wishes.lead),
+      ),
+      toLead = lead && {
+        questId: LEAD + lead.topic,
+        leadsTo: LEAD + lead.topic,
+      };
+    if (toLead?.questId === wishes.lead) return toLead;
+    const [quest] = rows()
       .filter(
         (row) => goesOn(row) && !wishes.hidden.has(row.questId) && row.leadsTo,
       )
@@ -431,10 +462,27 @@ export function createQuests(host: QuestHost) {
             Number(a.questId === wishes.lead) ||
           Number(!a.endsMicros) - Number(!b.endsMicros) ||
           Number((b.startedMicros ?? 0n) - (a.startedMicros ?? 0n)),
-      )[0] ?? workLead();
+      );
+    return quest ?? toLead ?? workLead();
+  };
+  /** Where that is: a lead is an area, as the character learned it. */
+  function targetFor(leadsTo: string): QuestTarget | undefined {
+    if (!leadsTo.startsWith(LEAD)) return targetOf(leadsTo);
+    const lead = host.knowledge?.()?.lead(leadsTo.slice(LEAD.length));
+    if (!lead) return undefined;
+    const { name, systemId, x, y, radiusM } = lead;
+    return { kind: "area", name, systemId, x, y, radiusM };
+  }
+  const leadCards = (): QuestView[] =>
+    followedLeads().map(({ topic, name, text }) => ({
+      ...{ id: LEAD + topic, name, giver: "", place: "", level: 1 },
+      ...{ parts: [], steps: [{ text, done: false }], search: true },
+      ...{ reward: { money: [], items: [] }, ready: false },
+      ...{ tracked: true, way: false },
+    }));
   /** What stands at the edge of the screen. */
   function followed(): readonly QuestView[] {
-    const all = read(),
+    const all = [...read(), ...leadCards()],
       led = leader()?.questId,
       // A small screen has room for one: the one that the marker belongs to.
       quests =
@@ -610,7 +658,10 @@ export function createQuests(host: QuestHost) {
   function keep(next: Partial<Wishes>) {
     wishes = { ...wishes, ...next };
     // Only what is open is worth keeping.
-    const open = new Set(rows().map((r) => r.questId)),
+    const open = new Set([
+        ...rows().map((r) => r.questId),
+        ...openLeads().map((l) => LEAD + l.topic),
+      ]),
       hidden = [...wishes.hidden].filter((id) => open.has(id));
     wishes.hidden = new Set(hidden);
     if (owner)
@@ -678,6 +729,8 @@ export function createQuests(host: QuestHost) {
     tracker: { follow: (id: string) => follow(id), choose },
     pins,
     marks,
+    /** Is this lead followed? */
+    followsLead: (topic: string) => !wishes.hidden.has(LEAD + topic),
     /** Whoever a quest leads to now, followed or not. */
     sentTo: (): ReadonlySet<string> =>
       new Set(
@@ -688,7 +741,7 @@ export function createQuests(host: QuestHost) {
     /** Where the followed quest leads now. */
     target: () => {
       const row = leader();
-      return row && targetOf(row.leadsTo);
+      return row && targetFor(row.leadsTo);
     },
     notice: () =>
       notice && performance.now() < notice.until ? notice : undefined,
@@ -696,8 +749,9 @@ export function createQuests(host: QuestHost) {
     open(close: () => void, at?: { tab?: LogTab; id?: string }) {
       read(true);
       pastSeen = [];
-      const connected = () => !!host.connection()?.isActive;
-      return createQuestLog(
+      const connected = () => !!host.connection()?.isActive,
+        known = host.knowledge?.();
+      const log = createQuestLog(
         () => {
           const led = leader()?.questId;
           return {
@@ -705,6 +759,7 @@ export function createQuests(host: QuestHost) {
               q.id === led ? { ...q, leads: true } : q,
             ),
             past: past(),
+            ...(known && { leads: known.leads(), topics: known.topics() }),
             work: workViews(),
             limit: RULE_LIMITS.quests,
             pending: !!pending,
@@ -713,6 +768,14 @@ export function createQuests(host: QuestHost) {
         },
         {
           track: (id) => follow(id),
+          trackLead: (topic) => follow(LEAD + topic),
+          showLead(topic) {
+            choose(LEAD + topic);
+            close();
+            known?.showLead(topic);
+          },
+          crossLead: (topic) =>
+            known?.cross(topic, known.lead(topic)?.state === "open"),
           show(id) {
             const row = rows().find((r) => r.questId === id),
               room = row && roomOf(row.leadsTo, host.spot()),
@@ -752,6 +815,14 @@ export function createQuests(host: QuestHost) {
         },
         at,
       );
+      return {
+        ...log,
+        dispose() {
+          log.dispose();
+          // What was marked as new has been seen.
+          known?.seen();
+        },
+      };
     },
   };
 }
