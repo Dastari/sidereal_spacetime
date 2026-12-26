@@ -75,7 +75,7 @@ export function readPageThing(thing: TipObject | undefined) {
     if (screen)
       return {
         ...{ id: screen.id, panel: (offer.run as { panel: string }).panel },
-        far,
+        ...{ far, place: undefined },
       };
     const { panel, ...shown } = device!,
       { id, name } = thing!;

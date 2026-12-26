@@ -3,7 +3,6 @@
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
-import { FEED_SHAPE } from "@sidereal/content/station-screens";
 import type { ScreenFeedState } from "@sidereal/content/world-screens";
 import {
   createScreenMaterial,
@@ -60,7 +59,6 @@ export function createFeedGlass(
     widthM: size.widthM,
     heightM: size.heightM,
     part,
-    pictureShape: 1 / FEED_SHAPE,
   });
   mesh.material = glass.material;
   let broke = 0;
