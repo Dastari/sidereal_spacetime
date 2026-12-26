@@ -1798,6 +1798,7 @@ function scannerFixture(id = "fed.l.bastion") {
   ctx.db.defensePlatform = rows("shipId");
   ctx.db.factionStance = rows("key");
   ctx.db.systemBody = rows("id");
+  ctx.db.systemZone = { by_system: { filter: () => [] } };
   ctx.db.bodyWorldMotion = rows("bodyId");
   ctx.db.stationInstance = rows("stationId");
   ctx.db.stationPlanHost = rows("stationId");
