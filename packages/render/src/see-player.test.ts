@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { WebGL2ShaderProcessor } from "@babylonjs/core/Engines/WebGL/webGL2ShaderProcessors";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Scene } from "@babylonjs/core/scene";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import "@babylonjs/core/Shaders/default.vertex";
 import "@babylonjs/core/Shaders/default.fragment";
@@ -24,6 +25,7 @@ import {
   type SeeShip,
 } from "./see-player";
 import { createSight } from "./in-sight";
+import { asteroidMaterial, asteroidMesh } from "./environment/asteroid-field";
 import { createShipArea } from "./see-ship";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 
@@ -176,6 +178,68 @@ test("a closed circle has no place, however the camera moves", async () => {
   scene.render();
   expect(sent("seePlayer")[3]).toBe(1);
   expect(paint()).toBe(0);
+});
+describe("on a spacewalk the camera looks down on the body", () => {
+  /** What the circle does within a third of a second. */
+  const walk = (above = true) => {
+    camera.beta = 0.22;
+    for (let i = 0; i < 20; i++) {
+      scene.render();
+      const eye = camera.globalPosition;
+      player.update(feet, eye, 1 / 60, false, undefined, above);
+    }
+    return player.strength;
+  };
+  test("a roof over them opens, one under them or beside them does not", () => {
+    const roof = box("remote", [6, 0.4, 6], [0, 3, 0]);
+    expect(walk()).toBe(1);
+    // The deck of a gun platform, right on the back of the floating body.
+    roof.position.y = 1.55 - 0.2;
+    expect(walk()).toBe(1);
+    roof.position.y = -1;
+    expect(walk()).toBe(0);
+    roof.position.set(5, 3, 0);
+    expect(walk()).toBe(0);
+  });
+  test("the pointer finds what shows through it, and beside the circle the roof", () => {
+    const roof = box("remote", [9, 0.4, 9], [0, 3, 0]);
+    walk();
+    const seen = (x: number) => {
+      const eye = camera.globalPosition;
+      const way = new Vector3(x, 3, 0).subtract(eye).normalize();
+      return createSight(scene)(eye, way).mesh;
+    };
+    expect(seen(0)).not.toBe(roof);
+    expect(seen(3)).toBe(roof);
+  });
+  test("a part drawn as many copies opens too", () => {
+    const ring = box("equipment", [3, 0.4, 3], [0, 0, 0]);
+    const copies = [-9, 0, 9].flatMap((x) => [
+      ...Matrix.Translation(x, 3, 0).asArray(),
+    ]);
+    // A stand-in card knows no copies by itself.
+    engine.getCaps().instancedArrays = true;
+    ring.thinInstanceSetBuffer("matrix", new Float32Array(copies), 16);
+    ring.thinInstanceRefreshBoundingInfo();
+    expect(walk()).toBe(1);
+  });
+  test("a rock opens, the sky and its dust stay", () => {
+    const sky = box("environment", [30, 1, 30], [0, 5, 0]);
+    expect(walk()).toBe(0);
+    sky.dispose();
+    const [positions, indices, normals, colors] = [
+      [-3, 0, -3, 3, 0, -3, 3, 0, 3, -3, 0, 3],
+      [0, 1, 2, 0, 2, 3],
+      [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0],
+      Array(16).fill(1),
+    ];
+    const rock = asteroidMesh(
+      { positions, indices, normals, colors } as never,
+      asteroidMaterial(scene),
+    );
+    rock.position.y = 3;
+    expect(walk()).toBe(1);
+  });
 });
 test("reduced motion switches it at once, and without a body it is off", () => {
   box("wall", [8, 3, 0.2], [0, 1.5, 1.2]);

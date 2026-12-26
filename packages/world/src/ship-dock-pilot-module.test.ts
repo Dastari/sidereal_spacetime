@@ -13,7 +13,12 @@ afterEach(() => vi.restoreAllMocks());
 
 const STATION = "dock-keystone";
 /** A pilot at the helm, Keystone 1 km away, and a berth granted. */
-function near(subject: string, berthId: string, dockingControl = true) {
+function near(
+  subject: string,
+  berthId: string,
+  dockingControl = true,
+  revision = 1,
+) {
   const ship = pilotedShip(subject),
     { db, shipId, run, pilot } = ship,
     here = ship.motion();
@@ -32,7 +37,9 @@ function near(subject: string, berthId: string, dockingControl = true) {
     worldModule.operatorPlaceStation(ctx, {
       ...{ operationId: id(), stationId: STATION, planId: "keystone" },
       ...{
-        planRevision: dockingControl ? 1 : DEVELOPER_STATION_REVISION_BASE + 1,
+        planRevision: dockingControl
+          ? revision
+          : DEVELOPER_STATION_REVISION_BASE + 1,
         systemId: here.systemId,
         name: "Keystone",
       },
@@ -135,6 +142,25 @@ test("a loaded ship flies into a hangar by itself, also with nobody in the seat"
   const end = ship.motion();
   expect(end).toMatchObject({ vx: 0, vy: 0, omega: 0 });
   expect(Math.hypot(end.x - at.x, end.y - at.y)).toBeGreaterThan(60);
+  expect(ship.claim()).toBeFalsy();
+}, 180_000);
+
+test("it also flies to a landing pad, waits below until the pad is up, and flies out", () => {
+  const ship = near("dock-pad", "P1", true, 2);
+  ship.ask();
+  ship.dock();
+  ship.until(() => ship.claim()?.phase === "docked", 300);
+  // The pad is up again, so the key of the claim is no longer its berth.
+  ship.until(
+    () =>
+      !!ship.claim()?.collarOut && ship.claim()!.berthKey !== `${STATION}/P1`,
+    40,
+  );
+  ship.undock();
+  ship.until(() => ship.claim()?.phase === "rising", 20);
+  expect(ship.order()).toMatchObject({ active: true, leaves: true });
+  ship.until(() => !ship.order()!.active, 150);
+  expect(ship.order()!.reason).toBe("Clear of the station");
   expect(ship.claim()).toBeFalsy();
 }, 180_000);
 

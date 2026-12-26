@@ -6,6 +6,7 @@ import {
   CARGO_CONTAINER_SPECS,
   type CargoContainerSizeClass,
 } from "@sidereal/content/cargo-containers";
+import { perEconomy } from "@sidereal/content/economy-factors";
 import type { Bill } from "@sidereal/content/industry-core";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -45,9 +46,10 @@ export interface YardShip {
   /** What its parts, its hull and its crate cost one by one in the shops, from full shelves. */
   readonly price: number;
 }
-const known = new Map<string, YardShip>();
+const knownNow = perEconomy(() => new Map<string, YardShip>());
 export function yardShip(prefabId: string): YardShip | undefined {
   if (!YARD_SHIPS.includes(prefabId)) return undefined;
+  const known = knownNow();
   let ship = known.get(prefabId);
   if (ship) return ship;
   const prefab = prefabById(prefabId);

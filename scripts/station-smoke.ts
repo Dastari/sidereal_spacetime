@@ -20,7 +20,13 @@ import { stationWaysSmoke } from "./station-ways-smoke";
 type Client = () => Promise<{ connection: DbConnection; token: string }>;
 type Wait = (fn: () => boolean, message: string) => Promise<void>;
 const station = stationStructure("keystone", 1)!;
-export async function stationPlayer(client: Client, wait: Wait, name: string) {
+export async function stationPlayer(
+  client: Client,
+  wait: Wait,
+  name: string,
+  /** The plan they walk in, if it is not Keystone as it is live. */
+  floor = station,
+) {
   const { connection: c, token } = await client();
   await c.reducers.enterLab({ name });
   await c.reducers.claimInputControl({});
@@ -89,7 +95,7 @@ export async function stationPlayer(client: Client, wait: Wait, name: string) {
     ) {
       for (const point of points)
         for (const [i, [x, y], way] of roundFurniture(
-          station,
+          floor,
           [...c.db.ownStationVisit.iter()][0]?.deck ?? 2,
           [actor().localX, actor().localY],
           point,
@@ -225,6 +231,7 @@ export function placeKeystone(
   testers: readonly string[],
   second?: { x: number; y: number },
   pose?: { at: readonly [number, number]; heading: number },
+  revision = 1,
 ) {
   let up: readonly [number, number] = [0, 1];
   if (second) {
@@ -247,7 +254,7 @@ export function placeKeystone(
       op,
       "keystone-test",
       "keystone",
-      1,
+      revision,
       systemId,
       "Keystone",
       "federation",

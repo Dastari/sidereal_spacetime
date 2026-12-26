@@ -1,0 +1,41 @@
+{
+  "storm-bed": {
+    "channels": 1,
+    "count": 1,
+    "frames": 1161600,
+    "mp3": {
+      "bytes": 194132,
+      "sha256": "3742a2ca0c3814133a2b99674a1bd5b5d9d9cc03dcbf2377809a3e9574684d26"
+    },
+    "opus": {
+      "bytes": 140788,
+      "sha256": "121adcdb1fbec8c52b1e316fce922f93274d3f96169b9a8f710acbca22596594"
+    }
+  },
+  "thunder-far": {
+    "channels": 1,
+    "count": 4,
+    "frames": 276000,
+    "mp3": {
+      "bytes": 184532,
+      "sha256": "aa592bc77e7287de986d342980defadbb7aa1792f02be7ca1324fb4da80d0b53"
+    },
+    "opus": {
+      "bytes": 163739,
+      "sha256": "40f4d344ff6608141ba15621424ff5739377eb245b29c4c56c24ab102f79f50e"
+    }
+  },
+  "thunder-near": {
+    "channels": 1,
+    "count": 4,
+    "frames": 204000,
+    "mp3": {
+      "bytes": 136532,
+      "sha256": "8c23045654f61c5f687fee3f245db2d0153d97f9774fd11f1d611ee6dd627a8a"
+    },
+    "opus": {
+      "bytes": 102092,
+      "sha256": "f907ed10e19594075c605b3185c47ed1b3a689fe4915d93f7f234c4765a9418f"
+    }
+  }
+}
