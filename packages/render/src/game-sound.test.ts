@@ -198,9 +198,10 @@ describe("game soundscape", () => {
     sound.play("seat", 1, -0.5);
     const weapon = voices()[1];
     const emitter = weapon.outputs[0].outputs[0];
-    expect(emitter.outputs[0].outputs[0].outputs[0].outputs).toContain(
-      buses.effects,
-    );
+    // Follow the direct path past the room send and both state filters.
+    let direct = emitter;
+    while (direct.outputs[0]) direct = direct.outputs[0];
+    expect(direct).toBe(buses.effects);
     expect(emitter.pan.value).toBe(-0.5);
     ctx.currentTime += 0.2;
     sound.play("seat");
@@ -957,8 +958,13 @@ it("opens the approved furnace layers with distance and follows the beam through
 it("restores the dry score and ambience on jumping out of a black hole", () => {
   const { sound, nodes, buses } = graph();
   const star = { id: "hole", sort: "black-hole" as const, near: 1, sweep: 0 };
-  const ambienceTone = nodes.find((n) => n.outputs.includes(buses.ambience))!;
-  const ambience = nodes.find((n) => n.outputs.includes(ambienceTone))!;
+  // Walk back through the pressure and blast filters to the first mix.
+  let ambience = nodes.find((n) => n.outputs.includes(buses.ambience))!;
+  for (;;) {
+    const feeds = nodes.filter((n) => n.outputs.includes(ambience));
+    if (feeds.length !== 1) break;
+    ambience = feeds[0];
+  }
   const paths = [buses.music, ambience].map((bus) =>
     nodes.filter((n) => n.outputs.includes(bus)).slice(0, 2),
   );
@@ -1065,5 +1071,47 @@ it("follows compartment pressure, preserves boots and clears vacuum on exit", ()
   sound.update(helm);
   sound.play("door-open");
   expect(voices()).toHaveLength(3);
+  sound.dispose();
+});
+
+it("runs one capped blast recovery, keeps the switch independent and clears it on exit", () => {
+  const { sound, ctx, voices, targets } = graph();
+  const ring = () =>
+    voices().filter((v) =>
+      (v.buffer as unknown as { url: string }).url.endsWith("/ringing.opus"),
+    );
+  const hit = (distance = 0, muffle = 0) =>
+    sound.weapon(
+      { kind: "blast", characterId: "other", profile: "ballistic.launcher" },
+      { pan: 0, distance, muffle, own: false },
+    );
+  sound.update(helm);
+  hit(24);
+  expect(ring()).toHaveLength(0);
+  hit();
+  expect(ring()).toHaveLength(1);
+  expect(ring()[0].outputs[0].gain.value).toBeCloseTo(0.022, 4);
+  expect(targets).toHaveBeenCalledWith(10 ** (-15 / 20), 0.16, 0.04);
+  ctx.currentTime = 0.2;
+  hit();
+  expect(ring()).toHaveLength(1);
+  sound.setRinging(false);
+  expect(ring()[0].stop).toHaveBeenCalled();
+  sound.clearRounds();
+  targets.mockClear();
+  hit(2, 0.5);
+  expect(ring()).toHaveLength(1);
+  expect(
+    targets.mock.calls.some(([v, , time]) => time === 0.04 && v > 0.2 && v < 1),
+  ).toBe(true);
+  sound.setRinging(true);
+  sound.update({ ...helm, scene: "eva" });
+  hit();
+  expect(ring()).toHaveLength(1);
+  sound.update({ ...helm, hullContact: true, pressureKpa: 0 });
+  hit();
+  expect(ring()).toHaveLength(2);
+  sound.update({ ...helm, dead: true });
+  expect(ring()[1].stop).toHaveBeenCalled();
   sound.dispose();
 });

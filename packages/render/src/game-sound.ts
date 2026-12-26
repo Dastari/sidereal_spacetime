@@ -50,6 +50,8 @@ export const hasCue = (name: string): name is SoundCue =>
 export type SoundFrom = {
   /** Shut doors and walls on the way, see `muffled`. */
   muffle?: number;
+  /** Distance from a disclosed strike on the occupied hull. */
+  hullBlastM?: number;
   /** A local warning may still be active when its first download finishes. */
   stillActive?: () => boolean;
   /** Who makes it: the steps of others must not swallow your own. */
@@ -162,7 +164,13 @@ export function createSoundscape(
   const jumpDrive = createJumpDriveSound(ctx, mix.scene, mix.ambience, admit);
   const ship = shipBeds(ctx, mix.cabin, mix.stellar, mix.suit, play);
   const rounds = createRoundAudio(ctx, mix.contact, samples);
-  const weapons = createWeaponSound(ctx, mix.weapon);
+  const weapons = createWeaponSound(
+    ctx,
+    mix.weapon,
+    undefined,
+    undefined,
+    mix.blast.hit,
+  );
   // Interface clips are a few kilobytes each and must answer at once.
   for (const cue of menuCues) void samples.prepare(cue);
   const mountAudio: MountAudio = (x, y, camera) => {
@@ -290,11 +298,13 @@ export function createSoundscape(
       : 0;
     let head: AudioNode = voice,
       dull: BiquadFilterNode | undefined;
-    if ((from?.muffle ?? 0) > CLEAR) {
+    const throughHull =
+      mix.touching() && (cue === "explosion" || cue === "hull-hit");
+    if (throughHull || (from?.muffle ?? 0) > CLEAR) {
       dull = ctx.createBiquadFilter();
       dull.type = "lowpass";
       dull.Q.value = -3;
-      dull.frequency.value = cutoff;
+      dull.frequency.value = throughHull ? Math.min(1250, cutoff) : cutoff;
       head = voice.connect(dull);
     }
     head
@@ -330,6 +340,8 @@ export function createSoundscape(
       volume.gain.linearRampToValueAtTime(level, when + 0.009);
     }
     voice.start(when, take.offset + offset, duration);
+    if (throughHull && cue === "explosion" && from?.hullBlastM !== undefined)
+      mix.blast.hit(when, from.hullBlastM, 0.55);
     if (aboard && leading && wave && wave.output.gain.value > 0.001) {
       // Fit the empty space to the end of the lead-in. Schedule recovery even
       // if the connection drops or the drive is disabled before the crossing.
@@ -409,7 +421,9 @@ export function createSoundscape(
     talkMusic: beds.talkMusic,
     combatMusic: beds.combat,
     enableMusic: beds.enable,
+    setRinging: mix.blast.setRinging,
     clearRounds() {
+      mix.blast.reset();
       rounds.clear();
       weapons.clear();
     },

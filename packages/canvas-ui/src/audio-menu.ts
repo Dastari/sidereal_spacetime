@@ -9,6 +9,7 @@ export type AudioMix = Record<
   number
 > & {
   muted: boolean;
+  ringing?: boolean;
   output?: "automatic" | "headphones" | "speakers" | "surround";
 };
 const channels = [
@@ -44,6 +45,17 @@ export function drawAudioMenu(
       },
     ) +
     14;
+  y +=
+    drawSwitch(
+      ui,
+      "audio-ringing",
+      { x: r.x - 8, y, w: r.w + 16, h: 40 },
+      {
+        label: "Ringing after blasts",
+        on: mix.ringing ?? true,
+        change: (ringing) => set({ ringing }),
+      },
+    ) + 14;
   y +=
     drawSettingRow(
       ui,

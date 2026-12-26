@@ -35033,6 +35033,21 @@
       ]
     },
     {
+      "path": "assets/ci/recorded-body-r001-lfs.tar.xz",
+      "sha256": "c384f670b362f59d891fdbf16469cc9f56dc809f151d514e8d3ef3793b6ebb5e",
+      "bytes": 62836,
+      "objects": [
+        {
+          "sha256": "795b357fc592fbe2f9dc96306c05c0065b2df069e9fe5dcd25b186e688a0230b",
+          "bytes": 32097
+        },
+        {
+          "sha256": "3df77324ceba79463f7f8748375f6cb4378d087c2fab6ac31aaebc0f9caa32e3",
+          "bytes": 32492
+        }
+      ]
+    },
+    {
       "path": "assets/ci/silicon-wafer-r002-lfs.tar.xz",
       "bytes": 16988,
       "sha256": "24057cd9caef7b14e6f6a3dcb361feacec87b25425afee974e75199445c64181",
