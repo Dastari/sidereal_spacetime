@@ -715,7 +715,8 @@ export function createStationSigns(
   /** Out of the station, or, in an alarm, out of the rooms where it is. */
   function showEscape() {
     const unsafe = unsafeRooms;
-    if (station.now.level === "evacuation") setEscape(station.routes.lines());
+    if (station.now.level === "evacuation")
+      setEscape(station.routes.lines(furnish));
     else if (unsafe?.size)
       setEscape(stationEscapes(plan, (room) => unsafe.has(room)));
     else if (escape) setEscape([]);
