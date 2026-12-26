@@ -245,7 +245,6 @@ export function armourBay(
       z: number,
       [w, h]: Range,
       out: number,
-      light = false,
     ) => {
       if (cut > high)
         pen.out.names.push({
@@ -255,7 +254,6 @@ export function armourBay(
           z: z / TEXELS,
           w: w / TEXELS,
           h: h / TEXELS,
-          ...(light && { light }),
         });
     },
     /** Two rows of white squares, in the middle of a block. */
@@ -502,7 +500,7 @@ export function armourBay(
           },
         );
         mark("emblem", m, (z[0] + z[1]) / 2, [size - 3, size - 3], 11.6);
-        mark("number", m, low + 5.5, [v - u - 16, 7], 13.4, true);
+        mark("number", m, low + 5.5, [v - u - 16, 7], 13.4);
       } else
         block(
           "hull.plate",
@@ -515,10 +513,17 @@ export function armourBay(
             cut: 2,
           },
         );
-      block("hull.plate", "primary", [u + 5, v - 5], [low, low + 11], 13.4, {
-        skin: "foot",
-        cut: 2,
-      });
+      block(
+        "hull.plate",
+        marked ? "secondary" : "primary",
+        [u + 5, v - 5],
+        [low, low + 11],
+        13.4,
+        {
+          skin: "foot",
+          cut: 2,
+        },
+      );
       head([u + 5, v - 5], 13.4);
       lamp("emit_a", [m - 8, m + 8], [high - 9.6, high - 8.4], 6);
       if (!marked) small([u + 7, v - 7], [low + 1, low + 10], 13.4, "foot");
@@ -570,9 +575,13 @@ export function armourBay(
         12.6,
       );
       head([u, v], 13);
-      // The white squares of a narrow foot need its whole width.
-      if (!narrow || !checks)
-        lamp("emit_b", [u + 5, u + 15], [low + 4, low + 5.6], 13);
+      // The white squares need the whole foot: there the lamp sits in the head.
+      lamp(
+        "emit_b",
+        [u + 5, u + 15],
+        checks ? [high - 4.6, high - 3] : [low + 4, low + 5.6],
+        13,
+      );
       const w = v - u - (narrow ? 3 : 12),
         c = u + (narrow ? 1.5 : 1) + w / 2,
         z = (low + 12 + high - 7) / 2 + (narrow ? 1 : 0),

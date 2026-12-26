@@ -793,6 +793,13 @@ export function hullSides(
               : to - 1.41,
           board = named.get(i),
           wings = wingsOn(input, volume, a, b),
+          /** Seen from beside the ship: it stands askew, or a wing or a pod is before it. */
+          hidden = (u: number) =>
+            Math.abs(Math.cos(frame.turn)) < 0.9 ||
+            [2, 4, 6].some((out) => {
+              const [x, y] = toPlan(frame, u, -out * TEXELS);
+              return input.volumes.some((o) => holds(o.outline, x, y));
+            }),
           run = (u: number, v: number, seed: string) => {
             if (v - u < 7) return;
             // Behind a wing stands nothing that one should see.
@@ -857,16 +864,18 @@ export function hullSides(
                 waiting.push({
                   half,
                   // A board without words of its own shows the number already: there the whole
-                  // plate loses nothing. Where nothing else is left the red door carries both itself, or else
-                  // the plate over the name. A great slab stays a slab.
+                  // plate loses nothing. Where nothing else is left in plain sight the red door
+                  // carries both itself, or else the plate over the name. A great slab stays.
                   w:
-                    kind === "slogan"
-                      ? 60
-                      : kind === "slab"
-                        ? 0
-                        : kind === "cargo"
-                          ? 1
-                          : Math.min(w, 56),
+                    kind === "slab"
+                      ? 0
+                      : hidden(at - w / 2)
+                        ? 0.2
+                        : kind === "slogan"
+                          ? 60
+                          : kind === "cargo"
+                            ? 1
+                            : Math.min(w, 56),
                   draw: (marked) =>
                     kind === "cargo"
                       ? armourBay(pen, kind, place, { ...look, marked })
