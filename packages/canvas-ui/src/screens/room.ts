@@ -33,6 +33,8 @@ export interface RoomPage {
   readonly turns?: readonly Pick<RoomPage, "picture" | "value" | "word">[];
   /** The picture behind the glass is what it shows, with the title large over it. */
   readonly through?: boolean;
+  /** The picture has the whole glass, without the strip with the title. */
+  readonly whole?: boolean;
   /** Somebody stands before it. No name and no figures of theirs. */
   readonly busy?: boolean;
   /** The server lets this player see nothing of it: a lock, and that is all. */
@@ -89,7 +91,8 @@ export function drawRoomPage(
     c.fillRect(0, h - edge, w, edge);
     return;
   }
-  const strip = h >= least * 4 ? Math.round(least * 1.4) : 0;
+  const whole = open && p.whole,
+    strip = h >= least * 4 && !whole ? Math.round(least * 1.4) : 0;
   if (strip)
     drawStrip(
       ui,
@@ -99,9 +102,11 @@ export function drawRoomPage(
         ...{ title: p.title, icon: p.icon, size: least, edge: 5, t },
       },
     );
-  const body = inset({ x: 0, y: strip, w, h: h - strip - edge }, 5);
+  const body = whole
+    ? inset(all, 3)
+    : inset({ x: 0, y: strip, w, h: h - strip - edge }, 5);
   c.fillStyle = color;
-  c.fillRect(0, h - edge, w, edge);
+  if (!whole) c.fillRect(0, h - edge, w, edge);
   if (p.closed || p.busy) {
     // No picture of what somebody does there.
     const word = p.closed ? "Closed" : "In use",
@@ -119,12 +124,12 @@ export function drawRoomPage(
       });
     return;
   }
-  const emblem = !strip && !!look.emblem && w > h * 2.4,
+  const emblem = !strip && !whole && !!look.emblem && w > h * 2.4,
     left = emblem ? body.h * 0.8 + 8 : 0,
     half = Math.min((body.w - left) * 0.52, body.h * 1.5),
     room = body.w - left - half - 8,
     // Without a strip a wide glass says what it is in place of a number.
-    said = strip || p.value || p.word ? p : { ...p, word: p.title },
+    said = strip || whole || p.value || p.word ? p : { ...p, word: p.title },
     text = wordsOf(ui, said, room, body.h, least);
   if (emblem)
     drawEmblem(

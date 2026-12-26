@@ -8,7 +8,7 @@ import {
   walkingDistance,
   type WayPlace,
 } from "@sidereal/content/station-wayfinding";
-import { nameText } from "../../kit/display/text";
+import { drawText, nameText, textWidth } from "../../kit/display/text";
 import type { Rect } from "../../layout";
 import { deckScene, type MapPlace, mapPlaces } from "../../station-map";
 import { type CanvasUI, palette, rgba } from "../../toolkit";
@@ -36,7 +36,7 @@ export function deckPicture(
       low = r.y + (r.h + (y1 - y0) * k) / 2,
       at = ([x, y]: readonly [number, number]) =>
         [left + (x - x0) * k, low - (y - y0) * k] as const,
-      line = Math.max(3, r.h * 0.022),
+      line = Math.max(1.2, r.h * 0.022),
       hovered =
         use &&
         areas.find(
@@ -67,7 +67,7 @@ export function deckPicture(
         c.closePath();
       }
       c.fillStyle = color
-        ? rgba(color, [here.room, guide?.to, hovered].includes(id) ? 1 : 0.5)
+        ? rgba(color, [here.room, guide?.to, hovered].includes(id) ? 1 : 0.7)
         : rgba(palette.muted, 0.16);
       c.fill();
       c.strokeStyle = "rgba(4,8,20,0.9)";
@@ -94,18 +94,61 @@ export function deckPicture(
       }
     }
     const [x, y] = at(here.at),
-      dot = Math.max(4, r.h * 0.035);
+      dot = Math.max(2, r.h * 0.04);
     // A ring that goes out from the place, one step a second.
     c.strokeStyle = rgba(palette.text, t % 2 ? 0.35 : 0.8);
     c.lineWidth = line * 0.7;
     c.beginPath();
-    c.arc(x, y, dot * (t % 2 ? 2.6 : 1.8), 0, Math.PI * 2);
+    c.arc(x, y, dot * (t % 2 ? 2.3 : 1.7), 0, Math.PI * 2);
     c.stroke();
     c.fillStyle = palette.text;
     c.beginPath();
     c.arc(x, y, dot, 0, Math.PI * 2);
     c.fill();
     c.restore();
+  };
+}
+
+/** For the room: the deck as high as the glass, with the name of the place in large
+ * letters beside it, or under it where a narrow glass has no room for that. */
+export function placePicture(name: string, deck: IdlePicture): IdlePicture {
+  const words = name.split(" ");
+  return (ui, r, t) => {
+    const least = ui.screen?.least ?? 16,
+      /** The words in so many lines, and the largest letters they have room for. */
+      set = (count: number, w: number, h: number) => {
+        const lines = Array.from({ length: count }, (_, n) =>
+            words
+              .filter((_, i) => Math.floor((i * count) / words.length) === n)
+              .join(" "),
+          ),
+          widest = Math.max(...lines.map((line) => textWidth(ui, line, 100)));
+        return { lines, size: Math.min(h / (count * 1.1), (w * 100) / widest) };
+      },
+      // What a deck about as wide as high leaves free.
+      side = Math.max(r.w * 0.38, r.w - r.h * 1.45),
+      beside = [1, 2, 3]
+        .filter((count) => count <= words.length)
+        .map((count) => set(count, side, r.h * 0.8))
+        .reduce((best, now) => (now.size > best.size ? now : best)),
+      fits = r.w > r.h * 1.5 && beside.size >= least,
+      { lines, size: most } = fits ? beside : set(1, r.w, r.h * 0.4);
+    if (most < least) return deck(ui, r, t);
+    const size = Math.min(most, r.h * 0.34),
+      high = lines.length * size * 1.1,
+      map = fits
+        ? { ...r, w: r.w - side - 8 }
+        : { ...r, h: r.h - high - size * 0.1 },
+      top = fits ? r.y + (r.h - high) / 2 : r.y + r.h - high;
+    deck(ui, map, t);
+    lines.forEach((line, i) => {
+      const x = fits
+        ? map.x + map.w + 8
+        : r.x + (r.w - textWidth(ui, line, size)) / 2;
+      drawText(ui, line, x, top + i * size * 1.1, {
+        ...{ size, color: palette.text },
+      });
+    });
   };
 }
 
@@ -132,6 +175,10 @@ export function createMapSource(
       }))
       .filter((area) => area.places.length),
     quiet = deckPicture(ways, here),
+    placed = placePicture(
+      nameText(ways.rooms.get(here.room)?.name ?? "Map"),
+      quiet,
+    ),
     pressed = deckPicture(ways, here, undefined, {
       press(room) {
         const place = places.find((it) => it.room === room);
@@ -228,7 +275,7 @@ export function createMapSource(
       };
     },
     room: () => ({
-      ...{ title: "Map", icon: "map-pin", picture: quiet },
+      ...{ title: "Map", icon: "map-pin", whole: true, picture: placed },
     }),
   };
 }
