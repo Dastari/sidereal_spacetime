@@ -98,7 +98,14 @@ export function fitScreen(
   if (use === "room") {
     const { across, up } = roomPixelsPerM(),
       height = heightM * across,
-      least = (LEAST_LETTER_PX * across) / up;
+      // Bucket the projected height so a camera move need not redraw every frame.
+      least =
+        highPx === undefined
+          ? (LEAST_LETTER_PX * across) / up
+          : Math.max(
+              12,
+              (LEAST_LETTER_PX * height) / (Math.floor(highPx / 8) * 8),
+            );
     return {
       ...{ use, width: widthM * across, height },
       // One line of letters needs a little air above and below.

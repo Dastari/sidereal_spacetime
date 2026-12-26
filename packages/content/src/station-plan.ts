@@ -202,6 +202,8 @@ export interface StationRoute {
   points: StationPoint[];
 }
 export interface StationFixture {
+  /** Shop, service, lift or machine type of a working fixture. */
+  connection?: string;
   id: string;
   wing: string;
   deck: number;

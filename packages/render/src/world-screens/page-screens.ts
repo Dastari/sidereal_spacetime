@@ -85,6 +85,9 @@ interface Glass {
   /** The page is on it. */
   painted: boolean;
   lastPaint?: number;
+  heightBand?: number;
+  viewer?: WorldScreen["viewer"];
+  placeState?: WorldScreen["placeState"];
   alert?: boolean;
   fading?: { previous: CanvasTexture; beganMs: number };
 }
@@ -101,8 +104,9 @@ export const pageScreen = (
   owner: WorldScreen["owner"],
   now: PageScreensState | undefined,
   warning?: WorldScreen["warning"],
+  placeState?: WorldScreen["placeState"],
 ): PageScreen => ({
-  ...{ ...place, owner, pixelsWide: 0, brightness: 1 },
+  ...{ ...place, placeState, owner, pixelsWide: 0, brightness: 1 },
   ...(warning && { alert: true, warning }),
   ...{ shape: "flat", readM: place.reachM },
   shows:
@@ -113,7 +117,8 @@ export const pageScreen = (
   ...(now?.live?.id === place.id &&
     now.used !== place.id && { highPx: now.live.highPx }),
   viewer:
-    now?.used === place.id || now?.live?.id === place.id
+    now?.used === place.id ||
+    (now?.live?.id === place.id && !now.busy?.has(place.id))
       ? "own"
       : now?.busy?.has(place.id)
         ? "busy"
@@ -272,17 +277,26 @@ export function attachPageScreens(
   };
   /** True when something on it changed. */
   function paint({ screen, glass, drawing }: Shown, nowMs: number) {
-    const rate = qualityOf(scene).screens;
+    const rate = qualityOf(scene).screens,
+      band = Math.floor((screen.highPx ?? 0) / 8);
     if (
       glass.painted &&
       glass.use !== "use" &&
+      glass.viewer === screen.viewer &&
+      glass.placeState === screen.placeState &&
       !screen.warning &&
       !screen.alert &&
       !glass.alert &&
-      rate !== "live" &&
-      (!rate || nowMs - (glass.lastPaint ?? 0) < 1000 / rate)
+      glass.heightBand === band &&
+      (rate === "live"
+        ? drawing.roomIntervalMs !== undefined &&
+          nowMs - (glass.lastPaint ?? 0) < drawing.roomIntervalMs
+        : !rate || nowMs - (glass.lastPaint ?? 0) < 1000 / rate)
     )
       return false;
+    glass.heightBand = band;
+    glass.viewer = screen.viewer;
+    glass.placeState = screen.placeState;
     glass.lastPaint = nowMs;
     const texture = (glass.texture ??= canvasOf(screen, glass.use)),
       context = texture.getContext() as unknown as CanvasRenderingContext2D,
@@ -472,8 +486,21 @@ export function attachPageScreens(
         own.light?.show(mode);
         page.brightness(screen.brightness);
         own.light?.brightness(screen.brightness);
+        // The distance alone gives a full-size picture even on the back of a wall.
+        const world = own.root.computeWorldMatrix();
+        Vector3.TransformNormalFromFloatsToRef(0, 0, 1, world, front);
+        camera.globalPosition.subtractToRef(
+          own.root.getAbsolutePosition(),
+          offset,
+        );
+        const facing = Vector3.Dot(front.normalize(), offset.normalize());
         const high = heightPx(own, camera);
-        if (screen.warning && screen.viewer !== "own") screen.highPx = high;
+        if (
+          facing <= 0 ||
+          (high * facing * screen.widthM) / screen.heightM < LEAST_PX
+        )
+          continue;
+        if (screen.viewer !== "own") screen.highPx = high * facing;
         if (mode === "on" && high >= LEAST_PX && camera.isInFrustum(page.mesh))
           // What the player uses, or can use from here, answers in the same frame.
           if (screen.viewer === "own") changed = paint(own, nowMs) || changed;
@@ -515,14 +542,20 @@ export function attachPageScreens(
         if (
           !hit ||
           (id === undefined &&
-            Math.max(Math.abs(hit.u - 0.5), Math.abs(hit.v - 0.5)) > 0.5) ||
+            Math.max(Math.abs(hit.u - 0.5), Math.abs(hit.v - 0.5)) > 0.5001) ||
           (nearest?.distance ?? Infinity) < hit.distance
         )
           continue;
         const { width, height } = canvasPixels(screen, glass.use);
+        // Float32 view matrices may put an exact edge a fraction of a texel
+        // outside. Leave a captured drag free once it is beyond that sliver.
+        const pixel = (part: number, size: number) =>
+          part < -0.0001 || part > 1.0001
+            ? part * size
+            : Math.max(0, Math.min(size - 0.001, part * size));
         nearest = {
           ...{ id: screen.id, distance: hit.distance },
-          ...{ x: hit.u * width, y: hit.v * height },
+          ...{ x: pixel(hit.u, width), y: pixel(hit.v, height) },
         };
       }
       return nearest;

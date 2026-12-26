@@ -28,6 +28,8 @@ export interface DockingPanelState {
     id: string;
     place: string;
     kind?: StationBerth["kind"];
+    /** Offered only so traffic control can explain the cargo door requirement. */
+    unfit?: boolean;
   }[];
   /** Only the station can say whether they fit. */
   unsure?: boolean;
@@ -173,7 +175,7 @@ export function dockingRevision(
     s.tooFar,
     s.refusal,
     s.collarsOnly,
-    s.free.map(({ id }) => id).join(","),
+    s.free.map(({ id, unfit }) => (unfit ? "!" + id : id)).join(","),
     s.unsure,
     s.berthId,
     s.queue,
@@ -705,9 +707,10 @@ function note(s: DockingPanelState, ranOut: string) {
     return "Too large for a landing pad: your ship docks at a collar.";
   if (!s.free.length) return "All berths are taken. You can wait in line.";
   if (s.unsure) return "Ask the station which berth fits your ship.";
-  return s.free.length === 1
+  const count = s.free.filter((berth) => !berth.unfit).length;
+  return count === 1
     ? "1 free berth fits your ship."
-    : `${s.free.length} free berths fit your ship.`;
+    : `${count} free berths fit your ship.`;
 }
 export function primary(
   s: DockingPanelState,

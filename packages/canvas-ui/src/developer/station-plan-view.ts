@@ -11,7 +11,11 @@ import type {
   StationRect,
   StationWing,
 } from "@sidereal/content/station-plan";
-import { stationToWing, wingToStation } from "@sidereal/sim/station-structure";
+import {
+  stationFixtureSize,
+  stationToWing,
+  wingToStation,
+} from "@sidereal/sim/station-structure";
 import { drawSegmented } from "../kit/choices/toggles";
 import { clamp, pushControl } from "../kit/data/interaction";
 import {
@@ -649,6 +653,28 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
             const service = isServiceFixtureKind(fix.kind);
             const radius = picked ? 5.5 : hovered ? 5 : service ? 3.2 : 3.8;
             c.save();
+            const size = fix.connection && stationFixtureSize(fix);
+            let hitW = 14,
+              hitH = 14;
+            if (size) {
+              const [px] = frame.pixel([fix.at[0] + 1, fix.at[1]]);
+              const scale = Math.abs(px - fx),
+                w = size[0] * scale,
+                h = size[1] * scale;
+              c.save();
+              c.translate(fx, fy);
+              c.rotate((-fix.rotationDeg * Math.PI) / 180);
+              c.strokeStyle = picked ? palette.gold : palette.text;
+              c.fillStyle = alpha(picked ? palette.gold : palette.blue, 0.45);
+              c.fillRect(-w / 2, -h / 2, w, h);
+              c.strokeRect(-w / 2, -h / 2, w, h);
+              // Mark the customer side.
+              c.fillStyle = c.strokeStyle;
+              c.fillRect(-w / 3, h / 2 - 1, (2 * w) / 3, 2);
+              c.restore();
+              hitW = Math.max(14, fix.rotationDeg % 180 ? h : w);
+              hitH = Math.max(14, fix.rotationDeg % 180 ? w : h);
+            }
             if (service) {
               c.fillStyle = picked
                 ? palette.gold
@@ -688,7 +714,7 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
             pushControl(ui, {
               id: hitId,
               label: fix.text ? `${fix.kind} ${fix.text}` : fix.kind,
-              rect: { x: fx - 7, y: fy - 7, w: 14, h: 14 },
+              rect: { x: fx - hitW / 2, y: fy - hitH / 2, w: hitW, h: hitH },
               cursor: "pointer",
               action: () => {
                 p.onClearRefusal?.();

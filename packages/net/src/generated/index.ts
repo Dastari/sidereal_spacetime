@@ -285,6 +285,7 @@ import SetMissileLockReducer from "./set_missile_lock_reducer";
 import SetRepairBayReducer from "./set_repair_bay_reducer";
 import SetRepairBayPaceReducer from "./set_repair_bay_pace_reducer";
 import SetRunningDarkReducer from "./set_running_dark_reducer";
+import SetScreenUseReducer from "./set_screen_use_reducer";
 import SetShipAmmoTestReducer from "./set_ship_ammo_test_reducer";
 import SetShipDefenseReducer from "./set_ship_defense_reducer";
 import SetShipDeviceEnabledReducer from "./set_ship_device_enabled_reducer";
@@ -564,6 +565,7 @@ import VisibleAirCachesRow from "./visible_air_caches_table";
 import VisibleBodyDescriptionsRow from "./visible_body_descriptions_table";
 import VisibleBodyMotionRow from "./visible_body_motion_table";
 import VisibleBrokenCamerasRow from "./visible_broken_cameras_table";
+import VisibleBusyScreensRow from "./visible_busy_screens_table";
 import VisibleCombatActionsRow from "./visible_combat_actions_table";
 import VisibleCrewPresentationRow from "./visible_crew_presentation_table";
 import VisibleCrewStanceRow from "./visible_crew_stance_table";
@@ -1945,6 +1947,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleBrokenCamerasRow),
+  visibleBusyScreens: __table({
+    name: 'visible_busy_screens',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleBusyScreensRow),
   visibleCombatActions: __table({
     name: 'visible_combat_actions',
     indexes: [
@@ -2669,6 +2678,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_repair_bay", SetRepairBayReducer),
   __reducerSchema("set_repair_bay_pace", SetRepairBayPaceReducer),
   __reducerSchema("set_running_dark", SetRunningDarkReducer),
+  __reducerSchema("set_screen_use", SetScreenUseReducer),
   __reducerSchema("set_ship_ammo_test", SetShipAmmoTestReducer),
   __reducerSchema("set_ship_defense", SetShipDefenseReducer),
   __reducerSchema("set_ship_device_enabled", SetShipDeviceEnabledReducer),

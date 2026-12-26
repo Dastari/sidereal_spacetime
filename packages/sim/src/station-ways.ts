@@ -84,6 +84,7 @@ export interface StationStair {
   rise: number;
 }
 export interface StationShaft {
+  buttons?: readonly { deck: number; room: StationRect; at: StationPoint }[];
   link: StationLink;
   spec: StationLiftSpec;
   /** Deck where an unused cabin stands. */
@@ -322,7 +323,13 @@ export function compileStationWays(plan: StationPlan): StationWays {
           b: [mid[0] + (ux * width) / 2, mid[1] + (uy * width) / 2],
         });
       }
+      const buttons = plan.fixtures.flatMap((f) => {
+        if (f.kind !== "work-lift" || f.connection !== link.id) return [];
+        const room = rooms.get(f.room);
+        return room ? [{ deck: f.deck, room: room.rect, at: f.at }] : [];
+      });
       shafts.set(link.id, {
+        ...(buttons.length && { buttons }),
         link,
         spec,
         home: decks.includes(2) ? 2 : lower,
@@ -985,14 +992,20 @@ export function stationLiftGapM(shaft: StationShaft, place: StationPlace) {
     place.wing === shaft.link.wing && shaft.link.kind !== "hoist"
       ? shaft.doors.get(place.deck)
       : undefined;
-  return door
-    ? distance(place.x, place.y, {
-        id: "",
-        a: door.a,
-        b: door.b,
-        halfWidthM: 0,
-      })
-    : Infinity;
+  if (!door) return Infinity;
+  let gap = distance(place.x, place.y, {
+    id: "",
+    a: door.a,
+    b: door.b,
+    halfWidthM: 0,
+  });
+  for (const button of shaft.buttons ?? [])
+    if (button.deck === place.deck && within(place.x, place.y, button.room))
+      gap = Math.min(
+        gap,
+        Math.hypot(button.at[0] - place.x, button.at[1] - place.y),
+      );
+  return gap;
 }
 /** May somebody at this place press the call button of this deck? */
 export function stationLiftInReach(

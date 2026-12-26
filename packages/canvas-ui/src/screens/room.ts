@@ -3,6 +3,7 @@
  * picture, one number, one word, and the state as colour and shape. On a small
  * glass there is room for the picture alone. Only public things are on it.
  */
+import { PLACE_LOOKS, type PlaceState } from "@sidereal/content/station-panels";
 import type { ScreenFit } from "@sidereal/content/screen-fit";
 import { drawText, textWidth } from "../kit/display/text";
 import type { Rect } from "../layout";
@@ -37,6 +38,7 @@ export interface RoomPage {
   readonly whole?: boolean;
   /** Somebody stands before it. No name and no figures of theirs. */
   readonly busy?: boolean;
+  readonly state?: PlaceState;
   /** The server lets this player see nothing of it: a lock, and that is all. */
   readonly closed?: boolean;
 }
@@ -60,12 +62,23 @@ export function drawRoomPage(
       : page;
   const { width: w, height: h } = ui,
     all = { x: 0, y: 0, w, h },
+    status =
+      p.state && p.state !== "open" && p.state !== "staff"
+        ? PLACE_LOOKS[p.state]
+        : undefined,
     tone = p.busy ? "warning" : p.closed ? "quiet" : p.tone,
-    color = toneColor(tone),
+    color =
+      p.state === "staff"
+        ? PLACE_LOOKS.staff.color
+        : (status?.color ?? toneColor(tone)),
     c = ui.ctx,
     open = !p.closed && !p.busy,
     every = turns.length ? TURN_MS : STEP_MS,
-    moves = open && (turns.length > 1 || (!!p.picture && !still)),
+    moves =
+      open &&
+      !status &&
+      fit.least !== Infinity &&
+      (turns.length > 1 || (!!p.picture && !still)),
     t = still ? 0 : Math.floor(at / STEP_MS),
     { least } = fit;
   if (moves) ui.wake(every - (at % every) + 1);
@@ -74,11 +87,16 @@ export function drawRoomPage(
     action: () => {},
   });
   // Also while somebody else chooses a camera: everybody may see the picture.
-  if (p.through && !p.closed) return drawOver(ui, p, least);
+  if (p.through && !p.closed && !p.busy && !status)
+    return drawOver(ui, p, least);
   drawScreenGround(ui, look, all);
   // The state, wide enough to be seen as a colour.
   const edge = Math.max(2, Math.min(6, h * 0.08));
-  const icon: ScreenArt = p.closed ? "lock" : p.icon;
+  const icon: ScreenArt = p.busy
+    ? "user"
+    : p.closed || status
+      ? "lock"
+      : p.icon;
   if (least === Infinity) {
     // One sign, as large as the glass.
     drawArt(
@@ -114,21 +132,23 @@ export function drawRoomPage(
     : inset({ x: 0, y: strip, w, h: h - strip - edge }, 5);
   c.fillStyle = color;
   if (!whole) c.fillRect(0, h - edge, w, edge);
-  if (p.closed || p.busy) {
+  if (p.closed || p.busy || status) {
     // No picture of what somebody does there.
-    const word = p.closed ? "Closed" : "In use",
-      size = largest(ui, word, body.w - body.h * 0.8, body.h * 0.5, least),
-      mark = Math.min(body.h * 0.8, body.w * 0.35);
+    const word = p.busy ? "In use" : (status?.short ?? "Closed"),
+      mark = Math.min(body.h * 0.8, body.w * 0.35),
+      space = body.w - mark - 7,
+      size = largest(ui, word, space, body.h * 0.5, least),
+      fits = textWidth(ui, word, size) <= space;
+    if (!fits) return drawArt(ui, body, icon, color);
     drawArt(
       ui,
       { x: body.x, y: body.y + (body.h - mark) / 2, w: mark, h: mark },
-      p.closed ? "lock" : "user",
+      icon,
       color,
     );
-    if (textWidth(ui, word, size) <= body.w - mark - 7)
-      drawText(ui, word, body.x + mark + 7, body.y + (body.h - size) / 2, {
-        ...{ size, color: palette.text },
-      });
+    drawText(ui, word, body.x + mark + 7, body.y + (body.h - size) / 2, {
+      ...{ size, color: palette.text },
+    });
     return;
   }
   const emblem = !strip && !whole && !!look.emblem && w > h * 2.4,

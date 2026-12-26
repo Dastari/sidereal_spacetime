@@ -462,7 +462,20 @@ describe("docking panel", () => {
 describe("the cargo bay", () => {
   it("stays in the list for a ship without a cargo door, so that the pilot is told why not", () => {
     const panel = dockingPanel(world({ at: [60, 186] }), true, idle)!;
-    expect(panel.free.map(({ id }) => id)).toContain("C1");
+    expect(panel.free.find(({ id }) => id === "C1")).toMatchObject({
+      unfit: true,
+    });
+    const berths = panel.free
+      .filter(({ id }) => id !== "C1")
+      .map(({ id }) => ({
+        ...docked,
+        key: "keystone/" + id,
+        berthId: id,
+        state: "closed",
+      }));
+    expect(
+      dockingPanel(world({ at: [60, 186], berths }), true, idle)!.free,
+    ).toEqual([]);
   });
   it("counts the pilot's crates and names what holds up the next one", () => {
     const at = { stationId: "keystone", bayId: "C1", load: false, note: "" };

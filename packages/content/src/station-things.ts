@@ -962,6 +962,14 @@ const FIXTURES = read({
     "Starts and ends an evacuation drill. Nothing happens to anybody.",
   ],
   "sign-hanging": ["Sign", "Information", "Shows the way."],
+  "work-counter": TILL,
+  "work-shelf": ["Shop shelf", "Shop", "Goods for sale from the shop's stock."],
+  "work-lift": ["Lift button", "Transport", "Calls the lift to this deck."],
+  "work-machine": [
+    "Workshop machine",
+    "Workshop",
+    "Put materials in the input slot and collect the finished goods here.",
+  ],
   "map-kiosk": [
     "Station map",
     "Information",

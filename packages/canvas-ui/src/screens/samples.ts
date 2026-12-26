@@ -23,6 +23,7 @@ import { drawScreenGround, drawStrip } from "./frame";
 import { createBerthsSource } from "./pages/berths";
 import { createBriefingSource } from "./pages/briefing";
 import { createMachineSource } from "./pages/machine";
+import { createArenaSource, createSwitchSource } from "./pages/controls";
 import { createPowerSource } from "./pages/power";
 import { createCamerasSource } from "./pages/cameras";
 import { createMapSource } from "./pages/map";
@@ -156,6 +157,8 @@ export const SAMPLE_PAGES = [
   { id: "shop", name: "Shop" },
   { id: "jobs", name: "Job board" },
   { id: "power", name: "Ship power" },
+  { id: "switches", name: "Station power" },
+  { id: "drones", name: "Drone console" },
   { id: "berths", name: "Berths" },
   { id: "machine", name: "Smelter" },
   { id: "machine-lanes", name: "Smelter with lanes" },
@@ -225,6 +228,69 @@ function samplePower(change: () => void) {
 
 export function sampleSource(id: string, change: () => void): ScreenSource {
   if (id === "power") return samplePower(change);
+  if (id === "switches") {
+    let on = true;
+    return createSwitchSource(
+      () => ({
+        title: "Station power",
+        ready: true,
+        pending: "",
+        error: "",
+        meters: [],
+        alerts: [],
+        entries: [],
+        decks: [],
+        runs: [],
+        breakers: [
+          {
+            id: "market",
+            name: "Market",
+            on,
+            state: on ? "On" : "Off",
+            tone: on ? "good" : "off",
+          },
+        ],
+      }),
+      (_, next) => {
+        on = next;
+        change();
+      },
+      { window() {}, change },
+    );
+  }
+  if (id === "drones") {
+    let standing = 0,
+      endlessAmmo = false;
+    return createArenaSource(
+      () => ({
+        standing,
+        room: 10 - standing,
+        wave: 0,
+        endlessAmmo,
+        scores: [],
+        falls: [],
+        armour: [{ value: "none", label: "None" }],
+      }),
+      {
+        spawn: (order) => {
+          standing += order.count;
+          change();
+        },
+        clear: () => {
+          standing = 0;
+          change();
+        },
+        ammo: (on) => {
+          endlessAmmo = on;
+          change();
+        },
+        collect() {},
+        close() {},
+      },
+      { change, window() {} },
+      "setup",
+    );
+  }
   if (id === "berths")
     return createBerthsSource(() =>
       Array.from({ length: 9 }, (_, i) => ({

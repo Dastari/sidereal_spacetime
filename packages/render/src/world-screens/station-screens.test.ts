@@ -41,6 +41,8 @@ it("Keystone pages and public pictures point the way a sign facing their reader 
   ).toEqual([
     "screen-atrium-north",
     "screen-council-west",
+    "screen-hq-north",
+    "screen-hq-wall",
     "screen-ready-brief",
   ]);
   for (const page of pages) {
@@ -50,7 +52,7 @@ it("Keystone pages and public pictures point the way a sign facing their reader 
     const at: [number, number] = [page.at[0], page.at[1]],
       way = drill.way(page.room, at)!;
     expect(way.aim, page.id).toBeDefined();
-    // All three boards hang in the unturned wing.
+    // All five boards hang in the unturned wing.
     const facing = ((page.facingDeg / 90 + 2) % 4) as StationFacing;
     expect(warning?.arrow, page.id).toBe(signArrow(at, way.aim!, facing));
     expect(!!alert.warning(page), page.id).toBe(page.room === "atrium");

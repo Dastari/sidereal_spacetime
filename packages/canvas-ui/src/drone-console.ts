@@ -149,6 +149,14 @@ const SIDE_CHOICES = ARENA_SIDES.map(({ id, name }) => ({
   value: id,
   label: name,
 }));
+/** The window and the smaller screen offer the same choices. */
+export const droneChoices = {
+  droneType: TYPE_CHOICES,
+  behaviour: BEHAVIOUR_CHOICES,
+  fire: FIRE_CHOICES,
+  returns: RETURN_CHOICES,
+  side: SIDE_CHOICES,
+};
 /** What each drone is good at, for who meets it the first time. */
 const ABOUT: Record<DroneType, string> = {
   scout: "Fast and weak. Short bursts from a small gun.",

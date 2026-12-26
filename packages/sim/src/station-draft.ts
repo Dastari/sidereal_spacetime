@@ -5,6 +5,7 @@
  * IDs referenced by live rows, shops, posts, or station services can never be renamed
  * or removed.
  */
+import { workFault } from "./station-work";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import {
@@ -392,6 +393,18 @@ function findProblems(
     text: plainStationPlanError(plan, raw),
     severity: "error",
   }));
+  if (!out.length)
+    for (const f of plan.fixtures) {
+      if (f.connection === undefined && !f.kind.startsWith("work-")) continue;
+      const text = workFault(plan, f);
+      if (text)
+        out.push({
+          code: "work-connection",
+          text,
+          piece: f.id,
+          severity: "error",
+        });
+    }
   if (baseline) {
     const prot = stationProtectedIds(plan, baseline);
     const roomIds = new Set(plan.rooms.map((r) => r.id));
@@ -759,6 +772,9 @@ export function readStationCommands(raw: unknown): StationCommand[] {
             deck: f.deck,
             room: f.room,
             kind: f.kind.trim(),
+            ...(typeof f.connection === "string" && {
+              connection: f.connection,
+            }),
             at: [f.at[0], f.at[1]],
             rotationDeg: f.rotationDeg,
             ...(typeof f.text === "string" && f.text

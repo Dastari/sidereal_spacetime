@@ -9,6 +9,7 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { changePlanMachines, planMachines } from "./developer-machines";
 import { giveRescueSuit } from "./rescue-suit";
 import type world from "./index";
 import { followShip } from "./star-system";
@@ -145,7 +146,11 @@ function* thingsOnFloor({ db }: Context, stationId: string) {
 }
 /** Who and what keeps a station from being empty. A ship that was let go flies by itself, and its
  * claim ends once it is away. */
-function stationUse(ctx: Context, old: Placed): StationUse {
+function stationUse(
+  ctx: Context,
+  old: Placed,
+  planned: ReadonlySet<string>,
+): StationUse {
   const { db } = ctx,
     at = (body: { x: number; y: number }) => {
       const [x, y] = worldToStation(old, [body.x, body.y]);
@@ -188,16 +193,16 @@ function stationUse(ctx: Context, old: Placed): StationUse {
       name: shipName(shipId),
       berth: berthId || wantedBerthId,
     })),
-    lines: [...(db.factoryLine?.by_instance.filter(old.stationId) ?? [])].map(
-      (line) => ({
+    lines: [...(db.factoryLine?.by_instance.filter(old.stationId) ?? [])]
+      .filter((line) => !planned.has(line.designId))
+      .map((line) => ({
         name: line.name,
         deck: readStationDeckId(line.deckId)?.deck ?? 0,
         corners: lineObstacles(line.id, layoutOf(line.layoutJson).layout, [
           line.x,
           line.y,
         ]).flatMap(({ vertices }) => vertices),
-      }),
-    ),
+      })),
   };
 }
 /**
@@ -221,7 +226,9 @@ export function revisionInUse(
   const before = stationStructureFor(ctx.db, old),
     after = stationStructureFor(ctx.db, next);
   if (!before || !after) return undefined;
-  const use = stationUse(ctx, old);
+  // Planned machines are validated as fixtures. Only independent production
+  // lines have to hold the old room until their operator moves them.
+  const use = stationUse(ctx, old, planMachines(before.plan));
   return {
     peopleOnly: onlyPeopleDiffer(before, after),
     used: inUse(use),
@@ -234,7 +241,8 @@ export function writeStation(ctx: Context, args: Placed) {
   if (!/^[a-z0-9][a-z0-9-]{2,62}$/.test(args.stationId))
     fail("Station ID must be 3-63 lower-case letters, digits or '-'");
   // An older revision still loads as the one that ships now, but nobody places it any more.
-  if (stationStructureFor(ctx.db, args)?.plan.revision !== args.planRevision)
+  const next = stationStructureFor(ctx.db, args)?.plan;
+  if (next?.revision !== args.planRevision)
     fail("Unknown station plan revision");
   if (!db.worldSystem.id.find(args.systemId)) fail("Unknown system");
   if (![args.x, args.y, args.heading].every(Number.isFinite))
@@ -276,6 +284,15 @@ export function writeStation(ctx: Context, args: Placed) {
     [...(db.factoryLine?.by_instance.filter(args.stationId) ?? [])].length
   )
     fail("Take its production lines away first");
+  const install =
+    old?.planRevision === args.planRevision && old.planId === args.planId
+      ? undefined
+      : changePlanMachines(
+          ctx,
+          args.stationId,
+          old ? stationStructureFor(db, old)?.plan : undefined,
+          next!,
+        );
   const row = {
     ...args,
     revision: (old?.revision ?? 0n) + 1n,
@@ -287,6 +304,7 @@ export function writeStation(ctx: Context, args: Placed) {
     if (old.planRevision !== row.planRevision)
       renewStationSights(db, row.stationId);
   } else db.stationPlanHost.insert(row);
+  install?.();
   return { old, row };
 }
 /** Let the account of one character see stations that are not public yet. */

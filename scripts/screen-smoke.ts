@@ -54,6 +54,7 @@ export async function screenSmoke(
         .onApplied(() => ready++)
         .subscribe([
           tables.ownScreenFeeds,
+          tables.visibleBusyScreens,
           tables.visibleScreenPeople,
           tables.visibleScreenLooks,
         ]);
@@ -123,6 +124,33 @@ export async function screenSmoke(
       await new Promise((r) => setTimeout(r, 120));
     }
     assert.equal(after, 0, "no place after the wall was left");
+    // A neighbour sees one lamp with no identity or content. A remote observer
+    // cannot light it, and the subscription loses the lamp on leaving.
+    const panel = stationScreens("keystone").find(
+      (s) => s.id === "screen-ready-brief",
+    )!;
+    const screenId = panel.id,
+      angle = (panel.facingDeg * Math.PI) / 180;
+    const busy = () => [...seen.c.db.visibleBusyScreens.iter()];
+    await assert.rejects(outside.c.reducers.setScreenUse({ screenId }));
+    for (const [i, p] of [guard, seen].entries()) {
+      await putAboard(operator, p, wait, stationId, panel.room);
+      put(
+        p.actor().id,
+        panel.at[0] + Math.sin(angle) * (1 + i),
+        panel.at[1] + Math.cos(angle) * (1 + i),
+      );
+    }
+    await guard.c.reducers.setScreenUse({ screenId });
+    await wait(() => busy().length === 1, "the panel lights up");
+    assert.deepEqual(busy(), [{ screenId }]);
+    assert.equal(outside.c.db.visibleBusyScreens.count(), 0n);
+    await putAboard(operator, seen, wait, stationId, "wharf");
+    await wait(() => !busy().length, "no lamp outside sight");
+    await putAboard(operator, seen, wait, stationId, panel.room);
+    await wait(() => busy().length === 1, "the panel is still in use");
+    await putAboard(operator, guard, wait, stationId, "wharf");
+    await wait(() => !busy().length, "leaving frees the panel");
     return { pictures: wall.slots.length, switched: !!wharf };
   } finally {
     for (const p of [guard, seen]) await leaveStationCleanly(operator, p, wait);

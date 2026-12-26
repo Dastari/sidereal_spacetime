@@ -8,6 +8,7 @@ import type {
 } from "@sidereal/canvas-ui/developer";
 import {
   iconPainter,
+  nameText,
   type PaletteCommand,
   type PropertyGroup,
   type ToolbarItem,
@@ -19,6 +20,7 @@ import {
 } from "@sidereal/content/station-furnish-pieces";
 import type {
   StationPlan,
+  StationFixture,
   StationPoint,
   StationRect,
   StationRoom,
@@ -55,7 +57,16 @@ import {
   wingAt,
   type PlacedWing,
 } from "@sidereal/sim/station-wings";
-import { stationToWing, wingToStation } from "@sidereal/sim/station-structure";
+import {
+  workChoices,
+  snapWork,
+  type WorkChoice,
+} from "@sidereal/sim/station-work";
+import {
+  stationFixtureSize,
+  stationToWing,
+  wingToStation,
+} from "@sidereal/sim/station-structure";
 import type { StationSelection } from "./vessels-station";
 
 export interface StationWork {
@@ -105,7 +116,14 @@ const GROUPS: Readonly<Record<string, string>> = {
   ...{ security: "Security", showroom: "Showroom", works: "Workshop" },
   crane: "Gantries and cranes",
 };
+type WorkTool = {
+  what: "work";
+  choice: WorkChoice;
+  turn: number;
+  moves?: string;
+};
 type Placing =
+  | WorkTool
   | { readonly what: "room"; readonly size: readonly [number, number] }
   | { readonly what: "wing"; readonly size: readonly [number, number] }
   | { readonly what: "door"; readonly moves?: string }
@@ -419,6 +437,62 @@ export function createStationDesigner(host: StationDesignerHost) {
       { placed, wrong } = wingAt(work!.plan, wing, deck, at, size, near);
     return { placed, wrong: wrong ?? refusal([addWing(placed!)]) };
   };
+  const selectedWork = () => {
+    const pick = work?.pick;
+    if (pick?.kind !== "fixture") return;
+    const fixture = work!.plan.fixtures.find(
+        (f) => f.id === pick.id && f.connection,
+      ),
+      room = openRoom();
+    if (!fixture || !room) return;
+    const choice = workChoices(work!.plan, room).find(
+      (c) => c.kind === fixture.kind && c.target === fixture.connection,
+    );
+    if (!choice) return;
+    const tool: WorkTool = {
+      what: "work",
+      choice,
+      turn: fixture.rotationDeg,
+      moves: fixture.id,
+    };
+    return { tool, fixture };
+  };
+  const workingAt = (p: WorkTool, at: StationPoint) => {
+    const room = roomUnder(at);
+    if (!room) return;
+    const { plan } = work!,
+      { choice } = p;
+    let n = 1;
+    while (plan.fixtures.some((f) => f.id === "work-" + n)) n++;
+    const id = p.moves ?? "work-" + n;
+    const fixture: StationFixture = {
+      id,
+      wing: room.wing,
+      deck: room.deck,
+      room: room.id,
+      rotationDeg: p.turn,
+      at,
+      kind: choice.kind,
+      connection: choice.target,
+    };
+    fixture.at = snapWork(plan, fixture);
+    const commands: StationCommand[] = p.moves
+      ? [
+          {
+            do: "set-fixture",
+            id,
+            patch: {
+              room: room.id,
+              wing: room.wing,
+              deck: room.deck,
+              at: fixture.at,
+              rotationDeg: p.turn,
+            },
+          },
+        ]
+      : [{ do: "add-fixture", fixture }];
+    return { fixture, commands };
+  };
   const shape = (at: StationPoint) => {
     const p = placing!,
       { plan } = work!;
@@ -459,6 +533,19 @@ export function createStationDesigner(host: StationDesignerHost) {
       const { points, wrong } = doorFor(p, at);
       return { points, reason: wrong };
     }
+    if (p.what === "work") {
+      const here = workingAt(p, at);
+      if (!here) return { points: [], reason: "Choose a room on this deck" };
+      const { fixture, commands } = here,
+        [x, y] = fixture.at,
+        [a, b] = stationFixtureSize(fixture)!,
+        [w, d] = p.turn % 180 ? [b, a] : [a, b];
+      return {
+        points: cornersOf([x - w / 2, y - d / 2, x + w / 2, y + d / 2]),
+        text: nameText(p.choice.label),
+        reason: refusal(commands),
+      };
+    }
     const room = roomUnder(at);
     if (!room) return { points: [], reason: "Furniture goes into a room" };
     const row = newRow(p, room, at);
@@ -477,6 +564,15 @@ export function createStationDesigner(host: StationDesignerHost) {
   const place = (at: StationPoint) => {
     const p = placing;
     if (!p || !work || work.busy) return;
+    if (p.what === "work") {
+      const put = workingAt(p, at);
+      if (!put) return host.refuse("Choose a room on this deck");
+      if (run(put.commands)) {
+        stop();
+        host.pick({ kind: "fixture", id: put.fixture.id });
+      }
+      return;
+    }
     if (p.what === "room") {
       const { wing, deck, near } = host.deck(),
         put = roomAt(work.plan, wing, deck, at, p.size, near);
@@ -528,9 +624,19 @@ export function createStationDesigner(host: StationDesignerHost) {
       placing.tool = { ...tool, turned: !tool.turned };
       return host.changed();
     }
-    if (placing?.what === "piece") {
+    if (placing?.what === "piece" || placing?.what === "work") {
       placing.turn = ((placing.turn ?? 0) + 90) % 360;
       return host.changed();
+    }
+    const marked = selectedWork();
+    if (marked) {
+      const { tool, fixture } = marked;
+      const here = workingAt(
+        { ...tool, turn: (tool.turn + 90) % 360 },
+        fixture.at,
+      );
+      if (here) run(here.commands);
+      return;
     }
     const p = picked();
     if (!p) return;
@@ -618,6 +724,15 @@ export function createStationDesigner(host: StationDesignerHost) {
           icon: iconPainter("door"),
           run: () => start({ what: "door" }),
         },
+        ...(room
+          ? workChoices(work!.plan, room).map((choice): PaletteCommand => ({
+              id: choice.kind + "-" + choice.target,
+              label: nameText(choice.label),
+              detail: nameText(choice.detail),
+              group: "Working fixtures",
+              run: () => start({ what: "work", choice, turn: 0 }),
+            }))
+          : []),
         ...ROOM_SIZES.map((size): PaletteCommand => ({
           id: `room-${size.join("x")}`,
           label: `Room ${size[0]} × ${size[1]} m`,
@@ -727,7 +842,11 @@ export function createStationDesigner(host: StationDesignerHost) {
       if (!work || e.repeat) return false;
       if (
         e.code === "KeyR" &&
-        (placing?.what === "piece" || placing?.what === "walkway" || picked())
+        (placing?.what === "piece" ||
+          placing?.what === "walkway" ||
+          placing?.what === "work" ||
+          selectedWork() ||
+          picked())
       )
         turnPicked();
       else if (e.code === "KeyN") askAdd();
@@ -741,6 +860,7 @@ export function createStationDesigner(host: StationDesignerHost) {
     tools(): ToolbarItem[] {
       if (!work) return [];
       const piece = picked(),
+        marked = selectedWork(),
         remove = removable(),
         { pick, plan } = work,
         door =
@@ -749,7 +869,10 @@ export function createStationDesigner(host: StationDesignerHost) {
             : undefined,
         turning =
           piece ??
-          (placing?.what === "piece" || placing?.what === "walkway"
+          marked ??
+          (placing?.what === "work" ||
+          placing?.what === "piece" ||
+          placing?.what === "walkway"
             ? placing
             : undefined),
         room = pick?.kind === "room" ? roomOf(pick.id) : undefined,
@@ -773,6 +896,14 @@ export function createStationDesigner(host: StationDesignerHost) {
               ...{ what: "piece", piece: piece.row[0] },
               ...{ turn: piece.row[4], paint: piece.row[5] },
             }),
+        });
+      if (marked && !placing)
+        out.push({
+          id: "move-work",
+          label: "Move",
+          text: true,
+          priority: 8,
+          action: () => start(marked.tool),
         });
       if (door && !placing)
         out.push({

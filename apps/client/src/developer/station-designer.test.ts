@@ -212,3 +212,27 @@ test("a new wing goes to an outer wall, is turned by its number, and goes as a w
   d.tool("remove");
   expect(d.plan()).toEqual(KEYSTONE_PLAN);
 });
+
+test("place a staffed counter, move and turn it, then remove it", () => {
+  const d = desk();
+  d.choose({ kind: "room", id: "guns" });
+  d.add("work-counter-weapons");
+  const ghost = d.designer.place()!;
+  expect(ghost.shape([92, 92]).reason).toBeUndefined();
+  ghost.place([92, 92]);
+  const counter = d.plan().fixtures.find((f) => f.connection === "weapons")!;
+  expect(counter.at).toEqual([92, 92]);
+  d.tool("move-work");
+  d.designer.place()!.place([92, 90]);
+  d.tool("turn");
+  expect(d.refused.at(-1)).toMatch(/door .* blocked/);
+  d.tool("move-work");
+  d.designer.place()!.place([92, 92]);
+  d.tool("turn");
+  expect(d.plan().fixtures.find((f) => f.id === counter.id)).toMatchObject({
+    at: [92, 92],
+    rotationDeg: 90,
+  });
+  d.tool("remove");
+  expect(d.plan().fixtures.some((f) => f.id === counter.id)).toBe(false);
+});

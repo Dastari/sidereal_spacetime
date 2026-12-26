@@ -12,7 +12,11 @@ import {
 import { holdsWeapons } from "@sidereal/sim/storage-shortcuts";
 import { expect, test } from "vitest";
 import { pointerOffers, readObjectTip } from "./object-tip";
-import { pageScreenThing, readScreenPanel } from "./page-screens";
+import {
+  pageScreenThing,
+  readScreenPanel,
+  readPageThing,
+} from "./page-screens";
 import { rackShortcutsOf } from "./scoped-cargo";
 import { droneName } from "./station-arena";
 import { stationTips } from "./station-tips";
@@ -32,7 +36,15 @@ test("the desk in the room is the drone console: pointing at it offers to open i
   const desk = tips.object("station:piece:ready/console.drone-1");
   expect(desk?.offers.map(({ label }) => label)).toEqual([
     "Open DRONE CONSOLE",
+    "Use the screen",
   ]);
+  expect(readPageThing(desk)).toMatchObject({
+    id: "console:drone-console-ready",
+    far: undefined,
+  });
+  expect(
+    stationPageScreens(station).filter((p) => p.page === "switches"),
+  ).toHaveLength(2);
 });
 
 test("a hit on a drone names the drone", () => {

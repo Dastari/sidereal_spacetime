@@ -807,6 +807,7 @@ import * as researchTables from "./research-tables";
 import * as stationSight from "./station-sight";
 import * as stationSightTables from "./station-sight-tables";
 import * as screenFeedTables from "./screen-feed-tables";
+import * as screenUseRules from "./screen-use";
 import * as screenFeeds from "./screen-feeds";
 import * as stationAlarm from "./station-alarm";
 import * as stationMap from "./station-map";
@@ -1243,6 +1244,7 @@ const db = schema(
     shipLampWish,
     shipCover,
     shipScreen,
+    screenUse: screenUseRules.screenUse,
     shipCharge,
     shipRunningOrder,
     pilotLayoutReceipt,
@@ -1745,6 +1747,7 @@ function leaveGame(ctx: StepContext, logout: boolean) {
   trials.dropDraftFlight(ctx);
   inputControl.disconnectInputControl(ctx);
   if (lastDisconnected(ctx, logout)) {
+    screenUseRules.setScreenUse(ctx, { screenId: "" });
     tractorBeam.releaseTractorBeamForOwner(ctx, ctx.sender);
     auth.clearOwner(ctx, ctx.sender, "disconnect");
     reactions.leaveOwner(ctx, ctx.sender);
@@ -3221,6 +3224,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
     screenFeeds.checkScreenWatchers(ctx);
+    screenUseRules.checkScreenUse(ctx);
     if (!asleep && secondChanged) {
       stationJobs.stepStationJobs(ctx);
       quests.stepQuestVisits(ctx);
@@ -6048,6 +6052,15 @@ export const visibleStationGates = db.view(
   auth.gameView(stationWays.visibleStationGates),
 );
 // Camera pictures on the screens the player stands at, and who is on them (#1761).
+export const setScreenUse = db.reducer(
+  { screenId: t.string() },
+  auth.gameAction(screenUseRules.setScreenUse),
+);
+export const visibleBusyScreens = db.view(
+  { name: "visible_busy_screens", public: true },
+  t.array(screenUseRules.busyGlass),
+  auth.gameView(screenUseRules.visibleBusyScreens),
+);
 export const ownScreenFeeds = db.view(
   { name: "own_screen_feeds", public: true },
   t.array(screenFeedTables.screenFeedProjection),
