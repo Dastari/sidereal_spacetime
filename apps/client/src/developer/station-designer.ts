@@ -38,6 +38,13 @@ import {
   type StationCommand,
 } from "@sidereal/sim/station-draft";
 import { doorAt, doorsInto, roomAt } from "@sidereal/sim/station-place";
+import {
+  isAddedWing,
+  PASSAGE_M,
+  wingAt,
+  type PlacedWing,
+} from "@sidereal/sim/station-wings";
+import { stationToWing, wingToStation } from "@sidereal/sim/station-structure";
 import type { StationSelection } from "./vessels-station";
 
 export interface StationWork {
@@ -70,6 +77,12 @@ const ROOM_SIZES = [
   [12, 10],
   [16, 12],
 ] as const;
+/** Away from the station, and along its wall. */
+const WING_SIZES = [
+  [12, 8],
+  [16, 12],
+  [24, 16],
+] as const;
 const GROUPS: Readonly<Record<string, string>> = {
   ...{ combat: "Training", control: "Control room", counters: "Counters" },
   ...{ cargo: "Cargo", displays: "Shelves and displays", drones: "Drones" },
@@ -80,6 +93,7 @@ const GROUPS: Readonly<Record<string, string>> = {
 };
 type Placing =
   | { readonly what: "room"; readonly size: readonly [number, number] }
+  | { readonly what: "wing"; readonly size: readonly [number, number] }
   | { readonly what: "door"; readonly moves?: string }
   | {
       readonly what: "piece";
@@ -124,6 +138,9 @@ function heightAt(
   }, 0);
 }
 
+const addWing = (placed: PlacedWing): StationCommand => ({
+  ...{ do: "add-wing", ...placed },
+});
 /** The commands for walls that were moved: what stood at a wall goes with it. */
 export function resizeCommands(
   plan: StationPlan,
@@ -156,6 +173,31 @@ export function removeRoomCommands(
       ? [{ do: "set-furniture" as const, room: id, rows: null }]
       : []),
     { do: "remove-room", id },
+  ];
+}
+
+/** A new wing that begins with this room, with everything that is in it. */
+function removeWingCommands(
+  plan: StationPlan,
+  room: string,
+): StationCommand[] | undefined {
+  const wing = plan.joints.find((j) => j.b.room === room)?.b.wing;
+  if (!wing || !isAddedWing({ id: wing })) return undefined;
+  const first = removeRoomCommands(plan, room).slice(0, -1),
+    gone = new Set(first.map((c) => ("id" in c ? c.id : "")));
+  return [
+    ...first,
+    ...plan.rooms
+      .filter((r) => r.wing === wing && r.id !== room)
+      .flatMap((r) => removeRoomCommands(plan, r.id))
+      // A door between two of its rooms goes once.
+      .filter((c) => {
+        if (c.do !== "remove-door") return true;
+        const again = gone.has(c.id);
+        gone.add(c.id);
+        return !again;
+      }),
+    { do: "remove-wing", id: wing },
   ];
 }
 
@@ -297,6 +339,11 @@ export function createStationDesigner(host: StationDesignerHost) {
       wrong: wrong ?? refusal(commands),
     };
   };
+  const wingFor = (size: readonly [number, number], at: StationPoint) => {
+    const { wing, deck, near = 2 } = host.deck(),
+      { placed, wrong } = wingAt(work!.plan, wing, deck, at, size, near);
+    return { placed, wrong: wrong ?? refusal([addWing(placed!)]) };
+  };
   const shape = (at: StationPoint) => {
     const p = placing!,
       { plan } = work!;
@@ -305,6 +352,19 @@ export function createStationDesigner(host: StationDesignerHost) {
         { room, wrong } = roomAt(plan, wing, deck, at, p.size, near);
       return {
         points: cornersOf(room.rect),
+        text: `${p.size[0]} × ${p.size[1]} m`,
+        reason: wrong,
+      };
+    }
+    if (p.what === "wing") {
+      const { placed, wrong } = wingFor(p.size, at);
+      if (!placed) return { points: [], reason: wrong };
+      const { wing, room, joint } = placed,
+        host = plan.wings.find((w) => w.id === joint.a.wing)!;
+      return {
+        points: cornersOf(room.rect).map((c) =>
+          stationToWing(host, wingToStation(wing, c)),
+        ),
         text: `${p.size[0]} × ${p.size[1]} m`,
         reason: wrong,
       };
@@ -344,6 +404,12 @@ export function createStationDesigner(host: StationDesignerHost) {
       if (!run(good ?? tries[0]!)) return;
       placing = undefined;
       host.pick({ kind: "room", id: put.room.id });
+    } else if (p.what === "wing") {
+      const { placed, wrong } = wingFor(p.size, at);
+      if (!placed || wrong) return host.refuse(wrong);
+      if (!run([addWing(placed)])) return;
+      placing = undefined;
+      host.pick({ kind: "room", id: placed.room.id });
     } else if (p.what === "door") {
       const { commands, wrong } = doorFor(p, at);
       if (!commands || wrong) return host.refuse(wrong);
@@ -399,7 +465,8 @@ export function createStationDesigner(host: StationDesignerHost) {
       pick.kind === "room"
         ? kept.rooms.has(pick.id)
           ? undefined
-          : removeRoomCommands(plan, pick.id)
+          : (removeWingCommands(plan, pick.id) ??
+            removeRoomCommands(plan, pick.id))
         : pick.kind === "door"
           ? kept.doors.has(pick.id)
             ? undefined
@@ -461,6 +528,15 @@ export function createStationDesigner(host: StationDesignerHost) {
           keywords: "new room",
           icon: iconPainter("station"),
           run: () => start({ what: "room", size }),
+        })),
+        ...WING_SIZES.map((size): PaletteCommand => ({
+          id: `wing-${size.join("x")}`,
+          label: `New wing ${size[0]} × ${size[1]} m`,
+          group: "Station",
+          detail: `At an outer wall, with a passage ${PASSAGE_M} m wide`,
+          keywords: "wing hull passage",
+          icon: iconPainter("station"),
+          run: () => start({ what: "wing", size }),
         })),
         ...(room
           ? [
@@ -572,7 +648,11 @@ export function createStationDesigner(host: StationDesignerHost) {
         });
       if (remove && !placing)
         out.push({
-          ...{ id: "remove", label: "Remove", text: true, shortcut: "Delete" },
+          ...{ id: "remove", text: true, shortcut: "Delete" },
+          label:
+            room && removeWingCommands(plan, room.id)
+              ? "Remove wing"
+              : "Remove",
           ...{ icon: iconPainter("trash"), danger: true, priority: 7 },
           action: remove,
         });
@@ -641,9 +721,11 @@ export function createStationDesigner(host: StationDesignerHost) {
         label:
           placing.what === "room"
             ? "Press where the new room goes, beside another one"
-            : placing.what === "door"
-              ? "Press on a wall between two rooms"
-              : "Press in the room where it goes",
+            : placing.what === "wing"
+              ? "Press at the outer wall where the new wing begins"
+              : placing.what === "door"
+                ? "Press on a wall between two rooms"
+                : "Press in the room where it goes",
         shape: ([x, y]) => shape([x, y]),
         place: ([x, y]) => place([x, y]),
         cancel: stop,

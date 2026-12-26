@@ -1,3 +1,4 @@
+import { sharedByModels } from "../appear-fade";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { jointVertices } from "./helm-detail-batches";
@@ -109,6 +110,7 @@ export function remoteJointMotion<T extends { mesh: Mesh }>(
           };
           idle.isVisible = true;
           idle.isPickable = false;
+          sharedByModels(idle);
         }
         if (idle.parent !== parent) idle.parent = parent;
         if (!idle.isEnabled(false)) idle.setEnabled(true);
@@ -118,6 +120,7 @@ export function remoteJointMotion<T extends { mesh: Mesh }>(
       if (idle?.isEnabled(false)) idle.setEnabled(false);
       if (!node) {
         node = new TransformNode(full.name + ":joints", scene);
+        sharedByModels(node);
         for (const { source, parts } of joints) {
           if (!source) {
             // Unsupported materials stay native, with their original bounds.

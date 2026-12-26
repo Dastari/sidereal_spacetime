@@ -33,6 +33,7 @@ import {
 } from "@sidereal/sim/ship-logic-model";
 import { hullButton } from "@sidereal/sim/structure/from-ship";
 import { slotMaterial, slotOfMaterialName } from "./materials";
+import { canAppear } from "../appear-fade";
 import { setMeshRole } from "../mesh-roles";
 import { loadGlbGeometry, type GlbGeometry } from "./glb-library";
 import { DOOR_FLOOR_M } from "./doors";
@@ -373,7 +374,7 @@ export function createExteriorPanelLibrary(
         bank = buildPanelParts(scene, doc, doc.theme, geom, (mesh) => {
           mesh.isPickable = false;
           mesh.isVisible = false;
-          setMeshRole(mesh, "equipment");
+          canAppear(setMeshRole(mesh, "equipment"));
         });
         banks.set(doc.theme, bank);
       }

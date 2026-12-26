@@ -152,14 +152,18 @@ function patches(input: StructureInput) {
       : layer;
   };
 }
-/** Only the leaves of its doors, closed: they move, so they are drawn alone. */
+/** Only the leaves of its doors, closed: they move, so they are drawn alone. With the
+ * lamps of the walls and doors, which light them. */
 export function structureLeaves(plain: StructureInput) {
   const out = empty(),
     input = withCockpit(plain),
     closed = { ...input, doorsOpen: 0 };
   for (const volume of input.volumes) hullSides(out, closed, volume);
   if (input.cut !== undefined) walls(out, closed);
-  return out.layers.filter(({ role }) => role === "leaf");
+  return {
+    layers: out.layers.filter(({ role }) => role === "leaf"),
+    lamps: out.lamps,
+  };
 }
 const empty = (): BuiltStructure => ({
   layers: [],
