@@ -210,20 +210,22 @@ export function createStationSigns(
     panel.emissiveColor = light.scale(0.8);
     frontOnly(panel, scene);
     panel.forceDepthWrite = true;
-    displays.push(new SignDisplay(panel));
+    // A room that first dims during a page change shares its current clock.
+    const display = new SignDisplay(panel);
+    display.seconds = displays[0]?.seconds ?? 0;
+    display.still = displays[0]?.still ?? false;
+    displays.push(display);
     return panel;
   };
   // Only panels dim. The floor lines lead to the exits, so they stay readable.
-  const panels = {
-    mains: panelIn("mains"),
-    low: panelIn("low"),
-    emergency: panelIn("emergency"),
-  };
+  const panels: Partial<Record<StationLighting, StandardMaterial>> = {};
   let light: ReadonlyMap<string, StationRoomLight> = new Map();
   const shownIn = (room: string) => light.get(room)?.shown ?? "mains";
   /** The way out is shown with a battery of the panel's own. */
-  const panelsOf = (room: string) =>
-    panels[station.now.level === "evacuation" ? "mains" : shownIn(room)];
+  const panelsOf = (room: string) => {
+    const how = station.now.level === "evacuation" ? "mains" : shownIn(room);
+    return (panels[how] ??= panelIn(how));
+  };
 
   const floor = stationFloor(plan, furnish);
   const wallPrints = wallPrintsOf(plan, furnish);

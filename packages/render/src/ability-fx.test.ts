@@ -139,8 +139,12 @@ test("Called Shot flashes on the marked part while that ship is drawn", () => {
     { key: "k", characterId: "me", ability: "called-shot", target },
   ];
   const shown = () => scene.meshes.filter((m) => m.name === "part-mark");
+  const paints = () =>
+    scene.materials.filter((m) => m.name.startsWith("part-mark"));
+  expect(paints()).toHaveLength(0);
   mark.sync(cue("prey|" + part.id));
   scene.render();
+  expect(paints()).toHaveLength(2);
   expect(shown()).toHaveLength(1);
   expect(shown()[0]!.parent!.parent).toBe(root);
   const ring = scene.getMeshByName("part-mark-ring")!,
@@ -155,6 +159,8 @@ test("Called Shot flashes on the marked part while that ship is drawn", () => {
   scene.render();
   mark.sync(cue(""));
   expect(shown()).toHaveLength(0);
+  expect(paints()).toHaveLength(2);
   mark.dispose();
+  expect(paints()).toHaveLength(0);
   engine.dispose();
 });

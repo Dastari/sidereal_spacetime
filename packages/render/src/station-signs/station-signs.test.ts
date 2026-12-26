@@ -179,3 +179,27 @@ it("the shop neon leaves and returns with its own page during the wave", () => {
   expect(neon()).toBe(true);
   signs.dispose();
 });
+
+it("only makes the panel colours a room has used and reuses them after flicker", () => {
+  const scene = sceneOf(),
+    signs = createStationSigns(scene, KEYSTONE_PLAN);
+  const paint = (level: string) =>
+    scene.getMaterialByName("station-sign-panel-" + level);
+  signs.setRoomVisible("arrivals", true);
+  signs.update(1, true);
+  expect(paint("mains")).toBeTruthy();
+  expect(paint("low")).toBeNull();
+  expect(paint("emergency")).toBeNull();
+  const dim = () =>
+    signs.setLight(new Map([["arrivals", { shown: "low", level: "low" }]]));
+  dim();
+  const low = paint("low");
+  expect(low).toBeTruthy();
+  signs.setLight(new Map());
+  dim();
+  expect(paint("low")).toBe(low);
+  signs.dispose();
+  expect(paint("low")).toBeNull();
+  vi.unstubAllGlobals();
+  scene.getEngine().dispose();
+});

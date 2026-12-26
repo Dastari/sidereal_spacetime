@@ -290,7 +290,9 @@ describe("prefab ship interaction presentation", () => {
     let now = 0;
     const flash = createImpactFlash(scene, ship, () => now);
     cleanup.push(() => flash.dispose());
+    expect(scene.getMaterialByName("prefab-impact-flash")).toBeNull();
     const meshes = flash.play(1, 2, 1.3);
+    expect(meshes.every((m) => m.material === meshes[0].material)).toBe(true);
     expect(meshes.length).toBeGreaterThan(1);
     expect(meshes[0].position.x).toBeCloseTo(1, 9);
     expect(meshes[0].position.z).toBeCloseTo(-2, 9);
