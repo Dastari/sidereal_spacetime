@@ -288,29 +288,49 @@ export function economyLines(
   after: EconomyFactors,
 ): string[] {
   const moves = Object.entries(economyMoves(before, after));
-  const numbers = (factors: EconomyFactors, id: string) =>
-    withEconomyFactors(factors, () => ({
-      price: goodPrice(id),
-      stock: goodShelf(id)?.offer.full,
-    }));
-  const lines = moves.slice(0, NAMED).map(([id, fields]) => {
-    const [was, is] = [numbers(before, id), numbers(after, id)];
-    const words = Object.entries(fields).map(([field, [from, to] = [1, 1]]) =>
-      field === "price"
-        ? `price ${plain(was.price)} → ${plain(is.price)}`
-        : field === "stock" && was.stock && is.stock
-          ? `full shelf ${was.stock} → ${is.stock}`
-          : `${ECONOMY_FIELD_NAMES[field as EconomyField]} ${Math.round(from * 100)}% → ${Math.round(to * 100)}%`,
+  const numbers = (factors: EconomyFactors) =>
+    withEconomyFactors(
+      factors,
+      () =>
+        new Map(
+          moves.map(([id]) => [
+            id,
+            { price: plain(goodPrice(id)), stock: goodShelf(id)?.offer.full },
+          ]),
+        ),
     );
-    return `${nameOf(id)}: ${words.join(", ")}`;
-  });
-  return moves.length > NAMED
-    ? [
-        `${moves.length} goods change`,
-        ...lines,
-        `And ${moves.length - NAMED} more`,
-      ]
-    : lines;
+  const [was, is] = [numbers(before), numbers(after)];
+  const lines: string[] = [];
+  let kept = 0;
+  for (const [id, fields] of moves) {
+    const [a, b] = [was.get(id)!, is.get(id)!];
+    const words = Object.entries(fields).flatMap(([field, [from, to]]) =>
+      field === "price"
+        ? a.price === b.price
+          ? []
+          : [`price ${a.price} → ${b.price}`]
+        : field === "stock" && a.stock && b.stock
+          ? [`full shelf ${a.stock} → ${b.stock}`]
+          : [
+              `${ECONOMY_FIELD_NAMES[field as EconomyField]} ${Math.round(from * 100)}% → ${Math.round(to * 100)}%`,
+            ],
+    );
+    if (words.length) lines.push(`${nameOf(id)}: ${words.join(", ")}`);
+    else kept++;
+  }
+  return [
+    ...(lines.length > NAMED ? [`${lines.length} goods change`] : []),
+    ...lines.slice(0, NAMED),
+    ...(lines.length > NAMED ? [`And ${lines.length - NAMED} more`] : []),
+    // A price of 2 stays 2 with a tenth more, because shops count in whole credits.
+    ...(kept
+      ? [
+          kept === 1
+            ? "The price of one stays the same in whole credits"
+            : `The prices of ${kept} stay the same in whole credits`,
+        ]
+      : []),
+  ];
 }
 
 /** The most that all traders together can earn in a day by carrying what one station has to the other. */

@@ -77,7 +77,9 @@ it("changes one, a class or everything, and says each move so that it can be tak
     (g) => g.class === kind && g.id !== ware,
   )!;
   expect(moves[other.id]).toEqual({ price: [1, 2.2] });
-  expect(economyLines({}, next)[0]).toMatch(/goods change$/);
+  const lines = economyLines({}, next);
+  expect(lines[0]).toMatch(/goods change$/);
+  expect(lines.at(-1)).toMatch(/stay the same in whole credits$/);
   const back = Object.entries(moves).map(([good, { price }]): EconomyEdit => ({
     ...{ of: { good }, field: "price", to: price![0] },
   }));
