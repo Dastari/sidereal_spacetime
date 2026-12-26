@@ -178,6 +178,12 @@ import { assignPrefabShip } from "./ship-assign";
 import { installFactionFleet } from "./faction-fleet";
 import { stockShipCargo, stockSlottedShipCargo } from "./ship-cargo-operator";
 import { upgradePrefabShip } from "./ship-upgrade";
+import {
+  shipNewestWake,
+  newestPlan,
+  requestNewest,
+  wakeNewest,
+} from "./ships-newest";
 import { replacePrefabShip } from "./ship-replace";
 import {
   isAwaitingShip,
@@ -1433,6 +1439,7 @@ const db = schema(
     shipBuildPolicy,
     shipBuildQueue,
     shipBuildWake,
+    shipNewestWake,
     shipExterior,
     shipIssue,
     characterHullPlan,
@@ -5295,6 +5302,27 @@ export const operatorUpgradePrefabShip = db.reducer(
     fromDryRunOperationId: t.option(t.string()),
   },
   withComponentSnapshots(upgradePrefabShip),
+);
+
+export const operatorNewestPlan = db.procedure(
+  { shipId: t.string() },
+  t.string(),
+  (ctx, { shipId }) => ctx.withTx((tx) => newestPlan(tx, shipId)),
+);
+export const operatorNewestShip = db.reducer(
+  {
+    shipId: t.string(),
+    operationId: t.string(),
+    source: t.string(),
+    revision: t.u64(),
+    target: t.string(),
+  },
+  withComponentSnapshots(requestNewest),
+);
+export const wakeNewestShip = db.reducer(
+  { onSchedule: shipNewestWake },
+  { wake: shipNewestWake.rowType },
+  withComponentSnapshots(wakeNewest),
 );
 
 /** Operator-only targeted replacement; ship storage loss must be explicit. */

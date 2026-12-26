@@ -377,11 +377,37 @@ function placeCrate(
       lifecycle: to.open ? "active" : "stored",
       revision: scope.revision + 1n,
     });
+  if (from !== to.shipId && scope) {
+    // A stored crate and all its contents must also follow it back aboard.
+    const root = db.inventoryContainerScope.containerId.find(crate.id)!;
+    for (const child of [
+      ...(db.inventoryContainerScope.by_root?.filter(crate.id) ?? []),
+    ]) {
+      if (child.containerId !== crate.id) {
+        const nested = db.inventoryContainer.id.find(child.containerId);
+        if (nested)
+          db.inventoryContainer.id.update({ ...nested, shipId: to.shipId });
+        db.inventoryContainerScope.containerId.update({
+          ...root,
+          containerId: child.containerId,
+          revision: child.revision + 1n,
+        });
+      }
+      const policy = db.inventoryContainerSlotPolicy?.containerId.find(
+        child.containerId,
+      );
+      if (policy)
+        db.inventoryContainerSlotPolicy.containerId.update({
+          ...policy,
+          instanceId: to.shipId,
+        });
+    }
+  }
   if (from !== to.shipId)
     for (const shipId of [from, to.shipId])
       if (db.ship.id.find(shipId)) markShipFlightDirty(ctx, shipId);
 }
-function placeAtStation(
+export function placeAtStation(
   ctx: Context,
   stationId: string,
   crate: Crate,

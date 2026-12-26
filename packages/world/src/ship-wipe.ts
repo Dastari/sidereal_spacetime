@@ -56,6 +56,7 @@ export const WIPED_SHIP_TABLES = [
   "shipFurnishingState",
   "shipBuildQueue",
   "shipBuildWake",
+  "shipNewestWake",
   "constructionDeck",
   "gameShipAccess",
   "constructionFlightBinding",

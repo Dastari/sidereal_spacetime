@@ -144,6 +144,7 @@ import OperatorInstallFactionFleetReducer from "../operator_install_faction_flee
 import OperatorInstallSentinelReducer from "../operator_install_sentinel_reducer";
 import OperatorIssuePrefabShipReducer from "../operator_issue_prefab_ship_reducer";
 import OperatorIssueRolledItemReducer from "../operator_issue_rolled_item_reducer";
+import OperatorNewestShipReducer from "../operator_newest_ship_reducer";
 import OperatorOpenStarSystemReducer from "../operator_open_star_system_reducer";
 import OperatorParkWatchShipReducer from "../operator_park_watch_ship_reducer";
 import OperatorPlaceCharacterReducer from "../operator_place_character_reducer";
@@ -455,6 +456,7 @@ export type OperatorInstallFactionFleetParams = __Infer<typeof OperatorInstallFa
 export type OperatorInstallSentinelParams = __Infer<typeof OperatorInstallSentinelReducer>;
 export type OperatorIssuePrefabShipParams = __Infer<typeof OperatorIssuePrefabShipReducer>;
 export type OperatorIssueRolledItemParams = __Infer<typeof OperatorIssueRolledItemReducer>;
+export type OperatorNewestShipParams = __Infer<typeof OperatorNewestShipReducer>;
 export type OperatorOpenStarSystemParams = __Infer<typeof OperatorOpenStarSystemReducer>;
 export type OperatorParkWatchShipParams = __Infer<typeof OperatorParkWatchShipReducer>;
 export type OperatorPlaceCharacterParams = __Infer<typeof OperatorPlaceCharacterReducer>;

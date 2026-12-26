@@ -961,7 +961,11 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
 
 const DESIGN_UPGRADE = "ship-design-upgrade:";
 /** All recorded Ship Hall command batches for a ship, in chronological order (#1065). */
-export function shipBuildHistory(db: Db, shipId: string): VesselCommand[][] {
+export function shipBuildHistory(
+  db: Db,
+  shipId: string,
+  strict = false,
+): VesselCommand[][] {
   const rows = [...db.shipBuild.by_ship.filter(shipId)].sort((a, b) =>
     a.createdMicros !== b.createdMicros
       ? a.createdMicros < b.createdMicros
@@ -981,9 +985,37 @@ export function shipBuildHistory(db: Db, shipId: string): VesselCommand[][] {
     try {
       return [readVesselCommands(JSON.parse(row.commands))];
     } catch {
+      if (strict) fail("Cannot read a recorded Ship Hall order");
       return [];
     }
   });
+}
+
+/** During release maintenance replay the actual orders, including paint, weapons and improved
+ * parts. A family replacement can have a different id and restart at a lower revision. */
+export function replayShipOrders(
+  db: Db,
+  shipId: string,
+  latest: ShipPrefabDocumentV1,
+  pin: string,
+) {
+  if (isBuiltFromHull(db, shipId))
+    fail("A bare-hull build has no stock interior to upgrade");
+  const commands = shipBuildHistory(db, shipId, true).flat(),
+    catalog = shipBuildCatalogFor(pin);
+  if (!commands.length) fail("No recorded Ship Hall orders");
+  const changed = editVessel(latest, commands, {
+    catalog,
+    profile: PLAYER_PROFILE,
+  });
+  if (!changed.ok)
+    fail(
+      changed.problems[0]?.text ??
+        "Ship Hall order conflicts with the new plan",
+    );
+  const problem = newBuildProblem(latest, changed.document, catalog);
+  if (problem) fail(problem);
+  return { commands, design: changed.document };
 }
 
 /** Plan upgrading a ship to the newest bundled revision of its prefab design, if newer (#1065). */
