@@ -46,7 +46,7 @@ import {
   jobReadyMicros,
   splitChits,
 } from "@sidereal/sim/station-jobs";
-import { activeCharacterFor } from "../active-character";
+import { activeCharacterFor, activeCharacterIdFor } from "../active-character";
 import { isTestCopy } from "../armoury";
 import { factionDeals } from "../faction-relations";
 import { transaction } from "../inventory";
@@ -779,6 +779,16 @@ export function removeCharacterRuleData(
     ...(ctx.db.ruleState?.by_character.filter(characterId) ?? []),
   ])
     ctx.db.ruleState.id.delete(row.id);
+  for (const row of [
+    ...(ctx.db.characterFact?.by_character.filter(characterId) ?? []),
+  ])
+    ctx.db.characterFact.id.delete(row.id);
+  for (const row of [
+    ...(ctx.db.characterLead?.by_character.filter(characterId) ?? []),
+  ])
+    ctx.db.characterLead.id.delete(row.id);
+  ctx.db.activeReading?.characterId.delete(characterId);
+  ctx.db.activeHearing?.characterId.delete(characterId);
   ctx.db.activeDialogue?.characterId.delete(characterId);
   ctx.db.stationWork?.characterId.delete(characterId);
 }
@@ -975,10 +985,10 @@ export function ownQuests(ctx: ReadContext) {
 /** What the caller has finished, failed or given up, the latest first. One that is open again, or
  * failed and still in the list, is not here. */
 export function ownQuestPast(ctx: ReadContext) {
-  const own = activeCharacterFor(ctx.db, ctx.sender);
+  const own = activeCharacterIdFor(ctx.db, ctx.sender);
   if (!own) return [];
   const micros = (ms: number) => BigInt(Math.floor(ms * 1000)),
-    past = [...(ctx.db.characterQuest?.by_character.filter(own.id) ?? [])]
+    past = [...(ctx.db.characterQuest?.by_character.filter(own) ?? [])]
       .filter((row) => !row.open && !row.failed && (row.finished || row.lostMs))
       .flatMap((row) => {
         const quest = stepsOf(ctx, row),
@@ -1000,7 +1010,7 @@ export function ownQuestPast(ctx: ReadContext) {
           },
         ];
       }),
-    jobs = jobRows(ctx, own.id)
+    jobs = jobRows(ctx, own)
       .filter((row) => !jobOpen(row.state))
       .flatMap((row) => {
         const one = questOfJob(ctx, row.jobId),

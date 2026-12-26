@@ -828,9 +828,7 @@ export function createQuestLog(
                 {
                   id: "knowledge",
                   label: "Knowledge",
-                  count:
-                    topics.filter((t) => t.facts.some((f) => f.fresh)).length ||
-                    undefined,
+                  count: topics.length || undefined,
                 },
               ]
             : []),

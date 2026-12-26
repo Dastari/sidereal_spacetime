@@ -34,7 +34,12 @@ import {
 } from "@sidereal/sim/station-structure";
 import { QUEST_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { issuePersonalKit } from "../personal-kit";
-import { STATION, stationWorld, table } from "../station-test-world";
+import {
+  developerIn,
+  STATION,
+  stationWorld,
+  table,
+} from "../station-test-world";
 import { changeMoney, moneyOf } from "../wallet";
 import { dialogueOf, linkIssues } from "./definitions";
 import { payJobTo, takeJobFor } from "../station-jobs";
@@ -1045,16 +1050,17 @@ describe("limits and changes", () => {
     expect(() => choose("Yes")).toThrow("Not enough credits");
   });
 
-  test("tester quest exercises visit+when, talk, buy, bring, music, and zero writes on no-op ticks", () => {
-    // Hidden from non-testers.
+  test("the developers' quest exercises visit+when, talk, buy, bring, music, and zero writes on no-op ticks", () => {
+    // Hidden from players, and from testers without developer rights.
+    const owner = w.db.character.id.find("c1").owner;
+    w.db.stationTester.insert({ owner });
     start(GENERAL);
     expect(talk().choices.map((c: any) => c.text)).not.toContain(
       "Run the quest system check.",
     );
 
-    // Visible to a stationTester.
-    const owner = w.db.character.id.find("c1").owner;
-    w.db.stationTester.insert({ owner });
+    // Visible to a developer.
+    developerIn(w.db, owner);
     start(GENERAL);
     choose("Run the quest system check.");
     choose("Start the check.");
