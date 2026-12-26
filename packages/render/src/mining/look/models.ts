@@ -76,7 +76,7 @@ export const finestStep = (radius: number) =>
  * enough. */
 export function stepFor(radius: number, px: number, now?: number): number {
   const finest = finestStep(radius),
-    steps = [0.2, 0.14, 0.085, 0.045]
+    steps = [0.2, 0.14, 0.085, 0.06, 0.045]
       .map((share) => share * radius)
       .filter((step) => step > 1.2 * finest),
     /** The coarsest whose triangles are not wider than that. */
