@@ -47,6 +47,7 @@ import {
   stationKnownTo,
 } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
+import { dropHatch, saveHatch } from "./station-sight-changes";
 import { stationPeople } from "./station-visit";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -165,8 +166,7 @@ function write(
     clearMicros: 0n,
     revision: (old?.revision ?? 0n) + 1n,
   };
-  if (old) ctx.db.stationHatch.key.update(row);
-  else ctx.db.stationHatch.insert(row);
+  saveHatch(ctx.db, row);
 }
 
 // -------------------------------------------------------------------- the step
@@ -193,7 +193,7 @@ function stepStation(ctx: Context, stationId: string) {
     ]),
   );
   if (!plan) {
-    for (const { key } of rows.values()) db.stationHatch.key.delete(key);
+    for (const row of rows.values()) dropHatch(db, row);
     return;
   }
   const near = new Map<string, Person[]>();
@@ -210,7 +210,7 @@ function stepStation(ctx: Context, stationId: string) {
     rows.delete(hatch.id);
   }
   // Hatches that a new plan no longer has.
-  for (const { key } of rows.values()) db.stationHatch.key.delete(key);
+  for (const row of rows.values()) dropHatch(db, row);
 }
 
 /** The inner door opens for people in suits, and lets everybody out of the chamber. */
@@ -223,7 +223,6 @@ function stepInnerDoor(
   people: Person[],
 ) {
   const { stationId } = host,
-    table = ctx.db.stationHatch,
     claim = claimAt(ctx, stationId, hatch.id),
     placed = people.map((person) => ({
       person,
@@ -233,7 +232,7 @@ function stepInnerDoor(
   if (claim?.collarOut && claim.phase === "docked") {
     // The way is the ship's now. Its tube may be to one side of where they stand.
     if (!row) return;
-    table.key.delete(row.key);
+    dropHatch(ctx.db, row);
     for (const { person } of inside)
       placeOnStation(ctx, person.body.id, stationId, person);
     return;
@@ -257,14 +256,14 @@ function stepInnerDoor(
     return;
   }
   if (wanted) {
-    if (row.clearMicros) table.key.update({ ...row, clearMicros: 0n });
+    if (row.clearMicros) saveHatch(ctx.db, { ...row, clearMicros: 0n });
   } else if (!row.clearMicros)
-    table.key.update({ ...row, clearMicros: now(ctx) });
+    saveHatch(ctx.db, { ...row, clearMicros: now(ctx) });
   else if (
     now(ctx) - row.clearMicros >= LOCK.holdMicros &&
     !placed.some(({ place }) => place === "doorway")
   )
-    table.key.delete(row.key);
+    dropHatch(ctx.db, row);
 }
 
 function stepCycle(

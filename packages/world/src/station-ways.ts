@@ -66,7 +66,7 @@ import { stepStationWays } from "@sidereal/sim/station-ways-step";
 import { stationDoorDrive } from "@sidereal/sim/station-sections";
 import { activeCharacterFor } from "./active-character";
 import { reachNow } from "./seat-reach";
-import { stationPassages } from "./station-passages";
+import { changeSight, openForSight } from "./station-sight-changes";
 import { stationPower, stationPowered } from "./station-power";
 import { hangarOf } from "./station-hangars";
 import {
@@ -177,51 +177,36 @@ function doorsAhead(ctx: WaysContext, place: StationPlace, reachM: number) {
       !live.door(id)?.locked,
   );
 }
-type Whereabouts = Pick<StationPlace, "station" | "stationId"> & {
-  visit: { linkId: string };
+type Whereabouts = Pick<StationPlace, "station" | "stationId" | "deck"> & {
+  visit: { characterId: string; linkId: string };
 };
-/** Only the lift carrying this person matters. */
-function linkStamp(
-  ctx: WaysContext,
-  { station, stationId, visit: { linkId } }: Whereabouts,
-) {
-  const shaft = linkId && stationWaysOf(station).shafts.get(linkId);
-  const lift = shaft ? liftOf(shaft, stationLive(ctx, stationId)) : undefined;
-  return [
-    station.plan.id,
-    station.plan.revision,
-    linkId,
-    lift?.phase,
-    lift?.to,
-  ];
-}
-/** Passages includes both leaves of airlocks and the open hatches of berthed ships. */
-const sightStamp = (
-  ctx: WaysContext,
-  place: StationPlace,
-  doors: ReadonlySet<string>,
-) => JSON.stringify([...linkStamp(ctx, place), [...doors].sort()]);
-
+/** Doors and lifts are not in it: who changes one renews the rows (`station-sight-changes.ts`), and
+ * a view that asked for them would run for every door of the station. */
+const sightStamp = ({ station: { plan }, visit }: Omit<Whereabouts, "deck">) =>
+  JSON.stringify([plan.id, plan.revision, visit.linkId]);
+/** The row of this person, when it is for this place. */
 function rememberedSight(
   ctx: WaysContext,
-  place: StationPlace,
-  doors: ReadonlySet<string>,
+  at: Whereabouts,
+  stamp: "stamp" | "seenStamp" = "stamp",
 ) {
-  const row = ctx.db.stationSight?.characterId.find(place.visit.characterId);
-  return row?.stationId === place.stationId &&
-    row.deck === place.deck &&
-    row.stamp === sightStamp(ctx, place, doors)
+  const row = ctx.db.stationSight?.characterId.find(at.visit.characterId);
+  return row?.stationId === at.stationId &&
+    row.deck === at.deck &&
+    row[stamp] === sightStamp(at)
     ? row
     : undefined;
 }
+/** The answers from the exact position take the doors along when somebody has them. */
+type SightContext = WaysContext & { sightDoors?: ReadonlySet<string> };
+const doorsOf = (
+  { db, sightDoors }: SightContext,
+  { station, stationId }: Pick<StationPlace, "station" | "stationId">,
+) => sightDoors ?? openForSight(db, stationId, station);
 
 /** A doorway can have no room. Only a missing or stale row needs the position. */
 export function stationRoomInView(ctx: WaysContext, place: StationPlace) {
-  const row = rememberedSight(
-    ctx,
-    place,
-    stationPassages(ctx, place.stationId).doors,
-  );
+  const row = rememberedSight(ctx, place);
   return row ? row.roomId : place.room;
 }
 
@@ -230,6 +215,8 @@ export function stationRoomInView(ctx: WaysContext, place: StationPlace) {
 export function syncStationSight(
   db: Partial<Context["db"]>,
   actor: Parameters<typeof stationPlace>[1],
+  /** What `openForSight` says of this station, when many people ask. */
+  known?: ReadonlySet<string>,
 ) {
   const table = db.stationSight;
   if (!table) return;
@@ -241,17 +228,20 @@ export function syncStationSight(
     return;
   }
   const { stationId, deck } = place;
-  const { doors } = stationPassages(ctx, stationId);
+  const seen = {
+      db: ctx.db,
+      sightDoors: known ?? openForSight(db, stationId, place.station),
+    },
+    stamp = sightStamp(place);
   const next = {
     characterId: actor.id,
     stationId,
     deck,
     roomId: place.room,
-    stamp: sightStamp(ctx, place, doors),
-    roomsJson: JSON.stringify(
-      [...stationRoomsInView({ db: ctx.db, sightDoors: doors }, place)].sort(),
-    ),
-    ...seenOf(ctx, place),
+    stamp,
+    roomsJson: JSON.stringify([...stationRoomsInView(seen, place)].sort()),
+    seenStamp: stamp,
+    seenRoomsJson: JSON.stringify(stationPersonRooms(seen, place)),
   };
   if (!old) table.insert(next);
   else if (
@@ -266,18 +256,6 @@ export function syncStationSight(
     table.characterId.update(next);
 }
 
-/** In the hatch to a ship it also depends on that door, so there the position is asked. */
-function seenOf(ctx: WaysContext, place: StationPlace) {
-  const { station, deck, x, y, visit } = place;
-  const known =
-    visit.linkId ||
-    station.roomAt(deck, x, y) ||
-    !hatchBehind(station.plan, { deck, x, y });
-  return {
-    seenStamp: known ? JSON.stringify(linkStamp(ctx, place)) : "",
-    seenRoomsJson: JSON.stringify(known ? stationPersonRooms(ctx, place) : []),
-  };
-}
 /** `stationPersonRooms` for a view that shows other people: it reads their exact position only
  * when the remembered answer is missing or old, and so does not run at each step they walk. */
 export function stationRoomsOfPerson(
@@ -288,25 +266,31 @@ export function stationRoomsOfPerson(
   },
 ): string[] {
   const { deck, visit } = person;
-  const row = ctx.db.stationSight?.characterId.find(visit.characterId);
-  if (
-    row?.seenStamp &&
-    row.stationId === stationId &&
-    row.deck === deck &&
-    row.seenStamp ===
-      JSON.stringify(linkStamp(ctx, { station, stationId, visit }))
-  )
-    return JSON.parse(row.seenRoomsJson) as string[];
+  const row = rememberedSight(
+    ctx,
+    { station, stationId, deck, visit },
+    "seenStamp",
+  );
+  if (row) return JSON.parse(row.seenRoomsJson) as string[];
   const { x, y } = person;
   return stationPersonRooms(ctx, { station, stationId, deck, x, y, visit });
 }
 
-/** Once a second, cover upgrades, direct edits and changes while standing still.
- * Until then a changed door, deck or lift invalidates the answer on read. */
+/** Once a second: rows after an upgrade and after an edit by hand. In play it finds nothing to do. */
 export function checkStationSights(db: Context["db"]) {
-  for (const { characterId } of db.stationVisit.iter()) {
+  const doors = new Map<string, ReadonlySet<string> | undefined>();
+  for (const { characterId, stationId } of db.stationVisit.iter()) {
+    if (!doors.has(stationId)) {
+      const station = stationStructureOf({ db }, stationId);
+      doors.set(stationId, station && openForSight(db, stationId, station));
+    }
     const actor = db.character.id.find(characterId);
-    if (actor) syncStationSight(db, actor);
+    if (actor)
+      syncStationSight(
+        db,
+        actor,
+        actor.shipId === stationId ? doors.get(stationId) : undefined,
+      );
   }
   for (const { characterId } of [...db.stationSight.iter()])
     if (
@@ -319,24 +303,23 @@ export function checkStationSights(db: Context["db"]) {
 /** Only ordinary station views share this range. The map and the outlook
  * through windows ask stationRoomsInView directly for their own distances. */
 export function stationRoomsToSend(ctx: WaysContext, place: StationPlace) {
-  const { doors } = stationPassages(ctx, place.stationId);
-  const row = rememberedSight(ctx, place, doors);
+  const row = rememberedSight(ctx, place);
   return row
     ? new Set(JSON.parse(row.roomsJson) as string[])
-    : stationRoomsInView({ db: ctx.db, sightDoors: doors }, place);
+    : stationRoomsInView(ctx, place);
 }
 
 /** Rooms a person can see: on a stair those of both decks, in a shut cabin none.
  * A little more than is drawn: also what a few steps would show. */
 export function stationRoomsInView(
-  ctx: WaysContext & { sightDoors?: ReadonlySet<string> },
+  ctx: SightContext,
   place: StationPlace,
   /** Shut doors this near count as open. */
   aheadM = 0,
 ): ReadonlySet<string> {
   const { station, stationId, x, y } = place;
   // Doors, and the hatches that are open.
-  let doors = ctx.sightDoors ?? stationPassages(ctx, stationId).doors;
+  let doors = doorsOf(ctx, place);
   if (aheadM)
     doors = new Set([
       ...doors,
@@ -393,7 +376,7 @@ export function stationRoomsInView(
 }
 /** Rooms in which a person can be seen. A rider of a shut cabin is in none. */
 export function stationPersonRooms(
-  ctx: WaysContext,
+  ctx: SightContext,
   place: Pick<StationPlace, "station" | "stationId" | "deck" | "x" | "y"> & {
     visit: { linkId: string };
   },
@@ -404,7 +387,7 @@ export function stationPersonRooms(
     if (room) return [room.id];
     const hatch = hatchBehind(station.plan, place);
     if (!hatch) return [];
-    return stationPassages(ctx, stationId).doors.has(hatch.id)
+    return doorsOf(ctx, place).has(hatch.id)
       ? [hatchRoomId(hatch.id), hatch.room]
       : [hatchRoomId(hatch.id)];
   }
@@ -514,23 +497,28 @@ export function stepStationWaysFor(
     },
     now,
   );
-  for (const [wayId, state] of changes.doors) {
-    const id = keyOf(stationId, wayId);
-    if (state) saveDoor(ctx, stationId, wayId, state);
-    else db.stationDoorState.id.delete(id);
-  }
-  for (const [liftId, state] of changes.lifts)
-    saveLift(ctx, stationId, liftId, state);
+  if (changes.doors.size || changes.lifts.size || changes.arrivals.length)
+    changeSight(
+      db,
+      stationId,
+      () => {
+        for (const [wayId, state] of changes.doors)
+          if (state) saveDoor(ctx, stationId, wayId, state);
+          else db.stationDoorState.id.delete(keyOf(stationId, wayId));
+        for (const [liftId, state] of changes.lifts)
+          saveLift(ctx, stationId, liftId, state);
+        // The riders are on the other deck when their rows are renewed.
+        for (const { lift, deck } of changes.arrivals)
+          arrive(ctx, stationId, station, lift, deck);
+      },
+      new Set([
+        ...changes.lifts.keys(),
+        ...changes.arrivals.map(({ lift }) => lift),
+      ]),
+    );
   for (const [gateId, state] of changes.gates)
     if (state) saveGate(ctx, stationId, gateId, state);
     else db.stationGateState.id.delete(keyOf(stationId, gateId));
-  for (const { lift, deck } of changes.arrivals)
-    arrive(ctx, stationId, station, lift, deck);
-  // A door that opens makes every remembered answer of this station old. Without new ones the views
-  // of everybody here ask for exact positions, and run at each step, until the second is over.
-  if (changes.doors.size || changes.lifts.size)
-    for (const { body } of stationPeople(ctx, stationId, ALL_HANGARS))
-      syncStationSight(db, body);
 }
 function saveDoor(
   ctx: Context,
@@ -576,6 +564,19 @@ function saveLift(
   if (table.id.find(id)) table.id.update(row);
   else table.insert(row);
 }
+/** A button moves a lift outside the step. */
+const moveLift = (
+  ctx: Context,
+  stationId: string,
+  liftId: string,
+  state: StationLiftState,
+) =>
+  changeSight(
+    ctx.db,
+    stationId,
+    () => saveLift(ctx, stationId, liftId, state),
+    new Set([liftId]),
+  );
 function saveGate(
   ctx: Context,
   stationId: string,
@@ -688,7 +689,7 @@ export function callLift(
     reach === "cabin",
     ctx.timestamp.microsSinceUnixEpoch,
   );
-  if (next !== state) saveLift(ctx, place.stationId, liftId, next);
+  if (next !== state) moveLift(ctx, place.stationId, liftId, next);
 }
 /** For shops, stores and cargo: fetch what lies in a hoist or goods lift on one deck
  * and bring it to another. Whatever is put down in it travels like loose things in a
@@ -712,7 +713,7 @@ export function sendGoods(
     ctx.timestamp.microsSinceUnixEpoch,
   );
   if (!next) return false;
-  if (next !== state) saveLift(ctx, stationId, liftId, next);
+  if (next !== state) moveLift(ctx, stationId, liftId, next);
   return true;
 }
 /** Current live or resting state of a station lift shaft (#588). */
@@ -744,7 +745,7 @@ export function openGoodsLift(
     false,
     ctx.timestamp.microsSinceUnixEpoch,
   );
-  if (next !== state) saveLift(ctx, stationId, liftId, next);
+  if (next !== state) moveLift(ctx, stationId, liftId, next);
   return true;
 }
 /** The door and how far the person stands from it, whatever side they are on. */
@@ -881,37 +882,50 @@ function viewer(ctx: ViewContext) {
     }
   );
 }
+/** Each by its own key: a view that looks through all rows of a station runs for every door in it. */
+const rowsById = <T>(
+  table: { id: { find(id: string): T | null | undefined } },
+  stationId: string,
+  ids: readonly string[],
+): T[] =>
+  ids.flatMap((id) => {
+    const row = table.id.find(keyOf(stationId, id));
+    return row ? [row] : [];
+  });
 export function visibleStationDoors(ctx: ViewContext) {
   const me = viewer(ctx);
   if (!me) return [];
-  return [...ctx.db.stationDoorState.by_station.filter(me.place.stationId)]
-    .filter(({ wayId }) => {
-      const door = me.ways.doorways.get(wayId)?.door;
-      return !!door && (me.rooms.has(door.a) || me.rooms.has(door.b));
-    })
-    .map(({ clearedMicros: _, ...row }) => row);
+  return rowsById(
+    ctx.db.stationDoorState,
+    me.place.stationId,
+    [...me.ways.doorways].flatMap(([id, { door }]) =>
+      me.rooms.has(door.a) || me.rooms.has(door.b) ? [id] : [],
+    ),
+  ).map(({ clearedMicros: _, ...row }) => row);
 }
 /** Lifts with a landing in view, and always the one the person is in. */
 export function visibleStationLifts(ctx: ViewContext) {
   const me = viewer(ctx);
   if (!me) return [];
-  return [
-    ...ctx.db.stationLiftState.by_station.filter(me.place.stationId),
-  ].filter(
-    ({ liftId }) =>
-      liftId === me.place.visit.linkId ||
-      !!me.ways.shafts
-        .get(liftId)
-        ?.link.stops.some(({ room }) => me.rooms.has(room)),
+  return rowsById(
+    ctx.db.stationLiftState,
+    me.place.stationId,
+    [...me.ways.shafts].flatMap(([id, { link }]) =>
+      id === me.place.visit.linkId ||
+      link.stops.some(({ room }) => me.rooms.has(room))
+        ? [id]
+        : [],
+    ),
   );
 }
 export function visibleStationGates(ctx: ViewContext) {
   const me = viewer(ctx);
   if (!me) return [];
-  const rooms = new Map(
-    me.place.station.plan.fixtures.map(({ id, room }) => [id, room]),
+  return rowsById(
+    ctx.db.stationGateState,
+    me.place.stationId,
+    me.place.station.plan.fixtures.flatMap(({ id, room }) =>
+      me.ways.gates.has(id) && me.rooms.has(room) ? [id] : [],
+    ),
   );
-  return [
-    ...ctx.db.stationGateState.by_station.filter(me.place.stationId),
-  ].filter(({ gateId }) => me.rooms.has(rooms.get(gateId) ?? ""));
 }

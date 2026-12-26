@@ -57,6 +57,7 @@ import {
 import { fitOf, freshClaim, obstructed, reserve } from "./station-docking";
 import { stationPassages } from "./station-passages";
 import { stationStructureFor } from "./station-plans";
+import { changeRowOf, saveBerthClaim } from "./station-sight-changes";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = Context["db"];
@@ -96,7 +97,7 @@ function holdAt(
     shipMotionOf(db, shipId)!,
     motionInWorld(host, { ...fit.pose, vx: 0, vy: 0, omega: 0 }),
   );
-  db.stationBerthClaim.insert({
+  saveBerthClaim(db, {
     ...reserve(ctx, freshClaim(ctx, shipId, "", host.stationId, ""), fit),
     phase: "docked",
     // Its door was "opened for this visit": the clamps leave it shut.
@@ -197,7 +198,7 @@ export function removeWatchShip(
     );
     for (const row of gone) {
       archiveRow(db, args.operationId, seq, table, "deleted", row);
-      rows.delete(row);
+      changeRowOf(db, table, row, () => rows.delete(row));
     }
     if (gone.length) deleted[table] = gone.length;
   }
