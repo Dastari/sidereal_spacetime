@@ -4,13 +4,13 @@
  * can see now; what is on it follows from the rows of its pictures.
  */
 import type { Camera } from "@babylonjs/core/Cameras/camera";
+import type { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import type { CameraLook } from "@sidereal/content/camera-looks";
 import {
   comingCamera,
-  SCREEN_CYCLE_MS,
   slotCamera,
   type StationScreen,
 } from "@sidereal/content/station-screens";
@@ -20,6 +20,7 @@ import {
   type ScreenFeedState,
   type WorldScreen,
 } from "@sidereal/content/world-screens";
+import type { Point3 } from "../station/geometry";
 import { CanvasTexture } from "../canvas-texture";
 import { createCameraPage, type CameraPageFeed } from "./camera-page";
 import type { ScreenDrawing } from "./drawing";
@@ -69,7 +70,7 @@ export interface ScreenPlace extends Pick<FeedWorld, "withRoom"> {
   /** The wall it hangs on is cut low. */
   isLow(screen: StationScreen): boolean;
   /** Rooms that a camera needs soon. */
-  keep?(rooms: ReadonlySet<string>): void;
+  keep?(rooms: ReadonlyMap<string, readonly Point3[]>): void;
 }
 /** On a glass this small nobody sees a picture move, pixels of the player's screen:
  * it gets one and keeps it. */
@@ -97,7 +98,8 @@ interface Shown {
   drawing: ScreenDrawing;
   slots: {
     glass: ReturnType<typeof createFeedGlass>;
-    camera: string;
+    /** Last complete live picture, held through a late cut. */
+    displayed: string;
     state: ScreenFeedState;
     close: boolean;
   }[];
@@ -183,7 +185,7 @@ export function attachScreens(
         mesh.parent = root;
         return {
           glass: createFeedGlass(scene, mesh, screen, slot),
-          camera: "",
+          displayed: "",
           state: "connecting",
           close: false,
         };
@@ -241,7 +243,17 @@ export function attachScreens(
       keepScreensStill(scene, !!(f.reducedMotion || f.reducedFlash));
       let changed = false;
       const wanted: WantedFeed[] = [],
-        rooms = new Set<string>();
+        held = new Set<RenderTargetTexture>(),
+        rooms = new Map<string, Point3[]>();
+      function keep(id: string) {
+        if (!place.keep) return;
+        const pose = place.pose(id, f.nowMs);
+        if (!pose) return;
+        const { room, x, y, z } = pose;
+        const eyes = rooms.get(room) ?? [];
+        eyes.push([x, z, -y]);
+        rooms.set(room, eyes);
+      }
       for (const screen of list) {
         const near = f.deck === screen.deck && place.shows(screen);
         let own = shown.get(screen.id);
@@ -261,45 +273,62 @@ export function attachScreens(
           own.root.setEnabled(!hidden);
           changed = true;
         }
-        // The rooms are built as soon as the screen can come into the picture.
+        const visible =
+          !hidden &&
+          f.camera.isInFrustum(own.page?.mesh ?? own.slots[0]!.glass.mesh);
+        own.pxPerM = pxPerM(own, f.camera);
+        const large = own.pxPerM * screen.heightM >= LEAST_PX;
         for (const [i, slot] of own.slots.entries()) {
           const row = f.feeds?.find(
               (r) => r.screenId === screen.id && r.slot === i,
             ),
-            camera = row?.cameraId ?? "";
-          if (slot.camera !== camera) {
-            if (slot.camera) slot.glass.switched();
-            slot.camera = camera;
-            if (camera)
-              slot.glass.look(
-                FEED_LOOKS[place.look(camera)],
-                rowsOf(screen, i),
-              );
+            camera = row?.cameraId ?? "",
+            part = screen.slots[i]!,
+            shape = shapeOf(screen, i);
+          slot.state = row?.state ?? "no-access";
+          const light = { dt: f.dt, brightness: own.world.brightness };
+          if (slot.state !== "live" || !visible) {
+            slot.displayed = "";
+            slot.glass.update(undefined, slot.state, light);
+            continue;
           }
-          const part = screen.slots[i]!;
-          for (const id of [
-            camera,
-            // By itself it goes on to the next one: that room is built by then.
-            camera === slotCamera(part, f.nowMs) &&
-              comingCamera(part, f.nowMs, SCREEN_CYCLE_MS),
-          ]) {
-            const room = id && place.pose(id, f.nowMs)?.room;
-            if (room && row?.state === "live") rooms.add(room);
+          const px = own.pxPerM * screen.heightM * part.h;
+          slot.close =
+            !!part.main &&
+            (f.inUse === screen.id ||
+              px > (slot.close ? CLOSE_PX.until : CLOSE_PX.from));
+          const request = (id: string) => {
+            keep(id);
+            wanted.push({ id, shape, main: !!part.main, close: slot.close });
+          };
+          const ready = feeds.picture(camera, shape);
+          if (large || !ready) request(camera);
+          // Keep the next room through the server beat just after a cut.
+          if (large && part.cycle) {
+            const scheduled = slotCamera(part, f.nowMs);
+            const next =
+              camera === scheduled
+                ? comingCamera(part, f.nowMs, AHEAD_MS)
+                : camera === slotCamera(part, f.nowMs - 500)
+                  ? scheduled
+                  : undefined;
+            if (next) request(next);
           }
-          slot.state = !row
-            ? "no-access"
-            : row.state === "live" && !feeds.picture(camera, shapeOf(screen, i))
-              ? "connecting"
-              : row.state;
+          // Only the finished texture stays while the new room builds. No old
+          // room, no old people updates, and no hold on loss of signal or access.
+          const picture = ready ?? feeds.picture(slot.displayed, shape);
+          if (slot.displayed !== camera && (ready || !picture)) {
+            if (slot.displayed) slot.glass.switched();
+            slot.displayed = camera;
+            slot.glass.look(FEED_LOOKS[place.look(camera)], rowsOf(screen, i));
+          }
+          if (picture) held.add(picture);
+          else slot.state = "connecting";
+          slot.glass.sharp(f.inUse === screen.id);
+          slot.glass.update(picture, slot.state, light);
         }
-        if (
-          hidden ||
-          !f.camera.isInFrustum(own.page?.mesh ?? own.slots[0]!.glass.mesh)
-        )
-          continue;
-        own.pxPerM = pxPerM(own, f.camera);
-        const large = own.pxPerM * screen.heightM >= LEAST_PX;
-        own.names = own.slots.map(({ camera, state }, i) => {
+        if (!visible) continue;
+        own.names = own.slots.map(({ displayed: camera, state }, i) => {
           const { x, y, w, h, main } = screen.slots[i]!;
           return {
             ...{ feed: camera, x, y, w, h, main: !!main, state },
@@ -320,38 +349,9 @@ export function attachScreens(
           if (!own.painted) own.page?.picture(texture);
           own.painted = changed = true;
         }
-        for (const [i, slot] of own.slots.entries()) {
-          const px = own.pxPerM * screen.heightM * screen.slots[i]!.h,
-            shape = shapeOf(screen, i);
-          slot.close =
-            !!screen.slots[i]!.main &&
-            (f.inUse === screen.id ||
-              px > (slot.close ? CLOSE_PX.until : CLOSE_PX.from));
-          if (slot.state === "connecting" || (slot.state === "live" && large))
-            wanted.push({
-              ...{ id: slot.camera, shape },
-              main: !!screen.slots[i]!.main,
-              close: slot.close,
-            });
-          const next =
-            slot.state === "live" &&
-            large &&
-            slot.camera === slotCamera(screen.slots[i]!, f.nowMs) &&
-            comingCamera(screen.slots[i]!, f.nowMs, AHEAD_MS);
-          if (next)
-            wanted.push({
-              ...{ id: next, shape, main: !!screen.slots[i]!.main },
-              close: slot.close,
-            });
-          slot.glass.sharp(f.inUse === screen.id);
-          slot.glass.update(feeds.picture(slot.camera, shape), slot.state, {
-            dt: f.dt,
-            brightness: own.world.brightness,
-          });
-        }
       }
       place.keep?.(rooms);
-      return feeds.frame(wanted, performance.now()) || changed;
+      return feeds.frame(wanted, performance.now(), held) || changed;
     },
     stats: feeds.stats,
     dispose() {

@@ -65,6 +65,7 @@ import {
   STATION_OPENING_HEIGHT_M,
   type StationPieceSet,
 } from "./pieces";
+import type { Point3 } from "./geometry";
 import { stationRoomSteps, type StationRoomView } from "./room-mesh";
 
 const COVERED = 0x10000000;
@@ -338,10 +339,11 @@ export function createStationView(
     { id: string; steps: ReturnType<typeof stationRoomSteps> } | undefined;
   let startedNode: TransformNode | undefined;
   /** Goes on with a room until it stands or the time is up. True when it is done. */
-  function buildUntil(id: string, until: number) {
+  function buildUntil(id: string, until: number, lenses?: readonly Point3[]) {
     if (started?.id !== id) {
       // Another one that was started stays for later.
       if (started) giveUp();
+      if (lenses) remote.set(id, lenses);
       const farStructure =
         !!lastBuildFocus &&
         !structureIsNear(id, lastBuildFocus.player, lastBuildFocus.own);
@@ -355,7 +357,8 @@ export function createStationView(
           pieces,
           materials,
           false,
-          farStructure,
+          !!lenses || farStructure,
+          lenses,
         ),
       };
     }
@@ -376,6 +379,7 @@ export function createStationView(
     return false;
   }
   function giveUp() {
+    if (started) remote.delete(started.id);
     startedNode?.dispose();
     started = startedNode = undefined;
   }
@@ -533,8 +537,11 @@ export function createStationView(
   /** When a room was last in view or not far, in seconds of this clock. */
   const wanted = new Map<string, number>();
   let clock = 0;
-  /** Rooms that a camera shows on a screen: built and kept like those nearby. */
-  let onScreens: ReadonlySet<string> = new Set();
+  // A room already in walking distance serves all lenses. Only a remote room
+  // can omit cut walls and faces that point away from every requested lens.
+  type Lenses = ReadonlyMap<string, readonly Point3[]>;
+  let onScreens: Lenses = new Map();
+  const remote = new Map<string, readonly Point3[]>();
   /** Rooms whose batches hold the whole walls. */
   const whole = new WeakSet<StationRoomView>();
   /** All walls of a room at full height, as a camera on its wall sees them. */
@@ -554,6 +561,8 @@ export function createStationView(
     view.syncBatches();
   }
   function release(id: string) {
+    if (started?.id === id) giveUp();
+    remote.delete(id);
     rooms.get(id)?.node.dispose();
     rooms.delete(id);
     shown.delete(id);
@@ -607,26 +616,31 @@ export function createStationView(
       if (performance.now() > until) return;
     }
     const beside = besidePeople(frame);
-    for (const id of [...visible, ...ahead.keys(), ...beside, ...onScreens])
-      wanted.set(id, clock);
+    const walking = new Set([
+      ...beside,
+      ...[...ahead]
+        .filter(([, walk]) => walk < STATION_AHEAD_M)
+        .map(([id]) => id),
+    ]);
+    for (const id of walking) if (remote.has(id)) release(id);
+    for (const id of [...visible, ...ahead.keys(), ...beside])
+      if (!remote.has(id)) wanted.set(id, clock);
     for (;;) {
       const next =
         started?.id ??
-        [
-          ...beside,
-          ...[...ahead]
-            .filter(([, walk]) => walk < STATION_AHEAD_M)
-            .map(([id]) => id),
-          ...onScreens,
-        ].find((id) => !tried.has(id) && canBuild(id));
+        [...walking, ...onScreens.keys()].find(
+          (id) => !tried.has(id) && canBuild(id),
+        );
       if (next === undefined) break;
-      wanted.set(next, clock);
-      if (!buildUntil(next, until)) return;
+      const lenses = walking.has(next) ? undefined : onScreens.get(next);
+      if (!lenses) wanted.set(next, clock);
+      if (!buildUntil(next, until, lenses)) return;
       rooms.get(next)?.node.setEnabled(false);
       if (performance.now() > until) return;
     }
     for (const id of rooms.keys())
-      if (clock - (wanted.get(id) ?? 0) > LINGER_S) return release(id);
+      if (!onScreens.has(id) && clock - (wanted.get(id) ?? 0) > LINGER_S)
+        return release(id);
   }
   return {
     input,
@@ -784,6 +798,8 @@ export function createStationView(
       inView = frame.rooms?.size
         ? frame.rooms
         : shownStationRooms(station, frame.deck, ...eyes, see, inView);
+      // A camera-only room can never be shown to a player, even on a sudden move.
+      for (const id of inView) if (remote.has(id)) release(id);
       let next = inView;
       const own = station.roomAt(frame.deck, ...eyes)?.id;
       lastBuildFocus = { player: frame.player, own };
@@ -928,8 +944,21 @@ export function createStationView(
     },
     alarmGlow: glow.alarm,
     /** The rooms that cameras show now. */
-    keepForScreens(rooms: ReadonlySet<string>) {
+    keepForScreens(rooms: Lenses) {
       onScreens = rooms;
+      // Expire at the cut, independently of the simulation step. A new lens
+      // in the same room needs faces that the previous one could not see.
+      for (const [id, built] of remote) {
+        const needed = rooms.get(id);
+        if (
+          !needed ||
+          needed.some(
+            ([x, y, z]) =>
+              !built.some(([a, b, c]) => a === x && b === y && c === z),
+          )
+        )
+          release(id);
+      }
     },
     /** One room as a camera in it sees it, only while `draw` runs. A room in view
      * is given as it stands. False: it is not built yet. */
