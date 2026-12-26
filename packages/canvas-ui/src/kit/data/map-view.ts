@@ -655,9 +655,12 @@ export function createMapView(
     const h = 24;
     frame.taken.push({ x: x - 9, y: y - 9, w: 18, h: 18 });
     const b = clearPlace(
+      // Beside the point, then a little higher or lower, then over or under it.
       [
-        { x: x + 14, y: y - 12, w, h },
-        { x: x - 14 - w, y: y - 12, w, h },
+        ...[0, -22, 22, -34, 34].flatMap((dy) => [
+          { x: x + 14, y: y - 12 + dy, w, h },
+          { x: x - 14 - w, y: y - 12 + dy, w, h },
+        ]),
         { x: x - w / 2, y: y - 14 - h, w, h },
         { x: x - w / 2, y: y + 14, w, h },
         { x: x - w / 2, y: y - 40 - h, w, h },

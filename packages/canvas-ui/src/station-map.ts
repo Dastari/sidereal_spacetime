@@ -754,9 +754,7 @@ export function createStationMap(
         // Stairs and lifts shrink with the deck, and on a very small one they are left out: they never hide
         // the rooms.
         marks: scene!.marks
-          .filter(
-            (m) => there(m) && (metre >= 3.4 || !m.id.startsWith("link-")),
-          )
+          .filter((m) => there(m) && (metre >= 2 || !m.id.startsWith("link-")))
           .map((m) => (m.id.startsWith("link-") ? { ...m, size } : m)),
         here: here?.deck === shown ? { at: here.at } : undefined,
       },
