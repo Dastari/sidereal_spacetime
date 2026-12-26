@@ -61,6 +61,7 @@ import {
 import { shipBuildId } from "./ship-feature-qualification";
 import { shipPrefabBinding } from "./ship-logic";
 import { isShipOperator } from "./ship-operator";
+import { publishedShipExterior } from "./shared-world-views";
 import { freightIsCrafted, freightRow, takeFreight } from "./station-freight";
 import { requireOpen, servedAt, stationOfShopInView } from "./station-shops";
 import { fleetOf } from "./station-yard";
@@ -763,6 +764,7 @@ function berthedShipsAtStation(
     const binding = shipPrefabBinding(db, claim.shipId);
     if (!ship || !inst || !binding) continue;
     const current = binding.doc.sizeClass as HullPlanId;
+    const outside = publishedShipExterior(db, claim.shipId);
     const queueRunning = !!db.shipBuildQueue?.shipId.find(claim.shipId);
     const options: BerthedShipPlanOption[] = [];
     for (const owned of status.owned) {
@@ -816,6 +818,10 @@ function berthedShipsAtStation(
       instanceRevision: inst.revision.toString(),
       options,
       facts: shipFacts(binding.doc, binding.catalog),
+      exterior: {
+        asset: outside.publishedExteriorAssetId,
+        revision: Number(outside.appearanceRevision),
+      },
     });
   }
   return out;

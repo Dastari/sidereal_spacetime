@@ -122,7 +122,7 @@ def store():
 
 
 def workshop():
-    """Repairs: benches, spare plates and the counter for heavy goods, on the way to the bay."""
+    """Repairs: benches, spare plates and the counter for heavy goods, on the way to the hangar."""
     r = Room("workshop", "fit:workshop")
     run = r.along(["till.end.l", "till.mid.2", "till.end.r"], 1.0, 6.5, 0)
     r.on(run[1], "top.1", "top.terminal")
@@ -130,19 +130,19 @@ def workshop():
     spares = r.wall("n", 0.5, ["cage.2", "shelf", 3.5, "shelf"], gap=0)
     r.fill(spares[1], "coils", "pumps", "boxes")
     r.fill(spares[2], "boxes", "tubes", None)
-    r.wall("w", 1.5, ["bench.work.3"])
     r.wall("e", 0.5, ["bench.work.3", "rack.paint"], gap=0)
     r.wall("s", 11.0, ["locker.row.2"])
     # Heavy goods are handed in beside the counter: a belt under the arm.
     belt = r.put("scan.belt.2", 6.0, 6.5)
     r.on(belt, "goods.1", "crate.store", 0, AMBER)
     r.put("arm.loader", 6.0, 8.0, 180, AMBER)
-    # A bench in the middle for what comes in from the bay, with its front to the player.
-    r.put("bench.work.3", 3.5, 3.5)
-    r.put("crate.l", 4.0, 1.0, 0, RED)
-    r.put("drum.cable", 2.4, 0.9, 20, AMBER)
+    r.put("crate.l", 4.0, 0.7, 0, RED)
+    r.put("drum.cable", 2.2, 0.65, 0, AMBER)
     r.put("cart.tool", 5.2, 9.3, 0, RED)
-    r.put("barrel.4", 1.1, 0.9, 0, RED)
+    r.put("barrel.4", 13.1, 6.6, 0, RED)
+    # Last in the list: TUMBE_BOTH_FURNISH leaves them out, where the old bay is still open behind them.
+    r.wall("s", 7.0, ["bench.work.3"], gap=0)
+    r.wall("s", 5.0, ["cage.2"], AMBER)
     r.person("crew.b", 3.0, 7.6, 0)
     return r
 
@@ -210,15 +210,66 @@ def plant():
     return r
 
 
-def bay():
-    """The repair bay. The floor under a ship slides away, so everything stands along the back wall."""
-    r = Room("bay")
-    r.wall("n", 9.5, ["bench.work.3", "rack.paint", "bench.work.3"], gap=0)
-    r.wall("n", 0.5, ["bench.work.3"], gap=0)
-    r.put("arm.loader", 20.5, 32.5, 180, AMBER)
-    r.put("cart.tool", 18.6, 33.0, 200, RED)
-    r.person("crew.a", 11.0, 32.2, 180)
+def hangar_lobby():
+    """Over the landing bay: seats at the glass, and the lift down to the ships."""
+    r = Room("hangar-lobby")
+    r.put("seat.row.3", 1.5, 6.0, 270)
+    # Beside the glass, with its front to who comes in.
+    r.wall("w", 10.5, ["vend.drink"])
+    r.wall("s", 3.0, ["locker.row.2"], gap=0)
+    r.put("crate.stack.a", 12.8, 1.2, 0, RED)
+    r.put("crate.stack.c", 7.0, 0.75, 0, AMBER)
+    r.put("barrel.4", 1.0, 1.0, 0, RED)
+    r.put("trolley", 3.5, 11.0, 0, AMBER)
+    r.put("drum.cable", 5.5, 11.1, 12, DARK)
+    r.person("crew.b", 3.2, 6.0, 90)
     return r
 
 
-SCENES = dict(quay=quay, tanks=tanks, hall=hall, store=store, workshop=workshop, bunks=bunks, wash=wash, pier=pier, plant=plant, bay=bay)
+def hangar_way():
+    """Below: from the lift to the lock of the hangars."""
+    r = Room("hangar-way")
+    r.wall("s", 1.0, ["cabinet.power", "cabinet.power", "locker.row.2"], gap=0)
+    r.wall("s", 9.5, ["cage.2"], AMBER)
+    r.put("barrel.4", 1.2, 10.8, 0, AMBER)
+    r.put("tank.2", 4.0, 10.5, 0, RED)
+    return r
+
+
+def own_hangar():
+    """The repair hangar. The plate with the ship lies in the middle, so everything stands along the walls."""
+    r = Room("own-hangar-P1")
+    # The workshop side, beside the lock.
+    r.wall("e", 2.5, ["bench.work.3", "rack.paint", "bench.work.3"], gap=0)
+    r.wall("e", 11.0, ["locker.row.2", "locker.row.2"], gap=0)
+    r.put("arm.loader", 51.5, 17.0, 90, AMBER)
+    r.put("cart.tool", 50.5, 5.0, 100, RED)
+    r.put("arm.loader", 51.5, 26.0, 90, RED)
+    r.wall("e", 29.0, ["bench.work.3", "shelf.wide", "shelf.wide"], gap=0)
+    r.put("cart.tool", 50.5, 31.5, 70, AMBER)
+    r.put("crate.stack.a", 52.0, 39.5, 0, RED)
+    r.put("crate.stack.b", 49.5, 40.0, 0, AMBER)
+    r.put("barrel.4", 52.5, 36.5, 0, RED)
+    # Spare plates, tanks and pipes along the two long walls.
+    r.wall("s", 45.0, ["rack.paint", "cage.2"], gap=0)
+    r.wall("s", 36.0, ["bench.work.3", "bench.work.3"], gap=0)
+    r.wall("s", 28.0, ["cage.2", "cage.2"], AMBER, gap=0)
+    r.put("tank.2", 20.0, 1.5, 0, RED)
+    r.put("tank.2", 22.0, 1.5, 0, AMBER)
+    r.put("pipe.pump", 24.0, 1.0, 0, AMBER)
+    r.put("drum.cable", 17.0, 1.0, 14, RED)
+    r.put("barrel.4", 14.0, 1.2, 0, BLUE)
+    r.put("crate.stack.c", 9.0, 0.9, 0, RED)
+    r.put("rack.pallet.3", 41.5, 41.0, 0, AMBER)
+    r.put("rack.pallet.3", 38.0, 41.0, 0, AMBER)
+    r.put("crate.stack.c", 32.0, 41.1, 0, RED)
+    r.put("drum.cable", 29.0, 41.0, 8, AMBER)
+    r.wall("n", 20.0, ["cabinet.power", "cabinet.power", "cabinet.power"], gap=0)
+    r.put("crate.stack.c", 12.0, 41.1, 0, AMBER)
+    r.put("barrel.4", 8.0, 40.8, 0, RED)
+    r.put("lifter", 45.5, 39.9, 0, "safety")
+    r.person("crew.a", 50.8, 14.0, 90)
+    return r
+
+
+SCENES = dict(quay=quay, tanks=tanks, hall=hall, store=store, workshop=workshop, bunks=bunks, wash=wash, pier=pier, plant=plant, hangar_lobby=hangar_lobby, hangar_way=hangar_way, own_hangar=own_hangar)

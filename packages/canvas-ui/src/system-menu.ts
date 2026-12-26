@@ -54,7 +54,6 @@ const serviceIcons: Readonly<Record<string, KitIcon>> = {
   "eva-links": "dock",
   "own-station": "home",
   "eva-suit": "suit",
-  "test-ships": "fighter",
   training: "crosshair",
 };
 

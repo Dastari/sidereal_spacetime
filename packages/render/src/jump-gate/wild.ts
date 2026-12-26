@@ -200,47 +200,97 @@ export function podBody(
   }
 }
 
-/** The generators of a gate, near and far, and their horns. */
+/** Finished shapes of a wild gate, hidden: every gate of this look copies them (#1694). */
+export type KeptShapes = Map<
+  string,
+  { mesh: Mesh; glows: readonly StationGlow[] }
+>;
+function kept(
+  shapes: KeptShapes,
+  name: string,
+  make: () => { mesh: Mesh; glows: readonly StationGlow[] },
+) {
+  let shape = shapes.get(name);
+  if (!shape) {
+    shapes.set(name, (shape = make()));
+    shape.mesh.setEnabled(false);
+  }
+  return shape;
+}
+/** The same triangles again. */
+function copyOf(mesh: Mesh, root: TransformNode, material: Material) {
+  const copy = mesh.clone(mesh.name, root);
+  copy.material = material;
+  copy.isPickable = false;
+  copy.setEnabled(true);
+  return copy;
+}
+type LampColor = ReturnType<typeof createStationMaterials>["lampColor"];
+
+function finish(
+  scene: Scene,
+  name: string,
+  geometry: ReturnType<typeof createStationGeometry>,
+  lampColor: LampColor,
+) {
+  // Their lamps light the plates round them.
+  if (geometry.lamps.length)
+    geometry.light(
+      geometry.lamps.map(({ at, watts, slot, row }) => ({
+        at,
+        watts,
+        color: lampColor(slot, row),
+      })),
+      1,
+    );
+  return { mesh: geometry.build(name, scene)!, glows: geometry.glows };
+}
+/** Makes the shapes of a wild gate, a little with each step, so that no picture waits for all of them. */
+export function* makeWildShapes(
+  scene: Scene,
+  shapes: KeptShapes,
+  look: Pick<GateLook, "pods" | "leanDeg">,
+  kit: StationKit,
+  lampColor: LampColor,
+): Generator<void, void> {
+  const { pods = [], leanDeg } = look;
+  for (const [name, pieces] of [
+    ["jump-gate-pods", kit],
+    ["jump-gate-pods-far", undefined],
+  ] as const) {
+    const geometry = createStationGeometry(STATION_OUTSIDE_ROW);
+    for (const [i, pod] of pods.entries()) {
+      podBody(geometry, pod, i, leanDeg, pieces);
+      if (pieces) yield;
+    }
+    kept(shapes, name, () => finish(scene, name, geometry, lampColor));
+    yield;
+  }
+  stormShape(scene, shapes, look);
+  yield;
+}
+
+/** The generators of a gate, near and far, and their horns, once `makeWildShapes` is done. */
 export function createPods(
   scene: Scene,
   root: TransformNode,
   { pods = [], leanDeg }: Pick<GateLook, "pods" | "leanDeg">,
-  kit: StationKit,
   { solid, lampColor }: ReturnType<typeof createStationMaterials>,
+  shapes: KeptShapes,
 ) {
-  const finish = (
-      name: string,
-      material: Material,
-      draw: (sink: StationSink) => void,
-    ) => {
-      const geometry = createStationGeometry(STATION_OUTSIDE_ROW);
-      draw(geometry);
-      // Their lamps light the plates round them.
-      if (geometry.lamps.length)
-        geometry.light(
-          geometry.lamps.map(({ at, watts, slot, row }) => ({
-            at,
-            watts,
-            color: lampColor(slot, row),
-          })),
-          1,
-        );
-      const mesh = geometry.build(name, scene)!;
-      mesh.parent = root;
-      mesh.material = material;
-      mesh.isPickable = false;
-      return { mesh, glows: geometry.glows };
-    },
-    near = finish("jump-gate-pods", solid, (sink) =>
-      pods.forEach((pod, i) => podBody(sink, pod, i, leanDeg, kit)),
-    ),
-    far = finish("jump-gate-pods-far", solid, (sink) =>
-      pods.forEach((pod, i) => podBody(sink, pod, i, leanDeg)),
-    ),
-    turning = finish("jump-gate-horns", solid, horns).mesh,
+  const { mesh, glows } = shapes.get("jump-gate-pods")!,
+    near = copyOf(mesh, root, solid),
+    far = copyOf(shapes.get("jump-gate-pods-far")!.mesh, root, solid),
+    // Small, and never shared: where they are in their turn belongs to the triangles.
+    barrel = createStationGeometry(STATION_OUTSIDE_ROW);
+  horns(barrel);
+  const turning = finish(scene, "jump-gate-horns", barrel, lampColor).mesh,
     frames = pods.map((pod) => along(podFrame(pod, leanDeg), BOILER)),
     matrices = new Float32Array(16 * pods.length);
-  far.mesh.setEnabled(false);
+  turning.parent = root;
+  turning.material = solid;
+  turning.isPickable = false;
+  far.setEnabled(false);
   let angle = 0,
     last: number | undefined;
   function place() {
@@ -265,15 +315,15 @@ export function createPods(
   place();
   turning.thinInstanceSetBuffer("matrix", matrices, 16, false);
   return {
-    glows: near.glows as readonly StationGlow[],
+    glows,
     /** True when another version is shown now. */
     showFar(wanted: boolean) {
-      if (far.mesh.isEnabled(false) === wanted) return false;
-      far.mesh.setEnabled(wanted);
-      near.mesh.setEnabled(!wanted);
+      if (far.isEnabled(false) === wanted) return false;
+      far.setEnabled(wanted);
+      near.setEnabled(!wanted);
       return true;
     },
-    isFar: () => far.mesh.isEnabled(false),
+    isFar: () => far.isEnabled(false),
     turn(power: number, seconds: number) {
       const passed =
         last === undefined ? 0 : Math.min(0.1, Math.max(0, seconds - last));
@@ -411,12 +461,19 @@ function strokesOf(pods: readonly GatePod[]): Stroke[] {
   ];
 }
 
-/** The hole, its light and the lightning, in one mesh and one draw. */
-export function createStorm(
+const stormShape = (
   scene: Scene,
-  root: TransformNode,
+  shapes: KeptShapes,
+  look: Pick<GateLook, "pods" | "leanDeg">,
+) =>
+  kept(shapes, "jump-gate-storm", () => ({
+    mesh: stormMesh(scene, look),
+    glows: [],
+  }));
+/** The hole, its light and the lightning, in one mesh and one draw. */
+function stormMesh(
+  scene: Scene,
   { pods = [], leanDeg }: Pick<GateLook, "pods" | "leanDeg">,
-  colour: (power: number) => Color3,
 ) {
   const positions: number[] = [],
     normals: number[] = [],
@@ -520,11 +577,20 @@ export function createStorm(
     for (let flash = 0; flash < FLASHES; flash++)
       stroke(one.from, one.to, one, flash, own);
   }
-  const mesh = setMeshRole(new Mesh("jump-gate-light", scene), "effect"),
+  const mesh = new Mesh("jump-gate-light", scene),
     data = new VertexData();
   Object.assign(data, { positions, normals, uvs, indices });
   data.applyToMesh(mesh);
   mesh.setVerticesData("part", parts, false, 4);
+  return mesh;
+}
+export function createStorm(
+  scene: Scene,
+  root: TransformNode,
+  look: Pick<GateLook, "pods" | "leanDeg">,
+  colour: (power: number) => Color3,
+  shapes: KeptShapes,
+) {
   const material = new ShaderMaterial(
     "jump-gate-storm",
     scene,
@@ -541,9 +607,10 @@ export function createStorm(
   material.alphaMode = Constants.ALPHA_ADD;
   material.backFaceCulling = false;
   material.disableDepthWrite = true;
-  mesh.material = material;
-  mesh.isPickable = false;
-  mesh.parent = root;
+  const mesh = setMeshRole(
+    copyOf(stormShape(scene, shapes, look).mesh, root, material),
+    "effect",
+  );
   const back = new Matrix(),
     vector = new Vector3();
   return {

@@ -4,6 +4,7 @@
  */
 import type { GateFares, GateLook } from "@sidereal/content/jump-gates";
 import { HOME_SYSTEM } from "@sidereal/content/star-systems";
+import { evaSolids, type EvaShipModel, type P2 } from "./eva";
 import { jumpTravelMicros } from "./jump-travel";
 import type { TransitPhaseDurationsMicros } from "./transit-gate";
 
@@ -22,6 +23,9 @@ export const GATE_LANE_M = 14;
 /** Speed at which the pilot has the helm again. */
 export const FREE_MS = 8;
 const EXIT_S = 1.5;
+/** Of the shaft of a post, and of a buoy. */
+const POST_HALF_M = 1.4,
+  BUOY_HALF_M = 0.7;
 /** The gate brings the ship into the light first; from there on it is in the other space. */
 export const gateDurations = (
   { light }: GateLook,
@@ -96,6 +100,32 @@ export const gateParts = (gateId: string, look: GateLook, gate: GatePose) =>
     ...gateToWorld(gate, at),
     heading: gate.heading + heading,
   }));
+
+const posts = new WeakMap<GateLook, EvaShipModel>();
+/** The posts and buoys beside the way, in the frame of the gate: solid for somebody on a spacewalk. The
+ * light bars lie lower than their feet. */
+export function gatePostModel(look: GateLook): EvaShipModel {
+  let model = posts.get(look);
+  if (model) return model;
+  const [at, half] = look.lampPiece
+    ? [[...look.lamps, ...look.posts], BUOY_HALF_M]
+    : [look.posts, POST_HALF_M];
+  model = evaSolids(
+    at.flatMap(([x, y], i) =>
+      [x, -x].map((side) => ({
+        id: `post-${i}-${side < 0 ? "left" : "right"}`,
+        outer: [
+          [side - half, y - half],
+          [side + half, y - half],
+          [side + half, y + half],
+          [side - half, y + half],
+        ] as P2[],
+      })),
+    ),
+  );
+  posts.set(look, model);
+  return model;
+}
 
 /** What ships fly round and never stop in: the gate with its rings and posts, from its middle. */
 export const gateRadiusM = (look: GateLook | undefined) => look?.reachM ?? 330;

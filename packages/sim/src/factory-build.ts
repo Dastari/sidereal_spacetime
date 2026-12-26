@@ -4,6 +4,7 @@
 import {
   machineBuildPrice,
   OWNER_BUILD_PRICES,
+  TANK_BUILD_PRICE,
 } from "@sidereal/content/build-prices";
 import {
   HEADINGS,
@@ -28,6 +29,7 @@ import {
 import {
   applyRun,
   checkFixture,
+  checkTank,
   FloorIndex,
   machineCells,
   machinePorts,
@@ -37,12 +39,15 @@ import {
   snapRamp,
   storeCells,
   storePorts,
+  tankCells,
+  tankPort,
   undersideM,
   type ConveyorPiece,
   type FactoryLayout,
   type FloorPort,
   type MachineSpot,
   type StoreSpot,
+  type TankSpot,
 } from "./conveyor-layout";
 import {
   cargoContainerSpec,
@@ -72,6 +77,8 @@ export const BUILD_KINDS = [
   "recycler",
   "composite",
   "vat",
+  "mediumRefinery",
+  "tank",
 ] as const;
 export type BuildKind = (typeof BUILD_KINDS)[number];
 /** What a piece costs. The line remembers what was paid, so a price can change
@@ -92,6 +99,8 @@ export const BUILD_PRICES: Readonly<Record<BuildKind, Bill>> = {
   recycler: machineBuildPrice("recycler", "sm"),
   composite: machineBuildPrice("composite_fabricator", "sm"),
   vat: machineBuildPrice("biotech_vat", "sm"),
+  mediumRefinery: machineBuildPrice("chemical_refinery", "md"),
+  tank: TANK_BUILD_PRICE,
 };
 type MachineKind =
   | "smelter"
@@ -103,7 +112,8 @@ type MachineKind =
   | "heavyFabricator"
   | "recycler"
   | "composite"
-  | "vat";
+  | "vat"
+  | "mediumRefinery";
 export const isMachineKind = (kind: string): kind is MachineKind =>
   Object.hasOwn(BUILD_MACHINES, kind);
 /** Single pieces of a line that join the belts around them. */
@@ -171,6 +181,13 @@ export const BUILD_MACHINES: Readonly<
   },
   /** Plants for food and medicine (#1437). */
   vat: { facility: "biotech_vat", size: "sm", target: "greens" },
+  /** It keeps both halves of the water it splits (#1757). Belts bring it solid goods, a tank its
+   * liquids. */
+  mediumRefinery: {
+    facility: "chemical_refinery",
+    size: "md",
+    target: "liquid-oxygen",
+  },
 };
 /** For all lines of one ship together. Room, power and cooling are the limit of a
  * ship (#1353); this only keeps the server and the picture quick. Measured with 4, 8,
@@ -192,6 +209,8 @@ export type BuildEdit =
   /** It joins the belts around it, and takes the place of a plain belt. */
   | { do: JointKind; x: number; y: number; level: number; turns: Heading }
   | { do: "crate" | MachineKind; x: number; y: number; turns: Heading }
+  /** On the cell in front of a pipe inlet of a larger machine, which it feeds. */
+  | { do: "tank"; x: number; y: number }
   /** What stands on this cell: the belt of this level, or else the highest. */
   | { do: "take"; x: number; y: number; level?: number };
 
@@ -218,6 +237,7 @@ export function readBuildEdits(json: string): BuildEdit[] {
       (level === undefined || onLevel(level))
     )
       return { do: what, x, y, level };
+    if (what === "tank" && whole(x) && whole(y)) return { do: what, x, y };
     if (
       isJoint(what) &&
       whole(x) &&
@@ -360,20 +380,29 @@ export type BuildDraft = {
   /** Why it cannot be built, in words for the player. */
   problem?: string;
 };
-const machineKindOf = (facility: Facility): MachineKind =>
-  (Object.keys(BUILD_MACHINES) as MachineKind[]).find(
+/** One that only an operator can place counts as the machine of its kind that people build. */
+export const machineKindOf = (
+  facility: Facility,
+  size: MachineSize,
+): MachineKind => {
+  const kinds = (Object.keys(BUILD_MACHINES) as MachineKind[]).filter(
     (k) => BUILD_MACHINES[k].facility === facility,
-  ) ?? "smelter";
+  );
+  return (
+    kinds.find((k) => BUILD_MACHINES[k].size === size) ?? kinds[0] ?? "smelter"
+  );
+};
 const kindOf = (layout: FactoryLayout, id: string): BuildKind => {
   if (layout.stores.some((s) => s.id === id)) return "crate";
   const machine = layout.machines.find((m) => m.id === id);
-  if (machine) return machineKindOf(machine.facility);
+  if (machine) return machineKindOf(machine.facility, machine.size);
+  if (layout.tanks?.some((t) => t.id === id)) return "tank";
   return PIECE_AS[layout.pieces.find((p) => p.id === id)?.kind ?? "straight"];
 };
 /** People walk under it. */
 const isHigh = (level: number) => undersideM(level) >= WALK_CLEAR_M;
-const idsOf = ({ pieces, machines, stores }: FactoryLayout) =>
-  [...pieces, ...machines, ...stores].map(({ id }) => id);
+const idsOf = ({ pieces, machines, stores, tanks = [] }: FactoryLayout) =>
+  [...pieces, ...machines, ...stores, ...tanks].map(({ id }) => id);
 export const addBills = (bills: Iterable<Bill>): Bill => {
   const sum: Bill = {};
   for (const bill of bills)
@@ -463,11 +492,14 @@ export function createBuildSite(input: {
   const cells = start.pieces.flatMap(pieceCells);
   /** Floor under this line, which counts as free for what stands there now. */
   const own = new Set(
-    [...start.stores.flatMap(storeCells), ...cells].map(cellKey),
+    [...start.stores.flatMap(storeCells), ...tankCells(start), ...cells].map(
+      cellKey,
+    ),
   );
   const ownLow = new Set(
     [
       ...start.stores.flatMap(storeCells),
+      ...tankCells(start),
       ...cells.filter(({ level }) => !isHigh(level)),
     ].map(cellKey),
   );
@@ -628,10 +660,10 @@ export function createBuildSite(input: {
     if (spare && spare.powerKw < 0) {
       const load = Math.ceil(lineLoadKw(need));
       const free = Math.max(0, Math.floor(spare.powerKw + lineLoadKw(need)));
-      return `Not enough power: ${it} ${needs} ${load} kW, and the ship has ${free} kW left.`;
+      return `Not enough power: ${it} ${needs} ${load} kW, and the ship has ${free} kW left. Put in a reactor at a Ship Hall.`;
     }
     if (spare && spare.heatKw < 0)
-      return `Not enough cooling: with ${it === "it" ? "it" : "them"} the ship gets ${Math.ceil(-spare.heatKw)} kW more heat than it can carry away.`;
+      return `Not enough cooling: with ${it === "it" ? "it" : "them"} the ship gets ${Math.ceil(-spare.heatKw)} kW more heat than it can carry away. Put in a radiator at a Ship Hall.`;
     const machines = [layout, ...elsewhere].reduce(
       (n, line) => n + line.machines.length,
       0,
@@ -679,7 +711,7 @@ export function createBuildSite(input: {
     const [wrong] = new FloorIndex(layout).problems();
     if (wrong) return wrong.message;
     const fixed = ({ kind }: { kind: BuildKind }) =>
-      isMachineKind(kind) || kind === "crate";
+      isMachineKind(kind) || kind === "crate" || kind === "tank";
     if (added.some(({ kind }) => isMachineKind(kind))) {
       const short = shipProblem(layout, added);
       if (short) return short;
@@ -738,8 +770,29 @@ export function createBuildSite(input: {
         pieces: layout.pieces.filter(others),
         machines: layout.machines.filter(others),
         stores: layout.stores.filter(others),
-        tanks: layout.tanks?.filter(({ machine }) => machine !== id),
+        tanks: layout.tanks?.filter((t) => t.machine !== id && t.id !== id),
       };
+    }
+    if (edit.do === "tank") {
+      const spot = freeInlets(layout).find(
+        (at) => at.x === edit.x && at.y === edit.y,
+      );
+      if (!spot)
+        return "A tank stands in front of a pipe inlet of a medium machine.";
+      const { machine, lane } = spot;
+      const tank: TankSpot = { id: newId(), machine, ...(lane && { lane }) };
+      const [wrong] = checkTank({ ...layout, walkways: [] }, tank);
+      if (wrong)
+        return wrong.code === "bounds"
+          ? "That is outside this room."
+          : wrong.message;
+      const { x, y } = spot;
+      return (
+        floorProblem(toShip({ x0: x, y0: y, x1: x + 1, y1: y + 1 })) ?? {
+          ...layout,
+          tanks: [...(layout.tanks ?? []), tank],
+        }
+      );
     }
     if (edit.do === "belt") {
       const [from, to] = [edit.from, edit.to].map(([x, y, level = 0]) => ({
@@ -846,8 +899,34 @@ export function pieceAt(
   return (
     (exact ?? belts[0])?.id ??
     layout.machines.find((m) => here(machineCells(m)))?.id ??
+    layout.tanks?.find((t) => here(tankCells({ ...layout, tanks: [t] })))?.id ??
     layout.stores.find((s) => here(storeCells(s)))?.id
   );
+}
+/** The cells in front of pipe inlets that have no tank yet. */
+function freeInlets(layout: FactoryLayout) {
+  return layout.machines.flatMap((m) => {
+    const free = [];
+    for (let lane = 0; ; lane++) {
+      const at = tankPort(m, lane);
+      if (!at) return free;
+      if (
+        !layout.tanks?.some((t) => t.machine === m.id && (t.lane ?? 0) === lane)
+      )
+        free.push({ machine: m.id, lane, x: at.x, y: at.y });
+    }
+  });
+}
+/** The cell of a new tank: the free pipe inlet nearest to a point, or the point itself where no
+ * machine has one. */
+export function snapTank(
+  layout: FactoryLayout,
+  [x, y]: StationPoint,
+): StationPoint {
+  const away = (at: { x: number; y: number }) =>
+    Math.hypot(at.x + 0.5 - x, at.y + 0.5 - y);
+  const [near] = freeInlets(layout).sort((a, b) => away(a) - away(b));
+  return near ? [near.x, near.y] : [Math.floor(x), Math.floor(y)];
 }
 /** The place on the grid of a new crate or machine whose middle is nearest to a
  * point, in metres of the line. Near a wall it stays inside the room, if it fits. */

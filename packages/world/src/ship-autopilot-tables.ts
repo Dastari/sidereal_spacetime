@@ -16,7 +16,8 @@ export const shipAutopilot = table(
     systemId: t.string(),
     goalX: t.f64(),
     goalY: t.f64(),
-    /** The point it flies to first, to go around something solid. */
+    /** The point it flies to first, to go around something solid. On its way into a berth: the gate it
+     * still has to fly through. */
     legX: t.option(t.f64()),
     legY: t.option(t.f64()),
     /** Aligning | Cruising | Approach | Braking | Docking | Undocking | Waiting | Stopping; "" when it does not fly. */

@@ -1,5 +1,7 @@
+import { berthHoldsShip } from "@sidereal/sim/station-docking";
 import { askBeforeBinding } from "./item-binding";
 import {
+  aboveWords,
   drawMarker,
   edgeLayout,
   markerBounds,
@@ -263,7 +265,11 @@ import {
   hangarPanelHeight,
   type HangarPanelState,
 } from "./hangar-panel";
-import { hasNearbyEvaGear, type EvaReserves } from "./eva-reserves";
+import {
+  breathCount,
+  hasNearbyEvaGear,
+  type EvaReserves,
+} from "./eva-reserves";
 import { isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import type { CrewStatus } from "./character-sheet";
 import { drawMeterBar } from "./kit/charts/meters";
@@ -300,6 +306,7 @@ import {
 import {
   actionBarRect,
   contextHudRects,
+  sidePanelRect,
   helmBarRect,
   playerStatusRect,
 } from "./action-bar";
@@ -414,6 +421,8 @@ const NEW_PLAYER_LEVEL = 3;
 export type GameUIState = {
   tactical?: Navigation;
   markerTarget?: { x: number; y: number; key?: string; vitals?: TargetVitals };
+  /** A ship that warns or attacks this one, to be found before it is locked, or what is left of it. */
+  threat?: { x: number; y: number; key: string; name: string; wreck?: boolean };
   /** Where the ship comes out of supercruise, or to a stand, when the pilot lets go now. */
   letGo?: Pick<BearingMarker, "lines" | "alert"> & {
     x: number;
@@ -484,6 +493,8 @@ export type GameUIState = {
     danger: boolean;
     due: bigint;
     note?: boolean;
+    /** Seconds this character can hold their breath. */
+    breathS?: number;
   };
   objectMenuAt?: { x: number; y: number };
   /** Something chest-high stands before the player, with free floor behind it. */
@@ -659,8 +670,9 @@ export type GameUIActions = FireActions &
     workMarks?: () => readonly WorkMark[];
     /** The quests, of which the followed ones show at the edge. */
     quests?: () => readonly QuestView[];
-    /** How far the ship is with its berth, for the keys of the first job. Empty without a berth. */
-    berthPhase?: () => string | undefined;
+    /** How far the ship is with its berth, for the keys of the first job. */
+    berth?: () =>
+      Pick<DockingPanelState, "phase" | "control" | "flies"> | undefined;
     /** "Step done", for a few seconds. */
     questNotice?: () => QuestNoticeView | undefined;
     /** What the followed quest points at on the deck, in CSS pixels of the canvas. */
@@ -915,6 +927,8 @@ export function createGameUI(
     () => state.reducedMotion,
   );
   let navVisible = false;
+  /** On an upright phone the list of the damage opens with a tap. */
+  let troubleOpen = false;
   let releaseCharacterPreview: (() => void) | undefined;
   const inventory = initialActions.inventory
     ? createInventoryUI(ui, liveInventoryActions, {
@@ -985,7 +999,9 @@ export function createGameUI(
     !!atHelm() &&
     !!currentActions.target?.contacts &&
     state.status === "ready" &&
-    shipHudContext(state.interior, state.eva, !!state.shipHud) &&
+    // Also with the deck in view.
+    !state.eva &&
+    !!state.shipHud &&
     !menu &&
     !inventory?.isOpen();
   const hasShipSystems = () =>
@@ -1514,6 +1530,13 @@ export function createGameUI(
         ...(alert ? { alert } : {}),
       });
     }
+    if (state.threat) {
+      const { key, name, wreck } = state.threat;
+      add(wreck ? "salvage" : "threat", state.threat, false, {
+        key,
+        lines: [name],
+      });
+    }
     const locked = state.markerTarget;
     add("target", locked, false, { key: locked?.key, vitals: locked?.vitals });
     const details = state.objectDetails;
@@ -1585,7 +1608,9 @@ export function createGameUI(
         ...instruments,
         ...(window ? [window] : []),
       ]),
-      guide: guide?.shown ? guide : undefined,
+      guide: guide?.shown
+        ? { ...guide, y: aboveWords({ ...guide.marker, ...guide }, words) }
+        : undefined,
     };
   };
   /** The thing on the deck that the followed quest points at: a mark over it, or at the edge of the
@@ -1622,6 +1647,8 @@ export function createGameUI(
   };
   /** Panels painted last. Edge markers keep clear of them. */
   let instruments: Rect[] = [];
+  /** What people say on the deck. The mark of a quest stands above it. */
+  let words: readonly Rect[] = [];
   /** The tooltip beside an object. It moves with the world, so not one of them. */
   let tipBox: Rect | undefined;
   const showHatches = () =>
@@ -1644,8 +1671,11 @@ export function createGameUI(
   let readout = true;
   /** Labels, tooltips and words that move with the world over the panels. */
   let following = "";
+  /** What the range box keeps clear of. The kit has no panels at hand while it draws the marks. */
+  let occupied: Rect[] = [];
   const marksRevision = () => {
     if (!tracked) return "";
+    occupied = [...instruments, ...ui.panels, ...(tipBox ? [tipBox] : [])];
     const { framed, edge, guide } = tracked;
     const hatches = showHatches()
       ? hatchRevision(actions.hatchGuidance?.() ?? [])
@@ -1679,10 +1709,7 @@ export function createGameUI(
           missile?.target,
           missile?.ready,
           missile?.alone,
-        ].join() +
-          [...instruments, ...(tipBox ? [tipBox] : [])].map((r) =>
-            Object.values(r).map(Math.round),
-          ),
+        ].join() + occupied.map((r) => Object.values(r).map(Math.round)),
     ].join(";");
   };
   ui.marks = {
@@ -1717,11 +1744,7 @@ export function createGameUI(
           overlay,
           state.shipHud?.fire?.missile,
           framed.map((m) => reticleLayout(ui.width, ui.height, m.frame, 2).box),
-          [
-            ...instruments,
-            ...(tipBox ? [tipBox] : []),
-            ...edge.map(markerBounds),
-          ],
+          [...occupied, ...edge.map(markerBounds)],
           readout,
         );
       for (const marker of framed) drawTargetReticle(ui, marker, marker.frame);
@@ -2399,19 +2422,12 @@ export function createGameUI(
       state.connected &&
       !menu
     ) {
-      const left = Number(warning.due) / 1e6 - Date.now() / 1000;
-      // The owner projection stays unchanged while the breath clock runs.
-      // Wake only on a label boundary, including on an otherwise idle deck.
-      if (left > 0.25 && left <= 6) {
-        const next = Math.max(0.25, Math.ceil(left) - 1);
-        breathTimer = setTimeout(
-          () => ui.invalidate(),
-          Math.ceil((left - next) * 1000) + 1,
-        );
-      }
+      const breath = breathCount(warning, Date.now());
+      if (breath)
+        breathTimer = setTimeout(() => ui.invalidate(), breath.nextMs);
       const text = warning.danger
-        ? left > 0.25
-          ? "Holding breath · " + Math.min(5, Math.ceil(left)) + " s"
+        ? breath
+          ? `Holding breath · ${breath.seconds} s`
           : "No air"
         : warning.note
           ? ""
@@ -2584,8 +2600,9 @@ export function createGameUI(
     }
     // A short landscape view has the character panel at the same height.
     const gainLeft = messageTop + 60 > status.y ? status.x + status.w : 0;
+    let gainRect: Rect | undefined;
     if (gain && showStatus) {
-      drawGainMessage(ui, messageTop, gain, gainLeft);
+      gainRect = drawGainMessage(ui, messageTop, gain, gainLeft);
       messageTop += 68;
     }
     const stepDone = showStatus ? currentActions.questNotice?.() : undefined;
@@ -2608,6 +2625,7 @@ export function createGameUI(
     /** The tooltip while it stands down here, without its object. */
     let docked: Rect | undefined;
     hudReadings = undefined;
+    words = [];
     if (showStatus) {
       const r = status;
       const locker =
@@ -2654,6 +2672,11 @@ export function createGameUI(
         ui.invalidate();
       readingsPart = undefined;
       if (lock) drawAirlockStatus(ui, airlock, lock);
+      const beside = (width: number, height: number) =>
+        sidePanelRect(w, { interaction, bar }, topHud.bottom + 6, {
+          w: width,
+          h: height,
+        });
       const { stationLift, stationStaff, stationHangar } = state,
         shout = warned(),
         // The guard says it already.
@@ -2670,45 +2693,22 @@ export function createGameUI(
       if (stationLift && state.connected) {
         const width = Math.min(230, w - 24),
           height = stationLiftPanelHeight(stationLift.stops.length);
-        drawStationLiftPanel(
-          ui,
-          {
-            x: w - 16 - width,
-            y: Math.max(topHud.bottom + 6, interaction.y - 10 - height),
-            w: width,
-            h: height,
-          },
-          stationLift,
-          (deck) => currentActions.chooseLiftDeck?.(stationLift.liftId, deck),
+        drawStationLiftPanel(ui, beside(width, height), stationLift, (deck) =>
+          currentActions.chooseLiftDeck?.(stationLift.liftId, deck),
         );
       } else if (stationHangar && state.connected) {
         const width = Math.min(260, w - 24),
           height = hangarPanelHeight(stationHangar);
-        drawHangarPanel(
-          ui,
-          {
-            x: w - 16 - width,
-            y: Math.max(topHud.bottom + 6, interaction.y - 10 - height),
-            w: width,
-            h: height,
-          },
-          stationHangar,
-          {
-            choose: (shipId) => currentActions.chooseHangar?.(shipId),
-            letIn: (shipId, characterId, allowed) =>
-              currentActions.letIntoHangar?.(shipId, characterId, allowed),
-          },
-        );
+        drawHangarPanel(ui, beside(width, height), stationHangar, {
+          choose: (shipId) => currentActions.chooseHangar?.(shipId),
+          letIn: (shipId, characterId, allowed) =>
+            currentActions.letIntoHangar?.(shipId, characterId, allowed),
+        });
       } else if (stationStaff && state.connected) {
         const width = Math.min(170, w - 24);
         drawStationStaffButton(
           ui,
-          {
-            x: w - 16 - width,
-            y: Math.max(topHud.bottom + 6, interaction.y - 10 - 40),
-            w: width,
-            h: 40,
-          },
+          beside(width, 40),
           stationStaff,
           (control, shut) => currentActions.setStationLock?.(control, shut),
         );
@@ -2744,9 +2744,10 @@ export function createGameUI(
         !(stepRect && stepRect.x + stepRect.w + 8 > questX)
       ) {
         const top = underButtons + (small ? 8 : 14),
-          phase = quests.some((q) => q.lesson && q.tracked)
-            ? currentActions.berthPhase?.()
+          berthing = quests.some((q) => q.lesson && q.tracked)
+            ? currentActions.berth?.()
             : undefined,
+          phase = berthing?.phase,
           // On a small screen not over the ship's own buttons: beside them, or under them and the
           // warheads.
           beside = topHud.vessel.x + topHud.vessel.w + 8,
@@ -2782,6 +2783,13 @@ export function createGameUI(
                   deck: state.interior,
                   call: canCall() && !phase,
                   docked: phase === "docked",
+                  held: !!phase && berthHoldsShip(phase),
+                  control: berthing?.flies
+                    ? "flies"
+                    : // Its key is on the button in the window of the station.
+                      phase === "assigned" && berthing?.control && targetShown()
+                      ? "offered"
+                      : undefined,
                 }),
           );
         if (used > 0) questPanel = { ...rect, h: used };
@@ -2954,6 +2962,7 @@ export function createGameUI(
         faceBox({ x: x / ui.scale, y: y / ui.scale, h: h / ui.scale }),
       );
       const placedBubbles: Rect[] = [];
+      words = placedBubbles;
       for (const bubble of speechNow()) {
         const box = drawSpeechBubble(ui, bubble, {
           bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
@@ -2969,10 +2978,16 @@ export function createGameUI(
         });
         if (box) placedBubbles.push(box);
       }
+      const star = tracked?.guide;
       for (const mark of marksNow())
         drawWorkMark(ui, mark, {
           bounds: { x: 0, y: topHud.bottom, w, h: h - topHud.bottom },
-          avoid: [...(tipAt ? [tipAt] : []), ...placedBubbles],
+          avoid: [
+            ...(tipAt ? [tipAt] : []),
+            ...placedBubbles,
+            // The star of the followed quest already stands over them.
+            ...(star ? [markerBounds({ ...star.marker, ...star })] : []),
+          ],
         });
     }
     if (medkit)
@@ -3152,8 +3167,20 @@ export function createGameUI(
           open: hasShipSystems()
             ? () => actions.openService?.("ship-systems")
             : undefined,
+          // Upright the list would lie on the own ship.
+          fold:
+            thumbs && !low && w < 600
+              ? {
+                  open: troubleOpen,
+                  set(open) {
+                    troubleOpen = open;
+                    change();
+                  },
+                }
+              : undefined,
         },
       );
+      if (!state.shipTrouble?.items.length) troubleOpen = false;
       if (trouble) leftTop = trouble.y + trouble.h + 8;
       troublePanel = trouble;
     }
@@ -3641,6 +3668,7 @@ export function createGameUI(
       ? [
           topHud.vessel,
           ...topHud.buttons,
+          ...[contextPlate, gainRect, stepRect].flatMap((r) => r ?? []),
           ...(readings ? [readings, bar] : []),
           ...(docked ? [docked] : []),
           ...(showCombat ? [weapon] : []),
@@ -3719,6 +3747,7 @@ export function createGameUI(
           abilities(),
           atHelm() ? actions.useAbility : undefined,
         );
+        if (row) instruments.push(row);
         // Also for a pilot without such keys, who joined somebody else.
         if (state.skillNote)
           drawSkillNote(

@@ -5,7 +5,7 @@
 import type { Identity } from "spacetimedb";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
-import { GUN_LOCKER_DESIGN, gunLockerLooks } from "@sidereal/sim/gun-locker";
+import { SHOWING_STORAGE, storageLooks } from "@sidereal/sim/gun-locker";
 import { FITTED_STORAGE, placesInFitting } from "@sidereal/sim/fitted-storage";
 import { parseContainerSlotPolicy } from "@sidereal/sim/inventory-slot-policy";
 import { storagePlaceDesign } from "@sidereal/sim/prefab-cargo-sockets";
@@ -76,7 +76,7 @@ export function fitLocker(ctx: Context, containerId: string) {
   });
 }
 
-/** The guns behind glass in the rooms the caller sees aboard. Only the kind of
+/** The guns behind glass and what stands on open shelves, in the rooms the caller sees aboard. Only the kind of
  * thing: no item, no owner, and nothing of the drawer. */
 export function visibleGunLockers(ctx: ReadContext) {
   const visit = visitedDeck(ctx);
@@ -88,7 +88,7 @@ export function visibleGunLockers(ctx: ReadContext) {
   ].flatMap(({ containerId, deckId, placedObjectId }) => {
     if (
       deckId !== visit.deck.id ||
-      storagePlaceDesign(placedObjectId) !== GUN_LOCKER_DESIGN
+      !SHOWING_STORAGE.has(storagePlaceDesign(placedObjectId) ?? "")
     )
       return [];
     const scope = db.inventoryContainerScope.containerId.find(containerId),
@@ -103,7 +103,8 @@ export function visibleGunLockers(ctx: ReadContext) {
     )
       return [];
     const row = db.inventoryContainerSlotPolicy.containerId.find(containerId);
-    return gunLockerLooks(
+    return storageLooks(
+      storagePlaceDesign(placedObjectId)!,
       row ? parseContainerSlotPolicy(row.policyJson, box) : undefined,
       db.inventoryItem.by_container.filter(containerId),
     ).map((look) => ({

@@ -200,8 +200,9 @@ export const OWN_STATION_PLAN: ShipPrefabDocumentV1 = prefab({
     // Two trees and flower beds under the glass, with a bench between them.
     fixture("tree-a", "cabin.tree", [13.3, 6.3], "starboard"),
     fixture("tree-b", "cabin.tree", [15.25, 4.4], "starboard"),
-    // The commons: a sitting group before the wall where a screen will hang (`cabin.screen.wall`, at
-    // [11.05, -2.8]), a table for six at the galley, and a way of two tiles past both.
+    // The commons: a sitting group before a wall screen, a table for six at the galley, and a way of
+    // two tiles past both.
+    fixture("screen", "cabin.screen.wall", [11.05, -2.8], "port"),
     fixture("tree-c", "cabin.tree", [9.25, -2.75], "port"),
     fixture("sofa-a", "cabin.sofa.2", [11.05, -0.65], "starboard"),
     fixture("low-a", "cabin.low-table.1", [11.55, -1.9], "fore"),

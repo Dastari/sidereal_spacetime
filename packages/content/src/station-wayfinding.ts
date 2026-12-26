@@ -73,6 +73,8 @@ export interface WayStep {
 export interface StationWays {
   plan: StationPlan;
   rooms: Map<string, StationRoom>;
+  /** Those rooms and the own hangars, where the walk of a crew begins and ends. */
+  walked: Map<string, StationRoom>;
   nodes: Map<string, WayNode>;
   nodesOf: Map<string, WayNode[]>;
   /** Next step on the shortest walk, or undefined if there is none or you are there. */
@@ -316,6 +318,7 @@ export function stationWays(
   return {
     plan,
     rooms,
+    walked,
     nodes,
     nodesOf,
     next,
@@ -949,8 +952,9 @@ export function stationGuide(
   to: string,
 ): StationGuide | undefined {
   const from = ways.start(place),
-    path = ways.walk(place, to);
-  if (!path) return;
+    path = ways.walk(place, to),
+    goal = ways.walked.get(to);
+  if (!path || !goal) return;
   const legs: StationGuideLeg[] = [];
   // Somebody in a lift leaves it by its door.
   const lift = ways.plan.links.find(
@@ -964,7 +968,7 @@ export function stationGuide(
     axis: "x" | "y" | undefined,
     arrived: WayNode | undefined,
     // Out of a lift or off a stair: first clear of its frame.
-    out = beforeLink(lift, from.deck, ways.rooms.get(room)?.rect)?.at;
+    out = beforeLink(lift, from.deck, ways.walked.get(room)?.rect)?.at;
   for (const [i, node] of path.entries()) {
     const onward = path[i + 1];
     // The far end of a lift, stair or joint is where the next stretch begins, not one of its own.
@@ -977,7 +981,7 @@ export function stationGuide(
         node.lock?.room === room && !insideLock(at, node)
           ? node.lock.at
           : undefined;
-      const rect = ways.rooms.get(room)?.rect,
+      const rect = ways.walked.get(room)?.rect,
         into = beforeLink(
           ways.plan.links.find(({ id }) => id === node.link?.id),
           node.deck,
@@ -1037,12 +1041,11 @@ export function stationGuide(
       beforeLink(
         ways.plan.links.find(({ id }) => id === node.link!.id),
         node.deck,
-        ways.rooms.get(room)?.rect,
+        ways.walked.get(room)?.rect,
       )?.at;
   }
   // A few steps into the room, so the line ends inside the door.
-  const last = path.at(-1),
-    goal = ways.rooms.get(to)!;
+  const last = path.at(-1);
   if (last?.kind === "door" && !last.serves) {
     const c = middle(goal.rect);
     legs.push({

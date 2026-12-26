@@ -562,7 +562,12 @@ it("offers the ships of the yard with their price, and loads freight into the sh
     ],
     ownStationVisit: [{ returnShipId: "wren" }],
   });
-  expect(windows.read().ship).toBe("Morning Star");
+  expect(windows.read()).toMatchObject({
+    ship: "Morning Star",
+    otherShips: true,
+  });
+  windows.actions.nextShip();
+  expect(windows.read().ship).toBe("your ship");
 });
 it("shows test credits only when the server offers them, and no goods once out of reach", () => {
   world("weapons");

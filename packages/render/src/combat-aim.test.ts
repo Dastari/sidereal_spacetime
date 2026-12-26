@@ -96,7 +96,7 @@ describe("physical combat target intent", () => {
       const target = new Vector3(2, 0, -3);
       const pointer = f.screen(target);
       aim.pointer(pointer.x, pointer.y);
-      const resolved = aim.aim(0, 0, 1)!;
+      const resolved = aim.aim(0, 0)!;
       expect(Vector3.Distance(resolved.target, target)).toBeLessThan(1e-4);
       expect(resolved.distance).toBeGreaterThan(1);
       expect(resolved.surface).toBe(false);
@@ -118,7 +118,7 @@ describe("physical combat target intent", () => {
     const pointer = f.screen(target);
     const aim = createCombatAim(f.scene, f.canvas, f.ship, []);
     aim.pointer(pointer.x, pointer.y);
-    const resolved = aim.aim(0, 0, 60, { deckHeight: 2.8 })!;
+    const resolved = aim.aim(0, 0, { deckHeight: 2.8 })!;
     expect(Vector3.Distance(resolved.target, target)).toBeLessThan(1e-4);
     expect(resolved.pitch).toBeCloseTo(Math.atan2(-1.3, Math.hypot(2, 4)), 5);
   });
@@ -133,7 +133,7 @@ describe("physical combat target intent", () => {
     const aim = createCombatAim(f.scene, f.canvas, f.ship, [box]);
     const pointer = f.screen(target);
     aim.pointer(pointer.x, pointer.y);
-    const resolved = aim.aim(0, 0, 60, { origin })!;
+    const resolved = aim.aim(0, 0, { origin })!;
     expect(resolved.surface).toBe(true);
     expect(Vector3.Distance(resolved.target, target)).toBeLessThan(1e-4);
     expect(resolved.angle).toBeCloseTo(Math.atan2(0.8, 3), 5);
@@ -209,7 +209,7 @@ describe("physical combat target intent", () => {
     const pointer = f.screen(target);
     const origin = new Vector3(0.3, 1.3, 0);
     aim.pointer(pointer.x, pointer.y);
-    const intent = aim.aim(0, 0, 60, { origin })!;
+    const intent = aim.aim(0, 0, { origin })!;
     const direction = new Vector3(
       Math.sin(intent.angle) * Math.cos(intent.pitch),
       Math.sin(intent.pitch),

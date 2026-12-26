@@ -19,8 +19,7 @@ import { collectPile, holdHasRoom, NO_HOLD, shipHolds } from "./salvage";
 import { outsideHull } from "./scrap";
 import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
-import { loadRig, pilot } from "./ship-mount-activation";
-import { mountDisabled } from "./ship-shields";
+import { mountWithoutPower, pilot } from "./ship-mount-activation";
 import { isShipLockedInTransit } from "./transit-gate";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -63,10 +62,7 @@ function idle(ctx: Context, shipId: string, mountId: string) {
     "destroyed"
   )
     return "The tractor projector is destroyed";
-  return mountDisabled(ctx, shipId, mountId) ||
-    !loadRig(ctx, shipId)?.ready(mountId)
-    ? "The tractor projector has no power"
-    : undefined;
+  return mountWithoutPower(ctx, shipId, mountId, "tractor projector");
 }
 
 const taken = (ctx: Context, salvageId: string) =>

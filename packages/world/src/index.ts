@@ -33,6 +33,12 @@ import {
   ownShipAutopilotProjection,
   shipAutopilot,
 } from "./ship-autopilot-tables";
+import {
+  ownRockAhead as ownRockAheadView,
+  ownRockAheadProjection,
+  rockLookout,
+  shipRockAhead,
+} from "./rock-ahead";
 import * as freighters from "./freighters";
 import { freighter, freighterSwitch, freighterTrip } from "./freighter-tables";
 import * as pirates from "./pirate-ships";
@@ -247,10 +253,6 @@ import {
   ownAuthoredFlightFittings as readAuthoredFlightFittings,
   ownAuthoredFlightPowerFittings as readAuthoredFlightPowerFittings,
 } from "./construction-flight-views";
-import {
-  beginConstructionFlightReview,
-  returnConstructionFlightReview,
-} from "./construction-flight-review";
 import { keptFlightDefinition } from "./construction-flight-resolver";
 import {
   compileDirtyFlights,
@@ -338,6 +340,7 @@ import {
   STEP_MICROS,
   stepWindow,
   wakingSteps,
+  noteStepBefore,
 } from "./world-clock";
 import { DRIFT, type Watch } from "./world-drift";
 import { worldDrift } from "./world-drift-tables";
@@ -352,12 +355,7 @@ import {
   stepSharedWorld,
 } from "./shared-world-physics";
 import { SHARED_SYSTEM_MAX_TOTAL_SHIPS } from "@sidereal/content/shared-system";
-import * as stairs from "./construction-stairs-authority";
-import {
-  createConstructionStairWorldHooks,
-  admittedStairWalks,
-  admittedStairEgressGeometry,
-} from "./construction-stairs-world-hooks";
+import * as retired from "./construction-retired-views";
 import {
   constructionStairLink,
   constructionStairWalk,
@@ -370,8 +368,6 @@ import {
   inputControlCursor,
 } from "./input-control-tables";
 import * as nativePressure from "./construction-native-pressure";
-import * as traversal from "./construction-traversal";
-import { nativeTraversalRegistry } from "./construction-traversal-registry";
 import {
   constructionTraversalLink,
   constructionTraversal,
@@ -1102,6 +1098,7 @@ const db = schema(
     shipMotion,
     shipTransit,
     shipAutopilot,
+    shipRockAhead,
     pirateBase,
     pirateShip,
     freighterSwitch,
@@ -1681,7 +1678,6 @@ export const disconnect = db.clientDisconnected((ctx) => {
   componentCatalog.syncComponentSnapshots(ctx.db);
   inputControl.disconnectInputControl(ctx);
   if (lastDisconnected(ctx)) {
-    traversal.interruptConstructionTraversalOwner(ctx, ctx.sender);
     tractorBeam.releaseTractorBeamForOwner(ctx, ctx.sender);
     auth.clearOwner(ctx, ctx.sender, "disconnect");
     reactions.leaveOwner(ctx, ctx.sender);
@@ -1860,6 +1856,12 @@ export const ownShipAutopilot = db.view(
   t.array(ownShipAutopilotProjection),
   auth.gameView(ownAutopilotView),
 );
+/** For the pilot: the first rock that the ship cannot stop before, as far as it can know of it. */
+export const ownRockAhead = db.view(
+  { name: "own_rock_ahead", public: true },
+  t.array(ownRockAheadProjection),
+  auth.gameView(ownRockAheadView),
+);
 export const ownPirateNotices = db.view(
   { name: "own_pirate_notices", public: true },
   t.array(ownPirateNoticeProjection),
@@ -1978,7 +1980,6 @@ export const setIntent = db.reducer(
       throw new SenderError("Invalid input");
     const actor = activeCharacterFor(ctx.db, ctx.sender);
     if (!actor?.connected) throw new SenderError("Enter the lab first");
-    if (ctx.db.constructionTraversal.characterId.find(actor.id)) return;
     const command = ctx.db.input.characterId.find(actor.id);
     if (!command || !inputControl.canRecordInput(ctx, actor.id, args.sequence))
       return;
@@ -1987,7 +1988,6 @@ export const setIntent = db.reducer(
     const paid = walkUpToNow(ctx, actor, command, args);
     crewStanceRules.tidyStance(ctx, actor);
     const seat = ctx.db.station.shipId.find(actor.shipId);
-    const onStair = !!ctx.db.constructionStairWalk.characterId.find(actor.id);
     // EVA: dx/dy are the jetpack direction and turn is the free-mode yaw torque (eva.ts).
     const evaBody = ctx.db.evaBody.characterId.find(actor.id);
     const jetpack = !!evaBody;
@@ -2001,7 +2001,6 @@ export const setIntent = db.reducer(
       !args.dx &&
       !args.dy;
     const controlled =
-      !onStair &&
       !evaBody &&
       seat?.operational &&
       seat.occupantId === actor.id &&
@@ -2010,7 +2009,6 @@ export const setIntent = db.reducer(
         canRecordConstructionPilot(ctx, actor.id));
     if ((args.throttle !== 0 || args.turn !== 0) && !controlled && !jetpack) {
       const reason =
-        !onStair &&
         !evaBody &&
         seat?.operational &&
         seat.occupantId === actor.id &&
@@ -2032,7 +2030,6 @@ export const setIntent = db.reducer(
       // across the EVA / walking boundary or accept mixed locomotion input.
       sprint:
         args.sprint &&
-        !onStair &&
         !evaBody &&
         (controlled
           ? args.throttle > 0 && args.dx === 0 && args.dy === 0
@@ -2077,7 +2074,6 @@ export const vault = db.reducer(
               ctx,
               body,
               still,
-              createConstructionStairWorldHooks(ctx),
               0,
               ctx.timestamp,
               over,
@@ -2102,8 +2098,6 @@ export const useStation = db.reducer((ctx) => {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) throw new SenderError("Character unavailable");
   combatDamage.requireAlive(ctx);
-  traversal.requireStandingConstructionActor(ctx, actor.id);
-  stairs.requireNoConstructionStair(ctx, actor.id);
   if (ctx.db.constructionFlightBinding.shipId.find(actor.shipId))
     throw new SenderError("Use the native construction pilot command");
   const seat = ctx.db.station.shipId.find(actor.shipId);
@@ -2383,7 +2377,6 @@ function walkSteps(
         ctx,
         actor,
         command,
-        createConstructionStairWorldHooks(ctx),
         Number(step) / 1e6,
         poweredAt,
         undefined,
@@ -2512,6 +2505,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
   try {
     // Until ship power runs, the clock row still holds the step before this one.
     const previous = stepWindow(ctx.db);
+    noteStepBefore(previous?.last);
     componentCatalog.syncComponentSnapshots(ctx.db);
     migrateSolarSystem(ctx.db, ctx.timestamp.microsSinceUnixEpoch);
     fillPlaces(ctx.db);
@@ -2528,8 +2522,6 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       ctx,
       compilePublishedNativeExternalAirlock,
     );
-    traversal.stepConstructionTraversals(ctx, nativeTraversalRegistry);
-    stairs.stepConstructionStairs(ctx, createConstructionStairWorldHooks(ctx));
     combat.stepCombat(ctx);
     compartmentPressure.stepShipAtmospheres(ctx);
     stepStruck(ctx);
@@ -2687,6 +2679,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         }
       }
     }
+    const lookout = rockLookout(ctx, lifecycle.authorityTick(ctx));
     const stepSystem = (id: string) => {
       stepFieldRespawns(
         ctx.db,
@@ -2774,6 +2767,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
           },
         },
         autopilot,
+        flownByHand: lookout?.look,
         afterburner: {
           read: (shipId) => shipFigures.burnerOf(ctx.db, shipId),
           write: (row) => saveAfterburner(ctx.db, row),
@@ -2921,6 +2915,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       physics.changedMotions += changedMotions;
       physics.impacts += impacts;
     }
+    lookout?.done();
     shipFigures.noteTransientStepTick(
       ctx.timestamp.microsSinceUnixEpoch / STEP_MICROS,
     );
@@ -3033,8 +3028,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       ) {
         exploration.stepExploration(ctx, actor);
         // Once a second is enough to notice a stop at a station.
-        if (lifecycle.authorityTick(ctx) % 20n === 0n)
-          progression.payStationVisit(ctx, actor);
+        if (secondChanged) progression.payStationVisit(ctx, actor);
       }
       const now = ctx.timestamp.microsSinceUnixEpoch;
       const held = admitted && holdsWalk(ctx, actor, command) ? command : null;
@@ -3082,7 +3076,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     }
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
-    if (!asleep && lifecycle.authorityTick(ctx) % 20n === 0n) {
+    if (!asleep && secondChanged) {
       stationJobs.stepStationJobs(ctx);
       quests.stepQuestVisits(ctx);
       quests.stepQuestTimes(ctx);
@@ -3114,6 +3108,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     if (secondChanged && hasOwnStations) ownedStations.findOwnStations(ctx);
     if (movedLately) refreshSignals(ctx, movedLately);
   } finally {
+    noteStepBefore(undefined);
     restoreCaller();
   }
 }
@@ -4710,32 +4705,6 @@ export const ownConstructionLocation = db.view(
   t.array(constructionInstances.locationProjection),
   auth.gameView(constructionInstances.ownLocation),
 );
-export const enterConstructionReview = db.reducer(
-  {
-    instanceId: t.string(),
-    expectedShipId: t.string(),
-    operationId: t.string(),
-  },
-  auth.gameAction(constructionInstances.enterReview, true),
-);
-export const switchConstructionReview = db.reducer(
-  {
-    instanceId: t.string(),
-    expectedInstanceRevision: t.u64(),
-    expectedVisitId: t.string(),
-    expectedRevision: t.u64(),
-    operationId: t.string(),
-  },
-  auth.gameAction(constructionInstances.switchReview, true),
-);
-export const leaveConstructionReview = db.reducer(
-  {
-    expectedVisitId: t.string(),
-    expectedRevision: t.u64(),
-    operationId: t.string(),
-  },
-  auth.gameAction(constructionInstances.leaveReview, true),
-);
 
 export const ownConstructionDoors = db.view(
   { name: "own_construction_doors", public: true },
@@ -4761,59 +4730,23 @@ export const ownConstructionNativePressure = db.view(
 
 export const ownConstructionTraversals = db.view(
   { name: "own_construction_traversals", public: true },
-  t.array(traversal.traversalProjection),
-  auth.gameView(traversal.ownConstructionTraversals),
+  t.array(retired.traversalProjection),
+  retired.nobody,
 );
 export const ownConstructionTraversalLinks = db.view(
   { name: "own_construction_traversal_links", public: true },
-  t.array(traversal.traversalLinkProjection),
-  auth.gameView(traversal.ownConstructionTraversalLinks),
+  t.array(retired.traversalLinkProjection),
+  retired.nobody,
 );
-export const beginConstructionTraversal = db.reducer(
-  {
-    linkId: t.string(),
-    expectedVisitId: t.string(),
-    expectedLocationRevision: t.u64(),
-    expectedInstanceRevision: t.u64(),
-    expectedLinkRevision: t.u64(),
-    operationId: t.string(),
-  },
-  auth.gameAction((ctx, args) => {
-    const actor = activeCharacterFor(ctx.db, ctx.sender);
-    if (!actor) throw new SenderError("Connected character required");
-    combatDamage.requireAlive(ctx);
-    stairs.requireNoConstructionStair(ctx, actor.id);
-    traversal.beginConstructionTraversal(
-      ctx,
-      actor.id,
-      args,
-      nativeTraversalRegistry,
-    );
-  }),
-);
-export const cancelConstructionTraversal = db.reducer(
-  {
-    traversalId: t.string(),
-    expectedVisitId: t.string(),
-    expectedRevision: t.u64(),
-    operationId: t.string(),
-  },
-  auth.gameAction((ctx, args) => {
-    const actor = activeCharacterFor(ctx.db, ctx.sender);
-    if (!actor) throw new SenderError("Connected character required");
-    traversal.cancelConstructionTraversal(ctx, actor.id, args);
-  }),
-);
-
 export const ownConstructionStairWalks = db.view(
   { name: "own_construction_stair_walks", public: true },
-  t.array(stairs.stairWalkProjection),
-  admittedStairWalks,
+  t.array(retired.stairWalkProjection),
+  retired.nobody,
 );
 export const ownConstructionStairEgressGeometry = db.view(
   { name: "own_construction_stair_egress_geometry", public: true },
-  t.array(stairs.stairEgressProjection),
-  admittedStairEgressGeometry,
+  t.array(retired.stairEgressProjection),
+  retired.nobody,
 );
 
 // Shared-space admission is explicit and additive. No login relocates a ship.
@@ -5010,25 +4943,6 @@ export const ownConstructionSeat = db.view(
   auth.gameView(constructionInteractions.ownConstructionSeat),
 );
 
-// Explicit owner review membership switch; ordinary login never invokes these.
-export const beginAuthoredFlightReview = db.reducer(
-  {
-    expectedVisitId: t.string(),
-    expectedVisitRevision: t.u64(),
-    expectedAdmissionRevision: t.u64(),
-    operationId: t.string(),
-  },
-  auth.gameAction(beginConstructionFlightReview, true),
-);
-export const returnAuthoredFlightReview = db.reducer(
-  {
-    expectedVisitId: t.string(),
-    expectedVisitRevision: t.u64(),
-    expectedAdmissionRevision: t.u64(),
-    operationId: t.string(),
-  },
-  auth.gameAction(returnConstructionFlightReview, true),
-);
 export const enterAuthoredPilot = db.reducer(
   {
     stationId: t.string(),
@@ -5711,6 +5625,10 @@ export const operatorPlaceStation = db.reducer(
     stage: t.string(),
   },
   stationPlan.placeStation,
+);
+export const operatorBringBelow = db.reducer(
+  { operationId: t.string(), shipId: t.string() },
+  stationDocking.bringBelow,
 );
 export const operatorSetStationTester = db.reducer(
   { operationId: t.string(), characterId: t.string(), allowed: t.bool() },

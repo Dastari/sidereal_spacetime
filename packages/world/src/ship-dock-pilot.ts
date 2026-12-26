@@ -15,6 +15,7 @@ import {
   crossesRect,
   dockCommand,
   dockRun,
+  gateAhead,
   undockCommand,
   type DockRun,
 } from "@sidereal/sim/dock-pilot";
@@ -60,6 +61,13 @@ export function berthAhead(ctx: Context, shipId: string) {
     [goalX, goalY] = stationToWorld(poseOf(way.host), [x, y]);
   return { ...way, claim, x: goalX, y: goalY };
 }
+/** The gate in the world that a ship at this place has to fly through on its way in, if any. */
+export function gateOnTheWay({ host, plan, run }: Way, ship: ShipMotionRow) {
+  const at = worldToStation(poseOf(host), [ship.x, ship.y]);
+  return gateAhead(plan, run, at)
+    ? stationToWorld(poseOf(host), run.gate!.at)
+    : undefined;
+}
 type Way = NonNullable<ReturnType<typeof wayAt>>;
 /** A way at something that stands still, which need not be a station with docking control. */
 interface Run {
@@ -75,9 +83,11 @@ function wayAt(
   const host = ctx.db.stationPlanHost.stationId.find(at.stationId),
     plan = host && stationStructureFor(ctx.db, host)?.plan,
     binding = shipPrefabBinding(ctx.db, shipId),
-    fit = plan && binding && fitOf(plan, at, shipDockingProfile(binding)),
-    run = fit && dockRun(plan, fit, binding.eva.radiusM);
-  if (host && run) return { host, run, control: hasDockingControl(plan) };
+    profile = binding && shipDockingProfile(binding),
+    fit = plan && profile && fitOf(plan, at, profile),
+    run = fit && dockRun(plan, fit, binding!.eva.radiusM, profile);
+  if (host && run)
+    return { host, plan: plan!, run, control: hasDockingControl(plan!) };
 }
 /** The berth that holds this ship, and the point in front of it where it is let go. */
 export function berthBehind(ctx: Context, shipId: string) {
@@ -158,8 +168,15 @@ export function dockSteering(
   if (!ahead || ahead.claim.berthKey !== order.dock) return;
   const { host, run } = ahead,
     { motion, at, obstacles } = sightOf(ctx, ahead, ship, definition, solid);
-  let command = dockCommand(run, motion, definition.envelope),
+  // The order keeps the gate until the ship is through.
+  let gate = order.legX !== undefined,
+    command = dockCommand(run, motion, definition.envelope, undefined, gate),
     waits = false;
+  if (command.stage === "gate" && blocked(at, command.to, obstacles)) {
+    // Somebody stands in the gate: beside it, then.
+    gate = false;
+    command = dockCommand(run, motion, definition.envelope);
+  }
   if (command.stage === "in" || command.stage === "out")
     waits =
       blocked(at, command.to, obstacles) ||
@@ -167,10 +184,13 @@ export function dockSteering(
         obstructed(ctx, host, run.fit, ship.shipId, run.radiusM));
   else if (blocked(at, command.to, obstacles)) {
     const leg = aroundIt(run, at, command.to, obstacles);
-    if (leg) command = dockCommand(run, motion, definition.envelope, leg);
+    if (leg) command = dockCommand(run, motion, definition.envelope, leg, gate);
     else waits = true;
   }
-  return asked(ahead, ship, motion, definition, command, waits);
+  return {
+    ...asked(ahead, ship, motion, definition, command, waits),
+    gate: gate && !command.passed,
+  };
 }
 /** The same to any place with a way of its own, without the berths of a big station. */
 export function flyRun(
@@ -209,10 +229,11 @@ export function undockSteering(
   if (!way) return;
   const { motion, at, obstacles } = sightOf(ctx, way, ship, definition, solid),
     command = undockCommand(way.run, motion, definition.envelope),
-    waits = !command.clear && blocked(at, command.to, obstacles);
+    shut = !command.clear && blocked(at, command.to, obstacles);
   return {
-    ...asked(way, ship, motion, definition, command, waits),
-    clear: command.clear,
+    ...asked(way, ship, motion, definition, command, shut),
+    // Out of everybody's room, and somebody stands before the gate: the pilot goes on from here.
+    clear: command.clear || (shut && command.stage !== "out"),
   };
 }
 /** The ship and what is near its way, in the station frame. */

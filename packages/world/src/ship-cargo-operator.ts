@@ -12,6 +12,7 @@
  * transaction (a pin's `issueStock`, e.g. the EVA suit in a new Wren r8's suit locker).
  */
 import { CARGO_CONTAINER_SPECS } from "@sidereal/content/cargo-containers";
+import { KITCHEN_CUPBOARD_DESIGN } from "@sidereal/content/wayfarer-authored-gameplay";
 import { furnishingState } from "./ship-furnishings-tables";
 import {
   SenderError,
@@ -695,9 +696,15 @@ export function issueEmptySocketStorage(
   return commitSocketStock(ctx, instance, deck, socket, plan, name, defs);
 }
 
+/** Furniture that became a storage after ships with it were issued: each of them gets it, also one that
+ * its owner has changed. */
+const LATER_STORAGE: ReadonlySet<string> = new Set([
+  "cabin.finds",
+  KITCHEN_CUPBOARD_DESIGN,
+]);
 /** The storage that a ship of today comes with and this one has not: the place for a canister at each
- * tank, and the lockers and benches of a plan that it was raised to, or of anything new (`every`). What
- * nobody can stand beside gets none. */
+ * tank, the furniture that holds things since then, and the lockers and benches of a plan that it was
+ * raised to, or of anything new (`every`). What nobody can stand beside gets none. */
 export function issueMissingStorage(
   ctx: Context,
   shipId: string,
@@ -725,7 +732,7 @@ export function issueMissingStorage(
     furnishingState(db, shipId).overrides,
   ))
     if (
-      (all || socket.mountId) &&
+      (all || socket.mountId || LATER_STORAGE.has(socket.designId)) &&
       !db.instanceInventoryBinding.placedObjectId.find(
         `${shipId}:${deck.id}:${socket.key}`,
       ) &&

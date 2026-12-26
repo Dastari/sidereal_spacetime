@@ -558,12 +558,12 @@ def mess():
     r.person("sit.a", 6.55, 9.0, 0)
     r.person("sit.c", 3.5, 4.8, 0)
     r.person("crew.a", 7.6, 17.4, 180)
-    for x in (4.2, 7.25, 10.3):
-        t = r.put("table.long", x, 12.4)
+    for x in (4.2, 7.25, 10.3):  # clear of the way from the door to the hangar lobby
+        t = r.put("table.long", x, 14.6)
         r.on(t, "top.2", "good.bowl")
         for s in (-1, 1):
             for k in (-0.5, 0.5):
-                r.put("chair.cafe", x + 2 * k, 12.4 + s * 0.8, 0 if s > 0 else 180)
+                r.put("chair.cafe", x + 2 * k, 14.6 + s * 0.8, 0 if s > 0 else 180)
     _nook(r, 14.6, 5.2)
     _nook(r, 14.6, 10.4)
     r.tree(14.8, 19.6)
@@ -656,7 +656,8 @@ def council():
         r.on(t, "top.6", "top.lamp")
     r.wall("w", 5.0, ["chart.orbit"])
     r.wall("e", 5.0, ["chart.orbit"])
-    r.wall("n", 1.0, ["slats.2", "shelf.office", "slats.2", "shelf.office"])
+    # The screen that both tables look at, where the camera of the game sees it.
+    r.wall("n", 1.0, ["slats.2", "chart.orbit", "shelf.office"])
     r.wall("n", 14.6, ["shelf.office", "slats.2", "shelf.office", "slats.2"])
     r.wall("s", 1.0, ["slats.2", "bench.2", "bench.2", "slats.2"])
     r.wall("s", 14.6, ["slats.2", "bench.2", "bench.2", "slats.2"])
@@ -950,6 +951,8 @@ def hq():
     r.on(run[1], "top.1", "top.monitor", 180)
     r.on(run[2], "top.1", "top.trays")
     r.put("chair.desk", 13.6, 15.7)
+    # The first screen that somebody sees who comes in: a live camera hangs in it.
+    r.wall("n", 14.9, ["screen.wall.2"])
     r.wall("n", 18.0, ["mug.wall.1"])
     r.put("camera.stand", 18.55, 15.3, 180)
     r.wall("e", 14.6, ["rack.duty.2"])

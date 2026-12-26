@@ -656,10 +656,10 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
         news: "You have guns on that ship, {player}. Good. The haulers have a jar on my counter, and it is for somebody with guns.",
         ask: "What is the jar for?",
         offer:
-          "Somebody at the ice rocks takes toll from everybody with a full hold. The haulers have thrown five hundred together for the one who makes that ship give up. What lies in the wreck is yours, too, and that is worth more than the jar: guns, armour, and parts that still run.",
+          "Somebody at the ice rocks takes toll from everybody with a full hold. The haulers have thrown five hundred together for the one who makes that ship give up. What lies in the wreck is yours, too, and that is worth more than the jar: rounds, scrap, and parts that still run.",
         why: [
           "How do I beat it?",
-          "It warns you first, and then it goes for your guns and your engines. Shoot at the same places. When it cannot fly any more, it gives up. When it only runs, let it run, or be faster. And if it goes badly, throw the cargo out. It is the cargo it wants.",
+          "It warns you first, and then it goes for your guns and your engines. Shoot at the same places. When it cannot fly any more, it gives up. When it only runs, let it run, or be faster. And if it goes badly, fly away. It does not follow far.",
         ],
         accept: "I will have a word with it.",
         started:
@@ -748,20 +748,20 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     name: "The workshop counter on Tumbe",
     people: ["tumbe.freight"],
     hello:
-      "If it is heavy and it is yours, it waits here, {player}. If your ship is broken, the bay is behind me. Mind the edge.",
+      "If it is heavy and it is yours, it waits here, {player}. If your ship is broken, set it down on the pad and take the lift to it. Mind the edge.",
     again: "{player}. Something to pick up, or something to mend?",
     work: "Holes, mostly. The good ore is out there, and so is everybody who would rather take it than dig it.",
-    tip: "Stand in the {place:tumbe.bay} when a ship comes in. The whole floor opens for it. No two plates in there are from the same yard, and it has not dropped anybody yet.",
+    tip: "Stand at the glass in the {place:tumbe.hangar-lobby} when a ship comes in. The whole pad goes down with it. No two plates of it are from the same yard, and it has not dropped anybody yet.",
     goods: "What is waiting here?",
-    alarm: "Out of the bay, {player}, before the floor moves!",
+    alarm: "Away from the glass, {player}, and find a door that shuts!",
     wanted:
       "I mend ships. What their pilots did before is between them and somebody else.",
     quests: [
       {
         quest: "floor-of-ships",
-        ask: "Is there work in the bay?",
+        ask: "Is there work in the hangars?",
         offer:
-          "In the bay, no. Outside, yes. That floor is made of ships that did not come back, and I am three plates short. Take three things out of wrecks, and tell me where the good metal lies. What you take is yours. I only want to know the way.",
+          "In the hangars, no. Outside, yes. That pad is made of ships that did not come back, and I am three plates short. Take three things out of wrecks, and tell me where the good metal lies. What you take is yours. I only want to know the way.",
         accept: "I will have a look.",
         started:
           "Wrecks lie where somebody was in a hurry. Do not be the next one.",

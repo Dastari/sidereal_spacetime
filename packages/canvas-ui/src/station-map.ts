@@ -4,7 +4,7 @@ import {
   MEDICAL_MARK_SHARE,
   MEDICAL_MINT,
 } from "@sidereal/content/station-medical-mark";
-import type { StationPlan } from "@sidereal/content/station-plan";
+import { berthName, type StationPlan } from "@sidereal/content/station-plan";
 import {
   berthCode,
   codeFrom,
@@ -220,7 +220,7 @@ export function deckScene(plan: StationPlan, wing: string, deck: number) {
       .map((berth): MapMark => ({
         id: `berth-${berth.id}`,
         at: berth.at,
-        label: `Berth ${berth.id}`,
+        label: berthName(berth),
         text: berth.id,
         push: berth.normal,
         size: 18,
