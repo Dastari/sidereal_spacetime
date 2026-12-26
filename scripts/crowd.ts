@@ -42,6 +42,9 @@ if (
 const operator = (name: string, ...args: string[]) =>
   operatorCall(host, database, name, ...args);
 let failed = false;
+function fail() {
+  failed = true;
+}
 async function wait(check: () => boolean, what: string) {
   const end = Date.now() + 180000;
   while (!check()) {
@@ -53,10 +56,7 @@ const first = <T>(rows: Iterable<T>) => [...rows][0]!;
 async function socket() {
   let ready = false;
   const bytes = byteCounters(),
-    resources = createConnectionResources(),
-    fail = () => {
-      failed = true;
-    };
+    resources = createConnectionResources();
   const c = DbConnection.builder()
     .withUri(host)
     .withDatabaseName(database)
