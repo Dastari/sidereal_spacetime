@@ -9,6 +9,8 @@ import {
   type WayPlace,
 } from "@sidereal/content/station-wayfinding";
 import { kitFixture } from "./kit/test-fixture";
+import { createMapView, overlap } from "./kit/data/map-view";
+import { stationMapLayout } from "./station-map-layout";
 import {
   createStationMap,
   deckScene,
@@ -376,5 +378,136 @@ describe("a map of what one knows", () => {
     f.paint();
     expect(f.has("station-map-guide")).toBe(false);
     expect(f.has("station-map-you")).toBe(false);
+  });
+});
+
+describe("windows of every shape", () => {
+  const main = plan.rooms.filter(
+      (q) => q.deck === 2 && q.wing === "main" && q.access === "public",
+    ),
+    sizes = [
+      [1280, 720],
+      [1920, 1080],
+      [3440, 1440],
+      [1700, 480],
+      [844, 390],
+      [768, 1024],
+      [390, 844],
+      [360, 640],
+    ] as const;
+  it("draws rooms with one scale, turned only where the station gets much larger", () => {
+    const turned: string[] = [];
+    for (const [w, h] of sizes) {
+      const f = kitFixture(w, h),
+        map = createStationMap(() => ({ plan, here }), {
+          guide: vi.fn(),
+          close: vi.fn(),
+          reducedMotion: () => true,
+        });
+      f.ui.draw = () => map.draw(f.ui);
+      f.paint();
+      const scales = main.flatMap(({ id, rect: [x0, y0, x1, y1] }) => {
+        const { rect } = f.find(`station-map-room-${id}`),
+          across = Math.abs(rect.w / (x1 - x0) - rect.h / (y1 - y0)) < 1e-6;
+        if (!across && !turned.includes(`${w}x${h}`)) turned.push(`${w}x${h}`);
+        return across
+          ? [rect.w / (x1 - x0), rect.h / (y1 - y0)]
+          : [rect.w / (y1 - y0), rect.h / (x1 - x0)];
+      });
+      expect(
+        Math.max(...scales) - Math.min(...scales),
+        `${w}x${h}`,
+      ).toBeLessThan(1e-6);
+    }
+    expect(turned).toEqual(["390x844"]);
+  });
+  it("gives every part its own place in the window", () => {
+    for (const [w, h] of sizes)
+      for (const station of [
+        { w: 220, h: 144 },
+        { w: 26, h: 90 },
+        { w: 300, h: 40 },
+      ])
+        for (const chosen of [false, true]) {
+          const { map, list, detail, legend } = stationMapLayout(
+              { x: 0, y: 0, w: w - 48, h: h - 80 },
+              station,
+              chosen,
+            ),
+            parts = [map, list, detail, ...(legend ? [legend] : [])],
+            what = `${w}x${h}, ${station.w}x${station.h}`;
+          for (const [i, a] of parts.entries()) {
+            expect(a.w, what).toBeGreaterThan(200);
+            expect(a.x + a.w, what).toBeLessThanOrEqual(w - 48 + 0.01);
+            expect(a.y + a.h, what).toBeLessThanOrEqual(h - 80 + 0.01);
+            for (const b of parts.slice(i + 1))
+              expect(
+                a.x + a.w <= b.x ||
+                  b.x + b.w <= a.x ||
+                  a.y + a.h <= b.y ||
+                  b.y + b.h <= a.y,
+                what,
+              ).toBe(true);
+          }
+        }
+  });
+  it("moves and zooms a turned map with the pointer", () => {
+    const f = kitFixture(400, 400),
+      view = createMapView(f.ui, "tall", {
+        label: "Tall",
+        limits: [0.01, 9],
+        reducedMotion: () => true,
+      }),
+      r = { x: 0, y: 0, w: 200, h: 400 };
+    let frame!: ReturnType<typeof view.draw>;
+    f.ui.draw = () => {
+      frame = view.draw(r, { bounds: [0, 0, 80, 20] }, { turned: true });
+    };
+    f.paint();
+    // East is at the bottom and north on the right.
+    const [x, y] = frame.pixel([40, 10]);
+    expect(frame.pixel([50, 10])[1]).toBeGreaterThan(y);
+    expect(frame.pixel([40, 15])[0]).toBeGreaterThan(x);
+    expect(frame.place(...frame.pixel([33, 7]))).toEqual([
+      expect.closeTo(33),
+      expect.closeTo(7),
+    ]);
+    const plot = f.find("tall-plot"),
+      before = frame.pixel([40, 10]);
+    plot.drag!(12, -30);
+    f.paint();
+    const after = frame.pixel([40, 10]);
+    expect(after[0] - before[0]).toBeCloseTo(12);
+    expect(after[1] - before[1]).toBeCloseTo(-30);
+  });
+  it("keeps the names of rooms clear of stairs, lifts and berths", () => {
+    const f = kitFixture(1700, 1000),
+      view = createMapView(f.ui, "names", {
+        label: "Names",
+        limits: [0.01, 9],
+        reducedMotion: () => true,
+      }),
+      base = deckScene(plan, "main", 2);
+    let frame!: ReturnType<typeof view.draw>;
+    f.ui.draw = () => {
+      frame = view.draw(
+        { x: 0, y: 0, w: 1300, h: 850 },
+        {
+          ...base,
+          areas: base.areas.map((area) => ({ ...area, symbol: () => {} })),
+          marks: base.marks.map((mark) => ({ ...mark, size: 22 })),
+        },
+      );
+    };
+    f.paint();
+    const hidden = [...frame.words].filter(([, box]) =>
+      base.marks
+        .filter(({ push }) => !push)
+        .some((mark) => {
+          const [x, y] = frame.pixel(mark.at);
+          return overlap(box, { x: x - 11, y: y - 11, w: 22, h: 22 }) > 12;
+        }),
+    );
+    expect(hidden.map(([id]) => id)).toEqual([]);
   });
 });

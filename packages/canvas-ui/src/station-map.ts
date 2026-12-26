@@ -29,6 +29,7 @@ import { drawRowContent } from "./kit/data/list-row";
 import {
   clearPlace,
   createMapView,
+  overlap,
   type MapArea,
   type MapCamera,
   type MapLine,
@@ -49,6 +50,7 @@ import {
 import { drawSearchBox } from "./kit/forms/text-fields";
 import type { Rect } from "./layout";
 import type { CanvasServiceView } from "./ship-systems";
+import { MAP_MARGIN, stationMapLayout } from "./station-map-layout";
 import { drawRoomTile } from "./station-map-symbols";
 import { CanvasUI, palette } from "./toolkit";
 import { createWindowManager } from "./window-manager";
@@ -402,6 +404,8 @@ export function createStationMap(
     guideKey = "";
   let opened = false,
     count: { have: number; all: number } | undefined,
+    /** The map is turned a quarter, because the station is so much larger that way. */
+    turned = false,
     note: { text: string; until: number } | undefined;
   /** When each new room begins to show. */
   const reveal = new Map<string, number>();
@@ -574,6 +578,23 @@ export function createStationMap(
       more = Math.max(0, (NEAR_M - Math.max(x1 - x0, y1 - y0)) / 2);
     return [x0 - more, y0 - more, x1 + more, y1 + more];
   }
+  /** Size of the public decks: it settles how the window is laid out and whether the map is turned, so
+   * neither changes while somebody finds more rooms or looks at another deck. */
+  function stationSize(state: StationMapState) {
+    const part = state.here?.wing ?? wingOfKnown(state.plan),
+      own = state.plan.rooms.filter(
+        (q) => q.wing === part && q.kind !== "void" && !q.secret,
+      ),
+      open = own.filter((q) => q.deck > 0 && q.access === "public"),
+      rects = (open.length ? open : own).map(({ rect }) => rect);
+    if (!rects.length) return { w: NEAR_M, h: NEAR_M };
+    const span = (from: 0 | 1, to: 2 | 3) =>
+      Math.max(...rects.map((q) => q[to])) -
+      Math.min(...rects.map((q) => q[from]));
+    return { w: span(0, 2), h: span(1, 3) };
+  }
+  const wingOfKnown = (plan: StationPlan) =>
+    roomOf([...(known?.seen ?? [])][0])?.wing ?? plan.wings[0]!.id;
   /** Names behind the doors at the edge of what one knows. */
   function drawPosts(
     pixel: (p: readonly [number, number]) => readonly [number, number],
@@ -597,31 +618,44 @@ export function createStationMap(
           nameText(here.name) +
           (more ? ` +${more}` : "") +
           (post.toDeck === undefined ? "" : ` · deck ${post.toDeck}`),
-        w = textWidth(ui, text, size) + 38,
-        [dx, dy] = post.push ?? [0, 1],
+        [east, north] = post.push ?? [0, 1],
+        // To the right and up on the screen.
+        [dx, dy] = turned ? [north, -east] : [east, north],
         on = here.id === chosen;
       // Before the door, then a little to one side or further out. A stair or a lift has four sides.
-      const places: Rect[] = [];
-      for (const out of [0, 1, 2])
-        for (const [ax, ay] of post.push
-          ? [[dx, dy]]
-          : [
-              [1, 0],
-              [-1, 0],
-              [0, 1],
-              [0, -1],
-            ])
-          for (const slide of [0, 1, -1, 2, -2]) {
-            const far = 14 + out * (h + 4);
-            places.push({
-              x: px - w / 2 + ax! * (w / 2 + far) + (ay ? (slide * w) / 3 : 0),
-              y:
-                py - h / 2 - ay! * (h / 2 + far) + (ax ? slide * (h * 0.7) : 0),
-              w,
-              h,
-            });
-          }
-      const box = clearPlace(places, taken, within);
+      const beside = (w: number) => {
+        const places: Rect[] = [];
+        for (const out of [0, 1, 2, 3])
+          for (const [ax, ay] of post.push
+            ? [[dx, dy]]
+            : [
+                [1, 0],
+                [-1, 0],
+                [0, 1],
+                [0, -1],
+              ])
+            for (const slide of [0, 1, -1, 2, -2]) {
+              const far = 14 + out * (h + 4);
+              places.push({
+                x:
+                  px - w / 2 + ax! * (w / 2 + far) + (ay ? (slide * w) / 3 : 0),
+                y:
+                  py -
+                  h / 2 -
+                  ay! * (h / 2 + far) +
+                  (ax ? slide * (h * 0.7) : 0),
+                w,
+                h,
+              });
+            }
+        const box = clearPlace(places, taken, within);
+        return { box, hides: taken.some((t) => overlap(box, t) > 40) };
+      };
+      // Where the name would lie on something else, its arrow alone; the list has the name.
+      const named = beside(textWidth(ui, text, size) + 38),
+        short = named.hides && !on,
+        { box } = short ? beside(h) : named,
+        { w } = box;
       taken.push(box);
       const id = `station-map-post-${post.id}`,
         over = ui.hover === id,
@@ -651,10 +685,14 @@ export function createStationMap(
               : dy > 0
                 ? "arrow-up"
                 : "arrow-down";
-      drawIcon(ui, { x: box.x + 7, y: box.y + 5, w: 18, h: 18 }, arrow, {
-        color: palette.gold,
-      });
-      drawText(ui, text, box.x + 29, box.y + 5, { size, color: ink });
+      drawIcon(
+        ui,
+        { x: box.x + (short ? 5 : 7), y: box.y + 5, w: 18, h: 18 },
+        arrow,
+        { color: palette.gold },
+      );
+      if (!short)
+        drawText(ui, text, box.x + 29, box.y + 5, { size, color: ink });
       pushControl(ui, {
         id,
         label: `${here.name}, this way`,
@@ -671,10 +709,7 @@ export function createStationMap(
 
   function drawMap(r: Rect, state: StationMapState, shown: number) {
     const { plan, here, ownShip } = state;
-    const part =
-      here?.wing ??
-      roomOf([...(known?.seen ?? [])][0])?.wing ??
-      plan.wings[0]!.id;
+    const part = here?.wing ?? wingOfKnown(plan);
     const key = `${plan.id}/${part}/${shown}/${ownShip?.berth}`;
     if (sceneKey !== key) {
       // Another wing has its own frame, so an old view would show nothing.
@@ -762,15 +797,18 @@ export function createStationMap(
         selected: chosen,
         onSelect: select,
         follow: here?.at,
+        turned,
+        north: true,
         over: ({ pixel, taken, words }) => {
           // The buttons for the zoom.
           taken.push({ x: r.x + r.w - 52, y: r.y + r.h - 132, w: 52, h: 132 });
-          drawPosts(pixel, r, shown, taken);
           const pinSize = 30;
-          /** A pin stands on the symbol of a room, or on its name. */
-          const pinAt = (room: StationRoom): Rect => {
+          /** A pin stands on the symbol of a room, or on its name. None for a room out of the picture. */
+          const pinAt = (room: StationRoom): Rect | undefined => {
             const [x, y] = pixel(middle(room.rect)),
               foot = words.get(room.id)?.y ?? y - 6;
+            if (foot < r.y || foot > r.y + r.h || x < r.x || x > r.x + r.w)
+              return;
             return {
               x: x - pinSize / 2,
               y: Math.max(r.y + 2, foot - pinSize + 3),
@@ -778,61 +816,54 @@ export function createStationMap(
               h: pinSize,
             };
           };
+          const pins: [at: Rect, color: string][] = [];
+          const pin = (room: StationRoom | undefined, ready?: boolean) => {
+            const at = room?.deck === shown && seenRoom(room.id) && pinAt(room);
+            if (!at) return;
+            pins.push([at, ready ? palette.green : palette.gold]);
+            taken.push(at);
+          };
+          for (const { room, ready, work } of state.questPins ?? [])
+            if (!work && room !== target?.id) pin(roomOf(room), ready);
+          if (target && target.id !== here?.room)
+            pin(
+              target,
+              state.questPins?.find((p) => p.room === target.id)?.ready,
+            );
+          drawPosts(pixel, r, shown, taken);
           for (const [id, room] of state.states ?? []) {
             const at = roomOf(id);
             if (!at || at.deck !== shown || !seenRoom(id)) continue;
-            const [x0, , , y1] = at.rect,
-              [x, y] = pixel([x0, y1]);
+            const [x0, y0, x1, y1] = at.rect,
+              a = pixel([x0, y0]),
+              b = pixel([x1, y1]),
+              [x, y] = [Math.min(a[0], b[0]), Math.min(a[1], b[1])];
             drawIcon(owner!, { x: x + 4, y: y + 4, w: 20, h: 20 }, room.icon, {
               color: room.color,
               glow: true,
             });
           }
-          for (const pin of state.questPins ?? []) {
-            if (pin.room === target?.id) continue;
-            const room = roomOf(pin.room);
-            if (!room || room.deck !== shown || !seenRoom(room.id)) continue;
-            if (pin.work) {
-              // In the corner, so the name of the room stays free.
-              const [x0, y0, x1, y1] = room.rect,
-                a = pixel([x0, y0]),
-                b = pixel([x1, y1]),
-                size = 20;
-              const badge = {
-                x: Math.max(a[0], b[0]) - size - 1,
-                y: Math.min(a[1], b[1]) + 1,
-                w: size,
-                h: size,
-              };
-              // In a room too small for both, its symbol counts more; the list says who has work.
-              if (
-                !taken.some(
-                  (t) =>
-                    badge.x < t.x + t.w &&
-                    t.x < badge.x + size &&
-                    badge.y < t.y + t.h &&
-                    t.y < badge.y + size,
-                )
-              )
-                drawWorkBadge(owner!, badge, false);
-              continue;
-            }
-            drawIcon(owner!, pinAt(room), "map-pin", {
-              color: pin.ready ? palette.green : palette.gold,
-              glow: true,
-            });
+          for (const { room: id, work } of state.questPins ?? []) {
+            const room = roomOf(id);
+            if (!work || id === target?.id) continue;
+            if (room?.deck !== shown || !seenRoom(id)) continue;
+            // In the corner, so the name of the room stays free.
+            const [x0, y0, x1, y1] = room.rect,
+              a = pixel([x0, y0]),
+              b = pixel([x1, y1]),
+              size = 20;
+            const badge = {
+              x: Math.max(a[0], b[0]) - size - 1,
+              y: Math.min(a[1], b[1]) + 1,
+              w: size,
+              h: size,
+            };
+            // In a room too small for both, its symbol counts more; the list says who has work.
+            if (!taken.some((t) => overlap(badge, t)))
+              drawWorkBadge(owner!, badge, false);
           }
-          if (
-            target?.deck !== shown ||
-            target.id === here?.room ||
-            !seenRoom(target.id)
-          )
-            return;
-          const targetPin = state.questPins?.find((p) => p.room === target.id);
-          drawIcon(owner!, pinAt(target), "map-pin", {
-            color: targetPin?.ready ? palette.green : palette.gold,
-            glow: true,
-          });
+          for (const [at, color] of pins)
+            drawIcon(owner!, at, "map-pin", { color, glow: true });
         },
       },
     );
@@ -955,6 +986,60 @@ export function createStationMap(
     );
   }
 
+  /** What the signs on the map mean, where the window has room to spare. Only signs that are on it. */
+  function drawLegend(ui: CanvasUI, r: Rect, state: StationMapState) {
+    const marks = scene?.marks ?? [],
+      pins = state.questPins ?? [],
+      icon = (name: KitIcon, color: string) => (at: Rect) =>
+        drawIcon(ui, at, name, { color });
+    const signs: [boolean, string, (at: Rect) => void][] = [
+      [
+        !!state.here,
+        "You",
+        ({ x, y, w, h }) => {
+          ui.ctx.fillStyle = palette.red;
+          ui.ctx.beginPath();
+          ui.ctx.arc(x + w / 2, y + h / 2, 7, 0, Math.PI * 2);
+          ui.ctx.fill();
+        },
+      ],
+      [!!state.ownShip, "Your ship", icon("ship", palette.gold)],
+      [
+        marks.some((m) => m.label === "Lift"),
+        "Lift",
+        icon("chevrons-up-down", palette.text),
+      ],
+      [
+        marks.some((m) => m.label === "Stairs"),
+        "Stairs",
+        icon("list-ordered", palette.text),
+      ],
+      [pins.some((p) => !p.work), "Your job", icon("map-pin", palette.gold)],
+      [
+        pins.some((p) => p.work),
+        "Work offered",
+        (at) => drawWorkBadge(ui, at, false),
+      ],
+      [!!guide, "The way", icon("route", palette.gold)],
+      [
+        posts.length > 0,
+        "Only read on a sign",
+        icon("arrow-right", palette.gold),
+      ],
+    ];
+    const shown = signs.filter(([on]) => on),
+      columns = r.w >= 300 ? 2 : 1,
+      rows = Math.floor((r.h - 20) / 32);
+    ui.panel(r);
+    shown.slice(0, rows * columns).forEach(([, text, draw], i) => {
+      const w = (r.w - 24) / columns,
+        x = r.x + 12 + (i % columns) * w,
+        y = r.y + 12 + Math.floor(i / columns) * 32;
+      draw({ x, y, w: 22, h: 22 });
+      drawText(ui, text, x + 32, y + 2, { size: 16, width: w - 36 });
+    });
+  }
+
   /** Decks with something on them. */
   const decksOf = (state: StationMapState) => {
     const part = state.here?.wing;
@@ -1060,22 +1145,16 @@ export function createStationMap(
   function drawBody(ui: CanvasUI, r: Rect, state: StationMapState) {
     const { plan, here } = state;
     const shown = deck ?? here?.deck ?? decksOf(state)[0] ?? 0;
-    const wide = r.w >= 700;
-    const side = wide ? Math.min(400, r.w * 0.34) : r.w;
-    const map: Rect = wide
-      ? { x: r.x, y: r.y + 48, w: r.w - side - 12, h: r.h - 48 }
-      : { x: r.x, y: r.y + 48, w: r.w, h: Math.max(170, r.h * 0.44) };
+    const layout = stationMapLayout(r, stationSize(state), !!roomOf(chosen)),
+      { map, list: column, detail } = layout,
+      { x, w: side } = column;
+    turned = layout.turned;
     drawBar(ui, { x: map.x, y: r.y, w: map.w, h: 40 }, map, state, shown);
     drawMap(map, state, shown);
-    const x = wide ? r.x + r.w - side : r.x,
-      top = wide ? r.y : map.y + map.h + 10,
-      // On a phone the question alone takes little, so the list has the room.
-      detail =
-        wide || roomOf(chosen) ? Math.min(224, Math.max(164, r.h * 0.3)) : 96;
     drawSearchBox(
       ui,
       "station-map-search",
-      { x, y: top, w: side },
+      { x, y: column.y, w: side },
       {
         value: query,
         change: (text) => {
@@ -1091,13 +1170,11 @@ export function createStationMap(
         },
       },
     );
-    let under = top + 46;
-    if (count && r.h > 520) {
+    let under = column.y + 46;
+    if (count && count.have < count.all && r.h > 520) {
       drawText(
         ui,
-        count.have === count.all
-          ? "You know every public place"
-          : `You know ${count.have} of ${count.all} public places`,
+        `You know ${count.have} of ${count.all} public places`,
         x + 2,
         under,
         { size: 16, color: palette.muted, width: side },
@@ -1107,10 +1184,10 @@ export function createStationMap(
     const pinByRoom = new Map(
       (state.questPins ?? []).map((p) => [p.room, p] as const),
     );
-    const bottom = r.y + r.h - detail;
+    const bottom = column.y + column.h;
     const color = new Map(plan.districts.map((d) => [d.id, d.color]));
     list!.draw(
-      { x, y: under, w: side, h: Math.max(40, bottom - under - 10) },
+      { x, y: under, w: side, h: Math.max(40, bottom - under) },
       {
         items,
         rowHeight: (item) => (isHeading(item) ? 32 : 52),
@@ -1186,7 +1263,8 @@ export function createStationMap(
         },
       },
     );
-    drawDetail(ui, { x, y: bottom, w: side, h: detail }, state);
+    drawDetail(ui, detail, state);
+    if (layout.legend) drawLegend(ui, layout.legend, state);
   }
 
   function adopt(ui: CanvasUI) {
@@ -1197,9 +1275,8 @@ export function createStationMap(
     view = createMapView(ui, "station-map", {
       label: "Station map",
       limits: [0.04, 4],
-      // Berth numbers stand outside the hull; the longest is "REFIT".
-      margin: [50, 30],
-      side: 34,
+      margin: [MAP_MARGIN.x, MAP_MARGIN.y],
+      side: MAP_MARGIN.side,
       areaId: (room) => `station-map-room-${room}`,
       reducedMotion: still,
     });
