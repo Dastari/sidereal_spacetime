@@ -4868,11 +4868,14 @@ export const ownAreaPasses = db.view(
   t.array(areaPasses.areaPassProjection),
   auth.gameView(areaPasses.ownAreaPasses),
 );
-/** Intent of a page: all its areas have answered, so `near_*` may stop (0: they have not). */
-export const sayAreasReady = db.reducer({ since: t.u64() }, (ctx, args) => {
-  auth.requireGame(ctx);
-  areaPasses.sayAreasReady(ctx, args);
-});
+/** Intent of a page: all areas around this cell have answered, so `near_*` may stop (`since` 0: not any more). */
+export const sayAreasReady = db.reducer(
+  { since: t.u64(), cellX: t.i64(), cellY: t.i64() },
+  (ctx, args) => {
+    auth.requireGame(ctx);
+    areaPasses.sayAreasReady(ctx, args);
+  },
+);
 /** Worked out once for everybody who shows the same pass: nothing here may depend on who asks. */
 export const areaShipMotion = db.anonymousView(
   { name: "area_ship_motion", public: true },

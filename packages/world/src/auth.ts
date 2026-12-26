@@ -239,6 +239,7 @@ export function expireSessions(ctx: Context) {
       ctx.db.retiredIdentity.source.find(session.owner)
     ) {
       ctx.db.authSession.connectionId.delete(session.connectionId);
+      ctx.db.areaReady?.connectionId.delete(session.connectionId);
       affected.push(session.owner);
     }
   for (const owner of affected) {
@@ -460,6 +461,7 @@ export function acceptIdentityLink(
   // Revoke old sockets immediately; their stale reducers and views lose access.
   for (const session of ctx.db.authSession.by_owner.filter(row.source))
     ctx.db.authSession.connectionId.delete(session.connectionId);
+  ctx.db.areaReady?.connectionId.delete(session.connectionId);
   syncGameReadAccess(ctx.db, row.source);
 }
 export function previousReceipt(ctx: Context, operationId: string) {

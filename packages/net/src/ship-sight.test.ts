@@ -59,6 +59,7 @@ const settle = async () => {
 type Asked = {
   sql: string[];
   answer(ops?: [string, "+" | "-", Row][]): Promise<void>;
+  fail(): Promise<void>;
   open: boolean;
 };
 function world() {
@@ -88,24 +89,30 @@ function world() {
   };
   const asked: Asked[] = [];
   /** What the page said about its areas. */
-  const ready: number[] = [];
+  const ready: string[] = [];
   const connection = {
     isActive: true,
     reducers: {
-      sayAreasReady: async ({ since }: { since: bigint }) =>
-        void ready.push(Number(since)),
+      sayAreasReady: async (what: Record<string, bigint>) =>
+        void ready.push(`${what.since}@${what.cellX}/${what.cellY}`),
     },
     db: { ...raw },
     subscriptionBuilder() {
-      let applied: () => void;
+      let applied: () => void, failed: () => void;
       const builder = {
         onApplied: (fn: () => void) => ((applied = fn), builder),
-        onError: () => builder,
+        onError: (fn: () => void) => ((failed = fn), builder),
         subscribe(sql: string[]) {
           let state = "pending";
           const entry: Asked = {
             sql,
             open: true,
+            async fail() {
+              state = "ended";
+              entry.open = false;
+              failed();
+              await settle();
+            },
             async answer(ops = []) {
               state = "active";
               // The SDK says "applied" first, with the rows already there.
@@ -345,7 +352,7 @@ test("the end of a connection leaves no subscription, timer or listener behind",
   for (const source of Object.values(w.raw)) expect(source.listeners()).toBe(0);
 });
 
-test("the server is told when all areas have answered, and when one near the ship has not", async () => {
+test("the server is told when all areas have answered, and when one of them ended", async () => {
   const w = world(),
     row = (shipId: string) => ({ characterId: "me", shipId });
   await w.asked[0]!.answer();
@@ -362,7 +369,7 @@ test("the server is told when all areas have answered, and when one near the shi
   for (const area of areas.slice(1)) await area.answer();
   expect(w.ready).toEqual([]);
   await areas[0]!.answer();
-  expect(w.ready).toEqual([7]);
+  expect(w.ready.splice(0)).toEqual(["7@0/0"]);
   // The own ship goes on from its area, although nothing describes it.
   await w.tx([["areaShipMotion", "+", at("own", 2)]]);
   await w.tx([["nearShipMotion", "-", at("own", 1)]]);
@@ -372,24 +379,36 @@ test("the server is told when all areas have answered, and when one near the shi
   ]);
   expect(w.told()).toEqual(["+ own@1", "= own@2", "= own@3"]);
 
-  // Over a border: the outermost cell may take its time, but not until the next border.
+  // Over a border: told again as soon as the new area has answered. Until then the server counts itself.
   await w.tx([end(pass("s/-2/0")), add(pass("s/3/0"))]);
-  expect(w.ready).toEqual([7]);
-  await w.tx([end(pass("s/-1/0")), add(pass("s/4/0"))]);
-  expect(w.ready).toEqual([7, 0]);
-  for (const area of w.areas().slice(-2)) await area.answer();
-  expect(w.ready).toEqual([7, 0, 7]);
+  expect(w.ready).toEqual([]);
+  await w.areas().at(-1)!.answer();
+  expect(w.ready.splice(0)).toEqual(["7@1/0"]);
 
-  // After a jump, or a lost connection that the server forgot: told anew.
+  // An area that ends is taken back at once, and asked for again.
+  await w.areas()[1]!.fail();
+  expect(w.ready.splice(0)).toEqual(["0@0/0"]);
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(w.ready).toEqual([]);
+  await w.areas().at(-1)!.answer();
+  expect(w.ready.splice(0)).toEqual(["7@1/0"]);
+
+  // After a jump, or when the server forgot it: told anew.
   await w.tx([
-    ...five(2).map(end),
-    ...five(2).map((p) => add({ ...pass(p.area as string, 1, 9n) })),
+    ...five(1).map(end),
+    ...five(1).map((p) => add({ ...pass(p.area as string, 1, 9n) })),
   ]);
-  expect(w.ready).toEqual([7, 0, 7, 9]);
+  expect(w.ready.splice(0)).toEqual(["9@1/0"]);
   await vi.advanceTimersByTimeAsync(2_000);
   await w.tx([["nearShipMotion", "+", at("own", 4)]]);
-  expect(w.ready).toEqual([7, 0, 7, 9, 9]);
+  expect(w.ready.splice(0)).toEqual(["9@1/0"]);
   expect(w.told()).toEqual(["= own@4"]);
+  // Also when that comes right after it was told.
+  await w.tx([["nearShipMotion", "-", at("own", 4)]]);
+  await w.tx([["nearShipMotion", "+", at("own", 5)]]);
+  expect(w.ready).toEqual([]);
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(w.ready).toEqual(["9@1/0"]);
 });
 
 test("nobody can read a part by mistake", () => {

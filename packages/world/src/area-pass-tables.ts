@@ -30,7 +30,7 @@ export const shipArea = table(
     since: t.u64(),
   },
 );
-/** A page that said that all its areas have answered. While it counts, `near_*` give it nothing. */
+/** A page that said that all its areas have answered. While that counts, `near_*` give it nothing. */
 export const areaReady = table(
   {
     name: "area_ready",
@@ -46,7 +46,14 @@ export const areaReady = table(
     connectionId: t.string().primaryKey(),
     characterId: t.string(),
     shipId: t.string(),
-    /** `ship_area.since` of that ship at that time. */
+    /** The revision of the admission, which is another one after every way aboard. */
+    admission: t.u64(),
+    /** `ship_area.since` of that ship at that time. 0: the page took it back. */
     since: t.u64(),
+    /** The middle of those areas: it counts only next to this cell. */
+    cellX: t.i64(),
+    cellY: t.i64(),
+    /** When it was said last. */
+    saidMicros: t.u64(),
   },
 );

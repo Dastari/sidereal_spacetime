@@ -645,10 +645,18 @@ export async function areaPassSmoke(options: {
       "passes for the areas around, and everything as before beside them",
     );
     const passes = [...observer.db.ownAreaPasses.iter()],
-      { since } = passes[0]!;
-    await observer.reducers.sayAreasReady({ since: since + 1n });
+      { since, area: middle } = passes[12]!,
+      [cellX, cellY] = middle.split("/").slice(-2).map(BigInt) as [
+        bigint,
+        bigint,
+      ];
+    for (const wrong of [
+      { since: since + 1n, cellX, cellY },
+      { since, cellX: cellX + 2n, cellY },
+    ])
+      await assert.rejects(observer.reducers.sayAreasReady(wrong));
     assert(observer.db.nearShipMotion.count() > 0n, "not these areas");
-    await observer.reducers.sayAreasReady({ since });
+    await observer.reducers.sayAreasReady({ since, cellX, cellY });
     await wait(
       () => observer.db.nearShipMotion.count() === 0n,
       "nothing beside the passes once the page has its areas",

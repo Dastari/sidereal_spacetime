@@ -13,6 +13,7 @@
 import { SenderError, t } from "spacetimedb/server";
 import type {
   AnonymousViewCtx,
+  Infer,
   InferSchema,
   ReducerCtx,
   ViewCtx,
@@ -22,6 +23,7 @@ import {
   SPACE_DISCOVERY_RADIUS_METERS,
   type SpatialCell,
 } from "@sidereal/sim/spatial-cells";
+import type { areaReady as areaReadyRow } from "./area-pass-tables";
 import type world from "./index";
 import { lastingSecret } from "./lasting-secret";
 import {
@@ -161,46 +163,72 @@ function readerOf({ db, sender }: View) {
     return undefined;
   const area = db.shipArea.shipId.find(admitted.shipId);
   return area?.systemId === admitted.systemId && !area.noPassUntilTick
-    ? { area, period: now.period, characterId: admitted.characterId }
+    ? {
+        ...{ area, period: now.period, characterId: admitted.characterId },
+        admission: admitted.revision,
+      }
     : undefined;
 }
 type Reader = NonNullable<ReturnType<typeof readerOf>>;
+type Said = Infer<typeof areaReadyRow.rowType>;
+/** Somebody may say it at most this often. The first time in a while always counts at once. */
+const SAY_MICROS = 1_000_000n;
+const near = (a: bigint, b: bigint) => a - b >= -1n && a - b <= 1n;
+/** Whether it was said about the passes this person has now. The areas reach two cells to each side, so
+ * next to their middle the ship and all cells around it are in areas that have answered. */
+const saidNow = (
+  said: Pick<Said, "since" | "cellX" | "cellY">,
+  { area }: Reader,
+) =>
+  said.since === area.since &&
+  near(said.cellX, area.cellX) &&
+  near(said.cellY, area.cellY);
 /**
- * A page says that all its areas have answered (`since`: which ones), or that some have not (0).
- * Until then, and for a page that never says it, `near_*` bring everything as before. A page that says
- * it too early harms only itself.
+ * A page says that all its areas have answered: which ones, or `since` 0 if one of them ended.
+ * Without it `near_*` bring everything as before. A page that says it wrongly gets less, never more, and
+ * nobody else notices. It is written only when it changes, and at most once in a second.
  */
-export function sayAreasReady(ctx: Context, { since }: { since: bigint }) {
+export function sayAreasReady(
+  ctx: Context,
+  args: { since: bigint; cellX: bigint; cellY: bigint },
+) {
   const { areaReady } = ctx.db,
+    { since, cellX, cellY } = args,
     connectionId = ctx.connectionId!.toHexString(),
-    old = areaReady.connectionId.find(connectionId),
-    reader = since ? readerOf(ctx as unknown as View) : undefined;
-  if (reader?.area.since !== since) {
-    if (old) areaReady.connectionId.delete(connectionId);
+    now = ctx.timestamp.microsSinceUnixEpoch,
+    old = areaReady.connectionId.find(connectionId);
+  if (!since) {
+    if (old?.since) areaReady.connectionId.update({ ...old, since });
     return;
   }
-  const row = {
-    ...{ connectionId, since, shipId: reader.area.shipId },
-    characterId: reader.characterId,
-  };
-  if (!old) areaReady.insert(row);
-  else if (
-    old.since !== since ||
-    old.shipId !== row.shipId ||
-    old.characterId !== row.characterId
+  const reader = readerOf(ctx as unknown as View);
+  if (!reader || !saidNow(args, reader))
+    throw new SenderError("These are not the areas around your ship");
+  const { characterId, admission } = reader,
+    { shipId } = reader.area,
+    row = { connectionId, characterId, shipId, admission, since, cellX, cellY };
+  if (
+    old &&
+    Object.entries(row).every(([key, v]) => old[key as keyof Said] === v)
   )
-    areaReady.connectionId.update(row);
+    return;
+  if (old && now - old.saidMicros < SAY_MICROS)
+    throw new SenderError("Said too often");
+  if (old) areaReady.connectionId.update({ ...row, saidMicros: now });
+  else areaReady.insert({ ...row, saidMicros: now });
 }
 /** Every page this person has open gets all ships by its passes. */
-function readyWith({ db, sender }: View, { area, characterId }: Reader) {
+function readyWith({ db, sender }: View, reader: Reader) {
   let any = false;
   for (const { game, connectionId } of db.authSession.by_owner.filter(sender)) {
     if (!game) continue;
     const said = db.areaReady.connectionId.find(connectionId);
     if (
-      said?.since !== area.since ||
-      said.shipId !== area.shipId ||
-      said.characterId !== characterId
+      !said ||
+      !saidNow(said, reader) ||
+      said.shipId !== reader.area.shipId ||
+      said.characterId !== reader.characterId ||
+      said.admission !== reader.admission
     )
       return false;
     any = true;

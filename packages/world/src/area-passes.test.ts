@@ -14,6 +14,7 @@ import {
   shipsBelow,
   type ShipMotionRow,
 } from "./ship-motion";
+import { upsertActiveCharacterSession } from "./character-selection";
 import { endAreaReady } from "./ship-area";
 import { saveShipMotion, shipBelowChanged } from "./ship-place";
 
@@ -406,83 +407,147 @@ describe("a flight", () => {
   });
 });
 
-test("the own view stops when the page says that its areas have answered, and is back with every new start", () => {
-  const { db } = w,
-    near = (who = reader) => ask<Row>("nearShipMotion", w.own(who)),
-    all = () => ask<Row>("visibleShipMotion", w.own(reader)),
-    since = () => w.passes(reader)[0]!.since,
-    say = (value: bigint) =>
-      w.act(reader.session.auth, (ctx) =>
-        worldModule.sayAreasReady(ctx, { since: value }),
-      ),
-    /** Everything comes as before; after the page said it again, nothing. */
-    anew = (what: string, before: bigint) => {
-      expect(sorted(near()), what).toEqual(sorted(all()));
-      expect(near().length, what).toBeGreaterThan(0);
+describe("what a page says about its areas", () => {
+  type Word = { since: bigint; cellX: bigint; cellY: bigint };
+  const none: Word = { since: 0n, cellX: 0n, cellY: 0n },
+    motion = (who = reader) => ask<Row>("nearShipMotion", w.own(who)),
+    all = (who = reader) => ask<Row>("visibleShipMotion", w.own(who)),
+    said = () => json([...w.db.areaReady.iter()]),
+    /** The middle of the areas this player has now. */
+    word = (who = reader): Word => {
+      const middle = w.passes(who)[AREA_NEIGHBOURS.length >> 1]!,
+        [cellX, cellY] = middle.area.split("/").slice(-2).map(BigInt);
+      return { since: middle.since, cellX: cellX!, cellY: cellY! };
+    },
+    say = (what: Word, session = reader.session) =>
+      w.act(session.auth, (ctx) => worldModule.sayAreasReady(ctx, what)),
+    /** Everything comes as before, and nothing after the page said it. */
+    anew = (what: string, before?: Word) => {
+      expect(motion().length, what).toBeGreaterThan(0);
+      expect(sorted(motion()), what).toEqual(sorted(all()));
       // What was said about the areas from before does not count.
-      say(before);
-      expect(near(), what).not.toEqual([]);
-      say(since());
-      expect(near(), what).toEqual([]);
+      if (before) expect(() => say(before), what).toThrow("not the areas");
+      w.world.advanceMicros(1_000_000n);
+      say(word());
+      expect(motion(), what).toEqual([]);
       w.expectAsBefore(reader, what);
     };
-  w.place(reader, 10, 10);
-  w.place(other, 60, 10);
-  w.step();
-  expect(near()).toHaveLength(2);
-  say(since() + 1n);
-  expect(near()).toHaveLength(2);
-  say(since());
-  expect(near()).toEqual([]);
-  expect(near(other)).toHaveLength(2);
-  w.expectAsBefore(reader, "ready");
-
-  // Over borders it stays so, and nothing is written for it.
-  const at = since(),
-    said = json([...db.areaReady.iter()]);
-  for (const x of [190, 210, 390, 410]) {
-    w.place(reader, x, 10);
+  beforeEach(() => {
+    w.place(reader, 10, 10);
+    w.place(other, 60, 10);
     w.step();
-    expect(near(), `at ${x}`).toEqual([]);
-    w.expectAsBefore(reader, `at ${x}`);
-  }
-  expect([since(), json([...db.areaReady.iter()])]).toEqual([at, said]);
-
-  // One of its areas did not answer.
-  say(0n);
-  anew("not ready", 0n);
-  let last = since();
-  w.step();
-  w.place(reader, 2000, 10);
-  anew("a jump", last);
-  last = since();
-  w.step();
-  w.operator((ctx) => ctx.db.stationBerthClaim.insert(hangarOf(reader)));
-  w.operator((ctx) => shipBelowChanged(ctx.db, reader.shipId));
-  expect(near()).toEqual(all());
-  w.operator((ctx) => {
-    ctx.db.stationBerthClaim.shipId.delete(reader.shipId);
-    shipBelowChanged(ctx.db, reader.shipId);
   });
-  anew("up from a hangar", last);
-  last = since();
-  w.step();
-  w.turn(false);
-  expect(near()).toEqual(all());
-  w.turn(true);
-  anew("off and on", last);
 
-  // Out in a suit and back: the ship and its areas are the same, the page has to say it again.
-  w.operator((ctx) => endAreaReady(ctx.db, reader.characterId));
-  expect(near()).not.toEqual([]);
-  say(since());
-  // A second page of the same person has areas of its own to wait for.
-  const second = w.world.reconnectDevPlayer(reader.session, 77n);
-  expect(near()).toEqual(all());
-  w.world.disconnectPlayer(second);
-  expect(near()).toEqual([]);
-  w.world.disconnectPlayer(reader.session);
-  expect([...db.areaReady.iter()]).toEqual([]);
+  test("it stops the own view, and counts only next to the middle of those areas", () => {
+    anew("the first time", { ...word(), since: word().since + 1n });
+    expect(motion(other)).toHaveLength(2);
+    const first = word(),
+      before = said();
+    // One cell on the ship and all cells around it are still among them, and nothing is written.
+    w.place(reader, 210, 10);
+    w.step();
+    expect(word().since).toBe(first.since);
+    expect(motion()).toEqual([]);
+    expect(said()).toBe(before);
+    w.expectAsBefore(reader, "one cell on");
+    // The page is silent: two cells on the server brings everything itself.
+    w.place(reader, 410, 10);
+    w.step();
+    expect(word().since).toBe(first.since);
+    anew("two cells on", first);
+  });
+
+  test("it ends with everything that takes the areas away for a while", () => {
+    const { db } = w;
+    anew("at first");
+    let last = word();
+    w.step();
+    w.place(reader, 2000, 10);
+    anew("a jump", last);
+    last = word();
+    w.step();
+    w.operator((ctx) => ctx.db.stationBerthClaim.insert(hangarOf(reader)));
+    w.operator((ctx) => shipBelowChanged(ctx.db, reader.shipId));
+    expect(motion()).toEqual(all());
+    w.operator((ctx) => {
+      ctx.db.stationBerthClaim.shipId.delete(reader.shipId);
+      shipBelowChanged(ctx.db, reader.shipId);
+    });
+    anew("up from a hangar", last);
+    last = word();
+    w.step();
+    w.turn(false);
+    expect(motion()).toEqual(all());
+    w.turn(true);
+    anew("off and on", last);
+    // Out in a suit and back, or into a station: the ship and its areas are the same.
+    w.operator((ctx) => endAreaReady(ctx.db, reader.characterId));
+    anew("back in the ship");
+    // Aboard another ship and back.
+    const admission = db.worldAdmission.characterId.find(reader.characterId)!;
+    w.operator((ctx) =>
+      ctx.db.worldAdmission.characterId.update({
+        ...admission,
+        revision: admission.revision + 2n,
+      }),
+    );
+    anew("another way aboard");
+    // Another character of the same person, and back.
+    for (const id of ["somebody else", reader.characterId])
+      w.operator((ctx) =>
+        upsertActiveCharacterSession(ctx, reader.session.identity, id),
+      );
+    anew("the same character again");
+    say(none);
+    anew("an area ended");
+  });
+
+  test("a page that is loaded again has its own ship at once", () => {
+    const own = () => motion().map((row) => row.shipId);
+    anew("the first page");
+    // The new page is there before the old one is gone, or after it.
+    const second = w.world.reconnectDevPlayer(reader.session, 77n);
+    expect(own()).toContain(reader.shipId);
+    expect(sorted(motion())).toEqual(sorted(all()));
+    w.world.disconnectPlayer(reader.session);
+    expect(own()).toContain(reader.shipId);
+    say(word(), second);
+    expect(motion()).toEqual([]);
+    w.world.disconnectPlayer(second);
+    expect(said()).toBe("[]");
+    w.world.reconnectDevPlayer(reader.session, 78n);
+    expect(own()).toContain(reader.shipId);
+    expect(sorted(motion())).toEqual(sorted(all()));
+  });
+
+  test("one of two pages that says it keeps nothing from the other", () => {
+    anew("the first page");
+    const second = w.world.reconnectDevPlayer(reader.session, 77n);
+    expect(motion()).toEqual(all());
+    w.world.disconnectPlayer(second);
+    expect(motion()).toEqual([]);
+  });
+
+  test("it cannot make the server write often", () => {
+    anew("at first");
+    const before = said(),
+      rows = () => [...w.db.areaReady.iter()];
+    say(word());
+    expect(said()).toBe(before);
+    say(none);
+    const back = said();
+    expect(back).not.toBe(before);
+    for (let i = 0; i < 5; i++) {
+      say(none);
+      expect(() => say(word())).toThrow("too often");
+    }
+    expect(said()).toBe(back);
+    expect(motion()).toEqual(all());
+    w.world.advanceMicros(1_000_000n);
+    say(word());
+    expect(motion()).toEqual([]);
+    expect(rows()).toHaveLength(1);
+  });
 });
 
 test("two seconds without passes after supercruise, also when the server is late", () => {

@@ -5,9 +5,9 @@
  * The motion and the exhaust of the ships around a player come from two sides: `near_*`, which is
  * worked out for this player, and `area_*`, which takes a pass and is shared by everybody near that
  * cell. `near_*` bring everything until this page says that all its areas have answered, and again as
- * soon as it says that one next to its ship has not. Here both become one table for motion and one for exhaust. They stand in `connection.db` as
- * `visibleShipMotion` and `visibleShipExhaust` and can do what those tables could, so nobody else has
- * to know. The parts cannot be read from `connection.db`.
+ * soon as that does not count any more. Here both become one table for motion and one for exhaust. They
+ * stand in `connection.db` as `visibleShipMotion` and `visibleShipExhaust` and can do what those tables
+ * could, so nobody else has to know. The parts cannot be read from `connection.db`.
  *
  * A view with an argument has no primary key: a ship that moves is deleted and inserted, and at the
  * border of a cell the two come from different subscriptions. The join makes one update of it.
@@ -64,7 +64,7 @@ export const HOLD_PENDING_MS = 5_000;
 export const RENEW_SPREAD_MS = 60_000;
 const RETRY_MS = 5_000;
 /** Said that all areas have answered, and the server still brings everything itself: said again. */
-const SAY_AGAIN_MS = 30_000;
+const SAY_AGAIN_MS = 4_000;
 
 const same = (a: unknown, b: unknown): boolean => {
   if (Object.is(a, b)) return true;
@@ -391,6 +391,7 @@ function createShipSight(connection: SightConnection) {
             else if (asked.now === area) {
               clearTimeout(asked.renewal);
               areas.delete(name);
+              takeBack();
             }
           later();
           dropLeaving();
@@ -428,54 +429,49 @@ function createShipSight(connection: SightConnection) {
     for (const area of leaving) drop(area);
     leaving.clear();
   }
-  let said: { since: bigint; at: number } | undefined;
-  /** Whether every area has answered, or, for one that the server relies on already, those around the
-   * ship: a cell that comes into reach now has the time that the ship needs for a whole cell. */
-  function answered(around: boolean) {
-    const cells = [...ownAreaPasses.iter()].map(({ area }) => {
-      const [x, y] = area.split("/").slice(-2).map(Number) as [number, number];
-      return { area, x, y };
-    });
-    const middle = (at: "x" | "y") => {
-      const all = cells.map((cell) => cell[at]);
-      return (Math.min(...all) + Math.max(...all)) / 2;
-    };
-    const x = middle("x"),
-      y = middle("y");
-    return cells.every(
-      (cell) =>
-        (around && Math.max(Math.abs(cell.x - x), Math.abs(cell.y - y)) > 1) ||
-        areas.get(cell.area)?.now.applied,
-    );
-  }
+  /** What the server was told last. It counts there only for the cells next to that middle, so a page
+   * that waits too long for a new area gets everything from `near_*` again without a word. */
+  let said: { what: string; at: number } | undefined;
   function sayReady() {
     if (disposed || !resources || connection.isActive === false) return;
-    const since = [...ownAreaPasses.iter()][0]?.since;
-    if (since === undefined) {
+    const passes = [...ownAreaPasses.iter()];
+    if (!passes.length) {
       said = undefined;
       stats.ready = false;
       return;
     }
-    const relied = said?.since === since,
+    if (!passes.every(({ area }) => areas.get(area)?.now.applied)) return;
+    const cells = passes.map(({ area }) => area.split("/").map(Number)),
+      middle = (at: -2 | -1) => {
+        const all = cells.map((cell) => cell.at(at)!);
+        return BigInt(Math.floor((Math.min(...all) + Math.max(...all)) / 2));
+      },
+      { since } = passes[0]!,
+      [cellX, cellY] = [middle(-2), middle(-1)],
+      what = `${since}/${cellX}/${cellY}`,
       now = Date.now();
-    if (!answered(relied)) {
-      // The server brings everything again until they have.
-      if (relied) say(0n);
-      said = undefined;
-    } else if (
-      !relied ||
-      (now - said!.at >= SAY_AGAIN_MS && nearShipMotion.count() > 0n)
-    ) {
-      said = { since, at: now };
-      say(since);
-    }
+    // Said again when the server still brings everything itself.
+    if (
+      said?.what === what &&
+      (now - said.at < SAY_AGAIN_MS || !nearShipMotion.count())
+    )
+      return;
+    said = { what, at: now };
+    say({ since, cellX, cellY });
   }
-  function say(since: bigint) {
-    stats.ready = since !== 0n;
-    void connection.reducers.sayAreasReady({ since }).catch(() => {
-      // Not heard: said again with the next change.
+  /** One of the areas ended: the server brings everything again until all have answered. */
+  function takeBack() {
+    if (!said) return;
+    said = undefined;
+    say({ since: 0n, cellX: 0n, cellY: 0n });
+  }
+  function say(what: { since: bigint; cellX: bigint; cellY: bigint }) {
+    stats.ready = what.since !== 0n;
+    void connection.reducers.sayAreasReady(what).catch(() => {
+      // Not heard, too often, or not the areas of now.
       said = undefined;
       stats.ready = false;
+      later();
     });
   }
   function renew(name: string) {
@@ -539,10 +535,13 @@ function createShipSight(connection: SightConnection) {
     queueMicrotask(syncAreas);
   };
 
-  /** The server forgot what this page said, for example after a lost connection. */
+  /** What this page said does not count any more, for example after a lost connection. */
   const nearAgain = (_context: unknown, { shipId }: ShipMotionRow) => {
-    if (!said || !isOwn(shipId) || Date.now() - said.at < 1_000) return;
+    if (!said || !isOwn(shipId)) return;
+    // Just said: the server may not have heard it yet.
+    if (Date.now() - said.at < 1_000) return later();
     said = undefined;
+    stats.ready = false;
     passesChanged();
   };
 
