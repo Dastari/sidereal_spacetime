@@ -16,6 +16,22 @@ export const NEUTRON_REACH = 16;
 export const BEAM_LENGTH = 34;
 /** Seconds for a whole turn of the beams. Two beams: one passes every 4.5 s, a slow sweep and no flicker. */
 export const PULSAR_TURN_S = 9;
+/** It turns about a leaning axis, and its poles lean away from that. */
+const AXIS = new Vector3(0.28, 0.9, 0.34).normalize(),
+  LEAN = Vector3.Cross(Vector3.Up(), AXIS).normalize(),
+  spin = new Quaternion();
+/** How the field and the beams stand after `time` seconds; the beams go along its own up and down. */
+export function magnetTurn(time: number, pulsar: boolean, to: Quaternion) {
+  Quaternion.RotationAxisToRef(
+    AXIS,
+    ((time % PULSAR_TURN_S) / PULSAR_TURN_S) * Math.PI * 2,
+    spin,
+  );
+  return spin.multiplyToRef(
+    Quaternion.RotationAxis(LEAN, Math.acos(AXIS.y) + (pulsar ? 0.95 : 0.35)),
+    to,
+  );
+}
 
 const own = /* glsl */ `
 uniform vec3 eye;
@@ -250,10 +266,8 @@ export function createNeutronStar(
   look: StarLook,
   options: { radius: number },
 ): StarPart {
-  // It turns about a leaning axis, and its poles lean away from that.
   const root = new TransformNode(`${name}:turns`, scene),
     magnet = new TransformNode(`${name}:magnet`, scene),
-    turns = new Vector3(0.28, 0.9, 0.34).normalize(),
     pulsar = look.sort === "pulsar";
   magnet.parent = root;
   const material = (
@@ -292,7 +306,7 @@ export function createNeutronStar(
       scene,
     ),
     halo = CreatePlane(`${name}:halo`, { size: NEUTRON_REACH * 2 }, scene),
-    { field, matter } = bands(scene, name, turns);
+    { field, matter } = bands(scene, name, AXIS);
   ball.material = material(
     "ball-material",
     ballVertex,
@@ -322,23 +336,13 @@ export function createNeutronStar(
     meshes.push(beams);
     materials.push(beams.material as ShaderMaterial);
   }
-  const lean = Quaternion.RotationAxis(
-      Vector3.Cross(Vector3.Up(), turns).normalize(),
-      Math.acos(turns.y) + (pulsar ? 0.95 : 0.35),
-    ),
-    spin = new Quaternion(),
-    whole = (magnet.rotationQuaternion = lean.clone());
+  const whole = (magnet.rotationQuaternion = new Quaternion());
   return {
     root,
     meshes,
     materials,
     update(time, eye, pixels) {
-      Quaternion.RotationAxisToRef(
-        turns,
-        ((time % PULSAR_TURN_S) / PULSAR_TURN_S) * Math.PI * 2,
-        spin,
-      );
-      spin.multiplyToRef(lean, whole);
+      magnetTurn(time, pulsar, whole);
       halo.scaling.setAll(planeFor(NEUTRON_REACH, eye));
       field.setEnabled(pixels > 1.2);
       matter.setEnabled(pixels > 0.8);

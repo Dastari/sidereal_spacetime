@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 /** Pictures of stars from `stars.html`, one browser for all of them.
  *   node scripts/prefab-render-harness/stars-capture.mjs --out DIR --looks looks.json [--w 960 --h 540] [--api webgpu]
+ *   ... --film: every look has `seconds` and may have `to`, where its camera goes meanwhile; one film.mp4 of all.
  * `looks.json`: { "name": { appearance, radius, camera, ... } }, see `Look` in stars.ts. */
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { cdp, launchChrome, sleep, startHarness } from "./cdp.mjs";
@@ -63,14 +66,55 @@ try {
         Buffer.from(data.split(",")[1], "base64"),
       );
     }
-  const costs = {};
+  const costs = {},
+    FPS = 30,
+    film =
+      process.argv.includes("--film") &&
+      spawn(
+        "ffmpeg",
+        [
+          ...[
+            "-y",
+            "-loglevel",
+            "error",
+            "-f",
+            "image2pipe",
+            "-framerate",
+            FPS,
+          ],
+          ...["-c:v", "mjpeg", "-i", "-", "-c:v", "libx264", "-crf", "20"],
+          ...["-pix_fmt", "yuv420p", "-movflags", "+faststart"],
+          join(out, "film.mp4"),
+        ].map(String),
+        { stdio: ["pipe", "inherit", "inherit"] },
+      );
   for (const [name, look] of Object.entries(looks)) {
     if (only && !only.some((o) => name.startsWith(o))) continue;
     const began = Date.now();
     costs[name] = await run(`stars.look(${JSON.stringify(look)})`);
+    if (film) {
+      const from = look.camera,
+        to = look.to ?? from,
+        frames = Math.round(look.seconds * FPS);
+      for (let i = 0; i < frames; i++) {
+        const s = i / Math.max(1, frames - 1),
+          soft = s * s * (3 - 2 * s),
+          eye = from.map((v, k) => v + (to[k] - v) * soft);
+        await run(`stars.next(${1 / FPS},${JSON.stringify(eye)})`);
+        const { data } = await page("Page.captureScreenshot", {
+          ...{ format: "jpeg", quality: 95 },
+        });
+        if (!film.stdin.write(Buffer.from(data, "base64")))
+          await once(film.stdin, "drain");
+      }
+    }
     const { data } = await page("Page.captureScreenshot", { format: "png" });
     writeFileSync(join(out, `${name}.png`), Buffer.from(data, "base64"));
     console.log(name, JSON.stringify(costs[name]), `${Date.now() - began} ms`);
+  }
+  if (film) {
+    film.stdin.end();
+    await once(film, "close");
   }
   writeFileSync(join(out, "costs.json"), JSON.stringify(costs, null, 2));
   session.close();
