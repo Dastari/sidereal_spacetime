@@ -98,10 +98,16 @@ test("a wreck on the way of a supercruise run does not end the flight", () => {
 }, 240_000);
 
 test("an order to fly to a ship arrives beside it, also when it stopped there later", () => {
-  const { put, fly } = between(43, 1),
+  const { put, fly, order } = between(43, 1),
     goal = { x: AT.x + 300, y: AT.y + 900 };
   put(0, goal);
-  const there = fly(goal);
+  // What was ordered stays as given until the ship there can be seen (#2098).
+  let asked: Point | undefined;
+  const there = fly(goal, (tick) => {
+    if (!tick) asked = { x: order().goalX, y: order().goalY };
+  });
+  expect(asked).toEqual(goal);
+  expect(order()).not.toMatchObject({ goalX: goal.x, goalY: goal.y });
   expect(there).toMatchObject({ reason: "Arrived" });
   expect(there.room).toBeGreaterThan(30);
   expect(there.room).toBeLessThan(100);
