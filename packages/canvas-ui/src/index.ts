@@ -3749,6 +3749,7 @@ export function createGameUI(
           abilities(),
           atHelm() ? actions.useAbility : undefined,
         );
+        if (row) instruments.push(row);
         // Also for a pilot without such keys, who joined somebody else.
         if (state.skillNote)
           drawSkillNote(
