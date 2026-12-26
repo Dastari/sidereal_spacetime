@@ -33,7 +33,7 @@ it("no furniture covers what is printed on a wall", () => {
         lone = !all.some((q) => q.room === p.room && q !== p),
         foot = p.bare ? (lone ? 2.6 : 2.5) : p.high ? 2.05 : 1.4;
       return furnish!.rooms[p.room]!.filter(([piece, x, y, z, turn]) => {
-        const [ax, ay, , bx, by, top] = STATION_PIECES[piece]!.bounds,
+        const [ax, ay, , bx, by, top] = STATION_PIECES.get(piece)!.bounds,
           [c, s] = [Math.cos, Math.sin].map((f) => f((turn * Math.PI) / 180)),
           corners = [ax, bx].flatMap((a) =>
             [ay, by].map((b) => [x + a * c! - b * s!, y + a * s! + b * c!]),
