@@ -1,3 +1,4 @@
+import { stockId } from "@sidereal/content/material-stock";
 /** Read the conveyor test floor as a line, and one of its machines as a window.
  * A server that reports the same facts can fill `LineView` directly. */
 import { BUFFER_UNITS } from "@sidereal/content/conveyor";
@@ -110,7 +111,7 @@ export function readRuns({ net }: Pick<Floor, "net">): Run[] {
 function goodsOn(floor: Floor, runs: readonly Run[]) {
   const { net, state, catalog } = floor;
   const solid = (id: string) => {
-    const p = catalog.get(id);
+    const p = catalog.get(stockId(id));
     return !!p && transportFor(p) === "belt";
   };
   const goods = runs.map(() => new Set<string>());

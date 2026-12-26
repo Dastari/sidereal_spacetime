@@ -1,3 +1,4 @@
+import { veinGrades } from "@sidereal/content/material-grades";
 /**
  * Server authority for procedural asteroid field entities (#1180, #1045):
  * - Caches compiled procedural fields per (systemId, map revision) to avoid per-tick JSON.parse.
@@ -70,6 +71,7 @@ const MICROS_MIN = BigInt(FIELD_LIMITS.minRespawnSeconds) * 1_000_000n;
 export const FIELD_PHYSICS_RANGE_M = 220;
 
 export interface TouchedRockVein {
+  selected?: number;
   index: number;
   materialId: string;
   remainingUnits: number;
@@ -373,11 +375,19 @@ export function readRockVeins(
         ? Math.max(0, Math.min(v.totalUnits, Math.floor(row.remainingUnits)))
         : v.totalUnits;
     const cut = Math.max(0, v.totalUnits - remaining);
+    const selected = Math.min(
+      remaining,
+      row?.selected ??
+        (isPieceId(rock.id)
+          ? 0
+          : veinGrades(rock.fieldId, v.materialId, v.totalUnits)[2]),
+    );
     return {
       index: v.index,
       materialId: v.materialId,
       remainingUnits: remaining,
       cutUnits: cut,
+      ...(selected || row?.selected !== undefined ? { selected } : {}),
     };
   });
 }
@@ -487,6 +497,7 @@ export function nearbyProceduralFieldRocks(
 }
 
 export interface NearbyFieldRockVeinSummary {
+  selectedUnits: number;
   rockId: string;
   systemId: string;
   primaryMaterialId: string;
@@ -553,6 +564,9 @@ export function nearbyProceduralFieldRockVeins(
       rockId: rock.id,
       systemId,
       primaryMaterialId: primary,
+      selectedUnits: veins
+        .filter((v) => v.materialId === primary)
+        .reduce((n, v) => n + (v.selected ?? 0), 0),
       veinAppearance,
       remainingUnits,
       totalUnits,

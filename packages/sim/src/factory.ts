@@ -52,6 +52,8 @@ type Catalog = ReadonlyMap<string, Product>;
 export type Plant = Workcell & {
   size: MachineSize;
   target: string;
+  /** Server-quoted recipe, pinned for the lifetime of this selection. */
+  work?: Product;
   /** Goods of a recipe with several parts, laid aside for the coming batches of a small
    * machine. Its one slot is free again for the next part. */
   staged?: { target: string; inputs: Bill };
@@ -91,7 +93,7 @@ function used(bin: Bill) {
   return count(Object.values(bin).reduce((total, n) => total + count(n), 0));
 }
 function cycle(catalog: Catalog, plant: Plant) {
-  const target = catalog.get(plant.target),
+  const target = plant.work ?? catalog.get(plant.target),
     product = target && madeIn(target, plant.facility);
   if (
     !product ||
