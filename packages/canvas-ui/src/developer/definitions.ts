@@ -74,6 +74,13 @@ export interface DefinitionFormProps {
 export interface DeveloperDefinitionsProps {
   readonly tabs: readonly NavItem[];
   readonly tab: string;
+  /** Optional sections within a tab. Search can expand a short initial list on demand. */
+  readonly sections?: {
+    readonly items: readonly NavItem[];
+    readonly value: string;
+    readonly change: (id: string) => void;
+    readonly searchRows?: () => readonly DefinitionLine[];
+  };
   /** What the search says that it looks for. */
   readonly things?: string;
   readonly openTab: (id: string) => void;
@@ -302,12 +309,36 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
             { icon: "add" },
           );
         }
-        const table = { ...body, h };
+        const data = tableOf(p);
+        let y = body.y;
+        if (p.sections) {
+          const sections = p.sections;
+          drawTabs(
+            ui,
+            id + "-sections",
+            { ...body, h: 36 },
+            {
+              items: sections.items,
+              value: sections.value,
+              variant: "pill",
+              change: (next) => {
+                data.setState({ query: "", filters: [], sort: [] });
+                sections.change(next);
+              },
+            },
+          );
+          y += 44;
+          h -= 44;
+        }
+        const table = { ...body, y, h: Math.max(0, h) };
         if (p.status && !p.lines.length)
           drawStatusMessage(ui, id + "-status", table, p.status);
         else
-          tableOf(p).draw(table, {
-            rows: p.lines,
+          data.draw(table, {
+            rows:
+              data.state.query.trim() && p.sections?.searchRows
+                ? p.sections.searchRows()
+                : p.lines,
             mode: "single",
             selected: new Set(p.selected === undefined ? [] : [p.selected]),
             onSelect: (next) => p.select([...next][0]),
