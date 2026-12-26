@@ -38,8 +38,16 @@ import {
   furnitureNeeded,
   readFurnitureRows,
   roomRows,
+  standingInRoom,
   withRoomFurniture,
 } from "./station-dress";
+import {
+  overheadFaults,
+  readRoomOverhead,
+  roomOverhead,
+  withRoomOverhead,
+  type RoomOverhead,
+} from "./overhead-place";
 import { outsideFaults } from "./station-place";
 
 export * from "./station-blueprint";
@@ -127,6 +135,15 @@ export function plainStationPlanError(plan: StationPlan, raw: string): string {
   if (m)
     return `${linkText(m[1]!)} needs room to step on and off on deck ${m[2]!}`;
 
+  const over = [...(plan.gantries ?? []), ...(plan.cranes ?? [])],
+    overText = (id: string) =>
+      over.some((v) => v.id === id && "kind" in v) ? "The crane" : "The gantry";
+  m = /^(\S+) leaves its room$/.exec(raw);
+  if (m) return `${overText(m[1]!)} would stand outside its room`;
+
+  m = /^nobody gets up to (\S+)$/.exec(raw);
+  if (m) return "A gantry needs stairs or a ladder";
+
   m = /^(\S+) is in a missing room$/.exec(raw);
   if (m) return `${fixText(m[1]!)} has no room under it`;
 
@@ -186,6 +203,12 @@ export type StationCommand =
       readonly do: "set-furniture";
       readonly room: string;
       readonly rows: readonly StationFurnishRow[] | null;
+    }
+  /** All gantries and cranes of a room at once (#1823). */
+  | {
+      readonly do: "set-overhead";
+      readonly room: string;
+      readonly overhead: RoomOverhead;
     };
 
 export type StationDraftChange = DraftChange<StationPlan, StationCommand>;
@@ -385,6 +408,7 @@ function findProblems(
 const roomFaults = (plan: StationPlan, room: StationRoom) => [
   ...outsideFaults(plan, room),
   ...furnitureFaults(plan, room),
+  ...overheadFaults(plan, room, standingInRoom(plan, room.id)),
 ];
 /** Nothing about the room itself, its doors, fixtures and furniture was changed. */
 function sameRoom(
@@ -398,6 +422,7 @@ function sameRoom(
       room.rect,
       plan.doors.filter((d) => d.a === room.id || d.b === room.id),
       plan.fixtures.filter((f) => f.room === room.id),
+      roomOverhead(plan, room.id),
     ]);
   return (
     roomRows(a, was.id) === roomRows(b, now.id) && of(a, was) === of(b, now)
@@ -709,6 +734,14 @@ export function readStationCommands(raw: unknown): StationCommand[] {
           room: item.room,
           rows: item.rows === null ? null : readFurnitureRows(item.rows),
         };
+      case "set-overhead":
+        if (typeof item.room !== "string" || !ID_RE.test(item.room))
+          throw new Error("Invalid room id");
+        return {
+          do: "set-overhead",
+          room: item.room,
+          overhead: readRoomOverhead(item.overhead, item.room),
+        };
       default:
         throw new Error(`Unknown station command "${item.do}"`);
     }
@@ -845,6 +878,7 @@ export function editStation(
   let fixtures = [...before.fixtures];
   let dockingControl = before.dockingControl;
   const furniture = new Map<string, readonly StationFurnishRow[] | undefined>();
+  const overhead = new Map<string, RoomOverhead>();
   const undo: StationCommand[] = [];
 
   const reject = (text: string, piece?: string): StationEditResult => ({
@@ -1032,6 +1066,21 @@ export function editStation(
         furniture.set(cmd.room, cmd.rows ?? undefined);
         break;
       }
+      case "set-overhead": {
+        const room = [...rooms, ...before.rooms].find((r) => r.id === cmd.room);
+        if (!room) return reject(`Room "${cmd.room}" does not exist`, cmd.room);
+        undo.unshift({
+          do: "set-overhead",
+          room: cmd.room,
+          overhead: overhead.get(cmd.room) ?? roomOverhead(before, cmd.room),
+        });
+        const at = { wing: room.wing, deck: room.deck, room: room.id };
+        overhead.set(cmd.room, {
+          gantries: cmd.overhead.gantries.map((g) => ({ ...g, ...at })),
+          cranes: cmd.overhead.cranes.map((c) => ({ ...c, ...at })),
+        });
+        break;
+      }
     }
   }
 
@@ -1039,6 +1088,7 @@ export function editStation(
     ...{ ...before, rooms, doors, fixtures },
     ...(dockingControl === undefined ? {} : { dockingControl }),
   };
+  for (const [id, now] of overhead) next = withRoomOverhead(next, id, now);
   // What hangs on a wall and hides a print follows from the walls too.
   for (const room of rooms) {
     const old = before.rooms.find((r) => r.id === room.id),
@@ -1116,6 +1166,11 @@ export function stationStepWords(
         const name =
           before.rooms.find((r) => r.id === c.room)?.name ?? "the new room";
         return `${furnitureWords(roomRows(before, c.room), c.rows ?? []) || "Furniture"} in ${name}`;
+      }
+      case "set-overhead": {
+        const name =
+          before.rooms.find((r) => r.id === c.room)?.name ?? "the new room";
+        return `Changed the gantries and cranes in ${name}`;
       }
     }
   });
@@ -1201,6 +1256,32 @@ export function stationComparison(
       ...{ label: "Docking control", before: had, after: has },
     });
     lines.push(`Turns docking control ${has}`);
+  }
+
+  for (const [kind, label, was, now] of [
+    ["gantry", "gantry", before.gantries, after.gantries],
+    ["crane", "crane", before.cranes, after.cranes],
+  ] as const) {
+    const roomName = (id: string) =>
+        [...after.rooms, ...before.rooms].find((r) => r.id === id)?.name ?? id,
+      old = new Map((was ?? []).map((v) => [v.id, v])),
+      next = new Map((now ?? []).map((v) => [v.id, v]));
+    for (const v of [...next.values(), ...old.values()]) {
+      const a = old.get(v.id),
+        b = next.get(v.id);
+      // One that is in both is looked at once.
+      if (
+        (a && b && v === a && a !== b) ||
+        stableStringify(a ?? 0) === stableStringify(b ?? 0)
+      )
+        continue;
+      const what = !a ? "Adds" : !b ? "Removes" : "Changes";
+      changes.push({
+        ...{ id: `${kind}:${v.id}`, group: "Gantries and cranes" },
+        label: `${what} a ${label} in ${roomName(v.room)}`,
+      });
+      lines.push(`${what} a ${label} in ${roomName(v.room)}`);
+    }
   }
 
   const oldRooms = new Map(before.rooms.map((r) => [r.id, r]));
