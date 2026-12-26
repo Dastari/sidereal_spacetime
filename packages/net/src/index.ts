@@ -519,6 +519,8 @@ export function bindGameTableRevisions(options: {
   }
 
   for (const key of gameViewKeys(constructionReview)) {
+    // Diagnostics poll this view directly. Its clock must not invalidate the world.
+    if (key === "ownSimulationStats") continue;
     const domain = GAME_TABLE_DOMAINS[key];
     if (key === "componentCatalogSnapshots") {
       attachTable(db[key], domain, {
