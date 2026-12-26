@@ -233,6 +233,14 @@ export function partDistanceM(
     Math.max(min[1] - y, 0, y - max[1]),
   );
 }
+/** The middle of a placed part, from the middle of the ship: to starboard and ahead. */
+export function partPoint(
+  doc: ShipPrefabDocumentV1,
+  { min, max }: Pick<PrefabShipObject, "min" | "max">,
+): [number, number] {
+  const [ox, oy] = prefabOrigin(doc);
+  return [oy - (min[1] + max[1]) / 2, (min[0] + max[0]) / 2 - ox];
+}
 export function impactedMount(
   doc: ShipPrefabDocumentV1,
   objects: readonly PrefabShipObject[],

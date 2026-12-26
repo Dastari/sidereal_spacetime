@@ -59,6 +59,7 @@ uniform vec3 fogColor;
 uniform vec3 fogGlow;
 uniform vec4 fogStrike; // place from the ship, how bright
 uniform vec3 fogStrikeHue;
+uniform vec4 fogThreads; // colour of their light, and how many
 uniform float fogLights;
 uniform vec4 fogLightAt[${FOG_LIGHTS}];   // place from the ship, reach
 uniform vec4 fogLightHue[${FOG_LIGHTS}];
@@ -113,9 +114,18 @@ void main(){
   vec3 d=p-fogLightAt[i].xyz;float reach=fogLightAt[i].w,q=1.-min(1.,dot(d,d)/(reach*reach));
   c+=fogLightHue[i].rgb*q*q*q*(.35+.9*cloud);
  }
+ c=ceiling(c)*a;
+ // White-hot threads that crawl through the banks and tear. They shine, so thin fog does not take them away.
+ if(fogThreads.w>.001){
+  vec4 way=texture2DLodEXT(areaNoise,at*2.3+bend*1.8+vec2(fogPlace.w,-fogPlace.z)*3.1+.43,0.);
+  float line=1.-abs(way.g*2.-1.);
+  float some=smoothstep(.46,.74,small.b*.6+big.g*.4)*max(0.,.5+.5*sin(fogSize.z*.9+big.b*21.+way.r*8.));
+  vec3 hot=fogThreads.rgb*pow(line,10.)*.30+mix(fogThreads.rgb,vec3(1.),.7)*smoothstep(.94,.99,line)*.85;
+  c+=hot*some*fogThreads.w*min(1.,a*5.)*(1.-.6*away);
+ }
  // Half a step of colour, so that no bands are seen in the dark.
  float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
- gl_FragColor=vec4(ceiling(c)*a+grain/255./4.,a);
+ gl_FragColor=vec4(c+grain/255./4.,a);
 }`;
 
 /** Something that shines into the fog. */
@@ -205,7 +215,7 @@ export function createAreaFog(
       uniforms: [
         ...["worldViewProjection", "ahead", "right", "up", "span", "eye"],
         ...["fogPlace", "fogShape", "fogSize", "fogColor", "fogGlow"],
-        ...["fogStrike", "fogStrikeHue"],
+        ...["fogStrike", "fogStrikeHue", "fogThreads"],
         ...["fogLights", "fogLightAt", "fogLightHue"],
       ],
       samplers: ["areaNoise"],
@@ -226,6 +236,7 @@ export function createAreaFog(
     shape = new Vector4(),
     size = new Vector4(),
     strikeAt = new Vector4(),
+    threads = new Vector4(),
     color = new Vector3(),
     at = new Array<number>(FOG_LIGHTS * 4).fill(0),
     hue = new Array<number>(FOG_LIGHTS * 4).fill(0);
@@ -295,6 +306,13 @@ export function createAreaFog(
       material.setVector3(
         "fogStrikeHue",
         color.set(...(strike?.hue ?? [0, 0, 0])).clone(),
+      );
+      material.setVector4(
+        "fogThreads",
+        threads.set(
+          ...(fog.threadColor ?? ([1, 1, 1] as const)),
+          fog.threads ?? 0,
+        ),
       );
       const lights = now.lights ?? [],
         n = Math.min(FOG_LIGHTS, lights.length);

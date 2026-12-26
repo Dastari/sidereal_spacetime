@@ -11,6 +11,25 @@ export interface CelestialAppearance {
   atmosphere: string;
   rings?: boolean;
 }
+/** A sky that moves instead of a picture. Colours as on the screen; `render/environment/area-sky` draws it. */
+export interface MovingSky {
+  /** Between the clouds, the clouds, the crests of their folds, and the torn bright edges. */
+  readonly low: readonly [number, number, number];
+  readonly body: readonly [number, number, number];
+  readonly crest: readonly [number, number, number];
+  readonly torn: readonly [number, number, number];
+  /** Flashes far away in the clouds, where lightning belongs to the area. */
+  readonly flash: readonly [number, number, number];
+  /** 0: folded and torn. 1: smooth and still. */
+  readonly calm: number;
+  /** White-hot threads that crawl through it, 0 to 1. */
+  readonly threads: number;
+  /** How dark the hollows are, and what is left of the light when one looks down on it, 0 to 1. */
+  readonly hollow: number;
+  readonly above: number;
+  /** How fast it moves. 1 is slow murk. */
+  readonly speed: number;
+}
 export interface SpaceVista {
   id: string;
   name: string;
@@ -20,8 +39,8 @@ export interface SpaceVista {
   dust: number;
   seed: number;
   nebulaAsset?: string;
-  /** A sky that is not a picture but moves: `render/environment/area-sky` draws it. */
-  moving?: "green-storm";
+  /** A sky that is not a picture but moves. */
+  moving?: MovingSky;
   bodies: readonly CelestialAppearance[];
 }
 export const SPACE_VISTAS: readonly SpaceVista[] = [
@@ -201,9 +220,94 @@ export const SPACE_VISTAS: readonly SpaceVista[] = [
     description: "Slow green murk with cracks of light that run through it.",
     nebulaTint: [0, 0, 0],
     nebulaStrength: 0,
-    moving: "green-storm",
+    moving: {
+      ...{ low: [0.001, 0.012, 0.017], body: [0.006, 0.07, 0.056] },
+      ...{ crest: [0.022, 0.27, 0.115], torn: [0.096, 0.528, 0.192] },
+      ...{ flash: [0.05, 0.46, 0.21], calm: 0, threads: 0 },
+      ...{ hollow: 0.86, above: 0.64, speed: 1 },
+    },
     dust: 0.6,
     seed: 53,
+    bodies: [],
+  },
+  {
+    id: "plasma-storm",
+    name: "Plasma storm",
+    description: "Violet and pink clouds with white-hot threads in them.",
+    nebulaTint: [0, 0, 0],
+    nebulaStrength: 0,
+    moving: {
+      ...{ low: [0.014, 0.002, 0.024], body: [0.085, 0.012, 0.125] },
+      ...{ crest: [0.36, 0.045, 0.43], torn: [0.8, 0.12, 0.62] },
+      ...{ flash: [0.62, 0.15, 0.62], calm: 0, threads: 0.9 },
+      ...{ hollow: 0.72, above: 0.72, speed: 2.4 },
+    },
+    dust: 0.7,
+    seed: 71,
+    bodies: [],
+  },
+  {
+    id: "grey-fog",
+    name: "Grey fog",
+    description: "Even grey in every direction.",
+    nebulaTint: [0, 0, 0],
+    nebulaStrength: 0,
+    moving: {
+      ...{ low: [0.045, 0.048, 0.052], body: [0.12, 0.126, 0.134] },
+      ...{ crest: [0.05, 0.052, 0.055], torn: [0.05, 0.052, 0.055] },
+      ...{ flash: [0, 0, 0], calm: 1, threads: 0 },
+      ...{ hollow: 0.3, above: 0.7, speed: 0.4 },
+    },
+    dust: 0.2,
+    seed: 83,
+    bodies: [],
+  },
+  {
+    id: "ice-haze",
+    name: "Ice haze",
+    description: "Pale haze of fine ice that shines in the light of the star.",
+    nebulaTint: [0, 0, 0],
+    nebulaStrength: 0,
+    moving: {
+      ...{ low: [0.018, 0.03, 0.05], body: [0.075, 0.115, 0.165] },
+      ...{ crest: [0.17, 0.23, 0.31], torn: [0.34, 0.43, 0.54] },
+      ...{ flash: [0, 0, 0], calm: 0.55, threads: 0 },
+      ...{ hollow: 0.5, above: 0.7, speed: 0.5 },
+    },
+    dust: 1,
+    seed: 97,
+    bodies: [],
+  },
+  {
+    id: "ember-dust",
+    name: "Ember dust",
+    description: "Glowing dust that a star blows out.",
+    nebulaTint: [0, 0, 0],
+    nebulaStrength: 0,
+    moving: {
+      ...{ low: [0.024, 0.006, 0.001], body: [0.14, 0.037, 0.008] },
+      ...{ crest: [0.46, 0.135, 0.022], torn: [1, 0.4, 0.07] },
+      ...{ flash: [0, 0, 0], calm: 0.1, threads: 0.12 },
+      ...{ hollow: 0.8, above: 0.66, speed: 1.8 },
+    },
+    dust: 1,
+    seed: 109,
+    bodies: [],
+  },
+  {
+    id: "black-field",
+    name: "Black field",
+    description: "No star shines through.",
+    nebulaTint: [0, 0, 0],
+    nebulaStrength: 0,
+    moving: {
+      ...{ low: [0, 0, 0.001], body: [0.005, 0.005, 0.008] },
+      ...{ crest: [0.008, 0.008, 0.012], torn: [0.012, 0.012, 0.017] },
+      ...{ flash: [0, 0, 0], calm: 0.8, threads: 0 },
+      ...{ hollow: 0.6, above: 0.8, speed: 0.15 },
+    },
+    dust: 0.1,
+    seed: 127,
     bodies: [],
   },
 ];

@@ -5,8 +5,8 @@
  */
 import {
   AMBIENCE_LOOKS,
-  ambienceLook,
   CLEAR_AMBIENCE,
+  fullAreaAmbience,
   type AmbienceFog,
   type AmbienceLight,
   type AmbienceMusic,
@@ -28,6 +28,7 @@ import {
   type SpaceRegion,
 } from "./space-background";
 
+export { fullAreaAmbience };
 type Writable<T> = {
   -readonly [K in keyof T]: T[K] extends AmbienceRgb
     ? [number, number, number]
@@ -61,10 +62,13 @@ const clear = (): Mixed => ({
     ...CLEAR_AMBIENCE.fog,
     color: copyRgb(CLEAR_AMBIENCE.fog.color),
     glow: copyRgb(CLEAR_AMBIENCE.fog.glow),
+    threadColor: copyRgb(CLEAR_AMBIENCE.fog.threadColor!),
+    fleck: copyRgb(CLEAR_AMBIENCE.fog.fleck!),
   },
   light: {
     ...CLEAR_AMBIENCE.light,
     ambientTint: copyRgb(CLEAR_AMBIENCE.light.ambientTint),
+    rockTint: copyRgb(CLEAR_AMBIENCE.light.rockTint!),
   },
   storm: {
     ...CLEAR_AMBIENCE.storm,
@@ -74,22 +78,6 @@ const clear = (): Mixed => ({
   effects: AREA_SCREEN_EFFECTS.map(() => 0),
 });
 
-/** An area's own values on top of the ready look it names. */
-export function fullAreaAmbience(a: AreaAmbience): AreaAmbience {
-  const look = ambienceLook(a.look)?.ambience;
-  if (!look) return a;
-  const both = <T extends object>(x?: T, y?: T) =>
-    x || y ? ({ ...x, ...y } as T) : undefined;
-  return {
-    ...a,
-    fog: both(look.fog, a.fog),
-    light: both(look.light, a.light),
-    storm: both(look.storm, a.storm),
-    effects: both(look.effects, a.effects),
-    dust: a.dust ?? look.dust,
-    music: a.music ?? look.music,
-  };
-}
 /** Moves `now` towards `to` by `share`, in place. `own` 0 to 1 is how much of `now` can be seen: a colour of
  * something that is not there yet is taken over at once. */
 function towards<T extends object>(now: T, to: Partial<T>, share: number) {

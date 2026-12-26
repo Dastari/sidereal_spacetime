@@ -7,7 +7,7 @@ import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { spaceVista } from "@sidereal/content/environment";
+import { spaceVista, type MovingSky } from "@sidereal/content/environment";
 import {
   createAmbienceGlide,
   hasAmbience,
@@ -26,7 +26,7 @@ import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { boltStand, createAreaBolt, type AreaBoltNow } from "./area-bolt";
 import { createAreaFog, type FogLight } from "./area-fog";
 import { createAreaNoise } from "./area-noise";
-import { createAreaSky } from "./area-sky";
+import { createAreaSky, mixSkies } from "./area-sky";
 import { createAreaWisps, type FogBody } from "./area-wisps";
 import type { AreaLight } from "./jump-light";
 import { createViewAxes } from "./jump-wave-pass";
@@ -102,6 +102,8 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     lines: Pick<AreaStrike, "way" | "branches"> | undefined,
     warmed = false,
     skyIn = 0,
+    skyAge = 0,
+    skyLook: MovingSky | undefined,
     fogIn = 0;
   const glide = createAmbienceGlide(),
     toStrike = new Vector3(),
@@ -206,9 +208,16 @@ export function createAreaView(scene: Scene, root: TransformNode) {
       }
       const ambience = glide.update(target, f.dt, f.hidden);
       if (any && f.quiet && !warmed) prepare();
-      let moving = 0;
-      for (const { id, weight } of ambience.backdrop)
-        if (spaceVista(id).moving) moving += weight;
+      const skies = ambience.backdrop.flatMap(({ id, weight }) => {
+          const sky = spaceVista(id).moving;
+          return sky && weight > 0 ? [{ sky, weight }] : [];
+        }),
+        moving = skies.reduce((sum, { weight }) => sum + weight, 0);
+      if (moving > 0)
+        skyLook = mixSkies(
+          skies.map((s) => ({ ...s, weight: s.weight / moving })),
+        );
+      skyAge = (skyAge || f.age) + f.dt * (skyLook?.speed ?? 1);
       const still =
         moving < 0.999
           ? ambience.backdrop
@@ -238,7 +247,8 @@ export function createAreaView(scene: Scene, root: TransformNode) {
       if (showsFog && theFog().ready()) fogIn = Math.min(1, fogIn + step);
       else if (!showsFog) fogIn = 0;
       sky?.update(showsSky ? moving * skyIn : 0, eye, {
-        ...{ age: f.age, x: f.x, y: f.y },
+        ...{ age: skyAge, x: f.x, y: f.y },
+        look: skyLook ?? spaceVista("green-storm").moving!,
         bolt: struck && {
           ...{ direction: toStrike, light: bright, hue },
         },
@@ -271,6 +281,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
         : 0;
       if (stone.share) {
         stone.rim = [...ambience.fog.glow];
+        stone.tint = [...ambience.light.rockTint!];
         const lit = bright * (struck?.near ? 0.55 : 0.25);
         stone.strike = [hue[0] * lit, hue[1] * lit, hue[2] * lit];
         const at_ = struck?.near ? center : toStrike.scale(95);

@@ -73,6 +73,7 @@ export const GAME_VIEW_KEYS = [
   "ownScannerContacts",
   "ownShipShields",
   "ownShipRadiation",
+  "visibleShipLightning",
   "ownShipPropellant",
   "ownSimulationStats",
   "ownShipTanks",

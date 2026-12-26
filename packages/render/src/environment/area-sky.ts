@@ -1,5 +1,6 @@
 /**
- * The moving sky of an area: slow green murk with veins of light, and lightning that runs through it. It
+ * The moving sky of an area: slow murk with veins of light, and lightning that runs through it. Its colours
+ * and its temper are data (`MovingSky`). It
  * lies over the sky of the system as far as the ship is in the area, so the two can mix, and is drawn only
  * then. `AREA_SKY` asks one thing: which colour lies in this direction.
  */
@@ -10,6 +11,7 @@ import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { SPACE_VISTAS, type MovingSky } from "@sidereal/content/environment";
 import { setMeshRole } from "../mesh-roles";
 import { skyVertex } from "./shaders";
 
@@ -24,6 +26,12 @@ uniform vec3 areaMove;     // seconds, and how far the ship has come, in turns o
 uniform vec4 areaBolt;     // direction of the lightning, and how bright it is
 uniform vec2 areaBoltHow;  // light on the whole sky, and the dim flashes far away
 uniform vec3 areaBoltHue;
+uniform vec3 skyLow;
+uniform vec3 skyBody;
+uniform vec3 skyCrest;
+uniform vec3 skyTorn;
+uniform vec3 skyFlash;
+uniform vec4 skyHow;       // calm, threads, how dark the hollows are, light seen from above
 ${softCeiling(0.42, 1.5)}
 float areaHash(float n){return fract(sin(n*127.1)*43758.5453);}
 vec3 areaSky(vec3 d){
@@ -39,24 +47,26 @@ vec3 areaSky(vec3 d){
  vec2 curl=bend*1.4+(mid.rg-.5)*.42;
  vec4 fold=texture2D(areaNoise,at*4.3+curl+vec2(t*.0026,t*.0034));
  vec4 fine=texture2D(areaNoise,at*11.-curl*1.8-vec2(t*.004,t*.0022)+.13);
- float murk=wide.r*.44+mid.g*.31+fold.r*.17+fine.r*.08;
+ float wild=1.-skyHow.x;
+ float murk=wide.r*.44+mid.g*.31+mix(.125,fold.r*.17+fine.r*.08,wild);
  float body=smoothstep(.33,.66,murk);
  // Crests of the folds, and torn bright edges where a cloud ends.
  float crest=1.-abs(fold.r*2.-1.);crest*=crest*crest;
  float torn=(murk-.51)/.05;torn=exp(-torn*torn)*(.25+.75*smoothstep(.35,.75,fine.g*.6+fold.b*.5));
  float hollow=smoothstep(.62,.26,mid.r*.62+wide.g*.38);
  float breath=.8+.2*sin(t*.19+wide.g*9.);
- vec3 c=mix(vec3(.001,.012,.017),vec3(.006,.070,.056),body);
- c+=vec3(.022,.27,.115)*crest*body*breath;
- c+=vec3(.12,.66,.24)*torn*breath*.8;
+ torn*=mix(1.,.45,skyHow.x);
+ vec3 c=mix(skyLow,skyBody,body);
+ c+=skyCrest*crest*body*breath*mix(1.,.5,skyHow.x);
+ c+=skyTorn*torn*breath;
  // Seen from above it is deep and dark while nothing strikes, from the helm it is a view.
- c*=(1.-.86*hollow)*mix(.64,1.,smoothstep(-.75,-.25,d.y));
+ c*=(1.-skyHow.z*hollow)*mix(skyHow.w,1.,smoothstep(-.75,-.25,d.y));
  // Far flashes that light a cloud from within.
  for(int i=0;i<3;i++){
   float k=float(i),n=t*(.13+k*.021)+k*.37,cell=floor(n),ph=n-cell;
   vec2 q=p-(vec2(areaHash(cell+k*17.),areaHash(cell*1.7+k*29.+5.))-.5)*2.2;
   float glow=smoothstep(0.,.03,ph)*exp(-ph*13.)*(1.+.7*sin(ph*95.)*exp(-ph*9.));
-  c+=vec3(.05,.46,.21)*glow*areaBoltHow.y*exp(-dot(q,q)*7.)*(.10+1.2*body*(1.-.6*hollow)+.8*torn);
+  c+=skyFlash*glow*areaBoltHow.y*exp(-dot(q,q)*7.)*(.10+1.2*body*(1.-.6*hollow)+.8*torn);
  }
  // A strike lights the clouds round it: their crests and edges, not a round patch.
  if(areaBolt.w>.001){
@@ -64,11 +74,19 @@ vec3 areaSky(vec3 d){
   float shape=.01+.30*body*body+.95*crest*body+1.2*torn;
   c+=areaBoltHue*areaBolt.w*(areaBoltHow.x*.05+pow(near,11.)*.75)*shape*(1.-.7*hollow);
  }
- return ceiling(c);
+ c=ceiling(c);
+ // White-hot threads crawl along the folds, thick with light round them. Over the ceiling, or they would be dull.
+ if(skyHow.y>.001){
+  vec4 a=texture2D(areaNoise,at*3.1+curl*1.6+vec2(t*.0052,-t*.0041)+.71);
+  float line=1.-abs(a.g*2.-1.),where=smoothstep(.42,.72,mid.b*.55+wide.r*.45)*(.55+.45*sin(t*.7+wide.g*23.+a.r*9.));
+  c+=(skyTorn*pow(line,9.)*.55+mix(skyTorn,vec3(1.),.72)*smoothstep(.955,.995,line)*.85)*max(0.,where)*skyHow.y;
+ }
+ return c;
 }
 `;
 export const AREA_SKY_UNIFORMS = [
   ...["areaMove", "areaBolt", "areaBoltHow", "areaBoltHue"],
+  ...["skyLow", "skyBody", "skyCrest", "skyTorn", "skyFlash", "skyHow"],
 ];
 export const areaSkyFragment = /* glsl */ `
 precision highp float;
@@ -97,6 +115,27 @@ export interface AreaSkyNow {
   };
   /** 0 to 1: the dim flashes far away in the clouds. */
   readonly flashes?: number;
+  readonly look: MovingSky;
+}
+/** Several moving skies at once are one between them. `weight` adds up to 1. */
+export function mixSkies(
+  of: readonly { sky: MovingSky; weight: number }[],
+): MovingSky {
+  const first = of[0]!.sky;
+  if (of.length === 1) return first;
+  const one = (key: "calm" | "threads" | "hollow" | "above" | "speed") =>
+      of.reduce((sum, { sky, weight }) => sum + sky[key] * weight, 0),
+    rgb = (key: "low" | "body" | "crest" | "torn" | "flash") => {
+      const at = (i: 0 | 1 | 2) =>
+        of.reduce((sum, { sky, weight }) => sum + sky[key][i] * weight, 0);
+      return [at(0), at(1), at(2)] as const;
+    };
+  return {
+    ...{ low: rgb("low"), body: rgb("body"), crest: rgb("crest") },
+    ...{ torn: rgb("torn"), flash: rgb("flash"), calm: one("calm") },
+    ...{ threads: one("threads"), hollow: one("hollow") },
+    ...{ above: one("above"), speed: one("speed") },
+  };
 }
 /** The ship's way goes round after this, so its place stays exact far out in a system. */
 const TURN_M = 26_000;
@@ -107,8 +146,17 @@ const NONE = new Vector4();
 export function bindAreaSky(
   m: ShaderMaterial,
   noise: BaseTexture,
-  { age, x, y, bolt, flashes = 0 }: AreaSkyNow,
+  { age, x, y, bolt, flashes = 0, look }: AreaSkyNow,
 ) {
+  m.setVector3("skyLow", Vector3.FromArray(look.low));
+  m.setVector3("skyBody", Vector3.FromArray(look.body));
+  m.setVector3("skyCrest", Vector3.FromArray(look.crest));
+  m.setVector3("skyTorn", Vector3.FromArray(look.torn));
+  m.setVector3("skyFlash", Vector3.FromArray(look.flash));
+  m.setVector4(
+    "skyHow",
+    new Vector4(look.calm, look.threads, look.hollow, look.above),
+  );
   m.setTexture("areaNoise", noise);
   m.setVector3("areaMove", new Vector3(age % 10_000, turn(x), -turn(y)));
   m.setVector2("areaBoltHow", new Vector2(1, flashes));
@@ -149,7 +197,8 @@ export function createAreaSky(
   material.disableDepthWrite = true;
   mesh.material = material;
   mesh.setEnabled(false);
-  bindAreaSky(material, noise, { age: 0, x: 0, y: 0 });
+  const look = SPACE_VISTAS.find((v) => v.moving)!.moving!;
+  bindAreaSky(material, noise, { ...{ age: 0, x: 0, y: 0 }, look });
   material.setVector3("areaBoltHue", Vector3.Zero());
   material.setFloat("share", 0);
   return {

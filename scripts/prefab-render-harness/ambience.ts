@@ -3,12 +3,14 @@
  * from one place to the next. No server; the map is the kept one with the dark field on it.
  *   ?prefab=ind.m.mule-plan&w=960&h=540&engine=webgl
  *   __areas.at = {x, y, heading} counts from the middle of the dark field.
+ *   __areas.look = id of a ready look, "dark-field" unless set.
  *   __areas.view = "flight" | "deck" | "helm"; __areas.half = metres from the middle to the upper edge
  *   __areas.storm("near" | "far" | "none") stops the clock of the lightning in its brightest moment.
  */
 import { createWorld, type SceneState } from "@sidereal/render";
 import type { Scene } from "@babylonjs/core/scene";
 import { DARK_FIELD, DARK_FIELD_AREA } from "@sidereal/content/mapped-fields";
+import { ambienceLook } from "@sidereal/content/ambience";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabById } from "@sidereal/content/prefabs";
 import type { SystemMapDocument } from "@sidereal/content/system-map";
@@ -63,10 +65,19 @@ async function main() {
     ship = prefabConstructionDocument(doc, defaultPrefabComponentCatalog());
   const nozzles = prefabNozzleLayout(doc, defaultPrefabComponentCatalog());
   const ordinary = spaceRegion(map),
-    dark = spaceRegion({
-      ...map,
-      zones: [...(map.zones ?? []), { ...DARK_FIELD_AREA, ...MIDDLE }],
-    });
+    /** The same place with another kind of field on it. */
+    field = (look: string) =>
+      spaceRegion({
+        ...map,
+        zones: [
+          ...(map.zones ?? []),
+          {
+            ...{ ...DARK_FIELD_AREA, ...MIDDLE, ambience: { look } },
+            backgroundId: ambienceLook(look)!.backgroundId,
+          },
+        ],
+      }),
+    fields = new Map<string, ReturnType<typeof field>>();
   let scene: Scene,
     rocks: Body[] = [];
   const state: SceneState = {
@@ -74,11 +85,15 @@ async function main() {
     ...{ interior: false, seated: true, grid: false, inspect: false },
     spaceRegion: ordinary,
   };
+  const perMinute = () =>
+    ambienceLook(areas.look)?.ambience.storm?.perMinute || 14;
   const areas = {
     at: { x: 0, y: 0, heading: 0 },
     view: "flight" as "flight" | "deck" | "helm",
     half: 60,
     calm: false,
+    /** Which kind of field lies there. */
+    look: "dark-field",
     /** Only the ordinary space of the system. */
     plain: false,
     /** How hard the main engines burn, 0 to 1. */
@@ -94,13 +109,14 @@ async function main() {
         placedObjectId: `ship:${n.id}`,
         throttle: n.kind === "main" ? areas.thrust : 0,
       })) as never;
-      state.spaceRegion = areas.plain ? ordinary : dark;
+      if (!fields.has(areas.look)) fields.set(areas.look, field(areas.look));
+      state.spaceRegion = areas.plain ? ordinary : fields.get(areas.look);
       world.update({ ...state });
     },
     storm(kind: "near" | "far" | "none", after = 0) {
       let best = 0;
       for (let t = 1_800_000_000; t < 1_800_001_200; t += 0.02) {
-        const s = strikeAt({ perMinute: 14 }, t);
+        const s = strikeAt({ perMinute: perMinute() }, t);
         if (kind === "none") {
           if (s) continue;
           return void (stopped = t * 1000);
@@ -113,7 +129,7 @@ async function main() {
     go: () => (stopped = undefined),
     /** The time of day of the next picture, in seconds. */
     clock: (s: number) => void (stopped = s * 1000),
-    strikes: (s: number) => !!strikeAt({ perMinute: 14 }, s),
+    strikes: (s: number) => !!strikeAt({ perMinute: perMinute() }, s),
     /** The next picture of a film: a tenth of a second later. */
     tick: () => (stopped = (stopped ?? 1_800_000_000_000) + 100),
     get now() {

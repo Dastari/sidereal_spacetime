@@ -1154,7 +1154,10 @@ export function createSpaceEnvironment(
       if (dusty)
         dustField.update(camera, target, {
           ...transitDust(options),
-          fog: { share: Math.min(1, fogNow.density * 1.4), glow: fogNow.glow },
+          fog: {
+            share: Math.min(1, fogNow.density * 1.4),
+            color: fogNow.fleck!,
+          },
         });
     },
     dispose() {

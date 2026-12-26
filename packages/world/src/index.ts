@@ -787,10 +787,11 @@ import * as researchTables from "./research-tables";
 import * as stationSight from "./station-sight";
 import * as stationSightTables from "./station-sight-tables";
 import * as stationAlarm from "./station-alarm";
+import * as hazards from "./ship-hazards";
 import {
-  ownShipRadiation as shipRadiationView,
-  stepStarRadiation,
-} from "./star-radiation";
+  shipLightning,
+  visibleShipLightningProjection,
+} from "./ship-hazard-tables";
 import {
   ownShipRadiationProjection,
   shipRadiation,
@@ -1163,6 +1164,7 @@ const db = schema(
     shipOrdnanceImpact,
     shieldSector,
     shipRadiation,
+    shipLightning,
     shieldImpact,
     shipDisruption,
     shipMountActivation,
@@ -2519,7 +2521,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     compartmentPressure.stepShipAtmospheres(ctx);
     stepStruck(ctx);
     combatDamage.stepDamage(ctx);
-    stepStarRadiation(ctx, previous?.last);
+    hazards.stepShipHazards(ctx, previous?.last);
     stepItemEffects(ctx);
     substances.stepSubstances(ctx);
     // After this tick's damage: a dead character never finishes a medkit.
@@ -3999,7 +4001,12 @@ export const ownShipShields = db.view(
 export const ownShipRadiation = db.view(
   { name: "own_ship_radiation", public: true },
   t.array(ownShipRadiationProjection),
-  auth.gameView(shipRadiationView),
+  auth.gameView(hazards.ownShipRadiation),
+);
+export const visibleShipLightning = db.view(
+  { name: "visible_ship_lightning", public: true },
+  t.array(visibleShipLightningProjection),
+  auth.gameView(hazards.visibleShipLightning),
 );
 export const ownSimulationStats = db.view(
   { name: "own_simulation_stats", public: true },
