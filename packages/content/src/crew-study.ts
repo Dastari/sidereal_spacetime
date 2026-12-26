@@ -213,6 +213,8 @@ const handModelsById = new Set([
   "revet-ballistic",
   "baton",
   "mining-drill",
+  "utility-cutter",
+  "repair-tool",
   "smg",
   "compact-carbine",
 ]);
