@@ -130,7 +130,9 @@ const shopRooms = (plan: StationPlan, shut = false) =>
   );
 
 /** From one room to the next, seconds. */
-const TURN_EVERY_S = 0.06;
+const TURN_EVERY_S = 0.06,
+  /** And when it is over: softly, part by part. */
+  CALM_EVERY_S = 0.16;
 /** Neon hangs before its board and is seen from above: a little higher. */
 const NEON_RAISE_M = 0.13;
 
@@ -635,7 +637,9 @@ export function createStationSigns(
   let swapped = false;
   /** The next room turns its page: a wave runs out from the player, and no frame makes them all. */
   function turn() {
-    if (!turning.length || seconds - lastTurn < TURN_EVERY_S) return;
+    const { level } = station.now,
+      every = level === "normal" ? CALM_EVERY_S : TURN_EVERY_S;
+    if (!turning.length || seconds - lastTurn < every) return;
     const room = turning.shift()!,
       page = pageOf(room);
     if ((pages.get(room) ?? "") === page) return;
@@ -713,7 +717,11 @@ export function createStationSigns(
     turning = [];
     for (const room of [...rooms.values()].sort((a, b) => far(a) - far(b)))
       if (shown.has(room.id)) turning.push(room.id);
-      else repaint(room.id);
+      else {
+        // Nobody sees it turn. It must still be known what it says, or it never turns back.
+        pages.set(room.id, pageOf(room.id));
+        repaint(room.id);
+      }
   }
   /** Panels and neon burn as the light of their room and the state of the station let them. */
   function relight() {
