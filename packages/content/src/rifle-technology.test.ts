@@ -26,6 +26,27 @@ it("leaves the original look keys alone and gates just the supported weapon fits
   );
 });
 
+it("keeps both original models published for the first guns and their aliases", () => {
+  const published = new Set(crewModelUrls());
+  for (const [id, file] of Object.entries({
+    pistol: "pistol",
+    "compact-pistol": "pistol",
+    "heavy-handgun": "pistol",
+    rifle: "rifle",
+    "long-rifle": "rifle",
+    shotgun: "shotgun",
+    "heavy-gun": "heavy_gun",
+  })) {
+    const gun = itemModel({ id })!;
+    const path = `/assets/crew/${first.revision}/items/${file}`;
+    expect(gun, id).toMatchObject({
+      near: path + ".glb",
+      far: path + ".lod1.glb",
+    });
+    expect(published.has(gun.near) && published.has(gun.far), id).toBe(true);
+  }
+});
+
 type Model = {
   nodes: {
     name: string;
@@ -146,17 +167,14 @@ it.each(families)(
     for (const lod of ["near", "far"] as const) {
       const base = model(original[lod]);
       if (["rifle", "pistol", "shotgun"].includes(id) && lod === "far") {
-        const live = model(
-          "/assets/crew/" +
-            first.revision +
-            "/" +
-            first.items[("item." + id) as keyof typeof first.items].files.lod1
-              .file,
+        // The optional colour pass still has to fit the original rig. T1 ships the original.
+        const fitted = model(
+          `/assets/crew/${first.revision}/items/tech/${id}.t1.lod1.glb`,
         );
-        expect(base.count).toBe(live.count);
-        expect(base.sockets).toEqual(live.sockets);
-        expect(base.clips).toEqual(live.clips);
-        expect(base.accentTriangles).toBeGreaterThanOrEqual(
+        expect(base.count).toBe(fitted.count);
+        expect(base.sockets).toEqual(fitted.sockets);
+        expect(base.clips).toEqual(fitted.clips);
+        expect(fitted.accentTriangles).toBeGreaterThanOrEqual(
           id === "rifle" ? 20 : 10,
         );
       }

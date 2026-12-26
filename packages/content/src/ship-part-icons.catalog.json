@@ -89,11 +89,11 @@
       "model": "0b8064ff0c9e7df4eec541e53b13b5cb448823a811cf56da25dd7283a86ee0a4"
     },
     "computer-core.lg": {
-      "sha256": "d3da6f9d76556a2cbd9a493626723553a6541b54685fc45d81b61a6538b9a558",
+      "sha256": "78143c775c08d11726d53ef7d13a6d41a239a2e8c81cf32acf8c7e0c6073872c",
       "model": "17304b5f65b6508c1c6286f4ed7b46fe92861114b5f5a568e3abd0ee024d12a5"
     },
     "computer-core.md": {
-      "sha256": "d41af23aa42607705aa3d9ae836cf5bf5c880418f7f4fddf820becf6c09feb08",
+      "sha256": "548b06064c177467aff6862d3e5a0ba76eb91906594b5d9c21e867912ed2fd2a",
       "model": "80b1f54d51c2593184539cc4230868d5e4c8fbab91aaa651db4193cc0a1ad338"
     },
     "computer-core.sm": {
@@ -637,15 +637,15 @@
       "model": "6a63047f2ad885953849976b604ac93f66b751a2ed26d3971263bb1a0339297a"
     },
     "tractor-projector.lg": {
-      "sha256": "364986ec8fc4a070eae3fc3027b2cfd4302992dcaa5a56374259d16d668320c2",
+      "sha256": "b989f702fefaa938d09d4d9405fbd5d0e35c8f5a8b622421e16427c406925eef",
       "model": "c177226fe0049dacee66dd2f42c453d186d5e738ed76018fae872c3e2d12707f"
     },
     "tractor-projector.md": {
-      "sha256": "42ec3d62367f42d7c7924f17ace0494faa6bb0003f8b930a7a2d6ca4bd59f4b6",
+      "sha256": "f780b4133182c00c1a6a060a940f6e7468db84fb3a8cd9859c507b74c396ea08",
       "model": "613c7c3a4ba324bb3bd5b1b32229f608e5a5876160b6872acd4f647372ae027a"
     },
     "tractor-projector.sm": {
-      "sha256": "3249b61645c2b0d8a60af8f4b650d0bff4e4affc129df9ab35351b263ae0038c",
+      "sha256": "fd19d3bb9ece4fec534257566ed173d1c85fef33a253cd7f38caf0f2a971ea5a",
       "model": "baead2cfd39ba3594a65d1f631f19e1a57fa30cff6c2b3776268dc18c6383fc1"
     },
     "warp-drive.lg": {

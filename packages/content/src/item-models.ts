@@ -37,7 +37,7 @@ import { shipCoverItem } from "./ship-covers";
 import { plainPartId } from "./technology";
 
 export interface ItemModel {
-  /** Entry in the picture catalogue and, for all but the backpack, in `CREW_STUDY.items`. */
+  /** Entry in the picture catalogue. Different goods can have the same mesh. */
   key: string;
   near: string;
   far: string;
@@ -53,7 +53,7 @@ const partModel = (id: string) => ({
 });
 /** Items that are never held, by the model that shows them. Hand magazines have the shape of the ones
  * the military guns load. */
-const GOODS = new Map<string, { key: string }>([
+const GOODS = new Map<string, { key: string; picture?: string }>([
   // The builder drones that fly out of a bay, folded (#986).
   ["repair-drone", { key: "item.builder_drone" }],
   ["power-cell", { key: "item.power_cell" }],
@@ -80,7 +80,8 @@ const GOODS = new Map<string, { key: string }>([
   ...REPAIR_STOCK_ITEM_IDS.map((id) => [id, partModel(id)] as const),
   // A good without a model of its own shows the one of a good like it.
   ...FACTORY_GOODS_DEFINITIONS.map(
-    ({ id, assetId }) => [id, partModel(assetId)] as const,
+    ({ id, assetId }) =>
+      [id, { ...partModel(assetId), picture: partModel(id).key }] as const,
   ),
 ]);
 /** A ship part travels in a crate. Its picture and the shops show the part itself. */
@@ -96,10 +97,13 @@ const partIconUrl = (id: string) =>
   `/assets/ship-components/icons-r001/${id}.webp?v=${PART_ICONS[id].sha256.slice(0, 8)}`;
 
 /** A better technology has the picture of the plain part until it has its own. */
-const shownAs = (id: string) => (PART_ICONS[id] ? id : plainPartId(id));
+export const shipPartPictureId = (id: string) =>
+  PART_ICONS[id] ? id : plainPartId(id);
 /** The picture of a ship part, for lists of parts that are not items. */
 export const shipPartIcon = (id: string) =>
-  PART_ICONS[shownAs(id)] ? partIconUrl(shownAs(id)) : undefined;
+  PART_ICONS[shipPartPictureId(id)]
+    ? partIconUrl(shipPartPictureId(id))
+    : undefined;
 /** The same for the furniture of ships, from the models that a ship shows. */
 export const cabinIcon = (id: string) => {
   const icon = (
@@ -154,17 +158,20 @@ export function itemModel(d: {
   }
   const cover = shipCoverItem(d.id),
     part = shipPart(d.id),
-    crated = cover ? `cover.${cover.kind}` : part && shownAs(part.id);
-  const goods = GOODS.get(d.id) ?? (crated ? CRATED : undefined);
+    crated = cover ? `cover.${cover.kind}` : part && shipPartPictureId(part.id);
+  const goods = GOODS.get(d.id);
   // An item made before its definition named a model is still the same thing.
   const [crewItemId, look] = splitLook(
     GOODS.has(d.id) ? "" : (d.crewItemId ?? HELD_AS.get(d.id) ?? ""),
   );
-  const key = crewItemId ? studyItemKey(crewItemId) : goods?.key;
+  const model = crewItemId
+    ? studyItemKey(crewItemId)
+    : (goods?.key ?? (crated ? CRATED.key : undefined));
+  const key = goods?.picture ?? model;
   const item = crewItemId
     ? crewStudyItem({ id: crewItemId, look })
-    : key
-      ? CREW_STUDY.items[key]
+    : model
+      ? CREW_STUDY.items[model]
       : undefined;
   if (!key || !item) return undefined;
   const { silenced, ...plain } = readGunLook(look),
