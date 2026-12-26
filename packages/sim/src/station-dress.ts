@@ -24,6 +24,7 @@ import {
 import { stationPeople } from "@sidereal/content/station-posts";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
+import { overheadBlockers } from "./gantry";
 import {
   furnishOf,
   stationFixtureSize,
@@ -456,8 +457,27 @@ function boxesOfPlan(plan: StationPlan, room: StationRoom): Box[] {
       hole.wing === room.wing
     )
       out.push(box(hole.rect, 1, [0, 0], 0));
+  // Legs of gantries and pillars of cranes, and stairs with nothing below them.
+  for (const { room: id, boxes } of overheadBlockers(plan))
+    if (id === room.id)
+      for (const { rect, heightM } of boxes)
+        out.push(box(rect, heightM, [0, 0], 0));
+  for (const { room: id, stairs, heightM } of plan.gantries ?? [])
+    if (id === room.id)
+      for (const { rect } of stairs) out.push(box(rect, heightM, [0, 0], 0));
   return out;
 }
+/** Where furniture stands on the floor of a room, as upright boxes. */
+export const standingInRoom = (
+  plan: StationPlan,
+  room: string,
+): StationRect[] =>
+  roomRows(plan, room)
+    .flatMap(boxesOf)
+    .map((b) => {
+      const [x, y] = reach(b);
+      return [b.x - x, b.y - y, b.x + x, b.y + y];
+    });
 const TREE_TOP_M = 9;
 
 /** Everything that keeps people from using a room as it is furnished. */
