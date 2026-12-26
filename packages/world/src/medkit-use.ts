@@ -331,6 +331,8 @@ export function spendItemUnit(
   cause: { causationId: string; actorId: string },
   reason = "consumed",
   units = 1,
+  /** It leaves these hands and still exists: its pin and its bonuses stay under its id (#1438). */
+  keep = false,
 ) {
   if (nothingIsLost(ctx, item.characterId)) return;
   const quantity = item.quantity ?? 1;
@@ -349,20 +351,24 @@ export function spendItemUnit(
     return;
   }
   ctx.db.inventoryItem.id.delete(item.id);
-  if (ctx.db.inventoryItemPin?.itemId.find(item.id))
+  if (!keep && ctx.db.inventoryItemPin?.itemId.find(item.id))
     ctx.db.inventoryItemPin.itemId.delete(item.id);
   if (ctx.db.weaponEnergy?.itemId.find(item.id))
     ctx.db.weaponEnergy.itemId.delete(item.id);
-  forgetRoll(ctx, item.id);
+  if (!keep) forgetRoll(ctx, item.id);
   if (ctx.db.inventoryHotbar)
     for (const h of ctx.db.inventoryHotbar.by_character.filter(
       item.characterId,
     ))
       if (h.itemId === item.id)
         ctx.db.inventoryHotbar.id.update({ ...h, itemId: "" });
-  recordLifecycleEvent(ctx, object, "object.destroyed", cause, {
-    reason,
-  });
+  recordLifecycleEvent(
+    ctx,
+    object,
+    keep ? "object.updated" : "object.destroyed",
+    cause,
+    { reason },
+  );
 }
 
 /** The heal lands: health up, one medkit gone, the wait begins. One transaction. */

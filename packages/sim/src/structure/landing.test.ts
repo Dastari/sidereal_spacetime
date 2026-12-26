@@ -19,6 +19,8 @@ import {
   type PiecePose,
   type StrutSize,
 } from "./landing";
+import { SNUB_FIGHTERS } from "@sidereal/content/prefabs/snub-fighters";
+import { FIGHTER_MODULES, withFighterModule } from "../fighter-modules";
 import { editVessel, NEW_SHIP_PROFILE } from "../vessel-edit";
 import { strutPlaces } from "./landing-places";
 import { corner, layerBounds, layerErrors, TEXELS, toPlan } from "./layers";
@@ -202,6 +204,28 @@ describe("struts and stairs", () => {
     expect(structureOfShip(wider([8], 9), catalog).struts).toEqual(
       ship(id).struts,
     );
+  });
+  it("a fighter stands level on its struts with every nose and wing", () => {
+    for (const { id } of SNUB_FIGHTERS)
+      for (const nose of Object.keys(FIGHTER_MODULES.nose))
+        for (const wings of Object.keys(FIGHTER_MODULES.wings)) {
+          let doc = prefabById(id)!;
+          for (const [slot, to] of [
+            ["nose", nose],
+            ["wings", wings],
+          ] as const) {
+            const made = withFighterModule(doc, { slot, to, id: "m" });
+            if (typeof made !== "string") doc = made;
+          }
+          const input = structureOfShip(doc, catalog),
+            at = input.struts!.map(({ frame }) => frame),
+            name = `${id} ${nose} ${wings}`;
+          expect(at.length, name).toBeGreaterThanOrEqual(3);
+          expect(Math.abs(at[0]!.x - at[1]!.x), name).toBeLessThan(0.1);
+          if (at[3])
+            expect(Math.abs(at[2]!.x - at[3].x), name).toBeLessThan(0.1);
+          expect(input.stairs, name).toHaveLength(1);
+        }
   });
   it("shut doors pass over the sill of a hangar", () => {
     const { pieces } = JSON.parse(

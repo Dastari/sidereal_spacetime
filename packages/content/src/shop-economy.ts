@@ -64,6 +64,12 @@ export const SHOP_STOCK = {
   most: 2,
 } as const;
 
+/** Rare pieces that players sold and that have no shelf (#1438). */
+export const SECOND_HAND = {
+  /** So many lie in the corner of one shop. For the next one the oldest goes. */
+  most: 12,
+} as const;
+
 /** What the shops of one station can pay out to players together, credits. */
 export const SHOP_PURSE = {
   aDay: 8_000,

@@ -17,6 +17,7 @@ import {
   type BerthFrame,
 } from "@sidereal/sim/station-docking";
 import { setMeshRole } from "../mesh-roles";
+import { alwaysOpens } from "../see-player";
 import { createStationGeometry, type StationSink } from "../station/geometry";
 import {
   createStationMaterials,
@@ -271,6 +272,7 @@ export function createBerthKit(
       mesh.parent = parent;
       mesh.isVisible = false;
       setMeshRole(mesh, "environment");
+      if (!clear) alwaysOpens(mesh);
       found.meshes.push(mesh);
     }
     sources.set(key, found);
@@ -295,7 +297,9 @@ export function createBerthKit(
         copy.parent = node;
         copy.isVisible = true;
         copy.isPickable = false;
-        return setMeshRole(copy, "environment");
+        // As its source: solid parts open up over a spacewalker, glass does not.
+        copy.metadata = { ...mesh.metadata };
+        return copy;
       });
       return {
         node,

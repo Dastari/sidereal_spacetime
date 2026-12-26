@@ -64,7 +64,7 @@ import { stationDeckFrame } from "./station-walk";
 
 const catalog = prefabComponentCatalogFor("ship-components-v1@4");
 const station = stationStructure(plan.id, plan.revision)!;
-const landed = PREFAB_SHIPS.flatMap((doc) => {
+const landed = [...PREFAB_SHIPS, ...SHIP_PLANS].flatMap((doc) => {
   const model = prefabEvaModel(doc, catalog),
     profile = shipDockProfile(model, doc.sizeClass);
   return ["P1", "P2"].flatMap((berthId) => {

@@ -14,6 +14,7 @@ import {
   type ItemInstanceRef,
   type ItemRollView,
 } from "@sidereal/content/item-presentation";
+import { setEconomyFactors } from "@sidereal/content/economy-factors";
 import {
   isItemQuality,
   readStatPoints,
@@ -23,7 +24,25 @@ import { readEffects } from "@sidereal/sim/item-effects";
 import { levelProgress } from "@sidereal/sim/progression";
 import type { DbConnection } from "./generated";
 
+let economy: string | undefined;
+/** The prices that the server works with now (#876). Kept as one object while nothing changes, because
+ * the shelves that were worked out rest on it. */
+function installEconomy(connection: DbConnection) {
+  const factors = Object.fromEntries(
+      [...connection.db.visibleEconomy.iter()]
+        .sort((a, b) => (a.definitionId < b.definitionId ? -1 : 1))
+        .map(({ definitionId, price, stock, swing }) => [
+          definitionId,
+          { price, stock, swing },
+        ]),
+    ),
+    next = JSON.stringify(factors);
+  if (next === economy) return;
+  economy = next;
+  setEconomyFactors(factors);
+}
 export function installItemPresentation(connection: DbConnection) {
+  installEconomy(connection);
   const reader = registryFromRows(
     connection.db.publishedItemDefinitions.iter(),
   );

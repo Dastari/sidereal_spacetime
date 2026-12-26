@@ -4,6 +4,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
 import { setMeshRole } from "../mesh-roles";
+import { alwaysOpens } from "../see-player";
 import type { Point3 } from "./glow";
 
 /** Collects simple coloured solids, in metres with +z up, into one mesh. */
@@ -98,6 +99,7 @@ export function solidBuilder() {
     },
     build(name: string, scene: Scene, material: PBRMaterial) {
       const mesh = setMeshRole(new Mesh(name, scene), "environment");
+      alwaysOpens(mesh);
       const data = new VertexData();
       Object.assign(data, { positions, normals, colors, indices });
       data.applyToMesh(mesh);

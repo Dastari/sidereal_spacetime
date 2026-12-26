@@ -13,6 +13,7 @@ import {
 } from "./station-docking";
 import { createLandingGear } from "./ship-landing-gear";
 import { createRepairDroneView } from "./repair-drone-view";
+import { createBerthDrones } from "./berth-drones";
 import { createShipJumpDrive, type JumpDriveState } from "./jump-drive";
 import {
   fireEnvelopes,
@@ -360,6 +361,7 @@ import {
 import { FADE_IN_MS } from "./station/fade";
 import type { StationInput } from "./station/station-view";
 import type { BerthNow } from "@sidereal/content/station-berth-board";
+import type { SupplyNow } from "@sidereal/content/station-supply-board";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { bodiesFromStation } from "./station/space-openings";
 import { createStationSurround } from "./station/surround";
@@ -406,7 +408,10 @@ import {
   shipsInTheLight,
   type JumpGateState,
 } from "./jump-gate";
+import type { StarHeard } from "./environment/stellar-sound";
 import { createJumpWaves } from "./environment/jump-wave-pass";
+import { createScreenEffects } from "./screen-effects/pass";
+import type { ScreenEffect } from "@sidereal/content/screen-effects";
 import { createJumpStretches } from "./environment/jump-stretches";
 import {
   stationKit,
@@ -464,6 +469,8 @@ export type SceneState = {
   stationGuide?: StationGuide;
   /** Which ship is at which berth, for the boards of the station. */
   stationBerths?: readonly BerthNow[];
+  /** The next supply ships, for the board of the station. */
+  stationSupplies?: readonly SupplyNow[];
   /** Combat drones of the station's arena, while the player can see them. */
   drones?: readonly SceneDrone[];
   /** Machines and belts of the station or ship, while the player can see them. */
@@ -548,6 +555,8 @@ export type SceneState = {
   stationAudio?: (moment: StationMoment) => void;
   /** Whether any of this ship’s drone hatches are held open in this frame. */
   bayAudio?: (shipId: string | undefined, open: boolean) => void;
+  /** The star that is near in each frame, for its sound. */
+  starAudio?: (star: StarHeard | undefined) => void;
   /** Machines and belts as they run in each frame, for sound. */
   factoryAudio?: (lines: ReadonlyMap<string, LiveLine>) => void;
   /** Accepted combat actions of bodies on this deck, own included (visible_combat_actions). */
@@ -618,6 +627,12 @@ export type SceneState = {
   reducedMotion?: boolean;
   /** The player's own choice; without one, weapon effects follow `reducedMotion`. */
   reducedFlash?: boolean;
+  /** Full screen effects that somebody has a reason for, asked again for each picture. */
+  screenEffects?: () => readonly ScreenEffect[];
+  /** The player's own strength of them, 0..1. */
+  screenEffectAmount?: number;
+  /** A slider is tried: no soft way in and out. */
+  screenEffectsAtOnce?: boolean;
   bodies?: readonly SpaceBodyState[];
   /** The jump the ship is making. Drawn only; the server says when each part begins. */
   jump?: JumpMoment;
@@ -1012,6 +1027,16 @@ async function buildWorld(
   let inTheLight: ReadonlySet<string> = new Set();
   const jumpWaves = createJumpWaves(scene);
   const jumpStretches = createJumpStretches();
+  const screenEffects = createScreenEffects(scene);
+  /** What the player's body and tools ask for, and what the ambient area they are in does (#1711). */
+  const effectsAsked = () => {
+    const own = state.screenEffects?.() ?? [],
+      { area } = environment as {
+        area?: { ambience: { effects: readonly ScreenEffect[] } };
+      },
+      place = area?.ambience.effects ?? [];
+    return place.length ? [...own, ...place] : own;
+  };
   /** Set with the first picture. */
   let quietAt = Infinity,
     quietBuilt = false,
@@ -1045,6 +1070,7 @@ async function buildWorld(
     });
     if (!quietBuilt && performance.now() >= quietAt) {
       quietBuilt = true;
+      screenEffects.prepare();
       const small = quietMeshes(scene);
       enqueueWebGPUPipelinePrewarm(scene, small, "scene");
       void buildShadersAhead(
@@ -1862,6 +1888,7 @@ async function buildWorld(
       : { x: p.x, y: p.y };
   };
   const repairDrones = createRepairDroneView(scene, shipRoot);
+  const berthDrones = createBerthDrones(scene);
   const jumpDrive = createShipJumpDrive(scene, shipRoot);
   /** Pieces of the ship that the design in the builder has moved or taken out. */
   let looseGone: readonly string[] | undefined;
@@ -3442,6 +3469,7 @@ async function buildWorld(
               pad?.openM,
             )
           : undefined,
+        !!eva,
       )
     ) {
       fastSnapshot?.invalidate();
@@ -3478,6 +3506,7 @@ async function buildWorld(
       bodies: wholeBodies,
       jump: focusedBodyId ? undefined : jumpNow(),
     });
+    state.starAudio?.(focusedBodyId ? undefined : environment.starHeard());
     debugFeatures.afterFrame();
     localGlow.sync();
     const lightingAllowed = scene.lightsEnabled;
@@ -3625,6 +3654,12 @@ async function buildWorld(
       flightActiveSet.invalidate();
     }
     showJumpWaves();
+    screenEffects.update(effectsAsked(), dt, {
+      amount: state.screenEffectAmount,
+      atOnce: state.screenEffectsAtOnce,
+      calm: state.reducedFlash || state.reducedMotion,
+      areas: antialiasing.snapshot().effective.mode !== "off",
+    });
     inTheLight = shipsInTheLight(gatesNow?.gates ?? [], gatesNow?.gone);
     if (
       jumpDrive.update(
@@ -3739,6 +3774,14 @@ async function buildWorld(
       prefabBinding,
       state,
     );
+    const berthed = berthDrones.update(
+      state.repairBays,
+      state.mountShipId,
+      () => remoteShips?.hulls() ?? [],
+      dt,
+      frameStarted,
+      state,
+    );
     salvagePiles.update(state.salvagePiles ?? [], displayed, dt, {
       matrix: shipRoot.computeWorldMatrix(true),
       floorY: avatar.position.y,
@@ -3791,7 +3834,8 @@ async function buildWorld(
           pixelsPerM: pixelsPerM(),
         },
       ) ||
-      servicing
+      servicing ||
+      berthed
     ) {
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
@@ -5594,6 +5638,7 @@ async function buildWorld(
       docks.dispose();
       jumpGates.dispose();
       jumpWaves.dispose();
+      screenEffects.dispose();
       surround.dispose();
       fastSnapshot?.dispose();
       flightActiveSet.dispose();
@@ -5604,6 +5649,7 @@ async function buildWorld(
       updateConstructionView = undefined;
       scene.onAfterAnimationsObservable.remove(combatObserver);
       repairDrones.dispose();
+      berthDrones.dispose();
       jumpDrive.dispose();
       arenaDrones.dispose();
       factoryScene.dispose();

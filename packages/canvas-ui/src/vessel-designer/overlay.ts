@@ -1,4 +1,10 @@
-import { alpha, drawText, textWidth, toneColor } from "../kit/display/text";
+import {
+  alpha,
+  clampLines,
+  drawText,
+  textWidth,
+  toneColor,
+} from "../kit/display/text";
 import { drawIcon } from "../kit/display/icon";
 import type { Rect } from "../layout";
 import { palette, type CanvasUI } from "../toolkit";
@@ -401,21 +407,28 @@ export function drawDesignerWorld(
     if (corners.length) {
       const text = held.why ?? held.label,
         size = 16,
-        w = Math.min(area.w - 16, textWidth(ui, text, size) + 46),
+        most = area.w - 16,
+        // A long reason goes on in more lines: the panels beside the plan would hide its end.
+        { lines } = clampLines(ui, text, most - 46, 3, size),
+        w = Math.min(
+          most,
+          Math.max(...lines.map((l) => textWidth(ui, l, size))) + 46,
+        ),
+        h = 14 + lines.length * 20,
         middle = corners.reduce((sum, q) => sum + q.x, 0) / corners.length,
         x = Math.max(
           area.x + 8,
           Math.min(area.x + area.w - 8 - w, middle - w / 2),
         ),
         y = Math.min(
-          area.y + area.h - 130,
+          area.y + area.h - 96 - h,
           Math.max(...corners.map((q) => q.y)) + 16,
         );
       c.fillStyle = alpha(uiTheme.surface.panelBottom, 0.94);
       c.strokeStyle = color;
       c.lineWidth = 1.5;
       c.beginPath();
-      c.roundRect(x, y, w, 34, 5);
+      c.roundRect(x, y, w, h, 5);
       c.fill();
       c.stroke();
       // Colour is never the only sign.
@@ -425,7 +438,9 @@ export function drawDesignerWorld(
         held.why ? "warning" : "check",
         { color },
       );
-      drawText(ui, text, x + 35, y + 8, { size, color, width: w - 44 });
+      lines.forEach((line, i) =>
+        drawText(ui, line, x + 35, y + 8 + i * 20, { size, color }),
+      );
     }
   }
   c.restore();
