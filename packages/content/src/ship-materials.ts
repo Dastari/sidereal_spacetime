@@ -8,7 +8,7 @@
  * - A part (engine, gun, reactor) costs its weight. Its kind says which materials.
  *
  * Looks and factions never change a cost. */
-import { addBill } from "./add-bill";
+import { addBill, tunedBill } from "./add-bill";
 import { HOLD_CRANE, HOLD_GANTRY } from "./gantry";
 import { craneMaterials, gantryMaterials } from "./gantry-materials";
 export { addBill } from "./add-bill";
@@ -57,11 +57,41 @@ export const shipMaterialPrice = (id: string): number | undefined => {
 type Mix = Partial<Record<ShipMaterial, number>>;
 
 /** Shares of what is built in place (#1045). */
-const SHELL: Mix = { "alloy-sheet": 6, "metal-frame": 3, "pressure-seal": 1 };
-const HALF: Mix = { "alloy-sheet": 1, "metal-frame": 1 };
+const shares = (id: string, name: string, bill: Mix) =>
+  tunedBill("structure-" + id, "Structure", name, bill, "parts");
+const SHELL = shares("hull", "Hull and roof", {
+  "alloy-sheet": 6,
+  "metal-frame": 3,
+  "pressure-seal": 1,
+});
+const HALF = shares("wall", "Walls and doors", {
+  "alloy-sheet": 1,
+  "metal-frame": 1,
+});
+const FLOOR = shares("floor", "Floor", { "alloy-sheet": 6, "metal-frame": 4 });
+const WINDOW = shares("window", "Window", { glass: 1, "metal-frame": 1 });
+const GLASS = shares("glass", "Roof and bridge glass", {
+  glass: 9,
+  "pressure-seal": 1,
+});
+const TURRET = shares("turret", "Turret mount", { "metal-frame": 8, wire: 2 });
+const FURNITURE = shares("furniture", "Furniture", {
+  "alloy-sheet": 1,
+  "metal-frame": 1,
+});
+const CRATE = shares("crate", "Empty crate", {
+  "alloy-sheet": 1,
+  "metal-frame": 1,
+});
+const DOOR = tunedBill("structure-door", "Structure", "Door motor", {
+  wire: 1,
+});
 /** Furniture that needs power and is glass in a frame. */
 const SCREENS: readonly string[] = ["cabin.screen.wall", "cabin.camera"];
-const PANE: Mix = { "metal-frame": 1, glass: 1 };
+const PANE = shares("screen", "Screens and cameras", {
+  "metal-frame": 1,
+  glass: 1,
+});
 /** The crystal in a jump drive: 200 kg in one of 6.5 t. */
 const CRYSTAL_PARTS = 2,
   JUMP_DRIVE_PARTS = 65;
@@ -99,18 +129,7 @@ const KINDS: Record<keyof typeof MIX, string> = {
   soft: "crew-bunk",
 };
 const materialMix = (name: string, mix: Mix): Mix =>
-  tunedRow(
-    "mix-" + name,
-    "Ship materials",
-    mix,
-    Object.fromEntries(
-      Object.keys(mix).map((id) => [
-        id,
-        [name + " · " + id.replaceAll("-", " "), "parts", 1, 100],
-      ]),
-    ),
-    true,
-  );
+  tunedBill("mix-" + name, "Ship materials", name, mix, "parts");
 const mixOf = new Map(
   (Object.keys(KINDS) as (keyof typeof MIX)[]).flatMap((mix) => {
     const materials = mix === "jump" ? MIX.jump : materialMix(mix, MIX[mix]);
@@ -173,29 +192,23 @@ export const STRUCTURE_MATERIALS = {
   hullEdge: (lengthM: number, heightM: number): Bill =>
     split(structure(lengthM * heightM * HULL_M), SHELL),
   roof: (areaM2: number): Bill => split(structure(areaM2 * SLAB_M), SHELL),
-  floor: (areaM2: number): Bill =>
-    split(structure(areaM2 * SLAB_M), { "alloy-sheet": 6, "metal-frame": 4 }),
+  floor: (areaM2: number): Bill => split(structure(areaM2 * SLAB_M), FLOOR),
   wall: (lengthM: number): Bill => split(wall(lengthM), HALF),
   /** As a wall, half of it glass. */
-  window: (lengthM: number): Bill =>
-    split(wall(lengthM), { glass: 1, "metal-frame": 1 }),
+  window: (lengthM: number): Bill => split(wall(lengthM), WINDOW),
   /** As a wall, with wiring for the drive. */
-  door: (lengthM: number): Bill => ({ ...split(wall(lengthM), HALF), wire: 1 }),
+  door: (lengthM: number): Bill => ({ ...split(wall(lengthM), HALF), ...DOOR }),
   /** Glass in the roof or in front of the bridge, on top of the hull around it. */
-  glass: (areaM2: number): Bill =>
-    split(structure(areaM2 * SLAB_M), { glass: 9, "pressure-seal": 1 }),
+  glass: (areaM2: number): Bill => split(structure(areaM2 * SLAB_M), GLASS),
   furniture: (volumeM3: number, design = ""): Bill => {
     const screen = SCREENS.includes(design),
       price = buildPrice("machine", volumeM3, screen),
-      bill = split(price["iron-ingot"], screen ? PANE : HALF);
+      bill = split(price["iron-ingot"], screen ? PANE : FURNITURE);
     // The copper of what needs power is its wiring.
     return screen ? { ...bill, wire: price["copper-cathode"] } : bill;
   },
   mount: (kind: "fixed" | "turret", massKg: number): Bill =>
-    split(
-      massKg,
-      kind === "turret" ? { "metal-frame": 8, wire: 2 } : { "metal-frame": 1 },
-    ),
+    split(massKg, kind === "turret" ? TURRET : { "metal-frame": 1 }),
   paint: (areaM2: number): Bill => ({
     "hull-paint": Math.ceil(areaM2 / paint.area),
   }),
@@ -203,15 +216,39 @@ export const STRUCTURE_MATERIALS = {
 
 /** An empty crate: its weight, half sheet and half frame. */
 export const crateMaterials = (sizeClass: CargoContainerSizeClass): Bill =>
-  split(CARGO_CONTAINER_SPECS[sizeClass].tareMassKg, HALF);
+  split(CARGO_CONTAINER_SPECS[sizeClass].tareMassKg, CRATE);
 
 /** One metre of a line under the floor, whether it is laid at a console or by the ship builder.
  * What a line takes is the sum over all lines of a ship, rounded up. */
 export const LINE_MATERIALS_PER_M = {
-  power: { wire: 1 },
-  data: { wire: 0.5 },
-  fluid: { "alloy-sheet": 1, "pressure-seal": 0.1 },
-  life_support: { "alloy-sheet": 1 },
+  power: tunedBill(
+    "service-power",
+    "Service lines",
+    "Power line",
+    { wire: 1 },
+    "kg/m",
+  ),
+  data: tunedBill(
+    "service-data",
+    "Service lines",
+    "Data line",
+    { wire: 0.5 },
+    "kg/m",
+  ),
+  fluid: tunedBill(
+    "service-fluid",
+    "Service lines",
+    "Fluid pipe",
+    { "alloy-sheet": 1, "pressure-seal": 0.1 },
+    "kg/m",
+  ),
+  life_support: tunedBill(
+    "service-life_support",
+    "Service lines",
+    "Life support pipe",
+    { "alloy-sheet": 1 },
+    "kg/m",
+  ),
 } as const satisfies Record<string, Mix>;
 /** A pipe between two decks is as long as a deck is high, floor included. */
 export const DECK_LINE_M = 3;

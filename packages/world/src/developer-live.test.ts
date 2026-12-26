@@ -703,10 +703,16 @@ describe("stations and people", () => {
     expect(answer().privateSettings).toContainEqual(
       expect.objectContaining({ id: "finds:gear", base: 0.15 }),
     );
+    expect(answer().privateSettings).toContainEqual(
+      expect.objectContaining({ id: "rarity-found:rare", base: 110 }),
+    );
     const loot = does({
       do: "economy",
       reason: "Adjust wreck rewards",
-      edits: [{ of: { good: secret }, field: "price", to: 2 }],
+      edits: [
+        { of: { good: secret }, field: "price", to: 2 },
+        { of: { good: "setting:rarity-found:rare" }, field: "price", to: 0.5 },
+      ],
     });
     expect(loot.lines).toContain("Adjust wreck rewards");
     expect(answer().factors[secret]).toEqual({ price: 2 });

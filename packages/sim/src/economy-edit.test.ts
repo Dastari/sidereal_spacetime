@@ -1,3 +1,9 @@
+import {
+  LINE_MATERIALS_PER_M,
+  STRUCTURE_MATERIALS,
+} from "@sidereal/content/ship-materials";
+import { craneMaterials } from "@sidereal/content/gantry-materials";
+import { HOLD_CRANE } from "@sidereal/content/gantry";
 import { keptProducts } from "./economy-graph";
 import { reactorPreview } from "./economy-edit";
 import {
@@ -208,4 +214,35 @@ it("checks candidate recipes for mass and money loops, then drops the trial", ()
     reactor.hours * 2,
     1,
   );
+});
+
+it("reweighs structure without inflating it and restores line and crane bills with the snapshot", () => {
+  const edit = (id: string, to: number) =>
+    ({ of: { good: "setting:" + id }, field: "price", to }) as const;
+  const floor = () => STRUCTURE_MATERIALS.floor(100);
+  const frame = () => craneMaterials(HOLD_CRANE)["metal-frame"]!;
+  const frames = frame();
+  expect(floor()).toEqual({ "alloy-sheet": 46, "metal-frame": 30 });
+  withEconomyFactors(
+    after(
+      edit("structure-floor:metal-frame", 1.5),
+      edit("service-data:wire", 2),
+      edit("crane-" + HOLD_CRANE.kind + ":metal-frame", 2),
+    ),
+    () => {
+      expect(floor()).toEqual({ "alloy-sheet": 38, "metal-frame": 38 });
+      expect(LINE_MATERIALS_PER_M.data.wire).toBe(1);
+      expect(frame()).toBeGreaterThan(frames);
+    },
+  );
+  expect(frame()).toBe(frames);
+  expect(LINE_MATERIALS_PER_M.data.wire).toBe(0.5);
+  for (const [id, to, message] of [
+    ["quality-price:rare", 3, "quality"],
+    ["workshop:input", 0.2, "waste"],
+    ["workshop:factor3", 0.25, "technology"],
+  ] as const)
+    expect(economyFaults({}, after(edit(id, to)), []).refused.join()).toContain(
+      message,
+    );
 });

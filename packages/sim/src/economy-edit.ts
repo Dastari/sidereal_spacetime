@@ -1,3 +1,4 @@
+import "@sidereal/content/part-plans";
 import { QUALITY_PRICE, ITEM_QUALITIES } from "@sidereal/content/item-rolls";
 import { haulCrate } from "./station-hauls";
 import { yardShip } from "./station-yard";
@@ -502,7 +503,28 @@ const some = (title: string, lines: readonly string[]) =>
       ]
     : [];
 /** Run against the same candidate snapshot as the trade graph. */
-function invalidSettings(before: EconomyFactors): string[] {
+function invalidSettings(
+  before: EconomyFactors,
+  after: EconomyFactors,
+): string[] {
+  const workshop = (id: string) =>
+    economySettings.get("setting:workshop:" + id)!.read(after);
+  if (workshop("yield") >= workshop("input"))
+    return ["Refining must leave at least one kilogram of waste per pass."];
+  if (
+    workshop("industry2") > workshop("industry3") ||
+    workshop("plant2") > workshop("plant3")
+  )
+    return [
+      "Grade 3 needs at least the Industry rank and machine technology of grade 2.",
+    ];
+  if ([2, 3].some((n) => workshop("weapon" + n) < workshop("weapon" + (n - 1))))
+    return ["A higher grade cannot lower the weapon level limit."];
+  if (
+    [3, 4, 5].some((n) => workshop("factor" + n) < workshop("factor" + (n - 1)))
+  )
+    return ["A higher technology cannot cost less than the one before it."];
+
   if (
     ITEM_QUALITIES.some(
       (q, i) =>
@@ -619,7 +641,9 @@ export function economyFaults(
   after: EconomyFactors,
   quests: readonly Quest[],
 ): { readonly refused: readonly string[]; readonly warnings: string[] } {
-  const invalid = withEconomyFactors(after, () => invalidSettings(before));
+  const invalid = withEconomyFactors(after, () =>
+    invalidSettings(before, after),
+  );
   if (invalid.length) return { refused: invalid, warnings: [] };
   const now = withEconomyFactors(after, () => findings(quests)),
     was = [now.leaks, now.dear, now.cheap, now.jobs, now.high].some(
