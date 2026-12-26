@@ -11,7 +11,7 @@ export { layout, zones } from "./play";
 export { foot, playing, pickerOpen } from "./foot";
 export { helm, canShoot } from "./helm";
 export { menu, backMenu } from "./menu";
-export { bag, backBag } from "./bag";
+export { bag, backBag, inspectWorn, viewingWorn } from "./bag";
 export { pinch } from "../kit/phone/pinch";
 export {
   stationPage,
@@ -20,3 +20,4 @@ export {
   chartHeader,
   placeStrip,
 } from "./chart";
+export { conversation, pageLinks, overview, character } from "./services";

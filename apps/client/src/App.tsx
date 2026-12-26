@@ -3787,7 +3787,7 @@ export default function App({
     graphics: view.current?.getGraphicsSettings(),
     antialiasing: view.current?.getAntialiasing(),
     localLightLimit: view.current?.getLocalLightBudget().limit,
-    fogMotion: view.current?.renderQuality().fogMotion,
+
     combat: {
       enabled: combatEnabled,
       active: !!combat?.aimActive,
@@ -6814,10 +6814,8 @@ export default function App({
                     view.current?.setLocalLightLimit(limit);
                     refresh((v) => v + 1);
                   },
-                  fogMotion: (fogMotion) => {
-                    view.current?.setRenderQuality({ fogMotion });
-                    refresh((v) => v + 1);
-                  },
+                  readQuality: () => view.current?.qualityControls(),
+                  qualityHint: () => view.current?.qualityHint(),
                   markerBasis: () => view.current?.markerBasis(),
                   hatchGuidance: () => view.current?.hatchGuidance() ?? [],
                   salvageGuidance: () => view.current?.salvageGuidance() ?? [],

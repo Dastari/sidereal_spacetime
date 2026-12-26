@@ -1,3 +1,4 @@
+import { qualityOf } from "../quality-presets";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -437,7 +438,8 @@ export function createFeelPlayer(
     oldest.order = ++order;
     return oldest;
   }
-  const reduced = () => settings.quality === "reduced";
+  const reduced = () =>
+    !qualityOf(scene).particles || settings.quality === "reduced";
   function add(
     shape: Shape,
     color: { r: number; g: number; b: number },
@@ -805,6 +807,7 @@ export function createFeelPlayer(
     speed = 1,
     big = 1,
   ) {
+    if (!qualityOf(scene).scrap) return;
     for (let i = count; i > 0; i--) {
       const c = take(
         solids,

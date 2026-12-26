@@ -197,11 +197,12 @@ export function createLocalLightBudget(storage?: Storage) {
     selection = next;
     return selection;
   }
-  function setLimit(value: unknown) {
+  function setLimit(value: unknown, save = true) {
     if (disposed) return limit;
     limit = normalizeLocalLightLimit(value, limit);
     try {
-      storage?.setItem(LOCAL_LIGHT_STORAGE_KEY, JSON.stringify(limit));
+      if (save)
+        storage?.setItem(LOCAL_LIGHT_STORAGE_KEY, JSON.stringify(limit));
     } catch {
       /* session-only preference */
     }

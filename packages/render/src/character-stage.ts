@@ -1,3 +1,5 @@
+import { deviceQuality, limitedScale } from "./render-quality";
+import { measureHangar } from "./quality-measurement";
 import { installBabylonDownloads } from "./babylon-downloads";
 import { ROOM_LIGHT_URL } from "./environment/room-light";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
@@ -62,6 +64,7 @@ export type StageOptions = {
   adaptive?: boolean;
   /** Upper limit for drawn pixels. */
   maxPixels?: number;
+  measure?: Storage;
 };
 
 const PORTRAIT = 176;
@@ -81,6 +84,7 @@ function build({
   reducedMotion = () => false,
   adaptive = true,
   maxPixels,
+  measure,
 }: StageOptions) {
   const canvas = document.createElement("canvas");
   const coarse =
@@ -506,6 +510,15 @@ function build({
     mirror.renderList = [...bodies, ...metal];
   }
 
+  const probe = measureHangar(engine, measure, coarse);
+  const defaults = deviceQuality();
+  const measuring = () =>
+    probe?.active &&
+    !busy &&
+    !lost &&
+    plateState === "ready" &&
+    !pending &&
+    !layout.moving;
   let quality = 1,
     slowFrames = 0,
     lastFrame = 0,
@@ -518,12 +531,23 @@ function build({
   function fit() {
     const w = Math.max(1, canvas.clientWidth || layout.viewport.w),
       h = Math.max(1, canvas.clientHeight || layout.viewport.h);
-    const ratio =
-      Math.min(
-        globalThis.devicePixelRatio || 1,
-        2,
-        Math.sqrt(pixelLimit / (w * h)),
-      ) * quality;
+    const native = globalThis.devicePixelRatio || 1;
+    const ratio = measuring()
+      ? Math.min(
+          native *
+            limitedScale(
+              probe!.preset.renderScale,
+              w * native,
+              h * native,
+              engine.getCaps().maxTextureSize,
+            ),
+          Math.sqrt(12e6 / (w * h)),
+        )
+      : Math.min(
+          globalThis.devicePixelRatio || 1,
+          2,
+          Math.sqrt(pixelLimit / (w * h)),
+        ) * quality;
     const pw = Math.round(w * ratio),
       ph = Math.round(h * ratio);
     if (canvas.width === pw && canvas.height === ph) return;
@@ -536,7 +560,7 @@ function build({
     const moving = layout.step(now, reduced);
     fit();
     if (appliedRevision !== layout.revision) dirty = true;
-    if (reduced && !dirty && !moving) return false;
+    if (!measuring() && reduced && !dirty && !moving) return false;
     appliedRevision = layout.revision;
     const { viewport, view, spots } = layout;
     camera.freezeProjectionMatrix(
@@ -548,11 +572,19 @@ function build({
       platforms.push(platform);
       subjectsDirty = true;
     }
+    const settings = measuring() ? probe!.preset : defaults;
+    glow.isEnabled = settings.glow;
+    const mirrorIndex = scene.customRenderTargets.indexOf(mirror);
+    if (settings.reflections && mirrorIndex < 0)
+      scene.customRenderTargets.push(mirror);
+    if (!settings.reflections && mirrorIndex >= 0)
+      scene.customRenderTargets.splice(mirrorIndex, 1);
     const staged = new Set<string>();
     platforms.forEach((platform, i) => {
       const spot = spots[i];
       if (!spot) return platform.set(0, 0, 0);
       platform.root.position.set(spot.x, 0, spot.z);
+      platform.reflect(settings.reflections);
       platform.set(spot.focus, spot.id ? 1 : 0, spot.shown);
       const actor = spot.id ? actors.get(spot.id) : undefined;
       if (!spot.id || !actor) return;
@@ -606,9 +638,21 @@ function build({
     if (!running) return;
     raf = requestAnimationFrame(loop);
     if (document.hidden) {
+      probe?.stop();
       lastFrame = 0;
       return;
     }
+    if (measuring()) {
+      const label = probe!.status;
+      const start = performance.now();
+      if (frame(start) && !dirty) probe!.frame(now, performance.now() - start);
+      else probe!.stop();
+      if (label !== probe!.status) onInvalidate?.();
+      if (!probe!.active) dirty = true;
+      lastFrame = 0;
+      return;
+    }
+    probe?.stop();
     // Phones draw idle characters at half rate.
     if (coarse && !layout.moving && !dirty && now - lastFrame < 31) return;
     const since = now - lastFrame,
@@ -632,6 +676,9 @@ function build({
 
   return {
     canvas,
+    get qualityStatus() {
+      return probe?.status;
+    },
     /** For the review overlay and diagnostics only. */
     scene,
     engine,
@@ -712,6 +759,7 @@ function build({
     dispose() {
       if (disposed) return;
       disposed = true;
+      probe?.stop();
       running = false;
       cancelAnimationFrame(raf);
       withSceneCoordinateContext(scene, () => {

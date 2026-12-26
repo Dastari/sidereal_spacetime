@@ -148,6 +148,7 @@ export type EntryActions = {
 /** What the screen needs to know about the 3D stage behind it. */
 export type EntryStage = {
   readonly status: "loading" | "ready" | "error" | "disposed";
+  readonly qualityStatus?: string;
   characterStatus: (id: string) => "loading" | "ready" | "error";
   portrait: (id: string) => HTMLCanvasElement | undefined;
 };
@@ -1774,6 +1775,7 @@ export function createCanvasEntryUI(
         l,
         list,
         error ||
+          (!waiting && character && stage()?.qualityStatus) ||
           (l.shape !== "wide"
             ? ""
             : waiting
