@@ -113,7 +113,7 @@ const FAMILIES: readonly Family[] = [
   },
   // Lamps: a coloured head on a strong frame, seen against the hull from above.
   {
-    of: /^module\.(front-light|spot-light)/,
+    of: /^module\.(front-light|spot-light|outside-camera)/,
     surfaces: {
       primary: "show",
       secondary: "bold",

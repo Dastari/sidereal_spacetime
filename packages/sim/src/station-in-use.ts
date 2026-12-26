@@ -111,7 +111,7 @@ export interface StationUse {
     readonly deck: number;
     readonly x: number;
     readonly y: number;
-    /** The stairs or the lift that they are on. */
+    /** The stairs, the lift or the walkway that they are on. */
     readonly link?: string;
   }[];
   /** Who floats in space near it, and the ships that no berth holds. */
@@ -261,7 +261,19 @@ export function whyNotInUse(
     }
   for (const person of use.people) {
     const { name, deck, x, y, link } = person,
-      room = before.roomAt(deck, x, y);
+      room = before.roomAt(deck, x, y),
+      up = old.gantries?.find(({ id }) => id === link);
+    if (up) {
+      // Who is up there is above everything that the rest asks about.
+      if (
+        !alike(
+          up,
+          next.gantries?.find(({ id }) => id === link),
+        )
+      )
+        return `${name} is on a walkway that changes. They have to come down first`;
+      continue;
+    }
     if (link && !next.links.some(({ id }) => id === link))
       return `${name} is on stairs or in a lift that goes. They have to step off first`;
     if (room && !after.rooms.has(room.id))

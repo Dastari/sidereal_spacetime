@@ -44,12 +44,18 @@ export interface Find {
   /** A beam or a drone has it. */
   taken?: boolean;
 }
+/** World metres, and how far over the ships. */
+interface Cut {
+  x: number;
+  y: number;
+  height: number;
+}
 interface Shown {
   find: Find;
   /** Out of sight, and drawn until it has faded. */
   leaving?: boolean;
   born: number;
-  from?: { x: number; y: number };
+  from?: Cut;
   lid: number;
 }
 interface Crate {
@@ -239,7 +245,8 @@ export function createFinds(
     state.leaving = true;
   }
   return {
-    /** `cutAt`: where a beam has just cut near a place, so that the piece comes out of the rock.
+    /** `cutAt`: where a beam has just cut near a place, so that the piece comes out of the rock,
+     * from over or under the ships too, to the height at which they gather it.
      * `time` is in seconds and stands still in the plain version. */
     update(
       finds: readonly Find[],
@@ -247,7 +254,7 @@ export function createFinds(
       time: number,
       still: boolean,
       batch: () => FeelBatch,
-      cutAt: (x: number, y: number) => { x: number; y: number } | undefined,
+      cutAt: (x: number, y: number) => Cut | undefined,
     ) {
       if (!finds.length && !shown.size && !crates.size && !pieces()) return;
       let other = false;
@@ -283,14 +290,16 @@ export function createFinds(
             ? smooth(Math.min(1, (time - state.born) / OUT_S))
             : 1,
           phase = seed * 6.28 + (still ? 0 : time * (0.16 + 0.12 * other2));
-        let { x, y } = find;
+        let { x, y } = find,
+          height = HEIGHT_M;
         if (state.from && way < 1 && !still) {
           x = state.from.x + (x - state.from.x) * way;
           y = state.from.y + (y - state.from.y) * way;
+          height += state.from.height * (1 - way);
         } else state.from = undefined;
         place.set(
           x - origin.x,
-          HEIGHT_M + (still ? 0 : 0.16 * Math.sin(time * 0.7 + seed * 9)),
+          height + (still ? 0 : 0.16 * Math.sin(time * 0.7 + seed * 9)),
           origin.y - y,
         );
         if (find.find === "ore") {

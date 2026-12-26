@@ -235,7 +235,8 @@ export function createWorldTestContext(opts?: {
         operationId,
         prefabId: pin.prefabId,
         expectedCatalogRevision: pin.catalogRevision,
-        allowLegacy: false,
+        // Many tests know the places aboard the Wren of an earlier plan.
+        allowLegacy: true,
       });
     });
   }

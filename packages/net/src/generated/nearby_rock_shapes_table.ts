@@ -21,4 +21,6 @@ export default __t.row({
   fromY: __t.f64().name("from_y"),
   cellsLeft: __t.string().name("cells_left"),
   minerals: __t.string(),
+  skin: __t.string(),
+  ore: __t.string(),
 });

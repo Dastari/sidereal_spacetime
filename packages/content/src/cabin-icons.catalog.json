@@ -16,6 +16,10 @@
       "sha256": "f432172af678176d33296d7b7b731f2643b0c36fd1c1569076f6fe132c3fdee1",
       "model": "d0085d7701e91772cb83ee74ce20c7733f05f9cc3bda7eec35aa609ab844a8d4"
     },
+    "cabin.camera": {
+      "sha256": "ef155d22f86d7b1f3c1425b3b277a200d4b7e9e25d2b5735dd2ea81022064304",
+      "model": "462d84f22627c0be4715fa5d02ef77a906384937e3bec18ea9860db36aec616a"
+    },
     "cabin.cell.bed": {
       "sha256": "9eed38aa10e1d2efb6f6b7df676c0f37c69381bb680de3ddaa2a8e492223d0d8",
       "model": "61f34f2488707eb3d55249b79954e6dfb56610fc8de3143a5ad9f467d26cebc4"

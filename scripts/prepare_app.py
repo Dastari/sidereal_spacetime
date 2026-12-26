@@ -54,6 +54,7 @@ PUBLISHED_RUNTIME = (
     # Jump drives of large ships and their quantum fuel tanks (#248).
     "jump-drive/r002",
     "ship-lamps/r001",
+    "ship-cameras/r001",
     # Ore that floats in space and the crate in a rock (#1180).
     "mining/r001",
     # What people set down with a skill: beacon, medical case, air tanks, bench (#1465).
@@ -366,8 +367,8 @@ def _fleet_assets(root: Path, output: Path) -> dict[str, Path]:
     catalog = json.loads((root / "packages/content/src/ship-components.v1.json").read_text())
     wanted = set()
     for component in catalog["components"]:
-        # Lamps outside have files of their own (ship-lamps/).
-        if component["kind"] in ("front-light", "spot-light"):
+        # Lamps and cameras outside have files of their own (ship-lamps/, ship-cameras/).
+        if component["kind"] in ("front-light", "spot-light", "outside-camera"):
             continue
         prefix = "drive." if component["family"] == "propulsion" else "module."
         wanted.add(component["id"] if component["kind"] == "reactor" else prefix + component["id"])

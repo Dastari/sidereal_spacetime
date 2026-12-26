@@ -30,7 +30,7 @@ import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
 import { useShipBuilder } from "./ship-builder/hook";
 import { buyStationRepair, stationRepairOffer } from "./station-repair";
-import { queueRepairBays } from "./ship-builder/queue-view";
+import { queueRepairBays } from "./ship-builder/queue-bays";
 import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
 import { flightReading } from "./flight-diagnostics";
@@ -443,7 +443,9 @@ import {
   stationRoomHere,
   stationWayTo,
 } from "./station-map-service";
+import { roomStatesHere } from "./station-room-states";
 import { reactionWarning } from "./reactions";
+import { evacuationWarning } from "./station-evacuation";
 import { LET_GO } from "@sidereal/sim/supercruise";
 import { characterEffects, levelStart } from "@sidereal/sim/progression";
 import { questLead, shownFrom, type QuestLead } from "./quest-lead";
@@ -460,6 +462,7 @@ import {
   stationWatchView,
   watchNotice,
 } from "./station-arena";
+import { shipScreenPicks } from "./ship-screens";
 import {
   screenFeedsOf,
   shipScreensView,
@@ -854,6 +857,11 @@ export default function App({
             v.veinAppearance,
           ]),
         );
+        const skins = new Map(
+          [...(conn.db.nearbyRockShapes?.iter() ?? [])].map(
+            ({ rockId, skin }) => [rockId, skin],
+          ),
+        );
         return [...conn.db.nearbyFieldAsteroids.iter()].map((r) => {
           const veinLook = veins.get(r.id);
           return {
@@ -863,6 +871,7 @@ export default function App({
             kind: "asteroid",
             appearance:
               veinLook && veinLook !== "none" ? veinLook : rockLook(r.systemId),
+            skin: skins.get(r.id),
             x: r.x,
             y: r.y,
             height: r.height,
@@ -1264,6 +1273,7 @@ export default function App({
             connection.reducers.takeStationMap({ fixtureId }),
           guiding: () => stationWayRef.current?.to,
           questPins: () => quests.pins(),
+          states: () => roomStatesHere(connection.db, stationSpot.current),
           ownShip: () => {
             const db = connection.db,
               here = stationSpot.current?.station.stationId;
@@ -2749,10 +2759,6 @@ export default function App({
     ? inventory.containers.find((c) => c.id === storageSelection.containerId)
         ?.placementId
     : undefined;
-  /** Cameras the player chose for the screens round the pilot's chair. */
-  const [shipPicks, setShipPicks] = useState<ReadonlyMap<string, string>>(
-    new Map(),
-  );
   const [opening, setOpening] = useState<{ id: string; ship: string }>();
   useEffect(() => {
     if (!opening) return;
@@ -4241,6 +4247,10 @@ export default function App({
           sentTo: quests.sentTo(),
           shuttle: !atStationBerth(c.db),
           staff: [...c.db.ownStationPower.iter()].length > 0,
+          drill: [...c.db.ownStationState.iter()].some(({ drill }) => drill),
+          evacuated: [...c.db.ownStationState.iter()].some(
+            ({ level }) => level === "evacuation",
+          ),
           feeds: [...c.db.ownScreenFeeds.iter()],
           rackShortcuts: (rackId, slotId) => {
             const rack = stationRacks(stationNow).get(rackId);
@@ -4325,9 +4335,9 @@ export default function App({
                 ids: shipCameras(prefabShip.doc)
                   .filter(({ part }) => ownsCurrentShip || part !== "inside")
                   .map(({ id }) => id),
-                now: [...shipPicks].find(([slot]) =>
-                  slot.endsWith("/main:0"),
-                )?.[1],
+                now: [
+                  ...shipScreenPicks([...c.db.ownShipScreens.iter()][0]),
+                ].find(([slot]) => slot.endsWith("/main:0"))?.[1],
               }
             : undefined,
         ownersOnly: worksHere
@@ -5647,9 +5657,17 @@ export default function App({
         );
       case "shuttle":
         return void perform(() => current.reducers.leaveStation({}));
+      case "drill":
+        return void perform(() =>
+          current.reducers.setStationDrill({ on: command.on }),
+        );
       case "ship-screen":
-        return setShipPicks((old) =>
-          new Map(old).set(command.slot, command.cameraId),
+        return void perform(() =>
+          current.reducers.chooseShipScreen({
+            shipId: current.db.ownShipScreens.iter().next().value?.shipId ?? "",
+            screenId: command.slot.slice(0, command.slot.lastIndexOf(":")),
+            cameraId: command.cameraId,
+          }),
         );
       case "screen":
         return void perform(() =>
@@ -6813,7 +6831,13 @@ export default function App({
                   faces: () => view.current?.faces() ?? [],
                   warning: () =>
                     connection.current
-                      ? reactionWarning(connection.current.db)
+                      ? (reactionWarning(connection.current.db) ??
+                        evacuationWarning(
+                          connection.current.db,
+                          stationSpot.current &&
+                            hostedStation(stationSpot.current.station),
+                          stationSpot.current,
+                        ))
                       : undefined,
                   scene: () => scenePlayer.overlay(),
                   talk: {
@@ -7787,7 +7811,7 @@ export default function App({
               owned: constructionInstance.id === ownedVesselId,
               crew: !!c && isCrewHere(c.db),
               powered: !!shipPower?.corePowered,
-              picks: shipPicks,
+              screens: c ? [...c.db.ownShipScreens.iter()][0] : undefined,
             })
           : undefined,
       watch:
@@ -7847,6 +7871,7 @@ export default function App({
       screenEffectAmount: effectAmount,
       stationAlarm:
         c && stationVisit ? [...c.db.ownStationAlarm.iter()][0] : undefined,
+      stationState: c ? [...c.db.ownStationState.iter()][0] : undefined,
       stationTalk: {
         // Both are read in every frame: they change between two updates.
         // While a guard warns the player nobody makes small talk.

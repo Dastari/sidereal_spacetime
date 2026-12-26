@@ -54,6 +54,7 @@ import { PanelCoating } from "./prefab-ship/panel-coating";
 import { ShipFinishes } from "./prefab-ship/ship-finishes";
 import { createLinePlan } from "./station-factory/plan";
 import { ShipSkin } from "./structure/skin";
+import { DISPLAY_ATTRIBUTE, SignDisplay } from "./station-signs/display";
 import { InstrumentMotion } from "./prefab-ship/orbital-instrument-motion";
 import { createObjectOutline } from "./object-outline";
 import { createSelectionSilhouette } from "./selection-silhouette";
@@ -87,6 +88,9 @@ import { createAreaWisps } from "./environment/area-wisps";
 import { createAreaNoise } from "./environment/area-noise";
 import { createAreaSky } from "./environment/area-sky";
 import { asteroidMaterial } from "./environment/asteroid-field";
+import { rockLookOf, rockMesh } from "./mining/look/material";
+import { buildRock } from "./mining/look/rock";
+import { rockGrid } from "@sidereal/sim/rock-pieces";
 import { createAreaBolt } from "./environment/area-bolt";
 import { spaceVista } from "@sidereal/content/environment";
 import { fullAreaAmbience } from "@sidereal/sim/ambience";
@@ -403,6 +407,23 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
     expect(glsl).toBeGreaterThanOrEqual(2);
     scene.dispose();
   });
+  it("compiles the panels of a station, whose arrows run in the shader", async () => {
+    const scene = sceneWithCamera(),
+      panel = new StandardMaterial("panel", scene, true),
+      mesh = CreateBox("panel", {}, scene);
+    new SignDisplay(panel);
+    mesh.material = panel;
+    mesh.setVerticesData(
+      DISPLAY_ATTRIBUTE,
+      new Float32Array(mesh.getTotalVertices() * 3),
+      false,
+      3,
+    );
+    const { failures, glsl } = await compileScene(scene);
+    expectClean(failures, "station panels");
+    expect(glsl).toBeGreaterThan(0);
+    scene.dispose();
+  });
   it("detects the sampler-parameter failure that broke WebGPU (control)", async () => {
     const scene = sceneWithCamera();
     environmentMaterial(
@@ -471,8 +492,9 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       mining.update([], origin, 0.1, 6, false);
     }
     // The ore is drawn in many places at once with the material of the rocks.
-    const ore = scene.getMeshByName("voxel-asteroid")!.clone("ore", null)!;
-    (ore as Mesh).thinInstanceSetBuffer(
+    const ore = CreateBox("ore", {}, scene);
+    ore.material = asteroidMaterial(scene);
+    ore.thinInstanceSetBuffer(
       "matrix",
       new Float32Array([...Matrix.Identity().m, ...Matrix.Identity().m]),
       16,
@@ -508,8 +530,16 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       ...{ along: new Vector3(100, 0, 0), across: new Vector3(0, 0, 80) },
       ...{ run: 1, light: 1, hue: [0.2, 1, 0.4], tip: true },
     });
-    // Rocks take the light of the place with a plugin of their own.
+    // Rocks take the light of the place with a plugin of their own, and so do the finds in them.
     CreateBox("rock", {}, scene).material = asteroidMaterial(scene);
+    const { n, solid } = rockGrid(2, 6);
+    rockMesh(
+      buildRock({
+        ...{ look: "geode", seed: 2, n, radius: 6, solid, step: 1.5 },
+        ...{ host: "iron", veins: [{ mineral: "iron", mask: solid }] },
+      }),
+      rockLookOf(scene).stone,
+    );
     const { failures, glsl } = await compileScene(scene);
     expectClean(
       failures,

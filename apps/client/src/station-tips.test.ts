@@ -126,6 +126,29 @@ test("a gun in a rack can be equipped where it hangs, and the rack still opens",
   });
 });
 
+test("whoever stands at the drill panel starts the drill, and ends it there", () => {
+  const station = stationStructure("keystone", 1)!,
+    at = { x: 101, y: 52.1 };
+  const first = (drill: boolean) =>
+    readObjectTip({
+      ...stationTips(station, {
+        spot: {
+          station: { stationId: "s", planId: "keystone", planRevision: 1 },
+          deck: 3,
+          ...at,
+        },
+        people: [],
+        lines: [],
+        drill,
+      }),
+      actor: { pose: "standing" },
+      at,
+      facing: 90,
+    })?.rows[0];
+  expect(first(false)).toMatchObject({ label: "Start a drill" });
+  expect(first(true)).toMatchObject({ label: "End the drill" });
+});
+
 test("the wall of screens in the security room goes to the next camera and back", () => {
   const station = stationStructure("keystone", 1)!,
     offers = (feeds: { screenId: string; slot: number; cameraId: string }[]) =>

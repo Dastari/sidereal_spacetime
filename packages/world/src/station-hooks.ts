@@ -22,6 +22,7 @@ import { leaveScene, stepScenes } from "./rules/scenes";
 import { leaveStationWork } from "./rules/work";
 import { stepStationAlarm } from "./station-alarm";
 import { forgetLook, stepStationMaps } from "./station-map";
+import { stateSectionPower, stepStationState } from "./station-state";
 import { stepStationWaysFor } from "./station-ways";
 import { stepStationChannels } from "./station-channels";
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -33,6 +34,7 @@ export function beforeStationWalk(ctx: Context, stationId: string) {
   stepStationDrones(ctx, stationId);
   stepStationWatch(ctx, stationId);
   stepStationAlarm(ctx, stationId);
+  stepStationState(ctx, stationId);
   stepReactions(ctx, stationId);
   stepTalks(ctx, stationId);
   // After the Watch has looked: whoever is seen learns nothing in the same step.
@@ -78,6 +80,7 @@ export function onStationSectionPower(
   atMicros: bigint,
 ) {
   linesSectionPower(ctx, stationId, sectionId, level, atMicros);
+  stateSectionPower(ctx, stationId);
 }
 /** The coolant of the station stopped going round, or goes round again. */
 export function onStationCooling(
