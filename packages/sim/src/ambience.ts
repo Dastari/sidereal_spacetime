@@ -319,6 +319,22 @@ export function strikeBranches(seed: number): StrikeBranch[] {
     };
   });
 }
+/** The large turns of a strike, sideways at even steps along its way: between them it is a soft curve. Picture
+ * and glow read the same, so that the glow lies where the crack was. */
+const TURNS = 5,
+  TURN_WIDE = 0.42;
+export const strikeTurns = (seed: number) =>
+  Array.from(
+    { length: TURNS },
+    (_, i) => (hash(seed, 71 + i) - 0.5) * TURN_WIDE,
+  );
+/** How far sideways a strike is at `along` of its way, -1 to 1. */
+export function strikeBend(turns: readonly number[], along: number) {
+  const at = ((Math.max(-1, Math.min(1, along)) + 1) / 2) * (turns.length - 1),
+    i = Math.min(turns.length - 2, Math.floor(at)),
+    f = at - i;
+  return turns[i]! + (turns[i + 1]! - turns[i]!) * f * f * (3 - 2 * f);
+}
 /** The flashes of a strike: when each begins, how bright it is, and how fast it fades. */
 export const strikePeaks = (seed: number) =>
   [
@@ -349,12 +365,17 @@ export function strikeAt(
   for (let n = 2 * k + 1; n >= 2 * k - 1; n--) {
     const age = clockS - begins(n);
     if (age < 0) continue;
-    const lastsS = Math.min(4.5 + 1.5 * hash(n, 5), turnS * 0.27),
-      near = n % 2 === 0;
+    // It glows as long as its thunder echoes (`storm-sounds.ts`: 11 s close by; a deep one is heard 3 to 6 s
+    // after its light and rolls longer), and never into the next strike.
+    const near = n % 2 === 0,
+      deep = !near && hash(n, 3) < 0.6,
+      lastsS = Math.min(
+        (deep ? 15 : 10.8) + 1.2 * hash(n, 5),
+        begins(n + 1) - begins(n) - 0.2,
+      );
     if (age > lastsS) return undefined;
     return {
-      ...{ n, age, near, lastsS },
-      deep: !near && hash(n, 3) < 0.6,
+      ...{ n, age, near, deep, lastsS },
       seed: Math.floor(hash(n, 6) * 1e6),
     };
   }
@@ -381,7 +402,7 @@ export function strikeLight(
       up *
       up *
       (3 - 2 * up) *
-      Math.exp(-Math.max(0, age - 0.6) / 1.9) *
+      Math.exp(-Math.max(0, age - 0.6) / 4) *
       out
     );
   }
@@ -402,7 +423,7 @@ export function strikeLight(
 export const strikeFlickers = (seed: number) =>
   [
     { atS: 1.3 + 0.9 * hash(seed, 61), level: 0.34, along: hash(seed, 62) },
-    { atS: 2.8 + hash(seed, 63), level: 0.22, along: -hash(seed, 64) },
+    { atS: 3.4 + 1.6 * hash(seed, 63), level: 0.22, along: -hash(seed, 64) },
   ] as const;
 /** The glow that a strike leaves in the fog along its way: 0 to 1, it sinks until `lastsS`. And the flicker in
  * it, which `calm` leaves out. */
@@ -411,7 +432,8 @@ export function strikeGlow(
   calm = false,
 ) {
   if (age < 0 || age >= lastsS) return { light: 0, flicker: 0, along: 0 };
-  const sinks = (1 - age / lastsS) ** 1.1,
+  // Quick at first, then a long dim rest.
+  const sinks = (1 - age / lastsS) ** 1.7,
     up = Math.min(1, age / 0.25);
   let flicker = 0,
     along = 0;

@@ -22,6 +22,7 @@ import { readGameShipInstance } from "./game-ship-access-authority";
 import { resolveInteriorVisibility } from "./interior-visibility";
 import {
   ownLocationOnStation,
+  sameStorey,
   stationFrame,
   stationPlace,
   stationSight,
@@ -505,13 +506,16 @@ export function groundItemsInSight(ctx: ReadContext) {
     } catch {
       continue;
     }
+    const level = Math.abs(placement.elevationM - elevationM) <= 0.05;
+    // From a gantry one sees what lies on the floor below, and the other way round.
     if (
       !Number.isFinite(elevationM) ||
-      Math.abs(placement.elevationM - elevationM) > 0.05
+      (!level && !(onStation && sameStorey(onStation, placement.elevationM)))
     )
       continue;
     const scope = ctx.db.inventoryContainerScope.containerId.find(c.id);
     const reachable = () =>
+      level &&
       !isSeated() &&
       canReachOnDeck(
         (frame ??= onStation

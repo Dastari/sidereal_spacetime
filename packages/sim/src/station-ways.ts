@@ -1,4 +1,10 @@
 import {
+  gantryHeight,
+  onGantry,
+  stationGantries,
+  type GantryModel,
+} from "./gantry";
+import {
   stationDoorGlazed,
   stationHangars,
   stationLinkOpening,
@@ -113,6 +119,9 @@ export interface StationWays {
   stairs: ReadonlyMap<string, StationStair>;
   shafts: ReadonlyMap<string, StationShaft>;
   gates: ReadonlyMap<string, StationGate>;
+  /** Raised walkways, by id and, keyed `wing:deck`, by where they stand. */
+  gantries: ReadonlyMap<string, GantryModel>;
+  gantriesOn: ReadonlyMap<string, readonly GantryModel[]>;
   rooms: ReadonlyMap<string, StationRoom>;
   cells: ReadonlyMap<string, Cell>;
   /** The same for a whole deck, keyed `wing:deck`. */
@@ -386,6 +395,12 @@ export function compileStationWays(plan: StationPlan): StationWays {
         half,
       );
   }
+  const gantries = stationGantries(plan),
+    gantriesOn = new Map<string, GantryModel[]>();
+  for (const model of gantries.values()) {
+    const key = `${model.gantry.wing}:${model.gantry.deck}`;
+    gantriesOn.set(key, [...(gantriesOn.get(key) ?? []), model]);
+  }
   return {
     plan,
     zeroDeck,
@@ -393,6 +408,8 @@ export function compileStationWays(plan: StationPlan): StationWays {
     stairs,
     shafts,
     gates,
+    gantries,
+    gantriesOn,
     rooms,
     cells,
     decks,
@@ -582,6 +599,18 @@ export function settleStationPlace(
         ? place
         : { ...place, deck, link: shaft.link.id };
     }
+  if (ways.gantries.size) {
+    // Whoever is up there stays; from the floor one gets on by the stairs only.
+    const on = (model: GantryModel) =>
+      onGantry(model, place.x, place.y, place.link === model.gantry.id);
+    const here = ways.gantriesOn.get(`${place.wing}:${place.deck}`) ?? [],
+      model =
+        here.find((m) => m.gantry.id === place.link && on(m)) ?? here.find(on);
+    if (model)
+      return place.link === model.gantry.id
+        ? place
+        : { ...place, link: model.gantry.id };
+  }
   return place.link ? { ...place, link: "" } : place;
 }
 
@@ -600,7 +629,11 @@ export function stationHeight(
     );
   const shaft = ways.shafts.get(place.link);
   if (shaft) return stationLiftHeight(shaft.spec, liftOf(shaft, live), now);
-  return deckFloor(ways, place.deck);
+  const gantry = ways.gantries.get(place.link);
+  return (
+    deckFloor(ways, place.deck) +
+    (gantry ? gantryHeight(gantry, place.x, place.y) : 0)
+  );
 }
 
 /** For feet on steps: the tread under a point of a stair. Hook for the animation. */
@@ -619,6 +652,10 @@ export function stationStairTread(stair: StationStair, x: number, y: number) {
     heightM: (index * stair.rise) / count,
   };
 }
+
+/** Is this a stair or a lift, which join decks? A gantry is a place in its room. */
+export const joinsDecks = (ways: StationWays, linkId: string) =>
+  !!linkId && !ways.gantries.has(linkId);
 
 /** Rooms a body belongs to for the visibility rules. On a stair that is both ends;
  * in a cabin with shut doors it is none: it sees and is seen by nobody outside. */

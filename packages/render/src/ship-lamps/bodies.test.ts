@@ -23,6 +23,7 @@ it("shines ahead of the wearer as far as the wall there, however the ship lies",
     const [lamp] = bodyLampsOf([{ id: "a", lamps: ["helmet", "gun"], root }], {
         root: ship,
         wall,
+        dark: () => 1,
       }),
       metres = lamp!.walls!();
     expect(metres).toHaveLength(WALL_RAYS);
@@ -40,6 +41,18 @@ it("shines ahead of the wearer as far as the wall there, however the ship lies",
       last = x * starboard.z - z * starboard.x > 0;
     expect(metres.at(-1) === lamp!.reach).toBe(last);
   }
+  // In a lit room it is much weaker than in a dark one.
+  const [x, y] = [2, 3],
+    strengthIn = (dark: number) =>
+      bodyLampsOf([{ id: "a", lamps: ["helmet"], root }], {
+        root: ship,
+        wall,
+        // Asked at the place of the wearer.
+        dark: (...at) =>
+          Math.hypot(at[0] - x, at[1] - y) < 1 ? dark : Number.NaN,
+      })[0]!.strength;
+  expect(strengthIn(0)).toBeLessThan(strengthIn(1) * 0.3);
+  expect(strengthIn(0)).toBeGreaterThan(0);
   // A gun that is put away gives no light, and outside there are no walls.
   const outside = bodyLampsOf([{ id: "a", lamps: ["helmet", "gun"], root }]);
   expect(outside.map((l) => l.id)).toEqual(["a/helmet"]);
