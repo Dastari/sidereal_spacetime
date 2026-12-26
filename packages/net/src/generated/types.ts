@@ -3890,6 +3890,7 @@ export type OwnStationGuest = __Infer<typeof OwnStationGuest>;
 
 export const OwnStationGuests = __t.object("OwnStationGuests", {});
 export type OwnStationGuests = __Infer<typeof OwnStationGuests>;
+
 export const OwnStationMap = __t.object("OwnStationMap", {
   stationId: __t.string(),
   planId: __t.string(),

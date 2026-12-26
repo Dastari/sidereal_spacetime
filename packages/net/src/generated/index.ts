@@ -282,9 +282,9 @@ import SetShipGravityReducer from "./set_ship_gravity_reducer";
 import SetShipInventoryGrantReducer from "./set_ship_inventory_grant_reducer";
 import SetShipLampsReducer from "./set_ship_lamps_reducer";
 import SetSkillChoiceReducer from "./set_skill_choice_reducer";
-import SetStationGuestReducer from "./set_station_guest_reducer";
 import SetStationCraneReducer from "./set_station_crane_reducer";
 import SetStationDrillReducer from "./set_station_drill_reducer";
+import SetStationGuestReducer from "./set_station_guest_reducer";
 import SetStationShopOpenReducer from "./set_station_shop_open_reducer";
 import SetStationSwitchReducer from "./set_station_switch_reducer";
 import SetSupercruiseReducer from "./set_supercruise_reducer";
@@ -2631,9 +2631,9 @@ const reducersSchema = __reducers(
   __reducerSchema("set_ship_inventory_grant", SetShipInventoryGrantReducer),
   __reducerSchema("set_ship_lamps", SetShipLampsReducer),
   __reducerSchema("set_skill_choice", SetSkillChoiceReducer),
-  __reducerSchema("set_station_guest", SetStationGuestReducer),
   __reducerSchema("set_station_crane", SetStationCraneReducer),
   __reducerSchema("set_station_drill", SetStationDrillReducer),
+  __reducerSchema("set_station_guest", SetStationGuestReducer),
   __reducerSchema("set_station_shop_open", SetStationShopOpenReducer),
   __reducerSchema("set_station_switch", SetStationSwitchReducer),
   __reducerSchema("set_supercruise", SetSupercruiseReducer),
