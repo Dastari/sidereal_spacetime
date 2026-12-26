@@ -12,14 +12,18 @@ import {
   createAmbienceGlide,
   hasAmbience,
   prepareAmbience,
+  STRIKE_RUN_S,
+  STRIKE_S,
   strikeAt,
+  strikeBranches,
   strikeLight,
+  strikeRun,
   type Ambience,
   type AmbienceStrike,
 } from "@sidereal/sim/ambience";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
-import { createAreaBolt, type AreaBoltNow } from "./area-bolt";
+import { boltStand, createAreaBolt, type AreaBoltNow } from "./area-bolt";
 import { createAreaFog, type FogLight } from "./area-fog";
 import { createAreaNoise } from "./area-noise";
 import { createAreaSky } from "./area-sky";
@@ -48,18 +52,39 @@ export interface AreaView {
   readonly still: readonly { id: string; weight: number }[];
   readonly light: AreaLight;
   /** The strike of now, for what shows or sounds with it. */
-  readonly strike?: AmbienceStrike & {
-    readonly light: number;
-    /** Metres in the system. */
-    readonly x: number;
-    readonly y: number;
-  };
+  readonly strike?: AreaStrike;
+}
+/** A place in the system: metres, height over the plane of the ships, and seconds after the strike began. */
+export interface StrikePoint {
+  readonly x: number;
+  readonly y: number;
+  readonly height: number;
+  readonly atS: number;
+}
+export interface AreaStrike extends AmbienceStrike {
+  /** The time of day at which it began, in seconds, and how long it is seen. */
+  readonly startS: number;
+  readonly lengthS: number;
+  /** How bright it is now, 0 to 1. With `calm` it only swells and fades, for "fewer flashes". */
+  readonly light: number;
+  readonly calm: boolean;
+  /** How bright this storm strikes at the most. */
+  readonly brightness: number;
+  /** Its middle, metres in the system. */
+  readonly x: number;
+  readonly y: number;
+  readonly height: number;
+  /** The way of the crack and its arms, as straight lines; what is drawn winds round them. */
+  readonly way: readonly [StrikePoint, StrikePoint];
+  readonly branches: readonly (readonly [StrikePoint, StrikePoint])[];
 }
 /** Seconds in which fog and sky come in once they are built, when the ship is in them already. */
 const COME_IN_S = 1.6;
-/** A near strike runs through the fog this far below the ships. A far one is this far away. */
+/** A near strike runs through the fog this far below the ships. A far one is this far away. Half their length. */
 const DEPTH_M = 38,
-  FAR_M = 1200;
+  FAR_M = 1200,
+  NEAR_SIZE_M = 125,
+  FAR_SIZE_M = FAR_M * 0.55;
 export function createAreaView(scene: Scene, root: TransformNode) {
   let region: SpaceRegion | undefined,
     at = prepareAmbience(undefined),
@@ -69,6 +94,8 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     fog: ReturnType<typeof createAreaFog> | undefined,
     bolt: ReturnType<typeof createAreaBolt> | undefined,
     strikes = -1,
+    lies = { along: Vector3.Zero(), across: Vector3.Zero() },
+    lines: Pick<AreaStrike, "way" | "branches"> | undefined,
     warmed = false,
     skyIn = 0,
     fogIn = 0;
@@ -111,6 +138,26 @@ export function createAreaView(scene: Scene, root: TransformNode) {
       }
       from.set(f.x, 0, -f.y);
       stood.copyFrom(center);
+      lies = boltStand(
+        center,
+        f.camera?.globalPosition ?? Vector3.ZeroReadOnly,
+        s.seed,
+        s.near ? NEAR_SIZE_M : FAR_SIZE_M,
+      );
+      // Where a point of the crack is in the system: `u` along its way, `v` sideways.
+      const point = (u: number, v: number, atS: number): StrikePoint => ({
+        x: f.x + center.x + lies.along.x * u + lies.across.x * v,
+        y: f.y - center.z - lies.along.z * u - lies.across.z * v,
+        height: center.y + lies.along.y * u + lies.across.y * v,
+        atS,
+      });
+      lines = {
+        way: [point(-1, 0, 0), point(1, 0, STRIKE_RUN_S)],
+        branches: strikeBranches(s.seed).map((b) => [
+          point(b.from, 0, b.atS),
+          point(b.from + b.length, b.length * b.slope, b.endS),
+        ]),
+      };
     }
     // The scene goes with the ship.
     center.copyFrom(stood).addInPlace(from).addInPlaceFromFloats(-f.x, 0, f.y);
@@ -163,9 +210,8 @@ export function createAreaView(scene: Scene, root: TransformNode) {
           : [];
 
       // The time of day, so that all who are there see the same strike.
-      const struck = f.hidden
-          ? undefined
-          : strikeAt(ambience.storm, Date.now() / 1000),
+      const clock = Date.now() / 1000,
+        struck = f.hidden ? undefined : strikeAt(ambience.storm, clock),
         bright = struck
           ? strikeLight(struck, f.reducedFlash) * ambience.storm.brightness
           : 0,
@@ -193,9 +239,9 @@ export function createAreaView(scene: Scene, root: TransformNode) {
       });
       if (bright > 0) theBolt();
       const now: AreaBoltNow | undefined = struck && {
-        ...{ center, seed: struck.seed, hue },
-        size: struck.near ? 125 : FAR_M * 0.55,
-        run: Math.min(1, struck.age / 0.07 + 0.2),
+        ...{ center, seed: struck.seed, hue, ...lies },
+        size: struck.near ? NEAR_SIZE_M : FAR_SIZE_M,
+        run: strikeRun(struck.age),
         light:
           bright * (struck.near ? 1 : 0.85) * Math.max(moving * skyIn, fogIn),
       };
@@ -235,8 +281,10 @@ export function createAreaView(scene: Scene, root: TransformNode) {
         },
         // Where it is seen is also where it is heard.
         strike: struck && {
-          ...{ ...struck, light: bright },
-          ...{ x: f.x + center.x, y: f.y - center.z },
+          ...{ ...struck, ...lines!, light: bright, calm: f.reducedFlash },
+          ...{ startS: clock - struck.age, lengthS: STRIKE_S },
+          brightness: ambience.storm.brightness,
+          ...{ x: f.x + center.x, y: f.y - center.z, height: center.y },
         },
       };
     },

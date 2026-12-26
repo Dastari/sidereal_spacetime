@@ -6,7 +6,15 @@ it("is heard once for each strike, after its light, and the near one louder", ()
     storm = createStormSounds(play),
     strike = (n: number, near: boolean, x: number, age: number) => ({
       ...{ storm: 1, x: 0, y: 0 },
-      strike: { ...{ n, near, x, y: 0, age }, seed: 1, light: 1 },
+      strike: {
+        ...{ n, near, x, y: 0, height: -38, age, seed: 1 },
+        ...{ light: 1, brightness: 1, calm: false, startS: 0, lengthS: 0.9 },
+        way: [
+          { x, y: 100, height: -38, atS: 0 },
+          { x, y: -100, height: -38, atS: 0.056 },
+        ] as const,
+        branches: [],
+      },
     }),
     run = (n: number, near: boolean, x: number, from: number) => {
       for (let t = 0; t < 4; t += 1 / 60)
