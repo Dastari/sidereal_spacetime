@@ -1,3 +1,4 @@
+import { waitForPlace, holdPlace } from "./player-line";
 import { placedContext, saveCharacter } from "./character-place";
 import { recoverConstructionPilotAuthority } from "./construction-pilot-authority";
 import {
@@ -70,6 +71,7 @@ export function registerSession(ctx: Context) {
         ? forever
         : BigInt(Math.floor(kind.expiresSeconds * 1e6)),
   };
+  if (row.game && waitForPlace(ctx,row)) return;
   if (ctx.db.authSession.connectionId.find(row.connectionId))
     ctx.db.authSession.connectionId.update(row);
   else ctx.db.authSession.insert(row);
@@ -118,7 +120,8 @@ export function bindGameSession(ctx: Context, args: { connectionId: string }) {
     game: true,
     expiresMicros,
   };
-  if (previous) ctx.db.authSession.connectionId.update(row);
+  if (waitForPlace(ctx,row)) return;
+  if (ctx.db.authSession.connectionId.find(row.connectionId)) ctx.db.authSession.connectionId.update(row);
   else ctx.db.authSession.insert(row);
   syncGameReadAccess(ctx.db, ctx.sender);
 }
@@ -239,6 +242,7 @@ export function expireSessions(ctx: Context) {
       ctx.db.retiredIdentity.source.find(session.owner)
     ) {
       ctx.db.authSession.connectionId.delete(session.connectionId);
+      if (session.game) holdPlace(ctx,session.owner);
       affected.push(session.owner);
     }
   for (const owner of affected) {

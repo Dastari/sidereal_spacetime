@@ -69,6 +69,7 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
 const PREFAB_SOURCE = /^mount-[A-Za-z0-9][A-Za-z0-9._-]*(#[A-Za-z0-9._-]+)?$/;
 /** Private base tables behind the interior and exterior views; never directly subscribable. */
 const PRIVATE_TABLES = [
+  "player_limit", "player_place", "waiting_proof",
   "character_fact",
   "character_lead",
   "active_reading",
@@ -336,6 +337,7 @@ export async function visibilityLeakSmoke(options: {
   try {
     await wait(() => applied || !!failure, "observer subscribed to every view");
     assert(!failure, `every public view is subscribable: ${failure}`);
+    assert.equal([...spy.db.ownPlayerPlace.iter()].length,0,"an admitted observer sees no waiting places");
     const db = spy.db as unknown as Db;
     await wait(
       () =>

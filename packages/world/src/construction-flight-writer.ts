@@ -1,5 +1,6 @@
+import { SenderError } from "spacetimedb/server";
 import { insertPart } from "./ship-parts-kept";
-import { SHARED_SYSTEM_MAX_TOTAL_SHIPS } from "@sidereal/content/shared-system";
+import { SHARED_SYSTEM_MAX_TOTAL_SHIPS, SYSTEM_FULL } from "@sidereal/content/shared-system";
 import { addShipMotion } from "./ship-place";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import type { ConstructionFlightContext } from "./construction-flight-authority";
@@ -37,7 +38,7 @@ export function insertQualifiedFlightPlan(
   if (
     shipPlacesIn(ctx.db, plan.motion.systemId) >= SHARED_SYSTEM_MAX_TOTAL_SHIPS
   )
-    throw Error("Shared contact island is full");
+    throw new SenderError(SYSTEM_FULL);
   const ids = [
     plan.station.id,
     plan.computer.id,
