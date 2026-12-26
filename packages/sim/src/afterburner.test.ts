@@ -11,6 +11,7 @@ import {
   cruiseBrakes,
   overdrive,
   overdriveLoad,
+  pushJets,
   stepEngineHeat,
   type OverdriveMode,
 } from "./afterburner";
@@ -163,4 +164,41 @@ it.each(["fed.s.wren", "fed.l.bastion", "fed.l.albatross-fleet"])(
     expect(boosted).toBeLessThan(plain * AFTERBURNER.thrust * 1.001);
   },
   20_000,
+);
+
+// The jets of a Wren turn it faster than its computer allows; those of a Bastion do not.
+it.each(["fed.s.wren-plan", "fed.l.bastion-plan"])(
+  "Light Touch: %s brakes and turns a tenth harder, and starts no faster",
+  (id) => {
+    const d = compilePrefabFlight(
+        prefabById(id)!,
+        defaultPrefabComponentCatalog(),
+      ),
+      base = {
+        actuators: d.actuators,
+        envelope: d.envelope,
+        profile: PREFAB_FLIGHT_PROFILE,
+        maxForwardSpeed: 30,
+      };
+    const gain = (vy: number, throttle: number, turn: number) => {
+      const [plain, light] = [1, 1.1].map((scale) => {
+        const c = pushJets(base, scale),
+          s = { x: 0, y: 0, vx: 0, vy, heading: 0, omega: 0 };
+        const { motion } = solveFlight(
+          s,
+          pilotDesiredMotion(s, { throttle, turn }, 30, 12, 1.1),
+          d.mass,
+          c.actuators,
+          true,
+          c.profile,
+          c.envelope,
+        );
+        return turn ? motion.omega : motion.vy - vy;
+      });
+      return light! / plain!;
+    };
+    expect(gain(20, 0, 0)).toBeCloseTo(1.1, 2);
+    expect(gain(0, 0, 1)).toBeCloseTo(1.1, 2);
+    expect(gain(0, 1, 0)).toBeCloseTo(1, 2);
+  },
 );

@@ -7,6 +7,7 @@ station. Sizes follow STATION_DOCKING in packages/sim/src/station-docking.ts: a 
 from math import cos, pi, sin
 
 from hull import PALE, bolts, skin
+from platforms import rim
 from structure import GRAPHITE, STEEL, bar_lamp, octagon, piece
 
 TOP = 2.7  # height of porch and collar, below the deck lip
@@ -48,11 +49,25 @@ def hazard(p, x0, x1, z0, z1, y, step=0.36):
 
 
 # ---- collar ---------------------------------------------------------------------------------------------
+def grip(p, x0, x1, y0, y1, z=0.0):
+    """A dark mat with raised bars across the way, set into a floor plate."""
+    p.box("dark", (x0, x1), (y0, y1), (z - 0.02, z + 0.004), 0, skip="d")
+    n = max(2, round((y1 - y0) / 0.15))
+    for i in range(n):
+        y = y0 + (i + 0.5) * (y1 - y0) / n
+        p.box("metal", (x0 + 0.05, x1 - 0.05), (y - 0.03, y + 0.03), (z, z + 0.016), 0.006, skip="d", shade=STEEL * 1.1)
+
+
 @piece("dock.porch.floor.1", (1, 3, 0), "Fixed porch of a collar berth: 1 m of floor, 3 m deep. Lies at -Y")
 def _(p):
     p.box("metal", (0, 1), (-3, 0), (-0.45, -0.06), 0, skip="lru", shade=GRAPHITE)
     for i in range(3):
-        p.box("metal", (0.02, 0.98), (-i - 0.98, -i - 0.02), (-0.08, 0), 0.012, 1, skip="d", shade=STEEL * 0.7)
+        p.box("metal", (0.02, 0.98), (-i - 0.98, -i - 0.02), (-0.08, 0), 0.02, 1, skip="d", shade=STEEL * 1.5)
+        if i != 1:
+            grip(p, 0.14, 0.86, -i - 0.80, -i - 0.20)
+    for x in (0.07, 0.93):
+        for y in (-1.92, -1.08):
+            p.cylinder("metal", (x, y), 0.022, (-0.002, 0.008), 6, 0.004, 0.3)
     p.box("yellow", (0, 1), (-2.98, -2.86), (-0.002, 0.004), 0, skip="dlr")
 
 
@@ -106,7 +121,13 @@ def _(p):
 @piece("dock.tube.1", (3, 1, 3), "1 m of collar walkway without its roof; the middle of the walkway is X=0, the station at Y=0. Stretch it along Y")
 def _(p):
     p.box("metal", (-HALF, HALF), (-1, 0), (-0.32, -0.02), 0, skip="fb", shade=GRAPHITE)
-    p.box("metal", (-1.22, 1.22), (-0.98, -0.02), (-0.03, 0.0), 0.008, skip="d", shade=STEEL * 0.62)
+    p.box("metal", (-1.22, 1.22), (-0.98, -0.02), (-0.03, 0.0), 0.012, skip="d", shade=STEEL * 1.5)
+    # Mats on both sides of a bare middle, and a yellow line along each wall.
+    for m in (-1, 1):
+        a, b = sorted((m * 0.16, m * 0.98))
+        grip(p, a, b, -0.90, -0.10)
+        a, b = sorted((m * 1.07, m * 1.17))
+        p.box("yellow", (a, b), (-1, 0), (-0.002, 0.005), 0, skip="dfb")
     for m in (-1, 1):
         a, b = sorted((m * 1.28, m * 1.56))
         p.box("secondary", (a, b), (-1, 0), (-0.34, 0.24), 0, skip="fb")
@@ -148,15 +169,23 @@ def _(p):
     p.prism("metal", octagon(-0.9, TOP + 0.08, 0.9, TOP + 0.13, 0.03), -0.94, -0.06, "y", 0.01, 1, STEEL * 0.8)
 
 
-@piece("dock.clamp.arm.1", (1, 1, 1), "1 m of clamp arm; the middle is X=0, it reaches to -Y")
+@piece("dock.clamp.arm.1", (1, 1, 1), "1 m of clamp arm: two rails with the ram between them; the middle is X=0, it reaches to -Y")
 def _(p):
-    p.box("metal", (-0.30, 0.30), (-1, 0), (0.42, 0.98), 0, skip="fb", shade=STEEL * 0.8)
+    p.box("metal", (-0.30, 0.30), (-1, 0), (0.42, 0.92), 0, skip="fb", shade=GRAPHITE)
     p.box("secondary", (-0.38, 0.38), (-1, 0), (0.30, 0.44), 0, skip="fb")
-    p.box("secondary", (-0.38, 0.38), (-1, 0), (0.96, 1.08), 0, skip="fb")
     for m in (-1, 1):
+        a, b = sorted((m * 0.20, m * 0.38))
+        p.box("secondary", (a, b), (-1, 0), (0.86, 1.08), 0, skip="fb")
+        a, b = sorted((m * 0.225, m * 0.355))
+        p.box("primary", (a, b), (-0.94, -0.06), (1.07, 1.10), 0.012, skip="d", shade=PALE)
         x = m * 0.305
-        q = [(x, -0.30, 0.48), (x, -0.70, 0.48), (x, -0.55, 0.92), (x, -0.45, 0.92)]
+        q = [(x, -0.30, 0.48), (x, -0.70, 0.48), (x, -0.55, 0.86), (x, -0.45, 0.86)]
         p.face("dark", q if m < 0 else q[::-1])
+    # The ram, and a yoke in warning colours over it.
+    p.tube("metal", [(0, 0, 1.0), (0, -1, 1.0)], 0.095, 8, caps=False, shade=STEEL * 1.8)
+    p.box("yellow", (-0.24, 0.24), (-0.60, -0.40), (0.90, 1.13), 0.03, 1, skip="d")
+    for x in (-0.14, 0.02):
+        p.face("dark", [(x, -0.602 + 0.03, 1.132), (x + 0.08, -0.602 + 0.03, 1.132), (x + 0.14, -0.428, 1.132), (x + 0.06, -0.428, 1.132)])
 
 
 @piece("dock.clamp.hand", (2, 1, 2), "Clamp head with rubber pads and a lamp", ("light",))
@@ -301,6 +330,88 @@ def _(p):
         p.prism("emit_b", octagon(-1.72, -1.72, 1.72, 1.72, 0.6), 5.5, 5.8, "z", 0, skip_ends="01")
         p.lathe("emit_b", [(0.55, 6.1), (0.55, 6.5), (0.3, 6.75), (0, 6.8)], (0, 0), 12, sharp=0.4)
     p.light(0, 0, 8.0, "emit_b", 200, 1.0)
+
+
+# ---- the gate of a flight lane -----------------------------------------------------------------------------------
+# A gantry over the lane, X across it: two towers, a girder between their heads and a board for its name. A pilot looks
+# down on it, so signals and print lie on top. The light itself is code's: no lamp of these shines by itself.
+HEAD = 10.5  # deck of a tower's head
+GIRDER = 9.55  # nothing hangs lower over the lane: the dish of a large ship reaches 8.5 m
+
+
+@piece("dock.lane.tower", (7, 7, 15), "Tower at the side of a lane gate; the signal of the lane shines on the dark face of its head. The girder comes in at +X")
+def _(p):
+    # Keel with its jets, below the lane.
+    p.lathe("metal", [(0.0, -4.2), (0.55, -4.2), (0.8, -3.5)], (0, 0), 8, shade=GRAPHITE, sharp=0.5)
+    p.prism("secondary", octagon(-1.5, -1.5, 1.5, 1.5, 0.55), -3.6, -2.7, "z", 0.12, 1)
+    p.prism("secondary", octagon(-2.1, -2.1, 2.1, 2.1, 0.75), -2.8, -1.5, "z", 0.16, 1)
+    p.prism("metal", octagon(-1.2, -1.2, 1.2, 1.2, 0.42), -1.6, HEAD - 1.6, "z", 0.05, 1, GRAPHITE * 1.4, skip_ends="01")
+    for turn in range(4):
+        with p.at(0, 0, 0, turn * pi / 2):
+            for z0, z1, s in ((-1.3, 0.9, 0.92), (1.1, 3.4, 1.05), (4.4, 6.7, 0.98)):
+                p.prism("primary", octagon(-0.86, z0, 0.86, z1, 0.24), -1.40, -1.15, "y", 0.06, 1, PALE * s, skip_ends="1")
+            hazard(p, -0.8, 0.8, 3.6, 4.2, -1.206, 0.6)
+            # Struts from the shaft to the head.
+            p.prism("secondary", [(-1.15, 7.0), (-1.5, 7.0), (-2.55, 8.7), (-1.15, 8.7)], -0.22, 0.22, "x", 0.05, 1)
+    # A pod with a jet before and behind holds the tower in its place.
+    for s in (-1, 1):
+        with p.at(0, 0, 0, 0 if s < 0 else pi):
+            p.box("metal", (-0.35, 0.35), (-2.5, -1.1), (-0.65, 0.05), 0, shade=STEEL * 0.8, skip="fb")
+            p.prism("secondary", octagon(-1.15, -1.15, 1.15, 0.95, 0.4), -3.7, -2.3, "y", 0.12, 1)
+            p.prism("primary", octagon(-0.85, 0.70, 0.85, 1.25, 0.20), -3.5, -2.5, "y", 0.07, 1, PALE)
+            p.box("accent", (-1.18, 1.18), (-3.18, -2.82), (-0.45, 0.25), 0)
+            for x in (-0.55, 0.55):
+                p.prism("dark", octagon(x - 0.34, -0.45, x + 0.34, 0.23, 0.12), -3.86, -3.66, "y", 0, skip_ends="1")
+    # Head: a small platform, as below the guns and the pylons. No accent here: red beside the sign reads as "stop".
+    rim(p, 3.4, HEAD, lamps=False, hashes=False, plates=False)
+    p.prism("secondary", octagon(-2.55, -2.55, 2.55, 2.55, 0.9), HEAD - 0.16, HEAD + 0.16, "z", 0.08, 1, skip_ends="0")
+    p.prism("dark", octagon(-2.3, -2.3, 2.3, 2.3, 0.8), HEAD + 0.1, HEAD + 0.18, "z", 0, skip_ends="0")
+    for turn in range(4):
+        with p.at(0, 0, 0, turn * pi / 2 + pi / 4):
+            p.prism("secondary", octagon(-0.55, -3.0, 0.55, -2.55, 0.14), HEAD + 0.02, HEAD + 0.30, "z", 0.04, 1, skip_ends="0")
+
+
+@piece("dock.lane.girder.2", (2, 2, 11), "2 m of the girder over a lane gate, along X, with a groove on top for its line of light. Stretch it along X")
+def _(p):
+    z0, z1 = GIRDER, GIRDER + 0.85
+    for m in (-1, 1):
+        p.box("secondary", (0, 2), (m * 0.92 - 0.17, m * 0.92 + 0.17), (z1 - 0.36, z1), 0, skip="lr")
+        p.box("secondary", (0, 2), (m * 0.62 - 0.12, m * 0.62 + 0.12), (z0, z0 + 0.24), 0, skip="lr")
+        p.box("accent", (0.08, 1.92), (m * 1.10 - 0.015, m * 1.10 + 0.015), (z1 - 0.26, z1 - 0.10), 0, skip="lr" + ("f" if m > 0 else "b"))
+        p.tube("metal", [(0, m * 0.86, z1 - 0.3), (1, m * 0.62, z0 + 0.12), (2, m * 0.86, z1 - 0.3)], 0.07, 6, caps=False, shade=STEEL)
+        # Pale armour on both sides of the groove.
+        a, b = sorted((m * 0.30, m * 0.98))
+        for x in (0, 1):
+            p.box("primary", (x + 0.03, x + 0.97), (a, b), (z1 - 0.04, z1 + 0.12), 0.035, skip="d", shade=PALE * (1.05 if x else 0.98))
+    p.box("dark", (0, 2), (-0.32, 0.32), (z1 - 0.22, z1 - 0.02), 0, skip="lr")
+    p.box("metal", (0.86, 1.14), (-0.92, 0.92), (z1 - 0.34, z1 - 0.18), 0.02, skip="u", shade=STEEL * 0.8)
+
+
+@piece("dock.lane.board", (24, 7, 11), "Board beside a lane gate that carries its name in print by code; it lies flat, the middle is the origin and the arm comes in at +-Y")
+def _(p):
+    x, y, z = 11.7, 3.3, HEAD - 0.55
+    p.prism("secondary", octagon(-x, -y, x, y, 0.9), z, HEAD, "z", 0.12, 1)
+    p.prism("dark", octagon(-x + 0.55, -y + 0.55, x - 0.55, y - 0.55, 0.6), HEAD - 0.05, HEAD + 0.05, "z", 0.02, 1, skip_ends="0")
+    for m in (-1, 1):
+        for n in (-1, 1):
+            q = [(m * (x + 0.12), n * (y - 1.9)), (m * (x + 0.12), n * (y - 0.85)), (m * (x - 0.85), n * (y + 0.12)), (m * (x - 3.2), n * (y + 0.12)),
+                 (m * (x - 3.2), n * (y - 0.42)), (m * (x - 1.1), n * (y - 0.42)), (m * (x - 0.42), n * (y - 1.1)), (m * (x - 0.42), n * (y - 1.9))]
+            p.prism("primary", q, z + 0.12, HEAD + 0.16, "z", 0.06, 1, PALE)
+        p.box("accent", (-6.4, 6.4), (m * (y - 0.24) - 0.12, m * (y - 0.24) + 0.12), (HEAD - 0.02, HEAD + 0.07), 0.02, skip="d")
+        # Ribs below.
+        p.box("secondary", (m * 5.8 - 0.3, m * 5.8 + 0.3), (-y + 0.3, y - 0.3), (z - 0.5, z + 0.05), 0.06, skip="u")
+    p.box("metal", (-x + 1.2, x - 1.2), (-0.45, 0.45), (z - 0.4, z + 0.05), 0.05, skip="u", shade=STEEL * 0.8)
+
+
+@piece("dock.lane.lamp", (2, 2, 2), "Floating lamp beside a flight lane, and on the piers of a cargo bay; its light is code's, over the dark lens on top")
+def _(p):
+    p.lathe("secondary", [(0.0, -1.0), (0.32, -0.9), (0.62, -0.35), (0.62, 0.05)], (0, 0), 12, sharp=0.5)
+    p.lathe("yellow", [(0.62, 0.05), (0.74, 0.10), (0.74, 0.34), (0.62, 0.38)], (0, 0), 12, sharp=0.5)
+    p.lathe("primary", [(0.62, 0.38), (0.50, 0.78), (0.36, 0.86)], (0, 0), 12, shade=PALE, sharp=0.4)
+    p.lathe("dark", [(0.36, 0.86), (0.30, 0.96), (0.0, 1.0)], (0, 0), 12, sharp=0.4)
+    for q in range(0 if p.lod else 3):
+        with p.at(0, 0, 0, 2 * pi * q / 3):
+            p.prism("secondary", [(-0.16, -1.12), (0.16, -1.12), (0.10, -0.6), (-0.10, -0.6)], -0.45, 0.16, "z", 0.03, 1)
 
 
 # ---- platforms, trusses -----------------------------------------------------------------------------------------

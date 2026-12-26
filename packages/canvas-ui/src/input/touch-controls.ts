@@ -132,6 +132,46 @@ export function touchRects(
   }));
 }
 
+/** From here a window puts its buttons beside its text. */
+export const WIDE_ROOM = 420;
+/** Where a window may stand over the world while two thumbs steer: never on the
+ * stick or a button. Upright it leaves the own ship in the middle in sight.
+ * Across there is only the strip above the stick. */
+export function touchWindowRoom(
+  { w, h }: Pick<Rect, "w" | "h">,
+  /** Under the buttons at the top. */
+  top: number,
+  /** `touchRects`: the stick first. */
+  [stick, ...buttons]: readonly Rect[],
+  /** The prompt between or above the thumbs. */
+  prompt: Rect,
+  /** The left edge of the level and the menu. */
+  menuX: number,
+): Rect {
+  const edge = 8,
+    tall = Math.min(340, w - edge * 2),
+    floor = Math.min(
+      edge + tall > w / 2 - 40 ? h / 2 - 40 : h,
+      ...[stick!, ...buttons, prompt]
+        .filter((r) => r.x < edge * 2 + tall)
+        .map((r) => r.y - edge),
+    );
+  for (const y of [top + edge, edge])
+    if (floor - y >= 216) return { x: edge, y, w: tall, h: floor - y };
+  const left = stick!.x < w / 2,
+    reach = left
+      ? Math.min(...buttons.map((b) => b.x), w) - edge * 2
+      : w - edge * 2 - Math.max(...buttons.map((b) => b.x + b.w), 0),
+    beside = left ? menuX - edge * 2 : 0,
+    wide = Math.min(560, beside < WIDE_ROOM ? reach : Math.min(reach, beside));
+  return {
+    x: left ? edge : w - edge - wide,
+    y: edge,
+    w: wide,
+    h: stick!.y - 4 - edge,
+  };
+}
+
 /** Where the instruments go while two thumbs have the lower corners: one row
  * over the action bar, and prompts between the thumbs or above them. */
 export function touchHudRects(
@@ -176,6 +216,10 @@ export function touchHudRects(
   return {
     area,
     status,
+    /** A phone held across: hardly any room between the top buttons and the stick. */
+    low: stick.y - stick.r - top < 130 && right - left >= 200,
+    /** Free from the top buttons down to the instruments. */
+    between: { x: left, w: right - left },
     interaction,
     airlock,
     weapon,

@@ -7,18 +7,21 @@ export const ONLY_WITH: Readonly<Record<string, string>> = {
   VERTEX_PULLING_USE_INDEX_BUFFER: "USE_VERTEX_PULLING",
   VERTEX_PULLING_INDEX_BUFFER_32BITS: "USE_VERTEX_PULLING",
   ALPHATEST_AFTERALLALPHACOMPUTATIONS: "ALPHATEST",
-  // The lights are counted from 0, so without the first there is none.
-  MAXLIGHTCOUNT: "LIGHT0",
   NONUNIFORMSCALING: "NORMAL",
 };
+/** Read by no shader. It follows the light budget, which grows while the game loads, so each lit
+ * shader that was built before was built again (#1694). */
+export const NEVER_READ = "MAXLIGHTCOUNT";
 const line = (name: string) =>
   new RegExp(`^#define ${name}(?: .*)?(?:\\n|$)`, "m");
+const unread = line(NEVER_READ);
 const rules = Object.entries(ONLY_WITH).map(
   ([name, needed]) => [name, line(name), line(needed)] as const,
 );
 
 /** The same settings without those that change nothing in the shader. */
 export function definesThatMatter(defines: string) {
+  defines = defines.replace(unread, "");
   for (const [name, setting, needed] of rules)
     if (defines.includes(name) && !needed.test(defines))
       defines = defines.replace(setting, "");

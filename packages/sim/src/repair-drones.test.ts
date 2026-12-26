@@ -14,6 +14,7 @@ import {
   stepRepairBay,
 } from "./repair-drones";
 import {
+  ARMOUR_HP,
   condition,
   emptyStructure,
   salvageFragment,
@@ -57,7 +58,7 @@ test("charged shield, local hull, breach, detached scrap, recycling, fabrication
   expect(ship.damage).toEqual({});
   expect(hit(shieldResponse(100, "ballistic", 300).physical).absorbed).toBe(25);
   expect(condition(ship.damage[key])).toBe("scorched");
-  hit(120);
+  hit(ARMOUR_HP.hull - 60);
   expect(condition(ship.damage[key])).toBe("fractured");
   expect(hit(45)).toEqual({ absorbed: 35, penetration: 10 });
   expect(condition(ship.damage[key])).toBe("detached");
@@ -147,6 +148,8 @@ test("Sentinel at full damage against one 300 HP sector, same hull location, no 
   const gun = components.find((c) => c.id === "autocannon.sm")!;
   const { damagePerShot } = weaponCycle(gun);
   const ship = emptyStructure();
+  // A place with 180 left.
+  strikeStructure(ship, cell, "hull", ARMOUR_HP.hull - 180, [1, 0, 0]);
   let charge = 300;
   const fire = () => {
     const hit = shieldResponse(damagePerShot, gun.weapon!.damageType, charge);

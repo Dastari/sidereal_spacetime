@@ -320,6 +320,32 @@ describe("docking panel", () => {
     });
     expect(dockingPanel(own, true, idle)).toMatchObject({ control: false });
   });
+  it("says that the asked berth is taken, and offers the others (#1682)", () => {
+    const berths = [{ ...docked, shipId: "", state: "docked" }],
+      hold = (wantedBerthId: string) =>
+        dockingPanel(
+          world({
+            at: [60, 700],
+            berths,
+            claim: { ...claim, phase: "hold", berthId: "", wantedBerthId },
+          }),
+          true,
+          idle,
+        )!;
+    const asked = hold("N2");
+    expect(asked.approach!.text).toBe(
+      "Berth N2 is taken. Wait here, or choose another one.",
+    );
+    const ids = asked.free.map(({ id }) => id);
+    expect(ids).toContain("N1");
+    expect(ids).not.toContain("N2");
+    // This ship has no cargo door.
+    expect(ids).not.toContain("C1");
+    expect(hold("")).toMatchObject({
+      free: [],
+      approach: { text: "All berths are taken. Wait at the hold ring." },
+    });
+  });
   it("shows the way to the berth, not to the lane, while the ship docks by itself", () => {
     const kept = { ...claim, phase: "assigned" },
       at = (order: Record<string, unknown>[]) =>
