@@ -37424,6 +37424,94 @@
           "bytes": 10839
         }
       ]
+    },
+    {
+      "path": "assets/ci/hand-military-shotgun-r001-lfs.tar.xz",
+      "bytes": 156608,
+      "sha256": "3d461e4705c4f05b3eeec34991e780be78f7fcdec0d9b5987615e96fdaca85a7",
+      "status": "Equipment inventory icons for technology review",
+      "objects": [
+        {
+          "sha256": "0910414b71e7f1afffaecf0deb92c28ce19006db88fad1d05c750c5ecb11fa60",
+          "bytes": 8834
+        },
+        {
+          "sha256": "0c1248aa2b0945f836d464c047aaf099db61cf312e838f4312478d896e835e91",
+          "bytes": 8644
+        },
+        {
+          "sha256": "0cd71927e0273be80145235297da9fe1c1177bc1ffde9733b577943111897324",
+          "bytes": 7864
+        },
+        {
+          "sha256": "0edc85dbe8c5398a6f74dd834eda917f579a2865a1ef09592f9b66bdd7ee9e38",
+          "bytes": 8328
+        },
+        {
+          "sha256": "117cfb3901a24a434c34f23979d9951d1da213305c18369b89575cd6742ab061",
+          "bytes": 7858
+        },
+        {
+          "sha256": "133d74f786e20bd21fc04aca0f8463ac610aa2a611d0be1a7cb482ef7c437169",
+          "bytes": 8580
+        },
+        {
+          "sha256": "22aa502cc04b373d67cbc2f1b3200f56627dd1c07b9f1a2468f61eed012dfcca",
+          "bytes": 8776
+        },
+        {
+          "sha256": "259bec20186c2cc2f7a65a6b1d5fcbda9afbf8e9024ec67bbec935b70ecd4d96",
+          "bytes": 9072
+        },
+        {
+          "sha256": "33b0d69bf6533a93746b96c57c07f10aae81121823d740919da0114021033aeb",
+          "bytes": 9192
+        },
+        {
+          "sha256": "76dd61c2971a5985e0700df9aae8f0b934b1c0efb97f0f8b823afb2210c82f52",
+          "bytes": 6664
+        },
+        {
+          "sha256": "7ec6cb50a5b628e84bb030edb690aa1d09d01b14265bffe6cee65b510ac08ec8",
+          "bytes": 8704
+        },
+        {
+          "sha256": "7f16d398c7f659ee129245ecd34654a4cfa1a00cabf85e22b0e9bf975ce06aae",
+          "bytes": 7938
+        },
+        {
+          "sha256": "9b1af8168274bcc39f3756a01d0e32555da30741cce0d4aefc83b83b161cb779",
+          "bytes": 8762
+        },
+        {
+          "sha256": "9e01e76d1e6e948f12703a64c930b64654c617505fffa135c5bb7fa777c43e32",
+          "bytes": 8942
+        },
+        {
+          "sha256": "b5be55e7b81a3943bb8cf0fe89f1cdcb72e92ee80a16abdb13efeeb709e802ca",
+          "bytes": 7774
+        },
+        {
+          "sha256": "c27759bb1894ed9ca9782674605685e1ba7a665cf2f1d1afa5bc5cf27e002099",
+          "bytes": 6876
+        },
+        {
+          "sha256": "ca6620581c60fca71dc78fa7bfb0739ced6b8902b617bea877b95178e2db3cf0",
+          "bytes": 6716
+        },
+        {
+          "sha256": "cd8669ab671ebb62096c2d53c272f618bccb95996535cd67b5acc728f360956b",
+          "bytes": 8800
+        },
+        {
+          "sha256": "ee9218f8e2e2dcf960f778bf1dee24dfa7a02e372c7796aae47d3019e61ea654",
+          "bytes": 6668
+        },
+        {
+          "sha256": "ffb9ad1c5f2bb7d8e6cf2c04d579ba4867d0d950baaa4c10a56a6027a95f5ada",
+          "bytes": 8996
+        }
+      ]
     }
   ]
 }

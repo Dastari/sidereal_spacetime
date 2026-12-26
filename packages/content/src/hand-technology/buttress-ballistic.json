@@ -1,0 +1,69 @@
+{
+  "id": "buttress-ballistic",
+  "bytes": 54356,
+  "sha256": "f611dbf38357e6de51ba3a1cb5345c602e9afd67fe5f4877bebe63cd7c3a4c20",
+  "pieces": [
+    {
+      "file": "buttress_ballistic.bin",
+      "bytes": 132020,
+      "sha256": "b9e018cc50578a1286e528268a53aed6adf35d37ba4ee51356db0c236afccd42"
+    },
+    {
+      "file": "buttress_ballistic.lod1.bin",
+      "bytes": 38564,
+      "sha256": "9340603947391c8faaf9c2ee344ff96ba4c16d14e5a9410eb2638d6c87df0ba5"
+    },
+    {
+      "file": "buttress_ballistic.t2.glb",
+      "bytes": 28204,
+      "sha256": "059834c5b04d4861059a206cde2a632ab60569c83dc2c7287971e3298ff5f02e",
+      "triangles": 2394,
+      "icon": "buttress-ballistic.t2.webp"
+    },
+    {
+      "file": "buttress_ballistic.t2.lod1.glb",
+      "bytes": 16040,
+      "sha256": "9faebf38f081b620982bfbb71685e83bfed6104bc3f2c6c771c7b18cd7e0d7da",
+      "triangles": 646
+    },
+    {
+      "file": "buttress_ballistic.t3.glb",
+      "bytes": 29912,
+      "sha256": "beba38459c3e9cef98994a55cff65dcb92e8221168799e72e7f71e613012c6bb",
+      "triangles": 2418,
+      "icon": "buttress-ballistic.t3.webp"
+    },
+    {
+      "file": "buttress_ballistic.t3.lod1.glb",
+      "bytes": 16096,
+      "sha256": "539a174c9a0a532c08ed3d831d024c27e5cb8431595546115944793696cd84a0",
+      "triangles": 646
+    },
+    {
+      "file": "buttress_ballistic.t4.glb",
+      "bytes": 34248,
+      "sha256": "8f9ce4f0428c5e8f5370b78233e4f9efb9dadc00d49e5eb4e64adb3d079d6242",
+      "triangles": 2466,
+      "icon": "buttress-ballistic.t4.webp"
+    },
+    {
+      "file": "buttress_ballistic.t4.lod1.glb",
+      "bytes": 19068,
+      "sha256": "7a52fce103705e59bdf3141dee7d061956f6e3773321783d8b230e3b2cb396f9",
+      "triangles": 670
+    },
+    {
+      "file": "buttress_ballistic.t5.glb",
+      "bytes": 38168,
+      "sha256": "457bed0afc530b6d9a8cf4e0a2fc5b2e8217db89d9cf3bca7dbb6c3146d15503",
+      "triangles": 2514,
+      "icon": "buttress-ballistic.t5.webp"
+    },
+    {
+      "file": "buttress_ballistic.t5.lod1.glb",
+      "bytes": 19096,
+      "sha256": "1481c67aadd3a4208b5b22c800710249492b6254ba93f33790c7eedb4cead6e9",
+      "triangles": 670
+    }
+  ]
+}

@@ -212,6 +212,12 @@ const handModelsById = new Set([
   "merlon-ballistic",
   "embrasure-ballistic",
 
+  "bulkhead-ballistic",
+  "sluice-ballistic",
+  "portcullis-ballistic",
+  "buttress-ballistic",
+  "barbican-ballistic",
+
   "drover-ballistic",
   "turnstile-ballistic",
   "outrider-ballistic",
