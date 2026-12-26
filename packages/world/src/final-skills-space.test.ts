@@ -71,6 +71,10 @@ test.each([
       ),
     ).toBe(fits);
     expect(p.db.shipSalvageBeam.count()).toBe(0n);
+    // The emptied pile, which nobody sees any more, does not catch the next line.
+    expect(p.db.salvageContainer.id.find(pile)).toBeTruthy();
+    p.seconds(11);
+    expect(p.use("throw-line", aim)).toMatch("Nobody is outside");
   },
 );
 

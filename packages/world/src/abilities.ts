@@ -90,7 +90,7 @@ import { stepNumb } from "./numb";
 import { placeGear, stepGear } from "./placed-gear";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { createReachChecker } from "./repair-bay";
-import { pileMassKg } from "./salvage";
+import { holdsLoot, pileMassKg } from "./salvage";
 import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { linePile } from "./ship-salvage-beam";
@@ -821,7 +821,9 @@ function throwAtPile(
   const pile = nearest(
     [...ctx.db.salvageContainer.by_system.filter(line.systemId)]
       .filter((row) => !row.shipId && row.expiresMicros > now)
-      .filter((row) => line.farM(row) <= lineReachM),
+      .filter((row) => line.farM(row) <= lineReachM)
+      // An emptied one is still there for the server, but nobody sees it.
+      .filter((row) => holdsLoot(ctx, row.containerId)),
   );
   if (!pile) return false;
   const person = nearest(
