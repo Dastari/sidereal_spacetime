@@ -91,7 +91,17 @@ const from = `http://127.0.0.1:${port}/`;
 try {
   for (const [backend, flags] of [
     ["webgl", []],
-    ["webgpu", WEBGPU_FLAGS],
+    // Use the same Vulkan presentation path for ANGLE and WebGPU. Mixed
+    // surfaces can lose the device on headless Chromium at the first frame.
+    [
+      "webgpu",
+      [
+        ...WEBGPU_FLAGS,
+        "--use-angle=vulkan",
+        "--use-vulkan=swiftshader",
+        "--disable-vulkan-surface",
+      ],
+    ],
   ]) {
     let files;
     try {
