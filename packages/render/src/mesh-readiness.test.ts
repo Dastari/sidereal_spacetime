@@ -3,6 +3,10 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { cabinLighting } from "./cabin-lighting";
 import { renderRootReady, waitForRenderRoot } from "./mesh-readiness";
 const engines: NullEngine[] = [];
 afterEach(() => {
@@ -36,6 +40,26 @@ test("checks all intended shaders under a hidden root, excluding hidden source/f
   pending.mockReturnValue(true);
   expect(renderRootReady(root)).toBe(true);
   expect(root.isEnabled()).toBe(false);
+});
+test("the suit warms under the exterior lights and keeps its cabin finish for the next draw", () => {
+  const { scene, visible } = fixture();
+  const sun = new DirectionalLight("sun", Vector3.Down(), scene);
+  const cabin = cabinLighting(scene, [sun]);
+  const suit = new PBRMaterial("suit", scene);
+  suit.clearCoat.isEnabled = true;
+  visible.material = suit;
+  cabin.actors([visible]);
+  cabin.update(true);
+  const lights = () => visible.lightSources.map((light) => light.name);
+  const check = vi.spyOn(visible, "isReady").mockImplementation(() => {
+    expect(lights()).toEqual(["sun"]);
+    expect(suit.clearCoat.isEnabled).toBe(true);
+    return false;
+  });
+  cabin.prepareOutside(visible);
+  expect(check).toHaveBeenCalledWith(true);
+  expect(lights()).toEqual(["cabin-ceiling"]);
+  expect(suit.clearCoat.isEnabled).toBe(false);
 });
 test("disposal immediately cancels the owned shader poll without another query", async () => {
   vi.useFakeTimers();

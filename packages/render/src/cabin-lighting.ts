@@ -365,7 +365,8 @@ export function cabinLighting(scene: Scene, exterior: readonly Light[]) {
         return;
       const mask = mesh.layerMask;
       const material = mesh.material;
-      const coat = material instanceof PBRMaterial && finish.get(material)?.coat;
+      const coat =
+        material instanceof PBRMaterial && finish.get(material)?.coat;
       try {
         mesh.layerMask &= ~COVERED;
         mesh._resyncLightSources();

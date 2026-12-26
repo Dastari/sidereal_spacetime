@@ -879,9 +879,9 @@ export function createWorld(
   canvasStarts.set(canvas, pending);
   return pending;
 }
-/** Building a station takes at least this much of a frame until it is shown, so the
+/** Build stations and prepare EVA in slices under the cover, so the
  * character and the bar on the loading screen keep moving. */
-const STATION_SLICE_MS = 8;
+const LOAD_SLICE_MS = 8;
 /** Nobody walks this far between two states. */
 const RELOCATED_M = 8;
 /** No ship, for sets that are usually empty. */
@@ -3448,7 +3448,7 @@ async function buildWorld(
         camera,
         vesselPresented ? dt : Infinity,
         // Half of the time when frames are slow for other reasons.
-        Math.max(STATION_SLICE_MS, Math.min(250, engine.getDeltaTime() / 2)),
+        Math.max(LOAD_SLICE_MS, Math.min(250, engine.getDeltaTime() / 2)),
         lastPicture.active,
       )
     ) {
@@ -4171,7 +4171,7 @@ async function buildWorld(
       // The uniform can arrive after the initial readiness pass, already
       // under cabin lights. Give it the real exterior lights in small steps.
       suitMeshes ??= avatar.getChildMeshes();
-      const until = performance.now() + STATION_SLICE_MS;
+      const until = performance.now() + LOAD_SLICE_MS;
       while (suitMeshes.length && performance.now() < until)
         deckLight.prepareOutside(suitMeshes.pop()!);
       if (!suitMeshes.length) prepareEva = false;
