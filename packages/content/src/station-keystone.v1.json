@@ -3370,6 +3370,17 @@
       "group": "people,big"
     },
     {
+      "id": "supply-board-1",
+      "wing": "main",
+      "deck": 2,
+      "room": "wharf",
+      "kind": "supply-board",
+      "at": [150, 135.5],
+      "rotationDeg": 0,
+      "size": [6.76, 0.3, 4.47],
+      "text": "Supply ships"
+    },
+    {
       "id": "berth-board-3",
       "wing": "main",
       "deck": 2,
