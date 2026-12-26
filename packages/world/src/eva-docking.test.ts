@@ -1,9 +1,16 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { Identity } from "spacetimedb";
 
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
+/** The ships somebody has in sight. Unless a test says otherwise, all of them. */
+const sight = vi.hoisted(() => ({ ships: undefined as string[] | undefined }));
+vi.mock("./shared-world-views", async (original) => ({
+  ...(await original<typeof import("./shared-world-views")>()),
+  visibleShipIds: (ctx: any) =>
+    sight.ships ?? [...ctx.db.shipWorldMotion.iter()].map((m: any) => m.shipId),
+}));
 vi.mock("./auth", () => ({
   requireGame: () => {},
   canConsume: () => true,
@@ -337,6 +344,21 @@ describe("eva-docking authority, collar transit, station fallback & recoil revis
         operationId: "dock-unauth",
       }),
     ).toThrow(/authority|ownership/i);
+
+    // A ship out of sight gets the same answer as one that does not exist (#1786).
+    const ask = (targetShipId: string) => () =>
+      requestShipDock(ctxA, {
+        shipId: "ship-a",
+        entryId: f.collar.id,
+        targetShipId,
+        targetEntryId: f.collar.id,
+        operationId: `dock-${targetShipId}`,
+      });
+    sight.ships = ["ship-a"];
+    onTestFinished(() => void (sight.ships = undefined));
+    expect(ask("ship-b")).toThrow("Ship ship-b is not available for docking");
+    expect(ask("nope")).toThrow("Ship nope is not available for docking");
+    sight.ships = undefined;
 
     // Alice requests docking from ship-a -> ship-b (stays "requested" until Bob accepts).
     requestShipDock(ctxA, {

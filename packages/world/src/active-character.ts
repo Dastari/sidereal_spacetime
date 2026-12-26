@@ -51,6 +51,18 @@ export function activeCharacterFor<TActor extends { id: string }>(
   return undefined;
 }
 
+/** Which character the caller plays, for views. Reads the character only when no session says it: that row
+ * changes with every step they walk, and the view would run again each time. */
+export function activeCharacterIdFor<TActor extends { id: string }>(
+  db: ActiveCharacterReadDb<TActor>,
+  owner: Identity,
+): string | undefined {
+  return (
+    db.activeCharacterSession?.owner?.find(owner)?.characterId ??
+    activeCharacterFor(db, owner)?.id
+  );
+}
+
 /** Returns `[active]` if the account has an authoritative active character, else `[]`. */
 export function activeCharacterListFor<TActor extends { id: string }>(
   db: ActiveCharacterReadDb<TActor>,

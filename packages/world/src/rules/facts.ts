@@ -1,4 +1,5 @@
 /** What conditions may ask about a player (#879). Every answer comes from the code that owns it. */
+import type { Identity } from "spacetimedb";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "../index";
 import {
@@ -19,6 +20,7 @@ import { alarmOn } from "../station-alarm";
 import { conductOf } from "../station-sight";
 import { stationPlaceOf, stationStructureOf } from "../station-visit";
 import { moneyOf } from "../wallet";
+import { canLearn, knowsFact } from "./knowledge";
 import { questStateOf } from "./quests";
 
 export type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -34,6 +36,8 @@ export function factsOf(
   /** Whose memory `remembers` asks. */
   personId: string,
 ): Facts {
+  const isDeveloper = (owner: Identity) =>
+    !!ctx.db.constructionGrant && rightsOf(ctx, owner).length > 0;
   const facts: Facts = {
     weaponRaised: () => !!conductOf(ctx, { id: characterId }, false).armed,
     room: () => stationPlaceOf(ctx, characterId)?.room,
@@ -92,11 +96,16 @@ export function factsOf(
       const owner = ctx.db.character.id.find(characterId)?.owner;
       return !!owner && isUnknownPlace(ctx.db, owner, place);
     },
+    knows: (fact) => knowsFact(ctx, characterId, fact),
+    canLearn: (fact) => canLearn(ctx, characterId, fact),
     tester: () => {
       const owner = ctx.db.character.id.find(characterId)?.owner;
       if (!owner) return false;
-      if (ctx.db.stationTester?.owner.find(owner)) return true;
-      return !!ctx.db.constructionGrant && rightsOf(ctx, owner).length > 0;
+      return !!ctx.db.stationTester?.owner.find(owner) || isDeveloper(owner);
+    },
+    developer: () => {
+      const owner = ctx.db.character.id.find(characterId)?.owner;
+      return !!owner && isDeveloper(owner);
     },
   };
   return facts;

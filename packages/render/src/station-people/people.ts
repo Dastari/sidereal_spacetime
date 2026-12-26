@@ -157,6 +157,7 @@ export function createStationPeople() {
   const all = new Map<string, One>(),
     held = new Map<string, Held>();
   let hush = 0,
+    told: { id: string; text: string } | undefined,
     alarmed: number | undefined,
     alarmS = 0,
     /** What was called out in this alarm: nobody says the same after another. */
@@ -296,6 +297,7 @@ export function createStationPeople() {
               !p.unseen &&
               !p.spot.free?.walks &&
               !held.has(p.spot.npc.id) &&
+              p.spot.npc.id !== told?.id &&
               people.every(
                 ({ at }) =>
                   Math.hypot(at[0] - p.spot.at[0], at[1] - p.spot.at[1]) >
@@ -377,6 +379,21 @@ export function createStationPeople() {
     hold(id: string, how?: Held) {
       if (how) held.set(id, how);
       else held.delete(id);
+    },
+    /** What somebody says now because the server says so (#1783). They and their mate leave their own small
+     * talk for it. Asked in every frame: a new text is said once. */
+    tell(next?: { id: string; text: string }) {
+      if (next?.id === told?.id && next?.text === told?.text) return;
+      const one = next && all.get(next.id);
+      // They are not there yet: the next frame asks again.
+      if (next && !one) return;
+      told = next;
+      if (!next || !one) return;
+      if (one.chat) endChat(one.chat);
+      const mate = one.spot.mate ? all.get(one.spot.mate) : undefined;
+      if (mate?.speech) fallSilent(mate);
+      say(one, next.text, 0.8);
+      hush = Math.max(hush, one.speech!.left + 1);
     },
     /** The moving body of somebody, when they have one. */
     body: (id: string) => all.get(id)?.body,
