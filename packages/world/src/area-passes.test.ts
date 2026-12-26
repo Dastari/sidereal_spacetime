@@ -485,6 +485,37 @@ test("the own view stops when the page says that its areas have answered, and is
   expect([...db.areaReady.iter()]).toEqual([]);
 });
 
+test("two seconds without passes after supercruise, also when the server is late", () => {
+  const { db } = w,
+    here = (from = db) => shipMotionOf<ShipMotionRow>(from, reader.shipId)!,
+    clock = () => w.world.harness.clock.now().microsSinceUnixEpoch;
+  w.place(reader, 10, 10);
+  // With steps of 250 ms from here on, no tick is ever a multiple of five.
+  while ((clock() / 50_000n) % 5n !== 1n) w.step();
+  // The ship rests, so its own tick is an old one.
+  w.world.stepWorldTicks(6, 250_000n);
+  expect(clock() / 50_000n - here().serverTick).toBeGreaterThan(20n);
+  w.operator((ctx) => {
+    ctx.db.shipTransit.insert({
+      ...{ shipId: reader.shipId, reason: "", ending: "", holdTicks: 0 },
+      ...{ characterId: reader.characterId, connectionId: "", speed: 0 },
+      ...{ initialHeading: 0, goalX: undefined, goalY: undefined },
+      systemId: here(ctx.db).systemId,
+    });
+    saveShipMotion(ctx.db, here(ctx.db));
+  });
+  w.operator((ctx) => {
+    ctx.db.shipTransit.shipId.delete(reader.shipId);
+    saveShipMotion(ctx.db, here(ctx.db));
+  });
+  for (let late = 1; late <= 7; late++) {
+    w.world.stepWorldTicks(1, 250_000n);
+    expect(w.passes(reader), `${late * 250} ms`).toEqual([]);
+  }
+  w.world.stepWorldTicks(2, 250_000n);
+  expect(w.passes(reader)).toHaveLength(AREA_NEIGHBOURS.length);
+});
+
 test("no passes in a suit, on a station, in supercruise, outside the game or before the world has a secret", () => {
   const { db } = w,
     without = (what: string) => {

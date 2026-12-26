@@ -41,6 +41,7 @@ import * as sharedViews from "./shared-world-views";
 import { shownExhaust } from "./shown-figures";
 import { leaveOutQueryBuilder } from "./view-query-builder";
 import { beginViewRun } from "./view-run";
+import { STEP_MICROS, stepStarts } from "./world-clock";
 
 type Schema = InferSchema<typeof world>;
 type Context = ReducerCtx<Schema>;
@@ -56,11 +57,10 @@ const periodOf = (micros: bigint) => micros / PERIOD_MICROS;
 export function stepAreaPasses(ctx: Pick<Context, "db" | "timestamp">) {
   const now = ctx.db.areaPassSwitch.id.find(0),
     micros = ctx.timestamp.microsSinceUnixEpoch,
-    period = periodOf(micros),
-    tick = micros / 50_000n;
+    period = periodOf(micros);
   if (!now?.on) return;
   if (period > now.period) ctx.db.areaPassSwitch.id.update({ ...now, period });
-  if (tick % 5n === 0n) endNoPass(ctx.db, tick);
+  if (stepStarts(micros, 250_000n)) endNoPass(ctx.db, micros / STEP_MICROS);
 }
 /** Operator only: turns the passes on or off while the game runs. */
 export function setAreaPasses(

@@ -11,6 +11,7 @@ import type world from "./index";
 import type * as tables from "./area-pass-tables";
 import { transactionMicros } from "./access-marks";
 import { allShipMotions, shipsBelow, type ShipMotionRow } from "./ship-motion";
+import { STEP_MICROS } from "./world-clock";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 /** Small databases of older tests have none of these tables. */
@@ -33,8 +34,8 @@ export const areaCellOf = (point: { x: number; y: number }): SpatialCell =>
 
 /** In supercruise a ship is in another cell at every step, and its crew looks for itself as before. */
 const IN_FIELD = 18446744073709551615n;
-/** After supercruise two seconds of flight without passes, so that they do not come and go with it. */
-export const NO_PASS_TICKS = 40n;
+/** After supercruise two seconds without passes, so that they do not come and go with it. */
+const NO_PASS_TICKS = 2_000_000n / STEP_MICROS;
 
 export const areasOn = (db: object) =>
   !!(db as AreaDb).areaPassSwitch?.id.find(0)?.on;
@@ -49,14 +50,11 @@ const jumped = (old: AreaRow, systemId: string, cell: SpatialCell) =>
   old.systemId !== systemId ||
   Math.abs(Number(old.cellX) - cell.cellX) > 1 ||
   Math.abs(Number(old.cellY) - cell.cellY) > 1;
-function noPassUntil(
-  row: ShipMotionRow,
-  old: AreaRow | null | undefined,
-  inField: boolean,
-) {
+function noPassUntil(old: AreaRow | null | undefined, inField: boolean) {
   if (inField) return IN_FIELD;
-  if (old?.noPassUntilTick === IN_FIELD) return row.serverTick + NO_PASS_TICKS;
-  // `endNoPass` takes it away: the tick of a ship at rest stands still.
+  // By the clock, like `endNoPass`, which takes it away: the tick of a ship at rest stands still.
+  if (old?.noPassUntilTick === IN_FIELD)
+    return transactionMicros() / STEP_MICROS + NO_PASS_TICKS;
   return old?.noPassUntilTick ?? 0n;
 }
 /** Those who left supercruise two seconds before `tick` get passes again. */
@@ -99,7 +97,7 @@ function write(
     systemId,
     cellX: BigInt(cell.cellX),
     cellY: BigInt(cell.cellY),
-    noPassUntilTick: noPassUntil(row, old, inField),
+    noPassUntilTick: noPassUntil(old, inField),
     since: old && !jumped(old, systemId, cell) ? old.since : nextSince(old),
   };
   if (!old) db.shipArea!.insert(next);
