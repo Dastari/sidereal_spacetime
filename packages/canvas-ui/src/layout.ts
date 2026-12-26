@@ -1,4 +1,6 @@
 export type Rect = { x: number; y: number; w: number; h: number };
+export const overlaps = (a: Rect, b: Rect) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 export const contains = (r: Rect, x: number, y: number) =>
   x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 /** Equal flexible tracks, with gaps inside the available rectangle. */
