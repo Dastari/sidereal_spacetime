@@ -151,7 +151,7 @@ def account_text(summary):
              f" -> r{target['prefabRevision']}"]
 
     def row(label, was, now):
-        lines.append(f'  {label:<34}{number(was):>12}' + (f'{number(now):>12}' if after is not None else '')
+        lines.append(f'  {label:<34} {number(was):>11}' + (f'{number(now):>12}' if after is not None else '')
                      + ('  <-- differs' if after is not None and was != now else ''))
 
     lines.append(f"  {'Aboard':<34}{'before':>12}" + (f"{'after':>12}" if after is not None else ''))
