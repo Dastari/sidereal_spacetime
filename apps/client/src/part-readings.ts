@@ -3,6 +3,7 @@ import type { ShipComponentDefinition } from "@sidereal/content/ship-components"
 export interface PartSample {
   heatPct?: number;
   fuelMlS?: number;
+  outletMlS?: number;
   fuelL?: number;
   airLps?: number;
   airOverCapacity?: boolean;
@@ -40,18 +41,20 @@ export function partReading(
       value: row.fuelL + " / " + capacity + " L",
       meter: level,
     });
-    if (row.fuelMlS === undefined) return { figures, level };
-    const rate = Math.abs(row.fuelMlS) / 1000,
-      filling = row.fuelMlS > 0;
-    figures.push({
-      label: filling ? "Filling" : "Net feed",
-      value: rate + " L/s",
-    });
-    // Only the outlet is rated. A transfer into the tank is not a load on it.
+    const filling = (row.fuelMlS ?? 0) > 0;
+    if (row.fuelMlS)
+      figures.push({
+        label: filling ? "Net filling" : "Net drain",
+        value: Math.abs(row.fuelMlS) / 1000 + " L/s",
+      });
+    // Delivery is sampled at the outlet. A tank can fill while feeding engines.
+    if (row.outletMlS === undefined) return { figures, level, filling };
+    const rate = row.outletMlS / 1000;
+    figures.push({ label: "Engine feed", value: rate + " L/s" });
     const rated = part.ports.find(
       (p) => p.channel === "fuel" && p.direction === "out",
     )?.capacity;
-    if (!rated || filling) return { figures, level, filling, load: 0 };
+    if (!rated) return { figures, level, filling };
     const load = rate / rated;
     figures.push({
       label: "Outlet load",
@@ -63,7 +66,7 @@ export function partReading(
   if (row.airLps !== undefined && part.fluids.airSupplyM3s > 0) {
     const load = row.airLps / (1000 * part.fluids.airSupplyM3s);
     figures.push(
-      { label: "Crew air demand", value: row.airLps + " L/s" },
+      { label: "Air delivered", value: row.airLps + " L/s" },
       {
         label: "Filter duty",
         value:

@@ -19,4 +19,5 @@ export default __t.row({
   fuelL: __t.option(__t.f64()).name("fuel_l"),
   airLps: __t.option(__t.f64()).name("air_lps"),
   airOverCapacity: __t.bool().name("air_over_capacity"),
+  outletMlS: __t.option(__t.u32()).name("outlet_ml_s"),
 });

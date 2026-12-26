@@ -515,17 +515,14 @@ export function prefabObjectDetails(
   const tank = live.tanks?.find(
     (t) => t.mountId === object.id || t.mountId === object.sourceId,
   );
-  if (tank && tank.capacityL > 0)
+  const instrument = live.stores?.instruments?.get(object.id);
+  if (instrument) stats.unshift(...instrument.figures);
+  else if (tank && tank.capacityL > 0)
     stats.unshift({
       label: "Fuel",
       value: Math.floor(tank.remainingL) + " / " + tank.capacityL + " L",
       meter: tank.remainingL / tank.capacityL,
     });
-  const instrument = live.stores?.instruments?.get(object.id);
-  if (instrument)
-    stats.unshift(
-      ...instrument.figures.filter((row) => !tank || row.label !== "Fuel"),
-    );
   if (flow) stats.unshift(...flow.stats);
   stats.unshift({
     label: "Integrity",
