@@ -530,7 +530,7 @@ export function approachAdvice(
       : say("back", "Go back along the wall.", straight, o.sideM);
   }
   // A ship has no keys for sideways: beside a wall it turns only where the clamps reach it.
-  const turnM = fit.kind === "bay" ? box.outM * 1.5 : box.outM - 2;
+  const turnM = inside ? box.outM * 1.5 : box.outM - 2;
   if (Math.abs(o.turnRad) > box.headingRad && o.outM <= turnM)
     return say(
       "turn",
