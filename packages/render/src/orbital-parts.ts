@@ -349,11 +349,16 @@ export function articulateParts(
   if (!groups.size && !instancedTargets.length) return;
   // Each mount has its own clock, shared by its painted subassemblies.
   // Faults on one machine must not stall other copies of the same asset.
+  const cooling = new Set<string>();
   const banks = new Map<string, ReturnType<typeof jointDrive>[]>();
   for (const joint of groups.values()) {
     const object: string =
       joint.meshes[0].metadata?.authoredStudy?.placementRanges[0]?.object ?? "";
     const id = object.replace(/^(propulsion|core):/, "mount:");
+    const piece =
+      joint.meshes[0].metadata?.authoredStudy?.placementRanges[0]?.piece ?? "";
+    if (/^module\.(radiator|heat-sink|coolant-pump)\./.test(piece))
+      cooling.add(id);
     const bank = banks.get(id) ?? [];
     bank.push(jointDrive(joint));
     banks.set(id, bank);
@@ -409,6 +414,7 @@ export function articulateParts(
     time: 0,
     cycle: 0,
     fault: 0,
+    cooling: cooling.has(id),
     machine: new MachineState(),
     settledOff: false,
     sink: 0,
@@ -427,6 +433,7 @@ export function articulateParts(
         bank.id,
         delta,
         controls.generators?.has(bank.id),
+        bank.cooling,
       );
       const off = machine.phase === "off" || machine.phase === "broken";
       if (off && bank.settledOff && bank.sink === 1 && !changed) continue;
@@ -451,7 +458,7 @@ export function articulateParts(
           machine.speed *
           (damage
             ? 0.23
-            : machine.signals?.load === undefined
+            : !bank.cooling && machine.signals?.load === undefined
               ? 1
               : 0.18 + 0.82 * machine.load);
       bank.cycle = active ? bank.cycle + dt : 0;

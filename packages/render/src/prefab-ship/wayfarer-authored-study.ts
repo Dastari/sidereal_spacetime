@@ -721,9 +721,15 @@ export async function loadAuthoredStudy(
         const data = part.data;
         // Keep only rigid subassemblies separate per mount. Static casings
         // retain their normal opaque batching and material pooling.
-        const joint = /^(module|drive)\./.test(piece.id)
-          ? original.name.split("~")[1]
-          : undefined;
+        // The original accumulator has separate vent lids. Keep their paint
+        // and let only the untagged horizontal heat plates become hot.
+        const joint =
+          /^module\.heat-sink\.(sm|md)$/.test(piece.id) &&
+          original.name === "metal"
+            ? "powerFin0"
+            : /^(module|drive)\./.test(piece.id)
+              ? original.name.split("~")[1]
+              : undefined;
         const paint =
           options.paintKit &&
           !ownedEmission &&
@@ -758,6 +764,7 @@ export async function loadAuthoredStudy(
               : !data.uvs && /^(module|prop\.cabin)\./.test(piece.id));
         const solid =
           (joint || fixed) &&
+          !joint?.startsWith("powerFin") &&
           paint &&
           !(coated && data.uvs && takesCoating(original.name))
             ? solidFinish(pooled, family)
@@ -801,7 +808,10 @@ export async function loadAuthoredStudy(
             /^(core|mount):/.test(row.object) &&
             piece.id.startsWith("reactor.") &&
             /^(core|alarm|trace|ion)(\.|$)/.test(original.name);
-          const chargeLamp = fitted && isChargeLamp(piece.id, original.name);
+          const chargeLamp =
+            fitted &&
+            (joint?.startsWith("powerFin") ||
+              isChargeLamp(piece.id, original.name));
           const ownLamp = drive || gunLamp || reactorLamp || chargeLamp;
           if (options.mergeDeckStatic && !joint && !ownLamp) {
             if (/^(emit_.*@|scr_|SR_tex|trace\.)/.test(original.name)) {
