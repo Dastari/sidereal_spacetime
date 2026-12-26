@@ -26,6 +26,7 @@ const tonnes = (kg: number) => {
 };
 
 export interface ShopHullPlansOptions {
+  readonly section?: string;
   readonly block?: string;
   readonly pending: boolean;
   /** Opens the ship builder. */
@@ -59,7 +60,11 @@ function drawProgressRow(
 ): number {
   let ny = y;
   if (narrow) {
-    drawText(ui, label, x, ny, { size: 13, color: palette.text, width: w });
+    drawText(ui, label, x, ny, {
+      size: ui.phone ? 14 : 13,
+      color: palette.text,
+      width: w,
+    });
     ny += 18;
     drawText(ui, value, x, ny, {
       size: 12,
@@ -69,12 +74,12 @@ function drawProgressRow(
     ny += 18;
   } else {
     drawText(ui, label, x, ny, {
-      size: 13,
+      size: ui.phone ? 14 : 13,
       color: palette.text,
       width: w * 0.62,
     });
     drawText(ui, value, x + w, ny, {
-      size: 13,
+      size: ui.phone ? 14 : 13,
       align: "right",
       color: done ? palette.green : palette.muted,
     });
@@ -100,7 +105,7 @@ function drawBerthedShipsCard(
   const pad = 14;
   const innerW = Math.max(120, r.w - pad * 2);
   const narrow = innerW < 420;
-  const btnH = controlHeight(ui, "md");
+  const btnH = ui.phone ? 48 : controlHeight(ui, "md");
   const list = ships ?? [];
 
   if (list.length === 0) {
@@ -120,7 +125,7 @@ function drawBerthedShipsCard(
     });
     noteLines.forEach((line, i) =>
       drawText(ui, line, r.x + pad, y + 40 + i * 18, {
-        size: 13,
+        size: ui.phone ? 14 : 13,
         color: palette.muted,
         width: innerW,
       }),
@@ -141,7 +146,7 @@ function drawBerthedShipsCard(
           `Cannot move ${nameText(ship.name)} to plan ${preferred.plan}.`)
       : "No other owned hull plans to switch to yet.";
     const detailLines = clampLines(ui, detail, innerW, 4, 13).lines;
-    const tabsH = ship.options.length ? 34 : 0;
+    const tabsH = ship.options.length ? (ui.phone ? 56 : 34) : 0;
     const h =
       26 + tabsH + detailLines.length * 18 + (preferred ? btnH + 14 : 6);
     return { ship, preferred, detailLines, h };
@@ -170,7 +175,12 @@ function drawBerthedShipsCard(
       drawTabs(
         ui,
         `shop-resize-plan-${ship.shipId}`,
-        { x: r.x + pad, y: sy, w: Math.min(innerW, 420), h: 28 },
+        {
+          x: r.x + pad,
+          y: sy,
+          w: Math.min(innerW, 420),
+          h: ui.phone ? 48 : 28,
+        },
         {
           variant: "pill",
           items: ship.options.map((o) => ({
@@ -181,11 +191,11 @@ function drawBerthedShipsCard(
           change: (id) => opts.onSelectResize?.(ship.shipId, id as HullPlanId),
         },
       );
-      sy += 34;
+      sy += ui.phone ? 56 : 34;
     }
     detailLines.forEach((line, i) =>
       drawText(ui, line, r.x + pad, sy + i * 18, {
-        size: 13,
+        size: ui.phone ? 14 : 13,
         color: preferred && !preferred.ok ? palette.red : palette.muted,
         width: innerW,
       }),
@@ -320,7 +330,7 @@ function drawWaysCard(
       r.x + r.w - pad,
       ny,
       {
-        size: 13,
+        size: ui.phone ? 14 : 13,
         align: "right",
         color: earned ? palette.green : palette.muted,
       },
@@ -328,7 +338,7 @@ function drawWaysCard(
     ny += 20;
     for (const line of lines) {
       drawText(ui, line, r.x + pad, ny, {
-        size: 13,
+        size: ui.phone ? 14 : 13,
         color: palette.muted,
         width: innerW,
       });
@@ -351,6 +361,31 @@ export function drawShopHullPlans(
   const innerW = Math.max(120, r.w - pad * 2);
   const narrow = innerW < 420;
 
+  if (opts.section === "Ships")
+    return drawBerthedShipsCard(ui, r, y, plans.berthedShips, opts) - r.y + 8;
+  if (opts.section === "Sizes")
+    return drawAllPlansCard(ui, r, y, plans) - r.y + 8;
+  function guide(y: number) {
+    const line = {
+      title: "A production line needs a ship of your own with a large hold",
+      detail:
+        "It stands in a cargo hold: crate, belt, machine, belt, crate. “Cargo hold L” of the ship builder, 6 × 8 m, has room for that with any small machine, and a hull of plan M has room for the hold. A smaller hold takes one machine that you fill by hand.",
+      ...(opts.build && {
+        action: { label: "Open the ship builder", run: opts.build },
+      }),
+    };
+    y +=
+      drawCallout(
+        ui,
+        "shop-plans-line",
+        { ...r, y, h: calloutHeight(ui, r.w, line) },
+        line,
+      ) + 12;
+    if (plans.next) y = drawWaysCard(ui, r, y, plans.next) + 12;
+
+    return y;
+  }
+  if (opts.section === "Guide") return guide(y) - r.y;
   // 1. Next plan / tester gate card
   if (plans.gatedAboveS) {
     const noteLines = clampLines(
@@ -369,7 +404,7 @@ export function drawShopHullPlans(
     });
     noteLines.forEach((line, i) =>
       drawText(ui, line, r.x + pad, y + 40 + i * 18, {
-        size: 13,
+        size: ui.phone ? 14 : 13,
         color: palette.muted,
         width: innerW,
       }),
@@ -393,7 +428,7 @@ export function drawShopHullPlans(
     });
     doneLines.forEach((line, i) =>
       drawText(ui, line, r.x + pad, y + 40 + i * 18, {
-        size: 13,
+        size: ui.phone ? 14 : 13,
         color: palette.muted,
         width: innerW,
       }),
@@ -401,8 +436,8 @@ export function drawShopHullPlans(
     y += h + 12;
   } else {
     const next = plans.next;
-    const btnH = controlHeight(ui, "lg");
-    const deliverBtnH = controlHeight(ui, "md");
+    const btnH = ui.phone ? 48 : controlHeight(ui, "lg");
+    const deliverBtnH = ui.phone ? 48 : controlHeight(ui, "md");
     const stock = plans.trialStock;
     const showDelivery = !next.shipyardWorkDone && !!stock;
     const selectedItem =
@@ -437,7 +472,7 @@ export function drawShopHullPlans(
           ).lines
       : [];
     const deliveryTabsH =
-      showDelivery && (stock?.items.length ?? 0) > 1 ? 34 : 0;
+      showDelivery && (stock?.items.length ?? 0) > 1 ? (ui.phone ? 56 : 34) : 0;
     const deliveryBlockH = showDelivery
       ? 10 +
         deliveryTabsH +
@@ -533,7 +568,7 @@ export function drawShopHullPlans(
       if (!lines.length) return;
       lines.forEach((line, i) =>
         drawText(ui, line, r.x + pad, ny - 4 + i * 18, {
-          ...{ size: 13, color: palette.muted, width: innerW },
+          ...{ size: ui.phone ? 14 : 13, color: palette.muted, width: innerW },
         }),
       );
       ny += lines.length * 18 + 2;
@@ -564,7 +599,7 @@ export function drawShopHullPlans(
         drawTabs(
           ui,
           "shop-trial-material",
-          { x: r.x + pad, y: ny, w: innerW, h: 28 },
+          { x: r.x + pad, y: ny, w: innerW, h: ui.phone ? 48 : 28 },
           {
             variant: "pill",
             items: stock.items.map((item) => ({
@@ -575,11 +610,11 @@ export function drawShopHullPlans(
             change: (id) => opts.onSelectTrialDef?.(id),
           },
         );
-        ny += 34;
+        ny += deliveryTabsH;
       }
       deliverySummaryLines.forEach((line, i) =>
         drawText(ui, line, r.x + pad, ny + i * 18, {
-          size: 13,
+          size: ui.phone ? 14 : 13,
           color: selectedItem ? palette.text : palette.muted,
           width: innerW,
         }),
@@ -622,7 +657,7 @@ export function drawShopHullPlans(
     // Still missing list
     if (next.missing.length) {
       drawText(ui, "Still missing", r.x + pad, ny, {
-        size: 13,
+        size: ui.phone ? 14 : 13,
         face: "title",
         color: palette.gold,
       });
@@ -630,7 +665,7 @@ export function drawShopHullPlans(
       for (const lines of missingLineGroups) {
         for (const line of lines) {
           drawText(ui, line, r.x + pad, ny, {
-            size: 13,
+            size: ui.phone ? 14 : 13,
             color: palette.muted,
             width: innerW,
           });
@@ -644,7 +679,7 @@ export function drawShopHullPlans(
         `All requirements for hull plan ${next.plan} are met.`,
         r.x + pad,
         ny,
-        { size: 13, color: palette.green, width: innerW },
+        { size: ui.phone ? 14 : 13, color: palette.green, width: innerW },
       );
       ny += 26;
     }
@@ -672,25 +707,10 @@ export function drawShopHullPlans(
     y += cardH + 12;
   }
 
+  if (opts.section) return y - r.y;
   // 2. Every plan there is, with what it is good for and what it asks
   y = drawAllPlansCard(ui, r, y, plans) + 12;
-  const line = {
-    title: "A production line needs a ship of your own with a large hold",
-    detail:
-      "It stands in a cargo hold: crate, belt, machine, belt, crate. “Cargo hold L” of the ship builder, 6 × 8 m, has room for that with any small machine, and a hull of plan M has room for the hold. A smaller hold takes one machine that you fill by hand.",
-    ...(opts.build && {
-      action: { label: "Open the ship builder", run: opts.build },
-    }),
-  };
-  y +=
-    drawCallout(
-      ui,
-      "shop-plans-line",
-      { ...r, y, h: calloutHeight(ui, r.w, line) },
-      line,
-    ) + 12;
-  if (plans.next) y = drawWaysCard(ui, r, y, plans.next) + 12;
-
+  y = guide(y);
   // 3. Ship in berth — Change plan size card
   const endY = drawBerthedShipsCard(ui, r, y, plans.berthedShips, opts);
   return endY - r.y + 8;

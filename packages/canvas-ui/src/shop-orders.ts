@@ -101,7 +101,7 @@ export function drawShopOrders(
     );
     return 200;
   }
-  const h = controlHeight(ui, "lg"),
+  const h = ui.phone ? 48 : controlHeight(ui, "lg"),
     narrow = r.w < 560;
   let y = r.y;
   for (const order of orders) {
