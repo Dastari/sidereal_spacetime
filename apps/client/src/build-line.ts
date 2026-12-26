@@ -20,6 +20,8 @@ import type { StationPoint } from "@sidereal/content/station-plan";
 import { tables, type DbConnection } from "@sidereal/net";
 import type { LinePlan } from "@sidereal/render";
 import {
+  connectionNotices,
+  FloorIndex,
   planRun,
   surfaceM,
   type FactoryLayout,
@@ -264,6 +266,21 @@ const powerText = (added: BuildDraft["added"]) => {
   }, 0);
   return kw ? `. Needs ${kw} kW at work` : "";
 };
+/** What the plan leaves without a joint. It can be built like that, and gone on with. */
+const LOOSE = {
+  open: "It fits, but a belt still ends at nothing",
+  wall: "It fits, but a wall stands at the end of a belt",
+  "head-on": "It fits, but two belts run into each other",
+  "side-on": "It fits, but a belt meets the side of another. Use a merger",
+  "passes-over": "It fits, but the belts lie on two levels. Use a ramp",
+} as const;
+function looseText({ layout, added }: BuildDraft) {
+  const mine = new Set(added.map(({ id }) => id));
+  const loose = connectionNotices(new FloorIndex(layout)).find(
+    ({ owner, other }) => mine.has(owner) || mine.has(other ?? ""),
+  );
+  return loose && LOOSE[loose.code];
+}
 const only = (layout: FactoryLayout, ids: ReadonlySet<string>) => ({
   ...layout,
   tanks: [],
@@ -557,6 +574,8 @@ export function openBuildLineService(
   }
   type Look = {
     draft?: BuildDraft;
+    /** What the plan leaves unjoined. */
+    loose?: string;
     hover?: BuildEdit;
     problem?: string;
     plan?: LinePlan;
@@ -595,6 +614,7 @@ export function openBuildLineService(
     const wrong = hover && next?.problem ? alone(hover) : {};
     look = {
       draft,
+      loose: edits.length ? looseText(draft) : undefined,
       hover,
       problem: next?.problem,
       plan: {
@@ -724,7 +744,7 @@ export function openBuildLineService(
         canBuild: false,
       };
     }
-    const { draft, hover, problem, plan } = planned(now);
+    const { draft, loose, hover, problem, plan } = planned(now);
     show(plan);
     const { added, removed } = draft!;
     const price = priceOf(
@@ -765,7 +785,9 @@ export function openBuildLineService(
               }
             : price.missing
               ? { status: `You need ${price.missing} more`, tone: "problem" }
-              : { status: wants + powerText(added), tone: "ok" };
+              : loose
+                ? { status: loose, tone: "idle" }
+                : { status: wants + powerText(added), tone: "ok" };
     return {
       ...base,
       ...said,
