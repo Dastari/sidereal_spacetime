@@ -1,3 +1,4 @@
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { readFileSync } from "node:fs";
 import { expect, test, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
@@ -89,6 +90,95 @@ test("two copies share the factory line but only the affected machine trips and 
       b.dispose();
     }
     expect(loads).toHaveLength(facilities.length);
+  } finally {
+    scene.dispose();
+    engine.dispose();
+  }
+});
+
+test("Keystone's upgraded frame line stays within the original batch count", async () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  const root = new TransformNode("frame", scene);
+  const url = (path: string) =>
+    "data:model/gltf-binary;base64," +
+    readFileSync(
+      new URL("../../../../assets/runtime/factory/" + path, import.meta.url),
+    ).toString("base64");
+  try {
+    const counts = [];
+    for (const technology of [1, 2, 3, 4, 5] as const) {
+      const tools = [
+        "smelter",
+        "smelter",
+        "smelter",
+        "advanced_alloy_forge",
+      ] as const;
+      const machines = await Promise.all(
+        tools.map((facility, i) =>
+          createMachine(
+            scene,
+            url,
+            "federation",
+            {
+              id: String(i),
+              facility,
+              technology,
+              size: "md",
+              turns: 0,
+              x: i * 8,
+              y: 0,
+            },
+            root,
+          ),
+        ),
+      );
+      const line = batchMachines(scene, root, machines);
+      for (let tick = 1; tick <= 40; tick++)
+        for (const machine of machines)
+          machine.update(tick / 10, "working", 0.4, 4);
+      counts.push(line.update());
+      if (technology === 5) {
+        // Compare the actual skinned vertices against independent source poses.
+        // A hidden part collapses to the line origin and contributes zero.
+        machines[0]!.update(5, "damaged", 0.4, 4, 1);
+        machines[1]!.gate("solid_in", 1);
+        line.update();
+        const total = (meshes: typeof line.meshes) => {
+          const point = new Vector3();
+          let sum = 0;
+          for (const mesh of meshes) {
+            if (!mesh.isEnabled()) continue;
+            const world = mesh.computeWorldMatrix(true);
+            if (Math.abs(world.determinant()) < 1e-9) continue;
+            mesh.skeleton?.prepare(true);
+            const xyz = mesh.getPositionData(true)!;
+            for (let i = 0; i < xyz.length; i += 3) {
+              Vector3.TransformCoordinatesFromFloatsToRef(
+                xyz[i]!,
+                xyz[i + 1]!,
+                xyz[i + 2]!,
+                world,
+                point,
+              );
+              sum += point.length();
+            }
+          }
+          return sum;
+        };
+        expect(total(line.meshes)).toBeCloseTo(
+          total(machines.flatMap((m) => m.meshes)),
+          1,
+        );
+      }
+
+      line.dispose();
+      for (const machine of machines) machine.dispose();
+    }
+
+    expect(Math.max(...counts)).toBe(counts[0]);
+    expect(scene.skeletons).toHaveLength(0);
   } finally {
     scene.dispose();
     engine.dispose();

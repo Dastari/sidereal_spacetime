@@ -4,6 +4,8 @@
  *
  * The meshes of the machines stay where they are, for picking and for the outline of one
  * machine, but no camera draws them. */
+import { Bone } from "@babylonjs/core/Bones/bone";
+import { Skeleton } from "@babylonjs/core/Bones/skeleton";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Matrix, Quaternion } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -102,15 +104,69 @@ function settle(pose: Pose) {
 /** A part drawn with the triangles of another one, that far away from it. */
 type Copy = { pose: Pose; shift: Matrix };
 
+// Upgraded tools have many different shapes in the same few finishes. Bind
+// each rigid piece to one transform so the GPU draws a finish in one pass.
+// A small palette also works on devices without vertex texture fetch.
+type JointGroup = { like: Mesh; data: VertexData[]; joints: Map<Pose, number> };
+function bindPiece(group: JointGroup, data: VertexData, pose: Pose) {
+  const index = group.joints.get(pose) ?? group.joints.size;
+  group.joints.set(pose, index);
+  const indices = new Float32Array((data.positions!.length / 3) * 4);
+  const weights = new Float32Array(indices.length);
+  for (let i = 0; i < indices.length; i += 4) {
+    indices[i] = index;
+    weights[i] = 1;
+  }
+  data.matricesIndices = indices;
+  data.matricesWeights = weights;
+  group.data.push(data);
+}
+const hidden = Matrix.Scaling(0, 0, 0);
+function animateGroup(mesh: Mesh, group: JointGroup) {
+  const skeleton = new Skeleton(
+    mesh.name,
+    String(mesh.uniqueId),
+    mesh.getScene(),
+  );
+  const bones = Array.from(group.joints, ([pose, index]) => ({
+    pose,
+    bone: new Bone(String(index), skeleton),
+  }));
+  mesh.skeleton = skeleton;
+  mesh.numBoneInfluencers = 1;
+  mesh.alwaysSelectAsActiveMesh = true;
+  return {
+    mesh,
+    update() {
+      let shown = false;
+      for (const { pose, bone } of bones) {
+        shown ||= pose.shown;
+        bone.getLocalMatrix().copyFrom(pose.shown ? pose.at : hidden);
+        bone.markAsDirty();
+      }
+      mesh.setEnabled(shown);
+      return shown;
+    },
+    dispose() {
+      mesh.dispose();
+      skeleton.dispose();
+    },
+  };
+}
+
 export function batchMachines(
   scene: Scene,
   root: TransformNode,
-  machines: readonly Pick<MachineView, "meshes" | "moves">[],
+  machines: readonly (Pick<MachineView, "meshes" | "moves"> & {
+    articulated?: boolean;
+  })[],
 ) {
   const still = new Map<string, { like: Mesh; data: VertexData[] }>();
   const moving = new Map<string, { like: Mesh; copies: Copy[] }>();
   const poses: Pose[] = [];
-  for (const { meshes, moves } of machines) {
+  const byFinish = new Map<string, JointGroup>();
+  const groups: JointGroup[] = [];
+  for (const { meshes, moves, articulated } of machines) {
     // Parts of one node move as one.
     const ofNode = new Map<unknown, Pose>();
     for (const mesh of meshes) {
@@ -129,6 +185,20 @@ export function batchMachines(
         if (known === pose) {
           ofNode.set(node, pose);
           poses.push(pose);
+        }
+        if (articulated) {
+          let group = byFinish.get(looks);
+          if (
+            !group ||
+            (group.joints.size === 32 && !group.joints.has(known))
+          ) {
+            group = { like: mesh, data: [], joints: new Map() };
+            groups.push(group);
+            byFinish.set(looks, group);
+          }
+          bindPiece(group, VertexData.ExtractFromMesh(mesh, true, true), known);
+          mesh.layerMask = 0;
+          continue;
         }
         const { key, corner } = shapeOf(mesh);
         const group = moving.get(key + looks) ?? { like: mesh, copies: [] };
@@ -153,6 +223,17 @@ export function batchMachines(
     mesh.parent = root;
     return mesh;
   };
+  // Small fixed fittings can use the same finish with one identity joint.
+  // Keep large casings on the static path to avoid skinning the whole hall.
+  const fixed: Pose = { at: Matrix.Identity(), steps: [], shown: true };
+  for (const [looks, group] of byFinish) {
+    const body = still.get(looks);
+    if (!body || group.joints.size >= 32) continue;
+    const vertices = body.data.reduce((n, d) => n + d.positions!.length / 3, 0);
+    if (vertices > 8192) continue;
+    for (const data of body.data) bindPiece(group, data, fixed);
+    still.delete(looks);
+  }
   const bodies = [...still.values()].map(({ like, data: [first, ...rest] }) =>
     make(
       "machine bodies",
@@ -160,6 +241,15 @@ export function batchMachines(
       rest.length ? (first!.merge(rest) as VertexData) : first!,
     ),
   );
+  const joints = groups.map((group) => {
+    const [first, ...rest] = group.data;
+    const mesh = make(
+      "machine joints",
+      group.like,
+      rest.length ? first!.merge(rest, true) : first!,
+    );
+    return animateGroup(mesh, group);
+  });
   const parts = [...moving.values()].map(({ like, copies }) => ({
     batch: new Batch(
       make("machine parts", like, VertexData.ExtractFromMesh(like, true, true)),
@@ -169,11 +259,16 @@ export function batchMachines(
     copies,
   }));
   return {
-    meshes: [...bodies, ...parts.map(({ batch }) => batch.mesh)],
+    meshes: [
+      ...bodies,
+      ...joints.map((group) => group.mesh),
+      ...parts.map(({ batch }) => batch.mesh),
+    ],
     /** Call it when the machines have taken their pose. Says how many meshes are drawn. */
     update() {
       for (const pose of poses) settle(pose);
       let drawn = bodies.length;
+      for (const group of joints) if (group.update()) drawn++;
       for (const { batch, copies } of parts) {
         batch.reset();
         for (const { pose, shift } of copies)
@@ -184,6 +279,7 @@ export function batchMachines(
       return drawn;
     },
     dispose() {
+      for (const group of joints) group.dispose();
       for (const mesh of bodies) mesh.dispose();
       for (const { batch } of parts) batch.mesh.dispose();
     },
