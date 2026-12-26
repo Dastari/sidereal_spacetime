@@ -6,13 +6,14 @@ import type {
   StationRoom,
   StationPoint,
 } from "@sidereal/content/station-plan";
-import { shippedStationServices } from "@sidereal/content/station-services";
+import { stationServicesOf } from "@sidereal/content/station-services";
 import { STATION_SHOPS, shopOffers } from "@sidereal/content/station-shops";
 import { shopNpc } from "@sidereal/content/npcs";
 import {
   HAND_MACHINES,
   handMachineName,
   isHandMachine,
+  isHandDesign,
   handMachineSize,
   handMark,
   type HandTurns,
@@ -28,7 +29,9 @@ export interface WorkChoice {
 }
 
 export const sectionOf = (plan: StationPlan, room: string) =>
-  shippedStationServices(plan.id)?.sections.find((s) => s.rooms.includes(room));
+  stationServicesOf(plan.id, plan.revision, plan.baseRevision)?.sections.find(
+    (s) => s.rooms.includes(room),
+  );
 export function workChoices(
   plan: StationPlan,
   room: StationRoom,
@@ -151,7 +154,19 @@ export function workFault(plan: StationPlan, f: StationFixture) {
   if (f.kind === "work-machine") {
     if (plan.wings.find((w) => w.id === f.wing)?.angleDeg)
       return "Machines need a wing that is not turned";
-    if (!machineOf(plan, f) || snapWork(plan, f).some((v, i) => v !== f.at[i]))
+    if (
+      plan.berths.some(
+        (b) =>
+          b.hangar === f.room || (b.room === f.room && b.kind !== "collar"),
+      )
+    )
+      return "Ships and crates come into this room";
+    const mark = machineOf(plan, f);
+    if (
+      !mark ||
+      !isHandDesign(mark.designId) ||
+      mark.at.some((v, i) => v !== f.at[i])
+    )
       return "Place this machine on the floor grid";
   }
 }

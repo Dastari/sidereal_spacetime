@@ -535,10 +535,6 @@ export function stationTips(
       run: { kind: "panel", panel: stationMapPanel({ fixture: fixture.id }) },
     });
     switch (fixture.kind) {
-      case "work-lift": {
-        const call = fixture.connection && ways?.call(fixture.connection);
-        return call ? [{ ...call, blocked: elsewhere, distanceM: middle }] : [];
-      }
       case "map-kiosk":
         return [map("Open the map")];
       case "power-console":
@@ -568,6 +564,10 @@ export function stationTips(
               map("Station map"),
             ]
           : [map("Station map")];
+      case "work-lift": {
+        const call = fixture.connection && ways?.call(fixture.connection);
+        return call ? [{ ...call, blocked: elsewhere, distanceM: middle }] : [];
+      }
       case "drill-panel":
         return [
           {

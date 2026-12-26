@@ -158,11 +158,13 @@ function stand(w: Notes, stationId: string, designId: string): MachineEffect {
   w.basis.push(stationId, designId);
   return { did: "machine", id: stationId, designId, stands: true };
 }
-function take(w: Notes, line: Line): MachineEffect {
+function take(w: Notes, line: Line, changingPlan = false): MachineEffect {
   const { ctx } = w,
     { host, station } = placeOf(ctx.db, line.instanceId),
-    design = lineDesign(line.designId)!,
-    floor = settleLine(ctx, line.id),
+    design = lineDesign(line.designId)!;
+  if (!changingPlan && planMachines(station.plan).has(line.designId))
+    fail("Move this machine in the station plan");
+  const floor = settleLine(ctx, line.id),
     plants = Object.values<Floor["state"]["plants"][string]>(
       floor?.state.plants ?? {},
     ),
@@ -198,7 +200,7 @@ export function takeMachine(
   w: Notes,
   { id, at }: Change<"no-machine">,
 ): MachineEffect {
-  const { station } = placeOf(w.ctx.db, id);
+  placeOf(w.ctx.db, id);
   const line = [...w.ctx.db.factoryLine.by_instance.filter(id)].find(
     (l) =>
       l.deckId === stationDeckId(id, at.deck) &&
@@ -209,10 +211,7 @@ export function takeMachine(
       ),
   );
   if (!line) return fail("Point at a machine");
-  if (
-    planMachines(station.plan).has(line.designId) ||
-    !isHandDesign(line.designId)
-  )
+  if (!isHandDesign(line.designId))
     return fail(
       `This belongs to the ${line.name.toLowerCase()} of the station and stays`,
     );
@@ -257,7 +256,7 @@ export function changePlanMachines(
     if (!line) continue;
     if ([...ctx.db.factoryOrder.by_line.filter(line.id)].length)
       fail("Finish and collect the order before moving this machine");
-    take(notes, line);
+    take(notes, line, true);
   }
   return () => {
     for (const id of next) if (!was.has(id)) stand(notes, stationId, id);
