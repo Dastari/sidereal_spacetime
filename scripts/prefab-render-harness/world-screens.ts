@@ -237,18 +237,11 @@ async function main() {
     const paint = () => {
       const { colour, lines, contrast, dark, light } =
         FEED_LOOKS[l.look ?? "colour"];
-      for (const { slots } of stationScreens(KEYSTONE_PLAN.id).map((s) => ({
-        slots: s.slots.map((slot, i) => ({
-          id: `world-screen:${s.id}:${i}`,
-          slot,
-        })),
-      })))
-        for (const { id, slot } of slots) {
+      for (const { id: screen, slots } of stationScreens(KEYSTONE_PLAN.id))
+        for (const slot of slots.keys()) {
+          const id = `world-screen:${screen}:${slot}`;
           const glass = stage!.getMaterialByName(id) as ShaderMaterial | null;
-          glass?.setVector4(
-            "look",
-            new Vector4(colour, lines, contrast, slot.main ? 108 : 54),
-          );
+          glass?.setVector4("look", new Vector4(colour, lines, contrast, 0));
           glass?.setArray3("dark", [...dark]);
           glass?.setArray3("light", [...light]);
         }

@@ -110,12 +110,18 @@ float is(float mode) { return 1.0-step(0.5,abs(state.x-mode)); }
 // Lines that run out from where it was hit, and a few across them.
 float cracks(vec2 p) {
   float away = length(p);
-  float turn = atan(p.y,p.x)*1.5915+0.35*sin(away*9.0);
-  float ray = abs(fract(turn)-0.5);
-  float rays = 1.0-smoothstep(0.0,0.035/(0.25+away*3.0),ray);
-  rays *= step(0.25,hash(vec2(floor(turn),3.0))+0.35-away*0.6);
-  float ring = abs(fract(away*3.4+0.22*hash(vec2(floor(turn+0.5),7.0)))-0.5);
-  float rings = (1.0-smoothstep(0.0,0.03,ring))*(1.0-smoothstep(0.25,0.7,away));
+  float turn = atan(p.y,p.x)*1.5915;
+  // Each ray has its own length and a small kink.
+  float ray = floor(mod(turn,10.0));
+  float off = abs(fract(turn+0.10*sin(away*7.0+ray*2.4))-0.5);
+  float rays = 1.0-smoothstep(0.0,0.03/(0.25+away*3.5),off);
+  rays *= step(away,0.35+1.3*hash(vec2(ray,3.0)));
+  // Straight pieces from ray to ray, and not between all of them.
+  float gap = floor(mod(turn+0.5,10.0));
+  float chord = away*cos((fract(turn+0.5)-0.5)*0.628);
+  float ring = abs(fract(chord*3.0+0.5*hash(vec2(gap,7.0)))-0.5);
+  float rings = (1.0-smoothstep(0.0,0.035,ring))*(1.0-smoothstep(0.35,0.6,away));
+  rings *= step(0.4,hash(vec2(gap,floor(chord*3.0)+11.0)));
   return clamp(rays+rings*0.7+1.0-smoothstep(0.02,0.05,away),0.0,1.0);
 }
 void main() {
@@ -175,7 +181,7 @@ void main() {
   float slant = glassAt.x*cells.z-(1.0-glassAt.y)*cells.w*0.55+toEye.x*1.6-toEye.y*0.9;
   float sheen = 1.0-smoothstep(0.0,0.34,abs(fract(slant*0.38)-0.42));
   sheen += 0.6*(1.0-smoothstep(0.0,0.05,abs(fract(slant*0.38)-0.83)));
-  float shine = (0.028+0.10*flatly)*sheen+0.05*flatly;
+  float shine = (0.045+0.10*flatly)*sheen+0.05*flatly;
   // A clear part of a page lets the picture below do this.
   gl_FragColor = vec4(color+vec3(0.80,0.90,1.0)*shine,alpha);
 }`;
