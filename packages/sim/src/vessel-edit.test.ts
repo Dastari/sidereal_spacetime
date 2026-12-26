@@ -1195,6 +1195,7 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
     const chain = edit(
       WREN_PLAN,
       [
+        { do: "remove", id: "front-light-p" },
         { do: "hull-add", cell: [5, 4] },
         { do: "hull-add", cell: [6, 4] },
         {
@@ -1269,7 +1270,10 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
 
     const withFinger = edit(
       WREN_PLAN,
-      [{ do: "hull-add", cell: [6, 4] }],
+      [
+        { do: "remove", id: "front-light-p" },
+        { do: "hull-add", cell: [6, 4] },
+      ],
       PLAYER_PROFILE,
     );
     expect(withFinger.ok).toBe(true);

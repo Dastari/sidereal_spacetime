@@ -280,7 +280,7 @@ const PARTS: Record<string, string> = {
   "salvage-arm": "metal-frame servo",
   "docking-clamp": "metal-frame servo",
   "drone-bay": "metal-frame servo logic-board",
-  "front-light": "metal-frame optics wire",
+  "front-light": "metal-frame optics glass",
   "spot-light": "metal-frame optics servo",
   "cargo-door": "alloy-sheet metal-frame servo",
   airlock: "alloy-sheet pressure-seal servo",

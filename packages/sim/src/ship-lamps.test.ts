@@ -11,8 +11,10 @@ it("gives every ship front lights on both sides of its middle and one spot light
     expect(front.length, plan.id).toBeGreaterThanOrEqual(
       plan.sizeClass === "L" ? 4 : 2,
     );
-    expect(new Set(front.map((l) => Math.sign(l.out!))), plan.id).toEqual(
-      new Set([1, -1]),
+    const across = front.map((l) => l.head[1]),
+      middle = (Math.min(...across) + Math.max(...across)) / 2;
+    expect(across.filter((y) => y > middle + 0.4).length, plan.id).toBe(
+      front.length / 2,
     );
     expect(lamps.length - front.length, plan.id).toBe(1);
   }

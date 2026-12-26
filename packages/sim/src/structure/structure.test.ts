@@ -885,6 +885,7 @@ it("builds all 8 slope and convex arc hull tiles cleanly with zero layer errors 
       id: "fed.s.wren-plan",
       cmds: [
         { do: "remove", id: "front-light-p" },
+        { do: "remove", id: "front-light-s" },
         {
           do: "hull-add",
           cell: [5, 4],
@@ -1212,7 +1213,12 @@ describe("hulls that players draw", () => {
 });
 
 it("adding a hull tile keeps existing red accent panels, roof paint, and ship name untouched", () => {
-  const wren = prefabById("fed.s.wren-plan")!;
+  const plan = prefabById("fed.s.wren-plan")!,
+    // Without the lamp on the wall that the tile covers.
+    wren = {
+      ...plan,
+      mounts: plan.mounts.filter((m) => m.id !== "front-light-p"),
+    };
   const before = buildStructure(structureOfShip(wren, catalog, 0));
   const edited = editVessel(wren, [{ do: "hull-add", cell: [6, 4] }], {
     catalog,
