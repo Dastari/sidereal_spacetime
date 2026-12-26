@@ -424,6 +424,11 @@ export const BrokenStationCamera = __t.object("BrokenStationCamera", {
 });
 export type BrokenStationCamera = __Infer<typeof BrokenStationCamera>;
 
+export const BusyGlass = __t.object("BusyGlass", {
+  screenId: __t.string(),
+});
+export type BusyGlass = __Infer<typeof BusyGlass>;
+
 export const CelestialMigrationReceipt = __t.object("CelestialMigrationReceipt", {
   id: __t.string(),
   status: __t.string(),
@@ -4666,6 +4671,15 @@ export const ScreenPerson = __t.object("ScreenPerson", {
 });
 export type ScreenPerson = __Infer<typeof ScreenPerson>;
 
+export const ScreenUse = __t.object("ScreenUse", {
+  characterId: __t.string(),
+  shipId: __t.string(),
+  screenId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+});
+export type ScreenUse = __Infer<typeof ScreenUse>;
+
 export const SharedAdmissionProjection = __t.object("SharedAdmissionProjection", {
   characterId: __t.string(),
   shipId: __t.string(),
@@ -7882,6 +7896,9 @@ export type VisibleBodyMotion = __Infer<typeof VisibleBodyMotion>;
 
 export const VisibleBrokenCameras = __t.object("VisibleBrokenCameras", {});
 export type VisibleBrokenCameras = __Infer<typeof VisibleBrokenCameras>;
+
+export const VisibleBusyScreens = __t.object("VisibleBusyScreens", {});
+export type VisibleBusyScreens = __Infer<typeof VisibleBusyScreens>;
 
 export const VisibleCombatActions = __t.object("VisibleCombatActions", {});
 export type VisibleCombatActions = __Infer<typeof VisibleCombatActions>;

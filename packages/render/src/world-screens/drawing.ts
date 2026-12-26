@@ -27,6 +27,13 @@ export interface ScreenDrawing {
   dispose?(): void;
 }
 export type ScreenInput =
-  | { kind: "move" | "down" | "up"; x: number; y: number; button: number }
+  | {
+      kind: "move" | "down" | "up";
+      x: number;
+      y: number;
+      button: number;
+      pointerType?: string;
+      pointerId?: number;
+    }
   | { kind: "wheel"; x: number; y: number; by: number }
   | { kind: "leave" };

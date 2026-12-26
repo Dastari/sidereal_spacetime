@@ -306,19 +306,22 @@ export function createPageScreens(options: PageScreenOptions) {
     host: ScreenPageHost | undefined,
     kind: "move" | "down" | "up" | "leave",
     spot: { x: number; y: number } | undefined,
-    button: number,
+    event: { button: number; pointerType?: string; pointerId?: number },
   ) {
     if (!host) return;
+    const { button, pointerType, pointerId } = event;
     const key =
       kind === "leave" || !spot
         ? "leave"
-        : kind === "move" && `${Math.round(spot.x)}:${Math.round(spot.y)}`;
+        : kind === "move" && `${spot.x}:${spot.y}`;
     if (key && key === sent.get(host)) return;
     sent.set(host, key || "");
     if (kind === "down" && now && host.cursor() === "pointer")
       heard("screen-key", now.id);
     host.input?.(
-      kind === "leave" || !spot ? { kind: "leave" } : { kind, ...spot, button },
+      kind === "leave" || !spot
+        ? { kind: "leave" }
+        : { kind, ...spot, button, pointerType, pointerId },
     );
   }
   const onGlass: InputGuest = {
@@ -329,7 +332,7 @@ export function createPageScreens(options: PageScreenOptions) {
         now && kind !== "leave"
           ? options.view()?.pageScreenPoint(e, now.id)
           : undefined,
-        e.button,
+        e,
       ),
     wheel(e, by) {
       const spot = now && options.view()?.pageScreenPoint(e, now.id);
@@ -400,7 +403,7 @@ export function createPageScreens(options: PageScreenOptions) {
       };
     };
     const input: InputGuest = {
-      pointer: (kind, e) => send(host, kind, spot(e), e.button),
+      pointer: (kind, e) => send(host, kind, spot(e), e),
       wheel: (e, by) => void host.input?.({ kind: "wheel", ...spot(e), by }),
       cursor: () => host.cursor(),
     };
@@ -429,6 +432,8 @@ export function createPageScreens(options: PageScreenOptions) {
           ...screen,
           warning,
           alert: !!warning,
+          widthM: canvas.width,
+          heightM: canvas.height,
           highPx: rect!.h * on!.scale,
           // Its own page takes the place of the one for everybody once it is there.
           viewer: far !== undefined || now?.id === place.id ? "own" : "nobody",
@@ -492,6 +497,7 @@ export function createPageScreens(options: PageScreenOptions) {
   return {
     /** Read by the renderer in every frame. */
     state: {
+      busy: new Set<string>(),
       get used() {
         return stand === "used" ? now?.id : undefined;
       },

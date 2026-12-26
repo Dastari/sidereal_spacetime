@@ -98,6 +98,7 @@ export const WIPED_SHIP_TABLES = [
   "shipLampWish",
   "shipCover",
   "shipScreen",
+  "screenUse",
   "handRepair",
   "shipWound",
   "shipCharge",

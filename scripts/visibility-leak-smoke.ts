@@ -159,6 +159,7 @@ const PRIVATE_TABLES = [
   "ship_lamp_wish",
   "ship_cover",
   "ship_screen",
+  "screen_use",
   "character_struck",
   "ship_charge",
   "ship_running_order",
@@ -375,6 +376,11 @@ export async function visibilityLeakSmoke(options: {
   try {
     await wait(() => applied || !!failure, "observer subscribed to every view");
     assert(!failure, `every public view is subscribable: ${failure}`);
+    assert.equal(
+      spy.db.visibleBusyScreens.count(),
+      0n,
+      "a remote observer receives no screen activity",
+    );
     assert(
       ![...spy.db.ownGiantDiscoveries.iter()].some(
         (row) => row.characterId === actor.id,
