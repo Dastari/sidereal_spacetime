@@ -91,7 +91,7 @@ import {
   roomStampToolId,
   type ShipDesign,
 } from "./design";
-import { oneMore, shieldPerM2, stormWords } from "../ship-shield-words";
+import { oneMore, shieldPerM2, stormTime } from "../ship-shield-words";
 import { lookLine } from "./look-view";
 
 export const credits = (n: number) => `${n.toLocaleString("en-US")} cr`;
@@ -534,7 +534,10 @@ export function numberGroups(
       }),
     };
   };
-  const another = oneMore(shield.now);
+  const { more } = shield.now;
+  const plain = (id: string, label: string, value: string) => ({
+    ...{ id, label, value, kind: "fact" as const },
+  });
   const fact = (
     id: string,
     label: string,
@@ -585,15 +588,6 @@ export function numberGroups(
       ],
     },
     {
-      id: "shield",
-      title: "What protects it",
-      fields: [
-        protects("shield", "Shield", shieldPerM2),
-        protects("storm", "Plasma storm", stormWords),
-        { id: "more", kind: "fact" as const, ...another },
-      ],
-    },
-    {
       id: "live",
       title: "What it carries",
       fields: [
@@ -613,6 +607,27 @@ export function numberGroups(
       fields: [
         level("power", "Power", now.powerDrawW, now.powerGenerationW),
         level("heat", "Heat", now.heatGenerationW, now.heatDissipationW),
+      ],
+    },
+    {
+      id: "shield",
+      title: "What protects it",
+      fields: [
+        protects("shield", "Shield", shieldPerM2),
+        protects("edge", "Storm, edge", (s) => stormTime(s, "edge")),
+        protects("heart", "Storm, heart", (s) => stormTime(s, "heart")),
+      ],
+    },
+    {
+      id: "more-shield",
+      title: oneMore(more),
+      fields: [
+        ...(more.needsEmitter
+          ? [plain("emitter", "Also needs", "An emitter")]
+          : []),
+        plain("shield", "Shield", shieldPerM2(more)),
+        plain("edge", "Storm, edge", stormTime(more, "edge")),
+        plain("heart", "Storm, heart", stormTime(more, "heart")),
       ],
     },
   ];
