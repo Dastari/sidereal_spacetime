@@ -66,6 +66,7 @@ import { createIceMaterial } from "./environment/ice-material";
 import { createNativeIceFinish } from "./environment/native-ice-material";
 import { createNativeBasaltMaterial } from "./environment/native-volcanic-material";
 import { voxelPlanetMaterial } from "./environment/voxel-material";
+import { createRadiationRing } from "./environment/stellar-ring";
 import { createStarRuntime } from "./environment/stellar-runtime";
 import { STAR_KINDS } from "@sidereal/content/stars";
 import { createDistantStar } from "./environment/distant-star";
@@ -664,8 +665,10 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
         ...{ bodyId: id, appearance: id, radius: 9, seed: 1, sky },
         signal: new AbortController().signal,
       });
+    const ring = createRadiationRing(scene).mesh;
+    await ring.material!.forceCompilationAsync(ring);
     expectClean(harness.failures.slice(failed), "stars");
-    expect(harness.glslStages.count - stages).toBeGreaterThanOrEqual(12);
+    expect(harness.glslStages.count - stages).toBeGreaterThanOrEqual(14);
     scene.dispose();
   });
 

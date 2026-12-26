@@ -41,7 +41,7 @@ uniform float turned;
 ${noise}
 void main(){
  float pixel=max(fwidth(vAt.y),.001);
- float wide=max(1.1,pixel*1.1);
+ float wide=max(.6,pixel*1.1);
  float line=1.-smoothstep(wide*.55,wide,abs(vAt.y));
  float along=vAt.x+turned;
  float dash=smoothstep(.1,.14,abs(fract(along/36.+time*.05)-.5));
