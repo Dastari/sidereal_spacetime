@@ -737,6 +737,8 @@ export async function areaPassSmoke(options: {
   } finally {
     views.unsubscribe();
   }
+}
+
 /** `own_station_state` (#1816): told to those on the station, without who caused it, until they leave. */
 export async function stationStateLeakSmoke(
   staff: DbConnection,
