@@ -436,9 +436,13 @@ test.each(
     ...SHIP_PLAN_MAGAZINE_PINS.filter(
       (p) => p.prefabId !== "fed.l.kestrel-plan",
     ),
-    // Ships of today get their lamps (#1717): the first ship of every player, and the Lapwing.
+    // Ships of today get their lamps (#1717): the first ship of every player, and the Lapwing. The other
+    // three get their drone bay too (#1241).
     ...SHIP_PLAN_UNLIT_PINS.filter((p) =>
-      ["fed.s.wren-plan", "fed.l.kestrel-plan"].includes(p.prefabId),
+      [
+        ...["fed.s.wren-plan", "fed.l.kestrel-plan", "ind.m.mule-plan"],
+        ...["fed.l.albatross-plan", "fed.l.bastion-plan"],
+      ].includes(p.prefabId),
     ),
   ].map((pin) => [pin.description, pin] as const),
 )(
@@ -453,9 +457,12 @@ test.each(
     expect(prefabCargoGrids(now).length).toBeGreaterThan(0);
     const outside = (d: typeof old) => [
       d.volumes,
-      // Lamps are the one thing that came later.
+      // Lamps and the drone bays are the only things that came later.
       d.mounts.filter(
-        (m) => m.attach !== "interior" && !isShipLamp(m.component),
+        (m) =>
+          m.attach !== "interior" &&
+          m.id !== "drones" &&
+          !isShipLamp(m.component),
       ),
       d.mountTiles,
       d.skylights,
@@ -628,6 +635,22 @@ test(
       },
     );
     settleAmmoStores(f.ctx, shipId);
+    // A crate that stands on the grid already: rounds of the old magazine go in there first.
+    f.db.character.id.update({
+      ...f.db.character.id.find(characterId),
+      connected: true,
+    });
+    f.as(OWNER);
+    placeCargoContainer(f.ctx, {
+      ...{ shipId, deckId: f.db.constructionDeck.rows[0]!.id },
+      ...{ sizeClass: "cargo-crate-flat", x: 10, y: -8, quarterTurns: 0 },
+      ...{ label: "Own crate", operationId: "own-crate-1" },
+      expectedRevision: f.db.ship.id.find(shipId).revision,
+    });
+    f.as(SHIP_OPERATOR);
+    const crate = f.db.shipCargoContainer.rows.find(
+      (c: Row) => c.label === "Own crate",
+    )!;
     const owner = f.db.character.id.find(characterId);
     f.db.character.id.update({ ...owner, shipId: "station", localX: 5 });
     f.db.shipFurnishingState.insert({
@@ -686,6 +709,9 @@ test(
     const { account, rounds } = summary("apply");
     expect(account.after).toEqual(account.before);
     expect(rounds.newCrates.length).toBeGreaterThan(0);
+    expect(
+      f.db.inventoryItem.rows.some((i: Row) => i.containerId === crate.id),
+    ).toBe(true);
     expect(goodsAboard(f, shipId)).toEqual(goods);
     expect(f.db.shipComponentDamage.rows).toEqual(damage);
     expect(f.db.shipAutopilot.rows).toEqual([]);

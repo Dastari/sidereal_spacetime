@@ -21,6 +21,7 @@ import {
   tankPort,
   type ConveyorPiece,
   type FloorPort,
+  type StoreSpot,
 } from "@sidereal/sim/conveyor-layout";
 import {
   FROM_BUFFER,
@@ -220,6 +221,25 @@ export function createFloorView(
       max: new Vector3(cells - 0.52, 0.3 + Math.max(rise, ramp), 0.48),
     };
   };
+
+  let storeBox: { min: Vector3; max: Vector3 } | undefined;
+  /** A large crate at the end of a line, around its middle on the floor. */
+  const boxOfStore = () => {
+    if (!storeBox) {
+      const min = new Vector3(Infinity, Infinity, Infinity),
+        max = min.negate();
+      for (const { data } of shapes.get("store") ?? [])
+        for (let i = 0; i < (data.positions?.length ?? 0); i += 3) {
+          const at = Vector3.FromArray(data.positions!, i);
+          min.minimizeInPlace(at);
+          max.maximizeInPlace(at);
+        }
+      storeBox = { min, max };
+    }
+    return storeBox;
+  };
+  const storeMatrix = (s: StoreSpot) =>
+    spotMatrix(s.x, s.y, 0, (s.turns * Math.PI) / 2);
 
   const world = (p: ConveyorPiece, s: ReturnType<typeof lanePose>): Spot => {
     const a = (p.turns * Math.PI) / 2,
@@ -651,6 +671,22 @@ export function createFloorView(
         ),
       };
     },
+    /** The nearest large crate of this floor (#1732). */
+    pickStore(ray: Ray, rootWorld: Matrix, maxAt: number) {
+      let best: { index: number; at: number } | undefined;
+      floor?.state.layout.stores.forEach((spot, index) => {
+        const { min, max } = boxOfStore(),
+          at = rayHitsTransformedBox(
+            ray,
+            storeMatrix(spot).multiply(rootWorld),
+            min,
+            max,
+            best?.at ?? maxAt,
+          );
+        if (at !== undefined) best = { index, at };
+      });
+      return best;
+    },
     /** Pick the nearest belt piece or carried crate on this floor (#742). */
     pick(
       ray: Ray,
@@ -706,9 +742,9 @@ export function createFloorView(
       });
       return best;
     },
-    /** Outline & portrait geometry for one belt piece or carried crate. */
+    /** Outline & portrait geometry for one belt piece, carried crate or large crate. */
     inspectModel(
-      sort: "belt" | "crate",
+      sort: "belt" | "crate" | "store",
       index: number,
       product: string | undefined,
       rootWorld: Matrix,
@@ -735,6 +771,18 @@ export function createFloorView(
         return inspectModelFromVertexData([
           { data, matrix: mat, tint: [0.68, 0.72, 0.76] },
         ]);
+      }
+      if (sort === "store") {
+        const spot = floor.state.layout.stores[index];
+        if (!spot) return undefined;
+        const matrix = storeMatrix(spot).multiply(rootWorld).multiply(into);
+        return inspectModelFromVertexData(
+          (shapes.get("store") ?? []).map(({ data, kind }) => ({
+            data,
+            matrix,
+            tint: kind === "metal" ? [0.55, 0.58, 0.62] : [0.78, 0.8, 0.84],
+          })),
+        );
       }
       const piece = floor.state.layout.pieces[index];
       const look = looks[index];

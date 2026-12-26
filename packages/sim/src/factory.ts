@@ -12,6 +12,7 @@ import {
   machineNumbers,
 } from "@sidereal/content/machine-numbers";
 import {
+  besideProduct,
   FACILITIES,
   INDUSTRY_REVISION,
   madeIn,
@@ -264,7 +265,15 @@ function operate(
   supply.powerKj -= Math.ceil(energy / 1000);
   supply.coolingKj -= needCooling;
   supply.fuelKj -= needFuel;
-  return plant.job ? "working" : "completed";
+  if (plant.job) return "working";
+  // What nobody takes away never stops the machine: it leaves room for the next batch, and the
+  // rest is lost, as in a small machine.
+  for (const [id, n] of besideProduct(r, plant.size)) {
+    const room = profile.bufferUnits - used(plant.output) - yieldCount;
+    const kept = Math.min(n, room);
+    if (kept > 0) plant.output[id] = (plant.output[id] ?? 0) + kept;
+  }
+  return "completed";
 }
 
 /** One filtered route per output channel. Route first, then run machines.

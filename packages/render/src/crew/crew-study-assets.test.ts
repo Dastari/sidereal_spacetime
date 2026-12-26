@@ -4,6 +4,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { CREW_STUDY } from "@sidereal/content/crew-study";
 import "@babylonjs/loaders/glTF";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { downloads } from "../asset-downloads";
 import { createFirstFrameGate } from "../first-frame-gate";
 import { loadAllStudyAnimations } from "./crew-study-assets";
 
@@ -41,6 +42,11 @@ it("lets the first picture come before all clips", async () => {
   // Something for the picture is still on its way.
   expect(asked).not.toHaveBeenCalled();
   scene.removePendingData(model);
+  // So are files that the ship needs first.
+  downloads.begin("/assets/ship/hull.webp");
+  await new Promise((done) => setTimeout(done, 400));
+  expect(asked).not.toHaveBeenCalled();
+  downloads.end("/assets/ship/hull.webp");
   await vi.waitFor(() => expect(asked).toHaveBeenCalledOnce());
   expect(gate.open(0)).toBe(true);
   send();
