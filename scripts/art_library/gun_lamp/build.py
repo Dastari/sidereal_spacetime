@@ -72,16 +72,16 @@ def box(x, y, z):
 def lamp():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     materials = {}
-    for slot in ("dark", "suit_secondary", "emit"):
+    for slot in ("dark", "suit_primary", "emit"):
         materials[slot] = bpy.data.materials.new(slot)
     n, edge = 14, 0.0016
     back, front = -LENGTH / 2, LENGTH / 2
-    part("dark", drum([(back, 0.0135), (front - 0.034, 0.0135), (front - 0.024, 0.0205), (front - 0.002, 0.0205), (front, 0.0185)], n), edge, materials)
-    part("emit", drum([(front - 0.003, 0.0155), (front + 0.0012, 0.0155)], n), 0, materials)
-    part("suit_secondary", box((-0.012, 0.02), (-FOOT / 2, FOOT / 2), (-0.011, 0.011)), edge, materials)
-    part("suit_secondary", drum([(front - 0.019, 0.0222), (front - 0.011, 0.0222)], n), 0.001, materials)
-    part("suit_secondary", drum([(-0.018, 0.0165), (0.0, 0.0165)], n), edge, materials)
-    part("suit_secondary", drum([(back - 0.005, 0.0085), (back + 0.001, 0.0085)], n), 0.001, materials)
+    part("dark", drum([(back, 0.0135), (front - 0.034, 0.0135), (front - 0.024, 0.024), (front - 0.002, 0.024), (front, 0.022)], n), edge, materials)
+    part("emit", drum([(front - 0.003, 0.0185), (front + 0.0012, 0.0185)], n), 0, materials)
+    part("suit_primary", box((-0.012, 0.02), (-FOOT / 2, FOOT / 2), (-0.011, 0.011)), edge, materials)
+    part("suit_primary", drum([(front - 0.019, 0.026), (front - 0.011, 0.026)], n), 0.001, materials)
+    part("suit_primary", drum([(-0.018, 0.0165), (0.0, 0.0165)], n), edge, materials)
+    part("suit_primary", drum([(back - 0.005, 0.0085), (back + 0.001, 0.0085)], n), 0.001, materials)
     bpy.ops.object.select_all(action="SELECT")
     bpy.context.view_layer.objects.active = bpy.context.scene.objects[0]
     bpy.ops.object.convert(target="MESH")
