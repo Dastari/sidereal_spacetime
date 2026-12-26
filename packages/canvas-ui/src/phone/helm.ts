@@ -12,7 +12,15 @@ import {
   type DockingPanelActions,
   type DockingPanelState,
 } from "../docking-panel";
-import { instruments, pads, press, rect, trigger, type Play } from "./play";
+import {
+  instruments,
+  pads,
+  press,
+  rect,
+  speedRect,
+  trigger,
+  type Play,
+} from "./play";
 type Command = [string, string, () => void, boolean?];
 export function berthOrders(
   s: DockingPanelState,
@@ -112,12 +120,7 @@ export function helm(p: Play) {
     berth = selected?.docking ?? m.docking?.read(),
     dock = selected?.docking ? m.target?.docking : m.docking;
   const held = berth?.phase === "docked";
-  const speed = rect(
-    a.x + (tall ? 0 : 262),
-    a.y + (tall ? 96 : 3),
-    Math.min(206, tall ? a.w - 86 : a.w - 460),
-    42,
-  );
+  const speed = speedRect(a);
   if (speed.w >= 118) {
     drawPlate(ui, speed, { passive: true });
     drawText(

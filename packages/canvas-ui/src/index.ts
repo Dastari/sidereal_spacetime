@@ -1667,12 +1667,12 @@ export function createGameUI(
       ui.width,
       ui.height,
     );
+    const avoid = window ? [...instruments, window] : instruments;
+    const placed = edgeLayout(ui.width, ui.height, edge, avoid);
+    ui.phone?.clearMarkers(ui,placed,avoid);
     return {
       framed,
-      edge: edgeLayout(ui.width, ui.height, edge, [
-        ...instruments,
-        ...(window ? [window] : []),
-      ]),
+      edge: placed,
       guide: guide?.shown
         ? { ...guide, y: aboveWords({ ...guide.marker, ...guide }, words) }
         : undefined,
@@ -2381,7 +2381,7 @@ export function createGameUI(
       });
       instruments = [
         ...ui.hits.map((h) => h.rect),
-        ...ui.phone.zones(ui, controls),
+        ...ui.phone.zones(ui, controls, state.seated),
       ];
       return;
     }
