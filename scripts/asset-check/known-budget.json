@@ -86,19 +86,43 @@
   "factory/conveyor/r*/pieces.glb": {
     "materials": 9
   },
+  "factory/industry/r*/advanced_alloy_forge/federation-lg.glb": {
+    "materials": 16
+  },
   "factory/industry/r*/advanced_alloy_forge/federation-md.glb": {
     "materials": 16
   },
   "factory/industry/r*/advanced_alloy_forge/federation-sm.glb": {
     "materials": 16
   },
+  "factory/industry/r*/advanced_alloy_forge/federation-xl.glb": {
+    "materials": 16
+  },
+  "factory/industry/r*/biotech_vat/federation-lg.glb": {
+    "materials": 16
+  },
+  "factory/industry/r*/biotech_vat/federation-md.glb": {
+    "materials": 16
+  },
   "factory/industry/r*/biotech_vat/federation-sm.glb": {
     "materials": 16
+  },
+  "factory/industry/r*/biotech_vat/federation-xl.glb": {
+    "materials": 16
+  },
+  "factory/industry/r*/chemical_refinery/federation-lg.glb": {
+    "materials": 15
   },
   "factory/industry/r*/chemical_refinery/federation-md.glb": {
     "materials": 15
   },
   "factory/industry/r*/chemical_refinery/federation-sm.glb": {
+    "materials": 15
+  },
+  "factory/industry/r*/chemical_refinery/federation-xl.glb": {
+    "materials": 15
+  },
+  "factory/industry/r*/composite_fabricator/federation-lg.glb": {
     "materials": 15
   },
   "factory/industry/r*/composite_fabricator/federation-md.glb": {
@@ -107,10 +131,31 @@
   "factory/industry/r*/composite_fabricator/federation-sm.glb": {
     "materials": 15
   },
+  "factory/industry/r*/composite_fabricator/federation-xl.glb": {
+    "materials": 15
+  },
+  "factory/industry/r*/fabricator_lg/federation-lg.glb": {
+    "materials": 15
+  },
+  "factory/industry/r*/fabricator_lg/federation-md.glb": {
+    "materials": 15
+  },
   "factory/industry/r*/fabricator_lg/federation-sm.glb": {
     "materials": 15
   },
+  "factory/industry/r*/fabricator_lg/federation-xl.glb": {
+    "materials": 15
+  },
+  "factory/industry/r*/fabricator_md/federation-lg.glb": {
+    "materials": 15
+  },
+  "factory/industry/r*/fabricator_md/federation-md.glb": {
+    "materials": 15
+  },
   "factory/industry/r*/fabricator_md/federation-sm.glb": {
+    "materials": 15
+  },
+  "factory/industry/r*/fabricator_md/federation-xl.glb": {
     "materials": 15
   },
   "factory/industry/r*/fabricator_sm/federation-lg.glb": {
@@ -122,8 +167,23 @@
   "factory/industry/r*/fabricator_sm/federation-sm.glb": {
     "materials": 15
   },
+  "factory/industry/r*/fabricator_sm/federation-xl.glb": {
+    "materials": 15
+  },
+  "factory/industry/r*/polymer_plant/federation-lg.glb": {
+    "materials": 15
+  },
+  "factory/industry/r*/polymer_plant/federation-md.glb": {
+    "materials": 15
+  },
   "factory/industry/r*/polymer_plant/federation-sm.glb": {
     "materials": 15
+  },
+  "factory/industry/r*/polymer_plant/federation-xl.glb": {
+    "materials": 15
+  },
+  "factory/industry/r*/recycler/federation-lg.glb": {
+    "materials": 14
   },
   "factory/industry/r*/recycler/federation-md.glb": {
     "materials": 14
@@ -131,10 +191,19 @@
   "factory/industry/r*/recycler/federation-sm.glb": {
     "materials": 14
   },
+  "factory/industry/r*/recycler/federation-xl.glb": {
+    "materials": 14
+  },
+  "factory/industry/r*/smelter/federation-lg.glb": {
+    "materials": 16
+  },
   "factory/industry/r*/smelter/federation-md.glb": {
     "materials": 16
   },
   "factory/industry/r*/smelter/federation-sm.glb": {
+    "materials": 16
+  },
+  "factory/industry/r*/smelter/federation-xl.glb": {
     "materials": 16
   },
   "floor.arc2.grate": {

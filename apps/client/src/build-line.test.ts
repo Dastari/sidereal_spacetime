@@ -18,6 +18,12 @@ function says(prefabId: string, tool: string, smeltersElsewhere = 0) {
 }
 function openIn(prefabId: string, tool: string, smeltersElsewhere = 0) {
   vi.stubGlobal("window", new EventTarget());
+  vi.stubGlobal(
+    "Image",
+    class {
+      complete = false;
+    },
+  );
   const document = prefabById(prefabId)!,
     catalog = "ship-components-v1@4";
   const room = buildRooms(document, prefabComponentCatalogFor(catalog))[0]!;
@@ -122,6 +128,10 @@ function openIn(prefabId: string, tool: string, smeltersElsewhere = 0) {
     blocked: () => false,
   });
   display.draw(ui);
+  if (!buttons.has("build-tool-" + tool)) {
+    buttons.get("build-group-Small")!();
+    display.draw(ui);
+  }
   buttons.get("build-tool-" + tool)!();
   const read = () => (display.draw(ui), said);
   /** The mouse in a cell of the room, counted from its corner. */

@@ -254,8 +254,23 @@ const buildLine: KitPage = {
         {
           id: "smelter",
           name: "Small smelter",
+          group: "Small",
+          family: "smelter",
+          detail: "3 × 2 m · 1 lane · 60 kW",
+          picture: "/assets/factory/icons/smelter-sm.webp",
           short: "Smelter",
           text: "16 iron, 4 copper",
+          icon: "smelter",
+        },
+        {
+          id: "largeSmelter",
+          group: "Large",
+          family: "smelter",
+          name: "Large smelter",
+          short: "Smelter",
+          picture: "/assets/factory/icons/smelter-lg.webp",
+          text: "48 iron, 12 copper",
+          detail: "3 × 6 m · 3 lanes · 180 kW",
           icon: "smelter",
         },
         // As many as a ship offers, so that a full list is what gets looked at.
@@ -272,6 +287,7 @@ const buildLine: KitPage = {
           ] as const
         ).map((short) => ({
           id: short,
+          group: "Small",
           name: `Small ${short.toLowerCase()}`,
           short,
           text: "62 iron, 16 copper",
