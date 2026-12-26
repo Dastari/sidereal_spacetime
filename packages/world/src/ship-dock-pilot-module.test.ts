@@ -1,6 +1,9 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { DEVELOPER_STATION_REVISION_BASE } from "@sidereal/sim/station-draft";
+import * as systemSpace from "@sidereal/sim/system-space";
+import { REST_SAFETY_INTERVAL_TICKS, shipRestSlot } from "./ship-rest";
+import { WORLD_TICK_MICROS } from "./module-test-harness";
 import * as worldModule from "./index";
 import { publishStationPlan } from "./developer-draft-station";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
@@ -231,24 +234,71 @@ test("it waits before a ship that stands in its berth, and gives up after a whil
   expect(ship.claim()).toMatchObject({ phase: "assigned" });
 }, 120_000);
 
-test("a pilot waiting 53 m from the middle of P1 across flight rechecks", () => {
-  const ship = near("idle-p1", "P1");
-  const { x, y } = ship.motion();
-  ship.ask();
-  // The pad centre is (27, -3) and faces west. The station turns 0.4 radians.
-  ship.move({
-    x: x - 900 - 26 * Math.cos(0.4) + 3 * Math.sin(0.4),
-    y: y - 450 - 26 * Math.sin(0.4) - 3 * Math.cos(0.4),
-    vx: 0,
-    vy: 0,
-    omega: 0,
-  });
-  const warning = vi.spyOn(console, "warn");
-  for (let i = 0; i < 110; i++) {
-    ship.intent(0);
-    ship.stepWorldTicks(9);
-  }
-  expect(warning).not.toHaveBeenCalledWith(
-    expect.stringContaining(`ship=${ship.shipId} part=flight`),
-  );
-}, 120_000);
+test.each([true, false])(
+  "a ship waiting 53 m from P1 stays at rest when distant rocks exhaust contacts (pilot seated: %s)",
+  (seated) => {
+    const ship = near("idle-p1", "P1");
+    const { x, y, systemId } = ship.motion();
+    ship.ask();
+    // The pad centre is (27, -3) and faces west. The station turns 0.4 radians.
+    ship.move({
+      x: x - 900 - 26 * Math.cos(0.4) + 3 * Math.sin(0.4),
+      y: y - 450 - 26 * Math.sin(0.4) - 3 * Math.cos(0.4),
+      vx: 0,
+      vy: 0,
+      omega: 0,
+    });
+    if (!seated) ship.helm(false);
+    ship.stepWorldTicks(12);
+    const key = ship.db.shipRest.shipId.find(ship.shipId)?.flightKey;
+    expect(key).toBeTruthy();
+    const tick =
+      ship.harness.clock.now().microsSinceUnixEpoch / WORLD_TICK_MICROS;
+    const wait =
+      (shipRestSlot(ship.shipId) +
+        REST_SAFETY_INTERVAL_TICKS -
+        (tick % REST_SAFETY_INTERVAL_TICKS) -
+        1n) %
+      REST_SAFETY_INTERVAL_TICKS;
+    ship.stepWorldTicks(Number(wait));
+    // An unrelated grazing pass consumes the island's contact budget
+    // (same pair as the narrow-phase limit test in system-space).
+    ship.operator((ctx) => {
+      const rocks = [...ctx.db.systemBody.by_system.filter(systemId)].filter(
+        (b) => b.kind === "asteroid",
+      );
+      for (const [i, rock] of rocks.slice(0, 2).entries()) {
+        const x = 10000 - (i ? 2.001 : 1) * Math.SQRT1_2,
+          y = 10000 + (i ? 2.001 : -1) * Math.SQRT1_2,
+          v = i ? 0 : 1000 * Math.SQRT1_2;
+        const { cellX, cellY } = spatialCell({ x, y });
+        ctx.db.systemBody.id.update({ ...rock, radius: 1, massKg: 1000 });
+        ctx.db.bodyWorldMotion.bodyId.update({
+          ...ctx.db.bodyWorldMotion.bodyId.find(rock.id)!,
+          x,
+          y,
+          vx: v,
+          vy: v,
+          omega: 0,
+          cellX: BigInt(cellX),
+          cellY: BigInt(cellY),
+        });
+      }
+    });
+    const warning = vi.spyOn(console, "warn");
+    const solve = vi.spyOn(systemSpace, "stepSystemSpace");
+    if (seated) ship.intent(0);
+    ship.stepWorldTicks(1);
+    expect(
+      solve.mock.results.some(({ value }) => value.reason === "contact-budget"),
+    ).toBe(true);
+    expect(ship.db.shipRest.shipId.find(ship.shipId)).toMatchObject({
+      flight: true,
+      flightKey: key,
+    });
+    expect(warning).not.toHaveBeenCalledWith(
+      expect.stringContaining(`ship=${ship.shipId} part=flight`),
+    );
+  },
+  120_000,
+);
