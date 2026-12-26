@@ -185,25 +185,3 @@ export function createVoxelFace(
     },
   };
 }
-
-/** Browser RGBA decode of a PNG (straight alpha, no colour conversion). */
-export async function loadRgbaImage(url: string): Promise<FaceAtlasImage> {
-  const blob = await (await fetch(url)).blob();
-  const bitmap = await createImageBitmap(blob, {
-    premultiplyAlpha: "none",
-    colorSpaceConversion: "none",
-  });
-  try {
-    const { width, height } = bitmap;
-    const canvas = new OffscreenCanvas(width, height);
-    const ctx = canvas.getContext("2d")!;
-    ctx.drawImage(bitmap, 0, 0);
-    return {
-      width,
-      height,
-      data: ctx.getImageData(0, 0, width, height).data,
-    };
-  } finally {
-    bitmap.close();
-  }
-}
