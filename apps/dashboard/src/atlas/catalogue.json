@@ -76131,6 +76131,46 @@
     "materials": []
   },
   {
+    "id": "crew/first-guns-r001/items/tech/heavy_gun.t2",
+    "name": "Heavy gun, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/heavy_gun.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/heavy-gun.t2.webp",
+    "triangles": 1690,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/heavy_gun.t3",
+    "name": "Heavy gun, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/heavy_gun.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/heavy-gun.t3.webp",
+    "triangles": 1874,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/heavy_gun.t4",
+    "name": "Heavy gun, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/heavy_gun.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/heavy-gun.t4.webp",
+    "triangles": 1910,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/heavy_gun.t5",
+    "name": "Heavy gun, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/heavy_gun.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/heavy-gun.t5.webp",
+    "triangles": 1922,
+    "materials": []
+  },
+  {
     "id": "crew/first-guns-r001/items/tech/pistol.t2",
     "name": "Pistol, technology 2",
     "group": "Equipment",
@@ -76248,6 +76288,46 @@
     "path": "/assets/crew/first-guns-r001/items/tech/shotgun.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/shotgun.t5.webp",
     "triangles": 2254,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/vantage_ballistic.t2",
+    "name": "Vantage ballistic, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/vantage_ballistic.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/vantage-ballistic.t2.webp",
+    "triangles": 2982,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/vantage_ballistic.t3",
+    "name": "Vantage ballistic, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/vantage_ballistic.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/vantage-ballistic.t3.webp",
+    "triangles": 3070,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/vantage_ballistic.t4",
+    "name": "Vantage ballistic, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/vantage_ballistic.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/vantage-ballistic.t4.webp",
+    "triangles": 3154,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/vantage_ballistic.t5",
+    "name": "Vantage ballistic, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/vantage_ballistic.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/vantage-ballistic.t5.webp",
+    "triangles": 3234,
     "materials": []
   }
 ]

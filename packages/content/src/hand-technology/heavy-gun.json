@@ -1,0 +1,81 @@
+{
+  "id": "heavy-gun",
+  "bytes": 78268,
+  "sha256": "36b3cac39b3e7371666e355877d73c23dbf68cfc92e1bcd3ef55b4b306075b8f",
+  "pieces": [
+    {
+      "file": "heavy_gun.bin",
+      "bytes": 63840,
+      "sha256": "4c1bc9940d0974425ad5d8da8b8338dec39521ef1094495d3fee7e6a7dca0d21"
+    },
+    {
+      "file": "heavy_gun.lod1.bin",
+      "bytes": 23620,
+      "sha256": "fac0998bcdb2882535c864fcb21bd2861ebc330a21d88aef2020a5f4e8d5001a"
+    },
+    {
+      "file": "heavy_gun.t1.glb",
+      "bytes": 54312,
+      "sha256": "6dc9e57404e3457d84feff24eeb473babf16c8ab178b511640e9bf159d7d2ac7",
+      "triangles": 1926
+    },
+    {
+      "file": "heavy_gun.t1.lod1.glb",
+      "bytes": 27352,
+      "sha256": "90b060a5b478092066cc4e61bd11c4e1b0145b1db22834c1ffdb27874ed98259",
+      "triangles": 564
+    },
+    {
+      "file": "heavy_gun.t2.glb",
+      "bytes": 45680,
+      "sha256": "38d7f49b76a5b415b2f91461e1cf103b8817a3fdf13a8acf19465a66cac4b26e",
+      "triangles": 1690,
+      "icon": "heavy-gun.t2.webp"
+    },
+    {
+      "file": "heavy_gun.t2.lod1.glb",
+      "bytes": 23836,
+      "sha256": "b5f70b4c70e528ec94cd385eb987ee0c5f1cd0fedad874fe7409f67a024e040a",
+      "triangles": 474
+    },
+    {
+      "file": "heavy_gun.t3.glb",
+      "bytes": 56776,
+      "sha256": "8a3fd34e0516437ee672303a6566ae7e2e4e790d91a21d6d3341155625adac23",
+      "triangles": 1874,
+      "icon": "heavy-gun.t3.webp"
+    },
+    {
+      "file": "heavy_gun.t3.lod1.glb",
+      "bytes": 23772,
+      "sha256": "3542ac94eef7ab550f3be4eb48a65190b8df896f205ad08badee0f0450698187",
+      "triangles": 482
+    },
+    {
+      "file": "heavy_gun.t4.glb",
+      "bytes": 63480,
+      "sha256": "f8114c506a004fa8945c033d2bee6bb9054f59e2b2885c963e36ab0e61f68f9f",
+      "triangles": 1910,
+      "icon": "heavy-gun.t4.webp"
+    },
+    {
+      "file": "heavy_gun.t4.lod1.glb",
+      "bytes": 23052,
+      "sha256": "787186989bd5e584e08fd95a464e94e747656f1f3b3a097afbd92bb8d65e95c2",
+      "triangles": 466
+    },
+    {
+      "file": "heavy_gun.t5.glb",
+      "bytes": 63552,
+      "sha256": "75fc0d57f5e59c6ac70ecd608491f4ff300c86b4b2f699ecd37db86ea22d06ff",
+      "triangles": 1922,
+      "icon": "heavy-gun.t5.webp"
+    },
+    {
+      "file": "heavy_gun.t5.lod1.glb",
+      "bytes": 30552,
+      "sha256": "e0782173721c89cff8dd92a2e55e289cdbd2de95b6ea80a4b78778da3298146b",
+      "triangles": 546
+    }
+  ]
+}

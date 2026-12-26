@@ -72,6 +72,8 @@ const gun = async (s, id, t, lod = "lod0") => {
 };
 // Model centre, width and working ends in the Blender authoring grid.
 const views = {
+  "heavy-gun": ["Heavy gun", 7.7, 3.54, 34.8, 14.2, 11, 1.74],
+  "vantage-ballistic": ["Marksman rifle", 12.1, 4.8, 44.5, 19, 5, 3.1],
   rifle: ["Ballistic rifle", 9, 4.38, 37.76, 15, 5, 1.76],
   "beam-rifle": ["Laser rifle", 9, 4.38, 37.76, 15, 5, 8.9],
   shotgun: ["Shotgun", 7.7, 3.7, 36, 15.8, 4, 7.2],
@@ -149,7 +151,7 @@ function damaged(s, a, t, laser) {
     mat.specularColor = Color3.Black();
     m.material = mat;
   };
-  const side = 2.09;
+  const side = a.item.id === "heavy-gun" ? 2.83 : 2.09;
   const baseHeight = 32 * cover.position.y;
   wire(side, y, 8.22, 0.3, 0.31, 3.1, 0.18, "#312127");
   wire(side, y + 0.93, 6.1, 0.29, 0.31, 1.94, 0.84, "#382421");
@@ -198,7 +200,7 @@ export async function inspection(pair) {
         if (j === 1) {
           lamp.setEmpty(true);
           // Show the existing reload opening for feeds concealed in the grip or pump.
-          if (id === "shotgun" || id === "pistol") {
+          if (!id.includes("rifle")) {
             const clip = a.partClip("reload");
             if (clip) {
               clip.start(false, 0);
@@ -218,7 +220,13 @@ export async function inspection(pair) {
             j === 1 ? views[id][6] / 32 : 0.26,
             -(j === 1 ? views[id][5] : views[id][4]) / 32,
           ),
-          j === 1 && id === "pistol" ? 1.55 : j === 1 ? 0.96 : 0.86,
+          j === 1
+            ? id === "pistol"
+              ? 1.55
+              : id === "heavy-gun"
+                ? 1.34
+                : 0.96
+            : 0.86,
         );
         await s.scene.whenReadyAsync();
         s.scene.render();

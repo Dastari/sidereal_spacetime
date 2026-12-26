@@ -20,7 +20,7 @@ from rifle_technology_pack import (
 
 
 def load(name, lod):
-    for family in ("first-guns", "military-guns-r002", "field-items"):
+    for family in ("first-guns", "military-guns", "military-guns-r002", "field-items"):
         doc = json.loads(
             (ROOT / "packages/content/src" / f"{family}.catalog.json").read_text()
         )
@@ -307,7 +307,9 @@ def export(*builders):
         for lod in (0, 1):
             models = []
             groups = []
-            first = 1 if lod and name in ("shotgun", "pistol") else 2
+            first = (
+                1 if name == "heavy_gun" or lod and name in ("shotgun", "pistol") else 2
+            )
             for t in range(first, 6):
                 bench = Bench(name, t, lod)
                 builder(bench)
@@ -322,9 +324,18 @@ def butt(i, start, end, z, scale=1):
     h = 1.85 * scale
     w = scale * [0, 0, 1.44, 1.08, 0.78, 0.93][t]
     if t == 2:
-        i.bar(w, start, end, z - h, z + h, S, 0.33)
+        i.bar(
+            w, start, end, z - h, z + h, P if i.name == "vantage_ballistic" else S, 0.33
+        )
         i.rib(
-            w + 0.08, start + 0.45, z - h + 0.74, end - start - 1.61, h, 0.61, M, d=0.18
+            w + 0.08,
+            start + 0.45,
+            z - h + 0.74,
+            end - start - 1.61,
+            h,
+            0.61,
+            P if i.name == "vantage_ballistic" else M,
+            d=0.18,
         )
     elif t == 3:
         i.bar(w, start, end, z + 0.5, z + h, P)

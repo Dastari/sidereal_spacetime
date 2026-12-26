@@ -49,7 +49,14 @@ type Model = {
   buffers: { uri?: string; byteLength: number }[];
 };
 const assets = new Map<string, Buffer>();
-for (const gun of ["rifle", "beam-rifle", "shotgun", "pistol"]) {
+for (const gun of [
+  "rifle",
+  "beam-rifle",
+  "shotgun",
+  "pistol",
+  "heavy-gun",
+  "vantage-ballistic",
+]) {
   const archive = readFileSync(
     "assets/source/crew/technology/" + gun + ".kit.gz",
   );
@@ -134,7 +141,14 @@ function model(url: string) {
     common: g.buffers[1]?.uri,
   };
 }
-it.each(["rifle", "beam-rifle", "shotgun", "pistol"])(
+it.each([
+  "rifle",
+  "beam-rifle",
+  "shotgun",
+  "pistol",
+  "heavy-gun",
+  "vantage-ballistic",
+])(
   "keeps %s rig, actions, shared buffers, triangle limits and inventory pictures",
   (id) => {
     const original = itemModel({ id, crewItemId: id })!;
