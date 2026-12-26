@@ -1,3 +1,4 @@
+import { setSceneQuality, QUALITY } from "../quality-presets";
 import { expect, test } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
@@ -96,6 +97,14 @@ test("a picture stays on the glass while its camera changes to another size", ()
   expect(seen.getSize().width).toBeGreaterThanOrEqual(384);
   expect(feeds.picture("cam", 16 / 9)!.getSize().width).toBe(768);
   expect(feeds.stats().feeds).toBe(1);
+  setSceneQuality(scene, QUALITY.low);
+  const still = feeds.stats().pictures;
+  const close = [{ id: "cam", shape: 16 / 9, main: true, close: true }];
+  expect(feeds.frame(close, 6000)).toBe(false);
+  expect(feeds.stats().pictures).toBe(still);
+  expect(feeds.picture("cam", 16 / 9)).toBeDefined();
+  setSceneQuality(scene, QUALITY.high);
+  expect(feeds.frame(close, 7000)).toBe(true);
   feeds.dispose();
   engine.dispose();
 });

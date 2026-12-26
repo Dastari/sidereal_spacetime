@@ -76,7 +76,7 @@ it("names the cause of a stop once, and not at every machine that waits", () => 
   const { far } = read(() => {}, 0, 200);
   const told = far.filter((r) => r.missing.length);
   expect(told.map((r) => r.id)).toEqual(["belts:ship/iron"]);
-  expect(told[0]!.missing[0]).toMatch(/no iron ore$/i);
+  expect(told[0]!.missing[0]).toMatch(/no iron ore · G1$/i);
 });
 
 it("pauses the order of a machine only for who stands at it", () => {

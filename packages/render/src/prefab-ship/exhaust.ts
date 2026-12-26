@@ -1,3 +1,4 @@
+import { qualityOf } from "../quality-presets";
 /**
  * Per-actuator ship exhaust (FLIGHT-IFCS, 2026-09-29; owner: "The engines on my Wren don't seem to
  * show plumes when I accelerate", RCS "don't seem to fire"). Presentation only.
@@ -695,9 +696,11 @@ export function createShipExhaust(
   const flow = new IonFlow(hot, true),
     // The same soft edge for the cold gas.
     gas = new IonFlow(cold, false);
+  const shells = (layers: readonly PlumeShell[]) =>
+    plumeShells(qualityOf(scene).exhaust ? layers : layers.slice(-1));
   const templates = {
-    hot: unitPlume(scene, "ship-exhaust:hot", hot, plumeShells(ION_SHELLS)),
-    cold: unitPlume(scene, "ship-exhaust:cold", cold, plumeShells(GAS_SHELLS)),
+    hot: unitPlume(scene, "ship-exhaust:hot", hot, shells(ION_SHELLS)),
+    cold: unitPlume(scene, "ship-exhaust:cold", cold, shells(GAS_SHELLS)),
   };
   const profiles = driveProfiles(options.mounts ?? []);
   const upgraded = new Map<string, Mesh>();
@@ -709,7 +712,7 @@ export function createShipExhaust(
         scene,
         "ship-exhaust:" + profile.key,
         profile.cold ? cold : hot,
-        plumeShells(driveShells(profile.stage)),
+        shells(driveShells(profile.stage)),
       ),
     );
   }
