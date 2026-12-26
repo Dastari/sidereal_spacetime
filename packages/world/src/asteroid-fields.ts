@@ -905,13 +905,15 @@ export const fieldRocksForShot = (
   from: { x: number; y: number },
   to: { x: number; y: number },
   inStation?: InStation,
+  /** Half the width of what flies there. */
+  pad = 0,
 ): { id: string; x: number; y: number; radius: number }[] =>
   fieldRocksAlong(
     db,
     systemId,
     from,
     to,
-    0,
+    pad,
     FIELD_FLIGHT_PLANE_MARGIN_M,
     inStation,
   ).flatMap((rock) => {

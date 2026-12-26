@@ -3,7 +3,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
-import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { KEYSTONE_PLAN, TUMBE_PLAN } from "@sidereal/content/station-plan";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -81,6 +81,14 @@ describe("the pits one looks down into", () => {
   it("leaves them to the room below as soon as that is in view", () => {
     expect(pits("atrium", "wlobby")).toEqual([]);
     expect(pits("wlobby")).toEqual([]);
+  });
+  it("finds the opening of a landing pad, down to its hangar", () => {
+    const tumbe = stationStructure(TUMBE_PLAN.id, TUMBE_PLAN.revision)!,
+      pads = (...rooms: string[]) => stationSpacePits(tumbe, new Set(rooms));
+    expect(pads("pad-bay-P1")).toMatchObject([
+      { half: [23, 17], top: 0, bottom: -15 },
+    ]);
+    expect(pads("pad-bay-P1", "own-hangar-P1")).toEqual([]);
   });
   it("has room for every pit of the station at once", () => {
     const upper = [...station.rooms.values()].filter(({ deck }) => deck === 2);

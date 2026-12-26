@@ -26,6 +26,11 @@ import { stationServicesOf } from "@sidereal/content/station-services";
 import { PART_SWITCH_REACH_M } from "@sidereal/sim/component-control";
 import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
 import { npcPlaces } from "@sidereal/sim/npc-places";
+import {
+  READ_REACH_M,
+  readablePlaces,
+  type ReadablePlace,
+} from "@sidereal/sim/station-readables";
 import { POWER_CONSOLE_REACH_M } from "@sidereal/sim/station-sections";
 import {
   allStationSeats,
@@ -123,7 +128,11 @@ interface Thing {
     wares: { definitionId: string; x: number; y: number; reachM: number }[];
   };
   fixture?: CompiledStation["plan"]["fixtures"][number];
+  /** A screen, a terminal, a note or a pad (#1783). */
+  page?: ReadablePlace;
 }
+/** The window with something to read: this, and the piece of furniture. */
+export const READ_PANEL = "read:";
 /** Goods of one shelf in the list: the nearest ones. */
 const MOST_WARES = 5;
 /** Nothing is used from farther away than this, but the shuttle (m). */
@@ -240,6 +249,23 @@ function thingsOf(station: CompiledStation) {
         )
           byId.set(stationThingId("piece", id), made);
       }
+  }
+  for (const page of readablePlaces(station).values()) {
+    const { piece, name } = page.readable,
+      made = thing("piece", piece, page.room);
+    if (!made) continue;
+    made.page = page;
+    made.name = name;
+    // Small things on a table: not the table.
+    const half = page.readable.face ? 0.6 : 0.2;
+    made.box = [
+      page.x - half,
+      page.y - half,
+      page.readable.face ? 1 : 0.5,
+      page.x + half,
+      page.y + half,
+      page.readable.face ? 2.1 : 1.1,
+    ];
   }
   const equipment = new Map(
     stationServicesOf(plan.id, plan.revision, plan.baseRevision)?.equipment.map(
@@ -559,6 +585,20 @@ export function stationTips(
       offers: [open, ...rackOffers(rackId, open, slotId)],
     };
   }
+  const pageOffers = ({ page, name }: Thing): TipOffer[] =>
+    page
+      ? [
+          {
+            id: "read",
+            verb: "screen",
+            label: actionText("Read", name),
+            distanceM: away(page),
+            reachM: READ_REACH_M,
+            blocked: page.room !== room,
+            run: { kind: "panel", panel: READ_PANEL + page.readable.piece },
+          },
+        ]
+      : [];
   function read(thing: Thing): TipObject {
     const { id, note, accent, seats, crates } = thing;
     let { name } = thing;
@@ -599,7 +639,11 @@ export function stationTips(
       }
     }
     if (seats) offers.push(...seatOffers(thing, seats));
-    offers.push(...shopOffers(thing), ...fixtureOffers(thing));
+    offers.push(
+      ...shopOffers(thing),
+      ...fixtureOffers(thing),
+      ...pageOffers(thing),
+    );
     return {
       id,
       name,

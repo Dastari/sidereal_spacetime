@@ -1494,19 +1494,6 @@
       "bytes": 130004
     }
   },
-  "reactor-alarm": {
-    "count": 1,
-    "frames": 116640,
-    "channels": 1,
-    "opus": {
-      "sha256": "e5043e108c43821f84421dc6908f4ee69b4bf1dde2e9d381779e4c9123dbe589",
-      "bytes": 21867
-    },
-    "mp3": {
-      "sha256": "bb8c6081eafe6b0b2302fe3f91fb6e8f8d3fde5b5d31818b363d7bf82703c080",
-      "bytes": 24980
-    }
-  },
   "reactor-breaker-off": {
     "count": 3,
     "frames": 78240,

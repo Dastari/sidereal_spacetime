@@ -29,7 +29,8 @@ export const DAMAGE_UPDATE_ERROR = "Ship systems recalculating after damage";
 export const LATE_COMMAND_ERROR =
   "Steering command arrived too late; send the current controls again";
 /** Exact message when a seated, authorized pilot's ship has power but cannot fly due to empty/insufficient fuel (#596). */
-export const NO_FUEL_ERROR = "Ship has no fuel";
+export const NO_FUEL_ERROR =
+  "The ship has no fuel. Buy some at a station, or pour a canister into its tank";
 export type PilotIntentRejectionReason =
   | "stale-power"
   | "damage-update"

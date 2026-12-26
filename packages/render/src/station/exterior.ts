@@ -921,6 +921,15 @@ export function createStationExteriors(
       if (hangar) hangars.set(stationId, hangar);
       else hangars.delete(stationId);
     },
+    /** How far the station stands above its place (m). */
+    liftM: (stationId: string) => hangars.get(stationId)?.liftM ?? 0,
+    /** The outside while a hatch is shut over the viewer and none of it is drawn. */
+    outsideHidden(stationId: string): TransformNode | undefined {
+      const built = entries.get(stationId)?.built;
+      return hangars.get(stationId)?.alone
+        ? (built?.far ?? built?.near)
+        : undefined;
+    },
     /** `origin` is the world point the scene is drawn around. True when what
      * is drawn changed other than by moving. */
     update(

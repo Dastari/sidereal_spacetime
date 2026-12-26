@@ -244,6 +244,7 @@ export function createStationVessel(
     heads: shops.heads,
     faces: shops.faces,
     holdPerson: shops.hold,
+    tellPerson: shops.tell,
     meshes: [] as AbstractMesh[],
     placements: [] as InstalledPlacement[],
     walkingElevation: 0,

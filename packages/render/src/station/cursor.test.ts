@@ -80,7 +80,7 @@ function stand(
       camera.viewport.toGlobal(1600, 900),
     );
     aim.pointer(p.x, p.y);
-    return aim.aim(x, y, 60)!;
+    return aim.aim(x, y)!;
   };
   /** What the server makes of a shot at that aim. */
   const shot = (cursor: ReturnType<typeof at>) => {

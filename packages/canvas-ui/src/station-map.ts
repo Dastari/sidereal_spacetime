@@ -1,5 +1,9 @@
 import { isMedicalLetter } from "@sidereal/content/station-medical-mark";
-import type { StationPlan, StationRoom } from "@sidereal/content/station-plan";
+import {
+  berthName,
+  type StationPlan,
+  type StationRoom,
+} from "@sidereal/content/station-plan";
 import {
   berthCode,
   codeFrom,
@@ -311,7 +315,7 @@ export function deckScene(
         return {
           id: `berth-${berth.id}`,
           at: berth.at,
-          label: own ? `Your ship, berth ${berth.id}` : `Berth ${berth.id}`,
+          label: own ? `Your ship, ${berthName(berth)}` : berthName(berth),
           ...(own ? { icon: "ship", color: palette.gold } : { text: berth.id }),
           push: berth.normal,
           size: own ? 30 : 20,
