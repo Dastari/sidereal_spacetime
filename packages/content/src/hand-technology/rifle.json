@@ -1,0 +1,75 @@
+{
+  "id": "rifle",
+  "bytes": 139964,
+  "sha256": "669771abf2abd57c376b201ea4e43eb0684cc76df12222b4798dc5779c03b6d3",
+  "pieces": [
+    {
+      "file": "rifle.bin",
+      "bytes": 46176,
+      "sha256": "b97f186eeb81d47c3a7eba736056da4fcdd00183c2ee4553d9d6ef097686d29e"
+    },
+    {
+      "file": "rifle.lod1.bin",
+      "bytes": 19544,
+      "sha256": "70ecbd37fcbb8de81e3adfd42b6d98870ec6bb68c8b617ad2e235cf847d45f54"
+    },
+    {
+      "file": "rifle.t1.lod1.glb",
+      "bytes": 39872,
+      "sha256": "fb856937d5867c309f2a203ea2231fb5e2806da4da7d3cfb16b7709c5874245c",
+      "triangles": 706
+    },
+    {
+      "file": "rifle.t2.glb",
+      "bytes": 109300,
+      "sha256": "faec157fd3e75dd623cfdc9ea2ce6d2772d9a46b71a5bd373a02e581737fbfa9",
+      "triangles": 2574,
+      "icon": "rifle.t2.webp"
+    },
+    {
+      "file": "rifle.t2.lod1.glb",
+      "bytes": 42472,
+      "sha256": "311c34a5c79781c3913c6c61116ccd437cd1e07eb008b9f566d78cef69002bdd",
+      "triangles": 686
+    },
+    {
+      "file": "rifle.t3.glb",
+      "bytes": 122964,
+      "sha256": "74141dd4267310c32c066de21c97b9d3b291dce836c7f5c14be34e1eac3b7931",
+      "triangles": 2620,
+      "icon": "rifle.t3.webp"
+    },
+    {
+      "file": "rifle.t3.lod1.glb",
+      "bytes": 34172,
+      "sha256": "411d6543aad4bc8b21a332a6a370b911055d68da046b80306572ae67df47a736",
+      "triangles": 614
+    },
+    {
+      "file": "rifle.t4.glb",
+      "bytes": 115756,
+      "sha256": "ee393e24671f12d153673e9950e8ab436348b2500426d9a83847883063888a16",
+      "triangles": 2588,
+      "icon": "rifle.t4.webp"
+    },
+    {
+      "file": "rifle.t4.lod1.glb",
+      "bytes": 37868,
+      "sha256": "68c707fd253b26fe45bec057ceeea76c3460922c7b1ac8b70a4e69345cd2fb67",
+      "triangles": 672
+    },
+    {
+      "file": "rifle.t5.glb",
+      "bytes": 117544,
+      "sha256": "0dbe518f4798f4d8614374e5ddf86f03595e1dbeb40613ec15b65fde9d6c8a94",
+      "triangles": 2512,
+      "icon": "rifle.t5.webp"
+    },
+    {
+      "file": "rifle.t5.lod1.glb",
+      "bytes": 42060,
+      "sha256": "dc5a66290576636992a5cabb5eee7edb1caaa959bd020cf00f51e3f491a0b1fe",
+      "triangles": 662
+    }
+  ]
+}

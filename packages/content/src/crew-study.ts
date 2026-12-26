@@ -1,4 +1,5 @@
 /** Immutable catalogue revision; provisional, not owner-approved. Existing inventory identities remain authoritative. */
+import { OPEN_TECHNOLOGY } from "./technology-open";
 import { GUN_LAMP_URL } from "./gun-lamp-model";
 import raw from "./crew-study.catalog.json";
 import refit from "./crew-refit.catalog.json";
@@ -64,6 +65,8 @@ export type StudyItem = {
   families?: Record<string, string>;
   /** Size in the hand and on the back; the held-item default when absent. */
   handScale?: number;
+  /** The original contact shape still decides where a new rifle fit rides. */
+  technology?: number;
   /** Lamps that change with what the gun does. */
   lights?: WeaponLights;
   /** Its magazine or shell goes with the hand that loads it, however long its own clip is. */
@@ -195,18 +198,44 @@ const GUN_FILES = new Map([
     ),
   ),
 ]);
+/** The part library has one stable revision. Each fit shares the fixed geometry and clips
+ * at its distance with the other three, and only the selected fit has to be loaded. */
+const rifleFile = (name: string, level: number, far: boolean) =>
+  `items/tech/${name}.t${level}${far ? ".lod1" : ""}.glb`;
+export function rifleTechnology(
+  id: string,
+  key?: string,
+  open: number = OPEN_TECHNOLOGY,
+) {
+  const t = readGunLook(key).technology;
+  if (t && t > 1 && t <= open && (id === "rifle" || id === "beam-rifle"))
+    return t;
+}
+const rifleModels = () =>
+  ["rifle", "beam_rifle"].flatMap((name) =>
+    [2, 3, 4, 5].flatMap((t) =>
+      [false, true].map((far) => crewStudyUrl(rifleFile(name, t, far))),
+    ),
+  );
 /** Encode filename fragments (#/@) as path data, never browser URL fragments. */
 export const crewStudyUrl = (file: string) => {
+  if (
+    OPEN_TECHNOLOGY > 1 &&
+    file === firstGuns.items["item.rifle"].files.lod1.file
+  )
+    file = rifleFile("rifle", 1, true);
   const pack = arsenalPackUrl(file);
   if (pack) return pack;
   const revision = Object.hasOwn(CREW_ANIMS.packs, file)
     ? CREW_ANIMS.revision
     : Object.hasOwn(CREW_REFIT.files, file)
       ? CREW_REFIT.revision
-      : (GUN_FILES.get(file) ??
-        (file.startsWith("field/")
-          ? FIELD_ITEMS.revision
-          : crewAdditionRevision(file)));
+      : file.startsWith("items/tech/")
+        ? firstGuns.revision
+        : (GUN_FILES.get(file) ??
+          (file.startsWith("field/")
+            ? FIELD_ITEMS.revision
+            : crewAdditionRevision(file)));
   return (
     (revision ? `/assets/crew/${revision}/` : CREW_STUDY_BASE) +
     file.split("/").map(encodeURIComponent).join("/")
@@ -240,6 +269,8 @@ export const crewModelUrls = () => [
       Object.values(files).map(({ file }) => crewStudyUrl(file)),
     ),
     ...[...GUN_FILES.keys()].map(crewStudyUrl),
+    ...rifleModels(),
+    crewStudyUrl(rifleFile("rifle", 1, true)),
     GUN_LAMP_URL,
   ]),
 ];
@@ -261,9 +292,17 @@ export function crewStudyItem(item: {
     const { mark, skin } = readGunLook(item.look),
       files = mark === PLAIN_MARK ? undefined : LOOK_MODELS[key]?.[mark],
       paint = LOOK_SKINS[skin];
+    const technology = rifleTechnology(item.id, item.look);
+    const model = key.slice(5);
     found = {
       ...plain,
-      files: files ?? plain.files,
+      ...(technology && { technology }),
+      files: technology
+        ? {
+            lod0: { file: rifleFile(model, technology, false) },
+            lod1: { file: rifleFile(model, technology, true) },
+          }
+        : (files ?? plain.files),
       palette: { ...plain.palette, ...paint },
     };
     looked.set(name, found);

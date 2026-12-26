@@ -141,6 +141,7 @@ export function fitStudyHeldProp(
   root: TransformNode,
   cls: string | null,
   wanted = HELD.scale,
+  contact?: Float32Array,
 ): StockProfile | undefined {
   const sidearm = /^pistol/.test(cls ?? "");
   if (
@@ -148,10 +149,9 @@ export function fitStudyHeldProp(
     !(sidearm || /^(smg|carbine|rifle|shotgun|heavy|beam|rail)$/.test(cls))
   )
     return;
-  const item = itemTriangles(
-    root,
-    root.computeWorldMatrix(true).clone().invert(),
-  );
+  const item =
+    contact ??
+    itemTriangles(root, root.computeWorldMatrix(true).clone().invert());
   if (sidearm) return stockProfile(item, root.scaling.x);
   const { longest, top } = stockProfile(item);
   const scale = Math.min(
@@ -207,13 +207,14 @@ export function studySlingTransform(
   root: TransformNode,
   back: WornBack,
   scale = 1,
+  contact?: Float32Array,
 ) {
   const joint = crew.joints.get("chest");
   const bone = crew.skeleton?.bones.find((b) => b.name === "chest");
   if (!joint || !bone) return;
-  const item = itemTriangles(
-    root,
-    root.computeWorldMatrix(true).clone().invert(),
+  const item = (
+    contact ??
+    itemTriangles(root, root.computeWorldMatrix(true).clone().invert())
   ).map((v) => v * scale);
   const pose = slingWeapon(item, back);
   if (!pose) return;
@@ -259,11 +260,11 @@ function holsterGap(
   root: TransformNode,
   { rotation, inward }: { rotation: Quaternion; inward: Vector3 },
   scale: number,
+  contact?: Float32Array,
 ) {
-  const item = itemTriangles(
-    root,
-    root.computeWorldMatrix(true).clone().invert(),
-  );
+  const item =
+    contact ??
+    itemTriangles(root, root.computeWorldMatrix(true).clone().invert());
   const facing = inward.applyRotationQuaternion(Quaternion.Inverse(rotation));
   let reach = 0;
   for (let i = 0; i < item.length; i += 3)
@@ -278,6 +279,7 @@ function holsterGap(
 const DUCKED = { clipped: 0.2, strap: 0.25, turn: 1.1 };
 
 type Phase = "held" | "stowed";
+const contacts = new Map<string, Float32Array>();
 interface Held {
   /** What was asked for: its id, with its look. */
   key: string;
@@ -290,6 +292,7 @@ interface Held {
   fit?: { scale: number; stock?: StockProfile };
   /** Where it belongs, in the hand or on the body; on its way there it is shown elsewhere. */
   place?: { position: Vector3; rotation: Quaternion };
+  contact?: Float32Array;
   /** Back it was last slung against, and how, going by which of its models. */
   against?: WornBack;
   slung?: NonNullable<ReturnType<typeof studySlingTransform>>;
@@ -465,7 +468,13 @@ export function createVoxelHeldItem(
     const back = crew.wornBack;
     if (h.against === back) return;
     h.against = back;
-    const seat = studySlingTransform(crew, h.visual.root, back, h.fit?.scale);
+    const seat = studySlingTransform(
+      crew,
+      h.visual.root,
+      back,
+      h.fit?.scale,
+      h.contact,
+    );
     if (!seat) return;
     h.slung = seat;
     h.slungLod = h.lod;
@@ -485,6 +494,7 @@ export function createVoxelHeldItem(
         h.visual.root,
         h.cls,
         studyHandScale(h.item),
+        h.contact,
       );
       h.fit = { scale: h.visual.root.scaling.x, stock };
     }
@@ -508,7 +518,7 @@ export function createVoxelHeldItem(
       h.visual.root.rotationQuaternion = rest.rotation.clone();
       if (name !== "back" && scale !== 1)
         h.visual.root.position.addInPlace(
-          (h.gap ??= holsterGap(h.visual.root, rest, scale)),
+          (h.gap ??= holsterGap(h.visual.root, rest, scale, h.contact)),
         );
       const hip = sourceItem(h.item)?.hip;
       if (hip) hangAtHip(h.visual.root, hip);
@@ -528,6 +538,23 @@ export function createVoxelHeldItem(
   const resting = (item: CrewItemDefinition) =>
     !!options.resting?.() && ["ballistic", "energy"].includes(item.category);
 
+  // The reference surface is independent of the crew and look. Read it once per
+  // base model, on demand, and keep only the local-space contact triangles.
+  const reference = async (item: CrewItemDefinition) => {
+    const cached = contacts.get(item.id);
+    if (cached) return cached;
+    const base = await createVisual(scene, hand(), item.id, { lod: "lod0" });
+    try {
+      const points = itemTriangles(
+        base.root,
+        base.root.computeWorldMatrix(true).clone().invert(),
+      );
+      contacts.set(item.id, points);
+      return points;
+    } finally {
+      base.dispose();
+    }
+  };
   const load = async () => {
     if (disposed || held) return;
     const id = wanted;
@@ -536,6 +563,10 @@ export function createVoxelHeldItem(
     const item = crewItem(id);
     const cls = crewArmedClass(item);
     const lod = studyItemLod(distance());
+    const contact = sourceItem(item)?.technology
+      ? await reference(item)
+      : undefined;
+    if (disposed || generation !== loading || wanted !== id || held) return;
     const visual = await createVisual(scene, hand(), id, {
       localRotation: Quaternion.Identity(),
       lod,
@@ -544,7 +575,7 @@ export function createVoxelHeldItem(
       visual.dispose();
       return;
     }
-    held = { key: id, item, visual, cls, phase: "held", lod };
+    held = { key: id, item, visual, cls, phase: "held", lod, contact };
     paintedAppearance = undefined;
     syncPalette();
     const lights = sourceItem(item)?.lights;
