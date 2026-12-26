@@ -19,7 +19,7 @@ const world = (
           ? [
               {
                 ...{ shipId: "pirate", stage, name: "" },
-                ...{ stageMicros: 0n, attackMicros: 20_000_000n },
+                ...{ stageMicros: 0n, attackMicros: 20_000_000n, fromLevel: 8 },
               },
             ]
           : []
@@ -50,6 +50,7 @@ it("says where the pirate is, or that the ship cannot see it", () => {
     "To starboard, 230 m away.",
   );
   expect(text(world("attack", { x: 1000, y: -232 }))).toContain("To port");
+  expect(text(world("watching"))).toContain("only from level 8 on");
 });
 
 it("tells once that the pirate stopped, and nothing to a ship that met none", () => {

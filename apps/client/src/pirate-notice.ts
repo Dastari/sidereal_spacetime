@@ -102,6 +102,15 @@ export function pirateNotice(
             : "Your scanners may show you where.",
         ],
       };
+    case "watching":
+      return {
+        title: "Pirate ship",
+        lines: [
+          `It watches you. Here it takes cargo only from level ${row.fromLevel} on.`,
+          "If you shoot at it, it shoots back.",
+          ...place,
+        ],
+      };
     case "warning": {
       const left = Math.ceil(Number(row.attackMicros) / 1e6 - now);
       return {
@@ -136,7 +145,7 @@ export function pirateNotice(
       return {
         title: "The pirate has given up",
         lines: [
-          "Rounds, scrap and whole ship parts lie at its wreck.",
+          "Rounds, scrap and often a whole ship part lie at its wreck.",
           `They are yours for 30 minutes. ${place[0]}`,
         ],
       };
