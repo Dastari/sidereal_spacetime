@@ -41,8 +41,9 @@ function liftRoom(plan: StationPlan, deck: number, spot: StationPoint) {
       return plan.rooms.find((r) => r.id === stop.room);
   }
 }
-function placeOf({ station: row, deck, x, y }: StationSpot) {
-  const station = hostedStation(row),
+function placeOf({ station: row, deck, foot, ...person }: StationSpot) {
+  const [x, y] = foot ?? [person.x, person.y],
+    station = hostedStation(row),
     inside = station?.roomAt(deck, x, y),
     // On the gangway from their ship: as if at its end.
     step =
@@ -74,11 +75,10 @@ export function stationWayTo(
  * room it would point through walls and away from the lit line. The distance is that of the whole way. */
 export function stationNextStep(spot: StationSpot, room: string) {
   const way = stationWayTo(spot, room);
-  if (!way) return;
+  const placed = hostedStation(spot.station);
+  if (!way || !placed) return;
   for (const [i, leg] of way.legs.entries()) {
-    const wing = hostedStation(spot.station)?.plan.wings.find(
-        ({ id }) => id === leg.wing,
-      ),
+    const wing = placed.plan.wings.find(({ id }) => id === leg.wing),
       end = leg.points.at(-1);
     if (!wing || !end) return;
     // The near door of an airlock, not the far one on the other side of it.
@@ -86,8 +86,15 @@ export function stationNextStep(spot: StationSpot, room: string) {
       const [x, y] = wingToStation(wing, leg.lock);
       return { x, y, deck: leg.deck, distance: way.distance };
     }
-    const [x, y] = wingToStation(wing, end);
-    // In a doorway the next one counts already.
+    // In the middle of a cabin: from the threshold its doors would not shut.
+    const cabin =
+        leg.link?.kind === "lift" &&
+        placed.plan.links.find(({ id }) => id === leg.link!.id)?.rect,
+      [x, y] = wingToStation(
+        wing,
+        cabin ? [(cabin[0] + cabin[2]) / 2, (cabin[1] + cabin[3]) / 2] : end,
+      );
+    // In a doorway the next one counts already, not before: from there it lies behind the wall.
     if (
       i < way.legs.length - 1 &&
       !leg.link &&
@@ -97,7 +104,7 @@ export function stationNextStep(spot: StationSpot, room: string) {
     return { x, y, deck: leg.deck, distance: way.distance };
   }
 }
-const DOORWAY_M = 2.5;
+const DOORWAY_M = 1.2;
 
 export function openStationMap(host: {
   spot: () => StationSpot | undefined;

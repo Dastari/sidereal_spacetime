@@ -20,6 +20,8 @@ export interface StationLiftPanelState {
   called: readonly number[];
   /** More people than it carries: it waits with open doors. */
   full?: boolean;
+  /** This player asked for a deck, and stands in the doors. */
+  inDoors?: boolean;
   /** The deck where the lit way of this player goes on. */
   way?: number;
   /** No power: it stands open at a deck and its buttons are dark. */
@@ -34,6 +36,7 @@ export function stationLiftStatus(state: StationLiftPanelState): string {
     return `${state.to > state.at ? "Up" : state.to < state.at ? "Down" : "Arriving"} · Deck ${state.to}`;
   if (state.dead) return "No power";
   if (state.full) return "Too many people";
+  if (state.inDoors) return "Step inside";
   if (state.phase === "closing") return "Doors closing";
   return `Deck ${state.at}`;
 }
@@ -49,9 +52,10 @@ export function drawStationLiftPanel(
 ): Rect {
   const stops = [...state.stops].sort((a, b) => b.deck - a.deck),
     r = { ...area, h: stationLiftPanelHeight(stops.length) },
-    moving = state.phase === "moving";
+    moving = state.phase === "moving",
+    warns = state.full || state.dead || (!moving && state.inDoors);
   drawPlate(ui, r, {
-    accent: state.full || state.dead ? palette.gold : palette.blue,
+    accent: warns ? palette.gold : palette.blue,
   });
   const status = drawText(
     ui,
@@ -61,7 +65,7 @@ export function drawStationLiftPanel(
     {
       size: 14,
       align: "right",
-      color: state.full || state.dead ? palette.gold : palette.muted,
+      color: warns ? palette.gold : palette.muted,
       width: r.w - 70,
     },
   );
