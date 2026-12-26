@@ -15,7 +15,7 @@ function open(
   vi.stubGlobal("Image", class {});
   const { view } = sampleFreight(f.ui, "Morning Star");
   const hauls = { take: vi.fn(), deliver: vi.fn(), drop: vi.fn() };
-  const actions = { load: vi.fn(), hauls, close: vi.fn() };
+  const actions = { load: vi.fn(), nextShip: vi.fn(), hauls, close: vi.fn() };
   const window = createFreightWindow(() => ({ ...view(), ...patch }), actions);
   f.ui.draw = () => window.draw(f.ui);
   f.paint();
@@ -43,6 +43,14 @@ describe("freight window", () => {
     for (const hit of f.ui.hits.filter((h) => h.id.startsWith("freight-load")))
       expect(hit.rect.x + hit.rect.w).toBeLessThanOrEqual(320);
     expect(f.find("freight-load-waiting-0")).toBeTruthy();
+  });
+  it("lets a player with several ships here choose which one gets the goods", () => {
+    expect(open().ui.hits.some((h) => h.id === "freight-next-ship")).toBe(
+      false,
+    );
+    const f = open({ otherShips: true }, [320, 568]);
+    f.click("freight-next-ship");
+    expect(f.actions.nextShip).toHaveBeenCalledOnce();
   });
   it("gives out sealed crates, and asks once more before the deposit is lost", () => {
     const f = open({ goods: [] }),
