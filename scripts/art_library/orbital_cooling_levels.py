@@ -30,7 +30,18 @@ def rotor(m, y, r, n, index=0):
     m.drum("orange", 0, y, 0.809, 0.071, 0.032, 8)
 
 
-def radiator(m, t):
+def compact_rotor(m, r, far):
+    # A single closed fan housing, dark on the inside face.
+    m.drum("secondary", 0, 0, 0.547, r + 0.026, 0.296, 8 if far else 12)
+    m.p.slots[-1] = "dark"
+    m.drum("orange~fan0", 0, 0, 0.755, 0.085, 0.117, 6 if far else 8)
+    for i in range(7):
+        m.spoke(
+            "primary~fan0", tau * i / 7, r * 0.539, 0.755, r * 0.774, r * 0.286, 0.044
+        )
+
+
+def radiator(m, t, far=False):
     b = m.box
     if t < 4:
         m.base(1.83, 1.83)
@@ -94,11 +105,20 @@ def radiator(m, t):
                     )
                 b("orange", 0, a * 0.729, 0.741, 1.325, 0.088, 0.077)
         return
-    m.drum("trim", 0, 0, 0.118, 0.866, 0.236, 16 if m.small else 24)
+    m.drum("trim", 0, 0, 0.118, 0.866, 0.236, (16 if far else 20) if m.small else 24)
     m.drum("secondary", 0, 0, 0.31, 0.789, 0.198, 16 if m.small else 24)
     if t == 4:
         for a in (-1, 1):
-            m.box("primary", 0, a * 0.613, 0.582, 0.319, 0.426, 0.361, 0.039)
+            m.box(
+                "primary",
+                0,
+                a * 0.613,
+                0.582,
+                0.319,
+                0.426,
+                0.361,
+                0 if m.small else 0.039,
+            )
             m.pipe(
                 "orange~powerHose" if a > 0 else "orange",
                 [
@@ -115,7 +135,7 @@ def radiator(m, t):
             m.drum(
                 "emit_a~powerEdge%d" % int(a > 0), 0, a * 0.481, 0.776, 0.068, 0.032, 8
             )
-            half = 7 if m.small else 10
+            half = 6 if m.small else 10
             for i in range(-half, half + 1):
                 m.spoke(
                     "metal~powerFin%d" % int(a < 0),
@@ -126,24 +146,31 @@ def radiator(m, t):
                     0.042,
                     0.391,
                 )
-            for j in range(-4, 5):
+            covers = 3 if m.small else 4
+            for j in range(-covers, covers + 1):
                 m.spoke(
                     "primary~powerCover" if j < 0 and a < 0 else "primary",
-                    (0 if a > 0 else 0.5) * tau + j * 0.043 * tau,
+                    (0 if a > 0 else 0.5) * tau + j * (0.172 / covers) * tau,
                     0.821,
                     0.687,
                     0.032,
-                    0.211,
+                    0.257 if m.small else 0.211,
                     0.209,
                 )
-        rotor(m, 0, 0.364, 7)
+        if m.small:
+            compact_rotor(m, 0.364, far)
+        else:
+            rotor(m, 0, 0.364, 7)
         return
     for a in (-1, 1):
         for sign in (-1, 1):
             x = 0.614 * a
             y = 0.614 * sign
-            m.drum("secondary", x, y, 0.337, 0.142, 0.657, 8)
-            m.drum("emit_a~powerEdge%d" % int(a < 0), x, y, 0.681, 0.088, 0.025, 6)
+            m.drum("secondary", x, y, 0.337, 0.142, 0.657, 6 if m.small else 8)
+            if m.small:
+                m.p.slots[-1] = "emit_a~powerEdge%d" % int(a < 0)
+            else:
+                m.drum("emit_a~powerEdge%d" % int(a < 0), x, y, 0.681, 0.088, 0.025, 6)
             m.pipe(
                 "orange~powerHose" if sign == a == 1 else "orange",
                 [
@@ -156,17 +183,18 @@ def radiator(m, t):
                 sides=4,
                 seg=1,
             )
-    for i in range(16):
+    segments = 8 if m.small else 16
+    for i in range(segments):
         m.spoke(
             "primary" if i not in (2, 3, 4) else "primary~powerCover",
-            tau * i / 16,
+            tau * i / segments,
             0.823,
             0.602,
             0.041,
-            0.317,
+            0.55 if m.small else 0.317,
             0.251,
         )
-    n = 26 if m.small else 44 if not m.large else 54
+    n = 16 if m.small else 44 if not m.large else 54
     for i in range(n):
         slot = (
             "primary~powerCover"
@@ -174,10 +202,10 @@ def radiator(m, t):
             else "metal~powerFin%d" % (i // (n // 2))
         )
         m.spoke(slot, tau * i / n, 0.615, 0.576, 0.429, 0.034, 0.35)
-    for i in range(12 if m.small else 24):
+    for i in range(8 if m.small else 24):
         m.spoke(
             "secondary~fan1",
-            tau * i / (12 if m.small else 24),
+            tau * i / (8 if m.small else 24),
             0.449,
             0.765,
             0.129,
@@ -200,7 +228,10 @@ def radiator(m, t):
                 sides=4,
                 seg=1,
             )
-    rotor(m, 0, 0.347, 9)
+    if m.small:
+        compact_rotor(m, 0.347, far)
+    else:
+        rotor(m, 0, 0.347, 9)
     intake(m, 0.348, 0.881, 8)
 
 
@@ -359,4 +390,12 @@ def sink(m, t):
 def level(Block, spec, technology):
     plant = Plant(Block, spec, technology)
     (sink if spec["kind"] == "heat-sink" else radiator)(plant, technology)
+    return plant.fit()
+
+
+def far_level(Block, spec, technology):
+    if spec["id"] != "radiator.sm" or technology < 4:
+        return None
+    plant = Plant(Block, spec, technology)
+    radiator(plant, technology, far=True)
     return plant.fit()
