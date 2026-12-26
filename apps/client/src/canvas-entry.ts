@@ -133,7 +133,8 @@ export function startCanvasClient(parent: HTMLElement) {
       !running ||
       state.kind === "sign-in" ||
       state.kind === "waiting" ||
-      state.kind === "world"
+      state.kind === "world" ||
+      (state.kind === "loading" && state.destination)
     )
       return disposeStage();
     if (stage) return showCharacters();
@@ -185,12 +186,15 @@ export function startCanvasClient(parent: HTMLElement) {
   const stopped = () => state.kind === "loading" && !!state.error;
   const update = () => {
     if (disposed) return;
-    const before = state.kind,
+    const before: EntryState["kind"] = state.kind,
       wasStopped = stopped();
     show();
     showOutage();
     stage?.setBusy(state.kind === "loading");
-    if (state.kind === "loading" && before !== "loading") progress.restart();
+    if (state.kind === "loading" && before !== "loading") {
+      if (state.destination) loadProgress.begin("place");
+      progress.restart(!!state.destination);
+    }
     if (!wasStopped && stopped()) void release.recoverLoad(stopped);
     if (state.kind === "world" && before !== "world") {
       progress.finish();
@@ -232,10 +236,12 @@ export function startCanvasClient(parent: HTMLElement) {
       disposeStage();
     } else if (presentation) {
       const wasHidden = entry.hidden;
+      const crossing = state.kind === "loading" && state.destination;
       state = presentation.state;
       entry.hidden = state.kind === "world";
       entry.inert = entry.hidden;
       game.inert = !entry.hidden || !!presentation.outage;
+      if (crossing && !game.inert) game.focus();
       updateStage();
       if (wasHidden && entry.hidden) return;
     } else {

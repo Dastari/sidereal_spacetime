@@ -149,6 +149,25 @@ it("starts at the true place when it comes back on screen", () => {
   expect(f.progress.read().fraction).toBeGreaterThan(0.3);
 });
 
+it("measures a deck change without counting sign-in and the previous world", () => {
+  const f = setup();
+  for (const step of [
+    "program",
+    "connect",
+    "join",
+    "space",
+    "crew",
+    "finish",
+  ] as const) {
+    f.load.begin(step);
+    f.load.end(step);
+  }
+  f.load.begin("place");
+  f.progress.restart(true);
+  expect(f.progress.read().fraction).toBe(0);
+  expect(f.run(1).at(-1)!.fraction).toBeGreaterThan(0);
+});
+
 it("weighs the steps by the times of the last entry on this computer", () => {
   const f = setup();
   f.load.begin("finish");

@@ -288,6 +288,8 @@ export function stepStationJobs(ctx: Context) {
 export function ownJobs(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected || !actor.owner.isEqual(ctx.sender)) return [];
+  // The route drives the map and autopilot. The quest log keeps the job while aboard.
+  if (ctx.db.constructionPassengerVisit?.characterId.find(actor.id)) return [];
   return [...ctx.db.characterJob.by_character.filter(actor.id)].flatMap(
     (row) => {
       const job = stationJob(row.jobId);

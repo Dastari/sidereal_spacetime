@@ -126,7 +126,9 @@ export function loadingPage(
     ? "Loading stopped"
     : s.reconnecting
       ? "Reconnecting"
-      : now.label;
+      : s.destination
+        ? `Loading ${s.destination}`
+        : now.label;
   const tools = retry ? 240 : 126,
     w = row ? a.w - tools - 10 : Math.min(a.w, 570),
     x = row ? a.x : a.x + (a.w - w) / 2,

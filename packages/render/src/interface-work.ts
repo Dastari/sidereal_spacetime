@@ -21,3 +21,6 @@ export const frameWork = new WeakMap<
 >();
 /** The interface lies above this package, so it hands its counters in here. */
 export const interfaceWork = new WeakMap<Scene, () => InterfaceWork>();
+
+/** Paint and draw just the game interface over a retained picture, without a camera pass. */
+export const drawInterface = new WeakMap<Scene, () => void>();

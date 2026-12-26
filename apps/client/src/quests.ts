@@ -327,7 +327,7 @@ export function createQuests(host: QuestHost) {
       map: onChart(row),
       ...(row.failed && { failed: FAILED[row.failed] ?? "" }),
       gone: row.questId.startsWith(HAUL_QUEST),
-      lesson: row.questId === "first-job",
+      lesson: row.questId === "first-job" && !!row.leadsTo,
     };
   }
   const goesOn = (row: Row) => row.state !== "failed" && going(row);

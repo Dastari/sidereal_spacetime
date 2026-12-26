@@ -859,7 +859,7 @@ export interface WorldOptions {
     stage: "ship" | "environment" | "crew" | "equipment" | "finishing",
   ) => void;
   /** The rooms round the player are built and on the picture. */
-  onStationShown?: (stationId: string) => void;
+  onDeckShown?: (id: string) => void;
   /** Pieces that were missing from the ship or station came after all. `setVessel` with
    * the same place builds it again; the one from before stays until then. */
   onVesselOutdated?: () => void;
@@ -1333,7 +1333,7 @@ async function buildWorld(
     | undefined;
   /** The plan station the player stands on; then there is no construction. */
   let stationVessel: StationVessel | undefined;
-  let shownStation: StationVessel | undefined;
+  let shownDeck: string | undefined;
   let disposeConstruction: (() => void) | undefined;
   // Trusted prefab ships (SHIPS-PREFABS): the dressed ship replaces the native
   // floor-plate presentation; collision and walking stay authoritative.
@@ -2980,6 +2980,25 @@ async function buildWorld(
     // submitting the hidden scene while the user recovers from that failure.
     if (assetFailure) return;
     const frameStarted = performance.now();
+    const resized = resizePending;
+    if (resized) {
+      resizePending = false;
+      resizeFrame = scene.getFrameId();
+      const level = hardwareScalingForRenderScale(scaleNow());
+      if (level !== engine.getHardwareScalingLevel())
+        engine.setHardwareScalingLevel(level);
+      engine.resize();
+    }
+    // While a new deck builds the captured picture is the entire background.
+    // Once installed, keep stepping the room and shader readiness checks below.
+    if (!firstFrame && state.awaitingInterior && lastPicture.active) {
+      lastPicture.frame(
+        false,
+        engine.getDeltaTime() / 1000,
+        state.reducedMotion,
+      );
+      if (lastPicture.draw(frameStarted, resized)) return;
+    }
     const stageVessel =
       !vesselPresented &&
       !state.awaitingInterior &&
@@ -3011,14 +3030,6 @@ async function buildWorld(
         state.objectLights,
       ),
     );
-    if (resizePending) {
-      resizePending = false;
-      resizeFrame = scene.getFrameId();
-      const level = hardwareScalingForRenderScale(scaleNow());
-      if (level !== engine.getHardwareScalingLevel())
-        engine.setHardwareScalingLevel(level);
-      engine.resize();
-    }
     const dt = Math.min(engine.getDeltaTime() / 1000, 0.1),
       motion = 1 - Math.exp(-dt * 18),
       transition = state.reducedMotion ? 1 : 1 - Math.exp(-dt * 6);
@@ -3863,10 +3874,6 @@ async function buildWorld(
     throughLock &&= lastPicture.active;
     if (!vesselPresented) vesselRoot.setEnabled(false);
     else if (stationVessel) {
-      if (shownStation !== stationVessel) {
-        shownStation = stationVessel;
-        options.onStationShown?.(stationVessel.station.input.id);
-      }
       // Seen from space it has its roofs on.
       const roofed = !!state.overview && !state.interior;
       if (vesselRoot.isEnabled(false) === roofed)
@@ -4214,8 +4221,17 @@ async function buildWorld(
     )
       fastSnapshot?.invalidate();
     const drawStart = meter ? performance.now() : 0;
-    scene.render();
+    if (firstFrame || !lastPicture.draw(frameStarted, resized)) scene.render();
     const drawMs = meter ? performance.now() - drawStart : 0;
+    // Installation precedes shader readiness, the first draw and the old picture fading out.
+    if (vesselPresented && !state.awaitingInterior && !lastPicture.active) {
+      const deck =
+        stationVessel?.station.input.id ?? options.construction?.instanceId;
+      if (deck && deck !== shownDeck) {
+        shownDeck = deck;
+        options.onDeckShown?.(deck);
+      }
+    }
     if (drawnAside) {
       camera.target.subtractInPlace(viewKick);
       camera.radius = usualRadius;
@@ -4611,6 +4627,7 @@ async function buildWorld(
   let roomsAsked = 0;
   /** What `vesselAhead` had for the vessel that is now being installed. */
   let fromAhead: ReturnType<typeof vesselAhead.take>;
+  let preparedDeck: string | undefined;
   /** A part of each frame for a station behind the hatch. */
   function tendAhead() {
     const value = vesselAhead.value,
@@ -4955,6 +4972,14 @@ async function buildWorld(
     get area() {
       return environment.area;
     },
+    /** Already waiting behind the hatch or standing beneath the fade. */
+    deckPrepared(id: string) {
+      return (
+        preparedDeck === id ||
+        (vesselPresented &&
+          (options.station?.id ?? options.construction?.instanceId) === id)
+      );
+    },
     setVessel(input: VesselInput) {
       const source = options.construction;
       const owner = input.ownedVesselId;
@@ -5004,6 +5029,9 @@ async function buildWorld(
         vesselKey(options) !== vesselKey(input) && vesselAhead.holds(input)
           ? vesselAhead.take(input)
           : undefined;
+      preparedDeck = fromAhead?.loaded
+        ? (input.station?.id ?? input.construction?.instanceId)
+        : undefined;
       if (
         fromAhead &&
         deckInUse.untouched &&

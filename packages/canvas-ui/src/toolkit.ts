@@ -2478,6 +2478,8 @@ export class CanvasUI {
   }
   private paintMarks(marks: CanvasMarks, { texture, layer }: SurfaceLayer) {
     const revision = this.marksNow(marks);
+    // A scene capture can restore the old layer after the last mark went away during its draw.
+    if (!revision && layer.isEnabled) layer.isEnabled = false;
     const size = `${this.backingWidth}:${this.backingHeight}:${this.scale}`;
     const now = performance.now();
     if (
@@ -2495,7 +2497,6 @@ export class CanvasUI {
       // drawn. A clearing with nothing drawn after it can get lost: Chrome then
       // showed the old aim lines again behind the next mark.
       this.marksPanels = [];
-      layer.isEnabled = false;
       return;
     }
     const c = texture.getContext() as CanvasRenderingContext2D;
