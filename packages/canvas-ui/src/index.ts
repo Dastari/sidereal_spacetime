@@ -629,6 +629,8 @@ export type GameUIActions = FireActions &
   ProgressActions & {
     /** Keys, controller and touch buttons, shared with the game loop. */
     controls?: PlayerControls;
+    /** The Ship Hall runs this same helm on an isolated canvas above the design. */
+    practice?: { seconds(): number; leave(): void; release(): void };
     waypoint?(point?: { x: number; y: number }): void;
     autopilot?(): void;
     chartContacts?(): ChartContact[];
@@ -833,7 +835,7 @@ function createLiveActionProxy<T extends object>(read: () => T | undefined): T {
 }
 export function createGameUI(
   canvas: HTMLCanvasElement,
-  scene: Scene,
+  scene: Scene | undefined,
   initial: GameUIState,
   initialActions: GameUIActions,
   vistas: readonly { id: string; name: string }[],
@@ -846,7 +848,13 @@ export function createGameUI(
   const liveSharedEntryActions = createLiveActionProxy(
     () => currentActions.sharedEntry,
   );
-  const ui = new CanvasUI(canvas, sceneSurface(scene));
+  const ui = new CanvasUI(
+    canvas,
+    scene && sceneSurface(scene),
+    scene
+      ? undefined
+      : { label: "Practice flight", scopedInput: true, allowPhone: true },
+  );
   createOnScreenKeyboard(ui).attach();
   const controls = initialActions.controls ?? createPlayerControls();
   ui.reducedMotion = () => state.reducedMotion;
@@ -1491,7 +1499,18 @@ export function createGameUI(
   };
   const change = () => ui.invalidate();
   const drawFeedback = createCombatFeedback();
+  const askLeave = () => {
+    currentActions.practice?.release();
+    ui.openDialog({
+      title: "Leave practice?",
+      message: "Review the flight and return to your design.",
+      acceptLabel: "Leave",
+      cancelLabel: "Keep flying",
+      onAccept: () => currentActions.practice?.leave(),
+    });
+  };
   ui.escape = () => {
+    if (currentActions.practice) return askLeave();
     if (sceneOverlay.key("Escape")) return change();
     if (networkInfo.open) return networkInfo.close();
     if (flightInfo.open) return flightInfo.close();
@@ -1526,6 +1545,7 @@ export function createGameUI(
     change();
   };
   const setMenu = () => {
+    if (currentActions.practice) return askLeave();
     menu = !menu;
     actions.sound?.(menu ? "open" : "close");
     ui.focus = "";
@@ -4182,6 +4202,38 @@ export function createGameUI(
   ui.draw = () => {
     pictured = false;
     paint();
+    if (currentActions.practice) {
+      const time = currentActions.practice.seconds(),
+        phone = !!ui.phone;
+      const label =
+        "PRACTICE · " +
+        Math.floor(time / 60) +
+        ":" +
+        String(time % 60).padStart(2, "0") +
+        " · LEAVE";
+      const w = Math.min(ui.width - 16, phone ? 196 : 232);
+      drawButton(
+        ui,
+        "practice-leave",
+        label,
+        {
+          x: phone
+            ? ui.width - w - 16
+            : ui.width - w - (ui.width >= 880 ? 130 : 12),
+          y: phone
+            ? ui.height > ui.width
+              ? 186
+              : 72
+            : ui.width >= 880
+              ? 12
+              : 122,
+          w,
+          h: phone ? 40 : 36,
+        },
+        currentActions.practice.leave,
+        { fontSize: phone ? 14 : 15 },
+      );
+    }
     // The window went away, or a part of the interface has the screen.
     if (wasPictured && !pictured)
       currentActions.objectDetails?.live?.("", NOWHERE, NOWHERE);

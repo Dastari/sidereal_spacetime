@@ -80,6 +80,7 @@ export interface ShipDesignerProps {
   /** What the ship still needs before it can fly (#1491). */
   readonly checklist?: DesignerChecklistProps;
   /** What has to be paid or built. Left out for somebody who builds without money. */
+  readonly tryDraft?: () => void;
   readonly order?: {
     /** Section heading; defaults to "Changes". */
     readonly heading?: string;
@@ -337,6 +338,19 @@ export function createShipDesigner(ui: CanvasUI) {
         });
       else
         drawIconButton(ui, "designer-other-ship", "ship", "Ships", at, p.ships);
+    }
+    if (p.tryDraft) {
+      const w = wide ? 136 : 104;
+      right -= w + 6;
+      drawButton(
+        ui,
+        "designer-try",
+        "Try it out",
+        { x: right, y, w, h },
+        p.tryDraft,
+        { icon: wide ? "ship" : undefined },
+      );
+      if (right < 152) return;
     }
     drawText(ui, p.title, 54, y - 1, {
       size: 18,

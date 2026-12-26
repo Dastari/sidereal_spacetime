@@ -107,8 +107,6 @@ import { markShipFlightDirty } from "./construction-flight-dirty";
 import { gridStorageOf, otherStorageOf, whereNotOnGrid } from "./grid-storage";
 import { isShipLockedInTransit } from "./gate-hold";
 import { wakeShip, wakeShipPower } from "./ship-rest";
-import { assertShipSizeAllowed } from "./hull-plans";
-import { assertTechnologyAllowed } from "./ship-technology";
 import { commitPin, itemDefinitions } from "./item-definitions";
 import { payFitted } from "./progression";
 import { repairMount } from "./ship-mount-repair";
@@ -120,15 +118,13 @@ import {
   pieceShed,
 } from "./scrap";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
-import { berthFitAfter } from "./ship-berth-seat";
 import {
   contentsOf,
-  designAfter,
+  checkedRefitDesign,
   matchStorage,
   moveStorage,
   madeAboard,
   nextRevision,
-  readOrder,
   rebuild,
   settleGuns,
   settleStorage,
@@ -1513,11 +1509,13 @@ export function startShipBuildQueue(
     fail("Your ship has changed since. Open it again");
 
   const plannedRev = nextRevision(instance, request);
-  const commands = readOrder(args.commandsJson, plannedRev);
-  const after = designAfter(berthed, commands);
-  assertShipSizeAllowed(ctx, actor.id, design.sizeClass, after.sizeClass);
-  assertTechnologyAllowed(ctx, actor.id, design, after);
-  berthFitAfter(db, shipId, after, catalog);
+  const { commands, after } = checkedRefitDesign(
+    ctx,
+    actor,
+    berthed,
+    args.commandsJson,
+    plannedRev,
+  );
   const order = shipOrder(design, after, catalog);
   if (changesNothing(order, design, after)) fail("Nothing would change");
   // Check storage compatibility up front before taking any materials.
