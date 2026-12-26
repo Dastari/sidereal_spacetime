@@ -1,6 +1,7 @@
 import type { StationFurnish } from "./station-furnish";
 import type { StationPeople } from "./station-posts";
 import type { Crane, Gantry } from "./gantry";
+import type { CameraLook } from "./camera-looks";
 import type { ScreenTheme } from "./world-screens";
 import keystone from "./station-keystone.v1.json";
 import { LANDING_PAD, landingPadSize } from "./landing-pads";
@@ -248,6 +249,8 @@ export interface StationPlan {
   name: string;
   /** The look of its screens and signs. A room or a device may differ. */
   screenTheme?: ScreenTheme;
+  /** The look of its camera pictures, when it is not the one of its faction. */
+  cameraLook?: CameraLook;
   status: string;
   districts: StationDistrict[];
   deckPitchM: number;

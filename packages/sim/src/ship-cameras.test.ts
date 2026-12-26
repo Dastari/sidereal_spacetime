@@ -22,6 +22,10 @@ test.each(
     name: "AIRLOCK",
     part: "outside",
   });
+  // The desk beside them is always in view: it begins with a room, not with black space.
+  const [watch] = screens.find(({ id }) => id.endsWith("/watch"))!.slots;
+  expect(watch!.main).toBe(true);
+  expect(cameras.find(({ id }) => id === watch!.camera)!.part).toBe("inside");
   expect(new Set(cameras.map(({ part }) => part))).toEqual(
     new Set(["inside", "outside", "gun"]),
   );
