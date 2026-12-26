@@ -157,7 +157,7 @@ function placeProblem(
   for (const ship of shipMotionsIn(db, host.systemId))
     if (Math.hypot(ship.x - at.x, ship.y - at.y) < HALF_M + PLACE_SHIP_CLEAR_M)
       return "A ship is in the way there now";
-  if (rockInCircle(db, host.systemId, at, HALF_M + 40, undefined, 12))
+  if (rockInCircle(db, host.systemId, at, HALF_M + 40))
     return "Rocks are in the way there";
   return undefined;
 }
