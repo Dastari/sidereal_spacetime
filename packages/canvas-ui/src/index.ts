@@ -990,7 +990,9 @@ export function createGameUI(
     !!atHelm() &&
     !!currentActions.target?.contacts &&
     state.status === "ready" &&
-    shipHudContext(state.interior, state.eva, !!state.shipHud) &&
+    // Also with the deck in view.
+    !state.eva &&
+    !!state.shipHud &&
     !menu &&
     !inventory?.isOpen();
   const hasShipSystems = () =>
@@ -1696,7 +1698,7 @@ export function createGameUI(
           missile?.ready,
           missile?.alone,
         ].join() +
-          [...instruments, ...(tipBox ? [tipBox] : [])].map((r) =>
+          [...instruments, ...ui.panels, ...(tipBox ? [tipBox] : [])].map((r) =>
             Object.values(r).map(Math.round),
           ),
     ].join(";");
@@ -1735,6 +1737,8 @@ export function createGameUI(
           framed.map((m) => reticleLayout(ui.width, ui.height, m.frame, 2).box),
           [
             ...instruments,
+            // Windows and notices.
+            ...ui.panels,
             ...(tipBox ? [tipBox] : []),
             ...edge.map(markerBounds),
           ],
