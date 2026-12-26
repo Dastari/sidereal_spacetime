@@ -1,7 +1,7 @@
 /**
  * The fog that moves with ships, missiles, blasts and lightning, as numbered pictures, fifteen a second.
  *   node scripts/prefab-render-harness/living-fog.mjs OUT_DIR [--motion full|low|off] [--port 5463]
- *     [--size 640x360] [--seconds 13] [--only 40,90,150] [--view flight|helm] [--quiet]
+ *     [--size 640x360] [--seconds 13] [--style smoke|streaks] [--only 40,90,150] [--view flight|helm] [--quiet]
  *     [--looks dark-field,plasma-storm] [--from 60]   one folder for each kind of field, from this picture on
  */
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -93,6 +93,8 @@ try {
     const folder = looks.length > 1 ? `${out}/${look}` : out;
     mkdirSync(folder, { recursive: true });
     await run(`(async () => { __areas.look = ${JSON.stringify(look)};
+    const style = ${JSON.stringify(option("style", ""))};
+    if(style)__areas.change={fog:{smoke:style==="smoke"?1:0}};
     if (!window.__next) {
       // One real draw per clock tick. Waiting for a compositor screenshot while
       // the game runs would render several extra frames at the same instant.

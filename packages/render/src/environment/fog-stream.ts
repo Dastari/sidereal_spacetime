@@ -55,6 +55,7 @@ uniform vec3 glow;
 uniform vec4 strike;   // place from the ship, how bright
 uniform vec3 strikeHue;
 uniform float lights;
+uniform float smoke;
 uniform vec4 lightAt[${FOG_LIGHTS}];
 uniform vec4 lightHue[${FOG_LIGHTS}];
 ${softCeiling(0.34, 1.9)}
@@ -73,11 +74,20 @@ void main(){
  float east=texture2DLodEXT(flowBody,uv+vec2(cell,0.),0.).z;
  float south=texture2DLodEXT(flowBody,uv+vec2(0.,cell),0.).z;
  vec2 rise=vec2(east,south)-body.z;
- vec2 q=place.xy+(at-body.xy)*how.x;
+ // Smoke folds over the lip of a hollow. Compress the longest displacements
+ // so that fast jets turn into broad curls instead of stretched ribbons.
+ vec2 shift=body.xy/(1.+smoke*.025*length(body.xy));
+ vec2 q=place.xy+(at-shift+smoke*rise*4.)*how.x;
  vec4 big=texture2DLodEXT(areaNoise,q+place.zw,0.);
  vec2 bend=(big.rg-.5)*.17;
  vec4 mid=texture2DLodEXT(areaNoise,q*4.+bend-place.zw*2.6,0.);
- vec4 fine=texture2DLodEXT(areaNoise,q*15.+(mid.rg-.5)*.62+place.zw*4.,0.);
+ // Each octave repeats after a whole turn, even as two area looks blend.
+ vec2 threads=q*15.+(mid.rg-.5)*.62+place.zw*4.;
+ vec2 puffs=q*7.+(mid.gr-.5)*.24+(big.rg-.5)*.20+place.wz*2.;
+ vec4 fine;
+ if(smoke<=.001)fine=texture2DLodEXT(areaNoise,threads,0.);
+ else if(smoke>=.999)fine=texture2DLodEXT(areaNoise,puffs,0.);
+ else fine=mix(texture2DLodEXT(areaNoise,threads,0.),texture2DLodEXT(areaNoise,puffs,0.),smoke);
  float cloud=big.r*.42+mid.g*.36+fine.g*.22;
  float lane=smoothstep(.36,.68,cloud);
  float thread=smoothstep(.45,.95,1.-abs(fine.r*2.-1.))*.6+fine.b*.4;
@@ -86,15 +96,21 @@ void main(){
  float stir=clamp(body.w,0.,1.);
  // The slope of a heap catches the light on one side: that is what makes it look round.
  float slope=clamp(.5+dot(rise,vec2(-.62,-.78))*1.6,0.,1.);
+ float puff=smoothstep(.22,.83,.20*big.g+.32*mid.r+.48*fine.g);
  float quiet=mix(1.,lane,how.z);
  float a=.20*quiet*(1.-.9*hole*hole);
  a+=heap*(.10+.42*thread*(.4+.6*lane));
  a+=stir*(.02+.45*thread*thread*(.35+.65*lane))*(1.-.45*hole);
+ float rolls=(.12+.26*puff)*quiet+.46*heap*(.4+.6*puff)+stir*(.12+.42*puff);
+ a=mix(a,rolls*(1.-.94*hole*hole),smoke);
  a=min(.62,a)*there;
  if(a<.003){gl_FragColor=vec4(0.);return;}
  vec3 c=color*(.5+1.2*cloud*cloud);
  c+=glow*(.10+.34*cloud*thread+heap*(.10+.55*slope*slope)*(.4+.8*thread)+stir*.30*thread);
  float billow=.05+1.5*cloud*cloud*(.4+thread)+heap*slope*.8;
+ vec3 soft=color*(.28+.94*puff)+glow*(.06+.24*cloud+.34*heap*slope+.24*stir*puff);
+ c=mix(c,soft,smoke);
+ billow=mix(billow,.08+.82*puff*puff+.62*heap*slope,smoke);
  c+=glow*speed.w*billow*1.1;
  c+=strikeHue*how.w*.10*billow;
  vec3 p=vec3(at.x,${HEIGHT_M.toFixed(1)},at.y);
@@ -164,6 +180,7 @@ export function createFogStream(
       "strike",
       "strikeHue",
       "lights",
+      "smoke",
       "lightAt",
       "lightHue",
     ],
@@ -214,6 +231,7 @@ export function createFogStream(
       at.splice(i * 4, 4, l.x, l.y, l.z, l.reach);
       hue.splice(i * 4, 4, ...l.color, 0);
     }
+    effect.setFloat("smoke", fog.smoke ?? 0);
     effect.setFloat("lights", n);
 
     effect.setArray4("lightAt", at);

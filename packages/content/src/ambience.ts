@@ -41,6 +41,8 @@ export interface AmbienceFog {
   readonly weight?: number;
   /** Seconds until a hole in it has closed. */
   readonly healS?: number;
+  /** Moving fog: 0 for streaks, 1 for smoke. Blend continuously at area edges. */
+  readonly smoke?: number;
 }
 export interface AmbienceLight {
   /** How much of the star's light arrives, 0 to 1. */
@@ -110,7 +112,7 @@ export const CLEAR_AMBIENCE = {
     ...{ density: 0, color: [0, 0, 0], glow: [0, 0, 0] },
     ...{ clearM: 40, reachM: 400, lanes: 0.6, scaleM: 180, driftMs: 2 },
     ...{ rocks: 0, threads: 0, threadColor: [1, 1, 1], fleck: [0, 0, 0] },
-    ...{ weight: 0.5, healS: 8, glitter: 0 },
+    ...{ weight: 0.5, healS: 8, glitter: 0, smoke: 0 },
   } as AmbienceFog,
   light: {
     ...{ key: 1, ambient: 1, ambientTint: [1, 1, 1] },
@@ -142,6 +144,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
     backgroundId: "green-storm",
     ambience: {
       fog: {
+        smoke: 0,
         ...{ density: 0.85, color: [0.006, 0.058, 0.048] },
         ...{ glow: [0.045, 0.4, 0.18], clearM: 38, reachM: 260 },
         ...{ lanes: 0.85, scaleM: 130, driftMs: 3.5, rocks: 0.6 },
@@ -168,6 +171,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
     backgroundId: "veil-expanse",
     ambience: {
       fog: {
+        smoke: 1,
         ...{ density: 0.45, color: [0.02, 0.06, 0.13] },
         ...{ glow: [0.08, 0.24, 0.42], clearM: 60, reachM: 520 },
         ...{ lanes: 0.9, scaleM: 260, driftMs: 2 },
@@ -184,6 +188,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
     backgroundId: "ash-belt",
     ambience: {
       fog: {
+        smoke: 1,
         ...{ density: 0.5, color: [0.09, 0.035, 0.015] },
         ...{ glow: [0.42, 0.17, 0.06], clearM: 50, reachM: 420 },
         ...{ lanes: 0.7, scaleM: 220, driftMs: 5 },
@@ -201,6 +206,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
     backgroundId: "plasma-storm",
     ambience: {
       fog: {
+        smoke: 0,
         ...{ density: 0.72, color: [0.055, 0.008, 0.08] },
         ...{ glow: [0.68, 0.1, 0.6], clearM: 42, reachM: 320 },
         ...{ lanes: 0.85, scaleM: 150, driftMs: 9, rocks: 0.3 },
@@ -227,6 +233,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
     backgroundId: "grey-fog",
     ambience: {
       fog: {
+        smoke: 1,
         ...{ density: 1, color: [0.4, 0.415, 0.435] },
         ...{ glow: [0.42, 0.436, 0.46], clearM: 16, reachM: 105 },
         ...{ lanes: 0.45, scaleM: 170, driftMs: 1.2, rocks: 0 },
@@ -250,6 +257,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
     backgroundId: "ice-haze",
     ambience: {
       fog: {
+        smoke: 1,
         ...{ density: 0.78, color: [0.15, 0.21, 0.28] },
         ...{ glow: [0.56, 0.74, 0.95], clearM: 40, reachM: 270 },
         ...{ lanes: 0.7, scaleM: 240, driftMs: 1.5, rocks: 0.2 },
@@ -273,6 +281,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
     backgroundId: "ember-dust",
     ambience: {
       fog: {
+        smoke: 1,
         ...{ density: 0.6, color: [0.085, 0.024, 0.006] },
         ...{ glow: [0.56, 0.18, 0.03], clearM: 48, reachM: 380 },
         ...{ lanes: 0.95, scaleM: 170, driftMs: 8, rocks: 0.3 },
@@ -297,6 +306,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
     backgroundId: "black-field",
     ambience: {
       fog: {
+        smoke: 1,
         ...{ density: 1, color: [0.002, 0.002, 0.003] },
         ...{ glow: [0.024, 0.024, 0.034], clearM: 36, reachM: 170 },
         ...{ lanes: 0.3, scaleM: 260, driftMs: 0.4, rocks: 0 },

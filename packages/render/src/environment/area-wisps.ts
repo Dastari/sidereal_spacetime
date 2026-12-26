@@ -38,6 +38,7 @@ uniform sampler2D fogBody; // how the fog was carried (fog-flow.ts)
 uniform vec4 fogFlow;  // where the ship is in it, metres across, how much of it counts
 uniform vec4 place;    // where the ship is in the banks, and how far they have drifted, in turns
 uniform vec4 how;      // turns a metre, how much is there, how far round the ship is clear, light of a strike
+uniform float smoke;
 uniform vec3 glow;
 uniform vec3 strike;
 uniform vec4 rocks[${ROCKS}];   // place from the ship with its share of strands between, radius
@@ -81,6 +82,7 @@ void main(){
  float two=texture2DLodEXT(areaNoise,vec2(p.x*2.4+p.y*1.7,p.y*7.2-p.x*5.4)-curl*1.4+vec2(place.z,-place.w)*2.9+.61,0.).b;
  one=1.-abs(one*2.-1.);two=1.-abs(two*2.-1.);
  float strand=smoothstep(.5,.98,one)*.62+smoothstep(.72,.98,two)*.48;
+ strand=mix(strand,smoothstep(.32,.79,big.g*.3+small.r*.7),smoke);
  float veil=smoothstep(.34,.66,small.b*.6+big.b*.4);
  float a=min(.55,1.5*strand*(.35+.65*veil)+veil*.10)*there*clamp(1.+stream.z,0.,1.6);
  if(a<.004&&dark<.004)discard;
@@ -132,7 +134,7 @@ export function createAreaWisps(
       attributes: ["position"],
       uniforms: [
         ...["worldViewProjection", "place", "how", "glow", "strike"],
-        ...["rocks", "ships", "shade", "fogFlow"],
+        ...["rocks", "ships", "shade", "fogFlow", "smoke"],
       ],
       samplers: ["areaNoise", "fogBody"],
       needAlphaBlending: true,
@@ -216,6 +218,7 @@ export function createAreaWisps(
       if (flow) flowAt.copyFrom(flow.place);
       flowAt.w = flow?.share ?? 0;
       material.setVector4("fogFlow", flowAt);
+      material.setFloat("smoke", fog.smoke ?? 0);
       material.setVector4(
         "how",
         how.set(1 / (fog.scaleM * 4), much, fog.clearM, now.light),
