@@ -112,7 +112,10 @@ function readItem(list: SystemList, v: unknown) {
   const item = pick(v, KEYS[list]) as Record<string, unknown>;
   readName(item.name);
   if (item.star !== undefined) {
-    const star = pick(item.star, ["temperatureK", "ageGyr", "colour"]);
+    const star = pick(item.star, [
+      ...["temperatureK", "ageGyr", "colour"],
+      ...["radiationM", "radiationPerS"],
+    ]);
     if (Object.keys(star).length) item.star = star;
     else delete item.star;
   }

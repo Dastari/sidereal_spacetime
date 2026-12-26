@@ -109,6 +109,8 @@ type Feedback = {
   work?: ReturnType<typeof workReadings>;
   station?: boolean;
   systemId?: string;
+  /** A star wears down the shields of the ship, or is about to. */
+  radiation?: import("./star-radiation").StarWarning;
   chargingDrive?: boolean;
   jumpDrive?: SoundState["jumpDrive"];
   field?: boolean;

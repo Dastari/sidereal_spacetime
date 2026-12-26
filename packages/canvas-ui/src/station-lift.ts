@@ -179,6 +179,16 @@ export type StationWayNotice =
        * when the station lets the matter rest. */
       hostileAtMs: number;
       untilMs: number;
+    }
+  | {
+      /** To the pilot of a ship near a star. */
+      kind: "radiation";
+      star: string;
+      /** ahead: it is still outside. Inside, what wears: the shields; nothing yet, though they are
+       * gone; the outside parts. */
+      stage: "ahead" | "shields" | "bare" | "parts";
+      /** On the clock of `performance.now()`: nothing wears before. */
+      startsAtMs: number;
     };
 const REASONS: Record<string, string> = {
   "weapon-drawn": "Put your weapon away",
@@ -237,6 +247,25 @@ export function stationWayNotice(
         text: `${notice.armed ? "Its guns may shoot ·" : "The mark ends in"} ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`,
       };
     }
+    case "radiation": {
+      const wait = Math.ceil((notice.startsAtMs - nowMs) / 1000);
+      if (notice.stage === "ahead")
+        return {
+          title: `Radiation of ${notice.star} ahead`,
+          text: "It wears your shields down. Turn away",
+        };
+      return {
+        title: `Radiation of ${notice.star}`,
+        text:
+          wait > 0
+            ? `Fly away from it · Your ship wears in ${wait} s`
+            : notice.stage === "shields"
+              ? "Your shields wear down. Fly away from it"
+              : notice.stage === "bare"
+                ? "You have no shields. Fly away from it"
+                : "No shields left, outside parts wear. Fly away from it",
+      };
+    }
     case "gate-closed":
       return { title: "Gate closed", text: "Use a gate with a green arrow" };
     case "case":
@@ -279,6 +308,8 @@ export function drawStationWayNotice(
     notice.kind === "no-power" ||
     (notice.kind === "struck" && notice.step < 3) ||
     (notice.kind === "watch" && notice.stage === "wary") ||
+    (notice.kind === "radiation" &&
+      (notice.stage === "ahead" || notice.startsAtMs > performance.now())) ||
     (notice.kind === "attacker" &&
       (!notice.armed || notice.hostileAtMs > performance.now()))
       ? palette.gold

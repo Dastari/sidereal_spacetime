@@ -180,6 +180,25 @@ export function tickShipShields(
   return steady;
 }
 
+/** Takes this much from the whole field, the same on every side, and says how much is left. While it
+ * goes on, nothing recharges. */
+export function drainShipShields(ctx: Context, shipId: string, hp: number) {
+  const now = ctx.timestamp.microsSinceUnixEpoch;
+  let left = 0;
+  for (const bank of shieldSectorsOf(ctx, shipId)) {
+    if (!bank.powered) continue;
+    const chargeHp = Math.max(0, bank.chargeHp - hp / SHIELD_SECTORS);
+    left += chargeHp;
+    ctx.db.shieldSector.key.update({
+      ...bank,
+      ...{ chargeHp, rechargePerS: 0, updatedMicros: now },
+      rechargeAtMicros: now + bank.delayMicros,
+    });
+  }
+  if (left > 0) wakeShipPower(ctx.db, shipId);
+  return left;
+}
+
 /** Called only after the server has admitted a hit. The contact is anchored
  * to the actual hull ray intersection, never a bounding sphere. */
 export function resolveShipStrike(

@@ -538,6 +538,8 @@ export type GameUIState = {
     kind: string;
     x: number;
     y: number;
+    /** So far reaches the radiation of a star. */
+    radiationM?: number;
   }[];
 };
 /** What a pilot can choose as a destination: first the stations and jump gates, then the bodies. */
@@ -1717,8 +1719,9 @@ export function createGameUI(
             currentActions.questNotice?.(),
           )
         : "") +
-      // The seconds of a station's warning.
-      (state.stationNotice?.kind === "attacker"
+      // The seconds of a station's warning, and before radiation wears the ship.
+      (state.stationNotice?.kind === "attacker" ||
+      state.stationNotice?.kind === "radiation"
         ? stationWayNotice(state.stationNotice).text
         : state.stationNotice?.kind === "struck"
           ? `${state.stationNotice.step}${performance.now() < state.stationNotice.untilMs}`
