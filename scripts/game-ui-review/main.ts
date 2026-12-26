@@ -83,6 +83,46 @@ const review = {
     service = talks.log(() => (service = undefined), tab);
     ui.invalidate();
   },
+  /** The chart with a lead: wide while little is known, smaller with more facts. */
+  chart(stage: 1 | 2 | 3 = 2) {
+    const [radiusM, x, y, note] = (
+      {
+        1: [6000, -1900, 3500, "1 fact · Rumour · 2 h ago"],
+        2: [2600, -3500, 2300, "3 facts · Likely · 20 min ago"],
+        3: [900, -4100, 1500, "4 facts · Certain · now"],
+      } as const
+    )[stage];
+    apply({
+      ...{ x: 700, y: -500 },
+      objective: { x: 6400, y: -2100, lines: ["Hand over the parcel"] },
+      tactical: {
+        ...state.tactical!,
+        waypoint: undefined,
+        stations: [
+          { id: "k", name: "Keystone", kind: "station", x: 0, y: 0 },
+        ] as never,
+        fields: [
+          {
+            ...{ id: "ice", name: "Near ice", at: [-4300, 1500] },
+            loops: [
+              [
+                ...[...Array(24).keys()].map((i) => {
+                  const a = (i / 24) * Math.PI * 2,
+                    r = 2300 + 400 * Math.sin(a * 3);
+                  return [
+                    -4300 + Math.cos(a) * r,
+                    1500 + Math.sin(a) * r * 0.7,
+                  ] as [number, number];
+                }),
+              ],
+            ],
+          },
+        ],
+        leads: [{ id: "ice", name: "Pirates in the ice", radiusM, x, y, note }],
+      },
+    });
+    game.showOnChart({ x: -2000, y: 1500, across: 13000 });
+  },
   shop(id: string) {
     service = talks.shop(id, () => (service = undefined));
     ui.invalidate();

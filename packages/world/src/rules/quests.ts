@@ -991,8 +991,9 @@ export function ownQuestPast(ctx: ReadContext) {
             state: !lost ? "done" : row.givenUp ? "given-up" : "failed",
             endedMicros: micros(lost ? row.lostMs : row.finishedMs),
             times: row.finished,
+            // One that begins by itself is not on offer anywhere.
             againMicros: !row.finished
-              ? 1n
+              ? BigInt(quest.begins !== "new-character")
               : quest.repeatMinutes
                 ? micros(row.finishedMs + quest.repeatMinutes * 60_000)
                 : 0n,

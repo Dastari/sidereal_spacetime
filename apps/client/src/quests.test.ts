@@ -443,3 +443,46 @@ it("points off the screen towards what lies behind the camera", () => {
   expect(behind.x).toBeLessThan(0);
   expect(behind.y).toBeGreaterThan(600);
 });
+
+it("keeps what is followed for each character, and leads to the chosen quest", () => {
+  rows = [
+    row("a"),
+    row("b", { leadsTo: "station:keystone", startedMicros: 5n }),
+  ];
+  let who = "one";
+  const quests = createQuests({ ...host, who: () => who }),
+    leading = () => quests.followed().find((q) => q.leads)?.id;
+  quests.read();
+  expect(leading()).toBe("b");
+  quests.tracker.choose("a");
+  expect(leading()).toBe("a");
+  // No longer followed: the marker goes on to the next one.
+  quests.tracker.follow("a");
+  expect(leading()).toBe("b");
+  expect(quests.read().find((q) => q.id === "a")!.tracked).toBe(false);
+  who = "two";
+  const other = createQuests({ ...host, who: () => who });
+  expect(other.read().every((q) => q.tracked)).toBe(true);
+  who = "one";
+  const again = createQuests({ ...host, who: () => who });
+  again.read();
+  expect(again.read().map((q) => q.tracked)).toEqual([false, true]);
+});
+it("shows a place in space on the chart, and the helm nowhere", () => {
+  rows = [
+    row("far", { leadsTo: "station:elsewhere" }),
+    row("ship", { leadsTo: "helm" }),
+    row("near"),
+  ];
+  const chart = vi.fn(() => true),
+    quests = createQuests({ ...host, chart });
+  expect(quests.read().map((q) => [q.id, q.map, q.way])).toEqual([
+    ["far", true, true],
+    ["ship", false, false],
+    ["near", false, true],
+  ]);
+  quests.open(() => {});
+  log.show("far");
+  expect(chart).toHaveBeenCalledWith({ kind: "station", planId: "elsewhere" });
+  expect(host.guide).not.toHaveBeenCalled();
+});

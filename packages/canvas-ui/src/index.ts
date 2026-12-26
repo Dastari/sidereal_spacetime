@@ -651,6 +651,8 @@ export type GameUIActions = FireActions &
     questNotice?: () => QuestNoticeView | undefined;
     /** Follow or stop following one, and let the marker lead to one, at the edge of the screen. */
     questTracker?: { follow(id: string): void; choose(id: string): void };
+    /** The quest window at one lead. */
+    openLead?: (id: string) => void;
     /** What the followed quest points at on the deck, in CSS pixels of the canvas. */
     questGuide?: () => QuestGuide | undefined;
     audio?: (patch: Partial<AudioMix>) => void;

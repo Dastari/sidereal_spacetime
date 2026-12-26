@@ -811,18 +811,27 @@ export function createQuestLog(
         },
         items: [
           { id: "open", label: "Open", count: quests.length || undefined },
-          {
-            id: "leads",
-            label: "Leads",
-            count: leads.filter((l) => l.state === "open").length || undefined,
-          },
-          {
-            id: "knowledge",
-            label: "Knowledge",
-            count:
-              topics.filter((t) => t.facts.some((f) => f.fresh)).length ||
-              undefined,
-          },
+          ...(view.leads
+            ? [
+                {
+                  id: "leads",
+                  label: "Leads",
+                  count:
+                    leads.filter((l) => l.state === "open").length || undefined,
+                },
+              ]
+            : []),
+          ...(view.topics
+            ? [
+                {
+                  id: "knowledge",
+                  label: "Knowledge",
+                  count:
+                    topics.filter((t) => t.facts.some((f) => f.fresh)).length ||
+                    undefined,
+                },
+              ]
+            : []),
           {
             id: "finished",
             label: "Finished",
