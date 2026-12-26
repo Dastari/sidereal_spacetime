@@ -50,16 +50,40 @@ export function layout(
   ui: CanvasUI,
   controls: PlayerControls,
   armed: boolean,
+  state: GameUIState,
+  docked: boolean,
 ): TouchLayout {
   const { leftHanded, touchSize } = controls.bindings.settings;
-  const { stick, stickZone, fire } = pads(room(ui), leftHanded, touchSize);
-  return {
-    stick,
-    stickZone,
-    buttons: armed
-      ? [{ id: "fire", x: fire.x + 41, y: fire.y + 41, r: 41, rect: fire }]
-      : [],
-  };
+  const { stick, stickZone, fire, corner } = pads(
+    room(ui),
+    leftHanded,
+    touchSize,
+  );
+  const buttons: TouchLayout["buttons"][number][] = [];
+  if (armed && !docked)
+    buttons.push({
+      id: "fire",
+      x: fire.x + 41,
+      y: fire.y + 41,
+      r: 41,
+      rect: fire,
+    });
+  if (
+    !docked &&
+    state.seated &&
+    !state.interior &&
+    state.shipHud?.afterburner
+  ) {
+    const boost = corner(150, 70, 60, 56);
+    buttons.push({
+      id: "afterburner",
+      x: boost.x + 30,
+      y: boost.y + 28,
+      r: 28,
+      rect: boost,
+    });
+  }
+  return { stick, stickZone, buttons };
 }
 export type Reading = [KitIcon, string, number, string];
 export function instruments(p: Play, readings: Reading[]) {
