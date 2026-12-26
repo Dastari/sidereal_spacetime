@@ -7,6 +7,7 @@ import {
   prefersReducedMotion,
   targetSize,
 } from "./interaction";
+import { clampLines } from "../display/text";
 import {
   boxText,
   colors,
@@ -463,19 +464,20 @@ export function createPropertyGrid(
           "warning",
           colors.danger,
         );
-      boxText(
-        ui,
-        note,
-        {
-          x: vx + (error ? 17 : 0),
-          y: y + used,
-          w: r.x + r.w - vx - (error ? 17 : 0) - 4,
-          h: 15,
-        },
-        12,
-        error ? colors.danger : colors.textMuted,
+      // Cut off, a help line helps nobody. Two lines do for most, few need three.
+      const left = vx + (error ? 17 : 0),
+        w = r.x + r.w - left - 4,
+        { lines } = clampLines(ui, note, w, 3, 12);
+      lines.forEach((line, n) =>
+        boxText(
+          ui,
+          line,
+          { x: left, y: y + used + n * 15, w, h: 15 },
+          12,
+          error ? colors.danger : colors.textMuted,
+        ),
       );
-      used += 19;
+      used += 4 + lines.length * 15;
     }
     return used + 4;
   };

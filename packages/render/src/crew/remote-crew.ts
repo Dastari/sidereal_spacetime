@@ -13,6 +13,7 @@ import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTextur
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { castCharacterBeam } from "@sidereal/sim/combat-damage";
+import { appearFades, canAppear } from "../appear-fade";
 import { setMeshRole } from "../mesh-roles";
 import { evaTetherMount } from "../eva/eva-tethers";
 import type { CrewAppearance } from "./appearance";
@@ -95,6 +96,8 @@ export const REMOTE_CREW_FULL_BODIES = CREW_LOD.fullBodyBudget;
 /** Beam height used by the authoritative shot (see the server beam and the local impact flash). */
 const BEAM_HEIGHT_M = 1.3;
 const TRACER_MS = 110;
+/** After this long a body comes in without the clothes and hair that still load. */
+const DRESS_MS = 3000;
 
 type VoxelCrew = Awaited<ReturnType<typeof createVoxelCrewVisual>>;
 
@@ -119,8 +122,41 @@ interface Entry {
   labelKey: string;
   lastShot?: bigint;
   evaBody?: ReturnType<typeof createEvaBodyPresentation>;
+  /** Not in the picture yet: it fades in with the first model that can be drawn. */
+  fresh?: boolean;
+  /** Its body has no clothes and hair yet. It is not drawn before it has, or before this time. */
+  dressBy?: number;
+  /** Out of sight: drawn until it has faded, and nobody can find it any more. */
+  leaving?: boolean;
+  /** In space: where it was in the frame of the ship, and how fast it went there (m/s). */
+  way?: { x: number; y: number; vx: number; vy: number };
   disposed: boolean;
 }
+
+function passed(
+  last: Entry["way"],
+  { x, y }: { x: number; y: number },
+  dt: number,
+): NonNullable<Entry["way"]> {
+  if (!last || !dt) return { x, y, vx: last?.vx ?? 0, vy: last?.vy ?? 0 };
+  return {
+    ...{ x, y },
+    vx: last.vx + ((x - last.x) / dt - last.vx) * 0.3,
+    vy: last.vy + ((y - last.y) / dt - last.vy) * 0.3,
+  };
+}
+
+interface Crew {
+  entries: ReadonlyMap<string, Entry>;
+  /** Fades somebody out who left, or lets the body of another crew take their place. */
+  go(entry: Entry, to?: TransformNode): void;
+}
+/**
+ * All crews of a scene: aboard, in space, behind the glass of a station. Who goes through a lock
+ * leaves one and joins another, and has to stay one person for the eye.
+ */
+const crews = new WeakMap<Scene, Set<Crew>>();
+const nodeOf = (entry: Entry) => entry.crew?.root ?? entry.marker;
 
 /**
  * Other characters on the viewer's deck, drawn with the same voxel crew runtime as the local
@@ -150,9 +186,31 @@ export function createRemoteCrew(
 ) {
   const now = options.now ?? (() => performance.now());
   const fullBodies = options.fullBodies ?? REMOTE_CREW_FULL_BODIES;
-  const group = new TransformNode("remote-crew", scene);
+  const fades = appearFades(scene);
+  const group = canAppear(new TransformNode("remote-crew", scene));
   group.parent = shipRoot;
   const entries = new Map<string, Entry>();
+  const all = crews.get(scene) ?? new Set();
+  crews.set(scene, all);
+  /** The same person in another crew. */
+  const elsewhere = ({ state }: Entry) => {
+    for (const crew of all) {
+      const entry = crew !== self && crew.entries.get(state.id);
+      if (entry) return { entry, go: crew.go };
+    }
+  };
+  /** One that has not begun to fade is all there. */
+  const comeBack = (node: TransformNode) => {
+    if (fades?.fades(node)) fades.arrive(node);
+  };
+  /** It has its body, or will never have one: nobody waits for it any more. */
+  const arrive = (entry: Entry, node?: TransformNode) => {
+    if (!entry.fresh) return;
+    entry.fresh = false;
+    const old = elsewhere(entry);
+    if (old?.entry.leaving) old.go(old.entry, node);
+    else if (node) fades?.arrive(node);
+  };
   let disposed = false;
   let visible = true;
   let reducedMotion = false;
@@ -303,6 +361,7 @@ export function createRemoteCrew(
         crew.root.name = "remote-crew-" + entry.state.id;
         crew.root.setEnabled(false);
         entry.crew = crew;
+        entry.dressBy = now() + DRESS_MS;
         entry.outfit = createVoxelCrewOutfit(scene, crew, {
           onChange: changed,
           onVisor: (event) => options.onVisor?.(entry.state.id, event),
@@ -316,6 +375,7 @@ export function createRemoteCrew(
       })
       .catch((error) => {
         console.warn("remote crew body unavailable", error);
+        arrive(entry);
       });
   };
 
@@ -335,6 +395,7 @@ export function createRemoteCrew(
     const hadBody = !!entry.crew;
     entry.crew?.dispose();
     entry.crew = undefined;
+    entry.dressBy = undefined;
     entry.appearanceKey = "";
     if (hadBody) changed();
   };
@@ -344,6 +405,7 @@ export function createRemoteCrew(
     entry.tier = "marker";
     releaseFull(entry);
     entry.marker ??= markerOf(entry.state.id);
+    arrive(entry, entry.marker);
   };
 
   const create = (state: RemoteCrewState, tier: CrewLodTier) => {
@@ -356,9 +418,14 @@ export function createRemoteCrew(
       generation: 0,
       appearanceKey: "",
       labelKey: "",
+      fresh: true,
       disposed: false,
     };
     entries.set(state.id, entry);
+    // The body that leaves elsewhere stays until this one can be drawn.
+    const old = elsewhere(entry)?.entry,
+      node = old?.leaving && nodeOf(old);
+    if (node) comeBack(node);
     if (tier === "full") promote(entry);
     else demote(entry);
     return entry;
@@ -369,12 +436,38 @@ export function createRemoteCrew(
     if (!entry) return;
     entry.disposed = true;
     entries.delete(id);
+    arrive(entry);
     releaseFull(entry);
     entry.marker?.dispose();
     entry.marker = undefined;
     changed();
   };
 
+  const leave = (id: string) => {
+    const entry = entries.get(id)!;
+    if (entry.leaving) return;
+    entry.leaving = true;
+    const next = elsewhere(entry)?.entry;
+    if (!next || next.leaving) return self.go(entry);
+    if (next.fresh) return;
+    const node = nodeOf(next);
+    self.go(entry, node && fades?.fades(node) ? node : undefined);
+  };
+  const self: Crew = {
+    entries,
+    go(entry, to) {
+      const { id } = entry.state,
+        node = nodeOf(entry);
+      if (!fades || fades.still || !node?.isEnabled()) {
+        if (to) fades?.arrive(to);
+        destroy(id);
+      } else if (to) {
+        fades.drop(to);
+        fades.swap(node, to, () => destroy(id));
+      } else fades.leave(node, () => destroy(id));
+    },
+  };
+  all.add(self);
   const fireTracer = (entry: Entry) => {
     const shot = entry.state.shot;
     const crew = entry.crew;
@@ -422,10 +515,15 @@ export function createRemoteCrew(
         })),
         fullBodies,
       );
-      for (const id of [...entries.keys()]) if (!tiers.has(id)) destroy(id);
+      for (const id of [...entries.keys()]) if (!tiers.has(id)) leave(id);
       for (const state of states) {
         const tier = tiers.get(state.id)!;
         let entry = entries.get(state.id);
+        if (entry?.leaving) {
+          entry.leaving = false;
+          const node = nodeOf(entry);
+          if (node) comeBack(node);
+        }
         if (!entry) entry = create(state, tier);
         else if (entry.tier !== tier) {
           if (tier === "full") promote(entry);
@@ -442,6 +540,8 @@ export function createRemoteCrew(
       show: boolean,
       options: {
         reducedMotion?: boolean;
+        /** Called only when they are drawn, a few times a second. */
+        aside?: boolean;
         /** The floor under a walker where it is drawn: stairs and lift cabins.
          * Undefined while that floor itself is not drawn. */
         heightOf?: (x: number, y: number, z: number) => number | undefined;
@@ -451,25 +551,48 @@ export function createRemoteCrew(
           y: number,
           z: number,
         ) => VoxelCrewMotion["ground"];
+        /** Is this place drawn? The server sends people a little before their room comes into
+         * view, and whoever left goes with their room, however much of them has faded. */
+        shows?: (x: number, y: number, z: number) => boolean;
       } = {},
     ) {
       if (disposed) return;
       visible = show;
       reducedMotion = !!options.reducedMotion;
       const t = now();
-      const dt = Math.min(0.1, Math.max(0, (t - (lastFrameAt ?? t)) / 1000));
+      const dt = Math.min(
+        options.aside ? 1 : 0.1,
+        Math.max(0, (t - (lastFrameAt ?? t)) / 1000),
+      );
       lastFrameAt = t;
       const { heightOf } = options;
       const grounded = <T extends { x: number; y: number; z: number }>(
         at: T,
       ): T | undefined => {
-        if (!heightOf) return at;
-        const z = heightOf(at.x, at.y, at.z);
-        return z === undefined ? undefined : { ...at, z };
+        const z = heightOf ? heightOf(at.x, at.y, at.z) : at.z;
+        return z === undefined || options.shows?.(at.x, at.y, z) === false
+          ? undefined
+          : { ...at, z };
       };
       for (const entry of entries.values()) {
         const { crew, state } = entry;
         const from = entry.motion.last;
+        if (crew && entry.dressBy !== undefined) {
+          if (entry.outfit?.pending && t < entry.dressBy) continue;
+          entry.dressBy = undefined;
+          arrive(entry, crew.root);
+        }
+        if (entry.leaving && state.eva) {
+          // The frame of the ship moves on; without rows the body would go with it.
+          const node = nodeOf(entry);
+          if (node && entry.way) {
+            node.position.x += entry.way.vx * dt;
+            node.position.z -= entry.way.vy * dt;
+          }
+          entry.label?.setEnabled(false);
+          continue;
+        }
+        if (fades && from && state.eva) entry.way = passed(entry.way, from, dt);
         entry.vault.accept(state.vault, from ?? { x: NaN, y: NaN });
         const over =
           state.seated || state.dead ? undefined : entry.vault.frame(dt);
@@ -490,7 +613,8 @@ export function createRemoteCrew(
           if (!visible || !entry.motion.ready) continue;
           const d = grounded(across(entry.motion.sample(t, pose), over));
           if (!d) {
-            marker.setEnabled(false);
+            if (entry.leaving) destroy(state.id);
+            else marker.setEnabled(false);
             continue;
           }
           marker.position.set(
@@ -508,9 +632,16 @@ export function createRemoteCrew(
         }
         if (!crew || !entry.motion.ready) continue;
         crew.root.setEnabled(visible);
-        entry.label?.setEnabled(visible);
+        // A name does not fade: it is there when all of the body is.
+        entry.label?.setEnabled(
+          visible && !entry.leaving && !fades?.fades(crew.root),
+        );
         if (!visible) continue;
         const d = grounded(across(entry.motion.sample(t, pose), over));
+        if (!d && entry.leaving) {
+          destroy(state.id);
+          continue;
+        }
         if (!d) {
           crew.root.setEnabled(false);
           entry.label?.setEnabled(false);
@@ -563,6 +694,7 @@ export function createRemoteCrew(
           secondaryHandOccupied: state.secondaryHandOccupied,
           dead: state.dead,
           reducedMotion,
+          asideS: options.aside ? dt : undefined,
           shotSequence: state.shotSequence,
           ground:
             state.eva || state.seated
@@ -596,19 +728,19 @@ export function createRemoteCrew(
     /** A loaded body on this deck: its crew visual, held item and ship-frame position. */
     body(id: string) {
       const e = entries.get(id);
-      return e?.crew ? { crew: e.crew, held: e.held } : undefined;
+      return e?.crew && !e.leaving ? { crew: e.crew, held: e.held } : undefined;
     },
     /** Where everybody is drawn, in the frame of the ship or station. */
     standing(): { id: string; x: number; y: number; z: number }[] {
-      return [...entries].flatMap(([id, { state, motion }]) =>
-        motion.last && !state.eva
+      return [...entries].flatMap(([id, { state, motion, leaving }]) =>
+        motion.last && !state.eva && !leaving
           ? [{ id, x: motion.last.x, y: motion.last.y, z: motion.last.z }]
           : [],
       );
     },
     tetherMount(id: string, out: Vector3) {
       const entry = entries.get(id);
-      if (!entry?.state.eva) return false;
+      if (!entry?.state.eva || entry.leaving) return false;
       return entry.marker
         ? evaTetherMount(entry.marker, out, 0.8)
         : evaTetherMount(entry.crew?.socketNodes["socket.belt"], out);
@@ -628,7 +760,10 @@ export function createRemoteCrew(
       const horizontal = Math.hypot(d.x, d.z);
       if (horizontal < 1e-6) return undefined;
       const targets = [...entries.entries()]
-        .filter(([, e]) => e.state.connected && !e.state.dead && e.motion.last)
+        .filter(
+          ([, e]) =>
+            e.state.connected && !e.state.dead && !e.leaving && e.motion.last,
+        )
         .map(([id, e]) => ({
           id,
           x: e.motion.last!.x,
@@ -697,6 +832,7 @@ export function createRemoteCrew(
     },
     dispose() {
       if (disposed) return;
+      all.delete(self);
       for (const id of [...entries.keys()]) destroy(id);
       disposed = true;
       for (const t of tracers) t.mesh.dispose();

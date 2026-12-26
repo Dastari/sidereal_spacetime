@@ -197,6 +197,7 @@ function bench({ may = true } = {}) {
         {
           ...{ id: "station-1", name: "Test post", planId: "keystone" },
           planRevision: 1,
+          patrol: { on: false, ships: 2, most: 2, flying: [] },
           shops: [
             {
               ...{ id: "general", open: true },
@@ -262,6 +263,7 @@ it("opens live Keystone posts, makes a draft, edits a post, places a new one, an
   expect(view.outliner.nodes.map((n) => n.id)).toEqual([
     "shops",
     "guards",
+    "drones",
     "visitors",
   ]);
   expect(view.floor!.rooms.length).toBeGreaterThan(5);
@@ -399,6 +401,62 @@ it("names a shopkeeper from the lists and publishes; stock and the station chang
       design: "keystone@1000001",
     })),
   );
+});
+
+it("changes the patrols of drones, and asks the world about patrol ships", async () => {
+  const b = bench();
+  b.room.open();
+  await b.settle();
+  const field = (id: string) =>
+    b.ui.view.form!.groups.flatMap((g) => g.fields).find((f) => f.id === id)!;
+  const set = (id: string, value: unknown) =>
+    (field(id) as { onChange: (v: unknown) => void }).onChange(value);
+  const tool = (id: string) =>
+    [...b.ui.view.form!.tools, ...b.ui.view.tools].find(
+      (t) => "id" in t && t.id === id,
+    ) as unknown as { action: () => void; change: () => void };
+  let view = await b.press("draft");
+  view.select("beat:arrivals");
+  view = await b.settle();
+  const beats = () => [...b.drafts.values()][0]!.document.beats;
+  set("count", 3);
+  await b.settle();
+  set("type-2", "scout");
+  await b.settle();
+  expect(beats()[0]!.drones).toEqual(["trooper", "trooper", "scout"]);
+  // A corner on the way to the second one keeps the round free.
+  tool("corner-stop").change();
+  view = await b.settle();
+  view.placing!.put({ x: 125, y: 108.8 });
+  view = await b.settle();
+  expect(beats()[0]!.round[1]).toEqual([125, 108.8]);
+  expect(field("way")).toMatchObject({ value: "Free" });
+  expect(view.floor!.round!.stops).toHaveLength(7);
+  b.room.stop();
+
+  // One more, by a click on the floor of its room.
+  await b.settle();
+  tool("new-patrol").change();
+  view = await b.settle();
+  view.placing!.put({ x: 9999, y: 9999 });
+  await b.settle();
+  expect(b.ui.said!.at(-1)!.detail).toMatch("no room to fly");
+  view.placing!.put({ x: 117, y: 117.2 });
+  await b.settle();
+  expect(beats()).toHaveLength(2);
+  expect(b.ui.review.plan!.blocked).toBeUndefined();
+  tool("remove").action();
+  view = await b.settle();
+  expect(beats()).toHaveLength(1);
+
+  view.select("patrol-ships");
+  await b.settle();
+  set("patrol", true);
+  set("ready", 1);
+  expect(b.live.mock.calls.map(([change]) => change)).toEqual([
+    { do: "patrol", id: "station-1", on: true, ships: 2 },
+    { do: "patrol", id: "station-1", on: false, ships: 1 },
+  ]);
 });
 
 it("opens on one person, or ready to put one more into a room", async () => {

@@ -18,14 +18,12 @@ export const FACILITIES = {
   recycler: [30, 10],
 } as const;
 export type Facility = keyof typeof FACILITIES;
-/** Where one thing becomes another: in a machine, or aboard a ship in the heart of a plasma storm, where
- * cut crystals take up a charge (`world/crystal-charging`). No machine can be told to do that. */
-export type Works = Facility | typeof PLASMA_STORM;
-export const PLASMA_STORM = "plasma_storm";
+/** Where cut crystals take up a charge, aboard a ship (`world/crystal-charging`). */
+export const PLASMA_STORM = "plasma storm";
 export type Bill = Record<string, number>;
 export type Recipe = {
   id: string;
-  facility: Works;
+  facility: Facility;
   seconds: number;
   energyKj: number;
   output: number;
@@ -37,7 +35,7 @@ export type Recipe = {
 const THROWN_AWAY = "slag";
 /** What a machine gives beside its product: only from the medium size up is there a second outlet. */
 export const besideProduct = (
-  recipe: Recipe | undefined,
+  recipe: Pick<Recipe, "waste"> | undefined,
   size: string,
 ): (readonly [id: string, units: number])[] =>
   size === "sm"
@@ -56,6 +54,8 @@ export type Product = {
   recipe?: Recipe;
   /** The other way to it: out of scrap, in a recycler (#1045). */
   recycled?: Recipe;
+  /** Made aboard a ship in the heart of a plasma storm. No machine can be told to do that. */
+  charged?: Omit<Recipe, "facility">;
 };
 const again = new WeakMap<Product, Product>();
 /** A product as this kind of machine makes it: the recycler works by recipes of its own. */

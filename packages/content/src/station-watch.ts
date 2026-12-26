@@ -1,8 +1,9 @@
 /**
- * Where the Common Watch keeps a patrol on a station that ships with the game.
+ * Where the Common Watch keeps a patrol on a station that ships with the game. A plan that was
+ * published in the game has its own (`StationPeople.beats`).
  * Metres on the wing's own grid, like the plan. The plan itself does not change.
  */
-import type { StationPoint } from "./station-plan";
+import type { StationPlan, StationPoint } from "./station-plan";
 
 export interface WatchBeat {
   id: string;
@@ -44,3 +45,9 @@ export const WATCH_BEATS: Readonly<Record<string, readonly WatchBeat[]>> = {
     },
   ],
 };
+/** The patrols of drones on a station with this plan. */
+export const stationBeats = ({
+  id,
+  people,
+}: Pick<StationPlan, "id" | "people">): readonly WatchBeat[] =>
+  people?.beats ?? (Object.hasOwn(WATCH_BEATS, id) ? WATCH_BEATS[id]! : []);

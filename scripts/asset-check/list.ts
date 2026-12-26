@@ -9,7 +9,7 @@
  *             shop, in a bag or on somebody
  *   ready     the released code can draw it (another plan, a ship from the
  *             shipyard), but nothing released shows it today
- *   old       kept for ships and saves of an earlier revision
+ *   old       kept for ships, plans and saves of an earlier revision
  *   none      published or kept, but nothing in the released game asks for it
  */
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -20,7 +20,9 @@ import {
   PREFAB_SHIPS,
   WATCH_SHIPS,
   FED_SENTINEL,
+  SHIP_PLANS,
 } from "@sidereal/content/prefabs";
+import { shipWearsStructure } from "@sidereal/content/ship-structure-paint";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { deckObjectVisualUrl } from "@sidereal/content/ship-furniture";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
@@ -44,6 +46,7 @@ import {
 import { familyOf } from "./families";
 import { CODE_MADE } from "./code-made";
 import { MACHINE, stationFolders } from "./folders";
+import { replacedByStructure } from "../../packages/render/src/structure/switch";
 import { CABIN_FURNITURE } from "../../packages/content/src/cabin-furniture";
 import { fleetId, fleetPins } from "./fleet";
 import { finishOutside, kitTriangles, stationUsage } from "./station-usage";
@@ -191,7 +194,9 @@ for (const [folder, part, kit, kind, first] of [
 
 // -------------------------------------------------------------------- ships
 const catalog = defaultPrefabComponentCatalog();
-const released = [...PREFAB_SHIPS, ...WATCH_SHIPS, FED_SENTINEL];
+const ships = [...PREFAB_SHIPS, ...SHIP_PLANS, ...WATCH_SHIPS, FED_SENTINEL];
+/** What only the plans of earlier ships show: nothing makes or sells one any more. */
+const EARLIER = "ships of an earlier plan";
 const uses = {
   kit: new Map<string, Set<string>>(),
   template: new Map<string, Set<string>>(),
@@ -201,6 +206,11 @@ const uses = {
 };
 const inShips = new Map<string, number>();
 const note = (map: Map<string, Set<string>>, id: string, ship: string) => {
+  if (ship === EARLIER) {
+    if (!map.has(id)) map.set(id, new Set([EARLIER]));
+    return;
+  }
+  map.get(id)?.delete(EARLIER);
   (map.get(id) ?? map.set(id, new Set()).get(id)!).add(ship);
   inShips.set(id, (inShips.get(id) ?? 0) + 1);
 };
@@ -219,8 +229,11 @@ const anyPiece = new Map(
   ]),
 ) as never;
 const wayfarers: string[] = [];
-for (const doc of released) {
-  const ship = doc.name ?? doc.id;
+for (const doc of ships) {
+  // Every ship of today is built from layers (issue #509): of the kit it keeps
+  // the feet of its guns, as `ship-view.ts` and `authored-template-view.ts` draw it.
+  const layered = shipWearsStructure(doc.id),
+    ship = layered ? (doc.name ?? doc.id) : EARLIER;
   if (doc.authoredGameplay) {
     wayfarers.push(ship);
     continue;
@@ -232,13 +245,16 @@ for (const doc of released) {
       catalog,
       nativeAccess: true,
     });
-    for (const { piece } of plan.instances) note(uses.template, piece, ship);
+    for (const row of plan.instances)
+      if (!layered || !replacedByStructure(row))
+        note(uses.template, row.piece, ship);
     retained = new Set(plan.retainedLegacyPieces);
   } catch (error) {
     console.warn(ship, "has no authored plan:", String(error));
   }
   for (const { piece } of dressed.kit)
-    if (retained.has(piece)) note(uses.kit, piece, ship);
+    if (retained.has(piece) && (!layered || piece.startsWith("mount.")))
+      note(uses.kit, piece, ship);
   let props = new Set<string>();
   try {
     props = new Set(
@@ -261,6 +277,12 @@ for (const doc of released) {
   }
 }
 const list = (set?: Set<string>) => [...(set ?? [])].sort();
+const useOf = (where: readonly string[]) =>
+  where.length === 1 && where[0] === EARLIER
+    ? "old"
+    : where.length
+      ? "used"
+      : "ready";
 const kitManifest = json("assets/runtime/ship-kit/r002/manifest.json")
   .pieces as Record<string, { file: string; triangles: number }>;
 for (const [id, piece] of Object.entries(kitManifest)) {
@@ -271,7 +293,7 @@ for (const [id, piece] of Object.entries(kitManifest)) {
     source: "ship-kit/r002",
     files: [`ship-kit/r002/${piece.file}`],
     near: piece.triangles,
-    use: where.length ? "used" : "ready",
+    use: useOf(where),
     where: where.length ? where : ["ships from the shipyard"],
   });
 }
@@ -285,7 +307,7 @@ for (const p of json(
     source: "template-authored-r001",
     files: [`ship-study/template-authored-r001/${p.file}`],
     near: p.triangles,
-    use: where.length ? "used" : "ready",
+    use: useOf(where),
     where: where.length ? where : ["ships from the shipyard"],
   });
 }
@@ -309,7 +331,8 @@ const inWayfarer = new Set<string>(
 for (const p of [...wayfarer.pieces, ...wayfarer.unique]) {
   const where = [
     ...list(uses.prop.get(p.id)),
-    ...(inWayfarer.has(p.id) ? ["Wayfarer"] : []),
+    // Only the ship that was made by hand; the one of today has a plan of its own.
+    ...(!uses.prop.has(p.id) && inWayfarer.has(p.id) ? [EARLIER] : []),
   ];
   add({
     id: p.id,
@@ -320,7 +343,7 @@ for (const p of [...wayfarer.pieces, ...wayfarer.unique]) {
       `ship-study/wayfarer-authored-r001/${p.file}`,
     ],
     near: fleetPins.get(p.id)?.triangles ?? p.triangles,
-    use: where.length ? "used" : "none",
+    use: where.length ? useOf(where) : "none",
     where,
   });
 }
@@ -334,8 +357,8 @@ for (const p of dorsal.pieces)
     source: "wayfarer-dorsal-r001",
     files: [`ship-study/wayfarer-dorsal-r001/${p.file}`],
     near: p.triangles,
-    use: inDorsal.has(p.id) ? "used" : "none",
-    where: inDorsal.has(p.id) ? ["Wayfarer outside"] : [],
+    use: inDorsal.has(p.id) ? "old" : "none",
+    where: inDorsal.has(p.id) ? [EARLIER] : [],
   });
 for (const c of json("assets/runtime/ship-components/r004/manifest.json")
   .components) {
@@ -373,18 +396,19 @@ for (const [id, pin] of fleetPins)
       source: "fleet",
       files: [`fleet:${id}`],
       near: pin.triangles,
-      use: "used",
-      where: ["released ships"],
+      // Bows, roofs and door frames for the kit; the layers have their own.
+      use: "old",
+      where: [EARLIER],
     });
 for (const { id } of CABIN_FURNITURE) {
-  const where = list(uses.object.get(id));
+  const where = list(uses.prop.get(`prop.${id}`));
   add({
     id: `prop.${id}`,
     kind: "Ship furniture",
     source: "fleet",
     files: [`fleet:prop.${id}`],
     near: fleetPins.get(`prop.${id}`)!.triangles,
-    use: where.length ? "used" : "ready",
+    use: useOf(where),
     where: where.length ? where : ["ship plans"],
   });
 }
@@ -397,7 +421,7 @@ for (const o of json("assets/runtime/ship-objects/r001/manifest.json")
     source: "ship-objects/r001",
     files: [`ship-objects/r001/${o.designId}.glb`],
     near: o.triangles,
-    use: where.length ? "used" : "ready",
+    use: useOf(where),
     where: where.length ? where : ["stand-in while the better model loads"],
   });
 }

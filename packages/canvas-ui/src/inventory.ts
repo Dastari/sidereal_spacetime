@@ -4049,3 +4049,20 @@ export function createInventoryUI(
 }
 
 export { icon as drawInventoryIcon };
+/** Draws the first of these things whose picture is there, and until then nothing: on a
+ * sign a plain box says less than an empty place. */
+export function drawFirstPicture(
+  ui: CanvasUI,
+  things: readonly InventoryDefinition[],
+  r: Rect,
+) {
+  for (const d of things) {
+    const bitmap = requestIcon(
+      ui,
+      gearPicture(d, false)?.sheet.url ?? inventoryIconUrl(d),
+    );
+    if (bitmap?.complete && bitmap.naturalWidth) return icon(ui, d, r);
+    // The next one stands in only for a picture that is not to be had.
+    if (bitmap && !bitmap.complete) return;
+  }
+}
