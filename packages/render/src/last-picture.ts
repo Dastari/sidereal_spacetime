@@ -1,5 +1,6 @@
 import { Layer } from "@babylonjs/core/Layers/layer";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
+import { Viewport } from "@babylonjs/core/Maths/math.viewport";
 import type { Scene } from "@babylonjs/core/scene";
 import { drawInterface } from "./interface-work";
 
@@ -33,6 +34,7 @@ export function createLastPicture(
     onDraw?: () => void;
   } = {},
 ) {
+  const whole = new Viewport(0, 0, 1, 1);
   let layer: Layer | undefined,
     painted = -Infinity,
     waited = 0;
@@ -96,17 +98,22 @@ export function createLastPicture(
     },
     /** An opaque picture needs no world pass. Keep the interface responsive at 20 Hz,
      * then go straight back to the normal camera pass for every frame of the fade. */
-    draw(now: number) {
+    draw(now: number, resized = false) {
       if (!layer || layer.color.a < 1) return false;
-      if (now - painted < 50 || !layer.isReady()) return true;
+      // Resizing clears the drawing buffer. Repaint in that same frame and
+      // set the new viewport before either layer uses the old pixel dimensions.
+      if ((!resized && now - painted < 50) || !layer.isReady()) return true;
       const engine = scene.getEngine();
-      const depth = engine.getDepthBuffer();
+      const depth = engine.getDepthBuffer(),
+        viewport = engine.currentViewport;
       engine.setDepthBuffer(false);
       try {
+        engine.setViewport(whole);
         layer.render();
         drawInterface.get(scene)?.();
         painted = now;
       } finally {
+        if (viewport) engine.setViewport(viewport);
         engine.setDepthBuffer(depth);
       }
       return true;

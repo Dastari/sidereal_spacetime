@@ -2980,6 +2980,15 @@ async function buildWorld(
     // submitting the hidden scene while the user recovers from that failure.
     if (assetFailure) return;
     const frameStarted = performance.now();
+    const resized = resizePending;
+    if (resized) {
+      resizePending = false;
+      resizeFrame = scene.getFrameId();
+      const level = hardwareScalingForRenderScale(scaleNow());
+      if (level !== engine.getHardwareScalingLevel())
+        engine.setHardwareScalingLevel(level);
+      engine.resize();
+    }
     // While a new deck builds the captured picture is the entire background.
     // Once installed, keep stepping the room and shader readiness checks below.
     if (!firstFrame && state.awaitingInterior && lastPicture.active) {
@@ -2988,7 +2997,7 @@ async function buildWorld(
         engine.getDeltaTime() / 1000,
         state.reducedMotion,
       );
-      if (lastPicture.draw(frameStarted)) return;
+      if (lastPicture.draw(frameStarted, resized)) return;
     }
     const stageVessel =
       !vesselPresented &&
@@ -3021,14 +3030,6 @@ async function buildWorld(
         state.objectLights,
       ),
     );
-    if (resizePending) {
-      resizePending = false;
-      resizeFrame = scene.getFrameId();
-      const level = hardwareScalingForRenderScale(scaleNow());
-      if (level !== engine.getHardwareScalingLevel())
-        engine.setHardwareScalingLevel(level);
-      engine.resize();
-    }
     const dt = Math.min(engine.getDeltaTime() / 1000, 0.1),
       motion = 1 - Math.exp(-dt * 18),
       transition = state.reducedMotion ? 1 : 1 - Math.exp(-dt * 6);
@@ -4220,7 +4221,7 @@ async function buildWorld(
     )
       fastSnapshot?.invalidate();
     const drawStart = meter ? performance.now() : 0;
-    if (firstFrame || !lastPicture.draw(frameStarted)) scene.render();
+    if (firstFrame || !lastPicture.draw(frameStarted, resized)) scene.render();
     const drawMs = meter ? performance.now() - drawStart : 0;
     // Installation precedes shader readiness, the first draw and the old picture fading out.
     if (vesselPresented && !state.awaitingInterior && !lastPicture.active) {
