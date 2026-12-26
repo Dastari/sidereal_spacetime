@@ -1141,11 +1141,18 @@ export function underside(
   const main = volumes.find(({ rooms }) => rooms);
   if (!main || !belly) return;
   const [bottom] = main.z,
-    up = Math.round(bottom - belly * 0.82) + 1;
+    foot = Math.round(bottom - belly * 0.82);
   const pen = new Pen(out, "outside", { x: 0, y: 0, turn: 0 });
   for (const loop of insetOutline(main.outline, 10))
-    pen.prism("hull.keel", "plate", "secondary", "up", loop, [up, up + 1], {
-      skip: ">|",
-      skin: "deck",
-    });
+    // It stands a little lower than the lower hull round it. Flush with it, its edge
+    // was a dotted line of light: one saw through the crack.
+    pen.prism(
+      "hull.keel",
+      "plate",
+      "secondary",
+      "up",
+      loop,
+      [foot - 0.4, foot + 2],
+      { skip: ">", skin: "deck" },
+    );
 }
