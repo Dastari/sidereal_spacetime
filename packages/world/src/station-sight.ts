@@ -55,7 +55,7 @@ import { visibleBodiesToDraw } from "./construction-passenger-views";
 import { hasSilencer } from "./gun-looks";
 import { stationPassages } from "./station-passages";
 import { stationPower } from "./station-power";
-import { stationPlaceOf } from "./station-visit";
+import { stationPlace, stationPlaceOf, stationSight } from "./station-visit";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -641,16 +641,27 @@ export function visibleBrokenCameras(ctx: ReadContext) {
     .filter(({ brokenUntilMs }) => brokenUntilMs > 0)
     .map(({ cameraId }) => ({ cameraId }));
 }
-/** Cameras of the reader's deck that left their swing, and whom they follow if
- * the reader sees that person anyway. */
+/** Cameras in the rooms in sight that left their swing, and whom they follow if the reader sees that
+ * person anyway. One in another room would tell that somebody is there (#1786). */
 export function visibleWatchingCameras(
   ctx: ViewCtx<InferSchema<typeof world>>,
 ) {
   const visit = visitOf(ctx);
   if (!visit) return [];
-  const rows = [
+  let rows = [
     ...ctx.db.stationCameraWatch.by_station.filter(visit.stationId),
   ].filter(({ deck }) => deck === visit.deck);
+  const actor = rows.length
+      ? activeCharacterFor(ctx.db, ctx.sender)
+      : undefined,
+    place = actor && stationPlace(ctx, actor);
+  if (!place) return [];
+  const sight = stationSight(ctx, place),
+    eyes = cameraEyes(place.station);
+  rows = rows.filter(({ cameraId }) => {
+    const room = eyes.get(cameraId)?.room;
+    return room !== undefined && sight.seesRoom(room);
+  });
   let others: ReadonlySet<string> | undefined;
   const known = (id: string) =>
     id === visit.characterId ||

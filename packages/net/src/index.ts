@@ -137,7 +137,12 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownDialogue: "combat",
     ownScene: "combat",
     ownQuests: "combat",
+    ownQuestPast: "combat",
     ownStationWork: "combat",
+    ownKnowledge: "combat",
+    ownLeads: "combat",
+    ownReading: "combat",
+    ownHearing: "combat",
     visibleBrokenCameras: "admission",
     // Another camera on the screen shows at once.
     ownScreenFeeds: "admission",

@@ -57,6 +57,10 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
 const PREFAB_SOURCE = /^mount-[A-Za-z0-9][A-Za-z0-9._-]*(#[A-Za-z0-9._-]+)?$/;
 /** Private base tables behind the interior and exterior views; never directly subscribable. */
 const PRIVATE_TABLES = [
+  "character_fact",
+  "character_lead",
+  "active_reading",
+  "active_hearing",
   "ship",
   "character",
   "construction_instance",
@@ -77,7 +81,9 @@ const PRIVATE_TABLES = [
   "ship_vicinity",
   "view_mark",
   "station_outlook",
+  "station_sight",
   "scanner_mark_key",
+  "lasting_secret",
   "ship_power_level",
   "ship_burner_shown",
   "ship_burner_meter",
@@ -422,6 +428,18 @@ export async function visibilityLeakSmoke(options: {
         (r) => r.shipId === observerShip,
       ),
       "own_incoming_missiles: only the observer's own ship",
+    );
+    // #1786: from aboard, wrecks in space are seen, not what is in them.
+    const aboard = new Set(
+      [...spy.db.visibleSalvageContainers.iter()]
+        .filter((r) => r.shipId === observerShip)
+        .map((r) => r.id),
+    );
+    assert(
+      [...spy.db.visibleSalvageItems.iter()].every((r) =>
+        aboard.has(r.salvageId),
+      ),
+      "visible_salvage_items: only what lies on the observer's own deck",
     );
     // X-2 pinned definitions: published content public, pins own-only.
     const { published, pins } = checkItemDefinitionViews(
