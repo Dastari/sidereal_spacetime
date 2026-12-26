@@ -274,7 +274,7 @@ it("a large crate of a line opens under the id the picture knows, and says when 
             ? [{ id: "box", name: "Ore crate", placedObjectId: "" }]
             : [],
         }),
-        ...{ actor: { pose: "standing" }, at, facing: 0, pointer: id },
+        ...{ actor: { pose: "standing" }, at, facing: 0, selected: id },
       })!;
     };
   expect(read(true)).toMatchObject({
