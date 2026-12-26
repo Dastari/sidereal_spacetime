@@ -1,0 +1,176 @@
+/**
+ * Thin strands of fog that cross rocks and their edges when they are seen from above. Rocks stand higher than
+ * the banks, so the fog itself never does. One sheet, drawn over what stands there, only round the nearest
+ * rocks and never over a ship. Shots and flames are drawn after it.
+ */
+import { Constants } from "@babylonjs/core/Engines/constants";
+import type { Camera } from "@babylonjs/core/Cameras/camera";
+import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
+import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
+import type { AmbienceFog } from "@sidereal/content/ambience";
+import { setMeshRole } from "../mesh-roles";
+import { AREA_FOG_ORDER } from "./area-fog";
+
+/** Metres from the ship to the end of the sheet, and its height: about the middle of the upper side of a rock. */
+const REACH_M = 260,
+  HEIGHT_M = 14,
+  ROCKS = 8,
+  SHIPS = 6;
+const vertexSource = /* glsl */ `
+precision highp float;
+attribute vec3 position;
+uniform mat4 worldViewProjection;
+varying vec2 at;
+void main(){
+ at=position.xz;
+ gl_Position=worldViewProjection*vec4(position,1.);
+}`;
+const fragmentSource = /* glsl */ `
+precision highp float;
+varying vec2 at;
+uniform sampler2D areaNoise;
+uniform vec4 place;    // where the ship is in the banks, and how far they have drifted, in turns
+uniform vec4 how;      // turns a metre, how much is there, how far round the ship is clear, light of a strike
+uniform vec3 glow;
+uniform vec3 strike;
+uniform vec4 rocks[${ROCKS}];   // place from the ship, radius
+uniform vec4 ships[${SHIPS}];
+void main(){
+ float there=0.;
+ for(int i=0;i<${ROCKS};i++){
+  vec4 rock=rocks[i];
+  there=max(there,smoothstep(rock.w*2.3+10.,rock.w*.8,distance(at,rock.xz)));
+ }
+ for(int i=0;i<${SHIPS};i++){
+  vec4 ship=ships[i];
+  there*=smoothstep(ship.w+2.,ship.w+18.,distance(at,ship.xz));
+ }
+ there*=smoothstep(how.z*.62,how.z,length(at))*how.y;
+ if(there<.004)discard;
+ vec2 p=place.xy+at*how.x;
+ vec4 big=texture2DLodEXT(areaNoise,p+place.zw,0.);
+ vec4 small=texture2DLodEXT(areaNoise,p*4.-place.zw*2.6,0.);
+ vec2 curl=(big.rg-.5)*.42+(small.rg-.5)*.30;
+ // Two layers of drawn out strands, which pass each other.
+ vec2 along=vec2(p.x*1.7+p.y*1.25,p.y*6.-p.x*4.5);
+ float one=texture2DLodEXT(areaNoise,along+curl+vec2(-place.w,place.z)*3.7+.29,0.).g;
+ float two=texture2DLodEXT(areaNoise,vec2(p.x*2.4+p.y*1.7,p.y*7.2-p.x*5.4)-curl*1.4+vec2(place.z,-place.w)*2.9+.61,0.).b;
+ one=1.-abs(one*2.-1.);two=1.-abs(two*2.-1.);
+ float strand=smoothstep(.66,.98,one)*.62+smoothstep(.72,.98,two)*.48;
+ float veil=smoothstep(.34,.66,small.b*.6+big.b*.4);
+ float a=min(.46,strand*(.35+.65*veil)+veil*.07)*there;
+ if(a<.004)discard;
+ gl_FragColor=vec4((glow*(.55+.75*strand)+strike*how.w*.34)*a,a);
+}`;
+
+/** A rock or a ship, in the scene, metres from the own ship. */
+export interface FogBody {
+  readonly x: number;
+  readonly z: number;
+  readonly radius: number;
+}
+export function createAreaWisps(
+  scene: Scene,
+  parent: TransformNode,
+  noise: BaseTexture,
+) {
+  const mesh = setMeshRole(new Mesh("area-wisps", scene), "environment"),
+    r = REACH_M;
+  mesh.setVerticesData("position", [-r, 0, -r, r, 0, -r, r, 0, r, -r, 0, r]);
+  mesh.setIndices([0, 1, 2, 0, 2, 3]);
+  mesh.parent = parent;
+  mesh.position.y = HEIGHT_M;
+  mesh.isPickable = false;
+  mesh.alwaysSelectAsActiveMesh = true;
+  mesh.alphaIndex = AREA_FOG_ORDER + 0.25;
+  const material = new ShaderMaterial(
+    "area-wisps",
+    scene,
+    { vertexSource, fragmentSource },
+    {
+      attributes: ["position"],
+      uniforms: [
+        ...["worldViewProjection", "place", "how", "glow", "strike"],
+        ...["rocks", "ships"],
+      ],
+      samplers: ["areaNoise"],
+      needAlphaBlending: true,
+    },
+  );
+  material.alphaMode = Constants.ALPHA_PREMULTIPLIED;
+  material.disableDepthWrite = true;
+  // Over the rock, whatever its height.
+  material.depthFunction = Constants.ALWAYS;
+  material.backFaceCulling = false;
+  material.setTexture("areaNoise", noise);
+  mesh.material = material;
+  mesh.setEnabled(false);
+  const how = new Vector4(),
+    color = new Vector3(),
+    over = new Array<number>(ROCKS * 4).fill(0),
+    clear = new Array<number>(SHIPS * 4).fill(0);
+  /** The nearest of them; an empty place lies far away and is of no size. */
+  const nearest = (name: string, into: number[], all: readonly FogBody[]) => {
+    const n = into.length / 4,
+      far = ({ x, z, radius }: FogBody) => Math.hypot(x, z) - radius,
+      kept =
+        all.length > n
+          ? [...all].sort((a, b) => far(a) - far(b)).slice(0, n)
+          : all;
+    for (let i = 0; i < n; i++) {
+      const b = kept[i];
+      into.splice(i * 4, 4, b?.x ?? 1e5, 0, b?.z ?? 1e5, b?.radius ?? 0);
+    }
+    material.setArray4(name, into);
+  };
+  material.setVector4("place", how);
+  material.setVector4("how", how);
+  material.setVector3("glow", color);
+  material.setVector3("strike", color);
+  nearest("rocks", over, []);
+  nearest("ships", clear, []);
+  return {
+    mesh,
+    ready: () => material.isReady(mesh),
+    /** `shown` 0 to 1. `strike` is the light of the lightning now. */
+    update(
+      shown: number,
+      camera: Camera | null,
+      now: {
+        readonly fog: AmbienceFog;
+        readonly place: Readonly<Vector4>;
+        readonly rocks?: readonly FogBody[];
+        readonly ships?: readonly FogBody[];
+        readonly strike: readonly [number, number, number];
+        readonly light: number;
+      },
+    ) {
+      const { fog, rocks = [], ships = [] } = now,
+        // From the helm the fog itself stands before the rocks, and a sheet would be a line.
+        above = camera
+          ? Math.min(1, Math.max(0, (camera.globalPosition.y - 40) / 25))
+          : 0,
+        much = shown * above * Math.min(1, fog.density) * fog.lanes,
+        on = much > 0.01 && rocks.length > 0;
+      mesh.setEnabled(on);
+      if (!on) return;
+      material.setVector4("place", now.place as Vector4);
+      material.setVector4(
+        "how",
+        how.set(1 / (fog.scaleM * 4), much, fog.clearM, now.light),
+      );
+      material.setVector3("glow", color.set(...fog.glow).clone());
+      material.setVector3("strike", color.set(...now.strike).clone());
+      nearest("rocks", over, rocks);
+      nearest("ships", clear, ships);
+    },
+    dispose() {
+      mesh.dispose();
+      material.dispose();
+    },
+  };
+}

@@ -1059,6 +1059,12 @@ export function createRemoteShipExteriors(
             catalog: prototype.nativeAccess.catalog,
           };
     },
+    /** Every ship that is seen, also as a light far away. */
+    *seen() {
+      const own = options.localShipId();
+      for (const [id, { root }] of entries)
+        if (id !== own && root.isEnabled()) yield this.pickBounds(id)!;
+    },
     /** The name of its own on a ship's hull, empty for its design's. Undefined: not known yet. */
     ownName(id: string) {
       const entry = entries.get(id);

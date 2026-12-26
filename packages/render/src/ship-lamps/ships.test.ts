@@ -1,0 +1,45 @@
+import { expect, it } from "vitest";
+import { prefabById, SHIP_PLANS } from "@sidereal/content/prefabs";
+import { volumeGeometry } from "@sidereal/content/ship-prefab";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { shipLampPlaces } from "@sidereal/sim/ship-lamps";
+import { fillOutline } from "./ships";
+
+const area = (p: readonly (readonly [number, number])[]) =>
+  Math.abs(
+    p.reduce((sum, [x, y], i) => {
+      const [u, v] = p[(i + 1) % p.length]!;
+      return sum + (x * v - u * y) / 2;
+    }, 0),
+  );
+
+it("fills most of every hull with a few boxes and leaves its lamps outside", () => {
+  for (const plan of [prefabById("fed.s.wren-plan")!, ...SHIP_PLANS]) {
+    // Lamps on the roof stand above the boxes.
+    const heads = shipLampPlaces(plan, defaultPrefabComponentCatalog()).filter(
+      (l) => l.out !== undefined,
+    );
+    for (const volume of plan.volumes) {
+      const { outline } = volumeGeometry(volume),
+        boxes = fillOutline(outline?.outer ?? []);
+      expect(boxes.length).toBeLessThanOrEqual(3);
+      for (const { x, y } of boxes)
+        for (const { head } of heads)
+          expect(
+            head[0] > x[0] &&
+              head[0] < x[1] &&
+              head[1] > y[0] &&
+              head[1] < y[1],
+            `${plan.id} ${volume.id}`,
+          ).toBe(false);
+      if (volume.kind === "hull" && outline)
+        expect(
+          boxes.reduce(
+            (sum, { x, y }) => sum + (x[1] - x[0]) * (y[1] - y[0]),
+            0,
+          ) / area(outline.outer),
+          `${plan.id} ${volume.id}`,
+        ).toBeGreaterThan(0.6);
+    }
+  }
+});
