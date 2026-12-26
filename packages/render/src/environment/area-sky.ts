@@ -61,11 +61,11 @@ vec3 areaSky(vec3 d){
  c+=skyTorn*torn*breath;
  // Seen from above it is deep and dark while nothing strikes, from the helm it is a view.
  c*=(1.-skyHow.z*hollow)*mix(skyHow.w,1.,smoothstep(-.75,-.25,d.y));
- // Far flashes that light a cloud from within.
+ // Far glows that light a cloud from within: slow, and seldom.
  for(int i=0;i<3;i++){
-  float k=float(i),n=t*(.13+k*.021)+k*.37,cell=floor(n),ph=n-cell;
+  float k=float(i),n=t*(.043+k*.007)+k*.37,cell=floor(n),ph=n-cell;
   vec2 q=p-(vec2(areaHash(cell+k*17.),areaHash(cell*1.7+k*29.+5.))-.5)*2.2;
-  float glow=smoothstep(0.,.03,ph)*exp(-ph*13.)*(1.+.7*sin(ph*95.)*exp(-ph*9.));
+  float glow=smoothstep(0.,.03,ph)*exp(-ph*13.);
   c+=skyFlash*glow*areaBoltHow.y*exp(-dot(q,q)*7.)*(.10+1.2*body*(1.-.6*hollow)+.8*torn);
  }
  // A strike lights the clouds round it: their crests and edges, not a round patch.

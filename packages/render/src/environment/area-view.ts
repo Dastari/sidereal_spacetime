@@ -13,9 +13,9 @@ import {
   hasAmbience,
   prepareAmbience,
   STRIKE_RUN_S,
-  STRIKE_S,
   strikeAt,
   strikeBranches,
+  strikeGlow,
   strikeLight,
   strikeRun,
   type Ambience,
@@ -24,7 +24,7 @@ import {
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { boltStand, createAreaBolt, type AreaBoltNow } from "./area-bolt";
-import { createAreaFog, type FogLight } from "./area-fog";
+import { createAreaFog, FOG_TRAILS, type FogLight } from "./area-fog";
 import { createAreaNoise } from "./area-noise";
 import { createAreaSky, mixSkies } from "./area-sky";
 import {
@@ -88,13 +88,17 @@ export interface AreaStrike extends AmbienceStrike {
   readonly y: number;
   readonly height: number;
   /** The way of the crack and its arms, as straight lines; what is drawn winds round them. */
-  readonly way: readonly [StrikePoint, StrikePoint];
-  readonly branches: readonly (readonly [StrikePoint, StrikePoint])[];
+  readonly way: Line;
+  readonly branches: readonly Line[];
 }
+type Line = readonly [StrikePoint, StrikePoint];
 /** Seconds in which fog and sky come in once they are built, when the ship is in them already. */
 const COME_IN_S = 1.6;
-/** A near strike runs through the fog this far below the ships. A far one is this far away. Half their length. */
+/** A near strike runs through the fog this far below the ships, a deep one glows at the bottom of it or, at the
+ * helm, this far away in it. A far one is this far away. Half their length. */
 const DEPTH_M = 38,
+  DEEP_M = 112,
+  DEEP_AHEAD_M = 380,
   FAR_M = 1200,
   NEAR_SIZE_M = 125,
   FAR_SIZE_M = FAR_M * 0.55;
@@ -111,6 +115,8 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     strikes = -1,
     lies = { along: Vector3.Zero(), across: Vector3.Zero() },
     lines: Pick<AreaStrike, "way" | "branches"> | undefined,
+    /** Where the last strike at a ship went: its glow does not fly with the ship. */
+    hitWay: { seed: number; way: Line } | undefined,
     warmed = false,
     skyIn = 0,
     skyAge = 0,
@@ -119,6 +125,10 @@ export function createAreaView(scene: Scene, root: TransformNode) {
   const glide = createAmbienceGlide(),
     toStrike = new Vector3(),
     center = new Vector3(),
+    inFog = new Vector3(),
+    trails = Array.from({ length: FOG_TRAILS }, () => ({
+      ...{ from: new Vector3(), to: new Vector3(), light: 0 },
+    })),
     stood = new Vector3(),
     from = new Vector3(),
     axes = createViewAxes(),
@@ -148,11 +158,15 @@ export function createAreaView(scene: Scene, root: TransformNode) {
         const eye = f.camera.globalPosition;
         if (level) {
           // At the helm it stands on the horizon.
-          center.y = s.near ? 0.04 : Math.max(0.16, center.y);
-          center.normalize().scaleInPlace(s.near ? 150 : FAR_M);
+          center.y = s.near ? 0.04 : s.deep ? -0.16 : Math.max(0.16, center.y);
+          center
+            .normalize()
+            .scaleInPlace(s.near ? 150 : s.deep ? DEEP_AHEAD_M : FAR_M);
         } else
           center.scaleInPlace(
-            s.near ? (eye.y + DEPTH_M) / Math.max(0.2, -center.y) : FAR_M,
+            s.near || s.deep
+              ? (eye.y + (s.deep ? DEEP_M : DEPTH_M)) / Math.max(0.2, -center.y)
+              : FAR_M,
           );
         center.addInPlace(eye);
       }
@@ -181,6 +195,28 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     }
     // The scene goes with the ship.
     center.copyFrom(stood).addInPlace(from).addInPlaceFromFloats(-f.x, 0, f.y);
+  }
+  /** The glow that a strike leaves along these lines wanders a little and stays where it is in the system. */
+  function leave(
+    lines: readonly Line[],
+    light: number,
+    age: number,
+    f: AreaFrame,
+  ) {
+    trails.forEach((t, i) => {
+      const line = lines[i];
+      t.light = line && light > 0.004 ? light * (i ? 0.6 : 1) : 0;
+      if (!t.light) return;
+      for (const [to, p, turn] of [
+        [t.from, line![0], i * 2.1],
+        [t.to, line![1], i * 2.1 + 1.7],
+      ] as const)
+        to.set(
+          p.x - f.x + 8 * Math.sin(age * 0.7 + turn),
+          p.height + 5 * Math.sin(age * 0.9 + turn * 2),
+          f.y - p.y + 8 * Math.cos(age * 0.6 + turn),
+        );
+    });
   }
   /** Towards the strike as a hull sees it: from the side and a little from above, for a camera that looks down. */
   function hullFlash() {
@@ -252,6 +288,11 @@ export function createAreaView(scene: Scene, root: TransformNode) {
         bright = struck
           ? strikeLight(struck, f.reducedFlash) * ambience.storm.brightness
           : 0,
+        glow = struck
+          ? strikeGlow(struck, f.reducedFlash)
+          : { light: 0, flicker: 0, along: 0 },
+        // What it leaves is dim beside its flash.
+        left = glow.light * 0.42 * ambience.storm.brightness,
         hue = ambience.storm.color;
       const eye = f.camera?.globalPosition ?? Vector3.ZeroReadOnly;
       if (struck) {
@@ -271,19 +312,24 @@ export function createAreaView(scene: Scene, root: TransformNode) {
         ...{ age: skyAge, x: f.x, y: f.y },
         look: skyLook ?? spaceVista("green-storm").moving!,
         bolt: struck && {
-          ...{ direction: toStrike, light: bright, hue },
+          direction: toStrike,
+          light: Math.max(bright, left * 0.5, glow.flicker * 0.4),
+          hue,
         },
-        flashes: ambience.storm.perMinute > 0 ? (f.reducedFlash ? 0.35 : 1) : 0,
+        flashes:
+          ambience.storm.perMinute > 0 ? (f.reducedFlash ? 0.25 : 0.6) : 0,
       });
       if (bright > 0) theBolt();
-      const now: AreaBoltNow | undefined = struck && {
-        ...{ center, seed: struck.seed, hue, ...lies },
-        size: struck.near ? NEAR_SIZE_M : FAR_SIZE_M,
-        run: strikeRun(struck.age),
-        light:
-          bright * (struck.near ? 1 : 0.85) * Math.max(moving * skyIn, fogIn),
-      };
-      bolt?.update(f.camera, now);
+      const now: AreaBoltNow | undefined = struck &&
+        !struck.deep &&
+        bright > 0 && {
+          ...{ center, seed: struck.seed, hue, ...lies },
+          size: struck.near ? NEAR_SIZE_M : FAR_SIZE_M,
+          run: strikeRun(struck.age),
+          light:
+            bright * (struck.near ? 1 : 0.85) * Math.max(moving * skyIn, fogIn),
+        };
+      bolt?.update(f.camera, now || undefined);
       const aimed =
           f.strikes?.length && !f.hidden
             ? theStrike().update(f.camera, {
@@ -294,23 +340,58 @@ export function createAreaView(scene: Scene, root: TransformNode) {
             : void goesFor?.mesh.setEnabled(false),
         // Until it hits, the leader lights nothing but itself.
         hits = aimed && aimed.inS <= 0 ? aimed.light : 0;
+      // A strike at a ship glows on where it was: its place is kept as it hits.
+      if (aimed && aimed.inS <= 0 && hitWay?.seed !== aimed.seed) {
+        const point = (p: Vector3): StrikePoint => ({
+          ...{ x: f.x + p.x, y: f.y - p.z, height: p.y, atS: 0 },
+        });
+        hitWay = {
+          seed: aimed.seed,
+          way: [point(aimed.from), point(aimed.at)],
+        };
+      }
+      const hitLeft = (aimed?.glow ?? 0) * 0.42;
+      if (hitLeft > left && hitWay) leave([hitWay.way], hitLeft, clock % 60, f);
+      else
+        leave(
+          struck?.near && lines
+            ? [lines.way, ...lines.branches.slice(1, FOG_TRAILS)]
+            : [],
+          left,
+          struck?.age ?? 0,
+          f,
+        );
+      // The flickers after it are deeper in the cloud than the strike was.
+      const flickers = struck?.near && glow.flicker * 0.7 > bright;
+      if (flickers)
+        lies.along
+          .scaleToRef(glow.along, inFog)
+          .addInPlace(center)
+          .addInPlaceFromFloats(0, -34, 0);
+      else inFog.copyFrom(center);
       fog?.update(showsFog ? fogIn : 0, f.camera, {
         ...{ fog: ambience.fog, x: f.x, y: f.y, age: f.age, lights: f.lights },
+        trails,
         strike:
           hits > bright
             ? {
                 ...{ x: aimed!.at.x, y: aimed!.at.y, z: aimed!.at.z },
                 ...{ light: hits, hue, near: true },
               }
-            : struck && {
-                ...{ x: center.x, y: center.y, z: center.z },
-                ...{ light: bright, hue, near: struck.near },
-              },
+            : struck
+              ? {
+                  ...{ x: inFog.x, y: inFog.y, z: inFog.z, hue },
+                  light: flickers ? glow.flicker * 0.7 : bright,
+                  near: struck.near || struck.deep,
+                  wide: struck.deep ? 7 : flickers ? 1.7 : 1,
+                }
+              : { x: 0, y: 0, z: 0, light: 0, hue, near: false },
       });
       if (showsFog && fog && f.rocks?.length)
         theWisps().update(fogIn, f.camera, {
           ...{ fog: ambience.fog, place: fog.place, strike: hue },
-          ...{ rocks: f.rocks, ships: f.ships, light: bright },
+          ...{ rocks: f.rocks, ships: f.ships },
+          light: Math.max(bright, left * 0.5),
         });
       else wisps?.mesh.setEnabled(false);
       stone.share = showsFog
@@ -319,7 +400,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
       if (stone.share) {
         stone.rim = [...ambience.fog.glow];
         stone.tint = [...ambience.light.rockTint!];
-        const lit = bright * (struck?.near ? 0.55 : 0.25);
+        const lit = Math.max(bright, left * 0.8) * (struck?.near ? 0.55 : 0.25);
         stone.strike = [hue[0] * lit, hue[1] * lit, hue[2] * lit];
         const at_ = struck?.near ? center : toStrike.scale(95);
         stone.strikeAt = [at_.x, at_.y + (struck?.near ? 30 : 0), at_.z];
@@ -331,7 +412,11 @@ export function createAreaView(scene: Scene, root: TransformNode) {
           key: ambience.light.key,
           ambient: ambience.light.ambient,
           tint: ambience.light.ambientTint,
-          flash: Math.max(bright * (struck?.near ? 0.5 : 0.2), hits * 0.6),
+          flash: Math.max(
+            bright * (struck?.near ? 0.5 : struck?.deep ? 0.08 : 0.2),
+            left * 0.12,
+            hits * 0.6,
+          ),
           // On a hull its colour is paler, so that the paint is still known.
           hue: [
             0.35 + hue[0] * 0.65,
@@ -344,7 +429,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
         // Where it is seen is also where it is heard.
         strike: struck && {
           ...{ ...struck, ...lines!, light: bright, calm: f.reducedFlash },
-          ...{ startS: clock - struck.age, lengthS: STRIKE_S },
+          ...{ startS: clock - struck.age, lengthS: struck.lastsS },
           brightness: ambience.storm.brightness,
           ...{ x: f.x + center.x, y: f.y - center.z, height: center.y },
         },

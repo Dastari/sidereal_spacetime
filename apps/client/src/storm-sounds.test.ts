@@ -8,6 +8,8 @@ const strike = {
   n: 1,
   seed: 32,
   near: true,
+  deep: false,
+  lastsS: 5,
   light: 0,
   brightness: 1,
   calm: false,
@@ -51,6 +53,11 @@ it("keeps the remote roll, softens the middle and removes sharp peaks on fewer f
   );
   expect(far.length).toBe(4);
   expect(far.every((p) => p.key === "roll" && p.delay > 3.6)).toBe(true);
+  const deep = strikeParts(
+    { ...area, strike: { ...strike, near: false, deep: true } },
+    ear,
+  );
+  expect(deep.every((p) => p.key === "roll" && p.delay > 3)).toBe(true);
   for (const s of [
     { ...strike, x: 350 },
     { ...strike, calm: true },

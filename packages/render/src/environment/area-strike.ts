@@ -7,7 +7,7 @@ import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { STRIKE_S, strikeLight } from "@sidereal/sim/ambience";
+import { STRIKE_S, strikeGlow, strikeLight } from "@sidereal/sim/ambience";
 import { BOLT_TIP, createAreaBolt } from "./area-bolt";
 import type { FogBody } from "./area-wisps";
 
@@ -39,6 +39,8 @@ export interface ShipStrikeNow {
   readonly inS: number;
   /** 0 to 1. The leader is weak and even. */
   readonly light: number;
+  /** 0 to 1: what it leaves in the fog. */
+  readonly glow: number;
   /** Where it ends, in the scene. */
   readonly at: Vector3;
   readonly from: Vector3;
@@ -47,7 +49,9 @@ export interface ShipStrikeNow {
 const SIDE_M = 105,
   RISE_M = 42,
   /** The top of a hull, where a strike is seen to end. */
-  HULL_TOP_M = 4;
+  HULL_TOP_M = 4,
+  /** Its glow stays in the fog beside the ship. */
+  HIT_LASTS_S = 5;
 /** How far the leader has come and how bright it is; it goes on in small steps, without flashes. */
 export function strikeMoment(
   { startMs, hitMs, seed }: Pick<ShipStrike, "startMs" | "hitMs" | "seed">,
@@ -55,22 +59,26 @@ export function strikeMoment(
   calm = false,
 ) {
   const inS = (hitMs - nowMs) / 1000;
-  if (nowMs < startMs || inS < -STRIKE_S) return;
+  if (nowMs < startMs || inS < -HIT_LASTS_S) return;
   if (inS <= 0)
     return {
       ...{ inS, run: 1, wide: 1 },
       // It hits with its whole light, whatever the flicker after it is like.
-      light: Math.max(
-        calm ? 0 : Math.exp(inS / 0.09),
-        strikeLight({ n: 0, near: true, seed, age: -inS }, calm),
-      ),
+      light:
+        inS < -STRIKE_S
+          ? 0
+          : Math.max(
+              calm ? 0 : Math.exp(inS / 0.09),
+              strikeLight({ seed, age: -inS }, calm),
+            ),
+      glow: strikeGlow({ seed, age: -inS, lastsS: HIT_LASTS_S }, calm).light,
     };
   const share = (nowMs - startMs) / Math.max(1, hitMs - startMs),
     step = 14,
     done = Math.floor(share * step),
     part = Math.min(1, (share * step - done) * 3);
   return {
-    ...{ inS, wide: 0.42 },
+    ...{ inS, wide: 0.42, glow: 0 },
     run: Math.min(0.97, (done + part) / step),
     light: 0.1 + 0.16 * share,
   };
@@ -146,7 +154,7 @@ export function createAreaStrike(
       return {
         ...{ shipId: s.shipId, seed: s.seed, caught: s.caught },
         result: s.result,
-        ...{ inS: now.inS, light: now.light, at, from },
+        ...{ inS: now.inS, light: now.light, glow: now.glow, at, from },
       };
     },
     dispose: bolt.dispose,

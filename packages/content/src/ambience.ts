@@ -50,7 +50,7 @@ export interface AmbienceLight {
   readonly rockTint?: AmbienceRgb;
 }
 export interface AmbienceStorm {
-  /** Lightning strikes a minute. Never more than three flashes a second are shown. */
+  /** Lightning close by, a minute, 6 at the most; between two there is one far away. */
   readonly perMinute: number;
   readonly brightness: number;
   readonly color: AmbienceRgb;
@@ -150,7 +150,8 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
         ...{ ambient: 0.4, ambientTint: [0.45, 1, 0.65] },
       },
       dust: 0.35,
-      storm: { perMinute: 14, brightness: 1, color: [0.24, 1, 0.46] },
+      // Close by every 14 to 30 s, and one far away between two.
+      storm: { perMinute: 60 / 22, brightness: 1, color: [0.24, 1, 0.46] },
       music: "dark",
       // Not `dark`: it blackens the edge of the picture, where rocks and shots come from.
       effects: { interference: 0.12 },
@@ -209,7 +210,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
         rockTint: [0.72, 0.46, 0.7],
       },
       dust: 0.7,
-      storm: { perMinute: 8, brightness: 0.9, color: [1, 0.3, 0.76] },
+      storm: { perMinute: 3.6, brightness: 0.9, color: [1, 0.3, 0.76] },
       music: "dark",
       effects: { interference: 0.16 },
       rules: { sensorShare: 0.6 },

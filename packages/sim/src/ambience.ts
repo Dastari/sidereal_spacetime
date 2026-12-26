@@ -264,11 +264,19 @@ export interface AmbienceStrike {
   readonly age: number;
   /** In the fog beside the ship; else far away in the backdrop. */
   readonly near: boolean;
+  /** Far below or behind the fog: no crack is seen, only a large glow that swells and sinks. */
+  readonly deep: boolean;
   readonly seed: number;
+  /** Seconds from its beginning until the last of its glow is gone. */
+  readonly lastsS: number;
 }
-/** Seconds of a slot that holds one strike or none, and how long one is seen. */
-const SLOT_S = 1;
+/** How long the flash of a strike is seen; its glow stays in the fog after it. */
 export const STRIKE_S = 0.9;
+/** Of the time from one near strike to the next: how much a strike may come later than its turn. With 22 s
+ * there are 14 to 30 s between two. */
+const LATER = 4 / 11,
+  /** More near strikes a minute would be a flicker. */
+  MOST_A_MINUTE = 6;
 /** Seconds in which the crack runs from its beginning to its end, and how much of it is there at once. */
 const RUN_S = 0.07,
   RUN_FROM = 0.2;
@@ -313,28 +321,61 @@ const hash = (n: number, salt: number) => {
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
-/** The strike of this moment, if there is one. `clockS` is the time of day, equal for everybody. No two
- * slots after each other have one, and each has two peaks: never three flashes in a second. */
+/** The strike of this moment, if there is one. `clockS` is the time of day, equal for everybody. Strikes close
+ * by come `perMinute` times, and half way between two of them there is one far away. Each has two peaks and
+ * the next is seconds later: never three flashes in a second. */
 export function strikeAt(
   storm: Pick<AmbienceStorm, "perMinute">,
   clockS: number,
 ): AmbienceStrike | undefined {
   if (storm.perMinute <= 0) return undefined;
-  const chance = 1 - Math.cbrt(1 - 3 * Math.min(1 / 3, storm.perMinute / 60)),
-    n = Math.floor(clockS / SLOT_S),
-    own = hash(n, 1);
-  if (own >= chance || own >= hash(n - 1, 1) || own >= hash(n + 1, 1))
-    return undefined;
-  const age = clockS - n * SLOT_S - hash(n, 2) * (SLOT_S - STRIKE_S);
-  if (age < 0 || age > STRIKE_S) return undefined;
-  return {
-    ...{ n, age, near: hash(n, 3) < 0.45 },
-    seed: Math.floor(hash(n, 6) * 1e6),
-  };
+  const turnS = 60 / Math.min(MOST_A_MINUTE, storm.perMinute),
+    k = Math.floor(clockS / turnS),
+    closeAt = (k: number) => (k + LATER * hash(k, 2)) * turnS,
+    begins = (n: number) =>
+      n % 2 === 0
+        ? closeAt(n / 2)
+        : (closeAt((n - 1) / 2) + closeAt((n + 1) / 2)) / 2 +
+          (hash(n, 4) - 0.5) * Math.min(2, turnS / 11);
+  for (let n = 2 * k + 1; n >= 2 * k - 1; n--) {
+    const age = clockS - begins(n);
+    if (age < 0) continue;
+    const lastsS = Math.min(4.5 + 1.5 * hash(n, 5), turnS * 0.27),
+      near = n % 2 === 0;
+    if (age > lastsS) return undefined;
+    return {
+      ...{ n, age, near, lastsS },
+      deep: !near && hash(n, 3) < 0.6,
+      seed: Math.floor(hash(n, 6) * 1e6),
+    };
+  }
+  return undefined;
 }
-/** How bright a strike is, 0 to 1: a flash, a weaker second one, and an afterglow. With `calm` it only swells
- * and fades, much weaker, for players who want fewer flashes. */
-export function strikeLight({ age, seed }: AmbienceStrike, calm = false) {
+/** How bright a strike is, 0 to 1: a flash and a weaker second one. With `calm` it only swells and fades, much
+ * weaker, for players who want fewer flashes. A deep one always only swells and sinks. */
+export function strikeLight(
+  {
+    age,
+    seed,
+    deep,
+    lastsS,
+  }: Pick<AmbienceStrike, "age" | "seed"> &
+    Partial<Pick<AmbienceStrike, "deep" | "lastsS">>,
+  calm = false,
+) {
+  if (deep) {
+    if (age < 0 || !lastsS || age > lastsS) return 0;
+    const up = Math.min(1, age / 0.6),
+      out = Math.min(1, (lastsS - age) / 1.2);
+    return (
+      (calm ? 0.4 : 0.75) *
+      up *
+      up *
+      (3 - 2 * up) *
+      Math.exp(-Math.max(0, age - 0.6) / 1.9) *
+      out
+    );
+  }
   if (age < 0 || age > STRIKE_S) return 0;
   const end = Math.min(1, (STRIKE_S - age) / 0.2);
   if (calm) return 0.28 * Math.sin((Math.PI * age) / STRIKE_S) ** 2;
@@ -346,4 +387,38 @@ export function strikeLight({ age, seed }: AmbienceStrike, calm = false) {
         Math.exp(-(age - atS) / fallS),
   );
   return Math.min(1, Math.max(...lit)) * end;
+}
+/** Two faint flickers deep in the cloud after a strike: seconds after its beginning, how bright, and where along
+ * its way (-1 to 1). They rise and fall softly. */
+export const strikeFlickers = (seed: number) =>
+  [
+    { atS: 1.3 + 0.9 * hash(seed, 61), level: 0.34, along: hash(seed, 62) },
+    { atS: 2.8 + hash(seed, 63), level: 0.22, along: -hash(seed, 64) },
+  ] as const;
+/** The glow that a strike leaves in the fog along its way: 0 to 1, it sinks until `lastsS`. And the flicker in
+ * it, which `calm` leaves out. */
+export function strikeGlow(
+  { age, seed, lastsS }: Pick<AmbienceStrike, "age" | "seed" | "lastsS">,
+  calm = false,
+) {
+  if (age < 0 || age >= lastsS) return { light: 0, flicker: 0, along: 0 };
+  const sinks = (1 - age / lastsS) ** 1.6,
+    up = Math.min(1, age / 0.25);
+  let flicker = 0,
+    along = 0;
+  if (!calm)
+    for (const f of strikeFlickers(seed)) {
+      const t = age - f.atS;
+      if (t < 0) continue;
+      const light =
+        f.level *
+        Math.min(1, t / 0.12) *
+        Math.exp(-Math.max(0, t - 0.12) / 0.45) *
+        Math.min(1, (lastsS - age) / 0.5);
+      if (light > flicker) ((flicker = light), (along = f.along));
+    }
+  return {
+    light: (calm ? 0.5 : 1) * up * sinks * (0.92 + 0.08 * Math.sin(age * 2.3)),
+    ...{ flicker, along },
+  };
 }

@@ -20,5 +20,8 @@ test("a strike is announced by a weak leader that arrives as it hits", () => {
   expect(at(2_500)!.run).toBe(1);
   expect(most(false)).toBeGreaterThan(0.8);
   expect(most(true)).toBeLessThan(0.3);
-  expect(at(4_000)).toBeUndefined();
+  // The flash is over, its glow stays in the fog and sinks.
+  expect(at(4_000)!.light).toBe(0);
+  expect(at(4_000)!.glow).toBeGreaterThan(at(6_000)!.glow);
+  expect(at(7_600)).toBeUndefined();
 });

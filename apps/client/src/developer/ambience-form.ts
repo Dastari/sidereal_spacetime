@@ -396,10 +396,13 @@ export function ambienceGroups(
           ...([
             "storm",
             "perMinute",
-            "Strikes a minute",
+            "Strikes close by a minute",
             storm.perMinute,
           ] as const),
-          ...([{ min: 0, max: 20, step: 1 }, String] as const),
+          ...([
+            { min: 0, max: 6, step: 0.1 },
+            (n: number) => n.toFixed(1),
+          ] as const),
         ),
         slider(
           "storm",

@@ -113,7 +113,7 @@ async function main() {
       state.spaceRegion = areas.plain ? ordinary : fields.get(areas.look);
       world.update({ ...state });
     },
-    storm(kind: "near" | "far" | "none", after = 0) {
+    storm(kind: "near" | "far" | "deep" | "none", after = 0) {
       let best = 0;
       for (let t = 1_800_000_000; t < 1_800_001_200; t += 0.02) {
         const s = strikeAt({ perMinute: perMinute() }, t);
@@ -121,7 +121,8 @@ async function main() {
           if (s) continue;
           return void (stopped = t * 1000);
         }
-        if (!s || s.near !== (kind === "near")) continue;
+        if (!s || (s.deep ? "deep" : s.near ? "near" : "far") !== kind)
+          continue;
         const light = strikeLight(s);
         if (light > best) ((best = light), (stopped = (t + after) * 1000));
       }
