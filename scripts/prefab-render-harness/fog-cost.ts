@@ -8,6 +8,9 @@
  * `fog-cost-build.mjs` makes a folder of it that any web server can show.
  *   ?size=2560x1440  ?quick  ?backend=webgl|webgpu
  */
+import "@babylonjs/core/Engines/AbstractEngine/abstractEngine.timeQuery";
+import "@babylonjs/core/Engines/Extensions/engine.query";
+import "@babylonjs/core/Engines/WebGPU/Extensions/engine.query";
 import type { Scene } from "@babylonjs/core/scene";
 import type { AreaView } from "../../packages/render/src/environment/area-view";
 import type { RenderQuality } from "../../packages/render/src/render-quality";

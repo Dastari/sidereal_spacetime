@@ -7,7 +7,6 @@
  *   __areas.view = "flight" | "deck" | "helm"; __areas.half = metres from the middle to the upper edge
  *   __areas.storm("near" | "far" | "none") stops the clock of the lightning in its brightest moment.
  */
-import "@babylonjs/core/Engines/Extensions/engine.query";
 import { createWorld, type SceneState } from "@sidereal/render";
 import type { Scene } from "@babylonjs/core/scene";
 import { DARK_FIELD, DARK_FIELD_AREA } from "@sidereal/content/mapped-fields";
