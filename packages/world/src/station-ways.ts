@@ -72,6 +72,7 @@ import { hangarOf } from "./station-hangars";
 import {
   ALL_HANGARS,
   stationPeople,
+  stationPlace,
   stationPlaceOf,
   stationStructureOf,
   type StationPlace,
@@ -176,6 +177,104 @@ function doorsAhead(ctx: WaysContext, place: StationPlace, reachM: number) {
       !live.door(id)?.locked,
   );
 }
+/** Only the lift carrying this person matters. Passages includes both leaves
+ * of airlocks and the open hatches of berthed ships. */
+function sightStamp(
+  ctx: WaysContext,
+  place: StationPlace,
+  doors: ReadonlySet<string>,
+) {
+  const {
+    station,
+    stationId,
+    visit: { linkId },
+  } = place;
+  const shaft = stationWaysOf(station).shafts.get(linkId);
+  const lift = shaft && liftOf(shaft, stationLive(ctx, stationId));
+  return JSON.stringify([
+    station.plan.id,
+    station.plan.revision,
+    linkId,
+    lift?.phase,
+    lift?.to,
+    [...doors].sort(),
+  ]);
+}
+
+function rememberedSight(
+  ctx: WaysContext,
+  place: StationPlace,
+  doors: ReadonlySet<string>,
+) {
+  const row = ctx.db.stationSight?.characterId.find(place.visit.characterId);
+  return row?.stationId === place.stationId &&
+    row.deck === place.deck &&
+    row.stamp === sightStamp(ctx, place, doors)
+    ? row
+    : undefined;
+}
+
+/** A doorway can have no room. Only a missing or stale row needs the position. */
+export function stationRoomInView(ctx: WaysContext, place: StationPlace) {
+  const row = rememberedSight(
+    ctx,
+    place,
+    stationPassages(ctx, place.stationId).doors,
+  );
+  return row ? row.roomId : place.room;
+}
+
+/** In the same transaction as the position. Never consult the previous answer
+ * when computing the new one. */
+export function syncStationSight(
+  db: Partial<Context["db"]>,
+  actor: Parameters<typeof stationPlace>[1],
+) {
+  const table = db.stationSight;
+  if (!table) return;
+  const ctx = { db: db as Context["db"] };
+  const place = stationPlace(ctx, actor);
+  const old = table.characterId.find(actor.id);
+  if (!place) {
+    if (old) table.characterId.delete(actor.id);
+    return;
+  }
+  const { stationId, deck } = place;
+  const { doors } = stationPassages(ctx, stationId);
+  const next = {
+    characterId: actor.id,
+    stationId,
+    deck,
+    roomId: place.room,
+    stamp: sightStamp(ctx, place, doors),
+    roomsJson: JSON.stringify([...exactStationRooms(ctx, place, doors)].sort()),
+  };
+  if (!old) table.insert(next);
+  else if (
+    old.stationId !== stationId ||
+    old.deck !== deck ||
+    old.roomId !== next.roomId ||
+    old.stamp !== next.stamp ||
+    old.roomsJson !== next.roomsJson
+  )
+    table.characterId.update(next);
+}
+
+/** Once a second, cover upgrades, direct edits and changes while standing still.
+ * Until then a changed door, deck or lift invalidates the answer on read. */
+export function checkStationSights(db: Context["db"]) {
+  for (const { characterId } of db.stationVisit.iter()) {
+    const actor = db.character.id.find(characterId);
+    if (actor) syncStationSight(db, actor);
+  }
+  for (const { characterId } of [...db.stationSight.iter()])
+    if (
+      !db.stationVisit.characterId.find(characterId) ||
+      !db.character.id.find(characterId)
+    )
+      db.stationSight.characterId.delete(characterId);
+}
+
 /** Rooms a person can see: on a stair those of both decks, in a shut cabin none.
  * A little more than is drawn: also what a few steps would show. */
 export function stationRoomsInView(
@@ -184,14 +283,29 @@ export function stationRoomsInView(
   /** Shut doors this near count as open. */
   aheadM = 0,
 ): ReadonlySet<string> {
-  const { station, stationId, x, y } = place;
-  // Doors, and the hatches that are open.
-  let { doors } = stationPassages(ctx, stationId);
+  const { doors } = stationPassages(ctx, place.stationId);
+  // The outlook through windows uses a different, predictive range.
   if (aheadM)
-    doors = new Set([
-      ...doors,
-      ...doorsAhead(ctx, place, aheadM).map(({ id }) => id),
-    ]);
+    return exactStationRooms(
+      ctx,
+      place,
+      new Set([
+        ...doors,
+        ...doorsAhead(ctx, place, aheadM).map(({ id }) => id),
+      ]),
+    );
+  const row = rememberedSight(ctx, place, doors);
+  return row
+    ? new Set(JSON.parse(row.roomsJson) as string[])
+    : exactStationRooms(ctx, place, doors);
+}
+
+function exactStationRooms(
+  ctx: WaysContext,
+  place: StationPlace,
+  doors: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const { station, stationId, x, y } = place;
   const ways = stationWaysOf(station),
     link = place.visit.linkId;
   const stair = ways.stairs.get(link);

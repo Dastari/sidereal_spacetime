@@ -1305,6 +1305,7 @@ const db = schema(
     stationFound: stationPlanTables.stationFound,
     stationVisit: stationPlanTables.stationVisit,
     stationOutlook: stationPlanTables.stationOutlook,
+    stationSight: stationPlanTables.stationSight,
     stationBerthClaim: stationDockingTables.stationBerthClaim,
     stationBerthState: stationDockingTables.stationBerthState,
     hangarGuest: stationDockingTables.hangarGuest,
@@ -3088,7 +3089,10 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     );
     if (placesResult.changed)
       shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);
-    if (secondChanged) findPlaces(ctx);
+    if (secondChanged) {
+      stationWays.checkStationSights(ctx.db);
+      findPlaces(ctx);
+    }
     if (movedLately) refreshSignals(ctx, movedLately);
   } finally {
     restoreCaller();

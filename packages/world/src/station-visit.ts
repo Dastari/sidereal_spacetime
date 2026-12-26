@@ -27,6 +27,7 @@ export type StationReadContext = {
         Db,
         | "stationPlanHost"
         | "stationVisit"
+        | "stationSight"
         | "stationBerthClaim"
         | "stationHatch"
         | "constructionInstance"
