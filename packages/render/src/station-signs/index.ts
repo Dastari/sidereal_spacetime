@@ -45,6 +45,7 @@ import {
   createNeonRoom,
   type NeonSign,
 } from "./neon";
+import { padAbove } from "@sidereal/sim/station-pad";
 import { createGuideLine } from "./guide";
 import {
   NEON_BOARD,
@@ -90,6 +91,8 @@ const SIGN_LIGHT: Record<StationLighting, readonly [number, number, number]> = {
 };
 /** Paint sits this far above the floor plates and grates. */
 const PAINT_HEIGHT_M = 0.014;
+/** The plate of a landing pad with its marks and rivets, and a little more. */
+const PLATE_M = 0.05;
 
 export interface StationSignsOptions {
   /** Station frame of one wing; +Y north is the renderer's -Z. */
@@ -496,7 +499,11 @@ export function createStationSigns(
   lamp.emissiveColor = Color3.White();
   lamp.backFaceCulling = false;
   lamp.disableDepthWrite = true;
-  const lineZ = (deck: number) => (deck - 2) * pitch + PAINT_HEIGHT_M + 0.006;
+  // In an own hangar it runs over the plate of the landing pad, which lies on the floor.
+  const lineZ = (deck: number, room: string) =>
+    (deck - 2) * pitch +
+    PAINT_HEIGHT_M +
+    (padAbove(plan, room) ? PLATE_M : 0.006);
   let guideLine: ReturnType<typeof createGuideLine> | undefined,
     escape: ReturnType<typeof createGuideLine> | undefined;
   function refresh(only: Iterable<string>) {

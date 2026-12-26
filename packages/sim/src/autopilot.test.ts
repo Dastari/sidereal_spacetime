@@ -211,3 +211,22 @@ it("goes around what stands in the way, and still reaches a goal beside it", () 
   }
   expect(routeLeg({ x: 0, y: 0 }, { x: 0, y: 4_500 }, stands)).toBeUndefined();
 });
+it("goes round two rocks that leave no way between them, and does not turn from one to the other", () => {
+  const goal = { x: 0, y: 300 },
+    rocks = [
+      { x: -25, y: 0, radius: 42 },
+      { x: 28, y: 40, radius: 42 },
+    ];
+  let at = { x: 0, y: -200 },
+    steps = 0;
+  for (; at !== goal && steps < 200; steps++) {
+    const to = routeLeg(at, goal, rocks) ?? goal,
+      part = 5 / Math.hypot(to.x - at.x, to.y - at.y);
+    at =
+      to === goal && part >= 1
+        ? goal
+        : { x: at.x + (to.x - at.x) * part, y: at.y + (to.y - at.y) * part };
+  }
+  // 500 m straight on would be 100 steps.
+  expect(steps).toBeLessThan(115);
+});

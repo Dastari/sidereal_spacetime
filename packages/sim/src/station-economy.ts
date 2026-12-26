@@ -388,14 +388,29 @@ export const loadedAt = (arrivesMicros: bigint) =>
 /** Goods aboard a ship as they are written down: shop, model, quality, count. */
 export type Cargo = [string, string, string, number][];
 export const parseCargo = (goods: string) => JSON.parse(goods) as Cargo;
+/** The name of the shelf for each of the goods, by the list of shelves it belongs to. */
+const sections = new WeakMap<readonly Shelf[], Map<string, string>>();
+function sectionsOf(planId: string): ReadonlyMap<string, string> {
+  const shelves = tradedShelves(planId);
+  let named = sections.get(shelves);
+  if (!named) {
+    named = new Map();
+    for (const { shop, offer } of shelves) {
+      const key = shop.id + " " + wareKey(offer);
+      if (offer.section && !named.has(key)) named.set(key, offer.section);
+    }
+    sections.set(shelves, named);
+  }
+  return named;
+}
 /** The kinds of goods in it, by the names of the shelves they go to, most shelves first. */
 export function cargoKinds(planId: string, goods: string): string[] {
-  const kinds = new Map<string, number>();
+  const kinds = new Map<string, number>(),
+    named = sectionsOf(planId);
   for (const [shopId, definitionId, quality] of parseCargo(goods)) {
-    const ware = wareKey({ definitionId, quality }),
-      section = tradedShelves(planId).find(
-        ({ shop, offer }) => shop.id === shopId && wareKey(offer) === ware,
-      )?.offer.section;
+    const section = named.get(
+      shopId + " " + wareKey({ definitionId, quality }),
+    );
     if (section) kinds.set(section, (kinds.get(section) ?? 0) + 1);
   }
   return [...kinds].sort((a, b) => b[1] - a[1]).map(([kind]) => kind);
