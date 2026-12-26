@@ -747,7 +747,7 @@ export default function App({
     screenDisplay = useRef(false);
   const shownPanel = openPanel || screenHere;
   const openDeveloper = useRef<() => unknown>(() => {});
-  const openBuilder = useRef<() => unknown>(() => {});
+  const openBuilder = useRef(async () => {});
   /** A ship stands on the bench of the ship builder: nothing of the world around it is drawn. */
   const onBench = useRef(false);
   const closeFurnishingPlacement = useCallback(() => {
@@ -1337,7 +1337,7 @@ export default function App({
               ? {
                   label: "Change your ship",
                   short: "Your ship",
-                  run: () => void openBuilder.current(),
+                  run: () => openBuilder.current(),
                 }
               : undefined,
           invalidate,
@@ -1958,7 +1958,6 @@ export default function App({
     builtKey: installedSceneKey,
     showStore: showToolStore,
     refresh: () => refresh((v) => v + 1),
-    notice: setError,
     opened: closeServicePanel,
   });
   openBuilder.current = builder.open;
