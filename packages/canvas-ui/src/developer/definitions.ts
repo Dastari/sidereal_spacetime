@@ -27,6 +27,8 @@ export interface DefinitionLine {
   readonly name: string;
   readonly icon?: DataIcon;
   readonly state: { readonly label: string; readonly tone: DataTone };
+  /** Show small changes to a rate at the precision of its editor. */
+  readonly decimals?: number;
   /** What the columns of this kind show. */
   readonly values: Readonly<Record<string, string | number | undefined>>;
   /** What a column said before a change that is not made yet. */
@@ -97,11 +99,15 @@ export interface DeveloperDefinitionsProps {
   readonly form?: DefinitionFormProps;
 }
 
-const numberText = (value: string | number | undefined, unit?: string) =>
+const numberText = (
+  value: string | number | undefined,
+  unit?: string,
+  decimals = 2,
+) =>
   value === undefined || value === ""
     ? "—"
     : (typeof value === "number"
-        ? value.toLocaleString("en-AU", { maximumFractionDigits: 2 })
+        ? value.toLocaleString("en-AU", { maximumFractionDigits: decimals })
         : value) + (unit ? ` ${unit}` : "");
 const GAP = 12;
 /** Less than this for the values and the list of changes together: only the values. Each changed one is
@@ -155,8 +161,9 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
           filter: c.number ? "number" : c.choice ? "choice" : "text",
           ...(c.number && {
             cell: (d) => {
-              const now = numberText(d.values[c.id], c.unit),
-                old = d.before && numberText(d.before[c.id], c.unit);
+              const now = numberText(d.values[c.id], c.unit, d.decimals),
+                old =
+                  d.before && numberText(d.before[c.id], c.unit, d.decimals);
               return old === undefined || old === now
                 ? { text: now }
                 : { text: `${old} → ${now}`, tone: "warning" };

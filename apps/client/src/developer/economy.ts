@@ -475,6 +475,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
         made.push({
           id,
           name,
+          decimals: setting.decimals,
           values: { price, base, unit, class: group },
           ...(was !== price && { before: { price: was, base } }),
           state:

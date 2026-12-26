@@ -105,6 +105,7 @@ it("edits a setting in its own unit and previews a whole group without writing",
   view().openTab("settings");
   expect(view().lines.length).toBeGreaterThanOrEqual(20);
   expect(view().lines.length).toBeLessThanOrEqual(30);
+  expect(line("setting:recovery:kept").decimals).toBe(3);
   const recipe = "setting:make:iron-ingot:seconds";
   expect(line(recipe)).toBeUndefined();
   expect(view().sections!.searchRows!().some((row) => row.id === recipe)).toBe(
