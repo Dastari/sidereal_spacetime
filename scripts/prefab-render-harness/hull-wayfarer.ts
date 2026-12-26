@@ -105,7 +105,7 @@ async function main() {
   if (q.get("crew") === "t2") {
     world.customizeCrew({
       bodyType: "male",
-      hairStyle: "spiked_quiff",
+      hairStyle: "hair.spiky",
       weapon: "none",
       backpack: true,
       equippedComponents: {

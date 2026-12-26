@@ -173,6 +173,7 @@ test("moves a person from ship to station and remembers the way back", () => {
       deck: 2,
       z: 0,
       linkId: "",
+      hangarId: "",
       returnShipId: "ship0",
       revision: 1n,
     },

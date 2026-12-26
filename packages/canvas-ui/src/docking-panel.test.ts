@@ -68,6 +68,9 @@ it("opens the free berths and asks for one, or for any", () => {
   const closed = draw(panel);
   expect([...closed.buttons.keys()]).toEqual(["dock-ask"]);
   expect(closed.words).toContain("3 free berths fit your ship.");
+  expect(
+    draw(createDockingPanel(), { collarsOnly: true }).words.join(" "),
+  ).toContain("Too large for a landing pad: your ship docks at a collar.");
   closed.buttons.get("dock-ask")!();
   expect(closed.changed).toHaveBeenCalled();
   const open = draw(panel);

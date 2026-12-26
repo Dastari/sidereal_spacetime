@@ -124,7 +124,7 @@ test("a visitor who is put on another deck by hand is there for the views within
     ctx.db.stationVisit.insert({
       ...{ characterId, owner: alice.identity, visitId: "visit" },
       ...{ stationId: "station", returnShipId: actor.shipId },
-      ...{ returnX: 0, returnY: 0, deck: 0, z: 0, linkId: "" },
+      ...{ returnX: 0, returnY: 0, deck: 0, z: 0, linkId: "", hangarId: "" },
       revision: 1n,
     }),
   );

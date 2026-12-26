@@ -79,6 +79,8 @@ export interface SystemMenuProps {
     readonly motion: (reduced: boolean) => void;
     readonly reducedFlash: boolean;
     readonly flash: (reduced: boolean) => void;
+    readonly effectAmount?: number;
+    readonly setEffectAmount?: (amount: number) => void;
     readonly chatter?: boolean;
     readonly setChatter?: (on: boolean) => void;
     readonly ideas?: boolean;
@@ -263,12 +265,32 @@ export function createSystemMenu(ui: CanvasUI) {
       "flash",
       { x: r.x - 8, y, w: r.w + 16, h: 44 },
       {
-        label: "Reduced flashing",
-        description: "Signal lights stay on instead of flashing.",
+        label: "Fewer flashes and shaking",
+        description:
+          "Lights stay on instead of flashing, and the picture does not tear or sway.",
         on: d.reducedFlash,
         change: d.flash,
       },
     );
+    if (d.setEffectAmount) {
+      const effects = {
+        label: "Screen effects",
+        value: Math.round((d.effectAmount ?? 1) * 100),
+        min: 0,
+        max: 100,
+        step: 5,
+        format: (v: number) => (v ? Math.round(v) + "%" : "Off"),
+        change: (v: number) => d.setEffectAmount!(v / 100),
+      };
+      y += 10;
+      drawSlider(
+        ui,
+        "screen-effects",
+        { ...r, y, h: sliderHeight(ui, effects) },
+        effects,
+      );
+      y += sliderHeight(ui, effects);
+    }
     y += 22;
     y += heading({ ...r, y }, "World");
     if (d.setChatter)

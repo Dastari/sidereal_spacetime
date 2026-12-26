@@ -14,7 +14,9 @@ import {
   createReviewedPlanetRuntime,
   type ReviewedPlanetRuntime,
 } from "./reviewed-native/runtime";
-import { createYellowStarRuntime } from "./yellow-star-runtime";
+import { starKind, starLook } from "@sidereal/content/stars";
+import type { StarSky } from "./stellar-parts";
+import { createStarRuntime, STAR_ENVELOPE } from "./stellar-runtime";
 import { createNativePlanetAtmosphere } from "./planet-atmosphere";
 import type { createPlanetWorkerClient } from "./planet-worker-client";
 import type { createPlanetShadows } from "./planet-shadows";
@@ -30,7 +32,7 @@ import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 
 type Runtime = {
   root: TransformNode;
-  update(projected: number, time: number): void;
+  update(projected: number, time: number, camera: Vector3): void;
   ready(): boolean;
   lod(): number;
   error?(): string | undefined;
@@ -74,16 +76,21 @@ export interface ArrivalAhead {
   y: number;
   bodies?: readonly SpaceBodyState[];
 }
+const signatureOf = (body: SpaceBodyState) =>
+  [
+    ...[body.appearance, body.seed, body.radius],
+    ...[body.star?.temperatureK, body.star?.ageGyr, body.star?.colour],
+  ].join(":");
 function frustumEnvelope(body: Pick<SpaceBodyState, "kind" | "appearance">) {
   // Gas giants carry rings and stars carry flares/corona; regular planets need
   // only a modest margin for clouds, relief and atmosphere.
+  const sort = starKind(body.appearance)?.sort;
+  if (sort) return STAR_ENVELOPE[sort];
   return body.kind === "star" || body.appearance.startsWith("gas") ? 3.2 : 1.35;
 }
 export const isReviewedSystemBody = (
   body: Pick<SpaceBodyState, "appearance">,
-) =>
-  body.appearance === "yellow-main-sequence-r013" ||
-  !!reviewedNativePlanet(body.appearance);
+) => !!starKind(body.appearance) || !!reviewedNativePlanet(body.appearance);
 /** Camera-selected native bodies share the existing worker/shadow scheduler.
  * Three retained bodies bound memory. Each body retains its own ready LOD levels;
  * incomplete replacements never displace its currently visible native node. */
@@ -97,6 +104,7 @@ export function createReviewedSystemBodies(
     shareTemperateInvariantBanks?: boolean;
     lightDirection?: Vector3;
     manageGlowEnabled?: boolean;
+    sky?: StarSky;
   } = {},
 ) {
   const manageGlowEnabled = options.manageGlowEnabled !== false;
@@ -216,15 +224,16 @@ export function createReviewedSystemBodies(
     const abortUpload = () => upload.dispose();
     signal.addEventListener("abort", abortUpload, { once: true });
     try {
-      if (body.appearance === "yellow-main-sequence-r013") {
-        const star = await createYellowStarRuntime(scene, {
-          bodyId: body.id,
-          radius: body.radius,
-          signal,
+      if (starKind(body.appearance)) {
+        const star = await createStarRuntime(scene, {
+          ...{ bodyId: body.id, appearance: body.appearance },
+          ...{ traits: body.star, radius: body.radius, seed: body.seed },
+          ...{ signal, sky: options.sky },
         });
         created = {
           root: star.root,
-          update: (_p, time) => star.update(time),
+          update: (projected, time, camera) =>
+            star.update(time, camera, projected),
           ready: () => true,
           lod: () => 2,
           dispose: star.dispose,
@@ -369,6 +378,8 @@ export function createReviewedSystemBodies(
             light = createDistantStar(scene, body.id);
             distantStars.set(body.id, light);
           }
+          const look = starLook(body.appearance, body.star);
+          if (look) light.colour(look);
           if (unseen(body)) light.mesh.setEnabled(false);
           else light.update(tempPosition, camera, projected);
         }
@@ -442,7 +453,7 @@ export function createReviewedSystemBodies(
         entry.body = body;
         entry.seen = ++serial;
         entry.priority = projected;
-        const signature = `${body.appearance}:${body.seed}:${body.radius}`;
+        const signature = signatureOf(body);
         if (
           !entry.pending &&
           entry.active?.signature !== signature &&
@@ -456,14 +467,14 @@ export function createReviewedSystemBodies(
           if (body.kind === "planet")
             entry.active.runtime.root.rotation.y =
               body.heading + planetAxialAngle(body.seed, rotationAge);
-          entry.active.runtime.update(projected, time);
+          entry.active.runtime.update(projected, time, camera);
         }
         if (entry.pending?.runtime) {
           entry.pending.runtime.root.position.copyFrom(position);
           if (body.kind === "planet")
             entry.pending.runtime.root.rotation.y =
               body.heading + planetAxialAngle(body.seed, rotationAge);
-          entry.pending.runtime.update(projected, time);
+          entry.pending.runtime.update(projected, time, camera);
         }
         const failure =
           entry.pending?.runtime?.error?.() ?? entry.active?.runtime?.error?.();
@@ -554,7 +565,7 @@ export function createReviewedSystemBodies(
           entry.body = next;
           entry.seen = ++serial;
           entry.priority = size;
-          const signature = `${next.appearance}:${next.seed}:${next.radius}`;
+          const signature = signatureOf(next);
           if (
             !entry.error &&
             entry.active?.signature !== signature &&
@@ -562,7 +573,7 @@ export function createReviewedSystemBodies(
           )
             void start(entry, signature);
           // Request the detail level needed on arrival. The root is disabled.
-          (entry.pending ?? entry.active)?.runtime?.update(size, time);
+          (entry.pending ?? entry.active)?.runtime?.update(size, time, camera);
         }
       }
       for (let i = 0; i < MAX_RETAINED; i++) topSlots[i].body = undefined;

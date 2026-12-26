@@ -342,7 +342,7 @@ function visibleStationBodies(
   const bodies = [];
   // Positions are read only once somebody else is on the station.
   let sight: ReturnType<typeof stationSight> | undefined;
-  for (const person of stationPeople(ctx, place.stationId))
+  for (const person of stationPeople(ctx, place.stationId, place.hangarId))
     if (
       person.body.id === a.id ||
       (sight ??= stationSight(ctx, place)).seesPerson(person)
