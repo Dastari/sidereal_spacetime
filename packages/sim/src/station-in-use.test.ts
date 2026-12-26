@@ -3,7 +3,12 @@ import {
   KEYSTONE_CLOSED_PLAN,
   KEYSTONE_PAD_PLAN,
   KEYSTONE_PLAN,
+  TUMBE_PLAN,
 } from "@sidereal/content/station-plan";
+import {
+  TUMBE_BOTH_PLAN,
+  TUMBE_OLD_PLAN,
+} from "@sidereal/content/station-tumbe-old";
 import { stationPeople } from "@sidereal/content/station-posts";
 import type { StationCommand } from "./station-draft";
 import { editStation } from "./station-draft";
@@ -223,4 +228,36 @@ test("the landing pads come onto Keystone round ships and people, and go when no
   expect(whyNotInUse(pads, closed, { ...left, things: [room("h2")] })).toMatch(
     "Something still lies in Hangar 2",
   );
+});
+
+test("the old bay leaves Tumbe with its whole wing, when nobody and nothing is in it", () => {
+  const [old, both, pads] = [TUMBE_OLD_PLAN, TUMBE_BOTH_PLAN, TUMBE_PLAN].map(
+      (plan) => compileStation(plan, furnishOf(plan)),
+    ) as ReturnType<typeof compileStation>[],
+    { polygon, deck } = both!.rooms.get("bay")!,
+    // Beside a ship: along the back wall.
+    [x, y] = [0, 1].map(
+      (i) => polygon.reduce((sum, p) => sum + p[i]!, 0) / 4,
+    ) as [number, number],
+    ships = [
+      { name: "Tern", berth: "T1" },
+      { name: "Moth", berth: "R1" },
+    ],
+    use = { people: [], outside: [], lines: [], things: [], ships };
+  // The pad comes while a ship is in the bay, and goes again.
+  expect(whyNotInUse(old!, both!, use)).toBeUndefined();
+  expect(whyNotInUse(both!, old!, use)).toBeUndefined();
+  expect(whyNotInUse(both!, pads!, use)).toMatch("Moth is docked at");
+  const below = { ...use, ships: [ships[0]!, { name: "Moth", berth: "P1" }] };
+  expect(whyNotInUse(both!, pads!, below)).toBeUndefined();
+  expect(whyNotInUse(pads!, both!, below)).toBeUndefined();
+  expect(
+    whyNotInUse(both!, pads!, {
+      ...below,
+      people: [{ name: "Ana", deck, x, y }],
+    }),
+  ).toMatch("Ana is in Repair bay, which goes");
+  expect(
+    whyNotInUse(both!, pads!, { ...below, things: [{ deck, x, y }] }),
+  ).toMatch("Something still lies in Repair bay");
 });

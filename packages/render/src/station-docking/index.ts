@@ -933,6 +933,7 @@ function createStation(
             state.landed?.some((s) => s.aboard && s.berthId === berth.id)
               ? left
               : 1,
+            detail,
           )
         )
           changed = true;

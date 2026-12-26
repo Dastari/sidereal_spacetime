@@ -100,7 +100,7 @@ export interface StationRoom {
    * default: light and no more. "open": from close by the real room and the
    * people in it, never what is behind its doors. */
   glassMode?: "glow" | "open";
-  /** The covers in the floor of a hangar are plates of many old ships, each in
+  /** The landing pad in this bay is made of plates of many old ships, each in
    * the colour that it came with. */
   floor?: "patched";
 }
@@ -627,6 +627,10 @@ function stationOpeningClear(
   return true;
 }
 
+/** Old revisions of these still have floors that open round a ship (kind "bay"), until no station
+ * stands on them. No other station gets one (owner, 2026-12-26). */
+const STILL_WITH_BAYS = ["keystone", "tumbe"];
+
 /** Everything wrong with a plan, in words. Empty means it can be built. */
 export function stationPlanErrors(plan: StationPlan): string[] {
   const errors: string[] = [];
@@ -751,6 +755,10 @@ export function stationPlanErrors(plan: StationPlan): string[] {
   for (const item of [...plan.fixtures, ...plan.berths])
     if (!rooms.has(item.room)) errors.push(`${item.id} is in a missing room`);
   for (const berth of plan.berths) {
+    if (berth.kind === "bay" && !STILL_WITH_BAYS.includes(plan.id))
+      errors.push(
+        `${berth.id}: no floor opens round a ship. Ships dock on landing pads or at collars`,
+      );
     if (berth.kind !== "pad") continue;
     const bay = rooms.get(berth.room),
       hangar = rooms.get(berth.hangar ?? "");
