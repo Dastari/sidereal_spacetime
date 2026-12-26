@@ -24,8 +24,7 @@ export function underside(
     foot = Math.round(bottom - belly * 0.82),
     pen = new Pen(out, "outside", { x: 0, y: 0, turn: 0 });
   for (const loop of insetOutline(main.outline, 10))
-    // It stands a little lower than the lower hull round it. Flush with it, its edge
-    // was a dotted line of light: one saw through the crack.
+    // A little lower than the lower hull round it, so that no crack stays between them.
     pen.prism(
       "hull.keel",
       "plate",
