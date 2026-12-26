@@ -1,328 +1,328 @@
 {
-  "sha256": "b160e7495ba94b523120f7765520dfb6b3acd8c14bafb7bd2c71be2710290488",
-  "bytes": 820518,
+  "sha256": "15a8b941b919770df3789ff37bba8031e10a260f95798cc42586d75ac4cc1642",
+  "bytes": 615817,
   "pieces": [
     {
       "id": "module.mining-laser.t2.lg",
-      "sha256": "eba8c37fe71abc9533bf2aba7d3ba05e4f4f50c058b549f909c87589f455060d",
-      "bytes": 131276,
-      "triangles": 2216
+      "sha256": "0f66bf23d0f46e3a5b8d46c05aecc47a491fbb6727b852d343e8b97b6ad39dd2",
+      "bytes": 126376,
+      "triangles": 1924
     },
     {
       "id": "far.module.mining-laser.t2.lg",
-      "sha256": "ca1a604db9e92f2942b43e5966e6ef5b36624750d6e5615c0baa9cec8f8cf26e",
-      "bytes": 129056,
-      "triangles": 2172
+      "sha256": "5bf78c96477376c1ea48a407068e4a116c51731d5c5d1f7a784bb52f7b8d759a",
+      "bytes": 113820,
+      "triangles": 1716
     },
     {
       "id": "module.mining-laser.t2.md",
-      "sha256": "3f94dc37858894953d032c51094d20024550e04ae465bb6d5590a94b306e8695",
-      "bytes": 113876,
-      "triangles": 1864
+      "sha256": "441097ce6cec91a94f968b107522597bfd11c21779ee357f94ffcd2c57c2f692",
+      "bytes": 111280,
+      "triangles": 1644
     },
     {
       "id": "far.module.mining-laser.t2.md",
-      "sha256": "b51d55a400bdf71386c2e251460d54c8e74b73f4f2cae35167337ce40bf1bcce",
-      "bytes": 92704,
-      "triangles": 1458
+      "sha256": "ce8b105205ff79bfa4eb99d7f4e63378406a08bf05deefd6d5b5b5637432c0b1",
+      "bytes": 98736,
+      "triangles": 1436
     },
     {
       "id": "module.mining-laser.t2.sm",
-      "sha256": "dd717f4dc9e5a929887fc3923c12532f2720c0337ec02b05b8e0ea4979c3a5b1",
-      "bytes": 81856,
-      "triangles": 1236
+      "sha256": "2c02877fd44f7b8549a0856c034e2fe996d7d54fa5c4fb19a8ec48ea5c11d533",
+      "bytes": 85280,
+      "triangles": 1168
     },
     {
       "id": "far.module.mining-laser.t2.sm",
-      "sha256": "d00c33151bea131a92527709fbbba7496bba1013aec2ef6c504a72f6543b98ab",
-      "bytes": 56236,
-      "triangles": 694
+      "sha256": "65543cfbe337920e0be3093d3d9bacfa91df8942eb7ea017eade386be1418a99",
+      "bytes": 79252,
+      "triangles": 1068
     },
     {
       "id": "module.mining-laser.t3.lg",
-      "sha256": "c96b501b6abaeb56cd5f6a76a1f9cf90a87f7a141484c26ebd94be3d9711e4c4",
-      "bytes": 129704,
-      "triangles": 2204
+      "sha256": "b82c6fd1e975194f291b283ad44b8e6b5922bbde091be9d4dff34f8b3b668451",
+      "bytes": 119016,
+      "triangles": 1920
     },
     {
       "id": "far.module.mining-laser.t3.lg",
-      "sha256": "803657ee94e63271e178176d2078da72e3f453c40ba32bb341c1cf68c73f4614",
-      "bytes": 125272,
-      "triangles": 2118
+      "sha256": "7d4f32de278a61172e7fc1650b6f72739bb51c946fe41d2206c53a4a9fc7e8e3",
+      "bytes": 103036,
+      "triangles": 1644
     },
     {
       "id": "module.mining-laser.t3.md",
-      "sha256": "d4df3cf5195e1ae73041c2042f1060c2ab82c85d1c33f5dbe99abe35e2c7b934",
-      "bytes": 111108,
-      "triangles": 1826
+      "sha256": "d87640f8f71f9b96503981497a5150f09e55c786f93468d03ce3511229fbc468",
+      "bytes": 104444,
+      "triangles": 1640
     },
     {
       "id": "far.module.mining-laser.t3.md",
-      "sha256": "a15091f25382da8840f07c7a2254258ce8fcf47b9ff3fd15e658136a5011c937",
-      "bytes": 92396,
-      "triangles": 1448
+      "sha256": "ed9affe14bcde061e994df3489a66f3605a0e3580018ce561c8beac717277b85",
+      "bytes": 88612,
+      "triangles": 1364
     },
     {
       "id": "module.mining-laser.t3.sm",
-      "sha256": "bb9211370b6032b77d3aa45f821e568f3bdbf196408eeb638d17e13590ce7b50",
-      "bytes": 81940,
-      "triangles": 1238
+      "sha256": "8e4b2976f6b82f22aebb62062724b64d098481aa89bd40d877bad3d7666e6fbd",
+      "bytes": 76640,
+      "triangles": 1104
     },
     {
       "id": "far.module.mining-laser.t3.sm",
-      "sha256": "f3546d0d35dfada15cba5027551b5154a9373012549f9770b06cd23c575cbf20",
-      "bytes": 57584,
-      "triangles": 722
+      "sha256": "a5c7298776af4eb7ad24679cf1e4c33b079ea826dcb875d9b60d0aa4adf942ce",
+      "bytes": 66580,
+      "triangles": 924
     },
     {
       "id": "module.mining-laser.t4.lg",
-      "sha256": "ad96ab41a33a6e3fc0a71f69aa28c4098c9deb0cab1b0bcd96dc9a77c08f7012",
-      "bytes": 119164,
-      "triangles": 2015
+      "sha256": "9a451e9e3e4e8e2f3c365a2843943c8c275fc67d3c6b30588aa2ce0031662340",
+      "bytes": 128668,
+      "triangles": 2144
     },
     {
       "id": "far.module.mining-laser.t4.lg",
-      "sha256": "ca9f74f2f41dbebb957bc247d27d3c90f90d0d213a3e215b31cf3e171c4e856a",
-      "bytes": 112952,
-      "triangles": 1893
+      "sha256": "b7dc6cb46d386953168fcc90168f778721ef5231a4f3e3700ad9c015ff2c411e",
+      "bytes": 105148,
+      "triangles": 1708
     },
     {
       "id": "module.mining-laser.t4.md",
-      "sha256": "ec88c54a92f611016ff0ca77e5dd31119ce895dad3194596c0c12d0c4ee99ee0",
-      "bytes": 113076,
-      "triangles": 1894
+      "sha256": "3a1d6f677ace03d3ddd1b353c314dbe88dd77a3f250ebb1ade888ab1d9a12d73",
+      "bytes": 111632,
+      "triangles": 1816
     },
     {
       "id": "far.module.mining-laser.t4.md",
-      "sha256": "79b58ffe7bef9db398af915ba44e938212c71f02c8f978e44a2e0b035ef5fbf1",
-      "bytes": 91760,
-      "triangles": 1454
+      "sha256": "8b51bf6a5c2554a9a4968d678d6b1fd9b796e4a12f43af96ecafc0d766b9473d",
+      "bytes": 89420,
+      "triangles": 1404
     },
     {
       "id": "module.mining-laser.t4.sm",
-      "sha256": "de87f1296ccfe4636afcbfe939ea155c02407140601fb3106b2191b5ec4e3748",
-      "bytes": 81324,
-      "triangles": 1232
+      "sha256": "e6e6d41ad7a011856147b900621420b4e087eef3a4d4fc2acc9897acd6e06ed4",
+      "bytes": 74500,
+      "triangles": 1084
     },
     {
       "id": "far.module.mining-laser.t4.sm",
-      "sha256": "0abc5ef5ba0f6f86380f787cf6e0c91b67054e4e534eeed03a6618fac6b32eb4",
-      "bytes": 56140,
-      "triangles": 712
+      "sha256": "ef0b0f6aed17326a206300f6d1a61e0a39c7761e31903a3a5817db0625916d32",
+      "bytes": 64724,
+      "triangles": 904
     },
     {
       "id": "module.mining-laser.t5.lg",
-      "sha256": "39cb39120b853fbd34bc0a852fbcfb69f1efeb2b5c6a93eb80a48bddfe18dbcd",
-      "bytes": 119656,
-      "triangles": 1931
+      "sha256": "d358f9f0f0c401e7de3ab29a9b3ae79f4c2f5eb5560b7be021ce3d5f69921eca",
+      "bytes": 163080,
+      "triangles": 2596
     },
     {
       "id": "far.module.mining-laser.t5.lg",
-      "sha256": "62fb1bf959393842bf71181d13ff7cf963c9a804b52701f8208be1f07dc4f040",
-      "bytes": 119580,
-      "triangles": 1927
+      "sha256": "e734df246657b80a17aed82b0ccdc9bff8c9a443fe4b8cdf24d0228ddd160c92",
+      "bytes": 142148,
+      "triangles": 2208
     },
     {
       "id": "module.mining-laser.t5.md",
-      "sha256": "23292007ea8f807bfe0e1f087e126242a3ec96c1cc140cac9a3955b31b173ff2",
-      "bytes": 113420,
-      "triangles": 1812
+      "sha256": "e16230fd58d89c119aa089bd278986638cf1d14f24ee0fb865b0cf755d414655",
+      "bytes": 142820,
+      "triangles": 2224
     },
     {
       "id": "far.module.mining-laser.t5.md",
-      "sha256": "8f2cc779636caa61d17de3c0b56882424275a4e54cd2dfdf980dddea8e83d8fb",
-      "bytes": 106488,
-      "triangles": 1674
+      "sha256": "999df94370cb5672c7b4dd2185b3bdc8321e6448e28314c77588fbbd016d50d0",
+      "bytes": 123200,
+      "triangles": 1860
     },
     {
       "id": "module.mining-laser.t5.sm",
-      "sha256": "f3bc78953a23671aee74d231dab2964fb0f8b4a1f99e3cbf685df3606f49c81d",
-      "bytes": 77992,
-      "triangles": 1088
+      "sha256": "cf46f3adbea2d771cb67eb581b5aa9ed03435d020088eebcf5c17b9fa4bfaa2e",
+      "bytes": 100152,
+      "triangles": 1456
     },
     {
       "id": "far.module.mining-laser.t5.sm",
-      "sha256": "9daf22dc4b63283bb948531137be2cd0ecb257ee6c5d0aa01347fe9488dfcd9b",
-      "bytes": 65900,
-      "triangles": 844
+      "sha256": "5538e517e8816c3ec5c2319e25cc56d02c6c3d3fcf2f220814a0cb257bdc43ce",
+      "bytes": 88980,
+      "triangles": 1268
     },
     {
       "id": "module.point-defense.t2.md",
-      "sha256": "0bebfda107a1a88e55345280ceebea6452a2e1aa2556e187f3632b7964920de5",
-      "bytes": 138968,
-      "triangles": 2430
+      "sha256": "9a8f26f74fc8bf56baf5932dcb4d8e86278508a780f9e33c3d565e8b65dad1a5",
+      "bytes": 87528,
+      "triangles": 1348
     },
     {
       "id": "far.module.point-defense.t2.md",
-      "sha256": "cdbabeb1d62f4770ef862e209354af25155419edb1ecd8822d9ae48b8aab237d",
-      "bytes": 92520,
-      "triangles": 1570
+      "sha256": "522d8c92455bc6ce4da7fe38d7111aa1a289299b70737a6b3c980880d4ab1fcf",
+      "bytes": 81144,
+      "triangles": 1236
     },
     {
       "id": "module.point-defense.t2.sm",
-      "sha256": "618ffb9381777aa72e23983ecda714236ef2b630299eb88173cc71317a8c2eb2",
-      "bytes": 71668,
-      "triangles": 1100
+      "sha256": "e853b8705ae7bb5732c96965ccbae3203f37837d46858aa5b076a3b12f6ffdc3",
+      "bytes": 74804,
+      "triangles": 1064
     },
     {
       "id": "far.module.point-defense.t2.sm",
-      "sha256": "489e9ae4cc2528807272774365aecaa293d2218821758423632735a64a7c1fea",
-      "bytes": 64304,
-      "triangles": 930
+      "sha256": "57a352ed7ae3fb5ebb387f16ba83014912606713c43bf0bf3195846e9fe98f53",
+      "bytes": 70740,
+      "triangles": 1004
     },
     {
       "id": "module.point-defense.t3.md",
-      "sha256": "d36d71fdd3241f6afef1c99d5a63212b2d97da899084fd73bd3fccfbd4a9912c",
-      "bytes": 144040,
-      "triangles": 2448
+      "sha256": "c43c8539c4f1d734b296c15e2d4ed8748ec1950b12aad502e36e4c269add54da",
+      "bytes": 88944,
+      "triangles": 1372
     },
     {
       "id": "far.module.point-defense.t3.md",
-      "sha256": "9599b6b7e3531dc01f773bc09e3cadd178ca11ac7a2c05cf101586addd091682",
-      "bytes": 94204,
-      "triangles": 1542
+      "sha256": "488f36ba5faf881f38fa1a1acbdba2b92c150986cc6181db1aa968da6385bb55",
+      "bytes": 79972,
+      "triangles": 1212
     },
     {
       "id": "module.point-defense.t3.sm",
-      "sha256": "c2f997257064bda5687d320ddaa079ed4c016f23f0ae95ce958df5537d138433",
-      "bytes": 73692,
-      "triangles": 1092
+      "sha256": "cd3474c22471c070abf0e3bc189227a3f83813e277ce620adfab1d3c3425eae7",
+      "bytes": 76280,
+      "triangles": 1096
     },
     {
       "id": "far.module.point-defense.t3.sm",
-      "sha256": "0bf0eca29d893099891ff6c8cdf0a2ce2f73293613b7c4eb838070d8044d9629",
-      "bytes": 65904,
-      "triangles": 920
+      "sha256": "fbf8b2c91b8cb5731c5ae98dec4ce07da75a1c938e0b9b9e4fb1728a082dfe98",
+      "bytes": 70920,
+      "triangles": 1012
     },
     {
       "id": "module.point-defense.t4.md",
-      "sha256": "b3cc56c1c66828632c5763668d67008d7f7fb391f5f7a3ddfd5d12adcf82c3f3",
-      "bytes": 146772,
-      "triangles": 2554
+      "sha256": "baa2bd5fc2a6f7a9547ec0e20a43e53b942057df212b482b1379e19ef51e16da",
+      "bytes": 126688,
+      "triangles": 2044
     },
     {
       "id": "far.module.point-defense.t4.md",
-      "sha256": "563041a58c7acc46ac98f7a69b10b2e09790c82e058a258f0e56e684f422239d",
-      "bytes": 104396,
-      "triangles": 1718
+      "sha256": "7d83b0491997f0e4c93d2951162d8a9bc6b604062303a6f6c79bb6ec404ce9e1",
+      "bytes": 116340,
+      "triangles": 1848
     },
     {
       "id": "module.point-defense.t4.sm",
-      "sha256": "d6ec2f7b393763b1fba519d6be4be2f332f035651a3d8f94a3c656335bdf51e6",
-      "bytes": 78716,
-      "triangles": 1128
+      "sha256": "e89917082bdc68f13ebe3d111d819975e5a2e43e89249766d5c60e98aa8a73e5",
+      "bytes": 92828,
+      "triangles": 1352
     },
     {
       "id": "far.module.point-defense.t4.sm",
-      "sha256": "76ac446799c0a71fd4b9ec95c499d5cbf66e11119bce973163ebf568fdd1b4e0",
-      "bytes": 71972,
-      "triangles": 990
+      "sha256": "d4192bc9a9370bcb1d0d541765886b98b5826ccfcbca486e2f74cccf3fb5d12c",
+      "bytes": 84168,
+      "triangles": 1200
     },
     {
       "id": "module.point-defense.t5.md",
-      "sha256": "67ce2fccd20632017cfb4bdc7e333a907c9123a4b0d8dcf9cf1f5c3607541de8",
-      "bytes": 127720,
-      "triangles": 2244
+      "sha256": "734ed0584b6f1ba4036f73b7acfc68e4156e9d0759ea358c2f149bee1baf941a",
+      "bytes": 136868,
+      "triangles": 2200
     },
     {
       "id": "far.module.point-defense.t5.md",
-      "sha256": "2db33844baf1593629e855595c36e2174d65c15fb7566878905f8a40a7c66cf7",
-      "bytes": 103884,
-      "triangles": 1742
+      "sha256": "17e86bf8b060483a41ce7fd84702db5605032a856dbd1822884e9dfe6c50456e",
+      "bytes": 106232,
+      "triangles": 1644
     },
     {
       "id": "module.point-defense.t5.sm",
-      "sha256": "ca7498adf50686edfd4f82f60db461d08c916bdf1bbb45959f893365b95794de",
-      "bytes": 79944,
-      "triangles": 1170
+      "sha256": "aee38c8668421f03b0437f92318d73d22fb07d21dec1d752965908112e8be4e5",
+      "bytes": 104740,
+      "triangles": 1560
     },
     {
       "id": "far.module.point-defense.t5.sm",
-      "sha256": "b26e8e544fb4c75be657f37200c22bed6ca2ae39cf4a4690b6f6ed4b582c77dd",
-      "bytes": 70176,
-      "triangles": 946
+      "sha256": "6a4010c943148fb3771514a769d2cc10e0e9572faef7c7c14e22a67dcdca09c5",
+      "bytes": 84868,
+      "triangles": 1216
     }
   ],
   "parts": {
     "mining-laser.t2.lg": {
-      "sha256": "f18d9987939989480b19c03f5365d5dd486cd91fe2c5468a5fd86b407238ff91",
-      "model": "eba8c37fe71abc9533bf2aba7d3ba05e4f4f50c058b549f909c87589f455060d"
+      "sha256": "63dd306491e0cd2d0febeec039d5ed9024b34d347ae3749550884150b946c622",
+      "model": "0f66bf23d0f46e3a5b8d46c05aecc47a491fbb6727b852d343e8b97b6ad39dd2"
     },
     "mining-laser.t2.md": {
-      "sha256": "002ff70f423bd3860b0274a2133c205828a6c443cf488c74712872202624670e",
-      "model": "3f94dc37858894953d032c51094d20024550e04ae465bb6d5590a94b306e8695"
+      "sha256": "1d4bb4079b6e1966615a17891dfbec1686dbe0afb48febe7629fa73ca7779fc9",
+      "model": "441097ce6cec91a94f968b107522597bfd11c21779ee357f94ffcd2c57c2f692"
     },
     "mining-laser.t2.sm": {
-      "sha256": "b74bfcb7e7e91c1b215c37edd004fe4be412a9934ead82ee5ea6cb6691eec879",
-      "model": "dd717f4dc9e5a929887fc3923c12532f2720c0337ec02b05b8e0ea4979c3a5b1"
+      "sha256": "400176eccc9b9f7d3ddfe652d9cc7e75de3654040a2ee3cb3977dda1ec7da9d4",
+      "model": "2c02877fd44f7b8549a0856c034e2fe996d7d54fa5c4fb19a8ec48ea5c11d533"
     },
     "mining-laser.t3.lg": {
-      "sha256": "9db868f0533adbdf69e180247da29f383c67448d8568845a25fe2dacf85b08ef",
-      "model": "c96b501b6abaeb56cd5f6a76a1f9cf90a87f7a141484c26ebd94be3d9711e4c4"
+      "sha256": "2b4f12d1553a95e94669466306cb07e4cb168f401a28f153718b99cb12852bb6",
+      "model": "b82c6fd1e975194f291b283ad44b8e6b5922bbde091be9d4dff34f8b3b668451"
     },
     "mining-laser.t3.md": {
-      "sha256": "96bc7605986181de37dce78f5eed8bc8dbc4029f0140abbae05f1a4db548c255",
-      "model": "d4df3cf5195e1ae73041c2042f1060c2ab82c85d1c33f5dbe99abe35e2c7b934"
+      "sha256": "38090a95d2e1baf19037978a5b5068512a55ab5a219fb144e6ae56b74f425739",
+      "model": "d87640f8f71f9b96503981497a5150f09e55c786f93468d03ce3511229fbc468"
     },
     "mining-laser.t3.sm": {
-      "sha256": "9c3c5f1f048c8e01c123e17f82b7a74c5a6ba16ae26ab10e81e9f6c343e69f59",
-      "model": "bb9211370b6032b77d3aa45f821e568f3bdbf196408eeb638d17e13590ce7b50"
+      "sha256": "a92c2102b4143d274965da81b1aecdee10c49b5f3e7af5a4158f94a3658fdbbc",
+      "model": "8e4b2976f6b82f22aebb62062724b64d098481aa89bd40d877bad3d7666e6fbd"
     },
     "mining-laser.t4.lg": {
-      "sha256": "a997a8b957656643e12fa3de3ccb48eb8141303a6e7ae25a368a542f147f3bce",
-      "model": "ad96ab41a33a6e3fc0a71f69aa28c4098c9deb0cab1b0bcd96dc9a77c08f7012"
+      "sha256": "7ff88cc3f7d637de8fe086c83d03ca2841a31f517b809e13d3ab682607a6f0ad",
+      "model": "9a451e9e3e4e8e2f3c365a2843943c8c275fc67d3c6b30588aa2ce0031662340"
     },
     "mining-laser.t4.md": {
-      "sha256": "5115ac8ca72a209bb8cd0959d3814a43ac31063aa27b4f3033cb3c18ea2308e6",
-      "model": "ec88c54a92f611016ff0ca77e5dd31119ce895dad3194596c0c12d0c4ee99ee0"
+      "sha256": "0c4ea780ef002c846eeb1b30a604cc137f6fa12a65c99e0f7f62b2b770c05b50",
+      "model": "3a1d6f677ace03d3ddd1b353c314dbe88dd77a3f250ebb1ade888ab1d9a12d73"
     },
     "mining-laser.t4.sm": {
-      "sha256": "ca3f7f4b3371b39d89957b301f0fab47df224a4844fe073b90cb7d4b075ffec4",
-      "model": "de87f1296ccfe4636afcbfe939ea155c02407140601fb3106b2191b5ec4e3748"
+      "sha256": "9cb21ba14a3d911580da6652b803bd4edafd555e2aa138faa4d8b77ce3e43fbf",
+      "model": "e6e6d41ad7a011856147b900621420b4e087eef3a4d4fc2acc9897acd6e06ed4"
     },
     "mining-laser.t5.lg": {
-      "sha256": "7fe13220ced0710e43a728af914ced5a6e6d368630cfe22b6a13ea4ffb7fd228",
-      "model": "39cb39120b853fbd34bc0a852fbcfb69f1efeb2b5c6a93eb80a48bddfe18dbcd"
+      "sha256": "b4e47baf04c2a17e38abd90930fd7f1eae024d632c052e4410da55fa0899745a",
+      "model": "d358f9f0f0c401e7de3ab29a9b3ae79f4c2f5eb5560b7be021ce3d5f69921eca"
     },
     "mining-laser.t5.md": {
-      "sha256": "a589c238fa690759a6b54d9954b13a347d5decb1d859bef7c6bf19e35a06a507",
-      "model": "23292007ea8f807bfe0e1f087e126242a3ec96c1cc140cac9a3955b31b173ff2"
+      "sha256": "e5372cf9a8090ff174e83ab646faa192e0fd2fe1b45c757aaf40a0a547c1eb51",
+      "model": "e16230fd58d89c119aa089bd278986638cf1d14f24ee0fb865b0cf755d414655"
     },
     "mining-laser.t5.sm": {
-      "sha256": "2dfb605f9a09789f781edaf795234bfd2a60023cb7f618bca56f7ed29c7d3b98",
-      "model": "f3bc78953a23671aee74d231dab2964fb0f8b4a1f99e3cbf685df3606f49c81d"
+      "sha256": "94a23029b819f4b7b555050d9b7b4354d6552a23a0c75c6454ae9773744f9c98",
+      "model": "cf46f3adbea2d771cb67eb581b5aa9ed03435d020088eebcf5c17b9fa4bfaa2e"
     },
     "point-defense.t2.md": {
-      "sha256": "4d636deed676618e02f3870794246b7cf7eb3e5ce7b48d1be562c69904b80427",
-      "model": "0bebfda107a1a88e55345280ceebea6452a2e1aa2556e187f3632b7964920de5"
+      "sha256": "c754055972a3371b727e43849165c1a51879f36b495dc12c63ebdde181158296",
+      "model": "9a8f26f74fc8bf56baf5932dcb4d8e86278508a780f9e33c3d565e8b65dad1a5"
     },
     "point-defense.t2.sm": {
-      "sha256": "dfacc60a4d88b5bba0f6fad5ec77df77b0e3f8eaa4f3068ba003eb90015dc58b",
-      "model": "618ffb9381777aa72e23983ecda714236ef2b630299eb88173cc71317a8c2eb2"
+      "sha256": "e97a4a51829b3ad651b2ec74ba503e466fbd9e1b8d4808eb92d05c0c13541ae9",
+      "model": "e853b8705ae7bb5732c96965ccbae3203f37837d46858aa5b076a3b12f6ffdc3"
     },
     "point-defense.t3.md": {
-      "sha256": "3c9f1bb4c637e10f14bae29be6ec3a388457863ab2b1dd543d93dc15418c412c",
-      "model": "d36d71fdd3241f6afef1c99d5a63212b2d97da899084fd73bd3fccfbd4a9912c"
+      "sha256": "310cfcb977df3112179a3e216a02fdb4a1e763921d9e36026399d28b0e5ea478",
+      "model": "c43c8539c4f1d734b296c15e2d4ed8748ec1950b12aad502e36e4c269add54da"
     },
     "point-defense.t3.sm": {
-      "sha256": "50bb55ed3b00816f0b060903bb49f466db87f2098e32d8c9570f377f26ddd792",
-      "model": "c2f997257064bda5687d320ddaa079ed4c016f23f0ae95ce958df5537d138433"
+      "sha256": "dc74b60ade052f6c0c73702fe1f097c120f4b73bcb8c14fca1f158a63aae11f1",
+      "model": "cd3474c22471c070abf0e3bc189227a3f83813e277ce620adfab1d3c3425eae7"
     },
     "point-defense.t4.md": {
-      "sha256": "343870e7055a55c9fa745b25f9c756f1b89aada2974d49b11b638459c6b2f1bb",
-      "model": "b3cc56c1c66828632c5763668d67008d7f7fb391f5f7a3ddfd5d12adcf82c3f3"
+      "sha256": "2a3675220a66924bfa20709b9144193c75cb0b60daf48435a4780fd7553c3808",
+      "model": "baa2bd5fc2a6f7a9547ec0e20a43e53b942057df212b482b1379e19ef51e16da"
     },
     "point-defense.t4.sm": {
-      "sha256": "77a8a1bdb5611505e5dbd8cf3ad658fd0db25bdba0bd4911f02acf645f87814d",
-      "model": "d6ec2f7b393763b1fba519d6be4be2f332f035651a3d8f94a3c656335bdf51e6"
+      "sha256": "b9a876d7fce742389b2b33d0018d084441085b418fc54d8119c877c8b86c5685",
+      "model": "e89917082bdc68f13ebe3d111d819975e5a2e43e89249766d5c60e98aa8a73e5"
     },
     "point-defense.t5.md": {
-      "sha256": "d7a61ddfe0d8e8c8d0d3d581c1c78befea123d3b8e9d66e11d98f7ce787827e2",
-      "model": "67ce2fccd20632017cfb4bdc7e333a907c9123a4b0d8dcf9cf1f5c3607541de8"
+      "sha256": "faa9c2712377c6bb8f45a9b82a853929d0fd2ac190fcfbca74ec3986b612f7a7",
+      "model": "734ed0584b6f1ba4036f73b7acfc68e4156e9d0759ea358c2f149bee1baf941a"
     },
     "point-defense.t5.sm": {
-      "sha256": "cbb3dfce9fc7f525d309798cd128781b9b4bcb7096e09dd01668319879f76c71",
-      "model": "ca7498adf50686edfd4f82f60db461d08c916bdf1bbb45959f893365b95794de"
+      "sha256": "552af5f540df2439b4f005fbb8af760ee861f6bd6e8e610e7bea70e4a92899ca",
+      "model": "aee38c8668421f03b0437f92318d73d22fb07d21dec1d752965908112e8be4e5"
     }
   }
 }
