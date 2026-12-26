@@ -101,6 +101,53 @@ test("a passenger with the use of the cargo reads and switches the machines, a g
       }),
     );
 
+  // What is built in, and the lines between (#1786): a guest reads of the parts in sight only.
+  const fitted = run(w.operatorAuth, (ctx) => {
+    const { deckId } = ctx.db.constructionLocation.characterId.find(
+      theirs.characterId,
+    );
+    for (const mountId of ["reactor", "bunk", "not-in-the-plan"])
+      ctx.db.shipMountSlot.insert({
+        ...{ key: `${shipId}/${mountId}`, shipId, mountId, deckId },
+        ...{ frameKind: "interior", socketedItemId: `item-${mountId}` },
+        ...{ componentDefinitionId: "", installedMicros: 0n, revision: 1n },
+      });
+    const { localX: x, localY: y } = ctx.db.character.id.find(
+      theirs.characterId,
+    );
+    const line = (routeId: string, cut?: [number, number]) =>
+      ctx.db.shipServiceRoute.insert({
+        ...{ key: `${shipId}/${routeId}`, shipId, routeId },
+        ...{ deckId, networkKind: "power", revision: 1n },
+        ...{ fromNodeId: "mount:reactor", toNodeId: "mount:bunk" },
+        waypointsJson: "[[0,0],[1,0]]",
+        severed: !!cut,
+        severedByCellJson: cut
+          ? JSON.stringify({ deckId, x: cut[0], y: cut[1] })
+          : "",
+      });
+    line("whole");
+    line("cut-here", [x, y]);
+    line("cut-elsewhere", [999, 999]);
+    ctx.db.shipServiceGraphState.insert({
+      ...{ shipId, revision: 1n, updatedMicros: 0n, paidJson: '{"iron":9}' },
+      craftedJson: "[]",
+    });
+  });
+  expect(fitted).toBe("");
+  const slots = () => view("ownShipMountSlots").map((r) => r.mountId);
+  const lines = () => view("ownShipServiceRoutes");
+  expect(slots()).not.toContain("not-in-the-plan");
+  expect(slots().length).toBeLessThan(3);
+  // The cut under their feet, to mend it, without what the line joins or where it runs.
+  expect(lines()).toMatchObject([
+    {
+      ...{ routeId: "cut-here", severed: true, waypointsJson: "[]" },
+      ...{ fromNodeId: "", toNodeId: "" },
+    },
+  ]);
+  expect(view("ownShipServiceGraphState")).toEqual([]);
+
   // A solve that left one part short of power: crew are told, a guest is not.
   run(w.operatorAuth, (ctx) => {
     for (const table of [ctx.db.shipPowerState, ctx.db.shipPowerLevel]) {
@@ -114,6 +161,10 @@ test("a passenger with the use of the cargo reads and switches the machines, a g
   expect(view("ownShipSwitches")).toEqual([]);
   expect(share(true, 0n)).toBe("");
   expect(JSON.parse(short()[0])).toMatchObject({ "mount:bunk": 0.4 });
+  // Crew work on the whole ship.
+  expect(slots()).toHaveLength(3);
+  expect(lines()).toHaveLength(3);
+  expect(view("ownShipServiceGraphState")).toHaveLength(1);
   const far = view("ownShipSwitches");
   expect(far.length).toBeGreaterThan(5);
   const known = far.find((r) => !r.reachable && !r.atConsole) ?? far[0];
@@ -146,6 +197,8 @@ test("a passenger with the use of the cargo reads and switches the machines, a g
 
   // The owner takes it back: a guest again, at once.
   expect(share(false, 1n)).toBe("");
+  expect(slots().length).toBeLessThan(3);
+  expect(view("ownShipServiceGraphState")).toEqual([]);
   expect(view("ownShipSwitches")).toEqual([]);
   expect(flip({ ...big(near), enabled: !near.enabled })).toMatch(
     /Stand within reach/,

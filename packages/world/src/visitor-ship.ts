@@ -21,8 +21,10 @@ import {
   splitVisitorDocument,
   type VisitorDocument,
 } from "@sidereal/sim/visitor-document";
+import { activeCharacterFor } from "./active-character";
 import { furnishingState } from "./ship-furnishings-tables";
 import { visitedDeck } from "./interior-visibility";
+import { isShipCrew } from "./ship-crew-access";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 interface Instance {
@@ -132,6 +134,32 @@ export function visitorSeesMount(ctx: ReadContext, shipId: string) {
   return (mountId: string) => {
     const room = ship.mountRooms.get(mountId);
     return room === undefined || !!seen?.isRoomVisible(room);
+  };
+}
+
+/** What a guest may read of the fitting of a ship (#1786). Undefined for its owner and its crew, who
+ * read all of it. A part that is not in the plan has no known place, so a guest is not told of it. */
+export function guestSight(ctx: ReadContext, shipId: string) {
+  const instance = ctx.db.constructionInstance?.id.find(shipId);
+  if (
+    ctx.db.ship.id.find(shipId)?.owner.isEqual(ctx.sender) ||
+    instance?.owner.isEqual(ctx.sender)
+  )
+    return undefined;
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  if (actor && isShipCrew(ctx, actor, shipId)) return undefined;
+  const ship = instance && visitorShip(instance),
+    visit = visitedDeck(ctx),
+    deck = visit?.instance.id === shipId ? visit.deck : undefined,
+    seen = deck && visit!.visibility(),
+    planned = new Set(ship?.doc.mounts.map(({ id }) => `mount:${id}`)),
+    seesMount = ship ? visitorSeesMount(ctx, shipId) : () => false;
+  return {
+    deck,
+    /** `mountId` as in the lines and the power of the ship: with `mount:` before it. */
+    mount: (mountId: string) => planned.has(mountId) && seesMount(mountId),
+    /** A place on `deck`. */
+    point: (x: number, y: number) => !!seen?.isPointVisible(x, y),
   };
 }
 
