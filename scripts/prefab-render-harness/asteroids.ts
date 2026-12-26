@@ -1,0 +1,257 @@
+/**
+ * Review of looks for asteroids with the real game renderer: the rocks of today beside the proposals
+ * of `packages/render/src/mining/look`, whole, cut and broken, with a ship beside them.
+ *   ?prefab=ind.m.mule-plan&w=1280&h=720
+ *   __rocks.show({ rocks: [...], camera: { at: [x, y, height], radius, beta, alpha } })
+ */
+import { createWorld, type SceneState } from "@sidereal/render";
+import type { Scene } from "@babylonjs/core/scene";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { prefabById } from "@sidereal/content/prefabs";
+import { shipToWorld } from "@sidereal/sim/eva";
+import { miningLasers } from "@sidereal/sim/mining";
+import {
+  bite,
+  breakLines,
+  driftApart,
+  packCells,
+  rockGrid,
+  rockKind,
+} from "@sidereal/sim/rock-pieces";
+import { rockColumns, type AsteroidMineral } from "@sidereal/sim/rock-shape";
+import { nextCell, rockInside } from "@sidereal/sim/rock-carving";
+import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
+import {
+  buildRock,
+  type RockLook,
+  type RockVolume,
+} from "../../packages/render/src/mining/look/rock";
+import {
+  rockMaterial,
+  rockMesh,
+} from "../../packages/render/src/mining/look/material";
+
+const q = new URLSearchParams(location.search),
+  canvas = document.getElementById("view") as HTMLCanvasElement,
+  page = window as unknown as Record<string, unknown>;
+canvas.width = Number(q.get("w")) || innerWidth;
+canvas.height = Number(q.get("h")) || innerHeight;
+canvas.style.width = `${canvas.width}px`;
+canvas.style.height = `${canvas.height}px`;
+
+type Body = NonNullable<SceneState["bodies"]>[number];
+type Mined = NonNullable<SceneState["mining"]>["rocks"][number];
+interface Rock {
+  /** The rock of today, or one of the proposals. */
+  look: "old" | RockLook;
+  x: number;
+  y: number;
+  radius: number;
+  seed: number;
+  /** One, or for a massive rock several with commas. */
+  minerals: string;
+  heading?: number;
+  /** Bites of a laser from below, each so many cells. A massive rock: cells of a way. */
+  bites?: number;
+  bite?: number;
+  halfWay?: number;
+  from?: { x: number; y: number };
+  aim?: { x: number; y: number };
+  /** Apart in the parts that it breaks into. */
+  broken?: number;
+  hot?: boolean;
+  step?: number;
+}
+interface View {
+  rocks: Rock[];
+  ship?: { x: number; y: number; heading: number };
+  /** Where the lasers are. */
+  beam?: { x: number; y: number };
+  camera: { at: number[]; radius: number; beta: number; alpha?: number };
+}
+
+async function main() {
+  const doc = prefabById(q.get("prefab") ?? "ind.m.mule-plan")!,
+    ship = prefabConstructionDocument(doc, defaultPrefabComponentCatalog()),
+    lasers = miningLasers(doc);
+  let scene: Scene,
+    material: ReturnType<typeof rockMaterial> | undefined,
+    bodies: Body[] = [],
+    meshes: Mesh[] = [],
+    view: View = {
+      rocks: [],
+      camera: { at: [0, 0, 0], radius: 60, beta: 0.5 },
+    };
+  const build = (
+    r: Rock,
+    index: number,
+    mined: Mined[],
+  ): { ms: number; triangles: number } => {
+    const grid = rockGrid(r.seed, r.radius),
+      massive = r.radius >= 30,
+      names = r.minerals.split(","),
+      kind = rockKind(r.seed),
+      columns = rockColumns({
+        ...kind,
+        resolution: grid.n,
+        mineral: names[0] as AsteroidMineral,
+      }),
+      inside = massive ? rockInside(r.seed, r.radius, names) : undefined,
+      heading = r.heading ?? 0,
+      left = grid.solid.slice(),
+      heat = new Float32Array(left.length),
+      from = r.from ?? { x: 0.15, y: -1.5 },
+      aim = r.aim ?? { x: 0, y: 0 };
+    for (let i = 0; i < (r.bites ?? 0); i++) {
+      const before = left.slice();
+      if (massive) {
+        const k = nextCell(
+          left,
+          grid.n,
+          from,
+          aim,
+          (r.halfWay ?? 12.5) / r.radius,
+          4,
+        );
+        if (k >= 0) left[k] = 0;
+      } else bite(left, grid.n, from, aim, r.bite ?? 12);
+      const age = r.bites! - i,
+        lasting = massive ? 14 : 3;
+      if (r.hot !== false && age <= lasting)
+        left.forEach((there, k) => {
+          if (!there && before[k]) heat[k] = 1 - (age - 1) / lasting;
+        });
+    }
+    const pieces: { cells: Uint8Array; x: number; y: number }[] = [];
+    if (r.broken) {
+      const parts = breakLines(left, grid.n, {
+        id: `rock-${index}`,
+        middle: { x: 0, y: 0 },
+        size: 1,
+        radiusM: r.radius,
+      });
+      driftApart(parts, grid.n, r.radius).forEach((part, i) => {
+        const cells = new Uint8Array(left.length);
+        for (const k of parts[i]!) cells[k] = 1;
+        pieces.push({ cells, x: part.dx * r.broken!, y: part.dy * r.broken! });
+      });
+    } else pieces.push({ cells: left, x: 0, y: 0 });
+    let ms = 0,
+      triangles = 0;
+    pieces.forEach(({ cells, x, y }, i) => {
+      const at = { x: r.x + x, y: r.y + y };
+      if (r.look === "old") {
+        const id = r.broken ? `rock-${index}~0.${i}` : `rock-${index}`;
+        bodies.push({
+          ...{ id, x: at.x, y: at.y, radius: r.radius, seed: r.seed, heading },
+          ...{ kind: "asteroid", vx: 0, vy: 0, omega: 0, height: 0 },
+          appearance: names[0]!,
+        });
+        if (r.bites || r.broken || massive)
+          mined.push({
+            ...{ id, left: 100, total: 100 },
+            form: {
+              cellsLeft: packCells(cells),
+              rockRadius: r.radius,
+              ...{ frameX: at.x, frameY: at.y, fromX: at.x, fromY: at.y },
+              ...(massive && { minerals: r.minerals }),
+            },
+          });
+        return;
+      }
+      const volume: RockVolume = {
+          ...{ look: r.look, seed: kind.seed * 7 + 3, n: grid.n },
+          ...{ radius: r.radius, solid: grid.solid, pit: columns.pit, heat },
+          left: r.bites || r.broken ? cells : undefined,
+          host: names[0] as AsteroidMineral,
+          veins: massive
+            ? names.map((mineral, v) => ({
+                mineral: mineral as AsteroidMineral,
+                mask: Uint8Array.from(inside!.vein, (of) => (of === v ? 1 : 0)),
+              }))
+            : names[0] === "none"
+              ? []
+              : [{ mineral: names[0] as AsteroidMineral, mask: columns.ore }],
+          ...(massive && { quarry: { top: 5.5, floor: -4.8 } }),
+          step:
+            r.step ??
+            (massive ? 1.4 : Math.max(0.3, Math.min(0.55, r.radius * 0.055))),
+        },
+        t0 = performance.now(),
+        data = buildRock(volume);
+      ms += performance.now() - t0;
+      triangles += data.indices.length / 3;
+      const mesh = rockMesh(data, (material ??= rockMaterial(scene)));
+      mesh.metadata = { ...mesh.metadata, at };
+      mesh.position.set(at.x, 0, -at.y);
+      mesh.rotation.y = heading;
+      meshes.push(mesh);
+    });
+    return { ms: Math.round(ms), triangles };
+  };
+  const rocks = {
+    show(next: View) {
+      view = next;
+      for (const mesh of meshes) mesh.dispose();
+      meshes = [];
+      bodies = [];
+      const mined: Mined[] = [],
+        cost = view.rocks.map((r, i) => build(r, i, mined)),
+        at = view.ship ?? { x: 0, y: -4000, heading: 0 };
+      for (const mesh of meshes) {
+        mesh.position.x -= at.x;
+        mesh.position.z += at.y;
+      }
+      Object.assign(state, {
+        ...{ x: at.x, y: at.y, heading: at.heading },
+        ...{ mountShipId: "own", reducedMotion: false },
+        mining: {
+          rocks: mined,
+          beams: view.beam
+            ? lasers.map(({ mountId, at: seat }) => {
+                const [x, y] = shipToWorld(at, seat);
+                return {
+                  ...{ id: mountId, shipId: "own", mountId },
+                  ...{ rockId: "none", rock: view.beam!, from: { x, y } },
+                };
+              })
+            : [],
+        },
+      });
+      world.update({ ...state });
+      return cost;
+    },
+    camera(camera: View["camera"]) {
+      view = { ...view, camera };
+    },
+  };
+  const world = await createWorld(canvas, () => {}, {
+    sharedWorld: { bodies: () => bodies },
+    construction: {
+      instanceId: ship.layout.id,
+      documentJson: JSON.stringify(ship),
+      deckId: "deck-0",
+    },
+    onScene: (s) => {
+      page.__scene = scene = s;
+    },
+    onLoadError: (m) => (page.__error = m),
+    blocksCameraInput: () => true,
+    onFrameCamera: (camera) => {
+      const { at, radius, beta, alpha } = view.camera,
+        { x, y } = view.ship ?? { x: 0, y: -4000 };
+      camera.target.set(at[0]! - x, at[2] ?? 0, y - at[1]!);
+      Object.assign(camera, { radius, beta, alpha: alpha ?? Math.PI / 2 });
+    },
+  });
+  const state: SceneState = {
+    ...{ heading: 0, x: 0, y: 0, localX: 0, localY: 0 },
+    ...{ interior: false, seated: true, grid: false, inspect: false },
+  };
+  page.__rocks = rocks;
+  rocks.show(view);
+  await scene!.whenReadyAsync();
+  page.__ready = true;
+}
+main().catch((error) => (page.__error = String(error?.stack ?? error)));
