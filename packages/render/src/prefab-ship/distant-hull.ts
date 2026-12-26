@@ -10,6 +10,8 @@ export type HullSurface = {
   indices: Uint32Array;
   /** A two-colour pattern and its marks on the vertices (`patternAt`). */
   paintwork?: { pattern: SurfacePattern; marks: Float32Array };
+  /** Wanted also when it has no fewer triangles than the ship: it brings the paint along. */
+  always?: boolean;
 };
 /** Flight paint already shares a ship-local frame. Concatenate on the worker
  * so turns and camera motion never enter the bake or stall on a vertex walk. */
@@ -71,6 +73,7 @@ export function bakeHull({
   colors,
   indices,
   paintwork,
+  always,
 }: HullSurface) {
   const lo = [Infinity, Infinity, Infinity],
     hi = [-Infinity, -Infinity, -Infinity];
@@ -262,7 +265,8 @@ export function bakeHull({
           }
         }
     }
-  if (!triangles.length || triangles.length >= indices.length) return;
+  if (!triangles.length || (!always && triangles.length >= indices.length))
+    return;
   return {
     positions: new Float32Array(positions),
     normals: new Float32Array(normals),

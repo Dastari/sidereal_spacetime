@@ -188,9 +188,11 @@ export const takes = {
   "struts-out": 4,
   "target-inspect": 4,
   "target-pick": 4,
+  "thunder-far": 4,
+  "thunder-near": 4,
 } as const;
 export type ShipCue = keyof typeof takes;
-/** Beds repeat this many seconds, starting after the guard. */
+/** Default duration in seconds between the guards. */
 export const LOOP_SECONDS = 16;
 export const LOOP_GUARD = 0.1;
 export type ShipLoop =
@@ -240,8 +242,11 @@ export type ShipLoop =
   | "smelter"
   | "station-alarm-far"
   | "station-alarm-near"
+  | "storm-bed"
   | "suit"
   | "tractor-hold";
+export const loopSeconds = (key: ShipLoop) =>
+  key === "storm-bed" ? 24 : LOOP_SECONDS;
 /** File bytes for speculative loading, Opus then MP3. */
 export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   "cutter-bite": [27292, 30260],
@@ -431,7 +436,14 @@ export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   "struts-out": [50872, 60500],
   "target-inspect": [11002, 10340],
   "target-pick": [6827, 5780],
+  "thunder-far": [163739, 184532],
+  "thunder-near": [102092, 136532],
 };
+export const stormShipSounds = new Set<string>([
+  "storm-bed",
+  "thunder-far",
+  "thunder-near",
+]);
 export const actionShipSounds = new Set<string>([
   "box-in",
   "box-out",

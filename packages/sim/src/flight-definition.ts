@@ -110,6 +110,13 @@ export type CompiledFlightActuator = Actuator & {
 export const STANDARD_CRUISE_SPEED =
   SHIP_FLIGHT_SPEED.forward * CRUISE_SPEED_FACTOR;
 export { SUPERCRUISE_SPEED };
+/** How fast a ship may cruise with a main drive of this size (m/s). The ID ends in the size. */
+export const driveCruiseSpeed = (definitionId: string) =>
+  definitionId.endsWith(".xl")
+    ? SUPERCRUISE_SPEED
+    : definitionId.endsWith(".lg")
+      ? 150
+      : STANDARD_CRUISE_SPEED;
 /** Highest available forward main drive sets the straight cruise ceiling.
  * The compiled catalogue ID ends in the drive size. Nozzle and reverser IDs
  * carry a # suffix and never count. Reduced supply derates the extra speed. */
@@ -131,11 +138,7 @@ export function compiledCruiseSpeed(
       a.definitionId.includes("#")
     )
       continue;
-    const limit = a.definitionId.endsWith(".xl")
-      ? SUPERCRUISE_SPEED
-      : a.definitionId.endsWith(".lg")
-        ? 150
-        : STANDARD_CRUISE_SPEED;
+    const limit = driveCruiseSpeed(a.definitionId);
     speed = Math.max(
       speed,
       STANDARD_CRUISE_SPEED + (limit - STANDARD_CRUISE_SPEED) * a.availability,
