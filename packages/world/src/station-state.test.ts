@@ -110,7 +110,8 @@ test("a dark station is left, and a lock is a notice that names no staff door", 
   const light = (level: string, some = sections) => {
     for (const sectionId of some) {
       const id = `${STATION}/${sectionId}`,
-        row = { id, stationId: STATION, sectionId, level, motion: false };
+        motion = level === "mains",
+        row = { id, stationId: STATION, sectionId, level, motion };
       w.db.stationSectionPower.id.delete(id);
       w.db.stationSectionPower.insert({ ...row, sinceMicros: 1n });
       stateSectionPower(w.ctx, STATION);
