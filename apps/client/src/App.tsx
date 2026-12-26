@@ -501,6 +501,7 @@ import {
   evaScene,
   evaReserves,
   evaStatusLabel,
+  breathSeconds,
   suitWarning,
   visorClosedItself,
   localAimAngle,
@@ -3127,11 +3128,15 @@ export default function App({
       c?.db.ownExposure.characterId.find(evaSuitRow.characterId)
         ?.exposureDueMicros) ??
     0n;
+  const breathS = breathSeconds(
+    [...(c?.db.ownTalents.iter() ?? [])].map((t) => t.node),
+  );
   bodyReading.current =
     ready && actor?.connected
       ? {
           vitals: ownVitals,
           exposureDueMicros,
+          breathS,
           suit: evaSuitRow,
           visor: wornGear.some(
             (i) => i.slot === "helmet" && isVisoredHelmet(i.id),
@@ -3725,6 +3730,7 @@ export default function App({
       !!evaBody,
       wornGear,
       visorNote,
+      breathS,
     ),
     eva: evaHud,
     airlocks:

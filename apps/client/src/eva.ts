@@ -16,6 +16,7 @@ import {
   isVisoredHelmet,
 } from "@sidereal/content/crew-wardrobe";
 import { EVA_SUIT_RESOURCES } from "@sidereal/sim/eva-suit";
+import { characterEffects } from "@sidereal/sim/progression";
 import {
   EVA,
   pointVelocity,
@@ -829,6 +830,12 @@ export function evaReserves(suit: {
   };
 }
 
+/** How long somebody with these skills holds their breath: the same sum as on the server. */
+export const breathSeconds = (nodes: Iterable<string>) =>
+  (Number(EVA_SUIT_RESOURCES.breathReserveMicros) / 1000 +
+    characterEffects([...nodes]).breathMs) /
+  1000;
+
 /** Keep the critical state first in the compact HUD, even without a ship pose. */
 export function suitWarning(
   suit:
@@ -844,6 +851,8 @@ export function suitWarning(
   worn: readonly { slot: string; id: string }[] = [],
   /** The server has just shut the visor (`visorClosedItself`). */
   closedItself = false,
+  /** Seconds this character can hold their breath (`breathSeconds`). */
+  breathS?: number,
 ) {
   if (!suit) return;
   const exposed = suit.exposureDueMicros > 0n;
@@ -868,7 +877,7 @@ export function suitWarning(
   const due = suit.exposureDueMicros;
   if (closedItself)
     return reason && danger
-      ? { reason: `Visor closed · ${reason}`, danger, due }
+      ? { reason: `Visor closed · ${reason}`, danger, due, breathS }
       : {
           reason: "No air · Visor closed by itself",
           danger: false,
@@ -877,7 +886,7 @@ export function suitWarning(
         };
   if (!reason) return;
   // An open visor in good air is no fault: it closes by itself when the air goes.
-  return { reason, danger, due, note: open && !danger };
+  return { reason, danger, due, note: open && !danger, breathS };
 }
 
 /** The owner's own command raises the suit revision; the server's automatic closing does not. */
