@@ -302,7 +302,14 @@ interface ShopHost {
   /** Set while a talk with whoever serves here waits behind the goods. */
   talk?(): (() => void) | undefined;
   /** What this counter does besides selling. */
-  service?(shopId: string): ShopFront["service"];
+  service?(shopId: string):
+    | {
+        label: string;
+        short: string;
+        /** Why not is said in the window, like a refused order. */
+        run(): Promise<unknown>;
+      }
+    | undefined;
   invalidate(): void;
   /** The server took the order: something was bought here. */
   bought?(shopId: string): void;
@@ -313,6 +320,7 @@ function frontOf(
   connection: DbConnection,
   shop: StationShop,
   host?: Pick<ShopHost, "talk" | "service">,
+  send?: ReturnType<typeof createOrders>["send"],
 ): Omit<ShopFront, "pending" | "notice"> & {
   row?: { stationId: string; open: boolean; testCredits: boolean };
 } {
@@ -320,7 +328,8 @@ function frontOf(
   const row = [...db.visibleStationShops.iter()].find(
     (r) => r.shopId === shop.id,
   );
-  const actor = activeCharacter(db);
+  const actor = activeCharacter(db),
+    service = host?.service?.(shop.id);
   return {
     row,
     name: shop.name,
@@ -337,7 +346,10 @@ function frontOf(
       (row ? shutText(connection, row, shop) : "Too far from the counter"),
     connected: connection.isActive && !!actor?.connected,
     talk: host?.talk?.(),
-    service: host?.service?.(shop.id),
+    service: service && {
+      ...service,
+      run: () => void send?.("", service.run),
+    },
   };
 }
 /** One order at a time, and what came of the last one. */
@@ -417,7 +429,7 @@ function openFreight(
   const waiting = (stationId?: string) =>
     [...db.ownStationFreight.iter()].filter((g) => g.stationId === stationId);
   const read = (): FreightView => {
-    const { row, ...front } = frontOf(connection, shop, host);
+    const { row, ...front } = frontOf(connection, shop, host, orders.send);
     const shipId = dockedAt(row?.stationId);
     return {
       ...front,
@@ -637,7 +649,7 @@ export function openStationShopService(
 
   function read(): ShopView {
     const { db } = connection;
-    const { row, ...front } = frontOf(connection, shop!, host);
+    const { row, ...front } = frontOf(connection, shop!, host, orders.send);
     const left = shelvesOf(connection, shop!, (host.now ?? Date.now)());
     const progress = [...db.ownProgress.iter()][0];
     const hullPlans = shopId === SHIP_BUILD_SHOP_ID ? plansOf() : undefined;
