@@ -55,7 +55,7 @@ const FLOOR_M = G.deck.floorTopTexels * TEXEL,
 /** A camera on a post, from the ship builder: its lens before the post and over
  * the floor. */
 const CAMERA = "cabin.camera",
-  CAMERA_LENS = [0.24, 1.86] as const;
+  CAMERA_LENS = [0.42, 1.69] as const;
 /** Clear of the corner of a room, under the top of its walls. */
 const CORNER_M = 0.4;
 /** Clear of the hull over a hatch. */

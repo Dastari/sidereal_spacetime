@@ -147,6 +147,7 @@
       "lie": [[0.0, 0.0, 0]]
     },
     { "id": "cabin.scanner", "name": "Wall scanner", "texels": [40, 8, 26] },
+    { "id": "cabin.camera", "name": "Room camera", "texels": [4, 4, 32] },
     {
       "id": "cabin.stretcher",
       "name": "Stretcher",
