@@ -1,6 +1,6 @@
 {
-  "sha256": "83a361eb0b1bbbc5de5a37d503ae3a78dc16adbf4878770b618d93bed18396b9",
-  "bytes": 784256,
+  "sha256": "566734a90256cc8ec649f1b875004a56aeb7abcff2486816b387365b04d9ce1b",
+  "bytes": 900898,
   "pieces": [
     {
       "id": "module.battery.t2.lg",
@@ -10,9 +10,9 @@
     },
     {
       "id": "far.module.battery.t2.lg",
-      "sha256": "99bb902cebdc64e3c0c3b593c14cd056e3afd58a02ab62f09f5524da66025e46",
-      "bytes": 82804,
-      "triangles": 904
+      "sha256": "86b0a18496c0ea51dc4e99fd9c07e33bf9a9b94c4db1666eb050e274144f7bef",
+      "bytes": 134148,
+      "triangles": 1640
     },
     {
       "id": "module.battery.t2.md",
@@ -22,21 +22,21 @@
     },
     {
       "id": "far.module.battery.t2.md",
-      "sha256": "88404526cf996e1d070c6e208c2d7a7d9407ed814c827447ebd1cd2ce78802d1",
-      "bytes": 51216,
-      "triangles": 440
+      "sha256": "87b38fa3d6eda6d48a295a292f95d3d60d812541f70a8e7ba7776cc8e6d8761e",
+      "bytes": 77068,
+      "triangles": 810
     },
     {
       "id": "module.battery.t2.sm",
-      "sha256": "978dc605bb3e9c31a8a3d7c5bdecd8be39697b3dbc674697af820f2c972c931f",
-      "bytes": 77012,
-      "triangles": 820
+      "sha256": "dd8c907998f07ac41339d8caf6ee047b0be73575dfe8feb86323c38baa41fcaa",
+      "bytes": 77412,
+      "triangles": 828
     },
     {
       "id": "far.module.battery.t2.sm",
-      "sha256": "388576ad65cac6d8ab55a49bf1c3c83bbc38200900932f1f2286f210d00b9ce5",
-      "bytes": 47956,
-      "triangles": 384
+      "sha256": "c0bcddce7ccb91d9a7a37abe8915e5ec0000744c952d9380e5510fa997e9e2c0",
+      "bytes": 63512,
+      "triangles": 606
     },
     {
       "id": "module.battery.t3.lg",
@@ -46,9 +46,9 @@
     },
     {
       "id": "far.module.battery.t3.lg",
-      "sha256": "251e5326a9510ca30fbaea29255c868915da4581960af8304866cf421e3008dd",
-      "bytes": 91772,
-      "triangles": 1020
+      "sha256": "477189edec3edd2624b532bad1ade6d9ce3de8227298d45098b62e7e525ba46a",
+      "bytes": 142948,
+      "triangles": 1744
     },
     {
       "id": "module.battery.t3.md",
@@ -58,21 +58,21 @@
     },
     {
       "id": "far.module.battery.t3.md",
-      "sha256": "e1fb44807f8b58c3158234cae5f0ddf84b559f3b36d004d9e3e5ac78d598208f",
-      "bytes": 57940,
-      "triangles": 506
+      "sha256": "18c1d27bc0a0b753701bd9e33b8c6427f0ee9234e61fc6fba4f46953822b2fa3",
+      "bytes": 81576,
+      "triangles": 864
     },
     {
       "id": "module.battery.t3.sm",
-      "sha256": "3539029ebeb4ef28b058378b8f85cfcaa3a582ec2c315037d5893eca2b89a3df",
-      "bytes": 75904,
-      "triangles": 774
+      "sha256": "1f60f7e478878c6e5f56b15efbda906ecfc45c059eddf5db289ffec242010ca6",
+      "bytes": 71508,
+      "triangles": 720
     },
     {
       "id": "far.module.battery.t3.sm",
-      "sha256": "5024b31270a7e169a051929d1509bef1127b75144f309ae20c620b44314ab365",
-      "bytes": 49380,
-      "triangles": 374
+      "sha256": "74257e495f79aa548a5e0f12fed832fd57ca00183de1efabf4a98dbaa2d0250e",
+      "bytes": 55952,
+      "triangles": 476
     },
     {
       "id": "module.battery.t4.lg",
@@ -82,9 +82,9 @@
     },
     {
       "id": "far.module.battery.t4.lg",
-      "sha256": "0808e05ff0d63b36ebdf18dfd0b0e84f1ae27c2322d3ccfcca77c3cc67da9a89",
-      "bytes": 87996,
-      "triangles": 940
+      "sha256": "18b2cc6128d8e66e962225b70450040c6515f7c09a7fbbd8be9dddb5d93f5719",
+      "bytes": 115624,
+      "triangles": 1348
     },
     {
       "id": "module.battery.t4.md",
@@ -94,21 +94,21 @@
     },
     {
       "id": "far.module.battery.t4.md",
-      "sha256": "d3df75eda5b26ac71db080a57010bdc3ea28891b10fbb6255898279f0aa11be1",
-      "bytes": 55544,
-      "triangles": 476
+      "sha256": "5a4cba8e9a8cdbb72711c157b465600f338e4566f7ad1b85ca732c60b09a7dc2",
+      "bytes": 68584,
+      "triangles": 668
     },
     {
       "id": "module.battery.t4.sm",
-      "sha256": "7f7dbd36c23219c5734d038ca230e9f9fe2d097b00351a04fa47d8e4a2742f3d",
-      "bytes": 78820,
-      "triangles": 820
+      "sha256": "1b9127f8fc6ae88445f89890bff89eaae32c5125c7a7b32f970648ed34cd4ec0",
+      "bytes": 79220,
+      "triangles": 828
     },
     {
       "id": "far.module.battery.t4.sm",
-      "sha256": "0515ac64eecd0f7936ca9c624a0b11d8f6cf505cd83efb0023e2636d48f0be68",
-      "bytes": 49288,
-      "triangles": 386
+      "sha256": "754bb67b303789bc948a9450f5b86e8f38d4e06995e642a61be479c68c2e64a7",
+      "bytes": 74164,
+      "triangles": 754
     },
     {
       "id": "module.battery.t5.lg",
@@ -118,9 +118,9 @@
     },
     {
       "id": "far.module.battery.t5.lg",
-      "sha256": "aa93d044b499f53cf948de1ad94668db21f18cde295e2bdddd5cddbdc1e7052e",
-      "bytes": 166124,
-      "triangles": 1514
+      "sha256": "f02f222c77807e6dae30ad94d03191f46192caa84d3cf0b6d6ed1a9ff27a8702",
+      "bytes": 217352,
+      "triangles": 2240
     },
     {
       "id": "module.battery.t5.md",
@@ -130,21 +130,21 @@
     },
     {
       "id": "far.module.battery.t5.md",
-      "sha256": "d59f09cb875b259d8fa2472001a0b148a15bbaf6791a8139e72a54275491f7de",
-      "bytes": 124156,
-      "triangles": 904
+      "sha256": "c72abce2389599f1e92b7c2d57cdb4a5b94f5af35665e02271280ef77688a9ba",
+      "bytes": 152196,
+      "triangles": 1306
     },
     {
       "id": "module.battery.t5.sm",
-      "sha256": "a76be37b07b6237843882bcb58b17be5731e363395e8ba0009efdfbe1384535e",
-      "bytes": 103140,
-      "triangles": 826
+      "sha256": "fe41d7d07008ffb935f0ca8bf461a68b64a7e4660a647b37e0f9dc32fef3b419",
+      "bytes": 100292,
+      "triangles": 800
     },
     {
       "id": "far.module.battery.t5.sm",
-      "sha256": "3548231dc275b7bf293d4177981f68c913ddab8df3196058797434be93c0379b",
-      "bytes": 82160,
-      "triangles": 526
+      "sha256": "a624d22db027fcbd36449339d86bd99ab7e94323a037ea7f9f359ecfc690c1fa",
+      "bytes": 86548,
+      "triangles": 598
     },
     {
       "id": "module.capacitor.t2.lg",
@@ -154,9 +154,9 @@
     },
     {
       "id": "far.module.capacitor.t2.lg",
-      "sha256": "cf69a0c3a6efbcd29c2b5a88cc26a792f22db20278fdb579e9f60729ec6b6a50",
-      "bytes": 143812,
-      "triangles": 1846
+      "sha256": "9b6587818533a0311c498c79b404d3297c7005835cecf10b61673d861aca04bf",
+      "bytes": 221772,
+      "triangles": 2984
     },
     {
       "id": "module.capacitor.t2.md",
@@ -166,21 +166,21 @@
     },
     {
       "id": "far.module.capacitor.t2.md",
-      "sha256": "7bd7060ee5b4e572cd3c112d7cac999184925f2a9c45eed29eab4fa9623f8d04",
-      "bytes": 80644,
-      "triangles": 922
+      "sha256": "8dc9a1b8be9849856416e83cd7fe2a386ee810ea19595b30d38476fb62d19452",
+      "bytes": 119696,
+      "triangles": 1492
     },
     {
       "id": "module.capacitor.t2.sm",
-      "sha256": "b1c6187724476da8f657fc633563c76910c37caffcd7b4aec69fc7a8c61e8595",
-      "bytes": 76684,
-      "triangles": 864
+      "sha256": "73187a4c1a425b2f03a324649132524ed525ffd2ed7417c5a51e488c6e95106b",
+      "bytes": 69708,
+      "triangles": 796
     },
     {
       "id": "far.module.capacitor.t2.sm",
-      "sha256": "9bcfae918d390161fb5bb21f084c342c327d3157499bd8db9e4ae61683be3ecd",
-      "bytes": 59092,
-      "triangles": 608
+      "sha256": "51ae9b811f1baeda265f39b3287cc1707051a348c0ae43e27abdbfa28831d7f4",
+      "bytes": 66252,
+      "triangles": 716
     },
     {
       "id": "module.capacitor.t3.lg",
@@ -190,9 +190,9 @@
     },
     {
       "id": "far.module.capacitor.t3.lg",
-      "sha256": "e1e88eaecc7acfb18ca4b78adc9d3ae528fd487d8713857e956513c3204b206e",
-      "bytes": 109548,
-      "triangles": 1346
+      "sha256": "17d535f795e5822299fb737b82b660eb9394b1a70e6ac47d9e006c9436f32cfc",
+      "bytes": 173244,
+      "triangles": 2280
     },
     {
       "id": "module.capacitor.t3.md",
@@ -202,21 +202,21 @@
     },
     {
       "id": "far.module.capacitor.t3.md",
-      "sha256": "f01abbce5a149822e3ecd8158870b055caca43c3e22d4a7cc0154fb14f382750",
-      "bytes": 63560,
-      "triangles": 672
+      "sha256": "10339d08ab9e09dcbd576538515156c151171031cd7e8a6f92510e5e5e9c33bc",
+      "bytes": 95440,
+      "triangles": 1140
     },
     {
       "id": "module.capacitor.t3.sm",
-      "sha256": "09c2d7d51fb9b0c9acd4f7908c1e216a890d56649d08d02f90d99d7d6b062054",
-      "bytes": 79400,
-      "triangles": 906
+      "sha256": "03c8ab12834e3a984b8225e651eca2d866b08d68d5b23cf14b07b2b3fc0837c9",
+      "bytes": 60772,
+      "triangles": 664
     },
     {
       "id": "far.module.capacitor.t3.sm",
-      "sha256": "47048baebac59f71dad0419a8c6b8d447a6e9a16d71e593ff2181a5f9de57058",
-      "bytes": 51240,
-      "triangles": 490
+      "sha256": "3b3df38964ababefbd225143ace60efe042053c8ff294e2bf5c2b5d1ad282e0c",
+      "bytes": 56684,
+      "triangles": 580
     },
     {
       "id": "module.capacitor.t4.lg",
@@ -226,9 +226,9 @@
     },
     {
       "id": "far.module.capacitor.t4.lg",
-      "sha256": "a9ffffc618a975912225d6073dd1f76a5416c19602bf30c75e87ecd2db9683e0",
-      "bytes": 91256,
-      "triangles": 1114
+      "sha256": "5b6d8e9e9ddd3475939887a312cdd57a505ebdb274e94741bd66dfbf4f6f6d89",
+      "bytes": 169700,
+      "triangles": 2244
     },
     {
       "id": "module.capacitor.t4.md",
@@ -238,9 +238,9 @@
     },
     {
       "id": "far.module.capacitor.t4.md",
-      "sha256": "2b07a23061d408e01fe414e52c4fb41421c72490d96c0f8ccca628f8b7bd9d14",
-      "bytes": 53700,
-      "triangles": 554
+      "sha256": "775104cbbc8214828c3d2366edf0b2d284c9f27903b5595e19902f82d4b20c64",
+      "bytes": 93052,
+      "triangles": 1122
     },
     {
       "id": "module.capacitor.t4.sm",
@@ -250,45 +250,45 @@
     },
     {
       "id": "far.module.capacitor.t4.sm",
-      "sha256": "2ee3d6332083e3b99329112fe294d48800c316468be44bc2ff02e2fa1adcc4ec",
-      "bytes": 41232,
-      "triangles": 374
+      "sha256": "35637f9202b5ce2ea2ca903a50d48505fbbc8244cde23173f0dc1d45f66a7009",
+      "bytes": 55924,
+      "triangles": 590
     },
     {
       "id": "module.capacitor.t5.lg",
-      "sha256": "47da0d73db28eceb083f671852f93c5515bfdf47823c2c974d07298e32bdc820",
-      "bytes": 228120,
-      "triangles": 3038
+      "sha256": "513e11a7f5fefadb6e691c0f6258c0485ef27d12cd199ff21478b172d6b060f8",
+      "bytes": 241932,
+      "triangles": 3238
     },
     {
       "id": "far.module.capacitor.t5.lg",
-      "sha256": "071da57e3d85211b15409a150c5782627f634029bee8450ec5866873442df48a",
-      "bytes": 116164,
-      "triangles": 1420
+      "sha256": "5d3e3507bbaaa2c1f6f71beba79873a2652eea15ef844111b8d37b960c330322",
+      "bytes": 213976,
+      "triangles": 2820
     },
     {
       "id": "module.capacitor.t5.md",
-      "sha256": "26ad3d48e1ce9110d03b8a27d35df40fbd0c22b70b52bd3198d99906d88af405",
-      "bytes": 138580,
-      "triangles": 1738
+      "sha256": "025bfceafeff8c1da62251a224cca9de13bfadcdbef4b76bb08cb03966726fbc",
+      "bytes": 133644,
+      "triangles": 1658
     },
     {
       "id": "far.module.capacitor.t5.md",
-      "sha256": "cc1e8f4bc492a6b7628485c0ee676a8d2b2f5426b6d93623cc401ec8f44b77c8",
-      "bytes": 71968,
-      "triangles": 756
+      "sha256": "c3a875cc70314c3d1be764cb92e0362778d5e0a4248cd71bf0cc01d7f9c8b0f0",
+      "bytes": 117068,
+      "triangles": 1410
     },
     {
       "id": "module.capacitor.t5.sm",
-      "sha256": "26245bdfa725ffaf5b9b240bdc92858b297cc66cd9dc4c6eb0d99589410d06cd",
-      "bytes": 79516,
-      "triangles": 854
+      "sha256": "6e0eaf547e5377010e0f0abae7bb2ae21154ad26257c8aa4dd21e5c051d06344",
+      "bytes": 78468,
+      "triangles": 876
     },
     {
       "id": "far.module.capacitor.t5.sm",
-      "sha256": "4fa733d44517599bd58b63416a90d73daf7e191f275312c451669296f4cf0b3e",
-      "bytes": 53432,
-      "triangles": 476
+      "sha256": "b47dfd9b62951e524209ad890e9c953a1b938c72a42dd4764f66756b45a3dd90",
+      "bytes": 69824,
+      "triangles": 744
     }
   ],
   "parts": {
@@ -301,8 +301,8 @@
       "model": "5be0aea5549047dd183d6642c87b6b3997a959303e2cf070317d7decfa8b54b9"
     },
     "battery.t2.sm": {
-      "sha256": "c9636f731935b3bc23ed754f810837ae55b703b55b7ca1fc6c85832a10e03f94",
-      "model": "978dc605bb3e9c31a8a3d7c5bdecd8be39697b3dbc674697af820f2c972c931f"
+      "sha256": "16f5251d7d32b43495f043a699bf4194c08e642ef516e621ec6feab2013fc160",
+      "model": "dd8c907998f07ac41339d8caf6ee047b0be73575dfe8feb86323c38baa41fcaa"
     },
     "battery.t3.lg": {
       "sha256": "1df09728103ba46f86d18f5261a8e523597faa072971e9e59668832a5c69eb2e",
@@ -313,8 +313,8 @@
       "model": "5b2564908935767a142df651e47497d858d5da9469838808d48c1a7f48e65ee0"
     },
     "battery.t3.sm": {
-      "sha256": "6011df365988763106d161df760c9057a998e0aad5c0870034583ceb9ca2d610",
-      "model": "3539029ebeb4ef28b058378b8f85cfcaa3a582ec2c315037d5893eca2b89a3df"
+      "sha256": "79d9dc00f14586877da940f6f928841f057045a4c4f39aeb74e24f0395861a69",
+      "model": "1f60f7e478878c6e5f56b15efbda906ecfc45c059eddf5db289ffec242010ca6"
     },
     "battery.t4.lg": {
       "sha256": "33d32ef27a381ca710ffb3ba6702299f4c235444289a2aae4532d0b29506208b",
@@ -325,8 +325,8 @@
       "model": "98028b6d8040725095dac002a6986a7fa0fc4b0ef280b7a7a973cb2206d88dcd"
     },
     "battery.t4.sm": {
-      "sha256": "304e3955cf90b0927182170f60541fb363b29123ceae0d1bbddcd562df2b398f",
-      "model": "7f7dbd36c23219c5734d038ca230e9f9fe2d097b00351a04fa47d8e4a2742f3d"
+      "sha256": "242fc9f8fb0bd827797dd92952658a7610b9aed852a635c6503beb61dabf8c37",
+      "model": "1b9127f8fc6ae88445f89890bff89eaae32c5125c7a7b32f970648ed34cd4ec0"
     },
     "battery.t5.lg": {
       "sha256": "f760bfbf595bd6dd54644edc4f593de5df2f20488b4485ed5b62ac3ad22f31db",
@@ -337,8 +337,8 @@
       "model": "f0e57947d462a617b993c944c339ca1626038638caad09d84976ce5d0f89d05d"
     },
     "battery.t5.sm": {
-      "sha256": "0cbe58127aa961536a0701ac07b74b2db920d071530666cd6a65c4a2e48c7c1d",
-      "model": "a76be37b07b6237843882bcb58b17be5731e363395e8ba0009efdfbe1384535e"
+      "sha256": "4eff3392d60b19cfb20f88aba9360512eacd74d21eb25951c25eb600ab234418",
+      "model": "fe41d7d07008ffb935f0ca8bf461a68b64a7e4660a647b37e0f9dc32fef3b419"
     },
     "capacitor.t2.lg": {
       "sha256": "c5dbe1fd941051b3e417a5102870761c2e20ba62926079980cd0fbdb3be81341",
@@ -349,8 +349,8 @@
       "model": "b5d3ebe4a10ebe11c4eb0fd56de989ef70cbcddcf4e29e58521d7a425bb71fe4"
     },
     "capacitor.t2.sm": {
-      "sha256": "96256946d7e0d360dcdc3023fdc377e420ab0587803f8a787ac8b1f702c329d3",
-      "model": "b1c6187724476da8f657fc633563c76910c37caffcd7b4aec69fc7a8c61e8595"
+      "sha256": "c4b88e936d98a124b9a68d368396d72fd922995c8a48b83eef6fdee61c4021fa",
+      "model": "73187a4c1a425b2f03a324649132524ed525ffd2ed7417c5a51e488c6e95106b"
     },
     "capacitor.t3.lg": {
       "sha256": "67e653b1258f04375d65816c2d4cbf69e25807595d78ab35e9ad4e868602a67c",
@@ -361,8 +361,8 @@
       "model": "6c1a428eadecbedb4cd99585f4392fba4ee6580b7712e4c91d9b795763eb728f"
     },
     "capacitor.t3.sm": {
-      "sha256": "378e3c60204bba7fbe9e2634a0677e2d3b0bde1107e2c5f3d112ee166a4fe340",
-      "model": "09c2d7d51fb9b0c9acd4f7908c1e216a890d56649d08d02f90d99d7d6b062054"
+      "sha256": "b926969352cc5e50d4e4d9d79a7e58892aff27021bc4881984ff0d8004093751",
+      "model": "03c8ab12834e3a984b8225e651eca2d866b08d68d5b23cf14b07b2b3fc0837c9"
     },
     "capacitor.t4.lg": {
       "sha256": "85b5e737ba58ecb0086cc516413783d73069df52addb5d370b9884d1ade5b14f",
@@ -377,16 +377,16 @@
       "model": "d72995e93af9cea03f1c719e42fc6c63a00ebf02103730e322fe640dd9d910b1"
     },
     "capacitor.t5.lg": {
-      "sha256": "fc6da35988fd6a53a4a7e83e0a4ee25459393ae84158ccbb8442b22a01b4b71c",
-      "model": "47da0d73db28eceb083f671852f93c5515bfdf47823c2c974d07298e32bdc820"
+      "sha256": "9f90a671542833f82367db174dc6651a96e79d0f4fdd989a71053209a50e1c48",
+      "model": "513e11a7f5fefadb6e691c0f6258c0485ef27d12cd199ff21478b172d6b060f8"
     },
     "capacitor.t5.md": {
-      "sha256": "d26791d5d1b54a5fc56b120eb63873e9f15347ee8af98c0e7fa7f088466bc75b",
-      "model": "26ad3d48e1ce9110d03b8a27d35df40fbd0c22b70b52bd3198d99906d88af405"
+      "sha256": "eec15f2a8046dc765134eb10318afc84677b4666656e05caffb3d1b285d0283b",
+      "model": "025bfceafeff8c1da62251a224cca9de13bfadcdbef4b76bb08cb03966726fbc"
     },
     "capacitor.t5.sm": {
-      "sha256": "982248b2f7f11285bb2ddb20447bf132f3e0c739f4eb763a4c4f577c2ad9bb2c",
-      "model": "26245bdfa725ffaf5b9b240bdc92858b297cc66cd9dc4c6eb0d99589410d06cd"
+      "sha256": "8d4bd9cc8f76b794a787c27a076410377c7532996bbc218721162ff5aa6028f5",
+      "model": "6e0eaf547e5377010e0f0abae7bb2ae21154ad26257c8aa4dd21e5c051d06344"
     }
   }
 }
