@@ -149,3 +149,22 @@ it("preserves T1 nozzle axes and gives every fitted machine a moving part, a fau
   for (let i = 0; i < 25; i++) step();
   expect(machine.phase).toBe("idle");
 });
+
+it("separates hot metal from thrust, and stops the pump when its reading disappears", () => {
+  const machine = new MachineState(),
+    controls = playback();
+  controls.paused = true;
+  controls.machines = new Map([["mount:drive", { load: 0 }]]);
+  controls.instruments = new Map([
+    ["mount:drive", { heat: 1 }],
+    ["mount:pump", { load: 0.5 }],
+  ]);
+  machine.advance(controls, "mount:drive", 0.05);
+  expect(machine.phase).toBe("overloaded");
+  expect(machine.load).toBe(0);
+  machine.advance(controls, "mount:pump", 0.05);
+  expect(machine.load).toBe(0.5);
+  controls.instruments = undefined;
+  machine.advance(controls, "mount:pump", 0.05);
+  expect(machine.load).toBe(0);
+});

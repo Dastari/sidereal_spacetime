@@ -349,6 +349,7 @@ export function openComponentControlService(
     : [
         db.ownShipSwitches,
         db.ownShipInventoryGrants,
+        db.ownShipInstruments,
         db.ownShipServiceRoutes,
         db.ownShipServiceGraphState,
         db.ownShipMountSlots,
@@ -380,6 +381,7 @@ export function openComponentControlService(
         .subscribe([
           tables.ownShipPower,
           tables.ownShipPowerDevices,
+          tables.ownShipInstruments,
           tables.ownShipSwitches,
           tables.ownShipServiceRoutes,
           tables.ownShipServiceFeedthroughs,

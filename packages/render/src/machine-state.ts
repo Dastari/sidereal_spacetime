@@ -46,6 +46,7 @@ export class MachineState {
     cooling = false,
   ) {
     const key = mount ?? "";
+    const instrument = controls.instruments?.get(key);
     const signals = (this.signals = controls.machines?.get(key));
     this.charge = controls.charge?.get(key);
     const fault = controls.mountFaults?.get(key);
@@ -62,7 +63,11 @@ export class MachineState {
       signals?.collapsed ||
       (generator &&
         !(controls.generators?.get(key) ?? controls.generating !== false));
-    const hot = signals?.overheated ?? controls.state === "overload";
+    const hot =
+      instrument?.overloaded ??
+      (instrument?.heat !== undefined
+        ? instrument.heat >= 1
+        : (signals?.overheated ?? controls.state === "overload"));
     const busy =
       controls.activeMounts?.has(key) ||
       controls.state === "firing" ||
@@ -71,10 +76,11 @@ export class MachineState {
     const target =
       off || signals?.waiting || signals?.blocked
         ? 0
-        : hot
+        : hot && !instrument
           ? 1
           : unit(
-              signals?.load ??
+              instrument?.load ??
+                signals?.load ??
                 (busy
                   ? 1
                   : generator
