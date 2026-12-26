@@ -1,6 +1,6 @@
 {
-  "sha256": "15a8b941b919770df3789ff37bba8031e10a260f95798cc42586d75ac4cc1642",
-  "bytes": 615817,
+  "sha256": "fd4689c10eed2d52b418e7f5d76498bcc4c9b24ae65addd09055fb8b1864a774",
+  "bytes": 522785,
   "pieces": [
     {
       "id": "module.mining-laser.t2.lg",
@@ -10,9 +10,9 @@
     },
     {
       "id": "far.module.mining-laser.t2.lg",
-      "sha256": "5bf78c96477376c1ea48a407068e4a116c51731d5c5d1f7a784bb52f7b8d759a",
-      "bytes": 113820,
-      "triangles": 1716
+      "sha256": "f77c6acefa822115c0932f000488fbab8b997854f57366b75b19ab17f7902069",
+      "bytes": 62632,
+      "triangles": 662
     },
     {
       "id": "module.mining-laser.t2.md",
@@ -22,9 +22,9 @@
     },
     {
       "id": "far.module.mining-laser.t2.md",
-      "sha256": "ce8b105205ff79bfa4eb99d7f4e63378406a08bf05deefd6d5b5b5637432c0b1",
-      "bytes": 98736,
-      "triangles": 1436
+      "sha256": "fe86f05a41ade58cea7eb992b993feb383d412c877f1a8e67ac4935a5681c39b",
+      "bytes": 56164,
+      "triangles": 572
     },
     {
       "id": "module.mining-laser.t2.sm",
@@ -34,9 +34,9 @@
     },
     {
       "id": "far.module.mining-laser.t2.sm",
-      "sha256": "65543cfbe337920e0be3093d3d9bacfa91df8942eb7ea017eade386be1418a99",
-      "bytes": 79252,
-      "triangles": 1068
+      "sha256": "703bc77cb16b6bd900fa9a6b56b399c286c7b0f34960d18e26834af9c3c27586",
+      "bytes": 50228,
+      "triangles": 482
     },
     {
       "id": "module.mining-laser.t3.lg",
@@ -46,9 +46,9 @@
     },
     {
       "id": "far.module.mining-laser.t3.lg",
-      "sha256": "7d4f32de278a61172e7fc1650b6f72739bb51c946fe41d2206c53a4a9fc7e8e3",
-      "bytes": 103036,
-      "triangles": 1644
+      "sha256": "d437e8e2a035d90a1a6c64c695d08bcef6f1405d5db614b05abc353163001214",
+      "bytes": 60772,
+      "triangles": 662
     },
     {
       "id": "module.mining-laser.t3.md",
@@ -58,9 +58,9 @@
     },
     {
       "id": "far.module.mining-laser.t3.md",
-      "sha256": "ed9affe14bcde061e994df3489a66f3605a0e3580018ce561c8beac717277b85",
-      "bytes": 88612,
-      "triangles": 1364
+      "sha256": "63c27950c5cfb76d15f09a7be61c42bac2a9dcd3264efa05475228781c35c163",
+      "bytes": 54672,
+      "triangles": 572
     },
     {
       "id": "module.mining-laser.t3.sm",
@@ -70,9 +70,9 @@
     },
     {
       "id": "far.module.mining-laser.t3.sm",
-      "sha256": "a5c7298776af4eb7ad24679cf1e4c33b079ea826dcb875d9b60d0aa4adf942ce",
-      "bytes": 66580,
-      "triangles": 924
+      "sha256": "0160a1c5bae2efca3250706a62f4f02bc54870f555b7a18a6ae2e6aa5a9a2b2f",
+      "bytes": 47816,
+      "triangles": 482
     },
     {
       "id": "module.mining-laser.t4.lg",
@@ -82,9 +82,9 @@
     },
     {
       "id": "far.module.mining-laser.t4.lg",
-      "sha256": "b7dc6cb46d386953168fcc90168f778721ef5231a4f3e3700ad9c015ff2c411e",
-      "bytes": 105148,
-      "triangles": 1708
+      "sha256": "369e208da1ea537be627ce20fb832ae29dc4256a56a0e67f535233bf7cea9cf8",
+      "bytes": 58792,
+      "triangles": 662
     },
     {
       "id": "module.mining-laser.t4.md",
@@ -94,9 +94,9 @@
     },
     {
       "id": "far.module.mining-laser.t4.md",
-      "sha256": "8b51bf6a5c2554a9a4968d678d6b1fd9b796e4a12f43af96ecafc0d766b9473d",
-      "bytes": 89420,
-      "triangles": 1404
+      "sha256": "eb16183c33ea8bd63d06317b8ceca28da0feeae01acfc7a565cb21d2c74fa15a",
+      "bytes": 53756,
+      "triangles": 572
     },
     {
       "id": "module.mining-laser.t4.sm",
@@ -106,9 +106,9 @@
     },
     {
       "id": "far.module.mining-laser.t4.sm",
-      "sha256": "ef0b0f6aed17326a206300f6d1a61e0a39c7761e31903a3a5817db0625916d32",
-      "bytes": 64724,
-      "triangles": 904
+      "sha256": "cf17e6bc34bc45e5c8248a11cfc2cc2b576715ba7dfa2e485a48a08efc7442c5",
+      "bytes": 47572,
+      "triangles": 482
     },
     {
       "id": "module.mining-laser.t5.lg",
@@ -118,9 +118,9 @@
     },
     {
       "id": "far.module.mining-laser.t5.lg",
-      "sha256": "e734df246657b80a17aed82b0ccdc9bff8c9a443fe4b8cdf24d0228ddd160c92",
-      "bytes": 142148,
-      "triangles": 2208
+      "sha256": "fee912d6b3c8dea0d0a1648983b4aab51b0ac1008c0e89faddb3a1ca03982e6a",
+      "bytes": 66928,
+      "triangles": 662
     },
     {
       "id": "module.mining-laser.t5.md",
@@ -130,9 +130,9 @@
     },
     {
       "id": "far.module.mining-laser.t5.md",
-      "sha256": "999df94370cb5672c7b4dd2185b3bdc8321e6448e28314c77588fbbd016d50d0",
-      "bytes": 123200,
-      "triangles": 1860
+      "sha256": "30d27996d4eb11de87c99af04afb1c6b2486b6bd17bec27d86b4ed9cc0df3936",
+      "bytes": 60000,
+      "triangles": 572
     },
     {
       "id": "module.mining-laser.t5.sm",
@@ -142,9 +142,9 @@
     },
     {
       "id": "far.module.mining-laser.t5.sm",
-      "sha256": "5538e517e8816c3ec5c2319e25cc56d02c6c3d3fcf2f220814a0cb257bdc43ce",
-      "bytes": 88980,
-      "triangles": 1268
+      "sha256": "1fc9788bff7a752f94f96c00237cedc74dea3c5cce5d424929b02692274d0b43",
+      "bytes": 50948,
+      "triangles": 482
     },
     {
       "id": "module.point-defense.t2.md",
@@ -154,9 +154,9 @@
     },
     {
       "id": "far.module.point-defense.t2.md",
-      "sha256": "522d8c92455bc6ce4da7fe38d7111aa1a289299b70737a6b3c980880d4ab1fcf",
-      "bytes": 81144,
-      "triangles": 1236
+      "sha256": "7d6a354948a096ae261b50620964cf9f4f2c10fb023f778bc3d106a428ff9616",
+      "bytes": 64424,
+      "triangles": 820
     },
     {
       "id": "module.point-defense.t2.sm",
@@ -166,9 +166,9 @@
     },
     {
       "id": "far.module.point-defense.t2.sm",
-      "sha256": "57a352ed7ae3fb5ebb387f16ba83014912606713c43bf0bf3195846e9fe98f53",
-      "bytes": 70740,
-      "triangles": 1004
+      "sha256": "f2026c90634afb7e13234f69dea442acbb7e28f6574900aea7629138b0103cf2",
+      "bytes": 46532,
+      "triangles": 472
     },
     {
       "id": "module.point-defense.t3.md",
@@ -178,9 +178,9 @@
     },
     {
       "id": "far.module.point-defense.t3.md",
-      "sha256": "488f36ba5faf881f38fa1a1acbdba2b92c150986cc6181db1aa968da6385bb55",
-      "bytes": 79972,
-      "triangles": 1212
+      "sha256": "a3673eebb9fa5687b53e65957475dccfb98c915af06110abec1e9fb4624b5cae",
+      "bytes": 66040,
+      "triangles": 820
     },
     {
       "id": "module.point-defense.t3.sm",
@@ -190,9 +190,9 @@
     },
     {
       "id": "far.module.point-defense.t3.sm",
-      "sha256": "fbf8b2c91b8cb5731c5ae98dec4ce07da75a1c938e0b9b9e4fb1728a082dfe98",
-      "bytes": 70920,
-      "triangles": 1012
+      "sha256": "50bb965b1681d0a2dd6c59b093df0adcc5713509f2bba6f075320cdd494d1ea5",
+      "bytes": 47152,
+      "triangles": 472
     },
     {
       "id": "module.point-defense.t4.md",
@@ -202,9 +202,9 @@
     },
     {
       "id": "far.module.point-defense.t4.md",
-      "sha256": "7d83b0491997f0e4c93d2951162d8a9bc6b604062303a6f6c79bb6ec404ce9e1",
-      "bytes": 116340,
-      "triangles": 1848
+      "sha256": "2f73d041d92907909108fb347e4e33e5281b79cfd677fbc59ebb56be1d6426a7",
+      "bytes": 75952,
+      "triangles": 820
     },
     {
       "id": "module.point-defense.t4.sm",
@@ -214,9 +214,9 @@
     },
     {
       "id": "far.module.point-defense.t4.sm",
-      "sha256": "d4192bc9a9370bcb1d0d541765886b98b5826ccfcbca486e2f74cccf3fb5d12c",
-      "bytes": 84168,
-      "triangles": 1200
+      "sha256": "b2b90b0f41b71ba0d96eceb2fb66d97e34616b0581478d43dcad803673d1d08a",
+      "bytes": 50148,
+      "triangles": 472
     },
     {
       "id": "module.point-defense.t5.md",
@@ -226,9 +226,9 @@
     },
     {
       "id": "far.module.point-defense.t5.md",
-      "sha256": "17e86bf8b060483a41ce7fd84702db5605032a856dbd1822884e9dfe6c50456e",
-      "bytes": 106232,
-      "triangles": 1644
+      "sha256": "5bc8dbfdba01047aede7b2c016a42ece7cb93f99ff498b9f758947a1ca3a77db",
+      "bytes": 76176,
+      "triangles": 820
     },
     {
       "id": "module.point-defense.t5.sm",
@@ -238,9 +238,9 @@
     },
     {
       "id": "far.module.point-defense.t5.sm",
-      "sha256": "6a4010c943148fb3771514a769d2cc10e0e9572faef7c7c14e22a67dcdca09c5",
-      "bytes": 84868,
-      "triangles": 1216
+      "sha256": "05704f7e38c1730ad1b975dbecb02eac18cbc65a0b9eb75623ace28613d3e78f",
+      "bytes": 49264,
+      "triangles": 472
     }
   ],
   "parts": {

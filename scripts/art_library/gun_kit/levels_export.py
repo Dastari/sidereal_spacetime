@@ -9,6 +9,7 @@ import importlib
 import json
 from pathlib import Path
 import sys
+import subprocess
 from mathutils import Vector
 
 HERE = Path(__file__).resolve().parent
@@ -16,6 +17,7 @@ sys.path.insert(0, str(HERE.parent))
 sys.dont_write_bytecode = True
 
 from orbital_kit import Block, COMPONENTS, ROOT
+from gun_kit.levels_common import PIECES
 from ship_parts import material, model, triangles
 
 LAMPS = [
@@ -40,6 +42,25 @@ def rows(part):
                 flat = (b - a).cross(c - a).normalized()
                 if flat.length > 0.5:
                     yield slot, [a, b, c], [flat] * 3
+
+
+def distant_rows(path, gun):
+    mode = "side" if gun.get("side") else "roof"
+    faces = subprocess.check_output(
+        [
+            "node",
+            HERE / "distant.mjs",
+            path,
+            path.with_name("far." + path.name),
+            str(gun["triangles"][1]),
+            mode,
+        ]
+    )
+    for slot, points in json.loads(faces):
+        a, b, c = [Vector((x, -z, y)) for x, y, z in points]
+        normal = (b - a).cross(c - a).normalized()
+        if normal.length > 0.5:
+            yield slot, [a, b, c], [normal] * 3
 
 
 def export(family):
@@ -71,6 +92,10 @@ def export(family):
                         hot[slot] = metal
                 data, count = model(name, rows(part), LAMPS, PAINT, hot)
                 (out / (prefix + name + ".glb")).write_bytes(data)
+                if prefix:
+                    path = out / (name + ".glb")
+                    data, count = model(name, distant_rows(path, PIECES[spec["id"]]), LAMPS, PAINT, hot)
+                    path.with_name("far." + path.name).write_bytes(data)
                 print(prefix + name, count, flush=True)
     if not manifest:
         raise ValueError(family)

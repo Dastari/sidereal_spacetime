@@ -2,3 +2,4 @@
 export { frame, room } from "../kit/phone/frame";
 export { layout, zones } from "./play";
 export { foot, playing, pickerOpen } from "./foot";
+export { helm, canShoot } from "./helm";
