@@ -1,5 +1,5 @@
 import { atlasEffect, canFire } from "./orbital-effects";
-import { machineryMotion, playback } from "./orbital-motion";
+import { isRotor, machineryMotion, playback } from "./orbital-motion";
 export * from "./orbital-motion";
 export { canFire };
 import { previewPlumes } from "./prefab-ship/orbital-exhaust";
@@ -218,7 +218,7 @@ export function createAtlasStage(
       for (const mesh of model.meshes) {
         const m = mesh.material;
         if (m instanceof PBRMaterial && mesh instanceof Mesh) {
-          if (kitId && m.name.includes("~")) {
+          if (kitId && m.name.includes("~") && !isRotor(m.name)) {
             const [slot, tag] = m.name.split("~");
             mesh.metadata = {
               ...mesh.metadata,

@@ -6,6 +6,7 @@
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -52,6 +53,7 @@ import {
   type ShipOverChannel,
 } from "@sidereal/sim/station-channel";
 import { stationToWing } from "@sidereal/sim/station-structure";
+import { buildShadersAhead, framePassed } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
 import type { StationMounts } from "../ship-activation";
 import type { StationField } from "../ship-shield-wave";
@@ -773,6 +775,11 @@ function createStation(
     plan,
     factionId,
     guns,
+    /** The station was updated out of view: what it shows next counts as seen for the first time. */
+    arrive() {
+      seen.clear();
+      revision = clock = undefined;
+    },
     /** True when draws were added or removed. */
     update(
       state: StationDockingState,
@@ -977,7 +984,40 @@ export function createStationDockingView(
     station: ReturnType<typeof createStation> | undefined,
     stationId = "",
     clock = 0,
-    lastSight: DockSight = "all";
+    lastSight: DockSight = "all",
+    /** False while the docks are only prepared: too far away to be drawn. */
+    shown = false,
+    /** The station whose shaders were asked for. */
+    prepared: typeof station;
+  const drawn = () => (shown ? station : undefined);
+  const fetchKit = async () => (kit ??= await loadKit());
+  /** Builds the docks and their shaders before they come into view, also those of a near station that
+   * the camera has not looked at; else the picture stops for them (#1694). */
+  async function prepare(
+    made: NonNullable<typeof station>,
+    state: StationDockingState,
+    seconds: number,
+  ) {
+    const current = () => station === made;
+    await Promise.all([fetchKit(), made.guns.loaded]);
+    if (!current()) return;
+    if (shown) await framePassed(scene);
+    else made.update(state, seconds, true, "all", kit);
+    // Copies of one mesh are drawn with one shader.
+    const meshes = new Map(
+      made.root
+        .getChildMeshes()
+        .map((mesh) => [
+          mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh,
+          mesh,
+        ]),
+    );
+    await buildShadersAhead(
+      [...meshes.values()],
+      () => framePassed(scene),
+      current,
+    );
+  }
   return {
     /** `origin` is the world point at the scene's origin. True when draws were added or removed. */
     update(
@@ -988,6 +1028,8 @@ export function createStationDockingView(
       sight: DockSight = "all",
       /** How far the station has risen round the viewer's ship on its pad (m). */
       liftM = 0,
+      /** There is time to prepare the docks of a station that is still far away. */
+      quiet = false,
     ): boolean {
       const near =
         state &&
@@ -996,25 +1038,39 @@ export function createStationDockingView(
       let changed = false;
       if (
         station &&
-        (!near ||
+        (!state ||
           station.plan !== state.plan ||
           station.factionId !== state.factionId)
       ) {
         station.dispose();
         station = undefined;
-        changed = true;
+        changed = shown;
+        shown = false;
+      }
+      if (!near) {
+        if (station && shown) {
+          station.root.setEnabled(false);
+          shown = false;
+          changed = true;
+        } else if (!station && state && quiet) {
+          station = createStation(scene, state);
+          station.root.setEnabled(false);
+        }
+      }
+      if (quiet && state && station && prepared !== station) {
+        prepared = station;
+        void prepare(station, state, seconds);
       }
       if (!near) return changed;
       stationId = state.stationId;
       clock = seconds;
       lastSight = sight;
-      if (!station) {
-        station = createStation(scene, state);
-        if (!kit)
-          void loadKit().then((loaded) => {
-            kit = loaded;
-          });
-        changed = true;
+      station ??= createStation(scene, state);
+      if (!shown) {
+        void fetchKit();
+        station.arrive();
+        station.root.setEnabled(true);
+        shown = changed = true;
       }
       station.root.position.set(
         state.pose.x - origin.x,
@@ -1026,9 +1082,10 @@ export function createStationDockingView(
         station.update(state, seconds, reducedMotion, sight, kit) || changed
       );
     },
-    levels: () => station?.levels() ?? [],
+    levels: () => drawn()?.levels() ?? [],
     /** For shield impacts: `station:<id>/<wing>`, while the station is drawn. */
     field(id: string): StationField | undefined {
+      const station = drawn();
       if (!station || !id.startsWith(`station:${stationId}/`)) return;
       const field = stationShieldFields(station.plan).get(
         id.slice(id.indexOf("/") + 1),
@@ -1037,6 +1094,7 @@ export function createStationDockingView(
     },
     /** For shots of `station:<id>`, while the station is drawn. */
     mounts(id: string): StationMounts | undefined {
+      const station = drawn();
       if (!station || id !== `station:${stationId}`) return;
       const { root, plan, guns } = station;
       return {
@@ -1054,6 +1112,7 @@ export function createStationDockingView(
       z: number;
       radius: number;
     }[] {
+      const station = drawn();
       if (!station || lastSight !== "all" || !stationId) return [];
       const world = station.root.computeWorldMatrix(true);
       const out: {
@@ -1097,7 +1156,7 @@ export function createStationDockingView(
     },
     dispose() {
       station?.dispose();
-      station = undefined;
+      station = prepared = undefined;
     },
   };
 }
