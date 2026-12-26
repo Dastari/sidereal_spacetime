@@ -473,8 +473,8 @@ const CLOSED = ["H1", "H2", "H3", "ORE", "REFIT"],
   );
 /** The rooms of a pad carry its name on their signs, as the helm and the list of berths say it. */
 const PAD_SIGNS: Record<string, Pick<StationRoom, "name" | "code">> = {
-  "pad-bay-P1": { name: "Landing pad P1", code: "2-P1" },
-  "pad-bay-P2": { name: "Landing pad P2", code: "2-P2" },
+  "pad-bay-P1": { name: "Landing pad P1", code: "2-F15" },
+  "pad-bay-P2": { name: "Landing pad P2", code: "2-F16" },
   "own-hangar-P1": { name: "Your hangar", code: "B-P1" },
   "own-hangar-P2": { name: "Your hangar", code: "B-P2" },
   "hangar-way-2": { name: "To pad P2", code: "B-F4" },
