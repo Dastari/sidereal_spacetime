@@ -444,6 +444,7 @@ import {
   stationWayTo,
 } from "./station-map-service";
 import { reactionWarning } from "./reactions";
+import { evacuationWarning } from "./station-evacuation";
 import { LET_GO } from "@sidereal/sim/supercruise";
 import { characterEffects, levelStart } from "@sidereal/sim/progression";
 import { questLead, shownFrom, type QuestLead } from "./quest-lead";
@@ -4242,6 +4243,10 @@ export default function App({
           sentTo: quests.sentTo(),
           shuttle: !atStationBerth(c.db),
           staff: [...c.db.ownStationPower.iter()].length > 0,
+          drill: [...c.db.ownStationState.iter()].some(({ drill }) => drill),
+          evacuated: [...c.db.ownStationState.iter()].some(
+            ({ level }) => level === "evacuation",
+          ),
           feeds: [...c.db.ownScreenFeeds.iter()],
           rackShortcuts: (rackId, slotId) => {
             const rack = stationRacks(stationNow).get(rackId);
@@ -5648,6 +5653,10 @@ export default function App({
         );
       case "shuttle":
         return void perform(() => current.reducers.leaveStation({}));
+      case "drill":
+        return void perform(() =>
+          current.reducers.setStationDrill({ on: command.on }),
+        );
       case "ship-screen":
         return setShipPicks((old) =>
           new Map(old).set(command.slot, command.cameraId),
@@ -6814,7 +6823,13 @@ export default function App({
                   faces: () => view.current?.faces() ?? [],
                   warning: () =>
                     connection.current
-                      ? reactionWarning(connection.current.db)
+                      ? (reactionWarning(connection.current.db) ??
+                        evacuationWarning(
+                          connection.current.db,
+                          stationSpot.current &&
+                            hostedStation(stationSpot.current.station),
+                          stationSpot.current,
+                        ))
                       : undefined,
                   scene: () => scenePlayer.overlay(),
                   talk: {
@@ -7848,6 +7863,7 @@ export default function App({
       screenEffectAmount: effectAmount,
       stationAlarm:
         c && stationVisit ? [...c.db.ownStationAlarm.iter()][0] : undefined,
+      stationState: c ? [...c.db.ownStationState.iter()][0] : undefined,
       stationTalk: {
         // Both are read in every frame: they change between two updates.
         // While a guard warns the player nobody makes small talk.

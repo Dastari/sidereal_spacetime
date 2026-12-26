@@ -33,7 +33,7 @@ const NOTICE_M = 3.2,
 export function attachStationVisitors(
   scene: Scene,
   view: StationView,
-  people: Pick<StationPeople, "add">,
+  people: Pick<StationPeople, "add"> & Partial<Pick<StationPeople, "away">>,
   bodies: Pick<ReturnType<typeof createShopKeepers>, "pose" | "wake">,
   /** Is a ship fast at this gate? */
   docked: (berthId: string) => boolean = () => false,
@@ -70,6 +70,8 @@ export function attachStationVisitors(
         /** On the station, as far as this player can tell. Nobody appears or is gone before their
          * eyes: who is due waits until the room is out of sight, and who leaves waits at the gate. */
         here: undefined as boolean | undefined,
+        /** They left the station with everybody. */
+        left: false,
         /** The stop that the still body is made for, or is being made for. */
         posed: -1,
       },
@@ -130,12 +132,22 @@ export function attachStationVisitors(
     rooms.visible.has(station.roomAt(at.deck, at.x, at.y)?.id ?? "");
   const stop = list.map(({ spot }) => people.add(spot));
   return {
-    /** Everybody to where the clock has them. True when somebody still came or went. */
-    follow(sharedMs: number) {
+    /** Everybody to where the clock has them. True when somebody still came or went. `out`: they
+     * all leave the station now, from where they are (leaving.ts). */
+    follow(sharedMs: number, out = false) {
       let changed = false;
       const stepM = (Math.max(0, sharedMs - lastMs) / 1000) * VISITOR_WALK_M_S;
       lastMs = sharedMs;
       for (const one of list) {
+        if (out || people.away?.(one.spot.npc.id)) {
+          one.left = true;
+          continue;
+        }
+        if (one.left) {
+          // The next time they come like everybody who was away.
+          one.left = false;
+          one.here = false;
+        }
         const { spot, round, berthId } = one,
           free = spot.free!,
           planned = visitorNow(station, round, sharedMs),
