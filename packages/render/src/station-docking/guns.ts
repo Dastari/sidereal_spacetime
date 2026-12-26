@@ -132,6 +132,7 @@ export function createStationGuns(
     lit = new Map<string, Mesh>();
   let disposed = false,
     last: number | undefined;
+  const loads = [];
   for (const id of new Set(
     [...guns.values()].flatMap(({ component, mount }) => [
       component,
@@ -139,14 +140,16 @@ export function createStationGuns(
     ]),
   ))
     for (const far of [false, true])
-      void load(scene, id, far).then(
-        (parts) => {
-          if (disposed) for (const mesh of parts.values()) mesh.dispose();
-          else loaded.set(`${id}:${far}`, parts);
-        },
-        () => {
-          // The arm stands without its gun; the shots are drawn all the same.
-        },
+      loads.push(
+        load(scene, id, far).then(
+          (parts) => {
+            if (disposed) for (const mesh of parts.values()) mesh.dispose();
+            else loaded.set(`${id}:${far}`, parts);
+          },
+          () => {
+            // The arm stands without its gun; the shots are drawn all the same.
+          },
+        ),
       );
   /** The copies of a gun for a look, or none while its files are on the way. */
   function copies(gun: Gun, state: GunState, far: boolean) {
@@ -196,6 +199,8 @@ export function createStationGuns(
     return false;
   }
   return {
+    /** When all files are there, or did not come. */
+    loaded: Promise.all(loads),
     /** For the weapon effects: which guns fire, and how far each is turned from its rest. */
     aim(
       active: ReadonlySet<string>,

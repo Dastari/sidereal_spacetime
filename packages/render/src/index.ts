@@ -3873,6 +3873,7 @@ async function buildWorld(
         state.reducedMotion,
         surround.complete ? "none" : insideStation ? "docked" : "all",
         padLiftM,
+        performance.now() >= quietAt,
       )
     ) {
       fastSnapshot?.invalidate();
