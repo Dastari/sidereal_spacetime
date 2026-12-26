@@ -1,6 +1,6 @@
 import { tunedRow } from "./economy-factors";
 import type { ItemQuality } from "./item-rolls";
-import { isGoodOpen } from "./technology";
+import { inGoodsCatalogue } from "./technology";
 
 const RAW_MATERIALS = [
   "iron-ore",
@@ -17,7 +17,7 @@ const RAW_MATERIALS = [
 export type FieldRawMaterialId = (typeof RAW_MATERIALS)[number];
 /** Approved raw materials from `manufacturing.ts` (owner-approved production chains, #1045). */
 export const FIELD_RAW_MATERIALS: readonly FieldRawMaterialId[] =
-  RAW_MATERIALS.filter(isGoodOpen);
+  RAW_MATERIALS.filter(inGoodsCatalogue);
 
 export const FIELD_SHAPES = [
   "ellipsoid",
@@ -175,3 +175,10 @@ export const MINING = tunedRow(
   },
   true,
 );
+export const FIELD_RECOVERY: Record<ItemQuality, number> = {
+  common: 1,
+  uncommon: 1.5,
+  rare: 2.2,
+  epic: 3,
+  legendary: 4,
+};

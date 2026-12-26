@@ -1,4 +1,7 @@
-import { MINING_DEFAULTS } from "@sidereal/content/asteroid-fields";
+import {
+  FIELD_RECOVERY,
+  MINING_DEFAULTS,
+} from "@sidereal/content/asteroid-fields";
 /**
  * Pure asteroid mining rules (#1180, #1045):
  * - Mining laser mounts derived from installed ship component catalog (`tool.kind === "mining"`).
@@ -148,14 +151,6 @@ export function miningPiecePosition(
   };
 }
 
-const RARITY_MULTIPLIER: Record<ItemQuality, number> = {
-  common: 1,
-  uncommon: 1.5,
-  rare: 2.2,
-  epic: 3,
-  legendary: 4,
-};
-
 /**
  * Deterministic bounded scrap bill for a field `wreck` or `scrap` find.
  * Uses only approved ship materials from `SHIP_MATERIAL_PRICE`, scaled by rarity and level,
@@ -167,11 +162,12 @@ export function fieldFindScrapBill(
   level: number,
   seed: string,
   yields = { wreck: 4, scrap: 2, level: 0.025 },
+  recovery = FIELD_RECOVERY,
 ): { bill: Bill; debris: string } {
   const rng = createSeededPrng(
     `field-scrap:${kind}:${rarity}:${level}:${seed}`,
   );
-  const mult = RARITY_MULTIPLIER[rarity] ?? 1;
+  const mult = recovery[rarity] ?? 1;
   const levelScale = 1 + Math.max(0, Math.min(60, level) - 1) * yields.level;
   const baseUnits =
     (kind === "wreck" ? yields.wreck : yields.scrap) * mult * levelScale;

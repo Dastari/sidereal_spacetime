@@ -4,6 +4,7 @@
  */
 import { GUN_PLATFORM_NAME } from "@sidereal/content/display-names";
 import {
+  LEVELS,
   EXPERIENCE,
   LINK_POINTS,
   SKILLS,
@@ -106,7 +107,7 @@ const ORDER = [
 const nameOf = (id: SkillId) => SKILLS.find((skill) => skill.id === id)!.name;
 
 export function progressSummary(state: ProgressState) {
-  const { level, into, step } = levelProgress(state.experience);
+  const { level, into, step } = levelProgress(state.experience, LEVELS);
   const spent = pointsSpent(state.owned);
   return {
     level,
@@ -168,7 +169,10 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
     const skill = card.id === "links" ? undefined : card,
       live = !skill || ready(skill);
     const { free } = progressSummary(state);
-    const rank = skillProgress(skill ? (state.skills[skill.id] ?? 0) : 0);
+    const rank = skillProgress(
+      skill ? (state.skills[skill.id] ?? 0) : 0,
+      SKILL_RANKS,
+    );
     const x = r.x + 16,
       w = r.w - 32;
     let y = r.y + 14;
@@ -524,7 +528,7 @@ export function createGainMessage() {
     read(state: ProgressState | undefined, now = performance.now()) {
       if (!state) return undefined;
       const sequence = state.gain?.sequence ?? 0;
-      const current = levelProgress(state.experience).level;
+      const current = levelProgress(state.experience, LEVELS).level;
       const prize = state.prizes?.find((name) => !won.includes(name));
       if (state.characterId !== character) {
         character = state.characterId;

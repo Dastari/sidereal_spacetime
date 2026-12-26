@@ -1,3 +1,4 @@
+import { gradedMaterial } from "@sidereal/content/material-stock";
 import { isTestCopy, keepTestMark, refuseMixedStacks } from "./armoury";
 import { SenderError, t } from "spacetimedb/server";
 import { access, transaction, commitItems, equip } from "./inventory";
@@ -812,6 +813,38 @@ export function pickupGroundItem(
   );
 }
 
+/** One explicit decision on a carried stack. Keep the item, pin, source, binding
+ * and exact quantity. This works even after the technology ceiling falls. */
+export function useOrdinaryStock(
+  ctx: Context,
+  args: Mutation & { itemId: string; fromGrade: number; grade: number },
+) {
+  const { itemId, fromGrade, grade } = args;
+  transaction(
+    ctx,
+    args,
+    "use-ordinary-stock",
+    [itemId, fromGrade, grade],
+    (a) => {
+      const item = a.data.items.find((i) => i.id === itemId);
+      if (
+        !item ||
+        !a.canItem(itemId) ||
+        !a.carriedContainer(item.containerId) ||
+        item.equipmentSlot
+      )
+        throw new SenderError("Carry the material first");
+      if (
+        !gradedMaterial(item.definitionId) ||
+        item.grade !== fromGrade ||
+        grade < 1 ||
+        grade >= fromGrade
+      )
+        throw new SenderError("Choose a lower grade for this stack");
+      ctx.db.inventoryItem.id.update({ ...item, grade });
+    },
+  );
+}
 /** Split an accessible non-equipped, non-ground stack into a new item UUID with the exact same pin. */
 export function splitStack(
   ctx: Context,

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { ROCK_RULES, rockGrid, unpackCells } from "@sidereal/sim/rock-pieces";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import {
@@ -9,6 +9,9 @@ import {
   rocksOnTheWay,
   stepFieldRespawns,
 } from "./asteroid-fields";
+vi.mock("@sidereal/content/technology-open", () => ({ OPEN_TECHNOLOGY: 5 }));
+import { setEconomyFactors } from "@sidereal/content/economy-factors";
+setEconomyFactors({ "setting:workshop:technology": { price: 5 } });
 import * as worldModule from "./index";
 import { held, miner } from "./mining-test-field";
 import { stepRockPieces, type RockPieceRow } from "./rock-pieces";
@@ -17,7 +20,7 @@ test(
   "a rock breaks into real rocks that break again, down to nothing, and no ore is lost or made",
   { timeout: 60_000 },
   () => {
-    const { db, systemId, rock, ...m } = miner(),
+    const { db, systemId, rock, ...m } = miner({ id: "keystone-deep" }),
       total = rock.veins.reduce((sum, vein) => sum + vein.totalUnits, 0),
       cutSoFar = m.afloat;
     expect(total).toBeGreaterThan(100);
@@ -76,6 +79,15 @@ test(
     expect(again).toBeGreaterThan(0);
     expect(m.pieces()).toHaveLength(0);
     expect(cutSoFar()).toBe(total);
+    const selected = rock.veins
+      .filter((v) => v.materialId === "iron-ore")
+      .reduce((n, v) => n + Math.floor(v.totalUnits / 10), 0);
+    expect(selected).toBeGreaterThan(0);
+    expect(
+      [...db.inventoryItem.iter()]
+        .filter((i) => i.grade === 2)
+        .reduce((n, i) => n + i.quantity, 0),
+    ).toBe(selected);
     expect([...db.shipMiningBeam.iter()]).toHaveLength(0);
   },
 );

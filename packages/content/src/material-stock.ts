@@ -2,7 +2,7 @@
  * The catalogue, item pins and tags always use the original definition id.
  * A bare key is the existing on-disk representation of ordinary stock. */
 export const gradedMaterial = (id: string) =>
-  /^(?:(?:iron|nickel|copper|titanium)-ore|(?:iron|nickel)-ingot|copper-cathode|titanium-sponge|phase-quartz(?:-lattice)?|charged-crystal)$/.test(
+  /^(?:(?:iron|nickel|copper|titanium)-ore|(?:iron|nickel)-ingot|copper-cathode|titanium-sponge|phase-quartz(?:-lattice)?|charged-crystal|barrel|metal-frame)$/.test(
     id,
   );
 

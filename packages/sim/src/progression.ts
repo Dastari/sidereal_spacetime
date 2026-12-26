@@ -5,11 +5,11 @@
  */
 import {
   EFFECT_LIMITS,
-  EXPERIENCE,
-  LEVELS,
+  PAY_DEFAULTS,
+  LEVEL_DEFAULTS,
   LINK_POINTS,
   SKILLS,
-  SKILL_RANKS,
+  RANK_DEFAULTS,
   TALENTS,
   talentLive,
   type SkillId,
@@ -21,14 +21,14 @@ const whole = (n: number) =>
   Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
 
 /** Experience for the step from `level` to the next one. */
-export const levelStep = (level: number) =>
-  LEVELS.base + LEVELS.perLevel * level;
+export const levelStep = (level: number, levels = LEVEL_DEFAULTS) =>
+  levels.base + levels.perLevel * level;
 /** Total experience at which `level` begins. */
-export function levelStart(level: number) {
-  const steps = Math.max(0, Math.min(LEVELS.max, whole(level)) - 1);
-  return LEVELS.base * steps + (LEVELS.perLevel * steps * (steps + 1)) / 2;
+export function levelStart(level: number, levels = LEVEL_DEFAULTS) {
+  const steps = Math.max(0, Math.min(levels.max, whole(level)) - 1);
+  return levels.base * steps + (levels.perLevel * steps * (steps + 1)) / 2;
 }
-export const MAX_EXPERIENCE = levelStart(LEVELS.max);
+export const MAX_EXPERIENCE = levelStart(LEVEL_DEFAULTS.max);
 
 export interface LevelProgress {
   level: number;
@@ -36,29 +36,36 @@ export interface LevelProgress {
   into: number;
   step: number;
 }
-export function levelProgress(experience: number): LevelProgress {
-  const total = Math.min(levelStart(LEVELS.max), whole(experience));
+export function levelProgress(
+  experience: number,
+  levels = LEVEL_DEFAULTS,
+): LevelProgress {
+  const total = Math.min(levelStart(levels.max, levels), whole(experience));
   let level = 1;
-  while (level < LEVELS.max && total >= levelStart(level + 1)) level++;
-  return level === LEVELS.max
+  while (level < levels.max && total >= levelStart(level + 1, levels)) level++;
+  return level === levels.max
     ? { level, into: 0, step: 0 }
-    : { level, into: total - levelStart(level), step: levelStep(level) };
+    : {
+        level,
+        into: total - levelStart(level, levels),
+        step: levelStep(level, levels),
+      };
 }
 
 /** Experience at which a skill reaches `rank`. */
-export const rankStart = (rank: number) =>
-  (SKILL_RANKS.perRank * rank * (rank + 1)) / 2;
-export const MAX_SKILL_EXPERIENCE = rankStart(SKILL_RANKS.max);
-export function skillProgress(experience: number) {
-  const total = Math.min(rankStart(SKILL_RANKS.max), whole(experience));
+export const rankStart = (rank: number, ranks = RANK_DEFAULTS) =>
+  (ranks.perRank * rank * (rank + 1)) / 2;
+export const MAX_SKILL_EXPERIENCE = rankStart(RANK_DEFAULTS.max);
+export function skillProgress(experience: number, ranks = RANK_DEFAULTS) {
+  const total = Math.min(rankStart(ranks.max, ranks), whole(experience));
   let rank = 0;
-  while (rank < SKILL_RANKS.max && total >= rankStart(rank + 1)) rank++;
-  return rank === SKILL_RANKS.max
+  while (rank < ranks.max && total >= rankStart(rank + 1, ranks)) rank++;
+  return rank === ranks.max
     ? { rank, into: 0, step: 0 }
     : {
         rank,
-        into: total - rankStart(rank),
-        step: SKILL_RANKS.perRank * (rank + 1),
+        into: total - rankStart(rank, ranks),
+        step: ranks.perRank * (rank + 1),
       };
 }
 
@@ -113,6 +120,8 @@ export function payDeed(
   amount: number,
   atMs: number,
   limited = true,
+  pay = PAY_DEFAULTS,
+  levels = LEVEL_DEFAULTS,
 ) {
   const hour = Math.floor(atMs / HOUR_MS),
     day = Math.floor(atMs / DAY_MS),
@@ -131,16 +140,16 @@ export function payDeed(
   const earned = tooOld
     ? 0
     : limited
-      ? Math.min(whole(amount), Math.max(0, EXPERIENCE.hourlyLimit - hourPaid))
+      ? Math.min(whole(amount), Math.max(0, pay.hourlyLimit - hourPaid))
       : whole(amount);
   if (!earned) return { earned, bonus: 0, state: { ...state } };
-  const bonus = Math.min(earned, Math.max(0, EXPERIENCE.dailyBonus - dayBonus));
+  const bonus = Math.min(earned, Math.max(0, pay.dailyBonus - dayBonus));
   const next: PayState = {
     ...state,
     experience: Math.max(
       state.experience,
       Math.min(
-        levelStart(LEVELS.max),
+        levelStart(levels.max, levels),
         whole(state.experience) + earned + bonus,
       ),
     ),
@@ -178,7 +187,8 @@ export const deedPays = (
 const byId = new Map(TALENTS.map((node) => [node.id, node]));
 export const talentNode = (id: string): TalentNode | undefined => byId.get(id);
 
-export const pointsAt = (level: number) => level * LEVELS.pointsPerLevel;
+export const pointsAt = (level: number) =>
+  level * LEVEL_DEFAULTS.pointsPerLevel;
 export const pointsSpent = (owned: Iterable<string>) =>
   [...new Set(owned)].reduce((sum, id) => sum + (byId.get(id)?.cost ?? 0), 0);
 
@@ -255,13 +265,15 @@ export const NO_EFFECTS: Readonly<CharacterEffects> = Object.freeze({
 export function characterEffects(
   owned: Iterable<string>,
   skills: Readonly<Partial<Record<SkillId, number>>> = {},
+  ranks = RANK_DEFAULTS,
 ): CharacterEffects {
   const sum = (key: keyof TalentEffect) => {
     let total = 0;
     for (const id of new Set(owned)) total += byId.get(id)?.effect?.[key] ?? 0;
     return total;
   };
-  const rank = (id: SkillId) => skillProgress(skills[id] ?? 0).rank / 100;
+  const rank = (id: SkillId) =>
+    skillProgress(skills[id] ?? 0, ranks).rank / 100;
   const cap = (value: number, limit: number) =>
     Math.max(0, Math.min(limit, value));
   const lasting = (share: number) =>

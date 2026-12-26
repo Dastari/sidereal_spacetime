@@ -43,8 +43,15 @@ import {
   wingPlace,
 } from "@sidereal/sim/station-ways-passages";
 import { padAbove } from "@sidereal/sim/station-pad";
+import type { DbConnection } from "@sidereal/net";
 import type { TipOffer } from "./object-tip";
 
+/** A stopped device may simply be switched off. Only staff see the cause. */
+export function brokenEquipment(db: DbConnection["db"], stationId: string) {
+  const faults = db.ownStationPower?.stationId.find(stationId)?.faults;
+  if (faults?.length)
+    return faults.filter((f) => f.kind === "broken").map((f) => f.id);
+}
 export interface StationWaysInput {
   characterId: string;
   station: { stationId: string; planId: string; planRevision: number };
@@ -63,6 +70,7 @@ export interface StationWaysInput {
   batteries?: Iterable<StationBatteryRow>;
   /** Which of its other machines run. */
   machines?: Iterable<StationMachineRow>;
+  brokenEquipment?: readonly string[];
   /** What its cranes do. */
   cranes?: Iterable<StationCraneRow>;
   /** The lit way of this player. */
@@ -113,6 +121,7 @@ export function stationWaysView(
         ...rows,
         batteries: [...(input.batteries ?? [])],
         machines: [...(input.machines ?? [])],
+        brokenEquipment: input.brokenEquipment,
         cranes: [...(input.cranes ?? [])],
       },
       near,

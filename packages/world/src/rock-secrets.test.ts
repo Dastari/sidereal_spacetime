@@ -1,3 +1,4 @@
+import { withEconomyFactors } from "@sidereal/content/economy-factors";
 import type { AsteroidField } from "@sidereal/content/system-map";
 import { CARVING } from "@sidereal/sim/rock-carving";
 import { rockGrid } from "@sidereal/sim/rock-pieces";
@@ -33,7 +34,7 @@ test(
     expect(rock.veins).toHaveLength(2);
     expect(rock.find?.kind).toBe("loot-crate");
     expect(from(200)).toMatchObject({
-      ...{ known: false, remainingUnits: 0, totalUnits: 0 },
+      ...{ known: false, selectedUnits: 0, remainingUnits: 0, totalUnits: 0 },
       ...{ primaryMaterialId: rock.veins[0]!.materialId, hasFind: false },
     });
     expect(from(200).veinAppearance).not.toBe("none");
@@ -42,6 +43,11 @@ test(
       ...{ known: true, totalUnits: units, hasFind: false, findKind: "" },
     });
     expect(from(5)).toMatchObject({ hasFind: true, findKind: "loot-crate" });
+    // Same map and secret. Swapping and restoring the settings must invalidate the compiled field.
+    withEconomyFactors({ "setting:field-rarity:rare": { price: 0 } }, () => {
+      expect(from(5).hasFind).toBe(false);
+    });
+    expect(from(5).hasFind).toBe(true);
     // A server that has no secret yet says that it knows of nothing.
     db.lastingSecretRow.id.delete(0);
     expect(from(5, 250)).toMatchObject({

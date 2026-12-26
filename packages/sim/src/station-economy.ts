@@ -10,9 +10,7 @@ import {
   type DeliveryRoute,
   PARTS_PIECES,
   RESIDENTS,
-  SHOP_PRICES,
-  SHOP_PURSE,
-  SHOP_STOCK,
+  SHOP_DEFAULTS,
   type StockKind,
   stockKind,
   SUPPLY_LINES,
@@ -64,7 +62,6 @@ export interface Shelf {
 }
 const MINUTE = 60_000_000n;
 const HOUR = 60n * MINUTE;
-const reserveMicros = () => BigInt(SHOP_STOCK.reserveMinutes) * MINUTE;
 
 /** The shops of a place: those of a station's plan and the pumps at its berths, or the one of a depot in
  * open space. */
@@ -149,6 +146,7 @@ export function suppliesNow(
   planId: string,
   rows: readonly SupplyRow[],
   nowMicros: bigint,
+  terms = SHOP_DEFAULTS,
 ): ReadonlyMap<string, number> {
   return new Map(
     shipSupplies(planId).map((shelf) => {
@@ -160,6 +158,7 @@ export function suppliesNow(
           row && { quantity: row[1], sinceMicros: BigInt(row[2]) },
           shelf,
           nowMicros,
+          terms,
         ).quantity,
       ];
     }),
@@ -167,35 +166,37 @@ export function suppliesNow(
 }
 
 /** The station keeps this much of its basics by itself. */
-export const reserveOf = (full: number) =>
-  Math.ceil(full * SHOP_STOCK.reserveShare);
+export const reserveOf = (full: number, terms = SHOP_DEFAULTS) =>
+  Math.ceil(full * terms.stock.reserveShare);
 /** What is on a shelf now. A basic one fills up again, but only to its reserve. */
 export function shelfNow(
   row: ShelfRow | undefined,
   { shop, offer }: Pick<Shelf, "shop" | "offer">,
   nowMicros: bigint,
+  terms = SHOP_DEFAULTS,
 ): ShelfRow {
   // The browser may know a shop before its shelves.
   if (!row) return { quantity: offer.full, sinceMicros: nowMicros };
-  const reserve = reserveOf(offer.full);
+  const reserve = reserveOf(offer.full, terms);
   if (stockKind(shop, offer) !== "basic" || row.quantity >= reserve)
     return { quantity: row.quantity, sinceMicros: nowMicros };
+  const reserveMicros = BigInt(terms.stock.reserveMinutes) * MINUTE;
   const passed = nowMicros - row.sinceMicros;
   const made =
-    passed > 0n ? Number((passed * BigInt(reserve)) / reserveMicros()) : 0;
+    passed > 0n ? Number((passed * BigInt(reserve)) / reserveMicros) : 0;
   return row.quantity + made >= reserve
     ? { quantity: reserve, sinceMicros: nowMicros }
     : {
         quantity: row.quantity + made,
         // What is half made stays half made.
         sinceMicros:
-          row.sinceMicros + (BigInt(made) * reserveMicros()) / BigInt(reserve),
+          row.sinceMicros + (BigInt(made) * reserveMicros) / BigInt(reserve),
       };
 }
 
 /** Times the price, by how full the shelf is, and how strongly this good reacts to that. */
-export function askTimes(filled: number, swing = 1) {
-  const { empty, full, least } = SHOP_PRICES.ask,
+export function askTimes(filled: number, swing = 1, terms = SHOP_DEFAULTS) {
+  const { empty, full, least } = terms.ask,
     times =
       filled <= 1
         ? empty - (empty - full) * filled
@@ -206,12 +207,13 @@ export function askTimes(filled: number, swing = 1) {
 export function askPrice(
   { shop, offer }: Pick<Shelf, "shop" | "offer">,
   quantity: number,
+  terms = SHOP_DEFAULTS,
 ): number {
   const kind = stockKind(shop, offer);
   if (kind === "basic" || kind === "issue") return offer.price;
   // Rounded up, or cheap goods would fall below the least a shop may ask.
   return Math.ceil(
-    offer.price * askTimes(quantity / offer.full, offer.swing) - 1e-9,
+    offer.price * askTimes(quantity / offer.full, offer.swing, terms) - 1e-9,
   );
 }
 /** What `payPrice` and its like need to know of a shelf. */
@@ -222,8 +224,11 @@ export interface PayShelf {
 }
 /** The share of the worth that a shop pays, by how full its shelf is. Never more than on an empty one,
  * however strongly the good reacts, so nothing can break the rule of three quarters. */
-function payShare({ quantity, full: whole, swing = 1 }: PayShelf) {
-  const { empty, full, least } = SHOP_PRICES.pay,
+function payShare(
+  { quantity, full: whole, swing = 1 }: PayShelf,
+  terms = SHOP_DEFAULTS,
+) {
+  const { empty, full, least } = terms.pay,
     filled = quantity / whole,
     share =
       filled <= 1
@@ -237,12 +242,15 @@ export function askSum(
   { shop, offer }: Pick<Shelf, "shop" | "offer">,
   quantity: number,
   units: number,
+  terms = SHOP_DEFAULTS,
 ): number {
   const kind = stockKind(shop, offer),
     fixed = kind === "basic" || kind === "issue";
   let sum = 0;
   for (let i = 0; i < units; i++)
-    sum += fixed ? 1 : askTimes((quantity - i) / offer.full, offer.swing);
+    sum += fixed
+      ? 1
+      : askTimes((quantity - i) / offer.full, offer.swing, terms);
   return offer.price * sum;
 }
 export const askMany = (...of: Parameters<typeof askSum>) =>
@@ -253,13 +261,14 @@ export function mostBought(
   quantity: number,
   units: number,
   credits: number,
+  terms = SHOP_DEFAULTS,
 ): number {
   let most = Math.max(0, Math.min(units, quantity)),
     least = 0;
-  if (askMany(shelf, quantity, most) <= credits) return most;
+  if (askMany(shelf, quantity, most, terms) <= credits) return most;
   while (most - least > 1) {
     const middle = Math.floor((least + most) / 2);
-    if (askMany(shelf, quantity, middle) <= credits) least = middle;
+    if (askMany(shelf, quantity, middle, terms) <= credits) least = middle;
     else most = middle;
   }
   return least;
@@ -268,16 +277,22 @@ export function mostBought(
 export function payPrice(
   worth: bigint,
   shelf: PayShelf = { quantity: 1, full: 1 },
+  terms = SHOP_DEFAULTS,
 ): bigint {
-  const share = payShare(shelf);
+  const share = payShare(shelf, terms);
   return BigInt(Math.floor(Number(worth) * share + 1e-9));
 }
 /** Goods by the kilogram, such as ore: each unit pays what the shelf says once the ones before it lie
  * there, and only the sum is rounded. Selling in one go or in ten is the same. */
-export function payMany(worth: number, shelf: PayShelf, units: number): bigint {
+export function payMany(
+  worth: number,
+  shelf: PayShelf,
+  units: number,
+  terms = SHOP_DEFAULTS,
+): bigint {
   let sum = 0;
   for (let i = 0; i < units; i++)
-    sum += worth * payShare({ ...shelf, quantity: shelf.quantity + i });
+    sum += worth * payShare({ ...shelf, quantity: shelf.quantity + i }, terms);
   return BigInt(Math.floor(sum + 1e-6));
 }
 /** How many of so many the shop takes: what the shelf has room for and the purse can pay. */
@@ -286,23 +301,28 @@ export function mostTaken(
   shelf: PayShelf,
   units: number,
   purse: bigint,
+  terms = SHOP_DEFAULTS,
 ): number {
   let most = Math.max(
       0,
-      Math.min(units, shelf.full * SHOP_STOCK.most - shelf.quantity),
+      Math.min(units, shelf.full * terms.stock.most - shelf.quantity),
     ),
     least = 0;
-  if (payMany(worth, shelf, most) <= purse) return most;
+  if (payMany(worth, shelf, most, terms) <= purse) return most;
   while (most - least > 1) {
     const middle = Math.floor((least + most) / 2);
-    if (payMany(worth, shelf, middle) <= purse) least = middle;
+    if (payMany(worth, shelf, middle, terms) <= purse) least = middle;
     else most = middle;
   }
   return least;
 }
 
 /** A shelf on the first day, always the same for the same station and goods. */
-export function openingAmount(stationId: string, shelf: Shelf): number {
+export function openingAmount(
+  stationId: string,
+  shelf: Shelf,
+  stock: { readonly emptyShare: number; readonly leastShare: number },
+): number {
   const { full } = shelf.offer;
   const chance = (what: string) =>
     hash01(
@@ -320,9 +340,8 @@ export function openingAmount(stationId: string, shelf: Shelf): number {
   // At least one of each, or a ship builder could be stuck on the first day.
   if (shelf.kind === "scarce")
     return Math.max(1, Math.round(chance("fill") * full));
-  if (shelf.kind === "ordinary" && chance("empty") < SHOP_STOCK.emptyShare)
-    return 0;
-  const { leastShare } = SHOP_STOCK;
+  if (shelf.kind === "ordinary" && chance("empty") < stock.emptyShare) return 0;
+  const { leastShare } = stock;
   return Math.max(
     1,
     Math.round((leastShare + chance("fill") * (1 - leastShare)) * full),
@@ -334,44 +353,62 @@ export interface PurseRow {
   /** Up to when the daily money has been counted. */
   sinceMicros: bigint;
 }
-const microsPerCredit = () => (24n * HOUR) / BigInt(SHOP_PURSE.aDay);
-const purseMost = () => BigInt(SHOP_PURSE.most);
+
 /** What the shops can pay now. Money comes in evenly over the day. */
-export function purseNow(row: PurseRow, nowMicros: bigint): PurseRow {
-  if (row.credits >= purseMost())
+export function purseNow(
+  row: PurseRow,
+  nowMicros: bigint,
+  terms = SHOP_DEFAULTS,
+): PurseRow {
+  const purseMost = BigInt(terms.purse.most),
+    microsPerCredit = (24n * HOUR) / BigInt(terms.purse.aDay);
+  if (row.credits >= purseMost)
     return { credits: row.credits, sinceMicros: nowMicros };
   const passed = nowMicros - row.sinceMicros;
-  const came = passed > 0n ? passed / microsPerCredit() : 0n;
-  return row.credits + came >= purseMost()
-    ? { credits: purseMost(), sinceMicros: nowMicros }
+  const came = passed > 0n ? passed / microsPerCredit : 0n;
+  return row.credits + came >= purseMost
+    ? { credits: purseMost, sinceMicros: nowMicros }
     : {
         credits: row.credits + came,
-        sinceMicros: row.sinceMicros + came * microsPerCredit(),
+        sinceMicros: row.sinceMicros + came * microsPerCredit,
       };
 }
-export const openingPurse = (nowMicros: bigint): PurseRow => ({
-  credits: BigInt(SHOP_PURSE.aDay),
+export const openingPurse = (
+  nowMicros: bigint,
+  terms = SHOP_DEFAULTS,
+): PurseRow => ({
+  credits: BigInt(terms.purse.aDay),
   sinceMicros: nowMicros,
 });
 /** The purse after a sale. What it holds never goes over the limit by it. */
-export function purseAfterSale({ credits }: PurseRow, spent: bigint): bigint {
-  const share = BigInt(Math.floor(Number(spent) * SHOP_PURSE.spentShare));
-  return credits >= purseMost()
+export function purseAfterSale(
+  { credits }: PurseRow,
+  spent: bigint,
+  terms = SHOP_DEFAULTS,
+): bigint {
+  const purseMost = BigInt(terms.purse.most);
+  const share = BigInt(Math.floor(Number(spent) * terms.purse.spentShare));
+  return credits >= purseMost
     ? credits
-    : credits + share > purseMost()
-      ? purseMost()
+    : credits + share > purseMost
+      ? purseMost
       : credits + share;
 }
 /** As much of this money as the purse still holds. */
-export const purseRoom = (credits: bigint, more: bigint): bigint =>
-  credits >= purseMost()
-    ? 0n
-    : more < purseMost() - credits
-      ? more
-      : purseMost() - credits;
+export const purseRoom = (
+  credits: bigint,
+  more: bigint,
+  terms = SHOP_DEFAULTS,
+): bigint => {
+  const room = BigInt(terms.purse.most) - credits;
+  return room <= 0n ? 0n : more < room ? more : room;
+};
 /** Whether a shop still takes one more of something it has a shelf for. */
-export const takesMore = (quantity: number, full: number) =>
-  quantity < full * SHOP_STOCK.most;
+export const takesMore = (
+  quantity: number,
+  full: number,
+  terms = SHOP_DEFAULTS,
+) => quantity < full * terms.stock.most;
 
 /** The first visit of a route after this moment. A visit that was missed is not made up for. */
 export function nextVisit(route: DeliveryRoute, afterMicros: bigint): bigint {

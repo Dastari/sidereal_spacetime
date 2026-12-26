@@ -1,3 +1,4 @@
+import { SHOP_TERMS } from "@sidereal/content/shop-economy";
 /** What parts and orders cost at this station now, from the shelves the server sent (#985). */
 import {
   fixtureDesignTexels,
@@ -55,7 +56,8 @@ export function counterPrices(
       if (!shelves.length && !own(id)) return undefined;
       const stocked = shelves.map((shelf) => ({
         shelf,
-        left: shelfNow(shelfOf(shelf.shop.id, id), shelf, now()).quantity,
+        left: shelfNow(shelfOf(shelf.shop.id, id), shelf, now(), SHOP_TERMS)
+          .quantity,
       }));
       const open = stocked.filter(({ left }) => left > 0),
         ship = answer.coming
@@ -64,7 +66,10 @@ export function counterPrices(
           .sort((a, b) => a - b)[0];
       const [cheapest] = (open.length ? open : stocked)
         .map(({ shelf, left }) => ({
-          ...{ price: askPrice(shelf, left), shop: shelf.shop.name },
+          ...{
+            price: askPrice(shelf, left, SHOP_TERMS),
+            shop: shelf.shop.name,
+          },
         }))
         .sort((a, b) => a.price - b.price);
       return {

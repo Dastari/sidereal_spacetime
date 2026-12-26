@@ -1,3 +1,4 @@
+import { SKILL_RANKS } from "@sidereal/content/progression";
 /**
  * Server authority for hull plan licences, crafted trial deliveries, unlocks, and ship size changes (#987).
  *
@@ -186,7 +187,7 @@ export function creditHullPlanResearch(
 function skillRanksOf(db: ReadContext["db"], characterId: string): number[] {
   if (!db.characterSkill) return [];
   return [...db.characterSkill.by_character.filter(characterId)].map(
-    (s) => skillProgress(Number(s.experience)).rank,
+    (s) => skillProgress(Number(s.experience), SKILL_RANKS).rank,
   );
 }
 

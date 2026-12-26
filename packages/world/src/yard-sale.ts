@@ -1,3 +1,4 @@
+import { REPAIRS } from "@sidereal/content/industry-core";
 /**
  * The yard buys small and large ships back (#1036). Its owner asks at the counter, with nobody and
  * nothing left aboard; the yard takes the ship apart, its metal and whole parts go on the shelves, and
@@ -159,6 +160,7 @@ export function used({ db }: Reader, shipId: string) {
         [...db.shipCargoContainer.by_ship.filter(shipId)].flatMap(
           ({ sizeClass }) => cargoContainerSpec(sizeClass)?.sizeClass ?? [],
         ),
+        REPAIRS,
       ),
     }
   );

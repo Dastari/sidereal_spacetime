@@ -389,3 +389,20 @@ test("two new players still beat a veteran", () => {
   }
   expect(wins / fights).toBeGreaterThanOrEqual(0.5);
 });
+
+test("separate level, rank and pay inputs work in the same calculation without changing the defaults", () => {
+  const levels = { ...LEVELS, base: 10, perLevel: 5 };
+  expect(levelProgress(15, levels).level).toBe(2);
+  expect(levelProgress(15).level).toBe(1);
+  expect(skillProgress(200, { max: 10, perRank: 200 }).rank).toBe(1);
+  expect(
+    payDeed(
+      FRESH_PAY,
+      50,
+      NOON,
+      true,
+      { dailyBonus: 3, hourlyLimit: 7 },
+      levels,
+    ),
+  ).toMatchObject({ earned: 7, bonus: 3, state: { experience: 10 } });
+});

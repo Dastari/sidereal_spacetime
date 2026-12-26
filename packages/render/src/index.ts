@@ -124,6 +124,7 @@ import { createTargetView } from "./target-view";
 import { protectCameraTextures } from "./camera-texture-recovery";
 import { createRenderEngine } from "./render-engine";
 import { guardShaderDisposal } from "./shader-disposal";
+import { damageShaderSamples } from "./machine-damage";
 import { keepShaders, quietMeshes } from "./shader-keeping";
 import {
   guardTextureBindingFailure,
@@ -136,6 +137,7 @@ import {
 } from "./render-backend";
 import {
   createWebGPUPipelinePrewarm,
+  prepareDrawsAhead,
   WEBGPU_ASYNC_PIPELINES_STORAGE_KEY,
   readWebGPUAsyncPipelines,
   writeWebGPUAsyncPipelines,
@@ -4256,6 +4258,14 @@ async function buildWorld(
       appearances.settle();
       loadProgress.end("finish");
       worldPipelinePrewarm.markFirstFrameReady();
+      const damageSamples = damageShaderSamples(scene);
+      moldedLightRig(scene).include([damageSamples[0]!]);
+      void prepareDrawsAhead(
+        scene,
+        damageSamples,
+        () => !scene.isDisposed,
+        "ship-bank",
+      );
       evaPrewarmDirty = true;
       lateFiles.play();
       onReady("Vessel ready");

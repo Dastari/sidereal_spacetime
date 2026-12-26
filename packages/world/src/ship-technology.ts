@@ -1,8 +1,9 @@
+import { SKILL_RANKS } from "@sidereal/content/progression";
 /** Who may fit which technology of ship parts. The rules are in `@sidereal/content/technology`. */
 import { SenderError } from "spacetimedb/server";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import {
-  OPEN_TECHNOLOGY,
+  technologyLimit,
   technologyPlanId,
   technologyRefusal,
 } from "@sidereal/content/technology";
@@ -26,10 +27,12 @@ export function assertTechnologyAllowed(
       { before: partsOf(before), after: partsOf(after) },
       {
         level: characterLevel(ctx, characterId),
-        engineeringRank: skillProgress(Number(engineering?.experience ?? 0n))
-          .rank,
+        engineeringRank: skillProgress(
+          Number(engineering?.experience ?? 0n),
+          SKILL_RANKS,
+        ).rank,
       },
-      OPEN_TECHNOLOGY,
+      technologyLimit(),
     );
   if (refusal) throw new SenderError(refusal);
 }

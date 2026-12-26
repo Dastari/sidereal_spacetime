@@ -178,7 +178,13 @@ function take(w: Notes, line: Line): MachineEffect {
 
 export function addMachine(w: Notes, change: Change<"machine">): MachineEffect {
   const { station } = placeOf(w.ctx.db, change.id),
-    place = handPlace(station, change.facility, change.at, change.turns);
+    place = handPlace(
+      station,
+      change.facility,
+      change.at,
+      change.turns,
+      change.technology,
+    );
   return "wrong" in place
     ? fail(place.wrong)
     : stand(w, change.id, place.designId);

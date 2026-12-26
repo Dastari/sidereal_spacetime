@@ -31,7 +31,7 @@ import {
   visibleStationShops,
 } from "./station-shops";
 import { fitSilencer } from "./silencers";
-import { SECOND_HAND } from "@sidereal/content/shop-economy";
+import { SECOND_HAND } from "@sidereal/content/economy-private";
 import { buySecondHand, visibleSecondHand } from "./second-hand";
 import { moveStock, setUpShelves, shopPurse } from "./station-economy";
 import {

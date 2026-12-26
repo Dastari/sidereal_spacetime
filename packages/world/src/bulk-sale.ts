@@ -1,3 +1,4 @@
+import { SHOP_TERMS } from "@sidereal/content/shop-economy";
 /**
  * Selling and buying ore and metal by the kilogram (#924, #1045, #1441): the shops take as much of one kind as they have
  * room and money for, out of the containers on the cargo grid of the docked ships of the player and
@@ -228,9 +229,12 @@ export function buyBulkGoods(
     shelfRow(ctx, stationId, shop.id, offer),
     { shop, offer },
     ctx.timestamp.microsSinceUnixEpoch,
+    SHOP_TERMS,
   );
   if (shelf.quantity < quantity) fail(SHOP_REFUSAL_TEXT["sold-out"]);
-  const credits = BigInt(askMany({ shop, offer }, shelf.quantity, quantity));
+  const credits = BigInt(
+    askMany({ shop, offer }, shelf.quantity, quantity, SHOP_TERMS),
+  );
   if (credits > expectedCredits) fail(SHOP_REFUSAL_TEXT["price-changed"]);
   if (moneyOf(ctx.db, actor.id, CREDITS).balance < credits)
     fail(SHOP_REFUSAL_TEXT["too-expensive"]);
@@ -320,11 +324,12 @@ export function sellBulkGoods(
       shelfRow(ctx, stationId, shop.id, offer),
       { shop, offer },
       now,
+      SHOP_TERMS,
     ).quantity,
   };
-  if (mostTaken(worth, shelf, quantity, 1n << 60n) < quantity)
+  if (mostTaken(worth, shelf, quantity, 1n << 60n, SHOP_TERMS) < quantity)
     fail(SHOP_REFUSAL_TEXT.enough);
-  const credits = payMany(worth, shelf, quantity);
+  const credits = payMany(worth, shelf, quantity, SHOP_TERMS);
   if (credits < 1n) fail("That is not worth one credit yet. Bring more");
   if (credits < expectedCredits) fail(SHOP_REFUSAL_TEXT["price-changed"]);
   if (shopPurse(ctx, stationId, now) < credits)

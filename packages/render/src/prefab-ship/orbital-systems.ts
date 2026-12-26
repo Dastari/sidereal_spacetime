@@ -1,10 +1,12 @@
 import { shieldReadings, type ShieldBank } from "../shield-motion";
 import type { MachineSignals } from "../machine-state";
+import { shipCovers } from "../machine-damage";
 import { offLamps } from "./off-lamps";
 import { pressureLights } from "./pressure-light";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { fraction, type Playback, type StoreCharge } from "../orbital-motion";
@@ -82,6 +84,7 @@ export function shipSystems(
   root: TransformNode,
   controls: Playback,
   ratedW = 0,
+  onCover?: (mesh: Mesh) => void,
 ) {
   const lamps = root
     .getScene()
@@ -142,7 +145,45 @@ export function shipSystems(
   }
   const faults = new Map<string, "damaged" | "off">();
   const lampsOut = offLamps(discrete);
+  let covers: ReturnType<typeof shipCovers> | undefined;
   let previous: ShipSystems | undefined;
+  const health = new Map<string, { hp: number; revision: bigint }>();
+  let lost: readonly string[] = [];
+  function updateDamage(state: ShipSystems | undefined) {
+    let shown = false;
+    health.clear();
+    faults.clear();
+    const damage = new Map<string, number>();
+    for (const row of state?.damage ?? []) {
+      health.set(row.id, row);
+      if (row.objectId && row.hp < row.maxHp) {
+        faults.set(row.objectId, row.hp <= 0 ? "off" : "damaged");
+        damage.set(row.objectId, fraction(1 - row.hp / row.maxHp));
+      }
+    }
+    // Exterior losses and owner HP arrive independently. Either can
+    // still show a wreck while the other projection is catching up.
+    for (const mount of lost) {
+      const id = "mount:" + mount;
+      damage.set(id, 1);
+      faults.set(id, "off");
+    }
+    for (const id of state?.resting ?? []) faults.set(id, "off");
+    if (
+      (!covers && damage.size) ||
+      !sameRows(controls.damage, damage, (a, b) => a === b)
+    ) {
+      controls.damage = damage;
+      shown = true;
+    }
+    if (shown && (damage.size || covers))
+      (covers ??= shipCovers(meshes, onCover)).update(damage);
+    controls.mountFaults = faults;
+    const out = new Set<string>();
+    for (const [id, fault] of faults) if (fault === "off") out.add(id);
+    if (lampsOut(out)) shown = true;
+    return shown;
+  }
   let weaponSignals = new Map<string, MachineSignals>();
   let lastPower: ShipSystems["power"];
   let hitAt = -Infinity,
@@ -188,7 +229,6 @@ export function shipSystems(
       mesh.material = copy;
     }
   }
-  const health = new Map<string, { hp: number; revision: bigint }>();
   /** `inside`: the rooms are shown, not the hull from outside. */
   const step = (
     state: ShipSystems | undefined,
@@ -244,23 +284,7 @@ export function shipSystems(
         controls.instruments = state?.instruments;
         shown = true;
       }
-      health.clear();
-      faults.clear();
-      const damage = new Map<string, number>();
-      for (const row of state?.damage ?? []) {
-        health.set(row.id, row);
-        if (row.objectId && row.hp < row.maxHp) {
-          faults.set(row.objectId, row.hp <= 0 ? "off" : "damaged");
-          damage.set(row.objectId, fraction(1 - row.hp / row.maxHp));
-        }
-      }
-      // A changed visit or loss of the owner-only projection drops all
-      // previous faults, even if the new hull uses identical mount names.
-      for (const id of state?.resting ?? []) faults.set(id, "off");
-      if (!sameRows(controls.damage, damage, (a, b) => a === b)) {
-        controls.damage = damage;
-        shown = true;
-      }
+      if (updateDamage(state)) shown = true;
       const machines = new Map<string, MachineSignals>();
       for (const row of state?.weapons ?? []) {
         const id = "mount:" + row.mountId;
@@ -296,10 +320,6 @@ export function shipSystems(
         controls.machines = next;
         shown = true;
       }
-      controls.mountFaults = faults;
-      const out = new Set<string>();
-      for (const [id, fault] of faults) if (fault === "off") out.add(id);
-      if (lampsOut(out)) shown = true;
       if (!sameRows(controls.generators, state?.reactors, (a, b) => a === b)) {
         controls.generators = state?.reactors;
         shown = true;
@@ -437,8 +457,16 @@ export function shipSystems(
     return true;
   };
   return Object.assign(step, {
+    // Public exterior loss may arrive before private HP, or without it.
+    // Only unidentified mounts still need a replacement frame.
+    outside(ids: readonly string[]) {
+      lost = ids;
+      updateDamage(previous);
+      return ids.filter((id) => !covers?.shows(id));
+    },
     /** All lamps as they were made, before another one takes over this view. */
     restore() {
+      covers?.update(new Map());
       for (const [pool, alpha] of pools) pool.alpha = alpha;
       for (const { light, intensity, colour } of lamps) {
         light.intensity = intensity;

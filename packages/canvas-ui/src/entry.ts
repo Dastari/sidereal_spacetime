@@ -421,7 +421,12 @@ export function createCanvasEntryUI(
       return "";
     }
     ui.scale = entryScale(canvas.clientWidth, canvas.clientHeight);
-    const moving = layout.step(performance.now(), reduced());
+    // A phone replaces its short crew stage with a taller loading view.
+    // Frame the hangar immediately, even if loading stops on the first frame.
+    const moving = layout.step(
+      performance.now(),
+      reduced() || (!!ui.phone && read().kind === "loading"),
+    );
     return layout.revision + (moving ? ":" + performance.now() : "");
   };
 
