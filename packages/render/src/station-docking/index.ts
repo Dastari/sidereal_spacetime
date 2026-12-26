@@ -53,6 +53,7 @@ import {
   type ShipOverChannel,
 } from "@sidereal/sim/station-channel";
 import { stationToWing } from "@sidereal/sim/station-structure";
+import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { buildShadersAhead, framePassed } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
 import type { StationMounts } from "../ship-activation";
@@ -1013,11 +1014,9 @@ export function createStationDockingView(
           mesh,
         ]),
     );
-    await buildShadersAhead(
-      [...meshes.values()],
-      () => framePassed(scene),
-      current,
-    );
+    const parts = [...meshes.values()];
+    await buildShadersAhead(parts, () => framePassed(scene), current);
+    if (current()) enqueueWebGPUPipelinePrewarm(scene, parts, "scene");
   }
   return {
     /** `origin` is the world point at the scene's origin. True when draws were added or removed. */

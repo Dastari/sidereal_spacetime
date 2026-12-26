@@ -49,7 +49,12 @@ import {
   prefabIdOfExterior,
 } from "@sidereal/sim/ship-exterior";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
-import { renderRootMeshes, waitForRenderRoot } from "../mesh-readiness";
+import {
+  buildShadersAhead,
+  framePassed,
+  renderRootMeshes,
+  waitForRenderRoot,
+} from "../mesh-readiness";
 import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { setMeshRole } from "../mesh-roles";
 import { moldedLightRig } from "../molded-plastic";
@@ -1745,6 +1750,24 @@ export function createRemoteShipExteriors(
             "eva",
           );
       }
+    },
+    /** The ship on its pad can be small enough for the formation view.
+     * Stage that bank only while its exterior is hidden under the deck. */
+    prepareLanded() {
+      const id = options.localShipId();
+      const entry = id ? entries.get(id) : undefined;
+      if (!entry?.full || !entry.prepareFull || entry.root.isEnabled()) return;
+      const root = entry.full;
+      entry.prepareFull(180);
+      const meshes = renderRootMeshes(root);
+      entry.prepareFull();
+      const current = () =>
+        !disposed && !root.isDisposed() && entry.full === root;
+      void buildShadersAhead(meshes, () => framePassed(scene), current).then(
+        () => {
+          if (current()) enqueueWebGPUPipelinePrewarm(scene, meshes, "eva");
+        },
+      );
     },
     /** Hidden/warmed exterior meshes for the own ship (used for bounded WebGPU EVA pipeline prewarming). */
     warmLocalMeshes(): AbstractMesh[] {

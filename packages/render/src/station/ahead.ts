@@ -3,7 +3,17 @@
 import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { stationDeckId } from "@sidereal/sim/station-structure";
-import { renderRootMeshes } from "../mesh-readiness";
+import { Matrix } from "@babylonjs/core/Maths/math.vector";
+import "@babylonjs/core/Meshes/thinInstanceMesh";
+import { createStationGeometry } from "./geometry";
+import { setMeshRole } from "../mesh-roles";
+import { alwaysOpens, staysSolid } from "../see-player";
+import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
+import {
+  buildShadersAhead,
+  framePassed,
+  renderRootMeshes,
+} from "../mesh-readiness";
 import type { StationVessel } from "./vessel";
 
 /** Where the player will come in, station frame. */
@@ -37,7 +47,52 @@ export function createRootWarmUp(root: TransformNode) {
   };
 }
 
+// Door states arrive only after admission. Two hidden triangles use the
+// same packed station vertices and cabin lighting as station-ways-kit,
+// without asking for any of those states. Keep them with the staged root.
+const prepared = new WeakSet<TransformNode>();
+function preparePassage(vessel: StationVessel, root: TransformNode) {
+  if (prepared.has(root)) return;
+  prepared.add(root);
+  const scene = root.getScene();
+  const probes = (["clear", "solid"] as const).map((layer) => {
+    const geometry = createStationGeometry(0);
+    geometry.plate(
+      "primary",
+      [
+        [0, 0],
+        [1, 0],
+        [0, 1],
+      ],
+      0,
+    );
+    geometry.light([], 1);
+    const mesh = geometry.build("passage-preparation-" + layer, scene)!;
+    mesh.setEnabled(false);
+    mesh.isVisible = mesh.isPickable = false;
+    mesh.parent = root;
+    mesh.material = vessel.station.materials[layer];
+    mesh.layerMask |= 0x10000000;
+    mesh._resyncLightSources();
+    if (layer === "solid") {
+      staysSolid(setMeshRole(mesh, "wall"));
+      mesh.receiveShadows = true;
+      mesh.thinInstanceSetBuffer(
+        "matrix",
+        Float32Array.from(Matrix.IdentityReadOnly.asArray()),
+        16,
+      );
+    } else alwaysOpens(setMeshRole(mesh, "effect"));
+    return mesh;
+  });
+  const current = () => !root.isDisposed() && !scene.isDisposed;
+  void buildShadersAhead(probes, () => framePassed(scene), current).then(() => {
+    if (current()) enqueueWebGPUPipelinePrewarm(scene, probes, "scene");
+  });
+}
+
 export function createStationAhead(vessel: StationVessel, root: TransformNode) {
+  preparePassage(vessel, root);
   let warm: ReturnType<typeof createRootWarmUp> | undefined,
     built = false,
     ready = false,
