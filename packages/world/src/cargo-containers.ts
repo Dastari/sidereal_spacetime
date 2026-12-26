@@ -5,6 +5,8 @@
  * grid bounds & AABB non-overlap, slot/mass/stacking capacity, UUID preservation on
  * moves, CAS expected revisions, and `operationId` idempotency receipts.
  */
+import { footprint, walksOf } from "@sidereal/sim/factory-overhead";
+import { layoutOf } from "./factory-floor-space";
 import { holdLift, holdTrip, holdMotion } from "@sidereal/sim/crane";
 import { CRANE_CLEAR_M } from "@sidereal/sim/crane-work";
 
@@ -311,6 +313,22 @@ export function resolveShipLocalCargoPlacement(
 
   const instance = ctx.db.constructionInstance?.id.find(args.shipId);
   if (instance && deck) {
+    for (const line of ctx.db.factoryLine?.by_instance.filter(instance.id) ??
+      []) {
+      if (line.deckId !== args.deckId) continue;
+      const xs = projected.polygonM.map(([x]) => x - line.x),
+        ys = projected.polygonM.map(([, y]) => y - line.y);
+      for (const g of walksOf(layoutOf(line.layoutJson).layout)) {
+        const b = footprint(g);
+        if (
+          Math.min(...xs) < b.x1 &&
+          Math.max(...xs) > b.x0 &&
+          Math.min(...ys) < b.y1 &&
+          Math.max(...ys) > b.y0
+        )
+          fail("Keep the stairs and their approach clear.");
+      }
+    }
     const frame = constructionCollision(ctx, instance, args.deckId);
     const protectedSegments = constructionProtectedOpenings(
       instance,

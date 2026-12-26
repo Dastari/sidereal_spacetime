@@ -33,7 +33,7 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 const room = HOLD_CRANE.room,
   wing = HOLD_CRANE.wing;
 // One local wing at the ship origin for the kit's paint table and transforms.
-const plan: StationPlan = {
+export const hallPlan: StationPlan = {
   schema: "sidereal.station-plan.v1",
   id: "albatross",
   revision: 1,
@@ -76,6 +76,7 @@ const plan: StationPlan = {
   routes: [],
   fixtures: [],
 };
+const plan = hallPlan;
 export async function attachHall(
   scene: Scene,
   parent: TransformNode,

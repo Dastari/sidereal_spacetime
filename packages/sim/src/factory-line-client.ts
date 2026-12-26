@@ -28,6 +28,7 @@ export interface FactoryLineRow {
   stockJson: string;
   savedMicros: bigint;
   cratesJson: string;
+  cranesJson?: string;
   mayOrder: boolean;
   /** False: may not open the crates, whose stock is `stockAtAGlance` then. */
   mayUse?: boolean;
@@ -142,9 +143,11 @@ export type LiveLine = ReturnType<typeof createLiveLine>;
 /** Lines a client was sent, all brought to one server time. */
 export function createLiveLines(catalog: ReadonlyMap<string, Product>) {
   const clock = createStationClock();
+  let serverNow = 0n;
   const rowOf = new Map<string, FactoryLineRow>();
   const lines = new Map<string, LiveLine>();
   return {
+    now: () => serverNow,
     /** Once per picture. `localMs` is `Date.now()`. */
     update(
       rows: readonly FactoryLineRow[],
@@ -157,7 +160,7 @@ export function createLiveLines(catalog: ReadonlyMap<string, Product>) {
         if (before !== row.savedMicros)
           clock.sample(row.savedMicros, localMs, before !== undefined);
       }
-      const now = clock.now(localMs, Math.min(seconds, 1));
+      const now = (serverNow = clock.now(localMs, Math.min(seconds, 1)));
       for (const row of rows) {
         const live = lines.get(row.id);
         if (live && rowOf.get(row.id)?.layoutJson === row.layoutJson)

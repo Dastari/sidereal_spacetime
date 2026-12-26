@@ -66,6 +66,7 @@ function openIn(prefabId: string, tool: string, smeltersElsewhere = 0) {
     visibleFactoryLines: [
       {
         id: "s/far",
+        instanceId: "s",
         deckId: "d",
         x: -500,
         y: 0,
