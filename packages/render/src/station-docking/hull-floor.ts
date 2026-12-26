@@ -188,7 +188,7 @@ function bitsOf(plates: readonly HullPlate[], rows: number, length: number) {
           top: TOP_M + 0.016,
           high: 0.02,
           turn: 0,
-          tone: times(BARE, 1.9),
+          tone: times(BARE, 2.6),
           body: false,
         });
       const n = Math.max(1, Math.round((long - 2 * RIVET_IN_M) / RIVET_STEP_M));
