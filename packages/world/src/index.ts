@@ -5905,7 +5905,7 @@ export const ownStationMaps = db.view(
 );
 export const takeStationMap = db.reducer(
   { fixtureId: t.string() },
-  auth.gameAction(alive(stationMap.takeStationMap), true),
+  auth.gameAction(alive(stationMap.takeStationMap)),
 );
 // What a guard says to the player (#879).
 export const ownReactions = db.view(
