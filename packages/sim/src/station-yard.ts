@@ -33,7 +33,7 @@ import {
 } from "./ship-build-queue";
 import { firstCrate } from "./first-crate";
 import { takesMore, type StockedShelf } from "./station-economy";
-import { BUY_BACK } from "@sidereal/content/shop-economy";
+import { SHOP_TERMS, BUY_BACK } from "@sidereal/content/shop-economy";
 
 export interface YardShip {
   readonly prefab: ShipPrefabDocumentV1;
@@ -256,7 +256,7 @@ export function yardIntake(
       put = parts[part.item] ?? 0;
     if (
       !shelf ||
-      !takesMore(shelf.quantity + put, shelf.offer.full) ||
+      !takesMore(shelf.quantity + put, shelf.offer.full, SHOP_TERMS) ||
       // Mending the hull may have used up some of the same metal.
       Object.entries(part.bill).some(([id, n]) => (left[id] ?? 0) < n)
     )

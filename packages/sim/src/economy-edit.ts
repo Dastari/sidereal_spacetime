@@ -15,6 +15,7 @@ import { MINING } from "@sidereal/content/asteroid-fields";
 import "@sidereal/content/hull-plans";
 import { machineNumbers } from "@sidereal/content/machine-numbers";
 import {
+  SHOP_TERMS,
   BUY_BACK,
   SHOP_PRICES,
   DELIVERY_ROUTES,
@@ -231,8 +232,8 @@ export const shelfAsks = (shelf: Shelf, quantity: number): number =>
   shelf.offer.definitionId === SHIP_FUEL_ID
     ? fuelCreditsPerL()
     : byWeight(shelf)
-      ? hundredths(askSum(shelf, quantity, 1))
-      : askPrice(shelf, quantity);
+      ? hundredths(askSum(shelf, quantity, 1, SHOP_TERMS))
+      : askPrice(shelf, quantity, SHOP_TERMS);
 /** What the shop pays for one, or undefined when it does not buy it. */
 export function shelfPays(shelf: Shelf, quantity: number): number | undefined {
   const { shop, offer } = shelf,
@@ -242,7 +243,7 @@ export function shelfPays(shelf: Shelf, quantity: number): number | undefined {
   if (byWeight(shelf)) {
     const worth = bulkWorth(d, shop);
     // A hundred times as much, because the sum is rounded down to whole credits.
-    return worth && Number(payMany(worth * 100, stock, 1)) / 100;
+    return worth && Number(payMany(worth * 100, stock, 1, SHOP_TERMS)) / 100;
   }
   const worth =
     shopTakesBack(shop, d) &&
@@ -250,7 +251,7 @@ export function shelfPays(shelf: Shelf, quantity: number): number | undefined {
       quality: "common",
       itemLevel: itemLevelOf(d.id) ?? 1,
     });
-  return worth ? Number(payPrice(worth, stock)) : undefined;
+  return worth ? Number(payPrice(worth, stock, SHOP_TERMS)) : undefined;
 }
 /** Its largest ordinary shelf in any place, or undefined when none has one. */
 export function goodShelf(id: string): Shelf | undefined {
@@ -442,7 +443,9 @@ export function tradeADay(): number {
           .filter((other) => other !== planId)
           .flatMap((other) => shelvesOf(other, id))
           .filter(({ offer }) => offer.price > 0)
-          .map(({ offer }) => offer.price * askTimes(1, offer.swing));
+          .map(
+            ({ offer }) => offer.price * askTimes(1, offer.swing, SHOP_TERMS),
+          );
       if (asks.length) sum += Math.max(0, pays - Math.min(...asks)) * usesADay;
     }
   return Math.round(sum);

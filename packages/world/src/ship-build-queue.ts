@@ -12,7 +12,7 @@ import { REPAIRS } from "@sidereal/content/industry-core";
  * - Stopping returns 100% of all unbuilt reserved materials/parts.
  */
 import { BAY_WITHOUT_POWER } from "@sidereal/sim/power-help";
-import { SHOP_PURSE } from "@sidereal/content/shop-economy";
+import { SHOP_TERMS, SHOP_PURSE } from "@sidereal/content/shop-economy";
 import { ScheduleAt } from "spacetimedb";
 import {
   SenderError,
@@ -1882,6 +1882,7 @@ const materialShelves = (
               shelfRow(ctx, stationId, shelf.shop.id, shelf.offer),
               shelf,
               now,
+              SHOP_TERMS,
             ).quantity,
           },
         ]

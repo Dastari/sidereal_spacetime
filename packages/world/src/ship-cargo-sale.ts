@@ -1,3 +1,4 @@
+import { SHOP_TERMS } from "@sidereal/content/shop-economy";
 /**
  * Selling straight out of a docked ship (#1241). A shop takes goods from the containers on the cargo
  * grid of a ship at this station. What stands anywhere else aboard is shown with the reason and is
@@ -165,11 +166,12 @@ export function sellShipCargo(
       shelfRow(ctx, place.stationId, shop.id, offer),
       { shop, offer },
       now,
+      SHOP_TERMS,
     ).quantity,
   };
-  if (shelf && !takesMore(shelf.quantity, shelf.full))
+  if (shelf && !takesMore(shelf.quantity, shelf.full, SHOP_TERMS))
     fail(SHOP_REFUSAL_TEXT.enough);
-  const credits = payPrice(resale.worth, shelf);
+  const credits = payPrice(resale.worth, shelf, SHOP_TERMS);
   if (credits < expectedCredits || credits <= 0n)
     fail(SHOP_REFUSAL_TEXT["price-changed"]);
   if (shopPurse(ctx, place.stationId, now) < credits)

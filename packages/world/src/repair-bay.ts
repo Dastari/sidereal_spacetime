@@ -918,6 +918,7 @@ function targets(
         damaged = damagedMachinesInFloorState(
           layoutOf(line.layoutJson).layout,
           JSON.parse(run.stateJson),
+          REPAIRS.machine,
         );
       } catch {
         continue;

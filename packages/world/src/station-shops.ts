@@ -1,3 +1,4 @@
+import { SHOP_TERMS } from "@sidereal/content/shop-economy";
 /**
  * Server side of station shops (#490, #244). The client sends what it wants and
  * the price it saw; price, stock, place, credits and room in the bag are all
@@ -605,11 +606,12 @@ export function sellShopItem(
         shelfRow(ctx, place.stationId, shop.id, offer),
         { shop, offer },
         now,
+        SHOP_TERMS,
       ).quantity,
     };
-    if (shelf && !takesMore(shelf.quantity, shelf.full))
+    if (shelf && !takesMore(shelf.quantity, shelf.full, SHOP_TERMS))
       fail(SHOP_REFUSAL_TEXT.enough);
-    const credits = payPrice(resale.worth, shelf);
+    const credits = payPrice(resale.worth, shelf, SHOP_TERMS);
     if (credits < args.expectedCredits || credits <= 0n)
       fail(SHOP_REFUSAL_TEXT["price-changed"]);
     if (shopPurse(ctx, place.stationId, now) < credits)

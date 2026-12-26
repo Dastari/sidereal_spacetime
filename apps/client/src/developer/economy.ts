@@ -275,6 +275,15 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
     );
   };
 
+  // The section can cover several independently adjustable groups.
+  const firstGroup = () => {
+    if (section !== "Common")
+      for (const id of grouped.get(section) ?? []) {
+        const setting = economySettings.get(id);
+        if (setting) return setting.group;
+      }
+    return "Jobs";
+  };
   const reckon = () => {
     lines.clear();
     try {
@@ -362,8 +371,8 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
       ? [
           { id: "price", title: "Value", ...NUMBER, width: 112 },
           { id: "base", title: "Default", ...NUMBER, width: 96 },
-          { id: "unit", title: "Unit", width: 80 },
-          { id: "class", title: "Group", choice: true, width: 154 },
+          { id: "unit", title: "Unit", width: 100 },
+          { id: "class", title: "Group", choice: true, width: 208 },
         ]
       : [
           { id: "class", title: "Class", choice: true, width: 196 },
@@ -951,7 +960,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
               choose(
                 tab === "settings"
                   ? {
-                      class: `settings:${section === "Common" ? "Jobs" : (economySettings.get(grouped.get(section)?.find((id) => economySettings.has(id)) ?? "")?.group ?? "Jobs")}`,
+                      class: `settings:${firstGroup()}`,
                     }
                   : { all: true },
               ),

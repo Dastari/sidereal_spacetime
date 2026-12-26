@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SHOP_PURSE } from "@sidereal/content/shop-economy";
+import { SHOP_DEFAULTS, SHOP_PURSE } from "@sidereal/content/shop-economy";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { STATION_WORKS } from "@sidereal/content/shop-works";
 import {
@@ -302,4 +302,20 @@ describe("ore for the station (#924)", () => {
     expect(payMany(10, at(0), some)).toBeLessThanOrEqual(200n);
     expect(payMany(10, at(0), some + 1)).toBeGreaterThan(200n);
   });
+});
+
+it("uses the same supplied rates in quotes, available funds and limits", () => {
+  const terms = {
+    ...SHOP_DEFAULTS,
+    pay: { ...SHOP_DEFAULTS.pay, empty: 0.3 },
+    purse: { ...SHOP_DEFAULTS.purse, aDay: 24 },
+    stock: { ...SHOP_DEFAULTS.stock, reserveShare: 0.5 },
+  };
+  const empty = { quantity: 0, full: 10 };
+  expect(payPrice(100n, empty, terms)).toBe(30n);
+  expect(payPrice(100n, empty)).toBe(55n);
+  expect(
+    purseNow({ credits: 0n, sinceMicros: 0n }, 3600000000n, terms).credits,
+  ).toBe(1n);
+  expect(reserveOf(10, terms)).toBe(5);
 });

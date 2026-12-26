@@ -137,7 +137,8 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
     columns,
     things = "definitions",
   }: DeveloperDefinitionsProps) => {
-    let table = tables.get(tab);
+    const key = JSON.stringify([tab, things]);
+    let table = tables.get(key);
     if (!table) {
       const shown: TableColumn<DefinitionLine>[] = [
         {
@@ -177,7 +178,7 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
         keyOf: (d) => d.id,
         columns: shown,
       });
-      tables.set(tab, table);
+      tables.set(key, table);
     }
     return table;
   };

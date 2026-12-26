@@ -1,3 +1,4 @@
+import { SHOP_TERMS } from "@sidereal/content/shop-economy";
 /**
  * What a change of a ship costs, and where everything for it comes from (#985). Pure, so that the
  * window shows exactly what the server will take.
@@ -122,14 +123,16 @@ export function quoteShipOrder(
           shelfOf(shelf.shop.id, definitionId),
           shelf,
           nowMicros,
+          SHOP_TERMS,
         );
         const { offer } = shelf;
         const each =
           loose === undefined
-            ? askPrice(shelf, quantity)
+            ? askPrice(shelf, quantity, SHOP_TERMS)
             : askPrice(
                 { ...shelf, offer: { ...offer, price: offer.price * WEIGHED } },
                 quantity,
+                SHOP_TERMS,
               ) / WEIGHED;
         return { shelf, quantity, each };
       })

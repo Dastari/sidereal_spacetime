@@ -712,11 +712,28 @@ describe("stations and people", () => {
       edits: [
         { of: { good: secret }, field: "price", to: 2 },
         { of: { good: "setting:rarity-found:rare" }, field: "price", to: 0.5 },
+        {
+          of: { good: "setting:shop_stock:emptyShare" },
+          field: "price",
+          to: 0.5,
+        },
+        {
+          of: { good: "setting:shop_stock:reserveMinutes" },
+          field: "price",
+          to: 0.5,
+        },
       ],
     });
     expect(loot.lines).toContain("Adjust wreck rewards");
     expect(answer().factors[secret]).toEqual({ price: 2 });
-    expect(seen()).toEqual([]);
+    expect(seen()).toEqual([
+      {
+        definitionId: "setting:shop_stock:reserveMinutes",
+        price: 0.5,
+        stock: 1,
+        swing: 1,
+      },
+    ]);
     undo(loot.operationId);
     expect(answer().factors).toEqual({});
   });
