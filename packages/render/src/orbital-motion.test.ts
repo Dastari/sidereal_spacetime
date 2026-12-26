@@ -4,6 +4,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Scene } from "@babylonjs/core/scene";
+import type { InstrumentGlass } from "./prefab-ship/instrument-glass";
 import { machineryMotion, playback } from "./orbital-motion";
 
 test("of two reactors only the one that runs turns (#1220)", () => {
@@ -73,6 +74,7 @@ test("remaining heat belongs to one nozzle, and losing the instruments clears th
     };
     const hot = lamp("emit_a@high", { driveSource: "mount-a" }),
       marker = lamp("emit_a", { driveSource: "mount-a" }),
+      air = lamp("leaf_light", { instrumentLamp: "mount:air" }),
       glass = lamp("emit_b", { instrumentLamp: "mount:tank" }),
       cold = lamp("emit_a@high", { driveSource: "mount-b" }),
       trace = lamp("trace.1", { instrumentLamp: "mount:tank" });
@@ -81,22 +83,51 @@ test("remaining heat belongs to one nozzle, and losing the instruments clears th
     controls.instruments = new Map([
       ["mount:a", { heat: 1 }],
       ["mount:tank", { load: 0.5 }],
+      ["mount:air", { load: 0.5 }],
     ]);
     controls.charge = new Map([
       ["mount:tank", { level: 0.5, charging: false }],
     ]);
-    const step = machineryMotion([hot, cold, marker, trace, glass], controls)!;
+    const step = machineryMotion(
+      [hot, cold, marker, trace, glass, air],
+      controls,
+    )!;
     const glow = (mesh: typeof hot) =>
       (mesh.material as PBRMaterial).emissiveIntensity;
     step(0.05);
     expect(glow(hot)).toBeGreaterThan(0);
     expect(glow(cold)).toBe(0);
     expect(glow(marker)).toBe(0);
-    const half = glow(glass);
-    expect(half).toBeGreaterThan(0);
+    // The shader interpolates between dark and lit ends on each glass.
+    const positions = glass.getVerticesData("position")!;
+    expect(Array.from(glass.getVerticesData("glassHeight")!)).toEqual(
+      Array.from(
+        { length: positions.length / 3 },
+        (_, i) => positions[3 * i + 1] + 0.5,
+      ),
+    );
+    const cutoff = (mesh: typeof hot) =>
+      (
+        mesh.material!.pluginManager!.getPlugin(
+          "InstrumentGlass",
+        ) as InstrumentGlass
+      ).cutoff;
+    expect(glow(glass)).toBeGreaterThan(0);
+    expect(cutoff(glass)).toBeCloseTo(0.5);
+    expect(cutoff(air)).toBeCloseTo(0.5);
+    controls.charge = new Map([["mount:tank", { level: 0.1, charging: true }]]);
+    step(0.05);
+    expect(cutoff(glass)).toBeCloseTo(0.1);
+    expect(cutoff(air)).toBeCloseTo(0.5);
+    controls.instruments = new Map([
+      ...controls.instruments,
+      ["mount:air", { load: 1 }],
+    ]);
+    controls.paused = true;
     controls.charge = new Map([["mount:tank", { level: 1, charging: false }]]);
     step(0.05);
-    expect(glow(glass)).toBeGreaterThan(half);
+    expect(cutoff(glass)).toBeCloseTo(1);
+    expect(cutoff(air)).toBeCloseTo(1);
     expect(glow(trace)).toBeGreaterThan(0);
     controls.damage = new Map([["mount:a", 1]]);
     step(0.05);
@@ -106,6 +137,7 @@ test("remaining heat belongs to one nozzle, and losing the instruments clears th
     step(0.05);
     expect(glow(trace)).toBe(0);
     expect(glow(glass)).toBe(0);
+    expect(glow(air)).toBe(0);
   } finally {
     engine.dispose();
   }
