@@ -39,13 +39,7 @@ beforeEach(() => {
   w = stationWorld();
   Object.assign(w.db, knowledgeTables(), {
     personNote: table("id", { by_character: "characterId" }),
-    stationPatrol: table("stationId"),
     shipMotion: table("shipId"),
-  });
-  w.db.stationPatrol.insert({ stationId: "keystone", on: true });
-  w.db.stationPlanHost.insert({
-    ...{ stationId: "keystone", planId: "keystone", planRevision: 1 },
-    ...{ stage: "public", systemId: HOME_SYSTEM, x: 0, y: 0 },
   });
   w.db.lastingSecretRow.insert({ id: 0, value: "5e".repeat(32) });
   piratesIn(w.db);

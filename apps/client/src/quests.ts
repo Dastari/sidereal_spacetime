@@ -33,13 +33,12 @@ import type { DbConnection } from "@sidereal/net";
 import { RULE_LIMITS } from "@sidereal/scripting/rules";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
-import type { createKnowledge } from "./knowledge";
+import type { Knowledge } from "./knowledge";
 import type { StationSpot } from "./station-arena";
 import { stationWayTo } from "./station-map-service";
 import { talkParts, talkWords, type LinkHost } from "./talk-text";
 import { serverSeconds } from "./station-docking";
 
-type Knowledge = ReturnType<typeof createKnowledge>;
 /** A lead among the quests. */
 const LEAD = "lead:";
 type Rows = DbConnection["db"];

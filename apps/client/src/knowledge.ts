@@ -8,7 +8,7 @@ import type {
 } from "@sidereal/content/screen-briefings";
 import { readableOn } from "@sidereal/content/station-readables";
 import { ago } from "@sidereal/canvas-ui/chart-memory";
-import type { ChartLead } from "@sidereal/canvas-ui/tactical-map";
+import type { ChartLead } from "@sidereal/canvas-ui";
 import {
   createReadingWindow,
   surestOf,
@@ -64,6 +64,7 @@ const briefingWords = (json: string) => {
     ...(note ? [note] : []),
   ].join("\n");
 };
+export type Knowledge = ReturnType<typeof createKnowledge>;
 export function createKnowledge(host: KnowledgeHost) {
   let owner: string | undefined,
     facts: FactRow[] = [],

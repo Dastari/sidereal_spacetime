@@ -10,7 +10,6 @@ import {
 } from "spacetimedb/server";
 import type world from "../index";
 import { npcIn } from "@sidereal/content/npcs";
-import { stationPosts } from "@sidereal/content/station-posts";
 import { readableKey } from "@sidereal/content/station-readables";
 import { HEARD, READINGS, TOPICS } from "@sidereal/content/stories/knowledge";
 import {
@@ -25,7 +24,7 @@ import {
   type WorldThing,
 } from "@sidereal/scripting/rules";
 import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
-import { stationPostPlace } from "@sidereal/sim/station-posts";
+import { npcPlaces } from "@sidereal/sim/npc-places";
 import { canReadAt, readablePlaces } from "@sidereal/sim/station-readables";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 import { activeCharacterFor } from "../active-character";
@@ -118,7 +117,11 @@ export function learnFact(
 }
 
 const factsAbout = (
-  { db }: Pick<Context, "db">,
+  db: {
+    characterFact: {
+      by_character: { filter(who: string): Iterable<{ fact: string }> };
+    };
+  },
   who: string,
   topicId: string,
 ) =>
@@ -138,7 +141,7 @@ function followLead(
   if (!lead || !thing) return;
   const id = keyOf(characterId, topicId),
     old = ctx.db.characterLead.id.find(id),
-    more = factsAbout(ctx, characterId, topicId).length - lead.needs;
+    more = factsAbout(ctx.db, characterId, topicId).length - lead.needs;
   if (more < 0) return;
   const step = Math.min(more, lead.radiiM.length - 1),
     // It was gone, and somebody says that it is there again.
@@ -426,15 +429,12 @@ export function stepHearing(ctx: Context, stationId: string) {
 }
 /** Between the two of them. */
 function speakersOf(station: CompiledStation, { people }: HeardTalk) {
-  const [a, b] = people.map((person) => {
-    const post = stationPosts(station.plan).find(
-      ({ id }) => `${station.plan.id}.${id}` === person,
-    );
-    return post && stationPostPlace(station, post);
-  });
-  return a && b && a.deck === b.deck
-    ? { deck: a.deck, room: a.room, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
-    : undefined;
+  const [a, b] = people.map((person) => npcPlaces(station).get(person));
+  if (!a || !b || a.deck !== b.deck) return undefined;
+  const x = (a.x + b.x) / 2,
+    y = (a.y + b.y) / 2,
+    room = station.roomAt(a.deck, a.x, a.y)?.id;
+  return room ? { deck: a.deck, room, x, y } : undefined;
 }
 
 // --------------------------------------------------------------------- views
@@ -485,7 +485,7 @@ export function ownLeads(ctx: ReadContext) {
             radiusM: row.radiusM,
             smaller:
               row.step < topic.lead.radiiM.length - 1 &&
-              factsAbout(ctx, row.characterId, row.topic).length <
+              factsAbout(ctx.db, row.characterId, row.topic).length <
                 Object.keys(topic.facts).length,
             changedMicros: minuteOf(row.changedMicros),
           },

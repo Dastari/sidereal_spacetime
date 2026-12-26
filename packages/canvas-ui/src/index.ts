@@ -87,7 +87,7 @@ import {
   type FaceOnScreen,
   type SpeechBubble,
 } from "./speech-bubble";
-export type { ChartStation, ChartView } from "./tactical-map";
+export type { ChartLead, ChartStation, ChartView } from "./tactical-map";
 export type { SpeechBubble } from "./speech-bubble";
 import {
   createSceneOverlay,

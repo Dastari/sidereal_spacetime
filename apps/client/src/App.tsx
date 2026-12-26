@@ -414,7 +414,7 @@ import { reactionWarning } from "./reactions";
 import { LET_GO } from "@sidereal/sim/supercruise";
 import { levelStart } from "@sidereal/sim/progression";
 import { questLead, shownFrom, type QuestLead } from "./quest-lead";
-import { createKnowledge } from "./knowledge";
+import { createKnowledge, type Knowledge } from "./knowledge";
 import { createQuests, type QuestTarget } from "./quests";
 import { createScenePlayer } from "./scene-player";
 import { talkOfPanel } from "./npc-talk";
@@ -972,7 +972,7 @@ export default function App({
         return !!row && Number(row.experience) < levelStart(5);
       },
       idea: () => spaceIdea.current,
-      knowledge: () => knowledge,
+      knowledge: (): Knowledge => knowledge,
       setMusic(track) {
         questMusicRef.current = track;
         syncStoryMusic();
@@ -991,7 +991,7 @@ export default function App({
       },
       plan: () => stationSpot.current?.station.planId,
       systemId: () => systemIdRef.current,
-      follows: (topic) => quests.followsLead(topic),
+      follows: (topic): boolean => quests.followsLead(topic),
       chart: ({ x, y, radiusM }) =>
         !!gui.current?.showOnChart({ x, y, across: radiusM * 3 }),
       onEvent(event) {

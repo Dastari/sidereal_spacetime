@@ -3,6 +3,7 @@
  * in memory. Test support only; the test file sets its own mocks.
  */
 import { Identity } from "spacetimedb";
+import { HOME_SYSTEM } from "@sidereal/content/star-systems";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import {
   itemDefinitionTestTables,
@@ -70,6 +71,14 @@ export const knowledgeTables = () => ({
 });
 /** The base in the ice sends ships now. */
 export function piratesIn(db: any, on = true) {
+  db.stationPatrol ??= table("stationId");
+  if (!db.stationPatrol.stationId.find("keystone")) {
+    db.stationPatrol.insert({ stationId: "keystone", on: true });
+    db.stationPlanHost.insert({
+      ...{ stationId: "keystone", planId: "keystone", planRevision: 1 },
+      ...{ stage: "public", systemId: HOME_SYSTEM, x: 0, y: 0 },
+    });
+  }
   if (db.pirateBase.id.find("keystone-ice"))
     db.pirateBase.id.delete("keystone-ice");
   db.pirateBase.insert({ id: "keystone-ice", on, ships: 3, restMicros: 0n });
