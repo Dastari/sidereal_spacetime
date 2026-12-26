@@ -67,6 +67,17 @@ it("lets a ship ask that this page does not know (#1603)", () => {
   );
 });
 
+it("does not count an explanatory cargo bay as a berth that fits (#2113)", () => {
+  const panel = createDockingPanel();
+  const change = {
+    free: [base.free[0]!, { id: "C1", place: "Cargo bay", unfit: true }],
+  };
+  const closed = draw(panel, change);
+  expect(closed.words).toContain("1 free berth fits your ship.");
+  closed.buttons.get("dock-ask")!();
+  expect(draw(panel, change).buttons.has("dock-C1")).toBe(true);
+});
+
 it("opens the free berths and asks for one, or for any", () => {
   const panel = createDockingPanel();
   const closed = draw(panel);

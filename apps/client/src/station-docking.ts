@@ -545,7 +545,13 @@ function berthsForWalker(
 }
 
 let offers:
-  { key: string; free: DockingPanelState["free"]; any: boolean } | undefined;
+  | {
+      key: string;
+      profile: ShipDockProfile;
+      free: DockingPanelState["free"];
+      any: boolean;
+    }
+  | undefined;
 /** Every berth to walk ashore from that nobody has, whatever its size. */
 const openBerths = (plan: StationPlan, status: BerthTraffic) =>
   shipBerths(plan).flatMap(({ id, kind }) =>
@@ -560,8 +566,9 @@ function freeBerths(
   key: string,
 ) {
   const full = [key, ...status.taken, "/", ...status.closed].join("|");
-  if (offers?.key === full) return offers;
+  if (offers?.key === full && offers.profile === profile) return offers;
   const all = berthOffers(plan, profile, status);
+  const canChoose = all.some(({ state }) => state === "free");
   const rooms = new Map(plan.rooms.map((room) => [room.id, room]));
   const berths = new Map(shipBerths(plan).map((berth) => [berth.id, berth]));
   const name = (id: string) => {
@@ -571,15 +578,21 @@ function freeBerths(
   };
   offers = {
     key: full,
+    profile,
     any: all.some(({ state, kind }) => state !== "unfit" && kind !== "cargo"),
     free: all
-      // A bay for freighters stays in the list without a cargo door: asked for, traffic control says why.
+      // Keep the cargo door explanation, but never let it replace the queue.
       .filter(
-        ({ state, kind }) =>
-          state === "free" || (kind === "cargo" && !profile.cargoDoors?.length),
+        ({ state, kind, berthId }) =>
+          state === "free" ||
+          (canChoose &&
+            kind === "cargo" &&
+            !profile.cargoDoors?.length &&
+            berthState(plan, berthId, status) === "free"),
       )
-      .map(({ berthId, kind }) => ({
+      .map(({ berthId, kind, state }) => ({
         ...{ id: berthId, kind, place: name(berthId) },
+        ...(state === "unfit" && { unfit: true }),
       })),
   };
   return offers;
@@ -656,10 +669,7 @@ function waiting(
     asked = berthName(berths.find(({ id }) => id === wanted) ?? { id: wanted }),
     free = profile
       ? freeBerths(plan, profile, status, key).free.filter(
-          ({ id }) =>
-            id !== wanted &&
-            (profile.cargoDoors?.length ||
-              berths.find((berth) => berth.id === id)?.kind !== "cargo"),
+          ({ id, unfit }) => id !== wanted && !unfit,
         )
       : [],
     why = {
