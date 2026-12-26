@@ -1,4 +1,12 @@
 {
+  "approval": {
+    "status": "owner-approved",
+    "date": "2026-12-26",
+    "decision": "All sounds are approved.",
+    "file": "Release51.mp3",
+    "sha256": "a02a41d7817b888b075a122939ae00180b2e7ea6e9bc1f30a18b2242acd69859",
+    "scope": "All r011 effects in the listening mix, including asteroid cuts, cooling, breakaway, ore arrival and cave. Playback hooks are separate."
+  },
   "layerFields": [
     "source",
     "startSeconds",
