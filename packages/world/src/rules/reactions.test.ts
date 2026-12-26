@@ -22,12 +22,15 @@ vi.mock("../armoury", () => ({ eraseTestItems: () => {} }));
 import { REACTIONS } from "@sidereal/content/stories/reactions";
 import type { Behaviour } from "@sidereal/scripting/rules";
 import { validateDefinition } from "@sidereal/sim/content-definitions";
+import { readablePlaces } from "@sidereal/sim/station-readables";
 import { damageCharacter } from "../combat-damage";
 import { visibleDrones } from "../drones";
 import { onStationLeave } from "../station-hooks";
 import {
   HALL,
+  knowledgeTables,
   MEDICAL,
+  piratesIn,
   STATION,
   stationWorld,
   table,
@@ -35,6 +38,7 @@ import {
 import { ALARM_MS, ownStationAlarm } from "../station-alarm";
 import { bangAt } from "../station-hearing";
 import { attackedPerson } from "../station-watch";
+import { ownKnowledge, ownReading, readThing } from "./knowledge";
 import {
   adminAuthoredRules,
   adminRuleTraces,
@@ -47,7 +51,7 @@ const ID = "raised-weapon";
 let w: ReturnType<typeof stationWorld>;
 beforeEach(() => {
   w = stationWorld();
-  Object.assign(w.db, {
+  Object.assign(w.db, knowledgeTables(), {
     ruleState: table("id", {
       by_owner: "owner",
       by_station: "stationId",
@@ -250,6 +254,28 @@ describe("a raised weapon in the arrivals hall", () => {
     expect(state()).toBeUndefined();
     until("told");
   });
+});
+
+test("whoever is seen reading the duty terminal is told so, and has learned nothing from it (#1783)", () => {
+  const piece = "security/top.monitor-1",
+    { x, y } = readablePlaces(w.structure()).get(piece)!,
+    page = () => (ownReading(w.as(1)) as any[])[0],
+    ends: string[] = [];
+  piratesIn(w.db);
+  move(1, [x, y - 1.5]);
+  for (let i = 0; i < 12 && !ends.includes("caught"); i++) {
+    readThing(w.as(1), { piece });
+    for (let t = 0; t < 8_000 && page()?.state === "reading"; t += 50)
+      w.run(50);
+    ends.push(page()?.state);
+    if (ends.at(-1) !== "caught") continue;
+    expect(page().text).toBe("");
+    expect(line().text).toContain("not for visitors");
+    expect(stage()).toBe("");
+  }
+  console.log(ends);
+  expect(ends).toContain("caught");
+  if (ends.length === 1) expect(ownKnowledge(w.as(1))).toEqual([]);
 });
 
 describe("several players", () => {
