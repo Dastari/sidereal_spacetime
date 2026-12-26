@@ -1,3 +1,5 @@
+import { keptProducts } from "./economy-graph";
+import { reactorPreview } from "./economy-edit";
 import {
   setEconomyFactors,
   withEconomyFactors,
@@ -180,4 +182,30 @@ it("changes pay and fees on their own, and asks before somebody gets much more",
   const all = after({ of: { all: true }, field: "price", times: 1.1 });
   expect(all[pay]).toBeUndefined();
   expect(after({ of: { class: "sums" }, field: "stock", to: 2 })).toEqual({});
+});
+
+it("checks candidate recipes for mass and money loops, then drops the trial", () => {
+  const change = (id: string, to: number) =>
+    after({ of: { good: "setting:" + id }, field: "price", to });
+  const recipe = keptProducts().get("iron-ingot")!;
+  expect(recipe.recipe).toMatchObject({
+    output: 8,
+    seconds: 8,
+    inputs: { "iron-ore": 10 },
+    waste: { slag: 2 },
+  });
+  expect(
+    economyFaults({}, change("make:iron-ingot:output", 2), []).refused.join(),
+  ).toContain("kg");
+  const fast = change("make:iron-ingot:seconds", 0.5);
+  withEconomyFactors(fast, () =>
+    expect(recipe.recipe).toMatchObject({ seconds: 4, energyKj: 240 }),
+  );
+  expect(recipe.recipe!.seconds).toBe(8);
+  const reactor = reactorPreview({});
+  expect(reactor.kg).toBeGreaterThanOrEqual(600);
+  expect(reactorPreview(change("patrol-wait", 2)).hours).toBeCloseTo(
+    reactor.hours * 2,
+    1,
+  );
 });

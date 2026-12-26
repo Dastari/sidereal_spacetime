@@ -25,17 +25,3 @@ export function posePlacementHeading(input: PosePlacementMotion): number {
     return input.currentHeading;
   return input.travelHeading;
 }
-
-/** Foot offsets use the current solve's achieved frame (heading + torsoYaw).
- * Supplying only the root heading rotates travel by the torso contribution again.
- * Call during the solve to avoid a frame of feedback from prior diagnostics.
- */
-export function relativePoseMovementYaw(
-  travelHeading: number,
-  achievedYaw: number,
-): number {
-  if (![travelHeading, achievedYaw].every(Number.isFinite))
-    throw new Error("Non-finite pose movement heading");
-  const difference = travelHeading - achievedYaw;
-  return Math.atan2(Math.sin(difference), Math.cos(difference));
-}

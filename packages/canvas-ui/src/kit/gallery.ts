@@ -1,3 +1,4 @@
+import { phonePage } from "./phone/gallery";
 import { contains, type Rect } from "../layout";
 import { CanvasUI, palette } from "../toolkit";
 import { pages as charts } from "./charts/gallery";
@@ -25,7 +26,11 @@ export const kitSections: readonly KitSection[] = [
   { id: "choices", title: "Choices and pickers", pages: choices },
   { id: "charts", title: "Charts and meters", pages: charts },
   { id: "data", title: "Data and collections", pages: data },
-  { id: "overlays", title: "Windows and navigation", pages: overlays },
+  {
+    id: "overlays",
+    title: "Windows and navigation",
+    pages: [...overlays, phonePage],
+  },
   { id: "controls", title: "Controls", pages: controls },
   { id: "shops", title: "Shops", pages: shops },
   { id: "contraband", title: "Contraband and the law", pages: contraband },

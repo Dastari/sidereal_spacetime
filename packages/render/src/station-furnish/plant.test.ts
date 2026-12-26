@@ -50,6 +50,41 @@ test("closed levels use the old station and ask for no plant files", () => {
   expect(ready).not.toHaveBeenCalled();
   scene.dispose();
 });
+// Compare complete assemblies, including the parts that T1 draws separately.
+// The two XL exchangers are welded into the T1 plinth.
+const baseline = JSON.parse(
+  readFileSync(
+    new URL(
+      "../../../../scripts/art_library/station_furnish/pieces.json",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+).pieces as { id: string; lod1: { triangles: number } }[];
+const cost = (...ids: string[]) =>
+  ids.reduce(
+    (n, id) => n + baseline.find((p) => p.id === id)!.lod1.triangles,
+    0,
+  );
+const xl = readRuntimeKit(dir + "plinths.glb").find(
+  (p) => p.id === "plinth.xl.base",
+)!;
+const farLimit = {
+  "crane.jib": cost(
+    "crane.jib.mast",
+    "crane.jib.arm",
+    "crane.jib.trolley",
+    "crane.grab",
+    "crane.rope",
+  ),
+  "crane.trolley": cost("crane.trolley", "crane.grab", "crane.rope"),
+  "hoist.9": cost("hoist.9"),
+  "board.main": cost("board.main"),
+  exchanger:
+    (cost("plinth.xl") -
+      xl.lods[1]!.solid!.reduce((n, m) => n + m.indices.length / 3, 0)) /
+    xl.sockets!.length,
+};
 test.each([2, 3, 4, 5] as const)(
   "T%i kit, clearance, fault poses and scoped heat",
   (level) => {
@@ -69,6 +104,7 @@ test.each([2, 3, 4, 5] as const)(
           0,
         ),
       );
+      expect(tris[1], base).toBeLessThanOrEqual(farLimit[kind]);
       expect(tris[1]).toBeGreaterThan(0);
       expect(tris[1]).toBeLessThan(tris[0]!);
       const keys = pieces.map((p) => p.id.slice(base.length + 1));
@@ -287,4 +323,18 @@ test("room files, anchored exchangers, reactor power, and the shared crane trip"
   cranes.dispose();
   plant.dispose();
   scene.dispose();
+});
+
+test("repeated gantry and crane pieces have lighter far meshes", () => {
+  for (const group of ["gantry", "crane"]) {
+    const pieces = readRuntimeKit(
+      "/assets/station/furnish-r008/" + group + ".glb",
+    );
+    for (const piece of pieces) {
+      const count = (lod: number) =>
+        piece.lods[lod]!.solid!.reduce((n, p) => n + p.indices.length / 3, 0);
+      expect(count(1), piece.id).toBeGreaterThan(0);
+      expect(count(1), piece.id).toBeLessThan(count(0));
+    }
+  }
 });

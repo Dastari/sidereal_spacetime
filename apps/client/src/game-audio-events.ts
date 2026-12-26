@@ -329,6 +329,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     });
   }
   /** Rooms and doors of the ship, once per deck, and the doors as they are now. */
+  let shipRoom: SoundState["surroundings"];
   function listen(s: SceneState, next?: ShipCabin) {
     if (
       next?.documentJson !== cabinOf?.documentJson ||
@@ -339,6 +340,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       cabin = next && shipSoundPlan(next);
       paths = cabin && createSoundPaths(cabin);
     }
+    shipRoom = undefined;
     if (!cabin) return;
     const plan = cabin,
       doors = {
@@ -350,9 +352,10 @@ export function createWorldSound(audio: Audio = gameAudio) {
           ...(s.crewmates ?? []).map((c) => ({ x: c.localX, y: c.localY })),
         ],
       };
-    paths?.listen({ deck: 0, x: s.localX, y: s.localY }, (gap) =>
+    const room = paths?.listen({ deck: 0, x: s.localX, y: s.localY }, (gap) =>
       plan.shut(gap, doors),
     );
+    shipRoom = plan.acoustics.hear(room, s.localX, s.localY, doors, plan.shut);
   }
   /** Everybody the server shows walks audibly; whom it hides stays silent. */
   function stepsOfOthers(s: SceneState) {
@@ -601,6 +604,12 @@ export function createWorldSound(audio: Audio = gameAudio) {
       loops,
       soon,
       ...floor,
+      surroundings:
+        s.dead || s.eva
+          ? undefined
+          : s.stationWays
+            ? onStation.surroundings()
+            : shipRoom,
       fields: fieldBeds,
     };
   };
@@ -645,9 +654,10 @@ export function createWorldSound(audio: Audio = gameAudio) {
       s.mountShipId !== prev?.mountShipId ||
       s.selfCharacterId !== prev?.selfCharacterId ||
       meta.systemId !== before?.systemId
-    )
+    ) {
       thunder.clear();
-    inFields.clear();
+      inFields.clear();
+    }
     previous = s;
     last = meta;
     // The world is built behind the character screen. Its hum, steps and music
@@ -753,6 +763,15 @@ export function createWorldSound(audio: Audio = gameAudio) {
         drives: engines?.drives,
         jets: eva ? thrust : engines?.jets,
         exterior: !s.interior && !eva,
+        pressureKpa: local.pressureRoom
+          ? meta.work?.pressure.find(
+              (r) => r.compartmentId === local.pressureRoom,
+            )?.pressureKpa
+          : undefined,
+        helmetSealed: !s.dead && meta.helmetSealed,
+        lowOxygen: !s.dead && meta.lowAir,
+        hullContact: !s.dead && coupled(s),
+        dead: s.dead,
         localPressureWarning:
           !!local.pressureRoom &&
           !!s.shipSystems?.pressureWarnings?.includes(local.pressureRoom),
@@ -857,6 +876,9 @@ export function createWorldSound(audio: Audio = gameAudio) {
           "explosion",
           1 / (1 + Math.hypot(e.x - s.x, e.y - s.y) / 85),
           (e.x - s.x) / 90,
+          0,
+          1,
+          { hullBlastM: Math.hypot(e.x - s.x, e.y - s.y) },
         );
     }
     // Weapon events from the renderer replace these triggers where it sends them.

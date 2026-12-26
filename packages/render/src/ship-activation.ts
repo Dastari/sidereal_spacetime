@@ -1,3 +1,4 @@
+import { RAIL_TRAIL, SHELL_TRAIL, SHOT_TRAIL } from "./environment/fog-stir";
 import type { AimedTool } from "./mining";
 import {
   createOrdnance,
@@ -11,6 +12,7 @@ import {
 } from "./ship-shield-wave";
 import type { RoundEmitter } from "./game-sound-rounds";
 export type { MissileEvent, OrdnanceImpactEvent, ShieldImpactEvent };
+import { buildWhenQuiet } from "./shader-keeping";
 import { createEmptyTubes, type LoadedTubes } from "./loaded-tubes";
 export type { LoadedTubes };
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -334,6 +336,21 @@ function flight(
     x = p.x - frame.x,
     z = p.z + frame.y,
     y = p.y;
+  if (burst.type === "beam")
+    batch.fog.line(
+      ...([p.x, -p.z, p.x + dx * length, -p.z - dz * length] as const),
+      SHOT_TRAIL,
+    );
+  else if (burst.type !== "launch")
+    batch.fog.trail(
+      p,
+      ...([p.x + dx * length * t, -p.z - dz * length * t] as const),
+      burst.type === "heavy"
+        ? SHELL_TRAIL
+        : burst.type === "rail"
+          ? RAIL_TRAIL
+          : SHOT_TRAIL,
+    );
   if (burst.type === "beam") {
     batch.strip(
       Shape.Beam,
@@ -766,6 +783,9 @@ export function createMountEffects(scene: Scene) {
   let previousOwn: string | undefined,
     initialized = false;
   let batch: CombatBatch | undefined;
+  // Aiming alone needs no geometry. Warm the same disabled mesh that will
+  // draw the first shot, unless combat already created it during entry.
+  buildWhenQuiet(scene, () => [(batch ??= createCombatBatch(scene)).mesh]);
   function layout(
     target: ShipTarget | StationMounts,
   ): ReadonlyMap<string, MountOrigin> {
@@ -807,7 +827,6 @@ export function createMountEffects(scene: Scene) {
       if (own && frame.aim?.size) {
         const self = resolve(own);
         if (self) {
-          batch ??= createCombatBatch(scene);
           for (const obj of layout(self).values()) {
             const aim = frame.aim.get(obj.id);
             if (aim !== undefined && Number.isFinite(aim))

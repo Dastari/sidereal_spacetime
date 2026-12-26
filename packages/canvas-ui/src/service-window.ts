@@ -401,7 +401,7 @@ export function createServiceWindow(
       }
       const state = read();
       const touch = ui.pointerType === "touch" || ui.width < 540;
-      const controlHeight = touch ? 44 : 36;
+      const controlHeight = ui.phone ? 50 : touch ? 44 : 36;
       const w = 460;
       // A tall screen shows more of a long list, clear of the readings below.
       const h = Math.min(

@@ -63,6 +63,10 @@ export function createPlanetShadowPreparation(
       let opaque:
         ReturnType<typeof createOpaquePlanetPreparationMaterial> | undefined;
       try {
+        // The isolated shadow generator allocates a full-size render target.
+        // Respect the handover before allocating it as well as between links.
+        await options.yield();
+        check();
         key = new DirectionalLight(
           "planet-preparation-key",
           options.hero.direction.clone(),
@@ -112,8 +116,8 @@ export function createPlanetShadowPreparation(
         key.includedOnlyMeshes = [proxy];
         if (request.opaqueRefraction)
           opaque = createOpaquePlanetPreparationMaterial(material);
-        for (const variant of request.variants) {
-          await options.yield();
+        for (const [index, variant] of request.variants.entries()) {
+          if (index) await options.yield();
           check();
           proxy.snapshot = variant.lights.map((light) =>
             light === options.hero ? key! : light,

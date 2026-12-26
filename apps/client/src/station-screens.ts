@@ -16,6 +16,12 @@ interface Views {
       slot: number;
       cameraId: string;
       state: string;
+      drones: readonly {
+        droneType: string;
+        x: number;
+        y: number;
+        yaw: number;
+      }[];
     }>;
   };
   visibleScreenPeople: {
@@ -98,7 +104,7 @@ export function stationPanelCameras(
 }
 
 /** The screens round the pilot's chair. The owner has the whole ship in view. Crew
- * see the rooms they can look into, so only the outside is certain to be there. */
+ * have a room picture only at a glass the server authorises. */
 export function shipScreensView(ship: {
   owned: boolean;
   crew: boolean;
@@ -114,6 +120,9 @@ export function shipScreensView(ship: {
   if (!ship.powered) return both("no-signal");
   return {
     ...both("live"),
-    ...(!ship.owned && { inside: "no-access" as const }),
+    ...(!ship.owned && {
+      inside: "no-access" as const,
+      insideScreens: new Set(ship.screens?.insideScreens),
+    }),
   };
 }

@@ -1,3 +1,4 @@
+import { holdTread } from "@sidereal/sim/gantry";
 import { updatePart } from "./ship-parts-kept";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { saveCharacter, saveWalkStep, supportedBody } from "./character-place";
@@ -27,7 +28,10 @@ import {
   GAME_OWNED_TEMPLATE_NAMESPACE,
 } from "./game-ship-access-authority";
 import type { StepOver } from "./crew-stance";
-import { createConstructionStandingSupport } from "./construction-standing-support";
+import {
+  createConstructionStandingSupport,
+  shipServiceWalk,
+} from "./construction-standing-support";
 import { installNativePressure } from "./construction-native-pressure";
 import {
   compilePublishedNativePressureRoom,
@@ -765,8 +769,22 @@ export function stepActor(
     position: [actor.localX, actor.localY] as [number, number],
   };
   // A body already inside furniture (collision added after it stood there) may walk out of it.
+  const base = (ground.solid ??= constructionCollision(
+    ctx,
+    instance,
+    location.deckId,
+  ));
+  const walk = shipServiceWalk(instance);
+  const above =
+    !!location.gantryVisit && location.gantryVisit === location.visitId;
   const frame = withoutPenetratedObstacles(
-    (ground.solid ??= constructionCollision(ctx, instance, location.deckId)),
+    walk
+      ? {
+          ...base,
+          segments: [...base.segments, ...(above ? walk.above : walk.below)],
+          ...(above && { obstacles: [] }),
+        }
+      : base,
     start.position,
     0.3,
   );
@@ -850,6 +868,15 @@ export function stepActor(
   }
   const moved =
     next.position[0] !== actor.localX || next.position[1] !== actor.localY;
+  if (walk && moved) {
+    const [x, y] = walk.plan(next.position);
+    const raised = holdTread(x, y, above) > 0;
+    if (raised !== above)
+      ctx.db.constructionLocation.characterId.update({
+        ...location,
+        gantryVisit: raised ? location.visitId : "",
+      });
+  }
   const sprinting = gravity && command.sprint && moved;
   if (moved || actor.sprinting !== sprinting)
     commitWalkingCharacter(

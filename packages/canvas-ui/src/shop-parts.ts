@@ -311,7 +311,7 @@ export function drawShopFront(
     variant: "primary" | "secondary",
     run: () => void,
   ) => {
-    const h = ui.pointerType === "touch" ? 44 : 30,
+    const h = ui.phone ? 48 : ui.pointerType === "touch" ? 44 : 30,
       w = textWidth(ui, label, labelSize(h)) + 28;
     end -= w;
     drawButton(ui, id + key, label, { x: end, y: cy - h / 2, w, h }, run, {

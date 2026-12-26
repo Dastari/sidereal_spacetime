@@ -14,6 +14,7 @@ export default __t.row({
   id: __t.string().primaryKey(),
   definitionId: __t.string().name("definition_id"),
   quantity: __t.u32(),
+  grade: __t.u8(),
   containerId: __t.string().name("container_id"),
   containerRevision: __t.u64().name("container_revision"),
   localX: __t.f64().name("local_x"),

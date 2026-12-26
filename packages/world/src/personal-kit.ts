@@ -97,6 +97,7 @@ export function issuePersonalKit(ctx: Context, characterId: string) {
     const id = uuid();
     defs.stage(id, definitionId);
     items.push({
+      grade: 1,
       id,
       characterId,
       definitionId,
@@ -281,6 +282,7 @@ export function ensureStarterAmmo(ctx: Context, characterId: string): boolean {
     const maxStack = preview.maxStack ?? 1;
     const qty = Math.min(maxStack, STARTER_AMMO_STACK_QTY);
     const candidate: Item = {
+      grade: 1,
       id,
       characterId,
       definitionId,
@@ -405,6 +407,7 @@ export function giveStarterClothing(ctx: Context, characterId: string) {
           continue;
         defs.stage(id, definitionId);
         garment = {
+          grade: 1,
           id,
           characterId,
           definitionId,

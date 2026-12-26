@@ -336,6 +336,7 @@ describe("asteroid mining loop (#1180, #1045)", () => {
       // 3. Cargo full: with a full 1x1 crate, contact pickup leaves the piece & emits "Cargo full".
       addCargoCrate(harness.db, shipId, "crate-full", 1, 1);
       harness.db.inventoryItem.insert({
+        grade: 1,
         id: "blocker-full",
         characterId: "",
         containerId: "crate-full",

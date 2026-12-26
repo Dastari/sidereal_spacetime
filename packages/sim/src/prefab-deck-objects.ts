@@ -1,3 +1,4 @@
+import { holdRails } from "./gantry";
 import {
   isWayfarerHullAccessProfile,
   HULL_ACCESS_PHYSICAL,
@@ -630,6 +631,16 @@ export function prefabDeckBlockers(
     socketsById.set(`socket:${s.room}:${n}`, s);
   }
   const out: PrefabDeckBlocker[] = [];
+  if (doc.rooms.some((r) => r.tallHold))
+    holdRails().forEach((rect, i) =>
+      out.push({
+        objectId: "hold-rail-" + i,
+        definitionId: "gantry.edge",
+        rect,
+        trimmed: false,
+        topM: 4,
+      }),
+    );
   for (const o of prefabShipObjects(doc, catalog, furnishings)) {
     if (!o.blocks) continue;
     const mount =

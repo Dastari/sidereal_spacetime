@@ -1,3 +1,5 @@
+import type { Surroundings } from "./room-echo";
+export type { RoomShape } from "./room-echo";
 import { createLightning } from "./lightning-sound";
 export type { ThunderFrame, ThunderPart, SoundOutput } from "./lightning-sound";
 import {
@@ -48,10 +50,14 @@ export const hasCue = (name: string): name is SoundCue =>
 export type SoundFrom = {
   /** Shut doors and walls on the way, see `muffled`. */
   muffle?: number;
+  /** Distance from a disclosed strike on the occupied hull. */
+  hullBlastM?: number;
   /** A local warning may still be active when its first download finishes. */
   stillActive?: () => boolean;
   /** Who makes it: the steps of others must not swallow your own. */
   who?: string;
+  /** Path length for a nearby recorded speaker, after visibility checks. */
+  speechMetres?: number;
   /** Seconds left to the jump wave on its first visible frame. */
   waveRemaining?: number;
   /** The jump whose strike this is: it is struck once, and moved while it still waits. */
@@ -61,6 +67,12 @@ export type SoundFrom = {
 };
 export type SoundState = ShipTelemetry & {
   scene: "menu" | "deck" | "helm" | "eva" | "training";
+  surroundings?: Surroundings;
+  pressureKpa?: number;
+  helmetSealed?: boolean;
+  lowOxygen?: boolean;
+  hullContact?: boolean;
+  dead?: boolean;
   fieldDrive?: FieldState;
   jumpDrive?: JumpDriveSoundState;
   musicSystemId?: string;
@@ -153,9 +165,14 @@ export function createSoundscape(
   const fieldDrive = createFieldSound(ctx, mix.scene, mix.ambience, admit);
   const jumpDrive = createJumpDriveSound(ctx, mix.scene, mix.ambience, admit);
   const ship = shipBeds(ctx, mix.cabin, mix.stellar, mix.suit, play);
-  const rounds = createRoundAudio(ctx, mix.scene, samples);
-  // Personal weapons carry their own acoustics, so they bypass the scene filter and echo.
-  const weapons = createWeaponSound(ctx, mix.world);
+  const rounds = createRoundAudio(ctx, mix.contact, samples);
+  const weapons = createWeaponSound(
+    ctx,
+    mix.weapon,
+    undefined,
+    undefined,
+    mix.blast.hit,
+  );
   // Interface clips are a few kilobytes each and must answer at once.
   for (const cue of menuCues) void samples.prepare(cue);
   const mountAudio: MountAudio = (x, y, camera) => {
@@ -189,6 +206,12 @@ export function createSoundscape(
     rate = 1,
     from?: SoundFrom,
   ) {
+    const speech = from?.speechMetres;
+    const bus = speech === undefined ? category(cue, from?.who) : "comms";
+    if (bus === "comms" && from?.who && (from.muffle ?? 0) >= 1) return;
+    if (!mix.canHear(bus, cue, from?.who)) return;
+    if (speech !== undefined && (!Number.isFinite(speech) || speech < 0))
+      return;
     const motion = from?.motion;
     if (
       motion &&
@@ -211,7 +234,6 @@ export function createSoundscape(
     if (disposed || !(level * gain > 0.002) || !Number.isFinite(level)) return;
     const once = from?.who ? `${cue}:${from.who}` : cue;
     const now = ctx.currentTime,
-      bus = category(cue, from?.who),
       ui = bus === "ui",
       early = leading || impact ? heardLater() : 0,
       due =
@@ -268,7 +290,7 @@ export function createSoundscape(
       cue === "target-pick"
     ) {
       if (Number.isFinite(rate) && rate > 0) voice.playbackRate.value = rate;
-    } else if (!ui && !critical.has(cue)) {
+    } else if (!ui && bus !== "comms" && !critical.has(cue)) {
       voice.playbackRate.value =
         rate + (Math.random() - 0.5) * (cue === "step" ? 0.21 : 0.088);
     }
@@ -277,22 +299,31 @@ export function createSoundscape(
     const crowd = ui || critical.has(cue) ? 0 : Math.max(0, playing.size - 1);
     const overlap = count * 0.74 + crowd * 0.36;
     volume.gain.value = (Math.min(1, level) * gain) / Math.sqrt(1 + overlap);
+    if (speech !== undefined) volume.gain.value /= 1 + speech / 8;
     position.pan.value = Number.isFinite(pan)
       ? Math.max(-1, Math.min(1, pan))
       : 0;
     let head: AudioNode = voice,
       dull: BiquadFilterNode | undefined;
-    if ((from?.muffle ?? 0) > CLEAR) {
+    const throughHull =
+      mix.touching() && (cue === "explosion" || cue === "hull-hit");
+    if (throughHull || (from?.muffle ?? 0) > CLEAR) {
       dull = ctx.createBiquadFilter();
       dull.type = "lowpass";
       dull.Q.value = -3;
-      dull.frequency.value = cutoff;
+      dull.frequency.value = throughHull ? Math.min(1250, cutoff) : cutoff;
       head = voice.connect(dull);
     }
     head
       .connect(volume)
       .connect(position)
-      .connect(aboard && wave ? wave.output : mix[bus]);
+      .connect(
+        aboard && wave
+          ? wave.output
+          : cue === "air-loss"
+            ? mix.airLoss
+            : mix[bus],
+      );
     playing.set(voice, cue);
     held.set(voice, take.release);
     volumes.set(voice, volume);
@@ -322,6 +353,8 @@ export function createSoundscape(
       volume.gain.linearRampToValueAtTime(level, when + 0.009);
     }
     voice.start(when, take.offset + offset, duration);
+    if (throughHull && cue === "explosion" && from?.hullBlastM !== undefined)
+      mix.blast.hit(when, from.hullBlastM, 0.55);
     if (aboard && leading && wave && wave.output.gain.value > 0.001) {
       // Fit the empty space to the end of the lead-in. Schedule recovery even
       // if the connection drops or the drive is disabled before the crossing.
@@ -394,18 +427,27 @@ export function createSoundscape(
     play("radiation-warning", 0.94);
   }
   return {
+    echoReady: mix.echoReady,
     mountAudio,
     playMusic: beds.playMusic,
     stopMusic: beds.stopMusic,
     talkMusic: beds.talkMusic,
     combatMusic: beds.combat,
     enableMusic: beds.enable,
+    setRinging: mix.blast.setRinging,
     clearRounds() {
+      mix.blast.reset();
       rounds.clear();
       weapons.clear();
     },
     weapon(cue: WeaponCue, place?: WeaponPlace) {
-      if (!disposed) weapons.play(cue, place);
+      if (
+        !disposed &&
+        (!mix.vacuum() ||
+          place?.own !== false ||
+          (cue.kind === "blast" && mix.touching()))
+      )
+        weapons.play(cue, place);
     },
     warmWeapon: weapons.warm,
     cancelWeapon: weapons.cancel,

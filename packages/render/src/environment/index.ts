@@ -1,8 +1,11 @@
+import { qualityOf } from "../quality-presets";
 import { createAreaView, type AreaFrame, type AreaView } from "./area-view";
 import { createBodiesFirst } from "./bodies-first";
 import { createDeepRocks } from "./deep-rocks";
 import type { FogBody } from "./area-wisps";
 import { fogShine } from "./fog-shine";
+import type { FogMotion } from "./fog-flow";
+import type { FogHull } from "./fog-stir";
 import { notifySceneViewTransition } from "../session-resources";
 import { sessionTemplate } from "../orbital-session";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
@@ -894,6 +897,9 @@ export function createSpaceEnvironment(
       sight?: readonly SpaceBodyState[];
       /** Other ships in the scene. Asked only where there is fog, which keeps clear of them. */
       ships?: () => FogBody[];
+      /** The hulls that are drawn, and how the fog moves with them. Asked only where there is fog. */
+      hulls?: () => FogHull[];
+      fogMotion?: FogMotion;
       /** Lightning that goes for a ship, and the drawn ship to which one belongs. */
       strikes?: AreaFrame["strikes"];
       rootOf?: AreaFrame["rootOf"];
@@ -920,6 +926,7 @@ export function createSpaceEnvironment(
         notifySceneViewTransition(scene, "environment:region");
       }
       if (!options.reducedMotion) age += Math.min(options.dt, 0.1);
+      const quality = qualityOf(scene);
       seen = area.update({
         ...{ id: options.id, region, x: options.x, y: options.y, age },
         dt: Math.min(options.dt, 0.1),
@@ -929,9 +936,12 @@ export function createSpaceEnvironment(
         quiet: !!options.quiet,
         reducedFlash: !!(options.reducedFlash ?? options.reducedMotion),
         lights: shine.take(foggy),
+        // Less motion also means a fog that stands still.
+        motion: options.reducedMotion ? "off" : (options.fogMotion ?? "full"),
         ...{ strikes: options.strikes, rootOf: options.rootOf },
         ...(foggy && {
           ships: options.ships?.(),
+          hulls: options.hulls,
           rocks: options.bodies
             .filter((b) => b.kind === "asteroid")
             .map(({ x, y, radius, height }) => ({
@@ -982,7 +992,8 @@ export function createSpaceEnvironment(
       }
       const camera = scene.activeCamera?.globalPosition ?? Vector3.Zero();
       sky.position.copyFrom(camera);
-      starfield.update(camera, backgroundMotion(options));
+      starfield.mesh.setEnabled(quality.stars);
+      if (quality.stars) starfield.update(camera, backgroundMotion(options));
       const jumped = jumpSky?.update(
         options.jump,
         {
@@ -1217,7 +1228,11 @@ export function createSpaceEnvironment(
           ? scene.activeCamera.getTarget()
           : Vector3.Zero();
       const dust = seen.ambience.dust;
-      const dusty = dust > 0 && !jumpCovers && options.jump?.phase !== "travel";
+      const dusty =
+        quality.particles &&
+        dust > 0 &&
+        !jumpCovers &&
+        options.jump?.phase !== "travel";
       dustField.mesh.setEnabled(dusty);
       dustField.mesh.visibility = dust;
       if (dusty)

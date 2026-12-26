@@ -53,6 +53,20 @@ it("changes over the width of the edge, and the higher area wins", () => {
   expect(at(region, 1000).light.key).toBeCloseTo(0.16);
 });
 
+it("rolls smoothly from plasma streaks into smoke, including a local override", () => {
+  const glide = createAmbienceGlide(),
+    plasma = at(map({ ambience: { look: "plasma-storm" } }), 0),
+    grey = at(map({ ambience: { look: "grey-fog" } }), 0);
+  expect(glide.update(plasma, 1, true).fog.smoke).toBe(0);
+  const between = glide.update(grey, 0.4).fog.smoke!;
+  expect(between).toBeGreaterThan(0);
+  expect(between).toBeLessThan(1);
+  expect(glide.update(grey, 1, true).fog.smoke).toBe(1);
+  expect(
+    at(map({ ambience: { look: "grey-fog", fog: { smoke: 0 } } }), 0).fog.smoke,
+  ).toBe(0);
+});
+
 it("never cuts: a jump into the middle of an area takes seconds", () => {
   const region = map({
       ambience: { look: "dark-field" },

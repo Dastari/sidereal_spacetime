@@ -1,3 +1,9 @@
+import {
+  itemKey,
+  stockId,
+  stockGrade,
+  gradeMark,
+} from "@sidereal/content/material-stock";
 /**
  * What lies in a machine, as things in a storage (#565, owner 2026-12-25). The state of the line
  * counts the goods. The things in this container follow it: they are made when somebody opens the
@@ -45,8 +51,8 @@ export type BoxGoods = Record<BoxSide, Bill>;
 export function boxGoods(ctx: Pick<Context, "db">, containerId: string) {
   const goods: BoxGoods = { in: {}, out: {} };
   for (const { item, side } of sidesOf(ctx, containerId))
-    goods[side][item.definitionId] =
-      (goods[side][item.definitionId] ?? 0) + (item.quantity ?? 1);
+    goods[side][itemKey(item)] =
+      (goods[side][itemKey(item)] ?? 0) + (item.quantity ?? 1);
   return goods;
 }
 
@@ -132,12 +138,12 @@ export function fillMachineBox(
   const { db } = ctx;
   // A machine counts a gun or a magazine as `item:` and its name; people hold the thing itself.
   const next = machineBox(floor, machineId, (product) => {
-    const id = handmadeOf(product) ?? product;
+    const id = handmadeOf(product) ?? stockId(product);
     if (!isInventoryItem(id)) return undefined;
     const def = defs.preview(id);
     const tags = [...itemTags(def)];
     return {
-      name: def.name,
+      name: def.name + gradeMark(product),
       tag: tags.find((tag) => tag.startsWith("material.")) ?? tags[0]!,
       width: def.width,
       height: def.height,
@@ -148,9 +154,12 @@ export function fillMachineBox(
   if (!next) return dropMachineBox(ctx, containerId);
   const lying = sidesOf(ctx, containerId);
   for (const { side, id: product, quantity, x, y } of next.holds) {
-    const id = handmadeOf(product) ?? product;
+    const id = handmadeOf(product) ?? stockId(product);
     const at = lying.findIndex(
-      (one) => one.side === side && one.item.definitionId === id,
+      (one) =>
+        one.side === side &&
+        one.item.definitionId === id &&
+        (one.item.grade ?? 1) === stockGrade(product),
     );
     if (at >= 0) {
       const [{ item }] = lying.splice(at, 1) as [(typeof lying)[number]];
@@ -164,6 +173,7 @@ export function fillMachineBox(
       id: itemId,
       characterId: "",
       definitionId: id,
+      grade: stockGrade(product),
       containerId,
       equipmentSlot: "",
       x,

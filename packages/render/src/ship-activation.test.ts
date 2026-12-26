@@ -4,6 +4,7 @@ import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { quietMeshes } from "./shader-keeping";
 import { createMountEffects } from "./ship-activation";
 import { gunMuzzles, SHIP_GUN_FOOT_M } from "./gun-kit/pieces";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -85,6 +86,22 @@ function setup(
   event.sequence++;
   return { fx, show, event, scene, root, strips, activeMounts, binding };
 }
+
+it("aiming at the helm leaves the salvo shader to quiet time and firing reuses it", () => {
+  const { fx, scene, binding, show } = setup();
+  fx.update([], "w", () => binding, 0, false, 5000, {
+    x: 0,
+    y: 0,
+    aim: new Map([["mount:turret", 0.3]]),
+  });
+  expect(fx.headings.get("mount:turret")).toBe(0.3);
+  expect(scene.getMeshByName("ship-salvos")).toBeNull();
+  const salvo = quietMeshes(scene).find((m) => m.name === "ship-salvos")!;
+  expect(salvo.isEnabled()).toBe(false);
+  show(1);
+  expect(salvo.isEnabled()).toBe(true);
+  expect(scene.getMeshesById("ship-salvos")).toEqual([salvo]);
+});
 
 it("presents only new accepted events and reuses one bounded, light-free batch", () => {
   const { fx, show, event, scene, strips } = setup();

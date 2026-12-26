@@ -296,7 +296,7 @@ export function issueRolledItem(
   if (!spot) throw new SenderError("No room in the character's bags");
   let made: ReturnType<typeof createRoll>;
   if (!args.dryRun) {
-    ctx.db.inventoryItem.insert({ ...item, ...spot });
+    ctx.db.inventoryItem.insert({ grade: 1, ...item, ...spot });
     commitPin(ctx, defs, id);
     if (definition.storage)
       ctx.db.inventoryContainer.insert({

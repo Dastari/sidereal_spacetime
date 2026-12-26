@@ -1,3 +1,4 @@
+import { recipeReader } from "./recipe-settings";
 import { shipAmmoItemId } from "./ship-ammunition";
 import { isJumpPart, jumpPartModel } from "./jump-parts";
 import { hasShipHead, wholeHeadModel } from "./ship-cameras";
@@ -30,7 +31,7 @@ import { shipPartPrice } from "./goods-prices";
 import {
   FACILITIES,
   PLASMA_STORM,
-  REPAIR_RECIPES,
+  WRITTEN_REPAIR_RECIPES,
   type Facility,
   type Bill,
   type Product,
@@ -503,7 +504,7 @@ export function manufacturingCatalog() {
       products.get(id)!.setAside = true;
     }
   }
-  for (const [id, r] of Object.entries(REPAIR_RECIPES)) {
+  for (const [id, r] of Object.entries(WRITTEN_REPAIR_RECIPES)) {
     const drone = id === "repair-drone";
     recipe(
       id,
@@ -646,6 +647,19 @@ export function manufacturingCatalog() {
     return p;
   }
   for (const id of products.keys()) resolve(id);
+  for (const product of products.values()) {
+    if (product.setAside) continue;
+    for (const key of ["recipe", "recycled"] as const) {
+      const recipe = product[key];
+      if (!recipe || recipe.facility === "drydock") continue;
+      const name =
+        key === "recycled" ? "Recycle · " + product.name : product.name;
+      Object.defineProperty(product, key, {
+        enumerable: true,
+        get: recipeReader(recipe, name),
+      });
+    }
+  }
   return products;
 }
 

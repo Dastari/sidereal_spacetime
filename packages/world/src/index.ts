@@ -87,6 +87,7 @@ import {
   shipBurnerShown,
   shipFuelMeter,
   shipPowerMeter,
+  shipInstruments,
   shipFuelShown,
   shipEnginesShown,
   shipJetsShown,
@@ -177,6 +178,12 @@ import { assignPrefabShip } from "./ship-assign";
 import { installFactionFleet } from "./faction-fleet";
 import { stockShipCargo, stockSlottedShipCargo } from "./ship-cargo-operator";
 import { upgradePrefabShip } from "./ship-upgrade";
+import {
+  shipNewestWake,
+  newestPlan,
+  requestNewest,
+  wakeNewest,
+} from "./ships-newest";
 import { replacePrefabShip } from "./ship-replace";
 import {
   isAwaitingShip,
@@ -639,6 +646,7 @@ import {
   shipCargoContainer,
   shipCargoReceipt,
   shipCargoContainerProjection,
+  shipHoldCrane,
 } from "./cargo-containers-tables";
 import * as cargoContainers from "./cargo-containers";
 import { fitShipStores } from "./ship-stores-fit";
@@ -1242,6 +1250,7 @@ const db = schema(
     shipInventoryGrant,
     shipCargoContainer,
     shipCargoReceipt,
+    shipHoldCrane,
     tractorBeamLink,
     tractorBeamReceipt,
     tractorBeamMotion,
@@ -1284,6 +1293,7 @@ const db = schema(
     shipFuelShown,
     shipFuelMeter,
     shipPowerMeter,
+    shipInstruments,
     shipTanksShown,
     shipJetsShown,
     shipEnginesShown,
@@ -1431,6 +1441,7 @@ const db = schema(
     shipBuildPolicy,
     shipBuildQueue,
     shipBuildWake,
+    shipNewestWake,
     shipExterior,
     shipIssue,
     characterHullPlan,
@@ -2990,6 +3001,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stationDocking.stepStationBerths(ctx);
     stationCargo.stepStationCargo(ctx);
     stationCranes.stepStationCranes(ctx, previous?.last);
+    cargoContainers.stepHoldCranes(ctx, previous?.last);
     transitGate.stepTransitGatesTick(ctx);
     jumpDrive.stepShipJumpDrives(
       ctx,
@@ -3504,6 +3516,11 @@ export const ownShipPowerDevices = db.view(
   t.array(shipPower.powerDeviceProjection),
   auth.gameView(shipPower.ownShipPowerDevices),
 );
+export const ownShipInstruments = db.view(
+  { name: "own_ship_instruments", public: true },
+  t.array(shipPower.instrumentProjection),
+  auth.gameView(shipPower.ownShipInstruments),
+);
 export const ownShipSwitches = db.view(
   { name: "own_ship_switches", public: true },
   t.array(shipSwitches.switchProjection),
@@ -3941,7 +3958,7 @@ export const transferRepairStock = db.reducer(
 export const ownRepairBays = db.view(
   { name: "own_repair_bays", public: true },
   t.array(repairBay.repairBayProjection),
-  auth.gameView(repairBay.ownRepairBays),
+  auth.gameView(priced(repairBay.ownRepairBays)),
 );
 export const ownShipVoxelDamage = db.view(
   { name: "own_ship_voxel_damage", public: true },
@@ -3973,7 +3990,7 @@ export const cancelHandRepair = db.reducer(
 export const ownHandRepair = db.view(
   { name: "own_hand_repair", public: true },
   t.array(handRepairs.handRepairProjection),
-  auth.gameView(handRepairs.ownHandRepairView),
+  auth.gameView(priced(handRepairs.ownHandRepairView)),
 );
 export const visibleShipMountTraces = db.view(
   { name: "visible_ship_mount_traces", public: true },
@@ -5290,6 +5307,27 @@ export const operatorUpgradePrefabShip = db.reducer(
   withComponentSnapshots(upgradePrefabShip),
 );
 
+export const operatorNewestPlan = db.procedure(
+  { shipId: t.string() },
+  t.string(),
+  (ctx, { shipId }) => ctx.withTx((tx) => newestPlan(tx, shipId)),
+);
+export const operatorNewestShip = db.reducer(
+  {
+    shipId: t.string(),
+    operationId: t.string(),
+    source: t.string(),
+    revision: t.u64(),
+    target: t.string(),
+  },
+  withComponentSnapshots(requestNewest),
+);
+export const wakeNewestShip = db.reducer(
+  { onSchedule: shipNewestWake },
+  { wake: shipNewestWake.rowType },
+  withComponentSnapshots(wakeNewest),
+);
+
 /** Operator-only targeted replacement; ship storage loss must be explicit. */
 export const operatorReplacePrefabShip = db.reducer(
   {
@@ -5426,7 +5464,7 @@ export const applySystemMap = db.reducer(
 export const nearbyFieldAsteroids = db.view(
   { name: "nearby_field_asteroids", public: true },
   t.array(systemMap.nearbyFieldProjection),
-  auth.gameView(systemMap.nearbyFieldAsteroids),
+  auth.gameView(priced(systemMap.nearbyFieldAsteroids)),
 );
 
 export const ownShipZones = db.view(
@@ -5656,7 +5694,7 @@ export const visibleMiningBeams = db.view(
 export const nearbyFieldRockVeins = db.view(
   { name: "nearby_field_rock_veins", public: true },
   t.array(nearbyFieldRockVeinProjection),
-  auth.gameView(mining.nearbyFieldRockVeins),
+  auth.gameView(priced(mining.nearbyFieldRockVeins)),
 );
 export const nearbyRockShapes = db.view(
   { name: "nearby_rock_shapes", public: true },
@@ -6242,7 +6280,7 @@ export const collectArenaPrize = db.reducer(
 export const ownResearch = db.view(
   { name: "own_research", public: true },
   t.array(researchTables.ownResearchProjection),
-  auth.gameView(research.ownResearch),
+  auth.gameView(priced(research.ownResearch)),
 );
 export const startStudy = db.reducer(
   {
@@ -6525,7 +6563,7 @@ export const resizeShipPlan = db.reducer(
 export const ownHullPlans = db.view(
   { name: "own_hull_plans", public: true },
   t.array(ownHullPlansProjection),
-  auth.gameView(hullPlansOps.ownHullPlans),
+  auth.gameView(priced(hullPlansOps.ownHullPlans)),
 );
 export const buyShopItem = db.reducer(
   {
@@ -6637,13 +6675,13 @@ export const ownStationGuests = db.view(
 export const ownStationOffers = db.view(
   { name: "own_station_offers", public: true },
   t.array(ownStationTables.ownStationOfferProjection),
-  auth.gameView(ownStationTrade.ownStationOffers),
+  auth.gameView(priced(ownStationTrade.ownStationOffers)),
 );
 /** Sealed crates between two stations (#1438). */
 export const visibleStationHauls = db.view(
   { name: "visible_station_hauls", public: true },
   t.array(visibleStationHaulProjection),
-  auth.gameView(stationHauls.visibleStationHauls),
+  auth.gameView(priced(stationHauls.visibleStationHauls)),
 );
 export const takeStationHaul = db.reducer(
   { haulId: t.string(), operationId: t.string() },
@@ -6691,7 +6729,7 @@ export const sellShipToYard = db.reducer(
 export const ownContrabandOffers = db.view(
   { name: "own_contraband_offers", public: true },
   t.array(contrabandTables.ownContrabandOfferProjection),
-  auth.gameView(contraband.ownContrabandOffers),
+  auth.gameView(priced(contraband.ownContrabandOffers)),
 );
 /** Additive (#718): the find the player still has to answer for. */
 export const ownLawCase = db.view(
@@ -6753,7 +6791,7 @@ export const ownCurrencyChanges = db.view(
 export const ownJobs = db.view(
   { name: "own_jobs", public: true },
   t.array(walletTables.ownJobProjection),
-  auth.gameView(stationJobs.ownJobs),
+  auth.gameView(priced(stationJobs.ownJobs)),
 );
 export const takeStationJob = db.reducer(
   { jobId: t.string(), operationId: t.string() },

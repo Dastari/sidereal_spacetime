@@ -172,6 +172,7 @@ import OperatorInstallFactionFleetReducer from "./operator_install_faction_fleet
 import OperatorInstallSentinelReducer from "./operator_install_sentinel_reducer";
 import OperatorIssuePrefabShipReducer from "./operator_issue_prefab_ship_reducer";
 import OperatorIssueRolledItemReducer from "./operator_issue_rolled_item_reducer";
+import OperatorNewestShipReducer from "./operator_newest_ship_reducer";
 import OperatorOpenStarSystemReducer from "./operator_open_star_system_reducer";
 import OperatorParkWatchShipReducer from "./operator_park_watch_ship_reducer";
 import OperatorPlaceCharacterReducer from "./operator_place_character_reducer";
@@ -361,6 +362,7 @@ import * as DeveloperRightsProcedure from "./developer_rights_procedure";
 import * as DeveloperSearchProcedure from "./developer_search_procedure";
 import * as DeveloperShopsProcedure from "./developer_shops_procedure";
 import * as DeveloperVesselProcedure from "./developer_vessel_procedure";
+import * as OperatorNewestPlanProcedure from "./operator_newest_plan_procedure";
 import * as PublishedStationPlanProcedure from "./published_station_plan_procedure";
 import * as ShipsAtCounterProcedure from "./ships_at_counter_procedure";
 
@@ -487,6 +489,7 @@ import OwnShipComponentDamageRow from "./own_ship_component_damage_table";
 import OwnShipDefenseRow from "./own_ship_defense_table";
 import OwnShipDockingLinksRow from "./own_ship_docking_links_table";
 import OwnShipGravityRow from "./own_ship_gravity_table";
+import OwnShipInstrumentsRow from "./own_ship_instruments_table";
 import OwnShipInventoryGrantsRow from "./own_ship_inventory_grants_table";
 import OwnShipMiningNoticeRow from "./own_ship_mining_notice_table";
 import OwnShipMountSlotsRow from "./own_ship_mount_slots_table";
@@ -1474,6 +1477,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipGravityRow),
+  ownShipInstruments: __table({
+    name: 'own_ship_instruments',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnShipInstrumentsRow),
   ownShipInventoryGrants: __table({
     name: 'own_ship_inventory_grants',
     indexes: [
@@ -2512,6 +2522,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_install_sentinel", OperatorInstallSentinelReducer),
   __reducerSchema("operator_issue_prefab_ship", OperatorIssuePrefabShipReducer),
   __reducerSchema("operator_issue_rolled_item", OperatorIssueRolledItemReducer),
+  __reducerSchema("operator_newest_ship", OperatorNewestShipReducer),
   __reducerSchema("operator_open_star_system", OperatorOpenStarSystemReducer),
   __reducerSchema("operator_park_watch_ship", OperatorParkWatchShipReducer),
   __reducerSchema("operator_place_character", OperatorPlaceCharacterReducer),
@@ -2703,6 +2714,7 @@ const proceduresSchema = __procedures(
   __procedureSchema("developer_search", DeveloperSearchProcedure.params, DeveloperSearchProcedure.returnType),
   __procedureSchema("developer_shops", DeveloperShopsProcedure.params, DeveloperShopsProcedure.returnType),
   __procedureSchema("developer_vessel", DeveloperVesselProcedure.params, DeveloperVesselProcedure.returnType),
+  __procedureSchema("operator_newest_plan", OperatorNewestPlanProcedure.params, OperatorNewestPlanProcedure.returnType),
   __procedureSchema("published_station_plan", PublishedStationPlanProcedure.params, PublishedStationPlanProcedure.returnType),
   __procedureSchema("ships_at_counter", ShipsAtCounterProcedure.params, ShipsAtCounterProcedure.returnType),
 );

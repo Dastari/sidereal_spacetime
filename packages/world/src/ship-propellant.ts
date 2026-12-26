@@ -6,13 +6,14 @@ import {
 import type world from "./index";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { itemTags } from "@sidereal/content/item-tags";
-import { FREE_FUEL_SHARE, spareFuelL } from "@sidereal/content/ship-fuel";
+import { FUEL_RULES, spareFuelL } from "@sidereal/content/ship-fuel";
 import type { PrefabShipSystemsCompile } from "@sidereal/sim/prefab-ship-systems";
 import {
   POWER_STEP_SECONDS,
   componentOf,
   type PowerDevice,
 } from "@sidereal/sim/ship-power";
+import type { DriveLoads } from "./ship-instruments";
 import { serviceStation } from "./ship-service-station";
 import { effectsOf } from "./ability-state";
 import { fuelIsShown, syncFuel } from "./shown-figures";
@@ -72,6 +73,7 @@ export function applyPropulsionLoad(
       PrefabShipSystemsCompile["input"]["catalog"]["components"][number]
     >;
     deferFuelSave?: boolean;
+    instrumentLoads?: DriveLoads;
   },
 ) {
   const impulses = delivered(
@@ -118,11 +120,14 @@ export function applyPropulsionLoad(
       if (!d.alive) continue;
       let remainingL = Math.min(row.remainingL, capacityL);
       // The rest is for sale (`ship-fuel-sale.ts`).
-      const freeL = capacityL * FREE_FUEL_SHARE;
+      const freeL = capacityL * FUEL_RULES.free;
       if (remainingL < freeL) {
         if ((refilling ??= !!serviceStation(db, shipId, preRead?.motion))) {
           if (tick / 20n !== lastSolve / 20n)
-            remainingL = Math.min(freeL, remainingL + capacityL / 100);
+            remainingL = Math.min(
+              freeL,
+              remainingL + capacityL * FUEL_RULES.refill,
+            );
           if (remainingL < freeL) needsRefill = true;
         }
       }
@@ -139,13 +144,22 @@ export function applyPropulsionLoad(
       mode,
       d.alive && !isolated.has(d.id) && !d.definition.startsWith("rcs"),
     );
+    if (preRead?.instrumentLoads && load.energy > 0) {
+      const device = installedByMount.get(d.id);
+      if (device)
+        preRead.instrumentLoads.set(device.id, {
+          load: load.energy,
+          burning: mode === "burn" && load.energy > 1,
+        });
+    }
     d.demandW =
       Math.min(d.idleW, d.demandW) +
       Math.max(0, d.demandW - d.idleW) * load.energy;
     // Ion drives use the grid. Chemical blocks and propellant-fed RCS use the
     // installed reservoir on their own fuel island, even during automated burns.
     if (part.kind === "ion-drive" || part.fluids.fuelActiveLps <= 0) continue;
-    const budget = part.fluids.fuelActiveLps * POWER_STEP_SECONDS;
+    const budget =
+      part.fluids.fuelActiveLps * POWER_STEP_SECONDS * FUEL_RULES.use;
     rates.set(d.id, {
       used: budget * load.fuel * (d.definition.startsWith("rcs") ? jetUse : 1),
       budget: d.alive && !isolated.has(d.id) ? budget : 0,

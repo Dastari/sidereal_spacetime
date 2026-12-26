@@ -228,6 +228,7 @@ test("a depot fills the weapons first, then the ship's own stores, and old stack
       ...{ ...scope, containerId: id, rootContainerId: id },
     });
     ctx.db.inventoryItem.insert({
+      grade: 1,
       ...{ id: "old-stack", characterId: "", definitionId: MISSILE },
       ...{ containerId: id, equipmentSlot: "", x: 0, y: 0 },
       ...{ rotated: false, quantity: 8 },

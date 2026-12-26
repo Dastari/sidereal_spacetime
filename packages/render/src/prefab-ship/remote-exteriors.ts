@@ -1,3 +1,4 @@
+import { qualityOf } from "../quality-presets";
 import { appearFades, canAppear } from "../appear-fade";
 import { lateFiles } from "../late-files";
 import { proxySurface } from "./hull-proxy";
@@ -50,7 +51,10 @@ import {
 } from "@sidereal/sim/ship-exterior";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { renderRootMeshes, waitForRenderRoot } from "../mesh-readiness";
-import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
+import {
+  enqueueWebGPUPipelinePrewarm,
+  prepareDrawsAhead,
+} from "../webgpu-pipeline-prewarm";
 import { setMeshRole } from "../mesh-roles";
 import { moldedLightRig } from "../molded-plastic";
 import {
@@ -1349,7 +1353,20 @@ export function createRemoteShipExteriors(
         const distance = eye
           ? Vector3.Distance(eye, entry.root.position)
           : Number.POSITIVE_INFINITY;
-        const px = projectedRadiusPx(radius, distance, fov, viewportHeightPx);
+        const projected = projectedRadiusPx(
+          radius,
+          distance,
+          fov,
+          viewportHeightPx,
+        );
+        // Adjust the full-detail threshold without changing marker eligibility.
+        const px =
+          projected < SHIP_LOD.proxyEnterPx
+            ? projected
+            : Math.max(
+                SHIP_LOD.proxyEnterPx,
+                projected * qualityOf(scene).models,
+              );
         sized.push({ id, px, previous: entry.rankedTier });
       }
       const coversOf = options.covers?.();
@@ -1745,6 +1762,20 @@ export function createRemoteShipExteriors(
             "eva",
           );
       }
+    },
+    /** The ship on its pad can be small enough for the formation view.
+     * Stage that bank only while its exterior is hidden under the deck. */
+    prepareLanded() {
+      const id = options.localShipId();
+      const entry = id ? entries.get(id) : undefined;
+      if (!entry?.full || !entry.prepareFull || entry.root.isEnabled()) return;
+      const root = entry.full;
+      entry.prepareFull(180);
+      const meshes = renderRootMeshes(root);
+      entry.prepareFull();
+      const current = () =>
+        !disposed && !root.isDisposed() && entry.full === root;
+      void prepareDrawsAhead(scene, meshes, current, "eva");
     },
     /** Hidden/warmed exterior meshes for the own ship (used for bounded WebGPU EVA pipeline prewarming). */
     warmLocalMeshes(): AbstractMesh[] {

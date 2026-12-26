@@ -1,3 +1,4 @@
+import { qualityOf } from "../quality-presets";
 /**
  * The guns on the roof and the struts of a station (#490), from the kit that ships and stations share.
  * Which weapon a mount has comes from the station's services.
@@ -240,7 +241,8 @@ export function createStationGuns(
       last = seconds;
       let changed = false;
       const camera = scene.activeCamera,
-        across = scene.getEngine().getRenderHeight();
+        across =
+          qualityOf(scene).technology * scene.getEngine().getRenderHeight();
       for (const gun of guns.values()) {
         const { yaw, pitch, barrel, spin, frame } = gun.nodes;
         const drawn = seen === "all" || (seen === "struts" && !gun.onRoof);

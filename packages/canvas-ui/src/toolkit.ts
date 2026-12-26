@@ -1,3 +1,4 @@
+import { phoneSize } from "./phone/layout";
 import {
   canvasFont,
   watchCanvasFonts,
@@ -610,7 +611,40 @@ export class CanvasUI {
   ctx: CanvasRenderingContext2D;
   width = 1;
   height = 1;
-  scale = 1;
+  private requestedScale = 1;
+  get scale() {
+    return this.phone ? 1 : this.requestedScale;
+  }
+  set scale(value: number) {
+    this.requestedScale = value;
+  }
+  phone?: typeof import("./phone");
+  private loadingPhone = false;
+  private touched =
+    globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
+  private selectLayout(w: number, h: number) {
+    if (this.onGlass || this.scopedInput) return;
+    if (!phoneSize(w, h)) {
+      this.phone = undefined;
+      return;
+    }
+    if (this.phone || this.loadingPhone || !this.touched) return;
+    this.loadingPhone = true;
+    void import("./phone")
+      .then((layout) => {
+        this.loadingPhone = false;
+        if (
+          !this.disposed &&
+          phoneSize(this.canvas.clientWidth, this.canvas.clientHeight)
+        ) {
+          this.phone = layout;
+          this.invalidate();
+        }
+      })
+      .catch(() => {
+        /* Keep the current input path if the optional chunk is unavailable. */
+      });
+  }
   opacity = 0.94;
   hits: Hit[] = [];
   panels: Rect[] = [];
@@ -1562,8 +1596,11 @@ export class CanvasUI {
     } else this.guestAt(this.lastAt)?.pointer("move", this.lastAt);
     if (had || this.guest || this.through) this.updateCursor();
   }
+  mapGesture?: (e: PointerEvent) => boolean | undefined;
   private down = (e: PointerEvent) => {
+    if (this.mapGesture?.(e)) return this.cancel();
     this.textInput?.countPress();
+    if (e.pointerType === "touch") this.touched = true;
     // The controller's own pointer is not a mouse in the player's hand.
     this.inputModality = e.isTrusted === false ? "gamepad" : "pointer";
     this.pointerType =
@@ -1701,6 +1738,7 @@ export class CanvasUI {
     this.invalidate();
   };
   private move = (e: PointerEvent) => {
+    if (this.mapGesture?.(e)) return;
     const before = this.pointer;
     if (e.pointerType === "touch" || e.pointerType === "pen")
       this.pointerType = e.pointerType;
@@ -1753,6 +1791,7 @@ export class CanvasUI {
   };
   private afterMove = () => this.updateCursor();
   private up = (e: PointerEvent) => {
+    if (this.mapGesture?.(e)) return;
     if (!this.active) {
       if (this.guest?.held) {
         const { input } = this.guest;
@@ -1806,7 +1845,8 @@ export class CanvasUI {
       e.stopImmediatePropagation();
     }
   };
-  private cancel = () => {
+  private cancel = (e?: PointerEvent) => {
+    if (e) this.mapGesture?.(e);
     this.guest?.input.pointer("leave", this.lastAt);
     this.guest = undefined;
     this.active?.hit.cancel?.();
@@ -2504,6 +2544,7 @@ export class CanvasUI {
       ? 1
       : Math.min(window.devicePixelRatio || 1, 2);
     this.pixelRatio = pixelRatio;
+    this.selectLayout(w, h);
     const rev = `${w}:${h}:${this.scale}:${pixelRatio}`;
     const resized = rev !== this.revision;
     if (resized) {

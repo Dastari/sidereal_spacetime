@@ -239,7 +239,7 @@ test("a smelter is carried in one go, with the guns left in a locker", () => {
 test("piece and price together: a smelter by hand, then belts and crates", () => {
   strip(owner);
   give(owner, { "iron-ingot": 15, "copper-cathode": 4 });
-  expect(() => build([SMELTER])).toThrow("You need 1 iron ingot more");
+  expect(() => build([SMELTER])).toThrow("You need 1 iron ingot · G1 more");
   expect([lineRow(), carried(owner)["iron-ingot"]]).toEqual([undefined, 15]);
   give(owner, { "iron-ingot": 1 });
   build([SMELTER]);
@@ -1118,6 +1118,7 @@ test("every one of the six ship materials can be made from raw goods to the end 
           left -= q;
           const itemId = `${tag}-${id}-${slot}`;
           ctx.db.inventoryItem.insert({
+            grade: 1,
             id: itemId,
             characterId: "",
             definitionId: id,
@@ -1409,6 +1410,7 @@ test("an engine of a large ship is made from what lies in the crates here, and l
       for (let left = units; left > 0; left -= maxStack, n++) {
         const itemId = `engine-${n}`;
         ctx.db.inventoryItem.insert({
+          grade: 1,
           id: itemId,
           characterId: "",
           definitionId,

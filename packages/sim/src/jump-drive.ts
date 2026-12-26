@@ -130,15 +130,17 @@ export function jumpDriveChargeDurationS(
   );
 }
 
+import { QUANTUM_DEFAULTS } from "@sidereal/content/ship-fuel";
 /** Quantum fuel in litres: `mass_t * (0.25 + 0.45 * distance_million_km)`. */
 export function quantumFuelRequiredL(
   massKg: number,
   distanceM: number,
+  rates: { ignition: number; distance: number } = QUANTUM_DEFAULTS,
 ): number {
   const massTonnes = Math.max(0, Number.isFinite(massKg) ? massKg : 0) / 1000;
   const millionKm =
     Math.max(0, Number.isFinite(distanceM) ? distanceM : 0) / 1_000_000_000;
-  return massTonnes * (0.25 + 0.45 * millionKm);
+  return massTonnes * (rates.ignition + rates.distance * millionKm);
 }
 
 /** Additional mass (kg) of a tester-fitted drive, tank, and loaded quantum fuel. */
@@ -210,6 +212,7 @@ export type JumpDriveRefusalCode =
   | "insufficient_fuel";
 
 export interface JumpDriveStartInput {
+  readonly rates?: { ignition: number; distance: number };
   readonly sizeClass: string | undefined;
   readonly installed: boolean;
   /** Shot to pieces: one that was only hit still works. */
@@ -365,7 +368,11 @@ export function evaluateJumpDriveStart(
       message: jumpPowerText(input.powerAvailableKw),
     };
   }
-  const fuelRequiredL = quantumFuelRequiredL(input.shipMassKg, input.distanceM);
+  const fuelRequiredL = quantumFuelRequiredL(
+    input.shipMassKg,
+    input.distanceM,
+    input.rates,
+  );
   const fuel = checkQuantumFuel(input.fuelAvailableL, fuelRequiredL);
   if (!fuel.ok) {
     return {

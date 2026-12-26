@@ -1,3 +1,4 @@
+import { stationAcoustics } from "./room-acoustics";
 import { inHangarRoom } from "@sidereal/sim/station-pad";
 /** Doors, lifts and combat drones of the station the player is on (#490). The
  * renderer hands over what moves in each frame, so sound and picture start
@@ -138,6 +139,8 @@ export function createStationSounds(
     ways: SoundCue[] = [],
     cabins: Loops = [],
     seenDrones: Drones | undefined,
+    acoustic: ReturnType<typeof stationAcoustics> | undefined,
+    surrounds: SoundState["surroundings"],
     paths: SoundPaths | undefined,
     heardOn: CompiledStation | undefined,
     movesUntil = 0,
@@ -182,13 +185,20 @@ export function createStationSounds(
       ? arrives(paths.door(way.door.id))
       : heard(m, way.door.wing, middle(way), way.door.deck, way.door.a);
   /** 0 open, 1 shut, 2 both doors of an airlock. */
+  function doorClosure(gap: { id: string }, m: StationMoment) {
+    return shutOf(m, gap.id);
+  }
   function shutOf(m: StationMoment, id: string) {
     const { doorways } = stationWaysOf(m.station),
       way = doorways.get(id);
     if (!way) return 1;
-    const shut = (one: string) =>
-      1 - stationDoorFraction(m.live.door(one), way.timing, m.now);
-    return shut(id) + (way.pair ? shut(way.pair) : 0);
+    return (
+      1 -
+      stationDoorFraction(m.live.door(id), way.timing, m.now) +
+      (way.pair
+        ? 1 - stationDoorFraction(m.live.door(way.pair), way.timing, m.now)
+        : 0)
+    );
   }
   const liftHeard = (m: StationMoment, shaft: StationShaft, deck: number) => {
     const door = shaft.doors.get(deck),
@@ -396,6 +406,7 @@ export function createStationSounds(
     localAlert = call;
     if (!way || !audible) return;
     play("guide-alert", 0.398, panOf(way.x, way.y), 0, 1, {
+      speechMetres: way.metres,
       stillActive: () => localAlert === call && call.audible,
     });
   }
@@ -439,6 +450,7 @@ export function createStationSounds(
     privateBay = false;
     ways = [];
     cabins = [];
+    acoustic = surrounds = undefined;
     paths = heardOn = undefined;
     movesUntil = 0;
     for (const map of [doors, lifts, stopped, drones, droneSaid]) map.clear();
@@ -447,6 +459,7 @@ export function createStationSounds(
   return {
     clear,
     placeOf,
+    surroundings: () => surrounds,
     /** The deck of a body that stands at this height. */
     deckAt(elevationM: number): number | undefined {
       let best: number | undefined,
@@ -474,9 +487,19 @@ export function createStationSounds(
       }
       if (heardOn !== m.station) {
         heardOn = m.station;
-        paths = createSoundPaths(planOf(m.station));
+        const plan = planOf(m.station);
+        paths = createSoundPaths(plan);
+        acoustic = stationAcoustics(m.station, plan.gaps);
       }
-      paths!.listen(m, ({ id }) => shutOf(m, id));
+      const room = paths!.listen(m, ({ id }) => shutOf(m, id));
+      const before = surrounds?.room,
+        other = surrounds?.through,
+        amount = surrounds?.open;
+      surrounds = acoustic?.hear(room, m.x, m.y, m, doorClosure);
+      const changed =
+        before !== surrounds?.room ||
+        other !== surrounds?.through ||
+        amount !== surrounds?.open;
       // Stairs and gantries are both open steel grating.
       stair = all.stairs.has(m.linkId) || all.gantries.has(m.linkId);
       ladder = !!all.gantries.get(m.linkId)?.gantry.stairs.some((s) => {
@@ -514,7 +537,12 @@ export function createStationSounds(
         time,
         (crane, at) => heard(m, crane.wing, at, crane.deck, crane.room),
       );
-      if (motors || privateBay !== wasPrivate || cabins.length !== running)
+      if (
+        changed ||
+        motors ||
+        privateBay !== wasPrivate ||
+        cabins.length !== running
+      )
         return true;
       if (time > movesUntil || time < easedAt + EASE_S) return false;
       easedAt = time;

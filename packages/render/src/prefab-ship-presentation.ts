@@ -57,6 +57,10 @@ type PrefabDoors = import("./prefab-ship/doors").PrefabDoors;
 
 /** Game-side handle over the SHIPS-PREFABS dressed ship view. */
 export interface PrefabShipViewHandle {
+  holdCrane?: (
+    pose: import("@sidereal/sim/crane").CranePose,
+    dt: number,
+  ) => void;
   readonly machinery?: ReturnType<typeof playback>;
   setFlightScale?(pixelsPerMetre: number): boolean;
   setInterior(interior: boolean): void;
@@ -240,6 +244,12 @@ export async function loadPrefabShipPresentation(
       accessResolver,
     });
     cleanups.push(() => view.dispose());
+    const hold = doc.rooms.some((r) => r.tallHold)
+      ? await (
+          await import("./albatross-hall")
+        ).attachHall(scene, view.root, doc)
+      : undefined;
+    if (hold) cleanups.push(hold.dispose);
     const exhaust = createShipExhaust(
       scene,
       doc.id === "fed.m.wayfarer" ? shipRoot : view.root,
@@ -573,6 +583,7 @@ export async function loadPrefabShipPresentation(
     let painted = "";
     const handle: PrefabShipViewHandle = {
       machinery: controls,
+      holdCrane: hold?.draw,
       updateSystems(state, now, reduced) {
         const changed = systems(state, now, reduced, interior);
         // The panes belong to the view from outside.

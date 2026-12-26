@@ -35,6 +35,7 @@ import {
   stationPlaceOf,
   stationStructureOf,
 } from "./station-visit";
+import { watchFloors } from "./station-watch";
 import { stationPersonRooms } from "./station-ways";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -44,7 +45,14 @@ type WatchRow = NonNullable<
 >;
 type Person =
   ReturnType<typeof stationPeople> extends Generator<infer P> ? P : never;
+interface Patrol {
+  droneType: string;
+  x: number;
+  y: number;
+  yaw: number;
+}
 interface Feed {
+  room?: string;
   screenId: string;
   slot: number;
   cameraId: string;
@@ -238,6 +246,7 @@ export function stepScreenFeeds(ctx: Context, stationId: string) {
             screenId: screen.id,
             slot,
             cameraId,
+            room: live ? eye.room : undefined,
             state: live ? "live" : "no-signal",
           });
         }
@@ -262,25 +271,45 @@ export function stepScreenFeeds(ctx: Context, stationId: string) {
     if (!old) watches.insert(row);
     else if (!same(old, row)) watches.characterId.update(row);
   }
-  keepRooms(ctx, stationId, onFeeds);
+  keepRooms(ctx, stationId, station, onFeeds);
 }
 /** What the cameras see now, for everybody who watches. A room that nobody watches has
  * no row. */
 function keepRooms(
   ctx: Context,
   stationId: string,
+  station: CompiledStation,
   onFeeds: ReadonlyMap<string, readonly Person[]>,
 ) {
   const rows = ctx.db.stationScreenRoom,
     kept = new Set([...onFeeds.keys()].map((room) => roomKey(stationId, room)));
   for (const { id } of [...rows.by_station.filter(stationId)])
     if (!kept.has(id)) rows.id.delete(id);
+  // Share one sample per watched room. Read each patrol on a watched deck once.
+  const patrols = new Map<string, Patrol[]>(),
+    decks = new Set(
+      [...onFeeds.keys()].map((id) => station.rooms.get(id)!.deck),
+    );
+  for (const deck of decks)
+    for (const arena of watchFloors(station, stationId, deck))
+      // By id: the picture tells two drones apart by their place in this list.
+      for (const { x, y, yaw, droneType, health } of [
+        ...ctx.db.stationDrone.by_arena.filter(arena),
+      ].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+        if (health <= 0) continue;
+        const room = station.roomAt(deck, x, y)?.id;
+        if (!room || !onFeeds.has(room)) continue;
+        const list = patrols.get(room) ?? [];
+        list.push({ x, y, yaw, droneType });
+        patrols.set(room, list);
+      }
   for (const [room, people] of onFeeds) {
     const id = roomKey(stationId, room),
       old = rows.id.find(id),
       row = {
         id,
         stationId,
+        dronesJson: JSON.stringify(patrols.get(room) ?? []),
         peopleJson: JSON.stringify(
           people
             .map(({ body, visit, x, y }): OnFeed => ({
@@ -292,7 +321,11 @@ function keepRooms(
         ),
       };
     if (!old) rows.insert(row);
-    else if (old.peopleJson !== row.peopleJson) rows.id.update(row);
+    else if (
+      old.peopleJson !== row.peopleJson ||
+      old.dronesJson !== row.dronesJson
+    )
+      rows.id.update(row);
   }
 }
 /** Positions are read on use; here they are used. */
@@ -398,12 +431,18 @@ function watchOf(ctx: ReadContext) {
 }
 export function ownScreenFeeds(ctx: ReadContext) {
   const row = watchOf(ctx);
-  return row
-    ? (JSON.parse(row.feedsJson) as Feed[]).map((feed) => ({
-        id: `${feed.screenId}/${feed.slot}`,
-        ...feed,
-      }))
-    : [];
+  if (!row) return [];
+  return (JSON.parse(row.feedsJson) as Feed[]).map(({ room, ...feed }) => {
+    const sample =
+      room && feed.state === "live" && row.rooms.includes(room)
+        ? ctx.db.stationScreenRoom.id.find(roomKey(row.stationId, room))
+        : undefined;
+    return {
+      id: `${feed.screenId}/${feed.slot}`,
+      ...feed,
+      drones: JSON.parse(sample?.dronesJson ?? "[]") as Patrol[],
+    };
+  });
 }
 /** Where the people on the pictures stood when the camera last looked, five times a
  * second: always a place in a room the caller watches. */

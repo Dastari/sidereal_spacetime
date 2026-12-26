@@ -39,6 +39,21 @@ test("the sample recipes match the catalogue", () => {
     expect(sample.name).toBe(real.name);
     expect(sample.source).toBe(real.source);
     expect(sample.recipe).toEqual(real.recipe);
+    if (sample.recycled) expect(sample.recycled).toEqual(real.recycled);
+  }
+});
+
+test("every gallery bench opens and its connected machines produce goods", () => {
+  for (const [id, options] of Object.entries(MACHINE_BENCHES)) {
+    const b = createMachineBench(options);
+    expect(b.view().product.id, id).toBe(options.target);
+    if ("feeds" in options) {
+      run(b, 60);
+      expect(
+        b.history.some(({ made }) => (made ?? 0) > 0),
+        id,
+      ).toBe(true);
+    }
   }
 });
 
@@ -126,7 +141,7 @@ test("a part-filled slot asks for the exact shortfall", () => {
   const b = bench("small-smelter");
   b.load("iron-ore", 4);
   expect(b.view().stop).toMatchObject({
-    title: "Not enough iron ore",
+    title: "Not enough iron ore · G1",
     advice: "One batch needs 10 and has 4. Put 6 more in the input slot.",
   });
   b.load("iron-ore");

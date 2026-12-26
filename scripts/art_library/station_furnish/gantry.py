@@ -25,7 +25,7 @@ def bar(p, slot, a, b, half, cut=0.022, shade=1.0, paint=""):
         up = atan2(dz, flat)
         long = hypot(flat, dz)
         c, s = cos(up), sin(up)
-        ring = octagon(-half, -half, half, half, cut)
+        ring = octagon(-half, -half, half, half, 0 if p.lod else cut)
         ends = [[(t * c - v * s, u, t * s + v * c) for u, v in ring] for t in (0, long)]
         n = len(ring)
         p.face(slot, ends[0][::-1], shade=shade)
@@ -35,9 +35,17 @@ def bar(p, slot, a, b, half, cut=0.022, shade=1.0, paint=""):
             p.face(slot, [ends[0][i], ends[0][j], ends[1][j], ends[1][i]], shade=shade)
 
 
+def column(p, slot, x, y, z, cut, **finish):
+    """Use square shafts and collars but keep the clipped corners of the wide feet."""
+    if p.lod and cut < 0.075:
+        p.box(slot, x, y, z, 0, **finish)
+    else:
+        p.cbox(slot, x, y, z, cut, 0, **finish)
+
+
 def edge(p, long, rail):
     h = long / 2
-    p.slab("primary", (-h, h), (0, WIDE), (-DEEP, 0.0), 0.04, 0)
+    p.slab("primary", (-h, h), (0, WIDE), (-DEEP, 0.0), 0 if p.lod else 0.04, 0)
     p.plate("accent", -h, -DEEP + 0.09, h, -DEEP + 0.15, -0.002, 0)
     if not rail:
         with p.pin("safety"):
@@ -60,8 +68,8 @@ for size in (1, 2, 4):
 
 @fitting("gantry.post", (0.24, 0.24, 1.35), "Corner post of a gantry", "gantry")
 def _(p):
-    p.cbox("primary", (-0.1, 0.1), (-0.1, 0.1), (-DEEP - 0.02, RAIL + 0.02), 0.035, 0)
-    p.cbox("accent", (-0.12, 0.12), (-0.12, 0.12), (RAIL - 0.09, RAIL + 0.095), 0.045, 0)
+    column(p, "primary", (-0.1, 0.1), (-0.1, 0.1), (-DEEP - 0.02, RAIL + 0.02), 0.035)
+    column(p, "accent", (-0.12, 0.12), (-0.12, 0.12), (RAIL - 0.09, RAIL + 0.095), 0.045)
     p.solid()
 
 
@@ -69,9 +77,16 @@ def grate(p, long):
     h = long / 2
     for i in range(5):
         y = -0.4 + i * 0.2
+        if p.lod:
+            # Taper each bar to a rib. Allow 11 mm on each side for the lost visible depth.
+            p.prism("metal", [(y - 0.066, -0.004), (y + 0.066, -0.004), (y, -0.05)], -h, h, "x", 0, shade=STEEL * 0.62)
+            continue
         p.box("metal", (-h, h), (y - 0.055, y + 0.055), (-0.05, -0.004), 0, shade=STEEL * 0.62, skip="lr")
     for i in range(int(long)):
         x = i + 0.5 - h
+        if p.lod:
+            p.prism("metal", [(x - 0.04, -0.05), (x + 0.04, -0.05), (x, -0.13)], -0.5, 0.5, "y", 0, shade=GRAPHITE * 1.4)
+            continue
         p.box("metal", (x - 0.04, x + 0.04), (-0.5, 0.5), (-0.13, -0.05), 0, shade=GRAPHITE * 1.4, skip="fb")
     p.solid()
 
@@ -97,10 +112,10 @@ def _(p):
 # ---- what carries it ---------------------------------------------------------------------------------------------
 def leg(p, high):
     top = high - 0.14
-    p.cbox("secondary", (-0.24, 0.24), (-0.24, 0.24), (0, 0.1), 0.08, 0, shade=1.1, skip="d")
-    p.cbox("primary", (-0.13, 0.13), (-0.13, 0.13), (0.1, top), 0.045, 0, skip="ud")
-    p.cbox("accent", (-0.14, 0.14), (-0.14, 0.14), (high * 0.42, high * 0.42 + 0.16), 0.048, 0)
-    p.cbox("secondary", (-0.2, 0.2), (-0.2, 0.2), (top - 0.16, top), 0.06, 0, shade=1.3)
+    column(p, "secondary", (-0.24, 0.24), (-0.24, 0.24), (0, 0.1), 0.08, shade=1.1, skip="d")
+    column(p, "primary", (-0.13, 0.13), (-0.13, 0.13), (0.1, top), 0.045, skip="ud")
+    column(p, "accent", (-0.14, 0.14), (-0.14, 0.14), (high * 0.42, high * 0.42 + 0.16), 0.048)
+    column(p, "secondary", (-0.2, 0.2), (-0.2, 0.2), (top - 0.16, top), 0.06, shade=1.3)
     k = min(0.7, high * 0.36)
     for s in (-1, 1):
         bar(p, "secondary", (s * 0.1, 0, top - k), (s * k, 0, top - 0.04), 0.055, 0.018, 1.4)

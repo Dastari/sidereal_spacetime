@@ -10,8 +10,7 @@ import type {
 
 import { rotate } from "@sidereal/sim/eva";
 import { levelProgress } from "@sidereal/sim/progression";
-import { MINING_LIMITS } from "@sidereal/sim/mining";
-import { isFieldRawMaterial } from "@sidereal/content/asteroid-fields";
+import { MINING, isFieldRawMaterial } from "@sidereal/content/asteroid-fields";
 import { COMPARTMENT_PRESSURE } from "@sidereal/sim/compartment-pressure";
 import { visitorAtDock } from "./delivery-ships";
 export function workReadings(
@@ -403,7 +402,7 @@ export function createWorkSounds(
       const broken =
         !after &&
         !unknown &&
-        before.remainingUnits <= MINING_LIMITS.chunkUnits &&
+        before.remainingUnits <= MINING.chunkUnits &&
         !w.beams.some((x) => x.rockId === b.rockId) &&
         radius !== undefined &&
         [...w.chunks.values()].some((p) => {

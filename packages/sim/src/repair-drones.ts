@@ -1,3 +1,4 @@
+import { REPAIRS, REPAIR_DEFAULTS } from "@sidereal/content/industry-core";
 import type { ShipComponentDefinition } from "@sidereal/content/ship-components";
 import { REPAIR_RECIPES } from "@sidereal/content/industry-core";
 import type { Bill } from "@sidereal/content/manufacturing";
@@ -10,11 +11,11 @@ type Point = [number, number, number];
 /** Item definition ID consumed by repair drones and hand hull repairs. */
 export const REPAIR_PATCH_KIT_ITEM_ID = "patch-kit";
 /** Patch kits required to mend one damaged voxel cell (integrity delta in `(0, 1]`). */
-export const REPAIR_PATCH_KITS_PER_CELL = 1;
+export const REPAIR_PATCH_KITS_PER_CELL = REPAIR_DEFAULTS.cell;
 /** Patch kits required to splice one severed under-floor service conduit (#422). */
-export const SERVICE_ROUTE_REPAIR_PATCH_KITS = 1;
+export const SERVICE_ROUTE_REPAIR_PATCH_KITS = REPAIR_DEFAULTS.splice;
 /** Missing component HP covered by one patch kit during repair-drone mount repair (#422). */
-export const COMPONENT_REPAIR_HP_PER_KIT = 120;
+export const COMPONENT_REPAIR_HP_PER_KIT = REPAIR_DEFAULTS.component;
 
 /**
  * Patch kits spent to restore `repairedIntegrity` (in `(0, 1]`) of a damaged hull voxel.
@@ -22,18 +23,22 @@ export const COMPONENT_REPAIR_HP_PER_KIT = 120;
  */
 export function repairPatchKitsForIntegrity(repairedIntegrity: number): number {
   if (!Number.isFinite(repairedIntegrity) || repairedIntegrity <= 0) return 0;
-  return Math.max(1, Math.ceil(repairedIntegrity * REPAIR_PATCH_KITS_PER_CELL));
+  return Math.max(1, Math.ceil(repairedIntegrity * REPAIRS.cell));
 }
 
 /**
  * Patch kits spent by a repair drone to restore a damaged ship mount component
  * (1 kit per started 120 HP missing, matching machine repair scaling).
  */
-export function repairPatchKitsForComponent(hp: number, maxHp: number): number {
+export function repairPatchKitsForComponent(
+  hp: number,
+  maxHp: number,
+  perKit = REPAIRS.component,
+): number {
   if (!Number.isFinite(hp) || !Number.isFinite(maxHp) || maxHp <= 0) return 0;
   const missing = Math.max(0, maxHp - Math.max(0, hp));
   if (missing <= 0) return 0;
-  return Math.max(1, Math.ceil(missing / COMPONENT_REPAIR_HP_PER_KIT));
+  return Math.max(1, Math.ceil(missing / perKit));
 }
 
 export interface RepairDrone {
@@ -98,7 +103,11 @@ export function goodsInBay({
     all: Bill = {};
   addBill(all, goods);
   addBill(all, bench.job?.escrow ?? {});
-  addBill(all, REPAIR_RECIPES["repair-drone"].inputs, loose + drones.length);
+  const recipe = REPAIR_RECIPES["repair-drone"];
+  for (const [id, units] of Object.entries(recipe.inputs)) {
+    const count = Math.floor((units * (loose + drones.length)) / recipe.output);
+    if (count) addBill(all, { [id]: count });
+  }
   addBill(all, {
     [REPAIR_PATCH_KIT_ITEM_ID]: drones.reduce(
       (n, drone) => n + droneCarriedKits(drone),

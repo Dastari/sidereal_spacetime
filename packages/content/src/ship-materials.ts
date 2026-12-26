@@ -8,12 +8,16 @@
  * - A part (engine, gun, reactor) costs its weight. Its kind says which materials.
  *
  * Looks and factions never change a cost. */
+import { addBill } from "./add-bill";
+import { HOLD_CRANE, HOLD_GANTRY } from "./gantry";
+import { craneMaterials, gantryMaterials } from "./gantry-materials";
+export { addBill } from "./add-bill";
 import { buildPrice } from "./build-prices";
 import {
   CARGO_CONTAINER_SPECS,
   type CargoContainerSizeClass,
 } from "./cargo-containers";
-import { factorOf, hundredths } from "./economy-factors";
+import { factorOf, hundredths, tunedRow } from "./economy-factors";
 import { SHIP_GOODS_PRICE } from "./goods-prices";
 import type { Bill } from "./industry-core";
 import { isJumpDrivePart } from "./jump-parts";
@@ -38,7 +42,7 @@ export const SHIP_MATERIAL_PRICE = {
   "copper-cathode": 4,
   "nickel-ingot": 4,
   "polymer-resin": 7,
-  // Only the jump drive takes these, and no shop sells them (#1203).
+  // The jump drive and crane use coils. No shop sells these (#1203).
   coil: 4,
   "heat-exchanger": 4,
   "phase-quartz-lattice": 95,
@@ -94,10 +98,24 @@ const KINDS: Record<keyof typeof MIX, string> = {
   plate: "armor-plate",
   soft: "crew-bunk",
 };
+const materialMix = (name: string, mix: Mix): Mix =>
+  tunedRow(
+    "mix-" + name,
+    "Ship materials",
+    mix,
+    Object.fromEntries(
+      Object.keys(mix).map((id) => [
+        id,
+        [name + " · " + id.replaceAll("-", " "), "parts", 1, 100],
+      ]),
+    ),
+    true,
+  );
 const mixOf = new Map(
-  (Object.keys(KINDS) as (keyof typeof MIX)[]).flatMap((mix) =>
-    KINDS[mix].split(" ").map((kind) => [kind, MIX[mix] as Mix] as const),
-  ),
+  (Object.keys(KINDS) as (keyof typeof MIX)[]).flatMap((mix) => {
+    const materials = mix === "jump" ? MIX.jump : materialMix(mix, MIX[mix]);
+    return KINDS[mix].split(" ").map((kind) => [kind, materials] as const);
+  }),
 );
 
 /** Whole units that add up to `units`; what is left over goes to the first material. */
@@ -139,7 +157,13 @@ const WALL_M = 0.25,
   /** The outer wall with the armour on it is a whole tile thick. */
   HULL_M = 1,
   /** Square metres of outer skin that one unit of paint covers. */
-  PAINT_M2 = 8;
+  paint = tunedRow(
+    "skin",
+    "Building",
+    { area: 8 },
+    { area: ["Area covered by paint", "m²/kg", 1, 100, 2] },
+    true,
+  );
 const structure = (volumeM3: number) =>
   buildPrice("structure", volumeM3)["iron-ingot"];
 const wall = (lengthM: number) => structure(lengthM * WALL_HEIGHT_M * WALL_M);
@@ -173,7 +197,7 @@ export const STRUCTURE_MATERIALS = {
       kind === "turret" ? { "metal-frame": 8, wire: 2 } : { "metal-frame": 1 },
     ),
   paint: (areaM2: number): Bill => ({
-    "hull-paint": Math.ceil(areaM2 / PAINT_M2),
+    "hull-paint": Math.ceil(areaM2 / paint.area),
   }),
 } as const;
 
@@ -192,13 +216,13 @@ export const LINE_MATERIALS_PER_M = {
 /** A pipe between two decks is as long as a deck is high, floor included. */
 export const DECK_LINE_M = 3;
 
-export function addBill(to: Bill, add: Readonly<Bill>, times = 1): Bill {
-  for (const [id, n] of Object.entries(add)) {
-    const sum = (to[id] ?? 0) + n * times;
-    if (sum) to[id] = sum;
-    else delete to[id];
-  }
-  return to;
+/** The ordinary roof is already paid for. Raise the four edges one deck
+ * and add the glazing, the overhead machinery and its service walk. */
+export function tallHoldMaterials() {
+  const bill = STRUCTURE_MATERIALS.hullEdge(2 * (20 + 9), DECK_LINE_M);
+  addBill(bill, STRUCTURE_MATERIALS.glass(17.42 * 4.2));
+  addBill(bill, gantryMaterials(HOLD_GANTRY));
+  return addBill(bill, craneMaterials(HOLD_CRANE));
 }
 
 /** All material in a ship. What a change costs is the bill after it minus the bill before, so what
@@ -210,6 +234,12 @@ export function shipMaterials(
   const built: Bill = {},
     parts: Bill = {};
   let skinM2 = 0;
+  if (ship.rooms.some((r) => r.tallHold)) {
+    // No mount is ordered for the bridge. It is built with the hold, so
+    // include it once in drydock inputs, construction quotes and refunds.
+    addBill(built, tallHoldMaterials());
+    skinM2 += 2 * (20 + 9) * DECK_LINE_M;
+  }
   const rate = STRUCTURE_MATERIALS;
   const length = (e: { a: readonly number[]; b: readonly number[] }) =>
     Math.hypot(e.a[0] - e.b[0], e.a[1] - e.b[1]);

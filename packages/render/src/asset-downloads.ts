@@ -88,7 +88,17 @@ export function createDownloads(
   };
   const known = (path: string) => {
     const cut = path.lastIndexOf("/");
-    return list()?.[path.slice(0, cut)]?.[path.slice(cut + 1)];
+    const folder = path.slice(0, cut);
+    const files = list()?.[folder];
+    const name = path.slice(cut + 1);
+    // Full names win for older lists and colliding prefixes (asset_list.mjs).
+    return (
+      files?.[name] ??
+      (folder.endsWith("/ship-components/fleet/plain") &&
+      /^[a-f0-9]{64}\.bin$/.test(name)
+        ? files?.[name.slice(0, 12)]
+        : undefined)
+    );
   };
   const add = (from: number, to: number, bytes: number) => {
     segments.push({ from, to: Math.max(to, from + 1), bytes });

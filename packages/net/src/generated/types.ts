@@ -1269,6 +1269,7 @@ export const ConstructionLocation = __t.object("ConstructionLocation", {
   returnX: __t.f64(),
   returnY: __t.f64(),
   revision: __t.u64(),
+  gantryVisit: __t.string(),
 });
 export type ConstructionLocation = __Infer<typeof ConstructionLocation>;
 
@@ -2181,6 +2182,7 @@ export const FactoryOrder = __t.object("FactoryOrder", {
   characterId: __t.string(),
   productId: __t.string(),
   seenMicros: __t.u64(),
+  grade: __t.u8(),
 });
 export type FactoryOrder = __Infer<typeof FactoryOrder>;
 
@@ -2575,6 +2577,7 @@ export const InventoryItem = __t.object("InventoryItem", {
   y: __t.i32(),
   rotated: __t.bool(),
   quantity: __t.u32(),
+  grade: __t.u8(),
 });
 export type InventoryItem = __Infer<typeof InventoryItem>;
 
@@ -3201,6 +3204,7 @@ export const OwnFreightGoods = __t.object("OwnFreightGoods", {
   definitionId: __t.string(),
   quality: __t.string(),
   quantity: __t.u32(),
+  grade: __t.u8(),
 });
 export type OwnFreightGoods = __Infer<typeof OwnFreightGoods>;
 
@@ -3611,6 +3615,9 @@ export const OwnScreenFeed = __t.object("OwnScreenFeed", {
   slot: __t.i32(),
   cameraId: __t.string(),
   state: __t.string(),
+  get drones() {
+    return __t.array(ScreenPatrol);
+  },
 });
 export type OwnScreenFeed = __Infer<typeof OwnScreenFeed>;
 
@@ -3661,6 +3668,9 @@ export type OwnShipDockingLinks = __Infer<typeof OwnShipDockingLinks>;
 export const OwnShipGravity = __t.object("OwnShipGravity", {});
 export type OwnShipGravity = __Infer<typeof OwnShipGravity>;
 
+export const OwnShipInstruments = __t.object("OwnShipInstruments", {});
+export type OwnShipInstruments = __Infer<typeof OwnShipInstruments>;
+
 export const OwnShipInventoryGrants = __t.object("OwnShipInventoryGrants", {});
 export type OwnShipInventoryGrants = __Infer<typeof OwnShipInventoryGrants>;
 
@@ -3707,6 +3717,7 @@ export const OwnShipScreensRow = __t.object("OwnShipScreensRow", {
   get panels() {
     return __t.array(ShipScreenChoice);
   },
+  insideScreens: __t.array(__t.string()),
 });
 export type OwnShipScreensRow = __Infer<typeof OwnShipScreensRow>;
 
@@ -4333,10 +4344,7 @@ export const RetiredIdentity = __t.object("RetiredIdentity", {
 export type RetiredIdentity = __Infer<typeof RetiredIdentity>;
 
 export const RockAhead = __t.object("RockAhead", {
-  shipId: __t.string(),
-  x: __t.f64(),
-  y: __t.f64(),
-  radius: __t.f64(),
+  distanceM: __t.u32(),
 });
 export type RockAhead = __Infer<typeof RockAhead>;
 
@@ -4536,6 +4544,7 @@ export const ScopedCargoItemStatus = __t.object("ScopedCargoItemStatus", {
   y: __t.i32(),
   rotated: __t.bool(),
   quantity: __t.u32(),
+  grade: __t.u8(),
   revision: __t.u64(),
 });
 export type ScopedCargoItemStatus = __Infer<typeof ScopedCargoItemStatus>;
@@ -4579,6 +4588,14 @@ export const ScrapPending = __t.object("ScrapPending", {
   debris: __t.string(),
 });
 export type ScrapPending = __Infer<typeof ScrapPending>;
+
+export const ScreenPatrol = __t.object("ScreenPatrol", {
+  droneType: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  yaw: __t.f64(),
+});
+export type ScreenPatrol = __Infer<typeof ScreenPatrol>;
 
 export const ScreenPerson = __t.object("ScreenPerson", {
   characterId: __t.string(),
@@ -4922,6 +4939,9 @@ export const ShipCargoContainerStatus = __t.object("ShipCargoContainerStatus", {
   revision: __t.u64(),
   updatedMicros: __t.u64(),
   sealed: __t.bool(),
+  get lift() {
+    return __t.option(ShipHoldLift);
+  },
 });
 export type ShipCargoContainerStatus = __Infer<typeof ShipCargoContainerStatus>;
 
@@ -5154,6 +5174,47 @@ export const ShipGravityStatus = __t.object("ShipGravityStatus", {
   revision: __t.u64(),
 });
 export type ShipGravityStatus = __Infer<typeof ShipGravityStatus>;
+
+export const ShipHoldCrane = __t.object("ShipHoldCrane", {
+  shipId: __t.string(),
+  containerId: __t.string(),
+  deckId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  width: __t.f64(),
+  height: __t.f64(),
+  baseZm: __t.f64(),
+  startMicros: __t.u64(),
+  pausedMicros: __t.u64(),
+});
+export type ShipHoldCrane = __Infer<typeof ShipHoldCrane>;
+
+export const ShipHoldLift = __t.object("ShipHoldLift", {
+  x: __t.f64(),
+  y: __t.f64(),
+  baseM: __t.f64(),
+  startMicros: __t.u64(),
+  pausedMicros: __t.u64(),
+});
+export type ShipHoldLift = __Infer<typeof ShipHoldLift>;
+
+export const ShipInstrumentStatus = __t.object("ShipInstrumentStatus", {
+  id: __t.string(),
+  shipId: __t.string(),
+  mountId: __t.string(),
+  heatPct: __t.option(__t.u8()),
+  fuelMlS: __t.option(__t.i32()),
+  fuelL: __t.option(__t.f64()),
+  airLps: __t.option(__t.f64()),
+  airOverCapacity: __t.bool(),
+});
+export type ShipInstrumentStatus = __Infer<typeof ShipInstrumentStatus>;
+
+export const ShipInstruments = __t.object("ShipInstruments", {
+  shipId: __t.string(),
+  samplesJson: __t.string(),
+});
+export type ShipInstruments = __Infer<typeof ShipInstruments>;
 
 export const ShipInventoryGrant = __t.object("ShipInventoryGrant", {
   id: __t.string(),
@@ -5537,6 +5598,18 @@ export const ShipNetworkSummary = __t.object("ShipNetworkSummary", {
 });
 export type ShipNetworkSummary = __Infer<typeof ShipNetworkSummary>;
 
+export const ShipNewestWake = __t.object("ShipNewestWake", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  shipId: __t.string(),
+  operationId: __t.string(),
+  principal: __t.identity(),
+  source: __t.string(),
+  revision: __t.u64(),
+  target: __t.string(),
+});
+export type ShipNewestWake = __Infer<typeof ShipNewestWake>;
+
 export const ShipOperatorOperation = __t.object("ShipOperatorOperation", {
   operationId: __t.string(),
   principal: __t.identity(),
@@ -5802,6 +5875,7 @@ export const ShipRockAhead = __t.object("ShipRockAhead", {
   x: __t.f64(),
   y: __t.f64(),
   radius: __t.f64(),
+  distanceM: __t.u32(),
 });
 export type ShipRockAhead = __Infer<typeof ShipRockAhead>;
 
@@ -6854,6 +6928,7 @@ export const StationFreight = __t.object("StationFreight", {
   quality: __t.string(),
   quantity: __t.u32(),
   updatedMicros: __t.i64(),
+  grade: __t.u8(),
 });
 export type StationFreight = __Infer<typeof StationFreight>;
 
@@ -7189,6 +7264,7 @@ export const StationScreenRoom = __t.object("StationScreenRoom", {
   id: __t.string(),
   stationId: __t.string(),
   peopleJson: __t.string(),
+  dronesJson: __t.string(),
 });
 export type StationScreenRoom = __Infer<typeof StationScreenRoom>;
 
@@ -7851,6 +7927,7 @@ export const VisibleGroundItem = __t.object("VisibleGroundItem", {
   id: __t.string(),
   definitionId: __t.string(),
   quantity: __t.u32(),
+  grade: __t.u8(),
   localX: __t.f64(),
   localY: __t.f64(),
   reachable: __t.bool(),
@@ -7922,6 +7999,7 @@ export const VisibleInventoryItem = __t.object("VisibleInventoryItem", {
   y: __t.i32(),
   rotated: __t.bool(),
   quantity: __t.u32(),
+  grade: __t.u8(),
 });
 export type VisibleInventoryItem = __Infer<typeof VisibleInventoryItem>;
 
@@ -8068,6 +8146,7 @@ export const VisibleSalvageItemStatus = __t.object("VisibleSalvageItemStatus", {
   y: __t.i32(),
   rotated: __t.bool(),
   quantity: __t.u32(),
+  grade: __t.u8(),
 });
 export type VisibleSalvageItemStatus = __Infer<typeof VisibleSalvageItemStatus>;
 
@@ -8096,6 +8175,7 @@ export const VisibleSharedGroundItem = __t.object("VisibleSharedGroundItem", {
   id: __t.string(),
   definitionId: __t.string(),
   quantity: __t.u32(),
+  grade: __t.u8(),
   containerId: __t.string(),
   containerRevision: __t.u64(),
   localX: __t.f64(),

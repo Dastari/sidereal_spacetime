@@ -111,7 +111,7 @@ import {
   settleShip,
   tanksOf,
 } from "./ship-running";
-import { FREE_FUEL_SHARE } from "@sidereal/content/ship-fuel";
+import { FUEL_RULES } from "@sidereal/content/ship-fuel";
 import { serviceStation } from "./ship-service-station";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { berthClaimOf } from "./station-berths";
@@ -273,7 +273,7 @@ export function requireNoActiveShipJobs(db: Db, shipId: string, name: string) {
 
   if (motion && serviceStation(db, shipId, motion)) {
     const refuelling = tanksOf(db, shipId).some(
-      (tank) => tank.remainingL + FUEL_EPS_L < tank.capacityL * FREE_FUEL_SHARE,
+      (tank) => tank.remainingL + FUEL_EPS_L < tank.capacityL * FUEL_RULES.free,
     );
     if (refuelling)
       fail(`${name} is taking on fuel. Wait until refuelling finishes`);
@@ -1558,6 +1558,7 @@ export function applyPublishedShipDesign(
       returnShipId: "",
       returnX: 0,
       returnY: 0,
+      gantryVisit: "",
       revision: (oldLoc?.revision ?? 0n) + 1n,
     };
     if (db.constructionLocation.characterId.find(person.id))

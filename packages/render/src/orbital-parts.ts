@@ -404,6 +404,8 @@ export function articulateParts(
   // Each mount has its own clock, shared by its painted subassemblies.
   // Faults on one machine must not stall other copies of the same asset.
   const cooling = new Set<string>();
+  const metered = new Set<string>();
+  const pump = /^module\.(fuel-tank|oxygen-tank|life-support|air-filter)\./;
   const banks = new Map<string, ReturnType<typeof jointDrive>[]>();
   for (const joint of groups.values()) {
     const object: string =
@@ -413,6 +415,7 @@ export function articulateParts(
       joint.meshes[0].metadata?.authoredStudy?.placementRanges[0]?.piece ?? "";
     if (/^module\.(radiator|heat-sink|coolant-pump)\./.test(piece))
       cooling.add(id);
+    if (pump.test(piece)) metered.add(id);
     const bank = banks.get(id) ?? [];
     bank.push(jointDrive(joint, controls));
     banks.set(id, bank);
@@ -431,6 +434,7 @@ export function articulateParts(
         const axis = slot.kind === "fan" ? up : right;
         const sign = slot.index % 2 ? -1 : 1;
         const id = slot.object.replace(/^(propulsion|core):/, "mount:");
+        if (pump.test(slot.piece)) metered.add(id);
         if (originalCooler.test(slot.piece)) cooling.add(id);
         const bank = banks.get(id) ?? [];
         bank.push(
@@ -474,6 +478,7 @@ export function articulateParts(
     cycle: 0,
     fault: 0,
     cooling: cooling.has(id),
+    metered: metered.has(id),
     machine: new MachineState(),
     settledOff: false,
     sink: 0,
@@ -521,11 +526,15 @@ export function articulateParts(
         bank.time +=
           dt *
           machine.speed *
-          (damage
-            ? 0.23
-            : !bank.cooling && machine.signals?.load === undefined
-              ? 1
-              : 0.18 + 0.82 * machine.load);
+          (bank.metered
+            ? controls.instruments?.get(bank.id)?.load === undefined
+              ? 0
+              : machine.load * (damage ? 0.23 : 1)
+            : damage
+              ? 0.23
+              : !bank.cooling && machine.signals?.load === undefined
+                ? 1
+                : 0.18 + 0.82 * machine.load);
       bank.cycle = active ? bank.cycle + dt : 0;
       const heading =
         controls.mountHeadings && bank.id.startsWith("mount:")

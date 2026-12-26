@@ -29,6 +29,8 @@ const deck: SceneState = {
 };
 
 it("clamps saved controls and ignores malformed preferences", () => {
+  expect(normalizeMix({ ringing: "false" }).ringing).toBe(true);
+  expect(normalizeMix({ ringing: false }).ringing).toBe(false);
   expect(
     normalizeMix({
       master: 2,
@@ -117,6 +119,32 @@ it("brings the storm and the dark music of an area and takes both away again", (
   tick.areaMoment({ ...at, storm: 0, fields: [] });
   expect(heard()).toMatchObject({ musicZone: "cabin" });
   expect(storm).toHaveBeenLastCalledWith(undefined);
+});
+it("keeps one fog loop until leaving the field, switching ship or changing system", () => {
+  const update = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), update });
+  const ship = { ...deck, selfCharacterId: "me", mountShipId: "ship" },
+    other = { ...ship, mountShipId: "other" },
+    meta = { cruise: false, systemId: "one" },
+    fog = { x: 0, y: 0, storm: 0, fields: [{ look: "grey-fog", weight: 1 }] };
+  // The mixer starts a voice on the first positive level and drops it on silence.
+  const transitions = () =>
+    update.mock.calls
+      .map(([mix]) => !!mix?.fields?.["grey-fog"])
+      .filter((on, i, all) => on !== (all[i - 1] ?? false));
+  for (let i = 0; i < 20; i++) {
+    tick(ship, meta);
+    tick.areaMoment(fog);
+  }
+  expect(transitions()).toEqual([true]);
+  tick.areaMoment({ ...fog, fields: [] });
+  expect(transitions()).toEqual([true, false]);
+  tick.areaMoment(fog);
+  tick(other, meta);
+  expect(transitions()).toEqual([true, false, true, false]);
+  tick.areaMoment(fog);
+  tick(other, { ...meta, systemId: "two" });
+  expect(transitions()).toEqual([true, false, true, false, true, false]);
 });
 it("filters thunder at the seated helm only for the interior view", () => {
   const storm = vi.fn();

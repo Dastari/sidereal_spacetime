@@ -1,4 +1,5 @@
 import { expect, test, vi } from "vitest";
+import { every } from "@sidereal/content/test-every";
 import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
@@ -199,15 +200,16 @@ test("server compile equals the shared estimator on every registered prefab, wit
 });
 
 // Heron and Albatross once had point-defence guns and no magazine (#1319).
-test.each(SHIP_PLANS.map((plan) => [plan.id, plan] as const))(
-  "%s has everything its own machines and guns need",
-  (_, plan) =>
-    expect(
-      compilePrefabShipSystems(plan, CATALOG).report.issues.filter(
-        (issue) => issue.severity === "error",
-      ),
-    ).toEqual([]),
-);
+test("every ship has all that its own machines and guns need", () =>
+  every(
+    SHIP_PLANS.map((plan) => [plan.id, plan] as const),
+    (_, plan) =>
+      expect(
+        compilePrefabShipSystems(plan, CATALOG).report.issues.filter(
+          (issue) => issue.severity === "error",
+        ),
+      ).toEqual([]),
+  ));
 
 test("the live Wren r4 (pinned catalogue) is backfilled by the stale sweep", () => {
   const { db, tick, addShip } = fixture();

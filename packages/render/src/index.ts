@@ -1,3 +1,5 @@
+import { qualitySession } from "./quality-session";
+import { setSceneQuality, type QualityControls } from "./quality-presets";
 import type { SeenGiant } from "./mining/look/giants";
 import type { ShipStrike } from "./environment/area-strike";
 import type { AreaView } from "./environment/area-view";
@@ -274,12 +276,11 @@ import {
 } from "./molded-plastic";
 import { createContactShading } from "./contact-shading";
 import {
-  applyRenderQualityQuery,
+  limitedScale,
+  fogMotionNow,
   hardwareScalingForRenderScale,
   normalizeRenderQuality,
-  readStoredRenderQuality,
   RENDER_QUALITY_DEFAULTS,
-  writeRenderQuality,
   type RenderQuality,
 } from "./render-quality";
 import {
@@ -429,6 +430,7 @@ import {
   shipsInTheLight,
   type JumpGateState,
 } from "./jump-gate";
+import { fogHull, type FogHull } from "./environment/fog-stir";
 import type { StarHeard } from "./environment/stellar-sound";
 import { createJumpWaves } from "./environment/jump-wave-pass";
 import { stormInterference } from "./screen-effects/interference";
@@ -928,10 +930,8 @@ async function buildWorld(
     typeof window === "undefined" ? undefined : new URL(window.location.href);
   // Render-cost switches of the F3 debug window (render-quality.ts): saved preference plus review
   // URL overrides (?ao=, ?coat=, ?plastic=, ?glow=, ?renderScale=). SSAO is off by default.
-  let renderQuality: RenderQuality = applyRenderQualityQuery(
-    readStoredRenderQuality(backendStorage),
-    pageUrl?.search,
-  );
+  const preferences = qualitySession(backendStorage, pageUrl);
+  let renderQuality = preferences.initial;
   setMoldedClearCoat(renderQuality.clearCoat);
   setMoldedFinishEnabled(renderQuality.plastic);
   const recoveringWebGL =
@@ -983,6 +983,22 @@ async function buildWorld(
   );
   const backendPreference = backend;
   const scene = new Scene(engine);
+  let sampleUntil = 0,
+    diagnosticsOpen = false;
+  const scaleNow = () =>
+    limitedScale(
+      renderQuality.renderScale,
+      canvas.clientWidth,
+      canvas.clientHeight,
+      engine.getCaps().maxTextureSize,
+      (globalThis.navigator as Navigator & { deviceMemory?: number })
+        ?.deviceMemory,
+    );
+  const installQuality = () => {
+    setSceneQuality(scene, renderQuality);
+    engine.maxFPS = renderQuality.frameLimit || undefined;
+  };
+  installQuality();
   const appearances = createAppearFades(scene),
     seePlayer = createSeePlayer(scene),
     shipLamps = createShipLamps(scene),
@@ -1162,6 +1178,15 @@ async function buildWorld(
     if (!jumpPrepared && jumpAhead())
       jumpPrepared = (off || jumpWaves.prepare()) && environment.prepareJump();
   };
+  /** Every hull that is drawn now, for the fog it moves. */
+  const fogHulls = (at: { x: number; y: number }): FogHull[] => [
+    ...[...(remoteShips?.hulls() ?? [])].map(({ id, root, doc }) =>
+      fogHull(id, doc, root, at),
+    ),
+    ...(prefabBinding && vesselPresented
+      ? [fogHull("own", prefabBinding.doc, shipRoot, at)]
+      : []),
+  ];
   /** The own ship's jump, by a gate or shown by a test page. */
   const jumpNow = () => state.jump ?? gatesNow?.jump;
   const stationBerths = {
@@ -2148,6 +2173,7 @@ async function buildWorld(
     ssaoFrame: number | undefined;
   const antialiasing = createAntialiasing(scene, camera, {
     initialMode: pageUrl?.searchParams.get("aa"),
+    initial: preferences.smoothing,
     temporalResetIntegrated: true,
   });
   // Molded-plastic contact shading (optional SSAO over the pre-pass targets; see contact-shading.ts).
@@ -2176,11 +2202,23 @@ async function buildWorld(
     },
   );
   /** Apply (live) and save the F3 render-cost switches. Presentation only. */
-  function applyRenderQuality(next: RenderQuality) {
-    transmissionLifecycle.invalidate();
+  function applyRenderQuality(patch: Partial<RenderQuality>, defer = false) {
+    const next = preferences.edit(patch, renderQuality, defer);
     const previous = renderQuality;
     renderQuality = normalizeRenderQuality(next);
-    writeRenderQuality(backendStorage, renderQuality);
+    installQuality();
+    // Display cadence and budget changes do not change the shader target.
+    if (
+      previous.ssao === next.ssao &&
+      previous.plastic === next.plastic &&
+      previous.clearCoat === next.clearCoat &&
+      previous.glow === next.glow &&
+      previous.renderScale === next.renderScale
+    ) {
+      fastSnapshot?.invalidate();
+      return;
+    }
+    transmissionLifecycle.invalidate();
     if (previous.ssao !== renderQuality.ssao) ssaoFrame = scene.getFrameId();
     contactShading.enabled = renderQuality.ssao;
     if (
@@ -2197,9 +2235,7 @@ async function buildWorld(
       localGlow.sync();
     }
     if (previous.renderScale !== renderQuality.renderScale) {
-      engine.setHardwareScalingLevel(
-        hardwareScalingForRenderScale(renderQuality.renderScale),
-      );
+      engine.setHardwareScalingLevel(hardwareScalingForRenderScale(scaleNow()));
       resizePending = true;
     }
     fastSnapshot?.invalidate();
@@ -2224,6 +2260,8 @@ async function buildWorld(
   let temporalAppearance = "";
   let customizedCrew: typeof crew;
   const localLights = createLocalLightBudget();
+  if (preferences.lights !== undefined)
+    localLights.setLimit(preferences.lights, false);
   // Vessel installation replaces the pointer. Always resolve the current
   // deck, animated doors and crew, including after EVA and furnishing edits.
   function createVesselAim(meshes: AbstractMesh[]) {
@@ -2614,9 +2652,7 @@ async function buildWorld(
   let bodyHidden = false;
   const observation = createObservationCamera();
   let resizePending = true;
-  engine.setHardwareScalingLevel(
-    hardwareScalingForRenderScale(renderQuality.renderScale),
-  );
+  engine.setHardwareScalingLevel(hardwareScalingForRenderScale(scaleNow()));
   // Resize clears WebGL's drawing buffer. Keep that clear in the render frame
   // that immediately redraws the scene and HUD, never in ResizeObserver's turn.
   const resize = () => {
@@ -2766,6 +2802,7 @@ async function buildWorld(
             doc: prefabBinding?.doc,
           },
           {
+            crane: (pose, dt) => prefabView?.holdCrane?.(pose, dt),
             loaded: lighting.addActor,
             previewMoved: () => antialiasing.resetHistory(),
             changed() {
@@ -2975,6 +3012,9 @@ async function buildWorld(
     if (resizePending) {
       resizePending = false;
       resizeFrame = scene.getFrameId();
+      const level = hardwareScalingForRenderScale(scaleNow());
+      if (level !== engine.getHardwareScalingLevel())
+        engine.setHardwareScalingLevel(level);
       engine.resize();
     }
     const dt = Math.min(engine.getDeltaTime() / 1000, 0.1),
@@ -3058,15 +3098,13 @@ async function buildWorld(
         ? walkCommand.sprint && !state.crouched
         : !!state.sprinting;
     blend += ((cameraInterior ? 1 : 0) - blend) * transition;
-    // On a slow renderer the wall clock can run out several pictures
-    // before the camera finishes crossing the hull. Release on a frame
-    // boundary, once the same blend used by the lighting has settled.
-    if (
-      resumePlanetShaders &&
-      frameStarted >= resumePlanetShaders &&
-      Math.abs((cameraInterior ? 1 : 0) - blend) < 0.001
-    )
-      resumePlanetShaders = 0;
+    // Count quiet time from the end of the camera movement. On a slow
+    // renderer the whole grace period can pass while crossing the hull.
+    if (resumePlanetShaders) {
+      if (Math.abs((cameraInterior ? 1 : 0) - blend) >= 0.001)
+        resumePlanetShaders = frameStarted + QUIET_MS;
+      else if (frameStarted >= resumePlanetShaders) resumePlanetShaders = 0;
+    }
     // Even an identical Babylon vector write dirties the entire ship hierarchy.
     const turning = shipRoot.rotation.y !== displayed.heading;
     if (turning) shipRoot.rotation.y = displayed.heading;
@@ -3706,6 +3744,11 @@ async function buildWorld(
         [...(remoteShips?.seen() ?? [])].map(({ center, radius }) => ({
           ...{ x: center.x, z: center.z, radius },
         })),
+      hulls: () => fogHulls(displayed),
+      fogMotion: fogMotionNow(
+        renderQuality,
+        antialiasing.snapshot().effective.mode !== "off",
+      ),
       jump: focusedBodyId ? undefined : jumpNow(),
       strikes: state.shipLightning,
       rootOf: (id) =>
@@ -3742,7 +3785,11 @@ async function buildWorld(
           placement.lighting.getLocalLightSources(lightingAllowed),
         ),
       ],
-      { focus: camera.target },
+      {
+        focus: camera.target,
+        maxShadowLights:
+          renderQuality.shadows === "all" ? undefined : renderQuality.shadows,
+      },
     );
     if (pbrLights.update(camera.target)) {
       fastSnapshot?.invalidate();
@@ -3877,13 +3924,22 @@ async function buildWorld(
     showJumpWaves();
     const requestedEffects = effectsAsked();
     state.equipmentAudio?.(requestedEffects);
-    screenEffects.update(requestedEffects, dt, {
-      storm: stormInterference(area, displayed),
-      amount: state.screenEffectAmount,
-      atOnce: state.screenEffectsAtOnce,
-      calm: state.reducedFlash || state.reducedMotion,
-      areas: antialiasing.snapshot().effective.mode !== "off",
-    });
+    // Body effects, hazards and darkness remain at every quality.
+    screenEffects.update(
+      renderQuality.effects
+        ? requestedEffects
+        : requestedEffects.filter((e) => e.name !== "interference"),
+      dt,
+      {
+        storm: renderQuality.effects
+          ? stormInterference(area, displayed)
+          : undefined,
+        amount: state.screenEffectAmount,
+        atOnce: state.screenEffectsAtOnce,
+        calm: state.reducedFlash || state.reducedMotion,
+        areas: true,
+      },
+    );
     inTheLight = shipsInTheLight(gatesNow?.gates ?? [], gatesNow?.gone);
     if (
       jumpDrive.update(
@@ -4086,7 +4142,7 @@ async function buildWorld(
       plainMining,
     );
     // Behind the walls of a jump the picture becomes another one.
-    if (environment.jumpCovers) appearances.settle();
+    if (environment.jumpCovers || !renderQuality.fade) appearances.settle();
     if (appearances.step(frameStarted)) {
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
@@ -4154,6 +4210,12 @@ async function buildWorld(
       camera.radius = usualRadius;
       camera.getViewMatrix(true);
     }
+    if (sampleUntil && frameStarted > sampleUntil) {
+      sampleUntil = 0;
+      if (!diagnosticsOpen) diagnostics.read(false);
+    }
+    if (!firstFrame && !document.hidden)
+      preferences.sample(frameStarted, dt, engine.getFps());
     const frameCpuMs = performance.now() - frameStarted;
     diagnostics.recordFrameCpu(
       frameCpuMs,
@@ -4533,8 +4595,10 @@ async function buildWorld(
           ? (value.loaded as StationVessel)
           : undefined;
     if (!vessel || !doorstep || firstFrame) return (stationAhead = undefined);
-    if (stationAhead?.vessel !== vessel)
+    if (stationAhead?.vessel !== vessel) {
       stationAhead = createStationAhead(vessel, value!.root);
+      remoteShips?.prepareLanded();
+    }
     // Signs keep the way they are turned when they are made.
     aheadFrame.rotation.y = doorstep.heading;
     if (stationAhead.step(doorstep, camera, engine.getDeltaTime() / 1000)) {
@@ -5039,6 +5103,21 @@ async function buildWorld(
       antialiasing.set(patch);
       worldPipelinePrewarm.invalidateTarget();
     },
+    qualityHint: () => preferences.hint(performance.now()),
+    qualityControls(): QualityControls {
+      sampleUntil = performance.now() + 1100;
+      const stats = diagnostics.read(true);
+      return {
+        ...preferences.menu(
+          renderQuality,
+          (patch) => applyRenderQuality(patch, true),
+          scaleNow(),
+        ),
+        fps: stats?.fps,
+        cpu: stats?.frameCpuMs,
+        gpu: stats?.gpuFrameMs,
+      };
+    },
     getGraphicsSettings() {
       return graphics.snapshot();
     },
@@ -5055,6 +5134,7 @@ async function buildWorld(
       antialiasing.reset();
       worldPipelinePrewarm.invalidateTarget();
       localLights.reset();
+      applyRenderQuality({ ...RENDER_QUALITY_DEFAULTS }, true);
       if (backendPreference.snapshot().requested !== "auto")
         backendPreference.set("auto");
     },
@@ -5287,7 +5367,10 @@ async function buildWorld(
       return weaponTarget()?.angle;
     },
     getDiagnostics(enabled: boolean) {
-      return withSettings(diagnostics.read(enabled));
+      diagnosticsOpen = enabled;
+      return withSettings(
+        diagnostics.read(enabled || performance.now() < sampleUntil),
+      );
     },
     frameCapture: diagnostics.controls(() =>
       withSettings(diagnostics.latest()),
@@ -5302,11 +5385,12 @@ async function buildWorld(
       antialiasing.resetHistory();
       if (key === "glow") {
         localGlow.sync();
-        renderQuality = {
-          ...renderQuality,
-          glow: debugFeatures.snapshot().glow,
-        };
-        writeRenderQuality(backendStorage, renderQuality);
+        renderQuality = preferences.edit(
+          { glow: debugFeatures.snapshot().glow },
+          renderQuality,
+          true,
+        );
+        installQuality();
       }
     },
     resetDebugFeatures() {
@@ -5322,7 +5406,7 @@ async function buildWorld(
     /** F3 render-cost switches (plastic, SSAO, clear coat, glow, render scale): live and saved. */
     renderQuality: () => ({ ...renderQuality }),
     setRenderQuality(patch: Partial<RenderQuality>) {
-      applyRenderQuality({ ...renderQuality, ...patch });
+      applyRenderQuality(patch);
     },
     /** Other players' ships and remote crew as drawn now: ids, published hull, LOD tier. */
     getSharedWorldDiagnostics: () => ({
@@ -5636,14 +5720,15 @@ async function buildWorld(
         ? stationVessel?.noticed()
         : undefined,
     update(next: SceneState) {
-      // A WebGL link can block for seconds even on an invisible planet.
-      // Give the hatch and the handover the first frames. An exterior door
+      // Even a hidden planet can link a program or allocate a shadow map.
+      // Give the helm, hatch and handover the first frames. An exterior door
       // left open must never hold up the next planet indefinitely (#1904).
       if (
         !firstFrame &&
-        !engine.isWebGPU &&
         ((next.shipLogic?.outerOpen && !state.shipLogic?.outerOpen) ||
-          !!state.eva !== !!next.eva)
+          !!state.eva !== !!next.eva ||
+          !!next.seated !== !!state.seated ||
+          next.interior !== state.interior)
       )
         resumePlanetShaders = performance.now() + QUIET_MS;
       if (!firstFrame && vesselPresented && state.interior && !next.eva) {

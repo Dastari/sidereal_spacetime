@@ -130,6 +130,7 @@ const PRIVATE_TABLES = [
   "ship_fuel_shown",
   "ship_fuel_meter",
   "ship_power_meter",
+  "ship_instruments",
   "ship_reactor_start",
   "ship_tanks_shown",
   "ship_jets_shown",
@@ -362,6 +363,12 @@ export async function visibilityLeakSmoke(options: {
   try {
     await wait(() => applied || !!failure, "observer subscribed to every view");
     assert(!failure, `every public view is subscribable: ${failure}`);
+    assert(
+      ![...spy.db.ownShipCargoContainers.iter()].some(
+        (c) => c.shipId === ownShip.id,
+      ),
+      "another ship's cargo and hold crane trips stay private",
+    );
     assert.equal(
       [...spy.db.ownPlayerPlace.iter()].length,
       0,
@@ -373,6 +380,12 @@ export async function visibilityLeakSmoke(options: {
         !!spy.db.visibleShipMotion.shipId.find(ownShip.id) &&
         !!spy.db.visibleShipDescriptions.shipId.find(ownShip.id),
       "the owner's ship exterior is perceived",
+    );
+    assert(
+      ![...spy.db.ownShipInstruments.iter()].some(
+        (row) => row.shipId === ownShip.id,
+      ),
+      "seeing the exhaust grants no access to the ship's instruments",
     );
     // Exterior visible: pose and published hull, exact columns.
     const motion = spy.db.visibleShipMotion.shipId.find(ownShip.id)!;

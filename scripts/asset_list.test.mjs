@@ -48,6 +48,24 @@ test("lists sizes as sent and a hash where an address may change its meaning", a
   assert.equal(Object.keys(list).length, 3);
 });
 
+test("shortens fleet keys without losing colliding files or changing versions", async (t) => {
+  const fleet = "assets/ship-components/fleet/plain";
+  const prefix = "0123456789ab";
+  const first = prefix + "0".repeat(52) + ".bin";
+  const second = prefix + "1".repeat(52) + ".bin";
+  const folder = await built(t, {
+    [`${fleet}/${first}`]: "one",
+    [`${fleet}/${second}`]: "four",
+    [`assets/other/${first}`]: "five",
+  });
+  const list = await assetList(folder);
+  assert.deepEqual(list[`/${fleet}`], {
+    [prefix]: [3, 3, hash("one")],
+    [second]: [4, 4, hash("four")],
+  });
+  assert.deepEqual(list["/assets/other"][first], [4, 4, hash("five")]);
+});
+
 test("stands in front of the program, once", async (t) => {
   const folder = await built(t, {
     "index.html":

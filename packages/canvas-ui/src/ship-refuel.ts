@@ -1,5 +1,5 @@
 import {
-  FREE_FUEL_SHARE,
+  FUEL_RULES,
   fuelCreditsPerL,
   fuelOffers,
   spareFuelL,
@@ -225,11 +225,11 @@ const creditsText = (n: number) => `${n.toLocaleString("en-US")} cr`;
 const LINE = 18;
 /** What it costs where, and what happens to somebody with an empty tank and no money. */
 function saleNotes(s: ShipFuelState): string[] {
-  const free = `The first ${FREE_FUEL_SHARE * 100}% of a tank is free there.`;
+  const free = `The first ${FUEL_RULES.free * 100}% of a tank is free there.`;
   if (s.sale) return [free];
   return [
     `Stations and depots sell fuel for ${fuelCreditsPerL()} credits a litre. ${free}`,
-    ...(s.remainingL / s.capacityL < FREE_FUEL_SHARE
+    ...(s.remainingL / s.capacityL < FUEL_RULES.free
       ? [
           "If the ship cannot fly any more, a tow home is free: see Docking & rescue.",
         ]

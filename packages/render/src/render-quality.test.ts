@@ -1,6 +1,11 @@
+import { qualitySession } from "./quality-session";
+import { bestPreset } from "./quality-measurement";
+import { QUALITY, limitedScale } from "./render-quality";
+
 import { describe, expect, it } from "vitest";
 import {
   applyRenderQualityQuery,
+  fogMotionNow,
   hardwareScalingForRenderScale,
   normalizeRenderQuality,
   readStoredRenderQuality,
@@ -21,12 +26,13 @@ const memory = () => {
 
 describe("render quality switches", () => {
   it("defaults keep the plastic finish and glow on and SSAO off (owner frame-rate report)", () => {
-    expect(RENDER_QUALITY_DEFAULTS).toEqual({
+    expect(RENDER_QUALITY_DEFAULTS).toMatchObject({
       plastic: true,
       ssao: false,
       clearCoat: false,
       glow: true,
       renderScale: 1,
+      fogMotion: "full",
     });
     expect(readStoredRenderQuality(undefined)).toEqual(RENDER_QUALITY_DEFAULTS);
   });
@@ -64,11 +70,22 @@ describe("render quality switches", () => {
     expect(
       normalizeRenderQuality({ plastic: "no", ssao: 1, renderScale: 0.1 }),
     ).toEqual({ ...RENDER_QUALITY_DEFAULTS, renderScale: 0.5 });
-    expect(normalizeRenderQuality({ renderScale: 4 }).renderScale).toBe(1);
+    expect(normalizeRenderQuality({ renderScale: 4 }).renderScale).toBe(1.5);
     for (const s of RENDER_SCALES)
       expect(normalizeRenderQuality({ renderScale: s }).renderScale).toBe(s);
+    expect(normalizeRenderQuality({ fogMotion: "much" }).fogMotion).toBe(
+      "full",
+    );
     expect(hardwareScalingForRenderScale(0.5)).toBe(2);
     expect(hardwareScalingForRenderScale(1)).toBe(1);
+  });
+
+  it("moves the fog more coarsely on a weak card, and never when it is off", () => {
+    const q = RENDER_QUALITY_DEFAULTS;
+    expect(fogMotionNow(q, true)).toBe("full");
+    expect(fogMotionNow(q, false)).toBe("low");
+    expect(fogMotionNow({ ...q, renderScale: 0.75 }, true)).toBe("low");
+    expect(fogMotionNow({ ...q, fogMotion: "off" }, false)).toBe("off");
   });
 
   it("layers review URL overrides without changing the saved value", () => {
@@ -76,16 +93,62 @@ describe("render quality switches", () => {
     expect(
       applyRenderQualityQuery(
         base,
-        "?ao=1&coat=1&plastic=0&glow=off&renderScale=0.67",
+        "?ao=1&coat=1&plastic=0&glow=off&renderScale=0.67&fogMotion=off&fogKind=smoke",
       ),
     ).toEqual({
+      ...base,
       plastic: false,
       ssao: true,
       clearCoat: true,
       glow: false,
       renderScale: 0.67,
+      fogMotion: "off",
+      fogKind: "smoke",
     });
     expect(applyRenderQualityQuery(base, "?x=1")).toEqual(base);
     expect(base).toEqual(RENDER_QUALITY_DEFAULTS);
   });
+});
+
+it("keeps old device choices, review overrides and pending shader changes separate", () => {
+  const store = memory();
+  store.data.set(
+    RENDER_QUALITY_STORAGE_KEY,
+    JSON.stringify({ glow: false, renderScale: 0.8 }),
+  );
+  const session = qualitySession(store, new URL("https://example.org/?glow=1"));
+  const live = session.edit(
+    { ssao: true, frameLimit: 60 },
+    session.initial,
+    true,
+  );
+  expect(live).toMatchObject({
+    glow: true,
+    renderScale: 0.8,
+    frameLimit: 60,
+    ssao: false,
+  });
+  expect(readStoredRenderQuality(store)).toMatchObject({
+    glow: false,
+    ssao: true,
+    renderScale: 0.8,
+  });
+  expect(session.edit({ lamps: 4 }, live, false).ssao).toBe(false);
+  expect(limitedScale(QUALITY.ultra.renderScale, 3840, 2160, 8192, 2)).toBe(1);
+});
+it("chooses the highest sustained rate with CPU and GPU headroom, ignoring one outlier", () => {
+  const trial = (gpu: number) => ({
+    frames: [...Array(15).fill(16.7), 90],
+    gpu: [gpu, gpu, 90],
+    cpu: [8],
+  });
+  const all = {
+    low: trial(4),
+    medium: trial(8),
+    high: trial(12),
+    ultra: trial(15),
+  };
+  expect(bestPreset(all, 1000 / 120, false)).toBe("high");
+  expect(bestPreset(all, 1000 / 60, true)).toBe("medium");
+  expect(bestPreset(all, 1000 / 30, false)).toBe("ultra");
 });

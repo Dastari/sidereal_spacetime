@@ -103,6 +103,14 @@ export const symbolSize = ({ w, h }: Rect) =>
 export const overlap = (a: Rect, b: Rect) =>
   Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
   Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+/** When moving a label around an obstacle, keep it in the visible part of its room if it fits. */
+function visibleRoom(room: Rect, plot: Rect, block: Rect): Rect {
+  const x = Math.max(room.x, plot.x),
+    y = Math.max(room.y, plot.y),
+    w = Math.min(room.x + room.w, plot.x + plot.w) - x,
+    h = Math.min(room.y + room.h, plot.y + plot.h) - y;
+  return w >= block.w && h >= block.h ? { x, y, w, h } : room;
+}
 /** Places in a room for a block that cannot stay in its middle, the nearest first. */
 function asideIn(room: Rect, block: Rect): Rect[] {
   const dx = Math.max(0, (room.w - block.w) / 2 - 4),
@@ -576,13 +584,13 @@ export function createMapView(
           w: kind.w,
           h: kind.h,
         },
-        block = clearPlace(
-          standing.some((t) => overlap(middle, t))
-            ? asideIn(at, middle)
-            : [middle],
-          standing,
-          at,
-        ),
+        block = standing.some((t) => overlap(middle, t))
+          ? clearPlace(
+              asideIn(at, middle),
+              standing,
+              visibleRoom(at, frame.rect, middle),
+            )
+          : middle,
         covered = standing.reduce((sum, t) => sum + overlap(block, t), 0);
       if (covered < best.covered) best = { kind, block, covered };
       if (!covered) break;
@@ -896,6 +904,7 @@ export function createMapView(
       ui.invalidate();
     },
     draw(r: Rect, scene: MapScene, p: MapViewProps = {}) {
+      ui.phone?.pinch(ui, id, zoom);
       props = p;
       box = r;
       turned = !!p.turned;
@@ -972,6 +981,7 @@ export function createMapView(
               const { cx, cy, w, h } = markBox(frame, mark);
               return { x: cx - w / 2, y: cy - h / 2, w, h };
             });
+        if (p.north) standing.push(north);
         for (const area of areas) drawName(frame, area, area === chosen);
         const marks = placeMarks(frame, scene).filter((m) => m.inside);
         marks.sort(
@@ -1004,7 +1014,8 @@ export function createMapView(
         c.restore();
       });
       if (p.tools !== false) {
-        const s = targetSize(ui, 34),
+        const s = ui.phone ? 48 : targetSize(ui, 34),
+          gap = ui.phone ? 8 : 4,
           x = r.x + r.w - s - 10,
           y = r.y + r.h - 10 - (p.tools?.bottom ?? 0);
         const tools: [string, KitIcon, string, () => void, boolean][] = [
@@ -1024,7 +1035,7 @@ export function createMapView(
             `${id}-${name}`,
             icon,
             label,
-            { x, y: y - (tools.length - i) * (s + 4) + 4, w: s, h: s },
+            { x, y: y - (tools.length - i) * (s + gap) + gap, w: s, h: s },
             run,
             { variant: "secondary", disabled: off },
           ),

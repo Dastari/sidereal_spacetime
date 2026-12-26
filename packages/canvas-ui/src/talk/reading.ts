@@ -54,6 +54,7 @@ export function createReadingWindow(
       return;
     }
     if (view.state === "reading") {
+      ui.wake(80);
       drawProgress(
         ui,
         { x: r.x, y: r.y + 8, w: r.w, h: 60 },
@@ -65,7 +66,7 @@ export function createReadingWindow(
       );
       return;
     }
-    const foot = view.lead || view.facts?.length ? 52 : 0;
+    const foot = view.lead || view.facts?.length ? (ui.phone ? 60 : 52) : 0;
     page.draw({ ...r, h: r.h - foot }, (v) => {
       let y = v.y;
       const paper = view.kind === "note" || view.kind === "pad";
@@ -93,7 +94,7 @@ export function createReadingWindow(
       return { h: y - v.y };
     });
     if (!foot) return;
-    const h = 38,
+    const h = ui.phone ? 48 : 38,
       y = r.y + r.h - h,
       w = Math.min(210, (r.w - 10) / 2);
     let x = r.x;
