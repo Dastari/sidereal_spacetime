@@ -1,6 +1,6 @@
+import { stockId } from "@sidereal/content/material-stock";
 import { RECOVERY } from "@sidereal/content/recycling";
 import { REPAIRS } from "@sidereal/content/industry-core";
-import { stockId } from "@sidereal/content/material-stock";
 /** A factory on a conveyor layout: machines run by `stepFactory`, stock bins, and
  * the belt network between them (#469). Local test rules with a fixed 50 ms step.
  * It never touches world state. A server can own exactly the same state later. */
@@ -42,7 +42,13 @@ import {
   stepFactory,
   type Plant,
 } from "./factory";
-import { orderOpen, orderRuns, type Order } from "./factory-orders";
+import {
+  routesOf,
+  sinksFrom,
+  orderOpen,
+  orderRuns,
+  type Order,
+} from "./factory-orders";
 
 export type PlantStatus =
   | "working"
@@ -318,6 +324,36 @@ function accept(floor: Floor, port: FloorPort, load: Load) {
   }
   return false;
 }
+function mixedDemand({ state, net }: Floor, port: FloorPort, key: string) {
+  const linked =
+    routesOf(net)
+      .find((r) => r.from === port)
+      ?.to.filter((s) => s.ownerKind === "machine") ?? [];
+  if (!linked.length) return true;
+  const owners = new Set(linked.map((s) => s.owner));
+  let need = 0,
+    tooling = false;
+  for (const owner of owners)
+    for (const id of lanesOf(state, owner)) {
+      const plant = state.plants[id]!;
+      if (!orderOpen(state.orders?.[id])) continue;
+      if (!plant.work?.recipe?.id.includes("workshop/part/")) return true;
+      tooling = true;
+      need += Math.max(
+        0,
+        (plant.work.recipe.inputs[key] ?? 0) - partHeld(plant, key),
+      );
+    }
+  if (!tooling) return true;
+  if (!need) return false;
+  for (const [i, load] of state.belts.loads.entries())
+    if (
+      load?.product === key &&
+      sinksFrom(net, i).some((s) => owners.has(s.owner))
+    )
+      need--;
+  return need > 0;
+}
 function supply(floor: Floor, port: FloorPort): Load | undefined {
   const { state, catalog } = floor;
   const lane = laneOf(port);
@@ -331,6 +367,9 @@ function supply(floor: Floor, port: FloorPort): Load | undefined {
     for (let i = 0; i < offers.length && !product; i++) {
       const at = ((next[lane] ?? 0) + i) % offers.length;
       if (!bill[offers[at]]) continue;
+      // Mixed tooling belts must stop sending a material as soon as enough is
+      // en route. Otherwise the first surplus item blocks all other materials.
+      if (offers.length > 1 && !mixedDemand(floor, port, offers[at]!)) continue;
       product = offers[at];
       next[lane] = (at + 1) % offers.length;
     }

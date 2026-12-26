@@ -1,3 +1,4 @@
+import { giveItems } from "./rules/quests";
 import { describe, expect, test } from "vitest";
 import * as worldModule from "./index";
 import { deckCargoGridBounds } from "./cargo-containers";
@@ -598,4 +599,48 @@ describe("production world module: inventory transfer, splitting, and rollback",
     const second = runScenario();
     expect(second).toEqual(first);
   });
+});
+
+test("only the holder can accept a lower grade once, with no change to quantity or pin", () => {
+  const w = createWorldTestContext(),
+    { harness: h } = w;
+  w.configureStarterPrefab(FED_WREN_PIN);
+  const a = w.connectDevPlayer("grade-a"),
+    b = w.connectDevPlayer("grade-b");
+  const { characterId } = w.enterPlayer(a, "Alice"),
+    other = w.enterPlayer(b, "Bob");
+  h.withReducerTx(a.auth, (ctx) =>
+    giveItems(ctx, characterId, [{ item: "iron-ingot", count: 2 }]),
+  );
+  const item = [...h.db.inventoryItem.by_character.filter(characterId)].find(
+    (i) => i.definitionId === "iron-ingot",
+  )!;
+  h.withReducerTx(a.auth, (ctx) =>
+    ctx.db.inventoryItem.id.update({ ...item, grade: 2 }),
+  );
+  const pin = h.db.inventoryItemPin.itemId.find(item.id);
+  const command = {
+    itemId: item.id,
+    fromGrade: 2,
+    grade: 1,
+    operationId: "use-grade",
+    expectedRevision:
+      h.db.inventoryState.characterId.find(characterId)!.revision,
+  };
+  expect(() =>
+    h.withReducerTx(b.auth, (ctx) =>
+      worldModule.useOrdinaryStock(ctx, {
+        ...command,
+        expectedRevision: ctx.db.inventoryState.characterId.find(
+          other.characterId,
+        )!.revision,
+      }),
+    ),
+  ).toThrow("Carry");
+  for (let i = 0; i < 2; i++)
+    h.withReducerTx(a.auth, (ctx) =>
+      worldModule.useOrdinaryStock(ctx, command),
+    );
+  expect(h.db.inventoryItem.id.find(item.id)).toEqual({ ...item, grade: 1 });
+  expect(h.db.inventoryItemPin.itemId.find(item.id)).toEqual(pin);
 });

@@ -1,6 +1,6 @@
+import { veinGrades } from "@sidereal/content/material-grades";
 import { perEconomy } from "@sidereal/content/economy-factors";
 import { FIELDS as FIELD_RULES } from "@sidereal/content/economy-private";
-import { veinGrades } from "@sidereal/content/material-grades";
 /**
  * Server authority for procedural asteroid field entities (#1180, #1045):
  * - Caches compiled procedural fields per (systemId, map revision) to avoid per-tick JSON.parse.
@@ -587,9 +587,11 @@ export function nearbyProceduralFieldRockVeins(
       rockId: rock.id,
       systemId,
       primaryMaterialId: primary,
-      selectedUnits: veins
-        .filter((v) => v.materialId === primary)
-        .reduce((n, v) => n + (v.selected ?? 0), 0),
+      selectedUnits: !known
+        ? 0
+        : veins
+            .filter((v) => v.materialId === primary)
+            .reduce((n, v) => n + (v.selected ?? 0), 0),
       veinAppearance,
       remainingUnits,
       totalUnits,

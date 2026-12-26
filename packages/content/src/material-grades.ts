@@ -1,3 +1,5 @@
+import { grades } from "./grade-settings";
+import { plainPartId } from "./technology";
 import { stockKey, gradedMaterial } from "./material-stock";
 /** Material Grades and Late Technology. Shared server and preview rules. */
 import type { FieldRawMaterialId } from "./asteroid-fields";
@@ -7,7 +9,7 @@ import { partMaterials } from "./ship-materials";
 import { SKILL_RANKS } from "./progression";
 import {
   hasTechnology,
-  OPEN_TECHNOLOGY,
+  technologyLimit,
   technologyBill,
   technologyOf,
   technologyPrice,
@@ -30,23 +32,23 @@ export function veinGrades(
   field: string,
   ore: FieldRawMaterialId,
   kg: number,
-  open: Technology = OPEN_TECHNOLOGY,
+  open: Technology = technologyLimit(),
 ) {
   if (!Number.isSafeInteger(kg) || kg < 0) throw Error("Invalid vein mass");
   let selected = 0;
   if (open >= 3) {
     if (field === "keystone-deep" && ore === "iron-ore")
-      selected = Math.floor(kg / 10);
+      selected = Math.floor((kg * grades.core()) / 100);
     if (
       field === "plasma-storm-rocks" &&
       (ore === "nickel-ore" || (ore === "titanium-ore" && open >= 4))
     )
-      selected = kg;
+      selected = Math.floor((kg * grades.storm()) / 100);
     if (
       (field === "gregale-ice" || field === "alisio-ice") &&
       ore === "phase-quartz"
     )
-      selected = kg;
+      selected = Math.floor((kg * grades.ice()) / 100);
   }
   return { 1: kg - selected, 2: selected };
 }
@@ -77,6 +79,47 @@ export function orderChoice(p: Product) {
     : p.id;
 }
 
+export const weaponLevel = (maker: number, grade: number) =>
+  Math.min(maker, grades.weapon[grade - 1]!());
+
+export function partProduct(
+  p: Product,
+  catalog: ReadonlyMap<string, Product>,
+  limits: ReturnType<typeof workshopLimits>,
+): Product | undefined {
+  const t = technologyOf(p.id);
+  const base = catalog.get(plainPartId(p.id));
+  if (
+    !base ||
+    t === 1 ||
+    !p.recipe ||
+    !p.id.startsWith("component:") ||
+    t > limits.technology
+  )
+    return;
+  const q = gradedPartOrder(base, t, limits.technology);
+  if (!q) return;
+  const inputs = { ...q.ordinary };
+  const add = (id: string, n: number) => {
+    if (n) inputs[id] = (inputs[id] ?? 0) + n;
+  };
+  for (const bill of [q.refined, q.blanks])
+    for (const [key, n] of Object.entries(bill)) add(stockKey(key, q.grade), n);
+  add("iron-ingot", q.supportIronKg);
+  return {
+    ...p,
+    costCredits: q.costCredits,
+    recipe: {
+      ...p.recipe,
+      id: "workshop/part/" + p.id,
+      inputs,
+      seconds: q.assemblySeconds,
+      energyKj: Math.ceil(
+        (p.recipe.energyKj * q.assemblySeconds) / p.recipe.seconds,
+      ),
+    },
+  };
+}
 export function workshopProducts(
   p: Product,
   limits: ReturnType<typeof workshopLimits>,
@@ -149,20 +192,26 @@ function rank(value: number) {
 export function workshopLimits(
   machine: Technology,
   skills: { industry: number; engineering: number },
-  open: Technology = OPEN_TECHNOLOGY,
+  open: Technology = technologyLimit(),
 ) {
   const industry = rank(skills.industry);
   const refining = Math.max(
-    machine >= 4 ? 3 : machine >= 2 ? 2 : 1,
-    industry >= 7 ? 3 : industry >= 3 ? 2 : 1,
+    machine >= grades.plant3() ? 3 : machine >= grades.plant2() ? 2 : 1,
+    industry >= grades.skill3() ? 3 : industry >= grades.skill2() ? 2 : 1,
   );
   return {
     grade: Math.min(minimumGrade[open], refining) as MaterialGrade,
     technology: Math.min(
       open,
-      Math.max(machine, 1 + Math.floor(rank(skills.engineering) / 2)),
+      Math.max(
+        machine,
+        1 + Math.floor(rank(skills.engineering) / grades.engineering()),
+      ),
     ) as Technology,
-    yieldKg: 2 + Math.floor(industry / 4),
+    yieldKg: Math.min(
+      grades.batch() - 1,
+      grades.yield() + Math.floor(industry / grades.bonus()),
+    ),
   };
 }
 
@@ -181,16 +230,16 @@ export function refiningPass(
   )
     return undefined;
   const batches = Math.ceil(wantedKg / limits.yieldKg);
-  const inputKg = 10 * batches,
+  const inputKg = grades.batch() * batches,
     outputKg = limits.yieldKg * batches;
-  if (!Number.isSafeInteger(batches * 12)) return undefined;
+  if (!Number.isSafeInteger(batches * grades.seconds())) return undefined;
   return {
     grade: (from + 1) as MaterialGrade,
     batches,
     inputKg,
     outputKg,
     slagKg: inputKg - outputKg,
-    seconds: batches * 12,
+    seconds: batches * grades.seconds(),
   };
 }
 
@@ -200,7 +249,7 @@ export function refiningPass(
 export function gradedPartOrder(
   base: Product,
   technology: Technology,
-  open: Technology = OPEN_TECHNOLOGY,
+  open: Technology = technologyLimit(),
 ) {
   const id = base.id.slice("component:".length);
   if (
@@ -234,7 +283,11 @@ export function gradedPartOrder(
   const blanks: Bill = {};
   // Only one parts-fabricator load needs precision tooling per pass.
   // Larger assemblies use ordinary iron to hold that tooling in place.
-  const preciseKg = Math.min(kg, FACTORY_PROFILES.fabricator_sm.bufferUnits);
+  const preciseKg = Math.min(
+    kg,
+    grades.tooling(),
+    FACTORY_PROFILES.fabricator_sm.bufferUnits,
+  );
   const blankKg = preciseKg * (factor - 1);
   const supportIronKg = (kg - preciseKg) * (factor - 1);
   if (blankKg) {
@@ -258,4 +311,20 @@ export function gradedPartOrder(
     assemblySeconds: base.recipe.seconds * factor,
     costCredits: base.costCredits * factor,
   };
+}
+export function gradeHint(limit: MaterialGrade) {
+  if (limit > 1) return;
+  const why =
+    technologyLimit() < 3
+      ? "Technology 3 is closed"
+      : "Needs Industry " +
+        grades.skill2() +
+        " or a T" +
+        grades.plant2() +
+        " machine";
+  return (
+    "G2 closed · " +
+    why +
+    ". To use better stock, choose Use as G1 in your bag."
+  );
 }

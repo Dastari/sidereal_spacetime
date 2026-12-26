@@ -1,3 +1,4 @@
+import { studyNumber } from "./grade-settings";
 /**
  * Plans for ship parts of a better technology (wiki "Design/Features/Proposed/Technology Levels"),
  * learned at the research desk like the armour sets of `research.ts`: a spare part, a little of the
@@ -15,7 +16,7 @@ import {
 
 const HOUR = 3_600_000_000n;
 /** Beside the spare part, and at the desk of a public station. Proposals. */
-export const PLAN_STUDY: Readonly<
+const studyDefaults: Readonly<
   Record<
     Exclude<Technology, 1>,
     { readonly bill: Bill; readonly micros: bigint }
@@ -33,6 +34,45 @@ export const PLAN_STUDY: Readonly<
   },
 };
 
+export const PLAN_STUDY = Object.fromEntries(
+  Object.entries(studyDefaults).map(([id, { bill, micros }]) => {
+    const hours = studyNumber(
+      "study" + id,
+      "Study T" + id,
+      "hours",
+      Number(micros / HOUR),
+      1,
+      720,
+    );
+    const amounts = Object.entries(bill).map(
+      ([key, n]) =>
+        [
+          key,
+          studyNumber(
+            "study" + id + "-" + key,
+            "Study T" + id + " " + key,
+            "kg",
+            n,
+            1,
+            1000,
+          ),
+        ] as const,
+    );
+    return [
+      id,
+      {
+        get micros() {
+          return BigInt(hours()) * HOUR;
+        },
+        get bill() {
+          return Object.fromEntries(
+            amounts.map(([key, read]) => [key, read()]),
+          );
+        },
+      },
+    ];
+  }),
+) as typeof studyDefaults;
 export interface PartPlan {
   /** `technologyPlanId`: "reactor-3". */
   readonly id: string;

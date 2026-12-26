@@ -2,7 +2,7 @@
 import { SenderError } from "spacetimedb/server";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import {
-  OPEN_TECHNOLOGY,
+  technologyLimit,
   technologyPlanId,
   technologyRefusal,
 } from "@sidereal/content/technology";
@@ -29,7 +29,7 @@ export function assertTechnologyAllowed(
         engineeringRank: skillProgress(Number(engineering?.experience ?? 0n))
           .rank,
       },
-      OPEN_TECHNOLOGY,
+      technologyLimit(),
     );
   if (refusal) throw new SenderError(refusal);
 }
