@@ -5,6 +5,10 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { canvasPixels } from "@sidereal/content/screen-fit";
 import { afterEach, expect, test, vi } from "vitest";
+import { SCREEN_GLASS } from "@sidereal/content/station-screen-glass";
+import { stationScreens } from "@sidereal/content/station-screens";
+import { FEED_PX } from "./feeds";
+import { cropTo } from "./screen-material";
 import { attachPageScreens, type PageScreen } from "./page-screens";
 
 const cleanup: (() => void)[] = [];
@@ -123,3 +127,33 @@ test.each([
     }
   },
 );
+
+/** Points of a circle of a page or picture, on the glass, metres from its middle. */
+const circle = (
+  size: { width: number; height: number },
+  glass: { widthM: number; heightM: number },
+) =>
+  Array.from({ length: 24 }, (_, i) => {
+    const turn = (i / 24) * Math.PI * 2,
+      r = Math.min(size.width, size.height) * 0.4;
+    return Math.hypot(
+      ((Math.cos(turn) * r) / size.width) * glass.widthM,
+      ((Math.sin(turn) * r) / size.height) * glass.heightM,
+    );
+  });
+const round = (radii: number[]) => Math.max(...radii) / Math.min(...radii) - 1;
+test("a circle is a circle on the glass: of a page, and of a camera picture", () => {
+  for (const [id, glass] of Object.entries(SCREEN_GLASS))
+    for (const use of ["room", "use"] as const)
+      expect(round(circle(canvasPixels(glass, use), glass)), id).toBeLessThan(
+        0.01,
+      );
+  for (const { id, widthM, heightM, slots } of stationScreens("keystone"))
+    for (const { w, h } of slots) {
+      const part = { widthM: w * widthM, heightM: h * heightM },
+        { width, height } = FEED_PX.main,
+        [across, up] = cropTo(part.widthM / part.heightM, width / height),
+        seen = { width: width * across, height: height * up };
+      expect(round(circle(seen, part)), id).toBeLessThan(0.01);
+    }
+});

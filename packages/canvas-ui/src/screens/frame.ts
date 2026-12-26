@@ -11,6 +11,7 @@ import type { ScreenLook } from "./themes";
 export interface ScreenPage {
   readonly id: string;
   readonly title: string;
+  readonly short?: string;
   readonly icon?: ScreenArt;
   readonly close: () => void;
   /** Nothing is painted where the page has nothing. */
@@ -42,6 +43,7 @@ export function drawScreenFrame(
     {
       ...{
         title: page.title,
+        short: page.short,
         icon: page.icon,
         size: 20,
         edge: EDGE,
@@ -73,6 +75,8 @@ export function drawStrip(
   r: Rect,
   p: {
     title: string;
+    /** Where the whole title has no room. */
+    short?: string;
     icon?: ScreenArt;
     size: number;
     edge: number;
@@ -87,10 +91,15 @@ export function drawStrip(
 ) {
   const { band } = look,
     c = ui.ctx,
-    title = p.title.toUpperCase(),
     mark = look.emblem || p.icon ? r.h * 0.68 : 0,
     lead = mark ? mark + p.edge * 0.8 : 0,
     room = r.w - lead - p.edge * 2 - (p.leave ?? 0),
+    whole = p.title.toUpperCase(),
+    title =
+      p.short &&
+      textWidth(ui, whole, Math.min(p.size, ui.screen?.least ?? p.size)) > room
+        ? p.short.toUpperCase()
+        : whole,
     // The wide letters of titles, or the usual ones where those have no room.
     face = textWidth(ui, title, p.size, "title") <= room ? "title" : "label",
     least = ui.screen?.least ?? p.size,

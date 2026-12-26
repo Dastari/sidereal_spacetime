@@ -281,6 +281,7 @@ export function createShopSource(
       });
     return {
       ...{ id: "job-" + j.id, title: j.name, icon: "waypoint" },
+      ...{ short: capital(j.kind), pictureShape: 1 },
       back: way.length > 1 ? back : undefined,
       headline: j.step,
       picture: jobPicture(j),

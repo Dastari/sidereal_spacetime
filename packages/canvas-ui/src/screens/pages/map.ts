@@ -17,12 +17,16 @@ import type { ScreenSource } from "../sheet-view";
 
 const ROOM = "map-room-";
 /** The rooms of the deck without a word, the place of the panel, and the way. */
+const shapeOf = ([x0, y0, x1, y1]: readonly number[]) =>
+  (x1! - x0!) / (y1! - y0!);
 export function deckPicture(
   ways: StationWays,
   here: WayPlace,
   guide?: StationGuide,
   /** The rooms can be pressed, and the one under the pointer lights up. */
   use?: { press(room: string): void; over(room: string | undefined): void },
+  /** On a tall glass only the part around the panel, as large as it can be read. */
+  near = false,
 ): IdlePicture {
   const { bounds, areas } = deckScene(ways.plan, here.wing, here.deck),
     [x0, y0, x1, y1] = bounds,
@@ -31,8 +35,15 @@ export function deckPicture(
     );
   return (ui: CanvasUI, r: Rect, t: number) => {
     const c = ui.ctx,
-      k = Math.min(r.w / (x1 - x0), r.h / (y1 - y0)),
-      left = r.x + (r.w - (x1 - x0) * k) / 2,
+      whole = Math.min(r.w / (x1 - x0), r.h / (y1 - y0)),
+      closer = near && r.h > r.w,
+      k = closer ? Math.max(whole, (r.h * 0.9) / (y1 - y0)) : whole,
+      wide = (x1 - x0) * k,
+      left =
+        wide > r.w
+          ? r.x +
+            Math.min(0, Math.max(r.w - wide, r.w / 2 - (here.at[0] - x0) * k))
+          : r.x + (r.w - wide) / 2,
       low = r.y + (r.h + (y1 - y0) * k) / 2,
       at = ([x, y]: readonly [number, number]) =>
         [left + (x - x0) * k, low - (y - y0) * k] as const,
@@ -45,13 +56,18 @@ export function deckPicture(
         )?.id;
     use?.over(hovered);
     c.save();
+    if (closer) {
+      c.beginPath();
+      c.rect(r.x, r.y, r.w, r.h);
+      c.clip();
+    }
     for (const { loops, color, id, label, press } of areas) {
       if (use && press) {
         const corners = loops[0]!.map(at),
           [xs, ys] = [corners.map(([x]) => x), corners.map(([, y]) => y)],
           rect = { x: Math.min(...xs), y: Math.min(...ys) };
         ui.hits.push({
-          ...{ id: ROOM + id, label, action: () => use.press(id) },
+          ...{ id: ROOM + id, label: label ?? "", action: () => use.press(id) },
           rect: {
             ...rect,
             w: Math.max(...xs) - rect.x,
@@ -174,7 +190,8 @@ export function createMapSource(
           .sort((a, b) => a.distance! - b.distance!),
       }))
       .filter((area) => area.places.length),
-    quiet = deckPicture(ways, here),
+    shape = shapeOf(deckScene(ways.plan, here.wing, here.deck).bounds),
+    quiet = deckPicture(ways, here, undefined, undefined, true),
     placed = placePicture(
       nameText(ways.rooms.get(here.room)?.name ?? "Map"),
       quiet,
@@ -206,6 +223,14 @@ export function createMapSource(
       };
       guide(place.room);
     });
+  /** Beside the map on a wide glass: one press, and the way is lit. */
+  const nearest = [...places]
+    .sort((a, b) => a.distance! - b.distance!)
+    .slice(0, 3)
+    .map((place) => ({
+      ...{ id: place.room, label: nameText(place.name) },
+      ...{ value: walkingDistance(place.distance!), run: choose(place) },
+    }));
   const back = () => {
     if (!finding) return false;
     go(() => {
@@ -223,6 +248,7 @@ export function createMapSource(
         return {
           ...{ id: "way", title: "Map", icon: "map-pin", back },
           picture: (ui, r) => picture(ui, r, 0),
+          pictureShape: shape,
           headline: nameText(place.name),
           text:
             place.deck === here.deck
@@ -262,6 +288,8 @@ export function createMapSource(
       return {
         ...{ id: "map", title: "Map", icon: "map-pin" },
         picture: (ui, r) => pressed(ui, r, 0),
+        pictureShape: shape,
+        extra: nearest,
         headline: nameText(room?.name ?? "Station"),
         text: place
           ? `${walkingDistance(place.distance!)} from here.`

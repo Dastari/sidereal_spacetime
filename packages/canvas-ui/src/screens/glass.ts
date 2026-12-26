@@ -6,6 +6,7 @@
  */
 import type {
   ScreenFeedFrame,
+  ScreenTheme,
   WorldScreen,
 } from "@sidereal/content/world-screens";
 import type { ScreenDrawing } from "@sidereal/render/world-screens/drawing";

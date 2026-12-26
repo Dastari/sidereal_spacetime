@@ -14,7 +14,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
-import { Vector4 } from "@babylonjs/core/Maths/math.vector";
+import { Vector2, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -100,6 +100,7 @@ uniform vec4 area;
 uniform vec3 dark;
 uniform vec3 light;
 uniform float edge;
+uniform vec2 crop;
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx)*0.1031);
   q += dot(q,q.yzx+33.33);
@@ -142,7 +143,8 @@ void main() {
   vec2 at = vAt;
   float band = hash(vec2(floor(at.y*13.0),floor(state.z*3.0)));
   at.x = fract(at.x+state.y*(band-0.5)*0.4*step(0.45,band));
-  vec4 seen = texture2D(picture,at);
+  // A picture of another shape loses its edges and is never squeezed.
+  vec4 seen = texture2D(picture,0.5+(at-0.5)*crop);
   float grey = dot(seen.rgb,vec3(0.3,0.59,0.11));
   vec3 tinted = mix(dark,light,smoothstep(0.0,0.85,grey));
   vec3 color = mix(tinted,seen.rgb+dark*(1.0-grey),look.x);
@@ -278,11 +280,22 @@ export interface ScreenMaterialOptions {
   seeThrough?: boolean;
   /** Drawn by the interface: no grain in it. */
   page?: boolean;
+  /** Width over height of the picture, when that is not the shape of the part. */
+  pictureShape?: number;
   tone?: ScreenTone;
   /** Cells of the panel up the glass. Left out: one for each two rows of the picture,
    * or 180. */
   rows?: number;
 }
+/** How much of a picture is seen on a part of another shape, across and up: it fills
+ * the part, and its pixels stay square. */
+export const cropTo = (
+  part: number,
+  picture = part,
+): readonly [across: number, up: number] => [
+  Math.min(1, part / picture),
+  Math.min(1, picture / part),
+];
 export function createScreenMaterial(
   scene: Scene,
   name: string,
@@ -298,7 +311,16 @@ export function createScreenMaterial(
         uniforms: [
           "worldViewProjection",
           "worldView",
-          ...["state", "look", "cells", "area", "dark", "light", "edge"],
+          ...[
+            "state",
+            "look",
+            "cells",
+            "area",
+            "dark",
+            "light",
+            "edge",
+            "crop",
+          ],
         ],
         samplers: ["picture"],
         needAlphaBlending: seeThrough,
@@ -337,6 +359,11 @@ export function createScreenMaterial(
     material.setTexture("picture", next ?? none);
   }
   material.setTexture("picture", none);
+  const [across, up] = cropTo(
+    (part.w * widthM) / Math.max(0.01, part.h * heightM),
+    options.pictureShape,
+  );
+  material.setVector2("crop", new Vector2(across, up));
   tone(options.tone ?? PAGE_TONE);
   picture(options.picture);
   rows(options.rows ?? Math.max(24, (shown?.getSize().height ?? 360) / 2));

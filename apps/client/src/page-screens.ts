@@ -54,7 +54,7 @@ function deviceOffer(offer: TipOffer) {
           : shop && run.kind === "panel"
             ? [`shop ${offer.id}`, shop, run.panel]
             : [],
-    found = what && DEVICE_PAGES[what];
+    found = what ? DEVICE_PAGES[what] : undefined;
   return found && { about: about!, ...found, panel: found.panel ?? panel! };
 }
 /** The page of a nearby thing, and whether the player may use it from here. */

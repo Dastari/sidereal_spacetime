@@ -1,3 +1,5 @@
+import { canvasPixels, fitScreen } from "@sidereal/content/screen-fit";
+import { SCREEN_GLASS } from "@sidereal/content/station-screen-glass";
 import { placeTheme } from "@sidereal/content/world-screens";
 import { expect, test } from "vitest";
 import { stationPageScreens } from "./page-screens";
@@ -46,4 +48,28 @@ test("every panel on the walls of both stations has a page and looks into its ro
       expect(before?.id, id).toBe(room);
     }
   }
+});
+
+test("a page has the shape of its glass on every screen of the game", () => {
+  const glasses = [
+    ...Object.entries(SCREEN_GLASS).map(([id, glass]) => ({ id, ...glass })),
+    ...["keystone", "tumbe"].flatMap((id) =>
+      stationPageScreens(stationStructure(id, 1)!),
+    ),
+    // Shapes that no part has yet.
+    { id: "door sign", widthM: 0.5, heightM: 0.16 },
+    { id: "square", widthM: 0.3, heightM: 0.3 },
+    { id: "pillar", widthM: 0.4, heightM: 1.7 },
+  ];
+  for (const glass of glasses)
+    for (const use of ["room", "use"] as const) {
+      const shape = glass.widthM / glass.heightM,
+        canvas = canvasPixels(glass, use),
+        page = fitScreen(glass, use);
+      expect(
+        Math.abs(canvas.width / canvas.height / shape - 1),
+        `${glass.id} ${use}`,
+      ).toBeLessThan(0.01);
+      expect(page.width / page.height).toBeCloseTo(shape, 5);
+    }
 });

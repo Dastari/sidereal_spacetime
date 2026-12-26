@@ -59,7 +59,6 @@ const USE_HEIGHT = 288,
  * fills a monitor with 720 lines. */
 const ROOM_CANVAS_PER_M = 213,
   MOST = { room: [768, 384], use: [1280, 720] } as const;
-const even = (v: number) => Math.max(2, Math.round(v / 2) * 2);
 
 /** Pages for a screen that is used from where the player stands: less on each of them,
  * so that the letters keep their real pixels. In steps, so that a page does not move
@@ -110,12 +109,25 @@ export function fitScreen(
     scale: canvasPixels(size, use).width / width,
   };
 }
+/** The canvas has the shape of its glass, whatever that is: its pixels are square
+ * there. Of the whole numbers near the size that is wanted, those that fit best. */
 export function canvasPixels({ widthM, heightM }: GlassSize, use: ScreenUse) {
   const [w, h] = MOST[use],
     perM = Math.min(
       w / widthM,
       h / heightM,
       use === "room" ? ROOM_CANVAS_PER_M : Infinity,
-    );
-  return { width: even(widthM * perM), height: even(heightM * perM) };
+    ),
+    // Counted along the shorter side, where a pixel is worth most.
+    [short, long] = [Math.min(widthM, heightM), Math.max(widthM, heightM)],
+    most = Math.max(2, Math.floor(short * perM + 0.01));
+  let best = { short: 0, long: 0, off: Infinity };
+  for (let n = most; n > Math.max(0, most - 8); n--) {
+    const across = Math.round((n * long) / short),
+      off = Math.abs((across * short) / (n * long) - 1);
+    if (off < best.off - 0.0005) best = { short: n, long: across, off };
+  }
+  return heightM > widthM
+    ? { width: best.short, height: best.long }
+    : { width: best.long, height: best.short };
 }

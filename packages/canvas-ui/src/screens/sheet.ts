@@ -57,11 +57,15 @@ export interface ScreenSheet {
   /** Another one starts at its first page. */
   readonly id: string;
   readonly title: string;
+  /** In place of the title on a narrow glass. */
+  readonly short?: string;
   readonly icon?: ScreenArt;
   /** The page is clear: what lies behind the glass is its picture. */
   readonly through?: boolean;
   /** A picture as high as the page, with the headline and the tiles beside it. */
   readonly picture?: ScreenArt;
+  /** Width over height of the picture: it gets no more room than it fills. */
+  readonly pictureShape?: number;
   readonly headline?: string;
   readonly headlineTone?: ScreenTone;
   /** Beside the keys where there is room: what one has to spend. */
@@ -80,6 +84,8 @@ export interface ScreenSheet {
   /** One or two short sentences. */
   readonly text?: string;
   readonly tiles?: readonly ScreenTile[];
+  /** More to press beside the picture, on a glass that has room for all of it. */
+  readonly extra?: readonly ScreenTile[];
   /** What one can do here, at most three. */
   readonly keys?: readonly ScreenKeyButton[];
 }
@@ -156,9 +162,45 @@ export function drawSheet(
   return pages;
 }
 
-/** Everything on one page where it has room; else the picture, the words and the
- * tiles each on their own. */
+/** Everything on one page where it has room. Where it has not, the sentence goes to a
+ * page of its own first, then the picture: what one gets for it and what one can do
+ * stay together. Else the picture, the words and the tiles each on their own. */
 function leavesOf(
+  ui: CanvasUI,
+  r: Rect,
+  sheet: ScreenSheet,
+  upright: boolean,
+  at: {
+    typed?: number;
+    shown?: (count: number, of: number) => void;
+  } = {},
+): Leaf[] {
+  const { picture, figure, text, tiles, extra } = sheet,
+    fit = (part: ScreenSheet) => leavesFor(ui, r, part, upright, at, true),
+    more = tiles?.length ? [] : (extra ?? []);
+  // Two of them at least, or none.
+  for (let n = more.length; n > 1; n--) {
+    const all = fit({ ...sheet, tiles: more.slice(0, n) });
+    if (all) return all;
+  }
+  const all = fit(sheet);
+  if (all) return all;
+  const own = (part: Partial<ScreenSheet>) =>
+    leavesFor(ui, r, { ...part, id: "", title: "" }, upright, at)!;
+  if (figure && text) {
+    const most = fit({ ...sheet, text: undefined });
+    if (most) return [...most, ...own({ text })];
+  }
+  if (figure && picture) {
+    const most = fit({ ...sheet, picture: undefined });
+    if (most) return [...most, ...own({ picture })];
+    const least =
+      text && fit({ ...sheet, ...{ picture: undefined, text: undefined } });
+    if (least) return [...least, ...own({ picture }), ...own({ text })];
+  }
+  return leavesFor(ui, r, sheet, upright, at)!;
+}
+function leavesFor(
   ui: CanvasUI,
   r: Rect,
   sheet: ScreenSheet,
@@ -169,9 +211,11 @@ function leavesOf(
   }: {
     typed?: number;
     shown?: (count: number, of: number) => void;
-  } = {},
-): Leaf[] {
-  const { picture, figure } = sheet,
+  },
+  /** Undefined comes back when it is not all together on a page. */
+  together = false,
+): Leaf[] | undefined {
+  const { picture, figure, pictureShape: shape = 0 } = sheet,
     tiles = sheet.tiles ?? [],
     words = !!figure || !!sheet.text;
   const headline = (body: Rect, most: number) => {
@@ -234,30 +278,41 @@ function leavesOf(
   let body = r,
     part = r;
   if (picture && upright) {
-    part = { ...r, h: r.h * 0.44 };
+    part = { ...r, h: Math.min(r.h * 0.44, shape ? r.w / shape : r.h) };
     body = { ...r, y: r.y + part.h + GAP, h: r.h - part.h - GAP };
   } else if (picture) {
     // A sign needs less than a map.
     const w =
       typeof picture === "string"
         ? r.w * 0.32
-        : Math.min(r.w * (r.w < 400 ? 0.46 : 0.54), r.h * 1.7);
+        : Math.min(
+            r.w * (r.w < 400 ? 0.46 : 0.54),
+            r.h * (shape ? Math.max(0.8, shape) : 1.7),
+          );
     part = { ...r, w };
     body = { ...r, x: r.x + w + 14, w: r.w - w - 14 };
   }
   const head = headline(body, 2),
     { rest } = head,
     both = words && tiles.length > 0,
-    // The words beside the tiles, or above them on an upright glass.
+    // A sentence alone stands above the tiles. A figure stands beside them, or
+    // above them on an upright glass.
+    above = upright || !figure,
     said = !both
       ? rest
-      : upright
-        ? { ...rest, h: Math.min(rest.h * 0.4, 150) }
+      : above
+        ? {
+            ...rest,
+            h: figure
+              ? Math.min(rest.h * 0.4, 150)
+              : ui.wrap(sheet.text!, rest.w, LETTER, "label").length *
+                (LETTER + 3),
+          }
         : { ...rest, w: Math.min(rest.w * 0.4, 250) },
     figures = words ? figureOf(ui, said, sheet, upright || both) : undefined,
     tiled = !both
       ? rest
-      : upright
+      : above
         ? { ...rest, y: rest.y + said.h + GAP, h: rest.h - said.h - GAP }
         : { ...rest, x: rest.x + said.w + 14, w: rest.w - said.w - 14 },
     top = () => {
@@ -274,6 +329,7 @@ function leavesOf(
     (!picture || all.length === 1)
   )
     return all;
+  if (together) return undefined;
 
   // One after the other.
   const leaves: Leaf[] = [];
@@ -391,7 +447,10 @@ function grid(
   )
     least.h = 36;
   const rows = Math.floor((r.h + gap) / (least.h + gap)),
-    shown = Math.max(1, Math.min(listed ? 5 : 4, rows)),
+    shown = Math.max(
+      1,
+      Math.min(listed ? 5 : upright && !pictures ? 8 : 4, rows),
+    ),
     // Few tiles are not stretched over the whole glass.
     used = Math.min(shown, Math.max(1, Math.ceil(tiles.length / columns))),
     h = Math.min(least.h * 1.7, (r.h - gap * (used - 1)) / used);
@@ -613,7 +672,12 @@ function figureOf(
     fits,
     draw() {
       const head = f ? size + label + bar + 8 : 0;
-      let y = words.y + Math.max(0, (words.h - head - shown.length * line) / 2);
+      // A sentence stands under its headline, a number in the middle of its room.
+      let y =
+        words.y +
+        (f && !below
+          ? Math.max(0, (words.h - head - shown.length * line) / 2)
+          : 0);
       if (picture) drawArt(ui, picture, f!.art!, color);
       if (f) {
         drawText(ui, f.value, words.x, y, { size, color, width: words.w });

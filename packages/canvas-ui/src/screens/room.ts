@@ -92,7 +92,14 @@ export function drawRoomPage(
     return;
   }
   const whole = open && p.whole,
-    strip = h >= least * 4 && !whole ? Math.round(least * 1.4) : 0;
+    line = Math.round(least * 1.4),
+    strip =
+      h >= least * 4 &&
+      !whole &&
+      // The strip is there for its title.
+      textWidth(ui, p.title.toUpperCase(), least) + line + 12 <= w
+        ? line
+        : 0;
   if (strip)
     drawStrip(
       ui,
@@ -127,10 +134,13 @@ export function drawRoomPage(
   const emblem = !strip && !whole && !!look.emblem && w > h * 2.4,
     left = emblem ? body.h * 0.8 + 8 : 0,
     half = Math.min((body.w - left) * 0.52, body.h * 1.5),
-    room = body.w - left - half - 8,
+    upright = body.h > body.w,
+    room = upright ? body.w : body.w - left - half - 8,
     // Without a strip a wide glass says what it is in place of a number.
     said = strip || whole || p.value || p.word ? p : { ...p, word: p.title },
-    text = wordsOf(ui, said, room, body.h, least);
+    // Under the picture on an upright glass, beside it on any other.
+    under = body.h * 0.42,
+    text = wordsOf(ui, said, room, upright ? under : body.h, least);
   if (emblem)
     drawEmblem(
       ui,
@@ -142,14 +152,23 @@ export function drawRoomPage(
     );
   const picture = {
     ...{ ...body, x: body.x + left },
-    w: text.length ? half : body.w - left,
+    w: text.length && !upright ? half : body.w - left,
+    h: text.length && upright ? body.h - under - 4 : body.h,
   };
   if (p.picture) p.picture(ui, picture, t);
   else drawArt(ui, picture, icon, color);
   for (const { value, x, y, size, main } of text)
-    drawText(ui, value, picture.x + half + 8 + x, body.y + y, {
-      ...{ size, color: main ? color : palette.text },
-    });
+    drawText(
+      ui,
+      value,
+      upright
+        ? body.x + (body.w - textWidth(ui, value, size)) / 2
+        : picture.x + half + 8 + x,
+      upright ? body.y + body.h - under + y : body.y + y,
+      {
+        ...{ size, color: main ? color : palette.text },
+      },
+    );
 }
 /** A bar under the picture with the name of its place; a glass too small for letters
  * is all picture. */
@@ -204,6 +223,8 @@ function wordsOf(
   const under = largest(ui, value, w, h - least - 2, least);
   if (
     under + least + 2 <= h &&
+    // The number is what counts, so it is clearly larger than its word.
+    under >= least * 1.35 &&
     Math.max(wide(value, under), wide(word, least)) <= w
   ) {
     const y = (h - under - least - 2) / 2;

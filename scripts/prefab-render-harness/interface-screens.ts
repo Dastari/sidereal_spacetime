@@ -34,7 +34,13 @@ interface Tile {
   alert?: boolean;
   /** Lines of the player's monitor: the picture is as large as it is there. */
   lines?: 1080 | 720;
+  /** A glass of the game in metres, in place of one of the sizes. */
+  glass?: [widthM: number, heightM: number];
 }
+const sizeOf = (t: Tile) =>
+  t.glass
+    ? { widthM: t.glass[0], heightM: t.glass[1] }
+    : SAMPLE_SIZES.find((s) => s.id === t.size)!;
 const errors: string[] = [];
 const sheet = {
   sizes: SAMPLE_SIZES,
@@ -53,7 +59,7 @@ const sheet = {
     if (!t.lines || t.size === "today" || t.size === "sign")
       return canvas.toDataURL("image/png");
     const real = glassPixels(
-      SAMPLE_SIZES.find((s) => s.id === t.size)!,
+      sizeOf(t),
       (t.viewer ?? "own") === "own" ? "use" : "room",
       { width: (t.lines * 16) / 9, height: t.lines },
     );
@@ -85,9 +91,14 @@ function sign(canvas: HTMLCanvasElement, t: Tile) {
 }
 
 async function glass(canvas: HTMLCanvasElement, t: Tile) {
-  const size = SAMPLE_SIZES.find((s) => s.id === t.size)!,
+  const size = sizeOf(t),
     screen = {
-      ...sampleScreen(size, t.theme ?? "plain", t.page, t.viewer),
+      ...sampleScreen(
+        { id: "glass", ...size },
+        t.theme ?? "plain",
+        t.page,
+        t.viewer,
+      ),
       alert: t.alert,
     },
     pixels = canvasPixels(size, screen.viewer === "own" ? "use" : "room"),

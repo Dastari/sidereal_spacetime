@@ -1390,29 +1390,30 @@ export default function App({
     screenDisplay.current = !!source;
     if (source) pageScreens.open(onScreen!.id, source);
     // Where a page is used is decided below, without making it again.
-    serviceDisplay.current = source
-      ? undefined
-      : {
-          ...service.display,
-          allowWalking:
-            [
-              "eva-suit",
-              "eva-links",
-              "ship-systems",
-              "component-control",
-              "atmosphere",
-              "inventory-operations",
-              "cargo",
-              "build-line",
-              "drones",
-              "machine",
-              "contraband",
-              "research",
-              "law",
-              "wallet",
-              "quests",
-            ].includes(servicePanel) || !!shopOfPanel(servicePanel),
-        };
+    serviceDisplay.current =
+      source || !service.display
+        ? undefined
+        : {
+            ...service.display,
+            allowWalking:
+              [
+                "eva-suit",
+                "eva-links",
+                "ship-systems",
+                "component-control",
+                "atmosphere",
+                "inventory-operations",
+                "cargo",
+                "build-line",
+                "drones",
+                "machine",
+                "contraband",
+                "research",
+                "law",
+                "wallet",
+                "quests",
+              ].includes(servicePanel) || !!shopOfPanel(servicePanel),
+          };
     invalidate();
     // Shelves, offers and orders are not part of the HUD state, whose changes redraw it.
     const unlisten = shopOfPanel(servicePanel)

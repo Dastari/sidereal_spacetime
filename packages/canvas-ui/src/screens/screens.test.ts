@@ -1,5 +1,6 @@
 import {
   canvasPixels,
+  type GlassSize,
   fitScreen,
   glassPixels,
   LEAST_LETTER_PX,
@@ -80,7 +81,7 @@ afterEach(() => {
 
 function open(
   page: string,
-  size: (typeof SAMPLE_SIZES)[number],
+  size: GlassSize,
   theme: ScreenTheme,
   viewer: WorldScreen["viewer"] = "own",
   view?: () => ScreenView,
@@ -262,5 +263,21 @@ test("an old terminal tells each line of its list once, and others tell none", (
       );
     for (let i = 0; i < 12; i++) page.paint();
     expect(line).toHaveBeenCalledTimes(told);
+  }
+});
+
+test("what one gets and what one can do stay together on a glass of any shape", () => {
+  for (const [widthM, heightM] of [
+    [3.76, 1.78],
+    [2.16, 1.215],
+    [1.04, 0.68],
+    [0.352, 0.362],
+    [0.62, 1.04],
+    [0.4, 1.1],
+  ] as const) {
+    const page = open("jobs", { widthM, heightM }, "federation");
+    expect(page.said, `${widthM} x ${heightM}`).toContain("600 cr");
+    expect(page.said).toContain("Take it");
+    expect(page.faults).toEqual([]);
   }
 });

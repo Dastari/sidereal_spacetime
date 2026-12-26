@@ -42,15 +42,15 @@ export const patrolPicture =
     const c = ui.ctx,
       size = Math.min(r.w, r.h),
       dot = Math.max(3.5, size * 0.085),
-      // The way is a ring that uses the room it gets.
-      [rx, ry] = [
-        Math.min(r.w / 2 - dot * 1.3, size * 0.75),
-        r.h / 2 - dot * 1.3,
-      ],
+      // Round on every glass: a ring that is bent to its room looks squeezed.
+      ring = size / 2 - dot * 1.4,
       [mx, my] = [r.x + r.w / 2, r.y + r.h / 2],
       place = (at: number) => {
         const turn = (at / points) * Math.PI * 2 - Math.PI * 0.75;
-        return [mx + Math.cos(turn) * rx, my + Math.sin(turn) * ry] as const;
+        return [
+          mx + Math.cos(turn) * ring,
+          my + Math.sin(turn) * ring,
+        ] as const;
       },
       STEPS = 5,
       at = done + 0.5 + ((t % STEPS) - (STEPS - 1) / 2) * 0.12;
@@ -58,7 +58,7 @@ export const patrolPicture =
     c.strokeStyle = palette.blue;
     c.lineWidth = Math.max(2, dot * 0.36);
     c.beginPath();
-    c.ellipse(mx, my, rx, ry, 0, 0, Math.PI * 2);
+    c.arc(mx, my, ring, 0, Math.PI * 2);
     c.stroke();
     // The station: two bars across a hub.
     c.fillStyle = palette.text;
@@ -111,12 +111,15 @@ export function berthsPicture(taken: readonly boolean[]): IdlePicture {
     const n = taken.length;
     if (!n) return;
     const c = ui.ctx,
-      columns = Math.max(
+      stepOf = (columns: number) =>
+        Math.min(r.w / columns, r.h / Math.ceil(n / columns)),
+      // As large as they can be, in the fewest columns that give this.
+      columns = taken.reduce(
+        (best, _, i) => (stepOf(i + 1) > stepOf(best) + 0.01 ? i + 1 : best),
         1,
-        Math.min(n, Math.round(Math.sqrt((n * r.w) / r.h))),
       ),
       rows = Math.ceil(n / columns),
-      step = Math.min(r.w / columns, r.h / rows),
+      step = stepOf(columns),
       size = step * 0.78,
       left = r.x + (r.w - columns * step) / 2,
       top = r.y + (r.h - rows * step) / 2,
