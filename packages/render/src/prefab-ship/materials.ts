@@ -15,6 +15,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { SHIP_KIT_SLOTS, type ShipKitSlot } from "@sidereal/content/ship-kit";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
+import { PLASMA_LAMP } from "../gun-kit/pieces";
 import { applySurfaceFinish, shipSlotFamily } from "../molded-plastic";
 
 const pools = new WeakMap<Scene, Map<string, PBRMaterial | StandardMaterial>>();
@@ -130,6 +131,26 @@ export function roleSlotMaterial(
   applySurfaceFinish(m, shipSlotFamily(slot) ?? "plastic-light", {
     recaptureBase: true,
   });
+  p.set(key, m);
+  return m;
+}
+
+/** Roof rings and the systems planner draw by slot, without the gun GLB materials. */
+export function plasmaLightMaterial(scene: Scene, chamber = false) {
+  const key = chamber ? "plasma-chamber" : "plasma-lamp";
+  const p = pool(scene);
+  const found = p.get(key);
+  if (found) return found as PBRMaterial;
+  const m = new PBRMaterial(key, scene);
+  setPbrLightBudget(m, GAME_PBR_LIGHT_LIMIT);
+  if (chamber) {
+    // The authored chamber at idle (gun_kit/ship_export.py).
+    m.emissiveColor.copyFromFloats(1, 0.05, 0.62);
+    m.emissiveIntensity = 0.4;
+  } else m.emissiveColor.copyFromFloats(...PLASMA_LAMP);
+  m.albedoColor.copyFrom(m.emissiveColor).scaleInPlace(0.12);
+  m.metadata = { shipAuthoredPalette: "plasma" };
+  applySurfaceFinish(m, "emissive");
   p.set(key, m);
   return m;
 }

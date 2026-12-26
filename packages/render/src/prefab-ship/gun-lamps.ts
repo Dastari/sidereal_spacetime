@@ -1,12 +1,25 @@
 /** The lamps of the guns on one ship (#761), by the state of each gun: power lamps
- * always show whether it has power, amber lamps burn only while it is armed. */
+ * always show whether it has power, armed lamps burn only while it is armed. */
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { markPulsing, markSteady, setGlowStrength } from "../glow-strength";
-import { GUN_LAMPS, type GunState } from "../gun-kit/pieces";
+import {
+  GUN_LAMPS,
+  PLASMA_LAMP,
+  plasmaLamp,
+  type GunState,
+} from "../gun-kit/pieces";
 import { actionActive } from "../orbital-parts";
 import type { MachineState } from "../machine-state";
 import type { Playback } from "../orbital-motion";
+
+/** Tint the lens and its light. Playback owns intensity, including outages. */
+export function repaintPlasmaLamp(piece: string, material: PBRMaterial) {
+  if (!plasmaLamp(piece, material.name)) return false;
+  material.albedoColor.copyFromFloats(...PLASMA_LAMP).scaleInPlace(0.12);
+  material.emissiveColor.copyFromFloats(...PLASMA_LAMP);
+  return true;
+}
 
 /** A gun that stopped turning and firing is at rest after this time. */
 const CALM_S = 6;

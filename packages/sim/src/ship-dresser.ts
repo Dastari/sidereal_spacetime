@@ -52,6 +52,8 @@ import {
 export type DressView = "both" | "flight" | "deck";
 
 export interface KitPlacement {
+  /** Which roof tile this ring belongs to, for the light of its fitted weapon. */
+  tile?: string;
   piece: string;
   /** Metres, prefab ship frame. */
   x: number;
@@ -576,8 +578,10 @@ export function dressShip(
     rotDeg: number,
     view: DressView,
     mirror = false,
+    tile?: string,
   ) =>
     kit.push({
+      ...(tile ? { tile } : {}),
       piece,
       x,
       y,
@@ -1333,6 +1337,8 @@ export function dressShip(
       tp.z[0] * TEXEL,
       tp.rotDeg,
       tp.host === deckId ? "flight" : "both",
+      false,
+      tp.tile.id,
     );
 
   // Components on hardpoints.

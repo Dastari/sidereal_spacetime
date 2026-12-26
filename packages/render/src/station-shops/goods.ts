@@ -41,6 +41,7 @@ import { flightlinePaint, loadFlightlinePart } from "../crew/crew-flightline";
 import { studyMaterials } from "../crew/crew-study-materials";
 import { groundItemMeshUrl } from "../ground-items";
 import { fleetModel } from "../prefab-ship/fleet-components";
+import { repaintPlasmaLamp } from "../prefab-ship/gun-lamps";
 import { shownPart } from "../prefab-ship/part-looks";
 import { createInsetNativeBatches } from "../inset-native-batches";
 import { readsPackedLight } from "../packed-light";
@@ -213,6 +214,11 @@ export async function loadGood(
     const meshes = asset.meshes.filter(
       (m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0,
     );
+    const part = shipPart(d.id);
+    if (part)
+      for (const material of asset.materials)
+        if (material instanceof PBRMaterial)
+          repaintPlasmaLamp(part.id, material);
     const baked = stopped()
       ? undefined
       : bake(name, meshes, finishes, scene, {
