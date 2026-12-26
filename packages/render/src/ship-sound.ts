@@ -328,7 +328,10 @@ export function shipBeds(
       (dull ? side.connect(dull) : side).connect(
         stellarSounds.has(key)
           ? stars
-          : key === "mask-breath" || key === "suit"
+          : key === "mask-breath" ||
+              key === "pulse" ||
+              key === "suit" ||
+              key === "vision-hum"
             ? suit
             : output,
       );

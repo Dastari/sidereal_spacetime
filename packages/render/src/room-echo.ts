@@ -88,7 +88,7 @@ export function createRoomEcho(ctx: BaseAudioContext, out: AudioNode) {
     far = chamber();
   return {
     send,
-    update(reading?: Surroundings) {
+    update(reading?: Surroundings, air = 1) {
       const room = reading?.room,
         through = reading?.through;
       const open = through ? reading!.open : 0;
@@ -102,8 +102,8 @@ export function createRoomEcho(ctx: BaseAudioContext, out: AudioNode) {
         near = far;
         far = swap;
       }
-      near.update(room, 1 - open);
-      far.update(through, open);
+      near.update(room, (1 - open) * air);
+      far.update(through, open * air);
     },
     dispose() {
       for (const node of nodes) node.disconnect();

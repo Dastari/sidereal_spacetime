@@ -762,6 +762,15 @@ export function createWorldSound(audio: Audio = gameAudio) {
         drives: engines?.drives,
         jets: eva ? thrust : engines?.jets,
         exterior: !s.interior && !eva,
+        pressureKpa: local.pressureRoom
+          ? meta.work?.pressure.find(
+              (r) => r.compartmentId === local.pressureRoom,
+            )?.pressureKpa
+          : undefined,
+        helmetSealed: !s.dead && meta.helmetSealed,
+        lowOxygen: !s.dead && meta.lowAir,
+        hullContact: !s.dead && coupled(s),
+        dead: s.dead,
         localPressureWarning:
           !!local.pressureRoom &&
           !!s.shipSystems?.pressureWarnings?.includes(local.pressureRoom),
