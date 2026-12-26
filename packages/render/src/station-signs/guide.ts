@@ -4,7 +4,10 @@ import type { StandardMaterial } from "@babylonjs/core/Materials/standardMateria
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { StationPoint } from "@sidereal/content/station-plan";
-import type { StationGuide } from "@sidereal/content/station-wayfinding";
+import type {
+  StationGuide,
+  StationGuideLeg,
+} from "@sidereal/content/station-wayfinding";
 import { chamferWay, wayLength } from "@sidereal/content/station-wayfinding";
 import { pathAt } from "@sidereal/sim/station-floor-signs";
 import { setMeshRole } from "../mesh-roles";
@@ -45,27 +48,36 @@ export function createGuideLine(
     from: number;
     z: number;
   };
-  const ways = new Map<string, Leg[]>();
+  const cut = (points: readonly StationPoint[]) =>
+    chamferWay(
+      points.map((p): StationPoint => [...p]),
+      0.8,
+    );
+  const ways = new Map<string, { leg: StationGuideLeg; from: number }[]>();
   for (const guide of guides) {
     let from = guide.fromM ?? 0;
     for (const leg of guide.legs) {
-      const points = chamferWay(
-        leg.points.map((p): StationPoint => [...p]),
-        0.8,
-      );
-      const length = wayLength(points);
-      if (length < 0.2) continue;
-      const z = floorZ(leg.deck, leg.room),
-        legs = ways.get(leg.room) ?? [];
+      const legs = ways.get(leg.room) ?? [];
       ways.set(leg.room, legs);
-      legs.push({ points, length, from, z });
-      from += length;
+      legs.push({ leg, from });
+      // The points of a single leg are first asked for when its room is seen.
+      if (guide.legs.length > 1) from += wayLength(cut(leg.points));
     }
   }
   const tint = signColor(color),
     edge = signColor("#0b1018", 0.9),
     light = signColor("#ffffff");
-  function build(room: string, legs: readonly Leg[]) {
+  function build(
+    room: string,
+    raw: readonly { leg: StationGuideLeg; from: number }[],
+  ) {
+    const legs = raw.flatMap(({ leg, from }): Leg[] => {
+      const points = cut(leg.points),
+        length = wayLength(points);
+      return length < 0.2
+        ? []
+        : [{ points, length, from, z: floorZ(leg.deck, leg.room) }];
+    });
     const out = new SignQuads(atlas);
     // First the ways, then the arrows, so no way covers another's arrows.
     for (const { points, z } of legs)
