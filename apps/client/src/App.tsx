@@ -40,7 +40,7 @@ import { lockerSound, lockerDesign } from "./fitting-audio";
 import { workReadings } from "./train-audio";
 import { skillAim } from "./skill-aim";
 import { soundOnSuccess } from "./skill-audio";
-import { createWorldSound } from "./game-audio-events";
+import { createWorldSound, playTargetChange } from "./game-audio-events";
 import {
   controls,
   assignment as assignedGroup,
@@ -241,6 +241,7 @@ import {
   dockingPanel,
   hatchesIntoStation,
   stationDockingScene,
+  serverSeconds,
 } from "./station-docking";
 import {
   createGateCommand,
@@ -1589,7 +1590,12 @@ export default function App({
       : undefined;
   const evaReturnShipId =
     evaBody && !constructionScene.egress ? ownedVesselId : undefined;
+  // Missing pieces of the place have come: it is built again, but not under a
+  // player who flies or fights.
+  const [vesselOutdated, setVesselOutdated] = useState(0),
+    [vesselBuilt, setVesselBuilt] = useState(0);
   const keyNow = JSON.stringify([
+    vesselBuilt,
     // Token renewal replaces the socket, not the account or accepted geometry.
     // Rebuilding here would download/compile the whole ship on every refresh.
     c?.identity?.toHexString(),
@@ -1928,8 +1934,12 @@ export default function App({
       !!c?.db.visibleSalvageContainers.id.find(selectedTarget.id)
     );
   useEffect(() => {
-    if (targetGone) setSelectedObject(undefined);
-  }, [targetGone]);
+    if (targetGone) {
+      if (ready && actor?.connected && !loadingRef.current)
+        playTargetChange(gameAudio.play, selectedObject);
+      setSelectedObject(undefined);
+    }
+  }, [targetGone, ready, actor?.connected, selectedObject]);
   const network = useNetworkDiagnostics(
     c,
     actor?.id,
@@ -2379,6 +2389,13 @@ export default function App({
   const prefabDetails = selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
     ? prefabDetailsOf(selectedObject)
     : undefined;
+  const handlingAmmo =
+    !!storageSelection.containerId &&
+    inventory.items.some((i) => i.definitionId.startsWith("ship-ammo-"));
+  useEffect(() => {
+    if (handlingAmmo)
+      gameAudio.prepare("missile-take", "missile-load", "box-in", "box-out");
+  }, [handlingAmmo]);
   const nearLocker = inventory.containers.some((c) =>
     lockerDesign(c.placementId),
   );
@@ -2975,6 +2992,8 @@ export default function App({
           }
         : undefined,
     stations: stationRows,
+    systemId: sharedAdmission?.systemId,
+    gates: c?.db.visibleTransitGates.iter(),
     fields: activeSpaceRegion?.charted,
     ship,
   });
@@ -4977,7 +4996,12 @@ export default function App({
           }),
         );
       case "mine-start":
-        gameAudio.prepare("cutter-bite", "ore-split", "vein-break");
+        gameAudio.prepare(
+          "cutter-bite",
+          "rock-laser",
+          "rock-shatter",
+          "vein-break",
+        );
         return void perform(() =>
           current.reducers.startMiningRock({
             shipId: live.current.ship!.id,
@@ -5083,6 +5107,7 @@ export default function App({
     if (!conn || !observer || !targetAt(conn.db, id, observer, systemPlaces))
       return false;
     setObjectMenuAt(undefined);
+    playTargetChange(gameAudio.play, contactKeyNow.current, id);
     setSelectedObject(id);
     return true;
   };
@@ -5291,6 +5316,9 @@ export default function App({
           },
           {
             signal: abort.signal,
+            onVesselOutdated: () => {
+              if (!lifecycle.disposed) setVesselOutdated((n) => n + 1);
+            },
             onStationShown: (id) => {
               if (!lifecycle.disposed) setShownStation(id);
             },
@@ -6521,6 +6549,9 @@ export default function App({
       installedSceneKey.current = undefined;
     };
   }, [worldKey, worldStarted]);
+  useEffect(() => {
+    if (!uiState.seated && !combatEnabled) setVesselBuilt(vesselOutdated);
+  }, [vesselOutdated, uiState.seated, combatEnabled]);
   useLayoutEffect(() => {
     const renderer = view.current;
     if (!renderer) return;
@@ -7265,6 +7296,15 @@ export default function App({
               berthId: claim.berthId,
               phase: claim.phase,
               collar: !!berth && !berthOpensToSpace(berth.kind),
+              pad:
+                String(berth?.kind) === "pad"
+                  ? {
+                      elapsed:
+                        serverSeconds([claim.phaseMicros]) -
+                        Number(claim.phaseMicros) / 1e6,
+                      approach: claim.moveSeconds,
+                    }
+                  : undefined,
             }
           : undefined,
       weaponDefinitionId: combat?.weaponDefinitionId,

@@ -15,6 +15,9 @@ vi.mock("./combat", () => ({ clearAim: vi.fn() }));
 let mockConstructionPilotAllowed = true;
 vi.mock("./construction-pilot-authority", () => ({
   canConsumeConstructionPilot: () => mockConstructionPilotAllowed,
+  canRecordConstructionPilot: () => mockConstructionPilotAllowed,
+  // Nobody is known to sit there, so the refusal is not that of a busy server.
+  constructionPilotRepository: () => ({ actor: () => {}, seat: () => {} }),
 }));
 
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
@@ -576,7 +579,7 @@ describe("modular jump gates & linear accelerators server authority (#248)", () 
       }),
     ).toThrow(/occupied control station required/i);
 
-    // 2. Construction flight binding enforces canConsumeConstructionPilot.
+    // 2. Construction flight binding enforces the check of the pilot.
     f.db.station.id.update({ ...helm, occupantId: "char-pilot" });
     f.db.constructionFlightBinding.insert({
       shipId: "ship-1",

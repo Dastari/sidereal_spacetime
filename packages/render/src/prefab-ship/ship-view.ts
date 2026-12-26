@@ -243,6 +243,8 @@ export interface PrefabShipViewOptions {
   /** Explicit offline review cut, never connected to accepted damage state. */
   visualReviewRemovedCells?: ReadonlySet<string>;
   onVisualVariantError?: (message: string) => void;
+  /** The ship is drawn without this file, or with a plain shape in its place. */
+  onMissing?: (url: string) => void;
   view: PrefabShipPresentation;
   /** Kit GLB directory, with trailing slash. Default `/assets/ship-kit/${SHIP_KIT_REVISION}/`. */
   kitBaseUrl?: string;
@@ -1022,11 +1024,13 @@ async function createPrefabShipViewImpl(
           kitBase + file,
           manifest?.pieces[piece]?.node,
         );
-        if (!geom)
+        if (!geom) {
+          options.onMissing?.(kitBase + file);
           return warnOnce(
             `kit:${piece}`,
             `prefab-ship: kit piece ${piece} failed to load from ${kitBase}${file}`,
           );
+        }
         addInstanced(out, geom, piece, matrices, roleOfPiece(piece));
       }),
     );
@@ -1239,6 +1243,7 @@ async function createPrefabShipViewImpl(
             : loaded;
         if (!geom) {
           missing.push(url);
+          options.onMissing?.(url);
           standins.push(...list);
           return;
         }
@@ -1423,6 +1428,7 @@ async function createPrefabShipViewImpl(
           ? (out.variant.objects.get(list[0].designId) ?? null)
           : await loadGlbGeometry(scene, url);
         if (!geom) {
+          options.onMissing?.(url);
           warnOnce(
             `object:${url}`,
             `prefab-ship: deck object GLB ${url} not published; drawing a placeholder`,

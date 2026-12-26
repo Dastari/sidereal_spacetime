@@ -180,6 +180,7 @@ export const GAME_VIEW_KEYS = [
   "ownCargoResaleOffers",
   "ownBulkOffers",
   "visibleStationOrders",
+  "visibleStationHauls",
   "visibleYardShips",
   "ownYardOffers",
   "visibleStationPurse",

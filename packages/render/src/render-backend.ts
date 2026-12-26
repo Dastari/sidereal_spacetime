@@ -14,7 +14,7 @@ export const WEBGPU_FAILURE_STORAGE_KEY =
  * Bump when a client release fixes WebGPU compatibility, so Auto retries WebGPU on devices
  * that recorded a failure against an older client. Failures also expire after a few days.
  */
-export const WEBGPU_COMPAT_REVISION = 2;
+export const WEBGPU_COMPAT_REVISION = 3;
 const FAILURE_TTL_MS = 3 * 24 * 3600 * 1000;
 
 export interface RenderBackendSnapshot {

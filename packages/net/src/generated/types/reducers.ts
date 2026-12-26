@@ -66,6 +66,7 @@ import CommitShipServiceGraphReducer from "../commit_ship_service_graph_reducer"
 import CreateCrewCharacterReducer from "../create_crew_character_reducer";
 import CycleShipVentReducer from "../cycle_ship_vent_reducer";
 import DeliverHullPlanTrialReducer from "../deliver_hull_plan_trial_reducer";
+import DeliverStationHaulReducer from "../deliver_station_haul_reducer";
 import DeliverStationOrderReducer from "../deliver_station_order_reducer";
 import DestroyInventoryItemReducer from "../destroy_inventory_item_reducer";
 import DetachEvaTetherReducer from "../detach_eva_tether_reducer";
@@ -166,6 +167,7 @@ import OperatorSetStationBerthClosedReducer from "../operator_set_station_berth_
 import OperatorSetStationFaultReducer from "../operator_set_station_fault_reducer";
 import OperatorSetStationPatrolReducer from "../operator_set_station_patrol_reducer";
 import OperatorSetStationTesterReducer from "../operator_set_station_tester_reducer";
+import OperatorSetWildGatesReducer from "../operator_set_wild_gates_reducer";
 import OperatorShieldRangePulseReducer from "../operator_shield_range_pulse_reducer";
 import OperatorStockShipCargoReducer from "../operator_stock_ship_cargo_reducer";
 import OperatorStockSlottedShipCargoReducer from "../operator_stock_slotted_ship_cargo_reducer";
@@ -274,6 +276,7 @@ import StripShipPartReducer from "../strip_ship_part_reducer";
 import SwitchConstructionReviewReducer from "../switch_construction_review_reducer";
 import TakeAllInventoryItemsReducer from "../take_all_inventory_items_reducer";
 import TakeApartInventoryItemReducer from "../take_apart_inventory_item_reducer";
+import TakeStationHaulReducer from "../take_station_haul_reducer";
 import TakeStationJobReducer from "../take_station_job_reducer";
 import TakeStationOrderReducer from "../take_station_order_reducer";
 import TransferBetweenContainersReducer from "../transfer_between_containers_reducer";
@@ -355,6 +358,7 @@ export type CommitShipServiceGraphParams = __Infer<typeof CommitShipServiceGraph
 export type CreateCrewCharacterParams = __Infer<typeof CreateCrewCharacterReducer>;
 export type CycleShipVentParams = __Infer<typeof CycleShipVentReducer>;
 export type DeliverHullPlanTrialParams = __Infer<typeof DeliverHullPlanTrialReducer>;
+export type DeliverStationHaulParams = __Infer<typeof DeliverStationHaulReducer>;
 export type DeliverStationOrderParams = __Infer<typeof DeliverStationOrderReducer>;
 export type DestroyInventoryItemParams = __Infer<typeof DestroyInventoryItemReducer>;
 export type DetachEvaTetherParams = __Infer<typeof DetachEvaTetherReducer>;
@@ -455,6 +459,7 @@ export type OperatorSetStationBerthClosedParams = __Infer<typeof OperatorSetStat
 export type OperatorSetStationFaultParams = __Infer<typeof OperatorSetStationFaultReducer>;
 export type OperatorSetStationPatrolParams = __Infer<typeof OperatorSetStationPatrolReducer>;
 export type OperatorSetStationTesterParams = __Infer<typeof OperatorSetStationTesterReducer>;
+export type OperatorSetWildGatesParams = __Infer<typeof OperatorSetWildGatesReducer>;
 export type OperatorShieldRangePulseParams = __Infer<typeof OperatorShieldRangePulseReducer>;
 export type OperatorStockShipCargoParams = __Infer<typeof OperatorStockShipCargoReducer>;
 export type OperatorStockSlottedShipCargoParams = __Infer<typeof OperatorStockSlottedShipCargoReducer>;
@@ -563,6 +568,7 @@ export type StripShipPartParams = __Infer<typeof StripShipPartReducer>;
 export type SwitchConstructionReviewParams = __Infer<typeof SwitchConstructionReviewReducer>;
 export type TakeAllInventoryItemsParams = __Infer<typeof TakeAllInventoryItemsReducer>;
 export type TakeApartInventoryItemParams = __Infer<typeof TakeApartInventoryItemReducer>;
+export type TakeStationHaulParams = __Infer<typeof TakeStationHaulReducer>;
 export type TakeStationJobParams = __Infer<typeof TakeStationJobReducer>;
 export type TakeStationOrderParams = __Infer<typeof TakeStationOrderReducer>;
 export type TransferBetweenContainersParams = __Infer<typeof TransferBetweenContainersReducer>;

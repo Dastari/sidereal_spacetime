@@ -23,6 +23,10 @@ export interface LeadInput {
     exit?: { planId: string; x: number; y: number };
   };
   stations: readonly (Parameters<typeof middleOf>[0] & { name: string })[];
+  /** The star system they are in, and the jump gates they know: also the far ends, in other systems. A
+   * station that is not here lies behind one. */
+  systemId?: string;
+  gates?: Iterable<{ name: string; systemId: string; x: number; y: number }>;
   /** The asteroid fields on the chart, and the own ship. */
   fields?: readonly Pick<ChartedField, "name" | "at">[];
   ship?: { x: number; y: number };
@@ -73,9 +77,13 @@ export function questLead(input: LeadInput): QuestLead {
   if (spot) {
     const station = hostedStation(spot.station);
     if (!station) return {};
-    const place = target.kind === "station" ? target : undefined,
+    // What lies on another station is reached with the own ship.
+    const place =
+        target.kind === "station" && target.planId === station.plan.id
+          ? target
+          : undefined,
       ship = !place;
-    if (place ? place.planId !== station.plan.id : !ownShip) return {};
+    if (ship && !ownShip) return {};
     const point = place
         ? place.person && npcPlaces(station).get(place.person)
         : ownShip,
@@ -120,5 +128,11 @@ export function questLead(input: LeadInput): QuestLead {
   }
   if (target.kind !== "station") return {};
   const row = stations.find(({ planId }) => planId === target.planId);
-  return row ? { space: { ...middleOf(row), lines: [row.name] } } : {};
+  if (row) return { space: { ...middleOf(row), lines: [row.name] } };
+  const [gate, ...more] = [...(input.gates ?? [])].filter(
+    (g) => g.systemId === input.systemId,
+  );
+  return gate && !more.length
+    ? { space: { x: gate.x, y: gate.y, lines: [gate.name] } }
+    : {};
 }
