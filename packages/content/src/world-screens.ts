@@ -53,6 +53,7 @@ export const SCREEN_FADE_MS = 450;
 /** Direction in eighths of a turn from the reader, absent if there is no safe exit. */
 export interface ScreenWarning {
   readonly arrow?: SignArrow;
+  readonly toDeck?: number;
   readonly evacuation: boolean;
   readonly airlock?: boolean;
   readonly drill: boolean;

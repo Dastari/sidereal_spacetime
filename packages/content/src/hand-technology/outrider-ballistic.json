@@ -1,0 +1,69 @@
+{
+  "id": "outrider-ballistic",
+  "bytes": 75450,
+  "sha256": "e513bba06efac1c0ec37b2f1c921eca45115d56dec269ced0bafcdff943cd114",
+  "pieces": [
+    {
+      "file": "outrider_ballistic.bin",
+      "bytes": 153376,
+      "sha256": "90400cb53fd8f330700c9550252cecf4b6059f4f6478c9ae48318a619cecef51"
+    },
+    {
+      "file": "outrider_ballistic.lod1.bin",
+      "bytes": 36484,
+      "sha256": "fd5c83534e0eed007da9aac608aa92e2a0c31b9b1fc3e731a5884fda17e55e8a"
+    },
+    {
+      "file": "outrider_ballistic.t2.glb",
+      "bytes": 39008,
+      "sha256": "da7f137db27f70fea7ad06fbd87db9ac806e91993f0b27a9c91238b927fd0cd0",
+      "triangles": 2928,
+      "icon": "outrider-ballistic.t2.webp"
+    },
+    {
+      "file": "outrider_ballistic.t2.lod1.glb",
+      "bytes": 19816,
+      "sha256": "766a7f53790099c6d48a12452d4c01075cbe1adbf73fa15789989fd68b04c1eb",
+      "triangles": 650
+    },
+    {
+      "file": "outrider_ballistic.t3.glb",
+      "bytes": 37568,
+      "sha256": "9e4ea42f05bbd093d92f568d9ff3b9306d412e6ff3cd9958986be3339d2ee233",
+      "triangles": 2904,
+      "icon": "outrider-ballistic.t3.webp"
+    },
+    {
+      "file": "outrider_ballistic.t3.lod1.glb",
+      "bytes": 20452,
+      "sha256": "c4e3679d3bff4e6cede6a0d7a63effec0b794409583727d2e65bb94ea5ee642f",
+      "triangles": 662
+    },
+    {
+      "file": "outrider_ballistic.t4.glb",
+      "bytes": 46144,
+      "sha256": "358dc633d5a372781b390f39ee2e95d124ffeb1c4a1978e1a58f68eb68c9bc6d",
+      "triangles": 3036,
+      "icon": "outrider-ballistic.t4.webp"
+    },
+    {
+      "file": "outrider_ballistic.t4.lod1.glb",
+      "bytes": 23504,
+      "sha256": "da6e1631863641556cfd3111b26c3d026bd36b937ac01738006d183e8cac7a2c",
+      "triangles": 686
+    },
+    {
+      "file": "outrider_ballistic.t5.glb",
+      "bytes": 56100,
+      "sha256": "0396d9eb33640c90f18b79c2f28f90d7a990023f9478c669d9c1baa5f6d2734a",
+      "triangles": 3172,
+      "icon": "outrider-ballistic.t5.webp"
+    },
+    {
+      "file": "outrider_ballistic.t5.lod1.glb",
+      "bytes": 23532,
+      "sha256": "d34d00d209eea76ae3f23d30b1e84d00d45066ef819d0b8ee729e7ffc74be04c",
+      "triangles": 686
+    }
+  ]
+}
