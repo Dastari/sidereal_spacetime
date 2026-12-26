@@ -1403,7 +1403,7 @@ export function createGameUI(
     const { touchButtons } = controls.bindings.settings;
     if (
       touchButtons === "off" ||
-      (touchButtons === "auto" && controls.device !== "touch") ||
+      (touchButtons === "auto" && controls.device !== "touch" && !ui.phone) ||
       !state.hasActor ||
       !state.connected ||
       state.status !== "ready" ||
@@ -1426,6 +1426,8 @@ export function createGameUI(
       hidden,
     };
   };
+  const phonePlay = () =>
+    ui.phone?.playing(state) && !comms.isOpen() && !objectDetails?.isOpen();
   const touchHud = () => {
     const now = touchNow();
     if (!now) return;
@@ -1434,6 +1436,13 @@ export function createGameUI(
       : actionBarRect(ui.width, ui.height);
     return {
       now,
+      phone: phonePlay()
+        ? ui.phone?.layout(
+            ui,
+            controls,
+            !!state.combat?.enabled && !ui.phone?.pickerOpen(ui),
+          )
+        : undefined,
       ...touchHudRects(
         bar,
         touchTop,
@@ -2287,6 +2296,9 @@ export function createGameUI(
       "aria-description",
       `${state.modelStatus}. Connection ${state.status}. ${state.hasActor ? `${state.shipName}. ${state.interior ? "Deck" : "Flight"} view. ${state.seated ? "Control seat occupied" : state.resting ? "Seated" : "On foot"}.` : "Character entry"} ${state.error}`,
     );
+    if (ui.phone)
+      ui.modal = menu || !state.hasActor || state.status !== "ready";
+    if (ui.phone && (windowOpen() || talking())) touch.release();
     if (kitGallery.draw()) return;
     const service = currentActions.readService?.();
     lastService = service;
@@ -2316,6 +2328,26 @@ export function createGameUI(
     if (tactical.draw(state)) {
       if (targetShown())
         objectDetails?.draw(state.objectDetails, state.pending);
+      return;
+    }
+    if (ui.phone && phonePlay() && touchNow()) {
+      hudReadings = readingsPart = undefined;
+      touch.draw();
+      ui.phone.foot({
+        ui,
+        state,
+        controls,
+        actions: currentActions,
+        menu: setMenu,
+        map: () => tactical.show(state),
+        tip: tipNow(),
+        quick: (i) =>
+          state.inventory && inventory?.quickItem(i, state.inventory),
+      });
+      instruments = [
+        ...ui.hits.map((h) => h.rect),
+        ...ui.phone.zones(ui, controls),
+      ];
       return;
     }
     const berth = dockingState() ?? targetHint();
@@ -2620,25 +2652,52 @@ export function createGameUI(
         interaction,
         topHud.buttons[0]!.x,
       );
-    // When there is no corner below the stick, put Exit beside the target.
-    if (room && helm && w > h && overlaps(room, interaction)) {
-      const size = actionTipSize(ui, {
+    // A short landscape screen has only the space between the thumbs below
+    // the target. Share it between two rows of readings and shorter weapon keys.
+    if (room && helm && status.w < 320) {
+      const bottom = bar.y + bar.h + (w > h ? 6 : 0);
+      status.h = 38;
+      status.y = Math.min(
+        bottom - 90,
+        Math.max(bar.y - status.h - 3, w > h ? room.y + room.h + 2 : 0),
+      );
+      bar.y = status.y + status.h + 3;
+      bar.h = bottom - bar.y;
+    }
+    // On small phones the full seat prompt can reach under a thumb even
+    // when it clears the target. Try the short label beside or below it.
+    if (
+      room &&
+      helm &&
+      (w < 320 || [room, ...rims].some((r) => overlaps(r, interaction)))
+    ) {
+      const { w: width, h: height } = actionTipSize(ui, {
         name: "Seat",
         brief: true,
         rows: [{ id: "exit", label: "Exit", allowed: true }],
       });
-      const beside = {
-        w: size.w,
-        h: size.h,
-        x: room.x < w / 2 ? room.x + room.w + 4 : room.x - size.w - 4,
-        y: topHud.bottom + 4,
-      };
-      if (
-        beside.x >= 0 &&
-        beside.x + beside.w <= w &&
-        ![bar, ...rims].some((r) => overlaps(r, beside))
-      )
-        Object.assign(interaction, beside);
+      const beside = room.x < w / 2 ? room.x + room.w + 4 : room.x - width - 4;
+      const free = [
+        [beside, topHud.bottom + 4],
+        [beside, room.y],
+        [(w - width) / 2, room.y + room.h + 2],
+        [
+          rims[0]!.x < w / 2 ? rims[0]!.x + rims[0]!.w : rims[0]!.x - width,
+          room.y + room.h + 2,
+        ],
+        [rims[0]!.x, room.y + room.h + 2],
+      ]
+        .map(([x, y]) => ({ x, y, w: width, h: height }))
+        .find(
+          (at) =>
+            at.x >= 0 &&
+            at.x + at.w <= w &&
+            at.y + at.h <= h &&
+            ![bar, status, ...topHud.buttons, ...rims].some((r) =>
+              overlaps(r, at),
+            ),
+        );
+      if (free) Object.assign(interaction, free);
     }
     let payload: Rect | undefined;
     // The list of destinations takes the place of the warheads where both do not fit.
@@ -2962,7 +3021,13 @@ export function createGameUI(
           short = (rows: readonly ActionTipRow[]) =>
             narrow
               ? rows.map((row) =>
-                  row.allowed ? { ...row, label: "Exit" } : row,
+                  row.allowed
+                    ? {
+                        ...row,
+                        label: "Exit",
+                        key: thumbs ? undefined : row.key,
+                      }
+                    : row,
                 )
               : rows,
           rows = !tip.anchor && tip.brief ? short(tip.rows) : tip.rows,

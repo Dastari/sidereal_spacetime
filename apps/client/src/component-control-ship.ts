@@ -42,8 +42,9 @@ import {
   numbered,
   productionEntries,
 } from "./component-control-aboard";
+import { partReading } from "./part-readings";
 import { shipEngines } from "./engine-names";
-import { powerText } from "./ship-stores";
+import { meteredDevices, powerText } from "./ship-stores";
 import {
   systemsDesignSource,
   type SystemsDesignSource,
@@ -289,9 +290,7 @@ export function shipControl(
   const switches = new Map(
       here(db.ownShipSwitches.iter()).map((s) => [`mount:${s.mountId}`, s]),
     ),
-    devices = new Map(
-      here(db.ownShipPowerDevices.iter()).map((d) => [d.mountId, d]),
-    ),
+    devices = new Map(here(meteredDevices(db)).map((d) => [d.mountId, d])),
     damage = new Map(
       here(db.ownShipComponentDamage.iter()).map((d) => [d.objectId, d]),
     ),
@@ -355,9 +354,15 @@ export function shipControl(
   );
   const fitments = readings.map((reading): ControlEntry => {
     const place = places.get(reading.id),
-      control = switches.get(reading.id);
+      control = switches.get(reading.id),
+      device = devices.get(reading.id),
+      part = defs.get(fitted.get(reading.id.slice(6)) ?? ""),
+      instrument = device && part && partReading(device, part);
     return {
       ...reading,
+      figures: instrument
+        ? [...instrument.figures, ...reading.figures]
+        : reading.figures,
       on: control?.enabled ?? true,
       at: place && [place.x, place.y],
       deck: place?.deckId,

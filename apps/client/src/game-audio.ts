@@ -24,6 +24,7 @@ export const defaults = {
   effects: 0.95,
   ui: 0.8,
   muted: false,
+  ringing: true,
   output: "automatic" as SoundOutput,
 };
 type Mix = typeof defaults;
@@ -39,6 +40,7 @@ export function normalizeMix(value: unknown, base = defaults) {
     case "surround":
       mix.output = patch.output;
   }
+  if (typeof patch.ringing === "boolean") mix.ringing = patch.ringing;
   if (typeof patch.muted === "boolean") mix.muted = patch.muted;
   for (const id of ["master", ...channels] as const) {
     const n = patch[id];
@@ -81,6 +83,7 @@ export function createGameAudio() {
     const { master, buses, wave, output } = createMixer(ctx);
     const sound = createSoundscape(ctx, buses, wave);
     function apply() {
+      sound.setRinging(mix.ringing);
       sound.lightning.configure({ ...mix, output: output(mix.output) });
       sound.enableMusic(!mix.muted && mix.master > 0 && mix.music > 0);
       const t = ctx.currentTime;

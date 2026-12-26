@@ -4,7 +4,7 @@
  * A ship as its maker designed it is no secret: `visible_ship_descriptions` names the design to
  * everybody and every client has the designs. What its owner made of it is one. So a visitor gets the
  * shell of a changed ship (`splitVisitorDocument`), and the contents of a room, with the furniture its
- * owner moved, only while `resolveInteriorVisibility` lets them see that room.
+ * owner moved, only in sight or on a working screen a crew member is watching.
  */
 import { t, type InferSchema, type ViewCtx } from "spacetimedb/server";
 import type world from "./index";
@@ -25,6 +25,7 @@ import {
 import { activeCharacterFor } from "./active-character";
 import { furnishingState } from "./ship-furnishings-tables";
 import { deckVisibilityGraphFor, visitedDeck } from "./interior-visibility";
+import { crewCameraRooms } from "./ship-screens";
 import { isShipCrew } from "./ship-crew-access";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -194,11 +195,15 @@ export function ownInteriorRooms(ctx: ReadContext) {
       overridesJson === "{}" ? undefined : furnitureOf(ship, overridesJson);
   // Nothing to tell: then the view does not read who stands where and which doors are open.
   if (!ship.split && !moved?.size) return [];
-  const seen = visit.visibility();
+  const seen = visit.visibility(),
+    watched = crewCameraRooms(ctx, instance.id);
   return ship.roomIds.flatMap((roomId, i) => {
     const pieces = ship.split?.rooms[i].pieces ?? [],
       furnishings = moved?.get(roomId);
-    if ((!pieces.length && !furnishings) || !seen.isRoomVisible(roomId))
+    if (
+      (!pieces.length && !furnishings) ||
+      (!seen.isRoomVisible(roomId) && !watched.has(ship.doc.rooms[i]!.id))
+    )
       return [];
     return [
       {
