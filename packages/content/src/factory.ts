@@ -155,11 +155,17 @@ const PIPE_OFFSET_M = 0.84;
 const LIGHTER = new Set<Facility>(["recycler", "chemical_refinery"]);
 /** Technology models live in the runtime factory directory. A theme paints
  * a shared mesh. Unknown and locked levels retain the existing machine. */
+const modeledMachines = new Set<Facility>([
+  "smelter",
+  "fabricator_md",
+  "advanced_alloy_forge",
+  "chemical_refinery",
+]);
 export function machineTechnology(
   id: Facility,
   level: Technology = 1,
 ): Technology {
-  return (id === "smelter" || id === "fabricator_md") &&
+  return modeledMachines.has(id) &&
     Number.isInteger(level) &&
     level > 1 &&
     level <= OPEN_TECHNOLOGY

@@ -138,9 +138,22 @@ export async function createMachine(
   let meshes = root
     .getChildMeshes()
     .filter((m): m is Mesh => m instanceof Mesh);
+  const poweredFaces: Mesh[] = [];
   for (const mesh of meshes) {
     const m = mesh.material;
-    if (motion && m instanceof PBRMaterial) paintMachine(m, theme);
+    if (motion && m instanceof PBRMaterial) {
+      paintMachine(m, theme);
+      // Screens and hot stock mounted on other joints are outside the
+      // GLB light group. Keep them individually switchable after batching.
+      if (
+        /^(Plasma|Output|Status display|Torch)$/.test(m.name) &&
+        !/^GEO-(lit|dark|tap stream)(_|$)/.test(mesh.parent?.name ?? "") &&
+        !/^GEO-(lit|dark|tap stream)(_|$)/.test(mesh.name)
+      ) {
+        moving.add(mesh);
+        poweredFaces.push(mesh);
+      }
+    }
     if (m instanceof PBRMaterial && FAMILY[m.name])
       applySurfaceFinish(m, FAMILY[m.name]);
   }
@@ -241,6 +254,12 @@ export async function createMachine(
         pose("processing", (progress * strokes) % 1);
       } else pose(clip, (run / CLIP_SECONDS[clip]) % 1);
       motion?.pose(seconds, progress);
+      for (const face of poweredFaces)
+        face.scaling.setAll(
+          clip === "off" || (clip === "on" && motion!.state.speed < 0.28)
+            ? 0
+            : 1,
+        );
       const lamp = clip === "idle" ? readyLampFor(status, seconds) : "ready";
       for (const { ready, wait } of lamps) {
         wait.scaling.setAll(lamp === "wait" ? 1 : 0);

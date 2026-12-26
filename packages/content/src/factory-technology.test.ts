@@ -51,7 +51,13 @@ test("locked and unsupported machines use the existing file, even in previews", 
 });
 test("every technology mesh and its far copy keep the factory sockets, working clips and fault joints", () => {
   gate.OPEN_TECHNOLOGY = 5;
-  for (const id of ["smelter", "fabricator_md"] as const)
+  const tools = {
+    advanced_alloy_forge: "ram",
+    chemical_refinery: "condenser",
+    smelter: "furnace collar",
+    fabricator_md: "weld arm 1",
+  } as const;
+  for (const id of Object.keys(tools) as (keyof typeof tools)[])
     for (const size of MACHINE_SIZES) {
       const layout = machineLayout(id, size);
       const expected = layout.ports.map((p) => p.name).sort();
@@ -104,7 +110,7 @@ test("every technology mesh and its far copy keep the factory sockets, working c
               "overheat",
               "blocked",
               "broken",
-              id === "smelter" ? "furnace collar" : "weld arm 1",
+              tools[id],
             ])
               expect(targets.has("GEO-" + joint), path + " " + joint).toBe(
                 true,
