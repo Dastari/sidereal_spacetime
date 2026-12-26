@@ -79,7 +79,7 @@ import {
   fleetRoof,
 } from "./fleet-components";
 import { mountExhaust, orbitalExhaust } from "./orbital-exhaust";
-import { gunLamps } from "./gun-lamps";
+import { gunLamps, repaintPlasmaLamp } from "./gun-lamps";
 import { storeLights } from "./store-lights";
 import { gunPlinth, raisePlate } from "../gun-kit/plinths";
 import { fitBedEnds, headroom, wallAllowance } from "./orbital-fit";
@@ -1173,6 +1173,7 @@ export async function buildAuthoredTemplateView(
           )
             continue;
           const piece = mesh.metadata.authoredStudy.placementRanges[0]?.piece;
+          if (piece && repaintPlasmaLamp(piece, material)) continue;
           if (!review && piece && shieldEmitterSurface(piece, material.name)) {
             if (material.name.startsWith("blue")) {
               material.albedoColor.copyFromFloats(
