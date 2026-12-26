@@ -33,6 +33,7 @@ beforeEach(() => {
   w.db.stationRoomFight = table("id", { by_station: "stationId" });
   w.db.stationSectionPower = table("id", { by_station: "stationId" });
   w.db.stationShopState = table("shopKey");
+  w.db.stationTester = table("owner");
   plan = w.structure().plan;
   // One of the staff in the security room, a visitor in the hall, somebody elsewhere.
   w.add(1, HQ);

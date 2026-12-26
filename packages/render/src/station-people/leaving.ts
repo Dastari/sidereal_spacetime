@@ -5,7 +5,7 @@
  */
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationRoutes } from "@sidereal/sim/station-escape";
-import { walkableNear, walkBetween } from "@sidereal/sim/station-round-ways";
+import { walkSteps } from "@sidereal/sim/station-round-ways";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 import { VISITOR_WALK_M_S } from "@sidereal/sim/station-visitors";
 
@@ -15,7 +15,11 @@ const RISE_S = 5,
   ABREAST = 4,
   APART_M = 0.85,
   /** More than any way has. */
-  LEGS_MOST = 40;
+  LEGS_MOST = 40,
+  /** They know their way so far ahead, metres. */
+  AHEAD_M = 12,
+  /** Time to look for ways in one frame, milliseconds. */
+  SEARCH_MS = 1.5;
 
 export interface Leaver {
   id: string;
@@ -44,6 +48,8 @@ interface Walk {
   way: { at: StationPoint; m: number; room: string }[];
   /** Where the way goes on: doors, and then the place at the gate. */
   ahead: StationPoint[];
+  /** Looking for the way to the first of them. */
+  search?: ReturnType<typeof walkSteps>;
   /** On foot on this deck: a stair or a lift takes them from sight. */
   leaves: boolean;
   m: number;
@@ -59,8 +65,7 @@ export function createLeaving(station: CompiledStation) {
   const walks = new Map<string, Walk>(),
     atExit = new Map<string, number>();
   let routes: StationRoutes | undefined,
-    /** One search a frame: each takes a few milliseconds. */
-    searched = false;
+    leftMs = 0;
 
   function plan({ deck, room, at }: Leaver, by: StationRoutes) {
     const wing = station.plan.rooms.find(({ id }) => id === room)?.wing;
@@ -93,26 +98,27 @@ export function createLeaving(station: CompiledStation) {
   }
   const roomOf = (deck: number, [x, y]: StationPoint, before: string) =>
     station.roomAt(deck, x, y)?.id ?? before;
-  /** The next stretch of the way. False: there is no more. */
-  function onward(walk: Walk) {
-    const to = walk.ahead.shift();
-    if (!to) return false;
-    searched = true;
-    const last = walk.way.at(-1)!,
-      from =
-        walk.way.length > 1
-          ? last.at
-          : (walkableNear(station, walk.deck, last.at, to) ?? last.at),
-      found = walkBetween(station, walk.deck, from, to);
+  /** Looks on for the next stretch of the way, as long as this frame has time. */
+  function onward(walk: Walk, byMs = performance.now() + leftMs) {
+    const to = walk.ahead[0];
+    if (!to || leftMs <= 0) return;
+    const start = performance.now(),
+      from = walk.way.at(-1)!.at,
+      search = (walk.search ??= walkSteps(station, walk.deck, from, to));
+    let found = search.next();
+    while (!found.done && performance.now() < byMs) found = search.next();
+    leftMs -= performance.now() - start;
+    if (!found.done) return;
+    walk.search = undefined;
+    walk.ahead.shift();
     // The place in the row is taken by a plant or a crate: they wait where they are.
-    if (!found && !walk.ahead.length && !walk.leaves) return false;
-    for (const at of [from, ...(found?.slice(1) ?? [to])]) {
+    if (!found.value && !walk.ahead.length && !walk.leaves) return;
+    for (const at of found.value ?? [to]) {
       const { at: a, m, room } = walk.way.at(-1)!,
         step = Math.hypot(at[0] - a[0], at[1] - a[1]);
       if (step < 0.01) continue;
       walk.way.push({ at, m: m + step, room: roomOf(walk.deck, at, room) });
     }
-    return true;
   }
   function place(walk: Walk, m: number): Omit<LeaverPose, "gone" | "walks"> {
     const { way, deck } = walk,
@@ -170,7 +176,7 @@ export function createLeaving(station: CompiledStation) {
   return {
     /** Once a frame, before everybody. `next`: the ways while everybody has to leave. */
     begin(next: StationRoutes | undefined) {
-      searched = false;
+      leftMs = SEARCH_MS;
       if (next === routes) return;
       routes = next;
       atExit.clear();
@@ -187,6 +193,7 @@ export function createLeaving(station: CompiledStation) {
         if (step > 0.01) walk.way.push({ at: [x, y], m: last.m + step, room });
         walk.m = walk.way.at(-1)!.m;
         walk.back = false;
+        walk.search = undefined;
         const found = plan(one, next);
         walk.ahead = found?.ahead ?? [];
         walk.leaves = found?.leaves ?? false;
@@ -215,18 +222,19 @@ export function createLeaving(station: CompiledStation) {
       const { pose } = walk;
       if (routes && !walk.back) {
         if (pose.gone) return seenAt(walk);
-        if ((walk.waitS -= dt) > 0) return seenAt(walk);
+        walk.waitS -= dt;
+        if (walk.waitS > 0) {
+          if (moves) onward(walk);
+          return seenAt(walk);
+        }
         if (!moves) {
           // Nobody sees them go.
           if (!visible.has(pose.room)) pose.gone = true;
           return seenAt(walk);
         }
-        const end = walk.way.at(-1)!.m,
-          m = walk.m + dt * VISITOR_WALK_M_S;
-        if (m >= end && walk.ahead.length) {
-          if (searched) return seenAt(walk);
-          onward(walk);
-        }
+        const m = walk.m + dt * VISITOR_WALK_M_S;
+        // A little ahead of their feet, so that nobody waits at a door for it.
+        if (walk.way.at(-1)!.m - walk.m < AHEAD_M) onward(walk);
         const last = walk.way.at(-1)!.m;
         if (last > 0) {
           walk.m = Math.min(m, last);
@@ -247,17 +255,18 @@ export function createLeaving(station: CompiledStation) {
         return seenAt(walk);
       }
       if (!walk.back) {
-        walk.back = true;
         walk.waitS = 0.5 + (seedOf(one.id) / 9973) * RISE_S;
         // Those who went unseen come from the first corner that is out of sight.
         if (pose.gone || !visible.has(pose.room)) {
-          for (let k = 0; walk.ahead.length && k < LEGS_MOST; k++) {
-            if (!visible.has(walk.way.at(-1)!.room)) break;
-            if (!onward(walk)) break;
+          // Until it is found they are not back yet.
+          if (walk.ahead.length && visible.has(walk.way.at(-1)!.room)) {
+            onward(walk);
+            return seenAt(walk);
           }
           const hidden = walk.way.find(({ room }) => !visible.has(room));
           walk.m = (hidden ?? walk.way.at(-1)!).m;
         }
+        walk.back = true;
       }
       if ((walk.waitS -= dt) > 0) return pose;
       // Whoever is not drawn is there sooner.
