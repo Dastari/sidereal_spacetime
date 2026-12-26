@@ -65,6 +65,7 @@ export const WIPED_SHIP_TABLES = [
   "juryRig",
   "pushedPart",
   "shieldFocus",
+  "shipRadiation",
   "engineVent",
   "placedGear",
   "skillPact",
@@ -86,6 +87,7 @@ export const WIPED_SHIP_TABLES = [
   "shipRun",
   "shipRunning",
   "shipRunningDark",
+  "shipLamps",
   "shipCover",
   "handRepair",
   "shipWound",
@@ -108,6 +110,7 @@ export const WIPED_SHIP_TABLES = [
   "actuatorOutput",
   "spaceBody",
   "legacyBodyAlias",
+  "hangarGuest",
   "shipZoneState",
   "pilotLayoutReceipt",
   // Doors, airlocks, pressure, stairs, traversal

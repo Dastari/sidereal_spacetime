@@ -252,6 +252,11 @@ import {
   type StationStaffControl,
   type StationWayNotice,
 } from "./station-lift";
+import {
+  drawHangarPanel,
+  hangarPanelHeight,
+  type HangarPanelState,
+} from "./hangar-panel";
 import { hasNearbyEvaGear, type EvaReserves } from "./eva-reserves";
 import { isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import type { CrewStatus } from "./character-sheet";
@@ -403,6 +408,12 @@ const NEW_PLAYER_LEVEL = 3;
 export type GameUIState = {
   tactical?: Navigation;
   markerTarget?: { x: number; y: number; key?: string; vitals?: TargetVitals };
+  /** Where the ship comes out of supercruise, or to a stand, when the pilot lets go now. */
+  letGo?: Pick<BearingMarker, "lines" | "alert"> & {
+    x: number;
+    y: number;
+    label: string;
+  };
   /** Where the job of the player leads, and what to do there. */
   objective?: { x: number; y: number; lines?: readonly string[] };
   /** For somebody in space: the ways inside, in world metres from them. */
@@ -487,6 +498,8 @@ export type GameUIState = {
   stationNotice?: StationWayNotice;
   /** On a station, for its staff: the lock or gate in reach. */
   stationStaff?: StationStaffControl;
+  /** At the lock of a ship's own hangar. */
+  stationHangar?: HangarPanelState;
   airlock?: AirlockStatus;
   /** Outside the hull (EVA, wiki Systems/EVA): status line, controls and key offers. */
   eva?: {
@@ -542,6 +555,8 @@ export type GameUIState = {
     kind: string;
     x: number;
     y: number;
+    /** So far reaches the radiation of a star. */
+    radiationM?: number;
   }[];
 };
 /** What a pilot can choose as a destination: first the stations and jump gates, then the bodies. */
@@ -673,6 +688,8 @@ export type GameUIActions = FireActions &
     selectShipWeapon?: (group: ShipWeaponGroup) => void;
     defense?: () => void;
     dark?: () => void;
+    /** Front lights or spot light of the ship, on or off. */
+    lamps?: (kind: "front" | "spot") => void;
     cruise?: () => void;
     supercruise?: () => void;
     /** Open a canvas service window by id ("account", "ship-systems", …). */
@@ -694,6 +711,12 @@ export type GameUIActions = FireActions &
     chooseLiftDeck?: (liftId: string, deck: number) => void;
     /** Staff lock a door or close a gate, or give it free. */
     setStationLock?: (control: StationStaffControl, shut: boolean) => void;
+    chooseHangar?: (shipId: string) => void;
+    letIntoHangar?: (
+      shipId: string,
+      characterId: string,
+      allowed: boolean,
+    ) => void;
     diagnostics?: (enabled: boolean) => RenderDiagnostics | undefined;
     frameCapture?: import("@sidereal/render/diagnostics").CaptureControls;
     diagnosticsToggle?: (key: import("./diagnostics").DebugFeature) => void;
@@ -1237,8 +1260,12 @@ export function createGameUI(
       !shipHudContext(state.interior, state.eva, !!state.shipHud) &&
       numbered("slot", 5)
     ) {
-      if (actions.inventory)
-        liveInventoryActions.activateHotbar(numbered("slot", 5)! - 1);
+      const slot = numbered("slot", 5)! - 1;
+      if (!actions.inventory) return true;
+      // An empty one opens the bag to fill it, as a click on it does.
+      if (state.inventory?.hotbar.some((h) => h.slot === slot && h.itemId))
+        liveInventoryActions.activateHotbar(slot);
+      else inventory.open("inventory");
       return true;
     }
     if (
@@ -1445,7 +1472,10 @@ export function createGameUI(
       kind: BearingMarker["kind"],
       point?: { x: number; y: number },
       local = false,
-      track?: Pick<TrackedMarker, "key" | "position" | "vitals" | "lines">,
+      track?: Pick<
+        TrackedMarker,
+        "key" | "position" | "vitals" | "label" | "lines" | "alert"
+      >,
     ) => {
       const from = local ? { x: 0, y: 0 } : (state.floating ?? state);
       if (!point || from.x === undefined || from.y === undefined) return;
@@ -1470,6 +1500,14 @@ export function createGameUI(
       Math.hypot(course.x - task.x, course.y - task.y) > 1
     )
       add("waypoint", course);
+    if (state.letGo) {
+      const { label, lines, alert } = state.letGo;
+      add("exit", state.letGo, false, {
+        label,
+        ...(lines ? { lines } : {}),
+        ...(alert ? { alert } : {}),
+      });
+    }
     const locked = state.markerTarget;
     add("target", locked, false, { key: locked?.key, vitals: locked?.vitals });
     const details = state.objectDetails;
@@ -1522,7 +1560,12 @@ export function createGameUI(
       );
       if (way) markers.push({ kind: "salvage", label: "Salvage", ...way });
     }
-    const guide = questGuide();
+    // The window of the target lies over the marks.
+    const window =
+        state.objectDetails && objectDetails?.isOpen()
+          ? objectDetails.bounds()
+          : undefined,
+      guide = questGuide();
     if (guide && !guide.shown) markers.push(guide.marker);
     const { framed, edge } = resolveMarkers(
       markers,
@@ -1532,7 +1575,10 @@ export function createGameUI(
     );
     return {
       framed,
-      edge: edgeLayout(ui.width, ui.height, edge, instruments),
+      edge: edgeLayout(ui.width, ui.height, edge, [
+        ...instruments,
+        ...(window ? [window] : []),
+      ]),
       guide: guide?.shown ? guide : undefined,
     };
   };
@@ -1723,8 +1769,9 @@ export function createGameUI(
             currentActions.questNotice?.(),
           )
         : "") +
-      // The seconds of a station's warning.
-      (state.stationNotice?.kind === "attacker"
+      // The seconds of a station's warning, and before radiation wears the ship.
+      (state.stationNotice?.kind === "attacker" ||
+      state.stationNotice?.kind === "radiation"
         ? stationWayNotice(state.stationNotice).text
         : state.stationNotice?.kind === "struck"
           ? `${state.stationNotice.step}${performance.now() < state.stationNotice.untilMs}`
@@ -2237,7 +2284,10 @@ export function createGameUI(
     const progress = progressState() && progressSummary(progressState()!);
     const menuWidth = narrow ? 44 : 104;
     const levelLabel =
-      progress && `${narrow ? "Lv" : "Level"} ${progress.level}`;
+      progress &&
+      `${narrow ? "Lv" : "Level"} ${progress.level}` +
+        // Points that wait to be spent: a star alone says that to nobody.
+        (progress.free && !narrow ? ` · +${progress.free}` : "");
     const levelIcon = progress?.free ? ("star" as const) : undefined;
     const buttonWidths = levelLabel
       ? [
@@ -2563,7 +2613,7 @@ export function createGameUI(
         ui.invalidate();
       readingsPart = undefined;
       if (lock) drawAirlockStatus(ui, airlock, lock);
-      const { stationLift, stationStaff } = state,
+      const { stationLift, stationStaff, stationHangar } = state,
         shout = warned(),
         // The guard says it already.
         stationNotice =
@@ -2589,6 +2639,24 @@ export function createGameUI(
           },
           stationLift,
           (deck) => currentActions.chooseLiftDeck?.(stationLift.liftId, deck),
+        );
+      } else if (stationHangar && state.connected) {
+        const width = Math.min(260, w - 24),
+          height = hangarPanelHeight(stationHangar);
+        drawHangarPanel(
+          ui,
+          {
+            x: w - 16 - width,
+            y: Math.max(topHud.bottom + 6, interaction.y - 10 - height),
+            w: width,
+            h: height,
+          },
+          stationHangar,
+          {
+            choose: (shipId) => currentActions.chooseHangar?.(shipId),
+            letIn: (shipId, characterId, allowed) =>
+              currentActions.letIntoHangar?.(shipId, characterId, allowed),
+          },
         );
       } else if (stationStaff && state.connected) {
         const width = Math.min(170, w - 24);
@@ -3504,6 +3572,7 @@ export function createGameUI(
           selectShipWeapon: atHelm() ? actions.selectShipWeapon : undefined,
           defense: atHelm() ? actions.defense : undefined,
           dark: atHelm() ? actions.dark : undefined,
+          lamps: atHelm() ? actions.lamps : undefined,
         });
         const over = (payload ?? helm.weapons).y - 6;
         const row = drawHelmAbilities(

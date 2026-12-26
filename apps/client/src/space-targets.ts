@@ -18,7 +18,15 @@ import {
   type TargetReading,
   type TargetView,
 } from "@sidereal/canvas-ui/target-window";
-import { celestialAsset } from "@sidereal/content/celestial-assets";
+import {
+  celestialAsset,
+  portraitUrl,
+} from "@sidereal/content/celestial-assets";
+import {
+  starKind,
+  starRadiation,
+  type StarTraits,
+} from "@sidereal/content/stars";
 import { gateLook, gateLookOfPlan } from "@sidereal/content/jump-gates";
 import { prefabById } from "@sidereal/content/prefabs";
 import { depotOf, NAMED_BODIES } from "@sidereal/content/star-systems";
@@ -48,6 +56,7 @@ export type TargetBody = Moving & {
   name?: string;
   kind: string;
   appearance: string;
+  star?: StarTraits;
   radius: number;
   heading: number;
 };
@@ -357,7 +366,9 @@ function bodyFacts(
     own = familyOf.get(body.id),
     parent = own?.parentId ? familyOf.get(own.parentId) : undefined,
     moon = body.kind === "moon" || (!!parent && !parent.star),
-    star = body.kind === "star";
+    star = body.kind === "star",
+    harm = star && starRadiation(body.appearance, body.star),
+    dead = star && starKind(body.appearance)?.sort !== "sun";
   // "Ocean Moon 2" is a picture; the kind is an ocean moon.
   const type = asset?.label.replace(/\s*\d+$/, "").toLowerCase();
   const orbits = [...familyOf.values()].filter(
@@ -388,12 +399,15 @@ function bodyFacts(
           : "Large";
   return {
     name: bodyDisplayName(body),
-    category: star ? "Star" : moon ? "Moon" : "Planet",
-    image: asset && `/map-snapshots/${asset.id}-alpha-v1.webp`,
+    category:
+      dead && asset ? asset.label : star ? "Star" : moon ? "Moon" : "Planet",
+    image: asset && portraitUrl(asset.id),
     stats: stats([
       [
         "Class",
-        type && upper(moon || star ? type.replace(/ (moon|star)$/, "") : type),
+        dead || !type
+          ? undefined
+          : upper(moon || star ? type.replace(/ (moon|star)$/, "") : type),
       ],
       ["Size", size],
       ["Orbits", parent?.name],
@@ -404,6 +418,12 @@ function bodyFacts(
           : orbits.map(({ name }) => name).join(", "),
       ],
       ["Close by", stands.join(", ")],
+      [
+        "Radiation",
+        harm
+          ? `${harm.perS >= 80 ? "Strong" : harm.perS >= 40 ? "Moderate" : "Weak"}, up to ${+(harm.reachM / 1000).toFixed(1)} km`
+          : undefined,
+      ],
     ]),
   };
 }

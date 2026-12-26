@@ -6,13 +6,14 @@
  */
 import { arenaPrize } from "./arena-prizes";
 import { isContraband } from "./contraband";
+import { factorOf } from "./economy-factors";
 import type { Bill, Facility } from "./industry-core";
 import { inventoryDefinition } from "./inventory";
 import { manufacturingCatalog } from "./manufacturing";
 import { uniqueQuality } from "./item-rolls";
 import { isFound } from "./never-made";
 import { blueprintOf } from "./research";
-import { shipPart } from "./ship-part-items";
+import { shipPart, shipPartItemId } from "./ship-part-items";
 import { isHandmade, isLoot, STATION_SHOPS, shopOffers } from "./station-shops";
 
 export type ItemSource =
@@ -115,12 +116,21 @@ export const isOrigin = (source: ItemSource) =>
   source.kind !== "shop" || !!source.reason;
 export const hasOrigin = (d: Thing) => itemSources(d).some(isOrigin);
 
+/** What the recipe list counts for one, at the base prices of today. */
+export const costNow = (id: string) =>
+  catalog().get(id)!.costCredits *
+  factorOf(
+    id.startsWith("component:")
+      ? shipPartItemId(id.slice("component:".length))
+      : id.replace(/^item:/, ""),
+    "price",
+  );
 /** Credits of the material and energy in one, or undefined for what is never made. */
 export function materialWorth(d: Thing): number | undefined {
   const recipe = productOf(d)?.recipe;
   if (!recipe) return undefined;
   const parts = Object.entries(recipe.inputs).reduce(
-    (sum, [id, units]) => sum + units * catalog().get(id)!.costCredits,
+    (sum, [id, units]) => sum + units * costNow(id),
     0,
   );
   return (parts + recipe.energyKj / 1000) / recipe.output;
@@ -130,7 +140,7 @@ export function materialWorth(d: Thing): number | undefined {
 export function rawWorth(d: Thing): number | undefined {
   const product = productOf(d);
   return product?.source && !product.recipe && !product.setAside
-    ? product.costCredits
+    ? costNow(product.id)
     : undefined;
 }
 

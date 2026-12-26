@@ -24,6 +24,7 @@ import {
 import { createHelmTap, FIGHT_RANGE_M } from "./helm-tap";
 import { flushSync } from "react-dom";
 import { chartView } from "./chart-view";
+import { letGoMark } from "./let-go";
 import { courseTo, goalPlaces, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
@@ -64,7 +65,7 @@ import { berthOpensToSpace } from "@sidereal/content/station-plan";
 import {
   hasStationPlan,
   hostedStation,
-  stationDeckId,
+  visitDeckId,
 } from "@sidereal/sim/station-structure";
 import { stationKept, syncVisibleStationPlans } from "./station-plan-loader";
 import { helmLayout, helmTrigger } from "./helm-mounts";
@@ -106,6 +107,12 @@ import {
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { openShipSystemsService } from "./ship-systems-service";
 import { refillHere, suppliesAt } from "./ship-supplies";
+import {
+  createSpotAim,
+  helmLamps,
+  lampsAreSeen,
+  shipLampStates,
+} from "./ship-lamps";
 import { buildShipFuelState, runRefuelShipFromCanister } from "./ship-refuel";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { EntryState } from "@sidereal/canvas-ui/entry";
@@ -237,6 +244,9 @@ import {
   berthLead,
   createDockingCommands,
   dockingPanel,
+  hangarPanelAt,
+  inHangar,
+  opensHangar,
   hatchesIntoStation,
   stationDockingScene,
   serverSeconds,
@@ -431,9 +441,11 @@ import {
   stationHatchCues,
 } from "./station-airlock";
 import { stationBerthsNow } from "./station-berth-board";
+import { stationSuppliesNow } from "./station-supply-board";
 import { stationWaysView } from "./station-ways";
 import { pirateNotice } from "./pirate-notice";
 import { stationAttackNotice } from "./station-attack";
+import { starWarning } from "./star-radiation";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
@@ -814,6 +826,13 @@ export default function App({
               (row) => row.shipId,
             ),
           ),
+      ),
+    [],
+  );
+  const shipLampsCache = useMemo(
+    () =>
+      createVersionedCache((conn: DbConnection | null) =>
+        shipLampStates(conn?.db.visibleShipLamps.iter() ?? []),
       ),
     [],
   );
@@ -1893,6 +1912,23 @@ export default function App({
           authoredFlight.status.seatState !== "none")),
     ),
     ready = status === "ready";
+  const shieldRows =
+    c && ready && actor?.shipId
+      ? [...c.db.ownShipShields.iter()].filter(
+          (row) => row.shipId === actor.shipId,
+        )
+      : undefined;
+  const radiation =
+    c && ready && actor?.connected
+      ? starWarning(
+          [...c.db.ownShipRadiation.iter()].find(
+            (row) => row.shipId === actor.shipId,
+          ),
+          bodyDestinations(navigationBodies),
+          ship,
+          shieldRows?.reduce((sum, b) => sum + (b.powered ? b.chargeHp : 0), 0),
+        )
+      : undefined;
   const outsideView = allowsOutsideView({ atHelm: seated });
   const closeOutsideView = closesOutsideView({
     accepted: acceptedInterior,
@@ -2085,6 +2121,7 @@ export default function App({
             (row) =>
               row.stationId === stationHere.stationId && row.role === "staff",
           ),
+          hangar: opensHangar(c.db, stationHere.stationId),
           sections: c.db.visibleStationSections.iter(),
           batteries: c.db.visibleStationBatteries.iter(),
           machines: c.db.visibleStationMachines.iter(),
@@ -2120,7 +2157,7 @@ export default function App({
   const deckHere = !acceptedInterior
     ? undefined
     : stationVisit
-      ? stationDeckId(stationVisit.stationId, stationVisit.deck)
+      ? visitDeckId(stationVisit)
       : constructionVisit?.deckId;
   useEffect(
     () => (c && factoryHere ? watchFactory(c) : undefined),
@@ -2210,6 +2247,13 @@ export default function App({
         constructionInstance?.furnishingsJson,
       ),
     [constructionInstance?.documentJson, constructionInstance?.furnishingsJson],
+  );
+  const shipRadiusM = useMemo(
+    () =>
+      constructionInstance
+        ? evaModelOfDocument(constructionInstance.documentJson)?.radiusM
+        : undefined,
+    [constructionInstance?.documentJson],
   );
   const shipStores = useShipStores(
     ready ? c : null,
@@ -3004,6 +3048,7 @@ export default function App({
     gates: c?.db.visibleTransitGates.iter(),
     fields: activeSpaceRegion?.charted,
     ship,
+    platform: beacon && { x: beacon.beaconX, y: beacon.beaconY },
   });
   questWayRef.current = questWay;
   // With a berth asked for, or in the middle of a flight, they have something to do.
@@ -3139,6 +3184,21 @@ export default function App({
           )
         : undefined,
     markerTarget,
+    // The autopilot lets go by itself.
+    letGo:
+      seated && ship && envelope && !evaBody && !autopilot.active
+        ? letGoMark(ship, envelope, {
+            field: transit,
+            goal:
+              autopilot.waypoint?.scope === routeScope
+                ? autopilot.waypoint
+                : selectedTarget?.kind !== "body" && contactKey
+                  ? targetAt(c!.db, contactKey, observer!, systemPlaces)
+                  : undefined,
+            rocks: c?.db.nearbyFieldAsteroids.iter(),
+            radiusM: shipRadiusM,
+          })
+        : undefined,
     objective:
       c && ready && (ship || evaBody) && !stationHere
         ? ((seated ? berthWay?.space : undefined) ??
@@ -3351,12 +3411,7 @@ export default function App({
     struck: ownStruck,
     shipHud: actor?.shipId
       ? {
-          shields:
-            ready && c
-              ? [...c.db.ownShipShields.iter()].filter(
-                  (row) => row.shipId === actor.shipId,
-                )
-              : undefined,
+          shields: shieldRows,
           propellant:
             ready && c
               ? (c.db.ownShipPropellant.shipId.find(actor.shipId) ?? undefined)
@@ -3428,6 +3483,13 @@ export default function App({
                     c.db.ownShipRunningDark.shipId.find(actor.shipId) ??
                     undefined,
                 }
+              : undefined,
+          lamps:
+            seated && c && ready && prefabShip
+              ? helmLamps(
+                  prefabShip.doc.mounts,
+                  c.db.visibleShipLamps.shipId.find(actor.shipId),
+                )
               : undefined,
           incomingMissiles:
             c && ready && actor
@@ -3599,9 +3661,26 @@ export default function App({
           ? ({ kind: "case" } as const)
           : undefined))
       : c && ready && actor?.connected
-        ? stationAttackNotice(c.db)
+        ? (stationAttackNotice(c.db) ??
+          (seated ? radiation?.notice : undefined))
         : undefined,
     stationStaff: onStationWays ? stationWays?.staff : undefined,
+    stationHangar:
+      onStationWays && c && stationHere && stationWays?.hangarLock
+        ? hangarPanelAt(
+            c.db,
+            stationHere.stationId,
+            stationWays.hangarLock.padId,
+            [...c.db.currentInteriorCrew.iter()].flatMap((row) =>
+              row.shipId === actor!.shipId &&
+              row.characterId !== actor!.id &&
+              row.deckId === visitDeckId(stationVisit!) &&
+              stationWays.hangarLock!.near({ x: row.localX, y: row.localY })
+                ? [{ id: row.characterId, name: row.name }]
+                : [],
+            ),
+          )
+        : undefined,
     suitWarning: suitWarning(
       evaSuitRow && {
         ...evaSuitRow,
@@ -3982,9 +4061,10 @@ export default function App({
       : undefined;
   })();
   const dockedAtStation = !!heldBerth;
-  // Whoever takes the helm of a docked ship finds the way out of the berth at once.
+  // Whoever takes the helm of a docked ship finds the way out of the berth at once. In an own hangar
+  // there is no space to look into first.
   const heldStation =
-    seated && !interior && c && ship
+    seated && c && ship && (!interior || inHangar(c.db, ship.id))
       ? c.db.ownStationBerth.shipId.find(ship.id)?.stationId
       : undefined;
   useEffect(() => {
@@ -4138,6 +4218,25 @@ export default function App({
       }),
     );
   };
+  const toggleLamps = (kind: "front" | "spot") => {
+    const { ship, uiState } = live.current;
+    const conn = connection.current;
+    const on = uiState.shipHud?.lamps?.[kind];
+    // A ship without such a lamp: the key does nothing.
+    if (!conn?.isActive || !ship || on === undefined || !uiState.seated) return;
+    void perform(() =>
+      conn.reducers.setShipLamps({ shipId: ship.id, kind, on: !on }),
+    );
+  };
+  const spotAim = useRef(
+    createSpotAim((heading) => {
+      const conn = connection.current,
+        shipId = live.current.ship?.id;
+      // Left the seat or lost the ship meanwhile: the next direction comes from whoever sits there.
+      if (conn?.isActive && shipId)
+        void conn.reducers.aimShipSpot({ shipId, heading }).catch(() => {});
+    }),
+  );
   /** An order from the helm. A server that is behind with the ship's power is asked again, each
    * time with a new number, as long as the player still sits there. */
   const orderFromHelm = (
@@ -5401,6 +5500,24 @@ export default function App({
                     worldSound.gateMoment(gates);
                     return gates;
                   },
+                  lamps: () => {
+                    const conn = connection.current;
+                    return shipLampsCache.get(
+                      conn,
+                      getDomainRevisions(conn).shipLogic,
+                    );
+                  },
+                  aimSpot: (heading) => {
+                    const conn = connection.current,
+                      { ship, actor } = live.current;
+                    if (conn?.isActive && ship)
+                      spotAim.current.aim(
+                        ship.id,
+                        heading,
+                        () => lampsAreSeen(conn.db, ship.id, actor?.id),
+                        performance.now(),
+                      );
+                  },
                   // Other players' ships: exterior only, from the accepted visible_ship_* views.
                   ships: {
                     store: deliveryShips.store,
@@ -5755,6 +5872,7 @@ export default function App({
                   },
                   defense: () => toggleDefense(),
                   dark: () => toggleDark(),
+                  lamps: (kind) => toggleLamps(kind),
                   cruise: () => toggleCruise(),
                   supercruise: () => {
                     if (!stopField()) requestField(true);
@@ -5949,6 +6067,16 @@ export default function App({
                         current.reducers.callStationLift({ liftId, deck }),
                       );
                   },
+                  chooseHangar: (shipId) =>
+                    void perform(() =>
+                      connection.current!.reducers.chooseHangar({ shipId }),
+                    ),
+                  letIntoHangar: (shipId, characterId, allowed) =>
+                    void perform(() =>
+                      connection.current!.reducers.letIntoHangar({
+                        ...{ shipId, characterId, allowed },
+                      }),
+                    ),
                   setStationLock: ({ kind, id }, shut) => {
                     const current = connection.current;
                     if (current)
@@ -6677,8 +6805,10 @@ export default function App({
         keepStationTime(moment.now);
         worldSound.stationMoment(moment);
       },
+      areaAudio: worldSound.areaMoment,
       factoryAudio: worldSound.factoryMoment,
       bayAudio: worldSound.bayMoment,
+      starAudio: worldSound.starMoment,
       shipSystems:
         deliverInterior &&
         c &&
@@ -6787,7 +6917,7 @@ export default function App({
       },
       constructionDeckId: deliverInterior
         ? stationVisit
-          ? stationDeckId(stationVisit.stationId, stationVisit.deck)
+          ? visitDeckId(stationVisit)
           : constructionVisit?.deckId
         : undefined,
       constructionSupportElevation: !deliverInterior
@@ -6810,6 +6940,10 @@ export default function App({
               (shipId) =>
                 c.db.visibleShipDescriptions.shipId.find(shipId)?.displayName,
             )
+          : undefined,
+      stationSupplies:
+        c && deliverInterior && stationHere
+          ? stationSuppliesNow(c.db.visibleStationDeliveries.iter(), Date.now())
           : undefined,
       berthHeading:
         heldBerth &&
@@ -7199,6 +7333,15 @@ export default function App({
       reducedMotion,
       reducedFlash,
       screenEffects: bodyEffects,
+      lampAudio: worldSound.lampMoment,
+      equipmentAudio: (effects) => {
+        const body = bodyReading.current;
+        worldSound.equipmentMoment(
+          body ? effects : undefined,
+          !!body && (body.seated || !!(body.visor && body.suit?.helmetSealed)),
+          !!body && nightVisionReady(body).ready,
+        );
+      },
       screenEffectAmount: effectAmount,
       stationAlarm:
         c && stationVisit ? [...c.db.ownStationAlarm.iter()][0] : undefined,
@@ -7241,12 +7384,14 @@ export default function App({
       : undefined;
     worldSound(sceneState.current, {
       repair: handRepairRow,
+      dialogue: !!scenePlayer.talkView() || !!talk.read(),
       entered: enteredWorld,
       work:
         ready && c && actor?.connected
           ? workReadings(c.db, actor.shipId, stationHere?.stationId)
           : undefined,
       systemId: sharedAdmission?.systemId,
+      radiation: evaBody || stationHere ? undefined : radiation,
       chargingDrive: jumpDrive?.own && jumpDrive.phase === "charging",
       // Visibility of another drive is for the picture only. The owner may
       // have several ships in view, but can hear just the one they're on.
@@ -7319,7 +7464,7 @@ export default function App({
               phase: claim.phase,
               collar: !!berth && !berthOpensToSpace(berth.kind),
               pad:
-                String(berth?.kind) === "pad"
+                berth?.kind === "pad"
                   ? {
                       elapsed:
                         serverSeconds([claim.phaseMicros]) -
@@ -7934,6 +8079,10 @@ export default function App({
           return once(toggleDefense);
         case "dark":
           return once(toggleDark);
+        case "front-lights":
+          return once(() => toggleLamps("front"));
+        case "spot-light":
+          return once(() => toggleLamps("spot"));
         case "fire":
           // A mouse button brings its own place to aim at. On foot and in
           // space the weapon in the hands listens for itself.

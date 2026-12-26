@@ -37,7 +37,7 @@ export function stationRoofCodes(plan: StationPlan): StationRoofCode[] {
   return [
     // Hangar roofs carry their numbers in print (`stationRoofPrints`).
     ...shipBerths(plan)
-      .filter(({ kind }) => kind !== "bay")
+      .filter(({ kind }) => kind !== "bay" && kind !== "pad")
       .map((berth) => [berth, berth.id, 7, 5.5] as const),
     ...stationAirlocks(plan).map((lock) => [lock, "EVA", 5, 4] as const),
   ].map(([berth, text, height, inM]) => {

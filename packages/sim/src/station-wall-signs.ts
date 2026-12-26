@@ -393,7 +393,7 @@ export function stationRoofPrints(
   };
   const numbered = new Set<string>();
   for (const berth of plan.berths) {
-    if (berth.kind !== "bay") continue;
+    if (berth.kind !== "bay" && berth.kind !== "pad") continue;
     const roof = roofs.find((r) => r.room.id === berth.room)!;
     if (add("berth", `roof/${berth.id}`, berth.id, roof.room, roof.free, 0))
       numbered.add(berth.room);

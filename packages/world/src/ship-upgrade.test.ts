@@ -1,3 +1,4 @@
+import { isShipLamp } from "@sidereal/content/ship-lamps";
 import { expect, test, vi } from "vitest";
 import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", async () =>
@@ -70,6 +71,7 @@ import {
   PREFAB_UPGRADE_SOURCES,
   REGISTERED_PREFAB_PINS,
   SHIP_PLAN_CLOSED_SEAT_PINS,
+  SHIP_PLAN_UNLIT_PINS,
   SHIP_PLAN_MAGAZINE_PINS,
   SHIP_PLAN_R1_PINS,
   RJ_MARAUDER_PIN,
@@ -390,6 +392,7 @@ test("upgrade table lists classify wiped per-ship tables once; the rest refuse",
     ...SHIP_PLAN_R1_PINS,
     ...SHIP_PLAN_MAGAZINE_PINS,
     ...SHIP_PLAN_CLOSED_SEAT_PINS,
+    ...SHIP_PLAN_UNLIT_PINS,
   ]);
   expect(trustedPrefabTemplate("fed.s.wren").snapshot.sha256).toBe(
     FED_WREN_PIN.blueprintSha256,
@@ -433,6 +436,10 @@ test.each(
     ...SHIP_PLAN_MAGAZINE_PINS.filter(
       (p) => p.prefabId !== "fed.l.kestrel-plan",
     ),
+    // Ships of today get their lamps (#1717): the first ship of every player, and the Lapwing.
+    ...SHIP_PLAN_UNLIT_PINS.filter((p) =>
+      ["fed.s.wren-plan", "fed.l.kestrel-plan"].includes(p.prefabId),
+    ),
   ].map((pin) => [pin.description, pin] as const),
 )(
   "a ship of the older plan %s upgrades in place to the plan of today",
@@ -446,11 +453,15 @@ test.each(
     expect(prefabCargoGrids(now).length).toBeGreaterThan(0);
     const outside = (d: typeof old) => [
       d.volumes,
-      d.mounts.filter((m) => m.attach !== "interior"),
+      // Lamps are the one thing that came later.
+      d.mounts.filter(
+        (m) => m.attach !== "interior" && !isShipLamp(m.component),
+      ),
       d.mountTiles,
       d.skylights,
     ];
     expect(outside(now)).toEqual(outside(old));
+    expect(now.mounts.some((m) => isShipLamp(m.component))).toBe(true);
 
     const f = fixture();
     f.as(OWNER);

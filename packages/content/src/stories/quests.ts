@@ -139,6 +139,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         kind: "bring",
         item: "medkit",
         count: 2,
+        leads: "person:keystone.kiosk-2",
         text: "Bring two medkits to the quartermaster",
       },
     ],
@@ -199,7 +200,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
   "ore-for-the-belts": {
     name: "Ten pieces of ore",
     summary:
-      "The belts to the refinery run empty, and {person:keystone.cargo-loader} is the one who has to listen to it. Bring {item:iron-ore|ten pieces of iron ore} from the asteroid field south-east of the station.",
+      "The belts to the refinery run empty, and {person:keystone.cargo-loader} is the one who has to listen to it. Bring {item:iron-ore|ten pieces of iron ore} from the asteroid field south-east of the station. Your ship needs a mining laser for it, and {person:keystone.guns-and-shields} sells small ones.",
     giver: "keystone.cargo-loader",
     level: 1,
     repeatMinutes: 60,
@@ -209,7 +210,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         kind: "bring",
         item: "iron-ore",
         count: 10,
-        text: "Bring ten pieces of iron ore",
+        text: "Bring ten pieces of iron ore in your pack",
       },
     ],
     reward: { credits: 200, experience: 40 },
@@ -217,7 +218,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
   "wreck-parts": {
     name: "Before somebody else does",
     summary:
-      "{person:keystone.ship-hall} buys the stories of old ships, not the ships. Take four things out of a wreck and tell what is still good. You keep what you find.",
+      "{person:keystone.ship-hall} buys the stories of old ships, not the ships. Take four things out of a wreck and tell what is still good. Wrecks lie where ships have fought, and some scrap hangs between the rocks of the asteroid field. Go out to them in a suit, or pull them in with a tractor beam. You keep what you find.",
     giver: "keystone.ship-hall",
     level: 1,
     repeatMinutes: 45,
@@ -228,7 +229,8 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         kind: "deed",
         deed: "salvage",
         count: 4,
-        text: "Take four things out of wrecks",
+        leads: "field:keystone.ship-hall",
+        text: "Take four things out of wrecks or scrap",
       },
     ],
     reward: { credits: 250, experience: 50 },
@@ -236,7 +238,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
   "range-wager": {
     name: "Five in ten minutes",
     summary:
-      "{person:keystone.kiosk-9} has lost a bet about the drones in {place:keystone.arena} and would like to win one. Shoot down five of them within ten minutes.",
+      "{person:keystone.kiosk-9} has lost a bet about the drones in {place:keystone.arena} and would like to win one. The console in front of the arena sends them in. Shoot down five of them within ten minutes.",
     giver: "keystone.kiosk-9",
     level: 1,
     repeatMinutes: 30,
@@ -249,7 +251,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         deed: "arena-drone",
         count: 5,
         place: "keystone.arena",
-        text: "Shoot down five drones in the arena",
+        text: "Order drones at the console of the arena and shoot down five",
       },
     ],
     reward: { credits: 200, experience: 40 },
@@ -257,7 +259,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
   "leaking-pipe": {
     name: "It only drips",
     summary:
-      "Two pipes under the station lose pressure. {person:keystone.power} cannot leave the shop. You need {item:patch-kit|two patch kits}, and some patience at each pipe.",
+      "Two pipes under the station lose pressure. {person:keystone.power} cannot leave the shop. You need {item:patch-kit|two patch kits}, and some patience at each pipe. {person:keystone.eva} sells the kits.",
     giver: "keystone.power",
     level: 1,
     repeatMinutes: 45,
@@ -268,7 +270,8 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         place: "keystone.refinery",
         takes: { item: "patch-kit", count: 1 },
         seconds: 20,
-        text: "Close the leak in the refinery and wait until it holds",
+        leads: "person:keystone.eva",
+        text: "Close the leak in the refinery with a patch kit, and wait until it holds",
       },
       {
         id: "belts",
@@ -276,7 +279,8 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         place: "keystone.belts",
         takes: { item: "patch-kit", count: 1 },
         seconds: 20,
-        text: "Close the leak at the belts and wait until it holds",
+        leads: "person:keystone.eva",
+        text: "Close the leak at the belts with a patch kit, and wait until it holds",
       },
     ],
     reward: { credits: 280, experience: 40 },
@@ -284,7 +288,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
   "three-bottles": {
     name: "Three bottles, no questions",
     summary:
-      "{person:keystone.kiosk-4} wants {item:contraband-bilgefire|three bottles} that are not allowed on this station. If a scan finds them on you, the bottles are gone, you pay the fine, and the deal is off.",
+      "{person:keystone.kiosk-4} wants {item:contraband-bilgefire|three bottles} that are not allowed on this station. The machine in {place:keystone.mess} has more buttons than it has drinks. If a scan finds them on you, the bottles are gone, you pay the fine, and the deal is off.",
     giver: "keystone.kiosk-4",
     level: 1,
     repeatMinutes: 120,
@@ -314,6 +318,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         kind: "deed",
         deed: "gun-platform",
         count: 1,
+        leads: "gun-platform",
         text: "Destroy a gun platform",
       },
     ],
@@ -322,7 +327,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
   "kits-for-the-berths": {
     name: "Made here, used here",
     summary:
-      "Every berth needs a {item:patch-kit} on the wall, and four hooks are empty. {person:keystone.berth-steward} wants four kits from our own machines.",
+      "Every berth needs a {item:patch-kit} on the wall, and four hooks are empty. {person:keystone.berth-steward} wants four kits from our own machines. One {item:alloy-sheet} and one {item:pressure-seal} make two, and {person:keystone.hull-and-paint} sells both.",
     giver: "keystone.berth-steward",
     level: 1,
     repeatMinutes: 60,
@@ -333,7 +338,8 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         deed: "batch",
         item: "patch-kit",
         count: 2,
-        text: "Have a machine make patch kits, two batches",
+        place: "keystone.factory",
+        text: "Have a machine in the factory make patch kits, two batches",
       },
       {
         id: "bring",
@@ -349,7 +355,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
   "ice-for-the-pumps": {
     name: "Ice, not snow",
     summary:
-      "The pumps on Tumbe need water, and water comes there as ice. {person:tumbe.fuel-hand} wants {item:water-ice|ten pieces of ice} from the rocks at Gregale, north of the gate.",
+      "The pumps on Tumbe need water, and water comes there as ice. {person:tumbe.fuel-hand} wants {item:water-ice|ten pieces of ice} from the rocks at Gregale, north of the gate. Your ship needs a mining laser for it: a small one is enough.",
     giver: "tumbe.fuel-hand",
     level: 1,
     repeatMinutes: 60,
@@ -367,7 +373,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         kind: "bring",
         item: "water-ice",
         count: 10,
-        text: "Bring ten pieces of ice to the fuel hand",
+        text: "Take ten pieces out of the crate in your ship and bring them to the fuel hand",
       },
     ],
     reward: { credits: 240, experience: 40 },
@@ -385,6 +391,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         kind: "deed",
         deed: "pirate",
         count: 1,
+        leads: "field:tumbe.fuel-hand",
         text: "Make a pirate at the ice rocks give up",
       },
     ],
@@ -425,7 +432,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
   "floor-of-ships": {
     name: "A floor made of ships",
     summary:
-      "The floor of {place:tumbe.bay} is made of ships that did not come back, and three plates are missing. Take three things out of wrecks and tell {person:tumbe.freight} where the good metal lies. You keep what you find.",
+      "The floor of {place:tumbe.bay} is made of ships that did not come back, and three plates are missing. Take three things out of wrecks and tell {person:tumbe.freight} where the good metal lies. Wrecks lie where ships have fought, as at the ice rocks of Gregale, and there is scrap between the rocks near Keystone. Go out to them in a suit, or pull them in with a tractor beam. You keep what you find.",
     giver: "tumbe.freight",
     level: 1,
     repeatMinutes: 45,
@@ -436,7 +443,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         kind: "deed",
         deed: "salvage",
         count: 3,
-        text: "Take three things out of wrecks",
+        text: "Take three things out of wrecks or scrap",
       },
     ],
     reward: { credits: 260, experience: 50 },

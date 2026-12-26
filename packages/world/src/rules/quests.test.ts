@@ -16,6 +16,7 @@ vi.mock("../station-power", () => ({
     supply: () => 1,
   }),
 }));
+import { FIELD_RAW_MATERIALS } from "@sidereal/content/asteroid-fields";
 import { CHIT_LIMIT } from "@sidereal/content/currencies";
 import { EXPERIENCE } from "@sidereal/content/progression";
 import { QUESTS } from "@sidereal/content/stories/quests";
@@ -242,6 +243,28 @@ describe("the authored quests", () => {
       expect(checked.ok ? [] : checked.issues, id).toEqual([]);
     }
   });
+  test("tell where to go in every step where somebody could know it", () => {
+    const lost = Object.entries(QUESTS).flatMap(([id, quest]) =>
+      isJobQuest(quest)
+        ? []
+        : quest.steps
+            .filter(
+              (s) =>
+                !s.leads &&
+                (s.kind === "bring"
+                  ? !(FIELD_RAW_MATERIALS as readonly string[]).includes(s.item)
+                  : s.kind === "deed" && s.deed !== "mine" && !s.place),
+            )
+            .map((s) => `${id}.${s.id}`),
+    );
+    // Forbidden goods, wrecks, what the player has made themselves, and the check for testers.
+    expect(lost).toEqual([
+      "three-bottles.bottles",
+      "kits-for-the-berths.bring",
+      "floor-of-ships.salvage",
+      "quest-system-check.bring",
+    ]);
+  });
   test("a definition that names a quest nobody has written is held back", () => {
     const names = (quest: string) => ({
       name: "Test",
@@ -396,8 +419,8 @@ describe("a quest from the first talk to the pay", () => {
       expect(quests()[0]).toMatchObject({
         state: "active",
         steps: [{ have: own, of: 2 }],
-        // Nothing to go back with yet.
-        leadsTo: "",
+        // Nothing to go back with yet: first to where they are sold.
+        leadsTo: "person:keystone.kiosk-2",
       });
       giveItems(w.as(1), "c1", [{ item: "medkit", count: need }]);
     }
@@ -527,6 +550,13 @@ describe("the work of the people on the stations", () => {
         expect(quests().find((q) => q.questId === id).leadsTo).toBe(
           "field:keystone.cargo-loader",
         );
+      if (id === "ice-for-the-pumps") {
+        // Cut, it lies in the crate of the ship: not back to the rocks for it.
+        questDeed(w.as(1), "c1", "mine", 10, "water-ice");
+        expect(quests().find((q) => q.questId === id).leadsTo).toBe(
+          "person:tumbe.fuel-hand",
+        );
+      }
       abandonQuest(w.as(1), { questId: id });
     }
   });
