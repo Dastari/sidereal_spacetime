@@ -18,8 +18,8 @@ import {
 import type { Signature } from "@sidereal/sim/sensor-signature";
 import type world from "./index";
 import { hasTalent } from "./ability-state";
-import { isDead, isShipDestroyed } from "./combat-damage";
-import { canConsumeConstructionPilot } from "./construction-pilot-authority";
+import { isShipDestroyed } from "./combat-damage";
+import { pilotHoldsHelm } from "./pilot-intent-guard";
 import { signalsChanged } from "./scanner-signals";
 import { shipMotionOf } from "./ship-motion";
 import { ownWorldAdmission, visibleShipIds } from "./shared-world-views";
@@ -142,11 +142,7 @@ export function stepRunningDark(ctx: Context, docked: Docked) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   for (const row of [...table.by_dark.filter(true)]) {
     const { shipId, characterId } = row;
-    const helm =
-      ctx.db.station.shipId.find(shipId)?.occupantId === characterId &&
-      !!ctx.db.character.id.find(characterId)?.connected &&
-      !isDead(ctx, characterId) &&
-      canConsumeConstructionPilot(ctx, characterId);
+    const helm = pilotHoldsHelm(ctx, characterId, shipId);
     const reason =
       obstacle(ctx, shipId, docked) ||
       (!helm ? "helm" : darkHeat(row, now) >= 1 ? "heat" : "");
