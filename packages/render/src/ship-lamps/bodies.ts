@@ -15,16 +15,24 @@ export interface LampBearer {
   /** Looks along its own -Z. */
   readonly root: TransformNode;
   readonly head?: TransformNode;
-  /** Where the gun in the hand shoots from, while it is in the hand. */
-  readonly muzzle?: { readonly position: Vector3; readonly direction: Vector3 };
+  /** The lamp of the gun, while that is in the hand. */
+  readonly gun?: { readonly position: Vector3; readonly direction: Vector3 };
 }
-/** The lamp sits on the side of the helmet, a little before the face. */
-const FORE_M = 0.2,
-  UP_M = 0.14,
+/** The lamp sits on the brow, which all space helmets have at the same place over the head joint. */
+const FORE_M = 0.34,
+  UP_M = 0.38,
   /** Without a skeleton, as on the simple bodies far away. */
   HEAD_M = 1.6;
 /** Looks this much down, so that the floor before the feet is lit. */
 const DIP = 0.3;
+
+/** Radius of the glass, metres. The glow round it is a thin ring where there is light, or the gun would not
+ * be seen behind it, and wider in the dark. */
+const GLASS_M = { helmet: 0.02, gun: 0.0185 },
+  GLOW = 2.1,
+  GLOW_DARK = 3.6,
+  /** From far away a point of light is left. */
+  LEAST = 0.003;
 
 const ahead = new Vector3(0, 0, -1),
   local = new Vector3(),
@@ -35,16 +43,18 @@ export function bodyLampsOf(
   bearers: Iterable<LampBearer>,
   /** Frame of the walls, and how far it is to the next one there. Not in open space. */
   room?: { readonly root: TransformNode; readonly wall: WallQuery },
+  /** 0 the usual light, 1 none. */
+  dark = 0,
 ): Lamp[] {
   const lamps: Lamp[] = [];
-  for (const { id, own, lamps: kinds, root, head, muzzle } of bearers)
+  for (const { id, own, lamps: kinds, root, head, gun } of bearers)
     for (const kind of kinds) {
       const world = root.computeWorldMatrix(true);
       let at: Vector3, way: Vector3;
       if (kind === "gun") {
         // Put away it shines nowhere.
-        if (!muzzle) continue;
-        ({ position: at, direction: way } = muzzle);
+        if (!gun) continue;
+        ({ position: at, direction: way } = gun);
       } else {
         way = Vector3.TransformNormal(ahead, world).normalize();
         at = head
@@ -61,6 +71,10 @@ export function bodyLampsOf(
         way: [way.x, way.y, way.z] as Point3,
         ...{ inner: spec.inner, outer: spec.outer, reach: spec.reach },
         ...{ colour: LAMP_COLOUR, strength: spec.strength, own },
+        halo: {
+          metres: GLASS_M[kind] * (GLOW + (GLOW_DARK - GLOW) * dark),
+          least: LEAST * (1 + 0.5 * dark),
+        },
         ...(room && { walls: () => wallsBefore(room, at, way, spec) }),
       });
     }

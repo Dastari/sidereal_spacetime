@@ -35,6 +35,7 @@ export function createShipLamps(scene: Scene) {
     lampsAt: new Array<number>(MOST_LAMPS * 4).fill(0),
     lampsWay: new Array<number>(MOST_LAMPS * 4).fill(0),
     lampsLight: new Array<number>(MOST_LAMPS * 4).fill(0),
+    lampsHalo: new Array<number>(MOST_LAMPS * 4).fill(0),
     lampsWall: new Array<number>(MOST_WALLED * WALL_RAYS).fill(0),
     lampsBoxAt: new Array<number>(MOST_BOXES * 4).fill(0),
     lampsBox: new Array<number>(MOST_BOXES * 4).fill(0),
@@ -84,6 +85,7 @@ export function createShipLamps(scene: Scene) {
       buffer.updateArray("lampsAt", from(flat.lampsAt, eye.x, eye.y, eye.z));
       buffer.updateArray("lampsWay", flat.lampsWay);
       buffer.updateArray("lampsLight", flat.lampsLight);
+      buffer.updateArray("lampsHalo", flat.lampsHalo);
       if (walled) buffer.updateArray("lampsWall", flat.lampsWall);
       if (count[1]) {
         buffer.updateArray(
@@ -163,6 +165,10 @@ export function createShipLamps(scene: Scene) {
         put(flat.lampsWay, i, ...lamp.way, cosine(lamp.outer));
         const [r, g, b] = lamp.colour.map((c) => c * lamp.strength);
         put(flat.lampsLight, i, r!, g!, b!, cosine(lamp.inner));
+        const { halo, reach } = lamp,
+          glass = Math.min(0.8, reach * 0.011);
+        if (halo) put(flat.lampsHalo, i, halo.metres, 0.035, halo.least, 1);
+        else put(flat.lampsHalo, i, glass + reach * 0.006, glass * 0.75, 0, 0);
       });
       walled = best.filter((lamp) => lamp.walls).length;
       for (let i = 0; i < walled; i++)

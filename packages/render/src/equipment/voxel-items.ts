@@ -23,7 +23,11 @@ import {
 import { setMeshRole } from "../mesh-roles";
 import { bindPoseEquipment } from "./pose-anchors";
 import { crewStudyItem, crewStudyUrl } from "@sidereal/content/crew-study";
-import { GUN_LAMP_URL, gunLampPlace } from "@sidereal/content/gun-lamp-model";
+import {
+  GUN_LAMP_URL,
+  gunLampGlass,
+  gunLampPlace,
+} from "@sidereal/content/gun-lamp-model";
 import { silencerModel } from "@sidereal/content/item-models";
 import { readGunLook } from "@sidereal/content/gun-looks";
 import { attachGunLamp, attachSilencer } from "./silencer";
@@ -196,6 +200,20 @@ export async function createVoxelItemVisual(
     socketWorld,
     getMuzzleWorld: () =>
       socketWorld(item.sockets.muzzle ? "muzzle" : "emitter"),
+    /** The glass of the gun's lamp, for guns that have one. It shines along the barrel. */
+    getLampWorld() {
+      const glass = gunLampGlass(item),
+        muzzle = glass && socketWorld("muzzle");
+      return muzzle && imported instanceof TransformNode
+        ? {
+            position: Vector3.TransformCoordinates(
+              Vector3.FromArray(glass),
+              imported.computeWorldMatrix(true),
+            ),
+            direction: muzzle.direction,
+          }
+        : undefined;
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

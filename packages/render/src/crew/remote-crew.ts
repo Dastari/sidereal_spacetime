@@ -660,7 +660,7 @@ export function createRemoteCrew(
           yield {
             ...{ id, lamps, root },
             head: crew?.joints.get("head"),
-            muzzle: held?.muzzle(),
+            gun: held?.lamp(),
           };
       }
     },

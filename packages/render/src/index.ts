@@ -1627,16 +1627,17 @@ async function buildWorld(
       yield {
         ...{ id: "self", own: true, lamps, root: crew.root },
         head: crew.joints.get("head"),
-        muzzle: heldItem?.muzzle(),
+        gun: heldItem?.lamp(),
       };
     yield* remoteCrew?.lampBearers() ?? [];
     yield* evaCrew?.lampBearers() ?? [];
   }
   function carriedLamps() {
-    const { constructionDeckId } = state;
+    const { constructionDeckId } = state,
+      indoors = state.interior && !state.eva;
     return bodyLampsOf(
       lampBearers(),
-      state.interior && !state.eva
+      indoors
         ? {
             root: shipRoot,
             wall: (...way) =>
@@ -1645,6 +1646,7 @@ async function buildWorld(
                 : prefabBeamClip?.wall(...way)) ?? way[2],
           }
         : undefined,
+      (indoors ? prefabView?.darkRooms?.() : environment.fogHere?.dark) ?? 0,
     );
   }
   /** Front lights and spot lights of the own ship and of all ships in the picture. */

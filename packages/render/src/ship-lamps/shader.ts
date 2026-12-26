@@ -8,7 +8,8 @@ import {
 } from "./choose";
 
 /** `lampsAt`: place, reach. `lampsWay`: direction, cosine of the outer angle. `lampsLight`: colour times
- * strength, cosine of the inner angle. `lampsBoxAt`: middle and direction. `lampsBox`: half sides,
+ * strength, cosine of the inner angle. `lampsHalo`: radius of the glow in metres, how far it stands before
+ * the glass, how small it gets as a share of the way to the camera, 1 for the lamp of a person. `lampsBoxAt`: middle and direction. `lampsBox`: half sides,
  * lowest and highest place. `lampsBall`: middle and radius. `lampsCount`: lamps, boxes, balls, time.
  * `lampsFog`: colour, density. `lampsPlace`: from the picture to the system, for clouds that stay put, and
  * how many of the first lamps know the walls round them. `lampsWall`: metres to these, four in one. */
@@ -19,6 +20,7 @@ export const LAMP_FIELDS = [
   ["lampsAt", MOST_LAMPS],
   ["lampsWay", MOST_LAMPS],
   ["lampsLight", MOST_LAMPS],
+  ["lampsHalo", MOST_LAMPS],
   ["lampsWall", (MOST_WALLED * WALL_RAYS) / 4],
   ["lampsBoxAt", MOST_BOXES],
   ["lampsBox", MOST_BOXES],
@@ -169,7 +171,7 @@ ${fn(
         ${set(v3, "light", `${u}lampsLight[i].xyz * amount`)}
         sum = sum + light * face;
         // The lamps of people are so near that their shine would be a white spot.
-        gleam = gleam + light * shine * mix(0.1 / (1.0 + light.x * shine), 1.0, step(60.0, ${u}lampsAt[i].w));
+        gleam = gleam + light * shine * mix(0.1 / (1.0 + light.x * shine), 1.0, 1.0 - ${u}lampsHalo[i].w);
         flood = flood + max(light.x, max(light.y, light.z));
       }
     }`,
@@ -233,7 +235,8 @@ ${fn(
   ${set(f, "time", `${u}lampsCount.w`)}
   ${set(f, "fog", `${u}lampsFog.w`)}
   ${set(f, "bare", `edge * edge * lampFall(far, ${u}lampsAt[i].w)`)}
-  ${set(f, "dust", `0.045 * exp(-far * 0.08) + 0.3 * min(1.0, ${u}lampsAt[i].w / 60.0) * exp(-far * 1.1)`)}
+  // The cone of a person's lamp begins so faintly that the gun before it stays visible.
+  ${set(f, "dust", `(0.045 * exp(-far * 0.08) + 0.3 * min(1.0, ${u}lampsAt[i].w / 60.0) * exp(-far * 1.1)) * mix(1.0, smoothstep(0.0, 0.7, far), ${u}lampsHalo[i].w)`)}
   // Neither clouds nor shadows are worked out where nothing would be seen.
   if (bare * (dust + 0.1 * fog) * ${u}lampsLight[i].x < 0.0015) { return ${v3}(0.0); }
   ${gpu ? "var cloud: f32" : "float cloud"} = 0.0;
