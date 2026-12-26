@@ -293,6 +293,7 @@ import StartHandRepairReducer from "./start_hand_repair_reducer";
 import StartMakingReducer from "./start_making_reducer";
 import StartMiningRockReducer from "./start_mining_rock_reducer";
 import StartNewShipReducer from "./start_new_ship_reducer";
+import StartPlanStudyReducer from "./start_plan_study_reducer";
 import StartReactorByHandReducer from "./start_reactor_by_hand_reducer";
 import StartShipAutopilotReducer from "./start_ship_autopilot_reducer";
 import StartShipBuildQueueReducer from "./start_ship_build_queue_reducer";
@@ -496,6 +497,7 @@ import OwnShipsRow from "./own_ships_table";
 import OwnSimulationStatsRow from "./own_simulation_stats_table";
 import OwnSkillsRow from "./own_skills_table";
 import OwnSpaceBodiesRow from "./own_space_bodies_table";
+import OwnSpareShipPartsRow from "./own_spare_ship_parts_table";
 import OwnStationAdmissionRow from "./own_station_admission_table";
 import OwnStationAlarmRow from "./own_station_alarm_table";
 import OwnStationBerthRow from "./own_station_berth_table";
@@ -1623,6 +1625,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnSpaceBodiesRow),
+  ownSpareShipParts: __table({
+    name: 'own_spare_ship_parts',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnSpareShipPartsRow),
   ownStationAdmission: __table({
     name: 'own_station_admission',
     indexes: [
@@ -2586,6 +2595,7 @@ const reducersSchema = __reducers(
   __reducerSchema("start_making", StartMakingReducer),
   __reducerSchema("start_mining_rock", StartMiningRockReducer),
   __reducerSchema("start_new_ship", StartNewShipReducer),
+  __reducerSchema("start_plan_study", StartPlanStudyReducer),
   __reducerSchema("start_reactor_by_hand", StartReactorByHandReducer),
   __reducerSchema("start_ship_autopilot", StartShipAutopilotReducer),
   __reducerSchema("start_ship_build_queue", StartShipBuildQueueReducer),
