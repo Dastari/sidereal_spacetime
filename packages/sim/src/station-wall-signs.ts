@@ -257,7 +257,7 @@ export function stationWallPrints(
       const span =
         open.find((s) => place(own, s)) ??
         above.find((s) => place({ ...own, high: true }, s)) ??
-        bare(BARE_FOOT_M + BARE_AIR_M) ??
+        bare(BARE_FOOT_M - BARE_AIR_M) ??
         // Behind furniture only in a room without any clear wall.
         (seen && furnish
           ? undefined

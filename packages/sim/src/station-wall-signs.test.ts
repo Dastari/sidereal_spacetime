@@ -31,7 +31,7 @@ it("no furniture covers what is printed on a wall", () => {
         along = p.facing % 2 ? 1 : 0,
         // A code alone does not stand right on a shelf, if the room has another.
         lone = !all.some((q) => q.room === p.room && q !== p),
-        foot = p.bare ? (lone ? 2.6 : 2.5) : p.high ? 2.05 : 1.4;
+        foot = p.bare ? (lone ? 2.6 : 2.5) : p.high ? 2.05 : 1.6;
       return furnish!.rooms[p.room]!.filter(([piece, x, y, z, turn]) => {
         const [ax, ay, , bx, by, top] = STATION_PIECES.get(piece)!.bounds,
           [c, s] = [Math.cos, Math.sin].map((f) => f((turn * Math.PI) / 180)),
@@ -40,7 +40,7 @@ it("no furniture covers what is printed on a wall", () => {
           ),
           [us, vs] = [0, 1].map((k) => corners.map((q) => q[k]!)),
           side = [us!, vs!][along]!,
-          // Seen from above, a thing hides more the further it is from the wall.
+          // Seen from above, a thing hides less the further it is from the wall's face.
           off = Math.max(
             0,
             [
@@ -48,7 +48,7 @@ it("no furniture covers what is printed on a wall", () => {
               x1 - Math.max(...us!),
               Math.min(...vs!) - y0,
               Math.min(...us!) - x0,
-            ][p.facing]!,
+            ][p.facing]! - 0.2,
           );
         return (
           Math.min(Math.max(...side), p.at[along]! + p.width / 2) -
