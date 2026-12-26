@@ -80969,6 +80969,46 @@
     }
   },
   {
+    "id": "crew/first-guns-r001/items/tech/abutment_ballistic.t2",
+    "name": "Abutment ballistic, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/abutment_ballistic.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/abutment-ballistic.t2.webp",
+    "triangles": 2750,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/abutment_ballistic.t3",
+    "name": "Abutment ballistic, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/abutment_ballistic.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/abutment-ballistic.t3.webp",
+    "triangles": 2714,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/abutment_ballistic.t4",
+    "name": "Abutment ballistic, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/abutment_ballistic.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/abutment-ballistic.t4.webp",
+    "triangles": 2782,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/abutment_ballistic.t5",
+    "name": "Abutment ballistic, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/abutment_ballistic.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/abutment-ballistic.t5.webp",
+    "triangles": 2782,
+    "materials": []
+  },
+  {
     "id": "crew/first-guns-r001/items/tech/baton.t2",
     "name": "Baton, technology 2",
     "group": "Equipment",
@@ -81046,6 +81086,46 @@
     "path": "/assets/crew/first-guns-r001/items/tech/beam_rifle.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/beam-rifle.t5.webp",
     "triangles": 2730,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/cairn_ballistic.t2",
+    "name": "Cairn ballistic, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/cairn_ballistic.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/cairn-ballistic.t2.webp",
+    "triangles": 2780,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/cairn_ballistic.t3",
+    "name": "Cairn ballistic, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/cairn_ballistic.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/cairn-ballistic.t3.webp",
+    "triangles": 2784,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/cairn_ballistic.t4",
+    "name": "Cairn ballistic, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/cairn_ballistic.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/cairn-ballistic.t4.webp",
+    "triangles": 2804,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/cairn_ballistic.t5",
+    "name": "Cairn ballistic, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/cairn_ballistic.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/cairn-ballistic.t5.webp",
+    "triangles": 2812,
     "materials": []
   },
   {
@@ -81166,6 +81246,86 @@
     "path": "/assets/crew/first-guns-r001/items/tech/drover_ballistic.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/drover-ballistic.t5.webp",
     "triangles": 2758,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/embrasure_ballistic.t2",
+    "name": "Embrasure ballistic, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/embrasure_ballistic.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/embrasure-ballistic.t2.webp",
+    "triangles": 2730,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/embrasure_ballistic.t3",
+    "name": "Embrasure ballistic, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/embrasure_ballistic.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/embrasure-ballistic.t3.webp",
+    "triangles": 2722,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/embrasure_ballistic.t4",
+    "name": "Embrasure ballistic, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/embrasure_ballistic.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/embrasure-ballistic.t4.webp",
+    "triangles": 2706,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/embrasure_ballistic.t5",
+    "name": "Embrasure ballistic, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/embrasure_ballistic.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/embrasure-ballistic.t5.webp",
+    "triangles": 2790,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/escarp_ballistic.t2",
+    "name": "Escarp ballistic, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/escarp_ballistic.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/escarp-ballistic.t2.webp",
+    "triangles": 2676,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/escarp_ballistic.t3",
+    "name": "Escarp ballistic, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/escarp_ballistic.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/escarp-ballistic.t3.webp",
+    "triangles": 2732,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/escarp_ballistic.t4",
+    "name": "Escarp ballistic, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/escarp_ballistic.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/escarp-ballistic.t4.webp",
+    "triangles": 2720,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/escarp_ballistic.t5",
+    "name": "Escarp ballistic, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/escarp_ballistic.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/escarp-ballistic.t5.webp",
+    "triangles": 2780,
     "materials": []
   },
   {
@@ -81329,6 +81489,46 @@
     "materials": []
   },
   {
+    "id": "crew/first-guns-r001/items/tech/merlon_ballistic.t2",
+    "name": "Merlon ballistic, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/merlon_ballistic.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/merlon-ballistic.t2.webp",
+    "triangles": 3142,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/merlon_ballistic.t3",
+    "name": "Merlon ballistic, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/merlon_ballistic.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/merlon-ballistic.t3.webp",
+    "triangles": 3162,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/merlon_ballistic.t4",
+    "name": "Merlon ballistic, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/merlon_ballistic.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/merlon-ballistic.t4.webp",
+    "triangles": 3218,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/merlon_ballistic.t5",
+    "name": "Merlon ballistic, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/merlon_ballistic.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/merlon-ballistic.t5.webp",
+    "triangles": 3274,
+    "materials": []
+  },
+  {
     "id": "crew/first-guns-r001/items/tech/mining_drill.t2",
     "name": "Mining drill, technology 2",
     "group": "Equipment",
@@ -81406,6 +81606,86 @@
     "path": "/assets/crew/first-guns-r001/items/tech/outrider_ballistic.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/outrider-ballistic.t5.webp",
     "triangles": 3172,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/palisade_ballistic.t2",
+    "name": "Palisade ballistic, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/palisade_ballistic.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/palisade-ballistic.t2.webp",
+    "triangles": 3584,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/palisade_ballistic.t3",
+    "name": "Palisade ballistic, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/palisade_ballistic.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/palisade-ballistic.t3.webp",
+    "triangles": 3676,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/palisade_ballistic.t4",
+    "name": "Palisade ballistic, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/palisade_ballistic.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/palisade-ballistic.t4.webp",
+    "triangles": 3936,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/palisade_ballistic.t5",
+    "name": "Palisade ballistic, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/palisade_ballistic.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/palisade-ballistic.t5.webp",
+    "triangles": 4076,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/parapet_ballistic.t2",
+    "name": "Parapet ballistic, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/parapet_ballistic.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/parapet-ballistic.t2.webp",
+    "triangles": 3066,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/parapet_ballistic.t3",
+    "name": "Parapet ballistic, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/parapet_ballistic.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/parapet-ballistic.t3.webp",
+    "triangles": 3086,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/parapet_ballistic.t4",
+    "name": "Parapet ballistic, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/parapet_ballistic.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/parapet-ballistic.t4.webp",
+    "triangles": 3118,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/parapet_ballistic.t5",
+    "name": "Parapet ballistic, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/parapet_ballistic.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/parapet-ballistic.t5.webp",
+    "triangles": 3194,
     "materials": []
   },
   {
@@ -81766,6 +82046,46 @@
     "path": "/assets/crew/first-guns-r001/items/tech/smg.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/smg.t5.webp",
     "triangles": 2336,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/stockade_ballistic.t2",
+    "name": "Stockade ballistic, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/stockade_ballistic.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/stockade-ballistic.t2.webp",
+    "triangles": 3580,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/stockade_ballistic.t3",
+    "name": "Stockade ballistic, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/stockade_ballistic.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/stockade-ballistic.t3.webp",
+    "triangles": 3648,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/stockade_ballistic.t4",
+    "name": "Stockade ballistic, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/stockade_ballistic.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/stockade-ballistic.t4.webp",
+    "triangles": 3660,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/stockade_ballistic.t5",
+    "name": "Stockade ballistic, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/stockade_ballistic.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/stockade-ballistic.t5.webp",
+    "triangles": 3720,
     "materials": []
   },
   {
