@@ -850,19 +850,23 @@ export function hullSides(
                 !wing &&
                 !end &&
                 w >= PLATE_NEEDS &&
-                !["sign", "slogan"].includes(kind) &&
+                kind !== "sign" &&
+                (kind !== "slogan" || !input.words) &&
                 !seen.has(plate)
               )
                 waiting.push({
                   half,
-                  // Where nothing else is left the red door carries both itself, or else
+                  // A board without words of its own shows the number already: there the whole
+                  // plate loses nothing. Where nothing else is left the red door carries both itself, or else
                   // the plate over the name. A great slab stays a slab.
                   w:
-                    kind === "slab"
-                      ? 0
-                      : kind === "cargo"
-                        ? 1
-                        : Math.min(w, 56),
+                    kind === "slogan"
+                      ? 60
+                      : kind === "slab"
+                        ? 0
+                        : kind === "cargo"
+                          ? 1
+                          : Math.min(w, 56),
                   draw: (marked) =>
                     kind === "cargo"
                       ? armourBay(pen, kind, place, { ...look, marked })

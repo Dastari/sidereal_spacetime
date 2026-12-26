@@ -245,6 +245,7 @@ export function armourBay(
       z: number,
       [w, h]: Range,
       out: number,
+      light = false,
     ) => {
       if (cut > high)
         pen.out.names.push({
@@ -254,6 +255,7 @@ export function armourBay(
           z: z / TEXELS,
           w: w / TEXELS,
           h: h / TEXELS,
+          ...(light && { light }),
         });
     },
     /** Two rows of white squares, in the middle of a block. */
@@ -500,7 +502,7 @@ export function armourBay(
           },
         );
         mark("emblem", m, (z[0] + z[1]) / 2, [size - 3, size - 3], 11.6);
-        mark("number", m, low + 5.5, [v - u - 16, 7], 13.4);
+        mark("number", m, low + 5.5, [v - u - 16, 7], 13.4, true);
       } else
         block(
           "hull.plate",
@@ -564,17 +566,19 @@ export function armourBay(
         "hull.pod",
         "accent",
         narrow ? [u + 2, v - 2] : [v - 9, v - 4],
-        [low + 12.4, narrow ? low + 14.4 : high - 7.4],
+        [low + 12.4, narrow ? low + 15.8 : high - 7.4],
         12.6,
       );
       head([u, v], 13);
-      lamp("emit_b", [u + 5, u + 15], [low + 4, low + 5.6], 13);
+      // The white squares of a narrow foot need its whole width.
+      if (!narrow || !checks)
+        lamp("emit_b", [u + 5, u + 15], [low + 4, low + 5.6], 13);
       const w = v - u - (narrow ? 3 : 12),
         c = u + (narrow ? 1.5 : 1) + w / 2,
         z = (low + 12 + high - 7) / 2 + (narrow ? 1 : 0),
         size = narrow ? 15 : 17;
-      mark("emblem", c, z + 4.5, [size, size], 11.5);
-      if (narrow) mark("number", c, z - 6.5, [w, 6], 11.5);
+      mark("emblem", c, z + (narrow ? 5 : 4.5), [size, size], 11.5);
+      if (narrow) mark("number", c, z - 5.8, [w, 6], 11.5);
       else mark("number", c, z - 8, [w * 0.84, 7], 11.5);
       break;
     }
