@@ -202,7 +202,7 @@ describe("changing the world", () => {
       thing = { kind: "station", id: "st", name: "st" } as const,
       pick = (id: string) => {
         const menu = editor.tools(thing).find((t) => t.id === "machines");
-        const { entries } = menu as {
+        const { entries } = menu as unknown as {
           entries: { id: string; action(): void }[];
         };
         entries.find((e) => e.id === id)!.action();

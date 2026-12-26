@@ -397,14 +397,15 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
     const floor = floorOf(id);
     if (floor)
       carry({
-        ...{ kind: "machine", facility, systemId: host.systemId() },
+        kind: "machine",
+        ...{ facility, systemId: host.systemId() },
         title: `Placing a ${handMachineName(facility).toLowerCase()}`,
         ...{ outline: machineOutline(facility), heading: floor.heading },
         change: (to) => {
           const on = host.floor();
           return on?.id === id
             ? {
-                ...{ do: "machine", id, facility },
+                ...{ do: "machine" as const, id, facility },
                 at: floorPlace(on, on.deck, to),
                 turns: quarters(to.heading, on),
               }
@@ -415,7 +416,8 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
   const takeMachine = (id: string) => {
     if (floorOf(id))
       carry({
-        ...{ kind: "person", title: "Taking a machine away", heading: 0 },
+        kind: "person",
+        ...{ title: "Taking a machine away", heading: 0 },
         ...{
           outline: { shapes: [], middle: [0, 0] },
           systemId: host.systemId(),

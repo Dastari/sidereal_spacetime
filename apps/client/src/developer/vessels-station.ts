@@ -279,14 +279,16 @@ export function stationPropertyGroups(
         fields: [
           isDraft
             ? {
-                ...{ id: "wing-turn", label: "Turn", kind: "number" },
+                kind: "number",
+                ...{ id: "wing-turn", label: "Turn" },
                 ...{ value: turn, min: WING_TURN[0], max: WING_TURN[1] },
                 ...{ step: 5, unit: "°", disabled },
                 onChange: (turnDeg) =>
                   commit([{ do: "turn-wing", id: room.wing, turnDeg }]),
               }
             : {
-                ...{ id: "wing-turn", label: "Turn", kind: "fact" },
+                kind: "fact",
+                ...{ id: "wing-turn", label: "Turn" },
                 value: `${turn}°`,
               },
         ],

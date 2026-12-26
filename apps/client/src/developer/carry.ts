@@ -16,6 +16,7 @@ import {
 } from "@sidereal/sim/hand-machines";
 import {
   pinnedStationPlan,
+  stationStructure,
   wingToStation,
 } from "@sidereal/sim/station-structure";
 
@@ -175,7 +176,7 @@ export function machineAt(
   heading: number,
 ) {
   const cut = design.lastIndexOf("@"),
-    station = pinnedStationPlan(
+    station = stationStructure(
       design.slice(0, cut),
       Number(design.slice(cut + 1)),
     ),
