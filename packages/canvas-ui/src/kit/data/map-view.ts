@@ -648,9 +648,12 @@ export function createMapView(
       c.stroke();
       ui.wake(60);
     }
+    // Out of the picture: no name at the edge for somebody who is not there.
+    if (x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h) return;
     const label = here.label ?? "You are here",
       w = textWidth(ui, label, 14) + 16;
     const h = 24;
+    frame.taken.push({ x: x - 9, y: y - 9, w: 18, h: 18 });
     const b = clearPlace(
       [
         { x: x + 14, y: y - 12, w, h },
@@ -659,11 +662,11 @@ export function createMapView(
         { x: x - w / 2, y: y + 14, w, h },
         { x: x - w / 2, y: y - 40 - h, w, h },
         { x: x - w / 2, y: y + 40, w, h },
-      ].filter((q) => q.x >= r.x && q.x + w <= r.x + r.w),
+      ],
       frame.taken,
       r,
     );
-    frame.taken.push(b, { x: x - 9, y: y - 9, w: 18, h: 18 });
+    frame.taken.push(b);
     c.fillStyle = palette.red;
     chamfer(ui, b, 6);
     c.fill();
