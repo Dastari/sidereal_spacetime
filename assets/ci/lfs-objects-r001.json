@@ -32303,6 +32303,46 @@
       ]
     },
     {
+      "path": "assets/ci/hand-compact-r001-lfs.tar.xz",
+      "bytes": 60528,
+      "sha256": "920d9ef23978c25dc6d95a1950e35e136cb10341e5b3a2c8a2dc33610a4ec35a",
+      "status": "Equipment inventory icons for technology review",
+      "objects": [
+        {
+          "sha256": "4821e753e078a290d9ce89af7bb1b3a74927c9a77e600d12812d21dbab074877",
+          "bytes": 7536
+        },
+        {
+          "sha256": "50303557a2b6a5dbfd01cfd8e5f6d962f882912ce6fbe53783fd787b2c67d281",
+          "bytes": 8238
+        },
+        {
+          "sha256": "671d04ed59a531dd23dfc861271a18021fcfdc5ecf05636e7a7edcb3beb6c668",
+          "bytes": 8292
+        },
+        {
+          "sha256": "6b1c92c6ba1d24d49d7c14e5a3387af738865d031e444873586279ebdb3ecbbb",
+          "bytes": 7908
+        },
+        {
+          "sha256": "ce5e08c0a53a5bf6f276e126710384f4169ef5b4aba3da3b1bd2d826ad8993c5",
+          "bytes": 8822
+        },
+        {
+          "sha256": "e031c0366664fbc8546347f45e4d91f213a38e7e72f910d546835d9b96c6821c",
+          "bytes": 7364
+        },
+        {
+          "sha256": "f1cd139350125bc6ea0e6153c38a0f6d6de2ad55386004dd615d4064cfc3552d",
+          "bytes": 8040
+        },
+        {
+          "sha256": "fe3dd7871ebb7b20c2249342e90e06abeaf50e5cb30644da0317d6dbea5fcc82",
+          "bytes": 6904
+        }
+      ]
+    },
+    {
       "path": "assets/ci/hand-field-r001-lfs.tar.xz",
       "bytes": 57684,
       "sha256": "dc0835d9ac2585b367e44d508632cfcad2c0881235ab07640db37ea3a5fcd164",

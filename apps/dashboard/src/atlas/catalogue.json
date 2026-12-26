@@ -77033,6 +77033,46 @@
     "materials": []
   },
   {
+    "id": "crew/first-guns-r001/items/tech/compact_carbine.t2",
+    "name": "Compact carbine, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/compact_carbine.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/compact-carbine.t2.webp",
+    "triangles": 2018,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/compact_carbine.t3",
+    "name": "Compact carbine, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/compact_carbine.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/compact-carbine.t3.webp",
+    "triangles": 2134,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/compact_carbine.t4",
+    "name": "Compact carbine, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/compact_carbine.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/compact-carbine.t4.webp",
+    "triangles": 2102,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/compact_carbine.t5",
+    "name": "Compact carbine, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/compact_carbine.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/compact-carbine.t5.webp",
+    "triangles": 2286,
+    "materials": []
+  },
+  {
     "id": "crew/first-guns-r001/items/tech/heavy_gun.t2",
     "name": "Heavy gun, technology 2",
     "group": "Equipment",
@@ -77310,6 +77350,46 @@
     "path": "/assets/crew/first-guns-r001/items/tech/shotgun.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/shotgun.t5.webp",
     "triangles": 2254,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/smg.t2",
+    "name": "Submachine gun, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/smg.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/smg.t2.webp",
+    "triangles": 2116,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/smg.t3",
+    "name": "Submachine gun, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/smg.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/smg.t3.webp",
+    "triangles": 2200,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/smg.t4",
+    "name": "Submachine gun, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/smg.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/smg.t4.webp",
+    "triangles": 2176,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/smg.t5",
+    "name": "Submachine gun, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/smg.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/smg.t5.webp",
+    "triangles": 2336,
     "materials": []
   },
   {
