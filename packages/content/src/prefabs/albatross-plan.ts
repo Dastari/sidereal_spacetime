@@ -1,7 +1,7 @@
 /**
  * The Albatross: two long holds with a warm way between them and a small home at the front
  * (wiki `Ships/Ship Layouts`, chosen by the owner on 2026-12-24).
- * In `SHIP_PLANS` until its outside is built.
+ * The port hold rises through its roof. Both cargo grids stay on deck zero.
  */
 import type { Pt } from "../construction-grammar";
 import type { ShipPrefabDocumentV1 } from "../ship-prefab";
@@ -48,14 +48,14 @@ const OUTLINE: Pt[] = [
 ];
 export const ALBATROSS_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.l.albatross-plan",
-  revision: 4,
+  revision: 5,
   name: "Albatross",
   faction: "Federation",
   theme: "federation",
   sizeClass: "L",
   role: "Freighter",
   description:
-    "Two long holds with a warm way between them and a small home at the front.",
+    "Two long holds and a small home at the front. A bridge crane serves the tall port hold.",
   volumes: [
     volume("hull", "hull", "deck", polygonTiles(OUTLINE), { spine: true }),
   ],
@@ -68,6 +68,7 @@ export const ALBATROSS_PLAN: ShipPrefabDocumentV1 = prefab({
       },
       {
         ...room("hp", "PORT HOLD", "cargo", [7, 1, 27, 10]),
+        tallHold: true,
         cargoGrid: [8, 3, 26, 9] as [number, number, number, number],
       },
       room("way", "LOADERS' WAY", "corridor", [7, -1, 27, 1]),

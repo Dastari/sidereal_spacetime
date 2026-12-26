@@ -156,6 +156,8 @@ export const constructionLocation = table(
     returnX: t.f64(),
     returnY: t.f64(),
     revision: t.u64(),
+    /** Identifies a visit walking on the overhead grating rather than below it. */
+    gantryVisit: t.string().default(""),
   },
 );
 

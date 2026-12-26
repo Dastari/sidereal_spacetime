@@ -152,6 +152,7 @@ export const WIPED_SHIP_TABLES = [
   "constructionCargoAssembly",
   "constructionCargoGrid",
   "constructionCargoPlacement",
+  "shipHoldCrane",
   "shipCargoContainer",
   "stationConveyorLane",
   "instanceInventoryBinding",
