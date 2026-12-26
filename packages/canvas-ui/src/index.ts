@@ -555,6 +555,8 @@ export type GameUIState = {
     kind: string;
     x: number;
     y: number;
+    /** So far reaches the radiation of a star. */
+    radiationM?: number;
   }[];
 };
 /** What a pilot can choose as a destination: first the stations and jump gates, then the bodies. */
@@ -686,6 +688,8 @@ export type GameUIActions = FireActions &
     selectShipWeapon?: (group: ShipWeaponGroup) => void;
     defense?: () => void;
     dark?: () => void;
+    /** Front lights or spot light of the ship, on or off. */
+    lamps?: (kind: "front" | "spot") => void;
     cruise?: () => void;
     supercruise?: () => void;
     /** Open a canvas service window by id ("account", "ship-systems", …). */
@@ -1746,8 +1750,9 @@ export function createGameUI(
             currentActions.questNotice?.(),
           )
         : "") +
-      // The seconds of a station's warning.
-      (state.stationNotice?.kind === "attacker"
+      // The seconds of a station's warning, and before radiation wears the ship.
+      (state.stationNotice?.kind === "attacker" ||
+      state.stationNotice?.kind === "radiation"
         ? stationWayNotice(state.stationNotice).text
         : state.stationNotice?.kind === "struck"
           ? `${state.stationNotice.step}${performance.now() < state.stationNotice.untilMs}`
@@ -3639,6 +3644,7 @@ export function createGameUI(
           selectShipWeapon: atHelm() ? actions.selectShipWeapon : undefined,
           defense: atHelm() ? actions.defense : undefined,
           dark: atHelm() ? actions.dark : undefined,
+          lamps: atHelm() ? actions.lamps : undefined,
         });
         const over = (payload ?? helm.weapons).y - 6;
         const row = drawHelmAbilities(

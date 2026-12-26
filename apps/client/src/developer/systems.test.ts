@@ -1,3 +1,4 @@
+import { AMBIENCE_LOOKS } from "@sidereal/content/ambience";
 import { expect, it, vi } from "vitest";
 import type { DeveloperSystemProps } from "@sidereal/canvas-ui/developer";
 import { newSystemMap } from "@sidereal/content/system-map";
@@ -96,12 +97,13 @@ function bench(o: { may?: boolean; edit?: boolean } = {}) {
       said?: { title: string; detail?: string }[];
     },
     live = vi.fn(),
+    visit = vi.fn(),
     choose = vi.fn(),
     room = createSystemsRoom(ui as never, {
       ask: async (question) => JSON.parse(await question(calls)),
       may: () => o.may ?? true,
       live: o.edit === false ? undefined : live,
-      ...{ choose, systemId: () => "home", things: async () => [] },
+      ...{ choose, visit, systemId: () => "home", things: async () => [] },
       show: vi.fn(),
     });
   const settle = async () => {
@@ -116,7 +118,7 @@ function bench(o: { may?: boolean; edit?: boolean } = {}) {
     (tool.action ?? (() => tool.change!(true)))();
     return settle();
   };
-  return { room, ui, calls, live, choose, drafts, settle, press };
+  return { room, ui, calls, live, visit, choose, drafts, settle, press };
 }
 const place = (v: DeveloperSystemProps, id: string) => {
   const { x, y } = v.map!.bodies.find((b) => b.id === `bodies:${id}`)!;
@@ -228,6 +230,56 @@ it("sends quick steps one after the other and drops them all when one is refused
     detail: "Somebody else has changed this draft",
   });
   expect(place(view, "cers").x).toBe(3e6);
+});
+it("shows an area in the world while it is changed, and a slider is one step", async () => {
+  const b = bench();
+  b.room.open();
+  await b.settle();
+  let view = await b.press("draft");
+  view = await b.press("new-zones");
+  view.placing!.put({ x: 5.1e6, y: 2e5 });
+  view = await b.settle();
+  view = await b.press("world");
+  expect(view.world).toBe(true);
+  expect(b.visit).toHaveBeenCalledWith({
+    ...{ x: 5.1e6, y: 2e5, systemId: "home" },
+  });
+  const field = (id: string) =>
+      b.ui.view
+        .form!.groups.flatMap((g) => g.fields)
+        .find((f) => f.id === id) as unknown as {
+        value: unknown;
+        onChange: (v: unknown) => void;
+        onReset?: () => void;
+      },
+    fog = () => {
+      const zone = b.room.region("home")!.zones!.find((z) => !z.root)!;
+      return { sky: zone.backgroundId, ...zone.ambience };
+    };
+  field("ambience-look").onChange("dark-field");
+  await b.settle();
+  expect(fog()).toEqual({ look: "dark-field", sky: "green-storm" });
+  expect(field("ambience-fog-density").value).toBe(
+    AMBIENCE_LOOKS.find(({ id }) => id === "dark-field")!.ambience.fog!.density,
+  );
+
+  const steps = b.calls.draftChange.mock.calls.length;
+  vi.useFakeTimers();
+  for (const v of [0.8, 0.6, 0.5]) {
+    field("ambience-fog-density").onChange(v);
+    b.room.draw({ x: 0, y: 0, w: 1400, h: 800 });
+    // Seen at once.
+    expect(fog().fog).toEqual({ density: v });
+  }
+  expect(b.calls.draftChange).toHaveBeenCalledTimes(steps);
+  vi.advanceTimersByTime(1000);
+  vi.useRealTimers();
+  await b.settle();
+  expect(b.calls.draftChange).toHaveBeenCalledTimes(steps + 1);
+  field("ambience-fog-density").onReset!();
+  await b.settle();
+  expect(fog()).toEqual({ look: "dark-field", sky: "green-storm" });
+  expect(b.room.region("elsewhere")).toBeUndefined();
 });
 it("keeps the number of asteroids when a legacy field is stretched", async () => {
   const b = bench();

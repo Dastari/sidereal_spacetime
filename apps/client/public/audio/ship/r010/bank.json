@@ -1,0 +1,210 @@
+{
+  "come-round": {
+    "channels": 1,
+    "count": 4,
+    "frames": 80640,
+    "mp3": {
+      "bytes": 67700,
+      "sha256": "2af7d17742245bae7ae4d646012509b4dd720a73deefd78b8eaab1c78dade259"
+    },
+    "opus": {
+      "bytes": 56039,
+      "sha256": "1b750016d0999f3e63bf950f975de074a0f38fd4180fbc8ec268e051091ce1f1"
+    }
+  },
+  "fade-out": {
+    "channels": 1,
+    "count": 4,
+    "frames": 62400,
+    "mp3": {
+      "bytes": 52580,
+      "sha256": "27b78827fe09bddbc52ec78313ff93b8dbab7aeb7a2a3d51a6099d0e37241e6f"
+    },
+    "opus": {
+      "bytes": 47681,
+      "sha256": "0fd73b176494aefd10b65295f5e8f949d1dda67f90fd0d9bf22b2ff473d75575"
+    }
+  },
+  "front-off": {
+    "channels": 1,
+    "count": 4,
+    "frames": 32640,
+    "mp3": {
+      "bytes": 27860,
+      "sha256": "9c5ba1c9ad447a87009dd962a085feaa5551ccdd13cc32c1f0a181bdf071b8ee"
+    },
+    "opus": {
+      "bytes": 23921,
+      "sha256": "64beca8f468fd2463b63b12b4293d8b2840c5d5c1d4d54cb2de9ae0685e7e3be"
+    }
+  },
+  "front-on": {
+    "channels": 1,
+    "count": 4,
+    "frames": 32640,
+    "mp3": {
+      "bytes": 27860,
+      "sha256": "892255f02d9aac8bcb688854cc9b2eb08d817a3ec3cbaf6c4e55a83b1bd37641"
+    },
+    "opus": {
+      "bytes": 25375,
+      "sha256": "758626dd235caa57aac03977e1049b73ab81a3305af0e388fe7e3af323caa74a"
+    }
+  },
+  "mask-breath": {
+    "channels": 1,
+    "count": 1,
+    "frames": 681600,
+    "mp3": {
+      "bytes": 142580,
+      "sha256": "de28980cb54befd2c3bd5b35e708f5c5d1ae3c6d55d0750c4d0f57758b8a191d"
+    },
+    "opus": {
+      "bytes": 107948,
+      "sha256": "d53a13d8a7fa8b8fe21078d3f4150a45444440dc4035f075a618675a350b46d0"
+    }
+  },
+  "own-hangar": {
+    "channels": 1,
+    "count": 1,
+    "frames": 1161600,
+    "mp3": {
+      "bytes": 194132,
+      "sha256": "0e9f527632e940d8aa76b68d8495b3b5165a5d29c24fe17fae9111155c13feb7"
+    },
+    "opus": {
+      "bytes": 149764,
+      "sha256": "1efa75724ff6d7aeb6d80271541c4de9c23e5599f690a40bb494a6c2fe7e14af"
+    }
+  },
+  "pad-lock": {
+    "channels": 1,
+    "count": 4,
+    "frames": 48000,
+    "mp3": {
+      "bytes": 40580,
+      "sha256": "ff35b95e4b235d92a577eebcf14efa83e940e4b07e5256702fafb0f7a8a8e5c9"
+    },
+    "opus": {
+      "bytes": 33274,
+      "sha256": "3447fb6bebf1644e7018450f6a716b1c3273178aa35cba7889bd71ae5e067460"
+    }
+  },
+  "pulse": {
+    "channels": 1,
+    "count": 1,
+    "frames": 201600,
+    "mp3": {
+      "bytes": 42500,
+      "sha256": "a8358f5c01d687ee7d5edb5ae1d0e348cf6e3659edef41d008c017383482d000"
+    },
+    "opus": {
+      "bytes": 39577,
+      "sha256": "e10f9b9afbb8f3769c47e97dde56226475a5ee0bfecfecf23df19ecb2cc83b33"
+    }
+  },
+  "spot-off": {
+    "channels": 1,
+    "count": 4,
+    "frames": 29280,
+    "mp3": {
+      "bytes": 24980,
+      "sha256": "195325c4476b351eeaf4b756e1e75d755848f6bb1096fad5dabb1298a69233b2"
+    },
+    "opus": {
+      "bytes": 24053,
+      "sha256": "eb5623f6e34fe97b307aaf1e88e39b3aab939c3b15592fd2a6676268f0b28ca7"
+    }
+  },
+  "spot-on": {
+    "channels": 1,
+    "count": 4,
+    "frames": 29280,
+    "mp3": {
+      "bytes": 24980,
+      "sha256": "19759d19581a4ac88e03f332ede01fa471fa7e9d9b14c9e967cf2dc5e65e17ac"
+    },
+    "opus": {
+      "bytes": 22969,
+      "sha256": "390ecf1b1e9fce23e9c694c960f42046c8a05478dbacccb4fc32af09b7b25d3a"
+    }
+  },
+  "spot-turn": {
+    "channels": 1,
+    "count": 1,
+    "frames": 201600,
+    "mp3": {
+      "bytes": 42500,
+      "sha256": "8eecc13e29ea76229606fb5350e9905010ae17205637e734e4d2397fe9fb2083"
+    },
+    "opus": {
+      "bytes": 35584,
+      "sha256": "b39cca12cc2e443cbfe3ae699aefddcf4337bb137a8bb8642f5b4c9b34c1d01e"
+    }
+  },
+  "static-bed": {
+    "channels": 1,
+    "count": 1,
+    "frames": 777600,
+    "mp3": {
+      "bytes": 130004,
+      "sha256": "71166605fa4811816fe2a7b1ffe8d94f5da8681e229903bdb37f4de6600bf8a9"
+    },
+    "opus": {
+      "bytes": 110117,
+      "sha256": "002e5afc344f87ecedd4323fad179974901973f305159bfbe8283a4193ce8285"
+    }
+  },
+  "static-burst": {
+    "channels": 1,
+    "count": 4,
+    "frames": 33600,
+    "mp3": {
+      "bytes": 28580,
+      "sha256": "c1454afc4f16d61e7547b5c075229f22aab5c8c8dfd332e5ce2b4d7c03e269a8"
+    },
+    "opus": {
+      "bytes": 25757,
+      "sha256": "56027e2edfa82a696119e7cf4c042171867b6cc6b4c7a6c546d85995ba3b52fe"
+    }
+  },
+  "vision-hum": {
+    "channels": 1,
+    "count": 1,
+    "frames": 777600,
+    "mp3": {
+      "bytes": 130004,
+      "sha256": "3c74b47fbae57d1abc0b2caf9b5c618244308bcd3c84056338f31282336c0326"
+    },
+    "opus": {
+      "bytes": 98560,
+      "sha256": "f718c8c0a768c11105ae3eb20bb31f19b032a7b65a019f4a3b1347be13cdec97"
+    }
+  },
+  "vision-off": {
+    "channels": 1,
+    "count": 4,
+    "frames": 18720,
+    "mp3": {
+      "bytes": 16100,
+      "sha256": "c63b4a0e6b13a06b191075a57df48c296f0f77ea0d430e143a6af0129f2a2cc8"
+    },
+    "opus": {
+      "bytes": 18722,
+      "sha256": "6b739c3b6697d9a41359c661d43d9f91269688bf9f83035f86acf6c4f8399397"
+    }
+  },
+  "vision-on": {
+    "channels": 1,
+    "count": 4,
+    "frames": 24480,
+    "mp3": {
+      "bytes": 20900,
+      "sha256": "941eeb82d9e8a1a7afea80d9a8a8b6303b0717c8514bc4950e618cd0f51a12ee"
+    },
+    "opus": {
+      "bytes": 24644,
+      "sha256": "3b308689a066cfb221a99beed402222a207facfba7680a481ba531ad715b5b60"
+    }
+  }
+}

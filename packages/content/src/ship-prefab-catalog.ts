@@ -3,6 +3,7 @@
  * catalog adapted to `PrefabComponentCatalog`. Visual URLs point at the published runtime
  * copy of the component GLBs.
  */
+import { isShipLamp, wholeLampModel } from "./ship-lamps";
 import {
   SHIP_COMPONENT_ART_REVISION,
   SHIP_COMPONENT_CATALOG_REVISION,
@@ -14,7 +15,9 @@ import type { PrefabComponentCatalog } from "./ship-prefab";
 
 /** Public URL of a component GLB once published by `scripts/prepare_app.py`. */
 export const componentVisualUrl = (id: string) =>
-  `/assets/ship-components/${SHIP_COMPONENT_ART_REVISION}/${id}.glb`;
+  isShipLamp(id)
+    ? wholeLampModel(id)
+    : `/assets/ship-components/${SHIP_COMPONENT_ART_REVISION}/${id}.glb`;
 
 const cached = new Map<ShipComponentCatalogRevision, PrefabComponentCatalog>();
 
