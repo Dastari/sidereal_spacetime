@@ -47,6 +47,7 @@ import {
   type NeonSign,
 } from "./neon";
 import {
+  PLACE_LOOKS,
   STATION_AT_REST,
   worstPlace,
   type PlaceState,
@@ -273,6 +274,18 @@ export function createStationSigns(
       doorCameOn.set(sign, seconds);
       repaint(sign.from);
     }
+    // While everybody leaves no neon is seen, and nothing about it is made again.
+    if (station.now.level === "evacuation") return;
+    for (const { door } of neonPlaces) {
+      const dead = noEntry(door);
+      if (dead === dark.has(door)) continue;
+      if (dead) dark.add(door);
+      else dark.delete(door);
+      neons.get(door.from)?.dispose();
+      neons.delete(door.from);
+      stale.add(door.from);
+      swapped = true;
+    }
   }
   /** Seconds of the last `update`, and when the pages of a room and of a door came on. */
   let seconds = -1;
@@ -303,6 +316,10 @@ export function createStationSigns(
     color:
       fixture.color ?? districts.get(rooms.get(fixture.room)!.district)!.color,
   }));
+  /** Doors whose board says why nobody can go in, in place of the neon. */
+  const noEntry = (door: StationDoorSign) =>
+      PLACE_LOOKS[doorStates.get(door)!].loud,
+    dark = new Set(neonPlaces.map(({ door }) => door).filter(noEntry));
   /** Walls the station view has cut low: `room/facing`. */
   const cuts = new Set<string>();
   /** Does the camera stand behind this wall of a room? */
@@ -328,40 +345,42 @@ export function createStationSigns(
     const signs = neonPlaces
       .filter(({ door }) => door.from === room)
       .flatMap((place, i) =>
-        (["whole", "cut"] as const).map((when): NeonSign => {
-          const { fixture, door, color } = place;
-          const { cap, width } = neonSize(place);
-          const { at, bottom, facing, lean } = neonBoardPlace(
-            door,
-            width,
-            rooms.get(room)!.rect,
-            when === "cut",
-            cutWallHeight,
-          );
-          const [fx, fy] = FACING_DIR[facing];
-          // Just before the dark board, beside the code.
-          const [off, left] = [0.09, NEON_CODE_M / 2];
-          return {
-            id: fixture.id,
-            text: fixture.text ?? door.name,
-            icon: fixture.icon,
-            color,
-            at: [at[0] - fx * off - fy * left, at[1] - fy * off + fx * left],
-            z:
-              (door.deck - 2) * pitch +
-              bottom +
-              (NEON_BOARD.height - cap) / 2 +
-              NEON_RAISE_M,
-            facing,
-            lean,
-            cap,
-            maxWidth: NEON_MOST_M,
-            lit: neonLit(fixture.room),
-            // One or two in a street, never all.
-            flicker: i % 3 === 1,
-            on: { wall: door.facing, when },
-          };
-        }),
+        (dark.has(place.door) ? [] : (["whole", "cut"] as const)).map(
+          (when): NeonSign => {
+            const { fixture, door, color } = place;
+            const { cap, width } = neonSize(place);
+            const { at, bottom, facing, lean } = neonBoardPlace(
+              door,
+              width,
+              rooms.get(room)!.rect,
+              when === "cut",
+              cutWallHeight,
+            );
+            const [fx, fy] = FACING_DIR[facing];
+            // Just before the dark board, beside the code.
+            const [off, left] = [0.09, NEON_CODE_M / 2];
+            return {
+              id: fixture.id,
+              text: fixture.text ?? door.name,
+              icon: fixture.icon,
+              color,
+              at: [at[0] - fx * off - fy * left, at[1] - fy * off + fx * left],
+              z:
+                (door.deck - 2) * pitch +
+                bottom +
+                (NEON_BOARD.height - cap) / 2 +
+                NEON_RAISE_M,
+              facing,
+              lean,
+              cap,
+              maxWidth: NEON_MOST_M,
+              lit: neonLit(fixture.room),
+              // One or two in a street, never all.
+              flicker: i % 3 === 1,
+              on: { wall: door.facing, when },
+            };
+          },
+        ),
       );
     return signs.length
       ? createNeonRoom(

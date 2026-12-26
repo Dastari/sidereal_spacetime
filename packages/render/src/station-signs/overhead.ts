@@ -557,6 +557,22 @@ export function doorSign(
       body,
     );
     if (way) return wayOutPage(page, width, height, way, facing);
+    // A shop that nobody can enter has no neon: its board says why, as at every other door.
+    if (PLACE_LOOKS[state].loud) {
+      const end = [...LOUD_M, STATE_M.word, STATE_M.mark].find((m) =>
+        nameBeside(door, width, m),
+      );
+      return doorPage(
+        page,
+        door,
+        code,
+        icon,
+        state,
+        width,
+        height,
+        end ?? STATE_M.mark,
+      );
+    }
     const x = width / 2 - NEON_CODE_M / 2;
     page.mark("solid", width / 2 - NEON_CODE_M, 0, 0.02, height - 0.4, EDGE, 1);
     page.text(code, x, 0.1, 0.38, TEXT, { align: "center", layer: 1 });
@@ -605,15 +621,20 @@ export function doorSign(
     name: ReturnType<typeof signNameLines>;
   for (end of [STATE_M.word, STATE_M.mark]) {
     width = Math.min(most, Math.max(2.8, Math.min(8, door.width + 1.6)));
-    name = signNameLines(door.name, 0.46, width - 1.5 - end);
+    name = nameBeside(door, width, end);
     while (!name && width < most) {
       width = Math.min(most, width + 0.5);
-      name = signNameLines(door.name, 0.46, width - 1.5 - end);
+      name = nameBeside(door, width, end);
     }
     if (name) break;
   }
-  const { lines, scale } = name ?? { lines: [], scale: 1 };
-  const height = 0.5 + Math.max(lines.length, 1) * 0.52;
+  const rows = Math.max(name?.lines.length ?? 0, 1),
+    height = 0.5 + rows * 0.52;
+  // What keeps people out is as large as the name leaves room for.
+  if (PLACE_LOOKS[state].loud)
+    end =
+      LOUD_M.find((m) => nameBeside(door, width, m)?.lines.length === rows) ??
+      end;
   const [fx, fy] = FACING_DIR[door.facing],
     [px, py] = doorBoardAt(door, width, room),
     off = doorBoardOut(door);
@@ -630,6 +651,26 @@ export function doorSign(
     body,
   );
   if (way) return wayOutPage(page, width, height, way, door.facing);
+  doorPage(page, door, code, icon, state, width, height, end);
+}
+/** The name of a door as it fits beside the picture and a state of this width. */
+const nameBeside = (door: StationDoorSign, width: number, end: number) =>
+  signNameLines(door.name, 0.46, width - 1.5 - end);
+/** Picture, name and code, and at the end the state of the place behind the door. */
+function doorPage(
+  page: SignPage,
+  door: StationDoorSign,
+  code: string,
+  icon: string,
+  state: PlaceState,
+  width: number,
+  height: number,
+  end: number,
+) {
+  const { lines, scale } = nameBeside(door, width, end) ?? {
+    lines: [],
+    scale: 1,
+  };
   const top = height / 2 - 0.12,
     left = -width / 2;
   const size = Math.min(0.94, height - 0.24);
@@ -646,7 +687,9 @@ export function doorSign(
   placeState(page, state, width / 2 - 0.16 - end / 2, 0, end, height - 0.3);
 }
 /** At the end of a door's board: picture and word, or the picture alone where the wall is short. */
-const STATE_M = { word: 2.1, mark: 0.72 } as const;
+const STATE_M = { word: 2.1, mark: 0.72 } as const,
+  /** What keeps people out, widest first. */
+  LOUD_M = [3.4, 3, 2.6] as const;
 /** What the place behind a door is now: a picture of its own, a word and a colour. */
 function placeState(
   page: SignPage,
@@ -665,9 +708,10 @@ function placeState(
   const size = Math.min(height * 0.74, 0.56, width * 0.8);
   // Room for the word beside the picture?
   const space = width - size - 0.36,
-    cap = Math.min(0.28, height * 0.5);
+    cap = Math.min(loud ? 0.4 : 0.28, height * 0.5),
+    least = Math.min(0.2, height * 0.36);
   const say = [word, short].find(
-    (w) => space > 0 && signTextWidth(w, cap * 0.72, "label") <= space,
+    (w) => space > 0 && signTextWidth(w, least, "label") <= space,
   );
   if (!say) return page.mark(picture, x, y, size, size, ink, 2);
   const fits = Math.min(cap, (cap * space) / signTextWidth(say, cap, "label")),
