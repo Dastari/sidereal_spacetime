@@ -20,12 +20,16 @@ const pen: unknown = new Proxy(
 );
 afterEach(() => vi.unstubAllGlobals());
 
-it("turns every panel red and back again, also where nobody was when it began", () => {
+function sceneOf() {
   const canvas = () => ({ width: 1, height: 1, getContext: () => pen });
   const engine = new NullEngine();
   vi.stubGlobal("document", { createElement: canvas });
   engine.createCanvas = canvas as unknown as typeof engine.createCanvas;
-  const signs = createStationSigns(new Scene(engine), KEYSTONE_PLAN),
+  return new Scene(engine);
+}
+
+it("turns every panel red and back again, also where nobody was when it began", () => {
+  const signs = createStationSigns(sceneOf(), KEYSTONE_PLAN),
     from = { deck: 2, at: [134, 118] as [number, number] };
   let at = 0;
   const pass = () => {
@@ -48,5 +52,30 @@ it("turns every panel red and back again, also where nobody was when it began", 
   signs.setStation(STATION_AT_REST, from);
   expect(pass()).toBe(wharf);
   expect(look("arrivals")).toBe(arrivals);
+  signs.dispose();
+});
+
+it("puts out the neon of a shop that is closed, and lights it again", () => {
+  const scene = sceneOf(),
+    signs = createStationSigns(scene, KEYSTONE_PLAN);
+  signs.setRoomVisible("promw", true);
+  let at = 0;
+  const neon = () => {
+    for (const end = at + 2; at < end; at += 0.05) signs.update(at, false);
+    return scene.meshes
+      .filter(({ name }) => name.startsWith("station-neon-promw"))
+      .reduce((n, mesh) => n + mesh.getTotalVertices(), 0);
+  };
+  const lit = neon();
+  signs.setStation({
+    ...STATION_AT_REST,
+    level: "notice",
+    closed: [{ place: "guns", why: "closed" }],
+  });
+  const less = neon();
+  expect(less).toBeGreaterThan(0);
+  expect(less).toBeLessThan(lit);
+  signs.setStation(STATION_AT_REST);
+  expect(neon()).toBe(lit);
   signs.dispose();
 });
