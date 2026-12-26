@@ -9,7 +9,7 @@ import { gunItem, gunIconUrl } from "@sidereal/content/gun-items";
 import { itemModel, wornModel } from "@sidereal/content/item-models";
 import { shipCoverItem } from "@sidereal/content/ship-covers";
 import { isJumpPart, jumpPartModel } from "@sidereal/content/jump-parts";
-import { isShipLamp, wholeLampModel } from "@sidereal/content/ship-lamps";
+import { hasShipHead, wholeHeadModel } from "@sidereal/content/ship-cameras";
 import { SHIP_BUILD_CATALOG_REVISION } from "@sidereal/content/ship-components-source";
 import { prefabComponentCatalogAt } from "@sidereal/content/ship-prefab-catalog";
 import { shipPart } from "@sidereal/content/ship-part-items";
@@ -88,8 +88,8 @@ function partModels() {
   for (const { id } of builderParts()) {
     const url = isJumpPart(id)
         ? jumpPartModel(id)
-        : isShipLamp(id)
-          ? wholeLampModel(id)
+        : hasShipHead(id)
+          ? wholeHeadModel(id)
           : undefined,
       model = url && sum(below(url));
     if (model) out.set(id, model);
