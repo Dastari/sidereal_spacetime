@@ -122,6 +122,13 @@ export type DeveloperChange =
       readonly open: boolean;
     }
   | {
+      /** Everybody out, an alert, or all is well again. */
+      readonly do: "station-state";
+      /** The station. */
+      readonly id: string;
+      readonly level: "normal" | "alert" | "evacuation";
+    }
+  | {
       /** So many of these lie on their shelf from now on. */
       readonly do: "stock";
       /** The station. */
@@ -357,6 +364,14 @@ const READ: Readonly<Record<string, (v: Fields) => DeveloperChange>> = {
     do: "shop",
     ...{ id: id(v.id), shopId: id(v.shopId) },
     open: typeof v.open === "boolean" ? v.open : refuse("Invalid shop"),
+  }),
+  "station-state": (v) => ({
+    do: "station-state",
+    id: id(v.id),
+    level:
+      v.level === "normal" || v.level === "alert" || v.level === "evacuation"
+        ? v.level
+        : refuse("Invalid state"),
   }),
   stock: (v) => {
     const quantity = number(v.quantity, 1e5);

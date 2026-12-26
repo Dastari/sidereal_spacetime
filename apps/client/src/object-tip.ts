@@ -46,6 +46,7 @@ export type TipCommand =
   | { kind: "lift"; id: string; deck: number }
   | { kind: "airlock"; stationId: string }
   | { kind: "shuttle" }
+  | { kind: "drill"; on: boolean }
   /** Pull a pile in space, or let go of it. */
   | { kind: "beam"; pile: string }
   /** Repair a damaged production machine on the current deck. */

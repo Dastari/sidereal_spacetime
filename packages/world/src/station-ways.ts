@@ -68,6 +68,7 @@ import { activeCharacterFor } from "./active-character";
 import { reachNow } from "./seat-reach";
 import { stationPassages } from "./station-passages";
 import { stationPower, stationPowered } from "./station-power";
+import { doorsHeldOpen, noteStationClosed } from "./station-state";
 import { hangarOf } from "./station-hangars";
 import {
   ALL_HANGARS,
@@ -356,6 +357,7 @@ export function stepStationWaysFor(
           permits: [],
         }).length,
       pressed,
+      held: doorsHeldOpen(ctx, stationId, station),
       fights,
       power: {
         door: (id) => stationDoorDrive(power.door(id), now),
@@ -662,6 +664,7 @@ export function lockDoor(
       locked,
     });
   }
+  noteStationClosed(ctx, place.stationId);
 }
 /** Staff close a scanner gate, or open it again. */
 export function closeGate(

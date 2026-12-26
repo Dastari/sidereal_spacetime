@@ -74,6 +74,7 @@ export function stationWorld() {
     arenaFighter: table("characterId", { by_owner: "owner" }),
     stationNotice: table("id", { by_group: "groupId", by_owner: "owner" }),
     stationAlarm: table("stationId"),
+    stationState: table("stationId"),
     stationCameraFault: table("id", { by_station: "stationId" }),
     stationCameraWatch: table("id", { by_station: "stationId" }),
     factoryLine: table("id", { by_instance: "instanceId" }),

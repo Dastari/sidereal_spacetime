@@ -10,6 +10,7 @@ import {
   DESK_REACH_M,
   shopLayout,
 } from "@sidereal/content/station-shop-layout";
+import { DRILL_REACH_M } from "@sidereal/content/station-panels";
 import { npcProfile, shopNpc } from "@sidereal/content/npcs";
 import {
   STATION_SHOPS,
@@ -94,6 +95,8 @@ export interface StationTipsInput {
   ) => readonly StorageShortcut[];
   /** The shuttle comes only for somebody whose ship is not docked here. */
   shuttle?: boolean;
+  /** An evacuation drill is on. */
+  drill?: boolean;
   /** Staff may open and switch the equipment (#337). */
   staff?: boolean;
 }
@@ -490,6 +493,18 @@ export function stationTips(
               },
             ]
           : [];
+      case "drill-panel":
+        return [
+          {
+            id: "drill",
+            verb: "switch",
+            label: input.drill ? "End the drill" : "Start a drill",
+            distanceM: stationFixtureGapM(station.plan, fixture, spot),
+            reachM: DRILL_REACH_M,
+            blocked: elsewhere,
+            run: { kind: "drill", on: !input.drill },
+          },
+        ];
       default:
         return input.staff && fixture.kind.startsWith("equipment:")
           ? [

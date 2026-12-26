@@ -3902,6 +3902,7 @@ export default function App({
           sentTo: quests.sentTo(),
           shuttle: !atStationBerth(c.db),
           staff: [...c.db.ownStationPower.iter()].length > 0,
+          drill: [...c.db.ownStationState.iter()].some(({ drill }) => drill),
           rackShortcuts: (rackId, slotId) => {
             const rack = stationRacks(stationNow).get(rackId);
             return rack
@@ -5209,6 +5210,10 @@ export default function App({
         );
       case "shuttle":
         return void perform(() => current.reducers.leaveStation({}));
+      case "drill":
+        return void perform(() =>
+          current.reducers.setStationDrill({ on: command.on }),
+        );
     }
   };
   /** The observer of this moment: the rows of the server are newer than the last render. */
@@ -7356,6 +7361,7 @@ export default function App({
       screenEffectAmount: effectAmount,
       stationAlarm:
         c && stationVisit ? [...c.db.ownStationAlarm.iter()][0] : undefined,
+      stationState: c && [...c.db.ownStationState.iter()][0],
       stationTalk: {
         // Both are read in every frame: they change between two updates.
         // While a guard warns the player nobody makes small talk.

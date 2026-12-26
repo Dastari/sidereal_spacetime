@@ -20,6 +20,7 @@ import {
 import { requireDeveloper } from "./developer";
 import type { Context } from "./developer-drafts";
 import { readEconomy } from "./developer-economy";
+import { noteStationClosed, setStationState } from "./station-state";
 import { moveStock, shelfRow, shopKeyOf } from "./station-economy";
 
 type Db = Context["db"];
@@ -101,6 +102,11 @@ type Change<K extends DeveloperChange["do"]> = Extract<
 >;
 export type ShopEffect =
   | { did: "shop"; id: string; before: Change<"shop"> }
+  | {
+      did: "station-state";
+      id: string;
+      before: Change<"station-state">;
+    }
   | { did: "stock"; id: string; before: Change<"stock"> };
 
 const hostOf = (db: Db, stationId: string) =>
@@ -125,6 +131,7 @@ export function openShop(w: Notes, change: Change<"shop">): ShopEffect {
   if (db.stationShopState.shopKey.find(row.shopKey))
     db.stationShopState.shopKey.update(row);
   else db.stationShopState.insert(row);
+  noteStationClosed(w.ctx, change.id);
   w.lines.push(
     change.open
       ? `${shop.name} on ${host.name} opens`
@@ -134,6 +141,33 @@ export function openShop(w: Notes, change: Change<"shop">): ShopEffect {
     w.warnings.push("Every player notices this");
   w.basis.push(change.id, shop.id, before);
   return { did: "shop", id: change.id, before: { ...change, open: before } };
+}
+/** The panels, the doors and the lines on the floor of a station follow this. */
+export function callStation(
+  w: Notes,
+  change: Change<"station-state">,
+): ShopEffect {
+  const { db } = w.ctx,
+    host = hostOf(db, change.id),
+    now = db.stationState.stationId.find(change.id)?.level,
+    before = now === "alert" || now === "evacuation" ? now : "normal";
+  if (before === change.level) fail(`${host.name} is in that state already`);
+  setStationState(w.ctx, change.id, { level: change.level, by: "developer" });
+  w.lines.push(
+    {
+      normal: `All clear on ${host.name}`,
+      alert: `Alert on ${host.name}: the panels warn`,
+      evacuation: `Everybody out of ${host.name}: panels lead to the ships, doors on the way open, shops stop trading`,
+    }[change.level],
+  );
+  if (change.level !== "normal" && host.stage === "public")
+    w.warnings.push("Every player notices this");
+  w.basis.push(change.id, before);
+  return {
+    did: "station-state",
+    id: change.id,
+    before: { ...change, level: before },
+  };
 }
 export function setStock(w: Notes, change: Change<"stock">): ShopEffect {
   const { ctx } = w,

@@ -46,6 +46,9 @@ const MILLION = 1_000_000;
 /** How far a ship is with docking. The later one includes the one before it. */
 export const BERTH_STATES = ["asked", "held"] as const;
 export type BerthState = (typeof BERTH_STATES)[number];
+/** What a story can make of a station. */
+export const STATION_CALLS = ["normal", "alert", "evacuation"] as const;
+export type StationCall = (typeof STATION_CALLS)[number];
 /** Places on no map until somebody finds them, or is told. */
 export const HIDDEN_PLACES = ["wild-gates"] as const;
 export type HiddenPlace = (typeof HIDDEN_PLACES)[number];
@@ -245,6 +248,20 @@ export const ACTIONS = [
     values: [],
   },
   {
+    id: "station-state",
+    label: "State of the station",
+    about:
+      "Every panel and floor line follows: an alert leads around the room of the player, an evacuation leads everybody out, and calm ends what a story began.",
+    uses: ["reaction", "request"],
+    values: [
+      value("level", "choice", "State", { options: STATION_CALLS }),
+      value("minutes", "number", "Over after (minutes)", {
+        required: false,
+        ...{ min: 1, max: 60 },
+      }),
+    ],
+  },
+  {
     id: "open-shop",
     label: "Open the shop",
     about:
@@ -429,6 +446,11 @@ export type Action =
   | { readonly do: "forget"; readonly key: string }
   | { readonly do: "watch-warn" }
   | { readonly do: "raise-alarm" }
+  | {
+      readonly do: "station-state";
+      readonly level: StationCall;
+      readonly minutes?: number;
+    }
   | { readonly do: "open-shop" }
   | { readonly do: "start-quest"; readonly quest: string }
   | { readonly do: "finish-quest"; readonly quest: string }
