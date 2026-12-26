@@ -1227,7 +1227,8 @@ export function createSpaceEnvironment(
         scene.activeCamera instanceof TargetCamera
           ? scene.activeCamera.getTarget()
           : Vector3.Zero();
-      const dust = seen.ambience.dust;
+      // Flight dust is camera-relative and would float over the opaque stone.
+      const dust = seen.ambience.dust * (1 - (within?.open ?? 0));
       const dusty =
         quality.particles &&
         dust > 0 &&
