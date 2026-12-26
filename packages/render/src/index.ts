@@ -1911,7 +1911,7 @@ async function buildWorld(
       return (
         p && {
           x: p.x - displayed.x,
-          y: 0,
+          y: kind === "station" ? stationExteriors.liftM(id) : 0,
           z: displayed.y - p.y,
           radius: p.radius,
         }
@@ -1973,10 +1973,17 @@ async function buildWorld(
   );
   groundMeshes = groundItems.meshes;
   const screenBounds = createScreenBounds(scene, shipRoot);
-  const targetView = createTargetView(scene, camera, (kind, id) => {
-    const at = focusedBodyId ? undefined : locateTarget(kind, id);
-    return typeof at === "object" ? at : undefined;
-  });
+  const targetView = createTargetView(
+    scene,
+    camera,
+    (kind, id) => {
+      const at = focusedBodyId ? undefined : locateTarget(kind, id);
+      return typeof at === "object" ? at : undefined;
+    },
+    // Under the shut hatch of a hangar.
+    (kind, id) =>
+      kind === "station" ? stationExteriors.outsideHidden(id) : undefined,
+  );
   /** A point of the world on the canvas, in CSS pixels. */
   const pointOnScreen = (at: Vector3) => {
     const p = Vector3.Project(
