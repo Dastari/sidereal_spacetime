@@ -125,6 +125,10 @@ test("a loaded ship flies into a hangar by itself, also with nobody in the seat"
   ship.stepWorldTicks(40);
   expect(ship.order()).toMatchObject({ active: true, stage: "Docking" });
   ship.helm(false);
+  // First through the gate of the lane, which the order remembers.
+  expect(ship.order()!.legX).toBeDefined();
+  ship.until(() => ship.order()!.legX === undefined, 150);
+  expect(ship.claim()).toMatchObject({ phase: "assigned" });
   ship.until(() => ship.claim()?.phase !== "assigned", 200);
   expect(ship.claim()).toMatchObject({ phase: "clamping", berthId: "H2" });
   expect(ship.order()).toMatchObject({ active: false, reason: "Docked" });

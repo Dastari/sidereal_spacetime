@@ -71,6 +71,7 @@ import {
   berthAhead,
   berthBehind,
   dockSteering,
+  gateOnTheWay,
   undockSteering,
 } from "./ship-dock-pilot";
 import { shipPrefabBinding } from "./ship-logic";
@@ -445,7 +446,8 @@ function giveOrder(
   { actor, shipId, motion }: ReturnType<typeof mayOrder>,
   goal: { x: number; y: number },
   sequence: bigint,
-  rest: Pick<AutopilotOrder, "stage" | "dock"> & { leaves?: boolean },
+  rest: Pick<AutopilotOrder, "stage" | "dock"> &
+    Partial<Pick<AutopilotOrder, "leaves" | "legX" | "legY">>,
 ) {
   const { db } = ctx;
   // It turns to the new goal when the field it is in has run down.
@@ -502,9 +504,9 @@ export function startDocking(
     throw new SenderError("Ask the station for a berth first");
   if (!berth.control)
     throw new SenderError("This station has no docking control");
+  const [legX, legY] = gateOnTheWay(berth, order.motion) ?? [];
   giveOrder(ctx, order, berth, sequence, {
-    stage: "Docking",
-    dock: berth.claim.berthKey,
+    ...{ stage: "Docking", dock: berth.claim.berthKey, legX, legY },
   });
 }
 /** "Undock for me": the same service on the way out. The station lets the ship go as always, flies it
@@ -683,8 +685,12 @@ export function autopilotStep(
           stopping(order, "The way is blocked");
           return still;
         }
-        if (since !== order.stillMicros || stage !== order.stage)
-          save({ ...order, stage, stillMicros: since });
+        const passed =
+          order.legX !== undefined && "gate" in way && !way.gate
+            ? { legX: undefined, legY: undefined }
+            : undefined;
+        if (since !== order.stillMicros || stage !== order.stage || passed)
+          save({ ...order, stage, stillMicros: since, ...passed });
         return { ...still, desired: way.desired };
       }
       // Its last supercruise run ended before the goal.

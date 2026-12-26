@@ -4,7 +4,8 @@
  * ship's own thrusters do what they can. The clamps take over by their own rule (`captureProblem`).
  *
  * Everything is in the station frame. Around the station lies a rectangle that ships at its berths
- * need. The ship flies around it, stops in front of its berth, turns, and comes straight in.
+ * need. The ship flies through the gate of its lane, around the rectangle, stops in front of its
+ * berth, turns, and comes straight in. A ship that is too wide for the gate flies without it.
  */
 import type {
   StationPlan,
@@ -22,8 +23,10 @@ import {
   shipBerths,
   type BerthFit,
   type BerthFrame,
+  type ShipDockProfile,
   type StationMotion,
 } from "./station-docking";
+import { LANE_LAMPS, gateFor, nearestAlong } from "./station-lanes";
 
 export const DOCK_PILOT = {
   /** Fastest around the station, past a corner, and on the straight way in (m/s). */
@@ -49,6 +52,11 @@ export const DOCK_PILOT = {
   turnMs: 1,
   /** From here on the ship is in line with its berth, whatever way it looks (m). */
   deepM: 20,
+  /** In line with a gate this far before it, and straight on this far behind it, beyond the ship's own
+   * length; and the room beside its towers for a ship that has to get in front of it first (m). */
+  gateBeforeM: 28,
+  gateBehindM: 8,
+  gateBesideM: 12,
   /** Not nearer to the berth than this without going on (us): something is in the way. */
   patienceMicros: 40_000_000n,
 } as const;
@@ -68,15 +76,29 @@ export interface DockRun {
   /** The turning point in front of the berth, and its distance from where the ship will stand. */
   front: StationPoint;
   frontM: number;
+  /** The gate of its lane, if the ship fits through. `dir` is the way in; the ship flies straight from
+   * `beforeM` before the gate to `behindM` behind it. A ship that comes from the station's side passes
+   * the gate `asideM` to the left or right first. */
+  gate?: {
+    at: StationPoint;
+    dir: StationPoint;
+    beforeM: number;
+    behindM: number;
+    asideM: number;
+    /** Ships leave by this gate too. */
+    bothWays: boolean;
+  };
 }
 export interface DockCommand {
-  stage: "around" | "front" | "in" | "out";
+  stage: "around" | "gate" | "front" | "in" | "out";
   vx: number;
   vy: number;
   heading: number;
   /** Where it flies to now, and all the way that is left (m). */
   to: StationPoint;
   toGoM: number;
+  /** It has come through the gate. */
+  passed?: boolean;
 }
 
 const inside = ([x0, y0, x1, y1]: StationRect, [x, y]: StationPoint) =>
@@ -117,6 +139,7 @@ export function dockRun(
   plan: StationPlan,
   fit: BerthFit,
   radiusM: number,
+  ship: Pick<ShipDockProfile, "hull" | "outside">,
 ): DockRun | undefined {
   const berth = shipBerths(plan).find(({ id }) => id === fit.berthId);
   if (!berth) return;
@@ -150,7 +173,66 @@ export function dockRun(
   const frontM = Math.max(0, Math.min(...ways)) + DOCK_PILOT.marginM;
   return {
     ...{ fit, frame, radiusM, around, frontM },
+    gate: throughGate(plan, fit.berthId, radiusM, ship),
     front: [x + frame.out[0] * frontM, y + frame.out[1] * frontM],
+  };
+}
+
+function throughGate(
+  plan: StationPlan,
+  berthId: string,
+  radiusM: number,
+  ship: Pick<ShipDockProfile, "hull" | "outside">,
+): DockRun["gate"] {
+  const gate = gateFor(plan, berthId, ship);
+  if (!gate) return;
+  const D = DOCK_PILOT;
+  return {
+    ...{ at: gate.at, dir: gate.dir },
+    beforeM: D.gateBeforeM + radiusM,
+    behindM: D.gateBehindM + radiusM,
+    asideM: gate.halfM + D.gateBesideM + radiusM,
+    bothWays: !plan.lanes.find(({ id }) => id === gate.laneId)!.oneWay,
+  };
+}
+/** Is there a gate that this ship still has to fly through? Not if it is among the berths, or on the
+ * lane and past the gate already. */
+export function gateAhead(plan: StationPlan, run: DockRun, at: StationPoint) {
+  if (!run.gate || inside(run.around, at)) return false;
+  const berth = shipBerths(plan).find(({ id }) => id === run.fit.berthId),
+    lane = plan.lanes.find(({ id }) => id === berth?.lane)!,
+    { along, distance } = nearestAlong(lane.points, at);
+  return distance > lane.width || along <= LANE_LAMPS.gateM;
+}
+/** The way through the gate from here. `through`: on the straight line through it. */
+function gateWay(run: DockRun, at: StationPoint, outward: boolean) {
+  const { gate } = run as Required<DockRun>,
+    turn = outward ? -1 : 1,
+    d = [gate.dir[0] * turn, gate.dir[1] * turn] as const,
+    [before, behind] = outward
+      ? [gate.behindM, gate.beforeM]
+      : [gate.beforeM, gate.behindM],
+    point = (ahead: number, left: number): StationPoint => [
+      gate.at[0] + d[0] * ahead - d[1] * left,
+      gate.at[1] + d[1] * ahead + d[0] * left,
+    ],
+    x = at[0] - gate.at[0],
+    y = at[1] - gate.at[1],
+    ahead = x * d[0] + y * d[1],
+    left = d[0] * y - d[1] * x,
+    from = point(-before, 0),
+    to = point(behind, 0);
+  if (
+    length(at, from) < 5 ||
+    (Math.abs(left) < 3 && ahead >= -before && ahead < behind + 15)
+  )
+    return { way: [to], through: true, passed: ahead > behind - 4 };
+  // From behind the gate it flies past beside it, and never through it against the arrow.
+  const beside = ahead > 2 && point(0, Math.sign(left || 1) * gate.asideM);
+  return {
+    way: [...wayRound(run, at, beside || from), ...(beside ? [from] : []), to],
+    through: false,
+    passed: false,
   };
 }
 
@@ -205,9 +287,12 @@ const besideMs = (
 const beforeWallM = ({ at, out }: BerthFrame, ship: StationMotion) =>
   (ship.x - at[0]) * out[0] + (ship.y - at[1]) * out[1];
 
-/** The corners still to pass on the shorter way round, then the turning point. */
-function wayRound(run: DockRun, at: StationPoint): StationPoint[] {
-  const { around, front } = run;
+/** The corners still to pass on the shorter way round, then the turning point or another goal. */
+function wayRound(
+  { around, front: before }: DockRun,
+  at: StationPoint,
+  front = before,
+): StationPoint[] {
   if (!crossesRect(at, front, around)) return [front];
   const [x0, y0, x1, y1] = grown(around, DOCK_PILOT.marginM),
     corners: StationPoint[] = [
@@ -245,14 +330,30 @@ export function dockCommand(
   envelope: FlightEnvelope,
   /** Another point to pass first, to go around something else. */
   leg?: StationPoint,
+  /** It has not been through the gate of its lane yet. */
+  gate = false,
 ): DockCommand {
   const D = DOCK_PILOT,
     { fit, frame, around, front, frontM, radiusM } = run,
     at: StationPoint = [ship.x, ship.y],
-    speed = Math.hypot(ship.vx, ship.vy),
     { outM, sideM, turnRad } = dockingOffset(frame, fit.pose, ship);
   const braking = (d: StationPoint, distance: number, end = 0) =>
     brakingMs(envelope, ship.heading, d, distance, end);
+  if (gate && run.gate && !inside(around, at)) {
+    const { way, through, passed } = gateWay(run, at, false),
+      last = way[way.length - 1]!,
+      after = wayRound(run, last);
+    return {
+      ...follow(
+        run,
+        ship,
+        envelope,
+        [...(leg && !through ? [leg] : []), ...way, ...after],
+        through ? "gate" : "around",
+      ),
+      passed,
+    };
+  }
   if (
     Math.abs(sideM) <= D.laneM &&
     outM > -D.laneM &&
@@ -307,12 +408,27 @@ export function dockCommand(
   } else way = wayRound(run, at);
   if (leg && stage === "around") way = [leg, ...way];
   else if (way.length === 1) stage = "front";
+  return follow(run, ship, envelope, way, stage);
+}
+/** Along the points of its way, and slowly to the last one, where it turns to its berth. */
+function follow(
+  { fit, frontM }: DockRun,
+  ship: StationMotion,
+  envelope: FlightEnvelope,
+  way: readonly StationPoint[],
+  stage: DockCommand["stage"],
+  /** It flies on from the last point. */
+  leaves = false,
+): DockCommand {
+  const D = DOCK_PILOT,
+    at: StationPoint = [ship.x, ship.y],
+    speed = Math.hypot(ship.vx, ship.vy);
   const to = way[0]!,
     distance = length(at, to),
     d: StationPoint = distance
       ? [(to[0] - at[0]) / distance, (to[1] - at[1]) / distance]
       : [0, 0],
-    last = way.length === 1,
+    last = way.length === 1 && !leaves,
     near = last && distance < D.nearM,
     turnedRad = Math.abs(wrapAngle(fit.pose.heading - ship.heading)),
     turning =
@@ -335,7 +451,13 @@ export function dockCommand(
   const wanted = Math.min(
     D.legMs,
     // From nose first the brakes are the reverse thrusters, whatever way it looks now.
-    braking(d, distance, last || stage === "out" ? 0 : D.cornerMs),
+    brakingMs(
+      envelope,
+      ship.heading,
+      d,
+      distance,
+      last || stage === "out" ? 0 : D.cornerMs,
+    ),
     near ? Math.max(0.5, distance * 0.25) : Infinity,
   );
   // First turn to where it goes; a ship is slow sideways.
@@ -357,12 +479,22 @@ export function dockCommand(
   };
 }
 /** The way out: straight away from the berth, without turning, to the turning point in front of it, where
- * the ship stands clear of everybody's room. */
+ * the ship stands clear of everybody's room. From there out by the gate, if ships leave by it. */
 export function undockCommand(
-  { fit, frame, front, frontM, radiusM }: DockRun,
+  run: DockRun,
   ship: StationMotion,
   envelope: FlightEnvelope,
 ) {
+  const { fit, frame, front, frontM, radiusM } = run,
+    at: StationPoint = [ship.x, ship.y],
+    byGate = !!run.gate?.bothWays;
+  if (byGate && !inside(run.around, at)) {
+    const { way, through, passed } = gateWay(run, at, true);
+    return {
+      ...follow(run, ship, envelope, way, through ? "gate" : "around", true),
+      clear: passed,
+    };
+  }
   const { out, along } = frame,
     { outM, sideM, turnRad } = dockingOffset(frame, fit.pose, ship),
     toGoM = frontM - outM,
@@ -379,7 +511,8 @@ export function undockCommand(
           ),
     beside = besideMs(frame, sideM, envelope, ship.heading);
   return {
-    clear: toGoM < DOCK_PILOT.marginM / 2,
+    stage: "out" as DockCommand["stage"],
+    clear: !byGate && toGoM < DOCK_PILOT.marginM / 2,
     vx: out[0] * outward + along[0] * beside,
     vy: out[1] * outward + along[1] * beside,
     heading: fit.pose.heading,

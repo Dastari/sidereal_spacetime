@@ -59,6 +59,8 @@ import {
   holdRings,
   laneGates,
   berthRoute,
+  gateFor,
+  type LaneViewer,
   wayAhead,
 } from "@sidereal/sim/station-lanes";
 import {
@@ -386,6 +388,31 @@ function landings(
   return { pads, landed };
 }
 
+type Near = NonNullable<ReturnType<typeof around>>;
+/** The berth of the last visit, for the gate by which docking control still flies the ship out. */
+let last: { shipId: string; stationId: string; berthId: string } | undefined;
+/** What the ship is doing here, and whether it fits through the gate of its lane. */
+function viewerOf(
+  db: Db,
+  { plan, claim, shipId, host: { stationId } }: Near,
+): LaneViewer | undefined {
+  if (claim) last = { shipId, stationId, berthId: claim.berthId };
+  const out =
+      !claim &&
+      last?.shipId === shipId &&
+      last.stationId === stationId &&
+      fliesIn(db, shipId) === "out",
+    visit = claim ?? (out ? { phase: "departing", ...last! } : undefined);
+  if (!visit) return;
+  const { phase, berthId } = visit,
+    profile = berthId ? profileOf(db, shipId) : undefined;
+  return {
+    phase,
+    berthId,
+    wide: !!profile && !gateFor(plan, berthId, profile),
+  };
+}
+
 /** For the scene. `inside` is true while the player looks at a deck instead of space. */
 export function stationDockingScene(
   db: Db,
@@ -393,7 +420,7 @@ export function stationDockingScene(
 ): StationDockingState | undefined {
   const near = around(db);
   if (!near) return;
-  const { host, plan, claim, shipId, visit } = near;
+  const { host, plan, shipId, visit } = near;
   const ships = [...db.visibleStationBerths.iter()].filter(
     (row) =>
       row.stationId === host.stationId &&
@@ -405,13 +432,15 @@ export function stationDockingScene(
   const status = traffic(db, host.stationId, shipId);
   const within = inside || !!visit,
     hatches = hatchesOf(db, host.stationId),
-    deep = deepShips(db, host, plan);
+    deep = deepShips(db, host, plan),
+    viewer = viewerOf(db, near);
   return {
     revision: [
       host.stationId,
       within,
-      claim?.phase,
-      claim?.berthId,
+      viewer?.phase,
+      viewer?.berthId,
+      viewer?.wide,
       ...[...db.visibleStationBerths.iter()].map(
         (row) => row.key + row.state + row.revision,
       ),
@@ -427,7 +456,7 @@ export function stationDockingScene(
     ),
     pose: { x: host.x, y: host.y, heading: host.heading },
     traffic: status,
-    viewer: claim ? { phase: claim.phase, berthId: claim.berthId } : undefined,
+    viewer,
     ships: [
       ...ships.map(({ berthId, state, collarM, shiftM }) => ({
         berthId,
@@ -722,7 +751,7 @@ export function dockingPanel(
               }
             : approachAdvice(
                 plan,
-                claim,
+                viewerOf(db, near)!,
                 result?.ok ? result.fit : undefined,
                 ship,
               ),
@@ -788,7 +817,7 @@ export function berthLead(db: Db):
   }
   const { step } = approachAdvice(
       plan,
-      claim,
+      viewerOf(db, near)!,
       fit,
       motionInStation(host, motion),
     ),
