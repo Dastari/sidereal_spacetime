@@ -103,6 +103,19 @@ class RockGrain extends MaterialPluginBase {
            ${set(f, "low", "mix(mix(a,b,u.x),mix(c,d,u.x),u.y)")} ${set(f, "top", "mix(mix(e,g,u.x),mix(h,j,u.x),u.y)")}
            return ${v4}(s*${v3}(mix(mix(b-a,d-c,u.y),mix(g-e,j-h,u.y),u.z),
              mix(mix(c-a,d-b,u.x),mix(h-e,j-g,u.x),u.z),top-low),mix(low,top,u.z));`,
+        )}
+        // The nearest of uneven crystals about 1 wide: how sharp its edge is here, and a number of its own.
+        ${fn(
+          "rockShard",
+          v4,
+          `${set(v3, "i", "floor(p-0.5)")} ${set(f, "one", "9.0")} ${set(f, "two", "9.0")} ${set(v3, "who", "i")}
+           for(${gpu ? "var n: i32=0" : "int n=0"};n<8;n++){
+             ${set(v3, "c", `i+${v3}(${f}(n&1),${f}((n>>1)&1),${f}((n>>2)&1))`)}
+             ${set(v3, "o", `c+0.2+0.6*${v3}(rockDot(c+0.5),rockDot(c+19.5),rockDot(c+37.5))-p`)}
+             ${set(f, "d", "dot(o,o)")}
+             if(d<one){two=one;one=d;who=c;}else if(d<two){two=d;}
+           }
+           return ${v4}(rockDot(who+7.5),rockDot(who+3.5),rockDot(who+13.5),sqrt(two)-sqrt(one));`,
         )}`,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
         ${set(v3, "rockP", `${input}vStoneAt.xyz`)}
@@ -131,13 +144,18 @@ class RockGrain extends MaterialPluginBase {
         // Large rocks have a coarser relief as well.
         ${set(f, "rockBig", "smoothstep(0.3,0.7,rockU)*(1.0-smoothstep(0.35,1.1,rockPx))")}
         ${set(v4, "rockE", "rockGrain(rockP*0.36+3.1)")}
-        ${set(f, "rockH", "0.5+0.62*(rockA.w-0.5)*rockNear+0.38*(rockB.w-0.5)*rockFine+0.5*(rockE.w-0.5)*rockBig")}
-        ${set(v3, "rockS", "(rockA.xyz*0.5*rockNear+rockB.xyz*0.3*rockFine+rockE.xyz*0.75*rockBig)*(1.0-0.8*rockOre)")}
-        // The ore is grown together from long crystals, each turned its own way.
-        ${set(v3, "rockQ", `floor(${v3}(dot(rockP,${v3}(0.8,0.5,0.33))/0.9,dot(rockP,${v3}(-0.6,0.75,0.28))/2.2,dot(rockP,${v3}(0.11,-0.42,0.9))/0.9)/(rockU*0.9)+0.6*rockJ.w)`)}
-        ${set(f, "rockId", "rockDot(rockQ+0.5)")}
-        ${set(f, "rockSharp", "1.0-smoothstep(0.35*rockU,1.3*rockU,rockPx)")}
-        rockS=rockS+rockOre*rockSharp*1.9*(${v3}(rockId,rockDot(rockQ+11.5),rockDot(rockQ+23.5))-0.5);
+        ${set(f, "rockH", "0.5+0.4*(rockA.w-0.5)*rockNear+0.4*(rockB.w-0.5)*rockFine+0.4*(rockE.w-0.5)*rockBig")}
+        // Stone is chipped: small faces, each a little out of true, with a fine grain on them.
+        ${set(v4, "rockD", `rockShard(${v3}(dot(rockP,${v3}(0.72,0.61,0.33)),dot(rockP,${v3}(-0.64,0.41,0.65)),dot(rockP,${v3}(0.26,-0.68,0.69)))*0.62+0.9*(rockA.w-0.5)+0.12*rockA.yzx)`)}
+        ${set(v3, "rockS", "((rockD.xyz-0.5)*0.95*rockNear+rockA.xyz*0.28*rockNear+rockB.xyz*0.34*rockFine+rockE.xyz*0.7*rockBig)*(1.0-0.85*rockOre)")}
+        ${set(v4, "rockC", `${v4}(0.5,0.5,0.5,0.3)`)}
+        if(rockOre>0.01){rockC=rockShard(${v3}(dot(rockP,${v3}(0.8,0.5,0.33)),dot(rockP,${v3}(-0.6,0.75,0.28))*0.5,dot(rockP,${v3}(0.11,-0.42,0.9)))/(rockU*0.8)+1.4*rockJ.xyz);}
+        // In a hairline, and from afar, one sees no single crystals.
+        ${set(f, "rockSharp", "(1.0-smoothstep(0.3*rockU,1.1*rockU,rockPx))*smoothstep(0.12*rockU,0.6*rockU,rockSwell)")}
+        ${set(f, "rockId", "mix(0.5,rockC.x,rockSharp)")}
+        // Light catches the edges of the crystals.
+        ${set(f, "rockGlint", "(1.0-smoothstep(0.03,0.16,rockC.w))*rockSharp*rockOre")}
+        rockS=rockS+rockOre*rockSharp*2.4*(rockC.xyz-0.5);
         // The slope lies in the rock; the rock is turned about the upright.
         ${set(v3, "rockT", `${input}vRockTurn`)}
         rockS=${v3}(rockS.x*rockT.x-rockS.z*rockT.z,rockS.y,rockS.x*rockT.z+rockS.z*rockT.x);
@@ -151,10 +169,11 @@ class RockGrain extends MaterialPluginBase {
         ${set(v3, "rockUp", "(dFdx(rockEdge)*rockR1+dFdy(rockEdge)*rockR2)*sign(rockDet)")}
         rockS=rockS+rockUp/max(length(rockUp),0.000001)*rockRim*rockSharp*2.0*sign(${input}vRockVeinSkin.w);
         normalW=normalize(normalW-0.42*(rockS-normalW*dot(rockS,normalW)));
-        surfaceAlbedo=surfaceAlbedo*(0.62+0.76*rockH)*(1.0-0.78*rockLine);
+        surfaceAlbedo=surfaceAlbedo*(0.62+0.76*rockH)*(1.0+0.24*(rockD.x-0.5)*rockNear)*(1.0-0.78*rockLine);
         // Metal shines at its edges; glass is deep in the middle.
-        surfaceAlbedo=mix(surfaceAlbedo,${input}vRockVein.xyz*(0.45+0.75*rockId+0.2*rockH)*(1.0+0.9*rockRim*${input}vRockVeinSkin.x),rockOre);
-        rockLit=rockOre*${input}vRockVeinSkin.z*(0.25+1.3*rockId)*smoothstep(0.0,0.9*rockU,rockEdge+0.25*rockU);`,
+        surfaceAlbedo=mix(surfaceAlbedo,${input}vRockVein.xyz*(0.22+1.05*rockId*rockId+0.25*rockH)*(1.0+0.8*rockRim*${input}vRockVeinSkin.x),rockOre);
+        surfaceAlbedo=mix(surfaceAlbedo,0.35+0.65*${input}vRockVein.xyz,rockGlint*0.3*rockC.y);
+        rockLit=rockOre*${input}vRockVeinSkin.z*(0.12+1.9*rockId*rockId*rockId)*smoothstep(0.0,0.9*rockU,rockEdge+0.25*rockU);`,
       CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: `metallicRoughness=mix(${input}vRockSkin.xy,${input}vRockVeinSkin.xy,rockOre);
         metallicRoughness.y=clamp(metallicRoughness.y,0.05,1.0);`,
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
