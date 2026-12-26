@@ -2,7 +2,12 @@ import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
 import { expect, test } from "vitest";
 import { stationGantries } from "./gantry";
-import { craneAt, roomOverhead, walkwayAt } from "./overhead-place";
+import {
+  craneAt,
+  overheadFaults,
+  roomOverhead,
+  walkwayAt,
+} from "./overhead-place";
 import { editStation, readStationCommands } from "./station-draft";
 import type { StationCommand } from "./station-draft";
 import { standingInRoom } from "./station-dress";
@@ -96,4 +101,24 @@ test("what a client makes up is refused", () => {
   expect(send({ floors: [[0.5, 0, 4, 2]] })).toThrow();
   // The hall of the station keeps its own.
   expect(roomOverhead(KEYSTONE_PLAN, "factory").gantries.length).toBe(2);
+});
+
+test("nothing hangs in the bay of a landing pad or in the hangar below", () => {
+  const { overhead } = first((at) =>
+      walkwayAt(KEYSTONE_PLAN, room, at, tool, standing(KEYSTONE_PLAN)),
+    ),
+    { document } = step(KEYSTONE_PLAN, set(overhead!)),
+    [berth, ...others] = document.berths,
+    texts = (pad: object) =>
+      overheadFaults(
+        {
+          ...document,
+          berths: [{ ...berth!, kind: "pad", ...pad }, ...others],
+        },
+        room,
+        [],
+      ).map(({ text }) => text);
+  expect(texts({})).toEqual([]);
+  for (const pad of [{ room: ROOM }, { hangar: ROOM }])
+    expect(texts(pad).join()).toMatch("landing pad");
 });

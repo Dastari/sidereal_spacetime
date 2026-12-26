@@ -361,6 +361,14 @@ export function overheadFaults(
     say = (key: string, text: string) =>
       faults.push({ key: `overhead:${key}`, text: `${room.name}: ${text}` }),
     taken = [...takenIn(plan, room), ...standing];
+  // Ships fly in there, and the pad comes down with the ship on it.
+  if (
+    plan.berths.some(
+      ({ kind, room: bay, hangar }) =>
+        kind === "pad" && (bay === room.id || hangar === room.id),
+    )
+  )
+    say("pad", "ships need the whole room of a landing pad");
   for (const g of gantries) {
     g.stairs.forEach(({ rect, up }, i) => {
       if (taken.some((t) => meets(t, withFootOf(rect, up))))
