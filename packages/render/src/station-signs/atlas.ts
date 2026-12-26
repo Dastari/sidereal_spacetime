@@ -78,8 +78,9 @@ const BRIDGED = new Set("ABDOPQR046890");
 const metricsOf = (font: SignFace) =>
   signFontMetrics[font === "stencil" ? "label" : font];
 const PAD = 6;
-const MARK = 160,
-  ICON = 128;
+const SHAPE = 144,
+  FLAT = 24,
+  ICON = 112;
 
 /** Marks are drawn in a 100 x 100 box, y down. */
 const marks: Record<
@@ -335,6 +336,8 @@ export function drawSignAtlas(
   );
   for (const [name, draw] of [...Object.entries(marks), ...factions]) {
     if (part && !part.marks.includes(name as SignMark)) continue;
+    // Flat colour needs no room.
+    const MARK = name === "solid" ? FLAT : SHAPE;
     const at = cell(MARK, MARK);
     c.save();
     c.beginPath();
@@ -346,7 +349,7 @@ export function drawSignAtlas(
     c.restore();
     c.fillStyle = "#fff";
     // Stay off the cell edge where the mark itself fills it.
-    const inset = ["solid", "stripe", "glow"].includes(name) ? 3 : 0;
+    const inset = name === "solid" ? 10 : /stripe|glow/.test(name) ? 3 : 0;
     found.set(
       name,
       uv(at.x + inset, at.y + inset, MARK - 2 * inset, MARK - 2 * inset),

@@ -411,6 +411,7 @@ import {
   stationWayTo,
 } from "./station-map-service";
 import { reactionWarning } from "./reactions";
+import { evacuationWarning } from "./station-evacuation";
 import { LET_GO } from "@sidereal/sim/supercruise";
 import { levelStart } from "@sidereal/sim/progression";
 import { questLead, shownFrom, type QuestLead } from "./quest-lead";
@@ -6326,7 +6327,13 @@ export default function App({
                   faces: () => view.current?.faces() ?? [],
                   warning: () =>
                     connection.current
-                      ? reactionWarning(connection.current.db)
+                      ? (reactionWarning(connection.current.db) ??
+                        evacuationWarning(
+                          connection.current.db,
+                          stationSpot.current &&
+                            hostedStation(stationSpot.current.station),
+                          stationSpot.current,
+                        ))
                       : undefined,
                   scene: () => scenePlayer.overlay(),
                   talk: {

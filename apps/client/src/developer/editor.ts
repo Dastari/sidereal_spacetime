@@ -623,6 +623,28 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
                 }),
               ),
             },
+            {
+              kind: "menu" as const,
+              id: "station-state",
+              label: "State of the station",
+              icon: iconPainter("warning"),
+              priority: 3,
+              entries: (
+                [
+                  ["normal", "All clear"],
+                  ["alert", "Alert"],
+                  ["evacuation", "Everybody out"],
+                ] as const
+              ).map(([level, label]) => ({
+                ...{ id: `station-state-${level}`, label },
+                action: () =>
+                  void begin(
+                    { do: "station-state", id, level },
+                    `${label} on ${at.name}?`,
+                    label,
+                  ),
+              })),
+            },
           ]
         : []),
       {
