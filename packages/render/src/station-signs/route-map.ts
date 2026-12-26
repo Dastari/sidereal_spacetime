@@ -9,8 +9,9 @@ import type {
 } from "@sidereal/content/station-wayfinding";
 import { signTextWidth } from "@sidereal/content/station-sign-text";
 import { FACING_DIR } from "@sidereal/sim/station-floor-signs";
-import { board, boardLegs } from "./overhead";
-import { PANEL_LOOKS, wayOutPage, type WayOut } from "./pages";
+import type { DeckPicture } from "./print";
+import { board, boardLegs, exitPage } from "./overhead";
+import { PANEL_LOOKS, type WayOut } from "./pages";
 import { areaTile, signColor, type SignPage, type SignQuads } from "./quads";
 
 /** Frame, heading and foot of the map board, in metres. */
@@ -76,24 +77,13 @@ export function routeMap(
     way && PANEL_LOOKS.evacuation.body,
   );
   boardLegs(out, spec.at, facing, width, floorZ, foot);
-  if (way) return wayOutPage(page, width, height, way, facing);
-  page.text(
-    (spec.text ?? `Deck ${spec.deck}`).toUpperCase(),
-    pad - width / 2,
-    height / 2 - head + 0.2,
-    0.32,
-    TEXT,
-    { layer: 1 },
-  );
-  page.mark(
-    "solid",
-    0,
-    height / 2 - head + 0.04,
-    width - 0.5,
-    0.03,
-    signColor(color),
-    1,
-  );
+  if (way) return exitPage(page, width, height, way, facing);
+  const deck: DeckPicture = {
+    blocks: [],
+    routes: [],
+    labels: [],
+    here: { x: 0, y: 0, tx: 0, ty: 0 },
+  };
   // Nobody walks on a landing pad, and with the pads the rest would be too small to read. Their
   // numbers stand at the lobby whose lifts go down to the hangars.
   const pads = plan.berths.filter(({ kind }) => kind === "pad"),
@@ -156,22 +146,27 @@ export function routeMap(
       (room.rect[3] - room.rect[1]) * scale,
     ];
     const open = room.access === "public";
-    page.mark(
-      "solid",
-      px,
-      py,
-      w - 0.012,
-      h - 0.012,
-      open ? signColor(districts.get(room.district)!.color, 0.26) : WALL,
-      1,
-    );
+    deck.blocks.push({
+      x: px,
+      y: py,
+      w: w - 0.012,
+      h: h - 0.012,
+      color:
+        open && !room.secret ? districts.get(room.district)!.color : undefined,
+    });
   }
   for (const line of lines)
     if (line.wing === spec.wing && line.deck === spec.deck)
-      stroke(page, line.points.map(at), 0.045, signColor(line.tile.color), 2);
+      deck.routes.push({ points: line.points.map(at), color: line.tile.color });
   for (const berth of plan.berths) {
     const room = rooms.find((r) => r.id === berth.room);
-    if (!room || berth.kind === "eva") continue;
+    if (
+      !room ||
+      room.secret ||
+      room.access !== "public" ||
+      berth.kind === "eva"
+    )
+      continue;
     const [px, py] = at(berth.at);
     const [nx, ny] = berth.normal,
       [x, y] = free(
@@ -188,10 +183,7 @@ export function routeMap(
           py + ny * oy! + nx * along!,
         ]),
       );
-    page.text(berth.id, x, y - 0.055, 0.11, QUIET, {
-      align: "center",
-      layer: 3,
-    });
+    deck.labels.push({ text: berth.id, x, y });
   }
   if (lobby) {
     const text = pads.map(({ id }) => id).join(" "),
@@ -206,17 +198,14 @@ export function routeMap(
         [x + wide, y],
         [x - wide, y],
       ]);
-    page.text(text, place[0], place[1] - 0.055, 0.11, TEXT, {
-      align: "center",
-      layer: 3,
-    });
+    deck.labels.push({ text, x: place[0], y: place[1] });
   }
   // One name for each area, on its largest public room.
   for (const d of plan.districts) {
     const size = (r: (typeof rooms)[number]) =>
       (r.rect[2] - r.rect[0]) * (r.rect[3] - r.rect[1]);
     const room = rooms
-      .filter((r) => r.district === d.id && r.access === "public")
+      .filter((r) => r.district === d.id && r.access === "public" && !r.secret)
       .sort((a, b) => size(b) - size(a))[0];
     if (!room) continue;
     const [px, py] = at([
@@ -234,8 +223,7 @@ export function routeMap(
         ]),
       ),
     );
-    areaTile(page, d, x, y + 0.12, [0.28, 0.28], 0.18, { layer: 3 });
-    page.text(d.name, x, y - 0.21, 0.13, TEXT, { align: "center", layer: 4 });
+    deck.labels.push({ text: d.name, x, y, badge: d });
   }
   const here = "You are here",
     wide = signTextWidth(here, 0.14, "label"),
@@ -248,6 +236,54 @@ export function routeMap(
       [hx + aside, hy - 0.2],
       [hx - aside, hy - 0.2],
     ]);
+  deck.here = { x: hx, y: hy, tx, ty };
+  if (out.painter)
+    return out.painter.paint(page, width, height, signColor(color), {
+      kind: "map",
+      title: spec.text ?? `Deck ${spec.deck}`,
+      deck,
+    });
+  page.text(
+    (spec.text ?? `Deck ${spec.deck}`).toUpperCase(),
+    pad - width / 2,
+    height / 2 - head + 0.2,
+    0.32,
+    TEXT,
+    { layer: 1 },
+  );
+  page.mark(
+    "solid",
+    0,
+    height / 2 - head + 0.04,
+    width - 0.5,
+    0.03,
+    signColor(color),
+    1,
+  );
+  for (const b of deck.blocks)
+    page.mark(
+      "solid",
+      b.x,
+      b.y,
+      b.w,
+      b.h,
+      b.color ? signColor(b.color, 0.26) : WALL,
+      1,
+    );
+  for (const line of deck.routes)
+    stroke(page, line.points, 0.045, signColor(line.color), 2);
+  for (const { badge, text, x, y } of deck.labels) {
+    if (badge)
+      areaTile(page, badge, x, y + 0.12, [0.28, 0.28], 0.18, { layer: 3 });
+    page.text(
+      text,
+      x,
+      y - (badge ? 0.21 : 0.055),
+      badge ? 0.13 : 0.11,
+      badge ? TEXT : QUIET,
+      { align: "center", layer: badge ? 4 : 3 },
+    );
+  }
   page.mark("round", hx, hy, 0.17, 0.17, TEXT, 5);
   page.mark("round", hx, hy, 0.12, 0.12, HERE, 6);
   page.text(here, tx, ty - 0.05, 0.14, HERE, { align: "center", layer: 6 });

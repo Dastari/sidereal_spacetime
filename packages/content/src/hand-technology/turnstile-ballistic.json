@@ -1,0 +1,69 @@
+{
+  "id": "turnstile-ballistic",
+  "bytes": 53381,
+  "sha256": "00286b754ebb1d3bf343581cd29cefbf727bedb818bd036f828b00ef0a491554",
+  "pieces": [
+    {
+      "file": "turnstile_ballistic.bin",
+      "bytes": 110164,
+      "sha256": "4c8d75f947c9e13873b386177c951ca26b96cbb33ce23ac0e086348f8e517d35"
+    },
+    {
+      "file": "turnstile_ballistic.lod1.bin",
+      "bytes": 27284,
+      "sha256": "7db28d34408c9af16704263a18c4929f19b47a9f5d94b5851f2549b6d03d540b"
+    },
+    {
+      "file": "turnstile_ballistic.t2.glb",
+      "bytes": 34776,
+      "sha256": "5dd50ef131205c2667b1dc9ca70b2293728389a453d109bbbb53f62c96ecd055",
+      "triangles": 2194,
+      "icon": "turnstile-ballistic.t2.webp"
+    },
+    {
+      "file": "turnstile_ballistic.t2.lod1.glb",
+      "bytes": 16116,
+      "sha256": "0289807054e962e61e3d9c044c7049e288b61c082b061bf792c2e5102dae1ca0",
+      "triangles": 462
+    },
+    {
+      "file": "turnstile_ballistic.t3.glb",
+      "bytes": 34688,
+      "sha256": "3a865df62cdcafaf296ccb35b90210566daaf538ad83a337caa9c3ba5f049f22",
+      "triangles": 2194,
+      "icon": "turnstile-ballistic.t3.webp"
+    },
+    {
+      "file": "turnstile_ballistic.t3.lod1.glb",
+      "bytes": 17340,
+      "sha256": "6be2344945dda6869274f7bbd904a69fdbc1dac247bc8486b135f8f682c91155",
+      "triangles": 482
+    },
+    {
+      "file": "turnstile_ballistic.t4.glb",
+      "bytes": 38756,
+      "sha256": "1aec247813d9948a5b0e31d81d7636a66c4de6e8532935af96f1f7678c9533e8",
+      "triangles": 2282,
+      "icon": "turnstile-ballistic.t4.webp"
+    },
+    {
+      "file": "turnstile_ballistic.t4.lod1.glb",
+      "bytes": 19116,
+      "sha256": "fa2378feb1379afed590350fa62b444aaa55e03dbe4ed0c0c6c5327b87be84cb",
+      "triangles": 498
+    },
+    {
+      "file": "turnstile_ballistic.t5.glb",
+      "bytes": 41872,
+      "sha256": "9bd7ac6439068fd578933994f68202a7b43f6ad46c6c2217736c23bcf2b7c2ee",
+      "triangles": 2306,
+      "icon": "turnstile-ballistic.t5.webp"
+    },
+    {
+      "file": "turnstile_ballistic.t5.lod1.glb",
+      "bytes": 19112,
+      "sha256": "d95577344097a0638fb0dbf4bb11a80edd0d35e587660ee79d0fcbaad042063d",
+      "triangles": 498
+    }
+  ]
+}

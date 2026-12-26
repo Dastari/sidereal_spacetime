@@ -1,5 +1,4 @@
 import {
-  layoutSignRows,
   signNameLines,
   type PlacedRow,
 } from "@sidereal/content/station-sign-layout";
@@ -128,7 +127,7 @@ export function board(
     ] as const;
   // The case: a black plate with cut corners, and a thin light all round.
   const [w, h] = [width / 2, height / 2],
-    cut = cornerCut(height);
+    cut = out.painter?.cornerCut(height) ?? cornerCut(height);
   page.note("panel", "panel", [-w, -h, w, h], cut);
   const outline = [
     [cut - w, -h],
@@ -170,6 +169,7 @@ export function board(
       BODY,
     );
   }
+  if (out.painter) return page;
   page.plate(0, 0, width, height, cut, body);
   page.rim(width - 0.05, height - 0.05, cut - 0.015, 0.035, edge, 1);
   return page;
@@ -353,19 +353,26 @@ export function overheadSign(
   now: GuideNow = {},
 ) {
   const { way, look = PANEL_LOOKS.normal } = now;
-  const { sides, at, width, height } = overheadBox(sign, room);
-  signFrame(out, frame, floorZ, sign.across[0], room, { at, width, height });
+  const { sides, at, width, height, bottom } = overheadBox(
+    sign,
+    room,
+    !!(out.painter && now.strip),
+  );
+  signFrame(out, frame, floorZ, sign.across[0], room, {
+    at,
+    width,
+    height: height + bottom - SIGN_BOTTOM_M,
+  });
   backToBack(
     out,
     at,
-    floorZ + SIGN_BOTTOM_M,
+    floorZ + bottom,
     width,
     height,
     sign.across,
     way ? WHITE : look.stripes ? look.body : signColor(color),
     (page, facing) => {
-      if (way) return wayOutPage(page, width, height, way, facing);
-      if (look.stripes) hazardStripes(page, width, height);
+      if (way) return exitPage(page, width, height, way, facing);
       const { rows } = sides.find((side) => side.facing === facing)!;
       const live = new Map(
         rows.map(({ row }) => [
@@ -373,6 +380,18 @@ export function overheadSign(
           now.row?.(row, facing) ?? { arrow: row.arrow },
         ]),
       );
+      if (out.painter)
+        return out.painter.paint(page, width, height, signColor(color), {
+          kind: "guide",
+          rows,
+          live,
+          iconOf,
+          column: sign.cellWidth,
+          single: sign.columns === 1,
+          strip: now.strip,
+          near: !!look.stripes,
+        });
+      if (look.stripes) hazardStripes(page, width, height);
       for (const placed of rows) {
         // An arrow is shown once for the lines under it, in the same column.
         const above = rows.find(
@@ -404,8 +423,24 @@ export function overheadSign(
   );
 }
 const WHITE = signColor("#ffffff");
+export function exitPage(
+  page: SignPage,
+  width: number,
+  height: number,
+  way: WayOut,
+  facing: StationFacing,
+) {
+  if (page.out.painter)
+    return page.out.painter.paint(page, width, height, WHITE, {
+      kind: "way-out",
+      way,
+      facing,
+    });
+  wayOutPage(page, width, height, way, facing);
+}
 /** What the state of the station makes of a guide. Nothing: its own page. */
 export interface GuideNow {
+  strip?: { level: "alert" | "notice"; place?: string };
   way?: WayOut;
   look?: PanelLook;
   row?: (row: SignRow, facing: StationFacing) => RowNow;
@@ -561,7 +596,7 @@ export function doorSign(
       true,
       body,
     );
-    if (way) return wayOutPage(page, width, height, way, facing);
+    if (way) return exitPage(page, width, height, way, facing);
     // A shop that nobody can enter has no neon: its board says why, as at every other door. One
     // that only does not trade keeps its name.
     if (noNeon(state)) {
@@ -580,6 +615,13 @@ export function doorSign(
         end ?? STATE_M.mark,
       );
     }
+    if (out.painter)
+      return out.painter.paint(page, width, height, color, {
+        kind: "code",
+        code,
+        state,
+        space: NEON_CODE_M,
+      });
     const line = width / 2 - NEON_CODE_M,
       { right, half } = inside(width, height),
       space = right - line - 0.12,
@@ -608,7 +650,14 @@ export function doorSign(
       true,
       body,
     );
-    if (way) return wayOutPage(page, width, height, way, facing);
+    if (way) return exitPage(page, width, height, way, facing);
+    if (out.painter)
+      return out.painter.paint(page, width, height, color, {
+        kind: "plate",
+        badge: door.tile,
+        code,
+        state,
+      });
     // Three fields: whose it is, where it goes, and what is there now.
     const { left, right } = inside(width, height),
       size = 0.42,
@@ -641,7 +690,7 @@ export function doorSign(
     if (name) break;
   }
   const rows = Math.max(name?.lines.length ?? 0, 1),
-    height = rows > 1 ? 1.58 : 1.12;
+    height = (rows > 1 ? 1.58 : 1.12) + (out.painter ? 0.14 : 0);
   // What keeps people out is as large as the name leaves room for.
   if (PLACE_LOOKS[state].loud)
     end =
@@ -662,7 +711,7 @@ export function doorSign(
     true,
     body,
   );
-  if (way) return wayOutPage(page, width, height, way, door.facing);
+  if (way) return exitPage(page, width, height, way, door.facing);
   doorPage(page, door, code, icon, state, width, height, end);
 }
 /** Letters of a name on one line and on two, and from one line to the next. */
@@ -691,6 +740,22 @@ function doorPage(
     lines: [],
     scale: 1,
   };
+  if (page.out.painter)
+    return page.out.painter.paint(
+      page,
+      width,
+      height,
+      signColor(door.tile.color),
+      {
+        kind: "door",
+        badge: { ...door.tile, icon },
+        lines,
+        scale,
+        code,
+        state,
+        end,
+      },
+    );
   const { left, right, half } = inside(width, height),
     size = Math.min(0.9, half * 2);
   tile(page, door.tile, left + size / 2, 0, size, icon);
@@ -795,6 +860,11 @@ export function drillPanel(
     way && PANEL_LOOKS.evacuation.body,
   );
   boardLegs(out, spec.at, facing, width + 0.7, floorZ, foot);
+  if (out.painter)
+    return out.painter.paint(page, width, height, signColor(color), {
+      kind: "drill",
+      on: way ? (way.drill ? "drill" : "evacuation") : undefined,
+    });
   const { left, right } = inside(width, height),
     size = 0.46,
     from = left + size + 0.12;
@@ -859,7 +929,14 @@ export function berthBoard(
     way && PANEL_LOOKS.evacuation.body,
   );
   boardLegs(out, spec.at, facing, width, floorZ, foot);
-  if (way) return wayOutPage(page, width, height, way, facing);
+  if (way) return exitPage(page, width, height, way, facing);
+  if (out.painter)
+    return out.painter.paint(page, width, height, signColor(color), {
+      kind: "berths",
+      spec,
+      station,
+      now,
+    });
   const left = -width / 2 + pad,
     y0 = height / 2 - head;
   page.text(spec.title, left + 0.16, y0 + 0.18, 0.36, TEXT, { layer: 1 });
@@ -938,7 +1015,14 @@ export function supplyBoard(
     way && PANEL_LOOKS.evacuation.body,
   );
   boardLegs(out, spec.at, facing, width, floorZ, foot);
-  if (way) return wayOutPage(page, width, height, way, facing);
+  if (way) return exitPage(page, width, height, way, facing);
+  if (out.painter)
+    return out.painter.paint(page, width, height, signColor(color), {
+      kind: "supply",
+      station,
+      title: spec.text ?? "Supply ships",
+      ships: ships.slice(0, SUPPLY_ROWS),
+    });
   const left = -width / 2 + pad + 0.16,
     right = width / 2 - pad - 0.16,
     y0 = height / 2 - head;
@@ -1002,6 +1086,9 @@ export function gateSign(
     0.9,
     boardFacings(rotationDeg),
     lamp,
-    (page) => page.mark(go ? "arrow" : "no-entry", 0, 0, 0.62, 0.62, lamp, 1),
+    (page) =>
+      out.painter
+        ? out.painter.paint(page, 1.1, 0.9, lamp, { kind: "gate", go })
+        : page.mark(go ? "arrow" : "no-entry", 0, 0, 0.62, 0.62, lamp, 1),
   );
 }

@@ -432,7 +432,7 @@ it("shows a room to a camera without showing it to the player", () => {
       .filter((mesh) => mesh.isEnabled() && mesh.isVisible)
       .map(({ name }) => name);
   expect(view.withRoom(room, () => {})).toBe(false);
-  view.keepForScreens(new Set([room]));
+  view.keepForScreens(new Map([[room, [[90, 14, -90]]]]));
   // Far longer than a room that nobody needs stays.
   for (let i = 0; i < 300; i++) view.update({ ...inside, dt: 0.1 });
   const before = drawn();
@@ -449,9 +449,16 @@ it("shows a room to a camera without showing it to the player", () => {
   expect(seen.some((name) => name.startsWith("station-door:"))).toBe(true);
   expect(view.rooms.visible.has(room)).toBe(false);
   expect(drawn()).toEqual(before);
-  // Nobody watches any more: it goes like any room that is far away.
-  view.keepForScreens(new Set());
-  for (let i = 0; i < 300; i++) view.update({ ...inside, dt: 0.1 });
+  expect(lowWalls()).toHaveLength(0);
+  // A cut drops a remote room without waiting for ten seconds of capped steps.
+  view.keepForScreens(new Map());
   expect(view.rooms.node(room)).toBeUndefined();
+  view.keepForScreens(new Map([[room, [[90, 14, -90]]]]));
+  for (let i = 0; i < 100; i++) view.update({ ...inside, dt: 0.1 });
+  const remote = view.rooms.node(room);
+  expect(remote).toBeDefined();
+  view.update({ ...inside, rooms: new Set([room]), dt: Infinity });
+  expect(remote!.isDisposed()).toBe(true);
+  expect(lowWalls().length).toBeGreaterThan(0);
   engine.dispose();
 });

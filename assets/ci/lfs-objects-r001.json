@@ -32303,6 +32303,110 @@
       ]
     },
     {
+      "path": "assets/ci/hand-military-carbine-r001-lfs.tar.xz",
+      "bytes": 191812,
+      "sha256": "e15441ee888df99d90d47b4be9140f846e2f544fa27d267eddb18cadee515bfd",
+      "status": "Equipment inventory icons for technology review",
+      "objects": [
+        {
+          "sha256": "0555cd369aaa85d17bfc79d8be9156629ee40923b58bf7f1169fe61c6a60efd8",
+          "bytes": 8302
+        },
+        {
+          "sha256": "0b599b10893c0bf3890c68f8f2dbed1c6184922810cfbf34fdce74a993aae550",
+          "bytes": 6918
+        },
+        {
+          "sha256": "1128444d89876a28f1722407ff94a48ad38bd073342f6dbb50b99bbd2027bb5e",
+          "bytes": 8610
+        },
+        {
+          "sha256": "15f53783d798da6e53c0231bf50485ed53f37ae490f223ac43477485da23fe38",
+          "bytes": 8416
+        },
+        {
+          "sha256": "1aef8519d60c2f521cb56d3aecf7b46a4e4da1a9aa35e6386a826cf883ed582e",
+          "bytes": 7992
+        },
+        {
+          "sha256": "1dc5b404c4a4a7404c24393cffa5020f6f88565c73a5b42b26240d93e7eca159",
+          "bytes": 9560
+        },
+        {
+          "sha256": "250906a07ce0547a92391feb2305c89b2764638837594c61b9d21dee9f49e8ac",
+          "bytes": 10066
+        },
+        {
+          "sha256": "298cdd8ca139abc51e42402d727f78e6461c024c5f2b9dbb3819d7d31e67e530",
+          "bytes": 9304
+        },
+        {
+          "sha256": "33dc72b65957b322c7ac5166142094501b1f2c7900a3ce8e4bc4cd8f8db41be4",
+          "bytes": 8086
+        },
+        {
+          "sha256": "3514982bce3b75f0a590387e4e8a21c0709425432a971dc28130b5860e98b280",
+          "bytes": 8566
+        },
+        {
+          "sha256": "3786257b8deeddd961755857c9d5f898eb3e6e6c02db20a5eafb6fcb10031fde",
+          "bytes": 8516
+        },
+        {
+          "sha256": "385c64186d690fa750d0703d54e1a94878d032da7bb2b7c9d1dcdce6b95b162f",
+          "bytes": 7280
+        },
+        {
+          "sha256": "60c3956826382d66448021c648476f4d4f860502a9c2b4aebfce60bb931e2d51",
+          "bytes": 7084
+        },
+        {
+          "sha256": "6aba75232f545d7b26afca57a2c19e477d3231dc99752f435eadb69cefc11a62",
+          "bytes": 7278
+        },
+        {
+          "sha256": "6b13cf0e5330498d0ab5ae86d0f074eba92fddc746fc4c8c40ab5391d8edd8da",
+          "bytes": 8508
+        },
+        {
+          "sha256": "749ec69c612794601ff67d9eccad884bf82f49fc6463e6c4cdf6cea6710f2342",
+          "bytes": 7560
+        },
+        {
+          "sha256": "7553bd264cc362232d8bdeea7819a19e228bc5cdfd535ab4f64c76700e088ffe",
+          "bytes": 8800
+        },
+        {
+          "sha256": "916db54573aebc2eb6053537979a2d5e2300f37381f53ed60fb5e0b9a9404927",
+          "bytes": 7640
+        },
+        {
+          "sha256": "ae3d672ee6dff0ae7e937740003010766c6e356939a775ebe699d5e35e42245b",
+          "bytes": 8940
+        },
+        {
+          "sha256": "b1c870ac209adb932ac37c035321d1eb5fa24f77db2deff7db13a5e75e24e57c",
+          "bytes": 8684
+        },
+        {
+          "sha256": "b58a4a83eb1e3a00e5c1dbba7bbb34f38b88863ac5cc9b9f31e7785173028f60",
+          "bytes": 9578
+        },
+        {
+          "sha256": "d8cdfaffc671dbccd08bda927f9ec375d98f90e7373a02281aef47fd1e24d0c3",
+          "bytes": 7322
+        },
+        {
+          "sha256": "f572a754fff46101359d0c34950b57b4bc84b1d93dc11044c16c9d6aea98868d",
+          "bytes": 7296
+        },
+        {
+          "sha256": "f9acddc17d4816f17f4c83e5222eba0394221e745ed3beed4acf07d8a44da582",
+          "bytes": 10012
+        }
+      ]
+    },
+    {
       "path": "assets/ci/hand-military-sidearms-r001-lfs.tar.xz",
       "bytes": 143692,
       "sha256": "92d603049e9568f02742e8fd6daff03dd013c3fe2c21a0aa755b38b57249107d",

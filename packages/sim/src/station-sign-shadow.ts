@@ -137,7 +137,12 @@ export const SIGN_LEAN = Math.PI / 30;
  * Place and size of an overhead sign. It hangs across the way and never turns:
  * one side for each way of walking, back to back.
  */
-export function overheadBox(sign: StationSign, room: StationRect) {
+export const GUIDE_STRIP_M = 0.45;
+export function overheadBox(
+  sign: StationSign,
+  room: StationRect,
+  strip = false,
+) {
   const sides = sign.across.map((facing) => ({
     facing,
     ...layoutSignRows(sign.faces[facing].rows, sign.columns),
@@ -145,14 +150,19 @@ export function overheadBox(sign: StationSign, room: StationRect) {
   const width = sign.columns * sign.cellWidth + SIGN_PAD_M * 2,
     height =
       Math.max(...sides.map(({ lines }) => lines)) * SIGN_CELL.height +
-      SIGN_PAD_M * 2;
+      SIGN_PAD_M * 2 +
+      (strip ? GUIDE_STRIP_M : 0);
   // Near a wall it slides along itself.
   const axis = sign.across[0] % 2,
     at: [number, number] = [...sign.at];
   const half = width / 2 + SIGN_WALL_SIDE_M;
   const [lo, hi] = [room[axis] + half, room[axis + 2] - half];
   at[axis] = lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, at[axis]));
-  return { sides, at: at as StationPoint, width, height };
+  // The strip slides down from the case. Its roofline stays put and the
+  // bottom still clears a two-metre passage, also at the normal camera.
+  const bottom =
+    SIGN_BOTTOM_M - (strip ? GUIDE_STRIP_M * Math.cos(SIGN_LEAN) : 0);
+  return { sides, at: at as StationPoint, width, height, bottom };
 }
 /** From the middle of a two-sided sign to each face, at its lower edge. */
 export const signHalfDepth = (height: number) =>
@@ -282,9 +292,13 @@ export function stationSignShadows(plan: StationPlan): SignShadow[] {
   for (const sign of stationSigns(plan).flatMap((s) =>
     s.second ? [s, s.second] : [s],
   )) {
-    const { at, width, height } = overheadBox(sign, rooms.get(sign.room)!.rect);
-    const top = SIGN_BOTTOM_M + height;
-    if (sign.across[0] % 2 === 0) add(sign, at, width, SIGN_BOTTOM_M, top);
+    const { at, width, height, bottom } = overheadBox(
+      sign,
+      rooms.get(sign.room)!.rect,
+      true,
+    );
+    const top = bottom + height;
+    if (sign.across[0] % 2 === 0) add(sign, at, width, bottom, top);
     else {
       // Seen end on: a narrow strip, as long as the sign and what it hides.
       const half = signHalfDepth(height) + CLEAR_M;
@@ -294,7 +308,7 @@ export function stationSignShadows(plan: StationPlan): SignShadow[] {
         deck: sign.deck,
         rect: [
           at[0] - half,
-          at[1] - width / 2 + SIGN_BOTTOM_M * REACH.near - CLEAR_M,
+          at[1] - width / 2 + bottom * REACH.near - CLEAR_M,
           at[0] + half,
           at[1] + width / 2 + top * REACH.far + CLEAR_M,
         ],
