@@ -1,6 +1,6 @@
 {
-  "sha256": "3790e35cdd33a802f8b69175c8b2d109fa1f618ceb5c72318186ccefaa0119b0",
-  "bytes": 693602,
+  "sha256": "5591fd1679d004d608fa522ecf509c7328d12663c07c22e84c893fadcf3abee2",
+  "bytes": 700650,
   "pieces": [
     {
       "id": "module.heat-sink.t2.md",
@@ -196,15 +196,15 @@
     },
     {
       "id": "module.radiator.t4.sm",
-      "sha256": "744d9b421b27d6080467120ba5f38edc11dad1346c20ee30582162bdbad7b9a5",
-      "bytes": 63648,
-      "triangles": 718
+      "sha256": "878b2ec835cd5b28d53b387e881d99e507fc0e2104d6d7752fcd29faf4b66dc4",
+      "bytes": 82836,
+      "triangles": 1004
     },
     {
       "id": "far.module.radiator.t4.sm",
-      "sha256": "38f4be3273b661899722b5c23483308a8cd8c57e9e2e3eba4a3acfb8ee765cf3",
-      "bytes": 53364,
-      "triangles": 558
+      "sha256": "2ab504c8fdfcd91fe4859e89ecefb3d87a9af48c97a4333fb366be1bb157ad14",
+      "bytes": 80976,
+      "triangles": 964
     },
     {
       "id": "module.radiator.t5.lg",
@@ -232,15 +232,15 @@
     },
     {
       "id": "module.radiator.t5.sm",
-      "sha256": "d305bfb8f3e73b816dba7b0c762e1009f9ff2796d57cf444292cad4cec9e18c5",
-      "bytes": 77296,
-      "triangles": 762
+      "sha256": "e6811a73676adf2a1ca5354317241dce816783d5222ee31ea64bc027f0c963c9",
+      "bytes": 93964,
+      "triangles": 1028
     },
     {
       "id": "far.module.radiator.t5.sm",
-      "sha256": "9856f6aef7f37011a6699fa14006c8a9507584f4cfe5d9860d9603b06e7f317d",
-      "bytes": 72808,
-      "triangles": 688
+      "sha256": "e90610081b00a2b06d9747d309d8370ba59dc7a7c0222537d81df6cce47e9fdb",
+      "bytes": 90520,
+      "triangles": 988
     }
   ],
   "parts": {
@@ -309,8 +309,8 @@
       "model": "d6c6edf136d7510180ea4795884e7d9f864f3f6c3e9094eaf868017badcecbfa"
     },
     "radiator.t4.sm": {
-      "sha256": "f8b7ae5edb02c1adbc6b87e264949a396515a318cfd3b33bcb59beb0b9216899",
-      "model": "744d9b421b27d6080467120ba5f38edc11dad1346c20ee30582162bdbad7b9a5"
+      "sha256": "4044ce55480820dd7e0106373e3e5437bb3bdf4c9d8e8956cb10d4020cf05311",
+      "model": "878b2ec835cd5b28d53b387e881d99e507fc0e2104d6d7752fcd29faf4b66dc4"
     },
     "radiator.t5.lg": {
       "sha256": "b68bdb6d83f6eae489a2602e5fc3f2e7b257d25064214452f0d7eb004e240970",
@@ -321,8 +321,8 @@
       "model": "ad010f1d3bd1f65da78d36726030ac7d6ebf90fe50731a87b6c1617457fdb9fc"
     },
     "radiator.t5.sm": {
-      "sha256": "85898b563bce29158ab80948d73a3cd07e7df889bb0ad0168b9c0ef251446d65",
-      "model": "d305bfb8f3e73b816dba7b0c762e1009f9ff2796d57cf444292cad4cec9e18c5"
+      "sha256": "f4b87e18a629d999d84a121a8d3b56c809eeb91d3c999864a10939101141a340",
+      "model": "e6811a73676adf2a1ca5354317241dce816783d5222ee31ea64bc027f0c963c9"
     }
   }
 }
