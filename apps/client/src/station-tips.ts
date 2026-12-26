@@ -252,7 +252,9 @@ function thingsOf(station: CompiledStation) {
   );
   for (const fixture of plan.fixtures)
     if (
-      /^(map-kiosk|power-console|berth-board|equipment:.*)$/.test(fixture.kind)
+      /^(map-kiosk|power-console|berth-board|drill-panel|equipment:.*)$/.test(
+        fixture.kind,
+      )
     ) {
       const made = thing("fixture", fixture.id, fixture.room);
       if (!made) continue;
