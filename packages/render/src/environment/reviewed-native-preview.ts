@@ -1,6 +1,6 @@
 import { applyReviewedPreviewLighting } from "./reviewed-preview-lighting";
-import { createYellowStarRuntime } from "./yellow-star-runtime";
-import { REVIEWED_YELLOW_STAR } from "./reviewed-star-catalog";
+import { starKind } from "@sidereal/content/stars";
+import { createStarRuntime } from "./stellar-runtime";
 import { createReviewedNativeSelection } from "./reviewed-native-selection";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
@@ -113,9 +113,9 @@ export function createReviewedNativePreview(
   };
   async function select(id: string, seed: number) {
     const descriptor = reviewedNativePlanet(id);
-    const isStar = id === REVIEWED_YELLOW_STAR.id;
+    const star = starKind(id);
     if (
-      (!descriptor && !isStar) ||
+      (!descriptor && !star) ||
       !Number.isInteger(seed) ||
       seed < 0 ||
       seed > 2147483647
@@ -127,42 +127,33 @@ export function createReviewedNativePreview(
     request?.abort();
     const controller = new AbortController();
     request = controller;
-    announce(`Loading ${descriptor?.label ?? REVIEWED_YELLOW_STAR.label}…`);
+    announce(`Loading ${(descriptor ?? star)!.label}…`);
     try {
-      if (isStar) {
-        const star = await createYellowStarRuntime(scene, {
-          bodyId: `genesis-star:${token}`,
-          radius: 1,
-          signal: controller.signal,
+      if (star) {
+        const made = await createStarRuntime(scene, {
+          ...{ bodyId: `genesis-star:${token}`, appearance: id },
+          ...{ radius: 1, seed, signal: controller.signal },
         });
         if (disposed || !selection.isCurrent(token)) {
-          star.dispose();
+          made.dispose();
           return;
         }
         selection.stage(token, {
           runtime: {
-            root: star.root,
-            update: () => star.update(performance.now() / 1000),
-            stats: () => ({
-              active: 0,
-              requestedLOD: 2,
-              flareCount: star.flareCount,
-              revision: REVIEWED_YELLOW_STAR.revision,
-              assetSha256: REVIEWED_YELLOW_STAR.sha256,
-            }),
-            dispose: star.dispose,
+            root: made.root,
+            update: (projected) =>
+              made.update(performance.now() / 1000, camera.position, projected),
+            stats: () => ({ active: 0, requestedLOD: 2 }),
+            dispose: made.dispose,
           },
-          controller,
-          id,
-          seed: REVIEWED_YELLOW_STAR.seed,
-          glow: false,
+          ...{ controller, id, seed, glow: false },
           radius:
             2.3 /
             (Math.tan(camera.fov / 2) *
               Math.min(1, engine.getRenderWidth() / engine.getRenderHeight())),
           dispose: () => {
             controller.abort();
-            star.dispose();
+            made.dispose();
           },
         });
         return;
@@ -269,11 +260,11 @@ export function createReviewedNativePreview(
       pending = undefined;
       request = undefined;
       if (current.radius !== undefined) camera.radius = current.radius;
-      const starSelected = current.id === REVIEWED_YELLOW_STAR.id;
-      applyReviewedPreviewLighting(scene, sun, fill, starSelected);
+      const shown = starKind(current.id);
+      applyReviewedPreviewLighting(scene, sun, fill, !!shown);
       announce(
-        starSelected
-          ? `${REVIEWED_YELLOW_STAR.label} · active solar flares`
+        shown
+          ? shown.label
           : `${reviewedNativePlanet(current.id)!.label} · seed ${current.seed}`,
       );
     }

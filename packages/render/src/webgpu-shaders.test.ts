@@ -66,16 +66,13 @@ import { createIceMaterial } from "./environment/ice-material";
 import { createNativeIceFinish } from "./environment/native-ice-material";
 import { createNativeBasaltMaterial } from "./environment/native-volcanic-material";
 import { voxelPlanetMaterial } from "./environment/voxel-material";
-import { createStellarCorona } from "./environment/stellar-corona";
+import { createStarRuntime } from "./environment/stellar-runtime";
+import { STAR_KINDS } from "@sidereal/content/stars";
 import { createDistantStar } from "./environment/distant-star";
 import { createDistantStarfield } from "./environment/starfield";
 import { createPlanetAtmosphere } from "./environment/planet-atmosphere";
 import { createLavaSpill } from "./environment/planet-lava-spill";
 import { createOceanGlints } from "./environment/planet-sparkles";
-import {
-  StellarConvection,
-  StellarEjectaRadiance,
-} from "./environment/stellar-convection";
 import type { SurfaceGeometry } from "./environment/planet-terrain";
 import { applyNativeGeology } from "./environment/reviewed-native/native-geology";
 
@@ -84,6 +81,7 @@ import { createFeelPlayer } from "./weapon-feel/player";
 import { createMining } from "./mining";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { createAreaFog } from "./environment/area-fog";
+import { createAreaWisps } from "./environment/area-wisps";
 import { createAreaNoise } from "./environment/area-noise";
 import { createAreaSky } from "./environment/area-sky";
 import { asteroidMaterial } from "./environment/asteroid-field";
@@ -395,6 +393,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     const noise = createAreaNoise(scene),
       sky = createAreaSky(scene, root, noise),
       fog = createAreaFog(scene, root, noise),
+      wisps = createAreaWisps(scene, root, noise),
       bolt = createAreaBolt(scene, root, noise),
       at = { x: 0, y: 0, age: 0 };
     sky.update(0.5, Vector3.Zero(), at);
@@ -403,6 +402,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       fog: fullAreaAmbience({ look: "dark-field" }).fog as never,
       lights: [{ x: 0, y: 0, z: 0, reach: 40, color: [1, 1, 1] }],
     });
+    wisps.mesh.setEnabled(true);
     bolt.update(scene.activeCamera, {
       ...{ center: new Vector3(40, -30, 20), size: 100, seed: 7 },
       ...{ along: new Vector3(100, 0, 0), across: new Vector3(0, 0, 80) },
@@ -416,6 +416,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       "combat, fog, lightning, rock and moving sky shaders",
     );
     expect(glsl).toBeGreaterThanOrEqual(4);
+    wisps.dispose();
     bolt.dispose();
     sky.dispose();
     fog.dispose();
@@ -622,7 +623,6 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
   it("world shader materials (holographic disc, stars, corona, atmosphere, planets)", async () => {
     const scene = sceneWithCamera();
     createHolographicDisc(scene, { reflections: true, bloom: true });
-    createStellarCorona(scene, "star");
     createDistantStar(scene, "distant");
     createDistantStarfield(scene);
     createPlanetAtmosphere(scene, "planet", 1, Color3.White(), 1);
@@ -633,6 +633,22 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     const { failures, modules } = await compileScene(scene);
     expectClean(failures, "world shader materials");
     expect(modules).toBeGreaterThanOrEqual(16);
+    scene.dispose();
+  });
+
+  it("every kind of star", async () => {
+    // They compile before they are shown.
+    const scene = sceneWithCamera(),
+      failed = harness.failures.length,
+      stages = harness.glslStages.count,
+      sky = { bind() {}, cube: () => undefined };
+    for (const { id } of STAR_KINDS)
+      await createStarRuntime(scene, {
+        ...{ bodyId: id, appearance: id, radius: 9, seed: 1, sky },
+        signal: new AbortController().signal,
+      });
+    expectClean(harness.failures.slice(failed), "stars");
+    expect(harness.glslStages.count - stages).toBeGreaterThanOrEqual(12);
     scene.dispose();
   });
 
@@ -663,22 +679,12 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     const scene = sceneWithCamera();
     createTemporalInstanceAttributes(scene);
     createDustField(scene, new TransformNode("dust-root", scene));
-    // GLSL-only plugins. Star materials come from the glTF loader, i.e. WGSL by default.
-    const star = new PBRMaterial("star-surface", scene);
-    const tiled = new PBRMaterial("star-tiled", scene);
-    const ejecta = new PBRMaterial("star-ejecta", scene);
-    expect(star.shaderLanguage).toBe(ShaderLanguage.WGSL);
-    new StellarConvection(star);
-    new StellarConvection(tiled, true);
-    new StellarEjectaRadiance(ejecta);
+    // GLSL-only plugins.
     const glslHosts = [
       createIceMaterial(scene, "ice"),
       createNativeIceFinish(scene, "native-ice", false),
       createNativeIceFinish(scene, "native-snow", true),
       createNativeBasaltMaterial(scene, "basalt").material,
-      star,
-      tiled,
-      ejecta,
     ];
     for (const host of glslHosts)
       expect(host.shaderLanguage, host.name).toBe(ShaderLanguage.GLSL);
@@ -713,7 +719,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     const { failures, modules, glsl } = await compileScene(scene);
     expectClean(failures, "material plugins");
     expect(modules).toBeGreaterThanOrEqual(30);
-    expect(glsl).toBeGreaterThanOrEqual(12);
+    expect(glsl).toBeGreaterThanOrEqual(8);
     scene.dispose();
   }, 120_000);
 

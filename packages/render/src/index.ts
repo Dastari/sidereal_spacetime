@@ -409,6 +409,7 @@ import {
   shipsInTheLight,
   type JumpGateState,
 } from "./jump-gate";
+import type { StarHeard } from "./environment/stellar-sound";
 import { createJumpWaves } from "./environment/jump-wave-pass";
 import { createScreenEffects } from "./screen-effects/pass";
 import type { ScreenEffect } from "@sidereal/content/screen-effects";
@@ -555,6 +556,8 @@ export type SceneState = {
   areaAudio?: (area: AreaMoment) => void;
   /** Whether any of this ship’s drone hatches are held open in this frame. */
   bayAudio?: (shipId: string | undefined, open: boolean) => void;
+  /** The star that is near in each frame, for its sound. */
+  starAudio?: (star: StarHeard | undefined) => void;
   /** Machines and belts as they run in each frame, for sound. */
   factoryAudio?: (lines: ReadonlyMap<string, LiveLine>) => void;
   /** Accepted combat actions of bodies on this deck, own included (visible_combat_actions). */
@@ -3513,6 +3516,10 @@ async function buildWorld(
       reducedMotion: state.reducedMotion ?? false,
       reducedFlash: state.reducedFlash,
       bodies: wholeBodies,
+      ships: () =>
+        [...(remoteShips?.seen() ?? [])].map(({ center, radius }) => ({
+          ...{ x: center.x, z: center.z, radius },
+        })),
       jump: focusedBodyId ? undefined : jumpNow(),
     });
     const { area } = environment;
@@ -3522,6 +3529,7 @@ async function buildWorld(
         storm: area.ambience.storm.brightness,
         ...{ x: displayed.x, y: displayed.y },
       });
+    state.starAudio?.(focusedBodyId ? undefined : environment.starHeard());
     debugFeatures.afterFrame();
     localGlow.sync();
     const lightingAllowed = scene.lightsEnabled;
