@@ -1,3 +1,6 @@
+import { createEquipmentSounds } from "./equipment-sound";
+import type { ScreenEffect } from "@sidereal/content/screen-effects";
+import { inOwnHangar } from "@sidereal/sim/station-pad";
 import type {
   CombatActionState,
   SceneState,
@@ -206,6 +209,11 @@ export function createWorldSound(audio: Audio = gameAudio) {
   const { play } = audio;
   const work = createWorkSounds(play);
   const pad = createPadSounds(audio);
+  const equipment = createEquipmentSounds((cue, level = 1) =>
+    play(cue, level * (last?.dialogue ? 0.3 : 1)),
+  );
+  let visionReady = false,
+    receiver = false;
   let local: ReturnType<typeof work> = {
     loops: [],
     soon: [],
@@ -446,6 +454,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       ...(gate.loops ?? []),
     ];
     const soon: SoundCue[] = [...local.soon];
+    equipment.add(loops, soon, visionReady, receiver);
     if (aboard(s)) {
       soon.push("power-loss", "breaker", "door-crank");
       if (
@@ -528,8 +537,17 @@ export function createWorldSound(audio: Audio = gameAudio) {
       !s.stationWays
     ) {
       if (bay.phase === "hold") soon.push("console");
-      if (bay.pad) preparePad(bay.phase, soon);
-      else {
+      if (bay.pad) {
+        preparePad(bay.phase, soon);
+        if (inOwnHangar("pad", bay.phase))
+          loops.push({
+            kind: "own-hangar",
+            level: 0.14,
+            distance: 0,
+            pan: 0,
+            muffle: 0.28,
+          });
+      } else {
         if (bay.phase === "assigned") soon.push("dock-clamp");
         if (bay.phase === "clamping") soon.push("confirm");
         if (bay.phase === "docked") soon.push("dock-release");
@@ -585,6 +603,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     // wait for Play, so they neither sound there nor slow the first picture.
     if (!s.selfCharacterId || meta.entered === false) {
       pad();
+      equipment.moment(undefined, false);
       local = work(s);
       previous = last = mix = undefined;
       recent.clear();
@@ -600,7 +619,10 @@ export function createWorldSound(audio: Audio = gameAudio) {
       factory.clear();
       walkers.clear();
     }
-    if (s.selfCharacterId !== prev?.selfCharacterId) pad();
+    if (s.selfCharacterId !== prev?.selfCharacterId) {
+      pad();
+      equipment.moment(undefined, false);
+    }
     pad(
       !s.dead &&
         !s.eva &&
@@ -1289,6 +1311,18 @@ export function createWorldSound(audio: Audio = gameAudio) {
         else play("builder-clamp", 0.48, 0, 0, 0.84);
       }
       bayOpen = open;
+    },
+    equipmentMoment(
+      effects: readonly ScreenEffect[] | undefined,
+      active: boolean,
+      ready: boolean,
+    ) {
+      if (!previous || !mix) return;
+      const changed = equipment.moment(effects, active);
+      if (!changed && visionReady === ready && receiver === active) return;
+      visionReady = ready;
+      receiver = active;
+      audio.update((mix = { ...mix, ...standing(previous) }));
     },
     stationMoment(moment: StationMoment) {
       const s = previous;

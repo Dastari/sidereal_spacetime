@@ -7245,6 +7245,14 @@ export default function App({
       reducedMotion,
       reducedFlash,
       screenEffects: bodyEffects,
+      equipmentAudio: (effects) => {
+        const body = bodyReading.current;
+        worldSound.equipmentMoment(
+          body ? effects : undefined,
+          !!body && (body.seated || !!(body.visor && body.suit?.helmetSealed)),
+          !!body && nightVisionReady(body).ready,
+        );
+      },
       screenEffectAmount: effectAmount,
       stationAlarm:
         c && stationVisit ? [...c.db.ownStationAlarm.iter()][0] : undefined,
@@ -7367,7 +7375,7 @@ export default function App({
               phase: claim.phase,
               collar: !!berth && !berthOpensToSpace(berth.kind),
               pad:
-                String(berth?.kind) === "pad"
+                berth?.kind === "pad"
                   ? {
                       elapsed:
                         serverSeconds([claim.phaseMicros]) -

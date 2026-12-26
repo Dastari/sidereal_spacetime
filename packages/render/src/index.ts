@@ -626,6 +626,7 @@ export type SceneState = {
   reducedFlash?: boolean;
   /** Full screen effects that somebody has a reason for, asked again for each picture. */
   screenEffects?: () => readonly ScreenEffect[];
+  equipmentAudio?: (effects: readonly ScreenEffect[]) => void;
   /** The player's own strength of them, 0..1. */
   screenEffectAmount?: number;
   /** A slider is tried: no soft way in and out. */
@@ -3651,7 +3652,9 @@ async function buildWorld(
       flightActiveSet.invalidate();
     }
     showJumpWaves();
-    screenEffects.update(effectsAsked(), dt, {
+    const requestedEffects = effectsAsked();
+    state.equipmentAudio?.(requestedEffects);
+    screenEffects.update(requestedEffects, dt, {
       amount: state.screenEffectAmount,
       atOnce: state.screenEffectsAtOnce,
       calm: state.reducedFlash || state.reducedMotion,

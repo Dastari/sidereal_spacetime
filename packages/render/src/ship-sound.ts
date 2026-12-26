@@ -97,6 +97,12 @@ type BeltEvent = Located & {
 export type LocatedLoop = Located & {
   kind:
     | "storm-bed"
+    | "vision-hum"
+    | "mask-breath"
+    | "pulse"
+    | "static-bed"
+    | "spot-turn"
+    | "own-hangar"
     | "lift-cabin"
     | "drone-hover"
     | "drone-heavy"
@@ -462,8 +468,13 @@ export function shipBeds(
       for (const [kind, l] of near)
         bed(
           kind,
-          heard(l) * unit(l.level ?? 1),
-          Math.min(1.5, Math.max(0.6, finite(l.rate ?? 1) || 1)),
+          heard(l) *
+            unit(l.level ?? 1) *
+            (s.dialogue && equipmentSounds.has(kind) ? 0.3 : 1),
+          Math.min(
+            kind === "mask-breath" ? 2 : 1.5,
+            Math.max(0.6, finite(l.rate ?? 1) || 1),
+          ),
           l.pan,
           l.muffle ?? 0,
           l.sinceS,
