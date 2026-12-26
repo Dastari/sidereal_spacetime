@@ -1,0 +1,69 @@
+{
+  "id": "smg",
+  "bytes": 77267,
+  "sha256": "0817954be146574b7c08226e7de3c4058bb83163eb287539d913914c785e7357",
+  "pieces": [
+    {
+      "file": "smg.bin",
+      "bytes": 72048,
+      "sha256": "8cbe170ef5d9c2160275289f3c30da2245b25d1d25ad7a731652e1128aec49c5"
+    },
+    {
+      "file": "smg.lod1.bin",
+      "bytes": 24616,
+      "sha256": "2985799ddc4095dd7a79812e74c30fc234b2329afe312f49b08fb061a52647be"
+    },
+    {
+      "file": "smg.t2.glb",
+      "bytes": 57732,
+      "sha256": "04bd622cf2f8baae77d952119b187d902f25401c4e2c70ae8137ece12aa0ac6b",
+      "triangles": 2116,
+      "icon": "smg.t2.webp"
+    },
+    {
+      "file": "smg.t2.lod1.glb",
+      "bytes": 27480,
+      "sha256": "6773f6b47a64a28aaf579d4462edf14323f7700ac4168ab36615ccc378768da8",
+      "triangles": 566
+    },
+    {
+      "file": "smg.t3.glb",
+      "bytes": 60936,
+      "sha256": "7d4a36096e5a0a82d465a27f7086ff8bc6d2f306234aa181efc68d914c44274e",
+      "triangles": 2200,
+      "icon": "smg.t3.webp"
+    },
+    {
+      "file": "smg.t3.lod1.glb",
+      "bytes": 27264,
+      "sha256": "304f66ceacb8751bf2d0357aeca0ed87e89dc3aa7f515d0c14612886d1a23722",
+      "triangles": 574
+    },
+    {
+      "file": "smg.t4.glb",
+      "bytes": 61724,
+      "sha256": "f3f2a10dedd7776fa2baf05c947cf87716b251078a68cc7fec57c6d2c1728666",
+      "triangles": 2176,
+      "icon": "smg.t4.webp"
+    },
+    {
+      "file": "smg.t4.lod1.glb",
+      "bytes": 28592,
+      "sha256": "b5c4fd17eac510fe009ad5dea81ea36da78520a2a0bc4d3cde08677b7d0c03b2",
+      "triangles": 578
+    },
+    {
+      "file": "smg.t5.glb",
+      "bytes": 71248,
+      "sha256": "89a7948d24b3f2b3dc5b439c32325c2a1e9589cbbc0f53b192c627870385cd5f",
+      "triangles": 2336,
+      "icon": "smg.t5.webp"
+    },
+    {
+      "file": "smg.t5.lod1.glb",
+      "bytes": 30776,
+      "sha256": "65c1155f7274558c2e91fdadc99777e989f41d2de231a770c475167cab7899c7",
+      "triangles": 602
+    }
+  ]
+}

@@ -19,7 +19,8 @@ it("leaves the original look keys alone and gates just the supported weapon fits
   expect(handTechnology("rifle", key, 3)).toBeUndefined();
   expect(handTechnology("rifle", key, 4)).toBe(4);
   expect(handTechnology("beam-rifle", "3...t6")).toBeUndefined();
-  expect(handTechnology("smg", key)).toBeUndefined();
+  expect(handTechnology("smg", key, 4)).toBe(4);
+  expect(handTechnology("cargo-box", key, 4)).toBeUndefined();
   expect(crewStudyItem({ id: "rifle" })?.files).toEqual(
     first.items["item.rifle"].files,
   );
@@ -60,6 +61,8 @@ for (const gun of [
   "revet-ballistic",
   "baton",
   "mining-drill",
+  "smg",
+  "compact-carbine",
 ]) {
   const archive = readFileSync(
     "assets/source/crew/technology/" + gun + ".kit.gz",
@@ -156,6 +159,8 @@ it.each([
   "revet-ballistic",
   "baton",
   "mining-drill",
+  "smg",
+  "compact-carbine",
 ])(
   "keeps %s rig, actions, shared buffers, triangle limits and inventory pictures",
   (id) => {

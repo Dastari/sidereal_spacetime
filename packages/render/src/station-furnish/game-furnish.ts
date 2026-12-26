@@ -159,6 +159,9 @@ const loader = createStationFurnishLoader(
   },
 );
 
+/** Optional plant kits use the same late-file recovery as ordinary furniture. */
+export const stationPlantAssets = { kit: loader.kit, ready: loader.ready };
+
 /** Furniture is left out, and a fixture plain, when its file could not be had. */
 export function stationFurnishPiecesOf(
   kit: StationKit,
