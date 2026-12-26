@@ -343,17 +343,13 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
             share(
               "swing",
               "Reaction to scarcity",
-              "How far the price moves when the shelf empties. 0: it never moves.",
+              "How far an empty shelf moves the price. 0: never.",
             ),
-            share(
-              "comes",
-              "Supply",
-              "What ships bring and the station makes, against what the game was written with.",
-            ),
+            share("comes", "Supply", "What ships bring and the station makes."),
             share(
               "goes",
               "Use by residents",
-              "What the people of the station buy, against what the game was written with.",
+              "What the people of the station buy.",
             ),
           ]),
     ];
