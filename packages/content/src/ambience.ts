@@ -331,3 +331,14 @@ export function fullAreaAmbience(a: AreaAmbience): AreaAmbience {
     music: a.music ?? look.music,
   };
 }
+/** What an area really does to ships. A harm or a strike that is set to nothing is none. */
+export function areaHazards(
+  a: AreaAmbience | undefined,
+): AreaHazards | undefined {
+  const { harm, strikes } = (a && fullAreaAmbience(a).hazards) ?? {},
+    hurts = !!harm?.perM2S,
+    hits = !!strikes?.perMinute && !!strikes.damage;
+  return hurts || hits
+    ? { ...(hurts ? { harm } : {}), ...(hits ? { strikes } : {}) }
+    : undefined;
+}

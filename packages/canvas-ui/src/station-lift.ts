@@ -183,15 +183,21 @@ export type StationWayNotice =
       untilMs: number;
     }
   | {
-      /** To the pilot of a ship near a star. */
-      kind: "radiation";
-      star: string;
-      /** ahead: it is still outside. Inside, what wears: the shields; nothing yet, though they are
-       * gone; the outside parts. */
-      stage: "ahead" | "shields" | "bare" | "parts";
-      /** On the clock of `performance.now()`: nothing wears before. */
+      /** To the pilot of a ship at a place that harms ships: a star, a storm. */
+      kind: "hazard";
+      /** What it is: "Radiation of Bosona", "Plasma storm". */
+      title: string;
+      /** ahead: it is still outside. Inside: how the shield stands against it; there is none and nothing
+       * wears yet; the outside parts wear. calm: inside, and nothing harms but lightning. */
+      stage: "ahead" | "holds" | "fails" | "bare" | "parts" | "calm";
+      /** Seconds until the shield is gone. Ahead: in the heart of it, at the least. */
+      failsInS?: number;
+      /** Lightning strikes ships there. */
+      lightning?: boolean;
+      /** On the clock of `performance.now()`: nothing happens before. */
       startsAtMs: number;
     };
+const units = (seconds: number) => `${Math.floor(seconds / 60)} min`;
 const REASONS: Record<string, string> = {
   "weapon-drawn": "Put your weapon away",
   wanted: "You are wanted here",
@@ -254,23 +260,35 @@ export function stationWayNotice(
         text: `${notice.armed ? "Its guns may shoot ·" : "The mark ends in"} ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`,
       };
     }
-    case "radiation": {
-      const wait = Math.ceil((notice.startsAtMs - nowMs) / 1000);
+    case "hazard": {
+      const wait = Math.ceil((notice.startsAtMs - nowMs) / 1000),
+        fails = notice.failsInS ?? 0,
+        time = fails < 100 ? `${Math.ceil(fails)} s` : units(fails),
+        bolt = "Lightning strikes ships here. Fly slowly, lamps off";
       if (notice.stage === "ahead")
         return {
-          title: `Radiation of ${notice.star} ahead`,
-          text: "It wears your shields down. Turn away",
+          title: `${notice.title} ahead`,
+          text:
+            notice.failsInS === undefined
+              ? "Lightning strikes ships there"
+              : fails > 0
+                ? `It wears your shield down. In its heart that holds ${time} or longer`
+                : "It wears ships down, and you have no shield. Turn away",
         };
       return {
-        title: `Radiation of ${notice.star}`,
+        title: notice.title,
         text:
-          wait > 0
-            ? `Fly away from it · Your ship wears in ${wait} s`
-            : notice.stage === "shields"
-              ? "Your shields wear down. Fly away from it"
-              : notice.stage === "bare"
-                ? "You have no shields. Fly away from it"
-                : "No shields left, outside parts wear. Fly away from it",
+          notice.stage === "calm"
+            ? bolt
+            : wait > 0
+              ? `Your ship wears in ${wait} s`
+              : notice.stage === "holds"
+                ? "Shield holds. A side that is hit does not recharge for 5 s"
+                : notice.stage === "fails"
+                  ? `Shield fails in ${time}. Fly out in time`
+                  : notice.stage === "bare"
+                    ? "You have no shield. Fly out"
+                    : "No shield left, outside parts wear. Fly out",
       };
     }
     case "gate-closed":
@@ -315,8 +333,9 @@ export function drawStationWayNotice(
     notice.kind === "no-power" ||
     (notice.kind === "struck" && notice.step < 3) ||
     (notice.kind === "watch" && notice.stage === "wary") ||
-    (notice.kind === "radiation" &&
-      (notice.stage === "ahead" || notice.startsAtMs > performance.now())) ||
+    (notice.kind === "hazard" &&
+      (["ahead", "holds", "calm"].includes(notice.stage) ||
+        notice.startsAtMs > performance.now())) ||
     (notice.kind === "attacker" &&
       (!notice.armed || notice.hostileAtMs > performance.now()))
       ? palette.gold

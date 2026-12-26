@@ -195,6 +195,7 @@
     "./space-background": "./src/space-background.ts",
     "./zones": "./src/zones.ts",
     "./ambience": "./src/ambience.ts",
+    "./area-hazards": "./src/area-hazards.ts",
     "./area-rules": "./src/area-rules.ts",
     "./zone-path": "./src/zone-path.ts",
     "./ship-dresser": "./src/ship-dresser.ts",

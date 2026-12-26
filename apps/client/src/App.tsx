@@ -446,7 +446,12 @@ import { stationSuppliesNow } from "./station-supply-board";
 import { stationWaysView } from "./station-ways";
 import { pirateNotice } from "./pirate-notice";
 import { stationAttackNotice } from "./station-attack";
-import { starWarning } from "./star-radiation";
+import {
+  chartedHarms,
+  hazardWarning,
+  knownHazards,
+  shieldNow,
+} from "./star-radiation";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
@@ -1930,13 +1935,16 @@ export default function App({
       : undefined;
   const radiation =
     c && ready && actor?.connected
-      ? starWarning(
+      ? hazardWarning(
           [...c.db.ownShipRadiation.iter()].find(
             (row) => row.shipId === actor.shipId,
           ),
-          bodyDestinations(navigationBodies),
+          knownHazards(
+            bodyDestinations(navigationBodies),
+            activeSpaceRegion?.zones,
+          ),
           ship,
-          shieldRows?.reduce((sum, b) => sum + (b.powered ? b.chargeHp : 0), 0),
+          shieldNow(shieldRows),
         )
       : undefined;
   const outsideView = allowsOutsideView({ atHelm: seated });
@@ -3240,6 +3248,7 @@ export default function App({
               sharedAdmission.systemId,
             ),
             fields: activeSpaceRegion?.charted,
+            harms: chartedHarms(activeSpaceRegion?.zones),
             finds: findsOnChart(airCaches, shipWakes, Date.now() * 1000),
             onStation: stationHere
               ? (() => {

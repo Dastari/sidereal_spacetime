@@ -4,7 +4,7 @@ import {
   type WeaponSound,
 } from "@sidereal/content/weapon-sound";
 import { it, expect, vi } from "vitest";
-import { starWarning } from "./star-radiation";
+import { hazardWarning, knownHazards } from "./star-radiation";
 import { createGameAudio, normalizeMix } from "./game-audio";
 import {
   createWorldSound,
@@ -1276,7 +1276,8 @@ it("keeps the star and the private radiation notice with the occupied hull", () 
   };
   const visit = { shipId: "hull", starId: "sun", harmMicros: 100000000n };
   const body = { id: "sun", name: "Sun", x: 0, y: 0, radiationM: 1000 };
-  const approach = (x: number) => starWarning(visit, [body], { x, y: 0 }, 40)!;
+  const approach = (x: number) =>
+    hazardWarning(visit, knownHazards([body]), { x, y: 0 }, undefined)!;
   const radiation = approach(1100);
   expect(radiation.inside).toBe(false);
   const meta = { cruise: false, radiation, systemId: "one" };

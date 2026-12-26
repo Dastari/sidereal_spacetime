@@ -12,7 +12,7 @@ import {
   type ZoneChange,
   type ZoneWork,
 } from "@sidereal/sim/zones";
-import { fullAreaAmbience } from "@sidereal/content/ambience";
+import { areaHazards, fullAreaAmbience } from "@sidereal/content/ambience";
 import { areaHazard, type Hazard } from "@sidereal/sim/area-hazards";
 import { areaRules, NO_AREA_RULES } from "@sidereal/sim/area-rules";
 import type { MotionSegment } from "@sidereal/sim/collision";
@@ -279,12 +279,35 @@ export function areaHazardsOf(
   let found = AREA_HAZARDS.get(zones);
   if (!found) {
     found = zones.flatMap((z) => {
-      const own = !z.root && z.ambience && fullAreaAmbience(z.ambience).hazards;
-      return own && (own.harm || own.strikes) ? [areaHazard(z, own)] : [];
+      const own = z.root ? undefined : areaHazards(z.ambience);
+      return own ? [areaHazard(z, own)] : [];
     });
     AREA_HAZARDS.set(zones, found);
   }
   return found;
+}
+/** The areas that harm all the time, as circles round them: what flies by itself goes round. One that holds
+ * the ship or its goal is no obstacle, else it could never leave or arrive. */
+export function harmfulAreas(
+  db: Pick<ReadContext["db"], "systemZone">,
+  systemId: string,
+  inside: readonly { x: number; y: number }[],
+) {
+  const hazards = new Map(areaHazardsOf(db, systemId).map((h) => [h.id, h]));
+  if (!hazards.size) return [];
+  return compiledZonesFor(systemId, [
+    ...db.systemZone.by_system.filter(systemId),
+  ]).flatMap((z) => {
+    if (!hazards.get(z.id)?.harm || z.band) return [];
+    const radius = z.vertices.length
+      ? Math.max(...z.vertices.map((v) => Math.hypot(v.x, v.y)))
+      : z.shape === "box"
+        ? Math.hypot(z.width, z.length) / 2
+        : Math.max(z.width, z.length) / 2;
+    return inside.some((p) => Math.hypot(p.x - z.x, p.y - z.y) <= radius)
+      ? []
+      : [{ x: z.x, y: z.y, radius, name: z.name }];
+  });
 }
 /** Reads the rules of the areas a ship is in (`ambience.rules`). Made anew for each step or view, because it
  * reads the areas of a system once. */

@@ -612,24 +612,27 @@ const lift: KitPage = {
           },
         },
         {
-          label: "What a pilot is told of the radiation of a star",
-          height: 420,
+          label: "What a pilot is told of a place that harms ships",
+          height: 560,
           draw: (r) => {
             const now = performance.now();
             let { y } = r;
-            for (const [stage, inS] of [
-              ["ahead", 20],
-              ["shields", 8],
-              ["shields", 0],
-              ["bare", 0],
-              ["parts", 0],
+            for (const [stage, inS, failsInS] of [
+              ["ahead", 20, 30],
+              ["holds", 8, 0],
+              ["holds", 0, 0],
+              ["fails", 0, 40],
+              ["bare", 0, 0],
+              ["parts", 0, 0],
+              ["calm", 0, 0],
             ] as const)
               y +=
                 drawStationWayNotice(
                   ui,
                   { ...r, y },
                   {
-                    ...{ kind: "radiation", star: "Bosona", stage },
+                    ...{ kind: "hazard", title: "Plasma storm", stage },
+                    failsInS,
                     startsAtMs: now + inS * 1000,
                   },
                 ) + 8;

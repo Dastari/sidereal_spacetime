@@ -2,10 +2,8 @@
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { scenicBody } from "@sidereal/content/shared-system";
 import { starRadiation, type StarTraits } from "@sidereal/content/stars";
-import type { Hazard } from "@sidereal/sim/area-hazards";
 import {
-  radiationShare,
-  STAR_RADIATION,
+  starHazard,
   type RadiatingStar,
 } from "@sidereal/sim/stellar-radiation";
 import type world from "./index";
@@ -44,29 +42,8 @@ export function radiatingStars(
   return found;
 }
 
-/** `perS` was found for the whole field of a Wayfarer, which has so much hull, and at a time when radiation
- * kept shields from recharging. So the load has a floor as large as what its generators give back: it runs
- * empty in the same time as before, and better shields hold longer. */
-const HULL_M2 = 942,
-  FLOOR = 0.0625;
-/** The floor comes in over this share of the way inwards. */
-const RIM = 0.05;
 /** What the stars of a system do to ships. */
 export const starHazards = (
   db: Parameters<typeof radiatingStars>[0],
   systemId: string,
-): Hazard[] =>
-  radiatingStars(db, systemId).map(({ id, x, y, reachM, perS }) => {
-    const own = perS / HULL_M2,
-      most = own + FLOOR;
-    return {
-      id,
-      depth: (at) => reachM - Math.hypot(at.x - x, at.y - y),
-      share: (depthM) =>
-        (own * radiationShare(reachM - depthM, reachM) +
-          FLOOR * Math.min(1, Math.max(0, depthM / (reachM * RIM)))) /
-        most,
-      deep: (depthM) => depthM > reachM * STAR_RADIATION.deep,
-      harm: { kind: "radiation", perM2S: most, edge: 0 },
-    };
-  });
+) => radiatingStars(db, systemId).map(starHazard);

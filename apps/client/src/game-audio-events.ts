@@ -118,7 +118,7 @@ type Feedback = {
   station?: boolean;
   systemId?: string;
   /** A star wears down the shields of the ship, or is about to. */
-  radiation?: import("./star-radiation").StarWarning;
+  radiation?: import("./star-radiation").HazardWarning;
   chargingDrive?: boolean;
   jumpDrive?: SoundState["jumpDrive"];
   field?: boolean;
@@ -703,7 +703,9 @@ export function createWorldSound(audio: Audio = gameAudio) {
             ? mix?.star
             : undefined,
         radiation:
-          hearsStar(s, meta) && meta.radiation?.shipId === s.mountShipId
+          hearsStar(s, meta) &&
+          meta.radiation?.star &&
+          meta.radiation.shipId === s.mountShipId
             ? meta.radiation
             : undefined,
         fieldDrive:

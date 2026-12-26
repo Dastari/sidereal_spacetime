@@ -62,11 +62,6 @@ function wearOutside(ctx: Context, shipId: string, share: number, now: bigint) {
   const turn = Number(now / WEAR);
   wearComponent(ctx, shipId, "mount:" + parts[turn % parts.length]!.id, share);
 }
-/** What a part loses for the load that no shield took, for each square metre and second. */
-const wearShare = (perM2S: number) => Math.min(0.06, 0.47 * perM2S);
-/** Weaker than this share of the heart, a place only wears shields. */
-const DEEP = 0.25;
-
 const firedLately = (ctx: Context, shipId: string, now: bigint) => {
   for (const row of ctx.db.shipMountActivation.by_ship.filter(shipId))
     if (row.activatedMicros + FIRED > now) return true;
@@ -258,7 +253,9 @@ export function stepShipHazards(ctx: Context, previous: bigint | undefined) {
         const load = hazardLoad(ship, hazard, toldS);
         if (load) {
           const { through } = loadShipShields(ctx, shipId, load, HAZARD.stepS);
-          if (load.share > DEEP) wear += wearShare(through / HAZARD.stepS);
+          wear +=
+            (hazard.wear(hazard.depth(ship)) * through) /
+            (load.perM2S * HAZARD.stepS);
         }
         if (toldS >= HAZARD.tellS)
           maybeStrike(ctx, ship, hazard, hazard.share(hazard.depth(ship)), now);

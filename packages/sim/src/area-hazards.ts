@@ -30,13 +30,14 @@ type Moving = Place & { vx: number; vy: number };
 /** A place that harms, whatever it is. */
 export interface Hazard {
   readonly id: string;
-  /** What the player reads: the star, or the area. */
-  readonly name: string;
   /** Metres to its edge: above 0 inside. */
   readonly depth: (at: Place) => number;
   readonly harm?: AreaHarm;
   /** 0 at the edge to 1 in the heart, for this many metres inside. */
   readonly share: (depthM: number) => number;
+  /** The share of its full health that an outside part loses in one step of wear, so many metres inside,
+   * when no shield takes anything of the harm. */
+  readonly wear: (depthM: number) => number;
   readonly strikes?: AreaHazards["strikes"];
 }
 
@@ -63,10 +64,12 @@ export function areaShare(
     edge * smooth(depthM / Math.max(1, featherM)) + (1 - edge) * inwards ** 2
   );
 }
+/** Weaker than this share of the heart, a place wears shields only. */
+const DEEP = 0.25;
 /** The heart begins where this share of the way to the deepest place is done. */
 const HEART = 0.7;
 export function areaHazard(
-  area: BackgroundField & { name: string },
+  area: BackgroundField,
   { harm, strikes }: AreaHazards,
 ): Hazard {
   const deepest = deepestM(area),
@@ -75,10 +78,14 @@ export function areaHazard(
       heartM: deepest * HEART,
       edge: harm?.edge ?? 0.25,
     };
+  const share = (depthM: number) => areaShare(depthM, shape);
   return {
-    ...{ id: area.id, name: area.name, harm, strikes },
+    ...{ id: area.id, harm, strikes, share },
     depth: ({ x, y }) => fieldInteriorDistance(area, { x, y, height: 0 }),
-    share: (depthM) => areaShare(depthM, shape),
+    wear: (depthM) =>
+      harm && share(depthM) > DEEP
+        ? Math.min(0.06, 0.24 * harm.perM2S * share(depthM))
+        : 0,
   };
 }
 
