@@ -571,9 +571,7 @@ describe("stations and people", () => {
       },
       [x0, y0, x1, y1] = room.rect,
       machine = (at: ReturnType<typeof spot>, turns: 0 | 1 = 1) =>
-        ({
-          ...{ do: "machine", id: id!, facility: "smelter", turns, at },
-        }) as const;
+        ({ do: "machine", id: id!, facility: "smelter", turns, at }) as const;
     // Into the wall, and outside.
     expect(refused(machine(spot(x0 + 0.5, (y0 + y1) / 2)))).toMatch(/there$/);
     expect(refused(machine(spot(x0 - 500, y0)))).toBe(
