@@ -48,6 +48,11 @@ function places(name: ChartName, w: number, h: number): Place[] {
     under = middle(at.y + gap),
     over = middle(at.y - gap - h),
     beside = [right(0), left(0)],
+    // Over or under the sign and off to one side.
+    corners = [over.y, under.y].flatMap((y) => [
+      box(at.x - 10, y, "left"),
+      box(at.x + 10 - w, y, "right"),
+    ]),
     // Further up and down, still at the side of the sign.
     aslant = [0.35, -0.35, 0.7, -0.7, 1.4, -1.4].flatMap((n) => [
       right(n * h),
@@ -56,6 +61,7 @@ function places(name: ChartName, w: number, h: number): Place[] {
   return [
     ...(first === "on" ? [middle(at.y - h / 2)] : []),
     ...(first ? [under, over, ...beside] : [...beside, over, under]),
+    ...corners,
     ...aslant,
     ...(around
       ? [
