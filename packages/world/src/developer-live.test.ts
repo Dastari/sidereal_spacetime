@@ -561,6 +561,26 @@ describe("stations and people", () => {
     );
   });
 
+  test("a station sends patrol ships or none, and so many are ready", () => {
+    const { id } = makeStation(),
+      patrol = () =>
+        readDeveloperAnswer<DeveloperShops>(
+          worldModule.developerShops(asked(admin), {}),
+        ).stations.find((s) => s.id === id)!.patrol;
+    expect(patrol()).toEqual({ on: false, ships: 2, most: 2, flying: [] });
+    const send = does({ do: "patrol", id: id!, on: true, ships: 1 });
+    expect(send.lines).toHaveLength(2);
+    expect(patrol()).toMatchObject({ on: true, ships: 1 });
+    expect(refused({ do: "patrol", id: id!, on: true, ships: 1 })).toMatch(
+      "so already",
+    );
+    expect(refused({ do: "patrol", id: id!, on: true, ships: 3 })).toMatch(
+      "at most 2",
+    );
+    undo(send.operationId);
+    expect(patrol()).toMatchObject({ on: false, ships: 2 });
+  });
+
   test("prices change for everybody at once, with a record, and are taken back", () => {
     const { id } = makeStation();
     run(admin.session, (ctx) => setUpShelves(ctx, id!, KEYSTONE_PLAN.id));
