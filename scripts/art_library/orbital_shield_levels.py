@@ -1,120 +1,740 @@
-"""The shield generator in technologies 2 to 5. Technology 1 is the machine of orbital_power.py, as it was.
-Every one: a store for the charge below, the field above it, turned by a ring of magnets, a head that takes the field
-off, a square duct to the emitters behind, and a gauge in front that fills with the shield. The front is at -Y."""
+"""Shield generators and hull emitters, technologies 2 to 5.
+
+The generator faces -Y. A bank below feeds a suspended field between two
+poles. A rear duct carries the output to the hull. The first models remain
+in orbital_power and orbital_sensors.
+"""
+
 from math import cos, sin, pi, tau
-from mathutils import Matrix, Vector, Euler
+from mathutils import Matrix, Vector
+from orbital_lift import _sweep
 from orbital_machine import Machine
 from orbital_reactor import solids
 
+KINDS = ("shield-generator", "shield-emitter")
+
+
 class Shield(Machine):
-    def joint(s,first,name): s.p.slots[first:]=[q+'~'+name for q in s.p.slots[first:]]
-    def turnv(s,v0,c,rx=0,rz=0):
-        R=Matrix.Rotation(rz,3,'Z')@Matrix.Rotation(rx,3,'X'); c=Vector(c)
-        for i in range(v0,len(s.p.verts)): s.p.verts[i]=tuple(R@(Vector(s.p.verts[i])-c)+c)
-    def ball(s,slot,c,r,sides=24,n=9,a0=-90,a1=90):
-        s.lathe(slot,c,[(r*sin(a),max(r*cos(a),.004)) for a in ((a0+(a1-a0)*i/n)*pi/180 for i in range(n+1))],sides)
-    def can(s,x,y,z,r,h,cap='orange'):
+    """Short circular sections and flat ends leave room in the small model for working parts."""
+
+    def sector(s, slot, c, r0, r1, h, a0, a1, n=4, b=0):
+        _sweep(
+            s.p,
+            c,
+            [
+                (r0, -h / 2, slot),
+                (r1, -h / 2, slot),
+                (r1, h / 2, slot),
+                (r0, h / 2, slot),
+            ],
+            max(1, round((a1 - a0) / 17)),
+            angle=a0 * pi / 180,
+            span=(a1 - a0) * pi / 180,
+        )
+
+    def cyl(s, slot, c, l, r, axis=2, sides=12, b=0):
+        if slot == "primary" and l > 0.06:
+            s.lathe(
+                slot, c, [(-l * 0.5, r), (l * 0.34, r), (l * 0.5, r * 0.92)], 12, axis
+            )
+        else:
+            s.rod(slot, c, l, r, axis, 10 if r > 0.1 else 6)
+
+    def boxb(s, slot, x, y, z, w, d, h, c=0.03):
+        s.p.panel(
+            slot,
+            x - w / 2,
+            z - h / 2,
+            w,
+            h,
+            y + d / 2,
+            y - d / 2,
+            c if min(w, h) > 0.14 else 0,
+            0,
+        )
+
+    def box(s, slot, x, y, z, w, d, h, c=0.03):
+        s.p.panel(
+            slot,
+            x - w / 2,
+            z - h / 2,
+            w,
+            h,
+            y - d / 2,
+            y + d / 2,
+            c if min(w, h) > 0.14 else 0,
+            0,
+        )
+
+    def slab(s, slot, x, y, z, w, d, h, c=0.05, lip=0.014):
+        s.p.panel(
+            slot,
+            x - w / 2,
+            y - d / 2,
+            w,
+            d,
+            z - h / 2,
+            z + h / 2,
+            c if h > 0.05 else 0,
+            0,
+            top=True,
+        )
+
+    def turnv(s, v0, c, rx=0, rz=0):
+        R = Matrix.Rotation(rz, 3, "Z") @ Matrix.Rotation(rx, 3, "X")
+        c = Vector(c)
+        for i in range(v0, len(s.p.verts)):
+            s.p.verts[i] = tuple(R @ (Vector(s.p.verts[i]) - c) + c)
+
+    def ball(s, slot, c, r, sides=12, n=5, a0=-90, a1=90):
+        s.lathe(
+            slot,
+            c,
+            [
+                (r * sin(a), max(r * cos(a), 0.004))
+                for a in ((a0 + (a1 - a0) * i / n) * pi / 180 for i in range(n + 1))
+            ],
+            sides,
+        )
+
+    def can(s, x, y, z, r, h, cap="orange"):
         """One capacitor: can, lit collar, cap with its terminal."""
-        s.cyl('secondary',(x,y,z+h/2),h,r,2,14,.012); s.cyl('emit_a',(x,y,z+h*.80),.022,r+.004,2,14,0)
-        s.cyl(cap,(x,y,z+h+.012),.03,r*.82,2,14,.008); s.cyl('metal',(x,y,z+h+.04),.03,r*.34,2,8,0)
-    def duct(s,y,top,w,d,joints=(.35,.8)):
+        s.rod("secondary", (x, y, z + h / 2), h, r, 2, 6)
+        s.rod("emit_a", (x, y, z + h * 0.8), 0.022, r + 0.005, 2, 6)
+        s.rod(cap, (x, y, z + h + 0.012), 0.03, r * 0.82, 2, 6)
+        s.rod("metal", (x, y, z + h + 0.04), 0.03, r * 0.34, 2, 6)
+
+    def duct(s, y, top, w, d, joints=(0.35, 0.8)):
         """The way out of the field: a square duct from the head down into the deck."""
-        s.boxb('blue',0,y,(top+.12)/2,w,d,top-.12,.02)
-        for t in joints: s.boxb('metal',0,y,t,w+.05,d+.04,.035,.008)
-        s.boxb('trim',0,y,.19,w+.07,d+.05,.12,.02)
-    def gauge(s,y,z,w,h,level,d=.09):
-        """In front: a column of five lamps for the charge, and five squares for the technology."""
-        s.boxf('primary',0,y,z,w,d,h,.03); s.boxf('trim',0,y-d/2-.004,z+.015,w-.05,.02,h-.09,.014)
-        k=(h-.13)/5
-        for i in range(5): s.boxf('emit_a',0,y-d/2-.016,z-h/2+.075+k*(i+.5),(w-.10)*(.62+.095*i),.012,k*.62,0)
-        for i in range(5): s.boxf('metal' if i<level else 'trim',-.044+.022*i,y-d/2-.002,z-h/2+.026,.014,.012,.014,0)
-    def boxf(s,*a): s.boxb(*a)                                              # chamfer towards -Y, the front
-    def ring(s,c,r0,r1,h,n,slot='metal',slots=0,sides=24):
-        """A turning ring with magnets on it."""
-        s.sector(slot,c,r0,r1,h,0,359.99,sides,.008)
-        for i in range(slots): a=360*(i+.5)/slots; s.sector('orange',c,r1-.012,r1+.02,h*.72,a-360/slots*.27,a+360/slots*.27,2,.004)
+        s.boxb("blue", 0, y, (top + 0.12) / 2, w, d, top - 0.12, 0.02)
+        for t in joints:
+            s.boxb("metal", 0, y, t, w + 0.05, d + 0.04, 0.035, 0.008)
+        s.boxb("trim", 0, y, 0.19, w + 0.07, d + 0.05, 0.12, 0.02)
+
+    def gauge(s, y, z, w, h, d=0.09):
+        """In front: a column of five lamps that climb with the field."""
+        s.boxb("primary", 0, y, z, w, d, h, 0.03)
+        s.boxb("trim", 0, y - d / 2 - 0.004, z + 0.015, w - 0.05, 0.02, h - 0.09, 0.014)
+        k = (h - 0.13) / 5
+        for i in range(5):
+            s.boxb(
+                "emit_a~gauge" + str(i),
+                0,
+                y - d / 2 - 0.016,
+                z - h / 2 + 0.075 + k * (i + 0.5),
+                (w - 0.10) * (0.62 + 0.095 * i),
+                0.012,
+                k * 0.62,
+                0,
+            )
+
+    def ring(s, c, r0, r1, h, slot="metal", magnets=0, sides=12):
+        """Recessed pole faces mark the direction of rotation even at idle."""
+        _sweep(
+            s.p,
+            c,
+            [
+                (r0, -h / 2, slot),
+                (r1, -h / 2, slot),
+                (r1, h / 2, slot),
+                (r0, h / 2, "trim"),
+            ],
+            sides,
+        )
+        for i in range(magnets):
+            _sweep(
+                s.p,
+                c,
+                [
+                    (r1 - 0.009, -h * 0.35, "metal"),
+                    (r1 + 0.018, -h * 0.35, "orange"),
+                    (r1 + 0.018, h * 0.35, "orange"),
+                    (r1 - 0.009, h * 0.35, "secondary"),
+                ],
+                1,
+                angle=tau * (i + 0.22) / magnets,
+                span=tau * 0.56 / magnets,
+            )
+
 
 def two():
-    m=Shield('module.shield-generator.t2.sm'); m.foot(.74,.74,.06); c=.90
-    for i in range(6):                                                      # six cans, each with a cable of its own
-        a=tau*i/6; x,y=.262*cos(a),.262*sin(a); m.can(x,y,.18,.078,.34)
-        m.pipe('orange',[(x,y,.56),(x,y,.625),(.13*cos(a),.13*sin(a),.625)],.014,6,.03,2)
-    m.cyl('metal',(0,0,.43),.5,.13,2,16); m.cyl('blue',(0,0,.655),.07,.20,2,20,.016)
-    m.cyl('emit_a',(0,0,c),.46,.105,2,20,0)                                  # the field, in five windings
-    for i in range(5): m.cyl('trim',(0,0,.735+.0825*i),.036,.142,2,20,.008)
-    f=len(m.p.slots); m.ring((0,0,c),.222,.262,.10,8,'metal',8); 
-    for i in range(4): a=90*i+45; m.sector('metal',(0,0,c),.15,.225,.03,a-6,a+6,1,.004)
-    m.joint(f,'field')
-    for a in (90,210,330):                                                  # the three jaws of today, shorter: they hold the head
-        for slot,z,h in (('primary',.775,.15),('blue',.905,.10),('primary',1.03,.14)): m.sector(slot,(0,0,z),.283,.335,h,a-24,a+24,4,.010)
-        m.sector('emit_a',(0,0,.905),.33,.339,.07,a-6,a+6,1,0.002)
-        m.sector('metal',(0,0,.69),.16,.335,.035,a-20,a+20,3,.008); m.sector('metal',(0,0,1.115),.16,.335,.035,a-20,a+20,3,.008)
-    m.cyl('primary',(0,0,1.205),.13,.225,2,20,.03); m.cyl('metal',(0,0,1.285),.03,.17,2,20); m.cyl('emit_a',(0,0,1.302),.02,.11,2,20,0)
-    m.bolts((0,0,1.275),.20,8,.014,.02,phase=.5)
-    m.duct(.315,1.13,.17,.09); m.pipe('blue',[(0,.315,1.12),(0,.315,1.215),(0,.15,1.215)],.062,8,.06)
-    m.gauge(-.325,.33,.22,.34,2)
+    m = Shield("shield")
+    m.foot(0.74, 0.74, 0.06)
+    c = 0.90
+    for i in range(5):  # Separate terminals feed the five windings.
+        a = tau * i / 5
+        x, y = 0.262 * cos(a), 0.262 * sin(a)
+        m.can(x, y, 0.18, 0.078, 0.34)
+        m.pipe(
+            "orange",
+            [(x, y, 0.56), (x, y, 0.625), (0.13 * cos(a), 0.13 * sin(a), 0.625)],
+            0.014,
+            4,
+            0.03,
+            1,
+        )
+    m.cyl("metal", (0, 0, 0.43), 0.5, 0.13, 2, 16)
+    m.cyl("blue", (0, 0, 0.655), 0.07, 0.20, 2, 12, 0.016)
+    m.cyl("emit_a", (0, 0, c), 0.46, 0.105, 2, 12, 0)  # the field, in five windings
+    for i in range(5):
+        m.rod("trim", (0, 0, 0.735 + 0.0825 * i), 0.036, 0.142, 2, 10)
+    f = len(m.p.slots)
+    m.ring((0, 0, c), 0.222, 0.262, 0.10, "metal", 8)
+    for i in range(4):
+        a = 90 * i + 45
+        m.sector("metal", (0, 0, c), 0.15, 0.225, 0.03, a - 6, a + 6, 1, 0.004)
+    m.p.joint(f, "field")
+    for a in (90, 210, 330):  # the three jaws of today, shorter: they hold the head
+        shell = len(m.p.slots)
+        for slot, z, h in (
+            ("primary", 0.775, 0.15),
+            ("blue", 0.905, 0.10),
+            ("primary", 1.03, 0.14),
+        ):
+            m.sector(slot, (0, 0, z), 0.283, 0.335, h, a - 24, a + 24, 4, 0.010)
+        m.sector("emit_a", (0, 0, 0.905), 0.33, 0.339, 0.07, a - 6, a + 6, 1, 0.002)
+        if a == 330:
+            m.p.joint(shell, "casing0")
+        m.sector("metal", (0, 0, 0.69), 0.16, 0.335, 0.035, a - 20, a + 20, 3, 0.008)
+        m.sector("metal", (0, 0, 1.115), 0.16, 0.335, 0.035, a - 20, a + 20, 3, 0.008)
+    m.cyl("primary", (0, 0, 1.205), 0.13, 0.225, 2, 12, 0.03)
+    m.cyl("metal", (0, 0, 1.285), 0.03, 0.17, 2, 12)
+    m.cyl("emit_a", (0, 0, 1.302), 0.02, 0.11, 2, 12, 0)
+
+    m.duct(0.315, 1.13, 0.17, 0.09)
+    m.pipe(
+        "blue", [(0, 0.315, 1.12), (0, 0.315, 1.215), (0, 0.15, 1.215)], 0.062, 8, 0.06
+    )
+    m.gauge(-0.325, 0.33, 0.22, 0.34)
     return m
+
 
 def three():
-    m=Shield('module.shield-generator.t3.sm'); m.foot(.70,.70,.06); c=.90
-    m.slab('primary',0,0,.215,.60,.60,.09,.10,.02)
-    for a in (210,330,90): m.can(.185*cos(a*pi/180),.185*sin(a*pi/180),.24,.118,.30)
-    m.sector('orange',(0,0,.578),.13,.20,.02,85,335,14,.004); m.cyl('metal',(0,0,.60),.05,.21,2,24); m.cyl('primary',(0,0,.655),.08,.25,2,24,.03)
-    m.cyl('emit_a',(0,0,c),.42,.085,2,20,.02)
-    for s in (-1,1): m.lathe('trim',(0,0,c),sorted([(s*.15,.088),(s*.17,.12),(s*.215,.17)]),20)
-    f=len(m.p.slots)                                                        # two rings, tilted against each other
-    v=len(m.p.verts); m.ring((0,0,c),.185,.222,.055,0,'metal',6); m.turnv(v,(0,0,c),.42)
-    v=len(m.p.verts); m.ring((0,0,c),.142,.170,.045,0,'orange',0); m.turnv(v,(0,0,c),-.55); m.joint(f,'field')
-    for s in (-1,1):                                                        # one cast yoke instead of posts
-        m.box('secondary',s*.285,.02,.90,.07,.20,.56,.03); m.box('secondary',s*.23,.02,.655,.16,.22,.09,.025); m.box('secondary',s*.23,.02,1.155,.16,.22,.09,.025)
-        for t in (.75,1.05): m.rod('metal',(s*.323,.02,t),.02,.022,0,6)
-    m.cyl('primary',(0,0,1.195),.13,.215,2,24,.035); m.cyl('metal',(0,0,1.27),.03,.14,2,24); m.cyl('emit_a',(0,0,1.285),.02,.09,2,20,0)
-    m.duct(.295,1.20,.20,.08,(.45,.95)); m.box('blue',0,.20,1.19,.18,.18,.07,.015)
-    m.gauge(-.31,.36,.20,.32,3,.08)
+    m = Shield("shield")
+    m.foot(0.70, 0.70, 0.06)
+    c = 0.90
+    m.slab("primary", 0, 0, 0.215, 0.60, 0.60, 0.09, 0.10, 0.02)
+    for a in (210, 330, 90):
+        m.can(0.185 * cos(a * pi / 180), 0.185 * sin(a * pi / 180), 0.24, 0.118, 0.30)
+    m.sector("orange", (0, 0, 0.578), 0.13, 0.20, 0.02, 85, 335, 14, 0.004)
+    m.cyl("metal", (0, 0, 0.60), 0.05, 0.21, 2, 14)
+    m.cyl("primary", (0, 0, 0.655), 0.08, 0.25, 2, 14, 0.03)
+    m.cyl("emit_a", (0, 0, c), 0.42, 0.085, 2, 12, 0.02)
+    for s in (-1, 1):
+        m.lathe(
+            "trim",
+            (0, 0, c),
+            sorted([(s * 0.15, 0.088), (s * 0.17, 0.12), (s * 0.215, 0.17)]),
+            20,
+        )
+    f = len(m.p.slots)  # two rings, tilted against each other
+    v = len(m.p.verts)
+    m.ring((0, 0, c), 0.185, 0.222, 0.055, "metal", 6)
+    m.turnv(v, (0, 0, c), 0.42)
+    m.p.joint(f, "returnRing")
+    f = len(m.p.slots)
+    v = len(m.p.verts)
+    m.ring((0, 0, c), 0.142, 0.170, 0.045, "orange")
+    m.turnv(v, (0, 0, c), -0.55)
+    m.p.joint(f, "field")
+    for s in (-1, 1):  # one cast yoke instead of posts
+        shell = len(m.p.slots)
+        m.box("secondary", s * 0.285, 0.02, 0.90, 0.07, 0.20, 0.56, 0.03)
+        m.box("secondary", s * 0.23, 0.02, 0.655, 0.16, 0.22, 0.09, 0.025)
+        m.box("secondary", s * 0.23, 0.02, 1.155, 0.16, 0.22, 0.09, 0.025)
+        if s == 1:
+            m.p.joint(shell, "casing0")
+        for t in (0.75, 1.05):
+            m.rod("metal", (s * 0.323, 0.02, t), 0.02, 0.022, 0, 6)
+    m.cyl("primary", (0, 0, 1.195), 0.13, 0.215, 2, 14, 0.035)
+    m.cyl("metal", (0, 0, 1.27), 0.03, 0.14, 2, 14)
+    m.cyl("emit_a", (0, 0, 1.285), 0.02, 0.09, 2, 12, 0)
+    m.duct(0.295, 1.20, 0.20, 0.08, (0.45, 0.95))
+    m.box("blue", 0, 0.20, 1.19, 0.18, 0.18, 0.07, 0.015)
+    m.gauge(-0.31, 0.36, 0.20, 0.32, 0.08)
     return m
+
 
 def four():
-    m=Shield('module.shield-generator.t4.sm'); m.foot(.66,.66,.06); c=.89
-    m.box('primary',0,0,.385,.24,.50,.41,.03)                                # the store: two packs of plates in one block
-    for s in (-1,1): m.plates(s*.205,0,.385,.17,.46,.40,14,'secondary','metal')
-    for s in (-1,1): m.boxf('orange',s*.205,-.236,.385,.03,.012,.33,0)
-    m.slab('primary',0,0,.615,.56,.50,.06,.10,.02)
-    for s in (-1,1):                                                        # a ball in two milled shells
-        m.lathe('primary',(0,0,c),sorted([(s*.088,.198),(s*.088,.236),(s*.13,.236),(s*.215,.175),(s*.255,.175)]),24)
-        m.cyl('trim',(0,0,c+s*.083),.012,.225,2,24,0)
-        for i in range(6): a=60*i; m.sector('trim',(0,0,c+s*.11),.225,.240,.03,a-14,a+14,2,.002)
-    m.ball('emit_a',(0,0,c),.186)
-    f=len(m.p.slots); m.ring((0,0,c),.215,.268,.06,0,'metal',12); m.joint(f,'field')
-    for a in (30,150,270+0): 
-        if a==270: continue
-        m.sector('primary',(0,0,c),.275,.325,.60,a-11,a+11,2,.012); m.sector('metal',(0,0,c),.32,.33,.44,a-3,a+3,1,.002)
-        for t in (-.28,.28): m.sector('primary',(0,0,c+t),.15,.30,.05,a-11,a+11,2,.008)
-    m.cyl('primary',(0,0,1.175),.07,.20,2,24,.02); m.cyl('metal',(0,0,1.215),.03,.13,2,24); m.cyl('emit_a',(0,0,1.23),.02,.08,2,20,0)
-    m.duct(.285,1.20,.19,.07,(.62,)); m.box('blue',0,.18,1.165,.17,.19,.05,.012)
-    m.gauge(-.29,.38,.17,.32,4,.07)
+    m = Shield("shield")
+    m.foot(0.66, 0.66, 0.06)
+    c = 0.89
+    m.box(
+        "primary", 0, 0, 0.385, 0.24, 0.50, 0.41, 0.03
+    )  # the store: two packs of plates in one block
+    for s in (-1, 1):
+        m.plates(s * 0.205, 0, 0.385, 0.17, 0.46, 0.40, 7, "secondary", "metal")
+    for s in (-1, 1):
+        m.boxb("orange", s * 0.205, -0.236, 0.385, 0.03, 0.012, 0.33, 0)
+    m.slab("primary", 0, 0, 0.615, 0.56, 0.50, 0.06, 0.10, 0.02)
+    for s in (-1, 1):  # a ball in two milled shells
+        m.lathe(
+            "primary",
+            (0, 0, c),
+            sorted(
+                [
+                    (s * 0.088, 0.198),
+                    (s * 0.088, 0.236),
+                    (s * 0.13, 0.236),
+                    (s * 0.215, 0.175),
+                    (s * 0.255, 0.175),
+                ]
+            ),
+            24,
+        )
+        m.cyl("trim", (0, 0, c + s * 0.083), 0.012, 0.225, 2, 14, 0)
+        for i in range(6):
+            a = 60 * i
+            m.sector(
+                "trim",
+                (0, 0, c + s * 0.11),
+                0.225,
+                0.240,
+                0.03,
+                a - 14,
+                a + 14,
+                2,
+                0.002,
+            )
+    m.ball("emit_a~orb", (0, 0, c), 0.186, 14, 5)
+    f = len(m.p.slots)
+    m.ring((0, 0, c), 0.215, 0.268, 0.06, "metal", 10)
+    m.p.joint(f, "field")
+    for a in (30, 150):
+        shell = len(m.p.slots)
+        m.sector("primary", (0, 0, c), 0.275, 0.325, 0.60, a - 11, a + 11, 2, 0.012)
+        m.sector("metal", (0, 0, c), 0.32, 0.33, 0.44, a - 3, a + 3, 1, 0.002)
+        if a == 30:
+            m.p.joint(shell, "casing0")
+        for t in (-0.28, 0.28):
+            m.sector(
+                "primary", (0, 0, c + t), 0.15, 0.30, 0.05, a - 11, a + 11, 2, 0.008
+            )
+    m.cyl("primary", (0, 0, 1.175), 0.07, 0.20, 2, 14, 0.02)
+    m.cyl("metal", (0, 0, 1.215), 0.03, 0.13, 2, 14)
+    m.cyl("emit_a", (0, 0, 1.23), 0.02, 0.08, 2, 12, 0)
+    m.duct(0.285, 1.20, 0.19, 0.07, (0.62,))
+    m.box("blue", 0, 0.18, 1.165, 0.17, 0.19, 0.05, 0.012)
+    m.gauge(-0.29, 0.38, 0.17, 0.32, 0.07)
     return m
+
 
 def five():
-    m=Shield('module.shield-generator.t5.sm'); m.foot(.62,.62,.06); c=.90
-    m.cyl('secondary',(0,0,.21),.06,.27,2,28,.01); m.fins(.375,.14,.275,.27,40); m.cyl('orange',(0,0,.375),.25,.145,2,24,0)   # the store is the foot of the lower pole
-    m.cyl('primary',(0,0,.535),.05,.28,2,28,.016)
-    m.lathe('primary',(0,0,.56),[(0,.26),(.03,.25),(.12,.13),(.15,.115)],28); m.lathe('metal',(0,0,.71),[(0,.115),(.015,.115),(.03,.075)],28)
-    m.lathe('metal',(0,0,1.06),[(0,.075),(.015,.115),(.03,.115)],28); m.lathe('primary',(0,0,1.09),[(0,.115),(.03,.13),(.10,.23),(.15,.23),(.17,.21)],28)
-    m.ball('emit_a',(0,0,c),.125)                                            # held free: nothing touches it
-    f=len(m.p.slots); v=len(m.p.verts); m.ring((0,0,c),.205,.235,.035,0,'metal',16,32); m.turnv(v,(0,0,c),.20); m.joint(f,'field')
-    m.cyl('metal',(0,0,1.262),.012,.15,2,24,0); m.cyl('emit_a',(0,0,1.27),.014,.10,2,24,0)
-    m.boxb('primary',0,.285,.72,.20,.09,1.16,.025); m.boxb('blue',0,.332,.72,.12,.012,.98,0)      # one arm: post and duct in one
-    m.box('primary',0,.19,1.19,.18,.19,.11,.025); m.box('primary',0,.21,.50,.18,.14,.11,.025)
-    m.gauge(-.27,.33,.15,.28,5,.06)
+    m = Shield("shield")
+    m.foot(0.62, 0.62, 0.06)
+    c = 0.90
+    m.cyl("secondary", (0, 0, 0.21), 0.06, 0.27, 2, 16, 0.01)
+    m.fins(0.375, 0.14, 0.275, 0.27, 20)
+    m.cyl(
+        "orange", (0, 0, 0.375), 0.25, 0.145, 2, 14, 0
+    )  # the store is the foot of the lower pole
+    m.cyl("primary", (0, 0, 0.535), 0.05, 0.28, 2, 16, 0.016)
+    m.lathe(
+        "primary",
+        (0, 0, 0.56),
+        [(0, 0.26), (0.03, 0.25), (0.12, 0.13), (0.15, 0.115)],
+        16,
+    )
+    m.lathe("metal", (0, 0, 0.71), [(0, 0.115), (0.015, 0.115), (0.03, 0.075)], 16)
+    m.lathe("metal", (0, 0, 1.06), [(0, 0.075), (0.015, 0.115), (0.03, 0.115)], 16)
+    m.lathe(
+        "primary",
+        (0, 0, 1.09),
+        [(0, 0.115), (0.03, 0.13), (0.10, 0.23), (0.15, 0.23), (0.17, 0.21)],
+        16,
+    )
+    m.ball("emit_a~orb", (0, 0, c), 0.125, 12, 5)  # held free: nothing touches it
+    f = len(m.p.slots)
+    v = len(m.p.verts)
+    m.ring((0, 0, c), 0.205, 0.235, 0.035, "metal", 12, 24)
+    m.turnv(v, (0, 0, c), 0.20)
+    m.p.joint(f, "field")
+    # The second bearing and moving iris expose the poles and their winding.
+    f = len(m.p.slots)
+    v = len(m.p.verts)
+    m.ring((0, 0, c), 0.16, 0.177, 0.024, "blue", 6)
+    m.turnv(v, (0, 0, c), -0.35)
+    m.p.joint(f, "returnRing")
+    f = len(m.p.slots)
+    for i in range(8):
+        a = tau * i / 8
+        _sweep(
+            m.p,
+            (0, 0, 1.252),
+            [
+                (0.104, 0, "trim"),
+                (0.218, -0.013, "blue"),
+                (0.218, 0.014, "primary"),
+                (0.147, 0.032, "metal"),
+                (0.11, 0.026, "emit_a"),
+            ],
+            2,
+            angle=a,
+            span=0.66,
+        )
+    m.p.joint(f, "iris")
+    f = len(m.p.slots)
+    m.boxb("primary", 0.156, -0.202, 0.37, 0.126, 0.054, 0.204, 0.018)
+    m.boxb("emit_a", 0.156, -0.23, 0.41, 0.085, 0.01, 0.017, 0)
+    m.p.joint(f, "casing0")
+    m.cyl("metal", (0, 0, 1.262), 0.012, 0.15, 2, 14, 0)
+    m.cyl("emit_a", (0, 0, 1.27), 0.014, 0.10, 2, 14, 0)
+    m.boxb("primary", 0, 0.285, 0.72, 0.20, 0.09, 1.16, 0.025)
+    m.boxb(
+        "blue", 0, 0.332, 0.72, 0.12, 0.012, 0.98, 0
+    )  # one arm: post and duct in one
+    m.box("primary", 0, 0.19, 1.19, 0.18, 0.19, 0.11, 0.025)
+    m.box("primary", 0, 0.21, 0.50, 0.18, 0.14, 0.11, 0.025)
+    m.gauge(-0.27, 0.33, 0.15, 0.28, 0.06)
     return m
 
-def level(Block,technology):
-    Machine.block=Block; m={2:two,3:three,4:four,5:five}[technology](); part=m.p
+
+def gem(p, z, r, h, n=7):
+    base = len(p.verts)
+    for k, (f, a, u) in enumerate(
+        [
+            (0.035, 0, -1),
+            (0.93, 0.43, -0.21),
+            (1, 0, 0.13),
+            (0.63, 0.42, 0.69),
+            (0.18, 0, 1),
+        ]
+    ):
+        for i in range(n):
+            b = tau * (i + a) / n
+            p.verts.append((r * f * cos(b), r * f * sin(b), z + h * u))
+    for k in range(4):
+        for i in range(n):
+            a = base + k * n + i
+            b = base + k * n + (i + 1) % n
+            p.faces.extend(
+                [[a, b, b + n], [a, b + n, a + n]]
+                if k % 2
+                else [[a, b, a + n], [a + n, b, b + n]]
+            )
+            tint = (i * 3 + k) % 4
+            p.slots.extend(
+                [
+                    "emit_a~field" if tint < 2 else "emit_a@low~field",
+                    "emit_a@low~field" if tint < 2 else "blue~field",
+                ]
+            )
+    p.faces.extend(
+        [list(range(base, base + n))[::-1], list(range(base + n * 4, base + n * 5))]
+    )
+    p.slots.extend(["blue~field", "emit_a~field"])
+
+
+def plate(m, t):
+    p = m.p
+    # Retain the eight-sided lamp plinth at every grade. The inner shoulders
+    # share a turned section so there are no overlapping plate bottoms.
+    m.slab("trim", 0, 0, 0.078, 0.971, 0.971, 0.156, 0.186)
+    _sweep(
+        m.p,
+        (0, 0, 0),
+        [
+            (0.1, 0.146, "dark"),
+            (0.427, 0.146, "secondary"),
+            (0.391, 0.23, "metal"),
+            (0.333, 0.251, "emit_a"),
+            (0.333, 0.273, "dark"),
+            (0.31, 0.278, "secondary"),
+            (0.31, 0.321, "dark"),
+            (0.10, 0.321, "trim"),
+        ],
+        8,
+    )
+    for i in range(4):
+        v = len(m.p.verts)
+        m.box("dark", 0, 0.471, 0.088, 0.345, 0.037, 0.071, 0)
+        m.box("emit_b" if i % 2 else "emit_a", 0, 0.49, 0.088, 0.239, 0.013, 0.033, 0)
+        m.slab("primary", 0, 0.402, 0.164, 0.268, 0.111, 0.048, 0)
+        m.turnv(v, (0, 0, 0), 0, i * pi / 2)
+    f = [0, 1, 0.95, 0.91, 0.87, 0.828][t]
+    p.verts[:] = [(x * f, y * f, z) for x, y, z in p.verts]
+
+
+def emitter(m, t):
+    p = m.p
+    plate(m, t)
+    z = [0, 0, 0.959, 0.885, 0.844, 0.824][t]
+    low = [0, 0, 0.733, 0.659, 0.614, 0.508][t]
+    m.lathe(
+        "secondary",
+        (0, 0, 0),
+        [(0.301, 0.239), (0.345, 0.277), (low - 0.093, 0.168), (low - 0.062, 0.205)],
+        16,
+    )
+    m.rod("blue", (0, 0, low - 0.06), 0.063, 0.202, 2, 12)
+    m.rod("metal", (0, 0, low - 0.02), 0.041, 0.18, 2, 12)
+    m.ring((0, 0, low), 0.109, 0.171, 0.026, "primary")
+    m.cyl("emit_a", (0, 0, low + 0.01), 0.021, 0.098, 2, 12)
+    gem(p, z, 0.18 if t < 4 else 0.159, 0.249 if t < 4 else 0.235)
+    n = 4 if t == 3 else 3
+    for j in range(n):
+        v = len(p.verts)
+        shell = len(p.slots)
+        if t == 2:
+            m.box("trim", 0.263, 0, 0.516, 0.13, 0.15, 0.48, 0.029)
+            m.box("primary", 0.327, 0, 0.873, 0.155, 0.192, 0.45, 0.031)
+            m.box("blue", 0.322, 0, 1.065, 0.184, 0.22, 0.102, 0.02)
+            m.box("emit_a", 0.322, 0, 1.133, 0.119, 0.139, 0.045, 0.012)
+            m.pipe(
+                "metal",
+                [
+                    (0.186, 0, 0.327),
+                    (0.399, 0, 0.41),
+                    (0.399, 0, 0.81),
+                    (0.363, 0, 0.899),
+                ],
+                0.028,
+                5,
+                0.02,
+                1,
+            )
+            m.box("secondary", 0.399, 0, 0.814, 0.045, 0.113, 0.102, 0.014)
+        if t == 3:
+            _sweep(
+                p,
+                (0, 0, 0),
+                [
+                    (0.18, 0.31, "secondary"),
+                    (0.305, 0.34, "metal"),
+                    (0.369, 0.56, "primary"),
+                    (0.37, 0.958, "blue"),
+                    (0.295, 1.005, "primary"),
+                    (0.264, 0.938, "secondary"),
+                    (0.24, 0.61, "trim"),
+                ],
+                3,
+                angle=-0.322,
+                span=0.644,
+            )
+            m.sector("primary", (0, 0, 0.938), 0.243, 0.39, 0.162, -20, 20, 5, 0.019)
+            m.sector("blue", (0, 0, 1.029), 0.237, 0.396, 0.063, -21, 21, 5, 0.013)
+            m.sector("emit_a", (0, 0, 1.069), 0.265, 0.355, 0.019, -15, 15, 4, 0.004)
+            for e in [-1, 1]:
+                m.pipe(
+                    "metal",
+                    [
+                        (0.243, 0.067 * e, 0.36),
+                        (0.37, 0.072 * e, 0.56),
+                        (0.37, 0.072 * e, 0.824),
+                        (0.331, 0.072 * e, 0.891),
+                    ],
+                    0.018,
+                    4,
+                    0.022,
+                    1,
+                )
+        if t >= 4:
+            m.rod("primary", (0.232, 0, 0.385), 0.206, 0.081, 1, 8)
+            m.rod("metal", (0.232, 0, 0.385), 0.232, 0.05, 1, 8)
+            m.rod("secondary", (0.232, 0, 0.385), 0.245, 0.029, 1, 6)
+            i = len(p.slots)
+            if t == 4:
+                _sweep(
+                    p,
+                    (0, 0, 0),
+                    [
+                        (0.201, 0.365, "secondary"),
+                        (0.258, 0.333, "metal"),
+                        (0.363, 0.56, "primary"),
+                        (0.395, 0.788, "primary"),
+                        (0.355, 0.992, "blue"),
+                        (0.281, 1.04, "primary"),
+                        (0.32, 0.775, "secondary"),
+                        (0.309, 0.584, "trim"),
+                    ],
+                    3,
+                    angle=-0.278,
+                    span=0.556,
+                )
+                m.sector("blue", (0, 0, 1.023), 0.272, 0.355, 0.046, -16, 16, 5, 0.011)
+                m.sector(
+                    "emit_a", (0, 0, 1.054), 0.274, 0.341, 0.018, -13, 13, 5, 0.004
+                )
+                m.pipe(
+                    "metal",
+                    [
+                        (0.26, 0, 0.361),
+                        (0.368, 0, 0.557),
+                        (0.392, 0, 0.792),
+                        (0.36, 0, 0.94),
+                    ],
+                    0.019,
+                    5,
+                    0.02,
+                    1,
+                )
+                m.pipe(
+                    "emit_a",
+                    [(0.371, 0, 0.576), (0.402, 0, 0.787), (0.378, 0, 0.88)],
+                    0.009,
+                    4,
+                    0.018,
+                    1,
+                )
+            else:
+                for e in (-1, 1):
+                    a = e * 0.139
+                    m.pipe(
+                        "metal",
+                        [
+                            (0.214, e * 0.056, 0.389),
+                            (0.297, e * 0.076, 0.556),
+                            (0.371, e * 0.071, 0.781),
+                            (0.389, e * 0.054, 0.943),
+                        ],
+                        0.016,
+                        4,
+                        0.02,
+                        1,
+                    )
+                    for k, (r0, h0, r1, h1) in enumerate(
+                        [
+                            (0.225, 0.39, 0.306, 0.561),
+                            (0.309, 0.576, 0.36, 0.752),
+                            (0.364, 0.77, 0.397, 0.931),
+                        ]
+                    ):
+                        _sweep(
+                            p,
+                            (0, 0, 0),
+                            [
+                                (r0 - 0.034, h0, "trim"),
+                                (r0 + 0.029, h0, "primary"),
+                                (r1 + 0.009, h1 - 0.025, "metal"),
+                                (r1, h1, "blue"),
+                                (r1 - 0.053, h1, "secondary"),
+                            ],
+                            1,
+                            angle=a - 0.102,
+                            span=0.204,
+                        )
+                    m.sector(
+                        "blue",
+                        (0, 0, 0.94),
+                        0.332,
+                        0.399,
+                        0.037,
+                        e * 8 - 5.9,
+                        e * 8 + 5.9,
+                        3,
+                        0.006,
+                    )
+                    m.sector(
+                        "emit_a",
+                        (0, 0, 0.969),
+                        0.335,
+                        0.386,
+                        0.022,
+                        e * 8 - 4,
+                        e * 8 + 4,
+                        3,
+                        0.004,
+                    )
+                m.pipe(
+                    "emit_a",
+                    [
+                        (0.219, 0, 0.415),
+                        (0.299, 0, 0.571),
+                        (0.357, 0, 0.774),
+                        (0.362, 0, 0.934),
+                    ],
+                    0.009,
+                    4,
+                    0.018,
+                    1,
+                )
+            p.joint(i, "petal" + str(j))
+        if j == 0 and t < 4:
+            p.joint(shell, "casing0")
+        m.turnv(v, (0, 0, 0), 0, tau * j / n + pi / 2 + (pi / 4 if t == 3 else 0))
+    if t == 5:
+        for k, (rr, h, tilt) in enumerate(
+            [(0.234, 0.796, 0.239), (0.184, 0.908, -0.372)]
+        ):
+            v = len(p.verts)
+            u = len(p.slots)
+            for i in range(6):
+                a = i * 60 + k * 25
+                _sweep(
+                    p,
+                    (0, 0, h),
+                    [
+                        (rr - 0.014, -0.013, "metal"),
+                        (rr + 0.012, -0.013, "emit_a"),
+                        (rr + 0.012, 0.013, "metal" if k else "primary"),
+                        (rr - 0.014, 0.013, "trim"),
+                    ],
+                    3,
+                    angle=(a + 2) * pi / 180,
+                    span=56 * pi / 180,
+                )
+                _sweep(
+                    p,
+                    (0, 0, h),
+                    [
+                        (rr - 0.018, -0.019, "blue"),
+                        (rr + 0.019, -0.019, "blue"),
+                        (rr + 0.019, 0.019, "blue"),
+                        (rr - 0.018, 0.019, "metal"),
+                    ],
+                    1,
+                    angle=(a - 3) * pi / 180,
+                    span=7 * pi / 180,
+                )
+            m.turnv(v, (0, 0, h), tilt)
+            p.joint(u, "returnRing" if k else "iris")
+        for j in range(4):
+            a = tau * j / 4
+            m.pipe(
+                "emit_a~lines",
+                [
+                    (r * cos(a + f), r * sin(a + f), h)
+                    for r, f, h in [
+                        (0.073, 0, 0.522),
+                        (0.164, 0.16, 0.56),
+                        (0.212, 0.26, 0.641),
+                        (0.205, 0.32, 0.714),
+                        (0.146, 0.39, 0.766),
+                    ]
+                ],
+                0.008,
+                3,
+                0.016,
+                1,
+            )
+    return p
+
+
+def level(Block, spec, technology):
+    """Size the whole assembly in the same socket as the plain machine."""
+    Shield.block = Block
+    size = spec["mount"]["cells"][0]
+    if spec["kind"] == "shield-emitter":
+        part = emitter(Shield("shield"), technology)
+        xy = height = size
+    else:
+        m = {2: two, 3: three, 4: four, 5: five}[technology]()
+        part = m.p
+        # The bigger cases have auxiliary stores feeding the same pole gap.
+        if size > 1:
+            for x in (-0.275, 0.275):
+                for y in (0.25, -0.25) if size == 3 else (0.25,):
+                    m.can(x, y, 0.147, 0.052, 0.204)
+        xy = [0, 0.95, 2.2, 3.5][size]
+        height = [0, 1, 1.35, 1.68][size]
+    part.verts = [(x * xy, y * xy, z * height) for x, y, z in part.verts]
     for body in solids(part):
-        v=0
+        v = 0
         for n in body:
-            f=[Vector(part.verts[i]) for i in part.faces[n]]
-            for a,b in zip(f[1:],f[2:]): v+=f[0].dot(a.cross(b))
-        if v<0:
-            for n in body: part.faces[n]=part.faces[n][::-1]
+            f = [Vector(part.verts[i]) for i in part.faces[n]]
+            for a, b in zip(f[1:], f[2:]):
+                v += f[0].dot(a.cross(b))
+        if v < 0:
+            for n in body:
+                part.faces[n] = part.faces[n][::-1]
     return part
