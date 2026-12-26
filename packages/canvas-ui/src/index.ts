@@ -2473,14 +2473,14 @@ export function createGameUI(
     const rims = thumbs
       ? touchRects(thumbs.area, thumbs.now, controls.bindings.settings)
       : [];
-    // A phone held across: every panel goes between the thumbs, and the exit under the buttons
-    // at the top, where that is free.
+    // A phone held across: every panel goes between the thumbs, and the exit into the corner
+    // under the stick, where the bar leaves one.
     const low = thumbs?.low && helm ? thumbs.between : undefined;
     const corner = {
-      ...{ x: menuButton.x + menuButton.w - 66, y: underButtons + 6 },
-      ...{ w: 66, h: 50 },
+      ...{ x: rims[0] && rims[0].x > w / 2 ? w - 78 : 12, w: 66 },
+      ...{ y: bar.y + bar.h - 50, h: 50 },
     };
-    if (low && !rims.some((r) => overlaps(r, corner))) {
+    if (low && ![bar, ...rims].some((r) => overlaps(r, corner))) {
       airlock.y = interaction.y;
       Object.assign(interaction, { x: corner.x, y: corner.y, w: corner.w });
     }
@@ -2709,19 +2709,32 @@ export function createGameUI(
             stationNotice,
           ) + 6;
       }
-      if (questsShown && !(stepRect && stepRect.x + stepRect.w + 8 > questX)) {
+      const windowOver =
+        !!room &&
+        (comms.isOpen() || !!objectDetails?.isOpen()) &&
+        overlaps(room, { x: questX, y: underButtons + 8, w: questW, h: 40 });
+      if (
+        questsShown &&
+        !windowOver &&
+        !(stepRect && stepRect.x + stepRect.w + 8 > questX)
+      ) {
         const top = underButtons + (small ? 8 : 14),
           phase = quests.some((q) => q.lesson && q.tracked)
             ? currentActions.berthPhase?.()
             : undefined,
+          // On a small screen not over the ship's own buttons.
+          x =
+            top < topHud.bottom
+              ? Math.max(questX, topHud.vessel.x + topHud.vessel.w + 8)
+              : questX,
           rect = {
-            x: questX,
+            x,
             // A narrow screen has no room beside the notice.
             y:
               contextPlate && contextPlate.x + contextPlate.w > questX
                 ? Math.max(top, contextPlate.y + contextPlate.h + 8)
                 : top,
-            w: questW,
+            w: questX + questW - x,
             h: 0,
           },
           used = drawQuestTracker(
@@ -3102,6 +3115,9 @@ export function createGameUI(
       if (trouble) leftTop = trouble.y + trouble.h + 8;
       troublePanel = trouble;
     }
+    // The notice of the moment passes there.
+    if (low && contextPlate && contextPlate.y < leftTop + 48)
+      leftTop = Math.max(leftTop, contextPlate.y + contextPlate.h + 6);
     let berthPanel: Rect | undefined;
     const berthArea = leftArea(292);
     if (

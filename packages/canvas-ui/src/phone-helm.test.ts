@@ -9,6 +9,7 @@ import { helmBarRect } from "./action-bar";
 import { touchHudRects, touchRects } from "./input/touch-controls";
 import { kitFixture } from "./kit/test-fixture";
 import { overlaps, type Rect } from "./layout";
+import type { QuestView } from "./talk/quest-log";
 import { CanvasUI } from "./toolkit";
 
 vi.mock("./scene-surface", () => ({ sceneSurface: () => undefined }));
@@ -109,6 +110,12 @@ function helm(
       ),
   };
 }
+const quest: QuestView = {
+  ...{ id: "job", name: "Your first job", level: 1, giver: "", place: "" },
+  ...{ parts: [], reward: { money: [], items: [] }, ready: false },
+  steps: [{ text: "Request docking at Keystone", done: false }],
+  ...{ tracked: true, way: false, lesson: true },
+};
 const gate = { ...states.helm, x: 0, y: 0 };
 const berth = (which: "assigned" | "gate"): Partial<GameUIActions> => {
   const { docking } = fixtureActions(
@@ -174,6 +181,16 @@ it.each([
   free("destinations", places);
 
   free("damage", helm(w, h, "trouble"));
+  const job = helm(w, h, "helm", { quests: () => [quest] }),
+    exit = job.hit("object-tip-use")!;
+  free("a job", job);
+  // The way out is whole, and lies on nothing else.
+  expect(
+    job.ui.hits.filter(
+      (q) =>
+        q.id !== "object-tip-use" && q.rect.h > 0 && overlaps(q.rect, exit),
+    ),
+  ).toEqual([]);
   const offer = helm(w, h, "offer-helm");
   offer.press("ship-navigation");
   if (h > 320) expect(offer.hit("shared-world-join")).toBeDefined();
