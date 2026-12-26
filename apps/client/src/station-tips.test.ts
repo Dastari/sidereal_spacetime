@@ -101,7 +101,7 @@ test("one can sit down on the ring round the tree of the atrium", () => {
 });
 
 test("the large crates of a line open for whoever may use them, and nobody else hears of them (#1900)", () => {
-  const station = stationStructure("keystone", 1)!,
+  const station = stationStructure("keystone", 3)!,
     design = lineDesign("keystone-crystals")!,
     [x, y] = design.origin,
     id = stationThingId("store", "l#ore"),
@@ -114,7 +114,7 @@ test("the large crates of a line open for whoever may use them, and nobody else 
   const crate = (cratesJson: string, opens: boolean) =>
     stationTips(station, {
       spot: {
-        station: { stationId: "s", planId: "keystone", planRevision: 1 },
+        station: { stationId: "s", planId: "keystone", planRevision: 3 },
         ...{ deck: 1, x: x + 2, y: y + 7.5 },
       },
       people: [],

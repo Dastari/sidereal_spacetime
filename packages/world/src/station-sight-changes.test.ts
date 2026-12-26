@@ -47,7 +47,7 @@ function pair() {
   w.harness.withReducerTx(w.operatorAuth, (ctx) => {
     operatorPlaceStation(ctx, {
       ...{ operationId: "place-keystone", stationId, planId: "keystone" },
-      ...{ planRevision: 1, name: "Keystone", factionId: "federation" },
+      ...{ planRevision: 3, name: "Keystone", factionId: "federation" },
       ...{
         systemId: ctx.db.worldAdmission.characterId.find(alice!.id)!.systemId,
       },
@@ -344,15 +344,22 @@ test("machines and gates stop feet, not eyes", () => {
   ]);
 });
 
-test("another revision of the plan makes the old rows nobody's answer and renews them", () => {
-  const { alice, bob, run, harness } = pair();
-  const host = harness.db.stationPlanHost.stationId.find(stationId)!;
-  const revision = (planRevision: number) =>
-    run((ctx) => {
-      ctx.db.stationPlanHost.stationId.update({ ...host, planRevision });
-      renewStationSights(ctx.db, stationId);
-    });
-  expect(revision(2)).toEqual(expect.arrayContaining([alice.id, bob.id]));
+test("rows of an older plan are nobody's answer, and are renewed", () => {
+  const { alice, bob, run, sight } = pair();
+  const ids = [alice.id, bob.id],
+    right = ids.map((id) => sight(id));
+  // [plan, revision, lift]
+  for (const { stamp } of right) expect(JSON.parse(stamp)[1]).toBe(3);
+  run(({ db }) => {
+    for (const row of right)
+      db.stationSight.characterId.update({
+        ...row,
+        stamp: row.stamp.replace(",3,", ",2,"),
+        roomsJson: "[]",
+      });
+    renewStationSights(db, stationId);
+  });
+  expect(ids.map((id) => sight(id))).toEqual(right);
 });
 
 const views = [
