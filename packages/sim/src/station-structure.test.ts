@@ -170,7 +170,7 @@ function bentPlan(gap = 4): StationPlan {
 }
 
 it("builds every Keystone deck with the dock deck at height zero", () => {
-  expect([...keystone.decks.keys()].sort()).toEqual([1, 2, 3]);
+  expect([...keystone.decks.keys()].sort()).toEqual([-1, 0, 1, 2, 3]);
   expect(keystone.decks.get(2)!.elevationM).toBe(0);
   expect(keystone.decks.get(3)!.elevationM).toBe(5);
   expect(keystone.decks.get(2)!.openings).toHaveLength(

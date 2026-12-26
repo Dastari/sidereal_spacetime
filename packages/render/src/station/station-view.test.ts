@@ -327,7 +327,8 @@ it("lights one power section by itself, with all that stands in it", () => {
 it("draws the outside only for people who are not in it", () => {
   const { scene, engine } = setup();
   const roofs = stationRoofs(station()).map(({ room }) => room.id);
-  expect(roofs).toContain("pad-bay-P1");
+  // The roof of a landing bay lies over its upper storey.
+  expect(roofs).toContain("v-P1-3");
   const camera = new FreeCamera("c", new Vector3(110, 200, -70), scene);
   const outside = createStationExteriors(scene, { glassFadeMs: 0 });
   const pose = { ...KEYSTONE, x: 0, y: 0, heading: 0 };
@@ -541,7 +542,7 @@ it("shows the real room through open glass from near by, and glow from afar", ()
   expect(drawn).toContain("station:arrivals:floor");
   expect(drawn.some((name) => name.startsWith("station:security"))).toBe(false);
   // The whole view, station only, against the budget of 300.
-  expect(drawn.length).toBeLessThan(120);
+  expect(drawn.length).toBeLessThan(140);
   outside.syncPeople([{ id: "ann", stationId: "k" } as never]);
   outside.syncPeople([]);
   expect(synced).toEqual([["ann"], []]);

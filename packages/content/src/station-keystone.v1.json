@@ -509,7 +509,7 @@
       "kind": "room",
       "district": "proving",
       "name": "Proving Ground lobby",
-      "code": "2-P1",
+      "code": "2-P9",
       "access": "public",
       "storeys": 1
     },
@@ -533,7 +533,7 @@
       "kind": "room",
       "district": "proving",
       "name": "Ready room",
-      "code": "2-P2",
+      "code": "2-P10",
       "access": "public",
       "storeys": 1
     },
@@ -4480,6 +4480,15 @@
       "kind": "turret",
       "at": [120, 133],
       "rotationDeg": 90,
+      "holdFire": {
+        "moorings": ["mooring-1"]
+      }
+    },
+    {
+      "id": "turret-7",
+      "kind": "turret",
+      "at": [20, -68],
+      "rotationDeg": 270,
       "holdFire": {
         "moorings": ["mooring-1"]
       }

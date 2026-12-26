@@ -45,6 +45,7 @@ it("stands on the roof, and on a strut only where no roof can see", () => {
     "turret-3",
     "turret-5",
     "turret-6",
+    "turret-7",
   ]);
   const roofs = stationRoofs(KEYSTONE_PLAN),
     top = (at: P2) => hullSurfaceAt({ hull: [...roofs] }, at);

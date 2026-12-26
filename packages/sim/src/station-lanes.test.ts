@@ -1,7 +1,5 @@
 import { expect, it, describe } from "vitest";
-import {
-  KEYSTONE_PLAN as plan,
-} from "@sidereal/content/station-plan";
+import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import { prefabById } from "@sidereal/content/prefabs";
 import { prefabComponentCatalogFor } from "./prefab-catalog";
 import { prefabEvaModel } from "./eva";

@@ -3477,8 +3477,6 @@ async function buildWorld(
                 halfY: (buildRoom.y1 - buildRoom.y0) / 2,
               },
               walkingElevation,
-              displayed,
-              undefined,
             )
           : undefined,
       )

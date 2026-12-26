@@ -540,7 +540,7 @@ describe("the work of the people on the stations", () => {
       // Those of Tumbe are asked for and done there.
       const planId = quest.giver.split(".")[0]!;
       Object.assign(w.db.stationPlanHost.stationId.find(STATION), { planId });
-      w.structure = () => stationStructure(planId, 1)!;
+      w.structure = () => stationStructure(planId, 3)!;
       work(id);
       expect(() => take(id), id).toThrow();
       pass(!isJobQuest(quest) ? quest.repeatMinutes! * 60 + 1 : 0);

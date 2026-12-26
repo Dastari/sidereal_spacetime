@@ -66,10 +66,11 @@ function desk() {
 }
 /** The first place on the deck where the ghost turns green. */
 function freePlace(d: ReturnType<typeof desk>, wingId: string) {
-  const [x0, y0, x1, y1] = KEYSTONE_PLAN.wings.find(
+  const [x0, , x1, y1] = KEYSTONE_PLAN.wings.find(
     (w) => w.id === wingId,
   )!.bounds;
-  for (let y = y0 + 4; y < y1 - 4; y += 2)
+  // North of the landing pads.
+  for (let y = 4; y < y1 - 4; y += 2)
     for (let x = x0 + 4; x < x1 - 4; x += 2)
       if (!d.designer.place()!.shape([x, y]).reason) return [x, y] as const;
   throw new Error("No room for a room");

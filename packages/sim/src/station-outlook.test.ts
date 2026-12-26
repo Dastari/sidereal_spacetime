@@ -29,9 +29,9 @@ describe("what somebody inside a station sees of space (#797)", () => {
     expect(outlookShows(station, wharf, [...behind], 5)).toBe(false);
     expect(outlookShows(station, wharf, [...behind], 40)).toBe(true);
   });
-  it("has the inside of a hangar in view, and what is before its mouth", () => {
-    const h1 = of(["h1"]),
-      points = station.rooms.get("h1")!.polygon,
+  it("has the inside of a landing bay in view, and what is before its mouth", () => {
+    const h1 = of(["pad-bay-P1"]),
+      points = station.rooms.get("pad-bay-P1")!.polygon,
       middle = [0, 1].map(
         (i) => points.reduce((n, p) => n + p[i]!, 0) / points.length,
       ) as [number, number],

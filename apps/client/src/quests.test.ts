@@ -352,7 +352,11 @@ it("points from every place to where the followed quest goes on", () => {
   expect(
     questLead({ target, stations, aboard: { helm, exit } }).deck,
   ).toMatchObject({ x: 3, y: 0 });
-  expect(questLead({ target, stations }).space).toMatchObject({ x: 5, y: 6 });
+  // To the middle of the station.
+  expect(questLead({ target, stations }).space).toMatchObject({
+    x: 106.5,
+    y: 41,
+  });
   // The gun platform tells where it is, but only in its own system.
   const platform = targetOf("gun-platform");
   expect(

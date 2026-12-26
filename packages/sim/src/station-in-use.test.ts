@@ -175,7 +175,7 @@ test("rooms and furniture change round people and ships, but not under them", ()
 function withoutPads(plan: StationPlan): StationPlan {
   const gone = new Set(
       plan.rooms
-        .filter(({ id, deck }) => deck < 0 || /^pad-bay|^hangar-/.test(id))
+        .filter(({ id, deck }) => deck < 0 || /^pad-bay|^hangar-|^v-P/.test(id))
         .map(({ id }) => id),
     ),
     stands = ({ a, b }: { a: string; b?: string }) =>
@@ -187,6 +187,7 @@ function withoutPads(plan: StationPlan): StationPlan {
     rooms: plan.rooms.filter(({ id }) => !gone.has(id)),
     doors: plan.doors.filter(stands),
     links: plan.links.filter(({ id }) => !/^hangar-/.test(id)),
+    joints: plan.joints?.filter(({ a, b }) => stands({ a: a.room, b: b.room })),
     berths: plan.berths.filter(({ kind }) => kind !== "pad"),
   };
 }

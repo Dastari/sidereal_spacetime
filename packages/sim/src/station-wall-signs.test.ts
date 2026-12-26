@@ -11,12 +11,14 @@ it("prints nothing behind a large wall screen", () => {
   const { plan, furnish } = stationStructure("keystone", 3)!;
   const behind = wallPrintsOf(plan, furnish).flatMap((p) => {
     const along = p.facing % 2 ? 1 : 0;
-    return furnish!.rooms[p.room]!.filter(
-      ([piece, ...at]) =>
-        /^(chart\.orbit|screen\.wall\.[24])$/.test(piece) &&
-        Math.abs((at[1 - along] as number) - p.at[1 - along]!) < 1 &&
-        Math.abs((at[along] as number) - p.at[along]!) < p.width / 2 + 2,
-    ).map(() => p.id);
+    return (furnish!.rooms[p.room] ?? [])
+      .filter(
+        ([piece, ...at]) =>
+          /^(chart\.orbit|screen\.wall\.[24])$/.test(piece) &&
+          Math.abs((at[1 - along] as number) - p.at[1 - along]!) < 1 &&
+          Math.abs((at[along] as number) - p.at[along]!) < p.width / 2 + 2,
+      )
+      .map(() => p.id);
   });
   expect(behind).toEqual([]);
 });

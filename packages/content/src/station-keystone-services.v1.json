@@ -793,7 +793,7 @@
       "deck": 2,
       "room": "h3",
       "mount": "roof",
-      "at": [29.5, 64.5],
+      "at": [16.5, 64.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -806,7 +806,7 @@
       "deck": 2,
       "room": "h2",
       "mount": "roof",
-      "at": [33.5, 92.5],
+      "at": [16.5, 92.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-freight"
@@ -949,7 +949,7 @@
       "deck": 2,
       "room": "refit",
       "mount": "roof",
-      "at": [191.5, 50.5],
+      "at": [217.5, 29.5],
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-ships"
@@ -1018,6 +1018,58 @@
       "quarterTurns": 0,
       "size": [3, 3, 4.14],
       "board": "board-ships"
+    },
+    {
+      "id": "emitter-21",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 21",
+      "wing": "main",
+      "deck": 2,
+      "room": "pad-bay-P2",
+      "mount": "roof",
+      "at": [0.5, -70.5],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-hangars"
+    },
+    {
+      "id": "emitter-22",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 22",
+      "wing": "main",
+      "deck": 2,
+      "room": "pad-bay-P2",
+      "mount": "roof",
+      "at": [40.5, -70.5],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-hangars"
+    },
+    {
+      "id": "emitter-23",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 23",
+      "wing": "main",
+      "deck": 2,
+      "room": "pad-bay-P2",
+      "mount": "roof",
+      "at": [0.5, -29.5],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-hangars"
+    },
+    {
+      "id": "emitter-24",
+      "component": "shield-emitter.lg",
+      "name": "Shield emitter 24",
+      "wing": "main",
+      "deck": 2,
+      "room": "pad-bay-P2",
+      "mount": "roof",
+      "at": [40.5, -29.5],
+      "quarterTurns": 0,
+      "size": [3, 3, 4.14],
+      "board": "board-hangars"
     },
     {
       "id": "radar-1",
@@ -2656,6 +2708,90 @@
       "from": "board-hangars",
       "to": "board-medical",
       "trunk": "LG"
+    },
+    {
+      "id": "power:board-hangars:emitter-21",
+      "channel": "power",
+      "from": "board-hangars",
+      "to": "emitter-21",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-hangars:emitter-21",
+      "channel": "data",
+      "from": "board-hangars",
+      "to": "emitter-21",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-a:emitter-21",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "emitter-21",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-hangars:emitter-22",
+      "channel": "power",
+      "from": "board-hangars",
+      "to": "emitter-22",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-hangars:emitter-22",
+      "channel": "data",
+      "from": "board-hangars",
+      "to": "emitter-22",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-a:emitter-22",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "emitter-22",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-hangars:emitter-23",
+      "channel": "power",
+      "from": "board-hangars",
+      "to": "emitter-23",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-hangars:emitter-23",
+      "channel": "data",
+      "from": "board-hangars",
+      "to": "emitter-23",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-a:emitter-23",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "emitter-23",
+      "trunk": "SM"
+    },
+    {
+      "id": "power:board-hangars:emitter-24",
+      "channel": "power",
+      "from": "board-hangars",
+      "to": "emitter-24",
+      "trunk": "SM"
+    },
+    {
+      "id": "data:board-hangars:emitter-24",
+      "channel": "data",
+      "from": "board-hangars",
+      "to": "emitter-24",
+      "trunk": "SM"
+    },
+    {
+      "id": "coolant:main-a:emitter-24",
+      "channel": "coolant",
+      "from": "main-a",
+      "to": "emitter-24",
+      "trunk": "SM"
     }
   ],
   "roomLoadKw": {
@@ -2886,6 +3022,38 @@
           "id": "gun-6-magazine",
           "component": "magazine.ballistic.md",
           "name": "Turret magazine 6",
+          "at": [0, 0]
+        }
+      ]
+    },
+    {
+      "id": "turret-7",
+      "wing": "main",
+      "deck": 2,
+      "board": "board-hangars",
+      "mounts": [
+        {
+          "id": "gun-7-laser",
+          "component": "laser-cannon.lg",
+          "name": "Laser turret 7",
+          "at": [-3, 1]
+        },
+        {
+          "id": "gun-7-cannon",
+          "component": "autocannon.lg",
+          "name": "Autocannon turret 7",
+          "at": [2, 1]
+        },
+        {
+          "id": "gun-7-defence",
+          "component": "point-defense.md",
+          "name": "Point defence 7",
+          "at": [-0.5, -2.5]
+        },
+        {
+          "id": "gun-7-magazine",
+          "component": "magazine.ballistic.md",
+          "name": "Turret magazine 7",
           "at": [0, 0]
         }
       ]

@@ -115,8 +115,8 @@ test.each(["testers", "public"])(
   "a loose rock cannot drift into a station, stage %s",
   (stage) => {
     const { place, step, away, rock } = world(stage);
-    // From the south against the wall of the arena, with nobody near.
-    place({ x: far + 144, y: far - 12, vy: 6 });
+    // From the south against the wall of the large landing pad, with nobody near.
+    place({ x: far + 20, y: far - 86, vy: 6 });
     let least = Infinity;
     for (let i = 0; i < 80; i++) {
       step(0.05);
@@ -160,8 +160,8 @@ test("leaves field rocks out of a station, for who may know of it", () => {
   expect(seen({ ...rock, height: 80 })).toBe(true);
   expect(seen({ ...rock, height: -40 })).toBe(false);
   // Beside the outer wall, touching it and not.
-  expect(seen({ ...rock, x: far - 2 })).toBe(true);
-  expect(seen({ ...rock, x: far - 4 })).toBe(false);
+  expect(seen({ ...rock, x: far - 19 })).toBe(true);
+  expect(seen({ ...rock, x: far - 21 })).toBe(false);
   expect(rockInStation(db, stranger, system)(rock)).toBe(false);
 });
 

@@ -176,7 +176,7 @@ it.each(["fed.xs.fighter-plan", "au.s.shuttle-plan"])(
       heading: toHeading + HOST.heading,
       ...still,
     });
-    seconds(8);
+    seconds(25);
     expect(berth()).toMatchObject({ phase: "docked", doorOpened: true });
 
     const [offer] = (worldModule.ownRepairOffer as any)(

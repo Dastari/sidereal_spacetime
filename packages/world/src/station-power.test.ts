@@ -161,7 +161,7 @@ describe("station power on the server", () => {
     expect(stationPower(ctx, "keystone").room("street").level).toBe("mains");
     atPanel(0);
     tick(3);
-    expect(db.stationSectionPower.iter()).toHaveLength(9);
+    expect(db.stationSectionPower.iter()).toHaveLength(10);
     expect(visibleStationSections(ctx)).toEqual([]);
     writes = 0;
     tick(1200);
@@ -256,13 +256,12 @@ describe("station power on the server", () => {
     const { load } = all.get("reactor-1")!;
     expect(load).toBeGreaterThan(0);
     expect(all.get("pump-1")!.load).toBe(0);
-    flip("reactor-1", false);
-    flip("pump-1", false);
+    for (const id of ["reactor-1", "reactor-3", "pump-1"]) flip(id, false);
     tick(2, 1_000_000n);
     const now = seen();
     expect(
       [...now.values()].filter((m) => !m.running).map((m) => m.deviceId),
-    ).toEqual(["reactor-1", "pump-1"]);
+    ).toEqual(["reactor-1", "reactor-3", "pump-1"]);
     // The others take over.
     expect(now.get("reactor-2")!.load).toBeGreaterThan(load);
   });
@@ -308,7 +307,7 @@ describe("station power on the server", () => {
     ).toBeCloseTo(0, 3);
     // Every section went dark, and at the moment when it did, not now.
     const dark = changes.filter(({ level }) => level === "emergency");
-    expect(new Set(dark.map(({ section }) => section)).size).toBe(9);
+    expect(new Set(dark.map(({ section }) => section)).size).toBe(10);
     expect(changes.map(({ at }) => at)).toEqual(
       changes.map(({ at }) => at).sort((a, b) => Number(a - b)),
     );

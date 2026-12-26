@@ -431,7 +431,7 @@ describe("station drafts", () => {
 
     // Unchanged draft cannot be published
     expect(() => change(draftId, { do: "publish" })).toThrow(
-      "No changes since authored revision 1",
+      "No changes since authored revision 3",
     );
 
     // Removing protected room, door, or service fixture is refused

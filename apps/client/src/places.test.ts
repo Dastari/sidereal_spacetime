@@ -114,7 +114,7 @@ it("stops at each station near each kind of gate where the server lets the ship 
             ...keystone,
             ...part,
           })),
-          built = stationStructure(planId, 1)!,
+          built = stationStructure(planId, 3)!,
           solid = [
             { ...station, hullM: stationHullModel(built).radiusM },
             ...gateKeepOut(near, GATE_LOOKS[look]),

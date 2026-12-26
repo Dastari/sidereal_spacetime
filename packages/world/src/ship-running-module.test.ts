@@ -367,7 +367,7 @@ function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
   const claim = () => db.stationBerthClaim.shipId.find(S);
   run(pilot.auth, "berth", (ctx: any) =>
     worldModule.requestStationBerth(ctx, {
-      ...{ stationId: "run-keystone", berthId: "", operationId: "run-berth" },
+      ...{ stationId: "run-keystone", berthId: "N1", operationId: "run-berth" },
     }),
   );
   step(2);

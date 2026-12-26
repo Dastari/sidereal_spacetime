@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  KEYSTONE_PLAN as plan,
-} from "@sidereal/content/station-plan";
+import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import {
   stationGuide,
   stationWays,
@@ -42,7 +40,7 @@ describe("finding a place", () => {
     expect(first("berth n2")).toBe("wharf");
     expect(first("noodles")).toBe("food");
     expect(first("security")).toBe("security");
-    expect(first("2-F2")).toBe("h2");
+    expect(first("2-F14")).toBe("hangar-lobby");
     expect(searchPlaces(places, "medical").length).toBeGreaterThan(0);
     expect(searchPlaces(places, "xyzzy")).toEqual([]);
   });
@@ -60,8 +58,7 @@ describe("finding a place", () => {
         expect(ways.rooms.has(hangar)).toBe(false);
         expect(ways.walk(here, "general")?.[0]?.id).toBe(`${hangar}--way`);
         expect(
-          guideSteps(plan, stationGuide(ways, here, "general")!)
-            .length,
+          guideSteps(plan, stationGuide(ways, here, "general")!).length,
         ).toBeGreaterThan(2);
       }
   });

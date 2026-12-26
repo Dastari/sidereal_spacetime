@@ -197,7 +197,8 @@ describe("what somebody on foot in Keystone is sent of space (#797)", () => {
           collarOut: false,
           doorOpened: false,
           queuedMicros: 0n,
-          phaseMicros: 0n,
+          // The hatch is just opening.
+          phaseMicros: ctx.timestamp.microsSinceUnixEpoch,
           expiresMicros: 0n,
           revision: 1n,
         });

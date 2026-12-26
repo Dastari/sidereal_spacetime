@@ -297,7 +297,10 @@ describe("asking for power", () => {
   });
   it("counts the open space over a hall as the hall", () => {
     for (const { id, kind, district } of KEYSTONE_PLAN.rooms)
-      if (kind === "void") expect(sections.ofRoom.get(id), id).toBe(district);
+      if (kind === "void")
+        expect(sections.ofRoom.get(id), id).toBe(
+          id.startsWith("v-P") ? "hangars" : district,
+        );
   });
   it("keeps a door between two sections alive until both are dark", () => {
     const [door, [a, b]] = [...sections.ofDoor].find(

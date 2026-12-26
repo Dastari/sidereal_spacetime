@@ -218,17 +218,14 @@ it.each(berths)(
                 door ? [door] : [],
                 10n ** 9n,
               ),
-              berthPassages(
-                plan,
-                [
-                  {
-                    ...{ shipId: "ship", berthId: berth.id, pose, model },
-                    ...{ kind: fit.kind, entryId: fit.entryId },
-                    ...{ collarM: fit.collarM, shiftM: fit.shiftM, open: true },
-                    openEntries: new Set(model.entries.map((e) => e.id)),
-                  },
-                ],
-              ),
+              berthPassages(plan, [
+                {
+                  ...{ shipId: "ship", berthId: berth.id, pose, model },
+                  ...{ kind: fit.kind, entryId: fit.entryId },
+                  ...{ collarM: fit.collarM, shiftM: fit.shiftM, open: true },
+                  openEntries: new Set(model.entries.map((e) => e.id)),
+                },
+              ]),
             );
             known.set(
               door ?? "",
@@ -404,24 +401,24 @@ it("opens the door of an airlock in front of which somebody stands, not the far 
   expect(near(49.6, 20.4)).toEqual([]);
 });
 
-it("leads out of a hangar through the near door of its airlock", () => {
+it("leads into a hangar through the near door of its airlock", () => {
   const all = stationWays(plan),
     lead = (at: StationPoint) =>
       stationGuide(
         all,
-        { wing: "main", deck: -1, room: "own-hangar-P1", at },
-        "hangar-way",
+        { wing: "main", deck: -1, room: "hangar-way", at },
+        "own-hangar-P1",
       )!.legs[0]!;
   for (const at of [
-    [30, 16.2],
-    [53, 10],
-    [44, 17.5],
+    [42, 24],
+    [60, 24],
+    [44, 19],
   ] as StationPoint[]) {
     const { lock, points } = lead(at);
-    expect(lock).toEqual([47, 18]);
+    expect(lock).toEqual([47, 21]);
     // Straight in at the front, never through the side.
     expect(points.at(-2)![0]).toBe(47);
-    expect(points.at(-2)![1]).toBeLessThan(18);
+    expect(points.at(-2)![1]).toBeGreaterThan(21);
   }
   expect(lead([47, 19.5]).lock).toBeUndefined();
 });

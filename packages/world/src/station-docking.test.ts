@@ -32,9 +32,7 @@ vi.mock("./character-death", () => ({
 }));
 
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
-import {
-  KEYSTONE_PLAN as plan,
-} from "@sidereal/content/station-plan";
+import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { headingOf, rotate } from "@sidereal/sim/eva";
@@ -562,7 +560,7 @@ describe("station berths", () => {
       const f = fixture(),
         who = f.install(1, poseAt("P1", 0));
       f.ask(who, "P1");
-      for (let i = 0; i < 40 && f.claim(who).phase !== "docked"; i++) f.run(1);
+      for (let i = 0; i < 60 && !f.claim(who).doorOpened; i++) f.run(1);
       const claim = f.claim(who);
       expect(claim).toMatchObject({ phase: "docked", doorOpened: true });
       f.db.constructionPilotSeat.characterId.delete(who.id);
@@ -1533,7 +1531,7 @@ describe("landing pad with a hangar for each ship", () => {
   const padWorld = () => {
     const f = fixture();
     const host = f.db.stationPlanHost.stationId.find(STATION);
-    f.db.stationPlanHost.stationId.update({ ...host, planRevision: 2 });
+    f.db.stationPlanHost.stationId.update({ ...host, planRevision: 3 });
     const run = (seconds: number) => {
       for (let i = 0; i < seconds * 20; i++) {
         f.run(0.05);
@@ -1873,8 +1871,7 @@ describe("landing pad with a hangar for each ship", () => {
       f.db.worldSystem.insert({ id: "sol" });
     f.db.stationPlanHost.stationId.update({ ...host(), planRevision: 1 });
     // Docked at a collar all the while.
-    const a = f.install(1, { x: 60, y: 186, heading: Math.PI / 2 });
-    moorShip(f.context(a.owner), host(), a.shipId, a.id);
+    const a = dock(f, 1, "N1");
     const claim = { ...f.claim(a) };
     expect(claim).toMatchObject({ phase: "docked", kind: "collar" });
     // There are pads on it, and a ship below keeps its hangar.

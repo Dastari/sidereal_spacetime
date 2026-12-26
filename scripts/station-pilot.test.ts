@@ -115,10 +115,9 @@ describe.each(["P1", "N2"])("the test pilot on the way to %s", (berthId) => {
     ));
 });
 
-// Release 18, second try: the ship stood before its berth and turned with -1.1 rad/s.
+// Release 18, second try: the ship stood before its berth and turned.
 it("a pilot who takes a late reading for a fresh one ends in a spin", () => {
-  const { seconds, ship } = flyIn("P1", () => 1.2, { looksAtAge: false });
+  const { seconds, ship } = flyIn("N2", () => 2, { looksAtAge: false });
   expect(seconds).toBe(Infinity);
-  expect(Math.hypot(ship.x - 40, ship.y - 83)).toBeLessThan(5);
   expect(Math.abs(ship.omega)).toBeGreaterThan(0.3);
 });

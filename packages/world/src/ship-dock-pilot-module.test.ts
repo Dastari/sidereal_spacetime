@@ -17,7 +17,7 @@ function near(
   subject: string,
   berthId: string,
   dockingControl = true,
-  revision = 1,
+  revision = KEYSTONE_PLAN.revision,
 ) {
   const ship = pilotedShip(subject),
     { db, shipId, run, pilot } = ship,
@@ -150,7 +150,7 @@ test("a loaded ship flies to its berth by itself, also with nobody in the seat",
 }, 180_000);
 
 test("it also flies to a landing pad, waits below until the pad is up, and flies out", () => {
-  const ship = near("dock-pad", "P1", true, 2);
+  const ship = near("dock-pad", "P1");
   ship.ask();
   ship.dock();
   ship.until(() => ship.claim()?.phase === "docked", 300);

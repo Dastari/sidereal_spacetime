@@ -138,7 +138,8 @@ describe("asking for a berth", () => {
   it("gives the berth asked for, else the first free one", () => {
     const offers = berthOffers(plan, wren, none);
     expect(offers).toHaveLength(shipBerths(plan).length);
-    expect(assignBerth(offers)).toBe("N1");
+    // A pad first: its ship is out of everybody's way within seconds.
+    expect(assignBerth(offers)).toBe("P1");
     expect(assignBerth(offers, "N2")).toBe("N2");
     expect(assignBerth(offers, "L1")).toBeUndefined();
   });
@@ -163,7 +164,7 @@ describe("asking for a berth", () => {
   it("does not offer a closed berth", () => {
     const traffic = {
       taken: new Set(["N1"]),
-      closed: new Set(["N2"]),
+      closed: new Set(["N2", "P1", "P2"]),
     };
     const offers = berthOffers(plan, wren, traffic);
     expect(offers.find((o) => o.berthId === "N2")).toMatchObject({
