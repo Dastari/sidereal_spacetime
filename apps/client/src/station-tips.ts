@@ -6,6 +6,7 @@
  */
 import {
   SCREEN_REACH_M,
+  canChoose,
   screenCameras,
   stationScreens,
   turnedCamera,
@@ -271,14 +272,14 @@ function thingsOf(station: CompiledStation) {
     }
   for (const screen of stationScreens(plan.id)) {
     // Only those where somebody can choose, not the ones that turn by themselves.
-    if (screen.slots.every(({ cycle }) => cycle)) continue;
+    if (!screen.slots.some(canChoose)) continue;
     for (const { id, row } of stationPieceRows(station.furnish, screen.room)) {
       const [x, y] = wingToStation(
         wingOf(station.rooms.get(screen.room)!.wing),
         [row[1], row[2]],
       );
       if (
-        !row[0].startsWith("screen.") ||
+        !/^(screen|chart)\./.test(row[0]) ||
         Math.hypot(x - screen.at[0], y - screen.at[1]) > screen.widthM / 2
       )
         continue;

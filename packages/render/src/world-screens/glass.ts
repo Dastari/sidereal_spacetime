@@ -15,13 +15,13 @@ export { glassPart } from "./screen-material";
 
 /** How a camera picture looks. */
 export const FEED_LOOKS = {
-  /** Full colour with a cool shadow. */
+  /** Its own colours under a light green cast, as of a camera for security. */
   colour: {
-    colour: 1,
-    dark: [0.01, 0.03, 0.09],
-    light: [1, 1, 1],
-    lines: 0.6,
-    contrast: 1.16,
+    colour: 0.82,
+    dark: [0.005, 0.05, 0.075],
+    light: [0.86, 1, 0.93],
+    lines: 0.75,
+    contrast: 1.2,
   },
   /** One colour of light, as on an old set. */
   phosphor: {

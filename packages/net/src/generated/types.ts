@@ -6896,6 +6896,7 @@ export const StationScreenPick = __t.object("StationScreenPick", {
   screenId: __t.string(),
   slot: __t.i32(),
   cameraId: __t.string(),
+  chosenMicros: __t.i64(),
 });
 export type StationScreenPick = __Infer<typeof StationScreenPick>;
 

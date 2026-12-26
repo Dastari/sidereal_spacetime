@@ -197,6 +197,30 @@ test("somebody at the wall chooses what it shows, for everybody there", () => {
   expect(w.db.stationScreenPick.rows.size).toBe(0);
 });
 
+test("a briefing panel goes from place to place, holds what somebody chose, and then goes on", () => {
+  const PANEL = "screen-ready-brief",
+    { cycle } = stationScreens("keystone").find(({ id }) => id === PANEL)!
+      .slots[0]!,
+    choose = (cameraId: string) =>
+      switchScreenCamera(w.as(1), { screenId: PANEL, slot: 0, cameraId });
+  put(1, [106, 46, 2]);
+  const shown = new Set<string>();
+  for (let i = 0; i < cycle!.length; i++) {
+    w.run(8_000);
+    shown.add(feed(1, 0)!.cameraId);
+  }
+  expect([...shown].sort()).toEqual([...cycle!].sort());
+  // A room for everybody shows rooms for everybody.
+  expect(() => choose("cam-vault-1")).toThrow("does not show");
+  choose("cam-medical-1");
+  for (let i = 0; i < 6; i++) {
+    w.run(20_000);
+    expect(feed(1, 0)!.cameraId).toBe("cam-medical-1");
+  }
+  w.run(80_000);
+  expect(cycle).toContain(feed(1, 0)!.cameraId);
+});
+
 test("nothing is written while people only walk about", () => {
   const { stationScreenWatch } = w.db,
     before = stationScreenWatch.writes;

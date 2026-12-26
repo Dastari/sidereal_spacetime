@@ -1,5 +1,11 @@
 /** Camera pictures on the screens of a station (#1761), from three server views. */
+import { cameraNames, stationCameras } from "@sidereal/content/station-cameras";
+import {
+  screenCameras,
+  stationScreens,
+} from "@sidereal/content/station-screens";
 import type { ScreenFeedRow } from "@sidereal/content/world-screens";
+import type { CompiledStation } from "@sidereal/sim/station-structure";
 import { crewmatesFromViews, type CrewPresentationRow } from "./crewmates";
 
 interface Views {
@@ -55,6 +61,36 @@ export function stationScreensView(db: Views) {
       looks,
       undefined,
     ).map((mate) => ({ ...mate, crouched: crouched.has(mate.id) })),
+  };
+}
+
+/** What the page "Cameras" on a panel offers. */
+export interface PanelCameras {
+  cameras: readonly { id: string; name: string }[];
+  chosen?: string;
+  state: ScreenFeedRow["state"];
+}
+/** Undefined: the server tells this player nothing of the panel, so nothing of its
+ * cameras is named either. */
+export function stationPanelCameras(
+  { plan, rooms }: Pick<CompiledStation, "plan" | "rooms">,
+  feeds: readonly ScreenFeedRow[],
+  screenId: string,
+): PanelCameras | undefined {
+  const screen = stationScreens(plan.id).find(({ id }) => id === screenId),
+    slot = screen?.slots.findIndex(({ main }) => main),
+    row = feeds.find((f) => f.screenId === screenId && f.slot === slot);
+  if (!screen || !row) return undefined;
+  const names = cameraNames(plan.rooms, stationCameras(plan.id, plan.revision));
+  return {
+    cameras: screenCameras(
+      plan.id,
+      plan.revision,
+      screen,
+      (id) => rooms.get(id)?.access === "public",
+    ).map(({ id }) => ({ id, name: names.get(id) ?? "" })),
+    chosen: row.cameraId,
+    state: row.state,
   };
 }
 

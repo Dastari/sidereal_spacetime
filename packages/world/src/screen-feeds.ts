@@ -12,6 +12,8 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import {
+  canChoose,
+  SCREEN_HOLD_MS,
   SCREEN_REACH_M,
   screenCameras,
   slotCamera,
@@ -117,6 +119,24 @@ export const mayBeOnFeed = (
   !person.visit.hangarId &&
   personRooms.some((room) => watched.has(room));
 
+/** What somebody chose, or else what it shows by itself. */
+function shownCamera(
+  { db }: Context,
+  stationId: string,
+  screen: StationScreen,
+  slot: number,
+  now: number,
+) {
+  const part = screen.slots[slot]!,
+    pick =
+      canChoose(part) &&
+      db.stationScreenPick.id.find(pickKey(stationId, screen.id, slot));
+  return pick &&
+    (!part.cycle || now < Number(pick.chosenMicros) / 1000 + SCREEN_HOLD_MS)
+    ? pick.cameraId
+    : slotCamera(part, now);
+}
+
 /** Part of the world step for each station with people on it. */
 export function stepScreenFeeds(ctx: Context, stationId: string) {
   const watches = ctx.db.stationScreenWatch;
@@ -148,12 +168,7 @@ export function stepScreenFeeds(ctx: Context, stationId: string) {
         if (power.room(screen.room).level === "emergency") continue;
         works ??= worksNow(ctx, stationId, now);
         for (const [slot, part] of screen.slots.entries()) {
-          const picked =
-              !part.cycle &&
-              ctx.db.stationScreenPick.id.find(
-                pickKey(stationId, screen.id, slot),
-              )?.cameraId,
-            cameraId = picked || slotCamera(part, now),
+          const cameraId = shownCamera(ctx, stationId, screen, slot, now),
             eye =
               mayShow(station, screen).has(cameraId) &&
               cameraEyes(station).get(cameraId);
@@ -266,7 +281,7 @@ export function switchScreenCamera(
   const { station, stationId } = place,
     screen = stationScreens(station.plan.id).find(({ id }) => id === screenId),
     part = screen?.slots[slot];
-  if (!screen || !part || part.cycle)
+  if (!screen || !part || !canChoose(part))
     throw new SenderError("This screen cannot be switched");
   if (!standsAt(screen, place, place.room, SCREEN_REACH_M))
     throw new SenderError("Go to the screen first");
@@ -277,11 +292,14 @@ export function switchScreenCamera(
   const picks = ctx.db.stationScreenPick,
     id = pickKey(stationId, screenId, slot),
     old = picks.id.find(id);
-  if ((old?.cameraId ?? part.camera) === cameraId) return;
-  // The one it came with needs no row.
-  if (cameraId === part.camera) picks.id.delete(id);
+  if (!part.cycle && (old?.cameraId ?? part.camera) === cameraId) return;
+  // The one it came with needs no row, when it stays with it.
+  if (!part.cycle && cameraId === part.camera) picks.id.delete(id);
   else {
-    const row = { id, stationId, screenId, slot, cameraId };
+    const row = {
+      ...{ id, stationId, screenId, slot, cameraId },
+      chosenMicros: ctx.timestamp.microsSinceUnixEpoch,
+    };
     if (old) picks.id.update(row);
     else picks.insert(row);
   }

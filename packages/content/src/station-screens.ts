@@ -17,11 +17,17 @@ export interface ScreenSlot {
   camera: string;
   /** The one that people look at: drawn more often. */
   main?: boolean;
-  /** Goes through these by itself, and nobody chooses. */
+  /** Goes through these by itself. */
   cycle?: readonly string[];
+  /** Goes through its own as well, until somebody chooses one. */
+  choose?: true;
 }
-/** So long a public screen stays with one place. */
-export const SCREEN_CYCLE_MS = 12_000;
+/** Somebody may put a camera on it. */
+export const canChoose = ({ cycle, choose }: ScreenSlot) => !cycle || !!choose;
+/** So long a screen that goes by itself stays with one camera. */
+export const SCREEN_CYCLE_MS = 8_000;
+/** After this it goes on by itself, when it does so at all. */
+export const SCREEN_HOLD_MS = 180_000;
 /** From this near somebody switches a screen to another camera, metres. */
 export const SCREEN_REACH_M = 5;
 /** The camera a slot shows by itself at this moment. */
@@ -29,6 +35,15 @@ export const slotCamera = (slot: ScreenSlot, nowMs: number) =>
   slot.cycle?.length
     ? slot.cycle[Math.floor(nowMs / SCREEN_CYCLE_MS) % slot.cycle.length]!
     : slot.camera;
+/** The one after it, when the cut is at most this far away. */
+export function comingCamera(
+  slot: ScreenSlot,
+  nowMs: number,
+  withinMs: number,
+) {
+  const next = slotCamera(slot, nowMs + withinMs);
+  return next === slotCamera(slot, nowMs) ? undefined : next;
+}
 export interface StationScreen {
   id: string;
   deck: number;
@@ -48,6 +63,8 @@ export interface StationScreen {
   /** From this near, in the same room, somebody gets its live pictures, metres. */
   seeM: number;
   access: ScreenAccess;
+  /** The page of the interface that lies over the picture, with its words. */
+  page?: "cameras";
   slots: readonly ScreenSlot[];
 }
 
@@ -136,8 +153,35 @@ const KEYSTONE: readonly StationScreen[] = [
   },
 ];
 
+/** Panels for briefings: one picture, with the page of the interface over it. */
+const BRIEFING: readonly StationScreen[] = [
+  {
+    id: "screen-ready-brief",
+    deck: 2,
+    room: "ready",
+    at: [104.262, 45.5, 1.72],
+    facingDeg: 90,
+    leanDeg: 0,
+    ...BOARD,
+    pixelsWide: 512,
+    shape: "flat",
+    theme: "plain",
+    hung: true,
+    readM: 5,
+    seeM: 14,
+    access: "public",
+    page: "cameras",
+    slots: [
+      {
+        ...{ x: 0, y: 0, w: 1, h: 1 },
+        ...{ camera: PLACES[0]!, main: true, cycle: PLACES, choose: true },
+      },
+    ],
+  },
+];
+
 const PLANS: Readonly<Record<string, readonly StationScreen[]>> = {
-  keystone: KEYSTONE,
+  keystone: [...KEYSTONE, ...BRIEFING],
 };
 export const stationScreens = (planId: string): readonly StationScreen[] =>
   PLANS[planId] ?? [];

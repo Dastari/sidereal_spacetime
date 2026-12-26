@@ -1,5 +1,5 @@
-/** The plain page of a security monitor: thin frames and one large word, the place
- * of the main picture. A screen in the world is small on the player's own, so the
+/** The plain page of a security monitor: thin frames, and under the main picture its
+ * place and the time in large letters. A screen in the world is small on the player's own, so the
  * small pictures have no words at all, and a word that would come out too small to
  * read is left out. The pictures shine through where it is clear. */
 import type {
@@ -25,6 +25,7 @@ const TONE = {
   line: "#2f7dff",
   thin: "#24407e",
   text: "#f4f9ff",
+  time: "#7fd6ff",
   live: "#ff3b4e",
   off: "#ffb02e",
   strip: "rgba(6,10,28,0.78)",
@@ -40,6 +41,13 @@ export const letterM = (pictureM: number) =>
 export const readable = (letter: number, pxPerM: number, now = false) =>
   letter * CAPITAL * pxPerM >= LEAST_LETTER_PX * (now ? 0.92 : 1);
 
+/** Hours and minutes, as on the player's own clock. */
+export function clockOf(nowMs: number) {
+  const at = new Date(nowMs),
+    two = (n: number) => String(n).padStart(2, "0");
+  return `${two(at.getHours())}:${two(at.getMinutes())}`;
+}
+
 const font = (px: number) =>
   `700 ${Math.round(px)}px Rajdhani, "Arial Narrow", sans-serif`;
 
@@ -52,13 +60,14 @@ export function createCameraPage(
     words = false;
   return {
     feeds,
-    paint(g, { width, height }, screen) {
+    paint(g, { width, height }, screen, nowMs) {
       const all = feeds(),
         metre = width / screen.widthM,
         main = all.find((f) => f.main),
         letter = letterM((main?.h ?? 0) * screen.heightM);
       words = readable(letter, pxPerM(), words);
-      const key = JSON.stringify([width, height, words, all]);
+      const time = words && main?.state === "live" ? clockOf(nowMs) : "",
+        key = JSON.stringify([width, height, words, time, all]);
       if (key === drawn) return undefined;
       drawn = key;
       g.fillStyle = TONE.ground;
@@ -123,16 +132,21 @@ export function createCameraPage(
           g.fill();
         }
         if (words) {
-          const from = x + dot * (live ? 3.6 : 1.4);
+          const from = x + dot * (live ? 3.6 : 1.4),
+            line = top + high * 0.54,
+            to = x + w - dot;
           g.textBaseline = "middle";
+          g.font = font(px);
+          g.textAlign = "right";
+          g.fillStyle = TONE.time;
+          if (time) g.fillText(time, to, line);
           g.textAlign = "left";
           g.fillStyle = TONE.text;
-          g.font = font(px);
           g.fillText(
             main.name.toUpperCase(),
             from,
-            top + high * 0.54,
-            x + w - from - dot,
+            line,
+            to - from - (time ? px * 2.5 : 0),
           );
         }
       }

@@ -21,6 +21,8 @@ export const stationScreenPick = table(
     screenId: t.string(),
     slot: t.i32(),
     cameraId: t.string(),
+    /** A screen that goes through its cameras goes on some time after this. */
+    chosenMicros: t.i64(),
   },
 );
 /**
