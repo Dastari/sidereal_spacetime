@@ -443,7 +443,7 @@ export function createStationPeople(
           one.body.dispose();
           one.body = undefined;
         }
-      leaving?.begin(frame.escape);
+      leaving?.begin(frame.escape, frame.dt);
       const near: { one: One; m: number }[] = [];
       for (const one of all.values()) {
         const { spot } = one,

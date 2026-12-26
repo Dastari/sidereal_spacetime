@@ -22,7 +22,7 @@ it("walks everybody out through rooms and doors, and back to their post", () => 
   const wrong: string[] = [];
   const pose = new Map<string, ReturnType<typeof leaving.step>>();
   const frame = (out: boolean) => {
-    leaving.begin(out ? routes : undefined);
+    leaving.begin(out ? routes : undefined, FRAME_S);
     for (const one of staff) {
       const last = pose.get(one.id),
         now = leaving.step(one, everywhere, FRAME_S, true),
@@ -60,9 +60,9 @@ it("takes who is out of sight away at once, and brings them back so", () => {
     routes = stationRoutes(station.plan),
     nowhere = new Set<string>(),
     one = staff[0]!;
-  leaving.begin(routes);
+  leaving.begin(routes, FRAME_S);
   expect(leaving.step(one, nowhere, FRAME_S, false)?.gone).toBe(true);
-  leaving.begin(undefined);
+  leaving.begin(undefined, FRAME_S);
   for (let s = 0; s < 6; s += FRAME_S)
     leaving.step(one, nowhere, FRAME_S, false);
   expect(leaving.away(one.id)).toBe(false);
