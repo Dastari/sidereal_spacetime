@@ -6,7 +6,6 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import {
-  KEYSTONE_PAD_PLAN as padPlan,
   KEYSTONE_PLAN as plan,
   TUMBE_PLAN,
   type StationPlan,
@@ -461,8 +460,8 @@ it("lays the landing pad of the outpost from old hull plates too, over all of it
   expect(hull("rivet", "far")).toBeNull();
   expect(hull("box", "far")!.thinInstanceCount).toBeLessThan(copies / 3);
   view.dispose();
-  const other = await dockingView(at(padPlan, true));
-  other.update(at(padPlan, true), origin, 1);
+  const other = await dockingView(at(plan, true));
+  other.update(at(plan, true), origin, 1);
   expect(hull("box", "near")).toBeNull();
   other.dispose();
 });
@@ -750,7 +749,7 @@ it("draws a crate where the server's own path has it", () => {
 it("shuts the hatch over a landing pad inside its bay, and then has only the hangar round the ship", async () => {
   const at = (hatch: number) =>
       state({
-        plan: padPlan,
+        plan: plan,
         floorSeen: () => true,
         pads: [
           {
@@ -771,8 +770,8 @@ it("shuts the hatch over a landing pad inside its bay, and then has only the han
           },
         ],
       }),
-    room = padPlan.rooms.find(
-      ({ id }) => id === padPlan.berths.find(({ id }) => id === "P1")!.room,
+    room = plan.rooms.find(
+      ({ id }) => id === plan.berths.find(({ id }) => id === "P1")!.room,
     )!,
     half =
       Math.min(room.rect[2] - room.rect[0], room.rect[3] - room.rect[1]) / 2,

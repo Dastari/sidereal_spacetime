@@ -10,10 +10,10 @@ import { droneName } from "./station-arena";
 import { stationTips } from "./station-tips";
 
 test("the desk in the room is the drone console: pointing at it offers to open it", () => {
-  const station = stationStructure("keystone", 1)!,
+  const station = stationStructure("keystone", 3)!,
     tips = stationTips(station, {
       spot: {
-        station: { stationId: "s", planId: "keystone", planRevision: 1 },
+        station: { stationId: "s", planId: "keystone", planRevision: 3 },
         deck: 2,
         x: 114.5,
         y: 46.4,
@@ -38,12 +38,12 @@ test("a hit on a drone names the drone", () => {
 });
 
 test("somebody with a job comes before the bar stool, and only then", () => {
-  const station = stationStructure("keystone", 1)!,
+  const station = stationStructure("keystone", 3)!,
     at = { x: 214.4, y: 86 };
   const first = (work: ReadonlySet<string>, sentTo?: ReadonlySet<string>) => {
     const tips = stationTips(station, {
       spot: {
-        station: { stationId: "s", planId: "keystone", planRevision: 1 },
+        station: { stationId: "s", planId: "keystone", planRevision: 3 },
         deck: 3,
         ...at,
       },
@@ -72,7 +72,7 @@ test("somebody with a job comes before the bar stool, and only then", () => {
 });
 
 test("a gun in a rack can be equipped where it hangs, and the rack still opens", () => {
-  const station = stationStructure("keystone", 1)!,
+  const station = stationStructure("keystone", 3)!,
     rack = [...stationRacks(station).values()].find(({ policy }) =>
       holdsWeapons(policy),
     )!,
@@ -81,7 +81,7 @@ test("a gun in a rack can be equipped where it hangs, and the rack still opens",
     inventory = { items: [], containers: [] } as unknown as InventoryState;
   const tips = stationTips(station, {
     spot: {
-      station: { stationId: "s", planId: "keystone", planRevision: 1 },
+      station: { stationId: "s", planId: "keystone", planRevision: 3 },
       deck: rack.crate.deck,
       x,
       y,

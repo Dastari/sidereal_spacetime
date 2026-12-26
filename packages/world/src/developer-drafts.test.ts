@@ -529,7 +529,7 @@ describe("station drafts", () => {
     const compiledAuthored = stationStructureFor(db(), {
       stationId: "keystone-authored",
       planId: "keystone",
-      planRevision: 1,
+      planRevision: 3,
     });
     expect(
       compiledAuthored?.plan.rooms.find((r) => r.id === "wharf")?.name,
@@ -705,7 +705,7 @@ describe("take over live vessel into a new draft", () => {
         writeStation(ctx, {
           stationId: "keystone-live-1",
           planId: "keystone",
-          planRevision: 1,
+          planRevision: 3,
           factionId: "security",
           systemId,
           x: 9000,

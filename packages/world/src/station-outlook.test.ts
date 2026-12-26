@@ -17,7 +17,7 @@ import { saveShipMotion } from "./ship-place";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { show } from "./view-scenario-test-support";
 
-const station = stationStructure("keystone", 1)!,
+const station = stationStructure("keystone", 3)!,
   NAMES = ["visitor", "north", "south", "held"] as const;
 type Name = (typeof NAMES)[number];
 /** In the plan: before the glass of the Wharf, and far behind the other side. */
@@ -95,7 +95,7 @@ describe("what somebody on foot in Keystone is sent of space (#797)", () => {
         operationId: "outlook-station",
         stationId: "keystone-test",
         planId: "keystone",
-        planRevision: 1,
+        planRevision: 3,
         systemId: near.systemId,
         name: "Keystone",
         factionId: "federation",

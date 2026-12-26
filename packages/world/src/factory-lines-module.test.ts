@@ -97,7 +97,7 @@ beforeEach(() => {
   operator("operatorPlaceStation", {
     stationId: STATION,
     planId: "keystone",
-    planRevision: 1,
+    planRevision: 3,
     systemId: system.id,
     name: "Keystone",
     factionId: "",

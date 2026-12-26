@@ -3,7 +3,7 @@ import { stationStructure } from "@sidereal/sim/station-structure";
 import { expect, it, vi } from "vitest";
 import { createStationSounds } from "./station-sounds";
 
-const station = stationStructure("keystone", 1)!;
+const station = stationStructure("keystone", 3)!;
 const alarm = { deck: 3, x: 134, y: 80, sinceMs: 1_766_000_000_000 };
 
 it("calls once within reach, invalidates a pending call on departure and rearms for the next incident", () => {

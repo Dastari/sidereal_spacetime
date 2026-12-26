@@ -1147,7 +1147,7 @@ function nearStation(ctx: any) {
   const host = {
     stationId: "keystone",
     planId: "keystone",
-    planRevision: 1,
+    planRevision: 3,
     systemId: "home",
     stage: "testers",
     x: 0,

@@ -20,7 +20,7 @@ function world({
   const host = {
       stationId: "station",
       planId: "keystone",
-      planRevision: 1,
+      planRevision: 3,
       systemId,
       x: -150,
       y: stationY,

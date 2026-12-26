@@ -19,7 +19,7 @@ import { stationWaysSmoke } from "./station-ways-smoke";
 
 type Client = () => Promise<{ connection: DbConnection; token: string }>;
 type Wait = (fn: () => boolean, message: string) => Promise<void>;
-const station = stationStructure("keystone", 1)!;
+const station = stationStructure("keystone", 3)!;
 export async function stationPlayer(
   client: Client,
   wait: Wait,

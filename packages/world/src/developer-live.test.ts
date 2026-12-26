@@ -838,7 +838,7 @@ describe("stations and people", () => {
     expect(
       worldModule.publishedStationPlan(asked(player), {
         planId: "keystone",
-        planRevision: 1,
+        planRevision: 3,
       }),
     ).toBe("");
     // Hidden ("off") station is NOT delivered to a normal player who is not aboard, but IS delivered to a developer.

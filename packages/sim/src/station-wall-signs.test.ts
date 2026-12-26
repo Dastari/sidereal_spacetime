@@ -8,7 +8,7 @@ import { stationStructure } from "./station-structure";
 import { wallPrintsOf } from "./station-wall-signs";
 
 it("prints no room name behind a wall chart", () => {
-  const { plan, furnish } = stationStructure("keystone", 1)!;
+  const { plan, furnish } = stationStructure("keystone", 3)!;
   const behind = wallPrintsOf(plan, furnish)
     .filter((p) => !p.bare)
     .flatMap((p) => {
@@ -44,7 +44,7 @@ it("prints no room name across the way to a ship or to the next wing", () => {
 });
 
 it("no hanging sign covers the name over a door when north is up", () => {
-  const { plan } = stationStructure("keystone", 1)!;
+  const { plan } = stationStructure("keystone", 3)!;
   const names = stationDoorSigns(plan).filter((door) => door.facing === 0);
   const over = stationSigns(plan)
     .filter((sign) => sign.across[0] === 0)

@@ -107,13 +107,13 @@ export function createPad(
               py + Math.sin(turn) * step * i,
             ] as const;
             put(
-              "dock.channel.wall.4",
+              "dock.pad.wall.4",
               ...at,
               0,
               [step / 4, 1, RIM_M / WALL_M],
               turn,
             );
-            put("dock.channel.rim.4", ...at, 0, [step / 4, 1, 1], turn);
+            put("dock.pad.rim.4", ...at, 0, [step / 4, 1, 1], turn);
           }
         }
       },
@@ -131,10 +131,10 @@ export function createPad(
             rows = Math.max(1, Math.round((end - LEAF_FRONT_M) / 4)),
             deep = (end - LEAF_FRONT_M) / rows;
           for (let u = -long; u < long; u++) {
-            put("dock.channel.edge.1", u, LEAF_FRONT_M, LEAF_TOP_M);
+            put("dock.pad.leaf.edge", u, LEAF_FRONT_M, LEAF_TOP_M);
             for (let r = 1; r <= rows; r++)
               put(
-                "dock.channel.cover.4",
+                "dock.pad.leaf.4",
                 u,
                 LEAF_FRONT_M + r * deep,
                 LEAF_TOP_M,

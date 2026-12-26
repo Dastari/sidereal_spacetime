@@ -7,7 +7,7 @@ import {
 } from "./station-outlook";
 import { stationStructure } from "./station-structure";
 
-const station = stationStructure("keystone", 1)!,
+const station = stationStructure("keystone", 3)!,
   of = (rooms: string[], open: string[] = []) =>
     stationOutlook(station, new Set(rooms), new Set(open));
 

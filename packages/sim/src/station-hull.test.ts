@@ -8,7 +8,7 @@ import {
 } from "./station-hull";
 import { stationStructure } from "./station-structure";
 
-const keystone = stationStructure("keystone", 1)!;
+const keystone = stationStructure("keystone", 3)!;
 const model = stationHullModel(keystone);
 const solid = (x: number, y: number) => evaSolidAt(model, [x, y], new Set());
 

@@ -114,7 +114,7 @@ export function stationWorld() {
   return {
     db,
     ctx,
-    structure: () => stationStructure("keystone", 1)!,
+    structure: () => stationStructure("keystone", 3)!,
     add(n: number, [x, y]: [number, number]) {
       const id = `c${n}`,
         owner = Identity.fromString(String(n).repeat(64));

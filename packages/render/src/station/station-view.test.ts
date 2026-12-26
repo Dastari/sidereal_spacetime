@@ -43,7 +43,7 @@ import { wallRun } from "../station-kit/runs";
 import { createStationExteriors, stationRoofs } from "./exterior";
 import { stationFronts } from "./facades";
 
-const KEYSTONE = { id: "k", planId: "keystone", planRevision: 1 };
+const KEYSTONE = { id: "k", planId: "keystone", planRevision: 3 };
 function setup() {
   const engine = new NullEngine(),
     scene = new Scene(engine);
@@ -92,7 +92,7 @@ it("winds every shape the way Babylon's own box does", () => {
 });
 
 it("gives every wall and opening of a room one side facing in", () => {
-  const station = stationStructure("keystone", 1)!;
+  const station = stationStructure("keystone", 3)!;
   const { sides, room } = stationRoomLayout(station, "atrium")!;
   expect(room.polygon).toHaveLength(4);
   expect(sides).toHaveLength(4);
@@ -150,7 +150,7 @@ it("shows the rooms in view, opens doors for people and shuts them again", () =>
   expect(scene.meshes).toHaveLength(0);
   engine.dispose();
 });
-const station = () => stationStructure("keystone", 1)!;
+const station = () => stationStructure("keystone", 3)!;
 
 it("keeps one walking frame while no door changes", () => {
   const { scene, root, engine } = setup();
@@ -685,7 +685,7 @@ it("knows the face and material of an accepted hit on every deck", () => {
 
 it("draws what hangs on a wall with that wall, so both are cut together", () => {
   const { scene, root, engine } = setup();
-  const station = stationStructure("keystone", 1)!,
+  const station = stationStructure("keystone", 3)!,
     materials = createStationMaterials(scene, station.plan);
   let hanging = 0;
   for (const [room, rows] of Object.entries(station.furnish!.rooms)) {

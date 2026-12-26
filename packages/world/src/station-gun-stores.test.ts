@@ -31,7 +31,7 @@ test("the guns of a station are storage: they fire from it, fill up from their m
     });
     worldModule.operatorPlaceStation(ctx, {
       ...{ operationId: op(), stationId: STATION, planId: "keystone" },
-      ...{ planRevision: 1, systemId, name: "Keystone", factionId: "" },
+      ...{ planRevision: 3, systemId, name: "Keystone", factionId: "" },
       ...{ x: 0, y: 0, heading: 0, stage: "public" },
     });
   });

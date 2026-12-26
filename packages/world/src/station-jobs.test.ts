@@ -84,7 +84,7 @@ function fixture() {
   db.stationPlanHost.insert({
     stationId: "s1",
     planId: "keystone",
-    planRevision: 1,
+    planRevision: 3,
     systemId: "sol",
     x: 5_000,
     y: 9_000,

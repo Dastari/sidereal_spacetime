@@ -10,8 +10,6 @@ import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { stationPeople } from "@sidereal/content/station-posts";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
-  KEYSTONE_CLOSED_PLAN,
-  KEYSTONE_PAD_PLAN,
   KEYSTONE_PLAN,
   TUMBE_PLAN,
   berthOpensToSpace,
@@ -37,12 +35,6 @@ import {
   STATION_FURNISH_NOT_OVER,
   STATION_FURNISH_RUNS,
 } from "@sidereal/content/station-furnish";
-import {
-  TUMBE_BOTH_FURNISH,
-  TUMBE_BOTH_PLAN,
-  TUMBE_OLD_FURNISH,
-  TUMBE_OLD_PLAN,
-} from "@sidereal/content/station-tumbe-old";
 import { GATE_LOOKS } from "@sidereal/content/jump-gates";
 import type {
   DeckColliderSegment,
@@ -802,11 +794,7 @@ export interface StationPlanDocument {
 /** Plans that ship with the game. */
 export const PINNED_STATION_PLANS: readonly StationPlanDocument[] = [
   { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
-  { plan: KEYSTONE_PAD_PLAN, furnish: KEYSTONE_FURNISH },
-  { plan: KEYSTONE_CLOSED_PLAN, furnish: KEYSTONE_FURNISH },
   { plan: TUMBE_PLAN, furnish: TUMBE_FURNISH },
-  { plan: TUMBE_BOTH_PLAN, furnish: TUMBE_BOTH_FURNISH },
-  { plan: TUMBE_OLD_PLAN, furnish: TUMBE_OLD_FURNISH },
   ...Object.values(GATE_LOOKS).map(({ plan }) => ({ plan })),
 ];
 const registeredPlans = new Map<string, StationPlanDocument>();
@@ -843,10 +831,12 @@ export function registerPublishedStationPlan(
 export const hasStationPlan = (planId: string, revision: number): boolean =>
   !!pinnedStationPlan(planId, revision);
 
+/** An older revision that no longer ships loads as the one that does: a station that was saved with it
+ * still stands, and people on it still have a floor. */
 export const pinnedStationPlan = (planId: string, revision: number) =>
   registeredPlans.get(`${planId}@${revision}`) ??
   PINNED_STATION_PLANS.find(
-    ({ plan }) => plan.id === planId && plan.revision === revision,
+    ({ plan }) => plan.id === planId && plan.revision >= revision,
   );
 
 const furnished = new WeakMap<StationPlan, StationFurnish>();

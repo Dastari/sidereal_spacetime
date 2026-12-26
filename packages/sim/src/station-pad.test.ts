@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  KEYSTONE_PAD_PLAN as plan,
+  KEYSTONE_PLAN as plan,
   stationPlanErrors,
   type StationPoint,
   type StationRoom,

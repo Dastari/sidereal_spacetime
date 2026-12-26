@@ -50,7 +50,6 @@ import {
   berthBoarding,
   shipToStation,
 } from "@sidereal/sim/station-berth-floor";
-import { channelUnderDoor } from "@sidereal/sim/station-channel";
 import { isUnfinishedShip } from "@sidereal/sim/ship-build-check";
 import { flightNeeds } from "@sidereal/sim/ship-new";
 import { ATTACKER_BERTH_TEXT } from "@sidereal/sim/station-defence";
@@ -85,7 +84,6 @@ import {
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
-import { deepShipsOf } from "./station-channels";
 import {
   berthClaimOf,
   berthTraffic,
@@ -545,11 +543,9 @@ export function leaveStationBerth(ctx: Context, args: { operationId: string }) {
     someoneBetween(ctx, plan, claim, binding)
   )
     fail(
-      claim.kind === "bay"
-        ? "Someone is in the doorway"
-        : claim.kind === "pad"
-          ? "Someone is on the stairs"
-          : "Someone is in the collar",
+      claim.kind === "pad"
+        ? "Someone is on the stairs"
+        : "Someone is in the collar",
     );
   const below = claim.kind === "pad" ? stillBelow(ctx, claim) : "";
   if (below) fail(below);
@@ -1056,26 +1052,15 @@ export function tryStepAshore(
   const claim = berthClaimOf(ctx.db, actor.shipId);
   if (!claim || !berthHoldsShip(claim.phase) || claim.kind === "cargo")
     return "none";
-  const bay = claim.kind === "bay",
-    pad = claim.kind === "pad";
+  const pad = claim.kind === "pad";
   // On a pad only one door has stairs. The others stay a wall: outside is a long drop.
   if (pad && entry.id !== claim.entryId) return "stay";
-  // The other doors of a ship at a collar open to space. In a bay every door has floor outside.
-  if (!bay && entry.id !== claim.entryId) return "none";
+  // The other doors of a ship at a collar open to space.
+  if (entry.id !== claim.entryId) return "none";
   if (claim.phase !== "docked" || !claim.collarOut) return "stay";
   const host = ctx.db.stationPlanHost.stationId.find(claim.stationId);
   const plan = host && planOf(ctx.db, host);
   if (!plan) return "stay";
-  if (
-    bay &&
-    channelUnderDoor(
-      plan,
-      deepShipsOf(ctx, claim.stationId, plan),
-      claim.berthId,
-      entry.id,
-    )
-  )
-    return "stay";
   const [x, y] = shipToStation(
     { x: claim.toX, y: claim.toY, heading: claim.toHeading },
     inDoorwayLane(entry, [actor.localX, actor.localY]),

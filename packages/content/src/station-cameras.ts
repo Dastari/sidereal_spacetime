@@ -44,8 +44,6 @@ export const stationCameras = (
   if (!Object.hasOwn(STATION_CAMERAS, planId)) return [];
   const entry = STATION_CAMERAS[planId]!;
   const fallback = baseRevision ?? stationBaseRevisionFor(planId, planRevision);
-  return entry.planRevision === planRevision ||
-    (fallback !== undefined && entry.planRevision === fallback)
-    ? entry.cameras
-    : [];
+  // An older plan that no longer ships loads as the one that does, and so do its cameras.
+  return (fallback ?? planRevision) <= entry.planRevision ? entry.cameras : [];
 };

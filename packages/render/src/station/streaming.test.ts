@@ -19,8 +19,8 @@ import { berthDoorstep } from "@sidereal/sim/station-doorstep";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { berthFrame } from "@sidereal/sim/station-docking";
 
-const KEYSTONE = { id: "k", planId: "keystone", planRevision: 1 };
-const station = stationStructure("keystone", 1)!;
+const KEYSTONE = { id: "k", planId: "keystone", planRevision: 3 };
+const station = stationStructure("keystone", 3)!;
 const hq = station.plan.rooms.find(({ id }) => id === "hq")!;
 const inHq: [number, number] = [
   (hq.rect[0] + hq.rect[2]) / 2,

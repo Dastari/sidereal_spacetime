@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
 import {
-  KEYSTONE_PAD_PLAN,
   KEYSTONE_PLAN as plan,
 } from "@sidereal/content/station-plan";
 import { withoutUnseenHangar } from "@sidereal/render/station-docking";
@@ -186,7 +185,7 @@ it("draws the ship of a friend in the hangar where the player was let in", () =>
     landed = (hangarId: string) =>
       stationDockingScene(
         world({
-          plan: KEYSTONE_PAD_PLAN,
+          plan: plan,
           visit: { deck: -1, hangarId },
           claim: { ...claim, berthId: "P1", phaseMicros: 0n },
           hangars: [hangar, friend],
@@ -205,7 +204,7 @@ it("asks at the lock who may come along, and into which hangar it leads", () => 
     ],
     at = (...hangars: object[]) =>
       hangarPanelAt(
-        world({ plan: KEYSTONE_PAD_PLAN, hangars }),
+        world({ plan: plan, hangars }),
         "keystone",
         "P1",
         people,
@@ -229,7 +228,7 @@ it("leaves the own ship in its hangar in sight from the lock, and nowhere else",
   const scene = (deck: number, hangarId: string) =>
       stationDockingScene(
         world({
-          plan: KEYSTONE_PAD_PLAN,
+          plan: plan,
           visit: { deck, hangarId },
           claim: { ...claim, berthId: "P1", phaseMicros: 0n },
           hangars: [hangar],
@@ -249,7 +248,7 @@ it("leaves the own ship in its hangar in sight from the lock, and nowhere else",
 
 it("starts the lit way at the foot of the ship's stairs, not through their closed sides", () => {
   const db = world({
-      plan: KEYSTONE_PAD_PLAN,
+      plan: plan,
       visit: { deck: -1, hangarId: "wren" },
       hangars: [{ ...hangar, entryId: door.id }],
     }),
@@ -258,8 +257,8 @@ it("starts the lit way at the foot of the ship's stairs, not through their close
         {
           station: {
             stationId: "keystone",
-            planId: KEYSTONE_PAD_PLAN.id,
-            planRevision: KEYSTONE_PAD_PLAN.revision,
+            planId: plan.id,
+            planRevision: plan.revision,
           },
           ...{ deck: -1, x, y, foot: hangarStairsFoot(db, { x, y }) },
         },
@@ -287,7 +286,7 @@ it("knows from the helm that the ship is in its own hangar, where no visit is on
   const at = (berthId: string, phase: string) =>
     inHangar(
       world({
-        plan: KEYSTONE_PAD_PLAN,
+        plan: plan,
         claim: { ...claim, berthId, phase },
       }),
       "wren",
@@ -300,7 +299,7 @@ it("knows from the helm that the ship is in its own hangar, where no visit is on
 it("is inside the station on a walk there and aboard in its own hangar", () => {
   const at = (visit: boolean, berthId: string) =>
     insideStation(
-      world({ plan: KEYSTONE_PAD_PLAN, visit, claim: { ...claim, berthId } }),
+      world({ plan: plan, visit, claim: { ...claim, berthId } }),
       "wren",
     );
   expect(at(true, "N2")).toBe("keystone");
@@ -324,7 +323,7 @@ describe("docking panel", () => {
   });
   it("lists the landing pads as such", () => {
     const { free } = dockingPanel(
-      world({ plan: KEYSTONE_PAD_PLAN, at: [60, 186] }),
+      world({ plan: plan, at: [60, 186] }),
       true,
       idle,
     )!;

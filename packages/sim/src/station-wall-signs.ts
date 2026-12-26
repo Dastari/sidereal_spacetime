@@ -204,13 +204,13 @@ export function stationWallPrints(
       ),
     );
     for (const facing of [0, 1, 2, 3] as const) {
-      // A hangar is open to space on the side its ships come in.
+      // A landing bay is open to space on the side its ships come in.
       const [fx, fy] = FACING_DIR[facing];
       if (
         plan.berths.some(
           (b) =>
             b.room === room.id &&
-            b.kind === "bay" &&
+            b.kind === "pad" &&
             b.normal[0] === fx &&
             b.normal[1] === fy,
         )
@@ -393,7 +393,7 @@ export function stationRoofPrints(
   };
   const numbered = new Set<string>();
   for (const berth of plan.berths) {
-    if (berth.kind !== "bay" && berth.kind !== "pad") continue;
+    if (berth.kind !== "pad") continue;
     const roof = roofs.find((r) => r.room.id === berth.room)!;
     if (add("berth", `roof/${berth.id}`, berth.id, roof.room, roof.free, 0))
       numbered.add(berth.room);

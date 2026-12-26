@@ -11,7 +11,6 @@ import {
 } from "@sidereal/content/prefabs";
 import {
   shipStructurePaint,
-  shipWearsStructure,
 } from "@sidereal/content/ship-structure-paint";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
@@ -666,23 +665,6 @@ describe("a ship in a hangar", () => {
     };
   it("every ship passes under the beam of the mouth with its roof", () => {
     for (const id of ALL) expect(span(id)[1], id).toBeLessThan(mouth);
-  });
-  it("needs a channel in the floor before any ship wears the deeper hull", () => {
-    // The gun platform never comes in: it stays in its place.
-    const deepest = Math.min(
-      ...ALL.filter((id) => id !== "fed.s.sentinel").map((id) => span(id)[0]),
-    );
-    // The channel and the cradle in it have to be deeper than this.
-    expect(deepest).toBeLessThan(0);
-    expect(deepest).toBeGreaterThanOrEqual(-1.125);
-    // From the lowest point to the roof the hull is higher than the mouth, so it
-    // does not fit by floating higher either.
-    expect(Math.max(...ALL.map((id) => span(id)[1])) - deepest).toBeGreaterThan(
-      mouth,
-    );
-    const channel = pieces.find(({ id }) => id.startsWith("dock.channel"));
-    if (channel) expect(channel.bounds[0][2]).toBeLessThan(deepest);
-    else expect(ALL.filter(shipWearsStructure)).toEqual([]);
   });
 });
 

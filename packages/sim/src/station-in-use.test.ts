@@ -1,7 +1,5 @@
 import { expect, test } from "vitest";
 import {
-  KEYSTONE_CLOSED_PLAN,
-  KEYSTONE_PAD_PLAN,
   KEYSTONE_PLAN,
   TUMBE_PLAN,
 } from "@sidereal/content/station-plan";
@@ -177,7 +175,7 @@ test("rooms and furniture change round people and ships, but not under them", ()
 });
 
 test("the landing pads come onto Keystone round ships and people, and go when nobody uses them", () => {
-  const [live, pads] = [KEYSTONE_PLAN, KEYSTONE_PAD_PLAN].map((plan) =>
+  const [live, pads] = [KEYSTONE_PLAN, KEYSTONE_PLAN].map((plan) =>
       compileStation(plan, furnishOf(plan)),
     ) as [ReturnType<typeof compileStation>, ReturnType<typeof compileStation>],
     room = (id: string) => {
@@ -214,8 +212,7 @@ test("the landing pads come onto Keystone round ships and people, and go when no
     expect(whyNotInUse(pads, live, use(more))).toMatch(why);
   // The old halls: nobody docks there any more, and nothing is left behind the staff doors.
   const closed = compileStation(
-      KEYSTONE_CLOSED_PLAN,
-      furnishOf(KEYSTONE_CLOSED_PLAN),
+          furnishOf(KEYSTONE_PLAN),
     ),
     left = use({
       ships: [

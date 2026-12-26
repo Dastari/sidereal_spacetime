@@ -8,7 +8,6 @@ import {
   createStationDockingView,
   landingPadSeen,
   openHangars,
-  shipsUnderRoof,
   type StationDockingState,
   withoutUnseenHangar,
 } from "./station-docking";
@@ -832,7 +831,6 @@ const STATION_SLICE_MS = 8;
 /** Nobody walks this far between two states. */
 const RELOCATED_M = 8;
 /** No ship, for sets that are usually empty. */
-const NO_IDS: ReadonlySet<string> = new Set();
 /** The last picture of a station waits this long for somebody to be aboard their ship. */
 const LEAVING_S = 1;
 /** Within this distance of a gate a jump may come, and this long after the first picture the page is quiet. */
@@ -1014,8 +1012,6 @@ async function buildWorld(
   const docks = createStationDockingView(scene);
   const surround = createStationSurround(scene);
   let docksNow: StationDockingState | undefined;
-  /** Ships under the closed roof of a hangar. */
-  let stowed: ReadonlySet<string> = NO_IDS;
   /** Height of the stairs of the ship that stands in the hangar with the player. */
   const stairsM = (x: number, y: number) =>
       Math.max(
@@ -1145,8 +1141,7 @@ async function buildWorld(
                 z,
                 nowMs / 1000,
               ),
-            hidden: (id) =>
-              environment.jumpCovers || inTheLight.has(id) || stowed.has(id),
+            hidden: (id) => environment.jumpCovers || inTheLight.has(id),
             heightM: (id) => {
               const ship = docksNow?.landed?.find((s) => s.shipId === id);
               return ship ? padLiftM - ship.dropM : 0;
@@ -3461,12 +3456,6 @@ async function buildWorld(
               shipRoot,
               constructionFrame ?? { centerX: 0, centerY: 0, halfExtent: 16 },
               walkingElevation,
-              displayed,
-              docksNow && {
-                plan: docksNow.plan,
-                pose: docksNow.pose,
-                berthId: docksNow.viewer?.berthId,
-              },
               // Under a landing pad all that lies above goes, as its hatch shuts.
               pad?.openM,
             )
@@ -3781,12 +3770,11 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
-    stowed = NO_IDS;
-    if (docksNow) {
-      const open = openHangars(docksNow, viewerPoint());
-      stationExteriors.setOpenRoofs(docksNow.stationId, open);
-      stowed = shipsUnderRoof(docksNow, open);
-    }
+    if (docksNow)
+      stationExteriors.setOpenRoofs(
+        docksNow.stationId,
+        openHangars(docksNow, viewerPoint()),
+      );
     const servicing = repairDrones.update(
       vesselPresented ? state.repairBays : undefined,
       state.mountShipId,

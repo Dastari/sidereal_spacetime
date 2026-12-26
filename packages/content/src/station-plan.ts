@@ -141,11 +141,10 @@ export interface StationBerth {
   wing: string;
   room: string;
   /**
-   * collar and gate: a tube to the ship's airlock. bay: the ship lands inside. cargo: the ship stops
-   * in front, and the station's tractor beams move crates through its cargo door. eva: people in suits.
+   * collar and gate: a tube to the ship's airlock. cargo: the ship stops in front, and the station's tractor beams move crates through its cargo door. eva: people in suits.
    * pad: the ship flies in over a pad, which sinks with it into the hangar below.
    */
-  kind: "collar" | "gate" | "bay" | "cargo" | "eva" | "pad";
+  kind: "collar" | "gate" | "cargo" | "eva" | "pad";
   at: StationPoint;
   /** Unit vector pointing away from the station. */
   normal: StationPoint;
@@ -158,7 +157,7 @@ export interface StationBerth {
 }
 /** The whole side of the room is open to space, behind a force curtain. */
 export const berthOpensToSpace = (kind: StationBerth["kind"]) =>
-  kind === "bay" || kind === "cargo" || kind === "pad";
+  kind === "cargo" || kind === "pad";
 /** A large cargo bay: beams between a waiting ship and the landing zone, lifts down to the store. */
 export interface StationCargoBay {
   id: string;
@@ -293,226 +292,6 @@ export const STATION_PLANS: readonly StationPlan[] = [
   TUMBE_PLAN,
 ];
 
-/** A landing bay with its hangar below, on the grid of a wing: the mouth looks west (-x). The hangar
- * ends below the mouth, or ships would hit it on their way in. */
-function landingPad(
-  id: string,
-  size: "S" | "M" | "L",
-  /** The middle of the mouth. */
-  at: StationPoint,
-) {
-  const { bayM, hangarM } = landingPadSize(size)!,
-    rect = ([long, wide]: typeof bayM): StationRect => [
-      at[0],
-      at[1] - wide / 2,
-      at[0] + long,
-      at[1] + wide / 2,
-    ];
-  return {
-    bay: rect(bayM),
-    hangar: rect(hangarM),
-    berth: {
-      id,
-      wing: "main",
-      room: `pad-bay-${id}`,
-      kind: "pad",
-      at,
-      normal: [-1, 0],
-      maxClass: size,
-      lane: "freight",
-      approachLights: true,
-      hangar: `own-hangar-${id}`,
-    } satisfies StationBerth,
-  };
-}
-const padM = landingPad("P1", "M", [1, -3]),
-  padL = landingPad("P2", "L", [-17, -50]);
-/**
- * The same station with two landing pads and a hangar for each ship below them: a wing at its free
- * south-west corner. Nothing uses it until an operator places the station with this revision.
- */
-export const KEYSTONE_PAD_PLAN: StationPlan = {
-  ...KEYSTONE_PLAN,
-  revision: 2,
-  baseRevision: 1,
-  wings: KEYSTONE_PLAN.wings.map((wing) => ({
-    ...wing,
-    bounds: [padL.hangar[0], padL.hangar[1], 220, 144],
-    decks: [-1, 0, ...wing.decks],
-  })),
-  rooms: [
-    ...KEYSTONE_PLAN.rooms,
-    ...(
-      [
-        ["pad-bay-P1", 2, padM.bay, "bay", "Landing bay 1", "2-F13", "staff"],
-        ["pad-bay-P2", 2, padL.bay, "bay", "Landing bay 2", "2-F15", "staff"],
-        ["own-hangar-P1", -1, padM.hangar, "room", "Your hangar", "B-F1"],
-        ["own-hangar-P2", -1, padL.hangar, "room", "Your hangar", "B-F2"],
-        ["hangar-way", -1, [40, 18, 82, 26], "room", "Hangar passage", "B-F3"],
-        ["hangar-way-2", -1, [57, -52, 65, 18], "room", "To bay 2", "B-F4"],
-        ["hangar-lifts", -1, [70, 10, 82, 18], "room", "Hangar lifts", "B-F5"],
-        ["hangar-lobby", 2, [70, 10, 82, 20], "room", "Hangar lobby", "2-F14"],
-      ] as const
-    ).map(([id, deck, rect, kind, name, code, access]) => ({
-      id,
-      wing: "main",
-      deck,
-      rect: [...rect] as StationRect,
-      kind,
-      district: "freight",
-      name,
-      code,
-      access: (access ??
-        (id.startsWith("own") ? "staff" : "public")) as StationAccess,
-      storeys: id.startsWith("pad")
-        ? LANDING_PAD.bayStoreys
-        : id.startsWith("own")
-          ? LANDING_PAD.hangarStoreys
-          : 1,
-    })),
-    // The upper storeys of the bays and the hangars.
-    ...[padM, padL].flatMap(({ bay, hangar, berth }) =>
-      (
-        [
-          [3, bay, "Landing bay"],
-          [0, hangar, "hangar"],
-          [1, hangar, "hangar"],
-        ] as const
-      ).map(([deck, rect, name]): StationRoom => ({
-        id: `v-${berth.id}-${deck}`,
-        wing: "main",
-        deck,
-        rect: [...rect],
-        kind: "void",
-        district: "freight",
-        name: `open to the ${name}`,
-        code: `${deck}-V${berth.id.slice(1)}`,
-        access: "staff",
-        storeys: 1,
-      })),
-    ),
-  ],
-  doors: [
-    ...KEYSTONE_PLAN.doors,
-    ...(
-      [
-        ["own-hangar-P1", "hangar-way", "x", [47, 18]],
-        ["own-hangar-P2", "hangar-way-2", "y", [57, -40]],
-      ] as const
-    ).map(([a, b, axis, at]): StationDoor => ({
-      id: `${a}--way`,
-      wing: "main",
-      deck: -1,
-      ...{ a, b, axis, at: [...at] },
-      width: 4,
-      kind: "airlock",
-      chamber: 3,
-    })),
-    {
-      id: "hangar-way--way-2",
-      wing: "main",
-      deck: -1,
-      a: "hangar-way-2",
-      b: "hangar-way",
-      axis: "x",
-      at: [61, 18],
-      width: 6,
-      kind: "arch",
-    },
-    {
-      id: "hangar-way--lifts",
-      wing: "main",
-      deck: -1,
-      a: "hangar-lifts",
-      b: "hangar-way",
-      axis: "x",
-      at: [76, 18],
-      width: 6,
-      kind: "arch",
-    },
-    {
-      id: "hangar-lobby--mess",
-      wing: "main",
-      deck: 2,
-      a: "hangar-lobby",
-      b: "mess",
-      axis: "x",
-      at: [77, 20],
-      width: 2,
-      kind: "sliding",
-    },
-  ],
-  links: [
-    ...KEYSTONE_PLAN.links,
-    ...([71, 77] as const).map((x, i): StationLink => ({
-      id: `hangar-lift-${i + 1}`,
-      name: "Hangars",
-      wing: "main",
-      kind: "lift",
-      rect: [x, 11, x + 4, 15],
-      stops: [
-        { deck: -1, room: "hangar-lifts", side: "n" },
-        { deck: 2, room: "hangar-lobby", side: "n" },
-      ],
-    })),
-  ],
-  berths: [...KEYSTONE_PLAN.berths, padM.berth, padL.berth],
-};
-recordStationBaseRevision(
-  KEYSTONE_PAD_PLAN.id,
-  KEYSTONE_PAD_PLAN.revision,
-  KEYSTONE_PLAN.revision,
-);
-
-/** What closes when the pads have taken over: Hangars 1 to 3, the ore dock and the refit dock. */
-const CLOSED = ["H1", "H2", "H3", "ORE", "REFIT"],
-  closedRooms = new Set(
-    KEYSTONE_PLAN.berths
-      .filter(({ id }) => CLOSED.includes(id))
-      .map(({ room }) => room),
-  );
-/** The rooms of a pad carry its name on their signs, as the helm and the list of berths say it. */
-const PAD_SIGNS: Record<string, Pick<StationRoom, "name" | "code">> = {
-  "pad-bay-P1": { name: "Landing pad P1", code: "2-P1" },
-  "pad-bay-P2": { name: "Landing pad P2", code: "2-P2" },
-  "own-hangar-P1": { name: "Your hangar", code: "B-P1" },
-  "own-hangar-P2": { name: "Your hangar", code: "B-P2" },
-  "hangar-way-2": { name: "To pad P2", code: "B-F4" },
-};
-/**
- * And with nothing but the pads, the collars, the gates and the cargo bay for ships (owner, 2026-12-26).
- * The old halls stay as they are, shut, until somebody has a use for them. What they gave is in every own
- * hangar: the yard, repairs, fuel and bought ships. Ore goes through the cargo bay.
- */
-export const KEYSTONE_CLOSED_PLAN: StationPlan = {
-  ...KEYSTONE_PAD_PLAN,
-  revision: 3,
-  rooms: KEYSTONE_PAD_PLAN.rooms.map((room) => ({
-    ...room,
-    ...(closedRooms.has(room.id) && { kind: "room", access: "staff" }),
-    ...PAD_SIGNS[room.id],
-  })),
-  doors: KEYSTONE_PAD_PLAN.doors.map((door) =>
-    door.id === "hangar-way--lifts"
-      ? // As wide as the room behind it: a piece of wall beside it would hide behind the lifts.
-        { ...door, width: 12 }
-      : door.deck === 2 && (closedRooms.has(door.a) || closedRooms.has(door.b))
-        ? { ...door, kind: "staff" }
-        : door,
-  ),
-  berths: KEYSTONE_PAD_PLAN.berths.filter(({ id }) => !CLOSED.includes(id)),
-  lanes: KEYSTONE_PAD_PLAN.lanes.filter(({ id }) => id !== "refit"),
-  // The lines on the floor that led there.
-  routes: KEYSTONE_PAD_PLAN.routes.filter(
-    ({ id }) => id !== "refit" && !id.startsWith("hangar-"),
-  ),
-};
-recordStationBaseRevision(
-  KEYSTONE_CLOSED_PLAN.id,
-  KEYSTONE_CLOSED_PLAN.revision,
-  KEYSTONE_PLAN.revision,
-);
-
 /** What a pilot reads of a berth, the same at the helm, on the map and in the list. */
 export const berthName = ({
   id,
@@ -644,10 +423,6 @@ function stationOpeningClear(
   return true;
 }
 
-/** Old revisions of these still have floors that open round a ship (kind "bay"), until no station
- * stands on them. No other station gets one (owner, 2026-12-26). */
-const STILL_WITH_BAYS = ["keystone", "tumbe"];
-
 /** Everything wrong with a plan, in words. Empty means it can be built. */
 export function stationPlanErrors(plan: StationPlan): string[] {
   const errors: string[] = [];
@@ -772,10 +547,6 @@ export function stationPlanErrors(plan: StationPlan): string[] {
   for (const item of [...plan.fixtures, ...plan.berths])
     if (!rooms.has(item.room)) errors.push(`${item.id} is in a missing room`);
   for (const berth of plan.berths) {
-    if (berth.kind === "bay" && !STILL_WITH_BAYS.includes(plan.id))
-      errors.push(
-        `${berth.id}: no floor opens round a ship. Ships dock on landing pads or at collars`,
-      );
     if (berth.kind !== "pad") continue;
     const bay = rooms.get(berth.room),
       hangar = rooms.get(berth.hangar ?? "");

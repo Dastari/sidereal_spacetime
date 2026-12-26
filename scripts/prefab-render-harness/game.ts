@@ -36,7 +36,6 @@ import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { gateLook } from "@sidereal/content/jump-gates";
 import { gateParts } from "@sidereal/sim/jump-gate";
 import {
-  KEYSTONE_PAD_PLAN,
   KEYSTONE_PLAN,
 } from "@sidereal/content/station-plan";
 import { EVA, prefabEvaModel } from "@sidereal/sim/eva";
@@ -156,7 +155,7 @@ if (perf) {
 }
 
 /** `&pads=1`: with the landing pads. */
-const keystone = q.get("pads") === "1" ? KEYSTONE_PAD_PLAN : KEYSTONE_PLAN;
+const keystone = q.get("pads") === "1" ? KEYSTONE_PLAN : KEYSTONE_PLAN;
 
 /** This ship at a berth of Keystone, as the server and the client would report it. */
 function moored(berthId: string) {

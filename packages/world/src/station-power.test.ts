@@ -105,7 +105,7 @@ beforeEach(() => {
   db.stationPlanHost.insert({
     stationId: "keystone",
     planId: "keystone",
-    planRevision: 1,
+    planRevision: 3,
     systemId: "sol",
     stage: "testers",
   });
@@ -154,7 +154,7 @@ const flip = (targetId: string, on: boolean, n = 0) =>
   setStationSwitch(as(n), { targetId, on, expectedRevision: revision() });
 const market = stationBreakerId("market");
 const sections = stationSections(KEYSTONE_PLAN)!;
-const ways = stationWaysOf(stationStructure("keystone", 1)!);
+const ways = stationWaysOf(stationStructure("keystone", 3)!);
 
 describe("station power on the server", () => {
   it("is fully on before anybody looked, and quiet after that", () => {

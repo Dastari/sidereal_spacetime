@@ -7,7 +7,7 @@ import { stationDeckFrame } from "../packages/sim/src/station-walk";
 import type { StationPlayer } from "./station-smoke";
 
 type Wait = (fn: () => boolean, message: string) => Promise<void>;
-const station = stationStructure("keystone", 1)!;
+const station = stationStructure("keystone", 3)!;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The nearest place in the room from which something can be climbed over. */

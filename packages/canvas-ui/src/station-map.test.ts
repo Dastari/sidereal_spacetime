@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  KEYSTONE_PAD_PLAN,
   KEYSTONE_PLAN as plan,
 } from "@sidereal/content/station-plan";
 import {
@@ -54,14 +53,14 @@ describe("finding a place", () => {
     expect(steps.at(-1)).toBe(`Arrive at ${target.name}`);
   });
   it("leads a crew out of its own hangar, which is on nobody's map", () => {
-    const ways = stationWays(KEYSTONE_PAD_PLAN);
-    for (const { hangar, wing, at } of KEYSTONE_PAD_PLAN.berths)
+    const ways = stationWays(plan);
+    for (const { hangar, wing, at } of plan.berths)
       if (hangar) {
         const here = { wing, deck: -1, room: hangar, at };
         expect(ways.rooms.has(hangar)).toBe(false);
         expect(ways.walk(here, "general")?.[0]?.id).toBe(`${hangar}--way`);
         expect(
-          guideSteps(KEYSTONE_PAD_PLAN, stationGuide(ways, here, "general")!)
+          guideSteps(plan, stationGuide(ways, here, "general")!)
             .length,
         ).toBeGreaterThan(2);
       }

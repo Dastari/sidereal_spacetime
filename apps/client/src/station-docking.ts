@@ -19,12 +19,6 @@ import {
   hasDockingControl,
   type StationPlan,
 } from "@sidereal/content/station-plan";
-import { shipWearsStructure } from "@sidereal/content/ship-structure-paint";
-import {
-  shipsOverChannel,
-  type DeepShip,
-  type ShipOverChannel,
-} from "@sidereal/sim/station-channel";
 import {
   berthPassages,
   type BerthedShip,
@@ -181,44 +175,6 @@ function cargoOf(
       : 0,
   };
 }
-
-/** Ships whose lower hull hangs in the channel of a hangar or comes near to one. */
-function deepShips(
-  db: Db,
-  host: Host,
-  plan: StationPlan,
-): readonly ShipOverChannel[] {
-  const ships: DeepShip[] = [];
-  let now: number | undefined;
-  for (const description of db.visibleShipDescriptions.iter()) {
-    const id = prefabIdOfExterior(description.publishedExteriorAssetId),
-      motion =
-        id && shipWearsStructure(id)
-          ? db.visibleShipMotion.shipId.find(description.shipId)
-          : undefined,
-      model = motion && modelsOf(db, description.shipId)?.eva;
-    if (!motion || !model) continue;
-    const row = [...db.visibleStationBerths.iter()].find(
-      ({ shipId, stationId }) =>
-        shipId === description.shipId && stationId === host.stationId,
-    );
-    now ??= serverSeconds(
-      [...db.visibleStationBerths.iter()].map((r) => r.phaseMicros),
-    );
-    ships.push({
-      id: description.shipId,
-      pose: motionInStation(host, motion),
-      model,
-      berth: row && {
-        id: row.berthId,
-        phase: row.state,
-        seconds: now - Number(row.phaseMicros) / 1e6,
-      },
-    });
-  }
-  return ships.length ? shipsOverChannel(plan, ships) : NO_SHIPS;
-}
-const NO_SHIPS: readonly ShipOverChannel[] = [];
 
 /** A ship's shape, for its doors and its hull. */
 function modelOf(db: Db, shipId: string) {
@@ -469,7 +425,6 @@ export function stationDockingScene(
   const status = traffic(db, host.stationId, shipId);
   const within = inside || !!visit,
     hatches = hatchesOf(db, host.stationId),
-    deep = deepShips(db, host, plan),
     viewer = viewerOf(db, near);
   return {
     revision: [
@@ -505,11 +460,10 @@ export function stationDockingScene(
     ],
     hatches: hatches.map(({ berthId, phase }) => ({ berthId, phase })),
     cargo: cargoOf(db, host.stationId, deliveries.cargo),
-    deep,
     inside: within,
     ...landings(db, near),
     berths: visit
-      ? berthsForWalker(db, host, plan, deep, hangarsBelow(db, near)[0])
+      ? berthsForWalker(db, host, plan, hangarsBelow(db, near)[0])
       : undefined,
   };
 }
@@ -520,12 +474,11 @@ const hatchesOf = (db: Db, stationId: string) =>
   );
 
 let walked: { key: string; berths: BerthPassages } | undefined;
-/** Collars and ships in the bays for the player's own steps, by the rule the server walks by. */
+/** Collars and the ship in their hangar for the player's own steps, by the rule the server walks by. */
 function berthsForWalker(
   db: Db,
   host: Host,
   plan: StationPlan,
-  deep: readonly ShipOverChannel[],
   /** The ship in whose hangar they walk. */
   below: ReturnType<typeof hangarsBelow>[number] | undefined,
 ) {
@@ -556,18 +509,16 @@ function berthsForWalker(
     if (!kind || kind === "cargo") continue;
     // Up in the bay nobody walks beside a ship on its pad.
     if (kind === "pad" && row.shipId !== below?.shipId) continue;
-    const bay = kind === "bay";
     // The collar's door, as the server chose it for this berth.
     const fit = fitBerth(plan, row.berthId, profile);
     const entryId = fit.ok ? fit.fit.entryId : "";
     // Out long enough for people, or the ship's door would still be shut.
-    const open =
-      row.state === "docked" && (bay ? true : openEntries.has(entryId));
+    const open = row.state === "docked" && openEntries.has(entryId);
     keys.push(row.key, String(row.revision), String(open), ...openEntries);
     held.push({
       shipId: row.shipId,
       berthId: row.berthId,
-      kind: bay ? "bay" : kind === "pad" ? "pad" : "collar",
+      kind: kind === "pad" ? "pad" : "collar",
       collarM: row.collarM,
       shiftM: row.shiftM,
       pose: motionInStation(host, motion),
@@ -586,12 +537,9 @@ function berthsForWalker(
     ...keys,
     "/",
     ...[...airlocks].sort(),
-    ...deep.map(({ berthId, ship: { pose, ahead, bridge } }) =>
-      [berthId, pose.x, pose.y, pose.heading, ahead, bridge].join(),
-    ),
   ].join("|");
   if (walked?.key !== key)
-    walked = { key, berths: berthPassages(plan, held, airlocks, deep) };
+    walked = { key, berths: berthPassages(plan, held, airlocks) };
   return walked.berths;
 }
 
@@ -618,10 +566,7 @@ function freeBerths(
   const name = (id: string) => {
     const berth = berths.get(id)!,
       room = rooms.get(berth.room);
-    if (berth.kind === "pad") return "Landing pads";
-    if (berth.kind !== "bay") return room?.name ?? "";
-    // Hangars have a room each: name the district they are in.
-    return plan.districts.find((d) => d.id === room?.district)?.name ?? "";
+    return berth.kind === "pad" ? "Landing pads" : (room?.name ?? "");
   };
   offers = {
     key: full,
@@ -823,7 +768,7 @@ export function dockingPanel(
 }
 
 /** The outer hatches of a ship at a berth that open into the station's air, by the server's rule
- * (`openToStationAir`): the one at the collar, and in a hangar all of them. */
+ * (`openToStationAir`): the one at the collar, and on a pad all of them. */
 export function hatchesIntoStation(
   db: Db,
   shipId: string,
@@ -832,8 +777,7 @@ export function hatchesIntoStation(
   if (claim?.phase !== "docked" && claim?.phase !== "releasing") return;
   const kind = berthKind(db, claim);
   if (kind === "cargo") return;
-  return (hatchId) =>
-    kind === "bay" || kind === "pad" || hatchId === claim.entryId;
+  return (hatchId) => kind === "pad" || hatchId === claim.entryId;
 }
 
 /** Where the berth that the ship has asked for leads: a point in space to steer to, or, when the

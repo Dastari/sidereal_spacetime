@@ -33,7 +33,7 @@ export async function talkSmoke(
   put: (characterId: string, x: number, y: number) => void,
   deck: number,
 ) {
-  const npc = [...npcPlaces(stationStructure("keystone", 1)!).values()].find(
+  const npc = [...npcPlaces(stationStructure("keystone", 3)!).values()].find(
       (n) => n.deck === deck,
     )!,
     { reducers, db } = p.c,

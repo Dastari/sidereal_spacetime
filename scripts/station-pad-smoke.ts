@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import {
-  KEYSTONE_PAD_PLAN as plan,
+  KEYSTONE_PLAN as plan,
   type StationPoint,
 } from "../packages/content/src/station-plan";
 import { DbConnection, tables } from "../packages/net/src/generated";

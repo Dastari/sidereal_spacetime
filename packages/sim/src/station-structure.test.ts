@@ -26,7 +26,7 @@ import {
 } from "./station-walk";
 import { roomsSeenFromSpace, visibleStationRooms } from "./station-visibility";
 
-const keystone = stationStructure("keystone", 1)!;
+const keystone = stationStructure("keystone", 3)!;
 const open = (...doors: string[]): StationPassages => ({
   doors: new Set(doors),
 });
@@ -476,7 +476,7 @@ it("puts glass in part of an outer wall, also in a turned wing", () => {
 });
 
 it("compiles a plan once per station and revision, and survives a bad one", () => {
-  const ref = { stationId: "mine", planId: "home", planRevision: 1 },
+  const ref = { stationId: "mine", planId: "home", planRevision: 3 },
     own = { ...bentPlan(), id: "home" };
   expect(hostedStation(ref)).toBeUndefined();
   let reads = 0;
@@ -496,7 +496,7 @@ it("compiles a plan once per station and revision, and survives a bad one", () =
     hostedStation({ ...ref, planRevision: 2 }, () => ({ plan: bad })),
   ).toBeUndefined();
   // Two stations with a pinned plan share one compiled layout.
-  const pinned = { planId: "keystone", planRevision: 1 };
+  const pinned = { planId: "keystone", planRevision: 3 };
   expect(hostedStation({ stationId: "a", ...pinned })).toBe(
     hostedStation({ stationId: "b", ...pinned }),
   );

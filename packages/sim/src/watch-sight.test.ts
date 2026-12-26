@@ -184,7 +184,7 @@ describe("noticing", () => {
 });
 
 describe("cameras on Keystone", () => {
-  const station = stationStructure("keystone", 1)!,
+  const station = stationStructure("keystone", 3)!,
     cameras = [...cameraEyes(station).values()];
   it("hang on a solid wall of their own room, once each", () => {
     expect(cameras).toHaveLength(STATION_CAMERAS.keystone!.cameras.length);

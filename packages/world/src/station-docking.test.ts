@@ -38,7 +38,6 @@ vi.mock("./character-death", () => ({
 
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import {
-  KEYSTONE_PAD_PLAN,
   KEYSTONE_PLAN as plan,
 } from "@sidereal/content/station-plan";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -2108,8 +2107,8 @@ describe("landing pad with a hangar for each ship", () => {
     for (let i = 0; i < 20 && w.f.claim(a).phase !== "rising"; i++) w.run(1);
     // Nobody can come where it lies now, also not the next ship below this pad.
     expect(lies().deckId).toMatchObject({ deckId: deckId(a.id) });
-    const { hangar } = KEYSTONE_PAD_PLAN.berths.find((b) => b.id === "P2")!,
-      room = KEYSTONE_PAD_PLAN.rooms.find(({ id }) => id === hangar)!;
+    const { hangar } = plan.berths.find((b) => b.id === "P2")!,
+      room = plan.rooms.find(({ id }) => id === hangar)!;
     db.stationBerthClaim.shipId.delete(a.shipId);
     const bring = (who: typeof a) =>
       moorShip(
@@ -2125,7 +2124,7 @@ describe("landing pad with a hangar for each ship", () => {
       deckId: { deckId: deckId(a.shipId), elevationM: -15 },
     });
     giveUpHangar(w.f.context(a.owner), a.shipId);
-    layHangarFloor(w.f.context(a.owner), KEYSTONE_PAD_PLAN, {
+    layHangarFloor(w.f.context(a.owner), plan, {
       ...w.f.claim(a),
       berthId: "P2",
     });

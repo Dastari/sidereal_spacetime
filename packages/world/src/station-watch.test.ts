@@ -267,7 +267,7 @@ describe("people against people", () => {
 
 describe("cameras (#728)", () => {
   const camera = () =>
-    [...cameraEyes(stationStructure("keystone", 1)!).values()].find(
+    [...cameraEyes(stationStructure("keystone", 3)!).values()].find(
       ({ room }) => room === "medical",
     )!;
   const stand = (away: number) => {

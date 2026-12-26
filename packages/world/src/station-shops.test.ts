@@ -247,7 +247,7 @@ function moor() {
   f.db.stationPlanHost.insert({
     stationId: "s1",
     planId: "keystone",
-    planRevision: 1,
+    planRevision: 3,
   });
   f.fill("s1");
 }

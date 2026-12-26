@@ -11,7 +11,6 @@ import {
   stationWays,
 } from "@sidereal/content/station-wayfinding";
 import {
-  KEYSTONE_PAD_PLAN,
   KEYSTONE_PLAN as plan,
   stationLinkOpening,
   type StationPoint,
@@ -180,7 +179,7 @@ const berths = stations.flatMap((hosted) =>
     .filter(
       ({ kind }) =>
         !hosted.plan.baseRevision ||
-        (hosted.plan === KEYSTONE_PAD_PLAN && kind === "pad"),
+        (hosted.plan === plan && kind === "pad"),
     )
     .map((berth) => [hosted.plan.name, berth.id, hosted, berth] as const),
 );

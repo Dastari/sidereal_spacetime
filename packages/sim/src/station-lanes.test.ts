@@ -1,6 +1,5 @@
 import { expect, it, describe } from "vitest";
 import {
-  KEYSTONE_PAD_PLAN,
   KEYSTONE_PLAN as plan,
 } from "@sidereal/content/station-plan";
 import { prefabById } from "@sidereal/content/prefabs";
@@ -302,7 +301,7 @@ describe("approach helper", () => {
     expect(told).toContain(20);
   });
   it("leads round the corner to the landing pad, not through the hangars beside it", () => {
-    const pads = KEYSTONE_PAD_PLAN,
+    const pads = plan,
       way = pads.rooms.filter((r) => r.kind === "bay" && r.rect[1] > 17),
       pad = fitOf("P1", profileOf("fed.m.wayfarer-plan"), pads),
       { pose } = pad,

@@ -66,7 +66,7 @@ function world(stage: string) {
     host = {
       stationId: "keystone",
       planId: "keystone",
-      planRevision: 1,
+      planRevision: 3,
       systemId: system,
       x: far,
       y: far,
@@ -168,7 +168,7 @@ test("leaves field rocks out of a station, for who may know of it", () => {
 test("a field drawn over a station and a gate leaves both and every way to them free, for everybody", () => {
   const gate = { gateId: "g", systemId: system, x: 3_000, y: -2_000 },
     host = {
-      ...{ stationId: "keystone", planId: "keystone", planRevision: 1 },
+      ...{ stationId: "keystone", planId: "keystone", planRevision: 3 },
       ...{ systemId: system, x: 0, y: 0, heading: 0.7, stage: "testers" },
     },
     doc = {
@@ -233,7 +233,7 @@ test("a field drawn over a station and a gate leaves both and every way to them 
 
 test("the free space round a station holds its ways and is farther than a mining laser reaches", () => {
   const host = {
-      ...{ stationId: "keystone", planId: "keystone", planRevision: 1 },
+      ...{ stationId: "keystone", planId: "keystone", planRevision: 3 },
       ...{ x: 0, y: 0, heading: 0 },
     },
     plan = KEYSTONE_PLAN;
@@ -265,7 +265,7 @@ test.each(["home", "acubens"])(
       bodies = new Map(doc.bodies.map((b) => [b.id, b])),
       gates = doc.gates!.map(({ id, x, y }) => ({ gateId: id, x, y })),
       keystone = {
-        ...{ stationId: "keystone", planId: "keystone", planRevision: 1 },
+        ...{ stationId: "keystone", planId: "keystone", planRevision: 3 },
         ...{ x: 599_880, y: 554_185, heading: 0, stage: "public" },
       },
       { blocks } = keepClear(

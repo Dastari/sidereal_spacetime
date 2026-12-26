@@ -108,7 +108,7 @@ beforeEach(() => {
   db.stationPlanHost.insert({
     stationId: "keystone",
     planId: "keystone",
-    planRevision: 1,
+    planRevision: 3,
     systemId: "sol",
     name: "Keystone",
     factionId: "f",

@@ -379,7 +379,7 @@ export async function factorySmoke(
     await putAboard(operator, p, wait, stationId);
 
     const design = lineDesign("keystone-iron")!,
-      plan = stationStructure("keystone", 1)!,
+      plan = stationStructure("keystone", 3)!,
       room = plan.rooms.get("factory")!,
       [ox, oy] = design.origin,
       z = plan.decks.get(room.deck)!.elevationM;

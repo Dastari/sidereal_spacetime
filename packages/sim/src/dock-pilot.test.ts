@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import { KEYSTONE_PAD_PLAN as plan } from "@sidereal/content/station-plan";
+import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import { contactOutline } from "./collision";
 import {
   canDockItself,

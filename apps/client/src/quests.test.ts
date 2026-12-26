@@ -5,7 +5,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { questLead, shownFrom } from "./quest-lead";
 import { createQuests, roomOf, targetOf, type QuestHost } from "./quests";
 
-const station = { stationId: "s", planId: "keystone", planRevision: 1 };
+const station = { stationId: "s", planId: "keystone", planRevision: 3 };
 const at = npcPlaces(hostedStation(station)!).get("keystone.general")!;
 const here = { station, deck: at.deck, x: at.faces[0], y: at.faces[1] };
 const reward = {

@@ -14,7 +14,6 @@ sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
 import cargo  # noqa: E402,F401
-import channel  # noqa: E402,F401
 from mathutils import Vector  # noqa: E402
 
 import docks  # noqa: E402,F401
@@ -24,6 +23,7 @@ import floors  # noqa: E402,F401
 import glb  # noqa: E402
 import hull  # noqa: E402,F401
 import openings  # noqa: E402
+import pads  # noqa: E402,F401
 import platforms  # noqa: E402,F401
 import rooftops  # noqa: E402,F401
 import walls  # noqa: E402,F401

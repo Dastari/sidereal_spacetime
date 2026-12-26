@@ -11,7 +11,7 @@ const table = (key: string, rows: object[] = []) => ({
       rows.find((row) => (row as Record<string, unknown>)[key] === id),
   },
 });
-const doorstep = berthDoorstep(stationStructure("keystone", 1)!, "N2")!;
+const doorstep = berthDoorstep(stationStructure("keystone", 3)!, "N2")!;
 const ship = {
   instanceId: "wren",
   documentJson: "{doc}",
@@ -65,7 +65,7 @@ function world(o: {
       {
         stationId: "keystone",
         planId: "keystone",
-        planRevision: 1,
+        planRevision: 3,
         factionId: "federation",
         systemId: "sol",
         x: 0,
@@ -91,7 +91,7 @@ it("asks for the station's files with the berth, and for its rooms with the clam
         station: {
           id: "keystone",
           planId: "keystone",
-          planRevision: 1,
+          planRevision: 3,
           factionId: "federation",
         },
       },
@@ -133,7 +133,7 @@ it("does not take another ship for the one at the berth", () => {
 });
 
 it("makes the room behind the nearest hatch ready for somebody who floats there (#772)", () => {
-  const south = berthDoorstep(stationStructure("keystone", 1)!, "EVA-S")!;
+  const south = berthDoorstep(stationStructure("keystone", 3)!, "EVA-S")!;
   const near = boardingAhead(world({ floats: [59, 5] }))!;
   expect(near.files).toBe(true);
   expect(near.ahead).toMatchObject({

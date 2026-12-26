@@ -167,7 +167,7 @@ async function cameraSmoke(
       broken = () =>
         [...p.c.db.visibleBrokenCameras.iter()].map(({ cameraId }) => cameraId);
     assert.deepEqual(broken(), []);
-    const eye = cameraEyes(stationStructure("keystone", 1)!).get(
+    const eye = cameraEyes(stationStructure("keystone", 3)!).get(
       "cam-arrivals-3",
     )!;
     // First, because nobody talks to somebody whom the Watch is after.

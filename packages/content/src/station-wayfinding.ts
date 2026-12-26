@@ -520,7 +520,7 @@ export function stationSigns(
       }
     // Berths along the quay you stand on.
     const quay = plan.berths.filter(
-      (b) => b.room === fixture.room && b.kind !== "eva" && b.kind !== "bay",
+      (b) => b.room === fixture.room && b.kind !== "eva",
     );
     const turned = Math.round(fixture.rotationDeg / 90) % 2 !== 0;
     const front: StationFacing = turned ? 1 : 0;

@@ -352,7 +352,7 @@ function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
   operator("a station", (ctx) => {
     worldModule.operatorPlaceStation(ctx, {
       ...{ operationId: "run-station", stationId: "run-keystone" },
-      ...{ planId: "keystone", planRevision: 1, systemId: here.systemId },
+      ...{ planId: "keystone", planRevision: 3, systemId: here.systemId },
       ...{ name: "Keystone", factionId: "federation", stage: "testers" },
       ...host,
     });
