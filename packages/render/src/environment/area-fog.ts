@@ -93,7 +93,7 @@ void main(){
  float open=1.-bank;
  float edge=open*(.35+.65*small.b);
  float folds=smoothstep(.44,.84,sky.r*.7+small.g*.3);
- vec3 c=fogColor*(.12+1.5*cloud*cloud)+fogGlow*(edge*edge*(.10+.80*deep)+.03*small.r)*(1.-.5*away);
+ vec3 c=fogColor*(.12+1.5*cloud*cloud)+fogGlow*(edge*edge*(.08+.58*deep)+.03*small.r)*(1.-.5*away);
  c+=fogGlow*away*(.015+.58*folds*folds+.26*folds*small.b);
  c+=fogGlow*wisp*.16;
  float billow=.015+2.7*cloud*cloud*cloud*(.4+1.2*small.g);

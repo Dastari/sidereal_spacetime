@@ -212,7 +212,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
         : 0;
       if (stone.share) {
         stone.rim = [...ambience.fog.glow];
-        const lit = bright * (struck?.near ? 1.1 : 0.45);
+        const lit = bright * (struck?.near ? 0.55 : 0.25);
         stone.strike = [hue[0] * lit, hue[1] * lit, hue[2] * lit];
         const at_ = struck?.near ? center : toStrike.scale(95);
         stone.strikeAt = [at_.x, at_.y + (struck?.near ? 30 : 0), at_.z];
