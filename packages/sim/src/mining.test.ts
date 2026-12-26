@@ -1,15 +1,19 @@
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { expect, test } from "vitest";
 import { prefabById } from "@sidereal/content/prefabs";
-import { uniqueModel } from "@sidereal/content/roll-models";
+import { rollModel, uniqueModel } from "@sidereal/content/roll-models";
 import {
+  WARSHIP_GEAR_SHARE,
+  WARSHIP_LOOT_LEVEL,
   fieldFindLootTable,
   fieldFindScrapBill,
   miningChunkDurationMicros,
   miningLasers,
   miningPiecePosition,
   veinAppearanceForMaterial,
+  warshipLootTable,
 } from "./mining";
+import { rollLootTable } from "./salvage";
 
 test("miningLasers extracts installed mining-laser mounts from real ship prefabs and scales cut time", () => {
   const shard = prefabById("cry.m.shard-plan")!;
@@ -69,4 +73,19 @@ test("vein appearances, floating piece clearance, scrap bills, and loot crate po
       /^(crew-|wardrobe-t[12]-|carbine$)|-security$/.test(id),
     ),
   ).toEqual([]);
+});
+
+test("personal gear lies only in some wrecks of computer-flown warships, and is of their level", () => {
+  let found = 0;
+  for (let i = 0; i < 2_000; i++) {
+    const drops = rollLootTable(`wreck-${i}`, warshipLootTable(`ship-${i}`));
+    expect(drops.length).toBeLessThanOrEqual(1);
+    for (const { itemId } of drops)
+      expect(rollModel(itemId)!.firstLevel).toBeLessThanOrEqual(
+        WARSHIP_LOOT_LEVEL,
+      );
+    found += drops.length;
+  }
+  expect(found / 2_000).toBeGreaterThan(WARSHIP_GEAR_SHARE - 0.04);
+  expect(found / 2_000).toBeLessThan(WARSHIP_GEAR_SHARE + 0.04);
 });
