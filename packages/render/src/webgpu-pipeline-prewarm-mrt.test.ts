@@ -164,6 +164,23 @@ void main() { gl_FragColor = vec4(1.0); }`,
     return prewarm;
   };
 
+  it("warms the flight glass blend on a single target without changing the live alpha mode", async () => {
+    const glass = await hiddenBox("glass", false);
+    glass.material!.alpha = 0.5;
+    glass.material!.alphaMode = Constants.ALPHA_COMBINE;
+    await compile(glass, false);
+    const prewarm = controller();
+    prewarm.enqueue(glass, "ship-bank");
+    const before = liveState(harness);
+    prewarm.step({ maxCpuMsPerFrame: 1000 });
+    expect(descriptors[0]?.fragment.targets[0]?.blend?.color).toMatchObject({
+      srcFactor: "src-alpha",
+      dstFactor: "one-minus-src-alpha",
+    });
+    expect(liveState(harness)).toBe(before);
+    prewarm.dispose();
+  });
+
   it("creates the exact attachments of a pre-pass draw and leaves the engine state alone", async () => {
     usePrePass();
     const lit = await hiddenBox("lit", true);

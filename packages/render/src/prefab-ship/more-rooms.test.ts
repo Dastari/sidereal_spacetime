@@ -309,3 +309,31 @@ it("the hull seen from outside needs no more than the rooms that show there", ()
   // All but the fighters, whose cockpit one looks into.
   expect(same).toBeGreaterThan(SHIP_PLANS.length / 2);
 }, 120_000);
+
+it("does not warm empty room door batches when first switching the Bastion to flight", async () => {
+  serveAssets();
+  const scene = makeScene();
+  configureShipBatches(scene);
+  const root = new TransformNode("ship", scene),
+    view = (await loadPrefabShipPresentation(
+      scene,
+      root,
+      installed("fed.l.bastion-plan"),
+      undefined,
+      "{}",
+      undefined,
+      true,
+    ))!;
+  const slab = root
+    .getChildMeshes()
+    .find((mesh) => mesh.material?.name === "structure-door-slab")!;
+  expect(slab.hasThinInstances).toBe(true);
+  view.setInterior(false);
+  expect(slab.hasThinInstances).toBe(false);
+  const check = vi.spyOn(slab, "isReady");
+  view.warmInactiveBank!(scene.meshes.length);
+  expect(check).not.toHaveBeenCalled();
+  view.setInterior(true);
+  expect(slab.hasThinInstances).toBe(true);
+  view.dispose();
+}, 120_000);

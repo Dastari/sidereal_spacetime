@@ -1,3 +1,4 @@
+import { cabinReceiver } from "./cabin-lighting";
 import { driveProfiles } from "./prefab-ship/drive-technology";
 import { batchDriveLights } from "./prefab-ship/formation-lights";
 import { shipBatchesEnabled } from "./prefab-ship/ship-palette";
@@ -39,6 +40,7 @@ import { notifySceneViewTransition } from "./session-resources";
 import {
   enqueueWebGPUPipelinePrewarm,
   getWebGPUPipelinePrewarm,
+  prepareDrawsAhead,
 } from "./webgpu-pipeline-prewarm";
 import { moldedLightRig } from "./molded-plastic";
 import {
@@ -370,6 +372,26 @@ export async function loadPrefabShipPresentation(
         if (!outside) {
           outside = flightBank(view.root);
           guns = outside && turningBatches(outside);
+          // These layouts first draw together at the helm. Ask for them
+          // as the flight bank is assembled, before the parked ship and
+          // the station queue hundreds of individual surfaces.
+          if (outside && interior) {
+            const draws = outside
+              .getChildMeshes()
+              .filter(
+                (mesh) =>
+                  mesh.isVisible &&
+                  (mesh.metadata?.shipStructure ||
+                    mesh.metadata?.helmBatch ||
+                    mesh.hasThinInstances),
+              );
+            void prepareDrawsAhead(
+              scene,
+              draws,
+              () => !disposed && interior,
+              "ship-bank",
+            );
+          }
         }
         if (outside?.isEnabled()) guns?.update(true);
       });
@@ -709,6 +731,19 @@ export async function loadPrefabShipPresentation(
           }
           warmBank = bankWarmup(warmQueue, (mesh) => {
             if (mesh.isDisposed()) return true;
+            // A door batch with no boards still has its instance buffers.
+            // Babylon would compile a non-instanced variant it never draws.
+            if (!mesh.hasThinInstances && mesh.isVerticesDataPresent("world0"))
+              return true;
+            // The deck has already drawn with its room lights. Checking that
+            // same paint after switching them off builds an unused variant.
+            if (
+              !interior &&
+              cabinReceiver(mesh) &&
+              mesh.subMeshes?.length &&
+              mesh.subMeshes.every((sub) => sub.effect?.isReady())
+            )
+              return true;
             if (!warmedMeshes.has(mesh) && !mesh.isReady(true)) return false;
             warmedMeshes.add(mesh);
             if (prewarmer?.supported && !warmedPipelineMeshes.has(mesh)) {
