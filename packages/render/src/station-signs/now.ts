@@ -123,6 +123,7 @@ export function panelsNow(
     return {
       at,
       aim: step?.aim,
+      toDeck: step?.toDeck,
       metres: step?.distance ?? 0,
       // Who is led to a suit lock must know that no ship waits there.
       exit: berth?.kind === "eva" ? "AIRLOCK" : (step?.goal ?? ""),
@@ -155,6 +156,7 @@ export function panelsNow(
         stationToWing({ ...wing, origin: at, angleDeg: -facing }, way.aim);
       const warning = {
         drill: way.drill,
+        toDeck: way.toDeck,
         airlock: way.exit === "AIRLOCK",
         evacuation: out,
         arrow: aim && signArrow([0, 0], aim, 0),

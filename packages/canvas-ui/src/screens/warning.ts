@@ -14,21 +14,26 @@ export function drawWarning(
   r: Rect,
   warning: ScreenWarning,
 ) {
-  const { arrow, drill, evacuation, airlock } = warning,
+  const { arrow, drill, evacuation, airlock, toDeck } = warning,
+    deck = toDeck === undefined ? "" : `Deck ${toDeck}`,
     destination =
-      arrow === undefined ? "Wait here" : airlock ? "Airlock" : "Way out",
+      arrow === undefined
+        ? "Wait here"
+        : deck || (airlock ? "Airlock" : "Way out"),
     prefix = drill ? "Drill · " : evacuation ? "" : "Alert · ",
     words = nameText(prefix + destination),
     short = nameText(
       arrow === undefined
         ? "Wait"
-        : airlock
-          ? "Airlock"
-          : drill
-            ? "Drill"
-            : evacuation
-              ? "Exit"
-              : "Alert",
+        : deck
+          ? deck
+          : airlock
+            ? "Airlock"
+            : drill
+              ? "Drill"
+              : evacuation
+                ? "Exit"
+                : "Alert",
     ),
     { x, y, w, h } = r,
     pad = Math.min(w, h) * 0.09,
