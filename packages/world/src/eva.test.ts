@@ -20,7 +20,8 @@ vi.mock("./construction-pilot-authority", () => ({
 vi.mock("./construction-doors", () => ({
   constructionCollision: () => ({ stub: true }),
 }));
-vi.mock("./construction-standing-support", () => ({
+vi.mock("./construction-standing-support", async (original) => ({
+  ...(await original<typeof import("./construction-standing-support")>()),
   createConstructionStandingSupport: () => () => 0.1875,
 }));
 vi.mock("@sidereal/sim/construction-collision", () => ({
