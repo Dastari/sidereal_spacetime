@@ -728,6 +728,8 @@ function requestedSlots(preview: string, count: number): FloorCrate[] {
     slots.some(
       (slot) =>
         !slot ||
+        typeof slot.x !== "number" ||
+        typeof slot.y !== "number" ||
         !Number.isSafeInteger(slot.x * 2) ||
         !Number.isSafeInteger(slot.y * 2) ||
         !Number.isInteger(slot.quarterTurns) ||
@@ -753,7 +755,8 @@ function dockPlan(
   if (releases.length !== args.containerIds.length)
     fail("Choose each free crate once");
   const claim = berthClaimOf(db, shipId)!,
-    binding = shipPrefabBinding(db, shipId)!;
+    binding = shipPrefabBinding(db, shipId);
+  if (!binding) return fail("No cargo hold here");
   const deck = stationDockDeck(at.plan),
     floor = floorCrates(ctx, stationId, at.plan, deck),
     reserved: Crate[] = [];

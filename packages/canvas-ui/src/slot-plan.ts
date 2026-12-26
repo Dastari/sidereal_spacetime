@@ -41,7 +41,7 @@ const states = new WeakMap<
 function dimensions(width: number, p: SlotPlan) {
   const cell = Math.min(
     26,
-    Math.floor(240 / p.rows),
+    Math.max(1, Math.floor(240 / p.rows)),
     Math.max(18, Math.floor(width / p.columns)),
   );
   const columns = Math.min(p.columns, Math.max(1, Math.floor(width / cell)));
@@ -64,7 +64,8 @@ export function drawSlotPlan(ui: CanvasUI, r: Rect, p: SlotPlan) {
   const pan = (x: number) => Math.min(limit, Math.max(0, Math.round(x)));
   if (state.selected !== p.selected) {
     state.selected = p.selected;
-    if (selected) state.left = pan(selected.x + (selected.w - columns) / 2);
+    if (selected && !state.grab)
+      state.left = pan(selected.x + (selected.w - columns) / 2);
   }
   state.left = pan(state.left);
   const left = state.left;

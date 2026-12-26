@@ -4,7 +4,11 @@ import type { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import type { CargoContainerSpec } from "@sidereal/sim/cargo-containers";
+import type { DockTarget } from "@sidereal/sim/station-cargo";
+import {
+  cargoContainerSpec,
+  type CargoContainerSpec,
+} from "@sidereal/sim/cargo-containers";
 import {
   hologramColour,
   hologramData,
@@ -51,10 +55,7 @@ void main() {
 
 /** A projection exists immediately, even while the verified prop is loading.
  * One quad and one ghost, reused as the cursor moves or the item rotates. */
-export function createCargoPreview(
-  parent: TransformNode,
-  spec: CargoContainerSpec,
-) {
+function createFootprint(parent: TransformNode, spec: CargoContainerSpec) {
   const scene = parent.getScene();
   const w = spec.footprintCellsX,
     d = spec.footprintCellsY;
@@ -77,6 +78,75 @@ export function createCargoPreview(
   pad.parent = parent;
   pad.position.y = 0.022;
   pad.isPickable = false;
+  return {
+    move(center: Matrix, valid: boolean) {
+      ink
+        .setColor3("tint", hologramColour(valid ? "fits" : "blocked"))
+        .setFloat("blocked", valid ? 0 : 1);
+      ink.depthFunction = valid ? 0 : Constants.ALWAYS;
+      pad.setPreTransformMatrix(center);
+    },
+    dispose() {
+      pad.dispose();
+      ink.dispose();
+    },
+  };
+}
+
+/** Local order previews share the placement shader. Never add a second cargo
+ * model or a pickable surface. A hidden room supplies no matrix. */
+export function cargoOutlines(parent: TransformNode) {
+  const drawn = new Map<
+    string,
+    { key: string; pad: ReturnType<typeof createFootprint> }
+  >();
+  function dispose() {
+    for (const { pad } of drawn.values()) pad.dispose();
+    drawn.clear();
+  }
+  return {
+    dispose,
+    update(
+      targets: readonly DockTarget[] | undefined,
+      position: (t: DockTarget) => Matrix | undefined,
+    ) {
+      if (!targets?.length) {
+        if (!drawn.size) return false;
+        dispose();
+        return true;
+      }
+      const old = new Set(drawn.keys());
+      let changed = false;
+      for (const t of targets) {
+        if (t.reason) continue;
+        const centre = position(t);
+        if (!centre) continue;
+        old.delete(t.id);
+        const key = [t.sizeClass, t.x, t.y, t.quarterTurns].join("/");
+        const before = drawn.get(t.id);
+        if (before?.key === key) continue;
+        const pad =
+          before?.pad ??
+          createFootprint(parent, cargoContainerSpec(t.sizeClass)!);
+        pad.move(centre, true);
+        drawn.set(t.id, { key, pad });
+        changed = true;
+      }
+      for (const id of old) {
+        drawn.get(id)!.pad.dispose();
+        drawn.delete(id);
+      }
+      return changed || old.size > 0;
+    },
+  };
+}
+
+export function createCargoPreview(
+  parent: TransformNode,
+  spec: CargoContainerSpec,
+) {
+  const scene = parent.getScene(),
+    pad = createFootprint(parent, spec);
   const light = hologramMaterial("cargo-hologram", scene);
   const ghost = setMeshRole(new Mesh("cargo-hologram", scene), "effect");
   ghost.material = light;
@@ -97,19 +167,13 @@ export function createCargoPreview(
       // Green fits and red does not, as in the storage grids.
       const state = valid ? "fits" : "blocked";
       setHologram(light, state);
-      ink
-        .setColor3("tint", hologramColour(state))
-        .setFloat("blocked", valid ? 0 : 1);
-      // Keep the warning visible if a blocking item occupies the entire pad.
-      ink.depthFunction = valid ? 0 : Constants.ALWAYS;
-      pad.setPreTransformMatrix(center);
+      pad.move(center, valid);
       ghost.setPreTransformMatrix(pose);
     },
     dispose() {
       ghost.dispose();
       light.dispose();
       pad.dispose();
-      ink.dispose();
     },
   };
 }
