@@ -65,6 +65,7 @@ import { refreshSignals } from "./scanner-signals";
 import { findPlaces, setWildGates } from "./hidden-places";
 import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
+import { lastingSecretRow, makeLastingSecret } from "./lasting-secret";
 import {
   changeMarkKey,
   gatherMarkChance,
@@ -782,11 +783,19 @@ import * as research from "./research";
 import * as researchTables from "./research-tables";
 import * as stationSight from "./station-sight";
 import * as stationSightTables from "./station-sight-tables";
+import * as screenFeedTables from "./screen-feed-tables";
+import * as screenFeeds from "./screen-feeds";
 import * as stationAlarm from "./station-alarm";
+import * as stationMap from "./station-map";
 import {
-  ownShipRadiation as shipRadiationView,
-  stepStarRadiation,
-} from "./star-radiation";
+  characterStationMap,
+  ownStationMapProjection,
+} from "./station-map-tables";
+import * as hazards from "./ship-hazards";
+import {
+  shipLightning,
+  visibleShipLightningProjection,
+} from "./ship-hazard-tables";
 import {
   ownShipRadiationProjection,
   shipRadiation,
@@ -797,6 +806,8 @@ import * as stationWork from "./rules/work";
 import * as reactions from "./rules/reactions";
 import * as scenes from "./rules/scenes";
 import * as ruleTables from "./rules/tables";
+import * as knowledge from "./rules/knowledge";
+import * as knowledgeTables from "./rules/knowledge-tables";
 import * as armoury from "./armoury";
 import * as armouryTables from "./armoury-tables";
 import * as factoryBuilding from "./factory-building";
@@ -1160,6 +1171,7 @@ const db = schema(
     shipOrdnanceImpact,
     shieldSector,
     shipRadiation,
+    shipLightning,
     shieldImpact,
     shipDisruption,
     shipMountActivation,
@@ -1248,6 +1260,7 @@ const db = schema(
     shipVicinity,
     viewMark,
     scannerMarkKey,
+    lastingSecretRow,
     shipPowerLevel,
     shipRest,
     shipBurnerShown,
@@ -1302,6 +1315,7 @@ const db = schema(
     stationFound: stationPlanTables.stationFound,
     stationVisit: stationPlanTables.stationVisit,
     stationOutlook: stationPlanTables.stationOutlook,
+    stationSight: stationPlanTables.stationSight,
     stationBerthClaim: stationDockingTables.stationBerthClaim,
     stationBerthState: stationDockingTables.stationBerthState,
     hangarGuest: stationDockingTables.hangarGuest,
@@ -1322,7 +1336,11 @@ const db = schema(
     stationNotice: stationSightTables.stationNotice,
     stationCameraFault: stationSightTables.stationCameraFault,
     stationAlarm: stationSightTables.stationAlarm,
+    characterStationMap,
     stationCameraWatch: stationSightTables.stationCameraWatch,
+    stationScreenPick: screenFeedTables.stationScreenPick,
+    stationScreenWatch: screenFeedTables.stationScreenWatch,
+    stationScreenRoom: screenFeedTables.stationScreenRoom,
     ruleState: ruleTables.ruleState,
     personNote: ruleTables.personNote,
     characterQuest: ruleTables.characterQuest,
@@ -1332,6 +1350,10 @@ const db = schema(
     activeScene: ruleTables.activeScene,
     ruleHealth: ruleTables.ruleHealth,
     ruleTrace: ruleTables.ruleTrace,
+    characterFact: knowledgeTables.characterFact,
+    characterLead: knowledgeTables.characterLead,
+    activeReading: knowledgeTables.activeReading,
+    activeHearing: knowledgeTables.activeHearing,
     armouryCopy: armouryTables.armouryCopy,
     armouryRounds: armouryTables.armouryRounds,
     stationRackGuest: stationRacksTables.stationRackGuest,
@@ -2242,6 +2264,7 @@ function walkUpToNow(
   due += noted;
   if (due <= 0n) return open();
   walkFor(ctx, actor.id, command, due, new Timestamp(lastStep));
+  screenFeeds.checkScreenWatcher(ctx, actor.id);
   return open();
 }
 /** Before any action of a player: the body stands where the repeats of its held key have brought it. */
@@ -2252,7 +2275,7 @@ function settleWalk(ctx: WorldContext) {
     command = actor && ctx.db.input.characterId.find(actor.id);
   if (!actor || !command?.walkDueMicros) return;
   const lastStep = lastStepMicros(ctx.db);
-  if (lastStep !== undefined && holdsWalk(ctx, actor, command))
+  if (lastStep !== undefined && holdsWalk(ctx, actor, command)) {
     walkFor(
       ctx,
       actor.id,
@@ -2260,6 +2283,8 @@ function settleWalk(ctx: WorldContext) {
       command.walkDueMicros,
       new Timestamp(lastStep),
     );
+    screenFeeds.checkScreenWatcher(ctx, actor.id);
+  }
   const stored = ctx.db.input.characterId.find(actor.id);
   if (stored) ctx.db.input.characterId.update({ ...stored, walkDueMicros: 0n });
 }
@@ -2496,6 +2521,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     fillPlaces(ctx.db);
     fillInstanceHeads(ctx.db);
     changeMarkKey(ctx);
+    makeLastingSecret(ctx);
     auth.expireSessions(ctx);
     construction.expireGrants(ctx);
     passengers.expireShipPassengers(ctx);
@@ -2511,7 +2537,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     compartmentPressure.stepShipAtmospheres(ctx);
     stepStruck(ctx);
     combatDamage.stepDamage(ctx);
-    stepStarRadiation(ctx, previous?.last);
+    hazards.stepShipHazards(ctx, previous?.last);
     stepItemEffects(ctx);
     substances.stepSubstances(ctx);
     // After this tick's damage: a dead character never finishes a medkit.
@@ -3055,6 +3081,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     }
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
+    screenFeeds.checkScreenWatchers(ctx);
     if (!asleep && secondChanged) {
       stationJobs.stepStationJobs(ctx);
       quests.stepQuestVisits(ctx);
@@ -3083,7 +3110,11 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     );
     if (placesResult.changed)
       shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);
-    if (secondChanged) findPlaces(ctx);
+    if (secondChanged) {
+      stationWays.checkStationSights(ctx.db);
+      findPlaces(ctx);
+      knowledge.stepLeads(ctx, connected);
+    }
     if (movedLately) refreshSignals(ctx, movedLately);
   } finally {
     noteStepBefore(undefined);
@@ -3696,6 +3727,11 @@ export const evaSetNightVision = db.reducer(
   { on: t.bool() },
   auth.gameAction(alive(eva.evaSetNightVision), true),
 );
+/** The lamps on helmet and gun, on or off. */
+export const evaSetLamp = db.reducer(
+  { on: t.bool() },
+  auth.gameAction(alive(eva.evaSetLamp), true),
+);
 export const setShipGravity = db.reducer(
   {
     shipId: t.string(),
@@ -3995,7 +4031,12 @@ export const ownShipShields = db.view(
 export const ownShipRadiation = db.view(
   { name: "own_ship_radiation", public: true },
   t.array(ownShipRadiationProjection),
-  auth.gameView(shipRadiationView),
+  auth.gameView(hazards.ownShipRadiation),
+);
+export const visibleShipLightning = db.view(
+  { name: "visible_ship_lightning", public: true },
+  t.array(visibleShipLightningProjection),
+  auth.gameView(hazards.visibleShipLightning),
 );
 export const ownSimulationStats = db.view(
   { name: "own_simulation_stats", public: true },
@@ -5722,6 +5763,26 @@ export const visibleStationGates = db.view(
   t.array(stationWaysTables.visibleStationGateProjection),
   auth.gameView(stationWays.visibleStationGates),
 );
+// Camera pictures on the screens the player stands at, and who is on them (#1761).
+export const ownScreenFeeds = db.view(
+  { name: "own_screen_feeds", public: true },
+  t.array(screenFeedTables.screenFeedProjection),
+  auth.gameView(screenFeeds.ownScreenFeeds),
+);
+export const visibleScreenPeople = db.view(
+  { name: "visible_screen_people", public: true },
+  t.array(screenFeedTables.screenPersonProjection),
+  auth.gameView(screenFeeds.visibleScreenPeople),
+);
+export const visibleScreenLooks = db.view(
+  { name: "visible_screen_looks", public: true },
+  t.array(crewPresentation.crewPresentationProjection),
+  auth.gameView(screenFeeds.visibleScreenLooks),
+);
+export const switchScreenCamera = db.reducer(
+  { screenId: t.string(), slot: t.i32(), cameraId: t.string() },
+  auth.gameAction(alive(screenFeeds.switchScreenCamera), true),
+);
 export const callStationLift = db.reducer(
   { liftId: t.string(), deck: t.i32() },
   auth.gameAction(alive(stationWays.callLift), true),
@@ -5934,6 +5995,16 @@ export const ownStationAlarm = db.view(
   t.array(stationSightTables.stationAlarmProjection),
   auth.gameView(stationAlarm.ownStationAlarm),
 );
+// What the character who plays now knows of each station they have been on (#1808).
+export const ownStationMaps = db.view(
+  { name: "own_station_maps", public: true },
+  t.array(ownStationMapProjection),
+  auth.gameView(stationMap.ownStationMaps),
+);
+export const takeStationMap = db.reducer(
+  { fixtureId: t.string() },
+  auth.gameAction(alive(stationMap.takeStationMap), true),
+);
 // What a guard says to the player (#879).
 export const ownReactions = db.view(
   { name: "own_reactions", public: true },
@@ -5969,6 +6040,44 @@ export const ownQuests = db.view(
   { name: "own_quests", public: true },
   t.array(ruleTables.ownQuestProjection),
   auth.gameView(quests.ownQuests),
+);
+export const ownQuestPast = db.view(
+  { name: "own_quest_past", public: true },
+  t.array(ruleTables.ownQuestPastProjection),
+  auth.gameView(quests.ownQuestPast),
+);
+// What the character knows, and what they read or hear at this moment (#1783).
+export const ownKnowledge = db.view(
+  { name: "own_knowledge", public: true },
+  t.array(knowledgeTables.ownKnowledgeProjection),
+  auth.gameView(knowledge.ownKnowledge),
+);
+export const ownLeads = db.view(
+  { name: "own_leads", public: true },
+  t.array(knowledgeTables.ownLeadProjection),
+  auth.gameView(knowledge.ownLeads),
+);
+export const ownReading = db.view(
+  { name: "own_reading", public: true },
+  t.array(knowledgeTables.ownReadingProjection),
+  auth.gameView(knowledge.ownReading),
+);
+export const ownHearing = db.view(
+  { name: "own_hearing", public: true },
+  t.array(knowledgeTables.ownHearingProjection),
+  auth.gameView(knowledge.ownHearing),
+);
+export const readThing = db.reducer(
+  { piece: t.string() },
+  auth.gameAction(alive(knowledge.readThing), true),
+);
+export const stopReading = db.reducer(
+  {},
+  auth.gameAction(knowledge.stopReading, true),
+);
+export const crossLead = db.reducer(
+  { topic: t.string(), crossed: t.bool() },
+  auth.gameAction(knowledge.crossLead),
 );
 export const ownStationWork = db.view(
   { name: "own_station_work", public: true },

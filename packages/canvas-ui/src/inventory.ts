@@ -322,6 +322,11 @@ const looseUnits = (state: InventoryState, definitionId: string) =>
         isCarried(state, i),
     )
     .reduce((n, i) => n + (i.quantity ?? 1), 0);
+const ACTION_REQUIRES_USE = "Action slots hold what you wear or use";
+/** The same rule as `assignHotbar` of the server. */
+const fitsAction = (item: InventoryItem | undefined) =>
+  !!item &&
+  !!(itemDefinitionOf(item)?.equipSlot || supplyEffect(item.definitionId));
 const QUICK_REQUIRES_CARRY = "Carry this item before binding a quick slot.";
 /** Shared logical cell size; overflow scrolls instead of shrinking footprints. */
 export const INVENTORY_CELL_SIZE = SLOT_SIZE;
@@ -1290,7 +1295,8 @@ export function createInventoryUI(
         ? {
             rect: overlay.rect,
             framed: true,
-            valid: true,
+            valid: fitsAction(item),
+            reason: fitsAction(item) ? undefined : ACTION_REQUIRES_USE,
             bind: true,
             commit: () => {
               actions.assignHotbar(n, item.id);
@@ -2952,14 +2958,21 @@ export function createInventoryUI(
       pending,
       assign,
       binding: assign && !!selected,
+      actionAllowed:
+        !selected || fitsAction(state.items.find((i) => i.id === selected)),
       quickAllowed:
         !selected ||
         state.items.some((i) => i.id === selected && isCarried(state, i)),
       icon: itemIcon,
       activate: (n) => {
         if (assign && selected) {
-          actions.assignHotbar(n, selected);
-          cancelHeld();
+          if (fitsAction(state.items.find((i) => i.id === selected))) {
+            actions.assignHotbar(n, selected);
+            cancelHeld();
+          } else {
+            message = ACTION_REQUIRES_USE;
+            cancelHeld();
+          }
         } else if (state.hotbar.some((h) => h.slot === n)) {
           const id = state.hotbar.find((h) => h.slot === n)?.itemId;
           const item = state.items.find((i) => i.id === id);
@@ -4036,3 +4049,20 @@ export function createInventoryUI(
 }
 
 export { icon as drawInventoryIcon };
+/** Draws the first of these things whose picture is there, and until then nothing: on a
+ * sign a plain box says less than an empty place. */
+export function drawFirstPicture(
+  ui: CanvasUI,
+  things: readonly InventoryDefinition[],
+  r: Rect,
+) {
+  for (const d of things) {
+    const bitmap = requestIcon(
+      ui,
+      gearPicture(d, false)?.sheet.url ?? inventoryIconUrl(d),
+    );
+    if (bitmap?.complete && bitmap.naturalWidth) return icon(ui, d, r);
+    // The next one stands in only for a picture that is not to be had.
+    if (bitmap && !bitmap.complete) return;
+  }
+}

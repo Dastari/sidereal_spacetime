@@ -188,21 +188,6 @@ export function resolveCargoRight(reader: CargoAccessReader) {
     );
   return { actor, visit, instance, gameOwned, stationVisit, grant };
 }
-/** Which crates of the viewer's deck they may look into once they stand beside one, or undefined
- * for none. Does not read the position, so a view on it does not run at every step. */
-export function inspectableCargo(
-  reader: CargoInventoryReader,
-): ((rootContainerId: string) => boolean) | undefined {
-  const right = resolveCargoRight(reader);
-  if ("ok" in right) return;
-  const { actor, visit } = right;
-  return (containerId) =>
-    reader.stationContainerInspectCheck?.({
-      containerId,
-      actorId: actor.id,
-      visit,
-    }) !== false;
-}
 /** The right to the cargo, and a body that stands where it can use it. */
 export function resolveCargoAccess(
   reader: CargoAccessReader,

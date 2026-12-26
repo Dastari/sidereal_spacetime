@@ -438,6 +438,22 @@ if (${circle}.w > 0.0) {
   }
 }
 
+/** Draws another view of the scene, from somewhere else: nothing opens in it. */
+export function withoutSeePlayer(scene: Scene, draw: () => void) {
+  const circle = circles.get(scene);
+  if (!circle) return draw();
+  const { strength, shipStrength } = circle;
+  circle.strength = circle.shipStrength = 0;
+  circle.step++;
+  try {
+    draw();
+  } finally {
+    circle.strength = strength;
+    circle.shipStrength = shipStrength;
+    circle.step++;
+  }
+}
+
 /** Call before the scene's first material is made. */
 export function createSeePlayer(scene: Scene) {
   const circle: Circle = {

@@ -47,6 +47,9 @@ let ids: Partial<Record<Parameters<KnowsId>[0], ReadonlySet<string>>>;
 export const knowsId: KnowsId = (kind, id) => {
   if (kind === "quest" || kind === "scene")
     return /^[a-z][a-z0-9-]{0,79}$/.test(id);
+  // Which facts there are is not for the browser.
+  if (kind === "fact")
+    return /^[a-z][a-z0-9-]{0,39}\.[a-z][a-z0-9-]{0,39}$/.test(id);
   if (!ids) {
     const rooms = PINNED_STATION_PLANS.flatMap(({ plan }) =>
       plan.rooms.map((room) => [plan.id, room.id] as const),

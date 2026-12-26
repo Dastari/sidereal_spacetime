@@ -151,6 +151,39 @@ it("reads the same clock as the picture of the line, whatever that is", () => {
   expect(words).not.toContain("No iron ore is arriving");
 });
 
+it("names no numbers of a crate to somebody who may not open it (#1786)", () => {
+  const words = (mayUse: boolean) => {
+    const row = {
+      ...lineRow(),
+      mayUse,
+      stockJson: JSON.stringify({
+        ore: { stock: { "iron-ore": 300 }, capacity: 600 },
+        goods: { stock: {}, capacity: 300 },
+      }),
+    };
+    const service = openMachineService(
+      {
+        isActive: true,
+        db: { visibleFactoryLines: { id: { find: () => row } } },
+      } as unknown as DbConnection,
+      vi.fn(),
+      () => "s/keystone-iron#smelter",
+      () => Number(row.savedMicros / 1000n),
+    );
+    const f = kitFixture(1280, 800);
+    f.ui.draw = () => service.display.draw(f.ui);
+    f.paint();
+    f.click("factory-machine-line");
+    const seen: string[] = [];
+    f.ui.canvas.getContext("2d")!.fillText = (text) => void seen.push(text);
+    f.paint();
+    return seen;
+  };
+  expect(words(true)).toContain("300");
+  expect(words(false)).not.toContain("300");
+  expect(words(false)).toContain("Has goods");
+});
+
 /** The window with a server that takes every order and never answers with a row. */
 function ordering(
   mayOrder: boolean,

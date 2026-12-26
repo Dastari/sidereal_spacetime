@@ -21,10 +21,12 @@ import {
   stationDoorName,
   stationFixtureKindLabel,
   stationProtectedIds,
+  stationWingName,
   validateStationDraft,
   type StationCommand,
   type StationDraftDetail,
 } from "@sidereal/sim/station-draft";
+import { isAddedWing, WING_TURN, wingTurn } from "@sidereal/sim/station-wings";
 
 export type StationSelection = StationPlanPick;
 
@@ -266,6 +268,31 @@ export function stationPropertyGroups(
             ],
       });
     }
+    const turn =
+      room && isAddedWing({ id: room.wing })
+        ? wingTurn(plan, room.wing)?.turnDeg
+        : undefined;
+    if (room && turn !== undefined)
+      groups.push({
+        id: "station-wing",
+        title: `Wing · ${stationWingName(plan, room.wing)}`,
+        fields: [
+          isDraft
+            ? {
+                kind: "number",
+                ...{ id: "wing-turn", label: "Turn" },
+                ...{ value: turn, min: WING_TURN[0], max: WING_TURN[1] },
+                ...{ step: 5, unit: "°", disabled },
+                onChange: (turnDeg) =>
+                  commit([{ do: "turn-wing", id: room.wing, turnDeg }]),
+              }
+            : {
+                kind: "fact",
+                ...{ id: "wing-turn", label: "Turn" },
+                value: `${turn}°`,
+              },
+        ],
+      });
   } else if (selection?.kind === "door") {
     const door = plan.doors.find((d) => d.id === selection.id);
     if (door) {

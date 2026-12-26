@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { breathCount, evaMeters, hasNearbyEvaGear } from "./eva-reserves";
+import { breathCount, evaMeters, nearbyEvaGear } from "./eva-reserves";
 import { palette } from "./toolkit";
 import type { InventoryContainer, InventoryItem } from "./inventory";
 
@@ -65,24 +65,24 @@ const reachable = {
 };
 
 it("hides the locker shortcut as soon as reach or permission is lost, even at unchanged revision", () => {
-  expect(hasNearbyEvaGear()).toBe(false);
-  expect(hasNearbyEvaGear({ ...reachable, items: [], containers: [] })).toBe(
-    false,
-  );
-  expect(hasNearbyEvaGear(reachable)).toBe(true);
-  expect(hasNearbyEvaGear({ ...reachable, containers: [] })).toBe(false);
-  expect(hasNearbyEvaGear({ ...reachable, items: [] })).toBe(false);
+  expect(nearbyEvaGear()).toBeUndefined();
+  expect(
+    nearbyEvaGear({ ...reachable, items: [], containers: [] }),
+  ).toBeUndefined();
+  expect(nearbyEvaGear(reachable)).toBe("locker");
+  expect(nearbyEvaGear({ ...reachable, containers: [] })).toBeUndefined();
+  expect(nearbyEvaGear({ ...reachable, items: [] })).toBeUndefined();
   for (const change of [
     { scopedCargo: false, carried: true },
     { placementId: "ground:2" },
     { id: "other" },
   ])
     expect(
-      hasNearbyEvaGear({
+      nearbyEvaGear({
         ...reachable,
         containers: [{ ...locker, ...change }],
       }),
-    ).toBe(false);
+    ).toBeUndefined();
 });
 
 it("points to needed protection only, leaving optional mag boots and duplicates alone", () => {
@@ -92,13 +92,15 @@ it("points to needed protection only, leaving optional mag boots and duplicates 
     equipmentSlot: "helmet",
     containerId: "",
   };
-  expect(hasNearbyEvaGear({ ...reachable, items: [worn, helmet] })).toBe(false);
   expect(
-    hasNearbyEvaGear({
+    nearbyEvaGear({ ...reachable, items: [worn, helmet] }),
+  ).toBeUndefined();
+  expect(
+    nearbyEvaGear({
       ...reachable,
       items: [{ ...helmet, definitionId: "field-pack" }],
     }),
-  ).toBe(false);
+  ).toBeUndefined();
   const body = { ...helmet, id: "suit", definitionId: "wardrobe-suit-body" };
   // The whole suit covers the feet. Without it, the boots seal them.
   const boots = { ...helmet, definitionId: "wardrobe-suit-boots" };
@@ -107,15 +109,15 @@ it("points to needed protection only, leaving optional mag boots and duplicates 
     equipmentSlot: "uniform",
     containerId: "",
   };
-  expect(hasNearbyEvaGear({ ...reachable, items: [boots, wornBody] })).toBe(
-    false,
-  );
-  expect(hasNearbyEvaGear({ ...reachable, items: [boots] })).toBe(true);
-  expect(hasNearbyEvaGear({ ...reachable, items: [worn, helmet, body] })).toBe(
-    true,
+  expect(
+    nearbyEvaGear({ ...reachable, items: [boots, wornBody] }),
+  ).toBeUndefined();
+  expect(nearbyEvaGear({ ...reachable, items: [boots] })).toBe("locker");
+  expect(nearbyEvaGear({ ...reachable, items: [worn, helmet, body] })).toBe(
+    "locker",
   );
   expect(
-    hasNearbyEvaGear({
+    nearbyEvaGear({
       ...reachable,
       items: [
         worn,
@@ -129,21 +131,21 @@ it("points to needed protection only, leaving optional mag boots and duplicates 
         },
       ],
     }),
-  ).toBe(false);
+  ).toBeUndefined();
 });
 
 it("includes missing modular coverage and stops offering an already protected region", () => {
   const gloves = { ...helmet, definitionId: "wardrobe-study-eva-pilot-gloves" };
-  expect(hasNearbyEvaGear({ ...reachable, items: [gloves] })).toBe(true);
+  expect(nearbyEvaGear({ ...reachable, items: [gloves] })).toBe("locker");
   expect(
-    hasNearbyEvaGear({
+    nearbyEvaGear({
       ...reachable,
       items: [
         gloves,
         { ...gloves, id: "worn", containerId: "", equipmentSlot: "gloves" },
       ],
     }),
-  ).toBe(false);
+  ).toBeUndefined();
 });
 
 it("full health in items that add part of a point never reads above the limit", () => {

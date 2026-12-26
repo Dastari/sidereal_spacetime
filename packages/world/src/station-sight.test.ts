@@ -1,0 +1,458 @@
+import { expect, test } from "vitest";
+import { cameraEyes } from "@sidereal/sim/station-cameras";
+import { saveCharacter } from "./character-place";
+import { operatorPlaceFactoryLine, operatorPlaceStation } from "./index";
+import { createWorldTestContext } from "./module-test-harness";
+import { placeInStationRoom, returnToShip } from "./station-plan-host";
+import { stationPlaceOf } from "./station-visit";
+import {
+  checkStationSights,
+  stationPersonRooms,
+  stationRoomInView,
+  stationRoomsOfPerson,
+  stationRoomsToSend,
+  stationRoomsInView,
+} from "./station-ways";
+import { show } from "./view-scenario-test-support";
+
+const stationId = "test-keystone";
+function visitor() {
+  const w = createWorldTestContext();
+  w.configureStarterPrefab();
+  const alice = w.connectDevPlayer("station-walker");
+  const { characterId } = w.enterPlayer(alice, "Alice");
+  w.harness.withReducerTx(w.operatorAuth, (ctx) => {
+    operatorPlaceStation(ctx, {
+      operationId: "place-keystone",
+      stationId,
+      planId: "keystone",
+      planRevision: 1,
+      systemId: ctx.db.worldAdmission.characterId.find(characterId)!.systemId,
+      name: "Keystone",
+      factionId: "federation",
+      stage: "public",
+      x: 5000,
+      y: 5000,
+      heading: 0,
+    });
+    expect(placeInStationRoom(ctx, characterId, stationId, "general")).toBe(
+      true,
+    );
+  });
+  return { ...w, characterId, view: () => w.harness.viewContext(alice.auth) };
+}
+
+test("Keystone room and sight match the exact position through a doorway and on a lift", () => {
+  const { harness, operatorAuth, characterId } = visitor();
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    const { db } = ctx;
+    const check = () => {
+      const place = stationPlaceOf(ctx, characterId)!;
+      expect(stationRoomInView(ctx, place)).toBe(place.room);
+      expect(stationRoomsToSend(ctx, place)).toEqual(
+        stationRoomsInView(ctx, place),
+      );
+      expect(stationRoomsOfPerson(ctx, place, place)).toEqual(
+        stationPersonRooms(ctx, place),
+      );
+    };
+    const move = (localX: number, localY: number) => {
+      saveCharacter(ctx, {
+        ...db.character.id.find(characterId)!,
+        localX,
+        localY,
+      });
+      check();
+    };
+    // The middle of the sliding door between the lobby and the atrium.
+    for (let i = 0; i <= 56; i++) move(134, 53 + i / 4);
+    db.stationDoorState.insert({
+      id: stationId + "/atrium--lobby",
+      stationId,
+      wayId: "atrium--lobby",
+      open: true,
+      fromOpen: 0,
+      sinceMicros: 0n,
+      locked: false,
+      refused: false,
+      clearedMicros: 0n,
+    });
+    check(); // The door opened without a step.
+    for (let i = 0; i <= 56; i++) move(134, 67 - i / 4);
+    const liftId = "l1-lift-2";
+    db.stationVisit.characterId.update({
+      ...db.stationVisit.characterId.find(characterId)!,
+      linkId: liftId,
+    });
+    move(118, 92);
+    expect(
+      stationRoomsToSend(ctx, stationPlaceOf(ctx, characterId)!).size,
+    ).toBe(0);
+    db.stationLiftState.insert({
+      id: stationId + "/" + liftId,
+      stationId,
+      liftId,
+      phase: "open",
+      sinceMicros: 0n,
+      fromDeck: 2,
+      toDeck: 2,
+      goingUp: true,
+      calls: 0,
+    });
+    check();
+    expect(
+      stationRoomsToSend(ctx, stationPlaceOf(ctx, characterId)!).size,
+    ).toBeGreaterThan(0);
+    move(118.25, 92);
+    const lift = db.stationLiftState.id.find(stationId + "/" + liftId)!;
+    db.stationLiftState.id.update({ ...lift, phase: "moving", toDeck: 3 });
+    check();
+  });
+});
+
+const views = [
+  "visibleStationShops",
+  "visibleShopShelves",
+  "ownResaleOffers",
+  "ownCargoResaleOffers",
+  "ownBulkOffers",
+  "visibleStationPurse",
+  "visibleYardShips",
+  "ownYardOffers",
+  "visibleStationDeliveries",
+  "visibleTradeNews",
+  "visibleStationOrders",
+  "visibleStationHauls",
+  "visibleSecondHand",
+  "ownHullPlans",
+  "visibleStationDoors",
+  "visibleStationLifts",
+  "visibleStationGates",
+  "visibleRackSlots",
+  "visibleStationCargo",
+  "visibleFactoryLines",
+];
+
+test("walking inside a shop or factory neither rewrites sight nor makes the views read the character", () => {
+  const { harness, operatorAuth, characterId, view } = visitor();
+  for (const room of ["general", "factory"]) {
+    let writes = 0;
+    harness.withReducerTx(operatorAuth, (ctx) => {
+      if (room === "factory") {
+        operatorPlaceFactoryLine(ctx, {
+          operationId: "place-line",
+          instanceId: stationId,
+          designId: "keystone-iron",
+        });
+        expect(placeInStationRoom(ctx, characterId, stationId, room)).toBe(
+          true,
+        );
+      }
+      const sight = ctx.db.stationSight;
+      const actor = ctx.db.character.id.find(characterId)!;
+      const db = Object.create(ctx.db, {
+        stationSight: {
+          value: {
+            ...sight,
+            characterId: { ...sight.characterId, update: () => writes++ },
+          },
+        },
+      });
+      saveCharacter({ db }, { ...actor, localX: actor.localX + 0.01 });
+    });
+    expect(writes).toBe(0);
+    expect(harness.db.stationSight.characterId.find(characterId)?.roomId).toBe(
+      room,
+    );
+    const raw = view();
+    let reads = 0;
+    const watched = {
+      ...raw,
+      db: Object.create(raw.db, {
+        character: {
+          value: {
+            ...raw.db.character,
+            id: {
+              find: (id: string) => {
+                reads++;
+                return raw.db.character.id.find(id);
+              },
+            },
+          },
+        },
+      }),
+    };
+    const exact = {
+      ...raw,
+      db: Object.create(raw.db, { stationSight: { value: undefined } }),
+    };
+    for (const name of views) {
+      const shown = show(name, watched);
+      expect(shown, name).toMatch(/^\[/);
+      expect(reads, name).toBe(0);
+      expect(shown, name).toBe(show(name, exact));
+    }
+    expect(
+      show(
+        room === "general" ? "visibleStationShops" : "visibleFactoryLines",
+        watched,
+      ),
+    ).not.toBe("[]");
+  }
+});
+
+test("the world step fills a missing row and leaving the station removes it immediately", () => {
+  const { harness, operatorAuth, characterId, stepWorldTicks } = visitor();
+  const sight = () => harness.db.stationSight.characterId.find(characterId);
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    ctx.db.stationSight.characterId.delete(characterId);
+  });
+  stepWorldTicks(1, 1_000_000n);
+  expect(sight()?.roomId).toBe("general");
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    expect(returnToShip(ctx, characterId)).toBe(true);
+  });
+  expect(sight()).toBeFalsy();
+});
+
+test("beams, remains and cameras are told only from rooms in sight (#1786)", () => {
+  const { harness, operatorAuth, characterId, view, ...w } = visitor();
+  const bob = w.connectDevPlayer("station-far");
+  const { characterId: other } = w.enterPlayer(bob, "Bob");
+  const told = (name: string) => JSON.parse(show(name, view()));
+  const [far, near] = harness.withReducerTx(operatorAuth, (ctx) => {
+    const { db } = ctx,
+      mine = stationPlaceOf(ctx, characterId)!,
+      rooms = stationRoomsInView(ctx, mine),
+      eyes = [...cameraEyes(mine.station).values()].filter(
+        (c) => c.deck === mine.deck,
+      ),
+      two = [
+        eyes.find((c) => !rooms.has(c.room))!,
+        eyes.find((c) => rooms.has(c.room))!,
+      ] as const;
+    for (const { id: cameraId } of two)
+      db.stationCameraWatch.insert({
+        ...{ id: `${stationId}/${cameraId}`, stationId, cameraId },
+        ...{ deck: mine.deck, characterId: other, seen: true },
+        ...{ fromYaw: 0, goalYaw: 0, atMs: 0 },
+      });
+    db.inventoryItem.insert({
+      ...{ id: "remains-item", characterId: "", containerId: "remains-box" },
+      ...{ definitionId: "iron-ingot", x: 0, y: 0, rotated: false },
+      ...{ quantity: 1, equipmentSlot: "" },
+    });
+    return two;
+  });
+  /** Bob holds a thing there, and somebody died beside them. */
+  const both = (room: string) =>
+    harness.withReducerTx(operatorAuth, (ctx) => {
+      const { db } = ctx;
+      expect(placeInStationRoom(ctx, other, stationId, room)).toBe(true);
+      const { deckId, x, y } = stationPlaceOf(ctx, other)!,
+        { owner } = db.character.id.find(other)!;
+      db.tractorBeamLink.characterId.delete(other);
+      db.tractorBeamLink.insert({
+        ...{ characterId: other, owner, systemId: "sol", shipId: stationId },
+        ...{ deckId: "", targetKind: "item", targetId: "thing" },
+        ...{ holdX: x, holdY: y, holdZ: 0, holdRotation: 0 },
+        ...{ active: true, revision: 1n, updatedMicros: 0n },
+      });
+      db.salvageContainer.id.delete("remains");
+      db.salvageContainer.insert({
+        ...{ id: "remains", kind: "corpse", sourceId: "x" },
+        ...{ sourceName: "Eve's Corpse", systemId: "", shipId: stationId },
+        ...{ deckId, x, y, cellX: 0n, cellY: 0n, containerId: "remains-box" },
+        ...{ expiresMicros: 1n << 60n, revision: 1n, theme: "", debris: "" },
+      });
+    });
+  const lists = ["visibleTractorBeamLinks", "visibleSalvageContainers"];
+  both(far.room);
+  expect(lists.map((name) => told(name).length)).toEqual([0, 0]);
+  both("general");
+  expect(lists.map((name) => told(name).length)).toEqual([1, 1]);
+  expect(told("visibleWatchingCameras")).toMatchObject([{ cameraId: near.id }]);
+});
+
+/** `raw` with every exact position that a view reads counted. */
+function countingPositions(
+  raw: ReturnType<ReturnType<typeof visitor>["view"]>,
+) {
+  const read: string[] = [];
+  const ctx = {
+    ...raw,
+    db: Object.create(raw.db, {
+      character: {
+        value: {
+          ...raw.db.character,
+          id: {
+            find: (id: string) => {
+              read.push(id);
+              return raw.db.character.id.find(id);
+            },
+          },
+        },
+      },
+    }),
+  };
+  return { read, ctx };
+}
+const crewViews = [
+  "visibleCrewPresentation",
+  "visibleCombatActions",
+  "visibleActiveEffects",
+  "visibleCrewStance",
+];
+
+test("looks, actions and effects of people on a station are the same as from their exact places, without reading them (#1858)", () => {
+  const w = visitor(),
+    { harness, operatorAuth, characterId: alice, view } = w;
+  const [bob, cat] = ["Bob", "Cat"].map(
+    (name) => w.enterPlayer(w.connectDevPlayer(name), name).characterId,
+  ) as [string, string];
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    const place = (id: string, room: string) =>
+      expect(placeInStationRoom(ctx, id, stationId, room)).toBe(true);
+    place(alice, "lobby");
+    place(bob, "lobby");
+    place(cat, "factory");
+    for (const id of [bob, cat]) {
+      ctx.db.activeEffect.insert({
+        id: `${id}|burning`,
+        targetId: id,
+        arenaId: "",
+        effect: "burning",
+        sourceId: "",
+        weaponId: "",
+        startedMicros: 1n,
+        untilMicros: 2n,
+        amount: 0,
+        readyMicros: 0n,
+        stepMicros: 0n,
+      });
+      ctx.db.crewStance.insert({
+        characterId: id,
+        shipId: stationId,
+        crouched: true,
+        vaultMicros: 0n,
+        fromX: 0,
+        fromY: 0,
+        toX: 0,
+        toY: 0,
+        nearM: 0,
+        farM: 0,
+        heightM: 0,
+        highNearM: 0,
+        highFarM: 0,
+        quick: false,
+      });
+    }
+  });
+  const check = () => {
+    const raw = view(),
+      exact = {
+        ...raw,
+        db: Object.create(raw.db, { stationSight: { value: undefined } }),
+      };
+    for (const name of crewViews) {
+      const { read, ctx } = countingPositions(raw);
+      expect(show(name, ctx), name).toBe(show(name, exact));
+      expect(read, name).toEqual([]);
+    }
+    return show("visibleCrewPresentation", raw);
+  };
+  const walk = (id: string, localX: number, localY: number) =>
+    harness.withReducerTx(operatorAuth, (ctx) =>
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(id)!,
+        localX,
+        localY,
+      }),
+    );
+  expect(check()).toContain(bob);
+  expect(check()).not.toContain(cat);
+  expect(show("visibleActiveEffects", view())).toContain(bob);
+
+  // Bob walks through the door to the atrium, first shut and then open, and is seen or not.
+  const seen: boolean[] = [];
+  for (const open of [false, true]) {
+    harness.withReducerTx(operatorAuth, (ctx) => {
+      const id = stationId + "/atrium--lobby";
+      if (open)
+        ctx.db.stationDoorState.insert({
+          id,
+          stationId,
+          wayId: "atrium--lobby",
+          open: true,
+          fromOpen: 0,
+          sinceMicros: 0n,
+          locked: false,
+          refused: false,
+          clearedMicros: 0n,
+        });
+      checkStationSights(ctx.db);
+    });
+    for (let y = 53; y <= 67; y += 0.5) {
+      walk(bob, 134, y);
+      seen.push(check().includes(bob));
+    }
+  }
+  expect(new Set(seen).size).toBe(2);
+});
+
+test("a remembered place of somebody else counts only for the deck, lift and plan it was made for", () => {
+  const w = visitor(),
+    { harness, operatorAuth, view } = w;
+  const { characterId: bob } = w.enterPlayer(w.connectDevPlayer("bob"), "Bob");
+  const sees = () => show("visibleCrewPresentation", view()).includes(bob);
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    placeInStationRoom(ctx, bob, stationId, "factory");
+  });
+  expect(sees()).toBe(false);
+  // An old answer that says he is in Alice's room must not show him.
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    const row = ctx.db.stationSight.characterId.find(bob)!;
+    const stamp = JSON.parse(row.seenStamp) as unknown[];
+    const lie = (seenStamp: string, deck = row.deck) =>
+      ctx.db.stationSight.characterId.update({
+        ...row,
+        deck,
+        seenStamp,
+        seenRoomsJson: '["general"]',
+      });
+    const old = (at: number, value: unknown) =>
+      JSON.stringify(stamp.map((v, i) => (i === at ? value : v)));
+    for (const args of [
+      [""],
+      [old(1, -1)],
+      [old(2, "l1-lift-2")],
+      [row.seenStamp, row.deck + 1],
+    ] as [string, number?][]) {
+      lie(...args);
+      const place = stationPlaceOf(ctx, bob)!;
+      expect(stationRoomsOfPerson(ctx, place, place)).toEqual(
+        stationPersonRooms(ctx, place),
+      );
+    }
+  });
+});
+
+test("a door that opens renews what everybody on the station sees at once", () => {
+  const { harness, operatorAuth, characterId, stepWorldTicks } = visitor();
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    placeInStationRoom(ctx, characterId, stationId, "lobby");
+    saveCharacter(ctx, {
+      ...ctx.db.character.id.find(characterId)!,
+      localX: 134,
+      localY: 58.5,
+    });
+  });
+  const stamp = () =>
+    harness.db.stationSight.characterId.find(characterId)!.stamp;
+  const before = stamp();
+  stepWorldTicks(1);
+  expect([...harness.db.stationDoorState.iter()].some((d) => d.open)).toBe(
+    true,
+  );
+  expect(stamp()).not.toBe(before);
+});
