@@ -263,6 +263,7 @@ it("opens live Keystone posts, makes a draft, edits a post, places a new one, an
   expect(view.outliner.nodes.map((n) => n.id)).toEqual([
     "shops",
     "guards",
+    "drones",
     "visitors",
   ]);
   expect(view.floor!.rooms.length).toBeGreaterThan(5);

@@ -164,7 +164,11 @@ export function firstRound(
   for (let x = Math.ceil(x0); x <= x1; x++)
     for (let y = Math.ceil(y0); y <= y1; y++) {
       const m = Math.hypot(x - at[0], y - at[1]);
-      if (m > far && clearWalk(model, at[0], at[1], x, y, EASY_M))
+      if (
+        m > far &&
+        stands(model, [x, y], EASY_M) &&
+        clearWalk(model, at[0], at[1], x, y, EASY_M)
+      )
         [best, far] = [[x, y], m];
     }
   return best && [at, best];
