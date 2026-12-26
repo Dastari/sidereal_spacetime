@@ -33,7 +33,7 @@ const inactive = (o: { disabled?: boolean; pending?: boolean }) =>
   !!(o.disabled || o.pending);
 const second = (o: RowState) => (o.disabled && o.reason) || o.description || "";
 export const choiceRowHeight = (ui: CanvasUI, o: RowState) =>
-  targetHeight(ui, second(o) ? 44 : 30);
+  ui.phone ? 48 : targetHeight(ui, second(o) ? 44 : 30);
 
 function rowText(ui: CanvasUI, r: Rect, o: RowState) {
   const under = second(o);
