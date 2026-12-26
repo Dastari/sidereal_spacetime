@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  noteStepBefore,
   periodStarts,
   sleepingSteps,
   SLEEP_MICROS,
   STEP_MICROS,
+  stepStarts,
   wakingSteps,
 } from "./world-clock";
 
@@ -75,4 +77,23 @@ describe("the sleeping world's clock (#501)", () => {
     expect(starts).toBe(50);
     expect(periodStarts(400_000n, 400_000n, 200_000n)).toBe(false);
   });
+});
+
+it("starts each period once, however late the steps are, and each at its own offset (#1790)", () => {
+  for (const stepMs of [50n, 130n, 150n, 200n])
+    for (const slot of [0n, 7n, 19n]) {
+      const starts: bigint[] = [];
+      let last = 1_780_272_000_012_345n;
+      const end = last + 30_000_000n;
+      while (last < end) {
+        const now = last + stepMs * 1000n;
+        noteStepBefore(last);
+        if (stepStarts(now, 1_000_000n, slot * STEP_MICROS))
+          starts.push((now - slot * STEP_MICROS) / 1_000_000n);
+        last = now;
+      }
+      noteStepBefore(undefined);
+      expect(starts.length).toBeGreaterThanOrEqual(29);
+      expect(new Set(starts).size).toBe(starts.length);
+    }
 });

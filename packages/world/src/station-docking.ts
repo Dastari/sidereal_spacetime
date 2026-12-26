@@ -109,6 +109,7 @@ import { shipMayLeaveCargoBay } from "./station-cargo";
 import { stationStructureFor } from "./station-plans";
 import { stationPeople } from "./station-visit";
 import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
+import { stepStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -721,7 +722,7 @@ export function stepStationBerths(ctx: Context) {
         : 1,
   );
   // Twice a second is soon enough for ships that wait.
-  if (!waiting.length || (now(ctx) / 50_000n) % 10n) return;
+  if (!waiting.length || !stepStarts(now(ctx), 500_000n)) return;
   for (const claim of waiting) {
     const host = ctx.db.stationPlanHost.stationId.find(claim.stationId)!;
     const binding = shipPrefabBinding(ctx.db, claim.shipId)!;

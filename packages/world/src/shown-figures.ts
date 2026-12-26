@@ -31,6 +31,7 @@ import {
 import { wakeShipFlight, wakeShipPower } from "./ship-rest";
 import type { shipAfterburner } from "./shared-world-tables";
 import { JETS, JET_ORDERS, noteChange, sharedRows } from "./view-marks";
+import { STEP_MICROS, stepStarts } from "./world-clock";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type ReadDb = ViewCtx<InferSchema<typeof world>>["db"];
@@ -274,7 +275,11 @@ export function savePowerMeter(
   const { shipPowerMeter, shipRunningOrder } = db as ShownDb & RunningDb;
   if (!shipPowerMeter || !shipRunningOrder) return;
   const id = ensureRunId(db as RunningDb, shipId);
-  if (!now && tick % 20n !== BigInt(id % 20)) return;
+  if (
+    !now &&
+    !stepStarts(tick * STEP_MICROS, 1_000_000n, BigInt(id % 20) * STEP_MICROS)
+  )
+    return;
   showById(shipPowerMeter, {
     id,
     energyJ: stores.map((s) =>

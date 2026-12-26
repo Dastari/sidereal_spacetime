@@ -129,6 +129,7 @@ import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { saveAfterburner } from "./shown-figures";
 import { clearThrow, peopleNear } from "./people-near";
 import { stationPlaceOf } from "./station-visit";
+import { stepStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -619,7 +620,7 @@ export function pushedDrives(ctx: Context, shipId: string) {
 }
 /** Once a second every pushed part pays for it, until its time or its health runs out. */
 function stepPushed(ctx: Context, now: bigint) {
-  const second = (now / 50_000n) % 20n === 0n;
+  const second = stepStarts(now, 1_000_000n);
   for (const row of [...ctx.db.pushedPart.iter()]) {
     const { id, shipId, objectId } = row,
       worn = () => {
@@ -667,8 +668,10 @@ export function redline(
     )
   )
     return false;
-  const second = ctx.timestamp.microsSinceUnixEpoch / 50_000n;
-  if (burner.heat >= 1 && second % 20n === 0n)
+  if (
+    burner.heat >= 1 &&
+    stepStarts(ctx.timestamp.microsSinceUnixEpoch, 1_000_000n)
+  )
     for (const { id } of rows)
       wearComponent(ctx, shipId, id, ABILITY_RULES.redlineWear);
   return true;
@@ -948,7 +951,7 @@ export function stepAbilities(ctx: Context) {
   if (db.slowDose.count())
     for (const dose of [...db.slowDose.iter()]) stepDose(ctx, dose, now);
   // Nothing below needs more than a quarter of a second.
-  if ((now / 50_000n) % 5n !== 0n) return;
+  if (!stepStarts(now, 250_000n)) return;
   if (db.juryRig.count())
     for (const rig of [...db.juryRig.iter()]) {
       const part = db.shipComponentDamage.id.find(rig.id);
