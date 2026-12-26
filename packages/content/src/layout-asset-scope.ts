@@ -17,11 +17,3 @@ export function isObjectAsset(asset: PartAsset): boolean {
     ["equipment", "cargo", "decoration", "engine"].includes(asset.category)
   );
 }
-/** Compatibility name for consumers of the original interior-only palette. */
-export const isInteriorAsset = isObjectAsset;
-export function isStructuralAsset(asset: PartAsset): boolean {
-  return (
-    !isExteriorAsset(asset) &&
-    ["floor", "wall", "roof"].includes(asset.category)
-  );
-}

@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { every } from "@sidereal/content/test-every";
 import {
   KEYSTONE_PLAN as plan,
   type StationPoint,
@@ -75,9 +76,8 @@ function walkTo(
   return { at, board: undefined };
 }
 
-it.each(["fed.s.wren", "fed.m.crest", "fed.m.heron-fleet"])(
-  "walks from the Wharf through the collar into %s at one unbroken point",
-  (prefab) => {
+it("walks from the Wharf through the collar into a ship at one unbroken point", () =>
+  every(["fed.s.wren", "fed.m.crest", "fed.m.heron-fleet"], (prefab) => {
     const ship = berthed("N2", prefab);
     const inside = ship.collarM + 1;
     const { at, board } = walkTo(
@@ -92,8 +92,7 @@ it.each(["fed.s.wren", "fed.m.crest", "fed.m.heron-fleet"])(
     expect(board?.entry.id).toBe(ship.entryId);
     const back = shipToStation(ship.pose, board!.point);
     expect(Math.hypot(back[0] - at[0], back[1] - at[1])).toBeLessThan(1e-9);
-  },
-);
+  }));
 
 it.each([-0.7, -0.3, 0.3, 0.7])(
   "leads a walker %s m beside the middle of the collar through the ship door",
@@ -120,9 +119,8 @@ it("has a solid wall while the collar is not out", () => {
   expect(shut.extra!(1)).toEqual({});
 });
 
-it.each(["N2", "L1", "EVA", "EVA-S"])(
-  "lets people into the chamber of %s and no further, while its inner door is open (#772)",
-  (id) => {
+it("lets people into a chamber and no further, while its inner door is open (#772)", () =>
+  every(["N2", "L1", "EVA", "EVA-S"], (id) => {
     const hatch = plan.berths.find((berth) => berth.id === id)!,
       f = berthFrame(plan, hatch),
       { endM } = stationChamber(hatch.kind);
@@ -154,8 +152,7 @@ it.each(["N2", "L1", "EVA", "EVA-S"])(
     const [x, y] = walkOut(true);
     expect(hatchPlace(plan, hatch, { deck: 2, x, y })).toBe("chamber");
     expect(hatchOffsets(f, walkOut(false)).out).toBeLessThan(0);
-  },
-);
+  }));
 
 it("ends the collar at a shut ship door, with floor to stand on", () => {
   const ship = {

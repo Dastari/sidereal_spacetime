@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { every } from "@sidereal/content/test-every";
 import {
   readDeveloperChange,
   turnOf,
@@ -65,30 +66,35 @@ describe("reading a change", () => {
       }),
     ).toHaveProperty("wrong");
   });
-  test.each([
-    ["no change", null],
-    ["unknown", { do: "explode", id: "a" }],
-    ["inherited name", { do: "constructor", id: "a" }],
-    [
-      "far away",
-      { do: "move", kind: "ship", id: "a", to: { ...at, x: 1e300 } },
-    ],
-    ["no number", { do: "move", kind: "ship", id: "a", to: { ...at, x: "1" } }],
-    ["no kind", { do: "remove", kind: "planet", id: "a" }],
-    [
-      "half a deck",
-      {
-        ...{ do: "stand", id: "a" },
-        to: { vesselId: "b", deck: 0.5, x: 0, y: 0 },
-      },
-    ],
-    ["short name", { do: "name", kind: "ship", id: "a", name: " x " }],
-    ["markup", { do: "name", kind: "ship", id: "a", name: "<b>bold" }],
-    ["stage", { do: "stage", id: "a", stage: "toString" }],
-    ["long ID", { do: "undo", operationId: "a".repeat(200) }],
-  ])("refuses %s", (_what, change) =>
-    expect(read(change)).toHaveProperty("wrong"),
-  );
+  test("refuses what is not a change", () =>
+    every(
+      [
+        ["no change", null],
+        ["unknown", { do: "explode", id: "a" }],
+        ["inherited name", { do: "constructor", id: "a" }],
+        [
+          "far away",
+          { do: "move", kind: "ship", id: "a", to: { ...at, x: 1e300 } },
+        ],
+        [
+          "no number",
+          { do: "move", kind: "ship", id: "a", to: { ...at, x: "1" } },
+        ],
+        ["no kind", { do: "remove", kind: "planet", id: "a" }],
+        [
+          "half a deck",
+          {
+            ...{ do: "stand", id: "a" },
+            to: { vesselId: "b", deck: 0.5, x: 0, y: 0 },
+          },
+        ],
+        ["short name", { do: "name", kind: "ship", id: "a", name: " x " }],
+        ["markup", { do: "name", kind: "ship", id: "a", name: "<b>bold" }],
+        ["stage", { do: "stage", id: "a", stage: "toString" }],
+        ["long ID", { do: "undo", operationId: "a".repeat(200) }],
+      ],
+      (_what, change) => expect(read(change)).toHaveProperty("wrong"),
+    ));
   test("refuses what is no JSON, or far too long", () => {
     expect(readDeveloperChange("{")).toHaveProperty("wrong");
     expect(
