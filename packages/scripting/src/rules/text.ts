@@ -1,6 +1,6 @@
 /**
  * Text for players, with links (#879). `{kind:id}` or `{kind:id|label}` is a link, `{player}` and
- * `{speaker}` are names. There is no other markup, so text can carry no code and no address.
+ * `{speaker}` are names, `{shelves}` is what the counter of the speaker is out of. There is no other markup, so text can carry no code and no address.
  */
 export const LINK_KINDS = [
   "item",
@@ -13,10 +13,12 @@ export const LINK_KINDS = [
 export type LinkKind = (typeof LINK_KINDS)[number];
 export const TEXT_NAMES = ["player", "speaker"] as const;
 export type TextName = (typeof TEXT_NAMES)[number];
+/** The server puts whole sentences in its place (#1438). */
+export const SHELVES = "shelves";
 
 export type TextPart =
   | { readonly type: "text"; readonly text: string }
-  | { readonly type: "name"; readonly name: TextName }
+  | { readonly type: "name"; readonly name: TextName | typeof SHELVES }
   | {
       readonly type: "link";
       readonly kind: LinkKind;
@@ -55,7 +57,8 @@ export const fillNames = (
     names[name].replace(/[{}]/g, ""),
   );
 function parseLink(inside: string): TextPart {
-  const name = TEXT_NAMES.find((n) => n === inside);
+  const name = [...TEXT_NAMES, SHELVES].find((n) => n === inside) as
+    TextName | typeof SHELVES | undefined;
   if (name) return { type: "name", name };
   const bar = inside.indexOf("|"),
     label = bar < 0 ? undefined : inside.slice(bar + 1).trim(),

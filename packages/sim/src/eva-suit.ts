@@ -79,6 +79,8 @@ export const EVA_SUIT_RESOURCES = {
   leakOxygenRateLps: 1.5,
   basePowerW: 25,
   ifcsPowerW: 40,
+  /** The night vision of a shut visor, drawn like the rest only while outside. */
+  nightVisionPowerW: 15,
   /** A full tank gives about 17 minutes of full thrust on one axis (owner, 2026-12-23: 30 times
    * the first value, which ran dry in half a minute). */
   propellantKgPerNs: 0.0005 / 30,
@@ -95,6 +97,7 @@ export interface EvaSuitResources {
   propellantKg: number;
   helmetSealed: boolean;
   sealIntegrity: number;
+  nightVision?: boolean;
 }
 
 export type EvaExposureKind = "none" | "vacuum" | "hypoxia";
@@ -175,7 +178,10 @@ export function stepEvaSuitResources(
     (input.mode === "hold" || totalThrustN > 1e-6) && powerBefore > 0;
   const powerW =
     EVA_SUIT_RESOURCES.basePowerW +
-    (ifcsActive ? EVA_SUIT_RESOURCES.ifcsPowerW : 0);
+    (ifcsActive ? EVA_SUIT_RESOURCES.ifcsPowerW : 0) +
+    (current.nightVision && current.helmetSealed
+      ? EVA_SUIT_RESOURCES.nightVisionPowerW
+      : 0);
   const powerJ = Math.max(0, powerBefore - powerW * dt);
   const o2Rate = current.helmetSealed
     ? EVA_SUIT_RESOURCES.oxygenRateLps +

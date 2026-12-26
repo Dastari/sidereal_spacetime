@@ -174,7 +174,7 @@ export default function MapInspector({
                   const asset = CELESTIAL_ASSETS.find(
                     (a) => a.id === b.appearance,
                   );
-                  if (asset && "seed" in asset) b.seed = asset.seed;
+                  if (asset?.seed !== undefined) b.seed = asset.seed;
                 })
               }
             >

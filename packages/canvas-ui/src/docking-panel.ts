@@ -19,6 +19,8 @@ export interface DockingPanelState {
   tooFar?: boolean;
   /** Why this ship cannot dock at all. */
   refusal?: string;
+  /** The landing pads here are too small for ships of this size. */
+  collarsOnly?: boolean;
   /** Free berths that fit the ship. On hold: the others that it could have now. */
   free: readonly { id: string; place: string }[];
   /** Only the station can say whether they fit. */
@@ -84,6 +86,8 @@ const signal: Record<string, string> = {
   hold: palette.gold,
   assigned: palette.green,
   clamping: palette.green,
+  sinking: palette.green,
+  rising: palette.text,
   docked: palette.blue,
   releasing: palette.text,
   departing: palette.text,
@@ -97,6 +101,8 @@ const titles: Record<string, string> = {
   hold: "On hold",
   assigned: "Berth ready",
   clamping: "Docking",
+  sinking: "Landing",
+  rising: "Going up",
   docked: "Docked",
   releasing: "Leaving",
   departing: "Clear to leave",
@@ -158,6 +164,7 @@ export function dockingRevision(
     s.phase || !numbers ? "" : metres(s.rangeM),
     s.tooFar,
     s.refusal,
+    s.collarsOnly,
     s.free.map(({ id }) => id).join(","),
     s.unsure,
     s.berthId,
@@ -591,6 +598,8 @@ function note(s: DockingPanelState, ranOut: string) {
   if (s.tooFar) return "Fly closer to request docking.";
   if (ranOut && s.free.length)
     return `Berth ${ranOut} is no longer kept for you. Ask again.`;
+  if (s.collarsOnly && s.free.length)
+    return "Too large for a landing pad: your ship docks at a collar.";
   if (!s.free.length) return "All berths are taken. You can wait in line.";
   if (s.unsure) return "Ask the station which berth fits your ship.";
   return s.free.length === 1

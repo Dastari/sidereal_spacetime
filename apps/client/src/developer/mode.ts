@@ -13,6 +13,7 @@ import {
   createDeveloperScreen,
   drawDeveloperGhost,
   drawDeveloperMarkers,
+  drawScreenEffectsPanel,
   type DeveloperBarProps,
   type DeveloperInspectorPage,
 } from "@sidereal/canvas-ui/developer";
@@ -55,10 +56,15 @@ import type {
   VesselAnswer,
 } from "./answers";
 import type { Scene } from "@sidereal/scripting/rules";
+import { createEconomyRoom } from "./economy";
 import { createDefinitionsRoom, type DefinitionCalls } from "./definitions";
 import { stationSpot, type StationSpot } from "./spot";
 import { createStoriesRoom, isStoryKind, type LiveRuleTrace } from "./stories";
 import { gameItemSources } from "./sources";
+import type {
+  ScreenEffect,
+  ScreenEffectName,
+} from "@sidereal/content/screen-effects";
 import { createDeveloperEditor, type DeveloperEditCalls } from "./editor";
 import { createDeveloperFeed } from "./feed";
 import { createDeveloperFlight, type FlightKey } from "./flight";
@@ -206,8 +212,9 @@ export function openDeveloperMode(host: DeveloperHost) {
     globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
     false;
   ui.reducedMotion = still;
-  // Stories and music are windows only: a controller goes through them like through any other.
-  ui.padPoints = () => room !== "stories" && room !== "music";
+  // Stories, music and the economy are windows only: a controller goes through them like through any other.
+  ui.padPoints = () =>
+    room !== "stories" && room !== "music" && room !== "economy";
   ui.padEdits = true;
   const renderer = host.renderer()!,
     feed = createDeveloperFeed(),
@@ -256,6 +263,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     | "definitions"
     | "systems"
     | "people"
+    | "economy"
     | "music"
     | "stories" = "world";
   let hovered: Seen | undefined,
@@ -263,6 +271,20 @@ export function openDeveloperMode(host: DeveloperHost) {
     commands: readonly PaletteCommand[] = [],
     searching = false,
     searches = 0;
+  /** The full screen effects tried here: strength of each, and whether their sliders are open. */
+  let tried: Partial<Record<ScreenEffectName, number>> = {},
+    trying = false,
+    calmTry = false;
+  const effectsTried = (): readonly ScreenEffect[] =>
+    Object.entries(tried).map(([name, strength]) => ({
+      name: name as ScreenEffectName,
+      strength,
+    }));
+  const tryEffects = (next: typeof tried) => {
+    tried = next;
+    host.changed("scene");
+    ui.invalidate();
+  };
   /** Something is picked from a list instead of searched for. */
   let picking = "";
 
@@ -273,6 +295,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     definitions.close();
     maps.close();
     people.close();
+    economy.close();
     music.close();
     stories.close();
     closed = true;
@@ -665,6 +688,18 @@ export function openDeveloperMode(host: DeveloperHost) {
           ...(room === "people" ? people.commands() : []),
         ]
       : []),
+    ...(economy.any()
+      ? [
+          {
+            id: "economy",
+            label: "Open the economy",
+            detail: "Prices, shelves and supply of goods",
+            group: "Commands",
+            icon: iconPainter("credits"),
+            run: () => openRoom("economy"),
+          },
+        ]
+      : []),
     ...(music.any()
       ? [
           {
@@ -691,6 +726,18 @@ export function openDeveloperMode(host: DeveloperHost) {
           ...(room === "stories" ? stories.commands() : []),
         ]
       : []),
+    {
+      id: "screen-effects",
+      label: "Try the screen effects",
+      detail: "Night vision, low air, interference and the others",
+      group: "Commands",
+      icon: iconPainter("eye"),
+      run: () => {
+        openRoom("world");
+        trying = true;
+        ui.invalidate();
+      },
+    },
     {
       id: "leave",
       label: "Back to the game",
@@ -846,6 +893,8 @@ export function openDeveloperMode(host: DeveloperHost) {
           definitions.refresh();
           maps.refresh();
           stories.refresh();
+          economy.refresh(done);
+          if (done?.kind === "goods") return;
           if (!done?.id) return;
           hollow.delete(done.id);
           // The rooms on the picture may be other rooms now.
@@ -993,6 +1042,12 @@ export function openDeveloperMode(host: DeveloperHost) {
     takeOverDialog.open();
     ui.invalidate();
   };
+  const economy = createEconomyRoom(ui, {
+    ...world,
+    may: () => !!editor && host.rights().includes("developer.edit"),
+    ask,
+    steps: () => editor?.steps(),
+  });
   const music = createMusicRoom(ui, {
     may: () => host.rights().includes("developer.inspect"),
   });
@@ -1040,11 +1095,13 @@ export function openDeveloperMode(host: DeveloperHost) {
           ? maps
           : room === "people"
             ? people
-            : room === "music"
-              ? music
-              : room === "stories"
-                ? stories
-                : undefined;
+            : room === "economy"
+              ? economy
+              : room === "music"
+                ? music
+                : room === "stories"
+                  ? stories
+                  : undefined;
   /** `at`: what to show there, as the room itself names it. */
   const openRoom = (next: string, at?: string) => {
     if (
@@ -1053,6 +1110,7 @@ export function openDeveloperMode(host: DeveloperHost) {
       (next === "definitions" && !definitions.any()) ||
       (next === "systems" && !maps.any()) ||
       (next === "people" && !people.any()) ||
+      (next === "economy" && !economy.any()) ||
       (next === "music" && !music.any()) ||
       (next === "stories" && !stories.any())
     )
@@ -1218,6 +1276,20 @@ export function openDeveloperMode(host: DeveloperHost) {
                 .then(([f]) => f && goTo(f))
                 .catch(() => {})),
       },
+      ...(vesselRoom.any() && (s.kind === "ship" || s.kind === "station")
+        ? [
+            {
+              id: "take-over-draft",
+              label: "Change in the designer",
+              ...{ text: true, icon: iconPainter("edit"), priority: 5 },
+              action: () => {
+                if (s.kind === "ship") return beginTakeOver(s);
+                openRoom("vessels");
+                void vesselRoom.workOn(s);
+              },
+            },
+          ]
+        : []),
       {
         kind: "toggle",
         id: "follow",
@@ -1234,7 +1306,7 @@ export function openDeveloperMode(host: DeveloperHost) {
         kind: "toggle",
         id: "rooms",
         label: "Roofs off",
-        icon: iconPainter("eye"),
+        ...{ icon: iconPainter("eye"), priority: 4 },
         active: inside,
         change: toggleInside,
       },
@@ -1262,17 +1334,6 @@ export function openDeveloperMode(host: DeveloperHost) {
                 host.changed("scene");
                 ui.invalidate();
               },
-            },
-          ]
-        : []),
-      ...(vesselRoom.any() && (s.kind === "ship" || s.kind === "station")
-        ? [
-            {
-              id: "take-over-draft",
-              label: "Take over as draft",
-              text: true,
-              icon: iconPainter("edit"),
-              action: () => beginTakeOver(s),
             },
           ]
         : []),
@@ -1318,6 +1379,15 @@ export function openDeveloperMode(host: DeveloperHost) {
             },
           ]
         : []),
+      ...(economy.any()
+        ? [
+            {
+              id: "economy",
+              label: "Economy",
+              icon: iconPainter("credits"),
+            },
+          ]
+        : []),
       ...(music.any()
         ? [
             {
@@ -1351,15 +1421,17 @@ export function openDeveloperMode(host: DeveloperHost) {
           ? { ...maps.badge(), history: maps.steps() }
           : room === "people"
             ? { ...people.badge(), history: people.steps() }
-            : room === "music"
-              ? { ...music.badge(), history: music.steps() }
-              : {
-                  world: { label: "LIVE WORLD", tone: "danger" },
-                  access: editor
-                    ? "You can look and change"
-                    : "You can look, not change",
-                  history: editor?.steps(),
-                }),
+            : room === "economy"
+              ? { ...economy.badge(), history: economy.steps() }
+              : room === "music"
+                ? { ...music.badge(), history: music.steps() }
+                : {
+                    world: { label: "LIVE WORLD", tone: "danger" },
+                    access: editor
+                      ? "You can look and change"
+                      : "You can look, not change",
+                    history: editor?.steps(),
+                  }),
     search: openSearch,
     leave: () => close(),
   });
@@ -1510,6 +1582,21 @@ export function openDeveloperMode(host: DeveloperHost) {
       },
     });
     editor?.drawTop(areas.world);
+    if (trying)
+      drawScreenEffectsPanel(ui, "try-effects", areas.world, {
+        values: tried,
+        calm: calmTry,
+        change: (name, strength) => tryEffects({ ...tried, [name]: strength }),
+        setCalm: (on) => {
+          calmTry = on;
+          tryEffects(tried);
+        },
+        clear: () => tryEffects({}),
+        close: () => {
+          trying = false;
+          tryEffects({});
+        },
+      });
     takeOverDialog.draw({
       title:
         takeOverTarget?.kind === "station"
@@ -1828,12 +1915,19 @@ export function openDeveloperMode(host: DeveloperHost) {
       if (tryingScene) return game;
       const bench = vesselRoom.benchView();
       if (bench) return bench.scene(game);
-      return developerScene(game, place, look, {
-        built: host.built(),
-        rooms: rooms(),
-        deck,
-        at: flight.pose,
-      });
+      return {
+        ...developerScene(game, place, look, {
+          built: host.built(),
+          rooms: rooms(),
+          deck,
+          at: flight.pose,
+        }),
+        // What the own character feels stays behind; only what is tried here is seen.
+        screenEffects: effectsTried,
+        screenEffectAmount: 1,
+        screenEffectsAtOnce: effectsTried().length > 0,
+        reducedFlash: calmTry || game.reducedFlash,
+      };
     },
     /** For tests and reviews. */
     state: (): {

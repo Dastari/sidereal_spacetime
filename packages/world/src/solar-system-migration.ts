@@ -156,6 +156,7 @@ export function migrateSolarSystem(
       massKg: body.massKg,
       charted: true,
       name: "",
+      starJson: "",
     });
     db.bodyWorldMotion.insert({
       bodyId: body.id,

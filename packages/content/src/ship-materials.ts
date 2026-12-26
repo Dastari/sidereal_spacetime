@@ -13,6 +13,7 @@ import {
   CARGO_CONTAINER_SPECS,
   type CargoContainerSizeClass,
 } from "./cargo-containers";
+import { factorOf, hundredths } from "./economy-factors";
 import { SHIP_GOODS_PRICE } from "./goods-prices";
 import type { Bill } from "./industry-core";
 import { isJumpDrivePart } from "./jump-parts";
@@ -43,6 +44,11 @@ export const SHIP_MATERIAL_PRICE = {
   ...SHIP_GOODS_PRICE,
 } as const;
 export type ShipMaterial = keyof typeof SHIP_MATERIAL_PRICE;
+/** That price as it is now. Undefined: no ship is built from it. */
+export const shipMaterialPrice = (id: string): number | undefined => {
+  const price = SHIP_MATERIAL_PRICE[id as ShipMaterial] as number | undefined;
+  return price && hundredths(price * factorOf(id, "price"));
+};
 type Mix = Partial<Record<ShipMaterial, number>>;
 
 /** Shares of what is built in place (#1045). */
@@ -256,7 +262,7 @@ export function shipMaterials(
 /** Credits for the material alone. */
 export const materialCredits = (bill: Readonly<Bill>) =>
   Object.entries(bill).reduce((sum, [id, n]) => {
-    const price = SHIP_MATERIAL_PRICE[id as ShipMaterial];
+    const price = shipMaterialPrice(id);
     if (price === undefined) throw Error(`${id} is no ship material`);
     return sum + price * n;
   }, 0);

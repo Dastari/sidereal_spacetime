@@ -31,6 +31,8 @@ import {
   visibleStationShops,
 } from "./station-shops";
 import { fitSilencer } from "./silencers";
+import { SECOND_HAND } from "@sidereal/content/shop-economy";
+import { buySecondHand, visibleSecondHand } from "./second-hand";
 import { moveStock, setUpShelves, shopPurse } from "./station-economy";
 import {
   deliverStationOrder,
@@ -132,6 +134,7 @@ function fixture() {
     itemOrigin: table("eventKey"),
     itemRollChain: table("id"),
     itemBinding: table("itemId", mine),
+    stationSecondHand: table("itemId", { by_station: "stationId" }),
     stationFreight: table("id", mine),
     stationBerthClaim: table("shipId", { by_station: "stationId" }),
     ship: table("id"),
@@ -452,6 +455,65 @@ describe("station shops", () => {
     )!.credits;
     expect(craftedGunWorth).toBeLessThan(fullGunWorth);
     expect(craftedGunWorth).toBeLessThan(30n);
+  });
+  it("keeps a rare piece that a player sold in the corner, and sells exactly this one, once (#1438)", () => {
+    f.buy("weapons", "postern-ballistic", 1, priceOf("postern-ballistic"));
+    const [gun] = f.items("postern-ballistic"),
+      roll = {
+        ...f.db.itemRoll.itemId.find(gun.id),
+        ...{ quality: "epic", itemLevel: 9, makerName: "Somebody" },
+      };
+    f.db.itemRoll.itemId.update(roll);
+    expect(visibleSecondHand(f.ctx)).toEqual([]);
+    let tries = 0;
+    const before = BigInt(f.credits()),
+      { credits: worth } = ownResaleOffers(f.ctx).find(
+        (o) => o.itemId === gun.id,
+      )!;
+    f.sell("weapons", gun.id, 1n);
+    const got = BigInt(f.credits()) - before,
+      [piece] = visibleSecondHand(f.ctx);
+    expect(f.items("postern-ballistic")).toEqual([]);
+    expect(piece).toMatchObject({ itemId: gun.id, shopId: "weapons" });
+    // Nobody gains by selling it and buying it back.
+    expect(piece!.credits).toBe(worth);
+    expect(got * 10n).toBeLessThanOrEqual(worth * 6n);
+    const buy = (expectedCredits: bigint, operationId = `used-${++tries}`) =>
+      buySecondHand(f.ctx, {
+        ...{ shopId: "weapons", itemId: gun.id, expectedCredits, operationId },
+        expectedRevision: f.revision(),
+      });
+    expect(() => buy(worth - 1n)).toThrow(/price/);
+    buy(worth);
+    expect(f.items("postern-ballistic").map((i: any) => i.id)).toEqual([
+      gun.id,
+    ]);
+    expect(f.db.itemRoll.itemId.find(gun.id)).toEqual(roll);
+    expect(f.db.inventoryItemPin.itemId.find(gun.id).source).toBe("shop");
+    expect(f.credits()).toBe(before + got - worth);
+    expect(visibleSecondHand(f.ctx)).toEqual([]);
+    expect(() => buy(worth)).toThrow(/Somebody else/);
+    // A full corner lets the oldest go, with everything that was known of it.
+    f.sell("weapons", gun.id, 1n);
+    for (let i = 1; i < SECOND_HAND.most; i++)
+      f.db.stationSecondHand.insert({
+        ...f.db.stationSecondHand.itemId.find(gun.id),
+        ...{ itemId: `other-${i}`, soldMicros: BigInt(i) + MINUTE },
+      });
+    // One is gone from the shelf, so the next one costs a little more.
+    f.buy("weapons", "postern-ballistic", 1, 99_999);
+    const [next] = f.items("postern-ballistic");
+    f.db.itemRoll.itemId.update({
+      ...f.db.itemRoll.itemId.find(next.id),
+      quality: "rare",
+    });
+    f.ctx.timestamp.microsSinceUnixEpoch += MINUTE;
+    f.sell("weapons", next.id, 1n);
+    const ids = f.db.stationSecondHand.iter().map((r: any) => r.itemId);
+    expect(ids).toHaveLength(SECOND_HAND.most);
+    expect(ids).toContain(next.id);
+    expect(ids).not.toContain(gun.id);
+    expect(f.db.itemRoll.itemId.find(gun.id)).toBeFalsy();
   });
   it("buys back what it sold for less, puts it on the shelf, and never issued goods", () => {
     f.buy("weapons", "rifle", 1, 720);

@@ -2,6 +2,7 @@
 /** Capture actual native geometry on a transparent render target using a running
  * Playwright CLI session and local dashboard. No source-image background removal.
  * Usage: node scripts/art_library/capture_map_portraits.mjs SESSION BASE_URL
+ * Stars: scripts/prefab-render-harness/stars-capture.mjs --portraits.
  * Optional capture IDs after BASE_URL allow resuming a bounded subset. */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -50,12 +51,6 @@ const planets = JSON.parse(
   ),
 );
 const entries = [
-  {
-    id: "yellow-main-sequence-r013",
-    runtimeKitSha256:
-      "f651ba13ade02fb918c97dd4d3924879dd9c204527a4e43cef90c8c578505bd2",
-    seed: 3901,
-  },
   ...planets.map((p) => ({
     ...p,
     runtimeKitSha256: p.source.sha256,
