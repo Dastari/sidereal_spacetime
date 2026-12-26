@@ -160,6 +160,52 @@ test("what is inside is told only to those who are inside or look in", () => {
   expect(scans(0, 3_000)(at(900, 3_000))).toBe(true);
 });
 
+test.each(["fields", "empty", "unsaved"])(
+  "the pilot can cut ore in a giant (chart %s)",
+  (chart) => {
+    const { db, systemId, set, at, put, mine, view, world } = giant();
+    set();
+    if (chart === "unsaved") db.systemMapDefinition.id.delete(systemId);
+    if (chart === "empty") {
+      const map = db.systemMapDefinition.id.find(systemId)!;
+      db.systemMapDefinition.id.update({
+        ...map,
+        revision: map.revision + 1n,
+        documentJson: JSON.stringify({
+          ...JSON.parse(map.documentJson),
+          fields: [],
+        }),
+      });
+    }
+    const rock = [...db.asteroidRockPiece.iter()][0]!;
+    put(0, 220);
+    expect(
+      [...worldModule.nearbyFieldAsteroids(view())].some(
+        (r) => r.id === rock.id,
+      ),
+    ).toBe(false);
+    put(0, 17);
+    expect(
+      [...worldModule.nearbyFieldAsteroids(view())].some(
+        (r) => r.id === rock.id,
+      ),
+    ).toBe(true);
+    mine(rock.id);
+    expect(
+      [...db.shipMiningBeam.iter()].some((b) => b.rockId === rock.id),
+    ).toBe(true);
+    expect(
+      fieldRocksForShot(db, systemId, at(10, 40), at(50, 40)).some(
+        (hit) => hit.id === rock.id,
+      ),
+    ).toBe(true);
+    world.stepWorldTicks(45);
+    expect(db.asteroidRockPiece.id.find(rock.id)?.veinsJson).not.toBe(
+      rock.veinsJson,
+    );
+  },
+);
+
 test("a rock in it stands until it is cut up, and comes back days later while nobody is inside", () => {
   const { db, systemId, set, at, world, harness } = giant();
   set();

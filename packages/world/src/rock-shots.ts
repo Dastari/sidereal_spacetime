@@ -135,7 +135,7 @@ function settle(
       state?.cellsLeft,
     ),
     { grid, left, frame } = form,
-    respawnSeconds = field.respawnSeconds ?? DEFAULT_FIELD_RESPAWN_SECONDS,
+    respawnSeconds = field?.respawnSeconds ?? DEFAULT_FIELD_RESPAWN_SECONDS,
     options = {
       nowMicros: now,
       respawnSeconds,
