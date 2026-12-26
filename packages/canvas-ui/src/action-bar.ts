@@ -267,7 +267,7 @@ export function drawActionBar(
       binding: !!options.binding && !closed,
       feedback: !options.binding
         ? undefined
-        : disabled
+        : disabled || (closed && !isQuick)
           ? "disabled"
           : closed
             ? "reject"
