@@ -10,7 +10,7 @@ import { drawPlate } from "../kit/display/hud";
 import { drawIcon, type KitIcon } from "../kit/display/icon";
 import { drawMeterBar } from "../kit/charts/meters";
 import { drawIconButton } from "../kit/display/button";
-import { drawText,textWidth } from "../kit/display/text";
+import { drawText, textWidth } from "../kit/display/text";
 import { palette, type CanvasUI } from "../toolkit";
 import { room } from "../kit/phone/frame";
 import { thumbButton } from "../kit/phone/thumb";
@@ -166,7 +166,7 @@ export function zones(ui: CanvasUI, controls: PlayerControls, seated: boolean) {
  * Only when there is no free height, try the nearest gap beside it. */
 export function clearMarkers(
   ui: CanvasUI,
-  placed: (BearingMarker & {x:number;y:number})[],
+  placed: (BearingMarker & { x: number; y: number })[],
   avoid: readonly Rect[],
 ) {
   for (const mark of placed) {
@@ -175,8 +175,11 @@ export function clearMarkers(
     // The default two-line box can be wider than either side of a small
     // phone. Fit the actual text plates, retaining room for the range.
     if (mark.lines?.length) {
-      box.w=Math.max(80,...mark.lines.map(line=>textWidth(ui,line,14)+12));
-      box.x=mark.x-box.w/2;
+      box.w = Math.max(
+        80,
+        ...mark.lines.map((line) => textWidth(ui, line, 14) + 12),
+      );
+      box.x = mark.x - box.w / 2;
     }
     const taken = [
       ...avoid,

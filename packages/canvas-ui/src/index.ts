@@ -1672,7 +1672,7 @@ export function createGameUI(
     );
     const avoid = window ? [...instruments, window] : instruments;
     const placed = edgeLayout(ui.width, ui.height, edge, avoid);
-    ui.phone?.clearMarkers(ui,placed,avoid);
+    ui.phone?.clearMarkers(ui, placed, avoid);
     return {
       framed,
       edge: placed,
