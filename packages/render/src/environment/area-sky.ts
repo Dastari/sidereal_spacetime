@@ -100,7 +100,8 @@ export interface AreaSkyNow {
 }
 /** The ship's way goes round after this, so its place stays exact far out in a system. */
 const TURN_M = 26_000;
-const turn = (v: number) => (v / TURN_M) % 1;
+/** Ten turns: each share of it that the shader reads (such as 4.3) is whole by then, so nothing jumps. */
+const turn = (v: number) => (v / TURN_M) % 10;
 const NONE = new Vector4();
 /** Everything `AREA_SKY` reads, for any material that has it in its shader. */
 export function bindAreaSky(

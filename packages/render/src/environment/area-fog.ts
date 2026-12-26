@@ -21,6 +21,9 @@ import { createViewAxes } from "./jump-wave-pass";
 
 const SLICES = 11;
 export const FOG_LIGHTS = 8;
+/** The place in the banks starts again after so many turns: each share of it that the shader reads (such as
+ * 2.6 or .35) is whole by then, or the pattern would jump. */
+const WHOLE = 20;
 /** So many of the nearest rocks have wisps over them, and so many of the nearest ships none. */
 const WISPS_OVER = 8,
   WISPS_CLEAR = 6;
@@ -95,7 +98,7 @@ void main(){
  // Drawn out and thin, they drift faster than the banks and another way.
  float wisp=0.;
  if(wisps>.01){
-  vec2 drawn=vec2(at.x*.8+at.y*.6,at.y*.8-at.x*.6)*vec2(2.1,7.5);
+  vec2 drawn=vec2(at.x*1.7+at.y*1.25,at.y*6.-at.x*4.5);
   vec4 thin=texture2DLodEXT(areaNoise,drawn+bend*2.2+(small.rg-.5)*.34+vec2(-fogPlace.w,fogPlace.z)*3.7+.29,0.);
   float strand=1.-abs(thin.g*2.-1.);
   wisp=wisps*smoothstep(.70,.97,strand)*smoothstep(.30,.56,big.b*.6+small.b*.4)*smoothstep(3.,12.,p.y);
@@ -317,10 +320,10 @@ export function createAreaFog(
         go = last ?? now,
         drift = Math.max(0, now.age - go.age) * fog.driftMs * turns;
       last = { x: now.x, y: now.y, age: now.age };
-      place.x = (place.x + (now.x - go.x) * turns) % 1;
-      place.y = (place.y - (now.y - go.y) * turns) % 1;
-      place.z = (place.z + drift) % 1;
-      place.w = (place.w - drift * 0.6) % 1;
+      place.x = (place.x + (now.x - go.x) * turns) % WHOLE;
+      place.y = (place.y - (now.y - go.y) * turns) % WHOLE;
+      place.z = (place.z + drift) % WHOLE;
+      place.w = (place.w - drift * 0.6) % WHOLE;
       material.setVector4("fogPlace", place);
       material.setVector4(
         "fogShape",
