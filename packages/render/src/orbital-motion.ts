@@ -13,6 +13,8 @@ import { MachineState, type MachineSignals } from "./machine-state";
 import { actionActive, launchPeriod, articulateParts } from "./orbital-parts";
 import { registerLocalPbrLight } from "./pbr-light-budget";
 import { markPulsing, setGlowStrength } from "./glow-strength";
+import { InstrumentGlass } from "./prefab-ship/instrument-glass";
+import { EMPTY_CHARGE, LOW_CHARGE } from "./prefab-ship/store-lights";
 import { advanceIonHeat, ionColour } from "./prefab-ship/ion-colour";
 import { EMBER_LAMP, emberColour, toDark } from "./prefab-ship/running-dark";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
@@ -168,6 +170,8 @@ export function machineryMotion(
       strength: number;
       colour: Color3;
       albedo: Color3;
+      // Only the nozzle ring and core retain heat after thrust stops.
+      nozzle: boolean;
       idleWritten?: boolean;
     }
   >();
@@ -177,7 +181,13 @@ export function machineryMotion(
   const windings: { mesh: AbstractMesh; mount?: string; lost: boolean }[] = [];
   const lights = new Map<
     PBRMaterial,
-    { phase: number; kind: string; fixture: boolean; mount?: string }
+    {
+      phase: number;
+      kind: string;
+      fixture: boolean;
+      mount?: string;
+      glass?: InstrumentGlass;
+    }
   >();
   const rotors: {
     mesh: AbstractMesh;
@@ -200,6 +210,7 @@ export function machineryMotion(
     )
       lamps.set(m, {
         drive,
+        nozzle: /^(emit_[ab]@high|emit_w@mid)$/.test(m.name),
         key: drive === "preview" ? "" : drive?.replace(/^mount-/, "mount:"),
         phase: 0,
         strength: m.emissiveIntensity,
@@ -266,6 +277,13 @@ export function machineryMotion(
     if (match || mesh.metadata?.instrumentLamp)
       lights.set(m, {
         phase: Number(match?.[2] ?? 0),
+        glass:
+          mesh.metadata?.instrumentLamp &&
+          (m.name === "emit_b" ||
+            m.name === "leaf_light" ||
+            m.name === "emit_g@mid")
+            ? new InstrumentGlass(m, mesh)
+            : undefined,
         kind: mesh.metadata?.instrumentLamp ? "instrument" : match![1],
         mount: mesh.metadata?.instrumentLamp ?? mesh.metadata?.reactorLamp,
         fixture:
@@ -295,6 +313,8 @@ export function machineryMotion(
   for (const { mount } of [...rotors, ...lights.values()])
     if (!machines.has(mount)) machines.set(mount, new MachineState());
   let previousDamage: Playback["damage"];
+  let previousInstruments: Playback["instruments"];
+  let previousCharge: Playback["charge"];
   let previousGenerating: boolean | undefined;
   let cycle = 0,
     wave = 0,
@@ -325,6 +345,8 @@ export function machineryMotion(
     if (
       !changed &&
       previousDamage === controls.damage &&
+      previousInstruments === controls.instruments &&
+      previousCharge === controls.charge &&
       !starting &&
       !sinking &&
       !controls.thrustByMount &&
@@ -337,6 +359,8 @@ export function machineryMotion(
     )
       return;
     previousDamage = controls.damage;
+    previousInstruments = controls.instruments;
+    previousCharge = controls.charge;
     previousGenerating = controls.generating;
 
     previousLoad = load;
@@ -377,7 +401,9 @@ export function machineryMotion(
       const { drive, strength, colour, albedo } = settings;
       const key = settings.key;
       const heat =
-        key === undefined ? undefined : controls.instruments?.get(key)?.heat;
+        key === undefined || !settings.nozzle
+          ? undefined
+          : controls.instruments?.get(key)?.heat;
       const stopped =
         key !== undefined &&
         (controls.damage?.get(key) === 1 ||
@@ -401,7 +427,14 @@ export function machineryMotion(
       );
       if (damaged) lamp.emissiveColor.set(1, 0.09, 0.012);
       else if (drive) {
-        ionColour(lamp.emissiveColor, heat ?? driveHeat, controls.plume);
+        // A lit bore reflects its own light. The cold glass would otherwise
+        // wash a hot nozzle back to blue under bright deck lighting.
+        if (heat !== undefined) lamp.albedoColor.scaleInPlace(0.08);
+        ionColour(
+          lamp.emissiveColor,
+          heat === undefined ? driveHeat : heat * heat,
+          controls.plume,
+        );
         if (controls.dark) emberColour(lamp.emissiveColor, controls.dark);
       } else if (state === "overload") lamp.emissiveColor.set(1, 0.32, 0.025);
       else lamp.emissiveColor.copyFrom(colour);
@@ -478,24 +511,39 @@ export function machineryMotion(
       if (damage) light.diffuse.set(1, 0.11, 0.02);
       else reactorHeat(output, light.diffuse);
     }
-    for (const [m, { phase, kind, fixture, mount }] of lights) {
+    for (const [m, { phase, kind, fixture, mount, glass }] of lights) {
       if (kind === "instrument") {
         const reading = controls.instruments?.get(mount!);
         const machine = machines.get(mount!)!;
-        const lit =
-          reading?.load !== undefined && machine.speed > 0 && state !== "off";
+        const powered = machine.phase !== "off" && machine.phase !== "broken";
+        // Dark glass keeps an unlit segment distinct even under bright deck lights.
+        m.albedoColor.set(0.009, 0.021, 0.044);
+        if (m.name === "emit_b") {
+          const tank = machine.charge;
+          const level = powered && tank ? fraction(tank.level) : 0;
+          if (glass) glass.cutoff = level;
+          if (machine.damage || level <= EMPTY_CHARGE)
+            m.emissiveColor.set(1, 0.06, 0.012);
+          else if (level <= LOW_CHARGE) m.emissiveColor.set(1, 0.32, 0.02);
+          else m.emissiveColor.set(0.12, 1, 0.38);
+          const filling = tank?.charging ? 0.15 * (1 + Math.sin(clock * 4)) : 0;
+          setGlowStrength(m, level ? (1.15 + filling) * machine.speed : 0);
+          continue;
+        }
+        const lit = machine.measuredLoad && powered;
+        if (glass) glass.cutoff = lit ? machine.load : 0;
         if (machine.damage || reading?.overloaded)
-          m.emissiveColor.set(1, 0.06, 0.012);
+          m.emissiveColor.set(1, 0.022, 0.004);
         else m.emissiveColor.set(0.12, 1, 0.38);
+        const intensity = glass
+          ? 0.85
+          : 2.6 *
+            fraction(
+              machine.load * (m.name.startsWith("trace.") ? 4 : 1) - phase,
+            );
         setGlowStrength(
           m,
-          lit
-            ? 2.6 *
-                fraction(
-                  machine.load * (m.name.startsWith("trace.") ? 4 : 1) - phase,
-                ) *
-                machine.speed
-            : 0,
+          lit && machine.load > 0 ? intensity * machine.speed : 0,
         );
         continue;
       }

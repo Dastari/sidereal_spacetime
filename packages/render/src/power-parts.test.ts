@@ -72,7 +72,11 @@ it("plays every exported power assembly independently through shutdown, charge, 
       expect(lamps.every((m) => !m.emissiveIntensity)).toBe(true);
       controls.state = "running";
       controls.charge = new Map([[key, { level: 0.4, charging: true }]]);
-      advance(30);
+      for (let i = 0; i < 30; i++) {
+        advance();
+        if (battery)
+          expect(lamps.filter((m) => m.emissiveIntensity > 0)).toHaveLength(2);
+      }
       expect(lamps[0].emissiveColor.g).toBeGreaterThan(0.9);
       controls.charge = new Map([[key, { level: 0.4, charging: false }]]);
       advance(12);

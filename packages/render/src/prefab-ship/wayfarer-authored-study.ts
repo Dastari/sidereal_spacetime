@@ -779,8 +779,12 @@ export async function loadAuthoredStudy(
           (/^(module|drive)\./.test(piece.id)
             ? original.name.split("~")[1]
             : undefined);
+        const airColumn =
+          piece.id.startsWith("module.life-support.") &&
+          original.name === "leaf_light";
         const paint =
           options.paintKit &&
+          !airColumn &&
           !ownedEmission &&
           (!definition.extensions ||
             Object.keys(object(definition.extensions)).every(
@@ -872,7 +876,11 @@ export async function loadAuthoredStudy(
             /^module\.(fuel-tank|life-support|air-filter|oxygen-tank)\./.test(
               piece.id,
             ) &&
-            /^(trace\.|emit_[ag])/.test(original.name);
+            (airColumn ||
+              /^(trace\.|emit_[ag])/.test(original.name) ||
+              // The original fuel tank has a single sight glass instead of bars.
+              (piece.id.startsWith("module.fuel-tank.") &&
+                original.name === "emit_b"));
           const shieldLamp =
             fitted && shieldPart(piece.id) && /^emit_[ab]/.test(original.name);
           const ownLamp =

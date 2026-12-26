@@ -36,6 +36,9 @@ it("leaves fuel bars unlit without a reading and blanks them when power or the t
     step(0.1);
     expect(mesh.isVisible).toBe(true);
     expect(mesh.subMeshes[0].indexCount).toBe(9);
+    controls.charge = new Map([[mount, { level: 0.6, charging: true }]]);
+    step(0.1);
+    expect(mesh.subMeshes.map((s) => s.indexCount)).toEqual([9, 0]);
     controls.supply = 0;
     step(0.1);
     expect(mesh.isVisible).toBe(false);
