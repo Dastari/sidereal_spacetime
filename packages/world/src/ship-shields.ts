@@ -187,6 +187,8 @@ export function drainShipShields(ctx: Context, shipId: string, hp: number) {
   let left = 0;
   for (const bank of shieldSectorsOf(ctx, shipId)) {
     if (!bank.powered) continue;
+    // Also with nothing left: a ship at rest would not begin to recharge afterwards.
+    wakeShipPower(ctx.db, shipId);
     const chargeHp = Math.max(0, bank.chargeHp - hp / SHIELD_SECTORS);
     left += chargeHp;
     ctx.db.shieldSector.key.update({
@@ -195,7 +197,6 @@ export function drainShipShields(ctx: Context, shipId: string, hp: number) {
       rechargeAtMicros: now + bank.delayMicros,
     });
   }
-  if (left > 0) wakeShipPower(ctx.db, shipId);
   return left;
 }
 
