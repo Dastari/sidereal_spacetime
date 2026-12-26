@@ -29,9 +29,12 @@ export interface FreightView extends ShopFront {
   readonly hauls: readonly ShopOrder[];
   /** Name of the player's ship at a berth of this station. */
   readonly ship?: string;
+  /** More ships of the player lie here: a button goes on to the next. */
+  readonly otherShips?: boolean;
 }
 export interface FreightActions {
   load(id: string): void;
+  nextShip?(): void;
   readonly hauls: ShopOrderActions;
   close(): void;
 }
@@ -79,10 +82,30 @@ export function createFreightWindow(
       width: r.w - 4,
     });
     const tabH = controlHeight(ui, "md");
+    const choice =
+      view.otherShips && actions.nextShip && mode === "waiting"
+        ? Math.max(136, Math.min(260, r.w - 330))
+        : 0;
+    if (choice)
+      drawButton(
+        ui,
+        "freight-next-ship",
+        `Into ${view.ship ?? "your ship"}`,
+        {
+          ...{ x: r.x + r.w - choice + 8, y: r.y + FRONT + 36 },
+          ...{ w: choice - 8, h: tabH },
+        },
+        actions.nextShip!,
+        {
+          icon: "ship",
+          disabled: view.pending,
+          description: `Loads into ${view.ship}. Press for your next ship here`,
+        },
+      );
     drawTabs(
       ui,
       "freight-mode",
-      { x: r.x, y: r.y + FRONT + 36, w: Math.min(r.w, 330), h: tabH },
+      { x: r.x, y: r.y + FRONT + 36, w: Math.min(r.w - choice, 330), h: tabH },
       {
         variant: "pill",
         items: [

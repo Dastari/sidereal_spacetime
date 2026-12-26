@@ -802,6 +802,15 @@ export function scrollView(
   }
   track.id = focus?.id ?? "";
   ui.hits.length = before;
+  // A finger scrolls the list wherever it starts: between the rows and on them. A tap
+  // still presses a row.
+  const pan =
+    ui.pointerType === "touch" && state.limit > 0
+      ? {
+          drag: (_: number, dy: number) => to(state.offset - dy),
+          drop: () => {},
+        }
+      : undefined;
   ui.hits.push({
     id: `${id}-scroll`,
     label: "",
@@ -810,23 +819,16 @@ export function scrollView(
     surface: true,
     action: () => {},
     wheel: state.limit > 0 ? wheel : undefined,
+    ...pan,
   });
   for (const hit of own) {
     const x = Math.max(r.x, hit.rect.x),
       y = clamp(hit.rect.y, r.y, r.y + r.h);
     const w = Math.max(0, Math.min(r.x + r.w, hit.rect.x + hit.rect.w) - x),
       h = Math.max(0, Math.min(r.y + r.h, hit.rect.y + hit.rect.h) - y);
-    // A finger that starts on a row scrolls the list; a tap still presses it.
-    const pan =
-      ui.pointerType === "touch" && state.limit > 0 && !hit.drag && !hit.change
-        ? {
-            drag: (_: number, dy: number) => to(state.offset - dy),
-            drop: () => {},
-          }
-        : undefined;
     ui.hits.push({
       ...hit,
-      ...pan,
+      ...(hit.drag || hit.change ? undefined : pan),
       wheel: hit.wheel ?? (state.limit > 0 ? wheel : undefined),
       rect: { x, y, w, h },
     });

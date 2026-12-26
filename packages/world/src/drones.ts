@@ -71,6 +71,7 @@ import { bodyInStance } from "./crew-stance";
 import { damageCharacter, isDead } from "./combat-damage";
 import {
   stationPeople,
+  stationPlace,
   stationPlaceOf,
   stationSight,
   stationStructureOf,
@@ -1038,10 +1039,12 @@ export function visibleDrones(ctx: ReadContext) {
       signal: string;
       notice: string;
     },
+    sees: (at: { deck: number; x: number; y: number }) => boolean = () => true,
   ) => {
     const open = ctx.db.droneArena.arenaId.find(arenaId);
     if (!open) return [];
-    return [...ctx.db.stationDrone.by_arena.filter(arenaId)].map((d) => {
+    return [...ctx.db.stationDrone.by_arena.filter(arenaId)].flatMap((d) => {
+      if (!sees({ deck: open.deck, x: d.x, y: d.y })) return [];
       const type = d.droneType as DroneType;
       return {
         id: d.id,
@@ -1066,6 +1069,10 @@ export function visibleDrones(ctx: ReadContext) {
       };
     });
   };
+  // A beat of the Watch goes through several rooms: only its drones in those in sight (#1786).
+  const actor = watch && activeCharacterFor(ctx.db, ctx.sender),
+    place = actor && stationPlace(ctx, actor),
+    sight = place && stationSight(ctx, place);
   return [
     ...(v?.sees
       ? from(v.arenaId, (d) => ({
@@ -1074,12 +1081,16 @@ export function visibleDrones(ctx: ReadContext) {
           notice: "",
         }))
       : []),
-    ...(watch?.floors ?? []).flatMap((id) =>
-      from(id, (d) => ({
-        paint: "security",
-        signal: watchSignal(d.intent, watch!.alarm),
-        notice: watch!.notice,
-      })),
+    ...(watch && sight ? watch.floors : []).flatMap((id) =>
+      from(
+        id,
+        (d) => ({
+          paint: "security",
+          signal: watchSignal(d.intent, watch!.alarm),
+          notice: watch!.notice,
+        }),
+        sight!.seesThing,
+      ),
     ),
   ];
 }
@@ -1097,8 +1108,10 @@ export function arenaBoard(ctx: ReadContext) {
       standing,
       room: MAX_DRONES - standing,
       wave: board?.wave ?? 0,
-      scores: (board?.scores ?? []).map((line) => ({
+      scores: (board?.scores ?? []).map((line, i) => ({
         ...line,
+        // The id of the row holds that of the person (#1786).
+        id: String(i),
         own: line.id === `${v.arenaId}|${v.characterId}`,
       })),
       deaths: board?.deaths ?? [],

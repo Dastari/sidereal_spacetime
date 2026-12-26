@@ -46,6 +46,7 @@ import { bodyPose, reachNow, shipSeatsOf } from "./seat-reach";
 import { placeOf } from "./standing";
 import { poseReachM } from "@sidereal/sim/object-actions";
 import { ownStationSeat } from "./station-seats";
+import { guestSight } from "./visitor-ship";
 import { stableStringify } from "@sidereal/sim/layout-geometry";
 
 /** Private binding only. Canonical interaction state and unique seat occupancy
@@ -668,6 +669,10 @@ export function constructionInteractionView(ctx: ReadContext) {
     !passenger &&
     (gameAccess.useObjects ||
       grants.some((g) => g.capability === "instance.spawn"));
+  // A guest reads of the rooms in sight (#1786), and always of the seat they are in.
+  const guest = passenger ? guestSight(ctx, instance.id) : undefined;
+  const hidden = ({ x, y }: { x: number; y: number }) =>
+    guest?.room(x, y) === false;
   let solid: DeckCollisionFrame | undefined;
   const frame = () =>
     (solid ??= constructionCollision(ctx, instance, visit.deckId));
@@ -681,6 +686,7 @@ export function constructionInteractionView(ctx: ReadContext) {
         seat = seatedOn(ctx, instance.id, binding.objectId, q.definition),
         seatedByYou =
           seat?.characterId === actor.id && seat.objectId === binding.objectId;
+      if (!seatedByYou && hidden(q.definition)) return [];
       return [
         {
           id: binding.objectId,
@@ -715,6 +721,7 @@ export function constructionInteractionView(ctx: ReadContext) {
     const id = `${instance.id}:seat:${definition.placementId}`;
     if (
       known.has(id) ||
+      hidden(definition) ||
       ctx.db.constructionInteractionBinding.objectId.find(id) ||
       !qualifyPrefabBed(deck, definition)
     )

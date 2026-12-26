@@ -16,4 +16,6 @@ export default __t.row({
   stage: __t.string(),
   stageMicros: __t.u64().name("stage_micros"),
   attackMicros: __t.u64().name("attack_micros"),
+  fromLevel: __t.u32().name("from_level"),
+  tooSmall: __t.bool().name("too_small"),
 });

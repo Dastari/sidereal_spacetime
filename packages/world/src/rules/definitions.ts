@@ -6,6 +6,7 @@ import { DIALOGUES } from "@sidereal/content/stories/dialogues";
 import { QUESTS } from "@sidereal/content/stories/quests";
 import { REACTIONS } from "@sidereal/content/stories/reactions";
 import { SCENES } from "@sidereal/content/stories/scenes";
+import { TOPICS } from "@sidereal/content/stories/knowledge";
 import {
   asBehaviour,
   asDialogue,
@@ -16,6 +17,7 @@ import {
   isJobQuest,
   dialogueIssues,
   questIssues,
+  readFactRef,
   RULE_LIMITS,
   sceneIssues,
   type Behaviour,
@@ -202,6 +204,13 @@ export function linkIssues(ctx: Context, kind: string, value: object) {
         AUTHORED.quest.some((q) => q.id === id) ||
         !!ctx.db.contentDefinitionHead.definitionKey.find(`quest:${id}`)
           ?.currentRevision
+      );
+    }
+    if (of === "fact") {
+      const { topicId, factId } = readFactRef(id);
+      return (
+        Object.hasOwn(TOPICS, topicId) &&
+        Object.hasOwn(TOPICS[topicId]!.facts, factId)
       );
     }
     if (of === "scene") {

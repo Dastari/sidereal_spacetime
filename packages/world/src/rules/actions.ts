@@ -6,6 +6,7 @@ import { heardAt } from "../station-hearing";
 import { stationPlaceOf } from "../station-visit";
 import { warnByWatch } from "../station-watch";
 import { factsOf, noteKey, nowMs, type Context } from "./facts";
+import { catchReading, learnFact, toldBy } from "./knowledge";
 import {
   finishQuest,
   giveItems,
@@ -119,6 +120,15 @@ export function runAction(
     }
     case "tell-place":
       return tellPlace(ctx, characterId, action.place);
+    case "learn":
+      return learnFact(
+        ctx,
+        characterId,
+        action.fact,
+        toldBy(ctx, characterId, personId),
+      );
+    case "stop-reading":
+      return catchReading(ctx, characterId);
     case "play-scene":
       return void startScene(
         ctx,

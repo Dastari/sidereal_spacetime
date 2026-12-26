@@ -20,6 +20,7 @@ import {
   cargoContainerSpec,
   cargoFootprintForRotation,
 } from "@sidereal/sim/cargo-containers";
+import { cannotFlyYet } from "@sidereal/sim/ship-new";
 import type { ActionVerb } from "@sidereal/sim/object-actions";
 import type { StorageShortcut } from "@sidereal/sim/storage-shortcuts";
 import {
@@ -200,6 +201,9 @@ export interface ShipTipsInput {
     reachable: boolean;
   }>;
   machines: readonly TipObject[];
+  /** Reactors at rest within reach. In a dark ship one of them is what the player came for, so
+   * it needs no pointing at. */
+  reactors?: readonly string[];
   /** The large crates of the lines aboard. */
   stores?: readonly LineStore[];
   /** The crate in the own beam, and where its middle hangs. */
@@ -344,6 +348,7 @@ export function shipTips(input: ShipTipsInput): {
       ...(helmBox && { box: helmBox }),
     });
   else if (helm) {
+    const unbuilt = ship && cannotFlyYet(ship.doc, ship.catalog);
     add(atHelm, nameOf(atHelm, "Helm"), helmBox ?? boxAt(helm.x, helm.y), [
       {
         id: "helm",
@@ -351,12 +356,16 @@ export function shipTips(input: ShipTipsInput): {
         label: "Take the helm",
         distanceM: away(helm.x, helm.y),
         reachM: HELM_REACH_M,
-        refusal: helm.taken ? "Taken" : undefined,
+        refusal: helm.taken ? "Taken" : unbuilt,
         run: { kind: "helm" },
       },
     ]);
     // On a small bridge a locker is as near as the chair, but the chair is what one comes for.
-    if (!helm.taken) found.set(atHelm, { ...found.get(atHelm)!, priority: 1 });
+    if (!helm.taken)
+      found.set(atHelm, {
+        ...found.get(atHelm)!,
+        ...{ priority: 1, speaks: !!unbuilt },
+      });
   }
 
   const { button, logic } = input;
@@ -453,6 +462,20 @@ export function shipTips(input: ShipTipsInput): {
   }
   for (const thing of [...input.machines, ...groundTips(input.ground, at)])
     found.set(thing.id, thing);
+  for (const mount of input.reactors ?? []) {
+    const id = PREFAB_OBJECT_PREFIX + mount,
+      details = input.details(id),
+      box = boxOf(id);
+    const start =
+      details &&
+      detailOffers(details, input.foreign ? NOT_YOURS : undefined).filter(
+        (offer) => offer.id.startsWith(HAND_START),
+      );
+    if (details && box && start?.length) {
+      add(id, details.name, box, start);
+      found.set(id, { ...found.get(id)!, priority: 1 });
+    }
+  }
 
   return {
     near: [...found.values()],

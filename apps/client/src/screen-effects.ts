@@ -33,13 +33,14 @@ export interface BodyReading {
   readonly seated: boolean;
   /** When the stun ends, in `performance.now()` milliseconds. */
   readonly stunnedUntil?: number;
+  /** Seconds this character can hold their breath. */
+  readonly breathS: number;
   /** The ship's grid cannot feed everything. */
   readonly brownout?: boolean;
   /** Health of each electronic part of the ship at whose helm the player sits. */
   readonly electronics?: ReadonlyMap<string, number>;
 }
 
-const BREATH_S = Number(EVA_SUIT_RESOURCES.breathReserveMicros) / 1e6;
 /** The suit warns with the picture too when this share of its oxygen is left: about four minutes. */
 const THIN = 0.05;
 /** Below this share of health the edges turn red. */
@@ -101,7 +102,7 @@ export function createBodyEffects(
       // While the breath is held the clock counts; after that health does.
       air =
         left > 0.4
-          ? 0.28 + 0.25 * (1 - share(left, BREATH_S))
+          ? 0.28 + 0.25 * (1 - share(left, body.breathS))
           : 0.55 + 0.45 * (1 - health);
     } else if (body.outside && suit?.helmetSealed)
       air =

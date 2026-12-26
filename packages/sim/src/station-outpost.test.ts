@@ -31,19 +31,24 @@ import { stationDeckFrame } from "./station-walk";
 
 /** The outpost at the wild gate: small, but everything in it works. */
 const station = stationStructure(TUMBE_PLAN.id, TUMBE_PLAN.revision)!,
-  { plan } = station;
+  { plan } = station,
+  wing = (id: string) => plan.wings.find((w) => w.id === id)!,
+  belowLift = wingToStation(wing("pad"), [62, 19]).map(
+    (v) => Math.round(v * 4) / 4,
+  ) as StationPoint;
 
-/** Everywhere a person gets to on foot from the first berth, every door open. */
-function onFoot() {
+/** Everywhere a person gets to on foot on a deck, every door open: from the first berth, and below
+ * from the lift to the hangars. */
+function onFoot(deck = 2) {
   const doors = { doors: new Set(plan.doors.map(({ id }) => id)) },
     STEP = 0.25,
     seen = new Set<string>(),
-    todo: StationPoint[] = [[18, 22.5]];
+    todo: StationPoint[] = [deck === 2 ? [18, 22.5] : belowLift];
   while (todo.length) {
     const [x, y] = todo.pop()!,
       key = `${x},${y}`;
     if (seen.has(key)) continue;
-    const frame = stationDeckFrame(station, "s", 2, doors, { x, y });
+    const frame = stationDeckFrame(station, "s", deck, doors, { x, y });
     if (
       !frame ||
       !canOccupyDeck(
@@ -83,15 +88,14 @@ describe("the outpost Tumbe", () => {
   });
 
   it("lets a person walk to both sides of every door, to every berth and counter", () => {
-    const reached = onFoot(),
-      wing = (id: string) => plan.wings.find((w) => w.id === id)!;
+    const [reached, below] = [onFoot(), onFoot(-1)];
     for (const door of plan.doors) {
       if (door.kind === "window" || door.kind === "counter") continue;
       const [x, y] = door.at,
         across: StationPoint = door.axis === "x" ? [0, 1] : [1, 0];
       for (const side of [-1, 1])
         expect(
-          reached(
+          (door.deck === 2 ? reached : below)(
             wingToStation(wing(door.wing), [
               x + across[0] * side,
               y + across[1] * side,
@@ -101,7 +105,7 @@ describe("the outpost Tumbe", () => {
         ).toBe(true);
     }
     for (const { id, room, kind, at, normal } of plan.berths) {
-      if (kind === "bay") continue;
+      if (kind === "pad") continue;
       const own = plan.rooms.find((r) => r.id === room)!.wing;
       expect(
         reached(
@@ -113,8 +117,14 @@ describe("the outpost Tumbe", () => {
         id,
       ).toBe(true);
     }
-    // The way round a ship in the bay, along its back wall.
-    expect(reached(wingToStation(wing("bay"), [6, 32]))).toBe(true);
+    // All the way round a ship in its hangar.
+    for (const at of [
+      [1.5, 20],
+      [26, 1.6],
+      [26, 38.4],
+      [50, 20],
+    ] as StationPoint[])
+      expect(below(wingToStation(wing("pad"), at)), `${at}`).toBe(true);
     const shops = STATION_SHOPS.filter(({ planId }) => planId === plan.id);
     expect(shops).toHaveLength(2);
     for (const shop of shops)
@@ -123,14 +133,14 @@ describe("the outpost Tumbe", () => {
   });
 
   it("lets a person get to every seat and bunk, and to the front of every store", () => {
-    const reached = onFoot(),
+    const [reached, below] = [onFoot(), onFoot(-1)],
       seats = [...allStationSeats(station)];
     expect(seats.length).toBeGreaterThan(40);
     for (const { id, spec, x, y } of seats)
       expect(reached([x, y], SEAT_REACH_M[spec.pose]), id).toBe(true);
-    const stores = plan.rooms.flatMap(({ id, wing }) =>
-      station
-        .furnish!.rooms[id]!.filter(([piece]) =>
+    const stores = plan.rooms.flatMap(({ id, wing, deck }) =>
+      (station.furnish!.rooms[id] ?? [])
+        .filter(([piece]) =>
           /^(locker|cage|shelf|fridge|rack\.pallet)/.test(piece),
         )
         .map(([piece, x, y, , turnDeg]) => {
@@ -138,6 +148,7 @@ describe("the outpost Tumbe", () => {
             turn = (turnDeg * Math.PI) / 180;
           return {
             id: `${id}/${piece}`,
+            deck,
             at: wingToStation(
               plan.wings.find((w) => w.id === wing)!,
               [x + Math.sin(turn) * out, y - Math.cos(turn) * out],
@@ -146,7 +157,8 @@ describe("the outpost Tumbe", () => {
         }),
     );
     expect(stores.length).toBeGreaterThan(15);
-    for (const { id, at } of stores) expect(reached(at), id).toBe(true);
+    for (const { id, deck, at } of stores)
+      expect((deck === 2 ? reached : below)(at), id).toBe(true);
   });
 
   it("has people who go about, each to a seat of their own", () => {
@@ -167,20 +179,24 @@ describe("the outpost Tumbe", () => {
       expect(told).toContain(room);
   });
 
-  it("takes every small and medium ship at every berth", () => {
+  it("takes small and medium ships on the pad and at the quay, and large ones at the pier", () => {
     const catalog = defaultPrefabComponentCatalog();
     for (const id of [
       "fed.m.wayfarer-plan",
       "ind.m.mule-plan",
       "rj.m.marauder-plan",
       "fed.s.wren-plan",
+      "fed.l.albatross-plan",
+      "rj.l.maw-plan",
     ]) {
       const doc = prefabById(id)!,
         profile = shipDockProfile(prefabEvaModel(doc, catalog), doc.sizeClass);
-      for (const berth of plan.berths)
-        expect(fitBerth(plan, berth.id, profile).ok, `${id} ${berth.id}`).toBe(
-          true,
-        );
+      expect(
+        plan.berths
+          .filter((berth) => fitBerth(plan, berth.id, profile).ok)
+          .map((berth) => berth.id),
+        id,
+      ).toEqual(doc.sizeClass === "L" ? ["T2"] : ["T1", "P1"]);
     }
   });
 });

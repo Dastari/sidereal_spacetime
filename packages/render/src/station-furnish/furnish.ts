@@ -105,9 +105,11 @@ export function stationFurnishSmall(kit: StationKit): (id: string) => boolean {
     return small;
   };
 }
-/** One loose piece, for `createStationPieces({ dress })`. */
+/** One loose piece, for `createStationPieces({ dress })`. `pages`: the game draws on
+ * the wall screens near the player, so they come without their painted picture. */
 export function stationFurnishDress(
   kit: StationKit,
+  { pages = false } = {},
 ): NonNullable<StationPieceSet["dress"]> {
   const small = stationFurnishSmall(kit);
   return (solid, clear, { row: [piece, x, y, z, turn, paint], far, free }) => {
@@ -121,6 +123,13 @@ export function stationFurnishDress(
     });
     kit.stamp(painted(clear, paint), piece, ...at, { lod, layer: "clear" });
     stampMoving(kit, painted(solid, paint), piece, ...at);
+    // The glass of a wall screen is dark. This is on it when nothing else is: a
+    // page or a camera picture has its own glass just before it (`stationGlass`).
+    const picture = `picture.${piece}`;
+    if ((far || !pages) && kit.has(picture))
+      kit.stamp(painted((free ? unlit : lit)(solid), paint), picture, ...at, {
+        lod,
+      });
   };
 }
 /** Moving parts at rest: a closed lid, a standing target. */

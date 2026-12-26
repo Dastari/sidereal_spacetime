@@ -15,8 +15,8 @@ import { CanvasUI } from "./toolkit";
 vi.mock("./scene-surface", () => ({ sceneSurface: () => undefined }));
 /** Where the line of the job was painted last. */
 const jobLine = vi.hoisted(() => ({ at: undefined as Rect | undefined }));
-vi.mock("./talk/quest-log", async (original) => {
-  const log = await original<typeof import("./talk/quest-log")>();
+vi.mock("./talk/quest-tracker", async (original) => {
+  const log = await original<typeof import("./talk/quest-tracker")>();
   const drawQuestTracker: typeof log.drawQuestTracker = (ui, r, ...rest) => {
     const h = log.drawQuestTracker(ui, r, ...rest);
     jobLine.at = { ...r, h };
@@ -35,8 +35,9 @@ type Listener = (e: object) => void;
 function helm(
   w: number,
   h: number,
-  name: string,
+  name: string | (typeof states)[string],
   change: Partial<GameUIActions> = {},
+  touch = true,
 ) {
   vi.stubGlobal("innerWidth", w);
   vi.stubGlobal("innerHeight", h);
@@ -60,7 +61,7 @@ function helm(
   const { canvas } = f.ui;
   vi.spyOn(window, "addEventListener").mockImplementation(listen as never);
   canvas.addEventListener = listen as never;
-  let state = states[name]!;
+  let state = typeof name === "string" ? states[name]! : name;
   const actions = {
       ...fixtureActions(
         () => state,
@@ -95,7 +96,7 @@ function helm(
   };
   settle();
   // The first touch brings up the thumbs.
-  tap(w / 2, h - 2);
+  if (touch) tap(w / 2, h - 2);
   const hit = (id: string) => ui.hits.find((q) => q.id === id)?.rect,
     now = {
       ...{ situation: "helm" as const, aiming: false },
@@ -108,6 +109,7 @@ function helm(
     [stick, fire] = touchRects(area, now, settings) as [Rect, Rect];
   return {
     ...{ ui, hit, stick, fire },
+    panelAt: ({ x, y }: Rect) => ui.panels.find((r) => r.x === x && r.y === y),
     press(id: string) {
       const { x, y, w, h } = hit(id)!;
       tap(x + w / 2, y + h / 2);
@@ -191,7 +193,19 @@ it.each([
   if (h > 320) expect(places.hit("look-destination")).toBeDefined();
   free("destinations", places);
 
-  free("damage", helm(w, h, "trouble"));
+  const damage = helm(w, h, "trouble");
+  free("damage", damage);
+  // Upright it is one line over the own ship, and a tap opens the list.
+  const fold = damage.hit("ship-trouble-fold");
+  expect(!!fold).toBe(w < h);
+  if (fold) {
+    expect(fold.h).toBe(48);
+    damage.press("ship-trouble-fold");
+    expect(damage.panelAt(fold)!.h).toBeGreaterThan(100);
+    free("the list of the damage", damage);
+    damage.press("ship-trouble-fold");
+    expect(damage.panelAt(fold)!.h).toBe(48);
+  }
   const job = helm(w, h, "helm", { quests: () => [quest] }),
     exit = job.hit("object-tip-use")!;
   free("a job", job);
@@ -225,4 +239,21 @@ it.each([
     expect(panel.hit(id), which).toBeDefined();
     free(which, panel);
   }
+});
+
+it("keeps the damage beside an open window, in one line until it is pressed (#1792)", () => {
+  const { objectDetails } = states.station!,
+    game = helm(1280, 720, { ...states.trouble!, objectDetails }, {}, false),
+    window = game.hit("object-details-surface")!,
+    fold = game.hit("ship-trouble-fold")!;
+  expect(fold.x).toBeGreaterThanOrEqual(window.x + window.w);
+  expect(fold.h).toBe(48);
+  game.press("ship-trouble-fold");
+  const list = game.panelAt(fold)!;
+  expect(list.h).toBeGreaterThan(100);
+  expect(overlaps(list, window)).toBe(false);
+  // Without a window it has its old place.
+  const alone = helm(1280, 720, "trouble", {}, false);
+  expect(alone.hit("ship-trouble-fold")).toBeUndefined();
+  expect(alone.ui.panels.some((r) => r.x === 12 && r.h > 100)).toBe(true);
 });
