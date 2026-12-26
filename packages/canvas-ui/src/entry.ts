@@ -1429,9 +1429,13 @@ export function createCanvasEntryUI(
     if (stopped || now.stuck)
       buttons.push([
         "retry-loading",
-        "Retry",
+        "Try again",
         actions.retry,
-        { variant: stopped ? "primary" : undefined, icon: "rotate-ccw" },
+        {
+          variant: stopped ? "primary" : undefined,
+          icon: compact ? undefined : "rotate-ccw",
+          fontSize: compact ? 14 : undefined,
+        },
       ]);
     // In a low window the buttons stand beside the second line.
     const bw = compact ? 104 : 150,
