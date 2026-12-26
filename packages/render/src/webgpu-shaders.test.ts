@@ -81,6 +81,7 @@ import { createFeelPlayer } from "./weapon-feel/player";
 import { createMining } from "./mining";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { createAreaFog } from "./environment/area-fog";
+import { createAreaWisps } from "./environment/area-wisps";
 import { createAreaNoise } from "./environment/area-noise";
 import { createAreaSky } from "./environment/area-sky";
 import { asteroidMaterial } from "./environment/asteroid-field";
@@ -392,16 +393,16 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     const noise = createAreaNoise(scene),
       sky = createAreaSky(scene, root, noise),
       fog = createAreaFog(scene, root, noise),
+      wisps = createAreaWisps(scene, root, noise),
       bolt = createAreaBolt(scene, root, noise),
       at = { x: 0, y: 0, age: 0 };
     sky.update(0.5, Vector3.Zero(), at);
     fog.update(1, scene.activeCamera, {
       ...at,
       fog: fullAreaAmbience({ look: "dark-field" }).fog as never,
-      rocks: [{ x: 30, z: -40, radius: 20 }],
-      ships: [{ x: 60, z: -20, radius: 12 }],
       lights: [{ x: 0, y: 0, z: 0, reach: 40, color: [1, 1, 1] }],
     });
+    wisps.mesh.setEnabled(true);
     bolt.update(scene.activeCamera, {
       ...{ center: new Vector3(40, -30, 20), size: 100, seed: 7 },
       ...{ along: new Vector3(100, 0, 0), across: new Vector3(0, 0, 80) },
@@ -415,6 +416,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       "combat, fog, lightning, rock and moving sky shaders",
     );
     expect(glsl).toBeGreaterThanOrEqual(4);
+    wisps.dispose();
     bolt.dispose();
     sky.dispose();
     fog.dispose();

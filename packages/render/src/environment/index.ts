@@ -1,7 +1,7 @@
 import { createAreaView, type AreaView } from "./area-view";
 import { createBodiesFirst } from "./bodies-first";
 import { createDeepRocks } from "./deep-rocks";
-import type { FogBody } from "./area-fog";
+import type { FogBody } from "./area-wisps";
 import { fogShine } from "./fog-shine";
 import { notifySceneViewTransition } from "../session-resources";
 import { sessionTemplate } from "../orbital-session";
