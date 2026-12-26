@@ -1,4 +1,5 @@
 /** Immutable catalogue revision; provisional, not owner-approved. Existing inventory identities remain authoritative. */
+import { GUN_LAMP_URL } from "./gun-lamp-model";
 import raw from "./crew-study.catalog.json";
 import refit from "./crew-refit.catalog.json";
 import anims from "./crew-anims.catalog.json";
@@ -239,6 +240,7 @@ export const crewModelUrls = () => [
       Object.values(files).map(({ file }) => crewStudyUrl(file)),
     ),
     ...[...GUN_FILES.keys()].map(crewStudyUrl),
+    GUN_LAMP_URL,
   ]),
 ];
 /** Catalogue key of a crew item's model. */

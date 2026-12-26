@@ -20,6 +20,7 @@ import { leaveReactions, stepReactions } from "./rules/reactions";
 import { leaveScene, stepScenes } from "./rules/scenes";
 import { leaveStationWork } from "./rules/work";
 import { stepStationAlarm } from "./station-alarm";
+import { forgetLook, stepStationMaps } from "./station-map";
 import { stepStationWaysFor } from "./station-ways";
 import { stepStationChannels } from "./station-channels";
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -40,6 +41,7 @@ export function beforeStationWalk(ctx: Context, stationId: string) {
   stepStationLaw(ctx, stationId);
   stepStationWaysFor(ctx, stationId);
   stepStationChannels(ctx, stationId);
+  stepStationMaps(ctx, stationId);
 }
 
 /** Just before a visit ends, while the character still stands on the station:
@@ -60,6 +62,7 @@ export function onStationLeave(
   leaveReading(ctx, characterId);
   leaveScene(ctx, characterId);
   leaveStationWork(ctx, characterId);
+  forgetLook(characterId);
 }
 
 /** The light of a section changed: `level` counts from `atMicros` on, which may

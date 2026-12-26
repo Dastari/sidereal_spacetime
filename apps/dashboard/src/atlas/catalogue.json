@@ -26231,6 +26231,15 @@
     ]
   },
   {
+    "id": "crew/gun-lamp-r001/gun_lamp",
+    "name": "Clip-on gun lamp",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/gun-lamp-r001/gun_lamp.glb",
+    "triangles": 696,
+    "materials": ["slot:dark@orion", "slot:emit_a@orion", "slot:primary@orion"]
+  },
+  {
     "id": "crew/gun-looks-r001/items/abutment_ballistic.mk1",
     "name": "Abutment ballistic · Mk 1",
     "group": "Equipment",
