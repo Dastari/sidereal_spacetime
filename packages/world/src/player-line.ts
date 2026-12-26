@@ -182,16 +182,23 @@ export function movePlaces(ctx: Context) {
   publishLine(ctx, next - 1);
 }
 
-/** Use the existing 20-step samples. Sleeping batches and a single long stall
- * cannot by themselves start and finish a period of sustained pressure. */
-export function noteStepTime(ctx: Context, meanMs: number, count: number) {
+/** Ignore the longest step of each awake sample. A clock jump among 19
+ * healthy steps does not mean the world has been slow the entire time. */
+export function noteStepTime(
+  ctx: Context,
+  meanMs: number,
+  count: number,
+  peakMs = meanMs,
+) {
+  const typicalMs =
+    count > 1 ? (meanMs * count - peakMs) / (count - 1) : meanMs;
   const factors = economyFactors(),
     delay = lateSeconds.read(factors);
   const clock = ctx.db.slowSteps,
     since = clock.id.find(0)?.since;
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const line = ctx.db.playerLineState.id.find(0);
-  if (!delay || meanMs <= slowStepMs.read(factors)) {
+  if (!delay || typicalMs <= slowStepMs.read(factors)) {
     if (since !== undefined) clock.id.delete(0);
     if (line?.paused) {
       publishLine(ctx, line.total, false);
@@ -200,7 +207,7 @@ export function noteStepTime(ctx: Context, meanMs: number, count: number) {
   } else if (since === undefined) {
     clock.insert({
       id: 0,
-      since: now - BigInt(Math.round(meanMs * count * 1000)),
+      since: now - BigInt(Math.round(typicalMs * count * 1000)),
     });
   } else if (!line?.paused && now - since >= BigInt(delay) * SECOND) {
     publishLine(ctx, line?.total ?? 0, true);

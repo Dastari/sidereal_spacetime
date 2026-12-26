@@ -80,7 +80,11 @@ export function readEconomy(db: Db) {
           ) as GoodsFactors,
         ]),
       )
-    : PUBLISHED_ECONOMY;
+    : // A fresh module already has its starting factors. Only reset them when
+      // returning from an explicit revision to the original settings.
+      loaded === undefined
+      ? economyFactors()
+      : PUBLISHED_ECONOMY;
   // The first edit carries the pre-upgrade operator value into the common journal.
   const legacy = db.playerLimit?.id.find("players");
   setEconomyFactors(

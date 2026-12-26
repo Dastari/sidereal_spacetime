@@ -3053,7 +3053,12 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         : window,
     );
     if (sample && !asleep) {
-      playerLine.noteStepTime(ctx, sample.meanMs, (previous?.count ?? 0) + 1);
+      playerLine.noteStepTime(
+        ctx,
+        sample.meanMs,
+        (previous?.count ?? 0) + 1,
+        sample.peakMs,
+      );
       if (ctx.db.simulationSample.id.find(0))
         ctx.db.simulationSample.id.update(sample);
       else ctx.db.simulationSample.insert(sample);

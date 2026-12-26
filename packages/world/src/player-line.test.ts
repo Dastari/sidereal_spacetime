@@ -200,8 +200,16 @@ test("last explicit logout promotes all proven tabs of the next account, even af
 
 test("a slow minute pauses new entry, allows a first player, then automatically drains on recovery", () => {
   const w = setup(0);
-  const sample = (ms: number) =>
-    w.harness.withReducerTx(w.operatorAuth, (ctx) => noteStepTime(ctx, ms, 20));
+  const sample = (ms: number, peak = ms) =>
+    w.harness.withReducerTx(w.operatorAuth, (ctx) =>
+      noteStepTime(ctx, ms, 20, peak),
+    );
+  // Even repeated isolated stalls among on-time steps must not close entry.
+  for (let n = 0; n < 2; n++) {
+    w.advanceMicros(61_000_000n);
+    sample(3050, 60050);
+  }
+  expect(w.harness.db.slowSteps.id.find(0)).toBeFalsy();
   sample(250);
   w.advanceMicros(54_999_999n);
   sample(250);
