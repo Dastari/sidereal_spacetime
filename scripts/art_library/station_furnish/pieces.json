@@ -513,8 +513,16 @@
         [3.565, 3.565, 0.68]
       ],
       "lamps": 4,
-      "slots": ["primary", "trim", "metal", "dark", "emit_b"],
-      "pinned": ["leaf", "leather"],
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "trim",
+        "metal",
+        "dark",
+        "emit_b"
+      ],
+      "pinned": ["leaf"],
       "collision": [
         [-3.5, -1.5, 3.5, 1.5, 0.713],
         [-1.5, -3.5, 1.5, 3.5, 0.713],
@@ -548,8 +556,8 @@
         { "kind": "sit", "at": [2.2, -2.2], "faceDeg": 225 }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 4222, "vertices": 3838, "draws": 1 },
-      "lod1": { "triangles": 2024, "vertices": 3216, "draws": 1 }
+      "lod0": { "triangles": 5534, "vertices": 5758, "draws": 1 },
+      "lod1": { "triangles": 3096, "vertices": 5168, "draws": 1 }
     },
     {
       "id": "planter.round",
@@ -562,8 +570,16 @@
         [1.435, 1.436, 0.564]
       ],
       "lamps": 2,
-      "slots": ["primary", "trim", "metal", "dark", "emit_b"],
-      "pinned": ["leaf", "leather"],
+      "slots": [
+        "primary",
+        "secondary",
+        "accent",
+        "trim",
+        "metal",
+        "dark",
+        "emit_b"
+      ],
+      "pinned": ["leaf"],
       "collision": [
         [-1.42, -0.6, 1.42, 0.6, 0.564],
         [-0.6, -1.42, 0.6, 1.42, 0.564],
@@ -587,8 +603,8 @@
         { "kind": "sit", "at": [1.08, -0.63], "faceDeg": 240 }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 1888, "vertices": 1800, "draws": 1 },
-      "lod1": { "triangles": 928, "vertices": 1464, "draws": 1 }
+      "lod0": { "triangles": 2584, "vertices": 2856, "draws": 1 },
+      "lod1": { "triangles": 1528, "vertices": 2520, "draws": 1 }
     },
     {
       "id": "tree.broad",
@@ -4691,7 +4707,7 @@
     {
       "id": "bench.2",
       "group": "seating",
-      "note": "Backless bench: black pads, pale ends, lamp below",
+      "note": "Backless bench: quilted pads in the colour of the house between pale ends, lamp below",
       "size": [2, 0.8, 0.366],
       "cells": [2, 1],
       "bounds": [
@@ -4699,16 +4715,16 @@
         [0.982, 0.37, 0.3]
       ],
       "lamps": 1,
-      "slots": ["primary", "accent", "metal", "dark", "emit_b"],
-      "pinned": ["leather"],
+      "slots": ["primary", "secondary", "accent", "metal", "dark", "emit_b"],
+      "pinned": [],
       "collision": [[-1, -0.4, 1, 0.4, 0.3]],
       "use": [
         { "kind": "sit", "at": [-0.5, 0], "faceDeg": 180 },
         { "kind": "sit", "at": [0.5, 0], "faceDeg": 180 }
       ],
       "paint": "faction",
-      "lod0": { "triangles": 460, "vertices": 296, "draws": 1 },
-      "lod1": { "triangles": 156, "vertices": 296, "draws": 1 }
+      "lod0": { "triangles": 864, "vertices": 584, "draws": 1 },
+      "lod1": { "triangles": 256, "vertices": 488, "draws": 1 }
     },
     {
       "id": "stool.bar",
@@ -4805,7 +4821,7 @@
     {
       "id": "table.cafe",
       "group": "seating",
-      "note": "Square caf\u00e9 table with cut corners",
+      "note": "Square café table with cut corners",
       "size": [1, 1, 0.58],
       "cells": [1, 1],
       "bounds": [
