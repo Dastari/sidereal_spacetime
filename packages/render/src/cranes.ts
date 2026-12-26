@@ -33,6 +33,7 @@ import type { StationPlant } from "./station-furnish/plant";
 import { stationFurnishRow } from "./station-furnish/furnish";
 import { stationFurnishPiece } from "./station-furnish/game-furnish";
 import { createStationKit, type StationKitPiece } from "./station-kit/kit-file";
+import { damagedCover } from "./machine-damage";
 import { dress } from "./station-shops/bake";
 import { createStationGeometry } from "./station/geometry";
 import { stationRoomRow } from "./station/materials";
@@ -41,6 +42,8 @@ import type { StationView } from "./station/station-view";
 export interface CraneShown {
   craneId: string;
   phase: CranePhase;
+  /** A jam or a power cut alone says nothing about physical damage. */
+  damage?: number;
   pose: CranePose;
 }
 /** A crate that stands in the field of a crane, metres of the wing. */
@@ -63,6 +66,7 @@ export function cranesNow(
   plan: StationPlan,
   rows: readonly StationCraneRow[],
   nowMicros: bigint,
+  broken?: readonly string[],
 ): { shown: CraneShown[]; crates: CraneCrate[] } {
   const crates: CraneCrate[] = [];
   const shown = rows.flatMap((row): CraneShown[] => {
@@ -78,6 +82,7 @@ export function cranesNow(
     return [
       {
         craneId: crane.id,
+        ...(broken?.includes(crane.id) ? { damage: 1 } : {}),
         phase: cranePhase(row.on, row.powered, run, row.note),
         pose: craneNow(crane, run, nowMicros),
       },
@@ -348,9 +353,57 @@ export function attachStationCranes(
     );
     if (pose.moving) put(room, "ground", to(x, y, 0.03, 0));
   }
-  function draw(room: Drawn, crane: Crane, { phase, pose }: CraneShown) {
+  let coverChanged = false;
+  let covers: Map<string, { mesh: Mesh; broken: boolean }> | undefined;
+  function motor(
+    room: Drawn,
+    crane: Crane,
+    part: Part,
+    at: Matrix,
+    damage: number,
+  ) {
+    put(room, part, at);
+    if (!damage && !covers) return;
+    let cover = covers?.get(crane.id);
+    const broken = damage === 1;
+    if (
+      cover &&
+      (!damage || cover.broken !== broken || cover.mesh.parent !== room.node)
+    ) {
+      coverChanged = true;
+      cover.mesh.dispose();
+      covers!.delete(crane.id);
+      cover = undefined;
+    }
+    if (!damage) return;
+    if (!cover) {
+      const source = room.pools.get(part)!.mesh;
+      const mesh = damagedCover(
+        room.node,
+        [
+          {
+            positions: source.getVerticesData("position")!,
+            indices: source.getIndices()!,
+          },
+        ],
+        broken,
+        crane.id,
+      );
+      if (!mesh) return;
+      dress(mesh);
+      coverChanged = true;
+      cover = { mesh, broken };
+      (covers ??= new Map()).set(crane.id, cover);
+    }
+    cover.mesh.setPreTransformMatrix(at);
+  }
+  function draw(
+    room: Drawn,
+    crane: Crane,
+    { phase, pose, damage = 0 }: CraneShown,
+  ) {
     const to = frame(crane),
-      shine = craneLamp(phase, seconds),
+      shine = damage === 1 ? 0 : craneLamp(phase, seconds),
       lamp = (x: number, y: number, up: number) =>
         shine > 0 &&
         put(
@@ -375,7 +428,13 @@ export function attachStationCranes(
       }
       for (let s = lo + 0.5; s < hi; s++)
         put(room, "girder", to(...spot(s), CRANE_RAIL_M, travel + Math.PI / 2));
-      put(room, "trolley", to(x, y, TROLLEY_M, travel + Math.PI / 2));
+      motor(
+        room,
+        crane,
+        "trolley",
+        to(x, y, TROLLEY_M, travel + Math.PI / 2),
+        damage,
+      );
       if (room.pools.has("winch"))
         put(
           room,
@@ -393,7 +452,7 @@ export function attachStationCranes(
           cy + Math.sin(turn) * outM,
         ];
       put(room, "jib", to(cx, cy, JIB_M, turn));
-      put(room, "jib-trolley", to(...end, JIB_M + 0.04, turn));
+      motor(room, crane, "jib-trolley", to(...end, JIB_M + 0.04, turn), damage);
       if (room.pools.has("jib-winch"))
         put(
           room,
@@ -421,7 +480,7 @@ export function attachStationCranes(
       const { shoulder, lower: a, upper: b } = ARM_M,
         [ex, ez] = [Math.cos(lower) * a, shoulder + Math.sin(lower) * a],
         [hx, hz] = [ex + Math.cos(upper) * b, ez + Math.sin(upper) * b];
-      put(room, "turn", to(cx, cy, 0.5, turn));
+      motor(room, crane, "turn", to(cx, cy, 0.5, turn), damage);
       put(room, "lower", link(0, shoulder, lower));
       put(room, "upper", link(ex, ez, upper));
       put(room, "hand", link(hx, hz, 0));
@@ -447,6 +506,7 @@ export function attachStationCranes(
       }
       if (!loaded) return false;
       let changed = false;
+      coverChanged = false;
       for (const [id, own] of rooms) {
         const node = view.rooms.node(id);
         if (!node) continue;
@@ -515,11 +575,12 @@ export function attachStationCranes(
           p.count = count;
         }
       }
-      return changed;
+      return changed || coverChanged;
     },
     dispose() {
       for (const { pools } of drawn.values())
         for (const { mesh } of pools.values()) mesh.dispose();
+      covers?.forEach(({ mesh }) => mesh.dispose());
       drawn.clear();
       for (const material of Object.values(light)) material.dispose();
     },

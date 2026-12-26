@@ -492,7 +492,7 @@ import {
 import { createPanelPages } from "./panel-pages";
 import { stationBerthsNow } from "./station-berth-board";
 import { stationSuppliesNow } from "./station-supply-board";
-import { stationWaysView } from "./station-ways";
+import { brokenEquipment, stationWaysView } from "./station-ways";
 import { pirateMark, pirateNotice } from "./pirate-notice";
 import { stationAttackNotice, stationAttackReport } from "./station-attack";
 import {
@@ -2422,6 +2422,7 @@ export default function App({
           sections: c.db.visibleStationSections.iter(),
           batteries: c.db.visibleStationBatteries.iter(),
           machines: c.db.visibleStationMachines.iter(),
+          brokenEquipment: brokenEquipment(c.db, stationHere.stationId),
           cranes: c.db.visibleStationCranes.iter(),
           way: stationWayLit,
         })

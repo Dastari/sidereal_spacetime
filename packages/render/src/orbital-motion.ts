@@ -7,6 +7,8 @@ import {
   TRACE_SPEED,
   traceLight,
 } from "./machine-lamps";
+import { machineCover, takesCover } from "./machine-damage";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { MachineState, type MachineSignals } from "./machine-state";
 import { actionActive, launchPeriod, articulateParts } from "./orbital-parts";
 import { registerLocalPbrLight } from "./pbr-light-budget";
@@ -272,7 +274,11 @@ export function machineryMotion(
           ),
       });
   }
-  if (!lights.size && !rotors.length && !parts && !lamps.size) return;
+  const inspect = inspectionId && takesCover(inspectionId);
+  if (!inspect && !lights.size && !rotors.length && !parts && !lamps.size)
+    return;
+  let cover: ReturnType<typeof machineCover>,
+    loss = 0;
   for (const material of [...lamps.keys(), ...lights.keys()])
     markPulsing(material);
   const shutters = meshes.some((m) =>
@@ -288,6 +294,7 @@ export function machineryMotion(
   );
   for (const { mount } of [...rotors, ...lights.values()])
     if (!machines.has(mount)) machines.set(mount, new MachineState());
+  let previousDamage: Playback["damage"];
   let previousGenerating: boolean | undefined;
   let cycle = 0,
     wave = 0,
@@ -303,6 +310,11 @@ export function machineryMotion(
     const supply = controls.supply ?? 1;
     const load = state === "overload" ? 1 : fraction(controls.load ?? 0.25);
     const thrust = driveOutput(controls);
+    const damage = inspect
+      ? (controls.damage?.get("") ?? (state === "damaged" ? 0.5 : 0))
+      : 0;
+    const next = damage >= 1 ? 2 : damage > 0 ? 1 : 0;
+    const changed = next !== loss;
     let starting = false,
       cold = true;
     for (const [mount, machine] of machines) {
@@ -311,6 +323,8 @@ export function machineryMotion(
       if (machine.speed) cold = false;
     }
     if (
+      !changed &&
+      previousDamage === controls.damage &&
       !starting &&
       !sinking &&
       !controls.thrustByMount &&
@@ -322,6 +336,7 @@ export function machineryMotion(
       (state === "off" || controls.paused)
     )
       return;
+    previousDamage = controls.damage;
     previousGenerating = controls.generating;
 
     previousLoad = load;
@@ -339,6 +354,15 @@ export function machineryMotion(
     if (!cold) wave = (wave + dt * reactorWaveSpeed(load)) % (2 * Math.PI);
 
     sinking = parts?.(delta) ?? false;
+    if (changed) {
+      cover?.dispose();
+      loss = next;
+      const root = meshes.find((m) => m.getTotalVertices())?.parent;
+      cover =
+        loss && root instanceof TransformNode
+          ? machineCover(root, meshes, loss === 2, inspectionId!)
+          : undefined;
+    }
     const damaged = state === "damaged";
     cycle =
       shutters && actionActive(controls)
@@ -358,11 +382,12 @@ export function machineryMotion(
         key !== undefined &&
         (controls.damage?.get(key) === 1 ||
           controls.mountFaults?.get(key) === "off");
-      const output = stopped
-        ? 0
-        : drive
-          ? Math.max(driveOutput(controls, drive), (heat ?? 0) ** 3 * 0.35)
-          : 1;
+      const output =
+        stopped || loss === 2
+          ? 0
+          : drive
+            ? Math.max(driveOutput(controls, drive), (heat ?? 0) ** 3 * 0.35)
+            : 1;
       const idleZero =
         output === 0 && !damaged && state !== "overload" && !pulse;
       if (idleZero && settings.idleWritten) continue;
@@ -484,7 +509,7 @@ export function machineryMotion(
         reactor || mount || (rotors.length && !fixture) ? machine.speed : 1;
       if (machine.damage === 1 && reactor)
         m.albedoColor.set(0.27, 0.069, 0.018);
-      if (state === "off" || !speed) {
+      if (state === "off" || !speed || loss === 2) {
         setGlowStrength(m, 0);
         continue;
       }
