@@ -391,6 +391,13 @@ function knowsTheWay(ctx: Db, owner: Context["sender"], quest: StepQuest) {
   });
 }
 
+/** A passenger neither flies the host ship nor loses their own progress to its berth. */
+const passenger = (ctx: Db, characterId: string) =>
+  ctx.db.constructionPassengerVisit?.characterId.find(characterId);
+const piloting = (step: StepQuest["steps"][number] | undefined) =>
+  step?.kind === "until" &&
+  (step.leads === "helm" || step.leads?.startsWith("station:"));
+
 /** Something happened that a step may wait for. True when a quest went on. */
 export function questEvent(
   ctx: Context,
@@ -401,8 +408,9 @@ export function questEvent(
   for (const row of openRows(ctx, characterId)) {
     if (row.waits !== event.kind) continue;
     const quest = stepsOf(ctx, row),
-      step = quest && countedSteps(quest)[row.step],
-      facts =
+      step = quest && countedSteps(quest)[row.step];
+    if (piloting(step) && passenger(ctx, characterId)) continue;
+    const facts =
         quest && step?.when
           ? factsOf(
               ctx,
@@ -486,6 +494,7 @@ function questsGoBack(ctx: Context, characterId: string) {
     const quest = row.waits === "until" ? stepsOf(ctx, row) : undefined,
       now = quest && countedSteps(quest)[row.step];
     if (!quest || now?.kind !== "until" || !now.needs) continue;
+    if (piloting(now) && passenger(ctx, characterId)) continue;
     const step = stepBack(
       quest,
       row,
@@ -909,18 +918,19 @@ const leadsTo = (
               : ""
             : `person:${quest.giver}`;
 };
-function stepRow(ctx: Db, row: QuestRow) {
+function stepRow(ctx: Db, row: QuestRow, aboard?: string) {
   const quest = stepsOf(ctx, row),
     card: Card | undefined = quest && questCard(row.questId, quest);
   if (!quest || !card) return [];
   const has = (item: string) => countSpare(ctx, row.characterId, item),
     state = openQuestState(quest, row, has),
-    over = !row.open && !row.failed;
+    over = !row.open && !row.failed,
+    paused = row.open && piloting(quest.steps[row.step]) && aboard;
   const steps = quest.steps.slice(0, row.step + 1).map((step, i) => {
     const of = stepCount(step),
       done = i < row.step;
     return {
-      text: step.text,
+      text: !done && paused ? paused : step.text,
       done,
       of,
       have: done
@@ -941,7 +951,8 @@ function stepRow(ctx: Db, row: QuestRow) {
         steps.length <= row.step && !over
           ? [...steps, { text: REPORT, done: false, have: 0, of: 0 }]
           : steps,
-      leadsTo: over ? "" : leadsTo(quest, row.step, state === "ready", has),
+      leadsTo:
+        over || paused ? "" : leadsTo(quest, row.step, state === "ready", has),
       music: over ? "" : questMusicOf(quest, row.step),
     },
   ];
@@ -957,6 +968,12 @@ export function ownQuests(ctx: ReadContext) {
   const own = activeCharacterFor(ctx.db, ctx.sender);
   if (!own) return [];
   const jobs = jobRows(ctx, own.id).filter((r) => jobOpen(r.state));
+  const visit = passenger(ctx, own.id);
+  const source = visit && ctx.db.ship.id.find(visit.sourceShipId);
+  const name = source?.owner.isEqual(own.owner) ? source.name : undefined;
+  const aboard = visit
+    ? `Goes on aboard ${name?.toUpperCase() || "your own ship"}`
+    : undefined;
   return [
     ...[...(ctx.db.characterQuest?.by_character.filter(own.id) ?? [])]
       // One that failed stays until it is taken again or put away.
@@ -966,7 +983,7 @@ export function ownQuests(ctx: ReadContext) {
         // The station may have been closed for them since they were given it.
         return !quest?.begins || knowsTheWay(ctx, own.owner, quest);
       })
-      .flatMap((row) => stepRow(ctx, row)),
+      .flatMap((row) => stepRow(ctx, row, aboard)),
     ...jobs.flatMap((row) => {
       const one = questOfJob(ctx, row.jobId),
         card = one && questCard(one.id, one.rule),
@@ -979,13 +996,18 @@ export function ownQuests(ctx: ReadContext) {
               ...card,
               state: done ? "ready" : "active",
               steps: [
-                { text: job.step, done, have: row.pointsDone, of },
+                {
+                  text: !done && aboard ? aboard : job.step,
+                  done,
+                  have: row.pointsDone,
+                  of,
+                },
                 ...(done
                   ? [{ text: REPORT, done: false, have: 0, of: 0 }]
                   : []),
               ],
               // From the helm on, the marker of the patrol itself leads.
-              leadsTo: done ? `person:${card.giver}` : "helm",
+              leadsTo: done ? `person:${card.giver}` : aboard ? "" : "helm",
               music: questMusicOf(one.rule, 0),
               startedMicros: row.takenMicros,
               endsMicros: 0n,
@@ -995,7 +1017,15 @@ export function ownQuests(ctx: ReadContext) {
         : [];
     }),
     ...orderQuests(ctx),
-    ...haulQuests(ctx),
+    ...haulQuests(ctx).map((haul) =>
+      aboard && haul.state === "active"
+        ? {
+            ...haul,
+            leadsTo: "",
+            steps: haul.steps.map((step) => ({ ...step, text: aboard })),
+          }
+        : haul,
+    ),
   ];
 }
 

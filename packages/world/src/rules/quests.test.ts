@@ -701,6 +701,35 @@ describe("the first job of a new player", () => {
     stage("public");
     expect(theirs()).toEqual([]);
   });
+  test("a passenger has no helm or berth target and the host cannot advance the lesson", () => {
+    w.db.ship = table("id");
+    w.db.ship.insert({ id: "home", owner: body().owner, name: "Teal" });
+    const visits = (w.db.constructionPassengerVisit = table("characterId"));
+    visits.insert({ characterId: "c1", shipId: SHIP, sourceShipId: "home" });
+    claim("docked");
+    pass();
+    expect(now()).toEqual([1, ""]);
+    expect(quests()[0].steps[0].text).toBe("Goes on aboard TEAL");
+    visits.characterId.delete("c1");
+    body().shipId = "home";
+    pass();
+    expect(now()).toEqual([1, "helm"]);
+    expect(quests()[0].steps[0].text).toMatch(/Walk to the bridge/);
+    // A subsequent visit cannot reset the flight to an assigned berth either.
+    w.db.stationBerthClaim.insert({
+      shipId: "home",
+      stationId: STATION,
+      phase: "assigned",
+    });
+    pass();
+    expect(now()).toEqual([3, "station:keystone"]);
+    body().shipId = SHIP;
+    w.db.stationBerthClaim.shipId.delete(SHIP);
+    visits.insert({ characterId: "c1", shipId: SHIP, sourceShipId: "home" });
+    pass();
+    expect(now()).toEqual([3, ""]);
+    expect(quests()[0].steps[2].text).toBe("Goes on aboard TEAL");
+  });
   test("leads from the helm to the first work, and ends by itself", () => {
     pass();
     expect(now()).toEqual([1, "helm"]);

@@ -96,6 +96,19 @@ it("shows what can be handed in first, and the same list until something changes
   rows = [rows[0]!];
   expect(quests.read()).toHaveLength(1);
 });
+it("keeps a paused lesson followed without controls, map or marker until its target returns", () => {
+  rows = [row("first-job", { leadsTo: "" })];
+  const quests = createQuests(host);
+  expect(quests.followed()[0]).toMatchObject({
+    lesson: false,
+    map: false,
+    way: false,
+  });
+  expect(quests.target()).toBeUndefined();
+  rows = [row("first-job", { leadsTo: "helm" })];
+  expect(quests.followed()[0]?.lesson).toBe(true);
+  expect(quests.target()).toEqual({ kind: "helm" });
+});
 it("gives a quest up one time", async () => {
   createQuests(host).open(() => {});
   log.abandon("a");

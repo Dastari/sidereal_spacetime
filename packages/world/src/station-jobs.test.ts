@@ -65,6 +65,7 @@ function fixture() {
     characterWallet: table("characterId"),
     characterCurrency: table("id", mine),
     currencyChange: table("id", mine),
+    constructionPassengerVisit: table("characterId"),
     characterJob: table("id", { ...mine, by_state: "state" }),
     factionStance: table("key"),
     stationPlanHost: table("stationId", system),
@@ -241,6 +242,10 @@ it("counts the points in order, near and slow, in the ship the player flies", ()
   f.board({ helm: "pilot" });
   f.fly(first.x, first.y);
   expect(done()).toBe(0);
+  f.db.constructionPassengerVisit.insert({ characterId: "me", shipId: "wren" });
+  expect(ownJobs(f.ctx)).toEqual([]);
+  f.db.constructionPassengerVisit.characterId.delete("me");
+  expect(f.job()).toEqual(first);
   // Its commander aboard counts, whoever flies.
   f.board({ helm: "pilot", commander: "me" });
   f.fly(first.x, first.y);
