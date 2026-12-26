@@ -53,7 +53,7 @@ def material(name):
             "emit_a@gun": "emit_a",
             "emit_c@gun": "emit_a",
             "emit_w@gun": "emit_a",
-        }.get(family_key, slot.split("@")[0])
+        }.get(family_key, slot if slot in PALETTE else slot.split("@")[0])
     ]
     # Keep the gun kit's authored slot names for paint and gun-lamps.ts.
     if slot == "emit_a@gun":
