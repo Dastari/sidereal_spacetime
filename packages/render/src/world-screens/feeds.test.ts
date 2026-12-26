@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { FEED_EVERY_MS, FEED_GAP_MS, feedAim, nextFeed } from "./feeds";
 
 test("the large picture runs smoothly and no small one is forgotten", () => {
-  const turns = Array.from({ length: 7 }, (_, i) => ({
+  const turns = Array.from({ length: 4 }, (_, i) => ({
       id: `cam-${i}`,
       everyMs: i ? FEED_EVERY_MS.small : FEED_EVERY_MS.main,
       drawnAt: -Infinity,
@@ -20,14 +20,16 @@ test("the large picture runs smoothly and no small one is forgotten", () => {
     turn.drawnAt = last = now;
     turn.count++;
   }
-  expect(turns[0]!.count / seconds).toBeGreaterThanOrEqual(4.5);
+  // Slow on purpose: two to five pictures a second are enough for a camera.
+  expect(turns[0]!.count / seconds).toBeGreaterThanOrEqual(3);
+  expect(turns[0]!.count / seconds).toBeLessThanOrEqual(5);
   for (const { count, longest } of turns.slice(1)) {
-    expect(count / seconds).toBeGreaterThan(0.8);
-    expect(longest).toBeLessThan(1300);
+    expect(count / seconds).toBeGreaterThan(1.4);
+    expect(longest).toBeLessThan(800);
   }
   expect(
     turns.reduce((sum, { count }) => sum + count, 0) / seconds,
-  ).toBeLessThanOrEqual(14.5);
+  ).toBeLessThanOrEqual(10.5);
 });
 
 test("the lens goes to the people in the room, close enough to make them out", () => {

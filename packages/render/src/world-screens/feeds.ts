@@ -24,7 +24,7 @@ export const FEED_PX = {
 /** Between two pictures of any camera: 14 a second in all. */
 export const FEED_GAP_MS = 70;
 /** Between two pictures of the camera on the large part, and on the small ones. */
-export const FEED_EVERY_MS = { main: 125, small: 700 } as const;
+export const FEED_EVERY_MS = { main: 250, small: 500 } as const;
 /** A camera that nobody saw for so long gives its picture back. */
 const FORGET_MS = 20_000;
 

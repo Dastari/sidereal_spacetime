@@ -83,6 +83,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { createFogVolume } from "./environment/fog-volume";
 import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
 import { createSignalBars } from "./signal-lights";
+import { screenFace } from "./world-screens/screen-material";
 import { createSeePlayer, opensForShip } from "./see-player";
 import { setMeshRole } from "./mesh-roles";
 import { readsPackedLight } from "./packed-light";
@@ -279,6 +280,19 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
     expectClean(failures, "signal light bars");
     expect(modules).toBeGreaterThan(0);
     bars.dispose();
+    scene.dispose();
+  }, 30_000);
+
+  it("compiles the glass of a screen in the world and its light", async () => {
+    const scene = sceneWithCamera();
+    const size = { widthM: 2.4, heightM: 1.35, wallM: 0.1, floorM: 1.8 };
+    const faces = [false, true].map((seeThrough) =>
+      screenFace(scene, `screen-${seeThrough}`, { ...size, seeThrough }),
+    );
+    const { failures, modules } = await compileScene(scene);
+    expectClean(failures, "screen in the world");
+    expect(modules).toBeGreaterThan(0);
+    for (const face of faces) face.dispose();
     scene.dispose();
   }, 30_000);
 

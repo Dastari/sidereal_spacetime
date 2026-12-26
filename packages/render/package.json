@@ -8,6 +8,7 @@
     "./interface-work": "./src/interface-work.ts",
     "./canvas-texture": "./src/canvas-texture.ts",
     "./world-screens/drawing": "./src/world-screens/drawing.ts",
+    "./world-screens/screen-material": "./src/world-screens/screen-material.ts",
     "./webgpu-shader-harness": "./src/webgpu-shader-harness.ts",
     "./game-sound": "./src/game-sound.ts",
     "./ship-sound": "./src/ship-sound.ts",

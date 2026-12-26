@@ -27,11 +27,14 @@ import {
 import {
   createFeedGlass,
   createPageGlass,
-  darkTexture,
   FEED_LOOKS,
   glassPart,
-  type FeedLook,
 } from "./glass";
+import {
+  createScreenLight,
+  keepScreensStill,
+  type ScreenTone,
+} from "./screen-material";
 
 export interface ScreensFrame {
   /** Undefined: the player is not there. */
@@ -65,6 +68,8 @@ export interface ScreenPlace extends Pick<FeedWorld, "withRoom"> {
 /** On a glass this small nobody sees a picture move, pixels of the player's screen:
  * it gets one and keeps it. */
 const LEAST_PX = 22;
+/** From the glass of a screen on a wall back to the wall, metres. */
+const WALL_M = 0.17;
 
 /** Lines of the tube: two rows of the picture each. */
 const rowsOf = (screen: StationScreen, slot: number) =>
@@ -81,6 +86,7 @@ interface Shown {
     state: ScreenFeedState;
   }[];
   page: ReturnType<typeof createPageGlass>;
+  light: ReturnType<typeof createScreenLight> | undefined;
   texture: CanvasTexture;
   names: CameraPageFeed[];
   /** A metre of the glass on the player's screen, pixels. */
@@ -94,15 +100,13 @@ export function attachScreens(
   options: {
     /** Shows the people that cameras see while `draw` runs. */
     withPeople?: (draw: (meshes: readonly AbstractMesh[]) => void) => void;
-    look?: FeedLook;
+    look?: ScreenTone;
   } = {},
 ) {
   const list = place.screens,
     shown = new Map<string, Shown>();
   let latest: ScreensFrame | undefined,
-    look = options.look ?? FEED_LOOKS.colour,
-    timeS = 0;
-  const none = list.length ? darkTexture(scene) : undefined;
+    look = options.look ?? FEED_LOOKS.colour;
   const feeds = createCameraFeeds(scene, parent, {
     pose: (id) => latest && place.pose(id, latest.nowMs),
     withRoom: (room, draw) =>
@@ -158,7 +162,7 @@ export function attachScreens(
         );
         mesh.parent = root;
         return {
-          glass: createFeedGlass(scene, mesh, none!),
+          glass: createFeedGlass(scene, mesh, screen, slot),
           camera: "",
           state: "connecting",
         };
@@ -174,8 +178,16 @@ export function attachScreens(
         ),
         texture,
       ),
+      // A desk has its own; a wall gets light from the glass.
+      light: screen.hung
+        ? createScreenLight(scene, `world-screen:${screen.id}:light`, {
+            ...{ widthM: screen.widthM, heightM: screen.heightM },
+            ...{ wallM: WALL_M, floorM: screen.at[2] },
+          })
+        : undefined,
     };
     own.page.mesh.parent = root;
+    if (own.light) own.light.mesh.parent = root;
     for (const [i, { glass }] of own.slots.entries())
       glass.look(look, rowsOf(screen, i));
     return own;
@@ -183,6 +195,7 @@ export function attachScreens(
   function remove(own: Shown) {
     for (const { glass } of own.slots) glass.dispose();
     own.page.dispose();
+    own.light?.dispose();
     own.texture.dispose();
     own.root.dispose();
     shown.delete(own.screen.id);
@@ -202,7 +215,7 @@ export function attachScreens(
     /** Just before the scene is drawn. True when something on a glass changed. */
     frame(f: ScreensFrame): boolean {
       latest = f;
-      timeS += f.dt;
+      keepScreensStill(scene, !!(f.reducedMotion || f.reducedFlash));
       let changed = false;
       const wanted: WantedFeed[] = [],
         rooms = new Set<string>();
@@ -268,16 +281,14 @@ export function attachScreens(
             wanted.push({ id: slot.camera, main: !!screen.slots[i]!.main });
           slot.glass.update(feeds.picture(slot.camera), slot.state, {
             dt: f.dt,
-            timeS,
             brightness: own.world.brightness,
-            still: !!(f.reducedMotion || f.reducedFlash),
           });
         }
       }
       place.keep?.(rooms);
       return feeds.frame(wanted, performance.now()) || changed;
     },
-    setLook(next: FeedLook) {
+    setLook(next: ScreenTone) {
       look = next;
       for (const own of shown.values())
         for (const [i, { glass }] of own.slots.entries())
@@ -287,7 +298,6 @@ export function attachScreens(
     dispose() {
       for (const own of [...shown.values()]) remove(own);
       feeds.dispose();
-      none?.dispose();
     },
   };
 }
