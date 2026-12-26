@@ -223,6 +223,9 @@ export function createCameraFeeds(
     const there = world.withRoom(pose.room, (meshes) => {
       eye.computeWorldMatrix();
       texture.renderList = meshes.filter((mesh) => {
+        // The player's camera leaves these out as well: black shapes that only stop
+        // the glow, and what is drawn in a batch.
+        if (!(mesh.layerMask & eye.layerMask)) return false;
         // What stood in a room that was never drawn has no place yet.
         mesh.computeWorldMatrix();
         return eye.isInFrustum(mesh);
