@@ -394,6 +394,7 @@ import { stationTips } from "./station-tips";
 import { cargoCard, hasGridStorage } from "./grid-storage";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
+import { shipCameras } from "@sidereal/sim/ship-cameras";
 import { stationHatches } from "@sidereal/sim/station-airlock";
 import { stationSeatAt } from "@sidereal/sim/station-seats";
 import { openComponentControlService } from "./component-control-service";
@@ -419,7 +420,7 @@ import {
   stationWatchView,
   watchNotice,
 } from "./station-arena";
-import { stationScreensView } from "./station-screens";
+import { shipScreensView, stationScreensView } from "./station-screens";
 import { openBuildLineService } from "./build-line";
 import {
   machineTips,
@@ -2421,6 +2422,10 @@ export default function App({
     ? inventory.containers.find((c) => c.id === storageSelection.containerId)
         ?.placementId
     : undefined;
+  /** Cameras the player chose for the screens round the pilot's chair. */
+  const [shipPicks, setShipPicks] = useState<ReadonlyMap<string, string>>(
+    new Map(),
+  );
   const [opening, setOpening] = useState<{ id: string; ship: string }>();
   useEffect(() => {
     if (!opening) return;
@@ -3913,6 +3918,17 @@ export default function App({
           !gameShipAccess &&
           // Whoever has the right to its cargo is only too far away.
           !worksHere,
+        cameras:
+          prefabShip && (ownsCurrentShip || worksHere)
+            ? {
+                ids: shipCameras(prefabShip.doc)
+                  .filter(({ part }) => ownsCurrentShip || part !== "inside")
+                  .map(({ id }) => id),
+                now: [...shipPicks].find(([slot]) =>
+                  slot.endsWith("/main:0"),
+                )?.[1],
+              }
+            : undefined,
         byFacing: playerControls.device === "gamepad",
         containers: [...c.db.ownReachableCargoContainers.iter()].filter(
           (row) =>
@@ -5123,6 +5139,10 @@ export default function App({
         );
       case "shuttle":
         return void perform(() => current.reducers.leaveStation({}));
+      case "ship-screen":
+        return setShipPicks((old) =>
+          new Map(old).set(command.slot, command.cameraId),
+        );
       case "screen":
         return void perform(() =>
           current.reducers.switchScreenCamera({
@@ -7205,6 +7225,15 @@ export default function App({
         c &&
         stationVisit &&
         stationScreensView(c.db)),
+      shipScreens:
+        deliverInterior && ready && constructionInstance && !stationVisit
+          ? shipScreensView({
+              owned: constructionInstance.id === ownedVesselId,
+              crew: !!c && isCrewHere(c.db),
+              powered: !!shipPower?.corePowered,
+              picks: shipPicks,
+            })
+          : undefined,
       watch:
         deliverInterior && ready && c && stationVisit && actor
           ? stationWatchView(c.db, {

@@ -88,6 +88,8 @@ export function stationWorld() {
     evaAirlockCycle: table("characterId"),
     input: table("characterId"),
     combatAim: table("characterId"),
+    combatImpact: table("characterId"),
+    characterAppearance: table("characterId"),
     couchSeat: table("characterId"),
     crewStance: table("characterId", { by_ship: "shipId" }),
     station: table("shipId"),

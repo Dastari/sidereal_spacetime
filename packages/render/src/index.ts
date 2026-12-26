@@ -378,6 +378,10 @@ import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
 import type { CameraFault, StationWatchState } from "./station-cameras";
 import type { StationScreensState } from "./world-screens/station-screens";
 import {
+  createShipScreens,
+  type ShipScreensState,
+} from "./world-screens/ship-screens";
+import {
   createFactoryScene,
   stationFactoryHeight,
 } from "./station-factory/scene";
@@ -483,6 +487,8 @@ export type SceneState = {
   watch?: StationWatchState;
   /** Camera pictures on the screens around the player, as the server allows them. */
   stationScreens?: StationScreensState;
+  /** The cameras of the own ship, on the screens round its pilot's chair. */
+  shipScreens?: ShipScreensState;
   /** People that only a camera on one of those screens sees. */
   screenPeople?: readonly RemoteCrewState[];
   /** Live doors, lifts and gates of the station the player is on. */
@@ -1532,6 +1538,7 @@ async function buildWorld(
       screenCrew?.group.setEnabled(false);
     }
   }
+  const shipScreens = createShipScreens(scene, withScreenPeople);
   const refreshLocalGlow = () => {
     localGlowOcclusion.set([
       ...flightEffects.meshes,
@@ -3917,6 +3924,19 @@ async function buildWorld(
     targetView.frame(frameStarted);
     if (vesselPresented && stationVessel?.drawScreens(state, camera, dt))
       fastSnapshot?.invalidate();
+    if (
+      shipScreens.frame({
+        root:
+          vesselPresented && prefabView && state.interior
+            ? vesselRoot
+            : undefined,
+        documentJson: options.construction?.documentJson,
+        ...{ state: state.shipScreens, camera, dt, nowMs: Date.now() },
+        reducedMotion: state.reducedMotion,
+        reducedFlash: state.reducedFlash,
+      })
+    )
+      fastSnapshot?.invalidate();
     scene.render();
     if (drawnAside) {
       camera.target.subtractInPlace(viewKick);
@@ -5736,6 +5756,7 @@ async function buildWorld(
       salvageDrones.dispose();
       evaCrew?.dispose();
       evaCrew = undefined;
+      shipScreens.dispose();
       screenCrew?.dispose();
       screenCrew = undefined;
       ownEva?.dispose();

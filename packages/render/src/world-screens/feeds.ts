@@ -55,6 +55,8 @@ export interface FeedPose {
   z: number;
   /** Aim angle: clockwise from north, radians. */
   yaw: number;
+  /** Below the horizon, radians. Left out: as the cameras of a station. */
+  down?: number;
 }
 export interface FeedWorld {
   /** Undefined: there is no such camera, or it does not work. */
@@ -120,11 +122,12 @@ export function createCameraFeeds(
   }
   function draw(feed: Feed, pose: FeedPose) {
     const { eye, texture } = feed,
-      flat = Math.cos(FEED_LENS.down);
+      down = pose.down ?? FEED_LENS.down,
+      flat = Math.cos(down);
     eye.position.set(pose.x, pose.z, -pose.y);
     along.set(
       Math.sin(pose.yaw) * flat,
-      -Math.sin(FEED_LENS.down),
+      -Math.sin(down),
       -Math.cos(pose.yaw) * flat,
     );
     eye.setTarget(eye.position.add(along));

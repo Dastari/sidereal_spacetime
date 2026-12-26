@@ -525,7 +525,7 @@ export function createStationVessel(
       return screens.frame({
         deck: state.overview ? undefined : deckOf(state),
         camera,
-        state: state.stationScreens,
+        feeds: state.stationScreens?.feeds,
         nowMs: live ? ways.nowMs() : (options.localMs ?? Date.now)(),
         dt: Number.isFinite(dt) ? Math.min(dt, 0.1) : 0,
         reducedMotion: state.reducedMotion,
