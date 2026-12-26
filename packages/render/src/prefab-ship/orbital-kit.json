@@ -1,7 +1,7 @@
 {
   "surfaceSha256": "32d9869bb179010ac11c33e4e0cbd2813ce07ab87d30abd70d564394a6d6f9bb",
-  "bytes": 18511473,
-  "sha256": "67b2d611e6011792854ecca9ff90d5dfc5e5cf88b152a2bdcfd9784488542f08",
+  "bytes": 19019223,
+  "sha256": "fe9db5f01fedd85095646976d25ed7dd0b874c35d6155128b0e475a3ba083f8e",
   "pieces": [
     {
       "id": "hull.straight.a",
@@ -2417,153 +2417,153 @@
     },
     {
       "id": "far.reactor.sm",
-      "sha256": "23089bc5d10bf4c6513373b553e0cf2f03741378fc79d33ccf75909794df282f",
-      "triangles": 2005,
-      "bytes": 146392
+      "sha256": "df57328e3bd43464db6da44de6c4ff4184b444483f4bad8f6d4db58aaacd5f2e",
+      "triangles": 2379,
+      "bytes": 174952
     },
     {
       "id": "far.reactor.md",
-      "sha256": "c9530200508da03f632b617d6319f2434a75c881ff863a356175a1d4cd387b54",
-      "triangles": 2584,
-      "bytes": 183208
+      "sha256": "41318a70be7d4f5fbc8964046db1234d032b9c2af4d90842ca034aaa4dd0730c",
+      "triangles": 3175,
+      "bytes": 225180
     },
     {
       "id": "far.reactor.lg",
-      "sha256": "12a2a18d59c3954000d6986269779d6fb6abb15a13f2879d1b38b60d8d8e2871",
-      "triangles": 5696,
-      "bytes": 393160
+      "sha256": "0fb7acec158b9d8246434e5229b54470599abee280f1b197168e1d3f6b4e89c4",
+      "triangles": 7037,
+      "bytes": 493932
     },
     {
       "id": "far.reactor.xl",
-      "sha256": "ba5b6157fa6bc94fb1e2d6e4a80270255d85348f0ed40b77b52a44bf2bcaae77",
-      "triangles": 6539,
-      "bytes": 437920
+      "sha256": "373589b19e4e74720b349b7e5740d7fbe09b4e819f9db98e170286e361e16ac0",
+      "triangles": 7684,
+      "bytes": 530728
     },
     {
       "id": "far.reactor.xxl",
-      "sha256": "c84c1fd803991317023636c5b8f967c48bca75054ed16944c4d312d151d4482b",
-      "triangles": 16568,
-      "bytes": 1079756
+      "sha256": "7ac0a78d925beacd164ef058833667c604a6f563e427effb5c78f7feb9643130",
+      "triangles": 19263,
+      "bytes": 1302288
     },
     {
       "id": "far.reactor.t2.sm",
-      "sha256": "ae1908a882ddf9dca0743bf0e6e16077cb8569a1302cfab9e55a534c12594f20",
-      "triangles": 2716,
-      "bytes": 192644
+      "sha256": "3cb55d8c710e3397465df64941be8cf4db033bf5efc5491f94866ba9a5d2199f",
+      "triangles": 3077,
+      "bytes": 217024
     },
     {
       "id": "far.reactor.t2.md",
-      "sha256": "1ee693cefae8084a1281174ecf6a07274999fd8138994958094cdcc3cdd4394b",
-      "triangles": 2914,
-      "bytes": 201148
+      "sha256": "d774a8ba32be2ed28f79e61ce515a7472907dcbb15e2fba2946696f9e5ba10bd",
+      "triangles": 3401,
+      "bytes": 234004
     },
     {
       "id": "far.reactor.t2.lg",
-      "sha256": "c3617e13a735b1b91ac384987a4b18149a8a54db09203ad53e84d6df98d748bc",
-      "triangles": 4464,
-      "bytes": 303336
+      "sha256": "6944b8aa4a695bf05591fce26999ef7d635eebe24ded68d4d85b6f211339f47b",
+      "triangles": 5471,
+      "bytes": 385068
     },
     {
       "id": "far.reactor.t2.xl",
-      "sha256": "3fae35b692827db54945172702ad23ffd941bd743e57f62f21216a87d97cf0f5",
-      "triangles": 6425,
-      "bytes": 423152
+      "sha256": "0219d51d70758885ec72ea24ea2a35d5f9f049c6cece45178ae4e7ba8f997c31",
+      "triangles": 7515,
+      "bytes": 514644
     },
     {
       "id": "far.reactor.t2.xxl",
-      "sha256": "852f2ec29a91c2425dfaf04d29a25a9eb3e4b8a959a168e1562325adee5ed350",
-      "triangles": 17029,
-      "bytes": 1099596
+      "sha256": "9737c76d51a631e3dd046add5a0a108a7bda23975b61aaa5478520f06bc443fb",
+      "triangles": 19185,
+      "bytes": 1283012
     },
     {
       "id": "far.reactor.t3.sm",
-      "sha256": "b13135ba846d34972176f678b167ed918721b76dda228fb8cf741fc2a11554ea",
-      "triangles": 2491,
-      "bytes": 177660
+      "sha256": "b0c9971c84cf670b7ad2f4d5a162550e149ca2c8f46b946cb9d8c27e73911e4d",
+      "triangles": 3052,
+      "bytes": 215532
     },
     {
       "id": "far.reactor.t3.md",
-      "sha256": "d1d682a33a9bb531703ee1dba816d30b9d40db50c21403d7f3acb6f9d03b4275",
-      "triangles": 2821,
-      "bytes": 195404
+      "sha256": "696aa92a8bdc43d40d2fd983b79db342ee1f148a40254081914de1d7eecfa30b",
+      "triangles": 3617,
+      "bytes": 250396
     },
     {
       "id": "far.reactor.t3.lg",
-      "sha256": "bd61b9fad4af84cf16b80c241e7554c476172e9707d367a60c68ce04634942e8",
-      "triangles": 4425,
-      "bytes": 302768
+      "sha256": "12d8f12204c7417f9612573a094efff27b4503d97a71d01c9d87feff96619088",
+      "triangles": 5464,
+      "bytes": 378592
     },
     {
       "id": "far.reactor.t3.xl",
-      "sha256": "977dcf245daf244a58590af352d94805e860c3a5c48995ee4c5991dca374b300",
-      "triangles": 5963,
-      "bytes": 397140
+      "sha256": "028f689115e85bb4d95e225af507b27f1a4dff68ae60caad7c68f40d09b76548",
+      "triangles": 7127,
+      "bytes": 487592
     },
     {
       "id": "far.reactor.t3.xxl",
-      "sha256": "e5d3df0f7a22313c4d79c1441c63b4f5ac76263ec13d7423f848481c9cd1fc13",
-      "triangles": 17158,
-      "bytes": 1108120
+      "sha256": "c5bcab9cef2901b490945bc542973d9511185f1d02e5f4ef7c97dbb6f5029ab3",
+      "triangles": 19559,
+      "bytes": 1291788
     },
     {
       "id": "far.reactor.t4.sm",
-      "sha256": "e30c983dab1460257f7132ee4a29a74ac916878ac56248b69fdc6a2437026560",
-      "triangles": 2631,
-      "bytes": 189400
+      "sha256": "a5844d025bc8ceae8d70df33acffc18b297a0a3fdb0500c64aaa2734d7edaa83",
+      "triangles": 3113,
+      "bytes": 219412
     },
     {
       "id": "far.reactor.t4.md",
-      "sha256": "e733970cb154d1de686086717f41b0756b8ae3608e3cdf9620daa1a989977b11",
-      "triangles": 2865,
-      "bytes": 199724
+      "sha256": "a32ae18193244ef2bfa25de07eb6aa090e40aa3894b5065f5e9dc12a2eb82296",
+      "triangles": 3593,
+      "bytes": 242064
     },
     {
       "id": "far.reactor.t4.lg",
-      "sha256": "9480c78c9581f8e3d3e30594ffd2b1c875297324e1fa7fc24d90dca28d282c77",
-      "triangles": 4511,
-      "bytes": 298020
+      "sha256": "e9574df42e190ec830de032d32011fdf7afeab3f22bfc23376a845c4238e6b94",
+      "triangles": 5852,
+      "bytes": 395996
     },
     {
       "id": "far.reactor.t4.xl",
-      "sha256": "fe04949c71dfb5e5945eaf6379b92d05b0afd41c1f65cf0179ae741a49ef9b98",
-      "triangles": 5867,
-      "bytes": 381160
+      "sha256": "a1612899d168fdbff66ba66aa84ab1d79ff466dae0e74ea6d68e115e087edf24",
+      "triangles": 7359,
+      "bytes": 487396
     },
     {
       "id": "far.reactor.t4.xxl",
-      "sha256": "4360331606e2628197fc6b1b06b62ba52355c9fe07a04c41b1a9aa2aab082784",
-      "triangles": 16541,
-      "bytes": 1029748
+      "sha256": "92b0e2537079687478dc656a4cf3a7320977a07c9320189a73e11fa012561d01",
+      "triangles": 20021,
+      "bytes": 1271916
     },
     {
       "id": "far.reactor.t5.sm",
-      "sha256": "550f1de8e9a2304f147d061c63aa2d22e4fae6d2f5927769c4e78101b994ea48",
-      "triangles": 2758,
-      "bytes": 197640
+      "sha256": "59172b28c40c58b1086423bac4e09c5089b2407ed91f6a14259d3faa8f000636",
+      "triangles": 3150,
+      "bytes": 221092
     },
     {
       "id": "far.reactor.t5.md",
-      "sha256": "579464a3892d5e1da0ee4af3b108048825e742428010f2cb7decdac2d83770ec",
-      "triangles": 2801,
-      "bytes": 199608
+      "sha256": "52129a87d6548325480c3360107ba04fe4da74cb44042e6957437c7db8c1a8e5",
+      "triangles": 3320,
+      "bytes": 235020
     },
     {
       "id": "far.reactor.t5.lg",
-      "sha256": "a38b2026b7a9e8a6f7cbf2f51212900de4f44e87dd05b042e9c54baa1fec5b24",
-      "triangles": 4336,
-      "bytes": 292260
+      "sha256": "eca91320b17044327dfc932363db8ad54b8efa09d7333c92d0734815634c27c4",
+      "triangles": 5954,
+      "bytes": 408988
     },
     {
       "id": "far.reactor.t5.xl",
-      "sha256": "883c5dbe3f4bf2f507bb0eee83c9a5d6384a9ba688afafd055b09937fd4f4ff4",
-      "triangles": 5538,
-      "bytes": 364728
+      "sha256": "430cea73f26298c530ff784b30c0fe6e23a063d28ce624e0e59f90fb5eb7f52d",
+      "triangles": 7163,
+      "bytes": 485816
     },
     {
       "id": "far.reactor.t5.xxl",
-      "sha256": "17d6fe8ad409777255de47061f7cd4dba9c03b2b33962ec0deb6c7f4ad53fca6",
-      "triangles": 15638,
-      "bytes": 997940
+      "sha256": "4792ea395bf338bdbc590dfb6404fb4cb02ee35d2f901fba34426fe0ca2daad8",
+      "triangles": 19179,
+      "bytes": 1262036
     }
   ]
 }
