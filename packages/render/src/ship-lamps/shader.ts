@@ -223,7 +223,7 @@ ${fn(
   // Near the lamp it has the colour of the lamp, farther out more and more that of the fog.
   ${set(v3, "light", `${u}lampsLight[i].xyz * mix(${v3}(1.0), ${u}lampsFog.xyz * 1.6, (0.3 + 0.6 * smoothstep(0.0, 70.0, far)) * fog) * amount`)}
   // In fog all cones of a place count together, so there is a ceiling where they cross.
-  ${gpu ? "var whole: vec3f" : "vec3 whole"} = light * 0.9;
+  ${gpu ? "var whole: vec3f" : "vec3 whole"} = light * mix(0.9, 0.3, fog);
   if (fog > 0.0) {
     ${gpu ? "var crowd: f32" : "float crowd"} = 0.0;
     for (${gpu ? "var k: i32" : "int k"} = 0; k < ${MOST_LAMPS}; k++) {
@@ -233,7 +233,7 @@ ${fn(
       ${set(f, "beam", `smoothstep(${u}lampsWay[k].w, mix(1.0, ${u}lampsLight[k].w, 0.8), dot(gap / off, ${u}lampsWay[k].xyz))`)}
       crowd = crowd + ${u}lampsLight[k].x * beam * beam * lampFall(off, ${u}lampsAt[k].w) * step(off, ${u}lampsAt[k].w);
     }
-    whole = whole + ${v3}(crowd * 0.3 * fog);
+    whole = whole + ${v3}(crowd * 0.16 * fog);
   }
   // A rock behind it stays a solid thing: it is lit itself.
   ${gpu ? "var over: f32" : "float over"} = 1.0;
