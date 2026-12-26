@@ -1,0 +1,282 @@
+/** The geometry of a gantry, worked out from its plan once: what stands in the way on the floor, where one walks
+ * up there, and its edges for the drawing. Metres of the wing. */
+import {
+  GANTRY_CABIN_M,
+  type Gantry,
+  type GantryStair,
+} from "@sidereal/content/gantry";
+import type {
+  StationPlan,
+  StationPoint,
+  StationRect,
+  StationSide,
+} from "@sidereal/content/station-plan";
+import type { DeckColliderSegment } from "./construction-collision";
+
+const RAIL_HALF_M = 0.06;
+/** Floor before the first step that still counts, so that a body at the foot stands on something. */
+export const GANTRY_FOOT_M = 1;
+const SIDES = ["s", "e", "n", "w"] as const;
+const OUT: Record<StationSide, StationPoint> = {
+  s: [0, -1],
+  e: [1, 0],
+  n: [0, 1],
+  w: [-1, 0],
+};
+export const OPPOSITE: Record<StationSide, StationSide> = {
+  n: "s",
+  s: "n",
+  e: "w",
+  w: "e",
+};
+/** One side of a rectangle, counter-clockwise: the rectangle is on its left. */
+export function rectSide(
+  [x0, y0, x1, y1]: StationRect,
+  side: StationSide,
+): [StationPoint, StationPoint] {
+  return {
+    s: [
+      [x0, y0],
+      [x1, y0],
+    ],
+    e: [
+      [x1, y0],
+      [x1, y1],
+    ],
+    n: [
+      [x1, y1],
+      [x0, y1],
+    ],
+    w: [
+      [x0, y1],
+      [x0, y0],
+    ],
+  }[side] as [StationPoint, StationPoint];
+}
+const inside = (x: number, y: number, r: StationRect) =>
+  x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
+
+export interface GantryEdge {
+  side: StationSide;
+  /** Counter-clockwise, on the outer line of the tiles. */
+  a: StationPoint;
+  b: StationPoint;
+  /** Stairs begin here: no rail. */
+  open: boolean;
+}
+export interface GantryModel {
+  gantry: Gantry;
+  tiles: StationPoint[];
+  edges: GantryEdge[];
+  /** Corners of the rails, inside the tiles. */
+  posts: StationPoint[];
+  cabins: { rect: StationRect; door: StationSide }[];
+  /** Everything one can stand on, with the floor at the foot of each stair. */
+  walk: {
+    floors: StationRect[];
+    segments: DeckColliderSegment[];
+  };
+  /** What people on the floor of the room walk into. */
+  ground: DeckColliderSegment[];
+}
+
+const cabinRect = ([x, y]: StationPoint): StationRect => [
+  x,
+  y,
+  x + GANTRY_CABIN_M,
+  y + GANTRY_CABIN_M,
+];
+/** The tile over a cell, by its lower corner. */
+const key = (x: number, y: number) => `${x},${y}`;
+
+export function gantryModel(gantry: Gantry): GantryModel {
+  const { id, heightM, stairs } = gantry;
+  const tiles = new Map<string, StationPoint>(),
+    cabins = (gantry.cabins ?? []).map(({ at, door }) => ({
+      rect: cabinRect(at),
+      door,
+    })),
+    inCabin = (x: number, y: number) =>
+      cabins.some(({ rect }) => inside(x + 0.5, y + 0.5, rect));
+  for (const [x0, y0, x1, y1] of gantry.floors)
+    for (let x = x0; x < x1; x++)
+      for (let y = y0; y < y1; y++)
+        if (!inCabin(x, y)) tiles.set(key(x, y), [x, y]);
+  /** The tile sides at which a stair arrives. */
+  const heads = new Set<string>();
+  for (const { rect, up } of stairs) {
+    const [a, b] = rectSide(rect, up),
+      n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]));
+    for (let i = 0; i < n; i++) {
+      const x = Math.min(a[0], b[0]) + (a[0] === b[0] ? 0 : i),
+        y = Math.min(a[1], b[1]) + (a[1] === b[1] ? 0 : i);
+      const [tx, ty] = [x + (up === "w" ? -1 : 0), y + (up === "s" ? -1 : 0)];
+      heads.add(`${key(tx, ty)}:${OPPOSITE[up]}`);
+    }
+  }
+  const edges: GantryEdge[] = [],
+    posts = new Map<string, StationPoint>();
+  const bare = new Map<string, boolean | undefined>();
+  for (const [x, y] of tiles.values())
+    for (const side of SIDES) {
+      const [dx, dy] = OUT[side];
+      if (tiles.has(key(x + dx, y + dy)) || inCabin(x + dx, y + dy)) continue;
+      bare.set(`${key(x, y)}:${side}`, heads.has(`${key(x, y)}:${side}`));
+    }
+  for (const [x, y] of tiles.values())
+    for (const [i, side] of SIDES.entries()) {
+      const open = bare.get(`${key(x, y)}:${side}`);
+      if (open === undefined) continue;
+      const [a, b] = rectSide([x, y, x + 1, y + 1], side);
+      // Runs of one kind become one edge: only its first tile makes it.
+      const back = OUT[SIDES[(i + 3) % 4]!],
+        on = OUT[SIDES[(i + 1) % 4]!];
+      const of = (n: number) =>
+        bare.get(`${key(x + on[0] * n, y + on[1] * n)}:${side}`);
+      if (bare.get(`${key(x + back[0], y + back[1])}:${side}`) === open)
+        continue;
+      let n = 1;
+      while (of(n) === open) n++;
+      const end: StationPoint = [
+        b[0] + on[0] * (n - 1),
+        b[1] + on[1] * (n - 1),
+      ];
+      edges.push({ side, a, b: end, open });
+      if (open) continue;
+      for (const [p, way] of [
+        [a, 1],
+        [end, -1],
+      ] as const) {
+        const at: StationPoint = [
+          p[0] - OUT[side][0] * POST_IN_M + on[0] * way * POST_IN_M,
+          p[1] - OUT[side][1] * POST_IN_M + on[1] * way * POST_IN_M,
+        ];
+        // At an inner corner the rails of two tiles end short of each other: one post closes the gap.
+        const [bx, by] = [
+          x + (way > 0 ? back[0] : on[0] * n),
+          y + (way > 0 ? back[1] : on[1] * n),
+        ];
+        if (
+          tiles.has(key(bx, by)) &&
+          bare.get(`${key(bx, by)}:${side}`) === undefined
+        )
+          at.splice(
+            0,
+            2,
+            p[0] - OUT[side][0] * POST_IN_M - on[0] * way * POST_IN_M,
+            p[1] - OUT[side][1] * POST_IN_M - on[1] * way * POST_IN_M,
+          );
+        posts.set(at.map((v) => v.toFixed(2)).join(), at);
+      }
+    }
+
+  const rail = (name: string, a: StationPoint, b: StationPoint) => ({
+    id: `gantry:${id}:${name}`,
+    a,
+    b,
+    halfWidthM: RAIL_HALF_M,
+  });
+  const walls = stairs.flatMap(({ rect, up }, i) =>
+    SIDES.filter((side) => side !== up && side !== OPPOSITE[up]).map((side) =>
+      rail(`stair-${i}:${side}`, ...rectSide(rect, side)),
+    ),
+  );
+  const cabinWalls = cabins.flatMap(({ rect, door }, i) =>
+    SIDES.flatMap((side) => {
+      const [a, b] = rectSide(rect, side);
+      if (side !== door) return [rail(`cabin-${i}:${side}`, a, b)];
+      const at = (t: number): StationPoint => [
+        a[0] + ((b[0] - a[0]) * t) / GANTRY_CABIN_M,
+        a[1] + ((b[1] - a[1]) * t) / GANTRY_CABIN_M,
+      ];
+      return [
+        rail(`cabin-${i}:${side}:1`, a, at(1)),
+        rail(`cabin-${i}:${side}:2`, at(2), b),
+      ];
+    }),
+  );
+  const rails = edges
+    .filter(({ open }) => !open)
+    .map(({ a, b }, i) => rail(`edge-${i}`, a, b));
+  const outline = edges.map(({ a, b }, i) => rail(`under-${i}`, a, b));
+  return {
+    gantry,
+    tiles: [...tiles.values()],
+    edges,
+    posts: [...posts.values()],
+    cabins,
+    walk: {
+      floors: [
+        ...gantry.floors,
+        ...cabins.map(({ rect }) => rect),
+        ...stairs.map(withFoot),
+      ],
+      segments: [...rails, ...walls, ...cabinWalls],
+    },
+    ground: [
+      ...walls,
+      // Below the head of the stairs nobody fits.
+      ...stairs.map(({ rect, up }, i) =>
+        rail(`stair-${i}:${up}`, ...rectSide(rect, up)),
+      ),
+      // Below half height nobody fits at all; belts and pipes do.
+      ...(heightM < 3 ? outline : []),
+    ],
+  };
+}
+/** Posts stand in the line of the rails, not on the edge of the tile. */
+const POST_IN_M = 0.07;
+
+function withFoot({ rect: [x0, y0, x1, y1], up }: GantryStair): StationRect {
+  const f = GANTRY_FOOT_M;
+  return [
+    up === "e" ? x0 - f : x0,
+    up === "n" ? y0 - f : y0,
+    up === "w" ? x1 + f : x1,
+    up === "s" ? y1 + f : y1,
+  ];
+}
+
+const known = new WeakMap<StationPlan, ReadonlyMap<string, GantryModel>>();
+export function stationGantries(
+  plan: StationPlan,
+): ReadonlyMap<string, GantryModel> {
+  let models = known.get(plan);
+  if (!models)
+    known.set(
+      plan,
+      (models = new Map(
+        (plan.gantries ?? []).map((g) => [g.id, gantryModel(g)]),
+      )),
+    );
+  return models;
+}
+/** 0 at the foot, 1 at the top. */
+function climbed({ rect, up }: GantryStair, x: number, y: number) {
+  const [x0, y0, x1, y1] = rect,
+    run = up === "n" || up === "s" ? y1 - y0 : x1 - x0,
+    at = { n: y - y0, e: x - x0, s: y1 - y, w: x1 - x }[up];
+  return Math.max(0, Math.min(1, at / run));
+}
+const stairAt = ({ gantry }: GantryModel, x: number, y: number) =>
+  gantry.stairs.find(({ rect }) => inside(x, y, rect));
+
+/** Is a body on this gantry after a step? From the floor one gets on only by its stairs. */
+export function onGantry(
+  model: GantryModel,
+  x: number,
+  y: number,
+  was: boolean,
+): boolean {
+  if (stairAt(model, x, y)) return true;
+  return (
+    was &&
+    (model.gantry.floors.some((r) => inside(x, y, r)) ||
+      model.cabins.some(({ rect }) => inside(x, y, rect)))
+  );
+}
+/** Metres over the floor of the room. */
+export function gantryHeight(model: GantryModel, x: number, y: number) {
+  const stair = stairAt(model, x, y);
+  return model.gantry.heightM * (stair ? climbed(stair, x, y) : 1);
+}

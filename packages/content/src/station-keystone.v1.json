@@ -4338,5 +4338,89 @@
         }
       ]
     }
+  ],
+  "gantries": [
+    {
+      "id": "factory-ring",
+      "wing": "main",
+      "deck": 1,
+      "room": "factory",
+      "heightM": 3,
+      "floors": [
+        [92, 43, 144, 45],
+        [102, 28, 104, 43],
+        [104, 28, 113, 30],
+        [112, 30, 113, 43],
+        [102, 22, 104, 28],
+        [92, 20, 112, 22],
+        [132, 28, 134, 43],
+        [134, 28, 144, 30],
+        [142, 30, 144, 43]
+      ],
+      "stairs": [
+        { "kind": "stair", "rect": [88, 43, 92, 45], "up": "e" },
+        { "kind": "stair", "rect": [144, 43, 148, 45], "up": "w" },
+        { "kind": "steep", "rect": [120, 45, 121, 47], "up": "s" },
+        { "kind": "ladder", "rect": [112, 20, 113, 21], "up": "w" }
+      ],
+      "cabins": [{ "at": [116, 45], "door": "s" }]
+    },
+    {
+      "id": "factory-bridge",
+      "wing": "main",
+      "deck": 1,
+      "room": "factory",
+      "heightM": 1.5,
+      "floors": [[130, 59, 132, 62]],
+      "stairs": [
+        { "kind": "stair", "rect": [130, 57, 132, 59], "up": "n" },
+        { "kind": "stair", "rect": [130, 62, 132, 64], "up": "s" }
+      ]
+    }
+  ],
+  "cranes": [
+    {
+      "id": "factory-bridge-crane",
+      "wing": "main",
+      "deck": 1,
+      "room": "factory",
+      "kind": "bridge",
+      "field": [122, 47, 150, 56],
+      "along": "x",
+      "pillars": [
+        [122, 47],
+        [131, 47],
+        [140, 47],
+        [149, 47],
+        [122, 56],
+        [131, 56],
+        [140, 56],
+        [149, 56]
+      ]
+    },
+    {
+      "id": "factory-jib",
+      "wing": "main",
+      "deck": 1,
+      "room": "factory",
+      "kind": "jib",
+      "at": [116.5, 38.5]
+    },
+    {
+      "id": "factory-arm-1",
+      "wing": "main",
+      "deck": 1,
+      "room": "factory",
+      "kind": "arm",
+      "at": [99.4, 65.4]
+    },
+    {
+      "id": "factory-arm-2",
+      "wing": "main",
+      "deck": 1,
+      "room": "factory",
+      "kind": "arm",
+      "at": [110, 66]
+    }
   ]
 }

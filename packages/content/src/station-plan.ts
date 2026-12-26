@@ -1,5 +1,6 @@
 import type { StationFurnish } from "./station-furnish";
 import type { StationPeople } from "./station-posts";
+import type { Crane, Gantry } from "./gantry";
 import keystone from "./station-keystone.v1.json";
 import { LANDING_PAD, landingPadSize } from "./landing-pads";
 import { recordStationBaseRevision } from "./station-base-revision";
@@ -254,6 +255,9 @@ export interface StationPlan {
   fixtures: StationFixture[];
   outside?: StationOutsideItem[];
   cargoBays?: StationCargoBay[];
+  /** Raised walkways and cranes (#1823). */
+  gantries?: Gantry[];
+  cranes?: Crane[];
   /** The service "docking control": it flies a ship with a berth in, when its pilot asks. Read it
    * through `hasDockingControl`. */
   dockingControl?: boolean;

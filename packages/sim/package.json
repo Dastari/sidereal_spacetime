@@ -237,6 +237,8 @@
     "./station-lift": "./src/station-lift.ts",
     "./station-checkpoint": "./src/station-checkpoint.ts",
     "./station-ways": "./src/station-ways.ts",
+    "./gantry": "./src/gantry.ts",
+    "./crane": "./src/crane.ts",
     "./station-ways-step": "./src/station-ways-step.ts",
     "./station-floor-signs": "./src/station-floor-signs.ts",
     "./station-furnish-signs": "./src/station-furnish-signs.ts",

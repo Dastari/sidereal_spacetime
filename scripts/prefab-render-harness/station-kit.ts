@@ -34,7 +34,10 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
 import { KEYSTONE_PLAN, TUMBE_PLAN } from "@sidereal/content/station-plan";
-import { TUMBE_FURNISH } from "@sidereal/content/station-furnish";
+import {
+  TUMBE_FURNISH,
+  type StationFurnish,
+} from "@sidereal/content/station-furnish";
 import { loadCanvasFonts } from "../../packages/canvas-ui/src/typography";
 import { cabinLighting } from "../../packages/render/src/cabin-lighting";
 import { RPG_BETA } from "../../packages/render/src/camera";
@@ -63,6 +66,13 @@ import {
 } from "../../packages/render/src/station-machines";
 import { stationFurnishPieces } from "../../packages/render/src/station-furnish/game-furnish";
 
+import { attachStationCranes } from "../../packages/render/src/cranes";
+import { createFactoryScene } from "../../packages/render/src/station-factory/scene";
+import { LINE_DESIGNS, lineRoom } from "@sidereal/sim/factory-line-designs";
+import { stationDeckId, wingToStation } from "@sidereal/sim/station-structure";
+import { lineRow } from "../station-ways-review/line-row";
+import { reviewCranes } from "./station-cranes";
+
 const params = new URLSearchParams(location.search);
 /** `?plan=` shows a station that nobody designed by hand. */
 const plan =
@@ -71,11 +81,25 @@ const plan =
     small: smallPlan,
     fan: fanPlan,
     large: () => stretchedKeystone(1.5, 1.25),
+    // Keystone with the furniture of another revision, from a file beside this one.
+    before: () => ({
+      ...KEYSTONE_PLAN,
+      gantries: undefined,
+      cranes: undefined,
+    }),
   }[params.get("plan") ?? ""]?.() ?? KEYSTONE_PLAN;
+const furnish =
+  plan === TUMBE_PLAN
+    ? TUMBE_FURNISH
+    : params.get("plan") === "before"
+      ? ((await (
+          await fetch("tmp-before-furnish.json")
+        ).json()) as StationFurnish)
+      : undefined;
 if (plan !== KEYSTONE_PLAN)
   hostedStation(
     { stationId: "keystone", planId: plan.id, planRevision: plan.revision },
-    () => ({ plan, ...(plan === TUMBE_PLAN && { furnish: TUMBE_FURNISH }) }),
+    () => ({ plan, ...(furnish && { furnish }) }),
   );
 const engine = new Engine(
   document.getElementById("view") as HTMLCanvasElement,
@@ -131,7 +155,15 @@ interface Look {
   all?: boolean;
   /** Crew that is drawn, standing still: place, degrees (0 looks south) and the
    * clothes. Doors open for them as well. */
-  crew?: { at: [number, number]; turn?: number; uniform?: string }[];
+  crew?: {
+    at: [number, number];
+    turn?: number;
+    uniform?: string;
+    /** Metres over the floor, on a gantry. */
+    up?: number;
+  }[];
+  /** Seconds since the cranes began to carry crates, see station-cranes.ts. */
+  cranes?: number;
   /** What is left on the shelves that are not full. */
   stock?: { shopId: string; definitionId: string; left: number }[];
   /** The station from space, as from a ship. */
@@ -194,6 +226,37 @@ void (async () => {
       paintSets,
     });
   const armoury = attachStationArmoury(scene, view);
+  const cranes = attachStationCranes(scene, view);
+  /** The production lines of the plan, at work. */
+  const lines = params.has("lines")
+    ? LINE_DESIGNS.flatMap((design) => {
+        const room = plan.rooms.find(({ id }) => id === lineRoom(design.id)),
+          wing = plan.wings.find(({ id }) => id === room?.wing);
+        if (!room || !wing) return [];
+        const [x, y] = wingToStation(wing, design.origin);
+        return lineRow(
+          design,
+          {
+            instanceId: input.id,
+            deckId: stationDeckId(input.id, room.deck),
+            x,
+            y,
+          },
+          BigInt(Date.now()) * 1000n,
+          params,
+        );
+      })
+    : [];
+  const factory = createFactoryScene(
+    scene,
+    root,
+    ({ deckId }) => {
+      const at = Number(deckId.split("deck-")[1]);
+      return at === shownDeck ? (at - 2) * plan.deckPitchM : undefined;
+    },
+    (mesh) => (mesh.layerMask |= 0x10000000),
+  );
+  let shownDeck = 2;
   let dark: ReadonlySet<string> = new Set();
   const consoles = params.has("empty")
       ? undefined
@@ -212,9 +275,14 @@ void (async () => {
   const bodies: TransformNode[] = [];
   async function stand(crew: NonNullable<Look["crew"]>, height: number) {
     for (const body of bodies.splice(0)) body.setEnabled(false);
-    for (const { at, turn = 0, uniform = "wardrobe-basic-jumpsuit" } of crew) {
+    for (const {
+      at,
+      turn = 0,
+      uniform = "wardrobe-basic-jumpsuit",
+      up = 0,
+    } of crew) {
       const place = new TransformNode("crew", scene);
-      place.position.set(at[0], height, -at[1]);
+      place.position.set(at[0], height + up, -at[1]);
       // The body looks to -Z, which is north.
       place.rotation.y = Math.PI + (turn * Math.PI) / 180;
       const body = await createVoxelCrewVisual(scene, place, undefined, {
@@ -337,10 +405,12 @@ void (async () => {
     charging = false,
     resting = [],
     load = 0.3,
+    cranes: craneSeconds = 0,
   }: Look) {
     const a = (orbit * Math.PI) / 180,
       from = performance.now();
     root.setEnabled(!outside);
+    shownDeck = deck;
     camera.alpha = Math.PI / 2 - a;
     camera.beta = RPG_BETA;
     camera.radius = zoom / Math.tan(camera.fov / 2);
@@ -397,6 +467,14 @@ void (async () => {
         );
         await new Promise((done) => setTimeout(done));
       }
+    }
+    const { shown, crates } = reviewCranes(plan, craneSeconds);
+    // The first times ask for the files.
+    for (let i = 0; i < 60; i++) {
+      cranes.update(shown, crates, i ? 0 : 0.1);
+      factory.update(lines, 0.02);
+      if (i > 3 && !lines.length) break;
+      await new Promise((done) => setTimeout(done, 50));
     }
     await stand(crew, (deck - 2) * plan.deckPitchM);
     const hull = () =>
