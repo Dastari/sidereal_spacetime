@@ -121,6 +121,8 @@ export const OWN_STATION_PLAN: ShipPrefabDocumentV1 = prefab({
       crew: { tone: "secondary" },
       owner: { tone: "primary" },
       machines: { lamp: "warm" },
+      // The red seats disappear on a red carpet.
+      commons: { tone: "secondary" },
     },
   ),
   edges: [
