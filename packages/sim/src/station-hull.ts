@@ -14,7 +14,11 @@ import { contactOutline, type RigidBody } from "./collision";
 import { stationChamber, stationHatches } from "./station-airlock";
 import { berthFrame } from "./station-docking";
 import type { EvaHullPart, EvaShipModel, P2 } from "./eva";
-import { wingToStation, type CompiledStation } from "./station-structure";
+import {
+  stationDockDeck,
+  wingToStation,
+  type CompiledStation,
+} from "./station-structure";
 
 /** Thickness of the side walls of a bay. */
 const BAY_WALL_M = 0.5;
@@ -173,7 +177,13 @@ export function stationHullModel(station: CompiledStation): EvaShipModel {
   const hull = plan.wings.flatMap((wing): EvaHullPart[] =>
     rectOutlines(
       plan.rooms
-        .filter((room) => room.wing === wing.id && room.kind !== "void")
+        .filter(
+          (room) =>
+            room.wing === wing.id &&
+            room.kind !== "void" &&
+            // What ends a deck below the bays lies under ships and people out there.
+            room.deck + (room.storeys ?? 1) >= stationDockDeck(plan),
+        )
         .map(({ rect }) => rect),
       stationBaySpace(plan, wing.id),
     ).map(({ outer, holes }, i) => {

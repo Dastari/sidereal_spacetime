@@ -629,6 +629,8 @@ export interface RemoteShipExteriorsOptions {
   ) => boolean;
   /** Every ship is about to go: the viewer's place in the world is a new one. */
   onLeave?: () => void;
+  /** How far a ship hangs over the plane that ships fly in, or under it: on a landing pad (m). */
+  heightM?: (shipId: string) => number;
 }
 
 /**
@@ -1050,7 +1052,12 @@ export function createRemoteShipExteriors(
           root.isEnabled() &&
           (full?.isEnabled() || proxy?.isEnabled())
         )
-          yield { id, root, doc: prototype.nativeAccess.doc };
+          yield {
+            id,
+            root,
+            doc: prototype.nativeAccess.doc,
+            catalog: prototype.nativeAccess.catalog,
+          };
     },
     /** The name of its own on a ship's hull, empty for its design's. Undefined: not known yet. */
     ownName(id: string) {
@@ -1178,11 +1185,12 @@ export function createRemoteShipExteriors(
           heading = origin.heading + mate.heading;
         }
         // Babylon dirties descendants even on identical assignments.
+        const up = options.heightM?.(id) ?? 0;
         if (
           !options.stretch?.(id, entry.root, sample, x, z, nowMs) &&
-          !entry.root.position.equalsToFloats(x, 0, z)
+          !entry.root.position.equalsToFloats(x, up, z)
         )
-          entry.root.position.set(x, 0, z);
+          entry.root.position.set(x, up, z);
         if (entry.root.rotation.y !== heading) entry.root.rotation.y = heading;
         if (id === local) {
           prepareWarm(entry);

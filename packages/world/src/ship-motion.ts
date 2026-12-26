@@ -14,6 +14,7 @@
  */
 import type { Infer } from "spacetimedb/server";
 import { HOME_SYSTEM } from "@sidereal/content/star-systems";
+import { inOwnHangar } from "@sidereal/sim/station-pad";
 import type * as tables from "./shared-world-tables";
 import { forgetRowsOfStep, rowsOfStep } from "./step-memory";
 import { noteChange, sharedRows } from "./view-marks";
@@ -108,7 +109,34 @@ export function shipMotionOf<R extends object>(
   const row = db.shipWorldMotion?.shipId?.find(shipId);
   return row ? exact(db, row) : undefined;
 }
+/** Ships that are down in their own hangar of a station: they are nowhere in space. Asked anew each
+ * time, because the step that brings a ship down or up goes on afterwards. */
+export function shipsBelow(db: object): ReadonlySet<string> {
+  const claims = (
+    db as {
+      stationBerthClaim?: {
+        iter?(): Iterable<{ shipId: string; kind: string; phase: string }>;
+      };
+    }
+  ).stationBerthClaim;
+  let below: Set<string> | undefined;
+  for (const { shipId, kind, phase } of claims?.iter?.() ?? [])
+    if (inOwnHangar(kind, phase)) (below ??= new Set()).add(shipId);
+  return below ?? NOBODY;
+}
+const NOBODY: ReadonlySet<string> = new Set();
+function* inSpace<R extends object>(db: object, rows: Iterable<R>) {
+  const below = shipsBelow(db);
+  for (const row of rows)
+    if (!below.has((row as unknown as ShipMotionRow).shipId)) yield row;
+}
+/** The ships that fly or lie in the space of a system. Not those down in a hangar: for them ask
+ * `everyShipIn`, which nothing that a player sees, hits or scans may use. */
 export const shipMotionsIn = <R extends object>(
+  db: Parameters<typeof everyShipIn<R>>[0],
+  systemId: string,
+) => inSpace(db, everyShipIn<R>(db, systemId));
+export const everyShipIn = <R extends object>(
   db: {
     shipWorldMotion: { by_system: { filter(id: string): Iterable<R> } };
   },
@@ -125,13 +153,17 @@ export const shipMotionsAt = <R extends object>(
 ) => {
   const ships = knownShips(db),
     [systemId, x, y] = cell;
-  return ships
-    ? motionsWhere<R>(
-        ships,
-        (r) => r.cellX === x && r.cellY === y && r.systemId === systemId,
-      )
-    : exactRows(db, db.shipWorldMotion.by_cell.filter(cell));
+  return inSpace(
+    db,
+    ships
+      ? motionsWhere<R>(
+          ships,
+          (r) => r.cellX === x && r.cellY === y && r.systemId === systemId,
+        )
+      : exactRows(db, db.shipWorldMotion.by_cell.filter(cell)),
+  );
 };
+/** Every ship, also those down in a hangar. */
 export const allShipMotions = <R extends object>(db: {
   shipWorldMotion: { iter(): Iterable<R> };
 }) => {
@@ -161,6 +193,15 @@ const topicOf = (systemId: string) => "motion/" + systemId;
 function moved(db: object, systemId: string, from = systemId) {
   noteChange(db, topicOf(systemId));
   if (from !== systemId) noteChange(db, topicOf(from));
+}
+/** A ship has gone down into a hangar or come up: who looks at its system reads again. */
+export function noteShipBelow(db: object, shipId: string) {
+  const ship = shipMotionOf(
+    db as Parameters<typeof shipMotionOf<ShipMotionRow>>[0],
+    shipId,
+  );
+  if (ship) moved(db, ship.systemId);
+  return ship;
 }
 /** Where the ships of each system were when this module last looked, as one number. */
 const lastSeen = new Map<string, number>();

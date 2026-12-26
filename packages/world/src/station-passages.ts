@@ -16,6 +16,7 @@ import {
   berthPassages,
   withBerthPassages,
 } from "@sidereal/sim/station-berth-floor";
+import { padStairs, padStand } from "@sidereal/sim/station-pad";
 import { berthedShips, openHatches } from "./station-berths";
 import { deepShipsOf } from "./station-channels";
 import { settleOnWays, stationWaysNow } from "./station-ways";
@@ -23,6 +24,8 @@ import { settleOnWays, stationWaysNow } from "./station-ways";
 export function stationPassages(
   ctx: StationReadContext,
   stationId: string,
+  /** The own hangar of a ship, for who is in it: the ship and its stairs stand there. */
+  hangarId = "",
 ): StationPassages {
   const station = stationStructureOf(ctx, stationId);
   if (!station) return CLOSED_PASSAGES;
@@ -31,13 +34,13 @@ export function stationPassages(
     // Collars and ships in the bays (docking lane).
     berthPassages(
       station.plan,
-      berthedShips(ctx.db, stationId),
+      berthedShips(ctx.db, stationId, hangarId),
       openHatches(ctx.db, stationId),
       deepShipsOf(ctx, stationId, station.plan),
     ),
   );
   return withStationObstacles(ways, (deck) =>
-    factoryObstacles(ctx, stationId, stationDeckId(stationId, deck)),
+    factoryObstacles(ctx, stationId, stationDeckId(stationId, deck, hangarId)),
   );
 }
 
@@ -47,4 +50,24 @@ export const settleOnStation = (
   ctx: StationReadContext,
   place: StationPlace,
   to: { x: number; y: number },
-): { deck: number; z: number; linkId: string } => settleOnWays(ctx, place, to);
+): { deck: number; z: number; linkId: string } => {
+  const next = settleOnWays(ctx, place, to);
+  return place.hangarId
+    ? { ...next, z: next.z + hangarStairM(ctx, place, [to.x, to.y]) }
+    : next;
+};
+/** Height over the floor of a ship's own hangar at a point: that of its stairs. */
+export function hangarStairM(
+  ctx: StationReadContext,
+  { stationId, hangarId }: Pick<StationPlace, "stationId" | "hangarId">,
+  at: readonly [number, number],
+) {
+  const ship = berthedShips(ctx.db, stationId, hangarId).find(
+      ({ shipId, kind }) => shipId === hangarId && kind === "pad",
+    ),
+    door =
+      ship?.open && ship.model.entries.find(({ id }) => id === ship.entryId);
+  return door
+    ? padStairs(ship.pose, door, padStand(ship.model)).heightM(at)
+    : 0;
+}

@@ -106,7 +106,7 @@ import {
   withFigures,
   tanksOf,
 } from "./ship-running";
-import { shipMotionsIn, type ShipMotionRow } from "./ship-motion";
+import { everyShipIn, type ShipMotionRow } from "./ship-motion";
 import { systemsWithShips } from "./star-system";
 import {
   noteSafetyChecked,
@@ -722,7 +722,7 @@ export function stepShipPower(
   // per-tick active solve budget (#361).
   for (const systemId of systemsWithShips(ctx.db)) {
     let count = 0;
-    for (const motion of shipMotionsIn(ctx.db, systemId)) {
+    for (const motion of everyShipIn(ctx.db, systemId)) {
       if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS) {
         valid = false;
         break;

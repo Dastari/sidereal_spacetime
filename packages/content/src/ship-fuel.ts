@@ -1,7 +1,11 @@
+import { factorOf } from "./economy-factors";
+
 /** What fuel for the tanks of a ship costs (#1439, owner decision of 2026-12-25). */
-export const FUEL_CREDITS_PER_L = 0.25;
+const FUEL_CREDITS_PER_L = 0.25;
 /** Fuel for the tanks of a ship on a shelf: one unit is one litre. Not an item that anybody carries. */
 export const SHIP_FUEL_ID = "ship-fuel-litre";
+export const fuelCreditsPerL = () =>
+  Math.round(FUEL_CREDITS_PER_L * factorOf(SHIP_FUEL_ID, "price") * 1e4) / 1e4;
 /** The supply ship has this much in tanks of its own at every visit, and pumps out what finds room.
  * Four visits a day are 2,000 litres an hour: more than one ship needs that flies all day, as even a
  * loaded hauler burns 3,800 an hour only while its engines push. */
@@ -14,7 +18,7 @@ export const spareFuelL = (capacityL: number, remainingL: number) =>
   Math.max(0, remainingL - capacityL * FREE_FUEL_SHARE);
 /** Whole credits for this much fuel. */
 export const fuelPrice = (litres: number) =>
-  Math.ceil(litres * FUEL_CREDITS_PER_L - 1e-6);
+  Math.ceil(litres * fuelCreditsPerL() - 1e-6);
 
 export interface FuelOffer {
   readonly litres: number;
@@ -42,7 +46,7 @@ export function fuelOffers(
     most =
       full.credits <= credits
         ? full
-        : offer("affordable", Math.floor(credits / FUEL_CREDITS_PER_L));
+        : offer("affordable", Math.floor(credits / fuelCreditsPerL()));
   return [
     ...(part.litres > 0 && part.litres < most.litres ? [part] : []),
     ...(most.litres > 0 ? [most] : []),
