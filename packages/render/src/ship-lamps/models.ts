@@ -12,6 +12,7 @@ import { componentPaint } from "@sidereal/content/ship-component-paint";
 import { shipHeadModel } from "@sidereal/content/ship-cameras";
 import { LAMP_COLOUR } from "@sidereal/content/ship-lamps";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
+import { canAppear, shareOf } from "../appear-fade";
 import { createCompactMesh } from "../compact-geometry";
 import { setGlowStrength } from "../glow-strength";
 import { setMeshRole } from "../mesh-roles";
@@ -147,7 +148,15 @@ export function createShipLampModels(
         if (place.out === undefined) add("roof", "roof", turned(0, place.foot));
         else add("side", "side", turned(place.out + Math.PI, place.foot));
         add("head", "head", head);
-        add("glass", !lit ? "out" : hasHalo(id) ? "bright" : "glowing", head);
+        add(
+          "glass",
+          !lit
+            ? "out"
+            : hasHalo(id) || shareOf(ship.root) < 1
+              ? "bright"
+              : "glowing",
+          head,
+        );
       }
       let changed = false;
       for (const [key, { data, at }] of wanted) {
@@ -166,7 +175,7 @@ export function createShipLampModels(
           mesh.isPickable = false;
           mesh.alwaysSelectAsActiveMesh = true;
           mesh.doNotSyncBoundingInfo = true;
-          setMeshRole(mesh, "equipment");
+          canAppear(setMeshRole(mesh, "equipment"));
           if (finish === "glowing") onGlow?.(mesh);
           drawn.set(
             key,

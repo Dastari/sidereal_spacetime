@@ -343,7 +343,7 @@ describe("a small station", () => {
         );
         expect(highest).toBeLessThanOrEqual(cut ?? plan[3] + 17);
         expect(
-          new Set(structureLeaves(input).map(({ run }) => run)).size,
+          new Set(structureLeaves(input).layers.map(({ run }) => run)).size,
         ).toBeGreaterThanOrEqual(cut ? 3 : 1);
       }
     }

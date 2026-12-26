@@ -1,3 +1,4 @@
+import { canAppear } from "../appear-fade";
 import { formationBank } from "./compact-exterior";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -89,7 +90,9 @@ export async function loadDeferredExterior(
       : undefined;
   if (radius === undefined)
     return loadRemoteExteriorPrototype(scene, resolved, options);
-  const root = new TransformNode(`deferred-exterior:${resolved.key}`, scene);
+  const root = canAppear(
+    new TransformNode(`deferred-exterior:${resolved.key}`, scene),
+  );
   const frame = new TransformNode(`${root.name}:proxy-frame`, scene);
   frame.parent = root;
   const rotation = new Quaternion();

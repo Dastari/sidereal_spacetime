@@ -18,6 +18,7 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import { itemModel } from "@sidereal/content/item-models";
 import { studyMaterials } from "../crew/crew-study-materials";
+import { canAppear } from "../appear-fade";
 import { setMeshRole } from "../mesh-roles";
 import { droneTheme } from "../station-drones/faction-paint";
 import { loadDroneModel, type DroneModel } from "../station-drones/model";
@@ -124,7 +125,7 @@ export function createUtilityDrones(
     mesh.hasVertexAlpha = false;
     // Copies move every frame: one box around them all would be tested for nothing.
     mesh.alwaysSelectAsActiveMesh = true;
-    setMeshRole(mesh, "effect");
+    canAppear(setMeshRole(mesh, "effect"));
     const matrices = new Float32Array(CAPACITY * each * 16);
     mesh.thinInstanceSetBuffer("matrix", matrices, 16, false);
     const colours = lit
@@ -316,6 +317,7 @@ export function createUtilityDrones(
     Matrix.RotationYToRef(p.yaw, other);
     root.multiplyToRef(other, root);
     root.setTranslationFromFloats(...p.at);
+    d.mark?.(root);
     if (!far && scene.activeCamera) {
       eye.copyFrom(scene.activeCamera.globalPosition);
       far =
@@ -440,6 +442,15 @@ export function createUtilityDrones(
       const changed = now !== drawn;
       drawn = now;
       return changed;
+    },
+    /** The model of a drone like this can be drawn. */
+    ready(d: Pick<UtilityDrone, "quality" | "paint">) {
+      const kit = kits.get(droneBuild(d.quality) + (d.paint ?? ""));
+      return (
+        !!kit &&
+        kit !== "loading" &&
+        kit.batches.every(({ mesh, count }) => !count || mesh.isReady(true))
+      );
     },
     /** Every torch that burns now, with the way its flame points, in the frame of the drones. */
     seams: (): readonly { id: string; at: Vector3; along: Vector3 }[] =>

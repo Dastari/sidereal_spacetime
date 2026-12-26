@@ -246,7 +246,7 @@ export async function loadPrefabShipPresentation(
         ? (await import("./structure/doors")).createStructureDoors
         : undefined;
     let doors = structureDoors
-      ? structureDoors(scene, view.root, doc, catalog)
+      ? structureDoors(scene, view.root, doc, catalog, { controls })
       : isWayfarerHullAccessProfile(doc)
         ? await (
             await import("./prefab-ship/wayfarer-access-doors")
@@ -623,6 +623,7 @@ export async function loadPrefabShipPresentation(
             doors = structureDoors(scene, view.root, doc, catalog, {
               view: shown,
               open,
+              controls,
             });
             panels = createPanels();
             panels.setView(shown);
