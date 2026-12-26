@@ -22,6 +22,16 @@ import type { Scene } from "@babylonjs/core/scene";
 import { createBlockedTest } from "./combat-pick";
 import { sceneBlockCode, shareWithScene } from "./scene-block";
 
+/** Whether the own body stands in the picture. On a spacewalk no rooms are presented:
+ * the own ship is an outside like every other. */
+export const bodyInPicture = (at: {
+  eva: boolean;
+  interior: boolean;
+  roomsPresented: boolean;
+  /** The camera looks at something else. */
+  away: boolean;
+}) => !at.away && (at.eva || (at.interior && at.roomsPresented));
+
 /** Metres around the middle of the body, as seen from the camera. */
 export const SEE_PLAYER_RADIUS_M = 1.5;
 const OPEN_M = 0.7,

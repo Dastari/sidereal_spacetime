@@ -2,7 +2,7 @@
 
 from math import atan2, pi
 
-from forms import GRAPHITE, STEEL, bar_lamp, cut_rect, fillet, fitting, handle, inset, octagon, panel, ring, screen, slashes, strip, structure, studs, ticks
+from forms import GLASS, GLASS_2, GRAPHITE, STEEL, bar_lamp, cut_rect, fillet, fitting, handle, inset, octagon, panel, ring, screen, slashes, strip, structure, studs, ticks, wall_case
 
 
 @fitting("shelf.office", (2, 0.45, 2.3), "Office shelf in warm wood with lit boards; takes books, boxes and hanging plants", "office")
@@ -38,24 +38,38 @@ def _(p):
     p.solid()
 
 
-@fitting("chart.orbit", (4, 0.12, 2.4), "Dark wall chart of the system with orbit rings", "office")
+# The painted pictures of the wall screens are pieces of their own: the game draws them on the dark glass until a page
+# or a camera is shown there (packages/content/src/station-screen-glass.ts).
+PICTURE = 0.003  # so far before the glass
+
+
+@fitting("chart.orbit", (4, 0.34, 3.18), "Large wall screen at eye height, on two arms", "office")
 def _(p):
-    p.prism("metal", octagon(-2, 0, 2, 2.4, 0.16), -0.05, 0.06, "y", 0.02, 1, GRAPHITE * 1.2)
+    x, z, w, h = GLASS
+    wall_case(p, 0.06)
+    p.light(0, -0.6, z + h / 2, "cool", 5, 0.4)
+
+
+@fitting("picture.chart.orbit", (4, 0.34, 3.18), "Painted picture for chart.orbit: the system with its orbits", "office")
+def _(p):
     with p.pin("screen"):
-        screen(p, -1.88, 0.12, 3.76, 2.16, -0.051, "orbit")
-    bar_lamp(p, -1.4, 1.4, 2.36, -0.05, 0.04)
-    p.light(0, -0.6, 1.3, "cool", 5, 0.4)
-    p.solid()
+        screen(p, *GLASS, 0.06 - 0.305 - 0.006 - PICTURE, "system")
 
 
 @fitting("screen.wall.1", (1.2, 0.1, 2.2), "Small wall screen in a pale frame, hung at eye height", "office")
 def _(p):
     p.prism("primary", octagon(-0.6, 1.30, 0.6, 2.14, 0.10), -0.03, 0.05, "y", 0.018, 2)
-    with p.pin("screen"):
-        screen(p, -0.52, 1.38, 1.04, 0.68, -0.032, "list")
+    p.plate("dark", -0.52, 1.38, 0.52, 2.06, -0.032, 0.034, shade=0.35)
     p.box("emit_b", (-0.30, 0.30), (-0.034, -0.02), (1.325, 1.35), 0)
+    p.socket("screen", 0, -0.044, 1.72, [1.04, 0.68])
     p.light(0, -0.4, 1.7, "cool", 2.5, 0.3)
     p.solid()
+
+
+@fitting("picture.screen.wall.1", (1.2, 0.1, 2.2), "Painted picture for screen.wall.1: a list of news", "office")
+def _(p):
+    with p.pin("screen"):
+        screen(p, -0.52, 1.38, 1.04, 0.68, -0.032 - PICTURE, "list")
 
 
 @fitting("shelf.wall.2", (2, 0.3, 2.1), "Two wood boards on the wall with books, a plant and a small lamp", "office")
@@ -193,7 +207,7 @@ def _(p):
     with p.at(0, -0.30, 0.60, 0, -0.98):
         p.prism("metal", octagon(-0.41, 0.0, 0.41, 0.46, 0.05), -0.03, 0.05, "y", 0.012, 1, GRAPHITE * 1.2)
         p.prism("dark", octagon(-0.37, 0.04, 0.37, 0.42, 0.03), -0.036, -0.026, "y", 0.004, 1, 0.7)
-        p.socket("screen", 0, -0.0385, 0.23, [0.72, 0.36])
+        p.socket("screen", 0, -0.0385, 0.23, [0.72, 0.36], 0.98)
     for x in (-0.27, 0.27):
         p.cylinder("dark", (x, -0.355), 0.045, (0.605, 0.625), 12, 0.004)
         p.tube("metal", [(x, -0.355, 0.62), (x, -0.365, 0.68)], 0.010, 6, caps=False)
@@ -227,19 +241,32 @@ def _(p):
     p.solid((-0.5, -0.45, 0.5, 0.45, 1.05))
 
 
-@fitting("screen.wall.4", (4, 0.2, 2.3), "Wall of screens in a chamfered frame: map in the middle, lists at the sides", "control")
+@fitting("screen.wall.4", (4, 0.34, 3.18), "Wall of screens at eye height, on two arms", "control")
 def _(p):
-    p.prism("metal", octagon(-2, 0, 2, 2.3, 0.18), -0.06, 0.10, "y", 0.025, 1, GRAPHITE * 1.2)
+    x, z, w, h = GLASS
+    wall_case(p, 0.10)
+    p.light(0, -0.8, z + h / 2, (0.25, 0.5, 1.0), 16, 0.6)
+
+
+@fitting("picture.screen.wall.4", (4, 0.34, 3.18), "Painted picture for screen.wall.4: map in the middle, lists at the sides", "control")
+def _(p):
+    x, z, w, h = GLASS
     with p.pin("screen"):
-        for x, w, kind in ((-1.88, 0.86, "list"), (-0.94, 1.88, "map"), (1.02, 0.86, "chart")):
-            p.prism("dark", octagon(x - 0.02, 0.32, x + w + 0.02, 2.14, 0.06), -0.085, -0.055, "y", 0.008, 1)
-            screen(p, x, 0.34, w, 1.78, -0.086, kind)
-    for x in (-1.45, 1.45):
-        bar_lamp(p, x - 0.35, x + 0.35, 0.17, -0.06, 0.05)
-    slashes(p, -0.2, 0.12, 0.12, -0.0615)
-    p.socket("screen.main", 0, -0.09, 1.23, [1.8, 1.7])
-    p.light(0, -0.8, 1.3, (0.25, 0.5, 1.0), 16, 0.6)
-    p.solid()
+        for a, wide, kind in ((0, 0.92, "list"), (0.96, 1.84, "map"), (2.84, 0.92, "chart")):
+            screen(p, x + a, z, wide, h, 0.10 - 0.305 - 0.006 - PICTURE, kind)
+
+
+@fitting("screen.wall.2", (2.4, 0.34, 2.78), "Wall screen at eye height, on two arms, as wide as two people", "control")
+def _(p):
+    x, z, w, h = GLASS_2
+    wall_case(p, 0.10, GLASS_2)
+    p.light(0, -0.7, z + h / 2, (0.25, 0.5, 1.0), 8, 0.4)
+
+
+@fitting("picture.screen.wall.2", (2.4, 0.34, 2.78), "Painted picture for screen.wall.2: a map", "control")
+def _(p):
+    with p.pin("screen"):
+        screen(p, *GLASS_2, 0.10 - 0.305 - 0.006 - PICTURE, "map")
 
 
 @fitting("kiosk.info", (0.8, 0.8, 2.0), "Information kiosk body: raked screen for the station map, amber foot; the signs lane draws the map", "public")
@@ -254,7 +281,7 @@ def _(p):
         p.prism("metal", octagon(-0.35, 0.05, 0.35, 1.19, 0.07), -0.055, -0.035, "y", 0.008, 1, GRAPHITE)
         with p.pin("screen"):
             screen(p, -0.31, 0.10, 0.62, 1.04, -0.056, "map")
-        p.socket("map", 0, -0.062, 0.62, [0.62, 1.04])
+        p.socket("map", 0, -0.062, 0.62, [0.62, 1.04], 0.26)
         for s in (-1, 1):
             with p.at(0, 0.0, 0, s * pi / 2):
                 strip(p, "emit_b", (-0.02 if s > 0 else -0.05, -0.402), (0.06 if s > 0 else 0.02, -0.402), 0.30, 0.6)
