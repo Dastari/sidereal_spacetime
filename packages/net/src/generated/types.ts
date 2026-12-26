@@ -1774,6 +1774,26 @@ export const DockedBoardingRequestStatus = __t.object("DockedBoardingRequestStat
 });
 export type DockedBoardingRequestStatus = __Infer<typeof DockedBoardingRequestStatus>;
 
+export const DraftFlight = __t.object("DraftFlight", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  owner: __t.identity(),
+  connection: __t.string(),
+  characterId: __t.string(),
+  stationId: __t.string(),
+  trialId: __t.string(),
+  expires: __t.i64(),
+  modelJson: __t.string(),
+});
+export type DraftFlight = __Infer<typeof DraftFlight>;
+
+export const DraftFlightState = __t.object("DraftFlightState", {
+  id: __t.u64(),
+  stepped: __t.i64(),
+  stateJson: __t.string(),
+});
+export type DraftFlightState = __Infer<typeof DraftFlightState>;
+
 export const DroneArena = __t.object("DroneArena", {
   arenaId: __t.string(),
   stationId: __t.string(),

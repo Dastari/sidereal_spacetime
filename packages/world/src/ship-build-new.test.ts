@@ -130,6 +130,24 @@ it("refuses a hull nobody has the plan for, and one that nobody could stand in",
   expect(works()).toBeUndefined();
 });
 
+it("explains why a new hull that drones could start cannot fly yet", () => {
+  expect(() =>
+    run((ctx) =>
+      worldModule.startDraftFlight(ctx, {
+        ...{
+          shipId: "",
+          startId: HULL,
+          trialId: "new",
+          expectedInstanceRevision: 0n,
+        },
+        commandsJson: JSON.stringify(SHELL),
+      }),
+    ),
+  ).toThrow(/missing.*reactor/i);
+  expect(db().draftFlight.count()).toBe(0n);
+  expect(works()).toBeUndefined();
+});
+
 it("gives everything back when it is cancelled, also what stands already", () => {
   bring(MATERIAL);
   const before = mine();
