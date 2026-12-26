@@ -114,7 +114,8 @@ test("who dies near a friend's Rally Point can come back there with half health,
       }),
   );
   expect(choose(foe)).toBe("This beacon is not there any more");
-  expect(p.seenBy(foe, "visiblePlacedGear")).toMatchObject([{ open: false }]);
+  // Nobody let the foe aboard, so they are not told of it (#1786).
+  expect(p.seenBy(foe, "visiblePlacedGear")).toEqual([]);
   // They fall far from it, on the same deck.
   p.hit(500, friend);
   expect(p.seenBy(friend, "visiblePlacedGear")).toMatchObject([

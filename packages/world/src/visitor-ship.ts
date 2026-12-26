@@ -14,6 +14,7 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { readFurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
+import { roomIdsAtPoint } from "@sidereal/sim/interior-visibility";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import {
@@ -23,7 +24,7 @@ import {
 } from "@sidereal/sim/visitor-document";
 import { activeCharacterFor } from "./active-character";
 import { furnishingState } from "./ship-furnishings-tables";
-import { visitedDeck } from "./interior-visibility";
+import { deckVisibilityGraphFor, visitedDeck } from "./interior-visibility";
 import { isShipCrew } from "./ship-crew-access";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -160,6 +161,16 @@ export function guestSight(ctx: ReadContext, shipId: string) {
     mount: (mountId: string) => planned.has(mountId) && seesMount(mountId),
     /** A place on `deck`. */
     point: (x: number, y: number) => !!seen?.isPointVisible(x, y),
+    /** Is this place in a room they see? Undefined for a place in no room, as the outer side of the
+     * hull. False for every place when they may not be aboard. Never reads where they stand. */
+    room(x: number, y: number, on: typeof deck | null = deck) {
+      if (!deck || !seen) return false;
+      const graph = on && deckVisibilityGraphFor(visit!.instance, on),
+        rooms = graph ? roomIdsAtPoint(graph, x, y) : [];
+      return rooms.length
+        ? on!.id === deck.id && rooms.some((id) => seen.isRoomVisible(id))
+        : undefined;
+    },
   };
 }
 
