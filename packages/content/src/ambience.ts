@@ -269,7 +269,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
   {
     id: "ember-dust",
     name: "Ember dust",
-    description: "Glowing dust near a star. It heats every hull in it.",
+    description: "Glowing dust. It heats every hull in it.",
     backgroundId: "ember-dust",
     ambience: {
       fog: {

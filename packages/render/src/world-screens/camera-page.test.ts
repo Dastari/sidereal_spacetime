@@ -69,6 +69,10 @@ test.each([
       expect(to).toBeLessThanOrEqual(width);
       expect(y).toBeLessThan(height);
     }
-    expect(name.to <= time.from || Math.abs(name.y - time.y) > 8).toBe(true);
+    // Beside each other with room between, or no digit of the name joins the time.
+    expect(
+      time.from - name.to >= (time.to - time.from) * 0.18 ||
+        Math.abs(name.y - time.y) > 8,
+    ).toBe(true);
   },
 );

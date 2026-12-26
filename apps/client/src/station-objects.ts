@@ -49,6 +49,7 @@ import {
 } from "@sidereal/sim/station-sections";
 import {
   hostedStation,
+  stationFixtureGapM,
   stationFixtureSize,
   stationOpeningAlwaysOpen,
   wingToStation,
@@ -292,6 +293,7 @@ export function stationObjectDetails(
       owner?: string | null;
       stats?: readonly Stat[];
       status?: string;
+      gapM?: number;
     },
   ): ObjectDetailsState | undefined => {
     if (!text) return undefined;
@@ -315,7 +317,7 @@ export function stationObjectDetails(
       ],
       ...(at && {
         // No marker at the edge of the view: the outline shows where it is.
-        distance: Math.hypot(at[0] - spot.x, at[1] - spot.y),
+        distance: rest.gapM ?? Math.hypot(at[0] - spot.x, at[1] - spot.y),
       }),
       status: rest.status,
       // What it offers stands in the tooltip beside it.
@@ -384,6 +386,8 @@ export function stationObjectDetails(
       }
       return details(text, wingToStation(wingOf(wing), at), {
         name: shop?.name,
+        // The ring round a tree is 10 m wide: as far as its edge, not its middle.
+        gapM: stationFixtureGapM(plan, fixture, spot),
         room,
         stats: [
           ...(kind === "route-map"

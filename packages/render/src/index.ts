@@ -214,6 +214,7 @@ import type { InstalledPlacement } from "./installed-equipment";
 import { createObjectPresentation } from "./object-presentation";
 import { applyCutawayVisibility, prepareCutawayMeshes } from "./cutaway";
 import { bodyInPicture, createSeePlayer } from "./see-player";
+import { createAppearFades } from "./appear-fade";
 import {
   createFlightEffects,
   type FlightEffectActuator,
@@ -359,6 +360,7 @@ import { FADE_IN_MS } from "./station/fade";
 import type { StationInput } from "./station/station-view";
 import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { SupplyNow } from "@sidereal/content/station-supply-board";
+import type { StationStateRow } from "./station-signs/attach";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { bodiesFromStation } from "./station/space-openings";
 import { createStationSurround } from "./station/surround";
@@ -403,6 +405,7 @@ import {
   type LampShip,
   type ShipLampState,
   spotLightAt,
+  shownLamps,
   withoutRoofLamps,
 } from "./ship-lamps/ships";
 export type { ShipLampState } from "./ship-lamps/ships";
@@ -420,6 +423,7 @@ import type { StationMoment, StationWaysState } from "./station-ways-link";
 export type { StationMoment, StationWaysState } from "./station-ways-link";
 export type { StationBatteryRow } from "./station-battery-lamps";
 export type { StationMachineRow } from "./station-machines";
+export type { StationCraneRow } from "./cranes";
 import {
   createJumpGates,
   shipsInTheLight,
@@ -480,6 +484,8 @@ export type SceneState = {
   stationTalk?: { quiet?: boolean; busy?: boolean };
   /** Where something happened on the station a moment ago. */
   stationAlarm?: { deck: number; x: number; y: number; sinceMs: number };
+  /** What goes on at the station: its panels, lines and doors follow. */
+  stationState?: StationStateRow;
   /** Places in the racks where something else hangs than the station keeps. */
   rackSlots?: readonly import("./station-armoury/goods").RackSlotLook[];
   /** The way a map kiosk lit on the station floor, for this player only. */
@@ -973,7 +979,8 @@ async function buildWorld(
   );
   const backendPreference = backend;
   const scene = new Scene(engine);
-  const seePlayer = createSeePlayer(scene),
+  const appearances = createAppearFades(scene),
+    seePlayer = createSeePlayer(scene),
     shipLamps = createShipLamps(scene),
     lampSources = createShipLampSources(),
     shipArea = createShipArea(),
@@ -1183,7 +1190,12 @@ async function buildWorld(
               flightActiveSet.invalidate();
               fastSnapshot?.invalidate();
             },
-            onLeave: () => leavingStation(),
+            onLeave: () => {
+              appearances.settle();
+              leavingStation();
+            },
+            destroyed: (at, radius) =>
+              salvagePiles.wreckAt(state.salvagePiles ?? [], at, radius),
             stretch: (id, root, pose, x, z, nowMs) =>
               jumpStretches.other(
                 id,
@@ -1551,9 +1563,24 @@ async function buildWorld(
       screenCrew?.group.setEnabled(false);
     }
   }
+  /** What a camera outside sees of the own ship, while the player stands in it. */
+  function withHullClosed(draw: () => void) {
+    const open = roof.filter((mesh) => !mesh.isDisposed() && !mesh.isEnabled()),
+      close = () => {
+        for (const mesh of open) applyCutawayVisibility(mesh, 1);
+        try {
+          draw();
+        } finally {
+          for (const mesh of open) applyCutawayVisibility(mesh, 0);
+        }
+      };
+    if (prefabView) prefabView.withHullClosed(close);
+    else close();
+  }
   const shipScreens = createShipScreens(
     scene,
     withScreenPeople,
+    withHullClosed,
     options.pageDrawing,
   );
   const pageScreens = () =>
@@ -1628,6 +1655,8 @@ async function buildWorld(
   let scopedView: PrefabShipViewHandle | undefined;
   const roomShown = (x: number, y: number, door: boolean) =>
     interiorScope?.shows(x, y, door ? 0.6 : 0) ?? true;
+  const placeShown = (x: number, y: number, z: number) =>
+    stationVessel?.shows(x, y, z) ?? roomShown(x, y, false);
   /** What a cursor over objects asks the HUD, on a ship and on a station. */
   const objectAsks = {
     offers: (id: string) => options.offersAction?.(id) ?? false,
@@ -1727,9 +1756,13 @@ async function buildWorld(
               (stationVessel
                 ? stationVessel.wall(constructionDeckId, ...way)
                 : prefabBeamClip?.wall(...way)) ?? way[2],
+            dark: (x, y) =>
+              stationVessel
+                ? Number(stationVessel.darkAt(constructionDeckId, x, y))
+                : (prefabView?.darkRooms?.() ?? 0),
           }
         : undefined,
-      (indoors ? prefabView?.darkRooms?.() : environment.fogHere?.dark) ?? 0,
+      environment.fogHere?.dark,
     );
   }
   /** Front lights and spot lights of the own ship and of all ships in the picture. */
@@ -1743,7 +1776,7 @@ async function buildWorld(
       // The server says nothing about a ship whose lamps are as every ship starts.
       stateOf = (id: string) => states && (states.get(id) ?? NEW_SHIP_LAMPS),
       own = world?.ships?.localShipId() ?? state.mountShipId ?? "own",
-      ships: LampShip[] = [...(remoteShips?.hulls() ?? [])].map((ship) => ({
+      ships: LampShip[] = [...(remoteShips?.hulls(true) ?? [])].map((ship) => ({
         ...ship,
         state: stateOf(ship.id),
       }));
@@ -1771,7 +1804,7 @@ async function buildWorld(
       });
     }
     const shown = lampSources.step(ships, dt);
-    state.lampAudio?.(shown, dt);
+    state.lampAudio?.(shownLamps(shown), dt);
     if (environment.fogHere) shipLamps.setFog(environment.fogHere);
     const lamps = surround.complete ? [] : shown,
       moved = lampModels.update(
@@ -1779,16 +1812,25 @@ async function buildWorld(
         shipLamps.hasHalo,
       );
     const lit = shipLamps.update(
-      [...lampSources.lamps(lamps), ...carriedLamps()],
+      [...lampSources.lamps(shownLamps(lamps)), ...carriedLamps()],
       function* () {
         yield* lampSources.hulls(ships);
-        for (const { kind, x, y, height, radius } of rocks)
-          if (kind === "asteroid")
+        for (const { id, kind, x, y, height, radius } of rocks) {
+          const shade =
+            kind === "asteroid" ? environment.shadeOf(id, radius) * 0.9 : 0;
+          if (shade)
             yield {
               kind: "ball",
               ...{ x: x - displayed.x, y: height, z: displayed.y - y },
-              radius: radius * 0.9,
+              radius: shade,
             };
+        }
+        for (const { x, y, height, radius } of environment.leavingRocks())
+          yield {
+            kind: "ball",
+            ...{ x: x - displayed.x, y: height, z: displayed.y - y },
+            radius: radius * 0.9,
+          };
       },
       camera.target,
       displayed,
@@ -3225,6 +3267,7 @@ async function buildWorld(
     remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
       heightOf: stationHeight(),
+      shows: placeShown,
       groundAt: stationVessel?.groundAt,
     });
     stationExteriors.framePeople(debugFeatures.snapshot().characters, {
@@ -3523,6 +3566,7 @@ async function buildWorld(
         .filter((b) => b.eva?.cycling)
         .map((b) => ({ x: b.localX, y: b.localY })),
       logic: state.shipLogic?.doors,
+      alarm: state.shipSystems?.pressureWarnings,
       fields: state.shipLogic?.fields,
     });
     prefabView?.updatePanels(state.shipLogic?.panels, Date.now());
@@ -3644,6 +3688,7 @@ async function buildWorld(
       reducedMotion: state.reducedMotion ?? false,
       reducedFlash: state.reducedFlash,
       bodies: wholeBodies,
+      sight: bodies,
       ships: () =>
         [...(remoteShips?.seen() ?? [])].map(({ center, radius }) => ({
           ...{ x: center.x, z: center.z, radius },
@@ -3730,6 +3775,7 @@ async function buildWorld(
       remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
         reducedMotion: state.reducedMotion,
         heightOf: stationHeight(),
+        shows: placeShown,
       });
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
@@ -3897,7 +3943,7 @@ async function buildWorld(
     }
     if (
       shipLightBars.update(
-        remoteShips?.hulls() ?? [],
+        remoteShips?.hulls(true) ?? [],
         Date.now(),
         !!state.reducedFlash,
       )
@@ -3954,10 +4000,16 @@ async function buildWorld(
       frameStarted,
       state,
     );
-    salvagePiles.update(state.salvagePiles ?? [], displayed, dt, {
-      matrix: shipRoot.computeWorldMatrix(true),
-      floorY: avatar.position.y,
-    });
+    salvagePiles.update(
+      state.salvagePiles ?? [],
+      displayed,
+      dt,
+      {
+        matrix: shipRoot.computeWorldMatrix(true),
+        floorY: avatar.position.y,
+      },
+      new Set(state.salvageDrones?.map(({ salvageId }) => salvageId)),
+    );
     spaceFinds.update(
       state.airCaches ?? [],
       state.shipWakes ?? [],
@@ -4019,6 +4071,12 @@ async function buildWorld(
       pixelsPerM(),
       plainMining,
     );
+    // Behind the walls of a jump the picture becomes another one.
+    if (environment.jumpCovers) appearances.settle();
+    if (appearances.step(frameStarted)) {
+      flightActiveSet.invalidate();
+      fastSnapshot?.invalidate();
+    }
     prefabView?.activeMounts?.(
       withOpenBays(mountEffects.active),
       mountEffects.headings,
@@ -4111,6 +4169,7 @@ async function buildWorld(
     ) {
       firstFrame = false;
       quietAt = performance.now() + QUIET_MS;
+      appearances.settle();
       loadProgress.end("finish");
       worldPipelinePrewarm.markFirstFrameReady();
       evaPrewarmDirty = true;

@@ -10,7 +10,7 @@ import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
-import { strikeBranches } from "@sidereal/sim/ambience";
+import { strikeBranches, strikeTurns } from "@sidereal/sim/ambience";
 import { setMeshRole } from "../mesh-roles";
 import { AREA_FOG_ORDER } from "./area-fog";
 
@@ -35,11 +35,13 @@ uniform sampler2D areaNoise;
 uniform vec4 bolt;   // seed, how far it has run 0..1, brightness, width of the core
 uniform vec3 hue;
 uniform float tip;     // 1: it ends at one point of the way and lights it, instead of fading out
+uniform vec4 turns[4];  // its large turns: sideways at the beginning and the end of each quarter
 uniform vec4 arms[8];  // where it leaves the way, sideways, length, a number of its own
 float hash(float n){return fract(sin(n*127.1)*43758.5453);}
 float wave(float x,float s){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(hash(i+s),hash(i+1.+s),f)-.5;}
 float way(float x,float s){return wave(x*2.6,s)*.42+wave(x*8.,s+7.)*.15+wave(x*24.,s+19.)*.06+wave(x*66.,s+31.)*.024;}
-float bend(float x,float s){return way(x,s)*(1.-tip*smoothstep(.35,TIP,x));}
+float large(float x){float a=clamp(x*2.+2.,0.,3.999),i=floor(a),f=a-i;vec4 t=turns[int(i)];return mix(t.x,t.y,f*f*(3.-2.*f));}
+float bend(float x,float s){return (large(x)+wave(x*8.,s+7.)*.15+wave(x*24.,s+19.)*.06+wave(x*66.,s+31.)*.024)*(1.-tip*smoothstep(.35,TIP,x));}
 void main(){
  float s=bolt.x,wide=bolt.w;
  vec4 cloud=texture2D(areaNoise,at*.42+s*.013);
@@ -137,6 +139,7 @@ export function createAreaBolt(
           "bolt",
           "hue",
           "arms",
+          "turns",
           "tip",
         ],
       ],
@@ -152,11 +155,13 @@ export function createAreaBolt(
   mesh.setEnabled(false);
   const how = new Vector4(),
     hue = new Vector3(),
-    arms = new Array<number>(32).fill(0);
+    arms = new Array<number>(32).fill(0),
+    turns = new Array<number>(16).fill(0);
   let shown = -1;
   material.setVector3("along", hue);
   material.setVector3("across", hue);
   material.setArray4("arms", arms);
+  material.setArray4("turns", turns);
   material.setVector4("bolt", how);
   material.setVector3("hue", hue);
   material.setFloat("tip", 0);
@@ -174,6 +179,11 @@ export function createAreaBolt(
           arms.splice(k * 4, 4, from, slope, length, k),
         );
         material.setArray4("arms", arms);
+        strikeTurns(seed).forEach((y, i) => {
+          if (i < 4) turns[i * 4] = y;
+          if (i) turns[i * 4 - 3] = y;
+        });
+        material.setArray4("turns", turns);
       }
       mesh.position.copyFrom(center);
       const far = Vector3.Distance(center, camera.globalPosition);

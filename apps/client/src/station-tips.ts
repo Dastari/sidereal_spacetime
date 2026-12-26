@@ -18,6 +18,7 @@ import {
   DESK_REACH_M,
   shopLayout,
 } from "@sidereal/content/station-shop-layout";
+import { DRILL_REACH_M } from "@sidereal/content/station-panels";
 import { npcProfile, shopNpc } from "@sidereal/content/npcs";
 import {
   STATION_SHOPS,
@@ -113,6 +114,10 @@ export interface StationTipsInput {
   ) => readonly StorageShortcut[];
   /** The shuttle comes only for somebody whose ship is not docked here. */
   shuttle?: boolean;
+  /** An evacuation drill is on. */
+  drill?: boolean;
+  /** Everybody has to leave: nobody has time to talk. */
+  evacuated?: boolean;
   /** What the screens near the player show now. */
   feeds?: readonly { screenId: string; slot: number; cameraId: string }[];
   /** Staff may open and switch the equipment (#337). */
@@ -147,6 +152,9 @@ interface Thing {
   /** A screen, a terminal, a note or a pad (#1783). */
   page?: ReadablePlace;
 }
+const seatSort = (seat: StationSeat) => (seat.fixture ? "fixture" : "piece");
+const seatThingId = (seat: StationSeat) =>
+  stationThingId(seatSort(seat), seat.piece);
 /** The window with something to read: this, and the piece of furniture. */
 export const READ_PANEL = "read:";
 /** Goods of one shelf in the list: the nearest ones. */
@@ -228,7 +236,7 @@ function thingsOf(station: CompiledStation) {
     return made;
   };
   for (const seat of allStationSeats(station)) {
-    const made = thing("piece", seat.piece, seat.room);
+    const made = thing(seatSort(seat), seat.piece, seat.room);
     if (!made) continue;
     (made.seats ??= []).push(seat);
     // A long bench is as near as its nearest place.
@@ -290,7 +298,9 @@ function thingsOf(station: CompiledStation) {
   );
   for (const fixture of plan.fixtures)
     if (
-      /^(map-kiosk|power-console|berth-board|equipment:.*)$/.test(fixture.kind)
+      /^(map-kiosk|power-console|berth-board|drill-panel|equipment:.*)$/.test(
+        fixture.kind,
+      )
     ) {
       const made = thing("fixture", fixture.id, fixture.room);
       if (!made) continue;
@@ -550,6 +560,18 @@ export function stationTips(
               map("Station map"),
             ]
           : [map("Station map")];
+      case "drill-panel":
+        return [
+          {
+            id: "drill",
+            verb: "switch",
+            label: input.drill ? "End the drill" : "Start a drill",
+            distanceM: stationFixtureGapM(station.plan, fixture, spot),
+            reachM: DRILL_REACH_M,
+            blocked: elsewhere,
+            run: { kind: "drill", on: !input.drill },
+          },
+        ];
       default:
         return input.staff && fixture.kind.startsWith("equipment:")
           ? [
@@ -608,7 +630,7 @@ export function stationTips(
     });
   }
   const under =
-    input.sitting && stationSeatAt(station, spot.deck, spot.x, spot.y)?.piece;
+    input.sitting && stationSeatAt(station, spot.deck, spot.x, spot.y);
   const rackSight = {
     stationId: spot.station.stationId,
     frame: stationDeckFrame(
@@ -673,7 +695,7 @@ export function stationTips(
   function read(thing: Thing): TipObject {
     const { id, note, accent, seats, crates } = thing;
     let { name } = thing;
-    if (under && id === stationThingId("piece", under))
+    if (under && id === seatThingId(under))
       return { ...ownSeatObject("seated", spot, id, name), accent };
     let { box } = thing,
       part = false;
@@ -794,7 +816,7 @@ export function stationTips(
   }
   /** Guards and dock staff: one talks with them where they stand. */
   const persons = [...npcPlaces(station).values()].filter(
-    (npc) => !npc.shopId && npc.deck === spot.deck,
+    (npc) => !npc.shopId && npc.deck === spot.deck && !input.evacuated,
   );
   function personThing(id: string): TipObject | undefined {
     const at = persons.find((npc) => npc.pieceId === id),

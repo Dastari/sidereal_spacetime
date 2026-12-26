@@ -13,6 +13,8 @@ import {
 } from "spacetimedb/server";
 import { STATION_DEFENCE } from "@sidereal/sim/station-defence";
 import { lineRoom } from "@sidereal/sim/factory-line-designs";
+import { CRANE_POWER_KW } from "@sidereal/content/gantry";
+import { craneOf } from "@sidereal/sim/crane-work";
 import type world from "./index";
 import { stationServicesOf } from "@sidereal/content/station-services";
 import { PART_SWITCH_REACH_M } from "@sidereal/sim/component-control";
@@ -202,13 +204,26 @@ function read(ctx: Context, row: Row): StationPowerState {
     ),
   };
 }
-/** What the production lines of a station draw now, by section. */
+/** What the production lines and the cranes of a station draw now, by section. */
 function linesLoad(ctx: Context, stationId: string) {
   const watts = new Map<string, number>();
   // Small databases of older tests lack the tables.
-  const loads = [...(ctx.db.factoryLoad?.by_ship.filter(stationId) ?? [])];
-  const station = loads.length ? stationStructureOf(ctx, stationId) : undefined;
+  const loads = [...(ctx.db.factoryLoad?.by_ship.filter(stationId) ?? [])],
+    cranes = [...(ctx.db.stationCrane?.by_station.filter(stationId) ?? [])];
+  const station =
+    loads.length || cranes.length
+      ? stationStructureOf(ctx, stationId)
+      : undefined;
   const sections = station && stationSections(station.plan);
+  for (const { craneId, stage } of cranes) {
+    const crane = stage && station && craneOf(station.plan, craneId);
+    const section = crane && sections?.ofRoom.get(crane.room);
+    if (section)
+      watts.set(
+        section,
+        (watts.get(section) ?? 0) + CRANE_POWER_KW[crane.kind] * 1000,
+      );
+  }
   for (const { lineId, loadW } of loads) {
     const line = loadW ? ctx.db.factoryLine.id.find(lineId) : undefined;
     const section = line && sections?.ofRoom.get(lineRoom(line.designId) ?? "");
