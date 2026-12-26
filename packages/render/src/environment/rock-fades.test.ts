@@ -27,6 +27,8 @@ it("fades a rock that comes or goes, not one that mining takes over or that brea
   const a = rock("a");
   rocks.arrive("a", a.node);
   expect(fades.fades(a.node)).toBe(true);
+  // No shadow before it shows.
+  expect(rocks.share("a", a.node)).toBe(0);
   // Mining gives it back: it was in sight all the time.
   see("a");
   const again = rock("a");
@@ -51,4 +53,14 @@ it("fades a rock that comes or goes, not one that mining takes over or that brea
   expect([...rocks.leaving()]).toEqual([{ x: 5, y: 0, height: 0, radius: 2 }]);
   expect(rocks.back("a~0.1")).toBe(piece);
   expect(fades.leaving(piece.node)).toBe(false);
+
+  // From one model to the next the shadow stays whole.
+  see("b");
+  const far = rock("b"),
+    near = rock("b");
+  rocks.swap("b", far, near.node, remove);
+  expect(rocks.share("b", near.node)).toBe(1);
+  for (let ms = 1100; ms <= 1300; ms += 100) fades.step(ms);
+  expect(fades.share(near.node)).toBeLessThan(1);
+  expect(rocks.share("b", near.node)).toBeCloseTo(1);
 });

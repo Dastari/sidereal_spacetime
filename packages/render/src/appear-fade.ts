@@ -229,6 +229,8 @@ export function createAppearFades(scene: Scene) {
     fading.set(node, own);
     node.onAfterWorldMatrixUpdateObservable.add(write);
     node.onDisposeObservable.addOnce(forget);
+    // At once: its lamps and shadow are read before the picture is drawn.
+    node.computeWorldMatrix(true);
     node.markAsDirty();
   };
   function forget(node: Node) {
