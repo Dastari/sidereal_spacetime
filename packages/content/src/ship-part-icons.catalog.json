@@ -188,6 +188,14 @@
       "sha256": "b0e693020273d9fbd9e8cfbb0ca2d2dd3d3c6b09143149bcf1b9dbd4e698fe6e",
       "model": "b7349ca24916c1c8c9d15f1821542f9268628871d5d1abc2d6a3b0e46fb94192"
     },
+    "front-light.md": {
+      "sha256": "226b1e96d165ce07aa4732fa21c0d113151b84168ed214679741f3dab18ea9ee",
+      "model": "c2a8e5ee19330ed4f5df095d90ba9d5a9ff3c25b4c66eac65535312715763ceb"
+    },
+    "front-light.sm": {
+      "sha256": "003432815987896824fd289526c87be9486af02b1a9d0387e659747fdad33e1e",
+      "model": "424fb151f6d824d395d64d0a129e31140815d84631a4a0f3fde2dfb426949537"
+    },
     "fuel-tank.lg": {
       "sha256": "3aee0baaef6272bec5fff51f7a8ad5753839d9e5d7c87bf1e1c3d2e4bd13fba1",
       "model": "33aa72918036a38bc77864428bad4de48aef0c3c519858a54fef37104dacb8da"
@@ -511,6 +519,14 @@
     "solar-array.sm": {
       "sha256": "9fa8453330b39f1bdf4073d2aec65b20f6c6413a83d55f92393db1f1443fc009",
       "model": "51f1ee7cc15a3720f5b54253717118f6d2c7c5d5d276f6039a5c705686d68e59"
+    },
+    "spot-light.md": {
+      "sha256": "51e49ed9deb7e059000f64091b3ecdbff4bd59c4b325a234bbbe7e45cb7c640b",
+      "model": "0c1d8dd93e922f822240e278a0e403eb237bb61d94bb0bc074ea8ef11285c5a1"
+    },
+    "spot-light.sm": {
+      "sha256": "631bd9cd5239de3dfc64671f808743aabec596cc87f99dea84c49abee414529d",
+      "model": "0e5f0bb70a43827a7e64160aa6c228c04ce9a5a981887c207240be2572859164"
     },
     "thrust-block.lg": {
       "sha256": "72ea11c23916cc9916802cae8b7697fc723125d42029b2da7111f8662bf746d8",

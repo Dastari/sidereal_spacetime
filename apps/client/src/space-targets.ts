@@ -22,7 +22,11 @@ import {
   celestialAsset,
   portraitUrl,
 } from "@sidereal/content/celestial-assets";
-import { starKind } from "@sidereal/content/stars";
+import {
+  starKind,
+  starRadiation,
+  type StarTraits,
+} from "@sidereal/content/stars";
 import { gateLook, gateLookOfPlan } from "@sidereal/content/jump-gates";
 import { prefabById } from "@sidereal/content/prefabs";
 import { depotOf, NAMED_BODIES } from "@sidereal/content/star-systems";
@@ -53,6 +57,7 @@ export type TargetBody = Moving & {
   name?: string;
   kind: string;
   appearance: string;
+  star?: StarTraits;
   radius: number;
   heading: number;
 };
@@ -363,6 +368,7 @@ function bodyFacts(
     parent = own?.parentId ? familyOf.get(own.parentId) : undefined,
     moon = body.kind === "moon" || (!!parent && !parent.star),
     star = body.kind === "star",
+    harm = star && starRadiation(body.appearance, body.star),
     dead = star && starKind(body.appearance)?.sort !== "sun";
   // "Ocean Moon 2" is a picture; the kind is an ocean moon.
   const type = asset?.label.replace(/\s*\d+$/, "").toLowerCase();
@@ -413,6 +419,12 @@ function bodyFacts(
           : orbits.map(({ name }) => name).join(", "),
       ],
       ["Close by", stands.join(", ")],
+      [
+        "Radiation",
+        harm
+          ? `${harm.perS >= 80 ? "Strong" : harm.perS >= 40 ? "Moderate" : "Weak"}, up to ${+(harm.reachM / 1000).toFixed(1)} km`
+          : undefined,
+      ],
     ]),
   };
 }

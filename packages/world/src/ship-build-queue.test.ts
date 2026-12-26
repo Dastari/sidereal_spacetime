@@ -1127,6 +1127,8 @@ it("drone build queue builds a stamped room with auto-door, pressurized air, and
     [6, -6],
   ];
   const cmds = [
+    // The new hull goes where a front light sits.
+    { do: "remove" as const, id: "front-light-s" },
     ...bayCells.map((cell) => ({ do: "hull-add" as const, cell })),
     {
       do: "room-stamp" as const,
