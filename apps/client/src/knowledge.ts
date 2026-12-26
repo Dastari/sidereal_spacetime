@@ -54,6 +54,16 @@ const OLD_S = 6 * 3600;
 const km = (m: number) =>
   m < 1000 ? `${Math.round(m / 10) * 10} m` : `${Math.round(m / 100) / 10} km`;
 
+/** What a wall screen shows, for whoever reads it in a window. */
+const briefingWords = (json: string) => {
+  if (!json) return "";
+  const { headline, facts, note } = JSON.parse(json) as ScreenBriefing;
+  return [
+    headline,
+    ...facts.map(({ label, value }) => `${label}: ${value}`),
+    ...(note ? [note] : []),
+  ].join("\n");
+};
 export function createKnowledge(host: KnowledgeHost) {
   let owner: string | undefined,
     facts: FactRow[] = [],
@@ -267,7 +277,7 @@ export function createKnowledge(host: KnowledgeHost) {
             ...{ name: thing?.name ?? "", kind: what ?? "note" },
             state: row.state as ReadingView["state"],
             share: shareOf(row),
-            text: row.text,
+            text: row.text || briefingWords(row.briefing),
             facts: facts
               .filter((f) => row.facts.includes(f.fact))
               .map(factView),

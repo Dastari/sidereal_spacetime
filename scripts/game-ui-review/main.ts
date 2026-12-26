@@ -79,6 +79,10 @@ const review = {
   calls,
   /** The talks, quests and warnings of talk.ts. */
   talks,
+  page(...of: Parameters<typeof talks.page>) {
+    service = talks.page(...of);
+    ui.invalidate();
+  },
   quests(tab?: Parameters<typeof talks.log>[1]) {
     service = talks.log(() => (service = undefined), tab);
     ui.invalidate();
