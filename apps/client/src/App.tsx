@@ -414,6 +414,7 @@ import {
 } from "./station-arena";
 import { openBuildLineService } from "./build-line";
 import {
+  lineStores,
   machineTips,
   lookAtFactory,
   openMachineService,
@@ -3853,6 +3854,7 @@ export default function App({
         machines: deckHere
           ? machineTips({ deckId: deckHere, ...at }, factoryLines ?? [])
           : [],
+        stores: deckHere ? lineStores(deckHere, factoryLines ?? []) : [],
         details: detailsOf,
       });
       near = [...tips.near, ...deckSalvage];

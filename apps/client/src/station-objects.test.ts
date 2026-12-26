@@ -55,6 +55,7 @@ describe("stationObjectDetails / groundItemDetails / stationOutsideDetails (#742
             },
           ],
           tanks: [],
+          stores: [{ id: "ore", x: 4, y: 2, turns: 0 }],
         }),
         stateJson: "{}",
         stockJson: "{}",
@@ -124,6 +125,12 @@ describe("stationObjectDetails / groundItemDetails / stationOutsideDetails (#742
       ),
     ).toBe(true);
     expect(crate!.actions).toEqual([]);
+
+    const large = shipLineDetails(stationThingId("store", "line-1#ore"), {
+      lines: baseInput.lines,
+      from: { x: 54, y: 54 },
+    });
+    expect(large).toMatchObject({ name: "Line crate", sort: "Storage" });
 
     const sign = stationSigns(station.plan)[0]!;
     const signDetails = stationObjectDetails(

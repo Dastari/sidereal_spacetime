@@ -1867,6 +1867,8 @@ async function buildWorld(
     groundItems: () => groundItems.items(),
     beltOrCrate: {
       pick: factoryScene.pickBeltOrCrate,
+      stores: factoryScene.stores,
+      pickStore: factoryScene.pickStore,
       model: factoryScene.beltOrCrateModel,
     },
     blocked: selectionBlocked,

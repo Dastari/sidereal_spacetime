@@ -4,6 +4,7 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { stationThingId } from "@sidereal/content/station-things";
@@ -15,6 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { RPG_BETA } from "../camera";
 import { batchMachines } from "../conveyor/machine-batches";
 import { createStationInspector } from "./inspect";
+import { inspectModelFromVertexData } from "./inspect-model";
 import { createStationView } from "./station-view";
 import { createStationPieces } from "./pieces";
 import type { StationVessel } from "./vessel";
@@ -84,7 +86,9 @@ function stand(x: number, y: number, deck = 2) {
     /** What is drawn is a ship and no station. */
     onShip = false,
     /** A camera of the station right under the cursor. */
-    eye: { id: string; at: number; near: number; broken: boolean } | undefined;
+    eye: { id: string; at: number; near: number; broken: boolean } | undefined,
+    /** The large crate at the end of a production line, as its drawn box. */
+    store: Mesh | undefined;
   const onChange = vi.fn(),
     onLost = vi.fn();
   let offers = (_: string) => true;
@@ -126,6 +130,22 @@ function stand(x: number, y: number, deck = 2) {
         body: (id) => (people.some((p) => p.id === id) ? { crew } : undefined),
       }),
       machines: () => machines,
+      beltOrCrate: {
+        pick: () => undefined,
+        stores: () => (store ? ["line#ore"] : []),
+        pickStore(ray, maxAt) {
+          const at = store && ray.intersectsMesh(store).distance;
+          return at && at < maxAt ? { id: "line#ore", at } : undefined;
+        },
+        model: (_sort, _id, into) =>
+          inspectModelFromVertexData([
+            {
+              data: VertexData.ExtractFromMesh(store!),
+              matrix: store!.computeWorldMatrix(true).multiply(into),
+              tint: [1, 1, 1],
+            },
+          ]),
+      },
       blocked: () => blocked,
       aiming: () => aiming,
       offers: (id) => offers(id),
@@ -167,6 +187,7 @@ function stand(x: number, y: number, deck = 2) {
     board: () => (onShip = true),
     block: (on: boolean) => (blocked = on),
     aim: (on: boolean) => (aiming = blocked = on),
+    store: (next: Mesh) => (store = next),
     hang: (next: typeof eye) => (eye = next),
     outlined: () => scene.customRenderTargets.length,
     /** The first look at the room is over. */
@@ -354,6 +375,28 @@ describe("looking at things on a station", () => {
     s.point(s.screen(s.x, s.y - 1, 1));
     s.wait(200);
     expect(s.inspector.state().hover).toBeUndefined();
+  });
+  it("outlines the large crate of a line only while it can be opened, here and aboard (#1732)", () => {
+    for (const aboard of [false, true]) {
+      const s = atDoor(),
+        box = CreateBox("store", { size: 0.8 }, s.scene),
+        id = stationThingId("store", "line#ore");
+      box.position.set(s.x, s.floorM + 0.6, -(s.y - 1));
+      s.store(box);
+      s.scene.render();
+      if (aboard) s.board();
+      const on = s.screen(s.x, s.y - 1, 1);
+      s.offer((thing) => thing === id);
+      s.point(on);
+      expect(s.inspector.state().hover).toBe(id);
+      expect(s.outlined()).toBe(1);
+      s.offer(() => false);
+      s.wait(400);
+      expect(s.inspector.state().hover).toBeUndefined();
+      // A click still names it.
+      expect(s.inspector.pick(on)).toBe(id);
+      cleanup.splice(0).forEach((dispose) => dispose());
+    }
   });
   it("finds a machine built aboard a ship, where the ship finds its own things (#1536)", () => {
     const s = atDoor(),
