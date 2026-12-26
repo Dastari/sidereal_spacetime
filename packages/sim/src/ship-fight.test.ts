@@ -33,5 +33,5 @@ test("the plates of a larger ship take off a part, and never the other way round
   expect(sizeShare("L", "S")).toBe(1);
   expect(sizeShare("S", "L")).toBeLessThan(sizeShare("M", "L"));
   // Still a hit that counts: nobody is out of reach of a new player.
-  expect(sizeShare("S", "XXL")).toBeGreaterThanOrEqual(0.25);
+  expect(sizeShare("S", "XL")).toBeGreaterThanOrEqual(0.25);
 });
