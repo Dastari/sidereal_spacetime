@@ -278,3 +278,103 @@ it("leads to the front of a lift or stair and away from it, never along its side
   expect(seen).toBeGreaterThan(20);
   expect([...new Set(bumps)]).toEqual([]);
 });
+
+describe("a map of what one knows", () => {
+  const secret = {
+    ...plan,
+    rooms: plan.rooms.map((r) =>
+      r.id === "food" ? { ...r, secret: true } : r,
+    ),
+  };
+  const seen = new Set(["arrivals", "atrium", "promw", "vault"]);
+  const open = (
+    known = { seen, told: new Set(["medical", "hotel"]) },
+    extra: Partial<Parameters<typeof createStationMap>[1]> = {},
+    at: WayPlace | null = here,
+  ) => {
+    const f = kitFixture(1280, 720),
+      drawn: string[] = [];
+    f.ui.ctx.fillText = (text) => void drawn.push(text);
+    const guide = vi.fn(),
+      state = { plan: secret, here: at ?? undefined, known };
+    const map = createStationMap(() => state, {
+      guide,
+      close: vi.fn(),
+      reducedMotion: () => true,
+      ...extra,
+    });
+    f.ui.draw = () => map.draw(f.ui);
+    f.paint();
+    const said = () => {
+      drawn.length = 0;
+      f.paint();
+      return drawn.join("|");
+    };
+    return { f, map, guide, said, state };
+  };
+  it("draws and lists only the rooms they have seen, and signs as names at the edge", () => {
+    const { f, said } = open();
+    f.click("station-map-fit");
+    for (const id of ["arrivals", "atrium", "promw", "vault"])
+      expect(f.has(`station-map-room-${id}`), id).toBe(true);
+    for (const id of ["security", "guns", "medical", "food"])
+      expect(f.has(`station-map-room-${id}`), id).toBe(false);
+    expect(said()).toContain("MEDICAL");
+    expect(said()).not.toContain("WEAPONS");
+  });
+  it("says nothing of a secret room: no name, no find, no door, no count", () => {
+    const { f, said } = open();
+    const open_ = plan.rooms.filter(
+      (r) => r.access === "public" && r.kind !== "void",
+    ).length;
+    expect(said()).toContain(`You know 3 of ${open_ - 1} public places`);
+    f.click("station-map-search");
+    f.type("noodle");
+    expect(said()).toContain("Nothing by that name");
+    const doors = (rooms: Set<string>) =>
+      deckScene(secret, "main", 2, { seen: rooms }).lines.length;
+    // Only the door to it goes away; found, the room is there like any other.
+    const all = deckScene(plan, "main", 2, { seen }).lines.length,
+      toFood = plan.doors.filter(
+        (d) =>
+          d.kind !== "window" &&
+          ((d.a === "food" && seen.has(d.b)) ||
+            (d.b === "food" && seen.has(d.a))),
+      ).length;
+    expect(toFood).toBeGreaterThan(0);
+    expect(doors(seen)).toBe(all - toFood);
+    expect(
+      deckScene(secret, "main", 2, { seen: new Set([...seen, "food"]) }).areas,
+    ).toHaveLength(5);
+  });
+  it("leads to a place that they only read about, and through known rooms to others", () => {
+    const { f, map, guide, said } = open();
+    map.select("medical");
+    expect(said()).toContain("You only know the name");
+    f.click("Light the way on the floor");
+    expect(guide).toHaveBeenLastCalledWith("medical");
+    // Known, but no known way leads there.
+    map.select("vault");
+    expect(said()).toContain("No way there that you know");
+  });
+  it("opens as it was left", () => {
+    const places = new Map(),
+      first = open(undefined, { places });
+    first.f.click("station-map-fit");
+    first.f.click("station-map-in");
+    first.f.paint();
+    const width = () => first.f.find("station-map-room-arrivals").rect.w,
+      left = width();
+    first.map.close!();
+    const again = open(undefined, { places });
+    expect(again.f.find("station-map-room-arrivals").rect.w).toBeCloseTo(left);
+  });
+  it("shows a station from far away, without a way to it", () => {
+    const { f, map } = open(undefined, {}, null);
+    f.click("station-map-fit");
+    map.select("atrium");
+    f.paint();
+    expect(f.has("station-map-guide")).toBe(false);
+    expect(f.has("station-map-you")).toBe(false);
+  });
+});

@@ -407,6 +407,10 @@ import { openComponentControlService } from "./component-control-service";
 import { isCrewHere } from "./component-control-ship";
 import {
   openStationMap,
+  remembersStation,
+  roomsSeen,
+  stationMapOfPanel,
+  stationMapPanel,
   stationRoomHere,
   stationWayTo,
 } from "./station-map-service";
@@ -1126,6 +1130,53 @@ export default function App({
       blocked: () => gui.current?.pointerBlocked() ?? true,
     };
     function openService(connection: NonNullable<typeof c>) {
+      const map = stationMapOfPanel(servicePanel);
+      if (map)
+        return openStationMap({
+          ...map,
+          db: () => connection.current?.db,
+          spot: () => stationSpot.current,
+          take: (fixtureId) =>
+            connection.current?.reducers.takeStationMap({ fixtureId }) ??
+            Promise.reject(Error("No connection")),
+          guiding: () => stationWayRef.current?.to,
+          questPins: () => quests.pins(),
+          ownShip: () => {
+            const db = connection.current?.db,
+              here = stationSpot.current?.station.stationId;
+            for (const {
+              shipId,
+              stationId,
+              berthId,
+              phase,
+            } of db?.ownStationBerth.iter() ?? [])
+              if (stationId === here && phase === "docked")
+                return {
+                  berth: berthId,
+                  name: db?.ownShips.id.find(shipId)?.name ?? "",
+                };
+          },
+          guide: (room) => {
+            const spot = stationSpot.current;
+            setStationWayLit(
+              room && spot
+                ? stationWayTo(
+                    spot,
+                    room,
+                    roomsSeen(connection.current?.db, spot.station.stationId),
+                  )
+                : undefined,
+            );
+            invalidate();
+          },
+          space: () => {
+            closeServicePanel();
+            serviceDisplay.current = undefined;
+            gui.current?.openChart();
+          },
+          close: closeServicePanel,
+          reducedMotion: () => sceneState.current.reducedMotion ?? false,
+        });
       const shop = shopOfPanel(servicePanel);
       if (shop)
         return openStationShopService(connection, shop.shopId, {
@@ -1265,21 +1316,6 @@ export default function App({
             display: quests.open(closeServicePanel),
             dispose: () => (questLogOpen.current = false),
           };
-        case "station-map":
-          return openStationMap({
-            spot: () => stationSpot.current,
-            guiding: () => stationWayRef.current?.to,
-            questPins: () => quests.pins(),
-            guide: (room) => {
-              const spot = stationSpot.current;
-              setStationWayLit(
-                room && spot ? stationWayTo(spot, room) : undefined,
-              );
-              invalidate();
-            },
-            close: closeServicePanel,
-            reducedMotion: () => sceneState.current.reducedMotion ?? false,
-          });
         case "test-ships":
           return openShipReviewService(
             connection,
@@ -1291,7 +1327,7 @@ export default function App({
     }
     const service = openService(c);
     if (!service) {
-      if (servicePanel === "station-map") closeServicePanel();
+      if (stationMapOfPanel(servicePanel)) closeServicePanel();
       return;
     }
     serviceDisplay.current = {
@@ -1502,8 +1538,8 @@ export default function App({
       setStationWayLit(undefined);
   }, [stationRoom]);
   useEffect(() => {
-    if (!stationHere && servicePanelOpen.current === "station-map")
-      closeServicePanel();
+    const map = stationMapOfPanel(servicePanelOpen.current);
+    if (!stationHere && map && !map.station) closeServicePanel();
   }, [!!stationHere, closeServicePanel]);
   const ship =
     c && actor
@@ -5974,6 +6010,29 @@ export default function App({
                   },
                   openService: openServicePanel,
                   readService: () => serviceDisplay.current,
+                  stationMap: {
+                    toggle: () => {
+                      if (stationMapOfPanel(servicePanelOpen.current)) {
+                        serviceDisplay.current?.close?.();
+                        return true;
+                      }
+                      if (
+                        servicePanelOpen.current ||
+                        !stationSpot.current ||
+                        live.current.uiState.seated
+                      )
+                        return false;
+                      openServicePanel(stationMapPanel());
+                      return true;
+                    },
+                    knows: (id) => remembersStation(connection.current?.db, id),
+                    open: (id) =>
+                      openServicePanel(
+                        stationSpot.current?.station.stationId === id
+                          ? stationMapPanel()
+                          : stationMapPanel({ station: id }),
+                      ),
+                  },
                   closeService: () => {
                     if (!servicePanelOpen.current) return false;
                     if (servicePanelOpen.current === "furnishing-editor") {

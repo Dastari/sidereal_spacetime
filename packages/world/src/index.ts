@@ -781,6 +781,11 @@ import * as researchTables from "./research-tables";
 import * as stationSight from "./station-sight";
 import * as stationSightTables from "./station-sight-tables";
 import * as stationAlarm from "./station-alarm";
+import * as stationMap from "./station-map";
+import {
+  characterStationMap,
+  ownStationMapProjection,
+} from "./station-map-tables";
 import {
   ownShipRadiation as shipRadiationView,
   stepStarRadiation,
@@ -1315,6 +1320,7 @@ const db = schema(
     stationNotice: stationSightTables.stationNotice,
     stationCameraFault: stationSightTables.stationCameraFault,
     stationAlarm: stationSightTables.stationAlarm,
+    characterStationMap,
     stationCameraWatch: stationSightTables.stationCameraWatch,
     ruleState: ruleTables.ruleState,
     personNote: ruleTables.personNote,
@@ -5923,6 +5929,16 @@ export const ownStationAlarm = db.view(
   { name: "own_station_alarm", public: true },
   t.array(stationSightTables.stationAlarmProjection),
   auth.gameView(stationAlarm.ownStationAlarm),
+);
+// What the character who plays now knows of each station they have been on (#1808).
+export const ownStationMaps = db.view(
+  { name: "own_station_maps", public: true },
+  t.array(ownStationMapProjection),
+  auth.gameView(stationMap.ownStationMaps),
+);
+export const takeStationMap = db.reducer(
+  { fixtureId: t.string() },
+  auth.gameAction(alive(stationMap.takeStationMap), true),
 );
 // What a guard says to the player (#879).
 export const ownReactions = db.view(

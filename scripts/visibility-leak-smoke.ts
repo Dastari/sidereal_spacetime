@@ -72,6 +72,7 @@ const PRIVATE_TABLES = [
   "ship_vicinity",
   "view_mark",
   "station_outlook",
+  "character_station_map",
   "scanner_mark_key",
   "ship_power_level",
   "ship_burner_shown",

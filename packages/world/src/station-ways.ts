@@ -183,6 +183,8 @@ export function stationRoomsInView(
   place: StationPlace,
   /** Shut doors this near count as open. */
   aheadM = 0,
+  /** 0: exactly what is in sight. */
+  stepsM = STATION_SEND_SIGHT_M,
 ): ReadonlySet<string> {
   const { station, stationId, x, y } = place;
   // Doors, and the hatches that are open.
@@ -198,14 +200,7 @@ export function stationRoomsInView(
   if (stair)
     return new Set(
       stair.link.stops.flatMap(({ deck }) => [
-        ...visibleStationRooms(
-          station,
-          deck,
-          x,
-          y,
-          doors,
-          STATION_SEND_SIGHT_M,
-        ),
+        ...visibleStationRooms(station, deck, x, y, doors, stepsM),
       ]),
     );
   if (ways.shafts.has(link)) {
@@ -222,24 +217,11 @@ export function stationRoomsInView(
     return new Set([
       hatchRoomId(hatch.id),
       ...(step
-        ? visibleStationRooms(
-            station,
-            place.deck,
-            ...step,
-            doors,
-            STATION_SEND_SIGHT_M,
-          )
+        ? visibleStationRooms(station, place.deck, ...step, doors, stepsM)
         : []),
     ]);
   }
-  return visibleStationRooms(
-    station,
-    place.deck,
-    x,
-    y,
-    doors,
-    STATION_SEND_SIGHT_M,
-  );
+  return visibleStationRooms(station, place.deck, x, y, doors, stepsM);
 }
 /** Rooms in which a person can be seen. A rider of a shut cabin is in none. */
 export function stationPersonRooms(

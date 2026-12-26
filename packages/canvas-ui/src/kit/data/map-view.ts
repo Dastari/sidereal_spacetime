@@ -35,6 +35,11 @@ export interface MapArea {
   /** Spoken name. Left out, `name` is spoken. */
   readonly label?: string;
   readonly press?: boolean;
+  /** 0 to 1 while a place comes into view. Left out, it is all there. */
+  readonly shown?: number;
+  /** A picture of the place: over its name where there is room, else alone. The name may then take two
+   * lines, and `short` is not printed. */
+  readonly symbol?: (ui: CanvasUI, r: Rect) => void;
 }
 export interface MapLine {
   readonly id: string;
@@ -320,6 +325,9 @@ export function createMapView(
       area.color ??
       (tone === "quiet" || tone === "plate" ? palette.muted : palette.blue);
     const over = !!area.press && ui.hover === areaId(area.id);
+    if (area.shown === 0) return;
+    c.save();
+    c.globalAlpha = area.shown ?? 1;
     c.beginPath();
     for (const loop of area.loops) {
       trace(frame, loop);
@@ -336,6 +344,7 @@ export function createMapView(
     );
     c.lineWidth = on ? 2.5 : vessel ? 1.7 : 1.2;
     c.stroke();
+    c.restore();
     if (!area.press) return;
     const e = extent(area.loops);
     const [x, y] = frame.pixel([e.x0, e.y1]);
@@ -381,7 +390,47 @@ export function createMapView(
     c.setLineDash([]);
     c.globalAlpha = 1;
   }
+  /** The symbol with the name under it, or the symbol alone in a small place. */
+  function drawSymbol(frame: MapFrame, area: MapArea, on: boolean) {
+    const e = extent(area.loops),
+      w = (e.x1 - e.x0) / camera.scale,
+      h = (e.y1 - e.y0) / camera.scale,
+      [x, y] = frame.pixel([(e.x0 + e.x1) / 2, (e.y0 + e.y1) / 2]),
+      size = Math.round(clamp(Math.min(w / 8, h / 4), 15, 20)),
+      line = size + 4,
+      mark = Math.round(clamp(Math.min(w, h) * 0.32, 20, 34));
+    const lines = area.name ? ui.wrap(area.name, w - 10, size, "label") : [];
+    const fits =
+      lines.length > 0 &&
+      lines.length <= 2 &&
+      lines.every((text) => textWidth(ui, text.trimEnd(), size) <= w - 8);
+    const words = fits ? lines.length * line : 0,
+      both = fits && words + mark + 6 <= h - 6,
+      c = ui.ctx;
+    c.save();
+    c.globalAlpha = area.shown ?? 1;
+    const top = y - (both ? words + mark + 4 : fits ? words : mark) / 2;
+    if (both || (!fits && Math.min(w, h) >= 22))
+      area.symbol!(ui, { x: x - mark / 2, y: top, w: mark, h: mark });
+    if (both || (fits && words <= h - 4))
+      lines.forEach((text, i) =>
+        drawText(
+          ui,
+          text.trimEnd(),
+          x,
+          top + (both ? mark + 4 : 0) + i * line,
+          {
+            size,
+            align: "center",
+            color: area.tone === "quiet" && !on ? palette.muted : palette.text,
+          },
+        ),
+      );
+    c.restore();
+  }
   function drawName(frame: MapFrame, area: MapArea, on: boolean) {
+    if (area.shown === 0) return;
+    if (area.symbol) return drawSymbol(frame, area, on);
     if (!area.name && !area.short) return;
     const e = extent(area.loops);
     const w = (e.x1 - e.x0) / camera.scale,
