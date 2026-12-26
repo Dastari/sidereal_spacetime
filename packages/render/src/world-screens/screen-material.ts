@@ -14,7 +14,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
-import { Vector4 } from "@babylonjs/core/Maths/math.vector";
+import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -342,8 +342,9 @@ export function createScreenMaterial(
     strength = lines;
     look.set(colour, plain ? 0 : lines, contrast, isPage);
     material.setFloat("edge", edge);
-    material.setArray3("dark", [...dark]);
-    material.setArray3("light", [...light]);
+    // The shader takes two single vec3 uniforms. Arrays require a WebGPU stride.
+    material.setVector3("dark", new Vector3(...dark));
+    material.setVector3("light", new Vector3(...light));
   }
   function picture(next: BaseTexture | undefined) {
     if (next === shown) return;
