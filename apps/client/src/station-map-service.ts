@@ -94,7 +94,7 @@ export function stationNextStep(spot: StationSpot, room: string) {
         wing,
         cabin ? [(cabin[0] + cabin[2]) / 2, (cabin[1] + cabin[3]) / 2] : end,
       );
-    // In a doorway the next one counts already.
+    // In a doorway the next one counts already, not before: from there it lies behind the wall.
     if (
       i < way.legs.length - 1 &&
       !leg.link &&
@@ -104,7 +104,7 @@ export function stationNextStep(spot: StationSpot, room: string) {
     return { x, y, deck: leg.deck, distance: way.distance };
   }
 }
-const DOORWAY_M = 2.5;
+const DOORWAY_M = 1.2;
 
 export function openStationMap(host: {
   spot: () => StationSpot | undefined;

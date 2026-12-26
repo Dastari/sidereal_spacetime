@@ -174,6 +174,16 @@ it("leads back to the ship in its own hangar", () => {
   expect(lead(2, 89, 72)?.label).toBe("Go here");
   expect(lead(-1, 60, 20)).toMatchObject({ label: "Go here", deck: -1 });
   expect(lead(-1, 40, 0)?.label).toBe("Your ship");
+  // From in front of its lock the star stands in that door, not behind the wall beside it.
+  expect(
+    stationNextStep(
+      {
+        station: { ...station, planRevision: plan.revision },
+        ...{ deck: -1, x: 47, y: 16 },
+      },
+      "general",
+    ),
+  ).toMatchObject({ x: 47, y: 18 });
 });
 
 it("tells only the person at the door that it is shut for them", () => {
