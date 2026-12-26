@@ -291,6 +291,9 @@ export function createAppearFades(scene: Scene) {
     /** All of it shows, or it has gone some other way. */
     drop: forget as (node: TransformNode) => void,
     fades: (node: TransformNode) => fading.has(node),
+    /** How much of it is there: for what a thing does to the picture without being drawn, such as its shadow
+     * in the light of a lamp. */
+    share: (node: TransformNode) => fading.get(node)?.share ?? 1,
     leaving: (node: TransformNode) => fading.get(node)?.to === 0,
     /** Below a model that takes turns with another one. */
     within(node: TransformNode) {

@@ -14,7 +14,12 @@ it("fades a rock that comes or goes, not one that mining takes over or that brea
         ids.map((id) => ({ id })),
         { x: 0, y: 0 },
       ),
-    rock = (id: string) => ({ node: new TransformNode(id, scene), x: 5, y: 0 });
+    rock = (id: string) => ({
+      node: new TransformNode(id, scene),
+      x: 5,
+      y: 0,
+      radius: 2,
+    });
   fades.settle();
   for (let ms = 0; ms <= 1000; ms += 100) fades.step(ms);
 
@@ -42,6 +47,8 @@ it("fades a rock that comes or goes, not one that mining takes over or that brea
   rocks.leave("a~0.1", piece, remove);
   expect(remove).toHaveBeenCalledTimes(2);
   expect(fades.leaving(piece.node)).toBe(true);
+  // It still throws its shadow, which shrinks.
+  expect([...rocks.leaving()]).toEqual([{ x: 5, y: 0, height: 0, radius: 2 }]);
   expect(rocks.back("a~0.1")).toBe(piece);
   expect(fades.leaving(piece.node)).toBe(false);
 });

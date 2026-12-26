@@ -4,10 +4,13 @@ import { appearFades } from "../appear-fade";
 
 /** What a piece of a broken rock came off (`../mining/rocks`). */
 const parentOf = (id: string) => id.replace(/(~\d+)?\.\d+$/, "");
+/** In the key of the last model of a rock that is still in sight. */
+const BEFORE = " before ";
 interface Rock {
   node: TransformNode;
   x: number;
   y: number;
+  radius: number;
 }
 
 /** Rocks fade into and out of sight and from one model to the next (`../appear-fade`). Not one that mining
@@ -48,6 +51,15 @@ export function createRockFades(scene: Scene) {
       for (const other of now) if (parentOf(other) === id) return remove();
       leave(id, rock, remove);
     },
+    /** Those that are out of sight and still fade, for their shadows. */
+    *leaving() {
+      for (const [id, { node, x, y, radius }] of going)
+        if (appearFades(scene)!.leaving(node) && !id.includes(BEFORE))
+          yield {
+            ...{ x, y, height: node.position.y },
+            radius: radius * appearFades(scene)!.share(node),
+          };
+    },
     /** One that was leaving and is back. */
     back<T extends Rock>(id: string): T | undefined {
       const rock = going.get(id);
@@ -59,7 +71,7 @@ export function createRockFades(scene: Scene) {
     /** Another model of the same rock, nearer or farther. */
     swap(id: string, from: Rock, to: TransformNode, remove: () => void) {
       if (!fading(from.node)) return remove();
-      const key = `${id} before ${to.uniqueId}`;
+      const key = id + BEFORE + to.uniqueId;
       going.set(key, from);
       appearFades(scene)!.swap(from.node, to, () => {
         going.delete(key);

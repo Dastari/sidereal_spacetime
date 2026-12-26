@@ -1741,13 +1741,22 @@ async function buildWorld(
       lampSources.lamps(lamps),
       function* () {
         yield* lampSources.hulls(ships);
-        for (const { kind, x, y, height, radius } of rocks)
-          if (kind === "asteroid")
+        for (const { id, kind, x, y, height, radius } of rocks) {
+          const shade =
+            kind === "asteroid" ? environment.shadeOf(id, radius) * 0.9 : 0;
+          if (shade)
             yield {
               kind: "ball",
               ...{ x: x - displayed.x, y: height, z: displayed.y - y },
-              radius: radius * 0.9,
+              radius: shade,
             };
+        }
+        for (const { x, y, height, radius } of environment.leavingRocks())
+          yield {
+            kind: "ball",
+            ...{ x: x - displayed.x, y: height, z: displayed.y - y },
+            radius: radius * 0.9,
+          };
       },
       camera.target,
       displayed,

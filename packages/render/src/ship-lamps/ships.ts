@@ -241,7 +241,10 @@ export function createShipLampSources() {
     ): Generator<LampBlocker> {
       for (const { doc, root } of ships) {
         const frame = planFrame(doc),
-          world = root.computeWorldMatrix(true);
+          world = root.computeWorldMatrix(true),
+          // The shadow grows with the ship that fades in.
+          share = shareOf(root);
+        if (!share) continue;
         for (const { middle, half, low, high } of hullBoxes(doc)) {
           const [x, y] = middle;
           Vector3.TransformCoordinatesFromFloatsToRef(
@@ -255,9 +258,10 @@ export function createShipLampSources() {
             B,
           );
           yield {
-            ...{ kind: "box", x: A.x, z: A.z, half },
+            ...{ kind: "box", x: A.x, z: A.z },
+            half: [half[0] * share, half[1] * share],
             way: [B.x - A.x, B.z - A.z],
-            ...{ low: A.y, high: A.y + high - low },
+            ...{ low: A.y, high: A.y + (high - low) * share },
           };
         }
       }
