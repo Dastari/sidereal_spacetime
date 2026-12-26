@@ -310,10 +310,7 @@ export const pileMassKg = (ctx: Context, pile: SalvageRow) =>
   containerMassKg(ctx, itemDefinitions(ctx), pile.containerId);
 
 /** The body of a player holds nothing, and a wreck can be emptied: nobody is told of those. */
-export function holdsLoot(
-  ctx: Pick<ReadContext, "db">,
-  containerId: string,
-) {
+export function holdsLoot(ctx: Pick<ReadContext, "db">, containerId: string) {
   // Only stand-ins without the index: the items view looks through everything itself.
   if (!ctx.db.inventoryItem?.by_container) return true;
   for (const item of ctx.db.inventoryItem.by_container.filter(containerId))
