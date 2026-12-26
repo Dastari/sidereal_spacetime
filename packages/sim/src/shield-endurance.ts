@@ -11,7 +11,7 @@ export const SHIP_SHIELD = {
   sideM2: 118,
   /** What a generator gives on a ship, against its figures in the catalogue: each suits a hull of its
    * own size. A small one does not make a fortress of a shuttle, a large one covers a frigate. */
-  output: { SM: 0.375, LG: 1.6 } as Partial<Record<ShipSizeClass, number>>,
+  output: { SM: 0.375, LG: 1.62 } as Partial<Record<ShipSizeClass, number>>,
 } as const;
 
 /** Damage of a plasma storm on each square metre in a second, before what plasma costs a shield. */
