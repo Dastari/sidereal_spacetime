@@ -73,14 +73,10 @@ export function attachStationScreens(
       named: (camera) =>
         plan.rooms.find(({ id }) => id === eyes.get(camera)?.room)?.name ?? "",
       shows: ({ room }) => view.rooms.visible.has(room),
-      /** The normal of a wall looks out of the room or into it: both are asked. */
+      /** The normal of a wall looks into the room, as the glass does. */
       isLow({ room, facingDeg, hung }: StationScreen) {
-        const a = (facingDeg * Math.PI) / 180,
-          x = Math.sin(a),
-          y = Math.cos(a);
-        return (
-          hung && (low.has(wallOf(room, x, y)) || low.has(wallOf(room, -x, -y)))
-        );
+        const a = (facingDeg * Math.PI) / 180;
+        return hung && low.has(wallOf(room, Math.sin(a), Math.cos(a)));
       },
       withRoom: view.withRoom,
       keep: view.keepForScreens,
