@@ -41,6 +41,8 @@ export interface ScreenKey {
   readonly repeat: boolean;
 }
 
+/** Letters are at most so much larger than the distance needs. */
+const MOST_ZOOM = 1.65;
 type Listener = (event: unknown) => void;
 /** Stands where `CanvasUI` expects an element. */
 function createGlass() {
@@ -153,15 +155,49 @@ export function createScreenPage(options: {
     w: glass.canvas.clientWidth,
     h: glass.canvas.clientHeight,
   });
+  /** How much larger than usual each part of the page is drawn. */
+  const zooms = new Map<string, { by: number; tries: number }>();
+  let part = "",
+    share = 0;
+  function used(id: string, needs: number) {
+    part = id;
+    share = needs;
+  }
+  /** Draws again with other letters until the part fits. True: it has to. */
+  function refit(page: CanvasUI) {
+    if (!part || !(share > 0)) return false;
+    const zoom = zooms.get(part) ?? { by: 1, tries: 0 };
+    zooms.set(part, zoom);
+    let by = zoom.by;
+    // It grows only when it is new. Later it may become smaller, never pump.
+    if (share < 0.8 && zoom.tries < 3)
+      by = Math.min(MOST_ZOOM, by * Math.sqrt(0.94 / share));
+    else if (share > 1 && by > 1) by = Math.max(1, by * 0.88);
+    zoom.tries++;
+    const changes = Math.abs(by - zoom.by) > 0.03;
+    if (changes) zoom.by = by;
+    const scale = fit!.scale * zoom.by;
+    if (Math.abs(page.scale - scale) < 1e-6) return false;
+    page.scale = scale;
+    page.invalidate();
+    return true;
+  }
   function draw() {
+    part = "";
     const page = ui!,
       now = drawn!;
     if (view) view.draw(page);
     else
-      drawIdlePage(page, screenLook(now.theme), fit!, {
-        ...options.idle(now),
-        busy: now.viewer === "busy",
-      });
+      drawIdlePage(
+        page,
+        screenLook(now.theme),
+        fit!,
+        {
+          ...options.idle(now),
+          busy: now.viewer === "busy",
+        },
+        options.reducedMotion?.() ?? false,
+      );
   }
 
   return {
@@ -181,6 +217,7 @@ export function createScreenPage(options: {
       if (next !== size) {
         size = next;
         fit = fitScreen({ ...screen, pixelsWide: width });
+        zooms.clear();
         page.scale = fit.scale;
         page.invalidate();
       }
@@ -193,6 +230,7 @@ export function createScreenPage(options: {
       const at = fit!;
       page.screen = {
         ...at,
+        used,
         frame: (p) => drawScreenFrame(page, look, at, p),
       };
       // Somebody else's page is never drawn: it may hold their figures.
@@ -213,6 +251,8 @@ export function createScreenPage(options: {
       }
       changed = undefined;
       page.paint();
+      // A paint that was put off says nothing about its parts.
+      for (let n = 0; n < 6 && changed && refit(page); n++) page.paint();
       return changed;
     },
     feeds(): readonly ScreenFeedFrame[] {

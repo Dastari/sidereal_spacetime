@@ -36,7 +36,9 @@ export const uiTheme = {
     panelCut: 12,
     borderWidth: 1,
     focusWidth: 2,
-    corner: "cut" as "cut" | "round",
+    corner: "cut" as CornerForm,
+    bar: "solid" as BarForm,
+    mark: "brackets" as MarkForm,
   },
   /** Multiples of 4, so neighbouring components share one rhythm. */
   space: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 },
@@ -69,6 +71,73 @@ export const uiTheme = {
   },
 } as const;
 
+/** The form of a corner. Some differ from corner to corner, so that the outline
+ * alone tells whose screen it is. */
+export type CornerForm =
+  "cut" | "round" | "scoop" | "step" | "patch" | "leaf" | "fold" | "slant";
+/** How a measured value is filled. */
+export type BarForm =
+  "solid" | "blocks" | "slant" | "round" | "thin" | "ticks" | "hatch";
+/** What marks the chosen one in a list, beside its colour. */
+export type MarkForm =
+  "brackets" | "edge" | "arrow" | "line" | "gem" | "double";
+
+type Points = readonly (readonly [x: number, y: number])[];
+/** The corners of a box, each from its first to its last point, clockwise: top
+ * left, top right, bottom right, bottom left. */
+export function cornerPoints(
+  w: number,
+  h: number,
+  k: number,
+  form: CornerForm = uiTheme.frame.corner,
+): readonly [Points, Points, Points, Points] {
+  const corner = (
+    at: number,
+    from: readonly [number, number],
+    to: readonly [number, number],
+    inner: readonly [number, number],
+  ): Points => {
+    const outer = [
+      from[0] + to[0] - inner[0],
+      from[1] + to[1] - inner[1],
+    ] as const;
+    const arc = (around: readonly [number, number]): Points =>
+      Array.from({ length: 7 }, (_, i) => {
+        const a = (i / 6) * (Math.PI / 2),
+          [c, s] = [Math.cos(a), Math.sin(a)];
+        return [
+          around[0] + (from[0] - around[0]) * c + (to[0] - around[0]) * s,
+          around[1] + (from[1] - around[1]) * c + (to[1] - around[1]) * s,
+        ] as const;
+      });
+    const even = at % 2 === 0;
+    switch (form) {
+      case "cut":
+        return [from, to];
+      case "round":
+        return arc(inner);
+      case "scoop":
+        return arc(outer);
+      case "step":
+        return [from, inner, to];
+      case "patch":
+        return even ? [from, inner, to] : [outer];
+      case "leaf":
+        return even ? arc(inner) : [outer];
+      case "fold":
+        return even ? [outer] : [from, to];
+      case "slant":
+        return [even ? to : outer];
+    }
+  };
+  return [
+    corner(0, [0, k], [k, 0], [k, k]),
+    corner(1, [w - k, 0], [w, k], [w - k, k]),
+    corner(2, [w, h - k], [w - k, h], [w - k, h - k]),
+    corner(3, [k, h], [0, h - k], [k, h - k]),
+  ];
+}
+
 export type UiColor = keyof typeof uiTheme.colors;
 
 /** Shared window and card shell, in logical pixels for both adapters.
@@ -80,33 +149,18 @@ export function panelFrameGeometry(width: number, height: number) {
   const target =
     Math.min(w, h) >= 120 ? uiTheme.frame.panelCut : uiTheme.frame.cornerCut;
   const cut = Math.min(target, w / 4, h / 4);
-  const round = uiTheme.frame.corner === "round";
-  /** The corner from its first to its last point: one cut, or a quarter circle. */
-  const corner = (from: number[], to: number[], around: number[]) =>
-    round
-      ? Array.from({ length: 7 }, (_, i) => {
-          const a = (i / 6) * (Math.PI / 2);
-          return [0, 1].map(
-            (k) =>
-              around[k]! +
-              (from[k]! - around[k]!) * Math.cos(a) +
-              (to[k]! - around[k]!) * Math.sin(a),
-          );
-        })
-      : [from, to];
-  const topLeft = corner([0, cut], [cut, 0], [cut, cut]),
-    topRight = corner([w - cut, 0], [w, cut], [w - cut, cut]),
-    bottomRight = corner([w, h - cut], [w - cut, h], [w - cut, h - cut]),
-    bottomLeft = corner([cut, h], [0, h - cut], [cut, h - cut]);
+  const [topLeft, topRight, bottomRight, bottomLeft] = cornerPoints(w, h, cut);
+  // The sides of a slanted plate lean, and its accents with them.
+  const lean = uiTheme.frame.corner === "slant" && h ? cut / h : 0;
   const across = Math.min(40, w / 3);
   const down = Math.min(30, h / 3);
   return {
     outline: [...topLeft, ...topRight, ...bottomRight, ...bottomLeft],
     accents: [
-      [[0, down], ...topLeft, [across, 0]],
-      [[w, h - down], ...bottomRight, [w - across, h]],
-      [[w - across, 0], ...topRight, [w, down]],
-      [[across, h], ...bottomLeft, [0, h - down]],
+      [[lean * (h - down), down], ...topLeft, [across, 0]],
+      [[w - lean * (h - down), h - down], ...bottomRight, [w - across, h]],
+      [[w - across, 0], ...topRight, [w - lean * down, down]],
+      [[across, h], ...bottomLeft, [lean * down, h - down]],
     ],
   };
 }
@@ -205,8 +259,8 @@ export function resolveControlStyle(state: ControlState = {}) {
 type Loose<T> = {
   -readonly [K in keyof T]?: T[K] extends number
     ? number
-    : T[K] extends "cut" | "round"
-      ? "cut" | "round"
+    : T[K] extends CornerForm | BarForm | MarkForm
+      ? T[K]
       : string;
 };
 /** What a theme changes. Everything it leaves out stays as in `uiTheme`. */

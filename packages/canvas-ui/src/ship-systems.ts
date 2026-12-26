@@ -1031,9 +1031,11 @@ export function createShipSystemsWindow(
             if (live && group)
               directory(ui, body, state.directory!, group, state);
             else
-              page.draw(body, ({ x, y, w }) =>
-                overview(ui, { x: x + 2, y, w: w - 6 }, state),
-              );
+              page.draw(body, ({ x, y, w }) => {
+                const h = overview(ui, { x: x + 2, y, w: w - 6 }, state);
+                ui.screen?.used?.("overview", h / body.h);
+                return h;
+              });
           },
         },
       ]);

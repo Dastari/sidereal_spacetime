@@ -1,5 +1,5 @@
 import { cornerShare, outlinePath } from "../../component-state";
-import { uiTheme } from "@sidereal/ui/theme";
+import { uiTheme, wornSkin } from "@sidereal/ui/theme";
 import type { Rect } from "../../layout";
 import { palette, type CanvasUI } from "../../toolkit";
 import { canvasFont, type CanvasTypeface } from "../../typography";
@@ -112,7 +112,10 @@ export function drawText(
     options.least ??
     (options.name
       ? Math.min(size, Math.max(11, Math.round(size * 0.75)))
-      : size);
+      : wornSkin()?.faces
+        ? // Another typeface may run wider: smaller rather than cut.
+          Math.min(size, Math.max(11, Math.round(size * 0.72)))
+        : size);
   const face = options.face ?? "label";
   const spacing = options.tracking ?? 0;
   while (

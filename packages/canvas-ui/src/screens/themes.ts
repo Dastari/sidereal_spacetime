@@ -8,7 +8,13 @@
 import { FACTION_EMBLEMS } from "@sidereal/content/faction-emblems";
 import type { EmblemId } from "@sidereal/content/ship-prefab";
 import type { ScreenTheme } from "@sidereal/content/world-screens";
-import type { ControlPaint, UiSkin } from "@sidereal/ui/theme";
+import type {
+  BarForm,
+  ControlPaint,
+  CornerForm,
+  MarkForm,
+  UiSkin,
+} from "@sidereal/ui/theme";
 
 const channels = (hex: string) => {
   const n = Number.parseInt(hex.slice(1), 16);
@@ -40,6 +46,8 @@ export interface ScreenLook {
     /** The narrow line or the marks. */
     readonly mark: BandMark;
     readonly markColor: string;
+    /** `plate`: only behind the title. `centre`: the title in the middle. */
+    readonly form?: "plate" | "centre";
   };
   readonly emblem?: Exclude<EmblemId, "none"> | "medical";
   /** Lines of an old picture tube. */
@@ -63,7 +71,9 @@ interface Seeds {
   readonly accent?: string;
   /** Corner of a panel; 0 is square. */
   readonly cut?: number;
-  readonly round?: boolean;
+  readonly corner?: CornerForm;
+  readonly bar?: BarForm;
+  readonly mark?: MarkForm;
   /** 0 is a screen without any glow. */
   readonly glow?: number;
   readonly border?: number;
@@ -116,11 +126,14 @@ function skin(s: Seeds): UiSkin {
       windowOpacity: 1,
     },
     frame: {
-      panelCut: cut,
+      // A window that leans much would cross its own letters.
+      panelCut: s.corner === "slant" ? Math.round(cut / 2) : cut,
       cornerCut: Math.round(cut * 0.66),
       topRightCut: cut,
       borderWidth: s.border ?? 1,
-      corner: s.round ? "round" : "cut",
+      corner: s.corner ?? "cut",
+      bar: s.bar ?? "solid",
+      mark: s.mark ?? "brackets",
     },
     glow: { rest: 0, soft: 4 * glow, active: 9 * glow, strong: 14 * glow },
     controls: {
@@ -173,12 +186,14 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
   // Ivory plates over deep navy, one crimson mark.
   federation: {
     skin: skin({
+      ...{ mark: "double" },
       ...{ night: "#060c22", panel: "#0c1a42", top: "#16306e" },
       ...{ main: "#4fb2ff", line: "#4a6bb8" },
       ...{ text: "#fbf6ea", soft: "#c3cfee", muted: "#8c9bc6" },
       ...{ accent: "#e23a55", cut: 10 },
     }),
     band: {
+      form: "plate",
       ...{ fill: "#f0e9d8", ink: "#101d47" },
       ...{ mark: "line", markColor: "#c8203f" },
     },
@@ -187,10 +202,11 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
   // Oxblood and soot, orange lamps, ochre letters.
   riftjack: {
     skin: skin({
+      ...{ corner: "slant", bar: "slant", mark: "edge" },
       ...{ night: "#120505", panel: "#2c0d0a", top: "#54150f" },
       ...{ main: "#ff7a1c", line: "#a8402a" },
       ...{ text: "#ffeed6", soft: "#eab58c", muted: "#b17f64" },
-      ...{ danger: "#ff4a5e", warning: "#ffd84a", cut: 0, border: 2 },
+      ...{ danger: "#ff4a5e", warning: "#ffd84a", cut: 14, border: 2 },
       faces: PLATE,
     }),
     band: {
@@ -202,10 +218,11 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
   // Mining yellow on charcoal.
   industrial: {
     skin: skin({
+      ...{ corner: "step", bar: "blocks", mark: "edge" },
       ...{ night: "#0f0f10", panel: "#1f1e1c", top: "#383328" },
       ...{ main: "#ffb71c", line: "#8a7440" },
       ...{ text: "#fff8e6", soft: "#dccb9c", muted: "#a3966f" },
-      ...{ warning: "#ff8b3d", cut: 5, glow: 0.4, border: 2 },
+      ...{ warning: "#ff8b3d", cut: 8, glow: 0.4, border: 2 },
       faces: PLATE,
     }),
     band: {
@@ -217,13 +234,15 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
   // Slate blue with narrow white bands.
   aegis: {
     skin: skin({
+      ...{ corner: "fold", bar: "ticks", mark: "line" },
       ...{ night: "#0a1322", panel: "#152844", top: "#26436f" },
       ...{ main: "#9cc6ff", line: "#5679ad" },
       ...{ text: "#f6faff", soft: "#bfd2ee", muted: "#8aa0c2" },
-      ...{ cut: 6, glow: 0.6 },
+      ...{ cut: 16, glow: 0.6 },
       faces: PLATE,
     }),
     band: {
+      form: "plate",
       ...{ fill: "#3a5f97", ink: "#ffffff" },
       ...{ mark: "bars", markColor: "#ffffff" },
     },
@@ -232,13 +251,15 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
   // Shell white over mineral green.
   helix: {
     skin: skin({
+      ...{ corner: "round", bar: "round", mark: "line" },
       ...{ night: "#031614", panel: "#07302b", top: "#0c4f47" },
       ...{ main: "#2ff0cf", line: "#2a8f80" },
       ...{ text: "#f3fffb", soft: "#a9e2d6", muted: "#74ab9f" },
-      ...{ cut: 14, round: true },
+      ...{ cut: 14 },
       faces: CALM,
     }),
     band: {
+      form: "plate",
       ...{ fill: "#eef6f1", ink: "#063a33" },
       ...{ mark: "line", markColor: "#14b79d" },
     },
@@ -247,10 +268,11 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
   // Rust and orange primer over iron, copper patches.
   corsair: {
     skin: skin({
+      ...{ corner: "patch", bar: "hatch", mark: "arrow" },
       ...{ night: "#140c09", panel: "#33190f", top: "#5e2b16" },
       ...{ main: "#ff9340", line: "#a3603a" },
       ...{ text: "#fff0e2", soft: "#ecbd99", muted: "#b28a6e" },
-      ...{ warning: "#ffdf57", cut: 4, glow: 0.7 },
+      ...{ warning: "#ffdf57", cut: 10, glow: 0.7 },
       faces: PLATE,
     }),
     band: {
@@ -262,10 +284,11 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
   // Sage plates, pine frames, sand panels.
   verdant: {
     skin: skin({
+      ...{ corner: "leaf", bar: "round", mark: "edge" },
       ...{ night: "#081408", panel: "#163018", top: "#284f27" },
       ...{ main: "#b7ee4f", line: "#5f8f45" },
       ...{ text: "#fbf8e8", soft: "#cfdcae", muted: "#97a97d" },
-      ...{ warning: "#ffb84d", cut: 12, round: true, glow: 0.5 },
+      ...{ warning: "#ffb84d", cut: 20, glow: 0.5 },
       faces: CALM,
     }),
     band: {
@@ -277,12 +300,14 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
   // Satin violet over ink, magenta only on small things.
   umbra: {
     skin: skin({
+      ...{ corner: "slant", bar: "thin", mark: "line" },
       ...{ night: "#0b0618", panel: "#22113f", top: "#3f1f70" },
       ...{ main: "#c79bff", line: "#7550b5" },
       ...{ text: "#fbf3ff", soft: "#d3bdf0", muted: "#9d86c0" },
-      ...{ accent: "#ff4fb8", cut: 16 },
+      ...{ accent: "#ff4fb8", cut: 14 },
     }),
     band: {
+      form: "plate",
       ...{ fill: "#5b2aa6", ink: "#ffffff" },
       ...{ mark: "line", markColor: "#ff4fb8" },
     },
@@ -291,13 +316,15 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
   // Near-black navy and white, one band of checks.
   security: {
     skin: skin({
+      ...{ bar: "blocks", mark: "edge" },
       ...{ night: "#04070f", panel: "#0d1730", top: "#1a2d66" },
       ...{ main: "#dfe9ff", line: "#5c74a8" },
       ...{ text: "#ffffff", soft: "#bccbea", muted: "#8696ba" },
-      ...{ cut: 4, glow: 0.3 },
+      ...{ cut: 0, glow: 0.3 },
       faces: PLATE,
     }),
     band: {
+      form: "plate",
       ...{ fill: "#0a1226", ink: "#ffffff" },
       ...{ mark: "checks", markColor: "#eef3fb" },
     },
@@ -306,6 +333,7 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
   // Carbon, tone on tone, a little copper.
   covert: {
     skin: skin({
+      ...{ bar: "thin", mark: "arrow" },
       ...{ night: "#07080a", panel: "#14161b", top: "#23262e" },
       ...{ main: "#e0925a", line: "#565d6b" },
       ...{ text: "#e8ebf2", soft: "#a9b2c2", muted: "#7e8797" },
@@ -321,13 +349,15 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
   // Pearl lavender, aubergine recesses, thin gold, always symmetrical.
   aurelian: {
     skin: skin({
+      ...{ corner: "scoop", bar: "thin", mark: "gem" },
       ...{ night: "#13071f", panel: "#331548", top: "#5c2b7a" },
       ...{ main: "#ffd560", line: "#a87fc4" },
       ...{ text: "#fff6ff", soft: "#e4c6f2", muted: "#ad8dc0" },
-      ...{ warning: "#ff9f5a", accent: "#ff8ee0", cut: 20, round: true },
+      ...{ warning: "#ff9f5a", accent: "#ff8ee0", cut: 20 },
       faces: CALM,
     }),
     band: {
+      form: "centre",
       ...{ fill: "#d9c4ec", ink: "#3a1454" },
       ...{ mark: "line", markColor: "#d9a520" },
     },
@@ -336,6 +366,7 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
   // Porcelain with deep petrol seams, edges like crystal.
   crystalline: {
     skin: skin({
+      ...{ corner: "fold", bar: "slant", mark: "gem" },
       ...{ night: "#02151b", panel: "#05313d", top: "#0a5666" },
       ...{ main: "#5cf5e4", line: "#2f94a3" },
       ...{ text: "#f2ffff", soft: "#a9e4ea", muted: "#73aab4" },
@@ -343,6 +374,7 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
       faces: PLATE,
     }),
     band: {
+      form: "centre",
       ...{ fill: "#dff2f3", ink: "#05313d" },
       ...{ mark: "facets", markColor: "#4fd8cf" },
     },
@@ -351,6 +383,7 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
   // An old terminal: one colour, typed letters, no pictures of light.
   amber: {
     skin: skin({
+      ...{ bar: "blocks", mark: "arrow" },
       ...{ night: "#0d0600", panel: "#1c0f00", top: "#2b1700" },
       ...{ main: "#ffb000", line: "#9a6200" },
       ...{ text: "#ffc845", soft: "#e09a1e", muted: "#a8741c" },
@@ -366,11 +399,12 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
   // White rooms: a light page, dark letters.
   medical: {
     skin: skin({
+      ...{ corner: "round", bar: "round", mark: "edge" },
       ...{ night: "#d5e9e8", panel: "#eef7f6", top: "#ffffff" },
       ...{ main: "#007f73", line: "#7fb7b1" },
       ...{ text: "#0a2b32", soft: "#2f5a62", muted: "#5d7f86" },
       ...{ warning: "#a85b00", danger: "#c41f3e", success: "#0a7d3f" },
-      ...{ cut: 12, round: true, glow: 0, faces: CALM },
+      ...{ cut: 12, glow: 0, faces: CALM },
     }),
     band: {
       ...{ fill: "#00897c", ink: "#ffffff" },
@@ -378,24 +412,10 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
     },
     emblem: "medical",
   },
-  // The desk of the Watch: strong blue, the light bar above it.
-  police: {
-    skin: skin({
-      ...{ night: "#050c24", panel: "#0b1f57", top: "#17398f" },
-      ...{ main: "#7db4ff", line: "#3f67c9" },
-      ...{ text: "#ffffff", soft: "#c2d4ff", muted: "#8ea5da" },
-      ...{ cut: 4, glow: 0.6 },
-      faces: PLATE,
-    }),
-    band: {
-      ...{ fill: "#1c49c4", ink: "#ffffff" },
-      ...{ mark: "bars", markColor: "#ff3b4e" },
-    },
-    emblem: sign("security"),
-  },
   // No name, no emblem: a patched box behind a crate.
   market: {
     skin: skin({
+      ...{ bar: "hatch", mark: "arrow" },
       ...{ night: "#080907", panel: "#151811", top: "#22281a" },
       ...{ main: "#dcff3a", line: "#6d7a3c" },
       ...{ text: "#f4f7e4", soft: "#bfc99a", muted: "#8b946f" },

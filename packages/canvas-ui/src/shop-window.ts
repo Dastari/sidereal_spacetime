@@ -20,7 +20,7 @@ import { compareItems, wornRival } from "./item-compare";
 import { itemCard } from "./item-details";
 import { ITEM_RARITY_PALETTES, itemRarity } from "./item-frame";
 import { createQuantityPicker } from "./kit/choices/quantity";
-import { createScrollArea } from "./kit/data/scroll-area";
+import { createScrollArea, type ScrollView } from "./kit/data/scroll-area";
 import { drawButton } from "./kit/display/button";
 import { drawEmptyState, drawSurface } from "./kit/display/card";
 import { controlHeight } from "./kit/display/layout";
@@ -655,6 +655,13 @@ export function createShopWindow(
     const right = wide
       ? { ...body, x: body.x + body.w - panel, w: panel }
       : { ...body, ...(low ? {} : under) };
+    /** A list that fills the body: on a screen it says how much of it it needs. */
+    const listing = (id: string, draw: (page: ScrollView) => number) =>
+      board.draw(body, (page) => {
+        const h = draw(page);
+        ui.screen?.used?.("shop-" + id, h / body.h);
+        return { h };
+      });
     /** The row with the way back and the choice of quality. */
     const barX = wide ? right.x : low ? modes.x + modes.w + 8 : body.x;
     const bar = {
@@ -691,8 +698,8 @@ export function createShopWindow(
     if (mode === "plans" && view.hullPlans) {
       figure?.release();
       const plans = view.hullPlans;
-      board.draw(body, (page) => ({
-        h: drawShopHullPlans(ui, { ...page, h: 0 }, plans, {
+      listing("plans", (page) =>
+        drawShopHullPlans(ui, { ...page, h: 0 }, plans, {
           block: !view.connected ? "Offline" : view.closed,
           pending: view.pending,
           selectedTrialDef: trialDefId,
@@ -711,14 +718,14 @@ export function createShopWindow(
           build: view.service?.run,
           skills: view.skills,
         }),
-      }));
+      );
       return;
     }
     if (mode === "ships" && view.yard?.length) {
       figure?.release();
       const { yard } = view;
-      board.draw(body, (page) => ({
-        h: drawShopYard(ui, { ...page, h: 0 }, yard, {
+      listing("ships", (page) =>
+        drawShopYard(ui, { ...page, h: 0 }, yard, {
           own: view.ownShips,
           fleet: view.hullPlans?.fleet,
           earn: view.earn,
@@ -752,14 +759,14 @@ export function createShopWindow(
             actions.buyShip?.(id, price);
           },
         }),
-      }));
+      );
       return;
     }
     if (mode === "orders" && view.orders) {
       figure?.release();
       const { orders } = view;
-      board.draw(body, (page) => ({
-        h: drawShopOrders(ui, { ...page, h: 0 }, orders, {
+      listing("orders", (page) =>
+        drawShopOrders(ui, { ...page, h: 0 }, orders, {
           block: !view.connected ? "Offline" : view.closed,
           pending: view.pending,
           hours: STATION_ORDERS.hours,
@@ -777,36 +784,30 @@ export function createShopWindow(
             },
           },
         }),
-      }));
+      );
       return;
     }
     if (mode === "jobs") {
       figure?.release();
-      board.draw(body, (page) => ({
-        h: drawShopJobs(
-          ui,
-          { ...page, h: 0 },
-          view.jobs ?? [],
-          {
-            block: !view.connected ? "Offline" : view.closed,
-            pending: view.pending,
-            asking: dropping,
-            ask(id) {
-              dropping = id;
-              ui.invalidate();
-            },
-            actions: {
-              take: (id) => actions.jobs?.take(id),
-              claim: (id) => actions.jobs?.claim(id),
-              drop(id) {
-                dropping = "";
-                actions.jobs?.drop(id);
-              },
+      listing("jobs", (page) =>
+        drawShopJobs(ui, { ...page, h: 0 }, view.jobs ?? [], {
+          block: !view.connected ? "Offline" : view.closed,
+          pending: view.pending,
+          asking: dropping,
+          ask(id) {
+            dropping = id;
+            ui.invalidate();
+          },
+          actions: {
+            take: (id) => actions.jobs?.take(id),
+            claim: (id) => actions.jobs?.claim(id),
+            drop(id) {
+              dropping = "";
+              actions.jobs?.drop(id);
             },
           },
-          body.h,
-        ),
-      }));
+        }),
+      );
       return;
     }
     if (wide)

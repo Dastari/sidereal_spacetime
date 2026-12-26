@@ -35,9 +35,11 @@ import {
   type GlassA11yMeta,
   type GlassInputModality,
 } from "./glass-focus";
+import { drawChosenMark, drawFormedBar } from "./form-marks";
 import { canvasPen, type LinePen } from "./line-pen";
 import { drawGlassMedia, type GlassMediaSource } from "./glass-media";
 import {
+  cornerPoints,
   panelFrameGeometry,
   themed,
   uiTheme,
@@ -537,6 +539,9 @@ export interface CanvasScreen {
   readonly nav: "steps" | "tabs" | "list";
   readonly low: boolean;
   readonly far: boolean;
+  /** How much of its height a part of the page needs, 1 for all of it. What needs
+   * little is drawn larger, so that a wall is read from across the room. */
+  used?(part: string, share: number): void;
   /** Paints what is around the page and says where the page goes. */
   frame(page: {
     readonly id: string;
@@ -3099,6 +3104,21 @@ export class CanvasUI {
       run = bracketed ? Math.min(12, r.w / 5, r.h / 4) : 0,
       { w, h } = r,
       i = lit ? 1 : 0.5;
+    const { corner, mark } = uiTheme.frame;
+    if (bracketed && mark !== "brackets") {
+      drawChosenMark(c, r, mark, tone, cut);
+      return;
+    }
+    if (corner !== "cut") {
+      if (corner === "slant") return;
+      const [topLeft, , bottomRight] = cornerPoints(w - i * 2, h - i * 2, cut),
+        inset = { ...r, x: r.x + i, y: r.y + i };
+      this.polylines(inset, lit ? [topLeft, bottomRight] : [bottomRight]);
+      c.strokeStyle = rgba(lit ? palette.text : tone, 0.88);
+      c.lineWidth = 1.5;
+      c.stroke();
+      return;
+    }
     const topLeft = [
       [i, cut + run],
       [i, cut],
@@ -3145,6 +3165,10 @@ export class CanvasUI {
   /** Shared measured-value bar; callers provide real replicated quantities. */
   bar(r: Rect, fraction: number, color = palette.blue) {
     const c = this.ctx;
+    if (uiTheme.frame.bar !== "solid") {
+      drawFormedBar(c, r, fraction, color);
+      return;
+    }
     c.save();
     c.fillStyle = uiTheme.colors.input;
     c.fillRect(r.x, r.y, r.w, r.h);
@@ -3544,7 +3568,7 @@ export class CanvasUI {
     c.lineWidth = state.focused ? 1.5 : uiTheme.frame.borderWidth;
     c.stroke();
     if (state.readOnly) c.setLineDash([]);
-    if (state.focused && r.w > 30) {
+    if (state.focused && r.w > 30 && uiTheme.frame.corner === "cut") {
       const cut = controlCornerCut(r.w, r.h, uiTheme.frame.cornerCut);
       const arm = Math.min(16, r.w / 4);
       c.lineWidth = uiTheme.frame.focusWidth;

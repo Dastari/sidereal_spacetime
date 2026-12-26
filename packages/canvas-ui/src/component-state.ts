@@ -1,4 +1,5 @@
 import {
+  cornerPoints,
   resolveControlStyle,
   uiTheme,
   type ControlState,
@@ -99,8 +100,30 @@ export function outlinePath(
   cut: number,
 ) {
   c.beginPath();
-  if (uiTheme.frame.corner === "round") {
+  addOutline(c, x, y, w, h, cut);
+}
+/** The same outline as a part of a longer path. */
+export function addOutline(
+  c: Pick<
+    CanvasRenderingContext2D,
+    "moveTo" | "lineTo" | "closePath" | "roundRect"
+  >,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  cut: number,
+) {
+  const { corner } = uiTheme.frame;
+  if (corner === "round") {
     c.roundRect(x, y, w, h, cut);
+    return;
+  }
+  if (corner !== "cut") {
+    cornerPoints(w, h, cut)
+      .flat()
+      .forEach(([px, py], i) => c[i ? "lineTo" : "moveTo"](x + px, y + py));
+    c.closePath();
     return;
   }
   c.moveTo(x + cut, y);

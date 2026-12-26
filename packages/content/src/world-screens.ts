@@ -8,7 +8,7 @@ import type { UniqueFaction } from "./faction-uniques";
 
 /** Looks of the interface on a screen: one for each faction, and plain ones. */
 export type ScreenTheme =
-  UniqueFaction | "plain" | "amber" | "medical" | "police" | "market";
+  UniqueFaction | "plain" | "amber" | "medical" | "market";
 
 /** The outline of the glass. A curved one bends towards who stands before it. */
 export type ScreenShape = "flat" | "rounded" | "curved";

@@ -327,7 +327,7 @@ export function createScrollArea(
     const edge = (r: Rect, x0: number, y0: number, x1: number, y1: number) => {
       const g = c.createLinearGradient(x0, y0, x1, y1);
       // On a screen in the world the ground may be bright.
-      const ground = wornSkin()?.surface.panelBottom ?? "#020b1f";
+      const ground = wornSkin()?.surface?.panelBottom ?? "#020b1f";
       g.addColorStop(0, rgba(ground, 0.85));
       g.addColorStop(1, rgba(ground, 0));
       c.fillStyle = g;

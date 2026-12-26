@@ -1,6 +1,10 @@
 /** Shared drawing and layout pieces for this section. Not part of the public kit. */
 import { uiTheme } from "@sidereal/ui/theme";
-import { controlCornerCut, cornerShare } from "../../component-state";
+import {
+  addOutline,
+  controlCornerCut,
+  cornerShare,
+} from "../../component-state";
 import type { GlassA11yMeta } from "../../glass-focus";
 import { drawHudIcon, type HudIconKind } from "../../hud-icons";
 import type { Rect } from "../../layout";
@@ -556,19 +560,7 @@ export function chamfer(ui: CanvasUI, r: Rect, cut = 6) {
 /** Add a chamfered outline to the current path, for example to cut a hole. */
 export function chamferTo(c: CanvasUI["ctx"], r: Rect, cut = 6) {
   const k = controlCornerCut(r.w, r.h, cut * cornerShare());
-  if (uiTheme.frame.corner === "round") {
-    c.roundRect(r.x, r.y, r.w, r.h, k);
-    return;
-  }
-  c.moveTo(r.x + k, r.y);
-  c.lineTo(r.x + r.w - k, r.y);
-  c.lineTo(r.x + r.w, r.y + k);
-  c.lineTo(r.x + r.w, r.y + r.h - k);
-  c.lineTo(r.x + r.w - k, r.y + r.h);
-  c.lineTo(r.x + k, r.y + r.h);
-  c.lineTo(r.x, r.y + r.h - k);
-  c.lineTo(r.x, r.y + k);
-  c.closePath();
+  addOutline(c, r.x, r.y, r.w, r.h, k);
 }
 
 /** Fill, edge and focus ring shared by rows, tabs and rail items. */
