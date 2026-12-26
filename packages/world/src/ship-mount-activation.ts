@@ -1067,6 +1067,8 @@ function manualFire(
     solution?.variant,
     payload,
   );
+  // It gave up while the trigger was held: the guns fall silent, and nobody did anything wrong.
+  if (error === "Disabled contact") return;
   if (error && error !== RAIL_STARTED) throw new SenderError(error);
   disarm(state);
   save(ctx, state);
