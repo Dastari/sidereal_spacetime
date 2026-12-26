@@ -1,127 +1,127 @@
 {
   "fed.s.shuttle-plan": {
-    "revision": 2,
-    "sha256": "826a2ffca4aa47b0b8b314baab8a1d0298f586ea23dc616e8e04351a177067de",
+    "revision": 3,
+    "sha256": "92f1c22c4224f7fe1b1ada1eba88c94a36852e50006b90a91157e56f56d182f5",
     "lengthM": 9.73,
     "beamM": 6.01
   },
   "fed.xs.fighter-plan": {
-    "revision": 1,
-    "sha256": "2eedc34113c592e8147e1ce4eae72e2f6880ee1ae9d05ce78069216a64bfc0bc",
+    "revision": 2,
+    "sha256": "fd40f6a7a4c2c82496c59fe37954f919bb7e0aeb44a45e638beb0a34389d5e5c",
     "lengthM": 12.11,
     "beamM": 7.01
   },
   "ind.s.shuttle-plan": {
-    "revision": 2,
-    "sha256": "c23f26d928412ab05f89db3e7eb2d893b06c3f8730017fdde2b3568d5f941566",
+    "revision": 3,
+    "sha256": "dac82bbbc2800cb966fe728fc1d004be6f57cdabc9149dcf7d79afc4bdde6404",
     "lengthM": 9.73,
     "beamM": 5.27
   },
   "cry.s.shuttle-plan": {
-    "revision": 1,
-    "sha256": "2568f670e59b22c6ad1ff1b60d63c9a72c382dcf294ff737a60d3127cbb775dd",
+    "revision": 2,
+    "sha256": "68c832edc852704677d33693c03b79054c2a98b740ae70fbe97a9225d70e8223",
     "lengthM": 12.11,
     "beamM": 7.86
   },
   "au.s.shuttle-plan": {
-    "revision": 1,
-    "sha256": "738acfeebc3341947f2960ffa92fd372da8d4cfd4bd7d5d18c6a5d16a9883577",
+    "revision": 2,
+    "sha256": "00bf54c3124411671d74f8ea7a6c8730f9e809de08d498e7438f92f27ccc8641",
     "lengthM": 10.95,
     "beamM": 7
   },
   "ind.xs.fighter-plan": {
-    "revision": 1,
-    "sha256": "feb841047cae96c8d73522e3608ece88c5c601323d2c3e76502e0099dc5c0631",
+    "revision": 2,
+    "sha256": "c0cea83c4cc05f9cc3b3cd40192d7cec2b41d88c1dae25247928feb688e7d198",
     "lengthM": 10.74,
     "beamM": 7.01
   },
   "cry.xs.fighter-plan": {
-    "revision": 1,
-    "sha256": "3f1ec5bd3832b0759dc07af9b16ff36ac2148131737667aaff9fd96c175204e6",
+    "revision": 2,
+    "sha256": "8de1d28ad9128c33048301897694fbc39bdbb121851c908fc0fd3e73269b6503",
     "lengthM": 12.11,
     "beamM": 7.01
   },
   "au.xs.fighter-plan": {
-    "revision": 1,
-    "sha256": "0132abf1ec5454a68fef73a7ce725521ae1023606b67e84230049d3215a0edc0",
+    "revision": 2,
+    "sha256": "7518bd851245daaef034927f8b15808fe87f88640146255ae6d18d84f1d47b39",
     "lengthM": 11.06,
     "beamM": 7.01
   },
   "fed.s.wren-plan": {
-    "revision": 2,
-    "sha256": "cfade4dd145e8b039077e9528ade462bb316f18e1af6a22a9933217e09c9e6f5",
+    "revision": 3,
+    "sha256": "ff6b1f602d7aee724ed5c24dec06a5535d3156a379a62ce4f49a956cf092b38f",
     "lengthM": 17.97,
     "beamM": 14.01
   },
   "fed.m.wayfarer-plan": {
-    "revision": 2,
-    "sha256": "a8c844a79af94b147933902ead90bbfbea73df71816997215b52beef0ec8277c",
+    "revision": 3,
+    "sha256": "2f0d09c4566858b641550e4000430772ef470a75b0cda55e6b541ae609e32159",
     "lengthM": 35.58,
     "beamM": 18.05
   },
   "fed.m.crest-plan": {
-    "revision": 2,
-    "sha256": "33c17399bdc129447c6ba87bad9c99c2450dbcdeaaafeaf3ca28c9abd48ea977",
+    "revision": 3,
+    "sha256": "4836e04eeb12e4e1c4cedb7f212bb2b5c9f485788da92f77cb1d6b03ac0aeb22",
     "lengthM": 32.22,
     "beamM": 16.91
   },
   "fed.m.heron-plan": {
-    "revision": 3,
-    "sha256": "7c239ee5250148c98ddd62e1e59f25d240b654da200adc5c2bb81c9fc0d6ce97",
+    "revision": 4,
+    "sha256": "6e34cbe70f20bb904752c1b53b39fdb4087aea7d8b0414afda88910e18b16eb2",
     "lengthM": 31.36,
     "beamM": 20.03
   },
   "ind.m.mule-plan": {
-    "revision": 3,
-    "sha256": "b3b770f05f705747a343dcb7aa0ed6c59db26046e6bff60cec1ee23393ce7f0c",
+    "revision": 4,
+    "sha256": "4da0d7b70cbbd12d429b5b88b449f08398d4984a3c06e051d2016983f0ebfb41",
     "lengthM": 33.01,
     "beamM": 17.39
   },
   "au.s.lumen-plan": {
-    "revision": 2,
-    "sha256": "b0a4259fb5bbed9092730c2df92b4b2e4c43dfaa4e0111edc345095ef4c9c32b",
+    "revision": 3,
+    "sha256": "3e63ec358aad0dc960dc850744628a95ab814cdc990e313d730d5c7a4bc441f6",
     "lengthM": 18.58,
     "beamM": 14.01
   },
   "fed.s.petrel-plan": {
-    "revision": 3,
-    "sha256": "5473926f2ecbec06d1a099911f5b446a04c66c333dee0c25fcb9e6d3520fa4d9",
+    "revision": 4,
+    "sha256": "1ef8698f6542cc390c06aa52e8d5ef4308db91f3ba9cd4097e952cf30807ba53",
     "lengthM": 22.35,
     "beamM": 14.02
   },
   "au.m.crescent-plan": {
-    "revision": 3,
-    "sha256": "11fe5680d10befba979e75f1c548e6c79fa85bd81045df5aea68dc03efb0fb70",
+    "revision": 4,
+    "sha256": "e6c5ea4470d665e1f5def09abbbbae52bf134114fde25c639cd0101d8c2bb800",
     "lengthM": 30.58,
     "beamM": 19.97
   },
   "cry.m.shard-plan": {
-    "revision": 2,
-    "sha256": "1ce74abb6644795115255354e7622f512c5d5238b826b778147f625bebf30d68",
+    "revision": 3,
+    "sha256": "534bd26fb51299b645cd18b5b35adf62b0f3dd812b2cf7c46a9d56bd2aa59209",
     "lengthM": 31.77,
     "beamM": 19.02
   },
   "fed.l.kestrel-plan": {
-    "revision": 2,
-    "sha256": "bdbeab173bddc46640f2ca185914f7c638d80db3eac0a73fb6de78be16f2d89d",
+    "revision": 3,
+    "sha256": "8b565e2eb742d5db485b566bd8131d3f8321556741531c25853f1535e722caab",
     "lengthM": 41.37,
     "beamM": 22.01
   },
   "fed.l.albatross-plan": {
-    "revision": 2,
-    "sha256": "bb00f2577a8d41ac24e8d9292588e3f3dc68d72e91fdd0abe5a097fa501d2031",
+    "revision": 3,
+    "sha256": "5aeb4adbf2c635a647eb90287a9533719a2960eae76ff680e328e2806f4d2c1b",
     "lengthM": 49.34,
     "beamM": 22.06
   },
   "fed.l.bastion-plan": {
-    "revision": 2,
-    "sha256": "2b16b00e18c4044548261cb292bae464f41177f2c28cabf1ec1cd59902aaa994",
+    "revision": 3,
+    "sha256": "bc0c0cc487191f98a903f0dc40af774c7976b254c2619e3fef488eda7af59605",
     "lengthM": 49.13,
     "beamM": 22.04
   },
   "au.l.cathedral-plan": {
-    "revision": 2,
-    "sha256": "c08dd2fc830e38fe8f039278361d0f2598c341eb1404862bd81b58c2b3780142",
+    "revision": 3,
+    "sha256": "190a40d43a639d00aaab977fb2f4544f4a69c2a07dc2f51b5670a5fc08859466",
     "lengthM": 48.25,
     "beamM": 26.07
   }
