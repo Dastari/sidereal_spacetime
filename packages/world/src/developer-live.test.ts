@@ -561,6 +561,53 @@ describe("stations and people", () => {
     );
   });
 
+  test("a small machine comes onto the floor for everybody, and goes while nothing lies in it", () => {
+    const { id } = makeStation(),
+      room = KEYSTONE_PLAN.rooms.find((r) => r.id === "factory")!,
+      wing = KEYSTONE_PLAN.wings.find((w) => w.id === room.wing)!,
+      spot = (x: number, y: number) => {
+        const [sx, sy] = wingToStation(wing, [x, y]);
+        return { vesselId: id!, deck: room.deck, x: sx, y: sy };
+      },
+      [x0, y0, x1, y1] = room.rect,
+      machine = (at: ReturnType<typeof spot>, turns: 0 | 1 = 1) =>
+        ({
+          ...{ do: "machine", id: id!, facility: "smelter", turns, at },
+        }) as const;
+    // Into the wall, and outside.
+    expect(refused(machine(spot(x0 + 0.5, (y0 + y1) / 2)))).toMatch(/there$/);
+    expect(refused(machine(spot(x0 - 500, y0)))).toBe(
+      "There is no floor there",
+    );
+    let free: ReturnType<typeof spot> | undefined;
+    for (let x = x0 + 5; x < x1 - 5 && !free; x += 4)
+      for (let y = y0 + 5; y < y1 - 5 && !free; y += 4)
+        if (!plan(machine(spot(x, y))).blocked) free = spot(x, y);
+    const put = does(machine(free!)),
+      [line] = [...db().factoryLine.by_instance.filter(id!)];
+    expect(put.lines.join()).toMatch(
+      /small smelter stands in .* for everybody/i,
+    );
+    // Nothing else goes there now, not even half.
+    expect(refused(machine({ ...free!, x: free!.x + 1 }))).toMatch(
+      /way there$/,
+    );
+
+    const gone = does({ do: "no-machine", id: id!, at: free! });
+    expect(db().factoryLine.id.find(line.id)).toBeNull();
+    undo(gone.operationId);
+    const run = db().factoryRun.lineId.find(line.id)!,
+      state = JSON.parse(run.stateJson);
+    state.plants.smelter.input = { "iron-ore": 5 };
+    db().factoryRun.lineId.update({ ...run, stateJson: JSON.stringify(state) });
+    expect(refused({ do: "no-machine", id: id!, at: free! })).toMatch(
+      /goods are in this machine/,
+    );
+    db().factoryRun.lineId.update(run);
+    undo(put.operationId);
+    expect([...db().factoryLine.by_instance.filter(id!)]).toEqual([]);
+  });
+
   test("prices change for everybody at once, with a record, and are taken back", () => {
     const { id } = makeStation();
     run(admin.session, (ctx) => setUpShelves(ctx, id!, KEYSTONE_PLAN.id));

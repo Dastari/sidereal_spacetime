@@ -3,7 +3,11 @@ import type {
   DeveloperChange,
   DeveloperDone,
 } from "@sidereal/sim/developer-change";
-import { PINNED_STATION_PLANS } from "@sidereal/sim/station-structure";
+import {
+  PINNED_STATION_PLANS,
+  stationToWing,
+  wingToStation,
+} from "@sidereal/sim/station-structure";
 import { describe, expect, it, vi } from "vitest";
 import {
   carriedWords,
@@ -186,6 +190,53 @@ describe("changing the world", () => {
     expect(JSON.parse(asked[2]!.changeJson)).toEqual({
       do: "undo",
       operationId: asked[1]!.operationId,
+    });
+  });
+  it("puts a small machine on the grid of a turned station, and points one out to go", async () => {
+    const { asked, editor, host } = bench(),
+      station = PINNED_STATION_PLANS.find((s) => s.plan.id === "keystone")!,
+      room = station.plan.rooms.find((r) => r.id === "factory")!,
+      wing = station.plan.wings.find((w) => w.id === room.wing)!,
+      vessel = { id: "st", x: 900, y: -40, heading: 0.4, deck: room.deck },
+      middle = wingToStation(wing, [room.rect[0] + 10.2, room.rect[1] + 10.3]),
+      thing = { kind: "station", id: "st", name: "st" } as const,
+      pick = (id: string) => {
+        const menu = editor.tools(thing).find((t) => t.id === "machines");
+        const { entries } = menu as {
+          entries: { id: string; action(): void }[];
+        };
+        entries.find((e) => e.id === id)!.action();
+      };
+    Object.assign(host, {
+      vessel: () => ({
+        ...{ systemId: "sys", name: "st", ...vessel },
+        design: `keystone@${station.plan.revision}`,
+      }),
+    });
+    // Nothing goes into a station that is shut.
+    pick("machine-smelter");
+    expect(editor.carrying()).toBe(false);
+    Object.assign(host, { floor: () => vessel });
+    pick("machine-smelter");
+    editor.key(key("KeyR"), thing);
+    editor.point(toWorld(vessel, middle), true);
+    editor.put();
+    await settle();
+    const put = JSON.parse(asked[0]!.changeJson);
+    expect(put).toMatchObject({
+      ...{ do: "machine", id: "st", facility: "smelter", turns: 3 },
+      at: { vesselId: "st", deck: room.deck },
+    });
+    // Its edges lie on whole metres: 2 x 3 m when it is turned.
+    const [x, y] = stationToWing(wing, [put.at.x, put.at.y]);
+    expect(Math.abs(x - Math.round(x))).toBeLessThan(1e-6);
+    expect(Math.abs(y - Math.floor(y))).toBeCloseTo(0.5);
+    pick("machine-away");
+    editor.point(toWorld(vessel, middle), true);
+    editor.put();
+    await settle();
+    expect(JSON.parse(asked[1]!.changeJson)).toMatchObject({
+      ...{ do: "no-machine", id: "st" },
     });
   });
   it("takes a ship to a place in another star system", async () => {
