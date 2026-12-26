@@ -1227,6 +1227,7 @@ export function ownStationBerths(ctx: ReadContext) {
         phaseMicros: claim.phaseMicros,
         expiresMicros: claim.expiresMicros,
         revision: claim.revision,
+        wantedBerthId: claim.wantedBerthId,
       },
     ];
   });

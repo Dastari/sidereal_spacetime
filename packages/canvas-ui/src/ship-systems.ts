@@ -82,6 +82,14 @@ export interface MountFittingInfo {
   readonly refusal?: string;
   readonly bagParts: readonly MountBagPart[];
 }
+/** A drone bay stands on the roof, which is cut away for whoever is aboard: it is opened from here. */
+export interface RepairBayInfo {
+  readonly deviceId: string;
+  readonly enabled: boolean;
+  readonly patches: number;
+  /** One stands below or beside it. */
+  readonly inReach: boolean;
+}
 export type ComponentDirectory = readonly {
   id: string;
   definition?: string;
@@ -98,6 +106,7 @@ export type ComponentDirectory = readonly {
   partRepair?: PartRepairInfo;
   routeRepair?: RouteRepairInfo;
   mountFit?: MountFittingInfo;
+  repairBay?: RepairBayInfo;
 }[];
 export type ShipSystemsState = {
   directory?: ComponentDirectory;
@@ -175,6 +184,9 @@ export function createShipSystemsWindow(
     installFrame?: (mountId: string, deckId: string, frameKind: string) => void;
     socketPart?: (mountId: string, itemId: string) => void;
     unsocketPart?: (mountId: string) => void;
+    openRepairBay?: (deviceId: string) => void;
+    /** Send its drones out, or call them back. */
+    switchRepairBay?: (deviceId: string, on: boolean) => void;
     refuel?: (containerId: string, litres: number) => void;
     /** At a station or depot, for the credits that the button showed. */
     buyFuel?: (litres: number, credits: number) => void;
@@ -619,6 +631,56 @@ export function createShipSystemsWindow(
       return y + 8 - r.y;
     }
     y += lines(y, entry.details, "No further details");
+    if (entry.repairBay) {
+      const bay = entry.repairBay,
+        busy = !state.ready || !!state.pending;
+      y += heading(ui, { ...r, y }, "Repairs", "");
+      y +=
+        drawFactList(
+          ui,
+          { x: r.x, y, w: r.w, h: 0 },
+          [
+            { label: "Drones", value: bay.enabled ? "Repair" : "Paused" },
+            { label: "Patch kits", value: String(bay.patches) },
+          ],
+          { size: 14 },
+        ) + 12;
+      if (actions.openRepairBay) {
+        drawButton(
+          ui,
+          "repair-bay-open-" + bay.deviceId,
+          "Open repair fabricator",
+          { x: r.x, y, w: Math.min(240, r.w), h: 36 },
+          () => actions.openRepairBay!(bay.deviceId),
+          {
+            variant: "primary",
+            icon: "crate",
+            disabled: busy || !bay.inReach,
+            fontSize: 14,
+          },
+        );
+        y += 42;
+        if (!bay.inReach) {
+          drawText(ui, "Stand below or beside the bay to open it.", r.x, y, {
+            size: 13,
+            color: palette.muted,
+            width: r.w,
+          });
+          y += 24;
+        }
+      }
+      if (actions.switchRepairBay) {
+        drawButton(
+          ui,
+          "repair-bay-switch-" + bay.deviceId,
+          bay.enabled ? "Recall and pause repairs" : "Resume repairs",
+          { x: r.x, y, w: Math.min(240, r.w), h: 36 },
+          () => actions.switchRepairBay!(bay.deviceId, !bay.enabled),
+          { icon: "power", disabled: busy, fontSize: 14 },
+        );
+        y += 46;
+      }
+    }
     if (entry.mountFit) {
       const fit = entry.mountFit;
       const busy = !state.ready || !!state.pending || !fit.canEdit;
@@ -731,7 +793,7 @@ export function createShipSystemsWindow(
         y += lines(y, entry.ports, "");
       }
     }
-    if (!entry.mountFit) {
+    if (!entry.mountFit && !entry.repairBay) {
       drawText(ui, "Inspection only", r.x, y, {
         size: 13,
         color: palette.muted,

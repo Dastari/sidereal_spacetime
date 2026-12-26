@@ -20,6 +20,9 @@ import {
 } from "./ship-prefab";
 import { defaultPrefabComponentCatalog } from "./ship-prefab-catalog";
 
+/** The ship every new captain starts in: the new Wren (owner, 2026-12-24). */
+export const FIRST_SHIP = "fed.s.wren-plan";
+
 /** The hulls one can begin with, the smallest first. */
 export const SHIP_STARTS: readonly string[] = [
   "fed.s.shuttle-plan",

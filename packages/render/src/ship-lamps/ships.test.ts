@@ -3,7 +3,12 @@ import { prefabById, SHIP_PLANS } from "@sidereal/content/prefabs";
 import { volumeGeometry } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { shipLampPlaces } from "@sidereal/sim/ship-lamps";
-import { fillOutline } from "./ships";
+import {
+  createShipLampSources,
+  fillOutline,
+  withoutRoofLamps,
+  type LampShip,
+} from "./ships";
 
 const area = (p: readonly (readonly [number, number])[]) =>
   Math.abs(
@@ -42,4 +47,20 @@ it("fills most of every hull with a few boxes and leaves its lamps outside", () 
         ).toBeGreaterThan(0.6);
     }
   }
+});
+
+it("takes the roof lamps of the own ship away with its roof, and no others (#1717)", () => {
+  const doc = prefabById("fed.l.bastion-plan")!,
+    ship = (id: string, own: boolean) =>
+      ({ id, doc, own, state: undefined }) as unknown as LampShip,
+    shown = createShipLampSources().step(
+      [ship("own", true), ship("other", false)],
+      0.1,
+    ),
+    left = withoutRoofLamps(shown),
+    onRoof = (id: string) =>
+      left.filter((l) => l.ship.id === id && l.place.out === undefined).length;
+  expect(onRoof("own")).toBe(0);
+  expect(onRoof("other")).toBeGreaterThan(0);
+  expect(left.some((l) => l.ship.id === "own")).toBe(true);
 });

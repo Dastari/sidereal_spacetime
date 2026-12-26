@@ -1,3 +1,4 @@
+import { loadCanvasFonts } from "../../packages/canvas-ui/src/typography";
 import { addBowOverlay } from "./bow-overlay";
 import { Camera } from "@babylonjs/core/Cameras/camera";
 import { BOW_HOSTS } from "./bow-fixtures";
@@ -12,6 +13,7 @@ import { BOW_HOSTS } from "./bow-fixtures";
  *   any other value is the owner. window.__prefabMove(x, y) walks them and answers again.
  * &berth=REFIT: made fast at that berth of Keystone, with its roof as the game opens it;
  *   window.__berthMetres(out) moves the ship that far out along its way.
+ * &pads=1: Keystone with its landing pads.
  * &eva=x,y: a spacewalk at this place of Keystone; window.__prefabEva(x, y, heading) moves it. The
  *   ship lies far away, so nothing but the station and `&asteroids=` can hide the astronaut.
  * &wounds=<ship-wounds text>: holes in the hull and lost outside parts.
@@ -24,12 +26,19 @@ import type { Scene } from "@babylonjs/core/scene";
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { starKind } from "@sidereal/content/stars";
-import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import {
+  prefabById,
+  PREFAB_SHIPS,
+  publishedPrefab,
+} from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { gateLook } from "@sidereal/content/jump-gates";
 import { gateParts } from "@sidereal/sim/jump-gate";
-import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import {
+  KEYSTONE_PAD_PLAN,
+  KEYSTONE_PLAN,
+} from "@sidereal/content/station-plan";
 import { EVA, prefabEvaModel } from "@sidereal/sim/eva";
 import { fitBerth, shipDockProfile } from "@sidereal/sim/station-docking";
 import type { StationDockingState } from "../../packages/render/src/station-docking";
@@ -74,7 +83,10 @@ const cam = (
 const validCam = cam && cam.length >= 3 && cam.every(Number.isFinite);
 const plain =
   BOW_HOSTS.find((p) => p.id === q.get("prefab")) ??
-  prefabById(q.get("prefab") ?? "fed.s.wren") ??
+  // &rev=<n>: how a ship of an older plan looks from outside.
+  (q.has("rev")
+    ? publishedPrefab(q.get("prefab")!, BigInt(q.get("rev")!))
+    : prefabById(q.get("prefab") ?? "fed.s.wren")) ??
   PREFAB_SHIPS[0];
 // &theme=<id>: the same ship in the colours of another faction.
 const theme = q.get("theme") as typeof plain.theme | null;
@@ -145,9 +157,12 @@ if (perf) {
   });
 }
 
+/** `&pads=1`: with the landing pads. */
+const keystone = q.get("pads") === "1" ? KEYSTONE_PAD_PLAN : KEYSTONE_PLAN;
+
 /** This ship at a berth of Keystone, as the server and the client would report it. */
 function moored(berthId: string) {
-  const plan = KEYSTONE_PLAN,
+  const plan = keystone,
     fit = fitBerth(
       plan,
       berthId,
@@ -161,8 +176,9 @@ function moored(berthId: string) {
     { normal, kind } = plan.berths.find(({ id }) => id === berthId)!;
   let phase = "docked";
   return {
-    at(out: number) {
-      phase = out ? "assigned" : "docked";
+    /** `said`: what the station tells this ship, or "closed" for a lane that takes nobody. */
+    at(out: number, said = out ? "assigned" : "docked") {
+      phase = said;
       return {
         x: pose.x + normal[0] * out,
         y: pose.y + normal[1] * out,
@@ -180,8 +196,15 @@ function moored(berthId: string) {
       ...{ revision: phase, stationId: "keystone", plan },
       factionId: "federation",
       pose: { x: 0, y: 0, heading: 0 },
-      traffic: { taken: new Set([berthId]), closed: new Set() },
-      viewer: { berthId, phase, kind } as StationDockingState["viewer"],
+      traffic: {
+        taken: new Set([berthId]),
+        closed: new Set(phase === "closed" ? [berthId] : []),
+      },
+      viewer: {
+        berthId: /hold|closed/.test(phase) ? "" : berthId,
+        phase,
+        kind,
+      } as StationDockingState["viewer"],
       ships: [{ berthId, phase, collarM, shiftM }],
       inside: false,
     }),
@@ -190,7 +213,7 @@ function moored(berthId: string) {
 
 /** Keystone alone, for somebody outside. */
 const docksOfKeystone = (): StationDockingState => ({
-  ...{ revision: "spacewalk", stationId: "keystone", plan: KEYSTONE_PLAN },
+  ...{ revision: "spacewalk", stationId: "keystone", plan: keystone },
   factionId: "federation",
   pose: { x: 0, y: 0, heading: 0 },
   traffic: { taken: new Set(), closed: new Set() },
@@ -242,6 +265,8 @@ async function main() {
     : undefined;
   let scene: Scene | undefined;
   let probe: ReturnType<typeof createPerformanceProbe> | undefined;
+  // Letters on signs and hulls are drawn once, so the typefaces come first.
+  await loadCanvasFonts();
   const world = await createWorld(
     canvas,
     (text) => (document.getElementById("hud")!.textContent = text),
@@ -419,8 +444,9 @@ async function main() {
       : {}),
   };
   if (berth) {
-    const show = (out = 0) => {
-      Object.assign(state, berth.at(out));
+    const show = (out = 0, said?: string, view?: number[]) => {
+      if (view) cam?.splice(0, view.length, ...view);
+      Object.assign(state, berth.at(out, said));
       world.update({ ...state });
     };
     Object.assign(state, berth.at(0));

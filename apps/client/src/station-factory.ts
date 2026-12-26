@@ -7,6 +7,7 @@ import { actionText } from "@sidereal/canvas-ui/kit";
 import { lineDesign, machineGapM } from "@sidereal/sim/factory-line-designs";
 import {
   machineCells,
+  storeCells,
   type FactoryLayout,
 } from "@sidereal/sim/conveyor-layout";
 import {
@@ -67,6 +68,50 @@ export function layoutOf({ layoutJson }: Pick<FactoryLineRow, "layoutJson">) {
     layouts.set(layoutJson, (layout = JSON.parse(layoutJson) as FactoryLayout));
   }
   return layout;
+}
+
+/** What the large crate at the end of a line is called. The ones that players build have no names
+ * of their own. */
+export const storeName = (designId: string, storeId: string) =>
+  lineDesign(designId)?.crates.find(({ store }) => store === storeId)?.name ??
+  "Line crate";
+/** A large crate of a line, as the picture and the storage window know it (#1732). */
+export interface LineStore {
+  id: string;
+  containerId: string;
+  name: string;
+  box: TipObject["box"];
+}
+export function lineStores(
+  deckId: string,
+  rows: Iterable<FactoryLineRow>,
+): LineStore[] {
+  return [...rows].flatMap((row) => {
+    if (row.deckId !== deckId) return [];
+    const crates = JSON.parse(row.cratesJson) as Record<string, string>;
+    return layoutOf(row).stores.flatMap((spot): LineStore[] => {
+      const containerId = crates[spot.id];
+      if (!containerId) return [];
+      const cells = storeCells(spot),
+        xs = cells.map(({ x }) => row.x + x),
+        ys = cells.map(({ y }) => row.y + y);
+      return [
+        {
+          id: stationThingId("store", `${row.id}#${spot.id}`),
+          containerId,
+          name: storeName(row.designId, spot.id),
+          box: [
+            Math.min(...xs),
+            Math.min(...ys),
+            0,
+            Math.max(...xs) + 1,
+            Math.max(...ys) + 1,
+            1.2,
+          ],
+        },
+      ];
+    });
+  });
 }
 
 /** The machines of the lines on a deck, with what each offers (#864). */

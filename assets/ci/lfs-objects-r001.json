@@ -19757,42 +19757,6 @@
       ]
     },
     {
-      "path": "assets/ci/station-kit-r001-lfs.tar.xz",
-      "bytes": 774932,
-      "sha256": "9a0d5a57dfca0b0af5f6a567eff3db284a1ca0d9cb8ebef73eb878bd6800fee9",
-      "status": "Station kit r001 for #490; look approved as a direction, not final art; CI hydration only",
-      "objects": [
-        {
-          "sha256": "3a6b3aaaddf88259bab2d176664b40c41d91c09b4bc3267e87d7845688c97fe0",
-          "bytes": 1630584
-        },
-        {
-          "sha256": "428aa5d29f0af3ef3f0eeec893c185771c0b3c1c9dd06b354c77d67bc141c083",
-          "bytes": 1619568
-        },
-        {
-          "sha256": "69c8bcd7ec410ca2df6b5193605399901b145c5f3d2324d88e0dd89cc0cdd459",
-          "bytes": 1409112
-        },
-        {
-          "sha256": "7ffdd38432a6814b06812fb152de414c9a7a3b90a065c2013c7356feab0783fc",
-          "bytes": 3503564
-        },
-        {
-          "sha256": "8135de9269113a05b208800c2ec0270951d77a4149faed0bcc1cd32aaf7f794b",
-          "bytes": 283856
-        },
-        {
-          "sha256": "f1efaa227e6289ea1b4d6676f28aa4ab05654c157765f84c03a3446b469a0f07",
-          "bytes": 1860772
-        },
-        {
-          "sha256": "fcd367979d79981736b721703bd253a85b58e703468d797fde29df1ac02690fe",
-          "bytes": 466220
-        }
-      ]
-    },
-    {
       "path": "assets/ci/station-drones-r001-lfs.tar.xz",
       "bytes": 202884,
       "sha256": "61cdcd18227ca83bbb4e778997eb06e104c8d624b6f73c3bff5a7c5b194a2d7a",
@@ -34287,6 +34251,54 @@
         {
           "sha256": "fbe8ff831a274be04694914aeead67df74d2b9d4485fb57e59818c5e5f68d164",
           "bytes": 530777
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/station-kit-r001-lfs.tar.xz",
+      "bytes": 638804,
+      "sha256": "69100ae7e15e27fef5c11a8f252a7c0ffa3f395ee7c812e3300775f11865aacc",
+      "status": "Station kit r001 for #490; look approved as a direction, not final art; CI hydration only",
+      "objects": [
+        {
+          "sha256": "428aa5d29f0af3ef3f0eeec893c185771c0b3c1c9dd06b354c77d67bc141c083",
+          "bytes": 1619568
+        },
+        {
+          "sha256": "5e82718ed6c4d325c30f31fb246f99765d4578835fcb869d605605dc14706af4",
+          "bytes": 614024
+        },
+        {
+          "sha256": "7ffdd38432a6814b06812fb152de414c9a7a3b90a065c2013c7356feab0783fc",
+          "bytes": 3503564
+        },
+        {
+          "sha256": "8135de9269113a05b208800c2ec0270951d77a4149faed0bcc1cd32aaf7f794b",
+          "bytes": 283856
+        },
+        {
+          "sha256": "c151d82a44544e949bbbed6d2e7c7a158c9616e6d2c9e087d02c170a0bcac314",
+          "bytes": 1619524
+        },
+        {
+          "sha256": "f1efaa227e6289ea1b4d6676f28aa4ab05654c157765f84c03a3446b469a0f07",
+          "bytes": 1860772
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/furnish-seats-r001-lfs.tar.xz",
+      "bytes": 223068,
+      "sha256": "bd9e5fa7b5ca28f9319e9854ffacd5b0a33eb9d23f0fbbaed6497ed3aa1f8845",
+      "status": "Benches and tree rings in the colours of the house (first ten minutes); CI hydration only",
+      "objects": [
+        {
+          "sha256": "41492a6dd69797dd6a4b26eea6881451721d696d24aabdb7e1eb8ce91be1a4fd",
+          "bytes": 1150164
+        },
+        {
+          "sha256": "bbff46740a5f2e17bad22456f9730c4b1784590c93fc52fe4edde870804ed64a",
+          "bytes": 276124
         }
       ]
     }
