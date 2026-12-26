@@ -43,6 +43,8 @@ export function createGuideLine(
   const tint = signColor(color),
     edge = signColor("#0b1018", 0.9),
     light = signColor("#ffffff");
+  // Where two ways run on as one, one row of arrows is enough.
+  const placed = new Map<string, StationPoint[]>();
   // First the ways, then the arrows, so no way covers another's arrows.
   for (const pass of ["edge", "line", "arrows"] as const)
     for (const guide of guides) {
@@ -65,7 +67,16 @@ export function createGuideLine(
             s < length;
             s += CHEVRON_PITCH_M
           ) {
-            const { p, dir } = pathAt(points, s);
+            const { p, dir } = pathAt(points, s),
+              near = placed.get(leg.room) ?? [];
+            if (
+              near.some(
+                ([x, y]) =>
+                  Math.hypot(x - p[0], y - p[1]) < CHEVRON_PITCH_M / 2,
+              )
+            )
+              continue;
+            placed.set(leg.room, [...near, [p[0], p[1]]]);
             const page = new SignPage(
               out,
               [p[0], p[1], z],

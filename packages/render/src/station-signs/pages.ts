@@ -98,9 +98,11 @@ function runningArrows(
   color: Rgba,
 ) {
   const turn = (arrow * Math.PI) / 4,
-    { out } = page;
+    { out } = page,
+    // Turned halfway its legs reach further back than its tip: this puts it in the middle again.
+    middle = arrow % 2 ? size * 0.24 : 0;
   for (let i = 0; i < 3; i++) {
-    const d = (i - 1) * spread;
+    const d = (i - 1) * spread + middle;
     out.turn = i / 3;
     page.mark(
       "chevron",
@@ -251,10 +253,10 @@ function secondLine(
   const badge = (say: string, plate: Rgba, ink: Rgba) => {
     const w = signTextWidth(say, cap * 0.92, CAP) + cap * 0.55;
     pen += cap * 0.55;
-    page?.mark("round", pen + w / 2, y + cap / 2, w, cap * 1.5, plate, 1);
+    page?.mark("round", pen + w / 2, y + cap / 2, w, cap * 1.5, plate, 2);
     page?.text(say, pen + w / 2, y + cap * 0.04, cap * 0.92, ink, {
       align: "center",
-      layer: 2,
+      layer: 3,
     });
     pen += w;
   };
