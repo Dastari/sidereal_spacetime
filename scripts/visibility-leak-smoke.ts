@@ -38,6 +38,8 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
   ],
   visibleShipSystemEffects: ["power", "shipId"],
   visibleShipExhaust: ["levels", "redline", "shipId", "sources"],
+  visibleShipLamps: ["front", "out", "shipId", "spot"],
+  visibleShipLampAims: ["heading", "shipId"],
   visibleActuatorExhaust: ["key", "redline", "shipId", "sourceId", "throttle"],
   visibleShipLogic: [
     "deviceId",
@@ -89,6 +91,9 @@ const PRIVATE_TABLES = [
   "ship_run",
   "ship_running",
   "ship_running_dark",
+  "ship_lamps",
+  "ship_lamp_aim",
+  "ship_lamp_wish",
   "ship_cover",
   "character_struck",
   "ship_charge",

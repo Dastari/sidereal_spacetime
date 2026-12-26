@@ -7,20 +7,22 @@ import type { Pt } from "../construction-grammar";
 import type { ShipPrefabDocumentV1 } from "../ship-prefab";
 import {
   armed,
+  commandPost,
   door,
   edge,
   face,
   fixture,
+  frontLights,
+  furnished,
   lockLogic,
   module,
   opening,
   polygonTiles,
   prefab,
   room,
+  spotLight,
   top,
   volume,
-  commandPost,
-  furnished,
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
@@ -46,7 +48,7 @@ const OUTLINE: Pt[] = [
 ];
 export const ALBATROSS_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.l.albatross-plan",
-  revision: 2,
+  revision: 3,
   name: "Albatross",
   faction: "Federation",
   theme: "federation",
@@ -136,6 +138,8 @@ export const ALBATROSS_PLAN: ShipPrefabDocumentV1 = prefab({
     top("tractor-s", "tractor-projector.sm", [17, -9]),
     top("tractor-p", "tractor-projector.sm", [17, 8]),
     top("clamp", "docking-clamp.md", [31, 4]),
+    // Over the load office beside the starboard hold.
+    top("drones", "drone-bay.md", [28, -5]),
     module("reactor", "reactor.lg", [1, -2], "port"),
     module("fuel", "fuel-tank.lg", [1, -7]),
     module("fuel-b", "fuel-tank.lg", [1, 4]),
@@ -153,6 +157,9 @@ export const ALBATROSS_PLAN: ShipPrefabDocumentV1 = prefab({
     module("sensors", "console.sensor.sm", [40.5, 1.5]),
     module("command", "console.command.sm", [40.5, -2.5]),
     module("core", "computer-core.md", [38, -4], "port"),
+    ...frontLights("md", [35, 8], [35, -8]),
+    ...frontLights("md", [24, 10], [24, -10], "-2"),
+    spotLight("md", [38, -1]),
   ],
   armed: [
     armed("defense", "turret", "MD", [19, -1], "fore", "point-defense.sm"),

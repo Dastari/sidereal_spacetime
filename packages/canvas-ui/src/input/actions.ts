@@ -270,6 +270,20 @@ export const PLAYER_ACTIONS = {
     pad: "Pad13",
     hint: "G",
   },
+  "front-lights": {
+    group: "Helm",
+    when: helm,
+    label: "Front lights",
+    keys: ["KeyO"],
+    hint: "O",
+  },
+  "spot-light": {
+    group: "Helm",
+    when: helm,
+    label: "Spot light",
+    keys: ["Digit8"],
+    hint: "8",
+  },
   comms: {
     group: "Helm",
     when: helm,

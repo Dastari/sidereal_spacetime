@@ -83,6 +83,7 @@ import {
   sideGunLengthM,
   type MountArc,
 } from "./ship-mount-tiles";
+import { isShipLamp } from "./ship-lamps";
 import {
   readPrefabLogic,
   validateLogicWiring,
@@ -2758,7 +2759,7 @@ export function validateMount(
     );
   }
   // 2026-09-29 mount rules (documents with `mountTiles`): weapons and sensors only on roof mount
-  // tiles; only propulsion and side guns on side/aft faces (edge openings are hull doors, not mounts).
+  // tiles; only propulsion, side guns and lamps on side/aft faces (edge openings are hull doors, not mounts).
   const strict = doc.mountTiles !== undefined;
   const onTile = mount.tile !== undefined;
   if (onTile) {
@@ -2790,10 +2791,10 @@ export function validateMount(
   if (strict && mount.attach === "face" && spec.category !== "propulsion") {
     const along =
       mount.normal === "port" || mount.normal === "starboard" ? 0 : 1;
-    if (!isSideGun(spec))
+    if (!isSideGun(spec) && !isShipLamp(spec.id))
       err(
         "mount.side-engines-only",
-        `Only engines and side guns mount on side or aft faces; move ${spec.label} to the roof`,
+        `Only engines, side guns and lamps mount on side or aft faces; move ${spec.label} to the roof`,
       );
     else if (!Number.isInteger(mount.at[along] - spec.cells[0] / 2))
       err("mount.face-grid", `${spec.label} must stand on whole tiles`);
@@ -4258,6 +4259,13 @@ const BASTION_R4 = bastionPropulsion("bastion-propulsion-v2", 1.5, 8, 6);
 const BASTION_R5 = bastionPropulsion("bastion-propulsion-v3", 1.6, 9, 7);
 /** The plan that replaces it is 23 t heavier, with medium jets instead of small ones. */
 const BASTION_PLAN = bastionPropulsion("bastion-plan-propulsion-v1", 1.5, 5, 3);
+/** With a large drone bay and lamps on the roof, 2 t more. */
+const BASTION_PLAN_BAY = bastionPropulsion(
+  "bastion-plan-propulsion-v2",
+  1.53,
+  5.07,
+  3.05,
+);
 /** These plans have to fly like the lighter or stronger ships they replace. */
 function planPropulsion(
   revision: string,
@@ -4355,7 +4363,39 @@ const INSTALLED = new Map([
     planPropulsion("galloper-propulsion-v1", "thrust-block.sm", 0.65, 1, 1),
   ],
 ]);
+/** From the revision with the drone bay on: drives and thrusters that carry its weight. */
+const WITH_DRONE_BAY = new Map([
+  [
+    "ind.m.mule-plan",
+    {
+      since: 4,
+      rating: planPropulsion(
+        "mule-plan-propulsion-v1",
+        "thrust-block.lg",
+        1.015,
+        1.015,
+        1.02,
+      ),
+    },
+  ],
+  [
+    "fed.l.albatross-plan",
+    {
+      since: 3,
+      rating: planPropulsion(
+        "albatross-plan-propulsion-v1",
+        "thrust-block.xl",
+        1.012,
+        1.012,
+        1.01,
+      ),
+    },
+  ],
+  ["fed.l.bastion-plan", { since: 3, rating: BASTION_PLAN_BAY }],
+]);
 export function installedPropulsion(doc: ShipPrefabDocumentV1) {
+  const bay = WITH_DRONE_BAY.get(doc.id);
+  if (bay && doc.revision >= bay.since) return bay.rating;
   const installed = INSTALLED.get(doc.id);
   if (installed) return installed;
   if (doc.id === "fed.l.bastion-plan") return BASTION_PLAN;

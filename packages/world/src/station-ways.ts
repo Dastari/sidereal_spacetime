@@ -68,7 +68,9 @@ import { activeCharacterFor } from "./active-character";
 import { reachNow } from "./seat-reach";
 import { stationPassages } from "./station-passages";
 import { stationPower, stationPowered } from "./station-power";
+import { hangarOf } from "./station-hangars";
 import {
+  ALL_HANGARS,
   stationPeople,
   stationPlaceOf,
   stationStructureOf,
@@ -274,7 +276,8 @@ function walkersOf(
   sweptFrom?: ReadonlyMap<string, readonly [number, number]>,
 ) {
   const walkers: StationWalker[] = [];
-  for (const person of stationPeople(ctx, stationId)) {
+  // The doors open for everybody, also for who comes out of a ship's own hangar.
+  for (const person of stationPeople(ctx, stationId, ALL_HANGARS)) {
     const at = wingPlaceOf(station, person);
     if (!at) continue;
     const prev = sweptFrom?.get(person.body.id);
@@ -289,6 +292,7 @@ function walkersOf(
       ...at,
       id: person.body.id,
       staff: isStaff(ctx, person.body.owner),
+      hangar: (padId) => !!hangarOf(ctx, person.body.id, stationId, padId),
       from:
         fromPlace && fromPlace.wing === at.wing && fromPlace.deck === at.deck
           ? [fromPlace.x, fromPlace.y]

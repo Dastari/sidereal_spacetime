@@ -29,6 +29,21 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = ViewCtx<InferSchema<typeof world>>["db"];
 type Body = NonNullable<ReturnType<Db["evaBody"]["characterId"]["find"]>>;
 
+/** Ships whose owner gave this person the right to the cargo. Without `nowMicros` the world step
+ * takes the old ones away. */
+function* friendsShips(db: Db, characterId: string, nowMicros = 0n) {
+  const owner = db.character.id.find(characterId)?.owner;
+  if (!owner) return;
+  for (const g of db.shipInventoryGrant.by_grantee.filter(owner))
+    if (
+      g.granteeId === characterId &&
+      g.capability === "inventory.transfer" &&
+      !g.revoked &&
+      (!nowMicros || g.expiresMicros > nowMicros)
+    )
+      yield g.shipId;
+}
+
 /** The ship whose weapons somebody on a spacewalk reaches, and their containers. It does not read
  * where they float, so a view on it runs only when that changes. */
 export function outsideReach(db: Db, characterId: string) {
@@ -66,7 +81,11 @@ export function outsideReach(db: Db, characterId: string) {
     );
   }
   const access = db.gameShipAccess.shipId.find(row.instanceId);
-  if (access?.characterId !== characterId || access.lifecycle !== "active")
+  if (
+    access?.lifecycle !== "active" ||
+    (access.characterId !== characterId &&
+      ![...friendsShips(db, characterId)].includes(row.instanceId))
+  )
     return undefined;
   return { visit, containerIds, station: undefined, admission: undefined };
 }
@@ -93,10 +112,10 @@ export const outsideFrame = (shipId: string): DeckCollisionFrame => ({
 type Weapon = AmmoSocket & { reachM: number };
 const socketsOf = new WeakMap<object, Weapon[]>();
 /** After the bodies moved. */
-export function stepOutsideReach({ db }: Context, tick: bigint) {
+export function stepOutsideReach({ db, timestamp }: Context, tick: bigint) {
   if (tick % 4n) return;
   for (const body of db.evaBody.iter()) {
-    const row = reachOf(db, body),
+    const row = reachOf(db, body, timestamp.microsSinceUnixEpoch),
       old = db.characterCargoReach.id.find(body.characterId);
     if (!row) {
       if (old?.deckId === OUTSIDE_DECK)
@@ -110,11 +129,15 @@ export function stepOutsideReach({ db }: Context, tick: bigint) {
       db.characterCargoReach.id.update(row);
   }
 }
-function reachOf(db: Db, body: Body) {
-  for (const { shipId, characterId } of db.gameShipAccess.by_owner.filter(
-    body.owner,
-  )) {
-    if (characterId !== body.characterId) continue;
+function reachOf(db: Db, body: Body, nowMicros: bigint) {
+  const own = [...db.gameShipAccess.by_owner.filter(body.owner)].flatMap(
+    ({ shipId, characterId }) =>
+      characterId === body.characterId ? [shipId] : [],
+  );
+  for (const shipId of [
+    ...own,
+    ...friendsShips(db, body.characterId, nowMicros),
+  ]) {
     const pose = shipMotionOf(db, shipId);
     if (pose?.systemId !== body.systemId) continue;
     const rig =

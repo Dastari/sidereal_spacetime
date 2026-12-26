@@ -482,6 +482,8 @@ export function stationFloor(
         );
     }
   for (const berth of plan.berths) {
+    // A landing pad has marks of its own.
+    if (berth.kind === "pad") continue;
     const room = roomById.get(berth.room)!;
     // The rim of its channel is the mark of a hangar's landing field.
     if (stationChannel(plan, berth)) continue;
@@ -849,6 +851,7 @@ export function stationFloor(
 
   // Berth numbers, read on the way to the ship.
   for (const berth of plan.berths) {
+    if (berth.kind === "pad") continue;
     const room = roomById.get(berth.room)!;
     const facing = ([0, 1, 2, 3] as const).find(
       (f) =>

@@ -84,7 +84,6 @@ type Placing =
   | {
       readonly what: "piece";
       readonly piece: string;
-      readonly room: string;
       /** Left out until somebody turns it: its back goes to the nearest wall. */
       turn?: number;
       readonly paint?: string;
@@ -214,6 +213,13 @@ export function createStationDesigner(host: StationDesignerHost) {
       ? roomOf(work!.plan.fixtures.find((f) => f.id === pick.id)?.room)
       : undefined;
   };
+  /** The room under the pointer, on the deck that is shown. */
+  const roomUnder = (at: StationPoint): StationRoom | undefined => {
+    const { wing, deck } = host.deck();
+    return work?.plan.rooms.find(
+      (r) => r.wing === wing && r.deck === deck && within(r.rect, at),
+    );
+  };
   const picked = () => {
     const pick = work?.pick;
     if (pick?.kind !== "piece") return undefined;
@@ -307,12 +313,8 @@ export function createStationDesigner(host: StationDesignerHost) {
       const { points, wrong } = doorFor(p, at);
       return { points, reason: wrong };
     }
-    const room = roomOf(p.room);
-    if (!room || !within(room.rect, at))
-      return {
-        points: [],
-        reason: `Stay inside ${room?.name ?? "the room"}`,
-      };
+    const room = roomUnder(at);
+    if (!room) return { points: [], reason: "Furniture goes into a room" };
     const row = newRow(p, room, at);
     return {
       points: stationPieceFootprint(row).corners,
@@ -351,8 +353,8 @@ export function createStationDesigner(host: StationDesignerHost) {
       if (first?.do === "add-door")
         host.pick({ kind: "door", id: first.door.id });
     } else {
-      const room = roomOf(p.room);
-      if (!room || !within(room.rect, at)) return;
+      const room = roomUnder(at);
+      if (!room) return host.refuse("Furniture goes into a room");
       const rows = roomRows(work.plan, room.id);
       if (!setRows(room.id, [...rows, newRow(p, room, at)])) return;
       placing = undefined;
@@ -484,18 +486,18 @@ export function createStationDesigner(host: StationDesignerHost) {
                     },
                   ]
                 : []),
-              ...[...STATION_PIECES].map(
-                ([piece, { group, bounds }]): PaletteCommand => ({
-                  id: `piece-${piece}`,
-                  label: stationPieceName(piece),
-                  group: GROUPS[group] ?? group,
-                  detail: `${(bounds[3] - bounds[0]).toFixed(1)} × ${(bounds[4] - bounds[1]).toFixed(1)} m`,
-                  keywords: piece,
-                  run: () => start({ what: "piece", piece, room: room.id }),
-                }),
-              ),
             ]
           : []),
+        ...[...STATION_PIECES].map(
+          ([piece, { group, bounds }]): PaletteCommand => ({
+            id: `piece-${piece}`,
+            label: stationPieceName(piece),
+            group: GROUPS[group] ?? group,
+            detail: `${(bounds[3] - bounds[0]).toFixed(1)} × ${(bounds[4] - bounds[1]).toFixed(1)} m`,
+            keywords: piece,
+            run: () => start({ what: "piece", piece }),
+          }),
+        ),
       ],
     );
   };
@@ -558,7 +560,7 @@ export function createStationDesigner(host: StationDesignerHost) {
           icon: iconPainter("copy"),
           action: () =>
             start({
-              ...{ what: "piece", piece: piece.row[0], room: piece.room.id },
+              ...{ what: "piece", piece: piece.row[0] },
               ...{ turn: piece.row[4], paint: piece.row[5] },
             }),
         });
@@ -641,7 +643,7 @@ export function createStationDesigner(host: StationDesignerHost) {
             ? "Press where the new room goes, beside another one"
             : placing.what === "door"
               ? "Press on a wall between two rooms"
-              : "Press where it goes",
+              : "Press in the room where it goes",
         shape: ([x, y]) => shape([x, y]),
         place: ([x, y]) => place([x, y]),
         cancel: stop,

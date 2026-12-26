@@ -20,6 +20,7 @@ import type { Node } from "@babylonjs/core/node";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import { createBlockedTest } from "./combat-pick";
+import { sceneBlockCode, shareWithScene } from "./scene-block";
 
 /** Metres around the middle of the body, as seen from the camera. */
 export const SEE_PLAYER_RADIUS_M = 1.5;
@@ -215,9 +216,8 @@ const VALUES = [
 ] as const;
 /** Both places as the shader wants them. The game draws around the camera, so far places stay
  * exact. While closed the shader asks for no place, and none is sent. */
-function write(buffer: UniformBuffer, scene: Scene, circle: Circle) {
+function write(buffer: UniformBuffer, eye: Vector3, circle: Circle) {
   const { strength, cell, shipStrength, middle, above } = circle,
-    eye = scene.floatingOriginOffset,
     area = shipStrength ? circle.ship : NO_SHIP,
     { way, half, bay } = area;
   buffer.updateFloat4(
@@ -252,45 +252,18 @@ function write(buffer: UniformBuffer, scene: Scene, circle: Circle) {
     0,
   );
 }
-/** The circle moves with every step, and one changed number sends all settings of a material
- * again. So it stands beside the camera, in the block of the scene: that is sent once for each
- * view as it is. A block of its own would cost a lamp where only twelve are allowed. */
-function shareWithScene(scene: Scene, circle: Circle) {
-  const use = scene.setSceneUniformBuffer,
-    finish = scene.finalizeSceneUbo,
-    written = new WeakMap<UniformBuffer, { at: Vector3; step: number }>();
-  // Every view passes here with its own block, before anything is written to it.
-  scene.setSceneUniformBuffer = (block) => {
-    if (!block.has(VALUES[0]) && !block.getBuffer())
-      for (const name of VALUES) block.addUniform(name, 4);
-    use.call(scene, block);
-  };
-  scene.finalizeSceneUbo = () => {
-    const block = scene.getSceneUniformBuffer(),
-      eye = scene.floatingOriginOffset,
-      last = written.get(block);
-    // Asked for again by every material.
-    if (last?.step !== circle.step || !last.at.equals(eye)) {
-      if (block.has(VALUES[0])) write(block, scene, circle);
-      written.set(block, { at: eye.clone(), step: circle.step });
-    }
-    return finish.call(scene);
-  };
-  const first = scene.getSceneUniformBuffer();
-  scene.setSceneUniformBuffer(scene.createSceneUniformBuffer());
-  first.dispose();
-}
-
 /** The code is always present: the first wall never waits for a shader. */
 class SeePlayer extends MaterialPluginBase {
   private readonly shared: boolean;
+  private readonly owner: Scene;
   constructor(
     material: Material,
     private readonly circle: Circle,
   ) {
     super(material, NAME, 301, { SEE_PLAYER: false, SEE_SHIP: false });
     this.doNotSerialize = true;
-    this.shared = material.getScene().getEngine().supportsUniformBuffers;
+    this.owner = material.getScene();
+    this.shared = this.owner.getEngine().supportsUniformBuffers;
     // Without this `hardBindForSubMesh` is never called. Before `_enable`.
     this.registerForExtraEvents = !this.shared;
     this._enable(true);
@@ -318,7 +291,7 @@ class SeePlayer extends MaterialPluginBase {
     };
   }
   override hardBindForSubMesh(buffer: UniformBuffer, scene: Scene) {
-    if (!this.shared) write(buffer, scene, this.circle);
+    if (!this.shared) write(buffer, scene.floatingOriginOffset, this.circle);
   }
   override getCustomCode(
     type: string,
@@ -326,16 +299,9 @@ class SeePlayer extends MaterialPluginBase {
   ): Record<string, string> | null {
     const gpu = language === ShaderLanguage.WGSL,
       // Both halves of a program must know the same block.
-      block: Record<string, string> = !this.shared
-        ? {}
-        : gpu
-          ? {
-              "!taaJitter\\s*:\\s*vec2<f32>\\s*,\\s*\\}": `taaJitter : vec2<f32>,\n${VALUES.map((n) => `${n} : vec4<f32>,`).join("\n")}}`,
-            }
-          : {
-              // The end stands on a line of its own: WebGL2 loses a `;` that is left alone there.
-              "!mat4 inverseProjection;\\s*\\}\\s*;": `mat4 inverseProjection;\n${VALUES.map((n) => `vec4 ${n};`).join("\n")}\n};`,
-            };
+      block: Record<string, string> = this.shared
+        ? sceneBlockCode(this.owner, gpu)
+        : {};
     if (type !== "fragment") return type === "vertex" ? block : null;
     const circle = gpu ? "scene.seePlayer" : "seePlayer",
       ship = gpu ? "scene.seeShip" : "seeShip",
@@ -435,7 +401,11 @@ export function createSeePlayer(scene: Scene) {
     ...{ ship: NO_SHIP, shipStrength: 0 },
   };
   circles.set(scene, circle);
-  if (scene.getEngine().supportsUniformBuffers) shareWithScene(scene, circle);
+  shareWithScene(scene, {
+    fields: VALUES.map((name) => [name] as const),
+    write: (buffer, eye) => write(buffer, eye, circle),
+    step: () => circle.step,
+  });
   // Registered per process, so other scenes are left alone.
   RegisterMaterialPlugin(NAME, (material) => {
     const own = circles.get(material.getScene());

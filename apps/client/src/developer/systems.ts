@@ -27,6 +27,7 @@ import {
   type FieldBrushStroke,
 } from "@sidereal/content/asteroid-fields";
 import { CELESTIAL_ASSETS } from "@sidereal/content/celestial-assets";
+import { starKind } from "@sidereal/content/stars";
 import {
   mapBodyOutline,
   moveMapBody,
@@ -37,6 +38,7 @@ import {
 } from "@sidereal/content/system-map";
 import { newMapZone } from "@sidereal/content/zones";
 import { FIELD_LIMITS, fieldOrigin } from "@sidereal/sim/asteroid-fields";
+import { spaceRegion, type SpaceRegion } from "@sidereal/sim/space-background";
 import {
   liveDraftId,
   type DraftChange,
@@ -53,6 +55,7 @@ import {
 } from "@sidereal/sim/system-draft";
 import { fieldBounds, fieldCount } from "@sidereal/sim/system-map";
 import { splitZoneEdge } from "@sidereal/sim/zone-path";
+import { ambienceGroups, type HasAmbience } from "./ambience-form";
 import {
   areaGroups,
   bodyGroups,
@@ -108,6 +111,10 @@ export interface SystemsHost {
     id: string;
     at: Place & { systemId: string };
   }) => void;
+  /** Puts the camera there in the world and stays in this room. */
+  readonly visit?: (at: Place & { systemId: string }) => void;
+  /** The map that is seen in the world is another one now. */
+  readonly seen?: () => void;
   readonly storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   readonly files?: SystemFiles;
 }
@@ -277,13 +284,13 @@ export function addThing(
     )!,
     radius = middle(
       alike.map((b) => b.radius),
-      { star: 72, planet: 30, moon: 7 }[kind],
+      { star: starKind(look.id)?.radiusM ?? 72, planet: 30, moon: 7 }[kind],
     );
   d.bodies.push({
     ...{ id, name: `New ${kind}`, kind, radius, x: at.x, y: at.y },
     height: lying(radius),
     appearance: look.id,
-    seed: "seed" in look ? look.seed : 1,
+    seed: look.seed ?? 1,
     parentId:
       kind === "star"
         ? null
@@ -320,7 +327,10 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     readings = 0,
     waiting = 0,
     closed = false,
-    fitted = false;
+    fitted = false,
+    /** The world is seen behind the form, as this map makes it. */
+    world = false,
+    shown: { of?: Doc; region?: SpaceRegion } = {};
   let tree: { of?: Doc; nodes: readonly TreeItem[]; total: number } = {
     ...{ nodes: [], total: 0 },
   };
@@ -471,8 +481,30 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     ui.invalidate();
     return done;
   };
+  /** A slider that still moves. It becomes one step when it rests or something else is done. */
+  let moving:
+    | {
+        key: string;
+        run: (map: Doc) => void;
+        timer: ReturnType<typeof setTimeout>;
+      }
+    | undefined;
+  const settle = () => {
+    if (!moving) return;
+    const { run, timer } = moving;
+    clearTimeout(timer);
+    moving = undefined;
+    edit(run);
+  };
+  const soon = (key: string, run: (map: Doc) => void) => {
+    if (moving && moving.key !== key) settle();
+    clearTimeout(moving?.timer);
+    moving = { key, run, timer: setTimeout(settle, 400) };
+    during(false, run);
+  };
   /** Shows the step at once and sends it. False: it is not possible, and why has been said. */
   const edit = (run: (map: Doc) => void) => {
+    settle();
     preview = undefined;
     const now = draft();
     if (!now) return false;
@@ -644,6 +676,7 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     // A press on a heading only opens it.
     if (node && node !== "system" && !readNode(node)) return;
     if (node === selected) return;
+    settle();
     selected = node;
     point = undefined;
     painting = false;
@@ -1090,10 +1123,21 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
         : []),
     ];
   };
+  /** In the world: to the middle of what is selected, or of the map. */
+  const visit = () => {
+    const d = doc(),
+      now = chosen(),
+      at =
+        d && now?.list === "fields"
+          ? fieldOrigin(now.item as Field, d.bodies)
+          : (now?.item ?? view.middle());
+    if (d && at) host.visit?.({ x: at.x, y: at.y, systemId: d.id });
+  };
   const focus = (node: string) => {
     const at = readNode(node),
       d = doc();
     if (!d) return;
+    if (world) return visit();
     const item =
       at && (d[at.list] ?? []).find((i: { id: string }) => i.id === at.id);
     if (!item) return view.fit();
@@ -1167,6 +1211,21 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
               },
             ]
           : []),
+      ...(open && host.visit
+        ? [
+            {
+              ...{ kind: "toggle", id: "world", label: "See it in the world" },
+              icon: iconPainter("eye"),
+              active: world,
+              change: () => {
+                world = !world;
+                if (world) visit();
+                host.seen?.();
+                ui.invalidate();
+              },
+            } satisfies ToolbarItem,
+          ]
+        : []),
       {
         ...{ id: "save", label: "Save the map as a file" },
         icon: iconPainter("download"),
@@ -1194,11 +1253,25 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
         ? (run: (map: Doc) => void) => void edit(run)
         : undefined,
       close = () => select(undefined);
+    const space = (of: (map: Doc) => HasAmbience | undefined) => {
+      const on = (run: (a: HasAmbience) => void) => (map: Doc) => {
+        const a = of(map);
+        if (a) run(a);
+      };
+      return ambienceGroups(
+        of(d) ?? {},
+        change && {
+          now: (run) => change(on(run)),
+          soon: (key, run) => soon(`${selected}-${key}`, on(run)),
+        },
+        selected === "system",
+      );
+    };
     if (selected === "system")
       return {
         ...{ title: nameText(d.name), detail: "Star system", close },
         ...{ icon: "galaxy" as const, tools: [] },
-        groups: systemGroups(d, change),
+        groups: [...systemGroups(d, change), ...space((map) => map)],
       };
     const now = chosen();
     if (!now) return undefined;
@@ -1355,14 +1428,19 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
             ? gateGroups(d, item as Gate, change, knownSystems)
             : itemList === "depots"
               ? depotGroups(d, item as Depot, change)
-              : areaGroups(
-                  d,
-                  itemList,
-                  item as Zone,
-                  change,
-                  point,
-                  brushConfig,
-                ),
+              : [
+                  ...areaGroups(
+                    d,
+                    itemList,
+                    item as Zone,
+                    change,
+                    point,
+                    brushConfig,
+                  ),
+                  ...space((map) =>
+                    map[itemList]?.find(({ id }) => id === item.id),
+                  ),
+                ],
     };
   };
   const step = (what: "undo" | "redo") => {
@@ -1376,6 +1454,7 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
       last && {
         label: last.words,
         run: () => {
+          settle();
           // The words of the next step come with the answer.
           if (!waiting) void send(now.id, { do: what }, "It was not done");
         },
@@ -1385,12 +1464,22 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
   const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   return {
     any: () => host.may(),
+    inWorld: () => world,
+    /** The space of the map on the table, while it is looked at in the world. */
+    region: (systemId: string) => {
+      const d = doc();
+      if (!world || d?.id !== systemId) return undefined;
+      if (shown.of !== d) shown = { of: d, region: spaceRegion(d) };
+      return shown.region;
+    },
     open() {
       if (!host.may()) return;
       if (open) void show(open.id);
       else void start();
     },
     rest() {
+      settle();
+      world = false;
       placing = undefined;
       painting = false;
       strokeBuf = undefined;
@@ -1400,6 +1489,7 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
       if (open && !waiting) void show(open.id);
     },
     close() {
+      settle();
       closed = true;
     },
     steps: () => ({ undo: step("undo"), redo: step("redo") }),
@@ -1411,7 +1501,10 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
         preview = undefined;
       } else if (placing) placing = undefined;
       else if (point !== undefined) point = undefined;
-      else if (selected) select(undefined);
+      else if (world) {
+        world = false;
+        host.seen?.();
+      } else if (selected) select(undefined);
       else return false;
       ui.invalidate();
       return true;
@@ -1486,6 +1579,7 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
       ];
     },
     draw(r: Rect) {
+      if (world && shown.of !== doc()) host.seen?.();
       const d = doc(),
         now = draft(),
         kept = open?.document;
@@ -1527,6 +1621,7 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
             ? area.item
             : undefined;
       view.draw(r, {
+        world,
         outliner: {
           ...{ title: "On this map", icon: "galaxy", select },
           ...{ nodes: tree.nodes, total: tree.total, selected },
