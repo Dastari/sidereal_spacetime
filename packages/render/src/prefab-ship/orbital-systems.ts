@@ -217,14 +217,21 @@ export function shipSystems(
       }
       health.clear();
       faults.clear();
+      const damage = new Map<string, number>();
       for (const row of state?.damage ?? []) {
         health.set(row.id, row);
-        if (row.objectId && row.hp < row.maxHp)
+        if (row.objectId && row.hp < row.maxHp) {
           faults.set(row.objectId, row.hp <= 0 ? "off" : "damaged");
+          damage.set(row.objectId, fraction(1 - row.hp / row.maxHp));
+        }
       }
       // A changed visit or loss of the owner-only projection drops all
       // previous faults, even if the new hull uses identical mount names.
       for (const id of state?.resting ?? []) faults.set(id, "off");
+      if (!sameRows(controls.damage, damage, (a, b) => a === b)) {
+        controls.damage = damage;
+        shown = true;
+      }
       controls.mountFaults = faults;
       const out = new Set<string>();
       for (const [id, fault] of faults) if (fault === "off") out.add(id);
