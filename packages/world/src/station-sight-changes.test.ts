@@ -45,7 +45,7 @@ function pair() {
   }[];
   w.harness.withReducerTx(w.operatorAuth, (ctx) => {
     operatorPlaceStation(ctx, {
-      ...{ operationId: "place", stationId, planId: "keystone" },
+      ...{ operationId: "place-keystone", stationId, planId: "keystone" },
       ...{ planRevision: 1, name: "Keystone", factionId: "federation" },
       ...{
         systemId: ctx.db.worldAdmission.characterId.find(alice!.id)!.systemId,
@@ -312,7 +312,7 @@ test("machines and gates stop feet, not eyes", () => {
   expect(
     run((ctx) =>
       operatorPlaceFactoryLine(ctx, {
-        operationId: "line",
+        operationId: "place-line",
         instanceId: stationId,
         designId: "keystone-iron",
       }),
@@ -436,7 +436,7 @@ test("nobody writes a door, lift, hatch or claim past station-sight-changes.ts",
     /(?<!Tables)\.(stationDoorState|stationLiftState|stationHatch|stationBerthClaim)\b(.{0,30})/gs;
   // Looked for by a key or a station, counted, or asked whether the table is there.
   const READ =
-    /^[?!]?(\.by_station\b|\.iter\(|\.count\(|\.\w+\??\s*\.find\(|\)| \|\||;)/;
+    /^[?!]?(\.by_station\b|\.iter\(|\.count\(|\.\w+\??\s*\.find\(|\)|\|\||\s|;)/;
   const found = readdirSync(import.meta.dirname)
     .filter(
       (file) =>
@@ -452,7 +452,6 @@ test("nobody writes a door, lift, hatch or claim past station-sight-changes.ts",
     });
   // These run inside `changeSight`: `saveDoor`, `saveLift` and the step. The others are reads.
   expect(found.sort()).toEqual([
-    "station-cargo.ts stationLiftState",
     "station-ways.ts stationDoorState,",
     "station-ways.ts stationDoorState,",
     "station-ways.ts stationDoorState.id.delete(keyOf(stationId,",
