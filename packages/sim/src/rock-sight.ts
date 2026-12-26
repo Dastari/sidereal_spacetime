@@ -1,7 +1,7 @@
 /**
- * What somebody who looks at a rock may be told about its ore (#1786). A proposal: nothing uses this yet.
- * Place, size and outline of a rock are open to all. Where its ore lies has to come from a secret of the
- * server, and only this much of it leaves the server while the rock is in sight.
+ * What somebody who looks at a rock may be told about its ore (#1786). Place, size and outline of a rock
+ * are open to all. What is in it, and where, comes from a secret of the server (`rock-contents.ts`), and
+ * only this much of it leaves the server while the rock is in sight.
  */
 export const ROCK_SIGHT = {
   /** The skin of a rock is told in so many squares either way. */
@@ -43,6 +43,46 @@ export function oreInCuts(
         if (x >= 0 && y >= 0 && x < n && y < n && solid[to])
           seen[to] = vein[to]!;
       }
+  }
+  return seen;
+}
+
+const LETTERS =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+/** The squares of the skin as 24 letters, for a row of a view. */
+export function packSkin(skin: ArrayLike<number>) {
+  let out = "";
+  for (let k = 0; k < skin.length; k += 6) {
+    let six = 0;
+    for (let i = 0; i < 6; i++) if (skin[k + i]) six |= 1 << i;
+    out += LETTERS[six];
+  }
+  return out;
+}
+/** No ore anywhere if this is no skin. */
+export function unpackSkin(packed = "") {
+  const skin = new Uint8Array(ROCK_SIGHT.squares ** 2);
+  if (packed.length * 6 === skin.length)
+    for (let k = 0; k < skin.length; k++)
+      skin[k] = (LETTERS.indexOf(packed[Math.floor(k / 6)]!) >> (k % 6)) & 1;
+  return skin;
+}
+/** What `oreInCuts` tells, as text: a letter for each kind of cell and how many of them follow. */
+export function packOre(seen: ArrayLike<number>) {
+  let out = "";
+  for (let k = 0, from = 0; k < seen.length; k++)
+    if (seen[k + 1] !== seen[k]) {
+      out += LETTERS[seen[k]! + 2]! + (k + 1 - from);
+      from = k + 1;
+    }
+  return out;
+}
+export function unpackOre(packed: string, n: number) {
+  const seen = new Int8Array(n * n).fill(-2);
+  let k = 0;
+  for (const [, letter, many] of packed.matchAll(/([A-Z])(\d+)/g)) {
+    seen.fill(LETTERS.indexOf(letter!) - 2, k, k + Number(many));
+    k += Number(many);
   }
   return seen;
 }
