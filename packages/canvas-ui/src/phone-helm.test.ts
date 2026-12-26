@@ -35,8 +35,9 @@ type Listener = (e: object) => void;
 function helm(
   w: number,
   h: number,
-  name: string,
+  name: string | (typeof states)[string],
   change: Partial<GameUIActions> = {},
+  touch = true,
 ) {
   vi.stubGlobal("innerWidth", w);
   vi.stubGlobal("innerHeight", h);
@@ -60,7 +61,7 @@ function helm(
   const { canvas } = f.ui;
   vi.spyOn(window, "addEventListener").mockImplementation(listen as never);
   canvas.addEventListener = listen as never;
-  let state = states[name]!;
+  let state = typeof name === "string" ? states[name]! : name;
   const actions = {
       ...fixtureActions(
         () => state,
@@ -95,7 +96,7 @@ function helm(
   };
   settle();
   // The first touch brings up the thumbs.
-  tap(w / 2, h - 2);
+  if (touch) tap(w / 2, h - 2);
   const hit = (id: string) => ui.hits.find((q) => q.id === id)?.rect,
     now = {
       ...{ situation: "helm" as const, aiming: false },
@@ -238,4 +239,21 @@ it.each([
     expect(panel.hit(id), which).toBeDefined();
     free(which, panel);
   }
+});
+
+it("keeps the damage beside an open window, in one line until it is pressed (#1792)", () => {
+  const { objectDetails } = states.station!,
+    game = helm(1280, 720, { ...states.trouble!, objectDetails }, {}, false),
+    window = game.hit("object-details-surface")!,
+    fold = game.hit("ship-trouble-fold")!;
+  expect(fold.x).toBeGreaterThanOrEqual(window.x + window.w);
+  expect(fold.h).toBe(48);
+  game.press("ship-trouble-fold");
+  const list = game.panelAt(fold)!;
+  expect(list.h).toBeGreaterThan(100);
+  expect(overlaps(list, window)).toBe(false);
+  // Without a window it has its old place.
+  const alone = helm(1280, 720, "trouble", {}, false);
+  expect(alone.hit("ship-trouble-fold")).toBeUndefined();
+  expect(alone.ui.panels.some((r) => r.x === 12 && r.h > 100)).toBe(true);
 });

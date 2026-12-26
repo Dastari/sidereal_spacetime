@@ -4,6 +4,10 @@ import { PHYSICAL_CATALOG } from "@sidereal/content/physical-definitions";
 import { LAB_WEAPONS } from "@sidereal/content/weapons";
 import { buildShipComponentCatalog } from "@sidereal/content/ship-components-source";
 import {
+  isFacility,
+  shippedMachineNumbers,
+} from "@sidereal/content/machine-numbers";
+import {
   CONTENT_DEFINITION_SEED,
   SEEDED_DEFINITION_KINDS,
   INTERACTION_SEED,
@@ -35,7 +39,9 @@ describe("kind registry", () => {
       expect(spec.kind).toBe(kind);
       const template = spec.template("example");
       if (kind === "item") template.id = "example";
-      expect(issuesOf(validateDefinition(kind, "example", template))).toEqual(
+      // There are no new machines, only other numbers for the ones there are.
+      const id = kind === "facility" ? "smelter" : "example";
+      expect(issuesOf(validateDefinition(kind, id, template))).toEqual(
         // Nothing else says what a new item is.
         kind === "item"
           ? ["tags: Choose at least one tag that says what this is"]
@@ -56,6 +62,7 @@ describe("kind registry", () => {
       "weapon",
       "component",
       "interaction",
+      "facility",
       "quest",
       "dialogue",
       "scene",
@@ -129,7 +136,9 @@ describe("seed reproduces the code catalogues", () => {
                     ),
                   ),
                 )
-              : INTERACTION_SEED[entry.definitionId];
+              : isFacility(entry.definitionId)
+                ? shippedMachineNumbers(entry.definitionId)
+                : INTERACTION_SEED[entry.definitionId];
       expect(JSON.parse(result.canonical)).toEqual(source);
     }
   });

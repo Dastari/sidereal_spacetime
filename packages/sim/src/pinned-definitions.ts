@@ -28,7 +28,7 @@ export interface DefinitionRegistryReader {
   revision(ref: string): PinnedRevision | undefined;
   /** Newest published, not retired revision; undefined when the registry has no such definition. */
   currentRevision?(
-    kind: "item" | "weapon",
+    kind: "item" | "weapon" | "facility",
     definitionId: string,
   ): bigint | undefined;
 }

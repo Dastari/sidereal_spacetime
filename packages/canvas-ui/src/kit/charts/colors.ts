@@ -1,4 +1,4 @@
-import { uiTheme } from "@sidereal/ui/theme";
+import { themed, uiTheme } from "@sidereal/ui/theme";
 
 const c = uiTheme.colors;
 
@@ -17,14 +17,10 @@ export const seriesColors = [
   "#3d7ff0",
 ] as const;
 /** Low to high, one hue. The low end recedes into the panel. */
-export const sequentialColors = [
-  c.raised,
-  "#1a5687",
-  "#1b77ad",
-  "#1a99d0",
-  "#55bdea",
-  "#a4defa",
-] as const;
+export const sequentialColors = themed(
+  () =>
+    [c.raised, "#1a5687", "#1b77ad", "#1a99d0", "#55bdea", "#a4defa"] as const,
+);
 /** Below, at and above a reference. The middle is neutral. */
 export const divergingColors = [
   "#e76624",
@@ -74,14 +70,14 @@ export const seriesStyle = (slot: number): SeriesStyle =>
 export type Tone =
   "data" | "neutral" | "good" | "warning" | "critical" | "unknown";
 /** State colours. Always shown beside a word or `toneGlyph`, never alone. */
-export const toneColor: Readonly<Record<Tone, string>> = {
+export const toneColor: Readonly<Record<Tone, string>> = themed(() => ({
   data: c.primary,
   neutral: c.textSecondary,
   good: c.success,
   warning: c.warning,
   critical: c.signalRed,
   unknown: c.textMuted,
-};
+}));
 export const toneWord: Readonly<Record<Tone, string>> = {
   data: "",
   neutral: "",
@@ -92,26 +88,32 @@ export const toneWord: Readonly<Record<Tone, string>> = {
 };
 
 /** Colours of the crew and ship vitals, matching the character select screen. */
-export const vitalColors = {
-  health: c.health,
-  shield: c.shield,
-  energy: c.energy,
-  stamina: c.stamina,
-  oxygen: c.primary,
-  fuel: "#e76624",
-} as const;
+export const vitalColors = themed(
+  () =>
+    ({
+      health: c.health,
+      shield: c.shield,
+      energy: c.energy,
+      stamina: c.stamina,
+      oxygen: c.primary,
+      fuel: "#e76624",
+    }) as const,
+);
 
-export const chartInk = {
-  text: c.text,
-  label: c.textSecondary,
-  muted: c.textMuted,
-  axis: c.border,
-  surface: c.panel,
-  well: c.input,
-  track: c.raised,
-  dark: c.background,
-  focus: c.primary,
-} as const;
+export const chartInk = themed(
+  () =>
+    ({
+      text: c.text,
+      label: c.textSecondary,
+      muted: c.textMuted,
+      axis: c.border,
+      surface: c.panel,
+      well: c.input,
+      track: c.raised,
+      dark: c.background,
+      focus: c.primary,
+    }) as const,
+);
 
 const parsed = new Map<string, readonly [number, number, number]>();
 function channels(hex: string) {
