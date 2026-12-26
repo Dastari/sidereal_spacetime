@@ -107,6 +107,38 @@ export const HULL_PLAN_REQUIREMENTS: Readonly<
   }),
 });
 
+/** What the ships that are designed at a size have, from the least to the most, so that a player knows
+ * what a larger plan is for. Ships of raiders do not count. A test compares it with the designs. */
+export interface HullPlanShips {
+  readonly beds: readonly [number, number];
+  readonly cargoM2: readonly [number, number];
+  readonly guns: readonly [number, number];
+  /** Metres a second of the fastest. */
+  readonly cruiseMs: number;
+  /** What of a production line has room in the largest hold. */
+  readonly line: "line" | "smelter" | "nothing";
+}
+export const HULL_PLAN_SHIPS: Readonly<
+  Partial<Record<HullPlanId, HullPlanShips>>
+> = {
+  XS: {
+    ...{ beds: [0, 0], cargoM2: [0, 0], guns: [2, 2] },
+    ...{ cruiseMs: 90, line: "nothing" },
+  },
+  S: {
+    ...{ beds: [0, 4], cargoM2: [0, 24], guns: [0, 3] },
+    ...{ cruiseMs: 90, line: "nothing" },
+  },
+  M: {
+    ...{ beds: [4, 6], cargoM2: [4, 112], guns: [1, 3] },
+    ...{ cruiseMs: 150, line: "smelter" },
+  },
+  L: {
+    ...{ beds: [6, 14], cargoM2: [30, 360], guns: [2, 6] },
+    ...{ cruiseMs: 200, line: "line" },
+  },
+};
+
 /** What a machine finishes this long after its loader last used it counts towards a plan. It pays
  * experience for longer (`EXPERIENCE.awayMs`), but a plan is not earned asleep. */
 export const PLAN_AWAY_MS = 30 * 60_000;

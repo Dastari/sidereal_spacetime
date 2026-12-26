@@ -70,6 +70,14 @@ it("declines degenerate or already cheaper sources", () => {
   expect(
     bakeHull({ ...input, indices: input.indices.slice(0, 72) }),
   ).toBeUndefined();
+  // A new hull wants it all the same, for the paint.
+  expect(
+    bakeHull({
+      ...input,
+      indices: input.indices.slice(0, 72),
+      always: true,
+    }),
+  ).toBeDefined();
   input.positions[0] = NaN;
   expect(bakeHull(input)).toBeUndefined();
 });

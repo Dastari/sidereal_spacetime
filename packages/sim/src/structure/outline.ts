@@ -55,8 +55,8 @@ export function curveAt(outline: readonly Pt2[], i: number) {
 }
 /** The number of every side, for all that is chosen by it. The sides that a changed hull
  * has kept from its plan (`base`) keep the plan's numbers too, so that nothing on them
- * changes when a room is added elsewhere. A new side gets one that differs from both of
- * its neighbours by more than a multiple of three; its seed is its place. */
+ * changes when a room is added elsewhere. A new side gets one of its own; its seed is its
+ * place. */
 export function sideNumbers(
   outline: readonly Pt2[],
   base?: readonly Pt2[],
@@ -72,11 +72,18 @@ export function sideNumbers(
           near(base[(k + 1) % base.length]!, outline[(i + 1) % n]!),
       ),
     );
+  let next = base.length;
   return out.map((nr, i) => {
     if (nr >= 0) return { nr, seed: String(nr) };
     const beside = [out[(i + n - 1) % n]!, out[(i + 1) % n]!];
-    let own = base.length;
-    while (beside.some((k) => k >= 0 && k % 3 === own % 3)) own++;
+    // Every eighteenth side has the same step (`own` in hull.ts). Round a notch sides
+    // meet that are no neighbours: equal ones stay as far from each other as they can.
+    const free = base.length < 12,
+      taken = (k: number) =>
+        beside.some((o) => o >= 0 && o % 3 === k % 3) ||
+        (free && k % 18 < base.length);
+    while (taken(next)) next++;
+    const own = next++;
     out[i] = own;
     const [a, b] = [outline[i]!, outline[(i + 1) % n]!];
     return { nr: own, seed: `${a[0]},${a[1]}-${b[0]},${b[1]}` };
