@@ -111,6 +111,16 @@ const FAMILIES: readonly Family[] = [
       accent: "accent",
     },
   },
+  // Lamps: a coloured head on a strong frame, seen against the hull from above.
+  {
+    of: /^module\.(front-light|spot-light)/,
+    surfaces: {
+      primary: "show",
+      secondary: "bold",
+      trim: "edge",
+      accent: "accent",
+    },
+  },
   // The case round the lift, with lids that stand out from it. Its grille and the
   // frames of the lids lie on both, so they are bare metal.
   {

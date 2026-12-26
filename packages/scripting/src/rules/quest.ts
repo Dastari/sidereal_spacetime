@@ -17,6 +17,10 @@ export type QuestStep = {
   readonly do?: readonly Action[];
   /** Not named in the offer. The player reads it when they get there. */
   readonly hidden?: boolean;
+  /** Where what is asked for is found: `helm`, `gun-platform`, `station:<id>`, `place:<id>`,
+   * `person:<id>` or `field:<id of a person>` for the asteroid field near them. The marker leads there
+   * until it is done, or until they have the thing. */
+  readonly leads?: string;
   readonly editor?: EditorNote;
 } & (
   | {
@@ -50,7 +54,6 @@ export type QuestStep = {
   | {
       readonly kind: "until";
       readonly when: Condition;
-      /** Where the marker leads: `helm`, `station:<id>`, `place:<id>` or `person:<id>`. */
       readonly leads: string;
       /** When this ends while the step waits, the quest goes back to its first step that is not done:
        * whoever has flown away again is told the way back. */

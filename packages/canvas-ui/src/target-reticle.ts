@@ -2,6 +2,7 @@ import { palette, type CanvasUI } from "./toolkit";
 import { drawSegments } from "./flight-readouts";
 import { drawValueTag } from "./kit/display/hud";
 import {
+  drawMarker,
   drawMarkerLines,
   markerColors,
   rangeLabel,
@@ -26,6 +27,7 @@ export type FramedMarker = TrackedMarker & { frame: TargetFrame };
 const rank = {
   airlock: 0,
   salvage: 0,
+  exit: 0,
   waypoint: 0,
   selection: 1,
   objective: 2,
@@ -154,6 +156,9 @@ export function drawTargetReticle(
   width = ui.width,
   height = ui.height,
 ) {
+  // An empty place in space: brackets would say that something is there.
+  if (marker.kind === "exit")
+    return drawMarker(ui, marker, frame.x * width, frame.y * height);
   const c = ui.ctx,
     color = markerColors[marker.kind];
   const { shield, hull } = marker.vitals ?? {};
