@@ -719,6 +719,16 @@ export const CharacterWalletStatus = __t.object("CharacterWalletStatus", {
 });
 export type CharacterWalletStatus = __Infer<typeof CharacterWalletStatus>;
 
+export const ChartedGiant = __t.object("ChartedGiant", {
+  key: __t.string(),
+  characterId: __t.string(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  seenMicros: __t.u64(),
+});
+export type ChartedGiant = __Infer<typeof ChartedGiant>;
+
 export const CombatAction = __t.object("CombatAction", {
   characterId: __t.string(),
   shipId: __t.string(),
@@ -2361,6 +2371,16 @@ export const GiantAsteroidPlan = __t.object("GiantAsteroidPlan", {
 });
 export type GiantAsteroidPlan = __Infer<typeof GiantAsteroidPlan>;
 
+export const GiantDiscovery = __t.object("GiantDiscovery", {
+  key: __t.string(),
+  characterId: __t.string(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  seenMicros: __t.u64(),
+});
+export type GiantDiscovery = __Infer<typeof GiantDiscovery>;
+
 export const GravityEcho = __t.object("GravityEcho", {
   bodyId: __t.string(),
   x: __t.f64(),
@@ -3251,6 +3271,9 @@ export type OwnFreightGoods = __Infer<typeof OwnFreightGoods>;
 
 export const OwnGameShipAccess = __t.object("OwnGameShipAccess", {});
 export type OwnGameShipAccess = __Infer<typeof OwnGameShipAccess>;
+
+export const OwnGiantDiscoveries = __t.object("OwnGiantDiscoveries", {});
+export type OwnGiantDiscoveries = __Infer<typeof OwnGiantDiscoveries>;
 
 export const OwnGroundItems = __t.object("OwnGroundItems", {});
 export type OwnGroundItems = __Infer<typeof OwnGroundItems>;

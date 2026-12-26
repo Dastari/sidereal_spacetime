@@ -107,6 +107,7 @@ const PRIVATE_TABLES = [
   "station_camera_watch",
   "giant_asteroid",
   "giant_asteroid_plan",
+  "giant_discovery",
   "station_state",
   "station_screen_pick",
   "station_screen_watch",
@@ -371,6 +372,12 @@ export async function visibilityLeakSmoke(options: {
   try {
     await wait(() => applied || !!failure, "observer subscribed to every view");
     assert(!failure, `every public view is subscribable: ${failure}`);
+    assert(
+      ![...spy.db.ownGiantDiscoveries.iter()].some(
+        (row) => row.characterId === actor.id,
+      ),
+      "a survey fix stays with the character who saw it",
+    );
     assert(
       ![...spy.db.ownShipCargoContainers.iter()].some(
         (c) => c.shipId === ownShip.id,

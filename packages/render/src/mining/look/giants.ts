@@ -53,7 +53,7 @@ interface Entry {
   /** While something is made. Its worker is its own: this takes seconds, and cuts of rocks do not wait. */
   builder?: RockBuilder;
   ordered: string;
-  hurried: boolean;
+  warming?: Mesh[];
 }
 
 export function createGiants(scene: Scene, parent: TransformNode) {
@@ -98,15 +98,15 @@ export function createGiants(scene: Scene, parent: TransformNode) {
     entries.delete(entry.seen.id);
     if (inside === entry) inside = undefined;
   }
-  /** `hurry`: somebody needs it now, so a rough one comes first, in a third of the time. */
-  function order(entry: Entry, hurry: boolean) {
+  /** Build the rough interior as soon as it is authorised. Crossing the threshold
+   * must never cancel and restart a worker that is already drawing it. */
+  function order(entry: Entry) {
     const { seen, shell, heart } = entry,
       key = seen.shellJson + seen.heartJson;
-    if (entry.ordered === key && (entry.hurried || !hurry)) return;
+    if (entry.ordered === key) return;
     // Whatever it was busy with is out of date.
     entry.builder?.dispose();
     entry.ordered = key;
-    entry.hurried = hurry;
     const builder = (entry.builder = createRockBuilder()),
       build = (rough: boolean) =>
         builder.build(
@@ -115,6 +115,14 @@ export function createGiants(scene: Scene, parent: TransformNode) {
           (rocks) => {
             if (rocks.length === GIANT_PARTS.length) {
               take(entry, rocks);
+              // These materials are hidden on approach. Start their real shader
+              // variants now, before the first frame of the opening.
+              const { cut, behind } = entry.parts;
+              entry.warming = [
+                ...(cut ? [cut] : []),
+                ...(behind ? [behind] : []),
+                paint!.night,
+              ];
               entry.whole = !!heart;
               if (rough) return void build(false);
             }
@@ -122,7 +130,7 @@ export function createGiants(scene: Scene, parent: TransformNode) {
             entry.builder = undefined;
           },
         );
-    build(hurry);
+    build(true);
   }
   function take(
     { parts, root }: Entry,
@@ -181,7 +189,7 @@ export function createGiants(scene: Scene, parent: TransformNode) {
             seen: { ...seen, heartJson: "" },
             shell: JSON.parse(seen.shellJson) as GiantShell,
             root: new TransformNode("giant-asteroid", scene),
-            ...{ parts: {}, whole: false, ordered: "", hurried: false },
+            ...{ parts: {}, whole: false, ordered: "" },
           };
           entry.root.parent = parent;
           entries.set(seen.id, entry);
@@ -195,12 +203,9 @@ export function createGiants(scene: Scene, parent: TransformNode) {
             ...seen,
             heartJson: seen.heartJson || entry.seen.heartJson,
           };
-        const { shell, heart, whole, parts } = entry,
-          own = { x: at.x - seen.x, y: at.y - seen.y };
-        order(
-          entry,
-          !parts.lower || (!whole && !!heart && inHeart(shell, heart, own)),
-        );
+        order(entry);
+        if (entry.warming?.length)
+          entry.warming = entry.warming.filter((mesh) => !mesh.isReady(true));
         entry.root.position.set(seen.x - at.x, 0, at.y - seen.y);
       }
       for (const id of left) drop(entries.get(id)!);
@@ -213,6 +218,16 @@ export function createGiants(scene: Scene, parent: TransformNode) {
           whole &&
           heart &&
           (inHeart(shell, heart, own) ||
+            // An angled camera can be behind the lip before the helm crosses
+            // the threshold. Start the dots in the last open stretch.
+            (seen.heartJson &&
+              shell.mouth
+                .slice(-2)
+                .some(
+                  (p) =>
+                    Math.hypot(own.x - p.x, own.y - p.y) <
+                    p.r + (inside === entry ? BACK_M : 0),
+                )) ||
             (inside === entry &&
               Math.abs(behindMouth(shell, own)) <
                 BACK_M + shell.mouth.at(-1)!.r &&
@@ -221,7 +236,7 @@ export function createGiants(scene: Scene, parent: TransformNode) {
           now = entry;
       }
       if (now) inside = now;
-      const step = dt / OPEN_S;
+      const step = Math.min(dt / OPEN_S, 0.25);
       open = Math.min(1, Math.max(0, open + (now ? step : -step)));
       if (!open) inside = undefined;
       for (const entry of entries.values())
@@ -231,7 +246,7 @@ export function createGiants(scene: Scene, parent: TransformNode) {
         paint.night.visibility = open;
       }
       if (!inside) return;
-      const { shell, heart, seen } = inside,
+      const { shell, seen } = inside,
         from = { x: at.x - seen.x, y: at.y - seen.y },
         dark = open * smooth(0, DAYLIGHT_M, behindMouth(shell, from));
       paint!.within.environmentIntensity = paint!.light * (1 - 0.88 * dark);

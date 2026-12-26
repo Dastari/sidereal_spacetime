@@ -8,6 +8,9 @@ import {
   nearbyProceduralFieldRocks,
 } from "./asteroid-fields";
 import { nearbyGiants, sightPastGiants } from "./giant-asteroids";
+import { pilotedShip } from "./pilot-test-support";
+import { hatchFreight } from "./giant-freight";
+import { layCargo } from "./salvage";
 import { stepGiants } from "./giant-contents";
 import { TEST_HEART, TEST_SHELL } from "./giant-test-plan";
 import * as worldModule from "./index";
@@ -77,7 +80,7 @@ function giant() {
       for (const { observerId } of [...db.spaceContacts.iter()])
         db.spaceContacts.observerId.delete(observerId);
     };
-  return { ...m, place, set, at, put };
+  return { ...m, place, set, at, put, args };
 }
 
 test("its walls stop ships and shots, and the way in is open", () => {
@@ -197,4 +200,190 @@ test("an operator puts it there only where there is room, and takes it away with
   expect([...db.giantAsteroidPlan.iter()]).toEqual([]);
   expect([...db.asteroidRockPiece.iter()]).toEqual([]);
   expect(db.ship.id.find(wreck)).toBeFalsy();
+});
+
+test("a survey belongs to the observer and an inside order ends outside", () => {
+  const w = pilotedShip("giant-flight", undefined, 5781),
+    { db, shipId } = w,
+    { x, y, systemId } = w.motion(),
+    center = { x, y: y + 980 };
+  const other = w.connectDevPlayer("giant-other");
+  w.enterPlayer(other, "Other");
+  w.operator((ctx) =>
+    worldModule.operatorSetAreaPasses(ctx, {
+      on: true,
+      operationId: "passes-on",
+    }),
+  );
+  w.operator((ctx) =>
+    worldModule.operatorSetGiantAsteroid(ctx, {
+      operationId: "place-round",
+      id: "round",
+      systemId,
+      ...center,
+      shellJson: JSON.stringify(TEST_SHELL),
+      heartJson: JSON.stringify(TEST_HEART),
+      contentsJson: "",
+    }),
+  );
+  const marks = (who = w.pilot) => [
+    ...worldModule.ownGiantDiscoveries(w.harness.viewContext(who.auth)),
+  ];
+  expect(marks()).toEqual([]);
+  w.move({ x, y, heading: 0 });
+  w.run(w.pilot.auth, (ctx) =>
+    worldModule.startShipAutopilot(ctx, {
+      goalX: center.x,
+      goalY: center.y,
+      sequence: w.next(),
+    }),
+  );
+  const order = () => db.shipAutopilot.shipId.find(shipId)!;
+  expect(order()).toMatchObject({
+    goalX: center.x,
+    goalY: center.y,
+    reason: "",
+    stage: "Aligning",
+  });
+  w.stepWorldTicks(6);
+  expect(order()).toMatchObject({
+    goalX: center.x,
+    goalY: center.y,
+    reason: "",
+  });
+  for (let i = 0; i < 1800 && order().active; i++) w.stepWorldTicks();
+  expect(order()).toMatchObject({
+    active: false,
+    reason: expect.stringContaining("outside the asteroid"),
+  });
+  expect(
+    Math.hypot(w.motion().x - center.x, w.motion().y - center.y),
+  ).toBeGreaterThan(192);
+  w.move({ x, y });
+  w.stepWorldTicks(2);
+  expect(marks()).toMatchObject([center]);
+  expect(marks(other)).toEqual([]);
+  w.disconnectPlayer(w.pilot);
+  expect(marks()).toEqual([]);
+}, 60000);
+
+test("placement with area passes moves one lost crate and undo returns only the remainder", () => {
+  const { db, harness, world, systemId, set, args, auth, shipId, view } =
+    giant();
+  harness.withReducerTx(world.operatorAuth, (ctx) => {
+    worldModule.operatorSetAreaPasses(ctx, {
+      on: true,
+      operationId: "passes-on",
+    });
+    ctx.db.freighter.insert({
+      shipId: "lost",
+      stage: "beaten",
+      deliveryId: "trip",
+      stationId: "port",
+      arrivesMicros: 0n,
+      stageMicros: 0n,
+      threatShipId: "",
+      stuckMicros: 0n,
+      aloneMicros: 0n,
+    });
+    layCargo(
+      ctx,
+      {
+        shipId: "lost",
+        systemId,
+        name: "Freight",
+        theme: "",
+        x: 250,
+        y: 150,
+        besideM: 10,
+      },
+      ["iron-ore", "water-ice"].map((definitionId) => ({
+        definitionId,
+        quality: "common",
+        count: 1,
+      })),
+    );
+  });
+  const [crate] = [...db.salvageContainer.iter()],
+    contents = JSON.parse(args.contentsJson);
+  const pile = () => db.salvageContainer.id.find(crate!.id)!;
+  const items = () => [
+    ...db.inventoryItem.by_container.filter(crate!.containerId),
+  ];
+  const [item, remaining] = items();
+  expect(item).toBeDefined();
+  contents.derelict.freight = {
+    id: crate!.id,
+    revision: String(crate!.revision),
+  };
+  set({ contentsJson: JSON.stringify(contents) });
+  const wreck = db.giantAsteroidPlan.id.find(args.id)!.derelictId;
+  expect(pile().shipId).toBe(wreck);
+  expect(db.shipArea.shipId.find(wreck)).toBeFalsy();
+  expect(items()).toEqual([item, remaining]);
+  const actor = [...db.character.by_ship.filter(shipId)][0]!,
+    characterId = actor.id,
+    bag = [...db.inventoryContainer.by_character.filter(characterId)].find(
+      (c) => c.kind === "grid" && c.carried && c.width >= 4,
+    )!,
+    { x, y } = hatchFreight(db, pile())!,
+    { cellX, cellY } = spatialCell({ x, y });
+  const seen = () =>
+    [...worldModule.visibleSalvageItems(view())].map((i) => i.id);
+  expect(seen()).toEqual([]);
+  harness.withReducerTx(world.operatorAuth, (ctx) => {
+    ctx.db.constructionLocation.characterId.delete(characterId);
+    ctx.db.evaBody.insert({
+      ...{
+        characterId,
+        owner: actor.owner,
+        systemId,
+        cellX: BigInt(cellX),
+        cellY: BigInt(cellY),
+      },
+      ...{ phase: "free", x: x + 12, y, vx: 0, vy: 0, heading: 0 },
+      ...{
+        anchorShipId: "",
+        localX: 0,
+        localY: 0,
+        localHeading: 0,
+        refShipId: shipId,
+        refVx: 0,
+        refVy: 0,
+      },
+      ...{
+        forward: 0,
+        strafe: 0,
+        turn: 0,
+        walking: false,
+        exitShipId: shipId,
+        visitId: "",
+        deckId: "",
+      },
+      ...{ returnEndsMicros: 0n, serverTick: 0n, revision: 1n },
+    });
+  });
+  expect(seen()).toEqual([]);
+  db.evaBody.characterId.update({
+    ...db.evaBody.characterId.find(characterId)!,
+    x,
+  });
+  expect(seen()).toContain(item!.id);
+  const take = {
+    salvageId: crate!.id,
+    itemId: item!.id,
+    targetContainerId: bag.id,
+    expectedRevision: pile().revision,
+    operationId: "take-one",
+  };
+  for (let i = 0; i < 2; i++)
+    harness.withReducerTx(auth, (ctx) =>
+      worldModule.lootSalvageItem(ctx, take),
+    );
+  expect(seen()).toEqual([remaining!.id]);
+  db.evaBody.characterId.delete(characterId);
+  set({ operationId: "undo-round", shellJson: "", heartJson: "" });
+  expect(pile()).toMatchObject({ shipId: "", x: crate!.x, y: crate!.y });
+  expect(items()).toEqual([remaining]);
+  expect(db.inventoryItem.id.find(item!.id)?.containerId).toBe(bag.id);
 });

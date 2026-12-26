@@ -12,6 +12,7 @@ import {
   type GiantRow,
 } from "./giant-asteroids";
 import { clearContents, layContents } from "./giant-contents";
+import { releaseFreight } from "./giant-freight";
 import type world from "./index";
 import { removeShip } from "./pirate-ships";
 import { shipMotionsIn, type ShipMotionRow } from "./ship-motion";
@@ -81,6 +82,7 @@ export function setGiantAsteroid(
   };
   if (old) {
     clearContents(ctx, old);
+    if (wreck) releaseFreight(ctx, wreck);
     if (wreck && db.ship.id.find(wreck) && !removeShip(ctx, wreck))
       throw new SenderError("Somebody is aboard the ship that lies there");
     free(old);
@@ -112,10 +114,13 @@ export function setGiantAsteroid(
     const { id, systemId, x, y, radius, version } = row,
       { shellJson, heartJson, walls, wallCells, contentsJson, backJson } = row;
     db.giantAsteroid.insert({ id, systemId, x, y, radius, version });
-    db.giantAsteroidPlan.insert({
+    // Installing a ship updates its area pass immediately and needs the walls already in place.
+    const stored = db.giantAsteroidPlan.insert({
       ...{ id, shellJson, heartJson, walls, wallCells, contentsJson, backJson },
-      derelictId: layContents(ctx, row),
+      derelictId: "",
     });
+    const derelictId = layContents(ctx, row);
+    if (derelictId) db.giantAsteroidPlan.id.update({ ...stored, derelictId });
   } else if (old) {
     db.giantAsteroid.id.delete(old.id);
     db.giantAsteroidPlan.id.delete(old.id);

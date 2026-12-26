@@ -44,6 +44,11 @@ import {
   giantAsteroidPlan,
   nearbyGiantProjection,
 } from "./giant-asteroids";
+import {
+  giantDiscovery,
+  discoveryProjection,
+  ownDiscoveries,
+} from "./giant-discovery";
 import { stepGiants } from "./giant-contents";
 import { nearbyGiantsView, setGiantAsteroid } from "./giant-placing";
 import * as freighters from "./freighters";
@@ -1127,6 +1132,7 @@ const db = schema(
     shipRockAhead,
     giantAsteroid,
     giantAsteroidPlan,
+    giantDiscovery,
     pirateBase,
     pirateShip,
     freighterSwitch,
@@ -4911,6 +4917,11 @@ export const joinSharedSystem = db.reducer(
     operationId: t.string(),
   },
   auth.gameAction(sharedWorld.joinSharedSystem),
+);
+export const ownGiantDiscoveries = db.view(
+  { name: "own_giant_discoveries", public: true },
+  t.array(discoveryProjection),
+  auth.gameView(ownDiscoveries),
 );
 export const ownExplorationChunks = db.view(
   { name: "own_exploration_chunks", public: true },

@@ -413,41 +413,35 @@ export function caveCut(plan: GiantPlan, walls?: Field) {
     colors: number[] = [],
     skin: number[] = [],
     indices: number[] = [],
-    fresh = STONES[plan.stone].fresh,
-    // Out from the open: metres, height over the cut, light of the rock there, normal upwards.
-    rings = [
-      [0, -0.9, 0.5, 0.2],
-      [0.25, -0.12, 1.5, 0.7],
-      [0.6, 0, 1.7, 1],
-      [1.5, 0, 1.1, 1],
-    ] as const;
+    stone = STONES[plan.stone],
+    cracks = cracksOf(plan.seed + 60, 62),
+    lines: number[] = [];
   for (const { at, closed } of caveEdge(plan, cut, 1.6, walls)) {
     const base = positions.length / 3,
-      n = at.length,
-      R = rings.length;
-    for (const p of at)
-      for (const [out, up, light, tilt] of rings) {
-        const far = Math.min(out, p.rock * 0.45),
-          flat = Math.sqrt(1 - tilt * tilt);
-        positions.push(p.x + p.nx * far, cut + up, -(p.y + p.ny * far));
-        normals.push(-p.nx * flat, tilt, p.ny * flat);
-        colors.push(
-          fresh[0] * light,
-          fresh[1] * light,
-          fresh[2] * light,
-          // The edge is seen in the dark as well: one steers by it.
-          0.55 * light,
-        );
-        skin.push(0, 0.6, 1, 0);
+      n = at.length;
+    for (const p of at) {
+      // A flat half-metre section of the same stone. Bias the face towards
+      // the hollow so grazing lamps below the cut still light the grain.
+      const tone = 0.5 + 0.45 * noise3(plan.seed, p.x / 4, cut, p.y / 4);
+      for (const far of [0, Math.min(0.5, p.rock * 0.45)]) {
+        const x = p.x + p.nx * far,
+          z = -(p.y + p.ny * far);
+        positions.push(x, cut, z);
+        normals.push(-p.nx * 0.6, 0.8, p.ny * 0.6);
+        for (const i of [0, 1, 2] as const)
+          colors.push(stone.b[i] + (stone.fresh[i] - stone.b[i]) * tone);
+        colors.push(0.055);
+        const [main, side] = cracks.lines(x, cut, z);
+        lines.push(main, side);
+        skin.push(stone.metal, stone.rough, cracks.side(main), 0.8);
       }
+    }
     for (let i = 0; i < (closed ? n : n - 1); i++) {
       const j = (i + 1) % n;
       if (!at[i]!.wall || !at[j]!.wall) continue;
-      for (let r = 0; r + 1 < R; r++) {
-        const a = base + i * R + r,
-          b = base + j * R + r;
-        indices.push(a, b, a + 1, a + 1, b, b + 1);
-      }
+      const a = base + i * 2,
+        b = base + j * 2;
+      indices.push(a, b, a + 1, a + 1, b, b + 1);
     }
   }
   // All of them face up, whichever way the line runs.
@@ -472,7 +466,7 @@ export function caveCut(plan: GiantPlan, walls?: Field) {
     colors: Float32Array.from(colors),
     skin: Float32Array.from(skin),
     vein: new Float32Array(count * 4),
-    lines: new Float32Array(count * 2),
+    lines: Float32Array.from(lines),
     veinSkin: new Float32Array(count * 4),
     heat: new Float32Array(count),
     indices: Uint32Array.from(indices),

@@ -88,7 +88,8 @@ import { wakeShip } from "./ship-rest";
 import { radiatingStars } from "./star-radiation";
 import { harmfulAreas } from "./zones";
 import { suspendShipShields } from "./ship-shields";
-import { giantsAlong } from "./giant-asteroids";
+import { giantById, giantsAlong, sightPastGiants } from "./giant-asteroids";
+import { giantKnownTo } from "./giant-discovery";
 import { endField } from "./supercruise";
 import { berthHoldsShip } from "@sidereal/sim/station-docking";
 import { berthClaimOf, isShipClamped } from "./station-berths";
@@ -321,26 +322,53 @@ function movingAhead(
   return pastRocks(found, own);
 }
 const wider = (o: RouteObstacle) => ({ ...o, radius: o.radius + ROCK_ROOM_M });
-/** A free place for this goal, beside whatever stands there. */
+const OUTSIDE = "Stopped outside the asteroid. Fly in by hand.";
+const NO_STOP = "No safe stop outside the asteroid";
+function surveyedGiantAt(
+  db: Context["db"],
+  ship: ShipMotionRow,
+  pilot: string,
+  at: { x: number; y: number },
+  pad = 0,
+) {
+  return giantsAlong(db, ship.systemId, at, at, pad).some(
+    ({ row }) =>
+      Math.hypot(at.x - row.x, at.y - row.y) <= row.radius + pad &&
+      giantKnownTo(db, ship, pilot, row),
+  );
+}
+
+/** A free place for this goal, beside whatever the pilot can know stands there.
+ * Braking and obstacle avoidance still use the complete server geometry. */
 function placeToStop(
   db: Context["db"],
   ship: ShipMotionRow,
+  pilot: string,
   wanted: { x: number; y: number },
 ) {
   const { systemId, shipId } = ship,
     own = radiusOf(db, shipId),
+    visible = sightPastGiants(db, systemId, () => ship, true),
     solid: SolidPlace[] = [
       ...inTheWay(db, systemId, shipId),
       ...keptFree(db, systemId, shipId),
       ...fieldRocksAlong(
         ...([db, systemId, wanted, wanted, own + 100] as const),
-      ).map(({ x, y, radius }) => ({ x, y, hullM: radius })),
+      )
+        .filter((rock) => {
+          const giant = giantById(db, rock.id);
+          return giant
+            ? giantKnownTo(db, ship, pilot, giant.row)
+            : !visible || visible(rock);
+        })
+        .map(({ x, y, radius }) => ({ x, y, hullM: radius })),
     ];
   for (const { other, lies, hullM } of [
     ...shipsNear(db, ship, wanted, own + 200),
     ...looseRocksNear(db, systemId, wanted, own + 1_000),
   ])
-    if (lies) solid.push({ x: other.x, y: other.y, hullM });
+    if (lies && (!visible || visible(other)))
+      solid.push({ x: other.x, y: other.y, hullM });
   return freeStop(ship, wanted, solid, own);
 }
 
@@ -473,7 +501,7 @@ function giveOrder(
   goal: { x: number; y: number },
   sequence: bigint,
   rest: Pick<AutopilotOrder, "stage" | "dock"> &
-    Partial<Pick<AutopilotOrder, "leaves" | "legX" | "legY">>,
+    Partial<Pick<AutopilotOrder, "leaves" | "legX" | "legY" | "reason">>,
 ) {
   const { db } = ctx;
   // It turns to the new goal when the field it is in has run down.
@@ -514,8 +542,24 @@ export function startAutopilot(
   const wanted = { x: goalX, y: goalY },
     goal = gateAhead(ctx.db, motion.systemId, shipId, wanted)
       ? wanted
-      : placeToStop(ctx.db, motion, wanted);
-  giveOrder(ctx, order, goal, sequence, { stage: "Aligning", dock: "" });
+      : placeToStop(ctx.db, motion, order.actor.id, wanted),
+    outside = surveyedGiantAt(ctx.db, motion, order.actor.id, wanted);
+  if (
+    outside &&
+    surveyedGiantAt(
+      ctx.db,
+      motion,
+      order.actor.id,
+      goal,
+      radiusOf(ctx.db, shipId),
+    )
+  )
+    throw new SenderError(NO_STOP);
+  giveOrder(ctx, order, goal, sequence, {
+    stage: "Aligning",
+    dock: "",
+    reason: outside ? OUTSIDE : "",
+  });
 }
 /** "Dock for me": the docking control of a station takes the ship into the berth it keeps for it. The
  * same rights as any order; the station decides about the berth as always. */
@@ -784,15 +828,33 @@ export function autopilotStep(
             ...inTheWay(db, systemId, shipId, undefined, [ship, goal]),
             ...near(goal),
           ],
-          gate = gateAhead(db, systemId, shipId, goal);
-        // Somebody has stopped there since the order was given: beside them then.
+          gate = gateAhead(db, systemId, shipId, goal),
+          outside = !gate && surveyedGiantAt(db, ship, order!.orderedBy, goal);
+        // Adjust on first sight of the giant, or when a ship now occupies the goal.
         if (
           !gate &&
-          ships.some((o) => Math.hypot(o.x - goal.x, o.y - goal.y) < o.radius)
+          (outside ||
+            ships.some(
+              (o) => Math.hypot(o.x - goal.x, o.y - goal.y) < o.radius,
+            ))
         ) {
-          const { x, y } = placeToStop(db, ship, goal);
+          const { x, y } = placeToStop(db, ship, order!.orderedBy, goal);
+          if (
+            outside &&
+            surveyedGiantAt(db, ship, order!.orderedBy, { x, y }, own)
+          ) {
+            order = stopping(order!, NO_STOP);
+            return;
+          }
           if (x !== goal.x || y !== goal.y) {
-            order = save({ ...order!, goalX: x, goalY: y });
+            order = save({
+              ...order!,
+              goalX: x,
+              goalY: y,
+              ...(outside
+                ? { reason: OUTSIDE, legX: undefined, legY: undefined }
+                : {}),
+            });
             Object.assign(goal, { x, y });
           }
         }
@@ -832,6 +894,7 @@ export function autopilotStep(
       };
       const checking = stepStarts(now, 200_000n);
       if (checking) look();
+      if (order.stage === "Stopping") return still;
       const target = () =>
         order!.legX === undefined ? goal : { x: order!.legX, y: order!.legY! };
       const flown = guidance(ship, target(), envelope);
@@ -852,7 +915,7 @@ export function autopilotStep(
           ? { ...flown, stage: "Braking" as const, throttle: 0, sprint: false }
           : flown;
       if (steering.stage === "Arrived" && order.legX === undefined) {
-        stopping(order, "Arrived");
+        stopping(order, order.reason || "Arrived");
         return still;
       }
       // The one leg that it flies to its very end: the queue before a gate.
