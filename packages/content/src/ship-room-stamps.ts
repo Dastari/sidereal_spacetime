@@ -525,7 +525,10 @@ export function roomStampEstimate(
   addBill(built, STRUCTURE_MATERIALS.door(1));
   for (const f of stamp.fixtures) {
     const [tw, td, th] = fixtureDesignTexels(f.design);
-    addBill(built, STRUCTURE_MATERIALS.furniture((tw * td * th) / 16 ** 3));
+    addBill(
+      built,
+      STRUCTURE_MATERIALS.furniture((tw * td * th) / 16 ** 3, f.design),
+    );
   }
   const rawTotal: Bill = { ...built };
   const mounts = stamp.mounts.map((m) => m.component);

@@ -17,6 +17,7 @@ import {
   STRUCTURE_MATERIALS,
   shipMaterials,
 } from "./ship-materials";
+import { fixtureDesignTexels } from "./ship-prefab";
 import { defaultPrefabComponentCatalog } from "./ship-prefab-catalog";
 
 const catalog = defaultPrefabComponentCatalog();
@@ -54,6 +55,12 @@ it("builds hull, walls and floors only of goods that have a shelf", () => {
     ),
   );
   expect([...used].sort()).toEqual([...SHIP_GOODS].sort());
+});
+it("builds a wall screen of glass, a frame and wire", () => {
+  const [w, d, h] = fixtureDesignTexels("cabin.screen.wall");
+  expect(
+    STRUCTURE_MATERIALS.furniture((w * d * h) / 16 ** 3, "cabin.screen.wall"),
+  ).toEqual({ glass: 1, "metal-frame": 1, wire: 1 });
 });
 it("asks more for a material than it takes to make it", () => {
   const goods = manufacturingCatalog();

@@ -2,7 +2,7 @@
 
 from math import atan2, pi
 
-from forms import GRAPHITE, STEEL, bar_lamp, cut_rect, fillet, fitting, handle, inset, octagon, panel, ring, screen, slashes, strip, structure, studs, ticks
+from forms import GLASS, GLASS_2, GRAPHITE, STEEL, bar_lamp, cut_rect, fillet, fitting, handle, inset, octagon, panel, ring, screen, slashes, strip, structure, studs, ticks, wall_case
 
 
 @fitting("shelf.office", (2, 0.45, 2.3), "Office shelf in warm wood with lit boards; takes books, boxes and hanging plants", "office")
@@ -38,84 +38,38 @@ def _(p):
     p.solid()
 
 
-# The large screens on the walls of stations: a deep case on two arms, its lower edge over 1 m from the floor.
-# The glass (x, z, w, h) of the two widest is the same, so that one picture or page of the game fits on either.
-GLASS = -1.88, 1.19, 3.76, 1.78
-GLASS_2 = -1.08, 1.35, 2.16, 1.215
+# The painted pictures of the wall screens are pieces of their own: the game draws them on the dark glass until a page
+# or a camera is shown there (packages/content/src/station-screen-glass.ts).
+PICTURE = 0.003  # so far before the glass
 
 
-def wall_case(p, back, glass=GLASS):
-    """The case behind a glass with its arms and its cable. `back` is the wall. The face it returns is where the picture lies."""
-    face, skin = back - 0.305, back - 0.105
-    x, z, w, h = glass
-    top, half, run = z + h, w / 2 + 0.12, min(0.52, h * 0.3)
-    # Two arms carry it, a hand's breadth off the wall. From above one sees them, and the gap.
-    for s in (-1, 1):
-        arm = s * half * 0.56
-        p.box("dark", (arm - 0.17, arm + 0.17), (back - 0.022, back), (z + 0.25, top + 0.20), 0.008, skip="b", shade=1.7)
-        for a in (-0.11, 0.11):
-            p.box("metal", (arm + a - 0.028, arm + a + 0.028), (skin - 0.03, back - 0.015), (z + 0.32, top + 0.145), 0.010, 1, STEEL)
-        studs(p, [(arm + a, top + 0.165) for a in (-0.13, 0.0, 0.13)], back - 0.022, 0.015)
-    p.prism("metal", octagon(-half, z - 0.13, half, top + 0.10, 0.17), face + 0.035, skin, "y", 0.022, 1, GRAPHITE * 1.5)
-    # Light from its back falls on the wall all round: that is what shows from steep above that it hangs free.
-    with p.pin("screen"):
-        for i, shade in enumerate((0.55, 0.30, 0.15, 0.07)):
-            a, b = (octagon(-half - g, z - 0.13 - g, half + g, top + 0.10 + g, 0.17 + g * 0.6) for g in (0.045 * i - 0.05, 0.045 * i - 0.005))
-            for k in range(8):
-                p.flat("emit_a", [a[k], a[(k + 1) % 8], b[(k + 1) % 8], b[k]], 0, back - 0.004, shade=shade)
-    # The rim before the glass stands proud, in the colour of the room; its corners are bolted.
-    for s in (-1, 1):
-        rim = [(-0.40, -0.13), (-0.17, -0.13), (0, 0.04), (0, run), (-0.09, run - 0.08), (-0.09, 0.02), (-0.14, -0.03), (-0.30, -0.03)]
-        for end in ([(s * (half + a), z + c) for a, c in rim], [(s * (half + a), top - 0.015 - c) for a, c in rim]):
-            p.prism("primary", end, face - 0.030, face + 0.045, "y", 0.012, 1)
-        studs(p, [(s * (half - 0.045), z + run - 0.16), (s * (half - 0.045), top - run + 0.145)], face - 0.030, 0.013)
-    p.prism("dark", octagon(x - 0.025, z - 0.025, x + w + 0.025, top + 0.025, 0.05), face - 0.004, face + 0.04, "y", 0.005, 1, 0.7)
-    # The lip under the glass: lamp bar, slashes and the small light that says it is on.
-    bar_lamp(p, -half * 0.275, half * 0.275, z - 0.082, face + 0.036, 0.030)
-    slashes(p, half * 0.43, z - 0.112, 0.055, face + 0.0345, 4)
-    with p.fine():
-        p.cylinder_front("emit_b", -half * 0.43, z - 0.082, 0.014, face + 0.036, 0.010, 8)
-        for i in range(5):
-            a = -half * 0.66 - 0.10 + i * 0.07
-            p.box("dark", (a, a + 0.04), (face + 0.028, face + 0.04), (z - 0.105, z - 0.06), 0, skip="b", shade=0.5)
-    # Its long sides are not bare: a groove runs round the middle of the case.
-    for s in (-1, 1):
-        p.box("dark", (min(s * half, s * (half + 0.004)), max(s * half, s * (half + 0.004))), (skin - 0.075, skin - 0.055), (z + 0.10, top - 0.13), 0, shade=0.5)
-    # Warm air leaves at the top, where the camera of the game looks.
-    groups = int(2 * half - 0.4)
-    for a in (i + 0.02 - groups / 2 for i in range(groups)):
-        for i in range(7):
-            p.box("dark", (a + i * 0.145, a + 0.09 + i * 0.145), (face + 0.075, skin - 0.022), (top + 0.09, top + 0.104), 0, skip="d", shade=0.4)
-    # The cable runs down to its box on the wall.
-    c = half * 0.68
-    p.tube("dark", fillet([(c, skin - 0.02, z - 0.06), (c, skin - 0.02, z - 0.24), (c, back - 0.045, z - 0.36), (c, back - 0.045, 0.60)], 0.05), 0.022, 7, shade=1.5)
-    p.box("metal", (c - 0.15, c + 0.15), (back - 0.085, back), (0.36, 0.62), 0.014, 1, GRAPHITE * 1.5, skip="b")
-    p.box("emit_b", (c - 0.085, c + 0.085), (back - 0.09, back - 0.08), (0.555, 0.575), 0, skip="b")
-    studs(p, [(c + a, 0.40) for a in (-0.11, 0.11)], back - 0.085, 0.012)
-    # One centimetre before the painted picture, so that a live one covers it cleanly.
-    p.socket("screen", 0, face - 0.023, z + h / 2, [w, h])
-    p.solid()
-    return face - 0.006
-
-
-@fitting("chart.orbit", (4, 0.34, 3.18), "Large wall screen at eye height, on two arms: the system with its orbits", "office")
+@fitting("chart.orbit", (4, 0.34, 3.18), "Large wall screen at eye height, on two arms", "office")
 def _(p):
-    y = wall_case(p, 0.06)
     x, z, w, h = GLASS
-    with p.pin("screen"):
-        screen(p, x, z, w, h, y, "system")
+    wall_case(p, 0.06)
     p.light(0, -0.6, z + h / 2, "cool", 5, 0.4)
+
+
+@fitting("picture.chart.orbit", (4, 0.34, 3.18), "Painted picture for chart.orbit: the system with its orbits", "office")
+def _(p):
+    with p.pin("screen"):
+        screen(p, *GLASS, 0.06 - 0.305 - 0.006 - PICTURE, "system")
 
 
 @fitting("screen.wall.1", (1.2, 0.1, 2.2), "Small wall screen in a pale frame, hung at eye height", "office")
 def _(p):
     p.prism("primary", octagon(-0.6, 1.30, 0.6, 2.14, 0.10), -0.03, 0.05, "y", 0.018, 2)
-    with p.pin("screen"):
-        screen(p, -0.52, 1.38, 1.04, 0.68, -0.032, "list")
+    p.plate("dark", -0.52, 1.38, 0.52, 2.06, -0.032, 0.034, shade=0.35)
     p.box("emit_b", (-0.30, 0.30), (-0.034, -0.02), (1.325, 1.35), 0)
     p.socket("screen", 0, -0.044, 1.72, [1.04, 0.68])
     p.light(0, -0.4, 1.7, "cool", 2.5, 0.3)
     p.solid()
+
+
+@fitting("picture.screen.wall.1", (1.2, 0.1, 2.2), "Painted picture for screen.wall.1: a list of news", "office")
+def _(p):
+    with p.pin("screen"):
+        screen(p, -0.52, 1.38, 1.04, 0.68, -0.032 - PICTURE, "list")
 
 
 @fitting("shelf.wall.2", (2, 0.3, 2.1), "Two wood boards on the wall with books, a plant and a small lamp", "office")
@@ -287,24 +241,32 @@ def _(p):
     p.solid((-0.5, -0.45, 0.5, 0.45, 1.05))
 
 
-@fitting("screen.wall.4", (4, 0.34, 3.18), "Wall of screens at eye height, on two arms: map in the middle, lists at the sides", "control")
+@fitting("screen.wall.4", (4, 0.34, 3.18), "Wall of screens at eye height, on two arms", "control")
 def _(p):
-    y = wall_case(p, 0.10)
     x, z, w, h = GLASS
-    with p.pin("screen"):
-        for a, wide, kind in ((0, 0.92, "list"), (0.96, 1.84, "map"), (2.84, 0.92, "chart")):
-            screen(p, x + a, z, wide, h, y, kind)
-    p.socket("screen.main", 0, y - 0.017, z + h / 2, [1.84, h])
+    wall_case(p, 0.10)
     p.light(0, -0.8, z + h / 2, (0.25, 0.5, 1.0), 16, 0.6)
 
 
-@fitting("screen.wall.2", (2.4, 0.34, 2.78), "Wall screen at eye height, on two arms, as wide as two people: a map until a live picture is on it", "control")
+@fitting("picture.screen.wall.4", (4, 0.34, 3.18), "Painted picture for screen.wall.4: map in the middle, lists at the sides", "control")
 def _(p):
-    y = wall_case(p, 0.10, GLASS_2)
-    x, z, w, h = GLASS_2
+    x, z, w, h = GLASS
     with p.pin("screen"):
-        screen(p, x, z, w, h, y, "map")
+        for a, wide, kind in ((0, 0.92, "list"), (0.96, 1.84, "map"), (2.84, 0.92, "chart")):
+            screen(p, x + a, z, wide, h, 0.10 - 0.305 - 0.006 - PICTURE, kind)
+
+
+@fitting("screen.wall.2", (2.4, 0.34, 2.78), "Wall screen at eye height, on two arms, as wide as two people", "control")
+def _(p):
+    x, z, w, h = GLASS_2
+    wall_case(p, 0.10, GLASS_2)
     p.light(0, -0.7, z + h / 2, (0.25, 0.5, 1.0), 8, 0.4)
+
+
+@fitting("picture.screen.wall.2", (2.4, 0.34, 2.78), "Painted picture for screen.wall.2: a map", "control")
+def _(p):
+    with p.pin("screen"):
+        screen(p, *GLASS_2, 0.10 - 0.305 - 0.006 - PICTURE, "map")
 
 
 @fitting("kiosk.info", (0.8, 0.8, 2.0), "Information kiosk body: raked screen for the station map, amber foot; the signs lane draws the map", "public")

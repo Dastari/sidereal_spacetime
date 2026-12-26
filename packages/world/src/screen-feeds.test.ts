@@ -89,7 +89,7 @@ describe("who may watch", () => {
   test.each<[string, () => void]>([
     ["in the next room", () => put(1, [110, 45, 3])],
     ["on the deck below", () => put(1, [88, 45, 2])],
-    ["too far away", () => put(1, [103, 53, 3])],
+    ["too far away", () => put(1, [103, 37.5, 3])],
     [
       "dead",
       () => w.db.characterVitals.insert({ characterId: "c1", state: "dead" }),
@@ -248,7 +248,7 @@ test("while people walk, the camera writes one row for its room, whoever watches
     before = [stationScreenWatch.writes, stationScreenRoom.writes];
   for (let i = 0; i < 10; i++) {
     put(2, [131 + i, 103, 2]);
-    put(1, [88 + i * 0.2, 45, 3]);
+    put(1, [88 - i * 0.2, 45, 3]);
     w.run(250);
   }
   expect(stationScreenWatch.writes).toBe(before[0]);

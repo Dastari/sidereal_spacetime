@@ -1,6 +1,9 @@
 /** The screens of the hosted stations: where their glass is, and which cameras
  * each one can show. Who may look is decided by the server. */
 import { stationCameras, type StationCamera } from "./station-cameras";
+import { KEYSTONE_FURNISH } from "./station-furnish";
+import { KEYSTONE_PLAN } from "./station-plan";
+import { stationGlass } from "./station-screen-glass";
 import type { ScreenShape, ScreenTheme } from "./world-screens";
 
 /** `public`: places where anybody may be. `security`: every camera of the station,
@@ -94,10 +97,6 @@ const slotsOf =
       ...(main && { main: true }),
     }));
 
-/** The wall of screens in the Security HQ covers its three painted ones. */
-const WALL = { widthM: 3.76, heightM: 1.78 };
-/** The small screen in its pale frame that hangs in public places. */
-const BOARD = { widthM: 1.04, heightM: 0.68 };
 /** What travellers want to see: where they arrive, eat and leave. */
 const PLACES = [
   "cam-liner-1",
@@ -116,23 +115,56 @@ const ROUNDS = [
   "cam-counter-1",
   "cam-armoury-1",
 ];
+/** The ways through the station. */
+const WALKS = ["cam-arrivals-3", "cam-promw-1", "cam-liner-2", "cam-armoury-2"];
+const glasses = stationGlass(KEYSTONE_PLAN, KEYSTONE_FURNISH);
+/** The glass of a piece of furniture on a wall of Keystone. The first one in that
+ * room, or the one that looks this way. */
+function hung(
+  piece: string,
+  room: string,
+  facingDeg?: number,
+): Omit<
+  StationScreen,
+  "id" | "pixelsWide" | "theme" | "readM" | "seeM" | "access" | "slots"
+> {
+  const glass = glasses.find(
+    (g) =>
+      g.piece === piece &&
+      g.room === room &&
+      (facingDeg === undefined || g.facingDeg === facingDeg),
+  );
+  if (!glass) throw Error(`${room} has no ${piece}`);
+  const { deck, at, leanDeg, widthM, heightM, wallM } = glass;
+  return {
+    ...{ deck, room, at, leanDeg, widthM, heightM, wallM },
+    ...{ facingDeg: glass.facingDeg, shape: "flat", hung: true },
+  };
+}
+const HQ_WALL = hung("screen.wall.4", "hq"),
+  ATRIUM_BOARD = hung("screen.wall.1", "atrium", 180);
+/** One picture on the whole glass, with the page of the interface over it. */
+const BRIEFING: Pick<
+  StationScreen,
+  "readM" | "seeM" | "theme" | "access" | "page" | "slots"
+> = {
+  ...{ readM: 5, seeM: 14, theme: "plain", access: "public", page: "cameras" },
+  slots: [
+    {
+      ...{ x: 0, y: 0, w: 1, h: 1 },
+      ...{ camera: PLACES[0]!, main: true, cycle: PLACES, choose: true },
+    },
+  ],
+};
 const KEYSTONE: readonly StationScreen[] = [
   {
     id: "screen-hq-wall",
-    deck: 3,
-    room: "hq",
-    at: [84.375, 45.15, 1.23],
-    facingDeg: 90,
-    leanDeg: 0,
-    ...WALL,
+    ...HQ_WALL,
     pixelsWide: 768,
-    shape: "flat",
     theme: "security",
-    hung: true,
-    readM: 5,
-    seeM: 14,
+    ...{ readM: 5, seeM: 14 },
     access: "security",
-    slots: slotsOf(WALL.widthM, WALL.heightM)(
+    slots: slotsOf(HQ_WALL.widthM, HQ_WALL.heightM)(
       // Under the large one there is room for its name.
       [ROUNDS[0]!, 0, 0, 2.7, "main"],
       ["cam-vault-1", 2.76, 0, 1],
@@ -143,59 +175,51 @@ const KEYSTONE: readonly StationScreen[] = [
     ),
   },
   {
+    id: "screen-hq-north",
+    ...hung("screen.wall.2", "hq"),
+    pixelsWide: 512,
+    theme: "security",
+    ...{ readM: 5, seeM: 14 },
+    access: "security",
+    slots: [
+      {
+        // Its name stands under it.
+        ...{ x: 0, y: 0, w: 1, h: 0.83 },
+        ...{ camera: WALKS[0]!, main: true, cycle: WALKS, choose: true },
+      },
+    ],
+  },
+  {
     id: "screen-atrium-north",
-    deck: 2,
-    room: "atrium",
-    at: [122.125, 99.736, 1.72],
-    facingDeg: 180,
-    leanDeg: 0,
-    ...BOARD,
+    ...ATRIUM_BOARD,
     pixelsWide: 384,
-    shape: "flat",
     theme: "plain",
-    hung: true,
-    readM: 4,
-    seeM: 12,
+    ...{ readM: 4, seeM: 12 },
     access: "public",
     slots: slotsOf(
-      BOARD.widthM,
-      BOARD.heightM,
-    )([PLACES[0]!, 0, 0, 1.04, "main"]).map((slot) => ({
+      ATRIUM_BOARD.widthM,
+      ATRIUM_BOARD.heightM,
+    )([PLACES[0]!, 0, 0, ATRIUM_BOARD.widthM, "main"]).map((slot) => ({
       ...slot,
       cycle: PLACES,
     })),
   },
-];
-
-/** Panels for briefings: one picture, with the page of the interface over it. */
-const BRIEFING: readonly StationScreen[] = [
   {
     id: "screen-ready-brief",
-    deck: 2,
-    room: "ready",
-    at: [104.262, 45.5, 1.72],
-    facingDeg: 90,
-    leanDeg: 0,
-    ...BOARD,
+    ...hung("screen.wall.1", "ready"),
     pixelsWide: 512,
-    shape: "flat",
-    theme: "plain",
-    hung: true,
-    readM: 5,
-    seeM: 14,
-    access: "public",
-    page: "cameras",
-    slots: [
-      {
-        ...{ x: 0, y: 0, w: 1, h: 1 },
-        ...{ camera: PLACES[0]!, main: true, cycle: PLACES, choose: true },
-      },
-    ],
+    ...BRIEFING,
+  },
+  {
+    id: "screen-council-west",
+    ...hung("chart.orbit", "council", 90),
+    pixelsWide: 1024,
+    ...BRIEFING,
   },
 ];
 
 const PLANS: Readonly<Record<string, readonly StationScreen[]>> = {
-  keystone: [...KEYSTONE, ...BRIEFING],
+  keystone: KEYSTONE,
 };
 export const stationScreens = (planId: string): readonly StationScreen[] =>
   PLANS[planId] ?? [];
