@@ -672,7 +672,7 @@ const NAME_M = [0.46, 0.4] as const,
   LINES_APART_M = 0.035,
   CODE_M = 0.2;
 /** What a door's board needs beside its name and state: margins, picture and the gaps between. */
-const BESIDE_M = 1.74;
+const BESIDE_M = 1.9;
 /** The name of a door as it fits beside the picture and a state of this width. */
 const nameBeside = (door: StationDoorSign, width: number, end: number) =>
   signNameLines(door.name, NAME_M[0], width - BESIDE_M - end);
