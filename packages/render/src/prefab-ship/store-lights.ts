@@ -154,11 +154,7 @@ export function storeLights(
           controls.state === "off" ||
           controls.supply === 0 ||
           controls.damage?.get(mount) === 1 ||
-          controls.mountFaults?.get(mount) === "off" ||
-          (store.fuel &&
-            (controls.state === "off" ||
-              controls.supply === 0 ||
-              controls.damage?.get(mount) === 1))
+          controls.mountFaults?.get(mount) === "off"
             ? { level: 0, charging: false }
             : // Keep an unreported propellant gauge dark.
               (controls.charge?.get(mount) ?? {
