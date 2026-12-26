@@ -10,6 +10,7 @@ import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { CREW_STUDY, crewStudyUrl } from "@sidereal/content/crew-study";
+import { createAppearFades, shareOf } from "../appear-fade";
 import { createVoxelCrewVisual } from "./voxel-crew";
 import {
   instantiateSharedCrewBody,
@@ -361,4 +362,105 @@ describe("remote crew", () => {
     expect(markers.every((m) => m.isEnabled())).toBe(true);
     remote.dispose();
   });
+});
+
+describe("people who come into and go out of view", () => {
+  const setup = async () => {
+    const s = scene();
+    s.activeCamera = new FreeCamera("review", new Vector3(0, 1, -5), s);
+    const fades = createAppearFades(s);
+    let now = 0;
+    const crew = (name: string) =>
+      createRemoteCrew(s, new TransformNode(name, s), {
+        fullBodies: 0,
+        now: () => now,
+      });
+    const aboard = crew("aboard"),
+      outside = crew("outside");
+    let shows = true;
+    const pass = (ms: number) => {
+      for (const end = now + ms; now < end;) {
+        now = Math.min(end, now + 50);
+        for (const one of [aboard, outside])
+          one.frame(true, { shows: () => shows });
+        fades.step(now);
+      }
+    };
+    /** How much of the one person each crew draws. */
+    const shares = () =>
+      [aboard, outside].map(({ group }) => {
+        const node = group
+          .getChildMeshes()
+          .find((m) => m.name === "crowd-marker-mate" && m.isEnabled());
+        node?.computeWorldMatrix(true);
+        return node ? shareOf(node) : 0;
+      });
+    const here = { x: 0, y: 0 };
+    // The shader of a body is there before the first of them comes.
+    aboard.sync([mate({ id: "warm" })], here);
+    aboard.frame(true);
+    await vi.waitFor(() =>
+      expect(aboard.group.getChildMeshes().every((m) => m.isReady(true))).toBe(
+        true,
+      ),
+    );
+    aboard.sync([], here);
+    fades.settle();
+    pass(1100);
+    return {
+      ...{ aboard, outside, pass, shares },
+      in: (one: typeof aboard, ...who: RemoteCrewState[]) =>
+        one.sync(who, here),
+      closeRoom: () => (shows = false),
+    };
+  };
+  const one = mate({ id: "mate" });
+
+  it("fade in and out indoors, and nobody finds who has left", async () => {
+    const t = await setup();
+    t.in(t.aboard, one);
+    t.pass(300);
+    expect(t.shares()[0]).toBeGreaterThan(0.2);
+    expect(t.shares()[0]).toBeLessThan(0.8);
+    t.pass(400);
+    expect(t.shares()).toEqual([1, 0]);
+    t.in(t.aboard);
+    t.pass(250);
+    expect(t.shares()[0]).toBeGreaterThan(0.2);
+    expect(t.shares()[0]).toBeLessThan(0.8);
+    expect(t.aboard.standing()).toEqual([]);
+    t.pass(400);
+    expect(t.aboard.count).toBe(0);
+  });
+
+  it("go with their room, however much of them is left", async () => {
+    const t = await setup();
+    t.in(t.aboard, one);
+    t.pass(800);
+    t.in(t.aboard);
+    t.pass(100);
+    expect(t.aboard.count).toBe(1);
+    t.closeRoom();
+    t.pass(50);
+    expect(t.aboard.count).toBe(0);
+  });
+
+  it.each([true, false])(
+    "are one whole person on the way through a lock (left first: %s)",
+    async (first) => {
+      const t = await setup();
+      t.in(t.aboard, one);
+      t.pass(800);
+      if (first) t.in(t.aboard);
+      t.in(t.outside, one);
+      if (!first) t.in(t.aboard);
+      for (let i = 0; i < 14; i++) {
+        t.pass(50);
+        const [a, b] = t.shares();
+        expect(a! + b!).toBeCloseTo(1, 1);
+      }
+      expect(t.shares()).toEqual([0, 1]);
+      expect(t.aboard.count).toBe(0);
+    },
+  );
 });
