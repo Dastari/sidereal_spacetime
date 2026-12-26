@@ -44,6 +44,8 @@ def surroundings(read, system, own):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('action', choices=('show', 'place', 'undo'))
+    parser.add_argument('--freight', nargs=2, metavar=('CRATE', 'REVISION'),
+                        help='Move an unclaimed crate of a lost shipment into the ship')
     parser.add_argument('--server', required=True, help='Explicit SpacetimeDB URL')
     parser.add_argument('--database', required=True, help='Explicit database name')
     parser.add_argument('--plan', required=True, help='File with the plan, outside the repository')
@@ -81,7 +83,19 @@ def main(argv=None):
     if close:
         raise SystemExit('Too near: ' + ', '.join(close[:5]))
     if args.action == 'show':
+        if plan['contents'].get('derelict'):
+            lost = {f['ship_id'] for f in read("SELECT ship_id, stage FROM freighter") if f['stage'] == 'beaten'}
+            crates = read("SELECT id, revision, source_id, system_id, ship_id, kind FROM salvage_container")
+            for c in crates:
+                if (c['system_id'] == host['system_id'] and not c['ship_id'] and
+                        c['kind'] == 'loot_crate' and c['source_id'] in lost):
+                    print(f"  available for verification: --freight {c['id']} {c['revision']}")
         return
+    if args.freight:
+        if not plan['contents'].get('derelict'):
+            raise SystemExit('This plan has no ship for freight')
+        crate, revision = args.freight
+        plan['contents']['derelict']['freight'] = {'id': crate, 'revision': revision}
     run(f'giant-place-{stamp}', plan['id'], host['system_id'], x, y,
         *(json.dumps(plan[key], separators=(',', ':')) for key in ('shell', 'heart', 'contents')))
     print('It stands there now')

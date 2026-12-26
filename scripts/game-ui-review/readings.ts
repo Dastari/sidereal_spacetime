@@ -288,6 +288,14 @@ function survey(): Survey {
   );
   return {
     ready: true,
+    giants: [
+      {
+        id: "survey-example",
+        x: -1300,
+        y: -1850,
+        seenMicros: 1798329600000000n,
+      },
+    ],
     detail: new Map(cells),
     overview: new Map(cells),
     focus() {},
