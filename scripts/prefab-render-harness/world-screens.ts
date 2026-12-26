@@ -83,7 +83,7 @@ async function main() {
       { prefabConstructionDocument } =
         await import("@sidereal/sim/prefab-construction"),
       { defaultPrefabComponentCatalog } =
-        await import("@sidereal/sim/prefab-catalog"),
+        await import("@sidereal/content/ship-prefab-catalog"),
       built = prefabConstructionDocument(
         SHIP_PLANS.find((plan) => plan.id === shipId)!,
         defaultPrefabComponentCatalog(),
