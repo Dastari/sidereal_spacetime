@@ -401,9 +401,11 @@ import {
 import { stationTips } from "./station-tips";
 import {
   createPageScreens,
+  type PageOptions,
   pageScreenTip,
   readScreenPanel,
 } from "./page-screens";
+import type { ScreenSource } from "@sidereal/canvas-ui/screens";
 import { shipPageScreens } from "@sidereal/sim/page-screens";
 import { cargoCard, hasGridStorage } from "./grid-storage";
 import type { BodyPose } from "@sidereal/sim/object-actions";
@@ -1322,7 +1324,7 @@ export default function App({
     }
     const source =
       onScreen && "page" in service
-        ? service.page({
+        ? (service.page as (options: PageOptions) => ScreenSource)({
             jobsOnly: onScreen.page === "jobs",
             window: () => setServicePanel(onScreen.panel),
             change: invalidate,

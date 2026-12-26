@@ -25,6 +25,7 @@ import {
   shopOffers,
   wantedOffers,
   STATION_SHOPS,
+  stationShop,
   type StationShop,
   wareKey,
 } from "@sidereal/content/station-shops";
