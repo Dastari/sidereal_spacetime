@@ -49,7 +49,7 @@ import { levelAboard } from "./crew-level";
 import { armCrewShip } from "./crew-ship-rounds";
 import type world from "./index";
 import type { pirateBase, pirateShip } from "./pirate-tables";
-import { helmMounts, isHelmBroken } from "./helm-damage";
+import { helmMounts, isHelmBroken, isHelpless } from "./helm-damage";
 import { installPrefabShip, prepareShipDesign } from "./prefab-ship-authority";
 import { settleShipLoss } from "./ship-lost";
 import { forgetShipParts } from "./ship-parts-kept";
@@ -513,8 +513,8 @@ function think(
       quietPlace(db, ship.systemId, other) ||
       isShipLockedInTransit(db, id) ||
       isShipDestroyed(ctx, id) ||
-      // It can neither steer nor shoot: that is enough.
-      isHelmBroken(db, id) ||
+      // That is enough.
+      isHelpless(db, id) ||
       (far > CAPTAIN.seesM &&
         !current &&
         !shotFirst &&
