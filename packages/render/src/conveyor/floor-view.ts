@@ -31,7 +31,11 @@ import {
   type PieceState,
 } from "@sidereal/sim/conveyor-network";
 import { laneIds } from "@sidereal/sim/factory";
-import { lanesLeavingBy, type Floor } from "@sidereal/sim/factory-floor";
+import {
+  lanesLeavingBy,
+  MACHINE_MAX_HP,
+  type Floor,
+} from "@sidereal/sim/factory-floor";
 import {
   ARMS,
   Batch,
@@ -600,7 +604,14 @@ export function createFloorView(
       const done = plant.job
         ? 1 - Math.max(0, plant.job.remainingMs / 1000 - since) / length
         : 0;
-      view.update(seconds, state.status[at], Math.min(done, 0.9999), length);
+      const hp = state.health?.[m.id];
+      view.update(
+        seconds,
+        state.status[at],
+        Math.min(done, 0.9999),
+        length,
+        hp === undefined ? undefined : 1 - hp / MACHINE_MAX_HP[m.size],
+      );
     }
     moveGates(t, elapsed);
     for (const b of batches.values()) b.commit();

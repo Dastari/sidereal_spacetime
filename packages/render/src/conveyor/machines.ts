@@ -9,11 +9,13 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import {
   machineModelPath,
+  machineTechnology,
   type MACHINE_CLIPS,
 } from "@sidereal/content/factory";
 import type { MachineSpot } from "@sidereal/sim/conveyor-layout";
 import type { PlantStatus } from "@sidereal/sim/factory-floor";
 import { applySurfaceFinish, type SurfaceFamily } from "../molded-plastic";
+import { factoryMotion, paintMachine } from "./technology";
 import type { AssetUrl } from "./assets";
 
 type Clip = (typeof MACHINE_CLIPS)[number];
@@ -94,20 +96,23 @@ export async function createMachine(
   spot: MachineSpot,
   /** Moves the whole hall. */
   hall?: TransformNode,
+  far = false,
 ) {
-  const path = machineModelPath(spot.facility, theme, spot.size);
+  const level = machineTechnology(spot.facility, spot.technology);
+  const path = machineModelPath(spot.facility, theme, spot.size, level, far);
+  const key = level === 1 ? path : theme + "/" + path;
   const cache = containers.get(scene) ?? new Map();
   containers.set(scene, cache);
-  if (!cache.has(path))
+  if (!cache.has(key))
     // The lanes of a larger machine share their meshes. As instances the others
     // would go away with the first one, which is joined below.
     cache.set(
-      path,
+      key,
       LoadAssetContainerAsync(url(path), scene, {
         pluginOptions: { gltf: { createInstances: false } },
       }),
     );
-  const container: AssetContainer = await cache.get(path)!;
+  const container: AssetContainer = await cache.get(key)!;
   const copy = container.instantiateModelsToScene((name) => name, false, {
     doNotInstantiate: true,
   });
@@ -116,6 +121,7 @@ export async function createMachine(
   root.rotation.y = (spot.turns * Math.PI) / 2;
   for (const node of copy.rootNodes) node.parent = root;
 
+  const motion = level > 1 ? factoryMotion(root, spot.id) : undefined;
   const gates = new Map<string, { node: TransformNode; rest: number }>();
   const moving = new Set<unknown>();
   const clips = new Map<string, AnimationGroup>();
@@ -134,6 +140,7 @@ export async function createMachine(
     .filter((m): m is Mesh => m instanceof Mesh);
   for (const mesh of meshes) {
     const m = mesh.material;
+    if (motion && m instanceof PBRMaterial) paintMachine(m, theme);
     if (m instanceof PBRMaterial && FAMILY[m.name])
       applySurfaceFinish(m, FAMILY[m.name]);
   }
@@ -200,15 +207,31 @@ export async function createMachine(
       status: PlantStatus,
       progress: number,
       batchSeconds: number,
+      damage?: number,
+      overheated?: boolean,
     ) {
-      const clip = clipFor(status);
+      motion?.advance(seconds, status, damage, overheated);
+      const phase = motion?.state.phase;
+      const clip =
+        phase === "broken"
+          ? "off"
+          : phase === "starting"
+            ? "on"
+            : phase === "repaired"
+              ? "idle"
+              : clipFor(status);
       if (clip !== shown) {
         // Starting up after a power cut plays the start clip first.
         since = shown === undefined ? seconds - 9 : seconds;
         shown = clip;
       }
       const run = seconds - since;
-      if (clip === "off") pose("off", Math.min(1, run / CLIP_SECONDS.off));
+      if (clip === "off")
+        pose(
+          "off",
+          phase === "broken" ? 1 : Math.min(1, run / CLIP_SECONDS.off),
+        );
+      else if (clip === "on") pose("on", motion!.state.speed);
       else if (clip === "processing") {
         // Whole press strokes or turns per batch, finished with the batch.
         const strokes = Math.max(
@@ -217,6 +240,7 @@ export async function createMachine(
         );
         pose("processing", (progress * strokes) % 1);
       } else pose(clip, (run / CLIP_SECONDS[clip]) % 1);
+      motion?.pose(seconds, progress);
       const lamp = clip === "idle" ? readyLampFor(status, seconds) : "ready";
       for (const { ready, wait } of lamps) {
         wait.scaling.setAll(lamp === "wait" ? 1 : 0);

@@ -130,6 +130,7 @@ function createGhost(
       theme,
       { ...spot, x: 0, y: 0, turns: 0 },
       hall,
+      true,
     ).then((model) => {
       if (gone) return model.dispose();
       copy.model = model;
@@ -167,7 +168,13 @@ function createGhost(
       view.update(0, 0);
       const free = new Set(copies);
       for (const spot of machines) {
-        const path = machineModelPath(spot.facility, theme, spot.size);
+        const path = machineModelPath(
+          spot.facility,
+          theme,
+          spot.size,
+          spot.technology,
+          true,
+        );
         const copy =
           [...free].find((one) => one.path === path) ?? copyOf(path, spot);
         free.delete(copy);
