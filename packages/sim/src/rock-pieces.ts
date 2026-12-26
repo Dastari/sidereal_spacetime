@@ -59,10 +59,11 @@ export interface RockGrid {
   readonly solid: Uint8Array;
 }
 const grids = new Map<number, RockGrid>();
-export function rockGrid(seed: number, radiusM: number): RockGrid {
-  const form = formSeed(seed),
-    n = rockResolution(radiusM),
-    key = n * 1000 + form;
+export const rockGrid = (seed: number, radiusM: number): RockGrid =>
+  formGrid(formSeed(seed), rockResolution(radiusM));
+/** The same by the number of its form (`rock-form.ts`). */
+export function formGrid(form: number, n: number): RockGrid {
+  const key = n * 1000 + form;
   let grid = grids.get(key);
   if (!grid) grids.set(key, (grid = { n, solid: rockForm(form, n) }));
   return grid;

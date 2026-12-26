@@ -49,6 +49,12 @@ export interface RockVolume {
   tall?: number;
   /** Metres: a massive rock is a quarry with a low top and a floor under each cut. */
   quarry?: { top: number; floor: number };
+  /** A part that came loose from a large rock: its radius. It is no tower as high as its old rock. */
+  pieceM?: number;
+  /** The rock is about to break: the part that each cell belongs to, from 1 on, and how far it is, 0 to 1. */
+  cracks?: { parts: ArrayLike<number>; far: number };
+  /** Only what lies higher than this is wanted. */
+  above?: number;
   /** Width of a triangle in metres. */
   step: number;
 }
@@ -831,12 +837,13 @@ function standing(
   return out;
 }
 
-/** `part`: only a rectangle of it, seen from above, in metres (x0, z0, x1, z1): after a cut only the parts
- * round it are made again. */
-export function buildRock(
-  rock: RockVolume,
-  part?: readonly [number, number, number, number],
-): RockSkin {
+/** A rectangle seen from above, in metres: x0, z0, x1, z1. */
+export type RockPart = readonly [number, number, number, number];
+export const buildRock = (rock: RockVolume, part?: RockPart): RockSkin =>
+  rockBuilder(rock)(part);
+/** Works out what a rock is like, and answers what makes its skin: all of it, or only a part, for after a
+ * cut only the parts round it are made again. */
+export function rockBuilder(rock: RockVolume): (part?: RockPart) => RockSkin {
   const { n, radius: R, seed, solid, left, quarry, step } = rock,
     outline = distanceMap(solid, n, R),
     whole = !left || solid === left,
@@ -940,13 +947,44 @@ export function buildRock(
         wide: i === second ? 0.62 : 0.4,
       };
     });
+  /** Where it is going to break it opens: from the skin down, and ever wider. */
+  let crack: Field | undefined;
+  if (rock.cracks) {
+    const { parts, far } = rock.cracks,
+      count = Math.max(...Array.from(parts)),
+      maps = Array.from({ length: count }, (_, i) =>
+        distanceMap(
+          Uint8Array.from(parts, (p) => (p === i + 1 ? 1 : 0)),
+          n,
+          R,
+        ),
+      ),
+      wide = step * (0.35 + 0.5 * far),
+      deep = R * (0.12 + 0.5 * far);
+    crack = (x, y, z) => {
+      let first = -Infinity,
+        second = -Infinity;
+      for (const map of maps) {
+        const v = map(x, z);
+        if (v > first) [second, first] = [first, v];
+        else if (v > second) second = v;
+      }
+      const line =
+        -second - wide + 0.7 * noise3(seed + 45, x / 1.7, y, z / 1.7);
+      return line > 1.5 ? 1e3 : Math.max(line, body(x, y, z) - deep);
+    };
+  }
   /** Metres of rock between a place and the nearest cut. The walls of a cut lean back, so that light
    * and camera reach them. */
   const plainCut: Field = (x, y, z) => {
     if (!cutPlan) return 1e3;
-    const wall =
-      cutPlan(x, z) +
+    const inside = cutPlan(x, z);
+    let wall =
+      inside +
       (y < 0 ? Math.min(-0.5 * y, 0.16 * R, 2.6) : -Math.min(0.3 * y, 1.6));
+    if (rock.pieceM)
+      wall = Math.min(wall, 0.3 * rock.pieceM + 0.9 * inside - Math.abs(y));
+    if (crack) wall = Math.min(wall, crack(x, y, z));
     if (!quarry) return wall;
     const floor =
       quarry.floor +
@@ -955,7 +993,6 @@ export function buildRock(
       y;
     return Math.max(wall, floor);
   };
-  cutAt = plainCut;
   const unit = (2 * R) / n;
   const veinAt = (x: number, y: number, z: number) => {
     // A vein goes down through the rock a little aslant.
@@ -1036,73 +1073,78 @@ export function buildRock(
       : (x, y, z) => Math.min(body(x, y, z), plainCut(x, y, z)),
     slack = make.slack + 0.8,
     high = quarry ? quarry.top + 5 : up * 1.3 + make.slack,
+    low =
+      rock.above === undefined ? -up * 1.3 - make.slack : rock.above - 3 * step,
     edge = R * 1.03 + make.slack;
-  const net = netOf(
-      field,
-      rough,
-      slack,
-      [-edge, -up * 1.3 - make.slack, -edge, edge, high, edge],
-      step,
-      part,
-    ),
-    { positions, normals } = net,
-    count = positions.length / 3,
-    colors = new Float32Array(count * 4),
-    skin = new Float32Array(count * 4),
-    vein = new Float32Array(count * 4),
-    veinSkin = new Float32Array(count * 4),
-    hot = new Float32Array(count),
-    lines = new Float32Array(2 * count),
-    p: Paint = { r: 0, g: 0, b: 0, glow: 0, metal: 0, rough: 1 };
-  for (let i = 0; i < count; i++) {
-    const [x, y, z] = [
-        positions[3 * i]!,
-        positions[3 * i + 1]!,
-        positions[3 * i + 2]!,
-      ],
-      [a, b, c] = [normals[3 * i]!, normals[3 * i + 1]!, normals[3 * i + 2]!],
-      deep = body(x, y, z),
-      fresh = whole || cutField(x, y, z) > skinField(x, y, z) + 0.05 ? 0 : 1;
-    [p.r, p.g, p.b] = stone.a;
-    p.glow = 0;
-    p.metal = stone.metal;
-    p.rough = stone.rough;
-    make.paint(x, y, z, deep, fresh, p);
-    if (land && !fresh) mixTo(p, stone.fresh, 0.7 * land.fresh(x, y, z));
-    // The vein itself is drawn in the shader, with an edge sharper than the triangles.
-    skin.set([p.metal, p.rough, 0, seam], 4 * i);
-    if (veins.length) {
-      const wide = seams(x, y, z, fresh, deep),
-        ore = shown[Math.max(0, veinNow)]!,
-        [main, side] = cracks.lines(x, y, z);
-      lines.set([main, side], 2 * i);
-      vein.set([...ore.colour, wide], 4 * i);
-      veinSkin.set([ore.metal, ore.rough, ore.glow, ore.out], 4 * i);
-      skin[4 * i + 2] = cracks.side(main);
+  return (part) => {
+    cutAt = plainCut;
+    const net = netOf(
+        field,
+        rough,
+        slack,
+        [-edge, low, -edge, edge, high, edge],
+        step,
+        part,
+      ),
+      { positions, normals } = net,
+      count = positions.length / 3,
+      colors = new Float32Array(count * 4),
+      skin = new Float32Array(count * 4),
+      vein = new Float32Array(count * 4),
+      veinSkin = new Float32Array(count * 4),
+      hot = new Float32Array(count),
+      lines = new Float32Array(2 * count),
+      p: Paint = { r: 0, g: 0, b: 0, glow: 0, metal: 0, rough: 1 };
+    for (let i = 0; i < count; i++) {
+      const [x, y, z] = [
+          positions[3 * i]!,
+          positions[3 * i + 1]!,
+          positions[3 * i + 2]!,
+        ],
+        [a, b, c] = [normals[3 * i]!, normals[3 * i + 1]!, normals[3 * i + 2]!],
+        deep = body(x, y, z),
+        fresh = whole || cutField(x, y, z) > skinField(x, y, z) + 0.05 ? 0 : 1;
+      [p.r, p.g, p.b] = stone.a;
+      p.glow = 0;
+      p.metal = stone.metal;
+      p.rough = stone.rough;
+      make.paint(x, y, z, deep, fresh, p);
+      if (land && !fresh) mixTo(p, stone.fresh, 0.7 * land.fresh(x, y, z));
+      // The vein itself is drawn in the shader, with an edge sharper than the triangles.
+      skin.set([p.metal, p.rough, 0, seam], 4 * i);
+      if (veins.length) {
+        const wide = seams(x, y, z, fresh, deep),
+          ore = shown[Math.max(0, veinNow)]!,
+          [main, side] = cracks.lines(x, y, z);
+        lines.set([main, side], 2 * i);
+        vein.set([...ore.colour, wide], 4 * i);
+        veinSkin.set([ore.metal, ore.rough, ore.glow, ore.out], 4 * i);
+        skin[4 * i + 2] = cracks.side(main);
+      }
+      // How open a place is, and how sharp its edge: the shadows of the shape itself.
+      let open = 0;
+      for (const [far, share] of [
+        [0.5, 0.3],
+        [1.3, 0.35],
+        [3, 0.35],
+      ] as const) {
+        const v = -field(x + a * far, y + b * far, z + c * far);
+        open += share * clamp(v / far);
+      }
+      const r = 0.45,
+        worn = clamp(1 - field(x - a * r, y - b * r, z - c * r) / (r * 0.78)),
+        light = (0.24 + 0.76 * open) * (1 + 0.75 * worn);
+      p.r *= light;
+      p.g *= light;
+      p.b *= light;
+      for (let o = 0; o < 3; o++) vein[4 * i + o]! *= 0.45 + 0.55 * light;
+      if (fresh && heat)
+        hot[i] =
+          clamp(heat(x, z) * 1.6 - 0.08 * Math.abs(y)) *
+          clamp(0.75 + 0.8 * noise3(seed + 44, x / 0.8, y / 0.8, z / 0.8));
+      colors.set([p.r, p.g, p.b, p.glow], 4 * i);
     }
-    // How open a place is, and how sharp its edge: the shadows of the shape itself.
-    let open = 0;
-    for (const [far, share] of [
-      [0.5, 0.3],
-      [1.3, 0.35],
-      [3, 0.35],
-    ] as const) {
-      const v = -field(x + a * far, y + b * far, z + c * far);
-      open += share * clamp(v / far);
-    }
-    const r = 0.45,
-      worn = clamp(1 - field(x - a * r, y - b * r, z - c * r) / (r * 0.78)),
-      light = (0.24 + 0.76 * open) * (1 + 0.75 * worn);
-    p.r *= light;
-    p.g *= light;
-    p.b *= light;
-    for (let o = 0; o < 3; o++) vein[4 * i + o]! *= 0.45 + 0.55 * light;
-    if (fresh && heat)
-      hot[i] =
-        clamp(heat(x, z) * 1.6 - 0.08 * Math.abs(y)) *
-        clamp(0.75 + 0.8 * noise3(seed + 44, x / 0.8, y / 0.8, z / 0.8));
-    colors.set([p.r, p.g, p.b, p.glow], 4 * i);
-  }
-  cutAt = undefined;
-  return { ...net, colors, skin, vein, veinSkin, lines, heat: hot };
+    cutAt = undefined;
+    return { ...net, colors, skin, vein, veinSkin, lines, heat: hot };
+  };
 }

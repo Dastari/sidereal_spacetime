@@ -3,17 +3,19 @@ import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase
 import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import type { Scene } from "@babylonjs/core/scene";
 import { setMeshRole } from "../../mesh-roles";
 import { applySurfaceFinish } from "../../molded-plastic";
 import { ROCK_PLACE_LOOK, rockPlace } from "../../environment/rock-place";
+import { PACK, packRock, type PackedRock } from "./job";
 import type { RockSkin } from "./rock";
 
 const SKIN = "rockSkin",
   VEIN = "rockVein",
   VEIN_SKIN = "rockVeinSkin",
+  LINES = "rockLines",
   HEAT = "rockHeat",
   /** Seconds until a cut has a third of its heat left. */
   COOLING_S = 1.7;
@@ -30,6 +32,14 @@ const VARYINGS = [
   ["vRockTurn", 3],
   // Heat of the cut when the rock was made, when that was, and metres to the main and the side crack.
   ["vRockHeat", 4],
+] as const;
+/** As `packRock` lays them down. */
+const ATTRIBUTES = [
+  [SKIN, 4],
+  [VEIN, 4],
+  [VEIN_SKIN, 4],
+  [LINES, 2],
+  [HEAT, 2],
 ] as const;
 /** The place where the rocks lie (`rock-place.ts`): how much of it and its light, the strike, and the light of that. */
 const PLACE = [
@@ -52,7 +62,7 @@ class RockGrain extends MaterialPluginBase {
     return language === ShaderLanguage.GLSL || language === ShaderLanguage.WGSL;
   }
   override getAttributes(attributes: string[]) {
-    attributes.push(SKIN, VEIN, VEIN_SKIN, HEAT);
+    attributes.push(...ATTRIBUTES.map(([name]) => name));
   }
   /** Seconds on the clock by which cuts cool. */
   now = 0;
@@ -104,15 +114,33 @@ class RockGrain extends MaterialPluginBase {
     language = ShaderLanguage.GLSL,
   ): Record<string, string> | null {
     const gpu = language === ShaderLanguage.WGSL;
-    if (type === "vertex")
+    if (type === "vertex") {
+      const a = gpu ? "vertexInputs." : "",
+        o = gpu ? "vertexOutputs." : "",
+        [two, three, four] = gpu
+          ? ["vec2f", "vec3f", "vec4f"]
+          : ["vec2", "vec3", "vec4"];
       return {
         CUSTOM_VERTEX_DEFINITIONS: gpu
-          ? `attribute ${SKIN}: vec4f;\nattribute ${VEIN}: vec4f;\nattribute ${VEIN_SKIN}: vec4f;\nattribute ${HEAT}: vec4f;\n${VARYINGS.map(([n, k]) => `varying ${n}: vec${k}f;`).join("\n")}`
-          : `attribute vec4 ${SKIN}; attribute vec4 ${VEIN}; attribute vec4 ${VEIN_SKIN}; attribute vec4 ${HEAT}; ${VARYINGS.map(([n, k]) => `varying vec${k} ${n};`).join(" ")}`,
-        CUSTOM_VERTEX_MAIN_END: gpu
-          ? `vertexOutputs.vRockSkin=vertexInputs.${SKIN};vertexOutputs.vStoneAt=vec4f(positionUpdated,vertexInputs.color.a);vertexOutputs.vRockVein=vertexInputs.${VEIN};vertexOutputs.vRockVeinSkin=vertexInputs.${VEIN_SKIN};vertexOutputs.vRockTurn=(finalWorld*vec4f(1.0,0.0,0.0,0.0)).xyz;vertexOutputs.vRockHeat=vertexInputs.${HEAT};`
-          : `vRockSkin=${SKIN};vStoneAt=vec4(positionUpdated,color.a);vRockVein=${VEIN};vRockVeinSkin=${VEIN_SKIN};vRockTurn=(finalWorld*vec4(1.0,0.0,0.0,0.0)).xyz;vRockHeat=${HEAT};`,
+          ? [
+              ...ATTRIBUTES.map(([n, k]) => `attribute ${n}: vec${k}f;`),
+              ...VARYINGS.map(([n, k]) => `varying ${n}: vec${k}f;`),
+            ].join("\n")
+          : [
+              ...ATTRIBUTES.map(([n, k]) => `attribute vec${k} ${n};`),
+              ...VARYINGS.map(([n, k]) => `varying vec${k} ${n};`),
+            ].join(" "),
+        // Colours come as roots (`packRock`).
+        CUSTOM_VERTEX_MAIN_END: `
+          ${o}vColor=${four}(${a}color.rgb*${a}color.rgb*${PACK.colour.toFixed(1)},1.0);
+          ${o}vStoneAt=${four}(positionUpdated,${a}color.a*${a}color.a*${PACK.colour.toFixed(1)});
+          ${o}vRockSkin=${a}${SKIN};
+          ${o}vRockVein=${four}(${a}${VEIN}.rgb*${a}${VEIN}.rgb,${a}${VEIN}.w)*${four}(${three}(${PACK.colour.toFixed(1)}),${PACK.wide.toFixed(1)});
+          ${o}vRockVeinSkin=${a}${VEIN_SKIN}*${four}(1.0,1.0,${PACK.glow.toFixed(1)},2.0)-${four}(0.0,0.0,0.0,1.0);
+          ${o}vRockTurn=normalize((finalWorld*${four}(1.0,0.0,0.0,0.0)).xyz);
+          ${o}vRockHeat=${four}(${a}${HEAT},${two}(${a}${LINES})*${PACK.lines.toFixed(1)});`,
       };
+    }
     if (type !== "fragment") return null;
     const [f, v3, v4] = gpu
         ? ["f32", "vec3f", "vec4f"]
@@ -310,27 +338,38 @@ export function rockMaterial(scene: Scene) {
   });
 }
 /** `madeAt`: the clock of the material when its cuts were as hot as `data.heat` says. */
-export function rockMesh(data: RockSkin, material: PBRMaterial, madeAt = 0) {
-  const mesh = setMeshRole(
-      new Mesh("rock", material.getScene()),
-      "environment",
-    ),
-    geometry = new VertexData();
-  Object.assign(geometry, {
-    positions: data.positions,
-    normals: data.normals,
-    indices: data.indices,
-    colors: data.colors,
-  });
-  geometry.applyToMesh(mesh);
-  mesh.setVerticesData(SKIN, data.skin, false, 4);
-  mesh.setVerticesData(VEIN, data.vein, false, 4);
-  mesh.setVerticesData(VEIN_SKIN, data.veinSkin, false, 4);
-  const heat = new Float32Array(4 * data.heat.length);
-  data.heat.forEach((hot, i) =>
-    heat.set([hot, madeAt, data.lines[2 * i]!, data.lines[2 * i + 1]!], 4 * i),
+export function rockMesh(
+  data: RockSkin | PackedRock,
+  material: PBRMaterial,
+  madeAt = 0,
+) {
+  const rock = "asked" in data ? packRock(data) : data,
+    engine = material.getScene().getEngine(),
+    mesh = setMeshRole(new Mesh("rock", material.getScene()), "environment"),
+    put = (
+      name: string,
+      values: Int8Array | Uint8Array | Int16Array | Uint16Array,
+      size: number,
+      type: number,
+    ) =>
+      mesh.setVerticesBuffer(
+        new VertexBuffer(engine, values, name, {
+          ...{ updatable: false, size, type, normalized: true },
+        }),
+      );
+  mesh.setVerticesData(VertexBuffer.PositionKind, rock.positions, false, 3);
+  put(VertexBuffer.NormalKind, rock.normals, 4, VertexBuffer.BYTE);
+  put(VertexBuffer.ColorKind, rock.colors, 4, VertexBuffer.UNSIGNED_SHORT);
+  put(SKIN, rock.skin, 4, VertexBuffer.UNSIGNED_BYTE);
+  put(VEIN, rock.vein, 4, VertexBuffer.UNSIGNED_BYTE);
+  put(VEIN_SKIN, rock.veinSkin, 4, VertexBuffer.UNSIGNED_BYTE);
+  put(LINES, rock.lines, 2, VertexBuffer.SHORT);
+  const heat = new Float32Array(
+    rock.heat ? 2 * rock.heat.length : (2 * rock.positions.length) / 3,
   );
-  mesh.setVerticesData(HEAT, heat, false, 4);
+  rock.heat?.forEach((hot, i) => heat.set([hot, madeAt], 2 * i));
+  mesh.setVerticesData(HEAT, heat, false, 2);
+  mesh.setIndices(rock.indices);
   mesh.hasVertexAlpha = false;
   mesh.material = material;
   mesh.isPickable = false;
