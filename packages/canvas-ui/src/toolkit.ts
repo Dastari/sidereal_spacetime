@@ -332,6 +332,8 @@ export interface CanvasUIPaintMetrics {
   readonly markPaints?: number;
   /** Bytes of canvas sent to the graphics card, for panels and marks. */
   readonly uploadedBytes?: number;
+  readonly panelPixels?: number;
+  readonly markPixels?: number;
   /** Time spent on the interface since the start, also for looking whether
    * anything changed. */
   readonly paintMs?: number;
@@ -1355,6 +1357,8 @@ export class CanvasUI {
   private marksPanels: Rect[] = [];
   private markPaintCount = 0;
   private uploadedBytes = 0;
+  private panelPixels = 0;
+  private markPixels = 0;
   private paintMs = 0;
   private visible = true;
   /** The only part to paint again, in canvas units. */
@@ -1522,6 +1526,8 @@ export class CanvasUI {
       textureUploads: this.textureUploadCount ?? 0,
       markPaints: this.markPaintCount ?? 0,
       uploadedBytes: this.uploadedBytes ?? 0,
+      panelPixels: this.panelPixels ?? 0,
+      markPixels: this.markPixels ?? 0,
       paintMs: this.paintMs ?? 0,
     };
   }
@@ -2524,6 +2530,9 @@ export class CanvasUI {
   }
   private send(texture: SurfaceTexture, part: Rect) {
     texture.send(part);
+    if (texture === this.texture)
+      this.panelPixels = (this.panelPixels ?? 0) + part.w * part.h;
+    else this.markPixels = (this.markPixels ?? 0) + part.w * part.h;
     this.uploadedBytes = (this.uploadedBytes ?? 0) + 4 * part.w * part.h;
   }
   private paintPanels() {

@@ -290,6 +290,7 @@ import {
   toneCrewEmissive,
 } from "./crew/voxel-crew-outfit";
 import { setGlowOccludingActors } from "./glow-occluders";
+import { frameWork } from "./interface-work";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Camera } from "@babylonjs/core/Cameras/camera";
@@ -3022,6 +3023,8 @@ async function buildWorld(
     const dt = Math.min(engine.getDeltaTime() / 1000, 0.1),
       motion = 1 - Math.exp(-dt * 18),
       transition = state.reducedMotion ? 1 : 1 - Math.exp(-dt * 6);
+    const meter = frameWork.get(scene);
+    const motionStart = meter ? performance.now() : 0;
     // All ship, actor and camera transforms share this render-only time line.
     if (
       !flightMotion.sample(
@@ -3095,6 +3098,7 @@ async function buildWorld(
     else walkPrediction.reset();
     if (!predictedWalk && !over)
       advanceDeckMotion(displayed, state, dt, onFoot);
+    const interpolationMs = meter ? performance.now() - motionStart : 0;
     const sprinting =
       predictedWalk && walkCommand
         ? walkCommand.sprint && !state.crouched
@@ -4206,7 +4210,9 @@ async function buildWorld(
       })
     )
       fastSnapshot?.invalidate();
+    const drawStart = meter ? performance.now() : 0;
     scene.render();
+    const drawMs = meter ? performance.now() - drawStart : 0;
     if (drawnAside) {
       camera.target.subtractInPlace(viewKick);
       camera.radius = usualRadius;
@@ -4219,6 +4225,7 @@ async function buildWorld(
     if (!firstFrame && !document.hidden)
       preferences.sample(frameStarted, dt, engine.getFps());
     const frameCpuMs = performance.now() - frameStarted;
+    meter?.(frameStarted + frameCpuMs, frameCpuMs, interpolationMs, drawMs);
     diagnostics.recordFrameCpu(
       frameCpuMs,
       updateCpuMs,

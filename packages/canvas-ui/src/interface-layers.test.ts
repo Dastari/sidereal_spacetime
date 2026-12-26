@@ -111,6 +111,10 @@ test("aim marks that move are sent alone, only where they were and are", () => {
   expect(frame(5)).toEqual([
     { on: "marks", part: { x: 19, y: 39, w: 142, h: 22 } },
   ]);
+  expect(ui.paintMetrics()).toMatchObject({
+    panelPixels: 4 * W * H,
+    markPixels: 4 * W * H + 142 * 22,
+  });
   // Without marks the layer is only hidden. The next ones replace what was in it.
   at = undefined;
   expect(frame(5)).toEqual([]);

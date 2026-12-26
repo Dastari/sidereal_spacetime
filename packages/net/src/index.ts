@@ -1,4 +1,4 @@
-import { rememberFrameSource } from "./frame-work";
+import { publications, rememberFrameSource } from "./frame-work";
 export { observeRowWork } from "./frame-work";
 import { createWorldWatch } from "./world-watch";
 import { gameViewKeys } from "./game-subscriptions";
@@ -451,6 +451,7 @@ export function bindGameTableRevisions(options: {
       onItemPresentationChanged?.();
     }
     if (pendingDomains.size === 0) return;
+    const finish = publications.get(db)?.();
     const changed = new Set(pendingDomains);
     pendingDomains.clear();
     const current = readRevisions();
@@ -467,6 +468,7 @@ export function bindGameTableRevisions(options: {
       }
     }
     onChange?.(changed);
+    finish?.();
   }
 
   function bump(
