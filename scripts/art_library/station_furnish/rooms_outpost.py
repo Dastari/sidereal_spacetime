@@ -31,12 +31,17 @@ def quay():
     r.wall("n", 32.0, ["cabinet.power", "cabinet.power"], gap=0)
     r.put("drum.cable", 22.4, 5.6, 10, RED)
     r.put("barrel.4", 6.4, 7.1, 0, RED)
-    r.put("bench.2", 26.5, 1.0, 180)
+    r.put("bench.2", 26.5, 0.55, 180)
     r.put("bench.2", 29.5, 0.55, 180)
-    r.wall("s", 5.0, ["locker.row.2", "locker.row.2"], gap=0)
-    r.put("trolley", 10.6, 1.0, 0, AMBER)
-    r.put("crate.m", 12.6, 1.0, 8, BLUE)
-    r.put("crate.s", 12.6, 1.0, 30, WHITE, 0.8)
+    # What a ship brings goes over the belt to the door of the trader.
+    for x, load in ((6.0, (AMBER, WHITE)), (8.0, (None, BLUE))):
+        belt = r.put("scan.belt.2", x, 1.5)
+        for i, paint in enumerate(load):
+            if paint:
+                r.on(belt, f"goods.{i + 1}", "crate.store", 0, paint)
+    r.put("lifter", 7.4, 3.4, 180, "safety")
+    r.put("crate.stack.a", 11.0, 1.5, 0, AMBER)
+    r.put("trolley", 13.0, 1.0, 0, AMBER)
     r.put("cart.tool", 21.0, 1.0, 200, RED)
     r.person("crew.a", 24.6, 4.6, 200)
     r.person("crew.b", 16.0, 4.0, 0)
@@ -62,23 +67,30 @@ def tanks():
 def hall():
     """The common room: food, a table for everybody, two booths with the tanks behind the glass."""
     r = Room("hall", "fit:warm")
-    r.wall("s", 10.5, ["kitchen.run.2", "kitchen.run.2"], gap=0)
-    for y in (4.0, 8.0):
-        r.put("booth.seat", 13.5, y + 1.5, 0)
-        r.put("booth.seat", 13.5, y - 1.5, 180)
+    # The kitchen looks into the room, with a bar in front of it.
+    r.wall("n", 9.6, ["fridge.1", "kitchen.range.2", "kitchen.run.2"], gap=0.02)
+    run = r.along(["bar.end.l", "bar.mid.2", "bar.end.r"], 10.0, 9.0, 0)
+    r.on(run[0], "top.1", "good.bowl")
+    r.on(run[1], "top.1", "bar.case.1")
+    r.on(run[2], "top.1", "bar.taps", 180)
+    for i in range(3):
+        r.put("stool.bar", 10.9 + i * 1.1, 8.1, 0)
+    for y in (2.5, 6.0):
+        r.put("booth.seat", 13.5, y + 1.25, 0)
+        r.put("booth.seat", 13.5, y - 1.25, 180)
         t = r.put("table.cafe", 13.5, y)
         r.on(t, "top.1", "good.bowl")
         r.on(t, "top.2", "good.cup")
     t = r.put("table.long", 8.0, 4.5, 0)
+    r.on(t, "top.1", "good.bottle")
     r.on(t, "top.2", "good.bowl")
+    r.on(t, "top.3", "good.cup")
     for s in (-1, 1):
         for x in (-1.0, 0.0, 1.0):
             r.put("chair.cafe", 8.0 + x, 4.5 + s * 0.85, 0 if s > 0 else 180)
     r.put("rug.6", 8.0, 4.5, 0, "fit:warm")
     r.wall("n", 0.5, ["rack.news"])
-    r.wall("n", 11.0, ["bar.back.2", "fridge.1"], gap=0.1)
     r.green(4.5, 1.0, "plant.sword")
-    r.green(14.0, 10.0, "plant.big")
     r.hedge(6.5, 1.0, 180)
     r.person("sit.a", 8.0, 5.35, 0)
     r.person("crew.c", 3.4, 7.2, 90)
@@ -92,16 +104,19 @@ def store():
     r.on(run[0], "top.1", "top.trays")
     r.on(run[1], "top.1", "top.terminal")
     r.on(run[3], "top.1", "top.lamp")
+    # Everything for sale looks to the counter or to the south, where the player sees it.
     for i, s in enumerate(r.wall("w", 1.0, ["shelf"] * 4, gap=0)):
         r.fill(s, ("boxes", "food", "mixed", "drink")[i])
-    for i, s in enumerate(r.wall("s", 1.0, ["shelf"] * 4, gap=0)):
-        r.fill(s, ("boxes", "bottles", "boxes", "mixed")[i])
-    r.fill(r.put("shelf.gondola", 4.0, 6.0, 90), "boxes", "boxes")
-    r.put("crate.stack.a", 6.5, 3.0, 0, AMBER)
-    r.wall("n", 5.0, ["cage.2", "cage.2"], gap=0)
-    r.put("crate.m", 1.0, 10.6, 4, AMBER)
-    r.put("crate.s", 1.0, 10.6, 24, RED, 0.8)
-    r.put("barrel", 0.9, 9.6, 0, BLUE)
+    for i, s in enumerate(r.wall("n", 4.5, ["shelf"] * 2, gap=0)):
+        r.fill(s, ("boxes", "mixed")[i])
+    for y in (3.5, 6.5):
+        for x in (3.5, 5.5):
+            r.put("shelf.gondola", x, y)
+    r.wall("s", 1.0, ["crate.l"], AMBER)
+    r.put("crate.m", 3.7, 0.7, 4, BLUE)
+    r.put("crate.s", 3.7, 0.7, 24, RED, 0.8)
+    r.put("barrel", 4.8, 0.6, 0, BLUE)
+    r.put("crate.stack.c", 7.5, 1.0, 0, AMBER)
     r.person("crew.c", 7.6, 7.0, 90)
     return r
 
@@ -112,14 +127,21 @@ def workshop():
     run = r.along(["till.end.l", "till.mid.2", "till.end.r"], 1.0, 6.5, 0)
     r.on(run[1], "top.1", "top.terminal")
     r.on(run[2], "top.1", "top.trays")
-    spares = r.wall("n", 0.5, ["cage.2", "shelf", "shelf"], gap=0)
+    spares = r.wall("n", 0.5, ["cage.2", "shelf", 3.5, "shelf"], gap=0)
     r.fill(spares[1], "coils", "pumps", "boxes")
     r.fill(spares[2], "boxes", "tubes", None)
     r.wall("w", 1.5, ["bench.work.3"])
     r.wall("e", 0.5, ["bench.work.3", "rack.paint"], gap=0)
     r.wall("s", 11.0, ["locker.row.2"])
-    r.put("cart.tool", 2.3, 5.0, 70, RED)
-    r.put("drum.cable", 3.9, 0.9, 20, AMBER)
+    # Heavy goods are handed in beside the counter: a belt under the arm.
+    belt = r.put("scan.belt.2", 6.0, 6.5)
+    r.on(belt, "goods.1", "crate.store", 0, AMBER)
+    r.put("arm.loader", 6.0, 8.0, 180, AMBER)
+    # A bench in the middle for what comes in from the bay, with its front to the player.
+    r.put("bench.work.3", 3.5, 3.5)
+    r.put("crate.l", 4.0, 1.0, 0, RED)
+    r.put("drum.cable", 2.4, 0.9, 20, AMBER)
+    r.put("cart.tool", 5.2, 9.3, 0, RED)
     r.put("barrel.4", 1.1, 0.9, 0, RED)
     r.person("crew.b", 3.0, 7.6, 0)
     return r
