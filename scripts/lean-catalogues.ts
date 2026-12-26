@@ -20,6 +20,29 @@ export function leanCatalogue(value: unknown): unknown {
   );
 }
 
+/** Only item-models.ts reads these three catalogues in the browser. Its icon
+ * URLs use eight characters of the image hash. Keep the full pins, source
+ * models and layout metadata in the original files for the art checks. */
+export function clientCatalogue(id: string, value: unknown) {
+  const group = id.endsWith("/item-icons.catalog.json")
+    ? "items"
+    : /\/(?:ship-part|cabin)-icons\.catalog\.json$/.test(id)
+      ? "parts"
+      : undefined;
+  if (!group) return leanCatalogue(value);
+
+  const catalogue = value as Record<string, Record<string, { sha256: string }>>;
+  return {
+    ...catalogue,
+    [group]: Object.fromEntries(
+      Object.entries(catalogue[group]).map(([key, icon]) => [
+        key,
+        { sha256: icon.sha256.slice(0, 8) },
+      ]),
+    ),
+  };
+}
+
 /** Checksums do not compress: 32 bytes for each of about 2,800 files in the program every player
  * downloads, and the program never reads them. `StudyFile` in `crew-study.ts` leaves them out too. */
 export const leanCatalogues = (): Plugin => ({
@@ -27,8 +50,8 @@ export const leanCatalogues = (): Plugin => ({
   enforce: "pre",
   transform: {
     filter: { id: /\/packages\/content\/src\/[\w-]+\.catalog\.json$/ },
-    handler: (code) => ({
-      code: JSON.stringify(leanCatalogue(JSON.parse(code))),
+    handler: (code, id) => ({
+      code: JSON.stringify(clientCatalogue(id, JSON.parse(code))),
       map: null,
     }),
   },
