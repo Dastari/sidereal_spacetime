@@ -22,6 +22,10 @@ test.each(
     name: "AIRLOCK",
     part: "outside",
   });
+  // It is on the desk beside them too, which one sees without turning the view.
+  expect(
+    screens.find(({ id }) => id.endsWith("/watch"))!.slots[0],
+  ).toMatchObject({ camera: first, main: true });
   expect(new Set(cameras.map(({ part }) => part))).toEqual(
     new Set(["inside", "outside", "gun"]),
   );

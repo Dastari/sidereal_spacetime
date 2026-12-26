@@ -229,9 +229,13 @@ const FRONT = [
   { id: "main", right: 0, off: 0.333, turn: 0, wide: 0.86 },
   { id: "starboard", right: 0.708, off: 0.277, turn: 15, wide: 0.352 },
 ];
-/** Of the straight desk to starboard. Players look at a deck from its port bow, so this
- * glass is in view, and the front ones only when somebody turns the view. */
-const SIDE = [{ id: "side", right: 0.3125, off: 0.083, turn: 0, wide: 0.55 }];
+/** Of the straight desk to starboard: a camera and the page of the ship. Players look at
+ * a deck from its port bow, so these are in view, and the front ones only when somebody
+ * turns the view. */
+const SIDE = [
+  { id: "watch", right: -0.3125, off: 0.083, turn: 0, wide: 0.55 },
+  { id: "side", right: 0.3125, off: 0.083, turn: 0, wide: 0.55 },
+];
 const desksOf = ({ design, facing }: PrefabFixture) =>
   design === COMMAND_POST
     ? FRONT
@@ -254,6 +258,8 @@ function deskSlots(id: string, wide: number, cameras: readonly ShipCamera[]) {
       ...(main && { main }),
     };
   };
+  // The first camera is at the airlock: it can be seen without turning the view.
+  if (id === "watch") return [slot(0, 0, wide, true)];
   const whole = DESK_HIGH_M / SHAPE;
   return id === "main"
     ? [slot(0, (wide - whole) / 2, whole, true)]
@@ -316,7 +322,7 @@ export function shipScreens(doc: ShipPrefabDocumentV1): StationScreen[] {
       ],
       facingDeg: (YAW[fixture.facing] * 180) / Math.PI + turn,
       ...{ leanDeg: DESK_LEAN_DEG, widthM: wide, heightM: DESK_HIGH_M },
-      pixelsWide: id === "main" ? 512 : 192,
+      pixelsWide: id === "main" || id === "watch" ? 512 : 192,
       ...{ shape: "flat", theme: "plain", hung: false },
       ...{ readM: 1.2, seeM: 8, access: "security" },
       slots: deskSlots(id, wide, cameras),
