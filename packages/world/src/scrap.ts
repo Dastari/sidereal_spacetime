@@ -1,3 +1,4 @@
+import { RECOVERY } from "@sidereal/content/recycling";
 /**
  * Scrap that is shot off a ship (#981): a small share of the material of what was destroyed lies in
  * space, in one pile per place, and can be collected like a wreck.
@@ -10,11 +11,10 @@ import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import { REPAIR_RECIPES, type Bill } from "@sidereal/content/industry-core";
 import {
-  SHIP_MATERIAL_PRICE,
+  shipMaterialPrice,
   STRUCTURE_MATERIALS,
   addBill,
   partMaterials,
-  type ShipMaterial,
 } from "@sidereal/content/ship-materials";
 import {
   addDebris,
@@ -49,8 +49,6 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = Context["db"];
 type Binding = NonNullable<ReturnType<typeof shipPrefabBinding>>;
 
-/** Share of the material that is left as scrap. Repairs always cost more. */
-const SCRAP_SHARE = 0.1;
 /** Scrap of this long comes down together, so that a salvo makes one pile. */
 const GATHER_MICROS = 2_000_000n;
 /** At most this much is written in one world step; the rest follows in the next. */
@@ -94,13 +92,12 @@ export function kitsCoverScrap(kits: number, scrap: Readonly<Bill>): boolean {
     Object.values(recipe.inputs).reduce((sum, n) => sum + n, 0) / recipe.output;
   const kitValue =
     Object.entries(recipe.inputs).reduce(
-      (sum, [id, n]) =>
-        sum + n * (SHIP_MATERIAL_PRICE[id as ShipMaterial] ?? 0),
+      (sum, [id, n]) => sum + n * (shipMaterialPrice(id) ?? 0),
       0,
     ) / recipe.output;
   const scrapUnits = Object.values(scrap).reduce((sum, n) => sum + n, 0);
   const scrapValue = Object.entries(scrap).reduce(
-    (sum, [id, n]) => sum + n * (SHIP_MATERIAL_PRICE[id as ShipMaterial] ?? 0),
+    (sum, [id, n]) => sum + n * (shipMaterialPrice(id) ?? 0),
     0,
   );
   return kits * kitUnits > scrapUnits && kits * kitValue > scrapValue;
@@ -219,7 +216,7 @@ function shed(
 const share = (bill: Readonly<Bill>, part = 1): Bill =>
   Object.fromEntries(
     Object.entries(bill)
-      .map(([id, n]) => [id, Math.round(n * SCRAP_SHARE * part)] as const)
+      .map(([id, n]) => [id, Math.round(n * RECOVERY.hull * part)] as const)
       .filter(([, n]) => n > 0),
   );
 

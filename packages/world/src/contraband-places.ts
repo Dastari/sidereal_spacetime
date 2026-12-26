@@ -6,6 +6,7 @@
  * Points are in the frame of the room's wing, metres. All numbers are the
  * coordinator's defaults.
  */
+import { RESTRICTED_TRADE as terms } from "@sidereal/content/economy-private";
 export interface ContactOffer {
   readonly definitionId: string;
   readonly price: number;
@@ -38,7 +39,17 @@ export const HIDDEN_CONTACTS: Readonly<
       stand: [82.4, 21.5],
       piece: { kind: "vend.drink", at: [83.38, 21.5] },
       sells: true,
-      offers: [{ definitionId: "contraband-bilgefire", price: 20, perDay: 6 }],
+      offers: [
+        {
+          definitionId: "contraband-bilgefire",
+          get price() {
+            return terms.purchase;
+          },
+          get perDay() {
+            return terms.bought;
+          },
+        },
+      ],
     },
     {
       id: "arrivals-locker",
@@ -47,7 +58,17 @@ export const HIDDEN_CONTACTS: Readonly<
       stand: [112.65, 107.4],
       piece: { kind: "locker.row.2", at: [112.65, 106.47] },
       sells: false,
-      offers: [{ definitionId: "contraband-bilgefire", price: 48, perDay: 6 }],
+      offers: [
+        {
+          definitionId: "contraband-bilgefire",
+          get price() {
+            return terms.sale;
+          },
+          get perDay() {
+            return terms.sold;
+          },
+        },
+      ],
     },
   ],
 };
@@ -55,8 +76,12 @@ export const HIDDEN_CONTACTS: Readonly<
 export type ScanKind = "arch" | "patrol";
 /** Chance that one scan finds goods in an open bag. */
 export const SCAN_FINDS: Readonly<Record<ScanKind, number>> = {
-  arch: 0.9,
-  patrol: 0.25,
+  get arch() {
+    return terms.arch;
+  },
+  get patrol() {
+    return terms.patrol;
+  },
 };
 /** How long a scan that found nothing counts for the same goods. */
 export const SCAN_REMEMBERS_MS = 30 * 60_000;

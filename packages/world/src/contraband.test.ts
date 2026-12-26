@@ -283,12 +283,13 @@ function fixture() {
   return f;
 }
 let f: ReturnType<typeof fixture>;
-/** Chances are plain numbers: give them a value for one test. */
+/** Force a decision without changing the private authored defaults. */
 function finds(arch: number, patrol: number) {
-  Object.assign(SCAN_FINDS, { arch, patrol });
+  vi.spyOn(SCAN_FINDS, "arch", "get").mockReturnValue(arch);
+  vi.spyOn(SCAN_FINDS, "patrol", "get").mockReturnValue(patrol);
 }
 beforeEach(() => {
-  finds(0.9, 0.25);
+  vi.restoreAllMocks();
   f = fixture();
 });
 

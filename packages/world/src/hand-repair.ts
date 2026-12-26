@@ -10,11 +10,10 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { REPAIRS } from "@sidereal/content/industry-core";
 import {
   HAND_REPAIR_REACH_M,
   HAND_REPAIR_SLACK_M,
-  PATCHED_HOLE_INTEGRITY,
-  PATCHED_PART_SHARE,
   boxDistanceM,
   holePatchPlan,
   partRepairPlan,
@@ -78,9 +77,10 @@ function targetOf(ctx: Context, targetId: string, shipId: string) {
     return {
       row,
       distanceM: (from: Point) => boxDistanceM(from, min, max),
-      plan: (withKits: boolean) => partRepairPlan(row.hp, row.maxHp, withKits),
+      plan: (withKits: boolean) =>
+        partRepairPlan(row.hp, row.maxHp, withKits, REPAIRS),
       finish(kits: number) {
-        if (!kits) return repairMount(ctx, row, row.maxHp * PATCHED_PART_SHARE);
+        if (!kits) return repairMount(ctx, row, row.maxHp * REPAIRS.partShare);
         repairMount(ctx, row);
         noteMountRepair(ctx, shipId, targetId, kits);
       },
@@ -93,14 +93,14 @@ function targetOf(ctx: Context, targetId: string, shipId: string) {
     row,
     distanceM: (from: Point) => Math.hypot(x - from[0], y - from[1]),
     plan: (withKits: boolean): HandRepairPlan | string =>
-      withKits ? "Use patch kits on the hull directly" : holePatchPlan(),
+      withKits ? "Use patch kits on the hull directly" : holePatchPlan(REPAIRS),
     finish() {
       const hole = holeMark(row);
       for (const cell of [...ctx.db.shipVoxelDamage.by_ship.filter(shipId)])
         if (isVoxelBreached(cell.integrity) && holeMark(cell) === hole)
           ctx.db.shipVoxelDamage.id.update({
             ...cell,
-            integrity: PATCHED_HOLE_INTEGRITY,
+            integrity: REPAIRS.holeShare,
             revision: cell.revision + 1n,
             updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
           });

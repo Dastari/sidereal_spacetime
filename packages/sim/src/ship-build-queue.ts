@@ -282,9 +282,7 @@ export function queueProgressAt(
     nowMicros >= queue.stepFinishesMicros
       ? 0n
       : queue.stepFinishesMicros - nowMicros;
-  const drone =
-    BUILD_DRONE_SPECS[queue.droneTier as BuildDroneTier] ??
-    buildDroneSpecFor(queue.droneTier);
+  const drone = buildDroneSpecFor(queue.droneTier);
   const elapsedSec = Number(elapsed) / 1_000_000;
   const cyclePos =
     (wallSecondsForWork(queue.workSecondsUsed, drone) + elapsedSec) %
