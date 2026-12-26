@@ -427,7 +427,9 @@ it("shows a room to a camera without showing it to the player", () => {
       scene.meshes.filter(({ name }) => name.startsWith(`station:${room}:low`));
   view.update({ ...inside, dt: Infinity });
   const drawn = () =>
-    scene.meshes.filter((mesh) => mesh.isEnabled()).map(({ id }) => id);
+    scene.meshes
+      .filter((mesh) => mesh.isEnabled() && mesh.isVisible)
+      .map(({ name }) => name);
   expect(view.withRoom(room, () => {})).toBe(false);
   view.keepForScreens(new Set([room]));
   // Far longer than a room that nobody needs stays.

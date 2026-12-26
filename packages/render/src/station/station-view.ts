@@ -937,17 +937,21 @@ export function createStationView(
       const view = rooms.get(id);
       if (!view) return false;
       const hidden = !view.node.isEnabled(false),
-        leaves: InstancedMesh[] = [];
+        /** The leaves of its doors, and those that only the camera shows. */
+        leaves: InstancedMesh[] = [],
+        lent: InstancedMesh[] = [];
       if (hidden) {
         view.node.setEnabled(true);
         makeWhole(id, view);
         for (const door of doors.values()) {
           if (!door.opening.rooms.includes(id) || door.open >= 0.98) continue;
+          const made = !door.leaves.length;
           for (const leaf of leavesOf(door)) {
-            if (leaf.isEnabled(false)) continue;
+            leaves.push(leaf);
+            if (!made && leaf.isEnabled(false)) continue;
             leaf.scaling.set(Math.max(0.02, 1 - door.open), 1, 1);
             leaf.setEnabled(true);
-            leaves.push(leaf);
+            lent.push(leaf);
             // The next frame that sees this door sets it as it needs it.
             door.drawn = "";
           }
@@ -963,7 +967,7 @@ export function createStationView(
       } finally {
         if (hidden) {
           view.node.setEnabled(false);
-          for (const leaf of leaves) leaf.setEnabled(false);
+          for (const leaf of lent) leaf.setEnabled(false);
         }
       }
       return true;
