@@ -1,4 +1,4 @@
-import { createAreaView, type AreaView } from "./area-view";
+import { createAreaView, type AreaFrame, type AreaView } from "./area-view";
 import { createBodiesFirst } from "./bodies-first";
 import { createDeepRocks } from "./deep-rocks";
 import type { FogBody } from "./area-wisps";
@@ -854,6 +854,9 @@ export function createSpaceEnvironment(
       /** The hulls that are drawn, and how the fog moves with them. Asked only where there is fog. */
       hulls?: () => FogHull[];
       fogMotion?: FogMotion;
+      /** Lightning that goes for a ship, and the drawn ship to which one belongs. */
+      strikes?: AreaFrame["strikes"];
+      rootOf?: AreaFrame["rootOf"];
       /** The own ship's jump: bends the sky and hides what is left behind. */
       jump?: JumpMoment;
     }) {
@@ -888,6 +891,7 @@ export function createSpaceEnvironment(
         lights: shine.take(foggy),
         // Less motion also means a fog that stands still.
         motion: options.reducedMotion ? "off" : (options.fogMotion ?? "full"),
+        ...{ strikes: options.strikes, rootOf: options.rootOf },
         ...(foggy && {
           ships: options.ships?.(),
           hulls: options.hulls?.(),
@@ -1162,7 +1166,12 @@ export function createSpaceEnvironment(
       if (dusty)
         dustField.update(camera, target, {
           ...transitDust(options),
-          fog: { share: Math.min(1, fogNow.density * 1.4), glow: fogNow.glow },
+          fog: {
+            share: Math.min(1, fogNow.density * 1.4),
+            color: fogNow.fleck!,
+            glitter: fogNow.glitter,
+            ageS: age,
+          },
         });
     },
     dispose() {

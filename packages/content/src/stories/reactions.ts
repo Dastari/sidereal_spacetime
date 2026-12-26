@@ -40,6 +40,48 @@ const told = [
 ] as const satisfies Behaviour["states"][string]["rules"];
 
 export const REACTIONS: Readonly<Record<string, Behaviour>> = {
+  "reads-secretly": {
+    name: "Reading what is not for visitors",
+    about:
+      "Whoever is seen is told so, and has to stop. Nothing else follows: no fine and no alarm.",
+    by: "station-watch",
+    start: "calm",
+    states: {
+      calm: {
+        rules: [
+          {
+            on: "reading-seen",
+            do: [
+              { do: "stop-reading" },
+              {
+                do: "say",
+                text: "That screen is not for visitors, {player}.",
+                tone: "warning",
+              },
+            ],
+            go: "told",
+          },
+        ],
+      },
+      told: {
+        rules: [
+          {
+            on: "reading-seen",
+            do: [
+              { do: "stop-reading" },
+              {
+                do: "say",
+                text: "Still not for visitors. We can both see the screen, you know.",
+                tone: "warning",
+              },
+            ],
+            go: "told",
+          },
+          { afterMs: 5 * MINUTE, go: "calm" },
+        ],
+      },
+    },
+  },
   "shots-heard": {
     name: "Shots on the station",
     about:

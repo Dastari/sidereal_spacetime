@@ -33,6 +33,7 @@ import {
 } from "@sidereal/sim/station-hauls";
 import { SHOP_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { activeCharacterFor } from "./active-character";
+import { stationKnownTo } from "./station-near";
 import { crateInStationBeam } from "./cargo-in-beam";
 import { connectedActor } from "./cargo-containers";
 import { markShipFlightDirty } from "./construction-flight-dirty";
@@ -552,7 +553,12 @@ export function visibleStationHauls(ctx: ReadContext) {
   return [
     ...haulsOf(ctx, actor.id).filter(({ state }) => state === "taken"),
     ...[...ctx.db.stationHaul.by_state.filter("open")].filter(
-      ({ fromStation }) => fromStation === stationId,
+      ({ fromStation, toStation }) => {
+        const to =
+          fromStation === stationId &&
+          ctx.db.stationPlanHost.stationId.find(toStation);
+        return !!to && stationKnownTo(ctx.db, to, ctx.sender);
+      },
     ),
   ].map((haul) => ({
     id: haul.id,

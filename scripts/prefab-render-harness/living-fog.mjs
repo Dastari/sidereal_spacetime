@@ -1,7 +1,8 @@
 /**
  * The fog that moves with ships, missiles, blasts and lightning, as numbered pictures, fifteen a second.
  *   node scripts/prefab-render-harness/living-fog.mjs OUT_DIR [--motion full|low|off] [--port 5463]
- *     [--size 640x360] [--seconds 13] [--only 40,90,150] [--from 0] [--view flight|helm] [--quiet]
+ *     [--size 640x360] [--seconds 13] [--only 40,90,150] [--view flight|helm] [--quiet]
+ *     [--looks dark-field,plasma-storm] [--from 60]   one folder for each kind of field, from this picture on
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { cdp, launchChrome, sleep, startHarness } from "./cdp.mjs";
@@ -11,6 +12,8 @@ const [out, ...rest] = process.argv.slice(2),
     rest.includes(`--${name}`) ? rest[rest.indexOf(`--${name}`) + 1] : fallback,
   port = Number(option("port", 5463)),
   frames = Math.round(Number(option("seconds", 13)) * 15),
+  looks = option("looks", "dark-field").split(","),
+  from = Number(option("from", 0)),
   only = option("only", "").split(",").filter(Boolean).map(Number),
   [width, height] = option("size", "640x360").split("x").map(Number);
 mkdirSync(out, { recursive: true });
@@ -62,10 +65,14 @@ try {
       await send("Page.reload");
       await sleep(2000);
     }
-    if (i > 360) throw Error("Never ready: " + (await run("window.__error")));
+    if (i > 1400) throw Error("Never ready: " + (await run("window.__error")));
     await sleep(500);
   }
-  await run(`window.__next = () => new Promise((r) => __scene.onAfterRenderObservable.addOnce(r));
+  for (const look of looks) {
+    const folder = looks.length > 1 ? `${out}/${look}` : out;
+    mkdirSync(folder, { recursive: true });
+    await run(`(async () => { __areas.look = ${JSON.stringify(look)};
+    window.__next ??= () => new Promise((r) => __scene.onAfterRenderObservable.addOnce(r));
     const T0 = 4_000_000, HIT = 7.4, quiet = ${rest.includes("--quiet")};
     const struck = __areas.nearStrike(T0 + 10_000), start = struck - 10_000;
     // The way of the ship, a step at a time: straight on, a hard turn, then it glides.
@@ -90,26 +97,28 @@ try {
       await __next();
     };
     // The shaders come first, then the fog has stood for a while.
-    (async () => {
-      for (let i = 0; i < 400 && !(__scene.getMeshByName("fog-stream")?.isEnabled() || ${option("motion", "full") === "off"} && i > 60); i++) {
-        await __at(0); __areas.hold(start - 60_000 + i * 66); __areas.show(); await __next(); await new Promise((r) => setTimeout(r, 20));
+      for (let i = 0; i < 400 && (i < 60 || !(__scene.getMeshByName("fog-stream")?.isEnabled() || ${option("motion", "full") === "off"})); i++) {
+        await __at(${from}); __areas.hold(start - 60_000 + i * 66); __areas.show(); await __next(); await new Promise((r) => setTimeout(r, 20));
       }
       for (let i = 0; i < 30; i++) { __areas.hold(start - 2100 + i * 66); __areas.show(); await __next(); }
     })()`);
-  const began = Date.now();
-  for (let i = 0; i < frames; i++) {
-    await run(`__at(${i})`);
-    if (only.length && !only.includes(i)) continue;
-    const { data } = await send("Page.captureScreenshot", {
-      ...{ format: "jpeg", quality: 92 },
-    });
-    writeFileSync(
-      `${out}/${String(i).padStart(4, "0")}.jpg`,
-      Buffer.from(data, "base64"),
+    const began = Date.now();
+    for (let i = from; i < frames; i++) {
+      await run(`__at(${i})`);
+      if (only.length && !only.includes(i)) continue;
+      const { data } = await send("Page.captureScreenshot", {
+        ...{ format: "jpeg", quality: 92 },
+      });
+      writeFileSync(
+        `${folder}/${String(i).padStart(4, "0")}.jpg`,
+        Buffer.from(data, "base64"),
+      );
+      if (only.length && i >= Math.max(...only)) break;
+    }
+    console.log(
+      `${Math.round((Date.now() - began) / 1000)} s of pictures, ${look}`,
     );
-    if (only.length && i >= Math.max(...only)) break;
   }
-  console.log(`${Math.round((Date.now() - began) / 1000)} s of pictures`);
 } finally {
   if (problems.length)
     console.log([...new Set(problems)].slice(0, 12).join("\n"));

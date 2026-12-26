@@ -1,7 +1,12 @@
 import { expect, test } from "vitest";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { createFloor } from "./factory-floor";
-import { advanceFloor, saveLine, TICK_MICROS } from "./factory-line";
+import {
+  advanceFloor,
+  saveLine,
+  stockAtAGlance,
+  TICK_MICROS,
+} from "./factory-line";
 import { createLiveLine, type FactoryLineRow } from "./factory-line-client";
 import { LINE_DESIGNS } from "./factory-line-designs";
 
@@ -81,4 +86,33 @@ test("the last minute does not count goods from before a change of recipe (#1588
   delete floor.state.plants.smelter.job;
   live.update(row(), now);
   expect(made()).toBe(0);
+});
+test("the belts look the same to somebody who is not told what the crates hold (#1786)", () => {
+  const { floor, row } = server();
+  advanceFloor(floor, 1200);
+  const glance = () => {
+    const all = row();
+    return {
+      ...all,
+      stockJson: JSON.stringify(stockAtAGlance(JSON.parse(all.stockJson))),
+    };
+  };
+  expect(glance().stockJson).not.toBe(row().stockJson);
+  const now = row().savedMicros;
+  const live = createLiveLine(catalog, glance(), now);
+  // Longer than between two saves while somebody looks.
+  live.update(glance(), now + 30_000_000n);
+  advanceFloor(floor, 600);
+  expect(live.floor.state.belts).toEqual(floor.state.belts);
+  expect(live.floor.state.plants).toEqual(floor.state.plants);
+  // A full crate takes no more, an empty one gives nothing.
+  expect(
+    stockAtAGlance({
+      full: { stock: { "iron-ingot": 7 }, capacity: 7, other: { steel: 2 } },
+      empty: { stock: {}, capacity: 9 },
+    }),
+  ).toEqual({
+    full: { stock: { "iron-ingot": 300 }, capacity: 300 },
+    empty: { stock: {}, capacity: 300 },
+  });
 });

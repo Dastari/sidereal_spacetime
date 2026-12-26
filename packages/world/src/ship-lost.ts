@@ -9,6 +9,7 @@ import { constructionHash } from "@sidereal/sim/construction-transactions";
 import { WARSHIP_LOOT_LEVEL, warshipLootTable } from "@sidereal/sim/mining";
 import { SALVAGE_LIMITS } from "@sidereal/sim/salvage";
 import type world from "./index";
+import { lootSeed } from "./lasting-secret";
 import {
   handleShipDestruction,
   isDead,
@@ -18,6 +19,7 @@ import {
 import { takeRoundsOff } from "./crew-ship-rounds";
 import type { LifecycleCause } from "./lifecycle";
 import { payShipDestroyed } from "./progression";
+import { PIRATE_BASES } from "./pirate-bases";
 import { layCargo } from "./salvage";
 import { shedPart } from "./scrap";
 import { shipPrefabBinding } from "./ship-logic";
@@ -43,44 +45,30 @@ export function isShipLost(ctx: Pick<ReadContext, "db">, shipId: string) {
   );
 }
 
-/** The most a wreck of a pirate leaves whole; the rest is scrap. */
-const WHOLE_PARTS = 2;
+/** This share of the rounds of a pirate can still be used. It comes back every day, and with all of them
+ * they were worth more than ten jobs. */
+const ROUNDS_LEFT = 1 / 3;
 /**
- * Undamaged parts of a ship that can be taken whole out of its wreck. The server picks them, and
- * they lie side by side in the wreck's grid. A part that is no goods, or too large, is scrap.
+ * An undamaged part of a ship that can be taken whole out of its wreck. The server picks it; the rest is
+ * scrap, and so is a part that is no goods or too large.
  */
-export function wholeParts(
+export function wholePart(
   ctx: Pick<ReadContext, "db">,
   shipId: string,
   mounts: readonly { id: string; component: string }[],
 ) {
   const { gridWidth, gridHeight } = SALVAGE_LIMITS;
-  const whole = mounts
+  return mounts
     .flatMap(({ id, component }) => {
       const itemId = shipPartItemId(component),
         hit = ctx.db.shipComponentDamage.id.find(`${shipId}|mount:${id}`);
       if (!shipPart(itemId) || (hit && hit.hp < hit.maxHp)) return [];
       const { width, height } = inventoryDefinition(itemId);
       return width <= gridWidth && height <= gridHeight
-        ? [{ id, itemId, width, height, order: constructionHash(shipId + id) }]
+        ? [{ id, itemId, order: constructionHash(shipId + id) }]
         : [];
     })
-    .sort((a, b) => (a.order < b.order ? -1 : 1));
-  const taken: typeof whole = [];
-  let width = 0,
-    height = 0;
-  for (const part of whole) {
-    if (taken.length === WHOLE_PARTS) break;
-    if (
-      taken.length &&
-      width + part.width > gridWidth &&
-      height + part.height > gridHeight
-    )
-      continue;
-    taken.push(part);
-    ({ width, height } = part);
-  }
-  return taken;
+    .sort((a, b) => (a.order < b.order ? -1 : 1))[0];
 }
 
 /** The pilot whose ship hit this one last, while that is not long ago. */
@@ -116,8 +104,9 @@ export function settleShipLoss(
       binding.doc.sizeClass,
     );
   // Players' ships leave their own cargo; a pirate carries guns and armour too, a gun platform nothing.
-  const pirate = !!ctx.db.pirateShip?.shipId.find(shipId),
-    whole = pirate ? wholeParts(ctx, shipId, binding.doc.mounts) : [],
+  const pirate = ctx.db.pirateShip?.shipId.find(shipId),
+    gear = PIRATE_BASES.find(({ id }) => id === pirate?.baseId)?.gear,
+    whole = pirate ? wholePart(ctx, shipId, binding.doc.mounts) : undefined,
     at = pirate && shipMotionOf(ctx.db, shipId);
   // Its rounds fill crates of their own, so that they leave room for the rest.
   if (at)
@@ -129,20 +118,25 @@ export function settleShipLoss(
         theme: binding.doc.theme,
         besideM: (shipPrefabBinding(ctx.db, shipId)?.eva.radiusM ?? 20) + 12,
       },
-      takeRoundsOff(ctx, shipId),
+      takeRoundsOff(ctx, shipId).flatMap((rounds) => {
+        const count = Math.floor(rounds.count * ROUNDS_LEFT);
+        return count ? [{ ...rounds, count }] : [];
+      }),
     );
   handleShipDestruction(
     ctx,
     shipId,
     cause,
-    pirate ? JSON.stringify(warshipLootTable(shipId)) : undefined,
-    pirate ? WARSHIP_LOOT_LEVEL : undefined,
-    whole.map(({ itemId }) => itemId),
+    pirate
+      ? JSON.stringify(warshipLootTable(lootSeed(ctx.db, shipId), gear))
+      : undefined,
+    pirate ? (gear?.level ?? WARSHIP_LOOT_LEVEL) : undefined,
+    whole ? [whole.itemId] : [],
   );
   // Nobody mends it, so what still hangs on it comes down as scrap.
   const ship = pirate && shipPrefabBinding(ctx.db, shipId);
   if (ship)
     for (const { id, component } of ship.doc.mounts)
-      if (!whole.some((w) => w.id === id))
+      if (whole?.id !== id)
         shedPart(ctx, shipId, ship, "mount:" + id, component);
 }

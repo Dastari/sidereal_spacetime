@@ -5,11 +5,6 @@ import {
   readNativeAirlockDocument,
 } from "./construction-airlock-document";
 import { compilePublishedNativeExternalAirlock } from "./construction-airlock-published";
-import {
-  nativeStairRoomCollision,
-  remapNativeStairRoomBinding,
-} from "./construction-stairs-document";
-import { nativeTraversalRoomCollision } from "./construction-traversal-document";
 import { nativePressureRoomCollision } from "./construction-pressure-document";
 import { pinnedFamilyCollision } from "./construction-boundary-family";
 import {
@@ -55,12 +50,7 @@ export type ConstructionInstanceIdKind =
   | "route-node"
   | "route"
   | "hole"
-  | "traversal-link"
   | "native-part"
-  | "traversal-aperture"
-  | "stair-link"
-  | "stair-support"
-  | "stair-aperture"
   | "boundary-treatment"
   | "navigation-reservation"
   | "service-connection";
@@ -79,12 +69,7 @@ export interface ConstructionInstanceMappings {
   routes: ConstructionIdentityMapping[];
   holes: ConstructionIdentityMapping[];
   /** Exact native bindings; never inferred from room names. */
-  traversalLinks: ConstructionIdentityMapping[];
   nativeParts: ConstructionIdentityMapping[];
-  traversalApertures: ConstructionIdentityMapping[];
-  stairLinks: ConstructionIdentityMapping[];
-  stairSupports: ConstructionIdentityMapping[];
-  stairApertures: ConstructionIdentityMapping[];
   boundaryTreatments: ConstructionIdentityMapping[];
   navigationReservations?: ConstructionIdentityMapping[];
   serviceConnections?: ConstructionIdentityMapping[];
@@ -199,15 +184,11 @@ function findSafeSpawn(
           prefabConstructionObstacles(source, undefined, request.sourceDeckId)!
         : source.boundaryKit?.id === CONSTRUCTION_INSET_VISUAL_PIN.id
           ? planPinnedInsetBoundaries(source, request.sourceDeckId).obstacles
-          : source.stairRoom
-            ? nativeStairRoomCollision(source, request.sourceDeckId)
-            : source.traversalRoom
-              ? nativeTraversalRoomCollision(source, request.sourceDeckId)
-              : source.pressureRoom
-                ? nativePressureRoomCollision(source, request.sourceDeckId)
-                : source.boundaryKit?.revision === "r004"
-                  ? pinnedFamilyCollision(source.layout, request.sourceDeckId)
-                  : [];
+          : source.pressureRoom
+            ? nativePressureRoomCollision(source, request.sourceDeckId)
+            : source.boundaryKit?.revision === "r004"
+              ? pinnedFamilyCollision(source.layout, request.sourceDeckId)
+              : [];
   for (const [i, binding] of [...request.objectCollisionBindings]
     .sort((a, b) => compareText(a.sourceObjectId, b.sourceObjectId))
     .entries()) {
@@ -373,9 +354,9 @@ export function planConstructionInstance(
     "Selected deck has insufficient standing clearance above native floor top",
   );
   assert(
-    !(source.traversalRoom || source.stairRoom || source.airlockRoom) ||
+    !source.airlockRoom ||
       (request.bodyRadiusM === 0.3 && request.bodyHeightM === 1.8),
-    "Native traversal fixture requires its qualified standing body",
+    "Native airlock fixture requires its qualified standing body",
   );
   const objects = [
     ...source.layout.fittings,
@@ -422,21 +403,6 @@ export function planConstructionInstance(
       ? layout.structure.boundaryTreatments
       : [],
     source.airlockRoom?.parts ?? [],
-    source.stairRoom
-      ? [
-          { id: source.stairRoom.stairId },
-          ...source.stairRoom.parts,
-          ...source.stairRoom.supports,
-          ...source.stairRoom.apertures,
-        ]
-      : [],
-    source.traversalRoom
-      ? [
-          { id: source.traversalRoom.linkId },
-          ...source.traversalRoom.parts,
-          ...source.traversalRoom.apertures,
-        ]
-      : [],
   ].flat();
   // readLayout currently enforces this across all domains; keep an explicit guard
   // here because this plan deliberately uses one source-ID lookup for references.
@@ -507,27 +473,7 @@ export function planConstructionInstance(
       "hole",
       layout.decks.flatMap((d) => d.holes),
     ),
-    traversalLinks: map(
-      "traversal-link",
-      source.traversalRoom ? [{ id: source.traversalRoom.linkId }] : [],
-    ),
-    nativeParts: map(
-      "native-part",
-      source.traversalRoom?.parts ??
-        source.stairRoom?.parts ??
-        source.airlockRoom?.parts ??
-        [],
-    ),
-    traversalApertures: map(
-      "traversal-aperture",
-      source.traversalRoom?.apertures ?? [],
-    ),
-    stairLinks: map(
-      "stair-link",
-      source.stairRoom ? [{ id: source.stairRoom.stairId }] : [],
-    ),
-    stairSupports: map("stair-support", source.stairRoom?.supports ?? []),
-    stairApertures: map("stair-aperture", source.stairRoom?.apertures ?? []),
+    nativeParts: map("native-part", source.airlockRoom?.parts ?? []),
     boundaryTreatments: map(
       "boundary-treatment",
       layout.structure?.schema === "sidereal.layout-structure.v2"
@@ -638,16 +584,6 @@ export function planConstructionInstance(
     for (const p of a.parts) p.id = mapped(p.id);
     a.roofTileIds = a.roofTileIds.map(mapped);
     a.exteriorTileIds = a.exteriorTileIds.map(mapped);
-  }
-  if (spawned.stairRoom)
-    spawned.stairRoom = remapNativeStairRoomBinding(spawned.stairRoom, all);
-  if (spawned.traversalRoom) {
-    const r = spawned.traversalRoom;
-    r.lowerDeckId = mapped(r.lowerDeckId);
-    r.upperDeckId = mapped(r.upperDeckId);
-    r.linkId = mapped(r.linkId);
-    for (const part of r.parts) part.id = mapped(part.id);
-    for (const aperture of r.apertures) aperture.id = mapped(aperture.id);
   }
   const prefab = (
     spawned as ConstructionDocument & { prefab?: Record<string, unknown> }

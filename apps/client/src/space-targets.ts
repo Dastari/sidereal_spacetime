@@ -30,7 +30,7 @@ import {
 import { gateLook, gateLookOfPlan } from "@sidereal/content/jump-gates";
 import { prefabById } from "@sidereal/content/prefabs";
 import { depotOf, NAMED_BODIES } from "@sidereal/content/star-systems";
-import { hasDockingControl } from "@sidereal/content/station-plan";
+import { berthName, hasDockingControl } from "@sidereal/content/station-plan";
 import type { DbConnection } from "@sidereal/net";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
 import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
@@ -629,8 +629,11 @@ export function targetReadings(
   from: Observer,
   places: SystemPlaces,
   approach?: DockingPanelState["approach"],
+  /** The station that one is inside of: nothing is far away there. */
+  inside?: string,
 ): TargetReading[] {
   if (approach) return approachReadings(approach);
+  if (inside && key === "space:station:" + inside) return [];
   const at = targetAt(c.db, key, from, places);
   if (!at) return [];
   const x = at.x - from.x,
@@ -829,15 +832,16 @@ export function targetNear(
 ): TargetHint | undefined {
   const station = docking && "space:station:" + docking.stationId;
   if (docking?.phase && station !== selected) {
-    const way = docking.approach?.text;
+    const way = docking.approach?.text,
+      name = berthName({ id: docking.berthId, kind: docking.kind });
     return {
       id: station!,
       text:
         docking.phase === "docked"
           ? "Select the station to undock"
           : way
-            ? `Berth ${docking.berthId}: ${way}`
-            : `Berth ${docking.berthId}`,
+            ? `${name}: ${way}`
+            : name,
     };
   }
   // The nearer one of the two.

@@ -51,6 +51,11 @@ import {
   isJumpDrivePreCommitPhase,
 } from "@sidereal/sim/jump-drive";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
+import {
+  SHIELD_FIELD_M2,
+  shieldStrength,
+  type ShieldGeneratorOutput,
+} from "@sidereal/sim/shield-endurance";
 import { prefabBindingOf } from "./combat-damage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import {
@@ -1258,14 +1263,14 @@ export function stepShipPower(
         (compiled.input.performance?.[id] ?? 1) > 0 && (supply[id] ?? 0) >= 1,
     );
     const pushed = pushedParts(ctx.db, shipId);
-    let capacityHp = 0,
-      rechargePerS = 0,
-      delayS = 0,
+    const generators: ShieldGeneratorOutput[] = [];
+    let delayS = 0,
       emitter = false,
       generator = false;
     for (const d of devices) {
       if (!d.definition.startsWith("shield-")) continue;
-      const shield = meta.componentById.get(componentOf(d.definition))?.shield;
+      const part = meta.componentById.get(componentOf(d.definition)),
+        shield = part?.shield;
       if (!shield) continue;
       const ready = d.alive && (supply[d.id] ?? 0) >= 1;
       if (shield.role === "emitter") {
@@ -1273,21 +1278,29 @@ export function stepShipPower(
         continue;
       }
       const condition = compiled.input.performance?.[d.id] ?? 1;
-      capacityHp += shield.capacityHp * condition;
+      generators.push({
+        sizeClass: part.sizeClass,
+        capacityHp: shield.capacityHp * condition,
+        rechargePerS: ready
+          ? shield.rechargePerS *
+            condition *
+            (pushed.has(d.id) ? ABILITY_RULES.pushed : 1)
+          : 0,
+      });
       if (ready) {
         generator = true;
-        rechargePerS +=
-          shield.rechargePerS *
-          condition *
-          (pushed.has(d.id) ? ABILITY_RULES.pushed : 1);
         delayS = Math.max(delayS, shield.rechargeDelayS);
       }
     }
+    const strength = shieldStrength(
+      generators,
+      compiled.input.hull.outerAreaM2 ?? 0,
+    );
     const shieldsSteady = tickShipShields(
       ctx,
       shipId,
-      capacityHp,
-      charging ? rechargePerS : 0,
+      strength.chargePerM2 * SHIELD_FIELD_M2,
+      charging ? strength.rechargePerM2S * SHIELD_FIELD_M2 : 0,
       delayS,
       mode === "combat" &&
         corePowered &&
@@ -1365,7 +1378,7 @@ export function stepShipPower(
       devicesSteady &&
       driveSupply.steady &&
       shieldsSteady &&
-      (!charging || capacityHp === 0) &&
+      (!charging || strength.chargePerM2 === 0) &&
       lasersSteady &&
       (advanceBays ? advanceBays.steady : true) &&
       // Lines ask for power by table (#565): `syncLoad` wakes the ship whenever they draw

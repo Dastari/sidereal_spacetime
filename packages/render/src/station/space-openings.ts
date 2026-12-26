@@ -1,5 +1,6 @@
 /** Where space can be seen from inside a station, worked out from the plan. No GPU here. */
-import type { StationPoint } from "@sidereal/content/station-plan";
+import type { StationPoint, StationRect } from "@sidereal/content/station-plan";
+import { padRect } from "@sidereal/sim/station-pad";
 import { stationToWing, wingToStation } from "@sidereal/sim/station-structure";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 
@@ -27,32 +28,48 @@ export interface SpacePit {
   bottom: number;
 }
 
-/** The stairs and shafts one looks down into from a room in view while the room
- * below is not in view itself. */
+/** The stairs, shafts and landing pads one looks down into from a room in view while
+ * the room below is not in view itself. */
 export function stationSpacePits(
   station: CompiledStation,
   visible: ReadonlySet<string>,
 ): SpacePit[] {
-  const { wings, links } = station.plan;
-  return links.flatMap(({ wing: wingId, rect: [x0, y0, x1, y1], stops }) =>
+  const { wings, links, berths } = station.plan;
+  const pit = (
+    wingId: string,
+    [x0, y0, x1, y1]: StationRect,
+    top: number,
+    bottom: number,
+  ): SpacePit => {
+    const wing = wings.find(({ id }) => id === wingId)!;
+    return {
+      center: wingToStation(wing, [(x0 + x1) / 2, (y0 + y1) / 2]),
+      half: [(x1 - x0) / 2, (y1 - y0) / 2],
+      angle: (wing.angleDeg * Math.PI) / 180,
+      top,
+      bottom,
+    };
+  };
+  const floor = (deck?: number) => station.decks.get(deck!)?.elevationM;
+  // The plate lies lower than the floor of its bay and goes down to the hangar.
+  const pads = berths.flatMap((berth) => {
+    const rect = berth.kind === "pad" && padRect(station.plan, berth),
+      top = floor(station.rooms.get(berth.room)?.deck),
+      bottom = floor(station.rooms.get(berth.hangar ?? "")?.deck);
+    if (!rect || top === undefined || bottom === undefined) return [];
+    if (!visible.has(berth.room) || visible.has(berth.hangar!)) return [];
+    return [pit(berth.wing, rect, top, bottom)];
+  });
+  const shafts = links.flatMap(({ wing, rect, stops }) =>
     stops.flatMap(({ deck, room }) => {
       const below = stops.find((s) => s.deck === deck - 1),
-        top = station.decks.get(deck)?.elevationM,
-        bottom = station.decks.get(deck - 1)?.elevationM;
+        [top, bottom] = [floor(deck), floor(deck - 1)];
       if (!below || top === undefined || bottom === undefined) return [];
       if (!visible.has(room) || visible.has(below.room)) return [];
-      const wing = wings.find(({ id }) => id === wingId)!;
-      return [
-        {
-          center: wingToStation(wing, [(x0 + x1) / 2, (y0 + y1) / 2]),
-          half: [(x1 - x0) / 2, (y1 - y0) / 2],
-          angle: (wing.angleDeg * Math.PI) / 180,
-          top,
-          bottom,
-        },
-      ];
+      return [pit(wing, rect, top, bottom)];
     }),
   );
+  return [...pads, ...shafts];
 }
 
 /** The rooms in view as boxes: floor to above the highest thing that hangs on a wall. */

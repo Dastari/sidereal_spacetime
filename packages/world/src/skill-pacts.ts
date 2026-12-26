@@ -36,6 +36,7 @@ import {
 } from "./jump-drive";
 import { visibleShipIds } from "./shared-world-views";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
+import { stepStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -265,7 +266,7 @@ export function stepOvercharge(ctx: Context) {
 
 /** World tick: ships that drifted apart, lost their pilot or have jumped are on their own again. */
 export function stepPacts(ctx: Context) {
-  if ((ctx.timestamp.microsSinceUnixEpoch / 50_000n) % 20n === 0n)
+  if (stepStarts(ctx.timestamp.microsSinceUnixEpoch, 1_000_000n))
     offerUmbrellas(ctx);
   if (!ctx.db.skillPact?.count()) return;
   for (const pact of [...ctx.db.skillPact.iter()]) {
@@ -359,9 +360,11 @@ export function visibleShipCuesView(ctx: ReadContext) {
         jumpKeepsGuns(ctx.db, shipId) &&
         ctx.db.shipJumpDrive.shipId.find(shipId),
       cues = pilot
-        ? ON_SHIPS.flatMap(
-            (id) => ctx.db.abilityCue.key.find(abilityKey(pilot, id)) ?? [],
-          )
+        ? ON_SHIPS.flatMap((id) => {
+            const cue = ctx.db.abilityCue.key.find(abilityKey(pilot, id));
+            // Under the ship's name: its row names the pilot (#1786).
+            return cue ? [{ ...cue, key: abilityKey(shipId, id) }] : [];
+          })
         : [];
     return [
       ...cues,

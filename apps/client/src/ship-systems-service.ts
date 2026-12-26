@@ -11,7 +11,10 @@ import {
   shipCover,
 } from "@sidereal/content/ship-covers";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
+import type { ShieldStrength } from "@sidereal/sim/shield-endurance";
+import { plannedShield } from "@sidereal/sim/ship-outer-area";
 import { createOperationId } from "./operation-id";
+import { shieldLines } from "./ship-shield-words";
 import { carriedStacks } from "./carried-goods";
 import {
   budgetLines,
@@ -274,7 +277,8 @@ export function openShipSystemsService(
       network ??
       (estimate &&
         budgetOfReport(estimate.report, estimate.damaged, estimate.destroyed));
-    let issues: string[] = [];
+    let issues: string[] = [],
+      shield: ShieldStrength | undefined;
     try {
       const parsed = report?.reportJson
         ? JSON.parse(report.reportJson)
@@ -284,6 +288,7 @@ export function openShipSystemsService(
           ?.filter((i: { severity: string }) => i.severity !== "info")
           .slice(0, 5)
           .map((i: { message: string }) => i.message) ?? [];
+      shield = parsed?.defense?.shieldPerM2;
     } catch {
       /* A missing compile is disclosed by the status line. */
     }
@@ -311,7 +316,15 @@ export function openShipSystemsService(
         : "No compatible power installation",
       error,
       pending,
-      budget: budget ? budgetLines(budget) : [],
+      budget: budget
+        ? [
+            ...budgetLines(budget),
+            ...shieldLines(
+              shield,
+              source && plannedShield(source.doc, source.catalogRevision),
+            ),
+          ]
+        : [],
       issues,
       canInspect: !!actor?.connected && !!source,
       engines: engines.map(({ mountId, label, on }) => ({

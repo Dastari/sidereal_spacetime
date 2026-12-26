@@ -2,6 +2,7 @@
 import type { EmblemId } from "@sidereal/content/ship-prefab";
 import type { KitPage } from "../kit/gallery-page";
 import { drawSpecimens } from "../kit/gallery-page";
+import { createPropertyGrid } from "../kit/data/property-grid";
 import { drawButton } from "../kit/display/button";
 import { drawDesignerCamera } from "./camera-row";
 import { drawDesignerPiece } from "./piece";
@@ -59,6 +60,28 @@ const SHIPS: readonly ChooserGroup[] = [
     ],
   },
 ];
+const fact = (id: string, label: string, value: string, better = false) => ({
+  ...{ id, label, value, kind: "fact" as const },
+  ...(better && { tone: "success" as const }),
+});
+const NUMBERS = [
+  {
+    ...{ id: "shield", title: "What protects it" },
+    fields: [
+      fact("shield", "Shield", "2.5 per m² → 5.1 per m²", true),
+      fact("edge", "Storm, edge", "Stands"),
+      fact("heart", "Storm, heart", "30 s → 4 min", true),
+    ],
+  },
+  {
+    ...{ id: "more-shield", title: "One more generator M" },
+    fields: [
+      fact("shield", "Shield", "7.6 per m²"),
+      fact("edge", "Storm, edge", "Stands"),
+      fact("heart", "Storm, heart", "Stands"),
+    ],
+  },
+];
 const builder: KitPage = {
   id: "builder",
   title: "Ship builder",
@@ -68,6 +91,9 @@ const builder: KitPage = {
     const chooser = createShipChooser(ui);
     const look = createDesignerLook(ui);
     const modules = createDesignerModules(ui);
+    const numbers = createPropertyGrid(ui, "sample-numbers", {
+      label: "Numbers of the ship",
+    });
     let nose = "long";
     let worn = {
       ...{ colour: "first", cockpit: "canopy", name: "FIRST SHIP" },
@@ -98,6 +124,15 @@ const builder: KitPage = {
         ui,
         area,
         [
+          {
+            label: "The numbers beside a ship",
+            height: 294,
+            draw: (r) =>
+              numbers.draw(
+                { ...r, w: Math.min(r.w, 352) },
+                { groups: NUMBERS },
+              ),
+          },
           {
             label: "A piece in the hand",
             height: 300,

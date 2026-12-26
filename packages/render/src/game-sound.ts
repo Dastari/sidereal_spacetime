@@ -32,11 +32,16 @@ import {
 export type { DriveSound, ShipTelemetry } from "./ship-sound";
 export type { MountAudio } from "./game-sound-rounds";
 export type { ShipCue as SoundCue } from "./ship-sound-catalogue";
+/** Whether the bank has this sound: a name may be used before its recording is there. */
+export const hasCue = (name: string): name is SoundCue =>
+  Object.hasOwn(cueBytes, name);
 
 /** Where an event is heard from. */
 export type SoundFrom = {
   /** Shut doors and walls on the way, see `muffled`. */
   muffle?: number;
+  /** A local warning may still be active when its first download finishes. */
+  stillActive?: () => boolean;
   /** Who makes it: the steps of others must not swallow your own. */
   who?: string;
   /** Seconds left to the jump wave on its first visible frame. */
@@ -86,7 +91,10 @@ const uiCues = new Set<SoundCue>([
   "sell",
   "snap",
 ]);
-const critical = new Set<SoundCue>([
+const critical = new Set<string>([
+  // What a strike does to the power of a ship.
+  "trip-out",
+  "trip-back",
   "radiation-warning",
   "hull-breach",
   "part-lost",
@@ -100,7 +108,16 @@ const critical = new Set<SoundCue>([
   "shield-up",
   "critical",
   "incoming",
-  "reactor-alarm",
+  "guide-alert",
+  "guide-evacuate",
+  "guide-clear",
+  "strike-leader",
+  "strike-shield",
+  "strike-hull",
+  "strike-rock",
+  "crane-hold",
+  "crane-power-loss",
+  "shield-fray",
   "breach",
   "fire",
   "oxygen",
@@ -324,6 +341,15 @@ export function createSoundscape(
     let count = 0;
     for (const other of playing.values()) if (other === cue) count++;
     if (count >= 4) return;
+    // Fetch the local call only on entering earshot. A walk away, all-clear
+    // or station change invalidates the warning while it decodes.
+    if (cue === "guide-alert" && from?.stillActive && !samples.ready(cue)) {
+      void samples.prepare(cue).then(() => {
+        if (!disposed && from.stillActive?.() && samples.ready(cue))
+          play(cue, level, pan, 0, rate, from);
+      });
+      return;
+    }
     // A cold effect primes the next occurrence. Never replay the missed edge.
     const take = samples.sample(cue);
     if (!take) return;
@@ -525,18 +551,17 @@ export function createSoundscape(
       ship.update(heard);
       fieldDrive.update(state.fieldDrive);
       jumpDrive.update(state.jumpDrive);
-      // A crossing in progress and an active siren need their next edge even
+      // A crossing in progress needs its next edge even
       // when earlier rooms have exhausted the speculative allowance.
       for (const cue of state.soon ?? []) {
         if (
-          (state.jump &&
-            (cue === "jump-pull" ||
-              cue === "jump-front" ||
-              cue === "drive-enter" ||
-              cue === "drive-exit" ||
-              cue === "jump-enter" ||
-              cue === "jump-exit")) ||
-          cue === "station-alarm-end"
+          state.jump &&
+          (cue === "jump-pull" ||
+            cue === "jump-front" ||
+            cue === "drive-enter" ||
+            cue === "drive-exit" ||
+            cue === "jump-enter" ||
+            cue === "jump-exit")
         )
           void samples.prepare(cue);
         else prepare(cue);
