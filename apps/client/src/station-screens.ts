@@ -57,3 +57,23 @@ export function stationScreensView(db: Views) {
     ).map((mate) => ({ ...mate, crouched: crouched.has(mate.id) })),
   };
 }
+
+/** The screens round the pilot's chair. The owner has the whole ship in view. Crew
+ * see the rooms they can look into, so only the outside is certain to be there. */
+export function shipScreensView(ship: {
+  owned: boolean;
+  crew: boolean;
+  powered: boolean;
+  picks: ReadonlyMap<string, string>;
+}) {
+  const both = (state: ScreenFeedRow["state"]) => ({
+    ...{ inside: state, outside: state },
+    picks: ship.picks,
+  });
+  if (!ship.owned && !ship.crew) return both("no-access");
+  if (!ship.powered) return both("no-signal");
+  return {
+    ...both("live"),
+    ...(!ship.owned && { inside: "no-access" as const }),
+  };
+}

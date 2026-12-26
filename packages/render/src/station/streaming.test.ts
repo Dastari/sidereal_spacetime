@@ -441,7 +441,8 @@ it("shows a room to a camera without showing it to the player", () => {
       expect(lowWalls().some((mesh) => mesh.isEnabled())).toBe(false);
     }),
   ).toBe(true);
-  expect(seen.length).toBeGreaterThan(5);
+  // A room is a few large batches: floor and walls, and the leaves of its doors.
+  expect(seen.some((name) => name.startsWith(`station:${room}:`))).toBe(true);
   expect(seen.some((name) => name.startsWith("station-door:"))).toBe(true);
   expect(view.rooms.visible.has(room)).toBe(false);
   expect(drawn()).toEqual(before);

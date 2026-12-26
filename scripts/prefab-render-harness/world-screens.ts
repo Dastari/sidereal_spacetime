@@ -31,8 +31,13 @@ interface Look {
   /** Another state for some of the pictures, by slot. */
   states?: Record<number, "no-signal" | "no-access">;
   cameras?: Record<number, string>;
+  /** The same on a ship: `<screen>:<slot>` to a camera. */
+  picks?: Record<string, string>;
   /** Milliseconds of play, 33 to a frame. */
   play?: number;
+  /** Closer than the game goes: height of the point looked at over the deck, angle
+   * from straight above in degrees, distance in metres. */
+  close?: [heightM: number, tilt: number, away: number];
 }
 
 async function main() {
@@ -71,12 +76,34 @@ async function main() {
     turn = 180,
     zoom = 1,
     failed = "";
+  const shipId = new URLSearchParams(location.search).get("ship");
+  let ship: { instanceId: string; documentJson: string } | undefined;
+  if (shipId) {
+    const { SHIP_PLANS } = await import("@sidereal/content/prefabs"),
+      { prefabConstructionDocument } =
+        await import("@sidereal/sim/prefab-construction"),
+      { defaultPrefabComponentCatalog } =
+        await import("@sidereal/sim/prefab-catalog"),
+      built = prefabConstructionDocument(
+        SHIP_PLANS.find((plan) => plan.id === shipId)!,
+        defaultPrefabComponentCatalog(),
+      );
+    ship = {
+      instanceId: built.layout.id,
+      documentJson: JSON.stringify(built),
+    };
+  }
+  let close: { x: number; y: number; view: Look["close"] } | undefined;
   const world = await createWorld(canvas, () => {}, {
-    station: {
-      id,
-      planId: KEYSTONE_PLAN.id,
-      planRevision: KEYSTONE_PLAN.revision,
-    },
+    ...(ship
+      ? { construction: { ...ship, deckId: "deck-0" } }
+      : {
+          station: {
+            id,
+            planId: KEYSTONE_PLAN.id,
+            planRevision: KEYSTONE_PLAN.revision,
+          },
+        }),
     blocksCameraInput: () => !zooming,
     onLoadError: (m) => (failed = m),
     onScene: (scene) => {
@@ -86,6 +113,11 @@ async function main() {
     },
     onFrameCamera: (camera) => {
       camera.alpha = ((turn - 90) * Math.PI) / 180;
+      if (!close?.view) return;
+      const [height, tilt, away] = close.view;
+      camera.target.set(close.x, height, -close.y);
+      camera.beta = (tilt * Math.PI) / 180;
+      camera.radius = away;
     },
   });
   if (failed) throw Error(failed);
@@ -147,6 +179,14 @@ async function main() {
   const look = async (l: Look) => {
     const deck = l.deck ?? 3;
     turn = l.turn ?? 180;
+    close = l.close && {
+      ...{ x: l.at[0], y: l.at[1] },
+      view: [
+        l.close[0] + (ship ? 0 : station.decks.get(deck)!.elevationM),
+        l.close[1],
+        l.close[2],
+      ],
+    };
     zoomTo(l.zoom ?? 1);
     const state = () =>
       ({
@@ -158,25 +198,35 @@ async function main() {
         interior: true,
         inspect: false,
         grid: false,
-        constructionDeckId: stationDeckId(id, deck),
-        constructionSupportElevation: station.decks.get(deck)!.elevationM,
+        ...(ship
+          ? {
+              shipScreens: {
+                ...{ inside: "live", outside: "live" },
+                picks: new Map(Object.entries(l.picks ?? {})),
+              },
+            }
+          : {
+              constructionDeckId: stationDeckId(id, deck),
+              constructionSupportElevation: station.decks.get(deck)!.elevationM,
+            }),
         selfCharacterId: "me",
         crewAppearance: dressed(marine),
-        screenPeople: people(),
+        screenPeople: ship ? [] : people(),
         watch: { conduct: {}, broken: [], watching: [], notices: [] },
         stationScreens: {
-          feeds: l.off
-            ? []
-            : stationScreens(KEYSTONE_PLAN.id)
-                .filter((s) => s.deck === deck)
-                .flatMap((s) =>
-                  s.slots.map((slot, i) => ({
-                    screenId: s.id,
-                    slot: i,
-                    cameraId: l.cameras?.[i] ?? slot.camera,
-                    state: l.states?.[i] ?? "live",
-                  })),
-                ),
+          feeds:
+            l.off || ship
+              ? []
+              : stationScreens(KEYSTONE_PLAN.id)
+                  .filter((s) => s.deck === deck)
+                  .flatMap((s) =>
+                    s.slots.map((slot, i) => ({
+                      screenId: s.id,
+                      slot: i,
+                      cameraId: l.cameras?.[i] ?? slot.camera,
+                      state: l.states?.[i] ?? "live",
+                    })),
+                  ),
         },
       }) as unknown as State;
     const glass = () =>
