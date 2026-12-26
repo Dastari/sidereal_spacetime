@@ -37,6 +37,10 @@ export function handMachineSize(facility: Facility, turns: number) {
   const { widthM, depthM } = machineLayout(facility, "sm");
   return turns % 2 ? ([depthM, widthM] as const) : ([widthM, depthM] as const);
 }
+/** Belts run through the middle of a machine, so the middle lies in a row of cells and not on the
+ * line between two: across the belts its edges stand half a metre off the grid. */
+const offGrid = (turns: number) =>
+  turns % 2 ? ([0.5, 0] as const) : ([0, 0.5] as const);
 const ID =
   /^hand:([a-z_]+):([a-z0-9-]+):([a-z0-9-]+):(-?\d{1,4}):(-?\d{1,4}):([0-3])$/;
 export const isHandDesign = (id: string) => ID.test(id);
@@ -48,11 +52,15 @@ export function handDesign(id: string): LineDesign | undefined {
   if (!isHandMachine(facility) || !planId || !room) return undefined;
   const turns = Number(turn) as HandTurns,
     [w, d] = handMachineSize(facility, turns),
-    layout = emptyLayout(w + 2 * EDGE_M, d + 2 * EDGE_M);
+    [ox, oy] = offGrid(turns),
+    layout = emptyLayout(
+      Math.ceil(w + ox) + 2 * EDGE_M,
+      Math.ceil(d + oy) + 2 * EDGE_M,
+    );
   layout.machines = [
     {
       ...{ id: facility, facility, size: "sm", turns },
-      ...{ x: EDGE_M + w / 2, y: EDGE_M + d / 2 },
+      ...{ x: EDGE_M + ox + w / 2, y: EDGE_M + oy + d / 2 },
     },
   ];
   const design: LineDesign = {
@@ -86,11 +94,15 @@ export function handPlace(
   if (wing.angleDeg)
     return { wrong: "Machines stand in wings that are not turned" };
   const [w, d] = handMachineSize(facility, turns),
+    [ox, oy] = offGrid(turns),
     [px, py] = stationToWing(wing, [x, y]),
-    corner = [Math.round(px - w / 2), Math.round(py - d / 2)] as const;
+    corner = [
+      Math.round(px - w / 2 - ox),
+      Math.round(py - d / 2 - oy),
+    ] as const;
   return {
     designId: `hand:${facility}:${station.plan.id}:${room.id}:${corner.join(":")}:${turns}`,
     room: room.id,
-    at: wingToStation(wing, [corner[0] + w / 2, corner[1] + d / 2]),
+    at: wingToStation(wing, [corner[0] + ox + w / 2, corner[1] + oy + d / 2]),
   };
 }

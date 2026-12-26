@@ -227,9 +227,9 @@ describe("changing the world", () => {
       ...{ do: "machine", id: "st", facility: "smelter", turns: 3 },
       at: { vesselId: "st", deck: room.deck },
     });
-    // Its edges lie on whole metres: 2 x 3 m when it is turned.
+    // Its middle lies in the middle of a cell, 2 x 3 m when it is turned: belts could reach it.
     const [x, y] = stationToWing(wing, [put.at.x, put.at.y]);
-    expect(Math.abs(x - Math.round(x))).toBeLessThan(1e-6);
+    expect(Math.abs(x - Math.floor(x))).toBeCloseTo(0.5);
     expect(Math.abs(y - Math.floor(y))).toBeCloseTo(0.5);
     pick("machine-away");
     editor.point(toWorld(vessel, middle), true);
