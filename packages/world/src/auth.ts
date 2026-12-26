@@ -224,6 +224,7 @@ export function expireSessions(ctx: Context) {
       ctx.db.authSession.connectionId.delete(session.connectionId);
       if (session.game) holdPlace(ctx, session.owner);
       ctx.db.areaReady?.connectionId.delete(session.connectionId);
+      ctx.db.crewReady?.connectionId.delete(session.connectionId);
       affected.push(session.owner);
     }
   for (const owner of affected) {
@@ -446,6 +447,7 @@ export function acceptIdentityLink(
   for (const session of ctx.db.authSession.by_owner.filter(row.source)) {
     ctx.db.authSession.connectionId.delete(session.connectionId);
     ctx.db.areaReady?.connectionId.delete(session.connectionId);
+    ctx.db.crewReady?.connectionId.delete(session.connectionId);
   }
   syncGameReadAccess(ctx.db, row.source);
 }

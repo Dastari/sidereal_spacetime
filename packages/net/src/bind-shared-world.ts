@@ -1,5 +1,6 @@
 import type { DbConnection } from "./generated";
 import { createConnectionResources } from "./connection-resources";
+import { crewSight } from "./crew-sight";
 import { shipSight } from "./ship-sight";
 import {
   SharedWorldStore,
@@ -39,6 +40,7 @@ export function bindSharedWorld(options: {
   const { connection, resources } = options;
   // Before anything reads `connection.db`: it holds the joined ship tables from here on.
   const sight = shipSight(connection);
+  crewSight(connection)?.start(resources);
   const store = new SharedWorldStore();
   let disposed = false;
   let baselineApplied = false;

@@ -2,6 +2,7 @@ import { createWorldWatch } from "./world-watch";
 import { gameViewKeys } from "./game-subscriptions";
 export type { SharedWorldReadiness } from "./bind-shared-world";
 import { bindSharedWorld } from "./bind-shared-world";
+import { crewSight } from "./crew-sight";
 import { shipSight } from "./ship-sight";
 export { SharedWorldStore } from "./shared-world-store";
 export type {
@@ -749,6 +750,7 @@ export function connect(
   });
   // Everybody reads the ships in sight from the joined tables that this puts into `connection.db`.
   shipSight(connection);
+  crewSight(connection);
   domainHandle = bindGameTableRevisions({
     db: connection.db,
     resources,
