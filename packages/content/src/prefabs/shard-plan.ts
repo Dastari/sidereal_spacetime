@@ -39,7 +39,7 @@ const OUTLINE: Pt[] = [
 ];
 export const SHARD_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "cry.m.shard-plan",
-  revision: 3,
+  revision: 4,
   name: "Shard",
   description:
     "Envoy of the Vitreous Choir: no corridor, only the choir with every room as a facet round it, and a bow that is one crystal.",
@@ -141,6 +141,8 @@ export const SHARD_PLAN: ShipPrefabDocumentV1 = prefab({
     module("life", "life-support.md", [3, 5], "starboard"),
     module("battery", "battery.md", [2, 3], "starboard"),
     module("capacitor", "capacitor.md", [1, 3], "starboard"),
+    // Feeds the emitter `ward` on the roof (#1881).
+    module("shield", "shield-generator.sm", [0, 2], "fore"),
     module("bunk-1", "crew-bunk.sm", [5, 5], "starboard"),
     module("bunk-2", "crew-bunk.sm", [7, 5], "starboard"),
     module("garden-1", "hydroponics.sm", [5, -6], "port"),

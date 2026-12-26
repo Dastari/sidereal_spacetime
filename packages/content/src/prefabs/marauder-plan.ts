@@ -52,7 +52,7 @@ const OUTLINE: Pt[] = [
 ];
 export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "rj.m.marauder-plan",
-  revision: 3,
+  revision: 4,
   name: "Marauder",
   description:
     "Raider built around one table: arms, lock and the shares, all in the same hall.",
@@ -144,6 +144,7 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
     top("rad-a", "radiator.lg", [1, -5]),
     top("rad-b", "radiator.lg", [1, 1]),
     top("rad-c", "radiator.md", [5, 1]),
+    top("shield-a", "shield-emitter.sm", [4, -1]),
     top("clamp", "docking-clamp.md", [14, -5]),
     module("reactor", "reactor.md", [0, -1.5], "port"),
     module("reactor-b", "reactor.md", [0, -6], "port"),
@@ -151,6 +152,7 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
     module("coolant", "coolant-pump.md", [0, -3], "fore"),
     module("coolant-b", "coolant-pump.md", [0, 2], "fore"),
     module("battery", "battery.md", [4, 2], "starboard"),
+    module("shield", "shield-generator.sm", [2, 4], "starboard"),
     module("engineer", "console.engineering.sm", [0, 3.5], "aft"),
     module("life", "life-support.md", [3, 4], "starboard"),
     module("bunk-a", "crew-bunk.sm", [5, 4], "starboard"),

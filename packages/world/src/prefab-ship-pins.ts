@@ -378,10 +378,10 @@ export const RJ_MARAUDER_PLAN_PIN: PinnedPrefabShip = {
   prefabId: "rj.m.marauder-plan",
   catalogRevision: "ship-components-v1@4",
   blueprintSha256:
-    "a5e14fe797e1983e8a35058a2c0463d94401eb156330c6da98401da3e39cd5aa",
+    "ff111d74f441209f4294ca1e404c1b469e36c58fd6a944ad483064afb5853e1c",
   flightDefinitionSha256:
-    "4dd2269addce5b1068acf0298be0016ead15a6fd0468fee7e5b79e47b6226f77",
-  description: "High Pad (Riftjack missile ship, size M, plan r3)",
+    "a6d732e40281cbfdabd7eacd99888cb2f94dec77fee14160a988812933045cca",
+  description: "High Pad (Riftjack missile ship, size M, plan r4)",
   // The locker in the boarding lock. All others stay empty.
   issueStock: [
     {
@@ -443,16 +443,16 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "fed.m.crest-plan",
-    "1c35ac5681862edd4be399006fbf8b996f9c6dc586cecd51f3a1a3650c9e3863",
-    "e76189fd21236a6d8557e9975af0863092620b843e3bdb59cd093d242e016646",
-    "Sand Key (Orion Crest corvette, size M, plan r3)",
+    "b2bc28b2d97527971d0accc5e4fb570cd06379162bbaa33a7dca0b70ff74a3ed",
+    "8f9922d677c9a4ae4cc3d66c65b566dd9c9b5834d8b617be0e9e207a796c3cbf",
+    "Sand Key (Orion Crest corvette, size M, plan r4)",
     "lock/cabin.locker.suit",
   ),
   planPin(
     "cw.m.cutter-plan",
-    "8f67962f6436f135906d6ccabe9cf9f35c32b0d46d1e65c325b86988667e3527",
-    "f30fa79f44ea0e0b243782f74407ab73f4579688efe9ab7b6dc61db70dd0e8ea",
-    "Long Watch (Common Watch cutter, size M, plan r5)",
+    "50e8121808c9abe74b873e47cada6b2fc6fdb57dc2b5f07ead194cd632e40d2c",
+    "21d89d563b9410d3e675015bf45ba6bc661f68626f96ec6127a76d853fba1025",
+    "Long Watch (Common Watch cutter, size M, plan r6)",
     "lock/cabin.locker.suit",
   ),
   planPin(
@@ -471,16 +471,16 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "ind.m.mule-plan",
-    "3d28319a131765638bab52b0875808bc875eb96565b9da7a3c3e88008b9fb07b",
-    "db8f4f50fb106c7ae777a2ff43c7207b6a64e63d24dff24d9989b3016e761be9",
-    "Rinsey (Frontier Guilds mining hauler, size M, plan r4)",
+    "2eab38f5d5482a45488084d0e4d1436ed3571648117c3cc10fea8f568bced8a1",
+    "b59897dacaca9a8bcfa50352a8e8f2f6bcf848b6892034ffffead5a9c4db7767",
+    "Rinsey (Frontier Guilds mining hauler, size M, plan r5)",
     "suit/cabin.locker.suit",
   ),
   planPin(
     "cry.m.shard-plan",
-    "310d722ac13f3e974ae529864fa7efcc6f03f4b3fa6114f4b9449328bb9bed7e",
-    "e6f8a4f334c3fb2d1e882a4d2fc870e0354bea7c43bcf91b80874d0ec5b1074f",
-    "Dulcian (Vitreous Choir envoy, size M, plan r3)",
+    "27d8495be3bc85a9b450b14c409fc0f6c819539d1eab7985b51a7843d152954f",
+    "7d40b3daeff1a8dbd5b5d433efeca286f20d0393a93dbcbe805c2e76f53f0d2e",
+    "Dulcian (Vitreous Choir envoy, size M, plan r4)",
     "lock/cabin.locker.suit",
   ),
   planPin(
@@ -492,9 +492,9 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "fed.l.albatross-plan",
-    "840c4d6db8f75170cc5587c5ddb621848b718cfc1d157eead3d8ef7cc31ec8d1",
-    "aa6e56f5b42426b6a7a769118a17d49d506523ef31c21397a520e61fe8328b72",
-    "Albatross (Orion Crest freighter, size L, plan r3)",
+    "66a6b86740f195522a0fd335b0650af8766029572cf0c2015e2f1f785eeac9a6",
+    "1f89ea5edfb3080f02b3b8763fdb76c903270643d9ec8519fbb7513b48682933",
+    "Albatross (Orion Crest freighter, size L, plan r4)",
     "suit/cabin.locker.suit",
   ),
   planPin(
@@ -1010,6 +1010,47 @@ export const SHIP_PLAN_UNLIT_PINS: readonly PinnedPrefabShip[] = [
   ),
 ];
 
+/** The plans before they got a shield, and the Shard before its emitter had a generator (#1881). Ships already
+ * issued keep theirs until an operator upgrades them. */
+export const SHIP_PLAN_UNSHIELDED_PINS: readonly PinnedPrefabShip[] = [
+  planBefore(
+    "fed.m.crest-plan",
+    "1c35ac5681862edd4be399006fbf8b996f9c6dc586cecd51f3a1a3650c9e3863",
+    "e76189fd21236a6d8557e9975af0863092620b843e3bdb59cd093d242e016646",
+    "Sand Key (Orion Crest corvette, size M, plan r3)",
+  ),
+  planBefore(
+    "cw.m.cutter-plan",
+    "8f67962f6436f135906d6ccabe9cf9f35c32b0d46d1e65c325b86988667e3527",
+    "f30fa79f44ea0e0b243782f74407ab73f4579688efe9ab7b6dc61db70dd0e8ea",
+    "Long Watch (Common Watch cutter, size M, plan r5)",
+  ),
+  planBefore(
+    "ind.m.mule-plan",
+    "3d28319a131765638bab52b0875808bc875eb96565b9da7a3c3e88008b9fb07b",
+    "db8f4f50fb106c7ae777a2ff43c7207b6a64e63d24dff24d9989b3016e761be9",
+    "Rinsey (Frontier Guilds mining hauler, size M, plan r4)",
+  ),
+  planBefore(
+    "rj.m.marauder-plan",
+    "a5e14fe797e1983e8a35058a2c0463d94401eb156330c6da98401da3e39cd5aa",
+    "4dd2269addce5b1068acf0298be0016ead15a6fd0468fee7e5b79e47b6226f77",
+    "High Pad (Riftjack missile ship, size M, plan r3)",
+  ),
+  planBefore(
+    "fed.l.albatross-plan",
+    "840c4d6db8f75170cc5587c5ddb621848b718cfc1d157eead3d8ef7cc31ec8d1",
+    "aa6e56f5b42426b6a7a769118a17d49d506523ef31c21397a520e61fe8328b72",
+    "Albatross (Orion Crest freighter, size L, plan r3)",
+  ),
+  planBefore(
+    "cry.m.shard-plan",
+    "310d722ac13f3e974ae529864fa7efcc6f03f4b3fa6114f4b9449328bb9bed7e",
+    "e6f8a4f334c3fb2d1e882a4d2fc870e0354bea7c43bcf91b80874d0ec5b1074f",
+    "Dulcian (Vitreous Choir envoy, size M, plan r3)",
+  ),
+];
+
 /** Explicit range refit only. Regular Bastion issue and upgrades still target r5. */
 export const FED_BASTION_REPAIR_PIN: PinnedPrefabShip = {
   ...FED_BASTION_PIN,
@@ -1078,4 +1119,5 @@ export const PREFAB_UPGRADE_SOURCES: readonly PinnedPrefabShip[] = [
   ...SHIP_PLAN_MAGAZINE_PINS,
   ...SHIP_PLAN_CLOSED_SEAT_PINS,
   ...SHIP_PLAN_UNLIT_PINS,
+  ...SHIP_PLAN_UNSHIELDED_PINS,
 ];
