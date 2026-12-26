@@ -64,7 +64,7 @@ import { berthOpensToSpace } from "@sidereal/content/station-plan";
 import {
   hasStationPlan,
   hostedStation,
-  stationDeckId,
+  visitDeckId,
 } from "@sidereal/sim/station-structure";
 import { stationKept, syncVisibleStationPlans } from "./station-plan-loader";
 import { helmLayout, helmTrigger } from "./helm-mounts";
@@ -237,6 +237,9 @@ import {
   berthLead,
   createDockingCommands,
   dockingPanel,
+  hangarPanelAt,
+  inHangar,
+  opensHangar,
   hatchesIntoStation,
   stationDockingScene,
   serverSeconds,
@@ -433,6 +436,7 @@ import {
   stationHatchCues,
 } from "./station-airlock";
 import { stationBerthsNow } from "./station-berth-board";
+import { stationSuppliesNow } from "./station-supply-board";
 import { stationWaysView } from "./station-ways";
 import { pirateNotice } from "./pirate-notice";
 import { stationAttackNotice } from "./station-attack";
@@ -2087,6 +2091,7 @@ export default function App({
             (row) =>
               row.stationId === stationHere.stationId && row.role === "staff",
           ),
+          hangar: opensHangar(c.db, stationHere.stationId),
           sections: c.db.visibleStationSections.iter(),
           batteries: c.db.visibleStationBatteries.iter(),
           machines: c.db.visibleStationMachines.iter(),
@@ -2122,7 +2127,7 @@ export default function App({
   const deckHere = !acceptedInterior
     ? undefined
     : stationVisit
-      ? stationDeckId(stationVisit.stationId, stationVisit.deck)
+      ? visitDeckId(stationVisit)
       : constructionVisit?.deckId;
   useEffect(
     () => (c && factoryHere ? watchFactory(c) : undefined),
@@ -3608,6 +3613,22 @@ export default function App({
         ? stationAttackNotice(c.db)
         : undefined,
     stationStaff: onStationWays ? stationWays?.staff : undefined,
+    stationHangar:
+      onStationWays && c && stationHere && stationWays?.hangarLock
+        ? hangarPanelAt(
+            c.db,
+            stationHere.stationId,
+            stationWays.hangarLock.padId,
+            [...c.db.currentInteriorCrew.iter()].flatMap((row) =>
+              row.shipId === actor!.shipId &&
+              row.characterId !== actor!.id &&
+              row.deckId === visitDeckId(stationVisit!) &&
+              stationWays.hangarLock!.near({ x: row.localX, y: row.localY })
+                ? [{ id: row.characterId, name: row.name }]
+                : [],
+            ),
+          )
+        : undefined,
     suitWarning: suitWarning(
       evaSuitRow && {
         ...evaSuitRow,
@@ -4000,9 +4021,10 @@ export default function App({
       : undefined;
   })();
   const dockedAtStation = !!heldBerth;
-  // Whoever takes the helm of a docked ship finds the way out of the berth at once.
+  // Whoever takes the helm of a docked ship finds the way out of the berth at once. In an own hangar
+  // there is no space to look into first.
   const heldStation =
-    seated && !interior && c && ship
+    seated && c && ship && (!interior || inHangar(c.db, ship.id))
       ? c.db.ownStationBerth.shipId.find(ship.id)?.stationId
       : undefined;
   useEffect(() => {
@@ -5979,6 +6001,16 @@ export default function App({
                         current.reducers.callStationLift({ liftId, deck }),
                       );
                   },
+                  chooseHangar: (shipId) =>
+                    void perform(() =>
+                      connection.current!.reducers.chooseHangar({ shipId }),
+                    ),
+                  letIntoHangar: (shipId, characterId, allowed) =>
+                    void perform(() =>
+                      connection.current!.reducers.letIntoHangar({
+                        ...{ shipId, characterId, allowed },
+                      }),
+                    ),
                   setStationLock: ({ kind, id }, shut) => {
                     const current = connection.current;
                     if (current)
@@ -6817,7 +6849,7 @@ export default function App({
       },
       constructionDeckId: deliverInterior
         ? stationVisit
-          ? stationDeckId(stationVisit.stationId, stationVisit.deck)
+          ? visitDeckId(stationVisit)
           : constructionVisit?.deckId
         : undefined,
       constructionSupportElevation: !deliverInterior
@@ -6840,6 +6872,10 @@ export default function App({
               (shipId) =>
                 c.db.visibleShipDescriptions.shipId.find(shipId)?.displayName,
             )
+          : undefined,
+      stationSupplies:
+        c && deliverInterior && stationHere
+          ? stationSuppliesNow(c.db.visibleStationDeliveries.iter(), Date.now())
           : undefined,
       berthHeading:
         heldBerth &&

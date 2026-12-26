@@ -156,6 +156,20 @@ export function resaleWorth(
   );
   return worth > 0 ? BigInt(worth) : undefined;
 }
+/** What a shop asks for one piece of the second-hand corner (#1438): the price of a full shelf for this
+ * quality and level, also for one that a player made. That is always more than any shop gives for it. */
+export const secondHandPrice = (
+  { markup }: Pick<StationShop, "markup">,
+  d: InventoryDefinition,
+  roll?: Pick<ItemRoll, "quality" | "itemLevel">,
+) =>
+  BigInt(
+    Math.ceil(
+      basePrice(d, () => roll?.itemLevel) *
+        QUALITY_PRICE[roll?.quality ?? "common"] *
+        markup,
+    ),
+  );
 /** What one unit of ore or metal is worth to a shop, in parts of a credit, or undefined for goods that
  * are not sold by the kilogram. Ore: what the recipe list counts for it. Metal: like everything that a
  * player made, whoever made it, because a stack mixes units of different origin. A place that lacks it

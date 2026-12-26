@@ -57,6 +57,8 @@ const EXACT = {
   bay: { sideM: 0.4, turnRad: 0.03 },
   open: { sideM: 2, turnRad: 0.12 },
 } as const;
+const exactAt = ({ kind }: BerthFit) =>
+  EXACT[kind === "bay" || kind === "pad" ? "bay" : "open"];
 
 export interface DockRun {
   fit: BerthFit;
@@ -260,7 +262,7 @@ export function dockCommand(
         Math.abs(ship.vx * frame.along[0] + ship.vy * frame.along[1]) < 1.5))
   ) {
     // In front of the berth: stand exact, then straight in.
-    const exact = EXACT[fit.kind === "bay" ? "bay" : "open"],
+    const exact = exactAt(fit),
       ready =
         Math.abs(sideM) <= exact.sideM && Math.abs(turnRad) <= exact.turnRad,
       wallM = beforeWallM(frame, ship);
@@ -365,7 +367,7 @@ export function undockCommand(
     { outM, sideM, turnRad } = dockingOffset(frame, fit.pose, ship),
     toGoM = frontM - outM,
     walls = beforeWallM(frame, ship) < radiusM,
-    exact = EXACT[fit.kind === "bay" ? "bay" : "open"],
+    exact = exactAt(fit),
     outward =
       // Between walls it stands exact before it goes on.
       walls &&

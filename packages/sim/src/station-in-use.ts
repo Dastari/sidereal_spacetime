@@ -1,11 +1,14 @@
 /**
  * A new revision of a station while somebody is aboard (#876). Rooms, doors, furniture and people can
  * change round everybody who is there, as long as nobody loses the floor or the seat they are on, and
- * nothing that is in use goes: berths, lifts, machines and production lines stay as they are. Pure.
+ * nothing that is in use goes: berths, lifts, machines and production lines stay as they are. New ones
+ * may come, and a berth, a lift or stairs that nobody uses may go: that is how the landing pads get onto
+ * Keystone, and off it again. Pure.
  */
 import type { StationPlan } from "@sidereal/content/station-plan";
 import { stationBaseRevision } from "@sidereal/content/station-plan";
 import { stationPeople } from "@sidereal/content/station-posts";
+import { pointToPolygonDistance } from "./cargo-containers";
 import { canOccupyDeck } from "./construction-collision";
 import { isServiceFixture } from "./station-draft";
 import { stationPosts } from "./station-posts";
@@ -108,10 +111,20 @@ export interface StationUse {
     readonly deck: number;
     readonly x: number;
     readonly y: number;
+    /** The stairs or the lift that they are on. */
+    readonly link?: string;
   }[];
-  /** Who floats in space near it. */
+  /** Who floats in space near it, and the ships that no berth holds. */
   readonly outside: readonly {
     readonly name: string;
+    readonly x: number;
+    readonly y: number;
+    /** Its size, metres round the middle. */
+    readonly reachM?: number;
+  }[];
+  /** What lies on the floor. */
+  readonly things: readonly {
+    readonly deck: number;
     readonly x: number;
     readonly y: number;
   }[];
@@ -161,6 +174,35 @@ const standsFree = (
     )
   );
 };
+type Row = { readonly id: string };
+const FREE = new Set<string>(["links", "berths"]);
+/** What keeps a part from changing. New parts are in nobody's way. */
+function held(
+  key: keyof typeof HELD,
+  before: StationPlan,
+  after: StationPlan,
+): boolean {
+  if (alike(before[key], after[key])) return false;
+  // A wing may reach further than before, and have more decks.
+  const rows = (plan: StationPlan): readonly Row[] =>
+      key === "wings"
+        ? plan.wings.map((wing) => ({ ...wing, bounds: 0, decks: 0 }))
+        : ((plan[key] ?? []) as readonly Row[]),
+    next = new Map(rows(after).map((row) => [row.id, row]));
+  return rows(before).some((row) => {
+    const now = next.get(row.id);
+    return now ? !alike(row, now) : !FREE.has(key);
+  });
+}
+/** How far it is to the nearest room (m), whatever the deck. */
+function nearestRoom({ rooms }: CompiledStation, x: number, y: number) {
+  let best = { m: Infinity, name: "a room" };
+  for (const { name, polygon } of rooms.values()) {
+    const m = pointToPolygonDistance([x, y], polygon);
+    if (m < best.m) best = { m, name };
+  }
+  return best;
+}
 /** What has to go first. */
 const leave = ({ people, ships, lines }: StationUse) => {
   const names = [...people, ...ships].map(({ name }) => name);
@@ -178,7 +220,7 @@ export function whyNotInUse(
     next = after.plan;
   if (inUse(use)) {
     for (const key of Object.keys(HELD) as (keyof typeof HELD)[])
-      if (!alike(old[key], next[key]))
+      if (held(key, old, next))
         return `Its ${HELD[key]} change, and ${leave(use)}`;
     if (!alike(machines(old), machines(next)))
       return `Its machines change, and ${leave(use)}`;
@@ -196,7 +238,7 @@ export function whyNotInUse(
     ];
   for (const { name, berth } of use.ships) {
     const room = old.berths.find(({ id }) => id === berth)?.room;
-    if (!sameWalls(room))
+    if (!sameWalls(room) || !next.berths.some(({ id }) => id === berth))
       return `${name} is docked at ${before.rooms.get(room ?? "")?.name ?? "a berth"}, which changes`;
   }
   for (const { name, deck, corners } of use.lines)
@@ -209,8 +251,13 @@ export function whyNotInUse(
         return `The production line ${name} stands in ${room.name}, which changes. Take it away first`;
     }
   for (const person of use.people) {
-    const { name, deck, x, y } = person,
-      seat = stationSeatAt(before, deck, x, y),
+    const { name, deck, x, y, link } = person,
+      room = before.roomAt(deck, x, y);
+    if (link && !next.links.some(({ id }) => id === link))
+      return `${name} is on stairs or in a lift that goes. They have to step off first`;
+    if (room && !after.rooms.has(room.id))
+      return `${name} is in ${room.name}, which goes. They have to leave it first`;
+    const seat = stationSeatAt(before, deck, x, y),
       still = seat && stationSeat(after, seat.id);
     if (seat) {
       if (
@@ -227,9 +274,15 @@ export function whyNotInUse(
     if (who)
       return `${name} is where ${who} will be. They have to step aside first`;
   }
-  for (const { name, x, y } of use.outside)
-    for (const { deck } of after.decks.values())
-      if (after.roomAt(deck, x, y) && !before.roomAt(deck, x, y))
-        return `${name} floats where a room will be`;
+  for (const { deck, x, y } of use.things) {
+    const room = before.roomAt(deck, x, y);
+    if (room && !after.rooms.has(room.id))
+      return `Something still lies in ${room.name}, which goes`;
+  }
+  for (const { name, x, y, reachM = 1 } of use.outside) {
+    const will = nearestRoom(after, x, y);
+    if (will.m < reachM && will.m < nearestRoom(before, x, y).m)
+      return `${name} floats where ${will.name} will be`;
+  }
   return undefined;
 }

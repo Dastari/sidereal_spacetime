@@ -64,6 +64,8 @@ export function stationWorld() {
     characterProgress: table("characterId"),
     stationPlanHost: table("stationId"),
     stationVisit: table("characterId", { by_station: "stationId" }),
+    stationShopStock: table("id", { by_station: "stationId" }),
+    stationDelivery: table("id", { by_station: "stationId" }),
     droneArena: table("arenaId"),
     droneGroup: table("id", { by_arena: "arenaId" }),
     stationDrone: table("id", { by_arena: "arenaId", by_group: "groupId" }),

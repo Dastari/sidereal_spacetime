@@ -1276,6 +1276,20 @@ export function openDeveloperMode(host: DeveloperHost) {
                 .then(([f]) => f && goTo(f))
                 .catch(() => {})),
       },
+      ...(vesselRoom.any() && (s.kind === "ship" || s.kind === "station")
+        ? [
+            {
+              id: "take-over-draft",
+              label: "Change in the designer",
+              ...{ text: true, icon: iconPainter("edit"), priority: 5 },
+              action: () => {
+                if (s.kind === "ship") return beginTakeOver(s);
+                openRoom("vessels");
+                void vesselRoom.workOn(s);
+              },
+            },
+          ]
+        : []),
       {
         kind: "toggle",
         id: "follow",
@@ -1292,7 +1306,7 @@ export function openDeveloperMode(host: DeveloperHost) {
         kind: "toggle",
         id: "rooms",
         label: "Roofs off",
-        icon: iconPainter("eye"),
+        ...{ icon: iconPainter("eye"), priority: 4 },
         active: inside,
         change: toggleInside,
       },
@@ -1320,17 +1334,6 @@ export function openDeveloperMode(host: DeveloperHost) {
                 host.changed("scene");
                 ui.invalidate();
               },
-            },
-          ]
-        : []),
-      ...(vesselRoom.any() && (s.kind === "ship" || s.kind === "station")
-        ? [
-            {
-              id: "take-over-draft",
-              label: "Take over as draft",
-              text: true,
-              icon: iconPainter("edit"),
-              action: () => beginTakeOver(s),
             },
           ]
         : []),
