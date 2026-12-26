@@ -116,6 +116,10 @@ it("keeps both meshes in budget and drives every size and level through all eigh
     const far = manifest.pieces.find((pin) => pin.id === "far." + id)!;
     expect(near.triangles, id).toBeLessThanOrEqual(original.triangles);
     expect(far.triangles, id).toBeLessThan(near.triangles * 0.86);
+    const shelf = manifest.pieces.find(
+      (pin) => pin.id === "far.reactor." + size,
+    )!;
+    expect(far.triangles, id).toBeLessThanOrEqual(shelf.triangles);
     expect(far.bytes, id).toBeLessThan(near.bytes);
     expect(names.get(far.id), id).toEqual(names.get(id));
     expect(names.get(id), id).toEqual(

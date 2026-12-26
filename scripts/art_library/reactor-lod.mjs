@@ -12,6 +12,7 @@ import {
   verifyReduction,
   weldedIndices,
 } from "./technology-geometry.mjs";
+import { fit } from "./distant-fittings.mjs";
 const archive = "assets/source/ship-kit/orbital-r001/orbital.kit.gz";
 const manifest = "packages/render/src/prefab-ship/orbital-kit.json";
 const pins = JSON.parse(readFileSync(manifest));
@@ -83,7 +84,23 @@ for (const part of pins.pieces) {
       b = reduced;
       row = pin(id, b, count);
     }
-    const mini = await shelf(id, b);
+    let mini = await shelf(id, b);
+    const baseline = "far." + id.replace(/\.t[2-5]\./, ".");
+    const cap = far.find(([p]) => p.id === baseline)?.[0].triangles;
+    if (/\.t[2-5]\./.test(id) && !cap)
+      throw Error("Missing T1 shelf model " + baseline);
+    if (cap && geometry(mini).triangles.length > cap) {
+      const { ids } = fit(mini, b, cap, "reactor");
+      let face = 0;
+      mini = (
+        await deriveGlb(mini, {
+          revision: "reactor-far-r003",
+          compactIndices: true,
+          keepTriangle: () => ids.has(face++),
+        })
+      ).bytes;
+      verifyReduction(id, b, mini);
+    }
     const count = geometry(mini).triangles.length;
     console.log(
       id,
@@ -94,7 +111,11 @@ for (const part of pins.pieces) {
       b.length,
       mini.length,
     );
-    if (row.triangles > limit || count >= row.triangles * 0.86)
+    if (
+      (cap && count > cap) ||
+      row.triangles > limit ||
+      count >= row.triangles * 0.86
+    )
       throw Error("Triangle budget exceeded for " + id);
     far.push([pin("far." + id, mini, count), mini]);
   }

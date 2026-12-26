@@ -12,7 +12,7 @@ import { jumpPartModel } from "@sidereal/content/jump-parts";
 import { shipPartIcon } from "@sidereal/content/item-models";
 import { fleetModel } from "./fleet-components";
 import looks from "./part-looks.json";
-import { gunMuzzles } from "../gun-kit/pieces";
+import { gunKitPiece, gunMuzzles } from "../gun-kit/pieces";
 import kit from "./orbital-kit.json";
 
 const sha = (data: Buffer) => createHash("sha256").update(data).digest("hex");
@@ -77,21 +77,35 @@ for (const [file, pack] of Object.entries(technologyPacks)) {
       const glb = JSON.parse(
         bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString(),
       );
-      let triangles = 0;
+      let triangles = 0,
+        moving = 0;
       for (const mesh of glb.meshes)
         for (const primitive of mesh.primitives) {
           expect(glb.materials[primitive.material].name).toBeTruthy();
-          triangles += glb.accessors[primitive.indices].count / 3;
+          const count = glb.accessors[primitive.indices].count / 3;
+          triangles += count;
+          if (glb.materials[primitive.material].name.includes("~"))
+            moving += count;
         }
       expect(triangles).toBe(p.triangles);
       expect(triangles).toBeGreaterThan(0);
       if (p.id.startsWith("far.")) {
         expect(p.triangles).toBeLessThan(pins.get(p.id.slice(4))!.triangles);
         const id = p.id.slice(4);
-        if (id.startsWith("module.") && gunMuzzles(id.slice(7)).length > 0)
-          expect(p.triangles).toBeLessThanOrEqual(
-            kit.pieces.find((k) => k.id === plainPartId(id))!.triangles,
+        const plain = plainPartId(id);
+        const gun = id.startsWith("module.") && gunKitPiece(id.slice(7));
+        if (gun) {
+          // Station rings provide the foot. Hull mounts bring their own frame.
+          expect(gun.side ? triangles : moving, p.id).toBeLessThanOrEqual(
+            gun.triangles[1]!,
           );
+        }
+        const original =
+          kit.pieces.find((k) => k.id === "far." + plain) ??
+          jumpBudget(plain) ??
+          looks.pieces.find((l) => l.part === plain) ??
+          kit.pieces.find((k) => k.id === plain);
+        expect(triangles, p.id).toBeLessThanOrEqual(original!.triangles);
         continue;
       }
       const plain = plainPartId(p.id);
