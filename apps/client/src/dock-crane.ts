@@ -13,6 +13,7 @@ import {
 import { createDockPlan, queueStage, type DockFloor } from "./dock-crane-plan";
 import { createOperationId } from "./operation-id";
 import { shipPlan } from "./grid-storage";
+import { cargoGridAdvice } from "./station-docking";
 import { around } from "./station-near";
 import { createOrders } from "./station-shop-service";
 
@@ -207,7 +208,9 @@ export function openDockCrane(
         },
         {
           kind: "text",
-          text: "Cargo grids only · Open the cargo door and clear the way. Crane limit 2,000 kg.",
+          text:
+            cargoGridAdvice(db, here.shipId) +
+            " Keep it open and clear the way. Crane limit 2,000 kg.",
         },
       );
       for (const c of options)
