@@ -284,6 +284,17 @@ export const SHIP_ROOM_STAMPS: readonly ShipRoomStamp[] = [
     mounts: [],
   },
   {
+    // The least floor for a production line with any small machine: a crate, a belt, the machine, a
+    // belt and another crate, and the way past them.
+    id: "room.cargo.l",
+    name: "Cargo hold L",
+    label: "HOLD",
+    type: "cargo",
+    size: [6, 8],
+    fixtures: [],
+    mounts: [],
+  },
+  {
     id: "room.workshop.s",
     name: "Workshop",
     label: "WORKSHOP",
@@ -525,7 +536,10 @@ export function roomStampEstimate(
   addBill(built, STRUCTURE_MATERIALS.door(1));
   for (const f of stamp.fixtures) {
     const [tw, td, th] = fixtureDesignTexels(f.design);
-    addBill(built, STRUCTURE_MATERIALS.furniture((tw * td * th) / 16 ** 3));
+    addBill(
+      built,
+      STRUCTURE_MATERIALS.furniture((tw * td * th) / 16 ** 3, f.design),
+    );
   }
   const rawTotal: Bill = { ...built };
   const mounts = stamp.mounts.map((m) => m.component);

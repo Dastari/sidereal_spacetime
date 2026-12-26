@@ -15,10 +15,12 @@ import { forgetNotices } from "./station-sight";
 import { leaveLaw, stepStationLaw } from "./law";
 import { leaveWatch, stepStationWatch } from "./station-watch";
 import { leaveTalk, stepTalks } from "./rules/dialogues";
+import { leaveReading, stepHearing, stepReadings } from "./rules/knowledge";
 import { leaveReactions, stepReactions } from "./rules/reactions";
 import { leaveScene, stepScenes } from "./rules/scenes";
 import { leaveStationWork } from "./rules/work";
 import { stepStationAlarm } from "./station-alarm";
+import { forgetLook, stepStationMaps } from "./station-map";
 import { stateSectionPower, stepStationState } from "./station-state";
 import { stepStationWaysFor } from "./station-ways";
 import { stepStationChannels } from "./station-channels";
@@ -34,10 +36,14 @@ export function beforeStationWalk(ctx: Context, stationId: string) {
   stepStationState(ctx, stationId);
   stepReactions(ctx, stationId);
   stepTalks(ctx, stationId);
+  // After the Watch has looked: whoever is seen learns nothing in the same step.
+  stepReadings(ctx, stationId);
+  stepHearing(ctx, stationId);
   stepScenes(ctx, stationId);
   stepStationLaw(ctx, stationId);
   stepStationWaysFor(ctx, stationId);
   stepStationChannels(ctx, stationId);
+  stepStationMaps(ctx, stationId);
 }
 
 /** Just before a visit ends, while the character still stands on the station:
@@ -55,8 +61,10 @@ export function onStationLeave(
   leaveLaw(ctx, characterId);
   leaveReactions(ctx, characterId);
   leaveTalk(ctx, characterId);
+  leaveReading(ctx, characterId);
   leaveScene(ctx, characterId);
   leaveStationWork(ctx, characterId);
+  forgetLook(characterId);
 }
 
 /** The light of a section changed: `level` counts from `atMicros` on, which may

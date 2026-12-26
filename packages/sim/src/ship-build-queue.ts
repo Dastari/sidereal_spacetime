@@ -305,7 +305,7 @@ export function pieceMaterialBill(
 ): Bill {
   if (kind === "furniture") {
     const [w, d, h] = fixtureDesignTexels(what as PrefabFixtureDesign);
-    return { ...STRUCTURE_MATERIALS.furniture((w * d * h) / 16 ** 3) };
+    return { ...STRUCTURE_MATERIALS.furniture((w * d * h) / 16 ** 3, what) };
   }
   const massKg = catalog.get(what)?.massKg ?? 0;
   return { ...partMaterials(what, massKg) };

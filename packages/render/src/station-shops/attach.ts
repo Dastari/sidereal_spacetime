@@ -226,6 +226,7 @@ export function attachStationShops(
     heads: people.heads,
     faces: people.faces,
     hold: people.hold,
+    tell: people.tell,
     /** After the view's own `update`: where the player stands now. */
     look(deck: number, player: StationPoint) {
       // In a doorway somebody still belongs to the room they come from.

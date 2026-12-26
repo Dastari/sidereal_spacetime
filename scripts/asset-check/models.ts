@@ -245,8 +245,9 @@ export function modelsToCheck(
         far: () => stationTriangles(piece, 1),
         footprint: own && [own.size[0], own.size[1]],
         stands:
-          // Pipes overhead turn round their machine or rack, the leaf of a gate round its hinge.
-          !/^(plant\.hang|tree\.|belt\.queue|pipe\.|rack\.pipe\.|riser\.|fence\.leaf\.|fill\.|good\.|top\.)/.test(
+          // Pipes overhead turn round their machine or rack, the leaf of a gate round its hinge,
+          // and a picture lies on the glass of its wall screen.
+          !/^(picture\.|plant\.hang|tree\.|belt\.queue|pipe\.|rack\.pipe\.|riser\.|fence\.leaf\.|fill\.|good\.|top\.)/.test(
             piece.id,
           ) && (hangs ? "wall" : true),
         // Places for goods must be on or in the piece itself.

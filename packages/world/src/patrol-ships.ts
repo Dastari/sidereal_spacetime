@@ -43,6 +43,7 @@ import {
   apart,
   fightingParts,
   flownEnvelope,
+  hullsBetween,
   helmsOf,
   PIRATES,
   type Players,
@@ -160,7 +161,10 @@ export function patrolsAtTheHelm(ctx: Context) {
           warns ? to : aimOf(db, row, pirate),
           warns ? CAPTAIN.warnM : CAPTAIN.fightM,
           envelope,
-          solid(to, wide + CAPTAIN.warnM / 2),
+          [
+            ...solid(to, wide + CAPTAIN.warnM / 2),
+            ...hullsBetween(db, ship, to),
+          ],
           wide,
         );
       }

@@ -82,3 +82,23 @@ test("window stack helpers inspect, cycle focus, and clamp inside bounded worksp
   expect(c.rect.x + c.rect.w).toBeLessThanOrEqual(bounds.x + bounds.w - 8);
   expect(c.rect.y + c.rect.h).toBeLessThanOrEqual(bounds.y + bounds.h - 8);
 });
+
+test("a window stays where it is when its neighbour closes", () => {
+  const stack = new WindowStack({});
+  const rect = { x: 0, y: 64, w: 440, h: 420 };
+  const x = (id: string) => stack.get(id)!.rect.x;
+  stack.open("locker", { ...rect });
+  stack.open("inventory", { ...rect });
+  stack.clamp(1280, 720);
+  stack.close("locker");
+  stack.clamp(1280, 720);
+  expect(x("inventory")).toBe(462);
+  // The next one takes the free place; one too wide for it moves the first aside.
+  stack.open("crate", { ...rect });
+  stack.clamp(1280, 720);
+  expect([x("crate"), x("inventory")]).toEqual([8, 462]);
+  stack.close("crate");
+  stack.open("wide", { ...rect, w: 620 });
+  stack.clamp(1280, 720);
+  expect([x("inventory"), x("wide")]).toEqual([8, 462]);
+});

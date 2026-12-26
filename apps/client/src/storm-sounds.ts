@@ -26,7 +26,9 @@ export function strikeParts(area: AreaMoment, ear: Listener): ThunderPart[] {
   const parts: ThunderPart[] = [];
   const angle = (p: Point) =>
     Math.atan2(p.x - area.x, p.y - area.y) + Math.PI / 2 - ear.alpha;
-  const at = metres / 330 - s.age;
+  // A deep one is far down in the cloud, whatever the picture has to do with it: its thunder comes late.
+  const late = s.deep ? 3 + (s.seed % 100) / 33 : metres / 330;
+  const at = late - s.age;
   const body = close ? 0.77 : far ? 0.395 : 0.57;
   function put(
     key: ThunderPart["key"],

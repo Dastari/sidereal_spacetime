@@ -77,7 +77,7 @@ it("does not ask for lines that a ship's plan never drew", () => {
     read(change("shield", { supply: 0.4 }), []).get("shield"),
   ).toMatchObject({
     state: "Gets 40% of its power",
-    missing: ["There is too little power for everything"],
+    missing: [expect.stringMatching(/too little power .* Switch/)],
   });
 });
 it("reads a store and puts trouble first", () => {

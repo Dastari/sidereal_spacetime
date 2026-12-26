@@ -48,15 +48,6 @@ export interface NativeAirlockBinding {
   roofTileIds: string[];
   exteriorTileIds: string[];
 }
-export interface NativeStairRoomBinding {
-  pin: { id: string; revision: string; sha256: string };
-  lowerDeckId: string;
-  upperDeckId: string;
-  stairId: string;
-  parts: { id: string; sourcePartId: string }[];
-  apertures: { id: string; sourceApertureId: string }[];
-  supports: { id: string; sourceSupportId: string }[];
-}
 /** Source and semantic geometry must agree. Native visual placements never infer floor topology. */
 export interface ConstructionDocument {
   schema: typeof CONSTRUCTION_SCHEMA;
@@ -68,21 +59,10 @@ export interface ConstructionDocument {
   boundaryKit?: { id: string; revision: string; sha256: string };
   /** Matching native ceiling surfaces only on decks with an authored roof. */
   roofKit?: { id: string; revision: string; sha256: string };
-  /** Exact bounded native enclosure review, not a generic pressure flag. */
-  /** Exact supported-walking native stair fixture; no pressure qualification. */
-  stairRoom?: NativeStairRoomBinding;
   /** Exact two-door native composite, with separately accepted atmosphere and manual actuators. */
   airlockRoom?: NativeAirlockBinding;
+  /** Exact bounded native enclosure review, not a generic pressure flag. */
   pressureRoom?: { id: string; revision: string; sha256: string };
-  /** Exact native two-deck manual traversal fixture; no pressure qualification. */
-  traversalRoom?: {
-    pin: { id: string; revision: string; sha256: string };
-    lowerDeckId: string;
-    upperDeckId: string;
-    linkId: string;
-    parts: { id: string; sourcePartId: string }[];
-    apertures: { id: string; sourceApertureId: string }[];
-  };
 }
 export interface ConstructionReadiness {
   geometry: boolean;

@@ -3,6 +3,8 @@
  * in memory. Test support only; the test file sets its own mocks.
  */
 import { Identity } from "spacetimedb";
+import { HOME_SYSTEM } from "@sidereal/content/star-systems";
+import { DEVELOPER_WORKSPACE } from "@sidereal/sim/developer-rights";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import {
   itemDefinitionTestTables,
@@ -55,6 +57,39 @@ export function table(primary: string, indexes: Record<string, string> = {}) {
 export const STATION = "keystone-test";
 export const HALL: [number, number] = [134, 114];
 export const MEDICAL: [number, number] = [94, 52];
+/** What characters know and read (#1783), and the bases that some of it is about. */
+export const knowledgeTables = () => ({
+  lastingSecretRow: table("id"),
+  characterFact: table("id", { by_character: "characterId" }),
+  characterLead: table("id", { by_character: "characterId" }),
+  activeReading: table("characterId", { by_station: "stationId" }),
+  activeHearing: table("characterId", { by_station: "stationId" }),
+  pirateBase: table("id"),
+  pirateShip: table("id"),
+});
+/** This account may look at the world as a developer. */
+export function developerIn(db: any, owner: Identity) {
+  db.constructionGrant ??= table("id", { by_principal: "principal" });
+  db.constructionGrant.insert({
+    ...{ id: "grant-1", principal: owner, workspaceId: DEVELOPER_WORKSPACE },
+    ...{ capability: "developer.inspect", revoked: false },
+    expiresMicros: 1n << 62n,
+  });
+}
+/** The base in the ice sends ships now. */
+export function piratesIn(db: any, on = true) {
+  db.stationPatrol ??= table("stationId");
+  if (!db.stationPatrol.stationId.find("keystone")) {
+    db.stationPatrol.insert({ stationId: "keystone", on: true });
+    db.stationPlanHost.insert({
+      ...{ stationId: "keystone", planId: "keystone", planRevision: 1 },
+      ...{ stage: "public", systemId: HOME_SYSTEM, x: 0, y: 0 },
+    });
+  }
+  if (db.pirateBase.id.find("keystone-ice"))
+    db.pirateBase.id.delete("keystone-ice");
+  db.pirateBase.insert({ id: "keystone-ice", on, ships: 3, restMicros: 0n });
+}
 export function stationWorld() {
   const db: any = {
     ...lifecycleTestTables(),
@@ -74,6 +109,7 @@ export function stationWorld() {
     arenaFighter: table("characterId", { by_owner: "owner" }),
     stationNotice: table("id", { by_group: "groupId", by_owner: "owner" }),
     stationAlarm: table("stationId"),
+    characterStationMap: table("key", { by_character: "characterId" }),
     stationState: table("stationId"),
     stationCameraFault: table("id", { by_station: "stationId" }),
     stationCameraWatch: table("id", { by_station: "stationId" }),

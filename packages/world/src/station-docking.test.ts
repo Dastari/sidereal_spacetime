@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Identity } from "spacetimedb";
 
 vi.mock("spacetimedb/server", async () =>
@@ -8,6 +8,13 @@ vi.mock("spacetimedb/server", async () =>
 const look = vi.hoisted(() => ({ deep: false }));
 vi.mock("@sidereal/content/ship-structure-paint", () => ({
   shipWearsStructure: () => look.deep,
+}));
+/** The ships somebody has in sight. Unless a test says otherwise, all of them. */
+const sight = vi.hoisted(() => ({ ships: undefined as string[] | undefined }));
+vi.mock("./shared-world-views", async (original) => ({
+  ...(await original<typeof import("./shared-world-views")>()),
+  visibleShipIds: (ctx: any) =>
+    sight.ships ?? [...ctx.db.shipWorldMotion.iter()].map((m: any) => m.shipId),
 }));
 vi.mock("./auth", () => ({ requireGame: () => {}, canConsume: () => true }));
 vi.mock("./input-control", () => ({ consumeInputControl: () => true }));
@@ -21,7 +28,8 @@ vi.mock("./construction-pilot", () => ({
     !!seats.characterId.find(id),
 }));
 vi.mock("./ship-operator", () => ({
-  archiveJson: (value: unknown) => JSON.stringify(value),
+  archiveJson: (value: unknown) =>
+    JSON.stringify(value, (_, v) => (typeof v === "bigint" ? `${v}` : v)),
   priorOperation: () => undefined,
   requireShipOperator: (ctx: any) => {
     if (!ctx.operator) throw Error("Ship operator required");
@@ -73,6 +81,7 @@ import {
   cancelStationBerth,
   giveUpHangar,
   leaveStationBerth,
+  bringBelow,
   moorShip,
   ownStationBerths,
   requestStationBerth,
@@ -206,6 +215,7 @@ function fixture() {
     ],
     retiredIdentity: ["source"],
     stationPlanHost: ["stationId", { by_system: "systemId" }],
+    transitGateStructure: ["gateId", { by_system: "systemId" }],
     stationTester: ["owner"],
     stationVisit: ["characterId", { by_station: "stationId" }],
     stationBerthClaim: ["shipId", { by_station: "stationId" }],
@@ -745,7 +755,7 @@ describe("station berths", () => {
     const who = dock(f, 1, "N2", NO_ENGINE);
     expect(f.claim(who).phase).toBe("docked");
     expect(() => f.leave(who)).toThrow(
-      "This ship cannot fly yet: Engine is missing",
+      /^This ship cannot fly yet\. Still missing: .*engine/,
     );
     expect(f.claim(who).phase).toBe("docked");
   });
@@ -886,6 +896,12 @@ describe("station berths", () => {
     dock(f, 3, "N3");
     expect(visibleStationBerths(f.context(other.owner))).toContainEqual(
       expect.objectContaining({ berthId: "N3", shipId: "ship-3" }),
+    );
+    // From where it is not in sight the berth is only taken (#1786).
+    sight.ships = [];
+    onTestFinished(() => void (sight.ships = undefined));
+    expect(visibleStationBerths(f.context(other.owner))).toContainEqual(
+      expect.objectContaining({ berthId: "N3", shipId: "" }),
     );
   });
 
@@ -2229,10 +2245,12 @@ describe("landing pad with a hangar for each ship", () => {
     // Nobody is built in.
     const b = f.install(2, { x: 26, y: -2, heading: 0 });
     expect(() => place(2)).toThrow("floats where Landing bay 1 will be");
-    f.db.shipWorldMotion.shipId.update({
-      ...f.db.shipWorldMotion.shipId.find(b.shipId),
-      ...{ x: 5000, y: 5000 },
-    });
+    const away = () =>
+      f.db.shipWorldMotion.shipId.update({
+        ...f.db.shipWorldMotion.shipId.find(b.shipId),
+        ...{ x: 5000, y: 5000 },
+      });
+    away();
     place(2);
     expect(host().planRevision).toBe(2);
     expect(f.claim(a)).toEqual(claim);
@@ -2242,6 +2260,31 @@ describe("landing pad with a hangar for each ship", () => {
     f.db.stationBerthClaim.shipId.delete(b.shipId);
     place(1);
     expect(f.claim(a)).toEqual(claim);
+    away();
+    // The old halls close: who stands there is brought below first, with everybody aboard.
+    place(2);
+    f.db.stationBerthClaim.shipId.update({
+      ...{ ...claim, berthId: "REFIT", berthKey: `${STATION}/REFIT` },
+    });
+    expect(() => place(3)).toThrow("is docked at Refit dock, which changes");
+    const crew = { ...f.db.character.id.find(a.id) },
+      bring = (operationId: string) =>
+        bringBelow(Object.assign(f.context(OPERATOR), { operator: true }), {
+          operationId,
+          shipId: a.shipId,
+        });
+    expect(() =>
+      bringBelow(f.context(a.owner), {
+        ...{ operationId: "bring-0001", shipId: a.shipId },
+      }),
+    ).toThrow("operator");
+    bring("bring-0002");
+    expect(f.claim(a)).toMatchObject({ phase: "docked", kind: "pad" });
+    expect(f.db.character.id.find(a.id)).toEqual(crew);
+    expect(() => bring("bring-0003")).toThrow("in its own hangar already");
+    place(3);
+    expect(f.claim(a)).toMatchObject({ phase: "docked", kind: "pad" });
+    place(2);
   });
 
   it("does not let anybody in who has no ship there", () => {

@@ -268,7 +268,9 @@ it("holds the ships of the yard against one's own, and says what is missing", ()
   const all = read();
   expect(all).toMatch(/Plan XL/);
   expect(all).toMatch(/After plan M: 20,000 experience/);
-  expect(all).toMatch(/production line needs plan M and a ship of your own/);
+  expect(all).toMatch(
+    /production line needs a ship of your own with a large hold/,
+  );
 });
 
 it("goes on with the next quality when the last common one was bought", () => {

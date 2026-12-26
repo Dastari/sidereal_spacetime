@@ -127,9 +127,20 @@
       "texels": [10, 10, 18],
       "storage": true
     },
-    { "id": "cabin.finds", "name": "Shelf of finds", "texels": [24, 8, 20] },
+    {
+      "id": "cabin.finds",
+      "name": "Shelf of finds",
+      "texels": [24, 8, 20],
+      "storage": true
+    },
     { "id": "cabin.telescope", "name": "Telescope", "texels": [10, 10, 20] },
     { "id": "cabin.table.map", "name": "Map table", "texels": [16, 16, 19] },
+    {
+      "id": "cabin.screen.wall",
+      "name": "Wall screen",
+      "texels": [32, 4, 27],
+      "glass": { "at": [0.0, 0.118, 1.11], "widthM": 1.6, "heightM": 0.9 }
+    },
     {
       "id": "cabin.command.front",
       "name": "Command post",
