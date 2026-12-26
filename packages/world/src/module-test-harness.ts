@@ -8,6 +8,8 @@ import {
 import type { InferSchema } from "spacetimedb/server";
 import * as worldModule from "./index";
 import world from "./index";
+import { forgetAccess, watchedContext } from "./access-marks";
+import { forgetShipPrefabs } from "./ship-logic";
 import * as shipPower from "./ship-power";
 import { SHIP_OPERATOR } from "./ship-operator";
 import {
@@ -146,6 +148,9 @@ export function createWorldTestContext(opts?: {
   runInit?: boolean;
   operatorIdentity?: string;
 }): WorldTestContext {
+  // Every world here gives its ships the same ids.
+  forgetShipPrefabs();
+  forgetAccess();
   const clock = new TestClock(
     new Timestamp(opts?.startMicros ?? DEFAULT_TEST_START_MICROS),
   );
@@ -157,6 +162,12 @@ export function createWorldTestContext(opts?: {
     clock,
     rngSeed: opts?.rngSeed ?? DEFAULT_TEST_RNG_SEED,
   });
+  // As the module does for each of its reducers: a write in a test moves the same marks.
+  const withReducerTx = harness.withReducerTx.bind(harness);
+  harness.withReducerTx = (auth, run) =>
+    withReducerTx(auth, (ctx) =>
+      run(watchedContext(ctx as { db: object } & typeof ctx) as typeof ctx),
+    );
   const operatorAuth = TestAuth.internal();
   if (opts?.runInit !== false) {
     harness.withReducerTx(operatorAuth, (ctx) => {

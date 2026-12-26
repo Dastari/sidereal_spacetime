@@ -265,6 +265,50 @@ it("lets a station fade in for somebody in space", () => {
   engine.dispose();
 });
 
+it("takes the outside along to the same station at the other end of a jump (#1637)", () => {
+  const { scene, engine } = setup(),
+    camera = new FreeCamera("c", new Vector3(110, 200, -70), scene),
+    exteriors = createStationExteriors(scene),
+    at = { x: 0, y: 0 },
+    show = (id: string, covered: boolean) =>
+      exteriors.update(
+        [{ ...KEYSTONE, id, ...at, heading: 0 }],
+        ...([at, undefined, camera, 720, undefined, true, covered] as const),
+      ),
+    shell = () => scene.getMeshByName("station-exterior:shell")!;
+  show("here", false);
+  const built = shell();
+  show("there", true);
+  expect(shell()).toBe(built);
+  expect(built.isEnabled()).toBe(false);
+  show("there", false);
+  expect(built.isEnabled()).toBe(true);
+  expect(exteriors.root("there")!.name).toBe("station-exterior:there");
+  // Flying away from one to the next is no jump.
+  show("next", false);
+  expect(built.isDisposed()).toBe(true);
+  engine.dispose();
+});
+
+it("builds a station far away a little in each frame, and at once when the player is near (#1637)", () => {
+  const { scene, engine } = setup(),
+    camera = new FreeCamera("c", new Vector3(110, 200, -70), scene),
+    exteriors = createStationExteriors(scene),
+    from = (x: number) =>
+      exteriors.update(
+        [{ ...KEYSTONE, x: 0, y: 0, heading: 0 }],
+        ...([{ x, y: 0 }, undefined, camera, 720] as const),
+      ),
+    root = () => exteriors.root("k")!;
+  from(800_000);
+  expect(root().getChildMeshes()).toHaveLength(0);
+  expect(root().isEnabled()).toBe(false);
+  from(500);
+  expect(root().isEnabled()).toBe(true);
+  expect(scene.getMeshByName("station-exterior:shell")).toBeTruthy();
+  engine.dispose();
+});
+
 it("is there at once when no time is given", () => {
   const mesh = { visibility: 0 };
   const fade = createFadeIn(() => [mesh]);

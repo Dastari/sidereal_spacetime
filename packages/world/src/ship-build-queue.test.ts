@@ -1,3 +1,9 @@
+import {
+  designLineNodes,
+  designLines,
+  editDesignLines,
+} from "@sidereal/sim/vessel-lines";
+import { orderCommands, shipOrder } from "@sidereal/sim/ship-order";
 import { beforeAll, expect, it } from "vitest";
 import * as worldModule from "./index";
 import { EXPERIENCE } from "@sidereal/content/progression";
@@ -35,7 +41,6 @@ import {
   parseBuildTarget,
 } from "@sidereal/sim/ship-build-queue";
 import { metresToVoxel } from "@sidereal/sim/ship-voxel-damage";
-import { shipOrder } from "@sidereal/sim/ship-order";
 import { crateInTheWork } from "@sidereal/sim/ship-crates-aboard";
 import { addGridCrate } from "./grid-storage-test-fixture";
 import { createWorldTestContext } from "./module-test-harness";
@@ -1255,6 +1260,64 @@ it("the drones set a door, take a wall out, part a room, and give back what is l
   expect(atmos.every((a: any) => a.pressureKpa > 90 && !a.vented)).toBe(true);
 }, 120_000);
 
+it("the drones lay the pipes and cables that somebody drew, also to a machine that is new", () => {
+  const { doc, catalog } = shipPrefabBinding(db(), S)!,
+    battery = doc.mounts.find((m) => m.component === "battery.sm")!;
+  const swapped = editVessel(
+    doc,
+    [{ do: "replace", id: battery.id, newId: "other", what: "battery.sm" }],
+    { catalog, profile: PLAYER_PROFILE },
+  );
+  if (!swapped.ok) throw Error(swapped.problems[0]!.text);
+  const laid = designLineNodes(swapped.document, catalog.revision)
+    .map(({ id }) =>
+      editDesignLines(
+        swapped.document,
+        {
+          ...{ do: "lay-line", kind: "power", corners: [] },
+          ...{ from: "mount:other", to: id },
+        },
+        catalog,
+      ),
+    )
+    .find((done) => "document" in done);
+  if (!laid || !("document" in laid)) throw Error("Nothing could be laid");
+  const { needs } = shipOrder(doc, laid.document, catalog);
+  operator((ctx) => {
+    const actor = ctx.db.character.id.find(me)!;
+    for (const [id, n] of Object.entries(needs))
+      keepFreight(ctx, actor, STATION, id, "common", n, Infinity);
+  });
+  const expectedInstanceRevision = instance().revision;
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.startShipBuildQueue(ctx, {
+      ...{ shipId: S, expectedInstanceRevision },
+      commandsJson: JSON.stringify(orderCommands(doc, laid.document, catalog)),
+      operationId: `lines-${++ops}`,
+    }),
+  );
+  for (let guard = 0; guard < 20; guard++) {
+    const q = db().shipBuildQueue.shipId.find(S);
+    if (!q) break;
+    advanceTo(q.stepFinishesMicros + 1n);
+    const wake = db().shipBuildWake.shipId.find(S)!;
+    operator((ctx) => worldModule.wakeShipBuildQueue(ctx, { wake }));
+  }
+  expect(db().shipBuildQueue.shipId.find(S)).toBeNull();
+  const built = shipPrefabBinding(db(), S)!.doc,
+    stands = built.mounts.find((m) => m.component === "battery.sm")!;
+  const lines = (ship: typeof doc, id: string) =>
+    designLines(ship, catalog.revision)
+      .routes.map((r) =>
+        [r.networkKind, r.fromNodeId, r.toNodeId]
+          .join(" ")
+          .replaceAll(`mount:${id}`, "the battery"),
+      )
+      .sort();
+  expect(lines(built, stands.id)).toEqual(lines(laid.document, "other"));
+  expect(built.serviceLines).toBeDefined();
+}, 120_000);
+
 it("a machine that comes out and goes in again is not paid out as well, and its fuel and charge come back", () => {
   const binding = shipPrefabBinding(db(), S)!,
     unit = binding.doc.mounts.find((m) => m.component === "battery.sm")!,
@@ -2077,6 +2140,18 @@ it("mends a ship at a berth for credits, with material off the shelves (#1442)",
     stock = shelves(),
     goods = JSON.parse(offer!.goodsJson) as Record<string, number>,
     id = `repair-${++ops}`;
+  // Stopped at once: the material goes back to its shelves for the same money. Handed out it would be
+  // a cheap way to buy metal (#1441).
+  buy(offer!.credits, `repair-${++ops}`);
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    worldModule.cancelShipBuildQueue(ctx, {
+      ...{ shipId: S, operationId: `repair-stop-${++ops}` },
+    }),
+  );
+  expect(shelves()).toEqual(stock);
+  expect(before - credits()).toBeLessThanOrEqual(1n);
+  expect([...db().stationFreight.by_character.filter(me)]).toEqual([]);
+  setCredits(before);
   buy(offer!.credits, id);
   buy(offer!.credits, id);
   expect(before - credits()).toBe(BigInt(offer!.credits));

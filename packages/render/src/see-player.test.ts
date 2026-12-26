@@ -1,11 +1,16 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { WebGL2ShaderProcessor } from "@babylonjs/core/Engines/WebGL/webGL2ShaderProcessors";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Scene } from "@babylonjs/core/scene";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import "@babylonjs/core/Shaders/default.vertex";
+import "@babylonjs/core/Shaders/default.fragment";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
+import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { RPG_BETA } from "./camera";
@@ -26,7 +31,10 @@ let engine: NullEngine, scene: Scene, camera: ArcRotateCamera;
 let player: ReturnType<typeof createSeePlayer>;
 const feet = Vector3.Zero();
 beforeEach(() => {
+  feet.setAll(0);
   engine = new NullEngine();
+  // As every browser of the game.
+  Object.defineProperty(engine, "supportsUniformBuffers", { value: true });
   // As in the game: everything is drawn around the camera.
   scene = new Scene(engine, { useFloatingOrigin: true });
   scene.useRightHandedSystem = true;
@@ -102,44 +110,72 @@ test("large merged batches are searched too", () => {
   expect(wall.getTotalIndices()).toBeGreaterThan(1536);
   expect(run(20).strength).toBe(1);
 });
-test("every draw gets the circle, also with frozen paint", () => {
-  const wall = box("wall", [8, 3, 0.2], [0, 1.5, 1.2]);
-  scene.render();
-  wall.material!.freeze();
-  const sent = vi.spyOn(
-    (wall.material as PBRMaterial)["_uniformBuffer"],
-    "updateFloat4",
+/** What the shader reads of the circle. */
+function sent(name: string) {
+  const block = scene.getSceneUniformBuffer(),
+    at = block["_uniformLocations"][name] as number;
+  return [...block.getData().slice(at, at + 4)];
+}
+/** Which paint is sent to the graphics card again. */
+const paintSent = () => {
+  const send = vi.spyOn(engine, "updateUniformBuffer");
+  return () => {
+    const own = scene.materials.map((m) => m["_uniformBuffer"]?.getBuffer());
+    return send.mock.calls.filter(([buffer]) => own.includes(buffer)).length;
+  };
+};
+test("a walk with the circle open sends its place once, and no paint again", async () => {
+  const walls = [0, 1, 2].map((i) =>
+    box("wall", [8, 3, 0.2], [0, 1.5, 1.2 + i * 0.1]),
   );
+  await scene.whenReadyAsync();
+  walls[0]!.material!.freeze();
   run(20);
-  sent.mockClear();
+  const paint = paintSent();
+  for (let i = 0; i < 5; i++) {
+    feet.x += 0.2;
+    camera.target.x += 0.25;
+    expect(run(1).strength).toBe(1);
+    scene.render();
+    const { x, y, z } = feet
+      .add(new Vector3(0, 0.95, 0))
+      .subtract(camera.globalPosition);
+    expect(sent("seePlayer")).toEqual([x, y, z, 1].map(Math.fround));
+  }
+  expect(paint()).toBe(0);
+});
+test("every other view of the scene has the circle too, measured from its own eye", async () => {
+  const wall = box("wall", [8, 3, 0.2], [0, 1.5, 1.2]),
+    second = new ArcRotateCamera("second", 0, 1, 9, new Vector3(5, 0, 0)),
+    view = new RenderTargetTexture("view", 16, scene);
+  view.activeCamera = second;
+  view.renderList = [wall];
+  scene.customRenderTargets.push(view);
+  let mine: number[] = [];
+  view.onAfterRenderObservable.add(() => (mine = sent("seePlayer")));
+  await scene.whenReadyAsync();
+  run(20);
   scene.render();
-  const { x, y, z } = new Vector3(0, 0.95, 0).subtract(camera.globalPosition);
-  expect(z).toBeLessThan(-5);
-  expect(sent).toHaveBeenCalledWith("seePlayer", x, y, z, 1);
+  const from = ({ globalPosition: eye }: ArcRotateCamera) =>
+    [-eye.x, 0.95 - eye.y, -eye.z, 1].map(Math.fround);
+  expect(mine).toEqual(from(second));
+  expect(sent("seePlayer")).toEqual(from(camera));
 });
 test("a closed circle has no place, however the camera moves", async () => {
   const wall = box("wall", [8, 3, 0.2], [0, 1.5, -1.2]);
   await scene.whenReadyAsync();
   run(20);
-  const sent = vi.spyOn(
-    (wall.material as PBRMaterial)["_uniformBuffer"],
-    "updateFloat4",
-  );
-  const places = () =>
-    sent.mock.calls.filter(
-      ([name]) => name === "seePlayer" || name === "seeShip",
-    );
+  const paint = paintSent();
   camera.target.x += 3;
   expect(run(2).strength).toBe(0);
-  const closed = places();
-  expect(closed.length).toBeGreaterThan(1);
-  expect(closed.every(([, ...at]) => at.every((v) => v === 0))).toBe(true);
-  // Opened again, the first picture has the right place.
+  expect(sent("seePlayer")).toEqual([0, 0, 0, 0]);
+  expect(sent("seeShip")).toEqual([0, 0, 0, 0]);
+  // Opening and closing sends no paint either.
   wall.position.z = 1.2;
   run(20);
   scene.render();
-  const { x, y, z } = new Vector3(0, 0.95, 0).subtract(camera.globalPosition);
-  expect(places().at(-2)).toEqual(["seePlayer", x, y, z, 1]);
+  expect(sent("seePlayer")[3]).toBe(1);
+  expect(paint()).toBe(0);
 });
 test("reduced motion switches it at once, and without a body it is off", () => {
   box("wall", [8, 3, 0.2], [0, 1.5, 1.2]);
@@ -239,4 +275,23 @@ test("a hangar opens for the ship in it, never a room beside it, and nobody look
           expect(end.y).toBeGreaterThan(0.5);
         }
     }
+});
+
+test("in WebGL2 both halves of a program end the block of the scene with a semicolon", async () => {
+  // The way the source goes in the browser. A stand-in card compiles nothing, so nothing else says it.
+  Object.assign(engine, { _shaderProcessor: new WebGL2ShaderProcessor() });
+  const wall = CreateBox("wall", {}, scene),
+    part = wall.subMeshes[0]!,
+    paint = new StandardMaterial("wall", scene);
+  wall.material = paint;
+  paint.isReadyForSubMesh(wall, part);
+  const program = part.effect as unknown as {
+    _vertexSourceCode: string;
+    _fragmentSourceCode: string;
+  };
+  await vi.waitFor(() => expect(program._fragmentSourceCode).toBeTruthy());
+  for (const code of [program._vertexSourceCode, program._fragmentSourceCode])
+    expect(code).toMatch(
+      /uniform Scene\s*\{[^}]*mat4 inverseProjection;\s*vec4 seePlayer;[^}]*\}\s*;/,
+    );
 });

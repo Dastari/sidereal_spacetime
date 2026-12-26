@@ -23,6 +23,7 @@ import {
   volumeGeometry,
   type PrefabComponentSpec,
   type PrefabStats,
+  type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import {
@@ -56,6 +57,11 @@ import { connectionChannels } from "@sidereal/sim/ship-connections";
 import type { ShipQuote } from "@sidereal/sim/ship-build-quote";
 import { pieceMaterialBill } from "@sidereal/sim/ship-build-queue";
 import { shipOrder, type ShipOrder } from "@sidereal/sim/ship-order";
+import { NOSE_X } from "@sidereal/content/prefabs/snub-fighters";
+import {
+  fighterModuleLabel,
+  fighterSlotLabel,
+} from "@sidereal/sim/fighter-modules";
 import { shipLookOf } from "@sidereal/sim/ship-look";
 import type { VesselPlan } from "@sidereal/sim/vessel-plan";
 import {
@@ -65,6 +71,7 @@ import {
   vesselPieces,
   type VesselPiece,
 } from "@sidereal/sim/vessel-edit";
+import { designLinesCost, UNDER_FLOOR } from "@sidereal/sim/vessel-lines";
 import { wallDifferences } from "@sidereal/sim/vessel-walls";
 import {
   hasFloorFor,
@@ -236,7 +243,9 @@ function wallLines({ original, ship, catalog }: ShipDesign): ChangeItem[] {
         id: `wall-${a}-${b}`,
         group: to === "open" ? "Comes out" : "Goes in",
         label: `${to === "door" ? "DOOR" : "WALL"}, ${metres} m`,
-        after: between,
+        ...(to === "open"
+          ? { before: between, after: "All material back" }
+          : { after: between }),
       },
     ];
   });
@@ -556,7 +565,7 @@ export function numberGroups(
       id: "live",
       title: "What it carries",
       fields: [
-        fact("crew", "Beds", (s) => s.crew, String, "better"),
+        fact("beds", "Beds", (s) => s.beds, String, "better"),
         fact(
           "cargo",
           "Cargo floor",
@@ -637,11 +646,15 @@ export function orderView(
     `${t.shape}:${t.x},${t.y},${t.rot},${t.reflected ? 1 : 0}`;
   const origHullKeys = new Set(hullTilesOf(design.original).map(tileKey));
   const nowHullKeys = new Set(hullTilesOf(design.ship).map(tileKey));
+  // The tiles of a new nose are told as one thing.
+  const modules = order.modules ?? [],
+    loose = (t: ShapeTilePlacement) =>
+      t.x < NOSE_X || !modules.some(({ slot }) => slot === "nose");
   const addedHullTiles = hullTilesOf(design.ship).filter(
-    (t) => !origHullKeys.has(tileKey(t)),
+    (t) => !origHullKeys.has(tileKey(t)) && loose(t),
   );
   const removedHullTiles = hullTilesOf(design.original).filter(
-    (t) => !nowHullKeys.has(tileKey(t)),
+    (t) => !nowHullKeys.has(tileKey(t)) && loose(t),
   );
   const hullAdded = addedHullTiles.length;
   const hullRemoved = removedHullTiles.length;
@@ -677,11 +690,16 @@ export function orderView(
   if (material > 0)
     prices.push({
       label:
-        hullAdded > 0 || addedRooms.length > 0 || walls.length > 0
+        hullAdded > 0 ||
+        addedRooms.length > 0 ||
+        walls.length > 0 ||
+        modules.length > 0
           ? "Hull, walls & build material"
           : order.look
             ? "Paint and other material"
-            : "Material for furniture",
+            : order.lines
+              ? "Pipes, cables and other material"
+              : "Material for furniture",
       price: credits(material),
     });
   if (hullRemoved > 0)
@@ -716,6 +734,21 @@ export function orderView(
           },
         ]
       : []),
+    ...(order.lines
+      ? [
+          {
+            ...{ id: "lines", group: "Moves", label: UNDER_FLOOR },
+            before: design.original.serviceLines ? "AS LAID" : "STANDARD",
+            after: design.ship.serviceLines ? "AS YOU LAID THEM" : "STANDARD",
+          },
+        ]
+      : []),
+    ...modules.map(({ slot, from, to }) => ({
+      ...{ id: `module-${slot}`, group: "Modules" },
+      label: fighterSlotLabel(slot),
+      before: from ? fighterModuleLabel(slot, from) : "Changed by hand",
+      after: fighterModuleLabel(slot, to),
+    })),
     ...(order.look ?? []).map((change) => ({
       id: `look-${change}`,
       group: "Look",
@@ -848,6 +881,17 @@ export function orderView(
     /** Why the yard cannot start. */
     missing: short && `The shops do not have enough: ${nameText(short.name)}`,
   };
+}
+
+/** What lines cost that somebody laid; the standard ones come with every ship. */
+export function linesWords(
+  doc: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+) {
+  const cost = designLinesCost(doc, catalog.revision);
+  return Object.keys(cost).length
+    ? `These lines take ${returnedMaterialText(cost)} more than the standard ones`
+    : "These lines take no more material than the standard ones";
 }
 
 const TOWARD = {

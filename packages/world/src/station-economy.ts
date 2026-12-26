@@ -24,6 +24,8 @@ import {
   type StationShop,
   wareKey,
 } from "@sidereal/content/station-shops";
+import { STATION_TRADE } from "@sidereal/content/station-trade";
+import { bulkOffers } from "@sidereal/sim/station-shops";
 import {
   type Cargo,
   goodsKey,
@@ -294,6 +296,40 @@ function load(ctx: Context, delivery: Delivery, planId: string): Delivery {
   ]);
   return { ...delivery, loaded: true, goods: JSON.stringify(goods) };
 }
+/** Its ship is lost with everything aboard (#1441): nothing comes before the next visit. Returns what it
+ * carried, once. */
+export function loseDelivery(ctx: Context, id: string): Cargo {
+  const row = ctx.db.stationDelivery.id.find(id);
+  if (!row?.loaded || row.arrivesMicros <= micros(ctx)) return [];
+  const goods = parseCargo(row.goods);
+  record(
+    ctx,
+    row.stationId,
+    { kind: "freighter-lost", ref: visitOf(row) },
+    goods.map((line) => [...line, null]),
+  );
+  ctx.db.stationDelivery.id.update({
+    ...row,
+    arrivesMicros: nextVisit(row.route as DeliveryRoute, row.arrivesMicros),
+    loaded: false,
+    goods: "[]",
+  });
+  // Without its row nobody sees it fly in, and its berth is free.
+  ctx.db.stationDeliveryShip.id.delete(id);
+  return goods;
+}
+/** The ship with these goods comes later, but before the next one of its route. */
+export function delayDelivery(ctx: Context, id: string, arrivesMicros: bigint) {
+  const row = ctx.db.stationDelivery.id.find(id);
+  if (!row?.loaded) return;
+  const latest =
+      nextVisit(row.route as DeliveryRoute, row.arrivesMicros) - MINUTE,
+    arrives = arrivesMicros < latest ? arrivesMicros : latest;
+  if (arrives <= row.arrivesMicros) return;
+  record(ctx, row.stationId, { kind: "freighter-late", ref: visitOf(row) }, []);
+  ctx.db.stationDelivery.id.update({ ...row, arrivesMicros: arrives });
+  ctx.db.stationDeliveryShip.id.delete(id);
+}
 function unload(ctx: Context, delivery: Delivery, planId: string) {
   const { stationId } = delivery;
   const shelves = new Map(
@@ -322,6 +358,29 @@ function unload(ctx: Context, delivery: Delivery, planId: string) {
   });
 }
 
+/** The supply ship takes the news along to the shops of the other stations (#1441). */
+function takeNews(ctx: Context, stationId: string, planId: string) {
+  const trade = STATION_TRADE[planId];
+  if (!trade) return;
+  const row = {
+    stationId,
+    seenMicros: micros(ctx),
+    stockJson: JSON.stringify(
+      Object.fromEntries(
+        stockedShelves(ctx, stationId, planId)
+          .filter(
+            ({ offer: { definitionId: id }, shop }) =>
+              (id in trade.has || id in trade.lacks) &&
+              bulkOffers(shop).some((o) => o.definitionId === id),
+          )
+          .map(({ offer, quantity }) => [offer.definitionId, quantity]),
+      ),
+    ),
+  };
+  const { stationId: byStation } = ctx.db.stationTradeNews;
+  if (byStation.find(stationId)) byStation.update(row);
+  else ctx.db.stationTradeNews.insert(row);
+}
 /** The people of the station go shopping (#1000). A round that was missed is not made up for. */
 function residents(ctx: Context, stationId: string, planId: string) {
   const ref = `${stationId}@${micros(ctx) / HOUR}`;
@@ -414,6 +473,7 @@ function visit(
   let row = old ?? next();
   if (row.arrivesMicros <= now) {
     unload(ctx, row.loaded ? row : load(ctx, row, planId), planId);
+    if (route === "supply") takeNews(ctx, stationId, planId);
     row = next();
   }
   if (!row.loaded && loadedAt(row.arrivesMicros) <= now)

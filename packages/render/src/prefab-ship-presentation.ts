@@ -25,6 +25,7 @@ import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { buildShadersAhead } from "./mesh-readiness";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
@@ -59,11 +60,13 @@ export interface PrefabShipViewHandle {
   warmInactiveBank?(budget?: number): boolean;
   updateSystems(...state: Parameters<ReturnType<typeof shipSystems>>): boolean;
   /** The same ship with other rooms known (#493), made out of view. `show` puts it in place within
-   * one frame. Undefined: this ship has to be built anew. */
+   * one frame. `cabin` gives the new meshes the light of the rooms. Undefined: this ship has to
+   * be built anew. */
   prepareRooms?(
     documentJson: string,
     furnishingsJson: string | undefined,
     pause: () => Promise<void>,
+    cabin?: (meshes: readonly AbstractMesh[]) => void,
   ): Promise<{ show(): void; drop(): void } | undefined>;
   /** How far its rooms have fallen to the low blue light, 0 to 1. */
   darkRooms?(): number;
@@ -171,6 +174,7 @@ export async function loadPrefabShipPresentation(
     piece: import("@sidereal/content/ship-access-doors").ShipAccessDoorPiece,
   ) => Promise<Uint8Array>,
   initialInteriorVisibility = false,
+  onMissing?: (url: string) => void,
 ): Promise<PrefabShipViewHandle | undefined> {
   const binding = readBinding(documentJson);
   if (!binding || typeof binding.catalog !== "string") return undefined;
@@ -209,6 +213,7 @@ export async function loadPrefabShipPresentation(
       furnishings: readFurnishingOverrides(furnishingsJson),
       installations: installationsOf(binding),
       visualVariant,
+      onMissing,
       view: interior ? "deck" : "flight",
       parent: shipRoot,
       // Closed, animated door leaves (doors.ts) replace the airlock GLB's baked leaves.
@@ -270,7 +275,11 @@ export async function loadPrefabShipPresentation(
     if (scene.isDisposed || shipRoot.isDisposed())
       throw Error("Prefab presentation load cancelled");
     // Ship logic wall buttons (wiki Systems/Ship Logic): lights follow `visible_ship_logic`.
-    let panels = createLogicPanels(scene, view.root, doc, catalog);
+    const createPanels = () =>
+      createLogicPanels(scene, view.root, doc, catalog, undefined, {
+        finish: (meshes) => light(meshes),
+      });
+    let panels = createPanels();
     cleanups.push(() => panels.dispose());
     doors.setView(interior ? "deck" : "flight");
     panels.setView(interior ? "deck" : "flight");
@@ -377,6 +386,19 @@ export async function loadPrefabShipPresentation(
           !!m.emissiveTexture)
       );
     };
+    const light = (meshes: readonly AbstractMesh[]) => {
+      rig.include(meshes);
+      for (const mesh of meshes) {
+        const m = mesh.material;
+        // Interior-palette clones (materials.ts roleSlotMaterial) are named prefab-<theme>-<role>-<slot>.
+        if (m instanceof PBRMaterial) {
+          m.allowShaderHotSwapping = false;
+          m.directIntensity = /-(floor|wall)-/.test(m.name)
+            ? GAME_INTERIOR_DIRECT
+            : GAME_SHIP_DIRECT;
+        }
+      }
+    };
     const adapt = () => {
       const proxies = glowBatches.proxies;
       const children = view.root.getChildMeshes();
@@ -406,17 +428,7 @@ export async function loadPrefabShipPresentation(
       adaptedMeshes = meshes;
       warmBank = undefined;
 
-      rig.include(meshes);
-      for (const mesh of meshes) {
-        const m = mesh.material;
-        // Interior-palette clones (materials.ts roleSlotMaterial) are named prefab-<theme>-<role>-<slot>.
-        if (m instanceof PBRMaterial) {
-          m.allowShaderHotSwapping = false;
-          m.directIntensity = /-(floor|wall)-/.test(m.name)
-            ? GAME_INTERIOR_DIRECT
-            : GAME_SHIP_DIRECT;
-        }
-      }
+      light(meshes);
       const emissive = new Set<AbstractMesh>(viewEmissive);
       // Admit emissive meshes from inactive authored banks up front so switching
       // views (e.g. Wayfarer deck <-> flight) never invalidates cached glow masks.
@@ -547,7 +559,7 @@ export async function loadPrefabShipPresentation(
         view.setName((painted = name));
         return true;
       },
-      async prepareRooms(nextJson, nextFurnishings, pause) {
+      async prepareRooms(nextJson, nextFurnishings, pause, cabin) {
         const next = readBinding(nextJson),
           known = next && readShipPrefab(next.document);
         if (
@@ -565,6 +577,13 @@ export async function loadPrefabShipPresentation(
           readFurnishingOverrides(nextFurnishings),
           pause,
         );
+        light(rooms.meshes);
+        cabin?.(rooms.meshes);
+        // Babylon gives a lamp to its meshes only when it is in the picture.
+        for (const lamp of rooms.lamps)
+          for (const { lightSources } of lamp.includedOnlyMeshes)
+            if (!lightSources.includes(lamp)) lightSources.push(lamp);
+        await buildShadersAhead(rooms.meshes, pause, () => !disposed);
         return {
           drop: rooms.drop,
           show() {
@@ -583,7 +602,7 @@ export async function loadPrefabShipPresentation(
               view: shown,
               open,
             });
-            panels = createLogicPanels(scene, view.root, doc, catalog);
+            panels = createPanels();
             panels.setView(shown);
             systems = systemsOf();
             adapt();

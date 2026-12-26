@@ -1,3 +1,4 @@
+import { lateFiles } from "../late-files";
 import { proxySurface } from "./hull-proxy";
 import { createFlightMotion, seenFieldSpeed } from "../flight-motion";
 import { formationBank } from "./compact-exterior";
@@ -59,6 +60,7 @@ import {
 } from "../presentation-lod";
 import {
   createShipExhaust,
+  enginePoints,
   jetsFromLayout,
   prefabNozzleLayout,
   type ExhaustJet,
@@ -176,8 +178,12 @@ interface ExteriorMotion {
     px: number,
     level: "full" | "proxy" | "hidden",
   ) => void;
+  /** The glass of a fighter that stands near, and the hatch that it opens with. */
+  hood?: () => { door?: string; pose(open: number): void } | undefined;
 }
 export interface RemoteExteriorPrototype {
+  /** Files that did not arrive: it is drawn without them. */
+  readonly missing?: readonly string[];
   /** Immutable public template access slots; never a remote instance document. */
   readonly nativeAccess?: ResolvedExterior;
   prepareProxy?: () => boolean;
@@ -263,7 +269,9 @@ export async function loadRemoteExteriorPrototype(
   // Source assembly spans asynchronous asset loads. Never render partial
   // prototypes at the camera origin while the actual ships show markers.
   root.setEnabled(false);
+  const missing: string[] = [];
   const view = await createPrefabShipView(scene, resolved.doc, {
+    onMissing: (url) => missing.push(url),
     catalog: resolved.catalog,
     view: "flight",
     exteriorOnly: true,
@@ -353,20 +361,22 @@ export async function loadRemoteExteriorPrototype(
       };
     }
   };
-  const bank = formationBank(
-    root,
-    () => fullParts,
-    part,
-    instanceParts,
-    proxy[0],
-  );
   let nozzles: Omit<ExhaustJet, "throttle">[] = [];
   try {
     nozzles = prefabNozzleLayout(resolved.doc, resolved.catalog);
   } catch (error) {
     console.warn("remote ship exhaust layout unavailable", error);
   }
+  const bank = formationBank(
+    root,
+    () => fullParts,
+    part,
+    instanceParts,
+    proxy[0],
+    enginePoints(scene, resolved.doc, nozzles, view.mapExhaust),
+  );
   return {
+    missing,
     nativeAccess: resolved,
     prepareProxy: bank.prepareProxy,
     hasShell: bank.hasShell,
@@ -426,6 +436,7 @@ function createMarkerSource(scene: Scene): Mesh {
 }
 
 interface ExteriorAccessHandle {
+  doors?(): readonly { id: string; open: number }[];
   setView(view: "deck" | "flight"): void;
   update(input: DoorUpdate): void;
   dispose(): void;
@@ -513,6 +524,12 @@ async function createExteriorAccess(
     new Set(),
     true,
   );
+}
+/** The hood of a fighter follows its hatch. */
+function poseHood({ hood, access }: Entry) {
+  const own = hood?.();
+  if (own && access?.doors)
+    own.pose(access.doors().find(({ id }) => id === own.door)?.open ?? 0);
 }
 interface Entry extends ExteriorMotion {
   flight?: ReturnType<typeof createFlightMotion>;
@@ -707,7 +724,7 @@ export function createRemoteShipExteriors(
     entry.extendedShell = false;
     entry.full = entry.proxy = entry.prototype = entry.tier = undefined;
     entry.prepareFull = entry.releaseFull = entry.setName = undefined;
-    entry.activeMounts = entry.updateMotion = undefined;
+    entry.activeMounts = entry.updateMotion = entry.hood = undefined;
     entry.lastFullAt = undefined;
     entry.detailed = false;
     entry.exhaust = undefined;
@@ -846,10 +863,18 @@ export function createRemoteShipExteriors(
             prototype.dispose();
             return undefined;
           }
+          const before = loaded.get(resolved.key);
           loaded.set(resolved.key, prototype);
           prototypeFailures.delete(resolved.key);
           for (const entry of entries.values())
             if (entry.key === resolved.key) attach(entry);
+          before?.dispose();
+          const again = () => {
+            if (disposed || loaded.get(resolved.key) !== prototype) return;
+            prototypes.delete(resolved.key);
+            request(resolved);
+          };
+          for (const url of prototype.missing ?? []) lateFiles.ask(url, again);
           return prototype;
         })
         .catch((error) => {
@@ -1162,6 +1187,7 @@ export function createRemoteShipExteriors(
             fields: logic?.fields,
           });
           if (entry.access) entry.accessNeedsSync = false;
+          poseHood(entry);
           entry.panels?.update(logic?.panels);
           continue;
         }
@@ -1316,6 +1342,7 @@ export function createRemoteShipExteriors(
             fields: logic?.fields,
           });
         if (tier === 0 && entry.access) entry.accessNeedsSync = false;
+        if (tier === 0) poseHood(entry);
         if (tier === 0) entry.panels?.update(logic?.panels);
         entry.full?.setEnabled(tier === 0 && !safeProxy);
         entry.proxy?.setEnabled(tier === 1 || (tier === 0 && !!safeProxy));

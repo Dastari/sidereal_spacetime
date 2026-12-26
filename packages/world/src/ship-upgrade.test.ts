@@ -17,6 +17,7 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { prefabById } from "@sidereal/content/prefabs";
 import type { FurnishingOverrides } from "@sidereal/content/wayfarer-furnishings";
+import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { CREW_WARDROBE_KITS } from "@sidereal/content/crew-wardrobe";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
@@ -84,7 +85,10 @@ import {
   UPGRADE_REFUSED_SHIP_TABLES,
   upgradePrefabShip,
 } from "./ship-upgrade";
-import { buildSuitLockerPolicy } from "@sidereal/sim/inventory-slot-policy";
+import {
+  buildSuitLockerPolicy,
+  planSlotPolicyStock,
+} from "@sidereal/sim/inventory-slot-policy";
 import {
   cargoContainerSpec,
   cargoFootprintForRotation,
@@ -149,6 +153,10 @@ const PRIMARY: Record<string, string> = {
   couchSeat: "characterId",
   weaponEnergy: "itemId",
   inventoryItemPin: "itemId",
+  shipReserve: "key",
+  shipAmmoSpent: "key",
+  stationBerthClaim: "shipId",
+  stationVisit: "characterId",
   combatActionPin: "characterId",
   contentDefinition: "definitionRef",
   contentDefinitionHead: "definitionKey",
@@ -164,6 +172,7 @@ const FIELD: Record<string, string> = {
   by_instance: "instanceId",
   by_character: "characterId",
   by_container: "containerId",
+  by_slot: "slot",
 };
 
 /** Every fixture has ids of its own: what a ship is made of is remembered by them. */
@@ -314,11 +323,16 @@ function liveWren(pin: PinnedPrefabShip, revision: number) {
   return { f, characterId, shipId, deckId };
 }
 
-/** Guns that had no places for their rounds get them with the upgrade; those are not counted. */
+/** Guns that had no places for their rounds get them with the upgrade, and tanks one for a canister. */
+const isNew = (f: ReturnType<typeof fixture>, b: Row) =>
+  !!ammoStoreMount(b.placedObjectId) ||
+  (b.placedObjectId.includes("/fuel-tank.canister") &&
+    !f.db.inventoryItem.rows.some((i: Row) => i.containerId === b.containerId));
+/** What is not new. */
 const heldInventory = (f: ReturnType<typeof fixture>, shipId: string) => {
   const rounds = new Set(
     f.db.instanceInventoryBinding.rows
-      .filter((b: Row) => ammoStoreMount(b.placedObjectId))
+      .filter((b: Row) => isNew(f, b))
       .map((b: Row) => b.containerId),
   );
   const containers = f.db.inventoryContainer.rows
@@ -415,10 +429,9 @@ test.each(
   [
     ...SHIP_PLAN_R1_PINS,
     ...SHIP_PLAN_CLOSED_SEAT_PINS,
-    ...SHIP_PLAN_MAGAZINE_PINS.filter((p) =>
-      ["fed.s.wren-plan", "cw.s.patrol-plan", "fed.l.bastion-plan"].includes(
-        p.prefabId,
-      ),
+    // The grid of the Lapwing has not enough room for the rounds of its old magazines: it refuses.
+    ...SHIP_PLAN_MAGAZINE_PINS.filter(
+      (p) => p.prefabId !== "fed.l.kestrel-plan",
     ),
   ].map((pin) => [pin.description, pin] as const),
 )(
@@ -466,41 +479,231 @@ test.each(
       containerName: suit.containerName,
       definitionIdsJson: JSON.stringify(CREW_WARDROBE_KITS[suit.kit]),
     });
+    fillHolders(f, shipId, old, pin);
     // The rounds are goods by now, as in every ship that has flown.
     settleAmmoStores(f.ctx, shipId);
     const before = heldInventory(f, shipId),
-      rounds = () =>
-        f.db.instanceInventoryBinding.rows.flatMap((b: Row) => {
-          const mountId = ammoStoreMount(b.placedObjectId);
-          if (!mountId) return [];
-          return f.db.inventoryItem.rows
-            .filter((i: Row) => i.containerId === b.containerId)
-            .map((i: Row) => ({ mountId, id: i.id, quantity: i.quantity }));
-        }),
-      kept = rounds().filter((r: Row) =>
-        now.mounts.some((m) => m.id === r.mountId),
-      ),
-      upgrade = () =>
-        upgradePrefabShip(
-          f.ctx,
-          upgradeArgs(shipId, pin, {
-            targetPrefabId: prefabId,
-            expectedTargetBlueprintSha256: target.blueprintSha256,
-          }),
-        );
-    // Nothing is thrown away: whoever has rounds in a magazine that goes takes them out first.
-    if (rounds().length > kept.length) {
-      expect(upgrade).toThrow(/rounds in it/);
-      for (const r of rounds())
-        if (!kept.some((k: Row) => k.id === r.id))
-          f.db.inventoryItem.id.delete(r.id);
-    }
-    upgrade();
-    expect(rounds()).toEqual(kept);
+      goods = goodsAboard(f, shipId),
+      { args, summary } = operator(f, shipId, pin, target);
+    upgradePrefabShip(f.ctx, args("plan", true));
+    expect(summary("plan").refusals).toEqual([]);
+    upgradePrefabShip(f.ctx, args("apply"));
+    // What is new in the plan can be opened too.
+    const bound = f.db.instanceInventoryBinding.rows.map((b: Row) =>
+      b.placedObjectId.split(":").slice(2).join(":"),
+    );
+    for (const { key } of prefabCargoSockets(
+      now,
+      0,
+      prefabComponentCatalogFor(target.catalogRevision),
+    ))
+      expect(bound).toContain(key);
+    // Not one round is lost, nor one made: those of a magazine that goes are in the guns and in crates.
+    expect(goodsAboard(f, shipId)).toEqual(goods);
     expect(f.db.constructionInstance.id.find(shipId).blueprintSha256).toBe(
       target.blueprintSha256,
     );
-    expect(heldInventory(f, shipId)).toEqual(before);
+    const after = heldInventory(f, shipId);
+    expect(after.containers).toEqual(expect.arrayContaining(before.containers));
+    expect(after.items).toEqual(expect.arrayContaining(before.items));
+    expect(() => upgradePrefabShip(f.ctx, args("again"))).toThrow(
+      /source blueprint differs/,
+    );
+  },
+);
+
+/** Every storage that the plan of a ship has room for, with something in it that belongs there. */
+function fillHolders(
+  f: ReturnType<typeof fixture>,
+  shipId: string,
+  plan: ReturnType<typeof readShipPrefab>,
+  pin: PinnedPrefabShip,
+  furnishings: FurnishingOverrides = {},
+) {
+  const catalog = prefabComponentCatalogFor(pin.catalogRevision),
+    defs = itemDefinitions(f.ctx);
+  for (const { key, designId } of prefabCargoSockets(
+    plan,
+    0,
+    catalog,
+    furnishings,
+  )) {
+    const id = issueEmptySocketStorage(f.ctx, shipId, key, designId);
+    if (!id || f.db.inventoryItem.rows.some((i: Row) => i.containerId === id))
+      continue;
+    const box = f.db.inventoryContainer.id.find(id),
+      policy = f.db.inventoryContainerSlotPolicy.containerId.find(id),
+      fit = (d: any) =>
+        policy
+          ? planSlotPolicyStock(
+              box,
+              JSON.parse(policy.policyJson),
+              [],
+              [d],
+              () => d,
+            )
+          : {
+              ok: true as const,
+              placements: [{ definitionId: d.id, x: 0, y: 0, rotated: false }],
+            };
+    const found = INVENTORY_DEFINITIONS.map(fit).find((r) => r.ok);
+    if (!found?.ok) throw Error(`Nothing belongs into ${designId}`);
+    insertShipStock(
+      f.ctx,
+      defs,
+      box,
+      f.db.inventoryContainerScope.containerId.find(id),
+      found.placements.map((p) => ({ ...p, quantity: 1 })),
+    );
+  }
+}
+
+/** By item: everything in the containers of a ship, rounds in guns and magazines included. */
+const goodsAboard = (f: ReturnType<typeof fixture>, shipId: string) => {
+  const goods: Record<string, number> = {};
+  for (const c of f.db.inventoryContainer.rows)
+    if (c.shipId === shipId)
+      for (const i of f.db.inventoryItem.rows)
+        if (i.containerId === c.id)
+          goods[i.definitionId] =
+            (goods[i.definitionId] ?? 0) + (i.quantity ?? 1);
+  return Object.fromEntries(
+    Object.entries(goods).sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
+};
+const operator = (
+  f: ReturnType<typeof fixture>,
+  shipId: string,
+  pin: PinnedPrefabShip,
+  target: PinnedPrefabShip,
+) => ({
+  args: (name: string, dryRun = false) =>
+    upgradeArgs(shipId, pin, {
+      operationId: `upgrade-moored-${name}-0001`,
+      dryRun,
+      targetPrefabId: pin.prefabId,
+      expectedTargetBlueprintSha256: target.blueprintSha256,
+    }),
+  summary: (name: string) =>
+    JSON.parse(
+      f.db.shipOperatorOperation.operationId.find(`upgrade-moored-${name}-0001`)
+        .summaryJson,
+    ),
+});
+
+test(
+  "a moored Bastion with its owner ashore, an ended autopilot order, damage and moved crates upgrades with everything in it",
+  HEAVY,
+  () => {
+    clearConstructionCollisionCache();
+    const pin = SHIP_PLAN_MAGAZINE_PINS.find(
+        (p) => p.prefabId === "fed.l.bastion-plan",
+      )!,
+      target = REGISTERED_PREFAB_PINS.find((p) => p.prefabId === pin.prefabId)!,
+      f = fixture();
+    f.as(OWNER);
+    const characterId = onboardNewCharacter(f.ctx, "Toby");
+    f.as(SHIP_OPERATOR);
+    const { shipId } = installPrefabShip(
+      f.ctx,
+      f.db.character.id.find(characterId),
+      { prefabId: pin.prefabId, pose: { kind: "berth" } },
+      {
+        template: trustedPrefabTemplateFor(
+          planBefore(pin),
+          prefabComponentCatalogFor(pin.catalogRevision),
+        ),
+        boardActor: false,
+      },
+    );
+    settleAmmoStores(f.ctx, shipId);
+    const owner = f.db.character.id.find(characterId);
+    f.db.character.id.update({ ...owner, shipId: "station", localX: 5 });
+    f.db.shipFurnishingState.insert({
+      shipId,
+      revision: 1n,
+      overridesJson: JSON.stringify({
+        "hold:1": {
+          ...{ dx: 0, dy: 0.1, yaw: 0, snap: false, deleted: false, lift: 0 },
+        },
+      }),
+    });
+    const wounded = `${shipId}|mount:shieldgen`;
+    f.db.shipComponentDamage.insert({
+      ...{ id: wounded, shipId, objectId: "mount:shieldgen" },
+      ...{ componentId: "shield-generator.lg", catalog: pin.catalogRevision },
+      ...{ hp: 40, maxHp: 400, state: "damaged", performance: 0.5 },
+      ...{ revision: 1n, updatedMicros: 0n },
+    });
+    f.db.stationVisit.insert({
+      ...{ id: "visit", characterId, stationId: "station" },
+      ...{ returnShipId: shipId, returnX: 99, returnY: 99 },
+    });
+    // One guest stands at the entrance, one where the newer plan has a desk.
+    const entrance = f.db.constructionInstance.id.find(shipId),
+      guest = (id: string, localX: number, localY: number) =>
+        f.db.character.insert({
+          ...{ id, name: id, shipId, localX, localY, connected: false },
+          owner: Identity.fromString("07".repeat(32)),
+        }),
+      [deskX, deskY] = prefabToShipMetres(prefabById(pin.prefabId)!)([
+        13.5, 1.5,
+      ]);
+    guest("at-entrance", entrance.spawnX, entrance.spawnY);
+    guest("at-desk", deskX, deskY);
+    const goods = goodsAboard(f, shipId),
+      damage = [...f.db.shipComponentDamage.rows],
+      { args, summary } = operator(f, shipId, pin, target);
+
+    // One that flies refuses; nothing but the record is written.
+    f.db.shipAutopilot.insert({ id: shipId, shipId, active: true });
+    upgradePrefabShip(f.ctx, args("flying", true));
+    expect(summary("flying").refusals).toEqual([
+      expect.stringMatching(/autopilot is flying/),
+    ]);
+    f.db.shipAutopilot.rows[0]!.active = false;
+    const untouched = f.snapshot(["shipOperatorOperation"]);
+    upgradePrefabShip(f.ctx, args("plan", true));
+    expect(f.snapshot(["shipOperatorOperation"])).toBe(untouched);
+    expect(summary("plan").refusals).toEqual([]);
+
+    const apply = {
+      ...args("apply"),
+      fromDryRunOperationId: args("plan").operationId,
+    };
+    upgradePrefabShip(f.ctx, apply);
+    const { account, rounds } = summary("apply");
+    expect(account.after).toEqual(account.before);
+    expect(rounds.newCrates.length).toBeGreaterThan(0);
+    expect(goodsAboard(f, shipId)).toEqual(goods);
+    expect(f.db.shipComponentDamage.rows).toEqual(damage);
+    expect(f.db.shipAutopilot.rows).toEqual([]);
+    // The owner did not move, and comes back to the entrance of the ship as it is now.
+    expect(f.db.character.id.find(characterId)).toMatchObject({
+      shipId: "station",
+      localX: 5,
+    });
+    expect(f.db.character.id.find("at-entrance")).toMatchObject({
+      localX: entrance.spawnX,
+      localY: entrance.spawnY,
+    });
+    const moved = f.db.character.id.find("at-desk");
+    expect([moved.localX, moved.localY]).not.toEqual([deskX, deskY]);
+    expect(Math.hypot(moved.localX - deskX, moved.localY - deskY)).toBeLessThan(
+      1.5,
+    );
+    const instance = f.db.constructionInstance.id.find(shipId);
+    expect(f.db.stationVisit.rows[0]).toMatchObject({
+      returnX: instance.spawnX,
+      returnY: instance.spawnY,
+    });
+    // The same order again changes nothing, and another one finds nothing to do.
+    const done = f.snapshot();
+    upgradePrefabShip(f.ctx, apply);
+    expect(() => upgradePrefabShip(f.ctx, args("again"))).toThrow(
+      /source blueprint differs/,
+    );
+    expect(f.snapshot()).toBe(done);
   },
 );
 
@@ -594,10 +797,13 @@ const upgradeCase = (pin: PinnedPrefabShip, revision: number) =>
       );
 
       // Every container and item kept its identity, container and grid position.
-      expect(heldInventory(f, shipId)).toEqual(before);
+      // The rounds of a gun that is another one now went into the crate in the hold.
+      const held = heldInventory(f, shipId);
+      expect(held.containers).toEqual(before.containers);
+      expect(held.items).toEqual(expect.arrayContaining(before.items));
       expect(
         f.db.instanceInventoryBinding.rows
-          .filter((b: Row) => !ammoStoreMount(b.placedObjectId))
+          .filter((b: Row) => !isNew(f, b))
           .map((b: Row) => ({ ...b })),
       ).toEqual(bound);
       // ...and the storage roots now sit at the r8 sockets with a qualified approach.
@@ -846,37 +1052,6 @@ test("refuses unsafe upgrades and changes nothing", HEAVY, () => {
     },
     "has no equivalent in the target revision",
   );
-  f.db.character.insert({
-    id: "passenger",
-    owner: Identity.fromString("07".repeat(32)),
-    name: "Guest",
-    shipId,
-    localX: 0,
-    localY: 0,
-    connected: false,
-  });
-  refused(
-    () => undefined,
-    () => f.db.character.id.delete("passenger"),
-    "other characters are aboard",
-  );
-  refused(
-    () =>
-      f.db.shipInventoryGrant.insert({
-        id: `${shipId}:guest:inventory.transfer`,
-        shipId,
-        owner: Identity.fromString(OWNER),
-        granteeId: "guest",
-        granteeOwner: Identity.fromString("07".repeat(32)),
-        capability: "inventory.transfer",
-        expiresMicros: 999_000_000n,
-        revoked: false,
-        revision: 1n,
-      }),
-    () =>
-      f.db.shipInventoryGrant.id.delete(`${shipId}:guest:inventory.transfer`),
-    "shipInventoryGrant",
-  );
   // Only the deployment operator may upgrade.
   f.as(OWNER);
   expect(() =>
@@ -979,8 +1154,7 @@ function furnishedWayfarer(dx = 0, customOverrides?: FurnishingOverrides) {
   f.db.shipFurnishingState.insert(furnishing);
   for (const c of f.db.inventoryContainer.rows)
     if (c.characterId === characterId) c.shipId = shipId;
-  for (const socket of prefabCargoSockets(source, 0, catalog, overrides))
-    issueEmptySocketStorage(f.ctx, shipId, socket.key, socket.designId);
+  fillHolders(f, shipId, source, FED_WAYFARER_R1_PIN, overrides);
   const args = {
     operationId: "furnished-wayfarer-dryrun-0001",
     dryRun: true,

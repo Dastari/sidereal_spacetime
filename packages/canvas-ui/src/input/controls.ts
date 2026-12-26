@@ -188,6 +188,10 @@ export function createPlayerControls(
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
+    /** A stick or a thumb points the weapon now, so the pointer is where it aims. */
+    get aimed() {
+      return api.aiming() && !!aimAt;
+    },
     /** The stick or the thumb, x right and y down. Keys are not in it. */
     get move(): Vector {
       const { gamepad, touch } = moves;

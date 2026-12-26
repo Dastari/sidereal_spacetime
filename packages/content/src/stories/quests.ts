@@ -355,14 +355,40 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
     repeatMinutes: 60,
     steps: [
       {
+        id: "cut",
+        kind: "deed",
+        deed: "mine",
+        item: "water-ice",
+        count: 10,
+        text: "Cut ten pieces of ice out of the rocks at Gregale",
+      },
+      {
         id: "ice",
         kind: "bring",
         item: "water-ice",
         count: 10,
-        text: "Bring ten pieces of ice from the rocks at Gregale",
+        text: "Bring ten pieces of ice to the fuel hand",
       },
     ],
     reward: { credits: 240, experience: 40 },
+  },
+  "toll-at-the-rocks": {
+    name: "Toll at the rocks",
+    summary:
+      "A pirate waits at the ice rocks of Gregale for ships with cargo. The haulers have put money together for whoever makes it give up. {person:tumbe.fuel-hand} keeps it. What lies in the wreck is yours as well.",
+    giver: "tumbe.fuel-hand",
+    level: 1,
+    repeatMinutes: 1440,
+    steps: [
+      {
+        id: "pirate",
+        kind: "deed",
+        deed: "pirate",
+        count: 1,
+        text: "Make a pirate at the ice rocks give up",
+      },
+    ],
+    reward: { credits: 500, experience: 90 },
   },
   "something-knocks": {
     name: "Something knocks",
@@ -445,9 +471,9 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
       {
         id: "scales",
         kind: "visit",
-        place: "keystone.cargo",
+        place: "keystone.inspect",
         seconds: 10,
-        text: "Watch the scales in the cargo bay",
+        text: "Watch the scales in Cargo inspection",
       },
       {
         id: "list",

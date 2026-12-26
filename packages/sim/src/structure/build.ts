@@ -89,6 +89,7 @@ export function outsideOfStructure(input: StructureInput): StructureInput {
     edges: [],
     doors: [],
     stands: [],
+    grids: [],
   };
 }
 /** A ship of the Watch is dark: white posts show where its corners are. Hardly a white
@@ -107,16 +108,18 @@ const whiter =
  * side one hole was closed with nothing but such plates. Many others are mended. The
  * boards for a name stay plain. */
 function patches(input: StructureInput) {
-  const xs = input.volumes
-      .filter(({ rooms }) => rooms)
-      .flatMap(({ outline }) => outline.map((p) => p[0])),
+  const xs = (
+      input.baseOutline ??
+      input.volumes.find(({ rooms }) => rooms)?.outline ??
+      []
+    ).map((p) => p[0]),
     [stern, bow] = [Math.min(...xs), Math.max(...xs)],
     scars = ["starboard", "port"].map(
       (side) =>
         stern + (bow - stern) * (0.45 + 0.25 * hash01("scar", input.id, side)),
     );
   return (layer: StructureLayer): StructureLayer => {
-    const { part, slot, points, frame, skin, axis } = layer;
+    const { part, slot, points, frame, skin, axis, mitre } = layer;
     if (slot !== "primary" || skin === "plain") return layer;
     if (!/^(hull\.(plate|pod|post|flank)|roof\.(plate|rim))$/.test(part))
       return layer;
@@ -124,6 +127,9 @@ function patches(input: StructureInput) {
       wide = Math.max(...us) - Math.min(...us),
       deep = Math.max(...vs) - Math.min(...vs);
     if (part === "roof.plate" && wide * deep > 1100) return layer;
+    // In an inner corner a block of the rim ends in a point: in another colour than its
+    // neighbour that would be a loose triangle on the roof.
+    if (mitre && (mitre[0] < -0.2 || mitre[1] > 0.2)) return layer;
     const dice = hash01("patch", part, frame.x, frame.y, us[0]!, vs[0]!),
       side = part.startsWith("hull"),
       [x] = toPlan(

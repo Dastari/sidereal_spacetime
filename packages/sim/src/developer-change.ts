@@ -19,6 +19,7 @@ export const STATION_STAGE_NAMES = {
   off: "Nobody",
   testers: "Testers",
   public: "Everybody",
+  found: "Whoever finds it",
 } as const;
 export type StationStage = keyof typeof STATION_STAGE_NAMES;
 export type VesselKind = "ship" | "station";
@@ -142,7 +143,8 @@ export interface DeveloperShops {
 }
 export interface DeveloperShop {
   readonly id: string;
-  readonly open: boolean;
+  /** Not there: it has no door that could be shut, as the pumps at the berths. */
+  readonly open?: boolean;
   readonly shelves: readonly {
     readonly definitionId: string;
     readonly quality: string;
@@ -404,13 +406,15 @@ export interface DeveloperDone {
   /** The operation that this one took back. */
   readonly undoes?: string;
   readonly undone: boolean;
-  /** What it was about. */
+  /** A design or a definition was published. The world is as before, so there is nothing to take back. */
+  readonly published?: boolean;
+  /** What it was about; of a published design its kind of draft and the draft. */
   readonly kind?: string;
   readonly id?: string;
 }
 /** Newest first. The next change that Undo takes back, and the next that Redo brings again. */
 export function undoAndRedo(history: readonly DeveloperDone[]) {
-  const mine = history.filter((h) => h.mine),
+  const mine = history.filter((h) => h.mine && !h.published),
     known = new Map(mine.map((h) => [h.operationId, h]));
   /** An undo of an undo does the change again. */
   const takesBack = (h: DeveloperDone): boolean => {

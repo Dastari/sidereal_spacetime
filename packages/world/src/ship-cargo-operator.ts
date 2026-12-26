@@ -57,6 +57,7 @@ import {
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
 import { constructionCollision } from "./construction-doors";
 import { furnitureName } from "@sidereal/content/furniture-names";
+import { REGISTERED_PREFAB_PINS } from "./prefab-ship-pins";
 import { shipPrefabBinding } from "./ship-logic";
 import { FITTED_STORAGE } from "@sidereal/sim/fitted-storage";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
@@ -503,6 +504,8 @@ export function insertShipStock(
   container: ContainerRow,
   scopeBase: Omit<ScopeRow, "containerId" | "rootContainerId" | "revision">,
   items: PlannedStockItem[],
+  /** Where they come from, on their pins. */
+  source?: string,
 ) {
   for (const item of items) {
     const id = ctx.newUuidV4().toString();
@@ -524,7 +527,7 @@ export function insertShipStock(
       rotated: item.rotated,
       quantity: item.quantity,
     });
-    commitPin(ctx, defs, id);
+    commitPin(ctx, defs, id, source);
     ctx.db.inventoryItemMembership.insert({
       itemId: id,
       revision: 1n,
@@ -692,9 +695,10 @@ export function issueEmptySocketStorage(
   return commitSocketStock(ctx, instance, deck, socket, plan, name, defs);
 }
 
-/** The place for a canister at each tank of a ship, for ships from before there was one. A tank
- * that nobody can stand beside gets none. */
-export function issueTankPlaces(ctx: Context, shipId: string) {
+/** The storage that a ship of today comes with and this one has not: the place for a canister at each
+ * tank, and the lockers and benches of a plan that it was raised to. What nobody can stand beside gets
+ * none. */
+export function issueMissingStorage(ctx: Context, shipId: string) {
   const { db } = ctx,
     instance = db.constructionInstance.id.find(shipId),
     binding = instance && shipPrefabBinding(db, shipId),
@@ -704,12 +708,22 @@ export function issueTankPlaces(ctx: Context, shipId: string) {
         (d) => d.sourceDeckId === PREFAB_DECK_ID,
       );
   if (!deck || instance?.workspaceId !== GAME_OWNED_TEMPLATE_NAMESPACE) return;
-  for (const socket of prefabCargoSockets(binding.doc, 0, binding.catalog))
+  const all = REGISTERED_PREFAB_PINS.some(
+    (p) =>
+      p.issueEmptyStorage && p.blueprintSha256 === instance.blueprintSha256,
+  );
+  for (const socket of prefabCargoSockets(
+    binding.doc,
+    0,
+    binding.catalog,
+    furnishingState(db, shipId).overrides,
+  ))
     if (
-      socket.mountId &&
+      (all || socket.mountId) &&
       !db.instanceInventoryBinding.placedObjectId.find(
         `${shipId}:${deck.id}:${socket.key}`,
-      )
+      ) &&
+      standingApproach(ctx, instance, deck, socket)
     )
       issueEmptySocketStorage(
         ctx,

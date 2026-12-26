@@ -59,6 +59,7 @@ import { changeMoney, moneyOf } from "./wallet";
 import type { ItemStat, RollSource } from "@sidereal/content/item-rolls";
 import { isTestCopy } from "./armoury";
 import { access, transaction } from "./inventory";
+import { freighterNews } from "./freighters";
 import { commitPin } from "./item-definitions";
 import { hasSilencer } from "./gun-looks";
 import { rollOf } from "./item-gear";
@@ -816,8 +817,20 @@ export function visibleStationDeliveries(ctx: ReadContext) {
       goods: JSON.stringify(
         parseCargo(goods).filter(([shopId]) => here.has(shopId)),
       ),
+      news: freighterNews(ctx.db, id, arrivesMicros),
     }),
   );
+}
+export function visibleTradeNews(ctx: ReadContext) {
+  const seen = shopsInView(ctx);
+  if (!seen?.shops.length) return [];
+  return [...ctx.db.stationTradeNews.iter()].flatMap((news) => {
+    const host =
+      news.stationId === seen.place.stationId
+        ? undefined
+        : ctx.db.stationPlanHost.stationId.find(news.stationId);
+    return host ? [{ ...news, planId: host.planId, name: host.name }] : [];
+  });
 }
 export function ownResaleOffers(ctx: ReadContext) {
   if (!shopsInView(ctx)) return [];

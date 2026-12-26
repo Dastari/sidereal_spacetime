@@ -11,17 +11,13 @@ import {
   componentHitDamage,
 } from "@sidereal/sim/combat-damage";
 import type { Contact } from "@sidereal/sim/ship-defense";
-import { mountSlotKey } from "@sidereal/sim/ship-mounts";
+import { DEPOT_IDS } from "@sidereal/content/service-depots";
 import type { StationOutsideItem } from "@sidereal/content/station-plan";
-import {
-  STATION_ARM_HEAD_M,
-  stationServicesOf,
-} from "@sidereal/content/station-services";
+import { STATION_ARM_HEAD_M } from "@sidereal/content/station-services";
 import { worldToShip } from "@sidereal/sim/eva";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import {
   stationArmAt,
-  stationBatteries,
   stationTargetModel,
   stationWingAt,
 } from "@sidereal/sim/station-guns";
@@ -199,11 +195,20 @@ function damageEquipment(
 // ------------------------------------------------------------------- attackers
 
 /** The station that a hit on this contact is the business of: itself, or the one whose berth holds
- * the ship. Ships elsewhere near a station settle it among themselves. */
+ * the ship, or the one that waits for the goods of this supply ship (#1441). Ships elsewhere near a
+ * station settle it among themselves. */
 function stationStruck({ db }: Context, contactId: string) {
-  if (isStationContact(contactId)) return contactId.slice(PREFIX.length);
-  return isShipClamped(db, contactId)
-    ? berthClaimOf(db, contactId)!.stationId
+  if (isStationContact(contactId))
+    return { stationId: contactId.slice(PREFIX.length), struck: "" };
+  if (isShipClamped(db, contactId))
+    return { stationId: berthClaimOf(db, contactId)!.stationId, struck: "" };
+  const supply = db.freighter?.shipId.find(contactId);
+  if (supply && supply.stage !== "beaten")
+    return { stationId: supply.stationId, struck: "supply ship" };
+  // The patrol itself never shoots back. Its station has the words for this, too.
+  const patrol = db.patrolShip?.shipId.find(contactId);
+  return patrol && patrol.stage !== "beaten"
+    ? { stationId: patrol.stationId, struck: "patrol ship" }
     : undefined;
 }
 /** A round of `shipId` has met this contact. Only that counts: whoever shoots near a station and hits
@@ -216,22 +221,28 @@ export function noteStationHit(
   const { db } = ctx,
     table = db.stationCaution;
   if (!table || isStationContact(shipId)) return;
-  const stationId = stationStruck(ctx, contactId),
+  const { stationId, struck = "" } = stationStruck(ctx, contactId) ?? {},
     host = stationId && db.stationPlanHost.stationId.find(stationId),
     owner = db.ship.id.find(shipId)?.owner;
+  // Words are for players. A pirate would not listen, and a patrol is one of their own.
   if (
     !stationId ||
-    !host ||
-    host.stage === "off" ||
     !owner ||
-    !stationKnownTo(db, host, owner)
+    db.pirateShip?.shipId.find(shipId) ||
+    db.patrolShip?.shipId.find(shipId)
+  )
+    return;
+  // Everybody knows a depot in open space. It has words, but no guns.
+  if (
+    !DEPOT_IDS.has(stationId) &&
+    (!host || host.stage === "off" || !stationKnownTo(db, host, owner))
   )
     return;
   const id = `${stationId}/${shipId}`,
     now = ctx.timestamp.microsSinceUnixEpoch,
     old = table.id.find(id) ?? undefined,
     { patience, attack } = stationHit(old, now),
-    next = { id, stationId, shipId, ...patience };
+    next = { id, stationId, shipId, ...patience, struck };
   if (!old) table.insert(next);
   // A burst does not write with every round.
   else if (
@@ -260,21 +271,6 @@ export function markStationAttack(
     table.id.update(next);
 }
 
-/** The last attacker is gone: back to work, and the magazines are filled from the
- * stores of the station. */
-function standDown(ctx: Context, stationId: string) {
-  setStationMode(ctx, stationId, "industry");
-  const host = ctx.db.stationPlanHost.stationId.find(stationId),
-    plan = host && stationStructureFor(ctx.db, host)?.plan;
-  const services = plan && stationServicesOf(plan.id, plan.revision);
-  if (!services) return;
-  for (const { mounts } of stationBatteries(plan, services))
-    for (const { id } of mounts) {
-      const key = mountSlotKey(PREFIX + stationId, id);
-      if (ctx.db.shipReserve?.key.find(key)) ctx.db.shipReserve.key.delete(key);
-    }
-}
-
 /** Once per world step: forgets who has kept the peace long enough. */
 export function stepStationDefence(ctx: Context) {
   const table = ctx.db.stationAttacker,
@@ -289,7 +285,8 @@ export function stepStationDefence(ctx: Context) {
     if (patienceEnds(row, now)) ctx.db.stationCaution.id.delete(row.id);
   for (const stationId of calm) {
     if (![...table.by_station.filter(stationId)].length)
-      standDown(ctx, stationId);
+      // Back to work. The magazines fill by themselves: `station-gun-stores.ts`.
+      setStationMode(ctx, stationId, "industry");
   }
 }
 
@@ -306,11 +303,8 @@ export function ownStationCautions(ctx: ViewContext) {
   return shipId === undefined
     ? []
     : [...ctx.db.stationCaution.by_ship.filter(shipId)].map(
-        ({ stationId, step, saidMicros }) => ({
-          stationId,
-          shipId,
-          step,
-          saidMicros,
+        ({ stationId, step, saidMicros, struck }) => ({
+          ...{ stationId, shipId, step, saidMicros, struck },
         }),
       );
 }

@@ -23,12 +23,17 @@ import type { JumpGateState } from "@sidereal/render/jump-gate";
 import { CREDITS } from "@sidereal/content/currencies";
 import { isJumpDrivePart } from "@sidereal/content/jump-parts";
 import { gateLook, type GateLook } from "@sidereal/content/jump-gates";
-import { isBackdrop } from "@sidereal/content/shared-system";
+import {
+  isBackdrop,
+  scenicBody,
+  SOLAR_SYSTEM,
+} from "@sidereal/content/shared-system";
 import {
   ACUBENS,
   HOME_SYSTEM,
   NAMED_BODIES,
   STAR_SYSTEMS,
+  type SystemBodySeed,
 } from "@sidereal/content/star-systems";
 import {
   JUMP_DRIVE_EXCLUSION_RADIUS_M,
@@ -69,6 +74,7 @@ const ARRIVAL_BEFORE_S = 1.2,
   OPENING_S =
     Number(DEFAULT_TRANSIT_DURATIONS_MICROS.jump_gate.openingMicros) / 1e6;
 
+type ArrivalAhead = NonNullable<JumpGateState["beyond"]>;
 type Db = DbConnection["db"];
 type Gate =
   ReturnType<Db["visibleTransitGates"]["iter"]> extends Iterable<infer Row>
@@ -323,6 +329,18 @@ function clientNearExclusion(
   return undefined;
 }
 
+/** The planets where the own drive leads. Its row does not say where a waypoint lies. */
+function driveBeyond(db: Db, drive: Drive) {
+  const ship = db.visibleShipMotion.shipId.find(drive.shipId),
+    to = ship && jumpDriveTarget(ship);
+  return to &&
+    isJumpDriveActivePhase(drive.phase) &&
+    drive.targetSystemId === to.systemId &&
+    drive.targetName === to.name
+    ? beyondOf(ship.systemId, to.systemId, to)
+    : undefined;
+}
+
 type Placed = { x: number; y: number; heading: number; way?: number };
 /** The waves of one jump that run now. `out` and `into`: where the ship leaves and comes out, for those who
  * could see it there. */
@@ -361,11 +379,39 @@ function wavesOf(
   if (row.phase === "opening") add("leave", left - thrownAt, out);
   if (row.phase === "transit") {
     add("leave", t - thrownAt, out);
-    if (left < 0) add("arrive", left - JUMP_LAND_S, into);
+    // It holds at the light until the server says that the ship is out: never a frame without it.
+    add("arrive", Math.min(0, left) - JUMP_LAND_S, into);
   }
   if (row.phase === "exit") add("arrive", t - JUMP_LAND_S, into);
   return waves;
 }
+
+/** Planets and stars never change and everybody has them on the map, so the scene may have those of the
+ * next star system before the ship is there. */
+const lookOf = (bodies: readonly Omit<SystemBodySeed, "name">[]) =>
+  bodies.map((body) => ({
+    ...body,
+    ...scenicBody(body),
+    ...{ vx: 0, vy: 0, heading: 0, omega: 0 },
+  }));
+const SYSTEM_LOOKS = new Map([
+  [HOME_SYSTEM, lookOf(SOLAR_SYSTEM.bodies)],
+  ...STAR_SYSTEMS.map(({ id, bodies }) => [id, lookOf(bodies)] as const),
+]);
+const beyondOf = (
+  from: string,
+  to: string,
+  place: { x: number; y: number } | undefined,
+): ArrivalAhead | undefined =>
+  place && {
+    x: place.x,
+    y: place.y,
+    bodies: from === to ? undefined : SYSTEM_LOOKS.get(to),
+  };
+
+/** Where the own ship was last: for a moment after it came out its new place is not known yet, and the
+ * picture keeps the old one until then. */
+let stood: { shipId: string; ship: Placed } | undefined;
 
 /** For the scene, every frame. */
 export function jumpGateScene(db: Db):
@@ -378,6 +424,7 @@ export function jumpGateScene(db: Db):
       jump?: JumpMoment;
       driveTank?: "medium" | "large";
       drive?: JumpDriveState;
+      beyond?: ArrivalAhead;
     }
   | undefined {
   const rows = [...(db.visibleTransitGates?.iter() ?? [])].filter(
@@ -441,7 +488,10 @@ export function jumpGateScene(db: Db):
   for (const drive of drives) {
     const { shipId } = drive,
       own = shipId === aboard,
-      ship = db.visibleShipMotion.shipId.find(shipId);
+      seen = db.visibleShipMotion.shipId.find(shipId);
+    if (own && seen) stood = { shipId, ship: seen };
+    const ship =
+      seen ?? (own && stood?.shipId === shipId ? stood.ship : undefined);
     if (!ship) continue;
     // Its row does not say where a ship of others comes out, only that it did.
     const into = own || drive.phase === "exit" ? ship : undefined;
@@ -480,6 +530,11 @@ export function jumpGateScene(db: Db):
       busy: !!from && using(from.phase),
       arriving: arrivingLight(from, now),
       shipId: gate.activeShipId,
+      beyond: beyondOf(
+        gate.systemId,
+        gate.destinationSystemId,
+        rows.find(({ gateId }) => gateId === gate.destinationGateId),
+      ),
     };
   });
   const own = aboard ? drives.find((d) => d.shipId === aboard) : undefined;
@@ -489,6 +544,7 @@ export function jumpGateScene(db: Db):
   return {
     ...{ gates, waves, gone, jump, driveTank },
     drive: own && driveStateOf(db, own, now),
+    beyond: own && driveBeyond(db, own),
   };
 }
 

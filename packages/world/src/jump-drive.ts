@@ -9,8 +9,7 @@
  *   for testers and developers.
  * - Only size L and XL ships may carry or use a jump drive.
  * - Ship ownership grants NO piloting; only an alive, connected pilot occupying an
- *   operational control station (checked via `canConsumeConstructionPilot` for
- *   construction-flight ships) may start a jump.
+ *   operational control station (checked via `pilotHoldsHelm`) may start a jump.
  * - Fuel is deducted ONCE atomically on `departure_commit` (`opening -> transit`),
  *   never on cancel or interruption.
  * - Leaving the helm, losing power below 1,500 kW, docking, EVA outside, entering
@@ -76,7 +75,7 @@ import { rockInCircle } from "./asteroid-fields";
 import { requireGame } from "./auth";
 import { clearAim } from "./combat";
 import { isDead, isShipDestroyed, requireAlive } from "./combat-damage";
-import { canConsumeConstructionPilot } from "./construction-pilot-authority";
+import { pilotHoldsHelm } from "./pilot-intent-guard";
 import { isShipLockedInTransit } from "./gate-hold";
 import { isQuantumTankDestroyed } from "./jump-drive-parts";
 import { recordLifecycleEvent } from "./lifecycle";
@@ -197,7 +196,10 @@ function shipSizeClassOf(
   return shipPrefabBinding(db, shipId)?.doc.sizeClass;
 }
 
-function shipRadiusOf(
+/** So much space stays between the hulls of a convoy when it comes out. One ship is out a moment
+ * before the other and flies on, so the last look before that asks for less. */
+export const CONVOY_GAP_M = 40;
+export function shipRadiusOf(
   db: Pick<Context["db"], "constructionInstance">,
   shipId: string,
 ): number {
@@ -271,36 +273,6 @@ export function isShipInAnyGate(
     }
   }
   return false;
-}
-
-/** Whether this character flies the ship now. That the sender is that character, reducers check. */
-function isAuthorizedActivePilot(
-  ctx: Context,
-  actorId: string,
-  shipId: string,
-): boolean {
-  const actor = ctx.db.character.id.find(actorId);
-  if (!actor?.connected) return false;
-  if (actor.shipId !== shipId) return false;
-  if (isDead(ctx, actorId)) return false;
-  if (ctx.db.evaBody.characterId.find(actorId)) return false;
-  if (ctx.db.stationVisitorAdmission.characterId.find(actorId)) return false;
-  if (ctx.db.constructionStairWalk.characterId.find(actorId)) return false;
-  if (ctx.db.constructionTraversal.characterId.find(actorId)) return false;
-
-  const seat = ctx.db.station.shipId.find(shipId);
-  if (!seat?.operational || seat.occupantId !== actorId) return false;
-
-  const boundFlight = !!ctx.db.constructionFlightBinding.shipId.find(shipId);
-  if (!boundFlight) return true;
-  // The pilot of another ship in a convoy did not send this: the world asks for them, like at a step.
-  const { databaseIdentity } = ctx;
-  return canConsumeConstructionPilot(
-    actor.owner.isEqual(ctx.sender)
-      ? ctx
-      : { ...ctx, databaseIdentity, sender: databaseIdentity },
-    actorId,
-  );
 }
 
 function pilotStillAtHelm(
@@ -412,7 +384,9 @@ export function nearJumpExclusion(
     if (
       Math.hypot(host.x - pos.x, host.y - pos.y) < JUMP_DRIVE_EXCLUSION_RADIUS_M
     ) {
-      return host.name || "a station";
+      return host.stage === "found"
+        ? "something without a name"
+        : host.name || "a station";
     }
   }
   for (const gate of db.transitGateStructure.by_system.filter(systemId)) {
@@ -450,6 +424,8 @@ function arrivalObstaclesIn(
   >,
   systemId: string,
   selfShipId: string,
+  /** The ships of its convoy come out beside it: they only must not touch. */
+  convoy: readonly string[] = [],
 ): JumpArrivalObstacle[] {
   const obstacles: JumpArrivalObstacle[] = [];
   for (const other of shipMotionsIn(db, systemId)) {
@@ -457,7 +433,9 @@ function arrivalObstaclesIn(
     obstacles.push({
       x: other.x,
       y: other.y,
-      clearanceM: shipRadiusOf(db, other.shipId) + 150,
+      clearanceM:
+        shipRadiusOf(db, other.shipId) +
+        (convoy.includes(other.shipId) ? CONVOY_GAP_M / 8 : 150),
     });
   }
   for (const host of db.stationPlanHost.by_system.filter(systemId)) {
@@ -783,11 +761,16 @@ export function requestShipJumpDrive(
  * in a convoy where it should come out, if that is free. */
 export function startShipJump(
   ctx: Context,
-  actor: { id: string },
+  actor: { id: string; owner: Context["sender"] },
   args: RequestShipJumpDriveArgs,
   beside?: { x: number; y: number; heading: number },
 ) {
-  if (!isAuthorizedActivePilot(ctx, actor.id, args.shipId)) {
+  // The pilot of another ship in a convoy did not send this: the world asks for them, like at a step.
+  const { databaseIdentity } = ctx;
+  const asking = actor.owner.isEqual(ctx.sender)
+    ? ctx
+    : { ...ctx, databaseIdentity, sender: databaseIdentity };
+  if (!pilotHoldsHelm(asking, actor.id, args.shipId)) {
     fail("Active occupied control station required to start the jump drive");
   }
 
@@ -968,7 +951,7 @@ export function cancelShipJumpDrive(
   }
   if (
     row.activePilotCharacterId !== actor.id &&
-    !isAuthorizedActivePilot(ctx, actor.id, args.shipId)
+    !pilotHoldsHelm(ctx, actor.id, args.shipId)
   ) {
     fail("Only the active pilot at the helm can cancel the jump drive");
   }
@@ -1007,6 +990,7 @@ export function stepShipJumpDrives(
   ctx: Context,
   /** How long other ships of its convoy still load. A ready ship waits for them. */
   waitsMicros: (shipId: string) => bigint = () => 0n,
+  convoyOf: (shipId: string) => readonly string[] = () => [],
 ): void {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const rows = [...ctx.db.shipJumpDrive.iter()]
@@ -1058,6 +1042,7 @@ export function stepShipJumpDrives(
         ctx.db,
         row.targetSystemId,
         row.shipId,
+        convoyOf(row.shipId),
       );
       const radius = shipRadiusOf(ctx.db, row.shipId),
         isFree = freeOfRocks(ctx.db, row.targetSystemId, radius),
@@ -1225,6 +1210,7 @@ export function stepShipJumpDrives(
             ctx.db,
             destSystemId,
             row.shipId,
+            convoyOf(row.shipId),
           );
           const radius = shipRadiusOf(ctx.db, row.shipId),
             isFree = freeOfRocks(ctx.db, destSystemId, radius);

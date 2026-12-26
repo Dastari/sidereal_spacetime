@@ -14,6 +14,7 @@ import {
   canNavigate,
   freeStop,
   guidance,
+  meetingPlace,
   NOBODY_FLIES,
   pastRocks,
   ROCK_ROOM_M,
@@ -31,7 +32,10 @@ import {
 import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import { cruiseBrakeM } from "@sidereal/sim/afterburner";
 import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
-import { MAX_SPACE_COORDINATE_METERS } from "@sidereal/sim/spatial-cells";
+import {
+  MAX_SPACE_COORDINATE_METERS,
+  SPACE_DISCOVERY_RADIUS_METERS,
+} from "@sidereal/sim/spatial-cells";
 import { stationHullModel } from "@sidereal/sim/station-hull";
 import { AUTO_TRANSIT_DISTANCE, courseError } from "@sidereal/sim/supercruise";
 import { activeCharacterFor } from "./active-character";
@@ -44,11 +48,14 @@ import {
 } from "./asteroid-fields";
 import { isDead } from "./combat-damage";
 import type { resolveShipFlightDefinition } from "./construction-flight-resolver";
-import { canRecordConstructionPilot } from "./construction-pilot-authority";
 import type world from "./index";
 import * as inputControl from "./input-control";
 import { isShipInAnyGate } from "./jump-drive";
-import { isShipOutOfFuel, pilotRefusal } from "./pilot-intent-guard";
+import {
+  isShipOutOfFuel,
+  pilotHoldsHelm,
+  pilotRefusal,
+} from "./pilot-intent-guard";
 import type { ShipMotionRow } from "./shared-world";
 import { ownWorldAdmission } from "./shared-world-views";
 import {
@@ -64,11 +71,12 @@ import {
   undockSteering,
 } from "./ship-dock-pilot";
 import { shipPrefabBinding } from "./ship-logic";
-import { shipMotionOf } from "./ship-motion";
+import { shipMotionOf, shipMotionsIn } from "./ship-motion";
+import { isRunningDark } from "./ship-running-dark";
 import { wakeShip } from "./ship-rest";
 import { suspendShipShields } from "./ship-shields";
 import { endField } from "./supercruise";
-import { berthClaimOf } from "./station-berths";
+import { berthClaimOf, isShipClamped } from "./station-berths";
 import { leaveStationBerth } from "./station-docking";
 import { poseOf, stationKnownTo } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
@@ -93,8 +101,10 @@ export const AUTOPILOT = {
   clearanceM: 120,
   /** A leg around something counts as flown this close to its end. */
   legM: 40,
-  /** How far beyond its braking distance it looks for rocks. */
-  rockAheadM: 300,
+  /** How far beyond its braking distance it looks for rocks and other ships. */
+  aheadM: 300,
+  /** A ship that is slower than this lies there; a faster one is met where the two ways cross. */
+  liesMs: 2,
   /** Still in the same spot after so long, it gives up: something holds the ship. */
   spotM: 15,
   spotMicros: 20_000_000n,
@@ -216,10 +226,70 @@ function rocksAhead(
       ? massiveFieldRocksAlong(db, systemId, ship, to, wide)
       : rocksOnTheWay(
           ...([db, systemId, ship, to] as const),
-          brakeM + AUTOPILOT.rockAheadM,
+          brakeM + AUTOPILOT.aheadM,
           wide,
         );
   return pastRocks(rocks, own);
+}
+
+/** Other ships and wrecks around this place. Those at a berth belong to their station. One that runs
+ * dark stays secret until somebody aboard could see it. */
+function* shipsNear(
+  db: Context["db"],
+  ship: ShipMotionRow,
+  at: { x: number; y: number },
+  reachM: number,
+) {
+  for (const other of shipMotionsIn<ShipMotionRow>(db, ship.systemId)) {
+    const { shipId, x, y } = other;
+    if (
+      shipId === ship.shipId ||
+      Math.hypot(x - at.x, y - at.y) > reachM ||
+      isShipClamped(db, shipId) ||
+      (Math.hypot(x - ship.x, y - ship.y) > SPACE_DISCOVERY_RADIUS_METERS &&
+        isRunningDark(db, shipId))
+    )
+      continue;
+    const lies = Math.hypot(other.vx, other.vy) < AUTOPILOT.liesMs;
+    yield { other, lies, hullM: radiusOf(db, shipId) };
+  }
+}
+/** The same rule as for rocks, with a ship that moves where it will be by then. */
+function shipsAhead(
+  db: Context["db"],
+  ship: ShipMotionRow,
+  own: number,
+  brakeM: number,
+): RouteObstacle[] {
+  const found: RouteObstacle[] = [];
+  for (const { other, lies, hullM } of shipsNear(
+    ...([db, ship, ship, brakeM + AUTOPILOT.aheadM] as const),
+  )) {
+    const at = lies ? other : meetingPlace(ship, other);
+    if (at) found.push({ x: at.x, y: at.y, radius: hullM });
+  }
+  return pastRocks(found, own);
+}
+const wider = (o: RouteObstacle) => ({ ...o, radius: o.radius + ROCK_ROOM_M });
+/** A free place for this goal, beside whatever stands there. */
+function placeToStop(
+  db: Context["db"],
+  ship: ShipMotionRow,
+  wanted: { x: number; y: number },
+) {
+  const { systemId, shipId } = ship,
+    own = radiusOf(db, shipId),
+    solid: SolidPlace[] = [
+      ...inTheWay(db, systemId, shipId),
+      ...keptFree(db, systemId, shipId),
+      ...fieldRocksAlong(
+        ...([db, systemId, wanted, wanted, own + 100] as const),
+        FIELD_FLIGHT_PLANE_MARGIN_M,
+      ).map(({ x, y, radius }) => ({ x, y, hullM: radius })),
+    ];
+  for (const { other, lies, hullM } of shipsNear(db, ship, wanted, own + 200))
+    if (lies) solid.push({ x: other.x, y: other.y, hullM });
+  return freeStop(ship, wanted, solid, own);
 }
 
 /** How each ship gets on with its order. Only remembered, never stored: after a restart it counts anew. */
@@ -318,7 +388,7 @@ function mayOrder(
     admission.systemId !== motion.systemId
   )
     throw new SenderError(NO_HELM);
-  if (!canRecordConstructionPilot(ctx, actor.id))
+  if (!pilotHoldsHelm(ctx, actor.id, shipId))
     throw new SenderError(pilotRefusal(ctx, actor.id, NO_HELM));
   const taken = takenOver(ctx, shipId, docked);
   if (taken) throw new SenderError(`No autopilot now: ${taken}`);
@@ -366,25 +436,11 @@ export function startAutopilot(
     )
   )
     throw new SenderError("That point is outside this system");
-  // A point inside a station or a rock, or in the way of a gate: stop beside it.
-  const { systemId } = motion,
-    own = radiusOf(ctx.db, shipId),
-    wanted = { x: goalX, y: goalY },
-    goal = gateAhead(ctx.db, systemId, shipId, wanted)
+  // A point inside a station, a rock or another ship, or in the way of a gate: stop beside it.
+  const wanted = { x: goalX, y: goalY },
+    goal = gateAhead(ctx.db, motion.systemId, shipId, wanted)
       ? wanted
-      : freeStop(
-          motion,
-          wanted,
-          [
-            ...inTheWay(ctx.db, systemId, shipId),
-            ...keptFree(ctx.db, systemId, shipId),
-            ...fieldRocksAlong(
-              ...([ctx.db, systemId, wanted, wanted, own + 100] as const),
-              FIELD_FLIGHT_PLANE_MARGIN_M,
-            ).map(({ x, y, radius }) => ({ x, y, hullM: radius })),
-          ],
-          own,
-        );
+      : placeToStop(ctx.db, motion, wanted);
   giveOrder(ctx, order, goal, sequence, { stage: "Aligning", dock: "" });
 }
 /** "Dock for me": the docking control of a station takes the ship into the berth it keeps for it. The
@@ -611,22 +667,42 @@ export function autopilotStep(
       const look = () => {
         const { systemId } = ship,
           brakeM = cruiseBrakeM(Math.hypot(ship.vx, ship.vy), envelope.reverse),
-          rocks = (to: { x: number; y: number }) =>
-            rocksAhead(db, systemId, own, ship, to, brakeM),
-          solid = [...inTheWay(db, systemId, shipId), ...rocks(goal)],
+          ships = shipsAhead(db, ship, own, brakeM),
+          near = (to: { x: number; y: number }) => [
+            ...rocksAhead(db, systemId, own, ship, to, brakeM),
+            ...ships,
+          ],
+          solid = [...inTheWay(db, systemId, shipId), ...near(goal)],
           gate = gateAhead(db, systemId, shipId, goal);
+        // Somebody has stopped there since the order was given: beside them then.
+        if (
+          !gate &&
+          ships.some((o) => Math.hypot(o.x - goal.x, o.y - goal.y) < o.radius)
+        ) {
+          const { x, y } = placeToStop(db, ship, goal);
+          if (x !== goal.x || y !== goal.y) {
+            order = save({ ...order!, goalX: x, goalY: y });
+            Object.assign(goal, { x, y });
+          }
+        }
         const next = gate
           ? gateLeg(gate, ship, solid)
           : routeLeg(ship, goal, solid);
         const { legX, legY } = order!;
-        // The leg itself may lead into a rock that was not in sight before.
+        // The leg itself may lead into a rock or a ship that was not in sight before.
         const leg =
             legX !== undefined &&
             Math.hypot(legX - ship.x, legY! - ship.y) > AUTOPILOT.legM
               ? { x: legX, y: legY! }
               : next,
-          round = leg && routeLeg(ship, leg, rocks(leg));
+          round = leg && routeLeg(ship, leg, near(leg));
         if (round) {
+          // A ship that moves shifts the way round it a little each time: no new row for that.
+          if (
+            legX !== undefined &&
+            Math.hypot(round.x - legX, round.y - legY!) < 10
+          )
+            return;
           order = save({ ...order!, legX: round.x, legY: round.y });
           return;
         }
@@ -634,9 +710,10 @@ export function autopilotStep(
         // to its end, so that the bow points at the light.
         if (!next && legX === undefined) return;
         if (
-          (next || gate) &&
           legX !== undefined &&
-          Math.hypot(legX - ship.x, legY! - ship.y) > AUTOPILOT.legM
+          Math.hypot(legX - ship.x, legY! - ship.y) > AUTOPILOT.legM &&
+          // A ship that moves would switch the way round it on and off: it has to be well clear.
+          (next || gate || routeLeg(ship, goal, ships.map(wider)))
         )
           return;
         order = save({ ...order!, legX: next?.x, legY: next?.y });

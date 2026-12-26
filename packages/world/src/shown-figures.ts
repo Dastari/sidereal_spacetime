@@ -438,8 +438,9 @@ export function saveJets(
         : [],
     ),
     drives = new Map<string, number>();
-  // Not the steady path: the list of engines or the row itself is new.
-  noteChange(db, JETS);
+  // Not the steady path: the list of engines or the row itself is new. Nobody sees that of cold engines.
+  if (engines.some((e) => e.throttle > 0) || shownJets(db, shipId).length)
+    noteChange(db, JETS);
   for (const { id, throttle } of engines) {
     const mount = prefabSourceMountId(names.get(id) ?? "");
     if (mount) drives.set(mount, Math.max(drives.get(mount) ?? 0, throttle));
@@ -516,9 +517,11 @@ export function dropJets(db: object, shipId: string) {
   const { shipPlumes, shipJetsShown, shipEnginesShown, shipRunning } =
     db as ShownDb & Partial<RunningDb>;
   const runId = orderOf(db, shipId)?.runId ?? 0;
-  if (runId > 0 && shipPlumes?.id.find(runId)) {
-    noteChange(db, JETS);
-    shipPlumes.id.delete(runId);
+  const plume = runId > 0 ? shipPlumes?.id.find(runId) : undefined;
+  if (plume) {
+    // Without a flame nothing goes out.
+    if (plume.percent.some((percent) => percent > 0)) noteChange(db, JETS);
+    shipPlumes!.id.delete(runId);
   }
   for (const table of [shipJetsShown, shipEnginesShown])
     if (table?.shipId.find(shipId)) {

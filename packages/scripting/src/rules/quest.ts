@@ -75,7 +75,9 @@ export interface Goods {
 export const QUEST_DEEDS = [
   { id: "arena-drone", label: "Shoots down a drone in the arena" },
   { id: "salvage", label: "Takes a thing out of a wreck" },
+  { id: "mine", label: "Cuts ore out of a rock" },
   { id: "gun-platform", label: "Destroys a gun platform" },
+  { id: "pirate", label: "Beats a pirate ship" },
   { id: "batch", label: "A machine finishes a batch they ordered" },
 ] as const;
 export type QuestDeed = (typeof QUEST_DEEDS)[number]["id"];
@@ -109,7 +111,8 @@ export interface StepQuest extends QuestBase {
   readonly repeatMinutes?: number;
   /** Handed to the player at the start and taken back at the end. Nobody buys them. */
   readonly gives?: readonly Goods[];
-  /** From the start to the report. Later it has failed. */
+  /** From the start to the last step; what has to be brought counts until it is handed in. Later it has
+   * failed. */
   readonly minutes?: number;
   readonly fails?: readonly QuestFail[];
   readonly steps: readonly QuestStep[];

@@ -53,6 +53,14 @@ import { attachStationArmoury } from "../../packages/render/src/station-armoury/
 import { createArenaConsoles } from "../../packages/render/src/station-drones/console";
 import { droneModelUrl } from "../../packages/render/src/station-drones/scene";
 import type { StationVessel } from "../../packages/render/src/station/vessel";
+import {
+  attachStationBatteryLamps,
+  stationPiecesWithBatteryLamps,
+} from "../../packages/render/src/station-battery-lamps";
+import {
+  attachStationMachines,
+  stationPiecesWithoutMachineParts,
+} from "../../packages/render/src/station-machines";
 import { stationFurnishPieces } from "../../packages/render/src/station-furnish/game-furnish";
 
 const params = new URLSearchParams(location.search);
@@ -135,6 +143,12 @@ interface Look {
   ships?: [prefab: string, berth: string, out?: number][];
   /** Drones that stand in the arena, for the drone consoles. */
   standing?: number;
+  /** What every battery holds, 0..1, and whether it fills. Below 0 it is switched off. */
+  charge?: number;
+  charging?: boolean;
+  /** Machines that are switched off, and what part of their power the reactors give. */
+  resting?: string[];
+  load?: number;
   /** Rooms without power; the whole power section of each goes dark. */
   dark?: string[];
 }
@@ -159,10 +173,18 @@ void (async () => {
       factionId,
     };
   const view = createStationView(scene, root, input, {
-      pieces,
+      pieces: stationPiecesWithoutMachineParts(
+        stationPiecesWithBatteryLamps(pieces),
+      ),
       paintSets,
       glow: () => glow.on,
     }),
+    batteries = attachStationBatteryLamps(
+      scene,
+      view,
+      pieces.fixture!["equipment:battery"]!,
+    ),
+    machines = attachStationMachines(scene, view),
     // Goods and people of the shops, unless the bare rooms are wanted.
     shops = params.has("empty") ? undefined : attachStationShops(scene, view),
     exteriors = createStationExteriors(scene, {
@@ -311,6 +333,10 @@ void (async () => {
     standing = 0,
     dark: out = [],
     stock = [],
+    charge = 1,
+    charging = false,
+    resting = [],
+    load = 0.3,
   }: Look) {
     const a = (orbit * Math.PI) / 180,
       from = performance.now();
@@ -348,6 +374,29 @@ void (async () => {
           out.some((room) => rooms.includes(room)) ? "emergency" : "mains",
         );
       consoles?.update(vessel, { standing, wave: 1 }, 0.1);
+      const rows = plan.fixtures.map(({ id }) => ({
+        deviceId: id,
+        stationId: input.id,
+        charge: Math.max(0, charge),
+        perSecond: charging ? 1e-9 : 0,
+        sinceMicros: 0n,
+        working: charge >= 0,
+      }));
+      // The first time asks for the file. A look at one that fills waits for its light to run.
+      for (let i = 0; i < 4; i++) {
+        batteries.update(rows, { dt: 0.1, nowMs: 0, dark });
+        view.addGlow(batteries.glows());
+        machines.update(
+          plan.fixtures.map(({ id }) => ({
+            deviceId: id,
+            stationId: input.id,
+            running: !resting.includes(id),
+            load,
+          })),
+          { dt: 0.1, dark, still: true },
+        );
+        await new Promise((done) => setTimeout(done));
+      }
     }
     await stand(crew, (deck - 2) * plan.deckPitchM);
     const hull = () =>

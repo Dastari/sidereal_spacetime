@@ -254,7 +254,10 @@ export function tanksOf(
 export const fittedDevices = (
   db: { shipPowerDevice: List<Device> },
   shipId: string,
-) => [...db.shipPowerDevice.by_ship.filter(shipId)];
+) =>
+  shipParts(db, shipId, "shipPowerDevice", () =>
+    db.shipPowerDevice.by_ship.filter(shipId),
+  );
 /** The installed power devices of a ship and what each of them stores now. */
 export function devicesOf(
   db: ReadDb & { shipPowerDevice: List<Device> },

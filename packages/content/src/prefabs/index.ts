@@ -12,7 +12,7 @@ import { FEDERATION_FLEET } from "./federation-fleet";
 import { top } from "./builders";
 import { FED_SENTINEL } from "./sentinel";
 export { FED_SENTINEL };
-import { WATCH_SHIPS } from "./common-watch";
+import { CW_CUTTER, CW_PATROL, WATCH_SHIPS } from "./common-watch";
 import { WAYFARER_ACCESS_SOURCE } from "../wayfarer-access-profile";
 import { WAYFARER_PLAN } from "./wayfarer-plan";
 import { PETREL_PLAN } from "./petrel-plan";
@@ -63,6 +63,7 @@ export {
   CW_PATROL,
   SHIP_LIGHT_BARS,
   WATCH_SHIPS,
+  WATCH_SHIP_SUCCESSORS,
 } from "./common-watch";
 export {
   FEDERATION_FLEET,
@@ -73,7 +74,11 @@ export {
 } from "./federation-fleet";
 
 /** Designs no new ship is made from. They resolve by id while ships of theirs still fly. */
-export const RETIRED_SHIPS: readonly ShipPrefabDocumentV1[] = [FED_WREN];
+export const RETIRED_SHIPS: readonly ShipPrefabDocumentV1[] = [
+  FED_WREN,
+  CW_PATROL,
+  CW_CUTTER,
+];
 
 export const PREFAB_SHIPS: readonly ShipPrefabDocumentV1[] = [
   WREN_PLAN,
@@ -161,11 +166,9 @@ export function prefabById(
   // Range emplacements resolve for remote rendering without joining the player fleet.
   if (id === FED_SENTINEL.id) return FED_SENTINEL;
   const named = (p: ShipPrefabDocumentV1) => p.id === id;
-  // The Watch's own ships resolve the same way, outside the player fleet too.
   return (
     PREFAB_SHIPS.find(named) ??
     RETIRED_SHIPS.find(named) ??
-    WATCH_SHIPS.find(named) ??
     SHIP_PLANS.find(named)
   );
 }

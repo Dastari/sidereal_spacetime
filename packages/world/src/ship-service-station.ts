@@ -1,9 +1,9 @@
 import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
-import { SERVICE_DEPOTS } from "@sidereal/content/star-systems";
+import { depotOf } from "@sidereal/content/star-systems";
 import { SPATIAL_CELL_WIDTH_METERS } from "@sidereal/sim/spatial-cells";
 import { shipMotionOf } from "./ship-motion";
-import { remembers } from "./ship-place";
+import { remembers, VICINITY_STEP_M, vicinityOf } from "./ship-place";
 import { berthClaimOf } from "./station-berths";
 type Reader = Pick<ViewCtx<InferSchema<typeof world>>, "db">;
 type ServiceMotion = {
@@ -31,6 +31,8 @@ export function serviceStation(
   shipId: string,
   knownMotion?: ServiceMotion,
 ) {
+  const depotIn = (systemId: string) =>
+    depotOf(systemId, (id) => db.transitGateStructure?.gateId.find(id));
   // A station that people walk in serves whatever lies at one of its berths.
   const claim = berthClaimOf(db, shipId),
     host =
@@ -46,10 +48,18 @@ export function serviceStation(
     const place = db.shipPlace?.shipId.find(shipId);
     const cell = place && db.shipCell?.shipId.find(shipId);
     if (place && cell) {
-      const minX = Number(cell.cellX) * SPATIAL_CELL_WIDTH_METERS;
-      const maxX = minX + SPATIAL_CELL_WIDTH_METERS;
-      const minY = Number(cell.cellY) * SPATIAL_CELL_WIDTH_METERS;
-      const maxY = minY + SPATIAL_CELL_WIDTH_METERS;
+      let minX = Number(cell.cellX) * SPATIAL_CELL_WIDTH_METERS;
+      let maxX = minX + SPATIAL_CELL_WIDTH_METERS;
+      let minY = Number(cell.cellY) * SPATIAL_CELL_WIDTH_METERS;
+      let maxY = minY + SPATIAL_CELL_WIDTH_METERS;
+      // A ship somebody looks out of is known within a few metres: far less than a cell (#616).
+      const near = vicinityOf(db, { ...place, x: NaN, y: NaN });
+      if (Number.isFinite(near.x)) {
+        minX = near.x - VICINITY_STEP_M;
+        maxX = near.x + VICINITY_STEP_M;
+        minY = near.y - VICINITY_STEP_M;
+        maxY = near.y + VICINITY_STEP_M;
+      }
       let nearAny = false;
       for (const station of db.stationInstance.by_system.filter(
         place.systemId,
@@ -71,7 +81,7 @@ export function serviceStation(
         }
       }
       if (!nearAny) {
-        const depot = SERVICE_DEPOTS[place.systemId];
+        const depot = depotIn(place.systemId);
         if (
           depot &&
           cellMayOverlapCircle(
@@ -109,7 +119,7 @@ export function serviceStation(
   }
   if (best)
     return { shipId, stationId: best.stationId, stationName: best.stationName };
-  const depot = SERVICE_DEPOTS[motion.systemId];
+  const depot = depotIn(motion.systemId);
   if (
     depot &&
     Math.hypot(motion.x - depot.x, motion.y - depot.y) <= depot.radiusM

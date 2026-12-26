@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
+import { constructionCollision } from "./construction-doors";
 import { createWorldTestContext } from "./module-test-harness";
 import { show } from "./view-scenario-test-support";
 
@@ -86,6 +87,42 @@ test("views learn whose ship it is without its plan, and ask nothing twice", () 
   expect(show("visibleShipMotion", w.harness.viewContext(pilot.auth))).toBe(
     "[]",
   );
+});
+
+test("what is solid on a deck is worked out again only when something on it changed", () => {
+  const w = createWorldTestContext(),
+    db = w.harness.db as any;
+  w.configureStarterPrefab();
+  const { shipId } = w.enterPlayer(w.connectDevPlayer("deck-walker"), "Walker"),
+    deckId = [...db.constructionDeck.iter()].find(
+      (d: { instanceId: string }) => d.instanceId === shipId,
+    ).id,
+    solid = () =>
+      constructionCollision(
+        { db },
+        db.constructionInstance.id.find(shipId),
+        deckId,
+      );
+  const before = solid();
+  expect(solid()).toBe(before);
+  const crate = {
+    ...{
+      id: "crate",
+      shipId,
+      deckId,
+      sizeClass: "cargo-crate-large",
+      label: "",
+    },
+    ...{ x: 0, y: 0, baseZM: 0, quarterTurns: 0 },
+    ...{ revision: 1n, updatedMicros: 0n },
+  };
+  db.shipCargoContainer.insert(crate);
+  const full = solid();
+  expect(full.obstacles.length).toBeGreaterThan(before.obstacles.length);
+  db.shipCargoContainer.id.update({ ...crate, x: 1 });
+  expect(solid()).not.toEqual(full);
+  db.shipCargoContainer.id.delete("crate");
+  expect(solid()).toEqual(before);
 });
 
 test("every write of a ship's plan goes through construction-instance-head.ts", () => {

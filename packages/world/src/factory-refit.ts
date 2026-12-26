@@ -10,6 +10,7 @@ import type {
   ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { buildRooms, inBox } from "@sidereal/sim/factory-build";
+import type { LineAboard } from "@sidereal/sim/ship-build-quote";
 import type { ShipLock } from "@sidereal/sim/ship-refit-locks";
 import { linesAfter } from "@sidereal/sim/factory-refit";
 import { LINE_ABOARD } from "./factory-floor-space";
@@ -34,6 +35,20 @@ export function locksOfLines(
     .filter((room) => lines.some(({ x, y }) => inBox(room, x, y)))
     .map(({ id, name }) => ({ room: id, inside: true, why: stands(name) }));
 }
+
+/** The lines themselves, for its picture. */
+export const linesAboard = (db: Context["db"], shipId: string): LineAboard[] =>
+  [...db.factoryLine.by_instance.filter(shipId)].flatMap(
+    ({ id, designId, name, x, y, layoutJson }) => {
+      const run = db.factoryRun.lineId.find(id);
+      if (!run) return [];
+      const { stateJson, stockJson } = run;
+      return {
+        ...{ id, designId, name, x, y, layoutJson, stateJson, stockJson },
+        savedMicros: run.savedMicros.toString(),
+      };
+    },
+  );
 
 /** The lines of a ship and how far each moves with the new design, or a refusal
  * that names the room which would change around one. */

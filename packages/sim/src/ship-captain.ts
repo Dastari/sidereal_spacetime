@@ -43,8 +43,9 @@ export const CAPTAIN = {
   burstS: 0.4,
   pauseS: 2.6,
   /** Its rounds do this share of their damage. In full, a small ship that faces it loses its helm after
-   * two volleys, three seconds into the fight; so it has about half a minute even if it does nothing. */
-  shotShare: 0.15,
+   * two volleys, three seconds into the fight. So it is 24 s for one that does nothing at all, and one
+   * that shoots back well needs about half of that to win. */
+  shotShare: 0.2,
   /** Its rounds pass the helm of the other ship at least this far, if it has the choice. */
   helmClearM: 2,
   /** It leaves when only this share of its guns or of its main thrust is left. */

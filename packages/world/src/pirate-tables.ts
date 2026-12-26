@@ -12,6 +12,8 @@ export const pirateBase = table(
     /** Ships in stock at `stockMicros`. What was built since then follows from the time. */
     stock: t.u32(),
     stockMicros: t.u64(),
+    /** No ship before this: one has just fled home. */
+    restMicros: t.u64().default(0n),
   },
 );
 /** The computer captain of one of their ships. Private. Written when its stage, its target or the
@@ -39,7 +41,8 @@ export const pirateShip = table(
     aloneMicros: t.u64(),
   },
 );
-/** For everybody aboard the ship it warns or fights. */
+/** For everybody aboard the ship it warns or fights. Stage `hunting`: it shoots at a supply ship, and
+ * everybody in that system hears the call for help. */
 export const ownPirateNoticeProjection = t.row("PirateNotice", {
   shipId: t.string().primaryKey(),
   name: t.string(),

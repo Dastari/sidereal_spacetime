@@ -112,6 +112,8 @@ export const visibleStationDeliveryProjection = t.row(
     loaded: t.bool(),
     /** JSON list of [shopId, definitionId, quality, count], only for the shops in this room. */
     goods: t.string(),
+    /** lost: the ship before this one never came (#1441). late: this one was held up. */
+    news: t.string(),
   },
 );
 /** Goods in the docked ships of the caller that shops buy (#1241). */
@@ -133,6 +135,8 @@ export const ownBulkOfferProjection = t.row("OwnBulkOffer", {
   quantity: t.u32(),
   /** Where it lies when none of it is on a cargo grid; empty otherwise. */
   refusal: t.string(),
+  /** Room for more of it in crates on the cargo grid, when a shop here sells it (#1441). */
+  room: t.u32(),
 });
 /** What something the player carries is worth to a shop. It pays a share of that, by what is on its
  * shelf; the browser works that out by the same rule. */

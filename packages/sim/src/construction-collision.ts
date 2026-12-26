@@ -509,13 +509,24 @@ export function deckLineOfSight(
   if (
     ![from.position, to.position].every(
       (p) =>
-        frame.floors.some((poly) => inside(p, poly)) &&
-        !frame.obstacles.some((o) => inside(p, o.vertices)),
+        within(p, frame.floors, itself) && !within(p, frame.obstacles, outline),
     )
   )
     return false;
-  const delta = sub(to.position, from.position);
-  for (const segment of frame.segments) {
+  const delta = sub(to.position, from.position),
+    box = boxesOf(frame.segments, ends),
+    [west, east] = [from.position[0], to.position[0]].sort((a, b) => a - b),
+    [south, north] = [from.position[1], to.position[1]].sort((a, b) => a - b);
+  for (let i = 0, k = 0; i < frame.segments.length; i++, k += 4) {
+    const segment = frame.segments[i],
+      reach = segment.halfWidthM + FAR_M;
+    if (
+      box[k + 1] < west - reach ||
+      box[k] > east + reach ||
+      box[k + 3] < south - reach ||
+      box[k + 2] > north + reach
+    )
+      continue;
     if (
       distanceToSegment(from.position, segment) <= segment.halfWidthM + EPS ||
       distanceToSegment(to.position, segment) <= segment.halfWidthM + EPS ||
@@ -580,7 +591,20 @@ export function withoutPenetratedObstacles(
         }) <
         radiusM - EPS,
     );
-  const stuck = new Set(frame.obstacles.filter(touching).map((o) => o.id));
+  const box = boxesOf(frame.obstacles, outline),
+    [x, y] = position;
+  const stuck = new Set(
+    frame.obstacles
+      .filter(
+        (o, i) =>
+          box[i * 4 + 1] >= x - radiusM &&
+          box[i * 4] <= x + radiusM &&
+          box[i * 4 + 3] >= y - radiusM &&
+          box[i * 4 + 2] <= y + radiusM &&
+          touching(o),
+      )
+      .map((o) => o.id),
+  );
   if (!stuck.size) return frame;
   const edgeOfStuck = (id: string) =>
     id.startsWith("obstacle:") &&

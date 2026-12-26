@@ -10,6 +10,7 @@ import type {
   Condition,
   Dialogue,
   DialogueNode,
+  HiddenPlace,
   QuestState,
 } from "@sidereal/scripting/rules";
 
@@ -44,13 +45,28 @@ interface News {
   when?: Condition;
   /** Told again after this long. */
   minutes?: number;
+  /** From then on the player knows where this is. */
+  tells?: HiddenPlace;
 }
-/** Said to whoever comes because of a quest. The word itself is the step. */
+/** Said to whoever comes because of a quest. The word itself is the step, and it may be the last one. */
 const during = (quest: string, text: string): News => ({
   key: `during-${quest}`,
   text,
-  when: state(quest, "active"),
+  when: { any: [state(quest, "active"), state(quest, "ready")] },
   minutes: 3,
+});
+/** Where the pair of wild gates stands. Nobody says it twice, and nobody says it to somebody new. */
+const wildGates = (text: string): News => ({
+  key: "wild-gates",
+  text,
+  when: {
+    all: [
+      { is: "unknown-place", place: "wild-gates" },
+      { is: "level", atLeast: 5 },
+    ],
+  },
+  minutes: 60,
+  tells: "wild-gates",
 });
 /** What somebody says around one quest of theirs. */
 interface QuestTalk {
@@ -282,18 +298,21 @@ function keeper(p: {
     // With more, the work has a page of its own.
     many = quests.length > 2,
     works = quests.map(asksFor),
-    wants = many
-      ? [
-          {
-            id: "jobs",
-            kind: "quest",
-            text: "Do you have any work?",
-            when: { any: quests.map(canTake) },
-            go: "jobs",
-          } as const,
-          ...quests.map(reports),
-        ]
-      : quests.flatMap((q) => [asksFor(q), reports(q)]),
+    // What is done comes before what could be next.
+    wants: Choice[] = [
+      ...quests.map(reports),
+      ...(many
+        ? [
+            {
+              id: "jobs",
+              kind: "quest",
+              text: "Do you have any work?",
+              when: { any: quests.map(canTake) },
+              go: "jobs",
+            } as const,
+          ]
+        : works),
+    ],
     goods = sells ? [shop(p.goods || undefined)] : [],
     dry = p.dry ?? DRY;
   const ask: Choice[] = [
@@ -346,6 +365,11 @@ function keeper(p: {
       ...news.flatMap(({ key, when, minutes }) =>
         when ? [{ when: { all: [when, unheard(key, minutes)] }, go: key }] : [],
       ),
+      // Until it is handed in, neither the goods nor other work stand in front of it.
+      ...quests.map(({ quest }) => ({
+        when: state(quest, "ready"),
+        go: `${quest}-back`,
+      })),
       ...(p.greets ? [{ when: unheard("met"), go: "hello" }] : []),
       ...news.flatMap(({ key, when }) =>
         when ? [] : [{ when: unheard(key), go: key }],
@@ -420,7 +444,6 @@ function keeper(p: {
             // Short, like the words. The rest is one answer away.
             choices: [
               ...goods,
-              ...quests.map(reports),
               { id: "else", kind: "say", text: "Something else.", go: "again" },
               bye(),
             ],
@@ -438,7 +461,7 @@ function keeper(p: {
         } satisfies DialogueNode,
       }),
       ...Object.fromEntries(
-        news.map(({ key, text }): [string, DialogueNode] => [
+        news.map(({ key, text, tells }): [string, DialogueNode] => [
           key,
           {
             cue: "news",
@@ -446,6 +469,7 @@ function keeper(p: {
             do: [
               { do: "remember", key },
               { do: "remember", key: "met" },
+              ...(tells ? [{ do: "tell-place", place: tells } as const] : []),
             ],
             // The sign of a job hangs over them already: it is there to take.
             choices: [...goods, ...wants, ...ask, bye("Good to know.")],
@@ -627,6 +651,24 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
         thanks:
           "That keeps the pumps quiet until tomorrow. Here is your money. And thank you. I do not say that twice.",
       },
+      {
+        quest: "toll-at-the-rocks",
+        news: "You have guns on that ship, {player}. Good. The haulers have a jar on my counter, and it is for somebody with guns.",
+        ask: "What is the jar for?",
+        offer:
+          "Somebody at the ice rocks takes toll from everybody with a full hold. The haulers have thrown five hundred together for the one who makes that ship give up. What lies in the wreck is yours, too, and that is worth more than the jar: guns, armour, and parts that still run.",
+        why: [
+          "How do I beat it?",
+          "It warns you first, and then it goes for your guns and your engines. Shoot at the same places. When it cannot fly any more, it gives up. When it only runs, let it run, or be faster. And if it goes badly, throw the cargo out. It is the cargo it wants.",
+        ],
+        accept: "I will have a word with it.",
+        started:
+          "Go with something in the hold, or it does not look at you. And search the wreck soon. After half an hour somebody else has done it.",
+        back: "I saw the flashes from the quay. That was you, or it was you in pieces. I am glad it was you.",
+        report: "It has given up.",
+        thanks:
+          "Then the jar is yours, {player}. It will fill again. There is always another one.",
+      },
     ],
   }),
   "plant-tumbe": keeper({
@@ -676,6 +718,11 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     wanted:
       "I know that face from a list. That list ends at the gate, and my prices do not change for it.",
     greets: true,
+    news: [
+      wildGates(
+        "Not everything on this shelf came through the big gate, {player}. Out past Alisio hangs another one, tied together from scrap. It costs nothing, it shakes you like a tin of bolts, and it spits you out behind the moon of Bise. Here, I have marked it for you. The people who built it like to watch who uses it.",
+      ),
+    ],
     quests: [
       {
         quest: "paid-for-three",
@@ -800,6 +847,9 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
         key: "news-watch",
         text: "A word before you order, {player}. The {faction:security} asks one time now. Eight seconds, and the weapon is away, or a drone keeps you company all evening. Bad for the mood up here.",
       },
+      wildGates(
+        "You fly far enough now to hear this, {player}. There is a second way to Acubens. Five old generators, behind the small moon of Bise. No fee, and nobody there writes anything down. I put a cross on your map. The pilot who told me drank with both hands, so hold on to something. And look round when you come out. Others know it too.",
+      ),
       during(
         "no-address",
         "People draw that sign on the bar with a wet finger, and wipe it away when I look. One of them paid with a coin that no bank here knows. They say there is somebody behind it. They say a lot after ten, {player}.",
@@ -876,7 +926,7 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
         ],
         accept: "I will have a look.",
         started:
-          "The scales are in {place:keystone.cargo}. Watch them for a moment before you trust them. Then give the list to the inspector.",
+          "The scales are in {place:keystone.inspect}. Watch them for a moment before you trust them. Then give the list to the inspector.",
         back: "And? Is it the scales?",
         report: "The scales are right. The form is wrong.",
         thanks:

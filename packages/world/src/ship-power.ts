@@ -60,6 +60,8 @@ import {
 } from "./factory-power";
 import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
+import { freighterCruises } from "./freighters";
+import { patrolCruises } from "./patrol-ships";
 import { captainCruises } from "./pirate-ships";
 import { isShipCrew } from "./ship-crew-access";
 import { visitorSeesMount } from "./visitor-ship";
@@ -762,6 +764,8 @@ export function stepShipPower(
   const hasTransit = tableNonEmpty(ctx.db.shipTransit);
   const hasAutopilot = tableNonEmpty(ctx.db.shipAutopilot);
   const hasCaptains = tableNonEmpty(ctx.db.pirateShip);
+  const hasFreighters = tableNonEmpty(ctx.db.freighter);
+  const hasPatrols = tableNonEmpty(ctx.db.patrolShip);
   const hasAfterburner = tableNonEmpty(ctx.db.shipAfterburner);
   const hasJumpDrive = tableNonEmpty(ctx.db.shipJumpDrive);
   const hasDamage = tableNonEmpty(ctx.db.shipComponentDamage);
@@ -959,10 +963,19 @@ export function stepShipPower(
     const captain = hasCaptains
         ? ctx.db.pirateShip?.shipId.find(shipId)
         : undefined,
-      captained = !!captain && captain.stage !== "beaten";
+      freighter = hasFreighters
+        ? ctx.db.freighter?.shipId.find(shipId)
+        : undefined,
+      patrol = hasPatrols ? ctx.db.patrolShip?.shipId.find(shipId) : undefined,
+      captained =
+        (!!captain && captain.stage !== "beaten") ||
+        (!!freighter && freighter.stage !== "beaten") ||
+        (!!patrol && patrol.stage !== "beaten");
     const mode =
       fieldActive ||
       (!!captain && captainCruises(ctx.db, captain)) ||
+      (!!freighter && freighterCruises(ctx.db, freighter)) ||
+      (!!patrol && patrolCruises(ctx.db, patrol)) ||
       autopilot?.stage === "Cruising" ||
       (actor &&
         command &&
@@ -1577,10 +1590,7 @@ export function prefabPowerReady(
   shipId: string,
   instance?: InstanceRow | null,
 ) {
-  const row =
-    instance === undefined
-      ? ctx.db.constructionInstance.id.find(shipId)
-      : instance;
+  const row = instance === undefined ? shipPlan(ctx.db, shipId) : instance;
   // The power runtime governs prefab ships only; other construction admissions retain their gate.
   return (
     !row ||

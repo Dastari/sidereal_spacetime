@@ -173,6 +173,20 @@ it("shows the jump only to the people aboard, with the light at its real distanc
   expect(out?.before).toBeCloseTo(during!.before! + during!.length);
 });
 
+it("tells the scene which planets stand at the other end, as the server will show them (#1637)", () => {
+  const db = world(front);
+  for (const gate of db.visibleTransitGates.iter())
+    if (gate.gateId === "a") gate.destinationSystemId = ACUBENS.id;
+  const beyond = jumpGateScene(db)?.gates.find(({ id }) => id === "a")?.beyond;
+  expect(beyond).toMatchObject({ x: 5e7, y: 0 });
+  expect(beyond?.bodies?.map(({ id }) => id)).toEqual(
+    ACUBENS.bodies.map(({ id }) => id),
+  );
+  expect(beyond?.bodies).toContainEqual(
+    expect.objectContaining({ appearance: "ice-r026", radius: 38, seed: 117 }),
+  );
+});
+
 it("lets go of the autopilot before the gate takes the ship", async () => {
   const calls: string[] = [],
     db = world(front);
@@ -382,6 +396,8 @@ it("has one pressure wave where a ship leaves and one where it comes out, for th
   expect(waves("other", "transit", 11.9, "b")).toEqual([
     ["arrive", false, -0.6],
   ]);
+  // The word that the ship is out comes a little later than it: the wave does not go away until then.
+  expect(waves("wren", "transit", 12.1)).toEqual([["arrive", true, -0.5]]);
   expect(waves("other", "exit", 1, "b")).toEqual([["arrive", false, 0.5]]);
   expect(waves("other", "exit", 1)).toEqual([]);
   expect(waves("wren", "exit", 1)).toEqual([["arrive", true, 0.5]]);
@@ -416,4 +432,29 @@ it("shows the wave of another ship's own drive, and nothing of that ship on its 
   const back = seen("exit");
   expect(back.gone).toEqual([]);
   expect(back.waves).toMatchObject([{ kind: "arrive", shipId: "other" }]);
+});
+
+it("keeps the wave of the own drive while the new place of the ship is not known", () => {
+  const db = world([0, 0], "standby", true) as unknown as Record<
+    string,
+    unknown
+  >;
+  const wave = (elapsed: number) => {
+    db.visibleShipJumpDrives = table("shipId", [
+      {
+        ...{ shipId: "wren", own: true, installed: true, sequenceId: 4n },
+        phaseStartedAtMicros: BigInt(
+          Math.round((performance.now() + 6e9 + elapsed) * 1000),
+        ),
+        ...{ phase: "exit", phaseDurationMicros: 1_500_000n },
+      },
+    ]);
+    const waves = jumpGateScene(db as unknown as DbConnection["db"])?.waves;
+    return waves?.map(({ kind, own, x, y }) => ({ kind, own, x, y }));
+  };
+  const before = wave(0);
+  expect(before).toMatchObject([{ kind: "arrive", own: true }]);
+  db.visibleShipMotion = table("shipId", []);
+  db.visibleStations = table("stationId", []);
+  expect(wave(100)).toEqual(before);
 });

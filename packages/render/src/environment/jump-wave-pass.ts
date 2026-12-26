@@ -10,6 +10,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { PostProcess } from "@babylonjs/core/PostProcesses/postProcess";
 import type { Scene } from "@babylonjs/core/scene";
 import { FREE_MS } from "@sidereal/sim/jump-gate";
+import { optionalPass } from "../optional-pass";
 import { jumpStretch } from "./jump-stretch";
 import { JUMP_LAND_S, type JumpWave } from "./jump-wave";
 import { jumpWaveLook, type JumpWaveLook } from "./jump-wave-look";
@@ -81,7 +82,8 @@ void main(){
   // Beyond the edge of the picture nothing is known: the way there gets shorter and shorter.
   vec2 way=uv-vUV,room=max(mix(vUV,1.0-vUV,step(0.0,way)),0.001);
   uv=vUV+sign(way)*room*(1.0-exp(-abs(way)/room));
-  vec3 c=texture2D(textureSampler,clamp(uv,0.001,0.999)).rgb;
+  // A fixed level: after a return that not every pixel takes, a browser allows no other reading.
+  vec3 c=texture2DLodEXT(textureSampler,clamp(uv,0.001,0.999),0.0).rgb;
   c=c*(1.0+sum.z*0.9)*(1.0-min(0.92,sum.w))+vec3(0.78,0.88,1.0)*sum.z*0.24;
   gl_FragColor=vec4(c,here.a);
 }`;
@@ -126,6 +128,7 @@ function createJumpWavePass(scene: Scene) {
   const engine = scene.getEngine(),
     axes = createViewAxes();
   let pass: PostProcess | undefined,
+    usable: ReturnType<typeof optionalPass> | undefined,
     camera: Camera | null = null,
     attached = false,
     now: readonly JumpWaveShown[] = [];
@@ -150,6 +153,7 @@ function createJumpWavePass(scene: Scene) {
       Texture.BILINEAR_SAMPLINGMODE,
       engine,
     );
+    usable = optionalPass(pass);
     pass.onApply = (effect) => {
       if (!camera) return;
       const { ahead, right, up } = axes.of(
@@ -209,15 +213,17 @@ function createJumpWavePass(scene: Scene) {
     }
     if (!pass) make();
     // An attached pass that is still compiling can blank the picture.
-    if (attached || !camera || !pass!.isReady()) return;
+    if (attached || !camera || !usable!.ready()) return;
     if (camera.mode !== Camera.PERSPECTIVE_CAMERA) return;
     camera.attachPostProcess(pass!);
     attached = true;
   });
   return {
-    /** Compiled before it is needed: the first jump of all is seen too. */
-    prepare() {
-      if (!pass) make();
+    /** Compiled before it is needed: the first jump of all is seen too. True when there is nothing to wait for. */
+    prepare(): boolean {
+      if (usable) return usable.settled();
+      make();
+      return false;
     },
     show(waves: readonly JumpWaveShown[]) {
       now = waves.slice(0, MOST);
@@ -259,13 +265,14 @@ export function createJumpWaves(scene: Scene) {
   /** Where the own ship came out: the ring stays there and the ship flies on. */
   let out: { key: string; x: number; y: number } | undefined;
   return {
+    /** Built before the first jump that is seen. True when it is there, or left out. */
+    prepare: () => pass.prepare(),
     update(
       waves: readonly JumpWave[],
       /** The own ship as it is drawn now: the middle of the scene. */
       own: { x: number; y: number; heading: number },
-      { still = false, off = false, near = false } = {},
+      { still = false, off = false } = {},
     ) {
-      if (near && !off) pass.prepare();
       const shown: JumpWaveShown[] = [];
       for (const wave of off ? [] : waves) {
         const look = jumpWaveLook(wave, wave.ship, still);

@@ -77,6 +77,7 @@ import {
   type DressedShip,
 } from "@sidereal/sim/ship-dresser";
 import { exteriorOnlyDress } from "@sidereal/sim/ship-exterior";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { setMeshRole, type MeshRole } from "../mesh-roles";
 import { machineFit } from "./orbital-fit";
 import { registerHatchLamps } from "./pressure-light";
@@ -241,6 +242,8 @@ export interface PrefabShipViewOptions {
   /** Explicit offline review cut, never connected to accepted damage state. */
   visualReviewRemovedCells?: ReadonlySet<string>;
   onVisualVariantError?: (message: string) => void;
+  /** The ship is drawn without this file, or with a plain shape in its place. */
+  onMissing?: (url: string) => void;
   view: PrefabShipPresentation;
   /** Kit GLB directory, with trailing slash. Default `/assets/ship-kit/${SHIP_KIT_REVISION}/`. */
   kitBaseUrl?: string;
@@ -313,7 +316,14 @@ export interface PrefabShipView {
     installations: DeckInstallations,
     furnishings: FurnishingOverrides,
     pause: () => Promise<void>,
-  ): Promise<{ show(): void; drop(): void }>;
+  ): Promise<{
+    /** What will be new in the picture. */
+    meshes: readonly AbstractMesh[];
+    /** Those of its own lamps that will be on. */
+    lamps: readonly Light[];
+    show(): void;
+    drop(): void;
+  }>;
   setTheme(themeId: ShipThemeId): void;
   /** The ship's own name on its hull; an empty one is the design's again. */
   setName(name: string): void;
@@ -1013,11 +1023,13 @@ async function createPrefabShipViewImpl(
           kitBase + file,
           manifest?.pieces[piece]?.node,
         );
-        if (!geom)
+        if (!geom) {
+          options.onMissing?.(kitBase + file);
           return warnOnce(
             `kit:${piece}`,
             `prefab-ship: kit piece ${piece} failed to load from ${kitBase}${file}`,
           );
+        }
         addInstanced(out, geom, piece, matrices, roleOfPiece(piece));
       }),
     );
@@ -1230,6 +1242,7 @@ async function createPrefabShipViewImpl(
             : loaded;
         if (!geom) {
           missing.push(url);
+          options.onMissing?.(url);
           standins.push(...list);
           return;
         }
@@ -1414,6 +1427,7 @@ async function createPrefabShipViewImpl(
           ? (out.variant.objects.get(list[0].designId) ?? null)
           : await loadGlbGeometry(scene, url);
         if (!geom) {
+          options.onMissing?.(url);
           warnOnce(
             `object:${url}`,
             `prefab-ship: deck object GLB ${url} not published; drawing a placeholder`,
@@ -1503,7 +1517,8 @@ async function createPrefabShipViewImpl(
     out: Built,
     [ox, oy]: readonly [number, number],
   ) {
-    const props = out.authored?.footings ?? [];
+    const props = out.authored?.footings ?? [],
+      walls = out.authored?.floorShade;
     if (!out.dressed.contacts.length && !props.length) return;
     const g = {
       positions: [] as number[],
@@ -1511,12 +1526,16 @@ async function createPrefabShipViewImpl(
       indices: [] as number[],
     };
     const colours: number[] = [];
-    const z = G.deck.floorTopTexels * TEXEL + 0.012;
+    const floor = G.deck.floorTopTexels * TEXEL + 0.012;
     // The tile lattice alone misses small pads between its vertices. Feather
     // the fitted contact patch into the existing transparent wall-shadow batch.
     for (const { x0, x1, z0, z1 } of props) {
       const cx = ox - (z0 + z1) / 2,
-        cy = oy - (x0 + x1) / 2;
+        cy = oy - (x0 + x1) / 2,
+        // Parts on the hull stand on no floor.
+        over = walls ? walls.over(cx, cy) : 0;
+      if (over === undefined) continue;
+      const z = floor + over;
       const a = (z1 - z0) / 2,
         b = (x1 - x0) / 2;
       const start = g.positions.length / 3;
@@ -1525,7 +1544,8 @@ async function createPrefabShipViewImpl(
       colours.push(0, 0, 0, 0.69);
       for (const [pad, alpha] of [
         [0, 0.58],
-        [0.24, 0],
+        // What is tall and wide takes the light from more of the floor.
+        [Math.min(0.42, Math.max(0.24, Math.min(a, b) * 0.4)), 0],
       ]) {
         for (const [u, v] of [
           [-1, -0.72],
@@ -1548,8 +1568,19 @@ async function createPrefabShipViewImpl(
         g.indices.push(start, j, k, j, j + 8, k + 8, j, k + 8, k);
       }
     }
-    const W = 0.42;
-    for (const [a, b] of out.dressed.contacts) {
+    if (walls) {
+      const first = g.positions.length / 3;
+      // Over a carpet as well: nothing else lies on the floor so close to a wall.
+      for (let i = 0; i < walls.points.length; i += 2) {
+        g.positions.push(walls.points[i]!, walls.points[i + 1]!, floor + 0.028);
+        g.normals.push(0, 0, 1);
+      }
+      for (const alpha of walls.alphas) colours.push(0, 0, 0, alpha);
+      for (const i of walls.indices) g.indices.push(first + i);
+    }
+    const W = 0.42,
+      z = floor;
+    for (const [a, b] of walls ? [] : out.dressed.contacts) {
       const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (L < 1e-6) continue;
       const n = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L];
@@ -1898,7 +1929,23 @@ async function createPrefabShipViewImpl(
         previous: built!,
         pause,
       });
+      // Nothing of it is in the picture yet, not even over the old markings.
+      const loose = [...next.instanced, ...next.statics, ...next.decals].map(
+        ({ mesh }) => mesh,
+      );
+      for (const mesh of loose) mesh.setEnabled(false);
+      const fresh = (next.authored?.banks ?? [])
+        .filter((bank) => !built?.authored?.banks.includes(bank))
+        .map((bank) => bank.parent);
       return {
+        meshes: fresh
+          .flatMap((node): AbstractMesh[] => node.getChildMeshes())
+          .concat(loose),
+        lamps: fresh.flatMap((node) =>
+          node
+            .getDescendants<Light>(false, (n) => n instanceof Light)
+            .filter((lamp) => lamp.isEnabled(false)),
+        ),
         show() {
           if (disposed || mine !== generation) release(next);
           else show(next);

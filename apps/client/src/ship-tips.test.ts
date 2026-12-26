@@ -5,7 +5,13 @@ import { expect, it } from "vitest";
 import { readObjectTip, type TipObject } from "./object-tip";
 import { prefabObjectDetails } from "./prefab-objects";
 import { publishedExteriorModels } from "./eva";
-import { HELM_OBJECT, shipTips, weaponStorageTips } from "./ship-tips";
+import { prefabStorageSocketKey } from "./container-selection";
+import {
+  HELM_OBJECT,
+  shipObjectBoxes,
+  shipTips,
+  weaponStorageTips,
+} from "./ship-tips";
 
 it("puts the tag of a crate where the crate stands, not where the plan counts from (#1241)", () => {
   const cargo = {
@@ -37,6 +43,21 @@ it("puts the tag of a crate where the crate stands, not where the plan counts fr
   // It lies along the ship.
   expect(maxX - minX).toBeCloseTo(1);
   expect(maxY - minY).toBeCloseTo(2);
+});
+
+it("says of a crate for another station that it is sealed, not that something is in the way (#1438)", () => {
+  const crate = { sizeClass: "cargo-crate-half", x: 5, y: -2, baseZm: 1.5 },
+    tips = (sealed: boolean) =>
+      shipTips({
+        ...{ at: { x: 0, y: 0 }, interactions: [], containers: [] },
+        cargo: [{ ...crate, id: "a", quarterTurns: 0, sealed }],
+        ...{ ground: [], machines: [] },
+        details: () => ({ name: "Crate", actions: [] }) as any,
+      }).object("cargo:a")!.offers[0]!;
+  expect(tips(true)).toMatchObject({ refusal: "It is sealed" });
+  expect(tips(true).blocked).toBeFalsy();
+  expect(tips(false).blocked).toBe(true);
+  expect(tips(false).refusal).toBeUndefined();
 });
 
 it("offers the helm at the console before the switch of the console", () => {
@@ -190,4 +211,38 @@ it("puts the tag of a weapon at the weapon on a spacewalk, so the pointer can ch
     })?.object.name;
   expect(meant()).toBe("rail-s");
   expect(meant(launcher!.id)).toBe("missiles-s");
+});
+
+it("somebody else's locker says whose it is not, near and far (#1580)", () => {
+  const ship = {
+      doc: BASTION_PLAN,
+      catalog: defaultPrefabComponentCatalog(),
+      furnishings: {},
+    },
+    locker = [...shipObjectBoxes(ship).keys()].find((id) =>
+      prefabStorageSocketKey(id, ship)?.includes("locker"),
+    )!;
+  const read = (foreign: boolean, distance: number) =>
+    readObjectTip({
+      ...shipTips({
+        ...{ at: { x: 0, y: 0 }, ship, foreign, interactions: [] },
+        ...{ containers: [], cargo: [], ground: [], machines: [] },
+        details: () =>
+          ({
+            ...{ name: "Suit locker", distance },
+            actions: [
+              { id: "open-storage", label: "Open SUIT LOCKER", enabled: false },
+            ],
+          }) as unknown as ReturnType<
+            Parameters<typeof shipTips>[0]["details"]
+          >,
+      }),
+      ...{ actor: { pose: "standing" }, at: { x: 0, y: 0 }, facing: 0 },
+      selected: locker,
+    })!.rows;
+  for (const distance of [0.5, 8])
+    expect(read(true, distance)).toMatchObject([
+      { id: "open-storage", allowed: false, why: "Not your ship" },
+    ]);
+  expect(read(false, 8)).toMatchObject([{ why: "Too far away" }]);
 });

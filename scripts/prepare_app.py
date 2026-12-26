@@ -55,9 +55,11 @@ PUBLISHED_RUNTIME = (
     "jump-drive/r002",
     # Ore that floats in space and the crate in a rock (#1180).
     "mining/r001",
+    # What people set down with a skill: beacon, medical case, air tanks, bench (#1465).
+    "equipment/skill-gear-r001",
     # Guns and mounts of ships and stations (#761), and their machines (#858).
     "gun-kit/r002",
-    "machine-kit/r001",
+    "machine-kit/r004",
     "station/drones-r001",
     "station/kit-r001",
     "station/furnish-r007",

@@ -27,6 +27,7 @@ import {
 import { bindConstructionLayout } from "@sidereal/sim/construction-layout";
 import { writeGroundPlacement } from "@sidereal/sim/ground-placement";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
+import { noteShipParts } from "./ship-parts-kept";
 import {
   clearInteriorVisibilityCache,
   ownInteriorVisibility,
@@ -1115,6 +1116,7 @@ describe("server-authoritative interior visibility scoping (#291)", () => {
       revision: 2n,
       documentJson: JSON.stringify(doc),
     };
+    noteShipParts(db, shipId);
     db.constructionInstance.id.update(changed);
     for (const table of [db.constructionPassengerGrant, db.gameShipAccess])
       for (const row of [...table.iter()])

@@ -69,6 +69,15 @@ type PowerContext = StationReadContext & {
 type Row = NonNullable<ReturnType<Db["stationPower"]["stationId"]["find"]>>;
 const FAULTS = ["off", "cut", "broken"] as const;
 type FaultKind = (typeof FAULTS)[number];
+/** Machines whose lamps and moving parts people see (packages/render/src/station-machines.ts). */
+const MOVING_MACHINES: ReadonlySet<string> = new Set([
+  "reactor",
+  "fuel-tank",
+  "coolant-pump",
+  "shield-generator",
+  "life-support",
+  "computer-core",
+]);
 const keyOf = (stationId: string, id: string) => `${stationId}/${id}`;
 const fail = (message: string): never => {
   throw new SenderError(message);
@@ -685,6 +694,66 @@ export function visibleStationSections(ctx: ViewContext) {
       motion,
       sinceMicros,
     }));
+}
+/** The lamps of the batteries, for everybody aboard. */
+export function visibleStationBatteries(ctx: ViewContext) {
+  const { db } = ctx,
+    visit = visitOf(ctx),
+    row = visit && db.stationPower.stationId.find(visit.stationId),
+    station = row && stationStructureOf(ctx, row.stationId),
+    net = station && netOf(station);
+  if (!row || !net) return [];
+  const { stationId } = row;
+  return net.services.equipment.flatMap(({ id: deviceId, component }) => {
+    const device =
+        component.startsWith("battery.") &&
+        db.stationPowerDevice.id.find(keyOf(stationId, deviceId)),
+      capacityJ = net.capacityJ.get(deviceId);
+    if (!device || !capacityJ) return [];
+    return [
+      {
+        deviceId,
+        stationId,
+        charge: Math.round((device.energyJ / capacityJ) * 100) / 100,
+        perSecond: device.rateW / capacityJ,
+        sinceMicros: device.rateW ? row.solvedMicros : 0n,
+        working: !["off", "broken"].some((kind) =>
+          db.stationPowerFault.id.find(`${stationId}/${kind}/${deviceId}`),
+        ),
+      },
+    ];
+  });
+}
+/** Which of the other machines run, for everybody aboard. A row changes with a switch,
+ * a fault or a tenth of the load, not while it runs. */
+export function visibleStationMachines(ctx: ViewContext) {
+  const { db } = ctx,
+    visit = visitOf(ctx),
+    row = visit && db.stationPower.stationId.find(visit.stationId),
+    station = row && stationStructureOf(ctx, row.stationId),
+    net = station && netOf(station);
+  if (!row || !net) return [];
+  const { stationId, generationW, availableW } = row,
+    load = availableW ? Math.round((generationW / availableW) * 10) / 10 : 0;
+  return net.services.equipment.flatMap(({ id: deviceId, component }) => {
+    const family = component.split(".")[0]!,
+      device =
+        MOVING_MACHINES.has(family) &&
+        db.stationPowerDevice.id.find(keyOf(stationId, deviceId));
+    if (!device) return [];
+    const reactor = family === "reactor",
+      whole = !["off", "broken"].some((kind) =>
+        db.stationPowerFault.id.find(`${stationId}/${kind}/${deviceId}`),
+      );
+    return [
+      {
+        deviceId,
+        stationId,
+        running: whole && (reactor ? device.running : device.supply > 0),
+        load: reactor ? load : 0,
+      },
+    ];
+  });
 }
 /** The figures of the switch panel, for staff only. */
 export function ownStationPower(ctx: ViewContext) {

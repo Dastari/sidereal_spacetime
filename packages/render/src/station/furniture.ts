@@ -5,6 +5,7 @@
  */
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { StationPoint } from "@sidereal/content/station-plan";
+import { stationFoot, stationLegs, type StationFoot } from "./floor-shade";
 import {
   createStationGeometry,
   type StationGeometry,
@@ -23,11 +24,17 @@ const KEEP_M = 2;
 export interface StationFurnitureItem {
   /** Station frame. */
   at: StationPoint;
+  /** The way it is turned, radians. */
+  turn: number;
+  /** A deck on legs, high enough to walk below it. */
+  legs?: boolean;
   draw(solid: StationSink, clear: StationSink, far: boolean): void;
 }
 export interface StationFurniture {
   /** Cards for the lamps of what is shown now, station frame. */
   glows(): readonly Float32Array[];
+  /** Where each thing stands, for the shade below it. */
+  feet: readonly StationFoot[];
   /** All created furniture meshes (both far and materialized near squares). */
   meshes(): readonly Mesh[];
   /** Increments whenever a new near square mesh is materialized. */
@@ -87,10 +94,22 @@ export function* createStationFurniture<T>(
   glowOf: (geometry: StationGeometry) => Float32Array,
   solidOptions?: StationGeometryOptions,
 ) {
+  const feet: StationFoot[] = [];
   const lay = (drawn: readonly StationFurnitureItem[], far: boolean) => {
     const solid = createStationGeometry(row, solidOptions),
       clear = createStationGeometry(row);
-    for (const item of drawn) item.draw(solid, clear, far);
+    const { positions } = solid.raw();
+    for (const item of drawn) {
+      const first = positions.length;
+      item.draw(solid, clear, far);
+      if (!far) continue;
+      if (item.legs) {
+        feet.push(...stationLegs(positions, first, item.turn));
+        continue;
+      }
+      const foot = stationFoot(positions, first, item.turn);
+      if (foot) feet.push(foot);
+    }
     return { solid, clear };
   };
   const build = ({ solid, clear }: ReturnType<typeof lay>, name: string) => ({
@@ -132,6 +151,7 @@ export function* createStationFurniture<T>(
     }
     let gen = 0;
     return {
+      feet,
       glows: () =>
         squares.map(({ far, near, isNear }) => (isNear ? near! : far).glow),
       meshes: () =>

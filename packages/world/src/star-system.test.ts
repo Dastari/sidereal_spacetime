@@ -136,6 +136,13 @@ test("a rescue leads to the own ship in whatever system it is, and home without 
     x: ACUBENS.depot.x,
     y: ACUBENS.depot.y,
   });
+  // The depot stands at the gate, also where somebody has put the gate since.
+  const gate = {
+    ...{ gateId: ACUBENS.depot.gateId, systemId: ACUBENS.id },
+    ...{ x: ACUBENS.depot.x + 5_000, y: 7 },
+  };
+  db.transitGateStructure.insert(gate);
+  expect(harbourOf(db, "mine")).toMatchObject({ x: gate.x, y: gate.y });
   expect(harbourOf(db, "gone")).toEqual({ systemId: HOME_SYSTEM, x: 0, y: 0 });
 });
 

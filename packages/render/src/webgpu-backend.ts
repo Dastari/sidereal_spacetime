@@ -5,6 +5,7 @@ import glslangJs from "@babylonjs/core/assets/glslang/glslang.js?url";
 import glslangWasm from "@babylonjs/core/assets/glslang/glslang.wasm?url";
 import twgslJs from "@babylonjs/core/assets/twgsl/twgsl.js?url";
 import twgslWasm from "@babylonjs/core/assets/twgsl/twgsl.wasm?url";
+import { isOptionalEffect } from "./optional-pass";
 
 /** Called once with a short reason when WebGPU cannot render the scene correctly. */
 export type WebGPUFailureHandler = (reason: string) => void;
@@ -53,6 +54,7 @@ export async function createWebGPUEngine(
  * Reports the failures that leave a WebGPU scene visibly broken: a GLSL shader glslang
  * rejects (Babylon otherwise only logs an unhandled rejection), an invalid shader module or
  * render pipeline, and a lost device. The failing shader is logged with line numbers.
+ * A refused shader is judged once Babylon names its effect: a pass the game can do without is no failure.
  */
 export function watchWebGPUFailures(
   engine: WebGPUEngine,
@@ -77,12 +79,17 @@ export function watchWebGPUFailures(
             .map((line, i) => `${String(i + 1).padStart(4)}: ${line}`)
             .join("\n"),
       );
-      fail(`${stage} shader compilation failed`);
       throw error;
     }
   };
+  engine.onEffectErrorObservable.add(({ effect, errors }) => {
+    if (!isOptionalEffect(effect))
+      fail(`shader refused: ${errors.split("\n")[0]!.slice(0, 120)}`);
+  });
   internals._device?.addEventListener("uncapturederror", (event) => {
     const message = (event as GPUUncapturedErrorEvent).error?.message ?? "";
+    // Does not say whose shader it is: the observer above hears of the same error with its effect.
+    if (/parsing WGSL|CreateShaderModule/.test(message)) return;
     if (/ShaderModule|RenderPipeline|WGSL/i.test(message))
       fail(`invalid shader pipeline: ${message.split("\n")[0]!.slice(0, 120)}`);
   });

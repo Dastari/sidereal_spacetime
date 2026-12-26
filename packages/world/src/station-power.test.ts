@@ -17,6 +17,8 @@ import {
   setStationSwitch,
   stationPower,
   stationPowered,
+  visibleStationBatteries,
+  visibleStationMachines,
   visibleStationSections,
 } from "./station-power";
 import { callLift, pressDoor } from "./station-ways";
@@ -239,6 +241,58 @@ describe("station power on the server", () => {
     for (const id of ["reactor-1", "reactor-2", "reactor-3"]) flip(id, true);
     tick(3600, 1_000_000n);
     expect(visibleStationSections(ctx)).toEqual([]);
+  });
+
+  it("tells people aboard which machines run, and how hard the reactors work", () => {
+    atPanel(0);
+    tick();
+    expect(visibleStationMachines(as(1))).toEqual([]);
+    put(1, 2, 134, 82);
+    const seen = () =>
+      new Map(visibleStationMachines(as(1)).map((m) => [m.deviceId, m]));
+    const all = seen();
+    expect(all.has("battery-1")).toBe(false);
+    expect([...all.values()].every(({ running }) => running)).toBe(true);
+    const { load } = all.get("reactor-1")!;
+    expect(load).toBeGreaterThan(0);
+    expect(all.get("pump-1")!.load).toBe(0);
+    flip("reactor-1", false);
+    flip("pump-1", false);
+    tick(2, 1_000_000n);
+    const now = seen();
+    expect(
+      [...now.values()].filter((m) => !m.running).map((m) => m.deviceId),
+    ).toEqual(["reactor-1", "pump-1"]);
+    // The others take over.
+    expect(now.get("reactor-2")!.load).toBeGreaterThan(load);
+  });
+
+  it("tells people aboard what the lamps of the batteries show, without a write for each step", () => {
+    atPanel(0);
+    tick();
+    expect(visibleStationBatteries(as(1))).toEqual([]);
+    put(1, 2, 134, 82);
+    const seen = () =>
+      visibleStationBatteries(as(1)).find((b) => b.deviceId === "battery-1")!;
+    expect(seen()).toMatchObject({ charge: 1, perSecond: 0, working: true });
+    for (const id of ["reactor-1", "reactor-2", "reactor-3"]) flip(id, false);
+    // It looks once more a second after a switch.
+    tick(2, 1_000_000n);
+    const start = seen(),
+      later = 300;
+    expect(start.perSecond).toBeLessThan(0);
+    tick(later, 1_000_000n);
+    expect(seen()).toEqual(start);
+    // The same row says what is in it now, as the next solve finds it.
+    flip(market, false);
+    const seconds = Number(seen().sinceMicros - start.sinceMicros) / 1e6;
+    expect(seconds).toBeGreaterThanOrEqual(later);
+    expect(seen().charge).toBeCloseTo(
+      start.charge + start.perSecond * seconds,
+      1,
+    );
+    flip("battery-1", false);
+    expect(seen()).toMatchObject({ perSecond: 0, working: false });
   });
 
   it("catches up after hours without anybody aboard", () => {

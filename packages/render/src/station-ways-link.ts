@@ -39,6 +39,8 @@ import {
   STATION_WALL_FACE_M,
   type StationPieceSet,
 } from "./station/pieces";
+import type { StationBatteryRow } from "./station-battery-lamps";
+import type { StationMachineRow } from "./station-machines";
 import type { StationKit } from "./station-kit/kit-file";
 import { portalFor } from "./station-kit/runs";
 import { stationPortalTop } from "./station-ways-pieces";
@@ -60,6 +62,10 @@ export interface StationWaysState {
   gates: readonly StationGateRow[];
   /** Sections of the station that do not have all their power. */
   sections?: readonly StationSectionState[];
+  /** What the lamps of its batteries show. */
+  batteries?: readonly StationBatteryRow[];
+  /** Which of its other machines run. */
+  machines?: readonly StationMachineRow[];
 }
 
 /** Kinds of opening whose portal and leaves are drawn here. */

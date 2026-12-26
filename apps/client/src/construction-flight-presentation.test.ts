@@ -98,13 +98,13 @@ it("maps fresh owned actuator telemetry to actual fitting labels without a stock
     kind: "actuator",
   }));
   const outputs = [
-    { shipId: "instance", actuatorId: "uuid-0", throttle: 0.5 },
-    { shipId: "foreign", actuatorId: "uuid-1", throttle: 1 },
+    { shipId: "instance", id: "uuid-0", throttle: 0.5 },
+    { shipId: "foreign", id: "uuid-1", throttle: 1 },
   ];
   expect(authoredExhaustTelemetry("instance", fittings, outputs)).toEqual([
     { actuatorId: LAB_FLIGHT_ACTUATORS[0].id, throttle: 0.5 },
   ]);
-  expect(outputs[0].actuatorId).toBe("uuid-0");
+  expect(outputs[0].id).toBe("uuid-0");
   expect(
     authoredExhaustTelemetry("instance", fittings.slice(1), outputs),
   ).toEqual([]);

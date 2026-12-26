@@ -46,6 +46,14 @@ import {
   type StationWaysState,
 } from "../station-ways-link";
 import { createStationAlarmLight } from "../station-alarm-light";
+import {
+  attachStationBatteryLamps,
+  stationPiecesWithBatteryLamps,
+} from "../station-battery-lamps";
+import {
+  attachStationMachines,
+  stationPiecesWithoutMachineParts,
+} from "../station-machines";
 import { createStationPowerLights } from "../station-power-lights";
 import {
   attachStationSigns,
@@ -124,7 +132,10 @@ export function createStationVessel(
   };
   const view = createStationView(scene, parent, input, {
     ...options,
-    pieces: stationPiecesWithoutWays(given, options.kit),
+    pieces: stationPiecesWithoutWays(
+      stationPiecesWithoutMachineParts(stationPiecesWithBatteryLamps(given)),
+      options.kit,
+    ),
     allPieces: createStationPieces(given),
     foreignLeaves: STATION_WAY_KINDS,
     standing: (deck) => covered?.get(stationDeckId(input.id, deck)),
@@ -146,6 +157,16 @@ export function createStationVessel(
   );
   const overview = createStationOverview(view.station);
   const lights = createStationPowerLights(view.station.plan, view.materials);
+  const drawBattery = given.fixture?.["equipment:battery"],
+    batteries = drawBattery
+      ? attachStationBatteryLamps(scene, view, drawBattery)
+      : undefined,
+    machines = drawBattery ? attachStationMachines(scene, view) : undefined;
+  const none: readonly Float32Array[] = [];
+  let soft = {
+    of: [none, none],
+    all: none,
+  };
   const shops = attachStationShops(scene, view, options.docked);
   const armoury = attachStationArmoury(scene, view);
   const alarm = createStationAlarmLight(view.station, view.materials, view);
@@ -375,12 +396,23 @@ export function createStationVessel(
       );
       if (lit) view.setDark((dark = lights.dark()));
       const sharedMs = live ? ways.nowMs() : Date.now();
+      const charged = batteries?.update(state.stationWays?.batteries, {
+        dt,
+        nowMs: sharedMs,
+        dark,
+        still: state.reducedMotion,
+      });
+      const moved = machines?.update(state.stationWays?.machines, {
+        dt,
+        dark,
+        still: state.reducedMotion,
+      });
       const warned = alarm.update(state.stationAlarm, {
         dt,
         nowMs: sharedMs,
         still: state.reducedMotion || state.reducedFlash,
       });
-      changed = lit || warned || changed;
+      changed = lit || charged || moved || warned || changed;
       shops.look(frame.deck, [at.x, at.y]);
       changed =
         shops.live({
@@ -404,7 +436,10 @@ export function createStationVessel(
         }) || changed;
       if (live) {
         const drawn = ways.draw(at, toCamera, view.rooms.visible);
-        changed = view.addGlow(ways.glows()) || drawn || changed;
+        const of = [ways.glows(), batteries?.glows() ?? none];
+        if (of.some((cards, i) => cards !== soft.of[i]))
+          soft = { of, all: of.flat() };
+        changed = view.addGlow(soft.all) || drawn || changed;
       }
       if (!signs) return changed;
       if (guide !== state.stationGuide)
@@ -477,6 +512,7 @@ export function createStationVessel(
       shops.dispose();
       ways.dispose();
       view.dispose();
+      machines?.dispose();
     },
   };
 }

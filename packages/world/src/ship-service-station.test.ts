@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import { HOME_SYSTEM } from "@sidereal/content/star-systems";
+import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
 import { placedShips } from "./ship-place";
 import { serviceStation } from "./ship-service-station";
 
@@ -73,6 +73,18 @@ describe("serviceStation coarse cell gating (#361)", () => {
     });
     expect(serviceStation(db, "ship-1")).toBeUndefined();
     expect(motionFind).not.toHaveBeenCalled();
+  });
+
+  test("a depot goes along with the gate it stands at", () => {
+    const { depot, id: systemId } = ACUBENS,
+      { db } = makeViewDb({ x: 0, y: 0 }),
+      at = { x: depot.x + 5_000, y: depot.y },
+      here = { ...{ ...at, systemId }, ...{ vx: 0, vy: 0 } },
+      gates: object[] = [];
+    db.transitGateStructure = { gateId: { find: () => gates[0] } };
+    expect(serviceStation(db, "ship-1", here)).toBeUndefined();
+    gates.push({ systemId, ...at });
+    expect(serviceStation(db, "ship-1", here)?.stationId).toBe(depot.id);
   });
 
   test("a ship at a berth of a station with a plan is served there, and not before it is docked", () => {

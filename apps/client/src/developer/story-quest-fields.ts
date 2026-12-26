@@ -124,7 +124,7 @@ export function questTermGroups(
         {
           id: "quest-minutes",
           label: "Time limit (min)",
-          description: "Up to the report. Blank = no limit.",
+          description: "Up to the last step. Blank = no limit.",
           kind: "text",
           max: 5,
           value: q.minutes === undefined ? "" : String(q.minutes),

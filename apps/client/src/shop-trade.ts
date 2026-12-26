@@ -4,17 +4,22 @@ import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
   DELIVERY_ROUTES,
   type DeliveryRoute,
+  SHOP_PRICES,
   stockKind,
 } from "@sidereal/content/shop-economy";
 import {
   type ShopOffer,
   shopModels,
   shopOffers,
+  STATION_SHOPS,
   type StationShop,
   wareKey,
 } from "@sidereal/content/station-shops";
+import { lackAt, STATION_TRADE } from "@sidereal/content/station-trade";
+import { nameText } from "@sidereal/canvas-ui/kit";
+import { bulkOffers } from "@sidereal/sim/station-shops";
 import type { DbConnection } from "@sidereal/net";
-import { parseCargo, purseNow } from "@sidereal/sim/station-economy";
+import { parseCargo, payMany, purseNow } from "@sidereal/sim/station-economy";
 
 /** "in 2 h 10 min". */
 export function inTime(ms: number): string {
@@ -25,6 +30,13 @@ export function inTime(ms: number): string {
     ? "now"
     : `in ${[hours && `${hours} h`, rest && `${rest} min`].filter(Boolean).join(" ")}`;
 }
+/** "3 h ago". */
+const agoText = (ms: number) =>
+  ms < 5 * 60_000
+    ? "just now"
+    : ms < 3_600_000
+      ? `${Math.round(ms / 60_000)} min ago`
+      : `${Math.round(ms / 3_600_000)} h ago`;
 const routeOf = (shop: StationShop, offer: ShopOffer): DeliveryRoute => {
   const kind = stockKind(shop, offer);
   return kind === "metal"
@@ -39,6 +51,8 @@ export interface TradeNow {
   /** The ship that is meant, for a tester who calls it. */
   route?: DeliveryRoute;
   stationId?: string;
+  /** What another station gives for one kilogram, and how old that is. */
+  news(definitionId: string): string | undefined;
   /** Units of one good on that ship. */
   coming(offer: ShopOffer): number;
 }
@@ -73,12 +87,52 @@ export function tradeOf(
         of.length,
     };
   });
+  const lacks = bulkOffers(shop).filter(({ definitionId }) =>
+      lackAt(shop.planId, definitionId),
+    ),
+    others = [...(db.visibleTradeNews?.iter() ?? [])];
   return {
+    news: (definitionId) => {
+      for (const { planId, name, seenMicros, stockJson } of others) {
+        const lack = lackAt(planId, definitionId),
+          buyer =
+            lack &&
+            STATION_SHOPS.filter((s) => s.planId === planId)
+              .flatMap(bulkOffers)
+              .find((o) => o.definitionId === definitionId);
+        if (!buyer) continue;
+        const { [definitionId]: quantity = 0 } = JSON.parse(
+            stockJson,
+          ) as Record<string, number>,
+          each =
+            Number(
+              payMany(
+                (lack.pays / SHOP_PRICES.pay.empty) * 1_000,
+                { quantity, full: buyer.full },
+                1,
+              ),
+            ) / 1_000;
+        return `${nameText(name)} paid ${each.toFixed(1)} a kg ${agoText(now - Number(seenMicros) / 1000)}.`;
+      }
+    },
     view: {
+      lacks: {
+        goods: lacks.flatMap(
+          (o) => inventoryDefinition(o.definitionId)?.name ?? [],
+        ),
+        at:
+          others.find(({ planId }) =>
+            lacks.some(
+              (o) => o.definitionId in (STATION_TRADE[planId]?.has ?? {}),
+            ),
+          )?.name ?? "",
+      },
       ship: next && {
         name: DELIVERY_ROUTES[next.route as DeliveryRoute].name,
         when: inTime(Number(next.arrivesMicros) / 1000 - now),
         brings: next.loaded ? cargo.size : undefined,
+        news:
+          next.news === "lost" || next.news === "late" ? next.news : undefined,
       },
       short: shopModels(shop)
         .filter(({ definitionId }) =>

@@ -45,7 +45,7 @@ import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import { LIQUID_DENSITY_KG_PER_LITRE } from "@sidereal/content/inventory";
 import { isTestCopy } from "./armoury";
 import { canReadGame } from "./auth";
-import { crateInStationBeam } from "./cargo-in-beam";
+import { CRATE_SEALED, crateInStationBeam, crateSealed } from "./cargo-in-beam";
 import { gridStorageOf } from "./grid-storage";
 import { canAccessShipCargo } from "./cargo-containers";
 import {
@@ -161,7 +161,7 @@ function itemDims(
   return item.rotated ? { width: h, height: w } : { width: w, height: h };
 }
 
-function findGridSlot(
+export function findGridSlot(
   width: number,
   height: number,
   existing: readonly { x: number; y: number; w: number; h: number }[],
@@ -1574,6 +1574,108 @@ export function spawnFieldLootCrate(
   return pile;
 }
 
+/** Crates with the goods of a lost supply ship (#1441), one beside the other round its hull. Goods that
+ * find no room in this many crates are lost with it. */
+const CARGO_CRATES_MOST = 8;
+const CARGO_CRATE_GAP_M = 9;
+export function layCargo(
+  ctx: Context,
+  from: {
+    shipId: string;
+    name: string;
+    /** The colours of the crates. */
+    theme: string;
+    systemId: string;
+    x: number;
+    y: number;
+    /** From the middle of the ship to the crates. */
+    besideM: number;
+  },
+  goods: readonly {
+    definitionId: string;
+    quality: string;
+    level?: number;
+    count: number;
+  }[],
+) {
+  const defs = itemDefinitions(ctx);
+  let crates = 0,
+    pile: SalvageRow | undefined,
+    massLeft = 0,
+    occupied: { x: number; y: number; w: number; h: number }[] = [];
+  /** A free place in this crate, or in a new one. */
+  const spotFor = (w: number, h: number, massKg: number) => {
+    for (;;) {
+      const slot =
+        pile &&
+        massKg <= massLeft &&
+        occupied.length < SALVAGE_LIMITS.maxItemsPerSalvage
+          ? findGridSlot(
+              SALVAGE_GRID_WIDTH,
+              SALVAGE_GRID_HEIGHT,
+              occupied,
+              w,
+              h,
+            )
+          : undefined;
+      if (slot) return slot;
+      if ((pile && !occupied.length) || crates === CARGO_CRATES_MOST) return;
+      const a =
+        (crates++ - (CARGO_CRATES_MOST - 1) / 2) *
+        (CARGO_CRATE_GAP_M / from.besideM);
+      pile = newPile(ctx, {
+        kind: "loot_crate",
+        sourceId: from.shipId,
+        sourceName: from.name,
+        systemId: from.systemId,
+        x: from.x + Math.cos(a) * from.besideM,
+        y: from.y + Math.sin(a) * from.besideM,
+        ttlMicros: SALVAGE_LIMITS.shipWreckTtlMicros,
+        theme: from.theme,
+        debris: "machine:6",
+      });
+      massLeft = WRECK_MAX_MASS_KG;
+      occupied = [];
+    }
+  };
+  for (const { definitionId, quality, level, count } of goods) {
+    const def = defs.find({ id: "", definitionId });
+    if (!def) continue;
+    const stack = Math.max(
+      1,
+      Math.min(
+        def.maxStack ?? 1,
+        Math.floor(WRECK_MAX_MASS_KG / (def.massKg || 0.01)),
+      ),
+    );
+    for (let left = count; left > 0; left -= stack) {
+      const quantity = Math.min(left, stack),
+        massKg = quantity * def.massKg,
+        slot = spotFor(def.width, def.height, massKg);
+      if (!slot || !pile) break;
+      const itemId = insertGoods(
+        ctx,
+        defs,
+        pile.containerId,
+        { itemId: definitionId, quantity },
+        slot,
+      );
+      createRoll(ctx, {
+        ...{ itemId, definitionId, level: level ?? 1, source: "found" },
+        quality: quality as ItemQuality,
+        event: `freighter:${from.shipId}:${itemId}`,
+      });
+      massLeft -= massKg;
+      occupied.push({
+        ...{ x: slot.x, y: slot.y },
+        ...(slot.rotated
+          ? { w: def.height, h: def.width }
+          : { w: def.width, h: def.height }),
+      });
+    }
+  }
+}
+
 /** Delete an emptied salvage container immediately (used after contact/beam pickup of ore chunks). */
 export function deleteEmptySalvageContainer(
   ctx: Context,
@@ -1721,6 +1823,7 @@ export function lootSalvageItem(ctx: Context, args: LootSalvageItemArgs) {
     destShipId = cargoRow?.shipId ?? dest.shipId;
     if (!destShipId || !canAccessShipCargo(ctx, destShipId, actor, now))
       fail("Target ship container access denied");
+    if (crateSealed(ctx.db, dest.id)) fail(CRATE_SEALED);
     if (eva || actor.shipId !== destShipId)
       fail("Board the target ship to loot into its cargo container");
     const dist = Math.hypot(

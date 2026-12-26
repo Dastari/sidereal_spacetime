@@ -77,6 +77,25 @@ export const stationDelivery = table(
     goods: t.string(),
   },
 );
+/** What a station had of the goods that others trade with it (#1441), as its last supply ship saw it. */
+export const stationTradeNews = table(
+  { name: "station_trade_news", public: false },
+  {
+    stationId: t.string().primaryKey(),
+    /** When the ship left. */
+    seenMicros: t.i64(),
+    /** JSON {definitionId: units on the shelf}. */
+    stockJson: t.string(),
+  },
+);
+/** That, of the other stations, for whoever stands in a shop. */
+export const visibleTradeNewsProjection = t.row("VisibleTradeNewsRow", {
+  stationId: t.string().primaryKey(),
+  planId: t.string(),
+  name: t.string(),
+  seenMicros: t.i64(),
+  stockJson: t.string(),
+});
 /** Every movement of stock and of the purse, one row for each event. Never changed or deleted. */
 export const stationStockChange = table(
   { name: "station_stock_change", public: false },
@@ -85,7 +104,7 @@ export const stationStockChange = table(
     id: t.string().primaryKey(),
     stationId: t.string(),
     /** opening | new-goods | supply | parts | metal | residents | works | yard | ship-called |
-     * player-buy | player-sell | ship-buy | developer */
+     * freighter-lost (its goods are gone) | freighter-late (ref: the arrival it had before) | player-buy | player-sell | ship-buy | developer */
     kind: t.string(),
     /** The character who bought or sold, the account that called the ship, or empty. */
     actorId: t.string(),
