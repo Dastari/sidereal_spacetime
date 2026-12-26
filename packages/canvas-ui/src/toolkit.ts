@@ -535,6 +535,8 @@ type Listens = Pick<HTMLElement, "addEventListener" | "removeEventListener">;
 /** The page lies on a screen in the world, where the player's monitor has few
  * pixels for it. The limit holds for every part of the kit. */
 export interface CanvasScreen {
+  /** A text screen: frames of double lines, and lists that are typed out. */
+  readonly text?: boolean;
   /** No text is drawn smaller than this. */
   readonly least: number;
   /** For tests: a text that asked for less, and one that lost letters. */

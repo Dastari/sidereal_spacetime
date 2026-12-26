@@ -18,6 +18,7 @@ export interface ScreenSource {
   wake?(): number | undefined;
 }
 
+const LINE_MS = 70;
 export function createSheetView(
   source: ScreenSource,
   leave: () => void,
@@ -25,9 +26,11 @@ export function createSheetView(
   let id = "",
     page = 0,
     pages = 1,
+    began = 0,
     ui: CanvasUI | undefined;
   const turn = (next: number) => {
     page = Math.min(pages - 1, Math.max(0, next));
+    began = performance.now();
     ui?.invalidate();
   };
   return {
@@ -37,11 +40,18 @@ export function createSheetView(
       if (sheet.id !== id) {
         id = sheet.id;
         page = 0;
+        began = performance.now();
       }
       const room = drawScreenFrame(on, look, {
         ...{ id: "screen", title: sheet.title, icon: sheet.icon, close: leave },
       });
-      pages = drawSheet(on, room, sheet, { page, turn });
+      // A text screen types its lines, eight at the most.
+      const typed =
+        look.text && !on.reducedMotion()
+          ? 1 + Math.floor((performance.now() - began) / LINE_MS)
+          : Infinity;
+      if (typed < 12) on.wake(LINE_MS);
+      pages = drawSheet(on, room, sheet, { page, turn, typed });
       page = Math.min(page, pages - 1);
       const wake = source.wake?.();
       if (wake !== undefined) on.wake(wake);

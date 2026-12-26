@@ -114,7 +114,12 @@ export function drawSheet(
   ui: CanvasUI,
   r: Rect,
   sheet: ScreenSheet,
-  at: { page: number; turn: (page: number) => void },
+  at: {
+    page: number;
+    turn: (page: number) => void;
+    /** So many tiles are on the glass by now. */
+    typed?: number;
+  },
 ): number {
   const upright = r.h > r.w,
     keys = sheet.keys ?? [],
@@ -125,9 +130,9 @@ export function drawSheet(
   // whether the rest needs a second page.
   const above = (rows: number) =>
     rows ? { ...r, h: r.h - rows * KEY_H - (rows - 1) * GAP - 10 } : r;
-  let leaves = leavesOf(ui, above(keyRows), sheet, upright);
+  let leaves = leavesOf(ui, above(keyRows), sheet, upright, at.typed);
   if (leaves.length > 1 && !keyRows)
-    leaves = leavesOf(ui, above(1), sheet, upright);
+    leaves = leavesOf(ui, above(1), sheet, upright, at.typed);
   const pages = leaves.length,
     page = Math.min(at.page, pages - 1);
   leaves[page]!();
@@ -142,6 +147,7 @@ function leavesOf(
   r: Rect,
   sheet: ScreenSheet,
   upright: boolean,
+  typed = Infinity,
 ): Leaf[] {
   const { picture, figure } = sheet,
     tiles = sheet.tiles ?? [],
@@ -179,20 +185,22 @@ function leavesOf(
         const from = n * cells.each;
         return () => {
           before();
-          tiles.slice(from, from + cells.each).forEach((tile, i) =>
-            drawTile(
-              ui,
-              {
-                x: body.x + (i % cells.columns) * (cells.w + cells.gap),
-                y:
-                  body.y +
-                  Math.floor(i / cells.columns) * (cells.h + cells.gap),
-                ...{ w: cells.w, h: cells.h },
-              },
-              tile,
-              cells.pictures,
-            ),
-          );
+          tiles
+            .slice(from, from + Math.min(cells.each, typed))
+            .forEach((tile, i) =>
+              drawTile(
+                ui,
+                {
+                  x: body.x + (i % cells.columns) * (cells.w + cells.gap),
+                  y:
+                    body.y +
+                    Math.floor(i / cells.columns) * (cells.h + cells.gap),
+                  ...{ w: cells.w, h: cells.h },
+                },
+                tile,
+                cells.pictures,
+              ),
+            );
         };
       },
     );
@@ -274,6 +282,9 @@ function leavesOf(
 }
 
 const markOf = (h: number) => Math.min(30, h - 16);
+/** Room for the sign of a line: a picture of a thing is wider than an icon. */
+const signOf = (art: ScreenArt | undefined, h: number) =>
+  !art ? 0 : typeof art === "function" ? 58 : markOf(h);
 /** A name or a figure has not even a line of its own. */
 const tooLong = (
   ui: CanvasUI,
@@ -284,7 +295,7 @@ const tooLong = (
     textWidth(ui, label, LETTER),
     value ? textWidth(ui, value, LARGE) : 0,
   ) >
-  cell.w - 20 - (art ? markOf(cell.h) + 9 : 0);
+  cell.w - 20 - (art ? signOf(art, cell.h) + 9 : 0);
 
 /** How many tiles fit, and how large they are. */
 function grid(
@@ -296,14 +307,16 @@ function grid(
   const facts = !tiles.some((t) => t.run),
     // Facts lie closer than things to press.
     gap = facts ? 6 : GAP,
-    pictures = tiles.some((t) => typeof t.art === "function"),
+    // A text screen lists its goods line by line.
+    listed = !!ui.screen?.text && tiles.length > 0 && r.w >= 300,
+    pictures = !listed && tiles.some((t) => typeof t.art === "function"),
     // On a narrow glass a picture stands beside its name, one tile a row.
     beside = pictures && r.w < 300,
     least = beside
       ? { w: r.w, h: 70 }
       : pictures
         ? { w: 146, h: 82 }
-        : { w: 168, h: 50 },
+        : { w: 168, h: listed ? 36 : 50 },
     // A name breaks between its words, never within one.
     word =
       pictures && !beside
@@ -330,6 +343,17 @@ function grid(
     })
   )
     columns--;
+  // A line of a list is as long as every name and price needs.
+  if (listed)
+    columns =
+      columns > 1 &&
+      tiles.every(
+        ({ label, value = "", art }) =>
+          textWidth(ui, label, LETTER) + textWidth(ui, value, LARGE) + 30 <=
+          wide(2) - (art ? signOf(art, 36) + 9 : 0),
+      )
+        ? 2
+        : 1;
   const w = wide(columns);
   // Facts need one line as long as every value has room beside its name.
   if (
@@ -343,7 +367,7 @@ function grid(
   )
     least.h = 36;
   const rows = Math.floor((r.h + gap) / (least.h + gap)),
-    shown = Math.max(1, Math.min(4, rows)),
+    shown = Math.max(1, Math.min(listed ? 5 : 4, rows)),
     // Few tiles are not stretched over the whole glass.
     used = Math.min(shown, Math.max(1, Math.ceil(tiles.length / columns))),
     h = Math.min(least.h * 1.7, (r.h - gap * (used - 1)) / used);
@@ -366,7 +390,7 @@ function broken(ui: CanvasUI, text: string, w: number, size: number) {
 
 const lettersOf = (ui: CanvasUI, text: string, w: number, most = 2) =>
   clampLines(ui, text, w, most, LETTER, "label").lines;
-function drawTile(
+export function drawTile(
   ui: CanvasUI,
   r: Rect,
   tile: ScreenTile,
@@ -426,7 +450,7 @@ function drawTile(
       );
       return;
     }
-    const mark = tile.art ? markOf(r.h) : 0,
+    const mark = signOf(tile.art, r.h),
       left = x + (mark ? mark + 9 : 0),
       room = x + w - left,
       name = textWidth(ui, tile.label, LETTER),
@@ -438,7 +462,9 @@ function drawTile(
     if (tile.art)
       drawArt(
         ui,
-        { x, y: y + (r.h - mark) / 2, w: mark, h: mark },
+        typeof tile.art === "function"
+          ? { x, y: y + 3, w: mark, h: r.h - 6 }
+          : { x, y: y + (r.h - mark) / 2, w: mark, h: mark },
         tile.art,
         color,
       );
@@ -472,8 +498,11 @@ function drawTile(
       ...{ selected: tile.chosen, disabled: tile.disabled },
       description:
         tile.description ?? tile.label + (tile.value ? ", " + tile.value : ""),
-      content: ({ style, offset }) =>
-        inside(tile.disabled ? palette.muted : style.text, offset),
+      content: ({ style, offset }) => {
+        if (ui.screen?.text && r.h >= TWO_LINES)
+          ui.ctx.strokeRect(r.x + 3.5, r.y + 3.5 + offset, r.w - 7, r.h - 7);
+        inside(tile.disabled ? palette.muted : style.text, offset);
+      },
     });
     return;
   }

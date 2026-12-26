@@ -60,6 +60,9 @@ export interface ScreenLook {
   readonly emblem?: Exclude<EmblemId, "none"> | "medical";
   /** Lines of an old picture tube. */
   readonly tube?: boolean;
+  /** A text screen: one colour on black, frames of double lines, a cursor, and
+   * lists that are typed out line by line. */
+  readonly text?: boolean;
 }
 
 interface Seeds {
@@ -170,16 +173,52 @@ function skin(s: Seeds): UiSkin {
   };
 }
 
-const MONO = { face: "number", scale: 1 } as const;
+const MONO = { face: "number", scale: 1, weight: 700 } as const;
 const typed: UiSkin["faces"] = {
   label: MONO,
   body: MONO,
-  title: { face: "number", scale: 1 },
+  title: MONO,
+  number: MONO,
 };
 const PLATE: UiSkin["faces"] = { title: { face: "label", scale: 1.3 } };
 const CALM: UiSkin["faces"] = {
   title: { face: "body", scale: 1.05 },
 };
+/** One colour on black. What is chosen or the way on is a full block with dark
+ * letters, as on the terminals of old. */
+function terminal(p: {
+  main: string;
+  text: string;
+  soft: string;
+  line: string;
+  night: string;
+  warning: string;
+  danger: string;
+  success: string;
+}): UiSkin {
+  const made = skin({
+      ...p,
+      ...{ panel: mix(p.night, p.main, 0.07), top: mix(p.night, p.main, 0.1) },
+      ...{ muted: mix(p.line, p.soft, 0.4), bar: "blocks", mark: "arrow" },
+      ...{ cut: 0, glow: 0, border: 1.5, faces: typed },
+    }),
+    block = (tone: string): ControlPaint => [
+      tone,
+      mix(tone, "#ffffff", 0.3),
+      mix(tone, "#000000", 0.25),
+      mix(tone, "#ffffff", 0.2),
+      tone,
+      p.night,
+    ];
+  return {
+    ...made,
+    controls: {
+      ...made.controls,
+      ...{ primary: block(p.main), danger: block(p.danger) },
+      ...{ warning: block(p.warning), success: block(p.success) },
+    },
+  };
+}
 const sign = (id: keyof typeof FACTION_EMBLEMS) => FACTION_EMBLEMS[id].emblem;
 
 export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
@@ -207,21 +246,19 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
     },
     emblem: sign("federation"),
   },
-  // Oxblood and soot, orange lamps, ochre letters.
+  // Old text terminals, in the orange of their lamps.
   riftjack: {
-    skin: skin({
-      ...{ corner: "slant", bar: "slant", mark: "edge" },
-      ...{ night: "#120505", panel: "#2c0d0a", top: "#54150f" },
-      ...{ main: "#ff7a1c", line: "#a8402a" },
-      ...{ text: "#ffeed6", soft: "#eab58c", muted: "#b17f64" },
-      ...{ danger: "#ff4a5e", warning: "#ffd84a", cut: 14, border: 2 },
-      faces: PLATE,
+    skin: terminal({
+      ...{ night: "#0d0300", main: "#ff7414", line: "#b04a0a" },
+      ...{ text: "#ffa24d", soft: "#e8863a" },
+      ...{ warning: "#ffd23a", danger: "#ff4a4a", success: "#ffc27a" },
     }),
     band: {
-      ...{ fill: "#a51f16", ink: "#fff1d8" },
-      ...{ mark: "scratches", markColor: "#ff9a3c" },
+      ...{ fill: "#ff7414", ink: "#160500" },
+      ...{ mark: "none", markColor: "#ff7414" },
     },
     emblem: sign("riftjack"),
+    ...{ tube: true, text: true },
   },
   // Mining yellow on charcoal.
   industrial: {
@@ -273,21 +310,19 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
     },
     emblem: sign("helix"),
   },
-  // Rust and orange primer over iron, copper patches.
+  // The same terminals with a warmer tube, bought and traded.
   corsair: {
-    skin: skin({
-      ...{ corner: "patch", bar: "hatch", mark: "arrow" },
-      ...{ night: "#140c09", panel: "#33190f", top: "#5e2b16" },
-      ...{ main: "#ff9340", line: "#a3603a" },
-      ...{ text: "#fff0e2", soft: "#ecbd99", muted: "#b28a6e" },
-      ...{ warning: "#ffdf57", cut: 10, glow: 0.7 },
-      faces: PLATE,
+    skin: terminal({
+      ...{ night: "#0c0700", main: "#ffa51f", line: "#a5640c" },
+      ...{ text: "#ffc766", soft: "#eaa440" },
+      ...{ warning: "#ffe88a", danger: "#ff5a36", success: "#ffe0a0" },
     }),
     band: {
-      ...{ fill: "#d2591f", ink: "#fff4e6" },
-      ...{ mark: "studs", markColor: "#ffc79a" },
+      ...{ fill: "#ffa51f", ink: "#170c00" },
+      ...{ mark: "none", markColor: "#ffa51f" },
     },
     emblem: sign("corsair"),
+    ...{ tube: true, text: true },
   },
   // Sage plates, pine frames, sand panels.
   verdant: {
@@ -442,11 +477,11 @@ const alerts = new Map<ScreenTheme, ScreenLook>();
 function alertLook(theme: ScreenTheme): ScreenLook {
   const known = alerts.get(theme);
   if (known) return known;
-  const { skin: worn, emblem, tube } = SCREEN_LOOKS[theme],
+  const { skin: worn, emblem, tube, text } = SCREEN_LOOKS[theme],
     { frame, faces } = worn ?? {},
     { corner } = frame ?? {};
   const made: ScreenLook = {
-    ...{ emblem, tube },
+    ...{ emblem, tube, text },
     skin: skin({
       ...{ night: "#2a0006", panel: "#5e0312", top: "#96061f" },
       ...{ main: "#ffffff", line: "#ff7480" },

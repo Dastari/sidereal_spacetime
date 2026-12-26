@@ -9,9 +9,11 @@ import type { ScreenTheme, WorldScreen } from "@sidereal/content/world-screens";
 import { canvasPixels, glassPixels } from "@sidereal/content/screen-fit";
 import {
   createScreenPage,
+  createSignPaper,
   createSheetView,
 } from "../../packages/canvas-ui/src/screens";
 import {
+  SAMPLE_SIGNS,
   SAMPLE_SIZES,
   sampleScreen,
   sampleSource,
@@ -46,8 +48,10 @@ const sheet = {
       await document.fonts.load(`${face} 20px "Barlow Condensed"`);
     const canvas = document.createElement("canvas");
     if (t.size === "today") today(canvas, t);
+    else if (t.size === "sign") sign(canvas, t);
     else await glass(canvas, t);
-    if (!t.lines || t.size === "today") return canvas.toDataURL("image/png");
+    if (!t.lines || t.size === "today" || t.size === "sign")
+      return canvas.toDataURL("image/png");
     const real = glassPixels(
       SAMPLE_SIZES.find((s) => s.id === t.size)!,
       (t.viewer ?? "own") === "own" ? "use" : "room",
@@ -62,6 +66,23 @@ const sheet = {
     return small.toDataURL("image/png");
   },
 };
+
+/** A sign of elements, `scale` pixels to a centimetre. */
+function sign(canvas: HTMLCanvasElement, t: Tile) {
+  const { widthM, heightM, draw } =
+      SAMPLE_SIGNS[t.page as keyof typeof SAMPLE_SIGNS],
+    scale = 4;
+  canvas.width = widthM * 100 * scale;
+  canvas.height = heightM * 100 * scale;
+  createSignPaper(canvas.getContext("2d")!).paint(
+    {
+      ...{ width: canvas.width, height: canvas.height, scale, least: 8 },
+      ...{ theme: t.theme ?? "plain", alert: t.alert },
+      cut: (text) => errors.push(`${t.page}: ${text}`),
+    },
+    draw,
+  );
+}
 
 async function glass(canvas: HTMLCanvasElement, t: Tile) {
   const size = SAMPLE_SIZES.find((s) => s.id === t.size)!,

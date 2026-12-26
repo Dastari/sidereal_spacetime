@@ -63,7 +63,8 @@ export function canvasFont(size: number, role: CanvasTypeface = "label") {
     role = skin.face;
     size = Math.round(size * (skin.scale ?? 1) * 4) / 4;
   }
-  const { family, weight, fallback } = faces[role];
+  const { family, fallback } = faces[role],
+    weight = skin?.weight ?? faces[role].weight;
   return weight + " " + size + 'px "' + family + '", ' + fallback;
 }
 

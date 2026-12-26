@@ -94,6 +94,63 @@ function createGlass() {
   };
 }
 
+/** An interface that paints on a canvas somebody else owns. */
+const pageOn = (
+  glass: ReturnType<typeof createGlass>,
+  g: CanvasRenderingContext2D,
+  sent: (part: Rect | undefined) => void,
+) =>
+  new CanvasUI(
+    glass.canvas,
+    () => ({
+      texture: {
+        hasAlpha: true,
+        getContext: () => g,
+        // The canvas belongs to the glass, which sets its size.
+        scaleTo() {},
+        send: sent,
+        dispose() {},
+      },
+      stop() {},
+    }),
+    { glass: glass.keys, label: "Screen" },
+  );
+
+/** For signs that nobody presses: draws elements in the colours of a theme on a
+ * canvas of the caller, once for each call. */
+export function createSignPaper(g: CanvasRenderingContext2D) {
+  const glass = createGlass(),
+    ui = pageOn(glass, g, () => {});
+  ui.reducedMotion = () => true;
+  return {
+    paint(
+      sign: {
+        /** Pixels of the canvas, and how many of them are one unit of the page. */
+        readonly width: number;
+        readonly height: number;
+        readonly scale: number;
+        /** Least letter in units. A text that asks for less is reported. */
+        readonly least: number;
+        readonly theme: ScreenTheme;
+        readonly alert?: boolean;
+      } & Pick<CanvasScreen, "small" | "cut">,
+      draw: (ui: CanvasUI, look: ScreenLook) => void,
+    ) {
+      const { small, cut, least } = sign,
+        look = screenLook(sign.theme, sign.alert);
+      glass.size(sign.width, sign.height);
+      ui.scale = sign.scale;
+      ui.skin = look.skin;
+      ui.screen = { small, cut, least, text: look.text };
+      ui.draw = () => draw(ui, look);
+      ui.fluid = true;
+      ui.invalidate();
+      ui.paint();
+    },
+    dispose: () => ui.dispose(),
+  };
+}
+
 export interface ScreenPageHost extends ScreenDrawing {
   /** The interface on the glass, once something was painted. */
   readonly ui: CanvasUI | undefined;
@@ -129,23 +186,9 @@ export function createScreenPage(options: {
     if (!view?.close?.()) options.leave?.();
   };
   function start(g: CanvasRenderingContext2D) {
-    const page = new CanvasUI(
-      glass.canvas,
-      () => ({
-        texture: {
-          hasAlpha: true,
-          getContext: () => g,
-          // The canvas belongs to the glass, which sets its size.
-          scaleTo() {},
-          send: (part) => {
-            changed = unite(changed, part ?? whole());
-          },
-          dispose() {},
-        },
-        stop() {},
-      }),
-      { glass: glass.keys, label: "Screen" },
-    );
+    const page = pageOn(glass, g, (part) => {
+      changed = unite(changed, part ?? whole());
+    });
     if (options.reducedMotion) page.reducedMotion = options.reducedMotion;
     page.modal = true;
     page.draw = draw;
@@ -191,7 +234,6 @@ export function createScreenPage(options: {
         size = next;
         fit = fitScreen(screen, use);
         page.scale = width / fit.width;
-        page.screen = { ...options.watch, least: fit.least };
         page.invalidate();
       }
       const look = screenLook(screen.theme, screen.alert);
@@ -200,6 +242,9 @@ export function createScreenPage(options: {
         page.skin = look.skin;
         page.invalidate();
       }
+      const { least } = fit!;
+      if (page.screen?.least !== least || page.screen.text !== look.text)
+        page.screen = { ...options.watch, least, text: look.text };
       // Somebody else's page is never drawn: it may hold their figures.
       const now = screen.viewer === "own" ? JSON.stringify(screen.shows) : "";
       if (now !== shown) {

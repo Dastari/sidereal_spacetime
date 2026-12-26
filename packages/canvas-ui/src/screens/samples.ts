@@ -8,12 +8,23 @@ import type { ScreenTheme, WorldScreen } from "@sidereal/content/world-screens";
 import { createMachineBench, MACHINE_BENCHES } from "../machines/samples";
 import { sampleShop } from "../shop-gallery";
 import type { ShipSystemsState } from "../ship-systems";
+import type { CanvasUI } from "../toolkit";
+import {
+  drawArrowLine,
+  drawNumber,
+  drawRow,
+  drawSignFrame,
+  drawStateLine,
+  type ScreenRow,
+} from "./elements";
+import { drawScreenGround, drawStrip } from "./frame";
 import { createBerthsSource } from "./pages/berths";
 import { createBriefingSource } from "./pages/briefing";
 import { createMachineSource } from "./pages/machine";
 import { createPowerSource } from "./pages/power";
 import { createShopSource } from "./pages/shop";
 import type { ScreenSource } from "./sheet-view";
+import type { ScreenLook } from "./themes";
 
 /** From a thing in the hand to a wall seen across a hall. */
 export const SAMPLE_SIZES = [
@@ -266,3 +277,63 @@ export const sampleScreen = (
   ...{ theme, viewer },
   shows: { kind: "page", page },
 });
+
+/** Signs made of the same elements, in units of a hundredth of a metre. */
+export const SAMPLE_SIGNS = {
+  door: {
+    ...{ widthM: 1.5, heightM: 0.42 },
+    draw(ui: CanvasUI, look: ScreenLook) {
+      const { width: w, height: h } = ui;
+      drawScreenGround(ui, look, { x: 0, y: 0, w, h });
+      drawStrip(
+        ui,
+        look,
+        { x: 0, y: 0, w, h: h * 0.62 },
+        { title: "Smelter", size: 20, edge: 4 },
+      );
+      drawStateLine(
+        ui,
+        { x: 0, y: h * 0.66, w, h: h * 0.34 },
+        { text: "Open to all", tone: "good" },
+      );
+    },
+  },
+  guide: {
+    ...{ widthM: 2.4, heightM: 0.9 },
+    draw(ui: CanvasUI, look: ScreenLook) {
+      const { width: w, height: h } = ui,
+        rows: readonly ScreenRow[] = [
+          { arrowDeg: 0, label: "Cargo bay", code: "C1", value: "35 m" },
+          { arrowDeg: 270, label: "Hangar 1", code: "H1", value: "60 m" },
+          { label: "Lift 2", code: "L2", struck: true, tone: "warning" },
+        ];
+      drawScreenGround(ui, look, { x: 0, y: 0, w, h });
+      drawSignFrame(ui, { x: 0, y: 0, w, h });
+      rows.forEach((row, i) =>
+        drawRow(
+          ui,
+          { x: 9, y: 9 + i * ((h - 18) / 3), w: w - 18, h: (h - 18) / 3 - 3 },
+          row,
+        ),
+      );
+    },
+  },
+  exit: {
+    ...{ widthM: 2.4, heightM: 0.6 },
+    draw(ui: CanvasUI, look: ScreenLook) {
+      const { width: w, height: h } = ui;
+      drawScreenGround(ui, look, { x: 0, y: 0, w, h });
+      drawSignFrame(ui, { x: 0, y: 0, w, h });
+      drawArrowLine(
+        ui,
+        { x: w * 0.55, y: h * 0.28, w: w * 0.4, h: h * 0.44 },
+        { to: "right", t: 1 },
+      );
+      drawNumber(
+        ui,
+        { x: 10, y: 7, w: w * 0.45, h: h - 14 },
+        { value: "Exit", word: "40 m" },
+      );
+    },
+  },
+} as const;

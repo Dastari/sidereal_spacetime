@@ -273,7 +273,15 @@ export interface UiSkin {
   readonly controls?: Partial<Record<ControlVariant, ControlPaint>>;
   /** Another typeface for a role, and its size beside the usual one. */
   readonly faces?: Partial<
-    Record<UiFace, { readonly face: UiFace; readonly scale?: number }>
+    Record<
+      UiFace,
+      {
+        readonly face: UiFace;
+        readonly scale?: number;
+        /** Thicker letters, for a screen read across a room. */
+        readonly weight?: number;
+      }
+    >
   >;
 }
 export type UiFace = "label" | "body" | "title" | "number";

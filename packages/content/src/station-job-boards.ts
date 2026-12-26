@@ -9,13 +9,15 @@ export interface StationJobBoard {
   /** Middle of the glass, metres of the station; z over the floor. */
   at: readonly [x: number, y: number, z: number];
   facingDeg: number;
+  widthM: number;
 }
 /** Read from three steps away, like a wall screen. */
 export const JOB_BOARD_REACH_M = 3;
 export const STATION_JOB_BOARDS: readonly StationJobBoard[] = [
   {
     ...{ planId: "keystone", shopId: "orion-quartermaster", room: "guild" },
-    ...{ at: [166, 75.8, 1.75], facingDeg: 180 },
+    // On the wooden panel beside the door to the gallery.
+    ...{ at: [164.1, 75.62, 1.7], facingDeg: 180, widthM: 1.8 },
   },
 ];
 

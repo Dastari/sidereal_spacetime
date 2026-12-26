@@ -14,8 +14,11 @@ import {
   shopLayout,
 } from "@sidereal/content/station-shop-layout";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
-import { UNIQUE_FACTIONS } from "@sidereal/content/faction-uniques";
-import type { ScreenTheme } from "@sidereal/content/world-screens";
+import {
+  factionTheme,
+  placeTheme,
+  type ScreenTheme,
+} from "@sidereal/content/world-screens";
 import { shipScreens } from "./ship-cameras";
 import { type CompiledStation, wingToStation } from "./station-structure";
 
@@ -40,9 +43,6 @@ export interface PageScreenPlace {
 }
 
 const DESK = { widthM: 0.62, heightM: 0.36, leanDeg: 18 };
-const WALL = { widthM: 2.4, heightM: 1.35, leanDeg: 0 };
-const themeOf = (faction: string | undefined): ScreenTheme =>
-  faction && faction in UNIQUE_FACTIONS ? (faction as ScreenTheme) : "plain";
 
 function shopScreens(station: CompiledStation): PageScreenPlace[] {
   const { plan } = station;
@@ -62,7 +62,8 @@ function shopScreens(station: CompiledStation): PageScreenPlace[] {
     if (!layout || !counter || !wing || counter.size[0] < 2.4) return [];
     const [wide, deep, high] = counter.size,
       room = layout.rooms[0]!,
-      theme = themeOf(shop.faction ?? station.rooms.get(room)?.factionId),
+      theme =
+        factionTheme(shop.faction) ?? placeTheme(plan, station.rooms.get(room)),
       turn = ((counter.rotationDeg + wing.angleDeg) * Math.PI) / 180,
       [sin, cos] = [Math.sin(turn), Math.cos(turn)],
       [x, y] = wingToStation(wing, counter.at),
@@ -87,10 +88,11 @@ function shopScreens(station: CompiledStation): PageScreenPlace[] {
       ...(jobs ? [on(`page:${shop.id}:jobs`, "jobs", -end)] : []),
       ...STATION_JOB_BOARDS.filter(
         ({ planId, shopId }) => planId === plan.id && shopId === shop.id,
-      ).map(({ room, at, facingDeg }): PageScreenPlace => ({
+      ).map(({ room, at, facingDeg, widthM }): PageScreenPlace => ({
         ...{ id: `page:${shop.id}:board`, page: "jobs", about: shop.id },
         ...{ deck: layout.deck, room, theme, at, facingDeg },
-        ...{ ...WALL, mount: "wall", reachM: JOB_BOARD_REACH_M },
+        ...{ widthM, heightM: (widthM * 9) / 16, leanDeg: 0 },
+        ...{ mount: "wall", reachM: JOB_BOARD_REACH_M },
       })),
     ];
   });

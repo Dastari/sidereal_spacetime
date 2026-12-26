@@ -6,6 +6,7 @@
  */
 import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
@@ -17,7 +18,7 @@ import {
   type ScreenUse,
   USE_FILLS,
 } from "@sidereal/content/screen-fit";
-import type { WorldScreen } from "@sidereal/content/world-screens";
+import type { ScreenTheme, WorldScreen } from "@sidereal/content/world-screens";
 import type { PageScreenPlace } from "@sidereal/sim/page-screens";
 import { CanvasTexture } from "../canvas-texture";
 import { setMeshRole } from "../mesh-roles";
@@ -91,6 +92,22 @@ const place = (s: PageScreen) =>
     .concat(s.shape === "curved" ? 1 : 0)
     .join();
 
+interface Housing {
+  shell: string;
+  /** Plates that came from somewhere else, on old and mended devices. */
+  patches?: readonly string[];
+}
+const PLAIN_HOUSING: Housing = { shell: "#2c323c" };
+/** What a device looks like goes with the look of its pages. */
+const HOUSINGS: Partial<Record<ScreenTheme, Housing>> = {
+  federation: { shell: "#d8d2c2" },
+  medical: { shell: "#e6efee" },
+  security: { shell: "#141a28" },
+  industrial: { shell: "#c98f14" },
+  riftjack: { shell: "#6a2414", patches: ["#c96a1c", "#5b6068", "#2c5a4e"] },
+  corsair: { shell: "#7a431c", patches: ["#3c6a78", "#c79a2a"] },
+  amber: { shell: "#4a4335" },
+};
 export function attachPageScreens(
   scene: Scene,
   parent: TransformNode,
@@ -102,7 +119,7 @@ export function attachPageScreens(
 ) {
   const shown = new Map<string, Shown>(),
     housing = new StandardMaterial("page-screen housing", scene);
-  housing.diffuseColor = Color3.FromHexString("#2c323c");
+  // The colour of a housing is in its corners, so that all share one material.
   housing.specularColor = Color3.FromHexString("#1a1e24");
   // Rooms without lamps still show an outline around the light of the glass.
   housing.emissiveColor = Color3.FromHexString("#0b0d11");
@@ -114,12 +131,14 @@ export function attachPageScreens(
     bytes = 0;
 
   /** Housing, and what holds it, as one mesh. */
-  function standOf({ widthM, heightM, mount, leanDeg }: PageScreen) {
+  function standOf({ widthM, heightM, mount, leanDeg, theme }: PageScreen) {
+    const { shell, patches = [] } = HOUSINGS[theme] ?? PLAIN_HOUSING;
     const box = (
       w: number,
       h: number,
       d: number,
       at: [number, number, number],
+      color: string = shell,
     ) => {
       const part = CreateBox(
         "page-screen part",
@@ -127,6 +146,13 @@ export function attachPageScreens(
         scene,
       );
       part.position.set(...at);
+      const { r, g, b } = Color3.FromHexString(color);
+      part.setVerticesData(
+        VertexBuffer.ColorKind,
+        Array.from({ length: part.getTotalVertices() }, () => [
+          ...[r, g, b, 1],
+        ]).flat(),
+      );
       return part;
     };
     const parts = [
@@ -135,6 +161,23 @@ export function attachPageScreens(
         0,
         -DEPTH_M / 2 - 0.004,
       ]),
+      // Plates of other devices over the worn corners, in front of the rim only.
+      ...patches.map((color, i) => {
+        const side = i % 2 ? 1 : -1,
+          up = i % 3 ? -1 : 1,
+          w = Math.min(0.16, widthM * 0.22) * (i ? 0.8 : 1);
+        return box(
+          w,
+          BEZEL_M * 1.1,
+          0.012,
+          [
+            side * (widthM / 2 - w * 0.55),
+            up * (heightM / 2 + BEZEL_M * 0.5),
+            0.004,
+          ],
+          color,
+        );
+      }),
     ];
     if (mount === "desk") {
       const lean = (leanDeg * Math.PI) / 180,

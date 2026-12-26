@@ -26,6 +26,8 @@ export function drawScreenFrame(
 ): Rect {
   const r = { x: 0, y: 0, w: ui.width, h: ui.height };
   drawScreenGround(ui, look, r);
+  if (look.text)
+    drawDoubleLine(ui, { x: 4, y: STRIP + 4, w: r.w - 8, h: r.h - STRIP - 8 });
   ui.panels.push(r);
   ui.hits.push({
     ...{ id: page.id + "-surface", label: page.title, rect: r },
@@ -42,6 +44,7 @@ export function drawScreenFrame(
         size: 20,
         edge: EDGE,
         leave: 52,
+        cursor: true,
       },
     },
   );
@@ -53,9 +56,11 @@ export function drawScreenFrame(
     page.close,
     { icon: "close", description: "Leave the screen" },
   );
+  // Clear of the frame of a text screen.
+  const air = look.text ? 14 : 10;
   return {
-    ...{ x: EDGE, y: STRIP + 10, w: r.w - EDGE * 2 },
-    h: r.h - STRIP - 10 - EDGE,
+    ...{ x: EDGE, y: STRIP + air, w: r.w - EDGE * 2 },
+    h: r.h - STRIP - air - EDGE,
   };
 }
 
@@ -71,6 +76,8 @@ export function drawStrip(
     edge: number;
     /** Room for the way out. */
     leave?: number;
+    /** Somebody types here: only on a text screen. */
+    cursor?: boolean;
     /** Seconds since the page began: the marks move along with it. Left out on a
      * page that somebody works with. */
     t?: number;
@@ -94,7 +101,9 @@ export function drawStrip(
     // A narrow glass has no room for a form of its own.
     form = r.w - (p.leave ?? 0) > wide + r.h * 2 ? band.form : undefined,
     plate = p.edge + wide + r.h * 1.1,
-    bottom = r.y + r.h;
+    bottom = r.y + r.h,
+    // Checks stand under the letters, not behind them.
+    middle = r.y + (r.h - (band.mark === "checks" ? r.h / 4 : 2)) / 2;
   c.fillStyle = band.fill;
   if (form === "plate") {
     c.fillStyle = uiTheme.surface.inset;
@@ -119,14 +128,37 @@ export function drawStrip(
     form === "centre" ? undefined : ([plate, r.w - (p.leave ?? 0)] as const);
   drawMark(ui, look, r, p.t ?? 0, loose);
   let x = r.x + (form === "centre" ? (r.w - wide) / 2 : p.edge);
-  const at = { x, y: r.y + (r.h - mark) / 2 - 1, w: mark, h: mark };
+  const at = { x, y: middle - mark / 2, w: mark, h: mark };
   if (look.emblem) drawEmblem(ui, look, at);
   else if (p.icon) drawArt(ui, at, p.icon, band.ink);
   x += lead;
-  if (fits)
-    drawText(ui, title, x, r.y + (r.h - size) / 2 - 1, {
-      ...{ size, face, color: band.ink },
-    });
+  if (!fits) return;
+  drawText(ui, title, x, middle - size / 2, {
+    ...{ size, face, color: band.ink },
+  });
+  if (!look.text || !p.cursor) return;
+  // A second on, a second off.
+  const now = performance.now();
+  if (!ui.reducedMotion()) ui.wake(1000 - (now % 1000) + 1);
+  if (!ui.reducedMotion() && Math.floor(now / 1000) % 2) return;
+  c.fillStyle = band.ink;
+  c.fillRect(
+    x + textWidth(ui, title, size, face) + size * 0.25,
+    middle - size / 2,
+    size * 0.55,
+    size,
+  );
+}
+
+/** The frame of a text screen. */
+export function drawDoubleLine(ui: CanvasUI, r: Rect, color = palette.line) {
+  const c = ui.ctx;
+  c.save();
+  c.strokeStyle = color;
+  c.lineWidth = 1.25;
+  c.strokeRect(r.x, r.y, r.w, r.h);
+  c.strokeRect(r.x + 3, r.y + 3, r.w - 6, r.h - 6);
+  c.restore();
 }
 
 /** What lies behind a page. */
@@ -187,7 +219,7 @@ function drawMark(
         }
       break;
     case "checks": {
-      const cell = r.h / 8;
+      const cell = r.h / 9;
       const by = (t * cell) % (cell * 2);
       for (let i = -2; i * cell < r.w; i++)
         c.rect(
