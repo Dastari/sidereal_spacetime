@@ -25,6 +25,13 @@ class ChosenUpgradePlanTests(unittest.TestCase):
                         ('loose', 'mine', 'Medium crate'), ('theirs', 'other', 'Cold store')], ['locker', 'cold'])
         self.assertEqual(ship_upgrade.new_stores(before, after, 'mine'), {'cold': 'Cold store'})
 
+    def test_a_failed_check_names_who_else_was_online(self):
+        def tables(*online):
+            return {'character': [{'id': i, 'name': i.title(), 'connected': i in online} for i in ('ada', 'ben', 'cy')]}
+        said = ship_upgrade.played_meanwhile
+        self.assertEqual(said(tables('ada'), tables('ada'), {'ada'}), '')
+        self.assertIn('(Ben, Cy)', said(tables('ben'), tables('ada', 'cy'), {'ada'}))
+
     def args(self):
         return SimpleNamespace(
             server='http://fixture.invalid', database='fixture', operation_id='upgrade-apply-0001',

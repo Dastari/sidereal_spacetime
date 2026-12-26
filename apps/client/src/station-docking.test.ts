@@ -25,6 +25,7 @@ import {
   hatchesIntoStation,
   hangarPanelAt,
   hangarStairsFoot,
+  hangarWayUp,
   inHangar,
   stationDockingScene,
 } from "./station-docking";
@@ -276,6 +277,9 @@ it("starts the lit way at the foot of the ship's stairs, not through their close
   // On the floor beside them the way starts at the person.
   expect(hangarStairsFoot(db, { x: fx, y: fy })).toBeUndefined();
   expect(from(x, y)).toEqual(from(fx, fy));
+  // The marker of the own ship stands there too, not at the door of the hangar.
+  expect(hangarWayUp(db, "wren")).toEqual([fx, fy]);
+  expect(hangarWayUp(db, "heron")).toBeUndefined();
 });
 
 it("knows from the helm that the ship is in its own hangar, where no visit is on record", () => {
