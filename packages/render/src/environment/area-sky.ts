@@ -78,8 +78,8 @@ vec3 areaSky(vec3 d){
  // White-hot threads crawl along the folds, thick with light round them. Over the ceiling, or they would be dull.
  if(skyHow.y>.001){
   vec4 a=texture2D(areaNoise,at*3.1+curl*1.6+vec2(t*.0052,-t*.0041)+.71);
-  float line=1.-abs(a.g*2.-1.),where=smoothstep(.42,.72,mid.b*.55+wide.r*.45)*(.55+.45*sin(t*.7+wide.g*23.+a.r*9.));
-  c+=(skyTorn*pow(line,9.)*.55+mix(skyTorn,vec3(1.),.72)*smoothstep(.955,.995,line)*.85)*max(0.,where)*skyHow.y;
+  float line=1.-abs(a.g*2.-1.),lit=smoothstep(.42,.72,mid.b*.55+wide.r*.45)*(.55+.45*sin(t*.7+wide.g*23.+a.r*9.));
+  c+=(skyTorn*pow(line,9.)*.55+mix(skyTorn,vec3(1.),.72)*smoothstep(.955,.995,line)*.85)*max(0.,lit)*skyHow.y;
  }
  return c;
 }
