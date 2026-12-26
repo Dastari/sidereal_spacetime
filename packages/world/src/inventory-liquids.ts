@@ -201,6 +201,17 @@ export function transferLiquid(ctx: Context, args: TransferLiquidArgs) {
       fail(
         "geometry-stale: Container approach point is not qualified free floor",
       );
+    // A suit locker of a friend, or what a station does not give away.
+    const visit = reader.visit(cargoAccess.actorId);
+    if (rootRow.scope!.kind === "instance" && visit)
+      for (const intent of ["take", "place"] as const) {
+        const check = reader.stationContainerTransferCheck?.({
+          ...{ containerId: root, intent, visit },
+          actorId: cargoAccess.actorId,
+        });
+        if (check && !check.ok)
+          fail(`${check.error.code}: ${check.error.message}`);
+      }
     containers.push(...cs);
     items.push(...its);
   }

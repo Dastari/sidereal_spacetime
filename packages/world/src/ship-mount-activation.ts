@@ -22,6 +22,7 @@ import {
 } from "@sidereal/content/component-grades";
 import { scannerDisposition, stationDisposition } from "./faction-relations";
 import { scannerMarks } from "./scanner-marks";
+import { areaRulesReader } from "./zones";
 import { signalsFor } from "./scanner-signals";
 import {
   Range,
@@ -315,7 +316,18 @@ export function loadRig(ctx: Context, shipId: string) {
       ),
     );
   }
-  return { ...binding, ready, lack };
+  // Cool Hands: the guns of whoever sits at the helm hit in full further out, also those that fire by themselves.
+  const { gunRange } = effectsOf(ctx.db, occupantOf(ctx, shipId)),
+    arcs =
+      gunRange === 1
+        ? binding.arcs
+        : binding.arcs.map((arc) => {
+            const weapon = binding.installed(arc.mount)?.weapon;
+            return weapon && weapon.class !== "missile"
+              ? { ...arc, reach: gunRange }
+              : arc;
+          });
+  return { ...binding, arcs, ready, lack };
 }
 type Rig = NonNullable<ReturnType<typeof loadRig>>;
 /** What fires: a ship with its prefab, or a battery of a station, whose mounts
@@ -892,9 +904,12 @@ export function resolve(
           "helm:" + key + ":" + sequence,
           outward,
         );
-    if (typeof result === "string") return result;
-    damage = result.damage;
-    offsetM = result.offsetM;
+    if (typeof result !== "string") {
+      damage = result.damage;
+      offsetM = result.offsetM;
+    }
+    // A shot by hand at a beaten ship is still a shot; it only does no harm.
+    else if (target || result !== "Disabled contact") return result;
     noteStationHit(ctx, hit.shipId, shipId);
   } else if (trace?.blockedBy) {
     const [x, y] = shipToWorld(field!.source, mountOrigin(rig.doc, arc)),
@@ -2263,6 +2278,9 @@ export function ownScannerPlot(ctx: ReadContext) {
     const { boresightRad, arcDeg, rangeM } = arc;
     return { x, y, boresightRad, arcDeg, rangeM };
   });
+  // An area of the map may let scanners reach less far. Asked with the ship of the shared picture:
+  // the position of `at` changes at every step, and the plot would run again with it.
+  const share = areaRulesReader(ctx.db)(source).sensorShare;
   const receivers = scan.map((arc) => ({
     arc,
     sensitivity:
@@ -2286,7 +2304,7 @@ export function ownScannerPlot(ctx: ReadContext) {
         scanBearing(
           source,
           doc,
-          { ...arc, rangeM: arc.rangeM * fraction },
+          { ...arc, rangeM: arc.rangeM * fraction * share },
           point,
         ) !== undefined
       )

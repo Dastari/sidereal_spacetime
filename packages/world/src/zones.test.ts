@@ -3,7 +3,12 @@ import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
-import { publishZones, stepZones, ownShipZones } from "./zones";
+import {
+  areaRulesReader,
+  publishZones,
+  stepZones,
+  ownShipZones,
+} from "./zones";
 import { newSystemMap } from "@sidereal/content/system-map";
 import { newMapZone } from "@sidereal/content/zones";
 function table(key: string, indexes: Record<string, string> = {}) {
@@ -229,4 +234,21 @@ test("tangent at a solver segment join is coalesced but final boundary membershi
     "round",
   );
   expect(db.shipZoneState.shipId.find("ship").sequence).toBe(1n);
+});
+
+test("a ship follows the rules of the areas it is in, and there are none unless the map has them", () => {
+  const { ctx, db, ship, doc } = fixture(),
+    inside = { ...newMapZone("fog", -100, 0), width: 500, length: 500 };
+  publishZones(ctx, { ...doc, zones: [inside] }, 1n);
+  expect(areaRulesReader(db)(ship)).toEqual({
+    speedLimitMs: Infinity,
+    sensorShare: 1,
+  });
+  const ambience = { rules: { speedLimitMs: 60, sensorShare: 0.5 } };
+  publishZones(ctx, { ...doc, zones: [{ ...inside, ambience }] }, 2n);
+  expect(areaRulesReader(db)(ship)).toEqual(ambience.rules);
+  const away = { ...ship, x: 5000 };
+  db.shipWorldMotion.shipId.update(away);
+  stepZones(ctx, "system", [away], [], 3n);
+  expect(areaRulesReader(db)(away).speedLimitMs).toBe(Infinity);
 });

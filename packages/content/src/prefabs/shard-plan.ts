@@ -12,6 +12,7 @@ import {
   edge,
   face,
   fixture,
+  roofFrontLights,
   furnished,
   lockLogic,
   module,
@@ -19,6 +20,7 @@ import {
   polygonTiles,
   prefab,
   room,
+  spotLight,
   top,
   volume,
 } from "./builders";
@@ -37,7 +39,7 @@ const OUTLINE: Pt[] = [
 ];
 export const SHARD_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "cry.m.shard-plan",
-  revision: 2,
+  revision: 3,
   name: "Shard",
   description:
     "Envoy of the Vitreous Choir: no corridor, only the choir with every room as a facet round it, and a bow that is one crystal.",
@@ -144,6 +146,8 @@ export const SHARD_PLAN: ShipPrefabDocumentV1 = prefab({
     module("garden-1", "hydroponics.sm", [5, -6], "port"),
     module("helm", "console.navigation.sm", [22, -0.5]),
     module("core", "computer-core.md", [15, 4], "fore"),
+    ...roofFrontLights("sm", [13, 5], [13, -6]),
+    spotLight("md", [13, -1]),
   ],
   armed: [
     armed("lance", "fixed", "MD", [9, -5], "fore", "laser-cannon.md"),

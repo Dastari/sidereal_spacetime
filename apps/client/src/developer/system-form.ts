@@ -33,6 +33,12 @@ import {
   type MapPoint,
   type SystemMapDocument,
 } from "@sidereal/content/system-map";
+import {
+  STAR_LIMITS,
+  starKind,
+  starRadiation,
+  type StarTraits,
+} from "@sidereal/content/stars";
 import type { ZoneAnchor } from "@sidereal/content/zones";
 import {
   estimateFieldStats,
@@ -365,6 +371,72 @@ const SKIES = MAP_BACKGROUNDS.map(({ id, name }) => ({
   value: id,
   label: name,
 }));
+/** Colours of its own for a star. They are strong ones, as the sky is dark. */
+const STAR_COLOURS = [
+  ["#ff2a12", "Red"],
+  ["#ff7a14", "Orange"],
+  ["#ffb01f", "Gold"],
+  ["#4fd06a", "Green"],
+  ["#2fb8c8", "Turquoise"],
+  ["#2f6dff", "Blue"],
+  ["#8a4dff", "Violet"],
+] as const;
+/** What a star has besides a look and a size (#1716). What is not set is that of its kind. */
+function starFields(
+  body: Body,
+  disabled: boolean,
+  change: (to: (b: Body) => void) => void,
+): Fields {
+  const own = starKind(body.appearance);
+  if (!own) return [];
+  const set = (to: StarTraits) =>
+      change((b) => {
+        const star = { ...b.star, ...to };
+        if (!star.colour) delete star.colour;
+        b.star = star;
+      }),
+    { temperatureK, ageGyr, radiationM, radiationPerS } = STAR_LIMITS,
+    harm = starRadiation(body.appearance, body.star),
+    colour = body.star?.colour ?? "";
+  return [
+    {
+      ...{ id: "temperature", label: "Temperature", kind: "number", disabled },
+      ...{ value: body.star?.temperatureK ?? own.temperatureK, unit: "K" },
+      ...{ ...temperatureK, step: 100 },
+      onChange: (n: number) => set({ temperatureK: Math.round(n) }),
+    },
+    {
+      ...{ id: "age", label: "Age", kind: "number", disabled },
+      ...{ value: body.star?.ageGyr ?? own.ageGyr, unit: "bn years" },
+      ...{ ...ageGyr, step: 0.1 },
+      onChange: (n: number) => set({ ageGyr: n }),
+    },
+    {
+      ...{ id: "colour", label: "Colour", kind: "choice", disabled },
+      value: colour,
+      options: [
+        { value: "", label: "Of its temperature" },
+        ...(colour && !STAR_COLOURS.some(([c]) => c === colour)
+          ? [{ value: colour, label: colour }]
+          : []),
+        ...STAR_COLOURS.map(([value, label]) => ({ value, label })),
+      ],
+      onChange: (to: string) => set({ colour: to }),
+    },
+    {
+      ...{ id: "radiation", label: "Radiation reaches", kind: "number" },
+      ...{ value: (harm?.reachM ?? 0) / 1000, unit: "km", step: 0.5, disabled },
+      ...{ min: radiationM.min / 1000, max: radiationM.max / 1000 },
+      onChange: (n: number) => set({ radiationM: Math.round(n * 1000) }),
+    },
+    {
+      ...{ id: "radiation-strength", label: "Wears shields", kind: "number" },
+      ...{ value: harm?.perS ?? 0, unit: "HP a second", step: 5, disabled },
+      ...radiationPerS,
+      onChange: (n: number) => set({ radiationPerS: n }),
+    },
+  ];
+}
 const colorOptions = (now: string | undefined) => [
   ...(now && COLORS.some(([c]) => c === now)
     ? []
@@ -517,7 +589,9 @@ export function bodyGroups(
               const look = looks.find((a) => a.id === id);
               if (!look) return;
               b.appearance = id;
-              if ("seed" in look) b.seed = look.seed;
+              if (look.seed !== undefined) b.seed = look.seed;
+              // Another kind is as warm and as old as most of its kind.
+              delete b.star;
             }),
         },
         {
@@ -532,7 +606,7 @@ export function bodyGroups(
             }),
         },
         ...(star
-          ? []
+          ? starFields(body, disabled, change)
           : [
               {
                 ...{ id: "seed", label: "Pattern", kind: "number" as const },

@@ -802,10 +802,12 @@ it("puts a single small engine between blocks of armour, and leaves its way out 
 // Again (#509): great slabs on sides of 18 m and more (Albatross, Maw, Crest), white corners and squares on
 // the larger Watch ships, a golden line at the foot of Aurelian armour.
 // Doors of the struts and of the stairs in the lower hull of the ships in `ship-landing.ts`.
+// Armour round the drone bays on the roofs of Mule, Albatross and Bastion (#1241).
+// Every plan: frames of the front lights and the spot light (#1717).
 // The plates under the large number on the left fin of the Watch ships lie flat (#1652).
 it("keeps the layers of the approved ship plans as they are", () => {
   const expected: Record<string, string> = {
-    "fed.s.wren-plan": "e1d6fdd288f46a5a",
+    "fed.s.wren-plan": "a42164f192fddb74",
     "fed.m.crest": "670c5967b697572e",
     "fed.l.bastion": "961034285fd979c6",
     "rj.s.jackal": "2bb855f9225a1f86",
@@ -821,39 +823,39 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "fed.m.heron-fleet": "891aefd7c36cbff9",
     "fed.l.kestrel-fleet": "3923e96c83ee4e45",
     "fed.l.albatross-fleet": "aa7ea3382400f1e1",
-    "fed.m.wayfarer-plan": "920bdeae2c4a74a9",
-    "fed.s.petrel-plan": "269002ca4020ffc7",
-    "fed.m.crest-plan": "2b701c76c264d55d",
-    "fed.l.kestrel-plan": "94b423d59c17f5a0",
-    "fed.l.bastion-plan": "cffbc13e35b09816",
-    "au.s.lumen-plan": "696067395802cb7a",
-    "au.m.crescent-plan": "57062f3b47f7b427",
-    "au.l.cathedral-plan": "b6b48aa27a39d035",
-    "ind.m.mule-plan": "673688a8cad1afb9",
-    "cry.m.shard-plan": "80eaeb4b950d751e",
-    "rj.m.marauder-plan": "a411b7a7385a2673",
-    "fed.m.heron-plan": "048a3fd19dbe807e",
-    "fed.l.albatross-plan": "88fb8d599a135d49",
-    "rj.l.maw-plan": "e4eb6e2fdb6ebeb9",
-    "rj.s.jackal-plan": "746f89279bf09c88",
-    "cw.s.patrol-plan": "c3bf5538e2ed971c",
-    "cw.m.cutter-plan": "9d796d7771638584",
-    "fed.s.shuttle-plan": "cbe5a40bff347d88",
-    "au.s.shuttle-plan": "b12632491cf38cc2",
-    "rj.s.shuttle-plan": "5ad5344b91e543aa",
-    "cw.s.shuttle-plan": "b1e4280cc106b4aa",
-    "ind.s.shuttle-plan": "1a4aee84f77b39b6",
-    "cry.s.shuttle-plan": "1ab0a841960f2d77",
+    "fed.m.wayfarer-plan": "767b1f03a4da3099",
+    "fed.s.petrel-plan": "1bc54bc698845157",
+    "fed.m.crest-plan": "4f03eebb1141a11e",
+    "fed.l.kestrel-plan": "204fdd23de73e3d1",
+    "fed.l.bastion-plan": "03e7077bf2813f83",
+    "au.s.lumen-plan": "7121d0550d097183",
+    "au.m.crescent-plan": "2d9e6a4dabe98f9c",
+    "au.l.cathedral-plan": "775d5a2d8a2abd6d",
+    "ind.m.mule-plan": "91dd0057130fc7ad",
+    "cry.m.shard-plan": "9baaa06eff2fdb31",
+    "rj.m.marauder-plan": "de4102d77eec4a2f",
+    "fed.m.heron-plan": "542f8ac8aa7b34b8",
+    "fed.l.albatross-plan": "ce3e7781a0017db4",
+    "rj.l.maw-plan": "a9427d4d8e767601",
+    "rj.s.jackal-plan": "503bf0075e07e565",
+    "cw.s.patrol-plan": "8982fa6988ea6986",
+    "cw.m.cutter-plan": "0643f4ec0c922658",
+    "fed.s.shuttle-plan": "bb27983d832119e3",
+    "au.s.shuttle-plan": "2ab3b62e65111626",
+    "rj.s.shuttle-plan": "cb883412b304d456",
+    "cw.s.shuttle-plan": "7dac4d209f608dab",
+    "ind.s.shuttle-plan": "e1ed12613be7a914",
+    "cry.s.shuttle-plan": "cfcda2b234fbcbbd",
     "cw.s.patrol": "f019a2101c61e8d1",
     "cw.m.cutter": "1ff9ff81cbe68670",
     "fed.s.sentinel": "671b47018ae30b7b",
     "fed.s.wren": "a86eca52c9cf8948",
-    "fed.xs.fighter-plan": "85824ee8f9fef014",
-    "rj.xs.fighter-plan": "6e082e979eb59145",
-    "au.xs.fighter-plan": "b2880a228730dde1",
-    "cw.xs.fighter-plan": "41208b811fa57659",
-    "ind.xs.fighter-plan": "ca47e1693aef78b0",
-    "cry.xs.fighter-plan": "77624c5376a048c4",
+    "fed.xs.fighter-plan": "492e1de1baf229ac",
+    "rj.xs.fighter-plan": "d72dd12bd249fcbe",
+    "au.xs.fighter-plan": "edf2d379b4c90705",
+    "cw.xs.fighter-plan": "c59e431720cbda44",
+    "ind.xs.fighter-plan": "85e51a650e74c69b",
+    "cry.xs.fighter-plan": "b32f4813f0a1feb5",
   };
   const seen = new Set<string>();
   const all = [
@@ -883,6 +885,8 @@ it("builds all 8 slope and convex arc hull tiles cleanly with zero layer errors 
     {
       id: "fed.s.wren-plan",
       cmds: [
+        { do: "remove", id: "front-light-p" },
+        { do: "remove", id: "front-light-s" },
         {
           do: "hull-add",
           cell: [5, 4],
@@ -1210,7 +1214,12 @@ describe("hulls that players draw", () => {
 });
 
 it("adding a hull tile keeps existing red accent panels, roof paint, and ship name untouched", () => {
-  const wren = prefabById("fed.s.wren-plan")!;
+  const plan = prefabById("fed.s.wren-plan")!,
+    // Without the lamp on the wall that the tile covers.
+    wren = {
+      ...plan,
+      mounts: plan.mounts.filter((m) => m.id !== "front-light-p"),
+    };
   const before = buildStructure(structureOfShip(wren, catalog, 0));
   const edited = editVessel(wren, [{ do: "hull-add", cell: [6, 4] }], {
     catalog,

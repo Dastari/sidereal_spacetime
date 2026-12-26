@@ -490,7 +490,7 @@ export function groundItemsInSight(ctx: ReadContext) {
     let elevationM: number;
     try {
       elevationM = onStation
-        ? onStation.elevationM
+        ? onStation.floorM
         : standingSupport({
             actor: {
               id: actor.id,

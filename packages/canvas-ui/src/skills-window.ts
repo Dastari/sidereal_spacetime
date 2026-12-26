@@ -12,8 +12,10 @@ import {
   talentLive,
   type SkillDefinition,
   type SkillId,
+  type SkillPart,
   type TalentNode,
 } from "@sidereal/content/progression";
+import { skillPart } from "@sidereal/content/skill-parts";
 import { abilityOf } from "@sidereal/sim/abilities";
 import {
   levelProgress,
@@ -55,6 +57,9 @@ export interface ProgressState {
   abilities?: readonly AbilityState[];
   /** The latest paid deed. `sequence` grows by one each time. */
   gain?: { sequence: number; deed: string; skill: string; amount: number };
+  /** What the ship of the player has of the parts that skills need. Undefined while it is not
+   * known, for example on a station before they have been aboard. */
+  shipParts?: readonly SkillPart[];
   /** Names of everything won in an arena so far. */
   prizes?: readonly string[];
 }
@@ -113,6 +118,22 @@ export function progressSummary(state: ProgressState) {
   };
 }
 const points = (n: number) => n + (n === 1 ? " point" : " points");
+
+/** What the skill needs on a ship, unless the ship of the player has it. */
+export function partLines(
+  { uses, masters }: Pick<TalentNode, "uses" | "masters">,
+  shipParts: ProgressState["shipParts"],
+) {
+  if (!uses || shipParts?.includes(uses)) return [];
+  const { name, help } = skillPart(uses),
+    lacks = !!shipParts,
+    first = `Needs ${name}.${lacks ? " Your ship has none." : ""}`;
+  return [
+    { text: first, lacks },
+    // What masters a skill stands right below it, which has said this already.
+    ...(help && !masters ? [{ text: help, lacks: false }] : []),
+  ];
+}
 
 const ID = "skills";
 export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
@@ -257,6 +278,8 @@ export function createSkillsWindow(ui: CanvasUI, actions: ProgressActions) {
         say(node.joins.map(nameOf).join(" and "), 14, palette.blue, width);
       say(node.text, 15, live ? palette.text : palette.muted, width);
       if (node.why) say(node.why, 14, palette.muted, width);
+      for (const { text, lacks } of partLines(node, state.shipParts))
+        say(text, 14, lacks ? palette.gold : palette.muted, width);
       // The window's head says when no points are left; a mastery stands below the skill it needs.
       const missing = node.needs.some((need) => !state.owned.includes(need));
       if (live && refusal && (missing ? !node.masters : free > 0))

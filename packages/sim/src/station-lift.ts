@@ -71,7 +71,8 @@ export function stationLiftSpec(
       accelerationMps2: 1.6,
       doorOpenS: 0.7,
       doorCloseS: 0.9,
-      dwellS: 3,
+      // Long enough to look up from the button and walk in; a choice in the cabin ends it.
+      dwellS: 5,
       capacity: 10,
     };
   if (kind === "goods-lift")

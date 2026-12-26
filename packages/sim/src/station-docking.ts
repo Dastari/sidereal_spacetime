@@ -12,9 +12,11 @@ import {
   type StationPoint,
   type StationRect,
 } from "@sidereal/content/station-plan";
+import { LANDING_PAD, landsOnPads } from "@sidereal/content/landing-pads";
 import { segmentDistance } from "./cargo-carrier-collision";
 import type { EvaEntry, EvaShipModel } from "./eva";
 import { rotate, wrapAngle } from "./eva";
+import { PAD, padRect } from "./station-pad";
 
 export const STATION_DOCKING = {
   /** A pilot may ask for a berth within this distance of the station (m). */
@@ -59,6 +61,8 @@ export const STATION_DOCKING = {
   cargoGapM: 5,
   /** The clamps hold the ship still, then the collar needs this long to extend or retract (s). */
   collarSeconds: 2.5,
+  /** How a landing pad moves with its ship. */
+  pad: PAD,
   /** Clamped motion: average speed and time limits (m/s, s). */
   clampSpeedMs: 2,
   clampMinSeconds: 2,
@@ -109,6 +113,15 @@ export const CAPTURE: Record<DockKind, CaptureBox> = {
     speedMs: 3,
     spinRadS: 0.25,
   },
+  // Over the pad there is room to turn; the station does the rest.
+  pad: {
+    outM: 8,
+    inM: 4,
+    sideM: 4,
+    headingRad: 25 * deg,
+    speedMs: 4,
+    spinRadS: 0.3,
+  },
   // The station's beams steady a ship that stops in front of the bay.
   cargo: {
     outM: 8,
@@ -128,7 +141,7 @@ const CLASS_RANK: Record<ShipClass, number> = {
   L: 2,
   XL: 3,
 };
-export type DockKind = "collar" | "gate" | "bay" | "cargo";
+export type DockKind = "collar" | "gate" | "bay" | "cargo" | "pad";
 
 export interface StationPose {
   x: number;
@@ -145,6 +158,8 @@ export interface ShipDockProfile {
   shipClass: ShipClass;
   /** Hull outline points in the ship frame. */
   hull: readonly StationPoint[];
+  /** The ends of engines, guns and all else that stands out from the hull. Only pads count them. */
+  outside?: readonly StationPoint[];
   airlocks: readonly Pick<EvaEntry, "id" | "hatch" | "normal">[];
   /** Doors large enough for crates. Only a cargo bay asks for one. */
   cargoDoors?: ShipDockProfile["airlocks"];
@@ -159,12 +174,21 @@ export const withWorkingDoors = (
   cargoDoors: ship.cargoDoors?.filter(({ id }) => works(id)),
 });
 export function shipDockProfile(
-  model: Pick<EvaShipModel, "hull" | "entries">,
+  model: Pick<EvaShipModel, "hull" | "entries" | "engines" | "outside">,
   shipClass: ShipClass,
 ): ShipDockProfile {
   return {
     shipClass,
     hull: model.hull.flatMap((part) => part.outline.outer),
+    outside: [
+      ...(model.outside ?? []),
+      ...(model.engines ?? []).flatMap(({ at, lengthM, halfWidthM }) =>
+        [-1, 1].map((side): StationPoint => [
+          at[0] + side * halfWidthM,
+          at[1] - lengthM,
+        ]),
+      ),
+    ],
     airlocks: model.entries.filter((entry) => entry.airlock),
     cargoDoors: model.entries.filter((entry) => !entry.airlock),
   };
@@ -260,6 +284,7 @@ export interface BerthFit {
 export type BerthRefusal =
   | "no-such-berth"
   | "too-big"
+  | "collars-only"
   | "kept-for-large"
   | "no-airlock"
   | "no-cargo-door"
@@ -270,6 +295,7 @@ export type BerthFitResult =
 export const BERTH_REFUSAL_TEXT: Record<BerthRefusal, string> = {
   "no-such-berth": "No such berth",
   "too-big": "Too small for your ship",
+  "collars-only": "Your ship is too large for a landing pad. Dock at a collar",
   "kept-for-large": "Kept for large ships",
   "no-airlock": "Your ship has no airlock",
   "no-cargo-door":
@@ -317,14 +343,22 @@ export function fitBerth(
   if (!berth) return { ok: false, code: "no-such-berth" };
   const size = CLASS_RANK[ship.shipClass],
     max = CLASS_RANK[berth.maxClass];
+  if (berth.kind === "pad" && !landsOnPads(ship.shipClass))
+    return { ok: false, code: "collars-only" };
   if (size > max) return { ok: false, code: "too-big" };
   if (berth.kind === "cargo") return fitCargo(plan, berth, ship);
-  // One small ship must never take the only place a large one can use.
-  if (berth.lane !== "refit" && max >= CLASS_RANK.L && size < CLASS_RANK.L)
+  // One small ship must never take the only place a large one can use. A pad is free again at once.
+  if (
+    berth.kind !== "pad" &&
+    berth.lane !== "refit" &&
+    max >= CLASS_RANK.L &&
+    size < CLASS_RANK.L
+  )
     return { ok: false, code: "kept-for-large" };
   if (!ship.airlocks.length || !ship.hull.length)
     return { ok: false, code: "no-airlock" };
   const f = berthFrame(plan, berth);
+  if (berth.kind === "pad") return fitPad(plan, berth, f, ship);
   return berth.kind === "bay"
     ? fitBay(plan, berth, f, ship)
     : fitCollar(plan, berth, f, ship);
@@ -508,6 +542,69 @@ function fitBay(
   };
 }
 
+/** Nose first over the middle of the pad, engines, guns and all, with a door whose stairs have room below. */
+function fitPad(
+  plan: StationPlan,
+  berth: StationBerth,
+  f: BerthFrame,
+  ship: ShipDockProfile,
+): BerthFitResult {
+  const pad = padRect(plan, berth),
+    hangar = plan.rooms.find(({ id }) => id === berth.hangar);
+  if (!pad || !hangar) return { ok: false, code: "no-such-berth" };
+  const heading = wrapAngle(Math.atan2(f.out[0], -f.out[1])),
+    points = [...ship.hull, ...(ship.outside ?? [])].map((p) =>
+      rotate(p, heading),
+    ),
+    // Both boxes along the berth's own directions, from its place at the mouth.
+    box = (list: readonly StationPoint[], dir: StationPoint) => {
+      const at = list.map((p) => dot(p, dir));
+      return [Math.min(...at), Math.max(...at)] as const;
+    },
+    walls = (rect: StationRect, dir: StationPoint) =>
+      box(
+        [
+          [rect[0] - berth.at[0], rect[1] - berth.at[1]],
+          [rect[2] - berth.at[0], rect[3] - berth.at[1]],
+        ],
+        dir,
+      ),
+    n = berth.normal,
+    a: StationPoint = [n[1], -n[0]],
+    [aLo, aHi] = box(points, f.along),
+    [oLo, oHi] = box(points, f.out),
+    [left, right] = walls(pad, a),
+    [back, mouth] = walls(pad, n),
+    clear = 2 * LANDING_PAD.clearM - 1e-6;
+  if (aHi - aLo > right - left - clear || oHi - oLo > mouth - back - clear)
+    return { ok: false, code: "no-room" };
+  const side = (left + right - aLo - aHi) / 2,
+    out = (back + mouth - oLo - oHi) / 2,
+    [hLeft, hRight] = walls(hangar.rect, a),
+    [hBack, hFront] = walls(hangar.rect, n),
+    door = ship.airlocks.find(({ hatch, normal }) => {
+      const h = rotate(hatch, heading),
+        way = rotate(normal, heading),
+        reach = PAD.stairRunM + 1,
+        u = side + dot(h, f.along) + dot(way, f.along) * reach,
+        v = out + dot(h, f.out) + dot(way, f.out) * reach;
+      return u > hLeft && u < hRight && v > hBack && v < hFront;
+    });
+  if (!door) return { ok: false, code: "no-room" };
+  const spot = from(f, side, out);
+  return {
+    ok: true,
+    fit: {
+      berthId: berth.id,
+      kind: "pad",
+      entryId: door.id,
+      pose: { x: spot[0], y: spot[1], heading },
+      collarM: 0,
+      shiftM: 0,
+    },
+  };
+}
+
 // ------------------------------------------------------------------ asking for a berth
 
 export type BerthState = "free" | "taken" | "closed";
@@ -572,7 +669,11 @@ export function assignBerth(
 ): string | undefined {
   const free = offers.filter(({ state }) => state === "free");
   if (wanted) return free.find(({ berthId }) => berthId === wanted)?.berthId;
-  return free.find(({ kind }) => kind !== "cargo")?.berthId;
+  // A pad first: its ship is out of everybody's way within seconds.
+  return (
+    free.find(({ kind }) => kind === "pad") ??
+    free.find(({ kind }) => kind !== "cargo")
+  )?.berthId;
 }
 
 // ------------------------------------------------------------------ clamps
@@ -684,14 +785,27 @@ export function clampPose({ from: a, to: b, seconds }: ClampMove, t: number) {
 /**
  * hold: waiting for a berth. assigned: the berth is reserved, fly in. clamping: the clamps move the
  * ship. docked: held. releasing: doors shut, collar back, pushed out. departing: flying again, the
- * berth stays reserved until the ship is out of the way.
+ * berth stays reserved until the ship is out of the way. Only on a pad: sinking, on the way down to
+ * the ship's own hangar, where it is docked; rising, on the way up again. Others see "returning" for
+ * a pad that goes up empty after that.
  */
 export type BerthPhase =
-  "hold" | "assigned" | "clamping" | "docked" | "releasing" | "departing";
+  | "hold"
+  | "assigned"
+  | "clamping"
+  | "sinking"
+  | "docked"
+  | "releasing"
+  | "rising"
+  | "departing";
 
 /** The ship cannot be flown in these phases. */
 export const berthHoldsShip = (phase: string) =>
-  phase === "clamping" || phase === "docked" || phase === "releasing";
+  phase === "clamping" ||
+  phase === "sinking" ||
+  phase === "docked" ||
+  phase === "releasing" ||
+  phase === "rising";
 
 /** A berth as the landing and departures boards show it. */
 export interface StationBerthInfo {
@@ -713,9 +827,9 @@ export function berthInfo(
     const known = row?.shipName ? { shipName: row.shipName } : {};
     if (phase === "closed")
       return { berthId, state: "free", tone: "bad", lines: ["Closed"] };
-    if (phase === "assigned")
+    if (phase === "assigned" || phase === "returning")
       return { berthId, state: "assigned", tone: "warn", lines: ["Reserved"] };
-    if (phase === "clamping")
+    if (phase === "clamping" || phase === "sinking")
       return {
         berthId,
         ...known,
@@ -725,7 +839,7 @@ export function berthInfo(
       };
     if (phase === "docked")
       return { berthId, ...known, state: "docked", lines: ["Docked"] };
-    if (phase === "releasing" || phase === "departing")
+    if (phase === "releasing" || phase === "rising" || phase === "departing")
       return {
         berthId,
         ...known,
