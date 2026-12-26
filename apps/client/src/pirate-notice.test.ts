@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { pirateNotice } from "./pirate-notice";
+import { pirateMark, pirateNotice } from "./pirate-notice";
 
 type Db = Parameters<typeof pirateNotice>[0];
 const world = (
@@ -35,8 +35,8 @@ const world = (
     visibleShipMotion: { shipId: { find: (id: string) => ships[id] } },
   } as unknown as Db;
 };
-const text = (db: Db, outside?: string, now = 0) => {
-  const notice = pirateNotice(db, "own", outside, now);
+const text = (db: Db, outside?: string, now = 0, helmOut = false) => {
+  const notice = pirateNotice(db, "own", { outside, helmOut }, now);
   return notice && [notice.title, ...notice.lines].join(" ");
 };
 
@@ -68,6 +68,15 @@ it("tells once that the pirate stopped, and nothing to a ship that met none", ()
   expect(text(world(undefined), "", 80)).toBeUndefined();
 });
 
+it("tells a pilot with a broken helm what to do, until it is mended", () => {
+  text(world("attack"));
+  const later = (now: number, helmOut: boolean) =>
+    text(world(undefined), "", now, helmOut);
+  expect(later(50, true)).toContain("patch the helm");
+  expect(later(90, true)).toContain("patch the helm");
+  expect(later(91, false)).toBeUndefined();
+});
+
 it("says that the patrol of a station comes, and what it does", () => {
   const says = (stage: string, patrol: string) =>
     text(world(stage, { x: 684, y: 0 }, patrol));
@@ -75,4 +84,16 @@ it("says that the patrol of a station comes, and what it does", () => {
   expect(says("attack", "warning")).toContain("Fiddler tells it to stop");
   expect(says("attack", "home")).not.toContain("Fiddler");
   expect(says("leaving", "attack")).toContain("driven it off");
+});
+
+it("names the key that lets the guns shoot back, and marks the pirate while it can be seen", () => {
+  const db = world("attack", { x: 684, y: 0 }),
+    lines = (on: boolean) =>
+      pirateNotice(db, "own", { returnFire: { key: "T", on } })!.lines.join();
+  expect(lines(false)).toContain("T: your guns shoot back");
+  expect(lines(true)).toContain("by themselves");
+  expect(pirateMark(db)).toMatchObject({ x: 684, y: 0, wreck: false });
+  expect(pirateMark(world("beaten", { x: 684, y: 0 }))?.wreck).toBe(true);
+  expect(pirateMark(world("attack"))).toBeUndefined();
+  expect(pirateMark(world("leaving", { x: 684, y: 0 }))).toBeUndefined();
 });

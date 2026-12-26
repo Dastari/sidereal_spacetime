@@ -246,6 +246,7 @@ import {
   createDockingCommands,
   dockingPanel,
   hangarPanelAt,
+  hangarStairsFoot,
   inHangar,
   opensHangar,
   hatchesIntoStation,
@@ -447,7 +448,7 @@ import {
 import { stationBerthsNow } from "./station-berth-board";
 import { stationSuppliesNow } from "./station-supply-board";
 import { stationWaysView } from "./station-ways";
-import { pirateNotice } from "./pirate-notice";
+import { pirateMark, pirateNotice } from "./pirate-notice";
 import { stationAttackNotice } from "./station-attack";
 import { starWarning } from "./star-radiation";
 import { inventoryView, inventoryAppearance } from "./inventory";
@@ -2166,6 +2167,7 @@ export default function App({
           deck: stationVisit.deck,
           x: actor.localX,
           y: actor.localY,
+          foot: hangarStairsFoot(c!.db, { x: actor.localX, y: actor.localY }),
         }
       : undefined;
   const factoryLines =
@@ -3017,6 +3019,15 @@ export default function App({
   const leadMount = pinnedMount ?? launcher;
   const lockedContact = contacts.find((t) => t.shipId === lockedShip);
   const lockedKey = "space:ship:" + lockedShip;
+  const shipDefense =
+    seated && c && ready && actor && prefabShip && helmMounts.length
+      ? (c.db.ownShipDefense.shipId.find(actor.shipId) ?? {
+          enabled: false,
+          status: "Manual",
+          shotsLeft: -1,
+          lastDamage: 0,
+        })
+      : undefined;
   const markerTarget =
     lockedContact && c && ship && sharedAdmission
       ? {
@@ -3223,6 +3234,10 @@ export default function App({
           )
         : undefined,
     markerTarget,
+    threat:
+      c && ready && ship && !evaBody && !stationHere
+        ? pirateMark(c.db)
+        : undefined,
     // The autopilot lets go by itself.
     letGo:
       seated && ship && envelope && !evaBody && !autopilot.active
@@ -3308,13 +3323,17 @@ export default function App({
     contextNotice:
       assignment.notice ??
       (c
-        ? pirateNotice(
-            c.db,
-            actor?.shipId,
-            outsideView && acceptedInterior && interior
-              ? playerControls.word("view")
-              : undefined,
-          )
+        ? pirateNotice(c.db, actor?.shipId, {
+            outside:
+              outsideView && acceptedInterior && interior
+                ? playerControls.word("view")
+                : undefined,
+            helmOut: troubles.some((t) => t.icon === "helm" && t.danger),
+            returnFire: shipDefense && {
+              key: playerControls.word("return-fire"),
+              on: shipDefense.enabled,
+            },
+          })
         : undefined) ??
       autopilotNotice(ship?.id, shipOrder) ??
       batteryNews ??
@@ -3506,15 +3525,7 @@ export default function App({
                   unlimited: magazine.unlimited,
                 }
               : undefined,
-          defense:
-            seated && c && ready && prefabShip && helmMounts.length
-              ? (c.db.ownShipDefense.shipId.find(actor.shipId) ?? {
-                  enabled: false,
-                  status: "Manual",
-                  shotsLeft: -1,
-                  lastDamage: 0,
-                })
-              : undefined,
+          defense: shipDefense,
           dark:
             seated && c && ready && prefabShip
               ? {
@@ -6328,7 +6339,7 @@ export default function App({
                       : [];
                   },
                   questNotice: () => quests.notice(),
-                  berthPhase: () => berthNow()?.phase,
+                  berth: berthNow,
                   questGuide: () => {
                     const at = questWayRef.current.deck,
                       { localX, localY } = sceneState.current;
