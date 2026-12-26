@@ -431,6 +431,7 @@ import {
 } from "./jump-gate";
 import type { StarHeard } from "./environment/stellar-sound";
 import { createJumpWaves } from "./environment/jump-wave-pass";
+import { stormInterference } from "./screen-effects/interference";
 import { createScreenEffects } from "./screen-effects/pass";
 import type { ScreenEffect } from "@sidereal/content/screen-effects";
 import { createJumpStretches } from "./environment/jump-stretches";
@@ -3865,6 +3866,7 @@ async function buildWorld(
     const requestedEffects = effectsAsked();
     state.equipmentAudio?.(requestedEffects);
     screenEffects.update(requestedEffects, dt, {
+      storm: stormInterference(area, displayed),
       amount: state.screenEffectAmount,
       atOnce: state.screenEffectsAtOnce,
       calm: state.reducedFlash || state.reducedMotion,
