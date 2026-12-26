@@ -145,4 +145,16 @@ test("a rock does not stop it: it flies round to a ship behind it, on its rounds
   );
   expect(runner.room).toBeGreaterThan(wide);
   expect(runner.y).toBeGreaterThan(200);
+  // At rest beside a rock, out of sight already: cruise alone never got it away from there.
+  const depot = { x: 0, y: 0 },
+    ice = [
+      { x: 1_099, y: 983, radius: 8 },
+      { x: 1_207, y: 1_065, radius: 14 },
+    ];
+  const stuck = fly({ x: 1_072, y: 948, heading: -1.77 }, 60, (ship) =>
+    fleeSteering(ship, depot, envelope, (goal) =>
+      roundRocks(ship, goal, ice, wide),
+    ),
+  );
+  expect(Math.hypot(stuck.x, stuck.y)).toBeGreaterThan(2_000);
 });

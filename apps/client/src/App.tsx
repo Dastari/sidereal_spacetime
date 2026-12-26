@@ -1229,7 +1229,13 @@ export default function App({
         case "eva-suit":
           return openEvaSuitService(connection, closeServicePanel, invalidate);
         case "ship-systems":
-          return openShipSystemsService(connection, options);
+          return openShipSystemsService(connection, {
+            ...options,
+            openRepairStock: (deviceId) => {
+              closeServicePanel();
+              gui.current?.openRepairStock(deviceId);
+            },
+          });
         case "drones":
           return openDroneService(
             connection,
@@ -1494,7 +1500,7 @@ export default function App({
   useEffect(() => {
     if (!needsShipFiles) return;
     void renderModulePreloader.load().then(
-      ({ fetchShipFiles }) => fetchShipFiles(),
+      ({ fetchShipFiles }) => fetchShipFiles(newcomer),
       () => undefined,
     );
   }, [needsShipFiles]);

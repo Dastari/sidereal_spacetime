@@ -308,6 +308,7 @@ test("a drone foreman says what is fixed first, and lends the drones to a docked
     ) =>
       p.operator((ctx) => {
         ctx.db.shipComponentDamage.insert({
+          vitalMicros: 0n,
           ...{ id: `${shipId}|${objectId}`, shipId, componentId },
           ...{ objectId, maxHp: 1_000, hp, revision: 0n },
           ...{ catalog: "ship-components-v1@4", state: "scuffed" },
