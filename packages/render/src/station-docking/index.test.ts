@@ -10,13 +10,18 @@ import {
   type StationPlan,
 } from "@sidereal/content/station-plan";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
-import { stationChannel } from "@sidereal/sim/station-channel";
+import {
+  STATION_CHANNEL,
+  channelRowCount,
+  stationChannel,
+} from "@sidereal/sim/station-channel";
 import { holdRings } from "@sidereal/sim/station-lanes";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
 import { stationCratePose } from "./cargo";
 import type { BerthKit } from "./berth-kit";
 import { createChannel } from "./channel";
+import { hullFloor, hullPlates, type HullPlate } from "./hull-floor";
 import {
   createStationDockingView,
   openHangars,
@@ -228,40 +233,98 @@ it("shows a ship on its way to a collar only the two lamps of its frame and the 
   expect(shown("closed")).toEqual(["berth", "berth"]);
 });
 
-it("lays the hangar floor of the outpost from plates of many ships, in as many draws as any other", () => {
-  /** The paint of every plate of a floor, by its row of draws. */
+it("lays the hangar floor of the outpost from old hull plates, and leaves every other floor", () => {
+  const { rowM } = STATION_CHANNEL,
+    channel = stationChannel(
+      TUMBE_PLAN,
+      TUMBE_PLAN.berths.find(({ id }) => id === "R1")!,
+    )!,
+    rows = channelRowCount(channel),
+    length = 9;
+  for (const seed of [1, 2]) {
+    const plates = hullPlates(rows, length, seed),
+      area = ({ rows, from, to }: HullPlate) => rows * rowM * (to - from),
+      sum = (of: readonly HullPlate[]) =>
+        of.reduce((all, plate) => all + area(plate), 0);
+    // They fill the floor, and none lies on another.
+    expect(sum(plates)).toBeCloseTo(rows * rowM * length, 6);
+    for (const a of plates)
+      for (const b of plates)
+        if (a !== b)
+          expect(
+            a.row < b.row + b.rows &&
+              b.row < a.row + a.rows &&
+              a.from < b.to - 1e-6 &&
+              b.from < a.to - 1e-6,
+          ).toBe(false);
+    // Mostly bare, about one in five in old paint, and of many sizes.
+    const painted = plates.filter((plate) => plate.painted);
+    expect(painted.length / plates.length).toBeGreaterThan(0.12);
+    expect(painted.length / plates.length).toBeLessThan(0.28);
+    expect(sum(painted) / sum(plates)).toBeLessThan(0.33);
+    expect(
+      new Set(plates.map((plate) => area(plate).toFixed(0))).size,
+    ).toBeGreaterThan(5);
+  }
+  /** The rows of draws of a floor, by name, with the number of copies. */
   const floor = (at: StationPlan, id: string) => {
-    const paints: (string[] | undefined)[] = [],
-      berth = at.berths.find((b) => b.id === id)!,
-      rows = {
-        row: () => ({
-          set: (places: Float32Array, own?: Float32Array) =>
-            paints.push(
-              own &&
-                Array.from({ length: places.length / 16 }, (_, i) =>
-                  own.slice(i * 4, i * 4 + 3).join(),
-                ),
-            ),
+    const made = new Map<string, number>(),
+      kit = {
+        row: (_: unknown, key: string) => ({
+          set: (places: Float32Array) => made.set(key, places.length / 16),
           dispose() {},
         }),
-      } as unknown as BerthKit;
+      } as unknown as BerthKit,
+      berth = at.berths.find((b) => b.id === id)!;
     createChannel(
       scene,
       new TransformNode("station", scene),
-      rows,
+      kit,
       at,
       berth,
       stationChannel(at, berth)!,
     ).set(true, undefined, 0, "near");
-    return paints;
+    return made;
   };
-  const [edge, ...plates] = floor(TUMBE_PLAN, "R1");
-  expect(new Set(edge)).toEqual(new Set(["1,1,1"]));
-  expect(plates.length).toBeGreaterThan(2);
-  for (const row of plates.slice(0, -1))
-    expect(new Set(row).size).toBeGreaterThan(4);
-  // Every other hangar keeps the floor of its maker.
-  expect(floor(plan, "H2").every((paints) => !paints)).toBe(true);
+  const outpost = floor(TUMBE_PLAN, "R1");
+  expect(outpost.get("channel:R1:0")).toBe(rows * 2);
+  expect(outpost.get("channel:R1:box")).toBeGreaterThan(400);
+  expect(outpost.get("channel:R1:rivet")).toBeGreaterThan(200);
+  // No more draws than the covers it replaces: shade, front and two more.
+  expect(outpost.size).toBe(4);
+  expect([...floor(plan, "H2").keys()].join()).not.toMatch(/box|rivet/);
+});
+
+it("draws old hull plates only as far as the covers reach under the rim", () => {
+  const { box } = hullFloor(4, 9, 1, false),
+    count = box.paints.length / 4,
+    reach = (start: number) => {
+      const out = new Float32Array(count * 16);
+      box.place(
+        out,
+        0,
+        () => start,
+        10,
+        0,
+        1,
+        (row) => row,
+      );
+      let far = 0,
+        seen = 0;
+      for (let o = 0; o < out.length; o += 16) {
+        // Along the way of the cover: the middle, and half of a piece that is not turned.
+        if (!out[o]) continue;
+        seen++;
+        if (!out[o + 2]) far = Math.max(far, -out[o + 12]! + out[o]! / 2);
+      }
+      return { far, seen };
+    };
+  const shut = reach(0.6),
+    open = reach(6);
+  expect(shut.seen).toBe(count);
+  expect(open.seen).toBeLessThan(count);
+  expect(open.far).toBeLessThan(10.4);
+  expect(reach(10.5).seen).toBe(0);
 });
 
 it("takes the roof off the hangar of a pilot who is near it", () => {
