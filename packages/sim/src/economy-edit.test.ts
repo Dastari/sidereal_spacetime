@@ -77,7 +77,9 @@ it("changes one, a class or everything, and says each move so that it can be tak
   );
   expect(next[ware]).toBeUndefined();
   const moves = economyMoves({}, next);
-  expect(Object.keys(moves)).toHaveLength(economyGoods().size - 1);
+  // Pay and fees are changed on their own.
+  const goods = [...economyGoods().values()].filter((g) => g.class !== "sums");
+  expect(Object.keys(moves)).toHaveLength(goods.length - 1);
   const other = [...economyGoods().values()].find(
     (g) => g.class === kind && g.id !== ware,
   )!;
