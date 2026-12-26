@@ -543,14 +543,36 @@ export function createMapView(
                 t.y < spot.y + h,
             );
         if (hit) {
-          const [step] = [
+          // It stays in its own room: a stair in the next one would be a lie.
+          const home = scene.areas
+            ?.map(({ loops }) => extent(loops))
+            .find(
+              (e) =>
+                mark.at[0] >= e.x0 &&
+                mark.at[0] <= e.x1 &&
+                mark.at[1] >= e.y0 &&
+                mark.at[1] <= e.y1,
+            );
+          const steps = [
             [0, hit.y + hit.h + 1 - spot.y],
             [0, hit.y - h - 1 - spot.y],
             [hit.x + hit.w + 2 - spot.x, 0],
             [hit.x - w - 2 - spot.x, 0],
-          ].sort((a, b) => Math.abs(a[0]! + a[1]!) - Math.abs(b[0]! + b[1]!));
-          if (Math.abs(step![0]! + step![1]!) <= h)
-            spot = { ...spot, x: spot.x + step![0]!, y: spot.y + step![1]! };
+          ] as const;
+          const far = ([dx, dy]: readonly [number, number]) =>
+            Math.abs(dx + dy);
+          const step = steps
+            .filter((s) => {
+              if (far(s) > h * 1.5) return false;
+              if (!home) return true;
+              const [px, py] = frame.place(cx + s[0], cy + s[1]);
+              return (
+                px >= home.x0 && px <= home.x1 && py >= home.y0 && py <= home.y1
+              );
+            })
+            .sort((a, b) => far(a) - far(b))[0];
+          if (step)
+            spot = { ...spot, x: spot.x + step[0], y: spot.y + step[1] };
         }
         frame.taken.push(spot);
       }
