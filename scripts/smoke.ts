@@ -54,6 +54,7 @@ import { itemDefinitionsSmoke } from "./item-definitions-smoke";
 import { componentDefinitionsSmoke } from "./component-definitions-smoke";
 import {
   itemDefinitionLeakSmoke,
+  areaPassSmoke,
   visibilityLeakSmoke,
   watchRemoteExhaust,
 } from "./visibility-leak-smoke";
@@ -438,6 +439,18 @@ if (restore) {
             observerToken: second.token,
             sql: ownerSql(host, database),
             wait,
+          });
+        });
+
+        await runner.step("ships", "area-passes", async () => {
+          summary.area_passes = await areaPassSmoke({
+            ...{ host, database, owner: a, observer: b, wait },
+            turn: (on) =>
+              operator(
+                "operator_set_area_passes",
+                `"smoke-areas-${on}"`,
+                String(on),
+              ),
           });
         });
 

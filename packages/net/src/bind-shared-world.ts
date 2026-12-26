@@ -1,5 +1,6 @@
 import type { DbConnection } from "./generated";
 import { createConnectionResources } from "./connection-resources";
+import { shipSight } from "./ship-sight";
 import {
   SharedWorldStore,
   type SharedWorldSnapshot,
@@ -36,6 +37,8 @@ export function bindSharedWorld(options: {
   onError?: (message: string) => void;
 }) {
   const { connection, resources } = options;
+  // Before anything reads `connection.db`: it holds the joined ship tables from here on.
+  const sight = shipSight(connection);
   const store = new SharedWorldStore();
   let disposed = false;
   let baselineApplied = false;
@@ -266,6 +269,7 @@ export function bindSharedWorld(options: {
     readinessListeners.clear();
   }
   resources.listen(dispose);
+  sight.start(resources);
   rebind(store.getEpoch());
   hydrate(store.getEpoch());
   return {

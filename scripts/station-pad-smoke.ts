@@ -9,6 +9,7 @@ import {
   type StationPoint,
 } from "../packages/content/src/station-plan";
 import { DbConnection, tables } from "../packages/net/src/generated";
+import { PLAIN_VIEWS } from "./visibility-leak-smoke";
 import { motionInStation } from "../packages/sim/src/station-docking";
 import { stationStructure } from "../packages/sim/src/station-structure";
 import { prefabEvaModel, rotate } from "../packages/sim/src/eva";
@@ -57,7 +58,7 @@ async function watchEverything(
     .onConnect((c) => {
       c.subscriptionBuilder()
         .onApplied(() => (applied = true))
-        .subscribe(Object.values(tables) as never);
+        .subscribe(PLAIN_VIEWS.map((key) => tables[key]) as never);
     })
     .build();
   await wait(() => applied, "a second screen with every view");

@@ -16,20 +16,24 @@ import { STARTER_PREFAB, STARTER_CATALOG } from "./native-starter-smoke";
 import { shipLogicModel } from "../packages/sim/src/ship-logic-model";
 
 /** Public views allowed to name another player's ship, with their exact columns. */
+const MOTION_COLUMNS = [
+  "cellX",
+  "cellY",
+  "heading",
+  "omega",
+  "serverTick",
+  "shipId",
+  "systemId",
+  "vx",
+  "vy",
+  "x",
+  "y",
+];
+const EXHAUST_COLUMNS = ["levels", "redline", "shipId", "sources"];
 const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
-  visibleShipMotion: [
-    "cellX",
-    "cellY",
-    "heading",
-    "omega",
-    "serverTick",
-    "shipId",
-    "systemId",
-    "vx",
-    "vy",
-    "x",
-    "y",
-  ],
+  visibleShipMotion: MOTION_COLUMNS,
+  nearShipMotion: MOTION_COLUMNS,
+  nearShipExhaust: EXHAUST_COLUMNS,
   visibleShipDescriptions: [
     "appearanceRevision",
     "displayName",
@@ -37,7 +41,7 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
     "shipId",
   ],
   visibleShipSystemEffects: ["power", "shipId"],
-  visibleShipExhaust: ["levels", "redline", "shipId", "sources"],
+  visibleShipExhaust: EXHAUST_COLUMNS,
   visibleShipLamps: ["front", "out", "shipId", "spot"],
   visibleShipLampAims: ["heading", "shipId"],
   visibleActuatorExhaust: ["key", "redline", "shipId", "sourceId", "throttle"],
@@ -53,6 +57,12 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
     "state",
   ],
 };
+/** They take a pass and answer nothing without one: `areaPassSmoke`. */
+const PASS_VIEWS = ["areaShipMotion", "areaShipExhaust"];
+/** Every view that can be asked for as it is. */
+export const PLAIN_VIEWS = (
+  Object.keys(tables) as (keyof typeof tables)[]
+).filter((key) => !PASS_VIEWS.includes(key));
 /** Blueprint-derived flight source ids (never fitting UUIDs). */
 const PREFAB_SOURCE = /^mount-[A-Za-z0-9][A-Za-z0-9._-]*(#[A-Za-z0-9._-]+)?$/;
 /** Private base tables behind the interior and exterior views; never directly subscribable. */
@@ -75,6 +85,8 @@ const PRIVATE_TABLES = [
   "station_outlook",
   "scanner_mark_key",
   "lasting_secret",
+  "area_pass_switch",
+  "ship_area",
   "ship_power_level",
   "ship_burner_shown",
   "ship_burner_meter",
@@ -306,7 +318,7 @@ export async function visibilityLeakSmoke(options: {
       c.subscriptionBuilder()
         .onApplied(() => (applied = true))
         .onError((ctx) => (failure = String(ctx.event ?? "error")))
-        .subscribe(Object.values(tables) as never);
+        .subscribe(PLAIN_VIEWS.map((key) => tables[key]) as never);
     })
     .build();
   try {
@@ -540,4 +552,131 @@ export async function watchRemoteExhaust(options: {
       }
     },
   };
+}
+
+/**
+ * Area passes (#1787): with them on, the observer (B) gets a pass for each area around its ship, and
+ * the area views answer each of them with the ships of that area only. A made-up or altered pass, and
+ * every pass once they are off again, opens nothing.
+ */
+export async function areaPassSmoke(options: {
+  host: string;
+  database: string;
+  owner: DbConnection;
+  observer: DbConnection;
+  turn(on: boolean): void;
+  wait: (fn: () => boolean, label: string) => Promise<void>;
+}) {
+  const { host, database, owner, observer, wait } = options;
+  const shipId = [...owner.db.ownShips.iter()][0]!.id;
+  const shared = ownIdentifiers(observer);
+  const secrets = [...ownIdentifiers(owner)].filter(
+    (v) => v !== shipId && !shared.has(v),
+  );
+  /** Everything a stranger without a character gets for one pass. */
+  const open = async (pass: string) => {
+    let applied = false,
+      failure = "";
+    const c = DbConnection.builder()
+      .withUri(host)
+      .withDatabaseName(database)
+      .onConnect((c) => {
+        c.subscriptionBuilder()
+          .onApplied(() => (applied = true))
+          .onError((ctx) => (failure = String(ctx.event ?? "error")))
+          .subscribe([
+            `SELECT * FROM area_ship_motion('${pass}')`,
+            `SELECT * FROM area_ship_exhaust('${pass}')`,
+          ]);
+      })
+      .build();
+    try {
+      await wait(() => applied || !!failure, "a pass is answered");
+      assert(!failure, `no pass makes a view fail: ${failure}`);
+      const motion = [...c.db.areaShipMotion.iter()],
+        exhaust = [...c.db.areaShipExhaust.iter()];
+      for (const [rows, columns] of [
+        [motion, MOTION_COLUMNS],
+        [exhaust, EXHAUST_COLUMNS],
+      ] as const)
+        for (const row of rows) {
+          assert.deepEqual(Object.keys(row).sort(), columns);
+          const text = json(row);
+          for (const secret of secrets)
+            assert(!text.includes(secret), `an area view leaks ${secret}`);
+        }
+      return { motion, exhaust };
+    } finally {
+      c.disconnect();
+    }
+  };
+  let ready = false;
+  const views = observer
+    .subscriptionBuilder()
+    .onApplied(() => (ready = true))
+    .subscribe([
+      tables.nearShipMotion,
+      tables.ownAreaPasses,
+      tables.ownWorldAdmission,
+    ]);
+  await wait(() => ready, "the observer asks for passes");
+  assert.equal(observer.db.ownAreaPasses.count(), 0n, "passes are off");
+  assert(observer.db.nearShipMotion.shipId.find(shipId), "the old way");
+  options.turn(true);
+  try {
+    await wait(
+      () =>
+        observer.db.ownAreaPasses.count() === 25n &&
+        observer.db.nearShipMotion.count() === 1n,
+      "passes for the areas around, and only the own ship beside them",
+    );
+    const passes = [...observer.db.ownAreaPasses.iter()],
+      at = owner.db.visibleShipMotion.shipId.find(shipId)!,
+      cell = (row: { systemId: string; x: number; y: number }) =>
+        `${row.systemId}/${Math.floor(row.x / 200)}/${Math.floor(row.y / 200)}`,
+      theirs = passes.find(({ area }) => area === cell(at)),
+      empty = passes.find(({ area }) => area !== cell(at));
+    assert(theirs && empty, "there is a pass for the area of the other ship");
+    const seen = await open(theirs.pass);
+    assert(
+      seen.motion.some((row) => row.shipId === shipId),
+      "a pass shows the ship in its area",
+    );
+    assert(
+      seen.motion.every((row) => cell(row) === theirs.area),
+      "and nothing outside of it",
+    );
+    for (const { pass, area } of [empty, passes.at(-1)!])
+      assert(
+        (await open(pass)).motion.every((row) => cell(row) === area),
+        "every pass shows its own area only",
+      );
+    const parts = theirs.pass.split("/"),
+      signature = parts.at(-1)!;
+    for (const forged of [
+      "made up",
+      [...parts.slice(0, -1), "0".repeat(64)].join("/"),
+      // The signature of another area.
+      [...empty.pass.split("/").slice(0, -1), signature].join("/"),
+      [...parts.slice(0, -2), "1", signature].join("/"),
+    ]) {
+      const { motion, exhaust } = await open(forged);
+      assert.equal(motion.length + exhaust.length, 0, `forged: ${forged}`);
+    }
+    options.turn(false);
+    await wait(
+      () =>
+        observer.db.ownAreaPasses.count() === 0n &&
+        !!observer.db.nearShipMotion.shipId.find(shipId),
+      "without passes the server shows everything itself",
+    );
+    assert.equal(
+      (await open(theirs.pass)).motion.length,
+      0,
+      "a pass from then",
+    );
+    return { passes: passes.length, shipsInArea: seen.motion.length };
+  } finally {
+    views.unsubscribe();
+  }
 }

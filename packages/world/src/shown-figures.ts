@@ -580,13 +580,16 @@ const exhaustOf = (
         redline: jets[0]!.redline,
       }
     : undefined;
+/** The firing jets of one ship. A view that asks this runs again only when that ship's jets change. */
+export const shownExhaust = (db: object, shipId: string) =>
+  exhaustOf(shipId, shownJets(db, shipId));
 /** For views: `shownJets` of any ship. Those of every flying ship are made once for everybody. */
 export function exhaustForViews(
   db: object,
 ): (shipId: string) => ShownExhaust | undefined {
   const { shipRunningOrder, shipPlumes } = db as Partial<RunningDb>;
   if (!remembers(db) || !shipRunningOrder || !shipPlumes)
-    return (shipId) => exhaustOf(shipId, shownJets(db, shipId));
+    return (shipId) => shownExhaust(db, shipId);
   return sharedRows(db, JETS, () => {
     const orders = sharedRows(db, JET_ORDERS, () => {
       const byRun = new Map<number, { shipId: string; sources: string[] }>(),

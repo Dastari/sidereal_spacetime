@@ -176,6 +176,7 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
   ["shipWorldMotion", "shipId"],
   ["shipPlace", "shipId"],
   ["shipCell", "shipId"],
+  ["shipArea", "shipId"],
   ["spaceContacts", "observerId"],
   ["shipVicinity", "shipId"],
   ["constructionInstance", "id"],

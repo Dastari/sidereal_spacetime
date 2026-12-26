@@ -1,0 +1,120 @@
+/**
+ * Which ships are in which small cell, for the views that many players share (#1787).
+ *
+ * Written only while area passes are on, by the functions of ship-place.ts that keep `ship_cell`. A row
+ * changes when its ship crosses a border, not at every step. Like the other places it is a remembered
+ * answer for views: no reducer decides by it.
+ */
+import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
+import { spatialCell, type SpatialCell } from "@sidereal/sim/spatial-cells";
+import type world from "./index";
+import type * as tables from "./area-pass-tables";
+import { allShipMotions, shipsBelow, type ShipMotionRow } from "./ship-motion";
+
+type Db = ReducerCtx<InferSchema<typeof world>>["db"];
+/** Small databases of older tests have none of these tables. */
+type AreaDb = Partial<
+  Pick<Db, "areaPassSwitch" | "shipArea" | "shipTransit" | "shipWorldMotion">
+>;
+export type AreaRow = Infer<typeof tables.shipArea.rowType>;
+
+/** Width of a cell that one pass opens. Only for area passes: everything else keeps 400 m. */
+export const AREA_CELL_M = 200;
+export const areaCellOf = (point: { x: number; y: number }): SpatialCell =>
+  spatialCell(point, AREA_CELL_M);
+
+/** In supercruise a ship is in another cell at every step, and its crew looks for itself as before. */
+const IN_FIELD = 18446744073709551615n;
+/** After supercruise two seconds of flight without passes, so that they do not come and go with it. */
+export const NO_PASS_TICKS = 40n;
+
+export const areasOn = (db: object) =>
+  !!(db as AreaDb).areaPassSwitch?.id.find(0)?.on;
+
+function noPassUntil(
+  row: ShipMotionRow,
+  old: AreaRow | null | undefined,
+  inField: boolean,
+) {
+  if (inField) return IN_FIELD;
+  if (!old?.noPassUntilTick) return 0n;
+  if (old.noPassUntilTick === IN_FIELD) return row.serverTick + NO_PASS_TICKS;
+  return row.serverTick < old.noPassUntilTick ? old.noPassUntilTick : 0n;
+}
+function write(
+  db: AreaDb,
+  row: ShipMotionRow,
+  old: AreaRow | null | undefined,
+  below: boolean,
+  inField: boolean,
+) {
+  const { shipId, systemId } = row;
+  let cell: SpatialCell | undefined;
+  try {
+    cell = below ? undefined : areaCellOf(row);
+  } catch {
+    // No valid point: nobody sees such a ship.
+  }
+  if (!cell) {
+    if (old) db.shipArea!.shipId.delete(shipId);
+    return;
+  }
+  const next = {
+    shipId,
+    systemId,
+    cellX: BigInt(cell.cellX),
+    cellY: BigInt(cell.cellY),
+    noPassUntilTick: noPassUntil(row, old, inField),
+  };
+  if (!old) db.shipArea!.insert(next);
+  else if (
+    old.systemId !== systemId ||
+    old.cellX !== next.cellX ||
+    old.cellY !== next.cellY ||
+    old.noPassUntilTick !== next.noPassUntilTick
+  )
+    db.shipArea!.shipId.update(next);
+}
+
+/** After one ship was put somewhere, went down into a hangar or came up. */
+export function saveShipArea(database: object, row: ShipMotionRow) {
+  const db = database as AreaDb;
+  if (!db.shipArea || !areasOn(db)) return;
+  write(
+    db,
+    row,
+    db.shipArea.shipId.find(row.shipId),
+    shipsBelow(db).has(row.shipId),
+    db.shipTransit?.shipId.find(row.shipId)?.reason === "",
+  );
+}
+/** All ships at once, at the end of a world step and when passes are turned on. */
+export function saveShipAreas(
+  database: object,
+  rows: Iterable<ShipMotionRow> = allShipMotions(
+    database as Parameters<typeof allShipMotions<ShipMotionRow>>[0],
+  ),
+  below = shipsBelow(database),
+) {
+  const db = database as AreaDb;
+  if (!db.shipArea || !areasOn(db)) return;
+  const old = new Map([...db.shipArea.iter()].map((r) => [r.shipId, r])),
+    inField = new Set<string>();
+  for (const { shipId, reason } of db.shipTransit?.iter() ?? [])
+    if (!reason) inField.add(shipId);
+  for (const row of rows) {
+    const { shipId } = row;
+    write(db, row, old.get(shipId), below.has(shipId), inField.has(shipId));
+    old.delete(shipId);
+  }
+  for (const shipId of old.keys()) db.shipArea.shipId.delete(shipId);
+}
+export function dropShipArea(database: object, shipId: string) {
+  const { shipArea } = database as AreaDb;
+  if (shipArea?.shipId.find(shipId)) shipArea.shipId.delete(shipId);
+}
+export function clearShipAreas(database: object) {
+  const { shipArea } = database as AreaDb;
+  for (const { shipId } of [...(shipArea?.iter() ?? [])])
+    shipArea!.shipId.delete(shipId);
+}

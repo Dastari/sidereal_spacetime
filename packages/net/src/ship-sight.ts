@@ -1,0 +1,507 @@
+/**
+ * The one place that knows how ships in sight arrive (#1787).
+ * Wiki: Architecture/Specs/Sight, Sensors and Area Keys, "Step 1".
+ *
+ * The motion and the exhaust of the ships around a player come from two sides: `near_*`, which is
+ * worked out for this player, and `area_*`, which takes a pass and is shared by everybody near that
+ * cell. Here both become one table for motion and one for exhaust. They stand in `connection.db` as
+ * `visibleShipMotion` and `visibleShipExhaust` and can do what those tables could, so nobody else has
+ * to know. The parts cannot be read from `connection.db`.
+ *
+ * A view with an argument has no primary key: a ship that moves is deleted and inserted, and at the
+ * border of a cell the two come from different subscriptions. The join makes one update of it.
+ */
+import type { DbConnection } from "./generated";
+import type {
+  VisibleShipExhaust as ShipExhaustRow,
+  VisibleShipMotion as ShipMotionRow,
+} from "./generated/types";
+import {
+  createConnectionResources,
+  type RetainedSubscription,
+} from "./connection-resources";
+
+type Db = DbConnection["db"];
+type Context = Parameters<
+  Parameters<Db["visibleShipMotion"]["onInsert"]>[0]
+>[0];
+
+type OnRow<R> = (context: Context, row: R) => void;
+type OnUpdate<R> = (context: Context, old: R, row: R) => void;
+/** A table of the SDK. One without a primary key never updates. */
+interface Source<R> {
+  iter(): Iterable<R>;
+  onInsert(fn: OnRow<R>): void;
+  onDelete(fn: OnRow<R>): void;
+  onUpdate?(fn: OnUpdate<R>): void;
+  removeOnInsert(fn: OnRow<R>): void;
+  removeOnDelete(fn: OnRow<R>): void;
+  removeOnUpdate?(fn: OnUpdate<R>): void;
+}
+/** Listens to a table; the answer ends it. */
+function listen<R>(
+  source: Source<R>,
+  put: OnRow<R>,
+  remove: OnRow<R>,
+): () => void {
+  const update: OnUpdate<R> = (context, _old, row) => put(context, row);
+  source.onInsert(put);
+  source.onUpdate?.(update);
+  source.onDelete(remove);
+  return () => {
+    source.removeOnInsert(put);
+    source.removeOnUpdate?.(update);
+    source.removeOnDelete(remove);
+  };
+}
+
+/** So long a ship that should be in sight stays although no row brings it. */
+export const HOLD_MS = 1_000;
+/** While the subscription that will bring it has not answered yet. */
+export const HOLD_PENDING_MS = 5_000;
+/** All passes change at the same time for everybody: each page renews its own at another moment. */
+export const RENEW_SPREAD_MS = 60_000;
+const RETRY_MS = 5_000;
+
+const same = (a: unknown, b: unknown): boolean => {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) =>
+      same(a[key as keyof typeof a], b[key as keyof typeof b]),
+    )
+  );
+};
+
+/** One table out of two sources. `settle` decides about a ship that has no row left. */
+class JoinedRows<R extends { shipId: string }> {
+  private near = new Map<string, R>();
+  private area = new Map<string, R[]>();
+  readonly shown = new Map<string, R>();
+  private inserts = new Set<OnRow<R>>();
+  private updates = new Set<OnUpdate<R>>();
+  private deletes = new Set<OnRow<R>>();
+
+  constructor(
+    /** Undefined: the one that came last. */
+    private readonly newer: ((a: R, b: R) => boolean) | undefined,
+    private readonly described: (shipId: string) => boolean,
+    private readonly changed: (shipId: string, context: Context) => void,
+    private readonly lost: (shipId: string, context: Context) => void,
+  ) {}
+
+  listen(near: Source<R>, area: Source<R>): (() => void)[] {
+    for (const row of near.iter()) this.near.set(row.shipId, row);
+    for (const row of area.iter()) this.put(row);
+    for (const id of new Set([...this.near.keys(), ...this.area.keys()])) {
+      const row = this.best(id);
+      if (row) this.shown.set(id, row);
+    }
+    return [
+      listen(
+        near,
+        (context, row) => {
+          this.near.set(row.shipId, row);
+          this.changed(row.shipId, context);
+        },
+        (context, { shipId }) => {
+          this.near.delete(shipId);
+          this.lost(shipId, context);
+        },
+      ),
+      listen(
+        area,
+        (context, row) => {
+          this.put(row);
+          this.changed(row.shipId, context);
+        },
+        (context, row) => {
+          const rows = this.area.get(row.shipId),
+            at = rows?.findIndex((r) => same(r, row)) ?? -1;
+          if (!rows || at < 0) return;
+          rows.splice(at, 1);
+          if (!rows.length) this.area.delete(row.shipId);
+          this.lost(row.shipId, context);
+        },
+      ),
+    ];
+  }
+  private put(row: R) {
+    const rows = this.area.get(row.shipId);
+    if (rows) rows.push(row);
+    else this.area.set(row.shipId, [row]);
+  }
+  /** The server said by itself that this player sees the ship; an area row needs its description. */
+  best(shipId: string): R | undefined {
+    let best = this.near.get(shipId);
+    if (this.described(shipId))
+      for (const row of this.area.get(shipId) ?? [])
+        if (!best || !this.newer || this.newer(row, best)) best = row;
+    return best;
+  }
+  show(shipId: string, row: R, context: Context) {
+    const old = this.shown.get(shipId);
+    if (old && same(old, row)) return;
+    this.shown.set(shipId, row);
+    if (old) for (const fn of [...this.updates]) fn(context, old, row);
+    else for (const fn of [...this.inserts]) fn(context, row);
+  }
+  hide(shipId: string, context: Context) {
+    const old = this.shown.get(shipId);
+    if (!old) return;
+    this.shown.delete(shipId);
+    for (const fn of [...this.deletes]) fn(context, old);
+  }
+  readonly table = {
+    iter: () => this.shown.values(),
+    [Symbol.iterator]: () => this.shown.values(),
+    count: () => BigInt(this.shown.size),
+    shipId: { find: (shipId: string) => this.shown.get(shipId) ?? null },
+    onInsert: (fn: OnRow<R>) => void this.inserts.add(fn),
+    onUpdate: (fn: OnUpdate<R>) => void this.updates.add(fn),
+    onDelete: (fn: OnRow<R>) => void this.deletes.add(fn),
+    removeOnInsert: (fn: OnRow<R>) => void this.inserts.delete(fn),
+    removeOnUpdate: (fn: OnUpdate<R>) => void this.updates.delete(fn),
+    removeOnDelete: (fn: OnRow<R>) => void this.deletes.delete(fn),
+  };
+}
+
+type AreaHandle = { name: string; pass: string; applied: boolean };
+type Area = {
+  /** Brings rows, or will as soon as it is answered. */
+  now: AreaHandle;
+  /** The pass of the next period, until it is answered. */
+  next?: AreaHandle;
+  renewal?: ReturnType<typeof setTimeout>;
+  /** What the server gave last. */
+  pass: string;
+};
+
+const PARTS = [
+  "nearShipMotion",
+  "nearShipExhaust",
+  "areaShipMotion",
+  "areaShipExhaust",
+] as const;
+const sights = new WeakMap<object, ShipSight>();
+export type ShipSight = ReturnType<typeof createShipSight>;
+type SightConnection = Pick<DbConnection, "db" | "subscriptionBuilder"> & {
+  isActive?: boolean;
+};
+/** The joined tables of a connection, made at the first call. */
+export function shipSight(connection: SightConnection): ShipSight {
+  let sight = sights.get(connection);
+  if (!sight) sights.set(connection, (sight = createShipSight(connection)));
+  return sight;
+}
+
+function createShipSight(connection: SightConnection) {
+  const {
+    nearShipMotion,
+    nearShipExhaust,
+    areaShipMotion,
+    areaShipExhaust,
+    ownAreaPasses,
+    visibleShipDescriptions,
+  } = connection.db;
+  const described = (shipId: string) =>
+    !!visibleShipDescriptions.shipId.find(shipId);
+  /** For measurements and tests. */
+  const stats = {
+    /** Ships that lost their row while they should be in sight, and those that got no new one. */
+    held: 0,
+    heldLongestMs: 0,
+    lostAfterHold: 0,
+    /** Subscriptions to an area made in all, and open now. */
+    opened: 0,
+    open: 0,
+  };
+  const holds = new Map<string, number>();
+  let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  const unsettled = new Map<string, Context>();
+  let settling = false;
+
+  /** Rows of one transaction come one after the other: whether a ship is gone shows after the last. */
+  const settleLater = (shipId: string, context: Context) => {
+    unsettled.set(shipId, context);
+    if (settling) return;
+    settling = true;
+    queueMicrotask(settleAll);
+  };
+  const changed = (shipId: string, context: Context) => {
+    const row = motion.best(shipId);
+    if (row) {
+      release(shipId);
+      motion.show(shipId, row, context);
+    }
+    const jets = exhaust.best(shipId);
+    if (jets) exhaust.show(shipId, jets, context);
+    else if (exhaust.shown.has(shipId)) settleLater(shipId, context);
+  };
+  const motion = new JoinedRows<ShipMotionRow>(
+    (a, b) => a.serverTick > b.serverTick,
+    described,
+    changed,
+    settleLater,
+  );
+  const exhaust = new JoinedRows<ShipExhaustRow>(
+    undefined,
+    described,
+    changed,
+    settleLater,
+  );
+  function settleAll() {
+    settling = false;
+    const now = [...unsettled];
+    unsettled.clear();
+    for (const [shipId, context] of now) settle(shipId, context);
+  }
+  function settle(shipId: string, context: Context) {
+    const row = motion.best(shipId),
+      jets = exhaust.best(shipId);
+    if (row) {
+      release(shipId);
+      motion.show(shipId, row, context);
+    } else if (motion.shown.has(shipId) && !hold(shipId))
+      motion.hide(shipId, context);
+    if (jets) exhaust.show(shipId, jets, context);
+    // An engine that stops is seen at once; one of a ship on hold is only unknown.
+    else if (!holds.has(shipId)) exhaust.hide(shipId, context);
+    if (holds.has(shipId)) contexts.set(shipId, context);
+  }
+  const contexts = new Map<string, Context>();
+  /** A ship flies into a cell in the same step in which this player gets the pass of it: it leaves the
+   * old cell, and the new one has not answered yet. While the server says that it is in sight, it
+   * stays where it was for a moment. */
+  function hold(shipId: string) {
+    if (!described(shipId) || !(ownAreaPasses.count() > 0n)) {
+      release(shipId);
+      return false;
+    }
+    const now = Date.now(),
+      since = holds.get(shipId);
+    if (since === undefined) {
+      holds.set(shipId, now);
+      stats.held++;
+      holdTimer ??= setTimeout(endHolds, HOLD_MS);
+      return true;
+    }
+    if (now - since < (pending() ? HOLD_PENDING_MS : HOLD_MS)) return true;
+    stats.lostAfterHold++;
+    release(shipId);
+    return false;
+  }
+  function release(shipId: string) {
+    const since = holds.get(shipId);
+    if (since === undefined) return;
+    stats.heldLongestMs = Math.max(stats.heldLongestMs, Date.now() - since);
+    holds.delete(shipId);
+    contexts.delete(shipId);
+  }
+  function endHolds() {
+    holdTimer = undefined;
+    for (const [shipId, context] of [...contexts]) settle(shipId, context);
+    if (holds.size && !disposed) {
+      const oldest = Math.min(...holds.values()),
+        left = oldest + HOLD_MS - Date.now();
+      holdTimer = setTimeout(endHolds, left > 0 ? left : 100);
+    }
+  }
+  const removers = [
+    ...motion.listen(nearShipMotion, areaShipMotion),
+    ...exhaust.listen(nearShipExhaust, areaShipExhaust),
+    listen(
+      visibleShipDescriptions,
+      (context, { shipId }) => changed(shipId, context as Context),
+      (context, { shipId }) => settleLater(shipId, context as Context),
+    ),
+  ];
+
+  const properties = Object.getOwnPropertyDescriptors(connection.db) as Record<
+    string,
+    PropertyDescriptor
+  >;
+  properties.visibleShipMotion = { enumerable: true, value: motion.table };
+  properties.visibleShipExhaust = { enumerable: true, value: exhaust.table };
+  for (const key of PARTS)
+    properties[key] = {
+      get() {
+        throw Error(`${key} is only a part: read visibleShipMotion/-Exhaust`);
+      },
+    };
+  (connection as { db: unknown }).db = Object.create(null, properties);
+
+  // ---- Passes: which areas are asked for.
+  const areas = new Map<string, Area>();
+  const leaving = new Set<AreaHandle>();
+  const waiting = new Set<AreaHandle>();
+  const pending = () => waiting.size > 0;
+  let resources: ReturnType<typeof createConnectionResources> | undefined;
+  let disposed = false,
+    serial = 0,
+    syncQueued = false,
+    retry: ReturnType<typeof setTimeout> | undefined;
+
+  function open(pass: string): AreaHandle {
+    const area: AreaHandle = {
+      name: `ship-area-${++serial}`,
+      pass,
+      applied: false,
+    };
+    waiting.add(area);
+    stats.opened++;
+    stats.open++;
+    const text = pass.replaceAll("'", "''");
+    const raw = connection
+      .subscriptionBuilder()
+      // The rows of an answer are announced after this call.
+      .onApplied(() =>
+        queueMicrotask(() => {
+          waiting.delete(area);
+          area.applied = true;
+          resources?.applied(handle);
+          dropLeaving();
+        }),
+      )
+      .onError(() =>
+        queueMicrotask(() => {
+          waiting.delete(area);
+          leaving.delete(area);
+          resources?.remove(area.name);
+          stats.open--;
+          for (const [name, asked] of areas)
+            if (asked.next === area) asked.next = undefined;
+            else if (asked.now === area) {
+              clearTimeout(asked.renewal);
+              areas.delete(name);
+            }
+          later();
+          dropLeaving();
+        }),
+      )
+      .subscribe([
+        `SELECT * FROM area_ship_motion('${text}')`,
+        `SELECT * FROM area_ship_exhaust('${text}')`,
+      ]);
+    const handle: RetainedSubscription = {
+      isActive: () => raw.isActive(),
+      isEnded: () => raw.isEnded(),
+      unsubscribe: () => {
+        stats.open--;
+        raw.unsubscribe();
+      },
+    };
+    resources!.retain(area.name, handle);
+    return area;
+  }
+  function drop(area: AreaHandle) {
+    waiting.delete(area);
+    resources?.remove(area.name);
+  }
+  /** New first: what is not needed any more goes when everything that is needed has answered. */
+  function dropLeaving() {
+    for (const area of areas.values())
+      if (area.next?.applied) {
+        leaving.add(area.now);
+        area.now = area.next;
+        area.next = undefined;
+      }
+    if (pending()) return;
+    for (const area of leaving) drop(area);
+    leaving.clear();
+  }
+  function renew(name: string) {
+    const area = areas.get(name);
+    if (!area || disposed) return;
+    clearTimeout(area.renewal);
+    area.renewal = undefined;
+    // Without a connection the pass may be older still by the time there is one.
+    if (connection.isActive === false) return later();
+    if ((area.next ?? area.now).pass === area.pass) return;
+    if (area.next) leaving.add(area.next);
+    area.next = open(area.pass);
+  }
+  function later() {
+    if (disposed) return;
+    retry ??= setTimeout(() => {
+      retry = undefined;
+      syncAreas();
+    }, RETRY_MS);
+  }
+  function syncAreas() {
+    syncQueued = false;
+    if (disposed || !resources) return;
+    if (connection.isActive === false) return later();
+    const wanted = new Map(
+      [...ownAreaPasses.iter()].map(({ area, pass }) => [area, pass]),
+    );
+    for (const [name, pass] of wanted) {
+      const area = areas.get(name);
+      if (!area) areas.set(name, { pass, now: open(pass) });
+      else if (area.pass !== pass) {
+        const late = area.renewal !== undefined;
+        area.pass = pass;
+        // Two periods on: the pass in use ends now.
+        if (late) renew(name);
+        else
+          area.renewal = setTimeout(
+            () => renew(name),
+            Math.random() * RENEW_SPREAD_MS,
+          );
+      }
+    }
+    for (const [name, area] of areas)
+      if (!wanted.has(name)) {
+        clearTimeout(area.renewal);
+        areas.delete(name);
+        leaving.add(area.now);
+        if (area.next) leaving.add(area.next);
+      }
+    // Without any pass everything in sight comes from `near_*`, in the same transaction.
+    if (!wanted.size) {
+      for (const area of leaving) drop(area);
+      leaving.clear();
+      for (const [shipId, context] of [...contexts]) settle(shipId, context);
+    } else dropLeaving();
+  }
+  const passesChanged = () => {
+    if (syncQueued) return;
+    syncQueued = true;
+    queueMicrotask(syncAreas);
+  };
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    for (const remove of removers) remove();
+    clearTimeout(holdTimer);
+    clearTimeout(retry);
+    for (const { renewal } of areas.values()) clearTimeout(renewal);
+    areas.clear();
+    leaving.clear();
+    waiting.clear();
+  }
+  return {
+    stats,
+    /** Once this socket is admitted. The motion part of `near_*` is asked for by world-subscriptions.ts,
+     * the areas as the server gives passes for them. `kept` releases them all. */
+    start(kept: ReturnType<typeof createConnectionResources>) {
+      if (resources || disposed) return;
+      resources = kept;
+      kept.listen(dispose);
+      removers.push(listen(ownAreaPasses, passesChanged, passesChanged));
+      const near = connection
+        .subscriptionBuilder()
+        .onApplied(() => queueMicrotask(() => void kept.applied(near)))
+        .onError(() => {})
+        .subscribe([
+          "SELECT * FROM near_ship_exhaust",
+          "SELECT * FROM own_area_passes",
+        ]);
+      kept.retain("ship-sight", near);
+      passesChanged();
+    },
+  };
+}

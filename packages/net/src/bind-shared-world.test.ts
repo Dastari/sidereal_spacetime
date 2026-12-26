@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { DbConnection } from "./generated";
 import { bindSharedWorld } from "./bind-shared-world";
+import { shipSight } from "./ship-sight";
 import { createSharedWorldPresentation } from "./shared-world-presentation";
 import { createConnectionResources } from "./connection-resources";
 import type { AcceptedEvaObserver } from "./world-subscriptions";
@@ -32,6 +33,8 @@ function table<R extends object>(key: keyof R, seed: R[] = []) {
   const deletes = new Set<(ctx: unknown, row: R) => void>();
   return {
     iter: () => rows.values(),
+    count: () => BigInt(rows.size),
+    [key]: { find: (id: unknown) => rows.get(id as R[keyof R]) },
     inserts,
     updates,
     deletes,
@@ -54,6 +57,15 @@ function table<R extends object>(key: keyof R, seed: R[] = []) {
     },
   };
 }
+/** The other tables that ship-sight.ts joins; without a pass they stay empty. */
+const sightTables = () => ({
+  nearShipExhaust: table<{ shipId: string }>("shipId"),
+  areaShipMotion: table<SharedShipMotion>("shipId"),
+  areaShipExhaust: table<{ shipId: string }>("shipId"),
+  ownAreaPasses: table<{ pass: string; area: string }>("pass"),
+});
+const ofSight = (sql: string[]) =>
+  sql.some((q) => q.includes("own_area_passes"));
 const flush = async () => {
   for (let i = 0; i < 6; i++) await Promise.resolve();
 };
@@ -64,10 +76,8 @@ function fixture(seeded = false, aggregateUnsubscribeDeletes = false) {
       "characterId",
       seeded ? [admission] : [],
     ),
-    visibleShipMotion: table<SharedShipMotion>(
-      "shipId",
-      seeded ? [motion()] : [],
-    ),
+    ...sightTables(),
+    nearShipMotion: table<SharedShipMotion>("shipId", seeded ? [motion()] : []),
     visibleShipDescriptions: table("shipId", [
       {
         shipId: admission.shipId,
@@ -88,6 +98,7 @@ function fixture(seeded = false, aggregateUnsubscribeDeletes = false) {
       },
     ]),
   };
+  let sight = vi.fn();
   const queries: {
     sql: string[];
     unsubscribe: ReturnType<typeof vi.fn>;
@@ -122,11 +133,13 @@ function fixture(seeded = false, aggregateUnsubscribeDeletes = false) {
               });
             } else cb?.();
           });
-          queries.push({
-            sql,
-            unsubscribe,
-            fail: () => error?.({ event: new Error("scope failed") }),
-          });
+          if (ofSight(sql)) sight = unsubscribe;
+          else
+            queries.push({
+              sql,
+              unsubscribe,
+              fail: () => error?.({ event: new Error("scope failed") }),
+            });
           applied?.();
           return {
             isActive: () => !ended,
@@ -141,8 +154,25 @@ function fixture(seeded = false, aggregateUnsubscribeDeletes = false) {
   } as unknown as DbConnection;
   const resources = createConnectionResources();
   const onError = vi.fn();
+  shipSight(connection);
+  /** Who listens to the joined table. */
+  const joined = connection.db.visibleShipMotion,
+    inserts = new Set<(ctx: unknown, row: SharedShipMotion) => void>(),
+    { onInsert, removeOnInsert } = joined;
+  joined.onInsert = (fn) => {
+    inserts.add(fn as never);
+    onInsert(fn);
+  };
+  joined.removeOnInsert = (fn) => {
+    inserts.delete(fn as never);
+    removeOnInsert(fn);
+  };
   const binding = bindSharedWorld({ connection, resources, onError });
-  return { db, queries, resources, onError, ...binding };
+  return {
+    ...{ db, queries, resources, onError, inserts },
+    sightEnded: () => sight.mock.calls.length === 1,
+    ...binding,
+  };
 }
 describe("shared world SDK aggregate binding", () => {
   it("signals applied empty baseline readiness and revokes it on disposal", async () => {
@@ -167,15 +197,15 @@ describe("shared world SDK aggregate binding", () => {
     expect(f.queries.map((q) => q.sql.length)).toEqual([4, 2, 9]);
     const unrelated = vi.fn();
     f.store.subscribeTable("admission", unrelated);
-    f.db.visibleShipMotion.put({ ...motion(800, 2n), shipId: "remote" });
+    f.db.nearShipMotion.put({ ...motion(800, 2n), shipId: "remote" });
     await flush();
     expect(f.queries).toHaveLength(3);
     expect(unrelated).not.toHaveBeenCalled();
-    f.db.visibleShipMotion.put(motion(401, 3n));
+    f.db.nearShipMotion.put(motion(401, 3n));
     await flush();
     expect(f.queries).toHaveLength(4);
     expect(f.queries[2].unsubscribe).toHaveBeenCalledOnce();
-    f.db.visibleShipMotion.put(motion(2000, 2n));
+    f.db.nearShipMotion.put(motion(2000, 2n));
     await flush();
     expect(f.queries).toHaveLength(4);
     expect(
@@ -186,15 +216,15 @@ describe("shared world SDK aggregate binding", () => {
   });
   it("waits for admission, accepts updates and aggregate deletes", async () => {
     const f = fixture();
-    f.db.visibleShipMotion.put(motion());
+    f.db.nearShipMotion.put(motion());
     await flush();
     expect(f.queries).toHaveLength(1);
     f.db.ownWorldAdmission.put(admission);
     await flush();
     expect(f.queries).toHaveLength(3);
     const remote = { ...motion(), shipId: "remote" };
-    f.db.visibleShipMotion.put(remote);
-    f.db.visibleShipMotion.drop(remote);
+    f.db.nearShipMotion.put(remote);
+    f.db.nearShipMotion.drop(remote);
     expect(f.store.getSnapshot().shipMotion).toEqual([motion()]);
     f.db.ownWorldAdmission.drop(admission);
     await flush();
@@ -204,7 +234,7 @@ describe("shared world SDK aggregate binding", () => {
   it("rebinds and hydrates on admission revision without replaying old epoch callbacks", async () => {
     const f = fixture(true);
     await flush();
-    const oldInsert = [...f.db.visibleShipMotion.inserts][0];
+    const oldInsert = [...f.inserts][0];
     const epoch = f.store.getEpoch();
     f.db.ownWorldAdmission.put({ ...admission, revision: 2n });
     await flush();
@@ -212,7 +242,7 @@ describe("shared world SDK aggregate binding", () => {
     expect(f.store.getSnapshot().admission[0].revision).toBe(2n);
     expect(f.store.getSnapshot().shipDescription).toHaveLength(1);
     expect(f.store.getSnapshot().bodyDescription).toHaveLength(1);
-    expect(f.db.visibleShipMotion.inserts.size).toBe(1);
+    expect(f.inserts.size).toBe(1);
     oldInsert({}, { ...motion(1200, 99n), shipId: "late" });
     expect(
       f.store.getSnapshot().shipMotion.some((r) => r.shipId === "late"),
@@ -228,7 +258,7 @@ describe("shared world SDK aggregate binding", () => {
       shipId: "57eec72d-c53f-4df1-893a-adb83c25ba83",
       revision: 2n,
     };
-    f.db.visibleShipMotion.put({ ...motion(), shipId: next.shipId });
+    f.db.nearShipMotion.put({ ...motion(), shipId: next.shipId });
     f.db.ownWorldAdmission.put(next);
     await flush();
     expect(f.subscriptions.getState().running).toBe(true);
@@ -262,7 +292,7 @@ describe("shared world SDK aggregate binding", () => {
     const old = fixture(true),
       next = fixture(true);
     await flush();
-    const late = [...old.db.visibleShipMotion.inserts][0];
+    const late = [...old.inserts][0];
     old.resources.dispose();
     old.dispose();
     late({}, motion(999, 99n));
@@ -273,6 +303,8 @@ describe("shared world SDK aggregate binding", () => {
         0,
       );
     }
+    expect(old.inserts.size).toBe(0);
+    expect(old.sightEnded()).toBe(true);
     expect(
       old.queries.every((q) => q.unsubscribe.mock.calls.length === 1),
     ).toBe(true);
@@ -306,7 +338,7 @@ it("follows accepted EVA world cells, retains home motion and returns on authori
   f.db.ownEvaBody.put(eva());
   await flush();
   expect(f.queries.at(-1)!.sql[0]).toContain("cell_x = 3 AND cell_y = -3");
-  f.db.visibleShipMotion.put(motion(-800, 50n));
+  f.db.nearShipMotion.put(motion(-800, 50n));
   await flush();
   expect(f.subscriptions.getState().desiredCell).toBe(
     `${admission.systemId}/4/-2`,
@@ -337,7 +369,7 @@ it("follows accepted EVA world cells, retains home motion and returns on authori
 it("hydrates EVA received before admission and ignores old-epoch EVA callbacks after replacement", async () => {
   const f = fixture();
   f.db.ownEvaBody.put(eva());
-  f.db.visibleShipMotion.put(motion());
+  f.db.nearShipMotion.put(motion());
   f.db.ownWorldAdmission.put(admission);
   await flush();
   expect(f.subscriptions.getState().desiredCell).toBe(
@@ -367,7 +399,7 @@ it("coalesces a 50-ship live tick into a single store and presentation flush wit
   f.store.subscribe(srcFlushes);
   presentation.store.subscribe(presFlushes);
   for (let i = 1; i <= 50; i++) {
-    f.db.visibleShipMotion.put({
+    f.db.nearShipMotion.put({
       ...motion(i * 10, 2n),
       shipId: `remote-${i}`,
     });
@@ -407,7 +439,7 @@ describe("shared world disconnect and reconnect replay/reconciliation", () => {
     expect(f.queries[2].unsubscribe).toHaveBeenCalledOnce();
 
     // Pre-replay updates while suspended must not repopulate the store.
-    f.db.visibleShipMotion.put(motion(850, 10n));
+    f.db.nearShipMotion.put(motion(850, 10n));
     await flush();
     expect(f.store.getSnapshot().shipMotion).toEqual([]);
 
@@ -417,7 +449,7 @@ describe("shared world disconnect and reconnect replay/reconciliation", () => {
     expect(f.subscriptions.getState().handles).toBe(0);
 
     // Server moved the ship to cell x=2 while offline.
-    f.db.visibleShipMotion.put(motion(850, 11n));
+    f.db.nearShipMotion.put(motion(850, 11n));
     f.resumeAfterReconnect();
     await flush();
 
@@ -438,7 +470,8 @@ describe("shared world disconnect and reconnect replay/reconciliation", () => {
     const db = {
       ownEvaBody: table<AcceptedEvaObserver>("characterId"),
       ownWorldAdmission: table<SharedAdmission>("characterId", [admission]),
-      visibleShipMotion: table<SharedShipMotion>("shipId", [motion()]),
+      ...sightTables(),
+      nearShipMotion: table<SharedShipMotion>("shipId", [motion()]),
       visibleShipDescriptions: table("shipId", [
         {
           shipId: admission.shipId,
@@ -479,7 +512,7 @@ describe("shared world disconnect and reconnect replay/reconciliation", () => {
               fireApplied: () => applied?.(),
               unsubscribe,
             };
-            handles.push(entry);
+            if (!ofSight(sql)) handles.push(entry);
             applied?.();
             return {
               isActive: () => !ended,
@@ -506,7 +539,7 @@ describe("shared world disconnect and reconnect replay/reconciliation", () => {
 
     // Reconnect with unchanged admission row (SDK skipIdenticalUpdates emits no row event,
     // only baseline onApplied fires) and updated ship position.
-    db.visibleShipMotion.put(motion(1250, 20n));
+    db.nearShipMotion.put(motion(1250, 20n));
     (connection as { isActive: boolean }).isActive = true;
     handles[0].fireApplied();
     await flush();
@@ -541,7 +574,8 @@ describe("shared world disconnect and reconnect replay/reconciliation", () => {
     const db = {
       ownEvaBody: table<AcceptedEvaObserver>("characterId"),
       ownWorldAdmission: table<SharedAdmission>("characterId", [admission]),
-      visibleShipMotion: table<SharedShipMotion>("shipId", [motion()]),
+      ...sightTables(),
+      nearShipMotion: table<SharedShipMotion>("shipId", [motion()]),
       visibleShipDescriptions: table("shipId", []),
       visibleBodyMotion: table<SharedShipMotion & { bodyId: string }>("bodyId"),
       visibleBodyDescriptions: table("bodyId", []),
@@ -575,7 +609,7 @@ describe("shared world disconnect and reconnect replay/reconciliation", () => {
               fireApplied: () => applied?.(),
               unsubscribe,
             };
-            handles.push(entry);
+            if (!ofSight(sql)) handles.push(entry);
             applied?.();
             return {
               isActive: () => !ended,
