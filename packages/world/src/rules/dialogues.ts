@@ -7,6 +7,7 @@ import type { InferSchema, ViewCtx } from "spacetimedb/server";
 import { SenderError } from "spacetimedb/server";
 import type world from "../index";
 import { npcIn, npcProfile } from "@sidereal/content/npcs";
+import { stationShop } from "@sidereal/content/station-shops";
 import {
   explainNode,
   explainOpening,
@@ -16,6 +17,7 @@ import {
   canTakeQuest,
   openingOf,
   opensShop,
+  SHELVES,
   TALK_END,
   type Action,
   type Dialogue,
@@ -25,9 +27,11 @@ import {
   canStartTalk,
   npcPlaces,
 } from "@sidereal/sim/npc-places";
+import { shelvesTold } from "@sidereal/sim/station-economy";
 import { activeCharacterFor } from "../active-character";
 import { isDead } from "../combat-damage";
 import { reachNow } from "../seat-reach";
+import { deliveriesOf, stockedShelves } from "../station-economy";
 import { stationPlaceOf } from "../station-visit";
 import { watchCaseOf } from "../station-watch";
 import { runAction } from "./actions";
@@ -71,6 +75,33 @@ function nameOf(
   );
 }
 
+/** What this counter is out of, and when the ship with more comes (#1438): the same numbers as in the
+ * window of the shop. */
+function withShelves(
+  ctx: Context,
+  { stationId, npcId }: Pick<TalkRow, "stationId" | "npcId">,
+  text: string,
+) {
+  const token = `{${SHELVES}}`;
+  if (!text.includes(token)) return text;
+  const at = npcProfile(npcId)?.at,
+    shop = at?.shopId && stationShop(at.shopId, at.planId);
+  return text
+    .replace(
+      token,
+      shop
+        ? shelvesTold(
+            shop,
+            stockedShelves(ctx, stationId, shop.planId).filter(
+              (shelf) => shelf.shop.id === shop.id,
+            ),
+            deliveriesOf(ctx, stationId),
+            ctx.timestamp.microsSinceUnixEpoch,
+          )
+        : "",
+    )
+    .trim();
+}
 /** The row for a node as this player sees it now. */
 function shown(
   ctx: Context,
@@ -92,7 +123,7 @@ function shown(
   return {
     ...row,
     serial: (row.serial ?? 0n) + 1n,
-    text: fillNames(node.text, {
+    text: fillNames(withShelves(ctx, row, node.text), {
       player: ctx.db.character.id.find(row.characterId)!.name,
       speaker: nameOf(ctx, row),
     }),

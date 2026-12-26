@@ -234,7 +234,7 @@ const roomFor = (o: RouteObstacle, goal: Fix) => ({
   ),
 });
 /** How far along the straight way from `from` to `to` it comes too close; undefined when clear. */
-function meets(from: Fix, to: Fix, o: RouteObstacle) {
+export function meets(from: Fix, to: Fix, o: RouteObstacle) {
   const dx = to.x - from.x,
     dy = to.y - from.y,
     length = Math.hypot(dx, dy);

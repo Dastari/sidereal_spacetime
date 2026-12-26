@@ -1,3 +1,4 @@
+import { inHangarRoom } from "@sidereal/sim/station-pad";
 /** Doors, lifts and combat drones of the station the player is on (#490). The
  * renderer hands over what moves in each frame, so sound and picture start
  * together; the drones come with the accepted rows. Nothing here decides. */
@@ -122,6 +123,7 @@ export function createStationSounds(
 ) {
   let place = "",
     stair = false,
+    privateBay = false,
     loadAt = 0,
     ways: SoundCue[] = [],
     cabins: Loops = [],
@@ -401,6 +403,7 @@ export function createStationSounds(
     siren = epochS = undefined;
     place = "";
     stair = false;
+    privateBay = false;
     ways = [];
     cabins = [];
     paths = heardOn = undefined;
@@ -442,6 +445,8 @@ export function createStationSounds(
       }
       paths!.listen(m, ({ id }) => shutOf(m, id));
       stair = all.stairs.has(m.linkId);
+      const wasPrivate = privateBay;
+      privateBay = inHangarRoom(m.station, m);
       if (time >= loadAt) {
         loadAt = time + 1;
         load(m, all);
@@ -458,7 +463,7 @@ export function createStationSounds(
         if (level)
           play(fault.cue, level * fault.level, pan, 0, fault.rate, { muffle });
       }
-      if (cabins.length !== running) return true;
+      if (privateBay !== wasPrivate || cabins.length !== running) return true;
       if (time > movesUntil || time < easedAt + EASE_S) return false;
       easedAt = time;
       return true;
@@ -470,6 +475,8 @@ export function createStationSounds(
         return {};
       }
       const loops = [...cabins, ...flyDrones(s), ...sound(s)];
+      if (privateBay)
+        loops.push({ kind: "own-hangar", level: 0.245, distance: 0, pan: 0 });
       const soon = [...ways, ...CAMERA_CUES];
       if (s.arenaBoard || s.drones?.length) soon.push(...DRONE_CUES);
       if (siren) soon.push("station-alarm-end");

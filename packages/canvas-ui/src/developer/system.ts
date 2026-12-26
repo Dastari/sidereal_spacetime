@@ -83,6 +83,8 @@ export interface SystemHandle extends Place {
   readonly low?: boolean;
 }
 export interface DeveloperSystemProps {
+  /** The world is seen in place of the map. */
+  readonly world?: boolean;
   readonly outliner: DeveloperOutlinerProps;
   readonly tools: readonly ToolbarItem[];
   /** What this map is, over the map on the left. */
@@ -616,7 +618,8 @@ export function createDeveloperSystem(ui: CanvasUI, id: string) {
         ui.panels.push(at.outliner);
         outliner.draw(at.outliner, p.outliner);
       }
-      drawMap(at.map, p);
+      if (p.world) head(at.map, p);
+      else drawMap(at.map, p);
       if (!at.form || !p.form) return;
       const { title, detail, icon, close, tools, groups } = p.form,
         body = drawDeveloperPanel(ui, id + "-form", at.form, {

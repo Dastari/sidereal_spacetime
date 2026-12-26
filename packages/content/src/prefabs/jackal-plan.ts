@@ -11,15 +11,17 @@ import {
   edge,
   face,
   fixture,
+  frontLights,
+  furnished,
   lockLogic,
   module,
   opening,
   polygonTiles,
   prefab,
   room,
+  spotLight,
   top,
   volume,
-  furnished,
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
@@ -41,7 +43,7 @@ const OUTLINE: Pt[] = [
 ];
 export const JACKAL_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "rj.s.jackal-plan",
-  revision: 2,
+  revision: 3,
   name: "Jackal",
   description: "Salvage cutter for two: one room to live in, one hold to fill.",
   faction: "Riftjack",
@@ -103,6 +105,8 @@ export const JACKAL_PLAN: ShipPrefabDocumentV1 = prefab({
     module("bunk", "crew-bunk.sm", [3, 3], "starboard"),
     module("helm", "console.navigation.sm", [11, 0.5]),
     module("core", "computer-core.sm", [8, 3], "starboard"),
+    ...frontLights("sm", [10.5, 4], [9.5, -3]),
+    spotLight("sm", [12, 0]),
   ],
   armed: [
     armed("guns", "fixed", "MD", [4, -4], "fore", "autocannon.md"),
