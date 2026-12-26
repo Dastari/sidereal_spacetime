@@ -525,7 +525,7 @@ function think(
       base.fromLevel &&
       !shotFirst &&
       !loaded.has(id) &&
-      levelAboard(ctx, id) < base.fromLevel
+      (levelAboard(ctx, id) ?? 0) < base.fromLevel
     )
       return [];
     const cargo = loaded.has(id) || carriesCargo(ctx, id);

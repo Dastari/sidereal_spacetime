@@ -78,8 +78,6 @@ export function applyShipStrike(
   if (patrol) amount *= CAPTAIN.shotShare;
   else if (ctx.db.pirateShip?.shipId.find(shipId))
     amount *= pirateShotShare(levelAboard(ctx, victimId));
-  if (!patrol && ctx.db.pirateShip?.shipId.find(victimId))
-    amount *= CAPTAIN.takenShare;
   const destroyed = new Set(
     [...ctx.db.shipComponentDamage.by_ship.filter(victimId)]
       .filter((d) => d.hp <= 0)
