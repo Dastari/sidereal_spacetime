@@ -330,6 +330,24 @@ describe("glass-focus accessibility, multi-input navigation & focus ring", () =>
     ui.dispose();
   });
 
+  it("gives the controller to the page of a screen in use, but not the menu button", () => {
+    const { ui, paint, pressPadButton } = canvasFixture();
+    const pad = vi.fn();
+    ui.padWorld = { owns: () => false, read: vi.fn(), leave: vi.fn() };
+    ui.draw = () => {
+      ui.through = {
+        ...{ pointer: vi.fn(), wheel: vi.fn(), cursor: () => "default" },
+        ...{ key: () => false, pad },
+      };
+      ui.button("leave", "Leave", { x: 20, y: 20, w: 80, h: 30 }, () => {});
+    };
+    paint();
+    for (const button of [15, 0, 1, 9]) pressPadButton(button);
+    expect(pad.mock.calls.flat()).toEqual(["right", "confirm", "back"]);
+    expect(ui.focus).toBe("");
+    ui.dispose();
+  });
+
   it("moves by direction in a modal window and hands the pad to the world without one", () => {
     const { ui, paint, key, pressPadButton } = canvasFixture();
     let modal = true;

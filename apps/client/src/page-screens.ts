@@ -484,7 +484,11 @@ export function createPageScreens(options: PageScreenOptions) {
         draw(ui) {
           const w = 132,
             h = 44;
-          ui.through = { ...onGlass, key: (e) => page()?.key(e) ?? false };
+          ui.through = {
+            ...onGlass,
+            key: (e) => page()?.key(e) ?? false,
+            pad: (command) => page()?.pad(command),
+          };
           // On the player's own interface, wherever the glass is.
           drawButton(
             ui,

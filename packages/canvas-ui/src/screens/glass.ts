@@ -12,6 +12,7 @@ import type {
 import type { ScreenDrawing } from "@sidereal/render/world-screens/drawing";
 import { withSkin } from "@sidereal/ui/theme";
 import { unite } from "../ink";
+import type { PadCommand } from "../gamepad";
 import type { Rect } from "../layout";
 import { fitScreen, type ScreenFit } from "@sidereal/content/screen-fit";
 import { type CanvasScreen, CanvasUI } from "../toolkit";
@@ -157,6 +158,8 @@ export interface ScreenPageHost extends ScreenDrawing {
   readonly ui: CanvasUI | undefined;
   readonly fit: ScreenFit | undefined;
   key(event: ScreenKey): boolean;
+  /** A button of the controller. */
+  pad(command: PadCommand): void;
   cursor(): string;
 }
 
@@ -314,8 +317,14 @@ export function createScreenPage(options: {
         });
       });
     },
-    key: (event) =>
-      withSkin(ui?.skin, () => glass.send("keydown", { ...event })),
+    key: ({ key, code, shiftKey, ctrlKey, metaKey, altKey, repeat }) =>
+      // By name: a copy of the browser's event has none of them.
+      withSkin(ui?.skin, () =>
+        glass.send("keydown", {
+          ...{ key, code, shiftKey, ctrlKey, metaKey, altKey, repeat },
+        }),
+      ),
+    pad: (command) => withSkin(ui?.skin, () => ui?.padCommand(command)),
     cursor: () => glass.style.cursor ?? "default",
     dispose: close,
   };

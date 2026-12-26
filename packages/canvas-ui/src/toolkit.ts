@@ -591,11 +591,13 @@ export interface InputThrough {
   wheel(e: Pick<WheelEvent, "clientX" | "clientY">, by: number): void;
   /** False: it has no use for this key. */
   key(e: KeyboardEvent): boolean;
+  /** A button of the controller, all but the one for the menu. */
+  pad?(command: PadCommand): void;
   cursor(): string;
 }
 /** A page of its own in a frame of a window: it has the pointer while that is over it,
  * and no keys. */
-export type InputGuest = Omit<InputThrough, "key">;
+export type InputGuest = Omit<InputThrough, "key" | "pad">;
 /** The same for a page on a glass in the world that is used without going close. */
 export interface InputNear extends InputGuest {
   /** The pointer is on it, and nothing stands before it. */
@@ -972,7 +974,8 @@ export class CanvasUI {
     return this.hits.find((h) => h.id === this.focus && !h.disabled)?.grid
       ?.hint;
   }
-  private padCommand(command: PadCommand) {
+  /** What a button of the controller does here. */
+  padCommand(command: PadCommand) {
     if (
       this.active ||
       this.canvas.closest("[inert]") ||
@@ -982,6 +985,15 @@ export class CanvasUI {
     if (this.textKeyboard?.pad(command)) {
       this.inputModality = "gamepad";
       this.invalidate();
+      return;
+    }
+    if (
+      this.through?.pad &&
+      command !== "menu" &&
+      !(this.actionMenu || this.dialog || this.picker || this.topOverlay())
+    ) {
+      this.inputModality = "gamepad";
+      this.through.pad(command);
       return;
     }
     const hit = this.hits.find((h) => h.id === this.focus && !h.disabled);
@@ -2241,7 +2253,13 @@ export class CanvasUI {
     )
       e.preventDefault();
     // The D-pad types arrows too. Those are for the buttons, never for the room.
-    if (!pad && !this.dialog && this.sceneKeyCodes?.has(e.code)) return;
+    // Whoever uses a page in the world walks away with every key it has no use for.
+    if (
+      !pad &&
+      !this.dialog &&
+      (this.through || this.sceneKeyCodes?.has(e.code))
+    )
+      return;
     if (!this.blocked()) return;
     e.stopImmediatePropagation();
     const list = this.reachableHits().filter(
