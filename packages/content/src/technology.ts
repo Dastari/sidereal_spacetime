@@ -41,6 +41,10 @@ export function technologyPartId(componentId: string, technology: Technology) {
 const strong = (t: number) => 2 ** ((t - 1) / 2);
 /** Half as much again at the top, so that fights stay fair: 1, 1.11, 1.22, 1.36, 1.5. */
 const gentle = (t: number) => 1.5 ** ((t - 1) / 4);
+/** Whole litres. The same rule sets installed capacity and the catalogue figure.
+ * More room changes neither the dry mass nor the amount already aboard. */
+export const quantumTankLitres = (base: number, t: Technology) =>
+  Math.round(base * gentle(t));
 /** Power, fuel and heat for one unit of output: 1, 0.84, 0.71, 0.59, 0.5. */
 const need = (t: number) => 2 ** (-(t - 1) / 4);
 /** Shops have the first two, the second only a few at a time. The rest is made or found. */
@@ -53,7 +57,7 @@ const STRONG = words(
   "reactor aux-generator solar-array battery capacitor radiator heat-sink coolant-pump life-support shield-generator",
 );
 const GENTLE = words(
-  "ion-drive thrust-block resonance-drive rcs autocannon laser-cannon railgun missile-pod torpedo-launcher flak-cannon plasma-turret side-cannon point-defense armor-plate sensor-dish radar-array scanner-mast fuel-tank oxygen-tank tractor-projector mining-laser",
+  "ion-drive thrust-block resonance-drive rcs autocannon laser-cannon railgun missile-pod torpedo-launcher flak-cannon plasma-turret side-cannon point-defense armor-plate sensor-dish radar-array scanner-mast fuel-tank quantum-tank oxygen-tank shield-emitter tractor-projector mining-laser",
 );
 /** They give the same and only need less. */
 const FRUGAL = words("computer-core warp-drive");
@@ -133,6 +137,12 @@ export function inTechnology(
         airSupplyM3s: out,
         reserveCrewHours: out,
       }),
+      ...(part.fluids.quantumFuelCapacityL !== undefined && {
+        quantumFuelCapacityL: quantumTankLitres(
+          part.fluids.quantumFuelCapacityL,
+          t,
+        ),
+      }),
       // Whole people.
       crewSupported: Math.floor(part.fluids.crewSupported * out + 1e-6),
     },
@@ -157,7 +167,12 @@ export function inTechnology(
       }),
     shield:
       part.shield &&
-      scaled(part.shield, { capacityHp: gentle(t), rechargePerS: out }),
+      scaled(part.shield, {
+        capacityHp: gentle(t),
+        rechargePerS: out,
+        // The gentle gain is in covered area. Only generators store and restore charge.
+        radiusM: part.shield.role === "emitter" ? Math.sqrt(out) : 1,
+      }),
     armor: part.armor && scaled(part.armor, { hpPerCell: out }),
     sensor:
       part.sensor && scaled(part.sensor, { rangeM: out, commRangeM: out }),
