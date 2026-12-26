@@ -6219,6 +6219,21 @@ export const startStudy = db.reducer(
   },
   auth.gameAction(alive(research.startStudy), true),
 );
+/** Additive: plans for ship parts of a better technology, from a spare part. */
+export const ownSpareShipParts = db.view(
+  { name: "own_spare_ship_parts", public: true },
+  t.array(researchTables.ownSpareShipPartProjection),
+  auth.gameView(research.ownSpareShipParts),
+);
+export const startPlanStudy = db.reducer(
+  {
+    planId: t.string(),
+    partId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(research.startPlanStudy), true),
+);
 export const startMaking = db.reducer(
   {
     definitionId: t.string(),

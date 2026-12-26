@@ -6,15 +6,15 @@
  * Technology 1 is every part as it was: its id has no mark. `reactor.t3.sm` is technology 3 of
  * `reactor.sm`. The first word of an id stays the kind and the last one the size.
  *
- * `OPEN_TECHNOLOGY` is the one switch. At 1 no other technology exists for a player: not in the ship
- * builder, no item, no recipe, no shop. It goes up when the models are approved.
+ * `OPEN_TECHNOLOGY` says how many of them players have (`technology-open.ts`).
  */
 import type { Bill } from "./industry-core";
 import type { ShipComponentDefinition } from "./ship-components";
+import { OPEN_TECHNOLOGY } from "./technology-open";
+export { OPEN_TECHNOLOGY } from "./technology-open";
 
 export const TECHNOLOGIES = [1, 2, 3, 4, 5] as const;
 export type Technology = (typeof TECHNOLOGIES)[number];
-export const OPEN_TECHNOLOGY: Technology = 1;
 /** Character level that somebody needs to fit a part. */
 export const TECHNOLOGY_LEVEL: Readonly<Record<Technology, number>> = {
   1: 1,
@@ -43,6 +43,8 @@ const strong = (t: number) => 2 ** ((t - 1) / 2);
 const gentle = (t: number) => 1.5 ** ((t - 1) / 4);
 /** Power, fuel and heat for one unit of output: 1, 0.84, 0.71, 0.59, 0.5. */
 const need = (t: number) => 2 ** (-(t - 1) / 4);
+/** Shops have the first two, the second only a few at a time. The rest is made or found. */
+export const SOLD_TECHNOLOGY: Technology = 2;
 /** Price and build time double with each technology. */
 export const technologyPrice = (t: Technology) => 2 ** (t - 1);
 
@@ -195,6 +197,24 @@ export const TECHNOLOGY_MATERIAL: Readonly<
   },
   5: { "nickel-ingot": 0.4, "titanium-sponge": 0.3, "charged-crystal": 0.1 },
 };
+/** Goods that only the higher technologies need. Until those are open, no rock holds them and nothing
+ * makes them. */
+const GOODS_FROM: Readonly<Record<string, Technology>> = {
+  "titanium-ore": 4,
+  "titanium-sponge": 4,
+  "charged-crystal": 5,
+};
+export const isGoodOpen = (id: string) =>
+  (GOODS_FROM[id] ?? 1) <= OPEN_TECHNOLOGY;
+/** Cut crystals in containers on the cargo grid of a ship take up a charge in the heart of a plasma storm:
+ * so many of them in a minute, however many ships' worth there are. `kw` is what the storm gives, which
+ * makes a charged one worth 8 credits more: waiting there must not pay better than a patrol. */
+export const CRYSTAL_CHARGE = {
+  ...{ from: "phase-quartz-lattice", to: "charged-crystal" },
+  ...{ unitsAMinute: 4, kw: 530 },
+  /** The heart: where the storm has at least this share of its strength. */
+  heartShare: 0.9,
+} as const;
 /** `bill` weighs as much as the part. So does what comes back, to the kilogram. */
 export function technologyBill(bill: Bill, technology: Technology): Bill {
   const better = Object.entries(TECHNOLOGY_MATERIAL[technology]);

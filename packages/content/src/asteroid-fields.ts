@@ -1,7 +1,7 @@
 import type { ItemQuality } from "./item-rolls";
+import { isGoodOpen } from "./technology";
 
-/** Approved raw materials from `manufacturing.ts` (owner-approved production chains, #1045). */
-export const FIELD_RAW_MATERIALS = [
+const RAW_MATERIALS = [
   "iron-ore",
   "nickel-ore",
   "copper-ore",
@@ -9,10 +9,14 @@ export const FIELD_RAW_MATERIALS = [
   "carbonaceous-rock",
   "water-ice",
   "phase-quartz",
+  "titanium-ore",
   "uraninite",
   "raw-scrap",
 ] as const;
-export type FieldRawMaterialId = (typeof FIELD_RAW_MATERIALS)[number];
+export type FieldRawMaterialId = (typeof RAW_MATERIALS)[number];
+/** Approved raw materials from `manufacturing.ts` (owner-approved production chains, #1045). */
+export const FIELD_RAW_MATERIALS: readonly FieldRawMaterialId[] =
+  RAW_MATERIALS.filter(isGoodOpen);
 
 export const FIELD_SHAPES = [
   "ellipsoid",

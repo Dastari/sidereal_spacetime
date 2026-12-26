@@ -238,6 +238,12 @@ export function miningBeamsForScene(input: {
   return out;
 }
 
+/** What to do about a notice, by a word in it. */
+const NOTICE_HELP: readonly (readonly [word: string, help: string])[] = [
+  ["Cargo full", "Make room in your cargo hold to collect floating ore."],
+  ["charged crystals", "Free one square in a container on the cargo grid."],
+  ["take up a charge", "4 kg a minute, for as long as the ship stays here."],
+];
 /** Active server mining notice for the player's ship (e.g. "Cargo full"). */
 export function activeMiningNotice(
   db: DbConnection["db"] | null | undefined,
@@ -248,12 +254,9 @@ export function activeMiningNotice(
     (n) => n.shipId === shipId,
   );
   if (!row || !row.message) return undefined;
-  return {
-    title: row.message,
-    lines: [
-      row.message === "Cargo full"
-        ? "Make room in your cargo hold to collect floating ore."
-        : "Install a cargo crate to collect floating ore.",
-    ],
-  };
+  const [, help] = NOTICE_HELP.find(([word]) => row.message.includes(word)) ?? [
+    "",
+    "Install a cargo crate to collect floating ore.",
+  ];
+  return { title: row.message, lines: [help] };
 }

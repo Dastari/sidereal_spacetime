@@ -20,6 +20,7 @@ function desk(change: (view: ResearchView) => ResearchView = (v) => v) {
   const { view } = sampleResearch(f.ui),
     actions = {
       study: vi.fn(),
+      studyPlan: vi.fn(),
       make: vi.fn(),
       order: vi.fn(),
       collect: vi.fn(),
@@ -56,6 +57,21 @@ it("studies the spare piece it names, and makes a piece of a known set", () => {
   const { definitionId } = first!.pieces[0]!;
   f.click(`research-make-${definitionId}`);
   expect(f.actions.make).toHaveBeenCalledWith(definitionId);
+});
+it("takes the spare part it names apart for the plan of a better one", () => {
+  const f = desk(filled);
+  f.click("research-page-parts");
+  f.paint();
+  f.click("research-plan-reactor-2");
+  expect(f.actions.studyPlan).not.toHaveBeenCalled();
+  f.paint();
+  f.click("Take it apart");
+  expect(f.actions.studyPlan).toHaveBeenCalledWith("reactor-2", "reactor");
+  // Too low a level, and no spare part.
+  f.click("research-plan-shield-generator-3");
+  f.click("research-plan-ion-drive-2");
+  f.paint();
+  expect(f.actions.studyPlan).toHaveBeenCalledTimes(1);
 });
 it("starts nothing without material, without the level, or while the desk works", () => {
   const work = {

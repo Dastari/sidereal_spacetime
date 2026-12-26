@@ -125,6 +125,7 @@ export function economyThings(): readonly EconomyThing[] {
     for (const input of Object.keys({
       ...p.recipe?.inputs,
       ...p.recycled?.inputs,
+      ...p.charged?.inputs,
     })) {
       const part = nameOf(input);
       parts.set(part, [...(parts.get(part) ?? []), id]);
@@ -146,8 +147,8 @@ export function economyThings(): readonly EconomyThing[] {
     ),
     needed = new Set(ids.filter((id) => endUse(id, items.get(id))));
   // What is left over is there as soon as its machine runs.
-  const made = [...products].flatMap(([id, { recipe, recycled }]) =>
-    [recipe, recycled].flatMap((way) =>
+  const made = [...products].flatMap(([id, { recipe, recycled, charged }]) =>
+    [recipe, recycled, charged].flatMap((way) =>
       way
         ? {
             outputs: [id, ...Object.keys(way.waste ?? {})],
@@ -279,8 +280,8 @@ export function economyRules(planId?: string): EconomyRules {
     }
   }
   const make: EconomyRules["make"][number][] = [...keptProducts()].flatMap(
-    ([id, { recipe, recycled }]) =>
-      [recipe, recycled].flatMap((way) =>
+    ([id, { recipe, recycled, charged }]) =>
+      [recipe, recycled, charged].flatMap((way) =>
         way
           ? {
               id,

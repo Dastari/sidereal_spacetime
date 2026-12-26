@@ -3811,6 +3811,14 @@ export const OwnStation = __t.object("OwnStation", {
   createdMicros: __t.i64(),
 });
 export type OwnStation = __Infer<typeof OwnStation>;
+export const OwnSpareShipPartRow = __t.object("OwnSpareShipPartRow", {
+  id: __t.string(),
+  definitionId: __t.string(),
+  place: __t.string(),
+export type OwnSpareShipPartRow = __Infer<typeof OwnSpareShipPartRow>;
+
+export const OwnSpareShipParts = __t.object("OwnSpareShipParts", {});
+export type OwnSpareShipParts = __Infer<typeof OwnSpareShipParts>;
 
 export const OwnStationAdmission = __t.object("OwnStationAdmission", {});
 export type OwnStationAdmission = __Infer<typeof OwnStationAdmission>;

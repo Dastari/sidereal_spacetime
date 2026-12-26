@@ -1,12 +1,10 @@
 /** The server with technology 3 open: what a ship owner may fit, by level. */
 import { beforeAll, expect, it, vi } from "vitest";
-vi.mock("@sidereal/content/technology", async (original) => ({
-  ...(await original<typeof import("@sidereal/content/technology")>()),
-  OPEN_TECHNOLOGY: 3,
-}));
+vi.mock("@sidereal/content/technology-open", () => ({ OPEN_TECHNOLOGY: 3 }));
 
 import * as worldModule from "./index";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
+import { PLAN_STUDY } from "@sidereal/content/part-plans";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { shipPartItemId } from "@sidereal/content/ship-part-items";
 import { technologyPartId } from "@sidereal/content/technology";
@@ -17,6 +15,7 @@ import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import { shipBerths } from "@sidereal/sim/station-docking";
 import { wingToStation } from "@sidereal/sim/station-structure";
 import { createWorldTestContext } from "./module-test-harness";
+import { giveItems } from "./rules/quests";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { freshProgress } from "./progression";
 import { shipPrefabBinding } from "./ship-logic";
@@ -179,3 +178,46 @@ it("lets a machine make a better part only for somebody who knows its plan", () 
   expect(order("component:reactor.t3.xl")).not.toThrow();
   expect(order("component:reactor.t2.sm")).toThrow("learned the plan");
 });
+
+it("learns a plan at the research desk from a spare part of the station's freight", () => {
+  const spare = [...db().stationFreight.by_character.filter(me)][0] as any,
+    learned = technologyPartId(plain, 2),
+    order = (ctx: any) => ({
+      expectedRevision: ctx.db.inventoryState.characterId.find(me).revision,
+      operationId: ctx.newUuidV4().toString(),
+    }),
+    study = (planId: string) =>
+      world.harness.withReducerTx(session.auth, (ctx) =>
+        worldModule.startPlanStudy(ctx, {
+          ...{ planId, partId: spare.id },
+          ...order(ctx),
+        }),
+      ),
+    make = () =>
+      operator((ctx) => assertTechnologyPlan(ctx, me, `component:${learned}`));
+  operator((ctx) =>
+    placeOnStation(ctx, me, STATION, { deck: 3, x: 161.6, y: 89.3 }),
+  );
+  // A plain part teaches technology 2, never 3, and the desk takes material as well.
+  expect(() => study("radiator-3")).toThrow("Bring a spare part");
+  expect(() => study("radiator-2")).toThrow();
+  world.harness.withReducerTx(session.auth, (ctx) =>
+    giveItems(
+      ...([ctx, me] as const),
+      Object.entries(PLAN_STUDY[2].bill).map(([item, count]) => ({
+        ...{ item, count },
+      })),
+    ),
+  );
+  study("radiator-2");
+  expect([...db().stationFreight.by_character.filter(me)]).toEqual([]);
+  expect(make).toThrow("learned the plan");
+  const collect = () =>
+    world.harness.withReducerTx(session.auth, (ctx) =>
+      worldModule.collectResearch(ctx, order(ctx)),
+    );
+  expect(collect).toThrow();
+  world.advanceMicros(PLAN_STUDY[2].micros);
+  collect();
+  expect(make).not.toThrow();
+}, 120_000);

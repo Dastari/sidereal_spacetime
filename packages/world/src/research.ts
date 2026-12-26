@@ -1,7 +1,8 @@
 /**
  * The research desk of a station (#465): a spare piece of an armour set, some material and time make
  * its blueprint, and the blueprint makes new pieces. Rules and bills: `@sidereal/content/research`.
- * Reach, level, material and time are checked here; what is ready waits at the desk.
+ * Reach, level, material and time are checked here; what is ready waits at the desk. The same desk
+ * teaches the plans for ship parts of a better technology (`@sidereal/content/part-plans`).
  */
 import {
   SenderError,
@@ -11,6 +12,12 @@ import {
 } from "spacetimedb/server";
 import type { Bill } from "@sidereal/content/industry-core";
 import type { ItemStat } from "@sidereal/content/item-rolls";
+import {
+  PART_PLANS,
+  partPlan,
+  PLAN_STUDY,
+  teachesPlan,
+} from "@sidereal/content/part-plans";
 import {
   blueprint,
   blueprintOf,
@@ -25,6 +32,7 @@ import {
   STUDY_MICROS,
   STUDY_RESEARCH_DATA,
 } from "@sidereal/content/research";
+import { TECHNOLOGY_LEVEL } from "@sidereal/content/technology";
 import { researchDesk } from "@sidereal/sim/research-desk";
 import { canReachStationFixture } from "@sidereal/sim/station-armoury";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
@@ -38,6 +46,7 @@ import { characterLevel } from "./item-gear";
 import { carriedItems } from "./law-case";
 import { spendItemUnit } from "./medkit-use";
 import { changePack } from "./pack-goods";
+import { spareShipParts, useSparePart } from "./spare-ship-parts";
 import { deliver } from "./station-shops";
 import { stationFrame, stationPlaceOf } from "./station-visit";
 
@@ -69,7 +78,7 @@ function atDesk(ctx: Context) {
     fail("Step up to the research desk");
   if (characterLevel(ctx, actor.id) < RESEARCH_LEVEL)
     fail(`Research needs level ${RESEARCH_LEVEL}`);
-  return actor;
+  return { actor, stationId: place.stationId };
 }
 /** In the bags, not worn, and the character's own. */
 const spare = (
@@ -116,7 +125,7 @@ const free = (ctx: Context, characterId: string) => {
 
 /** Take one piece apart to learn its whole set. */
 export function startStudy(ctx: Context, args: Mutation & { itemId: string }) {
-  const actor = atDesk(ctx);
+  const { actor } = atDesk(ctx);
   transaction(ctx, args, "research-study", [args.itemId], (a) => {
     free(ctx, actor.id);
     const item = spare(ctx, actor.id, canStudy).find(
@@ -142,12 +151,46 @@ export function startStudy(ctx: Context, args: Mutation & { itemId: string }) {
     );
   });
 }
+/** Take a ship part apart to learn a plan. It lies in a docked ship of theirs, or waits at the station. */
+export function startPlanStudy(
+  ctx: Context,
+  args: Mutation & { planId: string; partId: string },
+) {
+  const { actor, stationId } = atDesk(ctx),
+    { planId, partId } = args;
+  transaction(ctx, args, "research-study", [planId, partId], (a) => {
+    free(ctx, actor.id);
+    const plan = partPlan(planId);
+    if (!plan) fail("Nobody teaches this plan yet");
+    const { technology } = plan,
+      { bill, micros } = PLAN_STUDY[technology];
+    if (characterLevel(ctx, actor.id) < TECHNOLOGY_LEVEL[technology])
+      fail(
+        `Technology ${technology} needs level ${TECHNOLOGY_LEVEL[technology]}`,
+      );
+    if (ctx.db.characterBlueprint.id.find(knownId(actor.id, planId)))
+      fail("You know this plan already");
+    const part = spareShipParts(ctx, actor, stationId).find(
+      (p) => p.id === partId && teachesPlan(plan, p.definitionId),
+    );
+    if (!part)
+      fail("Bring a spare part of this kind in a docked ship of yours");
+    pay(ctx, a, bill);
+    useSparePart(ctx, actor, part, a.causationId!);
+    begin(
+      ctx,
+      actor.id,
+      { kind: "study", targetId: planId, level: 0, ordered: "" },
+      micros,
+    );
+  });
+}
 /** One piece of a set whose blueprint they know. With Custom Order they also name its stats. */
 export function startMaking(
   ctx: Context,
   args: Mutation & { definitionId: string; stats?: readonly string[] },
 ) {
-  const actor = atDesk(ctx),
+  const { actor } = atDesk(ctx),
     { stats } = args,
     ordered = stats?.join() ?? "";
   if (stats) {
@@ -182,7 +225,7 @@ export function startMaking(
   });
 }
 export function collectResearch(ctx: Context, args: Mutation) {
-  const actor = atDesk(ctx);
+  const { actor } = atDesk(ctx);
   transaction(ctx, args, "research-collect", [], (a) => {
     const job = ctx.db.researchJob.characterId.find(actor.id);
     if (!job) fail("Nothing of yours is on the desk");
@@ -229,7 +272,7 @@ export function ownResearch(ctx: ReadContext) {
       ...ctx.db.characterBlueprint.by_character.filter(actor.id),
     ]
       .map((b) => b.blueprintId)
-      .filter((id) => !!blueprint(id)),
+      .filter((id) => !!blueprint(id) || !!partPlan(id)),
     job = ctx.db.researchJob.characterId.find(actor.id);
   if (!blueprints.length && !job) return [];
   return [
@@ -243,4 +286,14 @@ export function ownResearch(ctx: ReadContext) {
       readyMicros: job?.readyMicros ?? 0n,
     },
   ];
+}
+/** The spare parts that the desk could take apart, for somebody at a station. */
+export function ownSpareShipParts(ctx: ReadContext) {
+  if (!PART_PLANS.length) return [];
+  const actor = activeCharacterFor(ctx.db, ctx.sender),
+    place = actor && stationPlaceOf(ctx, actor.id);
+  if (!place) return [];
+  return spareShipParts(ctx, actor, place.stationId)
+    .filter((p) => PART_PLANS.some((plan) => teachesPlan(plan, p.definitionId)))
+    .map(({ id, definitionId, place }) => ({ id, definitionId, place }));
 }
