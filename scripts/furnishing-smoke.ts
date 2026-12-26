@@ -101,7 +101,7 @@ if (!resume)
     crypto.randomUUID(),
     prefab.id,
     catalog.revision,
-    false,
+    true, // A ship of an earlier plan.
   );
 let ready = false,
   token = "";

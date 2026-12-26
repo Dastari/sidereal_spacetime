@@ -30,7 +30,7 @@ import { createSceneHold, RESUME_MS } from "./scene-hold";
 import { useDeveloperMode } from "./developer/hook";
 import { useShipBuilder } from "./ship-builder/hook";
 import { buyStationRepair, stationRepairOffer } from "./station-repair";
-import { queueRepairBays } from "./ship-builder/queue-view";
+import { queueRepairBays } from "./ship-builder/queue-bays";
 import { observeCrateDrag } from "./furnishing-drag";
 import { useNetworkDiagnostics } from "./network-diagnostics";
 import { flightReading } from "./flight-diagnostics";
@@ -443,6 +443,7 @@ import {
   stationRoomHere,
   stationWayTo,
 } from "./station-map-service";
+import { roomStatesHere } from "./station-room-states";
 import { reactionWarning } from "./reactions";
 import { evacuationWarning } from "./station-evacuation";
 import { LET_GO } from "@sidereal/sim/supercruise";
@@ -1272,6 +1273,7 @@ export default function App({
             connection.reducers.takeStationMap({ fixtureId }),
           guiding: () => stationWayRef.current?.to,
           questPins: () => quests.pins(),
+          states: () => roomStatesHere(connection.db, stationSpot.current),
           ownShip: () => {
             const db = connection.db,
               here = stationSpot.current?.station.stationId;

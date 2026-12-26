@@ -50,6 +50,10 @@ const doorRules = (plan: StationPlan) => {
     );
   };
 };
+const exitsOf = (plan: StationPlan) => [
+  ...stationExits(plan),
+  ...stationExits(plan, "last"),
+];
 /** Rooms from which somebody can get out, by nothing but doors, stairs and lifts. */
 function roomsWithAWayOut(
   plan: StationPlan,
@@ -62,7 +66,8 @@ function roomsWithAWayOut(
     ).length;
   const shut = (room: string) => !!blocks.rooms?.has(room),
     out = new Set(
-      stationExits(plan)
+      exitsOf(plan)
+        .filter(({ id }) => !blocks.berths?.has(id))
         .flatMap(({ room, hangar }) => (hangar ? [room, hangar] : [room]))
         .filter((room) => !shut(room)),
     );
@@ -115,7 +120,7 @@ function follow(
     left = step.distance;
     const { node } = step;
     if (!node) {
-      const berth = stationExits(plan).find(({ id }) => id === step.goal);
+      const berth = exitsOf(plan).find(({ id }) => id === step.goal);
       return berth && [berth.room, berth.hangar].includes(place.room)
         ? "out"
         : `no berth in ${place.room}`;
@@ -167,7 +172,25 @@ describe.each([
   };
   it("leads from every panel to a berth", () => {
     expect(wrong({})).toEqual([]);
-    expect(places.filter((p) => !stationRoutes(plan).out(p))).toEqual([]);
+    const routes = stationRoutes(plan),
+      ships = new Set(stationExits(plan).map(({ id }) => id));
+    // Nobody is sent into space while a ship can be reached.
+    expect(places.filter((p) => !ships.has(routes.out(p)?.goal ?? ""))).toEqual(
+      [],
+    );
+  });
+  it("leads to an airlock when no berth is left", () => {
+    const berths = new Set(stationExits(plan).map(({ id }) => id)),
+      locks = stationExits(plan, "last").map(({ id }) => id),
+      routes = stationRoutes(plan, { berths });
+    expect(wrong({ berths })).toEqual([]);
+    for (const place of places) {
+      const step = routes.out(place);
+      if (!step) continue;
+      expect(locks).toContain(step.goal);
+      expect(step.distance).toBeLessThan(1000);
+    }
+    if (locks.length) expect(places.some((p) => routes.out(p))).toBe(true);
   });
   it("goes round every room, or says that there is no way", () => {
     for (const { id, kind } of plan.rooms)

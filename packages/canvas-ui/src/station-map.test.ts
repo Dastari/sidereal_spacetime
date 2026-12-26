@@ -9,13 +9,14 @@ import {
   type WayPlace,
 } from "@sidereal/content/station-wayfinding";
 import { kitFixture } from "./kit/test-fixture";
-import { createMapView, overlap } from "./kit/data/map-view";
+import { createMapView, overlap, symbolSize } from "./kit/data/map-view";
 import { stationMapLayout } from "./station-map-layout";
 import {
   createStationMap,
   deckScene,
   guideSteps,
   mapPlaces,
+  roomMark,
   searchPlaces,
 } from "./station-map";
 
@@ -509,5 +510,25 @@ describe("windows of every shape", () => {
         }),
     );
     expect(hidden.map(([id]) => id)).toEqual([]);
+  });
+  it("keeps the mark of a room's state off its symbol", () => {
+    for (const [w, h] of [
+      [30, 50],
+      [50, 80],
+      [80, 80],
+      [250, 160],
+    ] as const) {
+      const room = { x: 100, y: 100, w, h },
+        side = symbolSize(room),
+        symbol = {
+          x: 100 + (w - side) / 2,
+          y: 100 + (h - side) / 2,
+          w: side,
+          h: side,
+        },
+        mark = roomMark(room, symbol);
+      expect(overlap(mark, symbol), `${w} x ${h}`).toBe(0);
+      expect(overlap(mark, room), `${w} x ${h}`).toBeCloseTo(mark.w * mark.h);
+    }
   });
 });

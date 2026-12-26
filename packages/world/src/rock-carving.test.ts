@@ -1,4 +1,3 @@
-import { veinAppearanceForMaterial } from "@sidereal/sim/mining";
 import { expect, test } from "vitest";
 import { resolveFixedObstacles, type RigidBody } from "@sidereal/sim/collision";
 import { isMassive } from "@sidereal/sim/rock-carving";
@@ -79,7 +78,9 @@ test(
     ).toMatchObject({
       cellsLeft: "",
       // Whole, it tells only its first ore.
-      minerals: veinAppearanceForMaterial(rock.veins[0]!.materialId),
+      minerals: (
+        { "iron-ore": "iron", "water-ice": "ice" } as Record<string, string>
+      )[rock.veins[0]!.materialId],
     });
     expect(now()).toBeFalsy();
     const wall = fly();
