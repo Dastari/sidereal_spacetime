@@ -132,6 +132,10 @@ export interface ShopView extends ShopFront {
   readonly yard?: readonly YardShipView[];
   /** The player's own ships at this station, which the yard may buy. */
   readonly ownShips?: readonly YardOwnShip[];
+  /** Ways to earn the price of a ship here, one sentence each. */
+  readonly earn?: readonly string[];
+  /** The customer's skills with a rank, the best first. */
+  readonly skills?: readonly { readonly name: string; readonly rank: number }[];
   /** The customer's own level, when it is known. */
   readonly level?: number;
   readonly items: InventoryState["items"];
