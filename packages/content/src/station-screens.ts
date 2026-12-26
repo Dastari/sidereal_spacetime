@@ -17,11 +17,17 @@ export interface ScreenSlot {
   camera: string;
   /** The one that people look at: drawn more often. */
   main?: boolean;
-  /** Goes through these by itself, and nobody chooses. */
+  /** Goes through these by itself. */
   cycle?: readonly string[];
+  /** Goes through its own as well, until somebody chooses one. */
+  choose?: true;
 }
-/** So long a public screen stays with one place. */
-export const SCREEN_CYCLE_MS = 12_000;
+/** Somebody may put a camera on it. */
+export const canChoose = ({ cycle, choose }: ScreenSlot) => !cycle || !!choose;
+/** So long a screen that goes by itself stays with one camera. */
+export const SCREEN_CYCLE_MS = 8_000;
+/** After this it goes on by itself, when it does so at all. */
+export const SCREEN_HOLD_MS = 180_000;
 /** From this near somebody switches a screen to another camera, metres. */
 export const SCREEN_REACH_M = 5;
 /** The camera a slot shows by itself at this moment. */
@@ -29,6 +35,15 @@ export const slotCamera = (slot: ScreenSlot, nowMs: number) =>
   slot.cycle?.length
     ? slot.cycle[Math.floor(nowMs / SCREEN_CYCLE_MS) % slot.cycle.length]!
     : slot.camera;
+/** The one after it, when the cut is at most this far away. */
+export function comingCamera(
+  slot: ScreenSlot,
+  nowMs: number,
+  withinMs: number,
+) {
+  const next = slotCamera(slot, nowMs + withinMs);
+  return next === slotCamera(slot, nowMs) ? undefined : next;
+}
 export interface StationScreen {
   id: string;
   deck: number;
@@ -48,6 +63,8 @@ export interface StationScreen {
   /** From this near, in the same room, somebody gets its live pictures, metres. */
   seeM: number;
   access: ScreenAccess;
+  /** The page of the interface that lies over the picture, with its words. */
+  page?: "cameras";
   slots: readonly ScreenSlot[];
 }
 

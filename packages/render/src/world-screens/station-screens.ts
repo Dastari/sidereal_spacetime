@@ -37,6 +37,15 @@ export function attachStationScreens(
   const { station } = view,
     { plan } = station,
     eyes = cameraEyes(station);
+  /** The place, and which of its cameras when there are several. */
+  const names = new Map(
+    [...eyes].map(([id, { room }]) => {
+      const name = plan.rooms.find((r) => r.id === room)?.name ?? "",
+        all = [...eyes].filter(([, eye]) => eye.room === room),
+        at = all.findIndex(([other]) => other === id) + 1;
+      return [id, all.length > 1 ? `${name} ${at}` : name];
+    }),
+  );
   let people: readonly ScreenPerson[] = [];
   const floorM = (deck: number) => station.decks.get(deck)!.elevationM;
   // Glass on a wall goes with the wall.
@@ -70,8 +79,7 @@ export function attachStationScreens(
           }
         );
       },
-      named: (camera) =>
-        plan.rooms.find(({ id }) => id === eyes.get(camera)?.room)?.name ?? "",
+      named: (camera) => names.get(camera) ?? "",
       shows: ({ room }) => view.rooms.visible.has(room),
       /** The normal of a wall looks into the room, as the glass does. */
       isLow({ room, facingDeg, hung }: StationScreen) {

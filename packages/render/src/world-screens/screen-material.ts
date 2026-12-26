@@ -1,9 +1,8 @@
 /**
  * The one material of every display in the world: monitors, pages of the interface,
- * maps on a wall. It reads as a lit screen from the game's camera and close by: light
- * of its own, a faint reflection, a little darker towards the edge, and the cells
- * of the panel once they are large enough to be seen. Far away they are gone, so
- * nothing shimmers.
+ * maps on a wall. From afar it is a calm lit picture. The nearer the player's camera,
+ * the more it is a screen: the room moves in its glass, lines run across it, a camera
+ * picture rolls and has grain, and at last one sees the cells of the panel.
  *
  *   const glass = createScreenMaterial(scene, "name", { widthM, heightM, picture });
  *   mesh.material = glass.material;   // u to the right, v up, front side
@@ -125,6 +124,11 @@ float cracks(vec2 p) {
   return clamp(rays+rings*0.7+1.0-smoothstep(0.02,0.05,away),0.0,1.0);
 }
 void main() {
+  vec2 glassAt = area.xy+vec2(vAt.x,1.0-vAt.y)*area.zw;
+  // Pixels of the player for a metre of the glass: from a room away 60, close by 200.
+  vec2 metres = fwidth(glassAt*cells.zw);
+  float close = smoothstep(55.0,150.0,1.0/max(max(metres.x,metres.y),0.0001));
+  float camera = 1.0-look.w;
   vec2 cell = vAt*cells.xy;
   vec2 size = fwidth(cell);
   // How many cells of the panel are in a pixel of the player: they show from 3 pixels on.
@@ -143,14 +147,20 @@ void main() {
   vec3 tinted = mix(dark,light,smoothstep(0.0,0.85,grey));
   vec3 color = mix(tinted,seen.rgb+dark*(1.0-grey),look.x);
   color = clamp((color-0.5)*look.z+0.51,0.0,1.0);
-  color += (grain-0.5)*0.04*(1.0-look.w)+state.y*0.08*light;
+  color += (grain-0.5)*(0.04+0.07*close)*camera+state.y*0.08*light;
+  // Lines across it while each of them is some pixels high, and a soft bar that
+  // wanders up a camera picture.
+  float lines = vAt.y*66.0;
+  float seenLines = close*(1.0-smoothstep(0.16,0.34,fwidth(lines)));
+  color *= 1.0-look.y*0.30*seenLines*(0.5+0.5*cos(lines*6.2832));
+  float roll = 1.0-smoothstep(0.0,0.16,abs(fract(vAt.y-state.z*0.07)-0.5));
+  color *= 1.0+0.16*roll*close*camera;
   float alpha = mix(1.0,seen.a,look.w);
 
   float idle = is(1.0), none = is(2.0), broken = is(3.0), off = is(4.0);
   float bar = 1.0-smoothstep(0.0,0.14,abs(fract(vAt.y+state.z*0.09)-0.5));
   color = mix(color,color*0.5+dark*0.4,idle);
   color = mix(color,mix(dark,light,0.09+0.10*grain+0.08*bar),none);
-  vec2 glassAt = area.xy+vec2(vAt.x,1.0-vAt.y)*area.zw;
   vec2 hit = (glassAt-vec2(0.63,0.42))*cells.zw/max(cells.w,0.01);
   float crack = cracks(hit);
   // What still glows of it: two thin stripes from edge to edge.
@@ -173,15 +183,18 @@ void main() {
   vec2 rim = min(glassAt,1.0-glassAt)*cells.zw/max(min(cells.z,cells.w),0.01);
   color *= 1.0-edge*(1.0-smoothstep(0.0,0.11,min(rim.x,rim.y)));
   color *= state.w;
+  // The cut edge of the pane catches light at the top.
+  float top = glassAt.y*cells.w;
+  color += close*light*0.22*(1.0-smoothstep(0.004,0.016,top));
 
   // The room in the glass: two slanted soft bars that slide as the player moves,
-  // and more of it the flatter one looks.
+  // clearer from near and the flatter one looks.
   vec3 toEye = normalize(vToEye);
   float flatly = pow(1.0-clamp(abs(toEye.z),0.0,1.0),3.0);
   float slant = glassAt.x*cells.z-(1.0-glassAt.y)*cells.w*0.55+toEye.x*1.6-toEye.y*0.9;
   float sheen = 1.0-smoothstep(0.0,0.34,abs(fract(slant*0.38)-0.42));
   sheen += 0.6*(1.0-smoothstep(0.0,0.05,abs(fract(slant*0.38)-0.83)));
-  float shine = (0.045+0.10*flatly)*sheen+0.05*flatly;
+  float shine = (0.035+0.085*close+0.10*flatly)*sheen+0.05*flatly;
   // A clear part of a page lets the picture below do this.
   gl_FragColor = vec4(color+vec3(0.80,0.90,1.0)*shine,alpha);
 }`;
@@ -189,28 +202,29 @@ void main() {
 const lightVertex = `precision highp float;
 attribute vec3 position;
 attribute vec2 uv;
-attribute vec2 uv2;
+attribute vec4 lamp;
 uniform mat4 worldViewProjection;
 varying vec2 vAway;
-varying vec2 vEnd;
+varying vec4 vLamp;
 void main() {
   vAway = uv;
-  vEnd = uv2;
+  vLamp = lamp;
   gl_Position = worldViewProjection*vec4(position,1.0);
 }`;
-/** `vAway`: metres from the glass, sideways and along. `vEnd`: half its size. */
+/** `vAway`: metres from the glass, sideways and along. `vLamp`: half its size, how far
+ * the light reaches, and its strength; below zero it leaves out the glass itself. */
 const lightFragment = `precision highp float;
 varying vec2 vAway;
-varying vec2 vEnd;
+varying vec4 vLamp;
 uniform vec4 glow;
 void main() {
-  vec2 out2 = max(abs(vAway)-vEnd,0.0);
-  float away = length(out2)/${(0.9).toFixed(2)};
-  float soft = clamp(1.0-away,0.0,1.0);
-  gl_FragColor = vec4(glow.rgb*glow.w*soft*soft*soft,1.0);
+  float past = length(max(abs(vAway)-vLamp.xy,0.0));
+  float soft = clamp(1.0-past/vLamp.z,0.0,1.0);
+  float here = mix(1.0,step(0.0005,past),step(vLamp.w,0.0));
+  gl_FragColor = vec4(glow.rgb*glow.w*abs(vLamp.w)*here*soft*soft*soft,1.0);
 }`;
-/** So far its light reaches, metres. */
-const REACH_M = 0.9;
+/** So far its light reaches on the wall, on the floor, and on its own frame, metres. */
+const REACH_M = { wall: 0.9, floor: 1.7, frame: 0.2 };
 
 /** The clock of all screens of a scene, and whether they stand still. */
 interface Clock {
@@ -402,8 +416,8 @@ export interface ScreenLightOptions {
   floorM?: number;
   colour?: Rgb;
 }
-/** Its soft light on the wall behind it and the floor before it, in the frame of the
- * glass. One mesh, two flat cards, no lamp. */
+/** Its soft light on its frame, the wall behind it and the floor before it, in the
+ * frame of the glass. One mesh, three flat cards, no lamp. */
 export function createScreenLight(
   scene: Scene,
   name: string,
@@ -411,60 +425,64 @@ export function createScreenLight(
 ) {
   const positions: number[] = [],
     uvs: number[] = [],
-    ends: number[] = [],
+    lamps: number[] = [],
     indices: number[] = [];
   const card = (
     /** Corners around a middle: sideways, and along the card. */
     at: (side: number, along: number) => number[],
-    sides: [number, number],
     alongs: [number, number],
-    end: [number, number],
+    lamp: [halfSide: number, halfAlong: number, reach: number, power: number],
   ) => {
-    const n = positions.length / 3;
+    const n = positions.length / 3,
+      wide = lamp[0] + lamp[2];
     for (const along of alongs)
-      for (const side of sides) {
+      for (const side of [-wide, wide]) {
         positions.push(...at(side, along));
         uvs.push(side, along);
-        ends.push(...end);
+        lamps.push(...lamp);
       }
     indices.push(n, n + 1, n + 2, n + 2, n + 1, n + 3);
   };
   const half = widthM / 2,
-    side: [number, number] = [-half - REACH_M, half + REACH_M];
+    high = heightM / 2,
+    { wall, floor, frame } = REACH_M;
+  card(
+    (x, y) => [x, y, 0.006],
+    [-high - frame, high + frame],
+    [half, high, frame, -1.5],
+  );
   if (wallM !== undefined)
     card(
       (x, y) => [x, y, -wallM + 0.012],
-      side,
       [
         floorM === undefined
-          ? -heightM / 2 - REACH_M
-          : Math.max(-floorM + 0.02, -heightM / 2 - REACH_M),
-        heightM / 2 + REACH_M,
+          ? -high - wall
+          : Math.max(-floorM + 0.02, -high - wall),
+        high + wall,
       ],
       // The light comes round the edge of the housing.
-      [half * 0.96, (heightM / 2) * 0.96],
+      [half * 0.96, high * 0.96, wall, 1],
     );
   if (floorM !== undefined)
     card(
       (x, z) => [x, -floorM + 0.014, z],
-      side,
-      [-(wallM ?? 0) + 0.02, REACH_M * 1.5],
-      [half * 0.7, Math.max(0.05, 0.75 - floorM * 0.3)],
+      [-(wallM ?? 0) + 0.02, floor * 1.5],
+      [half * 0.7, Math.max(0.05, 0.9 - floorM * 0.3), floor, 1.1],
     );
   const mesh = setMeshRole(new Mesh(name, scene), "effect"),
     data = new VertexData();
   data.positions = positions;
   data.uvs = uvs;
-  data.uvs2 = ends;
   data.indices = indices;
   data.applyToMesh(mesh);
+  mesh.setVerticesData("lamp", lamps, false, 4);
   mesh.isPickable = false;
   const material = new ShaderMaterial(
       name,
       scene,
       { vertexSource: lightVertex, fragmentSource: lightFragment },
       {
-        attributes: ["position", "uv", "uv2"],
+        attributes: ["position", "uv", "lamp"],
         uniforms: ["worldViewProjection", "glow"],
         needAlphaBlending: true,
       },
