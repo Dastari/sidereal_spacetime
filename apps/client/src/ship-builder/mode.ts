@@ -56,6 +56,7 @@ export { shipToBuild } from "./ships";
 export interface ShipBuilderCalls {
   /** `ShipsAtCounter` as text. */
   ships(): Promise<string>;
+  connected(): boolean;
   tryDraft(args: {
     trialId: string;
     shipId: string;

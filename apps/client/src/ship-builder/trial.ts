@@ -73,7 +73,8 @@ export function trialHelm(
   };
   const poll = async () => {
     if (stopped) return;
-    if (performance.now() - last > 10_000) return stop("Connection lost");
+    if (!calls.connected() || performance.now() - last > 10_000)
+      return stop("Connection lost");
     if (waiting) return;
     waiting = true;
     try {
@@ -266,6 +267,14 @@ export function trialHelm(
         { size: 14, width: w - 126 },
       );
       if (small) drawText(ui, stores, 12, 54, { size: 14, width: w - 24 });
+      if (f.heat > 0)
+        drawValueTag(
+          ui,
+          "Heat " + Math.round(f.heat * 100) + "%",
+          w / 2,
+          foot - 26,
+          colors.warning,
+        );
       if (!f.health.some((n) => n > 0))
         drawValueTag(
           ui,

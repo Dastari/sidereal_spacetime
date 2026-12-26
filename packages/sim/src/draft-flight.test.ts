@@ -25,7 +25,8 @@ it("flies a Wren on its own drives and destroys only the copy on impact", () => 
   stepDraftFlight(model, another, { ...input, fire: true, throttle: 0 }, 60);
   expect(another.frame.health[0]).toBe(0);
   expect(another.frame.rounds).toBeLessThan(s.frame.rounds);
-  expect(another.frame.fuel).toBeLessThan(model.fuel.capacityL);
+  expect(another.frame.fuel).toBe(model.fuel.capacityL);
+  expect(s.frame.fuel).toBeLessThan(another.frame.fuel);
   expect(another.frame.powerKw).toBeGreaterThan(0);
   stepDraftFlight(model, another, { ...input, turn: 1 }, 20);
   expect(another.frame.motion.heading).toBeGreaterThan(0);

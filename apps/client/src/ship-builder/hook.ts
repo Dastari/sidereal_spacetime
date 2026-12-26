@@ -23,6 +23,7 @@ type Door = Pick<
   readonly opened: () => void;
 };
 const callsOf = (c: DbConnection): ShipBuilderCalls => ({
+  connected: () => c.isActive,
   tryDraft: (args) => c.reducers.startDraftFlight(args),
   fly: (args) => c.procedures.flyDraft(args),
   leaveTrial: (args) => c.reducers.leaveDraftFlight(args),
