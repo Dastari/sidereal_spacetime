@@ -39,59 +39,64 @@ export function createGuideLine(
   /** The wing of a room: the ways are in its frame. */
   parentOf: (room: string) => TransformNode,
 ) {
-  const rooms = new Map<string, SignQuads>();
+  type Leg = {
+    points: StationPoint[];
+    length: number;
+    from: number;
+    z: number;
+  };
+  const ways = new Map<string, Leg[]>();
+  for (const guide of guides) {
+    let from = guide.fromM ?? 0;
+    for (const leg of guide.legs) {
+      const points = chamferWay(
+        leg.points.map((p): StationPoint => [...p]),
+        0.8,
+      );
+      const length = wayLength(points);
+      if (length < 0.2) continue;
+      const z = floorZ(leg.deck, leg.room),
+        legs = ways.get(leg.room) ?? [];
+      ways.set(leg.room, legs);
+      legs.push({ points, length, from, z });
+      from += length;
+    }
+  }
   const tint = signColor(color),
     edge = signColor("#0b1018", 0.9),
     light = signColor("#ffffff");
-  // Where two ways run on as one, one row of arrows is enough.
-  const placed = new Map<string, StationPoint[]>();
-  // First the ways, then the arrows, so no way covers another's arrows.
-  for (const pass of ["edge", "line", "arrows"] as const)
-    for (const guide of guides) {
-      let walked = guide.fromM ?? 0;
-      for (const leg of guide.legs) {
-        const points = chamferWay(
-          leg.points.map((p): StationPoint => [...p]),
-          0.8,
+  function build(room: string, legs: readonly Leg[]) {
+    const out = new SignQuads(atlas);
+    // First the ways, then the arrows, so no way covers another's arrows.
+    for (const { points, z } of legs)
+      ribbon(out, points, 0.74, edge, z, 0, 0.1);
+    for (const { points, z } of legs) ribbon(out, points, 0.52, tint, z);
+    // Where two ways run on as one, one row of arrows is enough.
+    const placed: StationPoint[] = [];
+    for (const { points, length, from, z } of legs)
+      for (
+        let s = CHEVRON_PITCH_M - (Math.abs(from) % CHEVRON_PITCH_M);
+        s < length;
+        s += CHEVRON_PITCH_M
+      ) {
+        const { p, dir } = pathAt(points, s);
+        if (
+          placed.some(
+            ([x, y]) => Math.hypot(x - p[0], y - p[1]) < CHEVRON_PITCH_M / 2,
+          )
+        )
+          continue;
+        placed.push([p[0], p[1]]);
+        const page = new SignPage(
+          out,
+          [p[0], p[1], z],
+          [dir[1], -dir[0], 0],
+          [dir[0], dir[1], 0],
         );
-        const length = wayLength(points);
-        if (length < 0.2) continue;
-        const z = floorZ(leg.deck, leg.room);
-        const out = rooms.get(leg.room) ?? new SignQuads(atlas);
-        rooms.set(leg.room, out);
-        if (pass === "edge") ribbon(out, points, 0.74, edge, z, 0, 0.1);
-        else if (pass === "line") ribbon(out, points, 0.52, tint, z);
-        else
-          for (
-            let s = CHEVRON_PITCH_M - (Math.abs(walked) % CHEVRON_PITCH_M);
-            s < length;
-            s += CHEVRON_PITCH_M
-          ) {
-            const { p, dir } = pathAt(points, s),
-              near = placed.get(leg.room) ?? [];
-            if (
-              near.some(
-                ([x, y]) =>
-                  Math.hypot(x - p[0], y - p[1]) < CHEVRON_PITCH_M / 2,
-              )
-            )
-              continue;
-            placed.set(leg.room, [...near, [p[0], p[1]]]);
-            const page = new SignPage(
-              out,
-              [p[0], p[1], z],
-              [dir[1], -dir[0], 0],
-              [dir[0], dir[1], 0],
-            );
-            out.turn = turnAt(walked + s);
-            page.mark("up", 0, 0, 0.4, 0.46, light);
-            out.turn = -1;
-          }
-        walked += length;
+        out.turn = turnAt(from + s);
+        page.mark("up", 0, 0, 0.4, 0.46, light);
+        out.turn = -1;
       }
-    }
-  const parts = [...rooms].flatMap(([room, out]) => {
-    if (out.empty) return [];
     const data = new VertexData();
     data.positions = out.positions;
     data.normals = out.normals;
@@ -110,15 +115,20 @@ export function createGuideLine(
     mesh.parent = parentOf(room);
     setMeshRole(mesh, "effect");
     mesh.freezeWorldMatrix();
-    mesh.setEnabled(false);
-    return [{ room, mesh }];
-  });
+    return mesh;
+  }
+  // Made when its room is first seen: the ways out run through the whole station.
+  const meshes = new Map<string, Mesh>();
   return {
     show(visible: ReadonlySet<string>) {
-      for (const { room, mesh } of parts) mesh.setEnabled(visible.has(room));
+      for (const [room, legs] of ways) {
+        const on = visible.has(room);
+        if (on && !meshes.has(room)) meshes.set(room, build(room, legs));
+        meshes.get(room)?.setEnabled(on);
+      }
     },
     dispose() {
-      for (const { mesh } of parts) mesh.dispose();
+      for (const mesh of meshes.values()) mesh.dispose();
     },
   };
 }
