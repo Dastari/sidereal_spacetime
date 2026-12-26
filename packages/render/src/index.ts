@@ -2403,21 +2403,19 @@ async function buildWorld(
     const planeHeight =
       avatar.position.y +
       (state.eva && state.eva.phase !== "maglocked" ? 0.82 : 1.08);
-    const result = combatAim.aim(
-      displayed.localX,
-      displayed.localY,
-      state.combat?.range ?? 60,
-      {
-        deckHeight: state.eva ? planeHeight : walkingElevation,
-        origin: Vector3.TransformCoordinates(
-          new Vector3(displayed.localX, planeHeight, -displayed.localY),
-          shipRoot.computeWorldMatrix(true),
-        ),
-      },
-    );
+    const result = combatAim.aim(displayed.localX, displayed.localY, {
+      deckHeight: state.eva ? planeHeight : walkingElevation,
+      origin: Vector3.TransformCoordinates(
+        new Vector3(displayed.localX, planeHeight, -displayed.localY),
+        shipRoot.computeWorldMatrix(true),
+      ),
+    });
     lastPick = { frame, pointer: pointerClient, result };
     return result;
   }
+  /** The same for the weapon in hand. Empty hands aim at nothing, but a skill still goes to the pointer. */
+  const weaponTarget = () =>
+    (state.combat?.range ?? 60) > 0 ? pointerTarget() : undefined;
   const locomotion = createCrewLocomotion();
   const advanceDeckMotion = createDeckMotion();
   const walkPrediction = createWalkPrediction();
@@ -3069,7 +3067,7 @@ async function buildWorld(
       sprinting,
     });
     const aiming = state.combat?.active && !state.seated && !over;
-    const cursor = aiming ? pointerTarget() : undefined;
+    const cursor = aiming ? weaponTarget() : undefined;
     laserTarget = cursor?.target;
     // Travel and cursor must never compete for the same root in one frame.
     // Only the visual body eases. Input still uses the current pointer ray.
@@ -5155,12 +5153,12 @@ async function buildWorld(
     },
     deckAim() {
       if (state.eva) return;
-      const cursor = pointerTarget();
+      const cursor = weaponTarget();
       if (!cursor) return;
       return deckAimOf(cursor);
     },
     aimDirection() {
-      return pointerTarget()?.angle;
+      return weaponTarget()?.angle;
     },
     getDiagnostics(enabled: boolean) {
       return withSettings(diagnostics.read(enabled));
