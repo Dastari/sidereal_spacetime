@@ -78,7 +78,7 @@ export function stationMapLayout(
     rest = { x: r.x, y, w: r.w, h: r.y + r.h - y };
   if (r.w >= SIDE.two) return { map, turned, ...twoColumns(rest, high) };
   // On a phone the question alone takes little, so the list has the room.
-  const words = chosen ? high : 96;
+  const words = chosen ? 172 : 96;
   return {
     map,
     turned,

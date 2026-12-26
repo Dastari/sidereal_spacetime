@@ -642,7 +642,8 @@ export function createMapView(
   }
   /** Every mark's box. Crowded marks look for the nearest free place. */
   function placeMarks(frame: MapFrame, scene: MapScene) {
-    const taken: Rect[] = [...(scene.keepClear ?? [])];
+    const taken: Rect[] = [...(scene.keepClear ?? [])],
+      numbers: Rect[] = [];
     const r = frame.rect;
     return (scene.marks ?? []).map((mark) => {
       const { ax, ay, cx, cy, w, h } = markBox(frame, mark);
@@ -709,6 +710,15 @@ export function createMapView(
           if (step)
             spot = { ...spot, x: spot.x + step[0], y: spot.y + step[1] };
         }
+        // Two berths side by side in one wall: the second number moves along the wall.
+        const next = mark.push && numbers.find((t) => overlap(t, spot) > 0);
+        if (next) {
+          const along = turned ? mark.push![0] === 0 : mark.push![0] !== 0;
+          if (along)
+            spot.y = spot.y < next.y ? next.y - h - 2 : next.y + next.h + 2;
+          else spot.x = spot.x < next.x ? next.x - w - 2 : next.x + next.w + 2;
+        }
+        if (mark.push) numbers.push(spot);
         frame.taken.push(spot);
       }
       if (scene.spread && inside) {

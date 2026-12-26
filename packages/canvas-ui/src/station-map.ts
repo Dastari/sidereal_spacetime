@@ -809,12 +809,18 @@ export function createStationMap(
               foot = words.get(room.id)?.y ?? y - 6;
             if (foot < r.y || foot > r.y + r.h || x < r.x || x > r.x + r.w)
               return;
-            return {
+            const at = (top: number): Rect => ({
               x: x - pinSize / 2,
-              y: Math.max(r.y + 2, foot - pinSize + 3),
+              y: Math.max(r.y + 2, top),
               w: pinSize,
               h: pinSize,
-            };
+            });
+            // In a low room it stands in the middle rather than on the name of the next room.
+            return clearPlace(
+              [at(foot - pinSize + 3), at(y - pinSize / 2)],
+              [...words].flatMap(([id, box]) => (id === room.id ? [] : [box])),
+              r,
+            );
           };
           const pins: [at: Rect, color: string][] = [];
           const pin = (room: StationRoom | undefined, ready?: boolean) => {
@@ -1171,7 +1177,7 @@ export function createStationMap(
       },
     );
     let under = column.y + 46;
-    if (count && count.have < count.all && r.h > 520) {
+    if (count && count.have < count.all && column.h > 200) {
       drawText(
         ui,
         `You know ${count.have} of ${count.all} public places`,
@@ -1308,8 +1314,9 @@ export function createStationMap(
       adopt(ui);
       const state = read();
       refresh(state);
-      const w = Math.min(1680, ui.width - 24),
-        h = Math.min(980, ui.height - 24);
+      // On a very wide or very large screen it grows with it.
+      const w = Math.min(Math.max(1680, ui.width * 0.72), ui.width - 24),
+        h = Math.min(Math.max(980, ui.height * 0.84), ui.height - 24);
       const rect = {
         x: Math.max(0, (ui.width - w) / 2),
         y: Math.max(0, (ui.height - h) / 2),
