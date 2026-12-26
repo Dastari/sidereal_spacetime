@@ -167,6 +167,28 @@ it("says when a berth is no longer kept, but not after the pilot gave it up", ()
   expect(draw(panel).words.join(" ")).not.toContain(lost);
 });
 
+it("lets a ship that waits for one berth take another one (#1682)", () => {
+  const panel = createDockingPanel(),
+    hold = { phase: "hold", queue: 1 },
+    closed = draw(panel, hold);
+  expect([...closed.buttons.keys()]).toEqual(["dock-other", "dock-cancel"]);
+  closed.buttons.get("dock-other")!();
+  const open = draw(panel, hold);
+  expect([...open.buttons.keys()]).toEqual([
+    "dock-any",
+    "dock-N1",
+    "dock-N2",
+    "dock-H2",
+    "dock-cancel",
+  ]);
+  open.buttons.get("dock-N1")!();
+  expect(open.actions.requestBerth).toHaveBeenCalledWith("N1");
+  // Nothing is free: it can only wait or leave.
+  expect([
+    ...draw(createDockingPanel(), { ...hold, free: [] }).buttons.keys(),
+  ]).toEqual(["dock-cancel"]);
+});
+
 it("offers the queue, undocking and nothing at all when a ship cannot dock", () => {
   const wait = draw(createDockingPanel(), { free: [] });
   wait.buttons.get("dock-queue")!();

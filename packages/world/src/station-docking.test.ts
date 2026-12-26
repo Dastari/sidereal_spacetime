@@ -732,6 +732,10 @@ describe("station berths", () => {
     const late = f.install(6, { x: 700, y: 640, heading: 0 });
     f.ask(late, ids[0]);
     expect(f.claim(late)).toMatchObject({ phase: "hold", berthId: "" });
+    // The pilot may take another berth instead of waiting (#1682).
+    f.ask(late);
+    expect(f.claim(late).phase).toBe("assigned");
+    f.ask(late, ids[0]);
     f.cancel({ owner: f.db.ship.id.find("ship-1").owner });
     f.run(1);
     expect(f.claim(late)).toMatchObject({ phase: "assigned", berthId: ids[0] });
