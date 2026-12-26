@@ -6,6 +6,7 @@ import {
   fieldRocksForShot,
   nearbyFieldRocksForMover,
   nearbyProceduralFieldRocks,
+  pruneFieldRockStates,
 } from "./asteroid-fields";
 import { nearbyGiants, sightPastGiants } from "./giant-asteroids";
 import { pilotedShip } from "./pilot-test-support";
@@ -14,6 +15,7 @@ import { layCargo } from "./salvage";
 import { stepGiants } from "./giant-contents";
 import { TEST_HEART, TEST_SHELL } from "./giant-test-plan";
 import * as worldModule from "./index";
+import { stepRemains } from "./mining";
 import { miner } from "./mining-test-field";
 import { STANDS } from "./rock-pieces";
 
@@ -169,6 +171,13 @@ test("a rock in it stands until it is cut up, and comes back days later while no
       ({ id }) => id === rock!.id,
     ),
   ).toBe(true);
+  // Neither the clean-up of cut pieces nor a saved map takes a whole one away.
+  world.advanceMicros(6_000_000n);
+  harness.withReducerTx(world.operatorAuth, (ctx) => {
+    stepRemains(ctx, systemId);
+    pruneFieldRockStates(ctx.db, systemId, new Set());
+  });
+  expect(rocks()).toEqual([rock]);
   db.asteroidRockPiece.id.delete(rock!.id);
   const later = (micros: bigint) => {
     world.advanceMicros(micros);
