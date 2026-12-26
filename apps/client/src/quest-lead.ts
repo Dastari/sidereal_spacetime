@@ -2,7 +2,6 @@
  * Where the marker of the followed quest stands (#879): a point in space while the player flies, and a
  * thing or a person on the deck while they walk. Only for the eye; the server judges the step.
  */
-import { GUN_PLATFORM_NAME } from "@sidereal/content/display-names";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
 import { npcPlaces } from "@sidereal/sim/npc-places";
 import { hostedStation } from "@sidereal/sim/station-structure";
@@ -116,7 +115,7 @@ export function questLead(input: LeadInput): QuestLead {
   }
   if (target.kind === "gun-platform")
     return input.platform
-      ? { space: { ...input.platform, lines: [GUN_PLATFORM_NAME] } }
+      ? { space: { ...input.platform, lines: ["Gun platform"] } }
       : {};
   if (target.kind === "field") {
     // The chart does not tell what a field holds. Whoever asks for ore means the rocks near them.

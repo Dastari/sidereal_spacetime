@@ -550,6 +550,13 @@ describe("the work of the people on the stations", () => {
         expect(quests().find((q) => q.questId === id).leadsTo).toBe(
           "field:keystone.cargo-loader",
         );
+      if (id === "ice-for-the-pumps") {
+        // Cut, it lies in the crate of the ship: not back to the rocks for it.
+        questDeed(w.as(1), "c1", "mine", 10, "water-ice");
+        expect(quests().find((q) => q.questId === id).leadsTo).toBe(
+          "person:tumbe.fuel-hand",
+        );
+      }
       abandonQuest(w.as(1), { questId: id });
     }
   });

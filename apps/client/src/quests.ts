@@ -24,6 +24,7 @@ import {
 } from "@sidereal/content/faction-emblems";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { npcProfile } from "@sidereal/content/npcs";
+import { HAUL_QUEST } from "@sidereal/content/station-hauls";
 import { stationShop } from "@sidereal/content/station-shops";
 import type { DbConnection } from "@sidereal/net";
 import { RULE_LIMITS } from "@sidereal/scripting/rules";
@@ -250,6 +251,7 @@ export function createQuests(host: QuestHost) {
       tracked: !hidden.has(row.questId),
       way: row.state !== "failed" && !!roomOf(row.leadsTo, host.spot()),
       ...(row.failed && { failed: FAILED[row.failed] ?? "" }),
+      gone: row.questId.startsWith(HAUL_QUEST),
       lesson: row.questId === "first-job",
     };
   }
@@ -361,7 +363,13 @@ export function createQuests(host: QuestHost) {
       )[0] ?? workLead();
   /** What stands at the edge of the screen. */
   function followed(): readonly QuestView[] {
-    const quests = read(),
+    const all = read(),
+      led = leader()?.questId,
+      // A small screen has room for one: the one that the marker belongs to.
+      quests =
+        all.length > 1 && all[0]!.id !== led
+          ? [...all].sort((a, b) => Number(b.id === led) - Number(a.id === led))
+          : all,
       id = workLead()?.leadsTo.slice("person:".length),
       person = id && workViews().find((one) => one.id === `work:${id}`);
     if (!person) {

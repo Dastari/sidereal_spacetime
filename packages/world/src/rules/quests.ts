@@ -839,6 +839,18 @@ const leadsTo = (
     !("takes" in now && now.takes && has(now.takes.item) >= now.takes.count)
   )
     return now.leads;
+  // What they have cut lies in the crate of their ship: not back to the rocks for it.
+  if (
+    now?.kind === "bring" &&
+    quest.steps.some(
+      (s, i) =>
+        i < step &&
+        s.kind === "deed" &&
+        s.deed === "mine" &&
+        s.item === now.item,
+    )
+  )
+    return `person:${quest.giver}`;
   // Back to its giver only with all of it. Rock is cut in the field near
   // them; the rest may come from anywhere.
   if (

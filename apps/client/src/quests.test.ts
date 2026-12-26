@@ -85,6 +85,8 @@ it("shows what can be handed in first, and the same list until something changes
     ["a", false, true, true],
   ]);
   expect(quests.read()).toBe(list);
+  // At the edge of the screen the one that the marker belongs to comes first.
+  expect(quests.followed().map((q) => q.id)).toEqual(["a", "b"]);
   rows = [rows[0]!];
   expect(quests.read()).toHaveLength(1);
 });
