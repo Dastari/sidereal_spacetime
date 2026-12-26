@@ -79,8 +79,8 @@ const review = {
   calls,
   /** The talks, quests and warnings of talk.ts. */
   talks,
-  quests() {
-    service = talks.log(() => (service = undefined));
+  quests(tab?: Parameters<typeof talks.log>[1]) {
+    service = talks.log(() => (service = undefined), tab);
     ui.invalidate();
   },
   shop(id: string) {

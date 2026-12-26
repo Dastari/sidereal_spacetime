@@ -89,6 +89,7 @@ it("keeps the complete production actor baseline and conditional review view", (
     "ownDialogue",
     "ownScene",
     "ownQuests",
+    "ownQuestPast",
     "ownStationWork",
     "visibleCrewStance",
     "ownContrabandOffers",

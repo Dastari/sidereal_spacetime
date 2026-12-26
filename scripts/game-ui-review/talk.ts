@@ -4,11 +4,15 @@ import { shopKeeperLook } from "@sidereal/content/station-shop-keepers";
 import {
   createQuestLog,
   createTalkPortrait,
+  type FactView,
+  type LeadView,
+  type LogTab,
   type QuestLogView,
   type QuestView,
   type TalkChoice,
   type TalkPart,
   type TalkView,
+  type TopicView,
   type WarningView,
 } from "../../packages/canvas-ui/src/talk";
 import { sampleShop } from "../../packages/canvas-ui/src/shop-gallery";
@@ -242,8 +246,110 @@ const quests: QuestView[] = [
     way: false,
   },
 ];
+const from = (source: string, when: string) => ({ source, when });
+/** Sample facts about something that is in the game: pirates wait in the ice near Keystone. */
+const heard = [
+  {
+    id: "seen",
+    text: "Pirate ships were seen in the ice north-west of Keystone.",
+    ...from("Read on the briefing screen, Security, KEYSTONE", "20 min ago"),
+    sure: "certain",
+  },
+  {
+    id: "alone",
+    text: "They wait for ships that fly alone, and leave when a patrol comes.",
+    ...from("Overheard in the Wharf, KEYSTONE", "2 h ago"),
+    sure: "rumour",
+    old: true,
+  },
+  {
+    id: "half",
+    text: "The ice cutters stay on the near half of the field.",
+    ...from("Read in a note, Freight Street, KEYSTONE", "now"),
+    sure: "likely",
+    fresh: true,
+  },
+] as const satisfies readonly FactView[];
+const leads: LeadView[] = [
+  {
+    id: "ice",
+    name: "Pirates in the ice",
+    kind: "danger",
+    state: "open",
+    text: "Fly there and look. They leave a beaten ship behind.",
+    area: "An area of 3 km, north-west of KEYSTONE",
+    facts: heard,
+    missing: 1,
+    tracked: true,
+    map: true,
+  },
+  {
+    id: "supply",
+    name: "Late supply ship",
+    kind: "ship",
+    state: "gone",
+    text: "It has come in since then.",
+    area: "",
+    facts: heard.slice(1, 2),
+    missing: 0,
+    tracked: false,
+    map: false,
+  },
+];
+const topics: TopicView[] = [
+  {
+    id: "pirates",
+    name: "Pirates in the ice",
+    kind: "danger",
+    facts: heard,
+    lead: "ice",
+  },
+  {
+    id: "patrol",
+    name: "Patrol of Keystone",
+    kind: "group",
+    facts: [
+      {
+        id: "p",
+        text: "A patrol flies out when a ship calls for help near the station.",
+        ...from("Told by AHMED MARRERO", "yesterday"),
+        sure: "likely",
+      },
+    ],
+  },
+  {
+    id: "supply",
+    name: "Late supply ship",
+    kind: "ship",
+    facts: heard.slice(1, 2),
+  },
+];
 const log: QuestLogView = {
   quests,
+  leads,
+  topics,
+  past: [
+    {
+      ...{ id: "feet", name: "Find your feet", level: 1, times: 1 },
+      ...{ giver: "Ahmed Marrero", place: "Orion Crest supplies" },
+      ...{ state: "done", when: "2 h ago", reward },
+      parts: ["See the shops and come back."],
+    },
+    {
+      ...{ id: "noodles", name: "Hot noodles", level: 1, times: 3 },
+      ...{ giver: "Noodle cook", place: "Market Row" },
+      ...{ state: "done", when: "yesterday", reward },
+      parts: ["The checkpoint is hungry."],
+      again: "Can be taken again",
+    },
+    {
+      ...{ id: "bottles", name: "Three bottles", level: 2, times: 1 },
+      ...{ giver: "Barkeeper", place: "Bar" },
+      ...{ state: "failed", when: "3 days ago", reward },
+      parts: ["The bottles were found at the checkpoint."],
+      again: "Can be taken again",
+    },
+  ],
   limit: 10,
   pending: false,
   connected: true,
@@ -269,7 +375,23 @@ export function createTalkReview(changed: () => void) {
         },
       },
       warning: () => warning,
-      quests: () => (tracking ? quests : []),
+      quests: () =>
+        tracking
+          ? [
+              ...quests.map((q, i) => ({ ...q, leads: i === 0 })),
+              {
+                ...quests[0]!,
+                ...{ id: "lead:ice", name: "Pirates in the ice", search: true },
+                steps: [
+                  {
+                    text: "Look for it in the ice north-west of KEYSTONE",
+                    done: false,
+                  },
+                ],
+              },
+            ]
+          : [],
+      questTracker: { follow() {}, choose() {} },
     },
     talk(name?: string) {
       view = name ? talks[name] : undefined;
@@ -296,7 +418,11 @@ export function createTalkReview(changed: () => void) {
         ? createKioskWindow(read, { ...actions, close })
         : createShopWindow(read, { ...actions, close });
     },
-    log: (close: () => void) =>
-      createQuestLog(() => log, { track() {}, show() {}, abandon() {}, close }),
+    log: (close: () => void, tab?: LogTab) =>
+      createQuestLog(
+        () => log,
+        { track() {}, show() {}, abandon() {}, close },
+        { tab },
+      ),
   };
 }

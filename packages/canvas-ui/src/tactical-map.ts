@@ -1472,7 +1472,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     });
   }
 
-  function show(state: GameUIState) {
+  /** `place`: opens there, so near that so many metres fill most of the screen. */
+  function show(state: GameUIState, place?: Point & { across?: number }) {
     const nav = state.tactical;
     if (!nav || state.x === undefined || state.y === undefined) return;
     scope = nav.scope;
@@ -1496,6 +1497,14 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       view.start({ x: last.x, y: last.y, scale: last.scale });
       if (last.on === "all") view.fit();
     }
+    if (place)
+      view.focus(
+        [place.x, place.y],
+        Math.max(
+          CLOSE,
+          (place.across ?? 0) / (Math.min(ui.width, ui.height) * 0.6),
+        ),
+      );
     survey = actions.chart?.(nav.characterId, nav.systemId, () =>
       ui.invalidate(),
     );

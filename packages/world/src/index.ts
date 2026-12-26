@@ -5912,6 +5912,11 @@ export const ownQuests = db.view(
   t.array(ruleTables.ownQuestProjection),
   auth.gameView(quests.ownQuests),
 );
+export const ownQuestPast = db.view(
+  { name: "own_quest_past", public: true },
+  t.array(ruleTables.ownQuestPastProjection),
+  auth.gameView(quests.ownQuestPast),
+);
 export const ownStationWork = db.view(
   { name: "own_station_work", public: true },
   t.array(ruleTables.ownStationWorkProjection),
