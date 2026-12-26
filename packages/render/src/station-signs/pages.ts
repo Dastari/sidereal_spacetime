@@ -109,7 +109,8 @@ function runningArrows(
       size,
       size,
       color,
-      1,
+      // Their plates overlap: each lies a step above the one behind it.
+      1 + i,
       turn,
     );
   }
@@ -155,7 +156,7 @@ export function wayOutPage(
     top = board ? high * 0.46 : high,
     y = board ? (high - top) / 2 : 0;
   const size = Math.min(top * (side ? 0.8 : 0.62), 1.6),
-    spread = size * (side ? 0.56 : 0.34),
+    spread = size * (side ? 0.56 : 0.4),
     block = side ? size + spread * 2 : Math.min(top, 1.95),
     icon = Math.min(top, 1.9) * 0.86;
   if (board) {
