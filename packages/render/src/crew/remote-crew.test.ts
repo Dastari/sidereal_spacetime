@@ -15,6 +15,7 @@ import {
   instantiateSharedCrewBody,
   sharedCrewContainer,
 } from "./crew-asset-cache";
+import { loadAllStudyAnimations } from "./crew-study-assets";
 import { createRemoteCrew, type RemoteCrewState } from "./remote-crew";
 
 const bodyUrl = crewStudyUrl(CREW_STUDY.body.file);
@@ -185,6 +186,7 @@ describe("remote crew", () => {
         () => expect(remote.diagnostics()[0].itemPhase).toBe("stowed"),
         { timeout: 5000 },
       );
+      await loadAllStudyAnimations(s);
       for (const [aim, occupied, clip] of [
         [true, false, "pistol.aim"],
         [true, true, "pistol1h.aim"],
@@ -216,6 +218,7 @@ describe("remote crew", () => {
     });
     remote.sync([mate()], { x: 0, y: 0 });
     await vi.waitFor(() => expect(remote.diagnostics()[0].loaded).toBe(true));
+    await loadAllStudyAnimations(s);
     t = 500;
     remote.frame(true);
     let [d] = remote.diagnostics();

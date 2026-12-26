@@ -7,6 +7,8 @@ import {
 } from "@sidereal/sim/factory-floor";
 import { saveLine } from "@sidereal/sim/factory-line";
 import { factoryMachineBeamId } from "@sidereal/sim/factory-line-designs";
+import { SHIP_FIGHT } from "@sidereal/sim/ship-fight";
+import { ARMOUR_HP } from "@sidereal/sim/structure-strike";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import * as worldModule from "./index";
 import { saveCharacter } from "./character-place";
@@ -538,7 +540,7 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
           attackerId,
           victimId,
           [10.0, -5.5],
-          260,
+          ARMOUR_HP.hull + 80,
           "kinetic",
           "strike:starboard",
         );
@@ -552,7 +554,7 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
           attackerId,
           victimId,
           portHullSpot,
-          180,
+          ARMOUR_HP.hull - 80 + 80 / SHIP_FIGHT.partShare,
           "kinetic",
           "strike:port-1",
         );
@@ -570,7 +572,7 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
           attackerId,
           victimId,
           portHullSpot,
-          260,
+          260 / SHIP_FIGHT.partShare,
           "kinetic",
           "strike:port-2",
         );
@@ -759,6 +761,7 @@ describe("factory machines damaged and destroyed by shots (#700)", () => {
         performance: 1,
         revision: 1n,
         updatedMicros: 1n,
+        vitalMicros: 0n,
       });
       wakeShipPower(db, shipId);
       // No bay of the whole world has a row.

@@ -11,6 +11,7 @@ import {
   type FactoryLineRow,
 } from "@sidereal/sim/factory-line-client";
 import type { BerthNow } from "@sidereal/content/station-berth-board";
+import type { SupplyNow } from "@sidereal/content/station-supply-board";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import {
   readStationDeckId,
@@ -91,6 +92,8 @@ interface StationSceneState {
   stationGuide?: StationGuide;
   /** Ships at the berths, for the boards. */
   stationBerths?: readonly BerthNow[];
+  /** The next supply ships, for their board. */
+  stationSupplies?: readonly SupplyNow[];
   reducedMotion?: boolean;
   reducedFlash?: boolean;
   /** Nobody stands here: every room of the deck this near is shown (#876). */
@@ -448,6 +451,7 @@ export function createStationVessel(
         doors: state.stationWays?.doors,
         gates: state.stationWays?.gates,
         berths: state.stationBerths,
+        supplies: state.stationSupplies,
         light: lights.rooms(),
       });
       return (

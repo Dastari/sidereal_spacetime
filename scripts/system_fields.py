@@ -6,6 +6,9 @@
 
   system_fields.py --server URL --database NAME --system home --undo keystone-deep [--apply ...]   take that field off again
 
+  system_fields.py --server URL --database NAME --system dark-field [--apply ...]                      the dark field, only when asked for
+  system_fields.py --server URL --database NAME --system dark-field --undo dark-field [--apply ...]    all of it off again
+
 The fields are in packages/content/src/mapped-fields.ts. Everything else on the maps stays. Without
 --apply nothing changes but the list of operator operations. --apply does the dry run first and stops
 if a map is changed in between. It can be repeated, also after a run that stopped half way: a map that
@@ -17,7 +20,10 @@ import time
 from ship_wipe import call, ledger, sql
 
 # The words of the server (MAPPED_FIELDS), and the systems they mean.
-SYSTEMS = {'home': 'ad7bf00a-caa0-50ee-b307-332afaac71a1', 'acubens': '3ad2d360-961a-5d83-8dd4-9ce340bca4be'}
+SYSTEMS = {'home': 'ad7bf00a-caa0-50ee-b307-332afaac71a1', 'acubens': '3ad2d360-961a-5d83-8dd4-9ce340bca4be',
+           'dark-field': 'ad7bf00a-caa0-50ee-b307-332afaac71a1'}
+# Without --system.
+USUAL = ('home', 'acubens')
 
 
 def step(server, database, system, dry_run, revision=0, undo=None):
@@ -60,7 +66,7 @@ def main(argv=None):
         raise SystemExit('--undo needs one --system')
     there = {row['id'] for row in sql(args.server, args.database, 'SELECT id FROM world_system')}
     plans = {}
-    for system in args.system or SYSTEMS:
+    for system in args.system or USUAL:
         if SYSTEMS[system] not in there:
             print(f'{system}: not in this world. It gets its fields when it is opened')
             continue

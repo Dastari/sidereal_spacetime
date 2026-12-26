@@ -4,6 +4,7 @@ import {
   scenicBody,
 } from "@sidereal/content/shared-system";
 import { NAMED_BODIES } from "@sidereal/content/star-systems";
+import { starRadiation, type StarTraits } from "@sidereal/content/stars";
 const displayNames = new Map(NAMED_BODIES.map((body) => [body.id, body.name]));
 const names = new Map<string, string>(
   [...SHARED_SYSTEM_SEED.bodies, ...NAMED_BODIES].map((b) => [b.id, b.key]),
@@ -71,6 +72,9 @@ function presentBody(
     ...scenicBody({ id: description.bodyId, ...description }),
     radius: description.radius,
     seed: description.seed,
+    ...(description.starJson
+      ? { star: JSON.parse(description.starJson) as StarTraits }
+      : {}),
     x: motion.x,
     y: motion.y,
     vx: motion.vx,
@@ -102,6 +106,7 @@ export function bodyDestinations(
     name?: string;
     kind: string;
     appearance?: string;
+    star?: StarTraits;
     x: number;
     y: number;
   }[],
@@ -118,5 +123,9 @@ export function bodyDestinations(
       x: body.x,
       y: body.y,
       name: bodyDisplayName(body),
+      radiationM:
+        body.kind === "star"
+          ? starRadiation(body.appearance, body.star)?.reachM
+          : undefined,
     }));
 }

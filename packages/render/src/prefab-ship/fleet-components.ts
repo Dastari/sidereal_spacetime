@@ -2,6 +2,7 @@ import { assetSha256 } from "../asset-digest";
 import cabin from "./cabin-kit.json";
 import pins from "./orbital-kit.json";
 import { isJumpPart } from "@sidereal/content/jump-parts";
+import { isShipLamp } from "@sidereal/content/ship-lamps";
 import type { AuthoredStudyPiece } from "@sidereal/content/wayfarer-authored-study";
 import type { LocalTemplate } from "./ship-view";
 import type { DressedShip } from "@sidereal/sim/ship-dresser";
@@ -109,7 +110,9 @@ export async function fleetComponents(
       placement.mount.attach === "edge" ||
       (exteriorOnly && placement.mount.attach === "interior") ||
       // `../jump-drive` draws them.
-      isJumpPart(component)
+      isJumpPart(component) ||
+      // And `../ship-lamps` these.
+      isShipLamp(component)
     )
       continue;
     if (models.has(component)) ids.add(component);
@@ -162,6 +165,8 @@ const fixtures = new Map(
     ...cabin.pieces,
   ].map((p) => [p.id, p]),
 );
+export const fixtureModel = (piece?: string | null) =>
+  fixtures.get(piece ?? "");
 /** A piece of the ship furniture, whatever its name says. */
 const cabinIds = new Set(cabin.pieces.map((p) => p.id));
 export const isCabinPiece = (id: string) => cabinIds.has(id);

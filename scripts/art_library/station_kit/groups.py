@@ -569,6 +569,19 @@ def docks(working=True):
             put("crate.m", cx, cy, cz, turn=turn, paint=paint, scale=1.8)
 
 
+def gate():
+    # A lane gate as the game sets it up: the lane is 30 m between the towers, the board stands beside the north one.
+    put("dock.lane.tower", -15, 0)
+    put("dock.lane.tower", 15, 0, turn=2)
+    for x in range(-12, 12, 2):
+        put("dock.lane.girder.2", x, 0)
+    put("dock.lane.girder.2", 18, 0, scale=(1.5, 1, 1))
+    put("dock.lane.board", 24, 0, turn=1)
+    for x in (-11, 11):
+        for i in range(4):
+            put("dock.lane.lamp", x, -6 - 9 * i, -3.2)
+
+
 def docks_idle():
     docks(False)
 
@@ -581,7 +594,7 @@ def docks_inside():
     ROWS.extend(beams[1:])
 
 
-SCENES = dict(hullfar=hull, docks=docks, dockside=docks, cargo=docks, cargoidle=docks_idle, cargoinside=docks_inside, structure=structure, works=works, ways=ways, hull=hull, hullnear=hull, roofs=roofs, roofnear=roofs)
+SCENES = dict(gate=gate, gatenear=gate, hullfar=hull, docks=docks, dockside=docks, cargo=docks, cargoidle=docks_idle, cargoinside=docks_inside, structure=structure, works=works, ways=ways, hull=hull, hullnear=hull, roofs=roofs, roofnear=roofs)
 
 
 def build(scene):

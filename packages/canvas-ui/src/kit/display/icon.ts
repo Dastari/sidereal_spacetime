@@ -85,7 +85,7 @@ export const iconGroups: readonly {
   },
   {
     title: "Status and alerts",
-    icons: `success error warning info help pending offline sync-off bell bell-off lock unlock key eye eye-off clock timer history calendar activity trend-up trend-down bolt droplet snowflake lightbulb crown gift bug`,
+    icons: `success error warning info help pending offline sync-off bell bell-off lock unlock key eye eye-off clock timer history calendar activity trend-up trend-down bolt droplet snowflake lightbulb headlights spotlight crown gift bug`,
   },
   {
     title: "Tools and settings",
