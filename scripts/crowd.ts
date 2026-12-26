@@ -35,7 +35,7 @@ const host = process.env.SIDEREAL_SMOKE_URL!,
 if (
   process.env.RUNNER_ENVIRONMENT !== "github-hosted" ||
   database !== "crowd-smoke" ||
-  ![50, 100, 200].includes(n) ||
+  ![40, 50, 100, 200].includes(n) ||
   !["atrium", "mixed", "space"].includes(scene!)
 )
   throw Error("Invalid runner or scene");
@@ -50,7 +50,7 @@ async function wait(check: () => boolean, what: string) {
   }
 }
 const first = <T>(rows: Iterable<T>) => [...rows][0]!;
-async function connect(index: number) {
+async function socket() {
   let ready = false;
   const bytes = byteCounters(),
     resources = createConnectionResources(),
@@ -68,9 +68,6 @@ async function connect(index: number) {
     .onDisconnect(fail)
     .build();
   await wait(() => ready, "connect");
-  await c.reducers.enterLab({ name: "Load " + index });
-  await c.reducers.claimInputControl({});
-  const actor = () => first(c.db.ownCharacters.iter());
   const subscribe = async (name: string, keys: (keyof typeof tables)[]) => {
     let applied = false;
     const handle = c
@@ -83,6 +80,13 @@ async function connect(index: number) {
     resources.retain(name, handle);
     await wait(() => applied, name);
   };
+  return { c, resources, bytes, subscribe };
+}
+async function connect(index: number) {
+  const { c, resources, bytes, subscribe } = await socket();
+  await c.reducers.enterLab({ name: "Load " + index });
+  await c.reducers.claimInputControl({});
+  const actor = () => first(c.db.ownCharacters.iter());
   // Finish all placements before the crowd subscribes, so setup does not
   // measure quadratic bursts of new arrivals or leave old scopes behind.
   await subscribe("setup", [
@@ -124,6 +128,9 @@ async function connect(index: number) {
 type Player = Awaited<ReturnType<typeof connect>>;
 const walkers = scene === "space" ? 0 : scene === "mixed" ? n / 2 : n;
 async function setup() {
+  // The capacity scenes deliberately run above the public default.
+  if (n !== 40)
+    operator("operator_set_player_limit", '"crowd-limit"', String(n));
   operator(
     "operator_set_starter_prefab",
     '"crowd-starter"',
@@ -212,9 +219,8 @@ function clock() {
     return Math.max(0, ...times.slice(1).map((t, i) => (t - times[i]!) / 1000));
   };
 }
-async function run() {
-  const players = await setup(),
-    probe = players[0]!;
+async function run(players: Player[], waiting = 0) {
+  const probe = players[0]!;
   await sleep(2000);
   let worst = 0,
     oldestPending = 0,
@@ -335,6 +341,8 @@ async function run() {
   console.info("PROFILE", cpu, JSON.stringify(perStep));
   const result = {
     scene,
+    waiting,
+    lineCalls: delta("view_calls:own_player_place"),
     n,
     shared,
     seconds,
@@ -391,10 +399,39 @@ async function run() {
   );
   if (failed || !views.length || !active || !replies || (!pause && !peak))
     throw Error("Incomplete measurement");
-  for (const p of players) {
-    p.resources.dispose();
-    p.c.disconnect();
-  }
+  return result;
 }
-await run();
+const players = await setup();
+await run(players);
+const line: Awaited<ReturnType<typeof socket>>[] = [];
+if (n === 40) {
+  // Same process, accounts, subscriptions and server, only the line changes.
+  for (let i = 0; i < 20; i++) {
+    const waiter = await socket();
+    await waiter.subscribe("line", ["ownPlayerPlace"]);
+    line.push(waiter);
+  }
+  const position = (index: number) =>
+    line[index]!.c.db.ownPlayerPlace.id.find("own");
+  await wait(
+    () =>
+      line.every(
+        (_, i) => position(i)?.place === i + 1 && position(i)?.total === 20,
+      ),
+    "private FIFO",
+  );
+  const after = await run(players, line.length);
+  if (after.lineCalls) throw Error("Idle waiting view ran during play");
+  await players[0]!.c.reducers.signOutGame({});
+  await wait(
+    () => !position(0) && position(1)?.place === 1 && position(1)?.total === 19,
+    "automatic promotion",
+  );
+  await line[0]!.c.reducers.enterLab({ name: "New player" });
+  console.info("Promoted the first waiting player on sign-out");
+}
+for (const p of [...players, ...line]) {
+  p.resources.dispose();
+  p.c.disconnect();
+}
 process.exit(0);
