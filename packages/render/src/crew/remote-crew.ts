@@ -616,7 +616,10 @@ export function createRemoteCrew(
         }
         if (!crew || !entry.motion.ready) continue;
         crew.root.setEnabled(visible);
-        entry.label?.setEnabled(visible && !entry.leaving);
+        // A name does not fade: it is there when all of the body is.
+        entry.label?.setEnabled(
+          visible && !entry.leaving && !fades?.fades(crew.root),
+        );
         if (!visible) continue;
         const d = grounded(across(entry.motion.sample(t, pose), over));
         if (!d && entry.leaving) {
