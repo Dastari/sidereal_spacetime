@@ -824,7 +824,11 @@ export function createWorldSound(audio: Audio = gameAudio) {
         e.shipId === hull &&
         timely(e.activatedMicros)
       ) {
-        audio.combatMusic?.();
+        // Lightning is not a fight.
+        const lightning = s.shipLightning?.some(
+          (l) => l.shipId === e.shipId && l.hitMicros === e.activatedMicros,
+        );
+        if (!lightning) audio.combatMusic?.();
         play("shield", 0.94, e.localX / 14);
       }
     }

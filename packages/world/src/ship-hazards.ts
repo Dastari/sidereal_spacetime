@@ -196,7 +196,8 @@ function stepLightning(ctx: Context) {
   if (!db.shipLightning.count()) return;
   for (const row of [...db.shipLightning.iter()]) {
     if (!row.done && row.hitMicros <= now) {
-      db.shipLightning.shipId.update({ ...row, done: true });
+      // The very time of the hit on the shield: so a client knows that hit from a shot.
+      db.shipLightning.shipId.update({ ...row, hitMicros: now, done: true });
       if (!row.caught)
         hitShip(ctx, row.shipId, [row.localX, row.localY], row.damage, now);
     } else if (row.done && row.hitMicros + REST <= now)

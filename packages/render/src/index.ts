@@ -72,7 +72,10 @@ import type { FurnishingOverride } from "@sidereal/content/wayfarer-furnishings"
 import { cabinLighting, type ParkedCabinLighting } from "./cabin-lighting";
 import { getAuthoredAssetLightSources } from "./authored-asset-lighting";
 import { createPbrLightBudget } from "./pbr-light-budget";
-import type { AmbienceMusic } from "@sidereal/content/ambience";
+import {
+  ambienceLooksIn,
+  type AmbienceMusic,
+} from "@sidereal/content/ambience";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { celestialObservationRadius } from "./environment/reviewed-star-catalog";
 import { createFlightActiveSet } from "./flight-active-set";
@@ -691,6 +694,11 @@ export type SceneState = {
 };
 export interface AreaMoment {
   readonly music?: AmbienceMusic;
+  /** The kinds of fields it is in (`AMBIENCE_LOOKS`), 0 to 1 each. They glide, and add up to 1 at most. */
+  readonly fields: readonly {
+    readonly look: string;
+    readonly weight: number;
+  }[];
   /** 0 to 1: how much of a storm it is there. */
   readonly storm: number;
   /** The lightning of now. */
@@ -3648,6 +3656,7 @@ async function buildWorld(
           y: displayed.y - area.shipStrike.at.z,
         },
         storm: area.ambience.storm.brightness,
+        fields: ambienceLooksIn(area.ambience.backdrop),
         ...{ x: displayed.x, y: displayed.y },
       });
     state.starAudio?.(focusedBodyId ? undefined : environment.starHeard());

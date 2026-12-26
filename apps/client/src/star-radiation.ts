@@ -214,7 +214,7 @@ export const shipLightning = (
       Date.now() +
       (Number(startMicros) / 1e6 - serverSeconds([startMicros])) * 1000;
     return {
-      ...{ ...row, startMs },
+      ...{ ...row, startMs, hitMicros },
       hitMs: startMs + Number(hitMicros - startMicros) / 1000,
     };
   });

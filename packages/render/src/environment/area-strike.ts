@@ -17,6 +17,8 @@ export interface ShipStrike {
   /** By the clock of this computer, milliseconds: the leader begins, and the strike hits. */
   readonly startMs: number;
   readonly hitMs: number;
+  /** The same by the clock of the server: once it has hit, also the `activatedMicros` of its shield impact. */
+  readonly hitMicros: bigint;
   /** Where it hits: metres of the ship, x to starboard and y ahead. */
   readonly localX: number;
   readonly localY: number;

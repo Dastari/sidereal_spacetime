@@ -50,6 +50,7 @@ vi.mock("@sidereal/sim/ship-defense", () => ({
 vi.mock("./ship-logic", () => ({
   shipPrefabBinding: () => ({
     eva: { radiusM: 15 },
+    catalog: { revision: "any" },
     doc: {
       mounts: [
         { id: "gun", attach: "top" },
@@ -218,6 +219,10 @@ describe("lightning", () => {
     expect(seen.hurt).not.toHaveBeenCalled();
     w.wait(20);
     expect(w.shields()).toBe(1600 - 90 * 1.5);
+    // So a client knows this hit from a shot.
+    const [impact] = [...w.db.shieldImpact.rows.values()],
+      [strike] = [...w.db.shipLightning.rows.values()];
+    expect(impact.activatedMicros).toBe(strike.hitMicros);
   });
   test("without a shield it hurts one outside part a little, which stands still for a while", () => {
     const w = world();

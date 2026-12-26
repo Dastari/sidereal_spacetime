@@ -108,13 +108,13 @@ it("brings the storm and the dark music of an area and takes both away again", (
   );
   const heard = () => update.mock.lastCall![0],
     at = { x: 0, y: 0 };
-  tick.areaMoment({ ...at, music: "dark", storm: 1 });
+  tick.areaMoment({ ...at, music: "dark", storm: 1, fields: [] });
   expect(heard()).toMatchObject({ musicZone: "dark" });
   expect(storm).toHaveBeenCalledWith(
     expect.objectContaining({ inside: true, strength: 1 }),
   );
   expect(heard().soon).not.toContain("thunder-far");
-  tick.areaMoment({ ...at, storm: 0 });
+  tick.areaMoment({ ...at, storm: 0, fields: [] });
   expect(heard()).toMatchObject({ musicZone: "cabin" });
   expect(storm).toHaveBeenLastCalledWith(undefined);
 });

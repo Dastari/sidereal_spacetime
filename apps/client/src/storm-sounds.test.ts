@@ -20,7 +20,7 @@ const strike = {
     (_, j) => [point(163, j * 0.006), point(178, 0.006 + j * 0.006)] as const,
   ),
 };
-const area = { x: 0, y: 0, storm: 1, strike };
+const area = { x: 0, y: 0, storm: 1, fields: [], strike };
 const ear = { alpha: Math.PI / 2, inside: false, station: false, busy: false };
 
 it("schedules only one discharge, split across the visible arms and the second flash", () => {

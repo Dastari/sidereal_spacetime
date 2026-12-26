@@ -313,6 +313,15 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
 export const ambienceLook = (id: string | undefined) =>
   AMBIENCE_LOOKS.find((look) => look.id === id);
 
+/** The kinds of fields in a mixture of backdrops, with their shares. */
+export const ambienceLooksIn = (
+  backdrop: readonly { readonly id: string; readonly weight: number }[],
+) =>
+  backdrop.flatMap(({ id, weight }) => {
+    const look = AMBIENCE_LOOKS.find((l) => l.backgroundId === id);
+    return look ? [{ look: look.id, weight }] : [];
+  });
+
 /** An area's own values on top of the ready look it names. */
 export function fullAreaAmbience(a: AreaAmbience): AreaAmbience {
   const look = ambienceLook(a.look)?.ambience;
