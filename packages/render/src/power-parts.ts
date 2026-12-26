@@ -60,7 +60,7 @@ export function powerJoint(
     const off = phase === "off" || phase === "broken",
       broken = phase === "broken",
       hot = phase === "overloaded";
-    const level = machine.charge?.level ?? 1,
+    const level = machine.charge?.level ?? (gauge ? 0 : 1),
       charging = machine.charge?.charging;
     if (off || time < discharge) discharge = -Infinity;
     else if (previous > level && time - discharge > 0.75) discharge = time;
@@ -135,7 +135,7 @@ export function powerJoint(
             ? 0.95
             : 0;
     if (coil) value += wave * 2.2;
-    if (active) value += 1.25;
+    if (active && (!gauge || index < step)) value += 1.25;
     if (heat) value = hot ? 2 : 1.22 + 0.33 * Math.sin(time * 5);
     for (const m of lamps) {
       // An activity sweep, independent of charge and per-mount so a
