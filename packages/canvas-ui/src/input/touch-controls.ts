@@ -105,7 +105,13 @@ export function touchLayout(
   const zone = Math.min(area.w * 0.45, 260);
   return {
     stick: {
-      x: mirror(area.x + edge + radius + 8),
+      // At large UI sizes leave a gap for Exit between the thumbs.
+      x: mirror(
+        area.x +
+          edge +
+          radius +
+          (area.w < 240 && now.situation === "helm" ? 0 : 8),
+      ),
       y: bottom - radius,
       r: radius,
     },

@@ -610,10 +610,10 @@ export function createStationSigns(
     (padAbove(plan, room) ? PLATE_M : 0.006);
   let guideLine: ReturnType<typeof createGuideLine> | undefined,
     escape: ReturnType<typeof createGuideLine> | undefined;
-  function refresh(only: Iterable<string>) {
+  function refresh(only: Iterable<string>, camera = false) {
     let changed = false;
     for (const room of only) {
-      const on = shown.has(room),
+      const on = camera || shown.has(room),
         out = meshes.has(`${room}/panel`)
           ? exitsShown.has(room)
           : station.now.level === "evacuation",
@@ -648,8 +648,10 @@ export function createStationSigns(
       for (const mesh of neon?.meshes ?? []) mesh.setEnabled(on && !out);
       if (on && neon?.setWalls(state)) changed = true;
     }
-    showGuide();
-    escape?.show(shown);
+    if (!camera) {
+      showGuide();
+      escape?.show(shown);
+    }
     return changed;
   }
   /** Whoever has an errand forgets it while everybody leaves: the floor shows one way. */
@@ -784,6 +786,23 @@ export function createStationSigns(
   }
   return {
     floor,
+    /** Lend only this room's boards and floor markings to a camera. Never
+     * change the set of rooms used by the player's personal route. */
+    withSigns(room: string, draw: (meshes: readonly AbstractMesh[]) => void) {
+      const loan = !shown.has(room);
+      if (loan) refresh([room], true);
+      const parts = [
+        meshes.get(`${room}/paint`),
+        meshes.get(`${room}/paint-out`),
+        meshes.get(`${room}/panel`),
+        ...(neons.get(room)?.meshes ?? []),
+      ].filter((m): m is Mesh => !!m && m.isEnabled() && m.isVisible);
+      try {
+        draw(parts);
+      } finally {
+        if (loan) for (const mesh of parts) mesh.setEnabled(false);
+      }
+    },
     setRoomVisible(room: string, on: boolean) {
       // A joint between two wings has no signs of its own.
       if (on === shown.has(room) || !rooms.has(room)) return;

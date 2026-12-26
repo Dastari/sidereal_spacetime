@@ -20,4 +20,5 @@ export default __t.row({
   get panels() {
     return __t.array(ShipScreenChoice);
   },
+  insideScreens: __t.array(__t.string()).name("inside_screens"),
 });

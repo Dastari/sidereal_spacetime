@@ -10,11 +10,11 @@ import {
 import { clearCompiledFieldCache } from "./asteroid-fields";
 import * as worldModule from "./index";
 import { pilotedShip } from "./pilot-test-support";
-import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
+import { FED_WAYFARER_PLAN_PIN } from "./prefab-ship-pins";
 
-test("the scanner of a fast ship finds the rock on its way, for its pilot only", () => {
+test("only the pilot receives the distance to a rock beyond visual range", () => {
   clearCompiledFieldCache();
-  const ship = pilotedShip("rock-ahead", FED_WREN_PLAN_PIN, 1743),
+  const ship = pilotedShip("rock-ahead", FED_WAYFARER_PLAN_PIN, 1743),
     { systemId } = ship.motion(),
     stranger = ship.connectDevPlayer("rock-ahead-stranger");
   ship.enterPlayer(stranger, "Stranger");
@@ -53,7 +53,7 @@ test("the scanner of a fast ship finds the rock on its way, for its pilot only",
     (
       worldModule.ownRockAhead as unknown as (
         ctx: object,
-      ) => { x: number; y: number; radius: number }[]
+      ) => { distanceM: number }[]
     )(ship.harness.viewContext(who.auth));
   const fly = (awayM: number, vy: number, besideM = 0) => {
     const at = { x: rock.x + besideM, y: rock.y - awayM };
@@ -63,24 +63,39 @@ test("the scanner of a fast ship finds the rock on its way, for its pilot only",
       ship.stepWorldTicks(1);
     }
   };
-  fly(700, 90);
+  fly(1_200, 150);
   const [found] = sees();
   // The near edge of a carved rock, far beyond the 400 m of the others.
-  expect(Math.hypot(found!.x - rock.x, found!.y - rock.y)).toBeLessThan(
-    rock.radius,
-  );
-  expect(found!.y - ship.motion().y).toBeGreaterThan(500);
+  expect(found).toEqual({ distanceM: expect.any(Number) });
+  expect(found!.distanceM).toBeGreaterThan(950);
+  expect(found!.distanceM).toBeLessThan(1_200);
   expect(sees(stranger)).toEqual([]);
   // Slow enough to stop before it, or too far away.
   fly(700, 40);
   expect(sees()).toEqual([]);
-  fly(1_500, 90);
+  fly(2_000, 150);
   expect(sees()).toEqual([]);
-  fly(700, 90, rock.radius + 40);
+  fly(1_200, 150, -rock.radius - 60);
   expect(sees()).toEqual([]);
 
+  // The computer brakes before visual range even if the destination is far beyond the rock.
+  fly(1_200, 150);
+  ship.run(ship.pilot.auth, (ctx) =>
+    worldModule.startShipAutopilot(ctx, {
+      goalX: rock.x,
+      goalY: rock.y + 4_000,
+      sequence: ship.next(),
+    }),
+  );
+  const before = ship.motion().vy;
+  ship.stepWorldTicks(20);
+  expect(ship.motion().vy).toBeLessThan(before);
+  expect(rock.y - ship.motion().y).toBeGreaterThan(400);
+  ship.run(ship.pilot.auth, (ctx) =>
+    worldModule.stopShipAutopilot(ctx, { sequence: ship.next() }),
+  );
   // Nobody at the helm.
-  fly(700, 90);
+  fly(1_200, 150);
   expect(sees()).toHaveLength(1);
   ship.helm(false);
   expect(sees()).toEqual([]);
