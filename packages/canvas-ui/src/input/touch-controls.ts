@@ -23,6 +23,7 @@ export interface TouchSituation {
   readonly hidden?: ReadonlySet<ActionId>;
 }
 export interface TouchButton {
+  readonly rect?: Rect;
   readonly id: ActionId;
   readonly x: number;
   readonly y: number;
@@ -243,7 +244,7 @@ export function touchHudRects(
 }
 
 const near = (b: TouchButton, x: number, y: number) =>
-  Math.hypot(x - b.x, y - b.y) <= b.r + 5;
+  b.rect ? inside(b.rect, x, y) : Math.hypot(x - b.x, y - b.y) <= b.r + 5;
 const inside = (r: Rect, x: number, y: number) =>
   x >= r.x && y >= r.y && x <= r.x + r.w && y <= r.y + r.h;
 /** Past the rim by this much, the stick sprints. */
@@ -263,7 +264,13 @@ export function createTouchControls(
   ui: CanvasUI,
   controls: PlayerControls,
   /** Nothing while a window is open, or for a player with no use for them. */
-  read: () => { readonly area: Rect; readonly now: TouchSituation } | undefined,
+  read: () =>
+    | {
+        readonly area: Rect;
+        readonly now: TouchSituation;
+        readonly phone?: TouchLayout;
+      }
+    | undefined,
 ) {
   const fingers = new Map<number, Finger>();
   let thumb: Vector | undefined;
@@ -271,7 +278,8 @@ export function createTouchControls(
   const layout = () => {
     const state = read();
     return (
-      state && touchLayout(state.area, state.now, controls.bindings.settings)
+      state?.phone ??
+      (state && touchLayout(state.area, state.now, controls.bindings.settings))
     );
   };
   const point = (e: PointerEvent) => {
@@ -327,6 +335,12 @@ export function createTouchControls(
       steer(finger, x, y);
       return;
     }
+    if (
+      now.buttons.some((b) => b.rect) &&
+      controls.aiming() &&
+      controls.situation() === "foot"
+    )
+      consume(e);
     fingers.set(e.pointerId, { kind: "view", x, y, moved: false });
     spread = undefined;
   };
@@ -360,6 +374,18 @@ export function createTouchControls(
         if (spread) controls.turn(0, (spread - next) * 4);
         spread = next;
         finger.moved = true;
+      } else if (
+        controls.aiming() &&
+        controls.situation() === "foot" &&
+        read()?.phone
+      ) {
+        const dy = y - finger.y,
+          dist = Math.hypot(dx, dy);
+        if (dist > 8) {
+          consume(e);
+          controls.touchAim({ x: dx / dist, y: dy / dist });
+          finger.moved = true;
+        }
       } else if (!controls.aiming()) {
         // A tap still reaches the world. A drag is only for the view.
         if (!finger.moved && Math.hypot(dx, y - finger.y) < 9) return;
@@ -438,6 +464,7 @@ export function createTouchControls(
       c.fill();
       c.restore();
       for (const button of now.buttons) {
+        if (button.rect) continue;
         const { id, x, y, r } = button;
         const { touch, label } = actionRow(id);
         const pressed = controls.isHeld(id);

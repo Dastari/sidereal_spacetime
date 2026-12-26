@@ -1,0 +1,116 @@
+import type { GameUIState, GameUIActions, ObjectTipState } from "../index";
+import type { InventoryItem } from "../inventory";
+import type { PlayerControls } from "../input/controls";
+import type { ActionId } from "../input/actions";
+import type { Rect } from "../layout";
+import type { TouchLayout } from "../input/touch-controls";
+import { drawPlate } from "../kit/display/hud";
+import { drawIcon, type KitIcon } from "../kit/display/icon";
+import { drawMeterBar } from "../kit/charts/meters";
+import { drawIconButton } from "../kit/display/button";
+import { drawText } from "../kit/display/text";
+import { palette, type CanvasUI } from "../toolkit";
+import { room } from "../kit/phone/frame";
+import { thumbButton } from "../kit/phone/thumb";
+
+export type Play = {
+  ui: CanvasUI;
+  state: GameUIState;
+  controls: PlayerControls;
+  actions: GameUIActions;
+  menu: () => void;
+  map: () => void;
+  tip?: ObjectTipState;
+  quick?: (i: number) => InventoryItem | undefined;
+};
+export const rect = (x: number, y: number, w: number, h = w): Rect => ({
+  x,
+  y,
+  w,
+  h,
+});
+export function pads(area: Rect, left: boolean, size: number) {
+  const { x, y, w, h } = area,
+    b = y + h;
+  const reflect = (r: Rect) => (left ? { ...r, x: x * 2 + w - r.x - r.w } : r);
+  const corner = (dx: number, dy: number, width: number, height = width) =>
+    reflect(rect(x + w - dx, b - dy, width, height));
+  const r = Math.max(48, Math.min(62, 54 * size));
+  const stick = reflect(rect(x + 66 - r, b - 68 - r, r * 2));
+  const fire = corner(82, 96, 82);
+  return {
+    corner,
+    reflect,
+    fire,
+    stick: { x: stick.x + r, y: stick.y + r, r },
+    stickZone: reflect(rect(x, b - 136, 145, 136)),
+  };
+}
+export function layout(
+  ui: CanvasUI,
+  controls: PlayerControls,
+  armed: boolean,
+): TouchLayout {
+  const { leftHanded, touchSize } = controls.bindings.settings;
+  const { stick, stickZone, fire } = pads(room(ui), leftHanded, touchSize);
+  return {
+    stick,
+    stickZone,
+    buttons: armed
+      ? [{ id: "fire", x: fire.x + 41, y: fire.y + 41, r: 41, rect: fire }]
+      : [],
+  };
+}
+export type Reading = [KitIcon, string, number, string];
+export function instruments(p: Play, readings: Reading[]) {
+  const { ui, state } = p,
+    a = room(ui),
+    right = a.x + a.w;
+  const width = Math.min(252, a.w - 116),
+    step = (width - 14) / readings.length;
+  drawPlate(ui, rect(a.x, a.y, width, 50), { opacity: 0.9, passive: true });
+  readings.forEach(([symbol, label, value, color], i) => {
+    const x = a.x + 8 + i * step;
+    drawIcon(ui, rect(x, a.y + 8, 19), symbol, { color });
+    drawText(ui, label, x + 21, a.y + 9, { size: 16, width: step - 20 });
+    drawMeterBar(
+      ui,
+      rect(x, a.y + 35, step - 6, 5),
+      Math.max(0, Math.min(1, value)),
+      color,
+      { segments: 6 },
+    );
+  });
+  if (state.tactical)
+    drawIconButton(
+      ui,
+      "map",
+      "star-map",
+      "Map",
+      rect(right - 106, a.y, 48),
+      p.map,
+    );
+  drawIconButton(ui, "menu", "menu", "Menu", rect(right - 48, a.y, 48), p.menu);
+  if (a.h > a.w)
+    drawText(ui, "Turn sideways for more room", a.x + a.w / 2, a.y + 65, {
+      size: 16,
+      align: "center",
+      color: palette.muted,
+    });
+  return a;
+}
+export function press(controls: PlayerControls, id: ActionId) {
+  controls.touchDown(id);
+  controls.touchUp(id);
+}
+export function trigger(p: Play, r: Rect) {
+  thumbButton(
+    p.ui,
+    "phone-fire",
+    "Fire",
+    "crosshair",
+    r,
+    () => press(p.controls, "fire"),
+    { danger: true, pressed: p.controls.isHeld("fire") },
+  );
+}

@@ -3969,6 +3969,7 @@ export function createInventoryUI(
   return {
     draw,
     hotbar,
+    quickItem,
     quickSlot,
     toggle,
     open,
