@@ -9,7 +9,13 @@ import type { Rect } from "../layout";
 import { type CanvasUI, palette } from "../toolkit";
 import { drawEmblem, drawScreenGround, drawStrip } from "./frame";
 import type { IdlePicture } from "./pictures";
-import { drawArt, type ScreenArt, type ScreenTone, toneColor } from "./sheet";
+import {
+  drawArt,
+  type ScreenArt,
+  type ScreenTone,
+  toneColor,
+  THROUGH,
+} from "./sheet";
 import type { ScreenLook } from "./themes";
 
 export interface RoomPage {
@@ -25,6 +31,8 @@ export interface RoomPage {
   readonly tone?: ScreenTone;
   /** One thing after another, each for a few seconds, in place of the three above. */
   readonly turns?: readonly Pick<RoomPage, "picture" | "value" | "word">[];
+  /** The picture behind the glass is what it shows, with the title large over it. */
+  readonly through?: boolean;
   /** Somebody stands before it. No name and no figures of theirs. */
   readonly busy?: boolean;
   /** The server lets this player see nothing of it: a lock, and that is all. */
@@ -59,11 +67,13 @@ export function drawRoomPage(
     t = still ? 0 : Math.floor(at / STEP_MS),
     { least } = fit;
   if (moves) ui.wake(every - (at % every) + 1);
-  drawScreenGround(ui, look, all);
   ui.hits.push({
     ...{ id: "room", label: p.title, rect: all, surface: true, skipTab: true },
     action: () => {},
   });
+  // Also while somebody else chooses a camera: everybody may see the picture.
+  if (p.through && !p.closed) return drawOver(ui, p, least);
+  drawScreenGround(ui, look, all);
   // The state, wide enough to be seen as a colour.
   const edge = Math.max(2, Math.min(6, h * 0.08));
   const icon: ScreenArt = p.closed ? "lock" : p.icon;
@@ -134,6 +144,33 @@ export function drawRoomPage(
   for (const { value, x, y, size, main } of text)
     drawText(ui, value, picture.x + half + 8 + x, body.y + y, {
       ...{ size, color: main ? color : palette.text },
+    });
+}
+/** A bar under the picture with the name of its place; a glass too small for letters
+ * is all picture. */
+function drawOver(
+  ui: CanvasUI,
+  { title, word, tone }: RoomPage,
+  least: number,
+) {
+  const { width: w, height: h } = ui,
+    bar = Math.max(least * 1.5, h * 0.2),
+    c = ui.ctx;
+  if (bar > h * 0.45) return;
+  const y = h - bar,
+    dot = bar * 0.2,
+    left = bar * 0.75,
+    text = word ?? title,
+    size = largest(ui, text, w - left - 8, bar * 0.78, least);
+  c.fillStyle = THROUGH;
+  c.fillRect(0, y, w, bar);
+  c.fillStyle = toneColor(tone);
+  c.beginPath();
+  c.arc(bar * 0.4, y + bar / 2, dot, 0, Math.PI * 2);
+  c.fill();
+  if (textWidth(ui, text, size) <= w - left - 4)
+    drawText(ui, text, left, y + (bar - size) / 2, {
+      ...{ size, color: palette.text },
     });
 }
 interface Word {

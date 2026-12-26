@@ -22,6 +22,7 @@ import { createBerthsSource } from "./pages/berths";
 import { createBriefingSource } from "./pages/briefing";
 import { createMachineSource } from "./pages/machine";
 import { createPowerSource } from "./pages/power";
+import { createCamerasSource } from "./pages/cameras";
 import { createShopSource } from "./pages/shop";
 import type { ScreenSource } from "./sheet-view";
 import type { ScreenLook } from "./themes";
@@ -154,6 +155,7 @@ export const SAMPLE_PAGES = [
   { id: "power", name: "Ship power" },
   { id: "berths", name: "Berths" },
   { id: "machine", name: "Smelter" },
+  { id: "cameras", name: "Cameras" },
   { id: "briefing-shipping", name: "Briefing: shipping" },
   { id: "briefing-pirates", name: "Briefing: pirates" },
   { id: "briefing-lost", name: "Briefing: lost ships" },
@@ -232,6 +234,32 @@ export function sampleSource(id: string, change: () => void): ScreenSource {
         } as const,
       })),
     );
+  if (id === "cameras") {
+    let chosen = "in:hold";
+    const wired = new Set(["in:airlock", "in:hold", "gun:roof"]),
+      all = [
+        { id: "in:airlock", name: "Airlock" },
+        { id: "in:hold", name: "Cargo hold" },
+        { id: "out:airlock", name: "Outside the airlock" },
+        { id: "gun:roof", name: "Roof" },
+      ];
+    return createCamerasSource(
+      () => ({
+        ...{ chosen, state: chosen === "gun:roof" ? "no-signal" : "live" },
+        cameras: all.filter((camera) => wired.has(camera.id)),
+      }),
+      {
+        choose: (next) => ((chosen = next), change()),
+        wirable: () => all.map((c) => ({ ...c, wired: wired.has(c.id) })),
+        wire(camera, on) {
+          if (on) wired.add(camera);
+          else wired.delete(camera);
+          change();
+        },
+      },
+      { change },
+    );
+  }
   if (id === "machine") {
     const bench = createMachineBench(MACHINE_BENCHES["small-smelter"]);
     return createMachineSource(

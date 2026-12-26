@@ -23,7 +23,7 @@ import type { PageScreenPlace } from "@sidereal/sim/page-screens";
 import { CanvasTexture } from "../canvas-texture";
 import { setMeshRole } from "../mesh-roles";
 import type { ScreenDrawing } from "./drawing";
-import { createScreenGlass, glassPart } from "./glass";
+import { createPageGlass, createScreenGlass, glassPart } from "./glass";
 import {
   createScreenLight,
   glassHit,
@@ -87,7 +87,11 @@ export const pageScreen = (
 ): PageScreen => ({
   ...{ ...place, owner, pixelsWide: 0, brightness: 1 },
   ...{ shape: "flat", readM: place.reachM },
-  shows: { kind: "page", page: place.page, about: place.about },
+  shows:
+    place.page === "cameras"
+      ? // Those that it shows now are known to the pictures behind the page.
+        { kind: "page-with-feeds", page: place.page, feeds: [] }
+      : { kind: "page", page: place.page, about: place.about },
   ...(now?.live?.id === place.id &&
     now.used !== place.id && { highPx: now.live.highPx }),
   viewer:
@@ -97,6 +101,9 @@ export const pageScreen = (
         ? "busy"
         : "nobody",
 });
+/** A camera picture shines through the page, and gives the light of the glass. */
+const pictureBehind = ({ shows }: PageScreen) =>
+  shows.kind === "page-with-feeds";
 const ease = (t: number) => t * t * (3 - 2 * t);
 const place = (s: PageScreen) =>
   [s.deck, ...s.at, s.facingDeg, s.leanDeg, s.widthM, s.heightM]
@@ -213,7 +220,8 @@ export function attachPageScreens(
       // Smaller copies as well, so that nothing shimmers while the camera moves.
       texture = new CanvasTexture(name, canvasPixels(screen, use), scene, true);
     texture.anisotropicFilteringLevel = 8;
-    const page = createScreenGlass(
+    texture.hasAlpha = pictureBehind(screen);
+    const page = (pictureBehind(screen) ? createPageGlass : createScreenGlass)(
       scene,
       glassPart(
         scene,

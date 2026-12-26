@@ -22,7 +22,7 @@ import {
 import { shipScreens } from "./ship-cameras";
 import { type CompiledStation, wingToStation } from "./station-structure";
 
-export type PageKind = "shop" | "jobs" | "power" | "machine";
+export type PageKind = "shop" | "jobs" | "power" | "machine" | "cameras";
 export interface PageScreenPlace {
   id: string;
   page: PageKind;

@@ -48,6 +48,7 @@ export function createSheetView(
       }
       const room = drawScreenFrame(on, look, {
         ...{ id: "screen", title: sheet.title, icon: sheet.icon, close: leave },
+        through: sheet.through,
       });
       // A text screen types its lines, eight at the most.
       const typed =

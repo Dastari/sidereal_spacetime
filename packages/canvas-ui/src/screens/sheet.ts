@@ -56,6 +56,8 @@ export interface ScreenSheet {
   readonly id: string;
   readonly title: string;
   readonly icon?: ScreenArt;
+  /** The page is clear: what lies behind the glass is its picture. */
+  readonly through?: boolean;
   /** A picture as high as the page, with the headline and the tiles beside it. */
   readonly picture?: ScreenArt;
   readonly headline?: string;
@@ -80,6 +82,8 @@ export interface ScreenSheet {
   readonly keys?: readonly ScreenKeyButton[];
 }
 
+/** Under words before a camera picture. */
+export const THROUGH = "rgba(4,7,16,0.72)";
 const GAP = 8,
   KEY_H = 42,
   LETTER = 16,
@@ -137,6 +141,14 @@ export function drawSheet(
     leaves = leavesOf(ui, above(1), sheet, upright, at);
   const pages = leaves.length,
     page = Math.min(at.page, pages - 1);
+  if (sheet.through) {
+    // Words and keys stand on dark ground, whatever the picture is.
+    const c = ui.ctx,
+      wide = sheet.headline ? textWidth(ui, sheet.headline, LARGE) : 0;
+    c.fillStyle = THROUGH;
+    if (wide) c.fillRect(r.x - 6, r.y - 5, wide + 12, LARGE + 10);
+    if (keyRows) c.fillRect(0, r.y + r.h - KEY_H - 8, ui.width, ui.height);
+  }
   leaves[page]!();
   drawKeys(ui, r, sheet, upright, { page, pages, turn: at.turn });
   return pages;

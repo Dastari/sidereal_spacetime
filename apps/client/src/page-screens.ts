@@ -111,6 +111,7 @@ const NAMES: Readonly<Record<PageKind, string>> = {
   jobs: "Job board",
   power: "Power console",
   machine: "Machine",
+  cameras: "Camera screen",
 };
 /** What the window about a screen says beside its page. */
 export const pageScreenDetails = (

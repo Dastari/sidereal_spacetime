@@ -13,6 +13,8 @@ export interface ScreenPage {
   readonly title: string;
   readonly icon?: ScreenArt;
   readonly close: () => void;
+  /** Nothing is painted where the page has nothing. */
+  readonly through?: boolean;
 }
 const STRIP = 40,
   EDGE = 12;
@@ -25,7 +27,7 @@ export function drawScreenFrame(
   page: ScreenPage,
 ): Rect {
   const r = { x: 0, y: 0, w: ui.width, h: ui.height };
-  drawScreenGround(ui, look, r);
+  if (!page.through) drawScreenGround(ui, look, r);
   if (look.text)
     drawDoubleLine(ui, { x: 4, y: STRIP + 4, w: r.w - 8, h: r.h - STRIP - 8 });
   ui.panels.push(r);
