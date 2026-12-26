@@ -176,6 +176,8 @@ export interface PrefabRoom {
   rect: [number, number, number, number];
   /** Cargo-only loading area in plan metres, on half-metre boundaries. Replaces default furniture. */
   cargoGrid?: [number, number, number, number];
+  /** Part of a hold that a player built and then divided by a wall: see `isOpenHold`. */
+  openHold?: true;
   /** Only what the document places stands here: the room type adds no furniture of its own. */
   placedOnly?: true;
   /**
@@ -245,17 +247,43 @@ export function roomFinish({
   };
 }
 
+/** A hold that was put down in the players' ship builder. Its whole floor is cargo grid, and machines
+ * and doors may still go there: a crate needs a free place like everything else. */
+export const isOpenHold = (
+  room: Pick<PrefabRoom, "type" | "cargoGrid" | "openHold" | "stamp">,
+) =>
+  room.type === "cargo" &&
+  !room.cargoGrid &&
+  !!(room.openHold || room.stamp?.startsWith("room.cargo."));
+/** Nothing stands closer to the middle of a wall. */
+const HOLD_EDGE_M = 0.5;
+
 /** Shared footprint for crate placement and deck markings, in prefab plan metres. */
 export function prefabCargoGrids(
   doc: Pick<ShipPrefabDocumentV1, "rooms">,
   deck = 0,
 ) {
-  return doc.rooms.flatMap((room) =>
-    room.deck === deck && room.type === "cargo" && room.cargoGrid
-      ? [{ room: room.id, deck, rect: room.cargoGrid }]
-      : [],
+  return doc.rooms.flatMap(
+    (room): { room: string; deck: number; rect: PrefabRoom["rect"] }[] => {
+      if (room.deck !== deck || room.type !== "cargo") return [];
+      if (room.cargoGrid)
+        return [{ room: room.id, deck, rect: room.cargoGrid }];
+      if (!isOpenHold(room)) return [];
+      const [x0, y0, x1, y1] = room.rect,
+        e = HOLD_EDGE_M;
+      return [{ room: room.id, deck, rect: [x0 + e, y0 + e, x1 - e, y1 - e] }];
+    },
   );
 }
+/** Only the grids that a plan keeps free for crates: nothing else may stand on them. */
+export const reservedCargoGrids = (
+  doc: Pick<ShipPrefabDocumentV1, "rooms">,
+  deck = 0,
+) =>
+  prefabCargoGrids(
+    { rooms: doc.rooms.filter((room) => !isOpenHold(room)) },
+    deck,
+  );
 
 /** Read the persisted cosmetic dressing choice for a room (`undefined` = default/inherit). */
 export function roomDressingChoice(
@@ -773,6 +801,7 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
         [
           "dressingSeed",
           "cargoGrid",
+          "openHold",
           "placedOnly",
           "finish",
           "stamp",
@@ -807,6 +836,10 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
         )
           fail(`${p}.cargoGrid`, "expected a rectangle inside a cargo room");
         room.cargoGrid = grid as PrefabRoom["rect"];
+      }
+      if (r.openHold !== undefined) {
+        if (r.openHold !== true) fail(`${p}.openHold`, "expected true");
+        room.openHold = true;
       }
       if (r.placedOnly !== undefined) {
         if (r.placedOnly !== true) fail(`${p}.placedOnly`, "expected true");
@@ -3279,7 +3312,7 @@ function checkShipPrefab(
     const deck = deckVols.get(d.index);
     const interior = deriveInterior(doc, d.index, catalog);
     interiorsByDeck.set(d.index, interior);
-    const grids = prefabCargoGrids(doc, d.index);
+    const grids = reservedCargoGrids(doc, d.index);
     if (grids.length) {
       const { zones, modules, buttons } = storageExclusions(
         doc,

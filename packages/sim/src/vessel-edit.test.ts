@@ -863,6 +863,8 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
 
     const turns: readonly Turn[] = ["fore", "port", "aft", "starboard"];
     for (const stamp of SHIP_ROOM_STAMPS) {
+      // The large hold needs a hull of its own: `ship-facts.test.ts`.
+      if (Math.max(...stamp.size) > 4 && !stamp.bow) continue;
       expect(
         hasRoomStampSpot(expanded.document, stamp, catalog, PLAYER_PROFILE),
       ).toBe(true);
