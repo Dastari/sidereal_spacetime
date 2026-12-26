@@ -2,7 +2,7 @@ import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import { markFlightDirty } from "./construction-flight-compilation";
 import { shipPart } from "./ship-parts-kept";
-import { wakeShipFlight, wakeShipPower } from "./ship-rest";
+import { shipRestOf, wakeShipFlight, wakeShipPower } from "./ship-rest";
 import type { FlightMassContribution } from "@sidereal/sim/flight-definition";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 interface Actor {
@@ -66,10 +66,16 @@ export function commitWalkingCharacter<T extends { id: string }>(
   );
 }
 const WALK_SHIFT_METERS = 0.01;
+/** For a ship that lies still with nobody at the helm: its centre steers nothing until somebody sits down,
+ * and that weighs it again. People who walked about kept two ships compiling at every step (#616). */
+const WALK_SHIFT_AT_REST_METERS = 0.1;
 /** Where the people aboard stood when the ship was last weighed: read once from each row (#616). */
 const crewWeighed = new WeakMap<object, readonly FlightMassContribution[]>();
 /** True when the compiled centre of mass would be wrong by more than the limit. */
 function walkShiftsShip(ctx: Context, actor: Actor) {
+  const limitM = shipRestOf(ctx.db, actor.shipId)?.flight
+    ? WALK_SHIFT_AT_REST_METERS
+    : WALK_SHIFT_METERS;
   const compiled = shipPart(ctx.db, "constructionFlightCompiled", actor.shipId);
   if (compiled?.status !== "ready") return true;
   let crew = crewWeighed.get(compiled);
@@ -83,6 +89,6 @@ function walkShiftsShip(ctx: Context, actor: Actor) {
   return (
     !place ||
     place.massKg * Math.hypot(actor.localX - place.x, actor.localY - place.y) >
-      WALK_SHIFT_METERS * compiled.massKg
+      limitM * compiled.massKg
   );
 }

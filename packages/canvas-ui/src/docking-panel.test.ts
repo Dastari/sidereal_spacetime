@@ -23,6 +23,7 @@ const base: DockingPanelState = {
 function draw(
   panel: ReturnType<typeof createDockingPanel>,
   change: Partial<DockingPanelState> = {},
+  room = area,
 ) {
   const buttons = new Map<string, () => void>();
   const words: string[] = [];
@@ -43,7 +44,7 @@ function draw(
     keepGuns: vi.fn(),
   };
   const changed = vi.fn();
-  const rect = panel.draw(ui, area, { ...base, ...change }, actions, changed);
+  const rect = panel.draw(ui, room, { ...base, ...change }, actions, changed);
   const toggles = new Map(
     ui.hits.map((hit) => [hit.id, () => void hit.action?.()]),
   );
@@ -334,4 +335,27 @@ it("shows a jump gate with its own command and no berths", () => {
   );
   buttons.get("gate-open")!();
   expect(actions.useGate).toHaveBeenCalledWith("open");
+});
+
+it("is one row with the next thing to do where nothing else fits", () => {
+  const panel = createDockingPanel(),
+    low = { ...area, h: 60 };
+  const asked = draw(panel, {}, low);
+  expect(asked.rect.h).toBeLessThanOrEqual(60);
+  asked.buttons.get("dock-ask")!();
+  // There is no room to choose: any berth.
+  expect(asked.actions.requestBerth).toHaveBeenCalledWith("");
+  const jump = draw(
+    panel,
+    {
+      gate: {
+        ...{ title: "Ready", tone: "ready", text: "Hold still." },
+        command: { id: "open", text: "Charge" },
+      },
+    },
+    low,
+  );
+  jump.buttons.get("gate-open")!();
+  expect(jump.actions.useGate).toHaveBeenCalledWith("open");
+  expect(jump.words).toContain("Hold still.");
 });

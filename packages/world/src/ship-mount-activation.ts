@@ -2278,8 +2278,9 @@ export function ownScannerPlot(ctx: ReadContext) {
     const { boresightRad, arcDeg, rangeM } = arc;
     return { x, y, boresightRad, arcDeg, rangeM };
   });
-  // An area of the map may let scanners reach less far.
-  const share = areaRulesReader(ctx.db)(at).sensorShare;
+  // An area of the map may let scanners reach less far. Asked with the ship of the shared picture:
+  // the position of `at` changes at every step, and the plot would run again with it.
+  const share = areaRulesReader(ctx.db)(source).sensorShare;
   const receivers = scan.map((arc) => ({
     arc,
     sensitivity:
