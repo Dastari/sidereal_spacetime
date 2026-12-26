@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
@@ -50,22 +50,10 @@ type Model = {
   buffers: { uri?: string; byteLength: number }[];
 };
 const assets = new Map<string, Buffer>();
-for (const gun of [
-  "rifle",
-  "beam-rifle",
-  "shotgun",
-  "pistol",
-  "heavy-gun",
-  "vantage-ballistic",
-  "rail-rifle",
-  "revet-ballistic",
-  "baton",
-  "mining-drill",
-  "utility-cutter",
-  "repair-tool",
-  "smg",
-  "compact-carbine",
-]) {
+const families = readdirSync("packages/content/src/hand-technology")
+  .filter((f) => f.endsWith(".json"))
+  .map((f) => f.slice(0, -5));
+for (const gun of families) {
   const archive = readFileSync(
     "assets/source/crew/technology/" + gun + ".kit.gz",
   );
@@ -150,22 +138,7 @@ function model(url: string) {
     common: g.buffers[1]?.uri,
   };
 }
-it.each([
-  "rifle",
-  "beam-rifle",
-  "shotgun",
-  "pistol",
-  "heavy-gun",
-  "vantage-ballistic",
-  "rail-rifle",
-  "revet-ballistic",
-  "baton",
-  "mining-drill",
-  "utility-cutter",
-  "repair-tool",
-  "smg",
-  "compact-carbine",
-])(
+it.each(families)(
   "keeps %s rig, actions, shared buffers, triangle limits and inventory pictures",
   (id) => {
     const original = itemModel({ id, crewItemId: id })!;

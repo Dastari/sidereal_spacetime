@@ -39,8 +39,12 @@ function* spots(size: readonly [number, number]) {
         }
   }
 }
-function placed(size: readonly [number, number] = [12, 8]) {
-  for (const add of spots(size)) if (edit([add]).ok) return add;
+type NewWing = ReturnType<typeof spots> extends Generator<infer A> ? A : never;
+let free: NewWing | undefined;
+/** A small wing the station takes; looked for once, because every try builds the station. */
+function placed() {
+  if (free) return free;
+  for (const add of spots([12, 8])) if (edit([add]).ok) return (free = add);
   throw Error("nowhere");
 }
 
@@ -123,8 +127,12 @@ test("a new wing is reached through its passage, grows, turns, and goes again", 
 
 test("a new wing stands in nobody's way", () => {
   const missing = new Set([/in another wing/, /berth|lane|parked/]);
-  for (const add of spots([24, 16])) {
-    const said = refused([add]);
+  // All over the station, not wall by wall: both reasons turn up within a few tries.
+  const tries = [...spots([24, 16])];
+  let step = 37;
+  while (tries.length % step === 0) step += 2;
+  for (let i = 0; i < tries.length; i++) {
+    const said = refused([tries[(i * step) % tries.length]!]);
     for (const what of missing) if (what.test(said)) missing.delete(what);
     if (!missing.size) break;
   }
