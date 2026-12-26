@@ -1,3 +1,4 @@
+import { tunedRow } from "./economy-factors";
 /**
  * Every number of rolled items: the stat budget, what each quality adds, stat prices and limits,
  * quality odds, and which models are Uniques. The rules that read them are in
@@ -45,13 +46,24 @@ export const QUALITY_BUDGET: Readonly<
   legendary: { main: 0.75, lines: 4, line: 0.18 },
 };
 /** What an item is worth beside a common one of the same model and level. */
-export const QUALITY_PRICE: Readonly<Record<ItemQuality, number>> = {
-  common: 1,
-  uncommon: 1.5,
-  rare: 3,
-  epic: 6,
-  legendary: 12,
-};
+export const QUALITY_PRICE: QualityWeights = tunedRow(
+  "quality-price",
+  "Quality prices",
+  {
+    common: 1,
+    uncommon: 1.5,
+    rare: 3,
+    epic: 6,
+    legendary: 12,
+  },
+  {
+    uncommon: ["Uncommon item", "×", 1, 50, 2],
+    rare: ["Rare item", "×", 1, 50, 2],
+    epic: ["Epic item", "×", 1, 50, 2],
+    legendary: ["Legendary item", "×", 1, 50, 2],
+  },
+  true,
+);
 /** One line may be this much larger or smaller than the next. The total is always spent. */
 export const LINE_SPREAD = 0.25;
 
@@ -81,16 +93,8 @@ export const WEIGHT_FIRST_LEVEL = {
   heavy: 20,
 } as const;
 
-/** Chances out of their own sum. */
-export const QUALITY_ODDS = {
-  found: { common: 600, uncommon: 260, rare: 110, epic: 27, legendary: 3 },
-  crafted: { common: 55, uncommon: 30, rare: 12, epic: 3, legendary: 0 },
-  /** A shop names the quality it sells, so these are never drawn. */
-  shop: { common: 1, uncommon: 1, rare: 0, epic: 0, legendary: 0 },
-  /** Armoury test copies, to try them all. */
-  test: { common: 1, uncommon: 1, rare: 1, epic: 1, legendary: 1 },
-} as const satisfies Record<string, Record<ItemQuality, number>>;
-export type RollSource = keyof typeof QUALITY_ODDS;
+export type RollSource = "found" | "crafted" | "shop" | "test";
+export type QualityWeights = Readonly<Record<ItemQuality, number>>;
 
 /** The themed sets. The military, faction and work sets are ordinary models. */
 const UNIQUE_SETS: Readonly<Record<string, ItemQuality>> = {

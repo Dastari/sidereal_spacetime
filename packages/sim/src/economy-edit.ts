@@ -1,3 +1,4 @@
+import { QUALITY_PRICE, ITEM_QUALITIES } from "@sidereal/content/item-rolls";
 import { haulCrate } from "./station-hauls";
 import { yardShip } from "./station-yard";
 import "@sidereal/content/arena-prizes";
@@ -502,6 +503,15 @@ const some = (title: string, lines: readonly string[]) =>
     : [];
 /** Run against the same candidate snapshot as the trade graph. */
 function invalidSettings(before: EconomyFactors): string[] {
+  if (
+    ITEM_QUALITIES.some(
+      (q, i) =>
+        i > 0 && QUALITY_PRICE[q] < QUALITY_PRICE[ITEM_QUALITIES[i - 1]!],
+    )
+  )
+    return [
+      "Higher quality must be worth at least as much as the quality before it.",
+    ];
   if (OWN_STATION.credits <= SHOP_PURSE.most)
     return [
       "The station must cost more than a full shop purse to prevent an immediate resale profit.",

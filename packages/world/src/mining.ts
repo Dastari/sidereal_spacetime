@@ -1,5 +1,5 @@
 import { MINING } from "@sidereal/content/asteroid-fields";
-import { SALVAGE } from "@sidereal/content/economy-private";
+import { SALVAGE, scrapByQuality } from "@sidereal/content/economy-private";
 import { selectedCut, cutLots } from "@sidereal/content/material-grades";
 /**
  * Server-authoritative asteroid mining (#1180, #1045):
@@ -212,6 +212,7 @@ export function spawnRockFindOnce(
     rock.find.level,
     `${rock.id}:${nextState.respawnCount}`,
     SALVAGE,
+    scrapByQuality,
   );
   layScrap(
     ctx,

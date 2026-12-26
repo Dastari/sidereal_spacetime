@@ -11,9 +11,11 @@ import {
 } from "spacetimedb/server";
 import { carryLimitOf } from "./ability-state";
 import type world from "./index";
+import { liveOdds, QUALITY_ODDS } from "@sidereal/content/economy-private";
 import { isDroneItemId } from "@sidereal/content/drone-rules";
 import {
   ITEM_ROLL_REVISION,
+  ITEM_QUALITIES,
   type ItemQuality,
   type ItemStat,
   type RollSource,
@@ -125,7 +127,7 @@ export function createRoll(ctx: Context, request: RollRequest) {
         definitionId,
         request.level,
         source,
-        quality,
+        quality ?? liveOdds[source],
         request.ordered,
       )!;
   const effects = rollEffects(
@@ -152,7 +154,14 @@ export function createRoll(ctx: Context, request: RollRequest) {
       ? (ctx.db.character.id.find(request.makerId)?.name ?? "")
       : "",
     source,
-    qualityChosen: !unique && !!quality,
+    // The original odds can replay ordinary rolls forever. Pin the selected
+    // quality for custom odds, just like a shop choice, while replaying all stats.
+    qualityChosen:
+      !unique &&
+      (!!quality ||
+        ITEM_QUALITIES.some(
+          (q) => liveOdds[source][q] !== QUALITY_ODDS[source][q],
+        )),
     ruleRevision: ITEM_ROLL_REVISION,
     seed,
     rolledMicros: ctx.timestamp.microsSinceUnixEpoch,
@@ -381,7 +390,7 @@ export function checkItemRolls(ctx: Context) {
           row.source as RollSource,
           row.qualityChosen && isItemQuality(row.quality)
             ? row.quality
-            : undefined,
+            : QUALITY_ODDS[row.source as RollSource],
           (row.ordered || undefined)?.split(",") as ItemStat[] | undefined,
         );
     const effects = ctx.db.itemEffect.itemId.find(row.itemId);

@@ -55,10 +55,65 @@ export const RESTRICTED_TRADE = tunedRow(
   },
 );
 
+import { FIELD_RECOVERY } from "./asteroid-fields";
+import {
+  ITEM_QUALITIES,
+  type ItemQuality,
+  type QualityWeights,
+  type RollSource,
+} from "./item-rolls";
+/** Chances out of their own sum. */
+export const QUALITY_ODDS = {
+  found: { common: 600, uncommon: 260, rare: 110, epic: 27, legendary: 3 },
+  crafted: { common: 55, uncommon: 30, rare: 12, epic: 3, legendary: 0 },
+  /** A shop names the quality it sells, so these are never drawn. */
+  shop: { common: 1, uncommon: 1, rare: 0, epic: 0, legendary: 0 },
+  /** Armoury test copies, to try them all. */
+  test: { common: 1, uncommon: 1, rare: 1, epic: 1, legendary: 1 },
+} as const satisfies Record<string, Record<ItemQuality, number>>;
+
+// Preserve one common outcome and the prohibition on crafting legendary items.
+const distribution = (source: "found" | "crafted") =>
+  tunedRow(
+    "rarity-" + source,
+    "Rarity",
+    QUALITY_ODDS[source],
+    Object.fromEntries(
+      ITEM_QUALITIES.filter((q) => QUALITY_ODDS[source][q] > 0).map((q) => [
+        q,
+        [
+          (source === "found" ? "Found" : "Crafted") + " · " + q,
+          "weight",
+          q === "common" ? 1 : 0,
+          100000,
+        ],
+      ]),
+    ),
+  );
+export const liveOdds: Readonly<Record<RollSource, QualityWeights>> = {
+  ...QUALITY_ODDS,
+  found: distribution("found"),
+  crafted: distribution("crafted"),
+};
+export const scrapByQuality = tunedRow(
+  "scrap-quality",
+  "Salvage",
+  FIELD_RECOVERY,
+  Object.fromEntries(
+    ITEM_QUALITIES.map((q) => [
+      q,
+      ["Recovered material · " + q, "×", 0.1, 10, 2],
+    ]),
+  ),
+);
 export const privateSettings: readonly SettingDefinition[] = [
   ...economySettings.values(),
 ]
-  .filter(({ id }) => /^setting:(contacts|fields|finds):/.test(id))
+  .filter(({ id }) =>
+    /^setting:(contacts|fields|finds|scrap-quality|rarity-found|rarity-crafted):/.test(
+      id,
+    ),
+  )
   .map(({ id, name, group, unit, min, base, max, decimals }) => ({
     id: id.slice("setting:".length),
     name,
