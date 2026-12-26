@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { bite, rockGrid, rockKind } from "@sidereal/sim/rock-pieces";
 import { rockColumns } from "@sidereal/sim/rock-shape";
 import { caveEdge, caveFields, type CavePlan } from "./cave";
-import { buildRock, type RockLook } from "./rock";
+import { buildRock, type RockLook, type RockVolume } from "./rock";
 
 /** How far from the edge of its cells a look may draw the skin, in cells. */
 test.each([
@@ -62,10 +62,10 @@ test("parts of a carved rock that are made alone meet like the whole one", () =>
     left = solid.slice();
   for (let i = 0; i < 6; i++)
     bite(left, n, { x: 0.1, y: -1.5 }, { x: 0, y: 0 }, 14);
-  const rock = {
+  const rock: RockVolume = {
       ...{ look: "geode", seed: 5, n, radius: R, solid, left, step: 0.9 },
       ...{ host: "iron", veins: [] },
-    } as const,
+    },
     whole = buildRock(rock).indices.length,
     edges = new Map<string, number>();
   let sum = 0;

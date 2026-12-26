@@ -365,7 +365,16 @@ export function buildCave(
     inside: paint(clip(within, below), true),
     upper: paint(clip(shell, above), false),
     ceiling: paint(clip(over, above), true),
-    ...caveCut(plan, walls),
+    cut: caveCut(plan, walls),
+    // A little lower than the edge, or the two would flicker into each other.
+    behind: paint(
+      clip(
+        sheetOf([ix0 - 20, iz0 - 20, ix1 + 20, iz1 + 20], cut - 0.35, walls),
+        // The walls lean out by a few metres; farther away nothing lies below.
+        (x, h, z) => Math.min(outside(x, h, z), 12 - walls(x, h, z)),
+      ),
+      true,
+    ),
     open: (x, y) => Math.min(-walls(x, 0, -y), hollow(x, 0, -y) + 2),
   };
 }
@@ -508,27 +517,35 @@ export function caveEdge(
     // A bubble in the rock that nobody can reach is no wall.
     if (at.length > 40) lines.push({ at, closed: now === first });
   }
-  return lines.map(({ at, closed }) => ({
-    closed,
-    at: at.map(([x, y], i) => {
-      const n = at.length,
-        a = at[closed ? (i + n - 2) % n : Math.max(0, i - 2)]!,
-        b = at[closed ? (i + 2) % n : Math.min(n - 1, i + 2)]!,
-        long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
-        // Away from the open.
-        side = [(b[1] - a[1]) / long, -(b[0] - a[0]) / long] as const,
-        sign = f(x + side[0], y + side[1]) < f(x, y) ? 1 : -1,
-        nx2 = side[0] * sign,
-        ny2 = side[1] * sign;
-      let rock = 1;
-      while (rock < 90 && f(x + nx2 * rock, y + ny2 * rock) < 1.5) rock += 1.5;
-      return {
-        ...{ x, y, nx: nx2, ny: ny2, rock },
-        // In space before the entrance there is no wall.
-        wall: outer(x, height, -y) > 0,
-      };
-    }),
-  }));
+  return lines.map(({ at, closed }) => {
+    const n = at.length,
+      sides = at.map((_, i) => {
+        const a = at[closed ? (i + n - 2) % n : Math.max(0, i - 2)]!,
+          b = at[closed ? (i + 2) % n : Math.min(n - 1, i + 2)]!,
+          long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        return [(b[1] - a[1]) / long, -(b[0] - a[0]) / long] as const;
+      });
+    // Away from the open: all along a line that is the same side of it.
+    let away = 0;
+    at.forEach(([x, y], i) => {
+      const [u, v] = sides[i]!;
+      away += f(x + u, y + v) < f(x - u, y - v) ? 1 : -1;
+    });
+    return {
+      closed,
+      at: at.map(([x, y], i) => {
+        const nx = sides[i]![0] * Math.sign(away || 1),
+          ny = sides[i]![1] * Math.sign(away || 1);
+        let rock = 1;
+        while (rock < 90 && f(x + nx * rock, y + ny * rock) < 0) rock += 0.75;
+        return {
+          ...{ x, y, nx, ny, rock },
+          // In space before the entrance there is no wall.
+          wall: outer(x, height, -y) > 0,
+        };
+      }),
+    };
+  });
 }
 
 /** The clean edge of the cut rock and the black behind it, for as long as the upper part is off. */
@@ -539,7 +556,6 @@ export function caveCut(plan: CavePlan, walls?: Field) {
     colors: number[] = [],
     skin: number[] = [],
     indices: number[] = [],
-    dark: number[] = [],
     fresh = STONES[plan.stone].fresh,
     // Out from the open: metres, height over the cut, light of the rock there, normal upwards.
     rings = [
@@ -547,8 +563,6 @@ export function caveCut(plan: CavePlan, walls?: Field) {
       [0.25, -0.12, 1.5, 0.7],
       [0.6, 0, 1.7, 1],
       [1.5, 0, 1.1, 1],
-      [1.5, 0, 0, 1],
-      [30, 0, 0, 1],
     ] as const;
   for (const { at, closed } of caveEdge(plan, cut, 1.6, walls)) {
     const base = positions.length / 3,
@@ -556,7 +570,7 @@ export function caveCut(plan: CavePlan, walls?: Field) {
       R = rings.length;
     for (const p of at)
       for (const [out, up, light, tilt] of rings) {
-        const far = Math.min(out, out > 2 ? p.rock * 0.62 : p.rock * 0.45),
+        const far = Math.min(out, p.rock * 0.45),
           flat = Math.sqrt(1 - tilt * tilt);
         positions.push(p.x + p.nx * far, cut + up, -(p.y + p.ny * far));
         normals.push(-p.nx * flat, tilt, p.ny * flat);
@@ -566,7 +580,7 @@ export function caveCut(plan: CavePlan, walls?: Field) {
           fresh[2] * light,
           0.12 * light,
         );
-        skin.push(0, light ? 0.6 : 1, 1, 0);
+        skin.push(0, 0.6, 1, 0);
       }
     for (let i = 0; i < (closed ? n : n - 1); i++) {
       const j = (i + 1) % n;
@@ -574,35 +588,61 @@ export function caveCut(plan: CavePlan, walls?: Field) {
       for (let r = 0; r + 1 < R; r++) {
         const a = base + i * R + r,
           b = base + j * R + r;
-        if (r === 3) continue;
-        (r > 3 ? dark : indices).push(a, b, a + 1, a + 1, b, b + 1);
+        indices.push(a, b, a + 1, a + 1, b, b + 1);
       }
     }
   }
   // All of them face up, whichever way the line runs.
-  for (const list of [indices, dark])
-    for (let t = 0; t < list.length; t += 3) {
-      const [a, b, c] = [list[t]! * 3, list[t + 1]! * 3, list[t + 2]! * 3],
-        up =
-          (positions[b + 2]! - positions[a + 2]!) *
-            (positions[c]! - positions[a]!) -
-          (positions[b]! - positions[a]!) *
-            (positions[c + 2]! - positions[a + 2]!);
-      if (up > 0) [list[t + 1], list[t + 2]] = [list[t + 2]!, list[t + 1]!];
-    }
-  const part = {
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [
+        indices[t]! * 3,
+        indices[t + 1]! * 3,
+        indices[t + 2]! * 3,
+      ],
+      up =
+        (positions[b + 2]! - positions[a + 2]!) *
+          (positions[c]! - positions[a]!) -
+        (positions[b]! - positions[a]!) *
+          (positions[c + 2]! - positions[a + 2]!);
+    if (up > 0)
+      [indices[t + 1], indices[t + 2]] = [indices[t + 2]!, indices[t + 1]!];
+  }
+  const count = positions.length / 3;
+  return {
     positions: Float32Array.from(positions),
     normals: Float32Array.from(normals),
     colors: Float32Array.from(colors),
     skin: Float32Array.from(skin),
-    vein: new Float32Array((positions.length / 3) * 4),
-    lines: new Float32Array((positions.length / 3) * 2),
-    veinSkin: new Float32Array((positions.length / 3) * 4),
-    heat: new Float32Array(positions.length / 3),
+    vein: new Float32Array(count * 4),
+    lines: new Float32Array(count * 2),
+    veinSkin: new Float32Array(count * 4),
+    heat: new Float32Array(count),
+    indices: Uint32Array.from(indices),
     asked: 0,
   };
-  return {
-    cut: { ...part, indices: Uint32Array.from(indices) },
-    behind: { ...part, indices: Uint32Array.from(dark) },
-  };
+}
+/** The rock at the height of the cut, seen from above, as far as the walls below it reach: a flat sheet. */
+function sheetOf(
+  [x0, z0, x1, z1]: readonly [number, number, number, number],
+  height: number,
+  keep: Field,
+  step = 1.6,
+): Net {
+  const nx = Math.ceil((x1 - x0) / step) + 1,
+    nz = Math.ceil((z1 - z0) / step) + 1,
+    positions = new Float32Array(3 * nx * nz),
+    normals = new Float32Array(3 * nx * nz),
+    indices: number[] = [];
+  for (let k = 0; k < nz; k++)
+    for (let i = 0; i < nx; i++) {
+      const at = k * nx + i;
+      positions.set([x0 + i * step, height, z0 + k * step], 3 * at);
+      normals[3 * at + 1] = 1;
+      if (i && k)
+        indices.push(at, at - 1, at - nx - 1, at, at - nx - 1, at - nx);
+    }
+  return clip(
+    { positions, normals, indices: Uint32Array.from(indices), asked: 0 },
+    keep,
+  );
 }
