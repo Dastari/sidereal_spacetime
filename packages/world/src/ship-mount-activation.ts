@@ -22,6 +22,7 @@ import {
 } from "@sidereal/content/component-grades";
 import { scannerDisposition, stationDisposition } from "./faction-relations";
 import { scannerMarks } from "./scanner-marks";
+import { areaRulesReader } from "./zones";
 import { signalsFor } from "./scanner-signals";
 import {
   Range,
@@ -907,9 +908,12 @@ export function resolve(
           "helm:" + key + ":" + sequence,
           outward,
         );
-    if (typeof result === "string") return result;
-    damage = result.damage;
-    offsetM = result.offsetM;
+    if (typeof result !== "string") {
+      damage = result.damage;
+      offsetM = result.offsetM;
+    }
+    // A shot by hand at a beaten ship is still a shot; it only does no harm.
+    else if (target || result !== "Disabled contact") return result;
     noteStationHit(ctx, hit.shipId, shipId);
   } else if (trace?.blockedBy) {
     const [x, y] = shipToWorld(field!.source, mountOrigin(rig.doc, arc)),
@@ -2278,6 +2282,8 @@ export function ownScannerPlot(ctx: ReadContext) {
     const { boresightRad, arcDeg, rangeM } = arc;
     return { x, y, boresightRad, arcDeg, rangeM };
   });
+  // An area of the map may let scanners reach less far.
+  const share = areaRulesReader(ctx.db)(at).sensorShare;
   const receivers = scan.map((arc) => ({
     arc,
     sensitivity:
@@ -2301,7 +2307,7 @@ export function ownScannerPlot(ctx: ReadContext) {
         scanBearing(
           source,
           doc,
-          { ...arc, rangeM: arc.rangeM * fraction },
+          { ...arc, rangeM: arc.rangeM * fraction * share },
           point,
         ) !== undefined
       )

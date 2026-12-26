@@ -7,6 +7,7 @@ import type { Bill } from "@sidereal/content/industry-core";
 import {
   addBill,
   SHIP_MATERIAL_PRICE,
+  shipMaterialPrice,
   type ShipMaterial,
 } from "@sidereal/content/ship-materials";
 import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
@@ -42,8 +43,7 @@ const pricesOf = ({ shelf, quantity }: RepairShelf) => {
   if (offer.definitionId in SHIP_MATERIAL_PRICE) {
     // Goods that the shops keep only for the works of the station have no price of their own.
     const price =
-      repairPrice(shop, offer) ||
-      SHIP_MATERIAL_PRICE[offer.definitionId as ShipMaterial];
+      repairPrice(shop, offer) || shipMaterialPrice(offer.definitionId)!;
     // The counter pays much for what the place lacks (#1441). So each unit costs a little more than the
     // one before, or a repair would be a way to buy cheaply and sell again.
     if (lackAt(shop.planId, offer.definitionId))

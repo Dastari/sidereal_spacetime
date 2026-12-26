@@ -1,3 +1,4 @@
+import type { AreaView } from "./environment/area-view";
 import {
   JUMP_VIEW,
   jumpDrawsBack,
@@ -5,11 +6,15 @@ import {
 } from "./environment/jump-look";
 import {
   createStationDockingView,
+  landingPadSeen,
   openHangars,
   shipsUnderRoof,
   type StationDockingState,
+  withoutUnseenHangar,
 } from "./station-docking";
+import { createLandingGear } from "./ship-landing-gear";
 import { createRepairDroneView } from "./repair-drone-view";
+import { createBerthDrones } from "./berth-drones";
 import { createShipJumpDrive, type JumpDriveState } from "./jump-drive";
 import {
   fireEnvelopes,
@@ -65,6 +70,7 @@ import type { FurnishingOverride } from "@sidereal/content/wayfarer-furnishings"
 import { cabinLighting, type ParkedCabinLighting } from "./cabin-lighting";
 import { getAuthoredAssetLightSources } from "./authored-asset-lighting";
 import { createPbrLightBudget } from "./pbr-light-budget";
+import type { AmbienceMusic } from "@sidereal/content/ambience";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { celestialObservationRadius } from "./environment/reviewed-star-catalog";
 import { createFlightActiveSet } from "./flight-active-set";
@@ -357,6 +363,7 @@ import {
 import { FADE_IN_MS } from "./station/fade";
 import type { StationInput } from "./station/station-view";
 import type { BerthNow } from "@sidereal/content/station-berth-board";
+import type { SupplyNow } from "@sidereal/content/station-supply-board";
 import type { StationGuide } from "@sidereal/content/station-wayfinding";
 import { bodiesFromStation } from "./station/space-openings";
 import { createStationSurround } from "./station/surround";
@@ -384,6 +391,16 @@ import {
   type LiveLine,
 } from "@sidereal/sim/factory-line-client";
 import { createShipLightBars } from "./prefab-ship/light-bars";
+import { createShipLamps } from "./ship-lamps";
+import { createShipLampModels } from "./ship-lamps/models";
+import {
+  NEW_SHIP_LAMPS,
+  createShipLampSources,
+  type LampShip,
+  type ShipLampState,
+  spotLightAt,
+} from "./ship-lamps/ships";
+export type { ShipLampState } from "./ship-lamps/ships";
 import { createFirstFrameGate } from "./first-frame-gate";
 import { droneActions } from "./station-drones/actions";
 import {
@@ -403,7 +420,10 @@ import {
   shipsInTheLight,
   type JumpGateState,
 } from "./jump-gate";
+import type { StarHeard } from "./environment/stellar-sound";
 import { createJumpWaves } from "./environment/jump-wave-pass";
+import { createScreenEffects } from "./screen-effects/pass";
+import type { ScreenEffect } from "@sidereal/content/screen-effects";
 import { createJumpStretches } from "./environment/jump-stretches";
 import {
   stationKit,
@@ -461,6 +481,8 @@ export type SceneState = {
   stationGuide?: StationGuide;
   /** Which ship is at which berth, for the boards of the station. */
   stationBerths?: readonly BerthNow[];
+  /** The next supply ships, for the board of the station. */
+  stationSupplies?: readonly SupplyNow[];
   /** Combat drones of the station's arena, while the player can see them. */
   drones?: readonly SceneDrone[];
   /** Machines and belts of the station or ship, while the player can see them. */
@@ -543,8 +565,12 @@ export type SceneState = {
   weaponAudio?: WeaponEventListener;
   /** The doors and lifts of the station in each frame, for sound. */
   stationAudio?: (moment: StationMoment) => void;
+  /** What space is like where the ship is, in each frame, for music and thunder. */
+  areaAudio?: (area: AreaMoment) => void;
   /** Whether any of this ship’s drone hatches are held open in this frame. */
   bayAudio?: (shipId: string | undefined, open: boolean) => void;
+  /** The star that is near in each frame, for its sound. */
+  starAudio?: (star: StarHeard | undefined) => void;
   /** Machines and belts as they run in each frame, for sound. */
   factoryAudio?: (lines: ReadonlyMap<string, LiveLine>) => void;
   /** Accepted combat actions of bodies on this deck, own included (visible_combat_actions). */
@@ -615,6 +641,17 @@ export type SceneState = {
   reducedMotion?: boolean;
   /** The player's own choice; without one, weapon effects follow `reducedMotion`. */
   reducedFlash?: boolean;
+  /** Full screen effects that somebody has a reason for, asked again for each picture. */
+  screenEffects?: () => readonly ScreenEffect[];
+  lampAudio?: (
+    lamps: readonly import("./ship-lamps/ships").ShownLamp[],
+    dt: number,
+  ) => void;
+  equipmentAudio?: (effects: readonly ScreenEffect[]) => void;
+  /** The player's own strength of them, 0..1. */
+  screenEffectAmount?: number;
+  /** A slider is tried: no soft way in and out. */
+  screenEffectsAtOnce?: boolean;
   bodies?: readonly SpaceBodyState[];
   /** The jump the ship is making. Drawn only; the server says when each part begins. */
   jump?: JumpMoment;
@@ -646,6 +683,16 @@ export type SceneState = {
     panels: ReadonlyMap<string, { light: string; pressedMicros: number }>;
   };
 };
+export interface AreaMoment {
+  readonly music?: AmbienceMusic;
+  /** 0 to 1: how much of a storm it is there. */
+  readonly storm: number;
+  /** The lightning of now. */
+  readonly strike?: AreaView["strike"];
+  /** The ship in the system, metres. */
+  readonly x: number;
+  readonly y: number;
+}
 export type EvaSceneState = VoxelCrewEva & {
   /** Own-ship-local heading (ship convention: counter-clockwise, forward = (−sin h, cos h)). */
   localHeading: number;
@@ -689,6 +736,10 @@ export interface WorldOptions {
           drive?: JumpDriveState;
         }
       | undefined;
+    /** `visible_ship_lamps`: front lights and spot lights that shine, the player's own ship as well. */
+    lamps?: () => ReadonlyMap<string, ShipLampState>;
+    /** Where the pilot points the spot light now, ship-local, while it is on. Once a frame. */
+    aimSpot?: (heading: number) => void;
     /** Other players' ships from the accepted `visible_ship_*` views (exterior only). */
     ships?: {
       store: import("./prefab-ship/remote-exteriors").RemoteShipStore;
@@ -894,6 +945,8 @@ async function buildWorld(
   const backendPreference = backend;
   const scene = new Scene(engine);
   const seePlayer = createSeePlayer(scene),
+    shipLamps = createShipLamps(scene),
+    lampSources = createShipLampSources(),
     shipArea = createShipArea();
   pipelinePrewarm = createWebGPUPipelinePrewarm(scene, {
     prewarm: options.webgpuPrewarm,
@@ -980,6 +1033,24 @@ async function buildWorld(
   let docksNow: StationDockingState | undefined;
   /** Ships under the closed roof of a hangar. */
   let stowed: ReadonlySet<string> = NO_IDS;
+  /** Height of the stairs of the ship that stands in the hangar with the player. */
+  const stairsM = (x: number, y: number) =>
+      Math.max(
+        0,
+        ...(docksNow?.landed ?? []).map(({ stairM }) => stairM?.([x, y]) ?? 0),
+      ),
+    stationHeight = () => {
+      const floor = stationVessel?.heightOf;
+      return (
+        floor &&
+        ((x: number, y: number, z: number) => {
+          const height = floor(x, y, z);
+          return height === undefined ? undefined : height + stairsM(x, y);
+        })
+      );
+    };
+  /** The viewer goes down on a landing pad: so far the station has risen round their ship (m). */
+  let padLiftM = 0;
   const jumpGates = createJumpGates(scene, {
     kit: stationKit,
     paintSets: stationFurnishPaintSets(),
@@ -991,6 +1062,16 @@ async function buildWorld(
   let inTheLight: ReadonlySet<string> = new Set();
   const jumpWaves = createJumpWaves(scene);
   const jumpStretches = createJumpStretches();
+  const screenEffects = createScreenEffects(scene);
+  /** What the player's body and tools ask for, and what the ambient area they are in does (#1711). */
+  const effectsAsked = () => {
+    const own = state.screenEffects?.() ?? [],
+      { area } = environment as {
+        area?: { ambience: { effects: readonly ScreenEffect[] } };
+      },
+      place = area?.ambience.effects ?? [];
+    return place.length ? [...own, ...place] : own;
+  };
   /** Set with the first picture. */
   let quietAt = Infinity,
     quietBuilt = false,
@@ -1024,6 +1105,7 @@ async function buildWorld(
     });
     if (!quietBuilt && performance.now() >= quietAt) {
       quietBuilt = true;
+      screenEffects.prepare();
       const small = quietMeshes(scene);
       enqueueWebGPUPipelinePrewarm(scene, small, "scene");
       void buildShadersAhead(
@@ -1089,6 +1171,10 @@ async function buildWorld(
               ),
             hidden: (id) =>
               environment.jumpCovers || inTheLight.has(id) || stowed.has(id),
+            heightM: (id) => {
+              const ship = docksNow?.landed?.find((s) => s.shipId === id);
+              return ship ? padLiftM - ship.dropM : 0;
+            },
             onError: (error) =>
               console.warn("remote ship exterior unavailable", error),
           }),
@@ -1428,7 +1514,9 @@ async function buildWorld(
     includeLocalGlowMesh(mesh);
     glow.referenceMeshToUseItsOwnMaterial(mesh);
   };
-  const shipLightBars = createShipLightBars(scene, glowLamps);
+  const shipLightBars = createShipLightBars(scene, glowLamps),
+    lampModels = createShipLampModels(scene, glowLamps);
+  const landingGear = createLandingGear(scene);
   localGlow.sync();
   let flightEffects =
     !options.construction ||
@@ -1595,6 +1683,70 @@ async function buildWorld(
         : undefined,
       dt,
     );
+  /** Where the own pilot points the spot light. The picture does not wait for the server. */
+  let spotAim: number | undefined, spotServed: number | undefined;
+  /** Front lights and spot lights of the own ship and of all ships in the picture. */
+  function lightLamps(
+    rocks: readonly SpaceBodyState[],
+    dt: number,
+    seconds: number,
+  ) {
+    const world = options.sharedWorld,
+      states = world?.lamps?.(),
+      // The server says nothing about a ship whose lamps are as every ship starts.
+      stateOf = (id: string) => states && (states.get(id) ?? NEW_SHIP_LAMPS),
+      own = world?.ships?.localShipId() ?? state.mountShipId ?? "own",
+      ships: LampShip[] = [...(remoteShips?.hulls() ?? [])].map((ship) => ({
+        ...ship,
+        state: stateOf(ship.id),
+      }));
+    if (prefabBinding && vesselPresented) {
+      const mine = stateOf(own),
+        aims =
+          !!mine?.spot && state.seated && !state.interior && !focusedBodyId;
+      // Whoever stands up leaves the head where it points, until somebody else turns it.
+      if (aims) spotServed = mine.heading;
+      else if (!mine?.spot || mine.heading !== spotServed) spotAim = undefined;
+      if (aims && pointerClient) {
+        spotAim =
+          pointerHeading(
+            scene,
+            canvas,
+            shipRoot,
+            pointerClient,
+            spotLightAt(prefabBinding.doc),
+          ) ?? spotAim;
+        if (spotAim !== undefined) world?.aimSpot?.(spotAim);
+      }
+      ships.push({
+        ...{ id: own, doc: prefabBinding.doc, root: shipRoot, own: true },
+        state: mine && { ...mine, heading: spotAim ?? mine.heading },
+      });
+    }
+    const shown = lampSources.step(ships, dt);
+    state.lampAudio?.(shown, dt);
+    if (environment.fogHere) shipLamps.setFog(environment.fogHere);
+    const lamps = surround.complete ? [] : shown,
+      moved = lampModels.update(lamps);
+    const lit = shipLamps.update(
+      lampSources.lamps(lamps),
+      function* () {
+        yield* lampSources.hulls(ships);
+        for (const { kind, x, y, height, radius } of rocks)
+          if (kind === "asteroid")
+            yield {
+              kind: "ball",
+              ...{ x: x - displayed.x, y: height, z: displayed.y - y },
+              radius: radius * 0.9,
+            };
+      },
+      camera.target,
+      displayed,
+      seconds,
+      dt,
+    );
+    return moved || lit;
+  }
   const impactFlash = createImpactFlash(scene, shipRoot);
   let lastImpactSequence: bigint | undefined;
   const spaceSight = createSight(scene);
@@ -1836,6 +1988,7 @@ async function buildWorld(
       : { x: p.x, y: p.y };
   };
   const repairDrones = createRepairDroneView(scene, shipRoot);
+  const berthDrones = createBerthDrones(scene);
   const jumpDrive = createShipJumpDrive(scene, shipRoot);
   /** Pieces of the ship that the design in the builder has moved or taken out. */
   let looseGone: readonly string[] | undefined;
@@ -2315,9 +2468,11 @@ async function buildWorld(
       ? orbitalDeckFrame(constructionFrame.halfExtent, deckAspect()).overview
       : Math.max(3, Math.min(12, constructionFrame.halfExtent * 1.5))
     : 12;
-  const initialFlightZoom = constructionFrame
-    ? Math.max(4, constructionFrame.halfExtent * 1.5)
-    : 55;
+  // The same for a ship that was there at once and for one that came later: a pilot looks ahead.
+  const initialFlightZoom = Math.max(
+    55,
+    (constructionFrame?.halfExtent ?? 0) * 1.5,
+  );
   const firstOrbit = () =>
     firstDeckOrbit(!!stationVessel, state.heading, state.berthHeading);
   let blend = 0,
@@ -2815,6 +2970,8 @@ async function buildWorld(
       walkingElevation =
         stationVessel?.standing(displayed) ??
         state.constructionSupportElevation!;
+    if (stationVessel)
+      walkingElevation += stairsM(displayed.localX, displayed.localY);
     const eva = state.eva ?? undefined;
     const awaitingView =
       !!state.awaitingInterior ||
@@ -3044,7 +3201,7 @@ async function buildWorld(
       });
     remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
-      heightOf: stationVessel?.heightOf,
+      heightOf: stationHeight(),
       groundAt: stationVessel?.groundAt,
     });
     stationExteriors.framePeople(debugFeatures.snapshot().characters, {
@@ -3350,19 +3507,28 @@ async function buildWorld(
     });
     prefabView?.updatePanels(state.shipLogic?.panels, Date.now());
     camera.getViewMatrix(true);
-    if (stationVessel) {
+    docksNow = options.sharedWorld?.docks?.();
+    const pad = landingPadSeen(docksNow);
+    padLiftM = pad?.liftM ?? 0;
+    if (docksNow) stationExteriors.setHangar(docksNow.stationId, pad?.hangar);
+    if (stationVessel || pad) {
       surround.prepare();
       surround.berths(docksNow?.ships, docksNow?.hatches);
     }
     const seenFromInside = () =>
       vesselPresented && state.interior && !state.eva && !focusedBodyId
-        ? stationVessel?.inside(state)
-        : undefined;
+        ? (stationVessel?.inside(state) ?? pad?.inside)
+        : pad?.inside;
     let insideStation = seenFromInside();
+    if (docksNow && insideStation)
+      docksNow = withoutUnseenHangar(docksNow, insideStation.visible);
     if (
       surround.update(
         insideStation,
-        vesselRoot,
+        (!stationVessel &&
+          pad?.inside &&
+          stationExteriors.root(docksNow!.stationId)) ||
+          vesselRoot,
         camera,
         firstFrame || lastPicture.active ? Infinity : dt,
         state.reducedMotion,
@@ -3384,14 +3550,16 @@ async function buildWorld(
         dt,
         state.reducedMotion,
         vesselPresented &&
-          state.interior &&
           !eva &&
-          !insideStation &&
-          state.berthHeading !== undefined &&
-          constructionFrame
+          // Over a pad the station stays open round the ship until none of it is drawn any more.
+          (!insideStation || (!!pad?.liftM && !pad.hangar.alone)) &&
+          ((state.interior &&
+            state.berthHeading !== undefined &&
+            constructionFrame) ||
+            pad?.liftM)
           ? shipArea(
               shipRoot,
-              constructionFrame,
+              constructionFrame ?? { centerX: 0, centerY: 0, halfExtent: 16 },
               walkingElevation,
               displayed,
               docksNow && {
@@ -3399,8 +3567,11 @@ async function buildWorld(
                 pose: docksNow.pose,
                 berthId: docksNow.viewer?.berthId,
               },
+              // Under a landing pad all that lies above goes, as its hatch shuts.
+              pad?.openM,
             )
           : undefined,
+        !!eva,
       )
     ) {
       fastSnapshot?.invalidate();
@@ -3434,9 +3605,22 @@ async function buildWorld(
       enabled: !state.grid && !surround.skyless,
       planetsEnabled: debugFeatures.snapshot().planets,
       reducedMotion: state.reducedMotion ?? false,
+      reducedFlash: state.reducedFlash,
       bodies: wholeBodies,
+      ships: () =>
+        [...(remoteShips?.seen() ?? [])].map(({ center, radius }) => ({
+          ...{ x: center.x, z: center.z, radius },
+        })),
       jump: focusedBodyId ? undefined : jumpNow(),
     });
+    const { area } = environment;
+    if (area)
+      state.areaAudio?.({
+        ...{ music: area.ambience.music, strike: area.strike },
+        storm: area.ambience.storm.brightness,
+        ...{ x: displayed.x, y: displayed.y },
+      });
+    state.starAudio?.(focusedBodyId ? undefined : environment.starHeard());
     debugFeatures.afterFrame();
     localGlow.sync();
     const lightingAllowed = scene.lightsEnabled;
@@ -3494,7 +3678,7 @@ async function buildWorld(
       );
       remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
         reducedMotion: state.reducedMotion,
-        heightOf: stationVessel?.heightOf,
+        heightOf: stationHeight(),
       });
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
@@ -3584,6 +3768,14 @@ async function buildWorld(
       flightActiveSet.invalidate();
     }
     showJumpWaves();
+    const requestedEffects = effectsAsked();
+    state.equipmentAudio?.(requestedEffects);
+    screenEffects.update(requestedEffects, dt, {
+      amount: state.screenEffectAmount,
+      atOnce: state.screenEffectsAtOnce,
+      calm: state.reducedFlash || state.reducedMotion,
+      areas: antialiasing.snapshot().effective.mode !== "off",
+    });
     inTheLight = shipsInTheLight(gatesNow?.gates ?? [], gatesNow?.gone);
     if (
       jumpDrive.update(
@@ -3619,7 +3811,42 @@ async function buildWorld(
       state.reducedMotion,
       sharedShips?.redline?.(),
     );
-    remoteShips?.group.setEnabled(!surround.complete);
+    // Their own ship stands in the hangar with whoever walks there.
+    const standing = docksNow?.landed ?? [];
+    remoteShips?.group.setEnabled(
+      !surround.complete || (!!stationVessel && standing.length > 0),
+    );
+    const hulls = [...(standing.length ? (remoteShips?.hulls() ?? []) : [])];
+    if (
+      landingGear.update(
+        standing.flatMap((ship) => {
+          const of =
+            ship.aboard && prefabBinding
+              ? vesselPresented
+                ? { root: shipRoot, ...prefabBinding }
+                : undefined
+              : hulls.find(({ id }) => id === ship.shipId);
+          return of
+            ? [
+                {
+                  shipId: ship.shipId,
+                  root: of.root,
+                  doc: of.doc,
+                  catalog: of.catalog,
+                  struts: ship.struts,
+                  // The pad comes to its feet: it carries the ship from the first touch.
+                  load: 1,
+                  stairs: ship.stairs,
+                  door: ship.entryId,
+                },
+              ]
+            : [];
+        }),
+      )
+    ) {
+      flightActiveSet.invalidate();
+      fastSnapshot?.invalidate();
+    }
     if (
       shipLightBars.update(
         remoteShips?.hulls() ?? [],
@@ -3630,7 +3857,10 @@ async function buildWorld(
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
     }
-    docksNow = options.sharedWorld?.docks?.();
+    if (lightLamps(wholeBodies, dt, frameStarted / 1000)) {
+      flightActiveSet.invalidate();
+      fastSnapshot?.invalidate();
+    }
     if (docksNow) {
       const { stationId } = docksNow,
         rooms = insideStation?.visible;
@@ -3644,6 +3874,7 @@ async function buildWorld(
         frameStarted / 1000,
         state.reducedMotion,
         surround.complete ? "none" : insideStation ? "docked" : "all",
+        padLiftM,
       )
     ) {
       fastSnapshot?.invalidate();
@@ -3661,6 +3892,14 @@ async function buildWorld(
       dt,
       frameStarted,
       prefabBinding,
+      state,
+    );
+    const berthed = berthDrones.update(
+      state.repairBays,
+      state.mountShipId,
+      () => remoteShips?.hulls() ?? [],
+      dt,
+      frameStarted,
       state,
     );
     salvagePiles.update(state.salvagePiles ?? [], displayed, dt, {
@@ -3715,7 +3954,8 @@ async function buildWorld(
           pixelsPerM: pixelsPerM(),
         },
       ) ||
-      servicing
+      servicing ||
+      berthed
     ) {
       flightActiveSet.invalidate();
       fastSnapshot?.invalidate();
@@ -4499,6 +4739,10 @@ async function buildWorld(
     /** Nothing but the own ship is left in the picture of a jump; the rest may be hidden. */
     get jumpCovers() {
       return environment.jumpCovers;
+    },
+    /** What space is like where the ship is, blended for this picture, and the lightning of now. */
+    get area() {
+      return environment.area;
     },
     setVessel(input: VesselInput) {
       const source = options.construction;
@@ -5513,10 +5757,12 @@ async function buildWorld(
       objects.dispose();
       combatAim.dispose();
       shipLightBars.dispose();
+      landingGear.dispose();
       remoteShips?.dispose();
       docks.dispose();
       jumpGates.dispose();
       jumpWaves.dispose();
+      screenEffects.dispose();
       surround.dispose();
       fastSnapshot?.dispose();
       flightActiveSet.dispose();
@@ -5527,7 +5773,10 @@ async function buildWorld(
       updateConstructionView = undefined;
       scene.onAfterAnimationsObservable.remove(combatObserver);
       repairDrones.dispose();
+      berthDrones.dispose();
       jumpDrive.dispose();
+      shipLamps.dispose();
+      lampModels.dispose();
       arenaDrones.dispose();
       factoryScene.dispose();
       groundItems.dispose();

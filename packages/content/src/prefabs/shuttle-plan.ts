@@ -11,6 +11,7 @@ import {
   edge,
   face,
   fixture,
+  frontLights,
   furnished,
   lockControls,
   module,
@@ -18,6 +19,7 @@ import {
   polygonTiles,
   prefab,
   room,
+  spotLight,
   top,
   volume,
 } from "./builders";
@@ -45,7 +47,7 @@ const sideArmour = (id: string, y: number) =>
 
 export const SHUTTLE_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.s.shuttle-plan",
-  revision: 2,
+  revision: 3,
   name: "Curlew",
   description:
     "One seat, one lock and two small engines: the smallest ship that still takes you outside.",
@@ -96,6 +98,8 @@ export const SHUTTLE_PLAN: ShipPrefabDocumentV1 = prefab({
     module("coolant", "coolant-pump.sm", [5, 2], "starboard"),
     module("core", "computer-core.sm", [6, 2], "starboard"),
     module("helm", "console.navigation.sm", [7, 1]),
+    ...frontLights("sm", [6.5, 3], [6.5, 0]),
+    spotLight("sm", [6, 1]),
   ],
   armed: [armed("gun", "fixed", "SM", [4, 1], "fore", "autocannon.sm")],
   fixtures: [

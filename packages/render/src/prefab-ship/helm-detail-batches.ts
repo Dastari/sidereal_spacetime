@@ -21,6 +21,9 @@ export function jointVertices(
   mesh: Mesh,
   sources: readonly Mesh[],
   normals: boolean,
+  /** Send only what turned, and leave the bounds alone. For a mesh that is near,
+   * where one small barrel may spin beside thirty guns at rest. */
+  piecewise = false,
 ) {
   const positions = Float32Array.from(mesh.getVerticesData("position")!);
   const directions = normals
@@ -42,6 +45,14 @@ export function jointVertices(
       };
     })
     .filter((part) => part.source.metadata.orbitalJoint);
+  const engine = mesh.getEngine();
+  const send = (kind: string, all: Float32Array, from: number, to: number) =>
+    engine.updateDynamicVertexBuffer(
+      mesh.getVertexBuffer(kind)!.getBuffer()!,
+      all.subarray(from, to),
+      from * 4,
+      (to - from) * 4,
+    );
   return () => {
     let changed = false;
     for (const { source, offset, pose, p, n } of parts) {
@@ -64,8 +75,11 @@ export function jointVertices(
               n[i] * m[axis] + n[i + 1] * m[axis + 4] + n[i + 2] * m[axis + 8];
         }
       }
+      if (!piecewise) continue;
+      send("position", positions, offset, offset + p.length);
+      if (directions) send("normal", directions, offset, offset + p.length);
     }
-    if (!changed) return;
+    if (!changed || piecewise) return;
     mesh.updateVerticesData("position", positions, true);
     if (directions) mesh.updateVerticesData("normal", directions);
   };
@@ -82,10 +96,19 @@ function rigid(m: Mesh) {
   );
 }
 
+/** Guns, dishes and other machines outside that turn, and the lamps on them. The rounds
+ * of a magazine lose triangles and what a loader brings grows: those stay apart. */
+const turns = ({ metadata }: Mesh) =>
+  !!(
+    metadata?.gunLamp ||
+    (metadata?.orbitalJoint && !/^(stock|load)/.test(metadata.orbitalJoint))
+  ) &&
+  /^module\./.test(metadata.authoredStudy?.placementRanges?.[0]?.piece ?? "");
+
 // Keep the same light receivers, culling and PBR response. Orbital paint can
 // share the actual material and its authored UVs. Plain finishes instead use
 // linear vertex colour plus one roughness/metalness and HDR texel per source.
-function compatible(mesh: Mesh, bank: TransformNode) {
+function compatible(mesh: Mesh, bank: TransformNode, near: boolean) {
   const meta = mesh.metadata,
     m = mesh.material;
   if (
@@ -97,7 +120,8 @@ function compatible(mesh: Mesh, bank: TransformNode) {
       meta.authoredAccessDoor
     ) ||
     !mesh.parent ||
-    !mesh.isEnabled() ||
+    // The outside is prepared while somebody still walks inside.
+    !mesh.isEnabled(!near) ||
     !mesh.isVisible ||
     !mesh.layerMask ||
     !rigid(mesh) ||
@@ -191,7 +215,7 @@ function compatible(mesh: Mesh, bank: TransformNode) {
   ]);
 }
 
-function batch(sources: Mesh[]) {
+function batch(sources: Mesh[], near = false) {
   const first = sources[0],
     scene = first.getScene(),
     parent = first.parent,
@@ -251,7 +275,7 @@ function batch(sources: Mesh[]) {
   parts[0].merge(parts.slice(1), true).applyToMesh(mesh);
   mesh.hasVertexAlpha = false;
   const move = sources.some((m) => m.metadata.orbitalJoint)
-    ? jointVertices(mesh, sources, true)
+    ? jointVertices(mesh, sources, true, near)
     : undefined;
   const finish = keep ? base : base.clone("helm-finish");
   mesh.material = finish;
@@ -322,6 +346,8 @@ function batch(sources: Mesh[]) {
       finish.emissiveColor.set(1, 1, 1);
     }
   }
+  // The guns of a ship stand all over it, and turn beyond the bounds they had at rest.
+  if (near) mesh.alwaysSelectAsActiveMesh = true;
   moldedLightRig(scene).include([mesh]);
   const local = first.lightSources.filter(
     (l) =>
@@ -352,6 +378,8 @@ function batch(sources: Mesh[]) {
           !s.isEnabled() ||
           !s.isVisible ||
           s.visibility !== 1 ||
+          s.renderOutline ||
+          s.renderOverlay ||
           s.material !== m ||
           s.geometry !== originals[i].geometry ||
           s.getVertexBuffer("position") !== originals[i].position ||
@@ -393,32 +421,50 @@ function batch(sources: Mesh[]) {
 /** Camera-only replacements. Original meshes retain their pick/lighting
  * identity. Disable a whole group when any source no longer matches. */
 export function helmBatches(root: TransformNode, bank: TransformNode) {
+  return batches(root, bank, false);
+}
+
+/** The outside of an own ship, among the views of it. */
+export const flightBank = (root: TransformNode) =>
+  root.getChildTransformNodes(
+    false,
+    (n) =>
+      n.name.startsWith("authored-template:") && n.name.endsWith(":flight"),
+  )[0];
+
+/** Every gun on the outside of a ship has up to six meshes: what turns, what recoils, and
+ * lamps of a few triangles. Drawn as one mesh for all solid parts and one for all lamps. */
+export function turningBatches(bank: TransformNode) {
+  return batches(bank, bank, true);
+}
+
+function batches(root: TransformNode, bank: TransformNode, near: boolean) {
   const scene = root.getScene(),
     caps = scene.getEngine().getCaps();
   if (!shipBatchesEnabled(scene) || !caps.textureFloat) return;
   const groups = new Map<string, Mesh[]>();
   for (const mesh of root.getChildMeshes()) {
-    if (!(mesh instanceof Mesh)) continue;
-    const key = compatible(mesh, bank);
+    if (!(mesh instanceof Mesh) || turns(mesh) !== near) continue;
+    const key = compatible(mesh, bank, near);
     if (!key) continue;
     const group = groups.get(key) ?? [];
     group.push(mesh);
     groups.set(key, group);
   }
-  const batches = [...groups.values()]
+  const made = [...groups.values()]
     .filter(
       (group) =>
         group.length > 1 &&
         group.length <= caps.maxTextureSize &&
         group.reduce((n, m) => n + m.getTotalVertices(), 0) < 60000,
     )
-    .map(batch);
+    .map((group) => batch(group, near));
   return {
     update(enabled: boolean) {
-      for (const b of batches) b.update(enabled);
+      for (const b of made) b.update(enabled);
     },
     dispose() {
-      for (const b of batches) b.dispose();
+      for (const b of made) b.dispose();
     },
   };
 }

@@ -20,6 +20,7 @@ import type { Node } from "@babylonjs/core/node";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import { createBlockedTest } from "./combat-pick";
+import { sceneBlockCode, shareWithScene } from "./scene-block";
 
 /** Metres around the middle of the body, as seen from the camera. */
 export const SEE_PLAYER_RADIUS_M = 1.5;
@@ -33,6 +34,10 @@ const OPEN_M = 0.7,
    * along the floor. The slope of the view does not count: the foot of a wall
    * beside the player hides their legs. */
   AHEAD_M = 0.2,
+  /** On a spacewalk the camera looks down on the body. There what hides it begins
+   * at its middle, along the line of sight. The body lies flat, and guns and gates
+   * do not stop it: it can float with its back inside of a platform (#1719). */
+  OVER_M = -0.05,
   /** Dots per picture pixel are the same on every screen. */
   DOT_CSS_PX = 4;
 /** Where a ray must reach the camera: across the view and up from the feet. No
@@ -43,6 +48,14 @@ const POINTS: readonly (readonly [across: number, up: number])[] = [
   [0.22, 1.3],
   [-0.12, 0.85],
   [0.12, 0.85],
+];
+/** The same for a body seen from above: across the view and along it. */
+const POINTS_ABOVE: typeof POINTS = [
+  [0, 0],
+  [-0.25, 0.2],
+  [0.25, 0.2],
+  [-0.2, -0.25],
+  [0.2, -0.25],
 ];
 
 const NAME = "SeePlayer";
@@ -64,7 +77,8 @@ export function staysSolid(mesh: Pick<AbstractMesh, "metadata">) {
   mesh.metadata = { ...mesh.metadata, seePlayer: false };
 }
 
-/** For what hangs over people though it is no wall, such as a lit sign. */
+/** For what hangs over people though it is no wall, such as a lit sign, the gun
+ * of a station or a rock. */
 export function alwaysOpens(mesh: Pick<AbstractMesh, "metadata">) {
   mesh.metadata = { ...mesh.metadata, seePlayer: true };
 }
@@ -124,6 +138,8 @@ interface Circle {
   shipStrength: number;
   readonly middle: Vector3;
   strength: number;
+  /** On a spacewalk, seen from above. */
+  above: boolean;
   /** Size of one dot with its gap, in drawn pixels. */
   cell: number;
   /** Counts the changes. */
@@ -152,7 +168,7 @@ export function openedForPlayer(
     // Straight towards the body, and over the floor.
     speed = -(direction.x * x + direction.y * y + direction.z * z) / far,
     over = -(direction.x * x + direction.z * z) / flat;
-  if (!(speed > 0) || !(over > 0)) return 0;
+  if (!(speed > 0) || !(over > 0 || circle.above)) return 0;
   const to = far / speed,
     off = Math.hypot(
       x + direction.x * to,
@@ -160,7 +176,9 @@ export function openedForPlayer(
       z + direction.z * to,
     );
   if (strength * (1 - smooth(OPEN_M, SEE_PLAYER_RADIUS_M, off)) < 0.5) return 0;
-  const ahead = (flat - AHEAD_M - 0.05) / over,
+  const ahead = circle.above
+      ? (far - OVER_M - 0.05) / speed
+      : (flat - AHEAD_M - 0.05) / over,
     foot = direction.y < 0 ? (0.375 - MIDDLE_M - y) / direction.y : Infinity;
   return Math.max(0, Math.min(ahead, foot));
 }
@@ -198,9 +216,8 @@ const VALUES = [
 ] as const;
 /** Both places as the shader wants them. The game draws around the camera, so far places stay
  * exact. While closed the shader asks for no place, and none is sent. */
-function write(buffer: UniformBuffer, scene: Scene, circle: Circle) {
-  const { strength, cell, shipStrength, middle } = circle,
-    eye = scene.floatingOriginOffset,
+function write(buffer: UniformBuffer, eye: Vector3, circle: Circle) {
+  const { strength, cell, shipStrength, middle, above } = circle,
     area = shipStrength ? circle.ship : NO_SHIP,
     { way, half, bay } = area;
   buffer.updateFloat4(
@@ -210,7 +227,7 @@ function write(buffer: UniformBuffer, scene: Scene, circle: Circle) {
     strength && middle.z - eye.z,
     strength,
   );
-  buffer.updateFloat4("seePlayerDots", cell, 0, 0, 0);
+  buffer.updateFloat4("seePlayerDots", cell, above ? 1 : 0, 0, 0);
   buffer.updateFloat4(
     "seeShip",
     shipStrength && area.x - eye.x,
@@ -235,45 +252,18 @@ function write(buffer: UniformBuffer, scene: Scene, circle: Circle) {
     0,
   );
 }
-/** The circle moves with every step, and one changed number sends all settings of a material
- * again. So it stands beside the camera, in the block of the scene: that is sent once for each
- * view as it is. A block of its own would cost a lamp where only twelve are allowed. */
-function shareWithScene(scene: Scene, circle: Circle) {
-  const use = scene.setSceneUniformBuffer,
-    finish = scene.finalizeSceneUbo,
-    written = new WeakMap<UniformBuffer, { at: Vector3; step: number }>();
-  // Every view passes here with its own block, before anything is written to it.
-  scene.setSceneUniformBuffer = (block) => {
-    if (!block.has(VALUES[0]) && !block.getBuffer())
-      for (const name of VALUES) block.addUniform(name, 4);
-    use.call(scene, block);
-  };
-  scene.finalizeSceneUbo = () => {
-    const block = scene.getSceneUniformBuffer(),
-      eye = scene.floatingOriginOffset,
-      last = written.get(block);
-    // Asked for again by every material.
-    if (last?.step !== circle.step || !last.at.equals(eye)) {
-      if (block.has(VALUES[0])) write(block, scene, circle);
-      written.set(block, { at: eye.clone(), step: circle.step });
-    }
-    return finish.call(scene);
-  };
-  const first = scene.getSceneUniformBuffer();
-  scene.setSceneUniformBuffer(scene.createSceneUniformBuffer());
-  first.dispose();
-}
-
 /** The code is always present: the first wall never waits for a shader. */
 class SeePlayer extends MaterialPluginBase {
   private readonly shared: boolean;
+  private readonly owner: Scene;
   constructor(
     material: Material,
     private readonly circle: Circle,
   ) {
     super(material, NAME, 301, { SEE_PLAYER: false, SEE_SHIP: false });
     this.doNotSerialize = true;
-    this.shared = material.getScene().getEngine().supportsUniformBuffers;
+    this.owner = material.getScene();
+    this.shared = this.owner.getEngine().supportsUniformBuffers;
     // Without this `hardBindForSubMesh` is never called. Before `_enable`.
     this.registerForExtraEvents = !this.shared;
     this._enable(true);
@@ -301,7 +291,7 @@ class SeePlayer extends MaterialPluginBase {
     };
   }
   override hardBindForSubMesh(buffer: UniformBuffer, scene: Scene) {
-    if (!this.shared) write(buffer, scene, this.circle);
+    if (!this.shared) write(buffer, scene.floatingOriginOffset, this.circle);
   }
   override getCustomCode(
     type: string,
@@ -309,16 +299,9 @@ class SeePlayer extends MaterialPluginBase {
   ): Record<string, string> | null {
     const gpu = language === ShaderLanguage.WGSL,
       // Both halves of a program must know the same block.
-      block: Record<string, string> = !this.shared
-        ? {}
-        : gpu
-          ? {
-              "!taaJitter\\s*:\\s*vec2<f32>\\s*,\\s*\\}": `taaJitter : vec2<f32>,\n${VALUES.map((n) => `${n} : vec4<f32>,`).join("\n")}}`,
-            }
-          : {
-              // The end stands on a line of its own: WebGL2 loses a `;` that is left alone there.
-              "!mat4 inverseProjection;\\s*\\}\\s*;": `mat4 inverseProjection;\n${VALUES.map((n) => `vec4 ${n};`).join("\n")}\n};`,
-            };
+      block: Record<string, string> = this.shared
+        ? sceneBlockCode(this.owner, gpu)
+        : {};
     if (type !== "fragment") return type === "vertex" ? block : null;
     const circle = gpu ? "scene.seePlayer" : "seePlayer",
       ship = gpu ? "scene.seeShip" : "seeShip",
@@ -393,7 +376,7 @@ if (${circle}.w > 0.0) {
   ${set("float", "spFar", "length(spWay)")}
   ${set("vec3", "spAt", `${place}.xyz - ${circle}.xyz`)}
   ${set("float", "spNear", "dot(spAt, spWay) / spFar")}
-  ${set("float", "spAhead", "dot(spAt.xz, normalize(spWay.xz))")}
+  ${set("float", "spAhead", `mix(dot(spAt.xz, normalize(spWay.xz)), spNear - ${(OVER_M - AHEAD_M).toFixed(2)}, ${dots}.y)`)}
   if (spAhead > ${AHEAD_M} && spNear < spFar) {
     ${set("float", "spOff", "length(spAt - spWay * (spNear / spFar)) * spFar / (spFar - spNear)")}
     ${set(
@@ -414,11 +397,15 @@ if (${circle}.w > 0.0) {
 /** Call before the scene's first material is made. */
 export function createSeePlayer(scene: Scene) {
   const circle: Circle = {
-    ...{ middle: new Vector3(), strength: 0, cell: 4, step: 0 },
+    ...{ middle: new Vector3(), strength: 0, cell: 4, step: 0, above: false },
     ...{ ship: NO_SHIP, shipStrength: 0 },
   };
   circles.set(scene, circle);
-  if (scene.getEngine().supportsUniformBuffers) shareWithScene(scene, circle);
+  shareWithScene(scene, {
+    fields: VALUES.map((name) => [name] as const),
+    write: (buffer, eye) => write(buffer, eye, circle),
+    step: () => circle.step,
+  });
   // Registered per process, so other scenes are left alone.
   RegisterMaterialPlugin(NAME, (material) => {
     const own = circles.get(material.getScene());
@@ -437,22 +424,26 @@ export function createSeePlayer(scene: Scene) {
     return (
       opensForPlayer(mesh) &&
       mesh.visibility > 0.5 &&
-      blocked(mesh, from, way, maxDist) &&
+      blocked(mesh, from, way, maxDist, { copies: circle.above }) &&
       (mesh.metadata?.seePlayer ||
         !mesh.material?.needAlphaBlendingForMesh(mesh))
     );
   }
   /** One ray in each frame, over what was drawn in the last one. */
   function look(feet: Vector3, eye: Vector3) {
-    const [across, up] = POINTS[next]!;
-    from.set(feet.x, feet.y + up, feet.z);
+    const { above } = circle,
+      [across, up] = (above ? POINTS_ABOVE : POINTS)[next]!;
+    from.set(feet.x, feet.y + (above ? MIDDLE_M : up), feet.z);
     eye.subtractToRef(from, way);
-    const flat = Math.hypot(way.x, way.z) || 1;
-    from.x += (-way.z / flat) * across;
-    from.z += (way.x / flat) * across;
+    const flat = Math.hypot(way.x, way.z) || 1,
+      along = above ? up : 0;
+    from.x += (-way.z * across + way.x * along) / flat;
+    from.z += (way.x * across + way.z * along) / flat;
     eye.subtractToRef(from, way);
     const length = way.length(),
-      clear = (AHEAD_M * length) / (Math.hypot(way.x, way.z) || 1);
+      clear = above
+        ? OVER_M
+        : (AHEAD_M * length) / (Math.hypot(way.x, way.z) || 1);
     if (length <= clear) return;
     way.scaleInPlace(1 / length);
     from.addInPlaceFromFloats(way.x * clear, way.y * clear, way.z * clear);
@@ -493,8 +484,11 @@ export function createSeePlayer(scene: Scene) {
       reducedMotion = false,
       /** The player's own ship at a berth, while its deck is shown. */
       docked?: SeeShip,
+      /** On a spacewalk: the camera looks down on them. */
+      above = false,
     ) {
       circle.step++;
+      circle.above = above;
       const before = circle.strength,
         shipBefore = circle.shipStrength;
       if (docked) circle.ship = docked;

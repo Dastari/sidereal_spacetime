@@ -633,7 +633,7 @@ export function openStationShopService(
       )?.offer;
       const quantity = shelf && left(shelf);
       const credits = Number(
-        payPrice(worth, shelf && { quantity: quantity!, full: shelf.full }),
+        payPrice(worth, shelf && { ...shelf, quantity: quantity! }),
       );
       return {
         credits,
@@ -673,7 +673,7 @@ export function openStationShopService(
           definition = inventoryDefinition(definitionId),
           worth = definition && bulkWorth(definition, shop);
         if (!offer || !worth || !(have || refusal)) return [];
-        const shelf = { quantity: left(offer), full: offer.full },
+        const shelf = { ...offer, quantity: left(offer) },
           purse = trade.view.purse;
         const room = mostTaken(worth, shelf, have, 1n << 60n),
           most =
@@ -760,6 +760,17 @@ export function openStationShopService(
       ...(bulkOffers(shop!).length && {
         orders: ordersOf(connection, shopId, (host.now ?? Date.now)(), atShelf),
       }),
+      atShelf,
+      used: [...(db.visibleSecondHand?.iter() ?? [])]
+        .filter((row) => row.shopId === shopId)
+        .sort((a, b) => Number(b.soldMicros - a.soldMicros))
+        .flatMap(({ itemId, definitionId, credits }) => {
+          const definition = itemDefinitionOf({ id: itemId, definitionId }) as
+            InventoryDefinition | undefined;
+          return definition
+            ? [{ itemId, definition, credits: Number(credits) }]
+            : [];
+        }),
       // The server lists what any shop would take.
       resale: [
         ...bulk,
@@ -912,6 +923,26 @@ export function openStationShopService(
           }),
         "buy",
       ),
+    buyUsed: (itemId: string, credits: number) => {
+      const row = [...(connection.db.visibleSecondHand?.iter() ?? [])].find(
+        (p) => p.itemId === itemId,
+      );
+      void order(
+        () => (
+          host.bought?.(shopId),
+          `Bought ${nameOf(inventoryDefinition(row?.definitionId ?? ""))}`
+        ),
+        () =>
+          connection.reducers.buySecondHand({
+            shopId,
+            itemId,
+            expectedCredits: BigInt(credits),
+            expectedRevision: expectedRevision(),
+            operationId: createOperationId(),
+          }),
+        "buy",
+      );
+    },
     buyBulk: (definitionId: string, units: number, credits: number) =>
       void order(
         () => (

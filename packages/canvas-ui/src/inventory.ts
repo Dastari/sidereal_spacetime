@@ -2761,7 +2761,7 @@ export function createInventoryUI(
       gear: state.items.filter((i) => i.equipmentSlot),
       definitionOf: itemDefinitionOf,
     });
-    for (const [i, { id, label, itemId }] of shortcuts.entries()) {
+    for (const [i, { id, label, itemId, refusal }] of shortcuts.entries()) {
       const weapon = state.items.find((item) =>
           itemId ? item.id === itemId : item.equipmentSlot === "hand",
         ),
@@ -2794,10 +2794,16 @@ export function createInventoryUI(
                 ? "user-check"
                 : "download",
           variant: i ? undefined : "primary",
-          disabled: pending,
+          disabled: pending || !!refusal,
+          reason: refusal,
         },
       );
       y += h + 12;
+      if (refusal) {
+        const { size, color } = { size: 14, color: palette.muted };
+        drawText(ui, refusal, side.x, y - 2, { size, color, width: side.w });
+        y += 22;
+      }
     }
     // A rack or a stand is seen as a whole: nothing to search or to sort.
     if (

@@ -5,7 +5,6 @@ import {
   DELIVERY_ROUTES,
   type DeliveryRoute,
   SHOP_PRICES,
-  stockKind,
 } from "@sidereal/content/shop-economy";
 import {
   type ShopOffer,
@@ -19,7 +18,12 @@ import { lackAt, STATION_TRADE } from "@sidereal/content/station-trade";
 import { nameText } from "@sidereal/canvas-ui/kit";
 import { bulkOffers } from "@sidereal/sim/station-shops";
 import type { DbConnection } from "@sidereal/net";
-import { parseCargo, payMany, purseNow } from "@sidereal/sim/station-economy";
+import {
+  parseCargo,
+  payMany,
+  purseNow,
+  routeOf,
+} from "@sidereal/sim/station-economy";
 
 /** "in 2 h 10 min". */
 export function inTime(ms: number): string {
@@ -37,14 +41,6 @@ const agoText = (ms: number) =>
     : ms < 3_600_000
       ? `${Math.round(ms / 60_000)} min ago`
       : `${Math.round(ms / 3_600_000)} h ago`;
-const routeOf = (shop: StationShop, offer: ShopOffer): DeliveryRoute => {
-  const kind = stockKind(shop, offer);
-  return kind === "metal"
-    ? "metal"
-    : kind === "scarce" || kind === "issue"
-      ? "parts"
-      : "supply";
-};
 
 export interface TradeNow {
   view: ShopTrade;
@@ -108,7 +104,7 @@ export function tradeOf(
             Number(
               payMany(
                 (lack.pays / SHOP_PRICES.pay.empty) * 1_000,
-                { quantity, full: buyer.full },
+                { ...buyer, quantity },
                 1,
               ),
             ) / 1_000;

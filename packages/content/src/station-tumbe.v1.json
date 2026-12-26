@@ -238,7 +238,8 @@
       "code": "2-F5",
       "access": "public",
       "storeys": 1,
-      "factionId": "riftjack"
+      "factionId": "riftjack",
+      "floor": "patched"
     }
   ],
   "doors": [
@@ -512,6 +513,24 @@
       "room": "quay",
       "kind": "map-kiosk",
       "at": [23.5, 18],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-1",
+      "wing": "core",
+      "deck": 2,
+      "room": "quay",
+      "kind": "sign-hanging",
+      "at": [22, 18],
+      "rotationDeg": 0
+    },
+    {
+      "id": "sign-hanging-2",
+      "wing": "core",
+      "deck": 2,
+      "room": "hall",
+      "kind": "sign-hanging",
+      "at": [13, 7.5],
       "rotationDeg": 0
     }
   ],

@@ -22,10 +22,12 @@ import { lockControls } from "@sidereal/content/prefabs/builders";
 import { knownFurnitureName } from "@sidereal/content/furniture-names";
 import {
   isSideGun,
+  isSidePart,
   mountTileAccepts,
   mountTileRequired,
   mountTileSizes,
 } from "@sidereal/content/ship-mount-tiles";
+import { isShipLamp } from "@sidereal/content/ship-lamps";
 import {
   buildStampedRoom,
   roomStampSize,
@@ -115,6 +117,11 @@ import {
  * the same function. It never writes to the document it is given.
  */
 export type Turn = FaceNormal;
+/** Turned like this a lamp stands on the side of the hull, else on the roof. */
+const LAMP_SIDES: ReadonlySet<Turn | undefined> = new Set([
+  "port",
+  "starboard",
+]);
 export type VesselPieceKind = "part" | "furniture" | "roof" | "side" | "door";
 
 /** All that the design knows of a piece. Wear, ammunition and contents are the server's, by id. */
@@ -826,7 +833,7 @@ function pieceOf({ id, what, at, turn, on }: Wanted, catalog: Catalog): Made {
         normal: turn ?? "fore",
       } as PrefabMount,
     };
-  if (isSideGun(spec))
+  if (isSideGun(spec) || (isShipLamp(what) && LAMP_SIDES.has(turn)))
     return {
       mount: {
         id,
@@ -1333,7 +1340,7 @@ function placed(w: Working, piece: Wanted, from?: Wanted) {
   const at = "mount" in made ? made.mount.at : made.fixture.at;
   if ("mount" in made && made.mount.attach === "face") {
     const spec = w.catalog.get(made.mount.component);
-    if (spec && isSideGun(spec)) {
+    if (spec && isSidePart(spec)) {
       const normal = made.mount.normal ?? "port";
       const along = normal === "port" || normal === "starboard" ? 0 : 1;
       const wholeFace =
@@ -1626,7 +1633,7 @@ function apply(w: Working, c: VesselCommand) {
         "mount" in found &&
         found.mount.attach === "face" &&
         !!spec &&
-        (isSideGun(spec) || spec.category === "propulsion");
+        (isSidePart(spec) || spec.category === "propulsion");
       if ((kind === "side" && !faceMovable) || kind === "door")
         throw new Refused(
           "piece.fixed",
@@ -1699,7 +1706,7 @@ function apply(w: Working, c: VesselCommand) {
         "mount" in found &&
         found.mount.attach === "face" &&
         !!spec &&
-        (isSideGun(spec) || spec.category === "propulsion");
+        (isSidePart(spec) || spec.category === "propulsion");
       if ((kind === "side" && !faceRemovable) || kind === "door")
         throw new Refused(
           "piece.fixed",
@@ -2460,7 +2467,7 @@ function sideGunCandidates(
   catalog: Catalog,
 ): { at: [number, number]; turn: "port" | "starboard" }[] {
   const spec = catalog.get(what);
-  if (!spec || !isSideGun(spec)) return [];
+  if (!spec || !isSidePart(spec)) return [];
   const span = spec.cells[0];
   const { geoms } = benchOf(doc, catalog);
   const seen = new Set<string>();
@@ -2517,7 +2524,7 @@ export function hasSideGunSlot(
   }: { catalog: Catalog; profile?: VesselProfile; ignoreId?: string },
 ): boolean {
   const spec = catalog.get(what);
-  if (!spec || !isSideGun(spec)) return false;
+  if (!spec || !isSidePart(spec)) return false;
   const cacheKey = `${catalog.revision}|${profile?.withinPlan ? 1 : 0}|${what}|${ignoreId ?? ""}`;
   const hit = sideGunSlotCache.get(doc)?.get(cacheKey);
   if (hit) return hit.length > 0;
@@ -2543,7 +2550,7 @@ export function sideGunSlots(
   }: { catalog: Catalog; profile?: VesselProfile; ignoreId?: string },
 ): SideGunSlot[] {
   const spec = catalog.get(what);
-  if (!spec || !isSideGun(spec)) return [];
+  if (!spec || !isSidePart(spec)) return [];
   const cacheKey = `${catalog.revision}|${profile?.withinPlan ? 1 : 0}|${what}|${ignoreId ?? ""}`;
   let byDoc = sideGunSlotCache.get(doc);
   if (!byDoc) {

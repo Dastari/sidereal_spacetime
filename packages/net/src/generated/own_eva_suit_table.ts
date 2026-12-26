@@ -25,4 +25,5 @@ export default __t.row({
   maglockRequested: __t.bool().name("maglock_requested"),
   maglockActive: __t.bool().name("maglock_active"),
   revision: __t.u64(),
+  nightVision: __t.bool().name("night_vision"),
 });

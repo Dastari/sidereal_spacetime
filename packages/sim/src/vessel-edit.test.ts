@@ -845,7 +845,7 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
 
   it("stamps every predefined room in all four orientations with auto-doors, walkability, undo, and 100% return (#940)", () => {
     const heron = prefabById("fed.m.heron-plan")!;
-    // Remove starboard bow RCS on y=-5, then expand a clean 4 × 4 hull bay at [18..22, -9..-5]
+    // Remove starboard bow RCS and front light on y=-5, then expand a clean 4 × 4 hull bay at [18..22, -9..-5]
     // (touching `mess` at [21, -5] and `wc` at [17, -6], with zero canopies).
     const bayCells: [number, number][] = [];
     for (let y = -6; y >= -9; y--)
@@ -854,6 +854,7 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
       heron,
       [
         { do: "remove", id: "rcs-c" },
+        { do: "remove", id: "front-light-s" },
         ...bayCells.map((cell) => ({ do: "hull-add" as const, cell })),
       ],
       PLAYER_PROFILE,
@@ -1196,6 +1197,7 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
     const chain = edit(
       WREN_PLAN,
       [
+        { do: "remove", id: "front-light-p" },
         { do: "hull-add", cell: [5, 4] },
         { do: "hull-add", cell: [6, 4] },
         {
@@ -1270,7 +1272,10 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
 
     const withFinger = edit(
       WREN_PLAN,
-      [{ do: "hull-add", cell: [6, 4] }],
+      [
+        { do: "remove", id: "front-light-p" },
+        { do: "hull-add", cell: [6, 4] },
+      ],
       PLAYER_PROFILE,
     );
     expect(withFinger.ok).toBe(true);
@@ -1297,4 +1302,33 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
       }
     }
   });
+});
+
+it("a player puts a lamp on a side or on the roof, and takes it off again", () => {
+  const what = "front-light.sm",
+    [slot] = sideGunSlots(WREN_PLAN, what, {
+      catalog,
+      profile: PLAYER_PROFILE,
+    });
+  const side = done(
+      WREN_PLAN,
+      [{ do: "place", id: "lamp-a", what, at: slot!.at, turn: slot!.turn }],
+      PLAYER_PROFILE,
+    ),
+    both = done(
+      side.document,
+      [{ do: "place", id: "lamp-b", what, at: [9, 1], turn: "fore" }],
+      PLAYER_PROFILE,
+    ),
+    attach = (doc: ShipPrefabDocumentV1) =>
+      ["lamp-a", "lamp-b"].map(
+        (id) => doc.mounts.find((m) => m.id === id)?.attach,
+      );
+  expect(attach(both.document)).toEqual(["face", "top"]);
+  expect(
+    attach(
+      done(both.document, [{ do: "remove", id: "lamp-a" }], PLAYER_PROFILE)
+        .document,
+    ),
+  ).toEqual([undefined, "top"]);
 });

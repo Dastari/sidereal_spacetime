@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { starKind } from "@sidereal/content/stars";
 import type { MapBody } from "@sidereal/content/system-map";
 /** Catalog portraits are derived from hash-matched asset renders, never loaded as 3D scenes. */
 export function useCelestialSnapshots(bodies: readonly MapBody[]) {
@@ -20,10 +21,11 @@ export function useCelestialSnapshots(bodies: readonly MapBody[]) {
     return () => controller.abort();
   }, []);
   return Object.fromEntries(
-    bodies.flatMap((b) =>
-      b.appearance && entries[b.appearance]
-        ? [[b.id, entries[b.appearance].url]]
-        : [],
-    ),
+    bodies.flatMap((b) => {
+      // The first star keeps its name in every map and shows the picture of its kind.
+      const portrait =
+        b.appearance && entries[starKind(b.appearance)?.id ?? b.appearance];
+      return portrait ? [[b.id, portrait.url]] : [];
+    }),
   );
 }

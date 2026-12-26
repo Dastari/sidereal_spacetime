@@ -1,0 +1,3671 @@
+{
+  "schema": "sidereal.ship-prefab.v1",
+  "revision": 3,
+  "decks": [
+    {
+      "index": 0,
+      "name": "Main deck"
+    }
+  ],
+  "edges": [
+    {
+      "id": "d-eng",
+      "deck": 0,
+      "a": [6, -1],
+      "b": [6, 0],
+      "type": "door.blast"
+    },
+    {
+      "id": "w-eng",
+      "deck": 0,
+      "a": [6, 0],
+      "b": [6, 1],
+      "type": "window"
+    },
+    {
+      "id": "cargo-inner",
+      "deck": 0,
+      "a": [7, -4],
+      "b": [9, -4],
+      "type": "door.blast"
+    },
+    {
+      "id": "o-triage",
+      "deck": 0,
+      "a": [6, -1],
+      "b": [11, -1],
+      "type": "open"
+    },
+    {
+      "id": "o-reception",
+      "deck": 0,
+      "a": [11, -1],
+      "b": [18, -1],
+      "type": "open"
+    },
+    {
+      "id": "d-triage",
+      "deck": 0,
+      "a": [11, -4],
+      "b": [11, -2],
+      "type": "door.sliding"
+    },
+    {
+      "id": "d-theatre",
+      "deck": 0,
+      "a": [7, 1],
+      "b": [9, 1],
+      "type": "door.sliding"
+    },
+    {
+      "id": "d-sterile",
+      "deck": 0,
+      "a": [7, 5],
+      "b": [9, 5],
+      "type": "door.sliding"
+    },
+    {
+      "id": "d-ante",
+      "deck": 0,
+      "a": [11, 1],
+      "b": [13, 1],
+      "type": "door.airlock"
+    },
+    {
+      "id": "d-iso",
+      "deck": 0,
+      "a": [10, 3],
+      "b": [12, 3],
+      "type": "door.airlock"
+    },
+    {
+      "id": "d-ward",
+      "deck": 0,
+      "a": [15, 1],
+      "b": [17, 1],
+      "type": "door.sliding"
+    },
+    {
+      "id": "d-pharm",
+      "deck": 0,
+      "a": [11, -5],
+      "b": [13, -5],
+      "type": "door.standard"
+    },
+    {
+      "id": "personnel-inner",
+      "deck": 0,
+      "a": [13, -5],
+      "b": [15, -5],
+      "type": "door.airlock"
+    },
+    {
+      "id": "d-wc",
+      "deck": 0,
+      "a": [16, -5],
+      "b": [18, -5],
+      "type": "door.standard"
+    },
+    {
+      "id": "d-crew",
+      "deck": 0,
+      "a": [18, -1],
+      "b": [18, 1],
+      "type": "door.blast"
+    },
+    {
+      "id": "d-cabin",
+      "deck": 0,
+      "a": [20, 1],
+      "b": [22, 1],
+      "type": "door.standard"
+    },
+    {
+      "id": "d-mess",
+      "deck": 0,
+      "a": [18, -1],
+      "b": [20, -1],
+      "type": "door.standard"
+    },
+    {
+      "id": "d-bridge",
+      "deck": 0,
+      "a": [22, -1],
+      "b": [22, 1],
+      "type": "door.sliding"
+    },
+    {
+      "id": "w-iso",
+      "deck": 0,
+      "a": [13, 4],
+      "b": [13, 7],
+      "type": "window"
+    },
+    {
+      "id": "canopy-ward",
+      "deck": 0,
+      "a": [18, 9],
+      "b": [13, 9],
+      "type": "canopy"
+    },
+    {
+      "id": "canopy-nose",
+      "deck": 0,
+      "a": [22, -5],
+      "b": [22, 5],
+      "type": "canopy"
+    }
+  ],
+  "skylights": [],
+  "id": "fed.m.heron-plan",
+  "name": "Heron",
+  "faction": "Federation",
+  "theme": "federation",
+  "sizeClass": "M",
+  "role": "Medical tender",
+  "description": "Small hospital that comes to the patient.",
+  "volumes": [
+    {
+      "id": "hull",
+      "kind": "hull",
+      "height": "deck",
+      "deck": 0,
+      "tiles": [
+        {
+          "x": 22,
+          "y": -5,
+          "shape": "slope2",
+          "rot": 2,
+          "reflected": true
+        },
+        {
+          "x": 24,
+          "y": -4,
+          "shape": "slope2",
+          "rot": 2,
+          "reflected": true
+        },
+        {
+          "x": 24,
+          "y": 3,
+          "shape": "slope2",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 22,
+          "y": 4,
+          "shape": "slope2",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 12,
+          "y": 8,
+          "shape": "slope1",
+          "rot": 1,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": 8,
+          "shape": "slope1",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": -9,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": -8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": -7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": -6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": 5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": 6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": 7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": 8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": -9,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": -8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": -7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": -6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": 5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": 6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": 7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": 8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": -9,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": -8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": -7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": -6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": 5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": 6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": 7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": -9,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": -8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": -7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": -6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": 5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": 6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": 7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": -9,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": -8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": -7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": -6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": 5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": 6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 8,
+          "y": 7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": -9,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": -8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": -7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": -6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": 5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": 6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 9,
+          "y": 7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": -9,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": -8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": -7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": -6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": 5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": 6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 10,
+          "y": 7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 11,
+          "y": -9,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 11,
+          "y": -8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 11,
+          "y": -7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 11,
+          "y": -6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 11,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 11,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 11,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 11,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 11,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 11,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 11,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 11,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 11,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 11,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 11,
+          "y": 5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 11,
+          "y": 6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 11,
+          "y": 7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 12,
+          "y": -9,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 12,
+          "y": -8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 12,
+          "y": -7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 12,
+          "y": -6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 12,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 12,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 12,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 12,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 12,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 12,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 12,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 12,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 12,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 12,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 12,
+          "y": 5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 12,
+          "y": 6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 12,
+          "y": 7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 13,
+          "y": -9,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 13,
+          "y": -8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 13,
+          "y": -7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 13,
+          "y": -6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 13,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 13,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 13,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 13,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 13,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 13,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 13,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 13,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 13,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 13,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 13,
+          "y": 5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 13,
+          "y": 6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 13,
+          "y": 7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 13,
+          "y": 8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 14,
+          "y": -9,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 14,
+          "y": -8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 14,
+          "y": -7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 14,
+          "y": -6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 14,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 14,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 14,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 14,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 14,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 14,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 14,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 14,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 14,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 14,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 14,
+          "y": 5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 14,
+          "y": 6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 14,
+          "y": 7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 14,
+          "y": 8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 15,
+          "y": -9,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 15,
+          "y": -8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 15,
+          "y": -7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 15,
+          "y": -6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 15,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 15,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 15,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 15,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 15,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 15,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 15,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 15,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 15,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 15,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 15,
+          "y": 5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 15,
+          "y": 6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 15,
+          "y": 7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 15,
+          "y": 8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 16,
+          "y": -9,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 16,
+          "y": -8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 16,
+          "y": -7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 16,
+          "y": -6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 16,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 16,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 16,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 16,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 16,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 16,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 16,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 16,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 16,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 16,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 16,
+          "y": 5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 16,
+          "y": 6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 16,
+          "y": 7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 16,
+          "y": 8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 17,
+          "y": -9,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 17,
+          "y": -8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 17,
+          "y": -7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 17,
+          "y": -6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 17,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 17,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 17,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 17,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 17,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 17,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 17,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 17,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 17,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 17,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 17,
+          "y": 5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 17,
+          "y": 6,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 17,
+          "y": 7,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 17,
+          "y": 8,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 18,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 18,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 18,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 18,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 18,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 18,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 18,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 18,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 18,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 18,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 19,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 19,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 19,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 19,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 19,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 19,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 19,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 19,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 19,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 19,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 20,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 20,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 20,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 20,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 20,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 20,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 20,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 20,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 20,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 20,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 21,
+          "y": -5,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 21,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 21,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 21,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 21,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 21,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 21,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 21,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 21,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 21,
+          "y": 4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 22,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 22,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 22,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 22,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 22,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 22,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 22,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 22,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 23,
+          "y": -4,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 23,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 23,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 23,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 23,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 23,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 23,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 23,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 24,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 24,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 24,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 24,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 24,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 24,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 25,
+          "y": -3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 25,
+          "y": -2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 25,
+          "y": -1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 25,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 25,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 25,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": -9,
+          "shape": "arc4",
+          "rot": 2,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": 5,
+          "shape": "arc4",
+          "rot": 1,
+          "reflected": false
+        }
+      ],
+      "spine": true
+    }
+  ],
+  "rooms": [
+    {
+      "id": "eng",
+      "label": "MACHINE ROOM",
+      "type": "engineering",
+      "deck": 0,
+      "rect": [1, -7, 6, 7],
+      "placedOnly": true
+    },
+    {
+      "id": "bay",
+      "label": "AMBULANCE BAY",
+      "type": "cargo",
+      "deck": 0,
+      "rect": [6, -9, 11, -4],
+      "cargoGrid": [10, -8, 11, -4],
+      "placedOnly": true
+    },
+    {
+      "id": "triage",
+      "label": "TRIAGE",
+      "type": "medbay",
+      "deck": 0,
+      "rect": [6, -4, 11, -1],
+      "placedOnly": true
+    },
+    {
+      "id": "theatre",
+      "label": "THEATRE",
+      "type": "medbay",
+      "deck": 0,
+      "rect": [6, 1, 10, 5],
+      "placedOnly": true
+    },
+    {
+      "id": "sterile",
+      "label": "STERILE STORE",
+      "type": "medbay",
+      "deck": 0,
+      "rect": [6, 5, 10, 8],
+      "placedOnly": true
+    },
+    {
+      "id": "ante",
+      "label": "GOWN LOCK",
+      "type": "corridor",
+      "deck": 0,
+      "rect": [10, 1, 13, 3],
+      "placedOnly": true,
+      "finish": {
+        "use": "suits",
+        "floor": "tile"
+      }
+    },
+    {
+      "id": "iso",
+      "label": "ISOLATION",
+      "type": "medbay",
+      "deck": 0,
+      "rect": [10, 3, 13, 8],
+      "placedOnly": true
+    },
+    {
+      "id": "ward",
+      "label": "STAR WARD",
+      "type": "medbay",
+      "deck": 0,
+      "rect": [13, 1, 18, 9],
+      "placedOnly": true,
+      "finish": {
+        "lamp": "warm"
+      }
+    },
+    {
+      "id": "way",
+      "label": "CLINIC HALL",
+      "type": "corridor",
+      "deck": 0,
+      "rect": [6, -1, 18, 1],
+      "placedOnly": true
+    },
+    {
+      "id": "reception",
+      "label": "RECEPTION",
+      "type": "lounge",
+      "deck": 0,
+      "rect": [11, -5, 18, -1],
+      "placedOnly": true
+    },
+    {
+      "id": "pharmacy",
+      "label": "PHARMACY",
+      "type": "medbay",
+      "deck": 0,
+      "rect": [11, -8, 13, -5],
+      "placedOnly": true,
+      "finish": {
+        "lamp": "warm"
+      }
+    },
+    {
+      "id": "lock",
+      "label": "AIRLOCK",
+      "type": "airlock",
+      "deck": 0,
+      "rect": [13, -9, 16, -5],
+      "placedOnly": true
+    },
+    {
+      "id": "wc",
+      "label": "WASHROOM",
+      "type": "corridor",
+      "deck": 0,
+      "rect": [16, -8, 18, -5],
+      "placedOnly": true,
+      "finish": {
+        "use": "washroom"
+      }
+    },
+    {
+      "id": "neck",
+      "label": "CREW WAY",
+      "type": "corridor",
+      "deck": 0,
+      "rect": [18, -1, 22, 1],
+      "placedOnly": true
+    },
+    {
+      "id": "cabin",
+      "label": "STAFF CABIN",
+      "type": "quarters",
+      "deck": 0,
+      "rect": [18, 1, 22, 5],
+      "placedOnly": true,
+      "finish": {
+        "tone": "secondary"
+      }
+    },
+    {
+      "id": "mess",
+      "label": "STAFF MESS",
+      "type": "galley",
+      "deck": 0,
+      "rect": [18, -5, 22, -1],
+      "placedOnly": true
+    },
+    {
+      "id": "bridge",
+      "label": "BRIDGE",
+      "type": "bridge",
+      "deck": 0,
+      "rect": [22, -5, 26, 5],
+      "placedOnly": true
+    }
+  ],
+  "mounts": [
+    {
+      "id": "personnel-outer",
+      "component": "airlock.exterior.md",
+      "attach": "edge",
+      "at": [14, -9],
+      "normal": "starboard"
+    },
+    {
+      "id": "cargo-outer",
+      "component": "cargo-door.4m",
+      "attach": "edge",
+      "at": [8, -9],
+      "normal": "starboard"
+    },
+    {
+      "id": "main-a",
+      "component": "thrust-block.lg",
+      "attach": "face",
+      "at": [0, -3.5],
+      "normal": "aft"
+    },
+    {
+      "id": "main-b",
+      "component": "thrust-block.lg",
+      "attach": "face",
+      "at": [0, 0],
+      "normal": "aft"
+    },
+    {
+      "id": "main-c",
+      "component": "thrust-block.lg",
+      "attach": "face",
+      "at": [0, 3.5],
+      "normal": "aft"
+    },
+    {
+      "id": "rcs-a",
+      "component": "rcs.md",
+      "attach": "face",
+      "at": [5, -9],
+      "normal": "starboard"
+    },
+    {
+      "id": "rcs-b",
+      "component": "rcs.md",
+      "attach": "face",
+      "at": [5, 9],
+      "normal": "port"
+    },
+    {
+      "id": "rcs-c",
+      "component": "rcs.md",
+      "attach": "face",
+      "at": [20, -5],
+      "normal": "starboard"
+    },
+    {
+      "id": "rcs-d",
+      "component": "rcs.md",
+      "attach": "face",
+      "at": [20, 5],
+      "normal": "port"
+    },
+    {
+      "id": "rad-a",
+      "component": "radiator.lg",
+      "attach": "top",
+      "at": [1, 1]
+    },
+    {
+      "id": "rad-b",
+      "component": "radiator.lg",
+      "attach": "top",
+      "at": [1, -4]
+    },
+    {
+      "id": "rad-c",
+      "component": "radiator.md",
+      "attach": "top",
+      "at": [4, -1]
+    },
+    {
+      "id": "shield-a",
+      "component": "shield-emitter.sm",
+      "attach": "top",
+      "at": [11, 5]
+    },
+    {
+      "id": "shield-b",
+      "component": "shield-emitter.sm",
+      "attach": "top",
+      "at": [16, -7]
+    },
+    {
+      "id": "reactor",
+      "component": "reactor.lg",
+      "attach": "interior",
+      "at": [1, -2],
+      "normal": "port"
+    },
+    {
+      "id": "fuel",
+      "component": "fuel-tank.lg",
+      "attach": "interior",
+      "at": [1, -7],
+      "normal": "fore"
+    },
+    {
+      "id": "coolant",
+      "component": "coolant-pump.lg",
+      "attach": "interior",
+      "at": [1, -4],
+      "normal": "port"
+    },
+    {
+      "id": "battery",
+      "component": "battery.md",
+      "attach": "interior",
+      "at": [1, 4],
+      "normal": "fore"
+    },
+    {
+      "id": "shield",
+      "component": "shield-generator.md",
+      "attach": "interior",
+      "at": [4, -7],
+      "normal": "port"
+    },
+    {
+      "id": "life",
+      "component": "life-support.lg",
+      "attach": "interior",
+      "at": [1, 2],
+      "normal": "fore"
+    },
+    {
+      "id": "oxygen",
+      "component": "oxygen-tank.md",
+      "attach": "interior",
+      "at": [6, 7],
+      "normal": "starboard"
+    },
+    {
+      "id": "engineer",
+      "component": "console.engineering.sm",
+      "attach": "interior",
+      "at": [4, 6],
+      "normal": "port"
+    },
+    {
+      "id": "bunk-a",
+      "component": "crew-bunk.sm",
+      "attach": "interior",
+      "at": [18, 4],
+      "normal": "starboard"
+    },
+    {
+      "id": "bunk-b",
+      "component": "crew-bunk.sm",
+      "attach": "interior",
+      "at": [18, 1],
+      "normal": "fore"
+    },
+    {
+      "id": "helm",
+      "component": "console.navigation.sm",
+      "attach": "interior",
+      "at": [24.5, -0.5],
+      "normal": "fore"
+    },
+    {
+      "id": "sensors",
+      "component": "console.sensor.sm",
+      "attach": "interior",
+      "at": [24, 1.5],
+      "normal": "fore"
+    },
+    {
+      "id": "command",
+      "component": "console.command.sm",
+      "attach": "interior",
+      "at": [24, -2.5],
+      "normal": "fore"
+    },
+    {
+      "id": "core",
+      "component": "computer-core.md",
+      "attach": "interior",
+      "at": [22, -4],
+      "normal": "port"
+    },
+    {
+      "id": "defense",
+      "component": "point-defense.sm",
+      "attach": "top",
+      "at": [13, -1],
+      "tile": "defense"
+    },
+    {
+      "id": "sensor",
+      "component": "sensor-dish.md",
+      "attach": "top",
+      "at": [18, -1],
+      "tile": "sensor"
+    }
+  ],
+  "fixtures": [
+    {
+      "id": "post-front",
+      "design": "cabin.command.front",
+      "at": [24.5, -1.5],
+      "facing": "aft"
+    },
+    {
+      "id": "post-s",
+      "design": "cabin.command.side",
+      "at": [23.25, -1.5],
+      "facing": "port"
+    },
+    {
+      "id": "post-p",
+      "design": "cabin.command.side",
+      "at": [23.25, 1],
+      "facing": "starboard"
+    },
+    {
+      "id": "bench",
+      "design": "cabin.workbench",
+      "at": [2.2, 6.15],
+      "facing": "starboard"
+    },
+    {
+      "id": "tools",
+      "design": "shipyard.equipment.wall-locker",
+      "at": [1.25, 6.3],
+      "facing": "starboard"
+    },
+    {
+      "id": "triage-bed",
+      "design": "shipyard.equipment.medical-bed",
+      "at": [6.2, -3.1],
+      "facing": "fore"
+    },
+    {
+      "id": "triage-store",
+      "design": "shipyard.equipment.wall-locker",
+      "at": [9.6, -1.7],
+      "facing": "starboard"
+    },
+    {
+      "id": "instruments-a",
+      "design": "shipyard.equipment.wall-locker",
+      "at": [9.3, 1.9],
+      "facing": "aft"
+    },
+    {
+      "id": "instruments-b",
+      "design": "shipyard.equipment.wall-locker",
+      "at": [9.3, 2.65],
+      "facing": "aft"
+    },
+    {
+      "id": "instruments-c",
+      "design": "shipyard.equipment.wall-locker",
+      "at": [9.3, 3.4],
+      "facing": "aft"
+    },
+    {
+      "id": "sterile-a",
+      "design": "shipyard.equipment.wall-locker",
+      "at": [9.3, 5.9],
+      "facing": "aft"
+    },
+    {
+      "id": "sterile-b",
+      "design": "shipyard.equipment.wall-locker",
+      "at": [9.3, 6.65],
+      "facing": "aft"
+    },
+    {
+      "id": "gowns",
+      "design": "shipyard.equipment.wall-locker",
+      "at": [10.2, 1.2],
+      "facing": "fore"
+    },
+    {
+      "id": "iso-bed",
+      "design": "shipyard.equipment.medical-bed",
+      "at": [10.2, 5.7],
+      "facing": "fore"
+    },
+    {
+      "id": "iso-store",
+      "design": "shipyard.equipment.wall-locker",
+      "at": [12, 7.3],
+      "facing": "starboard"
+    },
+    {
+      "id": "ward-a",
+      "design": "shipyard.equipment.medical-bed",
+      "at": [13.2, 2.4],
+      "facing": "port"
+    },
+    {
+      "id": "ward-b",
+      "design": "shipyard.equipment.medical-bed",
+      "at": [13.2, 4.2],
+      "facing": "port"
+    },
+    {
+      "id": "ward-c",
+      "design": "shipyard.equipment.medical-bed",
+      "at": [13.2, 6],
+      "facing": "port"
+    },
+    {
+      "id": "ward-d",
+      "design": "shipyard.equipment.medical-bed",
+      "at": [15.9, 2.4],
+      "facing": "port"
+    },
+    {
+      "id": "ward-e",
+      "design": "shipyard.equipment.medical-bed",
+      "at": [15.9, 4.2],
+      "facing": "port"
+    },
+    {
+      "id": "ward-f",
+      "design": "shipyard.equipment.medical-bed",
+      "at": [15.9, 6],
+      "facing": "port"
+    },
+    {
+      "id": "ward-sofa",
+      "design": "cabin.sofa.2",
+      "at": [14.5, 7.95],
+      "facing": "port"
+    },
+    {
+      "id": "waiting",
+      "design": "shipyard.equipment.lounge-sofa",
+      "at": [12.2, -3.4],
+      "facing": "port"
+    },
+    {
+      "id": "pharmacy-a",
+      "design": "shipyard.equipment.wall-locker",
+      "at": [11.2, -7.8],
+      "facing": "port"
+    },
+    {
+      "id": "pharmacy-b",
+      "design": "shipyard.equipment.wall-locker",
+      "at": [11.95, -7.8],
+      "facing": "port"
+    },
+    {
+      "id": "locker-a",
+      "design": "shipyard.equipment.wall-locker",
+      "at": [21.3, 2.2],
+      "facing": "aft"
+    },
+    {
+      "id": "locker-b",
+      "design": "shipyard.equipment.wall-locker",
+      "at": [21.3, 2.95],
+      "facing": "aft"
+    },
+    {
+      "id": "stretcher",
+      "design": "cabin.stretcher",
+      "at": [7.9, -6.4],
+      "facing": "aft"
+    },
+    {
+      "id": "suits-a",
+      "design": "cabin.locker.suit",
+      "at": [6.2, -8.25],
+      "facing": "fore"
+    },
+    {
+      "id": "suits-b",
+      "design": "cabin.locker.suit",
+      "at": [6.2, -7.25],
+      "facing": "fore"
+    },
+    {
+      "id": "scanner",
+      "design": "cabin.scanner",
+      "at": [6.2, 1.75],
+      "facing": "fore"
+    },
+    {
+      "id": "operating",
+      "design": "cabin.table.operating",
+      "at": [7.25, 1.9],
+      "facing": "port"
+    },
+    {
+      "id": "sterile-basin",
+      "design": "cabin.basin",
+      "at": [6.2, 5.3],
+      "facing": "fore"
+    },
+    {
+      "id": "iso-toilet",
+      "design": "cabin.toilet",
+      "at": [12.1, 3.9],
+      "facing": "aft"
+    },
+    {
+      "id": "iso-basin",
+      "design": "cabin.basin",
+      "at": [12.3, 4.7],
+      "facing": "aft"
+    },
+    {
+      "id": "desk",
+      "design": "cabin.desk",
+      "at": [15.2, -2.6],
+      "facing": "port"
+    },
+    {
+      "id": "desk-chair",
+      "design": "cabin.chair.desk",
+      "at": [15.55, -1.95],
+      "facing": "starboard"
+    },
+    {
+      "id": "shower",
+      "design": "cabin.shower",
+      "at": [16.2, -7.8],
+      "facing": "port"
+    },
+    {
+      "id": "toilet",
+      "design": "cabin.toilet",
+      "at": [17.1, -7.8],
+      "facing": "port"
+    },
+    {
+      "id": "basin",
+      "design": "cabin.basin",
+      "at": [17.3, -6.9],
+      "facing": "aft"
+    },
+    {
+      "id": "sink",
+      "design": "cabin.sink",
+      "at": [18.2, -4.8],
+      "facing": "port"
+    },
+    {
+      "id": "stove",
+      "design": "cabin.stove",
+      "at": [19.2, -4.8],
+      "facing": "port"
+    },
+    {
+      "id": "cold-store",
+      "design": "cabin.cold-store",
+      "at": [20.2, -4.8],
+      "facing": "port"
+    },
+    {
+      "id": "table",
+      "design": "cabin.table",
+      "at": [20.1, -3.1],
+      "facing": "fore"
+    },
+    {
+      "id": "chair-a",
+      "design": "cabin.chair",
+      "at": [19.5, -2.85],
+      "facing": "fore"
+    },
+    {
+      "id": "chair-b",
+      "design": "cabin.chair",
+      "at": [21.2, -2.85],
+      "facing": "aft"
+    },
+    {
+      "id": "chair-c",
+      "design": "cabin.chair",
+      "at": [20.35, -1.95],
+      "facing": "starboard"
+    },
+    {
+      "id": "chair",
+      "design": "shipyard.equipment.pilot-seat",
+      "at": [23.5, -0.5],
+      "facing": "fore"
+    }
+  ],
+  "wakeBeside": "bunk-a",
+  "logic": {
+    "devices": [
+      {
+        "id": "personnel-controller",
+        "kind": "airlock-controller",
+        "cycleS": 3
+      },
+      {
+        "id": "personnel-inner-actuator",
+        "kind": "door",
+        "door": "personnel-inner"
+      },
+      {
+        "id": "personnel-outer-actuator",
+        "kind": "door",
+        "door": "personnel-outer"
+      },
+      {
+        "id": "personnel-inside",
+        "kind": "button",
+        "at": [15.5, -9],
+        "normal": "port"
+      },
+      {
+        "id": "personnel-outside",
+        "kind": "button",
+        "at": [15.5, -9],
+        "normal": "starboard"
+      },
+      {
+        "id": "personnel-hall",
+        "kind": "button",
+        "at": [15.5, -5],
+        "normal": "port"
+      },
+      {
+        "id": "cargo-controller",
+        "kind": "airlock-controller",
+        "cycleS": 3
+      },
+      {
+        "id": "cargo-inner-actuator",
+        "kind": "door",
+        "door": "cargo-inner"
+      },
+      {
+        "id": "cargo-outer-actuator",
+        "kind": "door",
+        "door": "cargo-outer"
+      },
+      {
+        "id": "cargo-inside",
+        "kind": "button",
+        "at": [10.5, -9],
+        "normal": "port"
+      },
+      {
+        "id": "cargo-outside",
+        "kind": "button",
+        "at": [10.5, -9],
+        "normal": "starboard"
+      },
+      {
+        "id": "cargo-hall",
+        "kind": "button",
+        "at": [9.5, -4],
+        "normal": "port"
+      }
+    ],
+    "links": [
+      {
+        "id": "w.personnel-controller.inner.personnel-inner-actuator.comman",
+        "from": {
+          "device": "personnel-controller",
+          "port": "inner"
+        },
+        "to": {
+          "device": "personnel-inner-actuator",
+          "port": "command"
+        }
+      },
+      {
+        "id": "w.personnel-controller.outer.personnel-outer-actuator.comman",
+        "from": {
+          "device": "personnel-controller",
+          "port": "outer"
+        },
+        "to": {
+          "device": "personnel-outer-actuator",
+          "port": "command"
+        }
+      },
+      {
+        "id": "w.personnel-inner-actuator.state.personnel-controller.inner-",
+        "from": {
+          "device": "personnel-inner-actuator",
+          "port": "state"
+        },
+        "to": {
+          "device": "personnel-controller",
+          "port": "inner_state"
+        }
+      },
+      {
+        "id": "w.personnel-outer-actuator.state.personnel-controller.outer-",
+        "from": {
+          "device": "personnel-outer-actuator",
+          "port": "state"
+        },
+        "to": {
+          "device": "personnel-controller",
+          "port": "outer_state"
+        }
+      },
+      {
+        "id": "w.personnel-inside.pressed.personnel-controller.cycle",
+        "from": {
+          "device": "personnel-inside",
+          "port": "pressed"
+        },
+        "to": {
+          "device": "personnel-controller",
+          "port": "cycle"
+        }
+      },
+      {
+        "id": "w.personnel-controller.light.personnel-inside.light",
+        "from": {
+          "device": "personnel-controller",
+          "port": "light"
+        },
+        "to": {
+          "device": "personnel-inside",
+          "port": "light"
+        }
+      },
+      {
+        "id": "w.personnel-outside.pressed.personnel-controller.cycle",
+        "from": {
+          "device": "personnel-outside",
+          "port": "pressed"
+        },
+        "to": {
+          "device": "personnel-controller",
+          "port": "cycle"
+        }
+      },
+      {
+        "id": "w.personnel-controller.light.personnel-outside.light",
+        "from": {
+          "device": "personnel-controller",
+          "port": "light"
+        },
+        "to": {
+          "device": "personnel-outside",
+          "port": "light"
+        }
+      },
+      {
+        "id": "w.personnel-hall.pressed.personnel-controller.open-inner",
+        "from": {
+          "device": "personnel-hall",
+          "port": "pressed"
+        },
+        "to": {
+          "device": "personnel-controller",
+          "port": "open_inner"
+        }
+      },
+      {
+        "id": "w.personnel-controller.light.personnel-hall.light",
+        "from": {
+          "device": "personnel-controller",
+          "port": "light"
+        },
+        "to": {
+          "device": "personnel-hall",
+          "port": "light"
+        }
+      },
+      {
+        "id": "w.cargo-controller.inner.cargo-inner-actuator.command",
+        "from": {
+          "device": "cargo-controller",
+          "port": "inner"
+        },
+        "to": {
+          "device": "cargo-inner-actuator",
+          "port": "command"
+        }
+      },
+      {
+        "id": "w.cargo-controller.outer.cargo-outer-actuator.command",
+        "from": {
+          "device": "cargo-controller",
+          "port": "outer"
+        },
+        "to": {
+          "device": "cargo-outer-actuator",
+          "port": "command"
+        }
+      },
+      {
+        "id": "w.cargo-inner-actuator.state.cargo-controller.inner-state",
+        "from": {
+          "device": "cargo-inner-actuator",
+          "port": "state"
+        },
+        "to": {
+          "device": "cargo-controller",
+          "port": "inner_state"
+        }
+      },
+      {
+        "id": "w.cargo-outer-actuator.state.cargo-controller.outer-state",
+        "from": {
+          "device": "cargo-outer-actuator",
+          "port": "state"
+        },
+        "to": {
+          "device": "cargo-controller",
+          "port": "outer_state"
+        }
+      },
+      {
+        "id": "w.cargo-inside.pressed.cargo-controller.cycle",
+        "from": {
+          "device": "cargo-inside",
+          "port": "pressed"
+        },
+        "to": {
+          "device": "cargo-controller",
+          "port": "cycle"
+        }
+      },
+      {
+        "id": "w.cargo-controller.light.cargo-inside.light",
+        "from": {
+          "device": "cargo-controller",
+          "port": "light"
+        },
+        "to": {
+          "device": "cargo-inside",
+          "port": "light"
+        }
+      },
+      {
+        "id": "w.cargo-outside.pressed.cargo-controller.cycle",
+        "from": {
+          "device": "cargo-outside",
+          "port": "pressed"
+        },
+        "to": {
+          "device": "cargo-controller",
+          "port": "cycle"
+        }
+      },
+      {
+        "id": "w.cargo-controller.light.cargo-outside.light",
+        "from": {
+          "device": "cargo-controller",
+          "port": "light"
+        },
+        "to": {
+          "device": "cargo-outside",
+          "port": "light"
+        }
+      },
+      {
+        "id": "w.cargo-hall.pressed.cargo-controller.open-inner",
+        "from": {
+          "device": "cargo-hall",
+          "port": "pressed"
+        },
+        "to": {
+          "device": "cargo-controller",
+          "port": "open_inner"
+        }
+      },
+      {
+        "id": "w.cargo-controller.light.cargo-hall.light",
+        "from": {
+          "device": "cargo-controller",
+          "port": "light"
+        },
+        "to": {
+          "device": "cargo-hall",
+          "port": "light"
+        }
+      }
+    ]
+  },
+  "markings": {
+    "name": "HERON",
+    "number": "OC-19",
+    "emblem": "planet"
+  },
+  "mountTiles": [
+    {
+      "id": "defense",
+      "kind": "turret",
+      "size": "MD",
+      "at": [13, -1],
+      "facing": "fore"
+    },
+    {
+      "id": "sensor",
+      "kind": "fixed",
+      "size": "MD",
+      "at": [18, -1],
+      "facing": "fore"
+    }
+  ]
+}

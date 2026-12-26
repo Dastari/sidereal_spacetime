@@ -5,6 +5,7 @@ import type {
 } from "@sidereal/canvas-ui/entry";
 import { STARTER_EQUIPMENT } from "@sidereal/content/definition-references";
 import { itemDefinitionOf } from "@sidereal/content/item-presentation";
+import { STATION_PLANS } from "@sidereal/content/station-plan";
 import type { DbConnection } from "@sidereal/net";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import type { CharacterPreviewAppearance } from "@sidereal/render/character-preview";
@@ -111,8 +112,12 @@ export function createRosterReader() {
     ): CharacterEntry[] {
       const active = activeCharacter(db);
       const ships = [...db.ownShips.iter()];
-      // Aboard a station, a character's "ship" is that station.
-      const stations = [...(db.visibleStations?.iter() ?? [])];
+      // Aboard a station, a character's "ship" is that station. The server tells of those in the
+      // system of the active character only; the others are known by their plan.
+      const stations = [
+        ...(db.visibleStations?.iter() ?? []),
+        ...STATION_PLANS.map(({ id, name }) => ({ stationId: id, name })),
+      ];
       const looks = [...db.ownAppearance.iter()];
       const equipped = rosterEquipment(db.ownRosterEquipment?.iter() ?? []);
       // The server sends rows in no fixed order, and an update moves a row in the

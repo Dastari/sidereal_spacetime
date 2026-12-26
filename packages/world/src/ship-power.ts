@@ -1,3 +1,4 @@
+import { shipLampSpec, type ShipLampKind } from "@sidereal/content/ship-lamps";
 import {
   deletePart,
   insertPart,
@@ -78,6 +79,7 @@ import {
   STEP_MICROS,
   stepWindow,
 } from "./world-clock";
+import { lampsAreOn, noteLampPower } from "./ship-lamps";
 import {
   dropPowerLevel,
   isDark,
@@ -104,7 +106,7 @@ import {
   withFigures,
   tanksOf,
 } from "./ship-running";
-import { shipMotionsIn, type ShipMotionRow } from "./ship-motion";
+import { everyShipIn, type ShipMotionRow } from "./ship-motion";
 import { systemsWithShips } from "./star-system";
 import {
   noteSafetyChecked,
@@ -147,6 +149,8 @@ interface CompiledPowerMeta {
   coreIds: readonly string[];
   combatMountIds: ReadonlySet<string>;
   hasDroneBay: boolean;
+  /** Front lights and spot lights. */
+  lamps: readonly { id: string; kind: ShipLampKind }[];
   /** The installed definition of each of `combatDevices`. */
   identities?: { catalog: string; list: readonly string[] };
 }
@@ -186,6 +190,10 @@ function compiledMetaOf(compiled: PrefabShipSystemsCompile): CompiledPowerMeta {
     coreIds,
     combatMountIds,
     hasDroneBay,
+    lamps: compiled.input.components.flatMap(({ id, componentId }) => {
+      const kind = shipLampSpec(componentId)?.kind;
+      return kind ? [{ id, kind }] : [];
+    }),
   };
   COMPILED_META.set(compiled, meta);
   return meta;
@@ -714,7 +722,7 @@ export function stepShipPower(
   // per-tick active solve budget (#361).
   for (const systemId of systemsWithShips(ctx.db)) {
     let count = 0;
-    for (const motion of shipMotionsIn(ctx.db, systemId)) {
+    for (const motion of everyShipIn(ctx.db, systemId)) {
       if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS) {
         valid = false;
         break;
@@ -1389,6 +1397,7 @@ export function stepShipPower(
     { lastTick: fleetSolve(ctx.db)?.tick ?? 0n, admissionValid: valid },
     written,
   );
+  for (const shipId of written) noteLampPower(ctx.db, shipId);
 }
 /** Everything a consumer reads except when it was solved and the totals, which are in
  * `ship_running`. What each network moved is part of the totals. */
@@ -2018,6 +2027,8 @@ function prepareShipPowerDevices(
       }
     }
   }
+  for (const { id, kind } of meta.lamps)
+    if (!lampsAreOn(db, shipId, kind)) isolated.add(id);
   if (isolated.size > 0) {
     for (const d of devices) {
       if (!isolated.has(d.id)) continue;

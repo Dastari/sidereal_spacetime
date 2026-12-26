@@ -180,6 +180,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownShipPower: "shipLogic",
     ownShipRunningDark: "shipLogic",
     visibleShipsRunningDark: "shipLogic",
+    visibleShipLamps: "shipLogic",
     visibleShipCovers: "shipLogic",
     visibleShipWounds: "shipLogic",
     ownShipAtmosphere: "shipLogic",
@@ -222,8 +223,10 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownBulkOffers: "inventory",
     visibleStationOrders: "inventory",
     visibleStationHauls: "inventory",
+    visibleSecondHand: "inventory",
     visibleYardShips: "inventory",
     ownYardOffers: "inventory",
+    visibleEconomy: "inventory",
     visibleStationPurse: "inventory",
     visibleStationDeliveries: "inventory",
     visibleTradeNews: "inventory",
@@ -258,6 +261,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownFactions: "combat",
     ownScannerContacts: "combat",
     ownShipShields: "combat",
+    ownShipRadiation: "combat",
     ownShipPropellant: "combat",
     ownSimulationStats: "world",
     ownShipTanks: "combat",
@@ -299,6 +303,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     visibleShipJumpDrives: "eva",
     visibleShipTows: "eva",
     ownStationBerth: "eva",
+    ownHangars: "eva",
     visibleStationCargo: "eva",
     visibleDeliveryShips: "eva",
     ownStationCargo: "eva",
@@ -503,6 +508,7 @@ export function bindGameTableRevisions(options: {
       key === "publishedItemDefinitions" ||
       key === "ownItemDefinitionPins" ||
       key === "ownItemRolls" ||
+      key === "visibleEconomy" ||
       key === "ownItemBindings" ||
       key === "ownItemEffects" ||
       key === "ownTestItems"
