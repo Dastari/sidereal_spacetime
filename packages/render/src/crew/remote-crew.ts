@@ -95,6 +95,8 @@ export const REMOTE_CREW_FULL_BODIES = CREW_LOD.fullBodyBudget;
 /** Beam height used by the authoritative shot (see the server beam and the local impact flash). */
 const BEAM_HEIGHT_M = 1.3;
 const TRACER_MS = 110;
+/** After this long a body comes in without the clothes and hair that still load. */
+const DRESS_MS = 3000;
 
 type VoxelCrew = Awaited<ReturnType<typeof createVoxelCrewVisual>>;
 
@@ -121,6 +123,8 @@ interface Entry {
   evaBody?: ReturnType<typeof createEvaBodyPresentation>;
   /** Not in the picture yet: it fades in with the first model that can be drawn. */
   fresh?: boolean;
+  /** Its body has no clothes and hair yet. It is not drawn before it has, or before this time. */
+  dressBy?: number;
   /** Out of sight: drawn until it has faded, and nobody can find it any more. */
   leaving?: boolean;
   /** In space: where it was in the frame of the ship, and how fast it went there (m/s). */
@@ -356,7 +360,7 @@ export function createRemoteCrew(
         crew.root.name = "remote-crew-" + entry.state.id;
         crew.root.setEnabled(false);
         entry.crew = crew;
-        arrive(entry, crew.root);
+        entry.dressBy = now() + DRESS_MS;
         entry.outfit = createVoxelCrewOutfit(scene, crew, {
           onChange: changed,
           onVisor: (event) => options.onVisor?.(entry.state.id, event),
@@ -390,6 +394,7 @@ export function createRemoteCrew(
     const hadBody = !!entry.crew;
     entry.crew?.dispose();
     entry.crew = undefined;
+    entry.dressBy = undefined;
     entry.appearanceKey = "";
     if (hadBody) changed();
   };
@@ -566,6 +571,11 @@ export function createRemoteCrew(
       for (const entry of entries.values()) {
         const { crew, state } = entry;
         const from = entry.motion.last;
+        if (crew && entry.dressBy !== undefined) {
+          if (entry.outfit?.pending && t < entry.dressBy) continue;
+          entry.dressBy = undefined;
+          arrive(entry, crew.root);
+        }
         if (entry.leaving && state.eva) {
           // The frame of the ship moves on; without rows the body would go with it.
           const node = nodeOf(entry);

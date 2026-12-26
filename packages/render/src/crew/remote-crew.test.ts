@@ -207,6 +207,28 @@ describe("remote crew", () => {
     }
   });
 
+  it("draws nobody before their clothes and hair are there", async () => {
+    const s = scene();
+    const remote = createRemoteCrew(s, new TransformNode("ship", s), {
+      assetUrl: bodyUrl,
+      now: () => 0,
+    });
+    remote.sync([mate()], { x: 0, y: 0 });
+    await vi.waitFor(() => expect(remote.diagnostics()[0].loaded).toBe(true));
+    remote.frame(true);
+    const bare = remote.meshes().length;
+    expect(remote.diagnostics()[0].enabled).toBe(false);
+    await vi.waitFor(
+      () => {
+        remote.frame(true);
+        expect(remote.diagnostics()[0].enabled).toBe(true);
+      },
+      { timeout: 5000 },
+    );
+    expect(remote.meshes().length).toBeGreaterThan(bare);
+    remote.dispose();
+  });
+
   it("draws, poses, clips the beam at and removes other bodies", async () => {
     const s = scene();
     const ship = new TransformNode("ship", s);
