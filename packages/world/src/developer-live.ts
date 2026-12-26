@@ -16,6 +16,7 @@ import {
 } from "spacetimedb/server";
 import type world from "./index";
 import { isJumpDriveActivePhase } from "@sidereal/sim/jump-drive";
+import { onPlane } from "@sidereal/sim/rock-bands";
 import { resolveItemDefinition } from "@sidereal/sim/pinned-definitions";
 import { prefabById } from "@sidereal/content/prefabs";
 import {
@@ -267,10 +268,7 @@ function requireRoom(
       fail("A planet, moon or star is in the way");
   }
   for (const rock of db.fieldAsteroid.by_system.filter(systemId))
-    if (
-      Math.abs(rock.height) < rock.radius + 10 &&
-      distance(rock) < rock.radius + GAP_M
-    )
+    if (onPlane(rock) && distance(rock) < rock.radius + GAP_M)
       fail("An asteroid is in the way");
 }
 function requireRoomForShip(

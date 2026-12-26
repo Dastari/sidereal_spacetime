@@ -1,6 +1,5 @@
 /**
- * How high a rock of a field lies, for a game whose ships all fly at one height. A proposal (#1752):
- * nothing uses this before the owner has said yes.
+ * How high a rock of a field lies, for a game whose ships all fly at one height (#1752).
  *
  * On the plane: the middle of the rock lies at 0, so its widest part is at the height of the ships. It is
  * solid, and what one sees from above is what one hits.
@@ -27,7 +26,12 @@ export function settledHeight(height: number, radius: number) {
   if (far < tall * radius + hullM) return 0;
   return Math.sign(height) * Math.max(far, radius + hullM + clearM);
 }
-/** Only a rock on the plane is solid, for ships, suits, shots and the autopilot alike. */
+type Lies = { height: number; radius: number };
+/** Is this rock at the height of the ships? Only then is it solid, for ships, suits, shots and the
+ * autopilot alike. */
+export const onPlane = (rock: Lies) =>
+  settledHeight(rock.height, rock.radius) === 0;
+
 export function rockBand(height: number, radius: number): RockBand {
   if (height === 0) return "plane";
   if (Math.abs(height) - radius > ROCK_BANDS.reachM) return "far";

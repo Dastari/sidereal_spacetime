@@ -644,7 +644,7 @@ function sendShip(
       far >= PIRATES.outOfSightM &&
       far > (best?.far ?? 0) &&
       !quietPlace(db, base.systemId, at) &&
-      !rockInCircle(db, base.systemId, at, 60, undefined, 12)
+      !rockInCircle(db, base.systemId, at, 60)
     )
       best = { ...at, far };
   }

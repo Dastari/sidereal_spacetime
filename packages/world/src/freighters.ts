@@ -373,7 +373,7 @@ function wake(
   if (nearest > FREIGHTER.callM || nearest < FREIGHTER.outOfSightM) return;
   if (shipPlacesIn(db, place.systemId) >= SHARED_SYSTEM_MAX_TOTAL_SHIPS - 6)
     return;
-  if (rockInCircle(db, place.systemId, at, 40, undefined, 12)) return;
+  if (rockInCircle(db, place.systemId, at, 40)) return;
   for (const other of shipMotionsIn<ShipMotionRow>(db, place.systemId))
     if (apart(other, at) < 80) return;
   const rule = DELIVERY_ROUTES[delivery.route as DeliveryRoute],

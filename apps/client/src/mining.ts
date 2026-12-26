@@ -6,6 +6,7 @@ import type { DbConnection } from "@sidereal/net";
 import type { EvaTetherSceneState } from "@sidereal/render";
 import { shipToWorld, worldToShip, type ShipPose } from "@sidereal/sim/eva";
 import { MINING_LIMITS, type MiningLaserMount } from "@sidereal/sim/mining";
+import { reachToRock } from "@sidereal/sim/rock-bands";
 import { CARVING } from "@sidereal/sim/rock-carving";
 import { boxAt, type TipObject } from "./object-tip";
 
@@ -13,6 +14,7 @@ export interface FieldRockRow {
   readonly id: string;
   readonly x: number;
   readonly y: number;
+  readonly height: number;
   readonly radius: number;
 }
 
@@ -108,10 +110,7 @@ export function shipMiningTips(input: {
       const from = lasers.map((l) => {
         const [lx, ly] = shipToWorld(ship, l.at);
         return {
-          distanceM: Math.max(
-            0,
-            Math.hypot(rock.x - lx, rock.y - ly) - rock.radius,
-          ),
+          distanceM: Math.max(0, reachToRock({ x: lx, y: ly }, rock)),
           reachM: l.rangeM,
         };
       });
@@ -173,7 +172,12 @@ export function shipMiningTips(input: {
       id: `asteroid:${rock.id}`,
       name: carved ? "Massive asteroid" : "Asteroid",
       note: rockContents(rock, vein, shapes),
-      box: boxAt(...worldToShip(ship, [rock.x, rock.y]), rock.radius, 0, 2),
+      box: boxAt(
+        ...worldToShip(ship, [rock.x, rock.y]),
+        rock.radius,
+        rock.height,
+        rock.height + 2,
+      ),
       quiet: true,
       farOff: true,
       offers,

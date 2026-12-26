@@ -297,7 +297,7 @@ function answer(
       all.every((p) => apart(p, spot) >= PATROL.outOfSightM) &&
       ships.every((s) => apart(s, spot) >= 150) &&
       apart(host, spot) >= PATROL.clearOfStationM &&
-      !rockInCircle(db, host.systemId, spot, 60, undefined, 12)
+      !rockInCircle(db, host.systemId, spot, 60)
     )
       at = spot;
   }

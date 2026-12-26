@@ -189,6 +189,7 @@
     "./asteroid-fields": "./src/asteroid-fields.ts",
     "./mining": "./src/mining.ts",
     "./rock-shape": "./src/rock-shape.ts",
+    "./rock-bands": "./src/rock-bands.ts",
     "./rock-form": "./src/rock-form.ts",
     "./rock-pieces": "./src/rock-pieces.ts",
     "./rock-sight": "./src/rock-sight.ts",

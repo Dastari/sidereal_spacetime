@@ -5,6 +5,8 @@ import {
   fieldRocksForShot,
   nearbyFieldRocksForMover,
   resolveProceduralFieldRock,
+  rockInCircle,
+  rocksOnTheWay,
   stepFieldRespawns,
 } from "./asteroid-fields";
 import * as worldModule from "./index";
@@ -147,3 +149,29 @@ test(
     expect(m.pieces()).toHaveLength(ROCK_RULES.maxPiecesPerField - 1);
   },
 );
+
+test("a rock under the ships stops nobody, a laser cuts it, and its ore comes up to them", () => {
+  const { db, systemId, rock, ...m } = miner({ height: -30 }),
+    mover = { id: "ship", x: rock.x - 30, y: rock.y, boundRadius: 8 },
+    beyond = { x: rock.x + 30, y: rock.y };
+  expect(rock.height + rock.radius).toBeLessThan(-6);
+  expect(rockInCircle(db, systemId, rock, 5)).toBe(false);
+  expect(fieldRocksForShot(db, systemId, mover, beyond)).toEqual([]);
+  expect(rocksOnTheWay(db, systemId, mover, beyond, 100, 8)).toEqual([]);
+  expect(
+    nearbyFieldRocksForMover(db, systemId, {
+      ...mover,
+      ...{ nextX: beyond.x, nextY: beyond.y },
+    }),
+  ).toEqual([]);
+  m.goTo(rock);
+  m.mine(rock.id);
+  // Not even the ship that lies over it keeps its pieces together.
+  while (!m.pieces().length) m.cut();
+  expect(m.afloat()).toBeGreaterThan(0);
+  for (const piece of m.pieces()) expect(piece.height).toBe(rock.height);
+  // Far below, the way down is too long.
+  const deep = miner({ height: -120 });
+  deep.goTo(deep.rock);
+  expect(() => deep.mine(deep.rock.id)).toThrow("Too far away");
+});

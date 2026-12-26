@@ -774,7 +774,7 @@ export function createWorkedRocks(scene: Scene, changed: () => void) {
             ? Math.hypot(at.x - x, at.y - y) < 8
             : Math.hypot(body.x - x, body.y - y) <= body.radius * 2 + 30
         )
-          return at;
+          return { ...at, height: body.height };
       }
       return undefined;
     },

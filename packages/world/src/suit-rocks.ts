@@ -3,7 +3,6 @@
 import { EVA, type EvaFreeState, type EvaStation } from "@sidereal/sim/eva";
 import { pushOutOfCells } from "@sidereal/sim/rock-carving";
 import {
-  FIELD_FLIGHT_PLANE_MARGIN_M,
   fieldRocksAlong,
   solidCells,
   type FieldReadDb,
@@ -16,15 +15,7 @@ export const rocksAround = (
   db: FieldReadDb,
   systemId: string,
   at: { x: number; y: number },
-): Rocks =>
-  fieldRocksAlong(
-    db,
-    systemId,
-    at,
-    at,
-    EVA.bubbleM,
-    FIELD_FLIGHT_PLANE_MARGIN_M,
-  );
+): Rocks => fieldRocksAlong(db, systemId, at, at, EVA.bubbleM);
 
 /** What a person can hold still against: the station, or a rock that is nearer. */
 export function nearestHold(
