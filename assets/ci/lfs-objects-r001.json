@@ -34898,6 +34898,18 @@
           "bytes": 238100
         }
       ]
+    },
+    {
+      "path": "assets/ci/cabin-screen-wall-lfs.tar.xz",
+      "bytes": 6532,
+      "sha256": "bdadb5a91cd47cf46f055277734ff667a7803a9ca8ed65be9158cb5bd671037a",
+      "status": "Lower wall screen for ships (#924)",
+      "objects": [
+        {
+          "sha256": "48bd6f7a9504d77b6f2d92f791909b63cf75f5b8db0df1ee476507db5b80ffd5",
+          "bytes": 6276
+        }
+      ]
     }
   ]
 }

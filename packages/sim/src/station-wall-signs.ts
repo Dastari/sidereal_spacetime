@@ -216,13 +216,13 @@ export function stationWallPrints(
       ),
     );
     for (const facing of [0, 1, 2, 3] as const) {
-      // A hangar is open to space on the side its ships come in.
+      // A hangar, a pad or a cargo bay is open to space on the side its ships come in.
       const [fx, fy] = FACING_DIR[facing];
       if (
         plan.berths.some(
           (b) =>
             b.room === room.id &&
-            b.kind === "bay" &&
+            berthOpensToSpace(b.kind) &&
             b.normal[0] === fx &&
             b.normal[1] === fy,
         )
