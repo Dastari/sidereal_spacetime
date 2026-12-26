@@ -42,6 +42,9 @@ import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { lackAt } from "@sidereal/content/station-trade";
 import { STATION_WORKS } from "@sidereal/content/shop-works";
 import { shipName } from "@sidereal/content/display-names";
+import { SKILLS } from "@sidereal/content/progression";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { STATION_JOBS } from "@sidereal/content/station-jobs";
 import { YARD_SHIPS } from "@sidereal/content/yard-ships";
 import { GUN_SKIN_NAMES } from "@sidereal/content/gun-looks";
 import { shipPartSize } from "@sidereal/content/ship-part-items";
@@ -56,7 +59,8 @@ import {
   hullPlanProgress,
   type HullPlanStatus,
 } from "@sidereal/sim/hull-plans";
-import { levelProgress } from "@sidereal/sim/progression";
+import { levelProgress, skillProgress } from "@sidereal/sim/progression";
+import { shipFactsAndLine } from "@sidereal/sim/ship-facts";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import {
   askPrice,
@@ -65,6 +69,7 @@ import {
   mostTaken,
   payMany,
   payPrice,
+  purseAfterSale,
   shelfNow,
   takesMore,
 } from "@sidereal/sim/station-economy";
@@ -532,11 +537,53 @@ export function openStationShopService(
         return { name: name ? nameText(name) : "Your ship", berthId };
       });
 
+  /** Where a player who cannot pay for a ship yet gets credits at this station. */
+  function earnings(): string[] {
+    const here = STATION_SHOPS.filter(
+        (s) => s.planId === shop!.planId && !s.closed,
+      ),
+      asking = here.filter((s) => bulkOffers(s).length).map((s) => s.name),
+      patrol = STATION_JOBS.find((job) =>
+        here.some((s) => s.id === job.shopId),
+      );
+    return [
+      ...(asking.length
+        ? [`These shops pay for goods that they order: ${asking.join(", ")}.`]
+        : []),
+      ...(patrol
+        ? [
+            `A patrol for the ${here.find((s) => s.id === patrol.shopId)!.name} pays ${moneyText(CREDITS, patrol.pay.credits)} every ${patrol.waitMs / 60_000} minutes.`,
+          ]
+        : []),
+      "Every shop also buys what you find or make, if it sells the same.",
+    ];
+  }
+
+  /** The hull plans as the server sees them, or those that everybody begins with. */
+  function plansOf(): HullPlanStatus {
+    const row = [...(connection.db.ownHullPlans?.iter() ?? [])][0];
+    if (row?.summaryJson)
+      try {
+        return JSON.parse(row.summaryJson) as HullPlanStatus;
+      } catch {
+        // Those of a beginner below.
+      }
+    return hullPlanProgress({
+      highestPlan: "S",
+      xpSinceUnlock: 0,
+      trialDeliveredKg: 0,
+      researchDelivered: 0,
+      skillRanks: [],
+      canUseAboveS: !HULL_PLANS_TESTER_ONLY_ABOVE_S,
+    });
+  }
+
   function read(): ShopView {
     const { db } = connection;
     const { row, ...front } = frontOf(connection, shop!, host);
     const left = shelvesOf(connection, shop!, (host.now ?? Date.now)());
     const progress = [...db.ownProgress.iter()][0];
+    const hullPlans = shopId === SHIP_BUILD_SHOP_ID ? plansOf() : undefined;
     const hosted = [...db.visibleStations.iter()].find(
         (s) => s.stationId === row?.stationId,
       ),
@@ -732,6 +779,9 @@ export function openStationShopService(
                 return {
                   ...{ id: o.shipId, name: o.name, berth: o.berthId },
                   ...{ damaged: o.damaged, crates: o.crates },
+                  facts: hullPlans?.berthedShips?.find(
+                    (s) => s.shipId === o.shipId,
+                  )?.facts,
                   credits: Math.min(worth, purse),
                   worth: worth > purse ? worth : undefined,
                   refusal:
@@ -749,7 +799,20 @@ export function openStationShopService(
                     {
                       ...{ id, name: shipName(ship.prefab), price: ship.price },
                       about: `${ship.prefab.role}, ${ship.lengthM} × ${ship.beamM} m, ${GUN_SKIN_NAMES[ship.prefab.theme as keyof typeof GUN_SKIN_NAMES] ?? ship.prefab.faction}${ship.crate ? ", with an empty crate" : ""}`,
+                      facts: shipFactsAndLine(
+                        ship.prefab,
+                        defaultPrefabComponentCatalog(),
+                      ),
                       stock: row.stock,
+                      thenPays: Number(
+                        purseAfterSale(
+                          {
+                            credits: BigInt(trade.view.purse ?? 0),
+                            sinceMicros: 0n,
+                          },
+                          BigInt(ship.price),
+                        ),
+                      ),
                       built: row.doneKg / ship.massKg,
                       waitsFor: (
                         JSON.parse(row.waitsForJson) as string[]
@@ -758,26 +821,15 @@ export function openStationShopService(
                   ]
                 : [];
             }),
-            hullPlans: (() => {
-              const planRow = [
-                ...(connection.db.ownHullPlans?.iter() ?? []),
-              ][0];
-              if (planRow?.summaryJson) {
-                try {
-                  return JSON.parse(planRow.summaryJson) as HullPlanStatus;
-                } catch {
-                  // Fall back to starter plans below.
-                }
-              }
-              return hullPlanProgress({
-                highestPlan: "S",
-                xpSinceUnlock: 0,
-                trialDeliveredKg: 0,
-                researchDelivered: 0,
-                skillRanks: [],
-                canUseAboveS: !HULL_PLANS_TESTER_ONLY_ABOVE_S,
-              });
-            })(),
+            earn: earnings(),
+            skills: [...(db.ownSkills?.iter() ?? [])]
+              .flatMap(({ skill, experience }) => {
+                const name = SKILLS.find(({ id }) => id === skill)?.name,
+                  { rank } = skillProgress(Number(experience));
+                return name && rank ? [{ name, rank }] : [];
+              })
+              .sort((a, b) => b.rank - a.rank),
+            hullPlans,
           }
         : {}),
       buyLimit: SHOP_BUY_LIMIT,
