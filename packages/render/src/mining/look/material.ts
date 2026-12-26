@@ -121,6 +121,7 @@ class RockGrain extends MaterialPluginBase {
         gpu ? `var ${name}: ${kind}=${value};` : `${kind} ${name}=${value};`,
       input = gpu ? "fragmentInputs." : "",
       uniform = gpu ? "uniforms." : "",
+      [ddx, ddy] = gpu ? ["dpdx", "dpdy"] : ["dFdx", "dFdy"],
       { edge } = ROCK_PLACE_LOOK,
       fn = (name: string, kind: string, body: string) =>
         gpu
@@ -217,12 +218,12 @@ class RockGrain extends MaterialPluginBase {
         rockS=${v3}(rockS.x*rockT.x-rockS.z*rockT.z,rockS.y,rockS.x*rockT.z+rockS.z*rockT.x);
         // Ore stands out of the rock as a ridge, or lies in it as a groove, with an edge of its own.
         ${set(f, "rockRim", "rockSeam*(1.0-smoothstep(0.0,0.38*rockU,rockEdge))")}
-        ${set(v3, "rockDx", `dFdx(${input}vPositionW)`)}
-        ${set(v3, "rockDy", `dFdy(${input}vPositionW)`)}
+        ${set(v3, "rockDx", `${ddx}(${input}vPositionW)`)}
+        ${set(v3, "rockDy", `${ddy}(${input}vPositionW)`)}
         ${set(v3, "rockR1", "cross(rockDy,normalW)")}
         ${set(v3, "rockR2", "cross(normalW,rockDx)")}
         ${set(f, "rockDet", "dot(rockDx,rockR1)")}
-        ${set(v3, "rockUp", "(dFdx(rockEdge)*rockR1+dFdy(rockEdge)*rockR2)*sign(rockDet)")}
+        ${set(v3, "rockUp", `(${ddx}(rockEdge)*rockR1+${ddy}(rockEdge)*rockR2)*sign(rockDet)`)}
         rockS=rockS+rockUp/max(length(rockUp),0.000001)*rockRim*rockSharp*2.0*sign(${input}vRockVeinSkin.w);
         normalW=normalize(normalW-0.42*(rockS-normalW*dot(rockS,normalW)));
         surfaceAlbedo=surfaceAlbedo*(0.62+0.76*rockH)*(1.0+0.24*(rockD.x-0.5)*rockNear)*(1.0-0.78*rockLine);
