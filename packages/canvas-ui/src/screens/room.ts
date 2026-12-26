@@ -135,18 +135,20 @@ export function drawRoomPage(
   if (p.closed || p.busy || status) {
     // No picture of what somebody does there.
     const word = p.busy ? "In use" : (status?.short ?? "Closed"),
-      size = largest(ui, word, body.w - body.h * 0.8, body.h * 0.5, least),
-      mark = Math.min(body.h * 0.8, body.w * 0.35);
+      mark = Math.min(body.h * 0.8, body.w * 0.35),
+      space = body.w - mark - 7,
+      size = largest(ui, word, space, body.h * 0.5, least),
+      fits = textWidth(ui, word, size) <= space;
+    if (!fits) return drawArt(ui, body, icon, color);
     drawArt(
       ui,
       { x: body.x, y: body.y + (body.h - mark) / 2, w: mark, h: mark },
       icon,
       color,
     );
-    if (textWidth(ui, word, size) <= body.w - mark - 7)
-      drawText(ui, word, body.x + mark + 7, body.y + (body.h - size) / 2, {
-        ...{ size, color: palette.text },
-      });
+    drawText(ui, word, body.x + mark + 7, body.y + (body.h - size) / 2, {
+      ...{ size, color: palette.text },
+    });
     return;
   }
   const emblem = !strip && !whole && !!look.emblem && w > h * 2.4,

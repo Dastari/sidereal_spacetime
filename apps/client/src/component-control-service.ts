@@ -6,6 +6,8 @@ import {
   type ComponentControlState,
   type LayingActions,
 } from "@sidereal/canvas-ui/component-control";
+import { createSwitchSource } from "@sidereal/canvas-ui/screens";
+import type { PageOptions } from "./page-screens";
 import { tables, type DbConnection } from "@sidereal/net";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
@@ -392,6 +394,8 @@ export function openComponentControlService(
         ]);
   return {
     display,
+    page: (callbacks: PageOptions) =>
+      options.onStation ? createSwitchSource(read, flip, callbacks) : undefined,
     dispose() {
       if (disposed) return;
       disposed = true;

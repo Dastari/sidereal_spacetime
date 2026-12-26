@@ -99,7 +99,7 @@ const GAP = 8,
   LETTER = 16,
   LARGE = 20,
   /** Between the edge of a key, its sign and its word. */
-  KEY_AIR = 28,
+  KEY_AIR = Math.ceil(2 * KEY_H * 0.3) + 8,
   /** A tile so high has the value under its label where they are too long. */
   TWO_LINES = 46;
 export const drawArt = (
@@ -438,6 +438,15 @@ function grid(
     })
   )
     columns--;
+  // A long choice or reading needs a wider column. Paging is cheaper than
+  // losing the part of a name that distinguishes two controls.
+  while (
+    !pictures &&
+    !listed &&
+    columns > 1 &&
+    tiles.some((t) => tooLong(ui, t, { w: wide(columns), h: least.h }))
+  )
+    columns--;
   // A line of a list is as long as every name and price needs.
   if (listed)
     columns =
@@ -568,7 +577,7 @@ export function drawTile(
         tile.art,
         color,
       );
-    if (one || r.h < TWO_LINES) {
+    if (one || !value || r.h < TWO_LINES) {
       const lines = one ? [tile.label] : lettersOf(ui, tile.label, beside);
       const top = y + (r.h - lines.length * (LETTER + 1)) / 2;
       lines.forEach((line, i) =>

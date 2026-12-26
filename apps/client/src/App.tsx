@@ -1485,7 +1485,10 @@ export default function App({
             connection,
             closeServicePanel,
             invalidate,
-            fixture.current?.label === "Damage board" ? "board" : "setup",
+            onScreen?.page === "scores" ||
+              (!onScreen && fixture.current?.label === "Damage board")
+              ? "board"
+              : "setup",
             () =>
               String(
                 inventoryView(connection, live.current.ready)?.revision ?? 0,
@@ -5506,7 +5509,8 @@ export default function App({
       place =
         thing?.place ??
         screenPlaces.current.find(
-          (screen) => pageScreenThing(screen.id) === id,
+          (screen) =>
+            screen.id === thing?.id || pageScreenThing(screen.id) === id,
         );
     return place && { place, far: thing?.far };
   };

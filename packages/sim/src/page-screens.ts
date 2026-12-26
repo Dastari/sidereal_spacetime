@@ -24,12 +24,23 @@ import {
   placeTheme,
   type ScreenTheme,
 } from "@sidereal/content/world-screens";
+import { FIXTURE_REACH_M } from "./station-armoury";
+import { POWER_CONSOLE_REACH_M } from "./station-sections";
 import { KIOSK_REACH_M } from "./station-map";
 import { shipScreens } from "./ship-cameras";
 import { type CompiledStation, wingToStation } from "./station-structure";
 
 export type PageKind =
-  "shop" | "jobs" | "power" | "machine" | "cameras" | "map" | "berths";
+  | "shop"
+  | "jobs"
+  | "power"
+  | "machine"
+  | "cameras"
+  | "map"
+  | "berths"
+  | "drones"
+  | "scores"
+  | "switches";
 export interface PageScreenPlace {
   id: string;
   page: PageKind;
@@ -173,6 +184,53 @@ function wallPanels(station: CompiledStation): PageScreenPlace[] {
       ];
     });
 }
+/** The drone desk brings its own slanted glass. A switchboard gets the
+ * same small terminal as a counter. Neither broadcasts the operator's data. */
+function consoles({
+  plan,
+  rooms,
+  furnish,
+}: CompiledStation): PageScreenPlace[] {
+  const glasses = furnish
+    ? stationGlass(plan, furnish).filter((g) => g.piece === "console.drone")
+    : [];
+  return plan.fixtures.flatMap((f): PageScreenPlace[] => {
+    const drone = f.kind === "drone-console";
+    if (!drone && f.kind !== "power-console") return [];
+    const wing = plan.wings.find((w) => w.id === f.wing);
+    if (!wing) return [];
+    const glass = drone
+      ? glasses.find(
+          (g) =>
+            g.room === f.room &&
+            Math.hypot(g.at[0] - f.at[0], g.at[1] - f.at[1]) < 1,
+        )
+      : {
+          ...DESK,
+          at: [...f.at, (f.size?.[2] ?? 1.1) + 0.27] as const,
+          facingDeg: 180 - f.rotationDeg,
+        };
+    if (!glass) return [];
+    const [x, y] = wingToStation(wing, [glass.at[0], glass.at[1]]);
+    return [
+      {
+        id: "console:" + f.id,
+        room: f.room,
+        deck: f.deck,
+        about: "",
+        page: drone ? "drones" : "switches",
+        theme: placeTheme(plan, rooms.get(f.room)),
+        mount: drone ? "built" : "desk",
+        reachM: drone ? FIXTURE_REACH_M : POWER_CONSOLE_REACH_M,
+        at: [x, y, glass.at[2]],
+        facingDeg: (glass.facingDeg - wing.angleDeg + 360) % 360,
+        widthM: glass.widthM,
+        heightM: glass.heightM,
+        leanDeg: glass.leanDeg,
+      },
+    ];
+  });
+}
 /** The same kiosk is supplied as loose furniture and as a plan fixture. */
 function kioskPages({ plan, rooms }: CompiledStation): PageScreenPlace[] {
   return plan.fixtures.flatMap((f): PageScreenPlace[] => {
@@ -229,6 +287,7 @@ export function stationPageScreens(station: CompiledStation) {
       ...shopScreens(station),
       ...wallPanels(station),
       ...kioskPages(station),
+      ...consoles(station),
       ...cameraPanels(station),
     ];
     byStation.set(station, places);

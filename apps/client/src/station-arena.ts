@@ -6,7 +6,13 @@ import { LEVELS } from "@sidereal/content/progression";
 import { actionText } from "@sidereal/canvas-ui/kit";
 import { ARMOURY_ENTRIES } from "@sidereal/content/gear-sets";
 import { inventoryDefinition } from "@sidereal/content/inventory";
-import { createDroneConsole } from "@sidereal/canvas-ui/drone-console";
+import { createArenaSource } from "@sidereal/canvas-ui/screens";
+import type { PageOptions } from "./page-screens";
+import {
+  createDroneConsole,
+  type DroneConsoleActions,
+  type DroneConsoleState,
+} from "@sidereal/canvas-ui/drone-console";
 import type { DbConnection } from "@sidereal/net";
 import type { StationWatchState } from "@sidereal/render/station-cameras";
 import { DRONES, type DroneType } from "@sidereal/sim/drones";
@@ -176,6 +182,7 @@ const HOW: Record<string, string> = { blast: "blast", melee: "close up" };
 
 type Service = {
   display: ReturnType<typeof createDroneConsole>;
+  page(options: PageOptions): ReturnType<typeof createArenaSource>;
   dispose(): void;
 };
 /** One request at a time; the last refusal shows until the next request. */
@@ -208,54 +215,61 @@ export function openDroneService(
 ): Service {
   const { db, reducers } = connection,
     ask = requests(connection, invalidate);
-  const display = createDroneConsole(
-    () => {
-      const row = [...db.arenaBoard.iter()][0];
-      return {
-        standing: row?.standing ?? 0,
-        room: row?.room ?? 0,
-        wave: row?.wave ?? 0,
-        endlessAmmo: row?.endlessAmmo ?? false,
-        level: levelProgress(
-          Number([...db.ownProgress.iter()][0]?.experience ?? 0n),
-          LEVELS,
-        ).level,
-        armour: DRONE_ARMOUR_CHOICES,
-        prizes: new Map(
-          [...db.ownArenaPrizes.iter()].map(
-            (p) => [p.definitionId, p.collected ? "collected" : "won"] as const,
-          ),
+  const read = (): DroneConsoleState => {
+    const row = [...db.arenaBoard.iter()][0];
+    return {
+      standing: row?.standing ?? 0,
+      room: row?.room ?? 0,
+      wave: row?.wave ?? 0,
+      endlessAmmo: row?.endlessAmmo ?? false,
+      level: levelProgress(
+        Number([...db.ownProgress.iter()][0]?.experience ?? 0n),
+        LEVELS,
+      ).level,
+      armour: DRONE_ARMOUR_CHOICES,
+      prizes: new Map(
+        [...db.ownArenaPrizes.iter()].map(
+          (p) => [p.definitionId, p.collected ? "collected" : "won"] as const,
         ),
-        pending: ask.pending,
-        error: ask.error || undefined,
-        blocked: row?.usable
-          ? undefined
-          : "Drones are set up at the console in the ready room or in drone control.",
-        scores: row?.scores ?? [],
-        falls: [...(row?.deaths ?? [])].reverse().map((d) => ({
-          ...d,
-          drone: DRONES[d.droneType as DroneType]?.name ?? d.droneType,
-          weapon: inventoryDefinition(d.weaponId)?.name ?? d.weaponId,
-          how: HOW[d.how] ?? d.how,
-        })),
-      };
-    },
-    {
-      spawn: (order) => void ask.send(() => reducers.spawnDrones(order)),
-      clear: () => void ask.send(() => reducers.clearDrones({})),
-      collect: (definitionId) =>
-        void ask.send(() =>
-          reducers.collectArenaPrize({
-            definitionId,
-            expectedRevision: BigInt(inventoryRevision()),
-            operationId: crypto.randomUUID(),
-          }),
-        ),
-      ammo: (endless) =>
-        void ask.send(() => reducers.setArenaAmmo({ endless })),
-      close,
-    },
-    page,
-  );
-  return { display, dispose: () => void (ask.disposed = true) };
+      ),
+      pending: ask.pending,
+      error: ask.error || undefined,
+      blocked: row?.usable
+        ? undefined
+        : "Drones are set up at the console in the ready room or in drone control.",
+      scores: row?.scores ?? [],
+      falls: [...(row?.deaths ?? [])].reverse().map((d) => ({
+        ...d,
+        drone: DRONES[d.droneType as DroneType]?.name ?? d.droneType,
+        weapon: inventoryDefinition(d.weaponId)?.name ?? d.weaponId,
+        how: HOW[d.how] ?? d.how,
+      })),
+    };
+  };
+  const actions: DroneConsoleActions = {
+    spawn: (order) => void ask.send(() => reducers.spawnDrones(order)),
+    clear: () => void ask.send(() => reducers.clearDrones({})),
+    collect: (definitionId) =>
+      void ask.send(() =>
+        reducers.collectArenaPrize({
+          definitionId,
+          expectedRevision: BigInt(inventoryRevision()),
+          operationId: crypto.randomUUID(),
+        }),
+      ),
+    ammo: (endless) => void ask.send(() => reducers.setArenaAmmo({ endless })),
+    close,
+  };
+  const display = createDroneConsole(read, actions, page);
+  return {
+    display,
+    page: (options) =>
+      createArenaSource(
+        read,
+        actions,
+        options,
+        page === "board" ? "scores" : "setup",
+      ),
+    dispose: () => void (ask.disposed = true),
+  };
 }

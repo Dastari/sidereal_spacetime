@@ -38,6 +38,7 @@ const DEVICE_PAGES: Readonly<
   Record<string, Pick<InspectedScreen, "page" | "theme"> & { panel?: string }>
 > = {
   /** Smelters and every other machine of a line. */
+  "fixture drones": { page: "drones", theme: "plain" },
   "fixture machine": { page: "machine", theme: "plain" },
   /** The consoles of the own ship. */
   "object component-control": {
@@ -58,11 +59,28 @@ function deviceOffer(offer: TipOffer) {
             ? [`shop ${offer.id}`, shop, run.panel]
             : [],
     found = what ? DEVICE_PAGES[what] : undefined;
+  if (
+    run.kind === "fixture" &&
+    run.action.service === "drones" &&
+    run.action.label === "Damage board"
+  )
+    return {
+      about: run.action.id,
+      page: "scores" as const,
+      theme: "plain" as const,
+      panel: "drones",
+    };
   return found && { about: about!, ...found, panel: found.panel ?? panel! };
 }
 /** The page of a nearby thing, and whether the player may use it from here. */
 export function readPageThing(thing: TipObject | undefined) {
-  for (const offer of thing?.offers ?? []) {
+  // A device can offer its full window as well. Its physical glass has
+  // priority for inspection, preserving that glass's shape and theme.
+  const offers = thing?.offers ?? [],
+    glass = offers.find(
+      (o) => o.run.kind === "panel" && readScreenPanel(o.run.panel),
+    );
+  for (const offer of glass ? [glass] : offers) {
     const screen =
         offer.run.kind === "panel"
           ? readScreenPanel(offer.run.panel)
@@ -114,6 +132,9 @@ const NAMES: Readonly<Record<PageKind, string>> = {
   jobs: "Job board",
   power: "Power console",
   machine: "Machine",
+  drones: "Drone console",
+  scores: "Damage board",
+  switches: "Station power",
   cameras: "Camera screen",
   map: "Map screen",
   berths: "Berths screen",
@@ -155,11 +176,13 @@ export function pageScreenTip(
           panel: screenPanel(
             place.id,
             place.page,
-            place.page === "power"
-              ? "ship-systems"
-              : place.about
-                ? shopPanel(place.about)
-                : place.page,
+            place.page === "switches"
+              ? "component-control"
+              : place.page === "power"
+                ? "ship-systems"
+                : place.about
+                  ? shopPanel(place.about)
+                  : place.page,
           ),
         },
       },
@@ -184,7 +207,9 @@ function roomPage(
   const { page, about = "" } = shows;
   const panel = own?.(id, page);
   if (panel) return panel.room();
-  if (page === "power") return powerRoomPage;
+  if (page === "drones" || page === "scores")
+    return { title: "Arena", icon: "drone" };
+  if (page === "power" || page === "switches") return powerRoomPage;
   if (page === "machine") return { title: NAMES.machine, icon: "smelter" };
   return page === "jobs"
     ? jobsRoomPage(

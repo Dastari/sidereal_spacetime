@@ -392,3 +392,18 @@ test("the panel of a larger machine works for the lane that is chosen", () => {
   expect(said).toContain("No order");
   expect(keys()).not.toEqual(first);
 });
+
+test("the range and switchboard share their window actions and keep their settings private", () => {
+  const switches = sampleSource("switches", () => {});
+  switches.sheet().tiles![0]!.run!();
+  expect(switches.sheet().keys![0]!.label).toBe("Switch off");
+  switches.sheet().keys![0]!.run();
+  expect(switches.sheet().keys![0]!.label).toBe("Switch on");
+  expect(switches.room()).toEqual({ title: "Power", icon: "bolt" });
+  const arena = sampleSource("drones", () => {});
+  arena.sheet().tiles!.find((t) => t.id === "count")!.run!();
+  arena.sheet().tiles![1]!.run!();
+  arena.sheet().keys![0]!.run();
+  expect(arena.sheet().headline).toContain("2 in the arena");
+  expect(arena.room()).toEqual({ title: "Arena", icon: "drone" });
+});

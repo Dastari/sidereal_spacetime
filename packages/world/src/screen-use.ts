@@ -56,7 +56,7 @@ function inReach(
   )
     return false;
   const reach = reachNow(ctx, actor.id, "screen", page.reachM) ?? -1;
-  if (page.mount === "desk") {
+  if (page.mount === "desk" && page.page !== "switches") {
     const place = shopPlace(ctx, actor),
       shop = stationShop(page.about, here.station.plan.id),
       layout = shop && shopLayout(here.station, shop);
