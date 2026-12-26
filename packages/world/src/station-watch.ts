@@ -72,6 +72,7 @@ import {
   startleGroup,
   workingCameras,
 } from "./station-sight";
+import { readsSecretly } from "./rules/knowledge";
 import { raiseAlarm } from "./station-alarm";
 import {
   bangAt,
@@ -476,9 +477,11 @@ function securityLooks(
             ? "staff"
             : conduct.armed || conduct.fired
               ? "armed"
-              : conduct.crouched
-                ? "sneaking"
-                : "";
+              : readsSecretly(ctx, body.id)
+                ? "reading"
+                : conduct.crouched
+                  ? "sneaking"
+                  : "";
     if (!reason) return [];
     const at = { x: p.x, y: p.y };
     return [{ body, deck, at, reason, seen: bodyInSight(at, conduct) }];

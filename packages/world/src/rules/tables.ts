@@ -216,6 +216,10 @@ export const characterQuest = table(
     endsMicros: t.u64().default(0n),
     /** Why the last try went wrong: time | caught | fallen, or "". */
     failed: t.string().default(""),
+    /** When a try last ended without its pay, or 0, and whether it failed or was given up. The log of
+     * what is over shows it, also after it was put away. */
+    lostMs: t.f64().default(0),
+    givenUp: t.bool().default(false),
   },
 );
 /** One row for each gift of a talk, for good. The pay of a quest needs none: `character_quest` counts it. */
@@ -263,6 +267,18 @@ export const ownQuestProjection = t.row("OwnQuest", {
   endsMicros: t.u64(),
   /** Why it failed: time | caught | fallen, or "". */
   failed: t.string(),
+});
+/** What is over (#1782), one row for each quest however often it was done. */
+export const ownQuestPastProjection = t.row("OwnQuestPastRow", {
+  ...quest,
+  questId: t.string().primaryKey(),
+  /** done | failed | given-up: how the last try ended. */
+  state: t.string(),
+  endedMicros: t.u64(),
+  /** How often it was paid. */
+  times: t.u32(),
+  /** From when on it can be taken again. 0: never. 1: now. */
+  againMicros: t.u64(),
 });
 export const ownReactionProjection = t.row("OwnReaction", {
   id: t.string().primaryKey(),
