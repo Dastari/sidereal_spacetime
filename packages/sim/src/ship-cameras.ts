@@ -55,7 +55,7 @@ const FLOOR_M = G.deck.floorTopTexels * TEXEL,
 /** A camera on a post, from the ship builder: its lens before the post and over
  * the floor. */
 const CAMERA = "cabin.camera",
-  CAMERA_LENS = [0.24, 1.86] as const;
+  CAMERA_LENS = [0.42, 1.69] as const;
 /** Clear of the corner of a room, under the top of its walls. */
 const CORNER_M = 0.4;
 /** Clear of the hull over a hatch. */
@@ -269,7 +269,11 @@ function wallScreens(doc: ShipPrefabDocumentV1): StationScreen[] {
         at: [x + cos * along + sin * off, y - sin * along + cos * off, z],
         ...{ facingDeg: (yaw * 180) / Math.PI, leanDeg: 0 },
         ...{ widthM: glass.widthM, heightM: glass.heightM, pixelsWide: 512 },
-        ...{ shape: "flat", theme: "plain", hung: false },
+        ...{ shape: "flat", theme: "plain", hung: true },
+        // Its light falls on the wall at the back of the piece.
+        wallM:
+          off +
+          (fixture.facing === "fore" || fixture.facing === "aft" ? w : d) / 2,
         ...{ readM: 3, seeM: 10, access: "security", page: "cameras" },
         slots: [{ x: 0, y: 0, w: 1, h: 1, camera: "", main: true }],
       },

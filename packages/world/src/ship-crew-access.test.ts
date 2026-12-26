@@ -1,6 +1,7 @@
 /** Crew of somebody else's ship on the real module (#337): a passenger who may also use the cargo. */
 import { expect, test } from "vitest";
 import * as worldModule from "./index";
+import { cabinPiece, type CabinPiece } from "@sidereal/content/cabin-furniture";
 import { shipCameras, shipScreens } from "@sidereal/sim/ship-cameras";
 import { shipPrefabBinding } from "./ship-logic";
 import { saveCharacter } from "./character-place";
@@ -13,6 +14,13 @@ import { FED_WAYFARER_PLAN_PIN } from "./prefab-ship-pins";
 import { saveFuel, tanksOf } from "./ship-running";
 import { saveShipMotion } from "./ship-place";
 import { show } from "./view-scenario-test-support";
+
+// One piece at a wall of these ships is a screen here. Before any plan is read, as plans are kept.
+(
+  cabinPiece("cabin.finds") as {
+    -readonly [K in keyof CabinPiece]: CabinPiece[K];
+  }
+).glass = { at: [0, 0.05, 1.4], widthM: 1.6, heightM: 0.9 };
 
 test("a passenger with the use of the cargo reads and switches the machines, a guest does not", () => {
   const w = createWorldTestContext(),
@@ -313,9 +321,9 @@ test("the screens round the pilot's chair: owner and crew choose, a guest learns
         .ownShipScreens(w.harness.viewContext(session.auth))
         .filter((row: any) => row.shipId === shipId);
   w.stepWorldTicks(2);
-  const { doc } = shipPrefabBinding(db, shipId)!,
-    screen = shipScreens(doc).find(({ id }) => id.endsWith("/main"))!,
-    cameras = shipCameras(doc),
+  const { doc } = shipPrefabBinding(db, shipId)!;
+  let screen = shipScreens(doc).find(({ id }) => id.endsWith("/main"))!;
+  const cameras = shipCameras(doc),
     outside = cameras.filter(({ room }) => !room).map(({ id }) => id),
     inside = cameras.find(({ room }) => room)!.id;
   // Everybody in turn stands a metre before the glass, or behind it.
@@ -372,4 +380,30 @@ test("the screens round the pilot's chair: owner and crew choose, a guest learns
       ...{ shipId, screenId: screen.id, cameraId: inside, wired: true },
     }),
   ).toMatch(/Only the owner/);
+
+  // A screen on a wall is empty until its owner connects cameras to it.
+  screen = shipScreens(doc).find(({ page }) => page === "cameras")!;
+  const wire = (session: TestSession, cameraId: string, wired = true) =>
+      act(session, "wireShipScreen", {
+        ...{ shipId, screenId: screen.id, cameraId, wired },
+      }),
+    wall = () =>
+      rows(owner)[0].panels.find((p: any) => p.screenId === screen.id);
+  stand(mine.characterId, 9);
+  expect(wire(owner, inside)).toMatch(/Go to the screen/);
+  stand(mine.characterId, 0.8);
+  stand(characterId, 0.8);
+  expect(choose(owner, inside)).toMatch(/does not show/);
+  expect(wire(owner, "nothing")).toMatch(/no such camera/);
+  expect(wire(guest, inside)).toMatch(/Only the owner/);
+  expect(wire(owner, inside)).toBe("");
+  expect(wire(owner, outside[0]!)).toBe("");
+  expect(wall()).toMatchObject({
+    ...{ wired: [inside, outside[0]], chosen: outside[0] },
+  });
+  expect(choose(guest, inside)).toMatch(/does not show/);
+  expect(choose(owner, inside)).toBe("");
+  // What is taken off is not shown any more.
+  expect(wire(owner, inside, false)).toBe("");
+  expect(wall()).toMatchObject({ wired: [outside[0]], chosen: "" });
 });

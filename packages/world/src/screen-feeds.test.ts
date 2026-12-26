@@ -247,14 +247,14 @@ test("while people walk, the camera writes one row for its room, whoever watches
   const { stationScreenWatch, stationScreenRoom } = w.db,
     before = [stationScreenWatch.writes, stationScreenRoom.writes];
   for (let i = 0; i < 10; i++) {
-    put(2, [130 + i, 103, 2]);
+    put(2, [131 + i, 103, 2]);
     put(1, [88 + i * 0.2, 45, 3]);
     w.run(250);
   }
   expect(stationScreenWatch.writes).toBe(before[0]);
   expect(stationScreenRoom.writes).toBe(before[1]! + 10);
   expect(visibleScreenPeople(w.as(1))).toMatchObject([
-    { characterId: "c2", x: 139, y: 103 },
+    { characterId: "c2", x: 140, y: 103 },
   ]);
   // Both go: nothing is left of what they saw.
   put(1, [110, 45, 3]);

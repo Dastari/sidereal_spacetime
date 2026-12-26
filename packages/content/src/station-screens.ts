@@ -59,6 +59,8 @@ export interface StationScreen {
   theme: ScreenTheme;
   /** Hangs on a wall and goes with it when that is cut low. */
   hung: boolean;
+  /** From the glass back to that wall. */
+  wallM?: number;
   readM: number;
   /** From this near, in the same room, somebody gets its live pictures, metres. */
   seeM: number;

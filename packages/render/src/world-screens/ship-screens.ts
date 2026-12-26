@@ -38,6 +38,8 @@ export interface ShipScreensState {
   /** Mounts of outside cameras without a picture. */
   out?: ReadonlySet<string>;
 }
+/** As far as the player sees. */
+const OUTSIDE_FAR_M = 1600;
 const FLOOR_M = G.deck.floorTopTexels * TEXEL;
 
 function planOf(documentJson: string): ShipPrefabDocumentV1 | undefined {
@@ -54,6 +56,8 @@ function planOf(documentJson: string): ShipPrefabDocumentV1 | undefined {
 export function createShipScreens(
   scene: Scene,
   withPeople: (draw: (meshes: readonly AbstractMesh[]) => void) => void,
+  /** Closes the hull and the roof over the player while `draw` runs. */
+  withHullClosed: (draw: () => void) => void,
   /** Without it every glass shows a camera. */
   pageDrawing?: (screen: WorldScreen) => ScreenDrawing,
 ) {
@@ -101,18 +105,27 @@ export function createShipScreens(
         pose(id) {
           const c = cameras.get(id);
           // The rooms are all there: which one matters only for who is drawn.
-          return c && { ...c, yaw: cameraYaw(c, now), room: c.room ?? "" };
+          return (
+            c && {
+              ...{ ...c, yaw: cameraYaw(c, now), room: c.room ?? "" },
+              // Stars and planets are far away.
+              ...(!c.room && { farM: OUTSIDE_FAR_M }),
+            }
+          );
         },
         named: (id) => cameras.get(id)?.name ?? "",
         shows: () => true,
         isLow: () => false,
         withRoom(room, draw) {
+          const look = () =>
+            draw(
+              (room ? root.getChildMeshes() : scene.meshes).filter(
+                (mesh) => drawn(mesh) && !mesh.name.startsWith("world-screen:"),
+              ),
+            );
           // Outside there is everything: who docks here, the station, the stars.
-          draw(
-            (room ? root.getChildMeshes() : scene.meshes).filter(
-              (mesh) => drawn(mesh) && !mesh.name.startsWith("world-screen:"),
-            ),
-          );
+          if (room) look();
+          else withHullClosed(look);
           return true;
         },
       },
