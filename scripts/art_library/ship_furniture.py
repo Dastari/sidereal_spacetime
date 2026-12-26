@@ -107,6 +107,7 @@ STORAGE = (
     "cabin.locker.gun",
     "cabin.cold-store",
     "cabin.safe",
+    "cabin.finds",
     "cabin.workbench",
 )
 # Models of designs that have another name: the lounge sofa where a ship has 0.875 m for it, and the wall locker.
