@@ -126,6 +126,7 @@
     "./manufacturing": "./src/manufacturing.ts",
     "./factory": "./src/factory.ts",
     "./gantry": "./src/gantry.ts",
+    "./gantry-materials": "./src/gantry-materials.ts",
     "./item-sources": "./src/item-sources.ts",
     "./factory-goods": "./src/factory-goods.ts",
     "./goods-prices": "./src/goods-prices.ts",

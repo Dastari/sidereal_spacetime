@@ -417,6 +417,7 @@ import type { StationMoment, StationWaysState } from "./station-ways-link";
 export type { StationMoment, StationWaysState } from "./station-ways-link";
 export type { StationBatteryRow } from "./station-battery-lamps";
 export type { StationMachineRow } from "./station-machines";
+export type { StationCraneRow } from "./cranes";
 import {
   createJumpGates,
   shipsInTheLight,

@@ -10,16 +10,23 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { CRANE_RAIL_M, type Crane } from "@sidereal/content/gantry";
-import type { StationPoint } from "@sidereal/content/station-plan";
+import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
 import {
   ARM_M,
   armOf,
   CRANE_CRATE_M,
   craneAtRest,
+  craneRest,
   jibOf,
   type CranePhase,
   type CranePose,
 } from "@sidereal/sim/crane";
+import {
+  craneNow,
+  cranePhase,
+  craneTrip,
+  type CraneRun,
+} from "@sidereal/sim/crane-work";
 import { wingToStation } from "@sidereal/sim/station-structure";
 import { stationFurnishRow } from "./station-furnish/furnish";
 import { stationFurnishPiece } from "./station-furnish/game-furnish";
@@ -39,6 +46,42 @@ export interface CraneCrate {
   room: string;
   at: StationPoint;
   z: number;
+}
+/** What the server says of a crane (`visible_station_cranes`). */
+export interface StationCraneRow extends Omit<CraneRun, "stage"> {
+  craneId: string;
+  stage: string;
+  on: boolean;
+  powered: boolean;
+  /** Why it waits. */
+  note: string;
+}
+/** Every crane of a plan at a moment, and the loads that stand ready or have just arrived. */
+export function cranesNow(
+  plan: StationPlan,
+  rows: readonly StationCraneRow[],
+  nowMicros: bigint,
+): { shown: CraneShown[]; crates: CraneCrate[] } {
+  const crates: CraneCrate[] = [];
+  const shown = rows.flatMap((row): CraneShown[] => {
+    const crane = plan.cranes?.find(({ id }) => id === row.craneId);
+    if (!crane) return [];
+    const run = { ...row, stage: row.stage as CraneRun["stage"] },
+      { from, to } = craneTrip(run),
+      end = run.stage === "fetch" ? from : to;
+    // A hook that comes up from the crate it went to brought nothing.
+    const empty = from.at[0] === to.at[0] && from.at[1] === to.at[1];
+    if (run.stage === "fetch" || (run.stage === "back" && !empty))
+      crates.push({ room: crane.room, ...end });
+    return [
+      {
+        craneId: crane.id,
+        phase: cranePhase(row.on, row.powered, run, row.note),
+        pose: craneNow(crane, run, nowMicros),
+      },
+    ];
+  });
+  return { shown, crates };
 }
 /** Even light on what moves, as on machines. */
 const AMBIENT = 0.7;
@@ -365,7 +408,7 @@ export function attachStationCranes(
               shown.find(({ craneId }) => craneId === crane.id) ?? {
                 craneId: crane.id,
                 phase: "off" as const,
-                pose: craneAtRest(crane, restOf(crane)),
+                pose: craneAtRest(crane, craneRest(crane)),
               },
           ),
           standing = crates.filter((crate) => crate.room === id);
@@ -436,12 +479,3 @@ const amber = (geometry: Geometry): Geometry => ({
     };
   },
 });
-/** Where a crane waits that nobody has used. */
-export function restOf(crane: Crane): StationPoint {
-  if (crane.kind === "jib") return [crane.at![0] + 2.4, crane.at![1]];
-  if (crane.kind === "arm") return [crane.at![0] + 1.2, crane.at![1]];
-  const [x0, y0, x1, y1] = crane.field!;
-  return crane.along === "y"
-    ? [(x0 + x1) / 2, y0 + 1.5]
-    : [x0 + 1.5, (y0 + y1) / 2];
-}

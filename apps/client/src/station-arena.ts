@@ -19,6 +19,7 @@ import {
   placeFixture,
   type PlacedFixture,
 } from "@sidereal/sim/station-armoury";
+import { CRANE_DESK_KIND, craneDesks } from "@sidereal/sim/crane-desk";
 import { RESEARCH_DESK_KIND, researchDesk } from "@sidereal/sim/research-desk";
 import { stationRacks } from "@sidereal/sim/station-racks";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
@@ -32,11 +33,11 @@ export interface StationSpot {
 }
 export interface FixtureAction {
   id: string;
-  service: "drones" | "armoury" | "machine" | "research";
+  service: "drones" | "armoury" | "machine" | "research" | "crane";
   label: string;
 }
 const fixtures = new WeakMap<CompiledStation, readonly PlacedFixture[]>();
-/** The consoles and boards of the range, the research desk, and every rack, case and stand. */
+/** The consoles and boards of the range, the research desk, the desks of cranes, and every rack, case and stand. */
 export function openableFixtures(station: CompiledStation) {
   let list = fixtures.get(station);
   if (!list) {
@@ -48,6 +49,7 @@ export function openableFixtures(station: CompiledStation) {
         .map((f) => placeFixture(station.plan, f, station.furnish)),
       ...armouryOf(station).values(),
       ...[researchDesk(station)].filter((desk) => !!desk),
+      ...craneDesks(station).map(({ desk }) => desk),
     ];
     fixtures.set(station, list);
   }
@@ -65,13 +67,16 @@ export function fixtureOffer(
     // What hangs in a rack changes, so it goes by its own name, as its window does.
     rack = stationRacks(station).get(f.id),
     research = f.kind === RESEARCH_DESK_KIND,
+    crane = f.kind === CRANE_DESK_KIND,
     name =
       rack?.name ??
       (research
         ? "Research desk"
-        : f.kind === "damage-board"
-          ? "Damage board"
-          : "Drone console"),
+        : crane
+          ? "Crane desk"
+          : f.kind === "damage-board"
+            ? "Damage board"
+            : "Drone console"),
     distanceM =
       f.deck === here.deck
         ? Math.hypot(side.x - here.x, side.y - here.y)
@@ -98,7 +103,13 @@ export function fixtureOffer(
       kind: "fixture",
       action: {
         id: f.id,
-        service: rack ? "armoury" : research ? "research" : "drones",
+        service: rack
+          ? "armoury"
+          : research
+            ? "research"
+            : crane
+              ? "crane"
+              : "drones",
         label: name,
       },
     },

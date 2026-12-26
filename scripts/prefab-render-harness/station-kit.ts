@@ -71,6 +71,7 @@ import { createFactoryScene } from "../../packages/render/src/station-factory/sc
 import { LINE_DESIGNS, lineRoom } from "@sidereal/sim/factory-line-designs";
 import { stationDeckId, wingToStation } from "@sidereal/sim/station-structure";
 import { lineRow } from "../station-ways-review/line-row";
+import { FREIGHTER_FURNISH, freighterHall } from "./freighter-hall";
 import { reviewCranes } from "./station-cranes";
 
 const params = new URLSearchParams(location.search);
@@ -80,6 +81,8 @@ const plan =
     outpost: () => TUMBE_PLAN,
     small: smallPlan,
     fan: fanPlan,
+    // A gantry and a crane in the hold of a large ship.
+    freighter: freighterHall,
     large: () => stretchedKeystone(1.5, 1.25),
     // Keystone with the furniture of another revision, from a file beside this one.
     before: () => ({
@@ -91,11 +94,13 @@ const plan =
 const furnish =
   plan === TUMBE_PLAN
     ? TUMBE_FURNISH
-    : params.get("plan") === "before"
-      ? ((await (
-          await fetch("tmp-before-furnish.json")
-        ).json()) as StationFurnish)
-      : undefined;
+    : plan.id === FREIGHTER_FURNISH.plan
+      ? FREIGHTER_FURNISH
+      : params.get("plan") === "before"
+        ? ((await (
+            await fetch("tmp-before-furnish.json")
+          ).json()) as StationFurnish)
+        : undefined;
 if (plan !== KEYSTONE_PLAN)
   hostedStation(
     { stationId: "keystone", planId: plan.id, planRevision: plan.revision },

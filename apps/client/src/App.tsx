@@ -221,6 +221,7 @@ import {
   openContrabandService,
   openLawService,
 } from "./contraband-service";
+import { openCraneService } from "./crane-service";
 import { openResearchService } from "./research-service";
 import { jobObjective } from "./station-jobs";
 import { hasWallet, openWalletService } from "./wallet-service";
@@ -1197,6 +1198,15 @@ export default function App({
             invalidate,
             inventory: () => inventoryView(connection, live.current.ready),
           });
+        case "crane": {
+          const station = () =>
+            stationSpot.current && hostedStation(stationSpot.current.station);
+          return openCraneService(connection, fixture.current!.id, {
+            close: closeServicePanel,
+            invalidate,
+            station,
+          });
+        }
         case "research":
           return openResearchService(connection, {
             close: closeServicePanel,
@@ -1325,6 +1335,7 @@ export default function App({
           "machine",
           "contraband",
           "research",
+          "crane",
           "law",
           "wallet",
           "quests",
@@ -2140,6 +2151,7 @@ export default function App({
           sections: c.db.visibleStationSections.iter(),
           batteries: c.db.visibleStationBatteries.iter(),
           machines: c.db.visibleStationMachines.iter(),
+          cranes: c.db.visibleStationCranes.iter(),
           way: stationWayLit,
         })
       : undefined;
