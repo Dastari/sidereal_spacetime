@@ -129,15 +129,19 @@ test("near a player the supply ship flies to its berth, on time and with its goo
   expect(
     Math.hypot(v.at().x - v.motion().x, v.at().y - v.motion().y),
   ).toBeGreaterThanOrEqual(FREIGHTER.outOfSightM);
-  // Nobody can couple to it and so hold it up.
-  expect(() =>
-    v.run(v.pilot.auth, (ctx) =>
-      worldModule.requestShipDock(ctx, {
-        ...{ shipId: v.shipId, entryId: "a", operationId: "couple" },
-        ...{ targetShipId: shipId, targetEntryId: "b" },
-      }),
-    ),
-  ).toThrow("Nobody aboard that ship answers");
+  // Nobody can couple to it and so hold it up. From out of sight nothing is said of it (#1786).
+  const couple = () =>
+      v.run(v.pilot.auth, (ctx) =>
+        worldModule.requestShipDock(ctx, {
+          ...{ shipId: v.shipId, entryId: "a", operationId: "couple" },
+          ...{ targetShipId: shipId, targetEntryId: "b" },
+        }),
+      ),
+    { x, y } = v.motion();
+  expect(couple).toThrow("is not available for docking");
+  v.move({ x: v.at().x + 300, y: v.at().y });
+  expect(couple).toThrow("Nobody aboard that ship answers");
+  v.move({ x, y });
   // One stray round: a friendly word about the right thing, and it goes on.
   v.hit();
   v.stepWorldTicks(8);

@@ -39,6 +39,7 @@ export async function questSmoke(
     .subscribe([
       tables.ownDialogue,
       tables.ownQuests,
+      tables.ownQuestPast,
       tables.ownCharacterWallet,
       tables.ownStationWork,
       tables.ownScene,
@@ -169,6 +170,13 @@ export async function questSmoke(
   await wait(() => !quest(), "the quest is finished");
   await wait(() => credits() > before, "the pay");
   assert.equal(credits(), before + 200);
+  await wait(
+    () =>
+      [...db.ownQuestPast.iter()].some(
+        (q) => q.questId === "find-your-feet" && q.state === "done",
+      ),
+    "it stands among the finished ones",
+  );
   await assert.rejects(
     reducers.abandonQuest({ questId: offer.questId }),
     /no such quest/,

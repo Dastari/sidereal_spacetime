@@ -1,6 +1,9 @@
 export * from "./view";
 export * from "./window";
 export * from "./quest-log";
+export * from "./quest-tracker";
+export * from "./knowledge";
+export * from "./reading";
 export * from "./work-mark";
 export * from "./warning";
 export { drawQuestOffer, drawReward } from "./quest-card";

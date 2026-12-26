@@ -11,6 +11,11 @@ vi.mock("./construction-passenger-access", () => ({
     readInterior: access.crew.has(id),
   }),
 }));
+// A guest who is not crew: "ship-crew-access.test.ts".
+vi.mock("./ship-crew-access", () => ({
+  isShipCrew: (_ctx: unknown, actor: { id: string }) =>
+    access.crew.has(actor.id),
+}));
 
 import {
   installMountFrame,
@@ -542,7 +547,7 @@ test("ownShipMountSlots view filters strictly to owned and admitted ships with a
   expect(ownShipMountSlots(ctxAs(alice))).toHaveLength(1);
   // Stranger Bob gets none.
   expect(ownShipMountSlots(ctxAs(bob))).toHaveLength(0);
-  // Unadmitted guest gets none; admitted guest sees it.
+  // Unadmitted guest gets none; admitted crew see it.
   expect(ownShipMountSlots(ctxAs(guest))).toHaveLength(0);
   access.crew.add("char-guest");
   expect(ownShipMountSlots(ctxAs(guest))).toHaveLength(1);

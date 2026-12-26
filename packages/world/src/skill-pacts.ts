@@ -360,9 +360,11 @@ export function visibleShipCuesView(ctx: ReadContext) {
         jumpKeepsGuns(ctx.db, shipId) &&
         ctx.db.shipJumpDrive.shipId.find(shipId),
       cues = pilot
-        ? ON_SHIPS.flatMap(
-            (id) => ctx.db.abilityCue.key.find(abilityKey(pilot, id)) ?? [],
-          )
+        ? ON_SHIPS.flatMap((id) => {
+            const cue = ctx.db.abilityCue.key.find(abilityKey(pilot, id));
+            // Under the ship's name: its row names the pilot (#1786).
+            return cue ? [{ ...cue, key: abilityKey(shipId, id) }] : [];
+          })
         : [];
     return [
       ...cues,

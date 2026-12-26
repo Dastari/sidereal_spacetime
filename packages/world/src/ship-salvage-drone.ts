@@ -35,7 +35,7 @@ import { isShipDestroyed } from "./combat-damage";
 import { hullBetween } from "./eva";
 import { scannerDisposition } from "./faction-relations";
 import { collectPile, holdHasRoom, NO_HOLD, shipHolds } from "./salvage";
-import { spaceObserver } from "./shared-world-views";
+import { spaceObserver, visibleShipIds } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 import { mountWithoutPower, pilot } from "./ship-mount-activation";
@@ -340,6 +340,40 @@ export function stepShipSalvageDrones(ctx: Context) {
   }
 }
 
+/** How far from the pile the flight of a drone begins for those who do not see its ship. */
+const UNKNOWN_START_M = 200;
+type Flight = Pick<
+  NonNullable<
+    ReturnType<ReadContext["db"]["shipSalvageDrone"]["salvageId"]["find"]>
+  >,
+  | "fromX"
+  | "fromY"
+  | "targetX"
+  | "targetY"
+  | "startMicros"
+  | "arriveMicros"
+  | "departMicros"
+  | "returnMicros"
+>;
+/** The last part of the way, at the same speed. It depends on nobody's place, so the row stays the
+ * same while they fly, and it does not tell how far away the ship is (#1786). */
+function lastPart(row: Flight): Flight {
+  const dx = row.fromX - row.targetX,
+    dy = row.fromY - row.targetY,
+    metres = Math.hypot(dx, dy),
+    part = metres ? Math.min(UNKNOWN_START_M / metres, 0.5) : 1,
+    some = (span: bigint) => BigInt(Math.round(Number(span) * part));
+  return {
+    fromX: row.targetX + dx * part,
+    fromY: row.targetY + dy * part,
+    targetX: row.targetX,
+    targetY: row.targetY,
+    startMicros: row.arriveMicros - some(row.arriveMicros - row.startMicros),
+    arriveMicros: row.arriveMicros,
+    departMicros: row.departMicros,
+    returnMicros: row.departMicros + some(row.returnMicros - row.departMicros),
+  };
+}
 /** Public filtered view: active salvage drones in the observer's nearby space. */
 export function visibleShipSalvageDrones(ctx: ReadContext) {
   if (!canReadGame(ctx) || !ctx.db.shipSalvageDrone || !ctx.db.worldAdmission)
@@ -347,6 +381,7 @@ export function visibleShipSalvageDrones(ctx: ReadContext) {
   const origin = spaceObserver(ctx);
   if (!origin) return [];
   const out = [];
+  let ships: ReadonlySet<string> | undefined;
   for (const row of ctx.db.shipSalvageDrone.by_system.filter(
     origin.admitted.systemId,
   )) {
@@ -357,20 +392,24 @@ export function visibleShipSalvageDrones(ctx: ReadContext) {
       withinSpaceDiscovery(origin.point, { x: row.fromX, y: row.fromY }) &&
       origin.sees({ x: row.fromX, y: row.fromY });
     if (!nearTarget && !nearOrigin) continue;
+    const known = (ships ??= new Set(visibleShipIds(ctx))).has(row.shipId);
+    // The ship has left since: what its drone fetches is nowhere near.
+    if (!known && !nearTarget) continue;
+    const flight = known ? row : lastPart(row);
     out.push({
       salvageId: row.salvageId,
-      shipId: row.shipId,
-      mountId: row.mountId,
-      slot: row.slot,
+      shipId: known ? row.shipId : "",
+      mountId: known ? row.mountId : "",
+      slot: known ? row.slot : 0,
       systemId: row.systemId,
-      fromX: row.fromX,
-      fromY: row.fromY,
-      targetX: row.targetX,
-      targetY: row.targetY,
-      startMicros: row.startMicros,
-      arriveMicros: row.arriveMicros,
-      departMicros: row.departMicros,
-      returnMicros: row.returnMicros,
+      fromX: flight.fromX,
+      fromY: flight.fromY,
+      targetX: flight.targetX,
+      targetY: flight.targetY,
+      startMicros: flight.startMicros,
+      arriveMicros: flight.arriveMicros,
+      departMicros: flight.departMicros,
+      returnMicros: flight.returnMicros,
     });
   }
   return out;

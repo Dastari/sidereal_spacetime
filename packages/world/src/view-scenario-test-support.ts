@@ -49,6 +49,31 @@ export function answer(name: string, ctx: object) {
     .join("\n");
 }
 
+/** Counts how often a view reads the row that changes at every walking step. */
+export function watched(ctx: any, read: () => void) {
+  const real = ctx.db.character,
+    watch = (index: any, method: string) => ({
+      [method]: (key: unknown) => {
+        read();
+        return index[method](key);
+      },
+    });
+  return {
+    ...ctx,
+    db: Object.create(ctx.db, {
+      character: {
+        value: {
+          id: watch(real.id, "find"),
+          by_owner: watch(real.by_owner, "filter"),
+          by_ship: watch(real.by_ship, "filter"),
+          iter: () => (read(), real.iter()),
+          count: () => (read(), real.count()),
+        },
+      },
+    }),
+  };
+}
+
 /** The charge of a store is shown once a second, so between two showings it is not the same. */
 const ONCE_A_SECOND: Record<string, readonly string[]> = {
   ownShipPowerDevices: ["energyJ", "flowW"],

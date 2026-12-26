@@ -132,8 +132,18 @@ export function questLead(input: LeadInput): QuestLead {
       );
     return near ? { space: near } : {};
   }
-  if (target.kind !== "station") return {};
-  const row = stations.find(({ planId }) => planId === target.planId);
+  if (target.kind === "area" && target.systemId === input.systemId) {
+    const { x, y, radiusM, name } = target,
+      { ship } = input;
+    // Inside there is nothing to point at: they have to look.
+    return ship && Math.hypot(ship.x - x, ship.y - y) < radiusM
+      ? {}
+      : { space: { x, y, lines: [name, "Search this area"] } };
+  }
+  if (target.kind !== "station" && target.kind !== "area") return {};
+  const row =
+    target.kind === "station" &&
+    stations.find(({ planId }) => planId === target.planId);
   if (row) return { space: { ...middleOf(row), lines: [row.name] } };
   const [gate, ...more] = [...(input.gates ?? [])].filter(
     (g) => g.systemId === input.systemId,
