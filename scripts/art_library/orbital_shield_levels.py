@@ -3,7 +3,8 @@ Every one: a store for the charge below, the field above it, turned by a ring of
 off, a square duct to the emitters behind, and a gauge in front that fills with the shield. The front is at -Y."""
 from math import cos, sin, pi, tau
 from mathutils import Matrix, Vector, Euler
-from orbital_reactor_levels import Machine, solids
+from orbital_machine import Machine
+from orbital_reactor import solids
 
 class Shield(Machine):
     def joint(s,first,name): s.p.slots[first:]=[q+'~'+name for q in s.p.slots[first:]]

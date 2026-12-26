@@ -45,7 +45,7 @@ it("a dead reactor loses its collar and cover, a switched off neighbour keeps bo
       controls = playback(),
       root = new TransformNode("ship", scene);
     function parts(id: string) {
-      return ["rotor", "core.0", "primary"].map((name) => {
+      return ["rotor", "core.0", "primary", "core.1"].map((name) => {
         const mesh = CreateBox(name, { width: 2 }, scene);
         mesh.parent = root;
         mesh.material = new PBRMaterial(name, scene);
@@ -98,6 +98,7 @@ it("a dead reactor loses its collar and cover, a switched off neighbour keeps bo
     expect(port[2].rotationQuaternion!.z).not.toBe(0);
     expect(show(0)).toBe("broken");
     expect(port[0].isEnabled()).toBe(false);
+    expect(port[3].isEnabled()).toBe(false);
     expect(port[2].isEnabled()).toBe(false);
     expect((port[1].material as PBRMaterial).emissiveIntensity).toBe(0);
     expect(starboard.every((m) => m.isEnabled())).toBe(true);

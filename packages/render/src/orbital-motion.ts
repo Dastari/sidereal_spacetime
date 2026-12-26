@@ -165,6 +165,9 @@ export function machineryMotion(
     }
   >();
   const spill: { light: PointLight; mount?: string }[] = [];
+  // Two adjacent windings can be torn away, exposing the inner pressure vessel.
+  // Keep their original meshes for a repair on the same mount.
+  const windings: { mesh: AbstractMesh; mount?: string; lost: boolean }[] = [];
   const lights = new Map<
     PBRMaterial,
     { phase: number; kind: string; fixture: boolean; mount?: string }
@@ -246,6 +249,8 @@ export function machineryMotion(
       });
     }
     const match = /^(core|alarm|trace|ion)(?:\.([0-3]))?$/.exec(m.name);
+    if (match?.[1] === "core" && (match[2] === "1" || match[2] === "2"))
+      windings.push({ mesh, mount: mesh.metadata?.reactorLamp, lost: false });
     if (match)
       lights.set(m, {
         phase: Number(match[2] ?? 0),
@@ -366,6 +371,13 @@ export function machineryMotion(
       if (pulse && lamp.name === "emit_a") glow *= 1 + 1.75 * pulse;
       setGlowStrength(lamp, glow);
     }
+    for (const winding of windings) {
+      const lost = machines.get(winding.mount)!.phase === "broken";
+      if (lost !== winding.lost) {
+        winding.lost = lost;
+        winding.mesh.setEnabled(!lost);
+      }
+    }
     for (const rotor of rotors) {
       const { mesh, axis, mount } = rotor;
       const { speed, damage, phase, load: output } = machines.get(mount)!;
@@ -423,8 +435,8 @@ export function machineryMotion(
       m.albedoColor.set(0.009, 0.021, 0.044);
       const speed =
         reactor || mount || (rotors.length && !fixture) ? machine.speed : 1;
-      if (machine.damage === 1 && (reactor || mount))
-        m.albedoColor.set(0.025, 0.009, 0.004);
+      if (machine.damage === 1 && reactor)
+        m.albedoColor.set(0.27, 0.069, 0.018);
       if (state === "off" || !speed) {
         setGlowStrength(m, 0);
         continue;
@@ -433,6 +445,9 @@ export function machineryMotion(
       if (reactor) {
         reactorHeat(machine.load, m.emissiveColor);
         glow = reactorGlow(kind, machine.load, amount);
+        // Successive coils take the field as their pump comes up to speed.
+        if (kind === "core" && machine.phase === "starting")
+          glow *= fraction(speed * 4 - phase);
       } else if (kind === "ion") {
         if (hot) m.emissiveColor.set(1, 0.51, 0.15);
         else m.emissiveColor.set(0.28, 0.82, 1);
