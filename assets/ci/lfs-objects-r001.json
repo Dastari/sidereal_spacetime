@@ -34490,6 +34490,141 @@
       ]
     },
     {
+      "path": "assets/ci/recorded-ship-r013-lfs.tar.xz",
+      "sha256": "eabbb9b1999f77ba7a7212957dc3001a47a75bd0b5d7a50107061094938399cf",
+      "bytes": 1368052,
+      "objects": [
+        {
+          "sha256": "0a4a9f5cff7a5e7d7b8b17d3a20f8d37104d7c9eaf1c7df4c6d139924a304f8e",
+          "bytes": 28580
+        },
+        {
+          "sha256": "142b8cd5547d66fa329e1a8866856b5c7a46c114f3443db7e9f96cebd8b37792",
+          "bytes": 73016
+        },
+        {
+          "sha256": "19a3251834fbffc7d179cb12401d95a72013b76bbe9af7addd923ac8186d6eaa",
+          "bytes": 37698
+        },
+        {
+          "sha256": "1e2cd9af3e62e5d4635001139611407e62868de551e41c80e16b23056ce2ab55",
+          "bytes": 28286
+        },
+        {
+          "sha256": "21fd7d4dae7f7676a01f5b11373e6d0da8104e9cd686796d6715aadb49d84635",
+          "bytes": 30360
+        },
+        {
+          "sha256": "22ef45286ebdbf430ab1ef8a3c6ac8bb8dad305d21f389b6c2de28fad022fa54",
+          "bytes": 40100
+        },
+        {
+          "sha256": "25c1be628b9a573bc0d3922cc3c08cf5d52e0cdf300c717d2df6865ad0186a1b",
+          "bytes": 28580
+        },
+        {
+          "sha256": "2a825bf4ec256418a70dbab7e1ac1e1821fd89075a7e84e7fc284ddd2d8160f4",
+          "bytes": 16820
+        },
+        {
+          "sha256": "40c1749ca694cb4cb54a1d634a346ff83bcf70b5f75a60353f8bec2b19132d18",
+          "bytes": 92660
+        },
+        {
+          "sha256": "4c99d76263caac5b03e47081e48091f1314dae703815d9a6d02b07edab9cbfb3",
+          "bytes": 32420
+        },
+        {
+          "sha256": "538f92bb954358351a43faef69a177f1bbb213f8ef1e73e2a58f684280404f1e",
+          "bytes": 13700
+        },
+        {
+          "sha256": "548e1009a092110b10b3e03cad3027d3f70da7d1842e54a1d54d66f403b33e49",
+          "bytes": 18980
+        },
+        {
+          "sha256": "5b708e1c9de636f558726e0c4e6e1423aaef8a5fbcab0af7c7eced87f3b4a2dc",
+          "bytes": 45716
+        },
+        {
+          "sha256": "5dde9345cc54b47e2f1b6bd5414f55b19d9418367dbb5494e40417b98e73875d",
+          "bytes": 46100
+        },
+        {
+          "sha256": "6e50ff9aafb86ed4c67f3c1c8c01dfe2ef6f8049c7cb3e71d772e6fafdfab948",
+          "bytes": 41540
+        },
+        {
+          "sha256": "70d1582f817ab1fe6d3ffa02fbfd1e148fe3e1470a947cab75b307c41611f811",
+          "bytes": 42889
+        },
+        {
+          "sha256": "72b1f8489f81a12e18c2a279563c13e432b534422aecd0899d699be1dcb01057",
+          "bytes": 15757
+        },
+        {
+          "sha256": "86a97181de4083520123aa32d18050fa5b47823fd564be5001eeb495100c998f",
+          "bytes": 17939
+        },
+        {
+          "sha256": "88854f00ede28a1b7732d596eb77b33e8fee3ca7e09f14a6618be1925b75588f",
+          "bytes": 47780
+        },
+        {
+          "sha256": "8ac071bc5ddd4738ba52386773698e2e31a63da33b9c74d63f9f3c3cf366fcc0",
+          "bytes": 55940
+        },
+        {
+          "sha256": "93b364e32c81d8aa197fbe506b63808e3c5140f5de550540d8d74f65c8fe226b",
+          "bytes": 75860
+        },
+        {
+          "sha256": "945b3a64f0dbbc1003e88a93551f98f314877e4f81e8589c0881852cf0c8f08e",
+          "bytes": 112580
+        },
+        {
+          "sha256": "a8c05661fa4a71a3af250ea3b89692076a4577bb8d42987b0093fbd1aee7ba72",
+          "bytes": 50660
+        },
+        {
+          "sha256": "b46ca4809d9de591d5ddf6215c35cb1186c638e5b419e80e6c84ade31aa479ca",
+          "bytes": 86615
+        },
+        {
+          "sha256": "d3fe1f710b1d0c9db4eff56fb9c60cc95888f250944cefaf0a8c6ee882a6526f",
+          "bytes": 82580
+        },
+        {
+          "sha256": "d4288e059329e0634ce84c5e2f509ca25bfebfa337745ae232e7cefc05eec0ab",
+          "bytes": 9380
+        },
+        {
+          "sha256": "d72a79f5cdd1bcf93eb1ac5359cdb7220796b0eabbbd87017be37f3e4d31612d",
+          "bytes": 64751
+        },
+        {
+          "sha256": "d7ddf343cde0fc86cf9006f55ec2167567bbbca7e6bfed9235399321b616fcd0",
+          "bytes": 79724
+        },
+        {
+          "sha256": "de04be6d75cbc8bd0388f64bc22f09475711aac0cd87214fc977189000eca508",
+          "bytes": 10095
+        },
+        {
+          "sha256": "e12581a2698e5eceb9ec292026a37502f7e874171e671e4fa29611e899f1c87f",
+          "bytes": 31742
+        },
+        {
+          "sha256": "e4efb4475cebc133bc8f0512d7186037b1962906c2c396f19dd27587682539b4",
+          "bytes": 29338
+        },
+        {
+          "sha256": "eab2da01a1adcf0be618527d88c54461f92fc321a008a7821d9415f3effc8abb",
+          "bytes": 16838
+        }
+      ]
+    },
+    {
       "path": "assets/ci/silicon-wafer-r002-lfs.tar.xz",
       "bytes": 16988,
       "sha256": "24057cd9caef7b14e6f6a3dcb361feacec87b25425afee974e75199445c64181",
@@ -34660,6 +34795,34 @@
         {
           "sha256": "857807148b72ad6a96827a7a1e0b363d642912c7167b307dec8e35a52a20b8c9",
           "bytes": 6946
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/furnish-r008-lfs.tar.xz",
+      "bytes": 66100,
+      "sha256": "e2af09039eff0bd9d5c84d3a1831748b2c23696e2efae512aa60cb51b7fa32e2",
+      "status": "Raised wall screens of stations (#924)",
+      "objects": [
+        {
+          "sha256": "2599182c37facbcd1fcefe1979b0ecd0841f2cd05884ea0944677ee951f5266e",
+          "bytes": 242108
+        },
+        {
+          "sha256": "379bf00324d1babaf1a1cf9cb1feafbf8164c1f47a3ca7df240e2ac121d49d9c",
+          "bytes": 246864
+        },
+        {
+          "sha256": "48bd6f7a9504d77b6f2d92f791909b63cf75f5b8db0df1ee476507db5b80ffd5",
+          "bytes": 6276
+        },
+        {
+          "sha256": "f1897bd6570a9fee9628eecab2ff13784c10b0b4c9269e06fe75c85e0659d07b",
+          "bytes": 35880
+        },
+        {
+          "sha256": "facf0aeb68b05648d67c8764766938ee0031475f38c32997c490668f9bc333a3",
+          "bytes": 59056
         }
       ]
     }

@@ -52,4 +52,6 @@ export const ownPirateNoticeProjection = t.row("PirateNotice", {
   attackMicros: t.u64(),
   /** It takes cargo from crews of this level on. */
   fromLevel: t.u32(),
+  /** It only watches, because the ship is too small for it. */
+  tooSmall: t.bool(),
 });

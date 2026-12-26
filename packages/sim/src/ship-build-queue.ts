@@ -306,7 +306,7 @@ export function pieceMaterialBill(
 ): Bill {
   if (kind === "furniture") {
     const [w, d, h] = fixtureDesignTexels(what as PrefabFixtureDesign);
-    return { ...STRUCTURE_MATERIALS.furniture((w * d * h) / 16 ** 3) };
+    return { ...STRUCTURE_MATERIALS.furniture((w * d * h) / 16 ** 3, what) };
   }
   // Drones put a better technology in. They do not make it: that takes a plan and a machine.
   if (technologyOf(what) > 1) return { [shipPartItemId(what)]: 1 };

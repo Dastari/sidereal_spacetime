@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Identity } from "spacetimedb";
 
 vi.mock("spacetimedb/server", async () =>
@@ -9,6 +9,13 @@ vi.mock("./auth", () => ({
     if (ctx.live === false) throw Error("Active game authentication required");
   },
   canReadGame: (ctx: { live?: boolean }) => ctx.live !== false,
+}));
+/** The ships somebody has in sight. Unless a test says otherwise, all of them. */
+const sight = vi.hoisted(() => ({ ships: undefined as string[] | undefined }));
+vi.mock("./shared-world-views", async (original) => ({
+  ...(await original<typeof import("./shared-world-views")>()),
+  visibleShipIds: (ctx: any) =>
+    sight.ships ?? [...ctx.db.shipWorldMotion.iter()].map((m: any) => m.shipId),
 }));
 vi.mock("./combat", () => ({ clearAim: vi.fn() }));
 
@@ -1374,6 +1381,12 @@ describe("a gate with a picture (#248)", () => {
     expect(visibleTransitGates(f.ctxFor(f.observerOwner))).toEqual([]);
     f.db.stationTester.owner.delete(f.db.stationTester.rows[0].owner);
     expect(() => f.ask()).toThrow(/not found/);
+    // The same from another system: that would tell that it exists (#1786).
+    f.db.transitGateStructure.gateId.update({
+      ...f.db.transitGateStructure.gateId.find("gate-near"),
+      systemId: "sys-beta",
+    });
+    expect(() => f.ask()).toThrow(/not found/);
   });
 
   it("says what is missing before it opens", () => {
@@ -1424,6 +1437,9 @@ describe("a gate with a picture (#248)", () => {
       ["gate-far", "standby", ""],
       ["gate-near", "alignment", "ship-1"],
     ]);
+    // Who does not see the ship learns that the gate is in use, not by whom (#1786).
+    sight.ships = [];
+    onTestFinished(() => void (sight.ships = undefined));
     expect(seen(f.remoteOwner)).toEqual([
       ["gate-far", "standby", ""],
       ["gate-near", "alignment", ""],

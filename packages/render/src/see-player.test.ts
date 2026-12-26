@@ -17,6 +17,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { RPG_BETA } from "./camera";
 import { setMeshRole, type MeshRole } from "./mesh-roles";
 import {
+  bodyInPicture,
   createSeePlayer,
   opensForPlayer,
   opensForShip,
@@ -261,6 +262,12 @@ describe("on a spacewalk the camera looks down on the body", () => {
     rock.position.y = 3;
     expect(walk()).toBe(1);
   });
+});
+test("it looks for the body on a spacewalk too, where no rooms are presented", () => {
+  const eva = { eva: true, interior: false, roomsPresented: false };
+  expect(bodyInPicture({ ...eva, away: false })).toBe(true);
+  expect(bodyInPicture({ ...eva, away: true })).toBe(false);
+  expect(bodyInPicture({ ...eva, eva: false, away: false })).toBe(false);
 });
 test("reduced motion switches it at once, and without a body it is off", () => {
   box("wall", [8, 3, 0.2], [0, 1.5, 1.2]);
