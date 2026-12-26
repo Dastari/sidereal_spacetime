@@ -280,6 +280,7 @@ import SetShipGravityReducer from "./set_ship_gravity_reducer";
 import SetShipInventoryGrantReducer from "./set_ship_inventory_grant_reducer";
 import SetShipLampsReducer from "./set_ship_lamps_reducer";
 import SetSkillChoiceReducer from "./set_skill_choice_reducer";
+import SetStationDrillReducer from "./set_station_drill_reducer";
 import SetStationShopOpenReducer from "./set_station_shop_open_reducer";
 import SetStationSwitchReducer from "./set_station_switch_reducer";
 import SetSupercruiseReducer from "./set_supercruise_reducer";
@@ -498,6 +499,7 @@ import OwnStationFreightRow from "./own_station_freight_table";
 import OwnStationNoticesRow from "./own_station_notices_table";
 import OwnStationPowerRow from "./own_station_power_table";
 import OwnStationRoleRow from "./own_station_role_table";
+import OwnStationStateRow from "./own_station_state_table";
 import OwnStationVisitRow from "./own_station_visit_table";
 import OwnStationWarningsRow from "./own_station_warnings_table";
 import OwnStationWorkRow from "./own_station_work_table";
@@ -1626,6 +1628,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnStationRoleRow),
+  ownStationState: __table({
+    name: 'own_station_state',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStationStateRow),
   ownStationVisit: __table({
     name: 'own_station_visit',
     indexes: [
@@ -2485,6 +2494,7 @@ const reducersSchema = __reducers(
   __reducerSchema("set_ship_inventory_grant", SetShipInventoryGrantReducer),
   __reducerSchema("set_ship_lamps", SetShipLampsReducer),
   __reducerSchema("set_skill_choice", SetSkillChoiceReducer),
+  __reducerSchema("set_station_drill", SetStationDrillReducer),
   __reducerSchema("set_station_shop_open", SetStationShopOpenReducer),
   __reducerSchema("set_station_switch", SetStationSwitchReducer),
   __reducerSchema("set_supercruise", SetSupercruiseReducer),

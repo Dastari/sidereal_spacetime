@@ -226,6 +226,21 @@ function searchWay(
   return way;
 }
 
+const floors = new WeakMap<CompiledStation, Map<number, Floor>>();
+/** The way of a body over one deck, round walls and furniture, with all doors open. */
+export function walkBetween(
+  station: CompiledStation,
+  deck: number,
+  from: StationPoint,
+  to: StationPoint,
+): StationPoint[] | undefined {
+  let decks = floors.get(station);
+  if (!decks) floors.set(station, (decks = new Map()));
+  let floor = decks.get(deck);
+  if (!floor) decks.set(deck, (floor = floorOf(station, deck)));
+  return searchWay(floor, from, to);
+}
+
 /** Between all stops, from the door they come through and back to it. Without a door they go round
  * from the last stop to the first. Tells which stop nobody gets to, counted from 0. */
 export function searchRoundWays(

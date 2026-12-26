@@ -77,8 +77,11 @@ export function attachStationSigns(
     }),
     view.rooms.onCut(signs.setWallLow),
   ];
+  let escape: ReturnType<typeof signs.escape>;
   return {
     ...signs,
+    /** The ways out while everybody has to leave; the same object until they change. */
+    escape: () => escape,
     /** Signs say what the doors, gates and berths really do, and shine only as
      * bright as their room. */
     setNews({
@@ -131,6 +134,7 @@ export function attachStationSigns(
         );
       }
       known = { doors, gates, berths, supplies, light, state, alarm };
+      escape = signs.escape();
     },
     /** Once a frame, after the station view's own `update`. */
     update(

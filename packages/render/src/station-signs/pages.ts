@@ -24,27 +24,28 @@ export interface PanelLook {
   /** Black stripes along the edges. */
   stripes?: boolean;
 }
-export const PANEL_LOOKS = {
-  normal: {
-    body: signColor("#0a0e15"),
-    text: signColor("#f4f7fa"),
-    quiet: signColor("#b9c3cf"),
-    other: signColor("#ffb52c"),
-  },
-  alert: {
-    body: signColor("#f5a30f"),
-    text: INK,
-    quiet: signColor("#3d2a06"),
-    other: signColor("#a3000c"),
-    stripes: true,
-  },
-  evacuation: {
-    body: signColor("#cf0b18"),
-    text: WHITE,
-    quiet: signColor("#ffd9d6"),
-    other: WHITE,
-  },
-} satisfies Record<string, PanelLook>;
+export const PANEL_LOOKS: Record<"normal" | "alert" | "evacuation", PanelLook> =
+  {
+    normal: {
+      body: signColor("#0a0e15"),
+      text: signColor("#f4f7fa"),
+      quiet: signColor("#b9c3cf"),
+      other: signColor("#ffb52c"),
+    },
+    alert: {
+      body: signColor("#f5a30f"),
+      text: INK,
+      quiet: signColor("#3d2a06"),
+      other: signColor("#a3000c"),
+      stripes: true,
+    },
+    evacuation: {
+      body: signColor("#cf0b18"),
+      text: WHITE,
+      quiet: signColor("#ffd9d6"),
+      other: WHITE,
+    },
+  };
 
 /** A line of a guide, now. */
 export interface RowNow {

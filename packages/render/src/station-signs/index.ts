@@ -233,7 +233,7 @@ export function createStationSigns(
   const locked = new Set<StationDoorSign>();
   const shopIn = shopRooms(plan);
   /** Why a shop does not trade. With little power there is light, but no shop. */
-  const noTrade = (room: string) =>
+  const noTrade = (room: string): PlaceState | undefined =>
     !shopIn.has(room)
       ? undefined
       : (light.get(room)?.level ?? "mains") !== "mains"
@@ -808,6 +808,9 @@ export function createStationSigns(
       unsafeRooms = unsafe;
       if (station.now.level !== "evacuation") showEscape();
     },
+    /** The ways out that the panels show while everybody has to leave. */
+    escape: () =>
+      station.now.level === "evacuation" ? station.routes : undefined,
     /**
      * The state of the station. Every panel follows, nearest first; `from` is where the player
      * stands, and `near` the rooms whose panels warn of an alarm.

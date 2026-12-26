@@ -101,7 +101,8 @@ export function stationRoutes(plan: StationPlan, blocks: StationBlocks = {}) {
     if (node.link) return !blocks.links?.has(node.link.id);
     const door = node.kind === "door" ? doors.get(node.id) : undefined;
     if (!door) return true;
-    if (node.serves) return node.serves === from;
+    // Nobody climbs over a serving counter, from either side.
+    if (node.serves) return false;
     if (door.kind === "arch" || door.kind === "counter") return true;
     const staff = (id: string) => rooms.get(id)?.access === "staff",
       inner = staff(door.a) && !staff(door.b) ? door.a : door.b;

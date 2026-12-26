@@ -11,11 +11,17 @@ import type { NpcProfile } from "@sidereal/content/npcs";
 import { pairTalk } from "@sidereal/content/npc-talks";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import { type CrewMood, talkSeconds } from "../crew/crew-talk";
+import type { StationRoutes } from "@sidereal/sim/station-escape";
 import type { LivingBody, Post } from "./body";
+import type { LeaverPose, Leaving } from "./leaving";
 import { createMind, type Act, type Mind, type Seen } from "./mind";
 
 /** Bodies that move at the same time. */
-const LIVING = 4;
+const LIVING = 4,
+  /** While everybody walks out. */
+  LEAVING = 8,
+  /** So far one sees them walk, metres. */
+  LEAVING_M = 30;
 /** They wake up this near, and stay awake a little further, metres. */
 const WAKE_M = 12,
   SLEEP_M = 16,
@@ -97,6 +103,8 @@ export interface PeopleFrame {
   sold: ReadonlySet<string>;
   /** Something happened here a moment ago: they look there and stop chatting (#879). */
   alarm?: { deck: number; x: number; y: number; sinceMs: number };
+  /** Everybody has to leave: the ways out. */
+  escape?: StationRoutes;
   /** No words at all: a setting. */
   quiet?: boolean;
   /** A window of the interface is open. */
@@ -121,7 +129,11 @@ export interface Held {
   shown?: number;
 }
 
-export function createStationPeople() {
+export function createStationPeople(
+  /** The node of a room, for those who walk from one to another. */
+  roomNode: (room: string) => TransformNode | undefined = () => undefined,
+  leaving?: Leaving,
+) {
   interface One {
     spot: PersonSpot;
     mind: Mind;
@@ -143,6 +155,8 @@ export function createStationPeople() {
     stop: number;
     aside: [number, number];
     yaw?: number;
+    /** Not at their place, but on the way out or back. */
+    on?: LeaverPose;
   }
   /** One talk, shared by the two who have it. */
   interface Chat {
@@ -166,8 +180,21 @@ export function createStationPeople() {
     if (!one.body) return false;
     one.body.dispose();
     one.body = undefined;
-    one.spot.still()?.setEnabled(true);
+    if (!one.on) one.spot.still()?.setEnabled(true);
     return true;
+  }
+  /** The body to where the still one is. Who walks across the floor is placed by every step instead. */
+  function settle({ spot, on, body }: One, still: TransformNode | undefined) {
+    if (!body) return;
+    const parent = on ? roomNode(on.room) : still?.parent;
+    if (parent) body.node.parent = parent;
+    if (on || spot.free || !still) {
+      body.node.position.setAll(0);
+      body.node.rotation.set(0, Math.PI, 0);
+    } else {
+      body.node.position.copyFrom(still.position);
+      body.node.rotation.copyFrom(still.rotation);
+    }
   }
   async function wake(one: One, wanted: () => boolean) {
     one.waking = true;
@@ -177,19 +204,11 @@ export function createStationPeople() {
     const still = one.spot.still();
     if (!body) return;
     if (!still || !wanted()) return body.dispose();
-    body.node.parent = still.parent;
-    if (one.spot.free) {
-      // They walk across the whole floor: the node stays, and the body goes.
-      body.node.position.setAll(0);
-      body.node.rotation.set(0, Math.PI, 0);
-      one.yaw = undefined;
-    } else {
-      body.node.position.copyFrom(still.position);
-      body.node.rotation.copyFrom(still.rotation);
-    }
     still.setEnabled(false);
     one.mind.rest();
     one.body = body;
+    one.yaw = undefined;
+    settle(one, still);
   }
   const mindOf = ({ npc, post, noticeM }: PersonSpot) =>
     createMind({
@@ -203,14 +222,17 @@ export function createStationPeople() {
     });
   /** Where somebody without a post is drawn. */
   function standing(one: One, frame: PeopleFrame) {
-    const { spot, aside } = one,
-      { walks, facing } = spot.free!;
+    const { spot, aside, on } = one,
+      { facing } = on ?? spot.free!,
+      // They stop when the call comes, and then leave by another way.
+      walks = on ? on.walks : spot.free!.walks && !leaving?.away(spot.npc.id),
+      base = on ? ([on.x, on.y] as const) : spot.at;
     let x = 0,
       y = 0;
     if (walks)
       for (const { at } of frame.people.slice(frame.onlyCamera ? 1 : 0)) {
-        const dx = spot.at[0] - at[0],
-          dy = spot.at[1] - at[1],
+        const dx = base[0] - at[0],
+          dy = base[1] - at[1],
           d = Math.hypot(dx, dy);
         if (d >= ASIDE_M) continue;
         // Head on there is no side to go to: they take their right.
@@ -230,8 +252,8 @@ export function createStationPeople() {
         Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, frame.dt * 7)
       : facing;
     return {
-      x: spot.at[0] + (walks ? aside[0] : 0),
-      y: spot.at[1] + (walks ? aside[1] : 0),
+      x: base[0] + (walks ? aside[0] : 0),
+      y: base[1] + (walks ? aside[1] : 0),
       facing: one.yaw,
       walks,
     };
@@ -295,6 +317,7 @@ export function createStationPeople() {
               near.includes(p) &&
               !p.unseen &&
               !p.spot.free?.walks &&
+              !leaving?.away(p.spot.npc.id) &&
               !held.has(p.spot.npc.id) &&
               people.every(
                 ({ at }) =>
@@ -367,6 +390,7 @@ export function createStationPeople() {
       return () => {
         if (all.get(npc.id) !== one) return;
         all.delete(npc.id);
+        leaving?.forget(npc.id);
         if (one.chat) endChat(one.chat);
         one.body?.dispose();
         one.body = undefined;
@@ -384,6 +408,7 @@ export function createStationPeople() {
     place(id: string): StationPoint | undefined {
       const one = all.get(id);
       if (!one) return undefined;
+      if (one.on) return [one.on.x, one.on.y];
       const { at, front } = one.spot,
         { ahead, right } =
           one.body && !one.spot.free?.walks ? one.mind.act : WALKING;
@@ -392,6 +417,8 @@ export function createStationPeople() {
         at[1] + front[1] * ahead - front[0] * right,
       ];
     },
+    /** On the way out of the station, or not back yet. */
+    away: (id: string) => !!leaving?.away(id),
     /** True when somebody changed bodies: something else is drawn now. */
     update(frame: PeopleFrame) {
       const player = frame.people[0];
@@ -409,24 +436,59 @@ export function createStationPeople() {
       alarmed = alarm?.sinceMs;
       for (const one of all.values())
         // Their room was released, and they with it.
-        if (one.body && !one.spot.still()) {
+        if (
+          one.body &&
+          (one.on ? one.body.node.isDisposed() : !one.spot.still())
+        ) {
           one.body.dispose();
           one.body = undefined;
         }
+      leaving?.begin(frame.escape);
       const near: { one: One; m: number }[] = [];
       for (const one of all.values()) {
         const { spot } = one,
+          { id } = spot.npc,
+          before = one.on;
+        // Whoever talks with the player finishes that first.
+        if (spot.room && (!held.has(id) || before))
+          one.on = leaving?.step(
+            {
+              id,
+              deck: spot.deck,
+              room: spot.room,
+              at: spot.at,
+              free: !!spot.free,
+              walks: spot.free?.walks,
+            },
+            frame.visible,
+            frame.dt,
+            !!one.body,
+          );
+        const { on } = one;
+        if (on?.room !== before?.room || !on !== !before) {
+          settle(one, spot.still());
+          if (!on) one.mind.rest();
+        }
+        if (on) spot.still()?.setEnabled(false);
+        else if (before && !one.body) {
+          spot.still()?.setEnabled(true);
+          changed = true;
+        }
+        const at = on ? ([on.x, on.y] as const) : spot.at,
           m =
-            spot.deck === frame.deck
-              ? Math.hypot(player.at[0] - spot.at[0], player.at[1] - spot.at[1])
+            (on ?? spot).deck === frame.deck && !on?.gone
+              ? Math.hypot(player.at[0] - at[0], player.at[1] - at[1])
               : Infinity;
         one.m = m;
-        one.unseen = frame.visible.has(spot.room) ? 0 : one.unseen + frame.dt;
+        one.unseen = frame.visible.has((on ?? spot).room)
+          ? 0
+          : one.unseen + frame.dt;
         if (
           m <
             Math.max(
               one.body || one.waking ? SLEEP_M : WAKE_M,
               spot.wakeM ?? 0,
+              leaving?.away(id) ? LEAVING_M : 0,
             ) &&
           !(one.unseen > UNSEEN_S)
         )
@@ -439,16 +501,25 @@ export function createStationPeople() {
       }
       // Nobody walks without a moving body.
       const rank = ({ one, m }: { one: One; m: number }) =>
-        one.spot.free?.walks ? m - WALK_FIRST_M : m;
+        (one.on ? one.on.walks : one.spot.free?.walks)
+          ? m - WALK_FIRST_M
+          : // Then those who still wait to get up, and last who stands at the gate.
+            frame.escape && !one.on
+            ? m - WALK_FIRST_M / 2
+            : m;
       near.sort((a, b) => rank(a) - rank(b));
-      const awake = frame.reducedMotion ? 0 : LIVING;
+      const awake = frame.reducedMotion
+        ? 0
+        : near.some(({ one }) => leaving?.away(one.spot.npc.id))
+          ? LEAVING
+          : LIVING;
       chatter(
         near.map(({ one }) => one),
         frame,
       );
       near.forEach(({ one, m }, i) => {
         const { spot } = one,
-          walks = !!spot.free?.walks,
+          walks = one.on ? true : !!spot.free?.walks,
           seen = one.unseen === 0;
         if (spot.free && spot.free.stop !== one.stop) {
           one.stop = spot.free.stop;
@@ -548,10 +619,10 @@ export function createStationPeople() {
             hush = one.speech!.left + ALL_S;
           }
         }
-        if (one.body && spot.free) {
+        if (one.body && (spot.free || one.on)) {
           const still = spot.still();
           // From room to room.
-          if (still && one.body.node.parent !== still.parent)
+          if (!one.on && still && one.body.node.parent !== still.parent)
             one.body.node.parent = still.parent;
           one.body.step(
             frame.dt,
@@ -560,7 +631,7 @@ export function createStationPeople() {
                 ? { ...WALKING, mood: mind.act.mood }
                 : WALKING
               : mind.act,
-            spot.post,
+            one.on ? {} : spot.post,
             standing(one, frame),
           );
         } else one.body?.step(frame.dt, mind.act, spot.post);

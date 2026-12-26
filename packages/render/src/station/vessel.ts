@@ -436,6 +436,7 @@ export function createStationVessel(
           dt: Number.isFinite(dt) ? Math.min(dt, 0.1) : 0,
           sharedMs,
           alarm: state.stationAlarm,
+          escape: signs?.escape(),
           quiet: state.stationTalk?.quiet,
           busy: state.stationTalk?.busy,
           reducedMotion: state.reducedMotion,

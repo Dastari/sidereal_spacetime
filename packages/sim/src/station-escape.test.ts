@@ -55,6 +55,10 @@ function roomsWithAWayOut(
   blocks: StationBlocks,
   mayPass: ReturnType<typeof doorRules>,
 ) {
+  const doorsOf = (room: string) =>
+    plan.doors.filter(
+      ({ a, b, kind }) => kind !== "window" && [a, b].includes(room),
+    ).length;
   const shut = (room: string) => !!blocks.rooms?.has(room),
     out = new Set(
       stationExits(plan)
@@ -64,7 +68,8 @@ function roomsWithAWayOut(
   for (let size = -1; size !== out.size;) {
     size = out.size;
     for (const { id, a, b, kind } of plan.doors)
-      if (kind !== "counter")
+      // Over a counter nobody walks, except where it is the only way in.
+      if (kind !== "counter" || doorsOf(a) === 1 || doorsOf(b) === 1)
         for (const [from, to] of [
           [a, b],
           [b, a],
