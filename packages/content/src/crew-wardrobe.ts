@@ -274,6 +274,9 @@ export function evaRating(id: string | null | undefined) {
 /** Whether a helmet has a visor that opens and closes. Only such a helmet can seal. */
 export const isVisoredHelmet = (id: string | null | undefined) =>
   !!evaRating(id)?.helmet;
+/** Goggles that show the dark by themselves: no visor to shut, and a battery of their own. */
+export const isNightGoggles = (id: string | null | undefined) =>
+  /^(inventory:)?wardrobe-study-nv_goggles(_strap)?$/.test(id ?? "");
 
 /**
  * Maglock rule input: whether an equipped item is a pair of space-suit boots (owner 2026-09-29:

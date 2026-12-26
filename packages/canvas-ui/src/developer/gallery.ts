@@ -23,6 +23,8 @@ import { drawDeveloperMarkers } from "./markers";
 import { createDeveloperMusic } from "./music";
 import { createDeveloperOutliner } from "./outliner";
 import { createDeveloperPeople } from "./people";
+import { drawScreenEffectsPanel } from "./screen-effects";
+import type { ScreenEffectName } from "@sidereal/content/screen-effects";
 import { createDeveloperStories } from "./stories";
 import { createSceneTimeline } from "./scene-timeline";
 import {
@@ -1902,6 +1904,41 @@ const walkPage: KitPage = {
     },
 };
 
+const screenEffectsPage: KitPage = {
+  id: "screen-effects",
+  title: "Screen effects",
+  create(ui) {
+    let values: Partial<Record<ScreenEffectName, number>> = {
+        "low-air": 0.6,
+        interference: 0.35,
+      },
+      calm = false;
+    const props = {
+      change: (name: ScreenEffectName, strength: number) => {
+        values = { ...values, [name]: strength };
+        ui.invalidate();
+      },
+      setCalm: (on: boolean) => {
+        calm = on;
+        ui.invalidate();
+      },
+      clear: () => {
+        values = {};
+        ui.invalidate();
+      },
+    };
+    return ({ area: r }) => {
+      const panel = drawScreenEffectsPanel(
+        ui,
+        "sample-effects",
+        { ...r, h: 0 },
+        { ...props, values, calm },
+      );
+      return panel.h;
+    };
+  },
+};
+
 export const pages: readonly KitPage[] = [
   parts,
   changes,
@@ -1914,4 +1951,5 @@ export const pages: readonly KitPage[] = [
   vesselsPage,
   stationPage,
   walkPage,
+  screenEffectsPage,
 ];

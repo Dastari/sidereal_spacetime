@@ -156,7 +156,11 @@ import {
   shortcutsOf,
   moveCargoBatch,
 } from "./scoped-cargo";
-import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
+import {
+  evaSuitCheck,
+  isNightGoggles,
+  isVisoredHelmet,
+} from "@sidereal/content/crew-wardrobe";
 import { useSharedWorldEntry } from "./use-shared-world-entry";
 import { remoteExhaustByShip, remoteRedlineShips } from "./remote-exhaust";
 import { createDeliveryShips, keepStationTime } from "./delivery-ships";
@@ -434,6 +438,14 @@ import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
 import { readReducedFlash, writeReducedFlash } from "./reduced-flash";
+import {
+  createBodyEffects,
+  isElectronics,
+  nightVisionReady,
+  readEffectAmount,
+  writeEffectAmount,
+  type BodyReading,
+} from "./screen-effects";
 import { readStationChatter, writeStationChatter } from "./station-chatter";
 import { ideaInSpace, readIdeas, writeIdeas } from "./ideas";
 import { nextGoal, readMeans, withGoal } from "./goals";
@@ -688,6 +700,15 @@ export default function App({
   );
   const [flashChoice, setFlashChoice] = useState(readReducedFlash);
   const reducedFlash = flashChoice ?? reducedMotion;
+  const [effectAmount, setEffectAmount] = useState(readEffectAmount);
+  const helmNightVision = useRef(false);
+  const bodyReading = useRef<BodyReading | undefined>(undefined);
+  const [bodyEffects] = useState(() =>
+    createBodyEffects(
+      () => bodyReading.current,
+      () => helmNightVision.current,
+    ),
+  );
   const [chatter, setChatter] = useState(readStationChatter);
   const [ideas, setIdeas] = useState(readIdeas);
   const spaceIdea = useRef<string | undefined>(undefined);
@@ -3024,6 +3045,38 @@ export default function App({
     (stationHere || berthWay?.exit || (!berthWay && !autopilot.active))
       ? nextGoal(readMeans(c, inventory.items, goalShip.current))
       : undefined;
+  const exposureDueMicros =
+    (evaSuitRow &&
+      c?.db.ownExposure.characterId.find(evaSuitRow.characterId)
+        ?.exposureDueMicros) ??
+    0n;
+  bodyReading.current =
+    ready && actor?.connected
+      ? {
+          vitals: ownVitals,
+          exposureDueMicros,
+          suit: evaSuitRow,
+          visor: wornGear.some(
+            (i) => i.slot === "helmet" && isVisoredHelmet(i.id),
+          ),
+          goggles: wornGear.some(
+            (i) => i.slot === "helmet" && isNightGoggles(i.id),
+          ),
+          outside: !!evaBody,
+          seated,
+          stunnedUntil: itemEffects.find(
+            (e) => e.targetId === actor.id && e.effect === "knockout",
+          )?.endsAt,
+          brownout: shipPower?.brownout,
+          electronics: seated
+            ? new Map(
+                currentShipDamage
+                  ?.filter((d) => isElectronics(d.componentId))
+                  .map((d) => [d.objectId, d.hp]),
+              )
+            : undefined,
+        }
+      : undefined;
   const uiState: GameUIState = {
     networkTelemetry: network.read,
     flightTelemetry:
@@ -3552,9 +3605,7 @@ export default function App({
     suitWarning: suitWarning(
       evaSuitRow && {
         ...evaSuitRow,
-        exposureDueMicros:
-          c?.db.ownExposure.characterId.find(evaSuitRow.characterId)
-            ?.exposureDueMicros ?? 0n,
+        exposureDueMicros,
       },
       !!evaBody,
       wornGear,
@@ -3618,6 +3669,9 @@ export default function App({
     vistaId,
     reducedMotion,
     reducedFlash,
+    effectAmount,
+    nightVision:
+      !!bodyReading.current && nightVisionReady(bodyReading.current).ready,
     chatter,
     ideas,
     destinations: bodyDestinations(navigationBodies),
@@ -4233,6 +4287,19 @@ export default function App({
         operationId: createOperationId(),
       });
     });
+  }
+  /** The night vision of the visor, which the server keeps, or the one of the helm. */
+  function toggleNightVision() {
+    const body = bodyReading.current;
+    if (!body) return;
+    if (body.seated) {
+      helmNightVision.current = !helmNightVision.current;
+      return;
+    }
+    const on = !body.suit?.nightVision,
+      { ready, reason } = nightVisionReady(body);
+    if (on && !ready) return setError(reason!);
+    void perform(() => connection.current!.reducers.evaSetNightVision({ on }));
   }
   /** Repairs of the ship, which go on beside whatever else is asked. */
   const mend = async (order: (c: DbConnection) => Promise<unknown>) => {
@@ -5925,6 +5992,10 @@ export default function App({
                     setFlashChoice(reduced);
                     writeReducedFlash(reduced);
                   },
+                  effectAmount(amount) {
+                    setEffectAmount(amount);
+                    writeEffectAmount(amount);
+                  },
                   chatter: (on) => {
                     setChatter(on);
                     writeStationChatter(on);
@@ -7127,6 +7198,8 @@ export default function App({
           : undefined,
       reducedMotion,
       reducedFlash,
+      screenEffects: bodyEffects,
+      screenEffectAmount: effectAmount,
       stationAlarm:
         c && stationVisit ? [...c.db.ownStationAlarm.iter()][0] : undefined,
       stationTalk: {
@@ -7307,6 +7380,7 @@ export default function App({
     vistaId,
     reducedMotion,
     reducedFlash,
+    effectAmount,
     chatter,
     status,
     error,
@@ -7902,6 +7976,8 @@ export default function App({
           });
         case "visor":
           return once(toggleVisor);
+        case "night-vision":
+          return once(toggleNightVision);
         case "beacon":
           if (!live.current.evaBeaconAvailable) return;
           return once(() => {

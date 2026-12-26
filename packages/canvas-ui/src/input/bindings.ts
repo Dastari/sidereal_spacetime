@@ -55,7 +55,7 @@ const PAD = /^(Pad4\+)?Pad(\d|1[0-5])$/;
 /** Function keys, Escape and F6 belong to the browser and the interface. */
 export const allowedBinding = (kind: Kind, value: string) =>
   kind === "pad"
-    ? PAD.test(value) && !/Pad9$/.test(value) && value !== "Pad4"
+    ? PAD.test(value) && value !== "Pad9" && value !== "Pad4"
     : KEY.test(value) && !/^F\d/.test(value);
 
 function readSaved(store?: ControlStore): Saved {

@@ -165,6 +165,7 @@
     "./system-map": "./src/system-map.ts",
     "./asteroid-fields": "./src/asteroid-fields.ts",
     "./zones": "./src/zones.ts",
+    "./screen-effects": "./src/screen-effects.ts",
     "./celestial-assets": "./src/celestial-assets.ts",
     "./construction-grammar": "./src/construction-grammar.ts",
     "./construction-grammar.v1.json": "./src/construction-grammar.v1.json",

@@ -3572,6 +3572,11 @@ export const evaSetHelmetSeal = db.reducer(
   { sealed: t.bool(), expectedRevision: t.u64(), operationId: t.string() },
   auth.gameAction(alive(eva.evaSetHelmetSeal), true),
 );
+/** Night vision of a shut visor, on or off. */
+export const evaSetNightVision = db.reducer(
+  { on: t.bool() },
+  auth.gameAction(alive(eva.evaSetNightVision), true),
+);
 export const setShipGravity = db.reducer(
   {
     shipId: t.string(),
