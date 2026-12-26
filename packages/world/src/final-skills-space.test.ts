@@ -12,58 +12,67 @@ import {
   skilledWorld as world,
 } from "./skilled-world-test-support";
 
-test("a mastered line brings a floating crate into the hold, and not one that is too heavy", () => {
-  const p = world("throw-line", "throw-line+"),
-    door = shipPrefabBinding(p.db, p.shipId)!.eva.entries[0]!,
-    motion = p.db.shipWorldMotion.shipId.find(p.shipId),
-    { systemId } = motion,
-    [x, y] = shipToWorld(motion, [
-      door.outside[0] + door.normal[0] * 20,
-      door.outside[1] + door.normal[1] * 20,
-    ]),
-    aim = Math.atan2(-door.normal[0], door.normal[1]);
-  p.stand(...(door.inside as [number, number]));
-  openDoor(p, door.id);
-  const hold = "line-hold";
-  addCargoCrate(p.db, p.shipId, hold);
-  let pile = "";
-  p.operator((ctx) => {
-    layScrap(
-      ctx,
-      {
-        ...{ sourceId: "raider", sourceName: "Raider", theme: "riftjack" },
-        ...{ systemId, x, y, debris: "hull:400" },
-      },
-      { "iron-ingot": 3 },
-      24,
-    );
-    pile = [...ctx.db.salvageContainer.iter()].find(
-      (row: any) => row.sourceId === "raider",
-    )!.id;
-  });
-  const quantity = (n: number) =>
+test.each([
+  { nodes: ["throw-line"], fits: 200, heavy: 500, holds: 300 },
+  {
+    ...{ nodes: ["throw-line", "throw-line+"], fits: 500 },
+    ...{ heavy: 2_000, holds: 1_500 },
+  },
+])(
+  "a line of $nodes holds $holds kg, and brings a floating crate into the hold",
+  ({ nodes, fits, heavy, holds }) => {
+    const p = world(...nodes),
+      door = shipPrefabBinding(p.db, p.shipId)!.eva.entries[0]!,
+      motion = p.db.shipWorldMotion.shipId.find(p.shipId),
+      { systemId } = motion,
+      [x, y] = shipToWorld(motion, [
+        door.outside[0] + door.normal[0] * 20,
+        door.outside[1] + door.normal[1] * 20,
+      ]),
+      aim = Math.atan2(-door.normal[0], door.normal[1]);
+    p.stand(...(door.inside as [number, number]));
+    openDoor(p, door.id);
+    const hold = "line-hold";
+    addCargoCrate(p.db, p.shipId, hold);
+    let pile = "";
     p.operator((ctx) => {
-      const pileId = ctx.db.salvageContainer.id.find(pile).containerId;
-      const [item] = [...ctx.db.inventoryItem.by_container.filter(pileId)];
-      ctx.db.inventoryItem.id.update({ ...item, quantity: n });
+      layScrap(
+        ctx,
+        {
+          ...{ sourceId: "raider", sourceName: "Raider", theme: "riftjack" },
+          ...{ systemId, x, y, debris: "hull:400" },
+        },
+        { "iron-ingot": 3 },
+        24,
+      );
+      pile = [...ctx.db.salvageContainer.iter()].find(
+        (row: any) => row.sourceId === "raider",
+      )!.id;
     });
-  quantity(2_000);
-  expect(p.use("throw-line", aim)).toMatch(/too heavy/);
-  quantity(3);
-  expect(p.use("throw-line", aim)).toBe("");
-  expect(p.see("visibleSalvageContainers")).toMatchObject([
-    { id: pile, pulledBy: p.shipId, pulledMount: "line:" + door.id },
-  ]);
-  expect(p.use("throw-line", aim)).toMatch(/again in \d+ s/);
-  p.seconds(9);
-  expect(
-    [...p.db.inventoryItem.by_container.filter(hold)].reduce(
-      (n: number, i: any) => n + i.quantity,
-      0,
-    ),
-  ).toBe(3);
-  expect(p.db.shipSalvageBeam.count()).toBe(0n);
-});
+    const quantity = (n: number) =>
+      p.operator((ctx) => {
+        const pileId = ctx.db.salvageContainer.id.find(pile).containerId;
+        const [item] = [...ctx.db.inventoryItem.by_container.filter(pileId)];
+        ctx.db.inventoryItem.id.update({ ...item, quantity: n });
+      });
+    quantity(heavy);
+    expect(p.use("throw-line", aim)).toMatch(`It holds ${holds} kg`);
+    quantity(fits);
+    expect(p.use("throw-line", aim)).toBe("");
+    expect(p.see("visibleSalvageContainers")).toMatchObject([
+      { id: pile, pulledBy: p.shipId, pulledMount: "line:" + door.id },
+    ]);
+    expect(p.use("throw-line", aim)).toMatch(/again in \d+ s/);
+    p.seconds(9);
+    expect(
+      [...p.db.inventoryItem.by_container.filter(hold)].reduce(
+        (n: number, i: any) => n + i.quantity,
+        0,
+      ),
+    ).toBe(fits);
+    expect(p.db.shipSalvageBeam.count()).toBe(0n);
+  },
+);
 
 test("an Air Cache holds what its owner paid in and fills low suits to half, once each", () => {
   const p = world("air-cache"),
