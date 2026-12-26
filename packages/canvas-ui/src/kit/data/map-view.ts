@@ -90,6 +90,42 @@ export interface MapFrame {
   readonly camera: Readonly<MapCamera>;
   readonly pixel: (p: MapPoint) => MapPoint;
   readonly place: (x: number, y: number) => MapPoint;
+  /** Where the words, symbols and marks of this frame stand, so that a further label finds a free place. */
+  readonly taken: Rect[];
+  /** The symbol and name of an area. */
+  readonly words: Map<string, Rect>;
+}
+/** Of several places for a label, the first one that covers nothing, else the one that covers least. */
+export function clearPlace(
+  places: readonly Rect[],
+  taken: readonly Rect[],
+  within: Rect,
+): Rect {
+  let best = places[0]!,
+    least = Infinity;
+  for (const place of places) {
+    const q = {
+      ...place,
+      x: clamp(
+        place.x,
+        within.x,
+        Math.max(within.x, within.x + within.w - place.w),
+      ),
+      y: clamp(
+        place.y,
+        within.y,
+        Math.max(within.y, within.y + within.h - place.h),
+      ),
+    };
+    let covered = 0;
+    for (const t of taken)
+      covered +=
+        Math.max(0, Math.min(q.x + q.w, t.x + t.w) - Math.max(q.x, t.x)) *
+        Math.max(0, Math.min(q.y + q.h, t.y + t.h) - Math.max(q.y, t.y));
+    if (covered < least) [best, least] = [q, covered];
+    if (!covered) break;
+  }
+  return best;
 }
 export interface MapViewProps {
   readonly selected?: string;
@@ -409,7 +445,17 @@ export function createMapView(
       c = ui.ctx;
     c.save();
     c.globalAlpha = area.shown ?? 1;
-    const top = y - (both ? words + mark + 4 : fits ? words : mark) / 2;
+    const tall = both ? words + mark + 4 : fits ? words : mark,
+      top = y - tall / 2,
+      wide = fits
+        ? Math.max(
+            both ? mark : 0,
+            ...lines.map((text) => textWidth(ui, text.trimEnd(), size)),
+          )
+        : mark;
+    const block = { x: x - wide / 2, y: top, w: wide, h: tall };
+    frame.taken.push(block);
+    frame.words.set(area.id, block);
     if (both || (!fits && Math.min(w, h) >= 22))
       area.symbol!(ui, { x: x - mark / 2, y: top, w: mark, h: mark });
     if (both || (fits && words <= h - 4))
@@ -485,6 +531,29 @@ export function createMapView(
         ay >= r.y - h &&
         ay <= r.y + r.h + h;
       let spot: Rect = { x: cx - w / 2, y: cy - h / 2, w, h };
+      if (inside && !scene.spread) {
+        // Beside the name of a room, never on it, if a small step is enough.
+        const hit = mark.push
+          ? undefined
+          : [...frame.words.values()].find(
+              (t) =>
+                spot.x < t.x + t.w &&
+                t.x < spot.x + w &&
+                spot.y < t.y + t.h &&
+                t.y < spot.y + h,
+            );
+        if (hit) {
+          const [step] = [
+            [0, hit.y + hit.h + 1 - spot.y],
+            [0, hit.y - h - 1 - spot.y],
+            [hit.x + hit.w + 2 - spot.x, 0],
+            [hit.x - w - 2 - spot.x, 0],
+          ].sort((a, b) => Math.abs(a[0]! + a[1]!) - Math.abs(b[0]! + b[1]!));
+          if (Math.abs(step![0]! + step![1]!) <= h)
+            spot = { ...spot, x: spot.x + step![0]!, y: spot.y + step![1]! };
+        }
+        frame.taken.push(spot);
+      }
       if (scene.spread && inside) {
         spot = at(0, 0);
         search: for (let ring = 0; ring <= 5; ring++)
@@ -512,7 +581,7 @@ export function createMapView(
       key = markId(mark.id);
     const over = !!mark.press && ui.hover === key;
     const color = mark.color ?? palette.blue;
-    if (!mark.push && Math.hypot(ax - cx, ay - cy) > 1) {
+    if (!mark.push && Math.hypot(ax - cx, ay - cy) > spot.h) {
       c.strokeStyle = on ? palette.text : alpha(palette.muted, 0.8);
       c.lineWidth = 1;
       c.beginPath();
@@ -581,12 +650,18 @@ export function createMapView(
     }
     const label = here.label ?? "You are here",
       w = textWidth(ui, label, 14) + 16;
-    const b = {
-      x: x + 14 + w > r.x + r.w ? x - 14 - w : x + 14,
-      y: y - 12,
-      w,
-      h: 24,
-    };
+    const h = 24;
+    const b = clearPlace(
+      [
+        { x: x + 14, y: y - 12, w, h },
+        { x: x - 14 - w, y: y - 12, w, h },
+        { x: x - w / 2, y: y - 14 - h, w, h },
+        { x: x - w / 2, y: y + 14, w, h },
+      ].filter((q) => q.x >= r.x && q.x + w <= r.x + r.w),
+      frame.taken,
+      r,
+    );
+    frame.taken.push(b, { x: x - 9, y: y - 9, w: 18, h: 18 });
     c.fillStyle = palette.red;
     chamfer(ui, b, 6);
     c.fill();
@@ -667,6 +742,8 @@ export function createMapView(
           view.x + (x - r.x - r.w / 2) * view.scale,
           view.y - (y - r.y - r.h / 2) * view.scale,
         ],
+        taken: [],
+        words: new Map(),
       };
       const c = ui.ctx;
       ui.scrollRegion(r, () => {
