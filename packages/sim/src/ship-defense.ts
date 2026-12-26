@@ -128,7 +128,10 @@ export function turnMount(
     ? bearing
     : wrap(previous + Math.sign(delta) * step);
 }
-type RangedMount = Pick<PrefabMountArc, "rangeM">;
+type RangedMount = Pick<PrefabMountArc, "rangeM"> & {
+  /** Cool Hands (#471): the full damage reaches this many times as far. No gun reaches past sight. */
+  readonly reach?: number;
+};
 export function mountTraceRange(
   arc: RangedMount,
   variant: MissileVariant = "standard",
@@ -140,7 +143,11 @@ export function mountEffectiveRange(
   arc: RangedMount,
   variant: MissileVariant = "standard",
 ) {
-  return mountTraceRange(arc, variant) * (variant === "seeker" ? 0.9 : 0.7);
+  return (
+    mountTraceRange(arc, variant) *
+    (variant === "seeker" ? 0.9 : 0.7) *
+    (arc.reach ?? 1)
+  );
 }
 /** Multiplier includes payload and a linear fade to 40% at trace limit. */
 export function mountDamageFactor(

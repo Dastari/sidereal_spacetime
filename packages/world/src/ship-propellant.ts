@@ -21,6 +21,7 @@ import { lastBurn } from "./construction-flight-consumption";
 import { overdriveLoad, type OverdriveMode } from "@sidereal/sim/afterburner";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
+import { isShipCrew } from "./ship-crew-access";
 import { bumpShipContainer } from "./hull-plans";
 import { transaction } from "./inventory";
 import { reachableCargoItems } from "./scoped-inventory-authority";
@@ -261,8 +262,9 @@ function fuelCanister(ctx: Context, a: Access, containerId: string) {
     },
   };
 }
-/** The ship that the character stands in and may work on. */
-function shipAtHand(ctx: Context, a: Access, refusal: string) {
+/** The ship that the character stands in and may work on. A friend with the right to its cargo may
+ * give it fuel; what is in the tanks stays with the owner. */
+function shipAtHand(ctx: Context, a: Access, refusal: string, gives = false) {
   const { shipId } = a.actor,
     location = ctx.db.constructionLocation.characterId.find(a.actor.id);
   if (
@@ -272,7 +274,10 @@ function shipAtHand(ctx: Context, a: Access, refusal: string) {
   )
     fail("Board a ship to refuel it");
   const now = ctx.timestamp.microsSinceUnixEpoch;
-  if (!ownedGameShipAccess(ctx, shipId, location.deckId, now).useObjects)
+  if (
+    !ownedGameShipAccess(ctx, shipId, location.deckId, now).useObjects &&
+    !(gives && isShipCrew(ctx, a.actor, shipId, now))
+  )
     fail(refusal);
   return shipId;
 }
@@ -290,7 +295,7 @@ export function refuelShipFromCanister(
     (a) => {
       if (!Number.isFinite(args.litres) || args.litres <= 0)
         fail("Transfer volume must be a positive finite number");
-      const shipId = shipAtHand(ctx, a, "You cannot refuel this ship"),
+      const shipId = shipAtHand(ctx, a, "You cannot refuel this ship", true),
         canister = fuelCanister(ctx, a, args.containerId),
         { container } = canister;
       if (container.amountLitres <= MIN_FUEL_L) fail("Fuel canister is empty");
@@ -341,7 +346,11 @@ export function fillCanisterFromShip(
 ) {
   transaction(ctx, args, "canister-fill", [args.containerId], (a) => {
     const { db } = ctx,
-      shipId = shipAtHand(ctx, a, "You cannot take fuel from this ship"),
+      shipId = shipAtHand(
+        ctx,
+        a,
+        "Only the owner can take fuel out of this ship",
+      ),
       canister = fuelCanister(ctx, a, args.containerId),
       { amountLitres, capacityLitres } = canister.container;
     let room = capacityLitres - amountLitres;

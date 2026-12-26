@@ -26,7 +26,10 @@ export interface ShipFuelState {
   readonly capacityL: number;
   readonly hasTank: boolean;
   readonly tankDestroyed: boolean;
+  /** The owner, or a friend with the right to the cargo. */
   readonly canRefuel: boolean;
+  /** It is a friend: they fill it, and take nothing out. */
+  readonly crew?: boolean;
   /** First reachable fuel canister with fuel available to pour. */
   readonly canister?: ShipFuelCanister;
   /** Total fuel held across reachable fuel canisters. */
@@ -82,7 +85,9 @@ export function canisterView({
     tank: shipFuel && {
       roomL: shipTankNeedL(shipFuel),
       spareL: spareFuelL(shipFuel.capacityL, shipFuel.remainingL),
-      ...(!shipFuel.canRefuel && { refusal: "Not your ship" }),
+      ...(!shipFuel.canRefuel
+        ? { refusal: "Not your ship" }
+        : shipFuel.crew && { keeps: "Only for the owner" }),
     },
   };
 }
@@ -234,7 +239,11 @@ function saleNotes(s: ShipFuelState): string[] {
 const noteLines = (ui: CanvasUI, s: ShipFuelState, width: number) =>
   saleNotes(s).flatMap((note) => ui.wrap(note, width, 13, "body"));
 const canBuy = (s: ShipFuelState) =>
-  s.canRefuel && s.hasTank && !s.tankDestroyed && s.capacityL > MIN_FUEL_L;
+  s.canRefuel &&
+  !s.crew &&
+  s.hasTank &&
+  !s.tankDestroyed &&
+  s.capacityL > MIN_FUEL_L;
 
 /** Fuel for credits, in the amounts a player can pay now. Returns the height it took. */
 export function drawFuelSale(
