@@ -183,6 +183,8 @@ export function createDockingPanel() {
     gaveUp = false,
     ranOut = "";
   return {
+    /** The berths are listed to choose from. */
+    choosing: () => choosing,
     /** Draws from the top left corner of `area` and returns the bounds used. */
     draw(
       ui: CanvasUI,
