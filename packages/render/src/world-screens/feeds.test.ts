@@ -1,5 +1,16 @@
 import { expect, test } from "vitest";
-import { FEED_EVERY_MS, FEED_GAP_MS, feedAim, nextFeed } from "./feeds";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
+import {
+  createCameraFeeds,
+  FEED_EVERY_MS,
+  FEED_GAP_MS,
+  feedAim,
+  nextFeed,
+} from "./feeds";
 
 test("the large picture runs smoothly and no small one is forgotten", () => {
   const turns = Array.from({ length: 4 }, (_, i) => ({
@@ -51,4 +62,34 @@ test("the lens goes to the people in the room, close enough to make them out", (
   // It does not look behind itself, and never wider than the lens goes.
   const behind = feedAim({ ...pose, people: [{ x: 0.5, y: -4, z: 0 }] });
   expect(Math.abs(behind.yaw)).toBeLessThan(0.8);
+});
+
+test("a picture stays on the glass while its camera changes to another size", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  scene.activeCamera = new FreeCamera("player", Vector3.Zero(), scene);
+  const feeds = createCameraFeeds(scene, new TransformNode("place", scene), {
+      pose: () => ({ room: "hall", x: 0, y: 0, z: 2.6, yaw: 0 }),
+      withRoom: (_, draw) => (draw([]), true),
+    }),
+    both = [
+      { id: "cam", main: false },
+      { id: "cam", main: true },
+    ];
+  expect(feeds.picture("cam")).toBeUndefined();
+  feeds.frame(both, 1000);
+  const first = feeds.picture("cam")!;
+  expect(first.getSize().width).toBe(384);
+  // On a small and a large glass at once: one camera, and it stays as it is.
+  for (let now = 1300; now < 3000; now += 300) feeds.frame(both, now);
+  expect(feeds.picture("cam")).toBe(first);
+  // Somebody uses the large one: the old picture until the sharp one is there.
+  feeds.frame([{ id: "cam", main: true, close: true }], 3010);
+  const seen = feeds.picture("cam")!;
+  feeds.frame([{ id: "cam", main: true, close: true }], 3400);
+  expect(seen.getSize().width).toBeGreaterThanOrEqual(384);
+  expect(feeds.picture("cam")!.getSize().width).toBe(768);
+  expect(feeds.stats().feeds).toBe(1);
+  feeds.dispose();
+  engine.dispose();
 });

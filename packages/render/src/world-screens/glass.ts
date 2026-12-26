@@ -69,6 +69,7 @@ export function createFeedGlass(
       glass.tone(look);
       glass.rows(rows);
     },
+    sharp: glass.sharp,
     /** Another camera is on it now. */
     switched() {
       broke = 1;

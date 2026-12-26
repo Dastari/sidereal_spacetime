@@ -45,6 +45,8 @@ export interface ScreensFrame {
   /** The server's clock: cameras turn by it. */
   nowMs: number;
   dt: number;
+  /** The screen that the player uses. */
+  inUse?: string;
   reducedMotion?: boolean;
   reducedFlash?: boolean;
 }
@@ -278,7 +280,12 @@ export function attachScreens(
         }
         for (const [i, slot] of own.slots.entries()) {
           if (slot.state === "connecting" || (slot.state === "live" && large))
-            wanted.push({ id: slot.camera, main: !!screen.slots[i]!.main });
+            wanted.push({
+              id: slot.camera,
+              main: !!screen.slots[i]!.main,
+              close: !!screen.slots[i]!.main && f.inUse === screen.id,
+            });
+          slot.glass.sharp(f.inUse === screen.id);
           slot.glass.update(feeds.picture(slot.camera), slot.state, {
             dt: f.dt,
             brightness: own.world.brightness,
