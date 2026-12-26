@@ -22,7 +22,7 @@ import { SenderError } from "spacetimedb/server";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { prefabById } from "@sidereal/content/prefabs";
 import { hullSurfaceAt } from "@sidereal/sim/eva";
-import { SALVAGE_LIMITS } from "@sidereal/sim/salvage";
+import { rollLootTable, SALVAGE_LIMITS } from "@sidereal/sim/salvage";
 import { buildHandheldDisplayPolicy } from "@sidereal/sim/inventory-slot-policy";
 import {
   collectPile,
@@ -470,6 +470,46 @@ describe("salvage world authority", () => {
       `wreck:${guns.id}:0`,
       `wreck:${guns.id}:1`,
     ]);
+  });
+
+  it("does not let the loot of a wreck be worked out from its public row (#1786)", () => {
+    const table = {
+      name: "Guess",
+      rolls: 4,
+      emptyWeight: 0,
+      entries: ["medkit", "wrench"].map((itemId) => ({
+        ...{ itemId, weight: 1 },
+        ...{ minQuantity: 1, maxQuantity: 1 },
+      })),
+    };
+    /** How many of 12 wrecks hold just what the public code makes of their ids and time. */
+    const guessed = (secret: boolean) => {
+      const { db, ctxFor } = makeFixture(),
+        ctx = ctxFor(OWNER);
+      if (secret)
+        (db as any).lastingSecretRow = {
+          id: { find: () => ({ value: "5a".repeat(32) }) },
+        };
+      return Array.from({ length: 12 }, (_, i) => {
+        const wreck = spawnShipWreckSalvage(
+            ...([ctx, `lost-${i}`, "sys-1", 110, 205] as const),
+            JSON.stringify(table),
+          ),
+          now = wreck.expiresMicros - SALVAGE_LIMITS.shipWreckTtlMicros,
+          names = (rows: { itemId?: string; definitionId?: string }[]) =>
+            rows.map((r) => r.itemId ?? r.definitionId).join(),
+          inside = db.inventoryItem.rows.filter(
+            (r: any) => r.containerId === wreck.containerId,
+          );
+        expect(inside).toHaveLength(4);
+        return (
+          names(inside.map(({ definitionId }: any) => ({ definitionId }))) ===
+          names(rollLootTable(`${wreck.id}:lost-${i}:${now}`, table))
+        );
+      }).filter(Boolean).length;
+    };
+    expect(guessed(false)).toBe(12);
+    expect(guessed(true)).toBeLessThan(6);
   });
 
   it("spawns ship wrecks in space, rolls loot deterministically, filters views, and loots race-safely in EVA", () => {
