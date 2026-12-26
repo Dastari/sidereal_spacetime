@@ -41,6 +41,7 @@ import {
   pieceAt,
   roomFits,
   snapFixture,
+  snapTank,
   type BeltEnd,
   type BuildDraft,
   type BuildEdit,
@@ -156,6 +157,23 @@ const TOOLS: readonly BuildTool[] = [
     icon: "flask",
   },
   {
+    id: "mediumRefinery",
+    name: machineName(
+      BUILD_MACHINES.mediumRefinery.facility,
+      BUILD_MACHINES.mediumRefinery.size,
+    ),
+    short: "Medium refinery",
+    text: shortPrice(BUILD_PRICES.mediumRefinery),
+    icon: "flask",
+  },
+  {
+    id: "tank",
+    name: "Liquid tank",
+    short: "Tank",
+    text: goodsText(BUILD_PRICES.tank),
+    icon: "droplet",
+  },
+  {
     id: "polymer",
     name: machineName(
       BUILD_MACHINES.polymer.facility,
@@ -247,6 +265,8 @@ const pieceNames: Record<BuildKind, readonly [string, string]> = {
   recycler: ["a recycler", "recyclers"],
   composite: ["a composite fabricator", "composite fabricators"],
   vat: ["a plant vat", "plant vats"],
+  mediumRefinery: ["a medium refinery", "medium refineries"],
+  tank: ["a liquid tank", "liquid tanks"],
 };
 /** `3 belts, a crate and a smelter` */
 export function piecesText(kinds: readonly BuildKind[]) {
@@ -283,14 +303,14 @@ function looseText({ layout, added }: BuildDraft) {
 }
 const only = (layout: FactoryLayout, ids: ReadonlySet<string>) => ({
   ...layout,
-  tanks: [],
+  tanks: layout.tanks?.filter(({ id }) => ids.has(id)),
   pieces: layout.pieces.filter(({ id }) => ids.has(id)),
   machines: layout.machines.filter(({ id }) => ids.has(id)),
   stores: layout.stores.filter(({ id }) => ids.has(id)),
 });
 /** A piece by itself, for a place where it cannot be. */
 function alone(edit: BuildEdit): Partial<FactoryLayout> {
-  if (edit.do === "take") return {};
+  if (edit.do === "take" || edit.do === "tank") return {};
   if ("level" in edit) {
     const { do: kind, x, y, level, turns } = edit;
     const piece = { id: "not", x, y, level, turns };
@@ -542,8 +562,8 @@ export function openBuildLineService(
     Math.floor(y),
   ];
   const isDeckFixture = (t: Tool) =>
-    t === "crate" || Object.hasOwn(BUILD_MACHINES, t);
-  /** Crates and machines always stand on the deck. */
+    t === "crate" || t === "tank" || Object.hasOwn(BUILD_MACHINES, t);
+  /** Crates, tanks and machines always stand on the deck. */
   const levelNow = () => (isDeckFixture(tool) ? 0 : level);
   const beltEnd = ([x, y]: StationPoint, on: number): BeltEnd =>
     on ? [x, y, on] : [x, y];
@@ -569,6 +589,10 @@ export function openBuildLineService(
       };
     if (tool === "ramp" || tool === "splitter" || tool === "merger")
       return { do: tool, x, y, level, turns };
+    if (tool === "tank") {
+      const [tx, ty] = snapTank(layout, at);
+      return { do: tool, x: tx, y: ty };
+    }
     const [fx, fy] = snapFixture(tool, turns, at, layout.bounds);
     return { do: tool, x: fx, y: fy, turns };
   }
@@ -634,6 +658,7 @@ export function openBuildLineService(
           machines: [...gone.machines, ...(wrong.machines ?? [])],
           stores: [...gone.stores, ...(wrong.stores ?? [])],
         },
+        hosts: [...site.layout.machines, ...good.layout.machines],
       },
     };
     return look;

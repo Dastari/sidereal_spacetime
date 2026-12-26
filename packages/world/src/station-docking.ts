@@ -108,6 +108,7 @@ import { shipMayLeaveCargoBay } from "./station-cargo";
 import { stationStructureFor } from "./station-plans";
 import { stationPeople } from "./station-visit";
 import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
+import { stepStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -389,6 +390,44 @@ export function moorShip(
 }
 
 // ------------------------------------------------------------------ reducers
+
+/** The operator brings a docked ship into its own hangar, with everything aboard, before its berth closes. */
+export function bringBelow(
+  ctx: Context,
+  args: { operationId: string; shipId: string },
+) {
+  const kind = "ship-below",
+    request = JSON.stringify({ shipId: args.shipId });
+  requireShipOperator(ctx);
+  if (priorOperation(ctx.db, ctx.sender, args.operationId, kind, request))
+    return;
+  const claim = berthClaimOf(ctx.db, args.shipId),
+    binding = shipPrefabBinding(ctx.db, args.shipId),
+    host = claim && ctx.db.stationPlanHost.stationId.find(claim.stationId),
+    plan = host && planOf(ctx.db, host);
+  if (claim?.phase !== "docked" || !binding || !plan)
+    throw new SenderError("This ship is not docked at a station");
+  if (claim.kind === "pad") fail("This ship is in its own hangar already");
+  if (!hangarFor(plan, shipDockingProfile(binding)))
+    fail("No landing pad here takes this ship");
+  if (someoneBetween(ctx, plan, claim, binding)) fail("Someone is in its door");
+  if (claim.kind === "cargo" && !shipMayLeaveCargoBay(ctx, args.shipId))
+    fail("A crate is in the beams");
+  zeroShipPilotInputs(ctx, args.shipId, "Brought below");
+  commandDoor(ctx, binding, claim.entryId, "close");
+  moorShip(ctx, host, args.shipId, claim.characterId);
+  ctx.db.shipOperatorOperation.insert({
+    operationId: args.operationId,
+    principal: ctx.sender,
+    kind,
+    request,
+    summaryJson: archiveJson({
+      before: claim,
+      after: berthClaimOf(ctx.db, args.shipId),
+    }),
+    createdMicros: now(ctx),
+  });
+}
 
 /** Ask traffic control for a berth. An empty `berthId` means any that fits. */
 export function requestStationBerth(
@@ -716,7 +755,7 @@ export function stepStationBerths(ctx: Context) {
         : 1,
   );
   // Twice a second is soon enough for ships that wait.
-  if (!waiting.length || (now(ctx) / 50_000n) % 10n) return;
+  if (!waiting.length || !stepStarts(now(ctx), 500_000n)) return;
   for (const claim of waiting) {
     const host = ctx.db.stationPlanHost.stationId.find(claim.stationId)!;
     const binding = shipPrefabBinding(ctx.db, claim.shipId)!;

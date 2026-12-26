@@ -13,6 +13,7 @@ import {
   readBuildEdits,
   roomFits,
   snapFixture,
+  snapTank,
   type BuildEdit,
 } from "./factory-build";
 import { census, createFloor, rebuildFloor, type Floor } from "./factory-floor";
@@ -26,6 +27,7 @@ import {
   handStock,
   handTake,
   orderLimit,
+  setRecipe,
   serveOrders,
   startOrder,
 } from "./factory-orders";
@@ -203,6 +205,69 @@ test("a small smelter works alone by hand", () => {
   expect(handStock(floor, m, "out")).toHaveProperty("copper-cathode");
 });
 
+test("a medium refinery drinks from a tank that people fill, and keeps both halves of the water (#1757)", () => {
+  const refinery: BuildEdit = {
+    do: "mediumRefinery",
+    x: 2.5,
+    y: 2.5,
+    turns: 0,
+  };
+  const tank: BuildEdit = { do: "tank", x: 0, y: 2 };
+  const site = wing();
+  expect(site.draft([tank]).problem).toMatch("pipe inlet of a medium machine");
+  expect(
+    site.draft([{ do: "refinery", x: 1.5, y: 5.5, turns: 1 }, tank]).problem,
+  ).toMatch("pipe inlet of a medium machine");
+  const { layout } = site.draft([refinery]);
+  expect(snapTank(layout, [0.9, 1])).toEqual([0, 2]);
+  expect(site.draft([refinery, tank, tank]).problem).toBeDefined();
+  const both = site.draft([refinery, tank]);
+  expect(both.added.map(({ kind }) => kind)).toEqual([
+    "mediumRefinery",
+    "tank",
+  ]);
+
+  const floor = run([refinery]);
+  const [m] = Object.keys(floor.state.plants) as [string];
+  floor.state.plants[m]!.target = "liquid-oxygen";
+  expect(orderLimit(floor, m, "liquid-oxygen", any)).toMatch("distilled water");
+  expect(handRoom(floor, m, "distilled-water").room).toBe(0);
+  rebuildFloor(floor, both.layout, () => "");
+  startOrder(floor, m, "liquid-oxygen", 0, any);
+  handLoad(floor, m, "distilled-water", 25);
+  advanceFloor(floor, 20_000);
+  expect(handStock(floor, m, "out")).toEqual({
+    "liquid-oxygen": 14,
+    "liquid-hydrogen": 6,
+  });
+  expect(handStock(floor, m, "in")).toEqual({ "distilled-water": 5 });
+
+  // Paint wants resin: a tank with water in it cannot bring it, an empty one can.
+  changeOrder(floor, m, "stop");
+  handLoad(floor, m, "distilled-water", 3);
+  expect(orderLimit(floor, m, "hull-paint", any)).toMatch("polymer resin");
+  handTake(floor, m, "in", { "distilled-water": 8 });
+  expect(orderLimit(floor, m, "hull-paint", any)).toMatch("a belt with iron");
+  handLoad(floor, m, "distilled-water", 7);
+  // Whoever takes the tank away gets back what is in it.
+  const id = both.layout.tanks![0]!.id;
+  const taken = wing({
+    line: { x: 6, y: -12, layout: both.layout },
+  }).draft([{ do: "take", x: 0, y: 2 }]);
+  expect(taken.back).toEqual([id]);
+  expect(rebuildFloor(floor, taken.layout, () => "")).toEqual({
+    "distilled-water": 7,
+  });
+  expect(floor.state.tanks).toEqual({});
+  // A new tank is for what the machine makes then, and an empty one follows it.
+  floor.state.plants[m]!.target = "hull-paint";
+  rebuildFloor(floor, both.layout, () => "");
+  expect(handRoom(floor, m, "polymer-resin").room).toBeGreaterThan(0);
+  setRecipe(floor, m, "liquid-hydrogen", any);
+  expect(handRoom(floor, m, "polymer-resin").room).toBe(0);
+  expect(handRoom(floor, m, "distilled-water").room).toBeGreaterThan(0);
+});
+
 test("nothing is lost when pieces are taken away at work", () => {
   const floor = run();
   const [machine] = Object.keys(floor.state.plants);
@@ -305,10 +370,12 @@ test("room, power and cooling are the limit, and the tool says which", () => {
     machineBudget(prefabById("fed.l.albatross-plan")!, "ship-components-v1@4"),
     [
       {
-        machines: Object.values(BUILD_MACHINES).map((m, i) => ({
-          ...{ id: "m" + i, x: 0, y: 0, turns: 0 as const },
-          ...m,
-        })),
+        machines: Object.values(BUILD_MACHINES)
+          .filter(({ size }) => size === "sm")
+          .map((m, i) => ({
+            ...{ id: "m" + i, x: 0, y: 0, turns: 0 as const },
+            ...m,
+          })),
         pieces: [],
       },
     ],

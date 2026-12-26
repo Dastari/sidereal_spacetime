@@ -7,6 +7,7 @@ import { inDoorway, shipLogicModel } from "@sidereal/sim/ship-logic-model";
 import {
   evaReserves,
   evaStatusLabel,
+  breathSeconds,
   suitWarning,
   visorClosedItself,
   evaControlFrame,
@@ -915,6 +916,12 @@ it("names what is wrong with the suit, and tells an open visor from a missing pi
     danger: true,
     reason: "Visor closed · Missing EVA jetpack",
   });
+});
+
+it("knows that Deep Breath doubles the breath", () => {
+  expect([[], ["patch-up"], ["deep-breath"]].map(breathSeconds)).toEqual([
+    5, 5, 10,
+  ]);
 });
 
 it("tells the server's closing of the visor from the player's own command", () => {

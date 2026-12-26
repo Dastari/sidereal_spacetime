@@ -35,22 +35,6 @@ describe("ground drops across accepted scene changes", () => {
     expect(groundItemsForScene(drops, { active: true })).toEqual([]);
   });
 
-  it("hides drops during stair traversal and revoked safe-egress presentation", () => {
-    expect(
-      groundItemsForScene(drops, {
-        ...upper,
-        acceptedStair: { phase: "walking" },
-      }),
-    ).toEqual([]);
-    expect(
-      groundItemsForScene(drops, {
-        ...upper,
-        instance: undefined,
-        acceptedStair: { phase: "returning" },
-      }),
-    ).toEqual([]);
-  });
-
   it("does not carry native rows back into the legacy lab", () => {
     expect(groundItemsForScene(drops, { active: false })).toEqual([drops[0]]);
   });

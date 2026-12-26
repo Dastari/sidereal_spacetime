@@ -20,6 +20,8 @@ import { SPACE_DISCOVERY_RADIUS_METERS } from "./spatial-cells";
 type Fix = { x: number; y: number };
 export const CAPTAIN_STAGES = [
   "patrol",
+  /** A crew below the level of this place: it says so and does no harm. */
+  "watching",
   "warning",
   "attack",
   "leaving",
@@ -73,6 +75,8 @@ export interface CaptainFacts {
     shotFirst: boolean;
     /** Near enough for a word. A scanner finds a ship long before its crew can see who speaks. */
     inSight: boolean;
+    /** Below the level from which it takes cargo here. */
+    spared: boolean;
   };
 }
 export function nextCaptainStage(f: CaptainFacts): CaptainStage {
@@ -91,6 +95,7 @@ export function nextCaptainStage(f: CaptainFacts): CaptainStage {
   if (f.target.shotFirst) return "attack";
   // No goods any more, and it does not shoot: nothing to gain.
   if (!f.target.cargo) return "patrol";
+  if (f.target.spared) return f.target.inSight ? "watching" : "patrol";
   if (f.stage === "attack") return "attack";
   if (f.stage === "warning")
     return f.inStageS >= CAPTAIN.warningS ? "attack" : "warning";

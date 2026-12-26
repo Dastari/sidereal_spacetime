@@ -285,7 +285,11 @@ export function createFloorLine(
             items: [item],
             via: item.via,
             state: tank.stock > 0 ? "moving" : "empty",
-            other: { id: spot.id, name: names[spot.id] ?? `${item.name} tank` },
+            other: {
+              id: spot.id,
+              name: names[spot.id] ?? `${item.name} tank`,
+              crate: true,
+            },
           },
         ];
       });

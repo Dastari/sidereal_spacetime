@@ -12,6 +12,7 @@ import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import { surfaceM } from "@sidereal/sim/conveyor-layout";
 import { createFloor } from "@sidereal/sim/factory-floor";
 import { machineModelPath } from "@sidereal/content/factory";
+import type { Product } from "@sidereal/content/industry-core";
 import type { loadPieceShapes, loadStock } from "../conveyor/assets";
 import { createFloorView } from "../conveyor/floor-view";
 import { createMachine } from "../conveyor/machines";
@@ -31,6 +32,8 @@ export type LinePlan = {
   add: FactoryLayout;
   /** Pieces that go, or that cannot be here. */
   not: FactoryLayout;
+  /** The machines that tanks of either stand at. */
+  hosts?: FactoryLayout["machines"];
 };
 type Models = {
   shapes: Awaited<ReturnType<typeof loadPieceShapes>>;
@@ -63,7 +66,15 @@ void main() {
 };
 
 const empty = (layout: FactoryLayout) =>
-  !layout.pieces.length && !layout.machines.length && !layout.stores.length;
+  !layout.pieces.length &&
+  !layout.machines.length &&
+  !layout.stores.length &&
+  !layout.tanks?.length;
+/** What the drawing of a line asks of a tank; the plan has no goods. */
+const WATER: Product = {
+  ...{ id: "distilled-water", name: "", category: "", model: "" },
+  ...{ massKg: 1, costCredits: 0, tier: 1 },
+};
 
 /** One colour of the plan. */
 function createGhost(
@@ -129,19 +140,28 @@ function createGhost(
     return copy;
   }
   return {
-    show(layout: FactoryLayout) {
+    show(layout: FactoryLayout, hosts: LinePlan["hosts"] = []) {
       root.setEnabled(!empty(layout));
-      const { machines } = layout;
+      const { machines, tanks = [] } = layout;
+      const fed = hosts.filter(
+        ({ id }, i) =>
+          tanks.some(({ machine }) => machine === id) &&
+          hosts.findIndex((host) => host.id === id) === i,
+      );
       view.setFloor(
         createFloor(
-          new Map(),
-          { ...layout, machines: [], tanks: [] },
-          {},
+          new Map([[WATER.id, WATER]]),
+          { ...layout, machines: fed },
+          Object.fromEntries(fed.map(({ id }) => [id, WATER.id])),
           {
             ...Object.fromEntries(
               layout.stores.map(({ id }) => [id, { stock: {}, capacity: 0 }]),
             ),
           },
+          undefined,
+          Object.fromEntries(
+            tanks.map(({ id }) => [id, { product: WATER.id, stock: 0 }]),
+          ),
         ),
       );
       view.update(0, 0);
@@ -244,8 +264,8 @@ export function createLinePlan(
     ground(plan.add.bounds, plan.closed ?? []);
     floor!.lift(plan.level ?? 0);
     if (ghosts.length) {
-      ghosts[0]!.show(plan.add);
-      ghosts[1]!.show(plan.not);
+      ghosts[0]!.show(plan.add, plan.hosts);
+      ghosts[1]!.show(plan.not, plan.hosts);
     } else if (!loading) {
       loading = true;
       void models().then((loaded) => {

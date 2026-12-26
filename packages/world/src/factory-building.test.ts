@@ -5,6 +5,7 @@ import { inventoryDefinition } from "@sidereal/content/inventory";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { prefabById } from "@sidereal/content/prefabs";
 import {
+  addBills,
   BUILD_PRICES,
   buildRooms,
   snapFixture,
@@ -16,6 +17,7 @@ import { shipToPlanMetres } from "@sidereal/sim/prefab-deck-objects";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import * as worldModule from "./index";
 import { resolveShotImpact } from "./combat-impact";
+import { readConstructionFlightInput } from "./construction-flight-input";
 import { LINE_ABOARD } from "./factory-floor-space";
 import {
   designAfter,
@@ -521,6 +523,76 @@ test("a small machine opens as a storage, and what moves there moves in the mach
   expect(db().inventoryContainer.id.find(box)).toBeFalsy();
   expect(lies()).toEqual([]);
   expect(state().plants.p1.input).toEqual({ "iron-ore": 10 });
+});
+
+test("the tank of a medium refinery is filled in the storage window, and weighs what is in it (#1757)", () => {
+  strip(owner);
+  const [door] = buildRooms(
+    prefabById("fed.l.bastion")!,
+    prefabComponentCatalogFor("ship-components-v1@4"),
+  ).find(({ id }) => id === ROOM)!.doors;
+  const metal = deckCrate([9, -2]);
+  const price = addBills([BUILD_PRICES.mediumRefinery, BUILD_PRICES.tank]);
+  for (const [id, n] of Object.entries(price))
+    for (let left = n; left > 0; left -= 10) {
+      give(owner, { [id]: Math.min(10, left) });
+      stow(id, metal);
+    }
+  put(owner, (door!.x0 + door!.x1) / 2, (door!.y0 + door!.y1) / 2);
+  build([
+    { do: "mediumRefinery", x: 2.5, y: 2.5, turns: 0 },
+    { do: "tank", x: 0, y: 2 },
+  ]);
+  expect([holds(metal), carried(owner)]).toEqual([0, {}]);
+  const { id: lineId, x, y } = lineRow()!;
+  const machine = { lineId, machineId: "p1" };
+  const box = lineId + "/box/p1";
+  const lineKg = () =>
+    world.harness.withReducerTx(
+      world.operatorAuth,
+      (ctx) =>
+        readConstructionFlightInput(ctx as any, shipId).cargo.find(
+          ({ containerId }) => containerId.startsWith("factory:"),
+        )!.massKg,
+    );
+  const empty = lineKg();
+  put(owner, x + 2.5, y + 5);
+  as(owner, "openFactoryMachine", machine);
+  give(owner, { "distilled-water": 10 });
+  const scope = (id: string) =>
+    db().inventoryContainerScope.containerId.find(id)!;
+  const water = [...db().inventoryItem.by_character.filter(owner.id)].find(
+    (i) => i.definitionId === "distilled-water",
+  )!;
+  const [place] = JSON.parse(
+    db().inventoryContainerSlotPolicy.containerId.find(box)!.policyJson,
+  ).slots;
+  as(owner, "transferScopedCargoItem", {
+    ...{ operationId: op(), itemId: water.id, rotated: false },
+    ...{ x: place.x, y: place.y },
+    sourceContainerId: water.containerId,
+    destinationContainerId: box,
+    expectedItemRevision: db().inventoryItemMembership.itemId.find(water.id)!
+      .revision,
+    expectedSourceRevision: scope(water.containerId).revision,
+    expectedDestinationRevision: scope(box).revision,
+    expectedCharacterRevision: revision(owner),
+  });
+  expect(state().tanks).toEqual({
+    p2: { product: "distilled-water", stock: 10 },
+  });
+  expect(lineKg() - empty).toBe(10);
+
+  as(owner, "orderFactoryMachine", {
+    ...{ ...machine, productId: "liquid-oxygen", batches: 1 },
+  });
+  pass(1_000_000n);
+  pass(HOUR);
+  expect(state().plants.p1.output).toEqual({
+    "liquid-oxygen": 7,
+    "liquid-hydrogen": 3,
+  });
+  expect(lineKg()).toBe(empty);
 });
 
 test("a refit of the room of a line is refused and names the room", () => {

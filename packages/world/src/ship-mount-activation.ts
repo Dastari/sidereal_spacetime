@@ -1196,6 +1196,27 @@ function sensors(rig: Rig) {
     (a) => a.rangeM > 0 && rig.installed(a.mount)?.sensor && rig.ready(a.mount),
   );
 }
+/** Does a working scanner of the ship reach this place? An area may let it reach less far. */
+export function scannerReaches(
+  ctx: Context,
+  source: ShipMotionRow,
+  place: { x: number; y: number },
+) {
+  const rig = loadRig(ctx, source.shipId),
+    share = areaRulesReader(ctx.db)(source).sensorShare;
+  return (
+    !!rig &&
+    sensors(rig).some(
+      (arc) =>
+        scanBearing(
+          source,
+          rig.doc,
+          { ...arc, rangeM: arc.rangeM * share },
+          place,
+        ) !== undefined,
+    )
+  );
+}
 /** Umbrella: the ship that this one also covers, while it is near. */
 function shipUnderUmbrella(
   db: Context["db"],
