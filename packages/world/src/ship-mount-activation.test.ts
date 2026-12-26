@@ -1019,7 +1019,7 @@ test("a gun that has cooled is stored as cold, and one that is still warm keeps 
   // Only the heat: the station guns count from the time of the shot, clients from its sequence.
   expect(stored()).toEqual({ ...shot, heatJ: 0 });
 });
-test("Cool Hands takes 15% off the heat of the pilot's guns, and shows it", () => {
+test("Cool Hands takes 15% off the heat of the pilot's guns, and they reach 10% further", () => {
   const { ctx } = fixture(prefabById("fed.m.crest")!);
   const laser = { ...cmd, mountId: "laser", localHeading: 0 };
   const read = () =>
@@ -1032,6 +1032,7 @@ test("Cool Hands takes 15% off the heat of the pilot's guns, and shows it", () =
     },
   };
   expect(read().heatPerShotJ).toBeCloseTo(77000 * 0.85);
+  const laserArc = catalog.get(read().component)!;
   ctx.db.shipWeaponCharge.insert({
     key: "wren/laser",
     deviceId: "device",
@@ -1039,6 +1040,10 @@ test("Cool Hands takes 15% off the heat of the pilot's guns, and shows it", () =
   });
   fireShipMountAt(ctx, laser);
   expect(read().heatJ).toBeCloseTo(77000 * 0.85);
+  // Nothing is in the way: the beam ends where the gun ends.
+  expect(ctx.db.shipMountTrace.key.find("wren/laser").distanceM).toBeCloseTo(
+    laserArc.rangeM! * 1.1,
+  );
 });
 
 test("Crest laser spends a full pulse once, heats up, never consumes rounds, and denies uncharged shots", () => {

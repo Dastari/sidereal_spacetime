@@ -315,7 +315,18 @@ export function loadRig(ctx: Context, shipId: string) {
       ),
     );
   }
-  return { ...binding, ready, lack };
+  // Cool Hands: the guns of whoever sits at the helm reach further, also those that fire by themselves.
+  const { gunRange } = effectsOf(ctx.db, occupantOf(ctx, shipId)),
+    arcs =
+      gunRange === 1
+        ? binding.arcs
+        : binding.arcs.map((arc) => {
+            const weapon = binding.installed(arc.mount)?.weapon;
+            return weapon && weapon.class !== "missile"
+              ? { ...arc, rangeM: arc.rangeM * gunRange }
+              : arc;
+          });
+  return { ...binding, arcs, ready, lack };
 }
 type Rig = NonNullable<ReturnType<typeof loadRig>>;
 /** What fires: a ship with its prefab, or a battery of a station, whose mounts
