@@ -110,6 +110,7 @@ export function stationWorld() {
     stationNotice: table("id", { by_group: "groupId", by_owner: "owner" }),
     stationAlarm: table("stationId"),
     characterStationMap: table("key", { by_character: "characterId" }),
+    stationState: table("stationId"),
     stationCameraFault: table("id", { by_station: "stationId" }),
     stationCameraWatch: table("id", { by_station: "stationId" }),
     stationScreenPick: table("id", { by_station: "stationId" }),

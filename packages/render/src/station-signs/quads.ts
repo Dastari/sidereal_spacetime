@@ -40,6 +40,11 @@ export class SignQuads {
   readonly uvs2: number[] = [];
   readonly colors: number[] = [];
   readonly indices: number[] = [];
+  /** For the shader of the panels: how far along its panel, when that page came on (seconds), and
+   * its turn in a row of running arrows, or -1. */
+  readonly display: number[] = [];
+  cameOn = NEVER;
+  turn = -1;
   constructor(readonly atlas: SignAtlas) {}
   get empty() {
     return this.indices.length === 0;
@@ -48,7 +53,13 @@ export class SignQuads {
     return this.indices.length / 3;
   }
   /** Corners anticlockwise from bottom left as the reader sees them. */
-  quad(corners: readonly Vec3[], uv: UvRect, color: Rgba, normal: Vec3) {
+  quad(
+    corners: readonly Vec3[],
+    uv: UvRect,
+    color: Rgba,
+    normal: Vec3,
+    along?: readonly number[],
+  ) {
     const base = this.positions.length / 3;
     const [u0, v0, u1, v1] = uv;
     corners.forEach(([x, y, z], i) => {
@@ -58,6 +69,11 @@ export class SignQuads {
       // World scale for wear, the same on every piece.
       this.uvs2.push(x / 5.3, y / 5.3);
       this.colors.push(...color);
+      this.display.push(
+        along?.[i] ?? 0,
+        along ? this.cameOn : NEVER,
+        this.turn,
+      );
     });
     for (const [i, j] of [
       [1, 2],
@@ -69,6 +85,9 @@ export class SignQuads {
     }
   }
 }
+
+/** Long before the first picture: the page stands. */
+const NEVER = -1000;
 
 /** Above zero if a, b, c run anticlockwise seen from where `n` points. */
 function faces(a: Vec3, b: Vec3, c: Vec3, n: Vec3) {
@@ -91,6 +110,8 @@ export class SignPage {
     readonly up: Vec3,
     /** Step off the page for each layer, against flicker on solid signs. */
     readonly lift = 0,
+    /** Width of the panel, metres. */
+    readonly width = 0,
   ) {
     const [r, u] = [right, up];
     this.normal = [
@@ -98,6 +119,22 @@ export class SignPage {
       r[2] * u[0] - r[0] * u[2],
       r[0] * u[1] - r[1] * u[0],
     ];
+  }
+  /** Four places on the page, as `SignQuads.quad` wants them. */
+  private four(
+    points: readonly (readonly [number, number])[],
+    layer: number,
+    uv: UvRect,
+    color: Rgba,
+  ) {
+    const { width } = this;
+    this.out.quad(
+      points.map(([x, y]) => this.at(x, y, layer)),
+      uv,
+      color,
+      this.normal,
+      width ? points.map(([x]) => x / width + 0.5) : undefined,
+    );
   }
   private at(x: number, y: number, layer: number): Vec3 {
     const { origin: o, right: r, up: u, normal: n } = this;
@@ -122,12 +159,12 @@ export class SignPage {
     const c = Math.cos(turn),
       s = Math.sin(turn);
     const p = (dx: number, dy: number) =>
-      this.at(x + dx * c + dy * s, y - dx * s + dy * c, layer);
-    this.out.quad(
+      [x + dx * c + dy * s, y - dx * s + dy * c] as const;
+    this.four(
       [p(-w / 2, -h / 2), p(w / 2, -h / 2), p(w / 2, h / 2), p(-w / 2, h / 2)],
+      layer,
       uv,
       color,
-      this.normal,
     );
   }
   mark(
@@ -164,9 +201,10 @@ export class SignPage {
   ) {
     const uv = this.out.atlas.mark("solid");
     const [r, t] = [w / 2, h / 2];
-    const p = (px: number, py: number) => this.at(x + px, y + py, layer);
-    const add = (a: Vec3, b: Vec3, c: Vec3, d: Vec3) =>
-      this.out.quad([a, b, c, d], uv, color, this.normal);
+    type At = readonly [number, number];
+    const p = (px: number, py: number): At => [x + px, y + py];
+    const add = (...four: [At, At, At, At]) =>
+      this.four(four, layer, uv, color);
     add(p(-r, cut - t), p(r, cut - t), p(r, t - cut), p(-r, t - cut));
     add(p(cut - r, -t), p(r - cut, -t), p(r, cut - t), p(-r, cut - t));
     add(p(-r, t - cut), p(r, t - cut), p(r - cut, t), p(cut - r, t));
@@ -193,12 +231,12 @@ export class SignPage {
         [c - r, t],
         [-r, t - c],
         [-r, c - t],
-      ].map(([x, y]) => this.at(x, y, layer));
+      ] as const;
     };
     const [a, b] = [ring(0), ring(thick)];
     for (let i = 0; i < 8; i++) {
       const j = (i + 1) % 8;
-      this.out.quad([a[i], a[j], b[j], b[i]], uv, color, this.normal);
+      this.four([a[i], a[j], b[j], b[i]], layer, uv, color);
     }
   }
   /** Text with its baseline at y. Returns the width drawn. */

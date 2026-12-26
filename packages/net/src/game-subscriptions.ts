@@ -141,6 +141,7 @@ export const GAME_VIEW_KEYS = [
   "ownReactions",
   "ownStationAlarm",
   "ownStationMaps",
+  "ownStationState",
   "ownDialogue",
   "ownScene",
   "ownQuests",

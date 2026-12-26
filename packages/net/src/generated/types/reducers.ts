@@ -251,6 +251,7 @@ import SetShipInventoryGrantReducer from "../set_ship_inventory_grant_reducer";
 import SetShipLampsReducer from "../set_ship_lamps_reducer";
 import SetSkillChoiceReducer from "../set_skill_choice_reducer";
 import SetStationCraneReducer from "../set_station_crane_reducer";
+import SetStationDrillReducer from "../set_station_drill_reducer";
 import SetStationShopOpenReducer from "../set_station_shop_open_reducer";
 import SetStationSwitchReducer from "../set_station_switch_reducer";
 import SetSupercruiseReducer from "../set_supercruise_reducer";
@@ -548,6 +549,7 @@ export type SetShipInventoryGrantParams = __Infer<typeof SetShipInventoryGrantRe
 export type SetShipLampsParams = __Infer<typeof SetShipLampsReducer>;
 export type SetSkillChoiceParams = __Infer<typeof SetSkillChoiceReducer>;
 export type SetStationCraneParams = __Infer<typeof SetStationCraneReducer>;
+export type SetStationDrillParams = __Infer<typeof SetStationDrillReducer>;
 export type SetStationShopOpenParams = __Infer<typeof SetStationShopOpenReducer>;
 export type SetStationSwitchParams = __Infer<typeof SetStationSwitchReducer>;
 export type SetSupercruiseParams = __Infer<typeof SetSupercruiseReducer>;

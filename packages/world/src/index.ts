@@ -789,6 +789,8 @@ import * as screenFeedTables from "./screen-feed-tables";
 import * as screenFeeds from "./screen-feeds";
 import * as stationAlarm from "./station-alarm";
 import * as stationMap from "./station-map";
+import * as stationState from "./station-state";
+import * as stationStateTables from "./station-state-tables";
 import {
   characterStationMap,
   ownStationMapProjection,
@@ -1341,6 +1343,7 @@ const db = schema(
     stationCameraFault: stationSightTables.stationCameraFault,
     stationAlarm: stationSightTables.stationAlarm,
     characterStationMap,
+    stationState: stationStateTables.stationState,
     stationCameraWatch: stationSightTables.stationCameraWatch,
     stationScreenPick: screenFeedTables.stationScreenPick,
     stationScreenWatch: screenFeedTables.stationScreenWatch,
@@ -6014,6 +6017,15 @@ export const ownStationAlarm = db.view(
   { name: "own_station_alarm", public: true },
   t.array(stationSightTables.stationAlarmProjection),
   auth.gameView(stationAlarm.ownStationAlarm),
+);
+export const ownStationState = db.view(
+  { name: "own_station_state", public: true },
+  t.array(stationStateTables.ownStationStateProjection),
+  auth.gameView(stationState.ownStationState),
+);
+export const setStationDrill = db.reducer(
+  { on: t.bool() },
+  auth.gameAction(alive(stationState.setStationDrill), true),
 );
 // What the character who plays now knows of each station they have been on (#1808).
 export const ownStationMaps = db.view(
