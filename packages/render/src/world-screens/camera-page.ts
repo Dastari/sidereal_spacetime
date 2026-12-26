@@ -1,5 +1,7 @@
-/** The plain page of a security monitor: thin frames, the name of each place and
- * the time. The pictures shine through where it is clear. */
+/** The plain page of a security monitor: thin frames and one large word, the place
+ * of the main picture. A screen in the world is small on the player's own, so the
+ * small pictures have no words at all, and a word that would come out too small to
+ * read is left out. The pictures shine through where it is clear. */
 import type {
   ScreenFeedFrame,
   ScreenFeedState,
@@ -9,115 +11,132 @@ import type { ScreenDrawing } from "./drawing";
 export interface CameraPageFeed extends ScreenFeedFrame {
   /** The name of the place, from the plan. */
   name: string;
-  /** Its code on the signs, and which of its cameras. */
-  code: string;
   main: boolean;
   state: ScreenFeedState;
 }
 const WORDS: Record<ScreenFeedState, string> = {
   live: "",
-  connecting: "Connecting",
-  "no-signal": "No signal",
-  "no-access": "No access",
+  connecting: "",
+  "no-signal": "NO SIGNAL",
+  "no-access": "NO ACCESS",
 };
 const TONE = {
   ground: "#0b1230",
   line: "#2f7dff",
-  text: "#eaf3ff",
-  code: "#7fc4ff",
+  thin: "#24407e",
+  text: "#f4f9ff",
   live: "#ff3b4e",
-  strip: "rgba(6,10,28,0.72)",
+  off: "#ffb02e",
+  strip: "rgba(6,10,28,0.78)",
 };
+/** Letters are never smaller than this on the player's own screen, pixels. */
+export const LEAST_LETTER_PX = 14;
+/** Height of a capital letter in the height of its line. */
+const CAPITAL = 0.7;
+/** Letters as large as they can be under or over a picture, metres. */
+export const letterM = (pictureM: number) =>
+  Math.min(0.3, Math.max(0.06, pictureM * 0.2));
+/** With a little play, so that a word does not come and go at one distance. */
+export const readable = (letter: number, pxPerM: number, now = false) =>
+  letter * CAPITAL * pxPerM >= LEAST_LETTER_PX * (now ? 0.92 : 1);
+
 const font = (px: number) =>
   `700 ${Math.round(px)}px Rajdhani, "Arial Narrow", sans-serif`;
 
 export function createCameraPage(
   feeds: () => readonly CameraPageFeed[],
-  /** Hours and minutes as the station shows them. */
-  time: (nowMs: number) => string,
+  /** How large a metre of the glass is for the player now, pixels. */
+  pxPerM: () => number,
 ): ScreenDrawing {
   let drawn = "",
-    shownTime = "";
+    words = false;
   return {
     feeds,
-    paint(g, { width, height }, screen, nowMs) {
+    paint(g, { width, height }, screen) {
       const all = feeds(),
-        clock = time(nowMs),
-        key = JSON.stringify([width, height, all]);
-      if (key === drawn && clock === shownTime) return undefined;
-      const whole = key !== drawn,
         metre = width / screen.widthM,
         main = all.find((f) => f.main),
-        /** What is left below the large picture. */
-        foot = main && {
-          x: main.x * width,
-          y: (main.y + main.h) * height,
-          w: main.w * width,
-          h: height * (1 - main.y - main.h),
-        },
-        timeAt = foot && foot.h > 0.3 * metre ? foot : undefined;
+        letter = letterM((main?.h ?? 0) * screen.heightM);
+      words = readable(letter, pxPerM(), words);
+      const key = JSON.stringify([width, height, words, all]);
+      if (key === drawn) return undefined;
       drawn = key;
-      shownTime = clock;
-      if (whole) {
-        g.fillStyle = TONE.ground;
-        g.fillRect(0, 0, width, height);
-        for (const f of all) {
-          const x = f.x * width,
-            y = f.y * height,
-            w = f.w * width,
-            h = f.h * height,
-            big = f.main ? 0.15 : 0.105,
-            strip = big * metre * 1.25,
-            line = Math.max(2, 0.012 * metre);
-          g.clearRect(x, y, w, h);
-          g.fillStyle = TONE.strip;
-          g.fillRect(x, y + h - strip, w, strip);
-          g.strokeStyle = f.main ? TONE.line : "#24407e";
-          g.lineWidth = line;
-          g.strokeRect(x + line / 2, y + line / 2, w - line, h - line);
+      g.fillStyle = TONE.ground;
+      g.fillRect(0, 0, width, height);
+      for (const f of all) {
+        const [x, y, w, h] = [
+            f.x * width,
+            f.y * height,
+            f.w * width,
+            f.h * height,
+          ],
+          line = Math.max(2, (f.main ? 0.02 : 0.014) * metre);
+        g.clearRect(x, y, w, h);
+        g.strokeStyle = f.main ? TONE.line : TONE.thin;
+        g.lineWidth = line;
+        g.strokeRect(x + line / 2, y + line / 2, w - line, h - line);
+        const off = f.state === "no-signal" || f.state === "no-access";
+        if (off && f.main && words) {
           g.textBaseline = "middle";
-          g.textAlign = "left";
-          g.font = font(big * metre);
-          g.fillStyle = TONE.text;
-          g.fillText(
-            f.name,
-            x + strip * 0.35,
-            y + h - strip * 0.46,
-            w - strip * 0.7,
-          );
-          if (f.state !== "live") {
-            g.textAlign = "center";
-            g.font = font(big * metre * 1.3);
-            g.fillText(WORDS[f.state], x + w / 2, y + (h - strip) / 2, w * 0.9);
-          } else if (f.main) {
-            g.fillStyle = TONE.live;
-            g.beginPath();
-            g.arc(x + strip * 0.6, y + strip * 0.6, strip * 0.2, 0, 7);
-            g.fill();
-          }
+          g.textAlign = "center";
+          g.fillStyle = TONE.off;
+          g.font = font(letter * 1.25 * metre);
+          g.fillText(WORDS[f.state], x + w / 2, y + h / 2, w * 0.9);
+        } else if (off) {
+          // A crossed ring: the same without a word.
+          const r = Math.min(w, h) * 0.2;
+          g.strokeStyle = TONE.off;
+          g.lineWidth = r * 0.3;
+          g.beginPath();
+          g.arc(x + w / 2, y + h / 2, r, 0, 7);
+          g.moveTo(x + w / 2 - r * 0.7, y + h / 2 - r * 0.7);
+          g.lineTo(x + w / 2 + r * 0.7, y + h / 2 + r * 0.7);
+          g.stroke();
         }
       }
-      if (!timeAt || !main)
-        return whole ? { x: 0, y: 0, w: width, h: height } : undefined;
-      const { x, y, w, h } = timeAt,
-        gap = 0.06 * metre,
-        part = {
-          x: Math.round(x + gap),
-          y: Math.round(y + gap),
-          w: Math.round(w - gap * 2),
-          h: Math.round(h - gap * 2),
-        };
-      g.fillStyle = TONE.ground;
-      g.fillRect(part.x, part.y, part.w, part.h);
-      g.textBaseline = "middle";
-      g.textAlign = "left";
-      g.fillStyle = TONE.code;
-      g.font = font(0.2 * metre);
-      g.fillText(main.code, part.x + gap, part.y + part.h * 0.28, part.w * 0.6);
-      g.fillStyle = TONE.text;
-      g.font = font(0.3 * metre);
-      g.fillText(clock, part.x + gap, part.y + part.h * 0.72, part.w * 0.6);
-      return whole ? { x: 0, y: 0, w: width, h: height } : part;
+      if (main) {
+        const px = letter * metre,
+          x = main.x * width,
+          w = main.w * width,
+          under = (main.y + main.h) * height,
+          // Below the picture when there is room, or else over its lower edge.
+          below = height - under >= px * 0.8,
+          high = below ? height - under : px * 1.1,
+          top = below ? under : under - high,
+          dot = Math.max(px * 0.26, 0.03 * metre),
+          live = main.state === "live";
+        if (words || below) {
+          g.fillStyle = below ? TONE.ground : TONE.strip;
+          g.fillRect(x, top, w, high);
+        }
+        if (live) {
+          // The dot of a camera that is on: as large as the letters beside it.
+          g.fillStyle = TONE.live;
+          g.beginPath();
+          g.arc(
+            words ? x + dot * 1.8 : x + dot * 2,
+            words ? top + high / 2 : main.y * height + dot * 2,
+            dot,
+            0,
+            7,
+          );
+          g.fill();
+        }
+        if (words) {
+          const from = x + dot * (live ? 3.6 : 1.4);
+          g.textBaseline = "middle";
+          g.textAlign = "left";
+          g.fillStyle = TONE.text;
+          g.font = font(px);
+          g.fillText(
+            main.name.toUpperCase(),
+            from,
+            top + high * 0.54,
+            x + w - from - dot,
+          );
+        }
+      }
+      return { x: 0, y: 0, w: width, h: height };
     },
   };
 }

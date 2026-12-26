@@ -19,6 +19,7 @@ import { createCameraPage, type CameraPageFeed } from "./camera-page";
 import type { ScreenDrawing } from "./drawing";
 import {
   createCameraFeeds,
+  FEED_PX,
   type FeedPose,
   type FeedWorld,
   type WantedFeed,
@@ -26,11 +27,14 @@ import {
 import {
   createFeedGlass,
   createPageGlass,
-  darkTexture,
   FEED_LOOKS,
   glassPart,
-  type FeedLook,
 } from "./glass";
+import {
+  createScreenLight,
+  keepScreensStill,
+  type ScreenTone,
+} from "./screen-material";
 
 export interface ScreensFrame {
   /** Undefined: the player is not there. */
@@ -41,6 +45,8 @@ export interface ScreensFrame {
   /** The server's clock: cameras turn by it. */
   nowMs: number;
   dt: number;
+  /** The screen that the player uses. */
+  inUse?: string;
   reducedMotion?: boolean;
   reducedFlash?: boolean;
 }
@@ -52,8 +58,8 @@ export interface ScreenPlace extends Pick<FeedWorld, "withRoom"> {
   floorM(deck: number): number;
   /** Where a camera is and looks now. */
   pose(camera: string, nowMs: number): FeedPose | undefined;
-  /** What a camera is called, and a short word under that. */
-  named(camera: string): { name: string; code: string };
+  /** The name of the place that a camera shows. */
+  named(camera: string): string;
   /** The room of this screen is in the picture. */
   shows(screen: StationScreen): boolean;
   /** The wall it hangs on is cut low. */
@@ -64,6 +70,12 @@ export interface ScreenPlace extends Pick<FeedWorld, "withRoom"> {
 /** On a glass this small nobody sees a picture move, pixels of the player's screen:
  * it gets one and keeps it. */
 const LEAST_PX = 22;
+/** From the glass of a screen on a wall back to the wall, metres. */
+const WALL_M = 0.17;
+
+/** Lines of the tube: two rows of the picture each. */
+const rowsOf = (screen: StationScreen, slot: number) =>
+  FEED_PX[screen.slots[slot]!.main ? "main" : "small"].height / 2;
 
 interface Shown {
   screen: StationScreen;
@@ -76,9 +88,11 @@ interface Shown {
     state: ScreenFeedState;
   }[];
   page: ReturnType<typeof createPageGlass>;
+  light: ReturnType<typeof createScreenLight> | undefined;
   texture: CanvasTexture;
-  low: boolean;
   names: CameraPageFeed[];
+  /** A metre of the glass on the player's screen, pixels. */
+  pxPerM: number;
 }
 
 export function attachScreens(
@@ -88,15 +102,13 @@ export function attachScreens(
   options: {
     /** Shows the people that cameras see while `draw` runs. */
     withPeople?: (draw: (meshes: readonly AbstractMesh[]) => void) => void;
-    look?: FeedLook;
+    look?: ScreenTone;
   } = {},
 ) {
   const list = place.screens,
     shown = new Map<string, Shown>();
   let latest: ScreensFrame | undefined,
-    look = options.look ?? FEED_LOOKS.colour,
-    timeS = 0;
-  const none = list.length ? darkTexture(scene) : undefined;
+    look = options.look ?? FEED_LOOKS.colour;
   const feeds = createCameraFeeds(scene, parent, {
     pose: (id) => latest && place.pose(id, latest.nowMs),
     withRoom: (room, draw) =>
@@ -106,7 +118,6 @@ export function attachScreens(
           : draw(meshes),
       ),
   });
-  const time = (nowMs: number) => new Date(nowMs).toISOString().slice(11, 19);
   function create(screen: StationScreen): Shown {
     const root = new TransformNode(`world-screen:${screen.id}`, scene);
     root.parent = parent;
@@ -138,8 +149,11 @@ export function attachScreens(
     texture.hasAlpha = true;
     texture.anisotropicFilteringLevel = 4;
     const own: Shown = {
-      ...{ screen, world, root, texture, low: false, names: [] },
-      drawing: createCameraPage(() => own.names, time),
+      ...{ screen, world, root, texture, names: [], pxPerM: 0 },
+      drawing: createCameraPage(
+        () => own.names,
+        () => own.pxPerM,
+      ),
       slots: screen.slots.map((slot, i) => {
         const mesh = glassPart(
           scene,
@@ -150,7 +164,7 @@ export function attachScreens(
         );
         mesh.parent = root;
         return {
-          glass: createFeedGlass(scene, mesh, none!),
+          glass: createFeedGlass(scene, mesh, screen, slot),
           camera: "",
           state: "connecting",
         };
@@ -166,26 +180,35 @@ export function attachScreens(
         ),
         texture,
       ),
+      // A desk has its own; a wall gets light from the glass.
+      light: screen.hung
+        ? createScreenLight(scene, `world-screen:${screen.id}:light`, {
+            ...{ widthM: screen.widthM, heightM: screen.heightM },
+            ...{ wallM: WALL_M, floorM: screen.at[2] },
+          })
+        : undefined,
     };
     own.page.mesh.parent = root;
+    if (own.light) own.light.mesh.parent = root;
     for (const [i, { glass }] of own.slots.entries())
-      glass.look(look, screen.slots[i]!.main ? 144 : 72);
+      glass.look(look, rowsOf(screen, i));
     return own;
   }
   function remove(own: Shown) {
     for (const { glass } of own.slots) glass.dispose();
     own.page.dispose();
+    own.light?.dispose();
     own.texture.dispose();
     own.root.dispose();
     shown.delete(own.screen.id);
   }
-  const heightPx = ({ root, screen }: Shown, camera: Camera) => {
+  const pxPerM = ({ root }: Shown, camera: Camera) => {
     const away = root
       .getAbsolutePosition()
       .subtract(camera.globalPosition)
       .length();
     return (
-      (screen.heightM * scene.getEngine().getRenderHeight()) /
+      scene.getEngine().getRenderHeight() /
       (2 * away * Math.tan(camera.fov / 2))
     );
   };
@@ -194,7 +217,7 @@ export function attachScreens(
     /** Just before the scene is drawn. True when something on a glass changed. */
     frame(f: ScreensFrame): boolean {
       latest = f;
-      timeS += f.dt;
+      keepScreensStill(scene, !!(f.reducedMotion || f.reducedFlash));
       let changed = false;
       const wanted: WantedFeed[] = [],
         rooms = new Set<string>();
@@ -236,12 +259,13 @@ export function attachScreens(
               : row.state;
         }
         if (hidden || !f.camera.isInFrustum(own.page.mesh)) continue;
-        const large = heightPx(own, f.camera) >= LEAST_PX;
+        own.pxPerM = pxPerM(own, f.camera);
+        const large = own.pxPerM * screen.heightM >= LEAST_PX;
         own.names = own.slots.map(({ camera, state }, i) => {
           const { x, y, w, h, main } = screen.slots[i]!;
           return {
             ...{ feed: camera, x, y, w, h, main: !!main, state },
-            ...place.named(camera),
+            name: place.named(camera),
           };
         });
         const part = own.drawing.paint(
@@ -256,29 +280,31 @@ export function attachScreens(
         }
         for (const [i, slot] of own.slots.entries()) {
           if (slot.state === "connecting" || (slot.state === "live" && large))
-            wanted.push({ id: slot.camera, main: !!screen.slots[i]!.main });
+            wanted.push({
+              id: slot.camera,
+              main: !!screen.slots[i]!.main,
+              close: !!screen.slots[i]!.main && f.inUse === screen.id,
+            });
+          slot.glass.sharp(f.inUse === screen.id);
           slot.glass.update(feeds.picture(slot.camera), slot.state, {
             dt: f.dt,
-            timeS,
             brightness: own.world.brightness,
-            still: !!(f.reducedMotion || f.reducedFlash),
           });
         }
       }
       place.keep?.(rooms);
       return feeds.frame(wanted, performance.now()) || changed;
     },
-    setLook(next: FeedLook) {
+    setLook(next: ScreenTone) {
       look = next;
       for (const own of shown.values())
         for (const [i, { glass }] of own.slots.entries())
-          glass.look(look, own.screen.slots[i]!.main ? 144 : 72);
+          glass.look(look, rowsOf(own.screen, i));
     },
     stats: feeds.stats,
     dispose() {
       for (const own of [...shown.values()]) remove(own);
       feeds.dispose();
-      none?.dispose();
     },
   };
 }

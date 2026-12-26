@@ -72,6 +72,7 @@ import type { StationInside } from "./surround";
 import { createStationPieces } from "./pieces";
 import {
   attachStationScreens,
+  type ScreenPerson,
   type StationScreensState,
 } from "../world-screens/station-screens";
 
@@ -106,6 +107,8 @@ interface StationSceneState {
   watch?: StationWatchState;
   /** Camera pictures on the screens around the player. */
   stationScreens?: StationScreensState;
+  /** Who is on them. */
+  screenPeople?: readonly ScreenPerson[];
 }
 interface Displayed {
   localX: number;
@@ -526,6 +529,7 @@ export function createStationVessel(
         deck: state.overview ? undefined : deckOf(state),
         camera,
         feeds: state.stationScreens?.feeds,
+        people: state.screenPeople,
         nowMs: live ? ways.nowMs() : (options.localMs ?? Date.now)(),
         dt: Number.isFinite(dt) ? Math.min(dt, 0.1) : 0,
         reducedMotion: state.reducedMotion,

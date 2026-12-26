@@ -25,7 +25,7 @@ interface Look {
   /** 1 is the view a station opens with. */
   zoom?: number;
   turn?: number;
-  /** Nothing is on the glass: the station as it was before. */
+  /** Nothing is on the glass and no camera draws: the station as it was before. */
   off?: boolean;
   look?: "colour" | "phosphor" | "dusk";
   /** Another state for some of the pictures, by slot. */
@@ -245,22 +245,37 @@ async function main() {
           const glass = stage!.getMaterialByName(id) as ShaderMaterial | null;
           glass?.setVector4(
             "look",
-            new Vector4(colour, lines, contrast, slot.main ? 144 : 72),
+            new Vector4(colour, lines, contrast, slot.main ? 108 : 54),
           );
           glass?.setArray3("dark", [...dark]);
           glass?.setArray3("light", [...light]);
         }
     };
     const frames = Math.round((l.play ?? 5000) / 33);
+    const spent: number[] = [],
+      draws: number[] = [];
     for (let i = 0; i < frames; i++) {
       if (i % 6 === 0) world.update(state());
       paint();
       if (l.off) for (const node of glass()) node.setEnabled(false);
       ui!.invalidate();
+      const from = realNow();
       tick(33);
+      spent.push(realNow() - from);
+      draws.push(counts!.drawCallsCounter.current);
       await realWait(3);
     }
-    return { draws: counts!.drawCallsCounter.current };
+    // The second half: by then everything is built.
+    const half = (all: number[]) => all.slice(all.length >> 1),
+      mean = (all: number[]) =>
+        half(all).reduce((sum, v) => sum + v, 0) / half(all).length,
+      last = half(spent).sort((a, b) => a - b);
+    return {
+      frames: last.length,
+      meanMs: +mean(spent).toFixed(2),
+      p95Ms: +last[Math.floor(last.length * 0.95)]!.toFixed(2),
+      draws: +mean(draws).toFixed(1),
+    };
   };
   /** What one camera drew last, as it is. */
   const picture = async (camera: string) => {

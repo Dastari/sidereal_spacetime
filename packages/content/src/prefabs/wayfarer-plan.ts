@@ -8,20 +8,22 @@ import type { ShipPrefabDocumentV1 } from "../ship-prefab";
 import type { Pt } from "../construction-grammar";
 import {
   armed,
+  commandPost,
   door,
   edge,
   face,
   fixture,
+  frontLights,
+  furnished,
   lockLogic,
   module,
   opening,
   polygonTiles,
   prefab,
   room,
+  spotLight,
   top,
   volume,
-  commandPost,
-  furnished,
 } from "./builders";
 
 /** Starboard half of the outline from the stern forward; port mirrors it. */
@@ -45,7 +47,7 @@ const bed = "crew-bunk.sm",
 
 export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "fed.m.wayfarer-plan",
-  revision: 2,
+  revision: 3,
   name: "Wayfarer",
   description:
     "Explorer for long journeys: a glass nose, a lounge with a view and a workshop, for a crew of five.",
@@ -155,6 +157,8 @@ export const WAYFARER_PLAN: ShipPrefabDocumentV1 = prefab({
     module("fire", "console.fire-control.sm", [26.5, -2.5]),
     module("command", "console.command.sm", [25, 2.5]),
     module("core", "computer-core.md", [24, -4], "port"),
+    ...frontLights("md", [25, 5], [25, -5]),
+    spotLight("md", [24, -1]),
   ],
   armed: [
     armed("gun", "turret", "LG", [7, -1.5], "fore", "autocannon.md"),

@@ -587,7 +587,9 @@ export function haulQuests(ctx: Pick<ReadContext, "db" | "sender">) {
     return {
       questId: HAUL_QUEST + haul.id,
       name: haulName(ctx, haul),
-      summary: `The crate stands sealed on the cargo grid of your ship. Hand it over on ${to}${shop ? `, at the ${shop.name}` : ""}, and your deposit of ${haul.deposit.toLocaleString("en-US")} cr comes back with the pay. Give up on the way and the seal opens: the goods are yours, and the deposit is gone. Docked at ${placeName(ctx, haul.fromStation)} you can still give it back.`,
+      summary: taken
+        ? `The crate stands sealed on the cargo grid of your ship. Hand it over on ${to}${shop ? `, at the ${shop.name}` : ""}, and your deposit of ${haul.deposit.toLocaleString("en-US")} cr comes back with the pay. Give up on the way and the seal opens: the goods are yours, and the deposit is gone. Docked at ${placeName(ctx, haul.fromStation)} you can still give it back.`
+        : `The crate did not get to ${to}${haul.state === "time" ? " in time. The seal is open and the goods are yours" : ""}. Your deposit of ${haul.deposit.toLocaleString("en-US")} cr has paid for the goods. The freight counter has other crates.`,
       // Whoever it is handed to, once it is there.
       giver: clerkOf(ctx, there ? haul.toStation : haul.fromStation),
       level: 1,
@@ -617,7 +619,7 @@ export function haulQuests(ctx: Pick<ReadContext, "db" | "sender">) {
             ]
           : []),
       ],
-      leadsTo: `person:${clerkOf(ctx, haul.toStation)}`,
+      leadsTo: taken ? `person:${clerkOf(ctx, haul.toStation)}` : "",
       music: "",
       startedMicros: haul.takenMicros,
       endsMicros: haul.endsMicros,

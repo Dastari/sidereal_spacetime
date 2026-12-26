@@ -15,11 +15,18 @@ import { withoutSeePlayer } from "../see-player";
 
 /** The lens looks down this far, and sees so much up and down, radians: the tops
  * of the far walls stay out of the picture, as rooms have no ceiling. */
-export const FEED_LENS = { down: 0.5, fov: 0.86 } as const;
+export const FEED_LENS = { down: 0.5, fov: 0.74 } as const;
+/** Pixels of a picture. A screen is small on the player's own, so these are too. */
+export const FEED_PX = {
+  /** Of the glass that the player uses: it fills their view. */
+  close: { width: 768, height: 432 },
+  main: { width: 384, height: 216 },
+  small: { width: 192, height: 108 },
+} as const;
 /** Between two pictures of any camera: 14 a second in all. */
 export const FEED_GAP_MS = 70;
 /** Between two pictures of the camera on the large part, and on the small ones. */
-export const FEED_EVERY_MS = { main: 125, small: 700 } as const;
+export const FEED_EVERY_MS = { main: 250, small: 500 } as const;
 /** A camera that nobody saw for so long gives its picture back. */
 const FORGET_MS = 20_000;
 
@@ -27,6 +34,8 @@ const FORGET_MS = 20_000;
 export interface WantedFeed {
   id: string;
   main: boolean;
+  /** The player stands before this glass and uses it. */
+  close?: boolean;
 }
 interface Turn {
   id: string;
@@ -47,6 +56,49 @@ export function nextFeed<T extends Turn>(
   return best;
 }
 
+/** Closest and widest it goes when somebody is there, and how far to the side. */
+const ZOOM = { closest: 0.34, widest: 0.9, side: 0.75 } as const;
+/** Somebody in the picture: their feet, in the frame of the pose. */
+export interface FeedPerson {
+  x: number;
+  y: number;
+  z: number;
+}
+interface Aim {
+  yaw: number;
+  down: number;
+  fov: number;
+}
+const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** Where the lens points: at the people there, as close as all of them fit, so that
+ * they can be made out on a small screen. Nobody there: at the middle of the room. */
+export function feedAim(
+  pose: Pick<FeedPose, "x" | "y" | "z" | "yaw" | "down" | "people">,
+  shape = FEED_PX.main.width / FEED_PX.main.height,
+): Aim {
+  const down = pose.down ?? FEED_LENS.down,
+    people = pose.people ?? [];
+  if (!people.length) return { yaw: pose.yaw, down, fov: FEED_LENS.fov };
+  let [left, right, high, low] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const { x, y, z } of people) {
+    const away = Math.max(1.5, Math.hypot(x - pose.x, y - pose.y)),
+      off = turned(Math.atan2(x - pose.x, y - pose.y) - pose.yaw),
+      half = 0.9 / away;
+    left = Math.min(left, off - half);
+    right = Math.max(right, off + half);
+    // From over the head to under the feet.
+    high = Math.min(high, Math.atan2(pose.z - z - 2.1, away));
+    low = Math.max(low, Math.atan2(pose.z - z + 0.3, away));
+  }
+  const fov = Math.max(low - high, (right - left) / shape) * 1.15;
+  return {
+    yaw:
+      pose.yaw + Math.max(-ZOOM.side, Math.min(ZOOM.side, (left + right) / 2)),
+    down: Math.max(0.25, (high + low) / 2),
+    fov: Math.max(ZOOM.closest, Math.min(ZOOM.widest, fov)),
+  };
+}
+
 export interface FeedPose {
   room: string;
   /** Station or ship frame, metres; `z` of the lens over the same zero as decks. */
@@ -57,6 +109,8 @@ export interface FeedPose {
   yaw: number;
   /** Below the horizon, radians. Left out: as the cameras of a station. */
   down?: number;
+  /** Who is in the picture. */
+  people?: readonly FeedPerson[];
 }
 export interface FeedWorld {
   /** Undefined: there is no such camera, or it does not work. */
@@ -72,10 +126,14 @@ interface Feed extends Turn {
   texture: RenderTargetTexture;
   eye: FreeCamera;
   wantedAt: number;
-  small: boolean;
+  size: keyof typeof FEED_PX;
+  /** The picture of another size, until there is a new one. */
+  before?: RenderTargetTexture;
   /** A picture is on it. */
   drawn: boolean;
   pictures: number;
+  /** Where the lens points: it follows slowly. */
+  aim?: Aim;
 }
 
 export function createCameraFeeds(
@@ -88,10 +146,10 @@ export function createCameraFeeds(
     pictures = 0,
     spentMs = 0;
   const along = new Vector3();
-  function create(id: string, main: boolean): Feed {
+  function create(id: string, size: Feed["size"]): Feed {
     const texture = new RenderTargetTexture(
       `camera-feed:${id}`,
-      main ? { width: 512, height: 288 } : { width: 256, height: 144 },
+      FEED_PX[size],
       scene,
       { generateMipMaps: false },
     );
@@ -106,30 +164,33 @@ export function createCameraFeeds(
       false,
     );
     eye.parent = parent;
-    eye.fov = FEED_LENS.fov;
     eye.minZ = 0.2;
     eye.maxZ = 90;
     texture.activeCamera = eye;
     return {
-      ...{ id, texture, eye, small: !main, everyMs: 0, wantedAt: 0 },
+      ...{ id, texture, eye, size, everyMs: 0, wantedAt: 0 },
       ...{ drawnAt: -Infinity, drawn: false, pictures: 0 },
     };
   }
   function drop(feed: Feed) {
     feed.texture.dispose();
+    feed.before?.dispose();
     feed.eye.dispose();
     feeds.delete(feed.id);
   }
   function draw(feed: Feed, pose: FeedPose) {
     const { eye, texture } = feed,
-      down = pose.down ?? FEED_LENS.down,
+      goal = feedAim(pose),
+      // About a second to turn round and to zoom, at any pace of pictures.
+      part = feed.aim ? Math.min(1, feed.everyMs / 700) : 1,
+      from = feed.aim ?? goal,
+      yaw = from.yaw + turned(goal.yaw - from.yaw) * part,
+      down = from.down + (goal.down - from.down) * part,
       flat = Math.cos(down);
+    eye.fov = from.fov + (goal.fov - from.fov) * part;
+    feed.aim = { yaw, down, fov: eye.fov };
     eye.position.set(pose.x, pose.z, -pose.y);
-    along.set(
-      Math.sin(pose.yaw) * flat,
-      -Math.sin(down),
-      -Math.cos(pose.yaw) * flat,
-    );
+    along.set(Math.sin(yaw) * flat, -Math.sin(down), -Math.cos(yaw) * flat);
     eye.setTarget(eye.position.add(along));
     let ready = false;
     const there = world.withRoom(pose.room, (meshes) => {
@@ -149,15 +210,30 @@ export function createCameraFeeds(
   return {
     /** Before the scene is drawn. True when a camera got a new picture. */
     frame(wanted: readonly WantedFeed[], now: number): boolean {
-      for (const { id, main } of wanted) {
+      // One camera on two glasses has the larger picture, at the faster pace.
+      const sizes = new Map<string, Feed["size"]>();
+      for (const { id, main, close } of wanted) {
+        const size = close ? "close" : main ? "main" : "small",
+          other = sizes.get(id);
+        if (!other || FEED_PX[other].width < FEED_PX[size].width)
+          sizes.set(id, size);
+      }
+      for (const [id, size] of sizes) {
         let feed = feeds.get(id);
-        if (feed && main && feed.small) {
-          drop(feed);
-          feed = undefined;
+        if (feed?.size !== size) {
+          const old = feed;
+          feeds.set(id, (feed = create(id, size)));
+          if (old) {
+            feed.before = old.drawn ? old.texture : old.before;
+            feed.aim = old.aim;
+            if (!old.drawn) old.texture.dispose();
+            else old.before?.dispose();
+            old.eye.dispose();
+          }
         }
-        if (!feed) feeds.set(id, (feed = create(id, main)));
         feed.wantedAt = now;
-        feed.everyMs = main ? FEED_EVERY_MS.main : FEED_EVERY_MS.small;
+        feed.everyMs =
+          size === "small" ? FEED_EVERY_MS.small : FEED_EVERY_MS.main;
       }
       for (const feed of feeds.values())
         if (now - feed.wantedAt > FORGET_MS) drop(feed);
@@ -177,6 +253,8 @@ export function createCameraFeeds(
       }
       next.drawnAt = now;
       next.drawn = true;
+      next.before?.dispose();
+      next.before = undefined;
       next.pictures++;
       pictures++;
       spentMs += performance.now() - started;
@@ -185,7 +263,7 @@ export function createCameraFeeds(
     /** The last picture. Undefined: there is none yet. */
     picture(id: string): RenderTargetTexture | undefined {
       const feed = feeds.get(id);
-      return feed?.drawn ? feed.texture : undefined;
+      return feed?.drawn ? feed.texture : feed?.before;
     },
     /** For measuring. */
     stats: () => ({ feeds: feeds.size, pictures, spentMs }),
