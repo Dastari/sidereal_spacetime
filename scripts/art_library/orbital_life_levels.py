@@ -102,7 +102,7 @@ class Scrubber(ServiceUnit):
         if t < 4:
             for i in range(5 - t):
                 x = (i - (4 - t) / 2) * (0.237 if t == 2 else 0.372)
-                self.rod("leaf", (x, 0.284, 1.099), 0.764, 0.103 if t == 2 else 0.15, 2, 8)
+                self.rod("leaf_light", (x, 0.284, 1.099), 0.764, 0.103 if t == 2 else 0.15, 2, 8)
                 self.rod("metal", (x, 0.284, 1.393), 0.077, 0.124 if t == 2 else 0.164, 2, 8)
             self.box("primary", 0, 0.215, 1.781, 0.909, 0.443, 0.532)
             if t == 2:
@@ -119,7 +119,7 @@ class Scrubber(ServiceUnit):
         else:
             # The green beds stay visible either side of the wet return.
             for sign in SIDES:
-                self.rod("leaf", (sign * 0.291, 0.34, 1.102), 0.732, 0.106, 2, 8)
+                self.rod("leaf_light", (sign * 0.291, 0.34, 1.102), 0.732, 0.106, 2, 8)
                 for z in (0.793, 1.442):
                     self.rod("trim", (sign * 0.291, 0.342, z), 0.089, 0.123, 2, 6)
                 self.box("emit_g@mid", sign * 0.291, 0.448, 1.118, 0.041, 0.02, 0.376)
