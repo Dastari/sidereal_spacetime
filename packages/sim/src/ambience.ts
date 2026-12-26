@@ -319,6 +319,22 @@ export function strikeBranches(seed: number): StrikeBranch[] {
     };
   });
 }
+/** The large turns of a strike, sideways at even steps along its way: between them it is a soft curve. Picture
+ * and glow read the same, so that the glow lies where the crack was. */
+const TURNS = 5,
+  TURN_WIDE = 0.42;
+export const strikeTurns = (seed: number) =>
+  Array.from(
+    { length: TURNS },
+    (_, i) => (hash(seed, 71 + i) - 0.5) * TURN_WIDE,
+  );
+/** How far sideways a strike is at `along` of its way, -1 to 1. */
+export function strikeBend(turns: readonly number[], along: number) {
+  const at = ((Math.max(-1, Math.min(1, along)) + 1) / 2) * (turns.length - 1),
+    i = Math.min(turns.length - 2, Math.floor(at)),
+    f = at - i;
+  return turns[i]! + (turns[i + 1]! - turns[i]!) * f * f * (3 - 2 * f);
+}
 /** The flashes of a strike: when each begins, how bright it is, and how fast it fades. */
 export const strikePeaks = (seed: number) =>
   [
