@@ -1,5 +1,8 @@
 import { expect, it, describe } from "vitest";
-import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
+import {
+  KEYSTONE_PAD_PLAN,
+  KEYSTONE_PLAN as plan,
+} from "@sidereal/content/station-plan";
 import { prefabById } from "@sidereal/content/prefabs";
 import { prefabComponentCatalogFor } from "./prefab-catalog";
 import { prefabEvaModel } from "./eva";
@@ -17,6 +20,7 @@ import {
   lineLength,
   nearestAlong,
   pointAlong,
+  wayAhead,
 } from "./station-lanes";
 
 const none = { taken: new Set<string>(), closed: new Set<string>() };
@@ -28,8 +32,8 @@ const profileOf = (id: string) => {
   );
 };
 const wren = profileOf("fed.s.wren");
-const fitOf = (id: string, ship = wren) => {
-  const r = fitBerth(plan, id, ship);
+const fitOf = (id: string, ship = wren, of = plan) => {
+  const r = fitBerth(of, id, ship);
   if (!r.ok) throw Error(r.code);
   return r.fit;
 };
@@ -272,6 +276,31 @@ describe("approach helper", () => {
       expect(next(pose.heading).step).toBe("steady");
     }
     expect(told).toContain(20);
+  });
+  it("leads round the corner to the landing pad, not through the hangars beside it", () => {
+    const pads = KEYSTONE_PAD_PLAN,
+      way = pads.rooms.filter((r) => r.kind === "bay" && r.rect[1] > 17),
+      pad = fitOf("P1", profileOf("fed.m.wayfarer-plan"), pads),
+      { pose } = pad,
+      ship = { x: -16, y: 78, vx: 5, vy: 0, omega: 0, heading: 0 },
+      says = () =>
+        approachAdvice(pads, { phase: "assigned", berthId: "P1" }, pad, ship)
+          .text;
+    let flown = 0;
+    while (Math.hypot(pose.x - ship.x, pose.y - ship.y) > 1 && ++flown < 500) {
+      const [x, y] = wayAhead(pads, pad, ship),
+        far = Math.hypot(x - ship.x, y - ship.y);
+      ship.x += (x - ship.x) / far;
+      ship.y += (y - ship.y) / far;
+      if (ship.y > 17) {
+        expect(says()).toBe("Follow the green lights to P1.");
+        // The ship is 22 m wide.
+        for (const { rect } of way)
+          expect(ship.x < rect[0] - 11 || ship.y < rect[1]).toBe(true);
+      }
+    }
+    expect(flown).toBeLessThan(300);
+    expect(says()).not.toMatch(/green|Line up/);
   });
   it("tells forward from back as the pilot sees it", () => {
     const forward = [-Math.sin(fit.pose.heading), Math.cos(fit.pose.heading)];
