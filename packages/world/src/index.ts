@@ -1074,6 +1074,7 @@ const salvageExpiryCursor = table(
 );
 const db = schema(
   {
+    crowdFrame: table({name:"crowd_frame",public:true},{id:t.u8().primaryKey(),seq:t.u32()}),
     evaBody,
     evaAirlockCycle,
     evaSuit,
@@ -1481,6 +1482,45 @@ const db = schema(
   },
 );
 /** The one reducer that settles the walk itself. */
+
+// Temporary private benchmark. Never log row data, identities or keys.
+let diagN=0, kindNow='other', currentTag='', triggered:Record<string,[number,number]>={}, reads:Record<string,Record<string,number>>={}, writes:Record<string,Record<string,number>>={}, sample=false, timed=false;
+function nextSample() {
+  if (diagN) console.info("WTRACE "+JSON.stringify([diagN, triggered,reads,writes]));
+  ++diagN; triggered={}; reads={}; writes={}; sample=(diagN%13===0); timed=diagN%19===0;
+  kindNow='W';
+}
+(globalThis as any).__diagVisit=(tableName:string,operation:string)=>{
+  if (!sample) return;
+  if (currentTag) { (reads[currentTag]??={})[tableName]=1; }
+  else if(operation==='insert'||operation==='update'||operation==='delete'||operation==='clear'){
+    const map=writes[kindNow]??={};
+    map[tableName]=(map[tableName]??0)+1;
+  }
+};
+for(const t of ['view','anonymousView']){
+ const old=(db as any)[t].bind(db);
+ (db as any)[t]=(...args:any[])=>{
+   const fn=args.pop(),id=args[0].name;
+   return old(...args,(ctx:any,params:any)=>{
+     if(!diagN || kindNow==='other')return fn(ctx,params);
+     const key=kindNow+'_'+id;
+     const base=triggered[key]??=[0,0];
+     ++base[0];
+     currentTag=key;
+     const tick=timed && kindNow==='W' && base[0]<=3;
+     const label="VIEWBODY_"+diagN+"_"+id;
+     if(tick)console.time(label);
+     try{
+       const result=fn(ctx,params);
+       base[1]+=Array.isArray(result)?result.length:Number(result!=null);
+       return result;
+     }finally{ if(tick) console.timeEnd(label);currentTag=''; }
+   });
+ };
+}
+
+
 let walkCommand: unknown;
 const settlesWalk = <F>(run: F) => ((walkCommand = run), run);
 // Every reducer writes through tables that move the marks of who may see what (access-marks.ts), and
@@ -1498,6 +1538,7 @@ for (const kind of [
       return define(
         ...args,
         (ctx: Parameters<typeof watchedContext>[0], sent: unknown) => {
+          kindNow=run===walkCommand?"I":"other";
           readEconomy(ctx.db);
           const watched = watchedContext(ctx);
           if (kind !== "init" && run !== walkCommand)
@@ -2542,6 +2583,7 @@ export const stepWorld = db.reducer(
   { onSchedule: movementTimer },
   { scheduledMessage: movementTimer.rowType },
   (ctx) => {
+    nextSample();
     quickIdentities(ctx.sender);
     if (!ctx.sender.isEqual(ctx.databaseIdentity))
       throw new SenderError("Server schedule only");
@@ -2550,6 +2592,8 @@ export const stepWorld = db.reducer(
     if (nobodyOnline(ctx.db))
       runWorldSteps(ctx, sleepingSteps(lastStepMicros(ctx.db), now), true);
     else runWorldSteps(ctx, [now], false);
+    const row={id:0,seq:diagN}; if(ctx.db.crowdFrame.id.find(0))ctx.db.crowdFrame.id.update(row);else ctx.db.crowdFrame.insert(row);
+
   },
 );
 type StepContext = ReducerCtx<InferSchema<typeof db>>;

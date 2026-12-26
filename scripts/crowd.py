@@ -1,6 +1,7 @@
 """One fresh server per runner. No target argument, reusable data or live publish."""
 import os
 import sys
+import subprocess, re, json
 
 import dev
 from smoke_groups import private_smoke_server, _publish_group_database, _smoke_env_for_url
@@ -48,5 +49,16 @@ def main():
                 env=dict(os.environ, SIDEREAL_SMOKE_URL=url, SIDEREAL_SMOKE_DATABASE=database))
 
 
+        log=subprocess.check_output(dev.CLI+['logs',database,'--server',url,'--yes','--no-config'],text=True)
+        for l in log.splitlines()[-12000:]:
+            if "WTRACE " in l:
+                try:
+                    data=json.JSONDecoder().raw_decode(l.split("WTRACE ")[-1])[0]
+                    print("WTRACE",json.dumps(data,separators=(",",":")))
+                except Exception:
+                    print("SHORT",len(l))
+            if "VIEWBODY_" in l:
+                m=re.search(r"VIEWBODY_(\d+_\w+).{0,9}?([0-9.]+) *(ns|us|µs|ms|s)", l)
+                if m: print("BODY",m.group(1),m.group(2),m.group(3))
 if __name__ == "__main__":
     main()
