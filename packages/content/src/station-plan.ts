@@ -100,6 +100,9 @@ export interface StationRoom {
    * default: light and no more. "open": from close by the real room and the
    * people in it, never what is behind its doors. */
   glassMode?: "glow" | "open";
+  /** The covers in the floor of a hangar are plates of many old ships, each in
+   * the colour that it came with. */
+  floor?: "patched";
 }
 export interface StationDoor {
   id: string;
