@@ -1229,7 +1229,13 @@ export default function App({
         case "eva-suit":
           return openEvaSuitService(connection, closeServicePanel, invalidate);
         case "ship-systems":
-          return openShipSystemsService(connection, options);
+          return openShipSystemsService(connection, {
+            ...options,
+            openRepairStock: (deviceId) => {
+              closeServicePanel();
+              gui.current?.openRepairStock(deviceId);
+            },
+          });
         case "drones":
           return openDroneService(
             connection,

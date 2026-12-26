@@ -26,7 +26,11 @@ import type { Scene } from "@babylonjs/core/scene";
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { starKind } from "@sidereal/content/stars";
-import { prefabById, PREFAB_SHIPS } from "@sidereal/content/prefabs";
+import {
+  prefabById,
+  PREFAB_SHIPS,
+  publishedPrefab,
+} from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { gateLook } from "@sidereal/content/jump-gates";
@@ -77,7 +81,10 @@ const cam = (
 const validCam = cam && cam.length >= 3 && cam.every(Number.isFinite);
 const plain =
   BOW_HOSTS.find((p) => p.id === q.get("prefab")) ??
-  prefabById(q.get("prefab") ?? "fed.s.wren") ??
+  // &rev=<n>: how a ship of an older plan looks from outside.
+  (q.has("rev")
+    ? publishedPrefab(q.get("prefab")!, BigInt(q.get("rev")!))
+    : prefabById(q.get("prefab") ?? "fed.s.wren")) ??
   PREFAB_SHIPS[0];
 // &theme=<id>: the same ship in the colours of another faction.
 const theme = q.get("theme") as typeof plain.theme | null;

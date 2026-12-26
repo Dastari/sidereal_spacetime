@@ -1780,20 +1780,27 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs) {
     faults = accountFaults(accountBefore, accountAfter);
   if (faults.length)
     fail(`the account differs, so nothing was changed: ${faults.join("; ")}`);
-  const after = shipInventory(ctx, S);
+  const after = shipInventory(ctx, S),
+    took = new Set(plan.rounds!.inCrates.map((op) => op.containerId)),
+    // A crate on the grid that took some of the rounds has a new revision, and nothing else.
+    seen = (row: object) =>
+      archiveJson(
+        "id" in row && "revision" in row && took.has(row.id as string)
+          ? { ...row, revision: 0n }
+          : row,
+      );
   for (const kind of [
     "containers",
     "items",
     "placedCargo",
     "slotPolicies",
   ] as const) {
-    const now = new Set<string>(after[kind].map((row) => archiveJson(row)));
+    const now = new Set<string>(after[kind].map(seen));
     for (const row of inventoryBefore[kind])
-      if (
-        !now.has(archiveJson(row)) &&
-        !wasFilledUp(row, plan.rounds!.inCrates)
-      )
-        fail("Ship inventory changed during the upgrade");
+      if (!now.has(seen(row)) && !wasFilledUp(row, plan.rounds!.inCrates))
+        fail(
+          `Ship inventory changed during the upgrade: ${kind} ${archiveJson(row)}`,
+        );
   }
   const access = ctx.db.gameShipAccess.shipId.find(S);
   const finalFrame = constructionCollision(ctx, next, deck.id);
