@@ -6921,6 +6921,13 @@ export const StationScreenPick = __t.object("StationScreenPick", {
 });
 export type StationScreenPick = __Infer<typeof StationScreenPick>;
 
+export const StationScreenRoom = __t.object("StationScreenRoom", {
+  id: __t.string(),
+  stationId: __t.string(),
+  peopleJson: __t.string(),
+});
+export type StationScreenRoom = __Infer<typeof StationScreenRoom>;
+
 export const StationScreenWatch = __t.object("StationScreenWatch", {
   characterId: __t.string(),
   owner: __t.identity(),
