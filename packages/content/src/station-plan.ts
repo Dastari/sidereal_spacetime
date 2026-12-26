@@ -1,5 +1,6 @@
 import type { StationFurnish } from "./station-furnish";
 import type { StationPeople } from "./station-posts";
+import type { ScreenTheme } from "./world-screens";
 import keystone from "./station-keystone.v1.json";
 import { LANDING_PAD, landingPadSize } from "./landing-pads";
 import { recordStationBaseRevision } from "./station-base-revision";
@@ -87,6 +88,8 @@ export interface StationRoom {
    * the Common Watch, say. The inside of the room wears that faction's paint.
    * It gives no rights. */
   factionId?: string;
+  /** Its screens and signs look different from those of the station. */
+  screenTheme?: ScreenTheme;
   name: string;
   /** Printed on the door plate, for example 2-M1. */
   code: string;
@@ -242,6 +245,8 @@ export interface StationPlan {
   /** For developer-published revisions, the shipped authored revision this draft came from (fallback for services, cameras, furnishing). */
   baseRevision?: number;
   name: string;
+  /** The look of its screens and signs. A room or a device may differ. */
+  screenTheme?: ScreenTheme;
   status: string;
   districts: StationDistrict[];
   deckPitchM: number;

@@ -1,0 +1,32 @@
+/** Where the interface meets a screen in the world: who draws a page gets a
+ * canvas and says what changed; the 3D side uploads that part and nothing else. */
+import type {
+  ScreenFeedFrame,
+  WorldScreen,
+} from "@sidereal/content/world-screens";
+
+/** Whole pixels from the top left. */
+export interface ScreenPart {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export interface ScreenDrawing {
+  /** Draws what changed. Undefined: nothing did, nothing is sent. */
+  paint(
+    g: CanvasRenderingContext2D,
+    size: { width: number; height: number },
+    screen: WorldScreen,
+    nowMs: number,
+  ): ScreenPart | undefined;
+  /** Camera pictures under the clear parts of the page. */
+  feeds?(): readonly ScreenFeedFrame[];
+  /** Pixels from the top left. False: the page has no use for it. */
+  input?(event: ScreenInput): boolean;
+  dispose?(): void;
+}
+export type ScreenInput =
+  | { kind: "move" | "down" | "up"; x: number; y: number; button: number }
+  | { kind: "wheel"; x: number; y: number; by: number }
+  | { kind: "leave" };

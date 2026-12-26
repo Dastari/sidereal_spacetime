@@ -26,7 +26,7 @@ import {
 } from "@sidereal/sim/station-structure";
 
 const known = new WeakMap<StationPlan, StationWays>();
-function waysOf(plan: StationPlan) {
+export function waysOf(plan: StationPlan) {
   let ways = known.get(plan);
   if (!ways) known.set(plan, (ways = stationWays(plan)));
   return ways;

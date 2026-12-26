@@ -167,6 +167,7 @@ export function sampleShop(ui: Pick<CanvasUI, "invalidate">, shopId: string) {
       faction: job.faction,
       name: job.name,
       text: job.text,
+      ...{ kind: job.kind, step: job.step },
       rule: `A point counts within ${job.patrol.reachM} m, slower than ${job.patrol.maxSpeedMs} m/s.`,
       ...job.pay,
       state,

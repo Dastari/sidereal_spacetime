@@ -229,6 +229,8 @@
     "./sound-path": "./src/sound-path.ts",
     "./watch-sight": "./src/watch-sight.ts",
     "./station-cameras": "./src/station-cameras.ts",
+    "./page-screens": "./src/page-screens.ts",
+    "./ship-cameras": "./src/ship-cameras.ts",
     "./station-watch": "./src/station-watch.ts",
     "./rule-definitions": "./src/rule-definitions.ts",
     "./npc-places": "./src/npc-places.ts",
