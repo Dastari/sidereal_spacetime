@@ -26968,6 +26968,30 @@
       ]
     },
     {
+      "path": "assets/ci/ship-cameras-r001-lfs.tar.xz",
+      "bytes": 27236,
+      "sha256": "9869a61a65181238ceb2576a095990b5cb75c53543c2f40715f1313b67243d1a",
+      "status": "provisional, not owner-approved; CI-only runtime fixtures",
+      "objects": [
+        {
+          "sha256": "425cf5e0f67d6f75b29e59aa54f8bd5107dbeebb5a6a9c8b6d64247fc880469f",
+          "bytes": 62252
+        },
+        {
+          "sha256": "5f9a5a2323ba3dc6b03d1b1b639726864710ca8fa87e5c1092ab05c91a46a585",
+          "bytes": 5990
+        },
+        {
+          "sha256": "cfac9a1f25fcfb62dc1a40eb31a18a06aacc6ee25bb5b11bca13ab824c89d791",
+          "bytes": 42988
+        },
+        {
+          "sha256": "ef155d22f86d7b1f3c1425b3b277a200d4b7e9e25d2b5735dd2ea81022064304",
+          "bytes": 2770
+        }
+      ]
+    },
+    {
       "path": "assets/ci/recorded-notices-r001-lfs.tar.xz",
       "sha256": "1a7008805eee04577d24be209203c3c5f363d0a3e96cef4aab894709de963ce8",
       "bytes": 208868,

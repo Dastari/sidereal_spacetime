@@ -1304,31 +1304,33 @@ describe("changing the outside: hull tiles, sockets, plain-words rules, and dron
   });
 });
 
-it("a player puts a lamp on a side or on the roof, and takes it off again", () => {
-  const what = "front-light.sm",
-    [slot] = sideGunSlots(WREN_PLAN, what, {
+it.each(["front-light.sm", "outside-camera.sm"])(
+  "a player puts a %s on a side or on the roof, and takes it off again",
+  (what) => {
+    const [slot] = sideGunSlots(WREN_PLAN, what, {
       catalog,
       profile: PLAYER_PROFILE,
     });
-  const side = done(
-      WREN_PLAN,
-      [{ do: "place", id: "lamp-a", what, at: slot!.at, turn: slot!.turn }],
-      PLAYER_PROFILE,
-    ),
-    both = done(
-      side.document,
-      [{ do: "place", id: "lamp-b", what, at: [9, 1], turn: "fore" }],
-      PLAYER_PROFILE,
-    ),
-    attach = (doc: ShipPrefabDocumentV1) =>
-      ["lamp-a", "lamp-b"].map(
-        (id) => doc.mounts.find((m) => m.id === id)?.attach,
-      );
-  expect(attach(both.document)).toEqual(["face", "top"]);
-  expect(
-    attach(
-      done(both.document, [{ do: "remove", id: "lamp-a" }], PLAYER_PROFILE)
-        .document,
-    ),
-  ).toEqual([undefined, "top"]);
-});
+    const side = done(
+        WREN_PLAN,
+        [{ do: "place", id: "lamp-a", what, at: slot!.at, turn: slot!.turn }],
+        PLAYER_PROFILE,
+      ),
+      both = done(
+        side.document,
+        [{ do: "place", id: "lamp-b", what, at: [9, 1], turn: "fore" }],
+        PLAYER_PROFILE,
+      ),
+      attach = (doc: ShipPrefabDocumentV1) =>
+        ["lamp-a", "lamp-b"].map(
+          (id) => doc.mounts.find((m) => m.id === id)?.attach,
+        );
+    expect(attach(both.document)).toEqual(["face", "top"]);
+    expect(
+      attach(
+        done(both.document, [{ do: "remove", id: "lamp-a" }], PLAYER_PROFILE)
+          .document,
+      ),
+    ).toEqual([undefined, "top"]);
+  },
+);
