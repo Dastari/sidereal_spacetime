@@ -793,9 +793,9 @@ export function hullSides(
               : to - 1.41,
           board = named.get(i),
           wings = wingsOn(input, volume, a, b),
-          /** Seen from beside the ship: it stands askew, or a wing or a pod is before it. */
+          /** Seen from beside the ship: it looks astern, or a wing or a pod is before it. */
           hidden = (u: number) =>
-            Math.abs(Math.cos(frame.turn)) < 0.9 ||
+            Math.sin(frame.turn) < -0.5 ||
             [2, 4, 6].some((out) => {
               const [x, y] = toPlan(frame, u, -out * TEXELS);
               return input.volumes.some((o) => holds(o.outline, x, y));
