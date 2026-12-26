@@ -304,6 +304,28 @@ test("is a wall to a spacewalker who knows it and nothing to a stranger", () => 
   expect(stationContact(db, owners[0]!, "vega", body)).toBeUndefined();
 });
 
+test("stops a spacewalker at the platform of a gun, and leaves the space beside it open (#1739)", () => {
+  db.stationTester.insert({ owner: owners[0] });
+  const host = db.stationPlanHost.stationId.find("keystone"),
+    { at } = KEYSTONE_PLAN.outside!.find(({ mount }) => !!mount)!,
+    // This far from the middle of the platform, on the way to it at 2 m/s.
+    meet = (gapM: number) => {
+      const [x, y] = stationToWorld(host, { x: at[0] + gapM, y: at[1] }),
+        [toX, toY] = stationToWorld(host, { x: at[0] + gapM - 2, y: at[1] });
+      return stationContact(db, owners[0]!, "sol", {
+        ...{ x, y, vx: toX - x, vy: toY - y, heading: 0, omega: 0 },
+      });
+    };
+  const contact = meet(4.5)!,
+    [mx, my] = stationToWorld(host, { x: at[0], y: at[1] });
+  // Its edge has twelve sides, so the way in is not quite square to it.
+  expect(contact.impactSpeed).toBeGreaterThan(1.9);
+  expect(Math.hypot(contact.body.x - mx, contact.body.y - my)).toBeGreaterThan(
+    4.6,
+  );
+  expect(meet(6)).toBeUndefined();
+});
+
 test("shows people behind open glass to a ship nearby, and nobody else", () => {
   const host = db.stationPlanHost.stationId.find("keystone");
   db.worldSystem.insert({ id: "sol" });

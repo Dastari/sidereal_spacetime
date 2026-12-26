@@ -44,5 +44,7 @@ export const shipComponentDamage = table(
     performance: t.f64(),
     revision: t.u64(),
     updatedMicros: t.u64(),
+    /** Up to when a part that the ship cannot do without has used what it may lose (`vitalLoss`). */
+    vitalMicros: t.u64().default(0n),
   },
 );

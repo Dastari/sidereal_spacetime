@@ -535,6 +535,7 @@ export function openReviewService(
       invalidate,
       error() {},
       canvas: () => document.querySelector("canvas"),
+      openRepairStock() {},
     });
   if (id === "component-control") {
     const onStation = scene.startsWith("station");

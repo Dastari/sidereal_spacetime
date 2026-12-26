@@ -83,6 +83,25 @@ test("every facility and size reads into one view", () => {
     }
 });
 
+test("a larger refinery shows the hydrogen beside its oxygen, not as something in the way", () => {
+  const plant: Plant = {
+    ...{ facility: "chemical_refinery", size: "md", target: "liquid-oxygen" },
+    ...{ input: {}, output: { "liquid-oxygen": 14, "liquid-hydrogen": 6 } },
+  };
+  const v = machineView({ id: "m", plant, catalog });
+  expect(v.leftover).toBeUndefined();
+  expect(v.beside).toMatchObject([
+    { item: { name: "Liquid hydrogen" }, count: 6, batch: 3 },
+  ]);
+  const small = machineView({
+    id: "m",
+    plant: { ...plant, size: "sm", output: { "liquid-hydrogen": 3 } },
+    catalog,
+  });
+  expect(small.beside).toEqual([]);
+  expect(small.leftover?.count).toBe(3);
+});
+
 test("a small machine says what to load, and one part never blocks the next", () => {
   const b = bench("small-fabricator");
   expect(b.view().stop).toMatchObject({
