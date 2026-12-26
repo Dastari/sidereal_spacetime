@@ -12,6 +12,11 @@ vi.mock("./construction-passenger-access", () => ({
     readInterior: access.crew.has(id),
   }),
 }));
+// A guest who is not crew: "ship-crew-access.test.ts".
+vi.mock("./ship-crew-access", () => ({
+  isShipCrew: (_ctx: unknown, actor: { id: string }) =>
+    access.crew.has(actor.id),
+}));
 
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
@@ -363,7 +368,7 @@ test("commitShipServiceGraph atomically initializes Wren baseline graph, preserv
   expect(supply["mount:life"]).toBe(1);
   expect(supply["mount:main-c"]).toBe(1);
 
-  // View scoping: owner sees graph state, stranger sees nothing, admitted guest sees graph state.
+  // View scoping: owner sees graph state, stranger sees nothing, admitted crew see graph state.
   expect(ownShipServiceGraphState(bobCtx)).toHaveLength(0);
   expect(ownShipServiceGraphState(ctxAs(guest))).toHaveLength(0);
   access.crew.add("char-guest");
@@ -707,7 +712,7 @@ test("editShipServiceRoute blocks single-route first power edit on uninitialized
   });
   expect(db.shipServiceGraphState.shipId.find("ship-a").revision).toBe(3n);
 
-  // View filtering: owner sees routes & feedthroughs, stranger gets none, admitted guest sees them.
+  // View filtering: owner sees routes & feedthroughs, stranger gets none, admitted crew see them.
   expect(ownShipServiceRoutes(aliceCtx)).toHaveLength(2);
   expect(ownShipServiceFeedthroughs(aliceCtx)).toHaveLength(1);
   expect(ownShipServiceRoutes(bobCtx)).toHaveLength(0);

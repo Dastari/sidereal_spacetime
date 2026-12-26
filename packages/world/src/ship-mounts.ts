@@ -62,6 +62,7 @@ import {
 } from "./ship-ammo-stores";
 import { returnMaterials } from "./ship-build-queue";
 import { shipMotionOf } from "./ship-motion";
+import { guestSight } from "./visitor-ship";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -114,7 +115,8 @@ function readableMountShipIds(ctx: ReadContext): Set<string> {
   return shipIds;
 }
 
-/** Public filtered view (`own_ship_mount_slots`): scoped to owned/admitted ships. */
+/** Public filtered view (`own_ship_mount_slots`): all of it for the owner and the crew, for a guest
+ * the parts in sight. */
 export function ownShipMountSlots(ctx: ReadContext) {
   if (
     ctx.db.authSession &&
@@ -125,7 +127,9 @@ export function ownShipMountSlots(ctx: ReadContext) {
     return [];
   const rows = [];
   for (const shipId of readableMountShipIds(ctx)) {
+    const guest = guestSight(ctx, shipId);
     for (const slot of ctx.db.shipMountSlot.by_ship.filter(shipId)) {
+      if (guest && !guest.mount(`mount:${slot.mountId}`)) continue;
       rows.push({
         key: slot.key,
         shipId: slot.shipId,

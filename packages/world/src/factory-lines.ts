@@ -43,6 +43,7 @@ import {
   lookAhead,
   saveLine,
   STEP_BUDGET,
+  stockAtAGlance,
   wakeBudget,
   TICK_MICROS,
   ticksBetween,
@@ -1044,13 +1045,18 @@ export function visibleFactoryLines(ctx: ViewContext) {
     out.push({
       ...line,
       stateJson: run.stateJson,
-      stockJson: run.stockJson,
+      // What lies in the crates is for whoever may open them (#1786).
+      stockJson: use
+        ? run.stockJson
+        : JSON.stringify(stockAtAGlance(JSON.parse(run.stockJson))),
       savedMicros: run.savedMicros,
       cratesJson: JSON.stringify(
         Object.fromEntries(
-          [...ctx.db.factoryStore.by_line.filter(line.id)].map(
-            ({ storeId, containerId }) => [storeId, containerId],
-          ),
+          use
+            ? [...ctx.db.factoryStore.by_line.filter(line.id)].map(
+                ({ storeId, containerId }) => [storeId, containerId],
+              )
+            : [],
         ),
       ),
       mayOrder: mayOrder(ctx, line),

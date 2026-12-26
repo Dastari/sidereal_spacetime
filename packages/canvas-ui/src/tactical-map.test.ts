@@ -90,10 +90,12 @@ function open(
   const f = kitFixture(...(size as [number, number]));
   const words: string[] = [],
     heights = new Map<string, number[]>(),
+    lefts = new Map<string, number>(),
     circles: number[][] = [];
   const text = f.ui.text.bind(f.ui);
   vi.spyOn(f.ui, "text").mockImplementation((...a) => {
     words.push(a[0]);
+    lefts.set(a[0], a[1]);
     heights.set(a[0], [...(heights.get(a[0]) ?? []), a[2]]);
     return text(...a);
   });
@@ -125,6 +127,7 @@ function open(
     show,
     words,
     heights,
+    lefts,
     circles,
     menu,
   };
@@ -518,4 +521,70 @@ it("shows the point of the task by its name, and sets the way to it", () => {
   expect(show({ tactical: { ...tactical, stations } })).not.toContain(
     "Patrol point 1 of 4",
   );
+});
+
+it("shows a lead as an area whose sign is not at its middle, and opens what is known", () => {
+  const openLead = vi.fn(),
+    leads = [
+      {
+        ...{ id: "ice", name: "Pirates in the ice", x: 0, y: 0 },
+        ...{ radiusM: 800, note: "2 facts", ageS: 7200 },
+      },
+    ];
+  const { chart, circles, words, menu, click, show } = open(
+    { openLead },
+    { x: 9000, y: 9000, tactical: { ...tactical, leads } },
+  );
+  chart.show(
+    { ...base, x: 9000, y: 9000, tactical: { ...tactical, leads } },
+    { x: 0, y: 0 },
+  );
+  show();
+  // Four metres to a pixel: 200 pixels round the middle, with the sign on the upper edge.
+  expect(circles).toContainEqual([500, 320, 200]);
+  expect(circles).toContainEqual([500, 120, 13]);
+  expect(words).toContain("2 facts · 2 h ago");
+  menu(500, 120);
+  expect(words).toContain("Somewhere within 800 m");
+  click("chart-menu-lead");
+  expect(openLead).toHaveBeenCalledWith("ice");
+  expect(chart.open).toBe(false);
+});
+
+it("lets the name of an area give way to every other name, and leaves its sign alone where nothing is free", () => {
+  const leads = [
+      {
+        ...{ id: "ice", name: "Pirates in the ice", x: 0, y: 0 },
+        ...{ radiusM: 800, note: "2 facts", ageS: 7200 },
+      },
+    ],
+    far = { x: 9000, y: 9000 },
+    // Four metres to a pixel; the sign stands at 500, 120.
+    station = (id: string, px: number, py: number) => ({
+      ...{ id, kind: "station" as const, name: "Station " + id },
+      ...{ x: (px - 500) * 4, y: (320 - py) * 4 },
+    }),
+    { chart, words, lefts, show, menu } = open(
+      {},
+      { ...far, tactical: { ...tactical, leads } },
+    ),
+    look = (stations: ReturnType<typeof station>[]) => {
+      const tacticalNow = { ...tactical, leads, stations };
+      chart.show({ ...base, ...far, tactical: tacticalNow }, { x: 0, y: 0 });
+      return show({ tactical: tacticalNow });
+    },
+    note = "2 facts · 2 h ago";
+  look([]);
+  expect(lefts.get(note)).toBe(520);
+  look([station("a", 545, 120)]);
+  expect(words).toContain(note);
+  expect(lefts.get(note)).toBeLessThan(480);
+  look(
+    [80, 120, 160, 300, 340, 520, 550].flatMap((py) =>
+      [200, 330, 460, 590, 720].map((px) => station(`${px}-${py}`, px, py)),
+    ),
+  );
+  expect(words).not.toContain(note);
+  menu(500, 120);
+  expect(words).toContain("PIRATES IN THE ICE");
 });

@@ -173,7 +173,13 @@ export function createLineOverview(
     );
     drawText(
       ui,
-      s.closed ? "Closed" : count ? number(count) : "Empty",
+      s.closed
+        ? "Closed"
+        : !count
+          ? "Empty"
+          : s.uncounted
+            ? "Has goods"
+            : number(count),
       x,
       r.y + (r.h - h) / 2 + lines.length * 16 + 2,
       {

@@ -342,6 +342,27 @@ export type LineStock = Record<
   }
 >;
 
+/** How much of anything a crate seems to hold: more than the belts take between two saves. */
+const SOME = 300;
+/** What somebody reads who may not open the crates: which goods of the line lie in each and whether
+ * more goes in, not how much, and nothing of the other goods. The client runs the belts on from
+ * this, so an empty answer would let them run dry on the screen. */
+export const stockAtAGlance = (crates: LineStock): LineStock =>
+  Object.fromEntries(
+    Object.entries(crates).map(([id, { stock, capacity }]) => {
+      const goods = Object.keys(stock).filter((product) => stock[product]),
+        held = goods.reduce((sum, product) => sum + stock[product], 0),
+        seems = goods.length * SOME;
+      return [
+        id,
+        {
+          stock: Object.fromEntries(goods.map((product) => [product, SOME])),
+          capacity: capacity > held ? seems + SOME : seems,
+        },
+      ];
+    }),
+  );
+
 export function saveLine({ state }: Floor): string {
   const { layout: _, bins, ...rest } = state;
   return JSON.stringify({
