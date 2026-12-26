@@ -984,7 +984,7 @@ export function createStationMap(
         .join(" · "),
       x,
       r.y + 38,
-      { size: 16, color: palette.muted, width: w },
+      { size: 16, color: palette.muted, width: ui.phone?w-50:w },
     );
     const [line, color] = questPin
       ? [pinText(questPin), questPin.ready ? palette.green : palette.gold]
@@ -1019,7 +1019,7 @@ export function createStationMap(
     drawButton(
       ui,
       "station-map-guide",
-      lit ? "Put the floor line out" : "Light the way on the floor",
+      ui.phone&&w<280?(lit?"Stop guiding":"Guide me"):lit ? "Put the floor line out" : "Light the way on the floor",
       button,
       () => actions.guide(lit ? undefined : room.id),
       {

@@ -209,8 +209,7 @@ export function createSystemMenu(ui: CanvasUI) {
   const display = (r: Row, p: SystemMenuProps) => {
     const d = p.display;
     let y = r.y + heading(r, "Interface");
-    if (!ui.phone)
-      y += drawSettingRow(
+    if(ui.phone)y+=ui.phone.sizeSetting(ui,{...r,y},d.setScale);else y += drawSettingRow(
         ui,
         "scale",
         { ...r, y },

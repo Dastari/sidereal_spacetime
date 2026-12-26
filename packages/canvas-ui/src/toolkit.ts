@@ -612,8 +612,9 @@ export class CanvasUI {
   width = 1;
   height = 1;
   private requestedScale = 1;
+  phonePage=false;
   get scale() {
-    return this.phone ? 1 : this.requestedScale;
+    return this.phone?.pageScale(this.requestedScale,this.phonePage)??this.requestedScale;
   }
   set scale(value: number) {
     this.requestedScale = value;

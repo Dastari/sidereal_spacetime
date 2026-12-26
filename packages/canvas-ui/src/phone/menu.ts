@@ -110,12 +110,12 @@ export function menu(
       tab(item);
     entries.push(["camera", "Reset camera", "camera", p.resetCamera]);
   }
-  const columns = page.w < 420 ? 2 : page.w >= 570 ? 5 : 3,
+  const columns = page.w < 376 ? 2 : page.w >= 570 ? 5 : page.w>=460?4:3,
     rows = Math.ceil(entries.length / columns),
     gap = 10;
   const height = Math.min(
     106,
-    Math.max(68, Math.floor((page.h - (rows - 1) * gap) / rows)),
+    Math.max(ui.scale>1?52:68, Math.floor((page.h - (rows - 1) * gap) / rows)),
   );
   scrollView(ui, "home-tiles", page, nav.scroll, (r) => {
     const w = (r.w + gap) / columns - gap;

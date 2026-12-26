@@ -361,7 +361,7 @@ export function bag(ui: CanvasUI, p: Bag) {
             actions.storeAll
           ? () => actions.storeAll?.(box.id, other.id)
           : undefined;
-    const titleW = r.w - (bulk ? 112 : 0);
+    const allW=r.w<250?78:104,titleW = r.w - (bulk ? allW+8 : 0);
     if (!second && sources.length > 1)
       drawButton(
         ui,
@@ -394,9 +394,9 @@ export function bag(ui: CanvasUI, p: Bag) {
         ui,
         "bag-all-" + box.id,
         second ? "Take all" : "Store all",
-        rect(r.x + r.w - 104, r.y, 104, 48),
+        rect(r.x + r.w - allW, r.y, allW, 48),
         bulk,
-        { disabled: busy || !items.length, fontSize: 16 },
+        { disabled: busy || !items.length, fontSize: allW<90?14:16 },
       );
     const list = rect(r.x, r.y + 58, r.w, r.h - 58);
     if (!items.length) {
@@ -409,7 +409,7 @@ export function bag(ui: CanvasUI, p: Bag) {
     scrollView(ui, "bag-" + box.id, list, scroll, (view) => {
       const cols = Math.max(2, Math.floor((view.w + 8) / 98)),
         w = (view.w + 8) / cols - 8,
-        h = 78;
+        h = Math.max(48,Math.min(78,list.h));
       items.forEach((item, i) => {
         const def = itemDefinitionOf(item),
           cell = rect(

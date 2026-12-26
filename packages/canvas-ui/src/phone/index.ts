@@ -1,4 +1,5 @@
 // This is the only runtime entry to the phone layout from the game canvas.
+export {pageScale,sizeSetting} from "./scale";
 export { frame, room } from "../kit/phone/frame";
 export { layout, zones } from "./play";
 export { foot, playing, pickerOpen } from "./foot";
