@@ -1200,7 +1200,8 @@ export function openDeveloperMode(host: DeveloperHost) {
             {
               id: "change-spot",
               label: `Change ${nameText(spot.spot.name)}`,
-              ...{ text: true, icon: iconPainter("edit") },
+              // What was pressed is what is wanted: it stays in the strip.
+              ...{ text: true, icon: iconPainter("edit"), priority: 10 },
               action: () => changeSpot(spot),
             },
           ]
