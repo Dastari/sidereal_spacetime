@@ -7,9 +7,12 @@
  * PAIRS chooses the fights as JSON, `[[attacker, target, aim, seed], ...]`; an aim is "helm" (every
  * shot at the middle of the ship), "spread" (about every second shot misses) or "brawl" (both fly and
  * shoot, until one has no helm, pilot or ship any more), a target may be "rock10". RULES tries other numbers: `{"fight": {...}, "armour": {...}, "platform": {...}, "captain": {...}}`.
+ * A pirate flies a Jackal; "pirate:marauder" and "pirate:maw" are other ships, "pirate:maw-lg" a Maw with a large shield
+ * generator. `{"storm": 0.12}` in RULES lays a plasma storm on both ships; what goes through their shields does no harm here.
  * Several processes share the work with PART=0/6 to PART=5/6.
  */
 import { spatialCell } from "@sidereal/sim/spatial-cells";
+import { prefabById } from "@sidereal/content/prefabs";
 import { ACUBENS } from "@sidereal/content/star-systems";
 import { prefabPilotPose } from "@sidereal/sim/construction-pilot";
 import { prefabFlightModel } from "@sidereal/sim/prefab-flight";
@@ -39,6 +42,7 @@ import { rockGrid, unpackCells } from "@sidereal/sim/rock-pieces";
 import { clearCompiledFieldCache } from "../../packages/world/src/asteroid-fields";
 import { PIRATE_BASES } from "../../packages/world/src/pirate-ships";
 import { forgetShips } from "../../packages/world/src/ship-ammo-stores";
+import { loadShipShields } from "../../packages/world/src/ship-shields";
 import { readState, save } from "../../packages/world/src/ship-strike";
 
 const rules = JSON.parse(process.env.RULES ?? "{}");
@@ -57,18 +61,40 @@ export const SHIP: Record<string, string> = {
   fighter: "fed.xs.fighter-plan",
   jackal: "rj.s.jackal-plan",
 };
+const PIRATE_SHIP: Record<string, string> = {
+  pirate: "rj.s.jackal-plan",
+  "pirate:marauder": "rj.m.marauder-plan",
+  "pirate:maw": "rj.l.maw-plan",
+  "pirate:maw-lg": "rj.l.maw-plan",
+};
 const pinOf = (id: string) =>
   pins.CURRENT_SHIP_PINS.find((p) => p.prefabId === id)!;
 export type Aim = "helm" | "spread" | "brawl";
 /** One ship fires as fast as it can at another one that keeps still, 230 m away, its nose to it. In seconds:
  * the first side of the shield is empty, the first hole, air for less than 60 kPa, no helm, the pilot dead, the ship lost. */
 export function duel(
-  from: string,
-  to: string,
+  fromShip: string,
+  toShip: string,
   aim: Aim,
   seed = 1,
   seconds = 200,
 ) {
+  const [from, to] = [fromShip, toShip].map((k) => k.split(":")[0]!) as [
+      string,
+      string,
+    ],
+    pirate = [fromShip, toShip].find((k) => k.startsWith("pirate"));
+  if (pirate) {
+    Object.assign(PIRATE_BASES[0]!, { prefabId: PIRATE_SHIP[pirate] });
+    // One process measures one kind of Maw: the server keeps what it worked out for a plan.
+    if (pirate === "pirate:maw-lg")
+      Object.assign(
+        prefabById("rj.l.maw-plan")!.mounts.find((m) =>
+          m.component.startsWith("shield-generator."),
+        )!,
+        { component: "shield-generator.lg" },
+      );
+  }
   forgetShips();
   // Whoever is shot at does no harm: the question is how long it lasts.
   Object.assign(CAPTAIN, { shotShare: to === "pirate" ? 0 : SHARES.pirate });
@@ -296,6 +322,19 @@ export function duel(
       }
     }
   };
+  /** Once in a second, as a field does it. */
+  const storm = (tick: number) => {
+    if (!rules.storm || tick % 20) return;
+    op((ctx) => {
+      for (const { shipId } of [a, b])
+        loadShipShields(
+          ctx,
+          shipId,
+          { kind: "plasma", perM2S: rules.storm },
+          1,
+        );
+    });
+  };
   const mark = (k: string, yes: boolean) => {
     if (yes && at[k] === undefined) at[k] = Math.round(t * 10) / 10;
   };
@@ -337,6 +376,7 @@ export function duel(
         }
         fire(side, me, it, R, "spread");
       });
+      storm(tick);
       w.stepWorldTicks(1);
       t = (tick + 1) / 20;
       [a, b].forEach((side, i) => {
@@ -408,6 +448,7 @@ export function duel(
         }),
       );
     }
+    storm(tick);
     w.stepWorldTicks(1);
     t = began < 0 ? 0 : (tick + 1 - began) / 20;
     const hp = (id: string) =>
@@ -446,7 +487,10 @@ export function duel(
     mark("lost", isShipDestroyed({ db } as any, b.shipId));
     if (at.lost !== undefined) break;
   }
-  return { from, to, aim, shield0, shots, ...at, refused };
+  return {
+    ...{ from: fromShip, to: toShip, aim, shield0, shots, ...at, refused },
+    ...(rules.storm && { storm: rules.storm }),
+  };
 }
 
 /** How long the guns of a ship need for a rock of this radius (m). */
