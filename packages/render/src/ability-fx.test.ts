@@ -4,6 +4,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { expect, test } from "vitest";
+import { ABILITY_RULES } from "@sidereal/content/progression";
 import { prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
@@ -44,6 +45,32 @@ test("Cover Me draws a line from the guardian to everybody it covers and the vie
   fx.sync([]);
   expect(scene.meshes).toHaveLength(0);
   fx.dispose();
+  engine.dispose();
+});
+
+test("the light of Last Stand goes out after its second, before the ring does", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    ship = new TransformNode("ship", scene),
+    body = { root: new TransformNode("body", scene) };
+  let ms = 0;
+  new FreeCamera("eye", new Vector3(0, 5, -5), scene);
+  const fx = createAbilityFx(scene, ship, {
+    bodyOf: () => body,
+    reducedMotion: () => false,
+    now: () => ms,
+  });
+  fx.sync([{ key: "k", characterId: "a", ability: "last-stand" }]);
+  const shown = (name: string) => {
+    scene.render();
+    return scene.meshes.find((m) => m.name === name)!.isEnabled();
+  };
+  expect(shown("ability-light")).toBe(true);
+  ms = ABILITY_RULES.lastStandSafeMs + 1;
+  expect(shown("ability-light")).toBe(false);
+  expect(shown("ability-ring")).toBe(true);
+  fx.dispose();
+  expect(scene.meshes).toHaveLength(0);
   engine.dispose();
 });
 

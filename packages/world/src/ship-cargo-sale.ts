@@ -23,7 +23,7 @@ import {
 import type { inventoryContainer, inventoryItem } from "./inventory-tables";
 import { itemDefinitions } from "./item-definitions";
 import { rollOf } from "./item-gear";
-import { spendItemUnit } from "./medkit-use";
+import { takeSold } from "./second-hand";
 import { moveStock, shelfRow, shopPurse } from "./station-economy";
 import { dockedShips } from "./station-freight";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
@@ -160,6 +160,7 @@ export function sellShipCargo(
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const shelf = offer && {
     full: offer.full,
+    swing: offer.swing,
     quantity: shelfNow(
       shelfRow(ctx, place.stationId, shop.id, offer),
       { shop, offer },
@@ -182,7 +183,9 @@ export function sellShipCargo(
     db.inventoryContainer.id.delete(own.id);
   }
   db.inventoryItemMembership.itemId.delete(item.id);
-  spendItemUnit(ctx, item, cause, "sold");
+  takeSold(ctx, item, cause, {
+    ...{ stationId: place.stationId, shop, shelf: !!offer },
+  });
   bumpContainerRevision(ctx, access, now, new Set());
   markShipFlightDirty(ctx, source.shipId);
 

@@ -17,6 +17,7 @@ import {
   type EvaShipModel,
 } from "./eva";
 import { stationChamber, stationHatches } from "./station-airlock";
+import { padStairs, padStand } from "./station-pad";
 import {
   STATION_DOCKING,
   berthFrame,
@@ -39,7 +40,7 @@ export interface BerthedShip {
   shiftM: number;
   /** Where the ship stands, in the station frame. */
   pose: StationPose;
-  model: Pick<EvaShipModel, "entries" | "hull">;
+  model: Pick<EvaShipModel, "entries" | "hull" | "small">;
   /** The ship door the collar is on. */
   entryId: string;
   /** Ship doors that are open now. */
@@ -114,7 +115,7 @@ export function berthPassages(
   // Until the collar is out, whoever is in the chamber stands in the chamber.
   const tubes = new Set(
     ships
-      .filter(({ kind, open }) => open && kind !== "bay")
+      .filter(({ kind, open }) => open && kind !== "bay" && kind !== "pad")
       .map((s) => s.berthId),
   );
   // A ship that the clamps still move is not where its hull will stand: whoever is in between would
@@ -126,10 +127,13 @@ export function berthPassages(
     pose: { x: number; y: number };
     floors: Floors;
     segments: Segments;
+    /** Its deck, when that is not the dock deck. */
+    deck?: number;
   }[] = [
     ...chambersOf(plan).filter(({ berthId }) => !tubes.has(berthId)),
     ...ships.flatMap((ship) => {
       const berth = plan.berths.find(({ id }) => id === ship.berthId);
+      if (berth && ship.kind === "pad") return standingOnPad(plan, berth, ship);
       if (!berth || (ship.kind !== "bay" && !ship.open)) return [];
       return [
         {
@@ -154,13 +158,13 @@ export function berthPassages(
   return {
     doors: [...tubes, ...[...airlocks].filter((id) => !held.has(id))],
     extra(deck: number, at?: { x: number; y: number }): Extra {
-      if (deck !== dock || !parts.length) return {};
       // A step near one berth never needs another.
-      const near = at
-        ? parts.filter(
-            ({ pose }) => Math.hypot(pose.x - at.x, pose.y - at.y) < 60,
-          )
-        : parts;
+      const near = parts.filter(
+        ({ pose, deck: own = dock }) =>
+          own === deck &&
+          (!at || Math.hypot(pose.x - at.x, pose.y - at.y) < 60),
+      );
+      if (!near.length) return {};
       return {
         floors: near.flatMap(({ floors }) => floors),
         segments: near.flatMap(({ segments }) => segments),
@@ -300,6 +304,32 @@ function walkway(f: BerthFrame, ship: BerthedShip) {
         : segment,
     ),
   };
+}
+
+/** A ship on its struts in its own hangar: nobody walks under it, and stairs lead to one door. */
+function standingOnPad(
+  plan: StationPlan,
+  berth: StationBerth,
+  ship: BerthedShip,
+) {
+  const deck = plan.rooms.find(({ id }) => id === berth.hangar)?.deck,
+    door = ship.model.entries.find(({ id }) => id === ship.entryId);
+  if (deck === undefined) return [];
+  const way = ship.open && door,
+    openEntries = new Set(
+      way && ship.openEntries.has(ship.entryId) ? [ship.entryId] : [],
+    );
+  return [
+    {
+      pose: ship.pose,
+      deck,
+      floors: [],
+      segments: [
+        ...hullWalls({ ...ship, openEntries }),
+        ...(way ? padStairs(ship.pose, door, padStand(ship.model)).sides : []),
+      ],
+    },
+  ];
 }
 
 /** The hull of a ship in a bay stops people, except in the lane of its open doors. */

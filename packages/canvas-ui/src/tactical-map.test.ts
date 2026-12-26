@@ -378,6 +378,21 @@ it("keeps the names of two places on one spot apart, and calls neither a waypoin
   ).toBeGreaterThan(30);
 });
 
+it("names a wake at the own ship below the name of the ship, and one further off beside itself", () => {
+  const wake = { heading: 0, name: "Wake of a size L ship", note: "Just now" },
+    f = open(
+      {},
+      { tactical: { ...tactical, finds: [{ ...wake, id: "w", x: 0, y: 0 }] } },
+    ),
+    apart = () =>
+      Math.abs(f.heights.get(wake.name)![0]! - f.heights.get("BASTION")![0]!);
+  expect(apart()).toBeGreaterThan(20);
+  f.show({
+    tactical: { ...tactical, finds: [{ ...wake, id: "w", x: -200, y: 0 }] },
+  });
+  expect(apart()).toBeLessThan(20);
+});
+
 it("opens as it was left: with the ship, at a place moved to, and at the ship again in another system", () => {
   let saved: ChartView | undefined;
   const chartView = { read: () => saved, save: (v: ChartView) => (saved = v) };
