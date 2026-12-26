@@ -36,6 +36,7 @@ import { signalsChanged } from "./scanner-signals";
 import { wakeShipFlight } from "./ship-rest";
 import { rowMemory } from "./access-marks";
 import { oncePerRun } from "./view-run";
+import { dropShipArea, saveShipArea, saveShipAreas } from "./ship-area";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type PlaceTables =
@@ -95,7 +96,9 @@ function syncShipPlace(
   else if (old.cellX !== next.cellX || old.cellY !== next.cellY)
     shipCell.shipId.update(next);
 }
-function dropShipPlace({ shipPlace, shipCell }: PlaceDb, shipId: string) {
+function dropShipPlace(db: PlaceDb, shipId: string) {
+  const { shipPlace, shipCell } = db;
+  dropShipArea(db, shipId);
   if (shipPlace?.shipId.find(shipId)) shipPlace.shipId.delete(shipId);
   if (shipCell?.shipId.find(shipId)) shipCell.shipId.delete(shipId);
 }
@@ -146,6 +149,7 @@ export function saveShipMotion(db: object, row: ShipMotionRow) {
   const at = db as PlaceDb;
   writeShipMotion(at, row, true);
   syncShipPlace(at, row);
+  saveShipArea(at, row);
   if (at.shipVicinity?.shipId.find(row.shipId))
     at.shipVicinity.shipId.delete(row.shipId);
   forgetContacts(at);
@@ -157,6 +161,7 @@ export function addShipMotion(db: object, row: ShipMotionRow) {
   const at = db as PlaceDb;
   insertShipMotion(at, row);
   syncShipPlace(at, row);
+  saveShipArea(at, row);
   forgetContacts(at);
   signalsChanged(at, row.systemId);
   wakeShipFlight(at, row.shipId);
@@ -166,7 +171,10 @@ export function shipBelowChanged(db: object, shipId: string) {
   const at = db as PlaceDb,
     ship = noteShipBelow(at, shipId);
   forgetContacts(at);
-  if (ship) signalsChanged(at, ship.systemId);
+  if (ship) {
+    signalsChanged(at, ship.systemId);
+    saveShipArea(at, ship);
+  }
   wakeShipFlight(at, shipId);
 }
 /** After bodies were added, removed or moved outside the world step. */
@@ -295,6 +303,10 @@ export function syncShipPlacesWithMotions(
 
   syncVicinity(db, lookouts, byId);
 
+  // Down in its hangar a ship is not in space, and shows its crew nothing of it.
+  const below = shipsBelow(db);
+  saveShipAreas(db, rows, below);
+
   const observers: Observer[] = [];
   for (const id of lookouts) {
     const ship = byId.get(id);
@@ -302,8 +314,6 @@ export function syncShipPlacesWithMotions(
   }
   observers.push(...visitors.values());
   const bodies = observers.length ? unchartedBodies(db) : [],
-    // Down in its hangar a ship is not in space, and shows its crew nothing of it.
-    below = shipsBelow(db),
     flying = below.size ? rows.filter((r) => !below.has(r.shipId)) : rows;
   for (const observer of observers) {
     const before = old.get(observer.id),

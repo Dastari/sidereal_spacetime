@@ -13,7 +13,11 @@ import {
   type SubscribableTable,
 } from "./index";
 
-type TableKey = GameViewKey | "ownWorldAdmission" | "visibleShipDescriptions";
+type TableKey =
+  | GameViewKey
+  | "ownWorldAdmission"
+  | "visibleShipDescriptions"
+  | "visibleShipExhaust";
 
 interface MockTable extends SubscribableTable {
   readonly inserts: Set<() => void>;
@@ -67,6 +71,7 @@ function createMockDb(): Record<TableKey, MockTable> {
   for (const key of gameViewKeys(true)) db[key] = createMockTable();
   db.ownWorldAdmission = createMockTable();
   db.visibleShipDescriptions = createMockTable();
+  db.visibleShipExhaust = createMockTable();
   return db;
 }
 
@@ -76,11 +81,10 @@ const flushMicrotasks = async () => {
 };
 
 describe("domain subscription revisions", () => {
-  it("maps and binds every subscribed game view including visibleShipExhaust", () => {
+  it("maps and binds every subscribed game view and the joined exhaust", () => {
     for (const key of GAME_VIEW_KEYS) {
       expect(GAME_TABLE_DOMAINS[key]).toBeDefined();
     }
-    expect(GAME_TABLE_DOMAINS.visibleShipExhaust).toBe("exhaust");
     expect(GAME_TABLE_DOMAINS.nearbyFieldAsteroids).toBe("asteroids");
     expect(GAME_TABLE_DOMAINS.ownInventoryItems).toBe("inventory");
     expect(GAME_TABLE_DOMAINS.ownGameShipAccess).toBe("admission");

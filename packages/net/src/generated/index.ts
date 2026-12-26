@@ -186,6 +186,7 @@ import OperatorReplaceWatchShipReducer from "./operator_replace_watch_ship_reduc
 import OperatorResetTestShipReducer from "./operator_reset_test_ship_reducer";
 import OperatorRestoreSentinelReducer from "./operator_restore_sentinel_reducer";
 import OperatorResyncItemDefinitionsReducer from "./operator_resync_item_definitions_reducer";
+import OperatorSetAreaPassesReducer from "./operator_set_area_passes_reducer";
 import OperatorSetDefinitionGrantReducer from "./operator_set_definition_grant_reducer";
 import OperatorSetDeveloperGrantReducer from "./operator_set_developer_grant_reducer";
 import OperatorSetFactionPolicyReducer from "./operator_set_faction_policy_reducer";
@@ -249,6 +250,7 @@ import RevokeShipPassengerReducer from "./revoke_ship_passenger_reducer";
 import SaveConstructionDraftReducer from "./save_construction_draft_reducer";
 import SaveDefinitionDraftReducer from "./save_definition_draft_reducer";
 import SavePrefabShipDraftReducer from "./save_prefab_ship_draft_reducer";
+import SayAreasReadyReducer from "./say_areas_ready_reducer";
 import ScrapInMachineReducer from "./scrap_in_machine_reducer";
 import SelectCharacterReducer from "./select_character_reducer";
 import SellBulkGoodsReducer from "./sell_bulk_goods_reducer";
@@ -368,10 +370,14 @@ import AdminContentDefinitionsRow from "./admin_content_definitions_table";
 import AdminRuleHealthRow from "./admin_rule_health_table";
 import AdminRuleTracesRow from "./admin_rule_traces_table";
 import AdmittedSystemScapesRow from "./admitted_system_scapes_table";
+import AreaShipExhaustRow from "./area_ship_exhaust_table";
+import AreaShipMotionRow from "./area_ship_motion_table";
 import ArenaBoardRow from "./arena_board_table";
 import ComponentCatalogSnapshotsRow from "./component_catalog_snapshots_table";
 import CurrentInteriorCrewRow from "./current_interior_crew_table";
 import CurrentPassengerInteriorRow from "./current_passenger_interior_table";
+import NearShipExhaustRow from "./near_ship_exhaust_table";
+import NearShipMotionRow from "./near_ship_motion_table";
 import NearbyFieldAsteroidsRow from "./nearby_field_asteroids_table";
 import NearbyFieldRockVeinsRow from "./nearby_field_rock_veins_table";
 import NearbyRockShapesRow from "./nearby_rock_shapes_table";
@@ -380,6 +386,7 @@ import OwnActiveCharacterRow from "./own_active_character_table";
 import OwnActuatorOutputsRow from "./own_actuator_outputs_table";
 import OwnAfterburnerRow from "./own_afterburner_table";
 import OwnAppearanceRow from "./own_appearance_table";
+import OwnAreaPassesRow from "./own_area_passes_table";
 import OwnArenaPrizesRow from "./own_arena_prizes_table";
 import OwnAuthoredFlightActuatorsRow from "./own_authored_flight_actuators_table";
 import OwnAuthoredFlightFittingsRow from "./own_authored_flight_fittings_table";
@@ -669,6 +676,20 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, AdmittedSystemScapesRow),
+  areaShipExhaust: __table({
+    name: 'area_ship_exhaust',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, AreaShipExhaustRow),
+  areaShipMotion: __table({
+    name: 'area_ship_motion',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, AreaShipMotionRow),
   arenaBoard: __table({
     name: 'arena_board',
     indexes: [
@@ -697,6 +718,20 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, CurrentPassengerInteriorRow),
+  nearShipExhaust: __table({
+    name: 'near_ship_exhaust',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, NearShipExhaustRow),
+  nearShipMotion: __table({
+    name: 'near_ship_motion',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, NearShipMotionRow),
   nearbyFieldAsteroids: __table({
     name: 'nearby_field_asteroids',
     indexes: [
@@ -753,6 +788,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnAppearanceRow),
+  ownAreaPasses: __table({
+    name: 'own_area_passes',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnAreaPassesRow),
   ownArenaPrizes: __table({
     name: 'own_arena_prizes',
     indexes: [
@@ -2554,6 +2596,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_reset_test_ship", OperatorResetTestShipReducer),
   __reducerSchema("operator_restore_sentinel", OperatorRestoreSentinelReducer),
   __reducerSchema("operator_resync_item_definitions", OperatorResyncItemDefinitionsReducer),
+  __reducerSchema("operator_set_area_passes", OperatorSetAreaPassesReducer),
   __reducerSchema("operator_set_definition_grant", OperatorSetDefinitionGrantReducer),
   __reducerSchema("operator_set_developer_grant", OperatorSetDeveloperGrantReducer),
   __reducerSchema("operator_set_faction_policy", OperatorSetFactionPolicyReducer),
@@ -2617,6 +2660,7 @@ const reducersSchema = __reducers(
   __reducerSchema("save_construction_draft", SaveConstructionDraftReducer),
   __reducerSchema("save_definition_draft", SaveDefinitionDraftReducer),
   __reducerSchema("save_prefab_ship_draft", SavePrefabShipDraftReducer),
+  __reducerSchema("say_areas_ready", SayAreasReadyReducer),
   __reducerSchema("scrap_in_machine", ScrapInMachineReducer),
   __reducerSchema("select_character", SelectCharacterReducer),
   __reducerSchema("sell_bulk_goods", SellBulkGoodsReducer),
@@ -2737,6 +2781,7 @@ const REMOTE_MODULE = {
     cliVersion: "2.19.0" as const,
   },
   tables: tablesSchema.schemaType.tables,
+  viewsWithArgs: ["area_ship_exhaust", "area_ship_motion"],
   reducers: reducersSchema.reducersType.reducers,
   ...proceduresSchema,
 } satisfies __RemoteModule<

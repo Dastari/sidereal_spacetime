@@ -36,6 +36,7 @@ export const WIPED_SHIP_TABLES = [
   "shipMotion",
   "shipPlace",
   "shipCell",
+  "shipArea",
   "shipTow",
   "rescueSuit",
   "shipAutopilot",
