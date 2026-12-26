@@ -217,6 +217,11 @@ export function createIsolatedPipelinesAsync(
       cache.setDepthBias((material?.zOffsetUnits ?? 0) * reverse);
       instanced = usesInstanceBuffers(entry.mesh, entry.effect);
       if (instanced) world ??= createWorldBuffers(engine);
+      // Babylon restores the previous alpha mode before looking up the
+      // pipeline. The cache shares its blend arrays, so restoring opaque
+      // here would warm glass with blending disabled. Prime the private
+      // state with the draw's mode before Babylon saves it.
+      if (entry.alphaMode) isolated.setAlphaMode(entry.alphaMode, true);
       promises.push(...isolated.createRenderPipelineAsync(entry));
     }
   } finally {

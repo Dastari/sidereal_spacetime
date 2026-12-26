@@ -528,9 +528,16 @@ it("rechecks a stopped ship across stale and fresh neutral helm inputs and wakes
       flight: true,
     });
     expect(warning).not.toHaveBeenCalled();
+    // A changed compiled row without a wake is still drift.
+    db.constructionFlightCompiled.shipId.update({ shipId, revision: 2n });
+    step(check + REST_SAFETY_INTERVAL_TICKS, 0);
+    expect(warning).toHaveBeenCalledWith(
+      expect.stringContaining(`ship=${shipId} part=flight`),
+    );
+    warning.mockClear();
     // A real command can land on the next safety slot too (#1927).
     expect(
-      step(check + REST_SAFETY_INTERVAL_TICKS, 1).changedMotions,
+      step(check + 2n * REST_SAFETY_INTERVAL_TICKS, 1).changedMotions,
     ).toBeGreaterThan(0);
     expect(warning).not.toHaveBeenCalled();
     expect(db.shipRest.shipId.find(shipId)?.flight).toBeFalsy();

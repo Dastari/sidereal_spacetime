@@ -1542,7 +1542,10 @@ export function stepSharedWorld(
     const prevKey = flightSafetyRecheck.get(command.bodyId);
     if (
       settle &&
-      !result.exhausted &&
+      // Contact exhaustion belongs to the entire system. It can prevent
+      // new rest, but does not invalidate a stopped ship's flight cache.
+      // Recheck its accepted output and the full key even on that tick.
+      (!result.exhausted || prevKey !== undefined) &&
       command.actuators.every((a) => a.throttle === 0)
     ) {
       const keyed = computeFlightKey(ctx.db, command.bodyId, settle.outline);
