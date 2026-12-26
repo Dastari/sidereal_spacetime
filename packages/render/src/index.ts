@@ -1635,6 +1635,8 @@ async function buildWorld(
   let scopedView: PrefabShipViewHandle | undefined;
   const roomShown = (x: number, y: number, door: boolean) =>
     interiorScope?.shows(x, y, door ? 0.6 : 0) ?? true;
+  const placeShown = (x: number, y: number, z: number) =>
+    stationVessel?.shows(x, y, z) ?? roomShown(x, y, false);
   /** What a cursor over objects asks the HUD, on a ship and on a station. */
   const objectAsks = {
     offers: (id: string) => options.offersAction?.(id) ?? false,
@@ -1734,9 +1736,13 @@ async function buildWorld(
               (stationVessel
                 ? stationVessel.wall(constructionDeckId, ...way)
                 : prefabBeamClip?.wall(...way)) ?? way[2],
+            dark: (x, y) =>
+              stationVessel
+                ? Number(stationVessel.darkAt(constructionDeckId, x, y))
+                : (prefabView?.darkRooms?.() ?? 0),
           }
         : undefined,
-      (indoors ? prefabView?.darkRooms?.() : environment.fogHere?.dark) ?? 0,
+      environment.fogHere?.dark,
     );
   }
   /** Front lights and spot lights of the own ship and of all ships in the picture. */
@@ -2262,7 +2268,6 @@ async function buildWorld(
       onMeshes: (meshes) => meshes.forEach((m) => includeLocalGlowMesh(m)),
     });
     evaCrew = createRemoteCrew(scene, shipRoot, {
-      fades: true,
       onMeshesChanged: () => refreshCrewPresentation(),
       onVisor: options.onVisor,
       onEffectMesh: (mesh) => includeLocalGlowMesh(mesh),
@@ -3242,6 +3247,7 @@ async function buildWorld(
     remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
       heightOf: stationHeight(),
+      shows: placeShown,
       groundAt: stationVessel?.groundAt,
     });
     stationExteriors.framePeople(debugFeatures.snapshot().characters, {
@@ -3749,6 +3755,7 @@ async function buildWorld(
       remoteCrew?.frame(cabinVisible && debugFeatures.snapshot().characters, {
         reducedMotion: state.reducedMotion,
         heightOf: stationHeight(),
+        shows: placeShown,
       });
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();

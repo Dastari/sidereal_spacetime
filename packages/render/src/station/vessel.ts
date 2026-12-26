@@ -325,6 +325,14 @@ export function createStationVessel(
       live ? ways.groundAt({ x, y }, z) : undefined,
     heightOf: (x: number, y: number, z: number) =>
       live ? ways.heightOf({ x, y }, z) : z,
+    /** Is the room at this place drawn, on whatever deck this height is? */
+    shows(x: number, y: number, z: number) {
+      const { decks } = view.station,
+        off = (deck: number) => Math.abs(decks.get(deck)!.elevationM - z),
+        deck = [...decks.keys()].sort((a, b) => off(a) - off(b))[0]!,
+        room = view.station.roomAt(deck, x, y);
+      return !room || view.rooms.visible.has(room.id);
+    },
     carry: <T extends { localX: number; localY: number; elevationM?: number }>(
       items: readonly T[],
     ) => (live ? ways.carry(items) : items),
@@ -389,6 +397,14 @@ export function createStationVessel(
     },
     /** Rooms that have no more than emergency lamps at this moment. */
     dark: () => dark,
+    /** Whether the room at a place is one of them. */
+    darkAt(deckId: string | undefined, x: number, y: number) {
+      const deck = deckOf({ constructionDeckId: deckId });
+      return (
+        deck !== undefined &&
+        dark.has(view.station.roomAt(deck, x, y)?.id ?? "")
+      );
+    },
     /** The first look at the rooms and signs is complete. */
     settled: () => view.settled() && (signs !== undefined || signsLeft),
     /** `dt` Infinity: the first look, with doors already where they belong.
