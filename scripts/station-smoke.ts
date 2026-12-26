@@ -16,7 +16,7 @@ import { roundFurniture } from "./station-smoke-route";
 import { stationCoverSmoke } from "./station-cover-smoke";
 import { stationSeatSmoke } from "./station-seat-smoke";
 import { stationWaysSmoke } from "./station-ways-smoke";
-import { stationStateLeakSmoke } from "./visibility-leak-smoke";
+import { crewPassSmoke, stationStateLeakSmoke } from "./visibility-leak-smoke";
 
 type Client = () => Promise<{ connection: DbConnection; token: string }>;
 type Wait = (fn: () => boolean, message: string) => Promise<void>;
@@ -281,6 +281,7 @@ export async function stationSmoke(
   wait: Wait,
   operator: (reducer: string, ...args: string[]) => void,
 ) {
+  let disposeCrew: (() => void) | undefined;
   const players = await Promise.all(
     ["Keystone One", "Keystone Two", "Keystone Three"].map((name) =>
       stationPlayer(client, wait, name),
@@ -356,6 +357,13 @@ export async function stationSmoke(
     await wait(() => !!sees(a!, b!) && !!sees(b!, a!), "both in the Wharf");
     assert.equal(sees(a!, b!)!.deckId, stationDeckId(stationId, 2));
 
+    const crew = await crewPassSmoke(a!.c, b!.c, stranger!.c, wait, (on) =>
+      operator(
+        "operator_set_crew_passes",
+        JSON.stringify("crew-switch-" + Date.now()),
+        String(on),
+      ),
+    );
     // From the Wharf into the locker room, by the plan's own door. The Arrivals
     // hall will not do: its windows show the Wharf.
     const walkable = station.plan.doors.filter(
@@ -376,6 +384,7 @@ export async function stationSmoke(
     ]);
     assert.equal(station.roomAt(2, ...a!.at())?.id, "eva");
     await wait(() => !sees(a!, b!) && !sees(b!, a!), "door hides the Wharf");
+    await crew.closed();
     assert.equal(stranger!.c.db.currentInteriorCrew.count(), 1n);
     await a!.walkTo([
       [eva[0], eva[1] + 2],
@@ -383,6 +392,7 @@ export async function stationSmoke(
     ]);
     await wait(() => !!sees(a!, b!), "back in the Wharf, both in view");
 
+    disposeCrew = await crew.finish();
     const shopping = await stationShopSmoke(b!, wait);
 
     // On to the Arrivals hall together.
@@ -412,6 +422,7 @@ export async function stationSmoke(
       ...power,
     };
   } finally {
+    disposeCrew?.();
     for (const p of players) {
       await leaveStationCleanly(operator, p, wait);
       p.c.disconnect();

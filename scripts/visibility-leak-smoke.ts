@@ -8,6 +8,8 @@
  * interior: A's character (crew position inside), deck, instance, containers, items, fittings or
  * stations. Direct subscriptions to the private base tables behind those views are rejected.
  */
+import { createConnectionResources } from "../packages/net/src/connection-resources";
+import { crewSight } from "../packages/net/src/crew-sight";
 import assert from "node:assert/strict";
 import { operatorSql } from "./smoke-operator";
 import type { ownerSql } from "./lifecycle-smoke";
@@ -841,6 +843,82 @@ export async function stationStateLeakSmoke(
           "whoever left the station is told no more",
         );
       await shut(true);
+    },
+  };
+}
+
+/** Keep one raw subscription alive while the other visitor walks out. The
+ * old key must lose all its rows without any cooperation from the client. */
+export async function crewPassSmoke(
+  walker: DbConnection,
+  watcher: DbConnection,
+  stranger: DbConnection,
+  wait: (fn: () => boolean, label: string) => Promise<void>,
+  turn: (on: boolean) => void,
+) {
+  const passes = (c: DbConnection) => [...c.db.ownCrewPass.iter()];
+  const raw = walker.db.currentInteriorCrew;
+  const resources = createConnectionResources();
+  const joined = crewSight(walker)!;
+  joined.start(resources);
+  const ask = async (c: DbConnection, queries: string[]) => {
+    let applied = false;
+    const handle = c
+      .subscriptionBuilder()
+      .onApplied(() => {
+        applied = true;
+      })
+      .subscribe(queries);
+    await wait(() => applied, "crew subscription answered");
+    return handle;
+  };
+  const own = await ask(watcher, ["SELECT * FROM own_crew_pass"]);
+  assert.equal(passes(watcher).length, 0);
+  turn(true);
+  await wait(
+    () => joined.ready && passes(watcher).length === 1 && raw.count() === 0n,
+    "both in shared Wharf",
+  );
+  const { pass } = passes(watcher)[0]!;
+  assert.equal(pass, passes(walker)[0]!.pass);
+  const query = (key: string) =>
+    "SELECT * FROM room_crew('" + key.replaceAll("'", "''") + "')";
+  const stale = await ask(watcher, [query(pass)]);
+  assert.equal(watcher.db.roomCrew.count(), 2n);
+  assert.equal(walker.db.currentInteriorCrew.count(), 2n);
+  const wrong = await ask(stranger, [
+    "SELECT * FROM own_crew_pass",
+    query("bad"),
+    query(pass.replace("wharf", "eva")),
+  ]);
+  assert.equal(stranger.db.ownCrewPass.count(), 0n);
+  assert.equal(stranger.db.roomCrew.count(), 0n);
+  await assert.rejects(stranger.reducers.sayCrewReady({ pass }));
+  return {
+    async closed() {
+      await wait(
+        () =>
+          watcher.db.roomCrew.count() === 0n &&
+          passes(watcher)[0]?.pass !== pass,
+        "old subscription lost the entire room",
+      );
+      assert.equal(stranger.db.roomCrew.count(), 0n);
+      stale.unsubscribe();
+    },
+    async finish() {
+      turn(false);
+      await wait(
+        () =>
+          raw.count() === 2n &&
+          walker.db.roomCrew.count() === 0n &&
+          passes(watcher).length === 0,
+        "crew fallback restored",
+      );
+      assert.equal(walker.db.currentInteriorCrew.count(), 2n);
+      own.unsubscribe();
+      wrong.unsubscribe();
+      // Keep the joined table listening until the station smoke disconnects.
+      return () => resources.dispose();
     },
   };
 }
