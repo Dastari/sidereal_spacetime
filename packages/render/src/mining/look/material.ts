@@ -8,6 +8,7 @@ import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 import type { Scene } from "@babylonjs/core/scene";
 import { setMeshRole } from "../../mesh-roles";
 import { applySurfaceFinish } from "../../molded-plastic";
+import { ROCK_PLACE_LOOK, rockPlace } from "../../environment/rock-place";
 import type { RockSkin } from "./rock";
 
 const SKIN = "rockSkin",
@@ -30,6 +31,8 @@ const VARYINGS = [
   // Heat of the cut when the rock was made, when that was, and metres to the main and the side crack.
   ["vRockHeat", 4],
 ] as const;
+/** The place where the rocks lie (`rock-place.ts`): how much of it and its light, the strike, and the light of that. */
+const PLACE = ["rockClock", "placeSky", "placeStrikeAt", "placeStrike"];
 class RockGrain extends MaterialPluginBase {
   constructor(material: PBRMaterial) {
     super(material, "RockGrain", 191, {}, true, true);
@@ -48,13 +51,19 @@ class RockGrain extends MaterialPluginBase {
   now = 0;
   override getUniforms(language = ShaderLanguage.GLSL) {
     return {
-      ubo: [{ name: "rockClock", size: 4, type: "vec4" }],
+      ubo: PLACE.map((name) => ({ name, size: 4, type: "vec4" })),
       fragment:
-        language === ShaderLanguage.GLSL ? "uniform vec4 rockClock;" : "",
+        language === ShaderLanguage.GLSL
+          ? PLACE.map((name) => `uniform vec4 ${name};`).join("\n")
+          : "",
     };
   }
-  override bindForSubMesh(buffer: UniformBuffer) {
+  override bindForSubMesh(buffer: UniformBuffer, scene: Scene) {
+    const { share, rim, strikeAt, strike } = rockPlace(scene);
     buffer.updateFloat4("rockClock", this.now, 0, 0, 0);
+    buffer.updateFloat4("placeSky", ...rim, share);
+    buffer.updateFloat4("placeStrikeAt", ...strikeAt, 0);
+    buffer.updateFloat4("placeStrike", ...strike, 0);
   }
   override getCustomCode(
     type: string,
@@ -77,6 +86,8 @@ class RockGrain extends MaterialPluginBase {
       set = (kind: string, name: string, value: string) =>
         gpu ? `var ${name}: ${kind}=${value};` : `${kind} ${name}=${value};`,
       input = gpu ? "fragmentInputs." : "",
+      uniform = gpu ? "uniforms." : "",
+      { tint, edge } = ROCK_PLACE_LOOK,
       fn = (name: string, kind: string, body: string) =>
         gpu
           ? `fn ${name}(p: vec3f) -> ${kind} {${body}}`
@@ -147,10 +158,10 @@ class RockGrain extends MaterialPluginBase {
         ${set(f, "rockLine", `(1.0-rockOre)*step(0.001,abs(${input}vRockHeat.z)+abs(${input}vRockHeat.w))*max(0.8*(1.0-smoothstep(0.1*rockU,0.75*rockU,rockGap)),smoothstep(-0.7*rockU,-0.05*rockU,rockEdge)*smoothstep(0.03,0.14,rockWide))`)}
         // Large rocks have a coarser relief as well.
         ${set(f, "rockBig", "smoothstep(0.3,0.7,rockU)*(1.0-smoothstep(0.35,1.1,rockPx))")}
+        ${set(v4, "rockG", "rockShard(rockV.zxy*0.21+0.9*(rockE.w-0.5)+0.25*(rockA.w-0.5)+2.5)")}
         ${set(f, "rockH", "0.5+0.26*(rockA.w-0.5)*rockNear+(0.45*(rockB.w-0.5)+0.3*(rockGrit-0.5))*rockFine+0.22*(rockG.x-0.5)*rockBig")}
         // Stone is chipped: small faces, each a little out of true, with a fine grain on them.
         ${set(v4, "rockD", "rockShard(rockV*0.62+0.8*(rockA.w-0.5)+0.1*rockA.yzx)")}
-        ${set(v4, "rockG", "rockShard(rockV.zxy*0.21+0.9*(rockE.w-0.5)+0.25*(rockA.w-0.5)+2.5)")}
         ${set(v4, "rockF", "rockShard(rockV.yzx*2.1+0.7*(rockB.w-0.5)+5.5)")}
         ${set(v3, "rockS", "((rockD.xyz-0.5)*0.95*rockNear+(rockF.xyz-0.5)*0.75*rockFine+rockB.xyz*0.3*rockFine+(rockG.xyz-0.5)*0.75*rockBig)*(1.0-0.85*rockOre)")}
         ${set(v4, "rockC", `${v4}(0.5,0.5,0.5,0.3)`)}
@@ -178,14 +189,30 @@ class RockGrain extends MaterialPluginBase {
         // Metal shines at its edges; glass is deep in the middle.
         surfaceAlbedo=mix(surfaceAlbedo,${input}vRockVein.xyz*(0.22+1.05*rockId*rockId+0.25*rockH)*(1.0+0.8*rockRim*${input}vRockVeinSkin.x),rockOre);
         surfaceAlbedo=mix(surfaceAlbedo,0.35+0.65*${input}vRockVein.xyz,rockGlint*0.3*rockC.y);
-        rockLit=rockOre*${input}vRockVeinSkin.z*(0.12+1.9*rockId*rockId*rockId)*smoothstep(0.0,0.9*rockU,rockEdge+0.25*rockU);`,
+        rockLit=rockOre*${input}vRockVeinSkin.z*(0.12+1.9*rockId*rockId*rockId)*smoothstep(0.0,0.9*rockU,rockEdge+0.25*rockU);
+        // In a dark area a rock keeps less of its own colour.
+        surfaceAlbedo=surfaceAlbedo*mix(${v3}(1.0),${v3}(${tint.join(",")}),${uniform}placeSky.w);`,
       CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: `metallicRoughness=mix(${input}vRockSkin.xy,${input}vRockVeinSkin.xy,rockOre);
         metallicRoughness.y=clamp(metallicRoughness.y,0.05,1.0);`,
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
         // A fresh cut is white-hot, then orange, then dark red, and then one sees what lies there.
-        ${set(f, "rockHot", `clamp(${input}vRockHeat.x,0.0,1.0)*exp(-max(0.0,${gpu ? "uniforms." : ""}rockClock.x-${input}vRockHeat.y)/${COOLING_S.toFixed(1)})`)}
+        ${set(f, "rockHot", `clamp(${input}vRockHeat.x,0.0,1.0)*exp(-max(0.0,${uniform}rockClock.x-${input}vRockHeat.y)/${COOLING_S.toFixed(1)})`)}
         ${set(v3, "rockFire", `mix(${v3}(0.55,0.02,0.0),${v3}(1.0,0.42,0.07),smoothstep(0.05,0.7,rockHot))`)}
-        finalEmissive=finalEmissive+surfaceAlbedo*max(${input}vStoneAt.w,rockLit)+rockFire*rockHot*(1.2+2.6*rockHot);`,
+        finalEmissive=finalEmissive+surfaceAlbedo*max(${input}vStoneAt.w,rockLit)+rockFire*rockHot*(1.2+2.6*rockHot);
+        // The light of the place: the sky behind the rock on its edges, a strike on the side that faces it,
+        // and the seams, which shine so weakly that one sees it only here.
+        if(${uniform}placeSky.w>0.001){
+          ${set(f, "placeEdge", "pow(1.0-clamp(abs(dot(normalW,viewDirectionW)),0.0,1.0),4.0)")}
+          ${set(v3, "placeWay", `${uniform}placeStrikeAt.xyz-${input}vPositionW`)}
+          ${set(f, "placeFar", "dot(placeWay,placeWay)")}
+          ${set(f, "placeLit", `max(0.0,dot(normalW,placeWay*${gpu ? "inverseSqrt" : "inversesqrt"}(max(placeFar,1.0))))/(1.0+placeFar/9000.0)`)}
+          ${set(v3, "placeOre", `${input}vRockVein.xyz/max(0.05,max(${input}vRockVein.x,max(${input}vRockVein.y,${input}vRockVein.z)))`)}
+          // The sky is not as bright everywhere: one side of a rock lies in the dark.
+          ${set(f, "placeSide", `clamp(0.42+0.62*dot(normalW,${v3}(-0.72,0.14,-0.68)),0.0,1.0)`)}
+          finalEmissive=finalEmissive+${uniform}placeSky.w*(${uniform}placeSky.xyz*placeEdge*placeSide*${edge.toFixed(2)}*0.6+mix(${uniform}placeSky.xyz,${v3}(dot(${uniform}placeSky.xyz,${v3}(0.3,0.6,0.1))),0.72)*surfaceAlbedo*(0.35+8.0*placeSide*placeSide)
+            +${uniform}placeStrike.xyz*placeLit*(0.06+18.0*surfaceAlbedo)
+            +placeOre*rockOre*(0.02+0.55*${input}vRockVeinSkin.z)*(0.3+1.4*rockId*rockId));
+        }`,
     };
   }
 }

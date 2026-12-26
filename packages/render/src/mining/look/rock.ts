@@ -20,9 +20,11 @@ import { distanceMap, softMap, type PlanMap } from "./plan";
  */
 export type RockLook = "facets" | "strata" | "shards" | "geode";
 export type RGB = readonly [number, number, number];
+/** The ores that a rock can show: those of the game's rocks today, and two more of the dark field. */
+export type RockMineral = AsteroidMineral | "nickel" | "uranium";
 
 export interface RockVein {
-  mineral: AsteroidMineral;
+  mineral: RockMineral;
   /** Per cell, 1 where it is and may be seen: in a cut and beside it. */
   mask: ArrayLike<number>;
 }
@@ -37,7 +39,7 @@ export interface RockVolume {
   /** Per cell, 0..1: how hot the place still is where one was. */
   heat?: ArrayLike<number>;
   pit?: ArrayLike<number>;
-  host: AsteroidMineral;
+  host: RockMineral;
   /** The first is the one whose colour the cracks have. */
   veins: readonly RockVein[];
   /** Squares of the skin, 1 where the first ore comes up to it (`rock-sight.ts`). */
@@ -77,7 +79,7 @@ interface Stone {
   rough: number;
   metal: number;
 }
-export const STONES: Readonly<Record<AsteroidMineral, Stone>> = {
+export const STONES: Readonly<Record<RockMineral, Stone>> = {
   none: {
     a: [0.045, 0.038, 0.034],
     b: [0.1, 0.084, 0.074],
@@ -101,6 +103,18 @@ export const STONES: Readonly<Record<AsteroidMineral, Stone>> = {
     b: [0.27, 0.34, 0.39],
     fresh: [0.27, 0.44, 0.56],
     ...{ rough: 0.4, metal: 0 },
+  },
+  nickel: {
+    a: [0.036, 0.037, 0.036],
+    b: [0.084, 0.083, 0.077],
+    fresh: [0.155, 0.15, 0.135],
+    ...{ rough: 0.8, metal: 0.05 },
+  },
+  uranium: {
+    a: [0.03, 0.032, 0.027],
+    b: [0.07, 0.074, 0.06],
+    fresh: [0.125, 0.13, 0.1],
+    ...{ rough: 0.84, metal: 0 },
   },
   crystal: {
     a: [0.032, 0.03, 0.042],
@@ -136,7 +150,7 @@ interface Ore {
   /** Metres that it stands out of the rock, or lies in it. */
   out: number;
 }
-export const ORES: Readonly<Record<AsteroidMineral, Ore>> = {
+export const ORES: Readonly<Record<RockMineral, Ore>> = {
   none: {
     colour: [0.4, 0.33, 0.26],
     ...{ metal: 0, rough: 0.6, glow: 0, out: 0.1 },
@@ -152,6 +166,15 @@ export const ORES: Readonly<Record<AsteroidMineral, Ore>> = {
   ice: {
     colour: [0.4, 0.56, 0.64],
     ...{ metal: 0, rough: 0.12, glow: 0.08, out: 0.05 },
+  },
+  nickel: {
+    colour: [0.7, 0.66, 0.5],
+    ...{ metal: 0.95, rough: 0.28, glow: 0.03, out: 0.14 },
+  },
+  // Black and heavy like pitch, with a weak yellow-green light that one sees only in the dark.
+  uranium: {
+    colour: [0.075, 0.1, 0.03],
+    ...{ metal: 0.35, rough: 0.22, glow: 0.45, out: 0.16 },
   },
   crystal: {
     colour: [0.17, 0.07, 0.38],
