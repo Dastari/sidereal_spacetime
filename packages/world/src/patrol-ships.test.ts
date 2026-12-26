@@ -73,6 +73,10 @@ function visit(subject: string, experience = 100_000n) {
           ctx: object,
         ) => { stage: string; name: string }[]
       )(ship.harness.viewContext(ship.pilot.auth))[0],
+    threats: () =>
+      (worldModule.ownPirateNotices as unknown as (ctx: object) => object[])(
+        ship.harness.viewContext(ship.pilot.auth),
+      ),
     until(done: () => boolean, most: number) {
       for (let i = 0; i < most; i += 2) {
         if (done()) return i;
@@ -89,7 +93,15 @@ const apart = (a: { x: number; y: number }, b: { x: number; y: number }) =>
 
 test("the patrol comes when a pirate threatens a ship, warns it first, drives it off and goes home", () => {
   const v = visit("patrol-helps");
-  v.until(() => v.pirate()?.stage === "warning", 2_400);
+  // Its scanner has the ship from the start, 1.5 km away. It comes nearer first, and nobody hears of it.
+  v.until(() => v.pirate()?.targetShipId === v.shipId, 200);
+  expect(v.pirate()!.stage).toBe("patrol");
+  expect(v.threats()).toEqual([]);
+  v.until(() => v.pirate()!.stage === "warning", 2_400);
+  expect(apart(v.at(v.pirate()!.shipId), v.motion())).toBeLessThanOrEqual(
+    CAPTAIN.seesM,
+  );
+  expect(v.threats()).toHaveLength(1);
   expect(v.db.ship.id.find(v.shipId)).toBeDefined();
   v.until(() => !!v.patrol(), 160);
   const { shipId } = v.patrol()!;

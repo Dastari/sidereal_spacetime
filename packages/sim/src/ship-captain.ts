@@ -65,7 +65,12 @@ export interface CaptainFacts {
   /** Its base calls it home. */
   recalled: boolean;
   /** Undefined: nobody it may fight is there. */
-  target?: { cargo: boolean; shotFirst: boolean };
+  target?: {
+    cargo: boolean;
+    shotFirst: boolean;
+    /** Near enough for a word. A scanner finds a ship long before its crew can see who speaks. */
+    inSight: boolean;
+  };
 }
 export function nextCaptainStage(f: CaptainFacts): CaptainStage {
   // Manoeuvring jets alone take nobody anywhere.
@@ -86,7 +91,8 @@ export function nextCaptainStage(f: CaptainFacts): CaptainStage {
   if (f.stage === "attack") return "attack";
   if (f.stage === "warning")
     return f.inStageS >= CAPTAIN.warningS ? "attack" : "warning";
-  return "warning";
+  // Until then it comes nearer without a word.
+  return f.target.inSight ? "warning" : "patrol";
 }
 
 /** Whether it holds the trigger, so many seconds into the fight. */

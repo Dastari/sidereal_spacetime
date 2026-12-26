@@ -21,15 +21,22 @@ const next = (facts: Partial<CaptainFacts>) =>
   nextCaptainStage({ ...calm, ...facts });
 
 test("a captain warns, fights, breaks off and gives up in this order", () => {
-  const prey = { cargo: true, shotFirst: false };
+  const prey = { cargo: true, shotFirst: false, inSight: true },
+    far = { ...prey, inSight: false };
   expect(next({})).toBe("patrol");
-  expect(next({ target: { cargo: false, shotFirst: false } })).toBe("patrol");
+  expect(next({ target: { ...prey, cargo: false } })).toBe("patrol");
+  // What only its scanner has seen gets no word yet, but nobody shakes it off by a few metres.
+  expect(next({ target: far })).toBe("patrol");
+  expect(next({ stage: "warning", inStageS: 19, target: far })).toBe("warning");
+  expect(next({ stage: "attack", target: far })).toBe("attack");
   expect(next({ target: prey })).toBe("warning");
   expect(next({ stage: "warning", inStageS: 19, target: prey })).toBe(
     "warning",
   );
   expect(next({ stage: "warning", inStageS: 20, target: prey })).toBe("attack");
-  expect(next({ target: { cargo: false, shotFirst: true } })).toBe("attack");
+  expect(next({ target: { ...far, cargo: false, shotFirst: true } })).toBe(
+    "attack",
+  );
   // Half of its guns, half of its thrust, no round left, or called home.
   for (const lost of [
     { guns: 0.5 },

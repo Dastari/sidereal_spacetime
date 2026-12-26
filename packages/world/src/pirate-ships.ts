@@ -390,9 +390,9 @@ export function captainsAtTheHelm(ctx: Context) {
       const target = row.targetShipId
         ? shipMotionOf<ShipMotionRow>(db, row.targetShipId)
         : undefined;
-      if (!target || row.stage === "patrol")
-        return patrolSteering(ship, base, envelope, round);
-      const warns = row.stage === "warning";
+      if (!target) return patrolSteering(ship, base, envelope, round);
+      // On patrol with a target it comes nearer, to where it can speak.
+      const warns = row.stage !== "attack";
       return facePast(
         ship,
         target,
@@ -544,7 +544,9 @@ function think(
     if (!theirs.some((p) => p.works)) return [];
     parts.set(id, theirs);
     const rank = (shotFirst ? 0 : 2) + (current ? 0 : 1);
-    return [{ id, far, cargo, shotFirst, rank }];
+    // A supply ship hears it from afar: nobody aboard has to see who speaks.
+    const inSight = far <= CAPTAIN.seesM || loaded.has(id);
+    return [{ id, far, cargo, shotFirst, inSight, rank }];
   });
   candidates.sort((a, b) => a.rank - b.rank || a.far - b.far);
   const target = candidates[0],
@@ -570,11 +572,10 @@ function think(
       });
   // It flees from the one it fought last, and that one reads that it is beaten.
   const targetShipId =
-      stage === "patrol"
-        ? ""
-        : stage === "leaving" || stage === "beaten"
-          ? row.targetShipId || shooter
-          : target!.id,
+      stage === "leaving" || stage === "beaten"
+        ? // Whom it only came nearer to never heard of it.
+          (row.stage !== "patrol" && row.targetShipId) || shooter
+        : (target?.id ?? ""),
     aimAt =
       stage === "attack"
         ? (partToAimAt(
@@ -776,7 +777,10 @@ export function ownPirateNotices(ctx: ReadContext) {
           .map((pirate) => ({ ...pirate, stage: "hunting" }))
       : [],
   );
-  const own = [...ctx.db.pirateShip.by_target.filter(actor.shipId)];
+  // One that only comes nearer has not said a word yet.
+  const own = [...ctx.db.pirateShip.by_target.filter(actor.shipId)].filter(
+    ({ stage }) => stage !== "patrol",
+  );
   return [...own, ...calls].map(({ shipId, stage, stageMicros }) => ({
     ...{ shipId, stage, stageMicros },
     name: ctx.db.ship.id.find(shipId)?.name ?? "",
