@@ -15,6 +15,8 @@ export interface RockPlace {
   share: number;
   /** Light of the sky that comes up behind them. */
   rim: Three;
+  /** What is left of their own colour. */
+  tint: Three;
   /** The strike: scene metres from the ship, and its light. */
   strikeAt: Three;
   strike: Three;
@@ -26,20 +28,19 @@ export function rockPlace(scene: Scene): RockPlace {
     all.set(
       scene,
       (place = {
-        ...{ share: 0, rim: [0, 0, 0] },
+        ...{ share: 0, rim: [0, 0, 0], tint: [1, 1, 1] },
         ...{ strikeAt: [0, 0, 0], strike: [0, 0, 0] },
       }),
     );
   return place;
 }
-/** How rocks look in a dark area, whatever their shape: what is left of their own colour, and how
- * strongly the light of the sky shows on their edges and in their cracks. */
+/** How rocks look in a dark area, whatever their shape: how strongly the light of the sky shows on their
+ * edges and in their cracks. What is left of their colour belongs to the area (`rockTint`). */
 export const ROCK_PLACE_LOOK = {
-  tint: [0.5, 0.72, 0.7] as Three,
   edge: 1.9,
   cracks: 2.3,
 };
-const NAMES = ["rockRim", "rockStrikeAt", "rockStrike"];
+const NAMES = ["rockRim", "rockStrikeAt", "rockStrike", "rockTint"];
 
 export class RockPlaceLight extends MaterialPluginBase {
   constructor(material: StandardMaterial) {
@@ -62,10 +63,11 @@ export class RockPlaceLight extends MaterialPluginBase {
     };
   }
   override bindForSubMesh(buffer: UniformBuffer, scene: Scene) {
-    const { share, rim, strikeAt, strike } = rockPlace(scene);
+    const { share, rim, tint, strikeAt, strike } = rockPlace(scene);
     buffer.updateFloat4("rockRim", ...rim, share);
     buffer.updateFloat4("rockStrikeAt", ...strikeAt, 0);
     buffer.updateFloat4("rockStrike", ...strike, 0);
+    buffer.updateFloat4("rockTint", ...tint, 0);
   }
   override getCustomCode(
     type: string,
@@ -83,7 +85,7 @@ export class RockPlaceLight extends MaterialPluginBase {
         CUSTOM_VERTEX_MAIN_END: `${out}vRockAt=${four}(positionUpdated,fract(length((finalWorld*${four}(1.0,0.0,0.0,0.0)).xyz)*7.31));`,
       };
     if (type !== "fragment") return null;
-    const { tint, edge, cracks } = ROCK_PLACE_LOOK,
+    const { edge, cracks } = ROCK_PLACE_LOOK,
       n = (x: number) => x.toFixed(3);
     const u = gpu ? "uniforms." : "",
       v = gpu ? "fragmentInputs." : "",
@@ -103,7 +105,7 @@ if (${u}rockRim.w > 0.001) {
   ${f3} rockWay = ${u}rockStrikeAt.xyz - ${v}vPositionW;
   ${f1} rockFar = dot(rockWay, rockWay);
   ${f1} rockLit = max(0.0, dot(normalW, rockWay * ${gpu ? "inverseSqrt" : "inversesqrt"}(max(rockFar, 1.0)))) / (1.0 + rockFar / 9000.0);
-  ${f3} rockHere = color.rgb * ${three}(${tint.map(n).join(", ")}) + ${u}rockRim.rgb * (rockEdge * ${n(edge)} + rockCrack * ${n(cracks)}) + ${u}rockStrike.rgb * rockLit * (0.35 + color.rgb * 2.0);
+  ${f3} rockHere = color.rgb * ${u}rockTint.rgb + ${u}rockRim.rgb * (rockEdge * ${n(edge)} + rockCrack * ${n(cracks)}) + ${u}rockStrike.rgb * rockLit * (0.35 + color.rgb * 2.0);
   color = ${four}(mix(color.rgb, rockHere, ${u}rockRim.w), color.a);
 }`,
     };

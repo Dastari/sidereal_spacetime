@@ -149,7 +149,11 @@ export function stationWays(
 ): StationWays {
   const rooms = new Map(
     plan.rooms
-      .filter((r) => r.kind !== "void" && (who === "staff" || r.access === who))
+      .filter(
+        (r) =>
+          r.kind !== "void" &&
+          (who === "staff" || (r.access === who && !r.secret)),
+      )
       .map((r) => [r.id, r]),
   );
   const hangars = stationHangars(plan),
@@ -805,42 +809,44 @@ export function stationDoorSigns(
       [
         [door.a, door.b],
         [door.b, door.a],
-      ].map(([from, to]): StationDoorSign => {
-        const target = rooms.get(to)!,
-          c = middle(target.rect);
-        const district = districts.get(target.district)!;
-        return {
-          door: door.id,
-          wing: door.wing,
-          deck: door.deck,
-          from,
-          to,
-          at: door.at,
-          axis: door.axis,
-          width: door.width,
-          kind: door.kind,
-          facing:
-            door.axis === "x"
-              ? c[1] > door.at[1]
-                ? 0
-                : 2
-              : c[0] > door.at[0]
-                ? 1
-                : 3,
-          code: target.code,
-          name: target.name,
-          tile: {
-            district: district.id,
-            letter: district.letter,
-            color: district.color,
-          },
-          access:
-            door.kind === "staff" || target.access === "staff"
-              ? "staff"
-              : "public",
-          entrance: depth(from) < depth(to),
-        };
-      }),
+      ]
+        .filter(([, to]) => !rooms.get(to)!.secret)
+        .map(([from, to]): StationDoorSign => {
+          const target = rooms.get(to)!,
+            c = middle(target.rect);
+          const district = districts.get(target.district)!;
+          return {
+            door: door.id,
+            wing: door.wing,
+            deck: door.deck,
+            from,
+            to,
+            at: door.at,
+            axis: door.axis,
+            width: door.width,
+            kind: door.kind,
+            facing:
+              door.axis === "x"
+                ? c[1] > door.at[1]
+                  ? 0
+                  : 2
+                : c[0] > door.at[0]
+                  ? 1
+                  : 3,
+            code: target.code,
+            name: target.name,
+            tile: {
+              district: district.id,
+              letter: district.letter,
+              color: district.color,
+            },
+            access:
+              door.kind === "staff" || target.access === "staff"
+                ? "staff"
+                : "public",
+            entrance: depth(from) < depth(to),
+          };
+        }),
     );
 }
 /** The heart of the station: the room with the most ways out for visitors. */

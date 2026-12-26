@@ -6,6 +6,7 @@ import { itemDefinitions } from "./item-definitions";
 import { itemLookKey } from "./gun-looks";
 import { visibleBodiesToDraw } from "./construction-passenger-views";
 import { wearsRescueSuit } from "./rescue-suit";
+import { bodyLamps, type BodyLampKind } from "@sidereal/content/body-lamps";
 import { inRescueSuit } from "@sidereal/content/crew-wardrobe";
 type Context = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 
@@ -118,19 +119,44 @@ export function bodyPresentation(
   };
 }
 
-// Add only the visible visor pose to the validated cosmetic document. Never
+/** The lamps somebody wears or holds. A rescue suit has one as well. */
+export function lampsWith(
+  ctx: Pick<Context, "db">,
+  characterId: string,
+): BodyLampKind[] {
+  const worn: { helmet?: string; hand?: string } = {};
+  for (const {
+    equipmentSlot,
+    definitionId,
+  } of ctx.db.inventoryItem?.by_character.filter(characterId) ?? [])
+    if (equipmentSlot === "helmet" || equipmentSlot === "hand")
+      worn[equipmentSlot] = definitionId;
+  return bodyLamps(
+    wearsRescueSuit(ctx, characterId) ? inRescueSuit(worn) : worn,
+  );
+}
+/** Whether anybody can see a lamp shine there. */
+export const lampShines = (ctx: Pick<Context, "db">, characterId: string) =>
+  !!ctx.db.evaSuit?.characterId.find(characterId)?.lamp &&
+  lampsWith(ctx, characterId).length > 0;
+
+// Add only the visible visor pose and a lamp that shines to the validated cosmetic document. Never
 // project the rest of the wearer's suit, resources or exposure time.
 export function visibleAppearance(
   ctx: Pick<Context, "db">,
   characterId: string,
 ) {
   const cosmetics =
-    ctx.db.characterAppearance.characterId.find(characterId)?.appearanceJson ??
-    "{}";
-  if (
-    ctx.db.evaSuit?.characterId.find(characterId)?.helmetSealed !== false ||
-    wearsRescueSuit(ctx, characterId)
-  )
-    return cosmetics;
-  return JSON.stringify({ ...JSON.parse(cosmetics), visorOpen: true });
+      ctx.db.characterAppearance.characterId.find(characterId)
+        ?.appearanceJson ?? "{}",
+    visorOpen =
+      ctx.db.evaSuit?.characterId.find(characterId)?.helmetSealed === false &&
+      !wearsRescueSuit(ctx, characterId),
+    lamp = lampShines(ctx, characterId);
+  if (!visorOpen && !lamp) return cosmetics;
+  return JSON.stringify({
+    ...JSON.parse(cosmetics),
+    ...(visorOpen && { visorOpen }),
+    ...(lamp && { lamp }),
+  });
 }

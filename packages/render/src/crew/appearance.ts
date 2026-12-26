@@ -1,3 +1,4 @@
+import type { BodyLampKind } from "@sidereal/content/body-lamps";
 import {
   CHARACTER_COMPONENT_SETS,
   type CharacterBodyType,
@@ -47,6 +48,8 @@ export type CrewAppearance = {
   visor?: string;
   /** Transient EVA projection. Absent for catalogue previews and remote actors without telemetry. */
   visorOpen?: boolean;
+  /** The lamps that shine now, on the helmet and on the gun. */
+  lamps?: readonly BodyLampKind[];
   light?: string;
   skin?: string;
   hair?: string;
