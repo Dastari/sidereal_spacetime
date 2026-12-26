@@ -3,6 +3,7 @@
 from math import pi, tau
 from gun_kit.levels_common import (
     Fitting,
+    distant,
     muzzle,
     P,
     B,
@@ -30,6 +31,10 @@ from gun_kit.levels_common import (
 )
 
 KINDS = ("railgun", "flak-cannon")
+
+
+def far_level(Block, spec, technology):
+    return distant(level, Block, spec, technology)
 
 
 def level(Block, spec, technology):
@@ -92,7 +97,7 @@ def railbody(m, g):
             tube(m, E, x, 0, h, 0.117, -a, 0.15, 12, 0.017)
             for y in [-a + 0.021, 0.106]:
                 tube(m, C, x, 0, h, 0.139, y, y + 0.052, 10, 0.008)
-            for j in range(5 if t == 4 else 9):
+            for j in range(0, 5 if t == 4 else 9, 3 if m.far else 1 if t == 4 else 2):
                 y = -a + 0.097 + j * (a - 0.028) / (4 if t == 4 else 8)
                 tube(m, H, x, 0, h, 0.126, y, y + (0.063 if t == 4 else 0.022), 10, 0)
             if t == 4:
@@ -234,7 +239,7 @@ def flakbody(m, g):
                 0.024,
             )
         if t == 5:
-            for j in range(4):
+            for j in range(0, 4, 2 if m.compact else 1):
                 y = -0.321 + 0.096 * j
                 cyl(m, M, x + s * 0.062, y, h, 0.044, -0.07, 0.07, 6, 0)
                 cyl(m, C, x + s * 0.062, y, h, 0.023, -0.084, 0.084, 6, 0)
@@ -245,9 +250,10 @@ def flakbody(m, g):
     # A row of shell bases under the transfer bar, in a clip for each bore
     for x, _ in tips:
         x *= 0.83
-        for i in range(3 if t < 4 else 4):
-            y = -a + 0.112 + i * (a - 0.094) / (3 if t < 4 else 4)
-            for dx in [-0.071, 0.071] if n < 3 else [0]:
+        rows = 2 if m.far else 3 if t < 4 else 4
+        for i in range(rows):
+            y = -a + 0.112 + i * (a - 0.094) / rows
+            for dx in [-0.071, 0.071] if n == 1 else [0]:
                 r = 0.063 if t < 4 else 0.049
                 cyl(m, M, x + dx, y, h, r, 0.082, 0.178, 8, 2)
                 m.lathe(C, (x + dx, y, h), [(0.171, r), (0.226, r * 0.8), (0.259, r * 0.292)], 6, 2)
@@ -305,7 +311,7 @@ def flakhead(m, g):
         u = y - [0, 0, 0.323, 0.284, 0.235, 0.262][t]
         tube(m, C, x, 0, 0, 1.32 * r, u, u + 0.119, 10, 0.014)
         muzzle(m, x, 0, u + 0.091, y, 1.281 * r, 0.9 * r)
-        for i in range(8 if t <= 3 else 10):
+        for i in range(0, 8 if t <= 3 else 10, 2):
             j = len(m.p.verts)
             box(m, B, 0, (y + u + 0.081) / 2, 1.223 * r, r * 0.427, (y - u - 0.128) * 0.77, 0.013)
             swing(m, j, "Y", tau * i / (8 if t <= 3 else 10), (x, 0, 0))

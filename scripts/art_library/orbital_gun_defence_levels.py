@@ -3,6 +3,7 @@
 from math import pi, tau, cos, sin
 from gun_kit.levels_common import (
     Fitting,
+    distant,
     muzzle,
     P,
     B,
@@ -32,6 +33,10 @@ from gun_kit.levels_common import (
 )
 
 KINDS = ("mining-laser", "point-defense")
+
+
+def far_level(Block, spec, technology):
+    return distant(level, Block, spec, technology)
 
 
 def level(Block, spec, technology):
@@ -211,7 +216,8 @@ def pdbody(m, g):
         cyl(m, C, x, 0, h, r, -0.115, 0.115, 12, 0, 0.019)
         cyl(m, P + "~casing0", x, 0, h, r * 0.901, -0.132, 0.132, 12, 0, 0.009)
         cyl(m, B, x, 0, h, r * 0.65, -0.145, 0.145, 10, 0)
-        cyl(m, M, x, 0, h, r * 0.285, -0.154, 0.154, 8, 0)
+        if not m.far:
+            cyl(m, M, x, 0, h, r * 0.285, -0.154, 0.154, 8, 0)
         if t == 2:
             tube(m, C, x, 0, h + 0.052, 0.097, -0.383, -0.042)
             pipe(
@@ -253,11 +259,11 @@ def pdbody(m, g):
                 0.024,
             )
         if t == 5:
-            for i in range(12):
+            for i in range(0, 12, 6 if m.far else 2):
                 j = len(m.p.verts)
                 box(m, M, 0, 0.103, 0, 0.022, 0.088, 0.016)
                 swing(m, j, "X", tau * i / 12, (x + s * 0.149, 0, h))
-            for i in range(6):
+            for i in range(0, 6, 2 if m.compact else 1):
                 a = tau * i / 12 + 0.198
                 brass(m, x, -0.117 + 0.224 * cos(a), h + 0.191 * sin(a), 0.024)
     box(m, B, 0, -0.225, h + 0.038, 0.311, 0.317, 0.294)
@@ -279,9 +285,9 @@ def pdbody(m, g):
         w = span / rects
         m.box(B, 0, -0.0595, 0, w, 0.238, 0.222 if t < 4 else 0.173, 0.036)
         box(m, Dk, 0, 0.061, 0, w - 0.046, 0.018, 0.137 if t < 4 else 0.101)
-        for k in range(3 if t < 4 else 2):
-            box(m, E, 0, 0.073, (k - (1 if t < 4 else 0.5)) * 0.043, w - 0.087, 0.013, 0.016)
-        if t >= 4:
+        for k in range(1 if m.far else 3 if t < 4 else 2):
+            box(m, E, 0, 0.073, (k - (0 if m.far else 1 if t < 4 else 0.5)) * 0.043, w - 0.087, 0.013, 0.016)
+        if t >= 4 and not m.small:
             for k in range(4):
                 box(m, H, (k - 1.5) * 0.043, -0.181, 0, 0.024, 0.037, 0.121)
         swing(
@@ -336,12 +342,12 @@ def pdhead(m, g):
     ):
         tube(m, B if i % 2 else C, 0, 0, 0, 0.122, L * a - 0.026, L * a + 0.022, 12, 0.005)
     if t == 4:
-        for i in range(6):
+        for i in range(0, 6, 2 if m.small else 1):
             tube(m, H, 0, 0, 0, 0.15, 0.518 + i * 0.059, 0.542 + i * 0.059, 10, 0)
         for s in [-1, 1]:
             tube(m, B, s * 0.117, 0, 0, 0.019, 0.455 * L, 0.736 * L)
     if t == 5:
-        for i in range(6):
+        for i in range(0, 6, 3 if m.far else 1):
             j = len(m.p.verts)
             tube(m, M, 0, 0, 0.117, 0.011, 0.579 * L, 0.809 * L, 6, 0)
             swing(m, j, "Y", tau * i / 6)
