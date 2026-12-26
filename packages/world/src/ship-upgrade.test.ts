@@ -621,6 +621,22 @@ test(
       },
     );
     settleAmmoStores(f.ctx, shipId);
+    // A crate that stands on the grid already: rounds of the old magazine go in there first.
+    f.db.character.id.update({
+      ...f.db.character.id.find(characterId),
+      connected: true,
+    });
+    f.as(OWNER);
+    placeCargoContainer(f.ctx, {
+      ...{ shipId, deckId: f.db.constructionDeck.rows[0]!.id },
+      ...{ sizeClass: "cargo-crate-flat", x: 10, y: -8, quarterTurns: 0 },
+      ...{ label: "Own crate", operationId: "own-crate-1" },
+      expectedRevision: f.db.ship.id.find(shipId).revision,
+    });
+    f.as(SHIP_OPERATOR);
+    const crate = f.db.shipCargoContainer.rows.find(
+      (c: Row) => c.label === "Own crate",
+    )!;
     const owner = f.db.character.id.find(characterId);
     f.db.character.id.update({ ...owner, shipId: "station", localX: 5 });
     f.db.shipFurnishingState.insert({
@@ -679,6 +695,9 @@ test(
     const { account, rounds } = summary("apply");
     expect(account.after).toEqual(account.before);
     expect(rounds.newCrates.length).toBeGreaterThan(0);
+    expect(
+      f.db.inventoryItem.rows.some((i: Row) => i.containerId === crate.id),
+    ).toBe(true);
     expect(goodsAboard(f, shipId)).toEqual(goods);
     expect(f.db.shipComponentDamage.rows).toEqual(damage);
     expect(f.db.shipAutopilot.rows).toEqual([]);
