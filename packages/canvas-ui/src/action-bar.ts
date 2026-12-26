@@ -43,7 +43,9 @@ export function actionBarRect(width: number, height: number): Rect {
     return { x: centred, y: height - 97, w: full, h: 87 };
   return { x: reserve, y: height - 97, w: beside, h: 87 };
 }
-/** The smaller seven-slot helm row never shifts off the centreline. */
+/** Room for the names of the ten keys of a ship with lamps. */
+const HELM_BAR_WIDTH = 560;
+/** The smaller helm row never shifts off the centreline. */
 export function helmBarRect(width: number, height: number): Rect {
   const minSide = 228 + STATUS_EDGE + STATUS_GAP;
   const idealSide =
@@ -53,7 +55,7 @@ export function helmBarRect(width: number, height: number): Rect {
   const w =
     width < 2 * minSide + 390
       ? Math.min(width - 24, 484)
-      : Math.min(484, Math.max(390, width - 2 * idealSide));
+      : Math.min(HELM_BAR_WIDTH, Math.max(390, width - 2 * idealSide));
   return { x: (width - w) / 2, y: height - 97, w, h: 87 };
 }
 export const PLAYER_STATUS_HEIGHT = 232;
