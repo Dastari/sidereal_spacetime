@@ -2253,7 +2253,13 @@ export class CanvasUI {
     )
       e.preventDefault();
     // The D-pad types arrows too. Those are for the buttons, never for the room.
-    if (!pad && !this.dialog && this.sceneKeyCodes?.has(e.code)) return;
+    // Whoever uses a page in the world walks away with every key it has no use for.
+    if (
+      !pad &&
+      !this.dialog &&
+      (this.through || this.sceneKeyCodes?.has(e.code))
+    )
+      return;
     if (!this.blocked()) return;
     e.stopImmediatePropagation();
     const list = this.reachableHits().filter(
