@@ -194,6 +194,7 @@ export async function deriveGlb(bytes, policy = POLICY) {
       const before = indices.length / 3;
       const material = source.materials?.[primitive.material];
       const protectedPrimitive =
+        policy.protectSlot?.test(material?.name ?? "") ||
         material?.alphaMode === "BLEND" ||
         material?.alphaMode === "MASK" ||
         material?.emissiveFactor?.some((c) => c > 0) ||
@@ -201,45 +202,54 @@ export async function deriveGlb(bytes, policy = POLICY) {
           0) > 0;
       let error = 0;
       if (!protectedPrimitive && indices.length > 36) {
-        const attributes = Object.entries(streams).filter(
-          ([name]) => name !== "POSITION",
-        );
-        const weights = attributes.flatMap(([name, stream]) =>
-          Array(stream.width).fill(
-            name === "NORMAL"
-              ? policy.normalWeight
-              : name.startsWith("TEXCOORD")
-                ? policy.uvWeight
-                : name === "TANGENT"
-                  ? policy.tangentWeight
-                  : 1,
-          ),
-        );
-        const values = new Float32Array(
-          positions.accessor.count * weights.length,
-        );
-        for (let i = 0; i < positions.accessor.count; i++) {
-          let channel = 0;
-          for (const [, stream] of attributes)
-            for (let c = 0; c < stream.width; c++)
-              values[i * weights.length + channel++] =
-                stream.values[i * stream.width + c];
-        }
-        [indices, error] = MeshoptSimplifier.simplifyWithAttributes(
-          indices,
-          Float32Array.from(positions.values),
-          3,
-          values,
-          weights.length,
-          weights,
-          null,
-          Math.max(
+        if (policy.reduceIndices) {
+          [indices, error] = policy.reduceIndices(
+            MeshoptSimplifier,
+            indices,
+            streams,
+            policy,
+          );
+        } else {
+          const attributes = Object.entries(streams).filter(
+            ([name]) => name !== "POSITION",
+          );
+          const weights = attributes.flatMap(([name, stream]) =>
+            Array(stream.width).fill(
+              name === "NORMAL"
+                ? policy.normalWeight
+                : name.startsWith("TEXCOORD")
+                  ? policy.uvWeight
+                  : name === "TANGENT"
+                    ? policy.tangentWeight
+                    : 1,
+            ),
+          );
+          const values = new Float32Array(
+            positions.accessor.count * weights.length,
+          );
+          for (let i = 0; i < positions.accessor.count; i++) {
+            let channel = 0;
+            for (const [, stream] of attributes)
+              for (let c = 0; c < stream.width; c++)
+                values[i * weights.length + channel++] =
+                  stream.values[i * stream.width + c];
+          }
+          [indices, error] = MeshoptSimplifier.simplifyWithAttributes(
+            indices,
+            Float32Array.from(positions.values),
             3,
-            Math.floor((indices.length * policy.targetRatio) / 3) * 3,
-          ),
-          policy.absoluteError,
-          policy.flags,
-        );
+            values,
+            weights.length,
+            weights,
+            null,
+            Math.max(
+              3,
+              Math.floor((indices.length * policy.targetRatio) / 3) * 3,
+            ),
+            policy.absoluteError,
+            policy.flags,
+          );
+        }
         if (
           !indices.length ||
           !Number.isFinite(error) ||

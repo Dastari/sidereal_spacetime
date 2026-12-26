@@ -405,6 +405,22 @@ def _fleet_assets(root: Path, output: Path) -> dict[str, Path]:
         cursor = end
     if wanted or cursor != len(data):
         raise ValueError(f"Incomplete fleet art: {sorted(wanted)}")
+    # Each technology family is independent. Never publish the whole archive.
+    used = {piece["id"] for piece in manifest["pieces"]}
+    for file in sorted((root / "packages/content/src/technology-art").glob("*.json")):
+        family = json.loads(file.read_text())
+        archive = (root / "assets/source/ship-kit/technology" / (file.stem + ".kit.gz")).read_bytes()
+        if len(archive) != family["bytes"] or hashlib.sha256(archive).hexdigest() != family["sha256"]:
+            raise ValueError(f"Technology archive differs from {file.name}")
+        data, cursor = gzip.decompress(archive), 0
+        for piece in family["pieces"]:
+            if piece["id"] in used:
+                raise ValueError(f"Repeated technology model {piece['id']}")
+            used.add(piece["id"])
+            stage(data[cursor:cursor + piece["bytes"]], piece["sha256"])
+            cursor += piece["bytes"]
+        if cursor != len(data):
+            raise ValueError(f"Incomplete technology archive {file.name}")
     # The furniture of ship rooms has an archive of its own: only models, all of them wanted.
     manifest = json.loads((root / "packages/render/src/prefab-ship/cabin-kit.json").read_text())
     archive = (root / "assets/source/ship-kit/cabin-r001/cabin.kit.gz").read_bytes()

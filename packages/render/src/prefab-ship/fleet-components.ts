@@ -1,6 +1,7 @@
 import { assetSha256 } from "../asset-digest";
 import cabin from "./cabin-kit.json";
 import pins from "./orbital-kit.json";
+import { technologyPieces } from "@sidereal/content/technology-art";
 import { isJumpPart } from "@sidereal/content/jump-parts";
 import { hasShipHead } from "@sidereal/content/ship-cameras";
 import { plainPartId } from "@sidereal/content/technology";
@@ -28,8 +29,9 @@ export function fleetMaterialChannel(name?: string) {
 }
 
 // Visual revision only. Never rewrite a signed prefab, a mount ID or a gameplay definition.
+export const fleetPieces = [...pins.pieces, ...technologyPieces];
 const models = new Map(
-  pins.pieces.flatMap((p) => {
+  fleetPieces.flatMap((p) => {
     const match = /^(?:drive|module)\.(.+)$/.exec(p.id);
     const key = match?.[1] ?? (p.id.startsWith("reactor.") ? p.id : undefined);
     return key ? [[key, p] as const] : [];
@@ -107,7 +109,7 @@ export async function fleetComponents(
   portals: ReadonlySet<string> = new Set(),
   roof?: ReadonlySet<string>,
 ): Promise<Pick<LocalTemplate, "pieces" | "maps"> | undefined> {
-  const wanted = new Set<(typeof pins.pieces)[number]>();
+  const wanted = new Set<(typeof fleetPieces)[number]>();
   for (const { component, placement } of dressed.components) {
     if (
       placement.mount.attach === "edge" ||

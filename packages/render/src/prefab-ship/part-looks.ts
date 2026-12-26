@@ -7,8 +7,13 @@ import { jumpPartModel } from "@sidereal/content/jump-parts";
 import { hasShipHead, wholeHeadModel } from "@sidereal/content/ship-cameras";
 import { assetSha256 } from "../asset-digest";
 import manifest from "./part-looks.json";
-import { fleetBytes, fleetModel, fleetUrl } from "./fleet-components";
-import kitPins from "./orbital-kit.json";
+import {
+  fleetBytes,
+  fleetModel,
+  fleetUrl,
+  fleetPieces,
+} from "./fleet-components";
+
 import { pinnedModel } from "./pinned-models";
 
 const pins = new Map(manifest.pieces.map((pin) => [pin.part, pin]));
@@ -56,8 +61,8 @@ export async function shownPart(definitionId: string, miniature = false) {
   if (!kit) throw Error("Missing fleet model: " + definitionId);
   // Miniatures on station shelves are the only repeated far view of an interior
   // reactor. Distant hulls omit interior equipment completely.
-  if (miniature && kit.id.startsWith("reactor.")) {
-    const far = kitPins.pieces.find((p) => p.id === "far." + kit.id);
+  if (miniature) {
+    const far = fleetPieces.find((p) => p.id === "far." + kit.id);
     if (far) {
       try {
         const data = await fleetBytes(far.sha256, far.bytes);
