@@ -57,6 +57,7 @@ type PrefabDoors = import("./prefab-ship/doors").PrefabDoors;
 
 /** Game-side handle over the SHIPS-PREFABS dressed ship view. */
 export interface PrefabShipViewHandle {
+  readonly machinery?: ReturnType<typeof playback>;
   setFlightScale?(pixelsPerMetre: number): boolean;
   setInterior(interior: boolean): void;
   /** While `draw` runs, hull and roof are closed: see `PrefabShipView`. */
@@ -571,6 +572,7 @@ export async function loadPrefabShipPresentation(
     cleanups.push(() => wounds?.dispose());
     let painted = "";
     const handle: PrefabShipViewHandle = {
+      machinery: controls,
       updateSystems(state, now, reduced) {
         const changed = systems(state, now, reduced, interior);
         // The panes belong to the view from outside.
