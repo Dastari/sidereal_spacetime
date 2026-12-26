@@ -1293,105 +1293,112 @@ export function placeFactoryLine(
   args: { operationId: string; instanceId: string; designId: string },
 ) {
   record(ctx, args, "place-factory-line", () => {
-    const { db } = ctx;
-    const { instanceId } = args;
     const design = lineDesign(args.designId);
     if (!design) return fail("No such line");
-    const spot: Spot =
-      stationSpot(ctx, instanceId, design) ??
-      shipSpot(ctx, instanceId, design) ??
-      fail("Unknown station or ship");
-    const { x, y, deckId, roomId } = spot;
-    const id = lineIdOf(instanceId, design.id);
-    if (db.factoryLine.id.find(id)) fail("This line is already there");
-    const own = lineObstacles(id, design.layout, [x, y]);
-    const xs = own.flatMap(({ vertices }) => vertices.map(([px]) => px));
-    const ys = own.flatMap(({ vertices }) => vertices.map(([, py]) => py));
-    for (const person of spot.people)
-      if (
-        person.x > Math.min(...xs) - 0.5 &&
-        person.x < Math.max(...xs) + 0.5 &&
-        person.y > Math.min(...ys) - 0.5 &&
-        person.y < Math.max(...ys) + 0.5
-      )
-        fail("Someone stands there");
-    for (const { vertices } of own) {
-      const [[x0, y0], , [x1, y1]] = vertices;
-      for (let px = x0 + CLEAR_M; px < x1; px += CLEAR_M * 2)
-        for (let py = y0 + CLEAR_M; py < y1; py += CLEAR_M * 2)
-          if (spot.clear && !spot.clear(px, py))
-            fail("Something stands in the way");
-    }
-    const bins: Floor["state"]["bins"] = {};
-    for (const crate of design.crates) {
-      const containerId = `${id}/${crate.store}`;
-      const at = design.layout.stores.find((s) => s.id === crate.store)!;
-      addCrate(ctx, {
-        containerId,
-        lineId: id,
-        storeId: crate.store,
-        name: crate.name,
-        at: [x + at.x, y + at.y],
-        access: [x + crate.access[0], y + crate.access[1]],
-        place: { ...spot, instanceId },
-      });
-      // A ship crate follows the cargo access of its ship.
-      if (roomId) {
-        // A wipe of all ships leaves the policies of station crates behind.
-        db.stationContainerPolicy.containerId.delete(containerId);
-        db.stationContainerPolicy.insert({
-          containerId,
-          stationId: instanceId,
-          roomId,
-          transferPolicy: crate.policy ?? "read_only",
-          unitPriceCredits: 0n,
-          lesseeCharacterId: "",
-          revision: 1n,
-          updatedMicros: nowOf(ctx),
-        });
-      }
-      bins[crate.store] = { stock: {}, capacity: 0, lanes: crate.lanes };
-    }
-    const floor = createFloor(
-      catalog(),
-      design.layout,
-      design.orders,
-      bins,
-      "standard",
-      lineTanks(design),
-    );
-    // Each person says for themselves what a public machine makes.
-    if (design.public)
-      floor.state.orders = Object.fromEntries(
-        design.layout.machines.map(({ id }) => [
-          id,
-          { batches: 0, done: 0, stopped: true },
-        ]),
-      );
-    db.factoryLine.insert({
-      id,
-      instanceId,
-      deckId,
-      designId: design.id,
-      name: design.name,
-      x,
-      y,
-      layoutJson: JSON.stringify(design.layout),
-      createdMicros: nowOf(ctx),
-    });
-    db.factoryRun.insert({
-      lineId: id,
-      stateJson: saveLine(floor),
-      stockJson: "{}",
-      savedMicros: nowOf(ctx),
-      restMicros: 0n,
-      turns: [],
-      coolTurns: [],
-    });
-    spot.makeRoom?.();
-    settleLine(ctx, id, () => {});
-    return { lineId: id };
+    return { lineId: standLine(ctx, args.instanceId, design) };
   });
+}
+/** Put up a line; its place is free. */
+export function standLine(
+  ctx: Context,
+  instanceId: string,
+  design: LineDesign,
+) {
+  const { db } = ctx;
+  const spot: Spot =
+    stationSpot(ctx, instanceId, design) ??
+    shipSpot(ctx, instanceId, design) ??
+    fail("Unknown station or ship");
+  const { x, y, deckId, roomId } = spot;
+  const id = lineIdOf(instanceId, design.id);
+  if (db.factoryLine.id.find(id)) fail("This line is already there");
+  const own = lineObstacles(id, design.layout, [x, y]);
+  const xs = own.flatMap(({ vertices }) => vertices.map(([px]) => px));
+  const ys = own.flatMap(({ vertices }) => vertices.map(([, py]) => py));
+  for (const person of spot.people)
+    if (
+      person.x > Math.min(...xs) - 0.5 &&
+      person.x < Math.max(...xs) + 0.5 &&
+      person.y > Math.min(...ys) - 0.5 &&
+      person.y < Math.max(...ys) + 0.5
+    )
+      fail("Someone stands there");
+  for (const { vertices } of own) {
+    const [[x0, y0], , [x1, y1]] = vertices;
+    for (let px = x0 + CLEAR_M; px < x1; px += CLEAR_M * 2)
+      for (let py = y0 + CLEAR_M; py < y1; py += CLEAR_M * 2)
+        if (spot.clear && !spot.clear(px, py))
+          fail("Something stands in the way");
+  }
+  const bins: Floor["state"]["bins"] = {};
+  for (const crate of design.crates) {
+    const containerId = `${id}/${crate.store}`;
+    const at = design.layout.stores.find((s) => s.id === crate.store)!;
+    addCrate(ctx, {
+      containerId,
+      lineId: id,
+      storeId: crate.store,
+      name: crate.name,
+      at: [x + at.x, y + at.y],
+      access: [x + crate.access[0], y + crate.access[1]],
+      place: { ...spot, instanceId },
+    });
+    // A ship crate follows the cargo access of its ship.
+    if (roomId) {
+      // A wipe of all ships leaves the policies of station crates behind.
+      db.stationContainerPolicy.containerId.delete(containerId);
+      db.stationContainerPolicy.insert({
+        containerId,
+        stationId: instanceId,
+        roomId,
+        transferPolicy: crate.policy ?? "read_only",
+        unitPriceCredits: 0n,
+        lesseeCharacterId: "",
+        revision: 1n,
+        updatedMicros: nowOf(ctx),
+      });
+    }
+    bins[crate.store] = { stock: {}, capacity: 0, lanes: crate.lanes };
+  }
+  const floor = createFloor(
+    catalog(),
+    design.layout,
+    design.orders,
+    bins,
+    "standard",
+    lineTanks(design),
+  );
+  // Each person says for themselves what a public machine makes.
+  if (design.public)
+    floor.state.orders = Object.fromEntries(
+      design.layout.machines.map(({ id }) => [
+        id,
+        { batches: 0, done: 0, stopped: true },
+      ]),
+    );
+  db.factoryLine.insert({
+    id,
+    instanceId,
+    deckId,
+    designId: design.id,
+    name: design.name,
+    x,
+    y,
+    layoutJson: JSON.stringify(design.layout),
+    createdMicros: nowOf(ctx),
+  });
+  db.factoryRun.insert({
+    lineId: id,
+    stateJson: saveLine(floor),
+    stockJson: "{}",
+    savedMicros: nowOf(ctx),
+    restMicros: 0n,
+    turns: [],
+    coolTurns: [],
+  });
+  spot.makeRoom?.();
+  settleLine(ctx, id, () => {});
+  return id;
 }
 /** Take a line away with everything in it. On a station all of it belongs to the
  * station; aboard a ship somebody has to empty the crates first. */

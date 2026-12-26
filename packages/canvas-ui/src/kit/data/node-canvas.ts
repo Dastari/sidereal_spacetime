@@ -590,7 +590,7 @@ export function createNodeCanvas(
     c.fillStyle = colors.panel;
     c.fill();
     c.fillStyle = state.selected
-      ? selectedFill
+      ? selectedFill()
       : state.pressed
         ? colors.raised
         : state.hovered

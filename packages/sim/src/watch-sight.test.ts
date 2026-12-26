@@ -113,6 +113,11 @@ it("hiding helps, haste and shots do not, a silenced gun stays small", () => {
   expect(conspicuous({ crouched: true })).toBeLessThan(plain);
   expect(conspicuous({ dark: true })).toBeLessThan(plain);
   expect(conspicuous({ hidden: 0.3 })).toBeLessThan(plain);
+  // A lamp gives away whoever carries it, most of all in the dark.
+  expect(conspicuous({ lamp: true })).toBeGreaterThan(plain);
+  expect(conspicuous({ lamp: true, dark: true })).toBeGreaterThan(
+    conspicuous({ lamp: true }),
+  );
   expect(conspicuous({ running: true })).toBeGreaterThan(plain);
   expect(conspicuous({ armed: true })).toBeGreaterThan(plain);
   const loud = conspicuous({ crouched: true, dark: true, fired: "loud" });

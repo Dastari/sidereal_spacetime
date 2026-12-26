@@ -12,6 +12,7 @@ import {
 import type world from "./index";
 import { chitsOf, CREDITS } from "@sidereal/content/currencies";
 import { isBackdrop } from "@sidereal/content/shared-system";
+import { atJobBoard } from "@sidereal/content/station-job-boards";
 import { stationJob, type StationJob } from "@sidereal/content/station-jobs";
 import { RULE_LIMITS } from "@sidereal/scripting/rules";
 import {
@@ -53,7 +54,17 @@ function atCounter(ctx: Context, jobId: string) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected || !actor.owner.isEqual(ctx.sender))
     return fail("Enter the world first");
-  const { place, shop } = servedAt(ctx, actor, job.shopId);
+  const { place, shop } = servedAt(
+    ctx,
+    actor,
+    job.shopId,
+    undefined,
+    // The board on the wall shows the same jobs (#1775).
+    ({ plan, visitor, spot }) =>
+      !!visitor &&
+      !!spot &&
+      atJobBoard(plan.id, job.shopId, visitor.room, spot),
+  );
   requireOpen(ctx, place, shop);
   if (!factionDeals(ctx, actor.id, job.faction))
     fail(SHOP_REFUSAL_TEXT["at-war"]);

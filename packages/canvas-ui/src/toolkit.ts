@@ -35,24 +35,30 @@ import {
   type GlassA11yMeta,
   type GlassInputModality,
 } from "./glass-focus";
+import { drawChosenMark, drawFormedBar } from "./form-marks";
 import { canvasPen, type LinePen } from "./line-pen";
 import { drawGlassMedia, type GlassMediaSource } from "./glass-media";
 import {
+  cornerPoints,
   panelFrameGeometry,
+  themed,
   uiTheme,
   type ControlVariant,
+  type UiSkin,
+  withSkin,
 } from "@sidereal/ui/theme";
 import {
   canvasControlState,
   controlAction,
   controlCornerCut,
+  outlinePath,
   type CanvasControlState,
 } from "./component-state";
 /** Compatibility names used by existing HUD compositions; all resolve to shared tokens. */
 export const palette: Record<
   "text" | "muted" | "line" | "blue" | "gold" | "red" | "green" | "well",
   string
-> = {
+> = themed(() => ({
   text: uiTheme.colors.text,
   muted: uiTheme.colors.textSecondary,
   line: uiTheme.colors.border,
@@ -61,7 +67,7 @@ export const palette: Record<
   red: uiTheme.colors.danger,
   green: uiTheme.colors.success,
   well: uiTheme.colors.input,
-};
+}));
 export const rgba = (hex: string, alpha: number) => {
   const value = Number.parseInt(hex.slice(1), 16);
   return `rgba(${(value >> 16) & 255},${(value >> 8) & 255},${value & 255},${Math.max(0, Math.min(1, alpha))})`;
@@ -180,6 +186,8 @@ export interface GridNavigation {
   hint: string;
 }
 type Hit = {
+  /** A page of its own lies in this frame and takes the pointer. */
+  guest?: InputGuest;
   /** Where it would be if its scroll area showed everything. Set for a control
    * that is scrolled out of sight, so the arrow keys still find it. */
   home?: Rect;
@@ -523,6 +531,20 @@ interface SurfaceLayer {
   texture: SurfaceTexture;
   layer: Layer;
 }
+/** What the interface needs of the place it is on: the canvas of the page, or
+ * the glass of a screen in the world, which has no element of its own. */
+type Listens = Pick<HTMLElement, "addEventListener" | "removeEventListener">;
+/** The page lies on a screen in the world, where the player's monitor has few
+ * pixels for it. The limit holds for every part of the kit. */
+export interface CanvasScreen {
+  /** A text screen: frames of double lines, and lists that are typed out. */
+  readonly text?: boolean;
+  /** No text is drawn smaller than this. */
+  readonly least: number;
+  /** For tests: a text that asked for less, and one that lost letters. */
+  small?(text: string, size: number): void;
+  cut?(text: string): void;
+}
 interface SurfaceLines {
   readonly pen: LinePen & { clear(): void };
   isEnabled: boolean;
@@ -535,7 +557,9 @@ interface SurfaceLines {
 export type CanvasSurface = (
   paint: () => void,
   dispose: () => void,
-) => SurfaceLayer & {
+) => Pick<SurfaceLayer, "texture"> & {
+  /** A screen in the world has a glass instead of a layer. */
+  layer?: Layer;
   /** A second canvas under the first one, for `CanvasUI.marks`. */
   marks?: SurfaceLayer;
   /** Lines under the marks, for `CanvasMarks.lines`. */
@@ -555,6 +579,29 @@ export interface CanvasMarks {
   /** Lines and areas under the marks that reach over the view and turn with the
    * ship. A scene draws them itself, so a turn sends no part of a canvas. */
   lines?: { revision(): string; draw(pen: LinePen): void };
+}
+
+/** Takes the input of whoever uses a thing in the world through the interface. */
+export interface InputThrough {
+  pointer(
+    kind: "move" | "down" | "up" | "leave",
+    e: Pick<PointerEvent, "clientX" | "clientY" | "button">,
+  ): void;
+  /** `by`: how far to scroll, in interface pixels. */
+  wheel(e: Pick<WheelEvent, "clientX" | "clientY">, by: number): void;
+  /** False: it has no use for this key. */
+  key(e: KeyboardEvent): boolean;
+  /** A button of the controller, all but the one for the menu. */
+  pad?(command: PadCommand): void;
+  cursor(): string;
+}
+/** A page of its own in a frame of a window: it has the pointer while that is over it,
+ * and no keys. */
+export type InputGuest = Omit<InputThrough, "key" | "pad">;
+/** The same for a page on a glass in the world that is used without going close. */
+export interface InputNear extends InputGuest {
+  /** The pointer is on it, and nothing stands before it. */
+  at(e: Pick<PointerEvent, "clientX" | "clientY">): boolean;
 }
 export class CanvasUI {
   readonly texture: SurfaceTexture;
@@ -927,7 +974,8 @@ export class CanvasUI {
     return this.hits.find((h) => h.id === this.focus && !h.disabled)?.grid
       ?.hint;
   }
-  private padCommand(command: PadCommand) {
+  /** What a button of the controller does here. */
+  padCommand(command: PadCommand) {
     if (
       this.active ||
       this.canvas.closest("[inert]") ||
@@ -937,6 +985,15 @@ export class CanvasUI {
     if (this.textKeyboard?.pad(command)) {
       this.inputModality = "gamepad";
       this.invalidate();
+      return;
+    }
+    if (
+      this.through?.pad &&
+      command !== "menu" &&
+      !(this.actionMenu || this.dialog || this.picker || this.topOverlay())
+    ) {
+      this.inputModality = "gamepad";
+      this.through.pad(command);
       return;
     }
     const hit = this.hits.find((h) => h.id === this.focus && !h.disabled);
@@ -1131,6 +1188,14 @@ export class CanvasUI {
   /** World-editing tools can keep exclusive keyboard focus while leaving
    * uncovered scene pixels available for picking and camera gestures. */
   allowScenePointer = false;
+  /** What is used now stands in the world, such as a screen on a wall: whatever
+   * means nothing here goes there. Set anew in every frame. */
+  through?: InputThrough;
+  /** Asked with every move of the pointer that nothing here takes. */
+  near?: InputNear;
+  /** The page that has the pointer now. It keeps a press until its end. */
+  private guest?: { input: InputGuest; held?: boolean };
+  private lastAt = { clientX: -1, clientY: -1, button: 0 };
   /** True for a whole screen that is worked with a pointer. */
   padPoints?: () => boolean;
   /** True where parts are moved and taken out and steps undone: with LB held a
@@ -1191,23 +1256,27 @@ export class CanvasUI {
     this.canvas.style.cursor =
       this.holding || (this.active?.moved && this.active.hit.drag)
         ? cursors.grab
-        : hit?.disabled
-          ? cursors["not-allowed"]
-          : hit?.surface && hit.skipTab
-            ? cursors.default
-            : hit?.cursor
-              ? hit.cursor
-              : hit?.edit
-                ? cursors.text
-                : hit
-                  ? cursors.interact
-                  : this.pointerBlocked()
-                    ? cursors.default
-                    : this.worldCursor !== "default"
-                      ? this.worldCursor
-                      : worldHover
-                        ? cursors.interact
-                        : cursors.default;
+        : this.guest
+          ? this.guest.input.cursor()
+          : hit?.disabled
+            ? cursors["not-allowed"]
+            : hit?.surface && hit.skipTab
+              ? cursors.default
+              : hit?.cursor
+                ? hit.cursor
+                : hit?.edit
+                  ? cursors.text
+                  : hit
+                    ? cursors.interact
+                    : this.through
+                      ? this.through.cursor()
+                      : this.pointerBlocked()
+                        ? cursors.default
+                        : this.worldCursor !== "default"
+                          ? this.worldCursor
+                          : worldHover
+                            ? cursors.interact
+                            : cursors.default;
   }
   private passiveRegions?: Rect[];
   /** Hover-only information may react to entry or exit without consuming
@@ -1274,11 +1343,26 @@ export class CanvasUI {
   ) => void = () => {};
   shortcut: (code: string) => boolean = () => false;
   private readonly scopedInput: boolean;
+  /** Set on a screen in the world. */
+  screen?: CanvasScreen;
+  /** Other colours, corners and letters than those of the game. */
+  skin?: UiSkin;
+  /** Where the keys come from. */
+  private readonly keys: Listens;
+  private readonly onGlass: boolean;
   constructor(
     readonly canvas: HTMLCanvasElement,
     surface?: CanvasSurface,
-    options: { label?: string; scopedInput?: boolean } = {},
+    options: {
+      label?: string;
+      scopedInput?: boolean;
+      /** On a screen in the world: keys come from here and the size is that of
+       * the glass, in its own pixels. */
+      glass?: Listens;
+    } = {},
   ) {
+    this.keys = options.glass ?? (window as unknown as Listens);
+    this.onGlass = !!options.glass;
     this.scopedInput = !!options.scopedInput;
     this.defaultLabel =
       options.label ??
@@ -1330,6 +1414,7 @@ export class CanvasUI {
       passive: false,
     });
     if (
+      !this.onGlass &&
       typeof navigator !== "undefined" &&
       typeof navigator.getGamepads === "function"
     )
@@ -1342,18 +1427,18 @@ export class CanvasUI {
           !this.picker &&
           !this.actionMenu &&
           !this.topOverlay() &&
-          (this.allowScenePointer || this.padPoints?.())
+          (this.allowScenePointer || !!this.through || this.padPoints?.())
             ? this.padPointer
             : undefined,
       });
-    window.addEventListener("keydown", this.key, true);
-    window.addEventListener("blur", this.blur);
-    window.addEventListener("paste", this.paste, true);
-    window.addEventListener("copy", this.copy, true);
-    window.addEventListener("cut", this.copy, true);
+    this.keys.addEventListener("keydown", this.key, true);
+    this.keys.addEventListener("blur", this.blur);
+    this.keys.addEventListener("paste", this.paste, true);
+    this.keys.addEventListener("copy", this.copy, true);
+    this.keys.addEventListener("cut", this.copy, true);
     // Scene hover (prefab object under the pointer) is decided by later canvas listeners;
     // re-evaluate once the move has finished propagating.
-    window.addEventListener("pointermove", this.afterMove);
+    this.keys.addEventListener("pointermove", this.afterMove);
     document.addEventListener?.("pointerlockchange", this.afterMove);
     this.unwatchFonts = watchCanvasFonts(() => {
       this.measureCache?.clear();
@@ -1420,6 +1505,8 @@ export class CanvasUI {
       !!this.picker ||
       !!this.topOverlay() ||
       (this.modal && !this.allowScenePointer) ||
+      !!this.through ||
+      !!this.guest ||
       !!this.active ||
       this.panels.some((r) => contains(r, this.pointer.x, this.pointer.y)) ||
       !!this.marksPanels?.some((r) =>
@@ -1428,11 +1515,52 @@ export class CanvasUI {
     );
   }
   private point(e: PointerEvent | WheelEvent) {
+    const { clientX, clientY } = e;
+    this.lastAt = { clientX, clientY, button: 0 };
     const r = this.canvas.getBoundingClientRect();
     return {
       x: (e.clientX - r.left) / this.scale,
       y: (e.clientY - r.top) / this.scale,
     };
+  }
+  /** Where a press here goes on to. */
+  private beyond() {
+    return this.actionMenu ||
+      this.dialog ||
+      this.picker ||
+      this.active ||
+      this.topOverlay() ||
+      this.hitAt(this.pointer.x, this.pointer.y)
+      ? undefined
+      : this.through;
+  }
+  /** The page that takes the pointer here, if one does. The one it leaves is told. */
+  private guestAt(e: Pick<PointerEvent, "clientX" | "clientY">) {
+    const { guest: before } = this;
+    if (before?.held) return before.input;
+    this.guest = undefined;
+    const hit = this.hitAt(this.pointer.x, this.pointer.y),
+      input = hit
+        ? this.actionMenu || this.picker || this.active
+          ? undefined
+          : hit.guest
+        : !this.through && !this.pointerBlocked() && this.near?.at(e)
+          ? this.near
+          : undefined;
+    if (before && before.input !== input)
+      before.input.pointer("leave", this.lastAt);
+    if (input) this.guest = { input };
+    return input;
+  }
+  /** In every frame: what lies under a pointer that stands still may have moved. */
+  worldMoved() {
+    if (!this.guest && !this.near && !this.through) return;
+    const had = this.guest?.input;
+    if (this.through) {
+      if (!this.active && this.beyond())
+        this.through.pointer("move", this.lastAt);
+    } else this.guestAt(this.lastAt)?.pointer("move", this.lastAt);
+    if (had || this.guest || this.through) this.updateCursor();
   }
   private down = (e: PointerEvent) => {
     this.textInput?.countPress();
@@ -1443,6 +1571,21 @@ export class CanvasUI {
         ? e.pointerType
         : "mouse";
     this.pointer = this.point(e);
+    const beyond = this.beyond();
+    if (beyond) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return beyond.pointer("down", e);
+    }
+    const guest = this.guestAt(e);
+    if (guest) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      guest.pointer("move", e);
+      this.guest = { input: guest, held: true };
+      guest.pointer("down", e);
+      return;
+    }
     const event = { ...this.pointer, button: e.button, shiftKey: e.shiftKey };
     // A toast above a dialog is not a press outside that dialog.
     const floating = this.floats?.some(
@@ -1566,6 +1709,10 @@ export class CanvasUI {
     const hit = this.hitAt(this.pointer.x, this.pointer.y);
     const previousHover = this.hover;
     this.hover = hit?.id ?? "";
+    if (this.through && !this.active) {
+      e.stopImmediatePropagation();
+      this.through.pointer(this.beyond() ? "move" : "leave", e);
+    } else if (!this.active) this.guestAt(e)?.pointer("move", e);
     if (this.active) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -1606,7 +1753,20 @@ export class CanvasUI {
   };
   private afterMove = () => this.updateCursor();
   private up = (e: PointerEvent) => {
-    if (!this.active) return;
+    if (!this.active) {
+      if (this.guest?.held) {
+        const { input } = this.guest;
+        this.guest = { input };
+        e.stopImmediatePropagation();
+        input.pointer("up", e);
+        // Released beside it, or it went meanwhile.
+        this.guestAt(e);
+        return this.updateCursor();
+      }
+      if (!this.through) return;
+      e.stopImmediatePropagation();
+      return this.through.pointer("up", e);
+    }
     e.preventDefault();
     e.stopImmediatePropagation();
     const hit = this.active.hit,
@@ -1647,6 +1807,8 @@ export class CanvasUI {
     }
   };
   private cancel = () => {
+    this.guest?.input.pointer("leave", this.lastAt);
+    this.guest = undefined;
     this.active?.hit.cancel?.();
     this.active = undefined;
     this.textInput?.release();
@@ -1678,6 +1840,13 @@ export class CanvasUI {
       return;
     }
     this.pointer = this.point(e);
+    const guest = this.guestAt(e);
+    if (guest) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const line = e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? this.height : 1;
+      return guest.wheel(e, (e.deltaY * line) / this.scale);
+    }
     if (this.picker) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -1688,6 +1857,12 @@ export class CanvasUI {
       const unit =
         (e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? this.height : 1) /
         this.scale;
+      const beyond = this.beyond();
+      if (beyond) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return beyond.wheel(e, e.deltaY * unit);
+      }
       const target = [...this.hits]
         .reverse()
         .find(
@@ -1836,6 +2011,16 @@ export class CanvasUI {
     if (!typing && isEditableTarget(e.target)) return;
     // An input method owns the key until it commits text.
     if (typing && (e.isComposing || e.keyCode === 229)) {
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (
+      this.through &&
+      !typing &&
+      !(this.actionMenu || this.dialog || this.picker || this.topOverlay()) &&
+      this.through.key(e)
+    ) {
+      e.preventDefault();
       e.stopImmediatePropagation();
       return;
     }
@@ -2068,7 +2253,13 @@ export class CanvasUI {
     )
       e.preventDefault();
     // The D-pad types arrows too. Those are for the buttons, never for the room.
-    if (!pad && !this.dialog && this.sceneKeyCodes?.has(e.code)) return;
+    // Whoever uses a page in the world walks away with every key it has no use for.
+    if (
+      !pad &&
+      !this.dialog &&
+      (this.through || this.sceneKeyCodes?.has(e.code))
+    )
+      return;
     if (!this.blocked()) return;
     e.stopImmediatePropagation();
     const list = this.reachableHits().filter(
@@ -2194,6 +2385,10 @@ export class CanvasUI {
     this.invalidate();
   };
   paint() {
+    if (this.skin) withSkin(this.skin, () => this.paintAll());
+    else this.paintAll();
+  }
+  private paintAll() {
     if (this.disposed) return;
     const began = performance.now();
     this.paintPanels();
@@ -2305,7 +2500,9 @@ export class CanvasUI {
     const followed = follow !== (this.lastFollowRevision ?? "");
     const w = Math.max(1, Math.round(this.canvas.clientWidth)),
       h = Math.max(1, Math.round(this.canvas.clientHeight));
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    const pixelRatio = this.onGlass
+      ? 1
+      : Math.min(window.devicePixelRatio || 1, 2);
     this.pixelRatio = pixelRatio;
     const rev = `${w}:${h}:${this.scale}:${pixelRatio}`;
     const resized = rev !== this.revision;
@@ -2369,6 +2566,7 @@ export class CanvasUI {
     this.panels = [];
     this.passiveRegions = undefined;
     this.allowScenePointer = false;
+    this.through = undefined;
     this.sceneKeyCodes = undefined;
     this.sceneDraws = undefined;
     this.fluid = false;
@@ -2649,16 +2847,7 @@ export class CanvasUI {
       w = Math.max(0, r.w - inset * 2),
       h = Math.max(0, r.h - inset * 2),
       cut = Math.max(0, this.controlCut(r) - inset * 0.586);
-    c.beginPath();
-    c.moveTo(x + cut, y);
-    c.lineTo(x + w - cut, y);
-    c.lineTo(x + w, y + cut);
-    c.lineTo(x + w, y + h - cut);
-    c.lineTo(x + w - cut, y + h);
-    c.lineTo(x + cut, y + h);
-    c.lineTo(x, y + h - cut);
-    c.lineTo(x, y + cut);
-    c.closePath();
+    outlinePath(c, x, y, w, h, cut);
   }
   private controlCut(r: Rect) {
     const { cornerCut } = uiTheme.frame;
@@ -2771,11 +2960,16 @@ export class CanvasUI {
     face: CanvasTypeface = "label",
   ) {
     const c = this.ctx;
+    if (text && this.screen && size < this.screen.least) {
+      this.screen.small?.(text, size);
+      size = this.screen.least;
+    }
     const font = canvasFont(size, face);
     if (c.font !== font) c.font = font;
     c.fillStyle = color;
     c.textBaseline = "top";
     if (maxWidth !== undefined && this.measureWidth(font, text) > maxWidth) {
+      this.screen?.cut?.(text);
       if (maxWidth <= 0 || this.measureWidth(font, "…") > maxWidth) return;
       // Binary search keeps long server labels cheap on compact controls.
       let lo = 0,
@@ -3061,6 +3255,21 @@ export class CanvasUI {
       run = bracketed ? Math.min(12, r.w / 5, r.h / 4) : 0,
       { w, h } = r,
       i = lit ? 1 : 0.5;
+    const { corner, mark } = uiTheme.frame;
+    if (bracketed && mark !== "brackets") {
+      drawChosenMark(c, r, mark, tone, cut);
+      return;
+    }
+    if (corner !== "cut") {
+      if (corner === "slant") return;
+      const [topLeft, , bottomRight] = cornerPoints(w - i * 2, h - i * 2, cut),
+        inset = { ...r, x: r.x + i, y: r.y + i };
+      this.polylines(inset, lit ? [topLeft, bottomRight] : [bottomRight]);
+      c.strokeStyle = rgba(lit ? palette.text : tone, 0.88);
+      c.lineWidth = 1.5;
+      c.stroke();
+      return;
+    }
     const topLeft = [
       [i, cut + run],
       [i, cut],
@@ -3107,6 +3316,10 @@ export class CanvasUI {
   /** Shared measured-value bar; callers provide real replicated quantities. */
   bar(r: Rect, fraction: number, color = palette.blue) {
     const c = this.ctx;
+    if (uiTheme.frame.bar !== "solid") {
+      drawFormedBar(c, r, fraction, color);
+      return;
+    }
     c.save();
     c.fillStyle = uiTheme.colors.input;
     c.fillRect(r.x, r.y, r.w, r.h);
@@ -3506,7 +3719,7 @@ export class CanvasUI {
     c.lineWidth = state.focused ? 1.5 : uiTheme.frame.borderWidth;
     c.stroke();
     if (state.readOnly) c.setLineDash([]);
-    if (state.focused && r.w > 30) {
+    if (state.focused && r.w > 30 && uiTheme.frame.corner === "cut") {
       const cut = controlCornerCut(r.w, r.h, uiTheme.frame.cornerCut);
       const arm = Math.min(16, r.w / 4);
       c.lineWidth = uiTheme.frame.focusWidth;
@@ -3642,13 +3855,13 @@ export class CanvasUI {
     this.canvas.removeEventListener("contextmenu", this.contextMenu, true);
     this.canvas.removeEventListener("wheel", this.wheel, true);
     this.controller?.dispose();
-    window.removeEventListener("keydown", this.key, true);
-    window.removeEventListener("blur", this.blur);
-    window.removeEventListener("paste", this.paste, true);
-    window.removeEventListener("copy", this.copy, true);
-    window.removeEventListener("cut", this.copy, true);
+    this.keys.removeEventListener("keydown", this.key, true);
+    this.keys.removeEventListener("blur", this.blur);
+    this.keys.removeEventListener("paste", this.paste, true);
+    this.keys.removeEventListener("copy", this.copy, true);
+    this.keys.removeEventListener("cut", this.copy, true);
     this.textInput?.dispose();
-    window.removeEventListener("pointermove", this.afterMove);
+    this.keys.removeEventListener("pointermove", this.afterMove);
     document.removeEventListener?.("pointerlockchange", this.afterMove);
     this.layer?.dispose();
     this.surface?.marks?.layer.dispose();

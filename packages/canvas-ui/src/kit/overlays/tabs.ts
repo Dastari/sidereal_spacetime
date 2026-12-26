@@ -1,3 +1,4 @@
+import { themed } from "@sidereal/ui/theme";
 import type { Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
 import {
@@ -33,11 +34,11 @@ export interface NavItem {
   readonly marker?: "unsaved" | "error" | "saved";
   readonly disabledReason?: string;
 }
-const markerTone = {
+const markerTone = themed(() => ({
   unsaved: colors.warning,
   error: colors.danger,
   saved: colors.success,
-};
+}));
 export const compactCount = (n: number) =>
   n > 999 ? `${Math.floor(n / 1000)}k` : String(n);
 

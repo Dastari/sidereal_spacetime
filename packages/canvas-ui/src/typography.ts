@@ -1,3 +1,4 @@
+import { wornSkin } from "@sidereal/ui/theme";
 /** Characters of the game's own text. `scripts/pack_fonts.py` puts them in the
  * file every player loads first and prints the ranges of `more`: all others,
  * which the browser fetches once such a character is drawn. */
@@ -57,7 +58,13 @@ const faces = {
 export type CanvasTypeface = keyof typeof faces;
 
 export function canvasFont(size: number, role: CanvasTypeface = "label") {
-  const { family, weight, fallback } = faces[role];
+  const skin = wornSkin()?.faces?.[role];
+  if (skin) {
+    role = skin.face;
+    size = Math.round(size * (skin.scale ?? 1) * 4) / 4;
+  }
+  const { family, fallback } = faces[role],
+    weight = skin?.weight ?? faces[role].weight;
   return weight + " " + size + 'px "' + family + '", ' + fallback;
 }
 

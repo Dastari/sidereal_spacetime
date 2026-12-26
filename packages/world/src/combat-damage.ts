@@ -917,6 +917,7 @@ export function stepDamage(ctx: Context) {
         maglockRequested: true,
         lastExposureMicros,
         nightVision: false,
+        lamp: false,
         revision: 0n,
       });
     if (due === 0n) return;

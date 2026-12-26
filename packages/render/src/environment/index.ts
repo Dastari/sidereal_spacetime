@@ -1,4 +1,4 @@
-import { createAreaView, type AreaView } from "./area-view";
+import { createAreaView, type AreaFrame, type AreaView } from "./area-view";
 import { createBodiesFirst } from "./bodies-first";
 import { createDeepRocks } from "./deep-rocks";
 import type { FogBody } from "./area-wisps";
@@ -28,6 +28,7 @@ import {
 } from "./body-visibility";
 import { createBodyVisualRevision } from "./body-visual-revision";
 import { createAsteroidField } from "./asteroid-field";
+import { createRockFades } from "./rock-fades";
 import { createTransitDust } from "./dust";
 import { arrivalPreload } from "./arrival-preload";
 import { createBackgroundMotion } from "./background-motion";
@@ -339,6 +340,7 @@ export function createSpaceEnvironment(
     document.addEventListener("visibilitychange", visibilityRotation);
   const farPlane = new Plane(0, 0, 1, 0);
   const visibleBodyIds = new Set<string>();
+  const rockFades = createRockFades(scene);
   const scratchLegacyGlow = new Set<Mesh>();
   const tempCenter = new Vector3();
   const tempArrival = new Vector3();
@@ -374,6 +376,12 @@ export function createSpaceEnvironment(
       glowMeshes: Set<Mesh>;
     }
   >();
+  type Entry = typeof entries extends Map<string, infer T> ? T : never;
+  const remove = (entry: Entry) => {
+    releaseLegacyEntryGlow(entry.glowMeshes);
+    entry.lodRuntime?.dispose();
+    entry.node.dispose(false, entry.ownsMaterials);
+  };
   function syncLegacyEntryGlow(
     glowMeshes: Set<Mesh>,
     meshesRoot: TransformNode,
@@ -763,6 +771,13 @@ export function createSpaceEnvironment(
         ? root.position
         : reviewedSystem.bodyPosition(id);
     },
+    /** How large a body throws its shadow: it grows and goes with the fade. */
+    shadeOf(id: string, radius: number) {
+      const node = entries.get(id)?.node;
+      return node ? radius * rockFades.share(id, node) : radius;
+    },
+    /** Rocks that are out of sight and still fade. */
+    leavingRocks: rockFades.leaving,
     /** The sky of a jump, a shader at a time. True when it is all there. */
     prepareJump: () => jumpSky?.prepare() ?? true,
     /** What space is like in this picture, blended (`@sidereal/sim/ambience`), and the lightning of now. */
@@ -847,8 +862,13 @@ export function createSpaceEnvironment(
       deckDust?: boolean;
       aspect?: number;
       bodies: readonly SpaceBodyState[];
+      /** Every body in sight, also a rock that mining draws itself. */
+      sight?: readonly SpaceBodyState[];
       /** Other ships in the scene. Asked only where there is fog, which keeps clear of them. */
       ships?: () => FogBody[];
+      /** Lightning that goes for a ship, and the drawn ship to which one belongs. */
+      strikes?: AreaFrame["strikes"];
+      rootOf?: AreaFrame["rootOf"];
       /** The own ship's jump: bends the sky and hides what is left behind. */
       jump?: JumpMoment;
     }) {
@@ -881,6 +901,7 @@ export function createSpaceEnvironment(
         quiet: !!options.quiet,
         reducedFlash: !!(options.reducedFlash ?? options.reducedMotion),
         lights: shine.take(foggy),
+        ...{ strikes: options.strikes, rootOf: options.rootOf },
         ...(foggy && {
           ships: options.ships?.(),
           rocks: options.bodies
@@ -945,12 +966,12 @@ export function createSpaceEnvironment(
       visibleBodyIds.clear();
       for (let i = 0; i < options.bodies.length; i++)
         visibleBodyIds.add(options.bodies[i].id);
+      rockFades.begin(options.sight ?? options.bodies, options);
       for (const [id, entry] of entries)
         if (!visibleBodyIds.has(id)) {
-          releaseLegacyEntryGlow(entry.glowMeshes);
-          entry.lodRuntime?.dispose();
-          entry.node.dispose(false, entry.ownsMaterials);
           entries.delete(id);
+          if (entry.ownsMaterials) remove(entry);
+          else rockFades.leave(id, entry, () => remove(entry));
         }
       const rangePlane = updateBodyRangePlane(scene.activeCamera, farPlane);
       // With two stars it is the one that looks larger from here.
@@ -998,7 +1019,8 @@ export function createSpaceEnvironment(
       const blend = 1 - Math.exp(-Math.min(options.dt, 0.1) * 18);
       for (const body of options.bodies) {
         if (isReviewedSystemBody(body)) continue;
-        let entry = entries.get(body.id);
+        let entry = entries.get(body.id) ?? rockFades.back<Entry>(body.id);
+        if (entry) entries.set(body.id, entry);
         if (body.kind === "planet" && options.planetsEnabled === false) {
           setBodyRenderEnabled(entry?.node, false);
           continue;
@@ -1069,14 +1091,20 @@ export function createSpaceEnvironment(
                   body.recipe?.style === "volcanic"),
             )
         ) {
-          releaseLegacyEntryGlow(entry.glowMeshes);
-          entry.lodRuntime?.dispose();
-          entry.node.dispose(false, entry.ownsMaterials);
+          const last = entry;
           entries.delete(body.id);
           entry = undefined;
+          if (body.kind === "asteroid") {
+            entry = Object.assign(add(body, lod), {
+              ...{ x: last.x, y: last.y, heading: last.heading },
+            });
+            rockFades.swap(body.id, last, entry.node, () => remove(last));
+          } else remove(last);
         }
-        entry ??= add(body, lod);
-        if (!entry) continue;
+        if (!entry) {
+          entry = add(body, lod);
+          if (body.kind === "asteroid") rockFades.arrive(body.id, entry.node);
+        }
         if (!seen) setBodyRenderEnabled(entry.node, false);
         if (entry.lodRuntime) {
           const changedLOD = entry.lodRuntime.updateLOD(lod, projected);
@@ -1154,7 +1182,12 @@ export function createSpaceEnvironment(
       if (dusty)
         dustField.update(camera, target, {
           ...transitDust(options),
-          fog: { share: Math.min(1, fogNow.density * 1.4), glow: fogNow.glow },
+          fog: {
+            share: Math.min(1, fogNow.density * 1.4),
+            color: fogNow.fleck!,
+            glitter: fogNow.glitter,
+            ageS: age,
+          },
         });
     },
     dispose() {
