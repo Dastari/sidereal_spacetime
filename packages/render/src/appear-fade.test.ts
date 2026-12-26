@@ -126,6 +126,14 @@ describe("coming into and going out of view", () => {
     takeTurns(far, near);
     pass(250);
     expect(share(near)).toBeLessThan(0.3);
+    pass(APPEAR_MS);
+    // The better model of a thing that only begins to show takes over at once, under the same dots.
+    fades.arrive(root);
+    pass(100);
+    takeTurns(near, far);
+    pass(50);
+    expect([near.isEnabled(), fades.count]).toEqual([false, 1]);
+    expect(share(far)).toBeCloseTo(0.3, 1);
   });
 
   it("does not fade while the picture settles, nor in a scene without fades", () => {

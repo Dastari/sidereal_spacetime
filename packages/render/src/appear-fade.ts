@@ -178,6 +178,8 @@ interface Wait {
   ready: () => boolean;
   until?: number;
   over?: boolean;
+  /** How far the first step goes, the same for two that take turns. */
+  first?: number;
 }
 interface Fading {
   share: number;
@@ -236,6 +238,12 @@ export function createAppearFades(scene: Scene) {
     own.onDisposeObservable.removeCallback(forget);
     if (!own.isDisposed()) own.markAsDirty();
   }
+  /** Below something of which less than half shows. */
+  const faint = (node: TransformNode) => {
+    for (let up = node.parent; up; up = up.parent)
+      if ((fading.get(up as TransformNode)?.share ?? 1) < 0.5) return true;
+    return false;
+  };
   const fades = {
     /** It comes into view, as soon as it can be drawn; until then nothing of it shows. One that was leaving
      * turns round where it is. */
@@ -315,15 +323,18 @@ export function createAppearFades(scene: Scene) {
         // Another one that is gone may have taken it along.
         if (fading.get(node) !== own) continue;
         const { waits } = own;
+        let step = way;
         if (waits) {
           waits.until ??= nowMs + PATIENCE_MS;
           waits.over ||= way === 1 || nowMs >= waits.until || waits.ready();
           if (!waits.over) continue;
+          // The dots of a thing that only begins to show hide the change to its better model.
+          step = waits.first ??= own.turns && faint(node) ? 1 : way;
           own.waits = undefined;
         }
         own.share = own.to
-          ? Math.min(1, own.share + way)
-          : Math.max(0, own.share - way);
+          ? Math.min(1, own.share + step)
+          : Math.max(0, own.share - step);
         if (own.share !== own.to) node.markAsDirty();
         else {
           forget(node);
