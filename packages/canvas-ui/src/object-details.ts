@@ -268,6 +268,8 @@ export function createObjectDetailsUI(
     side: ScrollState = scrollState(),
     sideX = Infinity;
   const docking = createDockingPanel();
+  /** The berths were listed in the last picture. */
+  let listed = false;
   const invalidate = () => ui.invalidate();
   const measure = (width: number, draw: (r: Rect) => number) => {
     measuring = true;
@@ -822,6 +824,11 @@ export function createObjectDetailsUI(
       // The controls stay in view while the facts scroll. In a window too low
       // for both they follow the facts, or lead them where thumbs leave little room.
       const pinned = footerH > 0 && space >= Math.min(room ? 44 : 90, contentH);
+      const listing = !!view?.docking && docking.choosing();
+      // A list that has just been opened comes into view, on either side of the facts.
+      if (listing && !listed && !pinned)
+        scroll.offset = room ? 0 : contentH + PAD;
+      listed = listing;
       seen = { ...body, h: pinned ? space : r.h - TOP - PAD };
       scrollView(
         ui,

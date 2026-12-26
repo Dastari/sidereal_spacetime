@@ -42,10 +42,13 @@ export const CAPTAIN = {
    * small ship within a second, before a person can do anything. */
   burstS: 0.4,
   pauseS: 2.6,
-  /** Its rounds do this share of their damage. In full, a small ship that faces it loses its helm after
-   * two volleys, three seconds into the fight. So it is 24 s for one that does nothing at all, and one
-   * that shoots back well needs about half of that to win. */
-  shotShare: 0.2,
+  /** Its rounds do this share of their damage: a computer misses less than a person. */
+  shotShare: 0.5,
+  /** Of that, a pirate's rounds do this share to a crew up to `mildLevel`, and all of it from `fullLevel`
+   * on. A starter ship that faces it and does nothing keeps its helm for 52 s, not for 30. */
+  mildShare: 0.3,
+  mildLevel: 3,
+  fullLevel: 5,
   /** Its rounds pass the helm of the other ship at least this far, if it has the choice. */
   helmClearM: 2,
   /** It leaves when only this share of its guns or of its main thrust is left. */
@@ -65,7 +68,12 @@ export interface CaptainFacts {
   /** Its base calls it home. */
   recalled: boolean;
   /** Undefined: nobody it may fight is there. */
-  target?: { cargo: boolean; shotFirst: boolean };
+  target?: {
+    cargo: boolean;
+    shotFirst: boolean;
+    /** Near enough for a word. A scanner finds a ship long before its crew can see who speaks. */
+    inSight: boolean;
+  };
 }
 export function nextCaptainStage(f: CaptainFacts): CaptainStage {
   // Manoeuvring jets alone take nobody anywhere.
@@ -86,7 +94,16 @@ export function nextCaptainStage(f: CaptainFacts): CaptainStage {
   if (f.stage === "attack") return "attack";
   if (f.stage === "warning")
     return f.inStageS >= CAPTAIN.warningS ? "attack" : "warning";
-  return "warning";
+  // Until then it comes nearer without a word.
+  return f.target.inSight ? "warning" : "patrol";
+}
+
+/** The share of their damage that a pirate's rounds do to a ship with this highest level aboard, or with
+ * nobody aboard. */
+export function pirateShotShare(level: number = CAPTAIN.fullLevel) {
+  const { shotShare, mildShare, mildLevel, fullLevel } = CAPTAIN,
+    full = clamp((level - mildLevel) / (fullLevel - mildLevel), 0, 1);
+  return shotShare * (mildShare + (1 - mildShare) * full);
 }
 
 /** Whether it holds the trigger, so many seconds into the fight. */

@@ -1156,12 +1156,14 @@ export const stationFixtureKind = ({
 export const stationThingTexts = (): readonly StationThingText[] =>
   Object.values(TEXTS).flatMap((texts) => [...texts.values()]);
 
-/** What can be selected on a station. A machine is one of a production line. */
+/** What can be selected on a station. A machine is one of a production line, and a store is a
+ * large crate at its end. */
 export type StationThingSort =
-  StationThingFamily | "machine" | "staff" | "gun" | "pylon";
+  StationThingFamily | "machine" | "store" | "staff" | "gun" | "pylon";
 const SORTS: readonly string[] = [
   ...Object.keys(TEXTS),
   "machine",
+  "store",
   "staff",
   "gun",
   "pylon",

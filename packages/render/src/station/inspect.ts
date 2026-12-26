@@ -71,8 +71,11 @@ interface Sources {
       ray: Ray,
       maxAt: number,
     ): { sort: "belt" | "crate"; id: string; at: number } | undefined;
+    /** The large crates at the ends of the lines (#1732). */
+    stores(): readonly string[];
+    pickStore(ray: Ray, maxAt: number): { id: string; at: number } | undefined;
     model(
-      sort: "belt" | "crate",
+      sort: "belt" | "crate" | "store",
       id: string,
       into: Matrix,
     ): StationInspectModel | undefined;
@@ -101,6 +104,8 @@ const HOVER_M = POINTER_M + 0.6;
 /** People, drones and cameras are met by a plain shape: what is drawn may lie
  * this much before the middle of it. The arm of a camera reaches over its head. */
 const BODY_SLACK_M = { person: 0.4, drone: 0.9, camera: 0.7 };
+/** The lid of a large crate is not flat: its box may begin this much before it. */
+const STORE_SLACK_M = 0.15;
 /** Spent in a frame on the first look at what stands in new rooms. */
 const FIRST_LOOK_MS = 3;
 
@@ -303,9 +308,14 @@ export function createStationInspector(
             0.01,
           );
   }
+  const offeredStore = () =>
+    !!sources.beltOrCrate
+      ?.stores()
+      .some((id) => sources.offers(stationThingId("store", id)));
   /** The part of a production line that the picture shows aboard a ship. */
   function lineAt(hovering: boolean) {
-    if (hovering && !machinesUnder().some(sources.offers)) return undefined;
+    if (hovering && !machinesUnder().some(sources.offers) && !offeredStore())
+      return undefined;
     const surface = sight(ray.origin, ray.direction);
     if (!surface.mesh) return undefined;
     let id: string | undefined,
@@ -318,6 +328,11 @@ export function createStationInspector(
           [id, best] = [candidate, at];
       },
     );
+    const store = sources.beltOrCrate?.pickStore(
+      ray,
+      Math.min(best, surface.at + STORE_SLACK_M),
+    );
+    if (store) [id, best] = [stationThingId("store", store.id), store.at];
     if (hovering) return id && sources.offers(id) ? id : undefined;
     const part = sources.beltOrCrate?.pick(
       ray,
@@ -362,6 +377,7 @@ export function createStationInspector(
       !staff.some(({ id }) => sources.offers(id)) &&
       !look.passes(HOVER_M, sources.offers) &&
       !machinesUnder().some(sources.offers) &&
+      !offeredStore() &&
       !groundUnder().some(sources.offers)
     )
       return undefined;
@@ -384,6 +400,12 @@ export function createStationInspector(
       );
     if (groundHit) offer(`ground:${groundHit.id}`, surface.at, 0.01);
     offerMachines(surface.at, () => best, offer);
+    const store = sources.beltOrCrate?.pickStore(
+      ray,
+      Math.min(best, surface.at + STORE_SLACK_M),
+    );
+    if (store)
+      offer(stationThingId("store", store.id), store.at, STORE_SLACK_M);
     if (!hovering) {
       // Inspect-only sources (never outlined on hover, no tooltip actions):
       // shop/armoury goods and single production-line belts/crates (#742).
@@ -442,6 +464,7 @@ export function createStationInspector(
         return sources.machines().find((m) => m.id === read.id)?.meshes[0];
       case "belt":
       case "crate":
+      case "store":
         return sources.beltOrCrate?.model(read.sort, read.id, within(shipRoot))
           ? read.id
           : undefined;
@@ -583,7 +606,11 @@ export function createStationInspector(
     }
     const read = readStationThingId(id);
     if (!read) return undefined;
-    if (read.sort === "belt" || read.sort === "crate") {
+    if (
+      read.sort === "belt" ||
+      read.sort === "crate" ||
+      read.sort === "store"
+    ) {
       const model = sources.beltOrCrate?.model(
         read.sort,
         read.id,
@@ -759,7 +786,11 @@ export function createStationInspector(
             turn: 0,
           };
       }
-      if (read?.sort === "belt" || read?.sort === "crate") {
+      if (
+        read?.sort === "belt" ||
+        read?.sort === "crate" ||
+        read?.sort === "store"
+      ) {
         const model = sources.beltOrCrate?.model(
           read.sort,
           read.id,
