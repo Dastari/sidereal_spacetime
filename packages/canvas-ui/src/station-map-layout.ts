@@ -14,7 +14,9 @@ const GAP = 12,
   SIDE = { least: 290, most: 400, share: 0.34, two: 620, widest: 780 },
   /** The map never gets smaller than this share of the window to make room for words. */
   MAP_SHARE = 0.5,
-  LEGEND_LEAST = 96;
+  LEGEND = { least: 96, most: 152 },
+  /** "Where do you want to go?" with its two lines. */
+  QUESTION = 96;
 
 export interface StationMapLayout {
   readonly map: Rect;
@@ -57,13 +59,16 @@ export function stationMapLayout(
       side = clamp(r.w - GAP - used, least, most),
       x = r.x + r.w - side,
       map = { x: r.x, y: top, w: r.w - side - GAP, h: beside.h };
-    if (side < SIDE.two)
+    if (side < SIDE.two) {
+      // In a low window the question alone leaves the room to the list.
+      const words = chosen || r.h > 420 ? high : QUESTION;
       return {
         map,
         turned,
-        list: { x, y: r.y, w: side, h: r.h - high - 10 },
-        detail: { x, y: r.y + r.h - high, w: side, h: high },
+        list: { x, y: r.y, w: side, h: r.h - words - 10 },
+        detail: { x, y: r.y + r.h - words, w: side, h: words },
       };
+    }
     return {
       map,
       turned,
@@ -78,7 +83,7 @@ export function stationMapLayout(
     rest = { x: r.x, y, w: r.w, h: r.y + r.h - y };
   if (r.w >= SIDE.two) return { map, turned, ...twoColumns(rest, high) };
   // On a phone the question alone takes little, so the list has the room.
-  const words = chosen ? 172 : 96;
+  const words = chosen ? 172 : QUESTION;
   return {
     map,
     turned,
@@ -90,13 +95,18 @@ export function stationMapLayout(
 function twoColumns(r: Rect, high: number) {
   const w = (r.w - GAP) / 2,
     x = r.x + w + GAP,
-    legend = r.h - high - 10 >= LEGEND_LEAST,
+    legend = r.h - high - 10 >= LEGEND.least,
     h = legend ? high : r.h;
   return {
     list: { ...r, w },
     detail: { x, y: r.y, w, h },
     ...(legend && {
-      legend: { x, y: r.y + high + 10, w, h: r.h - high - 10 },
+      legend: {
+        x,
+        y: r.y + high + 10,
+        w,
+        h: Math.min(LEGEND.most, r.h - high - 10),
+      },
     }),
   };
 }
