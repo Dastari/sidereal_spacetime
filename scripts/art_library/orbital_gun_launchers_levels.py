@@ -1,9 +1,10 @@
 """Laser collimators and four-round missile cassettes."""
 
-from math import tau
+from math import cos, sin, tau
 from mathutils import Matrix
 from gun_kit.levels_common import (
     Fitting,
+    distant,
     muzzle,
     P,
     B,
@@ -31,6 +32,10 @@ from gun_kit.levels_common import (
 )
 
 KINDS = ("laser-cannon", "missile-pod")
+
+
+def far_level(Block, spec, technology):
+    return distant(level, Block, spec, technology)
 
 
 def level(Block, spec, technology):
@@ -176,17 +181,18 @@ def laserhead(m, g):
     if t == 4:
         ringpack(m, 0, hood + 0.015, 0, 0.164, end - hood - 0.03, 9)
     if t == 5:
-        for i in range(4):
+        for i in range(0, 4, 3 if m.far else 1):
             y = hood + 0.029 + (end - hood - 0.09) * i / 3
             tube(m, B, 0, 0, 0, 0.173, y, y + 0.094, 12, 0.009)
             tube(m, C, 0, 0, 0, 0.182, y + 0.03, y + 0.067, 12, 0.007)
-        extract(m, 0, 0.094, 0.231, 0.099)
+        if not m.far:
+            extract(m, 0, 0.094, 0.231, 0.099)
     m.lathe(C, (0, 0, 0), [(end, 0.204), (end + 0.042, 0.238), (L - 0.086, 0.238), (L - 0.049, 0.201)], 12, 1)
     if t >= 4:
         ringpack(m, 0, L - 0.197, 0, 0.244, 0.103, 5 if t == 4 else 7)
     disk(m, 0, L, 0, 0.192)
     if t == 5:
-        for j in range(6):
+        for j in range(0, 6, 3 if m.far else 2 if m.small else 1):
             i = len(m.p.verts)
             box(m, P, 0, L - 0.078, 0.204, 0.058, 0.114, 0.052)
             swing(m, i, "Y", tau * j / 6)
@@ -205,6 +211,8 @@ def pod(m, g):
     for si in [-1, 1]:
         cham(m, P, si * 0.315, -0.047, 0.265, 0.166, 0.454, 0.122, 0.031)
         box(m, C, si * 0.315, 0.158, 0.278, 0.096, 0.054, 0.079)
+        if m.far or n == 1:
+            continue
         pipe(
             m, M, [(si * 0.182, -0.292, 0.474), (si * 0.182, -0.322, 0.235), (si * 0.083, -0.218, 0.173)], 0.026
         )
@@ -219,6 +227,8 @@ def pod(m, g):
         if t == 2:
             m.box(P, 0, -0.027, 0, 2 * hw + 0.011, 0.409, 2 * hh, 0.041)
             for si in [-1, 1]:
+                if x * si < 0 or (n == 3 and x == 0):
+                    continue
                 box(m, B, si * (hw + 0.008), -0.023, 0, 0.012, 0.246, 0.245)
                 for k in [-1, 1]:
                     tube(m, C, si * (hw + 0.015), 0, 0.066 * k, 0.029, a - 0.023, 0.125, 6, 0)
@@ -235,23 +245,28 @@ def pod(m, g):
         if t == 4:
             m.box(P, 0, 0.015, 0, 2 * hw, 0.456, 2 * hh - 0.025, 0.061)
             for si in [-1, 1]:
+                if x * si < 0 or (n == 3 and x == 0):
+                    continue
                 box(m, B, si * (hw - 0.002), 0, 0, 0.012, 0.267, 0.21)
                 for k in [-1, 0, 1]:
                     box(m, M, si * (hw + 0.01), k * 0.075, 0, 0.014, 0.042, 0.169)
             for s in [-1, 1]:
                 for b in [-1, 1]:
                     tube(m, C, s * hw / 2, 0, b * hh / 2, r * 0.9, a - 0.061, -0.172)
-            for i in range(4):
+            for i in range(0, 4, 2 if m.far else 1):
                 box(m, M, 0, -0.106 + 0.071 * i, hh - 0.008, hw * 1.31, 0.04, 0.016)
         if t == 5:
             for s in [-1, 1]:
                 for b in [-1, 1]:
                     tube(m, B, s * hw / 2, 0, b * hh / 2, r * 1.064, a, 0.255, 8, 0.01)
-                    tube(m, C, s * hw / 2, 0, b * hh / 2, r * 1.085, 0.015, 0.154, 8, 0.008)
+                    if not m.far and x * s >= 0:
+                        tube(m, C, s * hw / 2, 0, b * hh / 2, r * 1.085, 0.015, 0.154, 8, 0.008)
+                if x * s < 0 or (n == 3 and x == 0):
+                    continue
                 box(m, P, s * (hw - 0.015), 0.011, 0, 0.032, 0.379, hh * 0.48)
                 for b in [-1, 1]:
                     box(m, P, s * (hw - 0.023), 0.015, b * hh * 0.845, 0.047, 0.39, 0.044)
-            m.box(P, 0, a + 0.025, 0, 2 * hw, 0.06, 2 * hh, 0.055)
+            # The armoured rear contact plate closes this end of each tube.
             extract(m, 0, 0.028, hh - 0.024, hw * 0.55)
         m.box(B if t != 4 else C, 0, 0.251, 0, 2 * hw, 0.10, 2 * hh, 0.04)
         for s in [-1, 1]:
@@ -259,13 +274,14 @@ def pod(m, g):
                 X = s * hw / 2
                 Z = b * hh / 2
                 muzzle(m, X, Z, 0.294, 0.358, r, 0.849 * r, 8)
-                m.lathe(
-                    "gun_mark@round",
-                    (X, 0, Z),
-                    [(0.358, r * 0.64), (0.362, r * 0.44)],
-                    8,
-                    1,
-                )
+                # The loaded indicator rests directly on the bore. Its back is hidden.
+                ring = []
+                for i in range(6):
+                    angle = tau * i / 6
+                    ring.append(len(m.p.verts))
+                    m.p.verts.append((X + r * 0.57 * cos(angle), 0.362, Z + r * 0.57 * sin(angle)))
+                m.p.faces.append(ring[::-1])
+                m.p.slots.append("gun_mark@round")
         # Move the front 9 mm back into the same masking plane as T1.
         for i in range(start, len(m.p.verts)):
             xx, yy, zz = m.p.verts[i]
@@ -299,8 +315,10 @@ def podarmor(m, g):
                 u = sx * hw * 0.5
                 v = sz * hh * 0.5
                 r = min(hw, hh) * 0.356
-                tube(m, M, u, 0, v, r, a - 0.024, a + 0.014, 8, 0.004)
-                tube(m, C, u, 0, v, r * 0.67, a - 0.046, a - 0.02, 8, 0.004)
+                if not m.far or n > 1 and t != 5:
+                    tube(m, C, u, 0, v, r * 0.83, a - 0.046, a + 0.014, 6)
+            if x * sx < 0 or (n == 3 and x == 0):
+                continue
             u = sx * (hw - 0.009)
             loft(
                 m,
@@ -312,7 +330,7 @@ def podarmor(m, g):
                     (0.288, u, 0, 0.024, hh - 0.025, 0.015),
                 ],
             )
-            if t == 2:
+            if t == 2 and n > 1:
                 tube(m, C, u + sx * 0.041, 0, 0.08, 0.028, a - 0.053, 0.197, 8, 0.004)
                 tube(m, M, u + sx * 0.041, 0, -0.095, 0.018, a, 0.204, 8, 0)
             if t >= 3:
@@ -320,6 +338,8 @@ def podarmor(m, g):
             if t == 5:
                 for yy in [a + 0.092, 0.142]:
                     box(m, C, u + sx * 0.038, yy, 0, 0.031, 0.063, hh * 1.69)
+                    if m.compact:
+                        continue
                     for b in [-1, 1]:
                         cyl(m, M, u + sx * 0.047, yy, b * hh * 0.62, 0.019, -0.018, 0.018, 6, 0)
         if t == 2:
@@ -362,10 +382,11 @@ def podarmor(m, g):
                     10,
                     0.011,
                 )
-                ringpack(m, u, a + 0.119, hh / 2, 0.1 if n == 2 else 0.075 if n == 3 else 0.12, 0.172, 5)
+                if not m.far:
+                    ringpack(m, u, a + 0.119, hh / 2, 0.1 if n == 2 else 0.075 if n == 3 else 0.12, 0.172, 2)
                 box(m, P, s * (hw - 0.035), -0.016, hh, 0.065, 0.485, 0.053)
             m.box(C, 0, a - 0.051, 0.106, hw * 1.892, 0.123, hh * 1.41, 0.029)
-            for s in [-1, 1]:
+            for s in [] if m.small else [-1, 1]:
                 for b in [-1, 1]:
                     tube(
                         m,
@@ -403,9 +424,9 @@ def podarmor(m, g):
         if t == 3:
             cham(m, P, x * 0.776, -0.185, 0.321, 0.151, 0.56, 0.114, 0.031)
         if t == 4:
-            for i in range(3):
+            for i in range(0, 3, 2 if m.far else 1):
                 skew(m, M, x * 0.895, -0.356 + 0.089 * i, 0.341, 0.063, 0.042, 0.217, 0.45)
-        if t == 5:
+        if t == 5 and (not m.far or n > 1):
             pipe(
                 m,
                 C,
@@ -430,11 +451,12 @@ def packfeed(m, g):
         fins(m, 0, -0.463, 0.633, 0.412, 0.167, 0.028, 4)
     if t == 4:
         for s in [-1, 1]:
-            for i in range(6):
+            for i in range(0, 6, 3 if m.far else 2):
                 skew(m, M, s * 0.529, -0.229 + i * 0.071, 0.682, 0.123, 0.028, 0.147, 0.54)
     if t == 5:
         for s in [-1, 1]:
             x = s * 0.308
             tube(m, M, x, 0, 0.518, 0.043, -0.551, -0.251, 8, 0.007)
             tube(m, C, x, 0, 0.518, 0.059, -0.564, -0.456, 8, 0.007)
-            pipe(m, B, [(x, -0.495, 0.467), (x, -0.529, 0.281), (x * 0.56, -0.282, 0.226)], 0.023)
+            if not m.small:
+                pipe(m, B, [(x, -0.495, 0.467), (x, -0.529, 0.281), (x * 0.56, -0.282, 0.226)], 0.023)

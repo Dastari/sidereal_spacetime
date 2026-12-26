@@ -39,6 +39,29 @@ it("keeps the real sockets, moving assemblies, lamps and launcher openings in ev
     const doc = JSON.parse(
       raw.subarray(20, 20 + raw.readUInt32LE(12)).toString(),
     );
+    // Gun GLBs have tightly packed ushort indices and float3 normals. Even
+    // on elbows and sloping plates every triangle has one flat normal.
+    const bin = 28 + raw.readUInt32LE(12);
+    for (const primitive of doc.meshes[0].primitives) {
+      const indices = doc.accessors[primitive.indices],
+        normals = doc.accessors[primitive.attributes.NORMAL];
+      const indexBase = bin + doc.bufferViews[indices.bufferView].byteOffset;
+      const normalBase = bin + doc.bufferViews[normals.bufferView].byteOffset;
+      const normalAt = (i: number) =>
+        normalBase + 12 * raw.readUInt16LE(indexBase + i * 2);
+      let smooth = 0;
+      for (let i = 0; i < indices.count; i += 3) {
+        const a = normalAt(i),
+          b = normalAt(i + 1),
+          c = normalAt(i + 2);
+        for (let k = 0; k < 12; k += 4) {
+          const n = raw.readFloatLE(a + k);
+          if (n !== raw.readFloatLE(b + k) || n !== raw.readFloatLE(c + k))
+            smooth++;
+        }
+      }
+      expect(smooth, p.id).toBe(0);
+    }
     const names: string[] = doc.materials.map((m: { name: string }) => m.name);
     const joints = new Set(names.map((n) => n.split("~")[1]));
     expect(
