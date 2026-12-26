@@ -297,8 +297,8 @@ export function cancelPlayerLine(ctx: Context) {
     !ctx.db.waitingProof.connectionId.find(id)?.owner.isEqual(ctx.sender)
   )
     return;
-  for (const proof of [...ctx.db.waitingProof.by_owner.filter(ctx.sender)])
-    ctx.db.waitingProof.connectionId.delete(proof.connectionId);
+  ctx.db.waitingProof.connectionId.delete(id);
+  if ([...ctx.db.waitingProof.by_owner.filter(ctx.sender)].length) return;
   ctx.db.playerPlace.owner.delete(ctx.sender);
   movePlaces(ctx);
 }

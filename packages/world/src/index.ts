@@ -4916,7 +4916,14 @@ export const ownPlayerPlace = db.view(
   t.array(playerLine.ownPlayerPlaceProjection),
   playerLine.ownPlayerPlace,
 );
-export const cancelPlayerLine = db.reducer(playerLine.cancelPlayerLine);
+export const cancelPlayerLine = db.reducer((ctx) => {
+  // A place may have opened while the leave button was in flight.
+  const id = ctx.connectionId?.toHexString();
+  if (id && ctx.db.authSession.connectionId.find(id)?.game) {
+    auth.requireGame(ctx);
+    leaveGame(ctx, true);
+  } else playerLine.cancelPlayerLine(ctx);
+});
 export const operatorSetPlayerLimit = db.reducer(
   { operationId: t.string(), places: t.u32() },
   setPlayerLimit,
