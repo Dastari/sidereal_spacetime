@@ -62,7 +62,19 @@ function studio(w = 768, h = 434) {
   return { tile, engine, scene, pose, parent };
 }
 const field = (id) =>
-  ["baton", "mining-drill", "utility-cutter", "repair-tool"].includes(id);
+  [
+    "baton",
+    "mining-drill",
+    "utility-cutter",
+    "repair-tool",
+    "medgun",
+    "stun-gun",
+    "grapple",
+    "multi-tool",
+    "welder",
+    "scanner",
+    "sample-scanner",
+  ].includes(id);
 const gun = async (s, id, t, lod = "lod0") => {
   const a = await createVoxelItemVisual(s.scene, s.parent, label(id, t), {
     lod,
@@ -258,6 +270,24 @@ const views = {
     4.66,
     8.19,
     2.9,
+  ],
+
+  medgun: ["Medgun", 3.89, 3.25, 34.44, 3.89, 3.89, 3.25, 8.19, 2.12],
+  "stun-gun": ["Stun Gun", 3.9, 2.8, 32.79, 3.9, 3.9, 2.8, 8.19, 2.33],
+  grapple: ["Grapple", 10.55, 3.34, 34.78, 16.51, 10.55, 3.34, 8.19, 2.6],
+  "multi-tool": ["Multi Tool", 4.7, 2.58, 31.96, 4.97, 4.7, 2.58, 8.19, 2.9],
+  welder: ["Welder", 8.25, 2.75, 32.62, 11.99, 8.25, 2.75, 8.19, 2.88],
+  scanner: ["Scanner", 1.01, 4.65, 39.6, 1.01, 1.01, 4.65, 8.19, 2.9],
+  "sample-scanner": [
+    "Sample Scanner",
+    3.92,
+    3.4,
+    35.0,
+    3.92,
+    3.92,
+    3.4,
+    8.19,
+    2.51,
   ],
 
   "drover-ballistic": [
@@ -515,7 +545,11 @@ function fieldPose(a, id, pose) {
 
 export async function inspection(pair) {
   const s = studio(780, 440),
-    board = make(2240, 74 + 493 * pair.length),
+    // Vertical field items need the full image from the canister to the grip.
+    full = pair.some(field),
+    row = full ? 258 : 143,
+    section = 64 + 3 * row,
+    board = make(2240, 74 + section * pair.length),
     c = board.getContext("2d");
   c.fillStyle = "#131e2d";
   c.fillRect(0, 0, board.width, board.height);
@@ -531,7 +565,7 @@ export async function inspection(pair) {
   for (const [i, id] of pair.entries()) {
     for (let t = 2; t <= 5; t++) {
       const x = (t - 2) * 560,
-        y = 69 + i * 493;
+        y = 69 + i * section;
       c.fillStyle = i ? "#58deee" : "#ff9b4e";
       c.fillText(views[id][0] + "   T" + t, x + 24, y + 23);
       for (const [j, title] of ["Hot", "Spent", "Damaged"].entries()) {
@@ -570,7 +604,9 @@ export async function inspection(pair) {
                 ? 1.77
                 : id === "baton"
                   ? 0.94
-                  : 1.99,
+                  : views[id][7]
+                    ? views[id][3] / 27
+                    : 1.99,
           );
         else
           s.pose(
@@ -605,17 +641,17 @@ export async function inspection(pair) {
         c.drawImage(
           s.tile,
           0,
-          104,
+          full ? 0 : 104,
           780,
-          230,
+          full ? 440 : 230,
           x + 115,
-          y + 44 + j * 143,
+          y + 44 + j * row,
           432,
-          127,
+          full ? 244 : 127,
         );
         c.fillStyle = "#ccd6e4";
         c.font = "bold 17px DejaVu Sans";
-        c.fillText(title, x + 21, y + 106 + j * 143);
+        c.fillText(title, x + 21, y + 44 + (full ? 122 : 62) + j * row);
         c.font = "bold 28px DejaVu Sans";
         if (j !== 2) lamp?.dispose();
         a.dispose();
