@@ -70,7 +70,7 @@ export function openToStationAir(
     !!claim &&
     claim.kind !== "cargo" &&
     (claim.phase === "docked" || claim.phase === "releasing") &&
-    (claim.kind === "bay" || claim.kind === "pad" || claim.entryId === entryId)
+    (claim.kind === "pad" || claim.entryId === entryId)
   );
 }
 
@@ -132,11 +132,10 @@ export function berthedShips(
       continue;
     const binding = shipPrefabBinding(db, claim.shipId);
     if (!binding) continue;
-    const bay = claim.kind === "bay";
     ships.push({
       shipId: claim.shipId,
       berthId: claim.berthId,
-      kind: bay ? "bay" : pad ? "pad" : "collar",
+      kind: pad ? "pad" : "collar",
       collarM: claim.collarM,
       shiftM: claim.shiftM,
       pose: { x: claim.toX, y: claim.toY, heading: claim.toHeading },

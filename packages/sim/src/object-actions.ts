@@ -39,9 +39,8 @@ export type BodyPose =
 export interface ActorCondition {
   pose: BodyPose;
   dead?: boolean;
-  /** `link`: in a station's lift or on its stairs. `traversal`: between two
-   * decks of a ship, where the server accepts nothing until it is over. */
-  way?: "link" | "traversal";
+  /** In a station's lift or on its stairs. */
+  way?: "link";
 }
 
 export type ActionReason =
@@ -151,7 +150,6 @@ function refusal(
 ): ActionReason | undefined {
   const { pose, way } = actor,
     { verb } = offer;
-  if (way === "traversal") return "way";
   // The own seat is under the body: neither far nor in the way.
   if (LEAVES[verb]) return undefined;
   if (pose === "space") {

@@ -38,6 +38,7 @@ export function lastDisconnected(ctx: Context): boolean {
     const waiting = ctx.db.waitingProof.connectionId.delete(id);
     ctx.db.authSession.connectionId.delete(id);
     if (admitted || waiting) holdPlace(ctx, ctx.sender);
+    ctx.db.areaReady?.connectionId.delete(ctx.connectionId.toHexString());
     syncGameReadAccess(ctx.db, ctx.sender);
   }
   return !canConsume(ctx, ctx.sender);

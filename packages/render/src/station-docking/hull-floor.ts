@@ -1,10 +1,10 @@
 /**
- * The covers of a hangar floor made of old hull plates (#924): dark bare plates of many sizes, one in
+ * The plate of a landing pad made of old hull plates (#924): dark bare plates of many sizes, one in
  * five still in the worn paint of the ship it came from, joined by welds or by rows of rivets, and
  * scratched. All of it is laid out by numbers: two shapes, each drawn once, and no pictures.
  *
- * A cover is a row of 1 m that slides by itself, so every piece belongs to one row. A plate that is
- * wider than a row is drawn in as many parts, without a seam between them.
+ * It is laid in rows of 1 m. A plate that is wider than a row is drawn in as many parts, without a seam
+ * between them.
  */
 import { kitRandom } from "../station-kit/runs";
 import type { StationSink } from "../station/geometry";
@@ -14,14 +14,14 @@ export interface HullPlate {
   /** The first row and how many. */
   row: number;
   rows: number;
-  /** Metres behind the front of the covers. */
+  /** Metres from the end of the floor. */
   from: number;
   to: number;
   tone: Tone;
   painted: boolean;
   riveted: boolean;
 }
-/** Tops of the covers, as the kit has them. */
+/** Tops of the plates. */
 const TOP_M = -0.03,
   /** Half of the dark joint between two plates. */
   JOINT_M = 0.015,
@@ -93,18 +93,17 @@ export function hullPlates(
 
 /** One stretched copy of a shape. */
 interface Bit {
-  row: number;
-  /** Middle across the rows, in rows, and behind the front (m). */
+  /** Middle across the rows, in rows, and from the end (m). */
   u: number;
   s: number;
-  /** Along the cover, across it, and its top; `turn` in radians. */
+  /** Along the plate, across it, and its top; `turn` in radians. */
   long: number;
   wide: number;
   top: number;
   high: number;
   turn: number;
   tone: Tone;
-  /** Cut short where it slides under the rim; the others go as a whole. */
+  /** A plate; the welds and scratches on it are drawn only from near. */
   body: boolean;
 }
 
@@ -113,7 +112,6 @@ function bitsOf(plates: readonly HullPlate[], rows: number, length: number) {
     rivets: Bit[] = [],
     random = kitRandom(plates.length * 977 + rows);
   const body = (
-    row: number,
     u0: number,
     u1: number,
     from: number,
@@ -122,7 +120,6 @@ function bitsOf(plates: readonly HullPlate[], rows: number, length: number) {
     tone: Tone,
   ) =>
     boxes.push({
-      row,
       u: (u0 + u1) / 2,
       s: (from + to) / 2,
       long: to - from,
@@ -134,7 +131,6 @@ function bitsOf(plates: readonly HullPlate[], rows: number, length: number) {
       body: true,
     });
   const mark = (
-    row: number,
     u: number,
     s: number,
     long: number,
@@ -145,7 +141,6 @@ function bitsOf(plates: readonly HullPlate[], rows: number, length: number) {
     turn = 0,
   ) =>
     boxes.push({
-      row,
       u,
       s,
       long,
@@ -157,7 +152,7 @@ function bitsOf(plates: readonly HullPlate[], rows: number, length: number) {
       body: false,
     });
   for (let row = 0; row < rows; row++)
-    body(row, row, row + 1, 0, length, TOP_M - 0.02, JOINT);
+    body(row, row + 1, 0, length, TOP_M - 0.02, JOINT);
   /** A weld is laid in short runs, none quite like the last. */
   const weld = (long: number, put: (at: number, long: number) => void) => {
     const runs = Math.max(1, Math.round(long / 0.7));
@@ -168,7 +163,6 @@ function bitsOf(plates: readonly HullPlate[], rows: number, length: number) {
       long = to - from;
     for (let r = row; r < end; r++)
       body(
-        r,
         r + (r === row ? JOINT_M : 0),
         r + 1 - (r === end - 1 ? JOINT_M : 0),
         from + JOINT_M,
@@ -178,9 +172,8 @@ function bitsOf(plates: readonly HullPlate[], rows: number, length: number) {
       );
     const steel = () => times(BARE, 1.45 + random() * 0.5);
     if (riveted) {
-      const rivet = (r: number, u: number, s: number) =>
+      const rivet = (u: number, s: number) =>
         rivets.push({
-          row: r,
           u,
           s,
           long: 0.085,
@@ -194,26 +187,25 @@ function bitsOf(plates: readonly HullPlate[], rows: number, length: number) {
       const n = Math.max(1, Math.round((long - 2 * RIVET_IN_M) / RIVET_STEP_M));
       for (let i = 0; i <= n; i++) {
         const s = from + RIVET_IN_M + (i * (long - 2 * RIVET_IN_M)) / n;
-        rivet(row, row + RIVET_IN_M, s);
-        rivet(end - 1, end - RIVET_IN_M, s);
+        rivet(row + RIVET_IN_M, s);
+        rivet(end - RIVET_IN_M, s);
       }
       const across = wide - 2 * RIVET_IN_M,
         m = Math.max(1, Math.round(across / RIVET_STEP_M));
       for (let i = 1; i < m; i++) {
         const u = row + RIVET_IN_M + (i * across) / m;
-        for (const s of [from + RIVET_IN_M, to - RIVET_IN_M])
-          rivet(Math.floor(u), u, s);
+        for (const s of [from + RIVET_IN_M, to - RIVET_IN_M]) rivet(u, s);
       }
     }
     // Each joint is welded from one side only.
     if (!riveted && row)
       weld(long, (at, run) =>
-        mark(row, row, from + at, run, 0.06 + random() * 0.025, 0.012, steel()),
+        mark(row, from + at, run, 0.06 + random() * 0.025, 0.012, steel()),
       );
     if (!riveted && from)
       for (let r = row; r < end; r++)
         weld(1, (at, run) =>
-          mark(r, r + at, from, 0.06 + random() * 0.025, run, 0.013, steel()),
+          mark(r + at, from, 0.06 + random() * 0.025, run, 0.013, steel()),
         );
     // Paint goes first at the edges, down to the plate.
     if (painted)
@@ -226,7 +218,6 @@ function bitsOf(plates: readonly HullPlate[], rows: number, length: number) {
             deep = 0.03 + random() * random() * 0.17;
           if (random() < 0.5)
             mark(
-              at > 0 ? side : side - 1,
               side + Math.sign(at) * (JOINT_M + deep / 2),
               s + run / 2,
               run,
@@ -245,7 +236,6 @@ function bitsOf(plates: readonly HullPlate[], rows: number, length: number) {
         r = row + Math.floor(random() * wide),
         span = Math.min(0.45, (run / 2) * Math.abs(Math.sin(turn)) + 0.06);
       mark(
-        r,
         r + span + random() * (1 - 2 * span),
         from + reach + random() * Math.max(0, long - 2 * reach),
         run,
@@ -268,57 +258,39 @@ export const HULL_FLOOR_SHAPES = {
     sink.drum("metal", [0, 0, 0], 0.5, 1, { sides: 6, topRadius: 0.3 }),
 } as const;
 
-/** Copies of one shape, for one side of a channel. */
+/** Copies of one shape: where each stands, from the middle of the floor, and its paint. */
 export interface HullFloorBits {
+  places: Float32Array;
   paints: Float32Array;
-  /**
-   * Writes the places of all copies at `offset`. `start`: where the front of the covers of a row
-   * stands, from the middle of the channel; what lies beyond `limit` is gone.
-   */
-  place(
-    out: Float32Array,
-    offset: number,
-    start: (row: number) => number,
-    limit: number,
-    /** Of the berth's frame: where the middle is, to which side, and where a row begins. */
-    middle: number,
-    sign: 1 | -1,
-    rowAt: (row: number) => number,
-  ): void;
 }
 
-const copies = (bits: readonly Bit[]): HullFloorBits => ({
-  paints: Float32Array.from(bits.flatMap(({ tone }) => [...tone, 1])),
-  place(out, offset, start, limit, middle, sign, rowAt) {
-    bits.forEach((bit, i) => {
-      const o = offset + i * 16,
-        near = start(bit.row) + bit.s;
-      let { long } = bit,
-        at = near;
-      if (bit.body) {
-        const from = near - long / 2;
-        long = Math.max(0, Math.min(long, limit - from));
-        at = from + long / 2;
-      }
-      out.fill(0, o, o + 16);
-      out[o + 15] = 1;
-      // Without size it draws nothing.
-      if (long < 0.01 || (!bit.body && at > limit)) return;
-      const c = Math.cos(bit.turn),
-        s = Math.sin(bit.turn);
-      out[o] = c * long;
-      out[o + 2] = s * long;
-      out[o + 5] = bit.high;
-      out[o + 8] = -s * bit.wide;
-      out[o + 10] = c * bit.wide;
-      out[o + 12] = -(middle + sign * at);
-      out[o + 13] = bit.top - bit.high;
-      out[o + 14] = -(rowAt(bit.row) + bit.u - bit.row);
-    });
-  },
-});
+const copies = (
+  bits: readonly Bit[],
+  rows: number,
+  length: number,
+): HullFloorBits => {
+  const places = new Float32Array(bits.length * 16);
+  bits.forEach(({ s: at, u, long, wide, high, top, turn }, i) => {
+    const o = i * 16,
+      c = Math.cos(turn),
+      s = Math.sin(turn);
+    places[o] = c * long;
+    places[o + 2] = s * long;
+    places[o + 5] = high;
+    places[o + 8] = -s * wide;
+    places[o + 10] = c * wide;
+    places[o + 12] = length / 2 - at;
+    places[o + 13] = top - high;
+    places[o + 14] = rows / 2 - u;
+    places[o + 15] = 1;
+  });
+  return {
+    places,
+    paints: Float32Array.from(bits.flatMap(({ tone }) => [...tone, 1])),
+  };
+};
 
-/** One side of the floor: `far` from space, without what nobody sees from there. */
+/** The floor: `far` from space, without what nobody sees from there. */
 export function hullFloor(
   rows: number,
   length: number,
@@ -331,7 +303,7 @@ export function hullFloor(
     length,
   );
   return {
-    box: copies(far ? boxes.filter(({ body }) => body) : boxes),
-    rivet: copies(far ? [] : rivets),
+    box: copies(far ? boxes.filter(({ body }) => body) : boxes, rows, length),
+    rivet: copies(far ? [] : rivets, rows, length),
   };
 }

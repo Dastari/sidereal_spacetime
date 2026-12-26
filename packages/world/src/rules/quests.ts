@@ -14,7 +14,7 @@ import {
 } from "@sidereal/content/currencies";
 import { FIELD_RAW_MATERIALS } from "@sidereal/content/asteroid-fields";
 import { EXPERIENCE } from "@sidereal/content/progression";
-import { stationJob } from "@sidereal/content/station-jobs";
+import { jobWages, stationJob } from "@sidereal/content/station-jobs";
 import { HAUL_QUEST } from "@sidereal/content/station-hauls";
 import { ORDER_QUEST } from "@sidereal/content/station-orders";
 import {
@@ -803,13 +803,14 @@ export function removeCharacterRuleData(
 function questCard(questId: string, quest: Quest) {
   const job = isJobQuest(quest) ? stationJob(quest.job) : undefined;
   if (isJobQuest(quest) && !job) return undefined;
-  const pay = isJobQuest(quest)
-    ? {
-        credits: job!.pay.credits,
-        chits: { faction: job!.faction as string, amount: job!.pay.chits },
-        experience: EXPERIENCE.patrol,
-      }
-    : quest.reward;
+  const wages = job && jobWages(job),
+    pay = isJobQuest(quest)
+      ? {
+          credits: wages!.credits,
+          chits: { faction: job!.faction as string, amount: wages!.chits },
+          experience: EXPERIENCE.patrol,
+        }
+      : quest.reward;
   return {
     questId,
     name: quest.name,

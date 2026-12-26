@@ -1,9 +1,14 @@
 import type { InventoryState } from "@sidereal/canvas-ui";
 import { fixtureSide } from "@sidereal/sim/station-armoury";
+import { stationThingId } from "@sidereal/content/station-things";
+import { lineDesign } from "@sidereal/sim/factory-line-designs";
 import { stationPageScreens } from "@sidereal/sim/page-screens";
 import { stationRacks } from "@sidereal/sim/station-racks";
 import { stationSeat, stationSeatExits } from "@sidereal/sim/station-seats";
-import { stationStructure } from "@sidereal/sim/station-structure";
+import {
+  stationDeckId,
+  stationStructure,
+} from "@sidereal/sim/station-structure";
 import { holdsWeapons } from "@sidereal/sim/storage-shortcuts";
 import { expect, test } from "vitest";
 import { pointerOffers, readObjectTip } from "./object-tip";
@@ -13,10 +18,10 @@ import { droneName } from "./station-arena";
 import { stationTips } from "./station-tips";
 
 test("the desk in the room is the drone console: pointing at it offers to open it", () => {
-  const station = stationStructure("keystone", 1)!,
+  const station = stationStructure("keystone", 3)!,
     tips = stationTips(station, {
       spot: {
-        station: { stationId: "s", planId: "keystone", planRevision: 1 },
+        station: { stationId: "s", planId: "keystone", planRevision: 3 },
         deck: 2,
         x: 114.5,
         y: 46.4,
@@ -41,12 +46,12 @@ test("a hit on a drone names the drone", () => {
 });
 
 test("somebody with a job comes before the bar stool, and only then", () => {
-  const station = stationStructure("keystone", 1)!,
+  const station = stationStructure("keystone", 3)!,
     at = { x: 214.4, y: 86 };
   const first = (work: ReadonlySet<string>, sentTo?: ReadonlySet<string>) => {
     const tips = stationTips(station, {
       spot: {
-        station: { stationId: "s", planId: "keystone", planRevision: 1 },
+        station: { stationId: "s", planId: "keystone", planRevision: 3 },
         deck: 3,
         ...at,
       },
@@ -75,12 +80,12 @@ test("somebody with a job comes before the bar stool, and only then", () => {
 });
 
 test("one can sit down on the ring round the tree of the atrium", () => {
-  const station = stationStructure("keystone", 1)!,
+  const station = stationStructure("keystone", 3)!,
     seat = stationSeat(station, "tree-127/1")!,
     out = stationSeatExits(station, seat)[0]!;
   const tips = stationTips(station, {
     spot: {
-      station: { stationId: "s", planId: "keystone", planRevision: 1 },
+      station: { stationId: "s", planId: "keystone", planRevision: 3 },
       deck: seat.deck,
       ...out,
     },
@@ -95,8 +100,42 @@ test("one can sit down on the ring round the tree of the atrium", () => {
   expect([sit!.blocked, sit!.refusal]).toEqual([false, undefined]);
 });
 
+test("the large crates of a line open for whoever may use them, and nobody else hears of them (#1900)", () => {
+  const station = stationStructure("keystone", 3)!,
+    design = lineDesign("keystone-crystals")!,
+    [x, y] = design.origin,
+    id = stationThingId("store", "l#ore"),
+    row = {
+      ...{ id: "l", instanceId: "s", deckId: stationDeckId("s", 1), x, y },
+      ...{ designId: design.id, name: design.name, stateJson: "{}" },
+      ...{ layoutJson: JSON.stringify(design.layout), stockJson: "{}" },
+      ...{ savedMicros: 0n, mayOrder: true },
+    };
+  const crate = (cratesJson: string, opens: boolean) =>
+    stationTips(station, {
+      spot: {
+        station: { stationId: "s", planId: "keystone", planRevision: 3 },
+        ...{ deck: 1, x: x + 2, y: y + 7.5 },
+      },
+      people: [],
+      lines: [{ ...row, cratesJson }],
+      opens: (container) => opens && container === "box",
+    }).object(id);
+  expect(crate('{"ore":"box"}', true)?.offers).toMatchObject([
+    {
+      label: "Open QUARTZ CRATE",
+      run: { kind: "container", id: "box" },
+      distanceM: 0,
+    },
+  ]);
+  expect(crate('{"ore":"box"}', false)?.offers[0]).toMatchObject({
+    blocked: true,
+  });
+  expect(crate("{}", false)).toBeUndefined();
+});
+
 test("a gun in a rack can be equipped where it hangs, and the rack still opens", () => {
-  const station = stationStructure("keystone", 1)!,
+  const station = stationStructure("keystone", 3)!,
     rack = [...stationRacks(station).values()].find(({ policy }) =>
       holdsWeapons(policy),
     )!,
@@ -105,7 +144,7 @@ test("a gun in a rack can be equipped where it hangs, and the rack still opens",
     inventory = { items: [], containers: [] } as unknown as InventoryState;
   const tips = stationTips(station, {
     spot: {
-      station: { stationId: "s", planId: "keystone", planRevision: 1 },
+      station: { stationId: "s", planId: "keystone", planRevision: 3 },
       deck: rack.crate.deck,
       x,
       y,
@@ -127,13 +166,13 @@ test("a gun in a rack can be equipped where it hangs, and the rack still opens",
 });
 
 test("whoever stands at the drill panel starts the drill, and ends it there", () => {
-  const station = stationStructure("keystone", 1)!,
+  const station = stationStructure("keystone", 3)!,
     at = { x: 95.6, y: 52.4 };
   const first = (drill: boolean) =>
     readObjectTip({
       ...stationTips(station, {
         spot: {
-          station: { stationId: "s", planId: "keystone", planRevision: 1 },
+          station: { stationId: "s", planId: "keystone", planRevision: 3 },
           deck: 3,
           ...at,
         },
@@ -150,11 +189,11 @@ test("whoever stands at the drill panel starts the drill, and ends it there", ()
 });
 
 test("the wall of screens in the security room goes to the next camera and back", () => {
-  const station = stationStructure("keystone", 1)!,
+  const station = stationStructure("keystone", 3)!,
     offers = (feeds: { screenId: string; slot: number; cameraId: string }[]) =>
       stationTips(station, {
         spot: {
-          station: { stationId: "s", planId: "keystone", planRevision: 1 },
+          station: { stationId: "s", planId: "keystone", planRevision: 3 },
           deck: 3,
           x: 86,
           y: 45.1,
@@ -178,7 +217,7 @@ test("the wall of screens in the security room goes to the next camera and back"
 
 test("the terminal of a shop and the board of its jobs open their page, each from its own place", () => {
   let lit = false;
-  const station = stationStructure("keystone", 1)!,
+  const station = stationStructure("keystone", 3)!,
     offers = (id: string, metresBefore: number) => {
       const place = stationPageScreens(station).find((p) => p.id === id)!,
         turn = (place.facingDeg * Math.PI) / 180,
@@ -188,7 +227,7 @@ test("the terminal of a shop and the board of its jobs open their page, each fro
         },
         tips = stationTips(station, {
           spot: {
-            station: { stationId: "s", planId: "keystone", planRevision: 1 },
+            station: { stationId: "s", planId: "keystone", planRevision: 3 },
             ...{ deck: place.deck, ...at },
           },
           people: [],

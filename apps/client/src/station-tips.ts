@@ -78,7 +78,8 @@ import {
   openableFixtures,
   type StationSpot,
 } from "./station-arena";
-import { machineTips } from "./station-factory";
+import { lineStores, machineTips } from "./station-factory";
+import { lineStoreTips } from "./ship-tips";
 import { pageScreenThing, pageScreenTip } from "./page-screens";
 import {
   type PageScreenPlace,
@@ -98,6 +99,8 @@ export interface StationTipsInput {
   /** The character sits or lies on something here. */
   sitting?: boolean;
   lines: Iterable<FactoryLineRow>;
+  /** Whether the server lets this container be opened from here. */
+  opens?: (containerId: string) => boolean;
   ways?: Pick<StationWaysView, "near" | "door" | "call">;
   airlock?: StationAirlockAction;
   /** Hatches one could go out by, if one stood there. */
@@ -852,6 +855,14 @@ export function stationTips(
       },
       input.lines,
     ));
+  let stores: TipObject[] | undefined;
+  /** Only the lines whose crates one may use name them, so there is nothing to refuse. */
+  const storeThings = () =>
+    (stores ??= lineStoreTips(
+      lineStores(stationDeckId(stationId, spot.deck), input.lines),
+      spot,
+      input.opens,
+    ));
 
   /** The page is the window of the counter, so the same rule says who gets it. */
   function pageThing(place: PageScreenPlace): TipObject {
@@ -900,7 +911,9 @@ export function stationTips(
             (key.slice(0, cut) === "door" ? doorThing(id) : liftThing(id)) ?? []
           );
         }),
-        ...machineThings().filter(({ box }) => here(box) <= NEAR_M),
+        ...[...machineThings(), ...storeThings()].filter(
+          ({ box }) => here(box) <= NEAR_M,
+        ),
         ...pageThings
           .filter(({ at: [x, y] }) => away({ x, y }) <= NEAR_M + 1)
           .map(pageThing),
@@ -931,6 +944,8 @@ export function stationTips(
               .filter((place) => pageScreenThing(place.id) === id)
               .map(pageThing)[0]
           );
+        case "store":
+          return storeThings().find((store) => store.id === id);
         case "staff": {
           const counter = counterOf(station, about.id);
           return counter ? { ...read(counter), id } : personThing(about.id);

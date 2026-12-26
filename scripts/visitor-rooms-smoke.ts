@@ -8,6 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { DbConnection, tables } from "../packages/net/src/generated";
+import { PLAIN_VIEWS } from "./visibility-leak-smoke";
 import { prefabShipObjects } from "../packages/sim/src/prefab-deck-objects";
 import { isRoomSocket } from "../packages/content/src/wayfarer-furnishings";
 import type { ownerSql } from "./lifecycle-smoke";
@@ -68,7 +69,7 @@ export async function visitorRoomsSmoke(options: {
       .onConnect((c) => {
         c.subscriptionBuilder()
           .onApplied(() => (spyReady = true))
-          .subscribe(Object.values(tables) as never);
+          .subscribe(PLAIN_VIEWS.map((key) => tables[key]) as never);
       })
       .build();
     open.push(spy);

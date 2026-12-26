@@ -15,12 +15,12 @@ import { stationRoomsAhead } from "./near-rooms";
 import { createStationView } from "./station-view";
 import { createStationAhead } from "./ahead";
 import type { StationVessel } from "./vessel";
-import { berthDoorstep } from "@sidereal/sim/station-doorstep";
+import { berthDoorDeck, berthDoorstep } from "@sidereal/sim/station-doorstep";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { berthFrame } from "@sidereal/sim/station-docking";
 
-const KEYSTONE = { id: "k", planId: "keystone", planRevision: 1 };
-const station = stationStructure("keystone", 1)!;
+const KEYSTONE = { id: "k", planId: "keystone", planRevision: 3 };
+const station = stationStructure("keystone", 3)!;
 const hq = station.plan.rooms.find(({ id }) => id === "hq")!;
 const inHq: [number, number] = [
   (hq.rect[0] + hq.rect[2]) / 2,
@@ -341,9 +341,10 @@ it("shows the room behind the hatch to somebody in the tube of a docked ship", (
 });
 
 it("knows the place inside every berth, and none for somebody in space", () => {
-  for (const { id, room } of station.plan.berths) {
-    const at = berthDoorstep(station, id);
-    if (at) expect(station.roomAt(2, ...at)?.id, id).toBe(room);
+  for (const { id, room, hangar } of station.plan.berths) {
+    const at = berthDoorstep(station, id),
+      deck = berthDoorDeck(station, id);
+    if (at) expect(station.roomAt(deck, ...at)?.id, id).toBe(hangar ?? room);
   }
   expect(berthDoorstep(station, "N2")).toBeDefined();
   expect(berthDoorstep(station, "none")).toBeUndefined();

@@ -76,7 +76,7 @@ function world(
     ownLawCase: rows(),
     ownStationBerth: rows(),
     visibleStations: rows([
-      { stationId: "s1", planId: "keystone", planRevision: 1 },
+      { stationId: "s1", planId: "keystone", planRevision: 3 },
     ]),
     visibleStationSections: rows(),
     ownShips: rows([{ id: "wren", name: "Morning Star" }]),
@@ -336,7 +336,7 @@ it("offers for resale only what this shop deals in", () => {
 });
 it("says at a shelf what only the counter does, before the press (#1241)", () => {
   const shop = stationShop("general")!,
-    station = stationStructure("keystone", 1)!,
+    station = stationStructure("keystone", 3)!,
     { desks, displays, rooms } = shopLayout(station, shop)!,
     room = station.rooms.get(rooms[0]!)!,
     wing = station.plan.wings.find((w) => w.id === room.wing)!;
@@ -517,7 +517,7 @@ it("shows the player's own order first, with its time, and no second one can be 
   ]);
 });
 it("points back to the Ship Hall counter when the server refuses to open the builder", async () => {
-  const station = stationStructure("keystone", 1)!,
+  const station = stationStructure("keystone", 3)!,
     layout = shopLayout(station, stationShop("ship-hall")!)!,
     wing = station.plan.wings.find((w) => w.id === layout.wing)!,
     // Approach from the west of every service position at this counter.
@@ -637,7 +637,7 @@ it("offers the counter, and each item on show in the quality that is left", () =
     refusal: undefined,
   });
   const { definitionId } = shopLayout(
-      stationStructure("keystone", 1)!,
+      stationStructure("keystone", 3)!,
       shop,
     )!.displays.find((d) => d.piece.includes("/stand.plinth-"))!,
     offer = shopOffers(shop).find((o) => o.definitionId === definitionId)!;

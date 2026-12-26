@@ -19,7 +19,6 @@ import {
   type SecuredCargoAssembly,
 } from "@sidereal/sim/cargo-carrier-assembly";
 import type { CargoGrid } from "@sidereal/sim/construction-cargo";
-import { ownCargoCarriers } from "./construction-cargo-carrier-views";
 import {
   assertCargoStackMass,
   cargoCarrierPayloadMass,
@@ -325,40 +324,4 @@ test("unknown or invalid nested liquid cannot disappear from supported load", ()
     amountLitres: 6,
   });
   expect(() => cargoCarrierPayloadMass(f.ctx, "m00")).toThrow("liquid mass");
-});
-
-test("carrier projection follows accepted interior/deck access without requiring a standing actor", () => {
-  const f = fixture();
-  f.addFuel("m00", 1);
-  const visible = [{ id: "instance", revision: 1n }];
-  let location = { instanceId: "instance", deckId: "deck", revision: 1n };
-  const ctx = {
-    ...f.ctx,
-    db: {
-      ...f.ctx.db,
-      readableForTest: visible,
-      character: {
-        by_owner: {
-          filter: () => [{ id: "actor", connected: true, shipId: "instance" }],
-        },
-      },
-      constructionLocation: { characterId: { find: () => location } },
-      station: { shipId: { find: () => ({ occupantId: "actor" }) } },
-    },
-  } as unknown as CargoCarrierContext;
-  const rows = ownCargoCarriers(ctx);
-  expect(rows).toHaveLength(6);
-  expect(rows.find((r) => r.containerId === "m00")!.payloadMassKg).toBeCloseTo(
-    4.6,
-  );
-  expect(rows.every((r) => !("items" in r) && !("documentJson" in r))).toBe(
-    true,
-  );
-  location = { ...location, deckId: "other-deck" };
-  expect(ownCargoCarriers(ctx)).toEqual([]);
-  location = { instanceId: "instance", deckId: "deck", revision: 2n };
-  expect(ownCargoCarriers(ctx)).toEqual([]);
-  location = { instanceId: "instance", deckId: "deck", revision: 1n };
-  visible.length = 0;
-  expect(ownCargoCarriers(ctx)).toEqual([]);
 });

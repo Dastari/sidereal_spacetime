@@ -431,7 +431,7 @@ describe("station drafts", () => {
 
     // Unchanged draft cannot be published
     expect(() => change(draftId, { do: "publish" })).toThrow(
-      "No changes since authored revision 1",
+      "No changes since authored revision 3",
     );
 
     // Removing protected room, door, or service fixture is refused
@@ -529,7 +529,7 @@ describe("station drafts", () => {
     const compiledAuthored = stationStructureFor(db(), {
       stationId: "keystone-authored",
       planId: "keystone",
-      planRevision: 1,
+      planRevision: 3,
     });
     expect(
       compiledAuthored?.plan.rooms.find((r) => r.id === "wharf")?.name,
@@ -705,7 +705,7 @@ describe("take over live vessel into a new draft", () => {
         writeStation(ctx, {
           stationId: "keystone-live-1",
           planId: "keystone",
-          planRevision: 1,
+          planRevision: 3,
           factionId: "security",
           systemId,
           x: 9000,

@@ -4,7 +4,11 @@ import { stationCameras, type StationCamera } from "./station-cameras";
 import { KEYSTONE_FURNISH } from "./station-furnish";
 import { KEYSTONE_PLAN } from "./station-plan";
 import { stationGlass } from "./station-screen-glass";
-import type { ScreenShape, ScreenTheme } from "./world-screens";
+import {
+  placeTheme,
+  type ScreenShape,
+  type ScreenTheme,
+} from "./world-screens";
 
 /** `public`: places where anybody may be. `security`: every camera of the station,
  * for its staff and for who got in. */
@@ -126,7 +130,7 @@ function hung(
   facingDeg?: number,
 ): Omit<
   StationScreen,
-  "id" | "pixelsWide" | "theme" | "readM" | "seeM" | "access" | "slots"
+  "id" | "pixelsWide" | "readM" | "seeM" | "access" | "slots"
 > {
   const glass = glasses.find(
     (g) =>
@@ -138,6 +142,10 @@ function hung(
   const { deck, at, leanDeg, widthM, heightM, wallM } = glass;
   return {
     ...{ deck, room, at, leanDeg, widthM, heightM, wallM },
+    theme: placeTheme(
+      KEYSTONE_PLAN,
+      KEYSTONE_PLAN.rooms.find((r) => r.id === room),
+    ),
     ...{ facingDeg: glass.facingDeg, shape: "flat", hung: true },
   };
 }
@@ -146,9 +154,9 @@ const HQ_WALL = hung("screen.wall.4", "hq"),
 /** One picture on the whole glass, with the page of the interface over it. */
 const BRIEFING: Pick<
   StationScreen,
-  "readM" | "seeM" | "theme" | "access" | "page" | "slots"
+  "readM" | "seeM" | "access" | "page" | "slots"
 > = {
-  ...{ readM: 5, seeM: 14, theme: "plain", access: "public", page: "cameras" },
+  ...{ readM: 5, seeM: 14, access: "public", page: "cameras" },
   slots: [
     {
       ...{ x: 0, y: 0, w: 1, h: 1 },
@@ -161,7 +169,6 @@ const KEYSTONE: readonly StationScreen[] = [
     id: "screen-hq-wall",
     ...HQ_WALL,
     pixelsWide: 768,
-    theme: "security",
     ...{ readM: 5, seeM: 14 },
     access: "security",
     slots: slotsOf(HQ_WALL.widthM, HQ_WALL.heightM)(
@@ -178,7 +185,6 @@ const KEYSTONE: readonly StationScreen[] = [
     id: "screen-hq-north",
     ...hung("screen.wall.2", "hq"),
     pixelsWide: 512,
-    theme: "security",
     ...{ readM: 5, seeM: 14 },
     access: "security",
     slots: [
@@ -193,7 +199,6 @@ const KEYSTONE: readonly StationScreen[] = [
     id: "screen-atrium-north",
     ...ATRIUM_BOARD,
     pixelsWide: 384,
-    theme: "plain",
     ...{ readM: 4, seeM: 12 },
     access: "public",
     slots: slotsOf(

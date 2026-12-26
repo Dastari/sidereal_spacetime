@@ -83,8 +83,6 @@ const PRIMARY: Record<string, string> = {
   evaBody: "characterId",
   characterVitals: "characterId",
   shipLogicTimer: "key",
-  constructionStairWalk: "characterId",
-  constructionTraversal: "characterId",
   shipPolicy: "key",
   lifecycleEvent: "eventId",
   objectLifecycle: "objectId",

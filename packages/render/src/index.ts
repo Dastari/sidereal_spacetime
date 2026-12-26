@@ -1,3 +1,4 @@
+import type { SeenGiant } from "./mining/look/giants";
 import type { ShipStrike } from "./environment/area-strike";
 import type { AreaView } from "./environment/area-view";
 import {
@@ -9,7 +10,6 @@ import {
   createStationDockingView,
   landingPadSeen,
   openHangars,
-  shipsUnderRoof,
   type StationDockingState,
   withoutUnseenHangar,
 } from "./station-docking";
@@ -632,6 +632,8 @@ export type SceneState = {
   dead?: boolean;
   vistaId?: string;
   spaceRegion?: SpaceRegion;
+  /** Giant asteroids near by, with their inside if the player may know it (#1752). */
+  giants?: readonly SeenGiant[];
   /** A free camera (#876): whole decks of a station within this reach, closed doors or not. */
   overview?: { readonly reachM: number };
   /** Active scripted station scene (#876): local-only camera and player puppet pose; keeps interior visibility rules. */
@@ -886,7 +888,6 @@ const LOAD_SLICE_MS = 8;
 /** Nobody walks this far between two states. */
 const RELOCATED_M = 8;
 /** No ship, for sets that are usually empty. */
-const NO_IDS: ReadonlySet<string> = new Set();
 /** The last picture of a station waits this long for somebody to be aboard their ship. */
 const LEAVING_S = 1;
 /** Within this distance of a gate a jump may come, and this long after the first picture the page is quiet. */
@@ -1076,8 +1077,6 @@ async function buildWorld(
   const docks = createStationDockingView(scene);
   const surround = createStationSurround(scene);
   let docksNow: StationDockingState | undefined;
-  /** Ships under the closed roof of a hangar. */
-  let stowed: ReadonlySet<string> = NO_IDS;
   /** Height of the stairs of the ship that stands in the hangar with the player. */
   const stairsM = (x: number, y: number) =>
       Math.max(
@@ -1212,8 +1211,7 @@ async function buildWorld(
                 z,
                 nowMs / 1000,
               ),
-            hidden: (id) =>
-              environment.jumpCovers || inTheLight.has(id) || stowed.has(id),
+            hidden: (id) => environment.jumpCovers || inTheLight.has(id),
             heightM: (id) => {
               const ship = docksNow?.landed?.find((s) => s.shipId === id);
               return ship ? padLiftM - ship.dropM : 0;
@@ -3645,12 +3643,6 @@ async function buildWorld(
               shipRoot,
               constructionFrame ?? { centerX: 0, centerY: 0, halfExtent: 16 },
               walkingElevation,
-              displayed,
-              docksNow && {
-                plan: docksNow.plan,
-                pose: docksNow.pose,
-                berthId: docksNow.viewer?.berthId,
-              },
               // Under a landing pad all that lies above goes, as its hatch shuts.
               pad?.openM,
             )
@@ -3667,8 +3659,6 @@ async function buildWorld(
                 halfY: (buildRoom.y1 - buildRoom.y0) / 2,
               },
               walkingElevation,
-              displayed,
-              undefined,
             )
           : undefined,
       )
@@ -3706,6 +3696,7 @@ async function buildWorld(
       reducedMotion: state.reducedMotion ?? false,
       reducedFlash: state.reducedFlash,
       bodies: wholeBodies,
+      giants: focusedBodyId ? undefined : state.giants,
       sight: bodies,
       ships: () =>
         [...(remoteShips?.seen() ?? [])].map(({ center, radius }) => ({
@@ -3901,6 +3892,7 @@ async function buildWorld(
         antialiasing.snapshot().effective.mode !== "off",
         eva ? undefined : avatar.getAbsolutePosition(),
         looseGone,
+        prefabView?.machinery,
       )
     ) {
       fastSnapshot?.invalidate();
@@ -3997,12 +3989,11 @@ async function buildWorld(
       fastSnapshot?.invalidate();
       flightActiveSet.invalidate();
     }
-    stowed = NO_IDS;
-    if (docksNow) {
-      const open = openHangars(docksNow, viewerPoint());
-      stationExteriors.setOpenRoofs(docksNow.stationId, open);
-      stowed = shipsUnderRoof(docksNow, open);
-    }
+    if (docksNow)
+      stationExteriors.setOpenRoofs(
+        docksNow.stationId,
+        openHangars(docksNow, viewerPoint()),
+      );
     const servicing = repairDrones.update(
       vesselPresented ? state.repairBays : undefined,
       state.mountShipId,
@@ -5246,6 +5237,7 @@ async function buildWorld(
     /** So many pixels of the page in the browser is a glass high. */
     pageScreenHigh: (id: string) =>
       (pageScreens()?.high(id) ?? 0) * canvas.clientHeight,
+    pageScreenWarning: (id: string) => stationVessel?.screenWarning(id),
     pageScreenDrawing: (id: string) => pageScreens()?.drawing(id),
     shipObjectAt(point: { clientX: number; clientY: number }) {
       return (

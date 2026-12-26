@@ -55,7 +55,7 @@ RUNNING_TABLES = {
     'ship_motion',
     'ship_run', 'ship_running', 'ship_burner_shown', 'ship_burner_meter', 'ship_fuel_shown', 'ship_fuel_meter',
     'ship_lamps', 'ship_lamp_aim', 'ship_lamp_wish', 'ship_power_meter', 'ship_power_level', 'ship_power_state', 'ship_tanks_shown', 'ship_jets_shown', 'ship_engines_shown',
-    'ship_plumes', 'ship_vicinity', 'space_contacts',
+    'ship_plumes', 'ship_vicinity', 'ship_area', 'area_ready', 'space_contacts',
     # The keys that others hold, the rest and the drone bays of their ships: somebody may play during an upgrade.
     'input', 'ship_rest', 'ship_repair_bay',
 }

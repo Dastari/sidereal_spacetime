@@ -319,7 +319,7 @@ test(
       placeOnStation(ctx, me, "keystone", counterOf(SHIP_BUILD_SHOP_ID)),
     );
     // It gets hot, and the counter says what is missing.
-    expect(() => start([laser])).toThrow(/Heat surplus/);
+    expect(() => start([laser])).toThrow(/makes \d+ kW more heat/);
     operator((ctx) => placeOnStation(ctx, me, "keystone", counterOf(POWER)));
     buy("part.radiator.sm", POWER);
     operator((ctx) =>

@@ -67,12 +67,11 @@ interface Reach {
   onward?: string;
 }
 
-/** Where people leave the station: a ship at its collar, gate, bay or landing pad. At a cargo berth
+/** Where people leave the station: a ship at its collar, gate or landing pad. At a cargo berth
  * no ship is fast. A suit lock leads into space: only for whoever reaches nothing else. */
 const LEAVES: Record<StationBerth["kind"], "first" | "last" | undefined> = {
   collar: "first",
   gate: "first",
-  bay: "first",
   pad: "first",
   eva: "last",
   cargo: undefined,
@@ -93,6 +92,23 @@ function waysOf(plan: StationPlan) {
   let ways = staffWays.get(plan);
   if (!ways) staffWays.set(plan, (ways = stationWays(plan, "staff")));
   return ways;
+}
+
+/** Panels in the rooms beside the place itself go on with it. */
+export function stationAlertRooms(
+  plan: StationPlan,
+  danger: ReadonlySet<string>,
+) {
+  const ways = waysOf(plan);
+  const near = new Set(danger);
+  for (const { rooms, across } of ways.nodes.values())
+    if (rooms.some((room) => danger.has(room)))
+      for (const room of [
+        ...rooms,
+        ...across.flatMap(({ node }) => ways.nodes.get(node)!.rooms),
+      ])
+        near.add(room);
+  return near;
 }
 
 export function stationRoutes(plan: StationPlan, blocks: StationBlocks = {}) {

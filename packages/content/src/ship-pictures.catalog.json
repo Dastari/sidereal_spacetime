@@ -60,8 +60,8 @@
     "beamM": 18.05
   },
   "fed.m.crest-plan": {
-    "revision": 3,
-    "sha256": "4836e04eeb12e4e1c4cedb7f212bb2b5c9f485788da92f77cb1d6b03ac0aeb22",
+    "revision": 4,
+    "sha256": "dbe02797ccc73268dbdf5188ca727d1db7889a29d8db4614c7ada4b71bd23a98",
     "lengthM": 32.22,
     "beamM": 16.91
   },
@@ -72,8 +72,8 @@
     "beamM": 20.03
   },
   "ind.m.mule-plan": {
-    "revision": 4,
-    "sha256": "4da0d7b70cbbd12d429b5b88b449f08398d4984a3c06e051d2016983f0ebfb41",
+    "revision": 5,
+    "sha256": "362663163544102316e6cdedd540fbd260fc03bf67307852793ef4445a6ae262",
     "lengthM": 33.01,
     "beamM": 17.39
   },
@@ -108,8 +108,8 @@
     "beamM": 22.01
   },
   "fed.l.albatross-plan": {
-    "revision": 3,
-    "sha256": "5aeb4adbf2c635a647eb90287a9533719a2960eae76ff680e328e2806f4d2c1b",
+    "revision": 4,
+    "sha256": "3fcccb179211c8de54f97cac586d55b12175dfd4100cd3552d6b1b6a1086c6c0",
     "lengthM": 49.34,
     "beamM": 22.06
   },

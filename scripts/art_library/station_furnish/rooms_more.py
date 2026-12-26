@@ -575,9 +575,8 @@ def mess():
 
 
 def _bay(name, w, d, door, window, side=True, hopper=False):
-    """Edges of a hangar bay: the middle stays free for the ship. Its floor is made of covers that slide
-    (packages/sim/src/station-channel.ts): things stand only on the 4 m at the back and, where the bay is
-    wide enough for `side`, on the 1.5 m along its walls. A `hopper` takes the north end of the back."""
+    """Edges of a large hall for goods: the middle stays free. Things stand only on the 4 m at the back and,
+    where it is wide enough for `side`, on the 1.5 m along its walls. A `hopper` takes the north end of the back."""
     r = Room(name, window=window)
     hi = d - (6.4 if hopper else 2.2)
     y, i = 1.0, 0

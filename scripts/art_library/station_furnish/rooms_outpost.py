@@ -140,7 +140,6 @@ def workshop():
     r.put("drum.cable", 2.2, 0.65, 0, AMBER)
     r.put("cart.tool", 5.2, 9.3, 0, RED)
     r.put("barrel.4", 13.1, 6.6, 0, RED)
-    # Last in the list: TUMBE_BOTH_FURNISH leaves them out, where the old bay is still open behind them.
     r.wall("s", 7.0, ["bench.work.3"], gap=0)
     r.wall("s", 5.0, ["cage.2"], AMBER)
     r.person("crew.b", 3.0, 7.6, 0)

@@ -91,11 +91,14 @@ function open(
   const words: string[] = [],
     heights = new Map<string, number[]>(),
     lefts = new Map<string, number>(),
+    boxes: { text: string; x: number; y: number; w: number }[] = [],
     circles: number[][] = [];
   const text = f.ui.text.bind(f.ui);
   vi.spyOn(f.ui, "text").mockImplementation((...a) => {
     words.push(a[0]);
     lefts.set(a[0], a[1]);
+    // The fixture gives every letter seven pixels.
+    boxes.push({ text: a[0], x: a[1], y: a[2], w: a[0].length * 7 });
     heights.set(a[0], [...(heights.get(a[0]) ?? []), a[2]]);
     return text(...a);
   });
@@ -104,7 +107,11 @@ function open(
   });
   const chart = createTacticalMap(f.ui, actions as GameUIActions);
   let state = { ...base, ...first } as GameUIState;
-  f.ui.draw = () => void chart.draw(state);
+  f.ui.draw = () => {
+    // One picture only.
+    boxes.length = 0;
+    chart.draw(state);
+  };
   const show = (patch: Partial<GameUIState> = {}) => {
     state = { ...state, ...patch };
     words.length = circles.length = 0;
@@ -129,6 +136,7 @@ function open(
     heights,
     lefts,
     circles,
+    boxes,
     menu,
   };
 }
@@ -356,7 +364,7 @@ it("shows a station a whole star system away with its distance, and sets a cours
 
 it("keeps the names of two places on one spot apart, and calls neither a waypoint", () => {
   const gate = { x: 6e5, y: 5.5e5 };
-  const { show, click, heights } = open(
+  const { show, click, words, heights, lefts } = open(
     {},
     {
       x: -3e8,
@@ -376,9 +384,77 @@ it("keeps the names of two places on one spot apart, and calls neither a waypoin
   show();
   // Only the bar with the autopilot, at the bottom, may say it.
   for (const y of heights.get("Waypoint") ?? []) expect(y).toBeGreaterThan(500);
-  expect(
-    Math.abs(heights.get("KEYSTONE")![0]! - heights.get("FAR GATE")![0]!),
-  ).toBeGreaterThan(30);
+  // On both sides of the one spot.
+  expect(lefts.get("KEYSTONE")! - lefts.get("FAR GATE")!).toBeGreaterThan(80);
+  expect(words).toContain("EDGE");
+});
+
+it("writes no name over another on a phone, and always that of the own ship and of the task (#1868)", () => {
+  // A dozen things within a few hundred metres, with 25 metres to a pixel.
+  const at = (i: number) => ({
+      x: Math.round(Math.cos(i * 2.4) * i * 160),
+      y: Math.round(Math.sin(i * 2.4) * i * 160),
+    }),
+    contacts = [1, 2, 3, 4].map((i) => ({
+      ...{ shipId: "s" + i, name: "Hauler " + i, faction: "Orion Crest" },
+      ...{ hostile: false, atWar: false, heading: 0, ...at(i) },
+    })),
+    stations = [
+      { id: "k", kind: "station" as const, name: "Keystone", ...at(5) },
+      { id: "g", kind: "gate" as const, name: "Far Gate", ...at(6) },
+      { id: "o", kind: "station" as const, name: "Outpost", ...at(7) },
+    ],
+    crowd = {
+      ...tactical,
+      waypoint: at(8),
+      stations,
+      finds: [
+        { id: "w", name: "Wake", note: "Just now", heading: 0, ...at(9) },
+      ],
+      leads: [
+        {
+          ...{ id: "ice", name: "Pirates in the ice", ...at(10) },
+          ...{ radiusM: 900, note: "2 facts", ageS: 7200 },
+        },
+      ],
+    },
+    task = { x: -900, y: 100, lines: ["Hand over the parcel"] },
+    { chart, show, words, boxes } = open(
+      { chartContacts: () => contacts },
+      { objective: task, tactical: crowd },
+      [390, 844],
+    ),
+    check = () => {
+      const seen = boxes.filter((b) => b.text && b.y > 56 && b.y < 844 - 56);
+      for (const [i, a] of seen.entries())
+        for (const b of seen.slice(i + 1))
+          expect(
+            a.x + a.w <= b.x ||
+              b.x + b.w <= a.x ||
+              a.y + 14 <= b.y ||
+              b.y + 14 <= a.y,
+            JSON.stringify([a, b]),
+          ).toBe(true);
+    };
+  for (const across of [3000, 5000, 20000, 60000]) {
+    chart.show(
+      { ...base, objective: task, tactical: crowd },
+      { x: 0, y: 0, across },
+    );
+    show();
+    check();
+    expect(words).toContain("BASTION");
+    // From far away the task has the mark of the nearest place, and its name.
+    expect(words).toContain(
+      across < 9000 ? "Hand over the parcel" : "FAR GATE",
+    );
+  }
+  // From far away there is no room for all of them.
+  expect(words).not.toContain("PIRATES IN THE ICE");
+  // A task at a station: its name is that of the station, which wins as well.
+  show({ objective: { ...at(7), lines: ["Dock"] } });
+  expect(words).toContain("OUTPOST");
+  check();
 });
 
 it("names a wake at the own ship below the name of the ship, and one further off beside itself", () => {

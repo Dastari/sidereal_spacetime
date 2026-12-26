@@ -858,6 +858,7 @@ export function createStationSigns(
       unsafeRooms = unsafe;
       if (station.now.level !== "evacuation") showEscape();
     },
+    panels: () => station,
     /** The ways out that the panels show while everybody has to leave. */
     escape: () =>
       station.now.level === "evacuation" ? station.routes : undefined,

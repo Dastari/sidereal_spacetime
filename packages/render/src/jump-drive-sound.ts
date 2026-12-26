@@ -1,3 +1,4 @@
+import { voiceLimit } from "./sound-engine";
 /** Sounds carried through the player's own hull (#248). The mouth, travel
  * and arrival belong to gate-sounds. Nothing here starts a second journey. */
 import {
@@ -108,7 +109,7 @@ export function createJumpDriveSound(
   function start(s: JumpDriveSoundState, cue: Cue) {
     const url = jumpDriveUrl(s.size, cue);
     const buffer = bank.get(url);
-    if (!buffer || voices.size >= 5) return;
+    if (!buffer || voices.size >= voiceLimit.drive) return;
     const source = ctx.createBufferSource(),
       gain = ctx.createGain();
     const loop = cue === "idle" || cue === "hold" || cue === "damaged";

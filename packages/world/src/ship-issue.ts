@@ -71,10 +71,7 @@ export function issuePrefabShip(
     db.station.shipId.find(source)?.occupantId ||
     db.constructionPilotSeat.characterId.find(actor.id) ||
     db.couchSeat.characterId.find(actor.id) ||
-    db.constructionTraversal.characterId.find(actor.id) ||
-    db.constructionStairWalk.characterId.find(actor.id) ||
     db.constructionPassengerVisit.characterId.find(actor.id) ||
-    db.constructionReviewOrigin.characterId.find(actor.id) ||
     db.evaBody.characterId.find(actor.id) ||
     db.evaAirlockCycle.characterId.find(actor.id)
   )

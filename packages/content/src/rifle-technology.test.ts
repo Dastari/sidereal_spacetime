@@ -19,7 +19,8 @@ it("leaves the original look keys alone and gates just the supported weapon fits
   expect(handTechnology("rifle", key, 3)).toBeUndefined();
   expect(handTechnology("rifle", key, 4)).toBe(4);
   expect(handTechnology("beam-rifle", "3...t6")).toBeUndefined();
-  expect(handTechnology("smg", key)).toBeUndefined();
+  expect(handTechnology("smg", key, 4)).toBe(4);
+  expect(handTechnology("cargo-box", key, 4)).toBeUndefined();
   expect(crewStudyItem({ id: "rifle" })?.files).toEqual(
     first.items["item.rifle"].files,
   );
@@ -56,6 +57,14 @@ for (const gun of [
   "pistol",
   "heavy-gun",
   "vantage-ballistic",
+  "rail-rifle",
+  "revet-ballistic",
+  "baton",
+  "mining-drill",
+  "utility-cutter",
+  "repair-tool",
+  "smg",
+  "compact-carbine",
 ]) {
   const archive = readFileSync(
     "assets/source/crew/technology/" + gun + ".kit.gz",
@@ -148,6 +157,14 @@ it.each([
   "pistol",
   "heavy-gun",
   "vantage-ballistic",
+  "rail-rifle",
+  "revet-ballistic",
+  "baton",
+  "mining-drill",
+  "utility-cutter",
+  "repair-tool",
+  "smg",
+  "compact-carbine",
 ])(
   "keeps %s rig, actions, shared buffers, triangle limits and inventory pictures",
   (id) => {
@@ -188,7 +205,13 @@ it.each([
         expect(current.sockets).toEqual(base.sockets);
         expect(current.clips).toEqual(base.clips);
         expect(current.count).toBeLessThanOrEqual(base.count);
-        expect(current.names).toContain("vent");
+        if (
+          ["baton", "mining-drill", "utility-cutter", "repair-tool"].includes(
+            id,
+          )
+        )
+          expect(current.names).toEqual(base.names);
+        else expect(current.names).toContain("vent");
         if (id === "pistol" || id === "shotgun")
           expect(current.accentTriangles).toBeGreaterThanOrEqual(10);
         if (id === "rifle" && lod === "far")

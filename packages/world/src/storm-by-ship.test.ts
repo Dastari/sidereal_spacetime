@@ -67,6 +67,8 @@ function heartOfStorm(prefabId: string, seed: number) {
 test.each([
   // No shield: the outside parts wear from the beginning.
   { id: "fed.s.wren-plan", seed: 71, wornS: [0, 4] },
+  // One small generator on a hull of 750 m² and more holds for a few seconds (#1881).
+  { id: "fed.m.crest-plan", seed: 74, wornS: [4, 9] },
   // One medium generator: half a minute.
   { id: "fed.m.wayfarer-plan", seed: 72, wornS: [26, 34] },
   // One large generator gives more than the storm takes.

@@ -14,9 +14,10 @@ it("paints a keep-clear band only where goods pass or a door can kill (#775)", (
 });
 
 it("points to the open side of the lift, not at its wall (#1551)", () => {
-  const sign = stationFloor(KEYSTONE_PLAN).prints.find(
-    ({ id }) => id === "way/atrium/l1-lift-3/2/control",
+  // Without its lines on the floor the atrium needs a word for it.
+  const sign = stationFloor({ ...KEYSTONE_PLAN, routes: [] }).prints.find(
+    ({ id }) => id === "way/atrium/l1-lift-2/2/control",
   )!;
-  // The lift opens to the west; the sign lies south of it and is read looking north.
-  expect([sign.facing, sign.arrow]).toEqual([0, 7]);
+  // The lift opens to the east; the sign lies south of it and is read looking north.
+  expect([sign.facing, sign.arrow]).toEqual([0, 1]);
 });

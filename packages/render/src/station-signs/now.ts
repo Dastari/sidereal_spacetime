@@ -12,12 +12,17 @@ import {
   type SignRow,
   type StationFacing,
   type StationSign,
-  type StationWays,
 } from "@sidereal/content/station-wayfinding";
 import {
+  stationAlertRooms,
   stationRoutes,
   type StationRoutes,
 } from "@sidereal/sim/station-escape";
+import { stationToWing } from "@sidereal/sim/station-structure";
+import type {
+  ScreenWarning,
+  WorldScreen,
+} from "@sidereal/content/world-screens";
 import type { GuideNow } from "./overhead";
 import { PANEL_LOOKS, type RowNow, type WayOut } from "./pages";
 
@@ -28,19 +33,6 @@ const SHUT: ReadonlySet<PlaceState> = new Set<PlaceState>([
   "no-air",
   "danger",
 ]);
-/** Panels in the rooms beside the place itself go on with it. */
-function besides(ways: StationWays, danger: ReadonlySet<string>) {
-  const near = new Set(danger);
-  for (const { rooms, across } of ways.nodes.values())
-    if (rooms.some((room) => danger.has(room)))
-      for (const room of [
-        ...rooms,
-        ...across.flatMap(({ node }) => ways.nodes.get(node)!.rooms),
-      ])
-        near.add(room);
-  return near;
-}
-
 const plainRoutes = new WeakMap<StationPlan, StationRoutes>();
 export function panelsNow(
   plan: StationPlan,
@@ -74,7 +66,7 @@ export function panelsNow(
   const out = now.level === "evacuation",
     near =
       now.level === "alert"
-        ? (reach ?? besides(routes.ways, danger))
+        ? (reach ?? stationAlertRooms(plan, danger))
         : new Set<string>();
   const place = (room: string, at: StationPoint) => {
     const { wing, deck } = rooms.get(room)!;
@@ -125,24 +117,58 @@ export function panelsNow(
       closedRooms,
     };
   }
+  function wayFrom(room: string, at: StationPoint): WayOut {
+    const step = routes.out(place(room, at)),
+      berth = plan.berths.find(({ id }) => id === step?.goal);
+    return {
+      at,
+      aim: step?.aim,
+      metres: step?.distance ?? 0,
+      // Who is led to a suit lock must know that no ship waits there.
+      exit: berth?.kind === "eva" ? "AIRLOCK" : (step?.goal ?? ""),
+      drill: now.drill,
+    };
+  }
+  type Glass = Pick<WorldScreen, "room" | "at" | "facingDeg">;
+  const warnings = new WeakMap<Glass, ScreenWarning>();
   return {
     now,
+    /** A glass faces its reader. Routes and signs use the wing frame and the
+     * direction the reader looks. Compute once per glass and change of state. */
+    warning(glass: Glass): ScreenWarning | undefined {
+      const {
+        room,
+        at: [x, y],
+        facingDeg,
+      } = glass;
+      if (!out && !near.has(room)) return;
+      const known = warnings.get(glass);
+      if (known) return known;
+      const wing = plan.wings.find((w) => w.id === rooms.get(room)?.wing);
+      if (!wing) return;
+      const at = stationToWing(wing, [x, y]),
+        way = wayFrom(room, at),
+        facing = facingDeg + wing.angleDeg + 180;
+      // A counter may face between the four bearings of an overhead sign.
+      const aim =
+        way.aim &&
+        stationToWing({ ...wing, origin: at, angleDeg: -facing }, way.aim);
+      const warning = {
+        drill: way.drill,
+        airlock: way.exit === "AIRLOCK",
+        evacuation: out,
+        arrow: aim && signArrow([0, 0], aim, 0),
+      };
+      warnings.set(glass, warning);
+      return warning;
+    },
     routes,
     /** Why nobody should go into a room now. */
     why: (room: string) => why.get(room),
     /** Everybody out: the way from this panel. */
     way(room: string, at: StationPoint): WayOut | undefined {
       if (!out) return undefined;
-      const step = routes.out(place(room, at)),
-        berth = plan.berths.find(({ id }) => id === step?.goal);
-      return {
-        at,
-        aim: step?.aim,
-        metres: step?.distance ?? 0,
-        // Who is led to a suit lock must know that no ship waits there.
-        exit: berth?.kind === "eva" ? "AIRLOCK" : (step?.goal ?? ""),
-        drill: now.drill,
-      };
+      return wayFrom(room, at);
     },
     guide(sign: StationSign): GuideNow {
       const way = this.way(sign.room, sign.at);

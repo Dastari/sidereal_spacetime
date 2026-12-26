@@ -36,7 +36,6 @@ import {
 } from "./station-sign-shadow";
 import { wallPrintsOf } from "./station-wall-signs";
 import type { StationFurnish } from "@sidereal/content/station-furnish";
-import { stationChannel } from "./station-channel";
 import { stationFixtureSize } from "./station-structure";
 
 /**
@@ -314,10 +313,6 @@ export function stationFloor(
     if (v.kind === "void")
       solids.push({ wing: v.wing, deck: v.deck, rect: v.rect });
 
-  const channels = plan.berths.flatMap((berth) => {
-    const channel = stationChannel(plan, berth);
-    return channel ? [{ room: berth.room, rect: channel.rect }] : [];
-  });
   /* 1. Lines, cut where they pass a wall. */
   const runs: FloorRun[] = [];
   lines.forEach((line, layer) => {
@@ -343,18 +338,12 @@ export function stationFloor(
       const cuts = new Set([0, 1]);
       for (const r of rooms) {
         if (r.wing !== line.wing || r.deck !== line.deck) continue;
-        const [x0, y0, x1, y1] = r.rect,
-          pit = channels.find((c) => c.room === r.id)?.rect ?? r.rect;
+        const [x0, y0, x1, y1] = r.rect;
         for (const [axis, value] of [
           [0, x0 + WALL_GAP_M],
           [0, x1 - WALL_GAP_M],
           [1, y0 + WALL_GAP_M],
           [1, y1 - WALL_GAP_M],
-          // Nothing is painted on the covers of a channel, which move.
-          [0, pit[0]],
-          [0, pit[2]],
-          [1, pit[1]],
-          [1, pit[3]],
         ] as const) {
           const t = (value - a[axis]) / (b[axis] - a[axis]);
           if (t > 1e-6 && t < 1 - 1e-6) cuts.add(t);
@@ -371,8 +360,7 @@ export function stationFloor(
           (r) =>
             r.wing === line.wing &&
             r.deck === line.deck &&
-            inside(mid, r.rect, WALL_GAP_M - 1e-6) &&
-            !channels.some((c) => c.room === r.id && inside(mid, c.rect, 0)),
+            inside(mid, r.rect, WALL_GAP_M - 1e-6),
         );
         if (!here || here !== room) {
           close();
@@ -485,41 +473,23 @@ export function stationFloor(
     // A landing pad has marks of its own.
     if (berth.kind === "pad") continue;
     const room = roomById.get(berth.room)!;
-    // The rim of its channel is the mark of a hangar's landing field.
-    if (stationChannel(plan, berth)) continue;
-    if (berth.kind === "bay") {
-      // The landing field of a hangar: keep out while a ship moves.
-      const [x0, y0, x1, y1] = room.rect;
-      band(
-        `${berth.id}/pad`,
-        room,
-        [
-          [x0 + 3, y0 + 3],
-          [x1 - 6, y0 + 3],
-          [x1 - 6, y1 - 3],
-          [x0 + 3, y1 - 3],
-        ],
-        true,
-      );
-    } else {
-      const facing = (
-        berth.normal[1] < 0
-          ? 0
-          : berth.normal[0] < 0
-            ? 1
-            : berth.normal[1] > 0
-              ? 2
-              : 3
-      ) as StationFacing;
-      const along: Dir = [Math.abs(berth.normal[1]), Math.abs(berth.normal[0])];
-      strip(
-        `${berth.id}/lock`,
-        room,
-        [berth.at[0] - along[0] * 1.5, berth.at[1] - along[1] * 1.5],
-        [berth.at[0] + along[0] * 1.5, berth.at[1] + along[1] * 1.5],
-        facing,
-      );
-    }
+    const facing = (
+      berth.normal[1] < 0
+        ? 0
+        : berth.normal[0] < 0
+          ? 1
+          : berth.normal[1] > 0
+            ? 2
+            : 3
+    ) as StationFacing;
+    const along: Dir = [Math.abs(berth.normal[1]), Math.abs(berth.normal[0])];
+    strip(
+      `${berth.id}/lock`,
+      room,
+      [berth.at[0] - along[0] * 1.5, berth.at[1] - along[1] * 1.5],
+      [berth.at[0] + along[0] * 1.5, berth.at[1] + along[1] * 1.5],
+      facing,
+    );
   }
   for (const f of plan.fixtures) {
     const pad =
@@ -858,50 +828,6 @@ export function stationFloor(
         FACING_DIR[f][0] === berth.normal[0] &&
         FACING_DIR[f][1] === berth.normal[1],
     )!;
-    if (berth.kind === "bay") {
-      const [x0, y0, x1, y1] = room.rect,
-        c = middle(room.rect);
-      // Covers of a channel move, so the number lies on the floor behind them, if it fits there.
-      const channel = stationChannel(plan, berth),
-        fixed = channel
-          ? Math.max(
-              channel.rect[0] - x0,
-              x1 - channel.rect[2],
-              channel.rect[1] - y0,
-              y1 - channel.rect[3],
-            )
-          : 0,
-        before = missing.length;
-      // From the hall door towards the ship, and lane numbers beside it.
-      const lies = place(
-        {
-          id: `berth/${berth.id}`,
-          kind: "berth",
-          room: room.id,
-          facing,
-          tile: tileOf(room),
-          code:
-            berth.id === "ORE" || berth.id === "REFIT"
-              ? shortCode(room)
-              : berth.id,
-          name: room.name,
-        },
-        ([, d]) => {
-          const back = channel ? fixed / 2 : 7.5 + d / 2;
-          return (
-            channel && d > fixed - 0.4 ? [] : [0, 5, -5, 4, -4, 8, -8]
-          ).map((s) =>
-            facing % 2
-              ? [facing === 3 ? x1 - back : x0 + back, c[1] + s]
-              : [c[0] + s, facing === 2 ? y1 - back : y0 + back],
-          );
-        },
-        channel ? [0.9, 0.77] : [1.2, 1, 0.8],
-      );
-      // It is on the wall as well.
-      if (!lies && channel) missing.length = before;
-      continue;
-    }
     place(
       {
         id: `berth/${berth.id}`,

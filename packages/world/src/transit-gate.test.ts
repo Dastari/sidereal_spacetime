@@ -147,8 +147,6 @@ function makeFixture() {
     }),
     constructionFlightBinding: mockTable("shipId"),
     constructionPassengerVisit: mockTable("characterId"),
-    constructionStairWalk: mockTable("characterId"),
-    constructionTraversal: mockTable("characterId"),
     stationVisitorAdmission: mockTable("characterId"),
     evaBody: mockTable("characterId"),
     characterVitals: mockTable("characterId"),

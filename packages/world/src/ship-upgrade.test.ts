@@ -72,6 +72,7 @@ import {
   REGISTERED_PREFAB_PINS,
   SHIP_PLAN_CLOSED_SEAT_PINS,
   SHIP_PLAN_UNLIT_PINS,
+  SHIP_PLAN_UNSHIELDED_PINS,
   SHIP_PLAN_MAGAZINE_PINS,
   SHIP_PLAN_R1_PINS,
   RJ_MARAUDER_PIN,
@@ -393,6 +394,7 @@ test("upgrade table lists classify wiped per-ship tables once; the rest refuse",
     ...SHIP_PLAN_MAGAZINE_PINS,
     ...SHIP_PLAN_CLOSED_SEAT_PINS,
     ...SHIP_PLAN_UNLIT_PINS,
+    ...SHIP_PLAN_UNSHIELDED_PINS,
   ]);
   expect(trustedPrefabTemplate("fed.s.wren").snapshot.sha256).toBe(
     FED_WREN_PIN.blueprintSha256,
@@ -444,6 +446,7 @@ test.each(
         ...["fed.l.albatross-plan", "fed.l.bastion-plan"],
       ].includes(p.prefabId),
     ),
+    ...SHIP_PLAN_UNSHIELDED_PINS,
   ].map((pin) => [pin.description, pin] as const),
 )(
   "a ship of the older plan %s upgrades in place to the plan of today",
@@ -457,11 +460,12 @@ test.each(
     expect(prefabCargoGrids(now).length).toBeGreaterThan(0);
     const outside = (d: typeof old) => [
       d.volumes,
-      // Lamps and the drone bays are the only things that came later.
+      // Lamps, the drone bays and shields are the only things that came later.
       d.mounts.filter(
         (m) =>
           m.attach !== "interior" &&
           m.id !== "drones" &&
+          !m.component.startsWith("shield-emitter.") &&
           !isShipLamp(m.component),
       ),
       d.mountTiles,

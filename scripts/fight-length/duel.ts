@@ -9,8 +9,11 @@
  * shoot, until one has no helm, pilot or ship any more), a target may be "rock10". RULES tries other numbers: `{"fight": {...}, "armour": {...}, "platform": {...}, "captain": {...}}`.
  * A pirate flies a Jackal; "pirate:marauder" and "pirate:maw" are other ships, "pirate:maw-lg" a Maw with a large shield
  * generator. `{"storm": 0.12}` in RULES lays a plasma storm on both ships; what goes through their shields does no harm here.
+ * `{"before": true}` takes the plans from before they got a shield (#1881), to compare.
  * Several processes share the work with PART=0/6 to PART=5/6.
  */
+import { readFileSync } from "node:fs";
+import { readShipPrefab } from "@sidereal/content/ship-prefab";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { prefabById } from "@sidereal/content/prefabs";
 import { ACUBENS } from "@sidereal/content/star-systems";
@@ -60,6 +63,11 @@ export const SHIP: Record<string, string> = {
   patrol: "cw.s.patrol-plan",
   fighter: "fed.xs.fighter-plan",
   jackal: "rj.s.jackal-plan",
+  crest: "fed.m.crest-plan",
+  mule: "ind.m.mule-plan",
+  marauder: "rj.m.marauder-plan",
+  shard: "cry.m.shard-plan",
+  albatross: "fed.l.albatross-plan",
 };
 const PIRATE_SHIP: Record<string, string> = {
   pirate: "rj.s.jackal-plan",
@@ -67,6 +75,20 @@ const PIRATE_SHIP: Record<string, string> = {
   "pirate:maw": "rj.l.maw-plan",
   "pirate:maw-lg": "rj.l.maw-plan",
 };
+if (rules.before)
+  for (const old of pins.SHIP_PLAN_UNSHIELDED_PINS) {
+    const plan = prefabById(old.prefabId)!,
+      name = `${old.prefabId.replaceAll(".", "-")}-r${plan.revision - 1}`,
+      file = new URL(
+        `../../packages/world/src/fixtures/${name}.prefab.json`,
+        import.meta.url,
+      );
+    Object.assign(plan, readShipPrefab(JSON.parse(readFileSync(file, "utf8"))));
+    Object.assign(
+      pins.CURRENT_SHIP_PINS.find((p) => p.prefabId === old.prefabId)!,
+      old,
+    );
+  }
 const pinOf = (id: string) =>
   pins.CURRENT_SHIP_PINS.find((p) => p.prefabId === id)!;
 export type Aim = "helm" | "spread" | "brawl";

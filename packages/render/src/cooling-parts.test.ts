@@ -1,3 +1,5 @@
+import { originalCoolingJoint, originalCooler } from "./power-parts";
+import { manifest } from "./prefab-ship/orbital-kit";
 import { expect, it } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
@@ -12,10 +14,10 @@ it("opens every cooling assembly under load, isolates heat to fins and restores 
   const engine = new NullEngine();
   try {
     const scene = new Scene(engine);
-    const models = technologyPieces.filter((p) =>
-      /^module\.(heat-sink|radiator)\./.test(p.id),
+    const models = [...manifest.pieces, ...technologyPieces].filter((p) =>
+      /^module\.(heat-sink|radiator|coolant-pump)\./.test(p.id),
     );
-    expect(models).toHaveLength(20);
+    expect(models).toHaveLength(40);
     for (const pin of models) {
       const data = Buffer.from(
         await (await fleetAsset(fleetUrl(pin.sha256))).arrayBuffer(),
@@ -26,12 +28,13 @@ it("opens every cooling assembly under load, isolates heat to fins and restores 
       const controls = playback(),
         key = "mount:heat";
       const meshes = names
-        .filter((n) => n.includes("~"))
+        .filter((n) => n.includes("~") || originalCoolingJoint(pin.id, n))
         .map((name) => {
           const mesh = CreateBox(name, { size: 0.14 }, scene);
           mesh.material = new PBRMaterial(name, scene);
           mesh.metadata = {
-            orbitalJoint: name.split("~")[1],
+            orbitalJoint:
+              originalCoolingJoint(pin.id, name) ?? name.split("~")[1],
             authoredStudy: {
               placementRanges: [{ piece: pin.id, object: key }],
             },
@@ -41,14 +44,30 @@ it("opens every cooling assembly under load, isolates heat to fins and restores 
       const byTag = (prefix: string) =>
         meshes.filter((m) => m.metadata.orbitalJoint.startsWith(prefix));
       const gates = [...byTag("powerGate"), ...byTag("powerShutter")],
-        covers = byTag("powerCover"),
+        covers = originalCooler.test(pin.id)
+          ? [...byTag("fan0"), ...byTag("vent0")]
+          : byTag("powerCover"),
         fins = byTag("powerFin"),
         edge = byTag("powerEdge");
       expect(covers.length).toBeGreaterThan(0);
       expect(edge.length).toBeGreaterThan(0);
-      expect(gates.length + byTag("fan").length).toBeGreaterThan(0);
+      expect(
+        gates.length + byTag("fan").length + byTag("vent").length,
+      ).toBeGreaterThan(0);
+      const pump = pin.id.includes("coolant-pump.");
+      const banks = pump && pin.id.endsWith(".lg") ? 2 : 1;
+      if (pump) {
+        const stages = /\.t[35]\./.test(pin.id) ? 2 : 1;
+        expect(
+          new Set(byTag("fan").map((m) => m.metadata.orbitalJoint)).size,
+        ).toBe(banks * stages);
+        if (pin.id.includes(".t5."))
+          expect(names).toContain("glass_canopy~powerCover");
+      }
       if (pin.id.includes(".t5."))
-        expect(new Set(gates.map((m) => m.metadata.orbitalJoint)).size).toBe(8);
+        expect(new Set(gates.map((m) => m.metadata.orbitalJoint)).size).toBe(
+          8 * banks,
+        );
       const step = machineryMotion(meshes, controls, pin.id)!;
       const run = (n = 1) => {
         for (let i = 0; i < n; i++) step(0.1);
@@ -60,11 +79,15 @@ it("opens every cooling assembly under load, isolates heat to fins and restores 
       expect(edge.every((m) => glow(m) === 0)).toBe(true);
       controls.state = "running";
       controls.load = 0;
-      run(27);
+      run(1);
+      expect(edge.every((m) => glow(m) > 0 && glow(m) < 0.2)).toBe(true);
+      run(26);
       for (const gate of gates)
         expect(Math.abs(gate.rotationQuaternion!.z)).toBeLessThan(0.3);
       controls.load = 0.95;
       run(6);
+      for (const fan of byTag("fan"))
+        expect(fan.rotationQuaternion!.y).not.toBe(0);
       for (const gate of gates)
         expect(Math.abs(gate.rotationQuaternion!.z)).toBeGreaterThan(0.68);
       for (const gate of byTag("powerGate")) {

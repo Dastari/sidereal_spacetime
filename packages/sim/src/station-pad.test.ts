@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  KEYSTONE_PAD_PLAN as plan,
+  KEYSTONE_PLAN as plan,
   stationPlanErrors,
   type StationPoint,
   type StationRoom,
@@ -371,7 +371,7 @@ describe("landing pad", () => {
       }
     expect(inOwnHangar("pad", "docked")).toBe(true);
     expect(inOwnHangar("pad", "rising")).toBe(false);
-    expect(inOwnHangar("bay", "docked")).toBe(false);
+    expect(inOwnHangar("collar", "docked")).toBe(false);
   });
 
   it("knows the place beside the lock in each hangar", () => {

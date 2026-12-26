@@ -94,9 +94,24 @@ export function routeMap(
     signColor(color),
     1,
   );
-  const rooms = plan.rooms.filter(
-    (r) => r.wing === spec.wing && r.deck === spec.deck && r.kind !== "void",
-  );
+  // Nobody walks on a landing pad, and with the pads the rest would be too small to read. Their
+  // numbers stand at the lobby whose lifts go down to the hangars.
+  const pads = plan.berths.filter(({ kind }) => kind === "pad"),
+    outside = new Set(pads.map(({ room }) => room)),
+    rooms = plan.rooms.filter(
+      (r) =>
+        r.wing === spec.wing &&
+        r.deck === spec.deck &&
+        r.kind !== "void" &&
+        !outside.has(r.id),
+    ),
+    lobby = plan.links
+      .filter(
+        ({ kind, stops }) => kind === "lift" && stops.some((s) => s.deck < 0),
+      )
+      .flatMap(({ stops }) => stops)
+      .map((stop) => rooms.find(({ id }) => id === stop.room))
+      .find((room) => room);
   const x0 = Math.min(...rooms.map((r) => r.rect[0])),
     y0 = Math.min(...rooms.map((r) => r.rect[1])),
     x1 = Math.max(...rooms.map((r) => r.rect[2])),
@@ -174,6 +189,24 @@ export function routeMap(
         ]),
       );
     page.text(berth.id, x, y - 0.055, 0.11, QUIET, {
+      align: "center",
+      layer: 3,
+    });
+  }
+  if (lobby) {
+    const text = pads.map(({ id }) => id).join(" "),
+      [x, y] = at([
+        (lobby.rect[0] + lobby.rect[2]) / 2,
+        (lobby.rect[1] + lobby.rect[3]) / 2,
+      ]),
+      wide = signTextWidth(text, 0.11, "label"),
+      place = free(wide, 0.11, [
+        [x, y],
+        [x, y - 0.2],
+        [x + wide, y],
+        [x - wide, y],
+      ]);
+    page.text(text, place[0], place[1] - 0.055, 0.11, TEXT, {
       align: "center",
       layer: 3,
     });

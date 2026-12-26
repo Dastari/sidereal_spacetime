@@ -1,9 +1,11 @@
 import { expect, test } from "vitest";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { cameraEyes } from "@sidereal/sim/station-cameras";
 import { saveCharacter } from "./character-place";
 import { operatorPlaceFactoryLine, operatorPlaceStation } from "./index";
 import { createWorldTestContext } from "./module-test-harness";
 import { placeInStationRoom, returnToShip } from "./station-plan-host";
+import { changeSight } from "./station-sight-changes";
 import { stationPlaceOf } from "./station-visit";
 import {
   checkStationSights,
@@ -26,7 +28,7 @@ function visitor() {
       operationId: "place-keystone",
       stationId,
       planId: "keystone",
-      planRevision: 1,
+      planRevision: KEYSTONE_PLAN.revision,
       systemId: ctx.db.worldAdmission.characterId.find(characterId)!.systemId,
       name: "Keystone",
       factionId: "federation",
@@ -66,17 +68,19 @@ test("Keystone room and sight match the exact position through a doorway and on 
     };
     // The middle of the sliding door between the lobby and the atrium.
     for (let i = 0; i <= 56; i++) move(134, 53 + i / 4);
-    db.stationDoorState.insert({
-      id: stationId + "/atrium--lobby",
-      stationId,
-      wayId: "atrium--lobby",
-      open: true,
-      fromOpen: 0,
-      sinceMicros: 0n,
-      locked: false,
-      refused: false,
-      clearedMicros: 0n,
-    });
+    changeSight(db, stationId, () =>
+      db.stationDoorState.insert({
+        id: stationId + "/atrium--lobby",
+        stationId,
+        wayId: "atrium--lobby",
+        open: true,
+        fromOpen: 0,
+        sinceMicros: 0n,
+        locked: false,
+        refused: false,
+        clearedMicros: 0n,
+      }),
+    );
     check(); // The door opened without a step.
     for (let i = 0; i <= 56; i++) move(134, 67 - i / 4);
     const liftId = "l1-lift-2";
@@ -88,24 +92,37 @@ test("Keystone room and sight match the exact position through a doorway and on 
     expect(
       stationRoomsToSend(ctx, stationPlaceOf(ctx, characterId)!).size,
     ).toBe(0);
-    db.stationLiftState.insert({
-      id: stationId + "/" + liftId,
+    const lifts = new Set([liftId]);
+    changeSight(
+      db,
       stationId,
-      liftId,
-      phase: "open",
-      sinceMicros: 0n,
-      fromDeck: 2,
-      toDeck: 2,
-      goingUp: true,
-      calls: 0,
-    });
+      () =>
+        db.stationLiftState.insert({
+          id: stationId + "/" + liftId,
+          stationId,
+          liftId,
+          phase: "open",
+          sinceMicros: 0n,
+          fromDeck: 2,
+          toDeck: 2,
+          goingUp: true,
+          calls: 0,
+        }),
+      lifts,
+    );
     check();
     expect(
       stationRoomsToSend(ctx, stationPlaceOf(ctx, characterId)!).size,
     ).toBeGreaterThan(0);
     move(118.25, 92);
     const lift = db.stationLiftState.id.find(stationId + "/" + liftId)!;
-    db.stationLiftState.id.update({ ...lift, phase: "moving", toDeck: 3 });
+    changeSight(
+      db,
+      stationId,
+      () =>
+        db.stationLiftState.id.update({ ...lift, phase: "moving", toDeck: 3 }),
+      lifts,
+    );
     check();
   });
 });
@@ -435,24 +452,4 @@ test("a remembered place of somebody else counts only for the deck, lift and pla
       );
     }
   });
-});
-
-test("a door that opens renews what everybody on the station sees at once", () => {
-  const { harness, operatorAuth, characterId, stepWorldTicks } = visitor();
-  harness.withReducerTx(operatorAuth, (ctx) => {
-    placeInStationRoom(ctx, characterId, stationId, "lobby");
-    saveCharacter(ctx, {
-      ...ctx.db.character.id.find(characterId)!,
-      localX: 134,
-      localY: 58.5,
-    });
-  });
-  const stamp = () =>
-    harness.db.stationSight.characterId.find(characterId)!.stamp;
-  const before = stamp();
-  stepWorldTicks(1);
-  expect([...harness.db.stationDoorState.iter()].some((d) => d.open)).toBe(
-    true,
-  );
-  expect(stamp()).not.toBe(before);
 });

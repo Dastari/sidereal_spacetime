@@ -51,7 +51,6 @@ import {
   berthBoarding,
   shipToStation,
 } from "@sidereal/sim/station-berth-floor";
-import { channelUnderDoor } from "@sidereal/sim/station-channel";
 import { cannotFlyYet } from "@sidereal/sim/ship-new";
 import { ATTACKER_BERTH_TEXT } from "@sidereal/sim/station-defence";
 import { stationDockDeck } from "@sidereal/sim/station-structure";
@@ -84,7 +83,6 @@ import {
   priorOperation,
   requireShipOperator,
 } from "./ship-operator";
-import { deepShipsOf } from "./station-channels";
 import {
   berthClaimOf,
   berthTraffic,
@@ -106,6 +104,7 @@ import { keepHangarFloor, layHangarFloor } from "./hangar-floor";
 import { endHangarPasses } from "./station-hangars";
 import { shipMayLeaveCargoBay } from "./station-cargo";
 import { stationStructureFor } from "./station-plans";
+import { dropBerthClaim, saveBerthClaim } from "./station-sight-changes";
 import { stationPeople } from "./station-visit";
 import { visibleShipIds } from "./shared-world-views";
 import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
@@ -217,12 +216,12 @@ export function reserve(
 }
 function save(ctx: Context, claim: BerthClaim, change: Partial<BerthClaim>) {
   const row = { ...claim, ...change, revision: claim.revision + 1n };
-  ctx.db.stationBerthClaim.shipId.update(row);
+  saveBerthClaim(ctx.db, row);
   wakeShip(ctx.db, claim.shipId);
   return row;
 }
 function dropClaim(ctx: Context, shipId: string) {
-  ctx.db.stationBerthClaim.shipId.delete(shipId);
+  dropBerthClaim(ctx.db, shipId);
   wakeShip(ctx.db, shipId);
 }
 /** Reservations and places in the queue end by themselves: "gone" when this one just did. */
@@ -250,7 +249,7 @@ function pilotWaits(
     return "gone";
   }
   if (ends !== claim.expiresMicros)
-    ctx.db.stationBerthClaim.shipId.update({ ...claim, expiresMicros: ends });
+    saveBerthClaim(ctx.db, { ...claim, expiresMicros: ends });
   return here ? "here" : "absent";
 }
 export const fitOf = (
@@ -371,8 +370,7 @@ export function moorShip(
     claim = motion && berthReadyFor(ctx, host, shipId, characterId);
   if (!claim) return;
   // What it had asked for elsewhere is over.
-  ctx.db.stationBerthClaim.shipId.delete(shipId);
-  ctx.db.stationBerthClaim.insert({
+  saveBerthClaim(ctx.db, {
     ...claim,
     // Below, the pad stays free.
     ...(claim.kind === "pad" && { berthKey: belowKey(shipId) }),
@@ -495,12 +493,10 @@ export function requestStationBerth(
     if (waiting >= STATION_DOCKING.holdLimit)
       fail("Too many ships are waiting. Try again later");
   }
-  if (old)
-    ctx.db.stationBerthClaim.shipId.update({
-      ...claim,
-      revision: old.revision + 1n,
-    });
-  else ctx.db.stationBerthClaim.insert(claim);
+  saveBerthClaim(
+    ctx.db,
+    old ? { ...claim, revision: old.revision + 1n } : claim,
+  );
   wakeShip(ctx.db, shipId);
   writeReceipt(
     ctx,
@@ -546,11 +542,9 @@ export function leaveStationBerth(ctx: Context, args: { operationId: string }) {
     someoneBetween(ctx, plan, claim, binding)
   )
     fail(
-      claim.kind === "bay"
-        ? "Someone is in the doorway"
-        : claim.kind === "pad"
-          ? "Someone is on the stairs"
-          : "Someone is in the collar",
+      claim.kind === "pad"
+        ? "Someone is on the stairs"
+        : "Someone is in the collar",
     );
   const below = claim.kind === "pad" ? stillBelow(ctx, claim) : "";
   if (below) fail(below);
@@ -1022,26 +1016,15 @@ export function tryStepAshore(
   const claim = berthClaimOf(ctx.db, actor.shipId);
   if (!claim || !berthHoldsShip(claim.phase) || claim.kind === "cargo")
     return "none";
-  const bay = claim.kind === "bay",
-    pad = claim.kind === "pad";
+  const pad = claim.kind === "pad";
   // On a pad only one door has stairs. The others stay a wall: outside is a long drop.
   if (pad && entry.id !== claim.entryId) return "stay";
-  // The other doors of a ship at a collar open to space. In a bay every door has floor outside.
-  if (!bay && entry.id !== claim.entryId) return "none";
+  // The other doors of a ship at a collar open to space.
+  if (entry.id !== claim.entryId) return "none";
   if (claim.phase !== "docked" || !claim.collarOut) return "stay";
   const host = ctx.db.stationPlanHost.stationId.find(claim.stationId);
   const plan = host && planOf(ctx.db, host);
   if (!plan) return "stay";
-  if (
-    bay &&
-    channelUnderDoor(
-      plan,
-      deepShipsOf(ctx, claim.stationId, plan),
-      claim.berthId,
-      entry.id,
-    )
-  )
-    return "stay";
   const [x, y] = shipToStation(
     { x: claim.toX, y: claim.toY, heading: claim.toHeading },
     inDoorwayLane(entry, [actor.localX, actor.localY]),

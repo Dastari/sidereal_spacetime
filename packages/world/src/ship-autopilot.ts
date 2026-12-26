@@ -87,6 +87,7 @@ import { wakeShip } from "./ship-rest";
 import { radiatingStars } from "./star-radiation";
 import { harmfulAreas } from "./zones";
 import { suspendShipShields } from "./ship-shields";
+import { giantsAlong } from "./giant-asteroids";
 import { endField } from "./supercruise";
 import { berthHoldsShip } from "@sidereal/sim/station-docking";
 import { berthClaimOf, isShipClamped } from "./station-berths";
@@ -460,6 +461,9 @@ function mayOrder(
     throw new SenderError(pilotRefusal(ctx, actor.id, NO_HELM));
   const taken = takenOver(ctx, shipId, docked);
   if (taken) throw new SenderError(`No autopilot now: ${taken}`);
+  // It goes round rocks, and knows no way through tunnels.
+  if (giantsAlong(db, motion.systemId, motion, motion, 0).length)
+    throw new SenderError("Fly out of the asteroid by hand first");
   return { actor, shipId, motion };
 }
 function giveOrder(

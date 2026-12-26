@@ -229,8 +229,6 @@ export function createReachChecker(
     ctx.db.evaBody.characterId.find(id) ||
     ctx.db.couchSeat.characterId.find(id) ||
     ctx.db.constructionPilotSeat.characterId.find(id) ||
-    ctx.db.constructionTraversal.characterId.find(id) ||
-    ctx.db.constructionStairWalk.characterId.find(id) ||
     ctx.db.station?.shipId.find(shipId)?.occupantId === id
   )
     return () => false;

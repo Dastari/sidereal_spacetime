@@ -167,12 +167,22 @@ const cameraPanels = (station: CompiledStation): PageScreenPlace[] =>
   stationScreens(station.plan.id).flatMap((screen) => {
     const { id, page, deck, room, at, facingDeg, leanDeg } = screen,
       { widthM, heightM, theme } = screen;
-    return page
+    // A public board without controls still needs a layer for warnings.
+    return page || screen.access === "public"
       ? [
           {
-            ...{ id, page, about: "", deck, room, at, facingDeg, leanDeg },
+            ...{
+              id,
+              page: "cameras",
+              about: "",
+              deck,
+              room,
+              at,
+              facingDeg,
+              leanDeg,
+            },
             ...{ widthM, heightM, theme, mount: "panel" },
-            reachM: PANEL_REACH_M,
+            reachM: page ? PANEL_REACH_M : 0,
           },
         ]
       : [];

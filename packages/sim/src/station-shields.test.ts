@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  KEYSTONE_CLOSED_PLAN,
-  KEYSTONE_PLAN,
-  type StationPlan,
-} from "@sidereal/content/station-plan";
-import {
-  KEYSTONE_CLOSED_SERVICES,
-  KEYSTONE_SERVICES,
-  stationServicesErrors,
-} from "@sidereal/content/station-services";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
 import { SHIELD_SECTORS } from "./combat-damage";
 import { hullEdgeDistance } from "./eva";
 import { STATION_STRIKE_REACH_M } from "./station-defence";
@@ -45,24 +37,22 @@ const shields = (
   );
 };
 /** Every metre of the outline that ships and shots meet. */
-const outlineOf = (plan: StationPlan) =>
-  stationHullModel(compileStation(plan)).hull.flatMap(
-    ({ id, outline: { outer, holes } }) =>
-      [outer, ...holes].flatMap((loop) =>
-        loop.flatMap((a, i) => {
-          const b = loop[(i + 1) % loop.length]!,
-            length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-          return Array.from({ length: Math.ceil(length) }, (_, s) => ({
-            wing: id.split("/")[0]!,
-            at: [
-              a[0] + ((b[0] - a[0]) * s) / length,
-              a[1] + ((b[1] - a[1]) * s) / length,
-            ] as const,
-          }));
-        }),
-      ),
-  );
-const outline = outlineOf(KEYSTONE_PLAN);
+const outline = stationHullModel(compileStation(KEYSTONE_PLAN)).hull.flatMap(
+  ({ id, outline: { outer, holes } }) =>
+    [outer, ...holes].flatMap((loop) =>
+      loop.flatMap((a, i) => {
+        const b = loop[(i + 1) % loop.length]!,
+          length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        return Array.from({ length: Math.ceil(length) }, (_, s) => ({
+          wing: id.split("/")[0]!,
+          at: [
+            a[0] + ((b[0] - a[0]) * s) / length,
+            a[1] + ((b[1] - a[1]) * s) / length,
+          ] as const,
+        }));
+      }),
+    ),
+);
 const bare = (field: ReturnType<typeof shields>) =>
   outline.filter(({ wing, at }) => !stationShieldAt(field, wing, at));
 const ids = (kind: string) =>
@@ -90,29 +80,11 @@ describe("station shields", () => {
     for (const { id, mount, at } of emitters) {
       expect(mount, id).toBe("roof");
       // The foot covers three whole tiles.
-      for (const v of at) expect(v % 1, id).toBe(0.5);
+      for (const v of at) expect(Math.abs(v % 1), id).toBe(0.5);
       expect(hullEdgeDistance(model, at)!.distance, id).toBeLessThanOrEqual(
         STATION_STRIKE_REACH_M,
       );
     }
-  });
-  it("reach round the landing pads, from the edge of the roofs", () => {
-    const plan = KEYSTONE_CLOSED_PLAN,
-      services = KEYSTONE_CLOSED_SERVICES,
-      pads = compileStationPower(plan, services),
-      state = freshStationPower(pads),
-      field = stationShields(plan, pads, state, solveStationPower(pads, state)),
-      model = stationHullModel(compileStation(plan));
-    expect(stationServicesErrors(plan, services)).toEqual([]);
-    expect(
-      outlineOf(plan).filter(
-        ({ wing, at }) => !stationShieldAt(field, wing, at),
-      ),
-    ).toEqual([]);
-    for (const { id, at } of field.emitters)
-      expect(hullEdgeDistance(model, at)!.distance, id).toBeLessThanOrEqual(
-        STATION_STRIKE_REACH_M,
-      );
   });
   it("have the strength of their ship generators", () => {
     const { banks } = shields(),

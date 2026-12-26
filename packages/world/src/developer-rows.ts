@@ -14,6 +14,7 @@ import { settleShipMotion } from "./ship-motion";
 import { dropCompactShown, settleShip } from "./ship-running";
 import { notePartRow } from "./ship-parts-kept";
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
+import { changeRowOf } from "./station-sight-changes";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = Context["db"];
@@ -221,8 +222,10 @@ export function forgetMoments({ db }: Context, shipId: string) {
 /** Out of the world for good: a ship that the server itself brought in. */
 export function deleteRows(ctx: Context, rows: Taken) {
   for (const [table, list] of rows)
-    for (const row of list) handleOf(ctx.db, table)!.delete(row);
+    for (const row of list) removeRow(ctx, table, row);
 }
+const removeRow = ({ db }: Context, table: string, row: Row) =>
+  changeRowOf(db, table, row, () => handleOf(db, table)!.delete(row));
 /** Out of the world and into the archive of this operation. */
 export function takeRows(
   ctx: Context,
@@ -234,7 +237,7 @@ export function takeRows(
   for (const [table, list] of rows)
     for (const row of list) {
       archiveRow(ctx.db, operationId, next, table, "deleted", row);
-      handleOf(ctx.db, table)!.delete(row);
+      removeRow(ctx, table, row);
     }
 }
 
@@ -290,7 +293,7 @@ export function putRows(ctx: Context, rows: { table: string; row: Row }[]) {
     if (!handle) throw new SenderError("The game has changed since then");
     notePartRow(ctx.db, table, row);
     try {
-      handle.insert(row);
+      changeRowOf(ctx.db, table, row, () => handle.insert(row));
     } catch {
       throw new SenderError(
         "Something new is in its place, so it cannot come back",

@@ -43,7 +43,7 @@ function stand(x: number, y: number, deck = 2) {
   const view = createStationView(
     scene,
     ship,
-    { id: "k", planId: "keystone", planRevision: 1 },
+    { id: "k", planId: "keystone", planRevision: 3 },
     { passages: () => passages, allPieces: pieces },
   );
   const camera = new ArcRotateCamera(

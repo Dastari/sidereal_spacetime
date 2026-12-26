@@ -34,7 +34,7 @@ it("a crate waits only while one station has plenty and the other has room", () 
   expect(offers(1, 0.25, none, 0)).toEqual([]);
 });
 it("breaking the seal never earns: the goods are cheaper at the counter, and bring less over there", () => {
-  const keystone = place("keystone", 1),
+  const keystone = place("keystone", 3),
     tumbe = place("tumbe", 1);
   every(
     Object.entries(STATION_HAULS.crates).map(([id, kg]) => [id, kg] as const),

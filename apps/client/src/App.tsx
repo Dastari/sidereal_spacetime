@@ -499,7 +499,7 @@ import { stationBerthsNow } from "./station-berth-board";
 import { stationSuppliesNow } from "./station-supply-board";
 import { stationWaysView } from "./station-ways";
 import { pirateMark, pirateNotice } from "./pirate-notice";
-import { stationAttackNotice } from "./station-attack";
+import { stationAttackNotice, stationAttackReport } from "./station-attack";
 import {
   chartedHarms,
   createHarmQuestion,
@@ -4096,6 +4096,10 @@ export default function App({
         : undefined),
     stationLift: onStationWays ? stationWays?.lift : undefined,
     // A door concerns the person less than drones that are about to shoot.
+    stationAttackReport:
+      c && ready && actor?.connected
+        ? stationAttackReport(c.db, sharedAdmission?.systemId)
+        : undefined,
     stationNotice: onStationWays
       ? ((c && stationVisit && watchNotice(c.db.visibleDrones.iter())) ??
         stationWays?.notice ??
@@ -4333,6 +4337,10 @@ export default function App({
               row.characterId !== actor.id && row.shipId === actor.shipId,
           ),
           lines: factoryLines ?? [],
+          opens: (id) =>
+            [...c.db.ownReachableCargoContainers.iter()].some(
+              (row) => row.id === id,
+            ),
           ways: stationWays,
           airlock: stationAirlock,
           hatchFree: (id) => {
@@ -6916,6 +6924,11 @@ export default function App({
                         )
                       : [];
                   },
+                  readStationAttack: (id) => {
+                    void connection.current?.reducers
+                      .readStationAttack({ id })
+                      .catch((error) => setError(String(error)));
+                  },
                   questNotice: () => quests.notice(),
                   questTracker: quests.tracker,
                   openLead: (id) => {
@@ -7503,6 +7516,7 @@ export default function App({
                 c.db.ownShipSwitches.iter(),
                 shipPower,
               ),
+              weapons: weaponRows,
               damage: currentShipDamage?.map(
                 ({ id, objectId, hp, maxHp, revision }) => ({
                   id,
@@ -7770,6 +7784,7 @@ export default function App({
               ...shipSalvageBeams(salvagePiles),
             ]
           : [],
+      giants: ready && c ? [...c.db.nearbyGiantAsteroids.iter()] : [],
       mining:
         ready && c && actor?.connected
           ? miningForScene({

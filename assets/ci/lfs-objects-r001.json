@@ -32303,6 +32303,166 @@
       ]
     },
     {
+      "path": "assets/ci/hand-service-r001-lfs.tar.xz",
+      "bytes": 46648,
+      "sha256": "0bb9587fd8a20f859bd0726886535b7d93bc8f2f98373925e7ced5e20a7086d5",
+      "status": "Equipment inventory icons for technology review",
+      "objects": [
+        {
+          "sha256": "22b4f1e77a1114c82d6acd145fd3e021b452c902cfba7aa40e482dbecf189e97",
+          "bytes": 5060
+        },
+        {
+          "sha256": "2fb954b94749901789ceaa4b1e19c1fddad013e468edae5e384817be6a83f166",
+          "bytes": 4370
+        },
+        {
+          "sha256": "4a2e598472740c567541ee0701befbba7f8de185d8a62e5c31f47cdb6cbdfaef",
+          "bytes": 7330
+        },
+        {
+          "sha256": "63a84851b552624618b9f5b8e3941ffb2801dbda1e337e5aea026081ea9c316b",
+          "bytes": 7152
+        },
+        {
+          "sha256": "a87a41a7aa4c7030f0a345974cc5cdcddb7c683829b1eb48e1c492d1d06f66b0",
+          "bytes": 5758
+        },
+        {
+          "sha256": "b4f1cfd1253544bdafba542ffedde8cb0f9a112474d584a5f1532c063585dbf9",
+          "bytes": 7620
+        },
+        {
+          "sha256": "c9e029e45a71147a2f64ef69a2730d65cbb950c17e788cd61026de01b13b0e46",
+          "bytes": 6826
+        },
+        {
+          "sha256": "e6778ab30bbe97cf97f151bcbe09a7f8648f7136fdd447a104df090ce0e31789",
+          "bytes": 5278
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/hand-compact-r001-lfs.tar.xz",
+      "bytes": 60528,
+      "sha256": "920d9ef23978c25dc6d95a1950e35e136cb10341e5b3a2c8a2dc33610a4ec35a",
+      "status": "Equipment inventory icons for technology review",
+      "objects": [
+        {
+          "sha256": "4821e753e078a290d9ce89af7bb1b3a74927c9a77e600d12812d21dbab074877",
+          "bytes": 7536
+        },
+        {
+          "sha256": "50303557a2b6a5dbfd01cfd8e5f6d962f882912ce6fbe53783fd787b2c67d281",
+          "bytes": 8238
+        },
+        {
+          "sha256": "671d04ed59a531dd23dfc861271a18021fcfdc5ecf05636e7a7edcb3beb6c668",
+          "bytes": 8292
+        },
+        {
+          "sha256": "6b1c92c6ba1d24d49d7c14e5a3387af738865d031e444873586279ebdb3ecbbb",
+          "bytes": 7908
+        },
+        {
+          "sha256": "ce5e08c0a53a5bf6f276e126710384f4169ef5b4aba3da3b1bd2d826ad8993c5",
+          "bytes": 8822
+        },
+        {
+          "sha256": "e031c0366664fbc8546347f45e4d91f213a38e7e72f910d546835d9b96c6821c",
+          "bytes": 7364
+        },
+        {
+          "sha256": "f1cd139350125bc6ea0e6153c38a0f6d6de2ad55386004dd615d4064cfc3552d",
+          "bytes": 8040
+        },
+        {
+          "sha256": "fe3dd7871ebb7b20c2249342e90e06abeaf50e5cb30644da0317d6dbea5fcc82",
+          "bytes": 6904
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/hand-field-r001-lfs.tar.xz",
+      "bytes": 57684,
+      "sha256": "dc0835d9ac2585b367e44d508632cfcad2c0881235ab07640db37ea3a5fcd164",
+      "status": "Equipment inventory icons for technology review",
+      "objects": [
+        {
+          "sha256": "09532bad670f156b9e1debdcc64e54d74c3dc99e0fa86266bc1536cd0f46b4c6",
+          "bytes": 9130
+        },
+        {
+          "sha256": "6927ebcc3208a29a8c7caf7f488077882d70152497005ac44bbbd04c19a34e40",
+          "bytes": 9772
+        },
+        {
+          "sha256": "7bef777a2c7ae3a2ac5ae4a7ee9204875ef63c93211b7f43aed01a8d01ed3e86",
+          "bytes": 4832
+        },
+        {
+          "sha256": "7ec33b1ddb3820445408cfac9a4d8cad27c22fc081ba387b87808a4bf0f46ad2",
+          "bytes": 10054
+        },
+        {
+          "sha256": "b0c230a907b10966856d64fcddab705c2e20eff10da261c70a0d9760365aa88a",
+          "bytes": 8780
+        },
+        {
+          "sha256": "b50635c9309b84a92ca5cbd757505d02e52bf530981780a5f2ad635346bcb869",
+          "bytes": 6510
+        },
+        {
+          "sha256": "f4c54c149ebbdb697c4106673d570a128f3976b24621f2728d761c6c5f5cf102",
+          "bytes": 5544
+        },
+        {
+          "sha256": "f9b4a675a2670658bd9a6ddda53b17ca0c6e2f3d444c6a5c4161dc62d5d873a7",
+          "bytes": 5710
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/hand-induction-r001-lfs.tar.xz",
+      "bytes": 65488,
+      "sha256": "83a6cadfe10637d868d0270e4262f67f5e2bbdc954957c7f23a4afc4a48f4eab",
+      "status": "Equipment inventory icons for technology review",
+      "objects": [
+        {
+          "sha256": "0d1a029e88aec8ebf88208eec48c8b33e4a5820f32cd6c040337c63e80712d0a",
+          "bytes": 7428
+        },
+        {
+          "sha256": "3d85c63c80205e6719856001f18f4c07111c2e3cac85ce1f266c8d2d173cfc22",
+          "bytes": 8516
+        },
+        {
+          "sha256": "4837002ea18fb5b4fc695064db3b6647ec26d6bbf61ac295951b09aec9290137",
+          "bytes": 9082
+        },
+        {
+          "sha256": "7c5592964de5f01799bad304d5944891bc6c3c4fb42579f7e9e7262322eac772",
+          "bytes": 8024
+        },
+        {
+          "sha256": "87cc2c62e5a042b67e0996761c2d5006a31e53b8a5799fee603bbfd8bbbd0cab",
+          "bytes": 8588
+        },
+        {
+          "sha256": "98bcf3e68751c13a74713f7feeb235ffba2d2da69c56fb4e358fe870fcaf4919",
+          "bytes": 8154
+        },
+        {
+          "sha256": "c6254c925d0cb802ec04b2b2c67af71ed58795a69147d87bde6e59d06dca957b",
+          "bytes": 9574
+        },
+        {
+          "sha256": "f99115d3d7994bf517ac1cce547dd77f27d639b3e112cddf4026c25647bd3952",
+          "bytes": 8584
+        }
+      ]
+    },
+    {
       "path": "assets/ci/hand-longarms-r001-lfs.tar.xz",
       "bytes": 67876,
       "sha256": "da62610cf2966d61fadb55d9766bc16559362bc8c9d216f69c8ec744bef03a7a",
@@ -34877,13 +35037,13 @@
     },
     {
       "path": "assets/ci/station-kit-r001-lfs.tar.xz",
-      "bytes": 638804,
-      "sha256": "69100ae7e15e27fef5c11a8f252a7c0ffa3f395ee7c812e3300775f11865aacc",
+      "bytes": 617304,
+      "sha256": "29ee3910c39dae945df6c4599cd5c8803769a93f5fb48f3955d24ed92e7255fa",
       "status": "Station kit r001 for #490; look approved as a direction, not final art; CI hydration only",
       "objects": [
         {
-          "sha256": "428aa5d29f0af3ef3f0eeec893c185771c0b3c1c9dd06b354c77d67bc141c083",
-          "bytes": 1619568
+          "sha256": "2ac3c4c50c25146db2701dedfff371271f74caf522eddd03e8efc1ef32f42557",
+          "bytes": 1507704
         },
         {
           "sha256": "5e82718ed6c4d325c30f31fb246f99765d4578835fcb869d605605dc14706af4",
@@ -34898,8 +35058,8 @@
           "bytes": 283856
         },
         {
-          "sha256": "c151d82a44544e949bbbed6d2e7c7a158c9616e6d2c9e087d02c170a0bcac314",
-          "bytes": 1619524
+          "sha256": "d43bd01d0118c0775df8bae7e9b9067d9f2360b9a022388fec11571d63019925",
+          "bytes": 1564304
         },
         {
           "sha256": "f1efaa227e6289ea1b4d6676f28aa4ab05654c157765f84c03a3446b469a0f07",
@@ -36747,6 +36907,177 @@
         {
           "sha256": "f8cf5c0139799a6d67e92a6bcd88024f6ce914a3d480317fe99f22103abb04fa",
           "bytes": 6296
+        }
+      ]
+    },
+    {
+      "path": "assets/ci/station-plant-technology-r001-lfs.tar.xz",
+      "bytes": 338100,
+      "sha256": "a2feac1c29c7df3b4fe2affbe06785e6bb2cbe0db1c6e7029e59356b263ad3b9",
+      "objects": [
+        {
+          "sha256": "0984f046b83f51d6a1908b45045a6232298eed23325df3d80ce2950e8cd5a7f3",
+          "bytes": 8575
+        },
+        {
+          "sha256": "1dac4af042ba120717a5941f58499ac268b816febe16580bc7d6e30567e42b84",
+          "bytes": 60292
+        },
+        {
+          "sha256": "1e219ae996a253a0a81e6cd98b91e639239127352d56dd6b91f09449e22767ff",
+          "bytes": 96724
+        },
+        {
+          "sha256": "249306ce1c440da37a75672166791c08625b018caff3a01fdb57dbd06d0ca8fb",
+          "bytes": 16130
+        },
+        {
+          "sha256": "24b2947c226540da5de4d444789d1f2bf5a057820de5d9d3abb4e964ceea5431",
+          "bytes": 202788
+        },
+        {
+          "sha256": "27f7c11aa6c821b6709f1671f270cbbd883d8ba65012071490e7f7d4ffc5be52",
+          "bytes": 7629
+        },
+        {
+          "sha256": "2ff346dc58f6a3996de50d2c96476728ed19df3cc3361187119d0e2a18521fa7",
+          "bytes": 65704
+        },
+        {
+          "sha256": "3b65ff1a4396818a3c211e4e2e488e6533e84154025db1bc8ec497821ebb8c28",
+          "bytes": 105212
+        },
+        {
+          "sha256": "409964935b3aec1e3b2fbade5409dddc08ed3c12ba07dddd89656647be4fc67e",
+          "bytes": 64628
+        },
+        {
+          "sha256": "413cbd0b49710c1c5f9a8d8b7011c52b9ff2bfbce9f6a6379aa46a76dfb5cfc9",
+          "bytes": 244152
+        },
+        {
+          "sha256": "414798fdb7403271f6ead9044ac95ba1e5d6ef2a18c11f772cc0fc68a6eaf3b3",
+          "bytes": 16529
+        },
+        {
+          "sha256": "425c2bcad3092c333172bc9d09d2b3b6281dbb76d8981559a75f1afb558fee69",
+          "bytes": 9403
+        },
+        {
+          "sha256": "428c6d20203d05065faeee576d064ba67126437dc34cab750218ff0ae2014f53",
+          "bytes": 80824
+        },
+        {
+          "sha256": "51f70ebf2653110e5eb1a36150a522e9637fd98cfb750f59a53989e6b92fe829",
+          "bytes": 95704
+        },
+        {
+          "sha256": "5adc476b12c6be6cb915913e73efc60fe04f1d87d36793fcd713a7694d86c9fb",
+          "bytes": 8058
+        },
+        {
+          "sha256": "626499835dcef3723efc4142fbf57358e68188ca2cd5387bf31e792b1b156f6d",
+          "bytes": 104112
+        },
+        {
+          "sha256": "66d7fa07a062fbe6737460a4d99acceb657b174cf8623da80f5009deb7d01a4a",
+          "bytes": 71224
+        },
+        {
+          "sha256": "6ace674394a9bc0814f44611261e11569d61ddd3ce58a73030960384896abfe2",
+          "bytes": 103488
+        },
+        {
+          "sha256": "6af4f05d9212c95b11a74891535c4f49d0acb2132e24ae355136ed2aa599b977",
+          "bytes": 101712
+        },
+        {
+          "sha256": "6c164f55ffc7dd33224d57f143aae986919c12240c5c0c593b30217f4af2a6a0",
+          "bytes": 8037
+        },
+        {
+          "sha256": "6e942bb6d3895444001b5885c2c5e0a4156eb463ff4524ca1b5bdce33a754052",
+          "bytes": 210664
+        },
+        {
+          "sha256": "7089b2517fa7e14097e77571056199a549d9c157decf3f72cd9a3f41a636ab4f",
+          "bytes": 10243
+        },
+        {
+          "sha256": "7d1e42abb1e0ba33b68e441465557966daf2c2ac53269f946329189dfb87bae4",
+          "bytes": 10380
+        },
+        {
+          "sha256": "7f4ff7876d45bc05c68ea8685db01a2f38f3291504808f8bfe5f6d094f6de415",
+          "bytes": 94820
+        },
+        {
+          "sha256": "853bfa7192b5cfc404a0a8c1e2ead4eaa783f1d60d7bdcf5b1e77df355a32b2d",
+          "bytes": 8909
+        },
+        {
+          "sha256": "861237580c76921602f69a4d7cc06324d15e6a1c2d047a0d088690490f33d41e",
+          "bytes": 11214
+        },
+        {
+          "sha256": "9ce6db276a03c8329f4d9ed13581adaebe2ce8ad249b57f8ccf9ae13c1c66d3a",
+          "bytes": 9456
+        },
+        {
+          "sha256": "a37fe4087239e5463b4b548fdf9ec93740a84600419188d9af9ce0534324627b",
+          "bytes": 12195
+        },
+        {
+          "sha256": "b2aabad6f79200b5750d7711095c29da62e4001755c6d60e39fe620b96402477",
+          "bytes": 130288
+        },
+        {
+          "sha256": "b600ac13280706ed455e1bfa8243a41c3d756e8a89e3348fdfc5ad7047e53683",
+          "bytes": 10028
+        },
+        {
+          "sha256": "baea9105f4a0ced439fe01e0552193545660bc99083937ee22016d60b41788a9",
+          "bytes": 8451
+        },
+        {
+          "sha256": "bb54f5637f7caf99404029291464763af69fd9312e02ea6da72a41b4a8d8228a",
+          "bytes": 97440
+        },
+        {
+          "sha256": "bbb85a6048feec32c1530c1c5a07735b920b271f2142cba14899ed0ce9f18f35",
+          "bytes": 9456
+        },
+        {
+          "sha256": "e4e9992ef7eaff1d7193bca9ae7450ba934acc8e30339bc03a699cb37c028a35",
+          "bytes": 14492
+        },
+        {
+          "sha256": "e84ab3414e6e8192d164ad8244d8ab65b372a51e8fe80c943e40f713eace9701",
+          "bytes": 326872
+        },
+        {
+          "sha256": "eae26c4abdc514eac9790b6e423d42aff489898dc13a95b26d8c5785ed2717e7",
+          "bytes": 9034
+        },
+        {
+          "sha256": "edf63c024489b955d5413c80dd308bbce8e0f353b7158e7b2622f7027bf1ab67",
+          "bytes": 15673
+        },
+        {
+          "sha256": "f0bf2be263d269e8bbe1090dd855f72d6d2c1b86d978df127834258535144f89",
+          "bytes": 62004
+        },
+        {
+          "sha256": "f15a0ce5c95d4037c9d5890671bad625193fb11302633a3213095631c945eb49",
+          "bytes": 61812
+        },
+        {
+          "sha256": "f506a8428ef909338d8a84eb28357c851f8fa5dad95dc3b758769fe5040796ca",
+          "bytes": 208664
+        },
+        {
+          "sha256": "ff86375c45e1558a2fffa1eb54c83d5535a676efa1622d5aed23386b278ba55d",
+          "bytes": 10839
         }
       ]
     }

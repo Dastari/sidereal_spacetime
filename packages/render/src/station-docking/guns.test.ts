@@ -4,8 +4,9 @@ import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { gunKitPiece, turretFor, type GunKitNode } from "../gun-kit";
+import * as origins from "../station-gun-origins";
 import { stationGunOrigins } from "../station-gun-origins";
 import { createStationGuns } from "./guns";
 
@@ -56,8 +57,8 @@ it("puts a gun and its ring on every mount, and takes all of it away", async () 
   await settle();
   expect(guns.update(0.05, false)).toBe(true);
   expect(guns.update(0.1, false)).toBe(false);
-  // Six arms with three weapons of three parts, ring, body and barrels.
-  expect(looks()).toEqual({ idle: 54 });
+  // Seven arms with three weapons of three parts, ring, body and barrels.
+  expect(looks()).toEqual({ idle: 63 });
   guns.dispose();
   expect(scene.meshes).toHaveLength(0);
   expect(scene.materials).toHaveLength(0);
@@ -66,25 +67,50 @@ it("puts a gun and its ring on every mount, and takes all of it away", async () 
   ).toHaveLength(0);
 });
 
+it("keeps same-size station rings on their own gun's palette", async () => {
+  const sample = stationGunOrigins(plan).get(id)!;
+  const spy = vi.spyOn(origins, "stationGunOrigins").mockReturnValueOnce(
+    new Map([
+      ["warm", { ...sample, component: "plasma-turret.t5.md" }],
+      ["standard", { ...sample, component: "autocannon.md" }],
+    ]),
+  );
+  const guns = make();
+  spy.mockRestore();
+  await settle();
+  guns.update(0, false);
+  const palette = (gun: string) => {
+    const copies = scene.meshes.filter(
+      (m) => m.isAnInstance && m.name.startsWith("station-gun:" + gun + ":"),
+    );
+    expect(copies).toHaveLength(3);
+    expect(new Set(copies.map((m) => m.material)).size).toBe(1);
+    return copies[0].material;
+  };
+  expect(palette("warm")).not.toBe(palette("standard"));
+  guns.dispose();
+  expect(scene.materials).toHaveLength(0);
+});
+
 it("lights its lamps by what it does", async () => {
   const guns = make();
   await settle();
   guns.update(0, false);
   guns.aim(new Set([id]), new Map([[id, 0.5]]), 0);
   guns.update(0.05, false);
-  expect(looks()).toEqual({ idle: 51, firing: 3 });
+  expect(looks()).toEqual({ idle: 60, firing: 3 });
   expect(node("barrel").position.z).toBeGreaterThan(0);
   for (let t = 0.1; t < 2; t += 0.05) guns.update(t, false);
-  expect(looks()).toEqual({ idle: 51, tracking: 3 });
+  expect(looks()).toEqual({ idle: 60, tracking: 3 });
   expect(node("barrel").position.z).toBe(0);
   const pointed = turn();
   // Without power all lamps go out, the barrels sink and the gun stays where it looks.
   for (let t = 2; t < 14; t += 0.05) guns.update(t, false, false);
-  expect(looks()).toEqual({ off: 54 });
+  expect(looks()).toEqual({ off: 63 });
   expect(node("pitch").rotation.x).toBeLessThan(-0.1);
   expect(turn()).toBe(pointed);
   for (let t = 14; t < 20; t += 0.05) guns.update(t, false);
-  expect(looks()).toEqual({ idle: 54 });
+  expect(looks()).toEqual({ idle: 63 });
   expect(node("pitch").rotation.x).toBe(0);
   expect(turn()).toBeCloseTo(0, 2);
 });
@@ -98,11 +124,11 @@ it("goes with the roof it stands on, and with the platform of its strut", async 
       ).length;
     };
   await settle();
-  // Six batteries of three guns; one of them stands on a strut.
-  expect(drawn("all")).toBe(18);
+  // Seven batteries of three guns; one of them stands on a strut.
+  expect(drawn("all")).toBe(21);
   expect(drawn("struts")).toBe(3);
   expect(drawn("none")).toBe(0);
-  expect(drawn("all")).toBe(18);
+  expect(drawn("all")).toBe(21);
   guns.dispose();
 });
 

@@ -25,10 +25,7 @@ import {
   acceptedStationVisitorAccess,
   clearStationRoomCache,
   ownCharacterWallet,
-  ownStationAdmission,
-  reachableStationContainerPolicies,
   stationVisitorPositionAllowed,
-  visibleStationInstances,
 } from "./station-hosting";
 import {
   ownDecks,
@@ -79,11 +76,8 @@ const PRIMARY: Record<string, string> = {
   constructionFlightCompiled: "shipId",
   constructionFlightDirty: "shipId",
   constructionFlightReview: "characterId",
-  constructionReviewOrigin: "characterId",
   constructionPassengerVisit: "characterId",
   constructionPilotSeat: "characterId",
-  constructionTraversal: "characterId",
-  constructionStairWalk: "characterId",
   couchSeat: "characterId",
   evaBody: "characterId",
   evaSuit: "characterId",
@@ -750,13 +744,6 @@ describe("station-hosting authority (#246)", () => {
     for (const view of [ownItemDefinitionPins, ownItemRolls, ownItemEffects])
       expect(toldOf(view(f.ctx))).toEqual(["c-display", "c-free", "c-shop"]);
 
-    const visPolicies = reachableStationContainerPolicies(f.ctx);
-    expect(visPolicies.map((p) => p.containerId).sort()).toEqual([
-      "c-display",
-      "c-free",
-      "c-shop",
-    ]);
-
     // Free take from read_only display is BLOCKED (both transfer and direct equip!)
     expect(() =>
       moveScopedCargo(f.ctx, {
@@ -867,14 +854,9 @@ describe("station-hosting authority (#246)", () => {
 
     // The lessee can open their own locker and take from it.
     f.admit("char-lessee", "lessee");
-    expect(ownStationAdmission(f.ctx)[0]!.role).toBe("lessee");
-    const lesseePolicies = reachableStationContainerPolicies(f.ctx);
-    const lockerPolicyView = lesseePolicies.find(
-      (p) => p.containerId === "c-locker",
+    expect(reachableCargoContainers(f.ctx).map((c) => c.id)).toContain(
+      "c-locker",
     );
-    expect(lockerPolicyView).toBeDefined();
-    expect(lockerPolicyView!.isLessee).toBe(true);
-
     const lockerItemId = itemIn("c-locker").id;
     moveScopedCargo(f.ctx, {
       operationId: "op-lessee-take",
@@ -931,10 +913,6 @@ describe("station-hosting authority (#246)", () => {
     for (const policy of f.db.stationContainerPolicy.rows)
       f.stockPistol(policy.containerId);
 
-    const listed = () =>
-      reachableStationContainerPolicies(f.ctx)
-        .map((policy) => policy.containerId)
-        .sort();
     // What is inside may be looked at, by the containers a character is sent.
     const opened = () =>
       reachableCargoContainers(f.ctx)
@@ -957,20 +935,17 @@ describe("station-hosting authority (#246)", () => {
       });
 
     f.admit("char-visitor");
-    expect(listed()).toEqual(["c-free"]);
     expect(opened()).toEqual([]);
     expect(() => take("c-staff")).toThrow(/staff-only/);
     expect(() => take("c-rented")).toThrow(/lessee-only/);
     expect(() => take("c-elsewhere")).toThrow();
     f.admit("char-lessee", "lessee");
-    expect(listed()).toEqual(["c-free", "c-rented"]);
     expect(opened()).toEqual(["c-rented"]);
     f.admit("char-staff", "staff");
-    expect(listed()).toEqual(["c-free", "c-rented", "c-staff"]);
     expect(opened()).toEqual(["c-rented", "c-staff"]);
   });
 
-  it("shows a player the stations of their own system and their own money only", () => {
+  it("shows a player their own money only", () => {
     const f = makeFixture();
     f.hostStation();
     f.db.characterWallet.insert({
@@ -980,9 +955,6 @@ describe("station-hosting authority (#246)", () => {
       revision: 1n,
     });
     f.as(f.visitorId);
-    expect(visibleStationInstances(f.ctx).map((s) => s.stationId)).toEqual([
-      f.stationId,
-    ]);
     expect(ownCharacterWallet(f.ctx)).toEqual([
       { characterId: "char-visitor", credits: 0n, revision: 0n },
     ]);
@@ -990,9 +962,6 @@ describe("station-hosting authority (#246)", () => {
     expect(ownCharacterWallet(f.ctx)).toEqual([
       { characterId: "char-lessee", credits: 500n, revision: 1n },
     ]);
-    const place = f.db.worldAdmission.characterId.find("char-lessee");
-    f.db.worldAdmission.characterId.update({ ...place, systemId: "elsewhere" });
-    expect(visibleStationInstances(f.ctx)).toEqual([]);
   });
 
   it("scales reachableCargo beyond 96 roots on multi-shop hosted stations via spatial bounding", () => {
@@ -1021,14 +990,11 @@ describe("station-hosting authority (#246)", () => {
 
     const containers = reachableCargoContainers(f.ctx);
     const items = reachableCargoItems(f.ctx);
-    const policies = reachableStationContainerPolicies(f.ctx);
 
     expect(containers.length).toBe(10);
     expect(containers.every((c) => c.id.startsWith("shop-c-00"))).toBe(true);
     expect(items.length).toBe(1);
     expect(items[0]!.containerId).toBe("shop-c-000");
-    expect(policies.length).toBe(10);
-    expect(policies.length).toBeLessThanOrEqual(16);
   });
 
   it("grants admitted station visitors interior reads, decks, and multi-visitor crew visibility while staying fail-closed", () => {
@@ -1277,7 +1243,6 @@ describe("station-hosting authority (#246)", () => {
     // Lessee (`char-lessee`) CAN walk from south corridor into their own `locker-bay` (y >= 2),
     // while still BLOCKED from `stockroom`
     f.admit("char-lessee", "lessee");
-    expect(ownStationAdmission(f.ctx)[0]!.role).toBe("lessee");
     expect(
       stationVisitorPositionAllowed(
         f.ctx,

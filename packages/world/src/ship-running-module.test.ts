@@ -353,7 +353,7 @@ function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
   operator("a station", (ctx) => {
     worldModule.operatorPlaceStation(ctx, {
       ...{ operationId: "run-station", stationId: "run-keystone" },
-      ...{ planId: "keystone", planRevision: 1, systemId: here.systemId },
+      ...{ planId: "keystone", planRevision: 3, systemId: here.systemId },
       ...{ name: "Keystone", factionId: "federation", stage: "testers" },
       ...host,
     });
@@ -368,7 +368,7 @@ function flight(pin: PinnedPrefabShip, settled: boolean, seed: number) {
   const claim = () => db.stationBerthClaim.shipId.find(S);
   run(pilot.auth, "berth", (ctx: any) =>
     worldModule.requestStationBerth(ctx, {
-      ...{ stationId: "run-keystone", berthId: "", operationId: "run-berth" },
+      ...{ stationId: "run-keystone", berthId: "N1", operationId: "run-berth" },
     }),
   );
   step(2);

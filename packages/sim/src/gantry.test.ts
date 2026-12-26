@@ -8,7 +8,7 @@ import { stationDeckFrame } from "./station-walk";
 import { BODY_RADIUS_M, joinsDecks } from "./station-ways";
 import { settleStationWalk, stationWaysOf } from "./station-ways-passages";
 
-const station = stationStructure("keystone", 1)!,
+const station = stationStructure("keystone", 3)!,
   live = {
     door: () => undefined,
     lift: () => undefined,

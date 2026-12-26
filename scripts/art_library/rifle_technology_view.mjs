@@ -61,17 +61,33 @@ function studio(w = 768, h = 434) {
   const parent = new TransformNode("turntable", scene);
   return { tile, engine, scene, pose, parent };
 }
+const field = (id) =>
+  ["baton", "mining-drill", "utility-cutter", "repair-tool"].includes(id);
 const gun = async (s, id, t, lod = "lod0") => {
   const a = await createVoxelItemVisual(s.scene, s.parent, label(id, t), {
     lod,
   });
   a.setPalette(studyItemPalette({}, a.item));
-  if (t > 1 && !a.root.getDescendants().find((n) => n.name === "vent"))
+  s.parent.rotation.x =
+    id === "baton" || id === "utility-cutter" ? -Math.PI / 2 : 0;
+  if (
+    !field(id) &&
+    t > 1 &&
+    !a.root.getDescendants().find((n) => n.name === "vent")
+  )
     throw Error("no vent " + id + " " + t);
   return a;
 };
 // Model centre, width and working ends in the Blender authoring grid.
 const views = {
+  smg: ["Submachine gun", 4.6, 2.5, 32.8, 10.85, 4.6, 2.37],
+  "compact-carbine": ["Compact carbine", 5.66, 2.26, 39.75, 11.55, 5.66, 2.26],
+  "utility-cutter": ["Utility cutter", 6.8, 0.3, 29.66, 10, 6.8, 0.3],
+  "repair-tool": ["Repair tool", 4.15, 2.25, 29.67, 6, 4.15, 2.25],
+  baton: ["Shock baton", 5.3, 0, 28.4, 11, 5.3, 0],
+  "mining-drill": ["Mining drill", 8.8, 4.1, 32.4, 8, 8.8, 4.1],
+  "rail-rifle": ["Plasma rifle", 9.1, 4.11, 37.85, 16.76, 9.1, 4.11],
+  "revet-ballistic": ["Revet rifle", 7.41, 4.3, 34, 14.65, 7.41, 3.7],
   "heavy-gun": ["Heavy gun", 7.7, 3.54, 34.8, 14.2, 11, 1.74],
   "vantage-ballistic": ["Marksman rifle", 12.1, 4.8, 44.5, 19, 5, 3.1],
   rifle: ["Ballistic rifle", 9, 4.38, 37.76, 15, 5, 1.76],
@@ -173,6 +189,65 @@ function damaged(s, a, t, laser) {
     m.setVerticesData("color", out, false, stride);
   }
 }
+// These tools have fixed lights. Review only, never synthesize gameplay readings.
+function fieldPose(a, id, pose) {
+  const baton = id === "baton",
+    cutter = id === "utility-cutter";
+  if (pose === 1 && id === "repair-tool") {
+    const cartridge = a.root
+      .getDescendants()
+      .find((n) => n.name === "part.cartridge");
+    cartridge?.setEnabled(false);
+  }
+  for (const mesh of a.root.getChildMeshes()) {
+    const mat = mesh.material,
+      name = mat?.name ?? "";
+    if (!mat) continue;
+    const cell = name.startsWith("slot:emit_");
+    if (pose === 1 && cell) {
+      mat.emissiveColor.set(0, 0, 0);
+      mat.albedoColor.set(0.01, 0.01, 0.01);
+    }
+    if (
+      pose === 0 &&
+      ((cell && (baton || cutter || !name.includes("emit_a"))) ||
+        name.endsWith("@chuck") ||
+        (baton &&
+          name.startsWith("slot:metal") &&
+          (mesh.name + mesh.parent?.name).includes("part.blade")))
+    ) {
+      const hot = mat.clone("hot");
+      mesh.material = hot;
+      hot.emissiveColor.set(1, 0.13, 0.008);
+      hot.albedoColor.set(0.8, 0.15, 0.008);
+      hot.emissiveIntensity = 1;
+    }
+    if (pose !== 2 || !/@(cover|tie)$/.test(name)) continue;
+    const tie = name.endsWith("@tie");
+    const pos = mesh.getVerticesData("position").slice();
+    const angle = tie ? -0.85 : baton ? 0.42 : cutter ? -0.54 : -0.39;
+    for (let k = 0; k < pos.length; k += 3) {
+      const y =
+          pos[k + 1] -
+          (baton ? (tie ? 2.33 : 0.22) : cutter ? 4.78 : 5.04) / 32,
+        z =
+          pos[k + 2] -
+          (baton
+            ? 1.11
+            : cutter
+              ? -2.93
+              : id === "repair-tool"
+                ? -5.82
+                : -2.38) /
+            32;
+      pos[k + 1] += y * (Math.cos(angle) - 1) - z * Math.sin(angle);
+      pos[k + 2] += z * (Math.cos(angle) - 1) + y * Math.sin(angle);
+    }
+    mesh.setVerticesData("position", pos);
+    mat.albedoColor.scaleInPlace(0.52);
+  }
+}
+
 export async function inspection(pair) {
   const s = studio(780, 440),
     board = make(2240, 1060),
@@ -182,7 +257,9 @@ export async function inspection(pair) {
   c.fillStyle = "#fff";
   c.font = "bold 28px DejaVu Sans";
   c.fillText(
-    "Handheld equipment     /     Heat and ammunition cues     •     Damage is an unused study pose",
+    field(pair[0])
+      ? "Field equipment     /     Inspection poses only     •     Heat, depletion and damage have no live signal"
+      : "Handheld equipment     /     Heat and ammunition cues     •     Damage is an unused study pose",
     26,
     47,
   );
@@ -194,40 +271,65 @@ export async function inspection(pair) {
       c.fillText(views[id][0] + "   T" + t, x + 24, y + 23);
       for (const [j, title] of ["Hot", "Spent", "Damaged"].entries()) {
         const a = await gun(s, id, t);
-        const lamp = createLampLight(s.scene, crewStudyItem({ id }).lights);
-        lamp.bind(a.root);
-        if (j === 0) for (let n = 0; n < 22; n++) lamp.play("fire");
-        if (j === 1) {
-          lamp.setEmpty(true);
-          // Show the existing reload opening for feeds concealed in the grip or pump.
-          if (!id.includes("rifle")) {
-            const clip = a.partClip("reload");
-            if (clip) {
-              clip.start(false, 0);
-              clip.pause();
-              clip.goToFrame(clip.from + (clip.to - clip.from) * 0.37);
+        const lamp = field(id)
+          ? null
+          : createLampLight(s.scene, crewStudyItem({ id }).lights);
+        if (!lamp) fieldPose(a, id, j);
+        else {
+          lamp.bind(a.root);
+          if (j === 0) for (let n = 0; n < 22; n++) lamp.play("fire");
+          if (j === 1) {
+            lamp.setEmpty(true);
+            // Show the existing reload opening for feeds concealed in the grip or pump.
+            if (!id.includes("rifle") || id === "rail-rifle") {
+              const clip = a.partClip("reload");
+              if (clip) {
+                clip.start(false, 0);
+                clip.pause();
+                clip.goToFrame(clip.from + (clip.to - clip.from) * 0.37);
+              }
             }
           }
+          if (j === 2) {
+            lamp.dispose();
+            damaged(s, a, t, id === "beam-rifle");
+          }
         }
-        if (j === 2) {
-          lamp.dispose();
-          damaged(s, a, t, id === "beam-rifle");
-        }
-        s.pose(
-          [1, 0.08, -0.09],
-          new V(
-            0,
-            j === 1 ? views[id][6] / 32 : 0.26,
-            -(j === 1 ? views[id][5] : views[id][4]) / 32,
-          ),
-          j === 1
-            ? id === "pistol"
-              ? 1.55
-              : id === "heavy-gun"
-                ? 1.34
-                : 0.96
-            : 0.86,
-        );
+        if (field(id))
+          s.pose(
+            [1, 0.09, -0.055],
+            new V(0, views[id][2] / 32, -views[id][1] / 32),
+            id === "utility-cutter"
+              ? 1.04
+              : id === "repair-tool"
+                ? 1.77
+                : id === "baton"
+                  ? 0.94
+                  : 1.99,
+          );
+        else
+          s.pose(
+            [1, 0.08, -0.09],
+            new V(
+              0,
+              j === 1 ? views[id][6] / 32 : 0.26,
+              -(j === 1 ? views[id][5] : views[id][4]) / 32,
+            ),
+            j === 1
+              ? [
+                  "rail-rifle",
+                  "revet-ballistic",
+                  "smg",
+                  "compact-carbine",
+                ].includes(id)
+                ? 2.31
+                : id === "pistol"
+                  ? 1.55
+                  : id === "heavy-gun"
+                    ? 1.34
+                    : 0.96
+              : 0.86,
+          );
         await s.scene.whenReadyAsync();
         s.scene.render();
         s.scene.render();
@@ -246,7 +348,7 @@ export async function inspection(pair) {
         c.font = "bold 17px DejaVu Sans";
         c.fillText(title, x + 21, y + 106 + j * 143);
         c.font = "bold 28px DejaVu Sans";
-        if (j !== 2) lamp.dispose();
+        if (j !== 2) lamp?.dispose();
         a.dispose();
       }
     }

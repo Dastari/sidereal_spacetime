@@ -93,6 +93,8 @@ const fragmentSource = `precision highp float;
 varying vec2 vAt;
 varying vec3 vToEye;
 uniform sampler2D picture;
+uniform sampler2D previous;
+uniform float fading;
 uniform vec4 state;
 uniform vec4 look;
 uniform vec4 cells;
@@ -143,6 +145,7 @@ void main() {
   float band = hash(vec2(floor(at.y*13.0),floor(state.z*3.0)));
   at.x = fract(at.x+state.y*(band-0.5)*0.4*step(0.45,band));
   vec4 seen = texture2D(picture,at);
+  if (fading > 0.0) seen = mix(seen,texture2D(previous,at),fading);
   float grey = dot(seen.rgb,vec3(0.3,0.59,0.11));
   vec3 tinted = mix(dark,light,smoothstep(0.0,0.85,grey));
   vec3 color = mix(tinted,seen.rgb+dark*(1.0-grey),look.x);
@@ -300,9 +303,18 @@ export function createScreenMaterial(
         uniforms: [
           "worldViewProjection",
           "worldView",
-          ...["state", "look", "cells", "area", "dark", "light", "edge"],
+          ...[
+            "state",
+            "look",
+            "cells",
+            "area",
+            "dark",
+            "light",
+            "edge",
+            "fading",
+          ],
         ],
-        samplers: ["picture"],
+        samplers: ["picture", "previous"],
         needAlphaBlending: seeThrough,
       },
     ),
@@ -339,6 +351,8 @@ export function createScreenMaterial(
     material.setTexture("picture", next ?? none);
   }
   material.setTexture("picture", none);
+  material.setTexture("previous", none);
+  material.setFloat("fading", 0);
   tone(options.tone ?? PAGE_TONE);
   picture(options.picture);
   rows(options.rows ?? Math.max(24, (shown?.getSize().height ?? 360) / 2));
@@ -351,6 +365,10 @@ export function createScreenMaterial(
     },
     /** Undefined: there is none. */
     picture,
+    fade(previous: BaseTexture | undefined, amount: number) {
+      material.setTexture("previous", previous ?? none);
+      material.setFloat("fading", clock.still ? 0 : amount);
+    },
     tone,
     rows,
     /** Without the cells of the panel, for who stands close and reads small letters. */

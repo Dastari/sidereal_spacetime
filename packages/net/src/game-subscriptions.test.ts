@@ -26,8 +26,6 @@ it("keeps the complete production actor baseline and conditional review view", (
   expect(GAME_VIEW_KEYS).toContain("ownScannerContacts");
   expect(GAME_VIEW_KEYS).toContain("ownShipShields");
   expect(GAME_VIEW_KEYS).toContain("ownShipPropellant");
-  expect(tables.ownShipManifest).toBeDefined();
-  expect(gameViewKeys()).not.toContain("ownShipManifest");
   expect(GAME_VIEW_KEYS).toContain("ownShipMountSlots");
   expect(GAME_VIEW_KEYS).toContain("ownSimulationStats");
   expect(GAME_VIEW_KEYS).toContain("ownShipTanks");

@@ -186,11 +186,13 @@ import OperatorReplaceWatchShipReducer from "./operator_replace_watch_ship_reduc
 import OperatorResetTestShipReducer from "./operator_reset_test_ship_reducer";
 import OperatorRestoreSentinelReducer from "./operator_restore_sentinel_reducer";
 import OperatorResyncItemDefinitionsReducer from "./operator_resync_item_definitions_reducer";
+import OperatorSetAreaPassesReducer from "./operator_set_area_passes_reducer";
 import OperatorSetDefinitionGrantReducer from "./operator_set_definition_grant_reducer";
 import OperatorSetDeveloperGrantReducer from "./operator_set_developer_grant_reducer";
 import OperatorSetFactionPolicyReducer from "./operator_set_faction_policy_reducer";
 import OperatorSetFactoryCratePolicyReducer from "./operator_set_factory_crate_policy_reducer";
 import OperatorSetFreightersReducer from "./operator_set_freighters_reducer";
+import OperatorSetGiantAsteroidReducer from "./operator_set_giant_asteroid_reducer";
 import OperatorSetItemLookReducer from "./operator_set_item_look_reducer";
 import OperatorSetPirateBaseReducer from "./operator_set_pirate_base_reducer";
 import OperatorSetPlayerLimitReducer from "./operator_set_player_limit_reducer";
@@ -217,6 +219,7 @@ import PressShipButtonReducer from "./press_ship_button_reducer";
 import PressStationDoorReducer from "./press_station_door_reducer";
 import PublishConstructionBlueprintReducer from "./publish_construction_blueprint_reducer";
 import PublishDefinitionReducer from "./publish_definition_reducer";
+import ReadStationAttackReducer from "./read_station_attack_reducer";
 import ReadThingReducer from "./read_thing_reducer";
 import ReadyAbilityReducer from "./ready_ability_reducer";
 import RearmShipReducer from "./rearm_ship_reducer";
@@ -249,6 +252,7 @@ import RevokeShipPassengerReducer from "./revoke_ship_passenger_reducer";
 import SaveConstructionDraftReducer from "./save_construction_draft_reducer";
 import SaveDefinitionDraftReducer from "./save_definition_draft_reducer";
 import SavePrefabShipDraftReducer from "./save_prefab_ship_draft_reducer";
+import SayAreasReadyReducer from "./say_areas_ready_reducer";
 import ScrapInMachineReducer from "./scrap_in_machine_reducer";
 import SelectCharacterReducer from "./select_character_reducer";
 import SellBulkGoodsReducer from "./sell_bulk_goods_reducer";
@@ -368,18 +372,24 @@ import AdminContentDefinitionsRow from "./admin_content_definitions_table";
 import AdminRuleHealthRow from "./admin_rule_health_table";
 import AdminRuleTracesRow from "./admin_rule_traces_table";
 import AdmittedSystemScapesRow from "./admitted_system_scapes_table";
+import AreaShipExhaustRow from "./area_ship_exhaust_table";
+import AreaShipMotionRow from "./area_ship_motion_table";
 import ArenaBoardRow from "./arena_board_table";
 import ComponentCatalogSnapshotsRow from "./component_catalog_snapshots_table";
 import CurrentInteriorCrewRow from "./current_interior_crew_table";
 import CurrentPassengerInteriorRow from "./current_passenger_interior_table";
+import NearShipExhaustRow from "./near_ship_exhaust_table";
+import NearShipMotionRow from "./near_ship_motion_table";
 import NearbyFieldAsteroidsRow from "./nearby_field_asteroids_table";
 import NearbyFieldRockVeinsRow from "./nearby_field_rock_veins_table";
+import NearbyGiantAsteroidsRow from "./nearby_giant_asteroids_table";
 import NearbyRockShapesRow from "./nearby_rock_shapes_table";
 import OwnAbilitiesRow from "./own_abilities_table";
 import OwnActiveCharacterRow from "./own_active_character_table";
 import OwnActuatorOutputsRow from "./own_actuator_outputs_table";
 import OwnAfterburnerRow from "./own_afterburner_table";
 import OwnAppearanceRow from "./own_appearance_table";
+import OwnAreaPassesRow from "./own_area_passes_table";
 import OwnArenaPrizesRow from "./own_arena_prizes_table";
 import OwnAuthoredFlightActuatorsRow from "./own_authored_flight_actuators_table";
 import OwnAuthoredFlightFittingsRow from "./own_authored_flight_fittings_table";
@@ -388,8 +398,6 @@ import OwnAuthoredFlightPowerFittingsRow from "./own_authored_flight_power_fitti
 import OwnAuthoredFlightsRow from "./own_authored_flights_table";
 import OwnBuildingMetalRow from "./own_building_metal_table";
 import OwnBulkOffersRow from "./own_bulk_offers_table";
-import OwnCargoCarriersRow from "./own_cargo_carriers_table";
-import OwnCargoGridsRow from "./own_cargo_grids_table";
 import OwnCargoResaleOffersRow from "./own_cargo_resale_offers_table";
 import OwnCarriedInventoryRevisionsRow from "./own_carried_inventory_revisions_table";
 import OwnCharacterVitalsRow from "./own_character_vitals_table";
@@ -406,10 +414,6 @@ import OwnConstructionInstancesRow from "./own_construction_instances_table";
 import OwnConstructionLocationRow from "./own_construction_location_table";
 import OwnConstructionNativePressureRow from "./own_construction_native_pressure_table";
 import OwnConstructionSeatRow from "./own_construction_seat_table";
-import OwnConstructionStairEgressGeometryRow from "./own_construction_stair_egress_geometry_table";
-import OwnConstructionStairWalksRow from "./own_construction_stair_walks_table";
-import OwnConstructionTraversalLinksRow from "./own_construction_traversal_links_table";
-import OwnConstructionTraversalsRow from "./own_construction_traversals_table";
 import OwnContrabandOffersRow from "./own_contraband_offers_table";
 import OwnCurrenciesRow from "./own_currencies_table";
 import OwnCurrencyChangesRow from "./own_currency_changes_table";
@@ -484,7 +488,6 @@ import OwnShipDefenseRow from "./own_ship_defense_table";
 import OwnShipDockingLinksRow from "./own_ship_docking_links_table";
 import OwnShipGravityRow from "./own_ship_gravity_table";
 import OwnShipInventoryGrantsRow from "./own_ship_inventory_grants_table";
-import OwnShipManifestRow from "./own_ship_manifest_table";
 import OwnShipMiningNoticeRow from "./own_ship_mining_notice_table";
 import OwnShipMountSlotsRow from "./own_ship_mount_slots_table";
 import OwnShipNetworksRow from "./own_ship_networks_table";
@@ -510,8 +513,8 @@ import OwnSimulationStatsRow from "./own_simulation_stats_table";
 import OwnSkillsRow from "./own_skills_table";
 import OwnSpaceBodiesRow from "./own_space_bodies_table";
 import OwnSpareShipPartsRow from "./own_spare_ship_parts_table";
-import OwnStationAdmissionRow from "./own_station_admission_table";
 import OwnStationAlarmRow from "./own_station_alarm_table";
+import OwnStationAttacksRow from "./own_station_attacks_table";
 import OwnStationBerthRow from "./own_station_berth_table";
 import OwnStationCargoRow from "./own_station_cargo_table";
 import OwnStationCautionsRow from "./own_station_cautions_table";
@@ -538,7 +541,6 @@ import OwnTractorBeamLinksRow from "./own_tractor_beam_links_table";
 import OwnWorldAdmissionRow from "./own_world_admission_table";
 import OwnYardOffersRow from "./own_yard_offers_table";
 import PublishedItemDefinitionsRow from "./published_item_definitions_table";
-import ReachableStationContainerPoliciesRow from "./reachable_station_container_policies_table";
 import VisibleAbilityCuesRow from "./visible_ability_cues_table";
 import VisibleActiveEffectsRow from "./visible_active_effects_table";
 import VisibleActuatorExhaustRow from "./visible_actuator_exhaust_table";
@@ -581,7 +583,6 @@ import VisibleShipLampsRow from "./visible_ship_lamps_table";
 import VisibleShipLightningRow from "./visible_ship_lightning_table";
 import VisibleShipLogicRow from "./visible_ship_logic_table";
 import VisibleShipMotionRow from "./visible_ship_motion_table";
-import VisibleShipMountActivationsRow from "./visible_ship_mount_activations_table";
 import VisibleShipMountTracesRow from "./visible_ship_mount_traces_table";
 import VisibleShipRailChargesRow from "./visible_ship_rail_charges_table";
 import VisibleShipSalvageDronesRow from "./visible_ship_salvage_drones_table";
@@ -602,7 +603,6 @@ import VisibleStationDoorsRow from "./visible_station_doors_table";
 import VisibleStationGatesRow from "./visible_station_gates_table";
 import VisibleStationHatchesRow from "./visible_station_hatches_table";
 import VisibleStationHaulsRow from "./visible_station_hauls_table";
-import VisibleStationInstancesRow from "./visible_station_instances_table";
 import VisibleStationLiftsRow from "./visible_station_lifts_table";
 import VisibleStationMachinesRow from "./visible_station_machines_table";
 import VisibleStationOrdersRow from "./visible_station_orders_table";
@@ -669,6 +669,20 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, AdmittedSystemScapesRow),
+  areaShipExhaust: __table({
+    name: 'area_ship_exhaust',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, AreaShipExhaustRow),
+  areaShipMotion: __table({
+    name: 'area_ship_motion',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, AreaShipMotionRow),
   arenaBoard: __table({
     name: 'arena_board',
     indexes: [
@@ -697,6 +711,20 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, CurrentPassengerInteriorRow),
+  nearShipExhaust: __table({
+    name: 'near_ship_exhaust',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, NearShipExhaustRow),
+  nearShipMotion: __table({
+    name: 'near_ship_motion',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, NearShipMotionRow),
   nearbyFieldAsteroids: __table({
     name: 'nearby_field_asteroids',
     indexes: [
@@ -711,6 +739,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, NearbyFieldRockVeinsRow),
+  nearbyGiantAsteroids: __table({
+    name: 'nearby_giant_asteroids',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, NearbyGiantAsteroidsRow),
   nearbyRockShapes: __table({
     name: 'nearby_rock_shapes',
     indexes: [
@@ -753,6 +788,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnAppearanceRow),
+  ownAreaPasses: __table({
+    name: 'own_area_passes',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnAreaPassesRow),
   ownArenaPrizes: __table({
     name: 'own_arena_prizes',
     indexes: [
@@ -809,20 +851,6 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnBulkOffersRow),
-  ownCargoCarriers: __table({
-    name: 'own_cargo_carriers',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, OwnCargoCarriersRow),
-  ownCargoGrids: __table({
-    name: 'own_cargo_grids',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, OwnCargoGridsRow),
   ownCargoResaleOffers: __table({
     name: 'own_cargo_resale_offers',
     indexes: [
@@ -935,34 +963,6 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnConstructionSeatRow),
-  ownConstructionStairEgressGeometry: __table({
-    name: 'own_construction_stair_egress_geometry',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, OwnConstructionStairEgressGeometryRow),
-  ownConstructionStairWalks: __table({
-    name: 'own_construction_stair_walks',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, OwnConstructionStairWalksRow),
-  ownConstructionTraversalLinks: __table({
-    name: 'own_construction_traversal_links',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, OwnConstructionTraversalLinksRow),
-  ownConstructionTraversals: __table({
-    name: 'own_construction_traversals',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, OwnConstructionTraversalsRow),
   ownContrabandOffers: __table({
     name: 'own_contraband_offers',
     indexes: [
@@ -1481,13 +1481,6 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipInventoryGrantsRow),
-  ownShipManifest: __table({
-    name: 'own_ship_manifest',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, OwnShipManifestRow),
   ownShipMiningNotice: __table({
     name: 'own_ship_mining_notice',
     indexes: [
@@ -1663,13 +1656,6 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnSpareShipPartsRow),
-  ownStationAdmission: __table({
-    name: 'own_station_admission',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, OwnStationAdmissionRow),
   ownStationAlarm: __table({
     name: 'own_station_alarm',
     indexes: [
@@ -1677,6 +1663,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnStationAlarmRow),
+  ownStationAttacks: __table({
+    name: 'own_station_attacks',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStationAttacksRow),
   ownStationBerth: __table({
     name: 'own_station_berth',
     indexes: [
@@ -1859,13 +1852,6 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, PublishedItemDefinitionsRow),
-  reachableStationContainerPolicies: __table({
-    name: 'reachable_station_container_policies',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, ReachableStationContainerPoliciesRow),
   visibleAbilityCues: __table({
     name: 'visible_ability_cues',
     indexes: [
@@ -2160,13 +2146,6 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipMotionRow),
-  visibleShipMountActivations: __table({
-    name: 'visible_ship_mount_activations',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, VisibleShipMountActivationsRow),
   visibleShipMountTraces: __table({
     name: 'visible_ship_mount_traces',
     indexes: [
@@ -2307,13 +2286,6 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleStationHaulsRow),
-  visibleStationInstances: __table({
-    name: 'visible_station_instances',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, VisibleStationInstancesRow),
   visibleStationLifts: __table({
     name: 'visible_station_lifts',
     indexes: [
@@ -2554,11 +2526,13 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_reset_test_ship", OperatorResetTestShipReducer),
   __reducerSchema("operator_restore_sentinel", OperatorRestoreSentinelReducer),
   __reducerSchema("operator_resync_item_definitions", OperatorResyncItemDefinitionsReducer),
+  __reducerSchema("operator_set_area_passes", OperatorSetAreaPassesReducer),
   __reducerSchema("operator_set_definition_grant", OperatorSetDefinitionGrantReducer),
   __reducerSchema("operator_set_developer_grant", OperatorSetDeveloperGrantReducer),
   __reducerSchema("operator_set_faction_policy", OperatorSetFactionPolicyReducer),
   __reducerSchema("operator_set_factory_crate_policy", OperatorSetFactoryCratePolicyReducer),
   __reducerSchema("operator_set_freighters", OperatorSetFreightersReducer),
+  __reducerSchema("operator_set_giant_asteroid", OperatorSetGiantAsteroidReducer),
   __reducerSchema("operator_set_item_look", OperatorSetItemLookReducer),
   __reducerSchema("operator_set_pirate_base", OperatorSetPirateBaseReducer),
   __reducerSchema("operator_set_player_limit", OperatorSetPlayerLimitReducer),
@@ -2585,6 +2559,7 @@ const reducersSchema = __reducers(
   __reducerSchema("press_station_door", PressStationDoorReducer),
   __reducerSchema("publish_construction_blueprint", PublishConstructionBlueprintReducer),
   __reducerSchema("publish_definition", PublishDefinitionReducer),
+  __reducerSchema("read_station_attack", ReadStationAttackReducer),
   __reducerSchema("read_thing", ReadThingReducer),
   __reducerSchema("ready_ability", ReadyAbilityReducer),
   __reducerSchema("rearm_ship", RearmShipReducer),
@@ -2617,6 +2592,7 @@ const reducersSchema = __reducers(
   __reducerSchema("save_construction_draft", SaveConstructionDraftReducer),
   __reducerSchema("save_definition_draft", SaveDefinitionDraftReducer),
   __reducerSchema("save_prefab_ship_draft", SavePrefabShipDraftReducer),
+  __reducerSchema("say_areas_ready", SayAreasReadyReducer),
   __reducerSchema("scrap_in_machine", ScrapInMachineReducer),
   __reducerSchema("select_character", SelectCharacterReducer),
   __reducerSchema("sell_bulk_goods", SellBulkGoodsReducer),
@@ -2737,6 +2713,7 @@ const REMOTE_MODULE = {
     cliVersion: "2.19.0" as const,
   },
   tables: tablesSchema.schemaType.tables,
+  viewsWithArgs: ["area_ship_exhaust", "area_ship_motion"],
   reducers: reducersSchema.reducersType.reducers,
   ...proceduresSchema,
 } satisfies __RemoteModule<

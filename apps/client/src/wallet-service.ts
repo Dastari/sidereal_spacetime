@@ -59,6 +59,7 @@ const REASONS: Readonly<Record<string, string>> = {
   "contraband-buy": "Private purchase",
   "contraband-sell": "Private sale",
   "law-fine": "Fine paid",
+  developer: "Changed by a game designer",
   "jump-gate": "Jump gate",
   quest: "Quest finished",
   gift: "Gift",

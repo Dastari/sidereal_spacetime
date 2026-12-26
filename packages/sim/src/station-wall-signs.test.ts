@@ -13,7 +13,7 @@ import { stationStructure } from "./station-structure";
 import { wallPrintsOf } from "./station-wall-signs";
 
 it("prints nothing behind a large wall screen", () => {
-  const { plan, furnish } = stationStructure("keystone", 1)!;
+  const { plan, furnish } = stationStructure("keystone", 3)!;
   const behind = wallPrintsOf(plan, furnish).flatMap((p) => {
     const along = p.facing % 2 ? 1 : 0;
     return (furnish!.rooms[p.room] ?? [])
@@ -116,7 +116,7 @@ it("no code on a force curtain, and no wall screen over the way to a ship", () =
 });
 
 it("no hanging sign covers the name over a door when north is up", () => {
-  const { plan } = stationStructure("keystone", 1)!;
+  const { plan } = stationStructure("keystone", 3)!;
   const names = stationDoorSigns(plan).filter((door) => door.facing === 0);
   const over = stationSigns(plan)
     .filter((sign) => sign.across[0] === 0)

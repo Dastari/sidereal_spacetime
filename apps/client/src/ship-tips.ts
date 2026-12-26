@@ -101,6 +101,31 @@ const NOT_YOURS = {
 /** What a friend with the right to the cargo reads at the clothes of the owner. */
 const OWNERS_ONLY = { ...NOT_YOURS, refusal: "Only for the owner of the ship" };
 
+/** What the large crates of a line offer. `reachable`: the server says it can be opened now.
+ * Out of reach the pointer still finds them, and says so (#1732). */
+export const lineStoreTips = (
+  stores: Iterable<LineStore>,
+  at: { x: number; y: number },
+  reachable?: (containerId: string) => boolean,
+): TipObject[] =>
+  [...stores].map(({ id, containerId, name, box }) => {
+    const open = !!reachable?.(containerId);
+    return {
+      ...{ id, name, box, quiet: !open },
+      offers: [
+        {
+          id: "open-storage",
+          verb: "crate",
+          label: actionText("Open", name),
+          ...granted(open, boxGapM(box, at.x, at.y)),
+          run: open
+            ? { kind: "container", id: containerId }
+            : { kind: "object", action: "open-storage" },
+        },
+      ],
+    };
+  });
+
 const boxes = new WeakMap<PrefabShipBinding, Map<string, TipBox>>();
 /** The boxes of the placed things of a ship, by the id the picture knows. */
 export function shipObjectBoxes(ship: PrefabShipBinding) {
@@ -451,21 +476,14 @@ export function shipTips(input: ShipTipsInput): {
         : []),
     ]);
   }
-  // Out of reach: the pointer still finds it, and says so (#1732).
-  for (const { id, name, box } of input.stores ?? [])
-    if (!found.has(id))
-      found.set(id, {
-        ...{ id, name, box, quiet: true },
-        offers: [
-          {
-            id: "open-storage",
-            verb: "crate",
-            label: actionText("Open", name),
-            ...granted(false, boxGapM(box, at.x, at.y)),
-            ...(input.foreign && NOT_YOURS),
-            run: { kind: "object", action: "open-storage" },
-          },
-        ],
+  for (const store of lineStoreTips(input.stores ?? [], at))
+    if (!found.has(store.id))
+      found.set(store.id, {
+        ...store,
+        offers: store.offers.map((offer) => ({
+          ...offer,
+          ...(input.foreign && NOT_YOURS),
+        })),
       });
   // The picture shows only where it would land, so nothing there can be pointed at. While it
   // hangs in the beam it is moved or let go, not opened.

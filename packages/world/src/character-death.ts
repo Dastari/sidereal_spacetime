@@ -164,14 +164,9 @@ export function respawnPlacement(
   actor: CharacterRow,
 ): RespawnPlacement | undefined {
   if (!actor.shipId) return; // awaiting a ship: nowhere else to go
-  // A passenger's own ship is reached only through the passenger return path; traversal and
-  // stair rows own the body's pose. All of these respawn in place.
-  if (
-    ctx.db.constructionPassengerVisit.characterId.find(actor.id) ||
-    ctx.db.constructionTraversal.characterId.find(actor.id) ||
-    ctx.db.constructionStairWalk.characterId.find(actor.id)
-  )
-    return;
+  // A passenger's own ship is reached only through the passenger return path: such a
+  // body respawns in place.
+  if (ctx.db.constructionPassengerVisit.characterId.find(actor.id)) return;
   const instance = ctx.db.constructionInstance.id.find(actor.shipId),
     ship = ctx.db.ship.id.find(actor.shipId),
     binding = ctx.db.gameShipAccess.shipId.find(actor.shipId),
@@ -275,12 +270,6 @@ function comesBackAtRally(ctx: Context, characterId: string, gear: GearRow) {
     instance = ctx.db.constructionInstance.id.find(gear.shipId),
     deck = ctx.db.constructionDeck.id.find(gear.deckId);
   if (!location || location.instanceId !== gear.shipId || !instance || !deck)
-    return false;
-  // Whoever lies on a stair or a ladder comes back there.
-  if (
-    ctx.db.constructionTraversal.characterId.find(characterId) ||
-    ctx.db.constructionStairWalk.characterId.find(characterId)
-  )
     return false;
   const spot = freeDeckSpot(ctx, actor, instance, deck, location, [at.x, at.y]);
   if (!spot) return false;

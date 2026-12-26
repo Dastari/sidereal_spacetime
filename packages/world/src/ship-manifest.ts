@@ -1,7 +1,5 @@
 import {
   SenderError,
-  t,
-  type Infer,
   type InferSchema,
   type ReducerCtx,
   type ViewCtx,
@@ -11,10 +9,8 @@ import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
 import { ammoStoreMount, OUTSIDE_DECK } from "@sidereal/sim/ship-ammo-store";
 import { crateInStationBeam, crateSealed } from "./cargo-in-beam";
 import { markShipFlightDirty } from "./construction-flight-dirty";
-import { ownGameShipAccess } from "./game-ship-access-authority";
 import { gridStorageOf } from "./grid-storage";
 import type world from "./index";
-import { itemDefinitions } from "./item-definitions";
 import { recordLifecycleEvent } from "./lifecycle";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -26,24 +22,6 @@ type Container = NonNullable<
 type Scope = NonNullable<
   ReturnType<Db["inventoryContainerScope"]["containerId"]["find"]>
 >;
-
-export const shipManifestProjection = t.row("ShipManifestItem", {
-  itemId: t.string().primaryKey(),
-  shipId: t.string(),
-  definitionId: t.string(),
-  name: t.string(),
-  quantity: t.u32(),
-  containerId: t.string(),
-  containerName: t.string(),
-  parentItemId: t.string(),
-  rootContainerId: t.string(),
-  rootName: t.string(),
-  deckId: t.string(),
-  placedObjectId: t.string(),
-  revision: t.u64(),
-  containerRevision: t.u64(),
-  rootRevision: t.u64(),
-});
 
 type StoredItem = {
   item: NonNullable<ReturnType<Db["inventoryItem"]["id"]["find"]>>;
@@ -155,44 +133,6 @@ function storedItems(db: Db, shipId: string) {
   return result.sort((a, b) =>
     a.item.id < b.item.id ? -1 : a.item.id > b.item.id ? 1 : 0,
   );
-}
-
-/** Internal read, after the caller has resolved the ship and its access. */
-export function shipStores(
-  db: Db,
-  shipId: string,
-): Infer<typeof shipManifestProjection>[] {
-  const definitions = itemDefinitions({ db });
-  return storedItems(db, shipId).map(
-    ({ item, membership, container, root, path }) => ({
-      itemId: item.id,
-      shipId,
-      definitionId: item.definitionId,
-      name: definitions.find(item)?.name ?? item.definitionId,
-      quantity: item.quantity,
-      containerId: container.id,
-      containerName: container.name,
-      parentItemId: container.parentItemId,
-      rootContainerId: root.id,
-      rootName: root.name,
-      deckId: path[0].deckId,
-      placedObjectId: path[0].placedObjectId,
-      revision: membership.revision,
-      containerRevision: path[path.length - 1].revision,
-      rootRevision: path[0].revision,
-    }),
-  );
-}
-
-export function ownShipManifest(ctx: ReadContext) {
-  const [access] = ownGameShipAccess(ctx);
-  if (
-    !access ||
-    !ctx.db.character.id.find(access.characterId)?.connected ||
-    ctx.db.evaBody.characterId.find(access.characterId)
-  )
-    return [];
-  return shipStores(ctx.db, access.shipId);
 }
 
 /** Guns are loaded without anybody carrying the rounds, so only from the cargo grid (#1241), and from

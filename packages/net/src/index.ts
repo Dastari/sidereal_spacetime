@@ -2,6 +2,7 @@ import { createWorldWatch } from "./world-watch";
 import { gameViewKeys } from "./game-subscriptions";
 export type { SharedWorldReadiness } from "./bind-shared-world";
 import { bindSharedWorld } from "./bind-shared-world";
+import { shipSight } from "./ship-sight";
 export { SharedWorldStore } from "./shared-world-store";
 export type {
   SharedAdmission,
@@ -168,8 +169,6 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownStationWarnings: "combat",
     ownStationCautions: "combat",
     ownConstructionGrants: "admission",
-    // Remote actuator exhaust plumes
-    visibleShipExhaust: "exhaust",
     // Own-ship flight physics, authored flight fittings & actuator outputs
     ownAuthoredFlights: "flight",
     ownAuthoredFlightFittings: "flight",
@@ -206,6 +205,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     nearbyFieldAsteroids: "asteroids",
     nearbyFieldRockVeins: "world",
     nearbyRockShapes: "world",
+    nearbyGiantAsteroids: "world",
     visibleMiningBeams: "eva",
     ownShipMiningNotice: "inventory",
     // Inventory, cargo, ground items & item presentation definitions
@@ -243,6 +243,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownYardOffers: "inventory",
     ownStationOffers: "inventory",
     ownStationGuests: "admission",
+    ownStationAttacks: "admission",
     visibleEconomy: "inventory",
     visibleStationPurse: "inventory",
     visibleStationDeliveries: "inventory",
@@ -355,6 +356,8 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
 const SHARED_SUPPLEMENTARY_TABLE_DOMAINS = Object.freeze({
   ownWorldAdmission: "admission",
   visibleShipDescriptions: "appearance",
+  // Joined and subscribed by ship-sight.ts
+  visibleShipExhaust: "exhaust",
   ownRosterEquipment: "appearance",
 } as const satisfies Record<string, RevisionDomain>);
 
@@ -543,6 +546,10 @@ export function bindGameTableRevisions(options: {
   attachTable(
     db.visibleShipDescriptions,
     SHARED_SUPPLEMENTARY_TABLE_DOMAINS.visibleShipDescriptions,
+  );
+  attachTable(
+    db.visibleShipExhaust,
+    SHARED_SUPPLEMENTARY_TABLE_DOMAINS.visibleShipExhaust,
   );
   attachTable(
     db.ownRosterEquipment,
@@ -740,6 +747,8 @@ export function connect(
       onStatus("offline");
     },
   });
+  // Everybody reads the ships in sight from the joined tables that this puts into `connection.db`.
+  shipSight(connection);
   domainHandle = bindGameTableRevisions({
     db: connection.db,
     resources,

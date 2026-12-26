@@ -18,7 +18,6 @@ import {
 } from "@sidereal/sim/station-berth-floor";
 import { padStairs, padStand } from "@sidereal/sim/station-pad";
 import { berthedShips, openHatches } from "./station-berths";
-import { deepShipsOf } from "./station-channels";
 import { settleOnWays, stationWaysNow } from "./station-ways";
 
 export function stationPassages(
@@ -31,12 +30,11 @@ export function stationPassages(
   if (!station) return CLOSED_PASSAGES;
   const ways = withBerthPassages(
     stationWaysNow(ctx, stationId, station),
-    // Collars and ships in the bays (docking lane).
+    // Collars, and the ship in this hangar (docking lane).
     berthPassages(
       station.plan,
       berthedShips(ctx.db, stationId, hangarId),
       openHatches(ctx.db, stationId),
-      deepShipsOf(ctx, stationId, station.plan),
     ),
   );
   return withStationObstacles(ways, (deck) =>

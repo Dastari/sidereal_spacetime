@@ -185,6 +185,8 @@ export interface MachineView {
   readonly on?: boolean;
   /** Stands in a ship, whose reactors or berth feed it. */
   readonly aboard?: boolean;
+  /** Whoever reads this may not open the crates of the line. */
+  readonly cratesShut?: boolean;
   readonly order?: MachineOrder;
   readonly history?: readonly MachineSample[];
   /** Carried stacks that fit this recipe, for hand loading. */
@@ -223,6 +225,7 @@ export interface MachineSnapshot {
   readonly mixedBelts?: boolean;
   readonly on?: boolean;
   readonly aboard?: boolean;
+  readonly cratesShut?: boolean;
   readonly damaged?: boolean;
   readonly access?: boolean;
   /** What it can make where it stands. Without it, all that its kind can. */
@@ -497,6 +500,7 @@ export function machineView(s: MachineSnapshot): MachineView {
     ],
     on: s.on,
     aboard: s.aboard,
+    cratesShut: s.cratesShut,
     order: s.order,
     history: s.history,
     carried: s.carried?.filter(

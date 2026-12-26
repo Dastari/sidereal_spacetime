@@ -9,7 +9,7 @@ import {
 } from "./npc-places";
 import { stationStructure } from "./station-structure";
 
-const station = stationStructure("keystone", 1)!,
+const station = stationStructure("keystone", 3)!,
   places = npcPlaces(station);
 const before = (id: string, metres: number) => {
   const npc = places.get(id)!,

@@ -86,8 +86,6 @@ beforeEach(() => {
     constructionLocation: table("characterId", { by_instance: "instanceId" }),
     constructionFlightBinding: table("shipId"),
     constructionInstance: table("id"),
-    constructionTraversal: table("characterId"),
-    constructionStairWalk: table("characterId"),
     characterVitals: table("characterId"),
     evaBody: table("characterId"),
     input: table("characterId"),
@@ -105,7 +103,7 @@ beforeEach(() => {
   db.stationPlanHost.insert({
     stationId: "keystone",
     planId: "keystone",
-    planRevision: 1,
+    planRevision: 3,
     systemId: "sol",
     stage: "testers",
   });
@@ -154,14 +152,14 @@ const flip = (targetId: string, on: boolean, n = 0) =>
   setStationSwitch(as(n), { targetId, on, expectedRevision: revision() });
 const market = stationBreakerId("market");
 const sections = stationSections(KEYSTONE_PLAN)!;
-const ways = stationWaysOf(stationStructure("keystone", 1)!);
+const ways = stationWaysOf(stationStructure("keystone", 3)!);
 
 describe("station power on the server", () => {
   it("is fully on before anybody looked, and quiet after that", () => {
     expect(stationPower(ctx, "keystone").room("street").level).toBe("mains");
     atPanel(0);
     tick(3);
-    expect(db.stationSectionPower.iter()).toHaveLength(9);
+    expect(db.stationSectionPower.iter()).toHaveLength(10);
     expect(visibleStationSections(ctx)).toEqual([]);
     writes = 0;
     tick(1200);
@@ -256,13 +254,12 @@ describe("station power on the server", () => {
     const { load } = all.get("reactor-1")!;
     expect(load).toBeGreaterThan(0);
     expect(all.get("pump-1")!.load).toBe(0);
-    flip("reactor-1", false);
-    flip("pump-1", false);
+    for (const id of ["reactor-1", "reactor-3", "pump-1"]) flip(id, false);
     tick(2, 1_000_000n);
     const now = seen();
     expect(
       [...now.values()].filter((m) => !m.running).map((m) => m.deviceId),
-    ).toEqual(["reactor-1", "pump-1"]);
+    ).toEqual(["reactor-1", "reactor-3", "pump-1"]);
     // The others take over.
     expect(now.get("reactor-2")!.load).toBeGreaterThan(load);
   });
@@ -308,7 +305,7 @@ describe("station power on the server", () => {
     ).toBeCloseTo(0, 3);
     // Every section went dark, and at the moment when it did, not now.
     const dark = changes.filter(({ level }) => level === "emergency");
-    expect(new Set(dark.map(({ section }) => section)).size).toBe(9);
+    expect(new Set(dark.map(({ section }) => section)).size).toBe(10);
     expect(changes.map(({ at }) => at)).toEqual(
       changes.map(({ at }) => at).sort((a, b) => Number(a - b)),
     );
@@ -429,7 +426,7 @@ describe("station power on the server", () => {
         .map(({ id }) => id);
     atPanel(0);
     tick();
-    expect(guns()).toHaveLength(18);
+    expect(guns()).toHaveLength(21);
     // A station of the release before: it has never heard of guns.
     for (const table of [db.stationPowerFault, db.stationPowerDevice])
       for (const row of [...table.iter()])
@@ -437,13 +434,13 @@ describe("station power on the server", () => {
     const old = db.stationPower.stationId.find("keystone");
     db.stationPower.stationId.update({ ...old, services: "older" });
     tick();
-    expect(guns()).toHaveLength(18);
+    expect(guns()).toHaveLength(21);
     expect(visibleStationSections(ctx)).toEqual([]);
     flip("gun-1-laser", true);
     const now = db.stationPower.stationId.find("keystone");
     db.stationPower.stationId.update({ ...now, services: "older" });
     tick();
-    expect(guns()).toHaveLength(17);
+    expect(guns()).toHaveLength(20);
   });
 
   it("keeps every room lit at action stations with all guns on", () => {
@@ -455,7 +452,7 @@ describe("station power on the server", () => {
     const row = ownStationPower(ctx)[0]!;
     expect(row.sections.filter(({ level }) => level !== "mains")).toEqual([]);
     const guns = row.devices.filter(({ id }) => /^gun-/.test(id));
-    expect(guns).toHaveLength(24);
+    expect(guns).toHaveLength(28);
     for (const { id, supply } of guns) expect(supply, id).toBeCloseTo(1, 6);
     setStationMode(ctx, "keystone", "industry");
     expect(ownStationPower(ctx)[0]!.demandW).toBeLessThan(row.demandW);
