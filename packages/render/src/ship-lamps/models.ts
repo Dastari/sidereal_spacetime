@@ -9,7 +9,7 @@ import type { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import { componentPaint } from "@sidereal/content/ship-component-paint";
-import { shipLampModel } from "@sidereal/content/ship-lamps";
+import { LAMP_COLOUR, shipLampModel } from "@sidereal/content/ship-lamps";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import { createCompactMesh } from "../compact-geometry";
 import { setGlowStrength } from "../glow-strength";
@@ -88,7 +88,7 @@ export function createShipLampModels(
       out = material("out");
     applySurfaceFinish(body, "rubber");
     bright.albedoColor = Color3.Black();
-    bright.emissiveColor = new Color3(1, 0.86, 0.62);
+    bright.emissiveColor = Color3.FromArray([...LAMP_COLOUR]);
     setGlowStrength(bright, 3.2);
     // Glass that is not lit.
     out.albedoColor = new Color3(0.16, 0.17, 0.19);
@@ -119,9 +119,14 @@ export function createShipLampModels(
 
   return {
     /** Once a frame. True when more or fewer pieces are drawn than before. */
-    update(lamps: readonly ShownLamp[]): boolean {
+    update(
+      lamps: readonly ShownLamp[],
+      /** Whether this lamp has a halo of its own. The others shine through the glow of the picture, which
+       * costs the more the emptier it is: one bright glass alone switches it on. */
+      hasHalo: (id: string) => boolean = () => false,
+    ): boolean {
       const wanted = new Map<string, { data: VertexData; at: Matrix[] }>();
-      for (const { ship, place, lit, angle } of lamps) {
+      for (const { id, ship, place, lit, angle } of lamps) {
         const theme = ship.doc.theme,
           model = look(place.componentId, theme);
         if (!model) continue;
@@ -141,7 +146,7 @@ export function createShipLampModels(
         if (place.out === undefined) add("roof", "roof", turned(0, place.foot));
         else add("side", "side", turned(place.out + Math.PI, place.foot));
         add("head", "head", head);
-        add("glass", lit ? "bright" : "out", head);
+        add("glass", !lit ? "out" : hasHalo(id) ? "bright" : "glowing", head);
       }
       let changed = false;
       for (const [key, { data, at }] of wanted) {
@@ -149,15 +154,19 @@ export function createShipLampModels(
         if (!group) {
           const mesh = createCompactMesh(`ship-lamp:${key}`, scene, data),
             finish = key.slice(key.lastIndexOf("/") + 1);
-          mesh.material =
-            paints()[finish === "bright" || finish === "out" ? finish : "body"];
-          if (finish === "bright" || finish === "out")
-            mesh.useVertexColors = false;
+          const glass =
+            finish === "out"
+              ? "out"
+              : finish === "bright" || finish === "glowing"
+                ? "bright"
+                : undefined;
+          mesh.material = paints()[glass ?? "body"];
+          if (glass) mesh.useVertexColors = false;
           mesh.isPickable = false;
           mesh.alwaysSelectAsActiveMesh = true;
           mesh.doNotSyncBoundingInfo = true;
           setMeshRole(mesh, "equipment");
-          if (finish === "bright") onGlow?.(mesh);
+          if (finish === "glowing") onGlow?.(mesh);
           drawn.set(
             key,
             (group = { mesh, matrices: new Float32Array(0), shown: 0 }),

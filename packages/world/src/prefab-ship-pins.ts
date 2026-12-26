@@ -471,8 +471,8 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "ind.m.mule-plan",
-    "00a63535d1c6c429f4cb0377917adecbe7a12732bafa0f8ef95da898f4f9bcb8",
-    "41cf682579afd4bf7c191d95b3d4feb2c490f82565bffa9fb4614b38021797b6",
+    "3d28319a131765638bab52b0875808bc875eb96565b9da7a3c3e88008b9fb07b",
+    "db8f4f50fb106c7ae777a2ff43c7207b6a64e63d24dff24d9989b3016e761be9",
     "Rinsey (Frontier Guilds mining hauler, size M, plan r4)",
     "suit/cabin.locker.suit",
   ),
@@ -492,15 +492,15 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "fed.l.albatross-plan",
-    "afb3cf92e2bc850b19c1cd578b7b54a77eef79a5de70eba2d6e7a4dcf6a2a319",
-    "bb63ff65b3eafc402984118f50365737ec6e8fec3cd4e79ebfb490be33fb3efc",
+    "840c4d6db8f75170cc5587c5ddb621848b718cfc1d157eead3d8ef7cc31ec8d1",
+    "aa6e56f5b42426b6a7a769118a17d49d506523ef31c21397a520e61fe8328b72",
     "Albatross (Orion Crest freighter, size L, plan r3)",
     "suit/cabin.locker.suit",
   ),
   planPin(
     "fed.l.bastion-plan",
-    "76f261ee8a907fa9a9fe4f60e4841afca30f05d6d749e9de737868adaaf48d01",
-    "fba176498b887dea11ae3d58df0be8eef915358dfd02298e26d362d371cec70a",
+    "00575a3a68589f7a25cfcf0297d88f9a57f590074d553285c8f008e1dced008d",
+    "3e78a0d1b2ce584eebf86f53d61f6496638930527ef59bae7bd1e4f7929909b0",
     "Minots (Orion Crest frigate, size L, plan r3)",
     "lock/cabin.locker.suit",
   ),
@@ -825,7 +825,7 @@ export const SHIP_PLAN_CLOSED_SEAT_PINS: readonly PinnedPrefabShip[] = [
   ),
 ];
 
-/** The plans before they got front lights and a spot light (#1717). Ships already issued keep theirs until an
+/** The plans before they got front lights and a spot light (#1717), and three of them a drone bay (#1241). Ships already issued keep theirs until an
  * operator upgrades them. */
 export const SHIP_PLAN_UNLIT_PINS: readonly PinnedPrefabShip[] = [
   planBefore(

@@ -95,6 +95,8 @@ export const ownStationBerthProjection = t.row("OwnStationBerthStatus", {
   phaseMicros: t.u64(),
   expiresMicros: t.u64(),
   revision: t.u64(),
+  /** The one berth that was asked for, or empty for any. */
+  wantedBerthId: t.string(),
 });
 
 /** A hatch that people use as an airlock (issue #772). No row: both doors shut, air inside. */
