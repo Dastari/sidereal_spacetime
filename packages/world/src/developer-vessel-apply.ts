@@ -1592,6 +1592,7 @@ export function applyPublishedShipDesign(
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
       sprint: false,
       walkOwedMicros: 0n,
+      walkDueMicros: 0n,
       walkFloorId: "",
     };
     if (db.input.characterId.find(person.id))

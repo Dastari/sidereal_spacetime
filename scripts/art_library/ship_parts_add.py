@@ -2,7 +2,8 @@
 
 blender -b --factory-startup -noaudio -P scripts/art_library/ship_parts_add.py -- reactor.xxl:reactor.xl ...
 
-Each argument is `new:after`: the piece and the one that it follows, as orbital_kit.py orders them. A gun
+Each argument is `new:after`: the piece and the one that it follows, as orbital_kit.py orders them. `reactor.xl` alone
+draws a part that is there anew, in its place; run ship_parts_unseen.py for it afterwards. A gun
 (`module.<gun>`) comes in empty here, gun_kit/ship_export.py then draws it."""
 
 import gzip
@@ -25,8 +26,8 @@ for pin in pins["pieces"]:
     blocks[pin["id"]] = data[at : at + pin["bytes"]]
     at += pin["bytes"]
 assert at == len(data)
-for new, after in (a.split(":") for a in sys.argv[sys.argv.index("--") + 1 :]):
-    assert new not in blocks, new
+for new, _, after in (a.partition(":") for a in sys.argv[sys.argv.index("--") + 1 :]):
+    assert (new in blocks) == (not after), new
     if new.startswith("module."):
         pin, block = dict(id=new, sha256=hashlib.sha256(b"").hexdigest(), triangles=0, bytes=0), b""
     else:
@@ -37,6 +38,10 @@ for new, after in (a.split(":") for a in sys.argv[sys.argv.index("--") + 1 :]):
             _, pin = kit.export(reactor(kit.Block, new.split(".")[1]), Path(folder))
             block = (Path(folder) / (new + ".glb")).read_bytes()
     blocks[new] = block
+    if not after:
+        pins["pieces"] = [pin if p["id"] == new else p for p in pins["pieces"]]
+        print("REDRAWN", pin)
+        continue
     where = next(i for i, p in enumerate(pins["pieces"]) if p["id"] == after)
     pins["pieces"].insert(where + 1, pin)
     print("ADDED", pin)
