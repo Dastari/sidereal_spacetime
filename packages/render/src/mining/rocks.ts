@@ -1,23 +1,34 @@
-import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import { Ray } from "@babylonjs/core/Culling/ray";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
+import {
+  CARVING,
+  isMassive,
+  rockInside,
+  type RockInside,
+} from "@sidereal/sim/rock-carving";
 import {
   ROCK_RULES,
   bareStone,
   breakLines,
   cellAt,
+  cellOnLine,
+  partCircle,
   rockGrid,
-  rockResolution,
   unpackCells,
   type RockGrid,
 } from "@sidereal/sim/rock-pieces";
-import { asteroidMesh, rockRecipe } from "../environment/asteroid-field";
+import { rockHash, type AsteroidMineral } from "@sidereal/sim/rock-shape";
+import { oreInCuts } from "@sidereal/sim/rock-sight";
 import {
-  buildAsteroid,
-  type AsteroidMineral,
-} from "../environment/asteroid-voxel";
-import { createMassiveRocks, isCarvedForm, massiveRecipe } from "./massive";
+  createCarvedPicture,
+  type CarvedPicture,
+  type CarvedState,
+} from "./look/carved";
+import { cornersOf } from "./look/job";
+import { COOLING_S, rockLookOf, rockMesh } from "./look/material";
+import { madeFor, mineralOf, rockModel, stepFor, veinOf } from "./look/models";
+import { rockBuilderOf } from "./look/rock-builder";
 
 /** A rock that has lost ore: how much is left of how much. */
 export interface MinedRock {
@@ -50,18 +61,27 @@ export interface RockBody {
   heading: number;
   appearance?: string;
 }
+type Spot = { x: number; y: number };
 /** Rocks farther than this, and all but the nearest few, are drawn whole. */
 const NEAR_M = 500;
 const MOST = 64;
-/** So many are built in one picture; a piece that has just broken off does not wait. */
-const BUILT_AT_ONCE = 2;
-/** The last bit of a rock falls to dust in this time. */
+/** A large rock is prepared for a cut when the ship is so near to it. */
+const PREPARE_M = 60;
+/** The last bit of a rock falls to dust in this time, in so many pieces at most. */
 const DUST_S = 4;
-/** A cut glows for this long after the beam has left it, and the sides of a fresh piece. */
-const COOL_S = 1.6;
-const FRESH_S = 3;
+const CRUMBS = 6;
+/** Heat of a cut is gone, and a fresh piece is at its place, after so long. */
+const COLD_S = 7;
+const DRIFT_S = 8;
 /** What part of the ore has gone when a rock begins to crack that is too small to break. */
 const CRACK = 0.38;
+/** A rock that broke stays in the picture until its pieces are made, but never longer. */
+const HOLD_S = 1.5;
+/** The high part of a large rock opens so far round the ship, from so near on, at so many metres a second. */
+const OPEN_M = 46;
+const OPEN_FROM_M = 25;
+const OPEN_SPEED = 60;
+const NEVER = -99;
 
 interface Worked {
   body: RockBody;
@@ -71,44 +91,68 @@ interface Worked {
   form: RockForm;
   grid: RockGrid;
   cells: Uint8Array;
-  /** Per cell, the number of the cut that took it; 0 for one that was gone from the start. */
-  taken: Uint16Array;
-  cuts: number;
+  /** Carved cell by cell; its ores lie as the server says. */
+  inside?: RockInside;
+  /** Per cell the number of its ore, -1 for bare rock. */
+  vein: Int8Array;
+  /** Ships fly into it: a low part and a high one that opens. */
+  layered: boolean;
+  /** Per cell the second when it was cut. */
+  cutAt: Float32Array;
+  hotUntil: number;
   /** Middle of the last cut, in metres from the middle of the body. */
-  last?: { x: number; y: number };
+  last?: Spot;
   /** Seconds: the last moment a beam was on it, when it last lost a piece, and when it broke off. */
   lit: number;
-  cutAt: number;
+  cutTime: number;
   born: number;
-  key: string;
-  mesh?: Mesh;
-  breaking?: {
+  /** The rock that it broke off from is still in the picture. */
+  waitsFor?: string;
+  /** 0 to 1: how far it is to the break, as it is drawn, and the part of each cell. */
+  crack: number;
+  parts?: Uint8Array;
+  root: TransformNode;
+  picture: CarvedPicture;
+  step: number;
+  /** The same finer or coarser, until it is made. */
+  next?: { picture: CarvedPicture; step: number };
+  /** It is gone from the world: since when, and what is still shown. */
+  gone?: number;
+  crumbs?: {
     at: number;
-    meshes: { mesh: Mesh; vx: number; vy: number; spin: number }[];
-    push: { x: number; y: number };
+    pieces: { node: TransformNode; x: number; y: number; spin: number }[];
+    push: Spot;
   };
+  /** Takes back the order for its crumbs. */
+  stop?: () => void;
 }
-const step = (value: number) => Math.round(value * 4) / 4;
 /** The rock that a piece broke off from. */
 const parentOf = (id: string) => id.replace(/(~\d+)?\.\d+$/, "");
+const isPiece = (id: string) => parentOf(id) !== id;
 const wholeForm = ({ x, y, radius }: RockBody): RockForm => ({
   cellsLeft: "",
   rockRadius: radius,
-  frameX: x,
-  frameY: y,
-  fromX: x,
-  fromY: y,
+  ...{ frameX: x, frameY: y, fromX: x, fromY: y },
 });
-/** Stone without ore cracks by what is chipped off. */
-function stoneOf(body: RockBody, { cellsLeft, rockRadius }: RockForm) {
-  const grid = rockGrid(body.seed, rockRadius);
-  return bareStone(unpackCells(cellsLeft, grid), grid, body.radius, rockRadius);
-}
-/** Middle of the body in the frame of the rock whose grid it has. */
+/** A rock that is carved, not broken. The small pieces of one break like any other. */
+const isCarved = (body: RockBody, form: RockForm) =>
+  isMassive(form.rockRadius) && body.radius > CARVING.pieceRadiusM;
+/** Middle of the body in the frame of the rock whose grid it has, whose radius is 1. */
 const middleOf = ({ body, form }: Pick<Worked, "body" | "form">) => ({
   x: (body.x - form.frameX) / form.rockRadius,
   y: (body.y - form.frameY) / form.rockRadius,
 });
+/** Between the world and the frame of a rock, whose radius is 1. */
+function inFrame({ body, form }: Worked, at: Spot): Spot {
+  const c = Math.cos(body.heading),
+    s = Math.sin(body.heading),
+    [dx, dy] = [at.x - body.x, at.y - body.y],
+    middle = middleOf({ body, form });
+  return {
+    x: middle.x + (dx * c + dy * s) / form.rockRadius,
+    y: middle.y + (dy * c - dx * s) / form.rockRadius,
+  };
+}
 
 /** From the frame of a rock into the world. */
 export function outOf({ x, y, heading }: RockBody, lx: number, ly: number) {
@@ -116,192 +160,407 @@ export function outOf({ x, y, heading }: RockBody, lx: number, ly: number) {
     s = Math.sin(heading);
   return { x: x + lx * c - ly * s, y: y + lx * s + ly * c };
 }
-
-/** Rocks under a mining beam. While one is here, the environment does not draw it. */
-export function createWorkedRocks(
-  material: () => StandardMaterial,
-  changed: () => void,
+/** The cells that are `gone`, and those of them that were `hit`: the others left with a part that came
+ * loose, which is a rock of its own on the same grid. */
+export function cutCells(
+  before: Uint8Array,
+  now: Uint8Array,
+  grid: RockGrid,
+  loose: readonly string[],
 ) {
+  const gone: number[] = [];
+  now.forEach((there, k) => {
+    if (!there && before[k]) gone.push(k);
+  });
+  const parts = gone.length ? loose.map((p) => unpackCells(p, grid)) : [];
+  return { gone, hit: gone.filter((k) => !parts.some((part) => part[k])) };
+}
+/** The crumbs that the last bit of a rock falls into: per cell the number of its own, from 1 on. */
+export function crumbsOf(
+  cells: Uint8Array,
+  n: number,
+  seed: number,
+  middle: Spot,
+  /** Radius of the bit. */
+  size: number,
+) {
+  const hearts = Array.from({ length: CRUMBS }, (_, i) => {
+      const a =
+          ((i + 0.6 * rockHash(seed, i, 71)) * 2 * Math.PI) / (CRUMBS - 1),
+        far = i ? size * (0.45 + 0.25 * rockHash(seed, i, 72)) : 0;
+      return {
+        x: middle.x + Math.cos(a) * far,
+        y: middle.y + Math.sin(a) * far,
+      };
+    }),
+    of = new Uint8Array(cells.length),
+    names = new Map<number, number>();
+  cells.forEach((there, k) => {
+    if (!there) return;
+    const { x, y } = cellAt(k, n);
+    let best = 0,
+      least = Infinity;
+    hearts.forEach((heart, i) => {
+      const apart = Math.hypot(x - heart.x, y - heart.y);
+      if (apart < least) [least, best] = [apart, i];
+    });
+    let name = names.get(best);
+    if (!name) names.set(best, (name = names.size + 1));
+    of[k] = name;
+  });
+  return of;
+}
+/** Cells at a line between two parts that was not there before, or is there no more. */
+function movedLines(
+  before: Uint8Array | undefined,
+  now: Uint8Array | undefined,
+  n: number,
+) {
+  const moved: number[] = [],
+    line = (parts: Uint8Array | undefined, k: number, to: number) =>
+      !!parts?.[k] && !!parts[to] && parts[k] !== parts[to];
+  for (let k = 0; k < n * n; k++)
+    for (const to of [(k + 1) % n ? k + 1 : k, k + n < n * n ? k + n : k])
+      if (line(before, k, to) !== line(now, k, to)) moved.push(k);
+  return moved;
+}
+
+/** Rocks under a mining beam, and all that are cut. While one is here, the environment does not draw it. */
+export function createWorkedRocks(scene: Scene, changed: () => void) {
   const worked = new Map<string, Worked>(),
-    massive = createMassiveRocks(material, changed),
-    ray = new Ray(Vector3.Zero(), new Vector3(0, 0, 1), 1);
-  /** Vertices count from the middle of the body, in units of the radius of the whole rock. */
-  function geometry(
-    rock: Worked,
-    time: number,
-    look: { parts?: Uint8Array; fracture?: "shatter"; heat: number },
-  ) {
-    const { form, grid, cells, taken, cuts, lit, born } = rock,
-      cool = Math.max(0, 1 - (time - lit) / COOL_S),
-      fresh = Math.max(0, 1 - (time - born) / FRESH_S),
-      glow = Float32Array.from(taken, (cut) =>
-        step(cut ? cool * Math.max(0, 1 - (cuts - cut) * 0.5) : fresh),
-      ),
-      data = buildAsteroid({
-        ...rockRecipe(rock.body),
-        mineral: rock.mineral,
-        // As fine as the environment draws one that is near.
-        resolution: rockResolution(form.rockRadius),
-        ...{ left: cells, glow },
-        ...look,
-        ...(form.minerals &&
-          massiveRecipe(
-            rock.body.seed,
-            form.rockRadius,
-            form.minerals,
-            cells,
-            glow,
-            look.parts,
-          )),
+    look = () => rockLookOf(scene);
+  let time = 0,
+    pixelsPerM = 13,
+    opened = 0,
+    beamsOn: ReadonlyMap<string, unknown> = new Map(),
+    eye: Spot = { x: 0, y: 0 };
+  const apart = ({ x, y }: Spot) => Math.hypot(x - eye.x, y - eye.y),
+    pictures = ({ picture, next }: Worked) =>
+      next ? [picture, next.picture] : [picture];
+  function stateOf(rock: Worked, now: number): CarvedState {
+    const { cells, grid, vein, cutAt, crack, parts, body, form } = rock,
+      hot = rock.hotUntil > now;
+    return {
+      left: cells,
+      told: oreInCuts(vein, grid.solid, cells, grid.n),
+      ...(hot && {
+        heat: Float32Array.from(cutAt, (at) =>
+          at > NEVER ? Math.exp(-Math.max(0, now - at) / COOLING_S) : 0,
+        ),
       }),
-      middle = middleOf(rock);
-    if (grid.n && (middle.x || middle.y)) {
-      for (let i = 0; i < data.positions.length; i += 3) {
-        data.positions[i]! -= middle.x;
-        data.positions[i + 2]! += middle.y;
-      }
-      for (const part of data.fragments) {
-        part.x -= middle.x;
-        part.y -= middle.y;
-      }
+      // A part that came loose from a large rock is no tower as high as that.
+      ...(isPiece(body.id) &&
+        isMassive(form.rockRadius) && { pieceM: body.radius }),
+      ...(crack && parts && { cracks: { parts, far: crack } }),
+    };
+  }
+  /** In the metres for which the picture is made. */
+  const sizeOf = ({ form }: Worked) =>
+    form.rockRadius / madeFor(form.rockRadius);
+  function pictureOf(rock: Worked, step: number) {
+    const { body, form } = rock,
+      picture = createCarvedPicture(
+        scene,
+        rockModel(
+          {
+            ...{ seed: body.seed, radius: form.rockRadius },
+            ...{ appearance: rock.mineral, minerals: form.minerals },
+          },
+          step,
+        ),
+        rock.layered,
+        (now) => stateOf(rock, now),
+        // Before all that is not cut; first what a beam is on, and pieces that one waits for.
+        () =>
+          (beamsOn.has(body.id) || rock.waitsFor
+            ? -2e6
+            : picture.ready
+              ? -1.5e6
+              : -1e6) + apart(rock.body),
+        changed,
+      );
+    const middle = middleOf(rock);
+    picture.root.parent = rock.root;
+    picture.root.scaling.setAll(sizeOf(rock));
+    picture.root.position.set(
+      -middle.x * form.rockRadius,
+      0,
+      middle.y * form.rockRadius,
+    );
+    return picture;
+  }
+  const stepOf = ({ body, form }: Worked, now?: number) => {
+    // For a piece by its own size, not by that of the rock it came from.
+    const own = isPiece(body.id) ? body.radius : madeFor(form.rockRadius);
+    return stepFor(own, body.radius * pixelsPerM, now);
+  };
+  const insideOf = (body: RockBody, form: RockForm) =>
+    isMassive(form.rockRadius) && form.minerals
+      ? rockInside(body.seed, form.rockRadius, form.minerals.split(","))
+      : undefined;
+  function measure(rock: Worked, amount: MinedRock | undefined) {
+    const { cells, grid, body, form } = rock,
+      { left, total } =
+        !amount || amount.total
+          ? { left: amount?.left ?? 1, total: Math.max(1, amount?.total ?? 1) }
+          : // Stone without ore cracks by what is chipped off.
+            bareStone(cells, grid, body.radius, form.rockRadius);
+    rock.left = left;
+    rock.total = total;
+  }
+  function add(
+    body: RockBody,
+    form: RockForm,
+    amount: MinedRock | undefined,
+    broke: boolean,
+    waitsFor: string | undefined,
+    still: boolean,
+  ) {
+    const grid = rockGrid(body.seed, form.rockRadius),
+      mineral = mineralOf(body.appearance),
+      inside = insideOf(body, form),
+      cells = unpackCells(form.cellsLeft, grid),
+      rock: Worked = {
+        ...{ body, form, grid, mineral, inside, cells },
+        ...{ left: 1, total: 1, crack: 0 },
+        vein: inside?.vein ?? veinOf(body.seed, form.rockRadius, mineral),
+        layered: isMassive(form.rockRadius) && !isPiece(body.id),
+        cutAt: new Float32Array(cells.length).fill(NEVER),
+        ...{ hotUntil: NEVER, lit: NEVER, cutTime: NEVER },
+        born: broke && !still ? time : NEVER,
+        waitsFor,
+        root: new TransformNode("worked-rock", scene),
+        ...{ step: 0, picture: undefined as never },
+      };
+    if (rock.born > NEVER) {
+      // The sides of a fresh piece glow.
+      rock.cutAt.forEach((_, k) => {
+        if (grid.solid[k] && !cells[k]) rock.cutAt[k] = time;
+      });
+      rock.hotUntil = time + COLD_S;
     }
-    return data;
+    measure(rock, amount);
+    const { crack, parts } = cracks(rock);
+    if (parts) Object.assign(rock, { crack, parts });
+    rock.step = stepOf(rock);
+    rock.picture = pictureOf(rock, rock.step);
+    worked.set(body.id, rock);
+    return rock;
   }
   /** How far it is to the break, 0 to 1, and where the lines will run. */
-  function cracks(rock: Worked) {
-    const gone = 1 - rock.left / rock.total,
-      breaks = rock.body.radius >= ROCK_RULES.minRadiusM,
+  function cracks(rock: Worked): { crack: number; parts?: Uint8Array } {
+    const { body, form, grid, cells, total } = rock,
+      gone = 1 - rock.left / total;
+    if (isCarved(body, form)) return { crack: 0 };
+    const breaks = body.radius >= ROCK_RULES.minRadiusM,
       [from, to] = breaks
         ? [ROCK_RULES.crackAt, ROCK_RULES.breakAt]
         : [CRACK, 1],
       crack = Math.max(
         0,
         Math.min(1, Math.round(((gone - from) / (to - from)) * 8) / 8),
-      );
-    if (!crack || !breaks) return { crack };
-    const lines = breakLines(rock.cells, rock.grid.n, {
-      id: rock.body.id,
-      middle: middleOf(rock),
-      size: rock.body.radius / rock.form.rockRadius,
-      radiusM: rock.body.radius,
+      ),
+      middle = middleOf(rock),
+      size = body.radius / form.rockRadius;
+    if (!crack) return { crack };
+    if (!breaks)
+      return { crack, parts: crumbsOf(cells, grid.n, body.seed, middle, size) };
+    const lines = breakLines(cells, grid.n, {
+      ...{ id: body.id, middle, size, radiusM: body.radius },
     });
     if (lines.length < 2) return { crack: 0 };
-    const parts = new Uint8Array(rock.cells.length);
-    lines.forEach((cells, i) => cells.forEach((k) => (parts[k] = i + 1)));
+    const parts = new Uint8Array(cells.length);
+    lines.forEach((each, i) => each.forEach((k) => (parts[k] = i + 1)));
     return { crack, parts };
   }
-  const keyOf = (rock: Worked, time: number) =>
-    [
-      rock.form.cellsLeft,
-      rock.left,
-      rock.mineral,
-      step(Math.max(0, 1 - (time - rock.lit) / COOL_S)),
-      step(Math.max(0, 1 - (time - rock.born) / FRESH_S)),
-    ].join();
-  function draw(rock: Worked, time: number) {
-    const cool = step(Math.max(0, 1 - (time - rock.lit) / COOL_S)),
-      { crack, parts } = cracks(rock);
-    rock.key = keyOf(rock, time);
-    const data = geometry(rock, time, {
-      parts,
-      fracture: crack && !parts ? "shatter" : undefined,
-      heat: crack ? cool * (0.35 + 0.5 * crack) : 0,
-    });
-    // The parts move away from each other, and the gaps show how far it is.
-    if (crack)
-      for (const { x, y, first, count } of data.fragments) {
-        const size = rock.body.radius / rock.form.rockRadius,
-          far =
-            ((0.02 + 0.07 * crack) * size) / Math.max(0.2, Math.hypot(x, y));
-        for (let i = first; i < first + count; i++) {
-          data.positions[i * 3]! += x * far;
-          data.positions[i * 3 + 2]! -= y * far;
-        }
-      }
-    rock.mesh?.dispose();
-    rock.mesh = asteroidMesh(data, material());
-    rock.mesh.scaling.setAll(rock.form.rockRadius);
-    rock.mesh.isPickable = false;
+  function drop(rock: Worked) {
+    rock.stop?.();
+    for (const picture of pictures(rock)) picture.dispose();
+    for (const { node } of rock.crumbs?.pieces ?? []) node.dispose();
+    rock.root.dispose();
+    worked.delete(rock.body.id);
     changed();
   }
-  function shatter(
-    rock: Worked,
-    time: number,
-    still: boolean,
-    push: { x: number; y: number },
-  ) {
-    rock.mesh?.dispose();
-    rock.mesh = undefined;
-    const data = geometry(rock, time, { fracture: "shatter", heat: 0.75 }),
-      meshes = data.fragments.map(
-        ({ first, count, indexStart, indexCount, vx, vy, spin }) => {
-          const mesh = asteroidMesh(
-            {
-              positions: data.positions.slice(first * 3, (first + count) * 3),
-              normals: data.normals.slice(first * 3, (first + count) * 3),
-              colors: data.colors.slice(first * 4, (first + count) * 4),
-              indices: data.indices
-                .slice(indexStart, indexStart + indexCount)
-                .map((i) => i - first),
-            },
-            material(),
-          );
-          mesh.isPickable = false;
-          return { mesh, vx, vy, spin };
+  /** The last bit of a rock was cut: it flies apart as soon as its crumbs are made. */
+  function shatter(rock: Worked, push: Spot, broke: () => void) {
+    const { body, form, grid, cells } = rock,
+      middle = middleOf(rock),
+      of = crumbsOf(
+        cells,
+        grid.n,
+        body.seed,
+        middle,
+        body.radius / form.rockRadius,
+      ),
+      model = rockModel(
+        {
+          ...{ seed: body.seed, radius: form.rockRadius },
+          ...{ appearance: rock.mineral, minerals: form.minerals },
         },
+        rock.step,
       );
-    rock.breaking = {
-      at: still ? time - DUST_S * 0.8 : time,
-      meshes,
-      push,
-    };
-    changed();
+    let done = false;
+    const back = rockBuilderOf(scene).build(
+      {
+        ...{ kind: "pieces", rock: model, of },
+        told: oreInCuts(rock.vein, grid.solid, cells, grid.n),
+      },
+      () => -3e6,
+      (made) => {
+        done = true;
+        rock.stop = undefined;
+        if (rock.crumbs) return;
+        for (const picture of pictures(rock)) picture.root.setEnabled(false);
+        rock.crumbs = { at: time, pieces: [], push };
+        made.forEach((packed, i) => {
+          if (!packed || cornersOf(packed) < 12) return;
+          const own: number[] = [];
+          of.forEach((name, k) => name === i + 1 && own.push(k));
+          const at = partCircle(own, grid.n, 1),
+            node = new TransformNode("rock-crumb", scene),
+            mesh: Mesh = rockMesh(packed, look().stone),
+            size = form.rockRadius;
+          node.parent = rock.root;
+          mesh.parent = node;
+          // It turns about its own middle.
+          mesh.position.set(-at.x * model.radius, 0, at.y * model.radius);
+          node.scaling.setAll(sizeOf(rock));
+          node.position.set(
+            (at.x - middle.x) * size,
+            0,
+            -(at.y - middle.y) * size,
+          );
+          rock.crumbs!.pieces.push({
+            ...{
+              node,
+              x: (at.x - middle.x) * size,
+              y: (at.y - middle.y) * size,
+            },
+            spin: 2 * rockHash(body.seed, i, 73) - 1,
+          });
+        });
+        broke();
+        changed();
+      },
+    );
+    if (!done) rock.stop = back;
   }
   /** What is left of a small rock, `age` seconds after its last ore was cut. */
-  function drift(
-    rock: Worked,
-    age: number,
-    origin: { x: number; y: number },
-    still: boolean,
-  ) {
-    const { meshes, push } = rock.breaking!;
-    const { x, y, height, radius, heading } = rock.body,
+  function drift(rock: Worked, age: number, still: boolean) {
+    const { pieces, push } = rock.crumbs!,
+      { radius } = rock.body,
       // Off with a jerk, then on and on ever slower.
       way = still ? 0 : 0.5 * (1 - Math.exp(-2.6 * age)) + 0.12 * age,
       size =
-        rock.form.rockRadius *
-        Math.min(1, ((DUST_S - age) / (DUST_S * 0.45)) ** 0.8);
-    for (const { mesh, vx, vy, spin } of meshes) {
-      const speed = 0.75 / Math.max(0.3, Math.hypot(vx, vy)),
-        fx = vx * speed + push.x * 0.3,
-        fy = vy * speed + push.y * 0.3,
-        c = Math.cos(heading),
-        s = Math.sin(heading);
-      mesh.position.set(
-        x - origin.x + (fx * c - fy * s) * way * radius,
-        height + (still ? 0 : spin * way * radius * 0.12),
-        origin.y - y - (fx * s + fy * c) * way * radius,
+        sizeOf(rock) * Math.min(1, ((DUST_S - age) / (DUST_S * 0.45)) ** 0.8);
+    for (const { node, x, y, spin } of pieces) {
+      const far = Math.max(0.3 * radius, Math.hypot(x, y)),
+        [fx, fy] = [
+          (0.75 * x) / far + push.x * 0.3,
+          (0.75 * y) / far + push.y * 0.3,
+        ];
+      node.position.set(
+        x + fx * way * radius,
+        still ? 0 : spin * way * radius * 0.12,
+        -(y + fy * way * radius),
       );
-      mesh.rotation.y = heading + spin * way * 1.6;
-      mesh.rotation.x = still ? 0 : vy * way * 0.5;
-      mesh.scaling.setAll(Math.max(0.001, size));
+      node.rotation.y = spin * way * 1.6;
+      node.rotation.x = still ? 0 : fy * way * 0.5;
+      node.scaling.setAll(Math.max(0.001, size));
     }
   }
-  const drop = (rock: Worked) => {
-    rock.mesh?.dispose();
-    for (const { mesh } of rock.breaking?.meshes ?? []) mesh.dispose();
-    worked.delete(rock.body.id);
-    changed();
-  };
+  /** Takes in what the server says of a rock. Answers the middle of what was cut. */
+  function take(
+    rock: Worked,
+    body: RockBody,
+    amount: MinedRock | undefined,
+    form: RockForm,
+    loose: () => readonly string[],
+  ) {
+    const { grid } = rock,
+      middle = middleOf({ body, form });
+    let cut: (Spot & { cells: number }) | undefined,
+      touched: number[] = [];
+    const before = rock.left / rock.total;
+    rock.body = body;
+    if (form.cellsLeft !== rock.form.cellsLeft) {
+      const cells = unpackCells(form.cellsLeft, grid),
+        { gone, hit } = cutCells(rock.cells, cells, grid, loose());
+      rock.cells = cells;
+      touched = gone;
+      for (const k of hit) rock.cutAt[k] = time;
+      if (hit.length) {
+        rock.hotUntil = time + COLD_S;
+        const at = partCircle(hit, grid.n, form.rockRadius);
+        rock.last = {
+          x: at.x - middle.x * form.rockRadius,
+          y: at.y - middle.y * form.rockRadius,
+        };
+        cut = { ...rock.last, cells: hit.length };
+      }
+    }
+    rock.form = form;
+    measure(rock, amount);
+    if (touched.length || rock.left / rock.total !== before) {
+      const { crack, parts } = cracks(rock);
+      if (rock.crack && touched.length)
+        touched = [...touched, ...movedLines(rock.parts, parts, grid.n)];
+      rock.parts = parts;
+      if (touched.length)
+        for (const picture of pictures(rock)) picture.touch(touched);
+      // First the hole; how far the cracks are open is another picture of the whole rock.
+      if (crack !== rock.crack && !(crack && !parts)) {
+        rock.crack = crack;
+        for (const picture of pictures(rock)) picture.renew();
+      }
+    }
+    return cut;
+  }
+  /** Finer or coarser, as it is nearer or farther. */
+  function detail(rock: Worked) {
+    if (!rock.next && rock.picture.ready) {
+      const step = stepOf(rock, rock.step);
+      if (step !== rock.step)
+        rock.next = { step, picture: pictureOf(rock, step) };
+    }
+    for (const each of pictures(rock)) each.order();
+    if (rock.next?.picture.ready) {
+      rock.picture.dispose();
+      Object.assign(rock, { ...rock.next, next: undefined });
+      changed();
+    }
+  }
+  /** Its ores are told with the first cut. Its picture stays until there is one that knows them. */
+  function learn(rock: Worked, form: RockForm) {
+    const inside = insideOf(rock.body, form);
+    rock.form = { ...rock.form, minerals: form.minerals };
+    if (!inside) return;
+    rock.inside = inside;
+    rock.vein = inside.vein;
+    rock.next?.picture.dispose();
+    rock.next = { step: rock.step, picture: pictureOf(rock, rock.step) };
+  }
+  function oreAt(id: string, at: Spot): AsteroidMineral | undefined {
+    const rock = worked.get(id);
+    if (!rock?.inside) return rock?.mineral;
+    const { n } = rock.grid,
+      { x, y } = inFrame(rock, at),
+      [i, j] = [((x + 1) * n) / 2, ((y + 1) * n) / 2].map(Math.floor) as [
+        number,
+        number,
+      ],
+      vein = i < 0 || j < 0 || i >= n || j >= n ? -1 : rock.vein[j * n + i]!;
+    return vein < 0 ? "none" : mineralOf(rock.form.minerals?.split(",")[vein]);
+  }
   return {
     /** Takes in what the server says; returns the bodies that the environment still draws, and tells
      * of every cut and of a rock that broke. */
     update<T extends RockBody>(
       bodies: readonly T[],
       mined: readonly MinedRock[],
-      beams: ReadonlyMap<string, { x: number; y: number }>,
-      origin: { x: number; y: number },
-      time: number,
+      beams: ReadonlyMap<string, Spot>,
+      origin: Spot,
+      now: number,
       still: boolean,
       told: (
         kind: "cut" | "break",
@@ -313,49 +572,20 @@ export function createWorkedRocks(
         },
       ) => void,
     ): readonly T[] {
-      const known = new Map<string, MinedRock>();
-      for (const rock of mined)
-        if (rock.form || beams.has(rock.id)) known.set(rock.id, rock);
-      if (!known.size && !beams.size && !worked.size && !massive.meshes)
-        return bodies;
-      // Rocks that are carved have a picture of their own.
-      const carved = new Set<string>(),
-        drawn = new Set<string>();
-      for (const body of bodies) {
-        const form = known.get(body.id)?.form;
-        if (!isCarvedForm(body, form)) continue;
-        carved.add(body.id);
-        const shown = massive.show(
-          body,
-          form!,
-          origin,
-          time,
-          still,
-          parentOf,
-          () =>
-            [...known.values()].flatMap(({ id, form }) =>
-              form && id !== body.id && parentOf(id) === body.id
-                ? [form.cellsLeft]
-                : [],
-            ),
-        );
-        if (shown.drawn) drawn.add(body.id);
-        if (shown.cut)
-          told("cut", {
-            body,
-            mineral: massive.mineral(body.id, body) ?? "none",
-            last: shown.cut,
-          });
-      }
-      const apart = ({ x, y }: RockBody) =>
-          Math.hypot(x - origin.x, y - origin.y),
+      const dt = Math.max(0, now - time);
+      time = now;
+      beamsOn = beams;
+      eye = origin;
+      const known = new Map(mined.map((rock) => [rock.id, rock] as const)),
         near = bodies
           .filter(
             (body) =>
               body.kind === "asteroid" &&
-              !carved.has(body.id) &&
-              (known.has(body.id) || beams.has(body.id)) &&
-              apart(body) < NEAR_M,
+              (known.get(body.id)?.form ||
+                beams.has(body.id) ||
+                (isMassive(body.radius) &&
+                  apart(body) < body.radius + PREPARE_M)) &&
+              apart(body) < NEAR_M + body.radius,
           )
           .sort(
             (a, b) =>
@@ -363,196 +593,201 @@ export function createWorkedRocks(
               apart(a) - apart(b),
           )
           .slice(0, MOST);
-      let built = 0;
+      if (!near.length && !worked.size) return bodies;
+      look().setClock(time);
+      const formOf = (id: string) => known.get(id)?.form;
       for (const body of near) {
-        const amount = known.get(body.id),
-          form = amount?.form ?? wholeForm(body),
-          { mineral } = rockRecipe(body);
+        const form = formOf(body.id) ?? wholeForm(body);
         let rock = worked.get(body.id);
-        const { left, total } =
-          !amount || amount.total
-            ? {
-                left: amount?.left ?? 1,
-                total: Math.max(1, amount?.total ?? 1),
-              }
-            : rock?.form.cellsLeft === form.cellsLeft
-              ? rock
-              : stoneOf(body, form);
-        if (rock?.breaking) continue;
+        // Another rock by the same name.
+        if (
+          rock &&
+          (rock.gone !== undefined ||
+            rock.body.seed !== body.seed ||
+            rock.form.rockRadius !== form.rockRadius)
+        ) {
+          drop(rock);
+          rock = undefined;
+        }
         if (!rock) {
-          const parent = parentOf(body.id),
-            broke = worked.has(parent) || massive.has(parent);
-          if (!broke && !beams.has(body.id) && ++built > BUILT_AT_ONCE)
-            continue;
-          const grid = rockGrid(body.seed, form.rockRadius);
-          worked.set(
-            body.id,
-            (rock = {
-              ...{ body, mineral, total, left, form, grid },
-              cells: unpackCells(form.cellsLeft, grid),
-              taken: new Uint16Array(grid.solid.length),
-              cuts: 0,
-              ...{ lit: -99, cutAt: -99, key: "" },
-              born: broke && !still ? time : -99,
-            }),
+          const from = parentOf(body.id),
+            broke = isPiece(body.id) && worked.has(from);
+          rock = add(
+            ...([body, form, known.get(body.id), broke] as const),
+            // A large rock that lost a part is still there.
+            broke && !bodies.some(({ id }) => id === from) ? from : undefined,
+            still,
           );
-        }
-        rock.body = body;
-        if (mineral !== "none") rock.mineral = mineral;
-        const beam = beams.has(body.id);
-        if (beam) rock.lit = time;
-        if (form.cellsLeft !== rock.form.cellsLeft) {
-          const cells = unpackCells(form.cellsLeft, rock.grid),
-            middle = middleOf({ body, form }),
-            last = { x: 0, y: 0 };
-          let n = 0;
-          rock.cuts++;
-          cells.forEach((there, k) => {
-            if (there || !rock.cells[k]) return;
-            rock.taken[k] = rock.cuts;
-            const at = cellAt(k, rock.grid.n);
-            last.x += (at.x - middle.x) * form.rockRadius;
-            last.y += (at.y - middle.y) * form.rockRadius;
-            n++;
-          });
-          if (n) rock.last = { x: last.x / n, y: last.y / n };
-          rock.cells = cells;
-        }
-        rock.form = form;
-        if (left < rock.left) {
-          rock.cutAt = time;
+        } else if (form.minerals && form.minerals !== rock.form.minerals)
+          learn(rock, form);
+        if (beams.has(body.id)) rock.lit = time;
+        const cut = take(rock, body, known.get(body.id), form, () =>
+          mined.flatMap(({ id, form }) =>
+            form && id !== body.id && parentOf(id) === body.id
+              ? [form.cellsLeft]
+              : [],
+          ),
+        );
+        if (cut) {
+          rock.cutTime = time;
           // A laser or a shot: what is left at the end falls to dust in either case.
           rock.lit = time;
-          told("cut", rock);
+          told("cut", {
+            body,
+            mineral: oreAt(body.id, outOf(body, cut.x, cut.y)) ?? "none",
+            last: cut,
+          });
         }
-        rock.left = left;
-        rock.total = total;
+        detail(rock);
       }
       const here = new Set(near.map(({ id }) => id));
       for (const [id, rock] of worked) {
-        if (rock.breaking) {
-          const { at } = rock.breaking,
-            age = time - at;
-          if (age >= DUST_S || time < at - 1) {
+        if (here.has(id)) continue;
+        if (rock.crumbs) {
+          const age = time - rock.crumbs.at;
+          if (age >= DUST_S || age < -1) drop(rock);
+          else drift(rock, age, still);
+          continue;
+        }
+        const pieces = [...worked.values()].filter(
+          ({ waitsFor }) => waitsFor === id,
+        );
+        if (rock.gone === undefined) {
+          const lost = !bodies.some((body) => body.id === id);
+          if (lost && (pieces.length || time - rock.lit < 2.5) && !still) {
+            rock.gone = time;
+            if (!pieces.length) {
+              const cut = rock.last ?? { x: 0, y: 1 },
+                d = Math.hypot(cut.x, cut.y) || 1;
+              shatter(rock, { x: -cut.x / d, y: -cut.y / d }, () =>
+                told("break", rock),
+              );
+              if (rock.crumbs) drift(rock, 0, still);
+              continue;
+            }
+          } else {
+            // Gone out of view is not cut to the end: it was under a beam a moment ago.
+            if (lost && pieces.length) told("break", rock);
             drop(rock);
             continue;
           }
-          drift(rock, age, origin, still);
-          continue;
         }
-        if (!here.has(id)) {
-          const lost = !bodies.some((body) => body.id === id),
-            broke = lost && near.some((body) => parentOf(body.id) === id);
-          if (broke) {
-            told("break", rock);
-            drop(rock);
-          }
-          // Gone out of view is not cut to the end: it was under a beam a moment ago.
-          else if (lost && time - rock.lit < 2.5 && apart(rock.body) < NEAR_M) {
-            const cut = rock.last ?? { x: 0, y: 1 },
-              d = Math.hypot(cut.x, cut.y) || 1;
-            shatter(rock, time, still, { x: -cut.x / d, y: -cut.y / d });
-            drift(rock, time - rock.breaking!.at, origin, still);
-            told("break", rock);
-          } else drop(rock);
+        if (
+          time - rock.gone < HOLD_S &&
+          (pieces.length
+            ? pieces.some(({ picture }) => !picture.ready)
+            : rock.stop)
+        )
           continue;
+        if (pieces.length) told("break", rock);
+        drop(rock);
+      }
+      let opens = false;
+      for (const rock of worked.values()) {
+        const { body, form, root, picture } = rock,
+          { frameX, frameY, fromX, fromY } = form;
+        if (rock.waitsFor && !worked.has(rock.waitsFor)) {
+          rock.waitsFor = undefined;
+          if (rock.born > NEVER) rock.born = time;
         }
-        if (rock.key !== keyOf(rock, time)) draw(rock, time);
-        const { x, y, height, heading } = rock.body,
-          { frameX, frameY, fromX, fromY } = rock.form,
-          mesh = rock.mesh!,
-          age = time - rock.born,
+        root.setEnabled(!rock.waitsFor);
+        opens ||=
+          rock.layered &&
+          picture.ready &&
+          apart(body) < body.radius + OPEN_FROM_M;
+        const age = time - rock.born,
+          large = isCarved(body, form),
           // Off with a jerk, then ever slower to where the server has it from the start.
-          way = Math.exp(-1.7 * age) * (age < 4 ? 1 : 0),
-          tilt = way * 0.16 * Math.sin(2.3 * age),
-          shake = still || !beams.has(id) ? 0 : 0.0035;
-        mesh.position.set(
-          x + (fromX - frameX) * way - origin.x,
-          height,
-          origin.y - y - (fromY - frameY) * way,
+          way = age < DRIFT_S ? Math.exp((large ? -0.9 : -1.7) * age) : 0,
+          tilt =
+            way * (large ? 0.05 : 0.16) * Math.sin((large ? 1.3 : 2.3) * age),
+          shake =
+            still || large || rock.gone !== undefined || !beams.has(body.id)
+              ? 0
+              : 0.0035;
+        root.position.set(
+          body.x + (fromX - frameX) * way - origin.x,
+          body.height,
+          origin.y - body.y - (fromY - frameY) * way,
         );
-        mesh.rotation.y = heading + shake * Math.sin(time * 71);
-        mesh.rotation.x =
-          shake * Math.sin(time * 57) + tilt * Math.sign(fromY - frameY);
-        mesh.rotation.z = tilt * Math.sign(fromX - frameX);
+        root.rotation.set(
+          shake * Math.sin(time * 57) + tilt * Math.sign(fromY - frameY),
+          body.heading + shake * Math.sin(time * 71),
+          tilt * Math.sign(fromX - frameX),
+        );
       }
-      // Only now, so that the pieces of one that has gone know where they came from.
-      massive.keep((id) => carved.has(id));
-      return worked.size || drawn.size
-        ? bodies.filter(
-            ({ id }) =>
-              !drawn.has(id) && (!worked.has(id) || !!worked.get(id)!.breaking),
-          )
-        : bodies;
+      // The ship is where the picture has its origin.
+      const to = opens ? OPEN_M : 0,
+        far = still ? OPEN_M : dt * OPEN_SPEED;
+      opened += Math.max(-far, Math.min(far, to - opened));
+      look().lid.setOpen(0, 0, opened);
+      return bodies.filter(({ id }) => {
+        const rock = worked.get(id);
+        // The environment knows only whole rocks, and would draw a piece as one.
+        return !(isPiece(id) && formOf(id)) && !rock?.picture.ready;
+      });
     },
-    /** Of a rock that is carved: the point where a beam on its way to a cell meets it, in the world. */
-    meets: massive.contact,
-    /** The ore at a point of a rock. */
-    oreAt: (id: string, at: { x: number; y: number }) =>
-      massive.has(id) ? massive.mineral(id, at) : worked.get(id)?.mineral,
-    /** Where a beam from `from` (world metres) meets the rock: metres from its middle, in its own frame. */
-    contact(id: string, from: { x: number; y: number }) {
+    /** How large a metre is in the picture. */
+    zoom(pixels: number) {
+      if (pixels > 0) pixelsPerM = pixels;
+    },
+    /** The ore at a point of a rock, in world metres. */
+    oreAt,
+    /** Where a beam on its way to a cell meets a rock, in world metres. */
+    contact(id: string, from: Spot, to: Spot): Spot | undefined {
       const rock = worked.get(id);
-      if (!rock?.mesh || rock.breaking) return undefined;
-      const { x, y, heading } = rock.body,
-        radius = rock.form.rockRadius,
-        mesh = rock.mesh,
-        c = Math.cos(heading),
-        s = Math.sin(heading),
-        dx = from.x - x,
-        dy = from.y - y,
-        // Into the frame of the rock, whose own X/Z are X/-Y of the world.
-        lx = (dx * c + dy * s) / radius,
-        ly = (dy * c - dx * s) / radius,
-        d = Math.hypot(lx, ly) || 1;
-      ray.origin.set((lx / d) * 1.5, 0.12, (-ly / d) * 1.5);
-      ray.direction.set(-lx / d, 0, ly / d);
-      ray.length = 3;
-      const positions = mesh.getVerticesData("position")!,
-        indices = mesh.getIndices()!;
-      let best = 1.42;
-      const a = new Vector3(),
-        b = new Vector3(),
-        e = new Vector3();
-      for (let i = 0; i < indices.length; i += 3) {
-        Vector3.FromArrayToRef(positions, indices[i]! * 3, a);
-        Vector3.FromArrayToRef(positions, indices[i + 1]! * 3, b);
-        Vector3.FromArrayToRef(positions, indices[i + 2]! * 3, e);
-        const hit = ray.intersectsTriangle(a, b, e);
-        if (hit && hit.distance > 0.3 && hit.distance < best)
-          best = hit.distance;
-      }
-      const at = 1.5 - best;
-      return { x: (lx / d) * at * radius, y: (ly / d) * at * radius };
+      if (!rock || rock.gone !== undefined) return undefined;
+      const { grid, cells, form } = rock,
+        [a, b] = [inFrame(rock, from), inFrame(rock, to)],
+        met = cellOnLine(cells, grid.n, a, b, 0.4);
+      if (met < 0) return undefined;
+      const at = cellAt(met, grid.n),
+        far = Math.hypot(b.x - a.x, b.y - a.y) || 1,
+        // The near side of that cell.
+        t = Math.max(
+          0,
+          ((at.x - a.x) * (b.x - a.x) + (at.y - a.y) * (b.y - a.y)) / far -
+            1 / grid.n,
+        ),
+        middle = middleOf(rock);
+      return outOf(
+        rock.body,
+        (a.x + ((b.x - a.x) * t) / far - middle.x) * form.rockRadius,
+        (a.y + ((b.y - a.y) * t) / far - middle.y) * form.rockRadius,
+      );
     },
     rock: (id: string) => {
       const rock = worked.get(id);
-      return rock?.breaking ? undefined : rock;
+      return rock?.gone === undefined ? rock : undefined;
     },
     /** Where a beam has cut in the last seconds. */
-    freshCut(x: number, y: number, time: number) {
-      for (const { body, last, cutAt, breaking } of worked.values()) {
-        if (!last || Math.hypot(body.x - x, body.y - y) > body.radius * 2 + 30)
+    freshCut(x: number, y: number, now: number) {
+      for (const { body, last, cutTime, crumbs, form } of worked.values()) {
+        if (
+          !last ||
+          (now - cutTime > 1.5 && !(crumbs && now - crumbs.at < 1.5))
+        )
           continue;
-        if (time - cutAt < 1.5 || (breaking && time - breaking.at < 1.5))
-          return outOf(body, last.x, last.y);
+        const at = outOf(body, last.x, last.y);
+        if (
+          isCarved(body, form)
+            ? Math.hypot(at.x - x, at.y - y) < 8
+            : Math.hypot(body.x - x, body.y - y) <= body.radius * 2 + 30
+        )
+          return { ...at, height: body.height };
       }
-      return massive.freshCut(x, y, time);
-    },
-    /** How many pictures the carved rocks near here take. */
-    get massiveMeshes() {
-      return massive.meshes;
+      return undefined;
     },
     /** Something here changes from picture to picture. */
     get busy() {
-      if (massive.busy) return true;
+      if (opened > 0 && opened < OPEN_M) return true;
       for (const rock of worked.values())
-        if (rock.breaking || !rock.key.endsWith(",0,0")) return true;
+        if (rock.crumbs || rock.hotUntil > time || time - rock.born < DRIFT_S)
+          return true;
       return false;
     },
     dispose() {
       for (const rock of [...worked.values()]) drop(rock);
-      massive.dispose();
     },
   };
 }

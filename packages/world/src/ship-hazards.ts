@@ -118,7 +118,6 @@ function maybeStrike(
         ship,
         ship,
         radiusM + LIGHTNING.rockNearM,
-        LIGHTNING.rockNearM,
       ),
       ctx.random(),
     ),

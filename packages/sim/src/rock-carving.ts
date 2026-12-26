@@ -10,7 +10,7 @@ import { rockGrid, rockKind, type RockGrid, type Spot } from "./rock-pieces";
 import {
   ASTEROID_MINERALS,
   beside,
-  rockColumns,
+  orePattern,
   rockHash,
   rockNoise,
   type AsteroidMineral,
@@ -115,16 +115,16 @@ export function rockInside(
     kind = rockKind(seed),
     vein = new Int8Array(n * n).fill(-1),
     weight = new Float32Array(n * n),
-    ores = minerals.map(
-      (mineral, i) =>
-        rockColumns({
-          ...kind,
-          resolution: n,
-          mineral: (ASTEROID_MINERALS as readonly string[]).includes(mineral)
-            ? (mineral as AsteroidMineral)
-            : (["silica", "copper", "iron"] as const)[i % 3],
-        }).ore,
-    ),
+    ores = minerals.map((mineral, i) => {
+      const at = orePattern(
+        kind.seed,
+        n,
+        (ASTEROID_MINERALS as readonly string[]).includes(mineral)
+          ? (mineral as AsteroidMineral)
+          : (["silica", "copper", "iron"] as const)[i % 3]!,
+      );
+      return Uint8Array.from(solid, (_, k) => at(k % n, Math.floor(k / n)));
+    }),
     crystal = minerals.indexOf("crystal"),
     core = crystal < 0 ? ores.length - 1 : crystal;
   for (let k = 0; k < solid.length; k++) {
@@ -344,7 +344,7 @@ export function solidParts(
 /**
  * Where a small circle that touches or lies in a carved rock is pushed to: along the walls of a cut, or
  * out of the stone to the nearest open place. `at` is in metres from the middle of the grid. Undefined
- * when it touches nothing. The circle is smaller than half a cell.
+ * when it touches nothing.
  */
 export function pushOutOfCells(
   left: Uint8Array,
@@ -354,6 +354,7 @@ export function pushOutOfCells(
   body: number,
 ): { x: number; y: number } | undefined {
   const cell = (2 * radiusM) / n,
+    inside = Math.min(body, cell / 2),
     column = (v: number) => Math.floor((v + radiusM) / cell),
     solid = (cx: number, cy: number) =>
       cx >= 0 && cy >= 0 && cx < n && cy < n && !!left[cy * n + cx],
@@ -377,16 +378,17 @@ export function pushOutOfCells(
           i += Math.abs(j) === ring ? 1 : 2 * ring
         ) {
           if (solid(cx + i, cy + j)) continue;
-          const px = within(x, cx + i, i ? body : 0),
-            py = within(y, cy + j, j ? body : 0),
+          const px = within(x, cx + i, i ? inside : 0),
+            py = within(y, cy + j, j ? inside : 0),
             apart = Math.hypot(px - x, py - y);
           if (!best || apart < best.apart) best = { x: px, y: py, apart };
         }
     }
     if (best) ({ x, y } = best);
   }
-  // Away from every cell that it still touches. A corner takes more than one round.
-  for (let round = 0; round < 4; round++) {
+  // Away from every cell that it still touches. A corner takes more than one round, and so do cells that
+  // are smaller than the circle.
+  for (let round = 0; round < 24; round++) {
     let deepest = 1e-6,
       to: { x: number; y: number } | undefined;
     for (let cy = column(y - body); cy <= column(y + body); cy++)

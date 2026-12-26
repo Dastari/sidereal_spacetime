@@ -44,7 +44,6 @@ import { stationHullModel } from "@sidereal/sim/station-hull";
 import { AUTO_TRANSIT_DISTANCE, courseError } from "@sidereal/sim/supercruise";
 import { activeCharacterFor } from "./active-character";
 import {
-  FIELD_FLIGHT_PLANE_MARGIN_M,
   fieldRocksAlong,
   massiveFieldRocksAlong,
   rockInCircle,
@@ -318,7 +317,6 @@ function placeToStop(
       ...keptFree(db, systemId, shipId),
       ...fieldRocksAlong(
         ...([db, systemId, wanted, wanted, own + 100] as const),
-        FIELD_FLIGHT_PLANE_MARGIN_M,
       ).map(({ x, y, radius }) => ({ x, y, hullM: radius })),
     ];
   for (const { other, lies, hullM } of [
@@ -717,8 +715,6 @@ export function autopilotStep(
       if (stepStarts(now, 1_000_000n) && makesNoWay(order, ship, now)) {
         const rock = rockInCircle(
           ...([db, ship.systemId, ship, own + ROCK_ROOM_M] as const),
-          undefined,
-          FIELD_FLIGHT_PLANE_MARGIN_M,
         );
         stopping(
           order,

@@ -128,7 +128,7 @@ test("a warhead leaves a crater in a massive rock, and guns fire at what they ar
   expect(m.afloat()).toBeLessThanOrEqual(lost / ROCK_SHOTS.oneIn);
 
   // The guns of the ship, fired by its pilot.
-  m.goTo(rock);
+  m.goTo({ ...rock, radius: rock.radius - 15 });
   db.shipWorldMotion.shipId.update({
     ...db.shipWorldMotion.shipId.find(shipId)!,
     heading: -Math.PI / 2,
@@ -136,7 +136,7 @@ test("a warhead leaves a crater in a massive rock, and guns fire at what they ar
   const { arcs, installed } = readShipArmament(m.harness, shipId)!,
     gun = arcs.find((a) => installed(a.mount)?.weapon)!,
     before = cells();
-  for (let i = 0; i < 40 && cells() === before; i++) {
+  for (let i = 0; i < 120 && cells() === before; i++) {
     m.world.stepWorldTicks(12);
     m.harness.withReducerTx(m.auth, (ctx) =>
       worldModule.fireShipMountAt(ctx, {

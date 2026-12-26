@@ -72,6 +72,7 @@ import {
   oreInCell,
   rockInside,
 } from "@sidereal/sim/rock-carving";
+import { onPlane, reachToRock } from "@sidereal/sim/rock-bands";
 import { rockHash } from "@sidereal/sim/rock-shape";
 import { payMined } from "./progression";
 import { questDeed } from "./rules/quests";
@@ -260,7 +261,7 @@ function aimLaser(
     };
   const { frame, grid, left, inFrame } = form;
   if (!isCarved(rock, frame.radius)) {
-    if (Math.hypot(rock.x - x, rock.y - y) - rock.radius > laser.rangeM) return;
+    if (reachToRock({ x, y }, rock) > laser.rangeM) return;
     const vein =
       veins.find((v) => v.index === veinIndex && v.remainingUnits > 0) ??
       veins.find((v) => v.remainingUnits > 0);
@@ -552,14 +553,20 @@ export const shipIn = (
     (ship) => Math.hypot(ship.x - x, ship.y - y) < ship.radius + radius + 2,
   );
 /** Is a ship or another rock in the place where a piece would come to rest? */
-export function placeTaken(ctx: Context, systemId: string, rockId: string) {
+export function placeTaken(
+  ctx: Context,
+  systemId: string,
+  rock: Pick<ProceduralFieldRock, "id" | "height" | "radius">,
+) {
+  // Over or under the ships there is nothing to run into.
+  if (!onPlane(rock)) return () => false;
   let ships: ReturnType<typeof shipCircles> | undefined;
   return (x: number, y: number, radius: number) => {
     ships ??= shipCircles(ctx, systemId);
     return (
       ships.some(
         (ship) => Math.hypot(ship.x - x, ship.y - y) < ship.radius + radius + 2,
-      ) || rockInCircle(ctx.db, systemId, { x, y }, radius, rockId)
+      ) || rockInCircle(ctx.db, systemId, { x, y }, radius, rock.id)
     );
   };
 }
@@ -601,9 +608,7 @@ export function goOnWith(
           return found
             ? {
                 found,
-                apart:
-                  Math.hypot(found.rock.x - x, found.rock.y - y) -
-                  found.rock.radius,
+                apart: reachToRock({ x, y }, found.rock),
               }
             : [];
         })
@@ -694,7 +699,7 @@ function carve(
         nowMicros: now,
         respawnSeconds,
         respawnCount: state?.respawnCount ?? 0,
-        blocked: placeTaken(ctx, systemId, rock.id),
+        blocked: placeTaken(ctx, systemId, rock),
       });
       veins = parted.veins;
       pieces = parted.pieces;
@@ -823,8 +828,13 @@ export function stepShipMiningBeams(ctx: Context): number {
     }
     const { field, rock, state } = resolved;
     const [mx, my] = shipToWorld(pose, laser.at);
-    const apart =
-      Math.hypot(live.rockX - mx, live.rockY - my) - live.rockRadius;
+    const apart = reachToRock(
+      { x: mx, y: my },
+      {
+        ...{ x: live.rockX, y: live.rockY },
+        ...{ height: rock.height, radius: live.rockRadius },
+      },
+    );
     if (
       apart > laser.rangeM * MINING_LIMITS.beamHoldMargin ||
       idleLaser(ctx, live.shipId, live.mountId)
@@ -931,7 +941,7 @@ export function stepShipMiningBeams(ctx: Context): number {
       nowMicros: now,
       respawnSeconds: field.respawnSeconds ?? DEFAULT_FIELD_RESPAWN_SECONDS,
       round: updatedState.respawnCount,
-      blocked: placeTaken(ctx, live.systemId, rock.id),
+      blocked: placeTaken(ctx, live.systemId, rock),
     });
     if (pieces) {
       depleteFieldRock(
