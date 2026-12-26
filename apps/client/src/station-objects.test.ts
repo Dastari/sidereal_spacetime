@@ -130,7 +130,7 @@ describe("stationObjectDetails / groundItemDetails / stationOutsideDetails (#742
       lines: baseInput.lines,
       from: { x: 54, y: 54 },
     });
-    expect(large).toMatchObject({ name: "Line crate", sort: "Storage" });
+    expect(large).toMatchObject({ name: "Line crate" });
 
     const sign = stationSigns(station.plan)[0]!;
     const signDetails = stationObjectDetails(

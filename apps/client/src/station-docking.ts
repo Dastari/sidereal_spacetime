@@ -487,7 +487,7 @@ export function dockingPanel(
     if (claim.phase === "hold") {
       const { free, text } = waiting(
           plan,
-          profile,
+          profile ?? undefined,
           status,
           claim.wantedBerthId,
           offersKey,

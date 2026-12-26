@@ -393,7 +393,8 @@ describe("looking at things on a station", () => {
       s.offer(() => false);
       s.wait(400);
       expect(s.inspector.state().hover).toBeUndefined();
-      // A click still names it.
+      // A click still names it, in the next picture.
+      s.scene.render();
       expect(s.inspector.pick(on)).toBe(id);
       cleanup.splice(0).forEach((dispose) => dispose());
     }
