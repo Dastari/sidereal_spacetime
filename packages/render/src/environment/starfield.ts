@@ -163,6 +163,8 @@ export function createDistantStarfield(scene: Scene, parent?: TransformNode) {
   mesh.parent = parent ?? null;
   mesh.isPickable = false;
   mesh.alwaysSelectAsActiveMesh = true;
+  // Behind everything else that is clear: fog and the moving sky of an area lie over the stars.
+  mesh.alphaIndex = -3;
   mesh.receiveShadows = false;
   const material = new ShaderMaterial(
     "distant-spherical-starfield-material",

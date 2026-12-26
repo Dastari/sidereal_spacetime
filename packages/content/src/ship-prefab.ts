@@ -83,6 +83,7 @@ import {
   sideGunLengthM,
   type MountArc,
 } from "./ship-mount-tiles";
+import { isShipLamp } from "./ship-lamps";
 import {
   readPrefabLogic,
   validateLogicWiring,
@@ -2765,7 +2766,7 @@ export function validateMount(
     );
   }
   // 2026-09-29 mount rules (documents with `mountTiles`): weapons and sensors only on roof mount
-  // tiles; only propulsion and side guns on side/aft faces (edge openings are hull doors, not mounts).
+  // tiles; only propulsion, side guns and lamps on side/aft faces (edge openings are hull doors, not mounts).
   const strict = doc.mountTiles !== undefined;
   const onTile = mount.tile !== undefined;
   if (onTile) {
@@ -2797,10 +2798,10 @@ export function validateMount(
   if (strict && mount.attach === "face" && spec.category !== "propulsion") {
     const along =
       mount.normal === "port" || mount.normal === "starboard" ? 0 : 1;
-    if (!isSideGun(spec))
+    if (!isSideGun(spec) && !isShipLamp(spec.id))
       err(
         "mount.side-engines-only",
-        `Only engines and side guns mount on side or aft faces; move ${spec.label} to the roof`,
+        `Only engines, side guns and lamps mount on side or aft faces; move ${spec.label} to the roof`,
       );
     else if (!Number.isInteger(mount.at[along] - spec.cells[0] / 2))
       err("mount.face-grid", `${spec.label} must stand on whole tiles`);

@@ -109,6 +109,12 @@
       "seed": "names-5:Hamal ship"
     },
     {
+      "name": "Fair Isle",
+      "meaning": "Sea area in the British weather forecast for ships",
+      "source": "https://en.wikipedia.org/wiki/Shipping_Forecast",
+      "seed": "names-6:Sky"
+    },
+    {
       "name": "Fastnet",
       "meaning": "Sea area, named after a rock south of Ireland",
       "source": "https://en.wikipedia.org/wiki/Shipping_Forecast",

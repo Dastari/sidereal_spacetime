@@ -14,7 +14,11 @@ import { saveCharacter } from "./character-place";
 import { damageComponent, isShipDestroyed } from "./combat-damage";
 import { tryStepOut } from "./eva";
 import { createWorldTestContext } from "./module-test-harness";
-import { ownStationGuests, visibleOwnStations } from "./own-station";
+import {
+  ownStationGuests,
+  ownStationKnownTo,
+  visibleOwnStations,
+} from "./own-station";
 import { lockAhead, lockOf, lockSteering } from "./own-station-docking";
 import { ownStationOffers, storagesOn } from "./own-station-trade";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
@@ -166,9 +170,9 @@ it("is bought once for money and with the plan for its size, on a place that is 
     ...{ theme: "industrial", station: true },
     markings: { name: "QUIET PLACE" },
   });
-  expect(run(visibleOwnStations, guest)).toMatchObject([
-    { name: "Quiet Place", ownerName: "Owner", mine: false, welcome: false },
-  ]);
+  // Its owner has it on the map from anywhere, nobody else has.
+  expect(run(visibleOwnStations)).toMatchObject([{ mine: true, ...AT }]);
+  expect(run(visibleOwnStations, guest)).toEqual([]);
   // Counted beside the ships: they may still have as many of those as before.
   const ships = [...db().gameShipAccess.iter()].filter(
     (a: any) => a.characterId === me,
@@ -206,6 +210,52 @@ it("stays where it is, costs the step nothing, and is a wall to ships", () => {
   expect(shipRestOf(db(), mine())?.power).toBe(true);
   const seat = db().station.shipId.find(mine());
   expect(seat.operational).toBe(true);
+}, 120_000);
+
+it("is on the map of others only after they have seen it", () => {
+  const stand = (away: number) => {
+    operator((ctx) =>
+      saveShipMotion(ctx.db, {
+        ...(shipMotionOf(ctx.db, theirs) as any),
+        ...{ x: AT.x - away, y: AT.y, vx: 0, vy: 0, omega: 0 },
+      }),
+    );
+    world.stepWorldTicks(40);
+  };
+  const forget = () =>
+    operator((ctx) => {
+      for (const { key } of [...ctx.db.stationFound.iter()])
+        ctx.db.stationFound.key.delete(key);
+    });
+  const shown = () => run(visibleOwnStations, guest);
+  stand(3_000);
+  forget();
+  expect(shown()).toEqual([]);
+  operator((ctx) => {
+    const { owner: them } = ctx.db.ship.id.find(theirs);
+    expect(ownStationKnownTo(ctx.db, mine(), them)).toBe(false);
+  });
+  stand(300);
+  expect(shown()).toEqual([
+    {
+      ...{ shipId: mine(), name: "Quiet Place", ownerName: "Owner" },
+      systemId: (shipMotionOf(db(), mine()) as any).systemId,
+      ...{ ...AT, heading: (shipMotionOf(db(), mine()) as any).heading },
+      ...{ mine: false, welcome: false },
+    },
+  ]);
+  stand(3_000);
+  expect(shown()).toHaveLength(1);
+  // A pass tells them where to go, and ends with the pass.
+  forget();
+  const pass = (allow: boolean) =>
+    run((ctx) =>
+      worldModule.setStationGuest(ctx, { name: "Guest", uses: false, allow }),
+    );
+  pass(true);
+  expect(shown()).toMatchObject([{ welcome: true }]);
+  pass(false);
+  expect(shown()).toEqual([]);
 }, 120_000);
 
 it("lets in whom its owner names, and tells the others whose it is", () => {
@@ -287,12 +337,14 @@ it("lets in whom its owner names, and tells the others whose it is", () => {
   expect(undock).toThrow(/stands in the hatch/);
   expect(hatches()).toEqual([true, true]);
   operator((ctx) => {
-    const { inside } = shipPrefabBinding(ctx.db, theirs)!.eva.entries.find(
-      (e) => e.id === hatch,
-    )!;
+    const { hatch: way, normal } = shipPrefabBinding(
+      ctx.db,
+      theirs,
+    )!.eva.entries.find((e) => e.id === hatch)!;
     saveCharacter(ctx, {
       ...ctx.db.character.id.find(them),
-      ...{ localX: inside[0], localY: inside[1] },
+      localX: way[0] - normal[0] * 1.5,
+      localY: way[1] - normal[1] * 1.5,
     });
   });
   undock();

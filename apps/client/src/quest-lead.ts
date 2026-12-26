@@ -30,6 +30,8 @@ export interface LeadInput {
   /** The asteroid fields on the chart, and the own ship. */
   fields?: readonly Pick<ChartedField, "name" | "at">[];
   ship?: { x: number; y: number };
+  /** The gun platform of this system. */
+  platform?: { x: number; y: number };
 }
 export interface QuestLead {
   /** In the world, in metres. */
@@ -111,6 +113,10 @@ export function questLead(input: LeadInput): QuestLead {
       return { deck: { x: exit.x, y: exit.y, label: "Way out" } };
     return helm ? { deck: { ...helm, label: "Helm" } } : {};
   }
+  if (target.kind === "gun-platform")
+    return input.platform
+      ? { space: { ...input.platform, lines: ["Gun platform"] } }
+      : {};
   if (target.kind === "field") {
     // The chart does not tell what a field holds. Whoever asks for ore means the rocks near them.
     const { fields = [] } = input,

@@ -1013,6 +1013,20 @@ describe("cruise continuity and engine overdrive", () => {
     expect(left.ship.vy).toBeGreaterThan(80);
   });
 
+  it("lets go where an area is slow, and the drives keep to its speed", () => {
+    const t = field();
+    until(flying(), t, { transit: t.hooks(true), speedLimit: () => 40 });
+    expect(t.row).toMatchObject({ reason: LET_GO, speed: 0 });
+    const speeds = [Infinity, 10].map((mps) => {
+      const f = flying({ vy: 12 });
+      let ship;
+      for (let i = 0; i < 300; i++) ship = f.tick({ speedLimit: () => mps });
+      return ship.vy;
+    });
+    expect(speeds[0]).toBeGreaterThan(12);
+    expect(speeds[1]).toBeLessThan(11);
+  });
+
   it("stops in front of what stands in its way in this step, and asks only in the field", () => {
     const f = flying(),
       t = field(),

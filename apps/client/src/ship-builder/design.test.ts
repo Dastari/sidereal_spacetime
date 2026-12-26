@@ -400,8 +400,9 @@ test("stamps, rotates, moves, and removes rooms from the Rooms shelf with dynami
     /alloy|frame|material/i,
   );
 
-  // Clear starboard bow RCS and expand a 4 × 4 free hull bay on Heron's starboard side ([18..22, -9..-5]).
+  // Clear starboard bow RCS and front light, and expand a 4 × 4 free hull bay on Heron's starboard side ([18..22, -9..-5]).
   expect(design.takeOut("rcs-c")).toEqual([]);
+  expect(design.takeOut("front-light-s")).toEqual([]);
   design.pick(HULL_ADD_TOOL);
   for (let y = -6; y >= -9; y--) {
     for (let x = 18; x < 22; x++) {

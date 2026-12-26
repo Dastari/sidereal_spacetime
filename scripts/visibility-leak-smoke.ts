@@ -38,6 +38,7 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
   ],
   visibleShipSystemEffects: ["power", "shipId"],
   visibleShipExhaust: ["levels", "redline", "shipId", "sources"],
+  visibleShipLamps: ["front", "heading", "out", "shipId", "spot"],
   visibleActuatorExhaust: ["key", "redline", "shipId", "sourceId", "throttle"],
   visibleShipLogic: [
     "deviceId",
@@ -55,6 +56,8 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
 const PREFAB_SOURCE = /^mount-[A-Za-z0-9][A-Za-z0-9._-]*(#[A-Za-z0-9._-]+)?$/;
 /** Private base tables behind the interior and exterior views; never directly subscribable. */
 const PRIVATE_TABLES = [
+  "own_station",
+  "station_found",
   "ship",
   "character",
   "construction_instance",
@@ -89,6 +92,7 @@ const PRIVATE_TABLES = [
   "ship_run",
   "ship_running",
   "ship_running_dark",
+  "ship_lamps",
   "ship_cover",
   "character_struck",
   "ship_charge",

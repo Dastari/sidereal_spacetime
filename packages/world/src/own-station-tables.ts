@@ -14,7 +14,8 @@ export const ownStation = table(
     createdMicros: t.i64(),
   },
 );
-/** For the map and the target window of everybody who plays: a station is no secret. */
+/** For the map and the target window: what the caller's own station, a pass, or sight tells them. Its name
+ * is on the hull, and the lock says whose it is. */
 export const visibleOwnStationProjection = t.row("VisibleOwnStation", {
   shipId: t.string().primaryKey(),
   name: t.string(),

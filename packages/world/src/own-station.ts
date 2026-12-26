@@ -12,12 +12,15 @@ import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import { OWN_STATION } from "@sidereal/content/own-station";
 import { contactOutline, type RigidBody } from "@sidereal/sim/collision";
 import { stationPartBreaks } from "@sidereal/sim/own-station";
+import { withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import { connectedActor } from "./cargo-containers";
 import { shipPrefabBinding } from "./ship-logic";
-import { shipMotionOf } from "./ship-motion";
+import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
 import type { SpaceMover } from "./shared-world-physics";
+import { visibleShipIds } from "./shared-world-views";
+import { foundKey } from "./station-near";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -35,8 +38,13 @@ export function requireMovable(db: StationDb, shipId: string) {
 }
 
 /** Every station of a system with its place. There is one for each player at most, so all are read. */
-export function* ownStationsIn(db: ReadContext["db"], systemId?: string) {
+export function* ownStationsIn(
+  db: ReadContext["db"],
+  systemId?: string,
+  only: (shipId: string) => boolean = () => true,
+) {
   for (const row of db.ownStation?.iter() ?? []) {
+    if (!only(row.shipId)) continue;
     const motion = shipMotionOf(db, row.shipId);
     if (motion && (systemId === undefined || motion.systemId === systemId))
       yield { ...row, motion };
@@ -179,22 +187,80 @@ export function setStationGuest(
   if (!args.uses && cargo) db.shipInventoryGrant.id.delete(cargoId);
 }
 
+// ------------------------------------------------------------------ who knows it
+
+/** Does this account know where it stands? The owner and whoever has a pass from anywhere; others once
+ * they have been in sight of it (`findOwnStations`). */
+export function ownStationKnownTo(
+  db: Pick<ReadContext["db"], "ship" | "constructionPassengerGrant"> &
+    Partial<Pick<ReadContext["db"], "stationFound">>,
+  shipId: string,
+  owner: Identity,
+) {
+  if (
+    db.ship.id.find(shipId)?.owner.isEqual(owner) ||
+    db.stationFound?.key.find(foundKey(owner, shipId))
+  )
+    return true;
+  for (const grant of db.constructionPassengerGrant.by_ship.filter(shipId))
+    if (grant.granteeOwner.isEqual(owner)) return true;
+  return false;
+}
+/** World step, once a second: whoever has one in sight keeps it on their map. It never moves. */
+export function findOwnStations(ctx: Context) {
+  const { db } = ctx;
+  for (const { shipId, motion } of ownStationsIn(db)) {
+    const near = new Map<string, Identity>();
+    const see = (person?: {
+      connected: boolean;
+      id: string;
+      owner: Identity;
+    }) => person?.connected && near.set(person.id, person.owner);
+    for (const ship of shipMotionsIn<ShipMotionRow>(db, motion.systemId))
+      if (withinSpaceDiscovery(ship, motion))
+        for (const person of db.character.by_ship.filter(ship.shipId))
+          see(person);
+    for (const body of db.evaBody.iter())
+      if (
+        body.systemId === motion.systemId &&
+        withinSpaceDiscovery(body, motion)
+      )
+        see(db.character.id.find(body.characterId) ?? undefined);
+    for (const owner of near.values()) {
+      if (db.ship.id.find(shipId)?.owner.isEqual(owner)) continue;
+      const key = foundKey(owner, shipId);
+      if (!db.stationFound.key.find(key))
+        db.stationFound.insert({
+          ...{ key, stationId: shipId },
+          foundMicros: ctx.timestamp.microsSinceUnixEpoch,
+        });
+    }
+  }
+}
+
 // ------------------------------------------------------------------------- views
 
+/** Those that the caller knows, or has in sight now. A sensor shows the others as a mark without a
+ * name, like any ship. */
 export function visibleOwnStations(ctx: ReadContext) {
   const { db } = ctx,
     actor = activeCharacterFor(db, ctx.sender);
-  return actor
-    ? [...ownStationsIn(db)].map(
-        ({ shipId, characterId, ownerName, motion }) => ({
-          ...{ shipId, name: db.ship.id.find(shipId)?.name ?? "" },
-          ownerName,
-          ...{ systemId: motion.systemId, x: motion.x, y: motion.y },
-          ...{ heading: motion.heading, mine: characterId === actor.id },
-          welcome: welcomeAt(db, shipId, actor),
-        }),
-      )
-    : [];
+  if (!actor || !db.ownStation.count()) return [];
+  const inSight = new Set(visibleShipIds(ctx));
+  return [
+    ...ownStationsIn(
+      db,
+      undefined,
+      (shipId) =>
+        inSight.has(shipId) || ownStationKnownTo(db, shipId, ctx.sender),
+    ),
+  ].map(({ shipId, characterId, ownerName, motion }) => ({
+    ...{ shipId, name: db.ship.id.find(shipId)?.name ?? "" },
+    ownerName,
+    ...{ systemId: motion.systemId, x: motion.x, y: motion.y },
+    ...{ heading: motion.heading, mine: characterId === actor.id },
+    welcome: welcomeAt(db, shipId, actor),
+  }));
 }
 export function ownStationGuests(ctx: ReadContext) {
   const { db } = ctx,

@@ -598,6 +598,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
         section: "Mining",
         ids: ["part.mining-laser.sm", "part.tractor-projector.sm"],
       },
+      { section: "Lamps", ids: ["part.front-light.sm", "part.spot-light.sm"] },
       { section: "Ship ammunition", goods: ["ship-ammo"] },
     ],
     markup: 1,
@@ -624,6 +625,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
         section: "Mining",
         ids: ["part.mining-laser.md", "part.tractor-projector.md"],
       },
+      { section: "Lamps", ids: ["part.front-light.md", "part.spot-light.md"] },
       // Small, but the counter where a ship is changed stands here too (#985).
       {
         section: "Cabin and bridge",

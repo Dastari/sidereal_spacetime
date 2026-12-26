@@ -38,7 +38,12 @@ import { LINE_ABOARD } from "./factory-floor-space";
 import { containerName, gridStorageOf, otherStorageOf } from "./grid-storage";
 import { shipSizeProblem } from "./hull-plans";
 import type world from "./index";
-import { ownStationOf, ownStationRadiusM, ownStationsIn } from "./own-station";
+import {
+  ownStationKnownTo,
+  ownStationOf,
+  ownStationRadiusM,
+  ownStationsIn,
+} from "./own-station";
 import {
   installPrefabShip,
   trustedPrefabTemplateFor,
@@ -79,6 +84,8 @@ const plan = prefabById(OWN_STATION.prefabId)!;
 /** The farthest point of its hull from its middle, rounded up (m). */
 const HALF_M = 18;
 
+/** A gun platform so near a station guards it (m). */
+const GUARD_M = 5_000;
 /** What a station of one's own keeps away from. `secret`: things that this player does not know of. */
 function blocksAround(
   { db }: Reader,
@@ -116,15 +123,17 @@ function blocksAround(
     );
   for (const { shipId, motion } of ownStationsIn(db, systemId))
     add(
-      true,
+      ownStationKnownTo(db, shipId, owner),
       db.ship.id.find(shipId)?.name ?? "another station",
       motion,
       ownStationRadiusM(db, shipId),
     );
+  // The guards of a station that they know, and no others.
+  const guarded = blocks.map(({ x, y }) => ({ x, y }));
   for (const { shipId, x, y } of db.defensePlatformBerth.iter())
     if (db.shipPlace?.shipId.find(shipId)?.systemId === systemId)
       add(
-        true,
+        guarded.some((at) => Math.hypot(at.x - x, at.y - y) < GUARD_M),
         db.ship.id.find(shipId)?.name ?? "a gun platform",
         { x, y },
         20,
@@ -367,6 +376,8 @@ export function sellOwnStation(
   wipeMounts(ctx, shipId, binding);
   // `shipRows` has taken it as well; a row left here would keep the owner from ever buying another.
   if (db.ownStation.shipId.find(shipId)) db.ownStation.shipId.delete(shipId);
+  for (const { key } of [...db.stationFound.by_station.filter(shipId)])
+    db.stationFound.key.delete(key);
 
   moveStock(ctx, stationId, {
     ...{ kind: "own-station-sell", actorId: actor.id, ref: receipt.id },

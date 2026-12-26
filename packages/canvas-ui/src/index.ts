@@ -408,6 +408,12 @@ const NEW_PLAYER_LEVEL = 3;
 export type GameUIState = {
   tactical?: Navigation;
   markerTarget?: { x: number; y: number; key?: string; vitals?: TargetVitals };
+  /** Where the ship comes out of supercruise, or to a stand, when the pilot lets go now. */
+  letGo?: Pick<BearingMarker, "lines" | "alert"> & {
+    x: number;
+    y: number;
+    label: string;
+  };
   /** Where the job of the player leads, and what to do there. */
   objective?: { x: number; y: number; lines?: readonly string[] };
   /** For somebody in space: the ways inside, in world metres from them. */
@@ -549,6 +555,8 @@ export type GameUIState = {
     kind: string;
     x: number;
     y: number;
+    /** So far reaches the radiation of a star. */
+    radiationM?: number;
   }[];
 };
 /** What a pilot can choose as a destination: first the stations and jump gates, then the bodies. */
@@ -680,6 +688,8 @@ export type GameUIActions = FireActions &
     selectShipWeapon?: (group: ShipWeaponGroup) => void;
     defense?: () => void;
     dark?: () => void;
+    /** Front lights or spot light of the ship, on or off. */
+    lamps?: (kind: "front" | "spot") => void;
     cruise?: () => void;
     supercruise?: () => void;
     /** Open a canvas service window by id ("account", "ship-systems", …). */
@@ -1462,7 +1472,10 @@ export function createGameUI(
       kind: BearingMarker["kind"],
       point?: { x: number; y: number },
       local = false,
-      track?: Pick<TrackedMarker, "key" | "position" | "vitals" | "lines">,
+      track?: Pick<
+        TrackedMarker,
+        "key" | "position" | "vitals" | "label" | "lines" | "alert"
+      >,
     ) => {
       const from = local ? { x: 0, y: 0 } : (state.floating ?? state);
       if (!point || from.x === undefined || from.y === undefined) return;
@@ -1487,6 +1500,14 @@ export function createGameUI(
       Math.hypot(course.x - task.x, course.y - task.y) > 1
     )
       add("waypoint", course);
+    if (state.letGo) {
+      const { label, lines, alert } = state.letGo;
+      add("exit", state.letGo, false, {
+        label,
+        ...(lines ? { lines } : {}),
+        ...(alert ? { alert } : {}),
+      });
+    }
     const locked = state.markerTarget;
     add("target", locked, false, { key: locked?.key, vitals: locked?.vitals });
     const details = state.objectDetails;
@@ -1539,7 +1560,12 @@ export function createGameUI(
       );
       if (way) markers.push({ kind: "salvage", label: "Salvage", ...way });
     }
-    const guide = questGuide();
+    // The window of the target lies over the marks.
+    const window =
+        state.objectDetails && objectDetails?.isOpen()
+          ? objectDetails.bounds()
+          : undefined,
+      guide = questGuide();
     if (guide && !guide.shown) markers.push(guide.marker);
     const { framed, edge } = resolveMarkers(
       markers,
@@ -1549,7 +1575,10 @@ export function createGameUI(
     );
     return {
       framed,
-      edge: edgeLayout(ui.width, ui.height, edge, instruments),
+      edge: edgeLayout(ui.width, ui.height, edge, [
+        ...instruments,
+        ...(window ? [window] : []),
+      ]),
       guide: guide?.shown ? guide : undefined,
     };
   };
@@ -1740,8 +1769,9 @@ export function createGameUI(
             currentActions.questNotice?.(),
           )
         : "") +
-      // The seconds of a station's warning.
-      (state.stationNotice?.kind === "attacker"
+      // The seconds of a station's warning, and before radiation wears the ship.
+      (state.stationNotice?.kind === "attacker" ||
+      state.stationNotice?.kind === "radiation"
         ? stationWayNotice(state.stationNotice).text
         : state.stationNotice?.kind === "struck"
           ? `${state.stationNotice.step}${performance.now() < state.stationNotice.untilMs}`
@@ -3544,6 +3574,7 @@ export function createGameUI(
           selectShipWeapon: atHelm() ? actions.selectShipWeapon : undefined,
           defense: atHelm() ? actions.defense : undefined,
           dark: atHelm() ? actions.dark : undefined,
+          lamps: atHelm() ? actions.lamps : undefined,
         });
         const over = (payload ?? helm.weapons).y - 6;
         const row = drawHelmAbilities(
