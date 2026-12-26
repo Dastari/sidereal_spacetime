@@ -61,7 +61,9 @@ import {
   type PlaceState,
 } from "@sidereal/content/station-panels";
 import {
+  cornerCut,
   hazardStripes,
+  inside,
   PANEL_LOOKS,
   wayOutPage,
   type PanelLook,
@@ -70,6 +72,8 @@ import {
 } from "./pages";
 import {
   areaTile,
+  INK_ABOVE,
+  INK_BELOW,
   SignPage,
   signColor,
   type Rgba,
@@ -124,7 +128,8 @@ export function board(
     ] as const;
   // The case: a black plate with cut corners, and a thin light all round.
   const [w, h] = [width / 2, height / 2],
-    cut = Math.min(0.24, height * 0.24);
+    cut = cornerCut(height);
+  page.note("panel", "panel", [-w, -h, w, h], cut);
   const outline = [
     [cut - w, -h],
     [w - cut, -h],
@@ -557,11 +562,13 @@ export function doorSign(
       body,
     );
     if (way) return wayOutPage(page, width, height, way, facing);
-    // A shop that nobody can enter has no neon: its board says why, as at every other door.
-    if (PLACE_LOOKS[state].loud) {
-      const end = [...LOUD_M, STATE_M.word, STATE_M.mark].find((m) =>
-        nameBeside(door, width, m),
-      );
+    // A shop that nobody can enter has no neon: its board says why, as at every other door. One
+    // that only does not trade keeps its name.
+    if (noNeon(state)) {
+      // On one line if there is a size of the state that leaves room for it.
+      const ends = [...LOUD_M, STATE_M.word, STATE_M.mark],
+        lines = (m: number) => nameBeside(door, width, m)?.lines.length,
+        end = ends.find((m) => lines(m) === 1) ?? ends.find(lines);
       return doorPage(
         page,
         door,
@@ -573,10 +580,17 @@ export function doorSign(
         end ?? STATE_M.mark,
       );
     }
-    const x = width / 2 - NEON_CODE_M / 2;
-    page.mark("solid", width / 2 - NEON_CODE_M, 0, 0.02, height - 0.4, EDGE, 1);
-    page.text(code, x, 0.1, 0.38, TEXT, { align: "center", layer: 1 });
-    placeState(page, state, x, -0.32, NEON_CODE_M - 0.16, 0.42);
+    const line = width / 2 - NEON_CODE_M,
+      { right, half } = inside(width, height),
+      space = right - line - 0.12,
+      x = right - space / 2,
+      cap = Math.min(0.38, space / signTextWidth(code, 1, "label"));
+    page.mark("solid", line, 0, 0.02, height - 0.4, EDGE, 1);
+    page.text(code, x, half - 0.06 - cap, cap, TEXT, {
+      align: "center",
+      layer: 1,
+    });
+    placeState(page, state, x, 0.17 - half, space, 0.34, true);
     return;
   }
   if (low) {
@@ -595,21 +609,19 @@ export function doorSign(
       body,
     );
     if (way) return wayOutPage(page, width, height, way, facing);
-    if (state === "open" || state === "way-out") {
-      // Nothing to say but where it goes: large, with a green edge.
-      const lamp = signColor(PLACE_LOOKS[state].color);
-      tile(page, door.tile, -width / 2 + 0.32, 0.04, 0.44);
-      page.text(code, 0.24, -0.13, 0.36, TEXT, { align: "center", layer: 1 });
-      page.mark("solid", width / 2 - 0.05, 0.035, 0.1, height - 0.07, lamp, 1);
-      return;
-    }
-    tile(page, door.tile, -width / 2 + 0.31, 0.02, 0.42);
-    const size = signTextScale(code, 0.34, "label", 0.46, 0.5) ?? 0.5;
-    page.text(code, 0, 0.02 - 0.17 * size, 0.34 * size, TEXT, {
+    // Three fields: whose it is, where it goes, and what is there now.
+    const { left, right } = inside(width, height),
+      size = 0.42,
+      gap = 0.12,
+      from = left + size + gap,
+      to = right - size - gap,
+      cap = Math.min(0.36, (to - from) / signTextWidth(code, 1, "label"));
+    tile(page, door.tile, left + size / 2, 0, size);
+    page.text(code, (from + to) / 2, -cap / 2, cap, TEXT, {
       align: "center",
       layer: 1,
     });
-    placeState(page, state, width / 2 - 0.31, 0.02, 0.42, 0.42);
+    placeState(page, state, right - size / 2, 0, size, size);
     return;
   }
   // Over the opening: picture, name and code, and at the end what the place behind it is now.
@@ -629,7 +641,7 @@ export function doorSign(
     if (name) break;
   }
   const rows = Math.max(name?.lines.length ?? 0, 1),
-    height = 0.5 + rows * 0.52;
+    height = rows > 1 ? 1.58 : 1.12;
   // What keeps people out is as large as the name leaves room for.
   if (PLACE_LOOKS[state].loud)
     end =
@@ -653,9 +665,17 @@ export function doorSign(
   if (way) return wayOutPage(page, width, height, way, door.facing);
   doorPage(page, door, code, icon, state, width, height, end);
 }
+/** Letters of a name on one line and on two, and from one line to the next. */
+const NAME_M = [0.46, 0.4] as const,
+  /** From the heads of its letters to their feet, in parts of a capital. */
+  LINE = 1 + INK_ABOVE + INK_BELOW,
+  LINES_APART_M = 0.035,
+  CODE_M = 0.2;
+/** What a door's board needs beside its name and state: margins, picture and the gaps between. */
+const BESIDE_M = 1.9;
 /** The name of a door as it fits beside the picture and a state of this width. */
 const nameBeside = (door: StationDoorSign, width: number, end: number) =>
-  signNameLines(door.name, 0.46, width - 1.5 - end);
+  signNameLines(door.name, NAME_M[0], width - BESIDE_M - end);
 /** Picture, name and code, and at the end the state of the place behind the door. */
 function doorPage(
   page: SignPage,
@@ -671,25 +691,37 @@ function doorPage(
     lines: [],
     scale: 1,
   };
-  const top = height / 2 - 0.12,
-    left = -width / 2;
-  const size = Math.min(0.94, height - 0.24);
-  tile(page, door.tile, left + 0.2 + size / 2, 0, size, icon);
-  const x = left + size + 0.36;
-  lines.forEach((line, i) =>
-    page.text(line, x, top - 0.46 - i * 0.52, 0.46 * scale, TEXT, {
-      layer: 1,
-    }),
-  );
-  const foot = -height / 2 + 0.14;
-  // Above the empty lower edge of the letters over it.
-  page.text(code, x, foot, 0.24, lines.length ? QUIET : TEXT, { layer: 2 });
-  placeState(page, state, width / 2 - 0.16 - end / 2, 0, end, height - 0.3);
+  const { left, right, half } = inside(width, height),
+    size = Math.min(0.9, half * 2);
+  tile(page, door.tile, left + size / 2, 0, size, icon);
+  const x = left + size + 0.16,
+    // Name and code together stand in the middle.
+    tall = LINE * lines.length,
+    foot = CODE_M + 0.05 + LINES_APART_M * (lines.length - 1),
+    cap = Math.min(
+      NAME_M[0] * scale,
+      NAME_M[lines.length > 1 ? 1 : 0],
+      (half * 2 - foot) / tall,
+    ),
+    all = cap * tall + foot;
+  if (lines.length) {
+    const top = all / 2 - cap * (1 + INK_ABOVE);
+    lines.forEach((line, i) =>
+      page.text(line, x, top - i * (cap * LINE + LINES_APART_M), cap, TEXT, {
+        layer: 1,
+      }),
+    );
+    page.text(code, x, -all / 2, CODE_M, QUIET, { layer: 1 });
+  } else page.text(code, x, -0.12, 0.24, TEXT, { layer: 1 });
+  placeState(page, state, right - end / 2, 0, end, half * 2 - 0.06);
 }
 /** At the end of a door's board: picture and word, or the picture alone where the wall is short. */
 const STATE_M = { word: 2.1, mark: 0.72 } as const,
   /** What keeps people out, widest first. */
   LOUD_M = [3.4, 3, 2.6] as const;
+/** Nobody can go in: the board of the shop says why, large, in place of its neon. */
+export const noNeon = (state: PlaceState) =>
+  state !== "closed" && PLACE_LOOKS[state].loud;
 /** What the place behind a door is now: a picture of its own, a word and a colour. */
 function placeState(
   page: SignPage,
@@ -698,8 +730,11 @@ function placeState(
   y: number,
   width: number,
   height: number,
+  /** Beside the neon of a shop everything is small, without a plate. */
+  quiet = false,
 ) {
-  const { color, word, short, mark, loud } = PLACE_LOOKS[state],
+  const { color, word, short, mark, ...look } = PLACE_LOOKS[state],
+    loud = look.loud && !quiet,
     lamp = signColor(color),
     ink = loud ? INK : lamp,
     picture = mark as Parameters<SignPage["mark"]>[0];
@@ -707,8 +742,8 @@ function placeState(
     page.plate(x, y, width, height, Math.min(0.14, height * 0.22), lamp, 1);
   const size = Math.min(height * 0.74, 0.56, width * 0.8);
   // Room for the word beside the picture?
-  const space = width - size - 0.36,
-    cap = Math.min(loud ? 0.4 : 0.28, height * 0.5),
+  const space = width - size - (loud ? 0.36 : 0.12),
+    cap = Math.min(loud ? 0.4 : 0.28, height * (quiet ? 0.6 : 0.5)),
     least = Math.min(0.2, height * 0.36);
   const say = [word, short].find(
     (w) => space > 0 && signTextWidth(w, least, "label") <= space,
@@ -760,12 +795,21 @@ export function drillPanel(
     way && PANEL_LOOKS.evacuation.body,
   );
   boardLegs(out, spec.at, facing, width + 0.7, floorZ, foot);
-  page.mark("run", -0.52, 0, 0.5, 0.5, way ? WHITE : amber, 1);
+  const { left, right } = inside(width, height),
+    size = 0.46,
+    from = left + size + 0.12;
+  page.mark("run", left + size / 2, 0, size, size, way ? WHITE : amber, 1);
   const lines = way
     ? [way.drill ? "DRILL ON" : "EVACUATION", way.drill ? "End it here" : ""]
     : ["DRILL", "Everybody out"];
-  page.text(lines[0]!, -0.2, 0.05, 0.2, way ? WHITE : TEXT, { layer: 1 });
-  page.text(lines[1]!, -0.2, -0.2, 0.12, way ? WHITE : QUIET, { layer: 1 });
+  for (const [i, line] of lines.entries()) {
+    const cap = Math.min(
+      i ? 0.12 : 0.2,
+      (right - from) / Math.max(0.01, signTextWidth(line, 1, "label")),
+    );
+    const color = way ? WHITE : i ? QUIET : TEXT;
+    page.text(line, from, i ? -0.2 : 0.03, cap, color, { layer: 1 });
+  }
 }
 export function boardLegs(
   out: SignQuads,

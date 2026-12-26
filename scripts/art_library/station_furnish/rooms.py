@@ -370,8 +370,9 @@ def general():
     for i, g in enumerate(("bar", "bar", "bar", "can", "can", "wrap")):
         r.put("good." + g, 4.55 + 0.13 * i, 11.35, 90 if g != "can" else 0, None, 0.90)
     r.put("rail.clothes", 7.3, 10.9)
-    r.north("vend.drink", 0.8, 0.9)
-    r.north("vend.snack", 8.6, 0.9)
+    # On the side wall: on the north wall they stood before the sign of the shop.
+    r.west("vend.drink", 12.2, 0.9)
+    r.west("vend.snack", 13.25, 0.9)
     r.green(7.0, 12.9, "plant.fern")
     r.green(0.8, 8.9)
     r.put("crate.stack.c", 1.0, 3.2, 90)

@@ -10,6 +10,8 @@ import { ShaderStore } from "@babylonjs/core/Engines/shaderStore";
 export const SCREEN_EFFECTS_UNIFORMS = [
   "body",
   "place",
+  "storm",
+  "hue",
   "look",
   "clock",
   "pixel",
@@ -20,6 +22,8 @@ varying vec2 vUV;
 uniform sampler2D textureSampler;
 uniform vec4 body;   // low air, blackout, hurt, stun
 uniform vec4 place;  // interference, heat, cold, poison
+uniform vec4 storm;  // strike in screen UV, strength of its one burst, seed
+uniform vec4 hue;    // lightning colour, white for faults in the equipment
 uniform vec4 look;   // deep dark, night vision, breath, heartbeat
 uniform vec4 clock;  // seconds, a number that changes a few times a second, movement 0..1, width by height
 uniform vec4 pixel;  // size of one pixel, a number that changes each picture
@@ -59,7 +63,7 @@ float lamp(vec2 uv){return max(0.0,luma(at(uv))-0.6);}
 
 void main(){
   float air=body.x,out0=body.y,hurt=body.z,stun=body.w;
-  float shock=place.x,heat=place.y,cold=place.z,poison=place.w;
+  float shock=max(max(place.x,storm.z),body.w*0.4),heat=place.y,cold=place.z,poison=place.w;
   float dark=look.x,night=look.y,breath=look.z,beat=look.w;
   float t=clock.x,tick=clock.y,moves=clock.z;
   vec2 middle=vUV*2.0-1.0;
@@ -69,7 +73,8 @@ void main(){
 
   // 1. Where the picture comes from.
   vec2 uv=vUV;
-  float tear=0.0,bar=0.0,ice=0.0,needles=0.0;
+  float ice=0.0,needles=0.0;
+  float tear=0.0,roll=0.0,snow=0.0,loss=0.0,shift=0.0,slip=0.0;
   if(heat>0.0){
     vec2 rise=vec2(p.x*7.0,p.y*4.0-t*1.9);
     uv+=(vec2(noise(rise),noise(rise+31.7))-0.5)*vec2(0.011,0.007)*heat*mix(0.3,1.0,smoothstep(0.1,0.9,r))*mix(0.3,1.0,moves);
@@ -90,24 +95,56 @@ void main(){
     uv+=(vec2(big.z,small.z)-0.5)*0.025*ice;
   }
   if(shock>0.0){
-    float row=floor(vUV.y*(14.0+22.0*hash(vec2(tick,3.0))));
-    tear=step(1.0-0.16*shock,hash(vec2(row,tick)))*moves;
-    bar=exp(-pow((fract(vUV.y+t*0.11)-0.5)*11.0,2.0));
-    uv.x+=tear*(hash(vec2(row+7.0,tick))-0.5)*0.12*shock;
-    uv.x+=bar*0.004*shock*sin(vUV.y*220.0+t*9.0*moves);
+    // Hold the torn picture through a strike. Only the fine snow changes quickly.
+    float seed=mix(tick*moves,storm.w,step(0.001,storm.z));
+    vec2 px=floor(vUV/pixel.xy);
+    float row=hash(vec2(px.y,seed));
+    float grain=hash(px+floor(t*23.0*moves)*17.0);
+    float focus=smoothstep(0.15,0.72,r);
+    float nearBolt=1.0-smoothstep(0.05,0.82,length((vUV-storm.xy)*vec2(clock.w,1.0)));
+    float power=max(max(place.x,stun*0.4),storm.z*(0.53+0.47*nearBolt));
+    power*=mix(0.09,1.0,focus)*mix(0.27,1.0,moves);
+
+    // A loose ribbon, tapered in both directions. Smaller fragments break away on either side.
+    float y=px.y+seed*7.0;
+    float band=floor(y/76.0);
+    float phase=hash(vec2(band,seed));
+    float x=vUV.x-hash(vec2(seed+11.0,band));
+    float fray=noise(vec2(px.x/43.0,band+seed));
+    float edge=abs(fract(y/76.0)-0.5)*76.0+(row-0.5)*6.0+(fray-0.5)*11.0;
+    float wide=mix(3.0,30.0,phase*phase);
+    float ribbon=(1.0-smoothstep(wide*0.3,wide+3.0,edge))
+      *(1.0-smoothstep(0.04,0.52,abs(x)+(row-0.5)*0.14))*(0.28+fray);
+    float scraps=noise(vec2(px.x/102.0,y/8.0));
+    float bits=smoothstep(0.67,0.95,scraps+0.12*(row-0.5));
+    float block=step(0.987,hash(floor(px/vec2(39.0,13.0))+seed));
+    float drift=fract(vUV.y+t*0.105*moves)-0.5;
+    roll=(1.0-smoothstep(0.0,0.115,abs(drift)))*power;
+    tear=min(1.0,ribbon+bits*0.83+block*0.75)*power;
+    shift=(tear*((phase-0.5)*0.098+(row-0.5)*0.018)+roll*0.004*(row-0.5))*moves;
+    // Near the bolt a strip of the actual image loses sync, then settles back into place.
+    float offset=(vUV.y-storm.y)/pixel.y+18.0*(1.0-storm.z);
+    float torn=1.0-smoothstep(5.0,21.0,abs(offset+7.0*(row-0.5)+9.0*(fray-0.5)));
+    slip=torn*nearBolt*storm.z*focus*moves;
+    shift+=slip*(0.046+0.014*(row-0.5))*sign(phase-0.5);
+    loss=min(1.0,tear*(0.28+0.71*step(0.68,row))+roll*(0.27-1.4*drift));
+    snow=(grain*grain-0.14)*(tear*(0.34+0.57*row)+roll*0.24+power*0.033);
   }
   if(air>0.0)uv=0.5+(uv-0.5)*(1.0-0.014*air*breath*moves);
 
   // 2. The picture itself.
   vec3 c=at(uv);
-  if(shock>0.0){
-    // A warm and a cold copy beside it. Together they are the picture again.
-    float apart=shock*(0.0016+0.012*tear+0.003*bar);
-    c=at(uv+vec2(apart,0.0))*vec3(0.75,0.35,0.05)+c*vec3(0.2,0.3,0.2)+at(uv-vec2(apart,0.0))*vec3(0.05,0.35,0.75);
+  if(place.x+storm.z>0.0){
+    // Keep the unshifted sample as a mask. A tear cannot drag detail into a black room.
+    float apart=(tear*0.009+roll*0.002+slip*0.008)*moves;
+    vec3 warm=at(uv+vec2(shift+apart,0.0)),cool=at(uv+vec2(shift-apart,0.0));
+    vec3 split=warm*vec3(0.93,0.54,0.12)+cool*vec3(0.07,0.46,0.88);
+    c=mix(c,split,min(1.0,tear*1.8+roll*0.6+slip*1.6)*smoothstep(0.0,0.025,luma(c)));
   }
   if(stun>0.0){
     vec2 second=vec2(0.016+0.006*sin(t*1.1)*moves,0.005)*stun;
-    c=mix(c,(at(uv+second)+at(uv-second))*0.5,0.55*stun);
+    vec3 tint=vec3(0.5)+vec3(0.42,0.04,-0.38)*tear;
+    c=mix(c,mix(at(uv-second),at(uv+second),tint),0.55*stun);
   }
   float soft=max(max(air*0.8*smoothstep(0.3,0.95,r),out0),stun*0.35);
   if(air+out0+stun>0.0){
@@ -156,12 +193,9 @@ void main(){
     c=mix(c,frost,ice*mix(0.38,0.92,max(needles,ice*ice*0.75))*smoothstep(0.0,0.45,cold));
   }
   if(shock>0.0){
-    c*=1.0-0.16*shock*step(0.5,fract(vUV.y/pixel.y/4.0));
-    c*=1.0-0.34*shock*bar;
-    float line=step(1.0-0.012*shock,hash(vec2(floor(vUV.y/pixel.y/2.0),tick+11.0)));
-    line*=step(0.35,hash(vec2(floor(p.x*3.0),tick)));
-    c+=line*vec3(0.36,0.42,0.52)*mix(0.4,1.0,moves);
-    c+=(hash(floor(vUV/(pixel.xy*2.0))+pixel.z*13.0)-0.5)*0.10*shock;
+    // Receiver noise comes after night vision. Even on empty space it has texture, never scene detail.
+    vec3 dust=mix(vec3(1.0),hue.rgb,0.54);
+    c=c*(1.0-loss)+snow*dust;
   }
 
   // 4. The body: what is left of the picture for somebody who is badly off.
@@ -184,6 +218,6 @@ void main(){
     c*=1.0-smoothstep(gap,gap+0.45,lid);
   }
   // Dark gradients without steps. Pure black stays black.
-  c+=(hash(gl_FragCoord.xy+pixel.z)-0.5)/200.0*step(0.004,luma(c));
+  c+=(hash(gl_FragCoord.xy+pixel.z*moves)-0.5)/200.0*step(0.004,luma(c));
   gl_FragColor=vec4(clamp(c,0.0,1.0),1.0);
 }`;

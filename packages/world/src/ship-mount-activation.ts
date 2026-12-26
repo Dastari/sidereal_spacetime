@@ -93,6 +93,7 @@ import {
 } from "@sidereal/sim/ship-defense";
 import type world from "./index";
 import { isDead, isShipDestroyed, shipHullPercent } from "./combat-damage";
+import { isOwnStation } from "./own-station";
 import { isShipLost } from "./ship-lost";
 import {
   canConsumeConstructionPilot,
@@ -1371,7 +1372,11 @@ export function stepPlatformDefense(
   )
     return;
   const rig = loadRig(ctx, shipId);
-  if (!rig || rig.doc.id !== PLATFORM_PREFAB || isShipDestroyed(ctx, shipId))
+  if (
+    !rig ||
+    (rig.doc.id !== PLATFORM_PREFAB && !isOwnStation(db, shipId)) ||
+    isShipDestroyed(ctx, shipId)
+  )
     return;
   const online = (id: string) =>
     rig.ready(id) && !mountDisabled(ctx, shipId, id);

@@ -55,7 +55,7 @@ it("turns every panel red and back again, also where nobody was when it began", 
   signs.dispose();
 });
 
-it("puts out the neon of a shop that is closed, and lights it again", () => {
+it("a closed shop keeps its neon; one that nobody may enter loses it until it is over", () => {
   const scene = sceneOf(),
     signs = createStationSigns(scene, KEYSTONE_PLAN);
   signs.setRoomVisible("promw", true);
@@ -67,11 +67,15 @@ it("puts out the neon of a shop that is closed, and lights it again", () => {
       .reduce((n, mesh) => n + mesh.getTotalVertices(), 0);
   };
   const lit = neon();
-  signs.setStation({
-    ...STATION_AT_REST,
-    level: "notice",
-    closed: [{ place: "guns", why: "closed" }],
-  });
+  const guns = (why: "closed" | "locked") =>
+    signs.setStation({
+      ...STATION_AT_REST,
+      level: "notice",
+      closed: [{ place: "guns", why }],
+    });
+  guns("closed");
+  expect(neon()).toBe(lit);
+  guns("locked");
   const less = neon();
   expect(less).toBeGreaterThan(0);
   expect(less).toBeLessThan(lit);

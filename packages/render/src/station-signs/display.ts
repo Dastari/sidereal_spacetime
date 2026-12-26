@@ -80,6 +80,8 @@ export class SignDisplay extends MaterialPluginBase {
         ? "varying vSign: vec3f;"
         : "varying vec3 vSign;",
       CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
+        // The empty corners round a letter hide nothing: a panel writes depth.
+        if(color.a<0.02){discard;}
         ${num} signFront=(${now}.x-${at}.y)*${(1 / PAGE_CHANGE_S).toFixed(4)}+${now}.y*1000.0;
         ${num} signOn=step(${at}.x,signFront);
         ${num} signEdge=signOn*(1.0-smoothstep(0.0,0.07,signFront-${at}.x))*step(signFront,1.07);

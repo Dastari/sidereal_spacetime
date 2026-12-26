@@ -74,6 +74,7 @@ import {
   drillPanel,
   gateSign,
   neonBoardPlace,
+  noNeon,
   overheadSign,
 } from "./overhead";
 import { frontOnly, SignQuads } from "./quads";
@@ -308,8 +309,10 @@ export function createStationSigns(
     string,
     ReturnType<typeof createNeonRoom> | undefined
   >();
-  /** A shop that does not trade has its neon off; it stutters with the lamps. */
-  const neonLit = (room: string) => shownIn(room) === "mains" && !noTrade(room);
+  /** Without power the neon of a shop is off; it stutters with the lamps. One that is only closed
+   * keeps its name lit. */
+  const neonLit = (room: string) =>
+    shownIn(room) === "mains" && noTrade(room) !== "no-power";
   const neonPlaces = neonDoors.map(({ fixture, door }) => ({
     fixture,
     door,
@@ -317,8 +320,7 @@ export function createStationSigns(
       fixture.color ?? districts.get(rooms.get(fixture.room)!.district)!.color,
   }));
   /** Doors whose board says why nobody can go in, in place of the neon. */
-  const noEntry = (door: StationDoorSign) =>
-      PLACE_LOOKS[doorStates.get(door)!].loud,
+  const noEntry = (door: StationDoorSign) => noNeon(doorStates.get(door)!),
     dark = new Set(neonPlaces.map(({ door }) => door).filter(noEntry));
   /** Walls the station view has cut low: `room/facing`. */
   const cuts = new Set<string>();

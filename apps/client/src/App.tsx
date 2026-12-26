@@ -3,6 +3,7 @@ import { contactVitals, observeIntel, targetIntel } from "./space-selection";
 import {
   FLY,
   commsContacts,
+  DOCK_LOCK,
   GATE_OPEN,
   GATE_STOP,
   attackers,
@@ -11,6 +12,9 @@ import {
   placeSphere,
   readTargetId,
   stepTarget,
+  STATION_GUESTS,
+  UNDOCK_LOCK,
+  linkAtLock,
   STOP_FLIGHT,
   targetAt,
   targetCourse,
@@ -24,6 +28,7 @@ import {
 import { createHelmTap, enemyNear } from "./helm-tap";
 import { flushSync } from "react-dom";
 import { chartView } from "./chart-view";
+import { openOwnStationService, ownStationHere } from "./own-station-service";
 import { letGoMark } from "./let-go";
 import { courseTo, goalPlaces, placesOf } from "./places";
 import { createSceneHold, RESUME_MS } from "./scene-hold";
@@ -536,6 +541,7 @@ import {
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
 import type { SceneState, SpaceBodyState } from "@sidereal/render";
 import {
+  asPrepared,
   boardingAhead,
   ownShipDoor,
   type ShipInside,
@@ -1373,6 +1379,12 @@ export default function App({
             invalidate,
             deck,
           );
+        case "own-station":
+          return openOwnStationService(
+            connection,
+            closeServicePanel,
+            invalidate,
+          );
         case "atmosphere":
           return openAtmosphereService(
             connection,
@@ -1705,10 +1717,15 @@ export default function App({
     hasStationPlan(stationHere.planId, stationHere.planRevision);
   // Its parts come in next to the rest instead of after it, for a ship on its way to a berth too.
   const lastInside = useRef<ShipInside | undefined>(undefined);
+  const [seenInside] = useState(() => new Map<string, ShipInside>());
   const boarding =
     c && status === "ready"
-      ? boardingAhead(c.db, lastInside.current)
+      ? boardingAhead(c.db, lastInside.current, seenInside)
       : undefined;
+  // Vessels behind a lock as they were made ready, each until the player is aboard it.
+  const [preparedInside] = useState(() => new Map<string, ShipInside>());
+  const insideAhead = boarding?.ahead?.input.construction;
+  if (insideAhead) preparedInside.set(insideAhead.instanceId, insideAhead);
   const aboardStation = !!stationHere || !!boarding?.files;
   const spotHere: StationSpot | undefined = stationVisit &&
     stationHere &&
@@ -1988,9 +2005,28 @@ export default function App({
     const timer = setTimeout(() => refresh((v) => v + 1), RESUME_MS + 50);
     return () => clearTimeout(timer);
   }, [paused, status]);
-  const requestedVessel = useRef({ key: sceneKey, input: vesselInput });
-  requestedVessel.current = { key: sceneKey, input: vesselInput };
-  if (vesselInput.construction) lastInside.current = vesselInput.construction;
+  const insideNow = vesselInput.construction;
+  if (insideNow && loadedSceneKey === sceneKey)
+    preparedInside.delete(insideNow.instanceId);
+  const vesselWanted = insideNow
+    ? {
+        ...vesselInput,
+        construction: asPrepared(
+          insideNow,
+          preparedInside.get(insideNow.instanceId),
+        ),
+      }
+    : vesselInput;
+  const requestedVessel = useRef({ key: sceneKey, input: vesselWanted });
+  requestedVessel.current = { key: sceneKey, input: vesselWanted };
+  if (vesselInput.construction) {
+    lastInside.current = vesselInput.construction;
+    // This one and the one before it.
+    const { instanceId } = vesselInput.construction;
+    seenInside.delete(instanceId);
+    seenInside.set(instanceId, vesselInput.construction);
+    if (seenInside.size > 2) seenInside.delete([...seenInside.keys()][0]!);
+  }
   acceptedSceneKey.current = sceneKey;
   loadingRef.current =
     !worldReady ||
@@ -3136,6 +3172,9 @@ export default function App({
         ...(actor?.shipId
           ? [{ id: "eva-links", label: "Docking & rescue" }]
           : []),
+        ...(ready && c && ownStationHere(c.db)
+          ? [{ id: "own-station", label: "Your station" }]
+          : []),
         ...(evaSuitRow ? [{ id: "eva-suit", label: "EVA suit" }] : []),
         ...developer.menu,
       ];
@@ -3157,7 +3196,11 @@ export default function App({
           evaShipPose,
           [
             ...goalPlaces(
-              { stations: stationRows, gates: c.db.visibleTransitGates.iter() },
+              {
+                stations: stationRows,
+                gates: c.db.visibleTransitGates.iter(),
+                owned: c.db.visibleOwnStations.iter(),
+              },
               sharedAdmission?.systemId ?? "",
             ),
             ...(job?.name ? [job] : []),
@@ -3617,6 +3660,7 @@ export default function App({
               {
                 stations: stationRows,
                 gates: c?.db.visibleTransitGates.iter() ?? [],
+                owned: c?.db.visibleOwnStations.iter(),
               },
               sharedAdmission.systemId,
             ),
@@ -4497,14 +4541,18 @@ export default function App({
       : undefined;
   // Whoever takes the helm of a docked ship finds the way out of the berth at once. In an own hangar
   // there is no space to look into first.
-  const heldStation =
-    seated && c && ship && (!interior || inHangar(c.db, ship.id))
-      ? c.db.ownStationBerth.shipId.find(ship.id)?.stationId
-      : undefined;
+  const heldBy = (() => {
+    if (!seated || !c || !ship || (interior && !inHangar(c.db, ship.id)))
+      return undefined;
+    const berth = c.db.ownStationBerth.shipId.find(ship.id);
+    if (berth) return "space:station:" + berth.stationId;
+    const lock = linkAtLock(c.db, ship.id);
+    return lock && "space:ship:" + lock.stationId;
+  })();
   useEffect(() => {
-    if (heldStation && !contactKeyNow.current)
-      setSelectedObject((id) => id ?? "space:station:" + heldStation);
-  }, [heldStation]);
+    if (heldBy && !contactKeyNow.current)
+      setSelectedObject((id) => id ?? heldBy);
+  }, [heldBy]);
   const contactKeyNow = useRef<string | undefined>(undefined);
   contactKeyNow.current = contactKey;
   const live = useRef({
@@ -4692,7 +4740,7 @@ export default function App({
   };
   /** Only from the helm: the server flies there from now on, or lets go. */
   const orderAutopilot = (
-    goal?: { x: number; y: number } | "berth" | "out",
+    goal?: { x: number; y: number } | "berth" | "out" | { stationId: string },
   ) => {
     const conn = connection.current,
       control = movementControl.current;
@@ -4700,13 +4748,14 @@ export default function App({
       !conn?.isActive ||
       !control?.canSend(conn) ||
       !live.current.helmIdentity ||
-      (typeof goal === "object" && !live.current.cruiseRelation)
+      (typeof goal === "object" && "x" in goal && !live.current.cruiseRelation)
     )
       return;
     cruise.cancel();
     errorNote.again("autopilot");
     const question =
       typeof goal === "object" &&
+      "x" in goal &&
       harmQuestion(goal, live.current.observer, live.current.areas);
     if (question) return setError(question, "autopilot");
     autopilot.asked(!!goal);
@@ -4717,11 +4766,13 @@ export default function App({
         ? conn.reducers.dockShipAutopilot({ sequence })
         : goal === "out"
           ? conn.reducers.undockShipAutopilot({ sequence, operationId })
-          : goal
-            ? conn.reducers.startShipAutopilot({
-                ...{ goalX: goal.x, goalY: goal.y, sequence },
-              })
-            : conn.reducers.stopShipAutopilot({ sequence }),
+          : goal && "stationId" in goal
+            ? conn.reducers.dockAtOwnStation({ ...goal, sequence })
+            : goal
+              ? conn.reducers.startShipAutopilot({
+                  ...{ goalX: goal.x, goalY: goal.y, sequence },
+                })
+              : conn.reducers.stopShipAutopilot({ sequence }),
     ).catch((e) => {
       if (conn !== connection.current || connectionEpoch.current !== epoch)
         return;
@@ -5815,6 +5866,7 @@ export default function App({
       held: !!berth && /clamping|docked|releasing/.test(berth.phase),
       flying:
         autopilot.active && autopilot.waypoint ? autopilot.waypoint : undefined,
+      docksItself: autopilot.stage === "Docking",
       offers:
         tip?.object.id === key
           ? tip.rows.filter(({ id }) =>
@@ -5853,6 +5905,22 @@ export default function App({
       }
       case STOP_FLIGHT:
         return orderAutopilot();
+      case DOCK_LOCK:
+        return orderAutopilot({ stationId: key.slice("space:ship:".length) });
+      case UNDOCK_LOCK: {
+        const link = linkAtLock(conn.db, live.current.observer?.shipId)?.link;
+        if (link)
+          void conn.reducers
+            .undockShip({
+              linkId: link.id,
+              expectedRevision: link.revision,
+              operationId: createOperationId(),
+            })
+            .catch((e) => setError(String(e), "autopilot"));
+        return;
+      }
+      case STATION_GUESTS:
+        return openServicePanel("own-station");
       case GATE_OPEN:
       case GATE_STOP:
         return gateCommand(
@@ -6412,6 +6480,7 @@ export default function App({
                             {
                               stations: db.visibleStations.iter(),
                               gates: db.visibleTransitGates.iter(),
+                              owned: db.visibleOwnStations.iter(),
                             },
                             to,
                             ship,
@@ -6438,6 +6507,9 @@ export default function App({
                     const { db } = conn;
                     return [...db.ownScannerContacts.iter()].flatMap((row) => {
                       if (row.sourceId !== ship.id || row.shipId === ship.id)
+                        return [];
+                      // It has a mark of its own.
+                      if (db.visibleOwnStations.shipId.find(row.shipId))
                         return [];
                       const pose = db.visibleShipMotion.shipId.find(row.shipId);
                       if (!pose || pose.systemId !== nav.systemId) return [];

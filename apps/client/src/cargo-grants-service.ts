@@ -53,6 +53,8 @@ export function formatGrantCountdown(
   expiresAtMs: number,
 ) {
   const sec = Math.max(0, Math.floor(remainingSec));
+  // The guests of a station of one's own: their owner ends it, not the clock.
+  if (sec > 365 * 86_400) return "until the owner takes it back";
   const mins = Math.floor(sec / 60);
   const rem = sec % 60;
   const left =

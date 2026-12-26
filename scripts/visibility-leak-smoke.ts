@@ -69,6 +69,8 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
 const PREFAB_SOURCE = /^mount-[A-Za-z0-9][A-Za-z0-9._-]*(#[A-Za-z0-9._-]+)?$/;
 /** Private base tables behind the interior and exterior views; never directly subscribable. */
 const PRIVATE_TABLES = [
+  "own_station",
+  "station_found",
   "character_fact",
   "character_lead",
   "active_reading",
