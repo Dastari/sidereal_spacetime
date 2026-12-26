@@ -87,7 +87,7 @@ class RockGrain extends MaterialPluginBase {
         gpu ? `var ${name}: ${kind}=${value};` : `${kind} ${name}=${value};`,
       input = gpu ? "fragmentInputs." : "",
       uniform = gpu ? "uniforms." : "",
-      { tint, edge } = ROCK_PLACE_LOOK,
+      { edge } = ROCK_PLACE_LOOK,
       fn = (name: string, kind: string, body: string) =>
         gpu
           ? `fn ${name}(p: vec3f) -> ${kind} {${body}}`
@@ -190,8 +190,11 @@ class RockGrain extends MaterialPluginBase {
         surfaceAlbedo=mix(surfaceAlbedo,${input}vRockVein.xyz*(0.22+1.05*rockId*rockId+0.25*rockH)*(1.0+0.8*rockRim*${input}vRockVeinSkin.x),rockOre);
         surfaceAlbedo=mix(surfaceAlbedo,0.35+0.65*${input}vRockVein.xyz,rockGlint*0.3*rockC.y);
         rockLit=rockOre*${input}vRockVeinSkin.z*(0.12+1.9*rockId*rockId*rockId)*smoothstep(0.0,0.9*rockU,rockEdge+0.25*rockU);
-        // In a dark area a rock keeps less of its own colour.
-        surfaceAlbedo=surfaceAlbedo*mix(${v3}(1.0),${v3}(${tint.join(",")}),${uniform}placeSky.w);`,
+        // In a dark area pale stone and ice are darker.
+        surfaceAlbedo=surfaceAlbedo*mix(${v3}(1.0),${v3}(0.8,0.86,0.86)/(1.0+5.0*dot(surfaceAlbedo,${v3}(0.33))),${uniform}placeSky.w);
+        // While a strike shines, only its light counts: one side bright, the other black.
+        ${set(f, "placeNow", `min(1.0,2.6*max(${uniform}placeStrike.x,max(${uniform}placeStrike.y,${uniform}placeStrike.z)))`)}
+        surfaceAlbedo=surfaceAlbedo*(1.0-0.6*placeNow);`,
       CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: `metallicRoughness=mix(${input}vRockSkin.xy,${input}vRockVeinSkin.xy,rockOre);
         metallicRoughness.y=clamp(metallicRoughness.y,0.05,1.0);`,
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
@@ -202,15 +205,18 @@ class RockGrain extends MaterialPluginBase {
         // The light of the place: the sky behind the rock on its edges, a strike on the side that faces it,
         // and the seams, which shine so weakly that one sees it only here.
         if(${uniform}placeSky.w>0.001){
-          ${set(f, "placeEdge", "pow(1.0-clamp(abs(dot(normalW,viewDirectionW)),0.0,1.0),4.0)")}
+          // Heavy stone before a bright fog: one side takes its light, the other stays black.
+          ${set(f, "placeSide", `smoothstep(0.1,1.0,0.12+dot(normalW,${v3}(-0.74,0.22,-0.64)))`)}
+          ${set(f, "placeEdge", "pow(1.0-clamp(abs(dot(normalW,viewDirectionW)),0.0,1.0),3.0)*(0.3+0.7*placeSide)")}
           ${set(v3, "placeWay", `${uniform}placeStrikeAt.xyz-${input}vPositionW`)}
+          // A crack below the ships would light only the side that nobody sees: its light comes from beside the rock.
+          placeWay.y=0.35*length(placeWay.xz);
           ${set(f, "placeFar", "dot(placeWay,placeWay)")}
           ${set(f, "placeLit", `max(0.0,dot(normalW,placeWay*${gpu ? "inverseSqrt" : "inversesqrt"}(max(placeFar,1.0))))/(1.0+placeFar/9000.0)`)}
           ${set(v3, "placeOre", `${input}vRockVein.xyz/max(0.05,max(${input}vRockVein.x,max(${input}vRockVein.y,${input}vRockVein.z)))`)}
-          // The sky is not as bright everywhere: one side of a rock lies in the dark.
-          ${set(f, "placeSide", `clamp(0.42+0.62*dot(normalW,${v3}(-0.72,0.14,-0.68)),0.0,1.0)`)}
-          finalEmissive=finalEmissive+${uniform}placeSky.w*(${uniform}placeSky.xyz*placeEdge*placeSide*${edge.toFixed(2)}*0.6+mix(${uniform}placeSky.xyz,${v3}(dot(${uniform}placeSky.xyz,${v3}(0.3,0.6,0.1))),0.72)*surfaceAlbedo*(0.35+8.0*placeSide*placeSide)
-            +${uniform}placeStrike.xyz*placeLit*(0.06+18.0*surfaceAlbedo)
+          finalEmissive=finalEmissive+${uniform}placeSky.w*(${uniform}placeSky.xyz*placeEdge*${edge.toFixed(2)}*0.95
+            +mix(${uniform}placeSky.xyz,${v3}(dot(${uniform}placeSky.xyz,${v3}(0.3,0.6,0.1))),0.85)*surfaceAlbedo*(0.4+6.0*placeSide)*(1.0-0.75*placeNow)
+            +${uniform}placeStrike.xyz*placeLit*placeLit*(0.12+170.0*surfaceAlbedo)
             +placeOre*rockOre*(0.02+0.55*${input}vRockVeinSkin.z)*(0.3+1.4*rockId*rockId));
         }`,
     };
@@ -227,6 +233,7 @@ export function rockMaterial(scene: Scene) {
   material.directIntensity = 1.4;
   material.environmentIntensity = 0.55;
   material.maxSimultaneousLights = 6;
+  rockPlace(scene).heavy = true;
   const grain = new RockGrain(material);
   return Object.assign(material, {
     /** Cuts cool while this clock runs. */

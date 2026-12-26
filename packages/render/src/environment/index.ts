@@ -881,8 +881,8 @@ export function createSpaceEnvironment(
           ships: options.ships?.(),
           rocks: options.bodies
             .filter((b) => b.kind === "asteroid")
-            .map(({ x, y, radius }) => ({
-              ...{ x: x - options.x, z: options.y - y, radius },
+            .map(({ x, y, radius, height }) => ({
+              ...{ x: x - options.x, z: options.y - y, radius, height },
             })),
         }),
       });

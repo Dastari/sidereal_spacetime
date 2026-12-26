@@ -33,6 +33,9 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { rockGrid, rockKind } from "@sidereal/sim/rock-pieces";
 import { rockColumns } from "@sidereal/sim/rock-shape";
 import { oreOnSkin, ROCK_SIGHT } from "../../packages/sim/src/rock-sight";
+import { rockForm } from "../../packages/sim/src/rock-form";
+import { deepRockIn } from "../../packages/render/src/environment/deep-rocks";
+import { settledHeight } from "../../packages/sim/src/rock-bands";
 import { asteroidMineral } from "../../packages/render/src/environment/asteroid-voxel";
 const q = new URLSearchParams(location.search),
   canvas = document.getElementById("view") as HTMLCanvasElement,
@@ -58,10 +61,11 @@ const LOOK_OF: Record<string, RockMineral> = {
   oreOf = new Map<string, string | undefined>();
 /** The proposed look of a whole rock. */
 function lookOf({ id, seed, radius }: Body, scene: Scene) {
-  const grid = rockGrid(seed, radius),
+  const { n } = rockGrid(seed, radius),
+    grid = { n, solid: rockForm(seed, n) },
     kind = rockKind(seed),
     host = LOOK_OF[oreOf.get(id) ?? ""] ?? "none",
-    { ore, pit } = rockColumns({
+    { ore } = rockColumns({
       ...kind,
       resolution: grid.n,
       mineral: host === "none" ? "none" : "iron",
@@ -69,8 +73,10 @@ function lookOf({ id, seed, radius }: Body, scene: Scene) {
   const mesh = rockMesh(
     buildRock({
       look: host === "none" ? "facets" : "geode",
+      // Heavy, not a flat cake.
+      tall: 0.95,
       ...{ seed: kind.seed * 7 + 3, n: grid.n, radius, solid: grid.solid },
-      ...{ pit, host },
+      host,
       veins:
         host === "none"
           ? []
@@ -86,9 +92,15 @@ function lookOf({ id, seed, radius }: Body, scene: Scene) {
     }),
     (stone ??= rockMaterial(scene)),
   );
+  if (id.startsWith("deep-")) {
+    far ??= rockMaterial(scene);
+    far.albedoColor.set(0.42, 0.45, 0.45);
+    mesh.material = far;
+  }
   return mesh;
 }
-let stone: ReturnType<typeof rockMaterial> | undefined;
+let stone: ReturnType<typeof rockMaterial> | undefined,
+  far: ReturnType<typeof rockMaterial> | undefined;
 
 /** What a ship sees: every rock whose middle is within 400 m. */
 function rocksNear(x: number, y: number): Body[] {
@@ -173,10 +185,32 @@ async function main() {
         });
       }
       if (proposed) {
+        // The proposed heights as well (#1752): what is near the plane of the ships lies on it.
+        rocks = rocks.map((r) => ({
+          ...r,
+          height: settledHeight(r.height ?? 0, r.radius),
+        }));
         for (const mesh of drawn.values()) mesh.setEnabled(false);
-        for (const rock of rocks) {
+        // The rocks deep down that are only picture (`deep-rocks.ts`).
+        const deep = Array.from({ length: 49 }, (_, i) =>
+          deepRockIn(
+            Math.floor(x / 105) + (i % 7) - 3,
+            Math.floor(y / 105) + Math.floor(i / 7) - 3,
+            0.6,
+          ),
+        ).flatMap((r) =>
+          r
+            ? [
+                {
+                  ...{ id: `deep-${r.key}`, x: r.x, y: r.y, height: -r.depth },
+                  ...{ radius: r.radius, seed: r.seed, heading: r.seed % 6 },
+                } as Body,
+              ]
+            : [],
+        );
+        for (const rock of [...rocks, ...deep]) {
           // Far outside of every picture.
-          if (Math.hypot(rock.x - x, rock.y - y) - rock.radius > 260) continue;
+          if (Math.hypot(rock.x - x, rock.y - y) - rock.radius > 190) continue;
           let mesh = drawn.get(rock.id);
           if (!mesh) drawn.set(rock.id, (mesh = lookOf(rock, scene)));
           mesh.setEnabled(true);

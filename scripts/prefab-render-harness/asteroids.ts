@@ -31,6 +31,7 @@ import {
   oreOnSkin,
   ROCK_SIGHT,
 } from "../../packages/sim/src/rock-sight";
+import { rockForm } from "../../packages/sim/src/rock-form";
 import type { RemoteShipSnapshot } from "../../packages/render/src/prefab-ship/remote-exteriors";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import {
@@ -129,7 +130,12 @@ async function main() {
     index: number,
     mined: Mined[],
   ): { ms: number; triangles: number } => {
-    const grid = rockGrid(r.seed, r.radius),
+    const today = rockGrid(r.seed, r.radius),
+      // The proposed form of a rock, for ships and lasers as well.
+      grid =
+        r.look === "old"
+          ? today
+          : { n: today.n, solid: rockForm(r.seed, today.n) },
       massive = r.radius >= 30,
       names = r.minerals.split(","),
       kind = rockKind(r.seed),
