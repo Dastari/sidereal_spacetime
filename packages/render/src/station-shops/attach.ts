@@ -191,8 +191,32 @@ export function attachStationShops(
       }),
   );
   staff.push(...posts.staff);
+  // A camera needs just the still figure, never the goods, stock or moving body.
+  // The remote room is disposed before it can become a walking room.
+  const dressed = new WeakSet<TransformNode>();
   return {
     staff,
+    forCamera(id: string) {
+      const room = view.rooms.node(id);
+      if (!room || view.rooms.visible.has(id) || dressed.has(room)) return;
+      dressed.add(room);
+      for (const { shop, layout, wing, room: place } of shops) {
+        if (place !== id || shown.has(shop.id)) continue;
+        const piece = layout.pieces.find((p) => p.kind === "keeper");
+        if (!piece) continue;
+        void goods.keepers
+          .pose(`shop-keeper:${shop.id}`, shopNpc(shop, plan)!.look)
+          .then((body) => {
+            if (!body) return;
+            if (room.isDisposed()) return body.dispose();
+            const [x, y] = wingToStation(wing, piece.at);
+            body.parent = room;
+            body.position.set(x, 0, -y);
+            body.rotation.y =
+              ((wing.angleDeg + piece.rotationDeg) * Math.PI) / 180;
+          });
+      }
+    },
     /** Somebody behind a counter or at a post as drawn now, or undefined; `front` looks the
      * way of its -Z. */
     person(shopId: string) {

@@ -876,6 +876,9 @@ export function createWorldSound(audio: Audio = gameAudio) {
           "explosion",
           1 / (1 + Math.hypot(e.x - s.x, e.y - s.y) / 85),
           (e.x - s.x) / 90,
+          0,
+          1,
+          { hullBlastM: Math.hypot(e.x - s.x, e.y - s.y) },
         );
     }
     // Weapon events from the renderer replace these triggers where it sends them.

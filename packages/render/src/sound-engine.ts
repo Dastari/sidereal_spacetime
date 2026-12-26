@@ -1,3 +1,4 @@
+import { createBlastResponse } from "./blast-response";
 import { starShade } from "./star-sound";
 import { COMPARTMENT_PRESSURE as pressure } from "@sidereal/sim/compartment-pressure";
 import { createRoomEcho } from "./room-echo";
@@ -273,8 +274,9 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
     feed.connect(tone).connect(output);
     return { feed, tone };
   }
-  const outside = medium(buses.effects),
-    background = medium(buses.ambience);
+  const blast = createBlastResponse(ctx, buses.effects, buses.ambience);
+  const outside = medium(blast.world),
+    background = medium(blast.background);
   const score = starShade(ctx, buses.music),
     shade = starShade(ctx, background.feed);
   const stellar = ctx.createGain();
@@ -299,12 +301,49 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
   // breathing on Ambience and one's own footsteps on Effects.
   const boots = ctx.createGain(),
     breath = ctx.createGain();
-  boots.connect(buses.effects);
+  boots.connect(blast.world);
   breath.connect(buses.ambience);
   const scene = filtered(world, true),
     contact = filtered(outside.tone, true),
-    body = filtered(boots, true),
-    comms = filtered(buses.effects, true);
+    body = filtered(boots, true);
+  // Both paths share one source and playback clock. Crossfade the sends,
+  // including calls already in flight, without filtering the room twice.
+  const comms = ctx.createGain(),
+    airLoss = ctx.createGain(),
+    warningTrim = ctx.createGain(),
+    roomSpeech = ctx.createGain(),
+    receiver = ctx.createGain(),
+    high = ctx.createBiquadFilter(),
+    radio = ctx.createWaveShaper(),
+    speaker = filtered(buses.effects);
+  comms.connect(roomSpeech).connect(scene);
+  comms.connect(receiver);
+  // Only the radio removes the notice's strong 89 Hz pulse.
+  airLoss.connect(roomSpeech);
+  warningTrim.gain.value = 1.39;
+  airLoss.connect(warningTrim).connect(receiver);
+  receiver.gain.value = 0;
+  high.type = "highpass";
+  high.frequency.value = 230;
+  high.Q.value = -3;
+  speaker.frequency.value = 3700;
+  const curve = new Float32Array(513);
+  for (let i = 0; i < curve.length; i++) {
+    const x = i / 256 - 1;
+    curve[i] = Math.tanh(1.15 * x);
+  }
+  radio.curve = curve;
+  receiver.connect(high).connect(radio).connect(speaker);
+  function fade(param: AudioParam, on: boolean, now: number) {
+    if (air < 0) {
+      param.value = on ? 1 : 0;
+      return;
+    }
+    const level = param.value;
+    param.cancelScheduledValues(now);
+    param.setValueAtTime(level, now);
+    param.linearRampToValueAtTime(on ? 1 : 0, now + 0.2);
+  }
   const cabin = filtered(shade.input),
     suit = filtered(breath);
   // Keep each source on its original slider, even inside the helmet.
@@ -328,14 +367,15 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
     lastTone = 0;
   return {
     echoReady: echo.ready,
+    blast,
     world,
     contact,
     vacuum: () => vacuum,
     touching: () => touch,
-    canHear(cue: SoundCue, who?: string) {
+    canHear(bus: ReturnType<typeof category>, cue: SoundCue, who?: string) {
       if (!vacuum) return true;
+      if (bus === "comms") return closed;
       if (who) return false;
-      const bus = category(cue);
       if (bus === "contact")
         return touch || cue === "cutter-bite" || cue === "puff";
       return bus !== "scene";
@@ -344,6 +384,7 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
     scene,
     body,
     comms,
+    airLoss,
     cabin,
     suit,
     stellar,
@@ -357,16 +398,21 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
       const now = ctx.currentTime;
       const fraction = airFraction(s);
       const active = !s.dead && s.scene !== "menu" && s.jump !== "travel";
-      const sealed = active && (s.scene === "eva" || !!s.helmetSealed);
+      const sealed = active && !!s.helmetSealed;
       const oxygen = active && !!s.lowOxygen;
       const coupled = active && !!s.hullContact;
       const empty = fraction <= 0.005;
+      blast.update(active && (!empty || coupled));
       if (
         air !== fraction ||
         closed !== sealed ||
         low !== oxygen ||
         touch !== coupled
       ) {
+        if (air < 0 || sealed !== closed || empty !== vacuum) {
+          fade(roomSpeech.gain, !sealed && !empty, now);
+          fade(receiver.gain, sealed, now);
+        }
         air = fraction;
         closed = sealed;
         low = oxygen;
@@ -396,7 +442,6 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
         scene.frequency.setTargetAtTime(tone, now, 0.17);
         contact.frequency.setTargetAtTime(tone, now, 0.17);
         body.frequency.setTargetAtTime(tone, now, 0.17);
-        comms.frequency.setTargetAtTime(tone, now, 0.17);
       }
       echo.update(
         !active || empty || s.scene === "eva" ? undefined : s.surroundings,
@@ -420,6 +465,13 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
     dispose() {
       for (const n of [
         contact,
+        airLoss,
+        warningTrim,
+        roomSpeech,
+        receiver,
+        high,
+        radio,
+        speaker,
         outside.tone,
         background.tone,
         background.feed,
@@ -431,6 +483,7 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
         foot.delay,
       ])
         n.disconnect();
+      blast.dispose();
       echo.dispose();
       score.dispose();
       shade.dispose();

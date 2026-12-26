@@ -177,6 +177,18 @@ const phones = [
   [1024, 768],
 ] as const;
 
+it("gives every percentage a separate place below the course on the smallest phone", () => {
+  const text = vi.spyOn(CanvasUI.prototype, "text");
+  helm(320, 568, "gate", {}, true, 1.5);
+  const at = (word: string) =>
+    [...text.mock.calls].reverse().find(([label]) => label === word)!;
+  const course = at("142.6 m/s  42°");
+  const meters = ["84", "51", "65", "71"].map(at);
+  for (const [, , y] of meters) expect(y).toBeGreaterThan(course[2]);
+  for (let i = 1; i < meters.length; i++)
+    expect(meters[i]![1] - meters[i - 1]![1]).toBeGreaterThan(30);
+});
+
 it.each(phones)(
   "keeps both gate actions clear of the thumbs at larger sizes on %i x %i",
   (w, h) => {
@@ -196,11 +208,12 @@ it.each(phones)(
           overlaps(window, thumb),
           JSON.stringify({ scale, window, thumb }),
         ).toBe(false);
-      if (w === 844 && h === 390) {
+      if ((w === 844 && h === 390) || w === 320 || w === 568) {
         const exit = game.hit("object-tip-use")!;
-        expect([window, ...game.rims].some((r) => overlaps(r, exit))).toBe(
-          false,
-        );
+        expect(
+          [window, ...game.rims].some((r) => overlaps(r, exit)),
+          `Exit at ${scale}×`,
+        ).toBe(false);
       }
       for (const id of ["object-action-gate-open", "object-action-fly"]) {
         const action = game.hit(id)!;
