@@ -3,6 +3,7 @@
  * WebGPU GLSL path (WebGPUShaderProcessorGLSL -> glslang -> twgsl), not just WebGL. A GLSL
  * construct that WebGL accepts but glslang rejects breaks the whole WebGPU scene.
  */
+import { createGlowMesh, GlowShape } from "./station-docking/glow";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -201,6 +202,22 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
     const { failures, modules } = await compileScene(scene);
     expectClean(failures, "build hologram");
     expect(modules).toBeGreaterThanOrEqual(4);
+    scene.dispose();
+  }, 30_000);
+
+  it("compiles the lights of the flight lanes and the signs of their gates", async () => {
+    const scene = sceneWithCamera();
+    createGlowMesh(scene, new TransformNode("station", scene), [
+      {
+        shape: GlowShape.Arrow,
+        at: [0, 0, 1],
+        right: [1, 0, 0],
+        up: [0, 1, 0],
+      },
+    ]);
+    const { failures, modules } = await compileScene(scene);
+    expectClean(failures, "lane lights");
+    expect(modules).toBeGreaterThanOrEqual(2);
     scene.dispose();
   }, 30_000);
 
