@@ -33,6 +33,7 @@ import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
 import { isUnfinishedShip } from "@sidereal/sim/ship-build-check";
 import type { ShipsAtCounter } from "@sidereal/sim/ship-build-quote";
 import { flightNeeds, newShipSoFar } from "@sidereal/sim/ship-new";
+import { pictureOfDesign } from "../ship-picture";
 import { materialCostLabel } from "./view";
 
 export type CounterShip = ShipsAtCounter["ships"][number];
@@ -175,7 +176,11 @@ const hullOf = (doc: ShipPrefabDocumentV1) =>
   volumeGeometry(doc.volumes.find((v) => v.kind === "hull" && !v.deck)!);
 const looks = new WeakMap<
   ShipPrefabDocumentV1,
-  Pick<ChooserShip, "outline"> & { size: string }
+  Pick<ChooserShip, "outline"> & {
+    size: string;
+    lengthM: number;
+    beamM: number;
+  }
 >();
 const lookOf = (doc: ShipPrefabDocumentV1) => {
   const known = looks.get(doc);
@@ -184,6 +189,7 @@ const lookOf = (doc: ShipPrefabDocumentV1) => {
     [x0, y0, x1, y1] = prefabBounds([hull]),
     look = {
       outline: hull.outline!.outer,
+      ...{ lengthM: x1 - x0, beamM: y1 - y0 },
       size: `${metres(x1 - x0)} × ${metres(y1 - y0)} m`,
     };
   looks.set(doc, look);
@@ -200,7 +206,8 @@ export function chooserGroups(answer: ShipsAtCounter): ChooserGroup[] {
     ).prefab.document;
   const mine = (ship: BuilderShip): ChooserShip => {
     const doc = docOf(ship),
-      { outline, size } = lookOf(doc),
+      look = lookOf(doc),
+      { outline, size } = look,
       catalog = shipBuildCatalogFor(
         (JSON.parse(ship.documentJson) as { prefab: { catalog: string } })
           .prefab.catalog,
@@ -210,6 +217,7 @@ export function chooserGroups(answer: ShipsAtCounter): ChooserGroup[] {
         : [];
     return {
       ...{ id: ship.shipId, name: ship.name, outline },
+      picture: pictureOfDesign(doc, catalog, look),
       detail: `Size ${doc.sizeClass} · ${size}`,
       ...(ship.problem ? { off: ship.problem } : {}),
       facts: [

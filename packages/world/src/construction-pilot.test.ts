@@ -459,7 +459,7 @@ test("entry rejections throw distinct SenderErrors for station, lease loss, stal
     f.db.operationalFlightFailure = () => "unpowered";
     assertSenderError(
       () => enterConstructionPilot(f.db, f.args),
-      /Ship flight computer is unpowered/,
+      /The ship has no power\. Start a reactor/,
     );
     expect(f.writes()).toBe(0);
   }

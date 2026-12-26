@@ -11,9 +11,6 @@ import {
 import { compilePublishedNativeExternalAirlock } from "@sidereal/sim/construction-airlock-published";
 import { NATIVE_EXTERNAL_AIRLOCK_SOURCES } from "@sidereal/content/construction-airlock-room";
 import { loadNativeAirlockScene } from "./native-airlock-scene";
-import { NATIVE_TRAVERSAL_ROOM_SOURCES } from "@sidereal/content/construction-traversal-room";
-import { nativeTraversalRoomInstallation } from "@sidereal/sim/construction-traversal-document";
-import { loadConstructionTraversal } from "./construction-traversal";
 import { NATIVE_PRESSURE_ROOM_SOURCES } from "@sidereal/content/construction-pressure-room";
 import {
   compilePublishedNativePressureRoom,
@@ -93,17 +90,6 @@ export async function loadConstructionInstance(
       })),
       elevationM: 0,
       sources: NATIVE_EXTERNAL_AIRLOCK_SOURCES,
-    });
-  }
-  if (document.traversalRoom) {
-    const native = nativeTraversalRoomInstallation(document, 1n, 1n);
-    return loadConstructionTraversal(scene, parent, {
-      instanceId: input.instanceId,
-      selectedDeckId: input.deckId,
-      lowerDeckId: native.lower.deckId,
-      upperDeckId: native.upper.deckId,
-      installation: native.parts,
-      sources: NATIVE_TRAVERSAL_ROOM_SOURCES,
     });
   }
   if (document.pressureRoom) {

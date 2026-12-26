@@ -16,6 +16,7 @@ import { compileFlightDefinition } from "./flight-definition";
 import {
   pilotDesiredMotion,
   solveFlight,
+  steerableTurnRate,
   type FlightEnvelope,
   type FlightProfile,
 } from "./ifcs";
@@ -72,7 +73,8 @@ export function prefabHandling(
 ): PrefabHandling {
   const compiled = compilePrefabFlight(doc, catalog);
   const { mass, actuators, envelope } = compiled;
-  const profile = PREFAB_FLIGHT_PROFILE;
+  const profile = PREFAB_FLIGHT_PROFILE,
+    turnRate = steerableTurnRate(profile, envelope);
   const step = (
     s: {
       x: number;
@@ -93,6 +95,7 @@ export function prefabHandling(
         speed.forward,
         speed.reverse,
         profile.maxAngularSpeed,
+        turnRate,
       ),
       mass,
       actuators,

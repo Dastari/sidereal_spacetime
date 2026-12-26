@@ -4,7 +4,10 @@ vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
 import { WALK_SPEED_MPS } from "@sidereal/sim";
+import { GATE_LOOKS } from "@sidereal/content/jump-gates";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import { gateParts, gateToWorld } from "@sidereal/sim/jump-gate";
+import { DEFAULT_JUMP_GATE_SPEC } from "@sidereal/sim/transit-gate";
 import { stationDeckId } from "@sidereal/sim/station-structure";
 import { characterTargets } from "./combat-damage";
 import { resolveShotImpact } from "./combat-impact";
@@ -73,6 +76,9 @@ beforeEach(() => {
     couchSeat: table("characterId"),
     station: table("shipId"),
     stationPlanHost: table("stationId", { by_system: "systemId" }),
+    transitGateStructure: table("gateId", { by_system: "systemId" }),
+    stationHatch: table("key", { by_station: "stationId" }),
+    stationBerthClaim: table("berthKey"),
     stationVisit: table("characterId", { by_station: "stationId" }),
     stationTester: table("owner"),
     stationDoorState: table("id", { by_station: "stationId" }),
@@ -324,6 +330,85 @@ test("stops a spacewalker at the platform of a gun, and leaves the space beside 
     4.6,
   );
   expect(meet(6)).toBeUndefined();
+});
+
+/** Flies at something for a while, as the world moves a body, and says where that ends. */
+const flyAt = (from: number[], to: number[], seconds: number) => {
+  const length = Math.hypot(to[0]! - from[0]!, to[1]! - from[1]!),
+    [vx, vy] = [0, 1].map((i) => ((to[i]! - from[i]!) / length) * 2);
+  let body: any = { x: from[0], y: from[1], heading: 0, omega: 0 };
+  for (let tick = 0; tick < seconds * 20; tick++) {
+    body = { ...body, x: body.x + vx! / 20, y: body.y + vy! / 20, vx, vy };
+    body = stationContact(db, owners[0]!, "sol", body)?.body ?? body;
+  }
+  return [body.x, body.y] as [number, number];
+};
+
+test("stops a spacewalker at the strut of a gun, and in its corner with the wall nobody is caught", () => {
+  db.stationTester.insert({ owner: owners[0] });
+  const host = db.stationPlanHost.stationId.find("keystone"),
+    { at, mount } = KEYSTONE_PLAN.outside!.find(({ mount }) => !!mount)!,
+    length = Math.hypot(at[0] - mount![0], at[1] - mount![1]),
+    [ux, uy] = [(at[0] - mount![0]) / length, (at[1] - mount![1]) / length],
+    /** Metres from the wall along the strut, and beside it. */
+    place = (along: number, side: number) =>
+      stationToWorld(host, {
+        x: mount![0] + ux * along - uy * side,
+        y: mount![1] + uy * along + ux * side,
+      }),
+    sideOf = ([x, y]: [number, number]) => {
+      const [ax, ay] = place(0, 0),
+        [bx, by] = place(0, 1);
+      return (x - ax) * (bx - ax) + (y - ay) * (by - ay);
+    };
+  for (const side of [1, -1]) {
+    const met = flyAt(place(9, 8 * side), place(9, -8 * side), 8);
+    expect(sideOf(met) * side).toBeGreaterThan(1.5);
+    // Into the corner of strut and wall for a while, and out again the way they came.
+    const from = place(9, 6 * side),
+      corner = flyAt(from, place(0, 0), 10);
+    expect(sideOf(corner) * side).toBeGreaterThan(1.5);
+    const free = flyAt(corner, from, 6);
+    expect(
+      Math.hypot(free[0] - corner[0], free[1] - corner[1]),
+    ).toBeGreaterThan(5);
+  }
+});
+
+test("stops a spacewalker at a jump gate and at its posts, and leaves the way through it open", () => {
+  for (const [lookId, look] of Object.entries(GATE_LOOKS)) {
+    const pose = { x: 9000, y: 0, heading: 0.7 };
+    db.transitGateStructure.insert({
+      ...{ gateId: "gate", systemId: "sol", ...pose },
+      specJson: JSON.stringify({ ...DEFAULT_JUMP_GATE_SPEC, look: lookId }),
+    });
+    for (const part of gateParts("gate", look, pose))
+      db.stationPlanHost.insert({
+        ...{ systemId: "sol", stage: "public", revision: 1n, ...part },
+      });
+    const to = (x: number, y: number) => {
+      const { x: wx, y: wy } = gateToWorld(pose, [x, y]);
+      return [wx, wy];
+    };
+    const along = (a: number[], b: number[]) =>
+      flyAt(a, b, (Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!) / 2) | 0);
+    const gapM = (a: number[], b: number[]) =>
+      Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!);
+    for (const [x, y] of look.posts)
+      for (const side of [x, -x])
+        expect(
+          gapM(along(to(side, y - 9), to(side, y + 9)), to(side, y + 9)),
+          `${lookId}: post at ${side}, ${y}`,
+        ).toBeGreaterThan(8);
+    // From the way at the solid parts beside it.
+    for (const x of [-60, 60])
+      expect(gapM(along(to(0, 2), to(x, 2)), to(x, 2)), lookId).toBeGreaterThan(
+        15,
+      );
+    expect(gapM(along(to(9, -40), to(9, 40)), to(9, 40)), lookId).toBeLessThan(
+      2,
+    );
+  }
 });
 
 test("shows people behind open glass to a ship nearby, and nobody else", () => {

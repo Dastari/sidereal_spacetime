@@ -103,7 +103,7 @@ export interface StationRoom {
    * default: light and no more. "open": from close by the real room and the
    * people in it, never what is behind its doors. */
   glassMode?: "glow" | "open";
-  /** The covers in the floor of a hangar are plates of many old ships, each in
+  /** The landing pad in this bay is made of plates of many old ships, each in
    * the colour that it came with. */
   floor?: "patched";
 }
@@ -469,6 +469,61 @@ recordStationBaseRevision(
   KEYSTONE_PLAN.revision,
 );
 
+/** What closes when the pads have taken over: Hangars 1 to 3, the ore dock and the refit dock. */
+const CLOSED = ["H1", "H2", "H3", "ORE", "REFIT"],
+  closedRooms = new Set(
+    KEYSTONE_PLAN.berths
+      .filter(({ id }) => CLOSED.includes(id))
+      .map(({ room }) => room),
+  );
+/** The rooms of a pad carry its name on their signs, as the helm and the list of berths say it. */
+const PAD_SIGNS: Record<string, Pick<StationRoom, "name" | "code">> = {
+  "pad-bay-P1": { name: "Landing pad P1", code: "2-P1" },
+  "pad-bay-P2": { name: "Landing pad P2", code: "2-P2" },
+  "own-hangar-P1": { name: "Your hangar", code: "B-P1" },
+  "own-hangar-P2": { name: "Your hangar", code: "B-P2" },
+  "hangar-way-2": { name: "To pad P2", code: "B-F4" },
+};
+/**
+ * And with nothing but the pads, the collars, the gates and the cargo bay for ships (owner, 2026-12-26).
+ * The old halls stay as they are, shut, until somebody has a use for them. What they gave is in every own
+ * hangar: the yard, repairs, fuel and bought ships. Ore goes through the cargo bay.
+ */
+export const KEYSTONE_CLOSED_PLAN: StationPlan = {
+  ...KEYSTONE_PAD_PLAN,
+  revision: 3,
+  rooms: KEYSTONE_PAD_PLAN.rooms.map((room) => ({
+    ...room,
+    ...(closedRooms.has(room.id) && { kind: "room", access: "staff" }),
+    ...PAD_SIGNS[room.id],
+  })),
+  doors: KEYSTONE_PAD_PLAN.doors.map((door) =>
+    door.id === "hangar-way--lifts"
+      ? // As wide as the room behind it: a piece of wall beside it would hide behind the lifts.
+        { ...door, width: 12 }
+      : door.deck === 2 && (closedRooms.has(door.a) || closedRooms.has(door.b))
+        ? { ...door, kind: "staff" }
+        : door,
+  ),
+  berths: KEYSTONE_PAD_PLAN.berths.filter(({ id }) => !CLOSED.includes(id)),
+  lanes: KEYSTONE_PAD_PLAN.lanes.filter(({ id }) => id !== "refit"),
+  // The lines on the floor that led there.
+  routes: KEYSTONE_PAD_PLAN.routes.filter(
+    ({ id }) => id !== "refit" && !id.startsWith("hangar-"),
+  ),
+};
+recordStationBaseRevision(
+  KEYSTONE_CLOSED_PLAN.id,
+  KEYSTONE_CLOSED_PLAN.revision,
+  KEYSTONE_PLAN.revision,
+);
+
+/** What a pilot reads of a berth, the same at the helm, on the map and in the list. */
+export const berthName = ({
+  id,
+  kind,
+}: Pick<StationBerth, "id"> & Partial<Pick<StationBerth, "kind">>) =>
+  `${kind === "pad" ? "Pad" : "Berth"} ${id}`;
 /** The rooms that each ship has for itself, and the pad above each. */
 export const stationHangars = (
   plan: Pick<StationPlan, "berths">,
@@ -594,6 +649,10 @@ function stationOpeningClear(
   return true;
 }
 
+/** Old revisions of these still have floors that open round a ship (kind "bay"), until no station
+ * stands on them. No other station gets one (owner, 2026-12-26). */
+const STILL_WITH_BAYS = ["keystone", "tumbe"];
+
 /** Everything wrong with a plan, in words. Empty means it can be built. */
 export function stationPlanErrors(plan: StationPlan): string[] {
   const errors: string[] = [];
@@ -718,6 +777,10 @@ export function stationPlanErrors(plan: StationPlan): string[] {
   for (const item of [...plan.fixtures, ...plan.berths])
     if (!rooms.has(item.room)) errors.push(`${item.id} is in a missing room`);
   for (const berth of plan.berths) {
+    if (berth.kind === "bay" && !STILL_WITH_BAYS.includes(plan.id))
+      errors.push(
+        `${berth.id}: no floor opens round a ship. Ships dock on landing pads or at collars`,
+      );
     if (berth.kind !== "pad") continue;
     const bay = rooms.get(berth.room),
       hangar = rooms.get(berth.hangar ?? "");

@@ -30,16 +30,49 @@ export function drawTextMask(ctx: Ctx, w: number, h: number, text: string) {
   return { size, width: Math.min(measured, maxW) };
 }
 
+/** A name of several words in two lines, where a high board gives it larger letters. */
+export function nameLines(ctx: Ctx, w: number, h: number, name: string) {
+  const words = name.toUpperCase().split(" ").filter(Boolean),
+    size = (lines: readonly string[]) => {
+      ctx.font = `800 100px "Arial Black", "Helvetica Neue", Arial, sans-serif`;
+      return Math.min(
+        (h / lines.length) * 0.78,
+        ...lines.map(
+          (line) =>
+            (100 * w * TEXT_FILL.wide) /
+            Math.max(1, ctx.measureText(line).width),
+        ),
+      );
+    };
+  let best = [words.join(" ")],
+    // Much larger, or a name keeps its one line.
+    most = size(best) * 1.25;
+  for (let k = 1; k < words.length; k++) {
+    const lines = [words.slice(0, k).join(" "), words.slice(k).join(" ")],
+      now = size(lines);
+    if (now > most) [best, most] = [lines, now];
+  }
+  return best;
+}
+
+/** The name of a ship on its board. */
+export function drawNameMask(ctx: Ctx, w: number, h: number, name: string) {
+  const lines = nameLines(ctx, w, h, name);
+  if (lines.length > 1) drawLinesMask(ctx, w, h, lines, "center");
+  else drawTextMask(ctx, w, h, name);
+}
+
 /** A few words under each other, all as large as the longest allows. */
 export function drawLinesMask(
   ctx: Ctx,
   w: number,
   h: number,
   lines: readonly string[],
+  align: "left" | "center" = "left",
 ) {
   ctx.clearRect(0, 0, w, h);
   ctx.fillStyle = "#fff";
-  ctx.textAlign = "left";
+  ctx.textAlign = align;
   ctx.textBaseline = "middle";
   const step = h / lines.length,
     font = (s: number) =>
@@ -52,7 +85,11 @@ export function drawLinesMask(
   if (wide > w * 0.94) size = Math.floor((size * w * 0.94) / wide);
   ctx.font = font(size);
   lines.forEach((line, k) =>
-    ctx.fillText(line.toUpperCase(), w * 0.03, (k + 0.5) * step),
+    ctx.fillText(
+      line.toUpperCase(),
+      w * (align === "left" ? 0.03 : 0.5),
+      (k + 0.5) * step,
+    ),
   );
 }
 

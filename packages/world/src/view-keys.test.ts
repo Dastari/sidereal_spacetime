@@ -30,10 +30,6 @@ import {
 import { doorProjection } from "./construction-doors";
 import { nativePressureProjection } from "./construction-native-pressure";
 import {
-  traversalProjection,
-  traversalLinkProjection,
-} from "./construction-traversal";
-import {
   stateProjection,
   itemProjection,
   containerProjection,
@@ -88,8 +84,6 @@ const projections = [
   [locationProjection, "characterId"],
   [doorProjection, "id"],
   [nativePressureProjection, "doorId"],
-  [traversalProjection, "characterId"],
-  [traversalLinkProjection, "id"],
   [stateProjection, "pocketsId"],
   [itemProjection, "id"],
   [containerProjection, "id"],

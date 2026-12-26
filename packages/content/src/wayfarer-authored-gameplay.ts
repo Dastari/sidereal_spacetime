@@ -181,7 +181,10 @@ export const WAYFARER_STORAGE_OBJECTS = [
   "Workshop_parts_chest",
   "Hall_fridge_cabinet",
   "Galley_bench_case",
+  "Galley_galley_floor_unit",
 ] as const;
+/** One cupboard of a kitchen line. */
+export const KITCHEN_CUPBOARD_DESIGN = "pale-studless.kitchen.standard";
 export const TOOL_CASE_DESIGN = "decor.tool-case";
 export const DRINKS_CABINET_DESIGN = "decor.cold-cabinet";
 export const wayfarerStorageDesign = (object: string) =>
@@ -189,9 +192,11 @@ export const wayfarerStorageDesign = (object: string) =>
     ? DRINKS_CABINET_DESIGN
     : object === "Galley_bench_case"
       ? TOOL_CASE_DESIGN
-      : object.includes("locker")
-        ? "shipyard.equipment.wall-locker"
-        : "cargo.standard.medium";
+      : object === "Galley_galley_floor_unit"
+        ? KITCHEN_CUPBOARD_DESIGN
+        : object.includes("locker")
+          ? "shipyard.equipment.wall-locker"
+          : "cargo.standard.medium";
 export const WAYFARER_BED_OBJECTS = [
   "Quarters_A_bed_single",
   "Quarters_B_bunk_bed",

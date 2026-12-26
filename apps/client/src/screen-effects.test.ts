@@ -15,7 +15,7 @@ const well: BodyReading = {
     ...{ health: 100, maxHealth: 100, state: "active", downedUntilMicros: 0n },
   },
   ...{ exposureDueMicros: 0n, suit, visor: true, outside: false },
-  seated: false,
+  ...{ seated: false, breathS: 5 },
 };
 /** The effects of a reading at second 100 of the server's clock. */
 function setup() {
@@ -58,6 +58,12 @@ it("tells one story from the held breath to waking up", () => {
   const story = [air(5, 100), air(2, 100), air(0.2, 90), air(0.2, 30)];
   expect(story).toEqual([...story].sort((a, b) => a - b));
   expect(story[0]).toBeGreaterThan(0.2);
+  // Deep Breath: the picture closes in over all ten seconds.
+  const deep = [10, 6].map((left) =>
+    s.of({ exposureDueMicros: micros(left), breathS: 10 })("low-air"),
+  );
+  expect(deep[0]).toBeCloseTo(story[0]!, 5);
+  expect(deep[1]).toBeGreaterThan(deep[0]!);
   expect(story[3]).toBeLessThan(1);
   const dead = (left: number) => s.of(hurtTo(0, "dead", micros(left)));
   expect(dead(6)("low-air")).toBe(0);

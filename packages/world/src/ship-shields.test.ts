@@ -14,6 +14,7 @@ import {
   resolveShipStrike,
   mountDisabled,
   drainShipShields,
+  loadShipShields,
   ownShipShields,
   visibleShieldImpacts,
   suspendShipShields,
@@ -139,6 +140,39 @@ describe("server shield banks", () => {
     step(1.05);
     step(1);
     expect(front().chargeHp).toBeGreaterThan(0);
+  });
+  it("stands under a storm that the generators can outdo, and falls to a stronger one", () => {
+    // 40 HP/s over the eight sides of 118 m².
+    const recharge = 40 / 944,
+      storm = (share: number) => {
+        const { ctx, step, front, charge } = rig();
+        charge();
+        const load = { kind: "radiation", perM2S: recharge * share };
+        let last = { through: 0, holds: false, failsInS: 0 };
+        for (let s = 0; s < 40; s++) {
+          last = loadShipShields(ctx, "home", load, 1);
+          for (let i = 0; i < 20; i++) step(0.05);
+        }
+        return { ...last, charge: front().chargeHp, load, ctx };
+      };
+    const under = storm(0.8);
+    expect(under).toMatchObject({ through: 0, holds: true });
+    expect(under.charge).toBeCloseTo(100);
+    // 800 HP lose 40 more than they get in each second.
+    const over = storm(2);
+    expect(over).toMatchObject({ holds: false, charge: expect.any(Number) });
+    expect(over.through).toBeGreaterThan(0);
+    expect(over.through).toBeLessThan(over.load.perM2S);
+    // A shot stops the generators, as always.
+    resolveShipStrike(under.ctx, "home", [0, 7], 1, "energy", "gun");
+    expect(under.ctx.db.shieldSector.key.find("home|0").rechargePerS).toBe(0);
+  });
+  it("lets all of a storm through without a shield, and writes nothing for it", () => {
+    const { ctx, db } = rig();
+    expect(
+      loadShipShields(ctx, "home", { kind: "plasma", perM2S: 0.1 }, 2),
+    ).toEqual({ through: 0.2, holds: false, failsInS: 0 });
+    expect(db.shieldSector.key.update).not.toHaveBeenCalled();
   });
   it("shares the grid budget across charging sectors, never uses the reserve on the opposite side", () => {
     const { ctx, db, step, front, charge } = rig();
