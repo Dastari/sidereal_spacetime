@@ -25,7 +25,6 @@ import {
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
-const sofa = "shipyard.equipment.lounge-sofa";
 const crate = "cargo.standard.medium";
 const grow = "hydroponics.sm";
 
@@ -199,11 +198,17 @@ export const OWN_STATION_PLAN: ShipPrefabDocumentV1 = prefab({
     // Two trees and flower beds under the glass, with a bench between them.
     fixture("tree-a", "cabin.tree", [13.3, 6.3], "starboard"),
     fixture("tree-b", "cabin.tree", [15.25, 4.4], "starboard"),
-    fixture("sofa-a", sofa, [10.3, -2.8], "port"),
-    fixture("low-a", "cabin.low-table.1", [11, -0.9], "fore"),
-    fixture("sofa-b", "cabin.sofa.2", [20.4, -2.8], "port"),
-    fixture("finds", "cabin.finds", [13.1, -2.8], "port"),
-    fixture("tree-c", "cabin.tree", [18.6, -2.75], "port"),
+    // The commons: a sitting group before the wall where a screen will hang (`cabin.screen.wall`, at
+    // [11.05, -2.8]), a table for six at the galley, and a way of two tiles past both.
+    fixture("tree-c", "cabin.tree", [9.25, -2.75], "port"),
+    fixture("sofa-a", "cabin.sofa.2", [11.05, -0.65], "starboard"),
+    fixture("low-a", "cabin.low-table.1", [11.55, -1.9], "fore"),
+    fixture("chair-a", "cabin.chair", [10.75, -1.65], "fore"),
+    fixture("chair-b", "cabin.chair", [12.85, -1.65], "aft"),
+    fixture("finds", "cabin.finds", [13.4, -2.8], "port"),
+    fixture("tree-d", "cabin.tree", [18.1, -2.75], "port"),
+    fixture("mess", "cabin.mess.3", [19.7, -2.2], "port"),
+    fixture("bench-b", "cabin.bench.1", [9.3, 2.25], "starboard"),
     fixture("bar", "cabin.counter", [20.5, 4.6], "port"),
     fixture("stool-a", "cabin.stool", [20.65, 3.95], "port"),
     fixture("stool-b", "cabin.stool", [21.35, 3.95], "port"),
