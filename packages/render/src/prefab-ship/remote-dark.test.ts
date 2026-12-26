@@ -62,22 +62,18 @@ test("only lamps and windows change, never doors, fault lamps or paint", () => {
   (joint.material as PBRMaterial).emissiveTexture =
     RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, scene);
   expect(darkCover(joint)).toBe("joint");
-  const far = source("formation-relief"),
-    paint = far.material as PBRMaterial;
-  paint.albedoTexture = RawTexture.CreateRGBATexture(
-    new Uint8Array(4),
-    1,
-    1,
-    scene,
-  );
+  const far = source("formation-relief");
   expect(darkCover(far)).toBeUndefined();
-  paint.emissiveTexture = (joint.material as PBRMaterial).emissiveTexture;
   // The hull keeps its paint; only the points of light at its engines go out.
+  const unlit = new PBRMaterial("formation-relief-unlit", scene);
   const { root, instances } = ship("dark", [far]);
-  createRemoteDarkness(scene).apply(root, "federation", true);
-  const shown = twin(instances[0]!)!.sourceMesh.material as PBRMaterial;
-  expect(shown.albedoTexture).toBe(paint.albedoTexture);
-  expect(shown.emissiveTexture).toBeFalsy();
+  const look = createRemoteDarkness(scene);
+  look.apply(root, "federation", true);
+  // The crudest version is painted while the ship is already dark.
+  far.material = new PBRMaterial("formation-relief", scene);
+  far.metadata = { unlit };
+  look.apply(root, "federation", true);
+  expect(twin(instances[0]!)!.sourceMesh.material).toBe(unlit);
   engine.dispose();
 });
 
