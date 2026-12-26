@@ -1,3 +1,4 @@
+import { sensorJoint } from "./sensor-motion";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -87,7 +88,7 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
   }
   // The scanner yoke and bearing share the original mounting origin.
   const pivot =
-    tag === "scan" ||
+    tag.startsWith("scan") ||
     tag === "slew" ||
     tag === "field" ||
     tag === "yaw" ||
@@ -132,6 +133,7 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
   const bearing = Quaternion.Identity(),
     arm = pivot.subtract(origin),
     translated = Vector3.Zero();
+  const scan = sensorJoint(tag, meshes, frame, yaw);
   const neutral = meshes.map((mesh) => {
     mesh.setPivotPoint(pivot);
     mesh.rotationQuaternion ??= Quaternion.Identity();
@@ -208,7 +210,7 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
           roll,
           damage ? 0.12 : 0.37 + 0.24 * Math.sin(time * 2.8 - index * 0.44),
         );
-      if (tag === "scan") turn(yaw, time * 0.97);
+      if (tag === "scan" && !scan) turn(yaw, time * 0.97);
       if (tag === "field") turn(yaw, -time * 0.86);
       if (tag === "projector") turn(roll, time * 1.54);
       if (tag === "slew") turn(roll, Math.sin(time * 0.92) * 0.45);
@@ -240,6 +242,7 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
         roll.scaleToRef((gun?.side ? -1 : 1) * kick * travel, offset);
       }
     }
+    if (machine) scan?.(time, machine, rotation, offset);
     if (loaded) {
       const t = (cycle / launchPeriod) % 1,
         [from, to] = RELOADS,

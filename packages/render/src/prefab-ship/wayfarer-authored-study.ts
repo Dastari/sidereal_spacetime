@@ -1,3 +1,4 @@
+import { sensorPart } from "../sensor-motion";
 import { primeCombatPick } from "../combat-pick";
 import { steps } from "../steps";
 import { isChargeLamp } from "./store-lights";
@@ -552,6 +553,7 @@ export async function loadAuthoredStudy(
       materialKey: string;
       driveSource?: string;
       gunLamp?: string;
+      sensorLamp?: boolean;
       reactorLamp?: string;
       chargeLamp?: string;
       joint?: string;
@@ -795,6 +797,8 @@ export async function loadAuthoredStudy(
             options.reuseSources &&
             row.object.startsWith("mount:");
           // Each reactor lights up by itself, and each store shows its own charge.
+          const sensorLamp =
+            fitted && sensorPart(piece.id) && /^emit_[ab]/.test(original.name);
           const reactorLamp =
             options.gunLamps &&
             options.reuseSources &&
@@ -802,7 +806,8 @@ export async function loadAuthoredStudy(
             piece.id.startsWith("reactor.") &&
             /^(core|alarm|trace|ion)(\.|$)/.test(original.name);
           const chargeLamp = fitted && isChargeLamp(piece.id, original.name);
-          const ownLamp = drive || gunLamp || reactorLamp || chargeLamp;
+          const ownLamp =
+            sensorLamp || drive || gunLamp || reactorLamp || chargeLamp;
           if (options.mergeDeckStatic && !joint && !ownLamp) {
             if (/^(emit_.*@|scr_|SR_tex|trace\.)/.test(original.name)) {
               region = "deck-emit";
@@ -925,7 +930,7 @@ export async function loadAuthoredStudy(
                 clonedTextures.add(texture);
               // Drive lamps pulse every frame; gun lamps are steady while idle
               // and unfreeze on demand in gun-lamps.ts only when state changes.
-              if (drive || reactorLamp || chargeLamp) {
+              if (sensorLamp || drive || reactorLamp || chargeLamp) {
                 material.metadata = {
                   ...material.metadata,
                   mutableMaterial: true,
@@ -947,6 +952,7 @@ export async function loadAuthoredStudy(
                 ? row.object.replace(/^propulsion:/, "mount-")
                 : undefined,
               gunLamp: gunLamp ? row.object : undefined,
+              sensorLamp,
               reactorLamp: reactorLamp ? reactorMount(row.object) : undefined,
               chargeLamp: chargeLamp ? row.object : undefined,
               materialKey: ownLamp || familyKey ? compatibleKey : key,
@@ -969,8 +975,8 @@ export async function loadAuthoredStudy(
             placed = adjusted.geometry;
             transform = adjusted.transform;
           }
-          if (joint) {
-            group.joint = joint;
+          if (joint || sensorLamp) {
+            group.joint = joint ?? "scanBase";
             group.frame ??= transform;
           }
           const start = group.geometry.indices.length;
@@ -1043,6 +1049,7 @@ export async function loadAuthoredStudy(
         ...(group.paintSpans ? { paintSpans: group.paintSpans } : {}),
         ...(group.driveSource ? { driveSource: group.driveSource } : {}),
         ...(group.gunLamp ? { gunLamp: group.gunLamp } : {}),
+        ...(group.sensorLamp ? { sensorLamp: true } : {}),
         ...(group.reactorLamp ? { reactorLamp: group.reactorLamp } : {}),
         ...(group.chargeLamp ? { chargeLamp: group.chargeLamp } : {}),
         ...(group.joint
