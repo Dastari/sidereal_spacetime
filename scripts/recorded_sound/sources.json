@@ -86,6 +86,7 @@
     "sha256": "276417b86edc2b1354d3b5c90f4ba768842ad1897540d521e42f96cd9841e5fa",
     "clips": [
       "ship/gate-hum",
+      "ship/neutron-hum",
       "ship/reactor",
       "ship/reactor-breaker-off",
       "ship/reactor-breaker-on",
@@ -257,6 +258,18 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "07175dbab19864e9caeb48d9744227fe64c8bda5261c372c166bc4e5d37b40e8",
     "clips": ["weapons/part.ballistic.dry"]
+  },
+  {
+    "id": "173991",
+    "title": "Furnace.WAV",
+    "author": "iankath",
+    "page": "https://freesound.org/people/iankath/sounds/173991/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/173/173991_2022935-hq.mp3",
+    "retrieved": "2026-12-26",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "8d6c46c9086c4391753a2359bf2e2a6a06f4c4ba4c66b78ef7044f1a38fe0dc4",
+    "clips": ["ship/star-fire"]
   },
   {
     "id": "179341",
@@ -566,7 +579,13 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "668a967d7b1d56f6c9c5802f9a1663e78d7a767e109140929f47d9a909d3e374",
-    "clips": ["ship/smelter"]
+    "clips": [
+      "ship/pulsar-beam",
+      "ship/smelter",
+      "ship/star-body",
+      "ship/star-fire",
+      "ship/star-flares"
+    ]
   },
   {
     "id": "246351",
@@ -1017,6 +1036,18 @@
     "clips": ["ship/station-dark"]
   },
   {
+    "id": "363091",
+    "title": "Fire Crackle with Roaring Chimney",
+    "author": "TheWoodlandNomad",
+    "page": "https://freesound.org/people/TheWoodlandNomad/sounds/363091/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/363/363091_6612464-hq.mp3",
+    "retrieved": "2026-12-26",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "def0f0468d0394265d50343ee414a0af562002ee6c59af847259c3264ae370cf",
+    "clips": ["ship/star-flares"]
+  },
+  {
     "id": "366100",
     "title": "Room Tone Office Building Bathroom Air Conditioner Run",
     "author": "leonelmail",
@@ -1105,6 +1136,22 @@
     "clips": ["ship/drone-wake", "ship/equip", "ship/pickup"]
   },
   {
+    "id": "385995",
+    "title": "Welding_3_continious.wav",
+    "author": "ivolipa",
+    "page": "https://freesound.org/people/ivolipa/sounds/385995/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/385/385995_3474310-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "fc0e44c5226d395260107c0580c74ca04ac33ee728fd442774e33bd197d9b096",
+    "clips": [
+      "ship/neutron-hum",
+      "ship/radiation-shower",
+      "ship/radiation-ticks"
+    ]
+  },
+  {
     "id": "387924",
     "title": "Fire -massive no cracking.wav",
     "author": "Aegersum",
@@ -1129,8 +1176,12 @@
       "ship/misfire",
       "ship/missile",
       "ship/pass",
+      "ship/pulsar-beam",
       "ship/ship-plasma",
       "ship/smelter",
+      "ship/star-body",
+      "ship/star-fire",
+      "ship/star-flares",
       "weapons/blast.plasma",
       "weapons/part.plasma.charge",
       "weapons/plasma.assault-rifle",
@@ -1296,6 +1347,10 @@
       "ship/drone-down",
       "ship/drydock",
       "ship/fault",
+      "ship/neutron-hum",
+      "ship/radiation-shower",
+      "ship/radiation-ticks",
+      "ship/radiation-warning",
       "ship/reactor-breaker-off",
       "ship/shield",
       "ship/shield-down",
@@ -1365,8 +1420,10 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "e1e9a84a1416b59c2f55f9e79ea12140aa9ab8ec873627d2cb7f99ed792f1e2a",
     "clips": [
+      "ship/black-hole",
       "ship/cargo",
       "ship/engine-room",
+      "ship/pulsar-beam",
       "ship/reactor",
       "ship/reactor-breaker-off",
       "ship/reactor-breaker-on",
@@ -1683,7 +1740,7 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "49b72d0efbc3d45cb7f8e82449a6b6ab5f55c065042d620338179c9d5374b86f",
-    "clips": ["ship/biotech_vat", "ship/chemical_refinery"]
+    "clips": ["ship/biotech_vat", "ship/black-hole", "ship/chemical_refinery"]
   },
   {
     "id": "439499",
@@ -1871,10 +1928,13 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "f6b795ee025a84757e4166589d86ef3f02e00498fdc353f2db242680f3ba9acd",
     "clips": [
+      "ship/black-hole",
       "ship/gate-charge",
       "ship/gate-hum",
       "ship/machine-idle",
+      "ship/neutron-hum",
       "ship/power-loss",
+      "ship/radiation-warning",
       "ship/rail-charge",
       "ship/rail-charge-heavy",
       "ship/shield-up",
@@ -1950,6 +2010,7 @@
       "ship/notice",
       "ship/notify",
       "ship/oxygen",
+      "ship/radiation-warning",
       "ship/reactor-alarm",
       "ship/warning"
     ]
@@ -2157,6 +2218,18 @@
       "weapons/cylinder.out",
       "weapons/cylinder.ready"
     ]
+  },
+  {
+    "id": "483306",
+    "title": "R09-60-Furnace Flame.wav",
+    "author": "craigsmith",
+    "page": "https://freesound.org/people/craigsmith/sounds/483306/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/483/483306_2524442-hq.mp3",
+    "retrieved": "2026-12-26",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "6348b999183b1fb05ae009953a90e422f80f9f5f694f00022735ef74459756c1",
+    "clips": ["ship/star-fire"]
   },
   {
     "id": "483361",
@@ -2501,6 +2574,7 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "e711d96a4a25f7a6e0b011cd30ab0055885dd91132d7d85d04411c57a2962608",
     "clips": [
+      "ship/black-hole",
       "ship/explosion",
       "ship/gate-charge",
       "ship/jump",
@@ -2723,6 +2797,18 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "4f40080057c16a9c55a01128bf519ff32f4c9abcc26c1aea4719050381e3b7cb",
     "clips": ["ship/seat"]
+  },
+  {
+    "id": "631455",
+    "title": "village furnace crackle firewood 1.WAV",
+    "author": "mbajsty",
+    "page": "https://freesound.org/people/mbajsty/sounds/631455/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/631/631455_5886754-hq.mp3",
+    "retrieved": "2026-12-26",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "8d71b13de92adb78cc02663fcd7555b1e180e8e391356214d52b674a9979ef70",
+    "clips": ["ship/star-flares"]
   },
   {
     "id": "635853",
@@ -4167,6 +4253,7 @@
       "ship/power-loss",
       "ship/power-up",
       "ship/puff",
+      "ship/radiation-warning",
       "ship/rail-charge",
       "ship/rail-charge-heavy",
       "ship/railgun",

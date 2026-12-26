@@ -2,6 +2,7 @@ import type { Facility } from "@sidereal/content/industry-core";
 import type { MachineSize } from "@sidereal/content/factory";
 import type { SoundState, MountAudio } from "./game-sound";
 import { muffled } from "./muffle";
+import { starLayers, type StarReading } from "./star-sound";
 import { sampleBank } from "./sample-bank";
 import {
   takes,
@@ -9,6 +10,7 @@ import {
   workShipSounds,
   miningShipSounds,
   pressureShipSounds,
+  stellarSounds,
   stormShipSounds,
   actionShipSounds,
   LOOP_GUARD,
@@ -115,7 +117,7 @@ export type LocatedLoop = Located & {
    * together, whenever each of them begins. Without it a bed begins anywhere. */
   sinceS?: number;
 };
-export type ShipTelemetry = {
+export type ShipTelemetry = StarReading & {
   loops?: readonly LocatedLoop[];
   /** Cues to warm before an action. Cold one-shots are dropped. */
   soon?: readonly ShipCue[];
@@ -167,7 +169,7 @@ export function beltMix(belts: readonly Belt[]) {
 export const shipUrl = (key: ShipCue | ShipLoop) =>
   key === "air-loss" || key === "departure"
     ? `/audio/notices/r001/${key}.opus`
-    : `/audio/ship/${stormShipSounds.has(key) ? "r008" : actionShipSounds.has(key) ? "r007" : pressureShipSounds.has(key) ? "r006" : miningShipSounds.has(key) ? "r005" : workShipSounds.has(key) ? "r004" : revisedShipSounds.has(key) ? "r003" : "r002"}/${key}.opus`;
+    : `/audio/ship/${stellarSounds.has(key) ? "r009" : stormShipSounds.has(key) ? "r008" : actionShipSounds.has(key) ? "r007" : pressureShipSounds.has(key) ? "r006" : miningShipSounds.has(key) ? "r005" : workShipSounds.has(key) ? "r004" : revisedShipSounds.has(key) ? "r003" : "r002"}/${key}.opus`;
 export function shipSamples(ctx: BaseAudioContext) {
   const bank = sampleBank(ctx),
     last = new Map<ShipCue, number>();
@@ -203,6 +205,7 @@ export function shipSamples(ctx: BaseAudioContext) {
 export function shipBeds(
   ctx: BaseAudioContext,
   output: AudioNode,
+  stars: AudioNode,
   play: (
     cue: ShipCue,
     level?: number,
@@ -250,7 +253,9 @@ export function shipBeds(
     muffle?: number,
     sinceS?: number,
   ) {
-    if (!(level > 0.0005)) return;
+    // The beam goes completely silent between passes. Keep its recording
+    // running through the null so its phase follows the other layers.
+    if (!(level > 0.0005) && key !== "pulsar-beam") return;
     used.add(key);
     let v = voices.get(key);
     if (!v) {
@@ -283,7 +288,9 @@ export function shipBeds(
         dull.frequency.value = muffled(muffle).cutoff;
       }
       const side = source.connect(volume).connect(stereo);
-      (dull ? side.connect(dull) : side).connect(filter);
+      (dull ? side.connect(dull) : side).connect(
+        stellarSounds.has(key) ? stars : filter,
+      );
       const into =
         sinceS === undefined
           ? Math.random() * seconds
@@ -292,7 +299,7 @@ export function shipBeds(
       v = { source, volume, pan: stereo, dull, release: bank.hold(buffer) };
       voices.set(key, v);
     }
-    target(v.volume.gain, unit(level));
+    target(v.volume.gain, unit(level), key === "pulsar-beam" ? 0.045 : 0.12);
     // With the leaves: nine tenths of the way in 0.3 s.
     if (v.dull) target(v.dull.frequency, muffled(muffle).cutoff);
     target(v.source.playbackRate, rate, 0.21);
@@ -384,6 +391,15 @@ export function shipBeds(
       );
   }
   const previous = new Map<string, Machine["state"]>();
+  let starStart = 0,
+    radiationStart = 0;
+  function layer(key: ShipLoop, gain: number, pan: number, offset: number) {
+    const shield = key.startsWith("radiation-");
+    const start = shield ? radiationStart : starStart;
+    // Keep the informational shield crackle independent of dialogue.
+    const level = current?.dialogue && !shield ? 0.2 : 0.6;
+    bed(key, gain * level, 1, pan, undefined, start - offset);
+  }
   function update(s: SoundState) {
     const before = current;
     current = s;
@@ -412,6 +428,18 @@ export function shipBeds(
       }
       if (s.breach) bed("rush", 0.65);
       drives(s);
+      if (
+        s.star?.id !== before?.star?.id ||
+        s.star?.sort !== before?.star?.sort
+      )
+        starStart = performance.now() / 1000;
+      if (
+        s.radiation?.inside &&
+        (!before?.radiation?.inside ||
+          s.radiation.harmMicros !== before.radiation.harmMicros)
+      )
+        radiationStart = performance.now() / 1000;
+      starLayers(s, layer);
       if (before && before.scene === s.scene) {
         if (!!before.boost !== !!s.boost) play(s.boost ? "boost" : "boost-off");
         if (before.thrust < 0.78 && s.thrust >= 0.78 && !eva)

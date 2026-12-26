@@ -844,6 +844,32 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     }
     c.restore();
   }
+  /** Where the radiation of a star begins: a course that crosses it wears the shields down. */
+  function drawRadiation(chart: Chart) {
+    const c = ui.ctx,
+      { scale } = view.camera;
+    c.save();
+    for (const { radiationM, ...at } of chart.destinations) {
+      const radius = (radiationM ?? 0) / scale;
+      // From far away the sign of the star covers it.
+      if (radius < 30) continue;
+      const p = chart.project(at);
+      ring(p, radius, alpha(palette.red, 0.85));
+      c.fillStyle = alpha(palette.red, 0.06);
+      c.fill();
+      if (radius > 60)
+        drawText(
+          ui,
+          `Radiation · ${units(radiationM!)}`,
+          p.x,
+          p.y + radius + 6,
+          {
+            ...{ size: 13, align: "center", color: palette.red },
+          },
+        );
+    }
+    c.restore();
+  }
   function drawContact(q: ChartContact, at: Point, real: Point) {
     const c = ui.ctx,
       tone = contactTone(q);
@@ -1571,6 +1597,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             drawFields(ui, r, nav.fields ?? [], chart.project, {
               ...frame.camera,
             });
+            drawRadiation(chart);
             drawReach(state, ship, chart);
             for (const mark of chart.marks)
               if (chart.gravity.has(mark.id))

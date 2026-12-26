@@ -190,6 +190,7 @@ export const takes = {
   "target-pick": 4,
   "thunder-far": 4,
   "thunder-near": 4,
+  "radiation-warning": 1,
 } as const;
 export type ShipCue = keyof typeof takes;
 /** Default duration in seconds between the guards. */
@@ -200,6 +201,7 @@ export type ShipLoop =
   | "air"
   | "belt"
   | "biotech_vat"
+  | "black-hole"
   | "bridge"
   | "builder-fly"
   | "builder-weld"
@@ -232,21 +234,49 @@ export type ShipLoop =
   | "lift"
   | "lift-cabin"
   | "machine-idle"
+  | "neutron-hum"
   | "polymer_plant"
+  | "pulsar-beam"
   | "quarters"
+  | "radiation-shower"
+  | "radiation-ticks"
   | "reactor"
   | "recycler"
   | "rock-beam"
   | "rollers"
   | "rush"
   | "smelter"
+  | "star-body"
+  | "star-fire"
+  | "star-flares"
   | "station-alarm-far"
   | "station-alarm-near"
   | "storm-bed"
   | "suit"
   | "tractor-hold";
-export const loopSeconds = (key: ShipLoop) =>
-  key === "storm-bed" ? 24 : LOOP_SECONDS;
+const periods: Partial<Record<ShipLoop, number>> = {
+  "black-hole": 36.0,
+  "neutron-hum": 32.0,
+  "pulsar-beam": 36.0,
+  "radiation-shower": 24.0,
+  "radiation-ticks": 24.0,
+  "star-body": 36.0,
+  "star-fire": 36.0,
+  "star-flares": 36.0,
+  "storm-bed": 24.0,
+};
+export const loopSeconds = (key: ShipLoop) => periods[key] ?? LOOP_SECONDS;
+export const stellarSounds = new Set<string>([
+  "black-hole",
+  "neutron-hum",
+  "pulsar-beam",
+  "radiation-shower",
+  "radiation-ticks",
+  "radiation-warning",
+  "star-body",
+  "star-fire",
+  "star-flares",
+]);
 /** File bytes for speculative loading, Opus then MP3. */
 export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   "cutter-bite": [27292, 30260],
@@ -438,6 +468,7 @@ export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   "target-pick": [6827, 5780],
   "thunder-far": [163739, 184532],
   "thunder-near": [102092, 136532],
+  "radiation-warning": [9793, 10100],
 };
 export const stormShipSounds = new Set<string>([
   "storm-bed",

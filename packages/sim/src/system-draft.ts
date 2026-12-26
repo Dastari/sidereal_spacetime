@@ -72,7 +72,7 @@ const PLACE = ["x", "y", "height"] as const,
   KEYS: Readonly<Record<SystemList, readonly string[]>> = {
     bodies: [
       ...["id", "name", "kind", "parentId", "appearance", "seed", "radius"],
-      ...PLACE,
+      ...["star", ...PLACE],
     ],
     fields: [
       ...VOLUME,
@@ -111,6 +111,14 @@ function readName(v: unknown) {
 function readItem(list: SystemList, v: unknown) {
   const item = pick(v, KEYS[list]) as Record<string, unknown>;
   readName(item.name);
+  if (item.star !== undefined) {
+    const star = pick(item.star, [
+      ...["temperatureK", "ageGyr", "colour"],
+      ...["radiationM", "radiationPerS"],
+    ]);
+    if (Object.keys(star).length) item.star = star;
+    else delete item.star;
+  }
   if (item.vertices !== undefined)
     item.vertices = Array.isArray(item.vertices)
       ? item.vertices.map((at: unknown) => {
@@ -202,7 +210,7 @@ function checkLook(
   if (!asset) refuse(`${name} needs a look that the game has`);
   else if ((kind === "star") !== (asset.kind === "star"))
     refuse(`${name} is a ${kind} and cannot look like ${asset.label}`);
-  else if (asset.kind === "star" && seed !== asset.seed)
+  else if (asset.seed !== undefined && seed !== asset.seed)
     refuse(`The look of ${name} has a fixed number`);
 }
 /** Does a step. Throws what is wrong with it; nothing has happened then. `again`: this step was
@@ -322,6 +330,7 @@ function difference(
     "appearance",
     `looks like ${celestialAsset(String(b.appearance))?.label ?? "another one"}`,
   );
+  if (list === "bodies") say("star", "burns another way");
   if (
     (list === "fields" || list === "zones") &&
     ["shape", "width", "length", "vertices"].some((k) => !same(a[k], b[k]))

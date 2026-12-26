@@ -3493,6 +3493,16 @@ export type OwnShipPowerDevices = __Infer<typeof OwnShipPowerDevices>;
 export const OwnShipPropellant = __t.object("OwnShipPropellant", {});
 export type OwnShipPropellant = __Infer<typeof OwnShipPropellant>;
 
+export const OwnShipRadiation = __t.object("OwnShipRadiation", {});
+export type OwnShipRadiation = __Infer<typeof OwnShipRadiation>;
+
+export const OwnShipRadiationProjection = __t.object("OwnShipRadiationProjection", {
+  starId: __t.string(),
+  shipId: __t.string(),
+  harmMicros: __t.u64(),
+});
+export type OwnShipRadiationProjection = __Infer<typeof OwnShipRadiationProjection>;
+
 export const OwnShipRearm = __t.object("OwnShipRearm", {});
 export type OwnShipRearm = __Infer<typeof OwnShipRearm>;
 
@@ -4276,6 +4286,7 @@ export const SharedBodyDescriptionProjection = __t.object("SharedBodyDescription
   radius: __t.f64(),
   height: __t.f64(),
   name: __t.string(),
+  starJson: __t.string(),
 });
 export type SharedBodyDescriptionProjection = __Infer<typeof SharedBodyDescriptionProjection>;
 
@@ -5348,6 +5359,13 @@ export const ShipPropellantStatus = __t.object("ShipPropellantStatus", {
   capacityL: __t.f64(),
 });
 export type ShipPropellantStatus = __Infer<typeof ShipPropellantStatus>;
+
+export const ShipRadiation = __t.object("ShipRadiation", {
+  shipId: __t.string(),
+  starId: __t.string(),
+  toldMicros: __t.u64(),
+});
+export type ShipRadiation = __Infer<typeof ShipRadiation>;
 
 export const ShipRailCharge = __t.object("ShipRailCharge", {
   key: __t.string(),
@@ -6961,6 +6979,7 @@ export const SystemBody = __t.object("SystemBody", {
   massKg: __t.f64(),
   charted: __t.bool(),
   name: __t.string(),
+  starJson: __t.string(),
 });
 export type SystemBody = __Infer<typeof SystemBody>;
 

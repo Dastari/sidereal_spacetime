@@ -65,6 +65,7 @@ export const WIPED_SHIP_TABLES = [
   "juryRig",
   "pushedPart",
   "shieldFocus",
+  "shipRadiation",
   "engineVent",
   "placedGear",
   "skillPact",

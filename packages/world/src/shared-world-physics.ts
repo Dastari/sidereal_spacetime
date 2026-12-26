@@ -609,6 +609,7 @@ export function stepSharedWorld(
 
   // Validate system bodies first so asteroid count bounds active ship capacity cleanly.
   const stars: { x: number; y: number; radius: number }[] = [];
+  const unflown = new Set<string>();
   const rockBodies: RigidBody[] = [];
   const rockRows = new Map<string, BodyMotionRow>();
   const stored = new Map<
@@ -992,6 +993,7 @@ export function stepSharedWorld(
       age < (inField ? 2500000n : 300000n) &&
       consumeInputControl(ctx, actor.id)
     );
+    if (!helm) unflown.add(ship.shipId);
     const piloted = !!(
       helm &&
       actor &&
@@ -1178,6 +1180,7 @@ export function stepSharedWorld(
     hooks?.zones ? new Set(shipRows.keys()) : undefined,
     undefined,
     stars,
+    unflown,
   );
   if (flights.size && !result.exhausted) {
     if (controls.reduce((sum, c) => sum + c.actuators.length, 0) > 1024)

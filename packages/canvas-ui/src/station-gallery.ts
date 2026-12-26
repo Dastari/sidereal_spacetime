@@ -571,6 +571,30 @@ const lift: KitPage = {
           },
         },
         {
+          label: "What a pilot is told of the radiation of a star",
+          height: 420,
+          draw: (r) => {
+            const now = performance.now();
+            let { y } = r;
+            for (const [stage, inS] of [
+              ["ahead", 20],
+              ["shields", 8],
+              ["shields", 0],
+              ["bare", 0],
+              ["parts", 0],
+            ] as const)
+              y +=
+                drawStationWayNotice(
+                  ui,
+                  { ...r, y },
+                  {
+                    ...{ kind: "radiation", star: "Bosona", stage },
+                    startsAtMs: now + inS * 1000,
+                  },
+                ) + 8;
+          },
+        },
+        {
           label: "What staff can press at a door and a gate",
           height: 90,
           draw: (r) => {

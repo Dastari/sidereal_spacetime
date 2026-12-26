@@ -11,7 +11,10 @@ import {
   isReviewedSystemBody,
 } from "./reviewed-system-bodies";
 import { createGlassShaders } from "../transmission-lifecycle";
-import { orientStellarLight } from "./yellow-star-runtime";
+import type { StarSky } from "./stellar-parts";
+import { orientStellarLight } from "./stellar-runtime";
+import { createRadiationRing } from "./stellar-ring";
+import { starHeard, type StarHeard } from "./stellar-sound";
 import { createNativeIceLODRuntime } from "./native-ice-lod-runtime";
 import { createNativeVolcanicLODRuntime } from "./native-volcanic-lod-runtime";
 import { createPlanetWorkerClient } from "./planet-worker-client";
@@ -80,6 +83,7 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { spaceVista, SPACE_VISTAS } from "@sidereal/content/environment";
+import { starKind, type StarTraits } from "@sidereal/content/stars";
 import {
   surfaceVertex,
   skyVertex,
@@ -113,6 +117,8 @@ export interface SpaceBodyState {
   radius: number;
   seed: number;
   recipe?: PlanetRecipe;
+  /** What a star has of its own; without it, it is like most of its kind. */
+  star?: StarTraits;
 }
 export function material(
   scene: Scene,
@@ -216,13 +222,25 @@ export function createSpaceEnvironment(
   planetGlow.intensity = GLOW;
   planetGlow.isEnabled = false;
   const light = new Vector3(0.6, 1, -0.45).normalize();
+  /** The sky as it is, for what bends it: see `skyPlates` in the shader. */
+  const starSky: StarSky = {
+    cube: () => bakedSky?.cubeTexture,
+    bind(material) {
+      material.setTexture("nebula", nebula).setTexture("nebula2", violet);
+      material.setVector3("tint", tints.tint).setVector3("tint2", tints.tint2);
+      material.setFloat("gasStrength", tints.gas);
+    },
+  };
   const reviewedSystem = createReviewedSystemBodies(
     scene,
     root,
     planetWorker,
     heroShadows,
     planetGlow,
-    { ...options, lightDirection: light, manageGlowEnabled: false },
+    {
+      ...{ ...options, lightDirection: light },
+      ...{ manageGlowEnabled: false, sky: starSky },
+    },
   );
   const nebula = new Texture(
     SKY_URLS.nebula,
@@ -307,7 +325,9 @@ export function createSpaceEnvironment(
       });
   }
   const rotationClock = createPlanetRotationClock();
-  let rotationPaused = false;
+  let rotationPaused = false,
+    heard: StarHeard | undefined,
+    radiationRing: ReturnType<typeof createRadiationRing> | undefined;
   const visibilityRotation = () =>
     rotationClock.step(performance.now(), rotationPaused || document.hidden);
   if (typeof document !== "undefined")
@@ -749,6 +769,8 @@ export function createSpaceEnvironment(
         () => undefined,
       );
     },
+    /** The star of the last picture, for its sound. */
+    starHeard: () => heard,
     planetBuildSnapshot() {
       return {
         ...planetWorker.snapshot(),
@@ -885,13 +907,29 @@ export function createSpaceEnvironment(
           entries.delete(id);
         }
       const rangePlane = updateBodyRangePlane(scene.activeCamera, farPlane);
-      const star = options.bodies.find(
-        (body) =>
-          body.appearance === "yellow-main-sequence-r013" && !unseen(body),
-      );
+      // With two stars it is the one that looks larger from here.
+      let star: SpaceBodyState | undefined,
+        size = 0;
+      for (const body of options.bodies) {
+        if (body.kind !== "star" || !starKind(body.appearance) || unseen(body))
+          continue;
+        const seen =
+          body.radius /
+          Math.max(
+            1,
+            Math.hypot(body.x - options.x, body.y - options.y, body.height),
+          );
+        if (seen > size) [star, size] = [body, seen];
+      }
+      heard = star && starHeard(star, options, age);
+      if (star) radiationRing ??= createRadiationRing(scene);
+      radiationRing?.update(star, options, age);
       if (star && primaryLight) {
         tempStarPos.set(star.x - options.x, star.height, -(star.y - options.y));
-        orientStellarLight(primaryLight, tempStarPos, camera);
+        orientStellarLight(
+          ...([primaryLight, tempStarPos, camera] as const),
+          ...([star.appearance, star.star] as const),
+        );
       }
       if (primaryLight) primaryLight.direction.negateToRef(light).normalize();
       wallLight.update(jumped?.light);
@@ -1078,6 +1116,7 @@ export function createSpaceEnvironment(
         releaseLegacyEntryGlow(entry.glowMeshes);
         entry.lodRuntime?.dispose();
       }
+      radiationRing?.dispose();
       reviewedSystem.dispose();
       planetWorker.dispose();
       if (typeof document !== "undefined")

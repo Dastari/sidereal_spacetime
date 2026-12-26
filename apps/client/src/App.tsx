@@ -430,6 +430,7 @@ import { stationBerthsNow } from "./station-berth-board";
 import { stationWaysView } from "./station-ways";
 import { pirateNotice } from "./pirate-notice";
 import { stationAttackNotice } from "./station-attack";
+import { starWarning } from "./star-radiation";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
@@ -1872,6 +1873,23 @@ export default function App({
           authoredFlight.status.seatState !== "none")),
     ),
     ready = status === "ready";
+  const shieldRows =
+    c && ready && actor?.shipId
+      ? [...c.db.ownShipShields.iter()].filter(
+          (row) => row.shipId === actor.shipId,
+        )
+      : undefined;
+  const radiation =
+    c && ready && actor?.connected
+      ? starWarning(
+          [...c.db.ownShipRadiation.iter()].find(
+            (row) => row.shipId === actor.shipId,
+          ),
+          bodyDestinations(navigationBodies),
+          ship,
+          shieldRows?.reduce((sum, b) => sum + (b.powered ? b.chargeHp : 0), 0),
+        )
+      : undefined;
   const outsideView = allowsOutsideView({ atHelm: seated });
   const closeOutsideView = closesOutsideView({
     accepted: acceptedInterior,
@@ -3298,12 +3316,7 @@ export default function App({
     struck: ownStruck,
     shipHud: actor?.shipId
       ? {
-          shields:
-            ready && c
-              ? [...c.db.ownShipShields.iter()].filter(
-                  (row) => row.shipId === actor.shipId,
-                )
-              : undefined,
+          shields: shieldRows,
           propellant:
             ready && c
               ? (c.db.ownShipPropellant.shipId.find(actor.shipId) ?? undefined)
@@ -3546,7 +3559,8 @@ export default function App({
           ? ({ kind: "case" } as const)
           : undefined))
       : c && ready && actor?.connected
-        ? stationAttackNotice(c.db)
+        ? (stationAttackNotice(c.db) ??
+          (seated ? radiation?.notice : undefined))
         : undefined,
     stationStaff: onStationWays ? stationWays?.staff : undefined,
     suitWarning: suitWarning(
@@ -6608,6 +6622,7 @@ export default function App({
       },
       factoryAudio: worldSound.factoryMoment,
       bayAudio: worldSound.bayMoment,
+      starAudio: worldSound.starMoment,
       shipSystems:
         deliverInterior &&
         c &&
@@ -7168,12 +7183,14 @@ export default function App({
       : undefined;
     worldSound(sceneState.current, {
       repair: handRepairRow,
+      dialogue: !!scenePlayer.talkView() || !!talk.read(),
       entered: enteredWorld,
       work:
         ready && c && actor?.connected
           ? workReadings(c.db, actor.shipId, stationHere?.stationId)
           : undefined,
       systemId: sharedAdmission?.systemId,
+      radiation: evaBody || stationHere ? undefined : radiation,
       chargingDrive: jumpDrive?.own && jumpDrive.phase === "charging",
       // Visibility of another drive is for the picture only. The owner may
       // have several ships in view, but can hear just the one they're on.
