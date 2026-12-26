@@ -7,6 +7,10 @@ import {
   type StationFurnishWall,
 } from "@sidereal/content/station-furnish";
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
+import {
+  isBehindGlass,
+  stationScreens,
+} from "@sidereal/content/station-screens";
 import { ARMOURY_ROOM, armourySpare } from "@sidereal/sim/station-armoury";
 import { STATION_CHANNEL, stationChannel } from "@sidereal/sim/station-channel";
 import { berthFrame } from "@sidereal/sim/station-docking";
@@ -360,8 +364,19 @@ export function* stationRoomSteps(
     return meshes;
   };
 
-  const glowOf = (geometry: StationGeometry) =>
-    stationGlowCards(geometry.glows, materials.lampColor, layout.elevationM);
+  // Painted screens under a real one shine no more.
+  const glasses = stationScreens(plan.id).filter((s) => s.room === roomId),
+    glowOf = (geometry: StationGeometry) =>
+      stationGlowCards(
+        glasses.length
+          ? geometry.glows.filter(
+              ({ at: [x, up, y] }) =>
+                !glasses.some((glass) => isBehindGlass(glass, [x, -y, up])),
+            )
+          : geometry.glows,
+        materials.lampColor,
+        layout.elevationM,
+      );
   const interiorSolidOpts: StationGeometryOptions = fromSpace
     ? {}
     : { cullDownward: true };

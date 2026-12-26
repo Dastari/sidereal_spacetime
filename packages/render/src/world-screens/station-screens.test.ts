@@ -5,7 +5,10 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
-import { stationScreens } from "@sidereal/content/station-screens";
+import {
+  isBehindGlass,
+  stationScreens,
+} from "@sidereal/content/station-screens";
 import { createStationView } from "../station/station-view";
 import { attachStationScreens } from "./station-screens";
 
@@ -51,4 +54,16 @@ it("a screen hangs there while its own wall stands, whatever the wall across doe
   view.dispose();
   engine.dispose();
   vi.unstubAllGlobals();
+});
+
+it("lamps painted under a glass are covered, those round it are not", () => {
+  const wall = stationScreens("keystone").find(
+    (s) => s.id === "screen-hq-wall",
+  )!;
+  const [x, y, z] = wall.at;
+  expect(isBehindGlass(wall, [x + 0.03, y + 1.2, z + 0.7])).toBe(true);
+  // The strip under its frame, the board beside it, and a desk before it.
+  expect(isBehindGlass(wall, [x + 0.03, y, z - 1])).toBe(false);
+  expect(isBehindGlass(wall, [x, y + 3.4, z])).toBe(false);
+  expect(isBehindGlass(wall, [x + 2.4, y, z])).toBe(false);
 });

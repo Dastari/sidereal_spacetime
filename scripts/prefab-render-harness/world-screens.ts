@@ -252,7 +252,8 @@ async function main() {
     for (let i = 0; i < frames; i++) {
       if (i % 6 === 0) world.update(state());
       paint();
-      if (l.off) for (const node of glass()) node.setEnabled(false);
+      for (const node of glass())
+        for (const mesh of node.getChildMeshes()) mesh.isVisible = !l.off;
       ui!.invalidate();
       const from = realNow();
       tick(33);
