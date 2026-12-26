@@ -77,7 +77,7 @@ import {
   worldNodes,
 } from "./list";
 import { EVERYTHING, inspectorPages } from "./pages";
-import { pickSeen, type Seen } from "./pick";
+import { pickPressed, pickSeen, type Seen } from "./pick";
 import {
   developerScene,
   stationDecks,
@@ -1702,11 +1702,9 @@ export function openDeveloperMode(host: DeveloperHost) {
           return editor.put();
         }
         const at = spot(e),
-          hit = pickSeen(seen, at.x, at.y);
-        spotOn =
-          hit?.kind === "station"
-            ? pointIn(ground(e.clientX, e.clientY, openFloor()?.z))
-            : undefined;
+          on = pointIn(ground(e.clientX, e.clientY, openFloor()?.z)),
+          hit = pickPressed(seen, at.x, at.y, on?.station);
+        spotOn = hit?.kind === "station" ? on : undefined;
         select(
           hit && {
             ...hit,
