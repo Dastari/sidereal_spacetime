@@ -320,16 +320,19 @@ export function createAreaView(scene: Scene, root: TransformNode) {
           ambience.storm.perMinute > 0 ? (f.reducedFlash ? 0.25 : 0.6) : 0,
       });
       if (bright > 0) theBolt();
-      const now: AreaBoltNow | undefined = struck &&
-        !struck.deep &&
-        bright > 0 && {
-          ...{ center, seed: struck.seed, hue, ...lies },
-          size: struck.near ? NEAR_SIZE_M : FAR_SIZE_M,
-          run: strikeRun(struck.age),
-          light:
-            bright * (struck.near ? 1 : 0.85) * Math.max(moving * skyIn, fogIn),
-        };
-      bolt?.update(f.camera, now || undefined);
+      const now: AreaBoltNow | undefined =
+        struck && !struck.deep && bright > 0
+          ? {
+              ...{ center, seed: struck.seed, hue, ...lies },
+              size: struck.near ? NEAR_SIZE_M : FAR_SIZE_M,
+              run: strikeRun(struck.age),
+              light:
+                bright *
+                (struck.near ? 1 : 0.85) *
+                Math.max(moving * skyIn, fogIn),
+            }
+          : undefined;
+      bolt?.update(f.camera, now);
       const aimed =
           f.strikes?.length && !f.hidden
             ? theStrike().update(f.camera, {

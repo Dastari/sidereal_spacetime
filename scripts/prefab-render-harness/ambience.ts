@@ -114,6 +114,8 @@ async function main() {
       world.update({ ...state });
     },
     storm(kind: "near" | "far" | "deep" | "none", after = 0) {
+      // A strike at the ship belongs to its own picture only.
+      state.shipLightning = undefined;
       let best = 0;
       for (let t = 1_800_000_000; t < 1_800_001_200; t += 0.02) {
         const s = strikeAt({ perMinute: perMinute() }, t);
