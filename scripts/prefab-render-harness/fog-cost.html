@@ -26,12 +26,12 @@
         position: absolute;
         inset: 0;
         box-sizing: border-box;
-        padding: 28px 40px;
+        padding: clamp(12px, 3vw, 40px);
         overflow: auto;
         background: rgba(4, 7, 14, 0.8);
       }
       #big {
-        font-size: 76px;
+        font-size: clamp(22px, 3.2vw, 56px);
         font-weight: 700;
         line-height: 1.1;
         color: #7ff0b8;
@@ -39,11 +39,11 @@
       table {
         margin: 18px 0;
         border-collapse: collapse;
-        font-size: 28px;
+        font-size: clamp(15px, 1.5vw, 28px);
       }
       td,
       th {
-        padding: 5px 34px 5px 0;
+        padding: 5px clamp(10px, 2vw, 34px) 5px 0;
         text-align: left;
       }
       th {

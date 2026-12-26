@@ -3,6 +3,7 @@
  * One sheet a few metres below them, so nothing that flies is ever covered. Its pattern is that of the fog
  * (`area-fog.ts`) with finer threads; the flow carries it, opens it and heaps it. Only there while the flow is.
  */
+import { EffectWrapper } from "@babylonjs/core/Materials/effectRenderer";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
@@ -31,6 +32,17 @@ void main(){
 const fragmentSource = /* glsl */ `
 precision highp float;
 varying vec2 at;
+uniform sampler2D sheet;
+uniform vec4 flowAt;
+void main(){
+ gl_FragColor=texture2DLodEXT(sheet,(at+flowAt.xy)/flowAt.z+.5,0.);
+}`;
+
+// Shade the bank on its own world grid. The depth-tested sheet above only
+// composites it, regardless of window resolution or camera distance.
+const paintSource = /* glsl */ `
+precision highp float;
+varying vec2 vUV;
 uniform sampler2D areaNoise;
 uniform sampler2D flowSpeed;
 uniform sampler2D flowBody;
@@ -47,20 +59,21 @@ uniform vec4 lightAt[${FOG_LIGHTS}];
 uniform vec4 lightHue[${FOG_LIGHTS}];
 ${softCeiling(0.34, 1.9)}
 void main(){
+ vec2 at=(vUV-.5)*flowAt.z-flowAt.xy;
  float len=length(at);
  float there=(1.-smoothstep(${(REACH_M * 0.55).toFixed(1)},${REACH_M.toFixed(1)},len))*how.y;
  // Along the sheet it would be a hard line.
  vec3 ray=normalize(vec3(at.x,${HEIGHT_M.toFixed(1)},at.y)-eye);
  there*=smoothstep(.02,.22,abs(ray.y));
- if(there<.004)discard;
- vec2 uv=(at+flowAt.xy)/flowAt.z+.5;
+ if(there<.004){gl_FragColor=vec4(0.);return;}
+ vec2 uv=vUV;
  vec4 speed=texture2DLodEXT(flowSpeed,uv,0.);
  vec4 body=texture2DLodEXT(flowBody,uv,0.);
  float cell=2.5/flowAt.z;
  float east=texture2DLodEXT(flowBody,uv+vec2(cell,0.),0.).z;
  float south=texture2DLodEXT(flowBody,uv+vec2(0.,cell),0.).z;
  vec2 rise=vec2(east,south)-body.z;
- vec2 q=place.xy+(at-body.xy-speed.xy*flowAt.w)*how.x;
+ vec2 q=place.xy+(at-body.xy)*how.x;
  vec4 big=texture2DLodEXT(areaNoise,q+place.zw,0.);
  vec2 bend=(big.rg-.5)*.17;
  vec4 mid=texture2DLodEXT(areaNoise,q*4.+bend-place.zw*2.6,0.);
@@ -78,7 +91,7 @@ void main(){
  a+=heap*(.10+.42*thread*(.4+.6*lane));
  a+=stir*(.02+.45*thread*thread*(.35+.65*lane))*(1.-.45*hole);
  a=min(.62,a)*there;
- if(a<.003)discard;
+ if(a<.003){gl_FragColor=vec4(0.);return;}
  vec3 c=color*(.5+1.2*cloud*cloud);
  c+=glow*(.10+.34*cloud*thread+heap*(.10+.55*slope*slope)*(.4+.8*thread)+stir*.30*thread);
  float billow=.05+1.5*cloud*cloud*(.4+thread)+heap*slope*.8;
@@ -132,20 +145,34 @@ export function createFogStream(
     { vertexSource, fragmentSource },
     {
       attributes: ["position"],
-      uniforms: [
-        ...["worldViewProjection", "eye", "place", "flowAt", "how"],
-        ...["color", "glow", "strike", "strikeHue"],
-        ...["lights", "lightAt", "lightHue"],
-      ],
-      samplers: ["areaNoise", "flowSpeed", "flowBody"],
+      uniforms: ["worldViewProjection", "flowAt"],
+      samplers: ["sheet"],
       needAlphaBlending: true,
     },
   );
+  const paint = new EffectWrapper({
+    engine: scene.getEngine(),
+    name: "fogStreamPaint",
+    fragmentShader: paintSource,
+    uniforms: [
+      "eye",
+      "place",
+      "flowAt",
+      "how",
+      "color",
+      "glow",
+      "strike",
+      "strikeHue",
+      "lights",
+      "lightAt",
+      "lightHue",
+    ],
+    samplers: ["areaNoise", "flowSpeed", "flowBody"],
+  });
   material.alphaMode = Constants.ALPHA_PREMULTIPLIED;
   material.disableDepthWrite = true;
   material.backFaceCulling = false;
-  for (const name of ["areaNoise", "flowSpeed", "flowBody"])
-    material.setTexture(name, noise);
+  material.setTexture("sheet", noise);
   mesh.material = material;
   mesh.setEnabled(false);
   const how = new Vector4(),
@@ -153,11 +180,48 @@ export function createFogStream(
     color = new Vector3(),
     at = new Array<number>(FOG_LIGHTS * 4).fill(0),
     hue = new Array<number>(FOG_LIGHTS * 4).fill(0);
-  material.setArray4("lightAt", at);
-  material.setArray4("lightHue", hue);
+  let frame:
+    | { flow: FogFlow; camera: Camera; now: FogStreamNow; much: number }
+    | undefined;
+  paint.onApplyObservable.add(() => {
+    const { flow, camera, now, much } = frame!;
+    const { fog, strike } = now;
+    const effect = paint.effect;
+    effect.setTexture("areaNoise", noise);
+    effect.setTexture("flowSpeed", flow.speed);
+    effect.setTexture("flowBody", flow.body);
+    effect.setVector4("flowAt", flow.place as Vector4);
+    effect.setVector4("place", now.place as Vector4);
+    effect.setVector3("eye", camera.globalPosition);
+    effect.setVector4(
+      "how",
+      how.set(1 / (fog.scaleM * 4), much, fog.lanes, strike?.light ?? 0),
+    );
+    effect.setVector3("color", color.set(...fog.color));
+    effect.setVector3("glow", color.set(...fog.glow));
+    effect.setVector4(
+      "strike",
+      strikeAt.set(
+        ...([strike?.x ?? 0, strike?.y ?? 0, strike?.z ?? 0] as const),
+        strike?.near ? strike.light : 0,
+      ),
+    );
+    effect.setVector3("strikeHue", color.set(...(strike?.hue ?? [0, 0, 0])));
+    const lights = now.lights ?? [],
+      n = Math.min(FOG_LIGHTS, lights.length);
+    for (let i = 0; i < n; i++) {
+      const l = lights[i]!;
+      at.splice(i * 4, 4, l.x, l.y, l.z, l.reach);
+      hue.splice(i * 4, 4, ...l.color, 0);
+    }
+    effect.setFloat("lights", n);
+
+    effect.setArray4("lightAt", at);
+    effect.setArray4("lightHue", hue);
+  });
   return {
     mesh,
-    ready: () => material.isReady(mesh),
+    ready: () => material.isReady(mesh) && paint.isReady(),
     /** `shown` 0 to 1. */
     update(
       shown: number,
@@ -165,52 +229,21 @@ export function createFogStream(
       flow: FogFlow | undefined,
       now: FogStreamNow,
     ) {
-      const { fog, strike } = now,
-        much = shown * Math.min(1, fog.density * 1.25),
-        on = !!camera && !!flow && much > 0.004;
-      mesh.setEnabled(on);
-      if (!on) {
-        // A stream that is built anew would leave it with lost textures, and it would never be ready again.
-        material.setTexture("flowSpeed", noise);
-        material.setTexture("flowBody", noise);
+      const much = shown * Math.min(1, now.fog.density * 1.25);
+      if (!camera || !flow || much <= 0.004) {
+        mesh.setEnabled(false);
+        material.setTexture("sheet", noise);
         return;
       }
-      material.setTexture("flowSpeed", flow.speed);
-      material.setTexture("flowBody", flow.body);
+      frame = { flow, camera, now, much };
+      flow.paint(paint);
+      frame = undefined;
+      material.setTexture("sheet", flow.sheet);
       material.setVector4("flowAt", flow.place as Vector4);
-      material.setVector4("place", now.place as Vector4);
-      material.setVector3("eye", camera.globalPosition);
-      material.setVector4(
-        "how",
-        how.set(1 / (fog.scaleM * 4), much, fog.lanes, strike?.light ?? 0),
-      );
-      material.setVector3("color", color.set(...fog.color).clone());
-      material.setVector3("glow", color.set(...fog.glow).clone());
-      material.setVector4(
-        "strike",
-        strikeAt.set(
-          ...([strike?.x ?? 0, strike?.y ?? 0, strike?.z ?? 0] as const),
-          strike?.near ? strike.light : 0,
-        ),
-      );
-      material.setVector3(
-        "strikeHue",
-        color.set(...(strike?.hue ?? [0, 0, 0])).clone(),
-      );
-      const lights = now.lights ?? [],
-        n = Math.min(FOG_LIGHTS, lights.length);
-      for (let i = 0; i < n; i++) {
-        const l = lights[i]!;
-        at.splice(i * 4, 4, l.x, l.y, l.z, l.reach);
-        hue.splice(i * 4, 4, ...l.color, 0);
-      }
-      material.setFloat("lights", n);
-      if (n) {
-        material.setArray4("lightAt", at);
-        material.setArray4("lightHue", hue);
-      }
+      mesh.setEnabled(true);
     },
     dispose() {
+      paint.dispose();
       mesh.dispose();
       material.dispose();
     },

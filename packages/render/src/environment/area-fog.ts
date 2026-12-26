@@ -85,9 +85,15 @@ void main(){
  vec2 at=fogPlace.xy+p.xz*s+p.y*vec2(.41,-.29)*s;
  // Ships, shots and blasts have moved it, most of all at the height of the ships.
  vec4 stream=vec4(0.);
- vec2 inFlow=abs(p.xz+fogFlow.xy)/fogFlow.z;
- if(fogFlow.w>0.&&max(inFlow.x,inFlow.y)<.5)
-  stream=texture2DLodEXT(fogBody,(p.xz+fogFlow.xy)/fogFlow.z+.5,0.)*fogFlow.w*exp(-pow((p.y+6.)/42.,2.));
+ // Only the layers near the flight plane carry the wake. Fade before skipping
+ // the deeper layers, where a dependent texture read would delay both noise reads.
+ float height=abs(p.y+6.);
+ if(fogFlow.w>0.&&height<56.){
+  vec2 uv=(p.xz+fogFlow.xy)/fogFlow.z;
+  float h=height/42.;
+  // The clamped border of the flow texture is zero.
+  stream=texture2DLodEXT(fogBody,uv+.5,0.)*fogFlow.w*exp(-h*h)*(1.-smoothstep(34.,56.,height));
+ }
  at-=stream.xy*s;
  vec4 big=texture2DLodEXT(areaNoise,at+fogPlace.zw,0.);
  vec2 bend=(big.rg-.5)*.17;

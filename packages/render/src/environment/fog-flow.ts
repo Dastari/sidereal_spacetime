@@ -34,8 +34,7 @@ precision highp float;
 varying vec2 vUV;
 uniform vec4 field;   // metres across, seconds, size of a point, 0 to forget what was
 uniform vec4 moved;   // how far the picture went, sources
-uniform vec4 srcAt[${FOG_SOURCES}];
-uniform vec4 srcHow[${FOG_SOURCES}];
+uniform vec4 sources[${FOG_SOURCES * 3}]; // line, shape, velocity
 float along(vec2 p,vec4 line){
  vec2 way=line.zw-line.xy;
  return clamp(dot(p-line.xy,way)/max(.001,dot(way,way)),0.,1.);
@@ -52,7 +51,6 @@ uniform sampler2D bodyWas;
 uniform sampler2D areaNoise;
 uniform vec4 gusts;   // where the picture lies in the gusts and how far they have moved, how strong
 uniform vec4 ways;    // how fast it spreads (squared), what is left of the speed, whirls, what is left of the glow
-uniform vec4 srcGo[${FOG_SOURCES}];
 float press(float d){
  // Heaped fog runs apart, a hole fills only slowly.
  return d>0.?d:d*.2;
@@ -83,14 +81,15 @@ void main(){
  vec2 p=(vUV-.5)*field.x;
  for(int i=0;i<${FOG_SOURCES};i++){
   if(float(i)>=moved.z)break;
-  vec4 line=srcAt[i];
-  vec4 how=srcHow[i];
-  vec4 go=srcGo[i];
+  vec4 line=sources[3*i];
+  vec4 how=sources[3*i+1];
+  vec4 go=sources[3*i+2];
   vec2 off=p-mix(line.xy,line.zw,along(p,line));
   float far=length(off);
   if(far>how.x*3.+4.)continue;
   float core=1.-smoothstep(how.x*.55,how.x*1.25,far);
-  float rim=exp(-pow((far-how.x)/(how.x*.55+1.2),2.));
+  float edge=(far-how.x)/(how.x*.55+1.2);
+  float rim=exp(-edge*edge);
   vec2 arm=p-(line.xy+line.zw)*.5;
   vec2 to=go.xy+go.z*vec2(-arm.y,arm.x);
   v=mix(v,to,core*go.w);
@@ -122,8 +121,8 @@ void main(){
  vec2 p=(vUV-.5)*field.x;
  for(int i=0;i<${FOG_SOURCES};i++){
   if(float(i)>=moved.z)break;
-  vec4 line=srcAt[i];
-  vec4 how=srcHow[i];
+  vec4 line=sources[3*i];
+  vec4 how=sources[3*i+1];
   float far=length(p-mix(line.xy,line.zw,along(p,line)));
   if(far>how.x*1.5)continue;
   float core=1.-smoothstep(how.x*.5,how.x*1.15,far);
@@ -133,6 +132,22 @@ void main(){
  float edge=min(min(vUV.x,1.-vUV.x),min(vUV.y,1.-vUV.y));
  float held=smoothstep(0.,.06,edge);
  gl_FragColor=vec4(shift*held,clamp(body,-1.,1.1)*held,stir*held);
+}`;
+
+/** Interpolate in world space once, not in every slice and wisp. The old grid may have
+ * moved by several cells. After a jump the previous picture belongs to another field. */
+export const flowBlendFragment = /* glsl */ `
+precision highp float;
+varying vec2 vUV;
+uniform sampler2D bodyWas;
+uniform sampler2D bodyNow;
+uniform vec4 blendAt;
+void main(){
+ vec4 a=texture2DLodEXT(bodyWas,vUV+blendAt.xy,0.);
+ vec4 b=texture2DLodEXT(bodyNow,vUV,0.);
+ // A zero border lets every depth sample clamp, even as the grid moves.
+ vec2 edge=min(vUV,1.-vUV);
+ gl_FragColor=mix(a,b,blendAt.z)*step(blendAt.w,min(edge.x,edge.y));
 }`;
 
 /** What is left after `dt` when it is gone (to a twentieth) after `seconds`. */
@@ -170,10 +185,10 @@ export function createFogFlow(
     return;
   const points = POINTS[motion],
     m = FLOW_M / points;
-  const picture = (name: string) => {
+  const picture = (name: string, size = points) => {
     const target = new RenderTargetTexture(
       `fog-flow-${name}`,
-      points,
+      size,
       scene,
       ...([false, false, Constants.TEXTURETYPE_HALF_FLOAT, false] as const),
       ...([Texture.BILINEAR_SAMPLINGMODE, false, false] as const),
@@ -183,6 +198,9 @@ export function createFogFlow(
   };
   let speed = [picture("speed-a"), picture("speed-b")] as const,
     body = [picture("body-a"), picture("body-b")] as const;
+  const blended = picture("blended"),
+    // An integer multiple of the grid keeps fine threads fixed as the grid scrolls.
+    sheet = picture("sheet", motion === "full" ? 768 : 512);
   let failed = false;
   const wrap = (
     name: string,
@@ -194,7 +212,7 @@ export function createFogFlow(
       engine,
       name,
       fragmentShader,
-      uniforms: ["field", "moved", "srcAt", "srcHow", ...uniforms],
+      uniforms,
       samplers,
       onError: (_effect, errors) => {
         failed = true;
@@ -204,17 +222,22 @@ export function createFogFlow(
   const renderer = new EffectRenderer(engine),
     speeds = wrap(
       ...(["fogFlowSpeed", flowSpeedFragment] as const),
-      ["ways", "gusts", "srcGo"],
+      ["field", "moved", "sources", "ways", "gusts"],
       ["speedWas", "bodyWas", "areaNoise"],
     ),
     bodies = wrap(
       ...(["fogFlowBody", flowBodyFragment] as const),
-      ["heals"],
+      ["field", "moved", "sources", "heals"],
       ["speedNow", "bodyWas"],
+    ),
+    blend = wrap(
+      "fogFlowBlend",
+      flowBlendFragment,
+      ["blendAt"],
+      ["bodyWas", "bodyNow"],
     );
-  const at = new Array<number>(FOG_SOURCES * 4).fill(0),
-    how = new Array<number>(FOG_SOURCES * 4).fill(0),
-    go = new Array<number>(FOG_SOURCES * 4).fill(0),
+  const packed = new Float32Array(FOG_SOURCES * 12),
+    blendAt = new Vector4(),
     field = new Vector4(FLOW_M, FLOW_STEP_S, 1 / points, 0),
     moved = new Vector4(),
     ways = new Vector4(),
@@ -230,13 +253,11 @@ export function createFogFlow(
   const share = (effect: EffectWrapper["effect"]) => {
     effect.setVector4("field", field);
     effect.setVector4("moved", moved);
-    effect.setArray4("srcAt", at);
-    effect.setArray4("srcHow", how);
+    effect.setFloatArray4("sources", packed);
   };
   speeds.onApplyObservable.add(() => {
     const { effect } = speeds;
     share(effect);
-    effect.setArray4("srcGo", go);
     effect.setVector4("ways", ways);
     effect.setVector4("gusts", gusts);
     effect.setTexture("areaNoise", noise);
@@ -250,7 +271,13 @@ export function createFogFlow(
     effect.setTexture("speedNow", speed[1]);
     effect.setTexture("bodyWas", body[0]);
   });
-  const ready = () => !failed && speeds.isReady() && bodies.isReady();
+  blend.onApplyObservable.add(() => {
+    blend.effect.setVector4("blendAt", blendAt);
+    blend.effect.setTexture("bodyWas", body[1]);
+    blend.effect.setTexture("bodyNow", body[0]);
+  });
+  const ready = () =>
+    !failed && speeds.isReady() && bodies.isReady() && blend.isReady();
   function step(now: FogFlowNow) {
     const next = flowPlace(now.x, now.y, points);
     moved.x = (next.cx - cx) / points;
@@ -260,13 +287,23 @@ export function createFogFlow(
     if (fresh) moved.x = moved.y = 0;
     ({ cx, cz } = next);
     const sources = now.sources(FLOW_STEP_S, { x: cx * m, y: -cz * m });
-    sources.slice(0, FOG_SOURCES).forEach((s, i) => {
-      at.splice(i * 4, 4, s.ax, s.az, s.bx, s.bz);
-      go.splice(i * 4, 4, s.vx, s.vz, s.spin, s.grip);
-      // Never finer than the picture can hold.
-      how.splice(i * 4, 4, Math.max(m * 1.2, s.radius), s.push, s.heat, s.sink);
-    });
     moved.z = Math.min(FOG_SOURCES, sources.length);
+    for (let i = 0; i < moved.z; i++) {
+      const s = sources[i]!,
+        j = i * 12;
+      packed[j] = s.ax;
+      packed[j + 1] = s.az;
+      packed[j + 2] = s.bx;
+      packed[j + 3] = s.bz;
+      packed[j + 4] = Math.max(m * 1.2, s.radius);
+      packed[j + 5] = s.push;
+      packed[j + 6] = s.heat;
+      packed[j + 7] = s.sink;
+      packed[j + 8] = s.vx;
+      packed[j + 9] = s.vz;
+      packed[j + 10] = s.spin;
+      packed[j + 11] = s.grip;
+    }
     field.w = fresh ? 0 : 1;
     fresh = false;
     const heavy = Math.min(1, Math.max(0, now.weight)),
@@ -310,7 +347,15 @@ export function createFogFlow(
       }
       owed = Math.max(0, owed);
       place.set(now.x - cx * m, -now.y - cz * m, FLOW_M, owed);
-      return !fresh;
+      if (fresh) return false;
+      blendAt.set(
+        moved.x,
+        moved.y,
+        field.w ? owed / FLOW_STEP_S : 1,
+        1 / points,
+      );
+      renderer.render(blend, blended);
+      return true;
     },
     /** Out of the fog: the next one begins at rest. */
     forget() {
@@ -322,13 +367,18 @@ export function createFogFlow(
       return speed[0];
     },
     get body(): BaseTexture {
-      return body[0];
+      return blended;
+    },
+    sheet,
+    paint(effect: EffectWrapper) {
+      renderer.render(effect, sheet);
     },
     place: place as Readonly<Vector4>,
     dispose() {
-      for (const t of [...speed, ...body]) t.dispose();
+      for (const t of [...speed, ...body, blended, sheet]) t.dispose();
       speeds.dispose();
       bodies.dispose();
+      blend.dispose();
       renderer.dispose();
     },
   };
