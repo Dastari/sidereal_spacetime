@@ -45,7 +45,10 @@ export function shopPlace(
               return stationToWing(wing, [here.x, here.y]);
             },
           },
-          spot: [here.x, here.y],
+          // Read only when asked for: a view that reads it runs at every step.
+          get spot(): StationPoint {
+            return [here.x, here.y];
+          },
         }
       : undefined;
   }
