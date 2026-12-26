@@ -28,8 +28,15 @@ import type {
   DeveloperPlan,
   DeveloperShops,
 } from "@sidereal/sim/developer-change";
+import {
+  CHIT_LIMIT,
+  chitsOf,
+  CREDITS,
+  type Currency,
+} from "@sidereal/content/currencies";
 import type { EconomyAnswer } from "@sidereal/sim/economy-edit";
 import { setUpShelves } from "./station-economy";
+import { moneyOf } from "./wallet";
 import { leftCharacterSafety } from "./developer-safety";
 import { shipMotionOf } from "./ship-motion";
 import {
@@ -669,6 +676,32 @@ describe("stations and people", () => {
     undo(done.operationId);
     expect(answer().factors).toEqual({});
     expect(seen()).toEqual([]);
+  });
+
+  test("a player gets money and loses it again, and only the record of the wallet grows", () => {
+    const { characterId: id } = player,
+      has = (currency: Currency) => moneyOf(db(), id, currency),
+      chits = chitsOf("federation"),
+      before = has(CREDITS).balance,
+      give = (currency: Currency, amount: number): DeveloperChange => ({
+        ...{ do: "money", id, currency, amount },
+      });
+    const untouched = everything();
+    expect(plan(give(CREDITS, 250)).warnings.join()).toMatch("from nowhere");
+    expect(everything()).toEqual(untouched);
+    expect(() => plan(give(CREDITS, 250), player)).toThrow();
+
+    const done = does(give(CREDITS, 250));
+    expect(has(CREDITS).balance).toBe(before + 250n);
+    undo(done.operationId);
+    expect(has(CREDITS).balance).toBe(before);
+    expect(refused(give(CREDITS, -Number(before) - 1))).toMatch("Not enough");
+    expect(plan(give(CREDITS, 50_000)).sure).toBeUndefined();
+    expect(plan(give(CREDITS, 500_000)).sure).toMatch("Yes, 500,000 credits");
+    // A present opens nothing that somebody has to earn.
+    does(give(chits, 30));
+    expect(has(chits)).toMatchObject({ balance: 30n, earned: 0n });
+    expect(refused(give(chits, CHIT_LIMIT))).toMatch("cannot hold");
   });
 
   test("a small machine comes onto the floor for everybody, and goes while nothing lies in it", () => {

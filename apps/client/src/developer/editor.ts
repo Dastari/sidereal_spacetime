@@ -19,8 +19,14 @@ import {
   type ToolbarItem,
 } from "@sidereal/canvas-ui/kit";
 import {
+  CREDITS,
+  CURRENCIES,
+  type CurrencyInfo,
+} from "@sidereal/content/currencies";
+import {
   STATION_STAGE_NAMES,
   undoAndRedo,
+  MONEY_MOST,
   VESSEL_NAME_MOST,
   type DeveloperChange,
   type DeveloperDone,
@@ -60,6 +66,13 @@ export interface DeveloperEditCalls {
   shops(): Promise<string>;
   economy(): Promise<string>;
 }
+/** A whole number that was typed, in the range that one change may have. */
+const amountOf = (value: string) => {
+  const amount = Number(value.replace(/[\s,]/g, "") || NaN);
+  return Number.isInteger(amount) && amount && Math.abs(amount) <= MONEY_MOST
+    ? amount
+    : undefined;
+};
 export interface EditedThing {
   readonly kind: DeveloperKind;
   readonly id: string;
@@ -148,8 +161,10 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
   let named:
     | {
         title: string;
+        label?: string;
         accept: string;
         value: string;
+        good?: (value: string) => boolean;
         then: (v: string) => void;
       }
     | undefined;
@@ -221,7 +236,7 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
     try {
       const plan = await tryOut(change);
       if (looking !== mine || !plan) return;
-      if (!always && !plan.blocked && !plan.warnings.length) {
+      if (!always && !plan.blocked && !plan.warnings.length && !plan.sure) {
         await perform(change, plan);
         looking = undefined;
         return;
@@ -465,6 +480,22 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
     named = { title, accept, then, value: value.slice(0, VESSEL_NAME_MOST) };
     naming.open();
   };
+  const askMoney = ({ id, name }: EditedThing, currency: CurrencyInfo) => {
+    named = {
+      title: `How many ${currency.id === CREDITS ? "credits" : currency.name} for ${name}?`,
+      label: "Amount, with a minus to take them away",
+      ...{ accept: "See what it does", value: "" },
+      good: (value) => !!amountOf(value),
+      then: (value) =>
+        void begin(
+          { do: "money", id, currency: currency.id, amount: amountOf(value)! },
+          `Change the money of ${name}?`,
+          "Change it",
+          true,
+        ),
+    };
+    naming.open();
+  };
   const place = (kind: VesselKind, design: Design) =>
     askName("What is it called?", design.name, "Choose a place", (name) =>
       carry({
@@ -545,7 +576,23 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
       priority: 4,
       action: () => move(thing),
     };
-    if (kind === "person") return [{ kind: "separator", id: "edit" }, moveTool];
+    if (kind === "person")
+      return [
+        { kind: "separator", id: "edit" },
+        moveTool,
+        {
+          kind: "menu",
+          id: "money",
+          label: "Money",
+          icon: iconPainter("credits"),
+          priority: 3,
+          entries: CURRENCIES.map((currency) => ({
+            id: `money-${currency.id}`,
+            label: `${currency.name}…`,
+            action: () => askMoney(thing, currency),
+          })),
+        },
+      ];
     if (kind !== "ship" && kind !== "station") return [];
     const at = host.vessel(kind, id);
     if (!at) return [];
@@ -915,6 +962,8 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
         const n = named;
         naming.draw({
           ...{ title: n.title, value: n.value, max: VESSEL_NAME_MOST },
+          label: n.label,
+          good: n.good?.(n.value),
           acceptLabel: n.accept,
           change: (value) => {
             n.value = value;

@@ -43,6 +43,9 @@ export function withEconomyFactors<T>(factors: EconomyFactors, ask: () => T) {
 }
 export const factorOf = (id: string, field: EconomyField) =>
   current[id]?.[field] ?? 1;
+/** A sum of money that hangs on no good (`economy-sums.ts`). What costs something never costs nothing. */
+export const sumNow = (id: string, written: number) =>
+  Math.max(Math.min(1, written), Math.round(written * factorOf(id, "price")));
 /** Remembers what rests on prices or shelves, for as long as the same factors hold. */
 export function perEconomy<T>(make: () => T): () => T {
   const kept = new WeakMap<EconomyFactors, T>();

@@ -10,6 +10,7 @@ import halves from "./station-gate-halves.v1.json";
 import ring from "./station-gate-ring.v1.json";
 import wild from "./station-gate-wild.v1.json";
 import type { BlueprintSizeClassId } from "./construction-grammar";
+import { sumNow } from "./economy-factors";
 import type { StationPlan, StationPoint } from "./station-plan";
 
 /** A loose generator of a wild gate, in the upright circle round the way: its place on the circle (0 right,
@@ -85,7 +86,10 @@ export interface GateLook {
 }
 export type GateFares = Readonly<Record<BlueprintSizeClassId, number>>;
 /** Owner, 24 December 2026: 0, 100 and 300 to start with, and wild gates cost nothing. */
-const WATCH_FARES: GateFares = { XS: 0, S: 0, M: 100, L: 300, XL: 300 };
+export const WATCH_FARES: GateFares = { XS: 0, S: 0, M: 100, L: 300, XL: 300 };
+/** What a ship of this size pays now. */
+export const gateFareNow = (fares: GateFares, size: keyof GateFares) =>
+  sumNow("sum:gate-fare", fares[size]);
 
 const HALVES = halves as unknown as StationPlan,
   RING_LINE = ring as unknown as StationPlan,

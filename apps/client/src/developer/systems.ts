@@ -32,7 +32,6 @@ import {
   mapBodyOutline,
   moveMapBody,
   newAsteroidField,
-  newMapDepot,
   newMapGate,
   systemCenter,
 } from "@sidereal/content/system-map";
@@ -176,8 +175,7 @@ export const mapFile = (d: Doc) => ({
   text: `${JSON.stringify(d, null, 2)}\n`,
 });
 
-type NewThing =
-  "planet" | "moon" | "star" | "fields" | "zones" | "gates" | "depots";
+type NewThing = "planet" | "moon" | "star" | "fields" | "zones" | "gates";
 const NEW: Readonly<Record<NewThing, string>> = {
   planet: "planet",
   moon: "moon",
@@ -185,7 +183,6 @@ const NEW: Readonly<Record<NewThing, string>> = {
   fields: "asteroid field",
   zones: "zone",
   gates: "jump gate",
-  depots: "service depot",
 };
 const nodeOf = (list: SystemList, id: string) => `${list}:${id}`;
 const readNode = (node: string | undefined) => {
@@ -265,10 +262,6 @@ export function addThing(
     for (let n = 2; gates.some(({ name }) => name === gate.name); n++)
       gate.name = `New jump gate ${n}`;
     gates.push(gate);
-    return nodeOf(kind, id);
-  }
-  if (kind === "depots") {
-    (d.depots ??= []).push(newMapDepot(id, at.x, at.y));
     return nodeOf(kind, id);
   }
   const alike = d.bodies.filter(
@@ -1015,9 +1008,7 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
             ? "zone"
             : kind === "gates"
               ? "gate"
-              : kind === "depots"
-                ? "depot"
-                : "body",
+              : "body",
       id = `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
     let node: string | undefined;
     placing = undefined;
@@ -1164,14 +1155,7 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
     const now = draft();
     const make = (
       kind: NewThing,
-      icon:
-        | "planet"
-        | "asteroid"
-        | "map-pin"
-        | "star"
-        | "orbit"
-        | "jump-gate"
-        | "fuel",
+      icon: "planet" | "asteroid" | "map-pin" | "star" | "orbit" | "jump-gate",
     ) =>
       ({
         ...{ kind: "toggle", id: `new-${kind}`, label: `New ${NEW[kind]}` },
@@ -1192,7 +1176,6 @@ export function createSystemsRoom(ui: Ui, host: SystemsHost) {
             make("fields", "asteroid"),
             make("zones", "map-pin"),
             make("gates", "jump-gate"),
-            make("depots", "fuel"),
             {
               ...{ id: "rename", label: "Rename the draft" },
               icon: iconPainter("edit"),

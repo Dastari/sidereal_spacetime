@@ -6107,7 +6107,7 @@ export const ownReactions = db.view(
 export const ownDialogue = db.view(
   { name: "own_dialogue", public: true },
   t.array(ruleTables.ownDialogueProjection),
-  auth.gameView(dialogues.ownDialogue),
+  auth.gameView(priced(dialogues.ownDialogue)),
 );
 export const startTalk = db.reducer(
   { npcId: t.string() },
@@ -6131,12 +6131,12 @@ export const endScene = db.reducer(
 export const ownQuests = db.view(
   { name: "own_quests", public: true },
   t.array(ruleTables.ownQuestProjection),
-  auth.gameView(quests.ownQuests),
+  auth.gameView(priced(quests.ownQuests)),
 );
 export const ownQuestPast = db.view(
   { name: "own_quest_past", public: true },
   t.array(ruleTables.ownQuestPastProjection),
-  auth.gameView(quests.ownQuestPast),
+  auth.gameView(priced(quests.ownQuestPast)),
 );
 // What the character knows, and what they read or hear at this moment (#1783).
 export const ownKnowledge = db.view(

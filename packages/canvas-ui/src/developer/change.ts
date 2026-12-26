@@ -12,6 +12,7 @@ import {
   drawText,
   textWidth,
 } from "../kit/display/text";
+import { drawCheckbox } from "../kit/choices/toggles";
 import { drawTextField } from "../kit/forms/text-fields";
 import type { Rect } from "../layout";
 import { palette, type CanvasUI } from "../toolkit";
@@ -35,6 +36,8 @@ export interface DeveloperReviewProps {
   readonly plan?: {
     readonly lines: readonly string[];
     readonly warnings: readonly string[];
+    /** A box to tick before the button works. */
+    readonly sure?: string;
     readonly blocked?: string;
     readonly unplaced?: readonly DeveloperReviewUnplaced[];
   };
@@ -55,6 +58,7 @@ const LINE = 20;
 /** Always the same list first: what happens, and what to look out for. */
 export function createDeveloperReview(ui: CanvasUI, id: string) {
   const dialog = createDialog(ui, id);
+  let ticked: string | undefined;
   const list = (
     r: Rect,
     y: number,
@@ -78,11 +82,15 @@ export function createDeveloperReview(ui: CanvasUI, id: string) {
   };
   return {
     isOpen: dialog.isOpen,
-    open: dialog.open,
+    open() {
+      ticked = undefined;
+      dialog.open();
+    },
     close: dialog.close,
     draw(p: DeveloperReviewProps) {
       const { plan } = p,
-        blocked = plan?.blocked;
+        blocked = plan?.blocked,
+        sure = blocked ? undefined : plan?.sure;
       dialog.draw({
         title: p.title,
         subtitle: blocked
@@ -122,7 +130,7 @@ export function createDeveloperReview(ui: CanvasUI, id: string) {
                     : plan?.warnings.length
                       ? ("warning" as const)
                       : ("primary" as const),
-                  disabled: !plan,
+                  disabled: !plan || ticked !== sure,
                   pending: p.pending,
                   stay: true,
                   action: p.accept,
@@ -195,6 +203,20 @@ export function createDeveloperReview(ui: CanvasUI, id: string) {
           }
           y = list(r, y, "What happens", plan.lines, "check", palette.green);
           y = list(r, y, "Look out", plan.warnings, "warning", palette.gold);
+          if (sure)
+            y += drawCheckbox(
+              ui,
+              id + "-sure",
+              { ...r, y, h: 30 },
+              {
+                label: sure,
+                checked: ticked === sure,
+                change: (on) => {
+                  ticked = on ? sure : undefined;
+                  ui.invalidate();
+                },
+              },
+            );
           return y - r.y;
         },
       });
@@ -204,6 +226,10 @@ export function createDeveloperReview(ui: CanvasUI, id: string) {
 
 export interface DeveloperNameProps {
   readonly title: string;
+  /** What is typed. Without it: a name. */
+  readonly label?: string;
+  /** Whether it can be used. Without it: two letters do. */
+  readonly good?: boolean;
   readonly value: string;
   readonly max: number;
   readonly acceptLabel: string;
@@ -211,7 +237,7 @@ export interface DeveloperNameProps {
   readonly accept: () => void;
   readonly closed: () => void;
 }
-/** One line of text, for the name of a ship or station. */
+/** One line of text: the name of a ship or station, or an amount. */
 export function createDeveloperNameDialog(ui: CanvasUI, id: string) {
   const dialog = createDialog(ui, id);
   return {
@@ -219,7 +245,7 @@ export function createDeveloperNameDialog(ui: CanvasUI, id: string) {
     open: dialog.open,
     close: dialog.close,
     draw(p: DeveloperNameProps) {
-      const good = p.value.trim().length >= 2;
+      const good = p.good ?? p.value.trim().length >= 2;
       const accept = () => {
         if (!good) return;
         dialog.close();
@@ -244,7 +270,7 @@ export function createDeveloperNameDialog(ui: CanvasUI, id: string) {
         ],
         draw: (r) =>
           drawTextField(ui, id + "-text", r, {
-            label: "Name",
+            label: p.label ?? "Name",
             value: p.value,
             max: p.max,
             count: true,
