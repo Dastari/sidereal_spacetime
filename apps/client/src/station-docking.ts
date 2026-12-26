@@ -394,7 +394,7 @@ export function hangarStairsFoot(db: Db, at: { x: number; y: number }) {
     ),
     model = row && modelOf(db, row.shipId),
     door = model?.entries.find(({ id }) => id === row?.entryId);
-  if (!row || !door) return;
+  if (!row || !model || !door) return;
   const stairs = padStairs(
     { x: row.toX, y: row.toY, heading: row.toHeading },
     door,
