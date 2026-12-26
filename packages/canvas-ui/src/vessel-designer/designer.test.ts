@@ -309,3 +309,56 @@ test("what a new ship needs stays under the heading of its panel, however long t
   expect(at("before the ship can fly")).toBeGreaterThan(at("wren") + 24);
   ui.dispose();
 });
+
+test.each([
+  [960, 540],
+  [844, 390],
+])(
+  "short ship panel keeps its tabs clear and scrolls to the last material at %i × %i",
+  (w, h) => {
+    const review = vi.fn();
+    const f = open(
+      w,
+      {
+        checklist: {
+          title: "Before the ship can fly",
+          items: Array.from({ length: 9 }, (_, i) => ({
+            id: String(i),
+            label: "Need " + i,
+            done: i < 3,
+          })),
+          next: "The drones can begin now. The rest may also follow at the berth. Next: put in a reactor.",
+        },
+        order: {
+          prices: Array.from({ length: 12 }, (_, i) => ({
+            label: "Material " + i,
+            price: "40 of 40",
+            detail: "Station",
+          })),
+          total: "19 min",
+          label: "Check and start",
+          review,
+        },
+      },
+      h,
+    );
+    f.click("designer-sides-ship");
+    const words = vi.fn<(text: string, x: number, y: number) => void>();
+    f.ui.ctx.fillText = words;
+    const at = (text: string) =>
+      words.mock.calls.find(([t]) => t.toLowerCase() === text)?.[2];
+    f.paint();
+    const tabs = f.ui.hits.find(
+      (hit) => hit.id === "designer-sides-ship",
+    )!.rect;
+    expect(at("before the ship can fly")).toBeGreaterThan(tabs.y + tabs.h);
+    f.wheel(100, tabs.y + tabs.h + 35, 5000);
+    words.mockClear();
+    f.paint();
+    expect(at("material 11")).toBeGreaterThan(tabs.y + tabs.h);
+    expect(at("material 11")).toBeLessThan(at("to pay")!);
+    f.click("designer-review");
+    expect(review).toHaveBeenCalledOnce();
+    f.ui.dispose();
+  },
+);
