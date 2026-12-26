@@ -1,4 +1,5 @@
 import { originalCoolingJoint } from "../power-parts";
+import { sensorPart } from "../sensor-motion";
 import { primeCombatPick } from "../combat-pick";
 import { steps } from "../steps";
 import { shieldPart } from "../shield-motion";
@@ -590,6 +591,7 @@ export async function loadAuthoredStudy(
       materialKey: string;
       driveSource?: string;
       gunLamp?: string;
+      sensorLamp?: boolean;
       reactorLamp?: string;
       chargeLamp?: string;
       shieldLamp?: boolean;
@@ -846,6 +848,8 @@ export async function loadAuthoredStudy(
             options.reuseSources &&
             row.object.startsWith("mount:");
           // Each reactor lights up by itself, and each store shows its own charge.
+          const sensorLamp =
+            fitted && sensorPart(piece.id) && /^emit_[ab]/.test(original.name);
           const reactorLamp =
             options.gunLamps &&
             options.reuseSources &&
@@ -860,7 +864,12 @@ export async function loadAuthoredStudy(
           const shieldLamp =
             fitted && shieldPart(piece.id) && /^emit_[ab]/.test(original.name);
           const ownLamp =
-            drive || gunLamp || reactorLamp || chargeLamp || shieldLamp;
+            sensorLamp ||
+            drive ||
+            gunLamp ||
+            reactorLamp ||
+            chargeLamp ||
+            shieldLamp;
           if (options.mergeDeckStatic && !joint && !ownLamp) {
             if (/^(emit_.*@|scr_|SR_tex|trace\.)/.test(original.name)) {
               region = "deck-emit";
@@ -983,7 +992,13 @@ export async function loadAuthoredStudy(
                 clonedTextures.add(texture);
               // Drive lamps pulse every frame; gun lamps are steady while idle
               // and unfreeze on demand in gun-lamps.ts only when state changes.
-              if (drive || reactorLamp || chargeLamp || shieldLamp) {
+              if (
+                sensorLamp ||
+                drive ||
+                reactorLamp ||
+                chargeLamp ||
+                shieldLamp
+              ) {
                 material.metadata = {
                   ...material.metadata,
                   mutableMaterial: true,
@@ -1005,6 +1020,7 @@ export async function loadAuthoredStudy(
                 ? row.object.replace(/^propulsion:/, "mount-")
                 : undefined,
               gunLamp: gunLamp ? row.object : undefined,
+              sensorLamp,
               reactorLamp: reactorLamp ? reactorMount(row.object) : undefined,
               chargeLamp: chargeLamp ? row.object : undefined,
               shieldLamp,
@@ -1028,8 +1044,8 @@ export async function loadAuthoredStudy(
             placed = adjusted.geometry;
             transform = adjusted.transform;
           }
-          if (joint || shieldLamp) {
-            group.joint = joint ?? "shieldLamp";
+          if (joint || sensorLamp || shieldLamp) {
+            group.joint = joint ?? (sensorLamp ? "scanBase" : "shieldLamp");
             group.frame ??= transform;
           }
           const start = group.geometry.indices.length;
@@ -1106,6 +1122,7 @@ export async function loadAuthoredStudy(
         ...(group.paintSpans ? { paintSpans: group.paintSpans } : {}),
         ...(group.driveSource ? { driveSource: group.driveSource } : {}),
         ...(group.gunLamp ? { gunLamp: group.gunLamp } : {}),
+        ...(group.sensorLamp ? { sensorLamp: true } : {}),
         ...(group.reactorLamp ? { reactorLamp: group.reactorLamp } : {}),
         ...(group.chargeLamp ? { chargeLamp: group.chargeLamp } : {}),
         ...(group.shieldLamp ? { shieldLamp: true } : {}),

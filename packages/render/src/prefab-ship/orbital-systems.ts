@@ -113,6 +113,7 @@ export function shipSystems(
     if (!mesh.metadata?.authoredStudy || !(m instanceof PBRMaterial)) continue;
     // The lamps of engines and guns follow the state of their own machine.
     if (
+      mesh.metadata?.sensorLamp ||
       mesh.metadata?.driveSource ||
       mesh.metadata?.gunLamp ||
       mesh.metadata?.shieldLamp ||
