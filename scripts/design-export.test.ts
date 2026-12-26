@@ -8,7 +8,12 @@ import {
   STATION_BLUEPRINT_SCHEMA,
 } from "../packages/sim/src/station-draft";
 import { peopleForPlan, peopleOfPlan } from "../packages/sim/src/people-draft";
-import { DEFINITIONS_FILE, designFiles, type DesignRows } from "./design-files";
+import {
+  DEFINITIONS_FILE,
+  designFiles,
+  type DesignRows,
+  ECONOMY_FILE,
+} from "./design-files";
 
 const none: DesignRows = { maps: [], blueprints: [], definitions: [] };
 const byPath = (rows: Partial<DesignRows>) =>
@@ -84,4 +89,25 @@ it("keeps only the definitions that differ from what ships with the game", () =>
     names: ["weapon only"],
     value: { weapon: { changed: { damage: 5 }, only: { damage: 7 } } },
   });
+});
+
+it("keeps the economy only when somebody changed it, and only the numbers that differ", () => {
+  expect(byPath({}).has(ECONOMY_FILE)).toBe(false);
+  const as = { price: 1, stock: 1, swing: 1, comes: 1, goes: 1 };
+  const file = byPath({
+    economy: [
+      { ...as, id: "item:b", price: 1.2 },
+      { ...as, id: "item:a", goes: 0 },
+    ],
+  }).get(ECONOMY_FILE)!;
+  expect(file.value).toEqual({
+    "item:a": { goes: 0 },
+    "item:b": { price: 1.2 },
+  });
+  expect(file.differences(file.value)).toEqual([]);
+  expect(file.differences({ "item:a": { goes: 0 } })).toHaveLength(1);
+  // Everything put back: the file must become empty again.
+  expect(
+    byPath({ economy: [] }).get(ECONOMY_FILE)!.differences(file.value),
+  ).toHaveLength(2);
 });

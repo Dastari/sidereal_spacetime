@@ -119,6 +119,7 @@ import EquipScopedCargoItemReducer from "./equip_scoped_cargo_item_reducer";
 import EvaEmergencyReturnReducer from "./eva_emergency_return_reducer";
 import EvaServiceSuitReducer from "./eva_service_suit_reducer";
 import EvaSetHelmetSealReducer from "./eva_set_helmet_seal_reducer";
+import EvaSetNightVisionReducer from "./eva_set_night_vision_reducer";
 import EvaSetSuitReducer from "./eva_set_suit_reducer";
 import EvaToggleMaglockReducer from "./eva_toggle_maglock_reducer";
 import ExchangeSuitLockerReducer from "./exchange_suit_locker_reducer";
@@ -331,6 +332,7 @@ import * as DeveloperDefinitionsProcedure from "./developer_definitions_procedur
 import * as DeveloperDesignsProcedure from "./developer_designs_procedure";
 import * as DeveloperDraftProcedure from "./developer_draft_procedure";
 import * as DeveloperDraftListProcedure from "./developer_draft_list_procedure";
+import * as DeveloperEconomyProcedure from "./developer_economy_procedure";
 import * as DeveloperHistoryProcedure from "./developer_history_procedure";
 import * as DeveloperInspectProcedure from "./developer_inspect_procedure";
 import * as DeveloperLookProcedure from "./developer_look_procedure";
@@ -517,6 +519,7 @@ import VisibleCrewPresentationRow from "./visible_crew_presentation_table";
 import VisibleCrewStanceRow from "./visible_crew_stance_table";
 import VisibleDeliveryShipsRow from "./visible_delivery_ships_table";
 import VisibleDronesRow from "./visible_drones_table";
+import VisibleEconomyRow from "./visible_economy_table";
 import VisibleEvaBodiesRow from "./visible_eva_bodies_table";
 import VisibleEvaTetherLinksRow from "./visible_eva_tether_links_table";
 import VisibleFactoryLinesRow from "./visible_factory_lines_table";
@@ -1795,6 +1798,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleDronesRow),
+  visibleEconomy: __table({
+    name: 'visible_economy',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleEconomyRow),
   visibleEvaBodies: __table({
     name: 'visible_eva_bodies',
     indexes: [
@@ -2269,6 +2279,7 @@ const reducersSchema = __reducers(
   __reducerSchema("eva_emergency_return", EvaEmergencyReturnReducer),
   __reducerSchema("eva_service_suit", EvaServiceSuitReducer),
   __reducerSchema("eva_set_helmet_seal", EvaSetHelmetSealReducer),
+  __reducerSchema("eva_set_night_vision", EvaSetNightVisionReducer),
   __reducerSchema("eva_set_suit", EvaSetSuitReducer),
   __reducerSchema("eva_toggle_maglock", EvaToggleMaglockReducer),
   __reducerSchema("exchange_suit_locker", ExchangeSuitLockerReducer),
@@ -2483,6 +2494,7 @@ const proceduresSchema = __procedures(
   __procedureSchema("developer_designs", DeveloperDesignsProcedure.params, DeveloperDesignsProcedure.returnType),
   __procedureSchema("developer_draft", DeveloperDraftProcedure.params, DeveloperDraftProcedure.returnType),
   __procedureSchema("developer_draft_list", DeveloperDraftListProcedure.params, DeveloperDraftListProcedure.returnType),
+  __procedureSchema("developer_economy", DeveloperEconomyProcedure.params, DeveloperEconomyProcedure.returnType),
   __procedureSchema("developer_history", DeveloperHistoryProcedure.params, DeveloperHistoryProcedure.returnType),
   __procedureSchema("developer_inspect", DeveloperInspectProcedure.params, DeveloperInspectProcedure.returnType),
   __procedureSchema("developer_look", DeveloperLookProcedure.params, DeveloperLookProcedure.returnType),

@@ -72,6 +72,22 @@ it("asks again for a part of the program, but not for one with a mistake", async
   expect(wrong).toHaveBeenCalledOnce();
 });
 
+it("wants whole files after a part of the program did not arrive", async () => {
+  // It may have been the difference to an older one that failed.
+  const ask = async (file: string) => {
+    document.cookie = "";
+    line
+      .mockImplementationOnce(() => broken())
+      .mockResolvedValue(new Response("x"));
+    const read = window.fetch(file).then((answer) => answer.text());
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(await read).toBe("x");
+    return document.cookie;
+  };
+  expect(await ask("/assets/src-Ab_d-234.js")).toMatch(/^whole=1;/);
+  expect(await ask(FILE)).toBe("");
+});
+
 it("lets the engine ask again by the same rule", () => {
   const wait = (status: number, tries: number) =>
     FileToolsOptions.DefaultRetryStrategy(
