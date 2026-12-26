@@ -481,9 +481,10 @@ GLASS = -1.88, 1.19, 3.76, 1.78
 GLASS_2 = -1.08, 1.35, 2.16, 1.215
 
 
-def wall_case(p, back, glass=GLASS, out=0.305, gap=0.105, arm=0.20, cable=True):
+def wall_case(p, back, glass=GLASS, out=0.305, gap=0.105, arm=0.20, cable=True, glow=4):
     """The case behind a dark glass with its arms and its cable. `back` is the wall, `out` how far the rim behind the
-    glass stands from it, `gap` the air behind the case. Returns where the glass lies."""
+    glass stands from it, `gap` the air behind the case, `glow` how many hands' breadths of light lie on the wall.
+    Returns where the glass lies."""
     face, skin = back - out, back - gap
     x, z, w, h = glass
     top, half, run = z + h, w / 2 + 0.12, min(0.52, h * 0.3)
@@ -497,7 +498,7 @@ def wall_case(p, back, glass=GLASS, out=0.305, gap=0.105, arm=0.20, cable=True):
     p.prism("metal", octagon(-half, z - 0.13, half, top + 0.10, 0.17), face + 0.035, skin, "y", 0.022, 1, GRAPHITE * 1.5)
     # Light from its back falls on the wall all round: that is what shows from steep above that it hangs free.
     with p.pin("screen"):
-        for i, shade in enumerate((0.55, 0.30, 0.15, 0.07)):
+        for i, shade in enumerate((0.55, 0.30, 0.15, 0.07)[:glow]):
             a, b = (octagon(-half - g, z - 0.13 - g, half + g, top + 0.10 + g, 0.17 + g * 0.6) for g in (0.045 * i - 0.05, 0.045 * i - 0.005))
             for k in range(8):
                 p.flat("emit_a", [a[k], a[(k + 1) % 8], b[(k + 1) % 8], b[k]], 0, back - 0.004, shade=shade)

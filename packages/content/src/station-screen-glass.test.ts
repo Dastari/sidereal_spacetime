@@ -4,10 +4,14 @@ import { KEYSTONE_PLAN } from "./station-plan";
 import { placeGlass, SCREEN_GLASS, stationGlass } from "./station-screen-glass";
 
 it("every screen on a wall hangs at eye height and has a glass", () => {
-  const glass = stationGlass(KEYSTONE_PLAN, KEYSTONE_FURNISH);
+  const onWall = /^(chart\.|screen\.wall)/;
+  // Kiosks and the console of the drones have a glass too, but stand.
+  const glass = stationGlass(KEYSTONE_PLAN, KEYSTONE_FURNISH).filter((g) =>
+    onWall.test(g.piece),
+  );
   const screens = Object.values(KEYSTONE_FURNISH.rooms)
     .flat()
-    .filter(([piece]) => /^(chart\.|screen\.wall)/.test(piece));
+    .filter(([piece]) => onWall.test(piece));
   expect(glass.length).toBe(screens.length);
   expect(glass.length).toBeGreaterThan(80);
   for (const { at, heightM } of glass)

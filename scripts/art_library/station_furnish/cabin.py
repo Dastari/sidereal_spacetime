@@ -1488,7 +1488,7 @@ def _(p):
 @fitting("cabin.screen.wall", (2.0, 0.25, 1.6875), "Wall screen on two arms, two tiles wide, for a camera or a page of the ship", "cabin")
 def _(p):
     x, z, w, h = glass = -0.80, 0.66, 1.60, 0.90
-    wall_case(p, 0.125, glass, out=0.22, gap=0.06, arm=0.125, cable=False)
+    wall_case(p, 0.125, glass, out=0.22, gap=0.06, arm=0.125, cable=False, glow=2)
     p.light(0, -0.4, z + h / 2, "cool", 4, 0.3)
 
 
