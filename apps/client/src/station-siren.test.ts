@@ -53,3 +53,38 @@ it("calls once within reach, invalidates a pending call on departure and rearms 
   sounds.clear();
   expect(play.mock.calls[1]![5].stillActive()).toBe(false);
 });
+
+it("calls everybody out every eight seconds until it is over, and says so once", () => {
+  let time = 100;
+  const play = vi.fn(),
+    sounds = createStationSounds(
+      play,
+      () => 0,
+      () => time,
+    ),
+    said = (level: string | undefined, seconds: number) => {
+      play.mockClear();
+      for (const end = time + seconds; time < end; time += 0.5)
+        sounds.update({
+          stationWays: {},
+          stationState: level && { level },
+        } as unknown as SceneState);
+      return play.mock.calls.map(([cue]) => cue as string);
+    };
+  // Whoever comes aboard a quiet station hears nothing.
+  expect(said(undefined, 5)).toEqual([]);
+  expect(said("notice", 5)).toEqual(["guide-turn", "guide-notice"]);
+  expect(said("evacuation", 20)).toEqual([
+    "guide-turn",
+    "guide-evacuate",
+    "guide-evacuate",
+    "guide-evacuate",
+  ]);
+  const last = play.mock.calls.at(-1)![5].stillActive;
+  expect(last()).toBe(true);
+  expect(said(undefined, 20)).toEqual(["guide-turn", "guide-clear"]);
+  expect(last()).toBe(false);
+  // Whoever arrives in the middle of it hears the call at once.
+  sounds.clear();
+  expect(said("evacuation", 1)).toEqual(["guide-evacuate"]);
+});

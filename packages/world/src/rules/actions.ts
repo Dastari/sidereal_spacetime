@@ -3,6 +3,7 @@ import { RULE_LIMITS, type Action } from "@sidereal/scripting/rules";
 import { tellPlace } from "../hidden-places";
 import { raiseAlarm } from "../station-alarm";
 import { heardAt } from "../station-hearing";
+import { setStationState, STORY_MS } from "../station-state";
 import { stationPlaceOf } from "../station-visit";
 import { warnByWatch } from "../station-watch";
 import { factsOf, noteKey, nowMs, type Context } from "./facts";
@@ -116,6 +117,17 @@ export function runAction(
       const place = stationPlaceOf(ctx, characterId);
       if (place?.stationId === stationId)
         raiseAlarm(ctx, stationId, heardAt(ctx, stationId, place) ?? place);
+      return;
+    }
+    case "station-state": {
+      const place = stationPlaceOf(ctx, characterId);
+      if (place?.stationId === stationId)
+        setStationState(ctx, stationId, {
+          level: action.level,
+          by: "story",
+          danger: action.level === "alert" && place.room ? [place.room] : [],
+          lastsMs: action.minutes ? action.minutes * 60_000 : STORY_MS,
+        });
       return;
     }
     case "tell-place":

@@ -341,9 +341,9 @@ export function createSoundscape(
     let count = 0;
     for (const other of playing.values()) if (other === cue) count++;
     if (count >= 4) return;
-    // Fetch the local call only on entering earshot. A walk away, all-clear
+    // Fetch a call of the panels only when it is due. A walk away, all-clear
     // or station change invalidates the warning while it decodes.
-    if (cue === "guide-alert" && from?.stillActive && !samples.ready(cue)) {
+    if (from?.stillActive && !samples.ready(cue)) {
       void samples.prepare(cue).then(() => {
         if (!disposed && from.stillActive?.() && samples.ready(cue))
           play(cue, level, pan, 0, rate, from);

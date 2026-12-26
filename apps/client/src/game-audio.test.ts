@@ -118,6 +118,28 @@ it("brings the storm and the dark music of an area and takes both away again", (
   expect(heard()).toMatchObject({ musicZone: "cabin" });
   expect(storm).toHaveBeenLastCalledWith(undefined);
 });
+it("filters thunder at the seated helm only for the interior view", () => {
+  const storm = vi.fn();
+  const tick = createWorldSound({
+    ...createGameAudio(),
+    storm,
+    update: vi.fn(),
+  });
+  for (const interior of [false, true]) {
+    tick(
+      {
+        ...deck,
+        interior,
+        seated: true,
+        selfCharacterId: "me",
+        mountShipId: "ship",
+      },
+      { cruise: false },
+    );
+    tick.areaMoment({ x: 0, y: 0, storm: 1, fields: [] });
+    expect(storm.mock.lastCall?.[0]?.inside).toBe(interior);
+  }
+});
 it("plays one step on accepted travel and never for a teleport or standing still", () => {
   const play = vi.fn(),
     tick = createWorldSound({ ...createGameAudio(), play, update: vi.fn() });

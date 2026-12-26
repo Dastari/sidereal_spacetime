@@ -19,6 +19,8 @@ const BODY_M = 0.28,
   TIGHT = 2,
   GRID_M = 0.25,
   STEP_M = 0.2,
+  /** So many places are looked at before a search may stop for a moment. */
+  LOOKS = 16,
   /** More than the largest deck has. */
   LOOKED_MOST = 150_000;
 
@@ -40,12 +42,17 @@ function floorOf(station: CompiledStation, deck: number) {
       )
     );
   };
-  const clear = (a: StationPoint, b: StationPoint, radiusM: number) => {
+  function* clear(
+    a: StationPoint,
+    b: StationPoint,
+    radiusM: number,
+  ): Generator<void, boolean> {
     const steps = Math.max(
       1,
       Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / STEP_M),
     );
     for (let i = 0; i <= steps; i++) {
+      if (i % LOOKS === LOOKS - 1) yield;
       const part = i / steps;
       if (
         !fits(a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part, radiusM)
@@ -53,8 +60,13 @@ function floorOf(station: CompiledStation, deck: number) {
         return false;
     }
     return true;
+  }
+  return {
+    fits,
+    clear,
+    /** Room at the places of the grid, as far as somebody looked. */
+    rooms: new Map<number, 0 | 1 | 2>(),
   };
-  return { fits, clear };
 }
 type Floor = ReturnType<typeof floorOf>;
 const rounded = (v: number) => Math.round(v * 100) / 100;
@@ -117,20 +129,29 @@ const NEXT = [
   [-1, -1],
 ] as const;
 
-function searchWay(
-  { fits, clear }: Floor,
+/** Runs a search to its end at once. */
+function atOnce<T>(search: Generator<void, T>): T {
+  for (;;) {
+    const { done, value } = search.next();
+    if (done) return value;
+  }
+}
+const searchWay = (...how: Parameters<typeof searchSteps>) =>
+  atOnce(searchSteps(...how));
+/** Stops now and then, so that a game can spread it over many frames. */
+function* searchSteps(
+  { fits, clear, rooms }: Floor,
   from: StationPoint,
   to: StationPoint,
   /** Then any place at ease so close to the end will do, and only that is the answer. */
   within = 0,
-): StationPoint[] | undefined {
-  if (!within && clear(from, to, EASY_M)) return [from, to];
+): Generator<void, StationPoint[] | undefined> {
+  if (!within && (yield* clear(from, to, EASY_M))) return [from, to];
   const point = (key: number): StationPoint => {
     const [i, j] = cellOf(key);
     return [i * GRID_M, j * GRID_M];
   };
   /** Room there: 0 none, 1 just enough, 2 enough to walk at ease. */
-  const rooms = new Map<number, 0 | 1 | 2>();
   const roomAt = (key: number) => {
     let room = rooms.get(key);
     if (room === undefined) {
@@ -144,7 +165,7 @@ function searchWay(
     const [x, y] = point(key);
     return Math.hypot(at[0] - x, at[1] - y);
   };
-  const near = (at: StationPoint, aroundM = 0) => {
+  function* near(at: StationPoint, aroundM = 0): Generator<void, number[]> {
     const list: number[] = [],
       ci = Math.round(at[0] / GRID_M),
       cj = Math.round(at[1] / GRID_M),
@@ -155,19 +176,20 @@ function searchWay(
         if (
           aroundM
             ? apart(key, at) <= aroundM && roomAt(key) > 1
-            : roomAt(key) && clear(at, point(key), SEARCH_M)
+            : roomAt(key) && (yield* clear(at, point(key), SEARCH_M))
         )
           list.push(key);
+        yield;
       }
     return list;
-  };
-  const goals = new Set(near(to, within));
+  }
+  const goals = new Set(yield* near(to, within));
   if (!goals.size) return undefined;
   const came = new Map<number, number>(),
     cost = new Map<number, number>(),
     done = new Set<number>(),
     open = heap();
-  for (const key of near(from)) {
+  for (const key of yield* near(from)) {
     cost.set(key, apart(key, from));
     open.push(key, apart(key, from) + apart(key, to));
   }
@@ -176,6 +198,7 @@ function searchWay(
     const key = open.pop();
     if (done.has(key)) continue;
     done.add(key);
+    if (!(done.size % 4)) yield;
     if (goals.has(key)) {
       end = key;
       break;
@@ -217,13 +240,38 @@ function searchWay(
       easy = all[i]!.easy;
     for (let k = i + 2; k < all.length; k++) {
       easy &&= all[k - 1]!.easy && all[k]!.easy;
-      if (!clear(all[i]!.at, all[k]!.at, easy ? EASY_M : SEARCH_M)) break;
+      if (!(yield* clear(all[i]!.at, all[k]!.at, easy ? EASY_M : SEARCH_M)))
+        break;
       next = k;
     }
     way.push(all[next]!.at);
     i = next;
   }
   return way;
+}
+
+/** So far beside a post one looks for a free place. */
+const BESIDE_M = [0.75, 1.25, 2];
+const floors = new WeakMap<CompiledStation, Map<number, Floor>>();
+/** The way of a body over one deck, round walls and furniture, with all doors open; from the next free
+ * place when somebody stands where nobody can walk. It stops every few steps: go on when there is time. */
+export function* walkSteps(
+  station: CompiledStation,
+  deck: number,
+  from: StationPoint,
+  to: StationPoint,
+): Generator<void, StationPoint[] | undefined> {
+  let decks = floors.get(station);
+  if (!decks) floors.set(station, (decks = new Map()));
+  let floor = decks.get(deck);
+  if (!floor) decks.set(deck, (floor = floorOf(station, deck)));
+  const way = yield* searchSteps(floor, from, to);
+  if (way || floor.fits(from[0], from[1], SEARCH_M)) return way;
+  for (const within of BESIDE_M) {
+    const start = yield* searchSteps(floor, to, from, within);
+    if (start) return yield* searchSteps(floor, start[0]!, to);
+  }
+  return undefined;
 }
 
 /** Between all stops, from the door they come through and back to it. Without a door they go round
@@ -258,7 +306,7 @@ export function walkableNear(
 ): StationPoint | undefined {
   const floor = floorOf(station, deck);
   if (floor.fits(at[0], at[1], SEARCH_M)) return at;
-  for (const within of [0.75, 1.25, 2]) {
+  for (const within of BESIDE_M) {
     const found = searchWay(floor, towards, at, within);
     if (found) return found[0];
   }
@@ -284,7 +332,7 @@ export function roundBlocked(
     )
       return `the way to ${name} ends somewhere else`;
     for (let i = 1; i < way.length; i++)
-      if (!clear(way[i - 1]!, way[i]!, BODY_M))
+      if (!atOnce(clear(way[i - 1]!, way[i]!, BODY_M)))
         return `something stands in the way to ${name}`;
     at = to;
   }

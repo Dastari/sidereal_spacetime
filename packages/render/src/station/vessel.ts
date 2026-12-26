@@ -52,6 +52,7 @@ import {
   attachStationBatteryLamps,
   stationPiecesWithBatteryLamps,
 } from "../station-battery-lamps";
+import { attachStationCranes, cranesNow } from "../cranes";
 import {
   attachStationMachines,
   stationPiecesWithoutMachineParts,
@@ -60,6 +61,7 @@ import { createStationPowerLights } from "../station-power-lights";
 import {
   attachStationSigns,
   type AttachedStationSigns,
+  type StationStateRow,
 } from "../station-signs/attach";
 import {
   createStationView,
@@ -100,6 +102,8 @@ interface StationSceneState {
   stationTalk?: { quiet?: boolean; busy?: boolean };
   /** Where something happened on the station a moment ago. */
   stationAlarm?: { deck: number; x: number; y: number; sinceMs: number };
+  /** What goes on at the station: its panels, lines and doors follow. */
+  stationState?: StationStateRow;
   shopStock?: readonly ShopStock[];
   shopPurchase?: ShopPurchase;
   rackSlots?: readonly RackSlotLook[];
@@ -188,7 +192,8 @@ export function createStationVessel(
     batteries = drawBattery
       ? attachStationBatteryLamps(scene, view, drawBattery)
       : undefined,
-    machines = drawBattery ? attachStationMachines(scene, view) : undefined;
+    machines = drawBattery ? attachStationMachines(scene, view) : undefined,
+    cranes = drawBattery ? attachStationCranes(scene, view) : undefined;
   const none: readonly Float32Array[] = [];
   let soft = {
     of: [none, none],
@@ -465,7 +470,17 @@ export function createStationVessel(
         nowMs: sharedMs,
         still: state.reducedMotion || state.reducedFlash,
       });
-      changed = lit || charged || moved || warned || changed;
+      const { shown, crates } = cranesNow(
+        view.station.plan,
+        state.stationWays?.cranes ?? [],
+        BigInt(Math.round(sharedMs * 1000)),
+      );
+      const carried = cranes?.update(
+        shown,
+        crates,
+        Number.isFinite(dt) ? dt : 0,
+      );
+      changed = lit || charged || moved || carried || warned || changed;
       shops.look(frame.deck, [at.x, at.y]);
       changed =
         shops.live({
@@ -483,6 +498,7 @@ export function createStationVessel(
           dt: Number.isFinite(dt) ? Math.min(dt, 0.1) : 0,
           sharedMs,
           alarm: state.stationAlarm,
+          escape: signs?.escape(),
           quiet: state.stationTalk?.quiet,
           busy: state.stationTalk?.busy,
           reducedMotion: state.reducedMotion,
@@ -503,6 +519,9 @@ export function createStationVessel(
         berths: state.stationBerths,
         supplies: state.stationSupplies,
         light: lights.rooms(),
+        state: state.stationState,
+        alarm: state.stationAlarm,
+        from: { deck: frame.deck, at: [at.x, at.y] },
       });
       return (
         signs.update(
@@ -605,6 +624,7 @@ export function createStationVessel(
       ways.dispose();
       view.dispose();
       machines?.dispose();
+      cranes?.dispose();
     },
   };
 }

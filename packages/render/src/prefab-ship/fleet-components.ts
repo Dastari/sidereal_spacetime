@@ -2,7 +2,7 @@ import { assetSha256 } from "../asset-digest";
 import cabin from "./cabin-kit.json";
 import pins from "./orbital-kit.json";
 import { isJumpPart } from "@sidereal/content/jump-parts";
-import { isShipLamp } from "@sidereal/content/ship-lamps";
+import { hasShipHead } from "@sidereal/content/ship-cameras";
 import type { AuthoredStudyPiece } from "@sidereal/content/wayfarer-authored-study";
 import type { LocalTemplate } from "./ship-view";
 import type { DressedShip } from "@sidereal/sim/ship-dresser";
@@ -112,7 +112,7 @@ export async function fleetComponents(
       // `../jump-drive` draws them.
       isJumpPart(component) ||
       // And `../ship-lamps` these.
-      isShipLamp(component)
+      hasShipHead(component)
     )
       continue;
     if (models.has(component)) ids.add(component);

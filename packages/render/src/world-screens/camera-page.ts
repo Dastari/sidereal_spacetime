@@ -171,7 +171,7 @@ export function createCameraPage(
           write(
             g,
             main.name.toUpperCase(),
-            [from, line, to - from - (time && !two ? px * 2.5 : 0)],
+            [from, line, to - from - (time && !two ? px * 2.95 : 0)],
             px,
           );
         }

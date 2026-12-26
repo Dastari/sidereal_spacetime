@@ -632,7 +632,7 @@ export function stationSigns(
 export const isOverheadSign = (f: StationFixture) => f.kind === "sign-hanging";
 
 /** Point at the middle of an opening; from inside it, straight through. */
-function aimAt(
+export function aimAt(
   from: StationPoint,
   node: WayNode,
   here?: StationRoom,
@@ -789,6 +789,19 @@ export interface StationDoorSign {
   access: StationAccess;
   /** The way in from the main halls. It also gets a header and a floor code. */
   entrance: boolean;
+}
+/** Where somebody stands who reads a door sign. At a counter that decides on which side of it they
+ * are; anywhere else they are as good as in the door. */
+export function doorSignReader({ kind, at, facing }: StationDoorSign) {
+  if (kind !== "counter") return at;
+  const back = COUNTER_FRONT_M + 0.5,
+    [x, y] = [
+      [0, 1],
+      [1, 0],
+      [0, -1],
+      [-1, 0],
+    ][facing]!;
+  return [at[0] - x! * back, at[1] - y! * back] satisfies StationPoint;
 }
 /** A plate for each side of every door that has a wall to put it on. */
 export function stationDoorSigns(
@@ -950,15 +963,18 @@ export interface StationGuide {
   to: string;
   distance: number;
   legs: StationGuideLeg[];
+  /** Where on a longer way it begins, metres: the lights of its parts then run on as one. */
+  fromM?: number;
 }
 /** The lit way from here to a room: one square-cornered line in each room. */
 export function stationGuide(
   ways: StationWays,
   place: WayPlace,
   to: string,
+  /** Another way than the shortest. */
+  path = ways.walk(place, to),
 ): StationGuide | undefined {
   const from = ways.start(place),
-    path = ways.walk(place, to),
     goal = ways.walked.get(to);
   if (!path || !goal) return;
   const legs: StationGuideLeg[] = [];
@@ -1097,7 +1113,7 @@ function insideLock(at: StationPoint, { lock, at: door, halfM = 0 }: WayNode) {
   );
 }
 /** Leave and reach doors squarely, with one straight run between. */
-function squareWay(
+export function squareWay(
   a: StationPoint,
   b: StationPoint,
   leaving?: "x" | "y",

@@ -82,12 +82,19 @@ it("never cuts: a jump into the middle of an area takes seconds", () => {
 
 it("strikes close by every 14 to 30 s with one far away between, and never three flashes in a second", () => {
   const storm = { perMinute: 60 / 22 },
-    begun = new Map<number, { at: number; near: boolean; deep: boolean }>();
+    begun = new Map<
+      number,
+      { at: number; near: boolean; deep: boolean; lastsS: number }
+    >();
   for (let i = 0; i < 20 * 3600; i++) {
     const at = 1_000_000 + i / 20,
       s = strikeAt(storm, at);
     if (s && !begun.has(s.n))
-      begun.set(s.n, { at, near: s.near, deep: s.deep });
+      begun.set(s.n, {
+        // The first may have begun before the clock of this test.
+        at: at - s.age,
+        ...{ near: s.near, deep: s.deep, lastsS: s.lastsS },
+      });
   }
   const all = [...begun.values()],
     close = all.filter((s) => s.near);
@@ -99,6 +106,9 @@ it("strikes close by every 14 to 30 s with one far away between, and never three
     expect(s.near).toBe(!all[i]!.near);
     // Also at the fastest pace, which is less than four times as fast, two begin more than a second apart.
     expect(s.at - all[i]!.at).toBeGreaterThan(5.9);
+    // And the glow of one is gone before the next.
+    expect(s.at - all[i]!.at).toBeGreaterThan(all[i]!.lastsS);
+    expect(s.lastsS).toBeLessThan(s.deep ? 16.3 : 12.1);
   });
   const deep = all.filter((s) => s.deep).length / (all.length - close.length);
   expect(deep).toBeGreaterThan(0.4);
@@ -123,14 +133,14 @@ it("the strikes do not change while a ship glides into a storm or out of it", ()
   }
   expect([...paces]).toEqual([60 / 22]);
 });
-it("its glow sinks for 4 to 6 seconds, softly, with flickers only for who wants them", () => {
+it("its glow sinks as long as the thunder rolls, softly, with flickers only for who wants them", () => {
   for (const seed of [7, 4242, 999_983]) {
-    const s = (age: number) => ({ age, seed, lastsS: 5.2 });
+    const s = (age: number) => ({ age, seed, lastsS: 9.5 });
     expect(strikeGlow(s(1)).light).toBeGreaterThan(0.6);
-    expect(strikeGlow(s(4)).light).toBeGreaterThan(0.05);
-    expect(strikeGlow(s(5.2)).light).toBe(0);
+    expect(strikeGlow(s(6)).light).toBeGreaterThan(0.12);
+    expect(strikeGlow(s(9.5)).light).toBe(0);
     let most = 0;
-    for (let age = 1, before = 0; age < 5.2; age += 0.02) {
+    for (let age = 1, before = 0; age < 9.5; age += 0.02) {
       const { flicker } = strikeGlow(s(age));
       // Faint, and no jump that would be a flash.
       expect(flicker - before).toBeLessThan(0.08);

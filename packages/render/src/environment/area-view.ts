@@ -14,10 +14,12 @@ import {
   prepareAmbience,
   STRIKE_RUN_S,
   strikeAt,
+  strikeBend,
   strikeBranches,
   strikeGlow,
   strikeLight,
   strikeRun,
+  strikeTurns,
   type Ambience,
   type AmbienceStrike,
 } from "@sidereal/sim/ambience";
@@ -92,6 +94,11 @@ export interface AreaStrike extends AmbienceStrike {
   readonly branches: readonly Line[];
 }
 type Line = readonly [StrikePoint, StrikePoint];
+/** A piece of the glow that stays, and how bright it is at its two ends. */
+interface GlowPiece {
+  readonly line: Line;
+  readonly ends: readonly [number, number];
+}
 /** Seconds in which fog and sky come in once they are built, when the ship is in them already. */
 const COME_IN_S = 1.6;
 /** A near strike runs through the fog this far below the ships, a deep one glows at the bottom of it or, at the
@@ -117,8 +124,9 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     along = false,
     lies = { along: Vector3.Zero(), across: Vector3.Zero() },
     lines: Pick<AreaStrike, "way" | "branches"> | undefined,
+    glowing: readonly GlowPiece[] = [],
     /** Where the last strike at a ship went: its glow does not fly with the ship. */
-    hitWay: { seed: number; way: Line } | undefined,
+    hitWay: { seed: number; way: readonly GlowPiece[] } | undefined,
     warmed = false,
     skyIn = 0,
     skyAge = 0,
@@ -129,7 +137,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     center = new Vector3(),
     inFog = new Vector3(),
     trails = Array.from({ length: FOG_TRAILS }, () => ({
-      ...{ from: new Vector3(), to: new Vector3(), light: 0 },
+      ...{ from: new Vector3(), to: new Vector3(), light: 0, endLight: 0 },
     })),
     stood = new Vector3(),
     from = new Vector3(),
@@ -195,24 +203,49 @@ export function createAreaView(scene: Scene, root: TransformNode) {
           point(b.from + b.length, b.length * b.slope, b.endS),
         ]),
       };
+      // The glow lies on the turns of the crack and is gone at both of its ends.
+      const turns = strikeTurns(s.seed),
+        on = (u: number, v = 0) => point(u, strikeBend(turns, u) + v, 0),
+        arm = strikeBranches(s.seed)
+          .slice(1, 5)
+          .reduce((a, b) => (b.length > a.length ? b : a));
+      glowing = [
+        { line: [on(-1), on(-0.5)], ends: [0.1, 0.9] },
+        { line: [on(-0.5), on(0)], ends: [0.9, 1] },
+        { line: [on(0), on(0.5)], ends: [1, 0.8] },
+        { line: [on(0.5), on(1)], ends: [0.8, 0] },
+        {
+          line: [
+            on(arm.from),
+            point(
+              arm.from + arm.length,
+              strikeBend(turns, arm.from) + arm.length * arm.slope,
+              0,
+            ),
+          ],
+          ends: [0.6, 0],
+        },
+      ];
     }
     // The scene goes with the ship.
     center.copyFrom(stood).addInPlace(from).addInPlaceFromFloats(-f.x, 0, f.y);
   }
   /** The glow that a strike leaves along these lines wanders a little and stays where it is in the system. */
   function leave(
-    lines: readonly Line[],
+    pieces: readonly GlowPiece[],
     light: number,
     age: number,
     f: AreaFrame,
   ) {
     trails.forEach((t, i) => {
-      const line = lines[i];
-      t.light = line && light > 0.004 ? light * (i ? 0.6 : 1) : 0;
-      if (!t.light) return;
+      const piece = light > 0.004 ? pieces[i] : undefined;
+      t.light = piece ? light * piece.ends[0] : 0;
+      t.endLight = piece ? light * piece.ends[1] : 0;
+      if (!piece) return;
+      // Where two pieces meet they wander together.
       for (const [to, p, turn] of [
-        [t.from, line![0], i * 2.1],
-        [t.to, line![1], i * 2.1 + 1.7],
+        [t.from, piece.line[0], i * 1.7],
+        [t.to, piece.line[1], i * 1.7 + 1.7],
       ] as const)
         to.set(
           p.x - f.x + 8 * Math.sin(age * 0.7 + turn),
@@ -363,20 +396,17 @@ export function createAreaView(scene: Scene, root: TransformNode) {
         });
         hitWay = {
           seed: aimed.seed,
-          way: [point(aimed.from), point(aimed.at)],
+          way: [
+            {
+              line: [point(aimed.from), point(aimed.at)],
+              ends: [0.2, 1],
+            },
+          ],
         };
       }
       const hitLeft = (aimed?.glow ?? 0) * 0.42;
-      if (hitLeft > left && hitWay) leave([hitWay.way], hitLeft, clock % 60, f);
-      else
-        leave(
-          struck?.near && lines
-            ? [lines.way, ...lines.branches.slice(1, FOG_TRAILS)]
-            : [],
-          left,
-          struck?.age ?? 0,
-          f,
-        );
+      if (hitLeft > left && hitWay) leave(hitWay.way, hitLeft, clock % 60, f);
+      else leave(struck?.near ? glowing : [], left, struck?.age ?? 0, f);
       // The flickers after it are deeper in the cloud than the strike was.
       const flickers = struck?.near && glow.flicker * 0.7 > bright;
       if (flickers)
