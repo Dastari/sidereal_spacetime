@@ -1019,6 +1019,21 @@ def clear_glass(r):
         r.hedge(x, y, turn, (("plant.fern", "plant.big", "plant.fern"), ("plant.flowers", "plant.sword", "plant.flowers"))[i % 2])
 
 
+def off_the_ways(r, side, at, half, a, b):
+    """The place nearest to `at`, between a and b, that is not over the way to a ship, or None."""
+    x0, y0 = ROOMS[r.id]["rect"][:2]
+    clear = 1.5 + 0.6 + half  # half of BERTH_HATCH_M in station-structure.ts, and its lamps
+    for way in PLAN["berths"]:
+        if way["room"] == r.id and way["normal"] == ([0, 1] if side == "n" else [1, 0]):
+            along = way["at"][0] - x0 if side == "n" else way["at"][1] - y0
+            if abs(at - along) < clear:
+                spots = [q for q in (along - clear, along + clear) if a + half <= q <= b - half]
+                if not spots:
+                    return None
+                at = min(spots, key=lambda q: abs(q - at))
+    return at
+
+
 def hung(scene):
     """The room with fittings on wall that is still bare. They hang high enough to leave the floor free."""
 
@@ -1036,12 +1051,19 @@ def hung(scene):
                     at = a + (b - a) * (i + 0.5) / k
                     kinds = ("shelf.wall.2", "slats.2", "screen.wall.1") if r.id in HOMELY else ("screen.wall.1", "chart.orbit" if (b - a) / k > 5 else "screen.wall.1")
                     piece = kinds[n % len(kinds)]
+                    spot = off_the_ways(r, side, at, SIZE[piece][0] / 2, a, b)
+                    if spot is None:
+                        piece = "screen.wall.1"
+                        spot = off_the_ways(r, side, at, SIZE[piece][0] / 2, a, b)
+                    n += 1
+                    if spot is None:
+                        continue
+                    at = spot
                     w, d = SIZE[piece]
                     if side == "n":
                         r.north(piece, at, d)
                     else:
                         r.east(piece, at, d)
-                    n += 1
         return r
 
     return make
