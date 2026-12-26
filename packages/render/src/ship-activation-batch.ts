@@ -3,6 +3,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
+import { fogShine } from "./environment/fog-shine";
 import { setMeshRole } from "./mesh-roles";
 
 // One indexed draw for all active ships, without dynamic lights, textures,
@@ -176,6 +177,7 @@ export function createCombatBatch(scene: Scene) {
   // Queue compilation during helm acquisition, before the first burst.
   material.isReady(mesh);
   let count = 0;
+  const shine = fogShine(scene);
   function strip(
     shape: Shape,
     x: number,
@@ -272,6 +274,16 @@ export function createCombatBatch(scene: Scene) {
       colour: number,
       intensity: number,
     ) {
+      if (shine.on)
+        shine.add(
+          ...([x, y, z, 24 + Math.min(110, radius * 9)] as const),
+          [
+            (colour >> 16) / 255,
+            ((colour >> 8) & 255) / 255,
+            (colour & 255) / 255,
+          ],
+          intensity * 0.8,
+        );
       strip(
         Shape.Flash,
         x - radius,

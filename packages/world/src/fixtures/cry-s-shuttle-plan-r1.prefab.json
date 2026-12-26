@@ -1,0 +1,683 @@
+{
+  "schema": "sidereal.ship-prefab.v1",
+  "revision": 1,
+  "decks": [
+    {
+      "index": 0,
+      "name": "Main deck"
+    }
+  ],
+  "edges": [
+    {
+      "id": "d-engine",
+      "deck": 0,
+      "a": [3, 1],
+      "b": [3, 2],
+      "type": "door.airlock"
+    },
+    {
+      "id": "personnel-inner",
+      "deck": 0,
+      "a": [5, 1],
+      "b": [5, 2],
+      "type": "door.airlock"
+    },
+    {
+      "id": "canopy-bow",
+      "deck": 0,
+      "a": [6, 0],
+      "b": [6, 4],
+      "type": "canopy"
+    }
+  ],
+  "skylights": [],
+  "id": "cry.s.shuttle-plan",
+  "name": "Quint",
+  "description": "One long crystal: the pilot sits behind its tip, and the lock is where it is widest.",
+  "faction": "Vitreous Choir",
+  "theme": "crystalline",
+  "volumes": [
+    {
+      "id": "hull",
+      "kind": "hull",
+      "height": "deck",
+      "deck": 0,
+      "tiles": [
+        {
+          "x": 6,
+          "y": 0,
+          "shape": "slope2",
+          "rot": 2,
+          "reflected": true
+        },
+        {
+          "x": 8,
+          "y": 1,
+          "shape": "slope2",
+          "rot": 2,
+          "reflected": true
+        },
+        {
+          "x": 8,
+          "y": 2,
+          "shape": "slope2",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": 3,
+          "shape": "slope2",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 0,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 1,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 2,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 3,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 4,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": 0,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 5,
+          "y": 3,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 6,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": 1,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        },
+        {
+          "x": 7,
+          "y": 2,
+          "shape": "square",
+          "rot": 0,
+          "reflected": false
+        }
+      ],
+      "spine": true,
+      "logo": true
+    },
+    {
+      "id": "spike-s",
+      "kind": "plate",
+      "height": "wing",
+      "deck": 0,
+      "tiles": [
+        {
+          "x": 1,
+          "y": -2,
+          "shape": "slope2",
+          "rot": 3,
+          "reflected": false
+        }
+      ]
+    },
+    {
+      "id": "spike-p",
+      "kind": "plate",
+      "height": "wing",
+      "deck": 0,
+      "tiles": [
+        {
+          "x": 1,
+          "y": 4,
+          "shape": "slope2",
+          "rot": 3,
+          "reflected": true
+        }
+      ]
+    }
+  ],
+  "mounts": [
+    {
+      "id": "personnel-outer",
+      "component": "airlock.exterior.md",
+      "attach": "edge",
+      "at": [4, 0],
+      "normal": "starboard"
+    },
+    {
+      "id": "main",
+      "component": "resonance-drive.aurelian.sm",
+      "attach": "face",
+      "at": [0, 2],
+      "normal": "aft"
+    },
+    {
+      "id": "rcs-stern-s",
+      "component": "rcs.sm",
+      "attach": "face",
+      "at": [0.5, 0],
+      "normal": "starboard"
+    },
+    {
+      "id": "rcs-stern-p",
+      "component": "rcs.sm",
+      "attach": "face",
+      "at": [0.5, 4],
+      "normal": "port"
+    },
+    {
+      "id": "rcs-bow-s",
+      "component": "rcs.sm",
+      "attach": "face",
+      "at": [5.5, 0],
+      "normal": "starboard"
+    },
+    {
+      "id": "rcs-bow-p",
+      "component": "rcs.sm",
+      "attach": "face",
+      "at": [5.5, 4],
+      "normal": "port"
+    },
+    {
+      "id": "rad-a",
+      "component": "radiator.sm",
+      "attach": "top",
+      "at": [1, 0.5]
+    },
+    {
+      "id": "rad-b",
+      "component": "radiator.sm",
+      "attach": "top",
+      "at": [1, 2.5]
+    },
+    {
+      "id": "rad-c",
+      "component": "radiator.sm",
+      "attach": "top",
+      "at": [2, 1.5]
+    },
+    {
+      "id": "reactor",
+      "component": "reactor.sm",
+      "attach": "interior",
+      "at": [0, 1],
+      "normal": "fore"
+    },
+    {
+      "id": "fuel",
+      "component": "fuel-tank.sm",
+      "attach": "interior",
+      "at": [0, 3],
+      "normal": "fore"
+    },
+    {
+      "id": "battery",
+      "component": "battery.sm",
+      "attach": "interior",
+      "at": [0, 0],
+      "normal": "fore"
+    },
+    {
+      "id": "coolant",
+      "component": "coolant-pump.sm",
+      "attach": "interior",
+      "at": [3, 3],
+      "normal": "starboard"
+    },
+    {
+      "id": "life",
+      "component": "life-support.sm",
+      "attach": "interior",
+      "at": [5, 0],
+      "normal": "port"
+    },
+    {
+      "id": "core",
+      "component": "computer-core.sm",
+      "attach": "interior",
+      "at": [5, 3],
+      "normal": "starboard"
+    },
+    {
+      "id": "helm",
+      "component": "console.navigation.sm",
+      "attach": "interior",
+      "at": [7, 1.5],
+      "normal": "fore"
+    },
+    {
+      "id": "gun",
+      "component": "laser-cannon.sm",
+      "attach": "top",
+      "at": [4, 1.5],
+      "tile": "gun"
+    }
+  ],
+  "fixtures": [
+    {
+      "id": "suits",
+      "design": "shipyard.equipment.wall-locker",
+      "at": [4.05, 3.05],
+      "facing": "starboard"
+    },
+    {
+      "id": "chair",
+      "design": "shipyard.equipment.pilot-seat",
+      "at": [6, 1.5],
+      "facing": "fore"
+    }
+  ],
+  "markings": {
+    "name": "QUINT",
+    "number": "VC-31",
+    "emblem": "crystal"
+  },
+  "sizeClass": "S",
+  "role": "Shuttle",
+  "rooms": [
+    {
+      "id": "eng",
+      "label": "RESONANCE",
+      "type": "engineering",
+      "deck": 0,
+      "rect": [0, 0, 3, 4],
+      "placedOnly": true
+    },
+    {
+      "id": "lock",
+      "label": "AIRLOCK",
+      "type": "airlock",
+      "deck": 0,
+      "rect": [3, 0, 5, 4],
+      "placedOnly": true
+    },
+    {
+      "id": "bridge",
+      "label": "APEX",
+      "type": "cockpit",
+      "deck": 0,
+      "rect": [5, 0, 10, 4],
+      "placedOnly": true
+    }
+  ],
+  "logic": {
+    "devices": [
+      {
+        "id": "personnel-controller",
+        "kind": "airlock-controller",
+        "cycleS": 3
+      },
+      {
+        "id": "personnel-inner-actuator",
+        "kind": "door",
+        "door": "personnel-inner"
+      },
+      {
+        "id": "personnel-inner-actuator-2",
+        "kind": "door",
+        "door": "d-engine"
+      },
+      {
+        "id": "personnel-outer-actuator",
+        "kind": "door",
+        "door": "personnel-outer"
+      },
+      {
+        "id": "personnel-inside",
+        "kind": "button",
+        "at": [5, 2.5],
+        "normal": "aft"
+      },
+      {
+        "id": "personnel-outside",
+        "kind": "button",
+        "at": [2.5, 0],
+        "normal": "starboard"
+      },
+      {
+        "id": "personnel-hall",
+        "kind": "button",
+        "at": [5, 2.5],
+        "normal": "fore"
+      },
+      {
+        "id": "personnel-hall-2",
+        "kind": "button",
+        "at": [3, 2.5],
+        "normal": "aft"
+      }
+    ],
+    "links": [
+      {
+        "id": "w.personnel-controller.inner.personnel-inner-actuator.comman",
+        "from": {
+          "device": "personnel-controller",
+          "port": "inner"
+        },
+        "to": {
+          "device": "personnel-inner-actuator",
+          "port": "command"
+        }
+      },
+      {
+        "id": "w.personnel-controller.inner.personnel-inner-actuator-2.comm",
+        "from": {
+          "device": "personnel-controller",
+          "port": "inner"
+        },
+        "to": {
+          "device": "personnel-inner-actuator-2",
+          "port": "command"
+        }
+      },
+      {
+        "id": "w.personnel-controller.outer.personnel-outer-actuator.comman",
+        "from": {
+          "device": "personnel-controller",
+          "port": "outer"
+        },
+        "to": {
+          "device": "personnel-outer-actuator",
+          "port": "command"
+        }
+      },
+      {
+        "id": "w.personnel-inner-actuator.state.personnel-controller.inner-",
+        "from": {
+          "device": "personnel-inner-actuator",
+          "port": "state"
+        },
+        "to": {
+          "device": "personnel-controller",
+          "port": "inner_state"
+        }
+      },
+      {
+        "id": "w.personnel-inner-actuator-2.state.personnel-controller.inne",
+        "from": {
+          "device": "personnel-inner-actuator-2",
+          "port": "state"
+        },
+        "to": {
+          "device": "personnel-controller",
+          "port": "inner_state_2"
+        }
+      },
+      {
+        "id": "w.personnel-outer-actuator.state.personnel-controller.outer-",
+        "from": {
+          "device": "personnel-outer-actuator",
+          "port": "state"
+        },
+        "to": {
+          "device": "personnel-controller",
+          "port": "outer_state"
+        }
+      },
+      {
+        "id": "w.personnel-inside.pressed.personnel-controller.cycle",
+        "from": {
+          "device": "personnel-inside",
+          "port": "pressed"
+        },
+        "to": {
+          "device": "personnel-controller",
+          "port": "cycle"
+        }
+      },
+      {
+        "id": "w.personnel-controller.light.personnel-inside.light",
+        "from": {
+          "device": "personnel-controller",
+          "port": "light"
+        },
+        "to": {
+          "device": "personnel-inside",
+          "port": "light"
+        }
+      },
+      {
+        "id": "w.personnel-outside.pressed.personnel-controller.cycle",
+        "from": {
+          "device": "personnel-outside",
+          "port": "pressed"
+        },
+        "to": {
+          "device": "personnel-controller",
+          "port": "cycle"
+        }
+      },
+      {
+        "id": "w.personnel-controller.light.personnel-outside.light",
+        "from": {
+          "device": "personnel-controller",
+          "port": "light"
+        },
+        "to": {
+          "device": "personnel-outside",
+          "port": "light"
+        }
+      },
+      {
+        "id": "w.personnel-hall.pressed.personnel-controller.open-inner",
+        "from": {
+          "device": "personnel-hall",
+          "port": "pressed"
+        },
+        "to": {
+          "device": "personnel-controller",
+          "port": "open_inner"
+        }
+      },
+      {
+        "id": "w.personnel-controller.light.personnel-hall.light",
+        "from": {
+          "device": "personnel-controller",
+          "port": "light"
+        },
+        "to": {
+          "device": "personnel-hall",
+          "port": "light"
+        }
+      },
+      {
+        "id": "w.personnel-hall-2.pressed.personnel-controller.open-inner",
+        "from": {
+          "device": "personnel-hall-2",
+          "port": "pressed"
+        },
+        "to": {
+          "device": "personnel-controller",
+          "port": "open_inner"
+        }
+      },
+      {
+        "id": "w.personnel-controller.light.personnel-hall-2.light",
+        "from": {
+          "device": "personnel-controller",
+          "port": "light"
+        },
+        "to": {
+          "device": "personnel-hall-2",
+          "port": "light"
+        }
+      }
+    ]
+  },
+  "mountTiles": [
+    {
+      "id": "gun",
+      "kind": "fixed",
+      "size": "SM",
+      "at": [4, 1.5],
+      "facing": "fore"
+    }
+  ]
+}

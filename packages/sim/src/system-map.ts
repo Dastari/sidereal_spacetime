@@ -246,6 +246,14 @@ export function validateSystemMap(doc: SystemMapDocument) {
     if (b.star !== undefined) {
       if (b.kind !== "star") throw Error(`${b.name} is not a star`);
       const { temperatureK, ageGyr, colour } = b.star;
+      for (const [key, what] of [
+        ["radiationM", "Reach of the radiation"],
+        ["radiationPerS", "Strength of the radiation"],
+      ] as const) {
+        const value = b.star[key],
+          { min, max } = STAR_LIMITS[key];
+        if (value !== undefined) finite(value, min, max, what);
+      }
       if (temperatureK !== undefined)
         finite(
           ...([temperatureK, STAR_LIMITS.temperatureK.min] as const),
