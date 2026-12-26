@@ -76,15 +76,25 @@ export function frame(
   ui.panels.push(bounds);
   ui.ctx.fillStyle = alpha(uiTheme.colors.background, 0.96);
   ui.ctx.fillRect(bounds.x, bounds.y, bounds.w, bounds.h);
+  const compact = w < 315 || h < 300,
+    backW = compact ? 68 : 92,
+    bh = compact ? Math.max(36, 48 / ui.scale) : 48;
   let start = x,
     right = x + w;
   if (spec.closable !== false) {
-    drawButton(ui, spec.id + "-close", "Back", { x, y, w: 92, h: 48 }, back, {
-      icon: "arrow-left",
-      disabled: spec.closeDisabled,
-      fontSize: 17,
-    });
-    start += 104;
+    drawButton(
+      ui,
+      spec.id + "-close",
+      "Back",
+      { x, y, w: backW, h: bh },
+      back,
+      {
+        icon: compact ? undefined : "arrow-left",
+        disabled: spec.closeDisabled,
+        fontSize: 17,
+      },
+    );
+    start += backW + 12;
   }
   const tools = [
     ...(spec.headerAction ? [spec.headerAction] : []),
@@ -93,7 +103,7 @@ export function frame(
   for (const a of tools.reverse()) {
     const width = a.icon ? 48 : Math.min(150, (w - 112) / tools.length - 8);
     right -= width;
-    const r = { x: right, y, w: width, h: 48 };
+    const r = { x: right, y, w: width, h: bh };
     const act = () => a.onActivate(r);
     if (a.icon)
       iconButton(ui, a.id, a.label, a.icon, r, act, {
@@ -111,10 +121,10 @@ export function frame(
       ui,
       nameText(spec.title) + (spec.unsaved ? " *" : spec.busy ? " …" : ""),
       start,
-      y + 12,
+      y + (bh - 22) / 2,
       { size: w < 400 ? 19 : 22, width: right - start, color: palette.text },
     );
-  let dy = 60;
+  let dy = bh + 12;
   if (spec.tabs) {
     drawTabs(ui, spec.id + "-tabs", { x, y: y + dy, w, h: 48 }, spec.tabs);
     dy += 56;

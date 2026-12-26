@@ -1,3 +1,6 @@
+import { SKILL_RANKS } from "@sidereal/content/progression";
+import { economyFactors } from "@sidereal/content/economy-factors";
+import { orderChoice, gradeHint } from "@sidereal/content/material-grades";
 import { itemKey } from "@sidereal/content/material-stock";
 /**
  * Machines and belts of a station or a ship in the client (#565): the machine beside the
@@ -23,6 +26,9 @@ import type { LineStock } from "@sidereal/sim/factory-line";
 import {
   MAX_BATCHES,
   orderLimit,
+  limitsAt,
+  workChoices,
+  offeredStock,
   orderOpen,
 } from "@sidereal/sim/factory-orders";
 import {
@@ -283,7 +289,7 @@ interface Draft {
 }
 /** The machine as it will be with a drafted order: the same belts, other goods. */
 function withDraft(
-  { catalog, plant, links, order: last }: MachineSnapshot,
+  { catalog, plant, links, order: last, recipes }: MachineSnapshot,
   draft: Draft,
 ): Partial<MachineSnapshot> {
   const order = {
@@ -293,14 +299,18 @@ function withDraft(
     active: false,
     limit: MAX_BATCHES,
   };
-  const target = draft.product ?? plant.target;
-  if (target === plant.target) return { order };
+  if (!draft.product) return { order };
+  const work = draft.product.includes("|")
+    ? recipes?.find((p) => orderChoice(p) === draft.product)
+    : undefined;
+  const target = work?.id ?? draft.product.split("|")[0]!;
+  if (target === plant.target && work === plant.work) return { order };
   const parts = Object.keys(
-    recipeOf(catalog, { ...plant, target })?.inputs ?? {},
+    recipeOf(catalog, { ...plant, target, work })?.inputs ?? {},
   );
   return {
     order: { ...order, done: 0 },
-    plant: { ...plant, target },
+    plant: { ...plant, target, work },
     links: links?.map((link, i) => ({
       ...link,
       state: link.port.includes("_in") ? ("empty" as const) : link.state,
@@ -356,8 +366,10 @@ export function openMachineService(
     made.map((batches) => ({ made: batches * output }));
   let last = performance.now();
   let line: ReturnType<typeof createFloorLine> | undefined;
+  let hint: string | undefined;
   let recipes: MachineSnapshot["recipes"],
-    recipesOf = "";
+    recipesOf = "",
+    recipeFactors = economyFactors();
   let draft: Draft | undefined;
   let of = "",
     /** The lane of the machine that the window is about. */
@@ -395,14 +407,35 @@ export function openMachineService(
     if (!lanesOf(floor.state, machine).includes(lane)) lane = machine;
     // Orders are for one lane; what lies in the machine is one storage.
     const laneId = lane;
-    if (line?.floor !== floor || recipesOf !== laneId) {
+    if (
+      line?.floor !== floor ||
+      recipesOf !== laneId ||
+      recipeFactors !== economyFactors()
+    ) {
+      recipeFactors = economyFactors();
       recipesOf = laneId;
       const own = floor.state.plants[laneId];
+      const limits = limitsAt(
+        floor,
+        laneId,
+        connection.db.ownSkills?.iter() ?? [],
+        SKILL_RANKS,
+      );
+      hint =
+        own &&
+        (own.facility === "smelter" || own.facility === "chemical_refinery")
+          ? gradeHint(limits.grade)
+          : undefined;
+      const held =
+        own?.size === "sm" && connection.db.ownInventoryItems
+          ? offeredStock(own, carriedStacks(connection.db))
+          : undefined;
       recipes = [...floor.catalog.values()]
+        .flatMap((p) => workChoices(p, floor.catalog, limits, held))
         .filter(
-          ({ id, recipe }) =>
-            id === own?.target ||
-            (recipe && !orderLimit(floor, laneId, id, isInventoryItem)),
+          (p) =>
+            (p.id === own?.target && !p.recipe?.id.startsWith("workshop/")) ||
+            (p.recipe && !orderLimit(floor, laneId, p.id, isInventoryItem, p)),
         )
         .map((p) => (own ? madeIn(p, own.facility) : p));
       line = namedLine(floor, row);
@@ -429,9 +462,16 @@ export function openMachineService(
       );
     const actions: Omit<MachineActions, "showLine"> = {
       choose: (product) => {
-        change({ product });
+        change(
+          product.includes("workshop/accept/")
+            ? { product, batches: 1, endless: false }
+            : { product },
+        );
         // Now, not at Start: the hand slot takes only goods for what it makes.
-        if (waits && product !== plant.target)
+        if (
+          waits &&
+          product !== (plant.work ? orderChoice(plant.work) : plant.target)
+        )
           send("Choosing", async () => {
             try {
               await connection.reducers.setFactoryRecipe({
@@ -454,7 +494,9 @@ export function openMachineService(
           await connection.reducers.orderFactoryMachine({
             lineId: row.id,
             machineId: laneId,
-            productId: product ?? plant!.target,
+            productId:
+              product ??
+              (plant!.work ? orderChoice(plant!.work) : plant!.target),
             batches: endless ? 0 : batches,
           });
           draft = undefined;
@@ -583,6 +625,7 @@ export function openMachineService(
               },
               ...(id === laneId && {
                 recipes,
+                gradeHint: hint,
                 pending,
                 refused,
                 keeps: lineDesign(row.designId)?.public
@@ -624,7 +667,7 @@ export function openMachineService(
                     : stacksFor(own, floor, stock),
                 crates: !!crates,
                 exchange: !!stationId,
-                ...(waits && withDraft(own, set)),
+                ...(waits && withDraft({ ...own, recipes }, set)),
               }),
             }),
           ]),

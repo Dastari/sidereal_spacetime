@@ -2911,6 +2911,7 @@ export const NearbyFieldRockVeinStatus = __t.object("NearbyFieldRockVeinStatus",
   findKind: __t.string(),
   findClaimed: __t.bool(),
   known: __t.bool(),
+  selectedUnits: __t.u32(),
 });
 export type NearbyFieldRockVeinStatus = __Infer<typeof NearbyFieldRockVeinStatus>;
 

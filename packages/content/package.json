@@ -9,6 +9,7 @@
     "./stars": "./src/stars.ts",
     "./star-systems": "./src/star-systems.ts",
     "./mapped-fields": "./src/mapped-fields.ts",
+    "./material-grades": "./src/material-grades.ts",
     "./material-stock": "./src/material-stock.ts",
     "./test-every": "./src/test-every.ts",
     "./test-measured": "./src/test-measured.ts",

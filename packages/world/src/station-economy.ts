@@ -1,3 +1,4 @@
+import { OPENING_STOCK } from "@sidereal/content/economy-private";
 /**
  * Server side of the shop economy (#924, #997). `moveStock` is the one place that changes a shelf
  * or the purse of the shops, and it leaves a record in the same transaction. Time only passes in
@@ -12,6 +13,7 @@ import {
 import type world from "./index";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
+  SHOP_TERMS,
   DELIVERY_ROUTES,
   type DeliveryRoute,
   SHOP_STOCK,
@@ -108,8 +110,11 @@ export function shopPurse(
 ): bigint {
   const row = ctx.db.stationEconomy.stationId.find(stationId);
   return row
-    ? purseNow({ credits: row.purse, sinceMicros: row.purseMicros }, nowMicros)
-        .credits
+    ? purseNow(
+        { credits: row.purse, sinceMicros: row.purseMicros },
+        nowMicros,
+        SHOP_TERMS,
+      ).credits
     : 0n;
 }
 
@@ -143,13 +148,18 @@ function record(
   const now = micros(ctx);
   const old = ctx.db.stationEconomy.stationId.find(stationId);
   const purse = old
-    ? purseNow({ credits: old.purse, sinceMicros: old.purseMicros }, now)
-    : openingPurse(now);
+    ? purseNow(
+        { credits: old.purse, sinceMicros: old.purseMicros },
+        now,
+        SHOP_TERMS,
+      )
+    : openingPurse(now, SHOP_TERMS);
   const paid = event.paid ?? 0n;
   if (paid > purse.credits)
     throw new SenderError("The shops here have no money left for that");
-  const sold = purseAfterSale(purse, event.spent ?? 0n) - paid;
-  const after = sold + (event.back ? purseRoom(sold, event.back) : 0n);
+  const sold = purseAfterSale(purse, event.spent ?? 0n, SHOP_TERMS) - paid;
+  const after =
+    sold + (event.back ? purseRoom(sold, event.back, SHOP_TERMS) : 0n);
   const movements = (old?.movements ?? 0n) + 1n;
   const row = {
     stationId,
@@ -183,7 +193,7 @@ export function moveStock(ctx: Context, stationId: string, event: StockEvent) {
       continue;
     }
     const before = shelfRow(ctx, stationId, shop.id, offer);
-    const shelf = shelfNow(before, { shop, offer }, micros(ctx));
+    const shelf = shelfNow(before, { shop, offer }, micros(ctx), SHOP_TERMS);
     const made = before ? shelf.quantity - before.quantity : 0;
     if (made) lines.push([...name, made, shelf.quantity, "made"]);
     const quantity = shelf.quantity + change;
@@ -234,7 +244,7 @@ export function setUpShelves(ctx: Context, stationId: string, planId: string) {
     put(
       shelf,
       !kept
-        ? openingAmount(stationId, shelf)
+        ? openingAmount(stationId, shelf, OPENING_STOCK)
         : first
           ? byOldRule(kept, offer.full, now)
           : kept.quantity,
@@ -279,6 +289,7 @@ export const stockedShelves = (
       shelfRow(ctx, stationId, shelf.shop.id, shelf.offer),
       shelf,
       micros(ctx),
+      SHOP_TERMS,
     ).quantity,
   }));
 function load(ctx: Context, delivery: Delivery, planId: string): Delivery {
@@ -345,6 +356,7 @@ function unload(ctx: Context, delivery: Delivery, planId: string) {
         shelfRow(ctx, stationId, shopId, ware),
         shelf,
         micros(ctx),
+        SHOP_TERMS,
       ).quantity;
       // Players may have sold here since. What finds no room goes back with the ship.
       const change = Math.min(count, offer.full - has);

@@ -130,6 +130,7 @@ export interface StationDockingState {
   inside: boolean;
   /** False when the viewer knows that no gun of the station can shoot. */
   gunsPowered?: boolean;
+  brokenEquipment?: readonly string[];
   /** Is the floor of this room drawn now? The pad of a bay shows only then. */
   floorSeen?: (room: string) => boolean;
   pads?: readonly PadNow[];
@@ -822,7 +823,15 @@ function createStation(
       glow.flush();
       const gunsSeen =
         sight !== "all" ? "none" : state.inside ? "struts" : "all";
-      if (guns.update(seconds, reduced, state.gunsPowered, gunsSeen))
+      if (
+        guns.update(
+          seconds,
+          reduced,
+          state.gunsPowered,
+          gunsSeen,
+          state.brokenEquipment,
+        )
+      )
         changed = true;
       if (
         cargo.update(

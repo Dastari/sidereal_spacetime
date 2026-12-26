@@ -175,3 +175,10 @@ export const MINING = tunedRow(
   },
   true,
 );
+export const FIELD_RECOVERY: Record<ItemQuality, number> = {
+  common: 1,
+  uncommon: 1.5,
+  rare: 2.2,
+  epic: 3,
+  legendary: 4,
+};

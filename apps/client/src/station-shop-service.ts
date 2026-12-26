@@ -1,3 +1,4 @@
+import { SHOP_TERMS } from "@sidereal/content/shop-economy";
 import { gameAudio } from "./game-audio";
 import type { InventoryState } from "@sidereal/canvas-ui";
 import {
@@ -44,7 +45,7 @@ import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { lackAt } from "@sidereal/content/station-trade";
 import { STATION_WORKS } from "@sidereal/content/shop-works";
 import { shipName } from "@sidereal/content/display-names";
-import { SKILLS } from "@sidereal/content/progression";
+import { LEVELS, SKILL_RANKS, SKILLS } from "@sidereal/content/progression";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { jobWages, STATION_JOBS } from "@sidereal/content/station-jobs";
 import { shipPictureFile } from "@sidereal/content/ship-pictures";
@@ -192,7 +193,8 @@ function shelvesOf(connection: DbConnection, shop: StationShop, now: number) {
   );
   const micros = BigInt(Math.floor(now * 1000));
   return (offer: ShopOffer) =>
-    shelfNow(rows.get(wareKey(offer)), { shop, offer }, micros).quantity;
+    shelfNow(rows.get(wareKey(offer)), { shop, offer }, micros, SHOP_TERMS)
+      .quantity;
 }
 
 /** Why the server serves nobody at this shop now. */
@@ -282,7 +284,7 @@ export function shopThings(
       return {
         panel: shopPanel(shop.id, definitionId),
         label: offer
-          ? `${buy}, ${moneyText(shopCurrency(shop), askPrice({ shop, offer }, left(offer)))}`
+          ? `${buy}, ${moneyText(shopCurrency(shop), askPrice({ shop, offer }, left(offer), SHOP_TERMS))}`
           : buy,
         refusal:
           shut ??
@@ -342,7 +344,10 @@ export function goodsOnShow(
       ...{ definition, section: offer.section },
       ...(units !== undefined && {
         left: units,
-        asks: moneyText(shopCurrency(shop), askPrice({ shop, offer }, units)),
+        asks: moneyText(
+          shopCurrency(shop),
+          askPrice({ shop, offer }, units, SHOP_TERMS),
+        ),
       }),
     };
   });
@@ -767,12 +772,12 @@ export function openStationShopService(
       )?.offer;
       const quantity = shelf && left(shelf);
       const credits = Number(
-        payPrice(worth, shelf && { ...shelf, quantity: quantity! }),
+        payPrice(worth, shelf && { ...shelf, quantity: quantity! }, SHOP_TERMS),
       );
       return {
         credits,
         refusal:
-          shelf && !takesMore(quantity!, shelf.full)
+          shelf && !takesMore(quantity!, shelf.full, SHOP_TERMS)
             ? "It has enough of these"
             : credits > (trade.view.purse ?? Infinity)
               ? "Not enough money left here"
@@ -795,8 +800,9 @@ export function openStationShopService(
           stock,
           room,
           purse(connection, CREDITS)?.balance ?? 0,
+          SHOP_TERMS,
         ),
-        credits: (units: number) => askMany(shelf, stock, units),
+        credits: (units: number) => askMany(shelf, stock, units, SHOP_TERMS),
       };
     };
     const taken = new Map(bulkOffers(shop!).map((o) => [o.definitionId, o]));
@@ -809,13 +815,13 @@ export function openStationShopService(
         if (!offer || !worth || !(have || refusal)) return [];
         const shelf = { ...offer, quantity: left(offer) },
           purse = trade.view.purse;
-        const room = mostTaken(worth, shelf, have, 1n << 60n),
+        const room = mostTaken(worth, shelf, have, 1n << 60n, SHOP_TERMS),
           most =
             purse === undefined
               ? room
-              : mostTaken(worth, shelf, room, BigInt(purse));
+              : mostTaken(worth, shelf, room, BigInt(purse), SHOP_TERMS);
         const credits = (units: number) =>
-          Number(payMany(worth, shelf, Math.min(units, most)));
+          Number(payMany(worth, shelf, Math.min(units, most), SHOP_TERMS));
         const made = STATION_WORKS.find((w) => w.from === definitionId)?.to;
         return [
           {
@@ -871,7 +877,7 @@ export function openStationShopService(
           definition,
           quality: offer.quality,
           section: offer.section,
-          price: askPrice({ shop: shop!, offer }, left(offer)),
+          price: askPrice({ shop: shop!, offer }, left(offer), SHOP_TERMS),
           usual: offer.price,
           coming: trade.coming(offer),
           news: trade.news(definition.id),
@@ -1003,6 +1009,7 @@ export function openStationShopService(
                             sinceMicros: 0n,
                           },
                           BigInt(ship.price),
+                          SHOP_TERMS,
                         ),
                       ),
                       built: row.doneKg / ship.massKg,
@@ -1018,7 +1025,7 @@ export function openStationShopService(
             skills: [...(db.ownSkills?.iter() ?? [])]
               .flatMap(({ skill, experience }) => {
                 const name = SKILLS.find(({ id }) => id === skill)?.name,
-                  { rank } = skillProgress(Number(experience));
+                  { rank } = skillProgress(Number(experience), SKILL_RANKS);
                 return name && rank ? [{ name, rank }] : [];
               })
               .sort((a, b) => b.rank - a.rank),
@@ -1026,7 +1033,8 @@ export function openStationShopService(
           }
         : {}),
       buyLimit: SHOP_BUY_LIMIT,
-      level: progress && levelProgress(Number(progress.experience)).level,
+      level:
+        progress && levelProgress(Number(progress.experience), LEVELS).level,
       items,
       cosmetics,
       allowance: !!row?.testCredits,

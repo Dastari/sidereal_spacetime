@@ -3223,6 +3223,16 @@ export const pickupGroundItem = db.reducer(
   },
   auth.gameAction(alive(inventoryOperations.pickupGroundItem)),
 );
+export const useOrdinaryStock = db.reducer(
+  {
+    itemId: t.string(),
+    fromGrade: t.u8(),
+    grade: t.u8(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(inventoryOperations.useOrdinaryStock)),
+);
 export const splitInventoryStack = db.reducer(
   {
     itemId: t.string(),

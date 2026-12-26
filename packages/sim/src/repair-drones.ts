@@ -1,4 +1,4 @@
-import { REPAIRS, REPAIR_DEFAULTS } from "@sidereal/content/industry-core";
+import { REPAIR_DEFAULTS } from "@sidereal/content/industry-core";
 import type { ShipComponentDefinition } from "@sidereal/content/ship-components";
 import { REPAIR_RECIPES } from "@sidereal/content/industry-core";
 import type { Bill } from "@sidereal/content/manufacturing";
@@ -21,9 +21,12 @@ export const COMPONENT_REPAIR_HP_PER_KIT = REPAIR_DEFAULTS.component;
  * Patch kits spent to restore `repairedIntegrity` (in `(0, 1]`) of a damaged hull voxel.
  * Shared by repair drones and manual `repairShipVoxel` so both spend the same amount.
  */
-export function repairPatchKitsForIntegrity(repairedIntegrity: number): number {
+export function repairPatchKitsForIntegrity(
+  repairedIntegrity: number,
+  perCell = REPAIR_DEFAULTS.cell,
+): number {
   if (!Number.isFinite(repairedIntegrity) || repairedIntegrity <= 0) return 0;
-  return Math.max(1, Math.ceil(repairedIntegrity * REPAIRS.cell));
+  return Math.max(1, Math.ceil(repairedIntegrity * perCell));
 }
 
 /**
@@ -33,7 +36,7 @@ export function repairPatchKitsForIntegrity(repairedIntegrity: number): number {
 export function repairPatchKitsForComponent(
   hp: number,
   maxHp: number,
-  perKit = REPAIRS.component,
+  perKit = REPAIR_DEFAULTS.component,
 ): number {
   if (!Number.isFinite(hp) || !Number.isFinite(maxHp) || maxHp <= 0) return 0;
   const missing = Math.max(0, maxHp - Math.max(0, hp));
@@ -159,6 +162,7 @@ export function stepRepairBay(
     id: string,
     cell: Structure["damage"][string]["cell"],
   ) => number = () => 0,
+  perCell = REPAIR_DEFAULTS.cell,
 ) {
   if (
     !Number.isSafeInteger(ms) ||
@@ -182,7 +186,7 @@ export function stepRepairBay(
       const kitsFor = (f: Structure["damage"][string]) =>
         typeof f.kits === "number" && Number.isSafeInteger(f.kits) && f.kits > 0
           ? f.kits
-          : repairPatchKitsForIntegrity(Math.max(0.01, 1 - f.hp));
+          : repairPatchKitsForIntegrity(Math.max(0.01, 1 - f.hp), perCell);
       const candidate = Object.entries(ship.damage)
         .filter(
           ([id, f]) =>

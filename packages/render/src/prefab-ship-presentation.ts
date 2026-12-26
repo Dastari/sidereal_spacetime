@@ -557,6 +557,14 @@ export async function loadPrefabShipPresentation(
           (sum, m) => sum + (catalog.get(m.component)?.powerGenerationW ?? 0),
           0,
         ),
+        (mesh) => {
+          // A new cover is opaque. Do not re-batch every glow mask on a hit.
+          light([mesh]);
+          glow.addIncludedOnlyMesh(mesh);
+          mesh.onDisposeObservable.addOnce(() =>
+            glow.removeIncludedOnlyMesh(mesh),
+          );
+        },
       );
     let systems = systemsOf();
     const shutters = createShipShutters(
@@ -597,6 +605,7 @@ export async function loadPrefabShipPresentation(
         wounds ??= createShipWoundLayer(scene, view.root, doc, catalog, {
           view: interior ? "deck" : "flight",
           hide: createHiddenPieces(view.root),
+          outside: systems.outside,
         });
         return wounds.set(text);
       },

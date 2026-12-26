@@ -30,6 +30,7 @@ export interface RockVeinRow {
   readonly findClaimed: boolean;
   /** False: only its first ore is known, not how much there is. */
   readonly known?: boolean;
+  readonly selectedUnits?: number;
 }
 /** There is ore in it, or somebody who only looks at it would think so. */
 export const showsOre = (vein: RockVeinRow) =>
@@ -80,12 +81,14 @@ export function rockContents(
       .filter((kind) => kind && kind !== "none");
     const ores = kinds.length > 1 ? kinds : [vein.primaryMaterialId];
     parts.push(
-      `${ores.map((id) => materialLabel(id) + (vein.known === false ? "" : gradeMark(id))).join(", ")} (${
+      `${ores.map((id) => materialLabel(id) + (vein.known === false ? "" : gradeMark(id, vein.selectedUnits === vein.remainingUnits && vein.selectedUnits && id === vein.primaryMaterialId ? 2 : 1))).join(", ")} (${
         vein.known === false
           ? "amount not scanned"
           : `${vein.remainingUnits}/${vein.totalUnits}`
       })`,
     );
+    if (vein.known && vein.selectedUnits)
+      parts.push("G2 " + vein.selectedUnits + " kg");
   }
   if (vein.hasFind && !vein.findClaimed)
     parts.push(vein.findKind.replace("-", " "));
@@ -149,7 +152,7 @@ export function shipMiningTips(input: {
         offers.push({
           id: "mine-start",
           verb: "salvage",
-          label: `Mine ${materialLabel(vein.primaryMaterialId)}${vein.known === false ? "" : gradeMark(vein.primaryMaterialId)}`,
+          label: `Mine ${materialLabel(vein.primaryMaterialId)}${vein.known === false ? "" : gradeMark(vein.primaryMaterialId, vein.selectedUnits === vein.remainingUnits && vein.selectedUnits ? 2 : 1)}`,
           distanceM: best.distanceM,
           reachM: best.reachM,
           run: { kind: "mine-start", rockId: rock.id },

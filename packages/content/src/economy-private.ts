@@ -5,10 +5,51 @@ import {
   type SettingDefinition,
 } from "./economy-factors";
 
+import { FIELD_RECOVERY } from "./asteroid-fields";
+import {
+  ITEM_QUALITIES,
+  type ItemQuality,
+  type QualityWeights,
+  type RollSource,
+} from "./item-rolls";
+
+export const OPENING_STOCK = tunedRow(
+  "shop_stock",
+  "Stock",
+  {
+    /** At the start: this share of the ordinary shelves is empty, the others hold at least this much. */
+    emptyShare: 0.15,
+    leastShare: 0.4,
+  },
+  {
+    emptyShare: ["Empty at opening", "share", 0, 1, 3],
+    leastShare: ["Least at opening", "share", 0, 1, 3],
+  },
+);
+/** Rare pieces that players sold and that have no shelf (#1438). */
+export const SECOND_HAND = tunedRow(
+  "second_hand",
+  "Stock",
+  {
+    /** So many lie in the corner of one shop. For the next one the oldest goes. */
+    most: 12,
+  },
+  { most: ["Used goods per shop", "units", 1, 100] },
+  false,
+);
+
+const findsByRarity = tunedRow(
+  "field-rarity",
+  "Rarity",
+  { common: 1, uncommon: 1, rare: 1, epic: 1, legendary: 1 },
+  Object.fromEntries(
+    ITEM_QUALITIES.map((q) => [q, ["Field find · " + q, "×", 0, 10, 3]]),
+  ),
+);
 export const FIELDS = tunedRow(
   "fields",
   "Asteroid fields",
-  { respawn: 1, richness: 1, veins: 1, finds: 1 },
+  { respawn: 1, richness: 1, veins: 1, finds: 1, findsByRarity },
   {
     respawn: ["Time for rocks to return", "×", 0.01, 10, 3],
     richness: ["Ore per vein", "×", 0.01, 10, 3],
@@ -55,10 +96,60 @@ export const RESTRICTED_TRADE = tunedRow(
   },
 );
 
+/** Chances out of their own sum. */
+export const QUALITY_ODDS = {
+  found: { common: 600, uncommon: 260, rare: 110, epic: 27, legendary: 3 },
+  crafted: { common: 55, uncommon: 30, rare: 12, epic: 3, legendary: 0 },
+  /** A shop names the quality it sells, so these are never drawn. */
+  shop: { common: 1, uncommon: 1, rare: 0, epic: 0, legendary: 0 },
+  /** Armoury test copies, to try them all. */
+  test: { common: 1, uncommon: 1, rare: 1, epic: 1, legendary: 1 },
+} as const satisfies Record<string, Record<ItemQuality, number>>;
+
+// Preserve one common outcome and the prohibition on crafting legendary items.
+const distribution = (source: "found" | "crafted") =>
+  tunedRow(
+    "rarity-" + source,
+    "Rarity",
+    QUALITY_ODDS[source],
+    Object.fromEntries(
+      ITEM_QUALITIES.filter((q) => QUALITY_ODDS[source][q] > 0).map((q) => [
+        q,
+        [
+          (source === "found" ? "Found" : "Crafted") + " · " + q,
+          "weight",
+          q === "common" ? 1 : 0,
+          100000,
+        ],
+      ]),
+    ),
+  );
+export const liveOdds: Readonly<Record<RollSource, QualityWeights>> = {
+  ...QUALITY_ODDS,
+  found: distribution("found"),
+  crafted: distribution("crafted"),
+};
+export const scrapByQuality = tunedRow(
+  "scrap-quality",
+  "Salvage",
+  FIELD_RECOVERY,
+  Object.fromEntries(
+    ITEM_QUALITIES.map((q) => [
+      q,
+      ["Recovered material · " + q, "×", 0.1, 10, 2],
+    ]),
+  ),
+);
 export const privateSettings: readonly SettingDefinition[] = [
   ...economySettings.values(),
 ]
-  .filter(({ id }) => /^setting:(contacts|fields|finds):/.test(id))
+  .filter(
+    ({ id, visible }) =>
+      !visible &&
+      /^setting:(shop_stock|second_hand|contacts|fields|finds|scrap-quality|field-rarity|rarity-found|rarity-crafted):/.test(
+        id,
+      ),
+  )
   .map(({ id, name, group, unit, min, base, max, decimals }) => ({
     id: id.slice("setting:".length),
     name,

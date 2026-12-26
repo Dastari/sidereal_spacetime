@@ -1,3 +1,4 @@
+import { veinGrades } from "@sidereal/content/material-grades";
 import { perEconomy } from "@sidereal/content/economy-factors";
 import { FIELDS as FIELD_RULES } from "@sidereal/content/economy-private";
 /**
@@ -72,6 +73,7 @@ const MICROS_MIN = BigInt(FIELD_LIMITS.minRespawnSeconds) * 1_000_000n;
 export const FIELD_PHYSICS_RANGE_M = 220;
 
 export interface TouchedRockVein {
+  selected?: number;
   index: number;
   materialId: string;
   remainingUnits: number;
@@ -259,7 +261,10 @@ function readFields(
       })),
       finds: field.finds?.map((f) => ({
         ...f,
-        chancePct: Math.min(100, f.chancePct * FIELD_RULES.finds),
+        chancePct: Math.min(
+          100,
+          f.chancePct * FIELD_RULES.finds * FIELD_RULES.findsByRarity[f.rarity],
+        ),
       })),
     };
     fields.push({ field: adjusted, bounds: fieldWorldBounds(field, bodies) });
@@ -396,11 +401,19 @@ export function readRockVeins(
         ? Math.max(0, Math.min(v.totalUnits, Math.floor(row.remainingUnits)))
         : v.totalUnits;
     const cut = Math.max(0, v.totalUnits - remaining);
+    const selected = Math.min(
+      remaining,
+      row?.selected ??
+        (isPieceId(rock.id)
+          ? 0
+          : veinGrades(rock.fieldId, v.materialId, v.totalUnits)[2]),
+    );
     return {
       index: v.index,
       materialId: v.materialId,
       remainingUnits: remaining,
       cutUnits: cut,
+      ...(selected || row?.selected !== undefined ? { selected } : {}),
     };
   });
 }
@@ -510,6 +523,7 @@ export function nearbyProceduralFieldRocks(
 }
 
 export interface NearbyFieldRockVeinSummary {
+  selectedUnits: number;
   rockId: string;
   systemId: string;
   primaryMaterialId: string;
@@ -576,6 +590,11 @@ export function nearbyProceduralFieldRockVeins(
       rockId: rock.id,
       systemId,
       primaryMaterialId: primary,
+      selectedUnits: !known
+        ? 0
+        : veins
+            .filter((v) => v.materialId === primary)
+            .reduce((n, v) => n + (v.selected ?? 0), 0),
       veinAppearance,
       remainingUnits,
       totalUnits,

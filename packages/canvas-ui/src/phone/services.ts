@@ -102,13 +102,17 @@ export function pageLinks(
     drawButton(
       ui,
       id + "-" + label,
-      w < 75 && label === "Overview"
-        ? "Ship"
-        : w < 75 && label === "Mounts"
-          ? "Gear"
-          : label === "knowledge" && w < 90
-            ? "Facts"
-            : label[0].toUpperCase() + label.slice(1),
+      w < 90 && label === "Equipment"
+        ? "Gear"
+        : w < 75 && label === "Overview"
+          ? "Ship"
+          : w < 75 && label === "Mounts"
+            ? "Gear"
+            : label === "finished" && w < 85
+              ? "Done"
+              : label === "knowledge" && w < 90
+                ? "Facts"
+                : label[0].toUpperCase() + label.slice(1),
       rect(r.x + i * (w + 8), r.y, w, 48),
       () => {
         change(label);

@@ -1,3 +1,4 @@
+import { grades, technologyFactor } from "./grade-settings";
 /**
  * Technology of ship parts (wiki "Design/Features/Proposed/Technology Levels", rules liked by the
  * owner on 2026-12-26): five technologies beside size and faction. Same size, weight and health, no
@@ -50,7 +51,13 @@ const need = (t: number) => 2 ** (-(t - 1) / 4);
 /** Shops have the first two, the second only a few at a time. The rest is made or found. */
 export const SOLD_TECHNOLOGY: Technology = 2;
 /** Price and build time double with each technology. */
-export const technologyPrice = (t: Technology) => 2 ** (t - 1);
+export const technologyPrice = technologyFactor;
+export const technologyLimit = () =>
+  Math.min(OPEN_TECHNOLOGY, grades.technology()) as Technology;
+export const soldTechnology = () =>
+  Math.min(technologyLimit(), grades.shop(), SOLD_TECHNOLOGY);
+export const wreckTechnology = () =>
+  Math.min(technologyLimit(), grades.wreck());
 
 const words = (text: string) => new Set(text.split(" "));
 const STRONG = words(
@@ -220,7 +227,7 @@ const GOODS_FROM: Readonly<Record<string, Technology>> = {
   "charged-crystal": 5,
 };
 export const isGoodOpen = (id: string) =>
-  (GOODS_FROM[id] ?? 1) <= OPEN_TECHNOLOGY;
+  (GOODS_FROM[id] ?? 1) <= technologyLimit();
 /** Cut crystals in containers on the cargo grid of a ship take up a charge in the heart of a plasma storm:
  * so many of them in a minute, however many ships' worth there are. `kw` is what the storm gives, which
  * makes a charged one worth 8 credits more: waiting there must not pay better than a patrol. */
@@ -272,7 +279,7 @@ export const technologyAtLevel = (level: number): Technology =>
 export function technologyRefusal(
   parts: { before: readonly string[]; after: readonly string[] },
   character: { level: number; engineeringRank: number },
-  open: Technology = OPEN_TECHNOLOGY,
+  open: Technology = technologyLimit(),
 ): string | undefined {
   const own = technologyAtLevel(character.level),
     above = (ids: readonly string[]) =>

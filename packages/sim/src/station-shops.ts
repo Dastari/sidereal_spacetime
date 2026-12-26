@@ -1,4 +1,4 @@
-import { BUY_BACK } from "@sidereal/content/shop-economy";
+import { SHOP_TERMS, BUY_BACK } from "@sidereal/content/shop-economy";
 import { QUALITY_PRICE, uniqueQuality } from "@sidereal/content/item-rolls";
 import type { ItemRoll } from "./item-rolls";
 import {
@@ -94,9 +94,12 @@ export function quotePurchase(input: {
     input.shelf,
     { shop: input.shop, offer },
     input.nowMicros,
+    SHOP_TERMS,
   );
   if (shelf.quantity < quantity) return no("sold-out");
-  const unit = BigInt(askPrice({ shop: input.shop, offer }, shelf.quantity));
+  const unit = BigInt(
+    askPrice({ shop: input.shop, offer }, shelf.quantity, SHOP_TERMS),
+  );
   if (unit > input.expectedUnitPrice) return no("price-changed");
   const total = unit * BigInt(quantity);
   if (input.balance < total) return no("too-expensive");

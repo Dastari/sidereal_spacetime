@@ -1,3 +1,4 @@
+import { LEVELS } from "@sidereal/content/progression";
 /**
  * The Proving Ground in the client (#490): what its consoles and racks offer,
  * and the window of the drone console. The server checks every request again.
@@ -217,6 +218,7 @@ export function openDroneService(
         endlessAmmo: row?.endlessAmmo ?? false,
         level: levelProgress(
           Number([...db.ownProgress.iter()][0]?.experience ?? 0n),
+          LEVELS,
         ).level,
         armour: DRONE_ARMOUR_CHOICES,
         prizes: new Map(

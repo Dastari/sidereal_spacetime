@@ -18,6 +18,7 @@ import {
   LIQUID_DENSITY_KG_PER_LITRE,
 } from "@sidereal/content/inventory";
 import {
+  LEVELS,
   EXPERIENCE,
   SKILL_RANKS,
   type SkillId,
@@ -112,6 +113,8 @@ export function payExperience(ctx: Context, characterId: string, deed: Deed) {
     nowMs,
     // A first visit cannot be repeated, so it needs no hourly limit.
     !deed.key || deed.everyMs !== undefined,
+    EXPERIENCE,
+    LEVELS,
   );
   if (!paid.earned) return 0;
   if (receiptKey) {
@@ -184,7 +187,7 @@ function writePay(
     Math.max(
       Number(skill?.experience ?? 0n),
       Math.min(
-        rankStart(SKILL_RANKS.max),
+        rankStart(SKILL_RANKS.max, SKILL_RANKS),
         Number(skill?.experience ?? 0n) + earned,
       ),
     ),
@@ -296,7 +299,7 @@ export function payBatches(
     forPlan = 0,
     batches = 0;
   const pay = (amount: number, atMs: number) => {
-    const paid = payDeed(state, amount, atMs);
+    const paid = payDeed(state, amount, atMs, true, EXPERIENCE, LEVELS);
     state = paid.state;
     earned += paid.earned;
     bonus += paid.bonus;
@@ -523,7 +526,7 @@ export function learnTalent(
   const refusal = talentRefusal(
     args.node,
     ownedNodes(ctx.db, row.characterId),
-    levelProgress(Number(row.experience)).level,
+    levelProgress(Number(row.experience), LEVELS).level,
   );
   if (refusal) fail(refusal);
   ctx.db.characterTalent.insert({

@@ -1,5 +1,6 @@
-import { RECOVERY } from "@sidereal/content/recycling";
-import { REPAIRS } from "@sidereal/content/industry-core";
+import { stockId } from "@sidereal/content/material-stock";
+import { MACHINE_RECOVERY } from "@sidereal/content/recycling";
+import { REPAIR_DEFAULTS } from "@sidereal/content/industry-core";
 /** A factory on a conveyor layout: machines run by `stepFactory`, stock bins, and
  * the belt network between them (#469). Local test rules with a fixed 50 ms step.
  * It never touches world state. A server can own exactly the same state later. */
@@ -41,7 +42,13 @@ import {
   stepFactory,
   type Plant,
 } from "./factory";
-import { orderOpen, orderRuns, type Order } from "./factory-orders";
+import {
+  routesOf,
+  sinksFrom,
+  orderOpen,
+  orderRuns,
+  type Order,
+} from "./factory-orders";
 
 export type PlantStatus =
   | "working"
@@ -149,7 +156,7 @@ export function createFloor(
     if (!bins[s.id]) throw Error("Missing stock bin " + s.id);
   for (const { lanes } of Object.values(bins))
     for (const id of lanes?.flat() ?? []) {
-      const product = catalog.get(id);
+      const product = catalog.get(stockId(id));
       if (!product || transportFor(product) !== "belt")
         throw Error("Not belt freight: " + id);
     }
@@ -246,9 +253,9 @@ export function goodsLeavingBy(
 /** What a machine is set to make, by the recipe of its kind. */
 export const recipeOf = (
   catalog: Floor["catalog"],
-  { target, facility }: Pick<Plant, "target" | "facility">,
+  { target, facility, work }: Pick<Plant, "target" | "facility" | "work">,
 ) => {
-  const product = catalog.get(target);
+  const product = work ?? catalog.get(target);
   return product && madeIn(product, facility).recipe;
 };
 
@@ -265,7 +272,7 @@ export function fitTanks(
 ) {
   const tanks = tanksOf(state, machineId),
     liquids = Object.keys(inputs)
-      .filter((id) => transportFor(catalog.get(id)!) === "liquid")
+      .filter((id) => transportFor(catalog.get(stockId(id))!) === "liquid")
       .sort(),
     fills = new Map<Tank, string>(),
     without = new Set<string>(),
@@ -317,6 +324,36 @@ function accept(floor: Floor, port: FloorPort, load: Load) {
   }
   return false;
 }
+function mixedDemand({ state, net }: Floor, port: FloorPort, key: string) {
+  const linked =
+    routesOf(net)
+      .find((r) => r.from === port)
+      ?.to.filter((s) => s.ownerKind === "machine") ?? [];
+  if (!linked.length) return true;
+  const owners = new Set(linked.map((s) => s.owner));
+  let need = 0,
+    tooling = false;
+  for (const owner of owners)
+    for (const id of lanesOf(state, owner)) {
+      const plant = state.plants[id]!;
+      if (!orderOpen(state.orders?.[id])) continue;
+      if (!plant.work?.recipe?.id.includes("workshop/part/")) return true;
+      tooling = true;
+      need += Math.max(
+        0,
+        (plant.work.recipe.inputs[key] ?? 0) - partHeld(plant, key),
+      );
+    }
+  if (!tooling) return true;
+  if (!need) return false;
+  for (const [i, load] of state.belts.loads.entries())
+    if (
+      load?.product === key &&
+      sinksFrom(net, i).some((s) => owners.has(s.owner))
+    )
+      need--;
+  return need > 0;
+}
 function supply(floor: Floor, port: FloorPort): Load | undefined {
   const { state, catalog } = floor;
   const lane = laneOf(port);
@@ -330,6 +367,9 @@ function supply(floor: Floor, port: FloorPort): Load | undefined {
     for (let i = 0; i < offers.length && !product; i++) {
       const at = ((next[lane] ?? 0) + i) % offers.length;
       if (!bill[offers[at]]) continue;
+      // Mixed tooling belts must stop sending a material as soon as enough is
+      // en route. Otherwise the first surplus item blocks all other materials.
+      if (offers.length > 1 && !mixedDemand(floor, port, offers[at]!)) continue;
       product = offers[at];
       next[lane] = (at + 1) % offers.length;
     }
@@ -340,7 +380,10 @@ function supply(floor: Floor, port: FloorPort): Load | undefined {
       const { output } = state.plants[id]!;
       const goods = Object.keys(output)
         .sort()
-        .find((g) => output[g] > 0 && transportFor(catalog.get(g)!) === "belt");
+        .find(
+          (g) =>
+            output[g] > 0 && transportFor(catalog.get(stockId(g))!) === "belt",
+        );
       if (!goods || output[goods]! <= most) continue;
       most = output[goods]!;
       [bill, product] = [output, goods];
@@ -541,11 +584,11 @@ export const MACHINE_MAX_HP: Readonly<Record<MachineSize, number>> = {
   xl: 600,
 };
 /** Fraction of build materials dropped as cargo when a machine is destroyed. */
-export const MACHINE_DESTROY_DROP_SHARE = 0.5;
+export const MACHINE_DESTROY_DROP_SHARE = MACHINE_RECOVERY;
 /** Patch kits required per started 120 HP missing when repairing a machine (#700). */
-export const MACHINE_REPAIR_HP_PER_KIT = 120;
+export const MACHINE_REPAIR_HP_PER_KIT = REPAIR_DEFAULTS.machine;
 /** Public station machines at 0 HP stay damaged and are restored by the station after 10 minutes (#700). */
-export const STATION_MACHINE_REPAIR_MS = 10 * 60 * 1000;
+export const STATION_MACHINE_REPAIR_MS = REPAIR_DEFAULTS.wait * 60 * 1000;
 
 export interface MachineDamageResult {
   applied: number;
@@ -562,12 +605,15 @@ export interface MachineDamageOptions {
   keepDestroyed?: boolean;
   /** Current wall-clock ms for scheduling station auto-repair. */
   nowMs?: number;
+  repairMs?: number;
+  recoverShare?: number;
 }
 
 /** Patch kits needed to repair `machineId` (1 per started 120 HP missing: sm 1, md 2, lg 4, xl 5). */
 export function machineRepairPatchKits(
   floor: Floor,
   machineId: string,
+  perKit = MACHINE_REPAIR_HP_PER_KIT,
 ): number {
   const { state } = floor;
   const plant = state.plants[machineId];
@@ -575,7 +621,7 @@ export function machineRepairPatchKits(
   const maxHp = MACHINE_MAX_HP[plant.size] ?? MACHINE_MAX_HP.sm;
   const hp = state.health?.[machineId] ?? maxHp;
   const missing = Math.max(0, maxHp - hp);
-  if (missing > 0) return Math.ceil(missing / REPAIRS.machine);
+  if (missing > 0) return Math.ceil(missing / perKit);
   return state.broken?.includes(machineId) ? 1 : 0;
 }
 
@@ -598,6 +644,7 @@ export interface DamagedFloorMachine {
 export function damagedMachinesInFloorState(
   layout: Pick<FactoryLayout, "machines">,
   state: Pick<FloorState, "plants" | "broken" | "health">,
+  perKit = MACHINE_REPAIR_HP_PER_KIT,
 ): DamagedFloorMachine[] {
   const ids = new Set<string>();
   for (const id of state.broken ?? []) ids.add(id);
@@ -618,7 +665,7 @@ export function damagedMachinesInFloorState(
     const missing = Math.max(0, maxHp - hp);
     const kits =
       missing > 0
-        ? Math.ceil(missing / REPAIRS.machine)
+        ? Math.ceil(missing / perKit)
         : state.broken?.includes(spot.id)
           ? 1
           : 0;
@@ -712,7 +759,7 @@ export function damageMachineInFloor(
     setStatus(state, machineId, "damaged");
     const repairAt =
       state.repairAtMs?.[machineId] ??
-      (options.nowMs ?? 0) + REPAIRS.wait * 60000;
+      (options.nowMs ?? 0) + (options.repairMs ?? STATION_MACHINE_REPAIR_MS);
     (state.repairAtMs ??= {})[machineId] = repairAt;
     return {
       applied,
@@ -740,7 +787,7 @@ export function damageMachineInFloor(
     put(output);
     put(staged?.inputs);
   }
-  put(buildCost, RECOVERY.machine);
+  put(buildCost, options?.recoverShare ?? MACHINE_DESTROY_DROP_SHARE);
   // Its tanks go with it, and what was in them.
   for (const { id, machine } of state.layout.tanks ?? []) {
     if (machine !== machineId || !state.tanks[id]) continue;

@@ -1,3 +1,8 @@
+import { orderChoice } from "@sidereal/content/material-grades";
+import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { stepFactory, type Plant, manualRoom, loadManual } from "./factory";
+import { limitsAt, resolveWork, workChoices } from "./factory-orders";
+import type { Floor } from "./factory-floor";
 /** The game as it will be with every technology of ship parts open: nothing without a source or a use,
  * no way to earn from nothing, and a clear word when a better reactor gets too hot. */
 import { expect, it, vi } from "vitest";
@@ -101,4 +106,55 @@ it("says which radiator a better reactor needs, and takes both together", () => 
     expect(
       fitted({ reactor: 4, radiator: (enough - 1) as Technology }),
     ).toBeDefined();
+});
+
+it("quotes a real T5 reactor, rejects changes and consumes the tooling once across loads", () => {
+  const catalog = manufacturingCatalog(),
+    p = catalog.get("component:reactor.t5.sm")!;
+  const floor = {
+    catalog,
+    state: { layout: { machines: [{ id: "parts", technology: 5 }] } },
+  } as unknown as Floor;
+  const [work] = workChoices(p, catalog, limitsAt(floor, "parts", []));
+  const chosen = orderChoice(work);
+  expect(() => resolveWork(floor, "parts", p.id, [])).toThrow();
+  expect(() =>
+    resolveWork(floor, "parts", chosen.replace("4740", "1"), []),
+  ).toThrow();
+  expect(resolveWork(floor, "parts", chosen, [])).toEqual(work);
+  const recipe = work.recipe!;
+  expect(recipe.inputs).toMatchObject({
+    "copper-cathode#G3": 4740,
+    "nickel-ingot#G3": 1201,
+    "charged-crystal#G3": 63,
+  });
+  const plant: Plant = {
+    size: "sm",
+    target: p.id,
+    work,
+    facility: recipe.facility,
+    input: {},
+    output: {},
+  };
+  for (const [id, n] of Object.entries(recipe.inputs)) {
+    let left = n;
+    while (left) {
+      const take = Math.min(left, manualRoom(plant, recipe.inputs, id));
+      expect(take).toBeGreaterThan(0);
+      loadManual(plant, recipe.inputs, id, take);
+      left -= take;
+    }
+  }
+  const step = () =>
+    stepFactory(catalog, { parts: plant }, [], {
+      parts: { powerKj: 1e6, coolingKj: 1e6, fuelKj: 1e6 },
+    });
+  step();
+  expect(plant.job?.escrow).toEqual(recipe.inputs);
+  expect(plant.staged).toBeUndefined();
+  plant.job!.remainingMs = 1000;
+  step();
+  step();
+  expect(plant.output).toEqual({ [p.id]: 1 });
+  expect(plant.job).toBeUndefined();
 });
