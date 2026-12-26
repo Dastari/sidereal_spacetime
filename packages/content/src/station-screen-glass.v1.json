@@ -1,0 +1,37 @@
+{
+  "chart.orbit": {
+    "at": [0.0, -0.131, 2.08],
+    "widthM": 3.76,
+    "heightM": 1.78,
+    "leanDeg": 0.0,
+    "wallM": 0.191
+  },
+  "screen.wall.1": {
+    "at": [0.0, -0.04, 1.72],
+    "widthM": 1.04,
+    "heightM": 0.68,
+    "leanDeg": 0.0,
+    "wallM": 0.09
+  },
+  "console.drone": {
+    "at": [0.0, -0.13, 0.76],
+    "widthM": 0.72,
+    "heightM": 0.36,
+    "leanDeg": 0.0,
+    "wallM": 0.592
+  },
+  "screen.wall.4": {
+    "at": [0.0, -0.131, 2.08],
+    "widthM": 3.76,
+    "heightM": 1.78,
+    "leanDeg": 0.0,
+    "wallM": 0.231
+  },
+  "kiosk.info": {
+    "at": [0.0, -0.001, 1.275],
+    "widthM": 0.62,
+    "heightM": 1.04,
+    "leanDeg": 14.9,
+    "wallM": 0.341
+  }
+}
