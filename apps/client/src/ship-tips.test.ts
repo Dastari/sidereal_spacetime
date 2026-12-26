@@ -222,10 +222,11 @@ it("somebody else's locker says whose it is not, near and far (#1580)", () => {
     locker = [...shipObjectBoxes(ship).keys()].find((id) =>
       prefabStorageSocketKey(id, ship)?.includes("locker"),
     )!;
-  const read = (foreign: boolean, distance: number) =>
+  const read = (foreign: boolean, distance: number, ownersOnly = false) =>
     readObjectTip({
       ...shipTips({
         ...{ at: { x: 0, y: 0 }, ship, foreign, interactions: [] },
+        ownersOnly: () => ownersOnly,
         ...{ containers: [], cargo: [], ground: [], machines: [] },
         details: () =>
           ({
@@ -245,6 +246,10 @@ it("somebody else's locker says whose it is not, near and far (#1580)", () => {
       { id: "open-storage", allowed: false, why: "Not your ship" },
     ]);
   expect(read(false, 8)).toMatchObject([{ why: "Too far away" }]);
+  // A friend with the right to the cargo, at the clothes of the owner.
+  expect(read(false, 0.5, true)).toMatchObject([
+    { allowed: false, why: "Only for the owner of the ship" },
+  ]);
 });
 
 it("a guest reads at the fuel tank why their canister stays full", () => {

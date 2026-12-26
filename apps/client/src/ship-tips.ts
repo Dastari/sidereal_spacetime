@@ -94,6 +94,9 @@ const NOT_YOURS = {
   refusal: "Not your ship",
 };
 
+/** What a friend with the right to the cargo reads at the clothes of the owner. */
+const OWNERS_ONLY = { ...NOT_YOURS, refusal: "Only for the owner of the ship" };
+
 const boxes = new WeakMap<PrefabShipBinding, Map<string, TipBox>>();
 /** The boxes of the placed things of a ship, by the id the picture knows. */
 export function shipObjectBoxes(ship: PrefabShipBinding) {
@@ -167,6 +170,8 @@ export interface ShipTipsInput {
   shipId?: string;
   /** Somebody else's ship: its storage stays shut. */
   foreign?: boolean;
+  /** For a friend with the right to the cargo: does this storage stay with the owner? */
+  ownersOnly?: (objectId: string) => boolean;
   /** With a controller there is no pointer: the way the character looks takes its place. */
   byFacing?: boolean;
   /** Crates in reach, as the server disclosed them. */
@@ -205,7 +210,7 @@ export interface ShipTipsInput {
 /** The commands of the details of an object, as offers beside it. */
 function detailOffers(
   { actions, distance = 0 }: ObjectDetailsState,
-  foreign = false,
+  shut?: typeof NOT_YOURS,
 ) {
   return actions.flatMap(({ id, label, enabled, remote, why }): TipOffer[] => {
     const offer = (
@@ -222,8 +227,7 @@ function detailOffers(
         ...rest,
       },
     ];
-    if (id === "open-storage")
-      return offer("crate", foreign && !enabled ? NOT_YOURS : {});
+    if (id === "open-storage") return offer("crate", enabled ? {} : shut);
     if (id.startsWith("furnishing-"))
       return offer("crate", { clickOnly: true }, ARRANGE_REACH_M);
     if (id === "repair-stock") return offer("crate");
@@ -461,9 +465,14 @@ export function shipTips(input: ShipTipsInput): {
           // The console in front of the chair is the helm too: E on it takes or
           // leaves the helm before it switches the console off.
           ...((!base && id === HELM_OBJECT && found.get(atHelm)?.offers) || []),
-          ...detailOffers(details, input.foreign).filter(
-            (offer) => !known.has(offer.id),
-          ),
+          ...detailOffers(
+            details,
+            input.foreign
+              ? NOT_YOURS
+              : input.ownersOnly?.(id)
+                ? OWNERS_ONLY
+                : undefined,
+          ).filter((offer) => !known.has(offer.id)),
         ];
       const door = PREFAB_OBJECT_PREFIX + "door:";
       if (id.startsWith(door) && input.shipId)

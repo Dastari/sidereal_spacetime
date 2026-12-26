@@ -134,13 +134,11 @@ export function fillQuantumTank(ctx: Context, args: FillQuantumTankArgs) {
       location = db.constructionLocation.characterId.find(a.actor.id);
     if (!shipId || location?.instanceId !== shipId)
       fail("Board a ship to fill its tank");
+    const now = ctx.timestamp.microsSinceUnixEpoch;
     if (
-      !ownedGameShipAccess(
-        ctx,
-        shipId,
-        location.deckId,
-        ctx.timestamp.microsSinceUnixEpoch,
-      ).useObjects
+      !ownedGameShipAccess(ctx, shipId, location.deckId, now).useObjects &&
+      // A friend with the right to the cargo may give it fuel.
+      !isShipCrew(ctx, a.actor, shipId, now)
     )
       fail("You cannot fill the tank of this ship");
     const item = db.inventoryItem.id.find(args.itemId);
