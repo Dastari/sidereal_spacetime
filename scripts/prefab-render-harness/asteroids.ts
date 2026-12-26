@@ -21,6 +21,7 @@ import {
 } from "@sidereal/sim/rock-pieces";
 import { rockColumns, type AsteroidMineral } from "@sidereal/sim/rock-shape";
 import { nextCell, rockInside } from "@sidereal/sim/rock-carving";
+import type { RemoteShipSnapshot } from "../../packages/render/src/prefab-ship/remote-exteriors";
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import {
   buildRock,
@@ -31,6 +32,8 @@ import {
   rockMaterial,
   rockMesh,
 } from "../../packages/render/src/mining/look/material";
+
+import { createCave, type CaveView } from "./asteroid-cave";
 
 const q = new URLSearchParams(location.search),
   canvas = document.getElementById("view") as HTMLCanvasElement,
@@ -64,6 +67,17 @@ interface Rock {
   step?: number;
 }
 interface View {
+  cave?: CaveView;
+  /** Other ships; `dark` ones have no power, `wounds` as in `ship-wounds`. */
+  ships?: {
+    id: string;
+    prefab: string;
+    x: number;
+    y: number;
+    heading: number;
+    dark?: boolean;
+    wounds?: string;
+  }[];
   rocks: Rock[];
   ship?: { x: number; y: number; heading: number };
   /** Where the lasers are. */
@@ -83,6 +97,8 @@ async function main() {
       rocks: [],
       camera: { at: [0, 0, 0], radius: 60, beta: 0.5 },
     };
+  let views = 0,
+    cave: ReturnType<typeof createCave> | undefined;
   const build = (
     r: Rock,
     index: number,
@@ -126,7 +142,7 @@ async function main() {
     const pieces: { cells: Uint8Array; x: number; y: number }[] = [];
     if (r.broken) {
       const parts = breakLines(left, grid.n, {
-        id: `rock-${index}`,
+        id: `rock-${views}-${index}`,
         middle: { x: 0, y: 0 },
         size: 1,
         radiusM: r.radius,
@@ -142,7 +158,9 @@ async function main() {
     pieces.forEach(({ cells, x, y }, i) => {
       const at = { x: r.x + x, y: r.y + y };
       if (r.look === "old") {
-        const id = r.broken ? `rock-${index}~0.${i}` : `rock-${index}`;
+        const id = r.broken
+          ? `rock-${views}-${index}~0.${i}`
+          : `rock-${views}-${index}`;
         bodies.push({
           ...{ id, x: at.x, y: at.y, radius: r.radius, seed: r.seed, heading },
           ...{ kind: "asteroid", vx: 0, vy: 0, omega: 0, height: 0 },
@@ -193,6 +211,7 @@ async function main() {
   const rocks = {
     show(next: View) {
       view = next;
+      views++;
       for (const mesh of meshes) mesh.dispose();
       meshes = [];
       bodies = [];
@@ -219,15 +238,51 @@ async function main() {
             : [],
         },
       });
+      if (view.cave) cave ??= createCave(scene);
+      cave?.show(view.cave, at);
+      others = {
+        epoch: ++epoch,
+        shipMotion: (view.ships ?? []).map(({ id }) => ({ shipId: id })),
+        shipDescription: (view.ships ?? []).map(({ id, prefab }) => ({
+          shipId: id,
+          publishedExteriorAssetId: `prefab:${prefab}`,
+          appearanceRevision: BigInt(prefabById(prefab)!.revision),
+        })),
+      };
+      for (const tell of [...listeners]) tell();
       world.update({ ...state });
-      return cost;
+      return view.cave ? [cave!.cost, ...cost] : cost;
     },
     camera(camera: View["camera"]) {
       view = { ...view, camera };
     },
   };
+  let epoch = 1,
+    others: RemoteShipSnapshot = { epoch, shipMotion: [], shipDescription: [] };
+  const listeners = new Set<() => void>();
   const world = await createWorld(canvas, () => {}, {
-    sharedWorld: { bodies: () => bodies },
+    sharedWorld: {
+      bodies: () => bodies,
+      ships: {
+        localShipId: () => "own",
+        runningDark: () =>
+          new Set((view.ships ?? []).filter((s) => s.dark).map((s) => s.id)),
+        wounds: () =>
+          new Map(
+            (view.ships ?? []).flatMap((s) =>
+              s.wounds ? [[s.id, s.wounds] as const] : [],
+            ),
+          ),
+        store: {
+          getSnapshot: () => others,
+          subscribeTable: (_table, tell) => {
+            listeners.add(tell);
+            return () => listeners.delete(tell);
+          },
+          sampleShip: (id) => view.ships?.find((s) => s.id === id),
+        },
+      },
+    },
     construction: {
       instanceId: ship.layout.id,
       documentJson: JSON.stringify(ship),

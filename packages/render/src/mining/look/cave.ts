@@ -1,6 +1,14 @@
-import { clamp, hash3, noise3, smooth, softMin } from "./noise";
+import {
+  cells3,
+  clamp,
+  hash3,
+  newCell,
+  noise3,
+  smooth,
+  softMin,
+} from "./noise";
 import { netOf, type Field, type Net } from "./net";
-import { ORES, STONES, type RGB } from "./rock";
+import { ORES, STONES, type RGB, type RockSkin } from "./rock";
 import type { AsteroidMineral } from "@sidereal/sim/rock-shape";
 
 /**
@@ -40,15 +48,16 @@ export interface CavePlan {
   /** Metres above the plane of the ships where the upper part comes off. */
   cut: number;
 }
-export interface CavePart extends Net {
-  colors: Float32Array;
-  skin: Float32Array;
-}
+export type CavePart = RockSkin;
 export interface Cave {
-  /** Always drawn; seen from outside and from within. */
+  /** The outside below the cut; not drawn while the player is inside. */
   lower: CavePart;
-  /** Goes away while the player is inside. */
+  /** The outside over the cut and the ceilings; goes away while the player is inside. */
   upper: CavePart;
+  /** Walls and floor within. */
+  inside: CavePart;
+  /** Edge of the cut and the black behind it, only while the upper part is off. */
+  cut: CavePart;
   /** More than 0 where a ship can be, in metres to the wall. */
   open(x: number, y: number): number;
 }
@@ -82,10 +91,12 @@ export function caveFields(plan: CavePlan) {
     }
     return v;
   };
+  const cell = newCell();
   /** The hollow alone, more than 0 in the open. */
   const hollow: Field = (x, h, z) => {
     let v = -Infinity;
-    const y = -z;
+    const y = -z,
+      ripple = 0.16 * noise3(seed + 14, x / 23, h / 40, z / 23);
     for (const { at } of plan.hollows)
       for (let i = 0; i < at.length; i++) {
         const a = at[i]!,
@@ -98,15 +109,36 @@ export function caveFields(plan: CavePlan) {
           r = a.r + (b.r - a.r) * t,
           up = a.up + (b.up - a.up) * t,
           down = a.down + (b.down - a.down) * t,
-          d = Math.hypot(x - a.x - dx * t, y - a.y - dy * t),
-          tall = h > 0 ? h / up : h / down,
-          // Round overhead, flat underfoot.
-          q =
-            h > 0
-              ? Math.hypot(d / r, tall)
-              : Math.max(d / r + 0.32 * tall * tall, -tall);
-        v = softMax(v, (1 - q) * Math.min(r, 1.3 * up), 9);
+          d = Math.hypot(x - a.x - dx * t, y - a.y - dy * t);
+        if (d > r + 40) {
+          v = softMax(v, r - d, 9);
+          continue;
+        }
+        // Round overhead; underfoot down in ledges to a flat floor.
+        const deep = 3 * clamp(-h / down + (h < 0 ? ripple : 0), 0, 0.999),
+          ledge = Math.floor(deep),
+          stair = (ledge + smooth(0.62, 1, deep - ledge)) / 3;
+        v = softMax(
+          v,
+          h > 0
+            ? (1 - Math.hypot(d / r, h / up)) * Math.min(r, 1.3 * up)
+            : Math.min(
+                r * (1 - (0.62 - Math.min(0.22, r / 400)) * stair) - d,
+                down + h,
+              ),
+          h > -4 ? 9 : 4,
+        );
       }
+    // Bays and spurs. They only take rock away, so the way is never narrower than on the plan.
+    if (v > -14 && v < 10) {
+      cells3(seed + 15, x / 21, 0.5, z / 21, cell);
+      const bay = smooth(0, 0.55, cell.second - cell.first) * (0.4 + cell.id);
+      cells3(seed + 16, x / 8, h / 16, z / 8, cell);
+      v +=
+        smooth(-10, -2, v) *
+        (5.5 * bay + 1.5 * smooth(0, 0.5, cell.second - cell.first)) *
+        smooth(-16, -9, h);
+    }
     return v;
   };
   return { outer, hollow };
@@ -114,7 +146,7 @@ export function caveFields(plan: CavePlan) {
 
 export function buildCave(
   plan: CavePlan,
-  steps = { outside: 4.2, inside: 1.7 },
+  steps = { outside: 4.2, inside: 1.7, ceiling: 3.6 },
 ): Cave {
   const { seed, cut } = plan,
     { outer, hollow } = caveFields(plan),
@@ -144,6 +176,18 @@ export function buildCave(
         1.1 * noise3(seed + 6, x / 7, h / 7, z / 7)
       );
     },
+    cell = newCell(),
+    /** Boulders and dust on the floor. */
+    rubble = (x: number, z: number) => {
+      cells3(seed + 9, x / 7.5, 0, z / 7.5, cell);
+      const big = cell.id;
+      return (
+        1.6 * noise3(seed + 9, x / 14, 0, z / 14) +
+        (big > 0.45
+          ? 5.5 * big * Math.sqrt(Math.max(0, 0.42 - cell.first * cell.first))
+          : 0)
+      );
+    },
     walls: Field = (x, h, z) => {
       const v = -hollow(x, h, z);
       if (v < -6 || v > 10) return v;
@@ -154,7 +198,7 @@ export function buildCave(
         2.7 * (1 - floor) * (1 - hard(layer(x, h, z, 5.2))) -
         0.9 * Math.abs(noise3(seed + 7, x / 9, h / 5, z / 9)) -
         0.5 * Math.abs(noise3(seed + 8, x / 3.1, h / 3.1, z / 3.1)) +
-        floor * 1.4 * noise3(seed + 9, x / 6, 0, z / 6)
+        floor * rubble(x, z)
       );
     },
     rock: Field = (x, h, z) => Math.min(outside(x, h, z), walls(x, h, z));
@@ -191,7 +235,10 @@ export function buildCave(
     const { positions: p, normals: q } = net,
       n = p.length / 3,
       colors = new Float32Array(4 * n),
-      skin = new Float32Array(3 * n);
+      skin = new Float32Array(3 * n),
+      vein = new Float32Array(4 * n),
+      veinSkin = new Float32Array(3 * n);
+    for (let i = 0; i < n; i++) vein[4 * i + 3] = -9;
     for (let i = 0; i < n; i++) {
       const [x, h, z] = [p[3 * i]!, p[3 * i + 1]!, p[3 * i + 2]!],
         [a, b, c] = [q[3 * i]!, q[3 * i + 1]!, q[3 * i + 2]!],
@@ -202,34 +249,40 @@ export function buildCave(
             0.45 * hash3(seed + 10, k, 0, 0) +
             0.22 * noise3(seed + 11, x / 21, h / 21, z / 21),
         );
-      let rough = stone.rough,
-        metal = stone.metal,
-        glow = 0,
-        colour: RGB = [0, 1, 2].map(
-          (o) => stone.a[o]! + (stone.b[o]! - stone.a[o]!) * tone,
+      let colour: RGB = [0, 1, 2].map(
+        (o) => stone.a[o]! + (stone.b[o]! - stone.a[o]!) * tone,
+      ) as unknown as RGB;
+      const ground = inside && b > 0.6 ? smooth(-9, -13, h) : 0;
+      if (ground) {
+        const dust = clamp(
+          0.4 +
+            0.5 * noise3(seed + 17, x / 26, 0, z / 26) +
+            0.3 * noise3(seed + 18, x / 7, 0, z / 7),
+        );
+        colour = [0, 1, 2].map(
+          (o) =>
+            colour[o]! +
+            ((stone.a[o]! + (stone.b[o]! - stone.a[o]!) * dust) * 0.7 -
+              colour[o]!) *
+              ground,
         ) as unknown as RGB;
+      }
       if (inside)
         colour = [0, 1, 2].map(
           (o) => colour[o]! * 0.8 + stone.fresh[o]! * 0.16,
         ) as unknown as RGB;
-      let grain = 1;
       for (const s of plan.seams) {
         const d = 1 - Math.hypot(x - s.x, h * 1.6, -z - s.y) / s.r;
         if (d < 0) continue;
         const ridge = Math.abs(
-            noise3(seed + 12, x / 11, h / 8, z / 11) +
-              0.35 * noise3(seed + 13, x / 4, h / 4, z / 4),
+            noise3(seed + 12, x / 17, h / 12, z / 17) +
+              0.3 * noise3(seed + 13, x / 7, h / 7, z / 7),
           ),
-          on = smooth(0.17, 0.09, ridge) * smooth(0, 0.35, d);
-        if (!on) continue;
+          away = Math.min((0.13 - ridge) * 14, d * s.r * 0.4);
+        if (away < vein[4 * i + 3]!) continue;
         const ore = ORES[s.mineral];
-        colour = [0, 1, 2].map(
-          (o) => colour[o]! + (ore.colour[o]! - colour[o]!) * on,
-        ) as unknown as RGB;
-        rough += (ore.rough - rough) * on;
-        metal += (ore.metal - metal) * on;
-        glow = Math.max(glow, ore.glow * on);
-        grain = 1 - 0.7 * on;
+        vein.set([...ore.colour, away], 4 * i);
+        veinSkin.set([ore.metal, ore.rough, ore.glow], 3 * i);
       }
       let open = 0;
       for (const [far, share] of [
@@ -244,22 +297,23 @@ export function buildCave(
         worn = clamp(1 - rock(x - a * e, h - b * e, z - c * e) / (e * 0.8)),
         light = (0.22 + 0.78 * open) * (1 + 0.7 * worn);
       colors.set(
-        [colour[0] * light, colour[1] * light, colour[2] * light, glow],
+        [colour[0] * light, colour[1] * light, colour[2] * light, 0],
         4 * i,
       );
-      skin.set([metal, rough, grain], 3 * i);
+      skin.set([stone.metal, stone.rough, 1], 3 * i);
+      for (let o = 0; o < 3; o++) vein[4 * i + o]! *= 0.45 + 0.55 * light;
     }
-    return { ...net, colors, skin };
+    return { ...net, colors, skin, vein, veinSkin };
   };
   /** One half: the skin of the outside with wide triangles, the walls within with small ones. */
-  const half = (upper: boolean): CavePart => {
+  const half = (upper: boolean): [CavePart, CavePart] => {
     const side: Field = upper ? (_x, h) => h - cut : (_x, h) => cut - h,
       low = upper ? cut - 2 : -high,
       top = upper ? high : cut + 2,
       shell = netOf(
         (x, h, z) => Math.min(outside(x, h, z), side(x, h, z)),
         (x, h, z) => Math.min(outer(x, h, z), side(x, h, z)),
-        11,
+        30,
         [x0, low, z0, x1, top, z1],
         steps.outside,
       ),
@@ -268,7 +322,8 @@ export function buildCave(
         (x, h, z) => Math.min(roughRock(x, h, z), side(x, h, z)),
         9,
         [ix0, upper ? cut - 1 : -il, iz0, ix1, upper ? ih : cut + 1, iz1],
-        steps.inside,
+        // Ceilings are only seen through the entrance.
+        upper ? steps.ceiling : steps.inside,
       ),
       keep = (net: Net, use: (x: number, h: number, z: number) => boolean) => {
         const { positions: p, indices } = net,
@@ -299,51 +354,222 @@ export function buildCave(
           within,
           (x, h, z) =>
             !flat(h) &&
-            Math.abs(hollow(x, h, z)) < 9 &&
+            hollow(x, h, z) > -3.4 &&
+            hollow(x, h, z) < 9 &&
             outside(x, h, z) > -1.2 &&
             walls(x, h, z) < outside(x, h, z) + 1,
         ),
         true,
-      ),
-      n = a.positions.length / 3,
-      join = (one: Float32Array, two: Float32Array) => {
-        const all = new Float32Array(one.length + two.length);
-        all.set(one);
-        all.set(two, one.length);
-        return all;
-      },
-      indices = new Uint32Array(a.indices.length + b.indices.length);
-    indices.set(a.indices);
-    b.indices.forEach((v, i) => (indices[a.indices.length + i] = v + n));
-    return {
-      positions: join(a.positions, b.positions),
-      normals: join(a.normals, b.normals),
-      colors: join(a.colors, b.colors),
-      skin: join(a.skin, b.skin),
-      indices,
-      asked: a.asked + b.asked,
-    };
+      );
+    return [a, b];
   };
+  const [lower, inside] = half(false),
+    [over, ceiling] = half(true);
   return {
-    lower: half(false),
-    upper: half(true),
+    ...{ lower, inside, upper: joined(over, ceiling), cut: caveCut(plan) },
     open: (x, y) => Math.min(-walls(x, 0, -y), hollow(x, 0, -y) + 2),
   };
 }
 
-/** The black face of cut rock at the height where the upper part comes off: everything that is not open
- * lies under it, out to `reach` metres from the middle, so that nothing else is seen while inside. */
-export function caveCap(plan: CavePlan, reach: number, step = 2.4) {
-  const { hollow } = caveFields(plan),
-    { cut } = plan,
-    net = netOf(
-      (x, h, z) =>
-        Math.min(-hollow(x, cut, z) + 0.6, cut + 0.2 - h, h - cut + 3),
-      (x, h, z) =>
-        Math.min(-hollow(x, cut, z) + 0.6, cut + 0.2 - h, h - cut + 3),
-      1,
-      [-reach, cut - 1.2, -reach, reach, cut + 1.4, reach],
-      step,
-    );
-  return net;
+function joined(a: CavePart, b: CavePart): CavePart {
+  const n = a.positions.length / 3,
+    join = (one: Float32Array, two: Float32Array) => {
+      const all = new Float32Array(one.length + two.length);
+      all.set(one);
+      all.set(two, one.length);
+      return all;
+    },
+    indices = new Uint32Array(a.indices.length + b.indices.length);
+  indices.set(a.indices);
+  b.indices.forEach((v, i) => (indices[a.indices.length + i] = v + n));
+  return {
+    positions: join(a.positions, b.positions),
+    normals: join(a.normals, b.normals),
+    colors: join(a.colors, b.colors),
+    skin: join(a.skin, b.skin),
+    vein: join(a.vein, b.vein),
+    veinSkin: join(a.veinSkin, b.veinSkin),
+    ...{ indices, asked: a.asked + b.asked },
+  };
+}
+
+/** The line where the open and the rock meet at a height: the walls that stop a ship (at 0), and the
+ * edge that is seen where the upper part is off. Points in world metres, rock on the left; `rock` says
+ * for each how far it is to the next open place on that side. */
+export function caveEdge(plan: CavePlan, height: number, step = 1.6) {
+  const { outer, hollow } = caveFields(plan),
+    f = (x: number, y: number) => hollow(x, height, -y),
+    cells = new Map<string, [number, number]>(),
+    lines: { at: [number, number][]; closed: boolean }[] = [];
+  let x0 = Infinity,
+    x1 = -Infinity,
+    y0 = Infinity,
+    y1 = -Infinity;
+  for (const { at } of plan.hollows)
+    for (const c of at) {
+      x0 = Math.min(x0, c.x - c.r - 5);
+      x1 = Math.max(x1, c.x + c.r + 5);
+      y0 = Math.min(y0, c.y - c.r - 5);
+      y1 = Math.max(y1, c.y + c.r + 5);
+    }
+  const nx = Math.ceil((x1 - x0) / step) + 1,
+    ny = Math.ceil((y1 - y0) / step) + 1,
+    v = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++)
+      v[j * nx + i] = f(x0 + i * step, y0 + j * step);
+  // From edge to edge of the grid; the name of an edge is its lower corner and its way.
+  const cross = (i: number, j: number, up: boolean): [number, number] => {
+      const a = v[j * nx + i]!,
+        b = v[up ? (j + 1) * nx + i : j * nx + i + 1]!,
+        t = a / (a - b);
+      return [x0 + (i + (up ? 0 : t)) * step, y0 + (j + (up ? t : 0)) * step];
+    },
+    next = new Map<string, string>(),
+    name = (i: number, j: number, up: boolean) => `${i},${j},${up ? 1 : 0}`;
+  for (let j = 0; j + 1 < ny; j++)
+    for (let i = 0; i + 1 < nx; i++) {
+      const open = [
+          v[j * nx + i]! > 0,
+          v[j * nx + i + 1]! > 0,
+          v[(j + 1) * nx + i + 1]! > 0,
+          v[(j + 1) * nx + i]! > 0,
+        ],
+        edges: [number, number, boolean][] = [
+          [i, j, false],
+          [i + 1, j, true],
+          [i, j + 1, false],
+          [i, j, true],
+        ],
+        into: number[] = [],
+        out: number[] = [];
+      for (let e = 0; e < 4; e++) {
+        const a = open[e]!,
+          b = open[(e + 1) % 4]!;
+        if (a && !b) into.push(e);
+        if (!a && b) out.push(e);
+      }
+      into.forEach((e, k) => {
+        const a = edges[out[k]!]!,
+          b = edges[e]!,
+          from = name(...b),
+          to = name(...a);
+        cells.set(from, cross(...b));
+        cells.set(to, cross(...a));
+        next.set(from, to);
+      });
+    }
+  while (next.size) {
+    const first = next.keys().next().value!,
+      at: [number, number][] = [];
+    let now: string | undefined = first;
+    while (now && next.has(now)) {
+      at.push(cells.get(now)!);
+      const to: string = next.get(now)!;
+      next.delete(now);
+      now = to;
+    }
+    // A bubble in the rock that nobody can reach is no wall.
+    if (at.length > 40) lines.push({ at, closed: now === first });
+  }
+  return lines.map(({ at, closed }) => ({
+    closed,
+    at: at.map(([x, y], i) => {
+      const n = at.length,
+        a = at[closed ? (i + n - 2) % n : Math.max(0, i - 2)]!,
+        b = at[closed ? (i + 2) % n : Math.min(n - 1, i + 2)]!,
+        long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
+        // Away from the open.
+        side = [(b[1] - a[1]) / long, -(b[0] - a[0]) / long] as const,
+        sign = f(x + side[0], y + side[1]) < f(x, y) ? 1 : -1,
+        nx2 = side[0] * sign,
+        ny2 = side[1] * sign;
+      let rock = 1;
+      while (rock < 90 && f(x + nx2 * rock, y + ny2 * rock) < 1.5) rock += 1.5;
+      return {
+        ...{ x, y, nx: nx2, ny: ny2, rock },
+        // In space before the entrance there is no wall.
+        wall: outer(x, height, -y) > 0,
+      };
+    }),
+  }));
+}
+
+/** The clean edge of the cut rock and the black behind it, for as long as the upper part is off. */
+export function caveCut(plan: CavePlan) {
+  const { cut } = plan,
+    positions: number[] = [],
+    normals: number[] = [],
+    colors: number[] = [],
+    skin: number[] = [],
+    indices: number[] = [],
+    fresh = STONES[plan.stone].fresh,
+    // Out from the open: metres, height over the cut, light of the rock there, normal upwards.
+    rings = [
+      [0, -0.9, 0.5, 0.2],
+      [0.25, -0.12, 1.5, 0.7],
+      [0.6, 0, 1.7, 1],
+      [1.5, 0, 1.1, 1],
+      [1.7, 0, 0, 1],
+      [90, 0, 0, 1],
+    ] as const;
+  for (const { at, closed } of caveEdge(plan, cut)) {
+    const base = positions.length / 3,
+      n = at.length,
+      R = rings.length;
+    for (const p of at)
+      for (const [out, up, light, tilt] of rings) {
+        const far = Math.min(out, out > 2 ? p.rock * 0.62 : p.rock * 0.45),
+          flat = Math.sqrt(1 - tilt * tilt);
+        positions.push(p.x + p.nx * far, cut + up, -(p.y + p.ny * far));
+        normals.push(-p.nx * flat, tilt, p.ny * flat);
+        colors.push(
+          fresh[0] * light,
+          fresh[1] * light,
+          fresh[2] * light,
+          0.12 * light,
+        );
+        skin.push(0, light ? 0.6 : 1, light ? 0.6 : 0);
+      }
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      const j = (i + 1) % n;
+      if (!at[i]!.wall || !at[j]!.wall) continue;
+      for (let r = 0; r + 1 < R; r++) {
+        const a = base + i * R + r,
+          b = base + j * R + r;
+        indices.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+  }
+  // All of them face up, whichever way the line runs.
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [
+        indices[t]! * 3,
+        indices[t + 1]! * 3,
+        indices[t + 2]! * 3,
+      ],
+      up =
+        (positions[b + 2]! - positions[a + 2]!) *
+          (positions[c]! - positions[a]!) -
+        (positions[b]! - positions[a]!) *
+          (positions[c + 2]! - positions[a + 2]!);
+    if (up < 0)
+      [indices[t + 1], indices[t + 2]] = [indices[t + 2]!, indices[t + 1]!];
+  }
+  return {
+    positions: Float32Array.from(positions),
+    normals: Float32Array.from(normals),
+    colors: Float32Array.from(colors),
+    skin: Float32Array.from(skin),
+    vein: Float32Array.from(
+      positions.length
+        ? Array.from({ length: (positions.length / 3) * 4 }, (_, i) =>
+            i % 4 === 3 ? -9 : 0,
+          )
+        : [],
+    ),
+    veinSkin: new Float32Array(positions.length),
+    indices: Uint32Array.from(indices),
+    asked: 0,
+  };
 }
