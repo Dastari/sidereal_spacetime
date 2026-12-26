@@ -6,7 +6,7 @@ import { createScrollArea } from "./kit/data/scroll-area";
 import { drawButton } from "./kit/display/button";
 import { drawEmptyState, drawSurface } from "./kit/display/card";
 import { controlHeight } from "./kit/display/layout";
-import { drawText } from "./kit/display/text";
+import { drawText, nameText } from "./kit/display/text";
 import { drawTabs } from "./kit/overlays/tabs";
 import type { Rect } from "./layout";
 import {
@@ -73,6 +73,7 @@ export function createFreightWindow(
     const view = read();
     if (!ui.phone)
       drawShopFront(ui, { x: r.x, y: r.y, w: r.w, h: FRONT }, view, "freight");
+    const ship = view.ship && nameText(view.ship);
     const pick =
       view.delivery?.retry ??
       (view.delivery?.choose
@@ -86,7 +87,7 @@ export function createFreightWindow(
           ? view.delivery.label
           : undefined) ??
         (view.ship
-          ? `${view.ship} is docked`
+          ? `${ship} is docked`
           : "Dock your ship at this station to load"),
       tone: undefined,
     };
@@ -107,7 +108,7 @@ export function createFreightWindow(
           : status.tone === "danger"
             ? palette.red
             : palette.muted,
-        view.ship,
+        ship,
         pick,
         view.pending,
       );
@@ -131,7 +132,7 @@ export function createFreightWindow(
         drawButton(
           ui,
           "freight-next-ship",
-          `Into ${view.ship ?? "your ship"}`,
+          `Into ${ship ?? "your ship"}`,
           {
             ...{ x: r.x + r.w - choice + 8, y: r.y + FRONT + 36 },
             ...{ w: choice - 8, h: tabH },
@@ -140,7 +141,7 @@ export function createFreightWindow(
           {
             icon: "ship",
             disabled: view.pending,
-            description: `Choose a ship. Current ship: ${view.ship}`,
+            description: `Choose a ship. Current ship: ${ship}`,
           },
         );
       drawTabs(

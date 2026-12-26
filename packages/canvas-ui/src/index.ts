@@ -284,7 +284,7 @@ import { drawIcon, type KitIcon } from "./kit/display/icon";
 import { drawInputHint, hintWidth, hintWords } from "./kit/display/input-hint";
 import { actionText, drawText, textWidth, nameText } from "./kit/display/text";
 import { bannerHeight, drawBanner } from "./kit/overlays/toast";
-import { freePlace } from "./free-place";
+import { freePlace, hintPlace } from "./free-place";
 import {
   combatSupplyLine,
   type ReloadReading,
@@ -2340,6 +2340,28 @@ export function createGameUI(
   let hudReadings: Rect | undefined;
   /** The plate of the readings, when only that is painted again. */
   let readingsPart: Rect | undefined;
+  const drawQualityHint = (top: number, extra: (Rect | undefined)[]) => {
+    if (
+      !lastQualityHint ||
+      ui.modal ||
+      inventory?.isOpen() ||
+      talking() ||
+      state.error
+    )
+      return;
+    const text =
+      "Slow picture · Try " + lastQualityHint.toUpperCase() + " in Graphics";
+    const at = hintPlace(
+      ui.width,
+      ui.height,
+      Math.ceil(textWidth(ui, text, 13)),
+      top,
+      [...instruments, ...extra, ...ui.hits.map((h) => h.rect)],
+    );
+    if (!at) return;
+    instruments.push(at);
+    drawText(ui, text, at.x, at.y, { size: 13, color: palette.muted });
+  };
   ui.draw = () => {
     if (
       inventory &&
@@ -2355,6 +2377,10 @@ export function createGameUI(
     if (ui.phone)
       ui.modal = menu || !state.hasActor || state.status !== "ready";
     if (ui.phone && (windowOpen() || talking())) touch.release();
+    lastQualityHint =
+      !menu && state.status === "ready"
+        ? currentActions.qualityHint?.()
+        : undefined;
     if (kitGallery.draw()) return;
     const service = currentActions.readService?.();
     lastService = service;
@@ -2407,6 +2433,7 @@ export function createGameUI(
         ...ui.hits.map((h) => h.rect),
         ...ui.phone.zones(ui, controls, state.seated),
       ];
+      drawQualityHint(ui.height > ui.width ? 220 : 68, []);
       return;
     }
     const berth = dockingState() ?? targetHint();
@@ -2878,6 +2905,7 @@ export function createGameUI(
     const lock = airlockStatus();
     let readings: Rect | undefined;
     let questPanel: Rect | undefined;
+    let stationPanel: Rect | undefined;
     /** The tooltip while it stands down here, without its object. */
     let docked: Rect | undefined;
     hudReadings = undefined;
@@ -2935,10 +2963,19 @@ export function createGameUI(
       readingsPart = undefined;
       if (lock) drawAirlockStatus(ui, airlock, lock);
       const beside = (width: number, height: number) =>
-        sidePanelRect(w, { interaction, bar }, topHud.bottom + 6, {
-          w: width,
-          h: height,
-        });
+        (stationPanel = sidePanelRect(
+          w,
+          {
+            interaction,
+            bar,
+            between: thumbs?.low ? thumbs.between : undefined,
+          },
+          topHud.bottom + 6,
+          {
+            w: width,
+            h: height,
+          },
+        ));
       const { stationLift, stationStaff, stationHangar } = state,
         shout = warned(),
         // The guard says it already.
@@ -3007,6 +3044,11 @@ export function createGameUI(
       if (
         questsShown &&
         !windowOver &&
+        !(
+          stationPanel &&
+          stationPanel.x + stationPanel.w + 8 > questX &&
+          stationPanel.y < questTop + 100
+        ) &&
         !(stepRect && stepRect.x + stepRect.w + 8 > questX)
       ) {
         const berthing = quests.some((q) => q.lesson && q.tracked)
@@ -3960,7 +4002,9 @@ export function createGameUI(
       ? [
           topHud.vessel,
           ...topHud.buttons,
-          ...[contextPlate, gainRect, stepRect].flatMap((r) => r ?? []),
+          ...[contextPlate, gainRect, stepRect, stationPanel].flatMap(
+            (r) => r ?? [],
+          ),
           ...(readings ? [readings, bar] : []),
           ...(docked ? [docked] : []),
           ...(showCombat ? [weapon] : []),
@@ -4145,19 +4189,12 @@ export function createGameUI(
             liveObjectDetailsActions.action(id);
         },
       });
-    const lower = (lastQualityHint =
-      !menu && state.status === "ready"
-        ? currentActions.qualityHint?.()
-        : undefined);
-    if (lower)
-      ui.text(
-        "Slow picture · Try " + lower.toUpperCase() + " in Graphics",
-        24,
-        topHud.bottom + 8,
-        13,
-        palette.muted,
-        w - 48,
-      );
+    drawQualityHint(Math.max(topHud.bottom + 8, messageTop), [
+      state.objectDetails ? objectDetails?.bounds() : undefined,
+      tipBox,
+      troublePanel,
+      ...words,
+    ]);
     const disabledVisuals = diagnostics.disabled();
     if (disabledVisuals.length)
       ui.text(

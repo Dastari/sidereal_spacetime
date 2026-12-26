@@ -275,6 +275,10 @@ export function createShopWindow(
     });
   }
 
+  function pickerHeight(ui: CanvasUI) {
+    return ui.pointerType === "touch" ? 180 : 150;
+  }
+
   function details(ui: CanvasUI, r: Rect, view: ShopView, good: ShopGood) {
     const d = good.definition;
     const h = ui.phone ? 48 : controlHeight(ui, "lg");
@@ -289,7 +293,7 @@ export function createShopWindow(
     const split = !!ui.phone && (several || delivers) && r.w >= 550;
     const reasonH = destination?.explanation ? 21 : 0;
     const buttonsH = reasonH + h + 8 + (delivers ? h + 6 : 0);
-    const pickerH = ui.pointerType === "touch" ? 180 : 150;
+    const pickerH = pickerHeight(ui);
     // In a short column, scroll the quantity and item together. Keep the
     // selected ship, any refusal and the price visible throughout.
     const scrollAmount = several && !split && r.h - buttonsH - pickerH - 6 < 80;
@@ -543,7 +547,7 @@ export function createShopWindow(
     const h = ui.phone ? 48 : controlHeight(ui, "lg");
     const { bulk } = item;
     const units = bulk && Math.max(1, Math.min(weight ?? bulk.most, bulk.most));
-    const picking = bulk && !item.refusal ? 150 : 0;
+    const picking = bulk && !item.refusal ? pickerHeight(ui) : 0;
     about.draw({ ...r, h: r.h - h - 14 - picking }, (page) => {
       // Where it lies comes first: it decides whether it can be sold.
       let y = 0;
