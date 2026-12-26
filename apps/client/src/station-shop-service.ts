@@ -45,6 +45,7 @@ import { shipName } from "@sidereal/content/display-names";
 import { SKILLS } from "@sidereal/content/progression";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { STATION_JOBS } from "@sidereal/content/station-jobs";
+import { shipPictureFile } from "@sidereal/content/ship-pictures";
 import { YARD_SHIPS } from "@sidereal/content/yard-ships";
 import { GUN_SKIN_NAMES } from "@sidereal/content/gun-looks";
 import { shipPartSize } from "@sidereal/content/ship-part-items";
@@ -88,6 +89,7 @@ import {
 import { hostedStation, stationToWing } from "@sidereal/sim/station-structure";
 import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
+import { pictureOfExterior } from "./ship-picture";
 import { tradeOf } from "./shop-trade";
 import { jobsOf } from "./station-jobs";
 import { haulsOf, ordersOf } from "./station-orders";
@@ -317,6 +319,9 @@ export function createOrders(
   let notice: ShopFront["notice"];
   return {
     state: () => ({ pending, notice }),
+    clear() {
+      notice = undefined;
+    },
     async send(
       done: string | (() => string),
       send: () => Promise<unknown>,
@@ -361,14 +366,23 @@ function openFreight(
 ) {
   const { db } = connection;
   const orders = createOrders(connection, host);
-  // With several ships here: the one the player came with.
-  const dockedAt = (stationId?: string) => {
-    const docked = [...db.ownStationBerth.iter()].filter(
+  const allDocked = (stationId?: string) =>
+    [...db.ownStationBerth.iter()].filter(
       (b) => b.phase === "docked" && b.stationId === stationId,
     );
+  let chosen: string | undefined;
+  // With several ships here: the chosen one, at first that which the player came with.
+  const dockedAt = (stationId?: string) => {
+    const docked = allDocked(stationId);
     const came = [...(db.ownStationVisit?.iter() ?? [])][0]?.returnShipId;
-    return (docked.find((b) => b.shipId === came) ?? docked[0])?.shipId;
+    return (
+      docked.find((b) => b.shipId === chosen) ??
+      docked.find((b) => b.shipId === came) ??
+      docked[0]
+    )?.shipId;
   };
+  const shipName = (id: string) =>
+    [...db.ownShips.iter()].find((s) => s.id === id)?.name || "your ship";
   const waiting = (stationId?: string) =>
     [...db.ownStationFreight.iter()].filter((g) => g.stationId === stationId);
   const read = (): FreightView => {
@@ -384,13 +398,17 @@ function openFreight(
         },
       ),
       hauls: haulsOf(connection, (host.now ?? Date.now)()),
-      ship:
-        shipId &&
-        ([...db.ownShips.iter()].find((s) => s.id === shipId)?.name ||
-          "your ship"),
+      ship: shipId && shipName(shipId),
+      otherShips: allDocked(row?.stationId).length > 1,
     };
   };
   const display = createFreightWindow(read, {
+    nextShip() {
+      const { row } = frontOf(connection, shop),
+        ids = allDocked(row?.stationId).map((b) => b.shipId);
+      chosen = ids[(ids.indexOf(dockedAt(row?.stationId)!) + 1) % ids.length];
+      orders.clear();
+    },
     load(freightId) {
       const { row } = frontOf(connection, shop);
       const shipId = dockedAt(row?.stationId);
@@ -398,7 +416,15 @@ function openFreight(
       if (!shipId || !before) return;
       const { name } = inventoryDefinition(before.definitionId)!;
       void orders.send(
-        `Loaded ${name}`,
+        () => {
+          const left =
+            waiting(before.stationId).find((g) => g.id === freightId)
+              ?.quantity ?? 0;
+          return (
+            `Loaded ${name} into ${shipName(shipId)}.` +
+            (left ? ` ${left} did not fit, its crates are full.` : "")
+          );
+        },
         () =>
           connection.reducers.loadStationFreight({
             freightId,
@@ -773,15 +799,25 @@ export function openStationShopService(
             ownShips: [...(db.ownYardOffers?.iter() ?? [])]
               .sort((a, b) => a.berthId.localeCompare(b.berthId))
               .map((o) => {
-                const worth = Number(o.credits),
+                const berthed = hullPlans?.berthedShips?.find(
+                    (s) => s.shipId === o.shipId,
+                  ),
+                  facts = berthed?.facts,
+                  worth = Number(o.credits),
                   // Rounded down, because the clock here can be ahead of the server's.
                   purse = Math.floor((trade.view.purse ?? 0) / 10) * 10;
                 return {
                   ...{ id: o.shipId, name: o.name, berth: o.berthId },
                   ...{ damaged: o.damaged, crates: o.crates },
-                  facts: hullPlans?.berthedShips?.find(
-                    (s) => s.shipId === o.shipId,
-                  )?.facts,
+                  facts,
+                  picture:
+                    facts &&
+                    berthed?.exterior &&
+                    pictureOfExterior(
+                      berthed.exterior.asset,
+                      berthed.exterior.revision,
+                      facts,
+                    ),
                   credits: Math.min(worth, purse),
                   worth: worth > purse ? worth : undefined,
                   refusal:
@@ -803,6 +839,7 @@ export function openStationShopService(
                         ship.prefab,
                         defaultPrefabComponentCatalog(),
                       ),
+                      picture: shipPictureFile(id),
                       stock: row.stock,
                       thenPays: Number(
                         purseAfterSale(

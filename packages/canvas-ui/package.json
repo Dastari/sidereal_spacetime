@@ -17,6 +17,7 @@
     "./canvas-overlay": "./src/canvas-overlay.ts",
     "./notice": "./src/notice.ts",
     "./connection-lost": "./src/connection-lost.ts",
+    "./hull-outline": "./src/hull-outline.ts",
     "./ship-systems": "./src/ship-systems.ts",
     "./component-control": "./src/component-control.ts",
     "./quantum-tank": "./src/quantum-tank.ts",
