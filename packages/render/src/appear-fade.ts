@@ -1,0 +1,366 @@
+/**
+ * What comes into view fills up dot by dot in half a second, and what leaves goes the same way (#1841).
+ * One way for all things: a view hands its node over and says that it arrives, leaves or takes the place
+ * of another model of the same thing.
+ *
+ * How far a thing is there travels in the last number of its world matrix, which is 1 for everything else.
+ * All that hangs below the node has the same number, copies on the graphics card too, and all that is
+ * made from the main picture (depth, soft shadows) leaves the same dots out. So a fade needs no
+ * buffer, no material and no shader of its own, and a thing at rest is drawn as if there was none.
+ * The number is off by less than two hundred-thousandths, which moves nothing on the screen.
+ */
+import type { Material } from "@babylonjs/core/Materials/material";
+import type { MaterialDefines } from "@babylonjs/core/Materials/materialDefines";
+import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
+import { RegisterMaterialPlugin } from "@babylonjs/core/Materials/materialPluginManager";
+import { ShaderLanguage } from "@babylonjs/core/Materials/shaderLanguage";
+import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Matrix } from "@babylonjs/core/Maths/math.vector";
+import type { Node } from "@babylonjs/core/node";
+import type { Scene } from "@babylonjs/core/scene";
+import { renderRootReady } from "./mesh-readiness";
+
+/** From nothing to all of it, by the real clock. */
+export const APPEAR_MS = 500;
+/** One slow picture does not eat the fade. */
+const LONGEST_STEP_MS = 100;
+/** After this long a model that is still not ready comes in as it is. */
+const PATIENCE_MS = 3000;
+/** Rows of a new place keep coming for a moment. */
+const SETTLE_MS = 1000;
+
+/** Dots of the pattern: eight by eight pixels. */
+const DOTS = 64;
+/** The smallest step that a 32 bit number near 1 shows on both sides of it. */
+const STEP = 2 ** -22;
+/** `share` 0 to 1. Of two models with opposite signs one leaves out just the dots that the other shows. */
+const written = (share: number, sign: 1 | -1) => {
+  const dots = Math.round(share * DOTS);
+  return dots >= DOTS ? 1 : 1 + sign * (dots + 1) * STEP;
+};
+const read = (w: number) => {
+  const n = Math.round((w - 1) / STEP);
+  return { share: n ? (Math.abs(n) - 1) / DOTS : 1, sign: n < 0 ? -1 : 1 } as {
+    share: number;
+    sign: 1 | -1;
+  };
+};
+/** How much of a node is drawn, with all that it hangs from: for a lamp that shines beside it. */
+export const shareOf = (node: TransformNode) =>
+  read(node.getWorldMatrix().m[15]!).share;
+
+/** All below this node can fade: its shaders hold the code from the start. Call before it is first drawn. */
+export function canAppear<T extends Pick<Node, "metadata">>(node: T): T {
+  node.metadata = { ...node.metadata, appears: true };
+  return node;
+}
+const ROLES = new Set(["remote", "crew"]);
+function appears(mesh: Node) {
+  if (ROLES.has(mesh.metadata?.role)) return true;
+  for (let node: Node | null = mesh; node; node = node.parent)
+    if (node.metadata?.appears) return true;
+  return false;
+}
+
+/** Hangs below one of two models that take turns, but is part of both: it stays whole while they do. */
+export function sharedByModels(node: TransformNode) {
+  node.onAfterWorldMatrixUpdateObservable.add(() => {
+    const thing = (node.parent as TransformNode | null)?.parent as
+        TransformNode | undefined,
+      matrix = node.getWorldMatrix(),
+      w = thing?.getWorldMatrix().m[15] ?? 1;
+    if (matrix.m[15] !== w) matrix.addAtIndex(15, w - matrix.m[15]!);
+  });
+}
+
+/** Shows one model of a thing in place of another: by a fade, if anybody sees it. */
+export function takeTurns(from?: TransformNode, to?: TransformNode) {
+  const fades = to && appearFades(to.getScene());
+  if (from?.isEnabled() && to && fades && !fades.still) {
+    to.setEnabled(true);
+    return fades.swap(from, to, () => from.setEnabled(false));
+  }
+  for (const node of [from, to]) if (node) fades?.drop(node);
+  from?.setEnabled(false);
+  to?.setEnabled(true);
+}
+
+const NAME = "AppearFade";
+class AppearFade extends MaterialPluginBase {
+  constructor(material: Material) {
+    super(material, NAME, 302, { APPEARS: false });
+    this.doNotSerialize = true;
+    this._enable(true);
+  }
+  override isCompatible(language: ShaderLanguage) {
+    return language === ShaderLanguage.GLSL || language === ShaderLanguage.WGSL;
+  }
+  override getClassName() {
+    return NAME;
+  }
+  override prepareDefines(
+    defines: MaterialDefines,
+    _scene: Scene,
+    mesh: AbstractMesh,
+  ) {
+    defines.APPEARS = appears(mesh);
+  }
+  override getCustomCode(
+    type: string,
+    language = ShaderLanguage.GLSL,
+  ): Record<string, string> | null {
+    const gpu = language === ShaderLanguage.WGSL,
+      varying = `
+#ifdef APPEARS
+${gpu ? "varying vAppear: f32;" : "varying float vAppear;"}
+#endif
+`;
+    if (type === "vertex") {
+      const [own, copy, out] = gpu
+        ? ["mesh.world[3].w", "vertexInputs.world3.w", "vertexOutputs.vAppear"]
+        : ["world[3].w", "world3.w", "vAppear"];
+      // Read where it comes in: the bones of a body change it on the way.
+      return {
+        CUSTOM_VERTEX_DEFINITIONS: varying,
+        CUSTOM_VERTEX_MAIN_END: `
+#ifdef APPEARS
+#ifdef INSTANCES
+#ifdef THIN_INSTANCES
+${out} = (${copy} - 1.0) + (${own} - 1.0);
+#else
+${out} = ${copy} - 1.0;
+#endif
+#else
+${out} = ${own} - 1.0;
+#endif
+${out} = ${out} * ${1 / STEP}.0;
+#endif
+`,
+      };
+    }
+    if (type !== "fragment") return null;
+    const v2 = gpu ? "vec2f" : "vec2",
+      far = gpu ? "fragmentInputs.vAppear" : "vAppear",
+      at = gpu ? "fragmentInputs.position.xy" : "gl_FragCoord.xy",
+      set = (kind: "float" | "vec2", name: string, to: string) =>
+        gpu ? `let ${name} = ${to};` : `${kind} ${name} = ${to};`,
+      // The order in which a block of two by two pixels fills: 0, 2, 3, 1.
+      two = (p: string) =>
+        `fract(floor(${p}.x) * 0.5 + floor(${p}.y) * floor(${p}.y) * 0.75)`;
+    return {
+      CUSTOM_FRAGMENT_DEFINITIONS: varying,
+      CUSTOM_FRAGMENT_MAIN_BEGIN: `
+#ifdef APPEARS
+if (${far} != 0.0) {
+  ${set("vec2", "afAt", gpu ? `floor(${at}) % ${v2}(8.0)` : `mod(floor(${at}), 8.0)`)}
+  ${set("float", "afDot", `floor(${DOTS}.0 * (${two("afAt")} + 0.25 * ${two("(afAt * 0.5)")} + 0.0625 * ${two("(afAt * 0.25)")}) + 0.5)`)}
+  ${set("float", "afShown", `abs(${far}) - 1.5`)}
+  if (${far} > 0.0) { if (afDot > afShown) { discard; } }
+  else if (${DOTS - 1}.0 - afDot > afShown) { discard; }
+}
+#endif
+`,
+    };
+  }
+}
+
+interface Wait {
+  ready: () => boolean;
+  until?: number;
+  over?: boolean;
+}
+interface Fading {
+  share: number;
+  to: 0 | 1;
+  sign: 1 | -1;
+  /** Until it can be drawn. The model that it takes the place of waits for the same. */
+  waits?: Wait;
+  /** Runs once when nothing is left of it. */
+  gone?: () => void;
+}
+export type AppearFades = ReturnType<typeof createAppearFades>;
+const all = new WeakMap<Scene, AppearFades>();
+/** The fades of a scene. A scene without them, such as an editor, shows and hides everything at once. */
+export const appearFades = (scene: Scene) => all.get(scene);
+
+const drawable = (node: TransformNode) =>
+  renderRootReady(node) &&
+  (!(node instanceof AbstractMesh) ||
+    !node.getTotalVertices() ||
+    node.isReady(true));
+
+/** Call before the scene's first material is made. Until some time after `start` all is there at once. */
+export function createAppearFades(scene: Scene) {
+  // Registered per process, so other scenes are left alone.
+  RegisterMaterialPlugin(NAME, (material) =>
+    all.has(material.getScene()) &&
+    /^(PBR|Standard)Material$/.test(material.getClassName())
+      ? new AppearFade(material)
+      : null,
+  );
+  const fading = new Map<TransformNode, Fading>();
+  /** For so long nothing fades. */
+  let still = Infinity,
+    last: number | undefined;
+  /** Children have the number of their parent already when their own is written. */
+  const write = (node: TransformNode) => {
+    const own = fading.get(node);
+    if (!own) return;
+    const matrix = node.getWorldMatrix(),
+      { share, sign } = read(matrix.m[15]!),
+      now = written(share * own.share, own.share < 1 ? own.sign : sign);
+    if (matrix.m[15] !== now) matrix.addAtIndex(15, now - matrix.m[15]!);
+  };
+  const watch = (node: TransformNode, own: Fading) => {
+    fading.set(node, own);
+    node.onAfterWorldMatrixUpdateObservable.add(write);
+    node.onDisposeObservable.addOnce(forget);
+    node.markAsDirty();
+  };
+  function forget(node: Node) {
+    const own = node as TransformNode;
+    if (!fading.delete(own)) return;
+    own.onAfterWorldMatrixUpdateObservable.removeCallback(write);
+    own.onDisposeObservable.removeCallback(forget);
+    if (!own.isDisposed()) own.markAsDirty();
+  }
+  const fades = {
+    /** It comes into view, as soon as it can be drawn; until then nothing of it shows. One that was leaving
+     * turns round where it is. */
+    arrive(node: TransformNode, ready = () => drawable(node)) {
+      const own = fading.get(node);
+      if (own) {
+        own.to = 1;
+        own.gone = undefined;
+        if (own.share) own.waits = undefined;
+      } else if (!still)
+        watch(node, { share: 0, to: 1, sign: 1, waits: { ready } });
+    },
+    /** It goes out of view. `gone` runs once, when nothing of it is left. */
+    leave(node: TransformNode, gone: () => void) {
+      const own = fading.get(node);
+      if (still || own?.share === 0) {
+        forget(node);
+        gone();
+      } else if (own) {
+        own.to = 0;
+        own.waits = undefined;
+        own.gone = gone;
+      } else watch(node, { share: 1, to: 0, sign: 1, gone });
+    },
+    /** One model takes the place of another, as soon as it can be drawn. Each shows the dots that the other
+     * leaves out. To turn round, say it with the two the other way about. */
+    swap(from: TransformNode, to: TransformNode, gone: () => void) {
+      const old = fading.get(from),
+        back = fading.get(to);
+      if (old && back) {
+        fades.arrive(to);
+        fades.leave(from, gone);
+      } else if (still || old) {
+        // One that comes or goes itself hands on how far it is.
+        forget(from);
+        if (old && !back) watch(to, old);
+        gone();
+      } else {
+        const waits: Wait = { ready: () => drawable(to) };
+        watch(to, { share: 0, to: 1, sign: 1, waits });
+        watch(from, { share: 1, to: 0, sign: -1, waits, gone });
+      }
+    },
+    /** All of it shows, or it has gone some other way. */
+    drop: forget as (node: TransformNode) => void,
+    fades: (node: TransformNode) => fading.has(node),
+    leaving: (node: TransformNode) => fading.get(node)?.to === 0,
+    /** Once a frame, before the picture. Says whether something changed. */
+    step(nowMs: number) {
+      const passed = Math.max(0, nowMs - (last ?? nowMs)),
+        way = still ? 1 : Math.min(LONGEST_STEP_MS, passed) / APPEAR_MS;
+      last = nowMs;
+      still = Math.max(0, still - passed);
+      if (!fading.size) return false;
+      for (const [node, own] of [...fading]) {
+        // Another one that is gone may have taken it along.
+        if (fading.get(node) !== own) continue;
+        const { waits } = own;
+        if (waits) {
+          waits.until ??= nowMs + PATIENCE_MS;
+          waits.over ||= way === 1 || nowMs >= waits.until || waits.ready();
+          if (!waits.over) continue;
+          own.waits = undefined;
+        }
+        own.share = own.to
+          ? Math.min(1, own.share + way)
+          : Math.max(0, own.share - way);
+        if (own.share !== own.to) node.markAsDirty();
+        else {
+          forget(node);
+          own.gone?.();
+        }
+      }
+      return true;
+    },
+    /** The first picture stands, or the player is somewhere else at once: what is there or gone already
+     * shows no fade. */
+    settle: () => void (still = SETTLE_MS),
+    /** Nothing fades now. */
+    get still() {
+      return still > 0;
+    },
+    get count() {
+      return fading.size;
+    },
+    dispose() {
+      for (const node of [...fading.keys()]) forget(node);
+      all.delete(scene);
+    },
+  };
+  all.set(scene, fades);
+  return fades;
+}
+
+/** The same for things that are only copies of a shape on the graphics card: by their ids, with the number
+ * for the matrix of each copy. */
+export function createCopyFades(scene: Scene) {
+  const nodes = new Map<string, TransformNode>(),
+    fades = appearFades(scene);
+  const nodeOf = (id: string) => {
+    let node = nodes.get(id);
+    if (!node) {
+      nodes.set(id, (node = new TransformNode("fade:" + id, scene)));
+      node.onDisposeObservable.addOnce(() => nodes.delete(id));
+    }
+    return node;
+  };
+  return {
+    arrive(id: string, ready: () => boolean) {
+      if (fades && (!fades.still || nodes.has(id)))
+        fades.arrive(nodeOf(id), ready);
+    },
+    /** False: it goes at once. */
+    leave(id: string, gone: () => void) {
+      if (!fades || fades.still) return false;
+      if (!nodes.has(id) || !fades.leaving(nodeOf(id)))
+        fades.leave(nodeOf(id), () => {
+          nodes.get(id)?.dispose();
+          gone();
+        });
+      return true;
+    },
+    share: (id: string) => {
+      const node = nodes.get(id);
+      return node ? (node.computeWorldMatrix(), shareOf(node)) : 1;
+    },
+    /** Writes it into the matrix of a copy. */
+    mark(id: string, matrix: Matrix) {
+      const node = nodes.get(id);
+      if (!node) return;
+      const w = node.computeWorldMatrix().m[15]!;
+      if (w !== 1) matrix.addAtIndex(15, w - matrix.m[15]!);
+      else if (!fades!.fades(node)) node.dispose();
+    },
+    dispose() {
+      for (const node of [...nodes.values()]) node.dispose();
+    },
+  };
+}
