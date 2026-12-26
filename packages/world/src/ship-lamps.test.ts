@@ -73,7 +73,9 @@ function world() {
   ).toBe("");
   const lamps = shipLampPlaces(doc, catalog),
     see = (view: "visibleShipLamps" | "visibleShipLampAims") =>
-      (answer(view, w.harness.viewContext(other.auth))?.split("\n") ?? [])
+      answer(view, w.harness.viewContext(other.auth))
+        .split("\n")
+        .filter(Boolean)
         .map((row) => JSON.parse(row))
         .find((row) => row.shipId === S);
   return {
