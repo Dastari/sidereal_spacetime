@@ -36,9 +36,9 @@ type At = [x: number, y: number, deck: number];
 const station = stationStructure("keystone", 1)!,
   WALL = "screen-hq-wall",
   BOARD = "screen-atrium-north",
-  /** Before the wall of screens, and in the rooms of its first three cameras. */
+  /** Before the wall of screens, and in rooms of the cameras that stay on it. */
   AT_WALL: At = [88, 45, 3],
-  ATRIUM: At = [130, 80, 2],
+  POST: At = [134, 103, 2],
   VAULT: At = [72, 66, 2],
   MEDICAL: At = [94, 52, 2];
 let w: ReturnType<typeof stationWorld>;
@@ -51,14 +51,16 @@ function put(n: number, [x, y, deck]: At) {
   w.db.stationVisit.characterId.update({ ...visit, deck, linkId: "" });
 }
 const seen = (n: number) =>
-    visibleScreenPeople(w.as(n)).map(({ characterId }) => characterId),
+    visibleScreenPeople(w.as(n))
+      .map(({ characterId }) => characterId)
+      .sort(),
   feeds = (n: number) => ownScreenFeeds(w.as(n)),
   feed = (n: number, slot: number) => feeds(n).find((f) => f.slot === slot);
 beforeEach(() => {
   dark = new Set();
   w = stationWorld();
   put(1, AT_WALL);
-  put(2, ATRIUM);
+  put(2, POST);
   w.run(300);
 });
 
@@ -132,8 +134,8 @@ describe("who may watch", () => {
     });
     put(3, [87, 47, 3]);
     w.run(300);
-    expect(seen(1)).toEqual(["c3"]);
-    expect(seen(3)).toEqual(["c1"]);
+    expect(seen(1)).toEqual(["c2", "c3"]);
+    expect(seen(3)).toEqual(["c1", "c2"]);
   });
 
   test("a ship's own hangar is no part of the station, for who watches and who is seen", () => {
@@ -178,16 +180,16 @@ describe("who may watch", () => {
 
 test("a broken camera and one in a dark room show nobody", () => {
   w.db.stationCameraFault.insert({
-    id: `${STATION}/cam-atrium-1`,
+    id: `${STATION}/cam-security-1`,
     stationId: STATION,
-    cameraId: "cam-atrium-1",
+    cameraId: "cam-security-1",
     health: 0,
     brokenUntilMs: 1e15,
   });
   put(3, VAULT);
   w.run(300);
-  expect(feed(1, 0)).toMatchObject({
-    cameraId: "cam-atrium-1",
+  expect(feed(1, 2)).toMatchObject({
+    cameraId: "cam-security-1",
     state: "no-signal",
   });
   expect(seen(1)).toEqual(["c3"]);
@@ -206,10 +208,13 @@ test("somebody at the wall chooses what it shows, for everybody there", () => {
   expect(() => choose(1, "cam-medical-1", 9)).toThrow("cannot be switched");
   choose(1, "cam-medical-1");
   w.run(300);
-  expect(seen(1)).toEqual(["c4"]);
-  expect(seen(3)).toEqual(["c4"]);
-  choose(3, "cam-atrium-1");
-  expect(w.db.stationScreenPick.rows.size).toBe(0);
+  expect(seen(1)).toEqual(["c2", "c4"]);
+  expect(seen(3)).toEqual(["c2", "c4"]);
+  // A small one stays with what it came with, and needs no row for that.
+  choose(1, "cam-medical-1", 1);
+  expect(w.db.stationScreenPick.rows.size).toBe(2);
+  choose(3, "cam-vault-1", 1);
+  expect(w.db.stationScreenPick.rows.size).toBe(1);
 });
 
 test("a briefing panel goes from place to place, holds what somebody chose, and then goes on", () => {
@@ -242,14 +247,14 @@ test("while people walk, the camera writes one row for its room, whoever watches
   const { stationScreenWatch, stationScreenRoom } = w.db,
     before = [stationScreenWatch.writes, stationScreenRoom.writes];
   for (let i = 0; i < 10; i++) {
-    put(2, [131 + i, 80, 2]);
+    put(2, [130 + i, 103, 2]);
     put(1, [88 + i * 0.2, 45, 3]);
     w.run(250);
   }
   expect(stationScreenWatch.writes).toBe(before[0]);
   expect(stationScreenRoom.writes).toBe(before[1]! + 10);
   expect(visibleScreenPeople(w.as(1))).toMatchObject([
-    { characterId: "c2", x: 140, y: 80 },
+    { characterId: "c2", x: 139, y: 103 },
   ]);
   // Both go: nothing is left of what they saw.
   put(1, [110, 45, 3]);

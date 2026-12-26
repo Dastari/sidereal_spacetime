@@ -104,6 +104,16 @@ const PLACES = [
   "cam-promw-2",
   "cam-arrivals-2",
 ];
+/** What the watch wants on its large screen: the places where people meet, deal and
+ * wait. Each is taken from where no kiosk stands before the lens. */
+const ROUNDS = [
+  "cam-liner-1",
+  "cam-inspect-1",
+  "cam-lounge-1",
+  "cam-arrivals-2",
+  "cam-counter-1",
+  "cam-armoury-1",
+];
 const KEYSTONE: readonly StationScreen[] = [
   {
     id: "screen-hq-wall",
@@ -122,10 +132,12 @@ const KEYSTONE: readonly StationScreen[] = [
     access: "security",
     slots: slotsOf(WALL.widthM, WALL.heightM)(
       // Under the large one there is room for its name.
-      ["cam-atrium-1", 0, 0, 2.7, "main"],
+      [ROUNDS[0]!, 0, 0, 2.7, "main"],
       ["cam-vault-1", 2.76, 0, 1],
       ["cam-security-1", 2.76, 0.608, 1],
       ["cam-cargo-1", 2.76, 1.2175, 1],
+    ).map((slot) =>
+      slot.main ? { ...slot, cycle: ROUNDS, choose: true as const } : slot,
     ),
   },
   {
