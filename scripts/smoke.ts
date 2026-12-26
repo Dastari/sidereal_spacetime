@@ -36,7 +36,7 @@ import { stationDefenceSmoke } from "./station-defence-smoke";
 import { stationCargoSmoke } from "./station-cargo-smoke";
 import { gridCrateSmoke } from "./grid-crate-smoke";
 import { stationAirlockSmoke } from "./station-airlock-smoke";
-import { stationDockSmoke, stationHangarSmoke } from "./station-dock-smoke";
+import { stationDockSmoke } from "./station-dock-smoke";
 import { stationPadSmoke } from "./station-pad-smoke";
 import { combatSmoke } from "./combat-smoke";
 import { inventorySmoke } from "./inventory-smoke";
@@ -1287,15 +1287,6 @@ if (restore) {
 
     await runner.step("station", "station-berth", async () => {
       summary.plan_station_berth = await stationDockSmoke(
-        client,
-        wait,
-        operator,
-      );
-    });
-
-    await runner.step("station", "station-hangar", async () => {
-      freeBerths();
-      summary.plan_station_hangar = await stationHangarSmoke(
         client,
         wait,
         operator,

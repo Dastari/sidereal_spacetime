@@ -53,7 +53,7 @@ function blocked([x, y]: StationPoint, own: string): string | undefined {
   }
   const group = berthGroup(plan, own);
   for (const berth of shipBerths(plan)) {
-    if (berth.kind === "bay" || group.includes(berth.id)) continue;
+    if (group.includes(berth.id)) continue;
     const { at, out, along } = berthFrame(plan, berth),
       d = [x - at[0], y - at[1]] as const,
       away = d[0] * out[0] + d[1] * out[1],
@@ -64,7 +64,7 @@ function blocked([x, y]: StationPoint, own: string): string | undefined {
 const kindOf = (id: string) => plan.berths.find((b) => b.id === id)!.kind;
 
 describe("the ship of a delivery", () => {
-  it("takes the cargo bay first, and never a hangar", () => {
+  it("takes the cargo bay first, and never a landing pad", () => {
     for (const route of ROUTES) {
       const taken = new Set<string>();
       const kinds: string[] = [];
@@ -75,7 +75,7 @@ describe("the ship of a delivery", () => {
         taken.add(fit.berthId);
       }
       expect(kinds[0], route).toBe("cargo");
-      expect(kinds).not.toContain("bay");
+      expect(kinds).not.toContain("pad");
     }
   });
   it("leaves the landing pads to players", () => {

@@ -2,11 +2,8 @@ import { expect, test } from "vitest";
 import {
   KEYSTONE_PLAN,
   TUMBE_PLAN,
+  type StationPlan,
 } from "@sidereal/content/station-plan";
-import {
-  TUMBE_BOTH_PLAN,
-  TUMBE_OLD_PLAN,
-} from "@sidereal/content/station-tumbe-old";
 import { stationPeople } from "@sidereal/content/station-posts";
 import type { StationCommand } from "./station-draft";
 import { editStation } from "./station-draft";
@@ -174,87 +171,69 @@ test("rooms and furniture change round people and ships, but not under them", ()
   expect(whyNotInUse(before, rerouted, nobody)).toBeUndefined();
 });
 
-test("the landing pads come onto Keystone round ships and people, and go when nobody uses them", () => {
-  const [live, pads] = [KEYSTONE_PLAN, KEYSTONE_PLAN].map((plan) =>
-      compileStation(plan, furnishOf(plan)),
-    ) as [ReturnType<typeof compileStation>, ReturnType<typeof compileStation>],
-    room = (id: string) => {
-      const { polygon, deck } = pads.rooms.get(id)!,
-        mid = (i: 0 | 1) => polygon.reduce((sum, p) => sum + p[i], 0) / 4;
-      return { deck, x: mid(0), y: mid(1) };
-    },
-    use = (more: Partial<StationUse>): StationUse => ({
-      ...{ people: [], outside: [], lines: [], things: [] },
-      ships: live.plan.berths.map(({ id }) => ({
-        name: "Ship " + id,
-        berth: id,
-      })),
-      ...more,
-    }),
-    below = room("own-hangar-P1"),
-    bay = room(pads.plan.berths.find(({ id }) => id === "P1")!.room);
-  expect(whyNotInUse(live, pads, use({}))).toBeUndefined();
-  // A ship beside the hull, as wide as it is.
-  expect(
-    whyNotInUse(
-      live,
-      pads,
-      use({ outside: [{ name: "Moth", ...bay, reachM: 12 }] }),
+/** The same station with neither its landing pads nor the hangars and ways below. */
+function withoutPads(plan: StationPlan): StationPlan {
+  const gone = new Set(
+      plan.rooms
+        .filter(({ id, deck }) => deck < 0 || /^pad-bay|^hangar-/.test(id))
+        .map(({ id }) => id),
     ),
-  ).toMatch("Moth floats where");
-  // And back: every ship that was there before can stay.
-  expect(whyNotInUse(pads, live, use({}))).toBeUndefined();
-  for (const [more, why] of [
-    [{ ships: [{ name: "Moth", berth: "P1" }] }, "Moth is docked at"],
-    [{ people: [{ name: "Ana", ...below }] }, "Ana is in"],
-    [{ things: [below] }, "Something still lies in"],
-  ] as const)
-    expect(whyNotInUse(pads, live, use(more))).toMatch(why);
-  // The old halls: nobody docks there any more, and nothing is left behind the staff doors.
-  const closed = compileStation(
-          furnishOf(KEYSTONE_PLAN),
-    ),
-    left = use({
-      ships: [
-        { name: "Tern", berth: "N1" },
-        { name: "Moth", berth: "P1" },
-      ],
-    });
-  expect(whyNotInUse(pads, closed, left)).toBeUndefined();
-  expect(whyNotInUse(closed, pads, left)).toBeUndefined();
-  expect(whyNotInUse(pads, closed, { ...left, things: [room("h2")] })).toMatch(
-    "Something still lies in Hangar 2",
-  );
-});
+    stands = ({ a, b }: { a: string; b?: string }) =>
+      !gone.has(a) && !gone.has(b ?? "");
+  return {
+    ...plan,
+    revision: 1_000_001,
+    baseRevision: plan.revision,
+    rooms: plan.rooms.filter(({ id }) => !gone.has(id)),
+    doors: plan.doors.filter(stands),
+    links: plan.links.filter(({ id }) => !/^hangar-/.test(id)),
+    berths: plan.berths.filter(({ kind }) => kind !== "pad"),
+  };
+}
 
-test("the old bay leaves Tumbe with its whole wing, when nobody and nothing is in it", () => {
-  const [old, both, pads] = [TUMBE_OLD_PLAN, TUMBE_BOTH_PLAN, TUMBE_PLAN].map(
-      (plan) => compileStation(plan, furnishOf(plan)),
-    ) as ReturnType<typeof compileStation>[],
-    { polygon, deck } = both!.rooms.get("bay")!,
-    // Beside a ship: along the back wall.
-    [x, y] = [0, 1].map(
-      (i) => polygon.reduce((sum, p) => sum + p[i]!, 0) / 4,
-    ) as [number, number],
-    ships = [
-      { name: "Tern", berth: "T1" },
-      { name: "Moth", berth: "R1" },
-    ],
-    use = { people: [], outside: [], lines: [], things: [], ships };
-  // The pad comes while a ship is in the bay, and goes again.
-  expect(whyNotInUse(old!, both!, use)).toBeUndefined();
-  expect(whyNotInUse(both!, old!, use)).toBeUndefined();
-  expect(whyNotInUse(both!, pads!, use)).toMatch("Moth is docked at");
-  const below = { ...use, ships: [ships[0]!, { name: "Moth", berth: "P1" }] };
-  expect(whyNotInUse(both!, pads!, below)).toBeUndefined();
-  expect(whyNotInUse(pads!, both!, below)).toBeUndefined();
-  expect(
-    whyNotInUse(both!, pads!, {
-      ...below,
-      people: [{ name: "Ana", deck, x, y }],
-    }),
-  ).toMatch("Ana is in Repair bay, which goes");
-  expect(
-    whyNotInUse(both!, pads!, { ...below, things: [{ deck, x, y }] }),
-  ).toMatch("Something still lies in Repair bay");
-});
+test.each([
+  ["Keystone", KEYSTONE_PLAN],
+  ["Tumbe", TUMBE_PLAN],
+])(
+  "the landing pads come onto %s round ships and people, and go when nobody uses them",
+  (_, plan) => {
+    const [live, pads] = [withoutPads(plan), plan].map((each) =>
+        compileStation(each, furnishOf(plan)),
+      ) as [
+        ReturnType<typeof compileStation>,
+        ReturnType<typeof compileStation>,
+      ],
+      room = (id: string) => {
+        const { polygon, deck } = pads.rooms.get(id)!,
+          mid = (i: 0 | 1) => polygon.reduce((sum, p) => sum + p[i], 0) / 4;
+        return { deck, x: mid(0), y: mid(1) };
+      },
+      use = (more: Partial<StationUse>): StationUse => ({
+        ...{ people: [], outside: [], lines: [], things: [] },
+        ships: live.plan.berths.map(({ id }) => ({
+          name: "Ship " + id,
+          berth: id,
+        })),
+        ...more,
+      }),
+      below = room("own-hangar-P1"),
+      bay = room("pad-bay-P1");
+    expect(whyNotInUse(live, pads, use({}))).toBeUndefined();
+    // A ship beside the hull, as wide as it is.
+    expect(
+      whyNotInUse(
+        live,
+        pads,
+        use({ outside: [{ name: "Moth", ...bay, reachM: 12 }] }),
+      ),
+    ).toMatch("Moth floats where");
+    // And back: every ship that was there before can stay.
+    expect(whyNotInUse(pads, live, use({}))).toBeUndefined();
+    for (const [more, why] of [
+      [{ ships: [{ name: "Moth", berth: "P1" }] }, "Moth is docked at"],
+      [{ people: [{ name: "Ana", ...below }] }, "Ana is in"],
+      [{ things: [below] }, "Something still lies in"],
+    ] as const)
+      expect(whyNotInUse(pads, live, use(more))).toMatch(why);
+  },
+);

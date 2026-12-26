@@ -114,9 +114,8 @@ const berths = berthInfo(plan, [
   { berthId: "N3", state: "assigned" },
   { berthId: "L1", state: "clamping", shipName: "Meridian Star" },
   { berthId: "L2", state: "closed" },
-  { berthId: "H1", state: "docked", shipName: "Long Haul" },
-  { berthId: "H2", state: "departing", shipName: "Ox" },
-  { berthId: "REFIT", state: "docked", shipName: "Tin Whistle" },
+  { berthId: "P1", state: "departing", shipName: "Ox" },
+  { berthId: "C1", state: "docked", shipName: "Long Haul" },
 ]);
 
 interface Look {

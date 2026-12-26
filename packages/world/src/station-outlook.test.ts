@@ -166,10 +166,10 @@ describe("what somebody on foot in Keystone is sent of space (#797)", () => {
     expect([...db.stationDoorState.iter()].map((row) => row.wayId)).toEqual([]);
     expect(walkTo(8)).toEqual(["visitor"]);
   });
-  test("a ship at a collar from every room, one in a hangar from there and from the room next to it", () => {
+  test("a ship at a collar from every room, one over its pad from the bay, and one in its own hangar from nowhere", () => {
     const { by_station } = db.stationBerthClaim;
     expect([...by_station.filter("keystone-test")]).toEqual([]);
-    const claim = (berthId: string, kind: string) =>
+    const claim = (berthId: string, kind: string, phase = "docked") =>
       operator((ctx) => {
         ctx.db.stationBerthClaim.shipId.delete(ships.held);
         ctx.db.stationBerthClaim.insert({
@@ -181,7 +181,7 @@ describe("what somebody on foot in Keystone is sent of space (#797)", () => {
           entryId: "",
           kind,
           characterId: characters.held,
-          phase: "docked",
+          phase,
           collarM: 0,
           shiftM: 0,
           fromX: 0,
@@ -207,14 +207,15 @@ describe("what somebody on foot in Keystone is sent of space (#797)", () => {
     enter("belts");
     claim("N3", "collar");
     expect(seen()).toEqual(["visitor", "held"]);
-    claim("H1", "bay");
+    claim("P1", "pad", "rising");
     expect(seen()).toEqual(["visitor"]);
     // Its name stands on the departures board.
     expect(seen("visibleShipDescriptions")).toEqual(["visitor", "held"]);
-    enter("h1");
+    enter("pad-bay-P1");
     expect(seen()).toContain("held");
-    enter("street");
-    expect(seen()).toEqual(["visitor", "held"]);
+    claim("P1", "pad");
+    for (const view of ["visibleShipMotion", "visibleShipDescriptions"])
+      expect(seen(view), view).not.toContain("held");
     operator((ctx) => void ctx.db.stationBerthClaim.shipId.delete(ships.held));
   });
   test("everything around from the chamber of an airlock", () => {

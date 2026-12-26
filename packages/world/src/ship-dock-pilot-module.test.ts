@@ -100,8 +100,8 @@ function near(
   };
 }
 
-test("a loaded ship flies into a hangar by itself, also with nobody in the seat", () => {
-  const ship = near("dock-loaded", "H2"),
+test("a loaded ship flies to its berth by itself, also with nobody in the seat", () => {
+  const ship = near("dock-loaded", "N2"),
     mass = () =>
       ship.db.constructionFlightCompiled.shipId.find(ship.shipId)!.massKg,
     before = mass();
@@ -130,7 +130,7 @@ test("a loaded ship flies into a hangar by itself, also with nobody in the seat"
   ship.until(() => ship.order()!.legX === undefined, 250);
   expect(ship.claim()).toMatchObject({ phase: "assigned" });
   ship.until(() => ship.claim()?.phase !== "assigned", 200);
-  expect(ship.claim()).toMatchObject({ phase: "clamping", berthId: "H2" });
+  expect(ship.claim()).toMatchObject({ phase: "clamping", berthId: "N2" });
   expect(ship.order()).toMatchObject({ active: false, reason: "Docked" });
 
   // And out again, also with nobody in the seat.

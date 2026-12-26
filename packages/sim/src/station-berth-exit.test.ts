@@ -4,7 +4,6 @@ import {
   SHIP_PLANS,
   WATCH_SHIPS,
 } from "@sidereal/content/prefabs";
-import { shipWearsStructure } from "@sidereal/content/ship-structure-paint";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
   stationGuide,
@@ -18,7 +17,6 @@ import {
 } from "@sidereal/content/station-plan";
 import type { DeckCollisionFrame } from "./construction-collision";
 import { prefabEvaModel } from "./eva";
-import { channelState, stationChannel } from "./station-channel";
 import { berthPassages, withBerthPassages } from "./station-berth-floor";
 import { berthFrame, fitBerth, shipDockProfile } from "./station-docking";
 import { stationDeckFrame } from "./station-walk";
@@ -175,12 +173,6 @@ const berths = stations.flatMap((hosted) =>
   hosted.plan.berths
     // No ship is held at a spacewalk hatch, and nobody walks off at a cargo berth.
     .filter(({ kind }) => kind !== "eva" && kind !== "cargo")
-    // The later revisions of Keystone are the same station otherwise.
-    .filter(
-      ({ kind }) =>
-        !hosted.plan.baseRevision ||
-        (hosted.plan === plan && kind === "pad"),
-    )
     .map((berth) => [hosted.plan.name, berth.id, hosted, berth] as const),
 );
 it.each(berths)(
@@ -194,27 +186,16 @@ it.each(berths)(
       wing = plan.wings.find(({ id }) => id === room.wing)!,
       frame = berthFrame(plan, berth),
       pad = berth.kind === "pad",
-      bay = pad || berth.kind === "bay",
-      channel = stationChannel(plan, berth),
       seen = new Set<string>();
     for (const { id, size, model } of ships) {
       const fitted = fitBerth(plan, berth.id, shipDockProfile(model, size));
       if (!fitted.ok) continue;
       const { fit } = fitted,
-        { pose } = fit,
-        over =
-          channel && shipWearsStructure(id)
-            ? [
-                {
-                  berthId: berth.id,
-                  ship: { pose, model, ahead: 0, bridge: 1 },
-                },
-              ]
-            : [];
+        { pose } = fit;
       // Many ships leave the same floor free.
       const key = JSON.stringify(
-        bay
-          ? [pose, model.hull, model.entries, over.length, pad && fit.entryId]
+        pad
+          ? [pose, model.hull, model.entries, fit.entryId]
           : [
               ...[fit.collarM, fit.shiftM],
               model.entries.find((e) => e.id === fit.entryId)!.clearHalfM,
@@ -242,23 +223,18 @@ it.each(berths)(
                 [
                   {
                     ...{ shipId: "ship", berthId: berth.id, pose, model },
-                    ...{
-                      kind: fit.kind,
-                      entryId: bay && !pad ? "" : fit.entryId,
-                    },
+                    ...{ kind: fit.kind, entryId: fit.entryId },
                     ...{ collarM: fit.collarM, shiftM: fit.shiftM, open: true },
                     openEntries: new Set(model.entries.map((e) => e.id)),
                   },
                 ],
-                undefined,
-                over,
               ),
             );
             known.set(
               door ?? "",
               (found = clearance(
                 stationDeckFrame(station, "s", deck, passages)!,
-                bay
+                pad
                   ? roomBox(station, room)
                   : boxOf([frame.at, [pose.x, pose.y]]),
               )),
@@ -266,36 +242,26 @@ it.each(berths)(
           }
           return found;
         };
-      const state = over[0] && channelState(plan, over[0]);
       for (const entry of model.entries) {
         // A tube, or the stairs on a pad, lead to one door of the ship.
-        if ((!bay || pad) && entry.id !== fit.entryId) continue;
+        if (entry.id !== fit.entryId) continue;
         const hatch = turn(entry.hatch),
           out = turn(entry.normal),
-          bridge = state?.bridges.find(({ entryId }) => entryId === entry.id);
-        // A hatch in the nose or stern has no bridge; people use the others.
-        if (over.length && !bridge) continue;
-        const start: StationPoint = bridge
-          ? [
-              frame.at[0] +
-                frame.along[0] * (bridge.from + (bridge.side ? 0.4 : -0.4)) -
-                frame.out[0] * bridge.at,
-              frame.at[1] +
-                frame.along[1] * (bridge.from + (bridge.side ? 0.4 : -0.4)) -
-                frame.out[1] * bridge.at,
-            ]
-          : [pose.x + hatch[0] + out[0], pose.y + hatch[1] + out[1]];
+          start: StationPoint = [
+            pose.x + hatch[0] + out[0],
+            pose.y + hatch[1] + out[1],
+          ];
         const floor = walk()([start], EASY_M),
           inStation = (points: readonly StationPoint[]) =>
             points.some(([x, y]) => {
               const at = station.roomAt(deck, x, y);
-              return at && (bay ? at.id !== room.id : at.id === room.id);
+              return at && (pad ? at.id !== room.id : at.id === room.id);
             });
         const free =
           inStation(floor) ||
           [...ways.doorways.values()].some((way) => {
             const { door } = way;
-            if (!bay || door.wing !== room.wing || door.deck !== deck)
+            if (!pad || door.wing !== room.wing || door.deck !== deck)
               return false;
             if (door.a !== room.id && door.b !== room.id) return false;
             const local = floor.map((p) => stationToWing(wing, p)),
@@ -309,7 +275,7 @@ it.each(berths)(
                     {
                       ...{ id: "p", wing: door.wing, deck, x, y },
                       ...{ link: "", staff: false },
-                      hangar: (id: string) => pad && id === berth.id,
+                      hangar: (id: string) => id === berth.id,
                     },
                   ]).get(way.id)?.welcome,
               );
@@ -389,9 +355,8 @@ it.each(stations.map((s) => [s.plan.name, s] as const))(
           plan.berths
             .filter(({ kind }) => kind !== "cargo" && kind !== "pad")
             .map((berth) => {
-              const { at, out } = berthFrame(plan, berth),
-                far = berth.kind === "bay" ? 6 : 1.5;
-              return [at[0] - out[0] * far, at[1] - out[1] * far];
+              const { at, out } = berthFrame(plan, berth);
+              return [at[0] - out[0] * 1.5, at[1] - out[1] * 1.5];
             }),
         ],
       ];
@@ -422,36 +387,41 @@ it.each(stations.map((s) => [s.plan.name, s] as const))(
   120_000,
 );
 
-const { ways, deck } = stations.find((s) => s.plan === plan)!;
+const { ways } = stations.find((s) => s.plan === plan)!;
 it("opens the door of an airlock in front of which somebody stands, not the far one", () => {
-  const near = (x: number, y: number) =>
-    [
-      ...senseStationDoors(ways, [
-        { id: "p", wing: "main", deck, x, y, link: "", staff: false },
-      ]).keys(),
-    ].filter((id) => id.startsWith("refitgal--refit"));
-  expect(near(196, 50.5)).toEqual(["refitgal--refit~b"]);
-  expect(near(196, 54.6)).toEqual(["refitgal--refit"]);
-  // Beside the lock, at the wall of the bay.
-  expect(near(193.6, 53.4)).toEqual([]);
-  expect(near(198.4, 53.4)).toEqual([]);
+  const near = (x: number, y: number) => [
+    ...senseStationDoors(ways, [
+      {
+        ...{ id: "p", wing: "main", deck: -1, x, y, link: "", staff: false },
+        hangar: (id: string) => id === "P1",
+      },
+    ]).keys(),
+  ];
+  expect(near(47, 17.4)).toEqual(["own-hangar-P1--way"]);
+  expect(near(47, 21.6)).toEqual(["own-hangar-P1--way~b"]);
+  // Beside the lock.
+  expect(near(44.4, 20.4)).toEqual([]);
+  expect(near(49.6, 20.4)).toEqual([]);
 });
 
 it("leads out of a hangar through the near door of its airlock", () => {
   const all = stationWays(plan),
     lead = (at: StationPoint) =>
-      stationGuide(all, { wing: "main", deck, room: "refit", at }, "refitgal")!
-        .legs[0]!;
+      stationGuide(
+        all,
+        { wing: "main", deck: -1, room: "own-hangar-P1", at },
+        "hangar-way",
+      )!.legs[0]!;
   for (const at of [
-    [180, 52.8],
-    [210, 47],
-    [193, 50.5],
+    [30, 16.2],
+    [53, 10],
+    [44, 17.5],
   ] as StationPoint[]) {
     const { lock, points } = lead(at);
-    expect(lock).toEqual([196, 51]);
+    expect(lock).toEqual([47, 18]);
     // Straight in at the front, never through the side.
-    expect(points.at(-2)![0]).toBe(196);
-    expect(points.at(-2)![1]).toBeLessThan(51);
+    expect(points.at(-2)![0]).toBe(47);
+    expect(points.at(-2)![1]).toBeLessThan(18);
   }
-  expect(lead([196, 52.5]).lock).toBeUndefined();
+  expect(lead([47, 19.5]).lock).toBeUndefined();
 });

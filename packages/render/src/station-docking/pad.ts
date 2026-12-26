@@ -162,23 +162,13 @@ export function createPad(
       bits = hullFloor(rows, 2 * pl, 3, detail === "far");
     hullNode.scaling.z = (2 * pw) / rows;
     hull = (["box", "rivet"] as const).flatMap((shape) => {
-      const { paints, place } = bits[shape];
+      const { paints, places } = bits[shape];
       if (!paints.length) return [];
       const row = kit.row(
-          hullNode,
-          `pad-hull:${berth.id}:${shape}`,
-          detail,
-          (_, sink) => sink && HULL_FLOOR_SHAPES[shape](sink),
-        ),
-        places = new Float32Array(paints.length * 4);
-      place(
-        places,
-        0,
-        () => 0,
-        2 * pl,
-        -pl,
-        1,
-        (at) => at - rows / 2,
+        hullNode,
+        `pad-hull:${berth.id}:${shape}`,
+        detail,
+        (_, sink) => sink && HULL_FLOOR_SHAPES[shape](sink),
       );
       row.set(places, paints);
       return [row];

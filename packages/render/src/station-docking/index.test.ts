@@ -10,26 +10,16 @@ import {
   TUMBE_PLAN,
   type StationPlan,
 } from "@sidereal/content/station-plan";
-import { TUMBE_OLD_PLAN } from "@sidereal/content/station-tumbe-old";
-import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
-import {
-  STATION_CHANNEL,
-  channelRowCount,
-  stationChannel,
-} from "@sidereal/sim/station-channel";
 import { holdRings, laneGates, laneLamps } from "@sidereal/sim/station-lanes";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
 import { stationCratePose } from "./cargo";
-import type { BerthKit } from "./berth-kit";
-import { createChannel } from "./channel";
-import { hullFloor, hullPlates, type HullPlate } from "./hull-floor";
+import { hullPlates, type HullPlate } from "./hull-floor";
 import {
   createStationDockingView,
   landingPadSeen,
   openHangars,
   roofHeight,
-  shipsUnderRoof,
   stationLights,
   type StationDockingState,
 } from "./index";
@@ -162,16 +152,7 @@ it("draws no guns, pylons and lamps for a player on the station", async () => {
   expect(lit()).toBe(lamps);
 });
 
-it("shows the field in the mouth of a hangar only when that hangar is drawn", async () => {
-  const hangar = plan.berths.find(({ id }) => id === "H2")!.room,
-    now = state({ inside: true, floorSeen: (room) => room === hangar }),
-    view = await dockingView(now);
-  view.update(now, origin, 0, false, "docked");
-  // The curtain and the line on its sill.
-  expect(view.levels().filter(({ level }) => level > 0)).toHaveLength(2);
-});
-
-it("runs green to a cargo bay, amber on hold, and stands still with reduced motion", () => {
+it("runs green to a landing pad, amber on hold, and stands still with reduced motion", () => {
   const view = createStationDockingView(scene, () => Promise.resolve(kit));
   const calm = state();
   view.update(calm, origin, 0);
@@ -179,8 +160,8 @@ it("runs green to a cargo bay, amber on hold, and stands still with reduced moti
     new Set(["idle"]),
   );
   const assigned = state({
-    viewer: { phase: "assigned", berthId: "ORE" },
-    traffic: { taken: new Set(["ORE"]), closed: new Set() },
+    viewer: { phase: "assigned", berthId: "P1" },
+    traffic: { taken: new Set(["P1"]), closed: new Set() },
   });
   view.update(assigned, origin, 0);
   const lit = () =>
@@ -355,21 +336,16 @@ it("says stop, go and wait at a gate by shape, not by colour alone", async () =>
   expect(Math.min(...darkest)).toBeGreaterThan(0.3);
 });
 
-it("lays the hangar floor of the outpost from old hull plates, and leaves every other floor", () => {
-  const { rowM } = STATION_CHANNEL,
-    channel = stationChannel(
-      TUMBE_OLD_PLAN,
-      TUMBE_OLD_PLAN.berths.find(({ id }) => id === "R1")!,
-    )!,
-    rows = channelRowCount(channel),
-    length = 9;
+it("fills a floor with old hull plates of many sizes, none on another", () => {
+  const rows = 34,
+    length = 46;
   for (const seed of [1, 2]) {
     const plates = hullPlates(rows, length, seed),
-      area = ({ rows, from, to }: HullPlate) => rows * rowM * (to - from),
+      area = ({ rows, from, to }: HullPlate) => rows * (to - from),
       sum = (of: readonly HullPlate[]) =>
         of.reduce((all, plate) => all + area(plate), 0);
     // They fill the floor, and none lies on another.
-    expect(sum(plates)).toBeCloseTo(rows * rowM * length, 6);
+    expect(sum(plates)).toBeCloseTo(rows * length, 6);
     for (const a of plates)
       for (const b of plates)
         if (a !== b)
@@ -388,36 +364,9 @@ it("lays the hangar floor of the outpost from old hull plates, and leaves every 
       new Set(plates.map((plate) => area(plate).toFixed(0))).size,
     ).toBeGreaterThan(5);
   }
-  /** The rows of draws of a floor, by name, with the number of copies. */
-  const floor = (at: StationPlan, id: string) => {
-    const made = new Map<string, number>(),
-      kit = {
-        row: (_: unknown, key: string) => ({
-          set: (places: Float32Array) => made.set(key, places.length / 16),
-          dispose() {},
-        }),
-      } as unknown as BerthKit,
-      berth = at.berths.find((b) => b.id === id)!;
-    createChannel(
-      scene,
-      new TransformNode("station", scene),
-      kit,
-      at,
-      berth,
-      stationChannel(at, berth)!,
-    ).set(true, undefined, 0, "near");
-    return made;
-  };
-  const outpost = floor(TUMBE_OLD_PLAN, "R1");
-  expect(outpost.get("channel:R1:0")).toBe(rows * 2);
-  expect(outpost.get("channel:R1:box")).toBeGreaterThan(400);
-  expect(outpost.get("channel:R1:rivet")).toBeGreaterThan(200);
-  // No more draws than the covers it replaces: shade, front and two more.
-  expect(outpost.size).toBe(4);
-  expect([...floor(plan, "H2").keys()].join()).not.toMatch(/box|rivet/);
 });
 
-it("lays the landing pad of the outpost from old hull plates too, over all of it", async () => {
+it("lays the landing pad of the outpost from old hull plates, over all of it", async () => {
   const at = (plan: StationPlan, inside: boolean) =>
       state({
         plan,
@@ -466,124 +415,31 @@ it("lays the landing pad of the outpost from old hull plates too, over all of it
   other.dispose();
 });
 
-it("draws old hull plates only as far as the covers reach under the rim", () => {
-  const { box } = hullFloor(4, 9, 1, false),
-    count = box.paints.length / 4,
-    reach = (start: number) => {
-      const out = new Float32Array(count * 16);
-      box.place(
-        out,
-        0,
-        () => start,
-        10,
-        0,
-        1,
-        (row) => row,
-      );
-      let far = 0,
-        seen = 0;
-      for (let o = 0; o < out.length; o += 16) {
-        // Along the way of the cover: the middle, and half of a piece that is not turned.
-        if (!out[o]) continue;
-        seen++;
-        if (!out[o + 2]) far = Math.max(far, -out[o + 12]! + out[o]! / 2);
-      }
-      return { far, seen };
-    };
-  const shut = reach(0.6),
-    open = reach(6);
-  expect(shut.seen).toBe(count);
-  expect(open.seen).toBeLessThan(count);
-  expect(open.far).toBeLessThan(10.4);
-  expect(reach(10.5).seen).toBe(0);
-});
-
-it("takes the roof off the hangar of a pilot who is near it", () => {
-  const near = { x: -20, y: 116 },
+it("takes the roof off a landing bay for its pilot nearby, and for everybody while a ship comes or goes", () => {
+  const near = { x: -20, y: -3 },
     pose = { x: 0, y: 0, heading: 0 },
     open = (phase: string, berthId: string, at = near) => [
       ...openHangars(state({ pose, viewer: { phase, berthId } }), at),
-    ];
-  expect(open("assigned", "H1")).toEqual(["h1"]);
-  expect(open("docked", "H1")).toEqual(["h1"]);
-  expect(open("hold", "H1")).toEqual([]);
-  expect(open("assigned", "H1", { x: -200, y: 116 })).toEqual([]);
-  expect(open("assigned", "C1", { x: 41, y: 157 })).toEqual([]);
-  expect([...openHangars(state({ pose }), near)]).toEqual([]);
-});
-
-it("opens a hangar to everybody while a ship flies in, and hides one that rests under the closed roof", () => {
-  const over = (ahead: number) =>
+    ],
+    pad = (hatch: number) =>
       state({
-        pose: { x: 0, y: 0, heading: 0 },
-        deep: [
+        pose,
+        pads: [
           {
-            berthId: "H2",
-            heldId: "ship",
-            ship: {
-              pose: { x: 34, y: 84, heading: 0 },
-              model: { hull: [], entries: [] },
-              ahead,
-              bridge: 0,
-            },
+            berthId: "P1",
+            motion: { down: 0, hatch, struts: 1 },
+            below: false,
           },
         ],
-      }),
-    near = { x: -60, y: 60 },
-    moving = openHangars(over(1), near),
-    resting = openHangars(over(0), near);
-  expect([...moving]).toEqual(["h2"]);
-  expect([...openHangars(over(1), { x: -900, y: 60 })]).toEqual([]);
-  expect([...resting]).toEqual([]);
-  // Its guns and dishes are higher than the roof.
-  expect([...shipsUnderRoof(over(0), resting)]).toEqual(["ship"]);
-  expect([...shipsUnderRoof(over(1), moving)]).toEqual([]);
-  expect([...shipsUnderRoof(over(0), new Set(["h2"]))]).toEqual([]);
-  // Who walks on the station sees it in its hall.
-  expect([...shipsUnderRoof({ ...over(0), inside: true }, resting)]).toEqual(
-    [],
-  );
-});
-
-it("opens the field of a hangar round an engine that reaches out, only while the ship is drawn (#1305)", async () => {
-  const sizes = vi.spyOn(ShaderMaterial.prototype, "setArray2"),
-    openings = () =>
-      sizes.mock.lastCall![1].filter((size, i) => i % 2 === 0 && size > 0);
-  const resting = (inside: boolean) =>
-    state({
-      inside,
-      pose: { x: 0, y: 0, heading: 0 },
-      deep: [
-        {
-          berthId: "REFIT",
-          heldId: "ship",
-          ship: {
-            // The bow points in; the engine starts 1 m inside the mouth and is 4 m long.
-            pose: { x: 200, y: 40, heading: Math.PI / 2 },
-            model: {
-              hull: [],
-              entries: [],
-              engines: [
-                {
-                  at: [2, -19],
-                  upM: 1.5,
-                  lengthM: 4,
-                  halfWidthM: 1.4,
-                  halfHeightM: 1.2,
-                },
-              ],
-            },
-            ahead: 0,
-            bridge: 1,
-          },
-        },
-      ],
-    });
-  const view = await dockingView(resting(true));
-  expect(openings()).toEqual([1.5]);
-  view.update(resting(false), origin, 1);
-  expect(openings()).toEqual([]);
-  sizes.mockRestore();
+      });
+  expect(open("assigned", "P1")).toEqual(["pad-bay-P1"]);
+  expect(open("hold", "P1")).toEqual([]);
+  expect(open("assigned", "P1", { x: -200, y: -3 })).toEqual([]);
+  expect(open("assigned", "C1", { x: 41, y: 157 })).toEqual([]);
+  expect([...openHangars(state({ pose }), near)]).toEqual([]);
+  expect([...openHangars(pad(1), near)]).toEqual(["pad-bay-P1"]);
+  expect([...openHangars(pad(0), near)]).toEqual([]);
+  expect([...openHangars(pad(1), { x: -900, y: 60 })]).toEqual([]);
 });
 
 it("brings the collar out once the clamps hold the ship", async () => {

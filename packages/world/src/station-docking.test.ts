@@ -4,11 +4,6 @@ import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
-/** Whether the ships of a test have the deeper hull (#903). */
-const look = vi.hoisted(() => ({ deep: false }));
-vi.mock("@sidereal/content/ship-structure-paint", () => ({
-  shipWearsStructure: () => look.deep,
-}));
 vi.mock("./auth", () => ({ requireGame: () => {}, canConsume: () => true }));
 vi.mock("./input-control", () => ({ consumeInputControl: () => true }));
 vi.mock("./interactions", () => ({ leaveCouch: () => {} }));
@@ -99,7 +94,6 @@ import {
   stepStationActor,
 } from "./station-plan-host";
 import { stationPassages } from "./station-passages";
-import { stepStationChannels } from "./station-channels";
 import { stepStationWaysFor } from "./station-ways";
 import { currentInteriorCrew } from "./construction-passenger-views";
 import { allShipMotions, everyShipIn, shipMotionsIn } from "./ship-motion";
@@ -556,7 +550,7 @@ describe("station berths", () => {
     expect(f.db.stationVisit.characterId.find(who.id)).toBeUndefined();
   });
 
-  // #745: the hatch of a ship that stands in the hangar at every quarter turn, at a slant.
+  // #745: the hatch of a ship that stands in its own hangar at every quarter turn, at a slant.
   describe("a ship turned by quarter turns", () => {
     /** In and out again with every command 200 ms late. Returns how often the floor changed each way. */
     const visit = (
@@ -566,8 +560,11 @@ describe("station berths", () => {
       tells: boolean,
     ) => {
       const f = fixture(),
-        who = dock(f, 1, "H2"),
-        claim = f.claim(who);
+        who = f.install(1, poseAt("P1", 0));
+      f.ask(who, "P1");
+      for (let i = 0; i < 40 && f.claim(who).phase !== "docked"; i++) f.run(1);
+      const claim = f.claim(who);
+      expect(claim).toMatchObject({ phase: "docked", doorOpened: true });
       f.db.constructionPilotSeat.characterId.delete(who.id);
       f.db.stationBerthClaim.shipId.update({ ...claim, toHeading: heading });
       f.run(1);
@@ -654,9 +651,7 @@ describe("station berths", () => {
 
   it.each([
     ["L1", LARGE],
-    ["H1", LARGE],
-    ["H2", SMALL],
-    ["REFIT", SMALL],
+    ["N1", SMALL],
   ])("lets people out at %s, and the ship away again", (berthId, kind) => {
     const who = dock(f, 1, berthId, kind);
     const claim = f.claim(who);
@@ -1532,353 +1527,6 @@ describe("a hatch without a ship is an airlock (#772)", () => {
   });
 });
 
-describe("the channel under a hangar (#903)", () => {
-  const OPERATOR = Identity.fromString("9".repeat(64)),
-    DECK = stationDeckId(STATION, 2);
-  beforeEach(() => {
-    look.deep = true;
-    return () => {
-      look.deep = false;
-    };
-  });
-  /** Ships are found by the cell they are in now. */
-  function space() {
-    const f = fixture(),
-      motions = f.db.shipWorldMotion;
-    motions.by_cell.filter = ([, x, y]: bigint[]) =>
-      motions.rows.filter((row: any) => {
-        const { cellX, cellY } = spatialCell(row);
-        return BigInt(cellX) === x && BigInt(cellY) === y;
-      });
-    return f;
-  }
-  /** A hangar with people on its whole floor and a ship that flies in from space. */
-  function hangar(berthId: string, kind = SMALL) {
-    const f = space();
-    const berth = plan.berths.find(({ id }) => id === berthId)!,
-      [x0, y0, x1, y1] = plan.rooms.find(({ id }) => id === berth.room)!.rect,
-      ctx = () => f.context(OPERATOR),
-      frame = () => {
-        const place = stationPlace(ctx(), people()[0]!)!;
-        return stationFrame(ctx(), place);
-      },
-      people = () =>
-        f.db.character.rows.filter((row: any) => row.shipId === STATION),
-      free = (row: any, floor = frame()) =>
-        canOccupyDeck(
-          floor,
-          { shipId: STATION, deckId: DECK, position: [row.localX, row.localY] },
-          STATION_BODY_RADIUS_M,
-        );
-    let n = 0;
-    for (let x = x0 + 1.5; x < x1 - 1; x += 4.3)
-      for (let y = y0 + 1.1; y < y1 - 1; y += 3.7) {
-        const characterId = `guest-${n++}`;
-        f.db.character.insert({
-          id: characterId,
-          owner: Identity.fromString("7".repeat(64)),
-          shipId: STATION,
-          localX: x,
-          localY: y,
-          connected: true,
-          sprinting: false,
-        });
-        f.db.stationVisit.insert({
-          characterId,
-          visitId: characterId,
-          stationId: STATION,
-          deck: 2,
-          z: 0,
-          linkId: "",
-          revision: 1n,
-        });
-      }
-    // Not on top of the machines along the walls.
-    const empty = frame();
-    for (const row of people())
-      if (!free(row, empty)) {
-        f.db.character.id.delete(row.id);
-        f.db.stationVisit.characterId.delete(row.id);
-      }
-    expect(people().length).toBeGreaterThan(40);
-    const dropped = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 + 0.2 };
-    f.db.inventoryContainer.insert({
-      id: "dropped",
-      parentItemId: "",
-      carried: false,
-      shipId: STATION,
-      localX: dropped.x,
-      localY: dropped.y,
-    });
-    f.db.storageBinding.insert({
-      containerId: "dropped",
-      placementId: writeGroundPlacement({
-        version: 2,
-        itemId: "tool",
-        instanceId: STATION,
-        deckId: DECK,
-        elevationM: 0,
-      }),
-    });
-    let farthest = 0;
-    /** A world step: ships, covers, then everybody walks a little. */
-    const step = (i: number) => {
-      f.run(0.05);
-      const before = people().map((row: any) => [row.localX, row.localY]);
-      stepStationChannels(ctx(), STATION);
-      people().forEach((row: any, k: number) => {
-        farthest = Math.max(
-          farthest,
-          Math.hypot(row.localX - before[k][0], row.localY - before[k][1]),
-        );
-      });
-      if (i % 20) return;
-      const floor = frame();
-      for (const row of people()) {
-        expect(
-          free(row, floor),
-          `${row.id} at ${row.localX},${row.localY}`,
-        ).toBe(true);
-        const turn = i + Number(row.id.slice(6));
-        stepStationActor(
-          ctx(),
-          row,
-          { dx: Math.cos(turn), dy: Math.sin(turn), sprint: false },
-          0.05,
-        );
-      }
-    };
-    return { f, berth, step, ctx, people, dropped, farthest: () => farthest };
-  }
-  /** The ship 3 m a second along its way into the berth. */
-  const fly = (
-    { f, step }: ReturnType<typeof hangar>,
-    who: { shipId: string },
-    pose: (out: number) => { x: number; y: number; heading: number },
-    from: number,
-    to: number,
-  ) => {
-    for (let i = 0, out = from; Math.abs(out - to) > 0.1; i++) {
-      const row = f.db.shipWorldMotion.shipId.find(who.shipId);
-      out += Math.sign(to - from) * 0.15;
-      const at = pose(out),
-        c = Math.cos(HOST.heading),
-        s = Math.sin(HOST.heading);
-      Object.assign(row, {
-        x: HOST.x + at.x * c - at.y * s,
-        y: HOST.y + at.x * s + at.y * c,
-        heading: at.heading + HOST.heading,
-      });
-      step(i);
-      if (f.claim(who)?.phase === "clamping") return;
-    }
-  };
-
-  it.each([
-    ["H1", LARGE],
-    ["H2", SMALL],
-  ] as const)(
-    "opens at %s for a ship that comes and shuts behind it; nobody falls in or gets stuck",
-    (id, kind) => {
-      const h = hangar(id, kind),
-        { f, step } = h,
-        { x, y, heading } = poseAt(id, 0, kind),
-        out = h.berth.normal,
-        pose = (m: number) => ({
-          x: x + out[0] * m,
-          y: y + out[1] * m,
-          heading,
-        }),
-        who = f.install(1, pose(60), kind),
-        walls = () => {
-          const place = stationPlace(h.ctx(), h.people()[0]!)!;
-          return stationFrame(h.ctx(), place).segments.filter(({ id }) =>
-            id.startsWith("channel:"),
-          ).length;
-        };
-      f.ask(who, id);
-      step(0);
-      expect(walls()).toBe(0);
-      fly(h, who, pose, 60, 0);
-      expect(f.claim(who).phase).toBe("clamping");
-      for (let i = 0; i < 400; i++) step(i);
-      expect(f.claim(who)).toMatchObject({ phase: "docked", collarOut: true });
-      expect(walls()).toBeGreaterThan(4);
-      const thing = f.db.inventoryContainer.id.find("dropped");
-      expect(
-        Math.hypot(thing.localX - h.dropped.x, thing.localY - h.dropped.y),
-      ).toBeGreaterThan(3);
-
-      // The pilot leaves the ship over its bridge and comes back.
-      const { entryId } = f.claim(who),
-        entry = shipPrefabBinding(f.db, who.shipId)!.eva.entries.find(
-          (e) => e.id === entryId,
-        )!,
-        actor = () => f.db.character.id.find(who.id),
-        c = Math.cos(heading),
-        s = Math.sin(heading),
-        way = [
-          entry.normal[0] * c - entry.normal[1] * s,
-          entry.normal[0] * s + entry.normal[1] * c,
-        ];
-      f.db.constructionPilotSeat.characterId.delete(who.id);
-      Object.assign(actor(), {
-        localX: entry.inside[0],
-        localY: entry.inside[1],
-      });
-      const go = (sign: number, until: string) => {
-        for (let i = 0; i < 40; i++) {
-          const aboard = actor().shipId === who.shipId,
-            [dx, dy] = aboard ? entry.normal : way;
-          f.walk(who, sign * dx!, sign * dy!);
-          stepStationChannels(h.ctx(), STATION);
-          if (i > 25 && actor().shipId === until) return;
-        }
-        expect(actor().shipId).toBe(until);
-      };
-      go(1, STATION);
-      go(-1, who.shipId);
-      // Out of the doorway, to the seat.
-      Object.assign(actor(), {
-        localX: entry.inside[0] - 2 * entry.normal[0],
-        localY: entry.inside[1] - 2 * entry.normal[1],
-      });
-      f.db.constructionPilotSeat.insert({
-        characterId: who.id,
-        shipId: who.shipId,
-      });
-
-      // Who stands in the door of the ship is not shut in: the ship waits until they have left.
-      const door = shipToStation({ x, y, heading }, entry.hatch);
-      let left = false;
-      for (let i = 0; i < 200 && !left; i++) {
-        step(i);
-        for (const row of h.people())
-          if (Math.hypot(row.localX - door[0], row.localY - door[1]) < 4)
-            stepStationActor(
-              h.ctx(),
-              row,
-              { dx: way[0]!, dy: way[1]!, sprint: false },
-              0.05,
-            );
-        try {
-          f.leave(who);
-          left = true;
-        } catch (error) {
-          expect(String(error)).toContain("Someone is in the doorway");
-        }
-      }
-      expect(left).toBe(true);
-      for (let i = 0; i < 400 && f.claim(who).phase === "releasing"; i++)
-        step(i);
-      expect(f.claim(who).phase).toBe("departing");
-      fly(h, who, pose, 0, 70);
-      expect(walls()).toBe(0);
-      // At 3 m a second a step is 0.15 m; who stands between hull and wall goes back one cover.
-      expect(h.farthest()).toBeLessThan(1.05);
-    },
-    30000,
-  );
-
-  it("lets nobody out of a door in the bow, over the channel", () => {
-    const f = space(),
-      { x, y, heading } = poseAt("H2", 5),
-      who = f.install(1, { x, y, heading }, SMALL);
-    f.ask(who, "H2");
-    f.run(20);
-    expect(f.claim(who)).toMatchObject({ phase: "docked", collarOut: true });
-    const { eva } = shipPrefabBinding(f.db, who.shipId)!,
-      entries = eva.entries as (typeof eva.entries)[number][],
-      side = entries[0]!,
-      nose = Math.max(
-        ...eva.hull.flatMap(({ outline }) => outline.outer.map((p) => p[1])),
-      ),
-      bow = {
-        ...side,
-        id: "bow",
-        hatch: [0, nose] as [number, number],
-        normal: [0, 1] as [number, number],
-      },
-      out = (entry: typeof bow) => {
-        const actor = f.db.character.id.find(who.id),
-          at = {
-            localX: entry.hatch[0] + entry.normal[0] * 0.6,
-            localY: entry.hatch[1] + entry.normal[1] * 0.6,
-          };
-        return tryStepAshore(
-          f.context(OPERATOR),
-          { ...actor, ...at },
-          entry as never,
-        );
-      };
-    entries.push(bow);
-    try {
-      expect(out(bow)).toBe("stay");
-    } finally {
-      entries.pop();
-    }
-    expect(out(side as never)).toBe("ashore");
-  });
-
-  it("puts who steps out down in the door itself, also at its edge and behind somebody", () => {
-    const f = space(),
-      { x, y, heading } = poseAt("H2", 5),
-      who = f.install(1, { x, y, heading }, SMALL),
-      other = f.install(2, { x: -300, y: 0, heading: 0 }, SMALL);
-    f.ask(who, "H2");
-    f.run(20);
-    const claim = f.claim(who),
-      pose = { x: claim.toX, y: claim.toY, heading: claim.toHeading },
-      entry = shipPrefabBinding(f.db, who.shipId)!.eva.entries.find(
-        ({ id }) => id === claim.entryId,
-      )!,
-      edge = (entry.clearHalfM ?? 0.65) - 0.3,
-      stepOut = (person: typeof who, side: number) => {
-        const [localX, localY] = [0, 1].map(
-            (n) =>
-              entry.hatch[n]! + entry.along[n]! * side - entry.normal[n]! * 0.3,
-          ) as [number, number],
-          actor = {
-            ...f.db.character.id.find(person.id),
-            shipId: who.shipId,
-            localX,
-            localY,
-          };
-        f.db.stationVisit.characterId.delete(person.id);
-        f.db.character.id.update(actor);
-        expect(tryStepAshore(f.context(OPERATOR), actor, entry as never)).toBe(
-          "ashore",
-        );
-        const now = f.db.character.id.find(person.id),
-          want = shipToStation(pose, [localX, localY]);
-        expect(
-          Math.hypot(now.localX - want[0], now.localY - want[1]),
-          `${side} m beside the middle`,
-        ).toBeLessThan(0.05);
-      };
-    stepOut(other, 0);
-    for (const side of [-edge, 0, edge]) stepOut(who, side);
-  });
-
-  it("stays shut for a ship of the old depth", () => {
-    look.deep = false;
-    const h = hangar("H2"),
-      { x, y, heading } = poseAt("H2", 0),
-      pose = (m: number) => ({ x: x - m, y, heading }),
-      who = h.f.install(1, pose(5));
-    h.f.ask(who, "H2");
-    for (let i = 0; i < 200; i++) {
-      h.f.run(0.05);
-      stepStationChannels(h.ctx(), STATION);
-    }
-    expect(h.f.claim(who).phase).toBe("docked");
-    expect(h.farthest()).toBe(0);
-    expect(h.f.db.inventoryContainer.id.find("dropped").localX).toBe(
-      h.dropped.x,
-    );
-  });
-});
-
 describe("landing pad with a hangar for each ship", () => {
   const OPERATOR = Identity.fromString("9".repeat(64)),
     PAD_BAY = [1, -23, 53, 17] as const;
@@ -2213,7 +1861,7 @@ describe("landing pad with a hangar for each ship", () => {
     expect(w.spot(a)).toMatchObject({ hangarId: second.shipId });
   });
 
-  it("is built on, and taken away again, while ships are docked and people walk about", () => {
+  it("takes a station of an older plan as it is now, and lets no old plan be placed", () => {
     const f = fixture(),
       host = () => f.db.stationPlanHost.stationId.find(STATION),
       place = (planRevision: number) => {
@@ -2223,37 +1871,28 @@ describe("landing pad with a hangar for each ship", () => {
     f.db.worldSystem ??= mockTable("id");
     if (!f.db.worldSystem.id.find("sol"))
       f.db.worldSystem.insert({ id: "sol" });
+    f.db.stationPlanHost.stationId.update({ ...host(), planRevision: 1 });
     // Docked at a collar all the while.
     const a = f.install(1, { x: 60, y: 186, heading: Math.PI / 2 });
     moorShip(f.context(a.owner), host(), a.shipId, a.id);
     const claim = { ...f.claim(a) };
-    expect(claim).toMatchObject({ phase: "docked" });
-    // Nobody is built in.
+    expect(claim).toMatchObject({ phase: "docked", kind: "collar" });
+    // There are pads on it, and a ship below keeps its hangar.
     const b = f.install(2, { x: 26, y: -2, heading: 0 });
-    expect(() => place(2)).toThrow("floats where Landing bay 1 will be");
-    const away = () =>
-      f.db.shipWorldMotion.shipId.update({
-        ...f.db.shipWorldMotion.shipId.find(b.shipId),
-        ...{ x: 5000, y: 5000 },
-      });
-    away();
-    place(2);
-    expect(host().planRevision).toBe(2);
+    f.ask(b, "P1");
+    expect(f.claim(b)).toMatchObject({ berthId: "P1", kind: "pad" });
+    for (const old of [1, 2])
+      expect(() => place(old)).toThrow("Unknown station plan revision");
+    place(plan.revision);
+    expect(host().planRevision).toBe(plan.revision);
     expect(f.claim(a)).toEqual(claim);
-    // A ship below keeps its hangar.
-    expect(moorShip(f.context(b.owner), host(), b.shipId, b.id)).toBe("P1");
-    expect(() => place(1)).toThrow("is docked at");
-    f.db.stationBerthClaim.shipId.delete(b.shipId);
-    place(1);
-    expect(f.claim(a)).toEqual(claim);
-    away();
-    // The old halls close: who stands there is brought below first, with everybody aboard.
-    place(2);
-    f.db.stationBerthClaim.shipId.update({
-      ...{ ...claim, berthId: "REFIT", berthKey: `${STATION}/REFIT` },
-    });
-    expect(() => place(3)).toThrow("is docked at Refit dock, which changes");
-    const crew = { ...f.db.character.id.find(a.id) },
+    expect(f.claim(b)).toMatchObject({ berthId: "P1", kind: "pad" });
+  });
+
+  it("brings a docked ship below for the operator, with everybody aboard", () => {
+    const f = fixture(),
+      a = dock(f, 1, "N1"),
+      crew = { ...f.db.character.id.find(a.id) },
       bring = (operationId: string) =>
         bringBelow(Object.assign(f.context(OPERATOR), { operator: true }), {
           operationId,
@@ -2268,9 +1907,6 @@ describe("landing pad with a hangar for each ship", () => {
     expect(f.claim(a)).toMatchObject({ phase: "docked", kind: "pad" });
     expect(f.db.character.id.find(a.id)).toEqual(crew);
     expect(() => bring("bring-0003")).toThrow("in its own hangar already");
-    place(3);
-    expect(f.claim(a)).toMatchObject({ phase: "docked", kind: "pad" });
-    place(2);
   });
 
   it("does not let anybody in who has no ship there", () => {

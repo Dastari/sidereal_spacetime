@@ -103,44 +103,15 @@ describe("which berth fits", () => {
     }
   });
 
-  it("stands a ship in a bay nose first, inside the walls", () => {
-    for (const [berth, id] of [
-      ["H1", "fed.l.albatross-fleet"],
-      ["H2", "fed.m.crest"],
-      ["ORE", "fed.m.crest"],
-      ["REFIT", "fed.l.bastion"],
-    ] as const) {
-      const ship = profile(id),
-        fit = fitted(berth, ship),
-        [x0, y0, x1, y1] = plan.rooms.find(
-          (r) => r.id === berthOf(berth).room,
-        )!.rect;
-      for (const [x, y] of hullAt(ship, fit)) {
-        expect(x).toBeGreaterThanOrEqual(x0 + 2 - 1e-6);
-        expect(x).toBeLessThanOrEqual(x1 - 2 + 1e-6);
-        const side = STATION_DOCKING.bayLeastM - 1e-6;
-        expect(y).toBeGreaterThanOrEqual(y0 + side);
-        expect(y).toBeLessThanOrEqual(y1 - side);
-      }
-      const nose = rotate([0, 1], fit.pose.heading),
-        n = berthOf(berth).normal;
-      expect(nose[0] * n[0] + nose[1] * n[1]).toBeCloseTo(-1);
-    }
-  });
-
   it("keeps the large berths for large ships and refuses a ship that is too big", () => {
     const code = (berth: string, id: string) => {
       const r = fitBerth(plan, berth, profile(id));
       return r.ok ? "ok" : r.code;
     };
-    expect(code("H1", "fed.s.wren")).toBe("kept-for-large");
-    // Its lower hull would leave nobody a way beside it (#903).
-    expect(code("ORE", "fed.m.heron-fleet")).toBe("no-room");
-    expect(code("H2", "fed.m.heron-fleet")).toBe("ok");
     expect(code("L1", "fed.m.crest")).toBe("kept-for-large");
     expect(code("N1", "fed.l.bastion")).toBe("too-big");
     expect(code("L1", "fed.l.bastion")).toBe("ok");
-    expect(code("REFIT", "fed.s.wren")).toBe("ok");
+    expect(code("P1", "fed.s.wren")).toBe("ok");
     expect(code("EVA", "fed.s.wren")).toBe("no-such-berth");
     expect(code("Z9", "fed.s.wren")).toBe("no-such-berth");
   });
@@ -169,7 +140,7 @@ describe("asking for a berth", () => {
     expect(offers).toHaveLength(shipBerths(plan).length);
     expect(assignBerth(offers)).toBe("N1");
     expect(assignBerth(offers, "N2")).toBe("N2");
-    expect(assignBerth(offers, "H1")).toBeUndefined();
+    expect(assignBerth(offers, "L1")).toBeUndefined();
   });
 
   it("one docked small ship never takes a second berth away", () => {
@@ -186,7 +157,7 @@ describe("asking for a berth", () => {
     expect(berthGroup(plan, "L1")).toEqual(["L1", "L2"]);
     const traffic = { taken: new Set(["L1"]), closed: new Set<string>() };
     expect(berthState(plan, "L2", traffic)).toBe("taken");
-    expect(berthState(plan, "H1", traffic)).toBe("free");
+    expect(berthState(plan, "P1", traffic)).toBe("free");
   });
 
   it("does not offer a closed berth", () => {
@@ -303,8 +274,8 @@ it("tells the boards about every berth, and names no ship that has only a reserv
   const info = berthInfo(plan, [
     { berthId: "N2", state: "assigned", shipName: "Secret" },
     { berthId: "N3", state: "docked", shipName: "Wren" },
-    { berthId: "H1", state: "closed" },
-    { berthId: "H2", state: "departing" },
+    { berthId: "P1", state: "closed" },
+    { berthId: "P2", state: "departing" },
   ]);
   const of = (id: string) => info.find(({ berthId }) => berthId === id);
   expect(info).toHaveLength(shipBerths(plan).length);
@@ -316,8 +287,8 @@ it("tells the boards about every berth, and names no ship that has only a reserv
     lines: ["Reserved"],
   });
   expect(of("N3")).toMatchObject({ state: "docked", shipName: "Wren" });
-  expect(of("H1")).toMatchObject({ tone: "bad", lines: ["Closed"] });
-  expect(of("H2")).toMatchObject({ state: "leaving" });
+  expect(of("P1")).toMatchObject({ tone: "bad", lines: ["Closed"] });
+  expect(of("P2")).toMatchObject({ state: "leaving" });
 });
 
 describe("the large cargo bay", () => {
