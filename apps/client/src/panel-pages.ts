@@ -7,6 +7,7 @@ import {
   createCamerasSource,
   createMapSource,
   type ScreenSource,
+  type WirableCamera,
 } from "@sidereal/canvas-ui/screens";
 import type { BerthNow } from "@sidereal/content/station-berth-board";
 import type { PageKind, PageScreenPlace } from "@sidereal/sim/page-screens";
@@ -18,23 +19,36 @@ import { waysOf } from "./station-map-service";
 
 export function createPanelPages(host: {
   station(): CompiledStation | undefined;
+  /** Where the player is: on this station, or in a ship with this plan. */
+  here(): object | undefined;
   places(): readonly PageScreenPlace[];
   berths(): readonly BerthNow[] | undefined;
   /** What a camera panel offers. Undefined: the server tells this player nothing. */
   cameras(screenId: string): CamerasNow | undefined;
   choose(screenId: string, cameraId: string): void;
+  /** Every camera of the own ship, for its owner. Those of a station are wired by its plan. */
+  wirable(screenId: string): readonly WirableCamera[];
+  wire(screenId: string, cameraId: string, wired: boolean): void;
   /** Light the way to a room for this player, or put it out. */
   guide(room: string | undefined): void;
   change(): void;
 }) {
   /** A panel keeps its page: what somebody has opened on it stays open. */
   let made = new Map<string, ScreenSource | undefined>(),
-    of: CompiledStation | undefined;
-  function create(
-    station: CompiledStation,
-    id: string,
-    page: PageKind,
-  ): ScreenSource | undefined {
+    of: object | undefined;
+  function create(id: string, page: PageKind): ScreenSource | undefined {
+    if (page === "cameras")
+      return createCamerasSource(
+        () => host.cameras(id),
+        {
+          choose: (cameraId) => host.choose(id, cameraId),
+          wirable: () => host.wirable(id),
+          wire: (cameraId, wired) => host.wire(id, cameraId, wired),
+        },
+        { change: () => host.change() },
+      );
+    const station = host.station();
+    if (!station) return undefined;
     const { plan } = station;
     if (page === "berths") {
       const berths = plan.berths.filter(({ kind }) => kind !== "eva");
@@ -46,17 +60,6 @@ export function createPanelPages(host: {
         }));
       });
     }
-    if (page === "cameras")
-      return createCamerasSource(
-        () => host.cameras(id),
-        {
-          choose: (cameraId) => host.choose(id, cameraId),
-          // Those of a station are wired by its plan.
-          wirable: () => [],
-          wire() {},
-        },
-        { change: () => host.change() },
-      );
     const place = host.places().find((it) => it.id === id),
       room = place && station.rooms.get(place.room),
       wing = plan.wings.find((it) => it.id === room?.wing);
@@ -73,10 +76,10 @@ export function createPanelPages(host: {
     );
   }
   return (id: string, page: string): ScreenSource | undefined => {
-    const station = host.station();
-    if (!station) return undefined;
-    if (of !== station) [of, made] = [station, new Map()];
-    if (!made.has(id)) made.set(id, create(station, id, page as PageKind));
+    const here = host.here();
+    if (!here) return undefined;
+    if (of !== here) [of, made] = [here, new Map()];
+    if (!made.has(id)) made.set(id, create(id, page as PageKind));
     return made.get(id);
   };
 }
