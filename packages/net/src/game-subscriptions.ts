@@ -200,6 +200,7 @@ export const GAME_VIEW_KEYS = [
   "ownYardOffers",
   "ownStationOffers",
   "ownStationGuests",
+  "ownStationAttacks",
   "visibleEconomy",
   "visibleStationPurse",
   "visibleStationDeliveries",
