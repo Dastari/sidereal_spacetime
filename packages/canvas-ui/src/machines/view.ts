@@ -283,7 +283,7 @@ export function productItem(
   const p = catalog.get(stockId(id));
   return {
     id,
-    name: (p ? productName({...p,id}) : readable(stockId(id)) + gradeMark(id)),
+    name: p ? productName({ ...p, id }) : readable(stockId(id)) + gradeMark(id),
     via: p ? transportFor(p) : "belt",
     ...(p && goesToFreight(p) && { freight: true }),
   };
@@ -295,7 +295,9 @@ export const productName = (p: Product) =>
     ? p.name
     : capital(
         inSentence(
-          isInventoryItem(stockId(p.id)) ? inventoryDefinition(stockId(p.id)).name : p.name,
+          isInventoryItem(stockId(p.id))
+            ? inventoryDefinition(stockId(p.id)).name
+            : p.name,
         ),
       ) + gradeMark(p.id);
 const GROUP_OF: Readonly<Partial<Record<ShopGoods, string>>> = {
@@ -558,7 +560,9 @@ export function factoryLinks(
         items: [
           {
             id: link.product,
-            name: product ? productName({...product,id:link.product}) : readable(stockId(link.product)) + gradeMark(link.product),
+            name: product
+              ? productName({ ...product, id: link.product })
+              : readable(stockId(link.product)) + gradeMark(link.product),
             via: link.via,
           },
         ],

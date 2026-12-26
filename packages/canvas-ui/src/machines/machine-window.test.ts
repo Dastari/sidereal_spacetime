@@ -246,8 +246,12 @@ test("the recipe list searches ingredients, shows what is missing and chooses", 
   m.click("m-change");
   m.click("m-search");
   m.type("copper");
-  expect(m.ui.hits.some((h) => h.label === "Copper cathode · G1, ready")).toBe(true);
-  expect(m.ui.hits.some((h) => h.label === "Iron ingot · G1, ready")).toBe(false);
+  expect(m.ui.hits.some((h) => h.label === "Copper cathode · G1, ready")).toBe(
+    true,
+  );
+  expect(m.ui.hits.some((h) => h.label === "Iron ingot · G1, ready")).toBe(
+    false,
+  );
   m.click("Copper cathode · G1, ready");
   m.click("m-make");
   expect(m.bench.plant.target).toBe("copper-cathode");

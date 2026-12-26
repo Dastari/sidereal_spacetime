@@ -1082,7 +1082,8 @@ function tellMachine(
     id,
     lineId,
     characterId: actor.id,
-    productId, grade:stockGrade(productId),
+    productId,
+    grade: stockGrade(productId),
     seenMicros: nowOf(ctx),
   });
 }

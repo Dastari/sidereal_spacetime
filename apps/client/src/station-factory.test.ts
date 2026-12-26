@@ -245,9 +245,9 @@ it("gives an order: another product, how much, then until stopped", async () => 
     .map(({ label }) => label);
   // Only what the belts can bring and a crate can hold.
   expect(recipes.filter((l) => /cathode|ingot|steel/i.test(l))).toEqual([
-    "Iron ingot, ready",
-    "Nickel ingot",
-    "Copper cathode, ready",
+    "Iron ingot · G1, ready",
+    "Nickel ingot · G1",
+    "Copper cathode · G1, ready",
   ]);
   w.click("recipes:copper-cathode");
   w.click("make");

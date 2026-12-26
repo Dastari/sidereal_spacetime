@@ -1035,7 +1035,8 @@ export function openCargoService(
       ...db.ownReachableCargoItems.iter(),
     ].filter((i) => grids.has(i.containerId));
     const nameOf = (i: (typeof items)[number]) =>
-      (itemDefinitionOf(i)?.name ?? i.definitionId) + gradeMark(i.definitionId,i.grade);
+      (itemDefinitionOf(i)?.name ?? i.definitionId) +
+      gradeMark(i.definitionId, i.grade);
     const gridName = (id: string) => {
       const hold = holds.find((h) => h.id === id);
       return hold?.label ?? grids.get(id)?.name ?? "Storage";

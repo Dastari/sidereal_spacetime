@@ -1,4 +1,8 @@
-import { gradeMark, stockId, stockGrade } from "@sidereal/content/material-stock";
+import {
+  gradeMark,
+  stockId,
+  stockGrade,
+} from "@sidereal/content/material-stock";
 /**
  * Server-authoritative lootable corpses & ship wrecks (issue #186).
  *
@@ -958,7 +962,8 @@ export function spawnDeckSalvageGoods(
 
   const occupied: { x: number; y: number; w: number; h: number }[] = [];
   let inserted = 0;
-  for (const [key, total] of entries) { const definitionId = stockId(key);
+  for (const [key, total] of entries) {
+    const definitionId = stockId(key);
     const def = defs.find({ id: "", definitionId });
     if (!def) continue;
     const stackLimit = Math.max(1, def.maxStack ?? 1);
@@ -1476,7 +1481,7 @@ export function spawnMiningPiece(
   const pile = newPile(ctx, {
     kind: "ore_chunk",
     sourceId: input.rockId,
-    sourceName: input.materialName + gradeMark(input.materialId,input.grade),
+    sourceName: input.materialName + gradeMark(input.materialId, input.grade),
     systemId: input.systemId,
     x: input.x,
     y: input.y,

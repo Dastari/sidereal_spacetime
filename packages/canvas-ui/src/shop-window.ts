@@ -173,66 +173,57 @@ export function createShopWindow(
         (i) => shelf.scrollIntoView(box(i)),
       );
       list.forEach((tile, i) => {
-        const at = box(i); const name = nameText(tile.definition.name + gradeMark(tile.definition.id));
-        const b = { ...at, x: view.x + at.x, y: view.y + at.y };
-        ui.button(
-          tile.id,
-          name,
-          b,
-          tile.run,
-          {
-            variant: "ghost",
-            selected: tile.selected,
-            grid,
-            description: `${name}, ${moneyText(tile.currency, tile.amount)}${tile.note ? ", " + tile.note : ""}`,
-            content: () => {
-              ui.ctx.save();
-              if (tile.dim) ui.ctx.globalAlpha *= 0.45;
-              drawInventoryIcon(ui, tile.definition, {
-                x: b.x + 10,
-                y: b.y + 8,
-                w: b.w - 20,
-                h: 62,
-              });
-              const { lines, size } = nameLines(
-                ui,
-                name,
-                b.w - 14,
-                2,
-                14,
-              );
-              lines.forEach((line, n) =>
-                drawText(ui, line, b.x + b.w / 2, b.y + 74 + n * 16, {
-                  size,
-                  align: "center",
-                  color: palette.text,
-                }),
-              );
-              drawMoney(
-                ui,
-                tile.currency,
-                tile.amount,
-                b.x + 8,
-                b.y + TILE_H - 21,
-                {
-                  width: b.w - 16,
-                  // The picture says which Chits; the word would push out the note.
-                  ...(tile.currency === CREDITS
-                    ? {}
-                    : { text: tile.amount.toLocaleString("en-AU") }),
-                },
-              );
-              if (tile.note)
-                drawText(ui, tile.note, b.x + b.w - 8, b.y + TILE_H - 20, {
-                  size: 13,
-                  align: "right",
-                  color: tile.noteColor ?? palette.muted,
-                  width: Math.max(0, b.w - 70),
-                });
-              ui.ctx.restore();
-            },
-          },
+        const at = box(i);
+        const name = nameText(
+          tile.definition.name + gradeMark(tile.definition.id),
         );
+        const b = { ...at, x: view.x + at.x, y: view.y + at.y };
+        ui.button(tile.id, name, b, tile.run, {
+          variant: "ghost",
+          selected: tile.selected,
+          grid,
+          description: `${name}, ${moneyText(tile.currency, tile.amount)}${tile.note ? ", " + tile.note : ""}`,
+          content: () => {
+            ui.ctx.save();
+            if (tile.dim) ui.ctx.globalAlpha *= 0.45;
+            drawInventoryIcon(ui, tile.definition, {
+              x: b.x + 10,
+              y: b.y + 8,
+              w: b.w - 20,
+              h: 62,
+            });
+            const { lines, size } = nameLines(ui, name, b.w - 14, 2, 14);
+            lines.forEach((line, n) =>
+              drawText(ui, line, b.x + b.w / 2, b.y + 74 + n * 16, {
+                size,
+                align: "center",
+                color: palette.text,
+              }),
+            );
+            drawMoney(
+              ui,
+              tile.currency,
+              tile.amount,
+              b.x + 8,
+              b.y + TILE_H - 21,
+              {
+                width: b.w - 16,
+                // The picture says which Chits; the word would push out the note.
+                ...(tile.currency === CREDITS
+                  ? {}
+                  : { text: tile.amount.toLocaleString("en-AU") }),
+              },
+            );
+            if (tile.note)
+              drawText(ui, tile.note, b.x + b.w - 8, b.y + TILE_H - 20, {
+                size: 13,
+                align: "right",
+                color: tile.noteColor ?? palette.muted,
+                width: Math.max(0, b.w - 70),
+              });
+            ui.ctx.restore();
+          },
+        });
       });
       return { h: Math.ceil(list.length / columns) * (TILE_H + 8) - 8 };
     });

@@ -305,7 +305,8 @@ it("requires all materials up front, reserves across all 3 sources, and refunds 
     // Put part of matA in station freight, part in a locker, part in crate, part in personal pockets!
     const freightA = Math.max(1, qtyA - 20);
     keepFreight(ctx, actor, STATION, matA, "common", freightA, Infinity);
-    ctx.db.inventoryItem.insert({ grade:1,
+    ctx.db.inventoryItem.insert({
+      grade: 1,
       id: "src-hold-a",
       characterId: "",
       definitionId: matA,
@@ -316,7 +317,8 @@ it("requires all materials up front, reserves across all 3 sources, and refunds 
       rotated: false,
       quantity: 10,
     });
-    ctx.db.inventoryItem.insert({ grade:1,
+    ctx.db.inventoryItem.insert({
+      grade: 1,
       id: "src-crate-a",
       characterId: "",
       definitionId: matA,
@@ -327,7 +329,8 @@ it("requires all materials up front, reserves across all 3 sources, and refunds 
       rotated: false,
       quantity: 10,
     });
-    ctx.db.inventoryItem.insert({ grade:1,
+    ctx.db.inventoryItem.insert({
+      grade: 1,
       id: "src-inv-a",
       characterId: me,
       definitionId: matA,
@@ -527,7 +530,8 @@ it("finishes piece by piece while offline/restarted and requires a powered drone
       revision: 1n,
     });
     for (const [idx, mat] of ["alloy-sheet", "metal-frame"].entries()) {
-      ctx.db.inventoryItem.insert({ grade:1,
+      ctx.db.inventoryItem.insert({
+        grade: 1,
         id: `field-mat-${idx}`,
         characterId: "",
         definitionId: mat,
@@ -657,7 +661,8 @@ it("preserves crafted provenance on cancel both away from station and through st
       ctx.db.inventoryItemPin.itemId.delete(item.id);
     }
     // Insert crafted alloy-sheet + normal metal-frame.
-    ctx.db.inventoryItem.insert({ grade:1,
+    ctx.db.inventoryItem.insert({
+      grade: 1,
       id: "crafted-alloy-1",
       characterId: "",
       definitionId: "alloy-sheet",
@@ -676,7 +681,8 @@ it("preserves crafted provenance on cancel both away from station and through st
       source: CRAFTED_ITEM_SOURCE,
       pinnedMicros: 0n,
     });
-    ctx.db.inventoryItem.insert({ grade:1,
+    ctx.db.inventoryItem.insert({
+      grade: 1,
       id: "shop-frame-1",
       characterId: "",
       definitionId: "metal-frame",
@@ -882,7 +888,8 @@ it("refuses cancel away from a station when containers are full instead of overl
       ctx.db.inventoryItemMembership.itemId.delete(item.id);
       ctx.db.inventoryItemPin.itemId.delete(item.id);
     }
-    ctx.db.inventoryItem.insert({ grade:1,
+    ctx.db.inventoryItem.insert({
+      grade: 1,
       id: "overflow-alloy",
       characterId: "",
       definitionId: "alloy-sheet",
@@ -893,7 +900,8 @@ it("refuses cancel away from a station when containers are full instead of overl
       rotated: false,
       quantity: 10,
     });
-    ctx.db.inventoryItem.insert({ grade:1,
+    ctx.db.inventoryItem.insert({
+      grade: 1,
       id: "overflow-frame",
       characterId: "",
       definitionId: "metal-frame",
@@ -943,7 +951,8 @@ it("refuses cancel away from a station when containers are full instead of overl
       const c = ctx.db.inventoryContainer.id.find(cid)!;
       for (let y = 0; y < c.height; y++) {
         for (let x = 0; x < c.width; x++) {
-          ctx.db.inventoryItem.insert({ grade:1,
+          ctx.db.inventoryItem.insert({
+            grade: 1,
             id: `filler-${cid}-${++fillerSeq}`,
             characterId: cid === holdId || cid === crateId ? "" : me,
             definitionId: "ration-pack",
@@ -1909,7 +1918,8 @@ it("repairs destroyed hull sections and machines via the same drone build queue 
     let slotIdx = 0;
     for (const defId of neededDefs) {
       const itemId = `repair-mat-${defId}-${++ops}`;
-      ctx.db.inventoryItem.insert({ grade:1,
+      ctx.db.inventoryItem.insert({
+        grade: 1,
         id: itemId,
         characterId: "",
         definitionId: defId,
