@@ -181,12 +181,14 @@ test("a lift that leaves hides its rider from everybody and everybody from its r
         { liftId, deck },
       );
     });
-  stand(alice.id, 2, 114.4, 92);
-  call(2);
-  steps(4);
+  const inCabin = () =>
+    harness.db.stationVisit.characterId.find(alice.id)?.linkId === liftId;
+  stand(alice.id, 3, 114.4, 92);
+  call(3);
+  for (let i = 0; i < 20 && lift()?.phase !== "open"; i++) steps(1);
   expect(lift()?.phase).toBe("open");
   // Into the cabin: the row is right in the step in which they are in it.
-  for (let i = 0; i < 40; i++)
+  for (let i = 0, inside = 0; i < 60 && inside < 8; i++) {
     run((ctx) => {
       stepStationActor(
         ctx,
@@ -195,22 +197,21 @@ test("a lift that leaves hides its rider from everybody and everybody from its r
         0.05,
       );
     });
-  expect(harness.db.stationVisit.characterId.find(alice.id)?.linkId).toBe(
-    liftId,
-  );
+    if (inCabin()) inside++;
+  }
+  expect(inCabin()).toBe(true);
   expect(JSON.parse(sight().seenRoomsJson)).not.toEqual([]);
   call(1);
   const who = new Set<string>(),
     phases = new Set<string>();
-  for (let i = 0; i < 40 && lift()?.toDeck !== 1; i++)
+  const there = () => lift()?.phase === "open" && lift()?.toDeck === 1;
+  for (let i = 0; i < 80 && !there(); i++) {
     for (const id of steps(1)) who.add(id);
-  for (let i = 0; i < 40; i++) {
-    for (const id of steps(1)) who.add(id);
-    phases.add(lift()?.phase ?? "");
-    if (lift()?.phase === "moving")
+    phases.add(lift()!.phase);
+    if (lift()!.phase === "moving")
       expect([seen(sight()), sight().seenRoomsJson]).toEqual([[], "[]"]);
   }
-  expect(phases).toContain("open");
+  expect([...phases]).toEqual(expect.arrayContaining(["moving", "open"]));
   expect(sight().deck).toBe(1);
   expect(seen(sight())).not.toEqual([]);
   expect(who).toEqual(new Set([alice.id]));
@@ -305,19 +306,20 @@ test("a hatch and the ship behind it open and shut the way for who stands there,
 });
 
 test("machines and gates stop feet, not eyes", () => {
-  const { alice, run, stand, harness } = pair();
+  const { alice, sight, run, stand, harness, operatorAuth } = pair();
   run((ctx) => {
     expect(placeInStationRoom(ctx, alice.id, stationId, "factory")).toBe(true);
   });
-  expect(
-    run((ctx) =>
-      operatorPlaceFactoryLine(ctx, {
-        operationId: "place-line",
-        instanceId: stationId,
-        designId: "keystone-iron",
-      }),
-    ),
-  ).toEqual([]);
+  const before = sight();
+  harness.withReducerTx(operatorAuth, (ctx) =>
+    operatorPlaceFactoryLine(ctx, {
+      operationId: "place-line",
+      instanceId: stationId,
+      designId: "keystone-iron",
+    }),
+  );
+  run(() => {});
+  expect(sight()).toEqual(before);
   let gate!: { id: string; deck: number; at: readonly [number, number] };
   run((ctx) => {
     const { station } = stationPlaceOf(ctx, alice.id)!,
