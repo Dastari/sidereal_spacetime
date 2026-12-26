@@ -29,12 +29,16 @@ export interface DefinitionLine {
   readonly state: { readonly label: string; readonly tone: DataTone };
   /** What the columns of this kind show. */
   readonly values: Readonly<Record<string, string | number | undefined>>;
+  /** What a column said before a change that is not made yet. */
+  readonly before?: Readonly<Record<string, string | number | undefined>>;
 }
 export interface DefinitionColumn {
   readonly id: string;
   readonly title: string;
   readonly unit?: string;
   readonly number?: boolean;
+  /** Few different words: filtered by picking them. */
+  readonly choice?: boolean;
   readonly width?: number;
 }
 export interface DefinitionFormProps {
@@ -70,6 +74,8 @@ export interface DefinitionFormProps {
 export interface DeveloperDefinitionsProps {
   readonly tabs: readonly NavItem[];
   readonly tab: string;
+  /** What the search says that it looks for. */
+  readonly things?: string;
   readonly openTab: (id: string) => void;
   readonly title: string;
   readonly icon: KitIcon;
@@ -84,6 +90,12 @@ export interface DeveloperDefinitionsProps {
   readonly form?: DefinitionFormProps;
 }
 
+const numberText = (value: string | number | undefined, unit?: string) =>
+  value === undefined || value === ""
+    ? "—"
+    : (typeof value === "number"
+        ? value.toLocaleString("en-AU", { maximumFractionDigits: 2 })
+        : value) + (unit ? ` ${unit}` : "");
 const GAP = 12;
 /** The table, and the form of the selected line beside it, or over it on a small screen. */
 export function definitionsLayout(r: Rect, open: boolean) {
@@ -110,7 +122,11 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
     list = createChangeList(ui, id + "-changes", {
       label: "What this changes",
     });
-  const tableOf = (tab: string, columns: readonly DefinitionColumn[]) => {
+  const tableOf = ({
+    tab,
+    columns,
+    things = "definitions",
+  }: DeveloperDefinitionsProps) => {
     let table = tables.get(tab);
     if (!table) {
       const shown: TableColumn<DefinitionLine>[] = [
@@ -125,7 +141,16 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
           ...{ id: c.id, title: c.title, unit: c.unit },
           value: (d) => d.values[c.id] ?? "",
           align: c.number ? "end" : "start",
-          filter: c.number ? "number" : "text",
+          filter: c.number ? "number" : c.choice ? "choice" : "text",
+          ...(c.number && {
+            cell: (d) => {
+              const now = numberText(d.values[c.id], c.unit),
+                old = d.before && numberText(d.before[c.id], c.unit);
+              return old === undefined || old === now
+                ? { text: now }
+                : { text: `${old} → ${now}`, tone: "warning" };
+            },
+          }),
           width: c.width ?? 90,
         })),
         {
@@ -138,7 +163,7 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
         },
       ];
       table = createDataTable<DefinitionLine>(ui, `${id}-${tab}`, {
-        label: "Definitions",
+        label: things,
         keyOf: (d) => d.id,
         columns: shown,
       });
@@ -278,7 +303,7 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
         if (p.status && !p.lines.length)
           drawStatusMessage(ui, id + "-status", table, p.status);
         else
-          tableOf(p.tab, p.columns).draw(table, {
+          tableOf(p).draw(table, {
             rows: p.lines,
             mode: "single",
             selected: new Set(p.selected === undefined ? [] : [p.selected]),

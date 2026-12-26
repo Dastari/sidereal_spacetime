@@ -126,7 +126,12 @@ it("a tank fills from a canister and fills one, as far as there is fuel and room
     at = { definitionId: "resource-canister", x: 0, y: 0, rotated: false };
   const of = (
     litres: Record<string, number>,
-    { inside = "", roomL = 100, spareL = 100 } = {},
+    {
+      inside = "",
+      roomL = 100,
+      spareL = 100,
+      refusal = undefined as string | undefined,
+    } = {},
   ) =>
     storageShortcuts({
       storage: { ...place, slotPolicy: place.policy },
@@ -139,9 +144,12 @@ it("a tank fills from a canister and fills one, as far as there is fuel and room
           .map((id) => ({ id, definitionId: "resource-canister" })),
       ],
       litresIn: (id) => ({ amountLitres: litres[id]!, capacityLitres: 5 }),
-      tank: { roomL, spareL },
+      tank: { roomL, spareL, refusal },
       definitionOf,
-    }).map(({ label, itemId }) => `${label}: ${itemId}`);
+    }).map(
+      ({ label, itemId, refusal: why }) =>
+        `${label}: ${itemId}${why ? ` (${why})` : ""}`,
+    );
   expect(of({})).toEqual([]);
   expect(of({ a: 5 })).toEqual(["Fill from canister: a"]);
   expect(of({ a: 0 })).toEqual(["Fill canister: a"]);
@@ -154,6 +162,11 @@ it("a tank fills from a canister and fills one, as far as there is fuel and room
     "Fill from canister: a",
     "Fill canister: b",
   ]);
+  // On somebody else's ship the full one is offered with the reason, and nothing is taken out.
+  expect(of({ a: 5 }, { refusal: "Not your ship" })).toEqual([
+    "Fill from canister: a (Not your ship)",
+  ]);
+  expect(of({ a: 0 }, { refusal: "Not your ship" })).toEqual([]);
   // A full tank takes nothing, one with only its last tenth gives nothing.
   expect(of({ a: 2 }, { roomL: 0, spareL: 0 })).toEqual([]);
 });

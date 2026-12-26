@@ -25,7 +25,11 @@ import {
   sharedShipPrefab,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
+import {
+  evaSuitCheck,
+  isNightGoggles,
+  isVisoredHelmet,
+} from "@sidereal/content/crew-wardrobe";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { shipToWorld, type EvaShipModel } from "@sidereal/sim/eva";
 import { GUN_PLATFORM } from "@sidereal/sim/gun-platform";
@@ -65,7 +69,7 @@ import {
   hasTalent,
   stopDose,
 } from "./ability-state";
-import { standsAgain } from "./last-stand";
+import { justStood, standsAgain } from "./last-stand";
 import { forgetNumb, keepsForLater } from "./numb";
 import { noteFoes } from "./placed-gear";
 import { settleShipLoss } from "./ship-lost";
@@ -231,6 +235,10 @@ export function damageCharacter(
     cause === undefined &&
     !!ctx.db.evaBody?.characterId.find(characterId);
   const bypassArmor = options?.bypassArmor ?? implicitEvaImpactBypass;
+  // Bad air is not a hit.
+  const hit = !bypassArmor || !!cause?.actorId;
+  if (hit && damage > 0 && justStood(ctx.db, characterId, now))
+    return NO_DAMAGE;
   const mitigation =
     !bypassArmor && damage > 0
       ? bracedUntil(ctx.db, characterId, now) ||
@@ -292,8 +300,7 @@ export function damageCharacter(
   const struck = hitCharacter(baseVitals, effectiveDamage, now),
     result = standsAgain(ctx, characterId, struck, {
       now,
-      // Bad air is not a hit.
-      hit: !bypassArmor || !!cause?.actorId,
+      hit,
     });
   const next = {
     characterId,
@@ -773,13 +780,26 @@ function suitExposureFor(ctx: Pick<Context, "db">, characterId: string) {
  */
 export function closeVisor(ctx: Context, characterId: string) {
   const suit = ctx.db.evaSuit.characterId.find(characterId);
-  if (!suit || suit.helmetSealed) return;
+  if (!suit || suit.helmetSealed || !wearsVisor(ctx, characterId)) return;
+  ctx.db.evaSuit.characterId.update({ ...suit, helmetSealed: true });
+}
+
+/** A helmet with a visor is on the head. */
+export const wearsVisor = (ctx: Pick<Context, "db">, characterId: string) =>
+  onTheHead(ctx, characterId, isVisoredHelmet);
+export const wearsNightGoggles = (
+  ctx: Pick<Context, "db">,
+  characterId: string,
+) => onTheHead(ctx, characterId, isNightGoggles);
+function onTheHead(
+  ctx: Pick<Context, "db">,
+  characterId: string,
+  kind: (definitionId: string) => boolean,
+) {
   for (const item of ctx.db.inventoryItem?.by_character.filter(characterId) ??
     [])
-    if (item.equipmentSlot === "helmet" && isVisoredHelmet(item.definitionId)) {
-      ctx.db.evaSuit.characterId.update({ ...suit, helmetSealed: true });
-      return;
-    }
+    if (item.equipmentSlot === "helmet" && kind(item.definitionId)) return true;
+  return false;
 }
 
 function interiorExposureFor(ctx: Pick<Context, "db">, characterId: string) {
@@ -878,6 +898,7 @@ export function stepDamage(ctx: Context) {
         sealIntegrity: 1,
         maglockRequested: true,
         lastExposureMicros,
+        nightVision: false,
         revision: 0n,
       });
     if (due === 0n) return;

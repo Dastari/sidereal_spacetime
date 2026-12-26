@@ -207,8 +207,8 @@ export function strutPlaces(input: StructureInput): ShipStrutPlace[] {
         const cost =
           Math.abs(p.x - x) +
           Math.abs(q.x - x) +
-          // A pair stands level, and as wide as it can.
-          Math.abs(p.x - q.x) * 0.8 -
+          // A pair stands level where it can, and as wide.
+          Math.abs(p.x - q.x) * 1.05 -
           Math.abs(p.y - q.y) * 0.25 +
           (Math.abs(Math.cos(p.turn)) + Math.abs(Math.cos(q.turn)) < 1.9
             ? 1

@@ -27,6 +27,7 @@ import { shipCoverItem } from "@sidereal/content/ship-covers";
 import {
   partMaterials,
   SHIP_MATERIAL_PRICE,
+  shipMaterialPrice,
 } from "@sidereal/content/ship-materials";
 import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
 import { SCRAP, scrapOf, scrapShare } from "@sidereal/content/recycling";
@@ -43,7 +44,7 @@ import {
 import { BUILD_MACHINES } from "./factory-build";
 import type { CharacterEffects } from "./progression";
 import { SHIP_BUILD_SHOP_ID } from "./ship-build-quote";
-import { askPrice, payPrice } from "./station-economy";
+import { askPrice, askTimes, payPrice } from "./station-economy";
 import { orderWorth } from "./station-orders";
 import {
   bulkOffers,
@@ -56,9 +57,7 @@ import {
 /** Things that can be had but do nothing yet, each with the reason. Whatever is not on this list and
  * has no use fails the test. A line goes when its rule is built. */
 export const NO_USE_YET: Readonly<Record<string, string>> = {
-  "liquid-hydrogen": "Left over from making oxygen, let out into space",
   slag: "Left over from smelting, thrown away",
-  "shield-pack": "Worn shields have no rule yet",
 };
 /** Eating and drinking have no rule yet, but the people of the station buy both. */
 const FOOD = "Food and drink, bought by the people of the station";
@@ -71,6 +70,8 @@ const USED: Readonly<Record<string, string>> = {
   "repair-drone": "Builds and mends in a drone bay",
   "quantum-canister": "Fuels a jump drive",
   "liquid-oxygen": "Fills the oxygen of a suit",
+  // Nobody can wear one yet.
+  "shield-pack": "Bought and sold by shops",
 };
 /** What a thing does by itself, without becoming part of another. */
 function endUse(id: string, d: InventoryDefinition | undefined) {
@@ -247,14 +248,14 @@ export function economyRules(planId?: string): EconomyRules {
     shops.some((shop) => shopTakesBack(shop, d));
   // The yard weighs material out without rounding, and orders what no shop has.
   if (shops.some(({ id }) => id === SHIP_BUILD_SHOP_ID))
-    for (const [id, price] of Object.entries(SHIP_MATERIAL_PRICE))
-      cheapest(id, price * SHOP_PRICES.ask.least);
+    for (const id of Object.keys(SHIP_MATERIAL_PRICE))
+      cheapest(id, shipMaterialPrice(id)! * SHOP_PRICES.ask.least);
   const bulk = new Map<string, StationShop>();
   for (const shop of shops) {
-    for (const { definitionId, price } of bulkOffers(shop)) {
+    for (const { definitionId, price, swing } of bulkOffers(shop)) {
       bulk.set(definitionId, shop);
       // By the kilogram nothing is rounded.
-      if (price) cheapest(definitionId, price * SHOP_PRICES.ask.least);
+      if (price) cheapest(definitionId, price * askTimes(2, swing));
     }
     // A quartermaster sells for Chits, which nobody can buy, and binds what is sold.
     if (shop.faction) continue;
