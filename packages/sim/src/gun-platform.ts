@@ -6,7 +6,7 @@
  */
 export const GUN_PLATFORM = {
   /** What its plates let through to the part that is hit. */
-  damageShare: 0.052,
+  damageShare: 0.065,
   /** Of that, what every hit does to its reactor, so that each one counts. */
   coreShare: 0.32,
   /** Between two shots of one turret (ms). */
