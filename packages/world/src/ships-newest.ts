@@ -1,4 +1,6 @@
 /** One operator decision per ship. A private timer exists only while the ship is busy. */
+import { prefabById } from "@sidereal/content/prefabs";
+import { shipBuildId } from "./ship-feature-qualification";
 import { ScheduleAt } from "spacetimedb";
 import {
   SenderError,
@@ -94,8 +96,13 @@ function inspect(ctx: Context, shipId: string) {
   const target =
     pin && effectivePrefabPin(pin, catalogOf(currentComponentSnapshot(db)));
   const berth = berthClaimOf(db, shipId);
+  const custom =
+    !!head &&
+    db.shipBuild.id.find(shipBuildId(shipId, head.revision))
+      ?.blueprintSha256 === head.blueprintSha256;
   const row = {
     shipId,
+    custom,
     name: db.ship.id.find(shipId)?.name,
     prefab,
     source: head?.blueprintSha256,
@@ -110,13 +117,26 @@ function inspect(ctx: Context, shipId: string) {
   };
   if (!head || !target)
     return { ...row, action: "refused", reason: "no trusted family plan" };
+  if (
+    custom &&
+    prefab === target.prefabId &&
+    head.blueprintId ===
+      `trusted-prefab:${prefab}:r${prefabById(prefab)?.revision}`
+  )
+    return {
+      ...row,
+      target: head.blueprintSha256,
+      action: "current",
+      reason: "",
+    };
   if (head.blueprintSha256 === target.blueprintSha256)
     return { ...row, action: "current", reason: "" };
   const action =
     target.prefabId === prefab &&
-    [...PREFAB_UPGRADE_SOURCES, ...REGISTERED_PREFAB_PINS].some(
-      (p) => p.blueprintSha256 === head.blueprintSha256,
-    )
+    (custom ||
+      [...PREFAB_UPGRADE_SOURCES, ...REGISTERED_PREFAB_PINS].some(
+        (p) => p.blueprintSha256 === head.blueprintSha256,
+      ))
       ? "upgrade"
       : "replace";
   const reason = waiting(ctx, shipId);

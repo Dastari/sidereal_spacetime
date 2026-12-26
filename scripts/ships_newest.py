@@ -21,7 +21,7 @@ TABLES = ('ship', 'construction_instance_head', 'ship_world_motion', 'ship_motio
           'inventory_container', 'inventory_container_scope', 'inventory_item',
           'inventory_item_membership', 'inventory_item_pin', 'ship_mount_slot', 'ship_exterior',
           'ship_cargo_container', 'station_crate', 'character_wallet', 'character_currency',
-          'ship_newest_wake')
+          'ship_newest_wake', 'construction_flight_compiled', 'instance_inventory_binding')
 
 
 def keyed(rows, key='id'):
@@ -63,11 +63,13 @@ def operation(args, row):
 
 
 def record(args, row):
-    op = require_operation_id(operation(args, row))
+    op = require_operation_id(row.get('pending') or operation(args, row))
     found = sql(args.server, args.database,
                 f"SELECT kind, summary_json FROM ship_operator_operation WHERE operation_id = '{op}'")
     if found and found[0]['kind'] == 'upgrade-prefab':
         return json.loads(found[0]['summary_json'])
+    if found:
+        raise ValueError(f"{op} stopped or reused ({found[0]['kind']}). Inspect again.")
     return None
 
 
@@ -86,9 +88,13 @@ def cargo(tables, ship_id, overflow):
 def verify(args, saved):
     before, after = saved['before'], snapshot(args)
     problems, ships, waiting = [], [], []
-    for name in ('character_wallet', 'character_currency', 'ship_mount_slot', 'ship_exterior'):
+    for name in ('character_wallet', 'character_currency', 'ship_mount_slot'):
         if sorted(map(str, before[name])) != sorted(map(str, after[name])):
             problems.append(name + ' changed')
+    for mount in before['ship_mount_slot']:
+        iid = mount['socketed_item_id']
+        if iid and keyed(before['inventory_item']).get(iid) != keyed(after['inventory_item']).get(iid):
+            problems.append('Fitted item changed ' + iid)
     if set(keyed(before['ship'])) != set(keyed(after['ship'])):
         problems.append('fleet membership changed')
     old_motion, new_motion = motion(before), motion(after)
@@ -103,24 +109,34 @@ def verify(args, saved):
             if not ok:
                 problems.append(sid + ' ' + message)
         if sid in pending:
-            waiting.append(sid)
+            waiting.append(dict(shipId=sid, reason=row['reason'], operation=pending[sid]['operation_id']))
             continue
         summary = record(args, row) if row['action'] != 'current' else None
-        check(row['action'] == 'current' or summary, 'missing applied operation')
-        check(row.get('target') and pins.get(sid, {}).get('blueprint_sha_256') == row['target'], 'wrong pin')
+        check(row['action'] == 'current' or summary, row['reason'] or 'missing applied operation')
+        expected = row.get('target')
+        if summary:
+            check(summary['source']['blueprintSha256'] == row['source'] and summary['familyPin'] == expected,
+                  'unexpected upgrade source or family pin')
+            if row['custom']:
+                expected = summary['target']['blueprintSha256']
+        check(expected and pins.get(sid, {}).get('blueprint_sha_256') == expected, 'wrong pin')
         for name, key, fields in (
             ('ship', 'id', ('owner', 'name')),
             ('game_ship_access', 'ship_id', ('owner', 'character_id', 'deck_id', 'lifecycle')),
             ('station_berth_claim', 'ship_id', ('station_id', 'berth_id', 'kind', 'phase')),
             ('station', 'ship_id', ('id', 'operational')),
         ):
+            if name == 'station_berth_claim' and row['action'] == 'wait':
+                continue  # The queued ship may have finished docking before its upgrade.
             a, b = (keyed(t[name], key).get(sid, {}) for t in (before, after))
             check(all(a.get(f) == b.get(f) for f in fields), name + ' changed')
         a, b = old_motion.get(sid, {}), new_motion.get(sid, {})
         if summary:
             a = summary['pose']
             check(a['systemId'] == b.get('system_id'), 'system changed')
-        if a and b:
+        if row['action'] == 'current' and a and (math.hypot(a['vx'], a['vy']) > 0.05 or abs(a['omega']) > 0.01):
+            check(a['system_id'] == b.get('system_id'), 'moving ship changed system')
+        elif a and b:
             displacement = math.hypot(a['x'] - b['x'], a['y'] - b['y'])
             turn = math.remainder(a['heading'] - b['heading'], 2 * math.pi)
             check(displacement < 0.1 and abs(turn) < 0.01, 'pose changed')
@@ -130,7 +146,20 @@ def verify(args, saved):
             access = keyed(after['game_ship_access'], 'ship_id').get(sid)
             binding = keyed(after['construction_flight_binding'], 'ship_id').get(sid, {})
             check(binding.get('lifecycle') == 'active', 'flight inactive')
-            check(not access or access['template_sha_256'] == row['target'], 'access pin stale')
+            check(binding.get('blueprint_sha_256') == expected, 'flight pin stale')
+            check(not access or access['template_sha_256'] == expected, 'access pin stale')
+            compiled = keyed(after['construction_flight_compiled'], 'ship_id').get(sid, {})
+            check(compiled.get('status') == 'ready', 'flight compilation failed')
+            for move in summary['overflow']:
+                stored = keyed(after['station_crate'], 'container_id').get(move['containerId'], {})
+                check(stored.get('owner') == keyed(before['ship'])[sid]['owner'] and
+                      stored.get('station_id') == move['stationId'] and stored.get('place') == 'store',
+                      'overflow missing from owner storage ' + move['containerId'])
+            for socket in summary['sockets']:
+                cid = socket['containerId']
+                bound = keyed(after['instance_inventory_binding'], 'container_id').get(cid, {})
+                check(bound.get('instance_id') == sid and bound.get('placed_object_id', '').endswith(':' + socket['socketKey'])
+                      and scopes.get(cid, {}).get('lifecycle') == 'active', 'unreachable storage ' + cid)
         overflow = {cid for move in (summary or {}).get('overflow', []) for cid in move['containers']}
         old_boxes, old_items = cargo(before, sid, set())
         boxes, items = cargo(after, sid, overflow)
@@ -160,7 +189,8 @@ def verify(args, saved):
             return [dict(id=i['id'], item=i['definition_id'], quantity=i['quantity'],
                          container=i['container_id'], name=containers[i['container_id']]['name'],
                          location=containers[i['container_id']]['ship_id']) for i in entries.values()]
-        ships.append(dict(shipId=sid, name=row['name'], action=row['action'],
+        ships.append(dict(shipId=sid, name=row.get('name'), action=row['action'], pin=expected,
+                          containersBefore=len(old_boxes), containersAfter=len(boxes),
                           before=manifest(old_items, old_boxes), after=manifest(items, boxes)))
     return dict(ok=not problems and not waiting, waiting=waiting, problems=problems, ships=ships)
 
@@ -179,6 +209,8 @@ def run(args):
             return dict(ok=all(r['action'] == 'current' for r in plan), plan=plan)
         for row in todo:
             require_operation_id(operation(args, row))
+            if row.get('pending'):
+                continue
             if record(args, row):
                 raise ValueError('Use a fresh operation ID')
         saved = dict(server=args.server, database=args.database, operationId=args.operation_id,
@@ -191,6 +223,8 @@ def run(args):
             os.fsync(stream.fileno())
         print('Private verification receipt ' + str(path), file=sys.stderr, flush=True)
         for row in todo:
+            if row.get('pending'):
+                continue
             call(args.server, args.database, 'operator_newest_ship', row['shipId'], operation(args, row),
                  row['source'], int(row['revision']), row['target'])
     else:

@@ -1,3 +1,5 @@
+import { shipLookOf } from "@sidereal/sim/ship-look";
+import { editVessel, PLAYER_PROFILE } from "@sidereal/sim/vessel-edit";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { newestPlan, requestNewest, wakeNewest } from "./ships-newest";
 import { isShipLamp } from "@sidereal/content/ship-lamps";
@@ -2181,7 +2183,7 @@ test(
   },
 );
 
-function fleetShip(pin: PinnedPrefabShip, owned = true) {
+function fleetShip(pin: PinnedPrefabShip, owned = true, paint = false) {
   clearConstructionCollisionCache();
   const f = fixture();
   f.ctx.databaseIdentity = Identity.fromString("09".repeat(32));
@@ -2189,8 +2191,18 @@ function fleetShip(pin: PinnedPrefabShip, owned = true) {
     ? f.db.character.id.find(onboardNewCharacter(f.ctx, "Captain"))
     : undefined;
   f.as(SHIP_OPERATOR);
-  const old =
-    pin === FED_WREN_PIN ? prefabById(pin.prefabId)! : planBefore(pin);
+  let old = pin === FED_WREN_PIN ? prefabById(pin.prefabId)! : planBefore(pin);
+  const commands = [
+    { do: "look" as const, look: { ...shipLookOf(old), number: "OC-71" } },
+  ];
+  if (paint) {
+    const edit = editVessel(old, commands, {
+      catalog: prefabComponentCatalogFor(pin.catalogRevision),
+      profile: PLAYER_PROFILE,
+    });
+    if (!edit.ok) throw Error(JSON.stringify(edit.problems));
+    old = edit.document;
+  }
   const { shipId } = installPrefabShip(
     f.ctx,
     actor,
@@ -2208,10 +2220,20 @@ function fleetShip(pin: PinnedPrefabShip, owned = true) {
     pin === FED_WREN_PIN
       ? FED_WREN_PLAN_PIN
       : REGISTERED_PREFAB_PINS.find((p) => p.prefabId === pin.prefabId)!;
+  const source = f.db.constructionInstance.id.find(shipId).blueprintSha256;
+  if (paint)
+    f.db.shipBuild.insert({
+      id: shipId + "@1",
+      shipId,
+      blueprintSha256: source,
+      operationId: "paint",
+      commands: JSON.stringify(commands),
+      createdMicros: 1n,
+    });
   const args = {
     operationId: "newest-ship-test",
     shipId,
-    source: pin.blueprintSha256,
+    source,
     revision: 1n,
     target: target.blueprintSha256,
   };
@@ -2420,5 +2442,27 @@ test(
       lifecycle: "stored",
     });
     expect([...db.inventoryItem.by_container.filter(id)]).toEqual(items);
+  },
+);
+
+test(
+  "a recorded Ship Hall paint order follows the new plan once",
+  HEAVY,
+  () => {
+    const { f, shipId, args, plan } = fleetShip(
+      SHIP_PLAN_UNLIT_PINS.find((p) => p.prefabId === "fed.s.wren-plan")!,
+      true,
+      true,
+    );
+    expect(plan()).toMatchObject({ action: "upgrade", reason: "" });
+    requestNewest(f.ctx, args);
+    const instance = f.db.constructionInstance.id.find(shipId);
+    expect(
+      JSON.parse(instance.documentJson).prefab.document.markings.number,
+    ).toBe("OC-71");
+    expect(f.db.shipBuild.id.find(shipId + "@2").blueprintSha256).toBe(
+      instance.blueprintSha256,
+    );
+    expect(plan().action).toBe("current");
   },
 );

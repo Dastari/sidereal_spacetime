@@ -156,6 +156,11 @@ import { resolveShipLocalCargoPlacement } from "./cargo-containers";
 import { qualifyCargoAccessPoint } from "./scoped-inventory";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import { WIPED_SHIP_TABLES } from "./ship-wipe";
+import { replayShipOrders, publishExterior } from "./ship-build";
+import { SHIP_MATERIALS_REVISION } from "@sidereal/content/ship-materials";
+import { catalogAfterBuild } from "@sidereal/sim/prefab-catalog";
+import { flightDefinitionCatalogHash } from "@sidereal/sim/flight-definition";
+import { builtShipCatalog } from "./component-catalog";
 import { shipBuildId } from "./ship-feature-qualification";
 import { dropCompactShown, settleShip } from "./ship-running";
 import { settleShipMotion, shipMotionOf } from "./ship-motion";
@@ -187,6 +192,7 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
   ["shipVicinity", "shipId"],
   ["constructionInstance", "id"],
   ["constructionInstanceHead", "id"],
+  ["shipExterior", "shipId"],
   ["constructionDeck", "instanceId"],
   ["gameShipAccess", "shipId"],
   ["constructionFlightBinding", "shipId"],
@@ -269,7 +275,6 @@ export const UPGRADE_KEPT_SHIP_TABLES = [
   "constructionPassengerVisit",
   "shipInventoryGrant",
   "shipCover",
-  "shipExterior",
   "shipRunningDark",
   "shipRepairBay",
   "shipNewestWake",
@@ -732,7 +737,7 @@ export function planPrefabUpgrade(
   const registered = repairFit
     ? FED_BASTION_REPAIR_PIN
     : REGISTERED_PREFAB_PINS.find((p) => p.prefabId === args.targetPrefabId);
-  const target =
+  let target =
     registered &&
     effectivePrefabPin(
       registered,
@@ -740,12 +745,13 @@ export function planPrefabUpgrade(
         ? catalogOf(currentComponentSnapshot(ctx.db))
         : currentComponentCatalog(ctx),
     );
+  const custom =
+    !source &&
+    ctx.db.shipBuild?.id.find(shipBuildId(S, instance.revision))
+      ?.blueprintSha256 === instance.blueprintSha256;
   const replacing =
-    fleet && (!source || sourcePrefab.id !== args.targetPrefabId);
-  if (!source) {
-    const custom =
-      ctx.db.shipBuild?.id.find(shipBuildId(S, instance.revision))
-        ?.blueprintSha256 === instance.blueprintSha256;
+    fleet && ((!source && !custom) || sourcePrefab.id !== args.targetPrefabId);
+  if (!source && !(fleet && custom && access)) {
     // An archived family without a source pin still has its canonical construction document.
     if (
       !replacing ||
@@ -783,13 +789,30 @@ export function planPrefabUpgrade(
     baseTemplate.catalogRevision !== registered!.catalogRevision
   )
     fail("Module prefab differs from its registered pin");
-  const template =
+  let template =
     target.catalogRevision === registered!.catalogRevision
       ? baseTemplate
       : trustedPrefabTemplateFor(
           baseTemplate.prefab,
           prefabComponentCatalogFor(target.catalogRevision),
         );
+  const familyPin = target;
+  const edits =
+    fleet && custom && access
+      ? replayShipOrders(ctx.db, S, template.prefab, target.catalogRevision)
+      : undefined;
+  if (edits) {
+    const catalog = catalogAfterBuild(target.catalogRevision, edits.design);
+    template = trustedPrefabTemplateFor(edits.design, catalog);
+    target = {
+      ...target,
+      blueprintSha256: template.snapshot.sha256,
+      catalogRevision: catalog.revision,
+      flightDefinitionSha256: flightDefinitionCatalogHash(
+        prefabFlightModel(edits.design, catalog).catalog,
+      ),
+    };
+  }
   const targetPrefab: ShipPrefabDocumentV1 = template.prefab;
   const targetCatalog: PrefabComponentCatalog = prefabComponentCatalogFor(
     target.catalogRevision,
@@ -1356,6 +1379,8 @@ export function planPrefabUpgrade(
     template,
     rounds,
     moves,
+    familyPin,
+    edits,
     people,
     furnishings,
     furnishingBefore,
@@ -1371,6 +1396,7 @@ export function planPrefabUpgrade(
     summary: {
       shipId: S,
       shipName: ship.name,
+      familyPin: familyPin.blueprintSha256,
       owner: ship.owner.toHexString(),
       characterId: actor?.id ?? "",
       characterName: actor?.name ?? "",
@@ -1662,6 +1688,8 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
   }
   // 2. Trusted reinstall with the same ship and deck ids at the next instance revision.
   const revision = instance.revision + 1n;
+  if (plan.edits)
+    builtShipCatalog(ctx, plan.familyPin.catalogRevision, plan.edits.design);
   const installed = installPrefabShip(
     ctx,
     actor,
@@ -1698,6 +1726,22 @@ function runUpgrade(ctx: Context, args: UpgradePrefabShipArgs, fleet: boolean) {
     binding.lifecycle !== "active"
   )
     fail("Reinstalled ship drifted from the target pin");
+  if (plan.edits && actor) {
+    publishExterior(ctx, S, plan.edits.design);
+    ctx.db.shipBuild.insert({
+      id: shipBuildId(S, revision),
+      shipId: S,
+      blueprintSha256: next.blueprintSha256,
+      stationId: berthClaimOf(ctx.db, S)?.stationId ?? "",
+      characterId: actor.id,
+      operationId: "ship-design-upgrade:" + op,
+      commands: JSON.stringify(plan.edits.commands),
+      parts: JSON.stringify({ own: {}, bought: [], back: {} }),
+      materialsRevision: SHIP_MATERIALS_REVISION,
+      credits: 0n,
+      createdMicros: ctx.timestamp.microsSinceUnixEpoch,
+    });
+  }
   const newShip = ctx.db.ship.id.find(S)!;
   if (newShip.revision <= ship.revision)
     ctx.db.ship.id.update({ ...newShip, revision: ship.revision + 1n });
