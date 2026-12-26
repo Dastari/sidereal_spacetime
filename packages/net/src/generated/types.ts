@@ -173,7 +173,11 @@ export const AreaReady = __t.object("AreaReady", {
   connectionId: __t.string(),
   characterId: __t.string(),
   shipId: __t.string(),
+  admission: __t.u64(),
   since: __t.u64(),
+  cellX: __t.i64(),
+  cellY: __t.i64(),
+  saidMicros: __t.u64(),
 });
 export type AreaReady = __Infer<typeof AreaReady>;
 

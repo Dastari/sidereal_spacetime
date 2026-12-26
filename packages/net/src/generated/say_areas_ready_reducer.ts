@@ -12,4 +12,6 @@ import {
 
 export default {
   since: __t.u64(),
+  cellX: __t.i64(),
+  cellY: __t.i64(),
 };

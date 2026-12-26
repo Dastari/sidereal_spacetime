@@ -515,7 +515,8 @@ describe("what a page says about its areas", () => {
     expect(motion()).toEqual([]);
     w.world.disconnectPlayer(second);
     expect(said()).toBe("[]");
-    w.world.reconnectDevPlayer(reader.session, 78n);
+    const third = w.world.reconnectDevPlayer(reader.session, 78n);
+    w.world.enterPlayer(third, "Area reader");
     expect(own()).toContain(reader.shipId);
     expect(sorted(motion())).toEqual(sorted(all()));
   });
