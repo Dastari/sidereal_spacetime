@@ -695,6 +695,7 @@ export type SceneState = {
   /** Ship logic of the loaded ship (`visible_ship_logic`): actuated door states and button lights. */
   shipLogic?: {
     doors: ReadonlyMap<string, boolean>;
+    outerOpen?: boolean;
     fields?: ReadonlySet<string>;
     panels: ReadonlyMap<string, { light: string; pressedMicros: number }>;
   };
@@ -879,9 +880,9 @@ export function createWorld(
   canvasStarts.set(canvas, pending);
   return pending;
 }
-/** Building a station takes at least this much of a frame until it is shown, so the
+/** Build stations and prepare EVA in slices under the cover, so the
  * character and the bar on the loading screen keep moving. */
-const STATION_SLICE_MS = 8;
+const LOAD_SLICE_MS = 8;
 /** Nobody walks this far between two states. */
 const RELOCATED_M = 8;
 /** No ship, for sets that are usually empty. */
@@ -997,6 +998,8 @@ async function buildWorld(
   const worldPipelinePrewarm = pipelinePrewarm;
   let lastPipelineTargetRevision = -1;
   let evaPrewarmDirty = true;
+  let prepareEva = !engine.isWebGPU && !!options.sharedWorld?.ships;
+  let suitMeshes: AbstractMesh[] | undefined;
   let arrivalFeedTick = 0;
   let parkedEvaRoot: TransformNode | undefined;
   configureShipGlass(scene, pageUrl?.searchParams);
@@ -1055,7 +1058,9 @@ async function buildWorld(
   const shipRoot = new TransformNode("ship-frame", scene);
   let vesselRoot = new TransformNode("local-vessel", scene);
   vesselRoot.parent = shipRoot;
+  let resumePlanetShaders = 0;
   const environment = createSpaceEnvironment(scene, {
+    deferPlanetShaders: () => resumePlanetShaders !== 0,
     shareTemperateInvariantBanks: options.shareTemperateInvariantBanks,
     instanceStaticAsteroids: options.instanceStaticAsteroids,
   });
@@ -1809,7 +1814,11 @@ async function buildWorld(
     if (environment.fogHere) shipLamps.setFog(environment.fogHere);
     const lamps = surround.complete ? [] : shown,
       moved = lampModels.update(
-        blend > 0.5 && !focusedBodyId ? withoutRoofLamps(lamps) : lamps,
+        // Under the loading cover the roof lamps can build their glass
+        // shaders too. Restore the cutaway before releasing the cover.
+        blend > 0.5 && !focusedBodyId && !prepareEva
+          ? withoutRoofLamps(lamps)
+          : lamps,
         shipLamps.hasHalo,
       );
     const lit = shipLamps.update(
@@ -3049,6 +3058,15 @@ async function buildWorld(
         ? walkCommand.sprint && !state.crouched
         : !!state.sprinting;
     blend += ((cameraInterior ? 1 : 0) - blend) * transition;
+    // On a slow renderer the wall clock can run out several pictures
+    // before the camera finishes crossing the hull. Release on a frame
+    // boundary, once the same blend used by the lighting has settled.
+    if (
+      resumePlanetShaders &&
+      frameStarted >= resumePlanetShaders &&
+      Math.abs((cameraInterior ? 1 : 0) - blend) < 0.001
+    )
+      resumePlanetShaders = 0;
     // Even an identical Babylon vector write dirties the entire ship hierarchy.
     const turning = shipRoot.rotation.y !== displayed.heading;
     if (turning) shipRoot.rotation.y = displayed.heading;
@@ -3441,7 +3459,7 @@ async function buildWorld(
         camera,
         vesselPresented ? dt : Infinity,
         // Half of the time when frames are slow for other reasons.
-        Math.max(STATION_SLICE_MS, Math.min(250, engine.getDeltaTime() / 2)),
+        Math.max(LOAD_SLICE_MS, Math.min(250, engine.getDeltaTime() / 2)),
         lastPicture.active,
       )
     ) {
@@ -4161,7 +4179,15 @@ async function buildWorld(
       loadProgress.begin("finish");
       loadProgress.advance("finish", waiting.part, undefined, waiting.parts);
     }
-    if (
+    if (prepareEva && initialStateApplied && !crewOutfit?.pending) {
+      // The uniform can arrive after the initial readiness pass, already
+      // under cabin lights. Give it the real exterior lights in small steps.
+      suitMeshes ??= avatar.getChildMeshes();
+      const until = performance.now() + LOAD_SLICE_MS;
+      while (suitMeshes.length && performance.now() < until)
+        deckLight.prepareOutside(suitMeshes.pop()!);
+      if (!suitMeshes.length) prepareEva = false;
+    } else if (
       firstFrame &&
       initialStateApplied &&
       !crewOutfit?.pending &&
@@ -5615,6 +5641,16 @@ async function buildWorld(
         ? stationVessel?.noticed()
         : undefined,
     update(next: SceneState) {
+      // A WebGL link can block for seconds even on an invisible planet.
+      // Give the hatch and the handover the first frames. An exterior door
+      // left open must never hold up the next planet indefinitely (#1904).
+      if (
+        !firstFrame &&
+        !engine.isWebGPU &&
+        ((next.shipLogic?.outerOpen && !state.shipLogic?.outerOpen) ||
+          !!state.eva !== !!next.eva)
+      )
+        resumePlanetShaders = performance.now() + QUIET_MS;
       if (!firstFrame && vesselPresented && state.interior && !next.eva) {
         const elsewhere = !next.awaitingInterior && isElsewhere(next);
         if (next.awaitingInterior) leaving = 0;

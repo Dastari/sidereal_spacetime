@@ -178,13 +178,14 @@ export function material(
 export function createSpaceEnvironment(
   scene: Scene,
   options: {
+    deferPlanetShaders?: () => boolean;
     shareTemperateInvariantBanks?: boolean;
     instanceStaticAsteroids?: boolean;
   } = {},
 ) {
   const GLOW = 0.45,
     planetWorker = createPlanetWorkerClient();
-  const heroShadows = createPlanetShadows(scene);
+  const heroShadows = createPlanetShadows(scene, options.deferPlanetShaders);
   let primaryLight: DirectionalLight | undefined;
   const wallLight = createWallLight();
   const root = new TransformNode("space-environment", scene);
