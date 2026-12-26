@@ -12,10 +12,15 @@ import {
 } from "@sidereal/content/station-services";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
+import { STATION_PIECES } from "@sidereal/content/station-furnish-pieces";
+import { stationSigns } from "@sidereal/content/station-wayfinding";
 import { canOccupyDeck } from "./construction-collision";
 import { prefabEvaModel } from "./eva";
 import { fitBerth, shipDockProfile } from "./station-docking";
 import { stationFloor } from "./station-floor-signs";
+import { stationPosts } from "./station-posts";
+import { roundBlocked } from "./station-round-ways";
+import { allStationSeats, SEAT_REACH_M } from "./station-seats";
 import {
   compileStationPower,
   freshStationPower,
@@ -115,6 +120,51 @@ describe("the outpost Tumbe", () => {
     for (const shop of shops)
       for (const desk of shopLayout(station, shop)!.desks)
         expect(reached(desk.at), desk.id).toBe(true);
+  });
+
+  it("lets a person get to every seat and bunk, and to the front of every store", () => {
+    const reached = onFoot(),
+      seats = [...allStationSeats(station)];
+    expect(seats.length).toBeGreaterThan(40);
+    for (const { id, spec, x, y } of seats)
+      expect(reached([x, y], SEAT_REACH_M[spec.pose]), id).toBe(true);
+    const stores = plan.rooms.flatMap(({ id, wing }) =>
+      station
+        .furnish!.rooms[id]!.filter(([piece]) =>
+          /^(locker|cage|shelf|fridge|rack\.pallet)/.test(piece),
+        )
+        .map(([piece, x, y, , turnDeg]) => {
+          const out = 0.4 - STATION_PIECES.get(piece)!.bounds[1],
+            turn = (turnDeg * Math.PI) / 180;
+          return {
+            id: `${id}/${piece}`,
+            at: wingToStation(
+              plan.wings.find((w) => w.id === wing)!,
+              [x + Math.sin(turn) * out, y - Math.cos(turn) * out],
+            ),
+          };
+        }),
+    );
+    expect(stores.length).toBeGreaterThan(15);
+    for (const { id, at } of stores) expect(reached(at), id).toBe(true);
+  });
+
+  it("has people who go about, each to a seat of their own", () => {
+    const rounds = stationPosts(plan).flatMap(({ round }) => round ?? []);
+    expect(rounds).toHaveLength(3);
+    for (const round of rounds)
+      expect(roundBlocked(station, round), round.party).toBeUndefined();
+    const seats = rounds.flatMap(({ stops }) =>
+      stops.flatMap((stop) => ("seat" in stop ? [stop.seat] : [])),
+    );
+    expect(new Set(seats).size).toBe(seats.length);
+  });
+
+  it("tells those who leave the first berth the way to every trade", () => {
+    const [sign] = stationSigns(plan).filter(({ room }) => room === "quay"),
+      told = sign!.faces[0].rows.map(({ to }) => to.room);
+    for (const room of ["hall", "workshop", "tanks", "pier"])
+      expect(told).toContain(room);
   });
 
   it("takes every small and medium ship at every berth", () => {

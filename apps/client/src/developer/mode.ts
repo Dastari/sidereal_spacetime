@@ -13,6 +13,7 @@ import {
   createDeveloperScreen,
   drawDeveloperGhost,
   drawDeveloperMarkers,
+  drawScreenEffectsPanel,
   type DeveloperBarProps,
   type DeveloperInspectorPage,
 } from "@sidereal/canvas-ui/developer";
@@ -59,6 +60,10 @@ import { createDefinitionsRoom, type DefinitionCalls } from "./definitions";
 import { stationSpot, type StationSpot } from "./spot";
 import { createStoriesRoom, isStoryKind, type LiveRuleTrace } from "./stories";
 import { gameItemSources } from "./sources";
+import type {
+  ScreenEffect,
+  ScreenEffectName,
+} from "@sidereal/content/screen-effects";
 import { createDeveloperEditor, type DeveloperEditCalls } from "./editor";
 import { createDeveloperFeed } from "./feed";
 import { createDeveloperFlight, type FlightKey } from "./flight";
@@ -77,7 +82,7 @@ import {
   worldNodes,
 } from "./list";
 import { EVERYTHING, inspectorPages } from "./pages";
-import { pickSeen, type Seen } from "./pick";
+import { pickPressed, pickSeen, type Seen } from "./pick";
 import {
   developerScene,
   stationDecks,
@@ -263,6 +268,20 @@ export function openDeveloperMode(host: DeveloperHost) {
     commands: readonly PaletteCommand[] = [],
     searching = false,
     searches = 0;
+  /** The full screen effects tried here: strength of each, and whether their sliders are open. */
+  let tried: Partial<Record<ScreenEffectName, number>> = {},
+    trying = false,
+    calmTry = false;
+  const effectsTried = (): readonly ScreenEffect[] =>
+    Object.entries(tried).map(([name, strength]) => ({
+      name: name as ScreenEffectName,
+      strength,
+    }));
+  const tryEffects = (next: typeof tried) => {
+    tried = next;
+    host.changed("scene");
+    ui.invalidate();
+  };
   /** Something is picked from a list instead of searched for. */
   let picking = "";
 
@@ -691,6 +710,18 @@ export function openDeveloperMode(host: DeveloperHost) {
           ...(room === "stories" ? stories.commands() : []),
         ]
       : []),
+    {
+      id: "screen-effects",
+      label: "Try the screen effects",
+      detail: "Night vision, low air, interference and the others",
+      group: "Commands",
+      icon: iconPainter("eye"),
+      run: () => {
+        openRoom("world");
+        trying = true;
+        ui.invalidate();
+      },
+    },
     {
       id: "leave",
       label: "Back to the game",
@@ -1200,7 +1231,8 @@ export function openDeveloperMode(host: DeveloperHost) {
             {
               id: "change-spot",
               label: `Change ${nameText(spot.spot.name)}`,
-              ...{ text: true, icon: iconPainter("edit") },
+              // What was pressed is what is wanted: it stays in the strip.
+              ...{ text: true, icon: iconPainter("edit"), priority: 10 },
               action: () => changeSpot(spot),
             },
           ]
@@ -1509,6 +1541,21 @@ export function openDeveloperMode(host: DeveloperHost) {
       },
     });
     editor?.drawTop(areas.world);
+    if (trying)
+      drawScreenEffectsPanel(ui, "try-effects", areas.world, {
+        values: tried,
+        calm: calmTry,
+        change: (name, strength) => tryEffects({ ...tried, [name]: strength }),
+        setCalm: (on) => {
+          calmTry = on;
+          tryEffects(tried);
+        },
+        clear: () => tryEffects({}),
+        close: () => {
+          trying = false;
+          tryEffects({});
+        },
+      });
     takeOverDialog.draw({
       title:
         takeOverTarget?.kind === "station"
@@ -1702,11 +1749,9 @@ export function openDeveloperMode(host: DeveloperHost) {
           return editor.put();
         }
         const at = spot(e),
-          hit = pickSeen(seen, at.x, at.y);
-        spotOn =
-          hit?.kind === "station"
-            ? pointIn(ground(e.clientX, e.clientY, openFloor()?.z))
-            : undefined;
+          on = pointIn(ground(e.clientX, e.clientY, openFloor()?.z)),
+          hit = pickPressed(seen, at.x, at.y, on?.station);
+        spotOn = hit?.kind === "station" ? on : undefined;
         select(
           hit && {
             ...hit,
@@ -1829,12 +1874,19 @@ export function openDeveloperMode(host: DeveloperHost) {
       if (tryingScene) return game;
       const bench = vesselRoom.benchView();
       if (bench) return bench.scene(game);
-      return developerScene(game, place, look, {
-        built: host.built(),
-        rooms: rooms(),
-        deck,
-        at: flight.pose,
-      });
+      return {
+        ...developerScene(game, place, look, {
+          built: host.built(),
+          rooms: rooms(),
+          deck,
+          at: flight.pose,
+        }),
+        // What the own character feels stays behind; only what is tried here is seen.
+        screenEffects: effectsTried,
+        screenEffectAmount: 1,
+        screenEffectsAtOnce: effectsTried().length > 0,
+        reducedFlash: calmTry || game.reducedFlash,
+      };
     },
     /** For tests and reviews. */
     state: (): {
