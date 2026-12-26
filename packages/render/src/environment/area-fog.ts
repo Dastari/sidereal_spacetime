@@ -100,7 +100,7 @@ void main(){
  // The clouds of the sky behind are seen in the thick fog too.
  float folds=0.;
  if(away>.01){
-  vec2 far=ray.xz/(abs(ray.y)+.42);
+  vec2 far=ray.xz/(abs(ray.y)+.42)+ray.y*vec2(.68,-.50);
   vec4 sky=texture2DLodEXT(areaNoise,far*.62+fogPlace.xy*.35+(big.ba-.5)*.10-fogPlace.zw*.5,0.);
   folds=smoothstep(.44,.84,sky.r*.7+small.g*.3);
  }
@@ -279,7 +279,15 @@ export function createAreaFog(
         light = strike?.light ?? 0;
       material.setVector4("fogSize", size.set(turns, shown, now.age, light));
       material.setVector3("fogColor", color.set(...fog.color).clone());
-      material.setVector3("fogGlow", color.set(...fog.glow).clone());
+      // Seen from above the banks lie behind everything: a third darker there than from the helm.
+      const high = Math.min(1, Math.max(0, (eye.y - 10) / 50));
+      material.setVector3(
+        "fogGlow",
+        color
+          .set(...fog.glow)
+          .scaleInPlace(1 - 0.32 * high)
+          .clone(),
+      );
       material.setVector4(
         "fogStrike",
         strikeAt.set(

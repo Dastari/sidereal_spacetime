@@ -111,7 +111,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
     ambience: {
       fog: {
         ...{ density: 0.85, color: [0.006, 0.058, 0.048] },
-        ...{ glow: [0.03, 0.27, 0.125], clearM: 38, reachM: 260 },
+        ...{ glow: [0.045, 0.4, 0.18], clearM: 38, reachM: 260 },
         ...{ lanes: 0.85, scaleM: 130, driftMs: 3.5, rocks: 0.6 },
       },
       light: {

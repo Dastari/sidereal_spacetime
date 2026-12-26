@@ -30,7 +30,8 @@ vec3 areaSky(vec3 d){
  // From above and below the picture lies flat, and at the horizon it goes on without a seam.
  vec2 p=d.xz/(abs(d.y)+.42);
  float t=areaMove.x;
- vec2 at=p*.23+areaMove.yz;
+ // Moved a little with the height, or what is under the horizon would be a mirror of what is over it.
+ vec2 at=p*.23+d.y*vec2(.19,-.13)+areaMove.yz;
  // Big clouds bend the next smaller ones, and those the smallest: so they fold into each other.
  vec4 wide=texture2D(areaNoise,at+vec2(t*.0010,-t*.0006));
  vec2 bend=(wide.rg-.5)*.34;
@@ -48,8 +49,8 @@ vec3 areaSky(vec3 d){
  vec3 c=mix(vec3(.001,.012,.017),vec3(.006,.070,.056),body);
  c+=vec3(.022,.27,.115)*crest*body*breath;
  c+=vec3(.12,.66,.24)*torn*breath*.8;
- // Deep and dark while nothing strikes.
- c*=(1.-.86*hollow)*.64;
+ // Seen from above it is deep and dark while nothing strikes, from the helm it is a view.
+ c*=(1.-.86*hollow)*mix(.64,1.,smoothstep(-.75,-.25,d.y));
  // Far flashes that light a cloud from within.
  for(int i=0;i<3;i++){
   float k=float(i),n=t*(.13+k*.021)+k*.37,cell=floor(n),ph=n-cell;
