@@ -156,6 +156,7 @@ import { drawStepper, drawBearing } from "./glass-controls";
 import type { CanvasServiceView } from "./ship-systems";
 import {
   drawShipTrouble,
+  SHIP_TROUBLE_LINE_H,
   SHIP_TROUBLE_W,
   type ShipTroubleState,
 } from "./ship-trouble";
@@ -265,11 +266,7 @@ import {
   hangarPanelHeight,
   type HangarPanelState,
 } from "./hangar-panel";
-import {
-  breathCount,
-  hasNearbyEvaGear,
-  type EvaReserves,
-} from "./eva-reserves";
+import { breathCount, nearbyEvaGear, type EvaReserves } from "./eva-reserves";
 import { isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import type { CrewStatus } from "./character-sheet";
 import { drawMeterBar } from "./kit/charts/meters";
@@ -2655,8 +2652,9 @@ export function createGameUI(
         state.status === "ready" &&
         !state.seated &&
         !state.resting &&
-        state.vitals?.state !== "dead" &&
-        hasNearbyEvaGear(state.inventory);
+        state.vitals?.state !== "dead"
+          ? nearbyEvaGear(state.inventory)
+          : undefined;
       readings = (thumbs ? drawTouchStatus : drawHudStatus)(ui, r, {
         name: state.actorName,
         mode: state.eva
@@ -2676,7 +2674,12 @@ export function createGameUI(
         health: state.vitals,
         ship: shipContext ? state.shipHud : undefined,
         eva: state.eva,
-        openLocker: locker ? () => inventory.toggle("character") : undefined,
+        openLocker: locker
+          ? () => {
+              if (state.inventory)
+                inventory!.openContainer(locker, state.inventory);
+            }
+          : undefined,
         beacon:
           !state.eva || state.vitals?.state === "dead"
             ? undefined
@@ -3174,10 +3177,28 @@ export function createGameUI(
           8,
       };
     };
+    /** An open window on the left lies over the damage: there it stands beside it, under the
+     * notice in the middle, and in one line until it is pressed. */
+    const besideDetails = () => {
+      const r = !low && state.objectDetails && objectDetails?.bounds();
+      if (!r || r.x >= 12 + SHIP_TROUBLE_W || r.y >= status.y) return;
+      const x = r.x + r.w + 10;
+      if (w - x < SHIP_TROUBLE_W + 12) return;
+      return {
+        x,
+        y:
+          contextPlate && contextPlate.y < leftTop + SHIP_TROUBLE_LINE_H
+            ? Math.max(leftTop, contextPlate.y + contextPlate.h + 6)
+            : leftTop,
+      };
+    };
+    const detailsAt = besideDetails()?.x;
     if (showStatus && state.connected && state.vitals?.state !== "dead") {
+      const beside = besideDetails(),
+        area = leftArea(SHIP_TROUBLE_W, payload);
       const trouble = drawShipTrouble(
         ui,
-        leftArea(SHIP_TROUBLE_W, payload),
+        beside ? { ...area, ...beside, w: w - beside.x - 12 } : area,
         state.shipTrouble,
         {
           patch: actions.patchShip && ((id) => currentActions.patchShip?.(id)),
@@ -3190,7 +3211,7 @@ export function createGameUI(
             : undefined,
           // Upright the list would lie on the own ship.
           fold:
-            thumbs && !low && w < 600
+            beside || (thumbs && !low && w < 600)
               ? {
                   open: troubleOpen,
                   set(open) {
@@ -3202,7 +3223,7 @@ export function createGameUI(
         },
       );
       if (!state.shipTrouble?.items.length) troubleOpen = false;
-      if (trouble) leftTop = trouble.y + trouble.h + 8;
+      if (trouble && !beside) leftTop = trouble.y + trouble.h + 8;
       troublePanel = trouble;
     }
     // The notice of the moment passes there.
@@ -3843,7 +3864,11 @@ export function createGameUI(
     if (canCall()) comms.draw(room);
     else if (comms.isOpen()) comms.close();
     // The panels between the thumbs make way for it, or come back.
-    if (low && covered !== (comms.isOpen() || !!objectDetails?.isOpen()))
+    if (
+      low
+        ? covered !== (comms.isOpen() || !!objectDetails?.isOpen())
+        : state.shipTrouble && detailsAt !== besideDetails()?.x
+    )
       ui.invalidate();
     sceneOverlay.draw(ui);
     talkWindow.draw(ui);
