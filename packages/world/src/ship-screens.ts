@@ -125,6 +125,10 @@ export function shipPageInReach(ctx: ReadContext, id: string) {
   );
   return (
     !!screen &&
+    Math.hypot(
+      here.actor.localX - screen.at[0],
+      here.actor.localY - screen.at[1],
+    ) <= (screen.page ? 2.6 : 1.8) &&
     (screen.page
       ? screen.id
       : isShipPageScreen(screen.id)

@@ -71,6 +71,8 @@ test("a page that nobody can read has no canvas: the loading screen would wait f
     list = [
       screen("near"),
       screen("behind", { at: [0, 40, 1] }),
+      screen("back", { facingDeg: 0 }),
+      screen("edge", { facingDeg: 90 }),
       screen("far", { at: [0, -900, 1] }),
       screen("off", { shows: { kind: "off" } }),
     ];

@@ -183,6 +183,49 @@ for (const theme of ["plain", "industrial", "amber"] as const)
     expect([...new Set(wrong)]).toEqual([]);
   });
 
+test("touch keeps its identity and the wheel turns a long sheet on the glass", () => {
+  const page = open("shop", SAMPLE_SIZES[4], "plain", "own", () =>
+    createSheetView(
+      {
+        room: () => ({ title: "Shop", icon: "store" }),
+        sheet: () => ({
+          id: "list",
+          title: "Shop",
+          icon: "store",
+          tiles: Array.from({ length: 32 }, (_, i) => ({
+            id: String(i),
+            label: String(i),
+            run() {},
+          })),
+        }),
+      },
+      () => {},
+    ),
+  );
+  const { host } = page;
+  host.input!({
+    kind: "down",
+    button: 0,
+    x: 1,
+    y: 1,
+    pointerType: "touch",
+    pointerId: 42,
+  });
+  expect(host.ui!.pointerType).toBe("touch");
+  host.input!({
+    kind: "up",
+    button: 0,
+    x: 1,
+    y: 1,
+    pointerType: "touch",
+    pointerId: 42,
+  });
+  const before = page.keys();
+  host.input!({ kind: "wheel", x: 20, y: 25, by: 100 });
+  page.paint();
+  expect(page.keys()).not.toEqual(before);
+});
+
 test("another player's screen shows that it is in use and nothing of theirs", () => {
   const { said, makeView } = open("shop", SAMPLE_SIZES[4], "plain", "busy");
   expect(makeView).not.toHaveBeenCalled();

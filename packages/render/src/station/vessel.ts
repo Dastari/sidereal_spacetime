@@ -644,6 +644,10 @@ export function createStationVessel(
                     owner,
                     state.pageScreens,
                     signs?.panels().warning(place),
+                    signs?.panels().why(place.room) ??
+                      (view.station.rooms.get(place.room)?.access === "staff"
+                        ? "staff"
+                        : undefined),
                   ),
                 ),
         ...{ used: state.pageScreens?.used, camera },

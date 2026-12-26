@@ -81,6 +81,7 @@ export interface WorldScreen {
   /** The place it hangs in is in danger: its theme in red, with arrows. */
   alert?: boolean;
   warning?: ScreenWarning;
+  placeState?: import("./station-panels").PlaceState;
   shows: ScreenShows;
   /** 0..1 */
   brightness: number;

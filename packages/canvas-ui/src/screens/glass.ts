@@ -251,12 +251,17 @@ export function createScreenPage(options: {
         page,
         look,
         fit!,
-        { ...options.room(now), ...(now.viewer === "busy" && { busy: true }) },
+        {
+          ...options.room(now),
+          ...(now.viewer === "busy" && { busy: true }),
+          state: now.placeState,
+        },
         options.reducedMotion?.(),
       );
   }
 
   return {
+    roomIntervalMs: ROOM_ASK_MS,
     get ui() {
       return ui;
     },
@@ -284,7 +289,7 @@ export function createScreenPage(options: {
       const page = (ui ??= start(g));
       const use = screen.viewer === "own" ? "use" : "room",
         now = fitScreen(screen, use, screen.highPx),
-        next = `${width}:${height}:${now.width}:${use}`;
+        next = `${width}:${height}:${now.width}:${use}:${now.least}:${screen.viewer}:${screen.placeState}`;
       if (next !== size) {
         size = next;
         fit = now;
@@ -362,6 +367,8 @@ export function createScreenPage(options: {
         return glass.send(`pointer${event.kind}`, {
           ...at,
           button: event.button,
+          pointerId: event.pointerId ?? 1,
+          pointerType: event.pointerType ?? "mouse",
         });
       });
     },

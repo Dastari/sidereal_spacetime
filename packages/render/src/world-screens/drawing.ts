@@ -13,6 +13,8 @@ export interface ScreenPart {
   h: number;
 }
 export interface ScreenDrawing {
+  /** Poll a quiet room page only at the cadence of its data. */
+  readonly roomIntervalMs?: number;
   /** Draws what changed. Undefined: nothing did, nothing is sent. */
   paint(
     g: CanvasRenderingContext2D,

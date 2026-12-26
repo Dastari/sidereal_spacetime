@@ -534,8 +534,12 @@ export function stationTips(
       run: { kind: "panel", panel: stationMapPanel({ fixture: fixture.id }) },
     });
     switch (fixture.kind) {
-      case "map-kiosk":
-        return [map("Open the map")];
+      case "map-kiosk": {
+        const place = stationPageScreens(station).find(
+          (p) => p.id === `kiosk:${fixture.id}`,
+        );
+        return [map("Open the map"), ...(place ? pageThing(place).offers : [])];
+      }
       case "power-console":
         return [
           {
