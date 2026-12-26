@@ -1,4 +1,4 @@
-"""Cut the r010 and r011 banks from pinned CC0 recordings."""
+"""Cut the effects banks from pinned CC0 recordings."""
 
 import hashlib
 import json
