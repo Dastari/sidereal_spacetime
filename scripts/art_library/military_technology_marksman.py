@@ -1,6 +1,6 @@
 """Build the selected military family in Blender with -- TEMP. Render the resulting fits in pairs."""
 
-import sys
+import sys, math
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -50,7 +50,50 @@ def escarp_ballistic(i):
             i.tube(0.87, -3.06, 0.56, 12.79, S)
             i.tube(1.06, -3.18, -2.41, 12.79, P)
             i.tube(0.69, -3.23, -3.11, 12.79, "glass")
-    fit(i, 12.84, 20.25, 7.64, 1.21, "choke")
+    # Change the depth and construction of the forward cradle at each grade.
+    i.node = i.vent_parent = "barrel"
+    i.tube(0.66, 12.61, 23.88, 7.64, M + "@core")
+    top = [0, 0, 9.52, 10.35, 10.67, 10.19][t]
+    end = [0, 0, 17.64, 15.57, 19.16, 21.77][t]
+    i.bar(1.12, 12.69, end, top - 1.06, top, P, 0.28)
+    i.build[-1][0] = "vent"
+    i.bar(1.02, 12.72, end, 6.19 if t != 4 else 5.83, 7.07, S, 0)
+    if t == 2:
+        i.bar(1.24, 13.72, 17.44, 6.61, 9.01, S, 0.39)
+        if not i.lod:
+            for y in (13.27, 16.18):
+                i.bar(1.35, y, y + 0.76, 6.12, 9.56, P, 0.21)
+            i.rib(1.41, 13.79, 7.41, 2.74, 0.62, 0, M)
+    elif t == 3:
+        i.bar(1.24, 12.61, 15.51, 6.14, 9.98, P, 0.72)
+        i.tube(1.27, 15.02, 19.41, 7.64, S)
+        if not i.lod:
+            for y in (15.45, 16.57, 17.69):
+                i.tube(1.39, y, y + 0.48, 7.64, M)
+            i.rib(1.32, 13, 7.19, 1.76, 0.86, 0, S)
+    elif t == 4:
+        i.bar(1.23, 12.82, 14.31, 6.01, 10.01, P, 0)
+        if not i.lod:
+            for y in (14.78, 16.03, 17.28):
+                i.tube(1.04, y, y + 0.57, 7.64, S)
+            i.rib(1.25, 13.13, 8.74, 5.92, 0.53, 0, M)
+            i.rib(1.34, 13.25, 6.26, 5.71, 0.44, 0, P)
+    else:
+        i.bar(1.25, 12.78, 14.61, 6.08, 9.66, S, 0)
+        if not i.lod:
+            for y in (14.53, 15.69, 16.85, 20.32, 21.18):
+                i.bar(1.19, y, y + 0.53, 6.7, 8.94, S if y < 19 else M, 0)
+            i.rib(1.29, 13.73, 8.58, 7.82, 0.58, 0, P)
+            i.rib(1.27, 13.62, 6.35, 7.95, 0.5, 0, M)
+
+    def keep(n, m, y, h, x, a, b, c, d):
+        if n == "barrel" and b < 24.24:
+            return m + "@core" if m == "heat" else None
+        if n == "body" and a > 12.62 and b < 20.23 and c > 6.06 and d < 10 and m != A:
+            return None
+        return m
+
+    i.write(keep)
 
 
 def abutment_ballistic(i):
@@ -90,24 +133,53 @@ def abutment_ballistic(i):
 def cairn_ballistic(i):
     # The stationary suppressor surrounds the short original reciprocating tip.
     t = i.t
-    i.tube(0.97, 6.38, 22.1, 7.83, M + "@core")
-    i.bar(1.16, 6.61, 21.26, 8.57, 9.43 if t != 3 else 10.33, P, 0)
+    # Alternating sleeves and the dark rib stack stay visible with the cover shut.
+    i.tube(0.98, 6.38, 22.1, 7.83, M + "@core")
+    i.bar(
+        1.04,
+        6.66,
+        [0, 0, 14.18, 16.54, 18.31, 20.19][t],
+        8.63,
+        [0, 0, 9.53, 10.09, 9.89, 10.16][t],
+        P,
+        0,
+    )
     i.build[-1][0] = "vent"
-    i.bar(1.05, 6.64, 21.21, 6.05 if t != 2 else 5.64, 7.08, S, 0)
-    if not i.lod:
-        if t == 2:
-            for a in [7.23, 15.81]:
-                i.tube(1.47, a, a + 4.31, 7.83, P)
-        elif t == 3:
-            i.tube(1.66, 7.13, 14.24, 7.83, S)
-            i.tube(1.36, 15.37, 19.74, 7.83, P)
-        else:
-            for j in range(3 if t == 4 else 5):
-                a = 7.27 + j * (5.36 if t == 4 else 2.97)
-                i.tube(1.46, a, a + (1.84 if t == 4 else 0.89), 7.83, P)
-            i.rib(1.53, 7.43, 8.07, 12.95, 0.4, 0, S)
+    if i.lod:
+        i.bar(1.43, 6.58, 11.51 if t != 3 else 14.36, 6.24, 9.38, S, 0)
+        i.bar(
+            1.54,
+            13.71 if t != 4 else 16.19,
+            20.73,
+            5.91 if t == 5 else 6.28,
+            9.31,
+            P,
+            0,
+        )
     else:
-        i.tube(1.38, 7.24, 19.81 if t == 2 else 13.36 if t == 3 else 10.28, 7.83, P)
+        i.bar(1.51, 6.66, 10.31, 6.32, 9.34, S, 0)
+        i.bar(1.15, 7.33, 20.88, 5.81 if t == 5 else 6.07, 6.98, S, 0)
+        for j in range(3 if t <= 3 else 4):
+            y = 9.86 + j * 0.81
+            i.bar(1.57, y, y + 0.38, 6.28, 9.53, Dk, 0)
+        if t == 2:
+            i.tube(1.47, 12.08, 19.96, 7.83, S)
+            i.tube(1.69, 14.18, 18.53, 7.83, P)
+            i.rib(1.74, 14.5, 7.53, 3.71, 0.44, 0, M)
+        elif t == 3:
+            i.tube(1.33, 12.08, 19.97, 7.83, M)
+            i.bar(1.6, 12.52, 15.17, 5.93, 9.68, P, 0.65)
+            i.tube(1.63, 17.32, 19.64, 7.83, P)
+        elif t == 4:
+            i.bar(1.62, 13.11, 14.54, 6.12, 9.65, P, 0)
+            i.tube(1.32, 14.43, 20.27, 7.83, S)
+            i.tube(1.58, 17.02, 19.41, 7.83, P)
+            i.rib(1.63, 13.61, 8.11, 5.8, 0.44, 0, M)
+        else:
+            i.tube(1.19, 12.56, 20.57, 7.83, S)
+            for y in (13.17, 15.28, 17.4, 19.5):
+                i.bar(1.64, y, y + 0.83, 6.09, 9.68, P, 0)
+            i.rib(1.71, 13.36, 7.17, 6.67, 0.46, 0, M)
 
     def keep(n, m, y, h, x, a, b, c, d):
         if (

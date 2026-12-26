@@ -1,68 +1,68 @@
 {
   "id": "cairn-ballistic",
-  "bytes": 52794,
-  "sha256": "5f95251ed7708e0ca9a004c2aff2b62c4e476555a65adca54e9758d2075fd6b9",
+  "bytes": 53701,
+  "sha256": "d98c2b3f4b94dcd9a82d5c0365ac7a9b683a32728060292e32ef29fca6b03a37",
   "pieces": [
     {
       "file": "cairn_ballistic.bin",
-      "bytes": 146624,
-      "sha256": "b79239e241a342e806c6ce16a8c5b46a0fa409fa7c2bbd515194f33272cc6665"
+      "bytes": 149460,
+      "sha256": "9290b63d0727314cbe0cc80ab766423261704650485bd0b5164b18d55ef54a87"
     },
     {
       "file": "cairn_ballistic.lod1.bin",
-      "bytes": 39048,
-      "sha256": "551afa4e8dfd884d848cb52101885c489093f12d42f6269e512c3583964efde0"
+      "bytes": 38800,
+      "sha256": "638501843dab6b1c945c3af23354c8de0826f3f1d7789c6fc616a4f6465f2fa6"
     },
     {
       "file": "cairn_ballistic.t2.glb",
-      "bytes": 25328,
-      "sha256": "26d28e1a197e3d599b50114d32a9b0b0de8711e337d300de1f9f62d09c7d9891",
-      "triangles": 2708,
+      "bytes": 26996,
+      "sha256": "6cc7e7aff3866cee91221d2318587df6401478ee723af0116fec0572fa8e32b6",
+      "triangles": 2780,
       "icon": "cairn-ballistic.t2.webp"
     },
     {
       "file": "cairn_ballistic.t2.lod1.glb",
-      "bytes": 16928,
-      "sha256": "ff2f99734ea4803ce66cfd5d2191620c2e5d1ccf0c7a349101aefbe8ffa55c7e",
+      "bytes": 16568,
+      "sha256": "5f042b7efbe2643a1728c36a9f3de2c2898b39e17f96d555d3ee0a41deb571c0",
       "triangles": 658
     },
     {
       "file": "cairn_ballistic.t3.glb",
-      "bytes": 25484,
-      "sha256": "1c80acc801fa52cb692bbf32bc7a4338d7267cb68d8af5c5b608d7e73fabbff6",
-      "triangles": 2708,
+      "bytes": 27140,
+      "sha256": "a64f5eed41e191f3cc5261a8b303ad4e5628ed51b48d338299dbd39e9824c459",
+      "triangles": 2784,
       "icon": "cairn-ballistic.t3.webp"
     },
     {
       "file": "cairn_ballistic.t3.lod1.glb",
-      "bytes": 16896,
-      "sha256": "c929e3e7ac63181242e68bb19a4476422033a3ea9b389300a76b942d29722edc",
+      "bytes": 16540,
+      "sha256": "c626dcbb65b22168a3e048a761599e198a99f697d900d8a75e1819acf13756e5",
       "triangles": 658
     },
     {
       "file": "cairn_ballistic.t4.glb",
-      "bytes": 28336,
-      "sha256": "49aa4c55725c875e17577386c7a19fd5efa6ec198de644d31bfda5671493cdd6",
-      "triangles": 2760,
+      "bytes": 29152,
+      "sha256": "a2b195977098adcc8e210fab747915749a9ffcc9271998397cf808c3881bb097",
+      "triangles": 2804,
       "icon": "cairn-ballistic.t4.webp"
     },
     {
       "file": "cairn_ballistic.t4.lod1.glb",
-      "bytes": 16928,
-      "sha256": "b4d3badc574296a2f82dd1d707ddbdcf6e46984599e4a2672265d68ced984a4e",
+      "bytes": 16628,
+      "sha256": "b1727fb221ee45e60610cb49c6d203b1c7883e56bdcf81c3f7b500695af2878c",
       "triangles": 658
     },
     {
       "file": "cairn_ballistic.t5.glb",
-      "bytes": 31480,
-      "sha256": "79d5078955568fae447b01740149ac599c70b320b8e140913b0293b09064ea68",
-      "triangles": 2816,
+      "bytes": 29988,
+      "sha256": "a7f78eebcfc80f73533d3fb282c13b646c709882e96fa68dc243dc978ca9df97",
+      "triangles": 2812,
       "icon": "cairn-ballistic.t5.webp"
     },
     {
       "file": "cairn_ballistic.t5.lod1.glb",
-      "bytes": 16928,
-      "sha256": "b4d3badc574296a2f82dd1d707ddbdcf6e46984599e4a2672265d68ced984a4e",
+      "bytes": 16628,
+      "sha256": "b11a4db809334c00293428881a295a28e152e1b5bcf6baf3c0a87c1e2f97ab89",
       "triangles": 658
     }
   ]

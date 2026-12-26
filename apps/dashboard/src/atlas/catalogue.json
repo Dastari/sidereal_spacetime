@@ -81095,7 +81095,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/cairn_ballistic.t2.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/cairn-ballistic.t2.webp",
-    "triangles": 2708,
+    "triangles": 2780,
     "materials": []
   },
   {
@@ -81105,7 +81105,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/cairn_ballistic.t3.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/cairn-ballistic.t3.webp",
-    "triangles": 2708,
+    "triangles": 2784,
     "materials": []
   },
   {
@@ -81115,7 +81115,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/cairn_ballistic.t4.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/cairn-ballistic.t4.webp",
-    "triangles": 2760,
+    "triangles": 2804,
     "materials": []
   },
   {
@@ -81125,7 +81125,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/cairn_ballistic.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/cairn-ballistic.t5.webp",
-    "triangles": 2816,
+    "triangles": 2812,
     "materials": []
   },
   {
@@ -81295,7 +81295,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/escarp_ballistic.t2.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/escarp-ballistic.t2.webp",
-    "triangles": 2742,
+    "triangles": 2676,
     "materials": []
   },
   {
@@ -81305,7 +81305,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/escarp_ballistic.t3.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/escarp-ballistic.t3.webp",
-    "triangles": 2706,
+    "triangles": 2732,
     "materials": []
   },
   {
@@ -81315,7 +81315,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/escarp_ballistic.t4.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/escarp-ballistic.t4.webp",
-    "triangles": 2726,
+    "triangles": 2720,
     "materials": []
   },
   {
@@ -81325,7 +81325,7 @@
     "category": "Firearms",
     "path": "/assets/crew/first-guns-r001/items/tech/escarp_ballistic.t5.glb",
     "icon": "/assets/crew/first-guns-r001/icons/tech/escarp-ballistic.t5.webp",
-    "triangles": 2866,
+    "triangles": 2780,
     "materials": []
   },
   {

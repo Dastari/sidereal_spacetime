@@ -32304,8 +32304,8 @@
     },
     {
       "path": "assets/ci/hand-military-marksman-r001-lfs.tar.xz",
-      "bytes": 253676,
-      "sha256": "68005b78cb44a4facf8a5996512f0fbb03f0fc3300dee55bd98376af2532fc97",
+      "bytes": 258564,
+      "sha256": "58c0b0547e2cd8bed1b973234597bd761434f27a1ce1a195dc30ca9f4f780c6a",
       "status": "Equipment inventory icons for technology review",
       "objects": [
         {
@@ -32337,28 +32337,16 @@
           "bytes": 7958
         },
         {
-          "sha256": "51bc97206605c48cdfdcd841f3481e552a2d61fbc84cf8735687d171dbb98e34",
-          "bytes": 7984
-        },
-        {
-          "sha256": "59e3eb35f14514d57e9d2ad45b3bea639e394fafd149036049436ae95ea332a7",
-          "bytes": 8444
+          "sha256": "55d51d94798063f581798275b19f52c14f31acc6900a79d004741b1f00186f4b",
+          "bytes": 8720
         },
         {
           "sha256": "5add106d051fb589304baafc62634e3c48b97c5de4202672d1b780dd1508f614",
           "bytes": 8782
         },
         {
-          "sha256": "5de94777970e2231ffe0d97e41af60ca07f0c7c7a68b3629ce1da6f36c6c4ecb",
-          "bytes": 8184
-        },
-        {
-          "sha256": "60569a6bad46aa1458e013b8a95abea68cb2250ae0669fb51d2b3c64282d3779",
-          "bytes": 8492
-        },
-        {
-          "sha256": "691f48824514f768bc66e77335bfd20fd008cd2f804fc9182982af32f0369664",
-          "bytes": 8418
+          "sha256": "5b36c869927399f86ab36d75b8d186377ea0415d454abffa999c1c8798bad297",
+          "bytes": 8600
         },
         {
           "sha256": "757c341b33e87d04ee7b44cb93e1ba1ffde21e340263c845fc5078f4bb4a65f6",
@@ -32373,6 +32361,10 @@
           "bytes": 7724
         },
         {
+          "sha256": "82cb3aa349a3c10773a6240104a8629b881227acaf92219f8238fcda598b66cb",
+          "bytes": 8620
+        },
+        {
           "sha256": "872985ffb7522c587a80d3e9f9c8f0a5f9743d2cb3b4479e7d151ca2d33890e1",
           "bytes": 8930
         },
@@ -32381,8 +32373,16 @@
           "bytes": 8190
         },
         {
+          "sha256": "94fdfba5dd23a4a86e9de8c916a8364c703259aff68aac6d0e82dab50781275c",
+          "bytes": 8494
+        },
+        {
           "sha256": "95b002b6381d87e59915efe8a4ac20a082d5e468649d7ad0a4824b56edadf377",
           "bytes": 8134
+        },
+        {
+          "sha256": "9c4c1c9b7e28b5145c486e6e35b4d6d6da2661243cf20624c4d4bc2559d5fade",
+          "bytes": 8200
         },
         {
           "sha256": "a66fc664dc3b48a7336ffdb3fb195296c3d1e95af91832e45dcab3cc340951c9",
@@ -32391,10 +32391,6 @@
         {
           "sha256": "a72682acca48a0d3d036e70d7c426656cdea61240da7d3d5594db175bb6c4bee",
           "bytes": 8038
-        },
-        {
-          "sha256": "be68625f0e8cdd150a4c923e6b545eace4a35727cf8378ac7c5cd37b0bf8eb85",
-          "bytes": 8336
         },
         {
           "sha256": "bfafdd3b219c1946ad87c30b1cb364028c4a3eadaea8ee517d693d279e73f73e",
@@ -32413,20 +32409,24 @@
           "bytes": 8600
         },
         {
-          "sha256": "d91f4bf216887232901b2784c27c5a2e5cb1c6e7d793b689b6bb3175d647dedc",
-          "bytes": 7870
+          "sha256": "d7339abee27ce98bdf601c586650d0b5ae45b868d692cc511e85d6fde9021614",
+          "bytes": 8376
         },
         {
           "sha256": "dccd50679eba6646a311f242369e485a19bcca70b685c282607b31d3ed858fdc",
           "bytes": 8484
         },
         {
+          "sha256": "e09050003677b0e60ff662f6fd499dcd38221e46798ab3679d3eba1737a29fd4",
+          "bytes": 8244
+        },
+        {
           "sha256": "e247289d7ead5b2f8b6b100132fb30ae768ac935c7e70cbc9890f0b2983b3c7e",
           "bytes": 8660
         },
         {
-          "sha256": "ecc38d281647e84c64e726c4e63229385ae222165e55dd0b06c5470850fa4e46",
-          "bytes": 8254
+          "sha256": "e810555be757d9e45a6b969775c8f11eb90a174f674da414b5c1ad696e906598",
+          "bytes": 8650
         },
         {
           "sha256": "f15ba3c829a2418ec40b21fce534b14451ce91e73df24193761a886805621c47",
