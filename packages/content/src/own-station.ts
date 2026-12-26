@@ -5,7 +5,8 @@
 export const OWN_STATION = {
   prefabId: "fed.l.own-station",
   /**
-   * Its parts that shops sell and its hull cost 146,000 credits one by one, and the dearest ship 58,820.
+   * Its hull and the parts that shops sell cost 124,000 credits one by one, 220,000 with those that no
+   * shop has (batteries, radar, computer), and the dearest ship 58,820.
    * With patrols at some 2,400 credits an hour it is about 60 hours of flying, as much as the largest
    * hull plan.
    */
