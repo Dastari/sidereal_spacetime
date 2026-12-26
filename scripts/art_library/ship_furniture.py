@@ -101,7 +101,7 @@ SHIP = {
     "cabin.chair": ("Chair", "chair.cafe"), "cabin.chair.desk": ("Desk chair", "chair.desk"), "cabin.stool": ("Bar stool", "stool.bar"),
     "cabin.cushion": "Floor cushion", "cabin.bench.1": "Short bench", "cabin.bench.2": "Bench", "cabin.sofa.2": "Straight sofa",
     "cabin.desk": "Writing desk", "cabin.bed": "Captain's bed", "cabin.locker.suit": "Suit locker", "cabin.locker.gun": "Gun locker",
-    "cabin.safe": "Safe", "cabin.finds": ("Shelf of finds", "cabin.finds.free"), "cabin.telescope": "Telescope", "cabin.table.map": "Map table",
+    "cabin.safe": "Safe", "cabin.finds": ("Shelf of finds", "cabin.finds.free"), "cabin.telescope": "Telescope", "cabin.table.map": "Map table", "cabin.screen.wall": "Wall screen",
     "cabin.command.front": "Command post", "cabin.command.side": "Command post, side",
     "cabin.table.operating": "Operating table", "cabin.scanner": "Wall scanner", "cabin.stretcher": "Stretcher",
     "cabin.cell.bed": ("Cell bunk", "bunk.cell"), "cabin.cell.toilet": ("Cell toilet with basin", "toilet.steel"),
@@ -143,6 +143,9 @@ def build(design):
     for kind in ("sit", "lie"):
         if places := [[round(-u["at"][0], 3) + 0.0, round(-u["at"][1], 3) + 0.0, (u["faceDeg"] + 180) % 360] for u in p.uses if u["kind"].replace("sleep", "lie") == kind]:
             facts[kind] = places
+    for s in p.sockets:  # the glass of a screen: its middle, out of the wall and over the floor, and its size
+        if s["name"] == "screen" and design.startswith("cabin.screen"):
+            facts["glass"] = dict(at=[round(-s["at"][0], 3) + 0.0, round(-s["at"][1], 3) + 0.0, s["at"][2]], widthM=s["size"][0], heightM=s["size"][1])
     if design == "cabin.cell.bed":  # the drawing has no mark; the place is the one of the stations
         facts["lie"] = [[0.0, 0.08, 0]]
     pin = dict(id="prop." + design, sha256=hashlib.sha256(block).hexdigest(), triangles=count, bytes=len(block),

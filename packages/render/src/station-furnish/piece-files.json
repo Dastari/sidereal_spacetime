@@ -34,7 +34,14 @@
     "range.table.2",
     "stair.test.2"
   ],
-  "control": ["console.desk.2", "console.end", "screen.wall.4"],
+  "control": [
+    "console.desk.2",
+    "console.end",
+    "picture.screen.wall.2",
+    "picture.screen.wall.4",
+    "screen.wall.2",
+    "screen.wall.4"
+  ],
   "counters": [
     "bar.case.1",
     "bar.end.l",
@@ -209,6 +216,8 @@
   ],
   "office": [
     "chart.orbit",
+    "picture.chart.orbit",
+    "picture.screen.wall.1",
     "screen.wall.1",
     "shelf.office",
     "shelf.wall.2",
