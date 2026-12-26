@@ -13,7 +13,6 @@ import {
 } from "@sidereal/content/station-screens";
 import { SCREEN_GLASS } from "@sidereal/content/station-screen-glass";
 import { ARMOURY_ROOM, armourySpare } from "@sidereal/sim/station-armoury";
-import { STATION_CHANNEL, stationChannel } from "@sidereal/sim/station-channel";
 import { berthFrame } from "@sidereal/sim/station-docking";
 import {
   stationDeckElevation,
@@ -178,55 +177,33 @@ function wallsOfFloor(
   return out;
 }
 
-/** The channel or the landing pad of the berth in this bay, in the floor's own metres. */
+/** The opening over the landing pad in this bay, in the floor's own metres. */
 function openingOfFloor(
   plan: CompiledStation["plan"],
   roomId: string,
   a: StationPoint,
   b: StationPoint,
   d: StationPoint,
-): Pick<StationFloorSpec, "channel" | "hole"> {
-  const berth = plan.berths.find(({ room }) => room === roomId);
-  if (!berth) return {};
-  const on = (end: StationPoint, [x, y]: StationPoint) =>
+): Pick<StationFloorSpec, "hole"> {
+  const berth = plan.berths.find(({ room }) => room === roomId),
+    pad = berth?.kind === "pad" && padRect(plan, berth);
+  if (!pad) return {};
+  const wing = wingOf(plan, berth.wing),
+    ends = [
+      wingToStation(wing, [pad[0], pad[1]]),
+      wingToStation(wing, [pad[2], pad[3]]),
+    ],
+    on = (end: StationPoint, [x, y]: StationPoint) =>
       ((x - a[0]) * (end[0] - a[0]) + (y - a[1]) * (end[1] - a[1])) /
       Math.hypot(end[0] - a[0], end[1] - a[1]),
-    rect = (ends: readonly StationPoint[]) => {
-      const [us, vs] = [b, d].map((end) => ends.map((p) => on(end, p)));
-      return [
-        Math.min(...us!),
-        Math.min(...vs!),
-        Math.max(...us!),
-        Math.max(...vs!),
-      ] as const;
-    };
-  if (berth.kind === "pad") {
-    const pad = padRect(plan, berth),
-      wing = wingOf(plan, berth.wing);
-    return pad
-      ? {
-          hole: rect([
-            wingToStation(wing, [pad[0], pad[1]]),
-            wingToStation(wing, [pad[2], pad[3]]),
-          ]),
-        }
-      : {};
-  }
-  const channel = stationChannel(plan, berth);
-  if (!channel) return {};
-  const { at, along, out } = berthFrame(plan, berth);
+    [us, vs] = [b, d].map((end) => ends.map((p) => on(end, p)));
   return {
-    channel: rect(
-      (
-        [
-          [channel.sides[0], 0],
-          [channel.sides[1], channel.rows * STATION_CHANNEL.rowM],
-        ] as const
-      ).map(([u, v]) => [
-        at[0] + along[0] * u - out[0] * v,
-        at[1] + along[1] * u - out[1] * v,
-      ]),
-    ),
+    hole: [
+      Math.min(...us!),
+      Math.min(...vs!),
+      Math.max(...us!),
+      Math.max(...vs!),
+    ],
   };
 }
 
@@ -504,13 +481,7 @@ export function* stationRoomSteps(
           stationCargoBay(station, roomId, side, from);
         if (cargo) pieces.cargoBay(sink, { ...cargo, length, part: "floor" });
         else if (wall.kind === "curtain") {
-          // Covers of a channel lie there and move.
-          if (
-            !plan.berths.some(
-              (b) => b.room === roomId && stationChannel(plan, b),
-            )
-          )
-            pieces.bayMouth(sink, { length });
+          pieces.bayMouth(sink, { length });
           // Its ends stay clear of the ends of the walls.
           if (curtains)
             pieces.curtain(

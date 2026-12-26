@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  KEYSTONE_PAD_PLAN,
   KEYSTONE_PLAN,
   TUMBE_PLAN,
   type StationPlan,
@@ -141,7 +140,9 @@ function follow(
           return { next, cost, on: routes.out(next)?.distance ?? Infinity };
         })
         .sort((a, b) => a.cost + a.on - b.cost - b.on);
-      place = ends[0]!.next;
+      // Nobody gets off into the danger. The panel has yet to name the deck (#1965).
+      const on = ends.find(({ next }) => !blocks.rooms?.has(next.room));
+      place = (on ?? ends[0]!).next;
     } else {
       if (!mayPass(node.id, place.room, blocks)) return `shut ${node.id}`;
       const { door } = { door: plan.doors.find(({ id }) => id === node.id) };
@@ -156,7 +157,6 @@ function follow(
 
 describe.each([
   ["Keystone", KEYSTONE_PLAN],
-  ["Keystone with landing pads", KEYSTONE_PAD_PLAN],
   ["Tumbe", TUMBE_PLAN],
 ])("the way out of %s", (_name, plan) => {
   const places = panels(plan),

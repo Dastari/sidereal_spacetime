@@ -34,7 +34,7 @@ vi.mock("./station-power", () => ({
 vi.mock("./armoury", () => ({ eraseTestItems: () => {} }));
 
 type At = [x: number, y: number, deck: number];
-const station = stationStructure("keystone", 1)!,
+const station = stationStructure("keystone", 3)!,
   WALL = "screen-hq-wall",
   BOARD = "screen-atrium-north",
   /** Before the wall of screens, and in rooms of the cameras that stay on it. */

@@ -1,5 +1,4 @@
 import {
-  KEYSTONE_PAD_PLAN,
   KEYSTONE_PLAN as plan,
   type StationPoint,
 } from "@sidereal/content/station-plan";
@@ -54,7 +53,7 @@ function blocked([x, y]: StationPoint, own: string): string | undefined {
   }
   const group = berthGroup(plan, own);
   for (const berth of shipBerths(plan)) {
-    if (berth.kind === "bay" || group.includes(berth.id)) continue;
+    if (group.includes(berth.id)) continue;
     const { at, out, along } = berthFrame(plan, berth),
       d = [x - at[0], y - at[1]] as const,
       away = d[0] * out[0] + d[1] * out[1],
@@ -65,7 +64,7 @@ function blocked([x, y]: StationPoint, own: string): string | undefined {
 const kindOf = (id: string) => plan.berths.find((b) => b.id === id)!.kind;
 
 describe("the ship of a delivery", () => {
-  it("takes the cargo bay first, and never a hangar", () => {
+  it("takes the cargo bay first, and never a landing pad", () => {
     for (const route of ROUTES) {
       const taken = new Set<string>();
       const kinds: string[] = [];
@@ -76,16 +75,16 @@ describe("the ship of a delivery", () => {
         taken.add(fit.berthId);
       }
       expect(kinds[0], route).toBe("cargo");
-      expect(kinds).not.toContain("bay");
+      expect(kinds).not.toContain("pad");
     }
   });
   it("leaves the landing pads to players", () => {
-    const all = shipBerths(KEYSTONE_PAD_PLAN).map(({ id }) => id),
+    const all = shipBerths(plan).map(({ id }) => id),
       taken = new Set(all.filter((id) => !/^P/.test(id)));
     expect(all).toContain("P1");
     for (const route of ROUTES)
       expect(
-        deliveryBerth(KEYSTONE_PAD_PLAN, route, { taken, closed: none }),
+        deliveryBerth(plan, route, { taken, closed: none }),
       ).toBeUndefined();
   });
 

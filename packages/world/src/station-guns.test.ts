@@ -114,7 +114,7 @@ beforeEach(() => {
   ctx.db.stationPlanHost.insert({
     stationId: "keystone",
     planId: "keystone",
-    planRevision: 1,
+    planRevision: 3,
     systemId: "sol",
     stage: "testers",
     x: 0,

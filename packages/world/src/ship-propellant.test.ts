@@ -256,7 +256,7 @@ test("a depot gives the first tenth of a tank and sells the rest by the litre", 
   world.harness.withReducerTx(world.operatorAuth, (ctx) => {
     const { systemId } = ctx.db.shipWorldMotion.shipId.find(shipId)!;
     ctx.db.stationPlanHost.insert({
-      ...{ stationId, name: "Port", planId: "keystone", planRevision: 1 },
+      ...{ stationId, name: "Port", planId: "keystone", planRevision: 3 },
       ...{ systemId, factionId: "", x: 0, y: 0, heading: 0, stage: "off" },
       ...{ revision: 1n, updatedMicros: 0n },
     });

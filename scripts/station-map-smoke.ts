@@ -18,7 +18,7 @@ export async function stationMapSmoke(
   wait: Parameters<typeof stationPlayer>[1],
   put: (characterId: string, x: number, y: number) => void,
 ) {
-  const station = stationStructure("keystone", 1)!,
+  const station = stationStructure("keystone", 3)!,
     kiosk = station.plan.fixtures.find(
       ({ kind, room }) => kind === "map-kiosk" && room === "arrivals",
     )!,

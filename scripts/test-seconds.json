@@ -64,7 +64,6 @@
   "packages/sim/src/scu-footprints.test.ts": 2,
   "packages/sim/src/ship-build-check.test.ts": 5,
   "packages/sim/src/ship-plans.test.ts": 12,
-  "packages/sim/src/station-channel.test.ts": 6,
   "packages/sim/src/station-seats.test.ts": 2,
   "packages/sim/src/station-shops.test.ts": 7,
   "packages/sim/src/station-visibility.test.ts": 2,

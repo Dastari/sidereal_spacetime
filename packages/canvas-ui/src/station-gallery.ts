@@ -779,9 +779,9 @@ const docking: KitPage = {
                 station: "Keystone",
                 phase: "",
                 rangeM: 640,
-                free: ["N1", "N2", "H2"].map((id) => ({
+                free: ["N1", "N2", "P1"].map((id) => ({
                   id,
-                  place: id === "H2" ? "Hangars" : "The Wharf",
+                  place: id === "P1" ? "Landing pads" : "The Wharf",
                 })),
                 berthId: "",
                 queue: 2,

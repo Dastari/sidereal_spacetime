@@ -18,6 +18,13 @@ const limits = new Map(
 );
 for (const p of read(base + "part-looks.json").pieces)
   limits.set(p.part, p.triangles);
+// Jump machinery loads its own animated models in place of the orbital kit.
+const jumpModels = new Map([
+  ["drive.warp-drive.lg", "jump-drive.lg"],
+  ["drive.warp-drive.xl", "jump-drive.xl"],
+  ["module.quantum-tank.md", "quantum-tank.medium"],
+  ["module.quantum-tank.lg", "quantum-tank.large"],
+]);
 const manifest = join(source, "models.json");
 const files = existsSync(manifest)
   ? read(manifest)
@@ -81,7 +88,10 @@ function save(id, bytes, extra) {
 }
 for (const id of Object.keys(files).sort()) {
   const plain = id.replace(/\.t[2-5](?=\.[^.]+$)/, "");
-  const baseline = limits.get(plain);
+  const jump = jumpModels.get(plain);
+  const baseline = jump
+    ? count(readFileSync("assets/runtime/jump-drive/r002/" + jump + ".glb"))
+    : limits.get(plain);
   if (!/^(module|drive)\.[a-z0-9.-]+$/.test(id) || plain === id || !baseline)
     throw Error("Unknown technology model " + id);
   // Only authored high-tier guns get room for complete shells, rims and

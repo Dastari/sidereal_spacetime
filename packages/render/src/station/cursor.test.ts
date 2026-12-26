@@ -38,7 +38,7 @@ function stand(
   const view = createStationView(
     scene,
     ship,
-    { id: "k", planId: "keystone", planRevision: 1 },
+    { id: "k", planId: "keystone", planRevision: 3 },
     { passages: () => CLOSED_PASSAGES, ...options },
   );
   const camera = new ArcRotateCamera(

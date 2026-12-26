@@ -82,7 +82,7 @@ export function piratesIn(db: any, on = true) {
   if (!db.stationPatrol.stationId.find("keystone")) {
     db.stationPatrol.insert({ stationId: "keystone", on: true });
     db.stationPlanHost.insert({
-      ...{ stationId: "keystone", planId: "keystone", planRevision: 1 },
+      ...{ stationId: "keystone", planId: "keystone", planRevision: 3 },
       ...{ stage: "public", systemId: HOME_SYSTEM, x: 0, y: 0 },
     });
   }
@@ -139,7 +139,7 @@ export function stationWorld() {
   db.stationPlanHost.insert({
     stationId: STATION,
     planId: "keystone",
-    planRevision: 1,
+    planRevision: 3,
     stage: "testers",
   });
   let uuid = 0;
@@ -156,7 +156,7 @@ export function stationWorld() {
   return {
     db,
     ctx,
-    structure: () => stationStructure("keystone", 1)!,
+    structure: () => stationStructure("keystone", 3)!,
     add(n: number, [x, y]: [number, number]) {
       const id = `c${n}`,
         owner = Identity.fromString(String(n).repeat(64));

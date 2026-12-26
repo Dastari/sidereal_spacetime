@@ -29,7 +29,7 @@ export async function screenSmoke(
     seen = await stationPlayer(client, wait, "Picture Check"),
     outside = await stationPlayer(client, wait, "Ship Check"),
     all = [guard, seen, outside],
-    station = stationStructure("keystone", 1)!,
+    station = stationStructure("keystone", 3)!,
     wall = stationScreens("keystone").find(
       ({ id }) => id === "screen-hq-wall",
     )!;

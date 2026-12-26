@@ -9,7 +9,7 @@ import { stationStructure } from "../packages/sim/src/station-structure";
 import type { StationPlayer } from "./station-smoke";
 
 type Wait = (fn: () => boolean, message: string) => Promise<void>;
-const station = stationStructure("keystone", 1)!;
+const station = stationStructure("keystone", 3)!;
 
 export async function stationSeatSmoke(
   a: StationPlayer,

@@ -106,7 +106,7 @@ beforeEach(() => {
   db.stationPlanHost.insert({
     stationId: "keystone",
     planId: "keystone",
-    planRevision: 1,
+    planRevision: 3,
     systemId: "sol",
     name: "Keystone",
     factionId: "f",
@@ -211,7 +211,7 @@ test("does not stand two people in one spot or anybody in a wall", () => {
   expect(Math.hypot(a.localX - b.localX, a.localY - b.localY)).toBeGreaterThan(
     0.7,
   );
-  expect(placeOnStation(ctx, "c2", "keystone", { deck: 2, x: 1, y: 1 })).toBe(
+  expect(placeOnStation(ctx, "c2", "keystone", { deck: 2, x: 210, y: 5 })).toBe(
     false,
   );
   expect(db.character.id.find("c2").shipId).toBe("ship2");
@@ -288,7 +288,7 @@ test("hides a station until its stage allows it, and measures the way to it", ()
   expect(visibleStations(as(1))).toHaveLength(1);
   // Turned by 90 degrees: the plan's +x is world +y.
   expect(distanceToStation(db, host, { x: 1000, y: 500 })).toBeCloseTo(0);
-  expect(distanceToStation(db, host, { x: 1000, y: 490 })).toBeCloseTo(10);
+  expect(distanceToStation(db, host, { x: 1000, y: 473 })).toBeCloseTo(10);
   expect(distanceToStation(db, host, { x: 900, y: 600 })).toBe(0);
 });
 

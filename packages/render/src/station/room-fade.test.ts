@@ -8,7 +8,7 @@ import {
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { createRoomFade, ROOM_FADE_S } from "./room-fade";
 
-const station = stationStructure("keystone", 1)!;
+const station = stationStructure("keystone", 3)!;
 let engine: NullEngine, scene: Scene;
 let fade: ReturnType<typeof createRoomFade>;
 beforeEach(() => {

@@ -566,7 +566,6 @@ export function furnitureFaults(
   for (const b of plan.berths)
     if (
       b.room === room.id &&
-      b.kind !== "bay" &&
       hits(mine, b.at[0] - 1.5 * b.normal[0], b.at[1] - 1.5 * b.normal[1], 1.4)
     )
       say(`berth:${b.id}`, "furniture stands in front of a berth");

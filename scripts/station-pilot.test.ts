@@ -26,7 +26,7 @@ const profileAtBerth = shipDockProfile(
 
 /** The two ways in of the smoke test: where the ship starts, and the line up to the berth. */
 const WAYS: Record<string, { from: StationPoint; line: StationPoint[] }> = {
-  H2: { from: [-110, 84], line: [[-165, 84]] },
+  P1: { from: [-80, -3], line: [[-40, -3]] },
   N2: {
     from: [44, 186],
     line: [
@@ -91,7 +91,7 @@ function flyIn(
   return { seconds: Infinity, ship };
 }
 
-describe.each(["H2", "N2"])("the test pilot on the way to %s", (berthId) => {
+describe.each(["P1", "N2"])("the test pilot on the way to %s", (berthId) => {
   it("arrives with readings up to 3 s late", () =>
     every([0, 0.1, 0.3, 0.5, 1, 1.2, 1.5, 2, 3], (late) => {
       expect(flyIn(berthId, () => late).seconds).toBeLessThan(75);
@@ -115,10 +115,9 @@ describe.each(["H2", "N2"])("the test pilot on the way to %s", (berthId) => {
     ));
 });
 
-// Release 18, second try: the ship stood before H2 at x 40.7, y 83.2 and turned with -1.1 rad/s.
+// Release 18, second try: the ship stood before its berth and turned.
 it("a pilot who takes a late reading for a fresh one ends in a spin", () => {
-  const { seconds, ship } = flyIn("H2", () => 1.2, { looksAtAge: false });
+  const { seconds, ship } = flyIn("N2", () => 2, { looksAtAge: false });
   expect(seconds).toBe(Infinity);
-  expect(Math.hypot(ship.x - 40, ship.y - 83)).toBeLessThan(5);
   expect(Math.abs(ship.omega)).toBeGreaterThan(0.3);
 });

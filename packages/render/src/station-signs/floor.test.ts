@@ -4,7 +4,7 @@ import { stationStructure } from "@sidereal/sim/station-structure";
 import { seenUpright } from "./floor";
 
 it("no words on the floor stand on their head with north up, and each arrow still points the same way", () => {
-  const { plan, furnish } = stationStructure("keystone", 1)!;
+  const { plan, furnish } = stationStructure("keystone", 3)!;
   const { prints } = stationFloor(plan, furnish);
   const south = prints.filter((p) => p.facing === 2);
   expect(south.length).toBeGreaterThan(0);

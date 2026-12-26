@@ -11,7 +11,7 @@ const db = (...rows: object[]) =>
     ownStationCautions: { iter: () => cautions },
     visibleStations: {
       iter: () => [
-        { stationId: "keystone", planId: "keystone", planRevision: 1 },
+        { stationId: "keystone", planId: "keystone", planRevision: 3 },
         { stationId: "ring", planId: ring.id, planRevision: ring.revision },
       ],
     },
