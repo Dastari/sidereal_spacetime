@@ -5,7 +5,8 @@ or without a rail for each open side, a post at each corner, legs or wall bracke
 a crossing or an end is no piece of its own. Edges and grates have z = 0 at the walking level, an edge lies on the
 line of its tile with its outside to -Y. Stairs stand on the floor and go up to +X.
 The grating is wide open bars, no texture: it is part of the mesh of the room and costs no draw call
-and, in strips of 4 m, about 20 triangles a tile."""
+and, in strips of 4 m, about 25 triangles a tile. A hall has a hundred metres of rail and fifty legs: their form
+comes from cut corners, not from rounded edges, which nobody sees from the camera of the game."""
 
 from math import atan2, cos, hypot, pi, sin
 
@@ -13,7 +14,7 @@ from forms import GRAPHITE, STEEL, bar_lamp, fitting, octagon, panel, screen, ti
 from plant_hall import block
 
 DEEP, WIDE = 0.26, 0.15  # the beam round the floor
-RAIL, KNEE, BAR = 0.98, 0.54, 0.05  # heights of the rail, half its thickness
+RAIL, KNEE, BAR = 0.97, 0.56, 0.065  # heights of the rail, half its thickness
 
 
 def bar(p, slot, a, b, half, cut=0.022, shade=1.0, paint=""):
@@ -36,19 +37,20 @@ def bar(p, slot, a, b, half, cut=0.022, shade=1.0, paint=""):
 
 def edge(p, long, rail):
     h = long / 2
-    p.slab("primary", (-h, h), (0, WIDE), (-DEEP, 0.0), 0.035, 0.012)
+    p.slab("primary", (-h, h), (0, WIDE), (-DEEP, 0.0), 0.04, 0)
     p.plate("accent", -h, -DEEP + 0.09, h, -DEEP + 0.15, -0.002, 0)
     if not rail:
         with p.pin("safety"):
             p.plate("primary", -h, -WIDE + 0.02, h, -0.02, 0.003, 0, plane="top")
         return
-    p.box("secondary", (-h, h), (0.03, 0.075), (0, 0.15), 0, shade=1.3)
+    # Seen from far above a rail is little more than its colour: a high foot board and a thick rail carry it.
+    p.box("primary", (-h, h), (0.02, 0.09), (0, 0.24), 0)
     bar(p, "accent", (-h, 0.07, RAIL), (h, 0.07, RAIL), BAR)
-    bar(p, "secondary", (-h, 0.07, KNEE), (h, 0.07, KNEE), 0.032, 0.012, 1.4)
+    p.box("primary", (-h, h), (0.02, 0.12), (KNEE - 0.05, KNEE + 0.05), 0, skip="lr")
     n = int(long)
     for i in range(n):
         x = -h + (i + 0.5) * long / n
-        p.box("secondary", (x - 0.045, x + 0.045), (0.025, 0.115), (0, RAIL - 0.03), 0.012, shade=1.4)
+        p.box("secondary", (x - 0.07, x + 0.07), (0.005, 0.125), (0, RAIL - 0.04), 0, shade=1.5, skip="ud")
 
 
 for size in (1, 2, 4):
@@ -56,10 +58,10 @@ for size in (1, 2, 4):
     fitting(f"gantry.sill.{size}", (size, WIDE, 0.3), f"Edge of a gantry without a rail, {size} m: here stairs begin", "gantry")(lambda p, n=size: (edge(p, n, False), p.solid()))
 
 
-@fitting("gantry.post", (0.2, 0.2, 1.35), "Corner post of a gantry", "gantry")
+@fitting("gantry.post", (0.24, 0.24, 1.35), "Corner post of a gantry", "gantry")
 def _(p):
-    p.cbox("secondary", (-0.09, 0.09), (-0.09, 0.09), (-DEEP - 0.02, RAIL + 0.02), 0.03, 0.012, shade=1.4)
-    p.cbox("accent", (-0.1, 0.1), (-0.1, 0.1), (RAIL - 0.07, RAIL + 0.075), 0.035, 0.014)
+    p.cbox("primary", (-0.1, 0.1), (-0.1, 0.1), (-DEEP - 0.02, RAIL + 0.02), 0.035, 0)
+    p.cbox("accent", (-0.12, 0.12), (-0.12, 0.12), (RAIL - 0.09, RAIL + 0.095), 0.045, 0)
     p.solid()
 
 
@@ -67,7 +69,7 @@ def grate(p, long):
     h = long / 2
     for i in range(5):
         y = -0.4 + i * 0.2
-        p.box("metal", (-h, h), (y - 0.036, y + 0.036), (-0.05, -0.004), 0, shade=STEEL * 0.8, skip="lr")
+        p.box("metal", (-h, h), (y - 0.055, y + 0.055), (-0.05, -0.004), 0, shade=STEEL * 0.62, skip="lr")
     for i in range(int(long)):
         x = i + 0.5 - h
         p.box("metal", (x - 0.04, x + 0.04), (-0.5, 0.5), (-0.13, -0.05), 0, shade=GRAPHITE * 1.4, skip="fb")
@@ -95,17 +97,13 @@ def _(p):
 # ---- what carries it ---------------------------------------------------------------------------------------------
 def leg(p, high):
     top = high - 0.14
-    p.cbox("secondary", (-0.24, 0.24), (-0.24, 0.24), (0, 0.09), 0.07, 0.015, shade=1.1)
-    p.cbox("primary", (-0.13, 0.13), (-0.13, 0.13), (0.09, top), 0.04, 0.015)
-    p.cbox("accent", (-0.14, 0.14), (-0.14, 0.14), (high * 0.42, high * 0.42 + 0.16), 0.042, 0.01)
-    p.cbox("secondary", (-0.2, 0.2), (-0.2, 0.2), (top - 0.16, top), 0.05, 0.015, shade=1.3)
+    p.cbox("secondary", (-0.24, 0.24), (-0.24, 0.24), (0, 0.1), 0.08, 0, shade=1.1, skip="d")
+    p.cbox("primary", (-0.13, 0.13), (-0.13, 0.13), (0.1, top), 0.045, 0, skip="ud")
+    p.cbox("accent", (-0.14, 0.14), (-0.14, 0.14), (high * 0.42, high * 0.42 + 0.16), 0.048, 0)
+    p.cbox("secondary", (-0.2, 0.2), (-0.2, 0.2), (top - 0.16, top), 0.06, 0, shade=1.3)
     k = min(0.7, high * 0.36)
     for s in (-1, 1):
         bar(p, "secondary", (s * 0.1, 0, top - k), (s * k, 0, top - 0.04), 0.055, 0.018, 1.4)
-    with p.fine():
-        for x in (-0.18, 0.18):
-            for y in (-0.18, 0.18):
-                p.box("dark", (x - 0.025, x + 0.025), (y - 0.025, y + 0.025), (0.09, 0.115), 0)
     p.solid((-0.18, -0.18, 0.18, 0.18, top))
 
 
@@ -139,12 +137,12 @@ def stair(p, run, wide, high):
         side = [(x0, 0), (x0 + d / slope * 0.8, 0), (x1, high - d * 0.8), (x1, high), (x1 - 0.06, high), (x0, 0.13)]
         p.prism("primary", side, y - 0.07, y + 0.07, "y", 0.012)
         bar(p, "accent", (x0 + 0.08, y, RAIL), (x1, y, high + RAIL - 0.08 * slope), BAR)
-        bar(p, "secondary", (x0 + 0.08, y, KNEE), (x1, y, high + KNEE - 0.08 * slope), 0.032, 0.012, 1.4)
+        bar(p, "primary", (x0 + 0.08, y, KNEE), (x1, y, high + KNEE - 0.08 * slope), 0.05, 0.016)
         m = max(2, round(run * 1.05))
         for i in range(m):
             t = (0.08 + (run - 0.14) * i / (m - 1)) if m > 1 else 0.08
             z = t * slope
-            p.box("secondary", (x0 + t - 0.045, x0 + t + 0.045), (y - 0.045, y + 0.045), (max(0, z - 0.02), z + RAIL - 0.08 * slope - 0.02), 0.012, shade=1.4)
+            p.box("secondary", (x0 + t - 0.06, x0 + t + 0.06), (y - 0.055, y + 0.055), (max(0, z - 0.02), z + RAIL - 0.08 * slope - 0.02), 0.012, shade=1.5)
     step = run / n
     for i in range(n - 1):
         x, z = x0 + (i + 0.5) * step, (i + 1) * high / n
@@ -175,9 +173,9 @@ def _(p):
     ring = [(x, -0.38), (0.05, -0.42), (-0.3, -0.26), (-0.42, 0.0), (-0.3, 0.26), (0.05, 0.42), (x, 0.38)]
     for z in (1.75, 2.6, 3.45):
         for a, b in zip(ring, ring[1:]):
-            bar(p, "accent", (*a, z), (*b, z), 0.04, 0.012)
+            bar(p, "primary", (*a, z), (*b, z), 0.05, 0.016)
     for a in ring[2:5]:
-        p.box("accent", (a[0] - 0.028, a[0] + 0.028), (a[1] - 0.028, a[1] + 0.028), (1.75, 3.45), 0)
+        p.box("accent", (a[0] - 0.04, a[0] + 0.04), (a[1] - 0.04, a[1] + 0.04), (1.75, 3.45), 0)
     p.solid()
 
 

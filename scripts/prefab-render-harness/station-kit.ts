@@ -386,7 +386,14 @@ void (async () => {
       exteriors.setOpenRoofs("keystone", openHangars(state, { x: 0, y: 0 }));
     // The collar needs a few seconds to come out.
     for (let s = 0; s < 6; s++) {
-      docks.update(state, { x: 0, y: 0 }, s, true, outside ? "all" : "docked");
+      if (plan.berths.length)
+        docks.update(
+          state,
+          { x: 0, y: 0 },
+          s,
+          true,
+          outside ? "all" : "docked",
+        );
       // The berths are drawn once the kit's files are there.
       await stationKit();
     }
@@ -528,9 +535,19 @@ void (async () => {
       rooms: view.rooms.visible.size,
     };
   }
-  engine.runRenderLoop(() => scene.render());
+  const loop = () => scene.render();
+  engine.runRenderLoop(loop);
+  /** One picture of a film of what `look` shows: cranes and belts `dt` seconds further. */
+  const film = (seconds: number, dt: number) => {
+    engine.stopRenderLoop(loop);
+    const { shown, crates } = reviewCranes(plan, seconds);
+    cranes.update(shown, crates, dt);
+    factory.update(lines, dt);
+    scene.render();
+    return engine.getRenderingCanvas()!.toDataURL("image/jpeg", 0.92);
+  };
   Object.assign(window, {
-    __kit: { look, scene, engine, glow },
+    __kit: { look, film, scene, engine, glow },
     __kitReady: true,
   });
 })();

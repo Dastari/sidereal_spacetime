@@ -68,7 +68,13 @@ test("a walkway gets stairs and legs, one beside it becomes a part of it, and un
 });
 
 test("a bridge crane spans the room on pillars, and there is only one", () => {
-  const spot = craneAt(KEYSTONE_PLAN, room, [0, 0], "bridge", []),
+  const spot = craneAt(
+      KEYSTONE_PLAN,
+      room,
+      [0, 0],
+      "bridge",
+      standing(KEYSTONE_PLAN),
+    ),
     { document } = step(KEYSTONE_PLAN, set(spot.overhead!));
   expect(roomOverhead(document, ROOM).cranes[0]!.pillars!.length % 2).toBe(0);
   expect(craneAt(document, room, [0, 0], "bridge", []).wrong).toMatch("has a");
