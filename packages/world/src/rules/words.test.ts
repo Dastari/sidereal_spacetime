@@ -11,7 +11,13 @@ import { holds, type Action, type Condition } from "@sidereal/scripting/rules";
 import { wingToStation } from "@sidereal/sim/station-structure";
 import { issuePersonalKit } from "../personal-kit";
 import { alarmOn, raiseAlarm } from "../station-alarm";
-import { STATION, stationWorld, table } from "../station-test-world";
+import {
+  knowledgeTables,
+  piratesIn,
+  STATION,
+  stationWorld,
+  table,
+} from "../station-test-world";
 import { changeMoney, moneyOf } from "../wallet";
 import { runAction } from "./actions";
 import { factsOf, noteKey } from "./facts";
@@ -48,6 +54,7 @@ beforeEach(() => {
   w = stationWorld();
   const mine = { by_character: "characterId" };
   Object.assign(w.db, {
+    ...knowledgeTables(),
     personNote: table("id", mine),
     characterQuest: table("id", { ...mine, by_waits: "waits" }),
     characterWallet: table("characterId"),
@@ -190,6 +197,17 @@ const ASKED: {
         ...w.db.stationPlanHost.stationId.find(STATION),
         ...{ stationId: "wild-gate-bise-1", stage: "found" },
       }),
+  ],
+  "can-learn": [
+    { is: "can-learn", fact: "keystone-ice.seen" },
+    () => piratesIn(w.db),
+  ],
+  knows: [
+    { is: "knows", fact: "keystone-ice.seen" },
+    () => {
+      piratesIn(w.db);
+      run({ do: "learn", fact: "keystone-ice.seen" });
+    },
   ],
   tester: [
     { is: "tester" },

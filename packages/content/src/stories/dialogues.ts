@@ -10,6 +10,7 @@ import type {
   Condition,
   Dialogue,
   DialogueNode,
+  FactRef,
   HiddenPlace,
   QuestState,
 } from "@sidereal/scripting/rules";
@@ -47,6 +48,8 @@ interface News {
   minutes?: number;
   /** From then on the player knows where this is. */
   tells?: HiddenPlace;
+  /** The player learns this (stories/knowledge.ts). */
+  learns?: FactRef;
 }
 /** Said to whoever comes because of a quest. The word itself is the step, and it may be the last one. */
 const during = (quest: string, text: string): News => ({
@@ -461,7 +464,7 @@ function keeper(p: {
         } satisfies DialogueNode,
       }),
       ...Object.fromEntries(
-        news.map(({ key, text, tells }): [string, DialogueNode] => [
+        news.map(({ key, text, tells, learns }): [string, DialogueNode] => [
           key,
           {
             cue: "news",
@@ -470,6 +473,7 @@ function keeper(p: {
               { do: "remember", key },
               { do: "remember", key: "met" },
               ...(tells ? [{ do: "tell-place", place: tells } as const] : []),
+              ...(learns ? [{ do: "learn", fact: learns } as const] : []),
             ],
             // The sign of a job hangs over them already: it is there to take.
             choices: [...goods, ...wants, ...ask, bye("Good to know.")],
@@ -1203,6 +1207,18 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
         "hot-noodles",
         "Is that from {person:keystone.noodle-bar}? Set it down here, slowly. I have been looking at this wall since noon, and it has started to look like soup.",
       ),
+      {
+        key: "pirates-ice",
+        text: "You fly, {player}? Then one thing. The pirates in the ice sit in the middle of the field. Not at the edge. I have it from the patrol. The patrol has it from being shot at.",
+        when: {
+          all: [
+            { is: "knows", fact: "keystone-ice.seen" },
+            { is: "can-learn", fact: "keystone-ice.middle" },
+          ],
+        },
+        minutes: 60,
+        learns: "keystone-ice.middle",
+      },
     ],
   }),
   "inspector-keystone": keeper({

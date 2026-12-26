@@ -55,6 +55,25 @@ export function table(primary: string, indexes: Record<string, string> = {}) {
 export const STATION = "keystone-test";
 export const HALL: [number, number] = [134, 114];
 export const MEDICAL: [number, number] = [94, 52];
+/** What characters know and read (#1783), and the bases that some of it is about. */
+export const knowledgeTables = () => ({
+  lastingSecret: table("id"),
+  characterFact: table("id", { by_character: "characterId" }),
+  characterLead: table("id", {
+    by_character: "characterId",
+    by_state: "state",
+  }),
+  activeReading: table("characterId", { by_station: "stationId" }),
+  activeHearing: table("characterId", { by_station: "stationId" }),
+  pirateBase: table("id"),
+  pirateShip: table("id"),
+});
+/** The base in the ice sends ships now. */
+export function piratesIn(db: any, on = true) {
+  if (db.pirateBase.id.find("keystone-ice"))
+    db.pirateBase.id.delete("keystone-ice");
+  db.pirateBase.insert({ id: "keystone-ice", on, ships: 3, restMicros: 0n });
+}
 export function stationWorld() {
   const db: any = {
     ...lifecycleTestTables(),
