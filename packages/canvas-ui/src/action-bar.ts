@@ -195,6 +195,8 @@ export function drawActionBar(
     pending: boolean;
     assign: boolean;
     quickAllowed?: boolean;
+    /** What is held fits into the first five places. */
+    actionAllowed?: boolean;
     binding?: boolean;
     icon: (ui: CanvasUI, d: InventoryDefinition, r: Rect) => void;
     activate: (index: number) => void;
@@ -228,7 +230,8 @@ export function drawActionBar(
       width: quick.w - 14,
     },
   );
-  if (options.assign && main.w >= 210)
+  const refused = !!options.binding && options.actionAllowed === false;
+  if (options.assign && !refused && main.w >= 210)
     drawText(
       ui,
       options.binding ? "Choose a slot" : "Drag to assign",
@@ -255,17 +258,18 @@ export function drawActionBar(
       );
       return;
     }
-    const disabled = options.pending || (!isQuick && index >= 5);
+    const disabled = options.pending || (!isQuick && index >= 5),
+      closed = isQuick ? options.quickAllowed === false : refused;
     drawActionWell(ui, box, id, {
       disabled,
       occupied: !!entry,
       selected: !!entry?.equipped,
-      binding: !!options.binding,
+      binding: !!options.binding && !closed,
       feedback: !options.binding
         ? undefined
         : disabled
           ? "disabled"
-          : isQuick && options.quickAllowed === false
+          : closed
             ? "reject"
             : "accept",
       rarity: entry ? itemRarity(entry.definition.id) : "common",
@@ -288,7 +292,10 @@ export function drawActionBar(
         ui,
         { x: cx - mark / 2, y: cy - mark / 2, w: mark, h: mark },
         open ? "add" : "lock",
-        { color: open && options.binding ? palette.blue : colors.border },
+        {
+          color:
+            open && options.binding && !closed ? palette.blue : colors.border,
+        },
       );
     }
     drawInputHint(
