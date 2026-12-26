@@ -43,7 +43,9 @@ const doorRules = (plan: StationPlan) => {
   return (door: string, from: string, { doors }: StationBlocks) => {
     const way = doorways.get(door);
     return (
-      !way || from === way.inner || !(way.staffOnly || way.pad || doors?.has(door))
+      !way ||
+      from === way.inner ||
+      !(way.staffOnly || way.pad || doors?.has(door))
     );
   };
 };

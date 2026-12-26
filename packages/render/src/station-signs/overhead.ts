@@ -55,7 +55,11 @@ import {
   signWallSpan,
   WALL_FACE_M,
 } from "@sidereal/sim/station-sign-shadow";
-import { PLACE_LOOKS, type PlaceState } from "@sidereal/content/station-panels";
+import {
+  DRILL_PANEL,
+  PLACE_LOOKS,
+  type PlaceState,
+} from "@sidereal/content/station-panels";
 import {
   hazardStripes,
   PANEL_LOOKS,
@@ -679,6 +683,37 @@ export const frontFacing = (rotationDeg: number) =>
 export function boardFacings(rotationDeg: number) {
   const own = frontFacing(rotationDeg);
   return [own, opposite(own)] as const;
+}
+/** The panel in the security room: what it does, or that it is on. */
+export function drillPanel(
+  out: SignQuads,
+  spec: { at: StationPoint },
+  facing: StationFacing,
+  floorZ: number,
+  color: string,
+  way?: WayOut,
+) {
+  const { width, height, foot } = DRILL_PANEL,
+    amber = PANEL_LOOKS.normal.other;
+  const page = board(
+    out,
+    spec.at,
+    floorZ + foot,
+    width,
+    height,
+    facing,
+    way ? WHITE : signColor(color),
+    0,
+    false,
+    way && PANEL_LOOKS.evacuation.body,
+  );
+  boardLegs(out, spec.at, facing, width + 0.7, floorZ, foot);
+  page.mark("run", -0.52, 0, 0.5, 0.5, way ? WHITE : amber, 1);
+  const lines = way
+    ? [way.drill ? "DRILL ON" : "EVACUATION", way.drill ? "End it here" : ""]
+    : ["DRILL", "Everybody out"];
+  page.text(lines[0]!, -0.2, 0.05, 0.2, way ? WHITE : TEXT, { layer: 1 });
+  page.text(lines[1]!, -0.2, -0.2, 0.12, way ? WHITE : QUIET, { layer: 1 });
 }
 export function boardLegs(
   out: SignQuads,

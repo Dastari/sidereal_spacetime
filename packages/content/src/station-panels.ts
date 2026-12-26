@@ -107,6 +107,10 @@ export interface StationNow {
   /** Only practice: the panels say so. */
   drill: boolean;
 }
+/** Whoever stands this near to it may use it, metres. */
+export const DRILL_REACH_M = 2.6;
+/** Metres of the panel that starts a drill: width, height, and clear floor under it. */
+export const DRILL_PANEL = { width: 1.7, height: 0.96, foot: 0.96 } as const;
 export const STATION_AT_REST: StationNow = {
   level: "normal",
   danger: [],

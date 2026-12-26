@@ -59,6 +59,7 @@ import { createStationPowerLights } from "../station-power-lights";
 import {
   attachStationSigns,
   type AttachedStationSigns,
+  type StationStateRow,
 } from "../station-signs/attach";
 import {
   createStationView,
@@ -86,6 +87,8 @@ interface StationSceneState {
   stationTalk?: { quiet?: boolean; busy?: boolean };
   /** Where something happened on the station a moment ago. */
   stationAlarm?: { deck: number; x: number; y: number; sinceMs: number };
+  /** What goes on at the station: its panels, lines and doors follow. */
+  stationState?: StationStateRow;
   shopStock?: readonly ShopStock[];
   shopPurchase?: ShopPurchase;
   rackSlots?: readonly RackSlotLook[];
@@ -453,6 +456,9 @@ export function createStationVessel(
         berths: state.stationBerths,
         supplies: state.stationSupplies,
         light: lights.rooms(),
+        state: state.stationState,
+        alarm: state.stationAlarm,
+        from: { deck: frame.deck, at: [at.x, at.y] },
       });
       return (
         signs.update(

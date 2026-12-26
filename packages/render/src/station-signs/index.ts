@@ -68,6 +68,7 @@ import {
   supplyBoard,
   boardFacings,
   doorSign,
+  drillPanel,
   gateSign,
   neonBoardPlace,
   overheadSign,
@@ -478,6 +479,10 @@ export function createStationSigns(
             supplies,
             wayFrom(spec.at),
           );
+    for (const spec of plan.fixtures)
+      if (spec.kind === "drill-panel" && spec.room === id)
+        for (const side of boardFacings(spec.rotationDeg))
+          drillPanel(out, spec, side, z, color, wayFrom(spec.at));
     for (const spec of plan.fixtures)
       if (spec.kind === "route-map" && spec.room === id)
         for (const side of boardFacings(spec.rotationDeg))

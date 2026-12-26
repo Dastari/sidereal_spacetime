@@ -234,6 +234,13 @@ export function stationRoutes(plan: StationPlan, blocks: StationBlocks = {}) {
       if (!reach) known.set(room, (reach = toward(goals)));
       return step(goals, reach, place);
     },
+    /** Every door that somebody passes on a way out. */
+    doors: () =>
+      new Set(
+        [...outward().keys()].filter(
+          (id) => ways.nodes.get(id)!.kind === "door",
+        ),
+      ),
     /** Every door, stair and lift on the way out, in order. */
     pathOut(place: WayPlace): WayNode[] | undefined {
       const first = step(exits, outward(), place);

@@ -62,10 +62,12 @@ export function panelsNow(
   if (!plain) plainRoutes.set(plan, (plain = stationRoutes(plan)));
   const usual = plain;
   // Lifts, berths and rooms have ids of their own; each rule takes those it knows.
+  // While everybody leaves, no lock holds a door that lies on the way out.
   const routes = stationRoutes(plan, {
-    doors,
+    doors:
+      now.level === "evacuation" ? undefined : new Set([...doors, ...blocked]),
     rooms: blocked,
-    links: blocked,
+    links: new Set(why.keys()),
     berths: new Set(why.keys()),
   });
   const out = now.level === "evacuation",
