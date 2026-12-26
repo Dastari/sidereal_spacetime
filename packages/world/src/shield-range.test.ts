@@ -110,22 +110,22 @@ describe("shield test range", () => {
     expect(by["autocannon.md"]).toMatchObject({
       kind: "kinetic",
       damage: 104,
-      drainedHp: 78,
+      drainedHp: 39,
       hullOverflow: 26,
     });
     expect(by["laser-cannon.md"]).toMatchObject({
-      drainedHp: 150,
+      drainedHp: 75,
       hullOverflow: 0,
     });
-    expect(by["plasma-turret.md"].drainedHp).toBe(325);
+    expect(by["plasma-turret.md"].drainedHp).toBe(162.5);
     expect(by["railgun.lg"]).toMatchObject({
-      drainedHp: 712.5,
+      drainedHp: 356.25,
       hullOverflow: 237.5,
     });
     expect(by["flak-cannon.md"].kind).toBe("flak");
-    expect(by["missile-pod.md:he"].drainedHp).toBe(128);
-    expect(by["missile-pod.md:emp"].drainedHp).toBe(320);
-    expect(by["missile-pod.md:cluster"].drainedHp).toBeCloseTo(92.16);
+    expect(by["missile-pod.md:he"].drainedHp).toBe(64);
+    expect(by["missile-pod.md:emp"].drainedHp).toBe(160);
+    expect(by["missile-pod.md:cluster"].drainedHp).toBeCloseTo(46.08);
     expect(bank()).toEqual(before);
     expect(db.shieldImpact.rows.size).toBe(1);
     expect(pulse({ weapons }).pulses).toEqual(summary.pulses);
@@ -135,15 +135,17 @@ describe("shield test range", () => {
       const { pulse, bank } = rig();
       pulse({ sector, compare: false });
       for (let s = 0; s < 8; s++)
-        expect(bank(s).chargeHp).toBe(s === sector ? 734.5 : 812.5);
+        expect(bank(s).chargeHp).toBe(s === sector ? 773.5 : 812.5);
     }));
   it("keeps cumulative drain, waits out the delay and recovers at the generator rate", () => {
     const { pulse, bank, tick } = rig();
     const { pulses } = pulse({
-      weapons: ["laser-cannon.md", "laser-cannon.md"],
+      weapons: Array(4).fill("laser-cannon.md"),
       compare: false,
     });
-    expect(pulses.map((p: any) => p.afterHp)).toEqual([662.5, 512.5]);
+    expect(pulses.map((p: any) => p.afterHp)).toEqual([
+      737.5, 662.5, 587.5, 512.5,
+    ]);
     tick(5.9);
     expect(bank().chargeHp).toBe(512.5);
     tick(1.1);

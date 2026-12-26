@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import * as worldModule from "./index";
 import { createWorldTestContext } from "./module-test-harness";
 import { markShipFlightDirty } from "./construction-flight-dirty";
-import { FED_BASTION_PIN } from "./prefab-ship-pins";
+import { FED_BASTION_PIN, FED_SHUTTLE_PIN } from "./prefab-ship-pins";
 import {
   logicDeviceState,
   openExteriorDoors,
@@ -12,9 +12,12 @@ import {
 const WALK_STEP_M = 4.8 * 0.05;
 type Move = { dx?: number; dy?: number; sprint?: boolean };
 
-function aboardBastion() {
+function aboardBastion(
+  pin?: typeof FED_BASTION_PIN | typeof FED_SHUTTLE_PIN | null,
+) {
   const world = createWorldTestContext();
-  world.configureStarterPrefab(FED_BASTION_PIN);
+  if (pin === null) world.configureStarterPrefab();
+  else world.configureStarterPrefab(pin ?? FED_BASTION_PIN);
   let session = world.connectDevPlayer("walker");
   const { characterId, shipId } = world.enterPlayer(session, "Walker");
   const { harness } = world,
@@ -57,6 +60,11 @@ function aboardBastion() {
     at,
     send,
     place,
+    /** Any action of the player besides walking. */
+    act: () =>
+      harness.withReducerTx(session.auth, (ctx) =>
+        worldModule.setCrouch(ctx, { crouched: false }),
+      ),
     /** Advance `ms` without a world step. */
     wait: (ms: number) => world.advanceMicros(BigInt(ms) * 1000n),
     /** Advance `ms`, then run one production world step. */
@@ -127,6 +135,30 @@ describe("production world module: walking while the world step is late (#435)",
     );
     expect(shift).toBeGreaterThan(0);
     expect(shift).toBeLessThan(0.01);
+  });
+
+  test("a small ship that lies still is not weighed again for every few steps of its crew (#616)", () => {
+    // Light enough: 1 m of one person moves its centre by more than a centimetre.
+    const f = aboardBastion(FED_SHUTTLE_PIN),
+      compiled = () =>
+        f.db.constructionFlightCompiled.shipId.find(f.shipId)!.revision;
+    f.world.stepWorldTicks(30);
+    expect(f.db.shipRest.shipId.find(f.shipId)!.flight).toBe(true);
+    const before = compiled(),
+      from = f.at();
+    const walked = () => Math.hypot(f.at()[0] - from[0], f.at()[1] - from[1]);
+    for (const move of [{ dy: 1 }, { dy: -1 }, { dx: 1 }, { dx: -1 }])
+      if (walked() < 1.5) f.hold(move, 1_000, 50);
+    expect(walked()).toBeGreaterThan(1.5);
+    f.send({});
+    f.step(50);
+    expect(compiled()).toBe(before);
+    // Anything that matters for flying weighs the crew where they are.
+    f.world.harness.withReducerTx(f.world.operatorAuth, (ctx) =>
+      markShipFlightDirty(ctx, f.shipId),
+    );
+    f.step(50);
+    expect(compiled()).toBeGreaterThan(before);
   });
 
   test("5 Hz keeps the 20 Hz speed with a held key and 100 ms heartbeats", () => {
@@ -251,6 +283,46 @@ describe("production world module: walking while the world step is late (#435)",
     ).toMatchObject({ shows: "scan" });
   });
 
+  test("repeats of a held key leave the walk to the late step, and an action of the player does not wait for it (#616)", () => {
+    const f = aboardBastion(),
+      start = f.at();
+    const late = (then: () => void) => {
+      f.place(...start);
+      f.send({ dx: 1 });
+      f.step(50);
+      const sight = f.db.characterSight.id.find(f.characterId);
+      for (let i = 0; i < 2; i++) {
+        f.wait(100);
+        f.send({ dx: 1 });
+      }
+      expect(f.at()[0]).toBeCloseTo(start[0] + WALK_STEP_M, 6);
+      expect(f.db.characterSight.id.find(f.characterId)).toEqual(sight);
+      then();
+      f.step(50);
+      expect(f.at()[0]).toBeCloseTo(start[0] + 6 * WALK_STEP_M, 6);
+      expect(f.db.input.characterId.find(f.characterId)!.walkDueMicros).toBe(
+        0n,
+      );
+      f.send({});
+      f.step(50);
+    };
+    late(() => {});
+    late(() => {
+      f.act();
+      expect(f.at()[0]).toBeCloseTo(start[0] + 5 * WALK_STEP_M, 6);
+    });
+    // Whoever may no longer walk is owed nothing either.
+    f.place(...start);
+    f.send({ dx: 1 });
+    f.wait(200);
+    f.send({ dx: 1 });
+    f.reconnect();
+    f.step(50);
+    const there = f.at();
+    f.step(50);
+    expect(f.at()).toEqual(there);
+  });
+
   test("stale commands and old sequences do not walk on their own", () => {
     const f = aboardBastion();
     f.send({ dx: 1 });
@@ -291,8 +363,8 @@ describe("production world module: walking while the world step is late (#435)",
         // The server cannot know yet that the key was still down.
         expect(f.at()[1]).toBeCloseTo(y, 6);
         for (let i = 0; i < queued; i++) f.send({ dy: 1 });
-        expect(f.at()[0]).toBe(x);
-        expect(f.at()[1]).toBeCloseTo(y + steps * WALK_STEP_M, 6);
+        // Repeats move nobody: the step does.
+        expect(f.at()).toEqual([x, y]);
         f.step(50);
         expect(f.at()[1]).toBeCloseTo(y + (steps + 1) * WALK_STEP_M, 6);
         f.send({});

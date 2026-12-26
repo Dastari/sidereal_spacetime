@@ -129,6 +129,8 @@ export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
     top("arm-p", "salvage-arm.md", [11, 5]),
     top("tractor", "tractor-projector.md", [6, -7]),
     top("clamp", "docking-clamp.md", [18, -1]),
+    // Over the workshop beside the ore bay: whoever stands at the benches reaches it.
+    top("drones", "drone-bay.md", [14, -4]),
     top("rad-s", "radiator.lg", [0.5, -4]),
     top("rad-p", "radiator.lg", [0.5, 1]),
     top("rad-c", "radiator.md", [6, 3]),
@@ -143,6 +145,8 @@ export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
     module("bunk-a", "crew-bunk.sm", [21, 4], "starboard"),
     module("bunk-b", "crew-bunk.sm", [21, 2], "starboard"),
     module("helm", "console.navigation.sm", [26, -0.5]),
+    // The drones are flown from here.
+    module("sensors", "console.sensor.sm", [25, -2.5]),
     module("core", "computer-core.md", [24, 2], "starboard"),
     ...frontLights("md", [25, 3], [25, -3]),
     spotLight("md", [24, -1]),

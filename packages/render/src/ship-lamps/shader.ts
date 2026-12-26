@@ -21,8 +21,15 @@ export const LAMP_FIELDS = [
 const HALF = 0.3;
 /** Lamps shine along the plane and one looks from above: what lies flat is lit as if from a little higher. */
 const LIFT = 0.9;
-/** The most that lamps add to a surface of any brightness is one divided by this. */
-const PALE = 1.3;
+/** All lamps together light a surface so many times its own paint at most, */
+const MOST_LIGHT = 1.7;
+/** in thick fog dark paint so much more, or a rock would be lost behind the cones, */
+const MORE_IN_FOG = 1.8;
+/** and never to more than this: a white hull keeps its panels and its colours. */
+const BELOW_WHITE = 0.93;
+/** The hull round a lamp gets this share of its light; from these metres on all of it. */
+const NEAR = 0.25,
+  NEAR_M = 14;
 
 export function lampShader(gpu: boolean) {
   const f = gpu ? "f32" : "float",
@@ -115,6 +122,7 @@ ${fn(
     [v3, "eye"],
     [v3, "paint"],
     [f, "gloss"],
+    [v3, "before"],
   ],
   `
   ${keep(v3, "sum", `${v3}(0.0)`)}
@@ -132,7 +140,7 @@ ${fn(
       ${set(f, "cone", `smoothstep(${u}lampsWay[i].w, ${u}lampsLight[i].w, dot(way, ${u}lampsWay[i].xyz))`)}
       ${set(v3, "back", `normalize(${v3}(0.0, ${LIFT}, 0.0) - way)`)}
       ${set(f, "face", "max(0.0, dot(normal, back))")}
-      ${set(f, "bare", `cone * lampFall(far, ${u}lampsAt[i].w)`)}
+      ${set(f, "bare", `cone * lampFall(far, ${u}lampsAt[i].w) * mix(${NEAR}, 1.0, smoothstep(2.0, ${NEAR_M.toFixed(1)}, far))`)}
       // What stands in the way is asked only where light would be seen: that is the dear part.
       if (bare * face * ${u}lampsLight[i].x > 0.004) {
         ${set(f, "amount", `bare * lampFree(${u}lampsAt[i].xyz, way, far)`)}
@@ -144,10 +152,14 @@ ${fn(
       }
     }`,
   )}
-  // Pale paint takes less, so that it never turns white. How a face stands to the light does not count
-  // here: panels, edges and the form of a rock stay as they are.
-  ${set(f, "pale", "max(paint.x, max(paint.y, paint.z))")}
-  return sum * paint / (1.0 + flood * pale * ${PALE}) + gleam / (${v3}(1.0) + gleam);`,
+  // How a face stands to the light does not count for the limit, so a rock keeps its form. Dark lines stay
+  // darker than the panels between them, and nothing turns white or changes its hue.
+  ${set(f, "most", `${MOST_LIGHT} + ${MORE_IN_FOG} * ${u}lampsFog.w * (1.0 - smoothstep(0.2, 0.7, max(paint.x, max(paint.y, paint.z))))`)}
+  ${set(v3, "add", `sum * paint / (1.0 + flood / most) + gleam / (${v3}(1.0) + gleam)`)}
+  ${set(f, "more", "max(add.x, max(add.y, add.z))")}
+  if (more < 0.0005) { return before; }
+  ${set(f, "room", `max(0.02, ${BELOW_WHITE} - max(before.x, max(before.y, before.z)))`)}
+  return before + add * (room * (1.0 - exp(-more / room)) / more);`,
 )}`;
 }
 
@@ -208,9 +220,34 @@ ${fn(
   }
   // Dust shines close to the lamp even in clear space; the start of the cone is bright.
   ${set(f, "amount", `bare * (dust + 0.1 * fog * mix(0.35, 1.0, cloud)) * lampFree(${u}lampsAt[i].xyz, way, far)`)}
-  ${set(v3, "light", `${u}lampsLight[i].xyz * mix(${v3}(1.0), ${u}lampsFog.xyz * 1.6, 0.12 * fog) * amount`)}
+  // Near the lamp it has the colour of the lamp, farther out more and more that of the fog.
+  ${set(v3, "light", `${u}lampsLight[i].xyz * mix(${v3}(1.0), ${u}lampsFog.xyz * 1.6, (0.3 + 0.6 * smoothstep(0.0, 70.0, far)) * fog) * amount`)}
+  // In fog all cones of a place count together, so there is a ceiling where they cross.
+  ${gpu ? "var whole: vec3f" : "vec3 whole"} = light * mix(0.9, 0.3, fog);
+  if (fog > 0.0) {
+    ${gpu ? "var crowd: f32" : "float crowd"} = 0.0;
+    for (${gpu ? "var k: i32" : "int k"} = 0; k < ${MOST_LAMPS}; k++) {
+      if (k >= ${gpu ? "i32" : "int"}(${u}lampsCount.x)) { break; }
+      ${set(v3, "gap", `at - ${u}lampsAt[k].xyz`)}
+      ${set(f, "off", "max(length(gap), 0.05)")}
+      ${set(f, "beam", `smoothstep(${u}lampsWay[k].w, mix(1.0, ${u}lampsLight[k].w, 0.8), dot(gap / off, ${u}lampsWay[k].xyz))`)}
+      crowd = crowd + ${u}lampsLight[k].x * beam * beam * lampFall(off, ${u}lampsAt[k].w) * step(off, ${u}lampsAt[k].w);
+    }
+    whole = whole + ${v3}(crowd * 0.16 * fog);
+  }
+  // A rock behind it stays a solid thing: it is lit itself.
+  ${gpu ? "var over: f32" : "float over"} = 1.0;
+  ${set(v3, "look", `normalize(at - ${u}vEyePosition.xyz)`)}
+  for (${gpu ? "var b: i32" : "int b"} = 0; b < ${MOST_BALLS}; b++) {
+    if (b >= ${gpu ? "i32" : "int"}(${u}lampsCount.z)) { break; }
+    ${set(v3, "rock", `${u}lampsBall[b].xyz - at`)}
+    ${set(f, "size", `${u}lampsBall[b].w`)}
+    ${set(f, "deep", "dot(rock, look)")}
+    ${set(f, "cover", "1.0 - (dot(rock, rock) - deep * deep) / (size * size)")}
+    if (deep > -size) { over = min(over, 1.0 - 0.7 * smoothstep(0.0, 0.25, cover)); }
+  }
   // Never burnt out to white close to the lamp.
-  return light / (${v3}(1.0) + light * 0.9);`,
+  return light * over / (${v3}(1.0) + whole);`,
 )}
 ${fn(
   v3,

@@ -32,7 +32,8 @@ import {
   type ScrollState,
 } from "./kit/overlays/parts";
 import { CanvasUI, palette } from "./toolkit";
-import { WindowStack } from "./windows";
+import { WIDE_ROOM } from "./input/touch-controls";
+import { around, WindowStack } from "./windows";
 import type { Rect } from "./layout";
 
 export interface ObjectPlacementState {
@@ -262,8 +263,13 @@ export function createObjectDetailsUI(
     seen: Rect | undefined,
     /** The thing itself stands in the picture. */
     inSight = false,
-    scroll: ScrollState = scrollState();
+    scroll: ScrollState = scrollState(),
+    /** Of the buttons, where they stand beside the facts. */
+    side: ScrollState = scrollState(),
+    sideX = Infinity;
   const docking = createDockingPanel();
+  /** The berths were listed in the last picture. */
+  let listed = false;
   const invalidate = () => ui.invalidate();
   const measure = (width: number, draw: (r: Rect) => number) => {
     measuring = true;
@@ -343,7 +349,11 @@ export function createObjectDetailsUI(
     });
   }
   /** What it is, how far away, and what state it is in. */
-  function drawFacts(r: Rect, state: ObjectDetailsState, short: boolean) {
+  function drawFacts(
+    r: Rect,
+    state: ObjectDetailsState,
+    picture: "large" | "small" | "none",
+  ) {
     let y = r.y;
     const away =
       state.distance !== undefined && Number.isFinite(state.distance)
@@ -385,9 +395,13 @@ export function createObjectDetailsUI(
       if (status) words(status, palette.muted, 2);
       return at - box.y;
     };
-    if ((state.summary && !state.target) || state.noPicture)
+    if (
+      picture === "none" ||
+      (state.summary && !state.target) ||
+      state.noPicture
+    )
       y += identity({ ...r, y }) + 6;
-    else if (short) {
+    else if (picture === "small") {
       // A low window keeps the picture small, beside the words.
       const w = 104,
         h = 72;
@@ -402,6 +416,8 @@ export function createObjectDetailsUI(
       y += 162;
       y += identity({ ...r, y }) + 6;
     }
+    if (picture === "none" && !measuring)
+      inSight = !!actions.sees?.(state.placementId);
     if (state.target && target()) {
       const readings = target()!.readings(),
         at = { ...r, y };
@@ -581,7 +597,12 @@ export function createObjectDetailsUI(
     );
     return y + h - r.y;
   }
-  function drawFooter(r: Rect, state: ObjectDetailsState, busy: boolean) {
+  function drawFooter(
+    r: Rect,
+    state: ObjectDetailsState,
+    busy: boolean,
+    touchRow = 44,
+  ) {
     if (state.placement) return drawPlacement(r, state.placement);
     let h = 0;
     if (state.fireGroup && actions.assignGroup) h = drawGun(r, state);
@@ -604,7 +625,7 @@ export function createObjectDetailsUI(
         { x: r.x, y: r.y + h, w: r.w },
         rows,
         {
-          row: touch ? 44 : 34,
+          row: touch ? touchRow : 34,
           gap: 6,
           outline: true,
           pending: busy,
@@ -617,6 +638,66 @@ export function createObjectDetailsUI(
       );
     }
     return h;
+  }
+  function frame(
+    state: ObjectDetailsState,
+    size: { w: number; h: number },
+    bounds: Rect | undefined,
+  ) {
+    stack.resize("object-details", size);
+    stack.clamp(ui.width, ui.height, bounds);
+    const r = stack.windows[0]!.rect;
+    ui.windowFrame(
+      "object-details",
+      state.name,
+      r,
+      true,
+      (dx, dy) => {
+        stack.move("object-details", dx, dy, ui.width, ui.height, bounds);
+        invalidate();
+      },
+      close,
+      { touch: ui.pointerType === "touch" },
+    );
+    return r;
+  }
+  /** A phone held across: the facts on the left, the buttons on the right. */
+  function drawWide(room: Rect, state: ObjectDetailsState, busy: boolean) {
+    const foot = 5,
+      inner = room.w - PAD * 2,
+      footer = (box: Rect) => drawFooter(box, state, busy, 40),
+      facts = (box: Rect) => drawFacts(box, state, "none"),
+      w = state.placement ? inner : (inner - PAD) / 2,
+      footerH = measure(w, footer),
+      // Without buttons the facts have the whole width.
+      factsW = footerH ? w : inner,
+      factsH = state.placement ? 0 : measure(factsW, facts),
+      r = frame(
+        state,
+        {
+          w: room.w,
+          h: Math.min(room.h, TOP + Math.max(footerH, factsH) + foot),
+        },
+        around(room),
+      ),
+      body = { x: r.x + PAD, y: r.y + TOP, w, h: r.h - TOP - foot };
+    if (factsH)
+      scrollView(ui, "object-details", { ...body, w: factsW }, scroll, facts);
+    if (!footerH) return;
+    sideX = r.x + r.w - PAD - w;
+    if (factsH)
+      drawSeparator(
+        ui,
+        { x: body.x + w + PAD / 2 - 1, y: body.y, w: 2, h: body.h },
+        { vertical: true },
+      );
+    scrollView(
+      ui,
+      "object-details-actions",
+      { ...body, x: sideX },
+      side,
+      footer,
+    );
   }
   return {
     isOpen: () => stack.windows.length > 0,
@@ -643,20 +724,20 @@ export function createObjectDetailsUI(
       const window =
         x !== undefined && y !== undefined ? stack.at(x, y) : undefined;
       if (!window) return false;
-      scroll.offset = Math.max(
-        0,
-        Math.min(scroll.limit, scroll.offset + delta),
-      );
+      const part = x! >= sideX ? side : scroll;
+      part.offset = Math.max(0, Math.min(part.limit, part.offset + delta));
       invalidate();
       return true;
     },
     /** `offers`: what the tooltip of this object says now. `floor`: the top of the panel
-     * under the window of a target, which it leaves free. */
+     * under the window of a target, which it leaves free. `room`: where it may stand while
+     * thumbs steer. */
     draw(
       state: ObjectDetailsState | undefined,
       busy = false,
       offers: readonly ActionTipRow[] = [],
       floor = ui.height - 125,
+      room?: Rect,
     ) {
       if (disposed) return;
       const live = state?.target ? target()?.read() : undefined;
@@ -675,6 +756,7 @@ export function createObjectDetailsUI(
         selectedId = state.placementId;
         dismissedId = "";
         scroll = scrollState();
+        side = scrollState();
         // Clear of the flight controls, where there is room for both.
         const top = state.target ? TARGET_TOP : undefined;
         stack.open(
@@ -687,12 +769,15 @@ export function createObjectDetailsUI(
       if (dismissedId === selectedId) return;
       const window = stack.windows[0];
       if (!window) return;
+      sideX = Infinity;
+      if (room && room.w >= WIDE_ROOM) return drawWide(room, state, busy);
       // Everything that sets the height is known before painting, so the
       // window opens at its size and does not grow while it is read.
-      const width = Math.min(340, ui.width - 16) - PAD * 2;
+      const width = (room?.w ?? Math.min(340, ui.width - 16)) - PAD * 2;
       const short = ui.height < 560;
       const footerH = measure(width, (box) => drawFooter(box, state, busy));
-      const facts = (small: boolean) => (r: Rect) => drawFacts(r, state, small);
+      const facts = (small: boolean) => (r: Rect) =>
+        drawFacts(r, state, room ? "none" : small ? "small" : "large");
       // Nothing to look at yet needs no big frame.
       const blank =
         !!state.target &&
@@ -706,63 +791,67 @@ export function createObjectDetailsUI(
       if (
         state.target &&
         !short &&
+        !room &&
         TARGET_TOP + TOP + contentH + tail > floor - 4
       ) {
         content = facts(true);
         contentH = measure(width, content);
       }
-      stack.resize("object-details", {
-        w: 340,
-        h: Math.min(
-          state.target && !short ? Math.max(260, floor - 4 - TARGET_TOP) : 660,
-          TOP + contentH + tail,
-        ),
-      });
       // On a low screen the action bar would cover the buttons at the bottom.
-      const bounds = short
-        ? { x: 0, y: 0, w: ui.width, h: ui.height - 90 }
-        : undefined;
-      stack.clamp(ui.width, ui.height, bounds);
-      const r = window.rect;
-      ui.windowFrame(
-        "object-details",
-        state.name,
-        r,
-        true,
-        (dx, dy) => {
-          stack.move("object-details", dx, dy, ui.width, ui.height, bounds);
-          invalidate();
+      const r = frame(
+        state,
+        {
+          w: room?.w ?? 340,
+          h: Math.min(
+            room?.h ??
+              (state.target && !short
+                ? Math.max(260, floor - 4 - TARGET_TOP)
+                : 660),
+            TOP + contentH + tail,
+          ),
         },
-        close,
-        { touch: ui.pointerType === "touch" },
+        room
+          ? around(room)
+          : short
+            ? { x: 0, y: 0, w: ui.width, h: ui.height - 90 }
+            : undefined,
       );
       const body = { x: r.x + PAD, y: r.y + TOP, w: r.w - PAD * 2 };
-      const room = r.h - TOP - tail;
+      const space = r.h - TOP - tail;
       const footer = (y: number, w: number) =>
         drawFooter({ x: body.x, y, w, h: footerH }, state, busy);
-      if (!contentH && room >= 0) {
+      if (!contentH && space >= 0) {
         footer(body.y, body.w);
         return;
       }
       // The controls stay in view while the facts scroll. In a window too low
-      // for both they follow the facts.
-      const pinned = footerH > 0 && room >= Math.min(90, contentH);
-      seen = { ...body, h: pinned ? room : r.h - TOP - PAD };
+      // for both they follow the facts, or lead them where thumbs leave little room.
+      const pinned = footerH > 0 && space >= Math.min(room ? 44 : 90, contentH);
+      const listing = !!view?.docking && docking.choosing();
+      // A list that has just been opened comes into view, on either side of the facts.
+      if (listing && !listed && !pinned)
+        scroll.offset = room ? 0 : contentH + PAD;
+      listed = listing;
+      seen = { ...body, h: pinned ? space : r.h - TOP - PAD };
       scrollView(
         ui,
         "object-details",
-        { ...body, h: pinned ? room : r.h - TOP - PAD },
+        { ...body, h: pinned ? space : r.h - TOP - PAD },
         scroll,
         (view) => {
-          let h = contentH ? content(view) : 0;
-          if (footerH && !pinned) h += PAD + footer(view.y + h + PAD, view.w);
-          return h;
+          if (!footerH || pinned) return contentH ? content(view) : 0;
+          if (room) {
+            const h = footer(view.y, view.w) + PAD;
+            return h + (contentH ? content({ ...view, y: view.y + h }) : 0);
+          }
+          const h = contentH ? content(view) : 0;
+          return h + PAD + footer(view.y + h + PAD, view.w);
         },
       );
       if (!pinned) return;
-      const line = body.y + room + PAD / 2;
+      const line = body.y + space + PAD / 2;
       drawSeparator(ui, { x: body.x, y: line - 1, w: body.w, h: 2 });
-      footer(body.y + room + PAD, body.w);
+      footer(body.y + space + PAD, body.w);
     },
     dispose() {
       disposed = true;

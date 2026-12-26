@@ -181,3 +181,17 @@ it("leaves the panel under it free, with its button in view", () => {
   const button = f.ui.hits.find(({ id }) => id === "dock-ask")!.rect;
   expect(button.y + button.h).toBeLessThanOrEqual(window.y + window.h);
 });
+
+it("brings the other berths into view when the window is too low for them (#1682)", () => {
+  const free = ["L2", "H1", "REFIT"].map((id) => ({ id, place: `At ${id}` })),
+    f = open({ docking: { ...berth, phase: "hold", queue: 1, free } });
+  f.ui.draw = () => f.card.draw(station, false, [], 430);
+  f.paint();
+  f.click("dock-other");
+  f.paint();
+  f.paint();
+  const window = f.card.bounds()!,
+    { h } = f.ui.hits.find(({ id }) => id === "dock-L2")!.rect;
+  expect(window.y + window.h).toBeLessThanOrEqual(430);
+  expect(h).toBeGreaterThan(30);
+});
