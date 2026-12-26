@@ -225,7 +225,7 @@ const LEVELS = [
 const NOTES = {
   line: "A whole line fits here: crate, belt, smelter, belt, crate.",
   smelter:
-    "This room is too small for belts. A smelter fits: put ore in and take the ingots out by hand.",
+    "A single smelter fits here, filled and emptied by hand. A line with crates and belts takes a hold of 6 × 8 m, as the ship builder has it, without other crates in the way.",
   nothing: "This room is too small, or too full, for a smelter.",
 } as const;
 
@@ -339,7 +339,9 @@ export function priceOf(
   const has = (count: (id: string) => number) =>
     goodsText(Object.fromEntries(METALS.map((id) => [id, count(id)]))) ||
     "no metal";
-  const metal = `Carried: ${has(carried)}. In crates here: ${has((id) => crates[id] ?? 0)}.`;
+  const metal = METALS.some((id) => carried(id) || crates[id])
+    ? `Carried: ${has(carried)}. In crates here: ${has((id) => crates[id] ?? 0)}.`
+    : "No metal here. Place a crate in this hold, then load metal into it at the Freight exchange.";
   const text = [
     goodsText(due) && "Costs " + goodsText(due),
     goodsText(gain) && "Gives back " + goodsText(gain),
