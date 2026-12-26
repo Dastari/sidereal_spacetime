@@ -4,7 +4,8 @@
  * `developer-live.ts`, which tries them out first, writes them down and takes them back.
  */
 import { SenderError } from "spacetimedb/server";
-import type { StationRect } from "@sidereal/content/station-plan";
+import { machineOf } from "@sidereal/sim/station-work";
+import type { StationPlan, StationRect } from "@sidereal/content/station-plan";
 import type { DeveloperChange } from "@sidereal/sim/developer-change";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import { plantGoods, type Floor } from "@sidereal/sim/factory-floor";
@@ -116,6 +117,9 @@ function whyNot(
         )
           return "Something stands in the way there";
   }
+  // A plan machine is already a solid in furnitureFaults. Count it once.
+  // Physical lines, other players and walls have still been checked above.
+  if (planMachines(station.plan).has(design.id)) return;
   // Every door, post and seat is reached as before.
   const boxes = here.map(({ vertices }) => {
       const [a, , b] = vertices,
@@ -154,11 +158,13 @@ function stand(w: Notes, stationId: string, designId: string): MachineEffect {
   w.basis.push(stationId, designId);
   return { did: "machine", id: stationId, designId, stands: true };
 }
-function take(w: Notes, line: Line): MachineEffect {
+function take(w: Notes, line: Line, changingPlan = false): MachineEffect {
   const { ctx } = w,
     { host, station } = placeOf(ctx.db, line.instanceId),
-    design = lineDesign(line.designId)!,
-    floor = settleLine(ctx, line.id),
+    design = lineDesign(line.designId)!;
+  if (!changingPlan && planMachines(station.plan).has(line.designId))
+    fail("Move this machine in the station plan");
+  const floor = settleLine(ctx, line.id),
     plants = Object.values<Floor["state"]["plants"][string]>(
       floor?.state.plants ?? {},
     ),
@@ -222,3 +228,37 @@ export const undoMachine = (
           fail("That machine is not there any more"),
       )
     : stand(w, id, designId);
+
+export function planMachines(plan?: StationPlan) {
+  const ids = new Set<string>();
+  if (!plan) return ids;
+  for (const f of plan.fixtures) {
+    const mark = machineOf(plan, f);
+    if (mark) ids.add(mark.designId);
+  }
+  return ids;
+}
+
+/** In the same transaction as a change of revision. Leave unchanged machines,
+ * their orders and anybody's independent live placements exactly as they are. */
+export function changePlanMachines(
+  ctx: Context,
+  stationId: string,
+  before: StationPlan | undefined,
+  after: StationPlan,
+) {
+  const was = planMachines(before),
+    next = planMachines(after),
+    notes: Notes = { ctx, lines: [], warnings: [], basis: [] };
+  for (const id of was) {
+    if (next.has(id)) continue;
+    const line = ctx.db.factoryLine.id.find(stationId + "/" + id);
+    if (!line) continue;
+    if ([...ctx.db.factoryOrder.by_line.filter(line.id)].length)
+      fail("Finish and collect the order before moving this machine");
+    take(notes, line, true);
+  }
+  return () => {
+    for (const id of next) if (!was.has(id)) stand(notes, stationId, id);
+  };
+}

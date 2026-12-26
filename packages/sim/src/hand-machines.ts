@@ -95,6 +95,27 @@ export interface HandPlace {
   /** Its middle on the station, on the grid of the wing. */
   readonly at: StationPoint;
 }
+/** A floor mark and a live placement snap to the same hand slots. */
+export function handMark(
+  plan: string,
+  room: string,
+  facility: Facility,
+  turns: HandTurns,
+  [px, py]: StationPoint,
+  technology: Technology = 1,
+): HandPlace {
+  const [w, d] = handMachineSize(facility, turns),
+    [ox, oy] = offGrid(facility, turns),
+    x = Math.round(px - w / 2 - ox),
+    y = Math.round(py - d / 2 - oy);
+  return {
+    designId:
+      `hand:${facility}:${plan}:${room}:${x}:${y}:${turns}` +
+      (technology === 1 ? "" : ":t" + technology),
+    room,
+    at: [x + ox + w / 2, y + oy + d / 2],
+  };
+}
 /** Where such a machine stands when somebody points at this spot of the floor. */
 export function handPlace(
   station: CompiledStation,
@@ -114,18 +135,13 @@ export function handPlace(
     return { wrong: "There is no floor there" };
   if (wing.angleDeg)
     return { wrong: "Machines stand in wings that are not turned" };
-  const [w, d] = handMachineSize(facility, turns),
-    [ox, oy] = offGrid(facility, turns),
-    [px, py] = stationToWing(wing, [x, y]),
-    corner = [
-      Math.round(px - w / 2 - ox),
-      Math.round(py - d / 2 - oy),
-    ] as const;
-  return {
-    designId:
-      `hand:${facility}:${station.plan.id}:${room.id}:${corner.join(":")}:${turns}` +
-      (technology === 1 ? "" : ":t" + technology),
-    room: room.id,
-    at: wingToStation(wing, [corner[0] + ox + w / 2, corner[1] + oy + d / 2]),
-  };
+  const mark = handMark(
+    station.plan.id,
+    room.id,
+    facility,
+    turns,
+    stationToWing(wing, [x, y]),
+    technology,
+  );
+  return { ...mark, at: wingToStation(wing, mark.at) };
 }

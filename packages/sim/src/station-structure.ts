@@ -5,6 +5,7 @@
  * metres (+X east, +Y north), also inside a turned wing, so nobody changes
  * coordinates when they walk through a joint.
  */
+import { workSize } from "./station-work";
 import { overheadBlockers } from "./gantry";
 import { hearPeople } from "@sidereal/content/npcs";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
@@ -288,7 +289,7 @@ const FIXTURE_SIZE: Record<string, [number, number, number]> = {
 };
 /** Size of a fixture that people walk around. Undefined: nothing in the way. */
 export const stationFixtureSize = (fixture: StationFixture) =>
-  fixture.size ?? FIXTURE_SIZE[fixture.kind];
+  fixture.size ?? FIXTURE_SIZE[fixture.kind] ?? workSize(fixture);
 /** Metres from somebody to the casing of a fixture on their deck. */
 export function stationFixtureGapM(
   plan: StationPlan,
@@ -659,6 +660,8 @@ export function compileStation(
           y + SIGN_POST_HALF_M,
         ]).map((p) => wingToStation(wings.get(fixture.wing)!, p)),
       });
+    // The server installs a real line, with its own collision, at this mark.
+    if (fixture.kind === "work-machine") continue;
     const size = stationFixtureSize(fixture);
     if (!size) continue;
     const wing = wings.get(fixture.wing)!,

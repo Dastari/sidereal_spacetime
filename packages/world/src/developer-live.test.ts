@@ -925,6 +925,19 @@ describe("stations and people", () => {
             {
               do: "add-fixture",
               fixture: {
+                id: "work-test-machine",
+                kind: "work-machine",
+                connection: "smelter",
+                wing: "main",
+                room: "h1",
+                deck: 2,
+                at: [2.5, 106.5],
+                rotationDeg: 0,
+              },
+            },
+            {
+              do: "add-fixture",
+              fixture: {
                 id: "sign-world-apply",
                 wing: wharf.wing,
                 deck: wharf.deck,
@@ -1034,7 +1047,10 @@ describe("stations and people", () => {
     expect(preview.warnings.length).toBeGreaterThan(0);
 
     // 5. Apply revision: updates live stationPlanHost, writes audit record, resolves new layout
+    const lines = () => [...db().factoryLine.by_instance.filter(id!)];
+    expect(lines()).toHaveLength(0);
     const applied = does(applyChange);
+    expect(lines()).toHaveLength(1);
     expect(host().planRevision).toBe(1_000_001);
     const compiled = stationStructureFor(db(), host());
     expect(compiled?.plan.rooms.find((r) => r.id === "wharf")?.name).toBe(
@@ -1102,8 +1118,21 @@ describe("stations and people", () => {
     expect(auditRow).toBeTruthy();
     expect(auditRow.kind).toBe("developer-live");
 
-    // 7. Undo reverts cleanly back to Shipped rev 1 via writeStation with its own audit record
+    // Undo cannot throw away a player's input. Once empty, the whole revision goes.
+    const runRow = db().factoryRun.lineId.find(lines()[0]!.id)!,
+      state = JSON.parse(runRow.stateJson);
+    state.plants.smelter.input = { "iron-ore": 5 };
+    db().factoryRun.lineId.update({
+      ...runRow,
+      stateJson: JSON.stringify(state),
+    });
+    expect(refused({ do: "undo", operationId: applied.operationId })).toMatch(
+      /goods are in this machine/,
+    );
+    expect(host().planRevision).toBe(1_000_001);
+    db().factoryRun.lineId.update(runRow);
     undo(applied.operationId);
+    expect(lines()).toHaveLength(0);
     expect(host().planRevision).toBe(3);
     expect(
       stationStructureFor(db(), host())?.plan.rooms.find(

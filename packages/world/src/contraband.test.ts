@@ -4,10 +4,6 @@ vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
 vi.mock("./auth", () => ({ requireGame: () => {}, canReadGame: () => true }));
-vi.mock("./station-ways", async (original) => ({
-  ...(await original<object>()),
-  stepStationWaysFor: () => {},
-}));
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
@@ -31,6 +27,7 @@ import {
   lifecycleTestTables,
 } from "./lifecycle-test-tables";
 import { issuePersonalKit } from "./personal-kit";
+import * as ways from "./station-ways";
 import { beforeStationWalk, onStationLeave } from "./station-hooks";
 import { stationSeatObject } from "./seat-reach";
 import { buyShopItem } from "./station-shops";
@@ -290,6 +287,9 @@ function finds(arch: number, patrol: number) {
 }
 beforeEach(() => {
   vi.restoreAllMocks();
+  // The station hooks can load before a partial module mock through factory lines.
+  // Skip door and lift simulation during the long arrest timers.
+  vi.spyOn(ways, "stepStationWaysFor").mockImplementation(() => {});
   f = fixture();
 });
 
