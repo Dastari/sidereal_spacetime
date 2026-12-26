@@ -473,7 +473,8 @@ export function shipControl(
               id: "dark",
               tone: "danger" as const,
               title: "The ship has no power",
-              detail: "Check the reactor, its fuel and the batteries.",
+              detail:
+                "Start a reactor by hand: go to it and hold the key shown there. It needs fuel. Or dock at a station.",
             },
           ]
         : production.some((e) => e.missing[0] === SHIP_POWER_STOP.title)

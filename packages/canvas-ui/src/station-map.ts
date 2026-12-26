@@ -641,7 +641,7 @@ export function createStationMap(
     view = createMapView(ui, "station-map", {
       label: "Station map",
       limits: [0.04, 4],
-      // Berth numbers stand outside the hull; the longest is "REFIT".
+      // Berth numbers stand outside the hull; the longest is "EVA-S".
       margin: [50, 30],
       side: 34,
       areaId: (room) => `station-map-room-${room}`,

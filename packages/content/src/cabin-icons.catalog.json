@@ -108,6 +108,10 @@
       "sha256": "6ad57810c7dfb76efb9120179a1437e067ba9dee3b74203b142f7249d39b3d43",
       "model": "687afbc62717891946fff5e39cbc5b3af1021cf99c50eb98e401c6a74e507337"
     },
+    "cabin.screen.wall": {
+      "sha256": "48bd6f7a9504d77b6f2d92f791909b63cf75f5b8db0df1ee476507db5b80ffd5",
+      "model": "f69a2ce81d6d961781264f161dd3b6680f012f0e8e9c2d34be7c662e9c438f63"
+    },
     "cabin.shower": {
       "sha256": "615461654b64e4aaeaf58ca7657ce93e119126f2e29e768ffc8eb961847329a0",
       "model": "bdbb78a48ac9e3c772ecc7eda0d7dcfb21d41038c377a4374d6d61dab13365d2"

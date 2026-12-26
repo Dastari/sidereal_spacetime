@@ -22,6 +22,16 @@ import type { Scene } from "@babylonjs/core/scene";
 import { createBlockedTest } from "./combat-pick";
 import { sceneBlockCode, shareWithScene } from "./scene-block";
 
+/** Whether the own body stands in the picture. On a spacewalk no rooms are presented:
+ * the own ship is an outside like every other. */
+export const bodyInPicture = (at: {
+  eva: boolean;
+  interior: boolean;
+  roomsPresented: boolean;
+  /** The camera looks at something else. */
+  away: boolean;
+}) => !at.away && (at.eva || (at.interior && at.roomsPresented));
+
 /** Metres around the middle of the body, as seen from the camera. */
 export const SEE_PLAYER_RADIUS_M = 1.5;
 const OPEN_M = 0.7,
@@ -125,7 +135,15 @@ function outside(x: number, z: number, { way, half, ...at }: SeeArea) {
 const shown = (x: number, z: number, ship: SeeShip) =>
   1 - smooth(SHIP_ROUND_M, SHIP_ROUND_M + SHIP_EDGE_M, outside(x, z, ship));
 
+/** A room that somebody builds in: whatever stands before its floor opens, seen from any side. */
+export type SeeRoom = SeeArea & { floor: number };
+/** The walls of a room stand so far into it, and it closes so far round its floor (m). */
+const ROOM_WALL_M = 0.3,
+  ROOM_EDGE_M = 0.5;
+
 interface Circle {
+  room: SeeRoom;
+  roomStrength: number;
   /** The ship at a berth, and how far it is opened for it. */
   ship: SeeShip;
   shipStrength: number;
@@ -204,6 +222,8 @@ const VALUES = [
   "seePlayerDots",
   "seeShip",
   "seeShipBox",
+  "seeRoom",
+  "seeRoomBox",
 ] as const;
 /** Both places as the shader wants them. The game draws around the camera, so far places stay
  * exact. While closed the shader asks for no place, and none is sent. */
@@ -227,6 +247,16 @@ function write(buffer: UniformBuffer, eye: Vector3, circle: Circle) {
     shipStrength,
   );
   buffer.updateFloat4("seeShipBox", way[0], way[1], half[0], half[1]);
+  const { roomStrength } = circle,
+    room = roomStrength ? circle.room : NO_SHIP;
+  buffer.updateFloat4(
+    "seeRoom",
+    roomStrength && room.x - eye.x,
+    roomStrength && room.floor - eye.y,
+    roomStrength && room.z - eye.z,
+    roomStrength,
+  );
+  buffer.updateFloat4("seeRoomBox", ...room.way, ...room.half);
 }
 /** The code is always present: the first wall never waits for a shader. */
 class SeePlayer extends MaterialPluginBase {
@@ -282,6 +312,8 @@ class SeePlayer extends MaterialPluginBase {
     const circle = gpu ? "scene.seePlayer" : "seePlayer",
       ship = gpu ? "scene.seeShip" : "seeShip",
       shipBox = gpu ? "scene.seeShipBox" : "seeShipBox",
+      room = gpu ? "scene.seeRoom" : "seeRoom",
+      roomBox = gpu ? "scene.seeRoomBox" : "seeRoomBox",
       dots = gpu ? "scene.seePlayerDots" : "seePlayerDots",
       eye = gpu ? "scene.vEyePosition" : "vEyePosition",
       place = gpu ? "fragmentInputs.vPositionW" : "vPositionW",
@@ -298,7 +330,6 @@ class SeePlayer extends MaterialPluginBase {
       ...block,
       // The same as `outside` and `shown` above.
       CUSTOM_FRAGMENT_DEFINITIONS: `
-#ifdef SEE_SHIP
 ${fn(
   "ssOutside",
   [
@@ -311,6 +342,7 @@ ${fn(
   return length(max(q, ${v2}(0.0))) + min(max(q.x, q.y), 0.0);
 `,
 )}
+#ifdef SEE_SHIP
 ${fn(
   "ssShown",
   [
@@ -342,6 +374,18 @@ ${SHIP_LEVELS_M.map(
 }
 #endif
 #ifdef SEE_PLAYER
+if (${room}.w > 0.0 && ${place}.y < ${eye}.y - 0.01) {
+  ${set("vec2", "srAt", `${place}.xz - ${room}.xz`)}
+  ${set("float", "srUp", `${place}.y - ${room}.y`)}
+  ${set("vec2", "srFloor", `srAt + (${place}.xz - ${eye}.xz) * srUp / (${eye}.y - ${place}.y)`)}
+  ${set(
+    "float",
+    "srOpen",
+    `${room}.w * step(${(-ROOM_WALL_M).toFixed(2)}, ssOutside(srAt, ${roomBox}.xy, ${roomBox}.zw)) * (1.0 - smoothstep(0.0, ${ROOM_EDGE_M.toFixed(2)}, ssOutside(srFloor, ${roomBox}.xy, ${roomBox}.zw))) * smoothstep(${SHIP_FLOOR_M[0].toFixed(2)}, ${SHIP_FLOOR_M[1].toFixed(2)}, srUp)`,
+  )}
+  ${set("vec2", "srCell", `fract(${v2}(${pixel}.x + ${pixel}.y, ${pixel}.x - ${pixel}.y) * 0.7071 / ${dots}.x) - ${v2}(0.5)`)}
+  if (srOpen > 0.01 && dot(srCell, srCell) > 0.5 * (1.0 - ${1 - LEFT} * srOpen)) { discard; }
+}
 if (${circle}.w > 0.0) {
   ${set("vec3", "spWay", `${eye}.xyz - ${circle}.xyz`)}
   ${set("float", "spFar", "length(spWay)")}
@@ -369,7 +413,7 @@ if (${circle}.w > 0.0) {
 export function createSeePlayer(scene: Scene) {
   const circle: Circle = {
     ...{ middle: new Vector3(), strength: 0, cell: 4, step: 0, above: false },
-    ...{ ship: NO_SHIP, shipStrength: 0 },
+    ...{ ship: NO_SHIP, shipStrength: 0, room: NO_SHIP, roomStrength: 0 },
   };
   circles.set(scene, circle);
   shareWithScene(scene, {
@@ -457,11 +501,19 @@ export function createSeePlayer(scene: Scene) {
       docked?: SeeShip,
       /** On a spacewalk: the camera looks down on them. */
       above = false,
+      /** The room they build in. */
+      room?: SeeRoom,
     ) {
       circle.step++;
       circle.above = above;
       const before = circle.strength,
-        shipBefore = circle.shipStrength;
+        shipBefore = circle.shipStrength,
+        roomBefore = circle.roomStrength;
+      if (room) circle.room = room;
+      const roomStep = reducedMotion ? 1 : dt / EASE_S;
+      circle.roomStrength = room
+        ? Math.min(1, roomBefore + roomStep)
+        : Math.max(0, roomBefore - roomStep);
       if (docked) circle.ship = docked;
       const shipStep = reducedMotion ? 1 : dt / EASE_S;
       circle.shipStrength = docked
@@ -480,7 +532,11 @@ export function createSeePlayer(scene: Scene) {
       circle.strength = hidden
         ? Math.min(1, before + step)
         : Math.max(0, before - step);
-      return circle.strength !== before || circle.shipStrength !== shipBefore;
+      return (
+        circle.strength !== before ||
+        circle.shipStrength !== shipBefore ||
+        circle.roomStrength !== roomBefore
+      );
     },
     /** The body is hidden, or the circle is still closing. */
     get active() {

@@ -17,6 +17,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { RPG_BETA } from "./camera";
 import { setMeshRole, type MeshRole } from "./mesh-roles";
 import {
+  bodyInPicture,
   createSeePlayer,
   opensForPlayer,
   opensForShip,
@@ -96,6 +97,27 @@ test("the ground, people, doors and low walls never open it", () => {
   // What is left of a cut wall reaches to the knees in this view.
   box("wall", [8, 1.1, 0.2], [0, 0.55, 1.8]);
   expect(run(20).strength).toBe(0);
+});
+test("the room that somebody builds in opens, and closes again when they leave", () => {
+  const room = { x: 2, z: 1, way: [1, 0], half: [3, 4], floor: 0 } as const,
+    build = (area?: typeof room) => {
+      for (let i = 0; i < 20; i++) {
+        scene.render();
+        player.update(
+          ...([feet, camera.globalPosition, 1 / 60, false] as const),
+          ...([undefined, false, area] as const),
+        );
+      }
+      scene.render();
+      return sent("seeRoom");
+    },
+    eye = camera.globalPosition;
+  box("wall", [8, 2.8, 0.2], [0, 1.4, 5]);
+  expect(build(room)).toEqual(
+    [2 - eye.x, -eye.y, 1 - eye.z, 1].map(Math.fround),
+  );
+  expect(sent("seeRoomBox")).toEqual([1, 0, 3, 4]);
+  expect(build()).toEqual([0, 0, 0, 0]);
 });
 test("a thin post does not open it, but a machine does", () => {
   const thing = box("equipment", [0.12, 3, 0.12], [0, 1.5, 1.2]);
@@ -240,6 +262,12 @@ describe("on a spacewalk the camera looks down on the body", () => {
     rock.position.y = 3;
     expect(walk()).toBe(1);
   });
+});
+test("it looks for the body on a spacewalk too, where no rooms are presented", () => {
+  const eva = { eva: true, interior: false, roomsPresented: false };
+  expect(bodyInPicture({ ...eva, away: false })).toBe(true);
+  expect(bodyInPicture({ ...eva, away: true })).toBe(false);
+  expect(bodyInPicture({ ...eva, eva: false, away: false })).toBe(false);
 });
 test("reduced motion switches it at once, and without a body it is off", () => {
   box("wall", [8, 3, 0.2], [0, 1.5, 1.2]);

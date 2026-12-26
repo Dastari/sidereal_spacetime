@@ -293,8 +293,7 @@ const buildLine: KitPage = {
       status: planned ? "Fits: 1 belt and a crate" : "Choose a piece",
       tone: planned ? "ok" : "idle",
       price: planned ? "Costs 24 iron ingots and 4 copper cathodes" : "",
-      metal:
-        "Carried: 10 iron ingots and 4 copper cathodes. In crates here: 30 iron ingots and 12 copper cathodes.",
+      metal: "In crates: 30 iron, 12 copper. Carried: 10 iron, 4 copper",
       planned,
       plan: String(planned),
       canBuild: planned,
@@ -759,9 +758,9 @@ const docking: KitPage = {
                 station: "Keystone",
                 phase: "",
                 rangeM: 640,
-                free: ["N1", "N2", "H2"].map((id) => ({
+                free: ["N1", "N2", "P1"].map((id) => ({
                   id,
-                  place: id === "H2" ? "Hangars" : "The Wharf",
+                  place: id === "P1" ? "Landing pads" : "The Wharf",
                 })),
                 berthId: "",
                 queue: 2,
