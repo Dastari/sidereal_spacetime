@@ -15,7 +15,7 @@ import { withoutSeePlayer } from "../see-player";
 
 /** The lens looks down this far, and sees so much up and down, radians: the tops
  * of the far walls stay out of the picture, as rooms have no ceiling. */
-export const FEED_LENS = { down: 0.5, fov: 0.74 } as const;
+export const FEED_LENS = { down: 0.44, fov: 0.74 } as const;
 /** Pixels of a picture on a glass of 16 to 9. A screen is small on the player's own,
  * so these are too. */
 export const FEED_PX = {
