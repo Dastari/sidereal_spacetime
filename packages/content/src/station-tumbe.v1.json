@@ -1,7 +1,7 @@
 {
   "schema": "sidereal.station-plan.v1",
   "id": "tumbe",
-  "revision": 1,
+  "revision": 3,
   "name": "Tumbe",
   "status": "proposed",
   "districts": [
@@ -17,12 +17,7 @@
       "color": "#ff5a3c",
       "name": "Trader and bunks"
     },
-    {
-      "id": "works",
-      "letter": "W",
-      "color": "#8fd14f",
-      "name": "Plant"
-    }
+    { "id": "works", "letter": "W", "color": "#8fd14f", "name": "Plant" }
   ],
   "deckPitchM": 5,
   "clearHeightM": 4,
@@ -45,12 +40,12 @@
       "factionId": "federation"
     },
     {
-      "id": "bay",
+      "id": "pad",
       "shape": "rect",
-      "origin": [-9.267, -40.95],
-      "angleDeg": -20,
-      "bounds": [0, 0, 22, 34],
-      "decks": [2],
+      "origin": [-61.489, -41.916],
+      "angleDeg": 18,
+      "bounds": [0, -1, 66, 41],
+      "decks": [-1, 0, 1, 2, 3],
       "factionId": "riftjack"
     }
   ],
@@ -59,31 +54,15 @@
       "id": "core-pier",
       "deck": 2,
       "width": 5,
-      "a": {
-        "wing": "core",
-        "room": "quay",
-        "at": [36, 20]
-      },
-      "b": {
-        "wing": "pier",
-        "room": "pier",
-        "at": [0, 12]
-      }
+      "a": { "wing": "core", "room": "quay", "at": [36, 20] },
+      "b": { "wing": "pier", "room": "pier", "at": [0, 12] }
     },
     {
-      "id": "core-bay",
+      "id": "core-pad",
       "deck": 2,
       "width": 5,
-      "a": {
-        "wing": "core",
-        "room": "workshop",
-        "at": [8, -6]
-      },
-      "b": {
-        "wing": "bay",
-        "room": "bay",
-        "at": [6, 34]
-      }
+      "a": { "wing": "core", "room": "workshop", "at": [0, -2.5] },
+      "b": { "wing": "pad", "room": "hangar-lobby", "at": [66, 20] }
     }
   ],
   "rooms": [
@@ -99,16 +78,8 @@
       "access": "public",
       "storeys": 1,
       "outer": [
-        {
-          "side": "n",
-          "from": 0,
-          "to": 7,
-          "skin": "glass"
-        },
-        {
-          "side": "w",
-          "skin": "glass"
-        }
+        { "side": "n", "from": 0, "to": 7, "skin": "glass" },
+        { "side": "w", "skin": "glass" }
       ],
       "glassMode": "open"
     },
@@ -173,14 +144,7 @@
       "code": "2-M3",
       "access": "public",
       "storeys": 1,
-      "outer": [
-        {
-          "side": "s",
-          "from": 16,
-          "to": 22,
-          "skin": "glass"
-        }
-      ]
+      "outer": [{ "side": "s", "from": 16, "to": 22, "skin": "glass" }]
     },
     {
       "id": "wash",
@@ -205,12 +169,7 @@
       "code": "2-F4",
       "access": "public",
       "storeys": 1,
-      "outer": [
-        {
-          "side": "e",
-          "skin": "glass"
-        }
-      ],
+      "outer": [{ "side": "e", "skin": "glass" }],
       "glassMode": "open",
       "factionId": "federation"
     },
@@ -228,18 +187,97 @@
       "factionId": "federation"
     },
     {
-      "id": "bay",
-      "wing": "bay",
+      "id": "hangar-lobby",
+      "wing": "pad",
       "deck": 2,
-      "rect": [0, 0, 22, 34],
-      "kind": "bay",
+      "rect": [52, 14, 66, 26],
+      "kind": "room",
       "district": "freight",
-      "name": "Repair bay",
-      "code": "2-F5",
+      "name": "Hangar lobby",
+      "code": "2-F6",
       "access": "public",
       "storeys": 1,
+      "factionId": "riftjack"
+    },
+    {
+      "id": "pad-bay-P1",
+      "wing": "pad",
+      "deck": 2,
+      "rect": [0, 0, 52, 40],
+      "kind": "bay",
+      "district": "freight",
+      "name": "Landing bay",
+      "code": "2-F5",
+      "access": "staff",
+      "storeys": 2,
       "factionId": "riftjack",
       "floor": "patched"
+    },
+    {
+      "id": "own-hangar-P1",
+      "wing": "pad",
+      "deck": -1,
+      "rect": [0, -1, 54, 41],
+      "kind": "room",
+      "district": "freight",
+      "name": "Your hangar",
+      "code": "B-F1",
+      "access": "staff",
+      "storeys": 3,
+      "factionId": "riftjack",
+      "floor": "patched"
+    },
+    {
+      "id": "hangar-way",
+      "wing": "pad",
+      "deck": -1,
+      "rect": [54, 14, 66, 26],
+      "kind": "room",
+      "district": "freight",
+      "name": "Hangar passage",
+      "code": "B-F2",
+      "access": "public",
+      "storeys": 1,
+      "factionId": "riftjack"
+    },
+    {
+      "id": "v-P1-3",
+      "wing": "pad",
+      "deck": 3,
+      "rect": [0, 0, 52, 40],
+      "kind": "void",
+      "district": "freight",
+      "name": "open to the Landing bay",
+      "code": "3-V1",
+      "access": "staff",
+      "storeys": 1,
+      "factionId": "riftjack"
+    },
+    {
+      "id": "v-P1-0",
+      "wing": "pad",
+      "deck": 0,
+      "rect": [0, -1, 54, 41],
+      "kind": "void",
+      "district": "freight",
+      "name": "open to the hangar",
+      "code": "0-V1",
+      "access": "staff",
+      "storeys": 1,
+      "factionId": "riftjack"
+    },
+    {
+      "id": "v-P1-1",
+      "wing": "pad",
+      "deck": 1,
+      "rect": [0, -1, 54, 41],
+      "kind": "void",
+      "district": "freight",
+      "name": "open to the hangar",
+      "code": "1-V1",
+      "access": "staff",
+      "storeys": 1,
+      "factionId": "riftjack"
     }
   ],
   "doors": [
@@ -363,9 +401,44 @@
       "at": [23, 8],
       "width": 3,
       "kind": "window"
+    },
+    {
+      "wing": "pad",
+      "id": "own-hangar-P1--way",
+      "deck": -1,
+      "a": "own-hangar-P1",
+      "b": "hangar-way",
+      "axis": "y",
+      "at": [54, 20],
+      "width": 4,
+      "kind": "airlock",
+      "chamber": 3
+    },
+    {
+      "wing": "pad",
+      "id": "pad-bay-P1--lobby",
+      "deck": 2,
+      "a": "pad-bay-P1",
+      "b": "hangar-lobby",
+      "axis": "y",
+      "at": [52, 20],
+      "width": 8,
+      "kind": "window"
     }
   ],
-  "links": [],
+  "links": [
+    {
+      "id": "hangar-lift-1",
+      "name": "Hangars",
+      "wing": "pad",
+      "kind": "lift",
+      "rect": [60, 21, 64, 25],
+      "stops": [
+        { "deck": -1, "room": "hangar-way", "side": "s" },
+        { "deck": 2, "room": "hangar-lobby", "side": "s" }
+      ]
+    }
+  ],
   "berths": [
     {
       "id": "T1",
@@ -388,14 +461,16 @@
       "lane": "east"
     },
     {
-      "id": "R1",
-      "wing": "bay",
-      "room": "bay",
-      "kind": "bay",
-      "at": [11, 0],
-      "normal": [0, -1],
+      "id": "P1",
+      "wing": "pad",
+      "room": "pad-bay-P1",
+      "kind": "pad",
+      "at": [0, 20],
+      "normal": [-1, 0],
       "maxClass": "M",
-      "lane": "yard"
+      "lane": "west",
+      "approachLights": true,
+      "hangar": "own-hangar-P1"
     }
   ],
   "lanes": [
@@ -421,13 +496,13 @@
       ]
     },
     {
-      "id": "yard",
+      "id": "west",
       "district": "freight",
       "width": 22,
       "oneWay": false,
       "points": [
-        [-62, -219],
-        [-9, -73]
+        [-260.7, -43.6],
+        [-107.6, -35.9]
       ]
     }
   ],
@@ -457,19 +532,6 @@
       ]
     },
     {
-      "id": "to-yard",
-      "district": "freight",
-      "wing": "core",
-      "deck": 2,
-      "points": [
-        [17, 12],
-        [12, 12],
-        [12, 1],
-        [8, 1],
-        [8, -6]
-      ]
-    },
-    {
       "id": "pier-t2",
       "district": "freight",
       "wing": "pier",
@@ -478,6 +540,38 @@
         [0, 12],
         [15, 12],
         [15, 14]
+      ]
+    },
+    {
+      "id": "to-pads",
+      "district": "freight",
+      "wing": "core",
+      "deck": 2,
+      "points": [
+        [17, 12],
+        [12, 12],
+        [12, -2.5],
+        [0, -2.5]
+      ]
+    },
+    {
+      "id": "pads-lift",
+      "district": "freight",
+      "wing": "pad",
+      "deck": 2,
+      "points": [
+        [66, 20],
+        [62, 20]
+      ]
+    },
+    {
+      "id": "pads-own",
+      "district": "freight",
+      "wing": "pad",
+      "deck": -1,
+      "points": [
+        [62, 20],
+        [57, 20]
       ]
     }
   ],
@@ -504,7 +598,7 @@
       "rotationDeg": 0,
       "size": [6.76, 0.3, 4.47],
       "text": "Berths",
-      "group": "north,east,yard"
+      "group": "north,east,west"
     },
     {
       "id": "map-kiosk-1",
@@ -535,24 +629,9 @@
     }
   ],
   "outside": [
-    {
-      "id": "hold-north",
-      "kind": "hold",
-      "at": [-150, 122],
-      "lane": "north"
-    },
-    {
-      "id": "hold-east",
-      "kind": "hold",
-      "at": [214, 86],
-      "lane": "east"
-    },
-    {
-      "id": "hold-yard",
-      "kind": "hold",
-      "at": [-83, -194],
-      "lane": "yard"
-    }
+    { "id": "hold-north", "kind": "hold", "at": [-150, 122], "lane": "north" },
+    { "id": "hold-east", "kind": "hold", "at": [214, 86], "lane": "east" },
+    { "id": "hold-west", "kind": "hold", "at": [-241.9, -69.0], "lane": "west" }
   ],
   "detailedOutside": true
 }

@@ -1,6 +1,7 @@
 import keystone from "./station-keystone-services.v1.json";
 import keystonePlan from "./station-keystone.v1.json";
 import tumbe from "./station-tumbe-services.v1.json";
+import tumbeOld from "./station-tumbe-old.v1.json";
 import {
   stationBaseRevision,
   stationBaseRevisionFor,
@@ -223,6 +224,28 @@ const ALL = [
   KEYSTONE_PAD_SERVICES,
   KEYSTONE_CLOSED_SERVICES,
   TUMBE_SERVICES,
+  // While the old repair bay still stands: see station-tumbe-old.ts.
+  ...[1, 2].map((planRevision): StationServices => ({
+    ...TUMBE_SERVICES,
+    planRevision,
+    sections: TUMBE_SERVICES.sections.map((section) =>
+      section.id === "yard"
+        ? {
+            ...section,
+            rooms:
+              planRevision === 1
+                ? ["workshop", "bay"]
+                : [...section.rooms, "bay"],
+          }
+        : section,
+    ),
+    roomLoadKw: Object.fromEntries([
+      ...Object.entries(TUMBE_SERVICES.roomLoadKw).filter(
+        ([room]) => planRevision > 1 || !room.endsWith("P1"),
+      ),
+      ["bay", tumbeOld.loadKw],
+    ]),
+  })),
 ];
 
 /** What ships with the game for a plan, whatever its revision. */

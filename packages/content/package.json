@@ -28,6 +28,7 @@
     "./ship-layout": "./src/ship-layout.ts",
     "./station-space": "./src/station-space.ts",
     "./station-plan": "./src/station-plan.ts",
+    "./station-tumbe-old": "./src/station-tumbe-old.ts",
     "./landing-pads": "./src/landing-pads.ts",
     "./jump-gates": "./src/jump-gates.ts",
     "./ship-lamps": "./src/ship-lamps.ts",

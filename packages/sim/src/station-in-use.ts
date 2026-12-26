@@ -2,8 +2,8 @@
  * A new revision of a station while somebody is aboard (#876). Rooms, doors, furniture and people can
  * change round everybody who is there, as long as nobody loses the floor or the seat they are on, and
  * nothing that is in use goes: berths, lifts, machines and production lines stay as they are. New ones
- * may come, and a berth, a lift or stairs that nobody uses may go: that is how the landing pads get onto
- * Keystone, and off it again. Pure.
+ * may come, and a berth, a lift, stairs or a whole wing that nobody uses may go: that is how the landing
+ * pads get onto Keystone and Tumbe, and how the old bay leaves Tumbe. Pure.
  */
 import type { StationPlan } from "@sidereal/content/station-plan";
 import { stationBaseRevision } from "@sidereal/content/station-plan";
@@ -174,9 +174,11 @@ const standsFree = (
     )
   );
 };
-type Row = { readonly id: string };
-/** A way for ships goes with its last berth. */
-const FREE = new Set<string>(["links", "berths", "lanes"]);
+type Row = { readonly id: string; readonly kind?: string };
+/** May go when nobody uses it. Who or what is still in a room of a wing is asked below; a way for ships
+ * and the mark where they wait go with the last berth. Guns and masts stay. */
+const FREE = new Set<string>(["wings", "joints", "links", "berths", "lanes"]),
+  mayGo = (key: string, { kind }: Row) => FREE.has(key) || kind === "hold";
 /** What keeps a part from changing. New parts are in nobody's way. */
 function held(
   key: keyof typeof HELD,
@@ -192,7 +194,7 @@ function held(
     next = new Map(rows(after).map((row) => [row.id, row]));
   return rows(before).some((row) => {
     const now = next.get(row.id);
-    return now ? !alike(row, now) : !FREE.has(key);
+    return now ? !alike(row, now) : !mayGo(key, row);
   });
 }
 /** How far it is to the nearest room (m), whatever the deck. */
