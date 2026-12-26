@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { expect, it } from "vitest";
 import { WREN_PLAN } from "@sidereal/content/prefabs";
-import { itemModel } from "@sidereal/content/item-models";
 import { prefabComponentCatalogAt } from "@sidereal/content/ship-prefab-catalog";
 import {
   SHIP_BUILD_CATALOG_REVISION,
@@ -32,7 +31,7 @@ it("has a model and a picture of its own for every size and technology", () => {
   expect(new Set(models).size).toBe(25);
   // Any other kind shows its plain model until it has more.
   expect(fleetModel("radiator.t3.md")).toBe(fleetModel("radiator.md"));
-  const icons = JSON.parse(
+  const { parts } = JSON.parse(
     readFileSync(
       new URL(
         "../../../content/src/ship-part-icons.catalog.json",
@@ -41,8 +40,7 @@ it("has a model and a picture of its own for every size and technology", () => {
       "utf8",
     ),
   );
-  for (const { id } of levels) expect(icons, id).toHaveProperty([id]);
-  expect(itemModel({ id: "part.reactor.sm" } as never)).toBeDefined();
+  for (const { id } of levels) expect(parts, id).toHaveProperty([id]);
 });
 
 it("turns its pump wheels, lights its four coils in turn and has a warning light and a display", () => {

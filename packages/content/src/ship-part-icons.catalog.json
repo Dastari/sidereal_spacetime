@@ -420,6 +420,86 @@
       "sha256": "00310f6dd82b09ff93c237c80542d02d5560d30431c57ee2199e297bba2882f4",
       "model": "714c636db76c242adc68e9145456a8a2ec95128a09b7df2edecb3df636a0d378"
     },
+    "reactor.t2.lg": {
+      "sha256": "e32b16d9b4087f47bf8e4cacdad15d10d983d98c67cefd2f8e2f7ca46208b55a",
+      "model": "aef60ffbf6145bf8473acb8934f9b85415a2a2fb300ed955d9a101547c6c941c"
+    },
+    "reactor.t2.md": {
+      "sha256": "e2b09ee789d1bcafa1442bfac5ac6df4e6331693a05f0069a42cc796c31a6f0a",
+      "model": "b1d8ae844d947328176a9ac6411c14b77caaf2a424cd5a8e6f7e8210b8938c56"
+    },
+    "reactor.t2.sm": {
+      "sha256": "69a0a9845a077df208444846c4b9239d22e4b70d3d93632f354e98b701e0df69",
+      "model": "19cc222b02fcd52e03794418446deec0b5f15d8b1e88d048c20f772da53e3a48"
+    },
+    "reactor.t2.xl": {
+      "sha256": "4ddc8be638e202d57aa5c75f2b044a395d4dd7eba1d619ea496387e2797af6df",
+      "model": "4c9e19a8e558df09359f3f969a19f675271e1c75e698dd8d9998c2480bf981b5"
+    },
+    "reactor.t2.xxl": {
+      "sha256": "48ffba323e59e9c1c164c1b8894e32bf05194e5d5b83f92d0eacece56f040cbe",
+      "model": "449906b36010e1b5207cf020c59c326b5f88b7c8cf7d0eab2062706a4e5cbd4e"
+    },
+    "reactor.t3.lg": {
+      "sha256": "deb2f1c6581e712f33ebb8eb80983e5359e393557396926ea9b5a99413470b56",
+      "model": "fe71790784e52938da3f1e83214f544a724ef5b4115dfaa1a5544168cbf192cd"
+    },
+    "reactor.t3.md": {
+      "sha256": "52cf87a596541bcfd381b1d3b6c417e744a9d62829fac8fd3f63723af108f452",
+      "model": "471fb68cb6947ba547ed35760dba7949160533df926a5f70d018e55662c91988"
+    },
+    "reactor.t3.sm": {
+      "sha256": "27dd12168a00b2293560c7f68dcc06d8e15b94d47b9520288b3399d799ddc953",
+      "model": "cc09a4204d789018f534dd6b01e0badcba818dd871e0604bfe80b8baa0fc48e4"
+    },
+    "reactor.t3.xl": {
+      "sha256": "2e2e4bb41aff60d17b6567670181104ee9e2cb22f119ba6a22995a4481980cf8",
+      "model": "41f3eb57d56b558bf6cd119fefcdcfdb05e6f7e02bebdc35fd9ab531f9b0fa66"
+    },
+    "reactor.t3.xxl": {
+      "sha256": "3bd08c9fbd7faf72bc70bcb215358edfd5a2a48cafebe4f96af3df864c8705da",
+      "model": "d98df4faf746de9e60e92b0f2ef72f7cf8bf7ead0b46f89c4736d6f59d2e72c3"
+    },
+    "reactor.t4.lg": {
+      "sha256": "42280b30161dce850c4e40db7e20b0426fc8a0c72a4e2ae153dbe8e715f9f916",
+      "model": "d0e5ef085d59a89314b8f7ccc7d2da1c876d82da99f034bd4386d371579b9bef"
+    },
+    "reactor.t4.md": {
+      "sha256": "4d701330ae0f7217dd0a8941c7bbb453b27797a36269d68a44eaf1f8b7a27511",
+      "model": "d2a9848170381900b57fea37e40f4a3feda7081ac9536af5041b0f993a2acab1"
+    },
+    "reactor.t4.sm": {
+      "sha256": "ec67a118b38b36b156007c8cf125389e92fad3c2d5f3d5caf62cc0c6d1c12027",
+      "model": "3c1c3aa42caa6976f19518462a45fd16abb4a3825f50fd03bcc6bdbef95f6c95"
+    },
+    "reactor.t4.xl": {
+      "sha256": "8d32c2139e8d5fef182497abc7319df4fe561cd8398af329c280982646564e75",
+      "model": "1d443c1abe677d0420a3ba89faf91aa7e775bc9f9989ebd5af4f5eab64193c41"
+    },
+    "reactor.t4.xxl": {
+      "sha256": "a8e53212fc814eb338852cd79b379dbc40dc38247cf23a5e53375a2779c9e2a8",
+      "model": "dcae8b0e5ad70dd318eb15114e0e7b744ded0e8a195032093aa6c25d7149e024"
+    },
+    "reactor.t5.lg": {
+      "sha256": "e7a7f83299241dbdf202f4ebb0bedae057f45ff9b01790612b71ea98d634d480",
+      "model": "635568a034c9208d43cbc084689055d60806776ed1d70b3d3461a1ceaf322a3e"
+    },
+    "reactor.t5.md": {
+      "sha256": "5f8ea65356f28f4a5e296a02603b666e0ede9a1427c75b7a935a2c73745004b9",
+      "model": "8f4741f2cdffdfec3b578b5c941e245eb56626c87fcb1b2ea21b86a272428b1b"
+    },
+    "reactor.t5.sm": {
+      "sha256": "dc0dc3ca83f344ab86db75f227b630b92cb8f52382ea3e34bc5e5c35b6a7ae4a",
+      "model": "b2f7089cbac66d591e7b6388dfe83f0975045cde3dba2b8f20a2448d4d38b1ef"
+    },
+    "reactor.t5.xl": {
+      "sha256": "5653bb9bfe6b3ce57e0fa0cbfc137192a9c61fdd116f6ebdbcae2f59d2a3142c",
+      "model": "8d652643f5d32f2f8676c2e1ef6d9ab364e50b38cb94f8efe22e3164f25e82c1"
+    },
+    "reactor.t5.xxl": {
+      "sha256": "e4d61d1c2dbe98f12a31d940db3e0acc3b4f14d0934a0144720956453174a9ae",
+      "model": "b77881ddda2d252499a1594dfc65b1a0c563cc07c59ca35a7554b8a7c17fc3ec"
+    },
     "reactor.xl": {
       "sha256": "e8739f18d78f7cfa9f46324e680283d2de64995150bfa8c48505b8fc219eba71",
       "model": "9bab4d694abb7740f7fe026e60cae76b9d1cb10057a7a524925ac106e0e94281"

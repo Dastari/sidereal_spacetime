@@ -37,8 +37,8 @@ TILT = 26
 VIEW = {"away": 143, "pilot": -82, "cabin": 143, "other": -37}
 # A cover item shows the shape for one common part (packages/content/src/ship-covers.ts).
 COVERS = {"engines": "ion-drive.md", "radiators": "radiator.md", "thrusters": "rcs.md", "dishes": "sensor-dish.sm"}
-# On the roof and looking away from the usual view, and magazines, whose trays are open there. Side guns look at it.
-AWAY = re.compile(r"^(magazine|point-defense|autocannon|laser-cannon|railgun|missile-pod|flak-cannon|plasma-turret|mining-laser|sensor-dish|tractor-projector|front-light|spot-light)\.")
+# On the roof and looking away from the usual view, and magazines, whose trays are open there. Better reactors have hatch and display there. Side guns look at it.
+AWAY = re.compile(r"^(magazine|point-defense|autocannon|laser-cannon|railgun|missile-pod|flak-cannon|plasma-turret|mining-laser|sensor-dish|tractor-projector|front-light|spot-light|reactor\.t[2-5])\.")
 
 
 def models():
