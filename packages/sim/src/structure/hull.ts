@@ -38,6 +38,7 @@ import {
   armourBays,
   armourChin,
   GREAT_SIDE,
+  PLATE_NEEDS,
 } from "./armour";
 import { cutRim, CUT_RIM } from "./rim";
 import { glazingOf, noseSide } from "./cockpit";
@@ -498,6 +499,9 @@ export function hullSides(
     heavy = !!input.belly && (volume.rooms || pod) && tall,
     /** Once on each half of a ship: the red door and the number. */
     seen = new Set<string>(),
+    /** Ordinary bays of a half that has no plate with emblem and number yet. */
+    waiting: { half: string; w: number; draw: (marked: boolean) => void }[] =
+      [],
     depth = depthOf(input),
     /** One place for a tall block at most on this half: the red door takes it. */
     lonely = (half: string) =>
@@ -569,6 +573,9 @@ export function hullSides(
       // Nothing hangs under an engine pod.
       knee = pod ? z0 : z0 - Math.round((input.belly ?? 0) * 0.52) - 3,
       half = halfOf(a, b),
+      /** It looks along the ship: a plate there is not one for this half. */
+      end = Math.abs(Math.cos(frame.turn)) < 0.5,
+      plate = `sign:${half}${end ? ":end" : ""}`,
       belt: Range = [
         z0 + skirt + 1 + own,
         z1 - rim - (open && tall ? 0 : 1) - own,
@@ -786,33 +793,42 @@ export function hullSides(
               : to - 1.41,
           board = named.get(i),
           wings = wingsOn(input, volume, a, b),
+          /** Seen from beside the ship: it looks astern, or a wing or a pod is before it. */
+          hidden = (u: number) =>
+            Math.sin(frame.turn) < -0.5 ||
+            [2, 4, 6].some((out) => {
+              const [x, y] = toPlan(frame, u, -out * TEXELS);
+              return input.volumes.some((o) => holds(o.outline, x, y));
+            }),
           run = (u: number, v: number, seed: string) => {
             if (v - u < 7) return;
             // Behind a wing stands nothing that one should see.
             const wing = wings.find(([p, q]) => p < v - 1 && q > u + 1);
-            if (wing && (wing[0] > u + 7 || wing[1] < v - 7)) {
-              const [p, q] = [Math.max(wing[0], u), Math.min(wing[1], v)];
-              if (p - u >= 7) run(u, p, `${seed}:a`);
-              const under: Range = [p - u >= 7 ? p : u, v - q >= 7 ? q : v];
-              if (
-                under[1] - under[0] >= (input.small ? 28 : 60) &&
-                (input.patched || (input.small && input.front)) &&
-                !["sign", "slogan"].some((kind) =>
-                  seen.has(`${kind}:${half}`),
-                ) &&
-                lonely(half)
-              ) {
-                // The large number of a raider or a shuttle under its wing, where this half has no
-                // other board.
-                seen.add(`slogan:${half}`);
-                armourChin(
-                  pen,
-                  [under[0] + 3, under[1] - 3],
-                  { z: [knee, 14.5], own, gilded: !!input.crystals },
-                  "number",
-                );
-                armourBay(pen, "over", under, { ...bay, seed: `${seed}:w` });
-              } else run(...under, `${seed}:w`);
+            const [p, q] = wing
+                ? [Math.max(wing[0], u), Math.min(wing[1], v)]
+                : [u, v],
+              under: Range = [p - u >= 7 ? p : u, v - q >= 7 ? q : v],
+              whole = under[0] === u && under[1] === v;
+            if (p - u >= 7) run(u, p, `${seed}:a`);
+            const written =
+              !!wing &&
+              under[1] - under[0] >= (input.small ? 28 : 60) &&
+              ((input.patched && !whole) || (input.small && input.front)) &&
+              !["sign", "slogan"].some((kind) => seen.has(`${kind}:${half}`)) &&
+              lonely(half);
+            if (written) {
+              // The large number of a raider or a shuttle under its wing, where this half has no
+              // other board.
+              seen.add(`slogan:${half}`).add(`number:${half}`);
+              armourChin(
+                pen,
+                [under[0] + 3, under[1] - 3],
+                { z: [knee, 14.5], own, gilded: !!input.crystals },
+                "number",
+              );
+              armourBay(pen, "over", under, { ...bay, seed: `${seed}:w` });
+            } else if (wing && !whole) run(...under, `${seed}:w`);
+            if (wing && (written || !whole)) {
               if (v - q >= 7) run(q, v, `${seed}:b`);
               return;
             }
@@ -821,7 +837,7 @@ export function hullSides(
                 pod,
                 great: length >= GREAT_SIDE,
                 cargo: !wing && v - u >= 44 && !seen.has(`cargo:${half}`),
-                sign: long && !!input.front && !seen.has(`sign:${half}`),
+                sign: long && !!input.front && !seen.has(plate),
                 slogan:
                   !wing &&
                   v - u >= 38 &&
@@ -831,9 +847,41 @@ export function hullSides(
             let at = u;
             for (const { kind, w } of armourBays(v - u, seed, want)) {
               if (["cargo", "sign", "slogan"].includes(kind))
-                seen.add(`${kind}:${half}`);
-              armourBay(pen, kind, [at, at + w], { ...bay, seed: seed + at });
+                seen.add(kind === "sign" ? plate : `${kind}:${half}`);
+              const place: Range = [at, at + w],
+                look = { ...bay, seed: seed + at };
               at += w;
+              if (
+                input.front &&
+                volume.rooms &&
+                !wing &&
+                !end &&
+                w >= PLATE_NEEDS &&
+                kind !== "sign" &&
+                (kind !== "slogan" || !input.words) &&
+                !seen.has(plate)
+              )
+                waiting.push({
+                  half,
+                  // A board without words of its own shows the number already: there the whole
+                  // plate loses nothing. Where nothing else is left in plain sight the red door
+                  // carries both itself, or else the plate over the name. A great slab stays.
+                  w:
+                    kind === "slab"
+                      ? 0
+                      : hidden(at - w / 2)
+                        ? 0.2
+                        : kind === "slogan"
+                          ? 60
+                          : kind === "cargo"
+                            ? 1
+                            : Math.min(w, 56),
+                  draw: (marked) =>
+                    kind === "cargo"
+                      ? armourBay(pen, kind, place, { ...look, marked })
+                      : armourBay(pen, marked ? "sign" : kind, place, look),
+                });
+              else armourBay(pen, kind, place, look);
             }
           },
           name = `${input.id}:${volume.id}:${sideSeed}:${from}`;
@@ -845,7 +893,16 @@ export function hullSides(
             { z: [knee, 14.5], own, gilded: !!input.crystals },
             "name",
           );
-          armourBay(pen, "over", board, { ...bay, seed: name });
+          const over = (marked: boolean) =>
+            armourBay(pen, "over", board, { ...bay, seed: name, marked });
+          if (
+            input.front &&
+            !end &&
+            board[1] - board[0] >= 36 &&
+            !seen.has(plate)
+          )
+            waiting.push({ half, w: 0.5, draw: over });
+          else over(false);
           run(board[1] + 3, hi, `${name}:b`);
         } else run(lo, hi, name);
       };
@@ -1030,6 +1087,17 @@ export function hullSides(
       );
     }
   });
+  // Lamps, doors and nozzles leave some sides no long free stretch: then the plate with
+  // emblem and number takes the best ordinary bay that is left on its half (#1876).
+  for (const half of new Set(waiting.map((bay) => bay.half))) {
+    const bays = waiting.filter((bay) => bay.half === half),
+      best = Math.max(...bays.map(({ w }) => w)),
+      taken =
+        best && !seen.has(`sign:${half}`) && !seen.has(`number:${half}`)
+          ? bays.find(({ w }) => w === best)
+          : undefined;
+    for (const bay of bays) bay.draw(bay === taken);
+  }
 }
 /** One short side of a curve. Its plate runs on into the next side; only where a
  * plate ends there is a gap, as between the plates of a straight side. */

@@ -45,7 +45,7 @@ export function shopPlace(
               return stationToWing(wing, [here.x, here.y]);
             },
           },
-          // Read only when asked for: a view that reads it runs at every step.
+          // Read only when asked: a view that knows the room must not follow every step.
           get spot(): StationPoint {
             return [here.x, here.y];
           },

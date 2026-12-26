@@ -97,6 +97,9 @@ const numberText = (value: string | number | undefined, unit?: string) =>
         ? value.toLocaleString("en-AU", { maximumFractionDigits: 2 })
         : value) + (unit ? ` ${unit}` : "");
 const GAP = 12;
+/** Less than this for the values and the list of changes together: only the values. Each changed one is
+ * marked, and all of them are named again before publishing. */
+const BOTH_H = 220;
 /** The table, and the form of the selected line beside it, or over it on a small screen. */
 export function definitionsLayout(r: Rect, open: boolean) {
   const tabs = { ...r, h: 38 },
@@ -252,7 +255,7 @@ export function createDeveloperDefinitions(ui: CanvasUI, id: string) {
       drawText(ui, line, body.x, floor + i * 18, { size: 13, color }),
     );
     if (words.length) floor -= 8;
-    if (p.changes.length) {
+    if (p.changes.length && floor - y >= BOTH_H) {
       const h = Math.min(
         (floor - y) * 0.45,
         34 + p.changes.length * (body.w < 460 ? 50 : 34),

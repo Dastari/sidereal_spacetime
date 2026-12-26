@@ -18,6 +18,10 @@ import {
   type Product,
 } from "@sidereal/content/industry-core";
 import {
+  batchSeconds,
+  machineNumbers,
+} from "@sidereal/content/machine-numbers";
+import {
   inventoryDefinition,
   isInventoryItem,
 } from "@sidereal/content/inventory";
@@ -361,8 +365,9 @@ export function machineView(s: MachineSnapshot): MachineView {
   const target = catalog.get(plant.target);
   if (!target) throw Error("Unknown product " + plant.target);
   const product = madeIn(target, facility);
-  const profile = FACTORY_PROFILES[facility];
-  const [powerKw, minimumSeconds] = FACILITIES[facility];
+  const { process } = FACTORY_PROFILES[facility];
+  const profile = machineNumbers(facility);
+  const { powerKw } = profile;
   const recipe = product.recipe;
   const small = size === "sm";
   const itemOf = (id: string) => productItem(catalog, id);
@@ -442,7 +447,7 @@ export function machineView(s: MachineSnapshot): MachineView {
     facility,
     size,
     name: s.name ?? machineName(facility, size),
-    process: profile.process,
+    process,
     state,
     product,
     recipes:
@@ -451,7 +456,9 @@ export function machineView(s: MachineSnapshot): MachineView {
         .map((p) => madeIn(p, facility))
         .filter((p) => (p.recipe?.facility ?? "extractor") === facility),
     itemOf,
-    seconds: recipe?.seconds ?? minimumSeconds,
+    seconds: batchSeconds(
+      recipe ?? { facility, seconds: FACILITIES[facility][1] },
+    ),
     remainingMs:
       plant.job &&
       Math.max(
@@ -537,7 +544,7 @@ export function factoryLinks(
     const need = recipeOf(catalog, to)?.inputs[link.product] ?? 0;
     const room =
       need > (to.input[link.product] ?? 0) &&
-      total(to.input) < FACTORY_PROFILES[to.facility].bufferUnits;
+      total(to.input) < machineNumbers(to.facility).bufferUnits;
     const has = (plants[link.from].output[link.product] ?? 0) > 0;
     const product = catalog.get(link.product);
     return [
