@@ -41,8 +41,9 @@ function liftRoom(plan: StationPlan, deck: number, spot: StationPoint) {
       return plan.rooms.find((r) => r.id === stop.room);
   }
 }
-function placeOf({ station: row, deck, x, y }: StationSpot) {
-  const station = hostedStation(row),
+function placeOf({ station: row, deck, foot, ...person }: StationSpot) {
+  const [x, y] = foot ?? [person.x, person.y],
+    station = hostedStation(row),
     inside = station?.roomAt(deck, x, y),
     // On the gangway from their ship: as if at its end.
     step =

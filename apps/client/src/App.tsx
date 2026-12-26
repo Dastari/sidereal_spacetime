@@ -245,6 +245,7 @@ import {
   createDockingCommands,
   dockingPanel,
   hangarPanelAt,
+  hangarStairsFoot,
   inHangar,
   opensHangar,
   hatchesIntoStation,
@@ -2149,6 +2150,7 @@ export default function App({
           deck: stationVisit.deck,
           x: actor.localX,
           y: actor.localY,
+          foot: hangarStairsFoot(c!.db, { x: actor.localX, y: actor.localY }),
         }
       : undefined;
   const factoryLines =
