@@ -305,7 +305,7 @@ function fitProblem(gun: InventoryItem, silencer: InventoryItem) {
           ? "A test gun stays as it is"
           : "";
 }
-function isCarried(state: InventoryState, item: InventoryItem) {
+export function isCarried(state: InventoryState, item: InventoryItem) {
   return (
     !!item.equipmentSlot ||
     state.containers.some((c) => c.id === item.containerId && c.carried)

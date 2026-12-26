@@ -4,11 +4,13 @@ import {
 } from "@sidereal/content/item-presentation";
 import { thumbButton } from "../kit/phone/thumb";
 import { drawButton } from "../kit/display/button";
-import { actionText, drawText, nameText } from "../kit/display/text";
+import { actionText, nameText } from "../kit/display/text";
 import { palette, type CanvasUI } from "../toolkit";
 import { instruments, pads, press, rect, trigger, type Play } from "./play";
 import type { GameUIState } from "../index";
+import { isCarried } from "../inventory";
 const pickers = new WeakMap<CanvasUI, string>();
+export const pickerOpen = (ui: CanvasUI) => !!pickers.get(ui);
 export function playing(s: GameUIState) {
   return (
     !s.seated &&
@@ -63,10 +65,17 @@ export function foot(p: Play) {
     tall = a.h > a.w;
   const raw = s.inventory;
   const weapons =
-    raw?.hotbar.flatMap(({ itemId, slot }) => {
-      const item = raw.items.find((i) => i.id === itemId);
-      return item && weaponDefinitionOf(item) ? [{ item, slot }] : [];
-    }) ?? [];
+    raw?.items
+      .filter((item) => isCarried(raw, item) && weaponDefinitionOf(item))
+      .map((item) => ({
+        item,
+        slot: raw.hotbar.find((h) => h.itemId === item.id)?.slot,
+      })) ?? [];
+  function equip({ item, slot }: (typeof weapons)[number]) {
+    if (s.pending) return;
+    if (slot !== undefined) actions.inventory?.activateHotbar(slot);
+    else if (!item.equipmentSlot) actions.inventory?.equipItem(item.id);
+  }
   const choose = (key = "") => {
     pickers.set(ui, key);
     ui.invalidate();
@@ -76,12 +85,15 @@ export function foot(p: Play) {
     const options =
       picker === "swap"
         ? [
-            ...weapons.map(({ item, slot }) => ({
-              label: nameText(
-                itemDefinitionOf(item)?.name ?? item.definitionId,
-              ),
-              run: () => actions.inventory?.activateHotbar(slot),
-            })),
+            ...weapons
+              .filter(({ item }) => !item.equipmentSlot)
+              .slice(0, 7)
+              .map(({ item, slot }) => ({
+                label: nameText(
+                  itemDefinitionOf(item)?.name ?? item.definitionId,
+                ),
+                run: () => equip({ item, slot }),
+              })),
             {
               label: armed ? "Stow" : "Draw",
               run: () => press(controls, "combat"),
@@ -157,8 +169,7 @@ export function foot(p: Play) {
         (w) =>
           !w.item.equipmentSlot && w.item.definitionId !== gun?.definitionId,
       );
-      if (armed && next && actions.inventory)
-        actions.inventory.activateHotbar(next.slot);
+      if (armed && next && actions.inventory) equip(next);
       else press(controls, "combat");
     },
     { hold: () => choose("swap") },
@@ -187,7 +198,7 @@ export function foot(p: Play) {
       { hold: () => choose("quick") },
     );
   }
-  const row = tip?.rows.find((r) => r.allowed);
+  const row = !s.pending && tip?.rows.find((r) => r.allowed);
   if (tip && row) {
     const width = Math.min(208, tall ? a.w : a.w - 318);
     const box = armed
@@ -210,15 +221,4 @@ export function foot(p: Play) {
       { fontSize: 16, variant: "primary" },
     );
   }
-  const guide = actions.questGuide?.();
-  if (guide)
-    drawText(
-      ui,
-      guide.distance > 1000
-        ? (guide.distance / 1000).toFixed(1) + " km"
-        : Math.round(guide.distance) + " m",
-      right - 5,
-      a.y + (tall ? 103 : 59),
-      { align: "right", size: 16, color: palette.gold },
-    );
 }

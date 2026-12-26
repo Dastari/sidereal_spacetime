@@ -114,3 +114,12 @@ export function trigger(p: Play, r: Rect) {
     { danger: true, pressed: p.controls.isHeld("fire") },
   );
 }
+
+export function zones(ui: CanvasUI, controls: PlayerControls) {
+  const a = room(ui);
+  const { leftHanded, touchSize } = controls.bindings.settings;
+  return [
+    rect(a.x, a.y, Math.min(252, a.w - 116), 50),
+    pads(a, leftHanded, touchSize).stickZone,
+  ];
+}

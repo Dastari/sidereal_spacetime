@@ -1424,10 +1424,7 @@ export function createGameUI(
     };
   };
   const phonePlay = () =>
-    ui.phone?.playing(state) &&
-    !comms.isOpen() &&
-    !objectDetails?.isOpen() &&
-    !state.sharedEntry;
+    ui.phone?.playing(state) && !comms.isOpen() && !objectDetails?.isOpen();
   const touchHud = () => {
     const now = touchNow();
     if (!now) return;
@@ -1437,7 +1434,11 @@ export function createGameUI(
     return {
       now,
       phone: phonePlay()
-        ? ui.phone?.layout(ui, controls, !!state.combat?.enabled)
+        ? ui.phone?.layout(
+            ui,
+            controls,
+            !!state.combat?.enabled && !ui.phone?.pickerOpen(ui),
+          )
         : undefined,
       ...touchHudRects(
         bar,
@@ -2289,7 +2290,9 @@ export function createGameUI(
       "aria-description",
       `${state.modelStatus}. Connection ${state.status}. ${state.hasActor ? `${state.shipName}. ${state.interior ? "Deck" : "Flight"} view. ${state.seated ? "Control seat occupied" : state.resting ? "Seated" : "On foot"}.` : "Character entry"} ${state.error}`,
     );
-    if (windowOpen() || talking()) touch.release();
+    if (ui.phone)
+      ui.modal = menu || !state.hasActor || state.status !== "ready";
+    if (ui.phone && (windowOpen() || talking())) touch.release();
     if (kitGallery.draw()) return;
     const service = currentActions.readService?.();
     lastService = service;
@@ -2322,8 +2325,7 @@ export function createGameUI(
       return;
     }
     if (ui.phone && phonePlay() && touchNow()) {
-      instruments = [];
-      hudReadings = undefined;
+      hudReadings = readingsPart = undefined;
       touch.draw();
       ui.phone.foot({
         ui,
@@ -2336,6 +2338,10 @@ export function createGameUI(
         quick: (i) =>
           state.inventory && inventory?.quickItem(i, state.inventory),
       });
+      instruments = [
+        ...ui.hits.map((h) => h.rect),
+        ...ui.phone.zones(ui, controls),
+      ];
       return;
     }
     const berth = dockingState() ?? targetHint();
