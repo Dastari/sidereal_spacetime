@@ -19,5 +19,6 @@ export const params = {
   aimX: __t.f64(),
   aimY: __t.f64(),
   boost: __t.bool(),
+  cruise: __t.bool(),
 };
 export const returnType = __t.string()

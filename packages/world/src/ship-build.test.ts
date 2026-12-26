@@ -231,6 +231,7 @@ it("keeps the draft at a private helm and leaves no goods, progress or rows", ()
     aimX: 0,
     aimY: 0,
     boost: false,
+    cruise: false,
   };
   const before = () =>
     JSON.stringify(

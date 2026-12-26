@@ -10,7 +10,11 @@ import {
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import { DT, type Intent, type Motion } from "./index";
-import { compileFlightDefinition } from "./flight-definition";
+import { holdsCruise } from "./ifcs";
+import {
+  compileFlightDefinition,
+  compiledCruiseSpeed,
+} from "./flight-definition";
 import { toAuthoredFrameMotion, toCenterOfMassMotion } from "./flight-frame";
 import { stepSystemSpace, SYSTEM_SPACE_LIMITS } from "./system-space";
 import {
@@ -49,6 +53,7 @@ export interface DraftControls extends Intent {
   aimX: number;
   aimY: number;
   boost: boolean;
+  cruise: boolean;
 }
 export const rangeTargets = [
   { id: "practice-1", x: 0, y: 100, radius: 6 },
@@ -264,6 +269,7 @@ function fireGuns(
       gun.charge = 0;
       continue;
     }
+    if (!controls.fire) gun.charge = 0;
     const aim = scanBearing(motion, model.doc, arc, target);
     if (aim === undefined) continue;
     gun.bearing = turnMount(arc, gun.bearing, aim, dt);
@@ -340,7 +346,13 @@ export function stepDraftFlight(
     }
     f.elapsed += dt;
     state.impactWait -= dt;
-    const brakes = cruiseBrakes(f.motion, SHIP_FLIGHT_SPEED.forward);
+    const cruising = holdsCruise({
+      sprint: controls.cruise,
+      throttle: controls.throttle,
+    });
+    const brakes = cruising
+      ? []
+      : cruiseBrakes(f.motion, SHIP_FLIGHT_SPEED.forward);
     const driveMode =
       controls.boost &&
       controls.throttle > 0 &&
@@ -422,8 +434,10 @@ export function stepDraftFlight(
         mass: m.mass,
         envelope: m.envelope,
         profile,
-        maxForwardSpeed:
-          SHIP_FLIGHT_SPEED.forward * (f.boosting ? AFTERBURNER.speed : 1),
+        maxForwardSpeed: Math.max(
+          cruising ? compiledCruiseSpeed(actuators) : SHIP_FLIGHT_SPEED.forward,
+          f.boosting ? SHIP_FLIGHT_SPEED.forward * AFTERBURNER.speed : 0,
+        ),
         maxReverseSpeed: SHIP_FLIGHT_SPEED.reverse,
       },
       driveMode,

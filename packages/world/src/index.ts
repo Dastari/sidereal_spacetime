@@ -6592,6 +6592,7 @@ export const flyDraft = db.procedure(
     aimX: t.f64(),
     aimY: t.f64(),
     boost: t.bool(),
+    cruise: t.bool(),
   },
   t.string(),
   (ctx, args) => ctx.withTx((tx) => trials.flyDraft(tx, args)),

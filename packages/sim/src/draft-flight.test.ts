@@ -21,6 +21,7 @@ it("flies a Wren on its own drives and destroys only the copy on impact", () => 
     aimX: 0,
     aimY: 0,
     boost: false,
+    cruise: false,
   };
 
   let end,
