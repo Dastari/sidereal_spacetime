@@ -3,6 +3,7 @@
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
+import type { CameraLook } from "@sidereal/content/camera-looks";
 import type { ScreenFeedState } from "@sidereal/content/world-screens";
 import {
   createScreenMaterial,
@@ -13,7 +14,7 @@ import {
 
 export { glassPart } from "./screen-material";
 
-/** How a camera picture looks. */
+/** How a camera picture looks: one shader, other numbers. */
 export const FEED_LOOKS = {
   /** Its own colours under a light green cast, as of a camera for security. */
   colour: {
@@ -39,8 +40,7 @@ export const FEED_LOOKS = {
     lines: 0.8,
     contrast: 1.26,
   },
-} as const satisfies Record<string, ScreenTone>;
-export type FeedLookName = keyof typeof FEED_LOOKS;
+} as const satisfies Record<CameraLook, ScreenTone>;
 
 interface Size {
   widthM: number;

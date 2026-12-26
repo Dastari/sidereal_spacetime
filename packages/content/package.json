@@ -40,6 +40,7 @@
     "./quantum-canister": "./src/quantum-canister.ts",
     "./hull-plans": "./src/hull-plans.ts",
     "./drone-rules": "./src/drone-rules.ts",
+    "./camera-looks": "./src/camera-looks.ts",
     "./station-cameras": "./src/station-cameras.ts",
     "./station-screen-glass": "./src/station-screen-glass.ts",
     "./station-screens": "./src/station-screens.ts",

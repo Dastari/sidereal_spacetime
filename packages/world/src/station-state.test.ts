@@ -18,7 +18,7 @@ import { lockDoor } from "./station-ways";
 import { HALL, STATION, stationWorld, table } from "./station-test-world";
 import { stationSections } from "@sidereal/sim/station-sections";
 
-const HQ: [number, number] = [101, 52];
+const HQ: [number, number] = [95.6, 52.4];
 let w: ReturnType<typeof stationWorld>, plan: StationPlan;
 const now = () => ownStationState(w.as(2))[0],
   doors = () =>
