@@ -26,6 +26,12 @@ describe("DeveloperVessels", () => {
     expect(at.stage.y + at.stage.h).toBeLessThan(at.checks.y);
     expect(at.checks.y + at.checks.h).toBeLessThanOrEqual(r.y + r.h + 1);
 
+    // With nothing wrong the plan gets the room of the checks.
+    const clear = vesselsLayout(r, true, true),
+      busy = vesselsLayout(r, true);
+    expect(clear.stage.h).toBeGreaterThan(busy.stage.h + 70);
+    expect(clear.checks.y).toBeGreaterThan(clear.stage.y + clear.stage.h);
+
     // On a small screen one place holds the list, the checks and the details, and
     // the plan keeps most of it.
     for (const small of [
