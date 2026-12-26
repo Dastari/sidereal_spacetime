@@ -16,6 +16,13 @@ import {
   type BerthBoard,
   type BerthNow,
 } from "@sidereal/content/station-berth-board";
+import { DELIVERY_ROUTES } from "@sidereal/content/shop-economy";
+import {
+  SUPPLY_BOARD,
+  supplyBoardSize,
+  supplyLine,
+  type SupplyNow,
+} from "@sidereal/content/station-supply-board";
 import type {
   StationPlan,
   StationPoint,
@@ -698,6 +705,75 @@ export function berthBoard(
       );
   }
 }
+
+/** One face of the board of the supply ships: the ship, when it comes, and under it what it brings. */
+export function supplyBoard(
+  out: SignQuads,
+  spec: StationPlan["fixtures"][number],
+  facing: StationFacing,
+  floorZ: number,
+  color: string,
+  station: string,
+  ships: readonly SupplyNow[],
+) {
+  const { row, head, foot, pad, width } = SUPPLY_BOARD,
+    height = supplyBoardSize(SUPPLY_ROWS)[2] - foot;
+  const [fx, fy] = FACING_DIR[facing];
+  const page = board(
+    out,
+    [spec.at[0] - (fx * THICK_M) / 2, spec.at[1] - (fy * THICK_M) / 2],
+    floorZ + foot,
+    width,
+    height,
+    facing,
+    signColor(color),
+    0,
+    false,
+  );
+  boardLegs(out, spec.at, facing, width, floorZ, foot);
+  const left = -width / 2 + pad + 0.16,
+    right = width / 2 - pad - 0.16,
+    y0 = height / 2 - head;
+  page.text(
+    (spec.text ?? "Supply ships").toUpperCase(),
+    left,
+    y0 + 0.18,
+    0.36,
+    TEXT,
+    {
+      layer: 1,
+    },
+  );
+  page.text(station.toUpperCase(), right, y0 + 0.2, 0.24, QUIET, {
+    align: "right",
+    layer: 1,
+  });
+  page.mark("solid", 0, y0 + 0.02, width - 0.5, 0.03, signColor(color), 1);
+  for (const [i, ship] of ships.slice(0, SUPPLY_ROWS).entries()) {
+    const top = y0 - i * row;
+    page.text(ship.name.toUpperCase(), left, top - 0.5, 0.3, TEXT, {
+      layer: 1,
+    });
+    page.text(
+      (ship.news === "late" ? `Late, ${ship.when}` : ship.when).toUpperCase(),
+      right,
+      top - 0.49,
+      0.27,
+      TONE[ship.news === "late" ? "warn" : "ok"],
+      { align: "right", layer: 1 },
+    );
+    page.text(
+      fitText(supplyLine(ship).toUpperCase(), 0.24, right - left),
+      left,
+      top - 0.85,
+      0.24,
+      ship.news === "lost" ? TONE.warn : QUIET,
+      { layer: 1 },
+    );
+    if (i) page.mark("solid", 0, top, width - 0.6, 0.012, EDGE, 1);
+  }
+}
+const SUPPLY_ROWS = Object.keys(DELIVERY_ROUTES).length;
 
 /** Over a scanner gate, on both sides: a green arrow, or a red no-entry mark. */
 export function gateSign(

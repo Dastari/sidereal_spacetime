@@ -9,9 +9,13 @@ import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { createReviewedSystemBodies } from "./reviewed-system-bodies";
-import { createYellowStarRuntime } from "./yellow-star-runtime";
+import { createStarRuntime } from "./stellar-runtime";
+import { starLook } from "@sidereal/content/stars";
 import type { SpaceBodyState } from "./index";
-vi.mock("./yellow-star-runtime", () => ({ createYellowStarRuntime: vi.fn() }));
+vi.mock("./stellar-runtime", async (load) => ({
+  ...(await load<typeof import("./stellar-runtime")>()),
+  createStarRuntime: vi.fn(),
+}));
 vi.mock("./reviewed-native/runtime", () => ({
   createReviewedPlanetRuntime: vi.fn(),
 }));
@@ -58,12 +62,8 @@ function fixture() {
       root: node,
       update: vi.fn(),
       dispose: vi.fn(() => node.dispose()),
-      flareCount: 1,
-      activeFlares: 0,
-      suppressedNativeEffects: 0,
+      look: starLook("star-yellow-r001")!,
       meshes: [],
-      ejectaCount: 18,
-      convectionMaterials: 4,
     };
   };
   return {
@@ -84,14 +84,14 @@ it("keeps the old star visible until its replacement is ready and publishes only
   const f = fixture();
   try {
     const a = f.ready("a");
-    vi.mocked(createYellowStarRuntime).mockResolvedValueOnce(a);
+    vi.mocked(createStarRuntime).mockResolvedValueOnce(a);
     f.update([f.body("star")]);
     await Promise.resolve();
     expect(a.root.isEnabled()).toBe(false);
     f.update([f.body("star")]);
     expect(a.root.isEnabled()).toBe(true);
     let resolve!: (value: ReturnType<typeof f.ready>) => void;
-    vi.mocked(createYellowStarRuntime).mockImplementationOnce(
+    vi.mocked(createStarRuntime).mockImplementationOnce(
       () => new Promise((r) => (resolve = r)),
     );
     f.update([f.body("star", 0, 2)]);
@@ -112,7 +112,7 @@ it("disposes a late cancelled result without publishing it", async () => {
   const f = fixture();
   try {
     let resolve!: (value: ReturnType<typeof f.ready>) => void;
-    vi.mocked(createYellowStarRuntime).mockImplementationOnce(
+    vi.mocked(createStarRuntime).mockImplementationOnce(
       () => new Promise((r) => (resolve = r)),
     );
     f.update([f.body("gone")]);
@@ -129,21 +129,21 @@ it("disposes a late cancelled result without publishing it", async () => {
 it("bounds native retention to three and reuses a retained body when it returns into range", async () => {
   const f = fixture();
   try {
-    vi.mocked(createYellowStarRuntime).mockImplementation(
-      async (_scene, options) => f.ready(options.bodyId),
+    vi.mocked(createStarRuntime).mockImplementation(async (_scene, options) =>
+      f.ready(options.bodyId),
     );
     const bodies = ["a", "b", "c", "d"].map((id, i) => f.body(id, i * 10));
     f.update(bodies);
     await Promise.resolve();
     f.update(bodies);
     expect(f.manager.stats().retainedBodies).toBe(3);
-    expect(createYellowStarRuntime).toHaveBeenCalledTimes(3);
+    expect(createStarRuntime).toHaveBeenCalledTimes(3);
     f.update(bodies.map((b) => ({ ...b, x: 1e9 })));
     expect(f.manager.shadowCandidates().every((c) => !c.node.isEnabled())).toBe(
       true,
     );
     f.update(bodies);
-    expect(createYellowStarRuntime).toHaveBeenCalledTimes(3);
+    expect(createStarRuntime).toHaveBeenCalledTimes(3);
   } finally {
     f.dispose();
   }
@@ -315,12 +315,10 @@ it("selects the exact top-3 bodies by descending projected radius with stable ti
   const f = fixture();
   try {
     const created: string[] = [];
-    vi.mocked(createYellowStarRuntime).mockImplementation(
-      async (_scene, options) => {
-        created.push(options.bodyId);
-        return f.ready(options.bodyId);
-      },
-    );
+    vi.mocked(createStarRuntime).mockImplementation(async (_scene, options) => {
+      created.push(options.bodyId);
+      return f.ready(options.bodyId);
+    });
     // Construct 6 stars with different projected radii (closer / larger = larger projected radius),
     // including an exact tie between tieA and tieB.
     const bodies: SpaceBodyState[] = [
@@ -353,8 +351,8 @@ it("selects the exact top-3 bodies by descending projected radius with stable ti
 it("builds a disclosed destination early but shows it only once it is in range", async () => {
   const f = fixture();
   try {
-    vi.mocked(createYellowStarRuntime).mockImplementation(
-      async (_scene, options) => f.ready(options.bodyId),
+    vi.mocked(createStarRuntime).mockImplementation(async (_scene, options) =>
+      f.ready(options.bodyId),
     );
     const near = f.body("near"),
       goal = f.body("goal", 5e6),
@@ -372,11 +370,11 @@ it("builds a disclosed destination early but shows it only once it is in range",
       );
     const start = { x: 0, y: 0 };
     step(start);
-    expect(createYellowStarRuntime).toHaveBeenCalledTimes(1);
+    expect(createStarRuntime).toHaveBeenCalledTimes(1);
     step(start, { x: 5e6, y: 0 });
     await Promise.resolve();
     step(start, { x: 5e6, y: 0 });
-    expect(createYellowStarRuntime).toHaveBeenCalledTimes(2);
+    expect(createStarRuntime).toHaveBeenCalledTimes(2);
     const roots = () =>
       Object.fromEntries(
         f.manager
@@ -386,7 +384,7 @@ it("builds a disclosed destination early but shows it only once it is in range",
     expect(Object.values(roots()).filter(Boolean)).toHaveLength(1);
     step({ x: 5e6, y: 0 });
     // Arrival publishes the prepared result without a second build.
-    expect(createYellowStarRuntime).toHaveBeenCalledTimes(2);
+    expect(createStarRuntime).toHaveBeenCalledTimes(2);
     expect(Object.values(roots()).filter(Boolean)).toHaveLength(1);
   } finally {
     f.dispose();
@@ -402,7 +400,7 @@ it("hides off-screen bodies outside the camera frustum while keeping them retain
     cam.setTarget(new Vector3(0, 0, 100));
     f.scene.activeCamera = cam;
     const star = f.ready("star");
-    vi.mocked(createYellowStarRuntime).mockResolvedValueOnce(star);
+    vi.mocked(createStarRuntime).mockResolvedValueOnce(star);
     // Star at (x=0, y=-400) -> render (0, -160, +400), inside frustum;
     // star at (x=0, y=+400) -> render (0, -160, -400), behind camera.
     const behind = { ...f.body("star"), y: 400, height: -10, radius: 36 };
@@ -415,7 +413,7 @@ it("hides off-screen bodies outside the camera frustum while keeping them retain
     // Panning / moving into view re-enables immediately without rebuilding.
     f.update([inFront]);
     expect(star.root.isEnabled()).toBe(true);
-    expect(createYellowStarRuntime).toHaveBeenCalledTimes(1);
+    expect(createStarRuntime).toHaveBeenCalledTimes(1);
   } finally {
     f.dispose();
   }
@@ -424,8 +422,8 @@ it("hides off-screen bodies outside the camera frustum while keeping them retain
 it("builds the bodies of the next system behind the walls of a jump and shows them after it", async () => {
   const f = fixture();
   try {
-    vi.mocked(createYellowStarRuntime).mockImplementation(
-      async (_scene, options) => f.ready(options.bodyId),
+    vi.mocked(createStarRuntime).mockImplementation(async (_scene, options) =>
+      f.ready(options.bodyId),
     );
     const step = (covered: boolean) =>
       f.manager.update(
@@ -447,7 +445,7 @@ it("builds the bodies of the next system behind the walls of a jump and shows th
     expect(shown()).toEqual([false]);
     step(false);
     expect(shown()).toEqual([true]);
-    expect(createYellowStarRuntime).toHaveBeenCalledTimes(1);
+    expect(createStarRuntime).toHaveBeenCalledTimes(1);
   } finally {
     f.dispose();
   }
@@ -456,8 +454,8 @@ it("builds the bodies of the next system behind the walls of a jump and shows th
 it("builds the largest body of the next system while the ship is still in this one (#1637)", async () => {
   const f = fixture();
   try {
-    vi.mocked(createYellowStarRuntime).mockImplementation(
-      async (_scene, options) => f.ready(options.bodyId),
+    vi.mocked(createStarRuntime).mockImplementation(async (_scene, options) =>
+      f.ready(options.bodyId),
     );
     const here = f.body("here"),
       there = f.body("there", 5e6),
@@ -482,7 +480,7 @@ it("builds the largest body of the next system while the ship is still in this o
     expect(
       f.manager.shadowCandidates().map(({ node }) => node.isEnabled()),
     ).toEqual([true]);
-    expect(createYellowStarRuntime).toHaveBeenCalledTimes(2);
+    expect(createStarRuntime).toHaveBeenCalledTimes(2);
   } finally {
     f.dispose();
   }

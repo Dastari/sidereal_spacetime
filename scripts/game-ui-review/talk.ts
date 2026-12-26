@@ -224,6 +224,23 @@ const quests: QuestView[] = [
     tracked: false,
     way: true,
   },
+  {
+    id: "haul",
+    name: "Crate for Tumbe",
+    level: 1,
+    giver: "Freight clerk",
+    place: "Freight counter",
+    parts: [
+      "The crate did not get to Tumbe. Your deposit of 1,200 cr has paid for the goods. The freight counter has other crates.",
+    ],
+    steps: [{ text: "Hand the crate over on Tumbe", done: false }],
+    reward: { money: [{ currency: "credits", amount: 420 }], items: [] },
+    failed: "The crate was lost.",
+    gone: true,
+    ready: false,
+    tracked: false,
+    way: false,
+  },
 ];
 const log: QuestLogView = {
   quests,

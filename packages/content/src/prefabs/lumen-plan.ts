@@ -11,22 +11,24 @@ import {
   edge,
   face,
   fixture,
+  frontLights,
+  furnished,
   lockLogic,
   module,
   opening,
   prefab,
   rectTiles,
   room,
+  spotLight,
   top,
   volume,
-  furnished,
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
 
 export const LUMEN_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "au.s.lumen-plan",
-  revision: 2,
+  revision: 3,
   name: "Lumen",
   description:
     "Seedling scout: a round bow of glass and a garden you walk through on the way to the helm.",
@@ -110,6 +112,8 @@ export const LUMEN_PLAN: ShipPrefabDocumentV1 = prefab({
     module("garden-p", "hydroponics.sm", [9, 1], "fore"),
     module("garden-s", "hydroponics.sm", [9, -3], "fore"),
     module("helm", "console.navigation.sm", [13, -0.5]),
+    ...frontLights("sm", [10.5, 4], [10.5, -4]),
+    spotLight("sm", [10, -1]),
   ],
   armed: [
     armed("plasma", "fixed", "MD", [4, -1], "fore", "plasma-turret.md"),

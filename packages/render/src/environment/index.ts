@@ -1,17 +1,21 @@
-import { createFogVolume } from "./fog-volume";
+import { createAreaView, type AreaView } from "./area-view";
+import { createBodiesFirst } from "./bodies-first";
+import { createDeepRocks } from "./deep-rocks";
+import type { FogBody } from "./area-wisps";
+import { fogShine } from "./fog-shine";
 import { notifySceneViewTransition } from "../session-resources";
 import { sessionTemplate } from "../orbital-session";
-import {
-  prepareSpaceBackground,
-  type SpaceRegion,
-} from "@sidereal/sim/space-background";
+import type { SpaceRegion } from "@sidereal/sim/space-background";
 import {
   createReviewedSystemBodies,
   type ArrivalAhead,
   isReviewedSystemBody,
 } from "./reviewed-system-bodies";
 import { createGlassShaders } from "../transmission-lifecycle";
-import { orientStellarLight } from "./yellow-star-runtime";
+import type { StarSky } from "./stellar-parts";
+import { orientStellarLight } from "./stellar-runtime";
+import { createRadiationRing } from "./stellar-ring";
+import { starHeard, type StarHeard } from "./stellar-sound";
 import { createNativeIceLODRuntime } from "./native-ice-lod-runtime";
 import { createNativeVolcanicLODRuntime } from "./native-volcanic-lod-runtime";
 import { createPlanetWorkerClient } from "./planet-worker-client";
@@ -80,6 +84,7 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { spaceVista, SPACE_VISTAS } from "@sidereal/content/environment";
+import { starKind, type StarTraits } from "@sidereal/content/stars";
 import {
   surfaceVertex,
   skyVertex,
@@ -113,6 +118,8 @@ export interface SpaceBodyState {
   radius: number;
   seed: number;
   recipe?: PlanetRecipe;
+  /** What a star has of its own; without it, it is like most of its kind. */
+  star?: StarTraits;
 }
 export function material(
   scene: Scene,
@@ -216,13 +223,25 @@ export function createSpaceEnvironment(
   planetGlow.intensity = GLOW;
   planetGlow.isEnabled = false;
   const light = new Vector3(0.6, 1, -0.45).normalize();
+  /** The sky as it is, for what bends it: see `skyPlates` in the shader. */
+  const starSky: StarSky = {
+    cube: () => bakedSky?.cubeTexture,
+    bind(material) {
+      material.setTexture("nebula", nebula).setTexture("nebula2", violet);
+      material.setVector3("tint", tints.tint).setVector3("tint2", tints.tint2);
+      material.setFloat("gasStrength", tints.gas);
+    },
+  };
   const reviewedSystem = createReviewedSystemBodies(
     scene,
     root,
     planetWorker,
     heroShadows,
     planetGlow,
-    { ...options, lightDirection: light, manageGlowEnabled: false },
+    {
+      ...{ ...options, lightDirection: light },
+      ...{ manageGlowEnabled: false, sky: starSky },
+    },
   );
   const nebula = new Texture(
     SKY_URLS.nebula,
@@ -256,9 +275,12 @@ export function createSpaceEnvironment(
   const glassShaders = createGlassShaders(scene);
   let jumpCovers = false;
   const tints = { tint: new Vector3(), tint2: new Vector3(), gas: 0 };
-  const fog = workshop ? undefined : createFogVolume(scene, root);
-  let region: SpaceRegion | undefined,
-    resolve = prepareSpaceBackground(undefined);
+  const area = createAreaView(scene, root),
+    shine = fogShine(scene),
+    bodiesFirst = createBodiesFirst(() => root);
+  let fogScan = 0,
+    foggy = false;
+  let region: SpaceRegion | undefined, seen: AreaView | undefined;
   const transitDust = createTransitDust();
   const backgroundMotion = createBackgroundMotion();
   const dustField = createDustField(scene, root);
@@ -266,6 +288,7 @@ export function createSpaceEnvironment(
     root,
     options.instanceStaticAsteroids !== false,
   );
+  const deep = createDeepRocks(root, rocks);
   let disposed = false,
     active = "",
     age = 0;
@@ -307,7 +330,9 @@ export function createSpaceEnvironment(
       });
   }
   const rotationClock = createPlanetRotationClock();
-  let rotationPaused = false;
+  let rotationPaused = false,
+    heard: StarHeard | undefined,
+    radiationRing: ReturnType<typeof createRadiationRing> | undefined;
   const visibilityRotation = () =>
     rotationClock.step(performance.now(), rotationPaused || document.hidden);
   if (typeof document !== "undefined")
@@ -740,6 +765,18 @@ export function createSpaceEnvironment(
     },
     /** The sky of a jump, a shader at a time. True when it is all there. */
     prepareJump: () => jumpSky?.prepare() ?? true,
+    /** What space is like in this picture, blended (`@sidereal/sim/ambience`), and the lightning of now. */
+    get area() {
+      return seen;
+    },
+    /** The fog at the ship, for light that shines in it: 0 to 0.6, and its linear colour. */
+    get fogHere() {
+      const fog = foggy ? seen?.ambience.fog : undefined;
+      return {
+        density: Math.min(0.6, (fog?.density ?? 0) * 0.7),
+        colour: [...(fog?.glow ?? [0, 0, 0])] as [number, number, number],
+      };
+    },
     /** Nothing of ordinary space is in the picture; hide what is left behind (#248). */
     get jumpCovers() {
       return jumpCovers;
@@ -749,6 +786,8 @@ export function createSpaceEnvironment(
         () => undefined,
       );
     },
+    /** The star of the last picture, for its sound. */
+    starHeard: () => heard,
     planetBuildSnapshot() {
       return {
         ...planetWorker.snapshot(),
@@ -789,6 +828,7 @@ export function createSpaceEnvironment(
       enabled: boolean;
       planetsEnabled?: boolean;
       reducedMotion: boolean;
+      reducedFlash?: boolean;
       vx?: number;
       vy?: number;
       viewHalfExtent?: number;
@@ -803,6 +843,8 @@ export function createSpaceEnvironment(
       deckDust?: boolean;
       aspect?: number;
       bodies: readonly SpaceBodyState[];
+      /** Other ships in the scene. Asked only where there is fog, which keeps clear of them. */
+      ships?: () => FogBody[];
       /** The own ship's jump: bends the sky and hides what is left behind. */
       jump?: JumpMoment;
     }) {
@@ -822,17 +864,41 @@ export function createSpaceEnvironment(
       }
       if (region !== options.region) {
         region = options.region;
-        resolve = prepareSpaceBackground(region);
-        fog?.setRegion(region);
+        area.setRegion(region);
         notifySceneViewTransition(scene, "environment:region");
       }
-      const weights = options.region
-        ? resolve({
-            x: options.x,
-            y: options.y,
-            height: 0,
-          })
-        : [{ id: options.id, weight: 1 }];
+      if (!options.reducedMotion) age += Math.min(options.dt, 0.1);
+      seen = area.update({
+        ...{ id: options.id, region, x: options.x, y: options.y, age },
+        dt: Math.min(options.dt, 0.1),
+        camera: workshop ? null : scene.activeCamera,
+        // Of the picture before this one: at the end of a jump all is in place behind the walls.
+        hidden: jumpCovers,
+        quiet: !!options.quiet,
+        reducedFlash: !!(options.reducedFlash ?? options.reducedMotion),
+        lights: shine.take(foggy),
+        ...(foggy && {
+          ships: options.ships?.(),
+          rocks: options.bodies
+            .filter((b) => b.kind === "asteroid")
+            .map(({ x, y, radius }) => ({
+              ...{ x: x - options.x, z: options.y - y, radius },
+            })),
+        }),
+      });
+      // Clear parts of the bodies stay behind the fog. New ones come with the levels of detail.
+      foggy = seen.ambience.fog.density > 0.002 && !jumpCovers && !options.jump;
+      if (!foggy) {
+        if (fogScan) bodiesFirst(false);
+        fogScan = 0;
+      } else if (fogScan++ % 40 === 0) bodiesFirst(true);
+      const fogNow = seen.ambience.fog;
+      deep.update(
+        ...([options.x, options.y] as const),
+        foggy ? (fogNow.rocks ?? 0) * Math.min(1, fogNow.density * 1.6) : 0,
+        options.dt,
+      );
+      const weights = seen.still;
       const key = weights.map((w) => w.id + ":" + w.weight).join("|");
       if (active !== key) {
         active = key;
@@ -851,9 +917,7 @@ export function createSpaceEnvironment(
         tints.gas = gas;
         bakedSky?.update({ key, tint, tint2, gasStrength: gas, seed: 17 });
       }
-      if (!options.reducedMotion) age += Math.min(options.dt, 0.1);
       const camera = scene.activeCamera?.globalPosition ?? Vector3.Zero();
-      fog?.update(options.x, options.y, age);
       sky.position.copyFrom(camera);
       starfield.update(camera, backgroundMotion(options));
       const jumped = jumpSky?.update(
@@ -885,16 +949,32 @@ export function createSpaceEnvironment(
           entries.delete(id);
         }
       const rangePlane = updateBodyRangePlane(scene.activeCamera, farPlane);
-      const star = options.bodies.find(
-        (body) =>
-          body.appearance === "yellow-main-sequence-r013" && !unseen(body),
-      );
+      // With two stars it is the one that looks larger from here.
+      let star: SpaceBodyState | undefined,
+        size = 0;
+      for (const body of options.bodies) {
+        if (body.kind !== "star" || !starKind(body.appearance) || unseen(body))
+          continue;
+        const seen =
+          body.radius /
+          Math.max(
+            1,
+            Math.hypot(body.x - options.x, body.y - options.y, body.height),
+          );
+        if (seen > size) [star, size] = [body, seen];
+      }
+      heard = star && starHeard(star, options, age);
+      if (star) radiationRing ??= createRadiationRing(scene);
+      radiationRing?.update(star, options, age);
       if (star && primaryLight) {
         tempStarPos.set(star.x - options.x, star.height, -(star.y - options.y));
-        orientStellarLight(primaryLight, tempStarPos, camera);
+        orientStellarLight(
+          ...([primaryLight, tempStarPos, camera] as const),
+          ...([star.appearance, star.star] as const),
+        );
       }
       if (primaryLight) primaryLight.direction.negateToRef(light).normalize();
-      wallLight.update(jumped?.light);
+      wallLight.update(jumped?.light, seen.light);
       const arrival: ArrivalAhead | undefined =
         arrivalPreload(options, options.transitArrival, options.transitSpeed) ??
         options.beyond;
@@ -1063,14 +1143,15 @@ export function createSpaceEnvironment(
         scene.activeCamera instanceof TargetCamera
           ? scene.activeCamera.getTarget()
           : Vector3.Zero();
-      const dust = weights.reduce(
-        (sum, w) => sum + spaceVista(w.id).dust * w.weight,
-        0,
-      );
+      const dust = seen.ambience.dust;
       const dusty = dust > 0 && !jumpCovers && options.jump?.phase !== "travel";
       dustField.mesh.setEnabled(dusty);
       dustField.mesh.visibility = dust;
-      if (dusty) dustField.update(camera, target, transitDust(options));
+      if (dusty)
+        dustField.update(camera, target, {
+          ...transitDust(options),
+          fog: { share: Math.min(1, fogNow.density * 1.4), glow: fogNow.glow },
+        });
     },
     dispose() {
       disposed = true;
@@ -1078,6 +1159,7 @@ export function createSpaceEnvironment(
         releaseLegacyEntryGlow(entry.glowMeshes);
         entry.lodRuntime?.dispose();
       }
+      radiationRing?.dispose();
       reviewedSystem.dispose();
       planetWorker.dispose();
       if (typeof document !== "undefined")
@@ -1089,7 +1171,8 @@ export function createSpaceEnvironment(
       planetGlow.dispose();
       jumpSky?.dispose();
       starfield.dispose();
-      fog?.dispose();
+      deep.dispose();
+      area.dispose();
       bakedSky?.dispose();
       root.dispose(false, true);
       nebula.dispose();

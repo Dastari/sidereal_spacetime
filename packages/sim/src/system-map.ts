@@ -6,6 +6,7 @@ import {
   fieldWorldBounds,
   validateProceduralField,
 } from "./asteroid-fields";
+import { STAR_LIMITS } from "@sidereal/content/stars";
 import { gateLook } from "@sidereal/content/jump-gates";
 import {
   isProceduralField,
@@ -242,6 +243,35 @@ export function validateSystemMap(doc: SystemMapDocument) {
       (typeof b.appearance !== "string" || b.appearance.length > 100)
     )
       throw Error("Invalid body appearance");
+    if (b.star !== undefined) {
+      if (b.kind !== "star") throw Error(`${b.name} is not a star`);
+      const { temperatureK, ageGyr, colour } = b.star;
+      for (const [key, what] of [
+        ["radiationM", "Reach of the radiation"],
+        ["radiationPerS", "Strength of the radiation"],
+      ] as const) {
+        const value = b.star[key],
+          { min, max } = STAR_LIMITS[key];
+        if (value !== undefined) finite(value, min, max, what);
+      }
+      if (temperatureK !== undefined)
+        finite(
+          ...([temperatureK, STAR_LIMITS.temperatureK.min] as const),
+          ...([STAR_LIMITS.temperatureK.max, "Star temperature"] as const),
+        );
+      if (ageGyr !== undefined)
+        finite(
+          ageGyr,
+          STAR_LIMITS.ageGyr.min,
+          STAR_LIMITS.ageGyr.max,
+          "Star age",
+        );
+      if (
+        colour !== undefined &&
+        (typeof colour !== "string" || !/^#[0-9a-f]{6}$/i.test(colour))
+      )
+        throw Error("Invalid star colour");
+    }
   }
   let count = 0;
   for (const f of doc.fields) {

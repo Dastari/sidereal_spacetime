@@ -112,7 +112,12 @@ export interface VesselsLayout {
   /** Without room for all, the other three share one place, and this chooses. */
   readonly tabs?: Rect;
 }
-export function vesselsLayout(r: Rect, hasMap = false): VesselsLayout {
+export function vesselsLayout(
+  r: Rect,
+  hasMap = false,
+  /** Nothing is wrong: the checks need one line, and the plan gets the rest. */
+  clear = false,
+): VesselsLayout {
   const narrow = r.w < 980;
   if (narrow) {
     const upright = r.w < 620,
@@ -132,9 +137,11 @@ export function vesselsLayout(r: Rect, hasMap = false): VesselsLayout {
   const inspectorW = Math.min(380, Math.max(310, Math.round(r.w * 0.28)));
   const centerX = r.x + listW + GAP;
   const centerW = Math.max(260, r.w - listW - inspectorW - GAP * 2);
-  const checksH = hasMap
-    ? Math.min(172, Math.max(124, Math.round(r.h * 0.19)))
-    : Math.min(280, Math.max(185, Math.round(r.h * 0.38)));
+  const checksH = clear
+    ? 48
+    : hasMap
+      ? Math.min(172, Math.max(124, Math.round(r.h * 0.19)))
+      : Math.min(280, Math.max(185, Math.round(r.h * 0.38)));
   return {
     list: { x: r.x, y: r.y, w: listW, h: r.h },
     stage: {
@@ -198,7 +205,11 @@ export function createDeveloperVessels(ui: CanvasUI, id: string) {
       near: stationPlan.near,
     }),
     draw(r: Rect, p: DeveloperVesselsProps) {
-      const at = vesselsLayout(r, !!p.stage.stationMap);
+      const at = vesselsLayout(
+        r,
+        !!p.stage.stationMap,
+        !p.stage.empty && !p.stage.checks.length,
+      );
       ui.panels.push(at.list, at.stage, at.checks, at.inspector);
       if (at.tabs) {
         const pick = p.stage.stationMap?.selected,
@@ -405,6 +416,7 @@ export function createDeveloperVessels(ui: CanvasUI, id: string) {
         title: "No design selected",
       });
     } else if (!p.stage.checks.length) {
+      if (r.h < 60) return;
       drawStatusMessage(ui, id + "-checks-clear", checksBody, {
         kind: "empty",
         title: "All checks pass",
