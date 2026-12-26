@@ -1351,7 +1351,8 @@
       "weapons/plasma.sniper-rifle",
       "weapons/plasma.sniper-rifle.room",
       "weapons/stun",
-      "weapons/stun.room"
+      "weapons/stun.room",
+      "lightning/fork"
     ]
   },
   {
@@ -1653,7 +1654,11 @@
       "weapons/legend.double-feature",
       "weapons/legend.double-feature.room",
       "weapons/legend.house-edge",
-      "weapons/legend.house-edge.room"
+      "weapons/legend.house-edge.room",
+      "lightning/crack",
+      "lightning/fork",
+      "lightning/rip",
+      "lightning/roll"
     ]
   },
   {
@@ -2372,7 +2377,10 @@
       "ship/burn",
       "ship/drive-lg",
       "ship/jump-exit",
-      "ship/jump-travel"
+      "ship/jump-travel",
+      "lightning/crack",
+      "lightning/rip",
+      "lightning/roll"
     ]
   },
   {
@@ -2524,7 +2532,11 @@
       "weapons/plasma.smg",
       "weapons/plasma.smg.room",
       "weapons/plasma.sniper-rifle",
-      "weapons/plasma.sniper-rifle.room"
+      "weapons/plasma.sniper-rifle.room",
+      "lightning/crack",
+      "lightning/fork",
+      "lightning/rip",
+      "lightning/roll"
     ]
   },
   {
@@ -3152,7 +3164,11 @@
       "weapons/plasma.smg",
       "weapons/plasma.smg.room",
       "weapons/plasma.sniper-rifle",
-      "weapons/plasma.sniper-rifle.room"
+      "weapons/plasma.sniper-rifle.room",
+      "lightning/crack",
+      "lightning/fork",
+      "lightning/rip",
+      "lightning/roll"
     ]
   },
   {
@@ -4065,7 +4081,11 @@
       "weapons/laser.sniper-rifle",
       "weapons/laser.sniper-rifle.room",
       "weapons/legend.double-feature",
-      "weapons/legend.double-feature.room"
+      "weapons/legend.double-feature.room",
+      "lightning/crack",
+      "lightning/fork",
+      "lightning/rip",
+      "lightning/roll"
     ]
   },
   {
