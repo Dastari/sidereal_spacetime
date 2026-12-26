@@ -694,6 +694,7 @@ export type SceneState = {
   /** Ship logic of the loaded ship (`visible_ship_logic`): actuated door states and button lights. */
   shipLogic?: {
     doors: ReadonlyMap<string, boolean>;
+    outerOpen?: boolean;
     fields?: ReadonlySet<string>;
     panels: ReadonlyMap<string, { light: string; pressedMicros: number }>;
   };
@@ -1054,7 +1055,9 @@ async function buildWorld(
   const shipRoot = new TransformNode("ship-frame", scene);
   let vesselRoot = new TransformNode("local-vessel", scene);
   vesselRoot.parent = shipRoot;
+  let resumePlanetShaders = 0;
   const environment = createSpaceEnvironment(scene, {
+    deferPlanetShaders: () => performance.now() < resumePlanetShaders,
     shareTemperateInvariantBanks: options.shareTemperateInvariantBanks,
     instanceStaticAsteroids: options.instanceStaticAsteroids,
   });
@@ -5612,6 +5615,16 @@ async function buildWorld(
         ? stationVessel?.noticed()
         : undefined,
     update(next: SceneState) {
+      // A WebGL link can block for seconds even on an invisible planet.
+      // Give the hatch and the handover the first frames. An exterior door
+      // left open must never hold up the next planet indefinitely (#1904).
+      if (
+        !firstFrame &&
+        !engine.isWebGPU &&
+        ((next.shipLogic?.outerOpen && !state.shipLogic?.outerOpen) ||
+          !!state.eva !== !!next.eva)
+      )
+        resumePlanetShaders = performance.now() + QUIET_MS;
       if (!firstFrame && vesselPresented && state.interior && !next.eva) {
         const elsewhere = !next.awaitingInterior && isElsewhere(next);
         if (next.awaitingInterior) leaving = 0;
