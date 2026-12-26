@@ -325,6 +325,14 @@ export function createStationVessel(
       live ? ways.groundAt({ x, y }, z) : undefined,
     heightOf: (x: number, y: number, z: number) =>
       live ? ways.heightOf({ x, y }, z) : z,
+    /** Is the room at this place drawn, on whatever deck this height is? */
+    shows(x: number, y: number, z: number) {
+      const { decks } = view.station,
+        off = (deck: number) => Math.abs(decks.get(deck)!.elevationM - z),
+        deck = [...decks.keys()].sort((a, b) => off(a) - off(b))[0]!,
+        room = view.station.roomAt(deck, x, y);
+      return !room || view.rooms.visible.has(room.id);
+    },
     carry: <T extends { localX: number; localY: number; elevationM?: number }>(
       items: readonly T[],
     ) => (live ? ways.carry(items) : items),
