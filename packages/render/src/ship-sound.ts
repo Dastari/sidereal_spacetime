@@ -12,6 +12,7 @@ import {
   pressureShipSounds,
   fieldSounds,
   environmentSounds,
+  handlingSounds,
   equipmentSounds,
   stellarSounds,
   stormShipSounds,
@@ -121,7 +122,10 @@ export type LocatedLoop = Located & {
     | "shield-simmer"
     | "shield-strain"
     | "grey-fog"
-    | "text-idle";
+    | "text-idle"
+    | "crane-travel"
+    | "winch-up"
+    | "winch-down";
   /** 0..1 before distance. */
   level?: number;
   rate?: number;
@@ -192,6 +196,7 @@ for (const [revision, keys] of [
   ["r010", equipmentSounds],
   ["r011", fieldSounds],
   ["r012", environmentSounds],
+  ["r013", handlingSounds],
 ] as const)
   for (const key of keys) shipRevision.set(key, revision);
 

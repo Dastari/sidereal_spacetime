@@ -7,6 +7,7 @@ import {
   type ShipLoop,
   fieldSounds,
   environmentSounds,
+  handlingSounds,
   equipmentSounds,
   stellarSounds,
   stormShipSounds,
@@ -40,6 +41,7 @@ const rows: Record<string, Row> = Object.assign(
     "r010",
     "r011",
     "r012",
+    "r013",
   ].map((rev) => JSON.parse(file(`/audio/ship/${rev}/bank.json`).toString())),
 );
 
@@ -51,7 +53,7 @@ it("ships every cue with its catalogued takes, and every bed at the loop length"
   for (const [cue, count] of Object.entries(takes))
     expect(rows[cue]?.count, cue).toBe(count);
   const beds = Object.keys(rows).filter((k) => !(k in takes));
-  expect(beds.length).toBe(70);
+  expect(beds.length).toBe(73);
   for (const key of beds) {
     expect(rows[key].channels, key).toBe(1);
     expect(rows[key].frames, key).toBe(
@@ -108,6 +110,7 @@ it("repeats the sounds heard most often with at least four takes", () => {
 it("pins both formats by content and stays inside the download budget", () => {
   // Charge the 19 on-demand sprites separately. Four takes each, including
   // two full-length pad movements. The first-minute allowance is unchanged.
+  const handling = { opus: 0, mp3: 0 };
   const environment = { opus: 0, mp3: 0 };
   const field = { opus: 0, mp3: 0 };
   const equipment = { opus: 0, mp3: 0 };
@@ -125,29 +128,36 @@ it("pins both formats by content and stays inside the download budget", () => {
           "." + ext,
         ),
       );
-      const budget = environmentSounds.has(key)
-        ? environment
-        : fieldSounds.has(key)
-          ? field
-          : equipmentSounds.has(key)
-            ? equipment
-            : stellarSounds.has(key)
-              ? stars
-              : stormShipSounds.has(key)
-                ? storm
-                : actionShipSounds.has(key)
-                  ? actions
-                  : key === "air-loss" || key === "departure"
-                    ? notices
-                    : key === "cutter-bite" || key === "ore-split"
-                      ? mining
-                      : total;
+      const budget = handlingSounds.has(key)
+        ? handling
+        : environmentSounds.has(key)
+          ? environment
+          : fieldSounds.has(key)
+            ? field
+            : equipmentSounds.has(key)
+              ? equipment
+              : stellarSounds.has(key)
+                ? stars
+                : stormShipSounds.has(key)
+                  ? storm
+                  : actionShipSounds.has(key)
+                    ? actions
+                    : key === "air-loss" || key === "departure"
+                      ? notices
+                      : key === "cutter-bite" || key === "ore-split"
+                        ? mining
+                        : total;
       budget[ext] += data.length;
       expect(data.length, key).toBe(row[ext].bytes);
       expect(createHash("sha256").update(data).digest("hex"), key).toBe(
         row[ext].sha256,
       );
     }
+  // Three local motors and thirteen four-take cues. No first-minute preload.
+  for (const key of handlingSounds)
+    expect(rows[key].count, key).toBe(key in takes ? 4 : 1);
+  expect(handling.opus).toBeLessThanOrEqual(652_304);
+  expect(handling.mp3).toBeLessThanOrEqual(752_720);
   // Five guarded field and terminal loops, sixteen four-take events.
   // Keep the additional on-demand downloads separate from speculative loading.
   for (const key of environmentSounds)
