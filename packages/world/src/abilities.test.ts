@@ -412,6 +412,26 @@ test("Push It gives a quarter more for wear every second, and ends before the pa
   expect(pushed.map((row: any) => row.id)).not.toContain(id);
 });
 
+test("a pushed part wears as much on a server whose steps are late (#1790)", () => {
+  const worn = (stepMs: number) => {
+    const p = world(),
+      objectId = "mount:reactor",
+      id = `${p.shipId}|${objectId}`;
+    p.operator((ctx) =>
+      ctx.db.pushedPart.insert({
+        ...{ id, shipId: p.shipId, objectId, characterId: p.me },
+        untilMicros: ctx.timestamp.microsSinceUnixEpoch + 60_000_000n,
+      }),
+    );
+    p.w.stepWorldTicks(6_000 / stepMs, BigInt(stepMs) * 1000n);
+    const { hp, maxHp } = p.db.shipComponentDamage.id.find(id)!;
+    return 1 - hp / maxHp;
+  };
+  expect(worn(50)).toBeCloseTo(6 * ABILITY_RULES.pushWear, 6);
+  for (const late of [100, 150, 200])
+    expect(worn(late)).toBeCloseTo(6 * ABILITY_RULES.pushWear, 6);
+});
+
 test("A pushed reactor gives more power and a pushed engine more thrust", () => {
   const push = (p: ReturnType<typeof world>, ...mounts: string[]) =>
     p.operator((ctx) => {
@@ -480,6 +500,38 @@ test("A pushed reactor gives more power and a pushed engine more thrust", () => 
   const gain = speed("xl-p", "xl-s") / speed();
   expect(gain).toBeGreaterThan(1.1);
   expect(gain).toBeLessThan(1.3);
+});
+
+test("Light Touch: a ship steered by hand brakes and turns 10% harder, and the same ship by itself does not", () => {
+  /** What half a second of these controls changes on a ship that flies ahead, below the speed where
+   * the brake of the cruise drive takes over. */
+  const change = (turn: number, byHand: boolean, ...nodes: string[]) => {
+    const p = world(...nodes),
+      motion = () => shipMotionOf<ShipMotionRow>(p.db, p.shipId)!;
+    p.w.stepShipPowerTicks(40);
+    if (byHand) sitAtHelm(p);
+    const start = { ...motion(), heading: 0, omega: 0, vx: 0, vy: 15 };
+    p.operator((ctx) => saveShipMotion(ctx.db, start));
+    for (let i = 1n; i <= 10n; i++) {
+      if (byHand)
+        p.call((ctx) =>
+          worldModule.setIntent(ctx, {
+            ...{ sequence: i, throttle: 0, turn },
+            ...{ dx: 0, dy: 0, sprint: false },
+          }),
+        );
+      p.w.stepWorldTicks(1);
+    }
+    return turn ? Math.abs(motion().omega) : 15 - motion().vy;
+  };
+  for (const turn of [0, 1]) {
+    const plain = change(turn, true);
+    expect(plain).toBeGreaterThan(0.01);
+    const gain = change(turn, true, "light-touch") / plain;
+    expect(gain).toBeGreaterThan(1.07);
+    expect(gain).toBeLessThan(1.12);
+  }
+  expect(change(0, false, "light-touch")).toBeCloseTo(change(0, false), 6);
 });
 
 const offerIn = (rows: any[], ability: string) =>

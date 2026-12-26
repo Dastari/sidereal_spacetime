@@ -107,7 +107,7 @@ test("a launcher fires its own missiles, fills up from aboard, and is unloaded b
       ...{ visitId: visit.visitId, deckId: visit.deckId },
       ...{ returnEndsMicros: 0n, serverTick: 0n, revision: 1n },
     });
-    stepOutsideReach(ctx, 0n);
+    stepOutsideReach(ctx, 200_000n);
   });
   expect(reachable()).toContain(box);
 
@@ -150,6 +150,41 @@ test("a launcher fires its own missiles, fills up from aboard, and is unloaded b
   );
   expect(db.inventoryItem.id.find(item!.id)?.containerId).toBe(bag.id);
   expect(missiles(launcher)).toBe(tubes - 1);
+
+  // A friend beside the same launcher: closed, until the owner gives the use of the cargo.
+  const ben = world.connectDevPlayer("ben-rounds"),
+    friend = world.enterPlayer(ben, "Ben"),
+    body = db.evaBody.characterId.find(characterId)!,
+    own = db.constructionLocation.characterId.find(friend.characterId)!,
+    friendReaches = () => {
+      harness.withReducerTx(world.operatorAuth, (ctx) =>
+        stepOutsideReach(ctx, 0n),
+      );
+      return [
+        ...worldModule.ownReachableCargoContainers(
+          harness.viewContext(ben.auth),
+        ),
+      ].some((c) => c.id === box);
+    };
+  harness.withReducerTx(world.operatorAuth, (ctx) => {
+    ctx.db.constructionLocation.characterId.delete(friend.characterId);
+    ctx.db.evaBody.insert({
+      ...{ ...body, characterId: friend.characterId, owner: ben.identity },
+      ...{ visitId: own.visitId, deckId: own.deckId },
+    });
+  });
+  expect(friendReaches()).toBe(false);
+  const share = (allow: boolean, expectedRevision: bigint) =>
+    harness.withReducerTx(alice.auth, (ctx) =>
+      worldModule.setShipInventoryGrant(ctx, {
+        ...{ shipId, granteeId: friend.characterId, allow, expectedRevision },
+        ...{ durationSeconds: 600, operationId: `share-${allow}` },
+      }),
+    );
+  share(true, 0n);
+  expect(friendReaches()).toBe(true);
+  share(false, 1n);
+  expect(friendReaches()).toBe(false);
 });
 
 test("a ship with full weapons costs a glance at its short row, never its plan (#616)", () => {

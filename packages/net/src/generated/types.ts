@@ -6975,6 +6975,16 @@ export const StationShopStock = __t.object("StationShopStock", {
 });
 export type StationShopStock = __Infer<typeof StationShopStock>;
 
+export const StationSight = __t.object("StationSight", {
+  characterId: __t.string(),
+  stationId: __t.string(),
+  deck: __t.i32(),
+  roomId: __t.option(__t.string()),
+  stamp: __t.string(),
+  roomsJson: __t.string(),
+});
+export type StationSight = __Infer<typeof StationSight>;
+
 export const StationStockChange = __t.object("StationStockChange", {
   id: __t.string(),
   stationId: __t.string(),

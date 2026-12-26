@@ -340,6 +340,7 @@ import {
   STEP_MICROS,
   stepWindow,
   wakingSteps,
+  noteStepBefore,
 } from "./world-clock";
 import { DRIFT, type Watch } from "./world-drift";
 import { worldDrift } from "./world-drift-tables";
@@ -560,7 +561,7 @@ import * as shipWakes from "./ship-wake";
 import * as skillPacts from "./skill-pacts";
 import * as abilities from "./abilities";
 import * as droneForeman from "./drone-foreman";
-import { ventedUntil } from "./ability-state";
+import { effectsOf, ventedUntil } from "./ability-state";
 import * as medkits from "./medkit-use";
 import { handRepair, handRepairEnd } from "./hand-repair-tables";
 import { workAtFieldBench } from "./field-bench";
@@ -1312,6 +1313,7 @@ const db = schema(
     stationFound: stationPlanTables.stationFound,
     stationVisit: stationPlanTables.stationVisit,
     stationOutlook: stationPlanTables.stationOutlook,
+    stationSight: stationPlanTables.stationSight,
     stationBerthClaim: stationDockingTables.stationBerthClaim,
     stationBerthState: stationDockingTables.stationBerthState,
     hangarGuest: stationDockingTables.hangarGuest,
@@ -2504,6 +2506,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
   try {
     // Until ship power runs, the clock row still holds the step before this one.
     const previous = stepWindow(ctx.db);
+    noteStepBefore(previous?.last);
     componentCatalog.syncComponentSnapshots(ctx.db);
     migrateSolarSystem(ctx.db, ctx.timestamp.microsSinceUnixEpoch);
     fillPlaces(ctx.db);
@@ -2780,6 +2783,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         },
         pushedDrives: (shipId) =>
           hasPushed ? abilities.pushedDrives(ctx, shipId) : undefined,
+        jetPush: (characterId) => effectsOf(ctx.db, characterId).jetPush,
         runningDark: (shipId) =>
           hasRunningDark && runningDark.isRunningDark(ctx.db, shipId),
         untouchable: (shipId) =>
@@ -3019,8 +3023,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       ) {
         exploration.stepExploration(ctx, actor);
         // Once a second is enough to notice a stop at a station.
-        if (lifecycle.authorityTick(ctx) % 20n === 0n)
-          progression.payStationVisit(ctx, actor);
+        if (secondChanged) progression.payStationVisit(ctx, actor);
       }
       const now = ctx.timestamp.microsSinceUnixEpoch;
       const held = admitted && holdsWalk(ctx, actor, command) ? command : null;
@@ -3068,7 +3071,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     }
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
-    if (!asleep && lifecycle.authorityTick(ctx) % 20n === 0n) {
+    if (!asleep && secondChanged) {
       stationJobs.stepStationJobs(ctx);
       quests.stepQuestVisits(ctx);
       quests.stepQuestTimes(ctx);
@@ -3097,9 +3100,13 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     );
     if (placesResult.changed)
       shipMountActivations.syncScannerSight(ctx, placesResult.motionsById);
-    if (secondChanged) findPlaces(ctx);
+    if (secondChanged) {
+      stationWays.checkStationSights(ctx.db);
+      findPlaces(ctx);
+    }
     if (movedLately) refreshSignals(ctx, movedLately);
   } finally {
+    noteStepBefore(undefined);
     restoreCaller();
   }
 }

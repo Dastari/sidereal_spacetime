@@ -91,6 +91,7 @@ import {
   deckCollisionWithoutCrates,
 } from "./tractor-beam";
 import { shipMotionOf } from "./ship-motion";
+import { stepStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -588,7 +589,7 @@ export function stepStationCargo(ctx: Context) {
         activeLifts.add(row.stationId);
     for (const stationId of activeLifts) stepStationWaysFor(ctx, stationId);
   }
-  if ((now(ctx) / 50_000n) % 10n) return;
+  if (!stepStarts(now(ctx), 500_000n)) return;
   const releases = take(ctx.db.stationCargoRelease.iter());
   for (const place of ["lift", "landing"])
     for (const crate of take(ctx.db.stationCrate.by_place.filter(place)))

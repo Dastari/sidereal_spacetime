@@ -82,7 +82,9 @@ export function visibleWakesView(ctx: ReadContext) {
     ...ctx.db.shipWake.by_system.filter(origin.admitted.systemId),
   ].flatMap(({ id, x, y, heading, hull, jumpedMicros, characterId }) => {
     const own = characterId === me.id;
-    return (own || reads) && withinSpaceDiscovery(origin.point, { x, y })
+    return (own || reads) &&
+      withinSpaceDiscovery(origin.point, { x, y }) &&
+      origin.sees({ x, y })
       ? [{ id, x, y, heading, hull, jumpedMicros, own }]
       : [];
   });

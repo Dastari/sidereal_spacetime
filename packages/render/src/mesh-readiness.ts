@@ -1,5 +1,6 @@
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import type { Scene } from "@babylonjs/core/scene";
 import { steps, type Pause } from "./steps";
 
 /** The draw cohort beneath a hidden staging root. Respect disabled child groups
@@ -67,6 +68,12 @@ export function waitForRenderRoot(
     check();
   });
 }
+
+/** The pause between two frames, for `buildShadersAhead`. */
+export const framePassed = (scene: Scene) =>
+  new Promise<void>((done) =>
+    scene.onAfterRenderObservable.addOnce(() => done()),
+  );
 
 /** Builds the shaders of meshes that will be shown, a step for each frame. The
  * lights must be on them already; the light budget of new materials counts them after this task. A slow graphics card gets a second at most. */

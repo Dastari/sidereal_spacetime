@@ -316,7 +316,18 @@ export function loadRig(ctx: Context, shipId: string) {
       ),
     );
   }
-  return { ...binding, ready, lack };
+  // Cool Hands: the guns of whoever sits at the helm hit in full further out, also those that fire by themselves.
+  const { gunRange } = effectsOf(ctx.db, occupantOf(ctx, shipId)),
+    arcs =
+      gunRange === 1
+        ? binding.arcs
+        : binding.arcs.map((arc) => {
+            const weapon = binding.installed(arc.mount)?.weapon;
+            return weapon && weapon.class !== "missile"
+              ? { ...arc, reach: gunRange }
+              : arc;
+          });
+  return { ...binding, arcs, ready, lack };
 }
 type Rig = NonNullable<ReturnType<typeof loadRig>>;
 /** What fires: a ship with its prefab, or a battery of a station, whose mounts
@@ -2301,7 +2312,10 @@ export function ownScannerPlot(ctx: ReadContext) {
           channel,
           station,
           // Chart key only: no game action takes it and it does not name the ship.
-          contactId: mark(id),
+          // Going dark ends the old mark, so nobody can tell that it is the same ship (#1786).
+          contactId: mark(
+            !station && isRunningDark(ctx.db, id) ? `${id}|dark` : id,
+          ),
           x: Math.round(point.x / 100) * 100 || 0,
           y: Math.round(point.y / 100) * 100 || 0,
         };
