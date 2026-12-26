@@ -944,6 +944,12 @@
   "/assets/ship-components/icons-r001/capacitor.sm.webp?v=6afa6bec": [
     6, 59, 122, 197
   ],
+  "/assets/ship-components/icons-r001/computer-core.lg.webp?v=d3da6f9d": [
+    0, 0, 112, 160
+  ],
+  "/assets/ship-components/icons-r001/computer-core.md.webp?v=d41af23a": [
+    0, 0, 74, 160
+  ],
   "/assets/ship-components/icons-r001/computer-core.sm.webp?v=d2aa2949": [
     6, 42, 122, 214
   ],
@@ -1040,6 +1046,12 @@
   "/assets/ship-components/icons-r001/laser-cannon.sm.webp?v=1379f444": [
     28, 12, 228, 244
   ],
+  "/assets/ship-components/icons-r001/life-support.lg.webp?v=55fa8c68": [
+    0, 0, 126, 160
+  ],
+  "/assets/ship-components/icons-r001/life-support.md.webp?v=b2a0a0d7": [
+    0, 0, 116, 160
+  ],
   "/assets/ship-components/icons-r001/life-support.sm.webp?v=862a653f": [
     40, 12, 152, 244
   ],
@@ -1060,6 +1072,9 @@
   ],
   "/assets/ship-components/icons-r001/magazine.torpedo.lg.webp?v=83f10f4f": [
     0, 0, 160, 146
+  ],
+  "/assets/ship-components/icons-r001/mining-laser.lg.webp?v=d7c93f4e": [
+    0, 0, 159, 127
   ],
   "/assets/ship-components/icons-r001/mining-laser.md.webp?v=7260a9b5": [
     0, 0, 160, 144
@@ -1139,6 +1154,12 @@
   "/assets/ship-components/icons-r001/resonance-drive.aurelian.sm.webp?v=1fc1199a": [
     28, 10, 227, 194
   ],
+  "/assets/ship-components/icons-r001/sensor-dish.lg.webp?v=2b06dd9d": [
+    0, 0, 110, 160
+  ],
+  "/assets/ship-components/icons-r001/sensor-dish.md.webp?v=e2e5b343": [
+    0, 0, 114, 160
+  ],
   "/assets/ship-components/icons-r001/sensor-dish.sm.webp?v=608ee69b": [
     6, 52, 122, 204
   ],
@@ -1183,6 +1204,9 @@
   ],
   "/assets/ship-components/icons-r001/thrust-block.xl.webp?v=642d036c": [
     0, 0, 160, 134
+  ],
+  "/assets/ship-components/icons-r001/tractor-projector.lg.webp?v=364986ec": [
+    0, 0, 128, 160
   ],
   "/assets/ship-components/icons-r001/tractor-projector.md.webp?v=42ec3d62": [
     0, 0, 128, 160

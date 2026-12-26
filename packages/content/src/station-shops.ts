@@ -576,7 +576,12 @@ export const STATION_SHOPS: readonly StationShop[] = [
       { section: "Power and cooling", goods: ["ship-power"], parts: "small" },
       {
         section: "Air and computers",
-        ids: ["part.life-support.sm", "part.computer-core.sm"],
+        ids: [
+          "part.life-support.sm",
+          "part.life-support.md",
+          "part.computer-core.sm",
+          "part.computer-core.md",
+        ],
       },
       { section: "Quantum fuel", goods: ["ship-fuel"] },
     ],
@@ -621,6 +626,7 @@ export const STATION_SHOPS: readonly StationShop[] = [
       },
       { section: "Guns", goods: ["ship-gun"], parts: "showroom" },
       { section: "Shields", goods: ["shield"], parts: "showroom" },
+      { section: "Sensors", ids: ["part.sensor-dish.md"] },
       {
         section: "Mining",
         ids: ["part.mining-laser.md", "part.tractor-projector.md"],
