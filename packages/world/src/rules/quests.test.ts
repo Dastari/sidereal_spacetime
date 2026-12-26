@@ -571,6 +571,26 @@ describe("the work of the people on the stations", () => {
       abandonQuest(w.as(1), { questId: id });
     }
   });
+  test("one list of offers per pass still excludes the wanted visitor", () => {
+    w.add(2, [0, 0]);
+    w.db.crewPassSwitch = table("id");
+    w.db.crewPassSwitch.insert({ id: 0, generation: "crew" });
+    w.db.lawCase.insert({ characterId: "c2", stationId: STATION });
+    const reads = vi.spyOn(w.db.contentDefinitionHead.by_kind, "filter");
+    stepStationWork(w.as(1));
+    expect(reads.mock.calls.filter(([kind]) => kind === "quest")).toHaveLength(
+      1,
+    );
+    expect(ownStationWork(w.as(1))).toContainEqual(
+      expect.objectContaining({ name: "Short weight" }),
+    );
+    expect(ownStationWork(w.as(2))).toEqual([]);
+    w.db.lawCase.characterId.delete("c2");
+    stepStationWork(w.as(1));
+    expect(ownStationWork(w.as(2))).toContainEqual(
+      expect.objectContaining({ name: "Short weight" }),
+    );
+  });
   test("who has work is known to that player, follows a deal at once and is not written twice", () => {
     const shown = () =>
       ownStationWork(w.as(1)).map((one: any) => [one.npcId, one.name]);

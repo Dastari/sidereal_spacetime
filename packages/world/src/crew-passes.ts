@@ -13,8 +13,7 @@ import {
   type AnonymousViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
-import { activeCharacterFor } from "./active-character";
-import { placedContext } from "./character-place";
+import { activeCharacterFor, activeCharacterIdFor } from "./active-character";
 import { crewRows } from "./construction-passenger-views";
 import { hasGameReadAccess } from "./game-read-access";
 import { lastingSecret } from "./lasting-secret";
@@ -27,14 +26,9 @@ import { personOf } from "./station-outside";
 import {
   stationPeople,
   stationPlace,
-  stationSight,
   stationStructureOf,
 } from "./station-visit";
-import {
-  checkStationSights,
-  stationRoomInView,
-  stationSeenAt,
-} from "./station-ways";
+import { checkStationSights, stationSeenAt } from "./station-ways";
 import { leaveOutQueryBuilder } from "./view-query-builder";
 
 type Schema = InferSchema<typeof world>;
@@ -80,6 +74,8 @@ export function setCrewPasses(
     db.crewReady.connectionId.delete(row.connectionId);
   for (const row of [...db.stationSeen.iter()])
     db.stationSeen.characterId.delete(row.characterId);
+  for (const row of [...db.watchSignalState.iter()])
+    db.watchSignalState.stationId.delete(row.stationId);
   if (args.on) {
     db.crewPassSwitch.insert({ id: 0, generation: args.operationId });
     checkStationSights(db);
@@ -106,22 +102,27 @@ function room(ctx: Shared, stationId: string, roomId: string) {
   if (!station?.rooms.has(roomId)) return;
   const bodies = [],
     readers: string[] = [];
-  for (const person of stationPeople(ctx, stationId)) {
+  // Filter before reading a body. The shared position view needs exact
+  // character rows for this room only. The personal views still use places.
+  for (const person of stationPeople(
+    ctx,
+    stationId,
+    "",
+    (visit) =>
+      !visit.linkId &&
+      stationSeenAt(ctx, {
+        station,
+        stationId,
+        deck: visit.deck,
+        visit,
+      })?.sharedRoom === roomId,
+  )) {
     const { body, visit } = person;
-    // No hangars (stationPeople's default), stairs, lifts or hatches.
-    if (visit.linkId) continue;
-    const seen = stationSeenAt(ctx, {
-      station,
-      stationId,
-      deck: visit.deck,
-      visit,
-    });
-    if (seen?.sharedRoom !== roomId) continue;
     bodies.push(personOf(stationId, person));
     if (
       !body.connected ||
       !hasGameReadAccess(ctx.db, body.owner) ||
-      activeCharacterFor(ctx.db, body.owner)?.id !== body.id
+      activeCharacterIdFor(ctx.db, body.owner) !== body.id
     )
       continue;
     for (const session of ctx.db.authSession.by_owner.filter(body.owner))
@@ -147,8 +148,10 @@ function ownRoom(ctx: View) {
   if (!actor?.connected) return;
   const place = stationPlace(ctx, actor);
   if (!place || place.hangarId || place.visit.linkId) return;
-  const id = stationRoomInView(ctx, place);
-  if (!id || !stationSight(ctx, place).seesRoom(id)) return;
+  // sharedRoom is set only when this person sees the room and is
+  // visible there alone. Their outlook through other doors is irrelevant.
+  const id = stationSeenAt(ctx, place)?.sharedRoom;
+  if (!id) return;
   const group = room(ctx, place.stationId, id);
   if (group?.bodies.some(({ body }) => body.id === actor.id)) return group;
 }
@@ -178,9 +181,8 @@ export function roomCrew(raw: Shared, { pass }: { pass: string }) {
     !area.every((x) => typeof x === "string")
   )
     return [];
-  const ctx = placedContext(raw),
-    group = room(ctx, area[0], area[1]);
-  return group?.pass === pass ? crewRows(ctx, group.bodies) : [];
+  const group = room(raw, area[0], area[1]);
+  return group?.pass === pass ? crewRows(raw, group.bodies) : [];
 }
 
 /** Pages that do not understand the pass, or have not received their rows

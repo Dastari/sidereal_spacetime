@@ -147,6 +147,21 @@ const caseOf = (row: PersonRow): WatchCase => ({
   sinceMs: row.sinceMs,
   harmMs: row.harmMs,
 });
+/** Every drone watcher needs the same lamp signal. Rebuild it once per
+ * station when a case opens or closes, including a departure mid-warning. */
+function alarmAt(db: ReadContext["db"], stationId: string) {
+  for (const person of db.watchPerson.by_station.filter(stationId))
+    if (person.stage) return true;
+  return false;
+}
+function refreshSignal(ctx: Context, stationId: string) {
+  const table = ctx.db.watchSignalState;
+  if (!table || !ctx.db.crewPassSwitch?.id.find(0)) return;
+  const old = table.stationId.find(stationId),
+    alarm = alarmAt(ctx.db, stationId);
+  if (!old) table.insert({ stationId, alarm });
+  else if (old.alarm !== alarm) table.stationId.update({ stationId, alarm });
+}
 function savePerson(
   ctx: Context,
   characterId: string,
@@ -176,6 +191,9 @@ function savePerson(
     changed(old, { ...row, owner: old.owner })
   )
     ctx.db.watchPerson.characterId.update(row);
+  if (old?.stage && old.stationId !== stationId)
+    refreshSignal(ctx, old.stationId);
+  if (!!base.stage !== !!row.stage) refreshSignal(ctx, stationId);
 }
 /** A patrol hears everything loud in its rooms. */
 function onBeat(ctx: Context, characterId: string) {
@@ -430,7 +448,9 @@ export function attackedPerson(
   charge(ctx, attackerId, stationId, "person");
 }
 export function leaveWatch(ctx: Context, characterId: string) {
+  const old = ctx.db.watchPerson?.characterId.find(characterId);
   ctx.db.watchPerson?.characterId.delete(characterId);
+  if (old?.stage) refreshSignal(ctx, old.stationId);
 }
 
 // ------------------------------------------------------------------------ step
@@ -439,6 +459,8 @@ export function leaveWatch(ctx: Context, characterId: string) {
 export function stepStationWatch(ctx: Context, stationId: string) {
   const station = stationStructureOf(ctx, stationId);
   if (!station || !ctx.db.watchPerson) return;
+  if (!ctx.db.watchSignalState?.stationId.find(stationId))
+    refreshSignal(ctx, stationId);
   securityLooks(ctx, stationId, station);
   for (const floor of floorsOf(station))
     stepFloor(ctx, stationId, station, floor);
@@ -810,8 +832,8 @@ export function watchSees(ctx: ReadContext) {
       .map((id) => own.stationId + MARK + id),
     // Told to behave is not the warning before fire.
     notice: own.stage && !own.harmMs ? "wary" : own.stage,
-    alarm: [...ctx.db.watchPerson.by_station.filter(own.stationId)].some(
-      (p) => p.stage,
-    ),
+    alarm:
+      ctx.db.watchSignalState?.stationId.find(own.stationId)?.alarm ??
+      alarmAt(ctx.db, own.stationId),
   };
 }

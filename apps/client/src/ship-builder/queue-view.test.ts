@@ -9,6 +9,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { partMaterials } from "@sidereal/content/ship-materials";
 import { WREN_PLAN } from "@sidereal/content/prefabs";
+import { SHIP_BUILD_CATALOG_REVISION } from "@sidereal/content/ship-components-source";
+import { prefabComponentCatalogAt } from "@sidereal/content/ship-prefab-catalog";
 import { prefabComponentCatalogFor } from "@sidereal/sim/prefab-catalog";
 import { createShipDesign } from "./design";
 import {
@@ -17,7 +19,7 @@ import {
   type ShipBuildQueueRow,
 } from "./queue-view";
 import { queueRepairBays } from "./queue-bays";
-import { orderView, shelfGroups } from "./view";
+import { orderView, shelfGroups, swapGroups } from "./view";
 
 const catalog = prefabComponentCatalogFor("ship-components-v1@1");
 
@@ -58,6 +60,28 @@ const baseQueue = (
 });
 
 describe("Ship Hall build queue UI states (#986)", () => {
+  it("shows the part needed for an upgrade on the shelf and when swapping (#2089)", () => {
+    const design = createShipDesign(
+      WREN_PLAN,
+      prefabComponentCatalogAt(SHIP_BUILD_CATALOG_REVISION),
+    );
+    const queue = {
+      ownPart: (id: string) => (id === "part.radiator.t2.md" ? 1 : 0),
+    };
+    const upgrades = ["radiator.t2.md", "radiator.t3.md"];
+    const radiator = design.pieces.find((p) => p.what === "radiator.md")!;
+    design.startSwap(radiator.id, upgrades);
+    for (const groups of [
+      swapGroups(design, undefined, queue),
+      shelfGroups(design, undefined, queue),
+    ]) {
+      const parts = groups.flatMap((group) => group.parts);
+      expect(
+        upgrades.map((id) => parts.find((p) => p.id === id)?.price),
+      ).toEqual(["Yours", "Need 1 part"]);
+    }
+  });
+
   it("not enough material: shows required/at-hand sources, time, Start building, and blocks with missing item", () => {
     const design = designWithSecondBunk();
     const bunkMats = partMaterials("crew-bunk.sm", 145);

@@ -965,7 +965,9 @@ export function createWebGPUPipelinePrewarm(
         let promises: Promise<GPURenderPipeline>[];
         try {
           promises =
-            target.mrt || built.instanced
+            target.mrt ||
+            built.instanced ||
+            (isolated && built.entries.some((entry) => entry.alphaMode))
               ? createIsolatedPipelinesAsync(
                   webgpuEngine as unknown as WebGPUEngine,
                   target.prepass,

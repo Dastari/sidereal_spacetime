@@ -340,6 +340,7 @@ export function orderPeople(
   ctx: Context,
   characterId: string,
   stationId: string,
+  offers?: Map<string, { npcId: string; name: string; ready: boolean }[]>,
 ) {
   if (!ctx.db.stationOrder) return [];
   const own = ordersOf(ctx, characterId).find((o) => o.state === "taken");
@@ -351,6 +352,8 @@ export function orderPeople(
       ? [{ npcId: keeperOf(ctx, own), name: orderName(own), ready: true }]
       : [];
   }
+  const cached = offers?.get(stationId);
+  if (cached) return cached;
   const people = new Map<string, { npcId: string; name: string }>();
   for (const order of [...ctx.db.stationOrder.by_station.filter(stationId)]
     .filter((o) => o.state === "open")
@@ -359,7 +362,9 @@ export function orderPeople(
     if (!people.has(keeper))
       people.set(keeper, { npcId: keeper, name: orderName(order) });
   }
-  return [...people.values()].map((one) => ({ ...one, ready: false }));
+  const open = [...people.values()].map((one) => ({ ...one, ready: false }));
+  offers?.set(stationId, open);
+  return open;
 }
 const orderName = (order: Order) =>
   `Bring ${order.quantity} kg of ${goodsName(order)}`;

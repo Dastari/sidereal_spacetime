@@ -152,6 +152,7 @@ export function createStructureDoors(
     mesh.isPickable = false;
     mesh.alwaysSelectAsActiveMesh = true;
     setMeshRole(mesh, "equipment");
+    if (name === "gate" || name === "hatch") mesh.metadata.flightDoor = true;
     staysSolid(mesh);
     return mesh;
   };

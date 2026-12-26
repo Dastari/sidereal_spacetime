@@ -254,6 +254,13 @@ function wallLines({ original, ship, catalog }: ShipDesign): ChangeItem[] {
   });
 }
 
+function queuePartPrice(design: ShipDesign, id: string, available: number) {
+  if (available > 0) return "Yours";
+  const bill = pieceMaterialBill("part", id, design.catalog);
+  // The row already names the finished part that the drones need to install.
+  return bill[shipPartItemId(id)] ? "Need 1 part" : materialCostLabel(bill);
+}
+
 /** Everything one can take, with its price (or material in queue mode) and why it cannot be had. */
 export function shelfGroups(
   design: ShipDesign,
@@ -292,12 +299,7 @@ export function shelfGroups(
             id: part.id,
             name: part.label,
             size: tiles(part.cells),
-            price:
-              own > taken
-                ? "Yours"
-                : materialCostLabel(
-                    pieceMaterialBill("part", part.id, design.catalog),
-                  ),
+            price: queuePartPrice(design, part.id, own - taken),
             picture: shipPartIcon(part.id),
             ...(off ? { off } : {}),
           },
@@ -497,9 +499,7 @@ export const swapGroups = (
       name: design.name(id),
       size: tiles(design.catalog.get(id)!.cells),
       price: queueMode
-        ? queueMode.ownPart(shipPartItemId(id)) > 0
-          ? "Yours"
-          : materialCostLabel(pieceMaterialBill("part", id, design.catalog))
+        ? queuePartPrice(design, id, queueMode.ownPart(shipPartItemId(id)))
         : shop
           ? credits(shop.part(id)?.price ?? 0)
           : "",

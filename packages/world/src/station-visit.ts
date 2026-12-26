@@ -24,6 +24,7 @@ import {
   stationPersonRooms,
   stationRoomsOfPerson,
   stationRoomsToSend,
+  stationSeenAt,
 } from "./station-ways";
 import { stationStructureFor } from "./station-plans";
 
@@ -152,6 +153,9 @@ export function* stationPeople(
   ctx: StationReadContext,
   stationId: string,
   hangarId = "",
+  include?: (
+    visit: NonNullable<ReturnType<Db["stationVisit"]["characterId"]["find"]>>,
+  ) => boolean,
 ) {
   for (const visit of ctx.db.stationVisit?.by_station?.filter(stationId) ??
     []) {
@@ -161,6 +165,7 @@ export function* stationPeople(
       hangarId !== ALL_HANGARS
     )
       continue;
+    if (include && !include(visit)) continue;
     const body = ctx.db.character.id.find(visit.characterId);
     if (body?.shipId === stationId)
       yield {
@@ -187,13 +192,35 @@ export function stationDeckOf(ctx: StationReadContext, characterId: string) {
  * must ask this for each row.
  */
 export function stationSight(ctx: StationReadContext, place: StationPlace) {
-  const rooms = stationRoomsToSend(ctx, place);
+  // People in the same shared room already see one another. Reading
+  // the outlook here would repeat every crew view when somebody walks
+  // past a window, even if no one is on the other side.
+  let seen: ReadonlySet<string> | undefined, shared: string | undefined;
+  const rooms = () => (seen ??= stationRoomsToSend(ctx, place));
+  const sameRoom = (
+    other: Pick<StationPlace, "deck"> & {
+      visit: { characterId: string; linkId: string };
+    },
+  ) => {
+    shared ??= stationSeenAt(ctx, place)?.sharedRoom ?? "";
+    return (
+      !!shared &&
+      stationSeenAt(ctx, {
+        station: place.station,
+        stationId: place.stationId,
+        deck: other.deck,
+        visit: other.visit,
+      })?.sharedRoom === shared
+    );
+  };
   return {
-    rooms,
-    seesRoom: (roomId: string) => rooms.has(roomId),
+    get rooms() {
+      return rooms();
+    },
+    seesRoom: (roomId: string) => rooms().has(roomId),
     sees: (at: { deck: number; x: number; y: number }) => {
       const room = place.station.roomAt(at.deck, at.x, at.y);
-      return !!room && rooms.has(room.id);
+      return !!room && rooms().has(room.id);
     },
     /** For what may also lie or hang in the hatch to a ship, where no room is. */
     seesThing: (at: { deck: number; x: number; y: number }) =>
@@ -201,7 +228,7 @@ export function stationSight(ctx: StationReadContext, place: StationPlace) {
         station: place.station,
         stationId: place.stationId,
         ...{ deck: at.deck, x: at.x, y: at.y, visit: { linkId: "" } },
-      }).some((id) => rooms.has(id)),
+      }).some((id) => rooms().has(id)),
     /** For people instead of `sees`: on a stair they are seen from both decks, in
      * a lift with shut doors only by who rides with them. */
     seesPerson: (other: {
@@ -212,7 +239,8 @@ export function stationSight(ctx: StationReadContext, place: StationPlace) {
     }) =>
       (other.visit.linkId === place.visit.linkId &&
         joinsDecks(stationWaysOf(place.station), place.visit.linkId)) ||
-      stationRoomsOfPerson(ctx, place, other).some((id) => rooms.has(id)),
+      sameRoom(other) ||
+      stationRoomsOfPerson(ctx, place, other).some((id) => rooms().has(id)),
   };
 }
 /** The place in the shape of a ship's `construction_location` row. */
@@ -294,6 +322,7 @@ export const stationFrame = (
     visit?: { linkId: string };
   },
   at?: { x: number; y: number },
+  passages?: ReturnType<typeof stationPassages>,
 ) => ({
   ...stationDeckFrame(
     place.station,
@@ -302,7 +331,7 @@ export const stationFrame = (
     // Up on a gantry there are no doors, and nothing that comes and goes.
     stationGantries(place.station.plan).has(place.visit?.linkId ?? "")
       ? CLOSED_PASSAGES
-      : stationPassages(ctx, place.stationId, place.hangarId),
+      : (passages ?? stationPassages(ctx, place.stationId, place.hangarId)),
     at,
     place.visit?.linkId,
   )!,
