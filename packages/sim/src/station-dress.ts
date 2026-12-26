@@ -598,6 +598,47 @@ export function furnitureFaults(
       }
     });
   }
+  for (const f of plan.fixtures) {
+    if (!f.connection || f.room !== room.id) continue;
+    const size = stationFixtureSize(f);
+    if (!size) continue;
+    const [w, d, h] = size,
+      b = box([-w / 2, -d / 2, w / 2, d / 2], h, f.at, f.rotationDeg),
+      [ex, ey] = reach(b);
+    const other = boxesOfPlan(
+      { ...plan, fixtures: plan.fixtures.filter((a) => a !== f) },
+      room,
+    );
+    if (
+      b.x - ex < x0 + FACE ||
+      b.y - ey < y0 + FACE ||
+      b.x + ex > x1 - FACE ||
+      b.y + ey > y1 - FACE
+    )
+      say("wall:" + f.id, "this would be inside a wall");
+    if (
+      [...other, ...mine].some((o) => {
+        const [a, d] = reach(o);
+        return (
+          Math.abs(o.x - b.x) < ex + a - 0.001 &&
+          Math.abs(o.y - b.y) < ey + d - 0.001
+        );
+      })
+    )
+      say("taken:" + f.id, "something already stands there");
+    if (
+      plan.links.some(
+        (l) =>
+          l.wing === room.wing &&
+          l.stops.some((stop) => stop.deck === room.deck) &&
+          b.x + ex > l.rect[0] - 0.45 &&
+          b.x - ex < l.rect[2] + 0.45 &&
+          b.y + ey > l.rect[1] - 0.45 &&
+          b.y - ey < l.rect[3] + 0.45,
+      )
+    )
+      say("shaft:" + f.id, "keep the lift or stairs clear");
+  }
   const wing = plan.wings.find((w) => w.id === room.wing);
   for (const { id, role, place, round } of stationPeople(plan).posts) {
     if (!wing || round || "seat" in place || place.deck !== room.deck) continue;
@@ -687,6 +728,11 @@ function walkFaults(
       say(`door:${q.id}`, `the door to ${to} is blocked`);
     doors.push({ id: q.id, to, x: x + into[0], y: y + into[1] });
   }
+  const working = plan.fixtures.filter(
+    (f) => f.room === room.id && f.connection,
+  );
+  if (working.length && !doors.length)
+    say("work-door", "nobody can reach this service through a door");
   const [first, ...others] = doors;
   if (!first) return;
   const seen = new Uint8Array(nx * ny),
@@ -719,6 +765,19 @@ function walkFaults(
   for (const { id, to, x, y } of others)
     if (!reached(x, y, 0.25))
       say(`way:${id}`, `there is no way from ${first.to} to ${to}`);
+  for (const f of working) {
+    const depth = stationFixtureSize(f)?.[1] ?? 1;
+    for (const side of f.kind === "work-counter" ? [-1, 1] : [-1]) {
+      const [x, y] = turned(0, side * (depth / 2 + 0.7), f.rotationDeg);
+      if (!reached(f.at[0] + x, f.at[1] + y, 0.2))
+        say(
+          "reach:" + f.id,
+          side === 1
+            ? "the shopkeeper cannot stand behind this counter"
+            : "nobody can reach the front of this service",
+        );
+    }
+  }
   const count = new Map<string, number>();
   for (const [piece, px, py, z, turn] of rows) {
     const n = (count.get(piece) ?? 0) + 1;

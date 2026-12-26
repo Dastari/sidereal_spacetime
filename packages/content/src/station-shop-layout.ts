@@ -509,6 +509,23 @@ export function buildShopLayout(
         pieces.push(place(`${middle}-${i + 1}`, middle, x, v)),
       );
   }
+  const extra: ShopPlace[] = [];
+  for (const fixture of plan.fixtures) {
+    if (fixture.connection !== shop.id || fixture.room !== roomId) continue;
+    const desk = fixture.kind === "work-counter";
+    if (!desk && fixture.kind !== "work-shelf") continue;
+    const piece: ShopPiece = {
+      id: fixture.id,
+      kind: desk ? "counter" : "shelf",
+      at: fixture.at,
+      rotationDeg: fixture.rotationDeg,
+      size: desk ? [2, 0.8, 0.9] : [2, 0.6, 2.4],
+      placed: true,
+    };
+    pieces.push(piece);
+    if (desk) counter = piece;
+    else extra.push(...placesOn(piece));
+  }
   const { desks, keeper } = served(counter, shop.name, stands);
   pieces.push(keeper);
   return {
@@ -523,7 +540,11 @@ export function buildShopLayout(
     pieces,
     desks,
     displays: shelve(
-      standing?.places ?? pieces.flatMap((piece) => placesOn(piece)),
+      [
+        ...extra,
+        ...(standing?.places ??
+          pieces.filter((p) => !p.placed).flatMap((piece) => placesOn(piece))),
+      ],
       offers,
     ),
   };
@@ -536,7 +557,9 @@ export function shopLayout(
 ) {
   const { plan, furnish } = station;
   // A furniture list belongs to one plan.
-  const key = furnish ?? plan;
+  const key = plan.fixtures.some((f) => f.connection)
+    ? plan
+    : (furnish ?? plan);
   let byShop = built.get(key);
   if (!byShop) built.set(key, (byShop = new Map()));
   if (!byShop.has(shop.id))

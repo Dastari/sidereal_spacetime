@@ -4,7 +4,8 @@
  * `developer-live.ts`, which tries them out first, writes them down and takes them back.
  */
 import { SenderError } from "spacetimedb/server";
-import type { StationRect } from "@sidereal/content/station-plan";
+import { machineOf } from "@sidereal/sim/station-work";
+import type { StationPlan, StationRect } from "@sidereal/content/station-plan";
 import type { DeveloperChange } from "@sidereal/sim/developer-change";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import { plantGoods, type Floor } from "@sidereal/sim/factory-floor";
@@ -194,7 +195,7 @@ export function takeMachine(
   w: Notes,
   { id, at }: Change<"no-machine">,
 ): MachineEffect {
-  placeOf(w.ctx.db, id);
+  const { station } = placeOf(w.ctx.db, id);
   const line = [...w.ctx.db.factoryLine.by_instance.filter(id)].find(
     (l) =>
       l.deckId === stationDeckId(id, at.deck) &&
@@ -205,7 +206,10 @@ export function takeMachine(
       ),
   );
   if (!line) return fail("Point at a machine");
-  if (!isHandDesign(line.designId))
+  if (
+    planMachines(station.plan).has(line.designId) ||
+    !isHandDesign(line.designId)
+  )
     return fail(
       `This belongs to the ${line.name.toLowerCase()} of the station and stays`,
     );
@@ -222,3 +226,36 @@ export const undoMachine = (
           fail("That machine is not there any more"),
       )
     : stand(w, id, designId);
+
+export function planMachines(plan?: StationPlan) {
+  const ids = new Set<string>();
+  for (const f of plan?.fixtures ?? []) {
+    const mark = machineOf(plan!, f);
+    if (mark) ids.add(mark.designId);
+  }
+  return ids;
+}
+
+/** In the same transaction as a change of revision. Leave unchanged machines,
+ * their orders and anybody's independent live placements exactly as they are. */
+export function changePlanMachines(
+  ctx: Context,
+  stationId: string,
+  before: StationPlan | undefined,
+  after: StationPlan,
+) {
+  const was = planMachines(before),
+    next = planMachines(after),
+    notes: Notes = { ctx, lines: [], warnings: [], basis: [] };
+  for (const id of was) {
+    if (next.has(id)) continue;
+    const line = ctx.db.factoryLine.id.find(stationId + "/" + id);
+    if (!line) continue;
+    if ([...ctx.db.factoryOrder.by_line.filter(line.id)].length)
+      fail("Finish and collect the order before moving this machine");
+    take(notes, line);
+  }
+  return () => {
+    for (const id of next) if (!was.has(id)) stand(notes, stationId, id);
+  };
+}
