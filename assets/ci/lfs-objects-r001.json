@@ -34301,6 +34301,18 @@
           "bytes": 276124
         }
       ]
+    },
+    {
+      "path": "assets/ci/gun-lamp-r001-lfs.tar.xz",
+      "bytes": 4980,
+      "sha256": "c0d5bd17508e550a67c90a57a6d92858709b5c82ff541f0560ca5a199f814f05",
+      "status": "provisional, not owner-approved; CI-only runtime fixtures",
+      "objects": [
+        {
+          "sha256": "19149d05a859785accbc0589431da5010abe4d1599181514e6cb195e4059f955",
+          "bytes": 24892
+        }
+      ]
     }
   ]
 }
