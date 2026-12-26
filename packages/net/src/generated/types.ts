@@ -4336,6 +4336,7 @@ export const SharedBodyDescriptionProjection = __t.object("SharedBodyDescription
   radius: __t.f64(),
   height: __t.f64(),
   name: __t.string(),
+  starJson: __t.string(),
 });
 export type SharedBodyDescriptionProjection = __Infer<typeof SharedBodyDescriptionProjection>;
 
@@ -7023,6 +7024,7 @@ export const SystemBody = __t.object("SystemBody", {
   massKg: __t.f64(),
   charted: __t.bool(),
   name: __t.string(),
+  starJson: __t.string(),
 });
 export type SystemBody = __Infer<typeof SystemBody>;
 

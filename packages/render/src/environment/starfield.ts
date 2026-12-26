@@ -40,13 +40,22 @@ export function distantStarCatalog(
     const a = phase + i * Math.PI * (3 - Math.sqrt(5)) + (random() - 0.5) * 0.3;
     const brightness = 0.45 + Math.pow(random(), 2) * 0.95;
     const warm = random();
+    // Most are nearly white; some are clearly blue and some orange or red, the bright ones most.
+    const tint: readonly [number, number, number] =
+      warm < 0.14
+        ? [0.42, 0.62, 1.1]
+        : warm > 0.95
+          ? [1.05, 0.38, 0.22]
+          : warm > 0.84
+            ? [1.08, 0.7, 0.34]
+            : [0.76 + warm * 0.24, 0.88, 1 - warm * 0.18];
     return {
       direction: [r * Math.cos(a), y, r * Math.sin(a)] as const,
       angularRadius: 0.00045 + Math.pow(random(), 3) * 0.0011,
       color: [
-        brightness * (0.76 + warm * 0.24),
-        brightness * 0.88,
-        brightness * (1 - warm * 0.18),
+        brightness * tint[0],
+        brightness * tint[1],
+        brightness * tint[2],
       ] as const,
     };
   });
