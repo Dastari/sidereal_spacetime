@@ -1007,19 +1007,23 @@ export function createStationDockingView(
     clock = 0,
     lastSight: DockSight = "all",
     /** False while the docks are only prepared: too far away to be drawn. */
-    shown = false;
+    shown = false,
+    /** The station whose shaders were asked for. */
+    prepared: typeof station;
   const drawn = () => (shown ? station : undefined);
   const fetchKit = async () => (kit ??= await loadKit());
-  /** Builds the docks and their shaders before they come into view; else the picture stops for them (#1694). */
+  /** Builds the docks and their shaders before they come into view, also those of a near station that
+   * the camera has not looked at; else the picture stops for them (#1694). */
   async function prepare(
     made: NonNullable<typeof station>,
     state: StationDockingState,
     seconds: number,
   ) {
-    const current = () => station === made && !shown;
+    const current = () => station === made;
     await Promise.all([fetchKit(), made.guns.loaded]);
     if (!current()) return;
-    made.update(state, seconds, true, "all", kit);
+    if (shown) await framePassed(scene);
+    else made.update(state, seconds, true, "all", kit);
     // Copies of one mesh are drawn with one shader.
     const meshes = new Map(
       made.root
@@ -1072,10 +1076,13 @@ export function createStationDockingView(
         } else if (!station && state && quiet) {
           station = createStation(scene, state);
           station.root.setEnabled(false);
-          void prepare(station, state, seconds);
         }
-        return changed;
       }
+      if (quiet && state && station && prepared !== station) {
+        prepared = station;
+        void prepare(station, state, seconds);
+      }
+      if (!near) return changed;
       stationId = state.stationId;
       clock = seconds;
       lastSight = sight;
@@ -1170,7 +1177,7 @@ export function createStationDockingView(
     },
     dispose() {
       station?.dispose();
-      station = undefined;
+      station = prepared = undefined;
     },
   };
 }
