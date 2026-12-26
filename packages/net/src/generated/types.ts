@@ -6403,6 +6403,60 @@ export const StationConveyorReceipt = __t.object("StationConveyorReceipt", {
 });
 export type StationConveyorReceipt = __Infer<typeof StationConveyorReceipt>;
 
+export const StationCrane = __t.object("StationCrane", {
+  id: __t.string(),
+  stationId: __t.string(),
+  craneId: __t.string(),
+  stage: __t.string(),
+  restX: __t.f64(),
+  restY: __t.f64(),
+  fromX: __t.f64(),
+  fromY: __t.f64(),
+  toX: __t.f64(),
+  toY: __t.f64(),
+  startMicros: __t.u64(),
+  pausedMicros: __t.u64(),
+  note: __t.string(),
+  nextMicros: __t.u64(),
+  fromId: __t.string(),
+  toId: __t.string(),
+  goods: __t.string(),
+  loadJson: __t.string(),
+  turn: __t.u32(),
+  revision: __t.u64(),
+});
+export type StationCrane = __Infer<typeof StationCrane>;
+
+export const StationCraneOrders = __t.object("StationCraneOrders", {
+  id: __t.string(),
+  stationId: __t.string(),
+  on: __t.bool(),
+  ordersJson: __t.string(),
+  revision: __t.u64(),
+});
+export type StationCraneOrders = __Infer<typeof StationCraneOrders>;
+
+export const StationCraneStatus = __t.object("StationCraneStatus", {
+  id: __t.string(),
+  stationId: __t.string(),
+  craneId: __t.string(),
+  stage: __t.string(),
+  restX: __t.f64(),
+  restY: __t.f64(),
+  fromX: __t.f64(),
+  fromY: __t.f64(),
+  toX: __t.f64(),
+  toY: __t.f64(),
+  startMicros: __t.u64(),
+  pausedMicros: __t.u64(),
+  note: __t.string(),
+  on: __t.bool(),
+  powered: __t.bool(),
+  mayOrder: __t.bool(),
+  ordersJson: __t.string(),
+});
+export type StationCraneStatus = __Infer<typeof StationCraneStatus>;
+
 export const StationCrate = __t.object("StationCrate", {
   containerId: __t.string(),
   stationId: __t.string(),
@@ -7877,6 +7931,9 @@ export type VisibleStationBerths = __Infer<typeof VisibleStationBerths>;
 
 export const VisibleStationCargo = __t.object("VisibleStationCargo", {});
 export type VisibleStationCargo = __Infer<typeof VisibleStationCargo>;
+
+export const VisibleStationCranes = __t.object("VisibleStationCranes", {});
+export type VisibleStationCranes = __Infer<typeof VisibleStationCranes>;
 
 export const VisibleStationDeliveries = __t.object("VisibleStationDeliveries", {});
 export type VisibleStationDeliveries = __Infer<typeof VisibleStationDeliveries>;
