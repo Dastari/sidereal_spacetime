@@ -122,10 +122,13 @@ try {
     window.__clock ??= 4_000_000;
     const still = async (ms) => { await __at(${from}, ms); await new Promise((r) => setTimeout(r, 10)); };
     const off = ${option("motion", "full") === "off"};
-    for (let i = 0; i < 400 && (i < 45 || !(off || __scene.getMeshByName("fog-stream")?.isEnabled())); i++) await still(__clock + 66);
-    start = __areas.nearStrike(Math.ceil(__clock / 60_000) * 60_000 + 13_000) - 10_000;
-    while (__clock < start + ${from} * 66 - 2100) await still(Math.min(__clock + 500, start + ${from} * 66 - 2100));
-    for (let i = 0; i < 30; i++) await still(__clock + 66);
+    for (let i = 0; i < 400 && (i < ${look === looks[0] ? 45 : 20} || !(off || __scene.getMeshByName("fog-stream")?.isEnabled())); i++) await still(__clock + 66);
+    // Pictures that end before the strike need not wait for one.
+    start = ${only.length && Math.max(...only) < 148}
+      ? __clock + 600 - ${from} * 66
+      : __areas.nearStrike(Math.ceil(__clock / 60_000) * 60_000 + 13_000) - 10_000;
+    while (__clock < start + ${from} * 66 - 600) await still(Math.min(__clock + 500, start + ${from} * 66 - 600));
+    for (let i = 0; i < 8; i++) await still(__clock + 66);
     })()`);
     console.log(
       `${look}: ${Math.round((Date.now() - opened) / 1000)} s to the first picture`,
@@ -153,3 +156,5 @@ try {
   chrome.kill();
   vite?.kill();
 }
+// The time limits of the last answers would keep it alive.
+process.exit();

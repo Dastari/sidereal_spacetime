@@ -37,14 +37,22 @@ const KEYSTONE = { x: 599_880, y: 554_185 },
   map = home as unknown as SystemMapDocument;
 type Body = NonNullable<SceneState["bodies"]>[number];
 
+const cells = new Map<string, ReturnType<typeof fieldRocksInCell>>();
+function rocksIn(cx: number, cy: number) {
+  const key = `${cx},${cy}`;
+  if (!cells.has(key))
+    cells.set(
+      key,
+      fieldRocksInCell(field, undefined, cx, cy, { systemId: map.id }),
+    );
+  return cells.get(key)!;
+}
 /** What a ship sees: every rock whose middle is within 400 m. */
 function rocksNear(x: number, y: number): Body[] {
   const out: Body[] = [];
   for (let cx = Math.floor(x / 400) - 1; cx <= Math.floor(x / 400) + 1; cx++)
     for (let cy = Math.floor(y / 400) - 1; cy <= Math.floor(y / 400) + 1; cy++)
-      for (const rock of fieldRocksInCell(field, undefined, cx, cy, {
-        systemId: map.id,
-      }))
+      for (const rock of rocksIn(cx, cy))
         if (Math.hypot(rock.x - x, rock.y - y) < 400)
           out.push({
             ...{ id: rock.id, x: rock.x, y: rock.y, height: rock.height },
@@ -101,7 +109,7 @@ async function main() {
     plain: false,
     /** How hard the main engines burn, 0 to 1. */
     thrust: 0,
-    /** What flies and bursts, metres from the middle of the dark field (living-fog.mjs). */
+    /** What flies and bursts, metres from the middle of the dark field (living-fog.mjs, fog-cost.ts). */
     missiles: [] as {
       id: string;
       x: number;
@@ -181,47 +189,6 @@ async function main() {
       }
       return after;
     },
-    /**
-     * What the moving fog costs on this card: the graphics time of a picture with it off, low and full, twice
-     * round, while the ship flies at 60 m/s. Needs a visible page: `await __areas.cost()`.
-     */
-    async cost(pictures = 240) {
-      const engine = scene.getEngine() as ReturnType<Scene["getEngine"]> & {
-          captureGPUFrameTime?: (on: boolean) => void;
-          getGPUFrameTimeCounter?: () => { lastSecAverage: number };
-        },
-        { at, view } = areas,
-        out: { motion: string; gpuMs: number; pictureMs: number }[] = [];
-      engine.captureGPUFrameTime?.(true);
-      for (const motion of [
-        "off",
-        "low",
-        "full",
-        "off",
-        "low",
-        "full",
-      ] as const) {
-        world.setRenderQuality({ fogMotion: motion });
-        let began = 0;
-        for (let i = 0; i < pictures; i++) {
-          if (i === pictures >> 1) began = performance.now();
-          areas.at = { ...at, y: at.y + i };
-          areas.view = view;
-          areas.thrust = 0.9;
-          areas.show();
-          await new Promise((done) =>
-            scene.onAfterRenderObservable.addOnce(done),
-          );
-        }
-        out.push({
-          motion,
-          gpuMs: (engine.getGPUFrameTimeCounter?.().lastSecAverage ?? 0) / 1e6,
-          pictureMs: (performance.now() - began) / (pictures - (pictures >> 1)),
-        });
-      }
-      engine.captureGPUFrameTime?.(false);
-      return out;
-    },
     /** The time of day of the next picture, in seconds. */
     clock: (s: number) => void (stopped = s * 1000),
     strikes: (s: number) => !!strikeAt({ perMinute: perMinute() }, s),
@@ -265,7 +232,8 @@ async function main() {
       camera.alpha = Math.atan2(-ahead.z, -ahead.x);
     },
   });
-  page.__areas = areas;
+  // `fog-cost.ts` changes the settings and draws by itself.
+  Object.assign(page, { __areas: areas, __world: world });
   areas.show();
   await scene!.whenReadyAsync();
   page.__ready = true;
