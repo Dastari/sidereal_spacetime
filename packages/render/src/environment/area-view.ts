@@ -113,6 +113,8 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     wisps: ReturnType<typeof createAreaWisps> | undefined,
     goesFor: ReturnType<typeof createAreaStrike> | undefined,
     strikes = -1,
+    /** The last strike was placed for an eye that looks along the plane, as at the helm. */
+    along = false,
     lies = { along: Vector3.Zero(), across: Vector3.Zero() },
     lines: Pick<AreaStrike, "way" | "branches"> | undefined,
     /** Where the last strike at a ship went: its glow does not fly with the ship. */
@@ -151,6 +153,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
           side = ((s.seed % 101) / 101 - 0.5) * 1.3,
           high = ((s.seed % 53) / 53 - 0.5) * 0.9,
           level = Math.abs(ahead.y) < 0.6;
+        along = level;
         center
           .copyFrom(ahead)
           .addInPlace(right.scaleInPlace(side))
@@ -318,7 +321,12 @@ export function createAreaView(scene: Scene, root: TransformNode) {
         look: skyLook ?? spaceVista("green-storm").moving!,
         bolt: struck && {
           direction: toStrike,
-          light: Math.max(bright, left * 0.5, glow.flicker * 0.4),
+          // At the helm a deep one is seen in the clouds behind the fog.
+          light: Math.max(
+            bright * (struck.deep && along ? 2.4 : 1),
+            left * 0.5,
+            glow.flicker * 0.4,
+          ),
           hue,
         },
         flashes:

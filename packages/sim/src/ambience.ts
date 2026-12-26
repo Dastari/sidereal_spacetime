@@ -411,7 +411,7 @@ export function strikeGlow(
   calm = false,
 ) {
   if (age < 0 || age >= lastsS) return { light: 0, flicker: 0, along: 0 };
-  const sinks = (1 - age / lastsS) ** 1.6,
+  const sinks = (1 - age / lastsS) ** 1.1,
     up = Math.min(1, age / 0.25);
   let flicker = 0,
     along = 0;

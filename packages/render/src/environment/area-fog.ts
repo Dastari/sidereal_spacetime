@@ -125,7 +125,7 @@ void main(){
    vec3 a=p+torn-fogTrailFrom[i].xyz;vec3 b=fogTrailTo[i].xyz-fogTrailFrom[i].xyz;
    vec3 d=a-b*clamp(dot(a,b)/max(1.,dot(b,b)),0.,1.);
    float gap=dot(d,d);
-   glow+=fogTrailFrom[i].w*(.62*exp(-gap/(190.+soft))*190./(190.+soft)*(1.+thick/14.)+.30*exp(-gap/(1900.+soft)));
+   glow+=fogTrailFrom[i].w*(.78*exp(-gap/(190.+soft))*190./(190.+soft)*(1.+thick/14.)+.22*exp(-gap/(1900.+soft)));
   }
   left=fogStrikeHue*glow*(.18+.9*billow)*min(1.,thick/22.)*fogSize.y;
  }
