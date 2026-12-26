@@ -188,6 +188,7 @@ const AUTHORED = groups({
     "greens",
     "med-gel",
     "liquid-oxygen",
+    "liquid-hydrogen",
   ],
   "material material.part": [
     "pressure-vessel",
