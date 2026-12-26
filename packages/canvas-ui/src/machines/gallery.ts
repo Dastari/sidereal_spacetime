@@ -480,4 +480,51 @@ const line: KitPage = {
     };
   },
 };
-export const pages: readonly KitPage[] = [...benchPages, states, cards, line];
+/** A machine with three lanes. A click on one opens it below. */
+const lanes: KitPage = {
+  id: "lanes",
+  title: "Lanes of a machine",
+  create(ui) {
+    const window = createMachineWindow(ui, "lanes");
+    const samples = ["working", "starved-dry", "idle"].map(stateSample);
+    const views = samples.map(({ view }, i) => ({
+      ...view,
+      name: "Large smelter",
+      size: "lg" as const,
+      order: {
+        batches: i === 1 ? 20 : 0,
+        done: i === 1 ? 6 : 0,
+        active: i < 2,
+      },
+    }));
+    let shown = 0;
+    return ({ area, viewport }) => {
+      const outer = machineWindowSize(
+        views[shown],
+        area.w + 12,
+        Math.max(viewport.h, 300) + 12,
+      );
+      window.draw(
+        { ...area, w: outer.w, h: outer.h },
+        views[shown],
+        samples[shown].bench.actions,
+        {
+          views,
+          shown,
+          pick: (lane) => {
+            shown = lane;
+            ui.invalidate();
+          },
+        },
+      );
+      return outer.h;
+    };
+  },
+};
+export const pages: readonly KitPage[] = [
+  ...benchPages,
+  lanes,
+  states,
+  cards,
+  line,
+];
