@@ -162,6 +162,8 @@ const fixtures = new Map(
     ...cabin.pieces,
   ].map((p) => [p.id, p]),
 );
+export const fixtureModel = (piece?: string | null) =>
+  fixtures.get(piece ?? "");
 /** A piece of the ship furniture, whatever its name says. */
 const cabinIds = new Set(cabin.pieces.map((p) => p.id));
 export const isCabinPiece = (id: string) => cabinIds.has(id);
