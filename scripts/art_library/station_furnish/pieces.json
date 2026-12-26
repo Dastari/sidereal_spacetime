@@ -6138,7 +6138,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 92, "vertices": 168, "draws": 1 },
-      "lod1": { "triangles": 92, "vertices": 168, "draws": 1 }
+      "lod1": { "triangles": 58, "vertices": 116, "draws": 1 }
     },
     {
       "id": "gantry.sill.1",
@@ -6156,7 +6156,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 34, "vertices": 60, "draws": 1 },
-      "lod1": { "triangles": 34, "vertices": 60, "draws": 1 }
+      "lod1": { "triangles": 18, "vertices": 36, "draws": 1 }
     },
     {
       "id": "gantry.edge.2",
@@ -6174,7 +6174,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 102, "vertices": 188, "draws": 1 },
-      "lod1": { "triangles": 102, "vertices": 188, "draws": 1 }
+      "lod1": { "triangles": 66, "vertices": 132, "draws": 1 }
     },
     {
       "id": "gantry.sill.2",
@@ -6192,7 +6192,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 34, "vertices": 60, "draws": 1 },
-      "lod1": { "triangles": 34, "vertices": 60, "draws": 1 }
+      "lod1": { "triangles": 18, "vertices": 36, "draws": 1 }
     },
     {
       "id": "gantry.edge.4",
@@ -6210,7 +6210,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 122, "vertices": 228, "draws": 1 },
-      "lod1": { "triangles": 122, "vertices": 228, "draws": 1 }
+      "lod1": { "triangles": 82, "vertices": 164, "draws": 1 }
     },
     {
       "id": "gantry.sill.4",
@@ -6228,7 +6228,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 34, "vertices": 60, "draws": 1 },
-      "lod1": { "triangles": 34, "vertices": 60, "draws": 1 }
+      "lod1": { "triangles": 18, "vertices": 36, "draws": 1 }
     },
     {
       "id": "gantry.post",
@@ -6246,7 +6246,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 56, "vertices": 96, "draws": 1 },
-      "lod1": { "triangles": 56, "vertices": 96, "draws": 1 }
+      "lod1": { "triangles": 24, "vertices": 48, "draws": 1 }
     },
     {
       "id": "gantry.grate.1",
@@ -6264,7 +6264,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 72, "vertices": 144, "draws": 1 },
-      "lod1": { "triangles": 72, "vertices": 144, "draws": 1 }
+      "lod1": { "triangles": 48, "vertices": 108, "draws": 1 }
     },
     {
       "id": "gantry.grate.2",
@@ -6282,7 +6282,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 84, "vertices": 168, "draws": 1 },
-      "lod1": { "triangles": 84, "vertices": 168, "draws": 1 }
+      "lod1": { "triangles": 56, "vertices": 126, "draws": 1 }
     },
     {
       "id": "gantry.grate.4",
@@ -6300,7 +6300,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 108, "vertices": 216, "draws": 1 },
-      "lod1": { "triangles": 108, "vertices": 216, "draws": 1 }
+      "lod1": { "triangles": 72, "vertices": 162, "draws": 1 }
     },
     {
       "id": "gantry.plate",
@@ -6336,7 +6336,7 @@
       "collision": [[-0.18, -0.18, 0.18, 0.18, 2.86]],
       "paint": "faction",
       "lod0": { "triangles": 162, "vertices": 280, "draws": 1 },
-      "lod1": { "triangles": 162, "vertices": 280, "draws": 1 }
+      "lod1": { "triangles": 86, "vertices": 164, "draws": 1 }
     },
     {
       "id": "gantry.leg.15",
@@ -6354,7 +6354,7 @@
       "collision": [[-0.18, -0.18, 0.18, 0.18, 1.3599999999999999]],
       "paint": "faction",
       "lod0": { "triangles": 162, "vertices": 280, "draws": 1 },
-      "lod1": { "triangles": 162, "vertices": 280, "draws": 1 }
+      "lod1": { "triangles": 86, "vertices": 164, "draws": 1 }
     },
     {
       "id": "gantry.bracket.1",
@@ -6372,7 +6372,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 160, "vertices": 120, "draws": 1 },
-      "lod1": { "triangles": 64, "vertices": 120, "draws": 1 }
+      "lod1": { "triangles": 48, "vertices": 96, "draws": 1 }
     },
     {
       "id": "gantry.bracket.2",
@@ -6390,7 +6390,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 160, "vertices": 120, "draws": 1 },
-      "lod1": { "triangles": 64, "vertices": 120, "draws": 1 }
+      "lod1": { "triangles": 48, "vertices": 96, "draws": 1 }
     },
     {
       "id": "gantry.stair.30",
@@ -6408,7 +6408,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 936, "vertices": 1136, "draws": 1 },
-      "lod1": { "triangles": 584, "vertices": 1128, "draws": 1 }
+      "lod1": { "triangles": 520, "vertices": 1032, "draws": 1 }
     },
     {
       "id": "gantry.stair.15",
@@ -6426,7 +6426,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 592, "vertices": 704, "draws": 1 },
-      "lod1": { "triangles": 368, "vertices": 696, "draws": 1 }
+      "lod1": { "triangles": 304, "vertices": 600, "draws": 1 }
     },
     {
       "id": "gantry.steep.30",
@@ -6444,7 +6444,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 760, "vertices": 1040, "draws": 1 },
-      "lod1": { "triangles": 536, "vertices": 1032, "draws": 1 }
+      "lod1": { "triangles": 472, "vertices": 936, "draws": 1 }
     },
     {
       "id": "gantry.steep.15",
@@ -6462,7 +6462,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 592, "vertices": 704, "draws": 1 },
-      "lod1": { "triangles": 368, "vertices": 696, "draws": 1 }
+      "lod1": { "triangles": 304, "vertices": 600, "draws": 1 }
     },
     {
       "id": "gantry.ladder.30",
@@ -6480,7 +6480,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 824, "vertices": 1256, "draws": 1 },
-      "lod1": { "triangles": 696, "vertices": 1248, "draws": 1 }
+      "lod1": { "triangles": 408, "vertices": 816, "draws": 1 }
     },
     {
       "id": "gantry.cabin",
@@ -6525,7 +6525,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 84, "vertices": 152, "draws": 1 },
-      "lod1": { "triangles": 84, "vertices": 152, "draws": 1 }
+      "lod1": { "triangles": 48, "vertices": 96, "draws": 1 }
     },
     {
       "id": "crane.runway.4",
@@ -6543,7 +6543,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 80, "vertices": 144, "draws": 1 },
-      "lod1": { "triangles": 80, "vertices": 144, "draws": 1 }
+      "lod1": { "triangles": 48, "vertices": 96, "draws": 1 }
     },
     {
       "id": "crane.pillar",
@@ -6561,7 +6561,7 @@
       "collision": [[-0.24, -0.24, 0.24, 0.24, 3.3]],
       "paint": "faction",
       "lod0": { "triangles": 156, "vertices": 272, "draws": 1 },
-      "lod1": { "triangles": 156, "vertices": 272, "draws": 1 }
+      "lod1": { "triangles": 84, "vertices": 160, "draws": 1 }
     },
     {
       "id": "crane.truck",
@@ -6651,7 +6651,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 24, "vertices": 48, "draws": 1 },
-      "lod1": { "triangles": 24, "vertices": 48, "draws": 1 }
+      "lod1": { "triangles": 16, "vertices": 36, "draws": 1 }
     },
     {
       "id": "crane.jib.mast",
@@ -6687,7 +6687,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 364, "vertices": 248, "draws": 1 },
-      "lod1": { "triangles": 140, "vertices": 248, "draws": 1 }
+      "lod1": { "triangles": 124, "vertices": 224, "draws": 1 }
     },
     {
       "id": "crane.jib.trolley",
@@ -6728,7 +6728,7 @@
       ],
       "paint": "faction",
       "lod0": { "triangles": 1490, "vertices": 1060, "draws": 1 },
-      "lod1": { "triangles": 594, "vertices": 1060, "draws": 1 }
+      "lod1": { "triangles": 530, "vertices": 964, "draws": 1 }
     },
     {
       "id": "crane.track.2",
@@ -6746,7 +6746,7 @@
       "collision": [],
       "paint": "faction",
       "lod0": { "triangles": 30, "vertices": 60, "draws": 1 },
-      "lod1": { "triangles": 30, "vertices": 60, "draws": 1 }
+      "lod1": { "triangles": 24, "vertices": 48, "draws": 1 }
     },
     {
       "id": "crane.arm.foot",

@@ -9,7 +9,6 @@ import { HELM_REACH_M } from "@sidereal/sim/construction-pilot";
 import { actionText } from "@sidereal/canvas-ui/kit";
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 import { inventoryDefinition } from "@sidereal/content/inventory";
-import { turnedCamera } from "@sidereal/content/station-screens";
 import {
   COMMAND_POST,
   PILOT_CHAIR,
@@ -212,9 +211,8 @@ export interface ShipTipsInput {
   shipId?: string;
   /** Somebody else's ship: its storage stays shut. */
   foreign?: boolean;
-  /** The cameras on the screens round the pilot's chair; left out without a picture.
-   * The large one shows the camera `now`. */
-  cameras?: { ids: readonly string[]; now?: string };
+  /** The server cycles the desk's cameras. Crew may lack the plan of the next room. */
+  cameras?: boolean;
   /** For a friend with the right to the cargo: does this storage stay with the owner? */
   ownersOnly?: (objectId: string) => boolean;
   /** With a controller there is no pointer: the way the character looks takes its place. */
@@ -507,32 +505,15 @@ export function shipTips(input: ShipTipsInput): {
       desk.id,
       nameOf(desk.id, "Desk"),
       deskBox,
-      ([1, -1] as const).flatMap((step): TipOffer[] => {
-        const { ids, now = ids[0] } = cameras,
-          cameraId =
-            now &&
-            turnedCamera(
-              ids.map((id) => ({ id })),
-              now,
-              step,
-            );
-        return cameraId && cameraId !== now
-          ? [
-              {
-                id: step > 0 ? "camera-next" : "camera-back",
-                verb: "switch",
-                label: step > 0 ? "Next camera" : "Previous camera",
-                distanceM: boxGapM(deskBox, at.x, at.y),
-                reachM: REACH_M,
-                clickOnly: true,
-                run: {
-                  ...{ kind: "ship-screen", slot: desk.slot },
-                  cameraId,
-                },
-              },
-            ]
-          : [];
-      }),
+      (["next", "previous"] as const).map((cameraId): TipOffer => ({
+        id: cameraId === "next" ? "camera-next" : "camera-back",
+        verb: "switch",
+        label: cameraId === "next" ? "Next camera" : "Previous camera",
+        distanceM: boxGapM(deskBox, at.x, at.y),
+        reachM: REACH_M,
+        clickOnly: true,
+        run: { kind: "ship-screen", slot: desk.slot, cameraId },
+      })),
     );
   for (const mount of input.reactors ?? []) {
     const id = PREFAB_OBJECT_PREFIX + mount,

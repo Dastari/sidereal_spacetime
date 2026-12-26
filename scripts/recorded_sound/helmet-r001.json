@@ -1,0 +1,11 @@
+{
+  "status": "owner-approved",
+  "date": "2026-12-26",
+  "selection": "Soft recording A from blast-comparison.mp4",
+  "source": "Sound",
+  "prompt": "Soft isolated subjective ear ringing heard inside a helmet just after a pressure wave. Dry, delicate, restrained, single thin high floating tone around 4600 Hz with a little soft airy texture, slightly unsteady. Begin quietly, swell gently over 0.2 seconds, decay steadily, disappear into complete silence by 3.9 seconds. No impact, no speech, no environment, no other sounds or music.",
+  "seconds": 4,
+  "sourceSha256": "1c460e5a06699b6333060ea97688b2297732baa289fb8b53f66922695cb6671f",
+  "edits": "Mono fold, +4110 Hz frequency shift, high-pass 3900 Hz, low-pass 5700 Hz, +44 dB, fade in 100 ms, fade out 2.1 to 3.9 s. 48 kHz mono at 64 kbit/s. Playback gain at most 0.022.",
+  "manifest": "apps/client/public/audio/body/r001/bank.json"
+}

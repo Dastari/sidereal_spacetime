@@ -42,6 +42,7 @@ import {
 } from "@sidereal/sim/spatial-cells";
 import { stationHullModel } from "@sidereal/sim/station-hull";
 import { AUTO_TRANSIT_DISTANCE, courseError } from "@sidereal/sim/supercruise";
+import { firstRockAhead } from "./rock-ahead";
 import { activeCharacterFor } from "./active-character";
 import {
   fieldRocksAlong,
@@ -829,7 +830,8 @@ export function autopilotStep(
         if (next?.x !== legX || next?.y !== legY)
           order = save({ ...order!, legX: next?.x, legY: next?.y });
       };
-      if (stepStarts(now, 200_000n)) look();
+      const checking = stepStarts(now, 200_000n);
+      if (checking) look();
       const target = () =>
         order!.legX === undefined ? goal : { x: order!.legX, y: order!.legY! };
       const flown = guidance(ship, target(), envelope);
@@ -841,6 +843,10 @@ export function autopilotStep(
       const steering =
         flown.stage === "Cruising" &&
         (left <= cruiseBrakeM(forward, envelope.reverse) ||
+          // A leg around a rock may still leave the current braking path obstructed.
+          (checking &&
+            forward > SHIP_FLIGHT_SPEED.forward &&
+            firstRockAhead(db, ship, definition)) ||
           (order.stage === "Braking" &&
             forward > SHIP_FLIGHT_SPEED.forward * 1.05))
           ? { ...flown, stage: "Braking" as const, throttle: 0, sprint: false }
