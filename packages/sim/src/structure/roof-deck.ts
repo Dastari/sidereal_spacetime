@@ -314,20 +314,22 @@ const PARTS: Record<string, Part> = {
       );
     }
   },
-  /** A row of thick slabs, and a hatch beside it. */
-  bars({ pen, top }, [x, y, w, d]) {
+  /** A row of thick slabs, and a hatch beside it. On a small mended ship every other
+   * slab came from elsewhere and stands higher. */
+  bars({ pen, top, full, mended }, [x, y, w, d]) {
     const v: Range = [y * 16 + 7, (y + d) * 16 - 7],
       from = x * 16 + 6,
+      odd = (i: number) => !!full && !!mended && i % 2 === 1,
       n = Math.max(3, Math.floor((w * 16 * 0.45) / 8));
     for (let i = 0; i < n; i++)
       pen.box(
         "roof.slab",
         "plate",
-        "primary",
+        odd(i) ? "trim" : "primary",
         "up",
         [from + i * 8, from + i * 8 + 6],
         v,
-        [top + 1, top + 4],
+        [top + 1, top + (odd(i) ? 7 : 4)],
         { skip: "<", soft: [0.8, 0.8], skin: "rail" },
       );
     const a = from + n * 8 + 4,
@@ -348,6 +350,29 @@ const PARTS: Record<string, Part> = {
           skin: "block",
         },
       );
+    if (full && mended && b - a > 14) {
+      for (const k of [v[0] - 3, v[1] - 1])
+        pen.box(
+          "roof.bar",
+          "frame",
+          "trim",
+          "up",
+          [a + 3, b - 3],
+          [k, k + 4],
+          [top + 1, top + 7],
+          { skip: "<", soft: EDGE },
+        );
+      pen.box(
+        "roof.plate",
+        "plate",
+        "accent",
+        "up",
+        [a + 6, b - 6],
+        [v[0] + 8, v[1] - 8],
+        [top + 5, top + 8],
+        { skip: "<", soft: HEAVY, cut: 3, skin: "block" },
+      );
+    }
   },
   /** Pipes on stands beside a plant box. */
   pipes({ pen, top }, [x, y, w, d]) {

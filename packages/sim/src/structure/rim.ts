@@ -315,7 +315,17 @@ export function rimOf(
  * glass and closes down on the roof behind it, whole from one corner to the next. */
 export function browOf(
   pen: Pen,
-  { length, ends, top, curve, own }: Omit<Rim, "tall" | "seed">,
+  {
+    length,
+    ends,
+    top,
+    curve,
+    own,
+    clamps,
+  }: Omit<Rim, "tall" | "seed"> & {
+    /** Sleeves hold the beam together. */
+    clamps?: boolean;
+  },
 ) {
   const at = (
     slot: StructureSlot,
@@ -364,6 +374,27 @@ export function browOf(
     1,
     0.2,
   );
+  if (!clamps || length < 28) return;
+  const n = Math.max(1, Math.round(length / 40));
+  for (let k = 0; k < n; k++) {
+    const m = (length * (k + 0.5)) / n;
+    pen.strip(
+      "roof.clamp",
+      "frame",
+      "accent",
+      [
+        [RIM + 1.7, top],
+        [RIM + 1.7, top + 1.8 + own],
+        [2.4, top + 5.2 + own],
+        [0.2, top + 4.8 + own],
+        [-4.6 - own, top + 0.8],
+        [-4.6 - own, top - 1.6],
+      ],
+      [m - 6, m + 6],
+      [0, 0],
+      { skip: "", skin: "plain" },
+    );
+  }
 }
 /** The edge of a wall that is cut while walking. It has the plates of the rim of
  * the roof, in the same places and all outside of the hull line, so the ship stays

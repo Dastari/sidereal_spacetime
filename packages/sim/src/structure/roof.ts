@@ -104,7 +104,11 @@ export function roof(
       pen,
       top,
       mended: input.patched,
-      full: tall && input.front && !!input.crystals && x1 - x0 < 16,
+      full:
+        tall &&
+        input.front &&
+        !!(input.crystals || input.patched) &&
+        x1 - x0 < 16,
       crystals: !!input.crystals,
       shapeOf: ([x, y, w, d], inset = 0.5, cut = 0) =>
         partsIn(
@@ -241,6 +245,7 @@ export function roof(
         ) as Range,
         top,
         curve: curveAt(outline, i),
+        clamps: shape.full && shape.mended,
       });
       return;
     }
@@ -973,6 +978,25 @@ function lay(
       );
     }
   }
+  if (full && mended && slot === "secondary" && w >= 2 && d >= 2) {
+    if (!small) bolted(pen, rect, top + high);
+    // The cockpit cuts its other end off.
+    else
+      for (const [k, paint, up] of [
+        [4, "trim", 3],
+        [11, "accent", 2],
+      ] as const)
+        pen.box(
+          "roof.bar",
+          "service",
+          paint,
+          "up",
+          [x * 16 + k, x * 16 + k + 4],
+          [y * 16 + 5, (y + d) * 16 - 5],
+          [top + high, top + high + up],
+          { skip: "<", soft: [0.6, 0.7] },
+        );
+  }
   // A second layer of armour on some of the largest plates.
   if (
     kind === "plate" &&
@@ -1013,6 +1037,27 @@ function lay(
         },
       );
   }
+}
+/** A dark plate of a mended ship: a yellow hatch with a lamp is bolted on it. */
+function bolted(pen: Pen, [x, y, w, d]: Rect, top: number) {
+  const u: Range = [x * 16 + 7, (x + w) * 16 - 7],
+    v: Range = [y * 16 + 8, (y + d) * 16 - 8];
+  pen.box("roof.hatch", "plate", "trim", "up", u, v, [top, top + 4], {
+    skip: "<",
+    soft: HEAVY,
+    cut: 4,
+    skin: "block",
+  });
+  pen.box(
+    "roof.line",
+    "light",
+    "emit_a",
+    "up",
+    [u[1] - 6, u[1] - 3.5],
+    [v[0] + 6, v[1] - 6],
+    [top + 4, top + 4.3],
+    { skip: "<" },
+  );
 }
 /** An open well with a grating at its bottom and a lamp on its wall. */
 function well(pen: Pen, [x, y, w, d]: Rect, shapes: Pt2[][], top: number) {
