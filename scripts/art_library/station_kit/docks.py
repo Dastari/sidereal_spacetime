@@ -334,13 +334,13 @@ def _(p):
             p.box("accent", (-1.18, 1.18), (-3.18, -2.82), (-0.45, 0.25), 0.02)
             for x in (-0.55, 0.55):
                 p.prism("dark", octagon(x - 0.34, -0.45, x + 0.34, 0.23, 0.12), -3.86, -3.66, "y", 0.03, 1)
-    # Head: a small platform, as below the guns and the pylons.
+    # Head: a small platform, as below the guns and the pylons. No accent here: red beside the sign reads as "stop".
     rim(p, 3.4, HEAD, lamps=False, hashes=False, plates=False)
     p.prism("secondary", octagon(-2.55, -2.55, 2.55, 2.55, 0.9), HEAD - 0.16, HEAD + 0.16, "z", 0.08, 1, skip_ends="0")
     p.prism("dark", octagon(-2.3, -2.3, 2.3, 2.3, 0.8), HEAD + 0.1, HEAD + 0.18, "z", 0.02, 1, skip_ends="0")
     for turn in range(4):
         with p.at(0, 0, 0, turn * pi / 2 + pi / 4):
-            p.prism("accent", octagon(-0.55, -3.0, 0.55, -2.55, 0.14), HEAD + 0.02, HEAD + 0.30, "z", 0.04, 1, skip_ends="0")
+            p.prism("secondary", octagon(-0.55, -3.0, 0.55, -2.55, 0.14), HEAD + 0.02, HEAD + 0.30, "z", 0.04, 1, skip_ends="0")
 
 
 @piece("dock.lane.girder.2", (2, 2, 11), "2 m of the girder over a lane gate, along X, with a groove on top for its line of light. Stretch it along X")
