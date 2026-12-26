@@ -558,7 +558,7 @@ export function createCanvasEntryUI(
       const [main, ...rest] = buttons;
       const note = message ? 20 : 0;
       if (note) ui.text(message, l.margin + 2, bar.y - 4, 14, tone, width - 4);
-      const rowHeight = 44;
+      const rowHeight = ui.phone ? 48 : 44;
       const mainHeight = bar.h - rowHeight - gap - 12 - note;
       drawButton(
         ui,
@@ -599,7 +599,7 @@ export function createCanvasEntryUI(
     }
     const wide = l.shape === "wide";
     const gap = wide ? Math.min(27, bar.w * 0.016) : 8;
-    const height = wide ? 54 : 44;
+    const height = wide ? 54 : ui.phone ? 48 : 44;
     // The buttons start where the stage does, as in the reference layout.
     const start = wide
       ? Math.max(l.left.x + l.left.w + 24, bar.w * 0.24)
@@ -795,7 +795,7 @@ export function createCanvasEntryUI(
           ui,
           "retry-preview",
           "Retry",
-          { x: box.x + 20, y: box.y + 56, w: w - 40, h: 44 },
+          { x: box.x + 20, y: box.y + 56, w: w - 40, h: ui.phone ? 48 : 44 },
           actions.retryPreview,
           { icon: "rotate-ccw", uppercase: true },
         );
@@ -817,7 +817,7 @@ export function createCanvasEntryUI(
       spin(dx * 0.012),
     );
     const plate = layout.plateRect(centre);
-    const size = l.shape === "wide" ? 42 : 44;
+    const size = ui.phone ? 48 : l.shape === "wide" ? 42 : 44;
     const y =
       mode === "select"
         ? Math.min(plate.y + plate.h / 2, l.free.y + l.free.h - 28) - size / 2
@@ -1201,7 +1201,7 @@ export function createCanvasEntryUI(
         { size: 14, color: palette.muted, align: "right" },
       );
     }
-    const box = { x: r.x, y: r.y + label, w: r.w, h: 44 };
+    const box = { x: r.x, y: r.y + label, w: r.w, h: ui.phone ? 48 : 44 };
     ui.input(
       "character-name",
       "Character name",
@@ -1300,7 +1300,9 @@ export function createCanvasEntryUI(
       { name: true, size: wide ? 28 : 19, color: palette.text, width: w },
     );
     let y = r.y + (wide ? 62 : 38);
-    if (creating) y += drawName({ x, y, w, h: 100 }, state, false);
+    if (creating)
+      y +=
+        drawName({ x, y, w, h: 100 }, state, !!ui.phone) + (ui.phone ? 10 : 0);
     else {
       const text = edited() ? "Unsaved changes." : "No changes yet.";
       ui.text(text, x, y - 6, 15, edited() ? palette.gold : palette.muted, w);
@@ -1313,13 +1315,13 @@ export function createCanvasEntryUI(
       run: () => void,
       disabled = false,
     ) => {
-      if (y + 44 > r.y + r.h) return;
-      drawButton(ui, id, label, { x, y, w, h: 44 }, run, {
+      if (y + (ui.phone ? 48 : 44) > r.y + r.h) return;
+      drawButton(ui, id, label, { x, y, w, h: ui.phone ? 48 : 44 }, run, {
         icon,
         uppercase: true,
         disabled: disabled || busy,
       });
-      y += wide ? 54 : 50;
+      y += wide ? 54 : ui.phone ? 56 : 50;
     };
     button("randomise", "Randomize", "dice", randomise);
     button(
@@ -1668,12 +1670,40 @@ export function createCanvasEntryUI(
     // Nothing stands below the sign-in card, so the picture has the whole screen.
     if (state.kind === "sign-in" || state.kind === "waiting")
       l.region = { x: 0, y: 0, w: ui.width, h: ui.height };
+    if (state.kind !== "character" || mode === "select")
+      ui.phone?.entrySpace(ui, l, state);
+    else ui.phone?.editorSpace(ui, l);
     const id = centreId(state);
     aim(l, state, id);
     drawBackdrop(l, state);
     const service = actions.readService?.();
     if (service) {
       service.draw(ui);
+      return;
+    }
+    if (ui.phone && (state.kind !== "character" || mode === "select")) {
+      drawBrand(l, "");
+      if (state.kind === "sign-in" || state.kind === "waiting")
+        return ui.phone.accountPage(ui, state, actions);
+      drawStage(l, state, id);
+      if (state.kind === "loading")
+        return ui.phone.loadingPage(ui, state, actions, back);
+      ui.phone.rosterPage(ui, state, {
+        id,
+        slots,
+        portrait,
+        choose: select,
+        play: enter,
+        edit: startCustomize,
+        create: startCreate,
+        signOut: actions.signOut,
+        waiting: state.busy === "select" || state.busy === "enter" || !!wanted,
+        details: (c) => drawDetails({ ...l, right: l.left }, state, c),
+      });
+      canvas.setAttribute(
+        "aria-description",
+        state.error || "Choose a character to play.",
+      );
       return;
     }
     if (state.kind !== "character") {
@@ -1852,12 +1882,12 @@ export function createCanvasEntryUI(
   };
   function drawSignOut(l: EntryLayout) {
     const wide = l.shape === "wide";
-    const w = wide ? 130 : 44;
+    const w = wide ? 130 : ui.phone ? 48 : 44;
     const box = {
       x: ui.width - l.margin - w,
-      y: wide ? 30 : 3,
+      y: wide ? 30 : ui.phone ? l.brand.y - 8 : 3,
       w,
-      h: wide ? 40 : 42,
+      h: wide ? 40 : ui.phone ? 48 : 42,
     };
     if (wide)
       drawButton(ui, "sign-out", "Sign out", box, actions.signOut, {
