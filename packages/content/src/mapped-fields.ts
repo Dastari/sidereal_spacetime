@@ -109,7 +109,7 @@ export const KEYSTONE_DEEP_FIELD: AsteroidField = {
 
 /**
  * From the middle of Keystone: 24 km south-west, 2 km beside the straight way to Bise, Fastnet and the
- * depot. Who flies there goes through the outer fog; the rocks begin some 400 m further in, and
+ * depot. Who flies there goes through the outer fog; the rocks begin some 600 m beside it, and
  * the other side is free. Far from the gate and its ways, from the ice and from the deep field.
  */
 const DARK = { x: -16_200, y: -17_800 };
