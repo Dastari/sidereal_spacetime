@@ -919,7 +919,7 @@ export function createSpaceEnvironment(
           );
         if (seen > size) [star, size] = [body, seen];
       }
-      heard = star && starHeard(star, options);
+      heard = star && starHeard(star, options, age);
       if (star && primaryLight) {
         tempStarPos.set(star.x - options.x, star.height, -(star.y - options.y));
         orientStellarLight(

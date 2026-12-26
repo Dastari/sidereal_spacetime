@@ -637,7 +637,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
         signal: new AbortController().signal,
       });
     expectClean(harness.failures.slice(failed), "stars");
-    expect(harness.glslStages.count - stages).toBeGreaterThanOrEqual(6);
+    expect(harness.glslStages.count - stages).toBeGreaterThanOrEqual(12);
     scene.dispose();
   });
 

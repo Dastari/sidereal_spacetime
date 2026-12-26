@@ -1,4 +1,4 @@
-/** Suns in the environment of the game: its sky, its light, its scene. Beside the
+/** Suns, black holes and pulsars in the environment of the game: its sky, its light, its scene. Beside the
  * star lie a grey ball, a grey block and rocks, which show the light it gives. `stars-capture.mjs` calls
  * `stars.look`: the same numbers give the same picture on two branches. */
 import { Engine } from "@babylonjs/core/Engines/engine";
@@ -94,7 +94,7 @@ export interface Look {
 }
 /** Of the picture on the map: from the middle to its edge, in radii. A sun as large as the old ones
  * (`portraitRadiusFraction`), the others so that their sign fits. */
-const FRAME = { sun: 2.3 };
+const FRAME = { sun: 2.3, "black-hole": 3.9, neutron: 9.5, pulsar: 13 };
 async function portrait(appearance: string) {
   const { sort } = starLook(appearance)!,
     size = 384,

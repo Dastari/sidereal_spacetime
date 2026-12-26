@@ -10,12 +10,21 @@ import {
 } from "@sidereal/content/stars";
 import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { createReviewedUploadLifetime } from "./reviewed-native/upload-lifetime";
+import { createBlackHole, LENS_REACH } from "./stellar-black-hole";
+import {
+  BEAM_LENGTH,
+  createNeutronStar,
+  NEUTRON_REACH,
+} from "./stellar-neutron";
 import type { StarSky } from "./stellar-parts";
 import { CORONA_REACH, createSun } from "./stellar-sun";
 
 /** How far each kind is seen from its middle, in radii: what lies outside the picture is not drawn. */
 export const STAR_ENVELOPE: Record<StarSort, number> = {
   sun: CORONA_REACH,
+  "black-hole": LENS_REACH,
+  neutron: NEUTRON_REACH,
+  pulsar: BEAM_LENGTH,
 };
 /** The one light of a system comes from its star and has the star's colour. How strong it is belongs to
  * the scene. Both places are already relative to the drawn origin. */
@@ -56,7 +65,13 @@ export async function createStarRuntime(
   if (!look) throw Error(`No star looks like ${options.appearance}`);
   const root = new TransformNode(`star:${bodyId}`, scene),
     lifetime = createReviewedUploadLifetime(),
-    part = createSun(scene, `star:${bodyId}`, look, { radius, seed }),
+    part = (
+      look.sort === "sun"
+        ? createSun
+        : look.sort === "black-hole"
+          ? createBlackHole
+          : createNeutronStar
+    )(scene, `star:${bodyId}`, look, { radius, seed, sky: options.sky }),
     eye = new Vector3();
   root.metadata = { role: "environment", bodyId, celestialKind: "star" };
   root.setEnabled(false);
