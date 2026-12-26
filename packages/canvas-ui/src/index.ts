@@ -182,6 +182,7 @@ import {
 } from "./ground-loot";
 import type { GroundItemLabel } from "@sidereal/render/ground-items";
 import type { LocalLightLimit } from "@sidereal/render/local-light-budget";
+import type { FogMotion } from "@sidereal/render/render-quality";
 import { flightButtons, topHudLayout } from "./system-menu-layout";
 import type {
   AntialiasingSettings,
@@ -458,6 +459,7 @@ export type GameUIState = {
   graphics?: GraphicsSettings;
   antialiasing?: AntialiasingSnapshot;
   localLightLimit?: LocalLightLimit;
+  fogMotion?: FogMotion;
   combat?: {
     enabled: boolean;
     active: boolean;
@@ -703,6 +705,7 @@ export type GameUIActions = FireActions &
     renderBackend?: (value: RenderBackendChoice) => void;
     applyRenderBackend?: () => void;
     localLightLimit?: (limit: LocalLightLimit) => void;
+    fogMotion?: (motion: FogMotion) => void;
     combat?: () => void;
     readHelmAim?: () => HelmAim | undefined;
     rearmShip?: (intent: RearmIntent) => void;
@@ -2179,6 +2182,9 @@ export function createGameUI(
               set: actions.renderBackend,
               apply: actions.applyRenderBackend,
             }
+          : undefined,
+        state.fogMotion && actions.fogMotion
+          ? { state: state.fogMotion, set: actions.fogMotion }
           : undefined,
       ],
       audio: { mix: state.audio, set: actions.audio },

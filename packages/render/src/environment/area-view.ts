@@ -26,7 +26,12 @@ import {
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { enqueueWebGPUPipelinePrewarm } from "../webgpu-pipeline-prewarm";
 import { boltStand, createAreaBolt, type AreaBoltNow } from "./area-bolt";
-import { createAreaFog, FOG_TRAILS, type FogLight } from "./area-fog";
+import {
+  createAreaFog,
+  FOG_TRAILS,
+  type AreaFogNow,
+  type FogLight,
+} from "./area-fog";
 import { createAreaNoise } from "./area-noise";
 import { createAreaSky, mixSkies } from "./area-sky";
 import {
@@ -35,6 +40,9 @@ import {
   type ShipStrikeNow,
 } from "./area-strike";
 import { createAreaWisps, type FogBody } from "./area-wisps";
+import { createFogFlow, type FogFlow, type FogMotion } from "./fog-flow";
+import { fogStir, type FogHull } from "./fog-stir";
+import { createFogStream } from "./fog-stream";
 import type { AreaLight } from "./jump-light";
 import { createViewAxes } from "./jump-wave-pass";
 import { rockPlace } from "./rock-place";
@@ -55,6 +63,9 @@ export interface AreaFrame {
   readonly lights?: readonly FogLight[];
   readonly rocks?: readonly FogBody[];
   readonly ships?: readonly FogBody[];
+  /** How the fog answers to what moves in it, and the hulls that are drawn, the own one too. */
+  readonly motion?: FogMotion;
+  readonly hulls?: readonly FogHull[];
   /** Lightning that goes for a ship in view, and the drawn ship to which one belongs. */
   readonly strikes?: readonly ShipStrike[];
   readonly rootOf?: (shipId: string) => TransformNode | undefined;
@@ -118,6 +129,9 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     fog: ReturnType<typeof createAreaFog> | undefined,
     bolt: ReturnType<typeof createAreaBolt> | undefined,
     wisps: ReturnType<typeof createAreaWisps> | undefined,
+    flow: FogFlow | undefined,
+    flowMotion: FogMotion = "off",
+    stream: ReturnType<typeof createFogStream> | undefined,
     goesFor: ReturnType<typeof createAreaStrike> | undefined,
     strikes = -1,
     /** The last strike was placed for an eye that looks along the plane, as at the helm. */
@@ -129,9 +143,11 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     hitWay: { seed: number; way: readonly GlowPiece[] } | undefined,
     warmed = false,
     skyIn = 0,
+    fogIn = 0,
+    flowIn = 0,
     skyAge = 0,
-    skyLook: MovingSky | undefined,
-    fogIn = 0;
+    skyLook: MovingSky | undefined;
+  const stir = fogStir(scene);
   const glide = createAmbienceGlide(),
     toStrike = new Vector3(),
     center = new Vector3(),
@@ -148,6 +164,42 @@ export function createAreaView(scene: Scene, root: TransformNode) {
   const theFog = () => (fog ??= createAreaFog(scene, root, picture()));
   const theWisps = () => (wisps ??= createAreaWisps(scene, root, picture()));
   const theBolt = () => (bolt ??= createAreaBolt(scene, root, picture()));
+  const theStream = () => (stream ??= createFogStream(scene, root, picture()));
+  /** Built anew when the setting changes. Undefined: off, or the card cannot. */
+  function theFlow(motion: FogMotion) {
+    if (motion !== flowMotion) {
+      flow?.dispose();
+      flow =
+        motion === "off" ? undefined : createFogFlow(scene, motion, picture());
+      flowMotion = motion;
+      flowIn = 0;
+    }
+    return flow;
+  }
+  /** One picture of the moving fog. What is drawn afterwards reads it. */
+  function moveFog(f: AreaFrame, ambience: Ambience) {
+    const { fog } = ambience,
+      now = theFlow(f.motion ?? "off");
+    stir.set(!!now && !now.failed);
+    if (!now || !theStream().ready()) return;
+    const wind = {
+        x: -fog.driftMs,
+        z: fog.driftMs * 0.6,
+      },
+      rocks = (f.rocks ?? []).map(({ x, z, radius }) => ({
+        ...{ x: f.x + x, y: f.y - z, radius },
+      })),
+      moves = now.update({
+        ...{ x: f.x, y: f.y, dt: f.dt },
+        weight: fog.weight ?? 0.5,
+        healS: fog.healS ?? 9,
+        sources: (dt, middle) =>
+          stir.take(dt, middle, f, f.hulls ?? [], rocks, wind),
+      });
+    if (!moves) return;
+    flowIn = Math.min(1, flowIn + f.dt / COME_IN_S);
+    return { body: now.body, place: now.place, share: flowIn * fogIn };
+  }
   const theStrike = () =>
     (goesFor ??= createAreaStrike(scene, root, picture()));
   /** Where a strike is seen: somewhere in the view of its first moment, else most of them would be behind
@@ -226,6 +278,9 @@ export function createAreaView(scene: Scene, root: TransformNode) {
           ends: [0.6, 0],
         },
       ];
+      if (s.near)
+        for (const [i, [a, b]] of [lines.way, ...lines.branches].entries())
+          stir.blast(a.x, a.y, i ? 4 : 7, i ? 0.4 : 0.75, b);
     }
     // The scene goes with the ship.
     center.copyFrom(stood).addInPlace(from).addInPlaceFromFloats(-f.x, 0, f.y);
@@ -266,7 +321,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     return { x: (x / l) * 0.86, y: 0.5, z: (z / l) * 0.86 };
   }
   /** One thing in each picture, long before the edge of an area. True when nothing is left. */
-  function prepare() {
+  function prepare(motion: FogMotion) {
     if (!noise) return void picture();
     if (!sky) return void theSky();
     if (!sky.ready()) return;
@@ -278,10 +333,18 @@ export function createAreaView(scene: Scene, root: TransformNode) {
     if (!bolt.ready()) return;
     if (!goesFor) return void theStrike();
     if (!goesFor.ready()) return;
+    if (motion !== "off") {
+      if (!stream) return void theStream();
+      if (!stream.ready()) return;
+      const now = theFlow(motion);
+      if (now && !now.failed && !now.ready()) return;
+    }
     warmed = true;
     enqueueWebGPUPipelinePrewarm(
       scene,
-      [sky.mesh, fog.mesh, wisps.mesh, bolt.mesh, goesFor.mesh],
+      [sky, fog, wisps, bolt, goesFor, stream].flatMap(
+        (part) => part?.mesh ?? [],
+      ),
       "scene",
     );
   }
@@ -300,7 +363,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
         target.dust = spaceVista(f.id).dust;
       }
       const ambience = glide.update(target, f.dt, f.hidden);
-      if (any && f.quiet && !warmed) prepare();
+      if (any && f.quiet && !warmed) prepare(f.motion ?? "off");
       const skies = ambience.backdrop.flatMap(({ id, weight }) => {
           const sky = spaceVista(id).moving;
           return sky && weight > 0 ? [{ sky, weight }] : [];
@@ -403,6 +466,8 @@ export function createAreaView(scene: Scene, root: TransformNode) {
             },
           ],
         };
+        const [high, hit] = hitWay.way[0]!.line;
+        stir.blast(hit.x, hit.y, 6, 0.8, high);
       }
       const hitLeft = (aimed?.glow ?? 0) * 0.42;
       if (hitLeft > left && hitWay) leave(hitWay.way, hitLeft, clock % 60, f);
@@ -415,28 +480,39 @@ export function createAreaView(scene: Scene, root: TransformNode) {
           .addInPlace(center)
           .addInPlaceFromFloats(0, -34, 0);
       else inFog.copyFrom(center);
+      const moved = showsFog && fogIn ? moveFog(f, ambience) : undefined;
+      if (!moved) stir.set(false);
+      if (!showsFog) {
+        flow?.forget();
+        flowIn = 0;
+      }
+      const shines: AreaFogNow["strike"] =
+        hits > bright
+          ? {
+              ...{ x: aimed!.at.x, y: aimed!.at.y, z: aimed!.at.z },
+              ...{ light: hits, hue, near: true },
+            }
+          : struck
+            ? {
+                ...{ x: inFog.x, y: inFog.y, z: inFog.z, hue },
+                light: flickers ? glow.flicker * 0.7 : bright,
+                near: struck.near || struck.deep,
+                wide: struck.deep ? 7 : flickers ? 1.7 : 1,
+              }
+            : { x: 0, y: 0, z: 0, light: 0, hue, near: false };
       fog?.update(showsFog ? fogIn : 0, f.camera, {
         ...{ fog: ambience.fog, x: f.x, y: f.y, age: f.age, lights: f.lights },
-        trails,
-        strike:
-          hits > bright
-            ? {
-                ...{ x: aimed!.at.x, y: aimed!.at.y, z: aimed!.at.z },
-                ...{ light: hits, hue, near: true },
-              }
-            : struck
-              ? {
-                  ...{ x: inFog.x, y: inFog.y, z: inFog.z, hue },
-                  light: flickers ? glow.flicker * 0.7 : bright,
-                  near: struck.near || struck.deep,
-                  wide: struck.deep ? 7 : flickers ? 1.7 : 1,
-                }
-              : { x: 0, y: 0, z: 0, light: 0, hue, near: false },
+        ...{ trails, strike: shines, flow: moved },
       });
+      if (fog)
+        stream?.update(moved?.share ?? 0, f.camera, flow, {
+          ...{ fog: ambience.fog, place: fog.place },
+          ...{ lights: f.lights, strike: shines },
+        });
       if (showsFog && fog && f.rocks?.length)
         theWisps().update(fogIn, f.camera, {
           ...{ fog: ambience.fog, place: fog.place, strike: hue },
-          ...{ rocks: f.rocks, ships: f.ships },
+          ...{ rocks: f.rocks, ships: f.ships, flow: moved },
           light: Math.max(bright, left * 0.5),
         });
       else wisps?.mesh.setEnabled(false);
@@ -489,6 +565,8 @@ export function createAreaView(scene: Scene, root: TransformNode) {
       sky?.dispose();
       fog?.dispose();
       wisps?.dispose();
+      flow?.dispose();
+      stream?.dispose();
       bolt?.dispose();
       goesFor?.dispose();
       noise?.dispose();

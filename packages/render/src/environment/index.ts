@@ -3,6 +3,8 @@ import { createBodiesFirst } from "./bodies-first";
 import { createDeepRocks } from "./deep-rocks";
 import type { FogBody } from "./area-wisps";
 import { fogShine } from "./fog-shine";
+import type { FogMotion } from "./fog-flow";
+import type { FogHull } from "./fog-stir";
 import { notifySceneViewTransition } from "../session-resources";
 import { sessionTemplate } from "../orbital-session";
 import type { SpaceRegion } from "@sidereal/sim/space-background";
@@ -894,6 +896,9 @@ export function createSpaceEnvironment(
       sight?: readonly SpaceBodyState[];
       /** Other ships in the scene. Asked only where there is fog, which keeps clear of them. */
       ships?: () => FogBody[];
+      /** The hulls that are drawn, and how the fog moves with them. Asked only where there is fog. */
+      hulls?: () => FogHull[];
+      fogMotion?: FogMotion;
       /** Lightning that goes for a ship, and the drawn ship to which one belongs. */
       strikes?: AreaFrame["strikes"];
       rootOf?: AreaFrame["rootOf"];
@@ -929,9 +934,12 @@ export function createSpaceEnvironment(
         quiet: !!options.quiet,
         reducedFlash: !!(options.reducedFlash ?? options.reducedMotion),
         lights: shine.take(foggy),
+        // Less motion also means a fog that stands still.
+        motion: options.reducedMotion ? "off" : (options.fogMotion ?? "full"),
         ...{ strikes: options.strikes, rootOf: options.rootOf },
         ...(foggy && {
           ships: options.ships?.(),
+          hulls: options.hulls?.(),
           rocks: options.bodies
             .filter((b) => b.kind === "asteroid")
             .map(({ x, y, radius, height }) => ({
