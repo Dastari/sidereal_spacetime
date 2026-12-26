@@ -11,6 +11,7 @@ import {
   stationWays,
 } from "@sidereal/content/station-wayfinding";
 import {
+  KEYSTONE_PAD_PLAN,
   KEYSTONE_PLAN as plan,
   stationLinkOpening,
   type StationPoint,
@@ -175,15 +176,22 @@ const berths = stations.flatMap((hosted) =>
   hosted.plan.berths
     // No ship is held at a spacewalk hatch, and nobody walks off at a cargo berth.
     .filter(({ kind }) => kind !== "eva" && kind !== "cargo")
+    // The station with landing pads is the same one otherwise.
+    .filter(({ kind }) => hosted.plan !== KEYSTONE_PAD_PLAN || kind === "pad")
     .map((berth) => [hosted.plan.name, berth.id, hosted, berth] as const),
 );
 it.each(berths)(
   "%s: lets people walk from every ship at %s into the station",
-  (_, __, { plan, station, ways, deck }, berth) => {
-    const room = plan.rooms.find(({ id }) => id === berth.room)!,
+  (_, __, { plan, station, ways }, berth) => {
+    // From a pad people walk through the hangar below it.
+    const room = plan.rooms.find(
+        ({ id }) => id === (berth.hangar ?? berth.room),
+      )!,
+      { deck } = room,
       wing = plan.wings.find(({ id }) => id === room.wing)!,
       frame = berthFrame(plan, berth),
-      bay = berth.kind === "bay",
+      pad = berth.kind === "pad",
+      bay = pad || berth.kind === "bay",
       channel = stationChannel(plan, berth),
       seen = new Set<string>();
     for (const { id, size, model } of ships) {
@@ -203,7 +211,7 @@ it.each(berths)(
       // Many ships leave the same floor free.
       const key = JSON.stringify(
         bay
-          ? [pose, model.hull, model.entries, over.length]
+          ? [pose, model.hull, model.entries, over.length, pad && fit.entryId]
           : [
               ...[fit.collarM, fit.shiftM],
               model.entries.find((e) => e.id === fit.entryId)!.clearHalfM,
@@ -231,7 +239,10 @@ it.each(berths)(
                 [
                   {
                     ...{ shipId: "ship", berthId: berth.id, pose, model },
-                    ...{ kind: fit.kind, entryId: bay ? "" : fit.entryId },
+                    ...{
+                      kind: fit.kind,
+                      entryId: bay && !pad ? "" : fit.entryId,
+                    },
                     ...{ collarM: fit.collarM, shiftM: fit.shiftM, open: true },
                     openEntries: new Set(model.entries.map((e) => e.id)),
                   },
@@ -254,8 +265,8 @@ it.each(berths)(
         };
       const state = over[0] && channelState(plan, over[0]);
       for (const entry of model.entries) {
-        // A tube leads to one door of the ship.
-        if (!bay && entry.id !== fit.entryId) continue;
+        // A tube, or the stairs on a pad, lead to one door of the ship.
+        if ((!bay || pad) && entry.id !== fit.entryId) continue;
         const hatch = turn(entry.hatch),
           out = turn(entry.normal),
           bridge = state?.bridges.find(({ entryId }) => entryId === entry.id);
@@ -295,6 +306,7 @@ it.each(berths)(
                     {
                       ...{ id: "p", wing: door.wing, deck, x, y },
                       ...{ link: "", staff: false },
+                      hangar: (id: string) => pad && id === berth.id,
                     },
                   ]).get(way.id)?.welcome,
               );
@@ -337,22 +349,25 @@ it.each(stations.map((s) => [s.plan.name, s] as const))(
       roomsOf = (deck: number) =>
         plan.rooms.filter((r) => r.deck === deck && r.kind !== "void"),
       floods = new Map(
-        [...station.decks.keys()].map((deck) => [
-          deck,
-          clearance(
-            stationDeckFrame(station, "s", deck, passages)!,
-            boxOf(
-              roomsOf(deck).flatMap((room) => {
-                const [x0, y0, x1, y1] = roomBox(station, room);
-                return [
-                  [x0, y0],
-                  [x1, y1],
-                ] as StationPoint[];
-              }),
+        // A deck with nothing but the upper part of high rooms has no floor to walk on.
+        [...station.decks.keys()]
+          .filter((deck) => roomsOf(deck).length)
+          .map((deck) => [
+            deck,
+            clearance(
+              stationDeckFrame(station, "s", deck, passages)!,
+              boxOf(
+                roomsOf(deck).flatMap((room) => {
+                  const [x0, y0, x1, y1] = roomBox(station, room);
+                  return [
+                    [x0, y0],
+                    [x1, y1],
+                  ] as StationPoint[];
+                }),
+              ),
+              0.1,
             ),
-            0.1,
-          ),
-        ]),
+          ]),
       ),
       reached = new Set<string>(),
       used = new Set<string>(),
@@ -369,7 +384,7 @@ it.each(stations.map((s) => [s.plan.name, s] as const))(
         [
           dock,
           plan.berths
-            .filter(({ kind }) => kind !== "cargo")
+            .filter(({ kind }) => kind !== "cargo" && kind !== "pad")
             .map((berth) => {
               const { at, out } = berthFrame(plan, berth),
                 far = berth.kind === "bay" ? 6 : 1.5;

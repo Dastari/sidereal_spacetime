@@ -1865,6 +1865,23 @@ export const DroneScoreStatus = __t.object("DroneScoreStatus", {
 });
 export type DroneScoreStatus = __Infer<typeof DroneScoreStatus>;
 
+export const EconomyFactor = __t.object("EconomyFactor", {
+  definitionId: __t.string(),
+  price: __t.f64(),
+  stock: __t.f64(),
+  swing: __t.f64(),
+  comes: __t.f64(),
+  goes: __t.f64(),
+});
+export type EconomyFactor = __Infer<typeof EconomyFactor>;
+
+export const EconomyState = __t.object("EconomyState", {
+  id: __t.u32(),
+  key: __t.string(),
+  changedMicros: __t.i64(),
+});
+export type EconomyState = __Infer<typeof EconomyState>;
+
 export const EditReceipt = __t.object("EditReceipt", {
   id: __t.string(),
   owner: __t.identity(),
@@ -2333,6 +2350,20 @@ export const HandRepairEnd = __t.object("HandRepairEnd", {
   kits: __t.u32(),
 });
 export type HandRepairEnd = __Infer<typeof HandRepairEnd>;
+
+export const HangarGuest = __t.object("HangarGuest", {
+  id: __t.string(),
+  shipId: __t.string(),
+  characterId: __t.string(),
+  chosenMicros: __t.u64(),
+});
+export type HangarGuest = __Infer<typeof HangarGuest>;
+
+export const HangarGuestName = __t.object("HangarGuestName", {
+  characterId: __t.string(),
+  name: __t.string(),
+});
+export type HangarGuestName = __Infer<typeof HangarGuestName>;
 
 export const HullPlanReceipt = __t.object("HullPlanReceipt", {
   id: __t.string(),
@@ -3161,6 +3192,33 @@ export const OwnHandRepairRow = __t.object("OwnHandRepairRow", {
   outcome: __t.string(),
 });
 export type OwnHandRepairRow = __Infer<typeof OwnHandRepairRow>;
+
+export const OwnHangarStatus = __t.object("OwnHangarStatus", {
+  shipId: __t.string(),
+  stationId: __t.string(),
+  berthId: __t.string(),
+  shipName: __t.string(),
+  ownerName: __t.string(),
+  mine: __t.bool(),
+  enters: __t.bool(),
+  get guests() {
+    return __t.array(HangarGuestName);
+  },
+  entryId: __t.string(),
+  phase: __t.string(),
+  collarM: __t.f64(),
+  shiftM: __t.f64(),
+  toX: __t.f64(),
+  toY: __t.f64(),
+  toHeading: __t.f64(),
+  moveSeconds: __t.f64(),
+  phaseMicros: __t.u64(),
+  revision: __t.u64(),
+});
+export type OwnHangarStatus = __Infer<typeof OwnHangarStatus>;
+
+export const OwnHangars = __t.object("OwnHangars", {});
+export type OwnHangars = __Infer<typeof OwnHangars>;
 
 export const OwnHullPlans = __t.object("OwnHullPlans", {});
 export type OwnHullPlans = __Infer<typeof OwnHullPlans>;
@@ -4279,6 +4337,7 @@ export const SharedBodyDescriptionProjection = __t.object("SharedBodyDescription
   radius: __t.f64(),
   height: __t.f64(),
   name: __t.string(),
+  starJson: __t.string(),
 });
 export type SharedBodyDescriptionProjection = __Infer<typeof SharedBodyDescriptionProjection>;
 
@@ -6769,6 +6828,15 @@ export const StationRoomPolicy = __t.object("StationRoomPolicy", {
 });
 export type StationRoomPolicy = __Infer<typeof StationRoomPolicy>;
 
+export const StationSecondHand = __t.object("StationSecondHand", {
+  itemId: __t.string(),
+  stationId: __t.string(),
+  shopId: __t.string(),
+  definitionId: __t.string(),
+  soldMicros: __t.i64(),
+});
+export type StationSecondHand = __Infer<typeof StationSecondHand>;
+
 export const StationSectionInView = __t.object("StationSectionInView", {
   sectionId: __t.string(),
   stationId: __t.string(),
@@ -6847,6 +6915,7 @@ export const StationVisit = __t.object("StationVisit", {
   returnX: __t.f64(),
   returnY: __t.f64(),
   revision: __t.u64(),
+  hangarId: __t.string(),
 });
 export type StationVisit = __Infer<typeof StationVisit>;
 
@@ -6859,6 +6928,7 @@ export const StationVisitStatus = __t.object("StationVisitStatus", {
   linkId: __t.string(),
   returnShipId: __t.string(),
   revision: __t.u64(),
+  hangarId: __t.string(),
 });
 export type StationVisitStatus = __Infer<typeof StationVisitStatus>;
 
@@ -6964,6 +7034,7 @@ export const SystemBody = __t.object("SystemBody", {
   massKg: __t.f64(),
   charted: __t.bool(),
   name: __t.string(),
+  starJson: __t.string(),
 });
 export type SystemBody = __Infer<typeof SystemBody>;
 
@@ -7303,6 +7374,17 @@ export type VisibleDrone = __Infer<typeof VisibleDrone>;
 export const VisibleDrones = __t.object("VisibleDrones", {});
 export type VisibleDrones = __Infer<typeof VisibleDrones>;
 
+export const VisibleEconomy = __t.object("VisibleEconomy", {});
+export type VisibleEconomy = __Infer<typeof VisibleEconomy>;
+
+export const VisibleEconomyRow = __t.object("VisibleEconomyRow", {
+  definitionId: __t.string(),
+  price: __t.f64(),
+  stock: __t.f64(),
+  swing: __t.f64(),
+});
+export type VisibleEconomyRow = __Infer<typeof VisibleEconomyRow>;
+
 export const VisibleEvaBodies = __t.object("VisibleEvaBodies", {});
 export type VisibleEvaBodies = __Infer<typeof VisibleEvaBodies>;
 
@@ -7575,6 +7657,18 @@ export type VisibleSalvageItemStatus = __Infer<typeof VisibleSalvageItemStatus>;
 export const VisibleSalvageItems = __t.object("VisibleSalvageItems", {});
 export type VisibleSalvageItems = __Infer<typeof VisibleSalvageItems>;
 
+export const VisibleSecondHand = __t.object("VisibleSecondHand", {});
+export type VisibleSecondHand = __Infer<typeof VisibleSecondHand>;
+
+export const VisibleSecondHandRow = __t.object("VisibleSecondHandRow", {
+  itemId: __t.string(),
+  shopId: __t.string(),
+  definitionId: __t.string(),
+  credits: __t.u64(),
+  soldMicros: __t.i64(),
+});
+export type VisibleSecondHandRow = __Infer<typeof VisibleSecondHandRow>;
+
 export const VisibleSharedGroundItem = __t.object("VisibleSharedGroundItem", {
   id: __t.string(),
   definitionId: __t.string(),
@@ -7735,6 +7829,7 @@ export const VisibleStationDelivery = __t.object("VisibleStationDelivery", {
   loaded: __t.bool(),
   goods: __t.string(),
   news: __t.string(),
+  brings: __t.string(),
 });
 export type VisibleStationDelivery = __Infer<typeof VisibleStationDelivery>;
 

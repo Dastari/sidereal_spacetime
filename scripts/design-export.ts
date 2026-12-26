@@ -1,8 +1,8 @@
 /**
  * Brings what was published in developer mode out of a database and into the project's files (#876),
  * so that a lost database does not lose it: maps of star systems, ships, stations with their people,
- * and definitions (items, weapons, machines, conversations, quests, reactions, scenes). It only reads
- * the database.
+ * definitions (items, weapons, machines, conversations, quests, reactions, scenes), and what somebody
+ * changed about the economy. It only reads the database.
  *
  *   npx tsx scripts/design-export.ts --server http://127.0.0.1:PORT --database NAME
  *   npx tsx scripts/design-export.ts --server ... --database ... --write
@@ -66,6 +66,16 @@ const files = designFiles({
     ...{ kind: String(kind), id: String(id), revision: Number(revision) },
     ...{ status: String(status), json: String(json) },
   })),
+  ...(read("SELECT id FROM economy_state").length && {
+    economy: read(
+      "SELECT definition_id, price, stock, swing, comes, goes FROM economy_factor",
+    ).map(([id, ...factors]) => {
+      const [price, stock, swing, comes, goes] = factors.map(Number) as [
+        ...[number, number, number, number, number],
+      ];
+      return { id: String(id), price, stock, swing, comes, goes };
+    }),
+  }),
 });
 let missing = 0;
 for (const { path, title, value, differences, lost } of files) {
