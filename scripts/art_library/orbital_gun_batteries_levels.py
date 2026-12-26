@@ -3,6 +3,7 @@
 from math import pi, tau, cos, sin
 from gun_kit.levels_common import (
     Fitting,
+    distant,
     muzzle,
     P,
     B,
@@ -27,6 +28,10 @@ from gun_kit.levels_common import (
 )
 
 KINDS = ("autocannon", "plasma-turret")
+
+
+def far_level(Block, spec, technology):
+    return distant(level, Block, spec, technology)
 
 
 def level(Block, spec, technology):
@@ -71,11 +76,11 @@ def gunbody(m, g):
         if side == 1:
             length = front - y0
             cham(m, C, x, (front + y0) / 2 - 0.021, h + top + 0.009, w * 1.60, length - 0.298, 0.035, 0.028)
-            if t >= 3:
+            if t >= 3 and not m.far:
                 box(m, B, x, y0 + 0.241, h + top + 0.028, w * 1.34, 0.213, 0.012)
-                for i in range(t + 1):
+                for i in range(0, t + 1, 2 if m.small else 1):
                     box(m, M, x, y0 + 0.149 + 0.179 * i / t, h + top + 0.039, w * 1.3, 0.016, 0.016)
-            else:
+            elif not m.compact:
                 for yy in (y0 + 0.152, front - 0.208):
                     cyl(m, M, x, yy, h + top, 0.021, 0.022, 0.046, 6, 2)
             sight(m, x, front - 0.072, h + top - 0.044, w * 1.5, 0.76, kind)
@@ -84,7 +89,7 @@ def gunbody(m, g):
         # Exhaust ports in side of the sloped armour, with a recessed flange.
         ya = front - 0.226
         box(m, B, side * outer, ya, h - 0.005, 0.014, 0.233, 0.154)
-        for k in range(t + 1):
+        for k in range(0, t + 1, 3 if m.far else 2 if m.small else 1):
             skew(m, M, side * (outer + 0.012), ya - 0.085 + 0.17 * k / t, h - 0.004, 0.02, 0.022, 0.129, 0.36)
         if side == 1:
             pipe(
@@ -98,14 +103,14 @@ def gunbody(m, g):
                 ],
                 0.022,
             )
-        if side == 1 and t >= 4:
+        if side == 1 and t >= 4 and not m.compact:
             for i in range(4):
                 skew(m, M, outer + 0.008, back + 0.113 + i * 0.043, h + 0.061, 0.024, 0.018, 0.084, 0.32)
     if t == 4:
         for sign in [-1, 1]:
             x = sign * mid
             box(m, B, x, 0.125, h + top + 0.032, w * 1.54, 0.249, 0.019)
-            for i in range(6):
+            for i in range(0, 6, 3 if m.far else 2 if m.small else 1):
                 skew(m, "metal@vent", x, 0.027 + 0.039 * i, h + top + 0.048, w * 1.41, 0.023, 0.029, 0.54)
     # Black trough, polished bolts, rear crosshead. All the way back to the return springs.
     l = abs(back)
@@ -113,6 +118,8 @@ def gunbody(m, g):
     for x, y in tips:
         r = [0, 0.081, 0.071, 0.057, 0.049][n]
         tube(m, M, x, 0, h + 0.052, r, back + 0.042, 0.084, 8, 0)
+        if m.compact:
+            continue
         tube(m, B, x, 0, h + 0.052, r * 1.14, -0.14, -0.062, 8, 0)
         tube(m, "metal@vent", x, 0, h + 0.052, r, back + 0.061, back + 0.134, 8, 0)
     rear(m, back + 0.006, h - 0.034, 0.342)
@@ -136,7 +143,7 @@ def gunbody(m, g):
         cyl(m, P, -0.332, cy, h, 0.202, -0.135, 0.132, 14, 2, 0.022)
         cyl(m, C, -0.332, cy, h, 0.207, 0.111, 0.158, 14, 2, 0.008)
         cyl(m, B, -0.332, cy, h, 0.13, 0.156, 0.169, 12, 2)
-        for i in range(5):
+        for i in range(0, 5, 2 if m.compact else 1):
             j = len(m.p.verts)
             box(m, M, 0.127, 0, 0, 0.123, 0.026, 0.026)
             swing(m, j, "Z", i * 0.628 + 1.99, (-0.332, cy, h + 0.16))
@@ -144,7 +151,7 @@ def gunbody(m, g):
         cham(m, P, -0.345, cy - 0.061, h, 0.222, 0.421, 0.225, 0.034)
         for x in [-0.448, -0.246]:
             cham(m, C, x, cy - 0.064, h + 0.111, 0.049, 0.396, 0.061, 0.012)
-        for i in range(5):
+        for i in range(0, 5, 2 if m.compact else 1):
             cyl(m, M, -0.459, cy - 0.212 + 0.077 * i, h, 0.031, -0.021, 0.021, 8, 0)
     elif t == 5:
         # The belt sweeps around an exposed sprocket. A shoe lets the whole cassette lift out.
@@ -152,7 +159,7 @@ def gunbody(m, g):
         cyl(m, B, x, cy, h, 0.176, -0.144, 0.121, 12, 2, 0.021)
         m.sector(P, (x, cy, h + 0.106), 0.141, 0.205, 0.138, 84, 264, 9, 0.013)
         m.sector(C, (x, cy, h + 0.162), 0.156, 0.193, 0.055, 99, 252, 9, 0.007)
-        for i in range(7):
+        for i in range(0, 7, 3 if m.compact else 2):
             a = (i * 20 + 112) * pi / 180
             cyl(m, M, x + 0.167 * cos(a), cy + 0.167 * sin(a), h, 0.014, 0.188, 0.202, 6, 2)
         cham(m, P, 0, -0.085, h + 0.114, inner * 1.31, 0.166, 0.052, 0.024)
@@ -162,6 +169,7 @@ def gunbody(m, g):
     last = tips[0][0] + 0.025
     start = [0, 0, -0.548, -0.393, -0.403, -0.361][t]
     count = [0, 0, 5, 6, 7, 8][t]
+    count = min(count, 4 if m.far and m.small else 6 if m.far else 5 if m.small else 8)
     step = (last - start) / (count - 1)
     for i in range(count):
         u = i / (count - 1)
@@ -204,16 +212,18 @@ def gunbarrel(m, g):
             for i in range(3):
                 tube(m, "metal@vent", x, 0, 0, 1.13 * r, y * (0.543 + 0.047 * i), y * (0.563 + 0.047 * i), 8, 0)
         if t >= 4:
-            for i in range(5 if t == 4 else 8):
+            for i in range(0, 5 if t == 4 else 8, 3 if m.far else 2):
                 a = y * (0.5 + i * (0.041 if t == 4 else 0.031))
                 tube(m, "metal@vent", x, 0, 0, 1.18 * r, a, a + 0.016, 8, 0)
         # Ported brakes with machined lip and a black inset bore
         brake = y - [0, 0, 0.194, 0.171, 0.217, 0.159][t]
         tube(m, C, x, 0, 0, 1.19 * r, brake, y - 0.041, 8, 0.011)
         muzzle(m, x, 0, y - 0.061, y, 1.11 * r, 0.714 * r)
-        for i in range(2 if t <= 3 else 3):
+        for i in range(0 if m.far else 2 if t <= 3 else 3):
             a = brake + 0.032 + i * (0.055 if t != 5 else 0.032)
             box(m, Dk, x, a, r * 1.095, 1.12 * r, 0.022, 0.011)
+            if m.small or n == 2:
+                continue
             for s in [-1, 1]:
                 box(m, B, x + s * r * 1.092, a, 0, 0.009, 0.021, r * 0.84)
     if t == 2:
@@ -236,7 +246,7 @@ def gunbarrel(m, g):
             ],
         )
         m.box(B, 0, L * 0.718, 0, w * 2 + 0.031, 0.076, 0.195, 0.028)
-        for i in range(4):
+        for i in range(0, 4, 2 if m.compact else 1):
             skew(m, B, 0, 0.339 + i * 0.082, 0.17 - i * 0.007, w * 1.3, 0.046, 0.018, -0.093)
         for s in [-1, 1]:
             skew(m, C, s * (w + 0.047), 0.46, 0, 0.028, 0.337, 0.114, 0.0, "X", 0.008)
@@ -255,7 +265,7 @@ def gunbarrel(m, g):
                 ],
             )
             box(m, C, x, 0.521, 0.147, 0.084, 0.293, 0.023)
-            for i in range(5):
+            for i in range(0, 5, 2 if m.compact else 1):
                 box(m, M, x + s * 0.056, 0.418 + 0.054 * i, 0, 0.022, 0.026, 0.121)
         m.box(C, 0, 0.618 * L, 0, 2 * w + 0.036, 0.067, 0.22, 0.035)
         for x, y in tips:
@@ -278,12 +288,14 @@ def gunbarrel(m, g):
                     (0.785 * L, x * 0.73, 0, 0.034, 0.081, 0.017),
                 ],
             )
-            for i in range(6):
+            for i in range(0, 6, 3 if m.far else 2 if m.small else 1):
                 skew(m, B, x + s * 0.029, 0.278 + i * 0.084, 0.004, 0.014, 0.044, 0.149 - i * 0.009, 0.32)
             box(m, M, x, 0.349, 0.142, 0.047, 0.228, 0.022)
         for a in [0.172, 0.446, 0.762]:
             z = 0.126 if a < 0.5 else 0.093
             m.box(P, 0, L * a, 0.007, w * 2 + 0.186, 0.069, z * 2 + 0.012, 0.031)
+            if m.small:
+                continue
             for s in [-1, 1]:
                 cyl(m, B, s * w * 0.87, L * a, z, 0.017, 0.009, 0.029, 6, 2)
         for s in [-1, 1]:
@@ -350,7 +362,7 @@ def plasma_body(m, g):
         # A single narrow jacket feeds transverse external vane stacks
         for a in [0, 180]:
             m.sector(C, (0, y, z - 0.004), r - 0.064, r + 0.009, 0.073, a + 3, a + 177, 8, 0.009)
-        for i in range(12):
+        for i in range(0, 12, 2 if m.far else 1):
             j = len(m.p.verts)
             box(m, M, 0, 0.185, 0.009, 0.014, 0.138, 0.027)
             swing(m, j, "Z", i * pi / 6, (0, y, z))
@@ -369,7 +381,8 @@ def plasma_body(m, g):
     else:
         # A single exchangeable vessel. Its collar is the cooler, leaving the outer rim in the airstream.
         m.sector(C, (0, y, z + 0.011), r - 0.094, r - 0.043, 0.042, 0, 360, 24, 0.006)
-        for i in range(28):
+        vanes = 10 if m.far else 20
+        for i in range(vanes):
             j = len(m.p.verts)
             loft(
                 m,
@@ -380,7 +393,7 @@ def plasma_body(m, g):
                     (r + 0.104, 0, -0.058, 0.012, 0.053, 0.005),
                 ],
             )
-            swing(m, j, "Z", i * tau / 28, (0, y, z))
+            swing(m, j, "Z", i * tau / vanes, (0, y, z))
         for i in range(3):
             j = len(m.p.verts)
             pipe(
@@ -431,7 +444,7 @@ def plasma_body(m, g):
                 ],
                 0.031,
             )
-            for i in range(4):
+            for i in range(0, 4, 2):
                 box(m, M, s * 0.481, -0.117 + i * 0.071, h, 0.021, 0.037, 0.188)
             if s == 1:
                 sight(m, x, 0.277, h + 0.113, 0.141, 0.73, kind)
@@ -466,7 +479,7 @@ def plasma_body(m, g):
                     (0.392, s * 0.248, h, 0.059, 0.103, 0.024),
                 ],
             )
-            for i in range(8):
+            for i in range(0, 8, 2 if m.far else 1):
                 a = -0.197 + 0.054 * i
                 skew(m, "metal@vent", s * (0.485 - 0.62 * abs(a)), a, h + 0.144, 0.181, 0.023, 0.089, 0.0)
             for b in [-1, 1]:
@@ -513,12 +526,12 @@ def plasma_body(m, g):
     by = [0, 0, -0.503, -0.448, -0.366, -0.354][t]
     if t != 5:
         cham(m, B, 0, by, h - 0.046, 0.38, 0.196, 0.212, 0.039)
-        for i in range(7):
+        for i in range(0, 7, 2):
             box(m, "metal@vent", 0.049 * (i - 3), by - 0.051, h - 0.028, 0.023, 0.146, 0.221)
         cham(m, C, 0, by + 0.004, h + 0.088, 0.358, 0.116, 0.042, 0.019)
     else:
         m.sector(P, (0, y, h - 0.045), 0.276, 0.373, 0.132, 175, 365, 10, 0.011)
-        for i in range(5):
+        for i in range(0, 5, 2 if m.compact else 1):
             skew(m, B, 0, -0.394, h - 0.122 + 0.029 * i, 0.221, 0.101, 0.015, -0.42)
 
 
@@ -548,7 +561,7 @@ def plasma_head(m, g):
             0.014,
         )
         if t >= 4:
-            for q in range(3 if t == 4 else 7):
+            for q in range(0, 3 if t == 4 else 7, 3 if m.far else 1):
                 b = a + 0.025 + q * length * (0.191 if t == 4 else 0.089)
                 tube(m, "metal@vent", 0, 0, 0, 0.219 if t == 4 else 0.181, b, b + 0.019, 12, 0)
     if t == 3:

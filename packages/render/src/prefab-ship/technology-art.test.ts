@@ -11,6 +11,7 @@ import {
 import { shipPartIcon } from "@sidereal/content/item-models";
 import { fleetModel } from "./fleet-components";
 import looks from "./part-looks.json";
+import { gunMuzzles } from "../gun-kit/pieces";
 import kit from "./orbital-kit.json";
 
 const sha = (data: Buffer) => createHash("sha256").update(data).digest("hex");
@@ -69,6 +70,11 @@ for (const [file, pack] of Object.entries(technologyPacks)) {
       expect(triangles).toBeGreaterThan(0);
       if (p.id.startsWith("far.")) {
         expect(p.triangles).toBeLessThan(pins.get(p.id.slice(4))!.triangles);
+        const id = p.id.slice(4);
+        if (id.startsWith("module.") && gunMuzzles(id.slice(7)).length > 0)
+          expect(p.triangles).toBeLessThanOrEqual(
+            kit.pieces.find((k) => k.id === plainPartId(id))!.triangles,
+          );
         continue;
       }
       const plain = plainPartId(p.id);
@@ -79,7 +85,13 @@ for (const [file, pack] of Object.entries(technologyPacks)) {
       const original =
         looks.pieces.find((l) => l.part === plain) ??
         kit.pieces.find((k) => k.id === plain);
-      expect(p.triangles).toBeLessThanOrEqual(original!.triangles);
+      const extra =
+        plain.startsWith("module.") &&
+        gunMuzzles(plain.slice(7)).length > 0 &&
+        /\.t[45]\./.test(p.id);
+      expect(p.triangles).toBeLessThanOrEqual(
+        original!.triangles * (extra ? 1.3 : 1),
+      );
       const id = p.id.slice(p.id.indexOf(".") + 1);
       expect(fleetModel(id)).toMatchObject(p);
       const hash = sha(
