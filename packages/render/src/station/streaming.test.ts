@@ -412,3 +412,42 @@ it("gets the rooms at a berth ready out of view, a little in each frame", () => 
   expect(view.settled()).toBe(true);
   engine.dispose();
 });
+
+it("shows a room to a camera without showing it to the player", () => {
+  const { engine, scene, root } = setup(),
+    view = createStationView(scene, root, KEYSTONE),
+    room = "atrium",
+    inside = {
+      deck: 3,
+      player: inHq,
+      toCamera: [0, -1] as [number, number],
+      people: [],
+    },
+    lowWalls = () =>
+      scene.meshes.filter(({ name }) => name.startsWith(`station:${room}:low`));
+  view.update({ ...inside, dt: Infinity });
+  const drawn = () =>
+    scene.meshes.filter((mesh) => mesh.isEnabled()).map(({ id }) => id);
+  expect(view.withRoom(room, () => {})).toBe(false);
+  view.keepForScreens(new Set([room]));
+  // Far longer than a room that nobody needs stays.
+  for (let i = 0; i < 300; i++) view.update({ ...inside, dt: 0.1 });
+  const before = drawn();
+  let seen: string[] = [];
+  expect(
+    view.withRoom(room, (meshes) => {
+      seen = meshes.map(({ name }) => name);
+      expect(meshes.every((mesh) => mesh.isEnabled())).toBe(true);
+      expect(lowWalls().some((mesh) => mesh.isEnabled())).toBe(false);
+    }),
+  ).toBe(true);
+  expect(seen.length).toBeGreaterThan(5);
+  expect(seen.some((name) => name.startsWith("station-door:"))).toBe(true);
+  expect(view.rooms.visible.has(room)).toBe(false);
+  expect(drawn()).toEqual(before);
+  // Nobody watches any more: it goes like any room that is far away.
+  view.keepForScreens(new Set());
+  for (let i = 0; i < 300; i++) view.update({ ...inside, dt: 0.1 });
+  expect(view.rooms.node(room)).toBeUndefined();
+  engine.dispose();
+});

@@ -1,0 +1,225 @@
+/**
+ * Review page for screens in the world (#1761): the game's own renderer on
+ * Keystone with made-up people in the watched rooms. No server and no sign-in.
+ *   window.__screens.look({ at, deck, zoom, turn, off, look, people, cameras })
+ * `turn`: the side the camera stands on, degrees clockwise from north; 180 is
+ * the view a station opens with.
+ */
+let clock = 1000,
+  wall = 1_800_000_000_000;
+const waiting: FrameRequestCallback[] = [];
+const realNow = () => new Event("tick").timeStamp;
+performance.now = () => clock;
+Date.now = () => wall;
+window.requestAnimationFrame = (run) => waiting.push(run);
+function tick(ms: number) {
+  clock += ms;
+  wall += ms;
+  for (const run of waiting.splice(0)) run(clock);
+}
+const realWait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+interface Look {
+  at: [number, number];
+  deck?: number;
+  /** 1 is the view a station opens with. */
+  zoom?: number;
+  turn?: number;
+  /** Nothing is on the glass: the station as it was before. */
+  off?: boolean;
+  look?: "colour" | "phosphor" | "dusk";
+  /** Another state for some of the pictures, by slot. */
+  states?: Record<number, "no-signal" | "no-access">;
+  cameras?: Record<number, string>;
+  /** Milliseconds of play, 33 to a frame. */
+  play?: number;
+}
+
+async function main() {
+  const { createWorld } = await import("@sidereal/render");
+  const { CanvasUI } = await import("../../packages/canvas-ui/src/toolkit");
+  const { sceneSurface } =
+    await import("../../packages/canvas-ui/src/scene-surface");
+  const { drawText } =
+    await import("../../packages/canvas-ui/src/kit/display/text");
+  const { characterEquipmentFromInventory, inventoryDefinition } =
+    await import("@sidereal/content/inventory");
+  const { SceneInstrumentation } =
+    await import("@babylonjs/core/Instrumentation/sceneInstrumentation");
+  const { KEYSTONE_PLAN } = await import("@sidereal/content/station-plan");
+  const { stationScreens } = await import("@sidereal/content/station-screens");
+  const { stationDeckId, stationStructure } =
+    await import("@sidereal/sim/station-structure");
+  type State = import("@sidereal/render").SceneState;
+  type Mate = NonNullable<State["screenPeople"]>[number];
+  const canvas = document.getElementById("view") as HTMLCanvasElement;
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+  canvas.style.cssText = `width:${canvas.width}px;height:${canvas.height}px`;
+  const pump = setInterval(() => tick(16), 4);
+  const id = "screens-review",
+    station = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!;
+  let ui: InstanceType<typeof CanvasUI> | undefined,
+    counts: InstanceType<typeof SceneInstrumentation> | undefined,
+    stage: import("@babylonjs/core/scene").Scene | undefined,
+    zooming = false,
+    turn = 180,
+    zoom = 1,
+    failed = "";
+  const world = await createWorld(canvas, () => {}, {
+    station: {
+      id,
+      planId: KEYSTONE_PLAN.id,
+      planRevision: KEYSTONE_PLAN.revision,
+    },
+    blocksCameraInput: () => !zooming,
+    onLoadError: (m) => (failed = m),
+    onScene: (scene) => {
+      stage = scene;
+      ui = new CanvasUI(canvas, sceneSurface(scene));
+      counts = new SceneInstrumentation(scene);
+    },
+    onFrameCamera: (camera) => {
+      camera.alpha = ((turn - 90) * Math.PI) / 180;
+    },
+  });
+  if (failed) throw Error(failed);
+  ui!.draw = () =>
+    drawText(ui!, "Test page", 12, ui!.height - 24, { size: 13 });
+  const dressed = (parts: Record<string, string>) => ({
+    bodyType: "male" as const,
+    weapon: "none" as const,
+    equippedComponents: characterEquipmentFromInventory(
+      Object.values(parts).map((definitionId) => ({
+        definitionId,
+        equipmentSlot: inventoryDefinition(definitionId)?.equipSlot,
+      })) as never,
+    ),
+  });
+  const marine = Object.fromEntries(
+    ["chest", "legs", "boots", "gloves", "belt"].map((p) => [
+      p,
+      `crew-marine-${p}`,
+    ]),
+  );
+  /** Made-up people in the watched rooms, walking up and down. */
+  const places: [x: number, y: number, deck: number, walk: number][] = [
+    [122, 92, 2, 2.5],
+    [126, 91, 2, 0],
+    [127, 92.4, 2, 0],
+    [69, 70, 2, 1.5],
+    [129, 103, 2, 3],
+    [190, 121, 2, 0],
+    [77, 83, 2, 2],
+  ];
+  const people = (): Mate[] =>
+    places.map(([x, y, deck, walk], i) => ({
+      id: `made-up-${i}`,
+      name: "",
+      localX: x + Math.sin(wall / 2300 + i) * walk,
+      localY: y + Math.cos(wall / 2300 + i) * walk * 0.4,
+      elevation: station.decks.get(deck)!.elevationM,
+      connected: true,
+      sprinting: false,
+      seated: false,
+      dead: false,
+      aimActive: false,
+      aimAngle: 0,
+      shotSequence: 0n,
+      appearance: dressed(marine) as never,
+      heldItem: null,
+    }));
+  function zoomTo(goal: number) {
+    zooming = true;
+    for (let left = Math.log(goal / zoom) * 1000; Math.abs(left) > 1;) {
+      const deltaY = Math.max(-300, Math.min(300, left));
+      canvas.dispatchEvent(new WheelEvent("wheel", { deltaY }));
+      left -= deltaY;
+    }
+    zoom = goal;
+    zooming = false;
+  }
+  const look = async (l: Look) => {
+    const deck = l.deck ?? 3;
+    turn = l.turn ?? 180;
+    zoomTo(l.zoom ?? 1);
+    const state = () =>
+      ({
+        heading: 0,
+        x: 0,
+        y: 0,
+        localX: l.at[0],
+        localY: l.at[1],
+        interior: true,
+        inspect: false,
+        grid: false,
+        constructionDeckId: stationDeckId(id, deck),
+        constructionSupportElevation: station.decks.get(deck)!.elevationM,
+        selfCharacterId: "me",
+        crewAppearance: dressed(marine),
+        screenPeople: people(),
+        watch: { conduct: {}, broken: [], watching: [], notices: [] },
+        stationScreens: {
+          feeds: l.off
+            ? []
+            : stationScreens(KEYSTONE_PLAN.id)
+                .filter((s) => s.deck === deck)
+                .flatMap((s) =>
+                  s.slots.map((slot, i) => ({
+                    screenId: s.id,
+                    slot: i,
+                    cameraId: l.cameras?.[i] ?? slot.camera,
+                    state: l.states?.[i] ?? "live",
+                  })),
+                ),
+        },
+      }) as unknown as State;
+    const glass = () =>
+      stage!.transformNodes.filter((n) => n.name.startsWith("world-screen:"));
+    const frames = Math.round((l.play ?? 5000) / 33);
+    for (let i = 0; i < frames; i++) {
+      if (i % 6 === 0) world.update(state());
+      if (l.off) for (const node of glass()) node.setEnabled(false);
+      ui!.invalidate();
+      tick(33);
+      await realWait(3);
+    }
+    return { draws: counts!.drawCallsCounter.current };
+  };
+  /** What one camera drew last, as it is. */
+  const picture = async (camera: string) => {
+    const texture = stage!.textures.find(
+      (t) => t.name === `camera-feed:${camera}`,
+    );
+    if (!texture) return undefined;
+    const { width, height } = texture.getSize(),
+      data = new Uint8ClampedArray(
+        (await texture.readPixels())!.buffer.slice(0) as ArrayBuffer,
+      ),
+      out = document.createElement("canvas"),
+      g = out.getContext("2d")!,
+      image = g.createImageData(width, height);
+    out.width = width;
+    out.height = height;
+    for (let y = 0; y < height; y++)
+      image.data.set(
+        data.subarray((height - 1 - y) * width * 4, (height - y) * width * 4),
+        y * width * 4,
+      );
+    g.putImageData(image, 0, 0);
+    return out.toDataURL("image/png");
+  };
+  const save = () => {
+    tick(1);
+    return canvas.toDataURL("image/png");
+  };
+  clearInterval(pump);
+  Object.assign(window, {
+    __screens: { look, picture, save, scene: stage, realNow },
+    __ready: true,
+  });
+}
+main().catch((e) => {
+  console.error(e);
+  Object.assign(window, { __error: String(e?.stack ?? e) });
+});

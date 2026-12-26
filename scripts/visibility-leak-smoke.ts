@@ -66,6 +66,8 @@ const PRIVATE_TABLES = [
   "inventory_container",
   "ship_world_motion",
   "station_camera_watch",
+  "station_screen_pick",
+  "station_screen_watch",
   "ship_place",
   "space_contacts",
   "ship_vicinity",

@@ -371,6 +371,7 @@ import type { ShopStock } from "./station-shops/attach";
 import type { ArenaBoardState } from "./station-drones/board";
 import { createArenaDrones, type SceneDrone } from "./station-drones/scene";
 import type { CameraFault, StationWatchState } from "./station-cameras";
+import type { StationScreensState } from "./world-screens/station-screens";
 import {
   createFactoryScene,
   stationFactoryHeight,
@@ -472,6 +473,10 @@ export type SceneState = {
   berthHeading?: number;
   /** Who has noticed the player on a station, and its broken cameras. */
   watch?: StationWatchState;
+  /** Camera pictures on the screens around the player, as the server allows them. */
+  stationScreens?: StationScreensState;
+  /** People that only a camera on one of those screens sees. */
+  screenPeople?: readonly RemoteCrewState[];
   /** Live doors, lifts and gates of the station the player is on. */
   stationWays?: StationWaysState;
   /** People the server shows through the glass of a station near by. */
@@ -1275,6 +1280,7 @@ async function buildWorld(
         glow: stationGlow,
         ...stationBerths,
         onCameraFault,
+        withPeople: withScreenPeople,
         ...(await stationInside(redrawVessel)),
       });
       walkingElevation = stationVessel.walkingElevation;
@@ -1466,6 +1472,8 @@ async function buildWorld(
   let remoteCrew: ReturnType<typeof createRemoteCrew> | undefined;
   /** Other characters outside ships (EVA), drawn in every view. */
   let evaCrew: ReturnType<typeof createRemoteCrew> | undefined;
+  /** People that only security cameras see: drawn on screens and nowhere else. */
+  let screenCrew: ReturnType<typeof createRemoteCrew> | undefined;
   let ownEva: ReturnType<typeof createEvaBodyPresentation> | undefined;
   let evaShown = false;
   let seatedAgoS = 1;
@@ -1473,8 +1481,24 @@ async function buildWorld(
     ...(crew?.root.getChildMeshes() ?? []),
     ...(remoteCrew?.meshes() ?? []),
     ...(evaCrew?.meshes() ?? []),
+    ...(screenCrew?.meshes() ?? []),
     ...stationExteriors.peopleMeshes(),
   ];
+  function withScreenPeople(draw: (meshes: readonly AbstractMesh[]) => void) {
+    // Who is in the same room as the player stands there anyway.
+    screenCrew?.group.setEnabled(true);
+    try {
+      draw(
+        [
+          ...(crew?.root.getChildMeshes() ?? []),
+          ...(remoteCrew?.meshes() ?? []),
+          ...(screenCrew?.meshes() ?? []),
+        ].filter((mesh) => mesh.isVisible && mesh.isEnabled()),
+      );
+    } finally {
+      screenCrew?.group.setEnabled(false);
+    }
+  }
   const refreshLocalGlow = () => {
     localGlowOcclusion.set([
       ...flightEffects.meshes,
@@ -1499,6 +1523,7 @@ async function buildWorld(
     deckLight.actors([
       ...(crew?.root.getChildMeshes() ?? avatar.getChildMeshes()),
       ...(remoteCrew?.meshes() ?? []),
+      ...(screenCrew?.meshes() ?? []),
       ...groundMeshes(),
       ...(gearMeshes = gearMeshes.filter((mesh) => !mesh.isDisposed())),
     ]);
@@ -3072,6 +3097,8 @@ async function buildWorld(
     evaCrew?.frame(debugFeatures.snapshot().characters, {
       reducedMotion: state.reducedMotion,
     });
+    screenCrew?.group.setEnabled(false);
+    screenCrew?.frame(true, { reducedMotion: state.reducedMotion });
     crew?.setSeatContact(seat && !seatUse ? seat : undefined);
     avatar.position.set(
       seat?.at?.x ?? displayed.localX,
@@ -3794,6 +3821,8 @@ async function buildWorld(
         ? performance.now()
         : 0;
     targetView.frame(frameStarted);
+    if (vesselPresented && stationVessel?.drawScreens(state, camera, dt))
+      fastSnapshot?.invalidate();
     scene.render();
     if (drawnAside) {
       camera.target.subtractInPlace(viewKick);
@@ -4100,6 +4129,7 @@ async function buildWorld(
             glow: stationGlow,
             ...stationBerths,
             onCameraFault,
+            withPeople: withScreenPeople,
             ...(await stationInside(redrawVessel)),
           })
         : input.constructionEgress
@@ -5369,6 +5399,12 @@ async function buildWorld(
         y: next.localY,
       });
       evaCrew?.sync(next.evaBodies ?? [], { x: next.localX, y: next.localY });
+      if (next.screenPeople?.length && !screenCrew && !assetFailure)
+        screenCrew = createRemoteCrew(scene, shipRoot, {
+          onMeshesChanged: () => refreshCrewPresentation(),
+          tracers: false,
+        });
+      screenCrew?.sync(next.screenPeople ?? []);
       stationExteriors.syncPeople(next.stationPeople ?? []);
       const selection =
         furnishingPreview?.active || shipCargo?.previewActive
@@ -5604,6 +5640,8 @@ async function buildWorld(
       salvageDrones.dispose();
       evaCrew?.dispose();
       evaCrew = undefined;
+      screenCrew?.dispose();
+      screenCrew = undefined;
       ownEva?.dispose();
       ownEva = undefined;
       crewOutfit?.dispose();

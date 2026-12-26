@@ -1,0 +1,191 @@
+import { beforeEach, describe, expect, test, vi } from "vitest";
+vi.mock("spacetimedb/server", async () =>
+  (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
+);
+vi.mock("./auth", () => ({ requireGame: () => {} }));
+import { stationScreens } from "@sidereal/content/station-screens";
+import { stationStructure } from "@sidereal/sim/station-structure";
+import {
+  mayShow,
+  ownScreenFeeds,
+  switchScreenCamera,
+  visibleScreenLooks,
+  visibleScreenPeople,
+} from "./screen-feeds";
+import { onStationLeave } from "./station-hooks";
+import { STATION, stationWorld } from "./station-test-world";
+
+vi.mock("./station-ways", async (original) => ({
+  ...(await original<object>()),
+  stepStationWaysFor: () => {},
+}));
+let dark = new Set<string>();
+vi.mock("./station-power", () => ({
+  stepStationPower: () => {},
+  stationPower: () => ({
+    room: (id: string) => ({ level: dark.has(id) ? "emergency" : "mains" }),
+    door: () => ({ level: "mains" }),
+    link: () => ({ level: "mains" }),
+    supply: () => 1,
+  }),
+}));
+vi.mock("./armoury", () => ({ eraseTestItems: () => {} }));
+
+type At = [x: number, y: number, deck: number];
+const station = stationStructure("keystone", 1)!,
+  WALL = "screen-hq-wall",
+  BOARD = "screen-atrium-north",
+  /** Before the wall of screens, and in the rooms of its first three cameras. */
+  AT_WALL: At = [88, 45, 3],
+  ATRIUM: At = [130, 80, 2],
+  VAULT: At = [72, 66, 2],
+  MEDICAL: At = [94, 52, 2];
+let w: ReturnType<typeof stationWorld>;
+function put(n: number, [x, y, deck]: At) {
+  const id = `c${n}`;
+  if (!w.db.character.id.find(id)) w.add(n, [x, y]);
+  const body = w.db.character.id.find(id),
+    visit = w.db.stationVisit.characterId.find(id);
+  w.db.character.id.update({ ...body, localX: x, localY: y });
+  w.db.stationVisit.characterId.update({ ...visit, deck, linkId: "" });
+}
+const seen = (n: number) =>
+    visibleScreenPeople(w.as(n)).map(({ characterId }) => characterId),
+  feeds = (n: number) => ownScreenFeeds(w.as(n)),
+  feed = (n: number, slot: number) => feeds(n).find((f) => f.slot === slot);
+beforeEach(() => {
+  dark = new Set();
+  w = stationWorld();
+  put(1, AT_WALL);
+  put(2, ATRIUM);
+  w.run(300);
+});
+
+describe("who may watch", () => {
+  test("whoever stands before the wall sees the rooms of its cameras and no other", () => {
+    put(3, VAULT);
+    put(4, MEDICAL);
+    w.run(300);
+    expect(seen(1)).toEqual(["c2", "c3"]);
+    expect(visibleScreenLooks(w.as(1)).map((r) => r.characterId)).toEqual([
+      "c2",
+      "c3",
+    ]);
+    // Not a name, and nothing about what they carry.
+    expect(Object.keys(visibleScreenPeople(w.as(1))[0]!).sort()).toEqual([
+      "characterId",
+      "crouched",
+      "elevationM",
+      "sprinting",
+      "x",
+      "y",
+    ]);
+    for (const n of [2, 3, 4]) expect(feeds(n)).toEqual([]);
+  });
+
+  test.each<[string, () => void]>([
+    ["in the next room", () => put(1, [110, 45, 3])],
+    ["on the deck below", () => put(1, [88, 45, 2])],
+    ["too far away", () => put(1, [103, 53, 3])],
+    [
+      "dead",
+      () => w.db.characterVitals.insert({ characterId: "c1", state: "dead" }),
+    ],
+    [
+      "gone from the game",
+      () =>
+        w.db.character.id.update({
+          ...w.db.character.id.find("c1"),
+          connected: false,
+        }),
+    ],
+    ["at a wall without power", () => (dark = new Set(["hq"]))],
+    ["no longer on the station", () => onStationLeave(w.ctx, "c1", STATION)],
+  ])("nobody who is %s", (_, change) => {
+    expect(seen(1)).toEqual(["c2"]);
+    change();
+    if (
+      w.db.stationVisit.characterId.find("c1").deck === 3 &&
+      _ === "no longer on the station"
+    )
+      w.db.stationVisit.characterId.delete("c1");
+    w.run(300);
+    expect(w.db.stationScreenWatch.characterId.find("c1")).toBeUndefined();
+    expect(feeds(1)).toEqual([]);
+    expect(seen(1)).toEqual([]);
+    expect(visibleScreenLooks(w.as(1))).toEqual([]);
+  });
+
+  test("who leaves the room of the camera is gone at once, not a beat later", () => {
+    put(2, MEDICAL);
+    expect(seen(1)).toEqual([]);
+  });
+
+  test("a public screen shows public rooms and nothing else, and nobody switches it", () => {
+    const board = stationScreens("keystone").find(({ id }) => id === BOARD)!;
+    for (const screen of stationScreens("keystone"))
+      for (const { camera, cycle = [] } of screen.slots)
+        for (const id of [camera, ...cycle])
+          expect(mayShow(station, screen), `${screen.id} ${id}`).toContain(id);
+    expect(mayShow(station, board)).not.toContain("cam-vault-1");
+    expect(mayShow(station, board)).not.toContain("cam-hq-1");
+    put(2, [122, 98, 2]);
+    w.run(300);
+    expect(feeds(2)).toHaveLength(1);
+    expect(() =>
+      switchScreenCamera(w.as(2), {
+        screenId: BOARD,
+        slot: 0,
+        cameraId: "cam-lounge-1",
+      }),
+    ).toThrow("cannot be switched");
+  });
+});
+
+test("a broken camera and one in a dark room show nobody", () => {
+  w.db.stationCameraFault.insert({
+    id: `${STATION}/cam-atrium-1`,
+    stationId: STATION,
+    cameraId: "cam-atrium-1",
+    health: 0,
+    brokenUntilMs: 1e15,
+  });
+  put(3, VAULT);
+  w.run(300);
+  expect(feed(1, 0)).toMatchObject({
+    cameraId: "cam-atrium-1",
+    state: "no-signal",
+  });
+  expect(seen(1)).toEqual(["c3"]);
+  dark = new Set(["vault"]);
+  w.run(300);
+  expect(seen(1)).toEqual([]);
+});
+
+test("somebody at the wall chooses what it shows, for everybody there", () => {
+  put(3, [87, 47, 3]);
+  put(4, MEDICAL);
+  const choose = (n: number, cameraId: string, slot = 0) =>
+    switchScreenCamera(w.as(n), { screenId: WALL, slot, cameraId });
+  expect(() => choose(2, "cam-medical-1")).toThrow("Go to the screen");
+  expect(() => choose(1, "cam-nowhere")).toThrow("does not show");
+  expect(() => choose(1, "cam-medical-1", 9)).toThrow("cannot be switched");
+  choose(1, "cam-medical-1");
+  w.run(300);
+  expect(seen(1)).toEqual(["c4"]);
+  expect(seen(3)).toEqual(["c4"]);
+  choose(3, "cam-atrium-1");
+  expect(w.db.stationScreenPick.rows.size).toBe(0);
+});
+
+test("nothing is written while people only walk about", () => {
+  const { stationScreenWatch } = w.db,
+    before = stationScreenWatch.writes;
+  for (let i = 0; i < 10; i++) {
+    put(2, [130 + i, 80, 2]);
+    put(1, [88 + i * 0.2, 45, 3]);
+    w.run(250);
+  }
+  expect(stationScreenWatch.writes).toBe(before);
+  expect(stationScreenWatch.rows.size).toBe(1);
+});

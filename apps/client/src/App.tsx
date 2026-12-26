@@ -416,6 +416,7 @@ import {
   stationWatchView,
   watchNotice,
 } from "./station-arena";
+import { stationScreensView } from "./station-screens";
 import { openBuildLineService } from "./build-line";
 import {
   machineTips,
@@ -7154,6 +7155,11 @@ export default function App({
           ? [...c.db.visibleDrones.iter()]
           : undefined,
       factoryLines: deliverInterior && ready ? factoryLines : undefined,
+      ...(deliverInterior &&
+        ready &&
+        c &&
+        stationVisit &&
+        stationScreensView(c.db)),
       watch:
         deliverInterior && ready && c && stationVisit && actor
           ? stationWatchView(c.db, {

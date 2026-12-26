@@ -78,3 +78,10 @@ export interface ScreenFeedFrame {
 }
 /** The state of a camera picture, in the words a screen shows. */
 export type ScreenFeedState = "live" | "connecting" | "no-signal" | "no-access";
+/** What the server says about one camera picture on a screen near the player. */
+export interface ScreenFeedRow {
+  screenId: string;
+  slot: number;
+  cameraId: string;
+  state: Exclude<ScreenFeedState, "connecting">;
+}

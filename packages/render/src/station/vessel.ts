@@ -69,6 +69,10 @@ import { createStationOverview } from "./overview";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationInside } from "./surround";
 import { createStationPieces } from "./pieces";
+import {
+  attachStationScreens,
+  type StationScreensState,
+} from "../world-screens/station-screens";
 
 interface StationSceneState {
   constructionDeckId?: string;
@@ -97,6 +101,8 @@ interface StationSceneState {
   overview?: { readonly reachM: number };
   /** Who watches the player, and the cameras that do not work. */
   watch?: StationWatchState;
+  /** Camera pictures on the screens around the player. */
+  stationScreens?: StationScreensState;
 }
 interface Displayed {
   localX: number;
@@ -117,6 +123,8 @@ export function createStationVessel(
     docked?: (berthId: string) => boolean;
     /** The computer's clock, for review pages that step time themselves. */
     localMs?: () => number;
+    /** Shows the people that security cameras see while `draw` runs. */
+    withPeople?: (draw: (meshes: readonly AbstractMesh[]) => void) => void;
   } = {},
 ) {
   let live = false;
@@ -181,6 +189,9 @@ export function createStationVessel(
       options.onCameraFault?.(fault);
     },
   );
+  const screens = attachStationScreens(scene, parent, view, {
+    withPeople: options.withPeople,
+  });
   let signs: AttachedStationSigns | undefined,
     guide: StationGuide | undefined,
     signsLeft = !globalThis.document?.fonts,
@@ -504,8 +515,22 @@ export function createStationVessel(
       });
     },
     noticed: () => cameras.noticed(),
+    screens,
+    /** Last of all, with the camera where it stays: the pictures on screens. */
+    drawScreens(state: StationSceneState, camera: Camera, dt: number) {
+      return screens.frame({
+        deck: state.overview ? undefined : deckOf(state),
+        camera,
+        state: state.stationScreens,
+        nowMs: live ? ways.nowMs() : (options.localMs ?? Date.now)(),
+        dt: Number.isFinite(dt) ? Math.min(dt, 0.1) : 0,
+        reducedMotion: state.reducedMotion,
+        reducedFlash: state.reducedFlash,
+      });
+    },
     dispose() {
       disposed = true;
+      screens.dispose();
       cameras.dispose();
       armoury.dispose();
       signs?.dispose();
