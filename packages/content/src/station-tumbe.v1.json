@@ -456,7 +456,7 @@
       "kind": "collar",
       "at": [15, 16],
       "normal": [0, 1],
-      "maxClass": "M",
+      "maxClass": "L",
       "lane": "east"
     },
     {

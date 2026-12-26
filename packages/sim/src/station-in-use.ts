@@ -184,6 +184,7 @@ function held(
   key: keyof typeof HELD,
   before: StationPlan,
   after: StationPlan,
+  { ships }: StationUse,
 ): boolean {
   if (alike(before[key], after[key])) return false;
   // A wing may reach further than before, and have more decks.
@@ -194,7 +195,12 @@ function held(
     next = new Map(rows(after).map((row) => [row.id, row]));
   return rows(before).some((row) => {
     const now = next.get(row.id);
-    return now ? !alike(row, now) : !mayGo(key, row);
+    if (!now) return !mayGo(key, row);
+    // A berth without a ship may change too.
+    return (
+      !alike(row, now) &&
+      (key !== "berths" || ships.some(({ berth }) => berth === row.id))
+    );
   });
 }
 /** How far it is to the nearest room (m), whatever the deck. */
@@ -223,7 +229,7 @@ export function whyNotInUse(
     next = after.plan;
   if (inUse(use)) {
     for (const key of Object.keys(HELD) as (keyof typeof HELD)[])
-      if (held(key, old, next))
+      if (held(key, old, next, use))
         return `Its ${HELD[key]} change, and ${leave(use)}`;
     if (!alike(machines(old), machines(next)))
       return `Its machines change, and ${leave(use)}`;

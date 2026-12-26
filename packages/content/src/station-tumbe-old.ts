@@ -23,6 +23,13 @@ const OLD = {
     outside: [old.hold],
   } as unknown as Parts,
   onPad = ({ wing }: { wing?: string }) => wing === "pad",
+  /** The pier took medium ships; large ones had no berth here. */
+  berths = [
+    ...TUMBE_PLAN.berths.map((berth) =>
+      berth.id === "T2" ? { ...berth, maxClass: "M" as const } : berth,
+    ),
+    ...OLD.berths,
+  ],
   signs = (group: string) =>
     TUMBE_PLAN.fixtures.map((fixture) =>
       fixture.kind === "berth-board" ? { ...fixture, group } : fixture,
@@ -41,7 +48,7 @@ export const TUMBE_BOTH_PLAN: StationPlan = {
     ...TUMBE_PLAN.rooms,
     ...OLD.rooms.map((room) => ({ ...room, code: "2-F9" })),
   ],
-  berths: [...TUMBE_PLAN.berths, ...OLD.berths],
+  berths,
   lanes: [...TUMBE_PLAN.lanes, ...OLD.lanes],
   routes: [...TUMBE_PLAN.routes, ...OLD.routes],
   outside: [...TUMBE_PLAN.outside!, ...OLD.outside],
@@ -57,7 +64,7 @@ export const TUMBE_OLD_PLAN: StationPlan = {
   rooms: [...TUMBE_PLAN.rooms.filter((r) => !onPad(r)), ...OLD.rooms],
   doors: TUMBE_PLAN.doors.filter((d) => !onPad(d)),
   links: [],
-  berths: [...without(TUMBE_PLAN.berths, "P1"), ...OLD.berths],
+  berths: without(berths, "P1"),
   lanes: [...without(TUMBE_PLAN.lanes, "west"), ...OLD.lanes],
   routes: [
     ...without(TUMBE_PLAN.routes, "to-pads", "pads-lift", "pads-own"),
@@ -102,7 +109,7 @@ const { workshop, bay } = old.furnish as unknown as Record<
         bay: bay.high,
         workshop: open ? clear(high.workshop!, 0) : workshop.high,
       },
-      hung: { ...hung, ...(!open && { workshop: workshop.hung }) },
+      hung: open ? hung : { ...hung, workshop: workshop.hung },
     };
   };
 export const TUMBE_OLD_FURNISH = furnish(1, false),

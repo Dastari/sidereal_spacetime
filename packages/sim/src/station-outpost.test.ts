@@ -123,7 +123,7 @@ describe("the outpost Tumbe", () => {
       [26, 1.6],
       [26, 38.4],
       [50, 20],
-    ] as const)
+    ] as StationPoint[])
       expect(below(wingToStation(wing("pad"), at)), `${at}`).toBe(true);
     const shops = STATION_SHOPS.filter(({ planId }) => planId === plan.id);
     expect(shops).toHaveLength(2);
@@ -179,20 +179,24 @@ describe("the outpost Tumbe", () => {
       expect(told).toContain(room);
   });
 
-  it("takes every small and medium ship at every berth", () => {
+  it("takes small and medium ships on the pad and at the quay, and large ones at the pier", () => {
     const catalog = defaultPrefabComponentCatalog();
     for (const id of [
       "fed.m.wayfarer-plan",
       "ind.m.mule-plan",
       "rj.m.marauder-plan",
       "fed.s.wren-plan",
+      "fed.l.albatross-plan",
+      "rj.l.maw-plan",
     ]) {
       const doc = prefabById(id)!,
         profile = shipDockProfile(prefabEvaModel(doc, catalog), doc.sizeClass);
-      for (const berth of plan.berths)
-        expect(fitBerth(plan, berth.id, profile).ok, `${id} ${berth.id}`).toBe(
-          true,
-        );
+      expect(
+        plan.berths
+          .filter((berth) => fitBerth(plan, berth.id, profile).ok)
+          .map((berth) => berth.id),
+        id,
+      ).toEqual(doc.sizeClass === "L" ? ["T2"] : ["T1", "P1"]);
     }
   });
 });

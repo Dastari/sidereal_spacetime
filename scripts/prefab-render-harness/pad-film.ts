@@ -71,6 +71,8 @@ async function main() {
     const below = isPad && (phase === "docked" || phase === "releasing");
     rows.visibleStationBerths = phase && !below ? [{ key: `${ST}/${PAD_ID}`, stationId: host.stationId, berthId: PAD_ID, state: phase, shipId: phase === "assigned" ? "" : SHIP, phaseMicros: micros(since), collarM: 0, shiftM: 0, revision: 1n }] : [];
     rows.ownStationVisit = walker ? [{ characterId: "me", stationId: host.stationId, visitId: "v", deck: walker.deck, z: 0, linkId: "", returnShipId: SHIP, hangarId: walker.deck === -1 && station.roomAt(-1, ...walker.at)?.id.startsWith("own-") ? SHIP : "", revision: 1n }] : [];
+    // What the server sends to who walks on the station (`ownHangars` in hangar-guests.ts).
+    rows.ownHangars = walker && phase && isPad ? [{ ...claim, mine: true, shipName: "", ownerName: "", enters: true, guests: [] }] : [];
     me.shipId = walker ? host.stationId : SHIP;
     [me.localX, me.localY] = walker?.at ?? [0, 0];
     // The ship's own door stands open while the stairs are out.
