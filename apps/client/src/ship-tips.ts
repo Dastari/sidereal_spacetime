@@ -9,7 +9,9 @@ import { HELM_REACH_M } from "@sidereal/sim/construction-pilot";
 import { actionText } from "@sidereal/canvas-ui/kit";
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 import { inventoryDefinition } from "@sidereal/content/inventory";
+import { turnedCamera } from "@sidereal/content/station-screens";
 import {
+  COMMAND_POST,
   PILOT_CHAIR,
   prefabOrigin,
   prefabPilotChair,
@@ -152,6 +154,19 @@ function crateObjects(ship: PrefabShipBinding) {
   return of;
 }
 
+/** The round desk that carries the camera pictures. */
+function cameraDesk(ship: PrefabShipBinding) {
+  const design = ({ designId }: { designId: string | null }) =>
+      designId === COMMAND_POST,
+    object = prefabShipObjects(ship.doc, ship.catalog, ship.furnishings).find(
+      design,
+    ),
+    fixture = ship.doc.fixtures?.find(({ design: d }) => d === COMMAND_POST);
+  return object && fixture
+    ? { id: PREFAB_OBJECT_PREFIX + object.id, slot: `${fixture.id}/main:0` }
+    : undefined;
+}
+
 export interface ShipTipsInput {
   at: { x: number; y: number };
   ship?: PrefabShipBinding;
@@ -172,6 +187,9 @@ export interface ShipTipsInput {
   shipId?: string;
   /** Somebody else's ship: its storage stays shut. */
   foreign?: boolean;
+  /** The cameras on the screens round the pilot's chair; left out without a picture.
+   * The large one shows the camera `now`. */
+  cameras?: { ids: readonly string[]; now?: string };
   /** For a friend with the right to the cargo: does this storage stay with the owner? */
   ownersOnly?: (objectId: string) => boolean;
   /** With a controller there is no pointer: the way the character looks takes its place. */
@@ -462,6 +480,42 @@ export function shipTips(input: ShipTipsInput): {
   }
   for (const thing of [...input.machines, ...groundTips(input.ground, at)])
     found.set(thing.id, thing);
+  const { cameras } = input,
+    desk = cameras && ship && cameraDesk(ship),
+    deskBox = desk && boxOf(desk.id);
+  // Only for the pointer: the key at the desk takes the helm.
+  if (cameras && desk && deskBox)
+    add(
+      desk.id,
+      nameOf(desk.id, "Desk"),
+      deskBox,
+      ([1, -1] as const).flatMap((step): TipOffer[] => {
+        const { ids, now = ids[0] } = cameras,
+          cameraId =
+            now &&
+            turnedCamera(
+              ids.map((id) => ({ id })),
+              now,
+              step,
+            );
+        return cameraId && cameraId !== now
+          ? [
+              {
+                id: step > 0 ? "camera-next" : "camera-back",
+                verb: "switch",
+                label: step > 0 ? "Next camera" : "Previous camera",
+                distanceM: boxGapM(deskBox, at.x, at.y),
+                reachM: REACH_M,
+                clickOnly: true,
+                run: {
+                  ...{ kind: "ship-screen", slot: desk.slot },
+                  cameraId,
+                },
+              },
+            ]
+          : [];
+      }),
+    );
   for (const mount of input.reactors ?? []) {
     const id = PREFAB_OBJECT_PREFIX + mount,
       details = input.details(id),

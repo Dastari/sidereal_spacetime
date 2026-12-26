@@ -561,7 +561,8 @@ export function createConstructionLighting(
     scene.onBeforeRenderObservable.remove(refreshCasterBounds);
     casterTransforms.dispose();
   });
-  const addActor = (actors: AbstractMesh[]) => {
+  /** Without `casts` they get the shadows of others, and have none of their own. */
+  const addActor = (actors: AbstractMesh[], casts = true) => {
     let added = false;
     for (const mesh of actors) {
       if (mesh.metadata?.glowOccluder === true) continue;
@@ -570,6 +571,7 @@ export function createConstructionLighting(
       mesh.receiveShadows = !/^crew\.face(?:\.\d+)?$/.test(
         mesh.material?.name ?? "",
       );
+      if (!casts) continue;
       shadow.addShadowCaster(mesh);
       added = true;
     }

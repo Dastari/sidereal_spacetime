@@ -2,7 +2,8 @@
  * The moving leaves of a ship whose structure is built from layers (issue #509).
  * The leaves are the ones the rules draw; when and how fast they open, how far they
  * go and where they vanish into the wall is as on every other ship (`doors.ts`).
- * All leaves are thin instances of one box: two draws for a ship, panes included.
+ * All leaves are thin instances of one box: three draws for the doors of the rooms,
+ * panes included. Those stand in the light of their room, like its walls.
  */
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -17,6 +18,7 @@ import {
   type ShipThemeId,
 } from "@sidereal/content/ship-prefab";
 import { shipStructurePaint } from "@sidereal/content/ship-structure-paint";
+import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { WAYFARER_ACCESS_DOORS } from "@sidereal/content/wayfarer-access-profile";
 import { usesFleetAccessDoors } from "@sidereal/sim/authored-template-plan";
 import { structureLeaves } from "@sidereal/sim/structure/build";
@@ -28,6 +30,8 @@ import {
 } from "@sidereal/sim/structure/layers";
 import { applySurfaceFinish } from "../molded-plastic";
 import { setMeshRole } from "../mesh-roles";
+import type { Playback } from "../orbital-motion";
+import { bindCabinBounce } from "../prefab-ship/orbital-bounce";
 import { staysSolid } from "../see-player";
 import { accessDoorPlacements } from "../prefab-ship/authored-access-doors";
 import { createDoorFields } from "../prefab-ship/door-fields";
@@ -40,7 +44,7 @@ import {
   type PrefabDoorSpec,
 } from "../prefab-ship/doors";
 import { ShipSkin, shipSkinOptions } from "./skin";
-import type { ShipHood } from "./ship";
+import { cabinWeight, type ShipHood } from "./ship";
 import { tileOf } from "./skin-map";
 import { STRUCTURE_CUT } from "./switch";
 
@@ -57,8 +61,11 @@ interface Board {
   high: number;
   side: -1 | 1;
   /** Which mesh draws it. */
-  as: "leaf" | "pane" | "gate" | "hatch";
+  as: "leaf" | "slab" | "pane" | "gate" | "hatch";
   colour: [number, number, number];
+  /** The room it looks into, and the light that falls on it there. */
+  room: string;
+  light: [number, number, number, number];
   /** Where it is now, for the outline of a chosen door. */
   pose: Matrix;
 }
@@ -80,6 +87,8 @@ export function createStructureDoors(
     view?: View;
     /** How far they stand open at the start, by door. */
     open?: ReadonlyMap<string, number>;
+    /** Power and light of the ship: without it no lamp of a room falls on its doors. */
+    controls?: Playback;
   } = {},
 ) {
   const theme = options.theme ?? doc.theme,
@@ -148,26 +157,42 @@ export function createStructureDoors(
   };
   const meshes = {
       leaf: box("leaf", false),
+      slab: box("slab", false, "leaf.1x2.a"),
       pane: box("pane", true),
       // Outer doors, broad and slim, with their detail maps.
       gate: box("gate", false, "leaf.2x2.a"),
       hatch: box("hatch", false, "leaf.1x2.a"),
     },
-    all = Object.values(meshes);
+    all = Object.values(meshes),
+    /** Those of the rooms. The others wear the paint of the hull. */
+    indoors = new Set<Mesh>([meshes.leaf, meshes.slab]);
+  if (options.controls) {
+    const { emit_a, emit_b } = SHIP_THEMES[theme].slots;
+    for (const mesh of indoors)
+      bindCabinBounce(
+        mesh,
+        mesh.material as PBRMaterial,
+        options.controls,
+        emit_b.colour,
+        emit_a.colour,
+      );
+  }
   const read = new Set<View>();
   /** The boards of every door in one view, from the same rules as its walls. */
   function readBoards(view: View) {
     if (read.has(view)) return;
     read.add(view);
-    const byDoor = new Map<string, StructureLayer[]>();
-    for (const layer of structureLeaves(
-      structureOfShip(
-        { ...doc, theme },
-        catalog,
-        0,
-        view === "deck" ? STRUCTURE_CUT : undefined,
+    const byDoor = new Map<string, StructureLayer[]>(),
+      { layers, lamps } = structureLeaves(
+        structureOfShip(
+          { ...doc, theme },
+          catalog,
+          0,
+          view === "deck" ? STRUCTURE_CUT : undefined,
+        ),
       ),
-    )) {
+      near = (room: string) => lamps.filter(({ zone }) => zone === room);
+    for (const layer of layers) {
       const id = layer.run!.slice("door:".length),
         list = byDoor.get(id);
       if (list) list.push(layer);
@@ -194,18 +219,24 @@ export function createStructureDoors(
           colour: [number, number, number] = [r * shade, g * shade, b * shade],
           pose = Matrix.Zero();
         const as = glass
-          ? "pane"
-          : part !== "gate.leaf"
-            ? "leaf"
-            : u1 - u0 > 1.1
-              ? "gate"
-              : "hatch";
+            ? "pane"
+            : part === "door.leaf"
+              ? "slab"
+              : part !== "gate.leaf"
+                ? "leaf"
+                : u1 - u0 > 1.1
+                  ? "gate"
+                  : "hatch",
+          across = (from + to) / 2 / TEXELS,
+          c = Math.cos(frame.turn),
+          s = Math.sin(frame.turn),
+          u = (u0 + u1) / 2;
         rememberDoorPose(meshes[as], door.spec.id, pose, colour);
         return {
           frame,
           middle,
           u: [u0 - middle, u1 - middle],
-          across: (from + to) / 2 / TEXELS,
+          across,
           thick: (to - from) / TEXELS,
           y: (v0 + v1) / 2,
           high: v1 - v0,
@@ -213,6 +244,17 @@ export function createStructureDoors(
           as,
           pose,
           colour,
+          room: layer.zone,
+          light: cabinWeight(
+            near(layer.zone),
+            [
+              oy - frame.y - u * s - across * c,
+              (v0 + v1) / 2,
+              ox - frame.x - u * c + across * s,
+            ],
+            [-c, 0, s],
+            [ox, oy],
+          ),
         };
       });
       door.boards[view] = {
@@ -223,12 +265,15 @@ export function createStructureDoors(
   }
   let view: View = options.exteriorOnly ? "flight" : (options.view ?? "deck"),
     shown: ((x: number, y: number) => boolean) | undefined,
+    /** Rooms without air: their light is red, on the doors too. */
+    alarm: readonly string[] = [],
     dirty = true,
     instances = 0;
   function rebuild() {
     readBoards(view);
     const matrices = new Map<Mesh, number[]>(all.map((mesh) => [mesh, []])),
-      colours = new Map<Mesh, number[]>(all.map((mesh) => [mesh, []]));
+      colours = new Map<Mesh, number[]>(all.map((mesh) => [mesh, []])),
+      lights = new Map<Mesh, number[]>([...indoors].map((mesh) => [mesh, []]));
     for (const { boards } of doors)
       for (const { list } of Object.values(boards))
         for (const { pose } of list) Matrix.ScalingToRef(0, 0, 0, pose);
@@ -263,6 +308,10 @@ export function createStructureDoors(
         );
         Matrix.FromArrayToRef(to, to.length - 16, board.pose);
         colours.get(mesh)!.push(...board.colour, 1);
+        const [cool, warm, screen, sky] = board.light;
+        lights
+          .get(mesh)
+          ?.push(cool, warm, screen, alarm.includes(board.room) ? -sky : sky);
       }
     }
     instances = 0;
@@ -281,6 +330,14 @@ export function createStructureDoors(
         4,
         false,
       );
+      const light = options.controls && lights.get(mesh);
+      if (light)
+        mesh.thinInstanceSetBuffer(
+          "cabinWeights",
+          new Float32Array(light),
+          4,
+          false,
+        );
     }
     if (hooded)
       for (const node of parent.getChildTransformNodes(false)) {
@@ -313,6 +370,11 @@ export function createStructureDoors(
       rebuild();
     },
     update(input: DoorUpdate) {
+      const now = input.alarm ?? [];
+      if (now.length !== alarm.length || now.some((id, i) => id !== alarm[i])) {
+        alarm = now;
+        dirty = true;
+      }
       for (const door of doors) {
         const { spec } = door,
           logic = fleet && spec.exterior,

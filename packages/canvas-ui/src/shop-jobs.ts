@@ -3,6 +3,7 @@ import {
   type ChitFaction,
   CREDITS,
 } from "@sidereal/content/currencies";
+import type { StationJob } from "@sidereal/content/station-jobs";
 import { drawButton } from "./kit/display/button";
 import { drawSurface } from "./kit/display/card";
 import { drawIcon } from "./kit/display/icon";
@@ -18,6 +19,9 @@ export interface ShopJob {
   readonly faction: ChitFaction;
   readonly name: string;
   readonly text: string;
+  readonly kind: StationJob["kind"];
+  /** What to do, in a few words. */
+  readonly step: string;
   /** What counts, in one line. */
   readonly rule: string;
   readonly credits: number;

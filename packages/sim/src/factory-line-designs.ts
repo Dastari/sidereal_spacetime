@@ -10,7 +10,8 @@ import {
   type PieceLook,
 } from "@sidereal/content/conveyor";
 import { machineLayout } from "@sidereal/content/factory";
-import { FACILITIES, type Facility } from "@sidereal/content/industry-core";
+import type { Facility } from "@sidereal/content/industry-core";
+import { machineNumbers } from "@sidereal/content/machine-numbers";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type {
   DeckCollisionFrame,
@@ -34,6 +35,7 @@ import {
   swap,
 } from "./factory-floor-demo";
 import { laneIds } from "./factory";
+import { handDesign } from "./hand-machines";
 import { beamHeightBand, type BeamObject } from "./prefab-beam";
 
 export type LineCrate = {
@@ -687,7 +689,7 @@ export const LINE_DESIGNS: readonly LineDesign[] = [
   },
 ];
 export const lineDesign = (id: string) =>
-  LINE_DESIGNS.find((design) => design.id === id);
+  LINE_DESIGNS.find((design) => design.id === id) ?? handDesign(id);
 
 /** The room of a station that a design is made for. */
 export function lineRoom(designId: string) {
@@ -701,7 +703,7 @@ export const lineLoadKw = ({
   pieces,
 }: Pick<FactoryLayout, "machines" | "pieces">) =>
   machines.reduce(
-    (sum, m) => sum + FACILITIES[m.facility][0] * laneIds(m).length,
+    (sum, m) => sum + machineNumbers(m.facility).powerKw * laneIds(m).length,
     0,
   ) + pieces.reduce((sum, p) => sum + PIECE_POWER_KW[p.kind], 0);
 /** The same with only these lanes at work. */
@@ -712,7 +714,7 @@ export const lanesLoadKw = (
   machines.reduce(
     (sum, m) =>
       sum +
-      FACILITIES[m.facility][0] *
+      machineNumbers(m.facility).powerKw *
         laneIds(m).filter((id) => lanes.has(id)).length,
     lineLoadKw({ machines: [], pieces }),
   );

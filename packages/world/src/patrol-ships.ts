@@ -43,6 +43,7 @@ import {
   apart,
   fightingParts,
   flownEnvelope,
+  hullsBetween,
   helmsOf,
   PIRATES,
   type Players,
@@ -84,8 +85,11 @@ const motionOf = (db: Context["db"], shipId: string) =>
   shipMotionOf<ShipMotionRow>(db, shipId);
 /** What the Watch sends when somebody calls. */
 const CUTTER = WATCH_SHIPS.find(({ role }) => role === "Cutter")!;
-const stockOf = (row: { stock: number; stockMicros: bigint }, now: bigint) =>
-  stockAt({ ...row, ships: PATROL.ships - PIRATES.spare }, now);
+/** Ships that are ready now. */
+export const stockOf = (
+  row: { stock: number; stockMicros: bigint },
+  now: bigint,
+) => stockAt({ ...row, ships: PATROL.ships - PIRATES.spare }, now);
 
 /** The switch. The stock is full when a station gets its first patrol. */
 export function setStationPatrol(
@@ -160,7 +164,10 @@ export function patrolsAtTheHelm(ctx: Context) {
           warns ? to : aimOf(db, row, pirate),
           warns ? CAPTAIN.warnM : CAPTAIN.fightM,
           envelope,
-          solid(to, wide + CAPTAIN.warnM / 2),
+          [
+            ...solid(to, wide + CAPTAIN.warnM / 2),
+            ...hullsBetween(db, ship, to),
+          ],
           wide,
         );
       }

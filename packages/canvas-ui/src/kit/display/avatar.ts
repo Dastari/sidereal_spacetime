@@ -1,4 +1,4 @@
-import { uiTheme } from "@sidereal/ui/theme";
+import { themed, uiTheme } from "@sidereal/ui/theme";
 import { drawGlassMedia, resolveGlassMediaStatus } from "../../glass-media";
 import type { GlassMediaSource } from "../../glass-media";
 import type { Rect } from "../../layout";
@@ -14,13 +14,13 @@ export function initials(name: string) {
   const pick = words.length > 1 ? [words[0], words.at(-1)!] : [words[0]];
   return pick.map((w) => Array.from(w)[0].toUpperCase()).join("");
 }
-const hues = [
+const hues = themed(() => [
   uiTheme.colors.shield,
   uiTheme.colors.stamina,
   uiTheme.colors.energy,
   uiTheme.colors.accent,
   uiTheme.colors.primary,
-];
+]);
 /** The same name always takes the same colour. */
 export function identityColor(name: string) {
   let hash = 0;

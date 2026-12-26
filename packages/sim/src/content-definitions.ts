@@ -43,6 +43,7 @@ import {
 import {
   COMPONENT_KIND,
   INTERACTION_KIND,
+  MACHINE_KIND,
   LOOT_TABLE_KIND,
 } from "./content-definition-x3";
 import {
@@ -541,14 +542,7 @@ export const DEFINITION_KIND_SPECS: Readonly<
     "ST-14",
     "Refining and crafting (S6)",
   ),
-  facility: planned(
-    "facility",
-    "Facilities",
-    "Facility capabilities for recipes.",
-    "S6-5",
-    "ST-14",
-    "Refining and crafting (S6)",
-  ),
+  facility: MACHINE_KIND,
   market: planned(
     "market",
     "Markets",

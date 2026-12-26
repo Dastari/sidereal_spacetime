@@ -47,6 +47,8 @@ import { itemDefinitions } from "./item-definitions";
 import { componentChangeBlocker } from "./component-catalog";
 import { REGISTERED_PREFAB_PINS } from "./prefab-ship-pins";
 import { linkIssues } from "./rules/definitions";
+import { settleLine } from "./factory-lines";
+import { linesWith, machineNumbersChanged } from "./machine-numbers";
 
 /** Prefabs new ships are issued from; component changes must keep them valid. */
 const SPAWNABLE_PREFABS = REGISTERED_PREFAB_PINS.map((p) => p.prefabId);
@@ -169,6 +171,22 @@ function recordReceipt(
     revision,
     createdMicros: ctx.timestamp.microsSinceUnixEpoch,
   });
+}
+/**
+ * Machines have no copies that follow a revision: all that stand work by the newest one at once. What
+ * they did until now still counts by the old numbers, and their power is asked for again a moment later.
+ */
+function changeMachines(
+  ctx: Context,
+  kind: DefinitionKind,
+  { definitionId, operationId }: { definitionId: string; operationId: string },
+  write: () => void,
+) {
+  if (kind !== "facility") return write();
+  for (const { id } of linesWith(ctx, definitionId))
+    settleLine(ctx, id, () => {});
+  write();
+  machineNumbersChanged(ctx, operationId);
 }
 function countHeads(ctx: Context, kind: DefinitionKind) {
   let n = 0;
@@ -416,17 +434,19 @@ export function publishDefinition(
     publishedMicros: ctx.timestamp.microsSinceUnixEpoch,
     retiredMicros: 0n,
   });
-  ctx.db.contentDefinitionHead.definitionKey.update({
-    ...head,
-    revision: head.revision + 1n,
-    draftJson: "",
-    draftSha256: "",
-    draftBaseRevision: 0n,
-    latestRevision: revision,
-    currentRevision: revision,
-    updatedBy: ctx.sender,
-    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-  });
+  changeMachines(ctx, kind, args, () =>
+    ctx.db.contentDefinitionHead.definitionKey.update({
+      ...head,
+      revision: head.revision + 1n,
+      draftJson: "",
+      draftSha256: "",
+      draftBaseRevision: 0n,
+      latestRevision: revision,
+      currentRevision: revision,
+      updatedBy: ctx.sender,
+      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    }),
+  );
   recordReceipt(ctx, op, kind, ref, revision);
 }
 
@@ -485,13 +505,15 @@ export function retireDefinition(
   const revisions = [...ctx.db.contentDefinition.by_key.filter(key)].map((r) =>
     r.definitionRef === ref ? { ...r, status: "retired" } : r,
   );
-  ctx.db.contentDefinitionHead.definitionKey.update({
-    ...head,
-    revision: head.revision + 1n,
-    currentRevision: currentRevisionOf(revisions),
-    updatedBy: ctx.sender,
-    updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
-  });
+  changeMachines(ctx, kind, args, () =>
+    ctx.db.contentDefinitionHead.definitionKey.update({
+      ...head,
+      revision: head.revision + 1n,
+      currentRevision: currentRevisionOf(revisions),
+      updatedBy: ctx.sender,
+      updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+    }),
+  );
   recordReceipt(ctx, op, kind, ref, head.revision + 1n);
 }
 

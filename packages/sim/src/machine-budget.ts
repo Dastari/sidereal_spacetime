@@ -1,6 +1,6 @@
 /** What a ship has left for production machines (#1353). No fixed number of machines:
  * the room, the power and the cooling of the ship are the limit. */
-import { FACTORY_PROFILES } from "@sidereal/content/factory";
+import { machineNumbers } from "@sidereal/content/machine-numbers";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import type { FactoryLayout } from "./conveyor-layout";
 import { laneIds } from "./factory";
@@ -50,8 +50,7 @@ export function budgetLeft(
   for (const line of lines) {
     load += lineLoadKw(line);
     for (const machine of line.machines)
-      heat +=
-        FACTORY_PROFILES[machine.facility].heatKw * laneIds(machine).length;
+      heat += machineNumbers(machine.facility).heatKw * laneIds(machine).length;
   }
   return {
     powerKw: powerKw - load,

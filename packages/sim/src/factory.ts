@@ -9,6 +9,10 @@ import {
   transportFor,
 } from "@sidereal/content/factory";
 import {
+  MACHINE_LIMITS,
+  machineNumbers,
+} from "@sidereal/content/machine-numbers";
+import {
   besideProduct,
   FACILITIES,
   INDUSTRY_REVISION,
@@ -120,6 +124,8 @@ function singleStack(bin: Bill) {
   if (stacks.length > 1) throw Error("Only one stack fits");
   return stacks[0];
 }
+/** No machine of any day holds more. */
+const MOST_HELD = MACHINE_LIMITS.bufferUnits[1];
 function checkManual(p: Plant, order: Product) {
   const id = singleStack(p.input);
   singleStack(p.output);
@@ -130,7 +136,11 @@ function checkManual(p: Plant, order: Product) {
     if (Object.keys(order.recipe.inputs).length <= 1)
       throw Error("Unexpected manual batch");
     for (const [part, n] of Object.entries(p.staged.inputs)) {
-      if (count(n) < 1 || n > manualMost(p, order.recipe.inputs, part))
+      // What lay in it before somebody made it smaller stays until it is used.
+      if (
+        count(n) < 1 ||
+        n > manualMost(p, order.recipe.inputs, part, MOST_HELD)
+      )
         throw Error("Invalid staged quantity");
     }
   }
@@ -145,8 +155,12 @@ export function unloadManualBatch(p: Plant): Bill {
 }
 /** The most of one part that a small machine holds. Of a recipe with several parts it lays
  * aside whole batches, so that no part takes the room of another. */
-function manualMost(p: Plant, inputs: Bill, id: string) {
-  const { bufferUnits } = FACTORY_PROFILES[p.facility];
+function manualMost(
+  p: Plant,
+  inputs: Bill,
+  id: string,
+  bufferUnits = machineNumbers(p.facility).bufferUnits,
+) {
   if (!inputs[id]) return 0;
   return Object.keys(inputs).length > 1
     ? inputs[id] * Math.max(1, Math.floor(bufferUnits / used(inputs)))
@@ -188,7 +202,7 @@ export function partRoom(p: Plant, id: string, need: number) {
     0,
     Math.min(
       need - partHeld(p, id),
-      FACTORY_PROFILES[p.facility].bufferUnits - used(p.input),
+      machineNumbers(p.facility).bufferUnits - used(p.input),
     ),
   );
 }
@@ -199,8 +213,8 @@ function operate(
   supply: Services,
   serviceStatus?: UnderfloorServiceStatus,
 ) {
-  const profile = FACTORY_PROFILES[plant.facility];
-  const [power, seconds] = FACILITIES[plant.facility];
+  const profile = machineNumbers(plant.facility);
+  const power = profile.powerKw;
   const r = product.recipe;
   const yieldCount = plant.job?.output ?? r?.output ?? 1;
   if (plant.size === "sm" && used(plant.output) && !plant.output[product.id])
@@ -248,10 +262,10 @@ function operate(
           recipe: {
             facility: "extractor",
             id: "extract:" + product.id,
-            seconds,
+            seconds: FACILITIES.extractor[1],
             output: 1,
             inputs: { [product.id]: 1 },
-            energyKj: power * seconds,
+            energyKj: power * FACILITIES.extractor[1],
           },
         },
       );
@@ -297,10 +311,7 @@ export function stepFactory(
       throw Error("Invalid production order");
     const layout = machineLayout(p.facility, p.size);
     if (p.deposit) count(p.deposit.remaining);
-    if (
-      Math.max(used(p.input), used(p.output)) >
-      FACTORY_PROFILES[p.facility].bufferUnits
-    )
+    if (Math.max(used(p.input), used(p.output)) > MOST_HELD)
       throw Error("Buffer overflow");
     const order = cycle(catalog, p);
     if (p.size === "sm") checkManual(p, order);

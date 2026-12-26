@@ -12,11 +12,13 @@ import {
   pressureShipSounds,
   fieldSounds,
   environmentSounds,
+  handlingSounds,
   equipmentSounds,
   stellarSounds,
   stormShipSounds,
   actionShipSounds,
   LOOP_GUARD,
+  hasLoop,
   loopSeconds,
   type ShipCue,
   type ShipLoop,
@@ -121,7 +123,10 @@ export type LocatedLoop = Located & {
     | "shield-simmer"
     | "shield-strain"
     | "grey-fog"
-    | "text-idle";
+    | "text-idle"
+    | "crane-travel"
+    | "winch-up"
+    | "winch-down";
   /** 0..1 before distance. */
   level?: number;
   rate?: number;
@@ -131,6 +136,8 @@ export type LocatedLoop = Located & {
 };
 export type ShipTelemetry = StarReading & {
   loops?: readonly LocatedLoop[];
+  /** Loops of the field in which the ship is, 0 to 1 each. A name without a recording is silent. */
+  fields?: Readonly<Record<string, number>>;
   /** Cues to warm before an action. Cold one-shots are dropped. */
   soon?: readonly ShipCue[];
   room?: "bridge" | "quarters" | "cargo" | "corridor" | "engine-room";
@@ -192,6 +199,7 @@ for (const [revision, keys] of [
   ["r010", equipmentSounds],
   ["r011", fieldSounds],
   ["r012", environmentSounds],
+  ["r013", handlingSounds],
 ] as const)
   for (const key of keys) shipRevision.set(key, revision);
 
@@ -470,6 +478,8 @@ export function shipBeds(
       )
         radiationStart = performance.now() / 1000;
       starLayers(s, layer);
+      for (const [name, level] of Object.entries(s.fields ?? {}))
+        if (hasLoop(name)) bed(name, level * (s.dialogue ? 0.5 : 1));
       if (before && before.scene === s.scene) {
         if (!!before.boost !== !!s.boost) play(s.boost ? "boost" : "boost-off");
         if (before.thrust < 0.78 && s.thrust >= 0.78 && !eva)

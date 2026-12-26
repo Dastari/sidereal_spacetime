@@ -15,6 +15,7 @@ import {
   pieceShape,
   type PieceKind,
 } from "@sidereal/content/conveyor";
+import { batchSeconds } from "@sidereal/content/machine-numbers";
 import {
   FloorIndex,
   tankPort,
@@ -593,18 +594,13 @@ export function createFloorView(
         );
       const plant = state.plants[at];
       const recipe = floor.catalog.get(plant.target)?.recipe;
-      const batchSeconds = recipe?.seconds ?? 1;
+      const length = recipe ? batchSeconds(recipe) : 1;
       const working = plant.job && state.status[at] === "working";
       const since = working ? ((state.tick % 20) + alpha) / 20 : 0;
       const done = plant.job
-        ? 1 - Math.max(0, plant.job.remainingMs / 1000 - since) / batchSeconds
+        ? 1 - Math.max(0, plant.job.remainingMs / 1000 - since) / length
         : 0;
-      view.update(
-        seconds,
-        state.status[at],
-        Math.min(done, 0.9999),
-        batchSeconds,
-      );
+      view.update(seconds, state.status[at], Math.min(done, 0.9999), length);
     }
     moveGates(t, elapsed);
     for (const b of batches.values()) b.commit();

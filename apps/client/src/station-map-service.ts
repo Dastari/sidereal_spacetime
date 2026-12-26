@@ -1,11 +1,14 @@
-/** The map kiosks of a plan station (#490): the map one
- * shows and the way it lights on the floor. Only this player's client knows
- * the way; the server is never told. */
+/** The map of a plan station (#490, #1808): what this character knows of it, in the hand, at a kiosk or a
+ * computer, and from space. The way it lights on the floor is known only to this player's client; the
+ * server is never told. */
 import type { StationSpot } from "./station-arena";
 import {
   createStationMap,
+  type StationMapPlaces,
   type StationMapQuestPin,
+  type StationMapRoomState,
 } from "@sidereal/canvas-ui/station-map";
+import type { DbConnection } from "@sidereal/net";
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
 import {
   stationGuide,
@@ -15,17 +18,15 @@ import {
   type WayPlace,
 } from "@sidereal/content/station-wayfinding";
 import { stationDoorstep } from "@sidereal/sim/station-doorstep";
+import { knownWays } from "@sidereal/sim/station-map";
 import {
   hostedStation,
   stationToWing,
   wingToStation,
 } from "@sidereal/sim/station-structure";
 
-/** Metres from the edge of a kiosk where its map can be opened. */
-export const KIOSK_REACH_M = 1.6;
-
 const known = new WeakMap<StationPlan, StationWays>();
-function waysOf(plan: StationPlan) {
+export function waysOf(plan: StationPlan) {
   let ways = known.get(plan);
   if (!ways) known.set(plan, (ways = stationWays(plan)));
   return ways;
@@ -62,14 +63,75 @@ function placeOf({ station: row, deck, foot, ...person }: StationSpot) {
 export const stationRoomHere = (spot: StationSpot | undefined) =>
   spot && placeOf(spot)?.here.room;
 
-/** The way from a spot to a room, for the lit line on the floor. */
+/** The way from a spot to a room, for the lit line on the floor. With `seen`, only through places that the
+ * character knows; to one they have only read about, the way that the signs show. */
 export function stationWayTo(
   spot: StationSpot,
   room: string,
+  seen?: ReadonlySet<string>,
 ): StationGuide | undefined {
   const place = placeOf(spot);
-  return place && stationGuide(waysOf(place.plan), place.here, room);
+  if (!place) return;
+  const { plan, here } = place,
+    staff = plan.rooms.find(({ id }) => id === room)?.access === "staff";
+  return stationGuide(
+    seen?.has(room)
+      ? knownWays(plan, seen, staff ? "staff" : "public")
+      : waysOf(plan),
+    here,
+    room,
+  );
 }
+
+const MAP_PANEL = "station-map";
+/** The panel of the station map: in the hand, at a kiosk or a computer, or of a station far away. */
+export const stationMapPanel = (
+  from?: { fixture: string } | { station: string },
+) =>
+  !from
+    ? MAP_PANEL
+    : "fixture" in from
+      ? `${MAP_PANEL}:fixture:${from.fixture}`
+      : `${MAP_PANEL}:station:${from.station}`;
+export function stationMapOfPanel(panel: string) {
+  if (panel === MAP_PANEL) return {};
+  const [kind, from, ...id] = panel.split(":");
+  if (kind !== MAP_PANEL || !id.length) return undefined;
+  return from === "fixture"
+    ? { fixture: id.join(":") }
+    : { station: id.join(":") };
+}
+type MapDb = Pick<DbConnection["db"], "ownStationMaps">;
+const rowOf = (db: MapDb | undefined, stationId: string | undefined) =>
+  stationId === undefined
+    ? undefined
+    : db?.ownStationMaps.stationId.find(stationId);
+/** The character has been there, and the plan of that time is in the game. */
+export const remembersStation = (db: MapDb | undefined, stationId: string) => {
+  const row = rowOf(db, stationId);
+  return !!row && !!hostedStation(row);
+};
+export const roomsSeen = (db: MapDb | undefined, stationId: string) =>
+  new Set(rowOf(db, stationId)?.seen);
+const EMPTY = new Set<string>();
+const sets = new WeakMap<
+  object,
+  { seen: ReadonlySet<string>; told: ReadonlySet<string> }
+>();
+/** Sets of a row, made once: the map asks each frame. */
+function knownOf(db: MapDb | undefined, stationId: string) {
+  const row = rowOf(db, stationId);
+  if (!row) return { seen: EMPTY, told: EMPTY };
+  let known = sets.get(row);
+  if (!known)
+    sets.set(
+      row,
+      (known = { seen: new Set(row.seen), told: new Set(row.told) }),
+    );
+  return known;
+}
+/** How each map was left, until the page closes. */
+const places: StationMapPlaces = new Map();
 
 /** The next door, stair or lift on the way to a room, for the marker of a quest: straight at a far
  * room it would point through walls and away from the lit line. The distance is that of the whole way. */
@@ -107,34 +169,70 @@ export function stationNextStep(spot: StationSpot, room: string) {
 const DOORWAY_M = 1.2;
 
 export function openStationMap(host: {
+  db: () => MapDb | undefined;
   spot: () => StationSpot | undefined;
+  /** Opened at this kiosk or computer: the server adds what it shows. */
+  fixture?: string;
+  take: (fixtureId: string) => Promise<unknown>;
+  /** A station to look at from far away. */
+  station?: string;
   guiding: () => string | undefined;
   questPins?: () => readonly StationMapQuestPin[];
+  ownShip?: () => { berth: string; name: string } | undefined;
+  states?: () => ReadonlyMap<string, StationMapRoomState> | undefined;
   guide: (room: string | undefined) => void;
+  space?: () => void;
   close: () => void;
   reducedMotion: () => boolean;
 }) {
+  const options = {
+    guide: host.guide,
+    close: host.close,
+    space: host.space,
+    reducedMotion: host.reducedMotion,
+    places,
+  };
+  if (host.station !== undefined) {
+    const id = host.station,
+      row = rowOf(host.db(), id),
+      plan = row && hostedStation(row)?.plan;
+    if (!plan) return undefined;
+    return {
+      display: createStationMap(
+        () => ({ plan, id, known: knownOf(host.db(), id) }),
+        options,
+      ),
+      dispose() {},
+    };
+  }
   // The last good place, for the frame between leaving and closing.
   const first = host.spot();
   let last = first && placeOf(first);
-  if (!last) return undefined;
-  return {
-    display: createStationMap(
-      () => {
-        const spot = host.spot();
-        last = (spot && placeOf(spot)) || last;
-        return {
-          ...last!,
-          guiding: host.guiding(),
-          questPins: host.questPins?.(),
-        };
-      },
-      {
-        guide: host.guide,
-        close: host.close,
-        reducedMotion: host.reducedMotion,
-      },
-    ),
-    dispose() {},
-  };
+  if (!first || !last) return undefined;
+  const { stationId } = first.station,
+    size = () => knownOf(host.db(), stationId).seen.size,
+    before = size();
+  const display = createStationMap(
+    () => {
+      const spot = host.spot();
+      last = (spot && placeOf(spot)) || last;
+      return {
+        ...last!,
+        id: stationId,
+        known: knownOf(host.db(), stationId),
+        guiding: host.guiding(),
+        questPins: host.questPins?.(),
+        ownShip: host.ownShip?.(),
+        states: host.states?.(),
+      };
+    },
+    { ...options, whole: host.fixture !== undefined },
+  );
+  if (host.fixture !== undefined)
+    void host.take(host.fixture).then(
+      () => size() > before && display.note("Station map added"),
+      // Too far by now, or the connection is gone: the map shows what they know.
+      () => {},
+    );
+  return { display, dispose() {} };
 }
