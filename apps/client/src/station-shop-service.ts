@@ -39,8 +39,12 @@ import {
   stationShop,
 } from "@sidereal/content/station-shops";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
+import { lackAt } from "@sidereal/content/station-trade";
 import { STATION_WORKS } from "@sidereal/content/shop-works";
 import { shipName } from "@sidereal/content/display-names";
+import { SKILLS } from "@sidereal/content/progression";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
+import { STATION_JOBS } from "@sidereal/content/station-jobs";
 import { YARD_SHIPS } from "@sidereal/content/yard-ships";
 import { GUN_SKIN_NAMES } from "@sidereal/content/gun-looks";
 import { shipPartSize } from "@sidereal/content/ship-part-items";
@@ -55,16 +59,21 @@ import {
   hullPlanProgress,
   type HullPlanStatus,
 } from "@sidereal/sim/hull-plans";
-import { levelProgress } from "@sidereal/sim/progression";
+import { levelProgress, skillProgress } from "@sidereal/sim/progression";
+import { shipFactsAndLine } from "@sidereal/sim/ship-facts";
 import { SHIP_BUILD_SHOP_ID } from "@sidereal/sim/ship-build-quote";
 import {
   askPrice,
+  askMany,
+  mostBought,
   mostTaken,
   payMany,
   payPrice,
+  purseAfterSale,
   shelfNow,
   takesMore,
 } from "@sidereal/sim/station-economy";
+import { HAUL_QUEST } from "@sidereal/content/station-hauls";
 import { ORDER_QUEST } from "@sidereal/content/station-orders";
 import {
   bulkOffers,
@@ -81,7 +90,7 @@ import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
 import { tradeOf } from "./shop-trade";
 import { jobsOf } from "./station-jobs";
-import { ordersOf } from "./station-orders";
+import { haulsOf, ordersOf } from "./station-orders";
 import type { StationSpot } from "./component-control-station";
 import { atWarWith, purse } from "./wallet-service";
 
@@ -374,6 +383,7 @@ function openFreight(
           return definition ? [{ id, definition, quantity }] : [];
         },
       ),
+      hauls: haulsOf(connection, (host.now ?? Date.now)()),
       ship:
         shipId &&
         ([...db.ownShips.iter()].find((s) => s.id === shipId)?.name ||
@@ -397,6 +407,38 @@ function openFreight(
           }),
         "loader-seat",
       );
+    },
+    hauls: {
+      take: (haulId) =>
+        void orders.send(
+          "The crate is on your ship. It stands in your quest log.",
+          () =>
+            connection.reducers.takeStationHaul({
+              haulId,
+              operationId: createOperationId(),
+            }),
+          "loader-seat",
+        ),
+      deliver(haulId) {
+        const row = [...db.visibleStationHauls.iter()].find(
+          (h) => h.id === haulId,
+        );
+        void orders.send(
+          row
+            ? `Handed over. You were paid ${moneyText(CREDITS, Number(row.credits))}, and your deposit of ${moneyText(CREDITS, Number(row.deposit))} is back.`
+            : "Handed over.",
+          () =>
+            connection.reducers.deliverStationHaul({
+              haulId,
+              operationId: createOperationId(),
+            }),
+          "loader-seat",
+        );
+      },
+      drop: (haulId) =>
+        void orders.send("Crate given up", () =>
+          connection.reducers.abandonQuest({ questId: HAUL_QUEST + haulId }),
+        ),
     },
     close: host.close,
   });
@@ -495,11 +537,53 @@ export function openStationShopService(
         return { name: name ? nameText(name) : "Your ship", berthId };
       });
 
+  /** Where a player who cannot pay for a ship yet gets credits at this station. */
+  function earnings(): string[] {
+    const here = STATION_SHOPS.filter(
+        (s) => s.planId === shop!.planId && !s.closed,
+      ),
+      asking = here.filter((s) => bulkOffers(s).length).map((s) => s.name),
+      patrol = STATION_JOBS.find((job) =>
+        here.some((s) => s.id === job.shopId),
+      );
+    return [
+      ...(asking.length
+        ? [`These shops pay for goods that they order: ${asking.join(", ")}.`]
+        : []),
+      ...(patrol
+        ? [
+            `A patrol for the ${here.find((s) => s.id === patrol.shopId)!.name} pays ${moneyText(CREDITS, patrol.pay.credits)} every ${patrol.waitMs / 60_000} minutes.`,
+          ]
+        : []),
+      "Every shop also buys what you find or make, if it sells the same.",
+    ];
+  }
+
+  /** The hull plans as the server sees them, or those that everybody begins with. */
+  function plansOf(): HullPlanStatus {
+    const row = [...(connection.db.ownHullPlans?.iter() ?? [])][0];
+    if (row?.summaryJson)
+      try {
+        return JSON.parse(row.summaryJson) as HullPlanStatus;
+      } catch {
+        // Those of a beginner below.
+      }
+    return hullPlanProgress({
+      highestPlan: "S",
+      xpSinceUnlock: 0,
+      trialDeliveredKg: 0,
+      researchDelivered: 0,
+      skillRanks: [],
+      canUseAboveS: !HULL_PLANS_TESTER_ONLY_ABOVE_S,
+    });
+  }
+
   function read(): ShopView {
     const { db } = connection;
     const { row, ...front } = frontOf(connection, shop!, host);
     const left = shelvesOf(connection, shop!, (host.now ?? Date.now)());
     const progress = [...db.ownProgress.iter()][0];
+    const hullPlans = shopId === SHIP_BUILD_SHOP_ID ? plansOf() : undefined;
     const hosted = [...db.visibleStations.iter()].find(
         (s) => s.stationId === row?.stationId,
       ),
@@ -535,14 +619,34 @@ export function openStationShopService(
               : atShelf,
       };
     };
+    const crateRoom = new Map(
+      [...(db.ownBulkOffers?.iter() ?? [])].map((r) => [
+        r.definitionId,
+        r.room,
+      ]),
+    );
+    const bulkBuy = (shop: StationShop, offer: ShopOffer, stock: number) => {
+      const room = crateRoom.get(offer.definitionId) ?? 0,
+        shelf = { shop, offer };
+      return {
+        room,
+        most: mostBought(
+          shelf,
+          stock,
+          room,
+          purse(connection, CREDITS)?.balance ?? 0,
+        ),
+        credits: (units: number) => askMany(shelf, stock, units),
+      };
+    };
     const taken = new Map(bulkOffers(shop!).map((o) => [o.definitionId, o]));
     /** Ore and metal by the kilogram (#924). */
     const bulk = [...(db.ownBulkOffers?.iter() ?? [])].flatMap(
       ({ definitionId, quantity: have, refusal }) => {
         const offer = taken.get(definitionId),
           definition = inventoryDefinition(definitionId),
-          worth = definition && bulkWorth(definition);
-        if (!offer || !worth) return [];
+          worth = definition && bulkWorth(definition, shop);
+        if (!offer || !worth || !(have || refusal)) return [];
         const shelf = { quantity: left(offer), full: offer.full },
           purse = trade.view.purse;
         const room = mostTaken(worth, shelf, have, 1n << 60n),
@@ -571,6 +675,8 @@ export function openStationShopService(
               refusal ||
               [
                 `${kg(have)} on the cargo grid and on you.`,
+                lackAt(shop!.planId, definitionId) &&
+                  "This station lacks it and pays more than others.",
                 most < have &&
                   most &&
                   (most < room
@@ -598,12 +704,16 @@ export function openStationShopService(
           price: askPrice({ shop: shop!, offer }, left(offer)),
           usual: offer.price,
           coming: trade.coming(offer),
+          news: trade.news(definition.id),
           left: left(offer),
           level: offer.level,
           opensAt: offer.opensAt,
           ...{ freight: offer.freight, freightAt },
           unshown: shown && !shown.has(definition.id),
           counterOnly: !serves(definition.id),
+          ...(taken.has(definition.id) && {
+            bulk: bulkBuy(shop!, offer, left(offer)),
+          }),
         })),
         // What is too big for this shop: to be seen, and where to go for it.
         ...elsewhere.map(({ offer, definition }) => ({
@@ -669,6 +779,9 @@ export function openStationShopService(
                 return {
                   ...{ id: o.shipId, name: o.name, berth: o.berthId },
                   ...{ damaged: o.damaged, crates: o.crates },
+                  facts: hullPlans?.berthedShips?.find(
+                    (s) => s.shipId === o.shipId,
+                  )?.facts,
                   credits: Math.min(worth, purse),
                   worth: worth > purse ? worth : undefined,
                   refusal:
@@ -686,7 +799,20 @@ export function openStationShopService(
                     {
                       ...{ id, name: shipName(ship.prefab), price: ship.price },
                       about: `${ship.prefab.role}, ${ship.lengthM} × ${ship.beamM} m, ${GUN_SKIN_NAMES[ship.prefab.theme as keyof typeof GUN_SKIN_NAMES] ?? ship.prefab.faction}${ship.crate ? ", with an empty crate" : ""}`,
+                      facts: shipFactsAndLine(
+                        ship.prefab,
+                        defaultPrefabComponentCatalog(),
+                      ),
                       stock: row.stock,
+                      thenPays: Number(
+                        purseAfterSale(
+                          {
+                            credits: BigInt(trade.view.purse ?? 0),
+                            sinceMicros: 0n,
+                          },
+                          BigInt(ship.price),
+                        ),
+                      ),
                       built: row.doneKg / ship.massKg,
                       waitsFor: (
                         JSON.parse(row.waitsForJson) as string[]
@@ -695,26 +821,15 @@ export function openStationShopService(
                   ]
                 : [];
             }),
-            hullPlans: (() => {
-              const planRow = [
-                ...(connection.db.ownHullPlans?.iter() ?? []),
-              ][0];
-              if (planRow?.summaryJson) {
-                try {
-                  return JSON.parse(planRow.summaryJson) as HullPlanStatus;
-                } catch {
-                  // Fall back to starter plans below.
-                }
-              }
-              return hullPlanProgress({
-                highestPlan: "S",
-                xpSinceUnlock: 0,
-                trialDeliveredKg: 0,
-                researchDelivered: 0,
-                skillRanks: [],
-                canUseAboveS: !HULL_PLANS_TESTER_ONLY_ABOVE_S,
-              });
-            })(),
+            earn: earnings(),
+            skills: [...(db.ownSkills?.iter() ?? [])]
+              .flatMap(({ skill, experience }) => {
+                const name = SKILLS.find(({ id }) => id === skill)?.name,
+                  { rank } = skillProgress(Number(experience));
+                return name && rank ? [{ name, rank }] : [];
+              })
+              .sort((a, b) => b.rank - a.rank),
+            hullPlans,
           }
         : {}),
       buyLimit: SHOP_BUY_LIMIT,
@@ -756,6 +871,22 @@ export function openStationShopService(
             quantity,
             expectedUnitPrice: BigInt(price),
             expectedRevision: expectedRevision(),
+            operationId: createOperationId(),
+          }),
+        "buy",
+      ),
+    buyBulk: (definitionId: string, units: number, credits: number) =>
+      void order(
+        () => (
+          host.bought?.(shopId),
+          `Bought ${kg(units)} of ${nameOf(inventoryDefinition(definitionId)).toLowerCase()}, now in the crates of your ship`
+        ),
+        () =>
+          connection.reducers.buyBulkGoods({
+            shopId,
+            definitionId,
+            quantity: units,
+            expectedCredits: BigInt(credits),
             operationId: createOperationId(),
           }),
         "buy",

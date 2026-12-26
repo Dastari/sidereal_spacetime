@@ -169,9 +169,30 @@ export const takes = {
   "jump-pull": 1,
   "air-loss": 4,
   departure: 4,
+  "box-in": 4,
+  "box-out": 4,
+  "missile-load": 4,
+  "missile-take": 4,
+  "pad-down": 4,
+  "pad-settle": 4,
+  "pad-up": 4,
+  "rock-blast": 4,
+  "rock-laser": 4,
+  "rock-round": 4,
+  "rock-shatter": 4,
+  "roof-close": 4,
+  "roof-open": 4,
+  "stairs-in": 4,
+  "stairs-out": 4,
+  "struts-in": 4,
+  "struts-out": 4,
+  "target-inspect": 4,
+  "target-pick": 4,
+  "thunder-far": 4,
+  "thunder-near": 4,
 } as const;
 export type ShipCue = keyof typeof takes;
-/** Beds repeat this many seconds, starting after the guard. */
+/** Default duration in seconds between the guards. */
 export const LOOP_SECONDS = 16;
 export const LOOP_GUARD = 0.1;
 export type ShipLoop =
@@ -221,8 +242,11 @@ export type ShipLoop =
   | "smelter"
   | "station-alarm-far"
   | "station-alarm-near"
+  | "storm-bed"
   | "suit"
   | "tractor-hold";
+export const loopSeconds = (key: ShipLoop) =>
+  key === "storm-bed" ? 24 : LOOP_SECONDS;
 /** File bytes for speculative loading, Opus then MP3. */
 export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   "cutter-bite": [27292, 30260],
@@ -393,7 +417,54 @@ export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   "jump-pull": [13741, 15620],
   "air-loss": [55892, 65300],
   departure: [40621, 48260],
+  "box-in": [31322, 34100],
+  "box-out": [30395, 34100],
+  "missile-load": [44834, 48260],
+  "missile-take": [22213, 23780],
+  "pad-down": [206033, 256532],
+  "pad-settle": [50507, 56660],
+  "pad-up": [209842, 256532],
+  "rock-blast": [64356, 76100],
+  "rock-laser": [15308, 13460],
+  "rock-round": [23793, 20180],
+  "rock-shatter": [57411, 69860],
+  "roof-close": [107686, 120500],
+  "roof-open": [105647, 120500],
+  "stairs-in": [54209, 60500],
+  "stairs-out": [55500, 60500],
+  "struts-in": [51973, 60500],
+  "struts-out": [50872, 60500],
+  "target-inspect": [11002, 10340],
+  "target-pick": [6827, 5780],
+  "thunder-far": [163739, 184532],
+  "thunder-near": [102092, 136532],
 };
+export const stormShipSounds = new Set<string>([
+  "storm-bed",
+  "thunder-far",
+  "thunder-near",
+]);
+export const actionShipSounds = new Set<string>([
+  "box-in",
+  "box-out",
+  "missile-load",
+  "missile-take",
+  "pad-down",
+  "pad-settle",
+  "pad-up",
+  "rock-blast",
+  "rock-laser",
+  "rock-round",
+  "rock-shatter",
+  "roof-close",
+  "roof-open",
+  "stairs-in",
+  "stairs-out",
+  "struts-in",
+  "struts-out",
+  "target-inspect",
+  "target-pick",
+]);
 export const workShipSounds = new Set<string>([
   "builder-clamp",
   "builder-finished",

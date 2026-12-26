@@ -558,6 +558,9 @@
   "/assets/crew/field-items-r001/icons/part_iron_ore.png?v=ab9148fc": [
     4, 8, 92, 88
   ],
+  "/assets/crew/field-items-r001/icons/part_liquid_hydrogen.png?v=ad778f42": [
+    32, 4, 64, 92
+  ],
   "/assets/crew/field-items-r001/icons/part_liquid_oxygen.png?v=39fe0eae": [
     31, 4, 65, 92
   ],
@@ -621,7 +624,7 @@
   "/assets/crew/field-items-r001/icons/part_silica.png?v=9d1080ca": [
     7, 5, 89, 92
   ],
-  "/assets/crew/field-items-r001/icons/part_silicon_wafer.png?v=442dedcc": [
+  "/assets/crew/field-items-r001/icons/part_silicon_wafer.png?v=07d4be12": [
     4, 8, 92, 88
   ],
   "/assets/crew/field-items-r001/icons/part_uraninite.png?v=88674a7d": [

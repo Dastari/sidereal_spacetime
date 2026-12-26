@@ -11,6 +11,7 @@ import {
   createDeveloperCanvas,
   createDeveloperNameDialog,
   createDeveloperScreen,
+  drawDeveloperGhost,
   drawDeveloperMarkers,
   type DeveloperBarProps,
   type DeveloperInspectorPage,
@@ -34,7 +35,7 @@ import type {
   SpaceBodyState,
 } from "@sidereal/render";
 import { readDeveloperAnswer } from "@sidereal/sim/developer-rights";
-import { shipToWorld } from "@sidereal/sim/eva";
+import { shipToWorld, worldToShip } from "@sidereal/sim/eva";
 import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
 import { hasStationPlan } from "@sidereal/sim/station-structure";
 import {
@@ -49,12 +50,14 @@ import type {
   InspectAnswer,
   LeftSafety,
   LookAnswer,
+  LookStation,
   SearchAnswer,
   VesselAnswer,
 } from "./answers";
 import type { Scene } from "@sidereal/scripting/rules";
 import { createDefinitionsRoom, type DefinitionCalls } from "./definitions";
-import { createStoriesRoom, type LiveRuleTrace } from "./stories";
+import { stationSpot, type StationSpot } from "./spot";
+import { createStoriesRoom, isStoryKind, type LiveRuleTrace } from "./stories";
 import { gameItemSources } from "./sources";
 import { createDeveloperEditor, type DeveloperEditCalls } from "./editor";
 import { createDeveloperFeed } from "./feed";
@@ -74,10 +77,11 @@ import {
   worldNodes,
 } from "./list";
 import { EVERYTHING, inspectorPages } from "./pages";
-import { pickSeen, type Seen } from "./pick";
+import { pickPressed, pickSeen, type Seen } from "./pick";
 import {
   developerScene,
   stationDecks,
+  structureOf,
   stationMiddle,
   vesselInputOf,
   type DeveloperPlace,
@@ -827,6 +831,16 @@ export function openDeveloperMode(host: DeveloperHost) {
         middle: () => ({ x: flight.pose.x, y: flight.pose.y }),
         project: (x, y) => project(x, y, openFloor()?.z ?? 0),
         choose: pickOne,
+        openMade: (kind, id) => {
+          if (kind === "vessel") return openRoom("vessels", `draft:${id}`);
+          if (kind === "station")
+            return openRoom("vessels", `station-draft:${id}`);
+          if (kind === "people") return openRoom("people", id);
+          openRoom(
+            isStoryKind(kind) ? "stories" : "definitions",
+            `${kind}:${id}`,
+          );
+        },
         changed: (done) => {
           lookedAt = stillAt = inspectedAt = listedAt = -Infinity;
           definitions.refresh();
@@ -920,6 +934,7 @@ export function openDeveloperMode(host: DeveloperHost) {
   const vesselRoom = createVesselsRoom(ui, {
     ask,
     ...world,
+    addPerson: (planId, room) => openRoom("people", `room:${planId}:${room}`),
     may: () => host.rights().includes("developer.design"),
     calls: () => host.calls(),
     renderer: () => {
@@ -1030,9 +1045,10 @@ export function openDeveloperMode(host: DeveloperHost) {
               : room === "stories"
                 ? stories
                 : undefined;
-  const openRoom = (next: string) => {
+  /** `at`: what to show there, as the room itself names it. */
+  const openRoom = (next: string, at?: string) => {
     if (
-      next === room ||
+      (next === room && !at) ||
       (next === "vessels" && !vesselRoom.any()) ||
       (next === "definitions" && !definitions.any()) ||
       (next === "systems" && !maps.any()) ||
@@ -1047,7 +1063,7 @@ export function openDeveloperMode(host: DeveloperHost) {
     editor?.stop();
     flight.held.clear();
     hover(undefined);
-    desk()?.open();
+    desk()?.open(at);
     ui.invalidate();
   };
 
@@ -1119,13 +1135,77 @@ export function openDeveloperMode(host: DeveloperHost) {
       "warning",
     );
   };
+  const STILL = { vx: 0, vy: 0, omega: 0 };
+  /** What was pressed inside a station, with the roofs off. */
+  let spotOn:
+    { readonly station: LookStation; readonly spot: StationSpot } | undefined;
+  const pointIn = (at: { x: number; y: number } | undefined) => {
+    const floor = openFloor(),
+      station = look?.stations.find(({ id }) => id === floor?.id),
+      plan = station && structureOf(station);
+    if (!floor || !station || !plan || !at) return undefined;
+    const spot = stationSpot(
+      plan,
+      floor.deck,
+      worldToShip({ ...station, ...STILL }, [at.x, at.y]),
+    );
+    return spot && { station, spot };
+  };
+  /** Still the same station, revision and deck as when it was pressed. */
+  const spotNow = () => {
+    const on = spotOn,
+      now = on && look?.stations.find(({ id }) => id === on.station.id);
+    return on &&
+      now &&
+      now.planRevision === on.station.planRevision &&
+      selected?.id === now.id &&
+      openFloor()?.id === now.id &&
+      openFloor()?.deck === on.spot.deck
+      ? on
+      : undefined;
+  };
+  const changeSpot = ({ station, spot }: NonNullable<typeof spotOn>) => {
+    if (spot.post !== undefined)
+      return openRoom("people", `post:${station.planId}:${spot.post}`);
+    openRoom("vessels");
+    void vesselRoom.workOn({ id: station.id, name: station.name }, spot);
+  };
+  const drawSpot = () => {
+    const on = spotNow();
+    if (!on) return;
+    const { station, spot } = on,
+      z = openFloor()?.z ?? 0,
+      points = spot.outline.flatMap((p) => {
+        const [x, y] = shipToWorld({ ...station, ...STILL }, p);
+        return project(x, y, z) ?? [];
+      });
+    if (points.length < 3) return;
+    const middle = (of: "x" | "y") =>
+      points.reduce((sum, p) => sum + p[of], 0) / points.length;
+    drawDeveloperGhost(ui, {
+      ...{ outlines: [points], at: { x: middle("x"), y: middle("y") } },
+      label: nameText(spot.name),
+    });
+  };
   const tools = (s: Selection): ToolbarItem[] => {
     const station = look?.stations.find(({ id }) => id === s.id),
       decks =
         station && place.kind !== "open" && place.id === s.id
           ? stationDecks(station)
           : undefined;
+    const spot = spotNow();
     return [
+      ...(spot && (spot.spot.post === undefined ? vesselRoom : people).any()
+        ? [
+            {
+              id: "change-spot",
+              label: `Change ${nameText(spot.spot.name)}`,
+              // What was pressed is what is wanted: it stays in the strip.
+              ...{ text: true, icon: iconPainter("edit"), priority: 10 },
+              action: () => changeSpot(spot),
+            },
+          ]
+        : []),
       {
         id: "go",
         label: "Go to",
@@ -1258,7 +1338,7 @@ export function openDeveloperMode(host: DeveloperHost) {
         : []),
     ],
     workspace: room,
-    openWorkspace: openRoom,
+    openWorkspace: (next) => openRoom(next),
     ...(room === "vessels"
       ? { ...vesselRoom.badge(), history: vesselRoom.steps() }
       : room === "definitions" || room === "stories"
@@ -1333,6 +1413,7 @@ export function openDeveloperMode(host: DeveloperHost) {
           : [];
       }),
     );
+    drawSpot();
     editor?.drawWorld();
     const { x, y, halfExtent } = flight.pose,
       age = look ? (performance.now() - lookedAt) / 1000 : Infinity;
@@ -1622,7 +1703,9 @@ export function openDeveloperMode(host: DeveloperHost) {
           return editor.put();
         }
         const at = spot(e),
-          hit = pickSeen(seen, at.x, at.y);
+          on = pointIn(ground(e.clientX, e.clientY, openFloor()?.z)),
+          hit = pickPressed(seen, at.x, at.y, on?.station);
+        spotOn = hit?.kind === "station" ? on : undefined;
         select(
           hit && {
             ...hit,

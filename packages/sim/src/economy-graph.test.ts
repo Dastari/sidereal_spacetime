@@ -4,7 +4,9 @@ import {
   INVENTORY_DEFINITIONS,
   inventoryDefinition,
 } from "@sidereal/content/inventory";
+import { STATION_TRADE } from "@sidereal/content/station-trade";
 import { uniqueQuality } from "@sidereal/content/item-rolls";
+import { materialWorth } from "@sidereal/content/item-sources";
 import { blueprintOf } from "@sidereal/content/research";
 import {
   isReplaced,
@@ -92,6 +94,7 @@ it("follows the chains of mining and quantum fuel", () => {
     ...["wardrobe-basic-deck-boots", "field-pack"],
     // Food, drinks, medicine and air out of ice and carbon (#1437).
     ...["food-noodle-bowl", "drink-tea", "medkit", "medgun", "liquid-oxygen"],
+    ...["liquid-hydrogen"],
   ])
     step(id);
   const made = new Set(madeByPlayers());
@@ -117,7 +120,36 @@ it("leaves no way to earn from nothing, whatever is bought, made, taken apart an
   // Ore and metal by the kilogram are among it.
   expect(rules.sell.get("iron-ore")).toBeCloseTo(0.55);
   expect(rules.sell.get("iron-ingot")).toBeLessThan(1);
+  // Made goods without a use of their own for a player: at most 0.75 of their material (#1045).
+  for (const id of ["liquid-hydrogen", "shield-pack"]) {
+    const material = materialWorth({ id })!;
+    expect(rules.sell.get(id), id).toBeGreaterThan(material / 2);
+    expect(rules.sell.get(id), id).toBeLessThanOrEqual(material * 0.75);
+  }
   expect(freeMoney(rules)).toEqual([]);
+});
+it("pays more only for goods from elsewhere, so no station alone is a way to earn (#1441)", () => {
+  for (const planId of ["keystone", "tumbe"]) {
+    const here = economyRules(planId),
+      { lacks } = STATION_TRADE[planId]!;
+    expect(freeMoney(here), planId).toEqual([]);
+    for (const [id, { pays }] of Object.entries(lacks))
+      expect(here.sell.get(id), id).toBeCloseTo(pays);
+  }
+  // Carried from one to the other these four earn, and nothing else does.
+  const sell = new Map(rules.sell);
+  for (const planId of ["keystone", "tumbe"])
+    for (const id of Object.keys(STATION_TRADE[planId]!.lacks))
+      sell.set(id, economyRules(planId).sell.get(id)!);
+  expect(
+    freeMoney({ ...rules, sell }).map((line) => line.split(":")[0]),
+  ).toEqual(
+    expect.arrayContaining([
+      ...["iron-ingot", "glass"],
+      ...["water-ice", "polymer-resin"],
+    ]),
+  );
+  expect(freeMoney({ ...rules, sell })).toHaveLength(4);
 });
 it("finds each kind of leak", () => {
   const leak = (change: Partial<EconomyRules>) =>

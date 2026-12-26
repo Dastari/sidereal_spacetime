@@ -69,4 +69,6 @@ export const shipCargoContainerProjection = t.row("ShipCargoContainerStatus", {
   maxMassKg: t.f64(),
   revision: t.u64(),
   updatedMicros: t.u64(),
+  /** A haul between two stations: it can be moved, but not opened (#1438). */
+  sealed: t.bool(),
 });

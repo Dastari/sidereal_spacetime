@@ -87,7 +87,7 @@ export function ownedGameShipAccess(
     ctx,
     targetInstanceId,
     targetDeckId,
-    ctx.db.constructionInstance.id.find(targetInstanceId),
+    shipPlan(ctx.db, targetInstanceId),
     nowMicros,
   );
 }
@@ -141,8 +141,42 @@ export function ownedGameShipAccessForInstance(
   );
 }
 
+import { rememberedAccess } from "./access-marks";
 import { hasGameReadAccess } from "./game-read-access";
-function resolveOwnedAccess(
+const resolveOwnedAccess: typeof findOwnedAccess = (
+  ctx,
+  targetInstanceId,
+  targetDeckId,
+  instance,
+  nowMicros,
+  preRead,
+) => {
+  const find = () =>
+    findOwnedAccess(
+      ctx,
+      targetInstanceId,
+      targetDeckId,
+      instance,
+      nowMicros,
+      preRead,
+    );
+  if (nowMicros !== undefined || preRead) return find();
+  let denied: ReturnType<typeof find> | undefined;
+  return (
+    rememberedAccess(
+      ctx.db,
+      ctx.sender,
+      `access|${targetInstanceId}|${targetDeckId}`,
+      () => {
+        const value = find();
+        if (value.readInterior)
+          return { shipId: targetInstanceId, value, keep: true };
+        denied = value;
+      },
+    ) ?? denied!
+  );
+};
+function findOwnedAccess(
   ctx: GameShipAccessContext,
   targetInstanceId: string,
   targetDeckId: string,

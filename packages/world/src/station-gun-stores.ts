@@ -131,7 +131,12 @@ export function stepStationGunStores(
   for (const host of db.stationPlanHost.iter()) {
     if (host.stage === "off") continue;
     const plan = `${host.planId}@${host.planRevision}`;
-    if (looked.get(host.stationId) === plan) continue;
+    // The step that fitted them may have been undone.
+    if (
+      looked.get(host.stationId) === plan &&
+      ammoBoxes(db, stationGunsId(host.stationId)).size
+    )
+      continue;
     looked.set(host.stationId, plan);
     fit(ctx, host);
   }

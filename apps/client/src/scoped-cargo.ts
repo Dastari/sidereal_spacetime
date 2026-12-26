@@ -22,6 +22,8 @@ import {
   runFillCanisterFromShip,
   runRefuelShipFromCanister,
 } from "./ship-refuel";
+import { ammoStoreMount, OUTSIDE_DECK } from "@sidereal/sim/ship-ammo-store";
+import { gameAudio } from "./game-audio";
 import { openPiles } from "./salvage";
 
 type Move = {
@@ -48,6 +50,9 @@ export interface CargoRead {
 export function cargoFailure(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
   const code = /^(?:SenderError: )?([a-z-]+): /.exec(message)?.[1];
+  // The rule itself, for whoever may look and not take.
+  const only = /grant-denied: (Only .+)$/.exec(message)?.[1];
+  if (only) return only;
   switch (code) {
     case "slot-incompatible":
     case "slot-capacity":
@@ -290,6 +295,33 @@ export function planCargoMove(
     rotated: location.rotated,
   };
 }
+/** Direct handling by the player, never a remote change in a visible store. */
+export function ammoHandling(
+  inventory: InventoryState,
+  itemId: string,
+  destination: string,
+) {
+  const item = inventory.items.find((i) => i.id === itemId);
+  if (
+    !item?.definitionId.startsWith("ship-ammo-") ||
+    item.containerId === destination
+  )
+    return;
+  const place = (id: string) =>
+    inventory.containers.find((c) => c.id === id)?.placementId ?? "";
+  const from = place(item.containerId),
+    to = place(destination);
+  if (/^ship-ammo-(missile|torpedo)-/.test(item.definitionId)) {
+    if (ammoStoreMount(to) && to.includes(`:${OUTSIDE_DECK}:`))
+      return "missile-load";
+    return "missile-take";
+  }
+  if (ammoStoreMount(to)) return "box-in";
+  if (ammoStoreMount(from)) return "box-out";
+  return inventory.containers.find((c) => c.id === destination)?.carried
+    ? "box-out"
+    : "box-in";
+}
 export async function moveScopedCargo(
   c: DbConnection,
   itemId: string,
@@ -316,10 +348,15 @@ export async function moveScopedCargo(
   const stowing = before.containers.some(
     (row) => row.id === plan.destinationContainerId,
   );
+  const handling =
+    !batchSourceId && ammoHandling(before.inventory, itemId, destinationId);
+  if (handling) gameAudio.prepare(handling);
   await c.reducers.transferScopedCargoItem({
     ...plan,
     operationId: createOperationId(),
   });
+  if (handling && c.isActive)
+    gameAudio.play(handling, handling.startsWith("missile") ? 0.6 : 0.59);
   // Bulk operations must use the next accepted cache revision, never optimistic
   // local balances. Stop cleanly if authority/connection disappears mid-batch.
   const until = Date.now() + 5000;

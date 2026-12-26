@@ -4,7 +4,10 @@ import {
 } from "@sidereal/content/inventory";
 import { chitsOf, CHIT_FACTIONS } from "@sidereal/content/currencies";
 import { jobsAt } from "@sidereal/content/station-jobs";
+import { prefabById } from "@sidereal/content/prefabs";
+import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { hullPlanProgress } from "@sidereal/sim/hull-plans";
+import { shipFactsAndLine } from "@sidereal/sim/ship-facts";
 import {
   SHOP_BUY_LIMIT,
   STATION_SHOPS,
@@ -237,6 +240,23 @@ export function sampleFreight(ui: Pick<CanvasUI, "invalidate">, ship?: string) {
     quantity: i === 2 ? 8 : 1,
   }));
   let notice: FreightView["notice"];
+  let state: ShopOrder["state"] = "open";
+  const haul = (
+    id: string,
+    quantity: number,
+    credits: number,
+    deposit: number,
+  ): ShopOrder => ({
+    ...{ id, quantity, credits, have: 0 },
+    definition: inventoryDefinition(id),
+    state: id === "iron-ingot" ? state : "open",
+    haul: {
+      ...{ to: "Tumbe", deposit, size: "1 × 1 m" },
+      ...(id === "iron-ingot" &&
+        state === "mine" && { away: true, back: true }),
+    },
+    ...(id === "iron-ingot" && state === "mine" && { leftS: 84_600 }),
+  });
   const view = (): FreightView => ({
     name: shop.name,
     sign: shop.neon.text,
@@ -246,6 +266,7 @@ export function sampleFreight(ui: Pick<CanvasUI, "invalidate">, ship?: string) {
     connected: true,
     pending: false,
     goods,
+    hauls: [haul("iron-ingot", 200, 110, 1_240), haul("glass", 40, 40, 480)],
     ship,
     notice,
   });
@@ -257,6 +278,17 @@ export function sampleFreight(ui: Pick<CanvasUI, "invalidate">, ship?: string) {
         goods = goods.filter((g) => g !== loaded);
         notice = { text: `Loaded ${loaded?.definition.name}`, tone: "success" };
         ui.invalidate();
+      },
+      hauls: {
+        take: () => {
+          state = "mine";
+          ui.invalidate();
+        },
+        deliver: () => {},
+        drop: () => {
+          state = "open";
+          ui.invalidate();
+        },
       },
       close: () => {},
     },
@@ -499,15 +531,19 @@ export const pages: readonly KitPage[] = [
         ...{ id, name, about, price, stock: 0, built: 0, waitsFor: [] },
         ...over,
       });
+      const facts = (id: string) =>
+        shipFactsAndLine(prefabById(id)!, defaultPrefabComponentCatalog());
       const yard = [
         ship("a", "Curlew", "Shuttle, 8 × 5 m, Orion Crest", 1_900, {
-          stock: 1,
+          ...{ stock: 1, facts: facts("fed.s.shuttle-plan") },
         }),
         ship("b", "Telfer", "Shuttle, 8 × 4 m, Windarra Industrial", 40_160, {
-          built: 0.62,
+          ...{ built: 0.62, facts: facts("ind.s.shuttle-plan") },
           waitsFor: ["Glass panes", "Nickel ingot"],
         }),
-        ship("c", "Vireo", "Fighter, 10 × 6 m, Orion Crest", 51_820, {}),
+        ship("c", "Vireo", "Fighter, 10 × 6 m, Orion Crest", 51_820, {
+          facts: facts("fed.xs.fighter-plan"),
+        }),
       ];
       // Three of the player's own: one to sell, one with things in it, one worth more than the purse.
       const own = { berth: "N1", credits: 12_630 };
@@ -518,13 +554,26 @@ export const pages: readonly KitPage[] = [
           refusal:
             "Take your things out first. Still aboard: 3 things in Weapon locker (Armory), 1,240 things in Cargo crate (Hold)",
         },
-        { ...own, id: "z", name: "Wren", credits: 23_990, worth: 27_788 },
+        {
+          ...{ ...own, id: "z", name: "Wren", credits: 23_990, worth: 27_788 },
+          facts: facts("fed.s.wren-plan"),
+        },
       ];
-      const window = createShopWindow(() => ({ ...view(), yard, ownShips }), {
-        ...actions,
-        buyShip: () => ui.invalidate(),
-        sellShip: () => ui.invalidate(),
-      });
+      const hullPlans = {
+        ...hullPlanProgress({
+          ...{ highestPlan: "S", xpSinceUnlock: 0, trialDeliveredKg: 0 },
+          ...{ researchDelivered: 0, skillRanks: [], canUseAboveS: true },
+        }),
+        fleet: { owned: 2, building: 0, most: 3 },
+      };
+      const window = createShopWindow(
+        () => ({ ...view(), yard, ownShips, hullPlans }),
+        {
+          ...actions,
+          buyShip: () => ui.invalidate(),
+          sellShip: () => ui.invalidate(),
+        },
+      );
       window.showShips();
       return window.paint;
     },
@@ -537,6 +586,17 @@ export const pages: readonly KitPage[] = [
     (ui) => {
       const { view, actions } = sampleFreight(ui, "Morning Star");
       return createFreightWindow(view, actions).paint;
+    },
+  ),
+  page(
+    "freight-haul",
+    "Freight exchange, crates to haul",
+    () => ({ w: 640, h: 520 }),
+    (ui) => {
+      const { view, actions } = sampleFreight(ui, "Morning Star");
+      actions.hauls.take();
+      return createFreightWindow(() => ({ ...view(), goods: [] }), actions)
+        .paint;
     },
   ),
 ];

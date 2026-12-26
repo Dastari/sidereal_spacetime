@@ -276,6 +276,11 @@
       "model": "35b9224f1b7942e864a665038e5e4647ad6efceeb8e503cc5a77e0bf2352cf47",
       "cells": [1, 1]
     },
+    "item.part_liquid_hydrogen": {
+      "sha256": "ad778f42007e3cd808dc19953830d61c99f428e22588d7acb6cae3ec57650631",
+      "model": "666db4dd5e3c5698c9bdc09f5132a391a8ea99bf25e7bf68d157f9d189ea2465",
+      "cells": [1, 1]
+    },
     "item.part_liquid_oxygen": {
       "sha256": "39fe0eae13a7cf6864d30a37cc8a4a98d8d963bb7d66523c18e0adb007c5ce76",
       "model": "2ec1ea1f03e29e1f46ceefe7f5b46bc74e965bef545c6855a8930c6d217920a9",
@@ -382,8 +387,8 @@
       "cells": [1, 1]
     },
     "item.part_silicon_wafer": {
-      "sha256": "442dedcc16212107657db8a880e4b752f2e3dea389ad0edd2e88d9f80947df41",
-      "model": "70a55bc635ce625e1f55d59790345350da294b2f420b5363f547f0e818e664d1",
+      "sha256": "07d4be12f01bdd531e6e054601c8ea485299cc98562470694375d0b622c812b2",
+      "model": "4d6984c5d31b0353660054ce9fb8a0c5199b20a3e5d59c3c17da35c8becceba3",
       "cells": [1, 1]
     },
     "item.part_titanium_ore": {

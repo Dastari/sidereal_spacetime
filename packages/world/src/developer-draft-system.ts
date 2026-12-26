@@ -93,7 +93,7 @@ function put(
   live = liveMap(w.ctx, next.id),
   back: Pick<
     MapBodyArchiveHooks,
-    "restoreBody" | "restoreGate" | "restoreGatePart" | "gateLinks"
+    "restoreBody" | "restoreGate" | "restoreGatePart" | "gateLinks" | "stoodAt"
   > = {},
 ) {
   const lines = systemDifference(live.document, next);
@@ -195,6 +195,14 @@ export function mapBefore(w: Work, operationId: string) {
     restoreBody,
     restoreGate: (id) => rowOf("transitGateStructure", "gateId", id),
     restoreGatePart: (id) => rowOf("stationPlanHost", "stationId", id),
+    stoodAt: new Map(
+      [...kept, ...changed]
+        .filter(({ table }) => table === "transitGateStructure")
+        .map(({ row }) => [
+          String(row.gateId),
+          { x: Number(row.x), y: Number(row.y) },
+        ]),
+    ),
     // Gates of other systems that were let go have their partner back.
     gateLinks: new Map(
       [...kept, ...changed]

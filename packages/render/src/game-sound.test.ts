@@ -70,6 +70,8 @@ function graph() {
     attack = param();
     release = param();
     loop = false;
+    loopStart = 0;
+    loopEnd = 0;
     buffer?: AudioBuffer;
     onended?: () => void;
     outputs: NodeStub[] = [];
@@ -77,7 +79,11 @@ function graph() {
     disconnect = vi.fn();
     stop = vi.fn();
     when = 0;
-    start(when = 0) {
+    offset = 0;
+    duration = 0;
+    start(when = 0, offset = 0, duration = 0) {
+      this.offset = offset;
+      this.duration = duration;
       this.when = when;
       starts.push(this);
     }
@@ -205,6 +211,8 @@ describe("game soundscape", () => {
   it("caps simultaneous effects and reserves space for warnings and UI", () => {
     const { sound, voices, ctx } = graph();
     const ui = [
+      "target-inspect",
+      "target-pick",
       "click",
       "open",
       "close",
@@ -749,6 +757,33 @@ it("only dips the mix on board and schedules recovery even without a later impac
   sound.dispose();
 });
 
+it("strikes once, on the moment that is heard, and not when the jump is broken off", () => {
+  const { sound, ctx, voices } = graph();
+  Object.assign(ctx, { outputLatency: 0.04, baseLatency: 0.01 });
+  const at = (now: number, delay: number, strike = "a") => {
+    ctx.currentTime = now;
+    sound.play("drive-exit", 1, 0, delay, 1, { strike });
+  };
+  const heard = () =>
+    voices()
+      .filter((v) => !v.stop.mock.calls.length)
+      .map((v) => +(v.when + 0.04).toFixed(3));
+  at(10, 0.6);
+  at(10.1, 0.505);
+  expect(heard()).toEqual([10.6]);
+  // The clock of the server moved.
+  at(10.2, 0.3);
+  expect(heard()).toEqual([10.5]);
+  // It has begun: the frames after it change nothing.
+  at(10.48, 0.02);
+  at(10.55, 0);
+  expect(heard()).toEqual([10.5]);
+  at(20, 0.5, "b");
+  sound.callOff("drive-exit");
+  expect(heard()).toEqual([10.5]);
+  sound.dispose();
+});
+
 it("does not double the compartment call with general oxygen or replay it on leaving", () => {
   const { sound, starts } = graph();
   const state: SoundState = {
@@ -809,5 +844,62 @@ it("starts a small fabricator on an observed run, never on join or on each batch
   tick("working");
   expect(count("machine-start")).toBe(1);
   expect(count("batch-done")).toBe(1);
+  sound.dispose();
+});
+
+it("joins a timed pad movement at its server phase and finishes on the visual edge", () => {
+  const { sound, starts } = graph();
+  sound.play("pad-down", 0.56, 0, 0, 1, {
+    motion: { elapsed: 2, duration: 10 },
+  });
+  // Five seconds in this fake buffer, four takes, stretched to ten seconds.
+  expect(starts.at(-1)?.playbackRate.value).toBe(0.125);
+  expect(starts.at(-1)!.offset % 1.25).toBeCloseTo(0.25);
+  expect(starts.at(-1)!.duration).toBeCloseTo(1);
+  const count = starts.length;
+  sound.play("pad-up", 0.56, 0, 0, 1, {
+    motion: { elapsed: 10, duration: 10 },
+  });
+  expect(starts.length).toBe(count);
+  sound.dispose();
+});
+
+it("uses the whole guarded storm bed, with no adjacent repeat of either thunder sprite", () => {
+  const { sound, starts, ctx } = graph();
+  const frame: SoundState = {
+    scene: "helm",
+    powered: false,
+    thrust: 0,
+    speed: 0,
+    cruise: false,
+  };
+  const url = (n: (typeof starts)[number]) =>
+    (n.buffer as unknown as { url?: string })?.url;
+  sound.update(frame);
+  expect(starts.some((n) => url(n)?.includes("storm-bed"))).toBe(false);
+  const storm = {
+    ...frame,
+    loops: [{ kind: "storm-bed", distance: 0, pan: 0, level: 0.25 }],
+  } as const;
+  sound.update(storm);
+  sound.update(storm);
+  const running = starts.filter((n) => url(n) === shipUrl("storm-bed"));
+  expect(running).toHaveLength(1);
+  expect(running[0].loopStart).toBeCloseTo(0.1);
+  expect(running[0].loopEnd).toBeCloseTo(24.1);
+  for (const cue of ["thunder-near", "thunder-far"] as const) {
+    let prior: number | undefined;
+    for (let i = 0; i < 6; i++) {
+      ctx.currentTime += 5;
+      sound.play(cue, 0.45);
+      const take = starts.at(-1)!;
+      expect(url(take)).toBe(shipUrl(cue));
+      expect(take.offset).not.toBe(prior);
+      prior = take.offset;
+      take.onended!();
+    }
+  }
+  sound.update(frame);
+  expect(running[0].stop).toHaveBeenCalledOnce();
   sound.dispose();
 });

@@ -143,6 +143,8 @@ export const MULE_PLAN: ShipPrefabDocumentV1 = prefab({
     module("bunk-a", "crew-bunk.sm", [21, 4], "starboard"),
     module("bunk-b", "crew-bunk.sm", [21, 2], "starboard"),
     module("helm", "console.navigation.sm", [26, -0.5]),
+    // The drones are flown from here.
+    module("sensors", "console.sensor.sm", [25, -2.5]),
     module("core", "computer-core.md", [24, 2], "starboard"),
   ],
   armed: [

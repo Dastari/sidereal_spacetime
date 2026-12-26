@@ -16,18 +16,26 @@ export function oncePerRun<K, R>(
   find: (key: K) => R,
   nameOf: (key: K) => unknown = (key) => key,
 ): (key: K) => R {
-  const known = new Map<unknown, R>();
-  let of = -1;
+  // Nearly every run asks for one key only, and to empty a map costs as much as the question.
+  let first: unknown,
+    row: R,
+    of = -1,
+    more: Map<unknown, R> | undefined;
   return (key) => {
-    if (of !== run) {
-      known.clear();
-      of = run;
-    }
     const name = nameOf(key);
-    if (known.has(name)) return known.get(name)!;
-    const row = find(key);
-    known.set(name, row);
-    return row;
+    if (of !== run) {
+      row = find(key);
+      first = name;
+      more = undefined;
+      of = run;
+      return row;
+    }
+    if (name === first) return row;
+    more ??= new Map();
+    if (more.has(name)) return more.get(name)!;
+    const next = find(key);
+    more.set(name, next);
+    return next;
   };
 }
 type Finds = { find(key: never): unknown };
@@ -36,13 +44,14 @@ export function tableOncePerRun<T extends object>(
   table: T,
   index: keyof T,
   nameOf?: (key: never) => unknown,
+  find: (key: never) => unknown = (key) => (table[index] as Finds).find(key),
 ): T {
   const found = table[index] as Finds;
   return Object.create(table, {
     [index]: {
       enumerable: true,
       value: Object.create(found, {
-        find: { value: oncePerRun((key: never) => found.find(key), nameOf) },
+        find: { value: oncePerRun(find, nameOf) },
       }),
     },
   });

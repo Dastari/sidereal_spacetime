@@ -9,8 +9,10 @@ import {
   workShipSounds,
   miningShipSounds,
   pressureShipSounds,
+  stormShipSounds,
+  actionShipSounds,
   LOOP_GUARD,
-  LOOP_SECONDS,
+  loopSeconds,
   type ShipCue,
   type ShipLoop,
 } from "./ship-sound-catalogue";
@@ -91,6 +93,7 @@ type BeltEvent = Located & {
 /** Something that keeps running where it stands: a lift cabin, a drone, its siren, a jump gate. */
 export type LocatedLoop = Located & {
   kind:
+    | "storm-bed"
     | "lift-cabin"
     | "drone-hover"
     | "drone-heavy"
@@ -164,7 +167,7 @@ export function beltMix(belts: readonly Belt[]) {
 export const shipUrl = (key: ShipCue | ShipLoop) =>
   key === "air-loss" || key === "departure"
     ? `/audio/notices/r001/${key}.opus`
-    : `/audio/ship/${pressureShipSounds.has(key) ? "r006" : miningShipSounds.has(key) ? "r005" : workShipSounds.has(key) ? "r004" : revisedShipSounds.has(key) ? "r003" : "r002"}/${key}.opus`;
+    : `/audio/ship/${stormShipSounds.has(key) ? "r008" : actionShipSounds.has(key) ? "r007" : pressureShipSounds.has(key) ? "r006" : miningShipSounds.has(key) ? "r005" : workShipSounds.has(key) ? "r004" : revisedShipSounds.has(key) ? "r003" : "r002"}/${key}.opus`;
 export function shipSamples(ctx: BaseAudioContext) {
   const bank = sampleBank(ctx),
     last = new Map<ShipCue, number>();
@@ -267,9 +270,10 @@ export function shipBeds(
       volume.gain.value = 0;
       // The file repeats a little of itself at both ends, so neither the codec
       // nor resampling can leave a click at the join.
+      const seconds = loopSeconds(key);
       source.loop = true;
       source.loopStart = LOOP_GUARD;
-      source.loopEnd = LOOP_GUARD + LOOP_SECONDS;
+      source.loopEnd = LOOP_GUARD + seconds;
       source.buffer = buffer;
       let dull: BiquadFilterNode | undefined;
       if (muffle !== undefined) {
@@ -282,8 +286,8 @@ export function shipBeds(
       (dull ? side.connect(dull) : side).connect(filter);
       const into =
         sinceS === undefined
-          ? Math.random() * LOOP_SECONDS
-          : Math.max(0, performance.now() / 1000 - sinceS) % LOOP_SECONDS;
+          ? Math.random() * seconds
+          : Math.max(0, performance.now() / 1000 - sinceS) % seconds;
       source.start(0, LOOP_GUARD + into);
       v = { source, volume, pan: stereo, dull, release: bank.hold(buffer) };
       voices.set(key, v);

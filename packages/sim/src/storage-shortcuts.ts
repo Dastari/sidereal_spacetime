@@ -28,6 +28,8 @@ export interface StorageShortcut {
   /** The weapon to equip, and its place; or the canister. */
   itemId?: string;
   slotId?: string;
+  /** Why it cannot be done here. */
+  refusal?: string;
 }
 
 interface Thing {
@@ -56,7 +58,7 @@ export interface StorageShortcutInput {
   litresIn?: (
     itemId: string,
   ) => { amountLitres: number; capacityLitres: number } | undefined;
-  tank?: { roomL: number; spareL: number };
+  tank?: { roomL: number; spareL: number; refusal?: string };
 }
 
 /** Less than this is empty, or full. */
@@ -104,8 +106,13 @@ export function storageShortcuts({
       },
       most = (of: (item: Thing) => number) =>
         [...canisters].sort((a, b) => of(b) - of(a)).find((c) => of(c) > MIN_L),
-      full = most(left),
-      empty = most(room),
+      full = most(left);
+    // How full the tank is stays with its owner, so only the reason is said.
+    if (tank?.refusal)
+      return full
+        ? [{ ...offer("fill-tank"), itemId: full.id, refusal: tank.refusal }]
+        : [];
+    const empty = most(room),
       // How full the tank is counts only for canisters with a gauge.
       goesIn = full && (!litresIn?.(full.id) || (tank?.roomL ?? 1) > MIN_L),
       comesOut = empty && (tank?.spareL ?? 1) > MIN_L;

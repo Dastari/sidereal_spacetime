@@ -307,6 +307,8 @@ export function familyOf(row: Row): { family: string; title: string } {
         family: "unique." + own[1],
         title: `Unique guns: ${FACTION[own[1]!] ?? own[1]}`,
       };
+    if (source === "equipment/skill-gear")
+      return { family: "skill-gear", title: "Gear of the skills" };
     if (/^item\.mag_|^item\.pack_scatter/.test(id))
       return { family: "hand-ammo", title: "Hand gun magazines" };
     if (/^item\.(ship_|ammo_box)/.test(id))

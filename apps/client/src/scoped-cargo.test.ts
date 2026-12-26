@@ -1,6 +1,7 @@
 import { buildHandheldDisplayPolicy } from "@sidereal/sim/inventory-slot-policy";
 import { expect, test } from "vitest";
 import {
+  ammoHandling,
   cargoFailure,
   moveCargoBatch,
   moveScopedCargo,
@@ -312,6 +313,9 @@ test("a lost shared-loot race explains the changed view without asking for a rel
   expect(cargoFailure(new Error("grant-denied: revoked"))).toContain(
     "no longer available",
   );
+  expect(
+    cargoFailure("SenderError: grant-denied: Only station staff can load this"),
+  ).toBe("Only station staff can load this");
   expect(cargoFailure(new Error("out-of-reach: unavailable"))).toContain(
     "Move closer",
   );
@@ -401,4 +405,21 @@ test("invalid, unsupported and overweight stocking proposals stop before submiss
   expect(cargoFailure("SenderError: slot-capacity: denied")).toMatch(
     /one item/,
   );
+});
+
+test("a missile slides home only at a launcher, and a crate has distinct in and out movements", () => {
+  const { inventory } = fixture();
+  const item = inventory.items[0],
+    hold = inventory.containers[1];
+  item.definitionId = "ship-ammo-missile-std";
+  hold.placementId = "ship:inside:mag/ammo";
+  const move = (to: string) => ammoHandling(inventory, item.id, to);
+  expect(move("cargo")).toBe("missile-take");
+  hold.placementId = "ship:outside:pod/ammo";
+  expect(move("cargo")).toBe("missile-load");
+  item.definitionId = "ship-ammo-ac-30mm";
+  expect(move("cargo")).toBe("box-in");
+  item.containerId = "cargo";
+  expect(move("cargo")).toBeUndefined();
+  expect(move("pockets")).toBe("box-out");
 });

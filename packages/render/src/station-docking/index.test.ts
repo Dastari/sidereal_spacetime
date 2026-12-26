@@ -1,13 +1,22 @@
 import { readFileSync } from "node:fs";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
-import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
+import {
+  KEYSTONE_PLAN as plan,
+  TUMBE_PLAN,
+  type StationPlan,
+} from "@sidereal/content/station-plan";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
+import { stationChannel } from "@sidereal/sim/station-channel";
+import { holdRings } from "@sidereal/sim/station-lanes";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
 import { stationCratePose } from "./cargo";
+import type { BerthKit } from "./berth-kit";
+import { createChannel } from "./channel";
 import {
   createStationDockingView,
   openHangars,
@@ -178,6 +187,28 @@ it("runs green to a cargo bay, amber on hold, and stands still with reduced moti
   ).toEqual(["hold", "hold", "hold", "hold"]);
 });
 
+it("keeps the lamps, arrows and rings of the lanes below the keels of ships", () => {
+  const view = createStationDockingView(scene, () => Promise.resolve(kit));
+  view.update(state(), origin, 0);
+  const points = (name: string) => {
+    const at = scene.getMeshByName(name)!.getVerticesData("position")!;
+    return Array.from({ length: at.length / 3 }, (_, i) =>
+      Vector3.FromArray(at, i * 3),
+    );
+  };
+  // Between a keel and the lamps at the bays and gates stands nothing.
+  const inRooms = ({ y }: Vector3) => y > -1.4 && y < 1;
+  expect(points("station-dock-solids").filter(inRooms)).toEqual([]);
+  // Where ships wait nothing shines in them either.
+  const waiting = holdRings(plan).flatMap(({ at: [x, y] }) =>
+    points("station-lane-lights").filter(
+      (p) => Math.hypot(p.x - x, p.z + y) < 25,
+    ),
+  );
+  expect(waiting.length).toBeGreaterThan(0);
+  expect(waiting.filter(inRooms)).toEqual([]);
+});
+
 it("shows a ship on its way to a collar only the two lamps of its frame and the gate", () => {
   const view = createStationDockingView(scene, () => Promise.resolve(kit));
   view.update(
@@ -195,6 +226,42 @@ it("shows a ship on its way to a collar only the two lamps of its frame and the 
       .map(({ kind }) => kind);
   expect(shown("inbound")).toEqual(["berth", "berth", "gate", "gate"]);
   expect(shown("closed")).toEqual(["berth", "berth"]);
+});
+
+it("lays the hangar floor of the outpost from plates of many ships, in as many draws as any other", () => {
+  /** The paint of every plate of a floor, by its row of draws. */
+  const floor = (at: StationPlan, id: string) => {
+    const paints: (string[] | undefined)[] = [],
+      berth = at.berths.find((b) => b.id === id)!,
+      rows = {
+        row: () => ({
+          set: (places: Float32Array, own?: Float32Array) =>
+            paints.push(
+              own &&
+                Array.from({ length: places.length / 16 }, (_, i) =>
+                  own.slice(i * 4, i * 4 + 3).join(),
+                ),
+            ),
+          dispose() {},
+        }),
+      } as unknown as BerthKit;
+    createChannel(
+      scene,
+      new TransformNode("station", scene),
+      rows,
+      at,
+      berth,
+      stationChannel(at, berth)!,
+    ).set(true, undefined, 0, "near");
+    return paints;
+  };
+  const [edge, ...plates] = floor(TUMBE_PLAN, "R1");
+  expect(new Set(edge)).toEqual(new Set(["1,1,1"]));
+  expect(plates.length).toBeGreaterThan(2);
+  for (const row of plates.slice(0, -1))
+    expect(new Set(row).size).toBeGreaterThan(4);
+  // Every other hangar keeps the floor of its maker.
+  expect(floor(plan, "H2").every((paints) => !paints)).toBe(true);
 });
 
 it("takes the roof off the hangar of a pilot who is near it", () => {

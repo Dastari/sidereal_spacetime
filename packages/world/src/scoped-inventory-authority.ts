@@ -8,7 +8,7 @@ import {
   cargoOutOfReach,
   withCargoCarrierApproaches,
 } from "./construction-cargo-access";
-import { crateInStationBeam } from "./cargo-in-beam";
+import { crateInStationBeam, crateSealed } from "./cargo-in-beam";
 import { assertCargoStackMass } from "./construction-cargo-carriers";
 import {
   ownedGameShipAccess,
@@ -54,6 +54,7 @@ import {
 } from "@sidereal/sim/scoped-inventory";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import { furnishingState } from "./ship-furnishings-tables";
+import { shipPlan } from "./ship-parts-kept";
 import { parseContainerSlotPolicy } from "@sidereal/sim/inventory-slot-policy";
 import { isRackContainer } from "@sidereal/sim/station-racks";
 import {
@@ -375,6 +376,7 @@ export function readCargoBase(
       lifecycle:
         m.lifecycle === "active" &&
         !crateInStationBeam(ctx.db, id) &&
+        !crateSealed(ctx.db, id) &&
         (m.deckId !== OUTSIDE_DECK ||
           !!outside()?.containerIds.includes(m.rootContainerId)) &&
         (at || scope?.kind !== "instance" || !beside())
@@ -1184,9 +1186,7 @@ function computeCargoReachRow(
   const roots = activeDeckRoots(db, visit.instanceId, visit.deckId);
   // Decks without active roots short-circuit before reading character_cargo_reach in views (#758).
   if (!roots.length) return undefined;
-  const preloadedInstance = onStation
-    ? null
-    : db.constructionInstance.id.find(visit.instanceId);
+  const preloadedInstance = onStation ? null : shipPlan(db, visit.instanceId);
   const stamp = cargoReachStamp(
     db,
     row,

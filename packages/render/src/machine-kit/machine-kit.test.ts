@@ -63,20 +63,28 @@ describe("machines of ships and stations", () => {
       expect(size, id).toEqual(low.map((v, k) => +(high[k]! - v).toFixed(3)));
       piece!.lods.forEach((layers, lod) => {
         const parts = [
-          ...Object.values(layers).flat(),
-          // Lamps of their own are in the near version.
+          ...Object.values(layers)
+            .flat()
+            .map((part) => ({ ...part, pivot: [0, 0, 0] })),
+          // Lamps and moving parts of their own are in the near version.
           ...(lod
             ? []
-            : Object.values(piece!.moving).flatMap((part) => part!.parts)),
+            : Object.values(piece!.moving).flatMap((moving) =>
+                moving!.parts.map((part) => ({
+                  ...part,
+                  pivot: moving!.pivot,
+                })),
+              )),
         ];
         expect(
           parts.reduce((n, { indices }) => n + indices.length / 3, 0),
           `${id} lod ${lod}`,
         ).toBe(triangles[lod]);
-        for (const { positions } of parts)
+        for (const { positions, pivot } of parts)
           positions.forEach((v, i) => {
-            expect(v, id).toBeGreaterThanOrEqual(low[i % 3]! - 0.005);
-            expect(v, id).toBeLessThanOrEqual(high[i % 3]! + 0.005);
+            const at = v + pivot[i % 3]!;
+            expect(at, id).toBeGreaterThanOrEqual(low[i % 3]! - 0.005);
+            expect(at, id).toBeLessThanOrEqual(high[i % 3]! + 0.005);
           });
       });
 

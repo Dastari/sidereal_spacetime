@@ -17,6 +17,7 @@ import {
   canOccupyDeck,
   canReachOnDeck,
   withoutPenetratedObstacles,
+  type DeckCollisionFrame,
 } from "@sidereal/sim/construction-collision";
 import { prefabSourceMountId } from "@sidereal/sim/prefab-flight-supply";
 import {
@@ -24,16 +25,19 @@ import {
   switchedByHand,
   PART_SWITCH_REACH_M,
 } from "@sidereal/sim/component-control";
+import { poseReachM } from "@sidereal/sim/object-actions";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import { activeCharacterFor } from "./active-character";
 import { prefabBindingOf } from "./combat-damage";
 import { constructionCollision } from "./construction-doors";
-import { canConsumeConstructionPilot } from "./construction-pilot-authority";
+import { pilotHoldsHelm } from "./pilot-intent-guard";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { isShipCrew } from "./ship-crew-access";
-import { bodyPose, reachNow } from "./seat-reach";
+import { bodyPose } from "./seat-reach";
+import { placeOf } from "./standing";
 import { REACTOR_HAND_START_MS } from "@sidereal/sim/ship-power";
 import { reactorCanRun } from "./ship-power";
+import { fittedDevices } from "./ship-running";
 import { wakeShipPower } from "./ship-rest";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -146,19 +150,31 @@ function installedSwitches(ctx: Reader, now?: bigint): Switch[] {
     targets = layout(binding);
     layouts.set(binding, targets);
   }
-  const position: Point = [actor.localX, actor.localY];
-  if (!position.every(Number.isFinite)) return [];
-  const from = { shipId, deckId: visit.deckId, position };
   const pose = bodyPose(ctx, id),
-    sits = pose !== "standing",
-    reachM = reachNow(ctx, id, "switch", PART_SWITCH_REACH_M) ?? -1,
-    screenM = reachNow(ctx, id, "screen", PART_SWITCH_REACH_M) ?? -1;
-  let frame: ReturnType<typeof constructionCollision> | undefined;
+    reachM = poseReachM(pose, "switch", PART_SWITCH_REACH_M) ?? -1,
+    screenM = poseReachM(pose, "screen", PART_SWITCH_REACH_M) ?? -1,
+    frame = constructionCollision(ctx, instance, visit.deckId),
+    around: Around = {
+      targets,
+      frame,
+      from: { shipId, deckId: visit.deckId },
+      sits: pose !== "standing",
+      reachM,
+      screenM,
+    };
+  const near = String(
+    placeOf(ctx.db, actor, "switches")(
+      "all",
+      [targets, frame, visit.deckId, pose, reachM, screenM],
+      (x, y) => controlsNear(around, [x, y]),
+    ),
+  );
+  if (near === NOWHERE) return [];
+  const [console, ...hands] = near.split("\n"),
+    inHand = new Set(hands),
+    atConsole = pose === "helm" || console === AT_CONSOLE;
   const installed = new Map(
-    [...ctx.db.shipPowerDevice.by_ship.filter(shipId)].map((d) => [
-      d.mountId,
-      d,
-    ]),
+    fittedDevices(ctx.db, shipId).map((d) => [d.mountId, d]),
   );
   const thrown = new Map(
     [...ctx.db.shipDeviceSwitch.by_ship.filter(shipId)].map((s) => [
@@ -167,39 +183,9 @@ function installedSwitches(ctx: Reader, now?: bigint): Switch[] {
     ]),
   );
   const rows: Switch[] = [];
-  let atConsole = pose === "helm";
-  for (const target of targets) {
-    const { mountId, componentId, min, max } = target,
-      farthest = Math.max(
-        target.hand && target.switched ? reachM : -1,
-        target.desk ? screenM : -1,
-      );
-    const x = Math.max(min[0], Math.min(max[0], position[0])),
-      y = Math.max(min[1], Math.min(max[1], position[1]));
-    const dx = position[0] - x,
-      dy = position[1] - y,
-      distance = Math.hypot(dx, dy);
-    // Installed controls remain visible to the owner and the crew. Only test
-    // collision and sight lines for casings close enough to operate.
-    let inReach = false;
-    if (distance <= farthest) {
-      if (!frame) {
-        frame = constructionCollision(ctx, instance, visit.deckId);
-        // Whoever sits is inside a chair; that alone does not keep an arm back.
-        if (sits) frame = withoutPenetratedObstacles(frame, position, 0.3);
-        else if (!canOccupyDeck(frame, from, 0.3)) return [];
-      }
-      const scale = distance > 0.005 ? 0.005 / distance : 1;
-      inReach = canReachOnDeck(
-        frame,
-        from,
-        { ...from, position: [x + dx * scale, y + dy * scale] },
-        farthest,
-      );
-    }
-    if (target.desk && inReach && distance <= screenM) atConsole = true;
-    if (!target.switched) continue;
-    const reachable = target.hand && inReach && distance <= reachM;
+  // Installed controls remain visible to the owner and the crew.
+  for (const { mountId, componentId, switched } of targets) {
+    if (!switched) continue;
     const device = installed.get(mountId);
     if (
       !device ||
@@ -211,13 +197,67 @@ function installedSwitches(ctx: Reader, now?: bigint): Switch[] {
       shipId,
       mountId: mountId.slice(6),
       deviceId: device.id,
-      reachable,
+      reachable: inHand.has(mountId),
       enabled: state?.enabled ?? true,
       revision: state?.revision ?? 0n,
-      atConsole: false,
+      atConsole,
     });
   }
-  return atConsole ? rows.map((row) => ({ ...row, atConsole })) : rows;
+  return rows;
+}
+interface Around {
+  targets: ReturnType<typeof layout>;
+  frame: DeckCollisionFrame;
+  from: { shipId: string; deckId: string };
+  sits: boolean;
+  reachM: number;
+  screenM: number;
+}
+const NOWHERE = "nowhere",
+  AT_CONSOLE = "console";
+/** Which switches somebody at `position` has in reach: a line that says whether a console is one of them,
+ * and a line for each machine whose own switch is. */
+function controlsNear(
+  { targets, frame, from: deck, sits, reachM, screenM }: Around,
+  position: Point,
+) {
+  if (!position.every(Number.isFinite)) return NOWHERE;
+  const from = { ...deck, position },
+    hands: string[] = [];
+  let atConsole = false,
+    clear: DeckCollisionFrame | undefined;
+  for (const { mountId, min, max, hand, desk, switched } of targets) {
+    const farthest = Math.max(
+      hand && switched ? reachM : -1,
+      desk ? screenM : -1,
+    );
+    const x = Math.max(min[0], Math.min(max[0], position[0])),
+      y = Math.max(min[1], Math.min(max[1], position[1]));
+    const dx = position[0] - x,
+      dy = position[1] - y,
+      distance = Math.hypot(dx, dy);
+    // Only test collision and sight lines for casings close enough to operate.
+    if (!(distance <= farthest)) continue;
+    if (!clear) {
+      // Whoever sits is inside a chair; that alone does not keep an arm back.
+      if (sits) clear = withoutPenetratedObstacles(frame, position, 0.3);
+      else if (canOccupyDeck(frame, from, 0.3)) clear = frame;
+      else return NOWHERE;
+    }
+    const scale = distance > 0.005 ? 0.005 / distance : 1;
+    if (
+      !canReachOnDeck(
+        clear,
+        from,
+        { ...from, position: [x + dx * scale, y + dy * scale] },
+        farthest,
+      )
+    )
+      continue;
+    if (desk && distance <= screenM) atConsole = true;
+    if (switched && hand && distance <= reachM) hands.push(mountId);
+  }
+  return [atConsole ? AT_CONSOLE : "", ...hands].join("\n");
 }
 
 export function ownShipSwitches(ctx: Reader) {
@@ -341,7 +381,7 @@ export function setShipEngineEnabled(
       visit.deckId,
       ctx.timestamp.microsSinceUnixEpoch,
     ).useObjects &&
-    !canConsumeConstructionPilot(ctx, actor.id)
+    !pilotHoldsHelm(ctx, actor.id, shipId)
   )
     throw new SenderError("Only the owner or the pilot can switch engines");
   const engine = [

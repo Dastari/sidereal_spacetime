@@ -7,6 +7,10 @@ function rows(change: Record<string, unknown> = {}): Work {
     shipId: "a",
     quests: [],
     pirates: [],
+    shapes: [],
+    rocks: [],
+    impacts: [],
+    launchers: [],
     items: [],
     pressure: [],
     holes: 0,
@@ -153,7 +157,7 @@ it("separates tool contact, chipping and the last visible fragment from discover
   work(s, fragment(24));
   expect(play.mock.calls.map((c) => c[0])).toEqual([
     "cutter-bite",
-    "ore-split",
+    "rock-laser",
     "vein-break",
   ]);
   for (const after of [rows(), fragment(80)]) {
@@ -165,22 +169,100 @@ it("separates tool contact, chipping and the last visible fragment from discover
   }
 });
 
-it("hears what the ship shoots out of a rock, and nothing of what others do", () => {
+it("requires the ship's own trace or missile at the visible rock that changed", () => {
   const vein = (rockId: string, remainingUnits: number) => ({
-      ...{ rockId, remainingUnits, systemId: "home" },
-    }),
-    heard = (hits: string, after: unknown[]) => {
-      const play = vi.fn(),
-        work = createWorkSounds(play);
-      work(s, rows({ hits: "a/gun 1", veins: [vein("r", 90)] }));
-      work(s, rows({ hits, veins: after }));
-      return play.mock.calls.map((c) => c[0]);
-    };
-  expect(heard("a/gun 2", [vein("r", 80)])).toEqual(["ore-split"]);
-  expect(heard("a/gun 2", [vein("r~0.0", 40)])).toEqual(["vein-break"]);
-  expect(heard("a/gun 1", [vein("r", 80)])).toEqual([]);
+    rockId,
+    remainingUnits,
+    systemId: "home",
+  });
+  function heard(
+    component: string,
+    target: string,
+    after: string,
+    split = false,
+  ) {
+    const play = vi.fn(),
+      work = createWorkSounds(play);
+    const rocks = [
+      { id: "r", x: 0, y: 100, radius: 10 },
+      { id: "other", x: 500, y: 30, radius: 7 },
+    ];
+    const ship = {
+      ...s,
+      x: 0,
+      y: 0,
+      heading: 0,
+      pilotMounts: [{ mount: "gun", x: 0, y: 0, component }],
+    } as unknown as SceneState;
+    const frame = rows({ rocks, veins: [vein("r", 90), vein("other", 90)] });
+    work(ship, frame);
+    const shot =
+      target === "missile"
+        ? []
+        : [
+            {
+              key: "gun",
+              mountId: "gun",
+              shipId: target,
+              sequence: 2n,
+              activatedMicros: 1n,
+              hit: true,
+              distanceM: 90,
+              localHeading: 0,
+            },
+          ];
+    const impacts = target === "missile" ? [{ id: "rocket", x: 0, y: 90 }] : [];
+    const firing = { ...ship, mountEvents: shot };
+    work(firing, rows({ ...frame, impacts }));
+    const next = rows({
+      rocks,
+      impacts,
+      shapes: after === "bare" ? [{ rockId: "r", cellsLeft: "cut" }] : [],
+      veins: frame.veins.map((v) =>
+        v.rockId === after ? vein(split ? after + "~0.0" : after, 30) : v,
+      ),
+    });
+    work(firing, next);
+    work(firing, next);
+    return play.mock.calls.map(([cue]) => cue);
+  }
+  expect(heard("cannon", "a", "r")).toEqual(["rock-round"]);
+  expect(heard("cannon", "a", "bare")).toEqual(["rock-round"]);
+  expect(heard("laser", "a", "r")).toEqual(["rock-laser"]);
+  expect(heard("cannon", "missile", "r")).toEqual(["rock-blast"]);
+  expect(heard("cannon", "a", "r", true)).toEqual(["rock-shatter"]);
+  expect(heard("cannon", "a", "other")).toEqual([]);
+  expect(heard("cannon", "b", "r")).toEqual([]);
 });
-
+it("reports accepted tube fills and the last shot, never the first snapshot or a removed round", () => {
+  const play = vi.fn(),
+    work = createWorkSounds(play);
+  const tick = (ammoLeft: number, lastFiredMicros: bigint) =>
+    work(
+      { ...s, seated: true },
+      rows({
+        launchers: [
+          {
+            mountId: "tube",
+            component: "missile-pod.sm",
+            ammoCapacity: 4,
+            ammoLeft,
+            lastFiredMicros,
+          },
+        ],
+      }),
+    );
+  tick(2, 0n);
+  tick(0, 0n);
+  tick(1, 0n);
+  tick(1, 0n);
+  tick(0, 1n);
+  tick(0, 1n);
+  expect(play.mock.calls).toEqual([
+    ["missile-load", 0.6],
+    ["empty", 0.52],
+  ]);
+});
 it("hears a rock break into parts, a part break again and a part leave a rock that stays", () => {
   const vein = (rockId: string, remainingUnits: number) => ({
       ...{ rockId, remainingUnits, systemId: "home" },
@@ -196,13 +278,13 @@ it("hears a rock break into parts, a part break again and a part leave a rock th
     };
   expect(
     heard("r", [vein("r", 90)], [vein("r~0.0", 50), vein("r~0.1", 35)]),
-  ).toEqual(["vein-break"]);
+  ).toEqual(["rock-shatter"]);
   expect(heard("r~0.1", [vein("r~0.1", 35)], [vein("r~0.1.0", 20)])).toEqual([
-    "vein-break",
+    "rock-shatter",
   ]);
   expect(
     heard("r", [vein("r", 900)], [vein("r", 700), vein("r~3.0", 195)]),
-  ).toEqual(["vein-break"]);
+  ).toEqual(["rock-shatter"]);
   // A neighbour whose name begins alike, or a part seen before, is no break.
   expect(
     heard(
@@ -210,7 +292,7 @@ it("hears a rock break into parts, a part break again and a part leave a rock th
       [vein("r~0.1", 35), vein("r~0.2", 9)],
       [vein("r~0.1", 30), vein("r~0.2", 9), vein("r~0.12", 9)],
     ),
-  ).toEqual(["ore-split"]);
+  ).toEqual(["rock-laser"]);
 });
 
 it("warns once as the occupied compartment becomes unbreathable and resets on recovery", () => {

@@ -119,6 +119,7 @@ function makeFixture() {
 
   const db: any = {
     character: mockTable("id", { by_owner: "owner" }),
+    station: mockTable("shipId"),
     characterVitals: mockTable("characterId"),
     retiredIdentity: mockTable("source"),
     lifecycleOutbox: mockTable("id"),

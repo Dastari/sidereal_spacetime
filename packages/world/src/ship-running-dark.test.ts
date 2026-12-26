@@ -289,6 +289,10 @@ test("a full store, the burner, a jump, a dock, an empty helm or a lost connecti
   t.operator((ctx) => ctx.db.shipDockingLink.id.delete("dark-link"));
 
   fresh();
+  // A late step of a busy server is no empty helm.
+  t.w.advanceMicros(150_000n);
+  t.step();
+  expect(row().dark).toBe(true);
   expect(t.helm(false)).toBe("");
   t.step();
   expect(row().ended).toBe("helm");

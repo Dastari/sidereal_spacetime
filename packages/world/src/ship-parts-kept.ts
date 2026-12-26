@@ -6,6 +6,9 @@
  * A row in `view_mark` says which version of these rows counts: every write goes through this file and
  * moves the mark, so a step reads one small row for each ship.
  *
+ * Commands and views take the same rows: walking asked for the plan of the ship at every short step, and
+ * the views of whoever walks did too. A view reads the mark, so it runs again when the rows change.
+ *
  * Only rows that are saved for good are kept. A step may still fail, and then its writes and its marks
  * are gone, and a write in another process of the module gets the same mark (this one never uses a number
  * twice). So whoever wrote rows of a ship asks the database for them until the next scheduled step, which
@@ -17,6 +20,7 @@
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import type world from "./index";
 import { REST_SAFETY_INTERVAL_TICKS, shipRestSlot } from "./ship-rest";
+import { remembers } from "./ship-place";
 import { rowsOfStep } from "./step-memory";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
@@ -132,43 +136,60 @@ export function deletePart<T extends PartTable>(
   );
 }
 
+const inText = (value: unknown) =>
+  JSON.stringify(value, (_, v) => (typeof v === "bigint" ? `${v}n` : v));
 const same = (a: unknown, b: unknown) =>
-  Object.is(a, b) || !!(a as { isEqual?(b: unknown): boolean })?.isEqual?.(b);
-const sameRows = (a: readonly object[], b: readonly object[]) =>
+  Object.is(a, b) ||
+  !!(a as { isEqual?(b: unknown): boolean })?.isEqual?.(b) ||
+  (typeof a === "object" && typeof b === "object" && inText(a) === inText(b));
+/** The same rows in the same order, also where a value is a list. */
+export const sameRows = (a: readonly object[], b: readonly object[]) =>
   a.length === b.length &&
   a.every((row, i) =>
     Object.entries(b[i]).every(([key, value]) =>
       same((row as Record<string, unknown>)[key], value),
     ),
   );
-/** `read` says which rows of `table` this ship has. A world step takes them from the last one while the
- * mark stands; anybody else always reads. The rows are frozen, and the same list means unchanged rows. */
+/** What is kept of a ship under its present mark. Only steps keep anything of a ship without one: they
+ * read it again after a while, and a view would never hear of a change. */
+function keptOf(
+  marks: NonNullable<MarkDb["viewMark"]>,
+  shipId: string,
+  inStep: boolean,
+): Kept | null {
+  const found = marks.id.find(topicOf(shipId))?.mark;
+  if (found === undefined && !inStep) return null;
+  const mark = found ?? 0n,
+    old = kept.get(shipId);
+  if (old?.mark === mark && steps < old.until) return old;
+  const entry: Kept = {
+    mark,
+    until: steps + (old ? AGAIN : 1 + Number(shipRestSlot(shipId))),
+    rows: new Map(),
+    before:
+      old?.mark === mark
+        ? new Map([...(old.before ?? []), ...old.rows])
+        : undefined,
+  };
+  if (!old && kept.size >= 512) kept.clear();
+  kept.set(shipId, entry);
+  return entry;
+}
+/** `read` says which rows of `table` this ship has. They are read again when the mark has moved. The
+ * rows are frozen, and the same list means unchanged rows. */
 export function shipParts<T extends KeptTable>(
   db: object,
   shipId: string,
   table: T,
   read: () => Iterable<PartRow<T>>,
 ): readonly PartRow<T>[] {
-  const marks = (db as MarkDb).viewMark,
-    step = marks && asked(db);
-  if (!step) return [...read()];
-  let entry = step.get(shipId);
-  if (entry === undefined && unsure.has(shipId)) step.set(shipId, null);
-  else if (entry === undefined) {
-    const mark = marks.id.find(topicOf(shipId))?.mark ?? 0n,
-      known = kept.get(shipId);
-    if (known?.mark === mark && steps < known.until) entry = known;
-    else {
-      entry = {
-        mark,
-        until: steps + (known ? AGAIN : 1 + Number(shipRestSlot(shipId))),
-        rows: new Map(),
-        before: known?.mark === mark ? known.rows : undefined,
-      };
-      if (!known && kept.size >= 512) kept.clear();
-      kept.set(shipId, entry);
-    }
-    step.set(shipId, entry);
+  const marks = (db as MarkDb).viewMark;
+  if (!marks) return [...read()];
+  const step = asked(db);
+  let entry = step?.get(shipId);
+  if (entry === undefined) {
+    entry = unsure.has(shipId) ? null : keptOf(marks, shipId, !!step);
+    step?.set(shipId, entry);
   }
   if (!entry) return [...read()];
   const had = entry.rows.get(table);
@@ -177,8 +198,11 @@ export function shipParts<T extends KeptTable>(
   for (const row of rows) Object.freeze(row);
   const before = entry.before?.get(table) as typeof rows | undefined;
   if (before && sameRows(before, rows)) rows = before;
-  else if (before)
+  else if (before) {
     console.warn(`[ship-parts] ${table} of ${shipId} changed without a mark`);
+    // Moves the mark, so that every view that showed the old rows runs again.
+    if (step) noteShipParts(db, shipId);
+  }
   entry.rows.set(table, rows);
   return rows;
 }
@@ -202,17 +226,69 @@ export const shipPart = <
     const row = db[table].shipId.find(shipId);
     return row ? [row] : [];
   })[0] ?? null;
-/** The ship as it is built, with its whole plan: about 56 KB. */
-export const shipPlan = (
+/** World step: a row that somebody changed by hand, with SQL, moves no mark. So everything kept is read
+ * again once a second, a few ships at each step, and a difference moves the mark for all. */
+export function checkShipParts(db: object, tick: number) {
+  if (!(db as MarkDb).viewMark) return;
+  let at = 0;
+  for (const [shipId, { mark, rows, before }] of kept) {
+    if (at++ % CHECK_STEPS !== tick % CHECK_STEPS || unsure.has(shipId))
+      continue;
+    if (
+      ((db as MarkDb).viewMark!.id.find(topicOf(shipId))?.mark ?? 0n) !== mark
+    )
+      continue;
+    // A view may still show what an expired entry held.
+    for (const [table, had] of new Map([...(before ?? []), ...rows])) {
+      if (sameRows(had, savedRows(db, table, shipId))) continue;
+      console.warn(`[ship-parts] ${table} of ${shipId} changed without a mark`);
+      noteShipParts(db, shipId);
+      break;
+    }
+  }
+}
+/** Steps in which everything remembered is compared once. */
+export const CHECK_STEPS = 20;
+function savedRows(
+  db: object,
+  table: KeptTable,
+  shipId: string,
+): readonly object[] {
+  const from = (
+    db as Record<
+      string,
+      Partial<
+        Record<
+          string,
+          {
+            find?(id: string): object | null | undefined;
+            filter?(id: string): Iterable<object>;
+          }
+        >
+      >
+    >
+  )[table];
+  if (from.by_ship) return [...from.by_ship.filter!(shipId)];
+  const row = (table === "constructionInstance" ? from.id : from.shipId)!.find!(
+    shipId,
+  );
+  return row ? [row] : [];
+}
+/** The ship as it is built, with its whole plan: about 56 KB. A view gets the short row, whose plan is
+ * read when it is used (construction-instance-head.ts), and that read comes here. */
+export function shipPlan(
   db: object,
   shipId: string,
-): PartRow<"constructionInstance"> | null =>
-  shipParts(db, shipId, "constructionInstance", () => {
-    const row = (
-      db as Pick<Db, "constructionInstance">
-    ).constructionInstance.id.find(shipId);
-    return row ? [row] : [];
-  })[0] ?? null;
+): PartRow<"constructionInstance"> | null {
+  const { id } = (db as Pick<Db, "constructionInstance">).constructionInstance;
+  if (remembers(db)) return id.find(shipId) ?? null;
+  return (
+    shipParts(db, shipId, "constructionInstance", () => {
+      const row = id.find(shipId);
+      return row ? [row] : [];
+    })[0] ?? null
+  );
+}
 /** The engines, thrusters and computers built into a ship. */
 export const flightFittings = (
   db: Pick<Db, "constructionFlightFitting">,

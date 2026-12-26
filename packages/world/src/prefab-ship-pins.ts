@@ -471,8 +471,8 @@ export const SHIP_PLAN_PINS: readonly PinnedPrefabShip[] = [
   ),
   planPin(
     "ind.m.mule-plan",
-    "1a357cfcce096ec986a2c0bf0dcc3d95cbd51467fc6c9da20b02bf1ec2698bbe",
-    "eb00c17c7d143caef95f1e4fab381364e35cec35eed08b488840ec444378f29d",
+    "b98a7f1723ccef491768b9f7c7f6b6a1a589fa2d3522dca0bf60fef6356cbaf3",
+    "f7e44566d1092416db869c2102eef4be5510c8600cdf95efa3eefa4263f03438",
     "Rinsey (Frontier Guilds mining hauler, size M, plan r4)",
     "suit/cabin.locker.suit",
   ),

@@ -14,7 +14,8 @@ function open(
   const f = kitFixture(...size);
   vi.stubGlobal("Image", class {});
   const { view } = sampleFreight(f.ui, "Morning Star");
-  const actions = { load: vi.fn(), close: vi.fn() };
+  const hauls = { take: vi.fn(), deliver: vi.fn(), drop: vi.fn() };
+  const actions = { load: vi.fn(), hauls, close: vi.fn() };
   const window = createFreightWindow(() => ({ ...view(), ...patch }), actions);
   f.ui.draw = () => window.draw(f.ui);
   f.paint();
@@ -42,6 +43,30 @@ describe("freight window", () => {
     for (const hit of f.ui.hits.filter((h) => h.id.startsWith("freight-load")))
       expect(hit.rect.x + hit.rect.w).toBeLessThanOrEqual(320);
     expect(f.find("freight-load-waiting-0")).toBeTruthy();
+  });
+  it("gives out sealed crates, and asks once more before the deposit is lost", () => {
+    const f = open({ goods: [] }),
+      [iron] = sampleFreight(f.ui).view().hauls,
+      { hauls } = f.actions;
+    f.click("shop-order-iron-ingot");
+    expect(hauls.take).toHaveBeenCalledWith("iron-ingot");
+    const mine = (more: object) => {
+      const g = open({
+        goods: [],
+        hauls: [{ ...iron!, state: "mine", ...more }],
+      });
+      return g;
+    };
+    const there = mine({ have: iron!.quantity });
+    there.click("shop-order-iron-ingot");
+    expect(there.actions.hauls.deliver).toHaveBeenCalledWith("iron-ingot");
+    const away = mine({ haul: { ...iron!.haul, away: true } });
+    expect(away.find("shop-order-iron-ingot").disabled).toBe(true);
+    away.click("shop-order-drop-iron-ingot");
+    away.paint();
+    expect(away.actions.hauls.drop).not.toHaveBeenCalled();
+    away.click("shop-order-drop-iron-ingot");
+    expect(away.actions.hauls.drop).toHaveBeenCalledWith("iron-ingot");
   });
   it("shows an empty dock without buttons", () => {
     const f = open({ goods: [] });

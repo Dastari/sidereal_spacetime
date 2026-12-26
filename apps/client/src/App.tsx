@@ -40,7 +40,7 @@ import { lockerSound, lockerDesign } from "./fitting-audio";
 import { workReadings } from "./train-audio";
 import { skillAim } from "./skill-aim";
 import { soundOnSuccess } from "./skill-audio";
-import { createWorldSound } from "./game-audio-events";
+import { createWorldSound, playTargetChange } from "./game-audio-events";
 import {
   controls,
   assignment as assignedGroup,
@@ -235,6 +235,7 @@ import {
   dockingPanel,
   hatchesIntoStation,
   stationDockingScene,
+  serverSeconds,
 } from "./station-docking";
 import {
   createGateCommand,
@@ -1576,7 +1577,12 @@ export default function App({
       : undefined;
   const evaReturnShipId =
     evaBody && !constructionScene.egress ? ownedVesselId : undefined;
+  // Missing pieces of the place have come: it is built again, but not under a
+  // player who flies or fights.
+  const [vesselOutdated, setVesselOutdated] = useState(0),
+    [vesselBuilt, setVesselBuilt] = useState(0);
   const keyNow = JSON.stringify([
+    vesselBuilt,
     // Token renewal replaces the socket, not the account or accepted geometry.
     // Rebuilding here would download/compile the whole ship on every refresh.
     c?.identity?.toHexString(),
@@ -1766,24 +1772,16 @@ export default function App({
     compiledPhysics && envelope
       ? compiledPhysics.massKg * envelope.forward
       : undefined;
-  const displayedOutputs = readyForOutputs();
-  function readyForOutputs() {
-    const outputs =
-      c && actor?.connected && ship
-        ? [...c.db.ownActuatorOutputs.iter()].filter(
-            (row) => row.shipId === ship.id,
-          )
-        : [];
-    return constructionScene.active
-      ? authoredFlight.admitted && ship && c
-        ? authoredExhaustTelemetry(
-            ship.id,
-            [...c.db.ownAuthoredFlightFittings.iter()],
-            outputs,
-          )
-        : []
-      : outputs;
-  }
+  // How hard the engines fire comes with the engines themselves: one view for both, because the server
+  // works it out again for every pilot at every step (#616).
+  const displayedOutputs =
+    c && actor?.connected && ship && authoredFlight.admitted
+      ? authoredExhaustTelemetry(
+          ship.id,
+          [...c.db.ownAuthoredFlightFittings.iter()],
+          [...c.db.ownAuthoredFlightActuators.iter()],
+        )
+      : [];
 
   const evaView =
     evaBody && evaShipPose ? evaScene(evaBody, evaShipPose) : undefined;
@@ -1923,8 +1921,12 @@ export default function App({
       !!c?.db.visibleSalvageContainers.id.find(selectedTarget.id)
     );
   useEffect(() => {
-    if (targetGone) setSelectedObject(undefined);
-  }, [targetGone]);
+    if (targetGone) {
+      if (ready && actor?.connected && !loadingRef.current)
+        playTargetChange(gameAudio.play, selectedObject);
+      setSelectedObject(undefined);
+    }
+  }, [targetGone, ready, actor?.connected, selectedObject]);
   const network = useNetworkDiagnostics(
     c,
     actor?.id,
@@ -2064,6 +2066,7 @@ export default function App({
           ),
           sections: c.db.visibleStationSections.iter(),
           batteries: c.db.visibleStationBatteries.iter(),
+          machines: c.db.visibleStationMachines.iter(),
           way: stationWayLit,
         })
       : undefined;
@@ -2373,6 +2376,13 @@ export default function App({
   const prefabDetails = selectedObject?.startsWith(PREFAB_OBJECT_PREFIX)
     ? prefabDetailsOf(selectedObject)
     : undefined;
+  const handlingAmmo =
+    !!storageSelection.containerId &&
+    inventory.items.some((i) => i.definitionId.startsWith("ship-ammo-"));
+  useEffect(() => {
+    if (handlingAmmo)
+      gameAudio.prepare("missile-take", "missile-load", "box-in", "box-out");
+  }, [handlingAmmo]);
   const nearLocker = inventory.containers.some((c) =>
     lockerDesign(c.placementId),
   );
@@ -2969,6 +2979,8 @@ export default function App({
           }
         : undefined,
     stations: stationRows,
+    systemId: sharedAdmission?.systemId,
+    gates: c?.db.visibleTransitGates.iter(),
     fields: activeSpaceRegion?.charted,
     ship,
   });
@@ -3818,7 +3830,12 @@ export default function App({
             logicRows,
           ),
         shipId: logicShipId,
-        foreign: !!prefabShip && !ownsCurrentShip && !gameShipAccess,
+        foreign:
+          !!prefabShip &&
+          !ownsCurrentShip &&
+          !gameShipAccess &&
+          // Whoever has the right to its cargo is only too far away.
+          !worksHere,
         byFacing: playerControls.device === "gamepad",
         containers: [...c.db.ownReachableCargoContainers.iter()].filter(
           (row) =>
@@ -4857,7 +4874,7 @@ export default function App({
     // stays until it is let go or gone.
     if (
       !contactKeyNow.current &&
-      !/^(object|storage|button|door|lift|place|mine-start|carve|mine-stop|mine-find)$/.test(
+      !/^(object|storage|take-all|button|door|lift|place|mine-start|carve|mine-stop|mine-find)$/.test(
         command.kind,
       )
     )
@@ -4886,6 +4903,8 @@ export default function App({
       case "container":
         lookAtFactory(current);
         return void gui.current?.openContainer(command.id);
+      case "take-all":
+        return void perform(() => moveCargoBatch(current, command.id, ""));
       case "storage":
         return void perform(async () => {
           if (command.rackId)
@@ -4945,7 +4964,12 @@ export default function App({
           }),
         );
       case "mine-start":
-        gameAudio.prepare("cutter-bite", "ore-split", "vein-break");
+        gameAudio.prepare(
+          "cutter-bite",
+          "rock-laser",
+          "rock-shatter",
+          "vein-break",
+        );
         return void perform(() =>
           current.reducers.startMiningRock({
             shipId: live.current.ship!.id,
@@ -5051,6 +5075,7 @@ export default function App({
     if (!conn || !observer || !targetAt(conn.db, id, observer, systemPlaces))
       return false;
     setObjectMenuAt(undefined);
+    playTargetChange(gameAudio.play, contactKeyNow.current, id);
     setSelectedObject(id);
     return true;
   };
@@ -5259,6 +5284,9 @@ export default function App({
           },
           {
             signal: abort.signal,
+            onVesselOutdated: () => {
+              if (!lifecycle.disposed) setVesselOutdated((n) => n + 1);
+            },
             onStationShown: (id) => {
               if (!lifecycle.disposed) setShownStation(id);
             },
@@ -6470,6 +6498,9 @@ export default function App({
       installedSceneKey.current = undefined;
     };
   }, [worldKey, worldStarted]);
+  useEffect(() => {
+    if (!uiState.seated && !combatEnabled) setVesselBuilt(vesselOutdated);
+  }, [vesselOutdated, uiState.seated, combatEnabled]);
   useLayoutEffect(() => {
     const renderer = view.current;
     if (!renderer) return;
@@ -7214,6 +7245,15 @@ export default function App({
               berthId: claim.berthId,
               phase: claim.phase,
               collar: !!berth && !berthOpensToSpace(berth.kind),
+              pad:
+                String(berth?.kind) === "pad"
+                  ? {
+                      elapsed:
+                        serverSeconds([claim.phaseMicros]) -
+                        Number(claim.phaseMicros) / 1e6,
+                      approach: claim.moveSeconds,
+                    }
+                  : undefined,
             }
           : undefined,
       weaponDefinitionId: combat?.weaponDefinitionId,

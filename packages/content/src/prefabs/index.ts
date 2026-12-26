@@ -190,6 +190,9 @@ const DRONE_BAY_SINCE: Readonly<Record<string, number>> = {
   "fed.l.albatross-plan": 3,
   "fed.l.bastion-plan": 3,
 };
+/** What came with it. The other two had their sensor console before. */
+const ofDroneBay = (doc: ShipPrefabDocumentV1, id: string) =>
+  id === "drones" || (id === "sensors" && doc.id === "ind.m.mule-plan");
 const withoutBay = new Map<string, ShipPrefabDocumentV1>();
 function beforeDroneBay(doc: ShipPrefabDocumentV1): ShipPrefabDocumentV1 {
   let old = withoutBay.get(doc.id);
@@ -199,7 +202,7 @@ function beforeDroneBay(doc: ShipPrefabDocumentV1): ShipPrefabDocumentV1 {
       (old = {
         ...doc,
         revision: DRONE_BAY_SINCE[doc.id] - 1,
-        mounts: doc.mounts.filter(({ id }) => id !== "drones"),
+        mounts: doc.mounts.filter(({ id }) => !ofDroneBay(doc, id)),
       }),
     );
   return old;

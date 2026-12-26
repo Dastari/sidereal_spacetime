@@ -599,6 +599,28 @@ const GOODS: Record<string, Goods> = {
       accent: "#ff7a2f",
     },
   },
+  "liquid-hydrogen": {
+    scale: 0.62,
+    pieces: [{ at: [0, 0, 0], turn: 0 }],
+    near: 0.75,
+    far: 0.28,
+    slots: {
+      Enamel: "primary",
+      Ceramic: "secondary",
+      Titanium: "metal",
+      Ivory: "metal",
+      Graphite: "dark",
+      Brass: "accent",
+      Red: "accent",
+    },
+    colours: {
+      dark: "#1a1d26",
+      secondary: "#27324a",
+      metal: "#7f93ad",
+      primary: "#ffb51f",
+      accent: "#e8261c",
+    },
+  },
   "med-gel": {
     scale: 0.8,
     pieces: [{ at: [0, 0, 0], turn: 0 }],
@@ -1162,6 +1184,7 @@ function wafers(far: boolean): Soup {
     }
     const top = discs * thick;
     face("dark", ...ring(radius - 0.002, top).reverse());
+    face("dark", ...ring(radius, 0));
     const colours: Slot[] = ["secondary", "primary", "secondary", "metal"];
     colours.push("accent", "accent", "primary", "secondary");
     const above = piles[pile + 1];
