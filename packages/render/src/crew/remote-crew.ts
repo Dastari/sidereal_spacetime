@@ -20,6 +20,7 @@ import type { CrewAppearance } from "./appearance";
 import type { SeatContact } from "./seat-presentation";
 import { createVoxelCrewVisual } from "./voxel-crew";
 import type { VisorEvent } from "./crew-visor";
+import type { LampBearer } from "../ship-lamps/bodies";
 import { createVoxelCrewOutfit } from "./voxel-crew-outfit";
 import { createVoxelHeldItem, type VoxelHeldItem } from "./voxel-held-item";
 import { createCrewLocomotion } from "./crew-locomotion";
@@ -539,6 +540,8 @@ export function createRemoteCrew(
       show: boolean,
       options: {
         reducedMotion?: boolean;
+        /** Called only when they are drawn, a few times a second. */
+        aside?: boolean;
         /** The floor under a walker where it is drawn: stairs and lift cabins.
          * Undefined while that floor itself is not drawn. */
         heightOf?: (x: number, y: number, z: number) => number | undefined;
@@ -557,7 +560,10 @@ export function createRemoteCrew(
       visible = show;
       reducedMotion = !!options.reducedMotion;
       const t = now();
-      const dt = Math.min(0.1, Math.max(0, (t - (lastFrameAt ?? t)) / 1000));
+      const dt = Math.min(
+        options.aside ? 1 : 0.1,
+        Math.max(0, (t - (lastFrameAt ?? t)) / 1000),
+      );
       lastFrameAt = t;
       const { heightOf } = options;
       const grounded = <T extends { x: number; y: number; z: number }>(
@@ -688,6 +694,7 @@ export function createRemoteCrew(
           secondaryHandOccupied: state.secondaryHandOccupied,
           dead: state.dead,
           reducedMotion,
+          asideS: options.aside ? dt : undefined,
           shotSequence: state.shotSequence,
           ground:
             state.eva || state.seated
@@ -778,6 +785,19 @@ export function createRemoteCrew(
         d.y / horizontal,
       );
       return hit ? hit.distanceM / horizontal : undefined;
+    },
+    /** Everybody whose lamp shines, also far away where only a simple body is drawn. */
+    *lampBearers(): Generator<LampBearer> {
+      for (const [id, { state, crew, held, marker }] of entries) {
+        const { lamps } = state.appearance,
+          root = crew?.root ?? marker;
+        if (lamps?.length && !state.dead && root?.isEnabled())
+          yield {
+            ...{ id, lamps, root },
+            head: crew?.joints.get("head"),
+            gun: held?.lamp(),
+          };
+      }
     },
     /** Review diagnostics: loaded bodies and their current clip selection. */
     diagnostics() {

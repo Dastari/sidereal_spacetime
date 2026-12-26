@@ -9,11 +9,12 @@
  */
 import { INVENTORY_DEFINITIONS } from "./inventory";
 import { LAB_WEAPONS } from "./weapons";
+import { FACILITY_IDS, shippedMachineNumbers } from "./machine-numbers";
 import { buildShipComponentCatalog } from "./ship-components-source";
 
 export const CONTENT_DEFINITION_SEED_ID = "content-seed-v1";
 export type SeededDefinitionKind =
-  "item" | "weapon" | "component" | "interaction";
+  "item" | "weapon" | "component" | "interaction" | "facility";
 /** Catalogue revision the component seed (registry revision 1) is taken from. */
 export const COMPONENT_SEED_CATALOG_REVISION = 4 as const;
 /**
@@ -79,10 +80,16 @@ export const CONTENT_DEFINITION_SEED: readonly ContentDefinitionSeedEntry[] = [
     definitionId: id,
     payload,
   })),
+  ...FACILITY_IDS.map((id) => ({
+    kind: "facility" as const,
+    definitionId: id,
+    payload: { ...shippedMachineNumbers(id) },
+  })),
 ];
 export const SEEDED_DEFINITION_KINDS: readonly SeededDefinitionKind[] = [
   "item",
   "weapon",
   "component",
   "interaction",
+  "facility",
 ];

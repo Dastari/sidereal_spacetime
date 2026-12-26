@@ -7,10 +7,12 @@ import {
   stationDockDeck,
 } from "@sidereal/sim/station-structure";
 import { shipToWorld, worldToShip } from "@sidereal/sim/eva";
+import type { FactoryLineRow } from "@sidereal/sim/factory-line-client";
 import { presentationLook } from "../crewmates";
 import { seatOnStation } from "../station-seat";
 import type {
   LookAnswer,
+  LookLine,
   LookPerson,
   LookStation,
   VesselAnswer,
@@ -121,6 +123,21 @@ export function stationDecks(s: LookStation) {
       }
     : undefined;
 }
+/** The deck that stays open when the rooms of the same station are read again, after a change to it. */
+export const keptDeck = (
+  was: DeveloperPlace,
+  next: DeveloperPlace,
+  deck: number | undefined,
+  station: LookStation | undefined,
+) =>
+  deck !== undefined &&
+  was.kind !== "open" &&
+  next.kind !== "open" &&
+  was.id === next.id &&
+  station &&
+  stationDecks(station)?.decks.includes(deck)
+    ? deck
+    : undefined;
 
 const looks = new Map<string, ReturnType<typeof presentationLook>>();
 /** The same clothes are read once, not ten times a second. */
@@ -175,6 +192,21 @@ export function peopleAboard(
       };
     });
 }
+
+/** The machines of a vessel as the renderer reads them. Nobody works at them from here. */
+export const linesOf = (
+  lines: readonly LookLine[] = [],
+  place: DeveloperPlace,
+): FactoryLineRow[] =>
+  place.kind === "open"
+    ? []
+    : lines
+        .filter(({ instanceId }) => instanceId === place.id)
+        .map((line) => ({
+          ...line,
+          savedMicros: BigInt(line.savedMicros),
+          ...{ cratesJson: "{}", mayOrder: false },
+        }));
 
 /** The state the renderer draws while the tool is open. */
 export function developerScene(

@@ -822,3 +822,6 @@ export const revisedShipSounds = new Set<string>([
   "visor-open",
   "warning",
 ]);
+/** Whether the bank has this loop. One with a length of its own is in `periods`. */
+export const hasLoop = (name: string): name is ShipLoop =>
+  Object.hasOwn(periods, name);

@@ -252,7 +252,7 @@ export async function stationPadSmoke(
     );
     const back = async (p: StationPlayer, i: number) => {
       await p.walkTo([BY_LOCK, ...wayOut(p).reverse().slice(1)]);
-      await goAboard(p, ship(p), locks[i]!);
+      await goAboard(p, ship(p), locks[i]!, wayOut(p)[0]);
     };
     await b.walkTo([PASSAGE, BY_LOCK]);
     await a.walkTo([PASSAGE, BY_LOCK]);

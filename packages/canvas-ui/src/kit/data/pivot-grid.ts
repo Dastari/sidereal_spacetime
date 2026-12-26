@@ -501,7 +501,7 @@ export function createPivotGrid<T>(
           drawGlassFocusRing(ui, box, { inset: 1 });
       }
     });
-    c.fillStyle = selectedFill;
+    c.fillStyle = selectedFill();
     c.fillRect(r.x, r.y, r.w, HEAD);
     boxText(
       ui,

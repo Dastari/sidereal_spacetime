@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { shippedMachineNumbers } from "@sidereal/content/machine-numbers";
 import { LAB_WEAPONS } from "@sidereal/content/weapons";
 import type { DefinitionFormProps } from "@sidereal/canvas-ui/developer";
 import type {
@@ -48,12 +49,18 @@ function bench(
     may?: DefinitionKindRow["may"];
     storage?: Map<string, string>;
     sources?: SourceTable;
+    kind?: DefinitionKindRow["kind"];
+    shipped?: Readonly<Record<string, unknown>>;
   } = {},
 ) {
-  const storage = o.storage ?? new Map<string, string>();
-  const rows = [GUN, SECOND].map((id): DefinitionRow => ({
+  const storage = o.storage ?? new Map<string, string>(),
+    shipped = o.shipped ?? {
+      [GUN]: LAB_WEAPONS[GUN],
+      [SECOND]: LAB_WEAPONS[SECOND],
+    };
+  const rows = Object.entries(shipped).map(([id, payload]): DefinitionRow => ({
     ...{ id, revision: "0", latest: 1, current: 1 },
-    published: stableStringify(LAB_WEAPONS[id]),
+    published: stableStringify(payload),
   }));
   const at = (id: string) => rows.findIndex((r) => r.id === id);
   const current = (id: string, expected: bigint) => {
@@ -72,7 +79,7 @@ function bench(
     definitionKinds: vi.fn(async () =>
       JSON.stringify([
         {
-          kind: "weapon",
+          kind: o.kind ?? "weapon",
           may: o.may ?? [
             "definition.read",
             "definition.write",
@@ -259,6 +266,29 @@ describe("the room for definitions", () => {
     expect(b.live.mock.calls[0]![0]).toEqual({
       ...{ do: "revise", kind: "weapon", id: GUN, revision: 2 },
     });
+  });
+  it("changes a machine for all that stand, and makes no new ones", async () => {
+    const b = bench({
+      ...{ kind: "facility", sources: gameItemSources() },
+      shipped: { smelter: shippedMachineNumbers("smelter") },
+    });
+    await start(b, "smelter");
+    const { add, columns, lines, form } = b.draw();
+    expect(add).toBeUndefined();
+    expect(columns.map(({ id }) => id)).not.toContain("source");
+    expect(lines[0]).toMatchObject({ name: "Smelter", values: { speed: 1 } });
+    expect(form!.tools.some((t) => "id" in t && t.id === "copy")).toBe(false);
+    type(b, "Room for goods", 1);
+    await settle();
+    expect(b.draw().form!.problems.join()).toMatch(/largest batch/);
+    type(b, "Room for goods", 128);
+    type(b, "Speed", 1.5);
+    await settle();
+    b.draw().form!.publish!.run();
+    b.draw();
+    expect(b.ui.review.plan.lines.join("\n")).toMatch(
+      /Speed: .*\nRoom for goods: .*\nThe 4 that stand work by it at once/,
+    );
   });
   it("keeps what was typed when somebody else saved in between", async () => {
     const b = bench(),

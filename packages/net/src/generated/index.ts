@@ -119,6 +119,7 @@ import EquipScopedCargoItemReducer from "./equip_scoped_cargo_item_reducer";
 import EvaEmergencyReturnReducer from "./eva_emergency_return_reducer";
 import EvaServiceSuitReducer from "./eva_service_suit_reducer";
 import EvaSetHelmetSealReducer from "./eva_set_helmet_seal_reducer";
+import EvaSetLampReducer from "./eva_set_lamp_reducer";
 import EvaSetNightVisionReducer from "./eva_set_night_vision_reducer";
 import EvaSetSuitReducer from "./eva_set_suit_reducer";
 import EvaToggleMaglockReducer from "./eva_toggle_maglock_reducer";
@@ -303,10 +304,12 @@ import StopReadingReducer from "./stop_reading_reducer";
 import StopShipAutopilotReducer from "./stop_ship_autopilot_reducer";
 import StoreAllInventoryItemsReducer from "./store_all_inventory_items_reducer";
 import StripShipPartReducer from "./strip_ship_part_reducer";
+import SwitchScreenCameraReducer from "./switch_screen_camera_reducer";
 import TakeAllInventoryItemsReducer from "./take_all_inventory_items_reducer";
 import TakeApartInventoryItemReducer from "./take_apart_inventory_item_reducer";
 import TakeStationHaulReducer from "./take_station_haul_reducer";
 import TakeStationJobReducer from "./take_station_job_reducer";
+import TakeStationMapReducer from "./take_station_map_reducer";
 import TakeStationOrderReducer from "./take_station_order_reducer";
 import TransferBetweenContainersReducer from "./transfer_between_containers_reducer";
 import TransferInventoryItemReducer from "./transfer_inventory_item_reducer";
@@ -459,6 +462,7 @@ import OwnRosterEquipmentRow from "./own_roster_equipment_table";
 import OwnScannerContactsRow from "./own_scanner_contacts_table";
 import OwnScannerPlotRow from "./own_scanner_plot_table";
 import OwnSceneRow from "./own_scene_table";
+import OwnScreenFeedsRow from "./own_screen_feeds_table";
 import OwnShipAtmosphereRow from "./own_ship_atmosphere_table";
 import OwnShipAutopilotRow from "./own_ship_autopilot_table";
 import OwnShipBuildQueueRow from "./own_ship_build_queue_table";
@@ -498,6 +502,7 @@ import OwnStationBerthRow from "./own_station_berth_table";
 import OwnStationCargoRow from "./own_station_cargo_table";
 import OwnStationCautionsRow from "./own_station_cautions_table";
 import OwnStationFreightRow from "./own_station_freight_table";
+import OwnStationMapsRow from "./own_station_maps_table";
 import OwnStationNoticesRow from "./own_station_notices_table";
 import OwnStationPowerRow from "./own_station_power_table";
 import OwnStationRoleRow from "./own_station_role_table";
@@ -542,6 +547,8 @@ import VisiblePlacedGearRow from "./visible_placed_gear_table";
 import VisibleRackSlotsRow from "./visible_rack_slots_table";
 import VisibleSalvageContainersRow from "./visible_salvage_containers_table";
 import VisibleSalvageItemsRow from "./visible_salvage_items_table";
+import VisibleScreenLooksRow from "./visible_screen_looks_table";
+import VisibleScreenPeopleRow from "./visible_screen_people_table";
 import VisibleSecondHandRow from "./visible_second_hand_table";
 import VisibleShieldImpactsRow from "./visible_shield_impacts_table";
 import VisibleShipBarrelsRow from "./visible_ship_barrels_table";
@@ -553,6 +560,7 @@ import VisibleShipExhaustRow from "./visible_ship_exhaust_table";
 import VisibleShipJumpDrivesRow from "./visible_ship_jump_drives_table";
 import VisibleShipLampAimsRow from "./visible_ship_lamp_aims_table";
 import VisibleShipLampsRow from "./visible_ship_lamps_table";
+import VisibleShipLightningRow from "./visible_ship_lightning_table";
 import VisibleShipLogicRow from "./visible_ship_logic_table";
 import VisibleShipMotionRow from "./visible_ship_motion_table";
 import VisibleShipMountActivationsRow from "./visible_ship_mount_activations_table";
@@ -1377,6 +1385,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnSceneRow),
+  ownScreenFeeds: __table({
+    name: 'own_screen_feeds',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnScreenFeedsRow),
   ownShipAtmosphere: __table({
     name: 'own_ship_atmosphere',
     indexes: [
@@ -1650,6 +1665,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnStationFreightRow),
+  ownStationMaps: __table({
+    name: 'own_station_maps',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, OwnStationMapsRow),
   ownStationNotices: __table({
     name: 'own_station_notices',
     indexes: [
@@ -1958,6 +1980,20 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleSalvageItemsRow),
+  visibleScreenLooks: __table({
+    name: 'visible_screen_looks',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleScreenLooksRow),
+  visibleScreenPeople: __table({
+    name: 'visible_screen_people',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleScreenPeopleRow),
   visibleSecondHand: __table({
     name: 'visible_second_hand',
     indexes: [
@@ -2035,6 +2071,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipLampsRow),
+  visibleShipLightning: __table({
+    name: 'visible_ship_lightning',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipLightningRow),
   visibleShipLogic: __table({
     name: 'visible_ship_logic',
     indexes: [
@@ -2369,6 +2412,7 @@ const reducersSchema = __reducers(
   __reducerSchema("eva_emergency_return", EvaEmergencyReturnReducer),
   __reducerSchema("eva_service_suit", EvaServiceSuitReducer),
   __reducerSchema("eva_set_helmet_seal", EvaSetHelmetSealReducer),
+  __reducerSchema("eva_set_lamp", EvaSetLampReducer),
   __reducerSchema("eva_set_night_vision", EvaSetNightVisionReducer),
   __reducerSchema("eva_set_suit", EvaSetSuitReducer),
   __reducerSchema("eva_toggle_maglock", EvaToggleMaglockReducer),
@@ -2553,10 +2597,12 @@ const reducersSchema = __reducers(
   __reducerSchema("stop_ship_autopilot", StopShipAutopilotReducer),
   __reducerSchema("store_all_inventory_items", StoreAllInventoryItemsReducer),
   __reducerSchema("strip_ship_part", StripShipPartReducer),
+  __reducerSchema("switch_screen_camera", SwitchScreenCameraReducer),
   __reducerSchema("take_all_inventory_items", TakeAllInventoryItemsReducer),
   __reducerSchema("take_apart_inventory_item", TakeApartInventoryItemReducer),
   __reducerSchema("take_station_haul", TakeStationHaulReducer),
   __reducerSchema("take_station_job", TakeStationJobReducer),
+  __reducerSchema("take_station_map", TakeStationMapReducer),
   __reducerSchema("take_station_order", TakeStationOrderReducer),
   __reducerSchema("transfer_between_containers", TransferBetweenContainersReducer),
   __reducerSchema("transfer_inventory_item", TransferInventoryItemReducer),

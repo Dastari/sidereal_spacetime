@@ -76,7 +76,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         },
         needs: ARRIVED,
         leads: "place:keystone.general",
-        text: "Leave the ship and walk to General goods",
+        text: "Walk to General goods on the station",
       },
       {
         id: "work",

@@ -11,6 +11,7 @@ import { eraseTestItems } from "./armoury";
 import { leaveStationSeat } from "./station-seats";
 import { leaveArena, stepStationDrones } from "./drones";
 import { linesCooling, linesSectionPower } from "./factory-station-power";
+import { leaveScreens, stepScreenFeeds } from "./screen-feeds";
 import { forgetNotices } from "./station-sight";
 import { leaveLaw, stepStationLaw } from "./law";
 import { leaveWatch, stepStationWatch } from "./station-watch";
@@ -20,6 +21,7 @@ import { leaveReactions, stepReactions } from "./rules/reactions";
 import { leaveScene, stepScenes } from "./rules/scenes";
 import { leaveStationWork } from "./rules/work";
 import { stepStationAlarm } from "./station-alarm";
+import { forgetLook, stepStationMaps } from "./station-map";
 import { stepStationWaysFor } from "./station-ways";
 import { stepStationChannels } from "./station-channels";
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -40,6 +42,8 @@ export function beforeStationWalk(ctx: Context, stationId: string) {
   stepStationLaw(ctx, stationId);
   stepStationWaysFor(ctx, stationId);
   stepStationChannels(ctx, stationId);
+  stepScreenFeeds(ctx, stationId);
+  stepStationMaps(ctx, stationId);
 }
 
 /** Just before a visit ends, while the character still stands on the station:
@@ -53,6 +57,7 @@ export function onStationLeave(
   eraseTestItems(ctx, characterId);
   leaveArena(ctx, characterId);
   leaveWatch(ctx, characterId);
+  leaveScreens(ctx, characterId);
   forgetNotices(ctx, characterId);
   leaveLaw(ctx, characterId);
   leaveReactions(ctx, characterId);
@@ -60,6 +65,7 @@ export function onStationLeave(
   leaveReading(ctx, characterId);
   leaveScene(ctx, characterId);
   leaveStationWork(ctx, characterId);
+  forgetLook(characterId);
 }
 
 /** The light of a section changed: `level` counts from `atMicros` on, which may
