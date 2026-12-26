@@ -362,6 +362,7 @@ import {
   roomPower,
   useShipStores,
 } from "./ship-stores";
+import { shipFuelGauges } from "./ship-fuel-gauges";
 import {
   groundTips,
   shipTips,
@@ -7331,7 +7332,11 @@ export default function App({
               },
               lights,
               reactors: shipStores?.reactors,
-              stores: shipStores?.stores,
+              stores: shipFuelGauges(
+                shipStores?.stores,
+                prefabShip?.doc.mounts,
+                c.db.ownShipPropellant.shipId.find(ship.id) ?? undefined,
+              ),
               resting: restingParts(
                 ship.id,
                 c.db.ownShipSwitches.iter(),

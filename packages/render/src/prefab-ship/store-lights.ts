@@ -11,6 +11,8 @@ import type { Playback, StoreCharge } from "../orbital-motion";
 import { DARK_ROOM } from "./running-dark";
 
 export const isChargeLamp = (piece: string, material: string) =>
+  (/^module\.fuel-tank\.t[2-5]\./.test(piece) &&
+    material.startsWith("emit_g")) ||
   (piece.startsWith("module.battery.") && material.startsWith("emit_g")) ||
   (piece.startsWith("module.capacitor.") && material.startsWith("emit_a"));
 
@@ -76,6 +78,10 @@ export function storeLights(
     )
       return [];
     const { indices, starts } = chargeBars(positions, found),
+      fuel =
+        mesh.metadata.authoredStudy?.placementRanges[0].piece.startsWith(
+          "module.fuel-tank.",
+        ),
       // The small lamps on the foot of a capacitor are no ring.
       foot = mesh.metadata.authoredStudy?.placementRanges[0].piece.startsWith(
         "module.capacitor.",
@@ -105,6 +111,7 @@ export function storeLights(
     return [
       {
         mount,
+        fuel,
         lamp,
         mesh,
         unlit,
@@ -130,10 +137,17 @@ export function storeLights(
     for (const store of stores) {
       const { mount, lamp, mesh, unlit, starts, foot, bars, on, off } = store;
       const charge: StoreCharge =
-          controls.mountFaults?.get(mount) === "off"
+          controls.mountFaults?.get(mount) === "off" ||
+          (store.fuel &&
+            (controls.state === "off" ||
+              controls.supply === 0 ||
+              controls.damage?.get(mount) === 1))
             ? { level: 0, charging: false }
-            : // A model on show, and a store nobody told us about, is full.
-              (controls.charge?.get(mount) ?? { level: 1, charging: false }),
+            : // Keep an unreported propellant gauge dark.
+              (controls.charge?.get(mount) ?? {
+                level: store.fuel ? 0 : 1,
+                charging: false,
+              }),
         lit = barsLit(charge.level, bars),
         runner =
           charge.charging && !controls.paused
