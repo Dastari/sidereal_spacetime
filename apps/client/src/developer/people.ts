@@ -2253,7 +2253,13 @@ export function createPeopleRoom(ui: Ui, host: PeopleHost) {
   };
 
   const diffs = () =>
-    open && live ? peopleDifference(live.document, open.document) : [];
+    open && live
+      ? peopleDifference(
+          live.document,
+          open.document,
+          stationOf(open.document.planId)?.plan,
+        )
+      : [];
 
   return {
     any: () => host.may(),

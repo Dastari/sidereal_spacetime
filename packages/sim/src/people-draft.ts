@@ -580,9 +580,11 @@ export function peopleCommands(
   return out;
 }
 
+/** With the plan, patrols have the names of their rooms. */
 export function peopleDifference(
   was: StationPeopleDocument,
   is: StationPeopleDocument,
+  plan: Pick<StationPlan, "rooms"> = { rooms: [] },
 ): string[] {
   const lines: string[] = [];
   const before = new Map(was.posts.map((p) => [p.id, p]));
@@ -647,13 +649,13 @@ export function peopleDifference(
     lines.push(`Behind the counter of ${shop.name}: ${parts.join(", ")}`);
   }
   const drones = (n: number) => `${n} drone${n === 1 ? "" : "s"}`,
-    where = ({ rooms }: WatchBeat) => `Patrol of drones (${rooms[0]})`,
+    where = (beat: WatchBeat) => beatName(plan, beat),
     flew = new Map(was.beats.map((b) => [b.id, b]));
   for (const beat of is.beats) {
     const old = flew.get(beat.id);
     flew.delete(beat.id);
     if (!old) {
-      lines.push(`New ${where(beat)}: ${drones(beat.drones.length)}`);
+      lines.push(`New: ${where(beat)}, ${drones(beat.drones.length)}`);
       continue;
     }
     if (same(old, beat)) continue;

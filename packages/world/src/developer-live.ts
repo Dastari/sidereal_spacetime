@@ -998,10 +998,11 @@ function editStation(
     }
     if (beforePlan?.id === plan.id)
       w.lines.push(
-        ...peopleDifference(peopleOfPlan(beforePlan), peopleOfPlan(plan)).slice(
-          0,
-          10,
-        ),
+        ...peopleDifference(
+          peopleOfPlan(beforePlan),
+          peopleOfPlan(plan),
+          plan,
+        ).slice(0, 10),
       );
     w.basis.push(after.planId, String(after.planRevision));
   }

@@ -83,7 +83,10 @@ export function readBeats(v: unknown): WatchBeat[] {
   return (v as unknown[]).map(readBeat);
 }
 /** What a patrol is called for whoever designs it: by its first room. */
-export const beatName = (plan: StationPlan, { rooms }: WatchBeat) =>
+export const beatName = (
+  plan: Pick<StationPlan, "rooms">,
+  { rooms }: WatchBeat,
+) =>
   `Patrol of ${plan.rooms.find(({ id }) => id === rooms[0])?.name ?? rooms[0]}`;
 
 /** Why these patrols cannot be on one station, or undefined. */

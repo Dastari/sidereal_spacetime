@@ -248,9 +248,9 @@ test("a patrol of drones is changed, taken back, and must have room for its roun
     keystone,
   );
   expect(peopleProblems(document, keystone)).toEqual([]);
-  expect(peopleDifference(initial, document)).toEqual([
-    "Patrol of drones (arrivals) has 1 drone instead of 2, is level 7 instead of 5",
-    "New Patrol of drones (arrivals): 1 drone",
+  expect(peopleDifference(initial, document, keystone.plan)).toEqual([
+    "Patrol of Arrivals hall has 1 drone instead of 2, is level 7 instead of 5",
+    "New: Patrol of Arrivals hall, 1 drone",
   ]);
   expect(editPeopleDocument(document, undo).document).toEqual(initial);
 
