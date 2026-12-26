@@ -29,6 +29,8 @@ const deck: SceneState = {
 };
 
 it("clamps saved controls and ignores malformed preferences", () => {
+  expect(normalizeMix({ ringing: "false" }).ringing).toBe(true);
+  expect(normalizeMix({ ringing: false }).ringing).toBe(false);
   expect(
     normalizeMix({
       master: 2,

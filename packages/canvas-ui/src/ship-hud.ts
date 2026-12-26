@@ -350,16 +350,23 @@ export function drawTouchStatus(ui: CanvasUI, r: Rect, state: HudStatus): Rect {
           fraction: ratio(current, max) ?? NaN,
         }));
   drawPlate(ui, r, { passive: true });
-  const size = 15,
-    y = r.y + (r.h - size) / 2;
-  let x = r.x + 10;
+  const stacked = !!state.ship && r.h > 30,
+    size = stacked ? 12 : 15,
+    y = stacked ? r.y + 21 : r.y + (r.h - size) / 2;
+  let x = r.x + (stacked ? 5 : 10);
   if (state.ship || state.eva) {
     const speed =
       state.ship?.transitSpeed !== undefined
         ? transitReading(state.ship.transitSpeed)
         : velocity(state.speed);
-    x +=
-      drawText(ui, `${speed}  ${facing(state.heading)}`, x, y, { size }) + 12;
+    const course = `${speed}  ${facing(state.heading)}`;
+    if (stacked)
+      drawText(ui, course, r.x + r.w / 2, r.y + 3, {
+        size: 13,
+        align: "center",
+        width: r.w - 10,
+      });
+    else x += drawText(ui, course, x, y, { size }) + 12;
   }
   const each = (r.x + r.w - 8 - x) / Math.max(1, readings.length);
   readings.forEach(({ icon, color, fraction = NaN }, i) => {
@@ -368,7 +375,7 @@ export function drawTouchStatus(ui: CanvasUI, r: Rect, state: HudStatus): Rect {
     drawIcon(ui, { x: at, y: y - 1, w: size + 1, h: size + 1 }, icon, {
       color,
     });
-    const from = at + size + 5,
+    const from = at + size + (stacked ? 2 : 5),
       label = known ? `${Math.round(fraction * 100)}` : "—",
       bar = each - size - 13 - 26;
     // Numbers alone where a bar would be too short to read.
@@ -379,7 +386,11 @@ export function drawTouchStatus(ui: CanvasUI, r: Rect, state: HudStatus): Rect {
       ctx.fillStyle = color;
       ctx.fillRect(from, y + 5, bar * (known ? fraction : 0), 5);
     }
-    drawText(ui, label, bar > 24 ? from + bar + 5 : from, y, { size: 14 });
+    drawText(ui, label, bar > 24 ? from + bar + 5 : from, y, {
+      size: stacked ? 12 : 14,
+      width: at + each - from - 1,
+      least: 10,
+    });
   });
   return r;
 }
@@ -898,16 +909,18 @@ export function drawShipActions(
     (defense?.enabled && !reading?.urgent
       ? { text: defense.status, color: palette.blue }
       : reading);
+  const titleSize = r.h < 70 ? 12 : 14,
+    titleY = r.y + (r.h < 70 ? 3 : 7);
   const status = right
-    ? drawText(ui, right.text, r.x + r.w - 11, r.y + 7, {
-        size: 14,
+    ? drawText(ui, right.text, r.x + r.w - 11, titleY, {
+        size: titleSize,
         align: "right",
         color: right.color,
         width: r.w * 0.45,
       })
     : 0;
-  drawText(ui, bankLabel, r.x + 11, r.y + 7, {
-    size: 14,
+  drawText(ui, bankLabel, r.x + 11, titleY, {
+    size: titleSize,
     color: aimColor,
     width: r.w - status - 32,
   });
@@ -1018,9 +1031,9 @@ function drawSlots(ui: CanvasUI, r: Rect, slots: Slot[]) {
       slot.id,
       {
         x: r.x + pad + i * (size + gap),
-        y: r.y + r.h - 63,
+        y: r.y + (r.h < 70 ? 17 : 24),
         w: size,
-        h: 57,
+        h: r.h - (r.h < 70 ? 20 : 30),
       },
       {
         label: slot.label,

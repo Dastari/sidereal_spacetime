@@ -3611,6 +3611,9 @@ export const OwnScreenFeed = __t.object("OwnScreenFeed", {
   slot: __t.i32(),
   cameraId: __t.string(),
   state: __t.string(),
+  get drones() {
+    return __t.array(ScreenPatrol);
+  },
 });
 export type OwnScreenFeed = __Infer<typeof OwnScreenFeed>;
 
@@ -3707,6 +3710,7 @@ export const OwnShipScreensRow = __t.object("OwnShipScreensRow", {
   get panels() {
     return __t.array(ShipScreenChoice);
   },
+  insideScreens: __t.array(__t.string()),
 });
 export type OwnShipScreensRow = __Infer<typeof OwnShipScreensRow>;
 
@@ -4333,10 +4337,7 @@ export const RetiredIdentity = __t.object("RetiredIdentity", {
 export type RetiredIdentity = __Infer<typeof RetiredIdentity>;
 
 export const RockAhead = __t.object("RockAhead", {
-  shipId: __t.string(),
-  x: __t.f64(),
-  y: __t.f64(),
-  radius: __t.f64(),
+  distanceM: __t.u32(),
 });
 export type RockAhead = __Infer<typeof RockAhead>;
 
@@ -4579,6 +4580,14 @@ export const ScrapPending = __t.object("ScrapPending", {
   debris: __t.string(),
 });
 export type ScrapPending = __Infer<typeof ScrapPending>;
+
+export const ScreenPatrol = __t.object("ScreenPatrol", {
+  droneType: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  yaw: __t.f64(),
+});
+export type ScreenPatrol = __Infer<typeof ScreenPatrol>;
 
 export const ScreenPerson = __t.object("ScreenPerson", {
   characterId: __t.string(),
@@ -5814,6 +5823,7 @@ export const ShipRockAhead = __t.object("ShipRockAhead", {
   x: __t.f64(),
   y: __t.f64(),
   radius: __t.f64(),
+  distanceM: __t.u32(),
 });
 export type ShipRockAhead = __Infer<typeof ShipRockAhead>;
 
@@ -7201,6 +7211,7 @@ export const StationScreenRoom = __t.object("StationScreenRoom", {
   id: __t.string(),
   stationId: __t.string(),
   peopleJson: __t.string(),
+  dronesJson: __t.string(),
 });
 export type StationScreenRoom = __Infer<typeof StationScreenRoom>;
 
