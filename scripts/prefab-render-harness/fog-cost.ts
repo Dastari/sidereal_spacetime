@@ -92,7 +92,12 @@ const STATES = ["no fog", "still fog", "moving fog"] as const,
   /** Each case is measured twice, forwards and backwards, so that a card that warms up treats all alike. */
   ROUNDS = 2,
   PART_MS = 1150,
-  SETTLE = quick ? 12 : 70;
+  /** Milliseconds of the pictures before each part: first the fog comes or goes, which takes some seconds
+   * (`createAmbienceGlide`), then the ship draws its wake. */
+  SETTLE = [
+    ...Array.from({ length: 9 }, () => 800),
+    ...Array.from({ length: quick ? 4 : 40 }, () => 33),
+  ];
 interface Row {
   setting: string;
   place: string;
@@ -199,9 +204,9 @@ async function measure() {
     world.setRenderQuality({
       fogMotion: row.state === "moving fog" ? "full" : "off",
     });
-    phase = -SETTLE * 0.05;
-    for (let i = 0; i < SETTLE; i++) {
-      await picture(place, 50);
+    phase = -SETTLE.reduce((a, b) => a + b, 0) / 1000;
+    for (const [i, stepMs] of SETTLE.entries()) {
+      await picture(place, stepMs);
       if (i % 10 === 9) await breathe();
     }
     row.fog = areas.now?.ambience.fog.density;
