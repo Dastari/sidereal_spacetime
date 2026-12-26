@@ -94,7 +94,7 @@ function world() {
     leaveHelm: () =>
       operator((ctx) => {
         const seat = ctx.db.station.shipId.find(S);
-        ctx.db.station.shipId.update({ ...seat, occupantId: undefined });
+        ctx.db.station.id.update({ ...seat, occupantId: undefined });
       }),
     seen: () => see("visibleShipLamps"),
     /** Where others see the spot light point. */
@@ -121,6 +121,8 @@ test("only the pilot switches the lamps, and others see them and where the spot 
   expect(t.aim(1)).toBe("");
   t.step();
   expect(t.set("spot", true)).toBe("");
+  t.step(20); // Until the power is shared out again the lamp has none.
+  expect(t.seen()).toMatchObject({ spot: true, out: "" });
   expect(t.points()).toBeUndefined();
   // Noted at once, shown with the next look of the world step: the last direction, and the note is gone.
   const switches = t.row();
