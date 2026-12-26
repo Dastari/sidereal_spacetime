@@ -44,7 +44,7 @@ type Audio = Pick<
   | "update"
   | "cameraAlpha"
 > &
-  Partial<Pick<typeof gameAudio, "combatMusic">>;
+  Partial<Pick<typeof gameAudio, "combatMusic" | "storm">>;
 /** Whether the renderer sends weapon events for this action (the rule in combat-fx.ts). */
 function sendsEvents(a: CombatActionState) {
   if (a.mode === "melee" || a.mode === "thrown") return false;
@@ -422,7 +422,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     previous ? panOf(previous, x, y) : 0,
   );
   const factory = createFactorySounds();
-  const thunder = createStormSounds((cue, level, x) => play(cue, level, x));
+  const thunder = createStormSounds((frame) => audio.storm?.(frame));
   /** 0 to 1, in tenths: how much of a storm it is where the ship is. */
   let stormy = 0;
   const gates = createGateSounds(play, audio.stop, audio.callOff);
@@ -465,14 +465,6 @@ export function createWorldSound(audio: Audio = gameAudio) {
       ...(gate.loops ?? []),
     ];
     const soon: SoundCue[] = [...local.soon];
-    if (stormy) {
-      soon.push("thunder-near", "thunder-far");
-      // Located loops end after 60 m, and this one is everywhere.
-      loops.push({
-        ...{ kind: "storm-bed", distance: 0, pan: 0 },
-        level: 0.43 * stormy,
-      });
-    }
     if (aboard(s)) {
       soon.push("power-loss", "breaker", "door-crank");
       if (
@@ -603,6 +595,15 @@ export function createWorldSound(audio: Audio = gameAudio) {
       bayOpen = undefined;
     const prev = previous,
       before = last;
+    if (
+      !s.selfCharacterId ||
+      meta.entered === false ||
+      s.dead ||
+      s.mountShipId !== prev?.mountShipId ||
+      s.selfCharacterId !== prev?.selfCharacterId ||
+      meta.systemId !== before?.systemId
+    )
+      thunder.clear();
     previous = s;
     last = meta;
     // The world is built behind the character screen. Its hum, steps and music
@@ -1282,11 +1283,34 @@ export function createWorldSound(audio: Audio = gameAudio) {
       const storm = Math.round(Math.min(1, area.storm) * 10) / 10,
         changed = storm !== stormy;
       stormy = storm;
-      if (storm)
-        thunder.moment(area, performance.now() / 1000, (x) =>
-          Math.max(-1, Math.min(1, (x - area.x) / 260)),
-        );
-      else if (changed) thunder.clear();
+      const s = previous;
+      if (
+        storm &&
+        s &&
+        last &&
+        mix &&
+        !mix.jump &&
+        !s.dead &&
+        (coupled(s) || (s.eva && last.helmetSealed) || last.station)
+      ) {
+        const inside =
+          !!last.station ||
+          !!s.stationWays ||
+          (!s.eva &&
+            !s.seated &&
+            s.interior &&
+            (!cabin || cabin.inside(s.localX, s.localY)));
+        thunder.moment(area, {
+          alpha: audio.cameraAlpha(),
+          inside: !!inside,
+          station:
+            !!last.berth ||
+            !!s.stations?.some(
+              (p) => Math.hypot(p.x - area.x, p.y - area.y) < 950,
+            ),
+          busy: !!s.stationTalk?.busy || !!s.stationAlarm,
+        });
+      } else thunder.clear();
       if (area.music === areaMusic && !changed) return;
       areaMusic = area.music;
       if (!previous || !last || !mix) return;

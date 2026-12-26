@@ -1,3 +1,5 @@
+import { createLightning } from "./lightning-sound";
+export type { ThunderFrame, ThunderPart, SoundOutput } from "./lightning-sound";
 import { createFieldSound, type FieldState } from "./flight-sound";
 export { listMusic, type TalkStep } from "./game-sound-bed";
 import {
@@ -190,6 +192,7 @@ export function createSoundscape(
 ) {
   let disposed = false;
   const beds = createBeds(ctx, buses.music);
+  const lightning = createLightning(ctx, buses.effects, buses.ambience);
   const filter = ctx.createBiquadFilter();
   filter.type = "lowpass";
   filter.Q.value = -3;
@@ -402,8 +405,10 @@ export function createSoundscape(
       );
       dip.setTargetAtTime(1, end + 0.065, 0.115);
     }
-    if (!impact && !leading && critical.has(cue))
-      beds.duck(when - now + take.duration);
+    if (critical.has(cue)) {
+      lightning.duck(when - now + take.duration);
+      if (!impact && !leading) beds.duck(when - now + take.duration);
+    }
   }
   /** Takes a voice away that has not begun. */
   function drop(voice: AudioBufferSourceNode) {
@@ -486,6 +491,7 @@ export function createSoundscape(
         else prepare(cue);
       }
     },
+    lightning,
     prepare,
     play,
     stop,
@@ -494,6 +500,7 @@ export function createSoundscape(
       if (disposed) return;
       disposed = true;
       rounds.clear();
+      lightning.dispose();
       weapons.dispose();
       beds.dispose();
       ship.dispose();

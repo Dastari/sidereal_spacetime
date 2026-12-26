@@ -99,7 +99,8 @@ it("keeps the title music and loads no ship sounds until the player enters the w
 });
 it("brings the storm and the dark music of an area and takes both away again", () => {
   const update = vi.fn(),
-    tick = createWorldSound({ ...createGameAudio(), update });
+    storm = vi.fn(),
+    tick = createWorldSound({ ...createGameAudio(), storm, update });
   tick(
     { ...deck, selfCharacterId: "me", mountShipId: "ship" },
     { cruise: false },
@@ -108,13 +109,13 @@ it("brings the storm and the dark music of an area and takes both away again", (
     at = { x: 0, y: 0 };
   tick.areaMoment({ ...at, music: "dark", storm: 1 });
   expect(heard()).toMatchObject({ musicZone: "dark" });
-  expect(heard().loops).toContainEqual(
-    expect.objectContaining({ kind: "storm-bed", level: 0.43 }),
+  expect(storm).toHaveBeenCalledWith(
+    expect.objectContaining({ inside: true, strength: 1 }),
   );
-  expect(heard().soon).toContain("thunder-far");
+  expect(heard().soon).not.toContain("thunder-far");
   tick.areaMoment({ ...at, storm: 0 });
   expect(heard()).toMatchObject({ musicZone: "cabin" });
-  expect(JSON.stringify(heard().loops)).not.toContain("storm-bed");
+  expect(storm).toHaveBeenLastCalledWith(undefined);
 });
 it("plays one step on accepted travel and never for a teleport or standing still", () => {
   const play = vi.fn(),
