@@ -76,7 +76,7 @@ void main(){
  if(p.y>3.&&len>fogShape.y*.6){
   for(int i=0;i<${WISPS_OVER};i++){
    vec4 rock=wispOver[i];
-   wisps=max(wisps,smoothstep(rock.w*1.75+4.,rock.w*.9,distance(p.xz,rock.xz)));
+   wisps=max(wisps,smoothstep(rock.w*2.2+8.,rock.w*.9,distance(p.xz,rock.xz)));
   }
   for(int i=0;i<${WISPS_CLEAR};i++){
    vec4 ship=wispClear[i];
@@ -92,11 +92,13 @@ void main(){
  vec4 big=texture2DLodEXT(areaNoise,at+fogPlace.zw,0.);
  vec2 bend=(big.rg-.5)*.17;
  vec4 small=texture2DLodEXT(areaNoise,at*4.+bend-fogPlace.zw*2.6,0.);
- // They drift faster than the banks and another way.
+ // Drawn out and thin, they drift faster than the banks and another way.
  float wisp=0.;
  if(wisps>.01){
-  vec4 thin=texture2DLodEXT(areaNoise,at*1.8+bend*.6+vec2(-fogPlace.w,fogPlace.z)*3.7+.29,0.);
-  wisp=wisps*smoothstep(.45,.68,thin.g*.62+small.r*.38)*smoothstep(3.,12.,p.y);
+  vec2 drawn=vec2(at.x*.8+at.y*.6,at.y*.8-at.x*.6)*vec2(2.1,7.5);
+  vec4 thin=texture2DLodEXT(areaNoise,drawn+bend*2.2+(small.rg-.5)*.34+vec2(-fogPlace.w,fogPlace.z)*3.7+.29,0.);
+  float strand=1.-abs(thin.g*2.-1.);
+  wisp=wisps*smoothstep(.70,.97,strand)*smoothstep(.30,.56,big.b*.6+small.b*.4)*smoothstep(3.,12.,p.y);
  }
  float cloud=big.r*.66+small.g*.34;
  float bank=smoothstep(.30,.70,cloud);
@@ -104,10 +106,11 @@ void main(){
  float away=smoothstep(fogShape.y*.55,fogShape.z,r);
  // Near the ship it lies below, far away it stands above everything.
  float top=mix(-9.,${ABOVE_M.toFixed(1)},away*away*(3.-2.*away))+(small.r-.5)*16.;
- float body=smoothstep(top+7.,top-9.,p.y)*smoothstep(${(-BELOW_M).toFixed(1)},${(-BELOW_M * 0.55).toFixed(1)},p.y);
+ // Far away it ends softly, or the edge of each slice would be a line at the horizon.
+ float body=smoothstep(top+7.,top-9.-.09*max(0.,len-150.),p.y)*smoothstep(${(-BELOW_M).toFixed(1)},${(-BELOW_M * 0.55).toFixed(1)},p.y);
  float lane=mix(1.,.14+1.5*bank,fogShape.w);
  float sigma=fogShape.x*lane*body*(.0035+.040*away*away*(60./(60.+fogShape.z*.25)));
- sigma+=fogShape.x*wisp*.05;
+ sigma+=fogShape.x*wisp*.10;
  float a=(1.-exp(-sigma*thick))*fogSize.y;
  if(a<.0015)discard;
  // Light comes up from below and gets through where the banks are thin.
@@ -123,7 +126,7 @@ void main(){
  }
  vec3 c=fogColor*(.12+1.5*cloud*cloud)+fogGlow*(edge*edge*(.08+.58*deep)+.03*small.r)*(1.-.5*away);
  c+=fogGlow*away*(.015+.58*folds*folds+.26*folds*small.b);
- c+=fogGlow*wisp*.62;
+ c+=fogGlow*wisp*.90;
  float billow=.015+2.7*cloud*cloud*cloud*(.4+1.2*small.g);
  c+=fogStrikeHue*fogSize.w*(.035*billow+.05*deep*edge+.20*away*folds*folds);
  if(fogStrike.w>.001){
