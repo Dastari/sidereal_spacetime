@@ -108,7 +108,7 @@ const PLACES = [
  * wait. Each is taken from where no kiosk stands before the lens. */
 const ROUNDS = [
   "cam-liner-1",
-  "cam-inspect-2",
+  "cam-inspect-1",
   "cam-lounge-1",
   "cam-arrivals-2",
   "cam-counter-1",
