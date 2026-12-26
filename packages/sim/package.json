@@ -219,6 +219,8 @@
     "./station-shields": "./src/station-shields.ts",
     "./station-defence": "./src/station-defence.ts",
     "./station-guns": "./src/station-guns.ts",
+    "./shield-endurance": "./src/shield-endurance.ts",
+    "./ship-outer-area": "./src/ship-outer-area.ts",
     "./stellar-radiation": "./src/stellar-radiation.ts",
     "./station-power": "./src/station-power.ts",
     "./station-armoury": "./src/station-armoury.ts",
