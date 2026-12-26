@@ -35,8 +35,8 @@ const world = (
     visibleShipMotion: { shipId: { find: (id: string) => ships[id] } },
   } as unknown as Db;
 };
-const text = (db: Db, outside?: string, now = 0) => {
-  const notice = pirateNotice(db, "own", outside, now);
+const text = (db: Db, outside?: string, now = 0, helmOut = false) => {
+  const notice = pirateNotice(db, "own", { outside, helmOut }, now);
   return notice && [notice.title, ...notice.lines].join(" ");
 };
 
@@ -66,6 +66,15 @@ it("tells once that the pirate stopped, and nothing to a ship that met none", ()
     "yours for 30 minutes. To starboard, 230 m away.",
   );
   expect(text(world(undefined), "", 80)).toBeUndefined();
+});
+
+it("tells a pilot with a broken helm what to do, until it is mended", () => {
+  text(world("attack"));
+  const later = (now: number, helmOut: boolean) =>
+    text(world(undefined), "", now, helmOut);
+  expect(later(50, true)).toContain("patch the helm");
+  expect(later(90, true)).toContain("patch the helm");
+  expect(later(91, false)).toBeUndefined();
 });
 
 it("says that the patrol of a station comes, and what it does", () => {

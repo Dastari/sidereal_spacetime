@@ -11,8 +11,9 @@ type Db = {
     shipId: Pick<Tables["visibleShipMotion"]["shipId"], "find">;
   };
 };
-/** For so long it says how the fight ended. */
-const NEWS_S = 10;
+/** For so long it says how the fight ended, and longer to somebody who has to mend the helm first. */
+const NEWS_S = 10,
+  HELM_NEWS_S = 60;
 
 const SIDES = ["Ahead", "To starboard", "Behind", "To port"] as const;
 /** Where it is, seen from the bow of the ship. Only while the pilot could see it: the pirate itself often
@@ -48,11 +49,11 @@ function patrolLine(db: Db) {
 let dealt: { shipId: string; until?: number } | undefined;
 
 /** `shipId`: the ship the player is aboard. `outside`: the key that shows the view outside, for a pilot who
- * looks at the deck. */
+ * looks at the deck. `helmOut`: their helm is broken, which is why it stopped. */
 export function pirateNotice(
   db: Db,
   shipId: string | undefined,
-  outside?: string,
+  { outside, helmOut }: { outside?: string; helmOut?: boolean } = {},
   nowS = performance.now() / 1000,
 ): ContextNotice | undefined {
   const rows = [...db.ownPirateNotices.iter()];
@@ -62,6 +63,14 @@ export function pirateNotice(
     // The server names nobody any more: the ship is out of its area, has no cargo or cannot fight back.
     if (!dealt) return;
     dealt.until ??= nowS + NEWS_S;
+    if (helmOut && nowS < dealt.until + HELM_NEWS_S - NEWS_S)
+      return {
+        title: "Your helm is broken, and the pirate stops",
+        lines: [
+          "Stand up and patch the helm. That costs nothing.",
+          "Then fly away: with cargo aboard it warns you again.",
+        ],
+      };
     if (nowS >= dealt.until) return void (dealt = undefined);
     return {
       title: "The pirate lets you go",
@@ -107,7 +116,7 @@ export function pirateNotice(
       return {
         title: "Pirate ship",
         lines: [
-          "It wants your cargo. Leave, or drop it.",
+          "It wants your cargo. Fly away, and it lets you go.",
           ...place,
           left > 0 ? `It opens fire in ${left} s.` : "It opens fire.",
           ...patrolLine(db),
@@ -119,6 +128,7 @@ export function pirateNotice(
         title: "Pirate ship attacks",
         lines: [
           "It shoots at your guns and engines.",
+          "Shoot back, or fly away.",
           ...place,
           ...patrolLine(db),
         ],

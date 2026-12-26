@@ -3213,13 +3213,13 @@ export default function App({
     contextNotice:
       assignment.notice ??
       (c
-        ? pirateNotice(
-            c.db,
-            actor?.shipId,
-            outsideView && acceptedInterior && interior
-              ? playerControls.word("view")
-              : undefined,
-          )
+        ? pirateNotice(c.db, actor?.shipId, {
+            outside:
+              outsideView && acceptedInterior && interior
+                ? playerControls.word("view")
+                : undefined,
+            helmOut: troubles.some((t) => t.icon === "helm" && t.danger),
+          })
         : undefined) ??
       autopilotNotice(ship?.id, shipOrder) ??
       batteryNews ??
@@ -6178,7 +6178,7 @@ export default function App({
                       : [];
                   },
                   questNotice: () => quests.notice(),
-                  berthPhase: () => berthNow()?.phase,
+                  berth: berthNow,
                   questGuide: () => {
                     const at = questWayRef.current.deck,
                       { localX, localY } = sceneState.current;

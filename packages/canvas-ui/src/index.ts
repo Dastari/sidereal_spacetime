@@ -1,3 +1,4 @@
+import { berthHoldsShip } from "@sidereal/sim/station-docking";
 import { askBeforeBinding } from "./item-binding";
 import {
   aboveWords,
@@ -646,8 +647,9 @@ export type GameUIActions = FireActions &
     workMarks?: () => readonly WorkMark[];
     /** The quests, of which the followed ones show at the edge. */
     quests?: () => readonly QuestView[];
-    /** How far the ship is with its berth, for the keys of the first job. Empty without a berth. */
-    berthPhase?: () => string | undefined;
+    /** How far the ship is with its berth, for the keys of the first job. */
+    berth?: () =>
+      Pick<DockingPanelState, "phase" | "control" | "flies"> | undefined;
     /** "Step done", for a few seconds. */
     questNotice?: () => QuestNoticeView | undefined;
     /** What the followed quest points at on the deck, in CSS pixels of the canvas. */
@@ -2672,9 +2674,10 @@ export function createGameUI(
       }
       if (questsShown && !(stepRect && stepRect.x + stepRect.w + 8 > questX)) {
         const top = underButtons + (small ? 8 : 14),
-          phase = quests.some((q) => q.lesson && q.tracked)
-            ? currentActions.berthPhase?.()
+          berthing = quests.some((q) => q.lesson && q.tracked)
+            ? currentActions.berth?.()
             : undefined,
+          phase = berthing?.phase,
           rect = {
             x: questX,
             // A narrow screen has no room beside the notice.
@@ -2698,6 +2701,13 @@ export function createGameUI(
                   deck: state.interior,
                   call: canCall() && !phase,
                   docked: phase === "docked",
+                  held: !!phase && berthHoldsShip(phase),
+                  control: berthing?.flies
+                    ? "flies"
+                    : // Its key is on the button in the window of the station.
+                      phase === "assigned" && berthing?.control && targetShown()
+                      ? "offered"
+                      : undefined,
                 }),
           );
         if (used > 0) questPanel = { ...rect, h: used };
