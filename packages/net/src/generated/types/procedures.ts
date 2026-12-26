@@ -21,6 +21,7 @@ import * as DeveloperRightsProcedure from "../developer_rights_procedure";
 import * as DeveloperSearchProcedure from "../developer_search_procedure";
 import * as DeveloperShopsProcedure from "../developer_shops_procedure";
 import * as DeveloperVesselProcedure from "../developer_vessel_procedure";
+import * as OperatorNewestPlanProcedure from "../operator_newest_plan_procedure";
 import * as PublishedStationPlanProcedure from "../published_station_plan_procedure";
 import * as ShipsAtCounterProcedure from "../ships_at_counter_procedure";
 
@@ -54,6 +55,8 @@ export type DeveloperShopsArgs = __Infer<typeof DeveloperShopsProcedure.params>;
 export type DeveloperShopsResult = __Infer<typeof DeveloperShopsProcedure.returnType>;
 export type DeveloperVesselArgs = __Infer<typeof DeveloperVesselProcedure.params>;
 export type DeveloperVesselResult = __Infer<typeof DeveloperVesselProcedure.returnType>;
+export type OperatorNewestPlanArgs = __Infer<typeof OperatorNewestPlanProcedure.params>;
+export type OperatorNewestPlanResult = __Infer<typeof OperatorNewestPlanProcedure.returnType>;
 export type PublishedStationPlanArgs = __Infer<typeof PublishedStationPlanProcedure.params>;
 export type PublishedStationPlanResult = __Infer<typeof PublishedStationPlanProcedure.returnType>;
 export type ShipsAtCounterArgs = __Infer<typeof ShipsAtCounterProcedure.params>;

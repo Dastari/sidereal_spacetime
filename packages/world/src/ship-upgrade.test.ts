@@ -114,6 +114,7 @@ const PRIMARY: Record<string, string> = {
   shipFurnishingState: "shipId",
   shipBuildQueue: "shipId",
   shipBuildWake: "scheduledId",
+  shipNewestWake: "scheduledId",
   stationFreightOrigin: "freightId",
   characterHullPlan: "characterId",
   shipExterior: "shipId",
@@ -2172,5 +2173,152 @@ test(
       }),
     ).toThrow("placed cargo ");
     expect(f.snapshot()).toBe(beforeWallApply);
+  },
+);
+
+import { newestPlan, requestNewest, wakeNewest } from "./ships-newest";
+import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
+
+function fleetShip(pin: PinnedPrefabShip, owned = true) {
+  clearConstructionCollisionCache();
+  const f = fixture();
+  f.ctx.databaseIdentity = Identity.fromString("09".repeat(32));
+  const actor = owned
+    ? f.db.character.id.find(onboardNewCharacter(f.ctx, "Captain"))
+    : undefined;
+  f.as(SHIP_OPERATOR);
+  const old =
+    pin === FED_WREN_PIN ? prefabById(pin.prefabId)! : planBefore(pin);
+  const { shipId } = installPrefabShip(
+    f.ctx,
+    actor,
+    { prefabId: pin.prefabId, pose: { kind: "berth" } },
+    {
+      boardActor: false,
+      unowned: !actor,
+      template: trustedPrefabTemplateFor(
+        old,
+        prefabComponentCatalogFor(pin.catalogRevision),
+      ),
+    },
+  );
+  const target =
+    pin === FED_WREN_PIN
+      ? FED_WREN_PLAN_PIN
+      : REGISTERED_PREFAB_PINS.find((p) => p.prefabId === pin.prefabId)!;
+  const args = {
+    operationId: "newest-ship-test",
+    shipId,
+    source: pin.blueprintSha256,
+    revision: 1n,
+    target: target.blueprintSha256,
+  };
+  return {
+    f,
+    shipId,
+    old,
+    actor,
+    args,
+    plan: () => JSON.parse(newestPlan(f.ctx, shipId)),
+  };
+}
+
+test(
+  "the retired courier keeps loaded lockers and ammunition on the new Wren",
+  HEAVY,
+  () => {
+    const { f, shipId, old, args, plan } = fleetShip(FED_WREN_PIN);
+    fillHolders(f, shipId, old, FED_WREN_PIN);
+    settleAmmoStores(f.ctx, shipId);
+    const before = goodsAboard(f, shipId),
+      snapshot = f.snapshot();
+    expect(plan()).toMatchObject({ action: "replace", reason: "" });
+    expect(f.snapshot()).toBe(snapshot);
+    requestNewest(f.ctx, args);
+    expect(goodsAboard(f, shipId)).toEqual(before);
+    expect(plan().action).toBe("current");
+    expect(f.db.shipNewestWake.rows).toHaveLength(0);
+  },
+);
+
+test(
+  "a pilot delays the upgrade until the helm and crew are clear, then the timer stops",
+  HEAVY,
+  () => {
+    const { f, shipId, args, actor } = fleetShip(FED_WREN_PIN);
+    const seat = f.db.station.shipId.find(shipId);
+    seat.occupantId = actor.id;
+    requestNewest(f.ctx, args);
+    const wake = f.db.shipNewestWake.rows[0];
+    expect(wake.shipId).toBe(shipId);
+    expect(() => wakeNewest(f.ctx, { wake })).toThrow(/schedule/);
+    f.ctx.sender = f.ctx.databaseIdentity;
+    wakeNewest(f.ctx, { wake });
+    expect(f.db.constructionInstance.id.find(shipId).revision).toBe(1n);
+    seat.occupantId = "";
+    actor.shipId = shipId;
+    actor.connected = true;
+    wakeNewest(f.ctx, { wake });
+    expect(f.db.shipNewestWake.rows).toHaveLength(1);
+    actor.shipId = "";
+    wakeNewest(f.ctx, { wake });
+    expect(f.db.shipNewestWake.rows).toHaveLength(0);
+    expect(f.db.constructionInstance.id.find(shipId).blueprintSha256).toBe(
+      args.target,
+    );
+  },
+);
+
+test(
+  "a private pad retains the same berth, ship, visit and owner",
+  HEAVY,
+  () => {
+    const { f, shipId, args, actor } = fleetShip(
+      SHIP_PLAN_UNLIT_PINS.find((p) => p.prefabId === "fed.l.bastion-plan")!,
+    );
+    f.db.stationBerthClaim.insert({
+      shipId,
+      stationId: "station",
+      kind: "pad",
+      phase: "docked",
+      berthId: "P2",
+      revision: 1n,
+    });
+    f.db.stationVisit.insert({
+      characterId: actor.id,
+      stationId: "station",
+      returnShipId: shipId,
+    });
+    requestNewest(f.ctx, args);
+    expect(f.db.stationBerthClaim.shipId.find(shipId)).toMatchObject({
+      phase: "docked",
+      kind: "pad",
+      berthId: "P2",
+    });
+    expect(f.db.gameShipAccess.shipId.find(shipId)).toMatchObject({
+      characterId: actor.id,
+      templateSha256: args.target,
+    });
+    expect(f.db.stationVisit.characterId.find(actor.id).returnX).toBe(
+      f.db.constructionInstance.id.find(shipId).spawnX,
+    );
+  },
+);
+
+test(
+  "the authority's unowned ship upgrades without granting a player the helm",
+  HEAVY,
+  () => {
+    const { f, shipId, args } = fleetShip(
+      SHIP_PLAN_UNLIT_PINS.find((p) => p.prefabId === "cw.s.patrol-plan")!,
+      false,
+    );
+    requestNewest(f.ctx, args);
+    expect(f.db.constructionInstance.id.find(shipId).blueprintSha256).toBe(
+      args.target,
+    );
+    expect(f.db.ship.id.find(shipId).owner).toEqual(f.ctx.databaseIdentity);
+    expect(f.db.gameShipAccess.shipId.find(shipId)).toBeFalsy();
+    expect(f.db.station.shipId.find(shipId).operational).toBe(false);
   },
 );

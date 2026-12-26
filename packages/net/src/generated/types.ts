@@ -5537,6 +5537,18 @@ export const ShipNetworkSummary = __t.object("ShipNetworkSummary", {
 });
 export type ShipNetworkSummary = __Infer<typeof ShipNetworkSummary>;
 
+export const ShipNewestWake = __t.object("ShipNewestWake", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  shipId: __t.string(),
+  operationId: __t.string(),
+  principal: __t.identity(),
+  source: __t.string(),
+  revision: __t.u64(),
+  target: __t.string(),
+});
+export type ShipNewestWake = __Infer<typeof ShipNewestWake>;
+
 export const ShipOperatorOperation = __t.object("ShipOperatorOperation", {
   operationId: __t.string(),
   principal: __t.identity(),

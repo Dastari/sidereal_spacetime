@@ -483,7 +483,7 @@ export type RoundsPlan = ReturnType<typeof planRounds>;
  * that are gone go where the plan says. */
 export function moveRounds(
   ctx: Context,
-  actor: Character,
+  actor: Character | undefined,
   instance: Instance,
   plan: RoundsPlan,
 ) {
@@ -513,7 +513,10 @@ export function moveRounds(
         boxes.get(mountId)!,
         (id) => rounds[id] ?? 0,
       );
-  putGoods(ctx, actor, S, plan.inCrates, new Set());
+  if (plan.inCrates.length) {
+    if (!actor) throw Error("No owner for crate returns");
+    putGoods(ctx, actor, S, plan.inCrates, new Set());
+  }
   const rows = plan.newCrates.map(({ row }) => ({
     ...row,
     id: ctx.newUuidV4().toString(),
