@@ -76211,6 +76211,86 @@
     "materials": []
   },
   {
+    "id": "crew/first-guns-r001/items/tech/rail_rifle.t2",
+    "name": "Plasma rifle, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/rail_rifle.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/rail-rifle.t2.webp",
+    "triangles": 2548,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/rail_rifle.t3",
+    "name": "Plasma rifle, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/rail_rifle.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/rail-rifle.t3.webp",
+    "triangles": 2692,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/rail_rifle.t4",
+    "name": "Plasma rifle, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/rail_rifle.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/rail-rifle.t4.webp",
+    "triangles": 2608,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/rail_rifle.t5",
+    "name": "Plasma rifle, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/rail_rifle.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/rail-rifle.t5.webp",
+    "triangles": 2780,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/revet_ballistic.t2",
+    "name": "Revet rifle, technology 2",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/revet_ballistic.t2.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/revet-ballistic.t2.webp",
+    "triangles": 2682,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/revet_ballistic.t3",
+    "name": "Revet rifle, technology 3",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/revet_ballistic.t3.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/revet-ballistic.t3.webp",
+    "triangles": 2838,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/revet_ballistic.t4",
+    "name": "Revet rifle, technology 4",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/revet_ballistic.t4.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/revet-ballistic.t4.webp",
+    "triangles": 2842,
+    "materials": []
+  },
+  {
+    "id": "crew/first-guns-r001/items/tech/revet_ballistic.t5",
+    "name": "Revet rifle, technology 5",
+    "group": "Equipment",
+    "category": "Firearms",
+    "path": "/assets/crew/first-guns-r001/items/tech/revet_ballistic.t5.glb",
+    "icon": "/assets/crew/first-guns-r001/icons/tech/revet-ballistic.t5.webp",
+    "triangles": 3050,
+    "materials": []
+  },
+  {
     "id": "crew/first-guns-r001/items/tech/rifle.t2",
     "name": "Ballistic rifle, technology 2",
     "group": "Equipment",

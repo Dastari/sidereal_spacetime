@@ -72,6 +72,8 @@ const gun = async (s, id, t, lod = "lod0") => {
 };
 // Model centre, width and working ends in the Blender authoring grid.
 const views = {
+  "rail-rifle": ["Plasma rifle", 9.1, 4.11, 37.85, 16.76, 9.1, 4.11],
+  "revet-ballistic": ["Revet rifle", 7.41, 4.3, 34, 14.65, 7.41, 3.7],
   "heavy-gun": ["Heavy gun", 7.7, 3.54, 34.8, 14.2, 11, 1.74],
   "vantage-ballistic": ["Marksman rifle", 12.1, 4.8, 44.5, 19, 5, 3.1],
   rifle: ["Ballistic rifle", 9, 4.38, 37.76, 15, 5, 1.76],
@@ -200,7 +202,7 @@ export async function inspection(pair) {
         if (j === 1) {
           lamp.setEmpty(true);
           // Show the existing reload opening for feeds concealed in the grip or pump.
-          if (!id.includes("rifle")) {
+          if (!id.includes("rifle") || id === "rail-rifle") {
             const clip = a.partClip("reload");
             if (clip) {
               clip.start(false, 0);
@@ -221,11 +223,13 @@ export async function inspection(pair) {
             -(j === 1 ? views[id][5] : views[id][4]) / 32,
           ),
           j === 1
-            ? id === "pistol"
-              ? 1.55
-              : id === "heavy-gun"
-                ? 1.34
-                : 0.96
+            ? ["rail-rifle", "revet-ballistic"].includes(id)
+              ? 2.31
+              : id === "pistol"
+                ? 1.55
+                : id === "heavy-gun"
+                  ? 1.34
+                  : 0.96
             : 0.86,
         );
         await s.scene.whenReadyAsync();

@@ -501,7 +501,7 @@ def technology_weapons():
     """Near versions. Like packed clothing, these are expanded only in app preparation."""
     for file in sorted((ROOT / "packages/content/src/hand-technology").glob("*.json")):
         family = json.loads(file.read_text())
-        title = {"rifle": "Ballistic rifle", "beam-rifle": "Laser rifle"}.get(file.stem, label(file.stem))
+        title = {"rifle": "Ballistic rifle", "beam-rifle": "Laser rifle", "rail-rifle": "Plasma rifle", "revet-ballistic": "Revet rifle"}.get(file.stem, label(file.stem))
         for piece in family["pieces"]:
             if "icon" not in piece:
                 continue

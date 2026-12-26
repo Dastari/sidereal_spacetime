@@ -56,6 +56,8 @@ for (const gun of [
   "pistol",
   "heavy-gun",
   "vantage-ballistic",
+  "rail-rifle",
+  "revet-ballistic",
 ]) {
   const archive = readFileSync(
     "assets/source/crew/technology/" + gun + ".kit.gz",
@@ -148,6 +150,8 @@ it.each([
   "pistol",
   "heavy-gun",
   "vantage-ballistic",
+  "rail-rifle",
+  "revet-ballistic",
 ])(
   "keeps %s rig, actions, shared buffers, triangle limits and inventory pictures",
   (id) => {
