@@ -2,9 +2,9 @@
  * Focused client tests for the five Ship Hall build-queue UI states (#986):
  * 1. not enough material (confirm step blocked, sources & shortage shown)
  * 2. running (now, next, time left, drones at work + repair-drone flights)
- * 3. paused (plain-words pause reason, Cancel with "you get everything back", drones stopped)
+ * 3. paused (plain-words pause reason, Cancel with refund terms, drones stopped)
  * 4. done (queue completes -> ship panel returns to editable order view, no active drone flights)
- * 5. cancelled (clicking Cancel invokes cancel action and reports full refund)
+ * 5. cancelled (clicking Cancel invokes cancel action and disables the button)
  */
 import { describe, expect, it, vi } from "vitest";
 import { partMaterials } from "@sidereal/content/ship-materials";
@@ -108,6 +108,7 @@ describe("Ship Hall build queue UI states (#986)", () => {
     });
 
     expect(confirm.reviewPatch.acceptLabel).toBe("Queue and wait");
+    expect(confirm.reviewPatch.note?.title).toContain("unused material");
     expect(confirm.reviewPatch.totalLabel).toBe("Build time");
     expect(confirm.totalTimeText).toMatch(/\d+\s*(s|min)/);
     expect(confirm.reviewPatch.balanceLabel).toBe("Drones");
@@ -170,7 +171,7 @@ describe("Ship Hall build queue UI states (#986)", () => {
     expect(view.order.label).toBe("Cancel build");
     expect(view.order.danger).toBe(true);
     expect(view.notice.detail).toContain(
-      "Cancel anytime. You get everything back that is not built yet.",
+      "Cancel to recover unused material. Finished work stays.",
     );
     expect(view.notice.detail).not.toContain("—");
 
@@ -209,7 +210,12 @@ describe("Ship Hall build queue UI states (#986)", () => {
     expect(view.notice.tone).toBe("warning");
     expect(view.notice.title).toBe("Build paused");
     expect(view.notice.detail).toContain("Drone bay has no power");
-    expect(view.notice.detail).toMatch(/you get everything back/i);
+    expect(view.notice.detail).toContain(
+      "Cancel to recover unused material. Finished work stays.",
+    );
+    const fresh = queuePanelView(q, 1_010_000_000n, { cancel: vi.fn() }, true);
+    expect(fresh.notice.detail).toContain("You get everything back");
+    expect(fresh.notice.detail).not.toContain("Finished work stays");
     // Drones stop welding when the queue is paused; the piece stays as far as it is built.
     const [bay] = queueRepairBays([q], 12_500);
     expect(JSON.parse(bay!.dronesJson)).toEqual([]);

@@ -305,10 +305,12 @@ export function queueConfirmView(
       purse: dronesText,
       acceptLabel: missing.length ? "Queue and wait" : "Start building",
       note: {
-        title: "You get everything back if you cancel",
+        title: fresh
+          ? "You get everything back if you cancel"
+          : "Cancelling returns unused material",
         detail: fresh
           ? "Material on hand is set aside now. Cancel anytime before the ship is done and all of it comes back, also what is built already."
-          : "Material on hand is set aside now. Cancel anytime to get back 100% of unbuilt material; removed parts wait at the Freight exchange.",
+          : "Finished work stays on the ship. Removed parts wait at the Freight exchange.",
       },
     },
   };
@@ -328,6 +330,9 @@ export function queueTimeLeftSeconds(
       : 0;
   return stepLeft + queue.remainingSeconds;
 }
+
+export const REFIT_REFUND =
+  "Cancel to recover unused material. Finished work stays.";
 
 /** Builds the right-panel `order` + `notice` props while a build queue is running or paused. */
 export function queuePanelView(
@@ -373,14 +378,14 @@ export function queuePanelView(
       ? {
           tone: "warning",
           title: "Build paused",
-          detail: `${plainPauseReason(queue.status, queue.statusReason)} Cancel anytime. You get everything back.`,
+          detail: `${plainPauseReason(queue.status, queue.statusReason)} ${fresh ? "Cancel anytime. You get everything back." : REFIT_REFUND}`,
         }
       : {
           tone: "primary",
           title: "Drones at work",
           detail: fresh
             ? "The ship stands at a free berth when they are done. Cancel anytime before and you get everything back."
-            : "Pieces appear as they finish. Cancel anytime. You get everything back that is not built yet.",
+            : `Pieces appear as they finish. ${REFIT_REFUND}`,
         },
   };
 }

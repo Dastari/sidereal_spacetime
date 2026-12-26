@@ -34,6 +34,7 @@ import { openShipBench, type BenchShip, type ShipBenchHost } from "./bench";
 import { createShipDesign, type ShipDesign } from "./design";
 import { counterPrices, createReviewLock } from "./prices";
 import {
+  REFIT_REFUND,
   queueChange,
   queueConfirmView,
   queuePanelView,
@@ -383,7 +384,7 @@ export function openShipBuilder(
           : `Drones started building ${nameText(ship.name)}`,
         detail: waits
           ? "They start by themselves when it is in station storage or in a crate on the ship's cargo grid."
-          : "Pieces appear as they finish. Cancel anytime to get everything back.",
+          : `Pieces appear as they finish. ${REFIT_REFUND}`,
       });
       answeredAt = -Infinity;
       await readAgain();
