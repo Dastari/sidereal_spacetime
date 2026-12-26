@@ -19,6 +19,7 @@ import {
 } from "./ship-exterior";
 import {
   flightNeeds,
+  cannotFlyYet,
   newShipDone,
   newShipOrder,
   newShipProblem,
@@ -90,6 +91,8 @@ describe("a new ship from an empty plan (#1491)", () => {
     expect(newShipProblem(ship, catalog)).toMatch(/^Airlock is missing/);
     ship = does(ship, FIRST.slice(2));
     expect(newShipProblem(ship, catalog)).toBeUndefined();
+    // It can be built, but not flown: the helm says what is open.
+    expect(cannotFlyYet(ship, catalog)).toMatch(/^Still missing: .*engine/);
     expect(missing(ship)).toEqual([
       ...["reactor", "fuel", "engine", "thrusters", "cooling", "air"],
     ]);

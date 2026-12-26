@@ -4042,6 +4042,14 @@ export default function App({
         machines: deckHere
           ? machineTips({ deckId: deckHere, ...at }, factoryLines ?? [])
           : [],
+        reactors: [...c.db.ownShipSwitches.iter()].flatMap((row) => {
+          const id = "mount:" + row.mountId;
+          return row.shipId === actor.shipId &&
+            row.reachable &&
+            shipStores?.reactors.get(id) === false
+            ? [id]
+            : [];
+        }),
         stores: deckHere ? lineStores(deckHere, factoryLines ?? []) : [],
         details: detailsOf,
       });
