@@ -7,6 +7,7 @@ import {
   type StationFurnishWall,
 } from "@sidereal/content/station-furnish";
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
+import { SCREEN_GLASS } from "@sidereal/content/station-screen-glass";
 import { ARMOURY_ROOM, armourySpare } from "@sidereal/sim/station-armoury";
 import { STATION_CHANNEL, stationChannel } from "@sidereal/sim/station-channel";
 import { berthFrame } from "@sidereal/sim/station-docking";
@@ -249,26 +250,38 @@ export function stationSideOfWall(
   return nearest && off(nearest) < 1 ? nearest : undefined;
 }
 
-/** Where the code of the room is printed on a wall, in metres along it: there it
- * stays flat, or a pilaster or a vent would hide the letters. */
-function printsOnWall(
+/** Where the code of the room is printed or a large screen hangs on a wall, in
+ * metres along it: there it stays flat, or a pilaster or a vent would hide the
+ * letters, and a screen would hang over a hatch or an emergency station. */
+function flatOnWall(
   { plan, furnish }: CompiledStation,
-  roomId: string,
+  room: { id: string; wing: string },
   { normal, turn }: StationSide,
   from: StationPoint,
   length: number,
 ): [number, number][] {
   const [dx, dy] = [Math.cos(turn), Math.sin(turn)];
-  return wallPrintsOf(plan, furnish).flatMap((print): [number, number][] => {
-    if (print.room !== roomId) return [];
-    const [x, y] = wingToStation(wingOf(plan, print.wing), print.at),
+  const span = (
+    at: StationPoint,
+    half: number,
+    reach: number,
+  ): [number, number][] => {
+    const [x, y] = wingToStation(wingOf(plan, room.wing), at),
       off = (x - from[0]) * normal[0] + (y - from[1]) * normal[1],
-      along = (x - from[0]) * dx + (y - from[1]) * dy,
-      half = print.width / 2 + 0.1;
-    return Math.abs(off) < 0.05 && along + half > 0 && along - half < length
+      along = (x - from[0]) * dx + (y - from[1]) * dy;
+    return Math.abs(off) < reach && along + half > 0 && along - half < length
       ? [[along - half, along + half]]
       : [];
-  });
+  };
+  return [
+    ...wallPrintsOf(plan, furnish)
+      .filter((print) => print.room === room.id)
+      .flatMap((print) => span(print.at, print.width / 2 + 0.1, 0.05)),
+    ...(furnish?.rooms[room.id] ?? []).flatMap(([piece, x, y]) => {
+      const wide = SCREEN_GLASS[piece]?.widthM ?? 0;
+      return wide > 1.5 ? span([x, y], wide / 2 + 0.12, 0.35) : [];
+    }),
+  ];
 }
 
 type RoomParts = [
@@ -626,7 +639,7 @@ export function* stationRoomSteps(
           height,
           low,
           outer: wall.kind === "hull",
-          plain: printsOnWall(station, roomId, side, from, length),
+          plain: flatOnWall(station, room, side, from, length),
           far,
           ...look(from),
         });

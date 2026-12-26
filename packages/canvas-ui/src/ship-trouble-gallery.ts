@@ -40,6 +40,7 @@ export const troublePage: KitPage = {
     let items = trouble;
     let work: { id: string; startedAt: number; finishAt: number } | undefined;
     let ended: ShipTroubleState["ended"];
+    let unfolded = false;
     return ({ area }) => {
       const now = performance.now();
       if (work && now >= work.finishAt) {
@@ -74,6 +75,20 @@ export const troublePage: KitPage = {
                     };
                   },
                   open: () => (items = trouble),
+                },
+              ),
+          },
+          {
+            label: "A narrow screen: one line, a tap opens the list",
+            height: 270,
+            draw: (r) =>
+              drawShipTrouble(
+                ui,
+                r,
+                { items: trouble },
+                {
+                  patch: () => {},
+                  fold: { open: unfolded, set: (open) => (unfolded = open) },
                 },
               ),
           },

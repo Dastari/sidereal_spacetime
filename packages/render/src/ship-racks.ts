@@ -1,6 +1,7 @@
 /**
  * The guns behind the glass of a ship's gun lockers (#654), hung as in the
- * armoury. What stands there comes from the server; an empty place is empty.
+ * armoury, and what stands on its shelves of finds (#1784). What stands there comes from the
+ * server; an empty place is empty.
  * All of them aboard are one mesh, and a second one for what glows.
  */
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -12,7 +13,13 @@ import type {
   PrefabComponentCatalog,
   ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { GUN_LOCKER_DESIGN, GUN_LOCKER_HOOKS } from "@sidereal/sim/gun-locker";
+import { FITTED_STORAGE } from "@sidereal/sim/fitted-storage";
+import {
+  FINDS_SHELF_DESIGN,
+  GUN_LOCKER_DESIGN,
+  GUN_LOCKER_HOOKS,
+  SHOWING_STORAGE,
+} from "@sidereal/sim/gun-locker";
 import { prefabCargoSockets } from "@sidereal/sim/prefab-cargo-sockets";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
@@ -60,6 +67,39 @@ export function hung(model: RackModel): Matrix | undefined {
     ?.multiply(Matrix.Scaling(scale, scale, scale))
     .multiply(Matrix.RotationY(Math.PI - TURNED));
 }
+/** The six places of the shelf (`finds` in cabin.py), the upper board first: metres to the right of its
+ * middle and over the floor. */
+const BAY_X = [-0.49, 0, 0.49],
+  BOARD_Y = [0.528, 0.078],
+  /** Room for one thing, to the side, up and in. */
+  BAY = [0.4, 0.36, 0.34] as const;
+const BAYS = FITTED_STORAGE[FINDS_SHELF_DESIGN]!.policy.slots.map(
+  ({ slotId }) => slotId,
+);
+const onShelf = (model: RackModel) =>
+  seatInPlace(model, {
+    part: "all",
+    place: { hold: "stand", kind: "shelf", box: [...BAY] },
+  });
+/** Where a thing stands in its furniture. */
+export function seatIn(
+  design: string,
+  slotId: string,
+  model: RackModel,
+): Matrix | undefined {
+  if (design === FINDS_SHELF_DESIGN) {
+    const bay = BAYS.indexOf(slotId);
+    return bay < 0
+      ? undefined
+      : onShelf(model)?.multiply(
+          Matrix.Translation(BAY_X[bay % 3]!, BOARD_Y[Math.floor(bay / 3)]!, 0),
+        );
+  }
+  const hook = GUN_LOCKER_HOOKS.indexOf(slotId);
+  return hook < 0
+    ? undefined
+    : hung(model)?.multiply(Matrix.Translation(HOOK_X[hook]!, HOOK_Y, HOOK_Z));
+}
 /** The model looks to +z; the bow of the ship is at -z and port at -x. */
 const TURN = {
   aft: 0,
@@ -73,23 +113,24 @@ const FAR_TRIANGLES = 450;
 const SEEN_DOTS_PER_M = 18;
 
 interface Locker {
+  design: string;
   /** Its name in the drawn ship, so that a gun belongs to its locker. */
   drawnAs: string;
   matrix: Matrix;
 }
-/** The gun lockers of a ship by the key of their storage. */
-export function gunLockersOf(
+/** The furniture of a ship that shows what it holds, by the key of its storage. */
+export function showingStorageOf(
   doc: ShipPrefabDocumentV1,
   catalog: PrefabComponentCatalog,
 ) {
   const local = prefabToShipMetres(doc),
-    objects = prefabShipObjects(doc, catalog).filter(
-      (o) => o.designId === GUN_LOCKER_DESIGN,
+    objects = prefabShipObjects(doc, catalog).filter((o) =>
+      SHOWING_STORAGE.has(o.designId ?? ""),
     );
   return new Map(
     prefabCargoSockets(doc, 0, catalog)
-      .filter((s) => s.designId === GUN_LOCKER_DESIGN)
-      .map(({ key, centreM: [x, y], facing }): [string, Locker] => {
+      .filter((s) => SHOWING_STORAGE.has(s.designId))
+      .map(({ key, designId, centreM: [x, y], facing }): [string, Locker] => {
         const object = objects.find(({ min, max }) => {
           const at = local([(min[0] + max[0]) / 2, (min[1] + max[1]) / 2]);
           return Math.hypot(at[0] - x, at[1] - y) < 0.05;
@@ -97,6 +138,7 @@ export function gunLockersOf(
         return [
           key,
           {
+            design: designId,
             drawnAs: object?.drawnAs ?? object?.id ?? key,
             matrix: Matrix.RotationY(TURN[facing]).multiply(
               Matrix.Translation(x, 0, -y),
@@ -120,7 +162,7 @@ export function createShipRacks(
   hooks: { loaded?: (meshes: Mesh[]) => void; changed?: () => void } = {},
 ) {
   const prefix = `${deck.shipId}:${deck.deckId}:`,
-    lockers = gunLockersOf(deck.doc, deck.catalog),
+    lockers = showingStorageOf(deck.doc, deck.catalog),
     root = new TransformNode(`ship-racks:${deck.shipId}`, scene);
   root.parent = vessel;
   root.position.y = deck.floor;
@@ -159,14 +201,10 @@ export function createShipRacks(
       far: VertexData[] = [];
     for (const { rackId, slotId, definitionId } of rows) {
       const locker = lockers.get(rackId.slice(prefix.length)),
-        hook = GUN_LOCKER_HOOKS.indexOf(slotId);
-      if (!locker || hook < 0) continue;
-      const model = things!.model(definitionId),
-        seat = model && hung(model);
+        model = locker && things!.model(definitionId),
+        seat = model && seatIn(locker.design, slotId, model);
       if (!seat) continue;
-      const matrix = seat
-        .multiply(Matrix.Translation(HOOK_X[hook]!, HOOK_Y, HOOK_Z))
-        .multiply(locker.matrix);
+      const matrix = seat.multiply(locker.matrix);
       for (const kind of KINDS)
         if (model[kind])
           parts[kind].push({
