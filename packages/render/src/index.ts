@@ -400,6 +400,7 @@ import {
   type LampShip,
   type ShipLampState,
   spotLightAt,
+  withoutRoofLamps,
 } from "./ship-lamps/ships";
 export type { ShipLampState } from "./ship-lamps/ships";
 import { createFirstFrameGate } from "./first-frame-gate";
@@ -1725,7 +1726,10 @@ async function buildWorld(
     state.lampAudio?.(shown, dt);
     if (environment.fogHere) shipLamps.setFog(environment.fogHere);
     const lamps = surround.complete ? [] : shown,
-      moved = lampModels.update(lamps);
+      moved = lampModels.update(
+        blend > 0.5 && !focusedBodyId ? withoutRoofLamps(lamps) : lamps,
+        shipLamps.hasHalo,
+      );
     const lit = shipLamps.update(
       lampSources.lamps(lamps),
       function* () {
@@ -2466,9 +2470,11 @@ async function buildWorld(
       ? orbitalDeckFrame(constructionFrame.halfExtent, deckAspect()).overview
       : Math.max(3, Math.min(12, constructionFrame.halfExtent * 1.5))
     : 12;
-  const initialFlightZoom = constructionFrame
-    ? Math.max(4, constructionFrame.halfExtent * 1.5)
-    : 55;
+  // The same for a ship that was there at once and for one that came later: a pilot looks ahead.
+  const initialFlightZoom = Math.max(
+    55,
+    (constructionFrame?.halfExtent ?? 0) * 1.5,
+  );
   const firstOrbit = () =>
     firstDeckOrbit(!!stationVessel, state.heading, state.berthHeading);
   let blend = 0,
@@ -3866,7 +3872,10 @@ async function buildWorld(
     }
     if (
       docks.update(
-        docksNow,
+        // Like the outside of the station, its docks wait for the first picture, unless the player is at one.
+        firstFrame && !docksNow?.viewer && !stationVessel
+          ? undefined
+          : docksNow,
         displayed,
         frameStarted / 1000,
         state.reducedMotion,

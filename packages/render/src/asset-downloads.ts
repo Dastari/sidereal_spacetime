@@ -183,10 +183,27 @@ export const downloads = createDownloads(
   undefined,
   // Parts of the program itself, asked for by the build's own loader.
   () =>
-    [
-      ...document.querySelectorAll<HTMLLinkElement>("link[rel=modulepreload]"),
-    ].map(({ href }) => href),
+    typeof document === "undefined"
+      ? []
+      : [
+          ...document.querySelectorAll<HTMLLinkElement>(
+            "link[rel=modulepreload]",
+          ),
+        ].map(({ href }) => href),
 );
+
+/** For files that nobody waits for yet: until no other game file is on its way for a moment, or
+ * the patience is over. */
+export async function lineFree(patienceMs: number, momentMs = 250) {
+  for (
+    let left = patienceMs, free = 0;
+    left > 0 && free < momentMs;
+    left -= 50
+  ) {
+    await new Promise((done) => setTimeout(done, 50));
+    free = downloads.state().waiting.length ? 0 : free + 50;
+  }
+}
 
 /** Does the work again while it fails for a reason that can pass. */
 async function untilItArrives<T>(

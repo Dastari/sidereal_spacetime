@@ -21,8 +21,13 @@ export const LAMP_FIELDS = [
 const HALF = 0.3;
 /** Lamps shine along the plane and one looks from above: what lies flat is lit as if from a little higher. */
 const LIFT = 0.9;
-/** The most that lamps add to a surface of any brightness is one divided by this. */
-const PALE = 1.3;
+/** All lamps together light a surface so many times its own paint at most, */
+const MOST_LIGHT = 1.7;
+/** and never to more than this: a white hull keeps its panels and its colours. */
+const BELOW_WHITE = 0.93;
+/** The hull round a lamp gets this share of its light; from these metres on all of it. */
+const NEAR = 0.25,
+  NEAR_M = 14;
 
 export function lampShader(gpu: boolean) {
   const f = gpu ? "f32" : "float",
@@ -115,6 +120,7 @@ ${fn(
     [v3, "eye"],
     [v3, "paint"],
     [f, "gloss"],
+    [v3, "before"],
   ],
   `
   ${keep(v3, "sum", `${v3}(0.0)`)}
@@ -132,7 +138,7 @@ ${fn(
       ${set(f, "cone", `smoothstep(${u}lampsWay[i].w, ${u}lampsLight[i].w, dot(way, ${u}lampsWay[i].xyz))`)}
       ${set(v3, "back", `normalize(${v3}(0.0, ${LIFT}, 0.0) - way)`)}
       ${set(f, "face", "max(0.0, dot(normal, back))")}
-      ${set(f, "bare", `cone * lampFall(far, ${u}lampsAt[i].w)`)}
+      ${set(f, "bare", `cone * lampFall(far, ${u}lampsAt[i].w) * mix(${NEAR}, 1.0, smoothstep(2.0, ${NEAR_M.toFixed(1)}, far))`)}
       // What stands in the way is asked only where light would be seen: that is the dear part.
       if (bare * face * ${u}lampsLight[i].x > 0.004) {
         ${set(f, "amount", `bare * lampFree(${u}lampsAt[i].xyz, way, far)`)}
@@ -144,10 +150,13 @@ ${fn(
       }
     }`,
   )}
-  // Pale paint takes less, so that it never turns white. How a face stands to the light does not count
-  // here: panels, edges and the form of a rock stay as they are.
-  ${set(f, "pale", "max(paint.x, max(paint.y, paint.z))")}
-  return sum * paint / (1.0 + flood * pale * ${PALE}) + gleam / (${v3}(1.0) + gleam);`,
+  // How a face stands to the light does not count for the limit, so a rock keeps its form. Dark lines stay
+  // darker than the panels between them, and nothing turns white or changes its hue.
+  ${set(v3, "add", `sum * paint / (1.0 + flood * ${(1 / MOST_LIGHT).toFixed(3)}) + gleam / (${v3}(1.0) + gleam)`)}
+  ${set(f, "more", "max(add.x, max(add.y, add.z))")}
+  if (more < 0.0005) { return before; }
+  ${set(f, "room", `max(0.02, ${BELOW_WHITE} - max(before.x, max(before.y, before.z)))`)}
+  return before + add * (room * (1.0 - exp(-more / room)) / more);`,
 )}`;
 }
 

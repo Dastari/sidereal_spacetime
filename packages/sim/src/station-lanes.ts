@@ -529,7 +529,9 @@ export function approachAdvice(
       ? say("forward", "Move forward along the wall.", straight, o.sideM)
       : say("back", "Go back along the wall.", straight, o.sideM);
   }
-  if (Math.abs(o.turnRad) > box.headingRad && o.outM <= box.outM * 1.5)
+  // A ship has no keys for sideways: beside a wall it turns only where the clamps reach it.
+  const turnM = inside ? box.outM * 1.5 : box.outM - 2;
+  if (Math.abs(o.turnRad) > box.headingRad && o.outM <= turnM)
     return say(
       "turn",
       `Turn ${o.turnRad > 0 ? "left" : "right"} ${Math.round((Math.abs(wrapAngle(o.turnRad)) * 180) / Math.PI)}°.`,
