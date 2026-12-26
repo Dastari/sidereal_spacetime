@@ -4,7 +4,7 @@ import { choiceRowHeight, drawSwitch } from "./kit/choices/toggles";
 import { drawButton } from "./kit/display/button";
 import { drawPlate } from "./kit/display/hud";
 import { drawIcon } from "./kit/display/icon";
-import { clampLines, drawText, nameText } from "./kit/display/text";
+import { clampLines, drawText, nameText, textWidth } from "./kit/display/text";
 import { palette, type CanvasUI } from "./toolkit";
 
 /** What the pilot sees about the station nearby and their own berth. Read only: the server decides. */
@@ -181,6 +181,7 @@ export function dockingRevision(
   ].join("|");
 }
 
+export const DOCKING_STRIP_H = 48;
 /** The narrowest button for a berth name such as REFIT. */
 const BERTH_MIN_W = 68;
 /** The pilot's docking panel: ask for a berth, follow the approach, undock. */
@@ -189,10 +190,106 @@ export function createDockingPanel() {
     berth = "",
     gaveUp = false,
     ranOut = "";
+  const press = (
+    { id, gate }: NonNullable<ReturnType<typeof primary>>,
+    actions: DockingPanelActions,
+    choose: () => void,
+  ) => {
+    if (gate) actions.useGate(gate);
+    else if (id === "dock-ask") choose();
+    else if (id === "dock-leave") actions.leaveBerth();
+    else if (id === "dock-by-hand") actions.dockByItself(false);
+    else if (id === "dock-queue") actions.requestBerth("");
+    else {
+      gaveUp = true;
+      actions.cancelBerth();
+    }
+  };
   return {
     /** The berths are listed to choose from. */
     choosing: () => choosing,
-    /** Draws from the top left corner of `area` and returns the bounds used. */
+    /** One row, for the low space between two thumbs: where it stands, and the one thing to do
+     * next. The window of the station has the rest. */
+    drawStrip(
+      ui: CanvasUI,
+      r: Rect,
+      state: DockingPanelState,
+      actions: DockingPanelActions,
+    ) {
+      const command = primary(state),
+        out = state.phase === "docked",
+        self =
+          !!state.control &&
+          (out || (state.phase === "assigned" && !state.flies)),
+        accent = state.gate
+          ? gateTones[state.gate.tone]
+          : (signal[state.phase] ?? palette.blue),
+        go = self
+          ? {
+              id: out ? "dock-out" : "dock-self",
+              text: out ? "Undock for me" : "Dock for me",
+              run: () =>
+                out ? actions.undockByItself() : actions.dockByItself(true),
+            }
+          : command && {
+              ...command,
+              // There is no room for a choice: any berth.
+              run: () =>
+                press(command, actions, () => actions.requestBerth("")),
+            },
+        goW = go ? Math.min(r.w * 0.45, textWidth(ui, go.text, 16) + 28) : 0,
+        x = r.x + 40,
+        width = r.x + r.w - 12 - goW - x;
+      drawPlate(ui, r, { accent });
+      drawIcon(ui, { x: r.x + 11, y: r.y + 13, w: 22, h: 22 }, "dock", {
+        color: accent,
+      });
+      const used = drawText(
+        ui,
+        state.gate?.title ||
+          (state.phase
+            ? [titles[state.phase]!, badge(state)].filter(Boolean).join(" ")
+            : metres(state.rangeM)),
+        x + width,
+        r.y + 6,
+        { size: 15, align: "right", color: accent, width: width / 2 },
+      );
+      drawText(ui, state.station, x, r.y + 6, {
+        name: true,
+        size: 16,
+        width: width - used - 10,
+      });
+      const approach = !state.flies && state.approach;
+      drawText(
+        ui,
+        state.error ||
+          (approach
+            ? `${metres(approach.distanceM)}, ${readings(approach)[1]![1]}. ${approach.text}`
+            : state.cargo
+              ? cargoNote(state.cargo)
+              : note(state, "")),
+        x,
+        r.y + 27,
+        { size: 14, color: state.error ? palette.red : palette.muted, width },
+      );
+      if (go)
+        drawButton(
+          ui,
+          go.id,
+          go.text,
+          { x: r.x + r.w - 4 - goW, y: r.y + 4, w: goW, h: r.h - 8 },
+          go.run,
+          {
+            variant: /cancel|by-hand|stop/.test(go.id)
+              ? "secondary"
+              : "primary",
+            pending: state.pending,
+          },
+        );
+      return r;
+    },
+    /** Draws from the top left corner of `area` and returns the bounds used. One row where
+     * nothing else fits. */
     draw(
       ui: CanvasUI,
       area: Rect,
@@ -320,6 +417,13 @@ export function createDockingPanel() {
         fit = measure(Math.min(w, area.w), true);
         if (w >= area.w) break;
       }
+      if (!embedded && fit.h > area.h)
+        return this.drawStrip(
+          ui,
+          { ...area, w: Math.min(560, area.w), h: DOCKING_STRIP_H },
+          state,
+          actions,
+        );
       const {
         w,
         inner,
@@ -525,23 +629,11 @@ export function createDockingPanel() {
           command.id,
           command.text,
           { x, y, w: inner, h: button },
-          command.gate
-            ? () => actions.useGate(command.gate!)
-            : command.id === "dock-ask"
-              ? () => {
-                  choosing = true;
-                  changed();
-                }
-              : command.id === "dock-leave"
-                ? () => actions.leaveBerth()
-                : command.id === "dock-by-hand"
-                  ? () => actions.dockByItself(false)
-                  : command.id === "dock-queue"
-                    ? () => actions.requestBerth("")
-                    : () => {
-                        gaveUp = true;
-                        actions.cancelBerth();
-                      },
+          () =>
+            press(command, actions, () => {
+              choosing = true;
+              changed();
+            }),
           {
             variant:
               /cancel|by-hand/.test(command.id) ||

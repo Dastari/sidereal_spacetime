@@ -249,6 +249,7 @@ test("without power the order waits, and goes on when power is back", () => {
             performance: 0,
             revision: 1n,
             updatedMicros: 0n,
+            vitalMicros: 0n,
           });
       }
       markShipSystemsDirty(ctx, shipId, "damage");

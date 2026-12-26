@@ -2408,6 +2408,7 @@ export const Input = __t.object("Input", {
   sprint: __t.bool(),
   walkOwedMicros: __t.u64(),
   walkFloorId: __t.string(),
+  walkDueMicros: __t.u64(),
 });
 export type Input = __Infer<typeof Input>;
 
@@ -4692,6 +4693,7 @@ export const ShipComponentDamage = __t.object("ShipComponentDamage", {
   performance: __t.f64(),
   revision: __t.u64(),
   updatedMicros: __t.u64(),
+  vitalMicros: __t.u64(),
 });
 export type ShipComponentDamage = __Infer<typeof ShipComponentDamage>;
 
