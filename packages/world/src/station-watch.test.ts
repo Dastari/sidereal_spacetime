@@ -95,6 +95,15 @@ describe("the patrol at the checkpoint", () => {
     });
     expect(seen(2)).toHaveLength(0);
   });
+  test("one that is in a room out of sight is not told (#1786)", () => {
+    const [drone] = seen();
+    w.db.stationDrone.id.update({
+      ...w.db.stationDrone.id.find(drone.id),
+      ...{ x: MEDICAL[0], y: MEDICAL[1] },
+    });
+    expect(seen().map((d) => d.id)).not.toContain(drone.id);
+    expect(seen()).toHaveLength(1);
+  });
   test("they keep going round and leave a person alone", () => {
     const before = seen().map((d) => [d.x, d.y]);
     w.run(20_000);

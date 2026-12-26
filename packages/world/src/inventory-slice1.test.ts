@@ -1338,7 +1338,7 @@ describe("Slice 1 Parts 4 & 5: shared ground drops, race-safe pickup, and crew c
     expect(strangerId).toBeTruthy();
   });
 
-  it("tells about the items in a crate only who may open it and sees into its room, near or far", async () => {
+  it("tells about the items in a crate only who may open it and reaches it, and its owner anywhere aboard", async () => {
     const s = await setupWrenWithOwnerAndCrew();
     const { f, ownerId, crewId, ownerShipId, crateId } = s;
     const cell = f.db.inventoryItem.rows.find(
@@ -1408,16 +1408,9 @@ describe("Slice 1 Parts 4 & 5: shared ground drops, race-safe pickup, and crew c
     allow(true, 0n);
     expect(reachableCargoItems(f.ctx).map((i) => i.id)).toContain(cell);
     expect(told()).toBe(true);
-    // Allowed, but behind a shut door.
-    const { deckId } = s.crateScope;
-    for (const door of wren.edges.filter((e) => e.type.startsWith("door.")))
-      f.db.constructionDoor.insert({
-        id: `opening-${door.id}`,
-        instanceId: ownerShipId,
-        deckId,
-        fraction: 0,
-      });
+    // Allowed, but too far away (#1786).
     stand(crewId, "engine");
+    expect(reachableCargoItems(f.ctx)).toEqual([]);
     expect(told()).toBe(false);
     stand(crewId, "hold");
     expect(told()).toBe(true);

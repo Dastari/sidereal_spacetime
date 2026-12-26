@@ -15,6 +15,7 @@ import { forgetNotices } from "./station-sight";
 import { leaveLaw, stepStationLaw } from "./law";
 import { leaveWatch, stepStationWatch } from "./station-watch";
 import { leaveTalk, stepTalks } from "./rules/dialogues";
+import { leaveReading, stepHearing, stepReadings } from "./rules/knowledge";
 import { leaveReactions, stepReactions } from "./rules/reactions";
 import { leaveScene, stepScenes } from "./rules/scenes";
 import { leaveStationWork } from "./rules/work";
@@ -32,6 +33,9 @@ export function beforeStationWalk(ctx: Context, stationId: string) {
   stepStationAlarm(ctx, stationId);
   stepReactions(ctx, stationId);
   stepTalks(ctx, stationId);
+  // After the Watch has looked: whoever is seen learns nothing in the same step.
+  stepReadings(ctx, stationId);
+  stepHearing(ctx, stationId);
   stepScenes(ctx, stationId);
   stepStationLaw(ctx, stationId);
   stepStationWaysFor(ctx, stationId);
@@ -53,6 +57,7 @@ export function onStationLeave(
   leaveLaw(ctx, characterId);
   leaveReactions(ctx, characterId);
   leaveTalk(ctx, characterId);
+  leaveReading(ctx, characterId);
   leaveScene(ctx, characterId);
   leaveStationWork(ctx, characterId);
 }

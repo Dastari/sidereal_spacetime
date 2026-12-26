@@ -20,6 +20,7 @@ import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
 import type { characterPlace } from "./character-place-tables";
 import { rowMemory } from "./access-marks";
 import { syncSight } from "./character-sight";
+import { syncStationSight } from "./station-ways";
 import { headedInstances } from "./construction-instance-head";
 import { placedShips } from "./ship-place";
 import { beginViewRun, oncePerRun, tableOncePerRun } from "./view-run";
@@ -87,6 +88,7 @@ export function saveCharacter<T extends { id: string; connected: boolean }>(
 ) {
   const saved = saveWalkStep(ctx, row);
   syncSight(ctx.db as Partial<Db>, row as unknown as Character);
+  syncStationSight(ctx.db as Partial<Db>, row as unknown as Character);
   return saved;
 }
 /** One of several short steps of a single walk. Only for `walkFor` (index.ts), which works out what
@@ -104,6 +106,7 @@ export function insertCharacter(ctx: { db: PlaceDb }, row: Character) {
   const saved = ctx.db.character.insert(row);
   syncPlace(ctx.db, row);
   syncSight(ctx.db as Partial<Db>, row);
+  syncStationSight(ctx.db as Partial<Db>, row);
   return saved;
 }
 

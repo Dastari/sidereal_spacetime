@@ -1,14 +1,21 @@
 /** Invented talks for the pictures of #879. Nothing here is a real quest of the game. */
 import { inventoryDefinition } from "@sidereal/content/inventory";
+import { STATION_READABLES } from "@sidereal/content/station-readables";
+import { READINGS, TOPICS } from "@sidereal/content/stories/knowledge";
 import { shopKeeperLook } from "@sidereal/content/station-shop-keepers";
 import {
   createQuestLog,
+  createReadingWindow,
   createTalkPortrait,
+  type FactView,
+  type LeadView,
+  type LogTab,
   type QuestLogView,
   type QuestView,
   type TalkChoice,
   type TalkPart,
   type TalkView,
+  type TopicView,
   type WarningView,
 } from "../../packages/canvas-ui/src/talk";
 import { sampleShop } from "../../packages/canvas-ui/src/shop-gallery";
@@ -242,8 +249,104 @@ const quests: QuestView[] = [
     way: false,
   },
 ];
+const from = (source: string, when: string) => ({ source, when });
+/** What the game tells about the pirates near Keystone, as somebody learned it. */
+const ICE = TOPICS["keystone-ice"]!;
+const learned = (
+  id: string,
+  source: string,
+  when: string,
+  more: Partial<FactView> = {},
+): FactView => ({
+  ...{ id, text: ICE.facts[id]!.text, sure: ICE.facts[id]!.sure },
+  ...{ source, when, ...more },
+});
+const heard = [
+  learned("middle", "Folded note, EVA & lockers, Keystone", "just now", {
+    fresh: true,
+    sure: "likely",
+  }),
+  learned("patrol", "Overheard, The Wharf, Keystone", "2 h ago"),
+  learned("seen", "Briefing screen, Ready room, Keystone", "9 h ago", {
+    old: true,
+  }),
+  learned("beginners", "Briefing screen, Ready room, Keystone", "9 h ago"),
+];
+/** Only a sample, to show one that is over. */
+const late: FactView = {
+  id: "late",
+  text: "A supply ship is late, and nobody has seen it since the gate.",
+  ...from("Overheard, Arrivals hall, Keystone", "yesterday"),
+  sure: "rumour",
+  old: true,
+};
+const leads: LeadView[] = [
+  {
+    ...{ id: "ice", name: ICE.name, kind: ICE.kind, state: "open" },
+    ...{ text: ICE.lead!.text, area: "Somewhere within 1.2 km" },
+    ...{ facts: heard, missing: 0, tracked: true, map: true },
+  },
+  {
+    id: "supply",
+    name: "Late supply ship",
+    kind: "ship",
+    state: "gone",
+    text: "It has come in since then.",
+    area: "",
+    facts: [late],
+    missing: 0,
+    tracked: false,
+    map: false,
+  },
+];
+const topics: TopicView[] = [
+  { id: "ice", name: ICE.name, kind: ICE.kind, facts: heard, lead: "ice" },
+  {
+    id: "patrol",
+    name: "Patrol of Keystone",
+    kind: "group",
+    facts: [
+      {
+        id: "p",
+        text: "A patrol flies out when a ship calls for help near the station.",
+        ...from("Told by AHMED MARRERO", "yesterday"),
+        sure: "likely",
+      },
+    ],
+  },
+  {
+    id: "supply",
+    name: "Late supply ship",
+    kind: "ship",
+    facts: [late],
+  },
+];
 const log: QuestLogView = {
   quests,
+  leads,
+  topics,
+  past: [
+    {
+      ...{ id: "feet", name: "Find your feet", level: 1, times: 1 },
+      ...{ giver: "Ahmed Marrero", place: "Orion Crest supplies" },
+      ...{ state: "done", when: "2 h ago", reward },
+      parts: ["See the shops and come back."],
+    },
+    {
+      ...{ id: "noodles", name: "Hot noodles", level: 1, times: 3 },
+      ...{ giver: "Noodle cook", place: "Market Row" },
+      ...{ state: "done", when: "yesterday", reward },
+      parts: ["The checkpoint is hungry."],
+      again: "Can be taken again",
+    },
+    {
+      ...{ id: "bottles", name: "Three bottles", level: 2, times: 1 },
+      ...{ giver: "Barkeeper", place: "Bar" },
+      ...{ state: "failed", when: "3 days ago", reward },
+      parts: ["The bottles were found at the checkpoint."],
+      again: "Can be taken again",
+    },
+  ],
   limit: 10,
   pending: false,
   connected: true,
@@ -269,7 +372,23 @@ export function createTalkReview(changed: () => void) {
         },
       },
       warning: () => warning,
-      quests: () => (tracking ? quests : []),
+      quests: () =>
+        tracking
+          ? [
+              ...quests.map((q, i) => ({ ...q, leads: i === 0 })),
+              {
+                ...quests[0]!,
+                ...{ id: "lead:ice", name: "Pirates in the ice", search: true },
+                steps: [
+                  {
+                    text: ICE.lead!.text,
+                    done: false,
+                  },
+                ],
+              },
+            ]
+          : [],
+      questTracker: { follow() {}, choose() {} },
     },
     talk(name?: string) {
       view = name ? talks[name] : undefined;
@@ -296,7 +415,29 @@ export function createTalkReview(changed: () => void) {
         ? createKioskWindow(read, { ...actions, close })
         : createShopWindow(read, { ...actions, close });
     },
-    log: (close: () => void) =>
-      createQuestLog(() => log, { track() {}, show() {}, abandon() {}, close }),
+    /** A note, a pad or the terminal, with the words of the game. */
+    page(kind: string, state: "reading" | "read" | "caught") {
+      const thing = STATION_READABLES.find((r) => r.kind === kind)!,
+        [page] = READINGS[`${thing.planId}:${thing.piece}`]!;
+      return createReadingWindow(
+        () => ({
+          ...{ name: thing.name, kind: thing.kind, state, share: 0.6 },
+          text: page!.text,
+          facts: (page!.tells ?? []).map((fact) =>
+            learned(fact.split(".")[1]!, thing.name, "just now", {
+              fresh: true,
+            }),
+          ),
+          lead: { name: ICE.name, map: true },
+        }),
+        { close() {}, map() {}, log() {} },
+      );
+    },
+    log: (close: () => void, tab?: LogTab) =>
+      createQuestLog(
+        () => log,
+        { track() {}, show() {}, abandon() {}, close },
+        { tab },
+      ),
   };
 }
