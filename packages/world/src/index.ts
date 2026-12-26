@@ -51,6 +51,7 @@ import {
   flightFittings,
   shipPart,
   shipPlan,
+  checkShipParts,
   trustShipParts,
 } from "./ship-parts-kept";
 import { rememberingRows } from "./step-memory";
@@ -2392,6 +2393,7 @@ function driftWatch(
 const DISCONNECTED_WALK_CLEARED = new Set<string>();
 const MAX_DISCONNECTED_WALK_CLEARED = 2048;
 
+let checkTurn = 0;
 function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
   const restoreCaller = actAsServer(ctx, time);
   try {
@@ -2948,12 +2950,11 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     mining.stepShipMiningBeams(ctx);
     mining.stepMiningContactCollect(ctx);
     salvage.expireSalvageContainers(ctx);
-    if (secondChanged)
-      checkAccess(
-        ctx.db,
-        connected,
-        Number(second(ctx.timestamp.microsSinceUnixEpoch)),
-      );
+    // What somebody changed by hand reaches the views within a second.
+    // Counted in steps: a late step must not leave out a part.
+    checkTurn++;
+    checkAccess(ctx.db, connected, checkTurn);
+    checkShipParts(ctx.db, checkTurn);
     // A position that an operator changed with SQL shows within a second.
     const placesResult = syncShipPlacesWithMotions(
       ctx.db,
