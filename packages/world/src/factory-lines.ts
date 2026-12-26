@@ -1567,6 +1567,17 @@ export function supplyFactoryLine(
       const takes = bin?.lanes?.flat() ?? FACTORY_GOODS_IDS;
       if (!store || !bin || !takes.includes(args.definitionId))
         return fail("This crate does not take these goods");
+      // No belt goes through the crate of a yard, so the line counts no room in it.
+      if (!bin.capacity) {
+        added = addToCrate(
+          ctx,
+          store.containerId,
+          args.definitionId,
+          args.quantity,
+        );
+        if (!added) fail("The crate is full");
+        return;
+      }
       added = Math.min(
         args.quantity,
         bin.capacity - Object.values(bin.stock).reduce((sum, n) => sum + n, 0),
