@@ -145,10 +145,23 @@ class HullPaintPlugin extends MaterialPluginBase {
           language === ShaderLanguage.WGSL
             ? "varying hpLocalNormal: vec3f;"
             : "varying vec3 hpLocalNormal;",
+        // Paint without lighting has no normals (#1688).
         CUSTOM_VERTEX_MAIN_END:
           language === ShaderLanguage.WGSL
-            ? "vertexOutputs.hpLocalNormal = normalUpdated;"
-            : "hpLocalNormal = normalUpdated;",
+            ? `
+#ifdef NORMAL
+vertexOutputs.hpLocalNormal = normalUpdated;
+#else
+vertexOutputs.hpLocalNormal = vec3f(0.0);
+#endif
+`
+            : `
+#ifdef NORMAL
+hpLocalNormal = normalUpdated;
+#else
+hpLocalNormal = vec3(0.0);
+#endif
+`,
       };
     if (type !== "fragment") return null;
     const wgsl = language === ShaderLanguage.WGSL,
