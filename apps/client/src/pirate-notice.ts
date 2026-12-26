@@ -48,14 +48,24 @@ function patrolLine(db: Db) {
 /** The ship a pirate deals with, and how long the news stands that it stopped (s of this page). */
 let dealt: { shipId: string; until?: number } | undefined;
 
-/** The pirate that warns or shoots, while it can be seen: it often stands outside of the picture. */
+/** So long the mark leads to the wreck (s). */
+const WRECK_S = 300;
+/** The pirate that warns or shoots, or its wreck, while it can be seen: it often lies outside of the picture. */
 export function pirateMark(db: Db) {
-  for (const { shipId, stage } of db.ownPirateNotices.iter()) {
-    if (stage !== "warning" && stage !== "attack") continue;
+  let left;
+  for (const { shipId, stage, stageMicros } of db.ownPirateNotices.iter()) {
+    const wreck =
+      stage === "beaten" &&
+      serverSeconds([stageMicros]) - Number(stageMicros) / 1e6 < WRECK_S;
+    if (!wreck && stage !== "warning" && stage !== "attack") continue;
     const at = db.visibleShipMotion.shipId.find(shipId);
-    if (at)
-      return { key: `space:ship:${shipId}`, name: "Pirate", x: at.x, y: at.y };
+    if (!at) continue;
+    const name = wreck ? "Wreck" : "Pirate",
+      mark = { key: `space:ship:${shipId}`, name, wreck, x: at.x, y: at.y };
+    if (!wreck) return mark;
+    left = mark;
   }
+  return left;
 }
 
 /** `shipId`: the ship the player is aboard. `outside`: the key that shows the view outside, for a pilot who

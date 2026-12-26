@@ -92,7 +92,8 @@ it("names the key that lets the guns shoot back, and marks the pirate while it c
       pirateNotice(db, "own", { returnFire: { key: "T", on } })!.lines.join();
   expect(lines(false)).toContain("T: your guns shoot back");
   expect(lines(true)).toContain("by themselves");
-  expect(pirateMark(db)).toMatchObject({ x: 684, y: 0 });
+  expect(pirateMark(db)).toMatchObject({ x: 684, y: 0, wreck: false });
+  expect(pirateMark(world("beaten", { x: 684, y: 0 }))?.wreck).toBe(true);
   expect(pirateMark(world("attack"))).toBeUndefined();
   expect(pirateMark(world("leaving", { x: 684, y: 0 }))).toBeUndefined();
 });
