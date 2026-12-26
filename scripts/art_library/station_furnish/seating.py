@@ -58,7 +58,7 @@ def _(p):
     p.box("metal", (-0.86, 0.86), (-0.27, 0.27), (0.09, 0.28), 0.012, shade=GRAPHITE * 1.2)
     for s in (-1, 1):
         p.prism("primary", octagon(-0.37, 0.05, 0.37, 0.415, 0.10), s * 0.906 - 0.076, s * 0.906 + 0.076, "x", 0.032, 2)
-        with p.at(s * 0.98, 0, 0, s * pi / 2):
+        with p.at(s * 0.978, 0, 0, s * pi / 2):
             slashes(p, -0.12, 0.14, 0.11, -0.0015)
     for side in (0, 1):
         with p.at(0, 0, 0, pi * side):

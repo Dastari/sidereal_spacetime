@@ -160,20 +160,18 @@ def round_planter(p, r_in, r_soil, r_out, parts, h, back):
         else:
             p.prism("primary", sector(r_soil + 0.10, r_out - 0.02, a0, a1, 4), 0.09, 0.28, "z", 0.03, 2, skip_ends="0")
             p.prism("emit_b", sector(r_out - 0.03, r_out - 0.004, a0 + 0.06, a1 - 0.06, 4), 0.14, 0.195, "z", 0)
-            # Pads in the colour of the house: three rolls, one behind the other, with piping at the front.
+            # Pads in the colour of the house: rolls one behind the other, with piping at the front.
             m = 2 if (a1 - a0) * r_out > 1.3 else 1
             r0 = r_soil + (0.30 if back else 0.12)
             for i in range(m):
                 b0, b1 = a0 + (a1 - a0) * i / m + 0.006, a0 + (a1 - a0) * (i + 1) / m - 0.006
-                p.prism("secondary", sector(r0, r_out - 0.012, b0, b1, 3), 0.28, 0.38, "z", 0.03, 1, 0.85)
                 rolls = 3 if back else 2
                 for k2 in range(rolls):
                     q0, q1 = r0 + 0.01 + (r_out - r0 - 0.02) * k2 / rolls, r0 + 0.01 + (r_out - r0 - 0.02) * (k2 + 1) / rolls
-                    p.prism("secondary", sector(q0 + 0.006, q1 - 0.006, b0 + 0.004, b1 - 0.004, 3), 0.33, 0.42, "z", 0.04, 1, 1.35, skip_ends="0")
-                p.prism("accent", sector(r_out - 0.02, r_out, b0 + 0.004, b1 - 0.004, 3), 0.315, 0.345, "z", 0)
+                    p.prism("secondary", sector(q0 + 0.006, q1 - 0.006, b0 + 0.004, b1 - 0.004, 3), 0.28, 0.42, "z", 0.04, 1, 1.35, skip_ends="0")
+                p.prism("accent", sector(r_out - 0.025, r_out - 0.005, b0 + 0.004, b1 - 0.004, 3), 0.315, 0.345, "z", 0)
                 if back:
-                    p.prism("secondary", sector(r_soil + 0.07, r_soil + 0.29, b0, b1, 3), 0.37, 0.84, "z", 0.045, 1, 1.1)
-                    p.prism("primary", sector(r_soil + 0.09, r_soil + 0.27, b0 + 0.01, b1 - 0.01, 3), 0.82, 0.86, "z", 0.018, 1, skip_ends="0")
+                    p.prism("secondary", sector(r_soil + 0.07, r_soil + 0.29, b0, b1, 3), 0.37, 0.86, "z", 0.045, 1, 1.1, skip_ends="0")
             m = (a0 + a1) / 2
             r = r_out - seat * 0.35
             p.use(round(r * cos(m), 2), round(r * sin(m), 2), round((m - pi / 2) * 180 / pi) % 360, "sit")
