@@ -59,3 +59,41 @@ test("the two drums of the largest reactor turn round their own middle (#1695)",
   });
   engine.dispose();
 });
+
+test("remaining heat belongs to one nozzle, and losing the instruments clears the gauges", () => {
+  const engine = new NullEngine();
+  try {
+    const scene = new Scene(engine),
+      controls = playback();
+    const lamp = (name: string, metadata: Record<string, string>) => {
+      const mesh = CreateBox(name, {}, scene);
+      mesh.material = new PBRMaterial(name, scene);
+      mesh.metadata = metadata;
+      return mesh;
+    };
+    const hot = lamp("emit_a", { driveSource: "mount-a" }),
+      cold = lamp("emit_a", { driveSource: "mount-b" }),
+      trace = lamp("trace.1", { instrumentLamp: "mount:tank" });
+    controls.thrustByMount = new Map();
+    controls.generating = false;
+    controls.instruments = new Map([
+      ["mount:a", { heat: 1 }],
+      ["mount:tank", { load: 0.5 }],
+    ]);
+    const step = machineryMotion([hot, cold, trace], controls)!;
+    const glow = (mesh: typeof hot) =>
+      (mesh.material as PBRMaterial).emissiveIntensity;
+    step(0.05);
+    expect(glow(hot)).toBeGreaterThan(0);
+    expect(glow(cold)).toBe(0);
+    expect(glow(trace)).toBeGreaterThan(0);
+    controls.damage = new Map([["mount:a", 1]]);
+    step(0.05);
+    expect(glow(hot)).toBe(0);
+    controls.instruments = undefined;
+    step(0.05);
+    expect(glow(trace)).toBe(0);
+  } finally {
+    engine.dispose();
+  }
+});

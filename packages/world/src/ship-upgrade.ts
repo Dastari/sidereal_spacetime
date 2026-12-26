@@ -205,6 +205,7 @@ export const UPGRADE_REBUILT_SHIP_TABLES = [
   ["shipRest", "shipId"],
   ["shipRunning", "shipId"],
   ["shipCharge", "shipId"],
+  ["shipInstruments", "shipId"],
   ["shipRunningOrder", "shipId"],
   ["shipBurnerShown", "shipId"],
   ["shipFuelShown", "shipId"],

@@ -16,6 +16,12 @@ import {
   suspendShipShields,
   tickShipShields,
 } from "./ship-shields";
+import {
+  circulation,
+  readSamples,
+  sampleInstruments,
+  type DriveLoads,
+} from "./ship-instruments";
 import { applyPropulsionLoad } from "./ship-propellant";
 import { activeAutopilot } from "./ship-autopilot-order";
 import { laserPulseJ } from "@sidereal/sim/ship-defense";
@@ -772,6 +778,10 @@ export function stepShipPower(
     hasShip: boolean;
   }[] = [];
   const safetyRecheck = new Set<string>();
+  const instruments =
+    ctx.db.shipInstruments && tick / 20n > last.tick / 20n
+      ? new Map<string, DriveLoads>()
+      : undefined;
   // Hoist empty-table checks once per tick so resting and steady-state ships skip
   // hundreds of empty-table ABI lookups (#361).
   const hasSystemsDirty = tableNonEmpty(ctx.db.shipSystemsDirty);
@@ -925,7 +935,8 @@ export function stepShipPower(
       (hasSystemsDirty && ctx.db.shipSystemsDirty.shipId.find(shipId)) ||
       row.instanceRevision !== instance.revision
     ) {
-      if (safetyRecheck.has(shipId)) warnUnwokenDrift(shipId, "power");
+      if (safetyRecheck.has(shipId))
+        warnUnwokenDrift(shipId, "power", "systems");
       invalidate(ctx, shipId, previous, last.tick);
       continue;
     }
@@ -947,7 +958,8 @@ export function stepShipPower(
       : [];
     const compiled = compile(ctx, pinned, serviceRoutes, compileFlags);
     if (compiled.inputHash !== row.inputHash) {
-      if (safetyRecheck.has(shipId)) warnUnwokenDrift(shipId, "power");
+      if (safetyRecheck.has(shipId))
+        warnUnwokenDrift(shipId, "power", "compile");
       markShipSystemsDirty(ctx, shipId, "backfill");
       invalidate(ctx, shipId, previous, last.tick);
       continue;
@@ -1015,6 +1027,10 @@ export function stepShipPower(
       fieldActive,
       { hasRunningDark, hasDeviceSwitch, guns: jumpsShooting },
     );
+    const instrumentLoads: DriveLoads | undefined = instruments
+      ? new Map()
+      : undefined;
+    if (instrumentLoads) instruments!.set(shipId, instrumentLoads);
     const driveSupply = applyPropulsionLoad(
       ctx.db,
       shipId,
@@ -1030,6 +1046,7 @@ export function stepShipPower(
         motion,
         componentById: meta.componentById,
         deferFuelSave: true,
+        instrumentLoads,
       },
     );
     const disrupted = hasDisruption
@@ -1396,11 +1413,35 @@ export function stepShipPower(
       if (!shipRestOf(ctx.db, shipId)?.power)
         setShipRest(ctx.db, shipId, { power: true, checkedTick: tick });
     } else {
-      if (safetyRecheck.has(shipId)) warnUnwokenDrift(shipId, "power");
+      if (safetyRecheck.has(shipId))
+        warnUnwokenDrift(
+          shipId,
+          "power",
+          solveChanged
+            ? "supply"
+            : figuresChanged
+              ? "totals"
+              : chargeChanged
+                ? "charge"
+                : !devicesSteady
+                  ? "devices"
+                  : !driveSupply.steady
+                    ? "propulsion"
+                    : !shieldsSteady || (charging && strength.chargePerM2 !== 0)
+                      ? "shields"
+                      : !lasersSteady
+                        ? "lasers"
+                        : advanceBays && !advanceBays.steady
+                          ? "bays"
+                          : "activity",
+        );
       if (shipRestOf(ctx.db, shipId)?.power)
         setShipRest(ctx.db, shipId, { power: false });
     }
   }
+  if (instruments)
+    for (const shipId of current)
+      sampleInstruments(ctx.db, shipId, tick, instruments.get(shipId));
   // The shared stamp must never vouch for a ship this step did not solve, such as one
   // that left the island. The count keeps the normal step from decoding every row again.
   if (ctx.db.shipPowerState.count() !== BigInt(current.size))
@@ -1729,6 +1770,16 @@ export const powerDeviceProjection = t.row("ShipPowerDeviceStatus", {
   /** Watts into a store, or out of it when negative. */
   flowW: t.f64(),
 });
+export const instrumentProjection = t.row("ShipInstrumentStatus", {
+  id: t.string().primaryKey(),
+  shipId: t.string(),
+  mountId: t.string(),
+  heatPct: t.option(t.u8()),
+  fuelMlS: t.option(t.i32()),
+  fuelL: t.option(t.f64()),
+  airLps: t.option(t.f64()),
+  airOverCapacity: t.bool(),
+});
 const shorts = new Map<string, { supplyJson: string; shortJson: string }>();
 /** Written by the solve only when it changes, so this is read once and kept. */
 function shortOf(shipId: string, supplyJson: string) {
@@ -1809,6 +1860,44 @@ export function ownShipPowerDevices(ctx: ReadContext) {
         running,
         flowW: store?.flowW ?? 0,
       };
+    });
+  });
+}
+
+/** The ship's instruments are private. A watcher still sees the exhaust outside.
+ * An admitted crew member loses these readings with either grant. */
+export function ownShipInstruments(ctx: ReadContext) {
+  const { ids, actors } = readableShipsWithActors(ctx);
+  return [...ids].flatMap((shipId) => {
+    if (
+      !ctx.db.ship.id.find(shipId)?.owner.isEqual(ctx.sender) &&
+      !actors.some((actor) => isShipCrew(ctx, actor, shipId))
+    )
+      return [];
+    const all = [...fittedDevices(ctx.db, shipId)];
+    const samples = readSamples(ctx.db, shipId);
+    const air = circulation(ctx.db, shipId, all, currentShipPower(ctx, shipId));
+    return all.flatMap(({ id, mountId, definition }) => {
+      const plant = air?.get(id);
+      const tank = samples?.tanks[id];
+      const drive = /\/(ion-drive|thrust-block|resonance-drive|rcs)\./.test(
+        definition,
+      );
+      if (!drive && !tank && !plant) return [];
+      return [
+        {
+          id,
+          shipId,
+          mountId,
+          heatPct: drive
+            ? Math.round((samples?.heat[id] ?? 0) / 10)
+            : undefined,
+          fuelMlS: tank?.flow,
+          fuelL: tank && Math.floor(tank.ml / 1000),
+          airLps: plant && Math.round(plant.airLps * 10) / 10,
+          airOverCapacity: plant?.overCapacity ?? false,
+        },
+      ];
     });
   });
 }
