@@ -16,6 +16,10 @@ import { shipPart } from "@sidereal/content/ship-part-items";
 import cabinIcons from "../packages/content/src/cabin-icons.catalog.json";
 import gunIcons from "../packages/content/src/gun-icons.catalog.json";
 import handIcons from "../packages/content/src/item-icons.catalog.json";
+import {
+  technologyPieces,
+  technologyIcons,
+} from "@sidereal/content/technology-art";
 import partIcons from "../packages/content/src/ship-part-icons.catalog.json";
 import {
   gearPicture,
@@ -83,7 +87,12 @@ const builderParts = () =>
 /** Checksums of the models of ship parts, by part. */
 function partModels() {
   const plain = (id: string) => id.replace(/^(drive|module)\./, ""),
-    out = new Map(shipKit.pieces.map((p) => [plain(p.id), p.sha256]));
+    out = new Map(
+      [...shipKit.pieces, ...technologyPieces].map((p) => [
+        plain(p.id),
+        p.sha256,
+      ]),
+    );
   for (const p of partLooks.pieces) out.set(plain(p.part), p.sha256);
   for (const { id } of builderParts()) {
     const url = isJumpPart(id)
@@ -105,7 +114,8 @@ const COVERS: Record<string, string> = {
 };
 
 const partPicture = (id: string, modelNow?: string) => {
-  const pin = (partIcons.parts as Record<string, Pin>)[id],
+  const pin =
+      technologyIcons[id] ?? (partIcons.parts as Record<string, Pin>)[id],
     picture = `ship-components/icons-r001/${id}.webp`;
   return {
     model: "ship part " + id,

@@ -194,6 +194,7 @@ export async function deriveGlb(bytes, policy = POLICY) {
       const before = indices.length / 3;
       const material = source.materials?.[primitive.material];
       const protectedPrimitive =
+        policy.protectSlot?.test(material?.name ?? "") ||
         material?.alphaMode === "BLEND" ||
         material?.alphaMode === "MASK" ||
         material?.emissiveFactor?.some((c) => c > 0) ||

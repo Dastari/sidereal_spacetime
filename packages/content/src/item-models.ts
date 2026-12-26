@@ -5,6 +5,7 @@
  */
 import icons from "./item-icons.catalog.json";
 import cabinIcons from "./cabin-icons.catalog.json";
+import { technologyIcons } from "./technology-art";
 import partIcons from "./ship-part-icons.catalog.json";
 import {
   CREW_STUDY,
@@ -87,8 +88,10 @@ const CRATED = { key: "item.cargo_box" };
 const HELD_AS = new Map(INVENTORY_DEFINITIONS.map((d) => [d.id, d.crewItemId]));
 const ICONS: Readonly<Record<string, { sha256: string }>> = icons.items;
 /** Pictures of ship parts, baked by scripts/build_ship_part_icons.py from the models of the ships. */
-const PART_ICONS: Readonly<Record<string, { sha256: string }>> =
-  partIcons.parts;
+const PART_ICONS: Readonly<Record<string, { sha256: string }>> = {
+  ...partIcons.parts,
+  ...technologyIcons,
+};
 const partIconUrl = (id: string) =>
   `/assets/ship-components/icons-r001/${id}.webp?v=${PART_ICONS[id].sha256.slice(0, 8)}`;
 

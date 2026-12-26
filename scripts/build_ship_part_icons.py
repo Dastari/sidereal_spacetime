@@ -42,9 +42,9 @@ COVERS = {"engines": "ion-drive.md", "radiators": "radiator.md", "thrusters": "r
 AWAY = re.compile(r"^(magazine|point-defense|autocannon|laser-cannon|railgun|missile-pod|flak-cannon|plasma-turret|mining-laser|sensor-dish|tractor-projector|front-light|spot-light|reactor\.t[2-5])\.")
 
 
-def models():
-    """Every part a ship can have: its bag squares, if it is for sale, and the model of the same name in the ship kit."""
-    wanted = json.loads(subprocess.check_output([ROOT / "node_modules/.bin/tsx", "-e", """
+def part_cells():
+    """Inventory footprint by part, or None for a builder-only entry."""
+    return json.loads(subprocess.check_output([ROOT / "node_modules/.bin/tsx", "-e", """
         import {INVENTORY_DEFINITIONS} from './packages/content/src/inventory';
         import {shipPart} from './packages/content/src/ship-part-items';
         import {prefabComponentCatalogAt} from './packages/content/src/ship-prefab-catalog';
@@ -55,6 +55,11 @@ def models():
             const part = shipPart(d.id);
             return part ? [[part.id, [d.width, d.height]]] : [];
           })])));"""], cwd=ROOT))
+
+
+def models():
+    """Every part a ship can have: its bag squares, if it is for sale, and the model of the same name in the ship kit."""
+    wanted = {part: cells for part, cells in part_cells().items() if not re.search(r"\.t[2-5]\.", part)}
     # Better technologies have a picture as soon as they have a model, also while nobody can buy them yet.
     for piece in json.loads((ROOT / "packages/render/src/prefab-ship/orbital-kit.json").read_text())["pieces"]:
         if re.match(r"reactor\.t[2-5]\.", piece["id"]):
@@ -111,7 +116,7 @@ def bake(job):
     with tempfile.NamedTemporaryFile(suffix=".glb", dir=out) as model:
         model.write(spec["bytes"])
         model.flush()
-        view = VIEW["cabin" if "out" in spec else "away" if AWAY.match(part) else "pilot" if part == "console.navigation.sm" else "other"]
+        view = VIEW["cabin" if "out" in spec else "away" if spec.get("away", AWAY.match(part)) else "pilot" if part == "console.navigation.sm" else "other"]
         # `picture` counts from the left side of a hand item.
         cells, long = (spec["cells"], LONG_PX) if spec["cells"] else ([1, 1], ROW_PX)
         image = picture(part, Path(model.name), {}, cells, -108 - view, TILT, long // max(cells), clear_parts=part.startswith("warp-drive."))

@@ -39,9 +39,10 @@ import { placeItemModel } from "../../packages/render/src/item-model-view";
 import {
   fleetBytes,
   fleetMaterialChannel,
+  fleetPieces,
 } from "../../packages/render/src/prefab-ship/fleet-components";
 import cabinPins from "../../packages/render/src/prefab-ship/cabin-kit.json";
-import fleetPins from "../../packages/render/src/prefab-ship/orbital-kit.json";
+
 import {
   isShipKitSlot,
   roleSlotMaterial,
@@ -229,7 +230,7 @@ async function place(entry: Entry): Promise<TransformNode> {
     }
   } else if (entry.from === "ship" || entry.from === "fleet") {
     // The newer parts of ships are packed models with a checksum for a name.
-    const pin = [...fleetPins.pieces, ...cabinPins.pieces].find(
+    const pin = [...fleetPieces, ...cabinPins.pieces].find(
       ({ id }) => id === entry.id,
     );
     const asset = adopt(

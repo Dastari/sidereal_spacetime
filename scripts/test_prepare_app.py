@@ -290,10 +290,13 @@ class PrepareAppTests(unittest.TestCase):
                 fittings.add("dorsal." + piece)
             self.assertTrue(fittings.issubset({pin["id"] for pin in manifest["pieces"]}))
             for pin in manifest["pieces"]:
-                if pin["id"] in fittings or pin["id"].startswith(("module.", "drive.", "reactor.", "prop.props_", "bow.")):
+                if pin["id"] in fittings or pin["id"].startswith(("module.", "drive.", "reactor.", "far.reactor.", "prop.props_", "bow.")):
                     released.add(pin["sha256"])
             cabin = json.loads((root / "packages/render/src/prefab-ship/cabin-kit.json").read_text())
             released.update(pin["sha256"] for pin in cabin["pieces"])
+            for file in (root / "packages/content/src/technology-art").glob("*.json"):
+                released.update(pin["sha256"] for pin in json.loads(file.read_text())["pieces"])
+                self.assertFalse(list(public.rglob(file.stem + ".kit.gz")))
             self.assertEqual({p.stem for p in (public / "ship-components/fleet/plain").glob("*.bin")}, released)
             self.assertFalse(list(public.rglob("orbital.kit.gz")))
             # Replaced crew files are gone, and what replaced them is there.

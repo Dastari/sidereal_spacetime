@@ -720,6 +720,8 @@ def existing_ids(rows):
         (ROOT / "packages/render/src/prefab-ship/orbital-kit.json").read_text()
     )
     ids = {r["id"] for r in rows} | {piece["id"] for piece in pins["pieces"]}
+    for family in (ROOT / "packages/content/src/technology-art").glob("*.json"):
+        ids.update(piece["id"] for piece in json.loads(family.read_text())["pieces"])
     # The proposal calls a 0.5 m cube a half crate. The game calls it a
     # quarter crate by floor area. Keep taller pallet designs as proposals.
     aliases = {

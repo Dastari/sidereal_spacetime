@@ -191,6 +191,7 @@
     "./ship-materials": "./src/ship-materials.ts",
     "./part-plans": "./src/part-plans.ts",
     "./technology": "./src/technology.ts",
+    "./technology-art": "./src/technology-art.ts",
     "./technology-open": "./src/technology-open.ts",
     "./ship-room-stamps": "./src/ship-room-stamps.ts",
     "./ship-starts": "./src/ship-starts.ts",

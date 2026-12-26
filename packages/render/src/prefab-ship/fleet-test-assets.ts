@@ -1,3 +1,4 @@
+import { technologyPacks } from "@sidereal/content/technology-art";
 import { gunzipSync } from "node:zlib";
 import { manifest as pins } from "./orbital-kit";
 import cabin from "./cabin-kit.json";
@@ -21,6 +22,20 @@ export function fleetAsset(name: string) {
     for (const p of pins.pieces) {
       fleet.set(fleetUrl(p.sha256), archive.subarray(offset, offset + p.bytes));
       offset += p.bytes;
+    }
+    for (const [file, pack] of Object.entries(technologyPacks)) {
+      const name = file
+        .split("/")
+        .at(-1)!
+        .replace(/\.json$/, ".kit.gz");
+      const bytes = gunzipSync(
+        readFileSync(join(runtime, "../source/ship-kit/technology", name)),
+      );
+      offset = 0;
+      for (const p of pack.pieces) {
+        fleet.set(fleetUrl(p.sha256), bytes.subarray(offset, offset + p.bytes));
+        offset += p.bytes;
+      }
     }
     const cabinKit = gunzipSync(
       readFileSync(join(runtime, "../source/ship-kit/cabin-r001/cabin.kit.gz")),
