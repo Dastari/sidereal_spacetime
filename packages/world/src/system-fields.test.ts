@@ -311,8 +311,9 @@ test(
         expectedUnitPrice: BigInt(price * 2),
         expectedRevision: db.inventoryState.characterId.find(me).revision,
         operationId: `buy-${++n}`,
+        expectedShipId: shipId,
       };
-      player((ctx) => worldModule.buyShopItem(ctx, args));
+      player((ctx) => worldModule.buyShopFreight(ctx, args));
     };
     buy("part.mining-laser.sm", GUNS);
     const start = (commands: object[]) => {
