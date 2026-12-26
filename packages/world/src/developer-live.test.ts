@@ -1430,6 +1430,8 @@ describe("apply published developer:vessel design to a live ship", () => {
       load: false,
       note: "",
       queuedMicros: 1n,
+      destination: "",
+      craneSpeed: 0,
       revision: 1n,
     });
     expect(refused(applyReq)).toMatch("cargo transfer");

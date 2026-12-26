@@ -215,6 +215,7 @@ import OperatorSupplyFactoryLineReducer from "./operator_supply_factory_line_red
 import OperatorSupplyRepairBayReducer from "./operator_supply_repair_bay_reducer";
 import OperatorUpgradePrefabShipReducer from "./operator_upgrade_prefab_ship_reducer";
 import OperatorWipePlayerShipsReducer from "./operator_wipe_player_ships_reducer";
+import OrderDockCraneReducer from "./order_dock_crane_reducer";
 import OrderFactoryMachineReducer from "./order_factory_machine_reducer";
 import PickupGroundItemReducer from "./pickup_ground_item_reducer";
 import PlaceCargoContainerReducer from "./place_cargo_container_reducer";
@@ -368,6 +369,7 @@ import * as DeveloperSearchProcedure from "./developer_search_procedure";
 import * as DeveloperShopsProcedure from "./developer_shops_procedure";
 import * as DeveloperVesselProcedure from "./developer_vessel_procedure";
 import * as OperatorNewestPlanProcedure from "./operator_newest_plan_procedure";
+import * as PreviewDockCraneProcedure from "./preview_dock_crane_procedure";
 import * as PublishedStationPlanProcedure from "./published_station_plan_procedure";
 import * as ShipsAtCounterProcedure from "./ships_at_counter_procedure";
 
@@ -2594,6 +2596,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_supply_repair_bay", OperatorSupplyRepairBayReducer),
   __reducerSchema("operator_upgrade_prefab_ship", OperatorUpgradePrefabShipReducer),
   __reducerSchema("operator_wipe_player_ships", OperatorWipePlayerShipsReducer),
+  __reducerSchema("order_dock_crane", OrderDockCraneReducer),
   __reducerSchema("order_factory_machine", OrderFactoryMachineReducer),
   __reducerSchema("pickup_ground_item", PickupGroundItemReducer),
   __reducerSchema("place_cargo_container", PlaceCargoContainerReducer),
@@ -2749,6 +2752,7 @@ const proceduresSchema = __procedures(
   __procedureSchema("developer_shops", DeveloperShopsProcedure.params, DeveloperShopsProcedure.returnType),
   __procedureSchema("developer_vessel", DeveloperVesselProcedure.params, DeveloperVesselProcedure.returnType),
   __procedureSchema("operator_newest_plan", OperatorNewestPlanProcedure.params, OperatorNewestPlanProcedure.returnType),
+  __procedureSchema("preview_dock_crane", PreviewDockCraneProcedure.params, PreviewDockCraneProcedure.returnType),
   __procedureSchema("published_station_plan", PublishedStationPlanProcedure.params, PublishedStationPlanProcedure.returnType),
   __procedureSchema("ships_at_counter", ShipsAtCounterProcedure.params, ShipsAtCounterProcedure.returnType),
 );

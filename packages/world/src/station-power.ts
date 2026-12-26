@@ -14,6 +14,7 @@ import {
 import { STATION_DEFENCE } from "@sidereal/sim/station-defence";
 import { lineRoom } from "@sidereal/sim/factory-line-designs";
 import { CRANE_POWER_KW } from "@sidereal/content/gantry";
+import { dockCrane } from "@sidereal/sim/station-cargo";
 import { craneOf } from "@sidereal/sim/crane-work";
 import type world from "./index";
 import { stationServicesOf } from "@sidereal/content/station-services";
@@ -85,6 +86,7 @@ const fail = (message: string): never => {
   throw new SenderError(message);
 };
 
+const portals = new WeakMap<StationPowerNet, string[]>();
 const nets = new WeakMap<CompiledStation["plan"], StationPowerNet>();
 function netOf(station: CompiledStation): StationPowerNet | undefined {
   const services = stationServicesOf(
@@ -94,8 +96,16 @@ function netOf(station: CompiledStation): StationPowerNet | undefined {
   );
   if (!services) return undefined;
   let net = nets.get(station.plan);
-  if (!net)
+  if (!net) {
     nets.set(station.plan, (net = compileStationPower(station.plan, services)));
+    portals.set(
+      net,
+      (station.plan.cargoBays ?? []).flatMap((bay) => {
+        const dock = dockCrane(station.plan, bay);
+        return dock ? [dock.id] : [];
+      }),
+    );
+  }
   return net;
 }
 const versionOf = ({ services: s }: StationPowerNet) =>
@@ -210,11 +220,25 @@ function linesLoad(ctx: Context, stationId: string) {
   // Small databases of older tests lack the tables.
   const loads = [...(ctx.db.factoryLoad?.by_ship.filter(stationId) ?? [])],
     cranes = [...(ctx.db.stationCrane?.by_station.filter(stationId) ?? [])];
+  const jobs = [
+    ...(ctx.db.stationBeamJob?.by_station?.filter(stationId) ?? []),
+  ].filter((j) => j.craneSpeed);
   const station =
-    loads.length || cranes.length
+    loads.length || cranes.length || jobs.length
       ? stationStructureOf(ctx, stationId)
       : undefined;
   const sections = station && stationSections(station.plan);
+  if (station)
+    for (const job of jobs) {
+      const bay = station.plan.cargoBays?.find((b) => b.id === job.bayId);
+      const dock = bay && dockCrane(station.plan, bay);
+      const section = dock && sections?.ofRoom.get(dock.room);
+      if (section)
+        watts.set(
+          section,
+          (watts.get(section) ?? 0) + CRANE_POWER_KW.dock * 1000,
+        );
+    }
   for (const { craneId, stage } of cranes) {
     const crane = stage && station && craneOf(station.plan, craneId);
     const section = crane && sections?.ofRoom.get(crane.room);
@@ -371,7 +395,10 @@ function install(ctx: Context, stationId: string, net: StationPowerNet): Row {
       );
   let state = start;
   if (old) {
-    const equipment = new Set(net.services.equipment.map(({ id }) => id)),
+    const equipment = new Set([
+        ...net.services.equipment.map(({ id }) => id),
+        ...(portals.get(net) ?? []),
+      ]),
       sections = new Set(net.services.sections.map(({ id }) => id));
     for (const d of [...db.stationPowerDevice.by_station.filter(stationId)])
       if (!equipment.has(d.deviceId)) db.stationPowerDevice.id.delete(d.id);
@@ -412,7 +439,10 @@ const targets = (net: StationPowerNet, kind: FaultKind): ReadonlySet<string> =>
     ? net.switches
     : kind === "cut"
       ? net.routes
-      : new Set(net.services.equipment.map(({ id }) => id));
+      : new Set([
+          ...net.services.equipment.map(({ id }) => id),
+          ...(portals.get(net) ?? []),
+        ]);
 
 /** Many hits land between two changes of the power. Not a row: if it is lost it
  * is worked out again. One entry for each station. */

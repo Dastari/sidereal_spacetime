@@ -670,7 +670,7 @@ const crates = (n: number) => (n === 1 ? "1 crate" : `${n} crates`);
 function cargoNote({ aboard, waiting, flying, stored, wait }: Cargo) {
   if (flying || waiting)
     return [
-      flying && `${crates(flying)} in the beams.`,
+      flying && `${crates(flying)} moving.`,
       waiting && `${crates(waiting)} waiting${wait ? `: ${wait}` : "."}`,
     ]
       .filter(Boolean)
@@ -680,7 +680,7 @@ function cargoNote({ aboard, waiting, flying, stored, wait }: Cargo) {
     : "No crates aboard or at the station.";
 }
 function cargoButtons({ aboard, waiting, flying, stored }: Cargo) {
-  if (waiting || flying) return [{ id: "dock-stop", text: "Take crates back" }];
+  if (waiting || flying) return [{ id: "dock-stop", text: "Cargo queue" }];
   return [
     ...(aboard
       ? [{ id: "dock-unload", text: `Unload ${crates(aboard)}` }]

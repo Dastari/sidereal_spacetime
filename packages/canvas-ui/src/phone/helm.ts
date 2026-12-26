@@ -61,7 +61,7 @@ export function berthOrders(
     if (s.cargo.stored)
       orders.push(["load", "Load", () => a.moveCargo(true), s.pending]);
     if (s.cargo.waiting + s.cargo.flying)
-      orders.push(["stop", "Stop cargo", () => a.stopCargo(), s.pending]);
+      orders.push(["stop", "Cargo queue", () => a.stopCargo(), s.pending]);
   }
   if (s.gate?.guns !== undefined && a.keepGuns)
     orders.push([

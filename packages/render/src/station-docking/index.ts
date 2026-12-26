@@ -643,7 +643,7 @@ function createStation(
   const { quads, lights } = stationLights(plan);
   const glow = createGlowMesh(scene, outside, quads);
   const numbers = createNumbers(plan, scene, outside);
-  const cargo = createStationCargo(scene, root);
+  const cargo = createStationCargo(scene, root, factionId);
   const guns = createStationGuns(scene, root, plan, factionId);
   /** Collars, gates and hatches, once the kit's pieces are there. */
   let berths: ReturnType<typeof createBerths> | undefined;
@@ -838,6 +838,9 @@ function createStation(
           plan,
           state.cargo?.rows ?? [],
           state.cargo?.serverSeconds ?? 0,
+          sight === "all" ||
+            !!state.floorSeen?.("cargo") ||
+            !!state.cargo?.rows.some((row) => row.craneSpeed),
         )
       )
         changed = true;
