@@ -30,10 +30,11 @@ import {
 import { gateLook, gateLookOfPlan } from "@sidereal/content/jump-gates";
 import { prefabById } from "@sidereal/content/prefabs";
 import { depotOf, NAMED_BODIES } from "@sidereal/content/star-systems";
-import { hasDockingControl } from "@sidereal/content/station-plan";
+import { berthName, hasDockingControl } from "@sidereal/content/station-plan";
 import type { DbConnection } from "@sidereal/net";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
 import { prefabIdOfExterior } from "@sidereal/sim/ship-exterior";
+import { sizeShare } from "@sidereal/sim/ship-fight";
 import {
   stationOutlineDistance,
   worldToStation,
@@ -442,6 +443,22 @@ const depotAt = (
   return !!depot && Math.hypot(depot.x - at.x, depot.y - at.y) <= reachM;
 };
 
+const shipType = (db: Db, shipId: string) => {
+  const look = db.visibleShipDescriptions.shipId.find(shipId),
+    prefab = look && prefabIdOfExterior(look.publishedExteriorAssetId);
+  return prefab ? prefabById(prefab, look.appearanceRevision) : undefined;
+};
+/** Why the guns of the own ship do little to the hull of a larger one. Everybody sees that it is
+ * larger: no scan is needed for this. */
+function sizeText(db: Db, from: Observer, id: string) {
+  const own = from.pose === "space" ? undefined : shipType(db, from.shipId),
+    other = own && shipType(db, id),
+    less = other ? 1 - sizeShare(own.sizeClass, other.sizeClass) : 0;
+  return less
+    ? `Larger than your ship: its hull takes ${Math.round(less * 100)} % less from your guns. Its shield takes all.`
+    : undefined;
+}
+
 /** What stays the same while one looks at it: the numbers come from `targetReadings`. */
 export function targetDetails(
   c: DbConnection,
@@ -473,8 +490,7 @@ export function targetDetails(
         platform =
           iff?.platform ||
           look?.publishedExteriorAssetId === "prefab:fed.s.sentinel",
-        prefab = look && prefabIdOfExterior(look.publishedExteriorAssetId),
-        type = prefab ? prefabById(prefab, look.appearanceRevision) : undefined;
+        type = shipType(db, id);
       return card({
         ...contactPanel(
           key,
@@ -486,7 +502,7 @@ export function targetDetails(
         category: platform ? "Defense station" : "Ship",
         about: db.visibleShipTows.shipId.find(id)
           ? "Waits for a tow home."
-          : undefined,
+          : sizeText(db, from, id),
         vitals: contactVitals(key, intel),
       });
     }
@@ -619,8 +635,11 @@ export function targetReadings(
   from: Observer,
   places: SystemPlaces,
   approach?: DockingPanelState["approach"],
+  /** The station that one is inside of: nothing is far away there. */
+  inside?: string,
 ): TargetReading[] {
   if (approach) return approachReadings(approach);
+  if (inside && key === "space:station:" + inside) return [];
   const at = targetAt(c.db, key, from, places);
   if (!at) return [];
   const x = at.x - from.x,
@@ -819,15 +838,16 @@ export function targetNear(
 ): TargetHint | undefined {
   const station = docking && "space:station:" + docking.stationId;
   if (docking?.phase && station !== selected) {
-    const way = docking.approach?.text;
+    const way = docking.approach?.text,
+      name = berthName({ id: docking.berthId, kind: docking.kind });
     return {
       id: station!,
       text:
         docking.phase === "docked"
           ? "Select the station to undock"
           : way
-            ? `Berth ${docking.berthId}: ${way}`
-            : `Berth ${docking.berthId}`,
+            ? `${name}: ${way}`
+            : name,
     };
   }
   // The nearer one of the two.

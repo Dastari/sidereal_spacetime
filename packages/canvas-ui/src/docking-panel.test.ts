@@ -23,12 +23,16 @@ const base: DockingPanelState = {
 function draw(
   panel: ReturnType<typeof createDockingPanel>,
   change: Partial<DockingPanelState> = {},
+  room = area,
 ) {
   const buttons = new Map<string, () => void>();
-  const words: string[] = [];
+  const words: string[] = [],
+    labels: string[] = [];
   const ui = serviceTestUi({
-    button: ((id: string, _label: string, _r: unknown, run: () => void) =>
-      buttons.set(id, run)) as never,
+    button: ((id: string, label: string, _r: unknown, run: () => void) => {
+      buttons.set(id, run);
+      labels.push(label);
+    }) as never,
     text: ((text: string) => words.push(text)) as never,
   });
   const actions = {
@@ -43,11 +47,11 @@ function draw(
     keepGuns: vi.fn(),
   };
   const changed = vi.fn();
-  const rect = panel.draw(ui, area, { ...base, ...change }, actions, changed);
+  const rect = panel.draw(ui, room, { ...base, ...change }, actions, changed);
   const toggles = new Map(
     ui.hits.map((hit) => [hit.id, () => void hit.action?.()]),
   );
-  return { buttons, toggles, words, actions, changed, rect };
+  return { buttons, labels, toggles, words, actions, changed, rect };
 }
 
 it("lets a ship ask that this page does not know (#1603)", () => {
@@ -168,6 +172,39 @@ it("says when a berth is no longer kept, but not after the pilot gave it up", ()
   // The answer of the server takes a moment.
   draw(panel, kept);
   expect(draw(panel).words.join(" ")).not.toContain(lost);
+});
+
+it("calls a landing pad a pad, in the list and afterwards", () => {
+  const panel = createDockingPanel(),
+    pad = { kind: "pad", place: "Landing pads" } as const;
+  draw(panel, { free: [{ id: "P2", ...pad }] }).buttons.get("dock-ask")!();
+  expect(draw(panel, { free: [{ id: "P2", ...pad }] }).labels).toContain(
+    "Pad P2",
+  );
+  draw(panel, { phase: "assigned", berthId: "P2", kind: "pad" });
+  expect(draw(panel).words.join(" ")).toContain("Pad P2 is no longer kept");
+});
+
+it("lets a ship that waits for one berth take another one (#1682)", () => {
+  const panel = createDockingPanel(),
+    hold = { phase: "hold", queue: 1 },
+    closed = draw(panel, hold);
+  expect([...closed.buttons.keys()]).toEqual(["dock-other", "dock-cancel"]);
+  closed.buttons.get("dock-other")!();
+  const open = draw(panel, hold);
+  expect([...open.buttons.keys()]).toEqual([
+    "dock-any",
+    "dock-N1",
+    "dock-N2",
+    "dock-H2",
+    "dock-cancel",
+  ]);
+  open.buttons.get("dock-N1")!();
+  expect(open.actions.requestBerth).toHaveBeenCalledWith("N1");
+  // Nothing is free: it can only wait or leave.
+  expect([
+    ...draw(createDockingPanel(), { ...hold, free: [] }).buttons.keys(),
+  ]).toEqual(["dock-cancel"]);
 });
 
 it("offers the queue, undocking and nothing at all when a ship cannot dock", () => {
@@ -334,4 +371,27 @@ it("shows a jump gate with its own command and no berths", () => {
   );
   buttons.get("gate-open")!();
   expect(actions.useGate).toHaveBeenCalledWith("open");
+});
+
+it("is one row with the next thing to do where nothing else fits", () => {
+  const panel = createDockingPanel(),
+    low = { ...area, h: 60 };
+  const asked = draw(panel, {}, low);
+  expect(asked.rect.h).toBeLessThanOrEqual(60);
+  asked.buttons.get("dock-ask")!();
+  // There is no room to choose: any berth.
+  expect(asked.actions.requestBerth).toHaveBeenCalledWith("");
+  const jump = draw(
+    panel,
+    {
+      gate: {
+        ...{ title: "Ready", tone: "ready", text: "Hold still." },
+        command: { id: "open", text: "Charge" },
+      },
+    },
+    low,
+  );
+  jump.buttons.get("gate-open")!();
+  expect(jump.actions.useGate).toHaveBeenCalledWith("open");
+  expect(jump.words).toContain("Hold still.");
 });

@@ -244,6 +244,14 @@ export function tankPort(m: MachineSpot, lane = 0) {
   return { x, y, position, normal };
 }
 
+/** The floor under the tanks of a line. */
+export function tankCells(layout: FactoryLayout) {
+  return (layout.tanks ?? []).flatMap((t) => {
+    const machine = layout.machines.find((m) => m.id === t.machine);
+    return (machine && tankPort(machine, t.lane)) || [];
+  });
+}
+
 /** Everything looked up while snapping. Rebuild after a layout change. */
 export class FloorIndex {
   readonly pieces = new Map<string, ConveyorPiece>();

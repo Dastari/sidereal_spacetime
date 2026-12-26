@@ -1,6 +1,10 @@
 import { expect, test } from "vitest";
+import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
+import { WILD_GATES } from "@sidereal/content/wild-gates";
 import { shipPart } from "@sidereal/content/ship-part-items";
+import { levelStart } from "@sidereal/sim/progression";
+import { CAPTAIN } from "@sidereal/sim/ship-captain";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import * as worldModule from "./index";
 import { damageComponent } from "./combat-damage";
@@ -13,13 +17,14 @@ import { runningQuest } from "./rules/definitions";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
+import { applyShipStrike } from "./ship-strike";
 import { shipPrefabBinding } from "./ship-logic";
 
 const BASE = PIRATE_BASES[0];
 type Visit = ReturnType<typeof visit>;
 
 /** One player at the helm of a small ship, at the ice rocks in Acubens. */
-function visit(subject: string, { cargo = true, on = true } = {}) {
+function visit(subject: string, { cargo = true, on = true, base = BASE } = {}) {
   const ship = pilotedShip(subject, FED_WREN_PLAN_PIN),
     { db, shipId } = ship;
   ship.operator((ctx) => {
@@ -32,7 +37,7 @@ function visit(subject: string, { cargo = true, on = true } = {}) {
       systemId: ACUBENS.id,
     });
   });
-  ship.move({ systemId: ACUBENS.id, x: BASE.x, y: BASE.y, vx: 0, vy: 0 });
+  ship.move({ systemId: ACUBENS.id, x: base.x, y: base.y, vx: 0, vy: 0 });
   const hold = `${subject}-crate`;
   ship.operator((ctx) => addGridCrate(ctx.db, shipId, hold));
   const load = (goods: boolean) =>
@@ -49,16 +54,16 @@ function visit(subject: string, { cargo = true, on = true } = {}) {
   const turn = (to: boolean, n: number) =>
     ship.operator((ctx) =>
       worldModule.operatorSetPirateBase(ctx, {
-        ...{ operationId: `${subject}-base-${n}`, baseId: BASE.id },
+        ...{ operationId: `${subject}-base-${n}`, baseId: base.id },
         ...{ on: to, ships: 1 },
       }),
     );
   if (on) turn(true, 1);
   const pirate = () => [...db.pirateShip.iter()][0];
   return {
-    ...{ ...ship, load, turn, pirate },
+    ...{ ...ship, load, turn, pirate, base },
     at: () => shipMotionOf(db, pirate()!.shipId)!,
-    stock: () => db.pirateBase.id.find(BASE.id)!.stock,
+    stock: () => db.pirateBase.id.find(base.id)!.stock,
     until(done: () => boolean, most: number) {
       for (let i = 0; i < most; i += 2) {
         if (done()) return i;
@@ -68,9 +73,12 @@ function visit(subject: string, { cargo = true, on = true } = {}) {
     },
     news: () =>
       (
-        worldModule.ownPirateNotices as unknown as (
-          ctx: object,
-        ) => { stage: string; name: string; attackMicros: bigint }[]
+        worldModule.ownPirateNotices as unknown as (ctx: object) => {
+          stage: string;
+          name: string;
+          attackMicros: bigint;
+          fromLevel: number;
+        }[]
       )(ship.harness.viewContext(ship.pilot.auth))[0],
     breakPart: (mount: string, shipId = pirate()!.shipId) =>
       ship.operator((ctx) =>
@@ -110,7 +118,7 @@ const near = (v: Visit, m = 380) => {
   // The test database cannot be read from outside while a step is open.
   const { shipId } = v.pirate()!;
   v.operator((ctx) => {
-    const spot = { x: BASE.x, y: BASE.y + m },
+    const spot = { x: v.base.x, y: v.base.y + m },
       { cellX, cellY } = spatialCell(spot);
     saveShipMotion(ctx.db, {
       ...shipMotionOf<ShipMotionRow>(ctx.db, shipId)!,
@@ -229,10 +237,10 @@ test("it warns a ship with cargo, fights by the rules of guns, flees damaged, an
   expect(shells + flak).toBeLessThan(2 * (300 + 160));
   for (const mount of ["block", "block-b", "small"]) v.breakPart(mount);
   v.until(() => v.pirate()!.stage === "beaten", 200);
-  // The rest floats beside the wreck, once, and nothing stays aboard.
+  // A third of the rest floats beside the wreck, once, and nothing stays aboard.
   expect(adrift(v, warned.shipId)).toEqual({
-    "ship-ammo-ac-30mm": shells,
-    "ship-ammo-flak-40mm": flak,
+    "ship-ammo-ac-30mm": Math.floor(shells / 3),
+    "ship-ammo-flak-40mm": Math.floor(flak / 3),
   });
   expect([loaded(v, warned.shipId), aboard(v, warned.shipId)]).toEqual([
     {},
@@ -257,7 +265,7 @@ test("it warns a ship with cargo, fights by the rules of guns, flees damaged, an
   const parts = [
     ...v.db.inventoryItem.by_container.filter(pile.containerId),
   ].filter((i) => shipPart(i.definitionId));
-  expect(parts).toHaveLength(2);
+  expect(parts).toHaveLength(1);
   for (const { definitionId } of parts)
     expect(definitionId).not.toMatch(/autocannon|thrust-block/);
 
@@ -287,13 +295,16 @@ test("a ship without cargo is left alone, and alone the pirate goes home whole",
   expect(v.pirate()!.stage).toBe("patrol");
   v.load(true);
   v.until(() => v.pirate()!.stage === "warning", 40);
-  // Without a helm a ship can neither steer nor shoot: the pirate lets it be until it is patched.
-  v.breakPart("helm", v.shipId);
-  v.until(() => v.pirate()!.stage === "patrol", 20);
-  v.operator((ctx) =>
-    ctx.db.shipComponentDamage.id.delete(`${v.shipId}|mount:helm`),
-  );
-  v.until(() => v.pirate()!.stage === "warning", 40);
+  // Without a helm or a computer a ship can neither steer nor shoot: the pirate lets it be until that
+  // is patched.
+  for (const part of ["helm", "core"]) {
+    v.breakPart(part, v.shipId);
+    v.until(() => v.pirate()!.stage === "patrol", 20);
+    v.operator((ctx) =>
+      ctx.db.shipComponentDamage.id.delete(`${v.shipId}|mount:${part}`),
+    );
+    v.until(() => v.pirate()!.stage === "warning", 40);
+  }
   // Cargo dropped: it loses interest.
   v.load(false);
   v.until(() => v.pirate()!.stage === "patrol", 20);
@@ -342,6 +353,81 @@ test("without rounds in guns and crate a pirate breaks off, and brings no new on
   v.stepWorldTicks(200);
   expect(loaded(v, shipId)).toEqual({});
 }, 240_000);
+
+test("no pirate waits right behind a gate or beside its station", () => {
+  const gates = [{ systemId: ACUBENS.id, ...ACUBENS.gate }, ...WILD_GATES];
+  for (const base of PIRATE_BASES) {
+    // Counted from the station.
+    if (base.station)
+      expect(Math.hypot(base.x, base.y)).toBeGreaterThan(
+        PIRATES.areaM + PIRATES.followM + PIRATES.stationM,
+      );
+    else
+      for (const gate of gates.filter((g) => g.systemId === base.systemId))
+        // More than 40 seconds straight on from the gate.
+        expect(
+          Math.hypot(base.x - gate.x, base.y - gate.y) - PIRATES.areaM,
+        ).toBeGreaterThan(40 * SHIP_FLIGHT_SPEED.forward);
+  }
+});
+
+test("at the wild gate it tells a crew below its level so, and does them no harm", () => {
+  const base = PIRATE_BASES.find(({ id }) => id === "alisio")!,
+    v = visit("pirate-watch", { base });
+  v.until(() => !!v.pirate(), 160);
+  near(v);
+  v.until(() => v.pirate()!.stage === "watching", 40);
+  expect(v.news()).toMatchObject({ stage: "watching", fromLevel: 8 });
+  // Longer than a warning.
+  v.stepWorldTicks(25 * 20);
+  expect(v.pirate()!.stage).toBe("watching");
+  hitBy(v, v.pirate()!.shipId);
+  v.until(() => v.pirate()!.stage === "attack", 20);
+}, 120_000);
+
+test("a pirate spares beginners, and nobody else", () => {
+  const v = visit("pirate-fair");
+  v.until(() => !!v.pirate(), 160);
+  const { shipId } = v.pirate()!;
+  /** What arrives of 100. */
+  const strike = (from: string, to: string) => {
+    let got = 0;
+    v.operator((ctx) => {
+      const hit = applyShipStrike(
+        ctx,
+        from,
+        to,
+        [0, 0],
+        100,
+        "kinetic",
+        "test",
+      );
+      if (typeof hit !== "string") got = hit.structural + hit.damage;
+    });
+    return got;
+  };
+  const level = (to: number) =>
+    v.operator((ctx) => {
+      const { characterId } = v,
+        experience = BigInt(levelStart(to)),
+        old = ctx.db.characterProgress.characterId.find(characterId);
+      if (old)
+        ctx.db.characterProgress.characterId.update({ ...old, experience });
+      else
+        ctx.db.characterProgress.insert({
+          ...{ characterId, experience, treeRevision: 0n, lastOperationId: "" },
+          ...{ day: 0, dayBonus: 0, hourStartMicros: 0n, hourPaid: 0 },
+          ...{ gainSequence: 0n, gainDeed: "", gainSkill: "", gainAmount: 0 },
+          gainMicros: 0n,
+        });
+    });
+  level(CAPTAIN.mildLevel);
+  const mild = strike(shipId, v.shipId);
+  level(CAPTAIN.fullLevel);
+  const full = strike(shipId, v.shipId);
+  expect(full).toBeGreaterThan(0);
+  expect(mild / full).toBeCloseTo(CAPTAIN.mildShare);
+}, 60_000);
 
 /** The supply ship of the depot at the gate (#1441), due in so many seconds. */
 function expectSupplies(v: Visit, name: string, seconds: number) {

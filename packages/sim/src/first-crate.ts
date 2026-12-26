@@ -5,7 +5,7 @@
  */
 import type { CargoContainerSizeClass } from "@sidereal/content/cargo-containers";
 import {
-  prefabCargoGrids,
+  reservedCargoGrids,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
 import {
@@ -23,11 +23,12 @@ export const FIRST_CRATES: readonly {
   { sizeClass: "cargo-crate-small", label: "Small crate" },
 ];
 
-/** The biggest that stands on a cargo grid of this ship. Undefined: it has none. */
+/** The biggest that stands on a cargo grid of this ship. Undefined: it has none. A hold that a player
+ * built came without a crate. */
 export function firstCrate(
   ship: Pick<ShipPrefabDocumentV1, "rooms">,
 ): CargoContainerSizeClass | undefined {
-  const grids = prefabCargoGrids(ship);
+  const grids = reservedCargoGrids(ship);
   return FIRST_CRATES.find(({ sizeClass }) =>
     [0, 1].some((turns) => {
       const { width, height } = cargoFootprintForRotation(

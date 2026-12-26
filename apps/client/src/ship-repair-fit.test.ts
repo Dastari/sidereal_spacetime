@@ -1,11 +1,13 @@
 import { expect, test } from "vitest";
 import type { DbConnection } from "@sidereal/net";
 import { prefabById } from "@sidereal/content/prefabs";
+import { prefabMountObjectId } from "@sidereal/sim/prefab-ship-systems";
 import { buildShipComponentCatalog } from "@sidereal/content/ship-components-source";
 import {
   availablePatchKits,
   describeFrameKind,
   enrichMountDirectoryEntries,
+  withRepairBays,
   hullDamageDirectoryEntries,
   runInstallMountFrame,
   runRepairShipVoxel,
@@ -267,4 +269,29 @@ test("mount fitting evaluates bag compatibility and calls install/socket/unsocke
     expectedRevision: 2n,
     targetContainerId: "pack",
   });
+});
+
+test("the entry of a drone bay on the Mounts page finds the bay of this ship (#1241)", () => {
+  const bay = (shipId: string, canTransfer: boolean) => ({
+    ...{ shipId, canTransfer, deviceId: `bay of ${shipId}` },
+    // As the server writes it.
+    ...{ mountId: prefabMountObjectId("drones"), enabled: true, patches: 2 },
+  });
+  const db = makeDb({
+    ownRepairBays: [bay("ship-2", false), bay("ship-1", true)],
+  });
+  const entry = (mount: string) => ({
+    ...{ id: prefabMountObjectId(mount), group: "Mounts" as const },
+    ...{ name: mount, status: "", details: [], links: [], ports: [] },
+  });
+  const [drones, core] = withRepairBays(
+    [entry("drones"), entry("core")],
+    db,
+    "ship-1",
+  );
+  expect(drones!.repairBay).toEqual({
+    ...{ deviceId: "bay of ship-1", enabled: true, patches: 2 },
+    inReach: true,
+  });
+  expect(core!.repairBay).toBeUndefined();
 });

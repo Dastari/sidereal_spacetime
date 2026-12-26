@@ -31,7 +31,7 @@ export const pirateShip = table(
     /** `CaptainStage` */
     stage: t.string(),
     stageMicros: t.u64(),
-    /** The ship it warns or fights, or fought last. */
+    /** The ship it comes nearer to, warns or fights, or fought last. */
     targetShipId: t.string(),
     /** The part of the target it aims at, as in `ship_component_damage`. */
     aimAt: t.string(),
@@ -41,7 +41,7 @@ export const pirateShip = table(
     aloneMicros: t.u64(),
   },
 );
-/** For everybody aboard the ship it warns or fights. Stage `hunting`: it shoots at a supply ship, and
+/** For everybody aboard the ship it watches, warns or fights. Stage `hunting`: it shoots at a supply ship, and
  * everybody in that system hears the call for help. */
 export const ownPirateNoticeProjection = t.row("PirateNotice", {
   shipId: t.string().primaryKey(),
@@ -50,4 +50,6 @@ export const ownPirateNoticeProjection = t.row("PirateNotice", {
   stageMicros: t.u64(),
   /** It opens fire then, if it warns. */
   attackMicros: t.u64(),
+  /** It takes cargo from crews of this level on. */
+  fromLevel: t.u32(),
 });

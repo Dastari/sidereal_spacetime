@@ -1,4 +1,3 @@
-import { AMBIENCE_LOOKS } from "@sidereal/content/ambience";
 import { newSystemMap } from "@sidereal/content/system-map";
 import { newMapZone, type MapZone } from "@sidereal/content/zones";
 import { expect, it } from "vitest";
@@ -28,7 +27,8 @@ const map = (...zones: Partial<MapZone>[]) =>
 const at = (region: ReturnType<typeof map>, x: number) =>
   prepareAmbience(region)({ x, y: 0, height: 0 });
 
-const DARK = fullAreaAmbience({ look: "dark-field" }).fog!;
+const LOOK = fullAreaAmbience({ look: "dark-field" }),
+  DARK = LOOK.fog!;
 it("changes over the width of the edge, and the higher area wins", () => {
   const region = map(
     { ambience: { look: "dark-field" }, backgroundId: "green-storm" },
@@ -77,9 +77,7 @@ it("never cuts: a jump into the middle of an area takes seconds", () => {
   expect(most).toBeLessThan(0.02);
   expect(last.fog.density).toBeCloseTo(DARK.density!, 2);
   expect(green(last)).toBeGreaterThan(0.99);
-  expect(last.effects.map((e) => e.name)).toEqual(
-    Object.keys(AMBIENCE_LOOKS["dark-field"]!.effects!),
-  );
+  expect(last.effects.map((e) => e.name)).toEqual(Object.keys(LOOK.effects!));
 });
 
 it("shows lightning as often as asked and never three flashes in a second", () => {

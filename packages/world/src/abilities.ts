@@ -90,7 +90,7 @@ import { stepNumb } from "./numb";
 import { placeGear, stepGear } from "./placed-gear";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { createReachChecker } from "./repair-bay";
-import { pileMassKg } from "./salvage";
+import { holdsLoot, pileMassKg } from "./salvage";
 import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { linePile } from "./ship-salvage-beam";
@@ -129,6 +129,7 @@ import { markShipSystemsDirty } from "./ship-systems-dirty";
 import { saveAfterburner } from "./shown-figures";
 import { clearThrow, peopleNear } from "./people-near";
 import { stationPlaceOf } from "./station-visit";
+import { stepStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -428,7 +429,10 @@ const USE: Readonly<
     const { lineReachM } = ABILITY_RULES,
       line = lineFrom(ctx, actor);
     if (!line) fail("Stand at an open airlock of a ship");
-    if (owned.has("throw-line+") && throwAtPile(ctx, actor, line, aim)) {
+    const holdsKg = owned.has("throw-line+")
+      ? ABILITY_RULES.lineMassMasteredKg
+      : ABILITY_RULES.lineMassKg;
+    if (throwAtPile(ctx, actor, line, aim, holdsKg)) {
       setWait(ctx, actor.id, id, waitMs);
       return;
     }
@@ -616,7 +620,7 @@ export function pushedDrives(ctx: Context, shipId: string) {
 }
 /** Once a second every pushed part pays for it, until its time or its health runs out. */
 function stepPushed(ctx: Context, now: bigint) {
-  const second = (now / 50_000n) % 20n === 0n;
+  const second = stepStarts(now, 1_000_000n);
   for (const row of [...ctx.db.pushedPart.iter()]) {
     const { id, shipId, objectId } = row,
       worn = () => {
@@ -664,8 +668,10 @@ export function redline(
     )
   )
     return false;
-  const second = ctx.timestamp.microsSinceUnixEpoch / 50_000n;
-  if (burner.heat >= 1 && second % 20n === 0n)
+  if (
+    burner.heat >= 1 &&
+    stepStarts(ctx.timestamp.microsSinceUnixEpoch, 1_000_000n)
+  )
     for (const { id } of rows)
       wearComponent(ctx, shipId, id, ABILITY_RULES.redlineWear);
   return true;
@@ -796,15 +802,16 @@ function lineFrom(ctx: Context, actor: Actor) {
       !hullBetween(ctx, motion.systemId, { x, y }, body),
   };
 }
-/** The mastered line: pull in the loose crate or wreckage you look at. False when a person is nearer
+/** Pull in the loose crate or wreckage you look at. False when a person is nearer
  * to where you look, or nothing floats there. */
 function throwAtPile(
   ctx: Context,
   actor: Actor,
   line: NonNullable<ReturnType<typeof lineFrom>>,
   aim: number,
+  holdsKg: number,
 ) {
-  const { lineReachM, lineMassKg } = ABILITY_RULES,
+  const { lineReachM } = ABILITY_RULES,
     now = ctx.timestamp.microsSinceUnixEpoch;
   /** How far it is off the way the thrower looks. */
   const off = (at: { x: number; y: number }) => {
@@ -817,7 +824,9 @@ function throwAtPile(
   const pile = nearest(
     [...ctx.db.salvageContainer.by_system.filter(line.systemId)]
       .filter((row) => !row.shipId && row.expiresMicros > now)
-      .filter((row) => line.farM(row) <= lineReachM),
+      .filter((row) => line.farM(row) <= lineReachM)
+      // An emptied one is still there for the server, but nobody sees it.
+      .filter((row) => holdsLoot(ctx, row.containerId)),
   );
   if (!pile) return false;
   const person = nearest(
@@ -828,11 +837,12 @@ function throwAtPile(
         !isDead(ctx, body.characterId),
     ),
   );
-  if (person && off(person) <= off(pile)) return false;
-  if (!canAccessShipCargo(ctx, line.shipId, actor, now))
-    fail("You may not use the hold of this ship");
-  if (pileMassKg(ctx, pile) > lineMassKg)
-    fail(`It is too heavy for a line. It holds ${lineMassKg} kg`);
+  const may = canAccessShipCargo(ctx, line.shipId, actor, now),
+    heavy = pileMassKg(ctx, pile) > holdsKg;
+  // Somebody to save goes before goods that cannot come in.
+  if (person && (!may || heavy || off(person) <= off(pile))) return false;
+  if (!may) fail("You may not use the hold of this ship");
+  if (heavy) fail(`It is too heavy for your line. It holds ${holdsKg} kg`);
   if (!line.clear(pile)) fail("Something is in the way");
   const seconds = linePile(
     ctx,
@@ -943,7 +953,7 @@ export function stepAbilities(ctx: Context) {
   if (db.slowDose.count())
     for (const dose of [...db.slowDose.iter()]) stepDose(ctx, dose, now);
   // Nothing below needs more than a quarter of a second.
-  if ((now / 50_000n) % 5n !== 0n) return;
+  if (!stepStarts(now, 250_000n)) return;
   if (db.juryRig.count())
     for (const rig of [...db.juryRig.iter()]) {
       const part = db.shipComponentDamage.id.find(rig.id);

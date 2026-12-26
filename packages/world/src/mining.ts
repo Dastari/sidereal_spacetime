@@ -92,8 +92,7 @@ import {
 import { spaceObserver } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
-import { loadRig, pilot } from "./ship-mount-activation";
-import { mountDisabled } from "./ship-shields";
+import { mountWithoutPower, pilot } from "./ship-mount-activation";
 import { rememberedContacts, vicinityOf } from "./ship-place";
 import { rockInStation } from "./station-rocks";
 import { isShipLockedInTransit } from "./transit-gate";
@@ -119,10 +118,7 @@ function idleLaser(ctx: Context, shipId: string, mountId: string) {
     "destroyed"
   )
     return "The mining laser is destroyed";
-  return mountDisabled(ctx, shipId, mountId) ||
-    !loadRig(ctx, shipId)?.ready(mountId)
-    ? "The mining laser has no power"
-    : undefined;
+  return mountWithoutPower(ctx, shipId, mountId, "mining laser");
 }
 
 /** Write a throttled per-ship mining status notice (e.g. "Cargo full"). */

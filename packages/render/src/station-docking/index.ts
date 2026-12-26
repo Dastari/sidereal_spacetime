@@ -6,6 +6,7 @@
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -29,6 +30,7 @@ import {
   berthHalfM,
   berthLamps,
   berthRoute,
+  gateSignal,
   holdRings,
   lampLevel,
   lampSignal,
@@ -51,6 +53,7 @@ import {
   type ShipOverChannel,
 } from "@sidereal/sim/station-channel";
 import { stationToWing } from "@sidereal/sim/station-structure";
+import { buildShadersAhead, framePassed } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
 import type { StationMounts } from "../ship-activation";
 import type { StationField } from "../ship-shield-wave";
@@ -80,7 +83,14 @@ import {
   stationBerthSigns,
   stationRoofCodes,
 } from "./roof-codes";
-import { solidBuilder, solidMaterial } from "./solids";
+import {
+  GATE_PRINT,
+  GATE_SHAPES,
+  LANE_UP_M,
+  createLaneGates,
+  gateBoard,
+  gateLights,
+} from "./lane-gates";
 
 export type { PadNow } from "./pad";
 /** A ship on a landing pad, on its way down or up, or below. */
@@ -275,7 +285,8 @@ type Light = {
   run: number;
 } & (
   | { kind: "lamp"; lamp: LaneLamp; oneWay: boolean }
-  | { kind: "gate" | "ring"; laneId: string }
+  | { kind: "ring"; laneId: string }
+  | { kind: "gate"; laneId: string; face: boolean; oneWay: boolean }
   | { kind: "berth"; berthId: string }
   | { kind: "hatch"; berthId: string; inside: boolean; eva: boolean }
   | { kind: "steady"; mouth?: string }
@@ -374,24 +385,14 @@ export function stationLights(plan: StationPlan) {
       kind: "berth",
       berthId,
     });
-  for (const gate of laneGates(plan)) {
-    const across: StationPoint = [-gate.dir[1], gate.dir[0]];
-    for (const side of [-1, 1])
-      add(
-        flat(
-          GlowShape.Lamp,
-          [
-            gate.at[0] + across[0] * gate.halfM * side,
-            gate.at[1] + across[1] * gate.halfM * side,
-          ],
-          8,
-          GATE_POST_M + 0.4,
-        ),
-        colorOf(gate.laneId),
-        1.2,
-        { kind: "gate", laneId: gate.laneId },
-      );
-  }
+  for (const gate of laneGates(plan))
+    for (const { quad, gain, part } of gateLights(gate))
+      add(quad, colorOf(gate.laneId), gain, {
+        kind: "gate",
+        laneId: gate.laneId,
+        face: part === "face",
+        oneWay: oneWay(gate.laneId),
+      });
   for (const ring of holdRings(plan))
     add(
       flat(GlowShape.Ring, ring.at, 17, LANE_UP_M + 0.3),
@@ -485,13 +486,9 @@ export function stationLights(plan: StationPlan) {
       });
   return { quads, lights };
 }
-const GATE_POST_M = 7,
-  /** Lamps, arrows and rings of a lane lie below the keel of a ship that flies
-   * or waits over them; at the height of the deck they shone in its rooms. */
-  LANE_UP_M = -3,
-  /** The light of a shield pylon: its height, and how bright it is. The pylon
-   * itself belongs to the outside of the station. */
-  PYLON_GLOW_M = 4.75,
+/** The light of a shield pylon: its height, and how bright it is. The pylon
+ * itself belongs to the outside of the station. */
+const PYLON_GLOW_M = 4.75,
   PYLON_LEVEL = 0.9;
 
 /** Height of the roof over a point, above the dock deck. */
@@ -513,45 +510,7 @@ export function roofHeight(plan: StationPlan, at: StationPoint) {
   return top;
 }
 
-const DARK = "#2b3547",
-  PALE = "#dfe6f0";
-
-function placeSolids(plan: StationPlan, scene: Scene, root: TransformNode) {
-  const material = solidMaterial(scene);
-  const s = solidBuilder();
-  for (const { at, up, berthId } of berthLamps(plan))
-    if (plan.berths.find(({ id }) => id === berthId)!.kind === "cargo")
-      s.drum([at[0], at[1], up - 0.2], 0.55, 0.3, DARK, 8, 0.45);
-  for (const { at, big } of laneLamps(plan))
-    s.drum(
-      [at[0], at[1], LANE_UP_M],
-      big ? 0.9 : 0.6,
-      0.7,
-      DARK,
-      6,
-      big ? 0.7 : 0.45,
-    );
-  for (const { at, dir, halfM } of laneGates(plan)) {
-    const across: StationPoint = [-dir[1], dir[0]];
-    for (const side of [-1, 1])
-      s.box(
-        [
-          at[0] + across[0] * halfM * side,
-          at[1] + across[1] * halfM * side,
-          -3,
-        ],
-        [5, 5, GATE_POST_M + 3],
-        DARK,
-        dir,
-        0.15,
-      );
-    // High above the ships that fly through.
-    s.box([at[0], at[1], GATE_POST_M - 1], [0.9, halfM * 2, 0.7], PALE, dir);
-  }
-  const mesh = s.build("station-dock-solids", scene, material);
-  mesh.parent = root;
-  return { mesh, material };
-}
+const PALE = "#dfe6f0";
 
 /** Berth numbers over the collars, gate signs and HOLD marks: one texture, one draw. */
 function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
@@ -567,6 +526,22 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
     plan.districts.find(
       ({ id }) => id === plan.lanes.find((l) => l.id === laneId)?.district,
     );
+  for (const gate of laneGates(plan))
+    add(
+      {
+        text: `GATE ${gate.letter}`,
+        at: gateBoard(gate).at,
+        up: GATE_PRINT.upM,
+        height: GATE_PRINT.heightM,
+      },
+      district(gate.laneId)?.color ?? PALE,
+    );
+  for (const ring of holdRings(plan))
+    add(
+      { text: "HOLD", at: ring.at, up: LANE_UP_M + 0.3, height: 6.5 },
+      district(ring.lane)?.color ?? PALE,
+    );
+  const onLanes = marks.length;
   for (const { berth, text, at, height } of stationRoofCodes(plan))
     add(
       { text, at, up: roofHeight(plan, at) + 0.6, height },
@@ -576,28 +551,6 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
     add(
       { text, at, up: roofHeight(plan, roofAt) + 0.6, height },
       district(berth.lane)?.color ?? PALE,
-    );
-  for (const gate of laneGates(plan)) {
-    const side = gate.halfM + 9;
-    // Above the gate as the sheet has it: north of a lane that runs east or west.
-    const north: StationPoint =
-      gate.dir[0] >= 0
-        ? [-gate.dir[1], gate.dir[0]]
-        : [gate.dir[1], -gate.dir[0]];
-    add(
-      {
-        text: `GATE ${gate.letter}`,
-        at: [gate.at[0] + north[0] * side, gate.at[1] + north[1] * side],
-        up: 1,
-        height: 8,
-      },
-      district(gate.laneId)?.color ?? PALE,
-    );
-  }
-  for (const ring of holdRings(plan))
-    add(
-      { text: "HOLD", at: ring.at, up: LANE_UP_M + 0.3, height: 6.5 },
-      district(ring.lane)?.color ?? PALE,
     );
   const row = CODE_ROW_PX,
     width = 512,
@@ -668,8 +621,21 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
     () => !mesh.isDisposed() && paint(),
     () => {},
   );
+  let shown = "";
   return {
     mesh,
+    /** What is printed on roofs goes with them; the gates keep their names. True when that changed. */
+    show(lanes: boolean, roofs: boolean) {
+      if (shown === (shown = `${lanes}:${roofs}`)) return false;
+      const all = marks.length * 6,
+        first = lanes ? 0 : onLanes * 6;
+      mesh.setEnabled(lanes || roofs);
+      Object.assign(mesh.subMeshes[0]!, {
+        indexStart: first,
+        indexCount: (roofs ? all : onLanes * 6) - first,
+      });
+      return true;
+    },
     dispose() {
       texture.dispose();
       material.dispose();
@@ -700,7 +666,6 @@ function createStation(
   outside.parent = root;
   const { quads, lights } = stationLights(plan);
   const glow = createGlowMesh(scene, outside, quads);
-  const solids = placeSolids(plan, scene, outside);
   const numbers = createNumbers(plan, scene, outside);
   const cargo = createStationCargo(scene, root);
   const guns = createStationGuns(scene, root, plan, factionId);
@@ -756,13 +721,16 @@ function createStation(
         });
       return [kit.part(`berth-lamp-post-${i}`, node, "hand", "far", clampHand)];
     });
+    const gates = createLaneGates(kit, lamps, plan);
     return {
       collars,
       channels,
       pads,
       hatches,
       lamps,
+      gates,
       dispose() {
+        gates.dispose();
         for (const { view } of [...collars, ...channels, ...pads, ...hatches])
           view.dispose();
         for (const post of posts) post.dispose();
@@ -785,9 +753,20 @@ function createStation(
       else if (light.kind === "berth")
         light.signal = signals.berths.get(light.berthId) ?? "idle";
       else if (light.kind !== "steady" && light.kind !== "hatch") {
-        const lane = signals.lanes.get(light.laneId)?.signal ?? "idle";
+        const { laneId } = light,
+          lane =
+            light.kind === "gate"
+              ? gateSignal(
+                  { id: laneId, oneWay: light.oneWay },
+                  signals,
+                  state.viewer,
+                )
+              : (signals.lanes.get(laneId)?.signal ?? "idle");
         light.signal =
           light.kind === "ring" ? (lane === "hold" ? "hold" : "idle") : lane;
+        // Ships leave a lane for both ways through the gate they came in by.
+        if (light.kind === "gate" && light.face)
+          glow.reshape(light.quad, GATE_SHAPES[lane], lane === "outbound");
       }
     }
   }
@@ -796,6 +775,11 @@ function createStation(
     plan,
     factionId,
     guns,
+    /** The station was updated out of view: what it shows next counts as seen for the first time. */
+    arrive() {
+      seen.clear();
+      revision = clock = undefined;
+    },
     /** True when draws were added or removed. */
     update(
       state: StationDockingState,
@@ -811,13 +795,15 @@ function createStation(
         left = leftForAboard(state);
       for (const [node, on] of [
         [outside, sight !== "none"],
-        [solids.mesh, sight === "all" && left > 0],
         [berths?.lamps, sight === "all" && left > 0],
       ] as const)
         if (node && node.isEnabled(false) !== on) {
           node.setEnabled(on);
           changed = true;
         }
+      if (berths?.gates.show(detail)) changed = true;
+      if (numbers?.show(sight === "all" && left > 0, !state.inside))
+        changed = true;
       if (state.revision !== revision) {
         const first = revision === undefined;
         revision = state.revision;
@@ -827,10 +813,6 @@ function createStation(
         for (const { berthId, phase } of state.ships)
           if (seen.get(berthId)?.phase !== phase)
             seen.set(berthId, { phase, since: first ? -Infinity : seconds });
-        if (numbers && numbers.mesh.isEnabled(false) === state.inside) {
-          numbers.mesh.setEnabled(!state.inside);
-          changed = true;
-        }
       }
       const phases = new Map(
           state.hatches?.map(({ berthId, phase }) => [berthId, phase]),
@@ -858,10 +840,15 @@ function createStation(
         // Gates and berths show one steady signal: green, amber, red or white.
         const level =
           light.kind === "steady" ||
-          (light.kind === "gate" && light.signal !== "hold") ||
-          (light.kind === "berth" && light.signal !== "idle")
+          ((light.kind === "gate" || light.kind === "berth") &&
+            light.signal !== "idle" &&
+            light.signal !== "hold")
             ? 1
-            : lampLevel(light.signal, light.run, seconds, reduced);
+            : Math.max(
+                lampLevel(light.signal, light.run, seconds, reduced),
+                // The sign of a gate is read at a glance, also while it swells and fades.
+                light.kind === "gate" ? 0.4 : 0,
+              );
         // The hangars beside the one where somebody stands are not drawn: no field hangs there.
         const seen =
           sight === "all" ||
@@ -951,6 +938,7 @@ function createStation(
             state.landed?.some((s) => s.aboard && s.berthId === berth.id)
               ? left
               : 1,
+            detail,
           )
         )
           changed = true;
@@ -973,6 +961,7 @@ function createStation(
         kind,
         signal,
         level: glow.level(quad),
+        shape: glow.shape(quad),
       })),
     dispose() {
       berths?.dispose();
@@ -980,8 +969,6 @@ function createStation(
       cargo.dispose();
       guns.dispose();
       glow.dispose();
-      solids.mesh.dispose();
-      solids.material.dispose();
       outside.dispose();
       root.dispose();
     },
@@ -998,7 +985,40 @@ export function createStationDockingView(
     station: ReturnType<typeof createStation> | undefined,
     stationId = "",
     clock = 0,
-    lastSight: DockSight = "all";
+    lastSight: DockSight = "all",
+    /** False while the docks are only prepared: too far away to be drawn. */
+    shown = false,
+    /** The station whose shaders were asked for. */
+    prepared: typeof station;
+  const drawn = () => (shown ? station : undefined);
+  const fetchKit = async () => (kit ??= await loadKit());
+  /** Builds the docks and their shaders before they come into view, also those of a near station that
+   * the camera has not looked at; else the picture stops for them (#1694). */
+  async function prepare(
+    made: NonNullable<typeof station>,
+    state: StationDockingState,
+    seconds: number,
+  ) {
+    const current = () => station === made;
+    await Promise.all([fetchKit(), made.guns.loaded]);
+    if (!current()) return;
+    if (shown) await framePassed(scene);
+    else made.update(state, seconds, true, "all", kit);
+    // Copies of one mesh are drawn with one shader.
+    const meshes = new Map(
+      made.root
+        .getChildMeshes()
+        .map((mesh) => [
+          mesh instanceof InstancedMesh ? mesh.sourceMesh : mesh,
+          mesh,
+        ]),
+    );
+    await buildShadersAhead(
+      [...meshes.values()],
+      () => framePassed(scene),
+      current,
+    );
+  }
   return {
     /** `origin` is the world point at the scene's origin. True when draws were added or removed. */
     update(
@@ -1009,6 +1029,8 @@ export function createStationDockingView(
       sight: DockSight = "all",
       /** How far the station has risen round the viewer's ship on its pad (m). */
       liftM = 0,
+      /** There is time to prepare the docks of a station that is still far away. */
+      quiet = false,
     ): boolean {
       const near =
         state &&
@@ -1017,25 +1039,39 @@ export function createStationDockingView(
       let changed = false;
       if (
         station &&
-        (!near ||
+        (!state ||
           station.plan !== state.plan ||
           station.factionId !== state.factionId)
       ) {
         station.dispose();
         station = undefined;
-        changed = true;
+        changed = shown;
+        shown = false;
+      }
+      if (!near) {
+        if (station && shown) {
+          station.root.setEnabled(false);
+          shown = false;
+          changed = true;
+        } else if (!station && state && quiet) {
+          station = createStation(scene, state);
+          station.root.setEnabled(false);
+        }
+      }
+      if (quiet && state && station && prepared !== station) {
+        prepared = station;
+        void prepare(station, state, seconds);
       }
       if (!near) return changed;
       stationId = state.stationId;
       clock = seconds;
       lastSight = sight;
-      if (!station) {
-        station = createStation(scene, state);
-        if (!kit)
-          void loadKit().then((loaded) => {
-            kit = loaded;
-          });
-        changed = true;
+      station ??= createStation(scene, state);
+      if (!shown) {
+        void fetchKit();
+        station.arrive();
+        station.root.setEnabled(true);
+        shown = changed = true;
       }
       station.root.position.set(
         state.pose.x - origin.x,
@@ -1047,9 +1083,10 @@ export function createStationDockingView(
         station.update(state, seconds, reducedMotion, sight, kit) || changed
       );
     },
-    levels: () => station?.levels() ?? [],
+    levels: () => drawn()?.levels() ?? [],
     /** For shield impacts: `station:<id>/<wing>`, while the station is drawn. */
     field(id: string): StationField | undefined {
+      const station = drawn();
       if (!station || !id.startsWith(`station:${stationId}/`)) return;
       const field = stationShieldFields(station.plan).get(
         id.slice(id.indexOf("/") + 1),
@@ -1058,6 +1095,7 @@ export function createStationDockingView(
     },
     /** For shots of `station:<id>`, while the station is drawn. */
     mounts(id: string): StationMounts | undefined {
+      const station = drawn();
       if (!station || id !== `station:${stationId}`) return;
       const { root, plan, guns } = station;
       return {
@@ -1075,6 +1113,7 @@ export function createStationDockingView(
       z: number;
       radius: number;
     }[] {
+      const station = drawn();
       if (!station || lastSight !== "all" || !stationId) return [];
       const world = station.root.computeWorldMatrix(true);
       const out: {
@@ -1118,7 +1157,7 @@ export function createStationDockingView(
     },
     dispose() {
       station?.dispose();
-      station = undefined;
+      station = prepared = undefined;
     },
   };
 }

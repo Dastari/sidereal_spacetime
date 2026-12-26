@@ -11,7 +11,7 @@ import "@babylonjs/core/ShadersWGSL/pbr.vertex";
 import "@babylonjs/core/ShadersWGSL/pbr.fragment";
 import "@babylonjs/core/ShadersWGSL/default.vertex";
 import "@babylonjs/core/ShadersWGSL/default.fragment";
-import { definesThatMatter, ONLY_WITH } from "./shader-defines";
+import { definesThatMatter, NEVER_READ, ONLY_WITH } from "./shader-defines";
 import { keepShaders } from "./shader-keeping";
 
 const text = (list: string[]) => list.map((d) => `#define ${d}\n`).join("");
@@ -75,13 +75,18 @@ describe.each([
     (setting, needed) => {
       for (const build of BUILDS) {
         if (build.includes(needed)) continue;
-        const with8 = setting === "MAXLIGHTCOUNT" ? `${setting} 8` : setting;
-        expect(shader(name, wgsl, [...build, with8], 8)).toEqual(
+        expect(shader(name, wgsl, [...build, setting])).toEqual(
           shader(name, wgsl, build),
         );
       }
     },
   );
+  test("room for more lights changes nothing", () => {
+    for (const build of BUILDS)
+      expect(shader(name, wgsl, [...build, `${NEVER_READ} 8`], 8)).toEqual(
+        shader(name, wgsl, build),
+      );
+  });
 });
 
 test("only settings that change nothing are left out", () => {
@@ -94,7 +99,9 @@ test("only settings that change nothing are left out", () => {
   ];
   expect(definesThatMatter(text(list))).toBe(text(["PBR", "UV1"]));
   const needed = [...list, "NORMAL", "LIGHT0", "USE_VERTEX_PULLING"];
-  expect(definesThatMatter(text(needed))).toBe(text(needed));
+  expect(definesThatMatter(text(needed))).toBe(
+    text(needed.filter((name) => !name.startsWith(NEVER_READ))),
+  );
   // Another name that only begins the same is no reason to keep a setting.
   expect(definesThatMatter(text(["NORMALXYSCALE", "NONUNIFORMSCALING"]))).toBe(
     text(["NORMALXYSCALE"]),

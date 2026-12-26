@@ -53,6 +53,9 @@
   "cargo-tank-small": {
     "triangles": 5548
   },
+  "dock.lane.tower": {
+    "triangles": 2936
+  },
   "epic.kilnborn.back": {
     "triangles": 3066
   },
@@ -328,9 +331,6 @@
   },
   "prop.cabin.desk": {
     "triangles": 2435
-  },
-  "prop.cabin.finds": {
-    "triangles": 2607
   },
   "prop.cabin.low-table.2": {
     "triangles": 2510

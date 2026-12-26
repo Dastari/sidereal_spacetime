@@ -54,8 +54,10 @@ SOLVER_CLOCKS = {
 RUNNING_TABLES = {
     'ship_motion',
     'ship_run', 'ship_running', 'ship_burner_shown', 'ship_burner_meter', 'ship_fuel_shown', 'ship_fuel_meter',
-    'ship_lamps', 'ship_power_meter', 'ship_power_level', 'ship_tanks_shown', 'ship_jets_shown', 'ship_engines_shown',
+    'ship_lamps', 'ship_lamp_aim', 'ship_lamp_wish', 'ship_power_meter', 'ship_power_level', 'ship_power_state', 'ship_tanks_shown', 'ship_jets_shown', 'ship_engines_shown',
     'ship_plumes', 'ship_vicinity', 'space_contacts',
+    # The keys that others hold, the rest and the drone bays of their ships: somebody may play during an upgrade.
+    'input', 'ship_rest', 'ship_repair_bay',
 }
 EVA_MOVING_COLUMNS = MOTION_COLUMNS | {
     'local_x', 'local_y', 'local_heading', 'ref_ship_id', 'ref_vx', 'ref_vy', 'forward', 'strafe',
@@ -354,6 +356,13 @@ def new_stores(before, after, ship_id):
             if r['ship_id'] == ship_id and r['id'] in fitted - known}
 
 
+def played_meanwhile(before, after, people):
+    """Whoever else was online changes rows of their own: name them, so that nobody takes it for a fault."""
+    names = sorted({r['name'] for tables in (before, after) for r in tables['character']
+                    if r.get('connected') and r['id'] not in people})
+    return f". Others were online ({', '.join(names)}): a change of their ships or goods may be their own" if names else ''
+
+
 def _owned(row, ship_id):
     return any(row.get(c) == ship_id for c in ('id', 'ship_id', 'instance_id'))
 
@@ -380,7 +389,7 @@ def verify(args):
     for name in WIPED_SHIP_TABLES:
         if name in RUNNING_TABLES:
             continue
-        if name in ('construction_location', 'world_admission', 'input'):
+        if name in ('construction_location', 'world_admission'):
             same(name, keep=lambda r: r.get('character_id') != character_id)
         elif name in ('eva_body', 'eva_airlock_cycle'):
             # EVA rows keep simulating (bodies drift and follow hulls); compare identity and state only.
@@ -448,7 +457,7 @@ def verify(args):
     }
     print(json.dumps(report, indent=1))
     if not report['ok']:
-        raise SystemExit('Post-upgrade verification failed')
+        raise SystemExit('Post-upgrade verification failed' + played_meanwhile(before, after, people))
     return report
 
 

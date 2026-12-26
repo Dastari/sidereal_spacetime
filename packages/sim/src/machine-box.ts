@@ -1,10 +1,11 @@
 /**
  * What lies in a machine, as the places of a storage (#565, owner 2026-12-25). The state of the line
  * counts the goods; this lays them out for the storage window: the goods of the recipe first, then
- * what the machine has made. By hand only a small machine is filled. Everything can be taken out.
+ * what the machine has made. By hand a small machine is filled, and the tank of a larger one.
+ * Everything can be taken out.
  */
-import type { Bill } from "@sidereal/content/industry-core";
-import { recipeOf, type Floor } from "./factory-floor";
+import { besideProduct, type Bill } from "@sidereal/content/industry-core";
+import { recipeOf, tanksOf, type Floor } from "./factory-floor";
 import { handRoom, handStock } from "./factory-orders";
 import {
   buildPlacesPolicy,
@@ -70,6 +71,9 @@ export function machineBox(
   const plant = floor.state.plants[machineId];
   if (!plant) return undefined;
   const small = plant.size === "sm";
+  const tanks = new Set(
+    tanksOf(floor.state, machineId).map(({ product }) => product),
+  );
   const rows: PlaceSpec[][] = [];
   const sides: BoxSide[][] = [];
   const stacks: (Omit<MachineBox["holds"][number], "x" | "y"> | undefined)[] =
@@ -98,7 +102,7 @@ export function machineBox(
           width,
           height,
           name,
-          ...(side === "in" && small
+          ...(side === "in" && (small || tanks.has(id))
             ? { allowedTags: [tag] }
             : { takeOnly: true }),
         });
@@ -109,8 +113,12 @@ export function machineBox(
       sides.push(places.slice(i, i + ACROSS).map(() => side));
     }
   };
-  lay("in", Object.keys(recipeOf(floor.catalog, plant)?.inputs ?? {}));
-  lay("out", [plant.target]);
+  const recipe = recipeOf(floor.catalog, plant);
+  lay("in", [...Object.keys(recipe?.inputs ?? {}), ...tanks]);
+  lay("out", [
+    plant.target,
+    ...besideProduct(recipe, plant.size).map(([id]) => id),
+  ]);
   if (!rows.length) return undefined;
   const { width, height, policy } = buildPlacesPolicy(
     MACHINE_BOX_KIND,

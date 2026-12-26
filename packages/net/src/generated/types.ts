@@ -2408,6 +2408,7 @@ export const Input = __t.object("Input", {
   sprint: __t.bool(),
   walkOwedMicros: __t.u64(),
   walkFloorId: __t.string(),
+  walkDueMicros: __t.u64(),
 });
 export type Input = __Infer<typeof Input>;
 
@@ -3463,6 +3464,9 @@ export const OwnResearchRow = __t.object("OwnResearchRow", {
 });
 export type OwnResearchRow = __Infer<typeof OwnResearchRow>;
 
+export const OwnRockAhead = __t.object("OwnRockAhead", {});
+export type OwnRockAhead = __Infer<typeof OwnRockAhead>;
+
 export const OwnRosterEquipment = __t.object("OwnRosterEquipment", {});
 export type OwnRosterEquipment = __Infer<typeof OwnRosterEquipment>;
 
@@ -3653,6 +3657,7 @@ export const OwnStationBerthStatus = __t.object("OwnStationBerthStatus", {
   phaseMicros: __t.u64(),
   expiresMicros: __t.u64(),
   revision: __t.u64(),
+  wantedBerthId: __t.string(),
 });
 export type OwnStationBerthStatus = __Infer<typeof OwnStationBerthStatus>;
 
@@ -3923,6 +3928,7 @@ export const PirateNotice = __t.object("PirateNotice", {
   stage: __t.string(),
   stageMicros: __t.u64(),
   attackMicros: __t.u64(),
+  fromLevel: __t.u32(),
 });
 export type PirateNotice = __Infer<typeof PirateNotice>;
 
@@ -4089,6 +4095,14 @@ export const RetiredIdentity = __t.object("RetiredIdentity", {
   linkedMicros: __t.u64(),
 });
 export type RetiredIdentity = __Infer<typeof RetiredIdentity>;
+
+export const RockAhead = __t.object("RockAhead", {
+  shipId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  radius: __t.f64(),
+});
+export type RockAhead = __Infer<typeof RockAhead>;
 
 export const RosterEquipment = __t.object("RosterEquipment", {
   characterId: __t.string(),
@@ -4691,6 +4705,7 @@ export const ShipComponentDamage = __t.object("ShipComponentDamage", {
   performance: __t.f64(),
   revision: __t.u64(),
   updatedMicros: __t.u64(),
+  vitalMicros: __t.u64(),
 });
 export type ShipComponentDamage = __Infer<typeof ShipComponentDamage>;
 
@@ -4990,11 +5005,23 @@ export const ShipJumpDriveStatus = __t.object("ShipJumpDriveStatus", {
 });
 export type ShipJumpDriveStatus = __Infer<typeof ShipJumpDriveStatus>;
 
+export const ShipLampAim = __t.object("ShipLampAim", {
+  shipId: __t.string(),
+  heading: __t.f32(),
+});
+export type ShipLampAim = __Infer<typeof ShipLampAim>;
+
+export const ShipLampWish = __t.object("ShipLampWish", {
+  shipId: __t.string(),
+  characterId: __t.string(),
+  heading: __t.f32(),
+});
+export type ShipLampWish = __Infer<typeof ShipLampWish>;
+
 export const ShipLamps = __t.object("ShipLamps", {
   shipId: __t.string(),
   front: __t.bool(),
   spot: __t.bool(),
-  heading: __t.f32(),
   out: __t.string(),
 });
 export type ShipLamps = __Infer<typeof ShipLamps>;
@@ -5525,6 +5552,15 @@ export const ShipRest = __t.object("ShipRest", {
   checkedTick: __t.u64(),
 });
 export type ShipRest = __Infer<typeof ShipRest>;
+
+export const ShipRockAhead = __t.object("ShipRockAhead", {
+  shipId: __t.string(),
+  systemId: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  radius: __t.f64(),
+});
+export type ShipRockAhead = __Infer<typeof ShipRockAhead>;
 
 export const ShipRun = __t.object("ShipRun", {
   id: __t.u32(),
@@ -7743,6 +7779,15 @@ export type VisibleShipExhaust = __Infer<typeof VisibleShipExhaust>;
 export const VisibleShipJumpDrives = __t.object("VisibleShipJumpDrives", {});
 export type VisibleShipJumpDrives = __Infer<typeof VisibleShipJumpDrives>;
 
+export const VisibleShipLampAim = __t.object("VisibleShipLampAim", {
+  shipId: __t.string(),
+  heading: __t.f32(),
+});
+export type VisibleShipLampAim = __Infer<typeof VisibleShipLampAim>;
+
+export const VisibleShipLampAims = __t.object("VisibleShipLampAims", {});
+export type VisibleShipLampAims = __Infer<typeof VisibleShipLampAims>;
+
 export const VisibleShipLamps = __t.object("VisibleShipLamps", {});
 export type VisibleShipLamps = __Infer<typeof VisibleShipLamps>;
 
@@ -7750,7 +7795,6 @@ export const VisibleShipLampsRow = __t.object("VisibleShipLampsRow", {
   shipId: __t.string(),
   front: __t.bool(),
   spot: __t.bool(),
-  heading: __t.f32(),
   out: __t.string(),
 });
 export type VisibleShipLampsRow = __Infer<typeof VisibleShipLampsRow>;

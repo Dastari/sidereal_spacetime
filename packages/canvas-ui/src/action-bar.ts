@@ -43,7 +43,9 @@ export function actionBarRect(width: number, height: number): Rect {
     return { x: centred, y: height - 97, w: full, h: 87 };
   return { x: reserve, y: height - 97, w: beside, h: 87 };
 }
-/** The smaller seven-slot helm row never shifts off the centreline. */
+/** Room for the names of the ten keys of a ship with lamps. */
+const HELM_BAR_WIDTH = 560;
+/** The smaller helm row never shifts off the centreline. */
 export function helmBarRect(width: number, height: number): Rect {
   const minSide = 228 + STATUS_EDGE + STATUS_GAP;
   const idealSide =
@@ -53,7 +55,7 @@ export function helmBarRect(width: number, height: number): Rect {
   const w =
     width < 2 * minSide + 390
       ? Math.min(width - 24, 484)
-      : Math.min(484, Math.max(390, width - 2 * idealSide));
+      : Math.min(HELM_BAR_WIDTH, Math.max(390, width - 2 * idealSide));
   return { x: (width - w) / 2, y: height - 97, w, h: 87 };
 }
 export const PLAYER_STATUS_HEIGHT = 232;
@@ -123,6 +125,20 @@ export function contextHudRects(
     interaction.y = weapon.y - interaction.h - 8;
   const airlock = { ...interaction, y: interaction.y - 47, h: 43 };
   return { interaction, weapon, airlock };
+}
+/** A panel at the right edge over the prompt of the keys, clear of the bar with the quick slots. */
+export function sidePanelRect(
+  screenWidth: number,
+  { interaction, bar }: { interaction: Rect; bar: Rect },
+  top: number,
+  { w, h }: Pick<Rect, "w" | "h">,
+): Rect {
+  const x = screenWidth - STATUS_EDGE - w,
+    bottom = Math.min(
+      interaction.y - 10,
+      x < bar.x + bar.w + 8 ? bar.y - 8 : Infinity,
+    );
+  return { x, y: Math.max(top, bottom - h), w, h };
 }
 function drawActionWell(
   ui: CanvasUI,

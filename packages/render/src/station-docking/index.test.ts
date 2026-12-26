@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -10,13 +11,14 @@ import {
   TUMBE_PLAN,
   type StationPlan,
 } from "@sidereal/content/station-plan";
+import { TUMBE_OLD_PLAN } from "@sidereal/content/station-tumbe-old";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import {
   STATION_CHANNEL,
   channelRowCount,
   stationChannel,
 } from "@sidereal/sim/station-channel";
-import { holdRings } from "@sidereal/sim/station-lanes";
+import { holdRings, laneGates, laneLamps } from "@sidereal/sim/station-lanes";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createStationKit, readStationKitFile } from "../station-kit/kit-file";
 import { stationCratePose } from "./cargo";
@@ -29,8 +31,10 @@ import {
   openHangars,
   roofHeight,
   shipsUnderRoof,
+  stationLights,
   type StationDockingState,
 } from "./index";
+import { LANE_UP_M, gatePieces, lampMatrices } from "./lane-gates";
 
 const kit = createStationKit(
   ["structure", "docks"].flatMap((group) => {
@@ -113,7 +117,7 @@ it("places the docks beside the ship and takes them away again", async () => {
   expect([root.position.x, root.position.z, root.rotation.y]).toEqual([
     100, -100, 0.4,
   ]);
-  // A quiet dock: lights and solids, and one draw for all berths of a kind.
+  // A quiet dock: lights, gates and floating lamps, and one draw for all berths of a kind.
   const shown = scene.meshes.filter((m) => m.isEnabled() && m.isVisible),
     draws = new Set(
       shown.map((m) => (m instanceof InstancedMesh ? m.sourceMesh : m)),
@@ -134,12 +138,17 @@ it("draws no guns, pylons and lamps for a player on the station", async () => {
   const lit = () => view.levels().filter(({ level }) => level > 0).length;
   const outside = drawn(),
     lamps = lit();
-  expect(outside).toContain("station-dock-solids");
+  expect(outside.some((name) => name.startsWith("station-lane-gates"))).toBe(
+    true,
+  );
   // Beside a window: the collars.
   expect(view.update(now, origin, 0, false, "docked")).toBe(true);
   expect(drawn()).toEqual(
     outside.filter(
-      (name) => !/^(station-dock-solids|hatch-|berth-lamp-)/.test(name),
+      (name) =>
+        !/^(station-lane-gates|berth-source:row:lane-lamps|hatch-|berth-lamp-)/.test(
+          name,
+        ),
     ),
   );
   expect(drawn().some((name) => name.startsWith("collar-"))).toBe(true);
@@ -194,8 +203,39 @@ it("runs green to a cargo bay, amber on hold, and stands still with reduced moti
   ).toEqual(["hold", "hold", "hold", "hold"]);
 });
 
-it("keeps the lamps, arrows and rings of the lanes below the keels of ships", () => {
-  const view = createStationDockingView(scene, () => Promise.resolve(kit));
+it("builds the docks of a far station when there is time, and shows them when they are near", async () => {
+  const usual = await dockingView();
+  usual.update(state(), origin, 1);
+  const names = drawn().sort();
+  usual.dispose();
+
+  const view = createStationDockingView(scene, () => Promise.resolve(kit)),
+    far = { x: origin.x + 50_000, y: origin.y },
+    look = (at: typeof origin, quiet: boolean) =>
+      view.update(state(), at, 1, false, "all", 0, quiet);
+  expect(look(far, false)).toBe(false);
+  expect(scene.getTransformNodeByName("station-docking")).toBeNull();
+  expect(look(far, true)).toBe(false);
+  await vi.waitFor(() =>
+    expect(
+      scene.meshes.some(({ name }) => name.startsWith("berth-source:")),
+    ).toBe(true),
+  );
+  expect(drawn()).toEqual([]);
+  expect(view.levels()).toEqual([]);
+  const built = scene.meshes.length;
+  expect(look(origin, true)).toBe(true);
+  expect(drawn().sort()).toEqual(names);
+  expect(scene.meshes.length).toBe(built);
+  // Away again: hidden, and kept for the way back.
+  expect(look(far, true)).toBe(true);
+  expect(drawn()).toEqual([]);
+  view.dispose();
+  expect(scene.getTransformNodeByName("station-docking")).toBeNull();
+});
+
+it("keeps the lamps, arrows and rings of the lanes below the keels of ships", async () => {
+  const view = await dockingView();
   view.update(state(), origin, 0);
   const points = (name: string) => {
     const at = scene.getMeshByName(name)!.getVerticesData("position")!;
@@ -203,9 +243,18 @@ it("keeps the lamps, arrows and rings of the lanes below the keels of ships", ()
       Vector3.FromArray(at, i * 3),
     );
   };
-  // Between a keel and the lamps at the bays and gates stands nothing.
   const inRooms = ({ y }: Vector3) => y > -1.4 && y < 1;
-  expect(points("station-dock-solids").filter(inRooms)).toEqual([]);
+  // The bodies of the floating lamps end below their light.
+  const body = points("berth-source:row:lane-lamps:far"),
+    lamps = lampMatrices(plan);
+  let floating = 0;
+  for (let i = 0; i < lamps.length; i += 16) {
+    if (lamps[i + 13]! > 0) continue; // On the pier of a cargo bay.
+    floating++;
+    const top = Math.max(...body.map(({ y }) => y)) * lamps[i + 5]!;
+    expect(lamps[i + 13]! + top).toBeLessThan(LANE_UP_M + 0.9);
+  }
+  expect(floating).toBe(laneLamps(plan).length);
   // Where ships wait nothing shines in them either.
   const waiting = holdRings(plan).flatMap(({ at: [x, y] }) =>
     points("station-lane-lights").filter(
@@ -231,15 +280,87 @@ it("shows a ship on its way to a collar only the two lamps of its frame and the 
       .levels()
       .filter((l) => l.signal === signal)
       .map(({ kind }) => kind);
-  expect(shown("inbound")).toEqual(["berth", "berth", "gate", "gate"]);
+  // On each head of the gate the sign and its halo, and the line across the lane.
+  expect(shown("inbound")).toEqual([
+    "berth",
+    "berth",
+    ...Array.from({ length: 5 }, () => "gate"),
+  ]);
   expect(shown("closed")).toEqual(["berth", "berth"]);
+});
+
+it("leaves the way through a gate free, and connects its parts", () => {
+  for (const gate of laneGates(plan)) {
+    const put: { id: string; at: [number, number]; far: number }[] = [];
+    gatePieces([gate])((id, x, y) => {
+      const dx = x - gate.at[0],
+        dy = y - gate.at[1];
+      put.push({
+        id,
+        at: [x, y],
+        far: Math.abs(dy * gate.dir[0] - dx * gate.dir[1]),
+      });
+    });
+    // Towers stand outside the lane; what is over it is the girder, higher than its underside.
+    const width = plan.lanes.find(({ id }) => id === gate.laneId)!.width;
+    for (const { id, far } of put)
+      if (id !== "dock.lane.girder.2")
+        expect(far - 3.4).toBeGreaterThanOrEqual(width / 2 - 0.5);
+    expect(put.filter(({ id }) => id === "dock.lane.tower")).toHaveLength(2);
+  }
+  const girder = kit.piece("dock.lane.girder.2")!;
+  const low = Math.min(
+    ...girder.lods[0]!.solid!.flatMap(({ positions }) =>
+      positions.filter((_, i) => i % 3 === 2),
+    ),
+  );
+  // The dish of a large ship reaches 8.5 m.
+  expect(low).toBeGreaterThanOrEqual(9.5);
+});
+
+it("says stop, go and wait at a gate by shape, not by colour alone", async () => {
+  const view = await dockingView();
+  const signs = (change: Partial<StationDockingState>) => {
+    view.update(state(change), origin, 0);
+    const { lights } = stationLights(plan),
+      shown = view.levels();
+    return new Set(
+      lights.flatMap((l, i) =>
+        l.kind === "gate" && l.face && l.laneId === "people"
+          ? [shown[i]!.shape]
+          : [],
+      ),
+    );
+  };
+  const seen = [
+    signs({}),
+    signs({ viewer: { phase: "assigned", berthId: "N1" } }),
+    signs({ viewer: { phase: "hold", berthId: "" } }),
+    signs({
+      traffic: { taken: new Set(), closed: new Set(["N1", "N2", "N3", "N4"]) },
+    }),
+  ];
+  expect(seen.map((set) => set.size)).toEqual([1, 1, 1, 1]);
+  expect(new Set(seen.flatMap((set) => [...set])).size).toBe(4);
+  // "Wait" swells and fades, but nobody meets a dark sign.
+  view.update(
+    state({ viewer: { phase: "hold", berthId: "" } }),
+    origin,
+    2.8 / 2,
+  );
+  const { lights } = stationLights(plan),
+    darkest = view
+      .levels()
+      .filter((_, i) => lights[i]!.kind === "gate" && lights[i]!.face)
+      .map(({ level }) => level);
+  expect(Math.min(...darkest)).toBeGreaterThan(0.3);
 });
 
 it("lays the hangar floor of the outpost from old hull plates, and leaves every other floor", () => {
   const { rowM } = STATION_CHANNEL,
     channel = stationChannel(
-      TUMBE_PLAN,
-      TUMBE_PLAN.berths.find(({ id }) => id === "R1")!,
+      TUMBE_OLD_PLAN,
+      TUMBE_OLD_PLAN.berths.find(({ id }) => id === "R1")!,
     )!,
     rows = channelRowCount(channel),
     length = 9;
@@ -288,13 +409,62 @@ it("lays the hangar floor of the outpost from old hull plates, and leaves every 
     ).set(true, undefined, 0, "near");
     return made;
   };
-  const outpost = floor(TUMBE_PLAN, "R1");
+  const outpost = floor(TUMBE_OLD_PLAN, "R1");
   expect(outpost.get("channel:R1:0")).toBe(rows * 2);
   expect(outpost.get("channel:R1:box")).toBeGreaterThan(400);
   expect(outpost.get("channel:R1:rivet")).toBeGreaterThan(200);
   // No more draws than the covers it replaces: shade, front and two more.
   expect(outpost.size).toBe(4);
   expect([...floor(plan, "H2").keys()].join()).not.toMatch(/box|rivet/);
+});
+
+it("lays the landing pad of the outpost from old hull plates too, over all of it", async () => {
+  const at = (plan: StationPlan, inside: boolean) =>
+      state({
+        plan,
+        inside,
+        floorSeen: () => true,
+        pads: [
+          {
+            berthId: "P1",
+            motion: { down: 0, hatch: 1, struts: 1 },
+            below: false,
+          },
+        ],
+      }),
+    hull = (shape: string, detail: string) =>
+      scene.getMeshByName(
+        `berth-source:row:pad-hull:P1:${shape}:${detail}`,
+      ) as Mesh | null,
+    view = await dockingView(at(TUMBE_PLAN, true));
+  view.update(at(TUMBE_PLAN, true), origin, 1);
+  const copies = hull("box", "near")!.thinInstanceCount;
+  expect(copies).toBeGreaterThan(1000);
+  expect(hull("rivet", "near")!.thinInstanceCount).toBeGreaterThan(400);
+  // Up to the edge of the plate, below the marks along it, and no further.
+  const wide = part("pad-hull:P1").scaling.z,
+    reach = [0, 0, -1];
+  for (const { m } of hull("box", "near")!.thinInstanceGetWorldMatrices()) {
+    reach[0] = Math.max(reach[0]!, Math.abs(m[12]!) + Math.abs(m[0]!) / 2);
+    reach[1] = Math.max(
+      reach[1]!,
+      (Math.abs(m[14]!) + Math.abs(m[10]!) / 2) * wide,
+    );
+    reach[2] = Math.max(reach[2]!, m[13]! + m[5]!);
+  }
+  expect(reach[0]).toBeCloseTo(22.85, 1);
+  expect(reach[1]).toBeCloseTo(16.85, 1);
+  expect(reach[2]! + part("pad-hull:P1").position.y).toBeLessThan(0.012);
+  // From space only the plates themselves.
+  view.update(at(TUMBE_PLAN, false), origin, 2);
+  expect(hull("box", "near")).toBeNull();
+  expect(hull("rivet", "far")).toBeNull();
+  expect(hull("box", "far")!.thinInstanceCount).toBeLessThan(copies / 3);
+  view.dispose();
+  const other = await dockingView(at(padPlan, true));
+  other.update(at(padPlan, true), origin, 1);
+  expect(hull("box", "near")).toBeNull();
+  other.dispose();
 });
 
 it("draws old hull plates only as far as the covers reach under the rim", () => {

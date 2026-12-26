@@ -31,7 +31,6 @@ import {
   visibleStationInstances,
 } from "./station-hosting";
 import {
-  leaveReview,
   ownDecks,
   ownInstances,
   ownLocation,
@@ -236,17 +235,6 @@ function multiRoomStationDocument(deckId: string): string {
   };
   return JSON.stringify(doc);
 }
-
-const denyWalkStairHooks = {
-  physicalChanged: () => {},
-  mayConsumeMovement: () => false,
-  mayEnter: () => false,
-  incompatibleActivity: () => false,
-  clearControls: () => {},
-  suspendCombat: () => {},
-  completeSafeEgress: () => {},
-  otherAcceptedPosition: () => undefined,
-};
 
 function makeFixture() {
   const key = (v: unknown): string =>
@@ -1197,29 +1185,14 @@ describe("station-hosting authority (#246)", () => {
     // Admit visitor at (4, 5) inside public `market`
     f.admit("char-visitor");
 
-    // leaveReview refuses to orphan active stationVisitorAdmission
-    const vLoc = ownLocation(f.ctx)[0]!;
-    expect(() =>
-      leaveReview(f.ctx, {
-        expectedVisitId: vLoc.visitId,
-        expectedRevision: vLoc.revision,
-        operationId: "op-orphan-leave-review",
-      }),
-    ).toThrow(/End the visit/);
-    expect(
-      f.db.stationVisitorAdmission.characterId.find("char-visitor"),
-    ).toBeDefined();
-    expect(f.db.character.id.find("char-visitor").shipId).toBe(f.stationInstId);
-
     // Visitor walks freely inside public `market` under station gravity
     const beforeX = f.db.character.id.find("char-visitor").localX;
     for (let i = 0; i < 10; i++) {
-      const handled = stepActor(
-        f.ctx,
-        f.db.character.id.find("char-visitor"),
-        { dx: 1, dy: 0, sprint: true },
-        denyWalkStairHooks,
-      );
+      const handled = stepActor(f.ctx, f.db.character.id.find("char-visitor"), {
+        dx: 1,
+        dy: 0,
+        sprint: true,
+      });
       expect(handled).toBe(true);
     }
     const afterWalk = f.db.character.id.find("char-visitor");
@@ -1237,12 +1210,11 @@ describe("station-hosting authority (#246)", () => {
       acceptedStationVisitorAccess(f.ctx, "char-visitor", NOW_MICROS),
     ).toMatchObject({ readInterior: true, walkDeck: false });
     const deadPosX = f.db.character.id.find("char-visitor").localX;
-    stepActor(
-      f.ctx,
-      f.db.character.id.find("char-visitor"),
-      { dx: 1, dy: 0, sprint: false },
-      denyWalkStairHooks,
-    );
+    stepActor(f.ctx, f.db.character.id.find("char-visitor"), {
+      dx: 1,
+      dy: 0,
+      sprint: false,
+    });
     expect(f.db.character.id.find("char-visitor").localX).toBe(deadPosX);
     f.db.characterVitals.characterId.update({
       characterId: "char-visitor",
@@ -1253,12 +1225,11 @@ describe("station-hosting authority (#246)", () => {
 
     // Visitor walking east hits the `stockroom` (staff-only) boundary at x = 8 and is BLOCKED
     for (let i = 0; i < 40; i++) {
-      stepActor(
-        f.ctx,
-        f.db.character.id.find("char-visitor"),
-        { dx: 1, dy: 0, sprint: true },
-        denyWalkStairHooks,
-      );
+      stepActor(f.ctx, f.db.character.id.find("char-visitor"), {
+        dx: 1,
+        dy: 0,
+        sprint: true,
+      });
     }
     const stoppedAtStaff = f.db.character.id.find("char-visitor");
     expect(stoppedAtStaff.localX).toBeLessThan(8);
@@ -1267,12 +1238,11 @@ describe("station-hosting authority (#246)", () => {
     // Diagonal input against the staff-only boundary slides along Y without crossing x = 8
     const preSlideY = stoppedAtStaff.localY;
     for (let i = 0; i < 5; i++) {
-      stepActor(
-        f.ctx,
-        f.db.character.id.find("char-visitor"),
-        { dx: 1, dy: 1, sprint: false },
-        denyWalkStairHooks,
-      );
+      stepActor(f.ctx, f.db.character.id.find("char-visitor"), {
+        dx: 1,
+        dy: 1,
+        sprint: false,
+      });
     }
     const postSlide = f.db.character.id.find("char-visitor");
     expect(postSlide.localX).toBeLessThan(8);
@@ -1285,24 +1255,22 @@ describe("station-hosting authority (#246)", () => {
       localY: 1.5,
     });
     for (let i = 0; i < 15; i++) {
-      stepActor(
-        f.ctx,
-        f.db.character.id.find("char-visitor"),
-        { dx: 0, dy: 1, sprint: false },
-        denyWalkStairHooks,
-      );
+      stepActor(f.ctx, f.db.character.id.find("char-visitor"), {
+        dx: 0,
+        dy: 1,
+        sprint: false,
+      });
     }
     expect(f.db.character.id.find("char-visitor").localY).toBeLessThan(2);
 
     // Staff visitor CAN walk straight into `stockroom` (x >= 8)
     f.admit("char-staff", "staff");
     for (let i = 0; i < 35; i++) {
-      stepActor(
-        f.ctx,
-        f.db.character.id.find("char-staff"),
-        { dx: 1, dy: 0, sprint: true },
-        denyWalkStairHooks,
-      );
+      stepActor(f.ctx, f.db.character.id.find("char-staff"), {
+        dx: 1,
+        dy: 0,
+        sprint: true,
+      });
     }
     expect(f.db.character.id.find("char-staff").localX).toBeGreaterThan(9.5);
 
@@ -1328,12 +1296,11 @@ describe("station-hosting authority (#246)", () => {
       localY: 1.5,
     });
     for (let i = 0; i < 15; i++) {
-      stepActor(
-        f.ctx,
-        f.db.character.id.find("char-lessee"),
-        { dx: 0, dy: 1, sprint: false },
-        denyWalkStairHooks,
-      );
+      stepActor(f.ctx, f.db.character.id.find("char-lessee"), {
+        dx: 0,
+        dy: 1,
+        sprint: false,
+      });
     }
     expect(f.db.character.id.find("char-lessee").localY).toBeGreaterThan(3);
 
@@ -1346,24 +1313,22 @@ describe("station-hosting authority (#246)", () => {
       localY: 5,
     });
     for (let i = 0; i < 15; i++) {
-      stepActor(
-        f.ctx,
-        f.db.character.id.find("char-visitor"),
-        { dx: -1, dy: 0, sprint: false },
-        denyWalkStairHooks,
-      );
+      stepActor(f.ctx, f.db.character.id.find("char-visitor"), {
+        dx: -1,
+        dy: 0,
+        sprint: false,
+      });
     }
     const escaped = f.db.character.id.find("char-visitor");
     expect(escaped.localX).toBeLessThan(7.5);
 
     // Once back in `market`, trying to re-enter `stockroom` is blocked!
     for (let i = 0; i < 20; i++) {
-      stepActor(
-        f.ctx,
-        f.db.character.id.find("char-visitor"),
-        { dx: 1, dy: 0, sprint: true },
-        denyWalkStairHooks,
-      );
+      stepActor(f.ctx, f.db.character.id.find("char-visitor"), {
+        dx: 1,
+        dy: 0,
+        sprint: true,
+      });
     }
     expect(f.db.character.id.find("char-visitor").localX).toBeLessThan(8);
   });

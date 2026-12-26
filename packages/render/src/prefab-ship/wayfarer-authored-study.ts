@@ -29,7 +29,7 @@ import {
   SURFACE_FAMILIES,
   type SurfaceFamily,
 } from "../molded-plastic";
-import { reactorMount } from "../orbital-motion";
+import { isRotor, reactorMount } from "../orbital-motion";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "../pbr-light-budget";
 import { prepareShipGlass } from "./ship-glass";
 import { createCompactMesh } from "../compact-geometry";
@@ -871,11 +871,11 @@ export async function loadAuthoredStudy(
             !!options.mergeDeckStatic &&
             original.name === "glass_cab" &&
             !pooled.subSurface.isRefractionEnabled;
-          const isReactorRotor = original.name === "rotor";
+          const isReactorRotor = isRotor(original.name);
           const batchKey = joint
             ? canonical([compatibleKey, row.object, joint])
             : isReactorRotor
-              ? canonical([compatibleKey, row.object, "rotor"])
+              ? canonical([compatibleKey, row.object, original.name])
               : definition.alphaMode === "BLEND" && !bow && !flatCabinGlass
                 ? `${compatibleKey}:${sortGroup}:${part.sourceId}:${part.indexStart}`
                 : compatibleKey;

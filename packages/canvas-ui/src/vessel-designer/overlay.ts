@@ -337,10 +337,10 @@ export function drawDesignerWorld(
               ? palette.gold
               : palette.red;
         const size = 13,
-          w = Math.min(area.w - 16, textWidth(ui, label, size) + 20),
+          w = Math.min(free.w - 16, textWidth(ui, label, size) + 20),
           bx = Math.max(
-            area.x + 8,
-            Math.min(area.x + area.w - 8 - w, midPt.x - w / 2),
+            free.x + 8,
+            Math.min(free.x + free.w - 8 - w, midPt.x - w / 2),
           ),
           by = Math.max(
             area.y + 8,
@@ -407,7 +407,7 @@ export function drawDesignerWorld(
     if (corners.length) {
       const text = held.why ?? held.label,
         size = 16,
-        most = area.w - 16,
+        most = free.w - 16,
         // A long reason goes on in more lines: the panels beside the plan would hide its end.
         { lines } = clampLines(ui, text, most - 46, 3, size),
         w = Math.min(
@@ -417,8 +417,8 @@ export function drawDesignerWorld(
         h = 14 + lines.length * 20,
         middle = corners.reduce((sum, q) => sum + q.x, 0) / corners.length,
         x = Math.max(
-          area.x + 8,
-          Math.min(area.x + area.w - 8 - w, middle - w / 2),
+          free.x + 8,
+          Math.min(free.x + free.w - 8 - w, middle - w / 2),
         ),
         y = Math.min(
           area.y + area.h - 96 - h,

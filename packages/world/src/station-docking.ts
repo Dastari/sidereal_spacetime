@@ -51,8 +51,7 @@ import {
   shipToStation,
 } from "@sidereal/sim/station-berth-floor";
 import { channelUnderDoor } from "@sidereal/sim/station-channel";
-import { isUnfinishedShip } from "@sidereal/sim/ship-build-check";
-import { flightNeeds } from "@sidereal/sim/ship-new";
+import { cannotFlyYet } from "@sidereal/sim/ship-new";
 import { ATTACKER_BERTH_TEXT } from "@sidereal/sim/station-defence";
 import { stationDockDeck } from "@sidereal/sim/station-structure";
 import { inDoorwayLane, type evaExitThrough } from "@sidereal/sim/eva";
@@ -109,6 +108,7 @@ import { shipMayLeaveCargoBay } from "./station-cargo";
 import { stationStructureFor } from "./station-plans";
 import { stationPeople } from "./station-visit";
 import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
+import { stepStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -391,6 +391,44 @@ export function moorShip(
 
 // ------------------------------------------------------------------ reducers
 
+/** The operator brings a docked ship into its own hangar, with everything aboard, before its berth closes. */
+export function bringBelow(
+  ctx: Context,
+  args: { operationId: string; shipId: string },
+) {
+  const kind = "ship-below",
+    request = JSON.stringify({ shipId: args.shipId });
+  requireShipOperator(ctx);
+  if (priorOperation(ctx.db, ctx.sender, args.operationId, kind, request))
+    return;
+  const claim = berthClaimOf(ctx.db, args.shipId),
+    binding = shipPrefabBinding(ctx.db, args.shipId),
+    host = claim && ctx.db.stationPlanHost.stationId.find(claim.stationId),
+    plan = host && planOf(ctx.db, host);
+  if (claim?.phase !== "docked" || !binding || !plan)
+    throw new SenderError("This ship is not docked at a station");
+  if (claim.kind === "pad") fail("This ship is in its own hangar already");
+  if (!hangarFor(plan, shipDockingProfile(binding)))
+    fail("No landing pad here takes this ship");
+  if (someoneBetween(ctx, plan, claim, binding)) fail("Someone is in its door");
+  if (claim.kind === "cargo" && !shipMayLeaveCargoBay(ctx, args.shipId))
+    fail("A crate is in the beams");
+  zeroShipPilotInputs(ctx, args.shipId, "Brought below");
+  commandDoor(ctx, binding, claim.entryId, "close");
+  moorShip(ctx, host, args.shipId, claim.characterId);
+  ctx.db.shipOperatorOperation.insert({
+    operationId: args.operationId,
+    principal: ctx.sender,
+    kind,
+    request,
+    summaryJson: archiveJson({
+      before: claim,
+      after: berthClaimOf(ctx.db, args.shipId),
+    }),
+    createdMicros: now(ctx),
+  });
+}
+
 /** Ask traffic control for a berth. An empty `berthId` means any that fits. */
 export function requestStationBerth(
   ctx: Context,
@@ -516,12 +554,8 @@ export function leaveStationBerth(ctx: Context, args: { operationId: string }) {
   if (below) fail(below);
   if (claim.kind === "cargo" && !shipMayLeaveCargoBay(ctx, shipId))
     fail("A crate is in the beams. Wait, or take it back");
-  if (isUnfinishedShip(binding.doc, binding.catalog)) {
-    const need = flightNeeds(binding.doc, binding.catalog).find(
-      (n) => !n.first && !n.done,
-    );
-    fail(`This ship cannot fly yet: ${need?.label ?? "Engine"} is missing`);
-  }
+  const open = cannotFlyYet(binding.doc, binding.catalog);
+  if (open) fail(`This ship cannot fly yet. ${open}`);
   const { revision } = save(ctx, claim, {
     phase: "releasing",
     collarOut: false,
@@ -721,7 +755,7 @@ export function stepStationBerths(ctx: Context) {
         : 1,
   );
   // Twice a second is soon enough for ships that wait.
-  if (!waiting.length || (now(ctx) / 50_000n) % 10n) return;
+  if (!waiting.length || !stepStarts(now(ctx), 500_000n)) return;
   for (const claim of waiting) {
     const host = ctx.db.stationPlanHost.stationId.find(claim.stationId)!;
     const binding = shipPrefabBinding(ctx.db, claim.shipId)!;
@@ -1232,6 +1266,7 @@ export function ownStationBerths(ctx: ReadContext) {
         phaseMicros: claim.phaseMicros,
         expiresMicros: claim.expiresMicros,
         revision: claim.revision,
+        wantedBerthId: claim.wantedBerthId,
       },
     ];
   });

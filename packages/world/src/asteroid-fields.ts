@@ -31,7 +31,7 @@ import {
 } from "@sidereal/sim/spatial-cells";
 import { veinAppearanceForMaterial } from "@sidereal/sim/mining";
 import { CARVING, isMassive } from "@sidereal/sim/rock-carving";
-import { cellOnLine } from "@sidereal/sim/rock-pieces";
+import { cellAt, cellOnLine } from "@sidereal/sim/rock-pieces";
 import type { SpaceMover } from "./shared-world-physics";
 import { placedCellOf } from "./ship-place";
 import {
@@ -891,30 +891,46 @@ export const fieldRocksForShot = (
   from: { x: number; y: number },
   to: { x: number; y: number },
   inStation?: InStation,
+  /** Half the width of what flies there. */
+  pad = 0,
 ): { id: string; x: number; y: number; radius: number }[] =>
-  fieldRocksAlong(db, systemId, from, to, 0, inStation).flatMap((rock) => {
+  fieldRocksAlong(db, systemId, from, to, pad, inStation).flatMap((rock) => {
     const { frame, grid, left, inFrame } = solidCells(db, rock),
+      half = frame.radius / grid.n,
       far = Math.hypot(to.x - from.x, to.y - from.y),
       [ux, uy] = [(to.x - from.x) / far, (to.y - from.y) / far],
-      met = cellOnLine(left, grid.n, inFrame(from), inFrame(to));
-    if (met < 0) return [];
-    // Where the line enters that cell.
-    const half = frame.radius / grid.n,
-      cx = frame.x + ((met % grid.n) * 2 + 1) * half - frame.radius - from.x,
-      cy =
-        frame.y +
-        (Math.floor(met / grid.n) * 2 + 1) * half -
-        frame.radius -
-        from.y,
-      enter = (c: number, u: number) =>
-        u ? (c - Math.sign(u) * half) / u : -Infinity,
-      along = Math.max(0, enter(cx, ux), enter(cy, uy)) + half;
-    return {
-      id: rock.id,
-      x: from.x + ux * along,
-      y: from.y + uy * along,
-      radius: half,
-    };
+      // Something wide meets the cell that is the first on any line of its way.
+      beside = (rock.y - from.y) * ux - (rock.x - from.x) * uy,
+      least = Math.max(-pad, beside - rock.radius),
+      wide = Math.min(pad, beside + rock.radius) - least,
+      lines = Math.max(0, Math.ceil(wide / half / 2)),
+      found = { along: Infinity, x: 0, y: 0 };
+    for (let i = 0; i <= lines; i++) {
+      const side = pad && least + (lines && (wide * i) / lines),
+        shift = ({ x, y }: { x: number; y: number }) => ({
+          x: x - uy * side,
+          y: y + ux * side,
+        }),
+        start = shift(from),
+        met = cellOnLine(left, grid.n, inFrame(start), inFrame(shift(to)));
+      if (met < 0) continue;
+      // Where the line enters that cell.
+      const { x, y } = cellAt(met, grid.n),
+        enter = (c: number, u: number) =>
+          u ? (c - Math.sign(u) * half) / u : -Infinity,
+        along =
+          Math.max(
+            0,
+            enter(frame.x + x * frame.radius - start.x, ux),
+            enter(frame.y + y * frame.radius - start.y, uy),
+          ) + half;
+      if (along < found.along)
+        Object.assign(found, {
+          ...{ along, x: start.x + ux * along, y: start.y + uy * along },
+        });
+    }
+    const { along, x, y } = found;
+    return along < Infinity ? [{ id: rock.id, x, y, radius: half }] : [];
   });
 
 /** The rocks of a map this near to a place, for `putSystemMap`. It looks only at the 9 cells around it. */

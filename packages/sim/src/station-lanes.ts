@@ -20,6 +20,7 @@ import {
   shipBerths,
   type BerthFit,
   type BerthTraffic,
+  type ShipDockProfile,
   type StationMotion,
 } from "./station-docking";
 
@@ -264,6 +265,25 @@ export function laneGates(plan: StationPlan) {
   });
 }
 
+/** Nearest the towers of a gate come to the middle of its lane, less than its `halfM` (m), and the room a
+ * ship keeps to them on each side. */
+const TOWER_M = 3.5,
+  GATE_ROOM_M = 1.5;
+/** The gate a ship flies through to its berth and, on a lane for both ways, out again. Undefined: the
+ * ship is too wide, or its berth has no lane. */
+export function gateFor(
+  plan: StationPlan,
+  berthId: string,
+  ship: Pick<ShipDockProfile, "hull" | "outside">,
+) {
+  const lane = shipBerths(plan).find(({ id }) => id === berthId)?.lane,
+    gate = laneGates(plan).find(({ laneId }) => laneId === lane),
+    half = Math.max(
+      ...[...ship.hull, ...(ship.outside ?? [])].map(([x]) => Math.abs(x)),
+    );
+  return gate && half + GATE_ROOM_M <= gate.halfM - TOWER_M ? gate : undefined;
+}
+
 /** What a lamp says. Colours and meaning are those of design sheet 01. */
 export type LaneSignal = "idle" | "inbound" | "hold" | "closed" | "outbound";
 export const LANE_COLORS: Record<Exclude<LaneSignal, "idle">, string> = {
@@ -277,6 +297,8 @@ export const LANE_COLORS: Record<Exclude<LaneSignal, "idle">, string> = {
 export interface LaneViewer {
   phase: string;
   berthId: string;
+  /** The ship does not fit through the gate of its lane, and flies round it. */
+  wide?: boolean;
 }
 /** What the lamps of a lane and of the ways to its berths show to this viewer. */
 export function laneSignals(
@@ -324,6 +346,20 @@ export function laneSignals(
               : "closed",
     );
   return { lanes, berths };
+}
+
+/** What the sign of a lane's gate shows: only to a ship that flies through this gate. */
+export function gateSignal(
+  lane: Pick<StationLane, "id" | "oneWay">,
+  signals: ReturnType<typeof laneSignals>,
+  viewer?: LaneViewer,
+): LaneSignal {
+  const signal = signals.lanes.get(lane.id)?.signal ?? "idle";
+  return signal !== "closed" &&
+    // A lane for one way is left at its other end.
+    (viewer?.wide || (signal === "outbound" && lane.oneWay))
+    ? "idle"
+    : signal;
 }
 
 /** One lamp's signal, its direction of travel (+1 along `s`) and where it is on the run (m). */
@@ -483,10 +519,12 @@ export function approachAdvice(
     near.along +
     (inside ? Math.max(0, -dockingDepth(f, fit)) : 0);
   const straight = Math.hypot(o.outM, o.sideM);
-  // Before the door of a hangar, not somewhere behind the station.
-  const close = straight < 45 || (inside && o.outM < 60 && straight < 90);
+  // Before the door of a hangar, not beside it or somewhere behind the station.
+  const close = inside
+    ? o.outM < 60 && Math.abs(o.sideM) < LANE_LAMPS.spurHalfM * 2
+    : straight < 45;
   if (!close) {
-    if (near.distance > route.lane.width * 1.5)
+    if (near.distance > route.lane.width * 1.5 && !viewer.wide)
       return say(
         "gate",
         `Fly to Gate ${laneGateLabel(plan, route.lane.id)}.`,
@@ -548,6 +586,19 @@ export function approachAdvice(
     straight,
     o.sideM,
   );
+}
+/** Where a pilot on the way steers now: a little further along the way, round the corners of the station,
+ * and to the berth itself at the end. */
+export function wayAhead(
+  plan: StationPlan,
+  { berthId, pose }: Pick<BerthFit, "berthId" | "pose">,
+  ship: { x: number; y: number },
+): StationPoint {
+  const way = berthRoute(plan, berthId)?.inbound,
+    ahead = way ? nearestAlong(way, [ship.x, ship.y]).along + 30 : Infinity;
+  return way && ahead < lineLength(way)
+    ? pointAlong(way, ahead).at
+    : [pose.x, pose.y];
 }
 const dockingDepth = (
   f: ReturnType<typeof berthFrame>,

@@ -138,6 +138,8 @@ export const ALBATROSS_PLAN: ShipPrefabDocumentV1 = prefab({
     top("tractor-s", "tractor-projector.sm", [17, -9]),
     top("tractor-p", "tractor-projector.sm", [17, 8]),
     top("clamp", "docking-clamp.md", [31, 4]),
+    // Over the load office beside the starboard hold.
+    top("drones", "drone-bay.md", [28, -5]),
     module("reactor", "reactor.lg", [1, -2], "port"),
     module("fuel", "fuel-tank.lg", [1, -7]),
     module("fuel-b", "fuel-tank.lg", [1, 4]),

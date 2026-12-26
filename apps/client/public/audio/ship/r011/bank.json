@@ -1,0 +1,366 @@
+{
+  "computer-strain": {
+    "channels": 1,
+    "count": 4,
+    "frames": 51360,
+    "mp3": {
+      "bytes": 43460,
+      "sha256": "7b7053a9200a3ef79a6bc589325c9eac89da50f6cc19d662d074b1239e5ed145"
+    },
+    "opus": {
+      "bytes": 42739,
+      "sha256": "6e24f27011f215fad173d118e8275f6a6a8e90d76c3589ccda6dff070c7c324a"
+    }
+  },
+  "helm-strain": {
+    "channels": 1,
+    "count": 4,
+    "frames": 55680,
+    "mp3": {
+      "bytes": 47060,
+      "sha256": "60f15b9049223e945236265775f23d212353c26b3d949a64d37d00281d2c247f"
+    },
+    "opus": {
+      "bytes": 37390,
+      "sha256": "29ad03c8ced344f2ed64346f7f530b5f61c08d1a61d597bbfd9b58422f380a1e"
+    }
+  },
+  "hull-deep": {
+    "channels": 1,
+    "count": 4,
+    "frames": 70080,
+    "mp3": {
+      "bytes": 59060,
+      "sha256": "f419df62440c00788e99042d990cf9dc842348475107514a23877f0a6448be26"
+    },
+    "opus": {
+      "bytes": 65320,
+      "sha256": "d4dfc0d64bcee9e67e3bd0bf635061bc258db5a3a4b007976449e2b741b4bdeb"
+    }
+  },
+  "knowledge-fact": {
+    "channels": 1,
+    "count": 4,
+    "frames": 16560,
+    "mp3": {
+      "bytes": 14420,
+      "sha256": "9bbd4b2d30d19e8a5b4d87a5232e931f984544d01475aaccd5faa497d4a79923"
+    },
+    "opus": {
+      "bytes": 15921,
+      "sha256": "d82e361111bbe8f96fbdc4a15904cb08c77fe4d841a524426bbb544a2edce986"
+    }
+  },
+  "knowledge-lead": {
+    "channels": 1,
+    "count": 4,
+    "frames": 32640,
+    "mp3": {
+      "bytes": 27860,
+      "sha256": "e5495612799f276ac6a29db7c59dd1156d2c7cf35c6819fd106bd395b0abb143"
+    },
+    "opus": {
+      "bytes": 26850,
+      "sha256": "b96351ec62e047af81c0511f9131f8ef2052c9424a8d75ff32360b3b7ff9d2cf"
+    }
+  },
+  "note-unfold": {
+    "channels": 1,
+    "count": 4,
+    "frames": 50880,
+    "mp3": {
+      "bytes": 42980,
+      "sha256": "725f81fc9875a672a25dd07afdd56181f0973ceb0336025e9c1d9950a4f1376d"
+    },
+    "opus": {
+      "bytes": 39839,
+      "sha256": "ac38941c16b3e922a354e9161d2c71b240a4004daa3de7f57101f151624d9f35"
+    }
+  },
+  "ore-arrive": {
+    "channels": 1,
+    "count": 4,
+    "frames": 26880,
+    "mp3": {
+      "bytes": 23060,
+      "sha256": "419522b846f4b5a1297a6aaa0a2f16718f42124914e3d6ad582dc73874b18f23"
+    },
+    "opus": {
+      "bytes": 25528,
+      "sha256": "5652b703c40c43c9b7c063ce59b68a60ae98bfb226c23c5b28b61de7b15b7eb0"
+    }
+  },
+  "pad-read": {
+    "channels": 1,
+    "count": 4,
+    "frames": 26352,
+    "mp3": {
+      "bytes": 22580,
+      "sha256": "38d4d2abe731da08b547c331d26775fdf0bbb1487a98471ea77128deb23a8edf"
+    },
+    "opus": {
+      "bytes": 26381,
+      "sha256": "1792bad5357d53752d8bfc4b87c5486667a67ac88d015519fcd35668acb3955d"
+    }
+  },
+  "panel-key": {
+    "channels": 1,
+    "count": 4,
+    "frames": 7104,
+    "mp3": {
+      "bytes": 6500,
+      "sha256": "9c850f5194d9ea9dfd5610acb0299ee32ddcaa0ab4640f3939d60d7522c2922f"
+    },
+    "opus": {
+      "bytes": 8289,
+      "sha256": "e573d9d87cd699b79c9ddffc33a020a7ce7281373b77f614d8cb389a26791ccf"
+    }
+  },
+  "power-collapse": {
+    "channels": 1,
+    "count": 4,
+    "frames": 96960,
+    "mp3": {
+      "bytes": 81380,
+      "sha256": "56a17a2bed26aaffc4c3b03b982e63c0bb77cb106ab9fdb6e61fb88051a3de92"
+    },
+    "opus": {
+      "bytes": 72055,
+      "sha256": "21486574eda4b9734a5a4fe971a1b44afba872a5a1d4b681f52cdcbfbef81bbb"
+    }
+  },
+  "power-stutter": {
+    "channels": 1,
+    "count": 4,
+    "frames": 36192,
+    "mp3": {
+      "bytes": 30740,
+      "sha256": "76d74c7214e1fc74b89356fdcc126dfe43ef0dd29a43d6d12b54f567e109c6cb"
+    },
+    "opus": {
+      "bytes": 29665,
+      "sha256": "ba566a61c77949c88f6d6a435d03abd59acea5f96d8a871d672a6060f2d0ba04"
+    }
+  },
+  "reactor-strain": {
+    "channels": 1,
+    "count": 4,
+    "frames": 87360,
+    "mp3": {
+      "bytes": 73460,
+      "sha256": "a9451784a993f1bd69060638cf24ba0c17a2f477729cbd789297eec2e6b2a8b2"
+    },
+    "opus": {
+      "bytes": 58012,
+      "sha256": "33402711bb0c86c75c81bd6e6c8b903356ac946ae0aced5c901f6003f035799a"
+    }
+  },
+  "rock-breakaway": {
+    "channels": 1,
+    "count": 4,
+    "frames": 211200,
+    "mp3": {
+      "bytes": 141332,
+      "sha256": "71f1f8d42117993619a651ae5a94e7fc6ecc8be6fc7624174dd3944077588370"
+    },
+    "opus": {
+      "bytes": 138327,
+      "sha256": "38ab414154fec830ae84a9855285a8202cc3d777d54e5fc4121d8eda15cc8032"
+    }
+  },
+  "rock-cave": {
+    "channels": 1,
+    "count": 1,
+    "frames": 1017600,
+    "mp3": {
+      "bytes": 170132,
+      "sha256": "f0d8ff715db25c42a072caeff782554519a5a436e49b673ce585b053eb2a3146"
+    },
+    "opus": {
+      "bytes": 144698,
+      "sha256": "10fa7d2b4561561c919fa4dc9e00c4b26f68877073cfae4819793e4d7c7c5bb8"
+    }
+  },
+  "rock-chip": {
+    "channels": 1,
+    "count": 4,
+    "frames": 38880,
+    "mp3": {
+      "bytes": 32900,
+      "sha256": "63bbf31494fb7a514069c74dd35db3c2b9094351dbf4091ef0a393469fd3aa7f"
+    },
+    "opus": {
+      "bytes": 38935,
+      "sha256": "86c4eeea763cb475917b7329a131a33a433db031a64708042a6f140759bacdca"
+    }
+  },
+  "rock-cooling": {
+    "channels": 1,
+    "count": 4,
+    "frames": 171840,
+    "mp3": {
+      "bytes": 143780,
+      "sha256": "153e0b2ad7b5e3d707b3dd893ba6c13458483519b833c6f0e1d9bbbe4d6e322c"
+    },
+    "opus": {
+      "bytes": 108571,
+      "sha256": "30ba42855f60e085a5b1e898eb393e550ac6ec76836a6ee7d802d1c50013ddee"
+    }
+  },
+  "rock-cut-ice": {
+    "channels": 1,
+    "count": 4,
+    "frames": 38400,
+    "mp3": {
+      "bytes": 32660,
+      "sha256": "4fe7960ba3b972dd03908d974093581e014cfdb2d786d6b15b777673fad9ad53"
+    },
+    "opus": {
+      "bytes": 38023,
+      "sha256": "794859b4d267f631ce4031f14c1364282761aa2e3e1cb6c03a1a6408ce3af6c3"
+    }
+  },
+  "rock-cut-seam-crystal": {
+    "channels": 1,
+    "count": 4,
+    "frames": 34560,
+    "mp3": {
+      "bytes": 29300,
+      "sha256": "b20f0dd3e4761fded148172b348068ea4680f6e908e250153fd921a053c1ffb5"
+    },
+    "opus": {
+      "bytes": 28136,
+      "sha256": "98701d3025755e50e3730017d86e872cd0ea4402251acfe34b3b575f5232a334"
+    }
+  },
+  "rock-cut-seam-metal": {
+    "channels": 1,
+    "count": 4,
+    "frames": 27840,
+    "mp3": {
+      "bytes": 23780,
+      "sha256": "d7f47e099ae2a49327195094c30bd8d5f1501a45284a967813819362bf1c2854"
+    },
+    "opus": {
+      "bytes": 22238,
+      "sha256": "f5e20507407ef43bb42d4030c34c6a6104719ebdb9b3bd2013c404bd4be8ba46"
+    }
+  },
+  "rock-cut-stone": {
+    "channels": 1,
+    "count": 4,
+    "frames": 28800,
+    "mp3": {
+      "bytes": 24500,
+      "sha256": "2adbf6a48796d322734bd67d65f217e412e75b5d8292d3938d211817e14b96c1"
+    },
+    "opus": {
+      "bytes": 28851,
+      "sha256": "0fd6d29a20f8a4bacd06f1a4f02d3921c6127dd14c7f19de8ca438875b2cc204"
+    }
+  },
+  "screen-broken": {
+    "channels": 1,
+    "count": 4,
+    "frames": 43680,
+    "mp3": {
+      "bytes": 36980,
+      "sha256": "da420374b23508ef0b2008f6bf748adb66fe84fe1c4497474e7bcb93708e4272"
+    },
+    "opus": {
+      "bytes": 34979,
+      "sha256": "806fd62f2f0ef9a84ca6bf7c9931739dd98d438ec157a4919c134a5331904626"
+    }
+  },
+  "screen-large": {
+    "channels": 1,
+    "count": 1,
+    "frames": 681600,
+    "mp3": {
+      "bytes": 142580,
+      "sha256": "1153f9da69d5861813a1ffe9d58a9a660af3176a6d4fedfec6a8921d98ae22ac"
+    },
+    "opus": {
+      "bytes": 107416,
+      "sha256": "a055e409db175c582eaf21d1289767e74c2d01876e11bb1ee416fd789cb7049d"
+    }
+  },
+  "screen-medium": {
+    "channels": 1,
+    "count": 1,
+    "frames": 537600,
+    "mp3": {
+      "bytes": 112580,
+      "sha256": "eac9c3ece7ddfa9b0acc7e2fcf4b6d1eb07843ed8c90eaf769acdfb0f09690e5"
+    },
+    "opus": {
+      "bytes": 88208,
+      "sha256": "78bfcd93cc5c2d7baf85a89243ef0640722b1c29634fc00b217b0996a3989683"
+    }
+  },
+  "screen-no-signal": {
+    "channels": 1,
+    "count": 4,
+    "frames": 30720,
+    "mp3": {
+      "bytes": 26180,
+      "sha256": "dcf9e144fbfae4e1f4e9c11ff91f2cf752032483512096ebf47a600ca8cb5e9e"
+    },
+    "opus": {
+      "bytes": 26374,
+      "sha256": "124fd113cfce72ad696e076fbfc90d8983f92b243f6cf61ac4d9c57c84e1e380"
+    }
+  },
+  "screen-page": {
+    "channels": 1,
+    "count": 4,
+    "frames": 11424,
+    "mp3": {
+      "bytes": 10100,
+      "sha256": "4182bad5a50f4fdf39f85c24d70d398707059fcaac337b6e35b3a5f83fdfc38e"
+    },
+    "opus": {
+      "bytes": 11934,
+      "sha256": "c5251614869acae228af497c8c31b2d9e937482b6463d7d78fc892968a8845f3"
+    }
+  },
+  "screen-small": {
+    "channels": 1,
+    "count": 1,
+    "frames": 441600,
+    "mp3": {
+      "bytes": 92660,
+      "sha256": "42e0733466ee90bdccd9a7b5e27156c9756514da826f94dc5b3a691df4a6ff17"
+    },
+    "opus": {
+      "bytes": 72306,
+      "sha256": "a41435dcf11ec987fb27590b6e080a49014d015227b6191928e00ac4a780816b"
+    }
+  },
+  "screen-wake": {
+    "channels": 1,
+    "count": 4,
+    "frames": 35520,
+    "mp3": {
+      "bytes": 30260,
+      "sha256": "deb2234b2df40c6d244a308ecb7808cbaa73c8cb032b4b9019ca281d12c19f26"
+    },
+    "opus": {
+      "bytes": 32206,
+      "sha256": "1309b6d552c8fe692063927bd03b1d02592fd0ea2d9add9429129467173ed014"
+    }
+  },
+  "terminal-seek": {
+    "channels": 1,
+    "count": 4,
+    "frames": 52800,
+    "mp3": {
+      "bytes": 44660,
+      "sha256": "bb70b65b439cded99f97916b064ed145a1e981327d434eb9feb24358e520d5b8"
+    },
+    "opus": {
+      "bytes": 42058,
+      "sha256": "f60d6559464d9df2f767a8e826d4480d6bc58cf44e75ecc35dfba6f58b172226"
+    }
+  }
+}

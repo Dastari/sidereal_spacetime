@@ -1,7 +1,7 @@
 /** The one window for every factory machine. Differences between a smelter, a
  * refinery and a fabricator come from the view, never from a separate layout. */
 import { uiTheme } from "@sidereal/ui/theme";
-import type { Product } from "@sidereal/content/industry-core";
+import { besideProduct, type Product } from "@sidereal/content/industry-core";
 import { drawStepper } from "../glass-controls";
 import { drawSearchField, drawStackBadge } from "../inventory-controls";
 import type { Rect } from "../layout";
@@ -561,7 +561,11 @@ export function createMachineWindow(
       y += 6;
       drawText(
         ui,
-        v.crates ? "In your bag and crates here" : "In your bag",
+        v.crates
+          ? "In your bag and crates here"
+          : v.exchange
+            ? "In your bag and at the Freight exchange"
+            : "In your bag",
         r.x,
         y,
         {
@@ -619,7 +623,7 @@ export function createMachineWindow(
             id: `${id}-carried-${i}`,
             label: stack.scrap
               ? `Scrap ${stack.name ?? item.name}`
-              : `Load ${stack.quantity ?? 1} ${item.name}`,
+              : `Load ${stack.quantity ?? 1} ${item.name}${stack.exchange ? " from the Freight exchange" : ""}`,
             stack,
             draggable: true,
             disabled: !fits,
@@ -628,6 +632,10 @@ export function createMachineWindow(
           (b) => {
             drawItemArt(ui, inset(b, 3), item, art, !fits);
             drawStackBadge(ui, b, stack.quantity);
+            if (stack.exchange)
+              drawIcon(ui, { x: b.x + 4, y: b.y + 4, w: 14, h: 14 }, "crate", {
+                color: palette.blue,
+              });
           },
         );
       });
@@ -696,6 +704,22 @@ export function createMachineWindow(
         },
       );
       y += h + 8;
+      if (a.toExchange && !part) {
+        drawButton(
+          ui,
+          `${id}-to-exchange`,
+          "To freight",
+          { x: r.x, y, w: Math.min(r.w, 150), h },
+          a.toExchange,
+          {
+            icon: "crate",
+            disabled: !kept.count || !!v.pending,
+            description:
+              "All of it goes to the Freight exchange here and waits for you. Ships and the Ship Hall use it from there",
+          },
+        );
+        y += h + 8;
+      }
       if (v.keeps && mode !== "short")
         for (const line of clampLines(ui, v.keeps, r.w, 4, 12).lines) {
           drawText(ui, line, r.x, y, { size: 12, color: palette.muted });
@@ -888,7 +912,10 @@ export function createMachineWindow(
     });
     drawText(
       ui,
-      `${number(v.buffer.output)} of ${number(v.buffer.capacity)} stored`,
+      // With a second good in the same tank the bar is the tank, the number this good.
+      v.beside.length
+        ? `${number(v.output.count)} stored`
+        : `${number(v.buffer.output)} of ${number(v.buffer.capacity)} stored`,
       x,
       y + 28,
       {
@@ -924,6 +951,14 @@ export function createMachineWindow(
     });
     if (v.linked && !links.length) lines.pop();
     y += head.h + 8;
+    for (const { item, count } of v.beside) {
+      drawText(ui, `Also ${number(count)} ${item.name}`, r.x + 2, y, {
+        size: 13,
+        color: palette.muted,
+        width: r.w,
+      });
+      y += 22;
+    }
     const shown =
       mode === "short" && links.length > 3 ? links.slice(0, 2) : links;
     for (const link of shown) {
@@ -1617,7 +1652,12 @@ export function createMachineWindow(
       drawText(
         ui,
         shown.recipe
-          ? `Makes ${shown.recipe.output} in ${lengthText(shown.recipe.seconds)}`
+          ? `Makes ${[
+              shown.recipe.output,
+              ...besideProduct(shown.recipe, v.size).map(
+                ([id, n]) => `${n} ${v.itemOf(id).name}`,
+              ),
+            ].join(" and ")} in ${lengthText(shown.recipe.seconds)}`
           : "From a deposit",
         x + 76,
         y + 35,

@@ -16,8 +16,9 @@ import {
 } from "@sidereal/sim/station-pad";
 import { wingToStation } from "@sidereal/sim/station-structure";
 import { opensForShip } from "../see-player";
-import type { BerthKit, BerthPart } from "./berth-kit";
+import type { BerthDetail, BerthKit, BerthPart, BerthRow } from "./berth-kit";
 import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
+import { hullFloor, HULL_FLOOR_SHAPES } from "./hull-floor";
 import { solidBuilder, solidMaterial } from "./solids";
 
 export interface PadNow {
@@ -144,19 +145,58 @@ export function createPad(
       ),
     );
   // The plate itself, a little smaller than the opening.
-  const [pl, pw] = [long - 0.15, wide - 0.15];
+  const [pl, pw] = [long - 0.15, wide - 0.15],
+    patched =
+      plan.rooms.find(({ id }) => id === berth.room)?.floor === "patched";
+  /** A patched one is made of old hull plates: from space without their welds and scratches. */
+  let hull: BerthRow[] = [],
+    hullDetail: BerthDetail | undefined;
+  const hullNode = child("hull", plate);
+  // Welds and rivets stay below the marks along the edge.
+  hullNode.position.y = 0.02;
+  function layHull(detail: BerthDetail) {
+    if (!patched || detail === hullDetail) return false;
+    for (const row of hull) row.dispose();
+    hullDetail = detail;
+    const rows = Math.round(2 * pw),
+      bits = hullFloor(rows, 2 * pl, 3, detail === "far");
+    hullNode.scaling.z = (2 * pw) / rows;
+    hull = (["box", "rivet"] as const).flatMap((shape) => {
+      const { paints, place } = bits[shape];
+      if (!paints.length) return [];
+      const row = kit.row(
+          hullNode,
+          `pad-hull:${berth.id}:${shape}`,
+          detail,
+          (_, sink) => sink && HULL_FLOOR_SHAPES[shape](sink),
+        ),
+        places = new Float32Array(paints.length * 4);
+      place(
+        places,
+        0,
+        () => 0,
+        2 * pl,
+        -pl,
+        1,
+        (at) => at - rows / 2,
+      );
+      row.set(places, paints);
+      return [row];
+    });
+    return true;
+  }
   parts.push(
     kit.part(
       `pad-plate-${berth.id}`,
       plate,
-      `pad-plate:${long}:${wide}`,
+      `pad-plate:${long}:${wide}:${patched}`,
       "far",
       (put) => {
         const nx = Math.round((2 * pl) / 4),
           ny = Math.round((2 * pw) / 4),
           [sx, sy] = [(2 * pl) / nx, (2 * pw) / ny];
         for (let i = 0; i < nx; i++)
-          for (let j = 0; j < ny; j++)
+          for (let j = 0; j < ny && !patched; j++)
             put("floor.hangar.4", -pl + i * sx, -pw + j * sy, 0, [
               sx / 4,
               sy / 4,
@@ -236,7 +276,9 @@ export function createPad(
       still: boolean,
       /** `bayLeft` for who is aboard the ship on it, else 1. */
       left = 1,
+      detail: BerthDetail = "far",
     ) {
+      const laid = layHull(detail);
       const { down, struts } = now.motion,
         topM = PAD.topM + ((now.topM ?? PAD.topM) - PAD.topM) * struts,
         floorM = PAD.topM - travel;
@@ -274,7 +316,7 @@ export function createPad(
       for (const part of lid()) part.fade(left);
       plateGlow.flush();
       rimGlow.flush();
-      if (key === shown) return false;
+      if (key === shown) return laid;
       shown = key;
       above.setEnabled(on.above);
       plate.setEnabled(on.plate);
@@ -283,6 +325,7 @@ export function createPad(
     },
     dispose() {
       for (const part of parts) part.dispose();
+      for (const row of hull) row.dispose();
       plateGlow.dispose();
       rimGlow.dispose();
       frame.dispose();

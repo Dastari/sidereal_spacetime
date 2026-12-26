@@ -129,6 +129,7 @@ import {
 import { shipMotionOf, shipMotionsAt, type ShipMotionRow } from "./ship-motion";
 import { wakeShipAir } from "./ship-rest";
 import { followShip, harbourOf } from "./star-system";
+import { stepStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -1709,8 +1710,9 @@ function persistSuitStep(
     mode: base.mode === "free" ? "free" : "hold",
   });
   const { oxygenUse, suitUse } = effectsOf(ctx.db, suit.characterId);
+  // What is empty is empty: a share of the last drop would never end.
   const used = (before: number, after: number, share: number) =>
-    before - (before - after) * share;
+    after <= 0 ? 0 : before - (before - after) * share;
   const next: SuitRow = {
     ...base,
     omega,
@@ -2131,7 +2133,7 @@ function stepBody(ctx: Context, body: EvaRow, tick: bigint) {
   }
   let suit = suitOf(ctx, body);
   // The carried mass is refreshed about once a second (inventory changes are rare outside).
-  if (tick % 20n === 0n)
+  if (stepStarts(now, 1_000_000n))
     suit = { ...suit, massKg: suitedMassKg(ctx, actor.id) };
   const command = freshInput(ctx, actor);
   const input = {
@@ -2165,7 +2167,7 @@ export function stepEva(ctx: Context) {
     if (current) stepBody(ctx, current, tick);
   }
   stepEvaTethers(ctx);
-  stepOutsideReach(ctx, tick);
+  stepOutsideReach(ctx, ctx.timestamp.microsSinceUnixEpoch);
 }
 
 /** Clear an EVA character's input, aim and outgoing tether when they leave or die (used by death release). */

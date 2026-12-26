@@ -3,6 +3,7 @@ import { stepContacts, type RigidBody, type MotionSegment } from "./collision";
 import { DT, type Intent } from "./index";
 import {
   pilotDesiredMotion,
+  steerableTurnRate,
   deriveEnvelope,
   type FlightEnvelope,
   desiredWrench,
@@ -168,7 +169,10 @@ export function stepSystemSpace(
     if (originals.has(body.id)) throw new Error("Duplicate system body ID");
     originals.set(body.id, body);
   }
-  const controlMap = new Map<string, SystemFlightControl>();
+  const controlMap = new Map<
+    string,
+    SystemFlightControl & { turnRate: number }
+  >();
   for (const control of controls) {
     const body = originals.get(control.bodyId);
     if (!body || controlMap.has(control.bodyId))
@@ -210,10 +214,12 @@ export function stepSystemSpace(
       actuatorIds.add(actuator.id);
       actuatorWrench(actuator, control.mass);
     }
+    const envelope =
+      control.envelope ?? deriveEnvelope(control.actuators, control.mass);
     controlMap.set(control.bodyId, {
       ...control,
-      envelope:
-        control.envelope ?? deriveEnvelope(control.actuators, control.mass),
+      envelope,
+      turnRate: steerableTurnRate(control.profile, envelope),
     });
   }
   let bodies = input.map((body) => ({ ...body })).sort(compareIds);
@@ -244,6 +250,7 @@ export function stepSystemSpace(
               control.maxForwardSpeed,
               control.maxReverseSpeed,
               control.profile.maxAngularSpeed,
+              control.turnRate,
             )),
           pivot: [body.lateralOffset ?? 0, body.longitudinalOffset ?? 0],
         },

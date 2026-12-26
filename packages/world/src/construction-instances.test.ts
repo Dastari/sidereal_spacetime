@@ -9,15 +9,17 @@ vi.mock("./auth", () => ({
   canReadGame: () => true,
 }));
 vi.mock("./combat", () => ({ clearAim: vi.fn() }));
+// Whoever is aboard a ship of the game here owns it; who may be aboard is tested elsewhere.
+vi.mock("./game-ship-access-authority", async (original) => ({
+  ...(await original<typeof import("./game-ship-access-authority")>()),
+  ownedGameShipAccess: () => ({ readInterior: true, walkDeck: true }),
+}));
 import {
   spawnBlueprint,
   captureBlueprint,
   refitInstance,
   ownInstances,
   ownDecks,
-  enterReview,
-  switchReview,
-  leaveReview,
   stepActor,
   ownLocation,
 } from "./construction-instances";
@@ -254,134 +256,61 @@ test("unknown deck fails before inserting live state", () => {
   expect(ctx.db.constructionDeck.rows).toEqual([]);
 });
 
-test("review walking uses authored perimeter, clears controls and rejects stale return from an earlier visit", () => {
+test("somebody aboard walks up to the wall and no further, and a step that leads nowhere writes nothing", () => {
   const { ctx, args } = fixture();
   spawnBlueprint(ctx, args);
-  const instance = ownInstances(ctx)[0];
+  const { id } = ownInstances(ctx)[0];
+  intoGame(ctx, id);
   ctx.db.character.insert({
     id: "actor",
     owner: ctx.sender,
-    shipId: "legacy",
-    localX: 8,
-    localY: 9,
     connected: true,
     sprinting: false,
   });
-  ctx.db.ship.insert({ id: "legacy" });
-  ctx.db.input.insert({
-    characterId: "actor",
-    sequence: 9n,
-    dx: 1,
-    dy: 1,
-    throttle: 1,
-    turn: 1,
-    sprint: true,
-  });
-  enterReview(ctx, {
-    instanceId: instance.id,
-    expectedShipId: "legacy",
-    operationId: "enter-1",
-  });
-  const first = ownLocation(ctx)[0];
-  expect(ctx.db.input.characterId.find("actor")).toMatchObject({
-    sequence: 9n,
-    dx: 0,
-    dy: 0,
-    throttle: 0,
-    turn: 0,
-  });
-  for (let i = 0; i < 80; i++)
-    stepActor(
-      ctx,
-      ctx.db.character.id.find("actor"),
-      {
+  board(ctx, "actor", id);
+  const walk = (steps: number) => {
+    for (let i = 0; i < steps; i++)
+      stepActor(ctx, ctx.db.character.id.find("actor"), {
         dx: 1,
         dy: 0,
         sprint: true,
-      },
-      ordinaryHooks,
-    );
-  expect(ctx.db.character.id.find("actor").localX).toBeLessThanOrEqual(
-    1.7000001,
-  );
-  expect(ctx.db.character.id.find("actor").localX).toBeGreaterThan(1.69);
-  const atWall = ctx.db.character.id.find("actor");
-  const updateActor = vi.spyOn(ctx.db.character.id, "update");
-  for (let i = 0; i < 20; i++)
-    stepActor(
-      ctx,
-      ctx.db.character.id.find("actor"),
-      {
-        dx: 1,
-        dy: 0,
-        sprint: true,
-      },
-      ordinaryHooks,
-    );
-  expect(ctx.db.character.id.find("actor")).toEqual(atWall);
-  expect(updateActor).not.toHaveBeenCalled();
-  updateActor.mockRestore();
-  leaveReview(ctx, {
-    expectedVisitId: first.visitId,
-    expectedRevision: first.revision,
-    operationId: "leave-1",
-  });
-  expect(ctx.db.character.id.find("actor")).toMatchObject({
-    shipId: "legacy",
-    localX: 8,
-    localY: 9,
-  });
-  enterReview(ctx, {
-    instanceId: instance.id,
-    expectedShipId: "legacy",
-    operationId: "enter-2",
-  });
-  expect(ownLocation(ctx)[0].visitId).not.toBe(first.visitId);
-  expect(() =>
-    leaveReview(ctx, {
-      expectedVisitId: first.visitId,
-      expectedRevision: 1n,
-      operationId: "delayed-leave",
-    }),
-  ).toThrow("return");
-  ctx.timestamp.microsSinceUnixEpoch = 100n;
-  const current = ownLocation(ctx)[0];
-  leaveReview(ctx, {
-    expectedVisitId: current.visitId,
-    expectedRevision: current.revision,
-    operationId: "leave-after-expiry",
-  });
-  expect(ownLocation(ctx)).toEqual([]);
+      });
+    return ctx.db.character.id.find("actor");
+  };
+  const atWall = walk(80);
+  expect(atWall.localX).toBeLessThanOrEqual(1.7000001);
+  expect(atWall.localX).toBeGreaterThan(1.69);
+  const written = vi.spyOn(ctx.db.character.id, "update");
+  expect(walk(20)).toEqual(atWall);
+  expect(written).not.toHaveBeenCalled();
 });
-test("review entry denies seating and stale source frame without mutating character", () => {
-  const { ctx, args } = fixture();
-  spawnBlueprint(ctx, args);
-  const instance = ownInstances(ctx)[0];
-  ctx.db.character.insert({
-    id: "actor",
-    owner: ctx.sender,
-    shipId: "legacy",
-    connected: true,
+
+/** Puts a character aboard, where the ship says one enters. */
+function board(ctx: any, characterId: string, instanceId: string) {
+  const ship = ctx.db.constructionInstance.id.find(instanceId);
+  ctx.db.constructionLocation.insert({
+    characterId,
+    visitId: ctx.newUuidV4().toString(),
+    instanceId,
+    deckId: ship.spawnDeckId,
+    returnShipId: "",
+    returnX: 0,
+    returnY: 0,
+    revision: 1n,
   });
-  ctx.db.ship.insert({ id: "legacy" });
-  ctx.db.station.insert({ id: "helm", shipId: "legacy", occupantId: "actor" });
-  expect(() =>
-    enterReview(ctx, {
-      instanceId: instance.id,
-      expectedShipId: "legacy",
-      operationId: "seat",
-    }),
-  ).toThrow("Stand up");
-  expect(ownLocation(ctx)).toEqual([]);
-  ctx.db.station.id.update({ id: "helm", shipId: "legacy" });
-  expect(() =>
-    enterReview(ctx, {
-      instanceId: instance.id,
-      expectedShipId: "stale",
-      operationId: "frame",
-    }),
-  ).toThrow("location");
-});
+  ctx.db.character.id.update({
+    ...ctx.db.character.id.find(characterId),
+    shipId: instanceId,
+    localX: ship.spawnX,
+    localY: ship.spawnY,
+  });
+}
+/** A ship of the game, on which its owner may walk. */
+const intoGame = (ctx: any, id: string) =>
+  ctx.db.constructionInstance.id.update({
+    ...ctx.db.constructionInstance.id.find(id),
+    workspaceId: "trusted-starter-templates",
+  });
 
 function doorFixture() {
   const f = fixture(),
@@ -434,11 +363,7 @@ function doorFixture() {
     connected: true,
   });
   f.ctx.db.ship.insert({ id: "legacy" });
-  enterReview(f.ctx, {
-    instanceId: instance.id,
-    expectedShipId: "legacy",
-    operationId: "enter-door",
-  });
+  board(f.ctx, "door-actor", instance.id);
   const actor = f.ctx.db.character.id.find("door-actor");
   f.ctx.db.character.id.update({ ...actor, localX: 1, localY: 1 });
   return {
@@ -557,17 +482,6 @@ test("door obstruction retains state until clear, with stale visit/revision and 
   expect(doorEvents[1]!.actorId).toBe("");
 });
 
-const ordinaryHooks = {
-  physicalChanged: () => {},
-  mayConsumeMovement: () => false,
-  mayEnter: () => true,
-  incompatibleActivity: () => false,
-  clearControls: () => {},
-  suspendCombat: () => {},
-  completeSafeEgress: () => {},
-  otherAcceptedPosition: () => undefined,
-};
-
 import {
   applyShipDraftOperation,
   shipDraftFurnishingPolygonShip,
@@ -672,108 +586,6 @@ test("a spawned prefab ship retains its derived collision after UUID remap and r
   }[];
   expect(floors).toHaveLength(document.floors.length);
   expect(floors.every((m) => m.instanceId !== m.sourceId)).toBe(true);
-});
-
-test("atomic test-ship switch preserves home and inventory, rejects stale/unsafe targets and replays exactly", () => {
-  const { ctx, args } = fixture();
-  spawnBlueprint(ctx, args);
-  spawnBlueprint(ctx, { ...args, operationId: "spawn-b" });
-  const [a, b] = ownInstances(ctx);
-  ctx.db.character.insert({
-    id: "tester",
-    owner: ctx.sender,
-    shipId: "home",
-    localX: 8,
-    localY: 9,
-    connected: true,
-    sprinting: false,
-  });
-  ctx.db.ship.insert({ id: "home" });
-  ctx.db.inventoryItem.insert({
-    id: "kept-item",
-    characterId: "tester",
-    amount: 3,
-  });
-  enterReview(ctx, {
-    instanceId: a.id,
-    expectedShipId: "home",
-    operationId: "enter-a",
-  });
-  const visit = ctx.db.constructionLocation.characterId.find("tester");
-  const request = {
-    instanceId: b.id,
-    expectedInstanceRevision: b.revision,
-    expectedVisitId: visit.visitId,
-    expectedRevision: visit.revision,
-    operationId: "switch-b",
-  };
-  expect(() =>
-    switchReview(ctx, { ...request, expectedRevision: 99n }),
-  ).toThrow(/revision/i);
-  ctx.db.couchSeat.insert({ characterId: "tester" });
-  expect(() => switchReview(ctx, request)).toThrow(/Stand/);
-  ctx.db.couchSeat.characterId.delete("tester");
-  const current = ctx.db.constructionInstance.id.find(b.id);
-  ctx.db.constructionInstance.id.update({
-    ...current,
-    revision: current.revision + 1n,
-  });
-  expect(() => switchReview(ctx, request)).toThrow(/revision/);
-  ctx.db.constructionInstance.id.update(current);
-  const spawnGrant = ctx.db.constructionGrant.rows.find(
-    (g: any) => g.capability === "instance.spawn",
-  );
-  spawnGrant.revoked = true;
-  expect(() => switchReview(ctx, request)).toThrow();
-  spawnGrant.revoked = false;
-  ctx.db.character.id.update({
-    ...ctx.db.character.id.find("tester"),
-    connected: false,
-  });
-  expect(() => switchReview(ctx, request)).toThrow(/connected/);
-  ctx.db.character.id.update({
-    ...ctx.db.character.id.find("tester"),
-    connected: true,
-  });
-  ctx.db.character.insert({
-    id: "occupant",
-    localX: current.spawnX,
-    localY: current.spawnY,
-  });
-  ctx.db.constructionLocation.insert({
-    characterId: "occupant",
-    instanceId: b.id,
-    deckId: b.spawnDeckId,
-  });
-  expect(() => switchReview(ctx, request)).toThrow(/occupied/);
-  ctx.db.constructionLocation.characterId.delete("occupant");
-  ctx.db.character.id.delete("occupant");
-  switchReview(ctx, request);
-  const next = ctx.db.constructionLocation.characterId.find("tester");
-  expect(next).toMatchObject({
-    instanceId: b.id,
-    returnShipId: "home",
-    returnX: 8,
-    returnY: 9,
-    revision: 2n,
-  });
-  expect(next.visitId).not.toBe(visit.visitId);
-  switchReview(ctx, request);
-  expect(ctx.db.constructionLocation.characterId.find("tester")).toEqual(next);
-  expect(ctx.db.inventoryItem.rows).toEqual([
-    { id: "kept-item", characterId: "tester", amount: 3 },
-  ]);
-  leaveReview(ctx, {
-    expectedVisitId: next.visitId,
-    expectedRevision: next.revision,
-    operationId: "return-home",
-  });
-  expect(ctx.db.character.id.find("tester")).toMatchObject({
-    shipId: "home",
-    localX: 8,
-    localY: 9,
-  });
-  expect(ownInstances(ctx)).toHaveLength(2);
 });
 
 test("multi-deck spawn, captureBlueprint (instance.capture) and refitInstance (instance.refit) preserve identity safely", () => {
@@ -1200,7 +1012,7 @@ test("persisted prefab.furnishings collide and allow walkaround on spawned playa
     ),
   ).toBe(true);
 
-  // Enter review and test both direct dead-stop collision (axis-aligned table) and
+  // Go aboard and test both direct dead-stop collision (axis-aligned table) and
   // exact rotated edge sliding/walkaround (45° bench) without writing ship_furnishing_state.
   db.ship.insert({ id: "home-furn" });
   db.character.insert({
@@ -1212,11 +1024,8 @@ test("persisted prefab.furnishings collide and allow walkaround on spawned playa
     connected: true,
     sprinting: false,
   });
-  enterReview(ctx, {
-    instanceId: inst.id,
-    expectedShipId: "home-furn",
-    operationId: "enter-furn-1",
-  });
+  intoGame(ctx, inst.id);
+  board(ctx, "walker", inst.id);
 
   const toShip = prefabToShipMetres(placedState.document);
 
@@ -1230,12 +1039,11 @@ test("persisted prefab.furnishings collide and allow walkaround on spawned playa
     localY: flatStartY,
   });
   for (let tick = 0; tick < 30; tick++) {
-    stepActor(
-      ctx,
-      db.character.id.find("walker"),
-      { dx: 0, dy: 1, sprint: false },
-      ordinaryHooks,
-    );
+    stepActor(ctx, db.character.id.find("walker"), {
+      dx: 0,
+      dy: 1,
+      sprint: false,
+    });
   }
   const stoppedFlat = db.character.id.find("walker");
   expect(stoppedFlat.localX).toBeCloseTo(flatCenterX, 5);
@@ -1262,12 +1070,11 @@ test("persisted prefab.furnishings collide and allow walkaround on spawned playa
     localY: startY,
   });
   for (let tick = 0; tick < 35; tick++) {
-    stepActor(
-      ctx,
-      db.character.id.find("walker"),
-      { dx: 0, dy: 1, sprint: false },
-      ordinaryHooks,
-    );
+    stepActor(ctx, db.character.id.find("walker"), {
+      dx: 0,
+      dy: 1,
+      sprint: false,
+    });
     const cur = db.character.id.find("walker");
     expect(
       canOccupyDeck(
@@ -1284,6 +1091,12 @@ test("persisted prefab.furnishings collide and allow walkaround on spawned playa
   const slid = db.character.id.find("walker");
   expect(Math.abs(slid.localX - startX)).toBeGreaterThan(0.5);
   expect(slid.localY).toBeGreaterThan(centerY);
+
+  // Back in the workspace: a ship of the game is not refitted this way.
+  db.constructionInstance.id.update({
+    ...db.constructionInstance.id.find(inst.id),
+    workspaceId: "w",
+  });
 
   // Capture preserves prefab.furnishings verbatim (exact SHA match).
   captureBlueprint(ctx, {
