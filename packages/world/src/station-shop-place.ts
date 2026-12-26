@@ -39,7 +39,10 @@ export function shopPlace(
             room: room.id,
             at: stationToWing(wing, [here.x, here.y]),
           },
-          spot: [here.x, here.y],
+          // Read only when asked: a view that knows the room must not follow every step.
+          get spot(): StationPoint {
+            return [here.x, here.y];
+          },
         }
       : undefined;
   }
