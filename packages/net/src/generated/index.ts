@@ -374,8 +374,6 @@ import OwnAuthoredFlightPowerFittingsRow from "./own_authored_flight_power_fitti
 import OwnAuthoredFlightsRow from "./own_authored_flights_table";
 import OwnBuildingMetalRow from "./own_building_metal_table";
 import OwnBulkOffersRow from "./own_bulk_offers_table";
-import OwnCargoCarriersRow from "./own_cargo_carriers_table";
-import OwnCargoGridsRow from "./own_cargo_grids_table";
 import OwnCargoResaleOffersRow from "./own_cargo_resale_offers_table";
 import OwnCarriedInventoryRevisionsRow from "./own_carried_inventory_revisions_table";
 import OwnCharacterVitalsRow from "./own_character_vitals_table";
@@ -392,10 +390,6 @@ import OwnConstructionInstancesRow from "./own_construction_instances_table";
 import OwnConstructionLocationRow from "./own_construction_location_table";
 import OwnConstructionNativePressureRow from "./own_construction_native_pressure_table";
 import OwnConstructionSeatRow from "./own_construction_seat_table";
-import OwnConstructionStairEgressGeometryRow from "./own_construction_stair_egress_geometry_table";
-import OwnConstructionStairWalksRow from "./own_construction_stair_walks_table";
-import OwnConstructionTraversalLinksRow from "./own_construction_traversal_links_table";
-import OwnConstructionTraversalsRow from "./own_construction_traversals_table";
 import OwnContrabandOffersRow from "./own_contraband_offers_table";
 import OwnCurrenciesRow from "./own_currencies_table";
 import OwnCurrencyChangesRow from "./own_currency_changes_table";
@@ -468,7 +462,6 @@ import OwnShipDefenseRow from "./own_ship_defense_table";
 import OwnShipDockingLinksRow from "./own_ship_docking_links_table";
 import OwnShipGravityRow from "./own_ship_gravity_table";
 import OwnShipInventoryGrantsRow from "./own_ship_inventory_grants_table";
-import OwnShipManifestRow from "./own_ship_manifest_table";
 import OwnShipMiningNoticeRow from "./own_ship_mining_notice_table";
 import OwnShipMountSlotsRow from "./own_ship_mount_slots_table";
 import OwnShipNetworksRow from "./own_ship_networks_table";
@@ -492,7 +485,6 @@ import OwnShipsRow from "./own_ships_table";
 import OwnSimulationStatsRow from "./own_simulation_stats_table";
 import OwnSkillsRow from "./own_skills_table";
 import OwnSpaceBodiesRow from "./own_space_bodies_table";
-import OwnStationAdmissionRow from "./own_station_admission_table";
 import OwnStationAlarmRow from "./own_station_alarm_table";
 import OwnStationBerthRow from "./own_station_berth_table";
 import OwnStationCargoRow from "./own_station_cargo_table";
@@ -516,7 +508,6 @@ import OwnTractorBeamLinksRow from "./own_tractor_beam_links_table";
 import OwnWorldAdmissionRow from "./own_world_admission_table";
 import OwnYardOffersRow from "./own_yard_offers_table";
 import PublishedItemDefinitionsRow from "./published_item_definitions_table";
-import ReachableStationContainerPoliciesRow from "./reachable_station_container_policies_table";
 import VisibleAbilityCuesRow from "./visible_ability_cues_table";
 import VisibleActiveEffectsRow from "./visible_active_effects_table";
 import VisibleActuatorExhaustRow from "./visible_actuator_exhaust_table";
@@ -555,7 +546,6 @@ import VisibleShipLampAimsRow from "./visible_ship_lamp_aims_table";
 import VisibleShipLampsRow from "./visible_ship_lamps_table";
 import VisibleShipLogicRow from "./visible_ship_logic_table";
 import VisibleShipMotionRow from "./visible_ship_motion_table";
-import VisibleShipMountActivationsRow from "./visible_ship_mount_activations_table";
 import VisibleShipMountTracesRow from "./visible_ship_mount_traces_table";
 import VisibleShipRailChargesRow from "./visible_ship_rail_charges_table";
 import VisibleShipSalvageDronesRow from "./visible_ship_salvage_drones_table";
@@ -575,7 +565,6 @@ import VisibleStationDoorsRow from "./visible_station_doors_table";
 import VisibleStationGatesRow from "./visible_station_gates_table";
 import VisibleStationHatchesRow from "./visible_station_hatches_table";
 import VisibleStationHaulsRow from "./visible_station_hauls_table";
-import VisibleStationInstancesRow from "./visible_station_instances_table";
 import VisibleStationLiftsRow from "./visible_station_lifts_table";
 import VisibleStationMachinesRow from "./visible_station_machines_table";
 import VisibleStationOrdersRow from "./visible_station_orders_table";
@@ -782,20 +771,6 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnBulkOffersRow),
-  ownCargoCarriers: __table({
-    name: 'own_cargo_carriers',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, OwnCargoCarriersRow),
-  ownCargoGrids: __table({
-    name: 'own_cargo_grids',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, OwnCargoGridsRow),
   ownCargoResaleOffers: __table({
     name: 'own_cargo_resale_offers',
     indexes: [
@@ -908,34 +883,6 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnConstructionSeatRow),
-  ownConstructionStairEgressGeometry: __table({
-    name: 'own_construction_stair_egress_geometry',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, OwnConstructionStairEgressGeometryRow),
-  ownConstructionStairWalks: __table({
-    name: 'own_construction_stair_walks',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, OwnConstructionStairWalksRow),
-  ownConstructionTraversalLinks: __table({
-    name: 'own_construction_traversal_links',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, OwnConstructionTraversalLinksRow),
-  ownConstructionTraversals: __table({
-    name: 'own_construction_traversals',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, OwnConstructionTraversalsRow),
   ownContrabandOffers: __table({
     name: 'own_contraband_offers',
     indexes: [
@@ -1440,13 +1387,6 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnShipInventoryGrantsRow),
-  ownShipManifest: __table({
-    name: 'own_ship_manifest',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, OwnShipManifestRow),
   ownShipMiningNotice: __table({
     name: 'own_ship_mining_notice',
     indexes: [
@@ -1608,13 +1548,6 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, OwnSpaceBodiesRow),
-  ownStationAdmission: __table({
-    name: 'own_station_admission',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, OwnStationAdmissionRow),
   ownStationAlarm: __table({
     name: 'own_station_alarm',
     indexes: [
@@ -1776,13 +1709,6 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, PublishedItemDefinitionsRow),
-  reachableStationContainerPolicies: __table({
-    name: 'reachable_station_container_policies',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, ReachableStationContainerPoliciesRow),
   visibleAbilityCues: __table({
     name: 'visible_ability_cues',
     indexes: [
@@ -2049,13 +1975,6 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipMotionRow),
-  visibleShipMountActivations: __table({
-    name: 'visible_ship_mount_activations',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, VisibleShipMountActivationsRow),
   visibleShipMountTraces: __table({
     name: 'visible_ship_mount_traces',
     indexes: [
@@ -2189,13 +2108,6 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleStationHaulsRow),
-  visibleStationInstances: __table({
-    name: 'visible_station_instances',
-    indexes: [
-    ],
-    constraints: [
-    ],
-  }, VisibleStationInstancesRow),
   visibleStationLifts: __table({
     name: 'visible_station_lifts',
     indexes: [
