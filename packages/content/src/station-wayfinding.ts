@@ -1042,7 +1042,8 @@ export function stationGuide(
   }
   // A few steps into the room, so the line ends inside the door.
   const last = path.at(-1),
-    goal = ways.rooms.get(to)!;
+    // Of the plan: the own hangar, where a ship waits, is not among the rooms of the map.
+    goal = ways.plan.rooms.find(({ id }) => id === to)!;
   if (last?.kind === "door" && !last.serves) {
     const c = middle(goal.rect);
     legs.push({

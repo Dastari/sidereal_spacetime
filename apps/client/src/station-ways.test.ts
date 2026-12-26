@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { stationWaysView, type StationWaysInput } from "./station-ways";
+import { questLead } from "./quest-lead";
 import { stationNextStep, stationWayTo } from "./station-map-service";
 import {
   KEYSTONE_PAD_PLAN,
@@ -154,6 +155,25 @@ it("keeps the way from the hangars through the mess free of tables", () => {
         ),
       ).toBe(true);
   }
+});
+
+it("leads back to the ship in its own hangar", () => {
+  const plan = KEYSTONE_PAD_PLAN,
+    lead = (deck: number, x: number, y: number) =>
+      questLead({
+        target: { kind: "station", planId: "tumbe" },
+        spot: {
+          station: { ...station, planRevision: plan.revision },
+          deck,
+          x,
+          y,
+        },
+        ownShip: { deck: -1, x: 47, y: 16.5 },
+        stations: [],
+      }).deck;
+  expect(lead(2, 89, 72)?.label).toBe("Go here");
+  expect(lead(-1, 60, 20)).toMatchObject({ label: "Go here", deck: -1 });
+  expect(lead(-1, 40, 0)?.label).toBe("Your ship");
 });
 
 it("tells only the person at the door that it is shut for them", () => {
