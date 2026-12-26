@@ -170,4 +170,5 @@ it("leaves a name on Enter, so the next key is a command and not a letter", () =
   f.key("Enter");
   expect(name).toContain("x");
   expect(f.ui.focus).toBe("");
+  expect(f.ui.blocked()).toBe(false);
 });

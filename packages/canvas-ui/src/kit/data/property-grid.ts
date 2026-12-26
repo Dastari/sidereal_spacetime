@@ -182,7 +182,10 @@ export function createPropertyGrid(
     ui.hits.at(-1)!.key = (e) => {
       if (isEnter(e)) {
         // The field is left, so that the next key is a command again.
-        if (apply()) ui.focus = "";
+        if (apply()) {
+          ui.focus = "";
+          ui.keyboard = false;
+        }
         return true;
       }
       if (e.key === "Escape" && draft?.id === fieldId) {
