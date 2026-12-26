@@ -11,14 +11,13 @@ import {
   createSheetView,
   jobsRoomPage,
   powerRoomPage,
+  type RoomGood,
   type RoomPage,
   type ScreenPageHost,
   type ScreenSource,
   shopRoomPage,
 } from "@sidereal/canvas-ui/screens";
-import { inventoryDefinition } from "@sidereal/content/inventory";
 import { jobsAt } from "@sidereal/content/station-jobs";
-import { shopOffers, STATION_SHOPS } from "@sidereal/content/station-shops";
 import { stationThingId } from "@sidereal/content/station-things";
 import type { WorldScreen } from "@sidereal/content/world-screens";
 import type { PageKind, PageScreenPlace } from "@sidereal/sim/page-screens";
@@ -82,26 +81,21 @@ export function pageScreenTip(
 /** The renderer knows it as one of the machines that stand there. */
 export const pageScreenThing = (id: string) => stationThingId("machine", id);
 
-const shopPages = new Map<string, RoomPage>();
 /** What everybody in the room sees: only what is public anyway. */
-function roomPage({ shows }: WorldScreen): RoomPage {
+function roomPage(
+  { shows }: WorldScreen,
+  goods: (shopId: string) => readonly RoomGood[],
+): RoomPage {
   if (shows.kind !== "page") return { title: "", icon: "dash" };
   const { page, about = "" } = shows;
   if (page === "power") return powerRoomPage;
-  const known = shopPages.get(page + about);
-  if (known) return known;
-  const shop = STATION_SHOPS.find(({ id }) => id === about),
-    made =
-      page === "jobs"
-        ? jobsRoomPage(jobsAt(about).length)
-        : shopRoomPage(
-            (shop ? shopOffers(shop) : []).flatMap((offer) => {
-              const definition = inventoryDefinition(offer.definitionId);
-              return definition ? [{ definition, section: offer.section }] : [];
-            }),
-          );
-  shopPages.set(page + about, made);
-  return made;
+  return page === "jobs"
+    ? jobsRoomPage(
+        jobsAt(about).map(({ kind, pay, patrol }) => ({
+          ...{ kind, credits: pay.credits, points: patrol.points },
+        })),
+      )
+    : shopRoomPage(goods(about));
 }
 
 /** Of the renderer: the pixel under the pointer, and the page on a glass. */
@@ -117,6 +111,8 @@ export function createPageScreens(options: {
   view(): Glasses | undefined | null;
   leave(): void;
   reducedMotion(): boolean;
+  /** What a shop has on its shelves now. */
+  goods(shopId: string): readonly RoomGood[];
 }) {
   let now: { id: string; source: ScreenSource } | undefined;
   const page = () =>
@@ -135,7 +131,7 @@ export function createPageScreens(options: {
           now?.id === id
             ? createSheetView(now.source, options.leave)
             : undefined,
-        room: roomPage,
+        room: (screen) => roomPage(screen, options.goods),
         leave: options.leave,
         reducedMotion: options.reducedMotion,
       }),

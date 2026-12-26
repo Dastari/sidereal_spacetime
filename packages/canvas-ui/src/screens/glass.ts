@@ -6,7 +6,6 @@
  */
 import type {
   ScreenFeedFrame,
-  ScreenTheme,
   WorldScreen,
 } from "@sidereal/content/world-screens";
 import type { ScreenDrawing } from "@sidereal/render/world-screens/drawing";
@@ -118,7 +117,7 @@ export function createScreenPage(options: {
   let ui: CanvasUI | undefined,
     fit: ScreenFit | undefined,
     size = "",
-    theme: ScreenTheme | undefined,
+    worn: ScreenLook | undefined,
     shown = "",
     view: ScreenView | undefined,
     drawn: WorldScreen | undefined,
@@ -162,11 +161,11 @@ export function createScreenPage(options: {
   function draw() {
     const page = ui!,
       now = drawn!;
-    if (view) view.draw(page, screenLook(now.theme));
+    if (view) view.draw(page, screenLook(now.theme, now.alert));
     else
       drawRoomPage(
         page,
-        screenLook(now.theme),
+        screenLook(now.theme, now.alert),
         fit!,
         { ...options.room(now), ...(now.viewer === "busy" && { busy: true }) },
         options.reducedMotion?.(),
@@ -195,9 +194,9 @@ export function createScreenPage(options: {
         page.screen = { ...options.watch, least: fit.least };
         page.invalidate();
       }
-      const look = screenLook(screen.theme);
-      if (theme !== screen.theme) {
-        theme = screen.theme;
+      const look = screenLook(screen.theme, screen.alert);
+      if (worn !== look) {
+        worn = look;
         page.skin = look.skin;
         page.invalidate();
       }

@@ -34,7 +34,15 @@ export const mix = (a: string, b: string, t: number) => {
 
 /** What the strip above a page carries beside its title. */
 export type BandMark =
-  "none" | "line" | "checks" | "bars" | "scratches" | "studs" | "facets";
+  | "none"
+  | "line"
+  | "checks"
+  | "bars"
+  | "scratches"
+  | "studs"
+  | "facets"
+  /** Arrows that run to the right: danger, for whoever does not see red. */
+  | "arrows";
 
 export interface ScreenLook {
   /** Undefined: the look of the game itself. */
@@ -428,5 +436,33 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
     },
   },
 };
-export const screenLook = (theme: ScreenTheme): ScreenLook =>
-  SCREEN_LOOKS[theme];
+const alerts = new Map<ScreenTheme, ScreenLook>();
+/** A theme in danger: its corners, bars and letters stay, everything else is red
+ * and white, and arrows run along the strip. */
+function alertLook(theme: ScreenTheme): ScreenLook {
+  const known = alerts.get(theme);
+  if (known) return known;
+  const { skin: worn, emblem, tube } = SCREEN_LOOKS[theme],
+    { frame, faces } = worn ?? {},
+    { corner } = frame ?? {};
+  const made: ScreenLook = {
+    ...{ emblem, tube },
+    skin: skin({
+      ...{ night: "#2a0006", panel: "#5e0312", top: "#96061f" },
+      ...{ main: "#ffffff", line: "#ff7480" },
+      ...{ text: "#ffffff", soft: "#ffd3d6", muted: "#f0a5ab" },
+      ...{ danger: "#ffb3ba", warning: "#ffe04a", success: "#8dffc4" },
+      cut: (frame?.panelCut ?? 12) * (corner === "slant" ? 2 : 1),
+      ...{ corner, bar: frame?.bar, mark: frame?.mark, faces },
+      ...{ border: 2, glow: 0 },
+    }),
+    band: {
+      ...{ fill: "#ee1230", ink: "#ffffff" },
+      ...{ mark: "arrows", markColor: "#ffffff" },
+    },
+  };
+  alerts.set(theme, made);
+  return made;
+}
+export const screenLook = (theme: ScreenTheme, alert = false): ScreenLook =>
+  alert ? alertLook(theme) : SCREEN_LOOKS[theme];

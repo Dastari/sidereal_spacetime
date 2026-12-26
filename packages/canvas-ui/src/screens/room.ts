@@ -23,32 +23,42 @@ export interface RoomPage {
   /** The number says nothing without its word: both, or the picture alone. */
   readonly together?: boolean;
   readonly tone?: ScreenTone;
+  /** One thing after another, each for a few seconds, in place of the three above. */
+  readonly turns?: readonly Pick<RoomPage, "picture" | "value" | "word">[];
   /** Somebody stands before it. No name and no figures of theirs. */
   readonly busy?: boolean;
   /** The server lets this player see nothing of it: a lock, and that is all. */
   readonly closed?: boolean;
 }
 
-/** The picture takes this many steps a second. */
-const STEPS = 5;
+/** A picture that moves takes one step a second, like the hand of a clock: a screen
+ * that nobody uses is painted rarely. */
+const STEP_MS = 1000,
+  TURN_MS = 8000;
 
 export function drawRoomPage(
   ui: CanvasUI,
   look: ScreenLook,
   fit: ScreenFit,
-  p: RoomPage,
+  page: RoomPage,
   still = false,
 ) {
+  const at = performance.now(),
+    { turns = [] } = page,
+    p: RoomPage = turns.length
+      ? { ...page, ...turns[Math.floor(at / TURN_MS) % turns.length] }
+      : page;
   const { width: w, height: h } = ui,
     all = { x: 0, y: 0, w, h },
     tone = p.busy ? "warning" : p.closed ? "quiet" : p.tone,
     color = toneColor(tone),
     c = ui.ctx,
-    moves = !!p.picture && !p.closed && !still,
-    step = moves ? Math.floor((performance.now() / 1000) * STEPS) : 0,
-    t = step / STEPS,
+    open = !p.closed && !p.busy,
+    every = turns.length ? TURN_MS : STEP_MS,
+    moves = open && (turns.length > 1 || (!!p.picture && !still)),
+    t = still ? 0 : Math.floor(at / STEP_MS),
     { least } = fit;
-  if (moves) ui.wake((step + 1) * (1000 / STEPS) - performance.now() + 1);
+  if (moves) ui.wake(every - (at % every) + 1);
   drawScreenGround(ui, look, all);
   ui.hits.push({
     ...{ id: "room", label: p.title, rect: all, surface: true, skipTab: true },

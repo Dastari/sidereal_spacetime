@@ -1,153 +1,109 @@
 /**
- * Pictures of the quiet pages. They move slowly, in steps: a page that shows one
- * is painted a few times a second while somebody can read it, and only the part
- * that moved goes to the glass. With reduced motion they stand still.
+ * Pictures of the quiet pages. They move one step a second while somebody can
+ * read them, and only the part that moved goes to the glass. With reduced motion
+ * they stand still.
  */
-import { drawHullOutline } from "../hull-outline";
 import type { Rect } from "../layout";
+import { uiTheme } from "@sidereal/ui/theme";
 import { type CanvasUI, palette, rgba } from "../toolkit";
 
 /** Draws the picture as it is `t` seconds after the page began. */
 export type IdlePicture = (ui: CanvasUI, r: Rect, t: number) => void;
 
-/** One thing after another, each for a few seconds, sliding in. */
-export function goodsPicture(
-  goods: readonly { draw: (ui: CanvasUI, r: Rect) => void }[],
-  holdS = 5,
-): IdlePicture {
-  return (ui, r, t) => {
-    if (!goods.length) return;
+/** A thing for sale on its plate. */
+export const goodsPicture =
+  (draw: (ui: CanvasUI, r: Rect) => void): IdlePicture =>
+  (ui, r) => {
     const c = ui.ctx,
-      at = Math.floor(t / holdS),
-      into = Math.min(1, (t - at * holdS) / 0.8),
-      k = 1 - (1 - into) ** 3,
-      floor = r.y + r.h * 0.86;
-    // The plate it stands on.
+      line = Math.max(1.5, r.h * 0.02);
     c.save();
-    c.strokeStyle = rgba(palette.blue, 0.55);
-    c.fillStyle = rgba(palette.blue, 0.1);
-    c.lineWidth = 1.5;
+    c.strokeStyle = palette.blue;
+    c.fillStyle = rgba(palette.blue, 0.22);
+    c.lineWidth = line;
     c.beginPath();
-    c.ellipse(r.x + r.w / 2, floor, r.w * 0.36, r.h * 0.06, 0, 0, Math.PI * 2);
+    c.ellipse(
+      ...([r.x + r.w / 2, r.y + r.h * 0.88, r.w * 0.38, r.h * 0.08] as const),
+      ...([0, 0, Math.PI * 2] as const),
+    );
     c.fill();
     c.stroke();
-    c.beginPath();
-    c.rect(r.x, r.y, r.w, r.h);
-    c.clip();
-    c.globalAlpha = k;
-    goods[at % goods.length]!.draw(ui, {
-      x: r.x + r.w * (0.08 + (1 - k) * 0.12),
-      y: r.y + r.h * 0.06,
-      w: r.w * 0.84,
-      h: r.h * 0.74,
-    });
     c.restore();
+    draw(ui, {
+      ...{ x: r.x + r.w * 0.06, y: r.y + r.h * 0.04 },
+      ...{ w: r.w * 0.88, h: r.h * 0.78 },
+    });
   };
-}
 
-/** The outline of a ship from above, bow to the right, with its power running
- * from the plant to every engine that is on. Places are 0..1 of its size. */
-export function powerPicture(ship: {
-  outline: readonly (readonly [number, number])[];
-  plant: readonly [number, number];
-  engines: readonly { at: readonly [number, number]; on: boolean }[];
-}): IdlePicture {
-  return (ui, r, t) => {
-    const xs = ship.outline.map(([x]) => x),
-      ys = ship.outline.map(([, y]) => y),
-      x0 = Math.min(...xs),
-      y0 = Math.min(...ys),
-      w = Math.max(...xs) - x0,
-      h = Math.max(...ys) - y0,
-      k = Math.min(r.w / w, r.h / h),
-      place = ([x, y]: readonly [number, number]) =>
-        [
-          r.x + (r.w - w * k) / 2 + x * w * k,
-          r.y + (r.h - h * k) / 2 + (1 - y) * h * k,
-        ] as const,
-      c = ui.ctx,
-      dot = Math.max(4, Math.min(r.w, r.h) * 0.03);
-    drawHullOutline(ui, r, ship.outline, palette.blue);
-    const [px, py] = place(ship.plant);
+/** Points to fly past, one after the other, round the station in the middle, with
+ * a ship on its way from one to the next. */
+export const patrolPicture =
+  (points: number, done = 0): IdlePicture =>
+  (ui, r, t) => {
+    const c = ui.ctx,
+      size = Math.min(r.w, r.h),
+      dot = Math.max(3.5, size * 0.085),
+      // The way is a ring that uses the room it gets.
+      [rx, ry] = [
+        Math.min(r.w / 2 - dot * 1.3, size * 0.75),
+        r.h / 2 - dot * 1.3,
+      ],
+      [mx, my] = [r.x + r.w / 2, r.y + r.h / 2],
+      place = (at: number) => {
+        const turn = (at / points) * Math.PI * 2 - Math.PI * 0.75;
+        return [mx + Math.cos(turn) * rx, my + Math.sin(turn) * ry] as const;
+      },
+      STEPS = 5,
+      at = done + 0.5 + ((t % STEPS) - (STEPS - 1) / 2) * 0.12;
     c.save();
-    c.lineWidth = Math.max(2, dot * 0.55);
-    for (const { at, on } of ship.engines) {
-      const [x, y] = place(at),
-        color = on ? palette.gold : palette.muted;
-      c.strokeStyle = rgba(color, on ? 1 : 0.45);
-      c.setLineDash(on ? [dot * 1.6, dot * 1.2] : [2, dot]);
-      c.lineDashOffset = on ? -t * dot * 5 : 0;
+    c.strokeStyle = palette.blue;
+    c.lineWidth = Math.max(2, dot * 0.36);
+    c.beginPath();
+    c.ellipse(mx, my, rx, ry, 0, 0, Math.PI * 2);
+    c.stroke();
+    // The station: two bars across a hub.
+    c.fillStyle = palette.text;
+    c.fillRect(mx - dot * 1.7, my - dot * 0.35, dot * 3.4, dot * 0.7);
+    c.fillRect(mx - dot * 0.35, my - dot * 1.7, dot * 0.7, dot * 3.4);
+    c.beginPath();
+    c.arc(mx, my, dot * 0.95, 0, Math.PI * 2);
+    c.fill();
+    for (let i = 0; i < points; i++) {
+      const [x, y] = place(i),
+        past = i < done;
+      c.fillStyle = uiTheme.surface.inset;
       c.beginPath();
-      c.moveTo(px, py);
-      c.lineTo((px + x) / 2, py);
-      c.lineTo((px + x) / 2, y);
-      c.lineTo(x, y);
-      c.stroke();
-      c.setLineDash([]);
-      c.fillStyle = color;
-      c.fillRect(x - dot, y - dot, dot * 2, dot * 2);
+      c.arc(x, y, dot * 1.35, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = past ? palette.green : palette.gold;
+      c.beginPath();
+      if (past) c.arc(x, y, dot * 0.8, 0, Math.PI * 2);
+      else {
+        c.moveTo(x, y - dot * 1.2);
+        c.lineTo(x + dot * 1.2, y);
+        c.lineTo(x, y + dot * 1.2);
+        c.lineTo(x - dot * 1.2, y);
+        c.closePath();
+      }
+      c.fill();
     }
-    c.fillStyle = palette.gold;
-    c.beginPath();
-    c.arc(px, py, dot * 1.7, 0, Math.PI * 2);
-    c.fill();
-    c.strokeStyle = rgba(palette.gold, 0.5);
-    c.beginPath();
-    c.arc(px, py, dot * (2.3 + 0.5 * Math.sin(t * 1.6)), 0, Math.PI * 2);
-    c.stroke();
-    c.restore();
-  };
-}
-
-/** Points to fly to, and a ship on its way from one to the next. */
-export function routePicture(
-  points: readonly (readonly [number, number])[],
-): IdlePicture {
-  return (ui, r, t) => {
-    if (points.length < 2) return;
-    const c = ui.ctx,
-      at = points.map(([x, y]) => [r.x + x * r.w, r.y + y * r.h] as const),
-      dot = Math.max(5, Math.min(r.w, r.h) * 0.035),
-      leg = Math.floor(t / 4) % at.length,
-      part = (t / 4) % 1,
-      from = at[leg]!,
-      to = at[(leg + 1) % at.length]!,
-      x = from[0] + (to[0] - from[0]) * part,
-      y = from[1] + (to[1] - from[1]) * part;
-    c.save();
-    c.strokeStyle = rgba(palette.line, 0.9);
-    c.lineWidth = 2;
-    c.setLineDash([dot, dot]);
-    c.beginPath();
-    at.forEach(([px, py], i) => c[i ? "lineTo" : "moveTo"](px, py));
-    c.closePath();
-    c.stroke();
-    c.setLineDash([]);
-    at.forEach(([px, py], i) => {
-      const next = i === (leg + 1) % at.length;
-      c.strokeStyle = c.fillStyle = next ? palette.gold : palette.blue;
-      c.beginPath();
-      c.moveTo(px, py - dot * 1.4);
-      c.lineTo(px + dot * 1.4, py);
-      c.lineTo(px, py + dot * 1.4);
-      c.lineTo(px - dot * 1.4, py);
-      c.closePath();
-      if (next) c.fill();
-      else c.stroke();
-    });
+    const [x, y] = place(at),
+      [nx, ny] = place(at + 0.05);
     c.translate(x, y);
-    c.rotate(Math.atan2(to[1] - from[1], to[0] - from[0]));
+    c.rotate(Math.atan2(ny - y, nx - x));
+    c.fillStyle = uiTheme.surface.inset;
+    c.beginPath();
+    c.arc(0, 0, dot * 1.5, 0, Math.PI * 2);
+    c.fill();
     c.fillStyle = palette.text;
     c.beginPath();
-    c.moveTo(dot * 1.5, 0);
-    c.lineTo(-dot, dot * 0.9);
+    c.moveTo(dot * 1.4, 0);
+    c.lineTo(-dot, dot);
     c.lineTo(-dot * 0.5, 0);
-    c.lineTo(-dot, -dot * 0.9);
+    c.lineTo(-dot, -dot);
     c.closePath();
     c.fill();
     c.restore();
   };
-}
 
 /** Berths in a row, each free or taken. */
 export function berthsPicture(taken: readonly boolean[]): IdlePicture {
@@ -164,7 +120,7 @@ export function berthsPicture(taken: readonly boolean[]): IdlePicture {
       size = step * 0.78,
       left = r.x + (r.w - columns * step) / 2,
       top = r.y + (r.h - rows * step) / 2,
-      lights = Math.floor(t * 1.25) % 4;
+      lights = Math.floor(t) % 4;
     c.save();
     taken.forEach((full, i) => {
       const x = left + (i % columns) * step + (step - size) / 2,

@@ -222,6 +222,26 @@ function drawMark(
       }
       c.globalAlpha = 0.42;
       break;
+    case "arrows": {
+      c.rect(r.x, bottom - thick, r.w, thick);
+      const h = r.h * 0.5,
+        step = h * 1.5,
+        room = to - from - r.h * 0.4,
+        n = Math.floor(room / step);
+      for (let i = 0; i < n; i++) {
+        const x =
+            r.x + from + r.h * 0.2 + i * step + ((t * 0.5) % 1) * (step / 2),
+          y = r.y + (r.h - thick - h) / 2;
+        c.moveTo(x, y);
+        c.lineTo(x + h * 0.45, y);
+        c.lineTo(x + h, y + h / 2);
+        c.lineTo(x + h * 0.45, y + h);
+        c.lineTo(x, y + h);
+        c.lineTo(x + h * 0.55, y + h / 2);
+        c.closePath();
+      }
+      break;
+    }
     case "scratches":
       for (let i = 0; i < 9; i++) {
         const w = r.h * (0.6 + ((i * 0.41) % 1.4)),

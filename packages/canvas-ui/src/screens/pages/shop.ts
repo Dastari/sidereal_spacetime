@@ -2,7 +2,7 @@
  * pictures, then one good with its price and the keys. The server decides every
  * purchase, as at the counter. */
 import { chitsOf, moneyText } from "@sidereal/content/currencies";
-import { drawInventoryIcon } from "../../inventory";
+import { drawFirstPicture } from "../../inventory";
 import { nameText } from "../../kit/display/text";
 import type { ShopJob } from "../../shop-jobs";
 import {
@@ -15,7 +15,7 @@ import {
   type ShopResale,
   type ShopView,
 } from "../../shop-parts";
-import { goodsPicture } from "../pictures";
+import { goodsPicture, patrolPicture } from "../pictures";
 import type {
   ScreenArt,
   ScreenKeyButton,
@@ -35,9 +35,9 @@ type Place =
   | { at: "job"; id: string; sure?: boolean };
 
 const picture =
-  (definition: ShopGood["definition"]): ScreenArt =>
+  (...things: ShopGood["definition"][]): ScreenArt =>
   (ui, r) =>
-    drawInventoryIcon(ui, definition, r);
+    drawFirstPicture(ui, things, r);
 /** One tile for a thing; its qualities are chosen on its own page. */
 function perThing(goods: readonly ShopGood[]) {
   const things = new Map<string, ShopGood[]>();
@@ -96,7 +96,7 @@ export function createShopSource(
     const tiles: ScreenTile[] = [...kinds].map(([section, goods]) => ({
       ...{ id: "kind-" + section, label: section },
       value: String(goods.length),
-      art: picture(goods[0]!.definition),
+      art: picture(...goods.map((g) => g.definition)),
       run: () => go({ at: "kind", section }),
     }));
     if (view.resale.length)
@@ -260,7 +260,7 @@ export function createShopSource(
     }),
     tiles: (view.jobs ?? []).map((job) => ({
       ...{ id: job.id, label: job.name, value: creditText(job.credits) },
-      ...{ art: jobIcon(job), tone: JOB_STATES[job.state].tone },
+      ...{ art: jobPicture(job), tone: JOB_STATES[job.state].tone },
       run: () => go({ at: "job", id: job.id }),
     })),
   });
@@ -272,17 +272,20 @@ export function createShopSource(
       key = (
         id: string,
         label: string,
+        icon: ScreenKeyButton["icon"],
         run: () => void,
         variant: ScreenKeyButton["variant"] = "primary",
       ): ScreenKeyButton => ({
-        ...{ id, label, run, variant },
+        ...{ id, label, icon, run, variant },
         ...{ disabled: stopped, pending: view.pending },
       });
     return {
       ...{ id: "job-" + j.id, title: j.name, icon: "waypoint" },
       back: way.length > 1 ? back : undefined,
+      headline: j.step,
+      picture: jobPicture(j),
       figure: {
-        ...{ art: jobIcon(j), value: creditText(j.credits), tone },
+        ...{ value: creditText(j.credits), tone },
         label:
           j.state === "active"
             ? `${j.pointsDone} of ${j.points} done`
@@ -296,14 +299,19 @@ export function createShopSource(
       text: j.rule,
       keys:
         j.state === "free"
-          ? [key("take", "Take it", () => actions.jobs?.take(j.id))]
+          ? [key("take", "Take it", "check", () => actions.jobs?.take(j.id))]
           : j.state === "done"
-            ? [key("claim", "Get paid", () => actions.jobs?.claim(j.id))]
+            ? [
+                key("claim", "Get paid", "coins", () =>
+                  actions.jobs?.claim(j.id),
+                ),
+              ]
             : j.state === "active"
               ? [
                   key(
                     "drop",
                     at.sure ? "Yes, give up" : "Give up",
+                    "close",
                     () => {
                       if (at.sure) {
                         actions.jobs?.drop(j.id);
@@ -345,40 +353,65 @@ export function createShopSource(
     room() {
       const view = read();
       return options.jobsOnly
-        ? jobsRoomPage((view.jobs ?? []).length)
-        : shopRoomPage(view.goods, view.closed);
+        ? jobsRoomPage(view.jobs ?? [])
+        : shopRoomPage(
+            view.goods.map((g) => ({ ...g, asks: priceText(view, g.price) })),
+            view.closed,
+          );
     },
   };
 }
+type Job = Pick<ShopJob, "kind" | "credits"> & Partial<ShopJob>;
+/** What a job is, as a picture. */
+const jobPicture = (job: Job): ScreenArt => {
+  switch (job.kind) {
+    case "patrol": {
+      const draw = patrolPicture(job.points || 4, job.pointsDone);
+      return (ui, r) => draw(ui, r, 0);
+    }
+  }
+};
 /** Seen from the room: what there is, and none of a player's own figures. */
-export const jobsRoomPage = (free: number): RoomPage => ({
-  ...{ title: "Jobs", icon: "waypoint", value: String(free) },
-  word: free === 1 ? "job" : "jobs",
+export const jobsRoomPage = (
+  jobs: readonly Pick<ShopJob, "kind" | "credits" | "points">[],
+): RoomPage => ({
+  ...{ title: "Jobs", icon: "waypoint" },
+  ...(jobs.length
+    ? {
+        turns: jobs.map(({ kind, credits, points }) => ({
+          picture: { patrol: patrolPicture(points) }[kind],
+          ...{ value: creditText(credits), word: capital(kind) },
+        })),
+      }
+    : { word: "No jobs", tone: "quiet" }),
 });
+export interface RoomGood extends Pick<ShopGood, "definition" | "section"> {
+  /** With its unit. Undefined while the shelves are too far away to be read. */
+  readonly asks?: string;
+  readonly left?: number;
+}
 export function shopRoomPage(
-  goods: readonly Pick<ShopGood, "definition" | "section">[],
+  goods: readonly RoomGood[],
   closed?: string,
 ): RoomPage {
-  // One of each kind, and not more than a glance takes in.
-  const shown = [...new Map(goods.map((g) => [g.section, g])).values()].slice(
-    0,
-    5,
-  );
+  // One of each kind that is on the shelf, and not more than somebody waits for.
+  const kinds = new Map<string, RoomGood>();
+  for (const good of goods)
+    if (good.left !== 0 && !kinds.has(good.section))
+      kinds.set(good.section, good);
   return {
     ...{ title: "Shop", icon: "store" },
-    picture: goodsPicture(
-      shown.map(({ definition }) => ({
-        draw: (ui, r) => drawInventoryIcon(ui, definition, r),
-      })),
-    ),
     ...(closed
       ? { word: "Closed", tone: "quiet" as const }
-      : { value: String(goods.length), word: "goods" }),
+      : {
+          turns: [...kinds.values()]
+            .slice(0, 6)
+            .map(({ definition, section, asks }) => ({
+              picture: goodsPicture((ui, r) =>
+                drawFirstPicture(ui, [definition], r),
+              ),
+              ...(asks ? { value: asks, word: section } : { word: section }),
+            })),
+        }),
   };
 }
-const jobIcon = (job: ShopJob): ScreenArt =>
-  job.state === "done"
-    ? "check"
-    : job.state === "active"
-      ? "timer"
-      : "waypoint";

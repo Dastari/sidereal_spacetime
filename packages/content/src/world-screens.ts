@@ -46,6 +46,8 @@ export interface WorldScreen {
   pixelsWide: number;
   shape: ScreenShape;
   theme: ScreenTheme;
+  /** The place it hangs in is in danger: its theme in red, with arrows. */
+  alert?: boolean;
   shows: ScreenShows;
   /** 0..1 */
   brightness: number;

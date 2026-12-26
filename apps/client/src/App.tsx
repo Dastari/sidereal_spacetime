@@ -208,6 +208,7 @@ import { shipComponentIntegrity } from "./ship-hud";
 import { SHIP_FLIGHT_SPEED } from "@sidereal/content/physical-definitions";
 import { LAB_STORAGE_FIXTURES } from "@sidereal/content/storage-fixtures";
 import {
+  goodsOnShow,
   openStationShopService,
   shopOfPanel,
   shopThings,
@@ -676,6 +677,7 @@ export default function App({
       createPageScreens({
         view: () => view.current,
         leave: closeServicePanel,
+        goods: (shopId) => goodsOnShow(connection.current ?? undefined, shopId),
         reducedMotion: () => sceneState.current.reducedMotion ?? false,
       }),
     [closeServicePanel],

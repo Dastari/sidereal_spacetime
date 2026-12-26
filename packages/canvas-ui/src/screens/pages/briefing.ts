@@ -101,6 +101,32 @@ export function drawBriefingMap(
     route.forEach((point, i) => c[i ? "lineTo" : "moveTo"](...place(point)));
     c.stroke();
   }
+  // What a name must not stand on: the ways, and the rims of the areas.
+  const thick = Math.max(2, mark * 0.13) + 3,
+    lines = map.routes.flatMap((route) =>
+      route.slice(1).map((to, i) => [place(route[i]!), place(to)] as const),
+    ),
+    rims = map.places.flatMap(({ at, radius }) =>
+      radius ? [[place(at), radius * Math.min(r.w, r.h * 1.5)] as const] : [],
+    );
+  /** How much of a name lies on lines. */
+  const crossed = (b: Rect) => {
+    let points = 0;
+    const [mx, my] = [b.x + b.w / 2, b.y + b.h / 2],
+      on = (x: number, y: number) =>
+        Math.abs(x - mx) < b.w / 2 + thick / 2 &&
+        Math.abs(y - my) < b.h / 2 + thick / 2;
+    for (const [[ax, ay], [bx, by]] of lines)
+      for (let k = 0; k <= 60; k++)
+        if (on(ax + ((bx - ax) * k) / 60, ay + ((by - ay) * k) / 60)) points++;
+    for (const [[x, y], radius] of rims)
+      for (let k = 0; k < 60; k++) {
+        const turn = (k / 30) * Math.PI;
+        if (on(x + Math.cos(turn) * radius, y + Math.sin(turn) * radius))
+          points++;
+      }
+    return points;
+  };
   // Signs before names, so that no name takes the room of a sign. On a small glass
   // the less important ones make room.
   const taken: Rect[] = [];
@@ -124,21 +150,33 @@ export function drawBriefingMap(
     if (!label) continue;
     const w = textWidth(ui, label, least),
       [x, y] = place(at),
-      spot = [
-        { x: x + mark * 0.75, y: y - least / 2 },
-        { x: x - mark * 0.75 - w, y: y - least / 2 },
-        { x: x - w / 2, y: y + mark * 0.7 },
-        { x: x - w / 2, y: y - mark * 0.7 - least },
+      away = mark * 0.75,
+      // Beside the sign, under and over it, then at its corners.
+      spots = [
+        [away, -least / 2],
+        [-away - w, -least / 2],
+        [-w / 2, away],
+        [-w / 2, -away - least],
+        ...[0.45, 1].flatMap((k) =>
+          [away * k, -away * k - w].flatMap((dx) => [
+            [dx, away * 0.8],
+            [dx, -away * 0.8 - least],
+          ]),
+        ),
       ]
-        .map((p) => ({ ...p, w, h: least }))
-        .find(
+        .map(([dx, dy]) => ({
+          // At the edge a name moves in as far as it must.
+          x: Math.max(r.x + 3, Math.min(r.x + r.w - 3 - w, x + dx!)),
+          ...{ y: y + dy!, w, h: least },
+        }))
+        .filter(
           (b) =>
-            b.x >= r.x + 2 &&
-            b.x + b.w <= r.x + r.w - 2 &&
-            b.y >= r.y &&
-            b.y + b.h <= r.y + r.h &&
+            b.y >= r.y + 1 &&
+            b.y + b.h <= r.y + r.h - 1 &&
             !taken.some((t) => over(t, b)),
-        );
+        )
+        .map((b) => ({ b, on: crossed(b) })),
+      spot = spots.sort((a, b) => a.on - b.on)[0]?.b;
     if (!spot) continue;
     taken.push(spot);
     c.fillStyle = uiTheme.surface.inset;

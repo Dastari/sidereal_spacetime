@@ -105,6 +105,9 @@ export const drawArt = (
   );
 };
 
+/** One page of a sheet, ready to be drawn. */
+type Leaf = () => void;
+
 /** Draws a page into the room that the frame leaves. `page` counts from 0; the
  * number of pages comes back. */
 export function drawSheet(
@@ -114,114 +117,174 @@ export function drawSheet(
   at: { page: number; turn: (page: number) => void },
 ): number {
   const upright = r.h > r.w,
-    tiles = sheet.tiles ?? [],
-    keys = sheet.keys ?? [];
-  let body: Rect = { ...r };
+    keys = sheet.keys ?? [],
+    needsKeys = keys.length > 0 || !!sheet.back || !!sheet.note,
+    // On an upright glass the keys stand one above the other over the way back.
+    keyRows = needsKeys ? (upright ? keys.length + 1 : 1) : 0;
   // The keys stay where they are, so their room is taken before it is known
-  // whether the tiles need a second page.
-  const measure = () => grid(ui, body, tiles, upright);
-  const needsKeys = keys.length > 0 || !!sheet.back || !!sheet.note;
-  // On an upright glass the keys stand one above the other over the way back.
-  const keyRows = needsKeys ? (upright ? keys.length + 1 : 1) : 0;
-  if (keyRows) body.h -= keyRows * KEY_H + (keyRows - 1) * GAP + 10;
-  if (sheet.picture) {
-    const part = upright
-      ? { ...body, h: body.h * 0.44 }
-      : {
-          ...body,
-          // A sign needs less than a map.
-          w:
-            typeof sheet.picture === "string"
-              ? body.w * 0.32
-              : Math.min(body.w * (body.w < 400 ? 0.46 : 0.54), body.h * 1.7),
-        };
-    drawArt(ui, part, sheet.picture, toneColor(sheet.headlineTone));
-    body = upright
-      ? { ...body, y: body.y + part.h + GAP, h: body.h - part.h - GAP }
-      : { ...body, x: body.x + part.w + 14, w: body.w - part.w - 14 };
-  }
-  if (sheet.headline) {
-    const lines = clampLines(ui, sheet.headline, body.w, 2, LARGE, "label"),
-      h = lines.lines.length * (LARGE + 2) + 6;
-    lines.lines.forEach((line, i) =>
-      drawText(ui, line, body.x, body.y + i * (LARGE + 2), {
-        ...{ size: LARGE, width: body.w },
-        color: toneColor(sheet.headlineTone),
-      }),
-    );
-    body = { ...body, y: body.y + h, h: body.h - h };
-  }
-  const place = () => {
-    if (!sheet.figure && !sheet.text) return undefined;
-    if (!tiles.length) return body;
-    // Beside the tiles, or above them on an upright glass.
-    return upright
-      ? { ...body, h: Math.min(body.h * 0.4, 150) }
-      : { ...body, w: Math.min(body.w * 0.4, 250) };
-  };
-  const figure = place(),
-    whole = body;
-  const rest = () => {
-    if (!figure) return body;
-    return upright
-      ? {
-          ...body,
-          y: body.y + figure.h + GAP,
-          h: body.h - figure.h - GAP,
-        }
-      : { ...body, x: body.x + figure.w + 14, w: body.w - figure.w - 14 };
-  };
-  body = tiles.length ? rest() : body;
-  let cells = measure();
-  // On a narrow glass the picture has a page of its own, before the tiles.
-  const alone =
-    !!figure && !upright && tiles.some((t) => tooLong(ui, t, cells));
-  if (alone) {
-    body = whole;
-    cells = measure();
-  }
-  const count = () => Math.ceil(tiles.length / cells.each) + (alone ? 1 : 0);
-  if (count() > 1 && !keyRows) {
-    body = { ...body, h: body.h - KEY_H - 10 };
-    cells = measure();
-  }
-  const pages = count(),
-    page = Math.min(at.page, Math.max(0, pages - 1)),
-    from = (alone ? page - 1 : page) * cells.each;
-  if (figure && (!alone || !page))
-    drawFigure(
-      ui,
-      alone ? body : figure,
-      sheet,
-      (alone || !tiles.length) && !upright,
-    );
-  tiles.slice(Math.max(0, from), from + cells.each).forEach((tile, i) => {
-    const column = i % cells.columns,
-      row = Math.floor(i / cells.columns);
-    drawTile(
-      ui,
-      {
-        x: body.x + column * (cells.w + cells.gap),
-        y: body.y + row * (cells.h + cells.gap),
-        ...{ w: cells.w, h: cells.h },
-      },
-      tile,
-      cells.pictures,
-    );
-  });
+  // whether the rest needs a second page.
+  const above = (rows: number) =>
+    rows ? { ...r, h: r.h - rows * KEY_H - (rows - 1) * GAP - 10 } : r;
+  let leaves = leavesOf(ui, above(keyRows), sheet, upright);
+  if (leaves.length > 1 && !keyRows)
+    leaves = leavesOf(ui, above(1), sheet, upright);
+  const pages = leaves.length,
+    page = Math.min(at.page, pages - 1);
+  leaves[page]!();
   drawKeys(ui, r, sheet, upright, { page, pages, turn: at.turn });
-  return Math.max(1, pages);
+  return pages;
+}
+
+/** Everything on one page where it has room; else the picture, the words and the
+ * tiles each on their own. */
+function leavesOf(
+  ui: CanvasUI,
+  r: Rect,
+  sheet: ScreenSheet,
+  upright: boolean,
+): Leaf[] {
+  const { picture, figure } = sheet,
+    tiles = sheet.tiles ?? [],
+    words = !!figure || !!sheet.text;
+  const headline = (body: Rect, most: number) => {
+    const { lines, fits } = broken(ui, sheet.headline ?? "", body.w, LARGE),
+      h = sheet.headline ? Math.min(most, lines.length) * (LARGE + 2) + 6 : 0;
+    return {
+      fits: !sheet.headline || (fits && lines.length <= most),
+      rest: { ...body, y: body.y + h, h: body.h - h },
+      draw: () =>
+        sheet.headline &&
+        clampLines(
+          ui,
+          sheet.headline,
+          body.w,
+          most,
+          LARGE,
+          "label",
+        ).lines.forEach((line, i) =>
+          drawText(ui, line, body.x, body.y + i * (LARGE + 2), {
+            ...{ size: LARGE, width: body.w },
+            color: toneColor(sheet.headlineTone),
+          }),
+        ),
+    };
+  };
+  const drawPicture = (part: Rect) =>
+    drawArt(ui, part, picture!, toneColor(sheet.headlineTone));
+  const tilePages = (body: Rect, before: Leaf): Leaf[] => {
+    const cells = grid(ui, body, tiles, upright);
+    return Array.from(
+      { length: Math.ceil(tiles.length / cells.each) },
+      (_, n) => {
+        const from = n * cells.each;
+        return () => {
+          before();
+          tiles.slice(from, from + cells.each).forEach((tile, i) =>
+            drawTile(
+              ui,
+              {
+                x: body.x + (i % cells.columns) * (cells.w + cells.gap),
+                y:
+                  body.y +
+                  Math.floor(i / cells.columns) * (cells.h + cells.gap),
+                ...{ w: cells.w, h: cells.h },
+              },
+              tile,
+              cells.pictures,
+            ),
+          );
+        };
+      },
+    );
+  };
+
+  // All of it together.
+  let body = r,
+    part = r;
+  if (picture && upright) {
+    part = { ...r, h: r.h * 0.44 };
+    body = { ...r, y: r.y + part.h + GAP, h: r.h - part.h - GAP };
+  } else if (picture) {
+    // A sign needs less than a map.
+    const w =
+      typeof picture === "string"
+        ? r.w * 0.32
+        : Math.min(r.w * (r.w < 400 ? 0.46 : 0.54), r.h * 1.7);
+    part = { ...r, w };
+    body = { ...r, x: r.x + w + 14, w: r.w - w - 14 };
+  }
+  const head = headline(body, 2),
+    { rest } = head,
+    both = words && tiles.length > 0,
+    // The words beside the tiles, or above them on an upright glass.
+    said = !both
+      ? rest
+      : upright
+        ? { ...rest, h: Math.min(rest.h * 0.4, 150) }
+        : { ...rest, w: Math.min(rest.w * 0.4, 250) },
+    figures = words ? figureOf(ui, said, sheet, upright || both) : undefined,
+    tiled = !both
+      ? rest
+      : upright
+        ? { ...rest, y: rest.y + said.h + GAP, h: rest.h - said.h - GAP }
+        : { ...rest, x: rest.x + said.w + 14, w: rest.w - said.w - 14 },
+    top = () => {
+      if (picture) drawPicture(part);
+      head.draw();
+      figures?.draw();
+    },
+    all = tiles.length ? tilePages(tiled, top) : [top];
+  if (
+    head.fits &&
+    (!figures || figures.fits) &&
+    (!tiles.length || grid(ui, tiled, tiles, upright).fits) &&
+    // A map is not drawn again beside every few facts.
+    (!picture || all.length === 1)
+  )
+    return all;
+
+  // One after the other.
+  const leaves: Leaf[] = [];
+  let over = headline(r, 3),
+    first = over.rest;
+  if (picture) {
+    const { draw, rest } = over;
+    leaves.push(() => {
+      draw();
+      drawPicture(rest);
+    });
+    // Its page has said it.
+    over = { ...over, draw: () => {} };
+    first = r;
+  }
+  const { draw: before } = over;
+  if (words) {
+    const { draw, more } = figureOf(ui, first, sheet, upright);
+    leaves.push(
+      () => {
+        before();
+        draw();
+      },
+      ...more(r),
+    );
+  }
+  if (tiles.length)
+    leaves.push(...tilePages(words ? r : first, words ? () => {} : before));
+  return leaves;
 }
 
 const markOf = (h: number) => Math.min(30, h - 16);
-/** The name of a tile has not even a line of its own. */
+/** A name or a figure has not even a line of its own. */
 const tooLong = (
   ui: CanvasUI,
-  { label, art }: ScreenTile,
-  cell: { w: number; h: number; pictures: unknown },
+  { label, value, art }: ScreenTile,
+  cell: { w: number; h: number },
 ) =>
-  !cell.pictures &&
-  textWidth(ui, label, LETTER) > cell.w - 20 - (art ? markOf(cell.h) + 9 : 0);
+  Math.max(
+    textWidth(ui, label, LETTER),
+    value ? textWidth(ui, value, LARGE) : 0,
+  ) >
+  cell.w - 20 - (art ? markOf(cell.h) + 9 : 0);
 
 /** How many tiles fit, and how large they are. */
 function grid(
@@ -252,9 +315,22 @@ function grid(
         : 0,
     narrow = Math.max(upright && !pictures ? 100 : least.w, word + 20),
     most = Math.floor((r.w + gap) / (narrow + gap)),
-    fits = Math.max(1, Math.min(5, most)),
-    columns = !pictures && (upright || (facts && tiles.length <= 3)) ? 1 : fits,
-    w = (r.w - gap * (columns - 1)) / columns;
+    wide = (columns: number) => (r.w - gap * (columns - 1)) / columns;
+  let columns =
+    !pictures && (upright || (facts && tiles.length <= 3))
+      ? 1
+      : Math.max(1, Math.min(5, most));
+  // Two lines are what a name gets under its picture.
+  while (
+    pictures &&
+    columns > 1 &&
+    tiles.some(({ label }) => {
+      const { lines, fits } = broken(ui, label, wide(columns) - 20, LETTER);
+      return !fits || lines.length > 2;
+    })
+  )
+    columns--;
+  const w = wide(columns);
   // Facts need one line as long as every value has room beside its name.
   if (
     facts &&
@@ -269,12 +345,23 @@ function grid(
   const rows = Math.floor((r.h + gap) / (least.h + gap)),
     shown = Math.max(1, Math.min(4, rows)),
     // Few tiles are not stretched over the whole glass.
-    used = Math.min(shown, Math.max(1, Math.ceil(tiles.length / columns)));
+    used = Math.min(shown, Math.max(1, Math.ceil(tiles.length / columns))),
+    h = Math.min(least.h * 1.7, (r.h - gap * (used - 1)) / used);
   return {
     pictures: beside ? ("beside" as const) : pictures && ("above" as const),
-    ...{ columns, each: columns * shown, gap, w },
-    h: Math.min(least.h * 1.7, (r.h - gap * (used - 1)) / used),
+    ...{ columns, each: columns * shown, gap, w, h },
+    /** Every name and figure is whole. */
+    fits:
+      rows > 0 &&
+      (pictures ||
+        least.h < TWO_LINES ||
+        !tiles.some((t) => tooLong(ui, t, { w, h }))),
   };
+}
+/** The lines of a text, and whether every word has room in them. */
+function broken(ui: CanvasUI, text: string, w: number, size: number) {
+  const lines = ui.wrap(text, w, size, "label").map((line) => line.trimEnd());
+  return { lines, fits: lines.every((line) => textWidth(ui, line, size) <= w) };
 }
 
 const lettersOf = (ui: CanvasUI, text: string, w: number, most = 2) =>
@@ -399,57 +486,106 @@ function drawTile(
 }
 
 /** The large picture with its number, a bar and a sentence. */
-function drawFigure(
+function figureOf(
   ui: CanvasUI,
   r: Rect,
   { figure: f, text }: ScreenSheet,
-  beside: boolean,
+  below: boolean,
 ) {
-  const color = toneColor(f?.tone);
-  let words = r;
-  if (f?.art) {
-    const part = beside
-      ? { ...r, w: r.w * 0.42 }
-      : { ...r, h: Math.max(44, r.h * (text ? 0.36 : 0.46)) };
-    drawArt(ui, part, f.art, color);
-    words = beside
-      ? { ...r, x: r.x + part.w + 16, w: r.w - part.w - 16 }
-      : { ...r, y: r.y + part.h + 6, h: r.h - part.h - 6 };
-  }
-  const lines = text
-    ? ui.wrap(text, words.w, LETTER, "label").map((line) => line.trimEnd())
-    : [];
-  let size = Math.min(44, words.h * 0.34);
-  while (f && size > LARGE && textWidth(ui, f.value, size) > words.w) size--;
-  const bar = f?.share === undefined ? 0 : 20,
-    label = f?.label ? LETTER + 3 : 0,
-    head = f ? size + label + bar + 6 : 0,
+  const color = toneColor(f?.tone),
     line = LETTER + 3,
-    room = Math.max(0, Math.floor((words.h - head) / line)),
-    shown = lines.slice(0, room);
-  if (lines.length > room) ui.screen?.cut?.(text!);
-  let y = words.y + Math.max(0, (words.h - head - shown.length * line) / 2);
-  if (f) {
-    drawText(ui, f.value, words.x, y, { size, color, width: words.w });
-    y += size + 2;
-    if (f.label) {
-      drawText(ui, f.label, words.x, y, {
-        ...{ size: LETTER, color: palette.text, width: words.w },
-      });
-      y += label;
+    label = f?.label ? LETTER + 3 : 0,
+    bar = f?.share === undefined ? 0 : 20,
+    lines = (w: number) =>
+      text
+        ? ui.wrap(text, w, LETTER, "label").map((part) => part.trimEnd())
+        : [];
+  const place = (art: "beside" | "above" | "none") => {
+    let words = r,
+      picture: Rect | undefined;
+    if (art === "beside") {
+      picture = { ...r, w: r.w * 0.42 };
+      words = { ...r, x: r.x + picture.w + 16, w: r.w - picture.w - 16 };
+    } else if (art === "above") {
+      picture = { ...r, h: Math.max(44, r.h * (text ? 0.36 : 0.46)) };
+      words = { ...r, y: r.y + picture.h + 6, h: r.h - picture.h - 6 };
     }
-    if (f.share !== undefined) {
-      ui.bar({ x: words.x, y: y + 3, w: words.w, h: 11 }, f.share, color);
-      y += bar;
-    }
-    y += 6;
-  }
-  for (const part of shown) {
-    drawText(ui, part, words.x, y, {
-      ...{ size: LETTER, color: palette.text, width: words.w },
-    });
-    y += line;
-  }
+    let size = Math.max(LARGE, Math.min(44, words.h * 0.34));
+    while (f && size > LARGE && textWidth(ui, f.value, size) > words.w) size--;
+    const said = lines(words.w),
+      room = () =>
+        Math.max(
+          0,
+          Math.floor((words.h - (f ? size + label + bar + 8 : 0)) / line),
+        );
+    // A smaller number before a second page.
+    while (f && size > LARGE && said.length > room()) size--;
+    const wide = Math.max(
+      f ? textWidth(ui, f.value, size) : 0,
+      f?.label ? textWidth(ui, f.label, LETTER) : 0,
+    );
+    return {
+      ...{ picture, words, size, said, room: room() },
+      fits:
+        wide <= words.w &&
+        said.length <= room() &&
+        (!f || words.h >= size + label + bar),
+    };
+  };
+  const ways = (
+      f?.art
+        ? below
+          ? ["above", "none"]
+          : ["beside", "above", "none"]
+        : ["none"]
+    ) as ("beside" | "above" | "none")[],
+    places = ways.map(place),
+    { picture, words, size, said, room, fits } =
+      places.find((p) => p.fits) ?? places.at(-1)!,
+    shown = said.slice(0, room);
+  const write = (
+    parts: readonly string[],
+    x: number,
+    from: number,
+    w: number,
+  ) =>
+    parts.forEach((part, i) =>
+      drawText(ui, part, x, from + i * line, {
+        ...{ size: LETTER, color: palette.text, width: w },
+      }),
+    );
+  return {
+    fits,
+    draw() {
+      const head = f ? size + label + bar + 8 : 0;
+      let y = words.y + Math.max(0, (words.h - head - shown.length * line) / 2);
+      if (picture) drawArt(ui, picture, f!.art!, color);
+      if (f) {
+        drawText(ui, f.value, words.x, y, { size, color, width: words.w });
+        y += size + 2;
+        if (f.label) write([f.label], words.x, y, words.w);
+        y += label;
+        if (f.share !== undefined)
+          ui.bar({ x: words.x, y: y + 3, w: words.w, h: 11 }, f.share, color);
+        y += bar + 6;
+      }
+      write(shown, words.x, y, words.w);
+    },
+    /** What the sentence has left, on as many pages as it takes. */
+    more(on: Rect): Leaf[] {
+      const left = said.slice(room).join(" "),
+        rest = left ? ui.wrap(left, on.w, LETTER, "label") : [],
+        each = Math.max(1, Math.floor(on.h / line));
+      return Array.from(
+        { length: Math.ceil(rest.length / each) },
+        (_, n) => () =>
+          write(
+            rest.slice(n * each, (n + 1) * each).map((part) => part.trimEnd()),
+            ...([on.x, on.y, on.w] as const),
+          ),
+      );
+    },
+  };
 }
 
 function drawKeys(
@@ -496,8 +632,12 @@ function drawKeys(
           description: by < 0 ? "Page before" : "Next page",
         },
       );
-    const count = `${at.page + 1}/${at.pages}`,
-      w = textWidth(ui, count, LARGE);
+    // Between the keys of a narrow glass there is no room for the count.
+    const count =
+        r.w < 300 && keys.length && !upright
+          ? ""
+          : `${at.page + 1}/${at.pages}`,
+      w = count ? textWidth(ui, count, LARGE) : -8;
     turn("next", 1, right - 46);
     drawText(ui, count, right - 46 - 8 - w, end + (KEY_H - LARGE) / 2, {
       ...{ size: LARGE, color: palette.text },

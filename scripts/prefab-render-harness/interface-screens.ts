@@ -28,6 +28,8 @@ interface Tile {
   viewer?: WorldScreen["viewer"];
   /** Names of controls to press first, one after another. */
   press?: string[];
+  /** The place is in danger. */
+  alert?: boolean;
   /** Lines of the player's monitor: the picture is as large as it is there. */
   lines?: 1080 | 720;
 }
@@ -63,7 +65,10 @@ const sheet = {
 
 async function glass(canvas: HTMLCanvasElement, t: Tile) {
   const size = SAMPLE_SIZES.find((s) => s.id === t.size)!,
-    screen = sampleScreen(size, t.theme ?? "plain", t.page, t.viewer),
+    screen = {
+      ...sampleScreen(size, t.theme ?? "plain", t.page, t.viewer),
+      alert: t.alert,
+    },
     pixels = canvasPixels(size, screen.viewer === "own" ? "use" : "room"),
     source = sampleSource(t.page, () => host.ui?.invalidate());
   canvas.width = pixels.width;
@@ -83,7 +88,7 @@ async function glass(canvas: HTMLCanvasElement, t: Tile) {
   await paint();
   for (const id of t.press ?? []) {
     const ui = host.ui!,
-      hit = ui.hits.findLast((h) => h.id === id);
+      hit = [...ui.hits].reverse().find((h) => h.id === id);
     if (!hit) throw Error(`${id} is not on the glass: ${ids(ui)}`);
     const at = {
       x: (hit.rect.x + hit.rect.w / 2) * ui.scale,
@@ -94,7 +99,7 @@ async function glass(canvas: HTMLCanvasElement, t: Tile) {
     await paint();
   }
   // Pictures of goods load as they are asked for.
-  await paint();
+  for (let i = 0; i < 8; i++) await paint();
 }
 const ids = (ui: CanvasUI) => ui.hits.map((h) => h.id).join(" ");
 
