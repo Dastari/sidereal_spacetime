@@ -165,14 +165,14 @@ def round_planter(p, r_in, r_soil, r_out, parts, h, back):
             r0 = r_soil + (0.30 if back else 0.12)
             for i in range(m):
                 b0, b1 = a0 + (a1 - a0) * i / m + 0.006, a0 + (a1 - a0) * (i + 1) / m - 0.006
-                p.prism("secondary", sector(r0, r_out, b0, b1, 3), 0.28, 0.38, "z", 0.03, 1, 0.85)
+                p.prism("secondary", sector(r0, r_out - 0.012, b0, b1, 3), 0.28, 0.38, "z", 0.03, 1, 0.85)
                 rolls = 3 if back else 2
                 for k2 in range(rolls):
                     q0, q1 = r0 + 0.01 + (r_out - r0 - 0.02) * k2 / rolls, r0 + 0.01 + (r_out - r0 - 0.02) * (k2 + 1) / rolls
-                    p.prism("secondary", sector(q0 + 0.006, q1 - 0.006, b0 + 0.004, b1 - 0.004, 3), 0.33, 0.42, "z", 0.045, 2, 1.35, skip_ends="0")
-                p.prism("accent", sector(r_out - 0.01, r_out + 0.012, b0 + 0.004, b1 - 0.004, 3), 0.315, 0.345, "z", 0)
+                    p.prism("secondary", sector(q0 + 0.006, q1 - 0.006, b0 + 0.004, b1 - 0.004, 3), 0.33, 0.42, "z", 0.04, 1, 1.35, skip_ends="0")
+                p.prism("accent", sector(r_out - 0.02, r_out, b0 + 0.004, b1 - 0.004, 3), 0.315, 0.345, "z", 0)
                 if back:
-                    p.prism("secondary", sector(r_soil + 0.07, r_soil + 0.29, b0, b1, 3), 0.37, 0.84, "z", 0.05, 2, 1.1)
+                    p.prism("secondary", sector(r_soil + 0.07, r_soil + 0.29, b0, b1, 3), 0.37, 0.84, "z", 0.045, 1, 1.1)
                     p.prism("primary", sector(r_soil + 0.09, r_soil + 0.27, b0 + 0.01, b1 - 0.01, 3), 0.82, 0.86, "z", 0.018, 1, skip_ends="0")
             m = (a0 + a1) / 2
             r = r_out - seat * 0.35
