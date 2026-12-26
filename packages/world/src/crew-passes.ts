@@ -30,7 +30,11 @@ import {
   stationSight,
   stationStructureOf,
 } from "./station-visit";
-import { stationRoomInView, stationRoomsOfPerson } from "./station-ways";
+import {
+  checkStationSights,
+  stationRoomInView,
+  stationSeenAt,
+} from "./station-ways";
 import { leaveOutQueryBuilder } from "./view-query-builder";
 
 type Schema = InferSchema<typeof world>;
@@ -40,6 +44,19 @@ type Shared = Pick<AnonymousViewCtx<Schema>, "db">;
 export const crewPassSwitch = table(
   { name: "crew_pass_switch" },
   { id: t.u8().primaryKey(), generation: t.string() },
+);
+/** Where others see a body changes much less often than the list of rooms
+ * that body sees. Written alongside station_sight, only while enabled. */
+export const stationSeen = table(
+  { name: "station_seen" },
+  {
+    characterId: t.string().primaryKey(),
+    stationId: t.string(),
+    deck: t.i32(),
+    seenStamp: t.string(),
+    seenRoomsJson: t.string(),
+    sharedRoom: t.string(),
+  },
 );
 export const crewReady = table(
   { name: "crew_ready" },
@@ -61,8 +78,12 @@ export function setCrewPasses(
   db.crewPassSwitch.id.delete(0);
   for (const row of [...db.crewReady.iter()])
     db.crewReady.connectionId.delete(row.connectionId);
-  if (args.on)
+  for (const row of [...db.stationSeen.iter()])
+    db.stationSeen.characterId.delete(row.characterId);
+  if (args.on) {
     db.crewPassSwitch.insert({ id: 0, generation: args.operationId });
+    checkStationSights(db);
+  }
   db.shipOperatorOperation.insert({
     operationId: args.operationId,
     principal: ctx.sender,
@@ -73,6 +94,11 @@ export function setCrewPasses(
   });
 }
 
+// Reject fabricated areas before scanning the station or depending on its rows.
+function seal(ctx: Shared, area: string) {
+  const bytes = lastingSecret(ctx.db, "station-crew-area", area);
+  return bytes && bytesToHex(bytes);
+}
 function room(ctx: Shared, stationId: string, roomId: string) {
   const generation = ctx.db.crewPassSwitch.id.find(0)?.generation;
   if (!generation) return;
@@ -84,20 +110,18 @@ function room(ctx: Shared, stationId: string, roomId: string) {
     const { body, visit } = person;
     // No hangars (stationPeople's default), stairs, lifts or hatches.
     if (visit.linkId) continue;
-    const rooms = stationRoomsOfPerson(ctx, { station, stationId }, person);
-    if (rooms.length !== 1 || rooms[0] !== roomId) continue;
+    const seen = stationSeenAt(ctx, {
+      station,
+      stationId,
+      deck: visit.deck,
+      visit,
+    });
+    if (seen?.sharedRoom !== roomId) continue;
     bodies.push(personOf(stationId, person));
     if (
       !body.connected ||
       !hasGameReadAccess(ctx.db, body.owner) ||
       activeCharacterFor(ctx.db, body.owner)?.id !== body.id
-    )
-      continue;
-    const place = stationPlace(ctx, body);
-    if (
-      !place ||
-      stationRoomInView(ctx, place) !== roomId ||
-      !stationSight(ctx, place).seesRoom(roomId)
     )
       continue;
     for (const session of ctx.db.authSession.by_owner.filter(body.owner))
@@ -113,7 +137,8 @@ function room(ctx: Shared, stationId: string, roomId: string) {
     "station-crew",
     JSON.stringify([generation, area, readers.sort()]),
   );
-  if (signature) return { pass: bytesToHex(signature) + area, bodies };
+  if (signature)
+    return { pass: seal(ctx, area) + bytesToHex(signature) + area, bodies };
 }
 
 function ownRoom(ctx: View) {
@@ -137,12 +162,13 @@ export function roomCrew(raw: Shared, { pass }: { pass: string }) {
   if (
     typeof pass !== "string" ||
     pass.length > 1024 ||
-    !/^([0-9a-f]{64})\["/.test(pass)
+    !/^[0-9a-f]{128}\["/.test(pass)
   )
     return [];
+  if (seal(raw, pass.slice(128)) !== pass.slice(0, 64)) return [];
   let area: unknown;
   try {
-    area = JSON.parse(pass.slice(64));
+    area = JSON.parse(pass.slice(128));
   } catch {
     return [];
   }

@@ -1286,6 +1286,7 @@ const db = schema(
     lastingSecretRow,
     crewPassSwitch: crewPasses.crewPassSwitch,
     crewReady: crewPasses.crewReady,
+    stationSeen: crewPasses.stationSeen,
     areaPassSwitch,
     areaReady,
     shipArea,

@@ -7335,6 +7335,16 @@ export const StationSectionPower = __t.object("StationSectionPower", {
 });
 export type StationSectionPower = __Infer<typeof StationSectionPower>;
 
+export const StationSeen = __t.object("StationSeen", {
+  characterId: __t.string(),
+  stationId: __t.string(),
+  deck: __t.i32(),
+  seenStamp: __t.string(),
+  seenRoomsJson: __t.string(),
+  sharedRoom: __t.string(),
+});
+export type StationSeen = __Infer<typeof StationSeen>;
+
 export const StationShopState = __t.object("StationShopState", {
   shopKey: __t.string(),
   open: __t.bool(),
