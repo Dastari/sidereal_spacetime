@@ -1,8 +1,30 @@
 import { existsSync } from "node:fs";
 import { expect, it } from "vitest";
+import { prefabById } from "@sidereal/content/prefabs";
+import { FIRST_SHIP } from "@sidereal/content/ship-starts";
 import { SHIP_URLS, WORLD_URLS } from "./entry-files";
+import {
+  fixtureModel,
+  fleetModel,
+  fleetUrl,
+} from "./prefab-ship/fleet-components";
+import { partLookUrl } from "./prefab-ship/part-looks";
+import { shipModelUrls } from "./prefab-ship/ship-models";
 
 // A wrong address here fails without a word, and the loading is only slower again.
 it.each([...WORLD_URLS, ...SHIP_URLS])("%s is a file of the game", (url) => {
   expect(existsSync(url.replace("/assets/", "assets/runtime/"))).toBe(true);
+});
+
+it("knows the machines and the furniture of the first ship of a player", () => {
+  const urls = shipModelUrls(prefabById(FIRST_SHIP)!);
+  for (const part of [
+    fleetModel("reactor.md"),
+    fleetModel("crew-bunk.sm"),
+    fixtureModel("prop.cabin.galley"),
+    fixtureModel("prop.props_bridge.pilot_chair"),
+  ])
+    expect(urls).toContain(fleetUrl(part!.sha256));
+  expect(urls).toContain(partLookUrl("module.radiator.md"));
+  expect(new Set(urls).size).toBe(urls.length);
 });

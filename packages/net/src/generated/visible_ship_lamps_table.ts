@@ -14,6 +14,5 @@ export default __t.row({
   shipId: __t.string().primaryKey().name("ship_id"),
   front: __t.bool(),
   spot: __t.bool(),
-  heading: __t.f32(),
   out: __t.string(),
 });

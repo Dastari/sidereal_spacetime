@@ -17,7 +17,7 @@ it("takes the parts of the target, not the sky around it or its neighbour", () =
 it("leaves out the sky and the signs that show a pilot the way, not the station", () => {
   expect(leftOut("nebula-bank")).toBe(true);
   expect(leftOut("station-berth-numbers")).toBe(true);
-  expect(leftOut("station-dock-solids")).toBe(false);
+  expect(leftOut("station-lane-gates")).toBe(false);
 });
 
 it("shows a wreck although all wrecks of a livery are one mesh", () => {
