@@ -204,17 +204,6 @@ export function doorway(
         [z0 + 0.5, z1 - 0.5],
         { skip: "<|", shade: 3 },
       );
-      if (leaf >= 8)
-        pen.box(
-          "door.leaf.grip",
-          "leaf",
-          "metal",
-          "across",
-          edge > 0 ? [b - 2.9, b - 2.1] : [a + 2.1, a + 2.9],
-          [0.8, 1.6],
-          [floor + 3.6, floor + 8],
-          { skip: "<" },
-        );
       pen.box(
         "door.leaf.edge",
         "leaf",

@@ -102,10 +102,17 @@ it("lights a room door like the wall beside it, and red while the room has no ai
       .doors.find(({ id }) => id === spec.id)!
       .rooms.filter((room) => room !== null),
     slab = doors.meshes().find(({ name }) => name.endsWith(":slab"))!,
+    // One value for each leaf, not for each corner: only the buffer itself has them.
     light = () =>
-      Array.from(slab.getVerticesData("cabinWeights")!).filter(
-        (_, i) => i % 4 === 3,
-      ),
+      Array.from(
+        (
+          slab as unknown as {
+            _userThinInstanceBuffersStorage: {
+              data: Record<string, Float32Array>;
+            };
+          }
+        )._userThinInstanceBuffersStorage.data.cabinWeights!,
+      ).filter((_, i) => i % 4 === 3),
     red = () => light().filter((sky) => sky < 0).length;
   expect(Math.min(...light())).toBeGreaterThan(0.2);
   doors.update({ ...still, alarm: rooms.slice(0, 1), dt: 0 });
