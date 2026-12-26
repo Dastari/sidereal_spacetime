@@ -2,7 +2,13 @@ import { expect, test } from "vitest";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { cameraEyes } from "@sidereal/sim/station-cameras";
 import { saveCharacter } from "./character-place";
-import { operatorPlaceFactoryLine, operatorPlaceStation } from "./index";
+import {
+  operatorPlaceFactoryLine,
+  operatorPlaceStation,
+  operatorSetCrewPasses,
+  sayCrewReady,
+  roomCrew,
+} from "./index";
 import { createWorldTestContext } from "./module-test-harness";
 import { placeInStationRoom, returnToShip } from "./station-plan-host";
 import { changeSight } from "./station-sight-changes";
@@ -41,7 +47,12 @@ function visitor() {
       true,
     );
   });
-  return { ...w, characterId, view: () => w.harness.viewContext(alice.auth) };
+  return {
+    ...w,
+    alice,
+    characterId,
+    view: () => w.harness.viewContext(alice.auth),
+  };
 }
 
 test("Keystone room and sight match the exact position through a doorway and on a lift", () => {
@@ -453,4 +464,88 @@ test("a remembered place of somebody else counts only for the deck, lift and pla
       );
     }
   });
+});
+
+test("one crew pass serves a room, revokes on exit and never reveals a closed lift or the room next door", () => {
+  const w = visitor(),
+    { harness, operatorAuth, characterId, view, alice } = w;
+  const bob = w.connectDevPlayer("crew-near"),
+    other = w.enterPlayer(bob, "Bob").characterId;
+  w.stepWorldTicks(2);
+  const pass = (ctx = view()) =>
+    JSON.parse(show("ownCrewPass", ctx))[0]?.pass as string | undefined;
+  const open = (pass: string) =>
+    (
+      roomCrew as unknown as (
+        ctx: object,
+        a: { pass: string },
+      ) => { characterId: string }[]
+    )({ db: harness.db }, { pass });
+  const ids = (key: string) =>
+    open(key)
+      .map((r) => r.characterId)
+      .sort();
+  const on = (enabled: boolean) =>
+    harness.withReducerTx(operatorAuth, (ctx) =>
+      operatorSetCrewPasses(ctx, {
+        operationId: "switch-crew-" + enabled,
+        on: enabled,
+      }),
+    );
+  const place = (room: string) =>
+    harness.withReducerTx(operatorAuth, (ctx) =>
+      expect(placeInStationRoom(ctx, other, stationId, room)).toBe(true),
+    );
+  place("general");
+  expect(pass()).toBeUndefined();
+  const before = JSON.parse(show("currentInteriorCrew", view()));
+  on(true);
+  const key = pass()!;
+  expect(pass(harness.viewContext(bob.auth))).toBe(key);
+  expect(JSON.parse(JSON.stringify(open(key)))).toEqual(before);
+  expect(ids(key.replace("general", "atrium"))).toEqual([]);
+  expect(JSON.parse(show("currentInteriorCrew", view()))).toEqual(before);
+  harness.withReducerTx(alice.auth, (ctx) => sayCrewReady(ctx, { pass: key }));
+  const watched = countingPositions(view());
+  expect(show("currentInteriorCrew", watched.ctx)).toBe("[]");
+  expect(pass(watched.ctx)).toBe(key);
+  expect(watched.read).toEqual([]);
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    const body = ctx.db.character.id.find(other)!;
+    saveCharacter(ctx, { ...body, localY: body.localY + 0.1 });
+  });
+  expect(pass()).toBe(key);
+  expect(open(key)).not.toEqual(before);
+  place("factory");
+  expect(open(key)).toEqual([]);
+  expect(ids(pass()!)).toEqual([characterId]);
+  expect(show("currentInteriorCrew", view())).not.toContain(other);
+  place("general");
+  const again = pass()!;
+  harness.withReducerTx(operatorAuth, (ctx) => {
+    const visit = ctx.db.stationVisit.characterId.find(other)!;
+    ctx.db.stationVisit.characterId.update({
+      ...visit,
+      linkId: "l1-lift-2",
+      deck: 2,
+    });
+    saveCharacter(ctx, {
+      ...ctx.db.character.id.find(other)!,
+      localX: 118,
+      localY: 92,
+    });
+  });
+  expect(pass(harness.viewContext(bob.auth))).toBeUndefined();
+  expect(open(again)).toEqual([]);
+  expect(ids(pass()!)).toEqual([characterId]);
+  place("general");
+  const together = pass()!;
+  w.disconnectPlayer(bob);
+  expect(open(together)).toEqual([]);
+  expect(ids(pass()!)).toEqual([characterId, other].sort());
+  const last = pass()!;
+  on(false);
+  expect(open(last)).toEqual([]);
+  expect(pass()).toBeUndefined();
+  expect(show("currentInteriorCrew", view())).toContain(other);
 });

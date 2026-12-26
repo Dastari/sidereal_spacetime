@@ -1,3 +1,4 @@
+import { FIND_KEY, RECOMMENDATION_KEY } from "./quality-presets";
 import { qualitySession } from "./quality-session";
 import { bestPreset } from "./quality-measurement";
 import { QUALITY, limitedScale } from "./render-quality";
@@ -151,4 +152,17 @@ it("chooses the highest sustained rate with CPU and GPU headroom, ignoring one o
   expect(bestPreset(all, 1000 / 120, false)).toBe("high");
   expect(bestPreset(all, 1000 / 60, true)).toBe("medium");
   expect(bestPreset(all, 1000 / 30, false)).toBe("ultra");
+});
+
+it("lets a player run another test when character selection finishes the queued one", () => {
+  const store = memory();
+  store.setItem(FIND_KEY, "yes");
+  const session = qualitySession(store);
+  const menu = () => session.menu(session.initial, () => {}, 1);
+  expect(menu().queued).toBe(true);
+  store.setItem(RECOMMENDATION_KEY, "medium");
+  store.data.delete(FIND_KEY);
+  expect(menu()).toMatchObject({ queued: false, recommended: "medium" });
+  menu().find();
+  expect(menu().queued).toBe(true);
 });
