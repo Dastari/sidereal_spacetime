@@ -50,6 +50,8 @@ export const hasCue = (name: string): name is SoundCue =>
 export type SoundFrom = {
   /** Shut doors and walls on the way, see `muffled`. */
   muffle?: number;
+  /** Path length for a nearby recorded speaker, after visibility checks. */
+  speechMetres?: number;
   /** A local warning may still be active when its first download finishes. */
   stillActive?: () => boolean;
   /** Who makes it: the steps of others must not swallow your own. */
@@ -196,7 +198,12 @@ export function createSoundscape(
     rate = 1,
     from?: SoundFrom,
   ) {
-    if (!mix.canHear(cue, from?.who)) return;
+    const speech = from?.speechMetres;
+    const bus = speech === undefined ? category(cue, from?.who) : "comms";
+    if (bus === "comms" && from?.who && (from.muffle ?? 0) >= 1) return;
+    if (!mix.canHear(bus, cue, from?.who)) return;
+    if (speech !== undefined && (!Number.isFinite(speech) || speech < 0))
+      return;
     const motion = from?.motion;
     if (
       motion &&
@@ -219,7 +226,6 @@ export function createSoundscape(
     if (disposed || !(level * gain > 0.002) || !Number.isFinite(level)) return;
     const once = from?.who ? `${cue}:${from.who}` : cue;
     const now = ctx.currentTime,
-      bus = category(cue, from?.who),
       ui = bus === "ui",
       early = leading || impact ? heardLater() : 0,
       due =
@@ -276,7 +282,7 @@ export function createSoundscape(
       cue === "target-pick"
     ) {
       if (Number.isFinite(rate) && rate > 0) voice.playbackRate.value = rate;
-    } else if (!ui && !critical.has(cue)) {
+    } else if (!ui && bus !== "comms" && !critical.has(cue)) {
       voice.playbackRate.value =
         rate + (Math.random() - 0.5) * (cue === "step" ? 0.21 : 0.088);
     }
@@ -285,9 +291,7 @@ export function createSoundscape(
     const crowd = ui || critical.has(cue) ? 0 : Math.max(0, playing.size - 1);
     const overlap = count * 0.74 + crowd * 0.36;
     volume.gain.value = (Math.min(1, level) * gain) / Math.sqrt(1 + overlap);
-    // The air-loss warning has its strongest pulse at 89 Hz. Match the
-    // recorded notice level after the receiver removes that low end.
-    if (cue === "air-loss") volume.gain.value *= 1.39;
+    if (speech !== undefined) volume.gain.value /= 1 + speech / 8;
     position.pan.value = Number.isFinite(pan)
       ? Math.max(-1, Math.min(1, pan))
       : 0;
@@ -303,7 +307,13 @@ export function createSoundscape(
     head
       .connect(volume)
       .connect(position)
-      .connect(aboard && wave ? wave.output : mix[bus]);
+      .connect(
+        aboard && wave
+          ? wave.output
+          : cue === "air-loss"
+            ? mix.airLoss
+            : mix[bus],
+      );
     playing.set(voice, cue);
     held.set(voice, take.release);
     volumes.set(voice, volume);
