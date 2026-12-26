@@ -47,11 +47,6 @@ import {
 } from "@sidereal/sim/station-lanes";
 import { stationChamber, stationHatches } from "@sidereal/sim/station-airlock";
 import type { BerthPassages } from "@sidereal/sim/station-berth-floor";
-import {
-  enginesInMouth,
-  stationChannel,
-  type ShipOverChannel,
-} from "@sidereal/sim/station-channel";
 import { stationToWing } from "@sidereal/sim/station-structure";
 import { buildShadersAhead, framePassed } from "../mesh-readiness";
 import { setMeshRole } from "../mesh-roles";
@@ -71,7 +66,6 @@ import {
   createBerthKit,
   createCollar,
 } from "./berth-kit";
-import { createChannel } from "./channel";
 import { createStationCargo, type StationCargoRow } from "./cargo";
 import { bayLeft, createPad, type PadNow } from "./pad";
 import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
@@ -133,11 +127,9 @@ export interface StationDockingState {
   cargo?: { rows: readonly StationCargoRow[]; serverSeconds: number };
   /** The viewer walks on the station or in a ship: roofs and roof signs are away. */
   inside: boolean;
-  /** Ships whose lower hull is in the channel of a bay or comes near to one: its covers make way. */
-  deep?: readonly ShipOverChannel[];
   /** False when the viewer knows that no gun of the station can shoot. */
   gunsPowered?: boolean;
-  /** Is the floor of this room drawn now? The covers of a berth show only then. */
+  /** Is the floor of this room drawn now? The pad of a bay shows only then. */
   floorSeen?: (room: string) => boolean;
   pads?: readonly PadNow[];
   landed?: readonly LandedShip[];
@@ -156,42 +148,24 @@ const ROOF_OPENS_M = 90,
 /** The hangars whose roofs are taken off, with the beam over the mouth: guns and dishes stand higher
  * than both (#931). So the pilot sees the way in, and their own ship inside. */
 export function openHangars(
-  { plan, pose, viewer, deep = [], pads = [] }: StationDockingState,
+  { plan, pose, viewer, pads = [] }: StationDockingState,
   from: { x: number; y: number },
 ): ReadonlySet<string> {
   const [x, y] = worldToStation(pose, [from.x, from.y]),
     own = viewer?.phase === "hold" ? undefined : viewer?.berthId,
     open = new Set<string>();
   for (const { id, kind, room, at } of plan.berths) {
-    if (kind !== "bay" && kind !== "pad") continue;
+    if (kind !== "pad") continue;
     const away = Math.hypot(x - at[0], y - at[1]);
     if (
       (id === own && away < ROOF_OPENS_M) ||
       (away < ROOF_SEEN_M &&
-        (deep.some(({ berthId, ship }) => berthId === id && ship.ahead > 0) ||
-          pads.some(
-            ({ berthId, motion }) => berthId === id && motion.hatch > 0,
-          )))
+        pads.some(({ berthId, motion }) => berthId === id && motion.hatch > 0))
     )
       open.add(room);
   }
   return open;
 }
-/** Ships at rest under a closed roof: nobody sees them from space, and their guns would stick out. */
-export function shipsUnderRoof(
-  { plan, inside, deep = [] }: StationDockingState,
-  open: ReadonlySet<string>,
-): ReadonlySet<string> {
-  const stowed = new Set<string>();
-  if (inside) return stowed;
-  for (const { berthId, heldId, ship } of deep) {
-    const room = plan.berths.find(({ id }) => id === berthId)?.room;
-    if (heldId && ship.ahead <= 0 && room && !open.has(room))
-      stowed.add(heldId);
-  }
-  return stowed;
-}
-
 /** Without the ship in an own hangar that the viewer does not see from where they walk. */
 export function withoutUnseenHangar(
   state: StationDockingState,
@@ -405,7 +379,7 @@ export function stationLights(plan: StationPlan) {
     );
   for (const berth of shipBerths(plan)) {
     // The mouth of a cargo bay has the field of the station's own pieces.
-    if (berth.kind !== "bay" && berth.kind !== "pad") continue;
+    if (berth.kind !== "pad") continue;
     const f = berthFrame(plan, berth),
       half = berthHalfM(plan, berth),
       { storeys } = plan.rooms.find(({ id }) => id === berth.room)!,
@@ -685,17 +659,6 @@ function createStation(
             berth.id,
           ),
         })),
-      channels = shipBerths(plan).flatMap((berth) => {
-        const channel = stationChannel(plan, berth);
-        return channel
-          ? [
-              {
-                berth,
-                view: createChannel(scene, root, kit, plan, berth, channel),
-              },
-            ]
-          : [];
-      }),
       pads = shipBerths(plan)
         .filter(({ kind }) => kind === "pad")
         .map((berth) => ({
@@ -724,14 +687,13 @@ function createStation(
     const gates = createLaneGates(kit, lamps, plan);
     return {
       collars,
-      channels,
       pads,
       hatches,
       lamps,
       gates,
       dispose() {
         gates.dispose();
-        for (const { view } of [...collars, ...channels, ...pads, ...hatches])
+        for (const { view } of [...collars, ...pads, ...hatches])
           view.dispose();
         for (const post of posts) post.dispose();
         lamps.dispose();
@@ -743,8 +705,7 @@ function createStation(
   // The clock of each berth's phase starts when this client first sees it. A phase that was already
   // there when the station came into view counts as finished.
   const seen = new Map<string, { phase: string; since: number }>();
-  let revision: string | undefined,
-    opened = "[]";
+  let revision: string | undefined;
   function signal(state: StationDockingState) {
     const signals = laneSignals(plan, state.traffic, state.viewer);
     for (const light of lights) {
@@ -857,24 +818,6 @@ function createStation(
             !!state.floorSeen?.(light.mouth));
         glow.set(light.quad, color, seen ? level * light.gain * left : 0);
       }
-      // The field of a hangar opens round engines that are longer than the room (#1305).
-      // From space a ship at rest is not drawn (`shipsUnderRoof`), and its field is whole.
-      const hidden = shipsUnderRoof(state, new Set()),
-        holes = (state.deep ?? []).flatMap(({ berthId, heldId, ship }) => {
-          const berth = plan.berths.find(({ id }) => id === berthId);
-          if (berth?.kind !== "bay" || (heldId && hidden.has(heldId)))
-            return [];
-          const { at, along } = berthFrame(plan, berth);
-          return enginesInMouth(plan, berth, ship).map(
-            ({ u, upM, halfWidthM, halfHeightM }) => ({
-              at: [at[0] + along[0] * u, at[1] + along[1] * u, upM] as const,
-              half: [halfWidthM + 0.1, halfHeightM + 0.1] as const,
-            }),
-          );
-        }),
-        cut = JSON.stringify(holes);
-      if (cut !== opened) glow.open(holes);
-      opened = cut;
       glow.flush();
       const gunsSeen =
         sight !== "all" ? "none" : state.inside ? "struts" : "all";
@@ -913,16 +856,6 @@ function createStation(
         )
           changed = true;
       }
-      for (const { berth, view } of berths?.channels ?? [])
-        if (
-          view.set(
-            state.floorSeen?.(berth.room) ?? false,
-            state.deep?.find(({ berthId }) => berthId === berth.id)?.ship,
-            dt,
-            detail,
-          )
-        )
-          changed = true;
       for (const { berth, view } of berths?.pads ?? [])
         if (
           view.set(

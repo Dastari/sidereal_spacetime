@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { cameraEyes } from "@sidereal/sim/station-cameras";
 import { saveCharacter } from "./character-place";
 import { operatorPlaceFactoryLine, operatorPlaceStation } from "./index";
@@ -27,7 +28,7 @@ function visitor() {
       operationId: "place-keystone",
       stationId,
       planId: "keystone",
-      planRevision: 1,
+      planRevision: KEYSTONE_PLAN.revision,
       systemId: ctx.db.worldAdmission.characterId.find(characterId)!.systemId,
       name: "Keystone",
       factionId: "federation",

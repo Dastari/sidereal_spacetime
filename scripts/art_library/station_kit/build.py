@@ -18,12 +18,12 @@ sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
 import cargo  # noqa: E402,F401
-import channel  # noqa: E402,F401
 import docks  # noqa: E402,F401
 import equipment  # noqa: E402,F401
 import floors  # noqa: E402,F401
 import hull  # noqa: E402,F401
 import openings  # noqa: E402
+import pads  # noqa: E402,F401
 import platforms  # noqa: E402,F401
 import props  # noqa: E402,F401
 import roofs  # noqa: E402,F401

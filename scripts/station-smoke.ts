@@ -20,7 +20,7 @@ import { stationStateLeakSmoke } from "./visibility-leak-smoke";
 
 type Client = () => Promise<{ connection: DbConnection; token: string }>;
 type Wait = (fn: () => boolean, message: string) => Promise<void>;
-const station = stationStructure("keystone", 1)!;
+const station = stationStructure("keystone", 3)!;
 export async function stationPlayer(
   client: Client,
   wait: Wait,
@@ -233,7 +233,7 @@ export function placeKeystone(
   testers: readonly string[],
   second?: { x: number; y: number },
   pose?: { at: readonly [number, number]; heading: number },
-  revision = 1,
+  revision = station.plan.revision,
 ) {
   let up: readonly [number, number] = [0, 1];
   if (second) {

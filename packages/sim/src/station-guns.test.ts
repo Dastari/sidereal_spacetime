@@ -45,6 +45,7 @@ it("stands on the roof, and on a strut only where no roof can see", () => {
     "turret-3",
     "turret-5",
     "turret-6",
+    "turret-7",
   ]);
   const roofs = stationRoofs(KEYSTONE_PLAN),
     top = (at: P2) => hullSurfaceAt({ hull: [...roofs] }, at);
@@ -200,7 +201,7 @@ it("another weapon, or fewer, is a change of the list only", () => {
 });
 
 it("lets shots hit the platforms, which the ships' own collision hull leaves out", () => {
-  const station = stationStructure("keystone", 1)!,
+  const station = stationStructure("keystone", 3)!,
     { at } = arms[3]!,
     pose = { x: 0, y: 0, heading: 0, vx: 0, vy: 0, omega: 0 },
     beam = (model: ReturnType<typeof stationHullModel>) =>

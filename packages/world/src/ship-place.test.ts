@@ -279,7 +279,7 @@ describe("a flight with a pilot, a guest, a ship beside it and a visitor in Keys
           operationId: "flight-station",
           stationId: "keystone-test",
           planId: "keystone",
-          planRevision: 1,
+          planRevision: 3,
           systemId: berth.systemId,
           name: "Keystone",
           factionId: "federation",

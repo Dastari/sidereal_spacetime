@@ -534,7 +534,7 @@ describe("createVesselsRoom", () => {
         stations: [
           {
             ...{ id: "station-1", name: "Test station", shops: [] },
-            ...{ planId: "keystone", planRevision: 1 },
+            ...{ planId: "keystone", planRevision: 3 },
             patrol: { on: true, ships: 1, most: 3, flying: [] },
           },
         ],

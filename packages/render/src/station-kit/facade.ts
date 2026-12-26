@@ -14,8 +14,7 @@ export type FacadeBehind =
   | "plant" // machines
   | "freight"
   | "gate" // an airlock in the wall: nothing may stand here
-  | "mouth" // a bay open to space: only the cornice crosses it
-  | "channel"; // the storey under a mouth whose floor has a channel: it stays below the hulls
+  | "mouth"; // a bay open to space: only the cornice crosses it
 /** Part of one deck of a wall. */
 export interface FacadeStretch {
   from: number;
@@ -27,8 +26,6 @@ export interface FacadeStretch {
   tall?: boolean;
   /** Printed large on the plates of this stretch. */
   code?: string;
-  /** Of a mouth: a channel runs out here, so no sill stands in its way. */
-  channel?: true;
   /** Of a mouth two storeys high: which half this is. Nothing crosses between them. */
   half?: "low" | "high";
   /** Of a gate: metres to each side of its middle where nothing may stand out
@@ -60,8 +57,7 @@ export type FacadeKind =
   | "service"
   | "plate"
   | "cabins"
-  | "mouth"
-  | "channel";
+  | "mouth";
 export interface FacadeBlock {
   kind: FacadeKind;
   from: number;
@@ -126,7 +122,7 @@ function zones({ length, decks }: FacadeSpec): Zone[] {
     out: Zone[] = [];
   const look = (s: FacadeStretch | undefined) =>
     s
-      ? `${s.behind}|${!!s.channel}|${!!s.glass}|${!!s.tall}|${s.code ?? ""}`
+      ? `${s.behind}|${!!s.glass}|${!!s.tall}|${s.code ?? ""}`
       : "";
   for (let i = 0; i + 1 < cuts.length; i++) {
     const [from, to] = [cuts[i]!, cuts[i + 1]!],
@@ -187,8 +183,8 @@ export function facadeKeepOut({ length, decks }: FacadeSpec): Span[] {
 /** Something passes through this stretch. */
 const isWay = (
   s: FacadeStretch | undefined,
-): s is FacadeStretch & { behind: "gate" | "mouth" | "channel" } =>
-  s?.behind === "gate" || s?.behind === "mouth" || s?.behind === "channel";
+): s is FacadeStretch & { behind: "gate" | "mouth" } =>
+  s?.behind === "gate" || s?.behind === "mouth";
 /** Cuts the walls beside gates off as stretches of their own. */
 function cutBeside(all: readonly Zone[], keep: readonly Span[]) {
   return all.flatMap((zone): (Zone & { beside?: true })[] => {
@@ -363,9 +359,7 @@ export function composeFacade(spec: FacadeSpec): Facade {
         pylons.push(at);
     },
     open = (block: FacadeBlock) =>
-      block.kind === "gate" ||
-      block.kind === "mouth" ||
-      block.kind === "channel",
+      block.kind === "gate" || block.kind === "mouth",
     room = (block: FacadeBlock) => block.to - block.from;
   blocks.forEach((block, i) => {
     if (open(block) || block.kind === "beside") return;
@@ -410,10 +404,6 @@ export function composeFacade(spec: FacadeSpec): Facade {
       if (isGlass(above)) glazing(from, to - from, seed, 1, DECK, zone, block);
       else field(kinds(above)[0], from, to - from, seed, 1, DECK, above);
       lay("belt", from, to - from);
-      continue;
-    }
-    if (kind === "channel") {
-      lay("channel.wall", from, to - from, 1);
       continue;
     }
     const lit = shows(block);
@@ -625,7 +615,7 @@ export function composeFacade(spec: FacadeSpec): Facade {
       }
     };
     const width = to - from;
-    if (kind !== "mouth" && kind !== "gate" && kind !== "channel")
+    if (kind !== "mouth" && kind !== "gate")
       run(
         "base",
         width >= 24
@@ -636,13 +626,9 @@ export function composeFacade(spec: FacadeSpec): Facade {
         [from, stop],
       );
     else if (kind === "mouth") {
-      const { channel, half } = zone.decks[0] ?? {},
-        // Over another storey its wall ends in the same threshold.
-        over = !spec.keel?.some(([a, b]) => a < to - 0.01 && b > from + 0.01);
-      if (half === "high") {
-        // The mouth goes on below.
-      } else if (!channel) run("sill", [], [from, to], { decks: 1 });
-      else if (!over) run("channel.sill", [], [from, to], { decks: 1 });
+      // The mouth of a high one goes on below.
+      if (zone.decks[0]?.half !== "high")
+        run("sill", [], [from, to], { decks: 1 });
       run("bay", [], [from, to], { decks: 1, room });
     }
     // Over the mouth of a bay the frame is slim: hulls pass below it, and for what
@@ -651,7 +637,7 @@ export function composeFacade(spec: FacadeSpec): Facade {
       // The mouth goes on above.
     } else if (kind === "mouth" && tall === 1)
       run("mouth", [], roof, { over: zone.decks[0]?.room });
-    else if (kind !== "channel")
+    else
       run(
         "cornice",
         width >= 24

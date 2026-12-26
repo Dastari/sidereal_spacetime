@@ -440,7 +440,7 @@ def roofs():
     face(72, 0, 32, -4.5, 24, 1)
     put("hull.corner", 72, 0, -4.5, turn=1)
     put("hull.corner", 48, 0, -4.5)
-    word("H1", 53.5, 12, 0.24, paint="faction", size=3.2, flat=True)
+    word("P1", 53.5, 12, 0.24, paint="faction", size=3.2, flat=True)
     roof(0, 36, 36, 36, 5, 8)
     face(0, 36, 36, 0.5, 31, glass=True)
     for turn, sx, sy in ((0, 1, 1), (1, 1, 1), (2, 1, 1), (3, 1, 1)):

@@ -18,7 +18,7 @@ export class StationWaysDouble extends StationWaysAlone {
   people = new Map<string, StationWalker>();
   writes = 0;
   constructor() {
-    super(stationStructure("keystone", 1)!);
+    super(stationStructure("keystone", 3)!);
   }
   add(id: string, deck: number, x: number, y: number, staff = false) {
     this.people.set(

@@ -24,7 +24,6 @@ import { stepStationAlarm } from "./station-alarm";
 import { forgetLook, stepStationMaps } from "./station-map";
 import { stateSectionPower, stepStationState } from "./station-state";
 import { stepStationWaysFor } from "./station-ways";
-import { stepStationChannels } from "./station-channels";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 
 /** Once per world step for each station with people on it, before they walk:
@@ -43,7 +42,6 @@ export function beforeStationWalk(ctx: Context, stationId: string) {
   stepScenes(ctx, stationId);
   stepStationLaw(ctx, stationId);
   stepStationWaysFor(ctx, stationId);
-  stepStationChannels(ctx, stationId);
   stepScreenFeeds(ctx, stationId);
   stepStationMaps(ctx, stationId);
 }

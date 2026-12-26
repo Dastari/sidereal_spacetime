@@ -10,7 +10,7 @@ import {
 import { WAY_TO_THE_PANEL } from "./station-power-smoke";
 import { roundFurniture } from "./station-smoke-route";
 
-const station = stationStructure("keystone", 1)!;
+const station = stationStructure("keystone", 3)!;
 it("walks round the seats of the Arrivals hall and straight where nothing stands", () => {
   // Two rows of seats stand at 117.7, 122.7.
   const route = roundFurniture(station, 2, [118, 126], [118, 119]);

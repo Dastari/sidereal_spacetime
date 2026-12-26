@@ -109,7 +109,7 @@ export function berthRoute(
   const spur = [
     start,
     elbow,
-    berth.kind === "bay" || berth.kind === "pad" ? f.at : mouth,
+    berth.kind === "pad" ? f.at : mouth,
   ].filter((p, i, all) => !i || len(sub(p, all[i - 1]!)) > 0.5);
   const before: StationPoint[] = [],
     after: StationPoint[] = [];
@@ -465,7 +465,7 @@ export function approachAdvice(
   if (!route || !berth) return say("lane", "Fly to your berth.");
   const lit = !!berth.approachLights,
     // The ship flies into a room of the station.
-    inside = berth.kind === "bay" || berth.kind === "pad";
+    inside = berth.kind === "pad";
   if (viewer.phase === "clamping")
     return say(
       "clamps",
@@ -485,9 +485,7 @@ export function approachAdvice(
         ? `Held at ${berth.id}. Open the cargo door to unload.`
         : berth.kind === "pad"
           ? "In your hangar. The stairs are out."
-          : berth.kind === "bay"
-            ? `Landed in ${berth.id}. Leave by the airlock.`
-            : `Docked at ${berth.id}. The way out is open.`,
+          : `Docked at ${berth.id}. The way out is open.`,
     );
   if (viewer.phase === "releasing")
     return say(

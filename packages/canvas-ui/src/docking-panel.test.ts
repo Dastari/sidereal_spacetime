@@ -14,7 +14,7 @@ const base: DockingPanelState = {
   free: [
     { id: "N1", place: "The Wharf" },
     { id: "N2", place: "The Wharf" },
-    { id: "H2", place: "Hangars" },
+    { id: "P2", place: "Hangars" },
   ],
   berthId: "",
   queue: 0,
@@ -82,7 +82,7 @@ it("opens the free berths and asks for one, or for any", () => {
     "dock-any",
     "dock-N1",
     "dock-N2",
-    "dock-H2",
+    "dock-P2",
   ]);
   expect(open.rect.h).toBeGreaterThan(closed.rect.h);
   open.buttons.get("dock-N2")!();
@@ -196,7 +196,7 @@ it("lets a ship that waits for one berth take another one (#1682)", () => {
     "dock-any",
     "dock-N1",
     "dock-N2",
-    "dock-H2",
+    "dock-P2",
     "dock-cancel",
   ]);
   open.buttons.get("dock-N1")!();
@@ -277,7 +277,7 @@ it("paints again only when something readable changes", () => {
 it("keeps every button inside the panel in a small window", () => {
   const place = (id: string) =>
     /^N/.test(id) ? "The Wharf" : /^L/.test(id) ? "Liner gates" : id;
-  const every = [..."N1 N2 N3 N4 L1 L2 H1 H2 H3 ORE REFIT C1".split(" ")].map(
+  const every = [..."N1 N2 N3 N4 L1 L2 P1 P2 P3 P4 EVA-S C1".split(" ")].map(
     (id) => ({ id, place: place(id) }),
   );
   const cargo = { aboard: 4, waiting: 0, flying: 0, stored: 12 };

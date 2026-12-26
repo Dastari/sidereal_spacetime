@@ -5,7 +5,7 @@ import { WAY_TO_THE_PANEL } from "./station-power-smoke";
 import { leaveStationCleanly, putAboard, SHUTTLE_STOP } from "./station-smoke";
 import { roundFurniture } from "./station-smoke-route";
 
-const station = stationStructure("keystone", 1)!;
+const station = stationStructure("keystone", 3)!;
 /** Release 19, first try: Two stood at the switch panel on deck 1 and was then put into the Wharf. */
 const PANEL = { deck: 1, at: WAY_TO_THE_PANEL.at(-1)! },
   WHARF = { deck: 2, at: [143, 133] as const };

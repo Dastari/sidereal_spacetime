@@ -862,13 +862,13 @@ describe("stations and people", () => {
       }),
     );
 
-    // Published revision is listed in World station designs, while live station is still on rev 1
+    // Published revision is listed in World station designs, while live station is still on rev 3
     const designs = readDeveloperAnswer(
       worldModule.developerDesigns(asked(admin), {}),
     ) as { station: Array<{ id: string; name: string }> };
     const pubDesign = designs.station.find((s) => s.id === "keystone@1000001");
     expect(pubDesign?.name).toBe("Keystone (Dev rev 1)");
-    expect(host().planRevision).toBe(1);
+    expect(host().planRevision).toBe(3);
 
     const applyChange: DeveloperChange = {
       do: "design",
@@ -978,7 +978,7 @@ describe("stations and people", () => {
     expect(playerCanonical.length).toBeGreaterThan(0);
     const parsedForPlayer = parseStationPlanBlueprint(playerCanonical);
     expect(parsedForPlayer.revision).toBe(1_000_001);
-    expect(parsedForPlayer.baseRevision).toBe(1);
+    expect(parsedForPlayer.baseRevision).toBe(KEYSTONE_PLAN.revision);
     expect(parsedForPlayer.rooms.find((r) => r.id === "wharf")?.name).toBe(
       "The Main Wharf",
     );
@@ -986,7 +986,7 @@ describe("stations and people", () => {
     expect(
       worldModule.publishedStationPlan(asked(player), {
         planId: "keystone",
-        planRevision: 1,
+        planRevision: 3,
       }),
     ).toBe("");
     // Hidden ("off") station is NOT delivered to a normal player who is not aboard, but IS delivered to a developer.
@@ -1018,7 +1018,7 @@ describe("stations and people", () => {
 
     // 7. Undo reverts cleanly back to Shipped rev 1 via writeStation with its own audit record
     undo(applied.operationId);
-    expect(host().planRevision).toBe(1);
+    expect(host().planRevision).toBe(3);
     expect(
       stationStructureFor(db(), host())?.plan.rooms.find(
         (r) => r.id === "wharf",
@@ -1084,7 +1084,7 @@ describe("stations and people", () => {
     expect(host().planRevision).toBe(1_000_001);
     expect(db().character.id.find(player.characterId).shipId).toBe(id);
     undo(applied.operationId);
-    expect(host().planRevision).toBe(1);
+    expect(host().planRevision).toBe(3);
   });
 });
 

@@ -180,11 +180,12 @@ describe("station power", () => {
     const later = run(lost, 24 * 3600);
     expect(later.solve.nextS).toBeUndefined();
     expect(later.solve.storedJ).toBeCloseTo(0, 3);
-    // One large reactor nearly runs the station while no gun is in use.
-    const share = later.solve.supply["load:works:services"]!;
-    expect(share).toBeLessThan(1);
-    expect(share).toBeGreaterThan(0.5);
-    expect(dark(later.state)).toEqual([]);
+    // One large reactor runs all but the factory while no gun is in use.
+    const works = later.solve.supply["load:works:services"]!;
+    expect(works).toBeLessThan(1);
+    expect(works).toBeGreaterThan(0.45);
+    // Only the factory runs low.
+    expect(dark(later.state)).toEqual(["works:low"]);
 
     const fight = run({ ...later.state, mode: "combat" }, 24 * 3600);
     const levels = [...fight.solve.sections.values()];
@@ -296,7 +297,10 @@ describe("asking for power", () => {
   });
   it("counts the open space over a hall as the hall", () => {
     for (const { id, kind, district } of KEYSTONE_PLAN.rooms)
-      if (kind === "void") expect(sections.ofRoom.get(id), id).toBe(district);
+      if (kind === "void")
+        expect(sections.ofRoom.get(id), id).toBe(
+          id.startsWith("v-P") ? "hangars" : district,
+        );
   });
   it("keeps a door between two sections alive until both are dark", () => {
     const [door, [a, b]] = [...sections.ofDoor].find(
