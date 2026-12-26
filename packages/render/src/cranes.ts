@@ -4,6 +4,7 @@
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Matrix } from "@babylonjs/core/Maths/math.vector";
+import "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -28,6 +29,7 @@ import {
   type CraneRun,
 } from "@sidereal/sim/crane-work";
 import { wingToStation } from "@sidereal/sim/station-structure";
+import type { StationPlant } from "./station-furnish/plant";
 import { stationFurnishRow } from "./station-furnish/furnish";
 import { stationFurnishPiece } from "./station-furnish/game-furnish";
 import { createStationKit, type StationKitPiece } from "./station-kit/kit-file";
@@ -101,7 +103,14 @@ const PIECES = {
   hand: "crane.arm.hand",
   crate: "crate.store",
 } as const;
-type Part = keyof typeof PIECES | "lamp" | "ground";
+type Part =
+  | keyof typeof PIECES
+  | "winch"
+  | "jib-winch"
+  | "slew"
+  | "jib-grab"
+  | "lamp"
+  | "ground";
 const PARTS_OF: Record<Crane["kind"], readonly Part[]> = {
   bridge: ["truck", "girder", "trolley", "grab", "rope", "lamp", "ground"],
   jib: ["jib", "jib-trolley", "grab", "rope", "lamp", "ground"],
@@ -188,6 +197,7 @@ export function attachStationCranes(
   view: Pick<StationView, "input" | "station" | "rooms" | "materials">,
   read: (id: string) => Promise<StationKitPiece | undefined> = (id) =>
     stationFurnishPiece(id),
+  plant?: StationPlant,
 ) {
   const { plan } = view.station,
     rooms = new Map<string, Crane[]>();
@@ -222,6 +232,20 @@ export function attachStationCranes(
   }
   const drawn = new Map<string, Drawn>();
 
+  const bridge = plant?.model("crane.trolley"),
+    jib = plant?.model("crane.jib");
+  const upgrade: Partial<Record<Part, string>> = plant
+    ? {
+        trolley: bridge + "carriage",
+        grab: bridge + "grab",
+        winch: bridge + "winch",
+        jib: jib + "boom",
+        "jib-trolley": jib + "carriage",
+        "jib-grab": jib + "grab",
+        "jib-winch": jib + "winch",
+        slew: jib + "slew_drive",
+      }
+    : {};
   function pool(part: Part, room: string, node: TransformNode): Pool {
     const name = `station-cranes:${room}:${part}`;
     let mesh: Mesh;
@@ -235,9 +259,11 @@ export function attachStationCranes(
             plan.rooms.find(({ id }) => id === room)!,
           ),
         ),
-        id = PIECES[part],
+        id = upgrade[part],
         sink = part === "crate" ? amber(geometry) : geometry;
-      kit.stamp(sink, id);
+      if (id && plant?.kit.has(id)) plant.kit.stamp(sink, id);
+      else if (part in PIECES)
+        kit.stamp(sink, PIECES[part as keyof typeof PIECES]);
       geometry.light([], AMBIENT);
       mesh = geometry.build(name, scene)!;
       mesh.material = view.materials.solid;
@@ -277,7 +303,11 @@ export function attachStationCranes(
       top = to(at[0], at[1], fromM, turn),
       [h, t] = [hook.getTranslation(), top.getTranslation()],
       low = 0.4;
-    put(room, "grab", hook);
+    put(
+      room,
+      crane.kind === "jib" && room.pools.has("jib-grab") ? "jib-grab" : "grab",
+      hook,
+    );
     if (pose.holds)
       put(room, "crate", to(x, y, pose.hookM - CRANE_CRATE_M.high, turn));
     const m = hook.asArray();
@@ -333,6 +363,14 @@ export function attachStationCranes(
       for (let s = lo + 0.5; s < hi; s++)
         put(room, "girder", to(...spot(s), CRANE_RAIL_M, travel + Math.PI / 2));
       put(room, "trolley", to(x, y, TROLLEY_M, travel + Math.PI / 2));
+      if (room.pools.has("winch"))
+        put(
+          room,
+          "winch",
+          Matrix.RotationZ(-pose.hookM / 0.142).multiply(
+            to(x, y, TROLLEY_M + 0.299, travel + Math.PI / 2),
+          ),
+        );
       hang(room, crane, pose, TROLLEY_M + 0.1, pose.at, travel);
     } else if (crane.kind === "jib") {
       const { turn, outM } = jibOf(crane.at!, pose.at),
@@ -343,6 +381,16 @@ export function attachStationCranes(
         ];
       put(room, "jib", to(cx, cy, JIB_M, turn));
       put(room, "jib-trolley", to(...end, JIB_M + 0.04, turn));
+      if (room.pools.has("jib-winch"))
+        put(
+          room,
+          "jib-winch",
+          Matrix.RotationZ(-pose.hookM / 0.142).multiply(
+            to(...end, JIB_M - 0.216, turn),
+          ),
+        );
+      if (room.pools.has("slew"))
+        put(room, "slew", to(cx, cy, JIB_M + 0.533, turn * 2));
       lamp(cx, cy, JIB_M + 0.68);
       hang(room, crane, pose, JIB_M - 0.1, end, turn);
     } else if (crane.kind === "arm") {
@@ -392,8 +440,22 @@ export function attachStationCranes(
         let room = drawn.get(id);
         if (room?.node !== node) {
           const parts = new Set<Part>(["crate"]);
-          for (const { kind } of own)
-            for (const part of PARTS_OF[kind]) parts.add(part);
+          for (const { kind } of own) {
+            const extra: Part[] =
+              kind === "bridge"
+                ? ["winch"]
+                : kind === "jib"
+                  ? ["jib-winch", "jib-grab", "slew"]
+                  : [];
+            for (const part of extra)
+              if (upgrade[part] && plant?.kit.has(upgrade[part]!))
+                parts.add(part);
+            for (const part of PARTS_OF[kind]) {
+              if (kind === "jib" && part === "grab" && parts.has("jib-grab"))
+                continue;
+              parts.add(part);
+            }
+          }
           room = {
             node,
             pools: new Map([...parts].map((p) => [p, pool(p, id, node)])),
