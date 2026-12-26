@@ -194,8 +194,7 @@ function bitsOf(plates: readonly HullPlate[], rows: number, length: number) {
         m = Math.max(1, Math.round(across / RIVET_STEP_M));
       for (let i = 1; i < m; i++) {
         const u = row + RIVET_IN_M + (i * across) / m;
-        for (const s of [from + RIVET_IN_M, to - RIVET_IN_M])
-          rivet(u, s);
+        for (const s of [from + RIVET_IN_M, to - RIVET_IN_M]) rivet(u, s);
       }
     }
     // Each joint is welded from one side only.

@@ -122,9 +122,7 @@ export function deliveryBerth(
   const hull = hullOf(route);
   if (!hull) return;
   // They stay outside, where their crates are taken off.
-  const berths = shipBerths(plan).filter(
-    ({ kind }) => kind !== "pad",
-  );
+  const berths = shipBerths(plan).filter(({ kind }) => kind !== "pad");
   const cargoFirst = [
     ...berths.filter(({ kind }) => kind === "cargo"),
     ...berths.filter(({ kind }) => kind !== "cargo"),

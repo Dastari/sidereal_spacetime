@@ -34,9 +34,7 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { gateLook } from "@sidereal/content/jump-gates";
 import { gateParts } from "@sidereal/sim/jump-gate";
-import {
-  KEYSTONE_PLAN,
-} from "@sidereal/content/station-plan";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { EVA, prefabEvaModel } from "@sidereal/sim/eva";
 import { fitBerth, shipDockProfile } from "@sidereal/sim/station-docking";
 import type { StationDockingState } from "../../packages/render/src/station-docking";

@@ -133,13 +133,11 @@ export function createPad(
           for (let u = -long; u < long; u++) {
             put("dock.pad.leaf.edge", u, LEAF_FRONT_M, LEAF_TOP_M);
             for (let r = 1; r <= rows; r++)
-              put(
-                "dock.pad.leaf.4",
-                u,
-                LEAF_FRONT_M + r * deep,
-                LEAF_TOP_M,
-                [1, deep / 4, 1],
-              );
+              put("dock.pad.leaf.4", u, LEAF_FRONT_M + r * deep, LEAF_TOP_M, [
+                1,
+                deep / 4,
+                1,
+              ]);
           }
         },
       ),

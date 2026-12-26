@@ -67,8 +67,7 @@ const EXACT = {
   pad: { sideM: 0.4, turnRad: 0.03 },
   open: { sideM: 2, turnRad: 0.12 },
 } as const;
-const exactAt = ({ kind }: BerthFit) =>
-  EXACT[kind === "pad" ? "pad" : "open"];
+const exactAt = ({ kind }: BerthFit) => EXACT[kind === "pad" ? "pad" : "open"];
 
 export interface DockRun {
   fit: BerthFit;
