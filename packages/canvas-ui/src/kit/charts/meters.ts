@@ -1,3 +1,5 @@
+import { uiTheme } from "@sidereal/ui/theme";
+import { drawFormedBar } from "../../form-marks";
 import { drawHudIcon, type HudIconKind } from "../../hud-icons";
 import type { Rect } from "../../layout";
 import type { CanvasUI } from "../../toolkit";
@@ -177,7 +179,11 @@ export function drawMeterBar(
       c.fillStyle = alpha(color, 0.2);
       c.fillRect(x - 2, y - 2, w * fraction + 4, h + 4);
     }
-    if (cells > 1) {
+    if (uiTheme.frame.bar !== "solid") {
+      c.fillStyle = chartInk.dark;
+      c.fillRect(x - 2, y - 2, w + 4, h + 4);
+      drawFormedBar(c, r, fraction, fill, options.segments);
+    } else if (cells > 1) {
       c.fillStyle = chartInk.dark;
       c.fillRect(x, y, w, h);
       const step = (w + 2) / cells;

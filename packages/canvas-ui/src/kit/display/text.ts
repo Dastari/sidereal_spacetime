@@ -1,4 +1,5 @@
-import { uiTheme } from "@sidereal/ui/theme";
+import { cornerShare, outlinePath } from "../../component-state";
+import { uiTheme, wornSkin } from "@sidereal/ui/theme";
 import type { Rect } from "../../layout";
 import { palette, type CanvasUI } from "../../toolkit";
 import { canvasFont, type CanvasTypeface } from "../../typography";
@@ -25,17 +26,8 @@ export function chamfer(ui: CanvasUI, r: Rect, cut: number, offset = 0.5) {
     y = r.y + offset,
     w = Math.max(0, r.w - offset * 2),
     h = Math.max(0, r.h - offset * 2),
-    k = Math.max(0, Math.min(cut, w / 2, h / 2));
-  c.beginPath();
-  c.moveTo(x + k, y);
-  c.lineTo(x + w - k, y);
-  c.lineTo(x + w, y + k);
-  c.lineTo(x + w, y + h - k);
-  c.lineTo(x + w - k, y + h);
-  c.lineTo(x + k, y + h);
-  c.lineTo(x, y + h - k);
-  c.lineTo(x, y + k);
-  c.closePath();
+    k = Math.max(0, Math.min(cut * cornerShare(), w / 2, h / 2));
+  outlinePath(c, x, y, w, h, k);
 }
 
 /** A name as the game shows it, whatever the data says (#944): in capitals.
@@ -93,6 +85,7 @@ export function fitText(
   spacing = 0,
 ) {
   if (textWidth(ui, text, size, face, spacing) <= width) return text;
+  ui.screen?.cut?.(text);
   if (textWidth(ui, "…", size, face) > width) return "";
   let lo = 0,
     hi = text.length;
@@ -120,7 +113,13 @@ export function drawText(
     options.least ??
     (options.name
       ? Math.min(size, Math.max(11, Math.round(size * 0.75)))
-      : size);
+      : wornSkin()?.faces
+        ? // Another typeface may run wider: smaller rather than cut.
+          Math.min(
+            size,
+            Math.max(ui.screen?.least ?? 11, Math.round(size * 0.72)),
+          )
+        : size);
   const face = options.face ?? "label";
   const spacing = options.tracking ?? 0;
   while (

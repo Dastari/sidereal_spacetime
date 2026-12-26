@@ -5,11 +5,13 @@
  * metres (+X east, +Y north), also inside a turned wing, so nobody changes
  * coordinates when they walk through a joint.
  */
+import { overheadBlockers } from "./gantry";
 import { hearPeople } from "@sidereal/content/npcs";
 import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { stationPeople } from "@sidereal/content/station-posts";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
+  KEYSTONE_CLOSED_PLAN,
   KEYSTONE_PAD_PLAN,
   KEYSTONE_PLAN,
   TUMBE_PLAN,
@@ -36,6 +38,12 @@ import {
   STATION_FURNISH_NOT_OVER,
   STATION_FURNISH_RUNS,
 } from "@sidereal/content/station-furnish";
+import {
+  TUMBE_BOTH_FURNISH,
+  TUMBE_BOTH_PLAN,
+  TUMBE_OLD_FURNISH,
+  TUMBE_OLD_PLAN,
+} from "@sidereal/content/station-tumbe-old";
 import { GATE_LOOKS } from "@sidereal/content/jump-gates";
 import type {
   DeckColliderSegment,
@@ -683,6 +691,18 @@ export function compileStation(
       ),
     });
   }
+  // Legs, pillars and columns of what hangs overhead (#1823).
+  for (const { id, wing, deck, room, boxes } of overheadBlockers(plan))
+    boxes.forEach(({ rect, heightM }, i) =>
+      decks.get(deck)!.blockers.push({
+        id: `${id}:leg-${i}`,
+        deck,
+        room,
+        kind: "overhead",
+        heightM,
+        polygon: corners(rect).map((p) => wingToStation(wings.get(wing)!, p)),
+      }),
+    );
   for (const [id, boxes] of Object.entries(furnish?.blockers ?? {})) {
     const room = plan.rooms.find((spec) => spec.id === id);
     if (!room) continue;
@@ -796,7 +816,10 @@ export interface StationPlanDocument {
 export const PINNED_STATION_PLANS: readonly StationPlanDocument[] = [
   { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
   { plan: KEYSTONE_PAD_PLAN, furnish: KEYSTONE_FURNISH },
+  { plan: KEYSTONE_CLOSED_PLAN, furnish: KEYSTONE_FURNISH },
   { plan: TUMBE_PLAN, furnish: TUMBE_FURNISH },
+  { plan: TUMBE_BOTH_PLAN, furnish: TUMBE_BOTH_FURNISH },
+  { plan: TUMBE_OLD_PLAN, furnish: TUMBE_OLD_FURNISH },
   ...Object.values(GATE_LOOKS).map(({ plan }) => ({ plan })),
 ];
 const registeredPlans = new Map<string, StationPlanDocument>();

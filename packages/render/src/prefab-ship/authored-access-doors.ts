@@ -21,6 +21,7 @@ import { hullPaint } from "@sidereal/content/ship-hull-paint";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { readAuthoredGlb } from "./wayfarer-authored-study";
+import { canAppear } from "../appear-fade";
 import { setMeshRole } from "../mesh-roles";
 import type { PrefabDoorSpec } from "./doors";
 
@@ -142,6 +143,8 @@ async function sourcePart(
             material.albedoColor.copyFromFloats(...colour);
         }
       if (shipBatchesEnabled(scene)) batchAccessPaint(container);
+      // Copies are drawn with the shaders of these.
+      container.meshes.forEach(canAppear);
       return container;
     })();
     library.set(cacheKey, pending);

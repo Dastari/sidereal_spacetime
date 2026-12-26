@@ -7,7 +7,7 @@
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
 import {
-  WATCH_BEATS,
+  stationBeats,
   WEAPON_ROOMS,
   type WatchBeat,
 } from "@sidereal/content/station-watch";
@@ -33,7 +33,7 @@ import { npcPlaces } from "@sidereal/sim/npc-places";
 import { cameraEyes } from "@sidereal/sim/station-cameras";
 import { stationPosts } from "@sidereal/sim/station-posts";
 import { postNow } from "@sidereal/sim/station-visitors";
-import { bearing } from "@sidereal/sim/station-arena";
+import { bearing, inArena } from "@sidereal/sim/station-arena";
 import {
   stationToWing,
   type CompiledStation,
@@ -72,6 +72,7 @@ import {
   startleGroup,
   workingCameras,
 } from "./station-sight";
+import { readsSecretly } from "./rules/knowledge";
 import { raiseAlarm } from "./station-alarm";
 import {
   bangAt,
@@ -111,10 +112,7 @@ const floors = new WeakMap<CompiledStation, Floor[]>();
 function floorsOf(station: CompiledStation) {
   let list = floors.get(station);
   if (!list) {
-    const beats = Object.hasOwn(WATCH_BEATS, station.plan.id)
-      ? WATCH_BEATS[station.plan.id]!
-      : [];
-    list = beats
+    list = stationBeats(station.plan)
       // A plan may have changed since the beat was written.
       .filter((b) =>
         b.rooms.every((id) => station.rooms.get(id)?.deck === b.deck),
@@ -445,6 +443,40 @@ export function stepStationWatch(ctx: Context, stationId: string) {
   for (const floor of floorsOf(station))
     stepFloor(ctx, stationId, station, floor);
 }
+/** The plan of the station has changed, and these patrols are not in it any more. */
+function dismissPatrols(
+  ctx: Context,
+  stationId: string,
+  station: CompiledStation,
+) {
+  const { db } = ctx;
+  for (const { arenaId } of [...db.droneArena.iter()]) {
+    if (!arenaId.startsWith(stationId + MARK) || watchFloor(station, arenaId))
+      continue;
+    for (const { id } of [...db.stationDrone.by_arena.filter(arenaId)])
+      db.stationDrone.id.delete(id);
+    db.droneArena.arenaId.delete(arenaId);
+    const mark = `,${arenaId.slice((stationId + MARK).length)},`;
+    for (const { characterId, sees } of [
+      ...db.watchPerson.by_station.filter(stationId),
+    ])
+      if (sees.includes(mark))
+        savePerson(ctx, characterId, stationId, {
+          sees: sees.replace(mark, ""),
+        });
+  }
+}
+/** Whether this drone is still one of its patrol, after a change of the plan. */
+function belongs(row: DroneRow, floor: Floor) {
+  const { beat, model } = floor,
+    i = beat.drones.findIndex((_, n) => row.groupId === `${row.arenaId}#${n}`),
+    { x, y } = stateOf(row, floor);
+  return (
+    row.droneType === beat.drones[i] &&
+    row.level === beat.level &&
+    inArena(model, x, y)
+  );
+}
 const sighted = new Map<string, number>();
 /** Everybody there is a reason to watch. Whoever just walks by costs nothing. */
 function securityLooks(
@@ -457,6 +489,7 @@ function securityLooks(
   if (now >= last && now < last + SIGHT_BEAT_MS) return;
   sighted.set(stationId, now);
   repairCameras(ctx, stationId, now);
+  dismissPatrols(ctx, stationId, station);
   const weapons = Object.hasOwn(WEAPON_ROOMS, station.plan.id)
     ? WEAPON_ROOMS[station.plan.id]!
     : [];
@@ -476,9 +509,11 @@ function securityLooks(
             ? "staff"
             : conduct.armed || conduct.fired
               ? "armed"
-              : conduct.crouched
-                ? "sneaking"
-                : "";
+              : readsSecretly(ctx, body.id)
+                ? "reading"
+                : conduct.crouched
+                  ? "sneaking"
+                  : "";
     if (!reason) return [];
     const at = { x: p.x, y: p.y };
     return [{ body, deck, at, reason, seen: bodyInSight(at, conduct) }];
@@ -586,8 +621,14 @@ function stepFloor(
   const people = [...ctx.db.watchPerson.by_station.filter(stationId)];
   // Nobody looks and nobody is wanted: the patrol waits where it is.
   const quiet = !people.some((p) => p.stage || p.sees.includes(`,${beat.id},`));
-  const rows = [...ctx.db.stationDrone.by_arena.filter(arenaId)];
-  if (quiet && rows.length) return;
+  const rows = [...ctx.db.stationDrone.by_arena.filter(arenaId)].filter(
+    (row) => {
+      if (belongs(row, floor)) return true;
+      ctx.db.stationDrone.id.delete(row.id);
+      return false;
+    },
+  );
+  if (quiet && rows.length >= beat.drones.length) return;
   const sent = replace(ctx, arenaId, floor, rows, open.sent, now);
   ctx.db.droneArena.arenaId.update({ ...open, steppedMs: now, sent });
 

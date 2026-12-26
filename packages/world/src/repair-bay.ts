@@ -32,11 +32,8 @@ import {
   REPAIR_STOCK_ITEM_IDS,
   REPAIR_STOCK_MAX_STACK,
 } from "@sidereal/content/inventory";
-import {
-  REPAIR_RECIPES,
-  FACILITIES,
-  type Bill,
-} from "@sidereal/content/industry-core";
+import { REPAIR_RECIPES, type Bill } from "@sidereal/content/industry-core";
+import { machineNumbers } from "@sidereal/content/machine-numbers";
 import {
   canOccupyDeck,
   canReachOnDeck,
@@ -92,6 +89,7 @@ import {
 import { DRONE_FOREMAN, effectsOf, hasTalent } from "./ability-state";
 import { payBatch } from "./progression";
 import { noteShipWounds } from "./ship-wounds";
+import { stepStarts } from "./world-clock";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type Read = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type Binding = NonNullable<ReturnType<typeof prefabBindingOf>>;
@@ -1019,8 +1017,7 @@ export function prepareRepairBays(
       (pact) => pact.kind === DRONE_FOREMAN,
     )
   );
-  const dispatchTick =
-    (ctx.timestamp.microsSinceUnixEpoch / 50000n) % 10n === 0n;
+  const dispatchTick = stepStarts(ctx.timestamp.microsSinceUnixEpoch, 500_000n);
   const work = () =>
     (shared ??= allTargets(ctx, shipId, input, claimed, dispatchTick, inputOf));
   for (const d of devices) {
@@ -1172,7 +1169,12 @@ export function prepareRepairBays(
           );
         }
         const product = bench.job!.product;
-        runBatch(bench, stock, 50, FACILITIES.fabricator_sm[0] * 50);
+        runBatch(
+          bench,
+          stock,
+          50,
+          machineNumbers("fabricator_sm").powerKw * 50,
+        );
         if (!bench.job) {
           const { maker } = state;
           if (maker) {

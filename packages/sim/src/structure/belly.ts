@@ -159,7 +159,8 @@ export function belly(
         [11, top - deep],
       ],
       whole,
-      { skip: "<>" },
+      // Its inner side shows from below.
+      { skip: "<>", hide: [] },
     );
   if (gilded && glazed)
     strip(

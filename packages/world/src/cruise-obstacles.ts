@@ -6,8 +6,14 @@ import { gateRadiusM } from "@sidereal/sim/jump-gate";
 import { stationHullModel } from "@sidereal/sim/station-hull";
 import { massiveFieldRocksAlong } from "./asteroid-fields";
 import type world from "./index";
+import {
+  ownStationKnownTo,
+  ownStationRadiusM,
+  ownStationsIn,
+} from "./own-station";
 import { poseOf, stationKnownTo } from "./station-plan-host";
 import { radiatingStars } from "./star-radiation";
+import { harmfulAreas } from "./zones";
 import { stationStructureFor } from "./station-plans";
 import { knownGates, lookOf } from "./transit-gate";
 
@@ -43,8 +49,14 @@ export function cruiseObstacles(
       stationKnownTo(db, host, owner) && stationStructureFor(db, host);
     if (station) add(poseOf(host), stationHullModel(station).radiusM);
   }
+  for (const { shipId, motion } of ownStationsIn(db, systemId))
+    if (inReach(motion) && ownStationKnownTo(db, shipId, owner))
+      add(motion, ownStationRadiusM(db, shipId));
   for (const { x, y, reachM } of radiatingStars(db, systemId))
     found.push({ x, y, radius: reachM, kind: "Radiation of the star" });
+  // The field ends before a storm: nobody falls out of it in its heart.
+  for (const { x, y, radius, name } of harmfulAreas(db, systemId, [ship]))
+    found.push({ x, y, radius, kind: name });
   for (const gate of knownGates(db, systemId, owner, inReach))
     add(gate, gateRadiusM(lookOf(gate)));
   const to = {

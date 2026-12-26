@@ -109,10 +109,14 @@ export interface StructureInput {
   stairs?: StructureStairs[];
   /** How far the doors stand open, 0 to 1; they are drawn half open without it. */
   doorsOpen?: number;
+  /** The faction has words of its own for a board; without them it shows the number. */
+  words?: boolean;
   /** A faction with a checker band: the edge of one square, texels. */
   checks?: number;
   /** A gun platform: it has no front and stays in its place, see `fort.ts`. */
   fort?: boolean;
+  /** It never lands and has no front: closed from below, with a stepped keel in the middle. */
+  station?: boolean;
   /** Crystals grow on its wings. */
   crystals?: boolean;
   /** Plates from other ships are bolted on its sides. */

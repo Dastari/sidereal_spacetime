@@ -7,12 +7,15 @@ import {
   AMBIENCE_LOOKS,
   ambienceLook,
   CLEAR_AMBIENCE,
+  HAZARD_KINDS,
   type AmbienceFog,
   type AmbienceLight,
   type AmbienceMusic,
   type AmbienceRgb,
   type AmbienceStorm,
   type AreaAmbience,
+  type AreaHarm,
+  type HazardKind,
 } from "@sidereal/content/ambience";
 import {
   AREA_SCREEN_EFFECTS,
@@ -31,14 +34,17 @@ export interface AmbienceEdit {
   /** While a slider moves: seen at once, one step when it rests. */
   soon(key: string, run: (area: HasAmbience) => void): void;
 }
-type Part = "fog" | "light" | "storm" | "effects" | "rules";
+type Part = "fog" | "light" | "storm" | "effects" | "rules" | "hazards";
+const PARTS: readonly Part[] = [
+  ...(["fog", "light", "storm", "effects", "rules", "hazards"] as const),
+];
 type Open = { -readonly [K in keyof AreaAmbience]: AreaAmbience[K] };
 
 /** Changes one value and leaves nothing empty behind. */
 function put(area: HasAmbience, run: (a: Open) => void) {
   const next: Open = { ...area.ambience };
   run(next);
-  for (const part of ["fog", "light", "storm", "effects", "rules"] as const)
+  for (const part of PARTS)
     if (next[part] && !Object.keys(next[part]).length) delete next[part];
   if (Object.keys(next).length) area.ambience = next;
   else delete area.ambience;
@@ -77,12 +83,83 @@ export function rgbOf(h: number, s: number, v: number): AmbienceRgb {
 /** The body of the fog is the same colour with little light in it. */
 const BODY = 0.16;
 const percent = (v: number) => `${Math.round(v * 100)}%`;
+const HARMS: Readonly<Record<HazardKind, string>> = {
+  plasma: "Plasma",
+  radiation: "Radiation",
+  thermal: "Heat",
+};
 const MUSIC: Readonly<Record<AmbienceMusic, string>> = {
   flight: "The usual one of the system",
   field: "Asteroid field",
   dark: "Dark",
 };
 
+/** What the area does to ships with a pilot. They are told twenty seconds before. */
+function hazardGroup(
+  own: AreaAmbience,
+  all: AreaAmbience,
+  edit: AmbienceEdit | undefined,
+): PropertyGroup {
+  const disabled = !edit,
+    harm: AreaHarm = all.hazards?.harm ?? {
+      ...{ kind: "plasma", perM2S: 0, edge: 0.3 },
+    },
+    strikes = all.hazards?.strikes ?? { perMinute: 0, damage: 90 },
+    setHarm = (next: Partial<AreaHarm>) => (a: HasAmbience) =>
+      putPart(a, "hazards", { harm: { ...harm, ...next } }),
+    setStrikes = (next: Partial<typeof strikes>) => (a: HasAmbience) =>
+      putPart(a, "hazards", { strikes: { ...strikes, ...next } }),
+    changed = !!own.hazards && !!edit,
+    back = changed
+      ? {
+          onReset: () =>
+            edit.now((area) => put(area, (a) => void delete a.hazards)),
+        }
+      : {};
+  return {
+    id: "ambience-hazards",
+    title: "What it does to ships",
+    fields: [
+      {
+        ...{ id: "ambience-harm-kind", label: "Harm", disabled },
+        ...{ kind: "choice", value: harm.kind, ...back },
+        options: HAZARD_KINDS.map((value) => ({ value, label: HARMS[value] })),
+        onChange: (kind: string) =>
+          edit?.now(setHarm({ kind: kind as HazardKind })),
+      },
+      {
+        ...{ id: "ambience-harm", label: "Harm in its heart", disabled },
+        ...{ kind: "slider", value: harm.perM2S, min: 0, max: 0.5, step: 0.01 },
+        format: (v: number) => (v ? `${v.toFixed(2)} a second and m²` : "None"),
+        description:
+          "0.12 empties the shield of a Wayfarer in half a minute, 0.04 never",
+        onChange: (perM2S: number) => edit?.soon("harm", setHarm({ perM2S })),
+      },
+      {
+        ...{ id: "ambience-harm-edge", label: "Of that at the edge", disabled },
+        ...{ kind: "slider", value: harm.edge, min: 0, max: 1, step: 0.01 },
+        format: percent,
+        onChange: (edge: number) => edit?.soon("harm-edge", setHarm({ edge })),
+      },
+      {
+        ...{ id: "ambience-strikes", label: "Lightning hits ships", disabled },
+        ...{ kind: "slider", value: strikes.perMinute },
+        ...{ min: 0, max: 3, step: 0.05 },
+        format: (v: number) =>
+          v ? `${v.toFixed(2)} a minute for a loud ship` : "Never",
+        onChange: (perMinute: number) =>
+          edit?.soon("strikes", setStrikes({ perMinute })),
+      },
+      {
+        ...{ id: "ambience-strike", label: "Damage of a strike", disabled },
+        ...{ kind: "slider", value: strikes.damage },
+        ...{ min: 0, max: 400, step: 10, format: String },
+        onChange: (damage: number) =>
+          edit?.soon("strike", setStrikes({ damage })),
+      },
+    ],
+  } as PropertyGroup;
+}
 export function ambienceGroups(
   area: HasAmbience,
   edit: AmbienceEdit | undefined,
@@ -144,6 +221,7 @@ export function ambienceGroups(
         part === "fog"
           ? {
               glow: next,
+              fleck: next.map((c) => Number(Math.min(1, c * 1.3).toFixed(3))),
               color: next.map((c) => Number((c * BODY).toFixed(4))),
             }
           : { [key]: next };
@@ -194,12 +272,13 @@ export function ambienceGroups(
           // A new look comes as it is, with its sky. Rules for ships stay.
           onChange: (id: string) =>
             edit?.now((a) => {
-              const rules = a.ambience?.rules,
+              const { rules, hazards } = a.ambience ?? {},
                 sky = ambienceLook(id)?.backgroundId;
-              if (id || rules)
+              if (id || rules || hazards)
                 a.ambience = {
                   ...(id ? { look: id } : {}),
                   ...(rules ? { rules } : {}),
+                  ...(hazards ? { hazards } : {}),
                 };
               else delete a.ambience;
               if (sky) a.backgroundId = sky;
@@ -273,8 +352,29 @@ export function ambienceGroups(
         ),
         ...colour("fog", "glow", "Fog", fog.glow),
         slider(
+          ...(["fog", "threads", "Hot threads", fog.threads ?? 0] as const),
+          ...([share, percent] as const),
+        ),
+        slider(
+          ...(["fog", "weight", "Heavy", fog.weight ?? 0.5] as const),
+          ...([share, percent] as const),
+          { description: "Light fog gives way at once, heavy fog slowly" },
+        ),
+        slider(
+          ...(["fog", "healS", "A hole closes in", fog.healS ?? 8] as const),
+          ...([
+            { min: 1, max: 60, step: 1 },
+            (v: number) => `${Math.round(v)} s`,
+          ] as const),
+        ),
+        slider(
           ...(["fog", "rocks", "Rocks deep below", fog.rocks ?? 0] as const),
           ...([share, percent] as const),
+        ),
+        slider(
+          ...(["fog", "glitter", "Glitter", fog.glitter ?? 0] as const),
+          ...([share, percent] as const),
+          { description: "Grains of ice that flash up in the light" },
         ),
       ],
     },
@@ -301,10 +401,13 @@ export function ambienceGroups(
           ...([
             "storm",
             "perMinute",
-            "Strikes a minute",
+            "Strikes close by a minute",
             storm.perMinute,
           ] as const),
-          ...([{ min: 0, max: 20, step: 1 }, String] as const),
+          ...([
+            { min: 0, max: 6, step: 0.1 },
+            (n: number) => n.toFixed(1),
+          ] as const),
         ),
         slider(
           "storm",
@@ -327,6 +430,8 @@ export function ambienceGroups(
         ),
       ),
     },
+    // What is said of a whole system harms nobody: a hazard needs an edge where it is told.
+    ...(whole ? [] : [hazardGroup(own, all, edit)]),
     {
       id: "ambience-rules",
       title: "Rules for ships",
@@ -334,7 +439,7 @@ export function ambienceGroups(
         {
           ...{ id: "ambience-speed", label: "Highest speed", disabled },
           ...{ kind: "number", unit: "m/s", min: 0, max: 100_000, step: 5 },
-          value: own.rules?.speedLimitMs ?? 0,
+          value: all.rules?.speedLimitMs ?? 0,
           description: "0: no limit",
           onChange: (v: number) =>
             edit?.now((a) =>
@@ -346,15 +451,13 @@ export function ambienceGroups(
         slider(
           ...(["rules", "sensorShare", "Reach of scanners"] as const),
           ...([
-            own.rules?.sensorShare ?? 1,
+            all.rules?.sensorShare ?? 1,
             { min: 0.05, max: 1, step: 0.05 },
           ] as const),
           ...([
             percent,
             undefined,
-            (v: number) => ({
-              sensorShare: v < 1 ? v : undefined,
-            }),
+            (v: number) => ({ sensorShare: v }),
           ] as const),
         ),
       ],

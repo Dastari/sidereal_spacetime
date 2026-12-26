@@ -15,6 +15,7 @@ import {
   type StationKitPaint,
 } from "../station-kit/paints";
 import { machineKitPiece } from "../machine-kit/pieces";
+import { TREE_RING_M } from "@sidereal/content/seating";
 import file from "./paints.json";
 
 const FIXED = file.fixed as unknown as Record<string, StationKitPaint>;
@@ -105,9 +106,11 @@ export function stationFurnishSmall(kit: StationKit): (id: string) => boolean {
     return small;
   };
 }
-/** One loose piece, for `createStationPieces({ dress })`. */
+/** One loose piece, for `createStationPieces({ dress })`. `pages`: the game draws on
+ * the wall screens near the player, so they come without their painted picture. */
 export function stationFurnishDress(
   kit: StationKit,
+  { pages = false } = {},
 ): NonNullable<StationPieceSet["dress"]> {
   const small = stationFurnishSmall(kit);
   return (solid, clear, { row: [piece, x, y, z, turn, paint], far, free }) => {
@@ -121,6 +124,13 @@ export function stationFurnishDress(
     });
     kit.stamp(painted(clear, paint), piece, ...at, { lod, layer: "clear" });
     stampMoving(kit, painted(solid, paint), piece, ...at);
+    // The glass of a wall screen is dark. This is on it when nothing else is: a
+    // page or a camera picture has its own glass just before it (`stationGlass`).
+    const picture = `picture.${piece}`;
+    if ((far || !pages) && kit.has(picture))
+      kit.stamp(painted((free ? unlit : lit)(solid), paint), picture, ...at, {
+        lod,
+      });
   };
 }
 /** Moving parts at rest: a closed lid, a standing target. */
@@ -137,9 +147,6 @@ function stampMoving(
   for (const [moving, part] of Object.entries(kit.piece(piece)?.moving ?? {}))
     if (part) kit.stamp(at, piece, ...part.pivot, 0, { moving });
 }
-
-/** Width of the piece `planter.ring`. */
-const RING_M = 7.2;
 
 /** Components of the machine kit that stations have: power, air and shields. */
 export const STATION_MACHINES = [
@@ -206,7 +213,7 @@ export function stationFurnishFixtures(
     tree(sink, { size: [w, d], far }) {
       kit.stamp(lit(sink), "planter.ring", 0, 0, 0, 0, {
         lod: far ? 1 : 0,
-        stretch: [w / RING_M, d / RING_M, 1],
+        stretch: [w / TREE_RING_M, d / TREE_RING_M, 1],
       });
     },
     cover(sink, { size: [w, d, h], material = "metal", far }) {

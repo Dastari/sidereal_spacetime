@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { evaMeters, hasNearbyEvaGear } from "./eva-reserves";
+import { breathCount, evaMeters, nearbyEvaGear } from "./eva-reserves";
 import { palette } from "./toolkit";
 import type { InventoryContainer, InventoryItem } from "./inventory";
 
@@ -65,24 +65,24 @@ const reachable = {
 };
 
 it("hides the locker shortcut as soon as reach or permission is lost, even at unchanged revision", () => {
-  expect(hasNearbyEvaGear()).toBe(false);
-  expect(hasNearbyEvaGear({ ...reachable, items: [], containers: [] })).toBe(
-    false,
-  );
-  expect(hasNearbyEvaGear(reachable)).toBe(true);
-  expect(hasNearbyEvaGear({ ...reachable, containers: [] })).toBe(false);
-  expect(hasNearbyEvaGear({ ...reachable, items: [] })).toBe(false);
+  expect(nearbyEvaGear()).toBeUndefined();
+  expect(
+    nearbyEvaGear({ ...reachable, items: [], containers: [] }),
+  ).toBeUndefined();
+  expect(nearbyEvaGear(reachable)).toBe("locker");
+  expect(nearbyEvaGear({ ...reachable, containers: [] })).toBeUndefined();
+  expect(nearbyEvaGear({ ...reachable, items: [] })).toBeUndefined();
   for (const change of [
     { scopedCargo: false, carried: true },
     { placementId: "ground:2" },
     { id: "other" },
   ])
     expect(
-      hasNearbyEvaGear({
+      nearbyEvaGear({
         ...reachable,
         containers: [{ ...locker, ...change }],
       }),
-    ).toBe(false);
+    ).toBeUndefined();
 });
 
 it("points to needed protection only, leaving optional mag boots and duplicates alone", () => {
@@ -92,13 +92,15 @@ it("points to needed protection only, leaving optional mag boots and duplicates 
     equipmentSlot: "helmet",
     containerId: "",
   };
-  expect(hasNearbyEvaGear({ ...reachable, items: [worn, helmet] })).toBe(false);
   expect(
-    hasNearbyEvaGear({
+    nearbyEvaGear({ ...reachable, items: [worn, helmet] }),
+  ).toBeUndefined();
+  expect(
+    nearbyEvaGear({
       ...reachable,
       items: [{ ...helmet, definitionId: "field-pack" }],
     }),
-  ).toBe(false);
+  ).toBeUndefined();
   const body = { ...helmet, id: "suit", definitionId: "wardrobe-suit-body" };
   // The whole suit covers the feet. Without it, the boots seal them.
   const boots = { ...helmet, definitionId: "wardrobe-suit-boots" };
@@ -107,15 +109,15 @@ it("points to needed protection only, leaving optional mag boots and duplicates 
     equipmentSlot: "uniform",
     containerId: "",
   };
-  expect(hasNearbyEvaGear({ ...reachable, items: [boots, wornBody] })).toBe(
-    false,
-  );
-  expect(hasNearbyEvaGear({ ...reachable, items: [boots] })).toBe(true);
-  expect(hasNearbyEvaGear({ ...reachable, items: [worn, helmet, body] })).toBe(
-    true,
+  expect(
+    nearbyEvaGear({ ...reachable, items: [boots, wornBody] }),
+  ).toBeUndefined();
+  expect(nearbyEvaGear({ ...reachable, items: [boots] })).toBe("locker");
+  expect(nearbyEvaGear({ ...reachable, items: [worn, helmet, body] })).toBe(
+    "locker",
   );
   expect(
-    hasNearbyEvaGear({
+    nearbyEvaGear({
       ...reachable,
       items: [
         worn,
@@ -129,24 +131,43 @@ it("points to needed protection only, leaving optional mag boots and duplicates 
         },
       ],
     }),
-  ).toBe(false);
+  ).toBeUndefined();
 });
 
 it("includes missing modular coverage and stops offering an already protected region", () => {
   const gloves = { ...helmet, definitionId: "wardrobe-study-eva-pilot-gloves" };
-  expect(hasNearbyEvaGear({ ...reachable, items: [gloves] })).toBe(true);
+  expect(nearbyEvaGear({ ...reachable, items: [gloves] })).toBe("locker");
   expect(
-    hasNearbyEvaGear({
+    nearbyEvaGear({
       ...reachable,
       items: [
         gloves,
         { ...gloves, id: "worn", containerId: "", equipmentSlot: "gloves" },
       ],
     }),
-  ).toBe(false);
+  ).toBeUndefined();
 });
 
 it("full health in items that add part of a point never reads above the limit", () => {
   const [health] = evaMeters(undefined, { health: 108.4, maxHealth: 108.4 });
   expect(health).toMatchObject({ current: 108, max: 108 });
+});
+
+it("counts a held breath down from what the character has, and asks to be drawn for each second", () => {
+  const due = 100_000_000n,
+    count = (breathS: number) => {
+      const out: number[] = [];
+      let now = 100_000 - breathS * 1000;
+      for (let c = breathCount({ due, breathS }, now); c;) {
+        out.push(c.seconds);
+        now += c.nextMs;
+        c = breathCount({ due, breathS }, now);
+      }
+      return out;
+    };
+  expect(count(5)).toEqual([5, 4, 3, 2, 1]);
+  // Deep Breath: it stood at 5 for half of the time.
+  expect(count(10)).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+  // The clock of the browser is behind the server's.
+  expect(breathCount({ due, breathS: 5 }, 92_000)?.seconds).toBe(5);
 });

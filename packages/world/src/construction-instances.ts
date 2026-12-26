@@ -4,6 +4,7 @@ import { saveCharacter, saveWalkStep, supportedBody } from "./character-place";
 import { activeCharacterFor } from "./active-character";
 import { furnishingState } from "./ship-furnishings-tables";
 import { visitorShell } from "./visitor-ship";
+import { openStations } from "./own-station";
 import { acceptedPassengerAccess } from "./construction-passenger-access";
 import {
   acceptedStationVisitorAccess,
@@ -15,11 +16,6 @@ import {
   commitFlightCharacter,
   commitWalkingCharacter,
 } from "./construction-flight-dirty";
-import { qualifiedConstructionReviewEntry } from "./construction-review-entry";
-import {
-  saveNativeReviewOrigin,
-  restoreNativeReviewOrigin,
-} from "./construction-review-origin";
 import { installNativeAirlock } from "./construction-airlock";
 import {
   bindNativeAirlockPlan,
@@ -32,22 +28,7 @@ import {
 } from "./game-ship-access-authority";
 import type { StepOver } from "./crew-stance";
 import { createConstructionStandingSupport } from "./construction-standing-support";
-import {
-  installConstructionStair,
-  requireNoConstructionStair,
-  tryEnterConstructionStair,
-  constructionStairPositionAllowed,
-  type StairAuthorityHooks,
-} from "./construction-stairs-authority";
 import { installNativePressure } from "./construction-native-pressure";
-import { nativeTraversalRoomInstallation } from "@sidereal/sim/construction-traversal-document";
-import { NATIVE_TRAVERSAL_ROOM_PIN } from "@sidereal/content/construction-traversal-room";
-import { nativeTraversalRegistry } from "./construction-traversal-registry";
-import {
-  installTraversalLink,
-  requireStandingConstructionActor,
-  constructionTraversalPositionAllowed,
-} from "./construction-traversal";
 import {
   compilePublishedNativePressureRoom,
   NATIVE_PRESSURE_FLOW_POLICY,
@@ -187,19 +168,6 @@ export function spawnBlueprint(
       plan.instanceId,
       native.installation,
       compilePublishedNativeExternalAirlock,
-    );
-  }
-  if (plan.document.stairRoom) installConstructionStair(ctx, plan.instanceId);
-  if (plan.document.traversalRoom) {
-    installTraversalLink(
-      ctx,
-      {
-        sourceLinkId: plan.mappings.traversalLinks[0].sourceId,
-        adapterId: NATIVE_TRAVERSAL_ROOM_PIN.id,
-        adapterRevision: NATIVE_TRAVERSAL_ROOM_PIN.revision,
-        installation: nativeTraversalRoomInstallation(plan.document, 1n, 1n),
-      },
-      nativeTraversalRegistry,
     );
   }
   if (plan.document.pressureRoom) {
@@ -413,12 +381,7 @@ export function refitInstance(
 
   // Fail closed when any unsafe runtime attachment or non-owner occupancy is present.
   const currentDoc = JSON.parse(instance.documentJson) as ConstructionDocument;
-  if (
-    currentDoc.airlockRoom ||
-    currentDoc.stairRoom ||
-    currentDoc.traversalRoom ||
-    currentDoc.pressureRoom
-  )
+  if (currentDoc.airlockRoom || currentDoc.pressureRoom)
     throw new SenderError(
       "Cannot hot-refit native fixture rooms with active hardware bindings",
     );
@@ -456,12 +419,7 @@ export function refitInstance(
   try {
     const snapshot = compileConstruction(blueprint.canonical);
     const targetDoc = JSON.parse(snapshot.canonical) as ConstructionDocument;
-    if (
-      targetDoc.airlockRoom ||
-      targetDoc.stairRoom ||
-      targetDoc.traversalRoom ||
-      targetDoc.pressureRoom
-    )
+    if (targetDoc.airlockRoom || targetDoc.pressureRoom)
       throw Error("Refit target cannot install native fixture room bindings");
     assertPrefabSizeClass(targetDoc, currentDoc);
     const legacyNativeBoundaries = targetDoc.boundaryKit?.revision === "r001";
@@ -602,8 +560,26 @@ export const instanceProjection = t.row("ConstructionInstanceStatus", {
   furnishingRevision: t.u64(),
   furnishingsJson: t.string(),
 });
+/** The owner of a station and whoever has a pass for it get its plan before they are there, so that its
+ * rooms can be drawn as soon as they step through the lock. A guest gets the shell only: what stands in
+ * the rooms comes when they see them. */
+function withOpenStations(ctx: ReadContext) {
+  const readable = readableInstances(ctx),
+    actor = ctx.db.ownStation && actorFor(ctx);
+  if (actor)
+    for (const shipId of openStations(ctx, actor.id)) {
+      const station = ctx.db.constructionInstance.id.find(shipId);
+      if (
+        station &&
+        (station.owner.isEqual(ctx.sender) || visitorShell(station)) &&
+        !readable.some(({ id }) => id === shipId)
+      )
+        readable.push(station);
+    }
+  return readable;
+}
 export function ownInstances(ctx: ReadContext) {
-  return readableInstances(ctx).map((instance) => {
+  return withOpenStations(ctx).map((instance) => {
     const {
         id,
         workspaceId,
@@ -680,249 +656,6 @@ function clearControls(ctx: Context, characterId: string) {
     });
   clearAim(ctx, characterId);
 }
-export function enterReview(
-  ctx: Context,
-  args: { instanceId: string; expectedShipId: string; operationId: string },
-) {
-  const actor = actorFor(ctx),
-    instance = ctx.db.constructionInstance.id.find(args.instanceId);
-  if (!actor?.connected || !instance?.owner.isEqual(ctx.sender))
-    throw new SenderError(
-      "Owned review instance and connected character required",
-    );
-  requireGrant(ctx, instance.workspaceId, "instance.spawn");
-  const op = operation(
-    ctx,
-    args.operationId,
-    { kind: "enter-construction-review", ...args },
-    0n,
-    0n,
-  );
-  if (op.replay) return;
-  if (actor.shipId !== args.expectedShipId)
-    throw new SenderError("Character location changed");
-  if (
-    ctx.db.station.shipId.find(actor.shipId)?.occupantId === actor.id ||
-    ctx.db.couchSeat.characterId.find(actor.id)
-  )
-    throw new SenderError("Stand up before entering construction review");
-  if (!ctx.db.ship.id.find(actor.shipId))
-    throw new SenderError("Valid return ship required");
-  const entry = qualifiedConstructionReviewEntry(
-    constructionCollision(ctx, instance, instance.spawnDeckId),
-    instance,
-  );
-  const nativeOrigin = saveNativeReviewOrigin(ctx, actor.id, instance.id);
-  const reviewLocation = {
-    characterId: actor.id,
-    visitId: ctx.newUuidV4().toString(),
-    instanceId: instance.id,
-    deckId: instance.spawnDeckId,
-    returnShipId: actor.shipId,
-    returnX: actor.localX,
-    returnY: actor.localY,
-    revision: 1n,
-  };
-  if (nativeOrigin)
-    ctx.db.constructionLocation.characterId.update(reviewLocation);
-  else ctx.db.constructionLocation.insert(reviewLocation);
-  commitFlightCharacter(
-    ctx,
-    {
-      ...actor,
-      shipId: instance.id,
-      localX: entry[0],
-      localY: entry[1],
-      sprinting: false,
-    },
-    (row) => saveCharacter(ctx, row),
-  );
-  clearControls(ctx, actor.id);
-  receipt(ctx, op.key, op.request, instance.id, 1n);
-}
-/** Atomic A → B review transit. The original home record is retained verbatim. */
-export function switchReview(
-  ctx: Context,
-  args: {
-    instanceId: string;
-    expectedInstanceRevision: bigint;
-    expectedVisitId: string;
-    expectedRevision: bigint;
-    operationId: string;
-  },
-) {
-  const actor = actorFor(ctx),
-    target = ctx.db.constructionInstance.id.find(args.instanceId);
-  if (!actor?.connected || !target?.owner.isEqual(ctx.sender))
-    throw new SenderError("Owned test ship and connected character required");
-  requireGrant(ctx, target.workspaceId, "instance.spawn");
-  const location = ctx.db.constructionLocation.characterId.find(actor.id);
-  const op = operation(
-    ctx,
-    args.operationId,
-    {
-      kind: "switch-construction-review",
-      ...args,
-      expectedRevision: String(args.expectedRevision),
-      expectedInstanceRevision: String(args.expectedInstanceRevision),
-    },
-    args.expectedRevision,
-    location?.revision ?? 0n,
-  );
-  if (op.replay) return;
-  if (
-    !location ||
-    location.visitId !== args.expectedVisitId ||
-    actor.shipId !== location.instanceId ||
-    !location.returnShipId ||
-    target.id === location.instanceId ||
-    target.id === location.returnShipId
-  )
-    throw new SenderError("Current temporary test-ship visit required");
-  if (
-    target.workspaceId === GAME_OWNED_TEMPLATE_NAMESPACE ||
-    !ctx.db.ship.id.find(location.returnShipId)
-  )
-    throw new SenderError("Dedicated test ship and valid home required");
-  if (target.revision !== args.expectedInstanceRevision)
-    throw new SenderError("Test ship revision changed");
-  requireStandingConstructionActor(ctx, actor.id);
-  requireNoConstructionStair(ctx, actor.id);
-  if (
-    ctx.db.couchSeat.characterId.find(actor.id) ||
-    ctx.db.constructionPilotSeat.characterId.find(actor.id) ||
-    ctx.db.constructionFlightReview.characterId.find(actor.id) ||
-    ctx.db.station.shipId.find(actor.shipId)?.occupantId === actor.id
-  )
-    throw new SenderError(
-      "Stand up and end flight review before switching test ships",
-    );
-  const saved = ctx.db.constructionReviewOrigin.characterId.find(actor.id);
-  if (
-    saved &&
-    (!saved.owner.isEqual(ctx.sender) ||
-      saved.reviewInstanceId !== location.instanceId)
-  )
-    throw new SenderError("Original return relation changed");
-  const entry = qualifiedConstructionReviewEntry(
-    constructionCollision(ctx, target, target.spawnDeckId),
-    target,
-  );
-  for (const other of ctx.db.constructionLocation.by_instance.filter(
-    target.id,
-  )) {
-    const occupant = ctx.db.character.id.find(other.characterId);
-    if (
-      other.deckId === target.spawnDeckId &&
-      occupant &&
-      Math.hypot(occupant.localX - entry[0], occupant.localY - entry[1]) < 0.6
-    )
-      throw new SenderError("Test ship entry is occupied");
-  }
-  ctx.db.constructionLocation.characterId.update({
-    ...location,
-    visitId: ctx.newUuidV4().toString(),
-    instanceId: target.id,
-    deckId: target.spawnDeckId,
-    revision: location.revision + 1n,
-  });
-  if (saved)
-    ctx.db.constructionReviewOrigin.characterId.update({
-      ...saved,
-      reviewInstanceId: target.id,
-    });
-  saveCharacter(ctx, {
-    ...actor,
-    shipId: target.id,
-    localX: entry[0],
-    localY: entry[1],
-    sprinting: false,
-  });
-  clearControls(ctx, actor.id);
-  receipt(ctx, op.key, op.request, target.id, location.revision + 1n);
-}
-
-export function leaveReview(
-  ctx: Context,
-  args: {
-    expectedVisitId: string;
-    expectedRevision: bigint;
-    operationId: string;
-  },
-) {
-  const actor = actorFor(ctx);
-  if (!actor?.connected) throw new SenderError("Connected character required");
-  if (
-    (
-      ctx.db as Partial<Context["db"]>
-    ).stationVisitorAdmission?.characterId?.find(actor.id)
-  )
-    throw new SenderError("End the visit to the station first");
-  requireStandingConstructionActor(ctx, actor.id);
-  requireNoConstructionStair(ctx, actor.id);
-  const location = ctx.db.constructionLocation.characterId.find(actor.id);
-  const op = operation(
-    ctx,
-    args.operationId,
-    {
-      kind: "leave-construction-review",
-      ...args,
-      expectedRevision: args.expectedRevision.toString(),
-    },
-    args.expectedRevision,
-    location?.revision ?? 0n,
-  );
-  if (op.replay) return;
-  if (ctx.db.couchSeat.characterId.find(actor.id))
-    throw new SenderError("Stand up before leaving construction review");
-  if (ctx.db.constructionPilotSeat.characterId.find(actor.id))
-    throw new SenderError("Stand up before leaving construction review");
-  if (ctx.db.constructionFlightReview.characterId.find(actor.id))
-    throw new SenderError("Use the saved flight-review return transition");
-  if (
-    location &&
-    location.visitId === args.expectedVisitId &&
-    restoreNativeReviewOrigin(ctx, actor.id)
-  ) {
-    clearControls(ctx, actor.id);
-    receipt(
-      ctx,
-      op.key,
-      op.request,
-      ctx.db.character.id.find(actor.id)!.shipId,
-      args.expectedRevision,
-    );
-    return;
-  }
-  if (
-    !location ||
-    location.visitId !== args.expectedVisitId ||
-    actor.shipId !== location.instanceId ||
-    !ctx.db.ship.id.find(location.returnShipId)
-  )
-    throw new SenderError("Valid review return location required");
-  // Returning must remain possible after a workspace grant expires.
-  commitFlightCharacter(
-    ctx,
-    {
-      ...actor,
-      shipId: location.returnShipId,
-      localX: location.returnX,
-      localY: location.returnY,
-      sprinting: false,
-    },
-    (row) => saveCharacter(ctx, row),
-  );
-  ctx.db.constructionLocation.characterId.delete(actor.id);
-  clearControls(ctx, actor.id);
-  receipt(
-    ctx,
-    op.key,
-    op.request,
-    location.returnShipId,
-    args.expectedRevision,
-  );
-}
 export const locationProjection = t.row("ConstructionLocationStatus", {
   characterId: t.string().primaryKey(),
   visitId: t.string(),
@@ -989,7 +722,6 @@ export function stepActor(
   ctx: Context,
   actor: NonNullable<ReturnType<typeof actorFor>>,
   command: { dx: number; dy: number; sprint: boolean },
-  stairHooks: StairAuthorityHooks,
   /** Server-derived walking time for this sweep; callers split longer intervals. */
   seconds = 0.05,
   /** World step whose power solve covers this time; a late step must not read as lost gravity. */
@@ -1001,11 +733,6 @@ export function stepActor(
 ) {
   const location = ctx.db.constructionLocation.characterId.find(actor.id);
   if (!location) return false;
-  if (
-    ctx.db.constructionTraversal.characterId.find(actor.id) ||
-    ctx.db.constructionStairWalk.characterId.find(actor.id)
-  )
-    return true;
   const instance = shipPlan(ctx.db, location.instanceId);
   if (!instance || actor.shipId !== instance.id) return true;
   // A retained review visit does not restore workspace interaction after revocation.
@@ -1028,21 +755,14 @@ export function stepActor(
         ctx.timestamp.microsSinceUnixEpoch,
       ).walkDeck || onStation
     : onStation ||
-      (instance.workspaceId === GAME_OWNED_TEMPLATE_NAMESPACE
-        ? ownedGameShipAccess(
-            { ...ctx, sender: actor.owner },
-            instance.id,
-            location.deckId,
-            ctx.timestamp.microsSinceUnixEpoch,
-          ).walkDeck
-        : stairHooks.mayEnter(actor.owner, instance.workspaceId)));
+      (instance.workspaceId === GAME_OWNED_TEMPLATE_NAMESPACE &&
+        ownedGameShipAccess(
+          { ...ctx, sender: actor.owner },
+          instance.id,
+          location.deckId,
+          ctx.timestamp.microsSinceUnixEpoch,
+        ).walkDeck));
   if (!mayWalk) return true;
-  if (
-    !passenger &&
-    !over &&
-    tryEnterConstructionStair(ctx, stairHooks, actor.id)
-  )
-    return true;
   const start = {
     shipId: instance.id,
     deckId: location.deckId,
@@ -1132,25 +852,6 @@ export function stepActor(
     if (!slid) return true;
     next = slid;
   }
-  if (
-    !constructionTraversalPositionAllowed(
-      ctx,
-      actor.id,
-      instance.id,
-      location.deckId,
-      next.position[0],
-      next.position[1],
-    ) ||
-    !constructionStairPositionAllowed(
-      ctx,
-      actor.id,
-      instance.id,
-      location.deckId,
-      next.position[0],
-      next.position[1],
-    )
-  )
-    return true;
   const moved =
     next.position[0] !== actor.localX || next.position[1] !== actor.localY;
   const sprinting = gravity && command.sprint && moved;

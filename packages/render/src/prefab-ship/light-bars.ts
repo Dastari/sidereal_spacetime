@@ -9,6 +9,7 @@ import {
   prefabOrigin,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
+import { canAppear } from "../appear-fade";
 import {
   createSignalBars,
   WATCH_LAMPS,
@@ -63,7 +64,7 @@ export function createShipLightBars(
       if (!lamps) {
         if (!bars.length) return false;
         lamps = createSignalBars(scene, WATCH_LAMPS);
-        lamps.mesh.alwaysSelectAsActiveMesh = true;
+        canAppear(lamps.mesh).alwaysSelectAsActiveMesh = true;
         onMesh?.(lamps.mesh);
       }
       if (bars.length || shown) lamps.set(bars);

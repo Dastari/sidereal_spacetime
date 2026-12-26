@@ -15,6 +15,7 @@ import {
   type PeopleFrame,
 } from "../station-people/people";
 import { NOTICE_ROOM_M } from "../station-people/mind";
+import { createLeaving } from "../station-people/leaving";
 import { attachStationPosts } from "../station-people/posts";
 import { attachStationVisitors } from "../station-people/visitors";
 import { createShopGoods } from "./goods";
@@ -113,7 +114,10 @@ export function attachStationShops(
         shown.get(shop.id)?.setWallLow([x, y], isLow);
     }),
   ];
-  const people = createStationPeople();
+  const people = createStationPeople(
+    (room) => view.rooms.node(room),
+    createLeaving(view.station),
+  );
   /** Those without a counter. */
   const posts = attachStationPosts(scene, view, people, goods.keepers);
   const visitors = attachStationVisitors(
@@ -209,7 +213,7 @@ export function attachStationShops(
     },
     /** After `look`: the people behind the counters go on with their day. */
     live(frame: Omit<PeopleFrame, "visible" | "sold">) {
-      const moved = visitors.follow(frame.sharedMs);
+      const moved = visitors.follow(frame.sharedMs, !!frame.escape);
       const changed = people.update({
         ...frame,
         visible: view.rooms.visible,
@@ -222,6 +226,7 @@ export function attachStationShops(
     heads: people.heads,
     faces: people.faces,
     hold: people.hold,
+    tell: people.tell,
     /** After the view's own `update`: where the player stands now. */
     look(deck: number, player: StationPoint) {
       // In a doorway somebody still belongs to the room they come from.

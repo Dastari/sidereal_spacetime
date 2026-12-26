@@ -1,3 +1,4 @@
+import { CAMERA_LOOKS, type CameraLook } from "./camera-looks";
 import {
   isWayfarerHullAccessProfile,
   hullAccessInterior,
@@ -83,7 +84,7 @@ import {
   sideGunLengthM,
   type MountArc,
 } from "./ship-mount-tiles";
-import { isShipLamp } from "./ship-lamps";
+import { hasShipHead } from "./ship-cameras";
 import {
   readPrefabLogic,
   validateLogicWiring,
@@ -177,6 +178,8 @@ export interface PrefabRoom {
   rect: [number, number, number, number];
   /** Cargo-only loading area in plan metres, on half-metre boundaries. Replaces default furniture. */
   cargoGrid?: [number, number, number, number];
+  /** Part of a hold that a player built and then divided by a wall: see `isOpenHold`. */
+  openHold?: true;
   /** Only what the document places stands here: the room type adds no furniture of its own. */
   placedOnly?: true;
   /**
@@ -246,17 +249,43 @@ export function roomFinish({
   };
 }
 
+/** A hold that was put down in the players' ship builder. Its whole floor is cargo grid, and machines
+ * and doors may still go there: a crate needs a free place like everything else. */
+export const isOpenHold = (
+  room: Pick<PrefabRoom, "type" | "cargoGrid" | "openHold" | "stamp">,
+) =>
+  room.type === "cargo" &&
+  !room.cargoGrid &&
+  !!(room.openHold || room.stamp?.startsWith("room.cargo."));
+/** Nothing stands closer to the middle of a wall. */
+const HOLD_EDGE_M = 0.5;
+
 /** Shared footprint for crate placement and deck markings, in prefab plan metres. */
 export function prefabCargoGrids(
   doc: Pick<ShipPrefabDocumentV1, "rooms">,
   deck = 0,
 ) {
-  return doc.rooms.flatMap((room) =>
-    room.deck === deck && room.type === "cargo" && room.cargoGrid
-      ? [{ room: room.id, deck, rect: room.cargoGrid }]
-      : [],
+  return doc.rooms.flatMap(
+    (room): { room: string; deck: number; rect: PrefabRoom["rect"] }[] => {
+      if (room.deck !== deck || room.type !== "cargo") return [];
+      if (room.cargoGrid)
+        return [{ room: room.id, deck, rect: room.cargoGrid }];
+      if (!isOpenHold(room)) return [];
+      const [x0, y0, x1, y1] = room.rect,
+        e = HOLD_EDGE_M;
+      return [{ room: room.id, deck, rect: [x0 + e, y0 + e, x1 - e, y1 - e] }];
+    },
   );
 }
+/** Only the grids that a plan keeps free for crates: nothing else may stand on them. */
+export const reservedCargoGrids = (
+  doc: Pick<ShipPrefabDocumentV1, "rooms">,
+  deck = 0,
+) =>
+  prefabCargoGrids(
+    { rooms: doc.rooms.filter((room) => !isOpenHold(room)) },
+    deck,
+  );
 
 /** Read the persisted cosmetic dressing choice for a room (`undefined` = default/inherit). */
 export function roomDressingChoice(
@@ -446,6 +475,10 @@ export interface ShipPrefabDocumentV1 {
   markings: PrefabMarkings;
   /** Another cockpit than the design has. Only looks. */
   cockpit?: CockpitStyle;
+  /** A station: it stays where it is put, and needs no engines. */
+  station?: true;
+  /** Of the pictures of its cameras, when it is not the one of its faction. Only looks. */
+  cameraLook?: CameraLook;
   /**
    * Ship logic (wiki `Systems/Ship Logic`): signal devices (wall buttons, door actuators, airlock
    * controllers) and the wires between their ports. Absent = no logic: every actuated door stays
@@ -652,7 +685,9 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
     [
       ...["mountTiles", "logic", "fixtures", "wakeBeside", "authoredGameplay"],
       "cockpit",
+      "cameraLook",
       "serviceLines",
+      "station",
     ],
   );
   if (o.schema !== SHIP_PREFAB_SCHEMA)
@@ -774,6 +809,7 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
         [
           "dressingSeed",
           "cargoGrid",
+          "openHold",
           "placedOnly",
           "finish",
           "stamp",
@@ -808,6 +844,10 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
         )
           fail(`${p}.cargoGrid`, "expected a rectangle inside a cargo room");
         room.cargoGrid = grid as PrefabRoom["rect"];
+      }
+      if (r.openHold !== undefined) {
+        if (r.openHold !== true) fail(`${p}.openHold`, "expected true");
+        room.openHold = true;
       }
       if (r.placedOnly !== undefined) {
         if (r.placedOnly !== true) fail(`${p}.placedOnly`, "expected true");
@@ -985,6 +1025,12 @@ export function readShipPrefab(value: unknown): ShipPrefabDocumentV1 {
   };
   if (o.cockpit !== undefined)
     doc.cockpit = oneOf(o.cockpit, "cockpit", COCKPIT_STYLES);
+  if (o.station !== undefined) {
+    if (o.station !== true) fail("station", "expected true");
+    doc.station = true;
+  }
+  if (o.cameraLook !== undefined)
+    doc.cameraLook = oneOf(o.cameraLook, "cameraLook", CAMERA_LOOKS);
   if (o.logic !== undefined) doc.logic = readPrefabLogic(o.logic);
   if (o.fixtures !== undefined)
     doc.fixtures = arr(o.fixtures, "fixtures", SHIP_PREFAB_LIMITS.fixtures).map(
@@ -2791,10 +2837,10 @@ export function validateMount(
   if (strict && mount.attach === "face" && spec.category !== "propulsion") {
     const along =
       mount.normal === "port" || mount.normal === "starboard" ? 0 : 1;
-    if (!isSideGun(spec) && !isShipLamp(spec.id))
+    if (!isSideGun(spec) && !hasShipHead(spec.id))
       err(
         "mount.side-engines-only",
-        `Only engines, side guns and lamps mount on side or aft faces; move ${spec.label} to the roof`,
+        `Only engines, side guns, lamps and cameras mount on side or aft faces; move ${spec.label} to the roof`,
       );
     else if (!Number.isInteger(mount.at[along] - spec.cells[0] / 2))
       err("mount.face-grid", `${spec.label} must stand on whole tiles`);
@@ -3280,7 +3326,7 @@ function checkShipPrefab(
     const deck = deckVols.get(d.index);
     const interior = deriveInterior(doc, d.index, catalog);
     interiorsByDeck.set(d.index, interior);
-    const grids = prefabCargoGrids(doc, d.index);
+    const grids = reservedCargoGrids(doc, d.index);
     if (grids.length) {
       const { zones, modules, buttons } = storageExclusions(
         doc,
@@ -3573,7 +3619,14 @@ function checkShipPrefab(
       );
   }
   const stats = prefabStats(doc, catalog);
-  if (stats.thrustN <= 0)
+  if (doc.station) {
+    if (
+      doc.mounts.some(
+        (m) => catalog.get(m.component)?.category === "propulsion",
+      )
+    )
+      push("error", "station.engine", "A station has no engines", docRef);
+  } else if (stats.thrustN <= 0)
     push(
       "warning",
       "flight.no-thrust",

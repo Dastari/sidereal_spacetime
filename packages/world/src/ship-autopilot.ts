@@ -4,6 +4,7 @@
  * whoever sits where, until one of the reasons below ends it. The rules of flight are the pilot's
  * (`packages/sim/src/autopilot.ts`); the order gives nobody a right to anything.
  */
+import { POWER_HELP } from "@sidereal/sim/power-help";
 import {
   SenderError,
   type InferSchema,
@@ -43,7 +44,6 @@ import { stationHullModel } from "@sidereal/sim/station-hull";
 import { AUTO_TRANSIT_DISTANCE, courseError } from "@sidereal/sim/supercruise";
 import { activeCharacterFor } from "./active-character";
 import {
-  FIELD_FLIGHT_PLANE_MARGIN_M,
   fieldRocksAlong,
   massiveFieldRocksAlong,
   rockInCircle,
@@ -54,6 +54,12 @@ import type { resolveShipFlightDefinition } from "./construction-flight-resolver
 import type world from "./index";
 import * as inputControl from "./input-control";
 import { isShipInAnyGate } from "./jump-drive";
+import {
+  isOwnStation,
+  ownStationKnownTo,
+  ownStationRadiusM,
+  ownStationsIn,
+} from "./own-station";
 import {
   isShipOutOfFuel,
   pilotHoldsHelm,
@@ -71,6 +77,7 @@ import {
   berthAhead,
   berthBehind,
   dockSteering,
+  gateOnTheWay,
   undockSteering,
 } from "./ship-dock-pilot";
 import { shipPrefabBinding } from "./ship-logic";
@@ -78,14 +85,17 @@ import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 import { isRunningDark } from "./ship-running-dark";
 import { wakeShip } from "./ship-rest";
 import { radiatingStars } from "./star-radiation";
+import { harmfulAreas } from "./zones";
 import { suspendShipShields } from "./ship-shields";
 import { endField } from "./supercruise";
 import { berthHoldsShip } from "@sidereal/sim/station-docking";
 import { berthClaimOf, isShipClamped } from "./station-berths";
 import { leaveStationBerth } from "./station-docking";
+import { lockAhead, lockOf, lockSteering } from "./own-station-docking";
 import { poseOf, stationKnownTo } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
 import { knownGates, lookOf } from "./transit-gate";
+import { stepStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -125,6 +135,7 @@ function takenOver(
   docked: (ctx: Context, shipId: string) => boolean,
 ) {
   const { db } = ctx;
+  if (isOwnStation(db, shipId)) return "A station stays where it is";
   if (docked(ctx, shipId)) return "Docked";
   if (isShipInAnyGate(db, shipId)) return "A jump gate has the ship";
   const drive = db.shipJumpDrive.shipId.find(shipId);
@@ -149,7 +160,7 @@ function missing(
   docks: boolean,
 ) {
   const power = ctx.db.shipPowerState.shipId.find(shipId);
-  if (power && !power.corePowered) return "No power";
+  if (power && !power.corePowered) return "No power. " + POWER_HELP;
   if (isShipOutOfFuel(ctx, shipId)) return "No fuel";
   if (definition.status !== "ready") return "Engines not ready";
   const { computer, envelope, actuators } = definition;
@@ -185,6 +196,8 @@ function inTheWay(
   shipId: string,
   /** The station it flies into, if any. */
   exceptStation?: string,
+  /** Where it is and where it wants to: an area that holds one of them cannot be flown round. */
+  ends: readonly { x: number; y: number }[] = [],
 ): (RouteObstacle & SolidPlace)[] {
   const owner = db.ship.id.find(shipId)?.owner;
   if (!owner) return [];
@@ -205,8 +218,18 @@ function inTheWay(
   }
   for (const gate of knownGates(db, systemId, owner))
     add(gate, gateRadiusM(lookOf(gate)));
+  for (const station of ownStationsIn(db, systemId))
+    if (
+      station.shipId !== shipId &&
+      station.shipId !== exceptStation &&
+      ownStationKnownTo(db, station.shipId, owner)
+    )
+      add(station.motion, ownStationRadiusM(db, station.shipId));
   for (const { x, y, reachM } of radiatingStars(db, systemId))
     found.push({ x, y, hullM: reachM, radius: own + reachM });
+  if (ends.length)
+    for (const { x, y, radius } of harmfulAreas(db, systemId, ends))
+      found.push({ x, y, hullM: radius, radius: own + radius });
   for (const berth of db.defensePlatformBerth.iter())
     if (
       berth.shipId !== shipId &&
@@ -309,7 +332,6 @@ function placeToStop(
       ...keptFree(db, systemId, shipId),
       ...fieldRocksAlong(
         ...([db, systemId, wanted, wanted, own + 100] as const),
-        FIELD_FLIGHT_PLANE_MARGIN_M,
       ).map(({ x, y, radius }) => ({ x, y, hullM: radius })),
     ];
   for (const { other, lies, hullM } of [
@@ -445,7 +467,8 @@ function giveOrder(
   { actor, shipId, motion }: ReturnType<typeof mayOrder>,
   goal: { x: number; y: number },
   sequence: bigint,
-  rest: Pick<AutopilotOrder, "stage" | "dock"> & { leaves?: boolean },
+  rest: Pick<AutopilotOrder, "stage" | "dock"> &
+    Partial<Pick<AutopilotOrder, "leaves" | "legX" | "legY">>,
 ) {
   const { db } = ctx;
   // It turns to the new goal when the field it is in has run down.
@@ -502,10 +525,20 @@ export function startDocking(
     throw new SenderError("Ask the station for a berth first");
   if (!berth.control)
     throw new SenderError("This station has no docking control");
+  const [legX, legY] = gateOnTheWay(berth, order.motion) ?? [];
   giveOrder(ctx, order, berth, sequence, {
-    stage: "Docking",
-    dock: berth.claim.berthKey,
+    ...{ stage: "Docking", dock: berth.claim.berthKey, legX, legY },
   });
+}
+/** The same at a station that a player owns, to the lock with the shortest way. */
+export function startLockDocking(
+  ctx: Context,
+  { sequence, stationId }: { sequence: bigint; stationId: string },
+  docked: (ctx: Context, shipId: string) => boolean,
+) {
+  const order = mayOrder(ctx, sequence, docked),
+    { dock, ...goal } = lockAhead(ctx, order.actor, order.motion, stationId);
+  giveOrder(ctx, order, goal, sequence, { stage: "Docking", dock });
 }
 /** "Undock for me": the same service on the way out. The station lets the ship go as always, flies it
  * straight out until it is clear of the others, and gives it back to the pilot. */
@@ -567,8 +600,7 @@ export function autopilotStep(
   if (db.shipAutopilot.count() > 0n)
     for (const row of db.shipAutopilot.by_active.filter(true))
       orders.set(row.shipId, row);
-  const now = ctx.timestamp.microsSinceUnixEpoch,
-    tick = now / 50_000n;
+  const now = ctx.timestamp.microsSinceUnixEpoch;
   const save = (row: AutopilotOrder) => {
     db.shipAutopilot.shipId.update(row);
     if (row.active) orders.set(row.shipId, row);
@@ -642,7 +674,7 @@ export function autopilotStep(
         return;
       }
       if (order.lostMicros) order = save({ ...order, lostMicros: 0n });
-      if (order.stage !== "Stopping" && tick % 10n === 0n) {
+      if (order.stage !== "Stopping" && stepStarts(now, 500_000n)) {
         const alone = !aboard(ctx, shipId);
         if (alone !== order.aloneMicros > 0n)
           order = save({ ...order, aloneMicros: alone ? now : 0n });
@@ -661,10 +693,22 @@ export function autopilotStep(
       if (inField) return { throttle: 1, turn: 0, sprint: true };
       if (order.dock) {
         const { dock } = order,
-          solid = inTheWay(db, ship.systemId, shipId, dock.split("/")[0]),
-          way = order.leaves
-            ? undockSteering(ctx, order, ship, definition, solid)
-            : dockSteering(ctx, order, ship, definition, solid);
+          lock = lockOf(order),
+          solid = inTheWay(
+            ...([db, ship.systemId, shipId] as const),
+            lock?.stationId ?? dock.split("/")[0],
+          ),
+          way = lock
+            ? lockSteering(ctx, order, ship, definition, solid)
+            : order.leaves
+              ? undockSteering(ctx, order, ship, definition, solid)
+              : dockSteering(ctx, order, ship, definition, solid);
+        if (!way && docked(ctx, shipId))
+          return void save(endedOrder(order, "Docked"));
+        if (!way && lock) {
+          stopping(order, "The lock is no longer free");
+          return still;
+        }
         if (!way) {
           stopping(order, `Berth ${dock.split("/")[1]} is no longer kept`);
           return still;
@@ -683,8 +727,12 @@ export function autopilotStep(
           stopping(order, "The way is blocked");
           return still;
         }
-        if (since !== order.stillMicros || stage !== order.stage)
-          save({ ...order, stage, stillMicros: since });
+        const passed =
+          order.legX !== undefined && "gate" in way && !way.gate
+            ? { legX: undefined, legY: undefined }
+            : undefined;
+        if (since !== order.stillMicros || stage !== order.stage || passed)
+          save({ ...order, stage, stillMicros: since, ...passed });
         return { ...still, desired: way.desired };
       }
       // Its last supercruise run ended before the goal.
@@ -701,11 +749,9 @@ export function autopilotStep(
       }
       const goal = { x: order.goalX, y: order.goalY },
         own = radiusOf(db, shipId);
-      if (tick % 20n === 0n && makesNoWay(order, ship, now)) {
+      if (stepStarts(now, 1_000_000n) && makesNoWay(order, ship, now)) {
         const rock = rockInCircle(
           ...([db, ship.systemId, ship, own + ROCK_ROOM_M] as const),
-          undefined,
-          FIELD_FLIGHT_PLANE_MARGIN_M,
         );
         stopping(
           order,
@@ -729,7 +775,10 @@ export function autopilotStep(
             ...rocksAhead(db, systemId, own, ship, to, brakeM),
             ...ships,
           ],
-          solid = [...inTheWay(db, systemId, shipId), ...near(goal)],
+          solid = [
+            ...inTheWay(db, systemId, shipId, undefined, [ship, goal]),
+            ...near(goal),
+          ],
           gate = gateAhead(db, systemId, shipId, goal);
         // Somebody has stopped there since the order was given: beside them then.
         if (
@@ -776,7 +825,7 @@ export function autopilotStep(
         if (next?.x !== legX || next?.y !== legY)
           order = save({ ...order!, legX: next?.x, legY: next?.y });
       };
-      if (tick % 4n === 0n) look();
+      if (stepStarts(now, 200_000n)) look();
       const target = () =>
         order!.legX === undefined ? goal : { x: order!.legX, y: order!.legY! };
       const flown = guidance(ship, target(), envelope);

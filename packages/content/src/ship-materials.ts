@@ -27,7 +27,7 @@ import {
 
 /** One more whenever a number or a material below changes. What a player has built is recorded with
  * the revision it was paid by. */
-export const SHIP_MATERIALS_REVISION = 4;
+export const SHIP_MATERIALS_REVISION = 5;
 
 /** The few materials that ships are built from, with the credits for one unit: what a shop asks,
  * at least 1.25 times the ore and energy in it (`goods-prices.ts`). Hull, walls and floors are made
@@ -54,6 +54,9 @@ type Mix = Partial<Record<ShipMaterial, number>>;
 /** Shares of what is built in place (#1045). */
 const SHELL: Mix = { "alloy-sheet": 6, "metal-frame": 3, "pressure-seal": 1 };
 const HALF: Mix = { "alloy-sheet": 1, "metal-frame": 1 };
+/** Furniture that needs power and is glass in a frame. */
+const SCREENS: readonly string[] = ["cabin.screen.wall", "cabin.camera"];
+const PANE: Mix = { "metal-frame": 1, glass: 1 };
 /** The crystal in a jump drive: 200 kg in one of 6.5 t. */
 const CRYSTAL_PARTS = 2,
   JUMP_DRIVE_PARTS = 65;
@@ -85,7 +88,7 @@ const KINDS: Record<keyof typeof MIX, string> = {
   cooling: "radiator coolant-pump heat-sink",
   tank: "fuel-tank quantum-tank oxygen-tank life-support air-filter hydroponics",
   gun: "autocannon flak-cannon side-cannon point-defense railgun plasma-turret missile-pod torpedo-launcher magazine salvage-arm docking-clamp drone-bay",
-  lens: "laser-cannon mining-laser solar-array sensor-dish radar-array scanner-mast relay-beacon computer-core console front-light spot-light",
+  lens: "laser-cannon mining-laser solar-array sensor-dish radar-array scanner-mast relay-beacon computer-core console front-light spot-light outside-camera",
   hatch: "airlock hatch cargo-door docking-port",
   plate: "armor-plate",
   soft: "crew-bunk",
@@ -152,8 +155,13 @@ export const STRUCTURE_MATERIALS = {
   /** Glass in the roof or in front of the bridge, on top of the hull around it. */
   glass: (areaM2: number): Bill =>
     split(structure(areaM2 * SLAB_M), { glass: 9, "pressure-seal": 1 }),
-  furniture: (volumeM3: number): Bill =>
-    split(buildPrice("machine", volumeM3)["iron-ingot"], HALF),
+  furniture: (volumeM3: number, design = ""): Bill => {
+    const screen = SCREENS.includes(design),
+      price = buildPrice("machine", volumeM3, screen),
+      bill = split(price["iron-ingot"], screen ? PANE : HALF);
+    // The copper of what needs power is its wiring.
+    return screen ? { ...bill, wire: price["copper-cathode"] } : bill;
+  },
   mount: (kind: "fixed" | "turret", massKg: number): Bill =>
     split(
       massKg,
@@ -237,7 +245,10 @@ export function shipMaterials(
       if (!s.designId.startsWith("cargo."))
         addBill(
           built,
-          rate.furniture((s.size[0] * s.size[1] * s.heightTexels) / 16),
+          rate.furniture(
+            (s.size[0] * s.size[1] * s.heightTexels) / 16,
+            s.designId,
+          ),
         );
   }
   for (const e of ship.edges)

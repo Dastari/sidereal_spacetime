@@ -10,6 +10,7 @@ import type {
   Condition,
   Dialogue,
   DialogueNode,
+  FactRef,
   HiddenPlace,
   QuestState,
 } from "@sidereal/scripting/rules";
@@ -47,6 +48,8 @@ interface News {
   minutes?: number;
   /** From then on the player knows where this is. */
   tells?: HiddenPlace;
+  /** The player learns this (stories/knowledge.ts). */
+  learns?: FactRef;
 }
 /** Said to whoever comes because of a quest. The word itself is the step, and it may be the last one. */
 const during = (quest: string, text: string): News => ({
@@ -461,7 +464,7 @@ function keeper(p: {
         } satisfies DialogueNode,
       }),
       ...Object.fromEntries(
-        news.map(({ key, text, tells }): [string, DialogueNode] => [
+        news.map(({ key, text, tells, learns }): [string, DialogueNode] => [
           key,
           {
             cue: "news",
@@ -470,6 +473,7 @@ function keeper(p: {
               { do: "remember", key },
               { do: "remember", key: "met" },
               ...(tells ? [{ do: "tell-place", place: tells } as const] : []),
+              ...(learns ? [{ do: "learn", fact: learns } as const] : []),
             ],
             // The sign of a job hangs over them already: it is there to take.
             choices: [...goods, ...wants, ...ask, bye("Good to know.")],
@@ -748,20 +752,20 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
     name: "The workshop counter on Tumbe",
     people: ["tumbe.freight"],
     hello:
-      "If it is heavy and it is yours, it waits here, {player}. If your ship is broken, the bay is behind me. Mind the edge.",
+      "If it is heavy and it is yours, it waits here, {player}. If your ship is broken, set it down on the pad and take the lift to it. Mind the edge.",
     again: "{player}. Something to pick up, or something to mend?",
     work: "Holes, mostly. The good ore is out there, and so is everybody who would rather take it than dig it.",
-    tip: "Stand in the {place:tumbe.bay} when a ship comes in. The whole floor opens for it. No two plates in there are from the same yard, and it has not dropped anybody yet.",
+    tip: "Stand at the glass in the {place:tumbe.hangar-lobby} when a ship comes in. The whole pad goes down with it. No two plates of it are from the same yard, and it has not dropped anybody yet.",
     goods: "What is waiting here?",
-    alarm: "Out of the bay, {player}, before the floor moves!",
+    alarm: "Away from the glass, {player}, and find a door that shuts!",
     wanted:
       "I mend ships. What their pilots did before is between them and somebody else.",
     quests: [
       {
         quest: "floor-of-ships",
-        ask: "Is there work in the bay?",
+        ask: "Is there work in the hangars?",
         offer:
-          "In the bay, no. Outside, yes. That floor is made of ships that did not come back, and I am three plates short. Take three things out of wrecks, and tell me where the good metal lies. What you take is yours. I only want to know the way.",
+          "In the hangars, no. Outside, yes. That pad is made of ships that did not come back, and I am three plates short. Take three things out of wrecks, and tell me where the good metal lies. What you take is yours. I only want to know the way.",
         accept: "I will have a look.",
         started:
           "Wrecks lie where somebody was in a hurry. Do not be the next one.",
@@ -1203,6 +1207,18 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
         "hot-noodles",
         "Is that from {person:keystone.noodle-bar}? Set it down here, slowly. I have been looking at this wall since noon, and it has started to look like soup.",
       ),
+      {
+        key: "pirates-ice",
+        text: "You fly, {player}? Then one thing. The pirates in the ice sit in the middle of the field. Not at the edge. I have it from the patrol. The patrol has it from being shot at.",
+        when: {
+          all: [
+            { is: "knows", fact: "keystone-ice.seen" },
+            { is: "can-learn", fact: "keystone-ice.middle" },
+          ],
+        },
+        minutes: 60,
+        learns: "keystone-ice.middle",
+      },
     ],
   }),
   "inspector-keystone": keeper({

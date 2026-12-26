@@ -2,7 +2,9 @@
  * What somebody may ask developer mode to change in the running world (#876). The client builds
  * these and the server reads them again from text: nothing in here is believed before it is checked.
  */
+import type { Facility } from "@sidereal/content/industry-core";
 import { readEconomyEdits, type EconomyEdit } from "./economy-edit";
+import { isHandMachine, type HandTurns } from "./hand-machines";
 
 export interface SpacePlace {
   readonly systemId: string;
@@ -51,6 +53,21 @@ export type DeveloperChange =
       readonly to: SpacePlace;
     }
   | { readonly do: "stand"; readonly id: string; readonly to: FloorPlace }
+  | {
+      /** A small machine for everybody, on the floor of a station. */
+      readonly do: "machine";
+      /** The station. */
+      readonly id: string;
+      readonly facility: Facility;
+      readonly at: FloorPlace;
+      readonly turns: HandTurns;
+    }
+  | {
+      /** The small machine that stands there goes. */
+      readonly do: "no-machine";
+      readonly id: string;
+      readonly at: FloorPlace;
+    }
   | {
       readonly do: "make";
       readonly kind: VesselKind;
@@ -122,6 +139,13 @@ export type DeveloperChange =
       readonly open: boolean;
     }
   | {
+      /** Everybody out, an alert, or all is well again. */
+      readonly do: "station-state";
+      /** The station. */
+      readonly id: string;
+      readonly level: "normal" | "alert" | "evacuation";
+    }
+  | {
       /** So many of these lie on their shelf from now on. */
       readonly do: "stock";
       /** The station. */
@@ -130,6 +154,14 @@ export type DeveloperChange =
       readonly definitionId: string;
       readonly quality: string;
       readonly quantity: number;
+    }
+  | {
+      /** Whether a station sends patrol ships against pirates, and how many are ready. */
+      readonly do: "patrol";
+      /** The station. */
+      readonly id: string;
+      readonly on: boolean;
+      readonly ships: number;
     }
   | {
       /** Prices, shelves and supply of goods (`economy-edit.ts`), all at once. */
@@ -146,7 +178,16 @@ export interface DeveloperShops {
     readonly planId: string;
     readonly planRevision: number;
     readonly shops: readonly DeveloperShop[];
+    readonly patrol: DeveloperPatrol;
   }[];
+}
+/** The ships of a station that come when pirates threaten somebody near it. */
+export interface DeveloperPatrol {
+  readonly on: boolean;
+  readonly ships: number;
+  readonly most: number;
+  /** `PatrolStage` of each one that is out. */
+  readonly flying: readonly string[];
 }
 export interface DeveloperShop {
   readonly id: string;
@@ -273,6 +314,16 @@ const READ: Readonly<Record<string, (v: Fields) => DeveloperChange>> = {
     to: space(v.to),
   }),
   stand: (v) => ({ do: "stand", id: id(v.id), to: floor(v.to) }),
+  machine: (v) => ({
+    ...{ do: "machine", id: id(v.id), at: floor(v.at) },
+    facility: isHandMachine(v.facility)
+      ? v.facility
+      : refuse("Invalid machine"),
+    turns: [0, 1, 2, 3].includes(v.turns as number)
+      ? (v.turns as HandTurns)
+      : refuse("Invalid turn"),
+  }),
+  "no-machine": (v) => ({ do: "no-machine", id: id(v.id), at: floor(v.at) }),
   make: (v) => ({
     do: "make",
     kind: vessel(v.kind),
@@ -358,6 +409,14 @@ const READ: Readonly<Record<string, (v: Fields) => DeveloperChange>> = {
     ...{ id: id(v.id), shopId: id(v.shopId) },
     open: typeof v.open === "boolean" ? v.open : refuse("Invalid shop"),
   }),
+  "station-state": (v) => ({
+    do: "station-state",
+    id: id(v.id),
+    level:
+      v.level === "normal" || v.level === "alert" || v.level === "evacuation"
+        ? v.level
+        : refuse("Invalid state"),
+  }),
   stock: (v) => {
     const quantity = number(v.quantity, 1e5);
     if (!Number.isInteger(quantity) || quantity < 0) refuse("Invalid amount");
@@ -366,6 +425,16 @@ const READ: Readonly<Record<string, (v: Fields) => DeveloperChange>> = {
       ...{ id: id(v.id), shopId: id(v.shopId) },
       ...{ definitionId: id(v.definitionId), quality: id(v.quality) },
       quantity,
+    };
+  },
+  patrol: (v) => {
+    const ships = number(v.ships, 100);
+    if (!Number.isInteger(ships) || ships < 0) refuse("Invalid amount");
+    return {
+      do: "patrol",
+      id: id(v.id),
+      on: typeof v.on === "boolean" ? v.on : refuse("Invalid patrol"),
+      ships,
     };
   },
   economy: (v) => {

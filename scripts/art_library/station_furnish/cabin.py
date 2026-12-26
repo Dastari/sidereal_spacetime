@@ -7,7 +7,7 @@ the piece and no items: nobody can take them. scripts/art_library/ship_furniture
 from math import cos, pi, sin, tau
 from random import Random
 
-from forms import GRAPHITE, STEEL, Vector, cut_rect, fillet, fitting, handle, inset, medmark, octagon, panel, ring, screen, slashes, strip, ticks
+from forms import GRAPHITE, STEEL, Vector, cut_rect, fillet, fitting, handle, inset, medmark, octagon, panel, ring, screen, slashes, strip, ticks, wall_case
 from green import crown, limb, rosette, soil
 from habitat import bowl as pan_of_toilet
 
@@ -1184,18 +1184,8 @@ def shard(p, x, y, z, r, h, lean=(0.0, 0.0), slot="emit_a", shade=1.0, sides=6, 
         p.face(slot, [rings[1][i], rings[1][j], tip], shade=0.45 * shade if i % 2 else shade)
 
 
-@fitting("cabin.finds", (1.5, 0.5, 1.25), "Shelf of finds from the journey: stones, a shell, a glowing crystal, a fossil", "cabin")
-def _(p):
-    b = 0.24
-    for x in (-0.735, -0.245, 0.245, 0.735):
-        p.box("primary", (x - 0.014, x + 0.014), (-0.22, b), (0, 0.96), 0.006)
-    p.box("secondary", (-0.735, 0.735), (b - 0.02, b), (0.04, 0.95), 0, 1, BLUE * 1.2)
-    with p.pin("wood"):
-        for z in (0.05, 0.50):
-            p.box("primary", (-0.722, 0.722), (-0.22, b - 0.018), (z, z + 0.028), 0.004)
-        p.box("primary", (-0.75, 0.75), (-0.235, b + 0.002), (0.945, 0.985), 0.010, 2, 1.05)
-    for z in (0.485, 0.932):
-        p.box("emit_b", (-0.70, 0.70), (-0.20, -0.18), (z, z + 0.012), 0)
+def found(p):
+    """What a journey brings home, on the two boards."""
     # Lower row: a chest, a fossil slab, a round stone.
     with p.pin("wood"):
         p.box("secondary", (-0.66, -0.32), (-0.16, 0.14), (0.078, 0.26), 0.010, shade=1.6)
@@ -1230,6 +1220,23 @@ def _(p):
         rock(p, 21, 0.52, 0.0, 0.528, 0.065, "accent", 1.0)
     with p.pin("cargo:amber"):
         rock(p, 23, 0.64, 0.06, 0.528, 0.055, "primary", 1.1)
+
+
+@fitting("cabin.finds", (1.5, 0.5, 1.25), "Shelf of finds from the journey: stones, a shell, a glowing crystal, a fossil", "cabin")
+def finds(p, bare=False):
+    """bare: its six places are free, for a ship, where the things of the player stand there."""
+    b = 0.24
+    for x in (-0.735, -0.245, 0.245, 0.735):
+        p.box("primary", (x - 0.014, x + 0.014), (-0.22, b), (0, 0.96), 0.006)
+    p.box("secondary", (-0.735, 0.735), (b - 0.02, b), (0.04, 0.95), 0, 1, BLUE * 1.2)
+    with p.pin("wood"):
+        for z in (0.05, 0.50):
+            p.box("primary", (-0.722, 0.722), (-0.22, b - 0.018), (z, z + 0.028), 0.004)
+        p.box("primary", (-0.75, 0.75), (-0.235, b + 0.002), (0.945, 0.985), 0.010, 2, 1.05)
+    for z in (0.485, 0.932):
+        p.box("emit_b", (-0.70, 0.70), (-0.20, -0.18), (z, z + 0.012), 0)
+    if not bare:
+        found(p)
     # On top: a brass sky ring, a plant, a stone.
     p.lathe("metal", [(0.06, 0.985), (0.06, 0.995), (0.012, 1.005), (0.010, 1.03)], (-0.45, 0.02), 14)
     with p.pin("cargo:amber"):
@@ -1483,6 +1490,37 @@ def _(p):
     p.use(0, 0, 180, "lie")
     p.solid((-0.45, -0.88, 0.46, 0.88, 0.62))
     p.light(0.06, 0.1, 1.05, "cool", 8, 0.1)
+
+
+@fitting("cabin.camera", (0.25, 0.25, 2.0), "Camera on a post at the wall, for the screens of the ship", "cabin")
+def _(p):
+    # Foot, post and cable; the back is against the wall.
+    p.box("dark", (-0.125, 0.125), (-0.125, 0.125), (0, 0.05), 0.012, 1, skip="d")
+    p.box("primary", (-0.105, 0.105), (-0.095, 0.12), (0.045, 0.26), 0.022, 2, skip="d")
+    p.box("accent", (-0.107, 0.107), (-0.097, 0.10), (0.20, 0.225), 0.005)
+    p.box("metal", (-0.055, 0.055), (0.0, 0.11), (0.25, 1.84), 0.014, 1, STEEL)
+    for z in (0.62, 1.12, 1.56):
+        p.box("primary", (-0.075, 0.075), (-0.015, 0.12), (z, z + 0.09), 0.012, 1)
+    p.tube("dark", fillet([(0.085, 0.06, 0.24), (0.085, 0.06, 1.72), (0.02, 0.06, 1.80)], 0.03), 0.014, 6)
+    # A knee that carries the head clear of the post.
+    p.prism("trim", [(0.11, 1.66), (0.11, 1.98), (-0.14, 1.98), (-0.17, 1.93), (-0.02, 1.66)], -0.06, 0.06, "x", 0.014, 2)
+    p.cylinder("metal", (0, -0.10), 0.07, (1.88, 1.99), 14, 0.01, STEEL, bottom=True)
+    with p.at(0, -0.10, 1.86, 0, 0.42):
+        p.box("dark", (-0.125, 0.125), (-0.24, 0.20), (-0.12, 0.04), 0.025, 2)
+        p.prism("primary", [(-0.16, -0.03), (-0.16, 0.06), (-0.105, 0.115), (0.105, 0.115), (0.16, 0.06), (0.16, -0.03)], -0.30, 0.18, "y", 0.02, 2)
+        p.box("secondary", (-0.105, 0.105), (-0.14, 0.12), (0.11, 0.128), 0.006, skip="d")
+        p.box("accent", (-0.163, 0.163), (0.03, 0.08), (-0.028, 0.05), 0.005)
+        with p.at(0, -0.24, -0.04, 0, pi / 2):
+            p.lathe("metal", [(0.10, 0.0), (0.10, 0.075), (0.082, 0.085), (0.082, 0.05), (0, 0.05)], sides=18, shade=STEEL * 1.6)
+            p.lathe("emit_a", [(0.080, 0.052), (0.078, 0.066), (0.060, 0.066), (0.058, 0.052)], sides=18)
+            p.lathe("dark", [(0.055, 0.05), (0.048, 0.072), (0.02, 0.082), (0, 0.084)], sides=14)
+
+
+@fitting("cabin.screen.wall", (2.0, 0.25, 1.5625), "Wall screen on two arms, two tiles wide, for a camera or a page of the ship", "cabin")
+def _(p):
+    x, z, w, h = glass = -0.80, 0.535, 1.60, 0.90
+    wall_case(p, 0.125, glass, out=0.22, gap=0.06, arm=0.125, cable=False)
+    p.light(0, -0.4, z + h / 2, "cool", 4, 0.3)
 
 
 @fitting("cabin.scanner", (2.5, 0.5, 1.6), "Wall scanner: a wide screen with a body outline, two arms and a chart", "cabin", "medical")

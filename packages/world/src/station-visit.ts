@@ -15,8 +15,16 @@ import { canReachOnDeck } from "@sidereal/sim/construction-collision";
 import { stationBeamModel, stationDeckFrame } from "@sidereal/sim/station-walk";
 import { withStanding } from "@sidereal/sim/prefab-beam";
 import { factoryCover } from "./factory-floor-space";
+import { stationGantries } from "@sidereal/sim/gantry";
+import { CLOSED_PASSAGES } from "@sidereal/sim/station-structure";
+import { joinsDecks } from "@sidereal/sim/station-ways";
+import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
 import { stationPassages } from "./station-passages";
-import { stationPersonRooms, stationRoomsInView } from "./station-ways";
+import {
+  stationPersonRooms,
+  stationRoomsOfPerson,
+  stationRoomsToSend,
+} from "./station-ways";
 import { stationStructureFor } from "./station-plans";
 
 type Db = ViewCtx<InferSchema<typeof world>>["db"];
@@ -27,6 +35,7 @@ export type StationReadContext = {
         Db,
         | "stationPlanHost"
         | "stationVisit"
+        | "stationSight"
         | "stationBerthClaim"
         | "stationHatch"
         | "constructionInstance"
@@ -91,6 +100,24 @@ export function stationPlaceOf(ctx: StationReadContext, characterId: string) {
   const actor = ctx.db.character.id.find(characterId);
   return actor ? stationPlace(ctx, actor) : undefined;
 }
+/** Metres over the floor of the deck, on a gantry and its stairs; else 0. */
+export const upOnGantryM = (
+  place: Pick<StationPlace, "station" | "deck" | "visit">,
+) =>
+  stationGantries(place.station.plan).has(place.visit.linkId)
+    ? place.visit.z - stationDeckElevation(place.station.plan, place.deck)
+    : 0;
+/** Lies on the floor of this deck or up on one of its gantries. */
+export function sameStorey(
+  place: Pick<StationPlace, "station" | "deck">,
+  elevationM: number,
+) {
+  const { plan } = place.station,
+    up = elevationM - stationDeckElevation(plan, place.deck);
+  return stationGantries(plan).size > 0 && up > -0.05 && up < plan.clearHeightM;
+}
+/** From higher up nobody reaches what stands on the floor. */
+const REACH_DOWN_M = 0.6;
 /** Nothing solid between a person and a point on their deck, within reach. */
 export const stationReach = (
   ctx: StationReadContext,
@@ -99,6 +126,7 @@ export const stationReach = (
   maximumM: number,
 ) =>
   at.deck === place.deck &&
+  upOnGantryM(place) <= REACH_DOWN_M &&
   canReachOnDeck(
     stationFrame(ctx, place),
     {
@@ -158,7 +186,7 @@ export function stationDeckOf(ctx: StationReadContext, characterId: string) {
  * must ask this for each row.
  */
 export function stationSight(ctx: StationReadContext, place: StationPlace) {
-  const rooms = stationRoomsInView(ctx, place);
+  const rooms = stationRoomsToSend(ctx, place);
   return {
     rooms,
     seesRoom: (roomId: string) => rooms.has(roomId),
@@ -166,18 +194,24 @@ export function stationSight(ctx: StationReadContext, place: StationPlace) {
       const room = place.station.roomAt(at.deck, at.x, at.y);
       return !!room && rooms.has(room.id);
     },
+    /** For what may also lie or hang in the hatch to a ship, where no room is. */
+    seesThing: (at: { deck: number; x: number; y: number }) =>
+      stationPersonRooms(ctx, {
+        station: place.station,
+        stationId: place.stationId,
+        ...{ deck: at.deck, x: at.x, y: at.y, visit: { linkId: "" } },
+      }).some((id) => rooms.has(id)),
     /** For people instead of `sees`: on a stair they are seen from both decks, in
      * a lift with shut doors only by who rides with them. */
     seesPerson: (other: {
       deck: number;
       x: number;
       y: number;
-      visit: { linkId: string };
+      visit: { characterId: string; linkId: string };
     }) =>
-      (!!place.visit.linkId && other.visit.linkId === place.visit.linkId) ||
-      stationPersonRooms(ctx, { ...place, ...other }).some((id) =>
-        rooms.has(id),
-      ),
+      (other.visit.linkId === place.visit.linkId &&
+        joinsDecks(stationWaysOf(place.station), place.visit.linkId)) ||
+      stationRoomsOfPerson(ctx, place, other).some((id) => rooms.has(id)),
   };
 }
 /** The place in the shape of a ship's `construction_location` row. */
@@ -245,6 +279,8 @@ export function stationShotModel(
     station,
     visit.deck,
     stationPassages(ctx, visit.stationId, visit.hangarId),
+    // Somebody up on a gantry shoots over the machines below.
+    upOnGantryM({ station, deck: visit.deck, visit }),
   );
   const lines = factoryCover(ctx, visit.stationId, visitDeckId(visit));
   return model && withStanding(model, () => lines);
@@ -254,6 +290,7 @@ export const stationFrame = (
   ctx: StationReadContext,
   place: Pick<StationPlace, "station" | "stationId" | "deck"> & {
     hangarId?: string;
+    visit?: { linkId: string };
   },
   at?: { x: number; y: number },
 ) => ({
@@ -261,8 +298,12 @@ export const stationFrame = (
     place.station,
     place.stationId,
     place.deck,
-    stationPassages(ctx, place.stationId, place.hangarId),
+    // Up on a gantry there are no doors, and nothing that comes and goes.
+    stationGantries(place.station.plan).has(place.visit?.linkId ?? "")
+      ? CLOSED_PASSAGES
+      : stationPassages(ctx, place.stationId, place.hangarId),
     at,
+    place.visit?.linkId,
   )!,
   // Where a body is said to stand; in an own hangar its deck has the ship in its name.
   deckId: stationDeckId(place.stationId, place.deck, place.hangarId),

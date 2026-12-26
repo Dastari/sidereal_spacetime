@@ -79,7 +79,7 @@ export interface StationRoofField {
 }
 /** Below this size on screen a station is drawn as its far version; it has to be
  * a good deal larger again before the near one comes back. */
-const FAR_PX = 130,
+const FAR_PX = 150,
   NEAR_PX = FAR_PX * 1.15;
 /** Of a frame, for the outside of the station the player is in, and for the far
  * version of others. */
@@ -920,6 +920,15 @@ export function createStationExteriors(
     setHangar(stationId: string, hangar: StationHangarSeen | undefined) {
       if (hangar) hangars.set(stationId, hangar);
       else hangars.delete(stationId);
+    },
+    /** How far the station stands above its place (m). */
+    liftM: (stationId: string) => hangars.get(stationId)?.liftM ?? 0,
+    /** The outside while a hatch is shut over the viewer and none of it is drawn. */
+    outsideHidden(stationId: string): TransformNode | undefined {
+      const built = entries.get(stationId)?.built;
+      return hangars.get(stationId)?.alone
+        ? (built?.far ?? built?.near)
+        : undefined;
     },
     /** `origin` is the world point the scene is drawn around. True when what
      * is drawn changed other than by moving. */

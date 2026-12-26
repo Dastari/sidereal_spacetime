@@ -338,7 +338,7 @@ export function createMessageThread(
     if (chat) {
       c.save();
       framePath(ui, box, 0.5, 7);
-      c.fillStyle = own ? selectedFill : alpha(colors.raised, 0.75);
+      c.fillStyle = own ? selectedFill() : alpha(colors.raised, 0.75);
       if (m.state === "sending") c.globalAlpha = 0.6;
       c.fill();
       c.strokeStyle = failed

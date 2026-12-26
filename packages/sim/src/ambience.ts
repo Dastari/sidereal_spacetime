@@ -5,8 +5,8 @@
  */
 import {
   AMBIENCE_LOOKS,
-  ambienceLook,
   CLEAR_AMBIENCE,
+  fullAreaAmbience,
   type AmbienceFog,
   type AmbienceLight,
   type AmbienceMusic,
@@ -28,6 +28,7 @@ import {
   type SpaceRegion,
 } from "./space-background";
 
+export { fullAreaAmbience };
 type Writable<T> = {
   -readonly [K in keyof T]: T[K] extends AmbienceRgb
     ? [number, number, number]
@@ -41,16 +42,19 @@ export interface Ambience {
   light: Readonly<AmbienceLight>;
   /** Flecks beside the ship, 0 to 1. */
   dust: number;
-  storm: Readonly<AmbienceStorm>;
+  storm: Readonly<PacedStorm>;
   /** Undefined: the usual music. */
   music?: AmbienceMusic;
   /** Only those that are there. */
   effects: readonly ScreenEffect[];
 }
+/** `pace`: strikes a minute as the area has them. `perMinute` glides, so at an edge it says only how much of the
+ * storm is there: a pace that changes all the time would make other strikes in each picture. */
+type PacedStorm = AmbienceStorm & { pace?: number };
 interface Mixed {
   fog: Writable<AmbienceFog>;
   light: Writable<AmbienceLight>;
-  storm: Writable<AmbienceStorm>;
+  storm: Writable<PacedStorm>;
   dust: number;
   /** One number for each of AREA_SCREEN_EFFECTS. */
   effects: number[];
@@ -61,10 +65,13 @@ const clear = (): Mixed => ({
     ...CLEAR_AMBIENCE.fog,
     color: copyRgb(CLEAR_AMBIENCE.fog.color),
     glow: copyRgb(CLEAR_AMBIENCE.fog.glow),
+    threadColor: copyRgb(CLEAR_AMBIENCE.fog.threadColor!),
+    fleck: copyRgb(CLEAR_AMBIENCE.fog.fleck!),
   },
   light: {
     ...CLEAR_AMBIENCE.light,
     ambientTint: copyRgb(CLEAR_AMBIENCE.light.ambientTint),
+    rockTint: copyRgb(CLEAR_AMBIENCE.light.rockTint!),
   },
   storm: {
     ...CLEAR_AMBIENCE.storm,
@@ -74,22 +81,6 @@ const clear = (): Mixed => ({
   effects: AREA_SCREEN_EFFECTS.map(() => 0),
 });
 
-/** An area's own values on top of the ready look it names. */
-export function fullAreaAmbience(a: AreaAmbience): AreaAmbience {
-  const look = ambienceLook(a.look)?.ambience;
-  if (!look) return a;
-  const both = <T extends object>(x?: T, y?: T) =>
-    x || y ? ({ ...x, ...y } as T) : undefined;
-  return {
-    ...a,
-    fog: both(look.fog, a.fog),
-    light: both(look.light, a.light),
-    storm: both(look.storm, a.storm),
-    effects: both(look.effects, a.effects),
-    dust: a.dust ?? look.dust,
-    music: a.music ?? look.music,
-  };
-}
 /** Moves `now` towards `to` by `share`, in place. `own` 0 to 1 is how much of `now` can be seen: a colour of
  * something that is not there yet is taken over at once. */
 function towards<T extends object>(now: T, to: Partial<T>, share: number) {
@@ -128,7 +119,11 @@ function towardsSeen<K extends string, T extends { [P in K]: number }>(
 function mix(now: Mixed, a: AreaAmbience, share: number) {
   if (a.fog) towardsSeen(now.fog, a.fog as never, "density", share);
   if (a.light) towards(now.light, a.light as never, share);
-  if (a.storm) towardsSeen(now.storm, a.storm as never, "perMinute", share);
+  if (a.storm) {
+    const { pace = a.storm.perMinute, ...storm }: Partial<PacedStorm> = a.storm;
+    towardsSeen(now.storm, storm as never, "perMinute", share);
+    if (pace && share > 0) now.storm.pace = pace;
+  }
   if (a.dust !== undefined) now.dust += (a.dust - now.dust) * share;
   if (a.effects)
     AREA_SCREEN_EFFECTS.forEach((name, i) => {
@@ -218,7 +213,9 @@ export function createAmbienceGlide() {
   const step = (from: Mixed, to: Mixed, share: number) => {
     towardsSeen(from.fog, to.fog, "density", share);
     towards(from.light, to.light, share);
-    towardsSeen(from.storm, to.storm, "perMinute", share);
+    const { pace, ...storm } = to.storm;
+    towardsSeen(from.storm, storm, "perMinute", share);
+    if (pace) from.storm.pace = pace;
     from.dust += (to.dust - from.dust) * share;
     towards(from.effects, to.effects, share);
   };
@@ -276,11 +273,19 @@ export interface AmbienceStrike {
   readonly age: number;
   /** In the fog beside the ship; else far away in the backdrop. */
   readonly near: boolean;
+  /** Far below or behind the fog: no crack is seen, only a large glow that swells and sinks. */
+  readonly deep: boolean;
   readonly seed: number;
+  /** Seconds from its beginning until the last of its glow is gone. */
+  readonly lastsS: number;
 }
-/** Seconds of a slot that holds one strike or none, and how long one is seen. */
-const SLOT_S = 1;
+/** How long the flash of a strike is seen; its glow stays in the fog after it. */
 export const STRIKE_S = 0.9;
+/** Of the time from one near strike to the next: how much a strike may come later than its turn. With 22 s
+ * there are 14 to 30 s between two. */
+const LATER = 4 / 11,
+  /** More near strikes a minute would be a flicker. */
+  MOST_A_MINUTE = 6;
 /** Seconds in which the crack runs from its beginning to its end, and how much of it is there at once. */
 const RUN_S = 0.07,
   RUN_FROM = 0.2;
@@ -314,6 +319,22 @@ export function strikeBranches(seed: number): StrikeBranch[] {
     };
   });
 }
+/** The large turns of a strike, sideways at even steps along its way: between them it is a soft curve. Picture
+ * and glow read the same, so that the glow lies where the crack was. */
+const TURNS = 5,
+  TURN_WIDE = 0.42;
+export const strikeTurns = (seed: number) =>
+  Array.from(
+    { length: TURNS },
+    (_, i) => (hash(seed, 71 + i) - 0.5) * TURN_WIDE,
+  );
+/** How far sideways a strike is at `along` of its way, -1 to 1. */
+export function strikeBend(turns: readonly number[], along: number) {
+  const at = ((Math.max(-1, Math.min(1, along)) + 1) / 2) * (turns.length - 1),
+    i = Math.min(turns.length - 2, Math.floor(at)),
+    f = at - i;
+  return turns[i]! + (turns[i + 1]! - turns[i]!) * f * f * (3 - 2 * f);
+}
 /** The flashes of a strike: when each begins, how bright it is, and how fast it fades. */
 export const strikePeaks = (seed: number) =>
   [
@@ -325,28 +346,66 @@ const hash = (n: number, salt: number) => {
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
-/** The strike of this moment, if there is one. `clockS` is the time of day, equal for everybody. No two
- * slots after each other have one, and each has two peaks: never three flashes in a second. */
+/** The strike of this moment, if there is one. `clockS` is the time of day, equal for everybody. Strikes close
+ * by come `perMinute` times, and half way between two of them there is one far away. Each has two peaks and
+ * the next is seconds later: never three flashes in a second. */
 export function strikeAt(
   storm: Pick<AmbienceStorm, "perMinute">,
   clockS: number,
 ): AmbienceStrike | undefined {
   if (storm.perMinute <= 0) return undefined;
-  const chance = 1 - Math.cbrt(1 - 3 * Math.min(1 / 3, storm.perMinute / 60)),
-    n = Math.floor(clockS / SLOT_S),
-    own = hash(n, 1);
-  if (own >= chance || own >= hash(n - 1, 1) || own >= hash(n + 1, 1))
-    return undefined;
-  const age = clockS - n * SLOT_S - hash(n, 2) * (SLOT_S - STRIKE_S);
-  if (age < 0 || age > STRIKE_S) return undefined;
-  return {
-    ...{ n, age, near: hash(n, 3) < 0.45 },
-    seed: Math.floor(hash(n, 6) * 1e6),
-  };
+  const turnS = 60 / Math.min(MOST_A_MINUTE, storm.perMinute),
+    k = Math.floor(clockS / turnS),
+    closeAt = (k: number) => (k + LATER * hash(k, 2)) * turnS,
+    begins = (n: number) =>
+      n % 2 === 0
+        ? closeAt(n / 2)
+        : (closeAt((n - 1) / 2) + closeAt((n + 1) / 2)) / 2 +
+          (hash(n, 4) - 0.5) * Math.min(2, turnS / 11);
+  for (let n = 2 * k + 1; n >= 2 * k - 1; n--) {
+    const age = clockS - begins(n);
+    if (age < 0) continue;
+    // It glows as long as its thunder echoes (`storm-sounds.ts`: 11 s close by; a deep one is heard 3 to 6 s
+    // after its light and rolls longer), and never into the next strike.
+    const near = n % 2 === 0,
+      deep = !near && hash(n, 3) < 0.6,
+      lastsS = Math.min(
+        (deep ? 15 : 10.8) + 1.2 * hash(n, 5),
+        begins(n + 1) - begins(n) - 0.2,
+      );
+    if (age > lastsS) return undefined;
+    return {
+      ...{ n, age, near, deep, lastsS },
+      seed: Math.floor(hash(n, 6) * 1e6),
+    };
+  }
+  return undefined;
 }
-/** How bright a strike is, 0 to 1: a flash, a weaker second one, and an afterglow. With `calm` it only swells
- * and fades, much weaker, for players who want fewer flashes. */
-export function strikeLight({ age, seed }: AmbienceStrike, calm = false) {
+/** How bright a strike is, 0 to 1: a flash and a weaker second one. With `calm` it only swells and fades, much
+ * weaker, for players who want fewer flashes. A deep one always only swells and sinks. */
+export function strikeLight(
+  {
+    age,
+    seed,
+    deep,
+    lastsS,
+  }: Pick<AmbienceStrike, "age" | "seed"> &
+    Partial<Pick<AmbienceStrike, "deep" | "lastsS">>,
+  calm = false,
+) {
+  if (deep) {
+    if (age < 0 || !lastsS || age > lastsS) return 0;
+    const up = Math.min(1, age / 0.6),
+      out = Math.min(1, (lastsS - age) / 1.2);
+    return (
+      (calm ? 0.4 : 0.75) *
+      up *
+      up *
+      (3 - 2 * up) *
+      Math.exp(-Math.max(0, age - 0.6) / 4) *
+      out
+    );
+  }
   if (age < 0 || age > STRIKE_S) return 0;
   const end = Math.min(1, (STRIKE_S - age) / 0.2);
   if (calm) return 0.28 * Math.sin((Math.PI * age) / STRIKE_S) ** 2;
@@ -358,4 +417,39 @@ export function strikeLight({ age, seed }: AmbienceStrike, calm = false) {
         Math.exp(-(age - atS) / fallS),
   );
   return Math.min(1, Math.max(...lit)) * end;
+}
+/** Two faint flickers deep in the cloud after a strike: seconds after its beginning, how bright, and where along
+ * its way (-1 to 1). They rise and fall softly. */
+export const strikeFlickers = (seed: number) =>
+  [
+    { atS: 1.3 + 0.9 * hash(seed, 61), level: 0.34, along: hash(seed, 62) },
+    { atS: 3.4 + 1.6 * hash(seed, 63), level: 0.22, along: -hash(seed, 64) },
+  ] as const;
+/** The glow that a strike leaves in the fog along its way: 0 to 1, it sinks until `lastsS`. And the flicker in
+ * it, which `calm` leaves out. */
+export function strikeGlow(
+  { age, seed, lastsS }: Pick<AmbienceStrike, "age" | "seed" | "lastsS">,
+  calm = false,
+) {
+  if (age < 0 || age >= lastsS) return { light: 0, flicker: 0, along: 0 };
+  // Quick at first, then a long dim rest.
+  const sinks = (1 - age / lastsS) ** 1.7,
+    up = Math.min(1, age / 0.25);
+  let flicker = 0,
+    along = 0;
+  if (!calm)
+    for (const f of strikeFlickers(seed)) {
+      const t = age - f.atS;
+      if (t < 0) continue;
+      const light =
+        f.level *
+        Math.min(1, t / 0.12) *
+        Math.exp(-Math.max(0, t - 0.12) / 0.45) *
+        Math.min(1, (lastsS - age) / 0.5);
+      if (light > flicker) ((flicker = light), (along = f.along));
+    }
+  return {
+    light: (calm ? 0.5 : 1) * up * sinks * (0.92 + 0.08 * Math.sin(age * 2.3)),
+    ...{ flicker, along },
+  };
 }

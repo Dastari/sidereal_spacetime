@@ -6,7 +6,8 @@ import {
 import type { GameUIState } from "./index";
 import type { CanvasUI } from "./toolkit";
 import { palette } from "./toolkit";
-import { drawText } from "./kit/display/text";
+import { drawText, textWidth } from "./kit/display/text";
+import type { Rect } from "./layout";
 
 type Body = GameUIState["destinations"][number];
 export type ChartPoint = { x: number; y: number };
@@ -87,7 +88,8 @@ export function drawBodies(
   c.save();
   c.imageSmoothingEnabled = true;
   c.imageSmoothingQuality = "high";
-  const labels: ChartPoint[] = [];
+  const labels: ChartPoint[] = [],
+    boxes: Rect[] = [];
   for (const {
     pixel: { x, y },
     radius,
@@ -125,8 +127,11 @@ export function drawBodies(
         continue;
       drawText(ui, label, lx, ly, { size: 13, width: 96, align: "center" });
       labels.push({ x: lx, y: ly });
+      const w = Math.min(96, textWidth(ui, label, 13));
+      boxes.push({ x: lx - w / 2, y: ly, w, h: 17 });
       break;
     }
   }
   c.restore();
+  return boxes;
 }

@@ -1,6 +1,10 @@
 /** Shared drawing and layout pieces for this section. Not part of the public kit. */
 import { uiTheme } from "@sidereal/ui/theme";
-import { controlCornerCut } from "../../component-state";
+import {
+  addOutline,
+  controlCornerCut,
+  cornerShare,
+} from "../../component-state";
 import type { GlassA11yMeta } from "../../glass-focus";
 import { drawHudIcon, type HudIconKind } from "../../hud-icons";
 import type { Rect } from "../../layout";
@@ -555,16 +559,8 @@ export function chamfer(ui: CanvasUI, r: Rect, cut = 6) {
 }
 /** Add a chamfered outline to the current path, for example to cut a hole. */
 export function chamferTo(c: CanvasUI["ctx"], r: Rect, cut = 6) {
-  const k = controlCornerCut(r.w, r.h, cut);
-  c.moveTo(r.x + k, r.y);
-  c.lineTo(r.x + r.w - k, r.y);
-  c.lineTo(r.x + r.w, r.y + k);
-  c.lineTo(r.x + r.w, r.y + r.h - k);
-  c.lineTo(r.x + r.w - k, r.y + r.h);
-  c.lineTo(r.x + k, r.y + r.h);
-  c.lineTo(r.x, r.y + r.h - k);
-  c.lineTo(r.x, r.y + k);
-  c.closePath();
+  const k = controlCornerCut(r.w, r.h, cut * cornerShare());
+  addOutline(c, r.x, r.y, r.w, r.h, k);
 }
 
 /** Fill, edge and focus ring shared by rows, tabs and rail items. */
@@ -802,6 +798,15 @@ export function scrollView(
   }
   track.id = focus?.id ?? "";
   ui.hits.length = before;
+  // A finger scrolls the list wherever it starts: between the rows and on them. A tap
+  // still presses a row.
+  const pan =
+    ui.pointerType === "touch" && state.limit > 0
+      ? {
+          drag: (_: number, dy: number) => to(state.offset - dy),
+          drop: () => {},
+        }
+      : undefined;
   ui.hits.push({
     id: `${id}-scroll`,
     label: "",
@@ -810,23 +815,16 @@ export function scrollView(
     surface: true,
     action: () => {},
     wheel: state.limit > 0 ? wheel : undefined,
+    ...pan,
   });
   for (const hit of own) {
     const x = Math.max(r.x, hit.rect.x),
       y = clamp(hit.rect.y, r.y, r.y + r.h);
     const w = Math.max(0, Math.min(r.x + r.w, hit.rect.x + hit.rect.w) - x),
       h = Math.max(0, Math.min(r.y + r.h, hit.rect.y + hit.rect.h) - y);
-    // A finger that starts on a row scrolls the list; a tap still presses it.
-    const pan =
-      ui.pointerType === "touch" && state.limit > 0 && !hit.drag && !hit.change
-        ? {
-            drag: (_: number, dy: number) => to(state.offset - dy),
-            drop: () => {},
-          }
-        : undefined;
     ui.hits.push({
       ...hit,
-      ...pan,
+      ...(hit.drag || hit.change ? undefined : pan),
       wheel: hit.wheel ?? (state.limit > 0 ? wheel : undefined),
       rect: { x, y, w, h },
     });

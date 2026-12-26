@@ -273,7 +273,7 @@ const LOOK_B = {
 };
 
 function configureStarterWren(f: ReturnType<typeof fixture>) {
-  const wren = prefabShipSpawner("fed.s.wren")!;
+  const wren = prefabShipSpawner("fed.s.wren-plan")!;
   f.as(SHIP_OPERATOR);
   setStarterPrefab(f.ctx, {
     operationId: "policy-wren-294",

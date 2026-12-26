@@ -2,7 +2,11 @@ import { inHangarRoom } from "@sidereal/sim/station-pad";
 /** Doors, lifts and combat drones of the station the player is on (#490). The
  * renderer hands over what moves in each frame, so sound and picture start
  * together; the drones come with the accepted rows. Nothing here decides. */
-import type { SceneState, StationMoment } from "@sidereal/render";
+import type {
+  SceneState,
+  StationCraneRow,
+  StationMoment,
+} from "@sidereal/render";
 import type {
   SoundCue,
   SoundFrom,
@@ -20,14 +24,15 @@ import {
   type StationLiftState,
 } from "@sidereal/sim/station-lift";
 import {
+  stationToWing,
   wingToStation,
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
 import type { StationDoorway, StationShaft } from "@sidereal/sim/station-ways";
+import { createCraneSounds } from "./station-crane-sounds";
 import { stationWaysOf } from "@sidereal/sim/station-ways-passages";
 import {
   createSoundPaths,
-  heardM,
   stationSoundPlan,
   type SoundPaths,
   type SoundWay,
@@ -83,23 +88,26 @@ const DRONE_BEDS: Record<
   brute: { kind: "drone-heavy", rate: 1, level: 1 },
 };
 const DRONE_CUES: SoundCue[] = ["drone-wake", "drone-alert", "drone-down"];
-/** The security siren: full where the lights turn red (#879), and from there on it goes over into the
- * same calls heard down the hall. After four pairs the level drops. */
-const SIREN = {
-  level: 0.5,
-  later: 0.28,
-  laterS: 16,
-  /** Metres of the way from the one to the other. */
-  overM: 12,
-  /** Nobody on this deck misses it: it never gets farther away than this. */
-  farM: 30,
-};
 /** A camera that is shot to pieces, and its wires that touch now and then. */
 const CAMERA_FAULTS = {
   break: { cue: "drone-down", level: 0.75, rate: 1.35 },
   spark: { cue: "fault", level: 0.22, rate: 1.25 },
 } satisfies Record<string, { cue: SoundCue; level: number; rate: number }>;
 const CAMERA_CUES = Object.values(CAMERA_FAULTS).map(({ cue }) => cue);
+
+/** The calls of the panels (#1816). They hang everywhere, so a call comes from no side. */
+const CALLS = {
+  /** Everybody out: again after so many seconds. */
+  againS: 8,
+  out: 0.466,
+  /** Later ones are softer: by then everybody knows. */
+  outLater: 0.29,
+  laterS: 40,
+  clear: 0.453,
+  notice: 0.389,
+  /** Under it the panels turn their page. */
+  turn: 0.32,
+} as const;
 
 export const falloff = (metres: number) => 1 / (1 + metres / 8);
 const since = (now: bigint, then: bigint) => Number(now - then) / 1e6;
@@ -123,6 +131,8 @@ export function createStationSounds(
 ) {
   let place = "",
     stair = false,
+    ladder = false,
+    craneRows: readonly StationCraneRow[] = [],
     privateBay = false,
     loadAt = 0,
     ways: SoundCue[] = [],
@@ -132,14 +142,16 @@ export function createStationSounds(
     heardOn: CompiledStation | undefined,
     movesUntil = 0,
     easedAt = 0,
-    /** Seconds of `steady` at the first second of the clock of the station. */
-    epochS: number | undefined,
-    siren: { distance: number; pan: number; muffle: number } | undefined;
+    localAlert: { sinceMs: number; audible: boolean } | undefined,
+    /** What the panels said last. */
+    called: { level: string; atS: number } | undefined,
+    callAt = Infinity;
   const doors = new Map<string, StationDoorState>(),
     lifts = new Map<string, StationLiftState>(),
     stopped = new Map<string, bigint>(),
     drones = new Map<string, string>(),
-    droneSaid = new Map<string, number>();
+    droneSaid = new Map<string, number>(),
+    cranes = createCraneSounds(play);
 
   /** How loud a sound arrives, on which side, and through what. */
   function arrives(way: SoundWay | undefined) {
@@ -301,7 +313,10 @@ export function createStationSounds(
       cues.add(`${kind}-open`).add(`${kind}-close`);
       if (shaft.spec.capacity) cues.add("lift-arrive").add("cabin-stop");
     }
-    if (all.stairs.size) cues.add("grating");
+    if (all.stairs.size || all.gantries.size) cues.add("grating");
+    for (const { gantry } of all.gantries.values())
+      if (gantry.stairs.some(({ kind }) => kind === "ladder"))
+        cues.add("ladder-hand").add("ladder-foot");
     ways = [...cues];
   }
 
@@ -358,51 +373,69 @@ export function createStationSounds(
     );
   }
 
-  /** The two recordings run side by side in step, so that going from one to the other is no jump. */
-  function sound(s: SceneState): Loops {
+  /** One call on entering the affected area, even with several panels.
+   * Keep its identity while out of reach so that walking back cannot retrigger it. */
+  function alertNearby(s: SceneState) {
     const alarm = s.stationAlarm;
-    if (!alarm || epochS === undefined) {
-      if (siren)
-        play(
-          "station-alarm-end",
-          falloff(siren.distance) * 0.6,
-          siren.pan,
-          0,
-          1,
-          {
-            muffle: siren.muffle,
-          },
-        );
-      siren = undefined;
-      return [];
+    if (!alarm || !paths) {
+      localAlert = undefined;
+      return;
     }
-    const way = placeOf(s, alarm.x, alarm.y, { deck: alarm.deck }),
-      beyond = Math.max(0, heardM(way) - ALARM_REACH_M),
-      far = Math.min(1, beyond / SIREN.overM),
-      sinceS = epochS + alarm.sinceMs / 1000,
-      level = steady() - sinceS < SIREN.laterS ? SIREN.level : SIREN.later;
-    siren = {
-      distance: Math.min(beyond, SIREN.farM),
-      // In the rooms where it sounds it comes from all sides.
-      pan: panOf(way.x, way.y) * far,
-      muffle: beyond ? Math.min(way.shut, 1) : 0,
+    const way = paths.from(alarm.x, alarm.y, alarm.deck);
+    // While everybody has to leave, only the call for that is heard, and this one is not made up for.
+    const leaving = s.stationState?.level === "evacuation",
+      audible =
+        !leaving && !!way && way.shut === 0 && way.metres <= ALARM_REACH_M;
+    if (localAlert?.sinceMs === alarm.sinceMs) {
+      localAlert.audible = audible;
+      return;
+    }
+    localAlert = undefined;
+    if (!audible && !leaving) return;
+    const call = { sinceMs: alarm.sinceMs, audible };
+    localAlert = call;
+    if (!way || !audible) return;
+    play("guide-alert", 0.398, panOf(way.x, way.y), 0, 1, {
+      stillActive: () => localAlert === call && call.audible,
+    });
+  }
+
+  /** One call when the panels change, and one again and again while everybody has to leave. Whoever
+   * arrives later hears only that one. */
+  function panelCalls({ stationState: row, stationAlarm }: SceneState) {
+    const time = steady(),
+      level = row?.level ?? "normal",
+      before = called;
+    const say = (cue: SoundCue, loud: number) => {
+      const now = called;
+      play(cue, loud, 0, 0, 1, { stillActive: () => called === now });
     };
-    const { pan, muffle, distance } = siren;
-    return (
-      [
-        ["station-alarm-near", Math.cos((far * Math.PI) / 2)],
-        ["station-alarm-far", Math.sin((far * Math.PI) / 2)],
-      ] as const
-    ).map(([kind, share]) => ({
-      ...{ kind, distance, pan, muffle, sinceS },
-      level: level * share,
-    }));
+    if (before?.level !== level) {
+      called = { level, atS: time };
+      callAt = level === "evacuation" ? time : Infinity;
+      if (before) {
+        say("guide-turn", CALLS.turn);
+        if (before.level === "evacuation") say("guide-clear", CALLS.clear);
+        // Where the alarm is, its own call sounds.
+        else if (level === "notice" || (level === "alert" && !stationAlarm))
+          say("guide-notice", CALLS.notice);
+      }
+    }
+    if (time < callAt || !called) return;
+    callAt = time + CALLS.againS;
+    say(
+      "guide-evacuate",
+      time - called.atS < CALLS.laterS ? CALLS.out : CALLS.outLater,
+    );
   }
 
   function clear() {
-    siren = epochS = undefined;
+    localAlert = called = undefined;
+    callAt = Infinity;
     place = "";
-    stair = false;
+    stair = ladder = false;
+    craneRows = [];
+    cranes.clear();
     privateBay = false;
     ways = [];
     cabins = [];
@@ -426,6 +459,7 @@ export function createStationSounds(
       return best;
     },
     onStair: () => stair,
+    onLadder: () => ladder,
     /** For each frame on a station with live doors. True when a cabin started or
      * stopped or a door is on its way: that must not wait for the next accepted
      * state. */
@@ -438,13 +472,23 @@ export function createStationSounds(
         place = m.station.plan.id;
         loadAt = 0;
       }
-      epochS = time - Number(m.now) / 1e6;
       if (heardOn !== m.station) {
         heardOn = m.station;
         paths = createSoundPaths(planOf(m.station));
       }
       paths!.listen(m, ({ id }) => shutOf(m, id));
-      stair = all.stairs.has(m.linkId);
+      // Stairs and gantries are both open steel grating.
+      stair = all.stairs.has(m.linkId) || all.gantries.has(m.linkId);
+      ladder = !!all.gantries.get(m.linkId)?.gantry.stairs.some((s) => {
+        if (s.kind !== "ladder") return false;
+        const { wing } = all.gantries.get(m.linkId)!.gantry,
+          [x, y] = stationToWing(
+            m.station.plan.wings.find(({ id }) => id === wing)!,
+            [m.x, m.y],
+          ),
+          [x0, y0, x1, y1] = s.rect;
+        return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+      });
       const wasPrivate = privateBay;
       privateBay = inHangarRoom(m.station, m);
       if (time >= loadAt) {
@@ -463,7 +507,15 @@ export function createStationSounds(
         if (level)
           play(fault.cue, level * fault.level, pan, 0, fault.rate, { muffle });
       }
-      if (privateBay !== wasPrivate || cabins.length !== running) return true;
+      const motors = cranes.moment(
+        m.station.plan.cranes ?? [],
+        craneRows,
+        m.now,
+        time,
+        (crane, at) => heard(m, crane.wing, at, crane.deck, crane.room),
+      );
+      if (motors || privateBay !== wasPrivate || cabins.length !== running)
+        return true;
       if (time > movesUntil || time < easedAt + EASE_S) return false;
       easedAt = time;
       return true;
@@ -474,12 +526,14 @@ export function createStationSounds(
         if (place || seenDrones) clear();
         return {};
       }
-      const loops = [...cabins, ...flyDrones(s), ...sound(s)];
+      alertNearby(s);
+      panelCalls(s);
+      craneRows = s.stationWays.cranes ?? [];
+      const loops = [...cabins, ...cranes.loops(), ...flyDrones(s)];
       if (privateBay)
         loops.push({ kind: "own-hangar", level: 0.245, distance: 0, pan: 0 });
-      const soon = [...ways, ...CAMERA_CUES];
+      const soon = [...ways, ...CAMERA_CUES, ...cranes.soon()];
       if (s.arenaBoard || s.drones?.length) soon.push(...DRONE_CUES);
-      if (siren) soon.push("station-alarm-end");
       return { loops, soon };
     },
   };

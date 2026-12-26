@@ -1,6 +1,7 @@
 import keystone from "./station-keystone-services.v1.json";
 import keystonePlan from "./station-keystone.v1.json";
 import tumbe from "./station-tumbe-services.v1.json";
+import tumbeOld from "./station-tumbe-old.v1.json";
 import {
   stationBaseRevision,
   stationBaseRevisionFor,
@@ -213,7 +214,80 @@ export const KEYSTONE_PAD_SERVICES: StationServices = {
     ),
   ],
 };
-const ALL = [KEYSTONE_SERVICES, KEYSTONE_PAD_SERVICES, TUMBE_SERVICES];
+/** With the old halls shut the hull runs along their fronts, and three emitters move out to it. */
+const MOVED_EMITTERS: Record<string, StationPoint> = {
+  "emitter-3": [16.5, 64.5],
+  "emitter-4": [16.5, 92.5],
+  "emitter-15": [217.5, 29.5],
+};
+/** On the roof of the large landing pad, where they reach the whole hull of both. */
+const PAD_EMITTERS: StationPoint[] = [
+  [0.5, -70.5],
+  [40.5, -70.5],
+  [0.5, -29.5],
+  [40.5, -29.5],
+];
+const padEmitters = PAD_EMITTERS.map((at, i): StationEquipment => ({
+  ...{ id: `emitter-${21 + i}`, component: "shield-emitter.lg" },
+  ...{ name: `Shield emitter ${21 + i}`, wing: "main", deck: 2 },
+  ...{ room: "pad-bay-P2", mount: "roof", at, quarterTurns: 0 },
+  ...{ size: [3, 3, 4.14], board: "board-hangars" },
+}));
+/** The same machines with the old halls shut. */
+export const KEYSTONE_CLOSED_SERVICES: StationServices = {
+  ...KEYSTONE_PAD_SERVICES,
+  planRevision: 3,
+  equipment: [
+    ...KEYSTONE_PAD_SERVICES.equipment.map((item) => ({
+      ...item,
+      at: MOVED_EMITTERS[item.id] ?? item.at,
+    })),
+    ...padEmitters,
+  ],
+  routes: [
+    ...KEYSTONE_PAD_SERVICES.routes,
+    ...padEmitters.flatMap(({ id }) =>
+      (
+        [
+          ["power", "board-hangars"],
+          ["data", "board-hangars"],
+          ["coolant", "main-a"],
+        ] as const
+      ).map(([channel, from]): StationServiceRoute => ({
+        id: `${channel}:${from}:${id}`,
+        ...{ channel, from, to: id, trunk: "SM" },
+      })),
+    ),
+  ],
+};
+const ALL = [
+  KEYSTONE_SERVICES,
+  KEYSTONE_PAD_SERVICES,
+  KEYSTONE_CLOSED_SERVICES,
+  TUMBE_SERVICES,
+  // While the old repair bay still stands: see station-tumbe-old.ts.
+  ...[1, 2].map((planRevision): StationServices => ({
+    ...TUMBE_SERVICES,
+    planRevision,
+    sections: TUMBE_SERVICES.sections.map((section) =>
+      section.id === "yard"
+        ? {
+            ...section,
+            rooms:
+              planRevision === 1
+                ? ["workshop", "bay"]
+                : [...section.rooms, "bay"],
+          }
+        : section,
+    ),
+    roomLoadKw: Object.fromEntries([
+      ...Object.entries(TUMBE_SERVICES.roomLoadKw).filter(
+        ([room]) => planRevision > 1 || !room.endsWith("P1"),
+      ),
+      ["bay", tumbeOld.loadKw],
+    ]),
+  })),
+];
 
 /** What ships with the game for a plan, whatever its revision. */
 export const shippedStationServices = (planId: string) =>
@@ -257,8 +331,10 @@ export const stationServiceFixtures = (
   ...services.consoles,
 ];
 
-/** Radius of the platform at the end of a turret arm and its top, metres. */
+/** Radius of the platform at the end of a turret arm and its top, and half the width of the strut
+ * that holds it, metres. */
 export const STATION_ARM_HEAD_M = 4.6,
+  STATION_ARM_HALF_M = 1.5,
   STATION_ARM_TOP_M = 1.9;
 const isServiceFixture = (kind: string) =>
   kind === "power-console" || kind.startsWith("equipment:");

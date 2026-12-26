@@ -7,16 +7,16 @@ import {
   TICK_MS,
   type BeltSpeed,
 } from "@sidereal/content/conveyor";
-import {
-  FACTORY_PROFILES,
-  transportFor,
-  type MachineSize,
-} from "@sidereal/content/factory";
+import { transportFor, type MachineSize } from "@sidereal/content/factory";
 import {
   madeIn,
   type Bill,
   type Product,
 } from "@sidereal/content/industry-core";
+import {
+  batchSeconds,
+  machineNumbers,
+} from "@sidereal/content/machine-numbers";
 import type { FactoryLayout, FloorPort, MachineSpot } from "./conveyor-layout";
 import {
   carryOver,
@@ -160,6 +160,37 @@ export const recipeOf = (
   return product && madeIn(product, facility).recipe;
 };
 
+/** The tanks that feed a machine. */
+export const tanksOf = ({ layout, tanks }: FloorState, machineId: string) =>
+  (layout.tanks ?? []).flatMap(({ id, machine }) =>
+    machine === machineId && tanks[id] ? [tanks[id]] : [],
+  );
+/** Which empty tank would take which liquid of a recipe, and the liquids that have none. */
+export function fitTanks(
+  { state, catalog }: Floor,
+  machineId: string,
+  inputs: Bill,
+) {
+  const tanks = tanksOf(state, machineId),
+    liquids = Object.keys(inputs)
+      .filter((id) => transportFor(catalog.get(id)!) === "liquid")
+      .sort(),
+    fills = new Map<Tank, string>(),
+    without = new Set<string>(),
+    kept = new Set(
+      liquids.map((id) => tanks.find(({ product }) => product === id)),
+    );
+  for (const id of liquids) {
+    if (tanks.some(({ product }) => product === id)) continue;
+    const empty = tanks.find(
+      (tank) => !tank.stock && !kept.has(tank) && !fills.has(tank),
+    );
+    if (empty) fills.set(empty, id);
+    else without.add(id);
+  }
+  return { liquids, fills, without };
+}
+
 const total = (bill: Bill) =>
   Object.values(bill).reduce((sum, n) => sum + n, 0);
 const add = (bill: Bill, id: string, n: number) => {
@@ -220,7 +251,7 @@ function pump({ state, catalog }: Floor) {
       PIPE_UNITS,
       tank.stock,
       need - (plant.input[tank.product] ?? 0),
-      FACTORY_PROFILES[plant.facility].bufferUnits - total(plant.input),
+      machineNumbers(plant.facility).bufferUnits - total(plant.input),
     );
     if (n <= 0) continue;
     tank.stock -= n;
@@ -352,6 +383,25 @@ export function rebuildFloor(
       capacity: 0,
       lanes: Array.from({ length: STORE.lanes }, () => []),
     };
+  const tanks = new Map((layout.tanks ?? []).map((t) => [t.id, t.machine]));
+  for (const [id, { product, stock }] of Object.entries(state.tanks))
+    if (!tanks.has(id)) {
+      if (stock) add(goods, product, stock);
+      delete state.tanks[id];
+    }
+  for (const [id, machine] of tanks) {
+    if (state.tanks[id]) continue;
+    const { inputs = {} } =
+      recipeOf(floor.catalog, state.plants[machine]!) ?? {};
+    const [first = "distilled-water"] = fitTanks(
+      floor,
+      machine,
+      inputs,
+    ).liquids;
+    state.tanks[id] = { product: first, stock: 0 };
+    for (const [tank, liquid] of fitTanks(floor, machine, inputs).fills)
+      tank.product = liquid;
+  }
   return goods;
 }
 export const MACHINE_MAX_HP: Readonly<Record<MachineSize, number>> = {
@@ -557,6 +607,13 @@ export function damageMachineInFloor(
   put(plant.output);
   put(plant.staged?.inputs);
   put(buildCost, MACHINE_DESTROY_DROP_SHARE);
+  // Its tanks go with it, and what was in them.
+  for (const { id, machine } of state.layout.tanks ?? []) {
+    if (machine !== machineId || !state.tanks[id]) continue;
+    const { product, stock } = state.tanks[id];
+    put({ [product]: stock });
+    delete state.tanks[id];
+  }
 
   const nextLayout: FactoryLayout = {
     ...state.layout,
@@ -693,7 +750,7 @@ export function floorReport(floor: Floor): FloorReport {
     machines: state.layout.machines.map((m) => {
       const plant = state.plants[m.id];
       const recipe = recipeOf(catalog, plant);
-      const length = (recipe?.seconds ?? 1) * 1000;
+      const length = (recipe ? batchSeconds(recipe) : 1) * 1000;
       const remainingMs = plant.job?.remainingMs ?? 0;
       const missing: Bill = {};
       for (const [id, n] of Object.entries(recipe?.inputs ?? {}))

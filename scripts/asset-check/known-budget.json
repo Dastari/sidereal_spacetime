@@ -332,9 +332,6 @@
   "prop.cabin.desk": {
     "triangles": 2435
   },
-  "prop.cabin.finds": {
-    "triangles": 2607
-  },
   "prop.cabin.low-table.2": {
     "triangles": 2510
   },
@@ -343,6 +340,9 @@
   },
   "prop.cabin.mess.3": {
     "triangles": 3484
+  },
+  "prop.cabin.screen.wall": {
+    "floor": 0.26
   },
   "prop.cabin.tree": {
     "triangles": 4184

@@ -76,7 +76,7 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
         },
         needs: ARRIVED,
         leads: "place:keystone.general",
-        text: "Leave the ship and walk to General goods",
+        text: "Walk to General goods on the station",
       },
       {
         id: "work",
@@ -430,9 +430,9 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
     reward: { credits: 130, experience: 20 },
   },
   "floor-of-ships": {
-    name: "A floor made of ships",
+    name: "A pad made of ships",
     summary:
-      "The floor of {place:tumbe.bay} is made of ships that did not come back, and three plates are missing. Take three things out of wrecks and tell {person:tumbe.freight} where the good metal lies. Wrecks lie where ships have fought, as at the ice rocks of Gregale, and there is scrap between the rocks near Keystone. Go out to them in a suit, or pull them in with a tractor beam. You keep what you find.",
+      "The landing pad of Tumbe is made of ships that did not come back, and three plates are missing. Take three things out of wrecks and tell {person:tumbe.freight} where the good metal lies. Wrecks lie where ships have fought, as at the ice rocks of Gregale, and there is scrap between the rocks near Keystone. Go out to them in a suit, or pull them in with a tractor beam. You keep what you find.",
     giver: "tumbe.freight",
     level: 1,
     repeatMinutes: 45,
@@ -637,16 +637,16 @@ export const QUESTS: Readonly<Record<string, Quest>> = {
       ],
     },
   },
-  /** Tester-only check exercising every step kind, a step condition, and quest music. */
+  /** Check for people with developer rights only, exercising every step kind, a step condition, and quest music. */
   "quest-system-check": {
     name: "Quest system check",
     about:
-      "Tester-only verification quest exercising visit, talk, buy, bring, step conditions and quest music.",
+      "Check for developers only, exercising visit, talk, buy, bring, step conditions and quest music.",
     summary:
       "Walk to {place:keystone.atrium}, speak with {person:keystone.freight}, buy {item:drink-water|water}, and bring it back to {person:keystone.general}.",
     giver: "keystone.general",
     level: 1,
-    when: { is: "tester" },
+    when: { is: "developer" },
     steps: [
       {
         id: "visit",

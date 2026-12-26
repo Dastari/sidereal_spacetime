@@ -15,18 +15,14 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import type { DecalPlacement, DressedShip } from "@sidereal/sim/ship-dresser";
 import { shipStructurePaint } from "@sidereal/content/ship-structure-paint";
-import { SHIP_THEMES } from "@sidereal/content/ship-themes";
+import { SHIP_SLOGANS, SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
-import { drawEmblemMask, drawLinesMask, drawTextMask } from "./decal-art";
+import { drawEmblemMask, drawLinesMask, drawNameMask } from "./decal-art";
 import { setMeshRole } from "../mesh-roles";
 import { applySurfaceFinish } from "../molded-plastic";
 
 /** Extra lift along the normal on top of the dresser's 4 mm, against z-fighting. */
 const LIFT = 0.0015;
-/** The words on a side of a ship. A faction without any shows its number there. */
-const SLOGANS: Partial<Record<ShipThemeId, string>> = {
-  federation: "Explore\nBuild\nBelong",
-};
 
 const luminance = (c: readonly number[]) =>
   0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -139,7 +135,7 @@ function decalText(
       : d.kind === "number"
         ? dressed.markings.number
         : d.kind === "slogan"
-          ? (SLOGANS[theme] ?? dressed.markings.number)
+          ? (SHIP_SLOGANS[theme] ?? dressed.markings.number)
           : null;
   if (d.kind === "emblem" && dressed.markings.emblem === "none")
     return undefined;
@@ -170,7 +166,7 @@ function drawSlot(
   ctx.clip();
   ctx.translate(x, y);
   if (text?.includes("\n")) drawLinesMask(ctx, w, h, text.split("\n"));
-  else if (text !== null) drawTextMask(ctx, w, h, text);
+  else if (text !== null) drawNameMask(ctx, w, h, text);
   else drawEmblemMask(ctx, w, h, emblem);
   ctx.restore();
 }
@@ -331,7 +327,7 @@ export function buildDecals(
     texture.hasAlpha = true;
     const ctx = texture.getContext() as unknown as CanvasRenderingContext2D;
     if (text?.includes("\n")) drawLinesMask(ctx, tw, th, text.split("\n"));
-    else if (text !== null) drawTextMask(ctx, tw, th, text);
+    else if (text !== null) drawNameMask(ctx, tw, th, text);
     else drawEmblemMask(ctx, tw, th, dressed.markings.emblem);
     texture.update(true);
     const material = decalMaterial(
@@ -416,7 +412,7 @@ export function writeDecalName(handles: readonly DecalHandle[], name: string) {
     }
     if (decal.kind !== "name") continue;
     const { width, height } = texture.getSize();
-    drawTextMask(
+    drawNameMask(
       texture.getContext() as unknown as CanvasRenderingContext2D,
       width,
       height,

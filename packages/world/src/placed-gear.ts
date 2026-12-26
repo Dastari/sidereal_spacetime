@@ -24,6 +24,8 @@ import { RALLY, TRIAGE } from "./ability-state";
 import { vitalsOf } from "./character-death";
 import { deckOf } from "./cover";
 import { stationPlaceOf, stationSight } from "./station-visit";
+import { guestSight } from "./visitor-ship";
+import { stepStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -214,7 +216,7 @@ export function stepGear(ctx: Context) {
 }
 /** Triage Field: the same for everybody inside, friend or not, twice a second. */
 function healAround(ctx: Context, gear: GearRow, now: bigint) {
-  if ((now / 50_000n) % 10n !== 0n) return;
+  if (!stepStarts(now, 500_000n)) return;
   const { triageReachM, triagePerSecond } = ABILITY_RULES;
   for (const body of ctx.db.character.by_ship.filter(gear.shipId)) {
     const row = ctx.db.characterVitals.characterId.find(body.id);
@@ -263,10 +265,13 @@ export function visibleGearView(ctx: ReadContext) {
   const outside = !!ctx.db.evaBody.characterId.find(me.id),
     deck = outside ? "" : deckOf(ctx, me.id),
     station = deck ? stationPlaceOf(ctx, me.id) : undefined,
-    sight = station && stationSight(ctx, station);
+    sight = station && stationSight(ctx, station),
+    // Aboard a ship its owner and crew see all of the deck, a guest the rooms in sight (#1786).
+    guest = deck && !station ? guestSight(ctx, me.shipId) : undefined;
   return [...ctx.db.placedGear.by_ship.filter(me.shipId)].flatMap((gear) => {
     const { id, kind, localX, localY, health, startedMicros, untilMicros } =
         gear,
+      own = gear.characterId === me.id,
       shown =
         !!deck &&
         gear.deckId === deck &&
@@ -275,14 +280,17 @@ export function visibleGearView(ctx: ReadContext) {
             deck: readStationDeckId(deck)!.deck,
             x: localX,
             y: localY,
-          })),
+          })) &&
+        (!guest ||
+          (own && !!guest.deck) ||
+          guest.room(localX, localY) !== false),
       open = !outside && helps(gear, me);
     if (!shown && !open) return [];
     return [
       {
         ...{ id, kind, health, startedMicros, untilMicros, shown, open },
         name: ctx.db.character.id.find(gear.characterId)?.name ?? "",
-        own: gear.characterId === me.id,
+        own,
         localX: shown ? localX : 0,
         localY: shown ? localY : 0,
         chosen: listOf(gear.chosenBy).includes(me.id),

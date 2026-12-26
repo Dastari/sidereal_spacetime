@@ -43,16 +43,27 @@ export const WALL_PRINT = {
   mark: 1.05,
   gap: 0.35,
   /** Size of a print that stands high on the wall. */
-  high: 0.68,
+  high: 0.62,
 } as const;
 /** Lower edge of a print, of one high on the wall, and of the code alone there. */
 const PRINT_FOOT_M = 1.4,
   HIGH_FOOT_M = 2.05,
-  BARE_FOOT_M = 2.6;
+  BARE_FOOT_M = 2.55;
+/** Clear wall under a code that stands alone, or it seems to stand on the shelf. */
+const BARE_AIR_M = 0.1,
+  /** What may hide of the only code of a room. */
+  BARE_LAST_M = 0.06;
 /** How much higher a thing hides for each metre it stands nearer to the camera. */
 const VIEW_RISE = Math.SQRT1_2;
-/** Half the width and depth of the wall chart of the planets, and its height. */
-const CHART = [2, 0.12, 2.4] as const;
+/** The large screens that hang at eye height cover all of the wall where something
+ * could be printed. Half their width and depth, and their upper edge. */
+const SCREENS: Readonly<
+  Record<string, readonly [halfWidth: number, halfDepth: number, top: number]>
+> = {
+  "chart.orbit": [2, 0.17, 3.17],
+  "screen.wall.4": [2, 0.17, 3.17],
+  "screen.wall.2": [1.2, 0.17, 2.77],
+};
 /** Clear wall kept beside doors for their headers and lamps. */
 const DOOR_SIDE_M = 1.4;
 
@@ -162,13 +173,14 @@ export function freeWall(
   for (const [a, b, c, d, height] of (foot && furnish?.high[room.id]) || [])
     if (height > foot! + (foot! < HIGH_FOOT_M ? 0.2 : 0))
       block([a, b, c, d], height);
-  // The list above has no flat panels, but a chart covers all of its wall up to 2.4 m.
-  if (foot && foot < BARE_FOOT_M)
+  // The list above has no flat panels.
+  if (foot)
     for (const [piece, x, y, , turnDeg] of furnish?.rooms[room.id] ?? [])
-      if (piece === "chart.orbit") {
+      if (Object.hasOwn(SCREENS, piece)) {
+        const [wide, deep, top] = SCREENS[piece]!;
         const [hw, hd] =
-          Math.round(turnDeg / 90) % 2 ? [CHART[1], CHART[0]] : CHART;
-        block([x - hw, y - hd, x + hw, y + hd], CHART[2]);
+          Math.round(turnDeg / 90) % 2 ? [deep, wide] : [wide, deep];
+        block([x - hw, y - hd, x + hw, y + hd], top);
       }
   // The top board of an open rack hides next to nothing, but the small name high
   // on the wall stands just behind it.
@@ -204,13 +216,13 @@ export function stationWallPrints(
       ),
     );
     for (const facing of [0, 1, 2, 3] as const) {
-      // A hangar is open to space on the side its ships come in.
+      // A hangar, a pad or a cargo bay is open to space on the side its ships come in.
       const [fx, fy] = FACING_DIR[facing];
       if (
         plan.berths.some(
           (b) =>
             b.room === room.id &&
-            b.kind === "bay" &&
+            berthOpensToSpace(b.kind) &&
             b.normal[0] === fx &&
             b.normal[1] === fy,
         )
@@ -219,7 +231,10 @@ export function stationWallPrints(
       const { line, axis, spans } = freeWall(plan, room, facing),
         open = freeWall(plan, room, facing, PRINT_FOOT_M, furnish).spans,
         above = freeWall(plan, room, facing, HIGH_FOOT_M, furnish).spans,
-        top = freeWall(plan, room, facing, BARE_FOOT_M, furnish).spans;
+        bare = (foot: number) =>
+          freeWall(plan, room, facing, foot, furnish).spans.find((s) =>
+            place({ ...own, high: true, bare: true }, s),
+          );
       const place = (
         print: Pick<WallPrint, "kind" | "code" | "name" | "high" | "bare">,
         [a, b]: [number, number],
@@ -244,9 +259,12 @@ export function stationWallPrints(
       const span =
         open.find((s) => place(own, s)) ??
         above.find((s) => place({ ...own, high: true }, s)) ??
-        top.find((s) => place({ ...own, high: true, bare: true }, s)) ??
+        bare(BARE_FOOT_M - BARE_AIR_M) ??
         // Behind furniture only in a room without any clear wall.
-        (seen && furnish ? undefined : spans.find((s) => place(own, s)));
+        (seen && furnish
+          ? undefined
+          : (bare(BARE_FOOT_M + BARE_LAST_M) ??
+            spans.find((s) => place(own, s))));
       // The station's name only in public rooms with wall to spare.
       const next = span && open.find(([a, b]) => b <= span[0] || a >= span[1]);
       if (room.access === "public" && next)

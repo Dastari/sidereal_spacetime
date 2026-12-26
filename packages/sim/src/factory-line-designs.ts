@@ -10,7 +10,8 @@ import {
   type PieceLook,
 } from "@sidereal/content/conveyor";
 import { machineLayout } from "@sidereal/content/factory";
-import { FACILITIES, type Facility } from "@sidereal/content/industry-core";
+import type { Facility } from "@sidereal/content/industry-core";
+import { machineNumbers } from "@sidereal/content/machine-numbers";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type {
   DeckCollisionFrame,
@@ -21,7 +22,7 @@ import {
   machineCells,
   pieceCells,
   storeCells,
-  tankPort,
+  tankCells,
   surfaceM,
   undersideM,
   type FactoryLayout,
@@ -33,6 +34,7 @@ import {
   lay,
   swap,
 } from "./factory-floor-demo";
+import { handDesign } from "./hand-machines";
 import { beamHeightBand, type BeamObject } from "./prefab-beam";
 
 export type LineCrate = {
@@ -276,6 +278,18 @@ function sortLayout() {
   f = swap(f, [10, 1], { kind: "sorter", filter: ["iron-ore"] });
   return swap(f, [24, 1], { kind: "sorter", filter: ["nickel-ore"] });
 }
+/** Crates and nothing else: a crane fills and empties them. */
+function yardLayout() {
+  const f = emptyLayout(26, 4);
+  f.stores = [
+    { id: "ore-1", x: 2, y: 2, turns: 0 },
+    { id: "ore-2", x: 5, y: 2, turns: 0 },
+    { id: "metal-1", x: 18, y: 2, turns: 0 },
+    { id: "metal-2", x: 21, y: 2, turns: 0 },
+    { id: "metal-3", x: 24, y: 2, turns: 0 },
+  ];
+  return fixtures(f);
+}
 /** A long belt from one crate to another. */
 function carryLayout(lengthM: number) {
   const f = emptyLayout(lengthM, 4);
@@ -344,6 +358,11 @@ const oreCrate = (
   access,
   policy: "staff_only",
 });
+const yardCrate = (
+  store: string,
+  name: string,
+  access: StationPoint,
+): LineCrate => ({ store, name, access, policy: "staff_only" });
 export const LINE_DESIGNS: readonly LineDesign[] = [
   {
     id: "keystone-iron",
@@ -367,6 +386,22 @@ export const LINE_DESIGNS: readonly LineDesign[] = [
         access: [18, 5.5],
         policy: "staff_only",
       },
+    ],
+  },
+  {
+    id: "keystone-yard",
+    name: "Crane yard",
+    place: { planId: "keystone", room: "factory" },
+    // Below the bridge crane, which carries ore from here to the iron line and its ingots back.
+    origin: [123, 51],
+    layout: yardLayout(),
+    orders: {},
+    crates: [
+      yardCrate("ore-1", "Ore crate 1", [2, 0.5]),
+      yardCrate("ore-2", "Ore crate 2", [5, 0.5]),
+      yardCrate("metal-1", "Metal crate 1", [18, 0.5]),
+      yardCrate("metal-2", "Metal crate 2", [21, 0.5]),
+      yardCrate("metal-3", "Metal crate 3", [24, 0.5]),
     ],
   },
   {
@@ -686,7 +721,7 @@ export const LINE_DESIGNS: readonly LineDesign[] = [
   },
 ];
 export const lineDesign = (id: string) =>
-  LINE_DESIGNS.find((design) => design.id === id);
+  LINE_DESIGNS.find((design) => design.id === id) ?? handDesign(id);
 
 /** The room of a station that a design is made for. */
 export function lineRoom(designId: string) {
@@ -699,16 +734,21 @@ export const lineLoadKw = ({
   machines,
   pieces,
 }: Pick<FactoryLayout, "machines" | "pieces">) =>
-  machines.reduce((sum, m) => sum + FACILITIES[m.facility][0], 0) +
+  machines.reduce((sum, m) => sum + machineNumbers(m.facility).powerKw, 0) +
   pieces.reduce((sum, p) => sum + PIECE_POWER_KW[p.kind], 0);
 
 /** Empty weight of what stands there without its crates, which weigh
  * `LINE_CRATE_TARE_KG` each with their goods. */
 const MACHINE_KG = { sm: 300, md: 1600, lg: 5000, xl: 14_000 } as const;
 const PIECE_KG = 35;
-/** The weight of the machines and belts of a line, and its middle in the metres
- * of the layout. */
-export function lineMass({ machines, pieces }: FactoryLayout) {
+const TANK_KG = 120;
+/** The weight of the machines, belts and tanks of a line, and its middle in the metres
+ * of the layout. `held`: what is in each tank now. */
+export function lineMass(
+  layout: FactoryLayout,
+  held: Readonly<Record<string, { stock: number }>> = {},
+) {
+  const { machines, pieces, tanks = [] } = layout;
   let [massKg, x, y] = [0, 0, 0];
   const add = (kg: number, px: number, py: number) => {
     massKg += kg;
@@ -717,6 +757,10 @@ export function lineMass({ machines, pieces }: FactoryLayout) {
   };
   for (const m of machines) add(MACHINE_KG[m.size], m.x, m.y);
   for (const p of pieces) add(PIECE_KG, p.x + 0.5, p.y + 0.5);
+  for (const t of tanks)
+    for (const { x, y } of tankCells({ ...layout, tanks: [t] }))
+      // A liquid is counted in kilograms.
+      add(TANK_KG + (held[t.id]?.stock ?? 0), x + 0.5, y + 0.5);
   return massKg && { massKg, x: x / massKg, y: y / massKg };
 }
 
@@ -975,12 +1019,6 @@ export function lineBeamObjects(
       factoryMachineBeamId(lineId, m.id),
     );
   return out;
-}
-function tankCells(layout: FactoryLayout) {
-  return (layout.tanks ?? []).flatMap((t) => {
-    const machine = layout.machines.find((m) => m.id === t.machine);
-    return (machine && tankPort(machine, t.lane)) || [];
-  });
 }
 /** The same floor as collision, in metres of the place the line stands in. */
 export const lineObstacles = (

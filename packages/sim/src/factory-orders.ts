@@ -1,8 +1,9 @@
 /** What a machine on a line is told to make, how much, and what that asks of the
  * belts and crates around it (#698). Rules only: the server decides who may
  * give an order, and moves the goods that come back. */
-import { STORE } from "@sidereal/content/conveyor";
-import { FACTORY_PROFILES, transportFor } from "@sidereal/content/factory";
+import { STORE, TANK } from "@sidereal/content/conveyor";
+import { transportFor } from "@sidereal/content/factory";
+import { machineNumbers } from "@sidereal/content/machine-numbers";
 import {
   madeIn,
   type Bill,
@@ -12,7 +13,13 @@ import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
 import { isHandmade } from "@sidereal/content/station-shops";
 import type { FloorPort } from "./conveyor-layout";
 import type { Network } from "./conveyor-network";
-import { recipeOf, type Floor, type FloorState } from "./factory-floor";
+import {
+  fitTanks,
+  recipeOf,
+  tanksOf,
+  type Floor,
+  type FloorState,
+} from "./factory-floor";
 import { loadManual, manualRoom, partHeld, type Plant } from "./factory";
 
 export type Order = {
@@ -134,36 +141,35 @@ type Plan = {
  * cannot. Each belt carries one kind of goods. A small machine needs none: what
  * no belt brings, a person puts in by hand. */
 function planFor(
-  { net, state, catalog }: Floor,
+  floor: Floor,
   machineId: string,
   product: Product | undefined,
   isItem: (id: string) => boolean,
 ): Plan | string {
+  const { net, state, catalog } = floor;
   const plant = state.plants[machineId];
   const recipe = plant && product && madeIn(product, plant.facility).recipe;
   if (!plant || !product || recipe?.facility !== plant.facility)
     return "This machine cannot make that";
   const nameOf = (id: string) => (catalog.get(id)?.name ?? id).toLowerCase();
-  const { bufferUnits } = FACTORY_PROFILES[plant.facility];
+  const { bufferUnits } = machineNumbers(plant.facility);
   const byHand = plant.size === "sm";
   const beltedOut = net.sources.some(
     (source, i) => source.owner === machineId && sinksFrom(net, i).length > 0,
   );
+  // People take a liquid out of a machine of any size.
   if (
     !(isItem(product.id) || (byHand && ofHands(product.id))) ||
-    (transportFor(product) !== "belt" && (!byHand || beltedOut))
+    (transportFor(product) !== "belt" && beltedOut)
   )
     return "A belt cannot take that away";
   const parts: string[] = [];
+  const { without } = fitTanks(floor, machineId, recipe.inputs);
   for (const id of Object.keys(recipe.inputs).sort()) {
     const via = transportFor(catalog.get(id)!);
     if (via === "belt" && isItem(id)) parts.push(id);
     else if (byHand && isItem(id)) continue;
-    else if (
-      !(state.layout.tanks ?? []).some(
-        (t) => t.machine === machineId && state.tanks[t.id]?.product === id,
-      )
-    )
+    else if (via !== "liquid" || without.has(id))
       return `Nothing brings ${nameOf(id)} to this machine`;
   }
   if (
@@ -176,7 +182,9 @@ function planFor(
     .filter(({ owner }) => owner === machineId)
     .sort((a, b) => laneOf(a) - laneOf(b));
   if (parts.length > ports.length && !byHand)
-    return `Needs ${parts.length} belts, one for each part`;
+    return parts.length > 1
+      ? `Needs ${parts.length} belts, one for each part`
+      : `Needs a belt with ${nameOf(parts[0]!)}`;
   const lanes: Plan["lanes"] = [];
   for (const [i, port] of ports.entries()) {
     if (!parts.length) break;
@@ -334,6 +342,8 @@ export function setRecipe(
       if (keep) plant.input[id] = keep;
       else delete plant.input[id];
     }
+    for (const [tank, liquid] of fitTanks(floor, machineId, inputs).fills)
+      tank.product = liquid;
     plant.target = productId;
     // What it made before were other goods: it waits for its first order of these.
     const { batches = 0 } = floor.state.orders?.[machineId] ?? {};
@@ -398,15 +408,25 @@ export function changeOrder(
 
 const total = (bill: Bill) =>
   Object.values(bill).reduce((sum, n) => sum + n, 0);
-/** How much of these goods still fits into the input slot of a small machine.
- * Zero comes with a reason that a player can read. */
+const tanksFor = (state: FloorState, machineId: string, liquid: string) =>
+  tanksOf(state, machineId).filter(({ product }) => product === liquid);
+/** How much of these goods still fits into the input slot of a small machine, or into the tanks
+ * of a larger one. Zero comes with a reason that a player can read. */
 export function handRoom(
   { state, catalog }: Floor,
   machineId: string,
   productId: string,
 ): { room: number; reason?: string } {
   const plant = state.plants[machineId];
-  if (plant?.size !== "sm") return { room: 0, reason: "No hand slot here" };
+  if (plant?.size !== "sm") {
+    const tanks = tanksFor(state, machineId, productId);
+    const room = tanks.reduce((sum, t) => sum + TANK.units - t.stock, 0);
+    if (room > 0) return { room };
+    return {
+      room: 0,
+      reason: tanks.length ? "The tank is full" : "No hand slot here",
+    };
+  }
   const inputs = recipeOf(catalog, plant)?.inputs ?? {};
   if (!inputs[productId])
     return { room: 0, reason: "Its order has no use for that" };
@@ -434,7 +454,13 @@ export const handLoad = (
   units: number,
 ) => {
   const plant = state.plants[machineId]!;
-  loadManual(plant, recipeOf(catalog, plant)!.inputs, productId, units);
+  if (plant.size !== "sm")
+    for (const tank of tanksFor(state, machineId, productId)) {
+      const n = Math.min(units, TANK.units - tank.stock);
+      tank.stock += n;
+      units -= n;
+    }
+  else loadManual(plant, recipeOf(catalog, plant)!.inputs, productId, units);
 };
 /** What lies in a slot of a machine, for a person to take. The batch in the machine
  * stays in it. */
@@ -450,6 +476,9 @@ export function handStock(
     ? [plant.output]
     : [plant.input, plant.staged?.inputs ?? {}])
     for (const [id, n] of Object.entries(bill)) put(goods, id, n);
+  if (slot === "in")
+    for (const { product, stock } of tanksOf(state, machineId))
+      put(goods, product, stock);
   return goods;
 }
 /** Take goods out of a slot, or change nothing and throw. */
@@ -465,6 +494,13 @@ export function handTake(
   const plant = floor.state.plants[machineId];
   for (const [id, wanted] of Object.entries(goods)) {
     let left = wanted;
+    for (const tank of slot === "in"
+      ? tanksFor(floor.state, machineId, id)
+      : []) {
+      const n = Math.min(left, tank.stock);
+      tank.stock -= n;
+      left -= n;
+    }
     for (const bill of slot === "out"
       ? [plant.output]
       : [plant.input, plant.staged?.inputs ?? {}]) {

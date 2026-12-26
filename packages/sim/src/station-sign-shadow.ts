@@ -60,7 +60,7 @@ export const WALL_FACE_M = 0.17;
 /** Signs on a wall end this far before the next wall. */
 const CORNER_M = 0.3;
 /** Small plate beside a door in a wall that is cut low. */
-export const DOOR_PLATE = { width: 1.5, height: 0.72 } as const;
+export const DOOR_PLATE = { width: 2, height: 0.72 } as const;
 
 /** Room for a sign on the wall of a door, from corner to corner. */
 export function signWallSpan(
@@ -110,7 +110,8 @@ export function neonSize(
   name: string,
 ) {
   const { width } = neonStrokes(fixture.text ?? name, fixture.icon);
-  const cap = Math.min(0.82, NEON_MOST_M / width);
+  // Its picture is higher than the letters; both keep off the edge of the board.
+  const cap = Math.min(0.78, NEON_MOST_M / width);
   return { cap, width: width * cap };
 }
 export const neonBoardWidth = (neon: number) => neon + NEON_CODE_M + 0.5;

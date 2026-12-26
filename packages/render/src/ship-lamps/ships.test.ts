@@ -1,8 +1,12 @@
 import { expect, it } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
 import { prefabById, SHIP_PLANS } from "@sidereal/content/prefabs";
 import { volumeGeometry } from "@sidereal/content/ship-prefab";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { shipLampPlaces } from "@sidereal/sim/ship-lamps";
+import { createAppearFades } from "../appear-fade";
 import {
   createShipLampSources,
   fillOutline,
@@ -63,4 +67,24 @@ it("takes the roof lamps of the own ship away with its roof, and no others (#171
   expect(onRoof("own")).toBe(0);
   expect(onRoof("other")).toBeGreaterThan(0);
   expect(left.some((l) => l.ship.id === "own")).toBe(true);
+});
+
+it("throws no shadow while a ship waits to be drawn, and all of it when it begins to leave (#1841)", () => {
+  const scene = new Scene(new NullEngine()),
+    fades = createAppearFades(scene),
+    root = new TransformNode("ship", scene),
+    doc = prefabById("fed.s.wren-plan")!,
+    boxes = () => [...createShipLampSources().hulls([{ doc, root }])];
+  fades.settle();
+  for (let ms = 0; ms <= 1000; ms += 100) fades.step(ms);
+  const whole = boxes();
+  let ready = false;
+  fades.arrive(root, () => ready);
+  fades.step(1100);
+  expect(boxes()).toEqual([]);
+  ready = true;
+  for (let ms = 1200; ms <= 1800; ms += 100) fades.step(ms);
+  expect(boxes()).toEqual(whole);
+  fades.leave(root, () => {});
+  expect(boxes()).toEqual(whole);
 });

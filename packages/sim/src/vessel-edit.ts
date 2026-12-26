@@ -27,7 +27,7 @@ import {
   mountTileRequired,
   mountTileSizes,
 } from "@sidereal/content/ship-mount-tiles";
-import { isShipLamp } from "@sidereal/content/ship-lamps";
+import { hasShipHead } from "@sidereal/content/ship-cameras";
 import {
   buildStampedRoom,
   roomStampSize,
@@ -55,7 +55,7 @@ import {
   placeMount,
   placeMountTile,
   prefabBounds,
-  prefabCargoGrids,
+  reservedCargoGrids,
   prefabPilotChair,
   planRectsOverlap,
   readShipPrefab,
@@ -681,7 +681,7 @@ function issuesOf(
           "fixture.module",
           `${name} stands in ${vesselPieceName(f.design, catalog)}`,
         );
-    if (prefabCargoGrids(doc).some(({ rect }) => hits(body, rect)))
+    if (reservedCargoGrids(doc).some(({ rect }) => hits(body, rect)))
       add("room.cargo-obstruction", `${name} stands on the cargo grid`);
     // The rules of a ship never asked this of machines, and some old ships have one in a door.
     if (
@@ -833,7 +833,7 @@ function pieceOf({ id, what, at, turn, on }: Wanted, catalog: Catalog): Made {
         normal: turn ?? "fore",
       } as PrefabMount,
     };
-  if (isSideGun(spec) || (isShipLamp(what) && LAMP_SIDES.has(turn)))
+  if (isSideGun(spec) || (hasShipHead(what) && LAMP_SIDES.has(turn)))
     return {
       mount: {
         id,

@@ -1,6 +1,7 @@
 /** What lies behind the hatch while a station's clamps hold the player's ship (#694): the station
  * for somebody aboard, their ship for somebody ashore. It is made ready before they walk through. */
 import type { DbConnection } from "@sidereal/net";
+import { constructionInstances } from "@sidereal/net/visited-ship";
 import type { VesselAhead } from "@sidereal/render";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import { stationHatches } from "@sidereal/sim/station-airlock";
@@ -11,6 +12,7 @@ import {
   type CompiledStation,
 } from "@sidereal/sim/station-structure";
 import { activeCharacter } from "./character-roster";
+import { hangarWayUp } from "./station-docking";
 
 /** From here on a ship that is not there yet is loaded for somebody ashore (m). */
 const NEAR_HATCH_M = 40;
@@ -71,7 +73,8 @@ function floatingAhead(
   }
   return best;
 }
-/** In front of the hatch behind which the ship of somebody ashore is docked. */
+/** In front of the hatch behind which the ship of somebody ashore is docked, or of its stairs when they
+ * stand beside it in its hangar. */
 export function ownShipDoor(db: DbConnection["db"]) {
   const actor = activeCharacter(db),
     visit = [...db.ownStationVisit.iter()].find(
@@ -85,7 +88,10 @@ export function ownShipDoor(db: DbConnection["db"]) {
         ? db.visibleStations.stationId.find(claim.stationId)
         : undefined,
     station = host && hostedStation(host),
-    point = station && claim && berthDoorstep(station, claim.berthId);
+    point =
+      station &&
+      claim &&
+      (hangarWayUp(db, claim.shipId) ?? berthDoorstep(station, claim.berthId));
   return point
     ? { deck: berthDoorDeck(station, claim!.berthId), x: point[0], y: point[1] }
     : undefined;
@@ -94,15 +100,102 @@ export function ownShipDoor(db: DbConnection["db"]) {
 export type ShipInside = NonNullable<
   NonNullable<VesselAhead>["input"]["construction"]
 >;
+/** From here on the rooms of a station of a player are loaded, for somebody on their way to its lock (m). */
+const NEAR_LOCK_M = 90;
+/** So far away they are dropped again (m). */
+const LEFT_LOCK_M = 400;
+function insideOf(
+  db: DbConnection["db"],
+  shipId: string,
+): ShipInside | undefined {
+  const row = constructionInstances(db).find(({ id }) => id === shipId);
+  return (
+    row && {
+      instanceId: row.id,
+      documentJson: row.documentJson,
+      furnishingsJson: row.furnishingsJson,
+      furnishingRevision: row.furnishingRevision,
+      deckId: row.spawnDeckId,
+    }
+  );
+}
+/** The vessel at the other end of the collar. On the way to a player's station it is loaded before the
+ * collars close, because both hatches open with them. */
+function collarAhead(
+  db: DbConnection["db"],
+  shipId: string,
+  seen: ReadonlyMap<string, ShipInside>,
+): Boarding | undefined {
+  const metres = new Map<string, number>();
+  for (const table of [db.ownShipDockingLinks, db.visibleShipDockingLinks])
+    for (const { shipAId, shipBId, state } of table?.iter() ?? [])
+      if (state === "docked" && (shipAId === shipId || shipBId === shipId))
+        metres.set(shipAId === shipId ? shipBId : shipAId, 0);
+  const ship = metres.size
+    ? undefined
+    : db.visibleShipMotion?.shipId.find(shipId);
+  if (ship)
+    for (const station of db.visibleOwnStations?.iter() ?? [])
+      if (station.systemId === ship.systemId && station.shipId !== shipId)
+        metres.set(
+          station.shipId,
+          Math.hypot(station.x - ship.x, station.y - ship.y),
+        );
+  // One's own first. Of a vessel that the player may not enter the server says nothing.
+  const [next] = [...metres]
+    .filter(([, far]) => far < LEFT_LOCK_M)
+    .flatMap(([id, far]) => {
+      const inside = insideOf(db, id) ?? seen.get(id);
+      return inside
+        ? [{ inside, far, other: Number(!db.ownShips?.id.find(id)) }]
+        : [];
+    })
+    .sort((a, b) => a.other - b.other || a.far - b.far);
+  if (!next) return;
+  const { inside, far } = next,
+    begin = far < NEAR_LOCK_M;
+  return {
+    key: JSON.stringify([
+      inside.instanceId,
+      String(inside.furnishingRevision),
+      inside.documentJson.length,
+      begin,
+    ]),
+    files: false,
+    ahead: {
+      input: { construction: inside, authoredFlightEffects: true },
+      begin,
+    },
+  };
+}
+/** A guest learns what stands in the first room as they step in. The vessel that was made ready does not
+ * know it yet: it is shown at once, and the room is filled in after that. */
+export const asPrepared = <T extends ShipInside>(
+  inside: T,
+  prepared: ShipInside | undefined,
+): T =>
+  prepared?.instanceId === inside.instanceId &&
+  prepared.deckId === inside.deckId
+    ? {
+        ...inside,
+        documentJson: prepared.documentJson,
+        furnishingsJson: prepared.furnishingsJson,
+        furnishingRevision: prepared.furnishingRevision,
+      }
+    : inside;
 /** `left`: the ship the player was aboard last. The server shows its inside to those aboard only. */
 export function boardingAhead(
   db: DbConnection["db"],
   left?: ShipInside,
+  /** Vessels the player was aboard of, by id. */
+  seen: ReadonlyMap<string, ShipInside> = new Map(),
 ): Boarding | undefined {
   const actor = activeCharacter(db);
   if (!actor?.connected) return;
   const inside = floatingAhead(db, actor.id);
   if (inside) return inside;
+  const collar = collarAhead(db, actor.shipId, seen);
+  if (collar) return collar;
   const visit = [...db.ownStationVisit.iter()].find(
       (row) => row.characterId === actor.id && row.stationId === actor.shipId,
     ),

@@ -174,6 +174,12 @@ export interface ObjectDetailsActions {
   /** Shows the thing itself behind this part of the window, in CSS pixels, of which `seen` is
    * not scrolled away. False: it cannot be shown now. */
   live?(placementId: string, at: Rect, seen: Rect): boolean;
+  /** The page of a device with a screen, live and usable, where the picture would be. */
+  page?: {
+    /** Height by width. Undefined: it has none. */
+    shape(placementId: string): number | undefined;
+    draw(ui: CanvasUI, placementId: string, r: Rect): void;
+  };
   /** Whether it could be shown now. */
   sees?(placementId: string): boolean;
   fireMode?: (placement: string, mode: "rotating" | "salvo") => void;
@@ -235,7 +241,9 @@ const metres = ({
   `${widthM.toFixed(2)} × ${depthM.toFixed(2)} × ${heightM.toFixed(2)} m`;
 /** Head of the window and the space under the last row. */
 const TOP = 52,
-  PAD = 14;
+  PAD = 14,
+  /** With the page of a screen: letters of 16 are then drawn at about their size. */
+  PAGE_W = 460;
 
 /** One nonmodal canvas window. All displayed state and actions come from the caller. */
 /** The window of a target opens under the flight controls. */
@@ -326,6 +334,17 @@ export function createObjectDetailsUI(
     c.restore();
     return true;
   }
+  /** The page is as wide as the window: its letters have to be read. */
+  function drawPage(r: Rect, state: ObjectDetailsState, shape: number) {
+    const h = Math.min(r.w * shape, ui.height * 0.5),
+      w = h / shape;
+    if (!measuring)
+      actions.page!.draw(ui, state.placementId, {
+        ...{ x: r.x + (r.w - w) / 2, y: r.y },
+        ...{ w, h },
+      });
+    return h;
+  }
   function drawPicture(r: Rect, state: ObjectDetailsState) {
     if (drawLive(r, state)) return;
     const image =
@@ -395,13 +414,17 @@ export function createObjectDetailsUI(
       if (status) words(status, palette.muted, 2);
       return at - box.y;
     };
+    const page = actions.page?.shape(state.placementId);
     if (
       picture === "none" ||
       (state.summary && !state.target) ||
       state.noPicture
     )
       y += identity({ ...r, y }) + 6;
-    else if (picture === "small") {
+    else if (page) {
+      y += drawPage(r, state, page) + 12;
+      y += identity({ ...r, y }) + 6;
+    } else if (picture === "small") {
       // A low window keeps the picture small, beside the words.
       const w = 104,
         h = 72;
@@ -421,7 +444,7 @@ export function createObjectDetailsUI(
     if (state.target && target()) {
       const readings = target()!.readings(),
         at = { ...r, y };
-      y += drawTargetReadings(ui, at, readings) + 6;
+      if (readings.length) y += drawTargetReadings(ui, at, readings) + 6;
       if (!measuring)
         numbers = {
           at: { ...at, h: y - at.y },
@@ -714,7 +737,10 @@ export function createObjectDetailsUI(
       if (actions.sees && actions.sees(selectedId) !== inSight)
         return invalidate();
       const next = readingsRevision(target()?.readings() ?? []);
-      if (next !== numbers.shown) ui.invalidatePart(numbers.at);
+      if (next === numbers.shown) return;
+      // With the first number or without the last one the rest of the window moves.
+      if (!next || !numbers.shown) invalidate();
+      else ui.invalidatePart(numbers.at);
     },
     /** The wheel over this window never reaches the world behind it. */
     scroll(delta: number, x?: number, y?: number) {
@@ -770,7 +796,8 @@ export function createObjectDetailsUI(
       if (room && room.w >= WIDE_ROOM) return drawWide(room, state, busy);
       // Everything that sets the height is known before painting, so the
       // window opens at its size and does not grow while it is read.
-      const width = (room?.w ?? Math.min(340, ui.width - 16)) - PAD * 2;
+      const wide = actions.page?.shape(state.placementId) ? PAGE_W : 340,
+        width = (room?.w ?? Math.min(wide, ui.width - 16)) - PAD * 2;
       const short = ui.height < 560;
       const footerH = measure(width, (box) => drawFooter(box, state, busy));
       const facts = (small: boolean) => (r: Rect) =>
@@ -798,7 +825,7 @@ export function createObjectDetailsUI(
       const r = frame(
         state,
         {
-          w: room?.w ?? 340,
+          w: room?.w ?? wide,
           h: Math.min(
             room?.h ??
               (state.target && !short

@@ -37,6 +37,7 @@ import {
   type ShipVec3,
 } from "@sidereal/content/ship-components";
 import type { ServicePort } from "./construction-services";
+import { shieldStrength, type ShieldStrength } from "./shield-endurance";
 import type {
   ActuatorDefinition,
   ComputerDefinition,
@@ -187,6 +188,9 @@ export interface ShipSystemsReport {
   defense: {
     shieldHp: number;
     shieldRechargePerS: number;
+    /** Spread over the outside of the hull, as the server does it. Not told of a fit without a hull. */
+    shieldPerM2?: ShieldStrength;
+    outerAreaM2?: number;
     shieldRadiusM: number;
     armorPlates: number;
   };
@@ -1210,13 +1214,6 @@ export function compileShipSystems(input: ShipSystemsInput): ShipSystemsReport {
       emitters.map((r) => r.p.id),
       "Shield emitters without a generator do nothing",
     );
-  if (generators.length && emitters.length && shieldRadius < hull.lengthM / 2)
-    issue(
-      "warning",
-      "shield-bubble-small",
-      [],
-      `Shield bubble ${shieldRadius} m does not cover half-length ${hull.lengthM / 2} m`,
-    );
 
   // Sensors and utility.
   const sensors = resolved.filter((r) => r.d.sensor);
@@ -1413,6 +1410,19 @@ export function compileShipSystems(input: ShipSystemsInput): ShipSystemsReport {
           (r) => r.d.shield!.rechargePerS * (combat[r.p.id] ?? 1),
         ),
       ),
+      ...(hull.outerAreaM2 && {
+        outerAreaM2: hull.outerAreaM2,
+        shieldPerM2: shieldStrength(
+          emitters.length
+            ? generators.map(({ d, p }) => ({
+                sizeClass: d.sizeClass,
+                capacityHp: d.shield!.capacityHp,
+                rechargePerS: d.shield!.rechargePerS * (combat[p.id] ?? 1),
+              }))
+            : [],
+          hull.outerAreaM2,
+        ),
+      }),
       shieldRadiusM: shieldRadius,
       armorPlates: resolved.filter((r) => r.d.armor).length,
     },

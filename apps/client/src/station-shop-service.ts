@@ -21,6 +21,8 @@ import {
 } from "@sidereal/content/currencies";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import { inventoryDefinition } from "@sidereal/content/inventory";
+import { createShopSource, type RoomGood } from "@sidereal/canvas-ui/screens";
+import type { PageOptions } from "./page-screens";
 import {
   itemDefinitionOf,
   itemRollOf,
@@ -45,7 +47,15 @@ import { shipName } from "@sidereal/content/display-names";
 import { SKILLS } from "@sidereal/content/progression";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { STATION_JOBS } from "@sidereal/content/station-jobs";
+import { shipPictureFile } from "@sidereal/content/ship-pictures";
 import { YARD_SHIPS } from "@sidereal/content/yard-ships";
+import { OWN_STATION } from "@sidereal/content/own-station";
+import { prefabById } from "@sidereal/content/prefabs";
+import { offeredThemes, SHIP_THEMES } from "@sidereal/content/ship-themes";
+import type {
+  OwnStationOrder,
+  OwnStationView,
+} from "@sidereal/canvas-ui/shop-own-station";
 import { GUN_SKIN_NAMES } from "@sidereal/content/gun-looks";
 import { shipPartSize } from "@sidereal/content/ship-part-items";
 import type { DbConnection } from "@sidereal/net";
@@ -88,6 +98,7 @@ import {
 import { hostedStation, stationToWing } from "@sidereal/sim/station-structure";
 import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
+import { pictureOfExterior } from "./ship-picture";
 import { tradeOf } from "./shop-trade";
 import { jobsOf } from "./station-jobs";
 import { haulsOf, ordersOf } from "./station-orders";
@@ -119,6 +130,54 @@ const shopHere = (connection: DbConnection, shopId: string) =>
       (row) => row.shopId === shopId,
     )?.planId,
   );
+
+const COLOURS = offeredThemes()
+  .filter((id) => OWN_STATION.themes.includes(id))
+  .map((id) => ({
+    ...{ id, label: GUN_SKIN_NAMES[id as keyof typeof GUN_SKIN_NAMES] ?? id },
+    // The theme has linear light; a swatch on the screen has not.
+    color:
+      "#" +
+      SHIP_THEMES[id].slots.primary.colour
+        .map((c) =>
+          Math.round(c ** (1 / 2.2) * 255)
+            .toString(16)
+            .padStart(2, "0"),
+        )
+        .join(""),
+  }));
+/** The station that a player can own, where the yard sells one. */
+function ownStationOf({ db }: DbConnection): OwnStationView | undefined {
+  const offer = [...(db.ownStationOffers?.iter() ?? [])][0],
+    design = prefabById(OWN_STATION.prefabId);
+  if (!offer || !design) return undefined;
+  const own = offer.ownId && db.visibleOwnStations.shipId.find(offer.ownId),
+    host = db.visibleStations.stationId.find(offer.stationId);
+  return {
+    design: design.name,
+    price: OWN_STATION.credits,
+    about:
+      "A small station that is yours, 33 × 24 m. Tugs bring it to the place that you choose, and there it stays.",
+    offers: [
+      "Two locks for ships, and a cargo door 6 m wide",
+      "Storage, a cargo grid, a workshop and a hall for production lines",
+      "You decide who comes in and who uses what is in it",
+      "Its shields and guns answer an attack. Others cannot destroy it",
+    ],
+    yard: { x: offer.x, y: offer.y, name: host?.name ?? "the yard" },
+    blocks: JSON.parse(offer.blocksJson) as OwnStationView["blocks"],
+    colours: COLOURS,
+    refusal: offer.refusal || undefined,
+    own: own
+      ? {
+          ...{ name: own.name, pays: Number(offer.pays) },
+          refusal:
+            offer.saleRefusal ||
+            (offer.pays ? undefined : "The shops here have no money left"),
+        }
+      : undefined,
+  };
+}
 
 /** What is left of each offer now. Until the server's rows are here: a full shelf. */
 function shelvesOf(connection: DbConnection, shop: StationShop, now: number) {
@@ -256,6 +315,35 @@ export function shopStock(connection: DbConnection, now = Date.now()) {
   });
 }
 
+/** What the terminal of a shop shows to the room: what is on its shelves, at the price
+ * of the counter. Prices only while the server sends this player the shelves. */
+export function goodsOnShow(
+  connection: DbConnection | undefined,
+  shopId: string,
+  now = Date.now(),
+): RoomGood[] {
+  const shop = STATION_SHOPS.find(({ id }) => id === shopId);
+  if (!shop) return [];
+  const near =
+      !!connection &&
+      [...connection.db.visibleShopShelves.iter()].some(
+        (r) => r.shopId === shopId,
+      ),
+    left = near ? shelvesOf(connection, shop, now) : undefined;
+  return shopOffers(shop).flatMap((offer) => {
+    const definition = inventoryDefinition(offer.definitionId);
+    if (!definition) return [];
+    const units = left?.(offer);
+    return {
+      ...{ definition, section: offer.section },
+      ...(units !== undefined && {
+        left: units,
+        asks: moneyText(shopCurrency(shop), askPrice({ shop, offer }, units)),
+      }),
+    };
+  });
+}
+
 /** Marks a line of the Sell page that stands for all of one kind. */
 const BULK = "bulk:";
 const kg = (n: number) => `${n.toLocaleString("en-AU")} kg`;
@@ -317,6 +405,9 @@ export function createOrders(
   let notice: ShopFront["notice"];
   return {
     state: () => ({ pending, notice }),
+    clear() {
+      notice = undefined;
+    },
     async send(
       done: string | (() => string),
       send: () => Promise<unknown>,
@@ -361,14 +452,23 @@ function openFreight(
 ) {
   const { db } = connection;
   const orders = createOrders(connection, host);
-  // With several ships here: the one the player came with.
-  const dockedAt = (stationId?: string) => {
-    const docked = [...db.ownStationBerth.iter()].filter(
+  const allDocked = (stationId?: string) =>
+    [...db.ownStationBerth.iter()].filter(
       (b) => b.phase === "docked" && b.stationId === stationId,
     );
+  let chosen: string | undefined;
+  // With several ships here: the chosen one, at first that which the player came with.
+  const dockedAt = (stationId?: string) => {
+    const docked = allDocked(stationId);
     const came = [...(db.ownStationVisit?.iter() ?? [])][0]?.returnShipId;
-    return (docked.find((b) => b.shipId === came) ?? docked[0])?.shipId;
+    return (
+      docked.find((b) => b.shipId === chosen) ??
+      docked.find((b) => b.shipId === came) ??
+      docked[0]
+    )?.shipId;
   };
+  const shipName = (id: string) =>
+    [...db.ownShips.iter()].find((s) => s.id === id)?.name || "your ship";
   const waiting = (stationId?: string) =>
     [...db.ownStationFreight.iter()].filter((g) => g.stationId === stationId);
   const read = (): FreightView => {
@@ -384,13 +484,17 @@ function openFreight(
         },
       ),
       hauls: haulsOf(connection, (host.now ?? Date.now)()),
-      ship:
-        shipId &&
-        ([...db.ownShips.iter()].find((s) => s.id === shipId)?.name ||
-          "your ship"),
+      ship: shipId && shipName(shipId),
+      otherShips: allDocked(row?.stationId).length > 1,
     };
   };
   const display = createFreightWindow(read, {
+    nextShip() {
+      const { row } = frontOf(connection, shop),
+        ids = allDocked(row?.stationId).map((b) => b.shipId);
+      chosen = ids[(ids.indexOf(dockedAt(row?.stationId)!) + 1) % ids.length];
+      orders.clear();
+    },
     load(freightId) {
       const { row } = frontOf(connection, shop);
       const shipId = dockedAt(row?.stationId);
@@ -398,7 +502,15 @@ function openFreight(
       if (!shipId || !before) return;
       const { name } = inventoryDefinition(before.definitionId)!;
       void orders.send(
-        `Loaded ${name}`,
+        () => {
+          const left =
+            waiting(before.stationId).find((g) => g.id === freightId)
+              ?.quantity ?? 0;
+          return (
+            `Loaded ${name} into ${shipName(shipId)}.` +
+            (left ? ` ${left} did not fit, its crates are full.` : "")
+          );
+        },
         () =>
           connection.reducers.loadStationFreight({
             freightId,
@@ -784,15 +896,25 @@ export function openStationShopService(
             ownShips: [...(db.ownYardOffers?.iter() ?? [])]
               .sort((a, b) => a.berthId.localeCompare(b.berthId))
               .map((o) => {
-                const worth = Number(o.credits),
+                const berthed = hullPlans?.berthedShips?.find(
+                    (s) => s.shipId === o.shipId,
+                  ),
+                  facts = berthed?.facts,
+                  worth = Number(o.credits),
                   // Rounded down, because the clock here can be ahead of the server's.
                   purse = Math.floor((trade.view.purse ?? 0) / 10) * 10;
                 return {
                   ...{ id: o.shipId, name: o.name, berth: o.berthId },
                   ...{ damaged: o.damaged, crates: o.crates },
-                  facts: hullPlans?.berthedShips?.find(
-                    (s) => s.shipId === o.shipId,
-                  )?.facts,
+                  facts,
+                  picture:
+                    facts &&
+                    berthed?.exterior &&
+                    pictureOfExterior(
+                      berthed.exterior.asset,
+                      berthed.exterior.revision,
+                      facts,
+                    ),
                   credits: Math.min(worth, purse),
                   worth: worth > purse ? worth : undefined,
                   refusal:
@@ -814,6 +936,7 @@ export function openStationShopService(
                         ship.prefab,
                         defaultPrefabComponentCatalog(),
                       ),
+                      picture: shipPictureFile(id),
                       stock: row.stock,
                       thenPays: Number(
                         purseAfterSale(
@@ -832,6 +955,7 @@ export function openStationShopService(
                   ]
                 : [];
             }),
+            ownStation: ownStationOf(connection),
             earn: earnings(),
             skills: [...(db.ownSkills?.iter() ?? [])]
               .flatMap(({ skill, experience }) => {
@@ -1049,6 +1173,28 @@ export function openStationShopService(
               "sell",
             );
           },
+          ownStation: {
+            buy: ({ x, y, name, theme }: OwnStationOrder, price: number) =>
+              void order(
+                `The tugs have brought ${nameText(name)} to its place. It is on your map: fly there and dock.`,
+                () =>
+                  connection.reducers.buyOwnStation({
+                    ...{ x, y, name, theme, expectedCredits: BigInt(price) },
+                    operationId: createOperationId(),
+                  }),
+                "buy",
+              ),
+            sell: (credits: number) =>
+              void order(
+                "The yard has taken your station apart. What was in it waits at the Freight exchange.",
+                () =>
+                  connection.reducers.sellOwnStation({
+                    expectedCredits: BigInt(credits),
+                    operationId: createOperationId(),
+                  }),
+                "sell",
+              ),
+          },
           hullPlans: {
             claim: () =>
               void order("Hull plan licence unlocked.", () =>
@@ -1102,12 +1248,14 @@ export function openStationShopService(
       ),
     close: host.close,
   };
+  const page = ({ jobsOnly, window, change }: PageOptions) =>
+    createShopSource(read, actions, { jobsOnly, window, change });
   const display =
     shop.kind === "kiosk"
       ? createKioskWindow(read, actions)
       : createShopWindow(read, actions, { definitionId: host.definitionId });
   return {
-    display,
+    ...{ display, page },
     dispose() {
       orders.dispose();
       display.dispose();

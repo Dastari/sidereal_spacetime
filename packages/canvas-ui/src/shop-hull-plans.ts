@@ -478,7 +478,7 @@ export function drawShopHullPlans(
       ? []
       : clampLines(
           ui,
-          `Make alloy sheet, frames, seals or paint at the hand machines on the Factory floor of Keystone, or on machines of your own, and hand them over here. Or study at the research desk of its library, from level ${RESEARCH_LEVEL}: each study gives ${STUDY_RESEARCH_DATA} research data.`,
+          `Make alloy sheet, frames, seals or paint at the hand machines on the Factory floor of Keystone. They take material from your freight, and “To freight” there sends what you made to this counter. What your own machines made counts too. Or study at the research desk of its library, from level ${RESEARCH_LEVEL}: each study gives ${STUDY_RESEARCH_DATA} research data.`,
           innerW,
           7,
           13,
@@ -678,9 +678,9 @@ export function drawShopHullPlans(
   // 2. Every plan there is, with what it is good for and what it asks
   y = drawAllPlansCard(ui, r, y, plans) + 12;
   const line = {
-    title: "A production line needs plan M and a ship of your own",
+    title: "A production line needs a ship of your own with a large hold",
     detail:
-      "Its machines stand in a cargo hold with a door, 5 × 6 m or larger. Ships of size XS and S have no room for one.",
+      "It stands in a cargo hold: crate, belt, machine, belt, crate. “Cargo hold L” of the ship builder, 6 × 8 m, has room for that with any small machine, and a hull of plan M has room for the hold. A smaller hold takes one machine that you fill by hand.",
     ...(opts.build && {
       action: { label: "Open the ship builder", run: opts.build },
     }),

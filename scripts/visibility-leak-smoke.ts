@@ -41,6 +41,18 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
   visibleShipLamps: ["front", "out", "shipId", "spot"],
   visibleShipLampAims: ["heading", "shipId"],
   visibleActuatorExhaust: ["key", "redline", "shipId", "sourceId", "throttle"],
+  visibleShipLightning: [
+    "caught",
+    "hitMicros",
+    "localX",
+    "localY",
+    "result",
+    "seed",
+    "shipId",
+    "startMicros",
+    "x",
+    "y",
+  ],
   visibleShipLogic: [
     "deviceId",
     "endsMicros",
@@ -57,6 +69,12 @@ const EXTERIOR_VIEWS: Record<string, readonly string[]> = {
 const PREFAB_SOURCE = /^mount-[A-Za-z0-9][A-Za-z0-9._-]*(#[A-Za-z0-9._-]+)?$/;
 /** Private base tables behind the interior and exterior views; never directly subscribable. */
 const PRIVATE_TABLES = [
+  "own_station",
+  "station_found",
+  "character_fact",
+  "character_lead",
+  "active_reading",
+  "active_hearing",
   "ship",
   "character",
   "construction_instance",
@@ -68,12 +86,24 @@ const PRIVATE_TABLES = [
   "inventory_container",
   "ship_world_motion",
   "station_camera_watch",
+  "station_state",
+  "station_screen_pick",
+  "station_screen_watch",
+  "station_screen_room",
   "ship_place",
+  "ship_rock_ahead",
   "space_contacts",
   "ship_vicinity",
   "view_mark",
   "station_outlook",
+  "character_station_map",
+  "station_sight",
+  "station_crane",
+  "station_crane_orders",
   "scanner_mark_key",
+  "lasting_secret",
+  "asteroid_rock_state",
+  "asteroid_rock_piece",
   "ship_power_level",
   "ship_burner_shown",
   "ship_burner_meter",
@@ -95,6 +125,7 @@ const PRIVATE_TABLES = [
   "ship_lamp_aim",
   "ship_lamp_wish",
   "ship_cover",
+  "ship_screen",
   "character_struck",
   "ship_charge",
   "ship_running_order",
@@ -418,6 +449,18 @@ export async function visibilityLeakSmoke(options: {
       ),
       "own_incoming_missiles: only the observer's own ship",
     );
+    // #1786: from aboard, wrecks in space are seen, not what is in them.
+    const aboard = new Set(
+      [...spy.db.visibleSalvageContainers.iter()]
+        .filter((r) => r.shipId === observerShip)
+        .map((r) => r.id),
+    );
+    assert(
+      [...spy.db.visibleSalvageItems.iter()].every((r) =>
+        aboard.has(r.salvageId),
+      ),
+      "visible_salvage_items: only what lies on the observer's own deck",
+    );
     // X-2 pinned definitions: published content public, pins own-only.
     const { published, pins } = checkItemDefinitionViews(
       spy,
@@ -537,6 +580,42 @@ export async function watchRemoteExhaust(options: {
       } finally {
         watcher.disconnect();
       }
+    },
+  };
+}
+
+/** `own_station_state` (#1816): told to those on the station, without who caused it, until they leave. */
+export async function stationStateLeakSmoke(
+  staff: DbConnection,
+  visitor: DbConnection,
+  stranger: DbConnection,
+  wait: (fn: () => boolean, label: string) => Promise<void>,
+) {
+  const { stationId } = [...staff.db.ownStationVisit.iter()][0]!,
+    row = (c: DbConnection) => [...c.db.ownStationState.iter()][0],
+    shut = (open: boolean) =>
+      staff.reducers.setStationShopOpen({
+        ...{ stationId, shopId: "general" },
+        open,
+      });
+  await shut(false);
+  for (const c of [staff, visitor])
+    await wait(() => row(c)?.level === "notice", "the panels tell of a shop");
+  assert.deepEqual(
+    Object.keys(row(visitor)!).sort(),
+    ["before", "closed", "danger", "drill", "level", "sinceMs", "stationId"],
+    "own_station_state exposes only its columns",
+  );
+  assert.equal(stranger.db.ownStationState.count(), 0n, "nothing elsewhere");
+  return {
+    /** After they have left, while the shop is still shut. */
+    async left() {
+      for (const c of [staff, visitor])
+        await wait(
+          () => c.db.ownStationState.count() === 0n,
+          "whoever left the station is told no more",
+        );
+      await shut(true);
     },
   };
 }

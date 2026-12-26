@@ -34,6 +34,7 @@ import { systemTick } from "./world-clock";
 import { saveShipMotion } from "./ship-place";
 import { leaveWake } from "./ship-wake";
 import { wakeShip } from "./ship-rest";
+import { requireMovable } from "./own-station";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import {
@@ -99,6 +100,7 @@ import {
   inGateRun,
   type GateObstacle,
 } from "@sidereal/sim/jump-gate";
+import { visibleShipIds } from "./shared-world-views";
 import { stationKnownTo, writeStation } from "./station-plan-host";
 import { updateShipWorldPose } from "./eva-docking";
 export { visibleTransitGateProjection } from "./transit-gate-tables";
@@ -238,7 +240,7 @@ const durationsOf = (structure: StructureRow, look: GateLook) =>
     y: structure.destinationY,
   });
 /** Whoever may know its solid parts may know the gate: their stage decides (#490). */
-function gateKnownTo(
+export function gateKnownTo(
   db: Pick<
     ReadContext["db"],
     "stationPlanHost" | "stationTester" | "stationFound"
@@ -1741,6 +1743,7 @@ export function requestShipTransit(
   if (!pilotHoldsHelm(ctx, actor.id, args.shipId)) {
     fail("Active occupied control station required to initiate ship transit");
   }
+  requireMovable(ctx.db, args.shipId);
 
   const admission = ctx.db.worldAdmission.characterId.find(actor.id);
   if (
@@ -1753,7 +1756,13 @@ export function requestShipTransit(
 
   const structure = ctx.db.transitGateStructure.gateId.find(args.gateId);
   const stateRow = ctx.db.transitGateState.gateId.find(args.gateId);
-  if (!structure || !stateRow) {
+  const look = structure && lookOf(structure);
+  // The same words for a gate that nobody has found yet, wherever it is (#1786).
+  if (
+    !structure ||
+    !stateRow ||
+    (look && !gateKnownTo(ctx.db, structure, look, ctx.sender))
+  ) {
     fail(`Transit gate not found: ${args.gateId}`);
   }
   if (admission.systemId !== structure.systemId) {
@@ -1778,10 +1787,7 @@ export function requestShipTransit(
   ) {
     fail("The ship's jump drive is already running");
   }
-  const look = lookOf(structure);
   if (look) {
-    if (!gateKnownTo(ctx.db, structure, look, ctx.sender))
-      fail(`Transit gate not found: ${args.gateId}`);
     const wrong =
       shipHeldBack(ctx, args.shipId, structure) ??
       gateAdvice(structure, look, motion) ??
@@ -1938,7 +1944,12 @@ export function cancelShipTransit(
 
   const structure = ctx.db.transitGateStructure.gateId.find(args.gateId);
   const stateRow = ctx.db.transitGateState.gateId.find(args.gateId);
-  if (!structure || !stateRow) {
+  if (
+    !structure ||
+    !stateRow ||
+    (!operator &&
+      !gateKnownTo(ctx.db, structure, lookOf(structure), ctx.sender))
+  ) {
     fail(`Transit gate not found: ${args.gateId}`);
   }
 
@@ -2196,6 +2207,11 @@ export function visibleTransitGates(ctx: ReadContext) {
   const here = [
     ...ctx.db.transitGateStructure.by_system.filter(admission.systemId),
   ];
+  let ships: ReadonlySet<string> | undefined;
+  const seesShip = (shipId: string) =>
+    !!shipId &&
+    (shipId === admission.shipId ||
+      (ships ??= new Set(visibleShipIds(ctx))).has(shipId));
   // The other gate of a pair says whether it is free and who is about to come out, also from another system.
   const seenRemote = new Set<string>();
   const others = here.flatMap(({ destinationGateId }) => {
@@ -2241,12 +2257,8 @@ export function visibleTransitGates(ctx: ReadContext) {
       phaseStartedAtMicros: state.phaseStartedAtMicros,
       phaseDurationMicros: state.phaseDurationMicros,
       sequenceId: state.sequenceId,
-      // Which ship it is shows when it is there.
-      activeShipId:
-        structure.systemId === admission.systemId ||
-        state.activeShipId === admission.shipId
-          ? state.activeShipId
-          : "",
+      // That it is in use is public, which ship it is only to those who see her (#1786).
+      activeShipId: seesShip(state.activeShipId) ? state.activeShipId : "",
       energyChargedMJ: state.energyChargedMJ,
       energyRequiredMJ: state.energyRequiredMJ,
       powerAvailableMW: state.powerAvailableMW,

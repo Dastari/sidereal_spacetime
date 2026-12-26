@@ -9,7 +9,12 @@ import {
   shipHudContext,
   type ShipHudState,
 } from "./ship-hud";
-import { playerStatusRect, contextHudRects } from "./action-bar";
+import {
+  actionBarRect,
+  contextHudRects,
+  playerStatusRect,
+  sidePanelRect,
+} from "./action-bar";
 import * as meters from "./kit/charts/meters";
 import { kitFixture } from "./kit/test-fixture";
 import type { CanvasUI } from "./toolkit";
@@ -586,19 +591,22 @@ test("incoming missile warning renders in the existing weapons panel slot and cl
   expect(clearLabels).toContain("Scanning");
 });
 
-test("on-foot status hides ship speed when no vessel motion applies and hints U for nearby EVA gear", () => {
-  const { ui } = kitFixture(1280, 720);
+test("on-foot status hides ship speed when no vessel motion applies and offers the nearby EVA gear", () => {
+  const { ui } = kitFixture(1280, 720),
+    openLocker = vi.fn();
   const text = vi.spyOn(ui, "text");
   drawHudStatus(ui, playerStatusRect(1280, 720, false), {
     name: "Mira Vance",
     mode: "On foot",
     health: { health: 100, maxHealth: 100 },
-    openLocker: vi.fn(),
+    openLocker,
   });
   const labels = text.mock.calls.map(([l]) => l);
   expect(labels).not.toContain("Ship speed");
-  expect(labels).toContain("U");
-  expect(labels).not.toContain("C");
+  // U opens the character, where the gear in the locker does not show.
+  expect(labels).not.toContain("U");
+  ui.hits.find((q) => q.id === "nearby-eva-gear")!.action!();
+  expect(openLocker).toHaveBeenCalledOnce();
 
   const aboard = kitFixture(1280, 720);
   const aboardText = vi.spyOn(aboard.ui, "text");
@@ -632,4 +640,22 @@ test("only a ship with lamps shows their switches, and each turns its own kind",
   hit("lamp-front").action?.();
   hit("lamp-spot").action?.();
   expect(lamps.mock.calls).toEqual([["front"], ["spot"]]);
+});
+
+test("stands the panel of a lift beside the quick slots, or over them", () => {
+  const at = (width: number, height: number) => {
+    const bar = actionBarRect(width, height),
+      { interaction } = contextHudRects(width, height, false),
+      size = { w: 230, h: 150 };
+    return {
+      bar,
+      ...{ low: interaction.y - 10 },
+      panel: sidePanelRect(width, { interaction, bar }, 60, size),
+    };
+  };
+  const small = at(1280, 720),
+    wide = at(1920, 1080);
+  expect(small.panel.x).toBeLessThan(small.bar.x + small.bar.w);
+  expect(small.panel.y + small.panel.h).toBeLessThan(small.bar.y);
+  expect(wide.panel.y + wide.panel.h).toBe(wide.low);
 });

@@ -1,8 +1,9 @@
 import { publicFactionName } from "@sidereal/content/faction-emblems";
-import { signTextScale } from "@sidereal/content/station-sign-text";
+import { signTextWidth } from "@sidereal/content/station-sign-text";
 import type { UniquesRack } from "@sidereal/sim/station-armoury";
 import { FACTION_SIGNS } from "./faction-marks";
 import { board, frontFacing } from "./overhead";
+import { inside } from "./pages";
 import { signColor, type SignQuads } from "./quads";
 
 const WIDTH_M = 1.88,
@@ -48,28 +49,24 @@ export function uniquesSign(
     });
     return;
   }
-  const size = HEIGHT_M - 0.1,
-    x = -WIDTH_M / 2 + 0.09 + size / 2;
+  const { left, right, half } = inside(WIDTH_M, HEIGHT_M),
+    size = half * 2,
+    x = left + half;
   page.mark("round", x, 0, size, size, color, 1);
   page.mark(`faction-${sign.emblem}`, x, 0, size * 0.86, size * 0.86, INK, 2);
   // Names of two words take two lines, so that they are all read from afar.
   const lines = publicFactionName(faction).toUpperCase().split(" "),
-    cap = lines.length > 1 ? 0.125 : 0.19,
-    left = x + size / 2 + 0.1,
-    space = WIDTH_M / 2 - 0.1 - left;
-  const scale = Math.min(
-    ...lines.map(
-      (line) => signTextScale(line, cap, "label", space, 0.5) ?? 0.5,
+    apart = 0.035,
+    start = x + half + 0.1,
+    cap = Math.min(
+      0.19,
+      (size - apart * (lines.length - 1)) / lines.length,
+      ...lines.map((line) => (right - start) / signTextWidth(line, 1, "label")),
     ),
-  );
+    top = (cap * lines.length + apart * (lines.length - 1)) / 2;
   lines.forEach((line, i) =>
-    page.text(
-      line,
-      left,
-      ((lines.length - 1) / 2 - i) * 0.17 - (cap * scale) / 2,
-      cap * scale,
-      TEXT,
-      { layer: 1 },
-    ),
+    page.text(line, start, top - cap - i * (cap + apart), cap, TEXT, {
+      layer: 1,
+    }),
   );
 }

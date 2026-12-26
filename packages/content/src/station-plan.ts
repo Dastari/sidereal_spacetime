@@ -1,5 +1,8 @@
 import type { StationFurnish } from "./station-furnish";
 import type { StationPeople } from "./station-posts";
+import type { Crane, Gantry } from "./gantry";
+import type { CameraLook } from "./camera-looks";
+import type { ScreenTheme } from "./world-screens";
 import keystone from "./station-keystone.v1.json";
 import { LANDING_PAD, landingPadSize } from "./landing-pads";
 import { recordStationBaseRevision } from "./station-base-revision";
@@ -87,10 +90,15 @@ export interface StationRoom {
    * the Common Watch, say. The inside of the room wears that faction's paint.
    * It gives no rights. */
   factionId?: string;
+  /** Its screens and signs look different from those of the station. */
+  screenTheme?: ScreenTheme;
   name: string;
   /** Printed on the door plate, for example 2-M1. */
   code: string;
   access: StationAccess;
+  /** On no public map, sign or way: people know of it only once they have found it. The plan itself is
+   * in the files of the game, so this keeps a room out of what the game says, not out of its files. */
+  secret?: boolean;
   storeys: number;
   /** Glass in the outer walls. Every other outer wall is plate. */
   outer?: StationOuterEdge[];
@@ -100,7 +108,7 @@ export interface StationRoom {
    * default: light and no more. "open": from close by the real room and the
    * people in it, never what is behind its doors. */
   glassMode?: "glow" | "open";
-  /** The covers in the floor of a hangar are plates of many old ships, each in
+  /** The landing pad in this bay is made of plates of many old ships, each in
    * the colour that it came with. */
   floor?: "patched";
 }
@@ -239,6 +247,10 @@ export interface StationPlan {
   /** For developer-published revisions, the shipped authored revision this draft came from (fallback for services, cameras, furnishing). */
   baseRevision?: number;
   name: string;
+  /** The look of its screens and signs. A room or a device may differ. */
+  screenTheme?: ScreenTheme;
+  /** The look of its camera pictures, when it is not the one of its faction. */
+  cameraLook?: CameraLook;
   status: string;
   districts: StationDistrict[];
   deckPitchM: number;
@@ -254,6 +266,9 @@ export interface StationPlan {
   fixtures: StationFixture[];
   outside?: StationOutsideItem[];
   cargoBays?: StationCargoBay[];
+  /** Raised walkways and cranes (#1823). */
+  gantries?: Gantry[];
+  cranes?: Crane[];
   /** The service "docking control": it flies a ship with a berth in, when its pilot asks. Read it
    * through `hasDockingControl`. */
   dockingControl?: boolean;
@@ -464,6 +479,64 @@ recordStationBaseRevision(
   KEYSTONE_PLAN.revision,
 );
 
+/** What closes when the pads have taken over: Hangars 1 to 3, the ore dock and the refit dock. */
+const CLOSED = ["H1", "H2", "H3", "ORE", "REFIT"],
+  closedRooms = new Set(
+    KEYSTONE_PLAN.berths
+      .filter(({ id }) => CLOSED.includes(id))
+      .map(({ room }) => room),
+  );
+/** The rooms of a pad carry its name on their signs, as the helm and the list of berths say it. */
+const PAD_SIGNS: Record<string, Partial<Pick<StationRoom, "name" | "code">>> = {
+  "pad-bay-P1": { name: "Landing pad P1", code: "2-P1" },
+  "pad-bay-P2": { name: "Landing pad P2", code: "2-P2" },
+  "own-hangar-P1": { name: "Your hangar", code: "B-P1" },
+  "own-hangar-P2": { name: "Your hangar", code: "B-P2" },
+  "hangar-way-2": { name: "To pad P2", code: "B-F4" },
+  // Signs show what follows the dash: two rooms of the Proving Ground were P1 and P2.
+  lobby: { code: "2-P9" },
+  ready: { code: "2-P10" },
+};
+/**
+ * And with nothing but the pads, the collars, the gates and the cargo bay for ships (owner, 2026-12-26).
+ * The old halls stay as they are, shut, until somebody has a use for them. What they gave is in every own
+ * hangar: the yard, repairs, fuel and bought ships. Ore goes through the cargo bay.
+ */
+export const KEYSTONE_CLOSED_PLAN: StationPlan = {
+  ...KEYSTONE_PAD_PLAN,
+  revision: 3,
+  rooms: KEYSTONE_PAD_PLAN.rooms.map((room) => ({
+    ...room,
+    ...(closedRooms.has(room.id) && { kind: "room", access: "staff" }),
+    ...PAD_SIGNS[room.id],
+  })),
+  doors: KEYSTONE_PAD_PLAN.doors.map((door) =>
+    door.id === "hangar-way--lifts"
+      ? // As wide as the room behind it: a piece of wall beside it would hide behind the lifts.
+        { ...door, width: 12 }
+      : door.deck === 2 && (closedRooms.has(door.a) || closedRooms.has(door.b))
+        ? { ...door, kind: "staff" }
+        : door,
+  ),
+  berths: KEYSTONE_PAD_PLAN.berths.filter(({ id }) => !CLOSED.includes(id)),
+  lanes: KEYSTONE_PAD_PLAN.lanes.filter(({ id }) => id !== "refit"),
+  // The lines on the floor that led there.
+  routes: KEYSTONE_PAD_PLAN.routes.filter(
+    ({ id }) => id !== "refit" && !id.startsWith("hangar-"),
+  ),
+};
+recordStationBaseRevision(
+  KEYSTONE_CLOSED_PLAN.id,
+  KEYSTONE_CLOSED_PLAN.revision,
+  KEYSTONE_PLAN.revision,
+);
+
+/** What a pilot reads of a berth, the same at the helm, on the map and in the list. */
+export const berthName = ({
+  id,
+  kind,
+}: Pick<StationBerth, "id"> & Partial<Pick<StationBerth, "kind">>) =>
+  `${kind === "pad" ? "Pad" : "Berth"} ${id}`;
 /** The rooms that each ship has for itself, and the pad above each. */
 export const stationHangars = (
   plan: Pick<StationPlan, "berths">,
@@ -589,6 +662,10 @@ function stationOpeningClear(
   return true;
 }
 
+/** Old revisions of these still have floors that open round a ship (kind "bay"), until no station
+ * stands on them. No other station gets one (owner, 2026-12-26). */
+const STILL_WITH_BAYS = ["keystone", "tumbe"];
+
 /** Everything wrong with a plan, in words. Empty means it can be built. */
 export function stationPlanErrors(plan: StationPlan): string[] {
   const errors: string[] = [];
@@ -601,10 +678,37 @@ export function stationPlanErrors(plan: StationPlan): string[] {
     fixture: plan.fixtures,
     outside: plan.outside ?? [],
     "cargo bay": plan.cargoBays ?? [],
+    gantry: plan.gantries ?? [],
+    crane: plan.cranes ?? [],
     emitter: (plan.cargoBays ?? []).flatMap(({ emitters }) => emitters),
   }))
     if (new Set(list.map(({ id }) => id)).size !== list.length)
       errors.push(`duplicate ${name} id`);
+  const within = ([x0, y0, x1, y1]: StationRect, roomId: string) => {
+    const r = rooms.get(roomId)?.rect;
+    return !!r && x0 >= r[0] && y0 >= r[1] && x1 <= r[2] && y1 <= r[3];
+  };
+  for (const { id, room, floors, stairs, cabins = [] } of plan.gantries ?? []) {
+    const boxes = [
+      ...floors,
+      ...stairs.map(({ rect }) => rect),
+      ...cabins.map(({ at: [x, y] }): StationRect => [x, y, x + 3, y + 3]),
+    ];
+    if (boxes.some((box) => box.some((v) => !Number.isInteger(v))))
+      errors.push(`${id} is off the 1 m grid`);
+    if (boxes.some((box) => !within(box, room)))
+      errors.push(`${id} leaves its room`);
+    if (!stairs.length) errors.push(`nobody gets up to ${id}`);
+  }
+  for (const { id, room, kind, field, at } of plan.cranes ?? []) {
+    const box: StationRect | undefined =
+      kind === "bridge" || kind === "dock"
+        ? field
+        : at && [at[0], at[1], at[0], at[1]];
+    if (!box) errors.push(`${id} has no place`);
+    // The rails of a dock crane run along the quay, its boom over the ship.
+    else if (!within(box, room)) errors.push(`${id} leaves its room`);
+  }
   const solid = plan.rooms.filter(({ kind }) => kind !== "void");
   solid.forEach((a, i) => {
     if (a.rect.some((v) => !Number.isInteger(v)))
@@ -713,6 +817,10 @@ export function stationPlanErrors(plan: StationPlan): string[] {
   for (const item of [...plan.fixtures, ...plan.berths])
     if (!rooms.has(item.room)) errors.push(`${item.id} is in a missing room`);
   for (const berth of plan.berths) {
+    if (berth.kind === "bay" && !STILL_WITH_BAYS.includes(plan.id))
+      errors.push(
+        `${berth.id}: no floor opens round a ship. Ships dock on landing pads or at collars`,
+      );
     if (berth.kind !== "pad") continue;
     const bay = rooms.get(berth.room),
       hangar = rooms.get(berth.hangar ?? "");

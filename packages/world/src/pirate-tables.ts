@@ -41,7 +41,7 @@ export const pirateShip = table(
     aloneMicros: t.u64(),
   },
 );
-/** For everybody aboard the ship it warns or fights. Stage `hunting`: it shoots at a supply ship, and
+/** For everybody aboard the ship it watches, warns or fights. Stage `hunting`: it shoots at a supply ship, and
  * everybody in that system hears the call for help. */
 export const ownPirateNoticeProjection = t.row("PirateNotice", {
   shipId: t.string().primaryKey(),
@@ -50,4 +50,8 @@ export const ownPirateNoticeProjection = t.row("PirateNotice", {
   stageMicros: t.u64(),
   /** It opens fire then, if it warns. */
   attackMicros: t.u64(),
+  /** It takes cargo from crews of this level on. */
+  fromLevel: t.u32(),
+  /** It only watches, because the ship is too small for it. */
+  tooSmall: t.bool(),
 });

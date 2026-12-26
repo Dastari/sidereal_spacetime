@@ -3,7 +3,11 @@
 import { CREDITS } from "@sidereal/content/currencies";
 import type { HullPlanStatus } from "@sidereal/sim/hull-plans";
 import type { ShipFacts } from "@sidereal/sim/ship-facts";
-import { drawHullOutline } from "./hull-outline";
+import {
+  drawHullOutline,
+  drawShipPicture,
+  type ShipPicture,
+} from "./hull-outline";
 import { drawMeterBar } from "./kit/charts/meters";
 import { drawFactList, factListHeight } from "./kit/data/facts";
 import { drawButton } from "./kit/display/button";
@@ -28,6 +32,7 @@ export interface YardShipView {
   readonly built: number;
   /** Names of goods that the shops are short of. */
   readonly waitsFor: readonly string[];
+  readonly picture?: ShipPicture;
   /** What the shops can pay for an old ship once this one is bought. Without it: enough. */
   readonly thenPays?: number;
   readonly facts?: ShipFacts;
@@ -47,6 +52,7 @@ export interface YardOwnShip {
   /** Why the yard does not take it now. */
   readonly refusal?: string;
   readonly facts?: ShipFacts;
+  readonly picture?: ShipPicture;
 }
 export interface ShopYardOptions {
   /** Ships of the player at this station. */
@@ -71,6 +77,12 @@ export interface ShopYardOptions {
   readonly asking: string;
   readonly ask: (id: string) => void;
   readonly buy: (id: string, price: number) => void;
+  /** The card of a station of one's own: above the ships for whoever has one or may buy one, and
+   * below them for the rest. Draws it and returns its height. */
+  readonly station?: {
+    readonly first: boolean;
+    readonly draw: (r: Rect) => number;
+  };
 }
 /** What the yard pays when its shops have the money. */
 const worth = (ship: YardOwnShip) => ship.worth ?? ship.credits;
@@ -115,7 +127,9 @@ function drawTitle(ui: CanvasUI, r: Rect, title: string, note = "") {
 /** The picture of a card from above, and where the text beside it begins. */
 function layoutHead(r: Rect, facts?: ShipFacts) {
   const narrow = r.w < 520,
-    picture = facts ? { w: narrow ? 76 : 132, h: narrow ? 58 : 78 } : undefined;
+    picture = facts
+      ? { w: narrow ? 100 : 190, h: narrow ? 72 : 104 }
+      : undefined;
   return {
     narrow,
     picture,
@@ -124,21 +138,32 @@ function layoutHead(r: Rect, facts?: ShipFacts) {
   };
 }
 
-/** The hull from above, all of them to one scale: a longer ship is a longer picture. */
+/** The length of a box of this shape that holds the ship from above. */
+const spanM = (
+  { w, h }: { w: number; h: number },
+  { picture, facts }: Pick<YardOwnShip, "picture" | "facts">,
+) => {
+  const size = picture ?? facts;
+  return size ? Math.max(size.lengthM, (size.beamM * w) / h) : 0;
+};
+/** The ship from above, all of them to one scale: a longer ship is a longer picture. */
 function drawPicture(
   ui: CanvasUI,
   r: Rect,
-  facts: ShipFacts,
-  longestM: number,
-  color?: string,
+  ship: Pick<YardOwnShip, "picture"> & { facts: ShipFacts },
+  /** What the box spans. */
+  widestM: number,
+  faint = false,
 ) {
-  const k = facts.lengthM / longestM,
-    [w, h] = [r.w * k, r.h * k];
+  const k = r.w / widestM,
+    { facts, picture } = ship;
+  if (picture && drawShipPicture(ui, r, picture, k, faint)) return;
+  const [w, h] = [facts.lengthM * k, facts.beamM * k];
   drawHullOutline(
     ui,
     { x: r.x + (r.w - w) / 2, y: r.y + (r.h - h) / 2, w, h },
     facts.outline,
-    color,
+    faint ? palette.muted : palette.gold,
   );
 }
 
@@ -149,7 +174,7 @@ function drawOwnShips(
   r: Rect,
   ships: readonly YardOwnShip[],
   p: ShopYardOptions,
-  longestM: number,
+  widestM: number,
   than?: string,
 ): number {
   const h = controlHeight(ui, "lg");
@@ -227,7 +252,12 @@ function drawOwnShips(
       cardH = 12 + headH + 8 + underH + buttonsH + 12;
     drawSurface(ui, { x: r.x, y: top, w: r.w, h: cardH }, { kind: "raised" });
     if (picture && ship.facts)
-      drawPicture(ui, { ...picture, x, y: top + 12 }, ship.facts, longestM);
+      drawPicture(
+        ui,
+        { ...picture, x, y: top + 12 },
+        { ...ship, facts: ship.facts },
+        widestM,
+      );
     drawText(ui, ship.name, textX, top + 10, {
       ...{ name: true, size: 18, width: textW },
     });
@@ -288,7 +318,10 @@ export function drawShopYard(
     // Without a choice: the ship they came with, or whichever of theirs lies here.
     than =
       all.find((s) => s.id === p.than && s.facts) ?? own.find((s) => s.facts),
-    longestM = Math.max(1, ...all.map((s) => s.facts?.lengthM ?? 0)),
+    widestM = Math.max(
+      1,
+      ...all.map((s) => spanM(layoutHead(r, s.facts).picture ?? r, s)),
+    ),
     balance = p.balance ?? 0,
     // The one that brings most when the new ship is theirs.
     trade = [...own].sort((a, b) => worth(b) - worth(a))[0],
@@ -316,6 +349,10 @@ export function drawShopYard(
       title: `You have ${credits(balance)}. The cheapest ship ${ships.some((s) => s.stock) ? "that is ready" : "here"} costs ${credits(cheapest)}.`,
       detail: `You need no level to buy a ship, only its price. ${(p.earn ?? []).join(" ")}`,
     });
+  const station = (first: boolean) => {
+    if (p.station?.first === first) y += p.station.draw({ ...r, y }) + 10;
+  };
+  station(true);
   if (own.length) {
     y += drawTitle(
       ui,
@@ -323,7 +360,7 @@ export function drawShopYard(
       "Your ships here",
       fleet ? `You own ${fleet.owned} of at most ${fleet.most} ships` : "",
     );
-    y += drawOwnShips(ui, { ...r, y }, own, p, longestM, than?.id);
+    y += drawOwnShips(ui, { ...r, y }, own, p, widestM, than?.id);
     y += 6;
   }
 
@@ -414,9 +451,9 @@ export function drawShopYard(
       drawPicture(
         ui,
         { ...picture, x, y: y + 12 },
-        ship.facts,
-        longestM,
-        ship.stock ? palette.gold : palette.muted,
+        { ...ship, facts: ship.facts },
+        widestM,
+        !ship.stock,
       );
     drawText(ui, ship.name, textX, y + 11, {
       ...{ name: true, size: 19, width: textW },
@@ -445,6 +482,7 @@ export function drawShopYard(
     drawButtons(ui, { x, y: at + 8, w, h }, narrow, buttons);
     y += cardH + 10;
   }
+  station(false);
   note("shop-yard-larger", {
     title: "The yard sells no ship above size S",
     detail:

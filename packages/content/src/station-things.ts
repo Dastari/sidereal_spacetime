@@ -21,6 +21,101 @@ const read = <K extends string>(rows: Record<K, Row>) =>
     ]),
   );
 
+const rowsOf = <const K extends string>(kinds: readonly K[], row: Row) =>
+  Object.fromEntries(kinds.map((kind) => [kind, row])) as Record<K, Row>;
+/** The parts of a gantry read as one thing. */
+const GANTRY = {
+  ...rowsOf(
+    [
+      "gantry.edge.1",
+      "gantry.edge.2",
+      "gantry.edge.4",
+      "gantry.sill.1",
+      "gantry.sill.2",
+      "gantry.sill.4",
+      "gantry.grate.1",
+      "gantry.grate.2",
+      "gantry.grate.4",
+      "gantry.plate",
+      "gantry.post",
+      "gantry.leg.15",
+      "gantry.leg.30",
+      "gantry.bracket.1",
+      "gantry.bracket.2",
+    ],
+    [
+      "Gantry",
+      "Walkway",
+      "A walkway above the machines. The stairs and ladders lead up to it.",
+    ],
+  ),
+  ...rowsOf(
+    [
+      "gantry.stair.15",
+      "gantry.stair.30",
+      "gantry.steep.15",
+      "gantry.steep.30",
+    ],
+    ["Gantry stair", "Walkway", "Steps up to the walkway above the machines."],
+  ),
+  "gantry.ladder.30": [
+    "Caged ladder",
+    "Walkway",
+    "The short way up to the gantry. The cage keeps you on it.",
+  ],
+  "gantry.cabin": [
+    "Control cabin",
+    "Walkway",
+    "From here one sees the whole hall and what the cranes carry.",
+  ],
+} satisfies Record<string, Row>;
+const CRANE = {
+  ...rowsOf(
+    [
+      "crane.runway.1",
+      "crane.runway.4",
+      "crane.pillar",
+      "crane.truck",
+      "crane.girder.1",
+      "crane.trolley",
+      "crane.grab",
+      "crane.rope",
+    ],
+    [
+      "Bridge crane",
+      "Crane",
+      "Carries loads between the crates below it. It stops while somebody stands under the load.",
+    ],
+  ),
+  ...rowsOf(
+    ["crane.jib.mast", "crane.jib.arm", "crane.jib.trolley"],
+    ["Jib crane", "Crane", "A small crane that turns round its column."],
+  ),
+  ...rowsOf(
+    ["crane.portal", "crane.track.2"],
+    [
+      "Dock crane",
+      "Crane",
+      "Runs along the berth on two rails and reaches over the ship.",
+    ],
+  ),
+  ...rowsOf(
+    [
+      "crane.arm.foot",
+      "crane.arm.turn",
+      "crane.arm.lower",
+      "crane.arm.upper",
+      "crane.arm.hand",
+    ],
+    ["Robot arm", "Crane", "Puts things on the belt and takes them off."],
+  ),
+  "crane.desk": [
+    "Crane desk",
+    "Crane",
+    "Turns the crane on and off and says what it carries where.",
+  ],
+} satisfies Record<string, Row>;
+
 const COUNTER: Row = [
   "Counter",
   "Counter",
@@ -162,7 +257,7 @@ const PIECES = read({
   "chart.orbit": [
     "Orbit chart",
     "Screen",
-    "The planets and stations of this system on their rings.",
+    "A large screen on the wall: the planets of this system on their rings.",
   ],
   "console.desk.2": [
     "Control desk",
@@ -377,6 +472,8 @@ const PIECES = read({
     "Walkway",
     "Steel steps up to the raised walkway.",
   ],
+  ...GANTRY,
+  ...CRANE,
   "gate.scan.wide": [
     "Walk-through scanner",
     "Security",
@@ -583,6 +680,11 @@ const PIECES = read({
     "Wall screen",
     "Screen",
     "Station news, one line at a time.",
+  ],
+  "screen.wall.2": [
+    "Wall screen",
+    "Screen",
+    "Hangs where everybody who comes in can see it.",
   ],
   "screen.wall.4": [
     "Wall of screens",
@@ -853,6 +955,11 @@ const FIXTURES = read({
     "Supply board",
     "Information",
     "Which supply ships come next, and what they bring.",
+  ],
+  "drill-panel": [
+    "Drill panel",
+    "Safety",
+    "Starts and ends an evacuation drill. Nothing happens to anybody.",
   ],
   "sign-hanging": ["Sign", "Information", "Shows the way."],
   "map-kiosk": [

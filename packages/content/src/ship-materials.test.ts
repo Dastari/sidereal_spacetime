@@ -17,6 +17,7 @@ import {
   STRUCTURE_MATERIALS,
   shipMaterials,
 } from "./ship-materials";
+import { fixtureDesignTexels } from "./ship-prefab";
 import { defaultPrefabComponentCatalog } from "./ship-prefab-catalog";
 
 const catalog = defaultPrefabComponentCatalog();
@@ -43,8 +44,8 @@ it("gets a new revision when what a piece is made of changes", () => {
   const sum = createHash("sha256").update(JSON.stringify(table)).digest("hex");
   // Changed on purpose? Count the revision up, and write its number and sum here.
   expect([SHIP_MATERIALS_REVISION, sum.slice(0, 16)]).toEqual([
-    4,
-    "b7bd9a14648b5caa",
+    5,
+    "bc9273df0d7820e5",
   ]);
 });
 it("builds hull, walls and floors only of goods that have a shelf", () => {
@@ -54,6 +55,12 @@ it("builds hull, walls and floors only of goods that have a shelf", () => {
     ),
   );
   expect([...used].sort()).toEqual([...SHIP_GOODS].sort());
+});
+it("builds a wall screen of glass, a frame and wire", () => {
+  const [w, d, h] = fixtureDesignTexels("cabin.screen.wall");
+  expect(
+    STRUCTURE_MATERIALS.furniture((w * d * h) / 16 ** 3, "cabin.screen.wall"),
+  ).toEqual({ glass: 1, "metal-frame": 1, wire: 1 });
 });
 it("asks more for a material than it takes to make it", () => {
   const goods = manufacturingCatalog();

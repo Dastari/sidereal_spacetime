@@ -13,6 +13,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
+import { stationKnownTo } from "./station-near";
 import type { inventoryContainer, inventoryItem } from "./inventory-tables";
 import {
   LIQUID_DENSITY_KG_PER_LITRE,
@@ -25,6 +26,7 @@ import {
   shopOffers,
   wantedOffers,
   STATION_SHOPS,
+  stationShop,
   type StationShop,
   wareKey,
 } from "@sidereal/content/station-shops";
@@ -82,7 +84,9 @@ import {
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
 import { reachNow } from "./seat-reach";
 import { stationPower } from "./station-power";
+import { noteStationClosed, stationEvacuated } from "./station-state";
 import { takeSold } from "./second-hand";
+import { stationRoomInView } from "./station-ways";
 import { shopPlace, type ShopPlace } from "./station-shop-place";
 import { questEvent } from "./rules/quests";
 import { paySale } from "./progression";
@@ -119,14 +123,17 @@ export function servedAt(
   actor: Customer,
   shopId: string,
   definitionId?: string,
+  /** Another place of this shop where the customer may stand. */
+  elsewhere?: (place: ShopPlace) => boolean,
 ) {
   const place = shopPlace(ctx, actor);
   if (!place) fail("There is no shop here");
-  const shop = reachableShops(
-    place,
-    definitionId,
-    reachNow(ctx, actor.id, "screen", Infinity) ?? -1,
-  ).find((s) => s.id === shopId);
+  const mostM = reachNow(ctx, actor.id, "screen", Infinity) ?? -1,
+    shop =
+      reachableShops(place, definitionId, mostM).find((s) => s.id === shopId) ??
+      (mostM === Infinity && elsewhere?.(place)
+        ? stationShop(shopId, place.plan.id)
+        : undefined);
   if (!shop) fail("Go to the counter first");
   requireNoCase(ctx.db, actor.id, place.stationId);
   return { place, shop };
@@ -137,7 +144,8 @@ function shutReason(
   ctx: ReadContext,
   place: ShopPlace,
   shop: StationShop,
-): "closed" | "no-power" | undefined {
+): "closed" | "no-power" | "evacuation" | undefined {
+  if (stationEvacuated(ctx, place.stationId)) return "evacuation";
   const row = ctx.db.stationShopState.shopKey.find(
     shopKeyOf(place.stationId, shop.id),
   );
@@ -734,6 +742,7 @@ export function setStationShopOpen(
   if (ctx.db.stationShopState.shopKey.find(shopKey))
     ctx.db.stationShopState.shopKey.update(row);
   else ctx.db.stationShopState.insert(row);
+  noteStationClosed(ctx, args.stationId);
 }
 
 /** For a test: let the next ship come at once. */
@@ -748,7 +757,9 @@ export function callStationDelivery(
 // A display is in reach on its own too, so its shop and shelf are sent then.
 export function shopsInView(ctx: ReadContext) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
-  const place = actor?.connected ? shopPlace(ctx, actor) : undefined;
+  const place = actor?.connected
+    ? shopPlace(ctx, actor, stationRoomInView)
+    : undefined;
   if (!place) return undefined;
   return {
     place,
@@ -844,7 +855,9 @@ export function visibleTradeNews(ctx: ReadContext) {
       news.stationId === seen.place.stationId
         ? undefined
         : ctx.db.stationPlanHost.stationId.find(news.stationId);
-    return host ? [{ ...news, planId: host.planId, name: host.name }] : [];
+    return host && stationKnownTo(ctx.db, host, ctx.sender)
+      ? [{ ...news, planId: host.planId, name: host.name }]
+      : [];
   });
 }
 export function ownResaleOffers(ctx: ReadContext) {

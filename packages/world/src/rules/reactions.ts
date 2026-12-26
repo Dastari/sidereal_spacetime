@@ -44,6 +44,7 @@ import {
   type Running,
 } from "./definitions";
 import { factsOf, nowMs, type Context } from "./facts";
+import { readsSecretly } from "./knowledge";
 
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 type StateRow = NonNullable<
@@ -165,6 +166,8 @@ function signalsOf(
     known =
       !!notice && knowsWhere(notice, securityOf(stationId).memory, nowMs(ctx));
   if (!known) return new Set(["out-of-sight"]);
+  const reads: SignalId[] =
+    notice.seen && readsSecretly(ctx, characterId) ? ["reading-seen"] : [];
   const planId = place.station.plan.id,
     weaponRooms = Object.hasOwn(WEAPON_ROOMS, planId)
       ? WEAPON_ROOMS[planId]!
@@ -172,7 +175,7 @@ function signalsOf(
     raised =
       conductOf(ctx, body, false).armed &&
       !weaponRooms.includes(place.room ?? "");
-  if (!raised) return new Set(["weapon-lowered"]);
+  if (!raised) return new Set(["weapon-lowered", ...reads]);
   // Nobody has to stand there unarmed while another player shoots at them.
   return new Set(notice.seen && !watch?.defends ? ["weapon-seen"] : []);
 }

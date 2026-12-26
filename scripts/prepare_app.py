@@ -54,6 +54,7 @@ PUBLISHED_RUNTIME = (
     # Jump drives of large ships and their quantum fuel tanks (#248).
     "jump-drive/r002",
     "ship-lamps/r001",
+    "ship-cameras/r001",
     # Ore that floats in space and the crate in a rock (#1180).
     "mining/r001",
     # What people set down with a skill: beacon, medical case, air tanks, bench (#1465).
@@ -63,7 +64,7 @@ PUBLISHED_RUNTIME = (
     "machine-kit/r004",
     "station/drones-r001",
     "station/kit-r001",
-    "station/furnish-r007",
+    "station/furnish-r008",
     "station/armoury-r001",
     "station/armoury-far-r001",
     "ship-access/r002",
@@ -80,8 +81,8 @@ PUBLISHED_RUNTIME = (
     "construction/boundary-r001",
     "construction/boundary-r004",
     "construction/floor-finishes",
-    # Only the unique GLBs of these three native review rooms publish to the
-    # client; their wall/floor/roof/door files are exact SHA-256 copies of
+    # Only the unique GLBs of the pressure room publish to the
+    # client; its wall/floor/roof/door files are exact SHA-256 copies of
     # boundary-r004, assembly/floor/r002, roof-r001 and boundary-r001 (24.9 MB,
     # #759). Source files and pins stay intact; dashboard keeps full folders
     # for its art atlas.
@@ -89,8 +90,6 @@ PUBLISHED_RUNTIME = (
     "construction/pressure-room-r006/gasket.glb",
     "construction/pressure-room-r006/junction.glb",
     "construction/roof-r001",
-    "construction/stairs-r000-a003/stair-kit.glb",
-    "construction/traversal-r000-a003/ladder-kit.glb",
     "construction/doorway250-r004/frame.glb",
     "construction/doorway250-r004/gasket.glb",
     "construction/doorway250-r004/leaf.glb",
@@ -368,8 +367,8 @@ def _fleet_assets(root: Path, output: Path) -> dict[str, Path]:
     catalog = json.loads((root / "packages/content/src/ship-components.v1.json").read_text())
     wanted = set()
     for component in catalog["components"]:
-        # Lamps outside have files of their own (ship-lamps/).
-        if component["kind"] in ("front-light", "spot-light"):
+        # Lamps and cameras outside have files of their own (ship-lamps/, ship-cameras/).
+        if component["kind"] in ("front-light", "spot-light", "outside-camera"):
             continue
         prefix = "drive." if component["family"] == "propulsion" else "module."
         wanted.add(component["id"] if component["kind"] == "reactor" else prefix + component["id"])

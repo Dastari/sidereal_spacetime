@@ -61,6 +61,7 @@ import {
 import { shipBuildId } from "./ship-feature-qualification";
 import { shipPrefabBinding } from "./ship-logic";
 import { isShipOperator } from "./ship-operator";
+import { publishedShipExterior } from "./shared-world-views";
 import { freightIsCrafted, freightRow, takeFreight } from "./station-freight";
 import { requireOpen, servedAt, stationOfShopInView } from "./station-shops";
 import { fleetOf } from "./station-yard";
@@ -206,14 +207,13 @@ export function hullPlanStatusFor(
   });
 }
 
-/** Enforces hull plan licence rules: edits keeping the ship's size class are always allowed;
- * only a new ship or sizing UP requires the larger plan (and tester gate above S). */
-export function assertShipSizeAllowed(
+/** Why somebody cannot have a ship of that size: they have not earned its hull plan. */
+export function shipSizeProblem(
   ctx: Pick<ReadContext, "db" | "sender">,
   characterId: string,
   currentSizeClass: HullPlanId | undefined,
   targetSizeClass: HullPlanId,
-) {
+): string | undefined {
   const row = planRowOf(ctx.db, characterId);
   const check = canUseHullPlanSize({
     currentSizeClass,
@@ -221,7 +221,15 @@ export function assertShipSizeAllowed(
     highestPlan: normalizeHighestPlan(row.highestPlan),
     canUseAboveS: canUsePlansAboveS(ctx),
   });
-  if (!check.ok) fail(check.reason);
+  return check.ok ? undefined : check.reason;
+}
+/** Enforces hull plan licence rules: edits keeping the ship's size class are always allowed;
+ * only a new ship or sizing UP requires the larger plan (and tester gate above S). */
+export function assertShipSizeAllowed(
+  ...args: Parameters<typeof shipSizeProblem>
+) {
+  const problem = shipSizeProblem(...args);
+  if (problem) fail(problem);
 }
 
 // ------------------------------------------------------------------ receipts
@@ -756,6 +764,7 @@ function berthedShipsAtStation(
     const binding = shipPrefabBinding(db, claim.shipId);
     if (!ship || !inst || !binding) continue;
     const current = binding.doc.sizeClass as HullPlanId;
+    const outside = publishedShipExterior(db, claim.shipId);
     const queueRunning = !!db.shipBuildQueue?.shipId.find(claim.shipId);
     const options: BerthedShipPlanOption[] = [];
     for (const owned of status.owned) {
@@ -809,6 +818,10 @@ function berthedShipsAtStation(
       instanceRevision: inst.revision.toString(),
       options,
       facts: shipFacts(binding.doc, binding.catalog),
+      exterior: {
+        asset: outside.publishedExteriorAssetId,
+        revision: Number(outside.appearanceRevision),
+      },
     });
   }
   return out;

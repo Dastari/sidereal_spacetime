@@ -1,4 +1,5 @@
 import { drawGlassFocusRing } from "../../glass-focus";
+import { fitMediaRect } from "../../glass-media";
 import type { Rect } from "../../layout";
 import type { CanvasKey, CanvasUI } from "../../toolkit";
 import { palette } from "../../toolkit";
@@ -35,6 +36,11 @@ export interface MapArea {
   /** Spoken name. Left out, `name` is spoken. */
   readonly label?: string;
   readonly press?: boolean;
+  /** 0 to 1 while a place comes into view. Left out, it is all there. */
+  readonly shown?: number;
+  /** A picture of the place: over its name where there is room, else alone. The name may then take two
+   * lines, and `short` is not printed. */
+  readonly symbol?: (ui: CanvasUI, r: Rect) => void;
 }
 export interface MapLine {
   readonly id: string;
@@ -85,6 +91,56 @@ export interface MapFrame {
   readonly camera: Readonly<MapCamera>;
   readonly pixel: (p: MapPoint) => MapPoint;
   readonly place: (x: number, y: number) => MapPoint;
+  /** Where the words, symbols and marks of this frame stand, so that a further label finds a free place. */
+  readonly taken: Rect[];
+  /** The symbol and name of an area. */
+  readonly words: Map<string, Rect>;
+}
+/** The side of the symbol in the middle of an area. */
+export const symbolSize = ({ w, h }: Rect) =>
+  Math.round(clamp(Math.min(w, h) * 0.32, 20, 34));
+/** Pixels that two boxes share. */
+export const overlap = (a: Rect, b: Rect) =>
+  Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
+  Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+/** Places in a room for a block that cannot stay in its middle, the nearest first. */
+function asideIn(room: Rect, block: Rect): Rect[] {
+  const dx = Math.max(0, (room.w - block.w) / 2 - 4),
+    dy = Math.max(0, (room.h - block.h) / 2 - 3),
+    steps = [0, -0.5, 0.5, -1, 1];
+  return steps
+    .flatMap((i) => steps.map((j) => [i * dx, j * dy] as const))
+    .sort((a, b) => Math.hypot(...a) - Math.hypot(...b))
+    .map(([x, y]) => ({ ...block, x: block.x + x, y: block.y + y }));
+}
+/** Of several places for a label, the first one that covers nothing, else the one that covers least. */
+export function clearPlace(
+  places: readonly Rect[],
+  taken: readonly Rect[],
+  within: Rect,
+): Rect {
+  let best = places[0]!,
+    least = Infinity;
+  for (const place of places) {
+    const q = {
+      ...place,
+      x: clamp(
+        place.x,
+        within.x,
+        Math.max(within.x, within.x + within.w - place.w),
+      ),
+      y: clamp(
+        place.y,
+        within.y,
+        Math.max(within.y, within.y + within.h - place.h),
+      ),
+    };
+    let covered = 0;
+    for (const t of taken) covered += overlap(q, t);
+    if (covered < least) [best, least] = [q, covered];
+    if (!covered) break;
+  }
+  return best;
 }
 export interface MapViewProps {
   readonly selected?: string;
@@ -99,19 +155,90 @@ export interface MapViewProps {
   readonly over?: (frame: MapFrame) => void;
   /** Where the place is that `track` keeps in the middle. */
   readonly follow?: MapPoint;
+  /** A quarter to the right, for a long place in a tall frame: see `fitShape`. */
+  readonly turned?: boolean;
+  /** An arrow to the north, in the corner at the top left. */
+  readonly north?: boolean;
   /** The caller's tools and labels cover these places. */
   readonly tools?: false | { readonly bottom?: number };
 }
 
 type XY = { x: number; y: number };
-export const mapPixel = (v: MapCamera, r: Rect, p: XY) => ({
-  x: r.x + r.w / 2 + (p.x - v.x) / v.scale,
-  y: r.y + r.h / 2 - (p.y - v.y) / v.scale,
-});
-export const mapPlace = (v: MapCamera, r: Rect, p: XY) => ({
-  x: v.x + (p.x - r.x - r.w / 2) * v.scale,
-  y: v.y - (p.y - r.y - r.h / 2) * v.scale,
-});
+/** One scale for both directions, so nothing is ever stretched. `turned`: a quarter to the right, so
+ * that north is on the right and east at the bottom. */
+export const mapPixel = (v: MapCamera, r: Rect, p: XY, turned = false) => {
+  const east = (p.x - v.x) / v.scale,
+    north = (p.y - v.y) / v.scale;
+  return {
+    x: r.x + r.w / 2 + (turned ? north : east),
+    y: r.y + r.h / 2 + (turned ? east : -north),
+  };
+};
+export const mapPlace = (v: MapCamera, r: Rect, p: XY, turned = false) => {
+  const right = (p.x - r.x - r.w / 2) * v.scale,
+    down = (p.y - r.y - r.h / 2) * v.scale;
+  return {
+    x: v.x + (turned ? down : right),
+    y: v.y + (turned ? right : -down),
+  };
+};
+interface Size {
+  readonly w: number;
+  readonly h: number;
+}
+/** People keep their sense of direction in a map that stands as always, so turning has to gain this much. */
+const TURN_GAIN = 1.4;
+/** How large a picture of this shape gets in a frame, in pixels for one of its units, and whether it is
+ * worth turning it a quarter for that. */
+export function fitShape(shape: Size, frame: Size) {
+  const room = {
+      x: 0,
+      y: 0,
+      w: Math.max(1, frame.w),
+      h: Math.max(1, frame.h),
+    },
+    fit = (w: number, h: number) => fitMediaRect(room, w, h, "contain").w / w,
+    upright = fit(shape.w, shape.h),
+    across = fit(shape.h, shape.w),
+    turned = across >= upright * TURN_GAIN;
+  return { turned, scale: turned ? across : upright };
+}
+/** An arrow to the north for a corner of a map. The letter is as high as 0.44 of the box, so a box of 37
+ * is the smallest that can be read. */
+export function drawNorth(ui: CanvasUI, r: Rect, turned = false) {
+  const c = ui.ctx,
+    size = Math.min(r.w, r.h),
+    x = r.x + r.w / 2,
+    y = r.y + r.h / 2;
+  c.save();
+  c.beginPath();
+  c.arc(x, y, size / 2, 0, Math.PI * 2);
+  c.fillStyle = alpha(MAP_PAPER, 0.86);
+  c.fill();
+  c.strokeStyle = alpha(palette.muted, 0.6);
+  c.lineWidth = 1;
+  c.stroke();
+  c.translate(x, y);
+  if (turned) c.rotate(Math.PI / 2);
+  c.beginPath();
+  c.moveTo(0, -size * 0.44);
+  c.lineTo(size * 0.13, -size * 0.2);
+  c.lineTo(-size * 0.13, -size * 0.2);
+  c.closePath();
+  c.fillStyle = palette.gold;
+  c.fill();
+  c.restore();
+  // The letter stays upright, on the side away from the arrow.
+  const letter = size * 0.44,
+    back = size * 0.12;
+  drawText(
+    ui,
+    "N",
+    x - (turned ? back : 0),
+    y - letter * 0.62 + (turned ? 0 : back),
+    { size: letter, align: "center", color: palette.text },
+  );
+}
 /** Zoom about one pixel, which keeps its place. */
 export function zoomCamera(
   v: MapCamera,
@@ -119,8 +246,9 @@ export function zoomCamera(
   p: XY,
   ratio: number,
   limits: readonly [min: number, max: number],
+  turned = false,
 ): MapCamera {
-  const anchor = mapPlace(v, r, p);
+  const anchor = mapPlace(v, r, p, turned);
   const scale = clamp(v.scale * ratio, limits[0], limits[1]);
   const k = scale / v.scale;
   return {
@@ -166,6 +294,18 @@ function extent(loops: MapArea["loops"]) {
     }
   return { x0, y0, x1, y1 };
 }
+/** The box around the same outline on the screen, whichever way the map is turned. */
+function boxOf(frame: MapFrame, loops: MapArea["loops"]): Rect {
+  const e = extent(loops),
+    [ax, ay] = frame.pixel([e.x0, e.y0]),
+    [bx, by] = frame.pixel([e.x1, e.y1]);
+  return {
+    x: Math.min(ax, bx),
+    y: Math.min(ay, by),
+    w: Math.abs(bx - ax),
+    h: Math.abs(by - ay),
+  };
+}
 
 /**
  * One map for a ship's systems, a station's decks and a solar system. It pans
@@ -203,6 +343,9 @@ export function createMapView(
   let fitted = true;
   /** The followed place stays in the middle until someone moves the map. */
   let tracking = false;
+  let turned = false;
+  /** Stairs, lifts and other marks of this frame at their own places: names stand beside them. */
+  let standing: Rect[] = [];
   let glide:
     { at: number; from: MapCamera; to: MapCamera; ms: number } | undefined;
   const [closest, furthest] = options.limits;
@@ -212,17 +355,18 @@ export function createMapView(
       margin = options.margin ?? 24,
       [padX, padY] = typeof margin === "number" ? [margin, margin] : margin,
       side = options.side ?? 0;
+    const [across, up] = turned ? [y1 - y0, x1 - x0] : [x1 - x0, y1 - y0];
     const scale = clamp(
       Math.max(
-        (x1 - x0) / Math.max(1, box.w - 2 * padX - side),
-        (y1 - y0) / Math.max(1, box.h - 2 * padY),
+        across / Math.max(1, box.w - 2 * padX - side),
+        up / Math.max(1, box.h - 2 * padY),
       ),
       closest,
       furthest,
     );
     return {
-      x: (x0 + x1 + side * scale) / 2,
-      y: (y0 + y1) / 2,
+      x: (x0 + x1 + (turned ? 0 : side * scale)) / 2,
+      y: (y0 + y1 + (turned ? side * scale : 0)) / 2,
       scale,
     };
   };
@@ -236,10 +380,11 @@ export function createMapView(
   const pan = (dx: number, dy: number) => {
     fitted = tracking = false;
     glide = undefined;
+    const { scale } = camera;
     camera = {
-      ...camera,
-      x: camera.x - dx * camera.scale,
-      y: camera.y + dy * camera.scale,
+      x: camera.x - (turned ? dy : dx) * scale,
+      y: camera.y + (turned ? -dx : dy) * scale,
+      scale,
     };
     ui.invalidate();
   };
@@ -256,7 +401,16 @@ export function createMapView(
       else tracking = false;
     }
     const target = (glide?.to.scale ?? camera.scale) * ratio;
-    go(zoomCamera(camera, box, at, target / camera.scale, options.limits));
+    go(
+      zoomCamera(
+        camera,
+        box,
+        at,
+        target / camera.scale,
+        options.limits,
+        turned,
+      ),
+    );
   };
   const fit = () => {
     fitted = true;
@@ -320,6 +474,9 @@ export function createMapView(
       area.color ??
       (tone === "quiet" || tone === "plate" ? palette.muted : palette.blue);
     const over = !!area.press && ui.hover === areaId(area.id);
+    if (area.shown === 0) return;
+    c.save();
+    c.globalAlpha = area.shown ?? 1;
     c.beginPath();
     for (const loop of area.loops) {
       trace(frame, loop);
@@ -336,18 +493,12 @@ export function createMapView(
     );
     c.lineWidth = on ? 2.5 : vessel ? 1.7 : 1.2;
     c.stroke();
+    c.restore();
     if (!area.press) return;
-    const e = extent(area.loops);
-    const [x, y] = frame.pixel([e.x0, e.y1]);
     pushControl(ui, {
       id: areaId(area.id),
       label: area.label ?? area.name ?? area.id,
-      rect: {
-        x,
-        y,
-        w: (e.x1 - e.x0) / camera.scale,
-        h: (e.y1 - e.y0) / camera.scale,
-      },
+      rect: boxOf(frame, area.loops),
       a11y: {
         role: "button",
         label: area.label ?? area.name ?? area.id,
@@ -381,11 +532,91 @@ export function createMapView(
     c.setLineDash([]);
     c.globalAlpha = 1;
   }
+  /** The symbol with the name under it, or the symbol alone in a small place. */
+  function drawSymbol(frame: MapFrame, area: MapArea, on: boolean) {
+    const at = boxOf(frame, area.loops),
+      { w, h } = at,
+      [x, y] = [at.x + w / 2, at.y + h / 2],
+      size = Math.round(clamp(Math.min(w / 8, h / 4), 15, 20)),
+      line = size + 4,
+      mark = symbolSize(at);
+    const lines = area.name ? ui.wrap(area.name, w - 10, size, "label") : [];
+    const fits =
+      lines.length > 0 &&
+      lines.length <= 2 &&
+      lines.every((text) => textWidth(ui, text.trimEnd(), size) <= w - 8);
+    const words = fits ? lines.length * line : 0,
+      both = fits && words + mark + 6 <= h - 6,
+      wide = Math.max(
+        0,
+        ...lines.map((text) => textWidth(ui, text.trimEnd(), size)),
+      ),
+      small = Math.min(w, h) >= 22,
+      c = ui.ctx;
+    /** With the symbol and the name, the name alone, the symbol alone. */
+    const kinds: { symbol: boolean; name: boolean; w: number; h: number }[] =
+      [];
+    if (both)
+      kinds.push({
+        symbol: true,
+        name: true,
+        w: Math.max(mark, wide),
+        h: words + mark + 4,
+      });
+    if (fits && words <= h - 4)
+      kinds.push({ symbol: false, name: true, w: wide, h: words });
+    if (small && (!kinds.length || standing.length))
+      kinds.push({ symbol: true, name: false, w: mark, h: mark });
+    if (!kinds.length) return;
+    let best = { kind: kinds[0]!, block: at, covered: Infinity };
+    for (const kind of kinds) {
+      const middle = {
+          x: x - kind.w / 2,
+          y: y - kind.h / 2,
+          w: kind.w,
+          h: kind.h,
+        },
+        block = clearPlace(
+          standing.some((t) => overlap(middle, t))
+            ? asideIn(at, middle)
+            : [middle],
+          standing,
+          at,
+        ),
+        covered = standing.reduce((sum, t) => sum + overlap(block, t), 0);
+      if (covered < best.covered) best = { kind, block, covered };
+      if (!covered) break;
+    }
+    const { kind, block } = best,
+      cx = block.x + block.w / 2;
+    frame.taken.push(block);
+    frame.words.set(area.id, block);
+    c.save();
+    c.globalAlpha = area.shown ?? 1;
+    if (kind.symbol)
+      area.symbol!(ui, { x: cx - mark / 2, y: block.y, w: mark, h: mark });
+    if (kind.name)
+      lines.forEach((text, i) =>
+        drawText(
+          ui,
+          text.trimEnd(),
+          cx,
+          block.y + (kind.symbol ? mark + 4 : 0) + i * line,
+          {
+            size,
+            align: "center",
+            color: area.tone === "quiet" && !on ? palette.muted : palette.text,
+          },
+        ),
+      );
+    c.restore();
+  }
   function drawName(frame: MapFrame, area: MapArea, on: boolean) {
+    if (area.shown === 0) return;
+    if (area.symbol) return drawSymbol(frame, area, on);
     if (!area.name && !area.short) return;
-    const e = extent(area.loops);
-    const w = (e.x1 - e.x0) / camera.scale,
-      h = (e.y1 - e.y0) / camera.scale,
+    const at = boxOf(frame, area.loops),
+      { w, h } = at,
       size = on ? 14 : 13;
     const text =
       area.name && h > 18 && textWidth(ui, area.name, size) + 8 < w
@@ -394,28 +625,31 @@ export function createMapView(
           ? area.short
           : "";
     if (!text) return;
-    const [x, y] = frame.pixel([(e.x0 + e.x1) / 2, (e.y0 + e.y1) / 2]);
-    drawText(ui, text, x, y - size * 0.6, {
+    drawText(ui, text, at.x + w / 2, at.y + h / 2 - size * 0.6, {
       size: text === area.name ? size : 12,
       align: "center",
       color: area.tone === "quiet" ? palette.muted : palette.text,
     });
   }
 
+  /** The box of a mark at its own place. */
+  function markBox(frame: MapFrame, mark: MapMark) {
+    const [ax, ay] = frame.pixel(mark.at),
+      h = mark.size ?? clamp(0.85 / camera.scale, 25, 34),
+      w = mark.icon ? h : Math.max(h, textWidth(ui, mark.text ?? "", 13) + 10),
+      [east, north] = mark.push ?? [0, 0],
+      [px, py] = turned ? [north, east] : [east, -north],
+      cx = ax + px * (w / 2 + 3),
+      cy = ay + py * (h / 2 + 3);
+    return { ax, ay, cx, cy, w, h };
+  }
   /** Every mark's box. Crowded marks look for the nearest free place. */
   function placeMarks(frame: MapFrame, scene: MapScene) {
-    const taken: Rect[] = [...(scene.keepClear ?? [])];
-    const metre = 1 / camera.scale,
-      r = frame.rect;
+    const taken: Rect[] = [...(scene.keepClear ?? [])],
+      numbers: Rect[] = [];
+    const r = frame.rect;
     return (scene.marks ?? []).map((mark) => {
-      const [ax, ay] = frame.pixel(mark.at);
-      const h = mark.size ?? clamp(metre * 0.85, 25, 34);
-      const w = mark.icon
-        ? h
-        : Math.max(h, textWidth(ui, mark.text ?? "", 13) + 10);
-      const [px, py] = mark.push ?? [0, 0];
-      const cx = ax + px * (w / 2 + 3),
-        cy = ay - py * (h / 2 + 3);
+      const { ax, ay, cx, cy, w, h } = markBox(frame, mark);
       const at = (dx: number, dy: number): Rect => ({
         x: clamp(cx - w / 2 + dx, r.x, Math.max(r.x, r.x + r.w - w)),
         y: clamp(cy - h / 2 + dy, r.y, Math.max(r.y, r.y + r.h - h)),
@@ -436,6 +670,60 @@ export function createMapView(
         ay >= r.y - h &&
         ay <= r.y + r.h + h;
       let spot: Rect = { x: cx - w / 2, y: cy - h / 2, w, h };
+      if (inside && !scene.spread) {
+        // Beside the name of a room, never on it, if a small step is enough.
+        const hit = mark.push
+          ? undefined
+          : [...frame.words.values()].find(
+              (t) =>
+                spot.x < t.x + t.w &&
+                t.x < spot.x + w &&
+                spot.y < t.y + t.h &&
+                t.y < spot.y + h,
+            );
+        if (hit) {
+          // It stays in its own room: a stair in the next one would be a lie.
+          const home = scene.areas
+            ?.map(({ loops }) => extent(loops))
+            .find(
+              (e) =>
+                mark.at[0] >= e.x0 &&
+                mark.at[0] <= e.x1 &&
+                mark.at[1] >= e.y0 &&
+                mark.at[1] <= e.y1,
+            );
+          const steps = [
+            [0, hit.y + hit.h + 1 - spot.y],
+            [0, hit.y - h - 1 - spot.y],
+            [hit.x + hit.w + 2 - spot.x, 0],
+            [hit.x - w - 2 - spot.x, 0],
+          ] as const;
+          const far = ([dx, dy]: readonly [number, number]) =>
+            Math.abs(dx + dy);
+          const step = steps
+            .filter((s) => {
+              if (far(s) > h * 1.5) return false;
+              if (!home) return true;
+              const [px, py] = frame.place(cx + s[0], cy + s[1]);
+              return (
+                px >= home.x0 && px <= home.x1 && py >= home.y0 && py <= home.y1
+              );
+            })
+            .sort((a, b) => far(a) - far(b))[0];
+          if (step)
+            spot = { ...spot, x: spot.x + step[0], y: spot.y + step[1] };
+        }
+        // Two berths side by side in one wall: the second number moves along the wall.
+        const next = mark.push && numbers.find((t) => overlap(t, spot) > 0);
+        if (next) {
+          const along = turned ? mark.push![0] === 0 : mark.push![0] !== 0;
+          if (along)
+            spot.y = spot.y < next.y ? next.y - h - 2 : next.y + next.h + 2;
+          else spot.x = spot.x < next.x ? next.x - w - 2 : next.x + next.w + 2;
+        }
+        if (mark.push) numbers.push(spot);
+        frame.taken.push(spot);
+      }
       if (scene.spread && inside) {
         spot = at(0, 0);
         search: for (let ring = 0; ring <= 5; ring++)
@@ -463,7 +751,7 @@ export function createMapView(
       key = markId(mark.id);
     const over = !!mark.press && ui.hover === key;
     const color = mark.color ?? palette.blue;
-    if (!mark.push && Math.hypot(ax - cx, ay - cy) > 1) {
+    if (!mark.push && Math.hypot(ax - cx, ay - cy) > spot.h) {
       c.strokeStyle = on ? palette.text : alpha(palette.muted, 0.8);
       c.lineWidth = 1;
       c.beginPath();
@@ -503,7 +791,7 @@ export function createMapView(
     if (here.facing !== undefined) {
       c.save();
       c.translate(x, y);
-      c.rotate(-here.facing);
+      c.rotate((turned ? Math.PI / 2 : 0) - here.facing);
       c.beginPath();
       c.moveTo(0, -17);
       c.lineTo(6, -7);
@@ -530,14 +818,28 @@ export function createMapView(
       c.stroke();
       ui.wake(60);
     }
+    // Out of the picture: no name at the edge for somebody who is not there.
+    if (x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h) return;
     const label = here.label ?? "You are here",
       w = textWidth(ui, label, 14) + 16;
-    const b = {
-      x: x + 14 + w > r.x + r.w ? x - 14 - w : x + 14,
-      y: y - 12,
-      w,
-      h: 24,
-    };
+    const h = 24;
+    frame.taken.push({ x: x - 9, y: y - 9, w: 18, h: 18 });
+    const b = clearPlace(
+      // Beside the point, then a little higher or lower, then over or under it.
+      [
+        ...[0, -22, 22, -34, 34].flatMap((dy) => [
+          { x: x + 14, y: y - 12 + dy, w, h },
+          { x: x - 14 - w, y: y - 12 + dy, w, h },
+        ]),
+        { x: x - w / 2, y: y - 14 - h, w, h },
+        { x: x - w / 2, y: y + 14, w, h },
+        { x: x - w / 2, y: y - 40 - h, w, h },
+        { x: x - w / 2, y: y + 40, w, h },
+      ],
+      frame.taken,
+      r,
+    );
+    frame.taken.push(b);
     c.fillStyle = palette.red;
     chamfer(ui, b, 6);
     c.fill();
@@ -594,6 +896,7 @@ export function createMapView(
     draw(r: Rect, scene: MapScene, p: MapViewProps = {}) {
       props = p;
       box = r;
+      turned = !!p.turned;
       bounds = scene.bounds;
       if (tracking && p.follow) {
         const [x, y] = p.follow;
@@ -610,15 +913,19 @@ export function createMapView(
       const frame: MapFrame = {
         rect: r,
         camera: view,
-        pixel: ([x, y]) => [
-          r.x + r.w / 2 + (x - view.x) / view.scale,
-          r.y + r.h / 2 - (y - view.y) / view.scale,
-        ],
-        place: (x, y) => [
-          view.x + (x - r.x - r.w / 2) * view.scale,
-          view.y - (y - r.y - r.h / 2) * view.scale,
-        ],
+        pixel: ([x, y]) => {
+          const at = mapPixel(view, r, { x, y }, turned);
+          return [at.x, at.y];
+        },
+        place: (x, y) => {
+          const at = mapPlace(view, r, { x, y }, turned);
+          return [at.x, at.y];
+        },
+        taken: [],
+        words: new Map(),
       };
+      const north = { x: r.x + 8, y: r.y + 8, w: 38, h: 38 };
+      if (p.north) frame.taken.push(north);
       const c = ui.ctx;
       ui.scrollRegion(r, () => {
         c.save();
@@ -657,6 +964,12 @@ export function createMapView(
           for (const line of lines)
             if ((line.look ?? "line") === (look === "edge" ? "way" : look))
               drawLine(frame, line, look === "edge");
+        standing = scene.spread
+          ? []
+          : (scene.marks ?? []).map((mark) => {
+              const { cx, cy, w, h } = markBox(frame, mark);
+              return { x: cx - w / 2, y: cy - h / 2, w, h };
+            });
         for (const area of areas) drawName(frame, area, area === chosen);
         const marks = placeMarks(frame, scene).filter((m) => m.inside);
         marks.sort(
@@ -685,6 +998,7 @@ export function createMapView(
         }
         if (scene.here) drawHere(frame, scene.here);
         p.over?.(frame);
+        if (p.north) drawNorth(ui, north, turned);
         c.restore();
       });
       if (p.tools !== false) {

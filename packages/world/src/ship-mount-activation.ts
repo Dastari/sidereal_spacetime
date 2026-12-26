@@ -93,6 +93,7 @@ import {
 } from "@sidereal/sim/ship-defense";
 import type world from "./index";
 import { isDead, isShipDestroyed, shipHullPercent } from "./combat-damage";
+import { isOwnStation } from "./own-station";
 import { isShipLost } from "./ship-lost";
 import {
   canConsumeConstructionPilot,
@@ -113,6 +114,7 @@ import {
 } from "./shared-world-views";
 import { wakeShipPower } from "./ship-rest";
 import { currentShipPower } from "./ship-power";
+import { POWER_HELP, SHIP_WITHOUT_POWER } from "@sidereal/sim/power-help";
 import { periodStarts } from "./world-clock";
 import { shipSystemsAvailabilityOf } from "./ship-systems";
 import { shipPrefabBinding, type ShipPrefabBinding } from "./ship-logic";
@@ -328,6 +330,20 @@ export function loadRig(ctx: Context, shipId: string) {
               : arc;
           });
   return { ...binding, arcs, ready, lack };
+}
+/** Why this device of a ship gets no power now and what helps, if it gets none. */
+export function mountWithoutPower(
+  ctx: Context,
+  shipId: string,
+  id: string,
+  name: string,
+) {
+  if (mountDisabled(ctx, shipId, id))
+    return `The ${name} was knocked out. It comes back in a moment`;
+  if (loadRig(ctx, shipId)?.ready(id)) return undefined;
+  return currentShipPower(ctx, shipId)?.corePowered
+    ? `The ${name} gets too little power. Open Systems to see what it lacks`
+    : `${SHIP_WITHOUT_POWER}. ${POWER_HELP}`;
 }
 type Rig = NonNullable<ReturnType<typeof loadRig>>;
 /** What fires: a ship with its prefab, or a battery of a station, whose mounts
@@ -1181,6 +1197,27 @@ function sensors(rig: Rig) {
     (a) => a.rangeM > 0 && rig.installed(a.mount)?.sensor && rig.ready(a.mount),
   );
 }
+/** Does a working scanner of the ship reach this place? An area may let it reach less far. */
+export function scannerReaches(
+  ctx: Context,
+  source: ShipMotionRow,
+  place: { x: number; y: number },
+) {
+  const rig = loadRig(ctx, source.shipId),
+    share = areaRulesReader(ctx.db)(source).sensorShare;
+  return (
+    !!rig &&
+    sensors(rig).some(
+      (arc) =>
+        scanBearing(
+          source,
+          rig.doc,
+          { ...arc, rangeM: arc.rangeM * share },
+          place,
+        ) !== undefined,
+    )
+  );
+}
 /** Umbrella: the ship that this one also covers, while it is near. */
 function shipUnderUmbrella(
   db: Context["db"],
@@ -1335,7 +1372,11 @@ export function stepPlatformDefense(
   )
     return;
   const rig = loadRig(ctx, shipId);
-  if (!rig || rig.doc.id !== PLATFORM_PREFAB || isShipDestroyed(ctx, shipId))
+  if (
+    !rig ||
+    (rig.doc.id !== PLATFORM_PREFAB && !isOwnStation(db, shipId)) ||
+    isShipDestroyed(ctx, shipId)
+  )
     return;
   const online = (id: string) =>
     rig.ready(id) && !mountDisabled(ctx, shipId, id);
@@ -2039,6 +2080,17 @@ function workingScanners(ctx: ReadContext, longRange: boolean) {
   };
   return { shipId, characterId, rig, scan, now, identify };
 }
+/** How far the best working scanner of the reader's ship reaches, whichever way it looks. 0 for none, and
+ * for somebody who is outside. `at` is about where the ship is, for the rules of that area. */
+export function scannerRangeM(
+  ctx: ReadContext,
+  at: Pick<ShipMotionRow, "shipId" | "systemId" | "x" | "y">,
+) {
+  const reach = workingScanners(ctx, true)?.scan.map(({ rangeM }) => rangeM);
+  return reach?.length
+    ? Math.max(...reach) * areaRulesReader(ctx.db)(at).sensorShare
+    : 0;
+}
 function scannerRig(ctx: ReadContext, longRange: boolean) {
   const working = workingScanners(ctx, longRange);
   if (!working) return;
@@ -2312,7 +2364,10 @@ export function ownScannerPlot(ctx: ReadContext) {
           channel,
           station,
           // Chart key only: no game action takes it and it does not name the ship.
-          contactId: mark(id),
+          // Going dark ends the old mark, so nobody can tell that it is the same ship (#1786).
+          contactId: mark(
+            !station && isRunningDark(ctx.db, id) ? `${id}|dark` : id,
+          ),
           x: Math.round(point.x / 100) * 100 || 0,
           y: Math.round(point.y / 100) * 100 || 0,
         };

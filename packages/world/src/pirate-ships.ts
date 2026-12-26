@@ -15,8 +15,7 @@ import { shipName } from "@sidereal/content/display-names";
 import { prefabById } from "@sidereal/content/prefabs";
 import { SHARED_SYSTEM_MAX_TOTAL_SHIPS } from "@sidereal/content/shared-system";
 import { SHIP_AMMO_DEFINITIONS } from "@sidereal/content/ship-ammunition";
-import { ACUBENS, HOME_SYSTEM } from "@sidereal/content/star-systems";
-import { WILD_GATES } from "@sidereal/content/wild-gates";
+import { ACUBENS } from "@sidereal/content/star-systems";
 import { canNavigate, ROCK_ROOM_M } from "@sidereal/sim/autopilot";
 import { shipToWorld } from "@sidereal/sim/eva";
 import { compiledCruiseSpeed } from "@sidereal/sim/flight-definition";
@@ -48,6 +47,7 @@ import { cratesOnGrid } from "./grid-storage";
 import { levelAboard } from "./crew-level";
 import { armCrewShip } from "./crew-ship-rounds";
 import type world from "./index";
+import { needsPatrol, PIRATE_BASES, tooSmallFor } from "./pirate-bases";
 import type { pirateBase, pirateShip } from "./pirate-tables";
 import { helmMounts, isHelmBroken, isHelpless } from "./helm-damage";
 import { installPrefabShip, prepareShipDesign } from "./prefab-ship-authority";
@@ -83,48 +83,9 @@ type Captain = Infer<typeof pirateShip.rowType>;
 type BaseRow = Infer<typeof pirateBase.rowType>;
 type Fix = { x: number; y: number };
 
-const GREGALE = ACUBENS.map.bodies.find(({ name }) => name === "Gregale")!;
-const WILD_GATE = WILD_GATES[1];
-/** All figures are a proposal. A base in the first system, where beginners live, needs a station whose
- * patrol comes to help, and spares whoever has not reached a level. */
-export const PIRATE_BASES: readonly (Fix & {
-  id: string;
-  systemId: string;
-  prefabId: string;
-  /** Its place counts from the middle of this station. The station's patrol must be on. */
-  station?: string;
-  /** Ships with nobody of this level aboard are left alone, unless they shoot first. */
-  fromLevel?: number;
-})[] = [
-  {
-    id: "gregale",
-    systemId: ACUBENS.id,
-    /** The middle of the area it watches: free space behind the ice rocks, with their far half. */
-    x: GREGALE.x + 60,
-    y: GREGALE.y + 2050,
-    prefabId: "rj.s.jackal-plan",
-  },
-  {
-    id: "alisio",
-    systemId: ACUBENS.id,
-    /** In front of the wild gate at Alisio (#248), beyond the room that a gate keeps quiet. */
-    x: WILD_GATE.x + Math.sin(WILD_GATE.heading) * 1400,
-    y: WILD_GATE.y - Math.cos(WILD_GATE.heading) * 1400,
-    prefabId: "rj.s.jackal-plan",
-  },
-  {
-    id: "keystone-ice",
-    systemId: HOME_SYSTEM,
-    station: "keystone",
-    /** The middle of the Keystone ice field, 4.6 km north-west of the station. */
-    x: Math.cos(2.375) * 4600,
-    y: Math.sin(2.375) * 4600,
-    prefabId: "rj.s.jackal-plan",
-    fromLevel: 5,
-  },
-];
+export { PIRATE_BASES };
 export const PIRATES = {
-  /** One ship in this time, while there is room in the stock. */
+  /** One ship in this time, while there is room in the stock and the base says nothing else. */
   buildMicros: 43_200_000_000n,
   /** Room for so many more ships than may be out. */
   spare: 1,
@@ -156,21 +117,52 @@ function baseOf(db: Context["db"], id: string) {
     ? { ...base, x: host.x + base.x, y: host.y + base.y }
     : undefined;
 }
+const agoText = (micros: bigint) => {
+  const minutes = Number(micros / 60_000_000n);
+  return minutes < 60
+    ? `${Math.max(1, minutes)} min ago`
+    : minutes < 2880
+      ? `${Math.round(minutes / 60)} h ago`
+      : `${Math.floor(minutes / 1440)} days ago`;
+};
+/** For screens and rumours (#1783): where a base is that sends ships now, and its figures in words. Never
+ * give a player the place. Undefined: there is none at this moment. */
+export function pirateNews(db: Context["db"], id: string, now: bigint) {
+  const row = db.pirateBase?.id.find(id),
+    base = row?.on ? baseOf(db, id) : undefined;
+  if (!row || !base || (base.station && !patrolOn(db, base.station)))
+    return undefined;
+  const own = [...db.pirateShip.iter()].filter((s) => s.baseId === id),
+    out = own.some((s) => s.stage !== "beaten"),
+    // The rest begins when one has fled, and is as long as this.
+    fled = row.restMicros ? row.restMicros - PIRATES.restMicros : 0n,
+    last = own.reduce((a, s) => (s.stageMicros > a ? s.stageMicros : a), fled);
+  return {
+    ...{ systemId: base.systemId, x: base.x, y: base.y },
+    words: {
+      ships: String(row.ships),
+      seen: out ? "Now" : last ? agoText(now - last) : "Not lately",
+    } as Readonly<Record<string, string>>,
+  };
+}
 export const apart = (a: Fix, b: Fix) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** The stock at this moment: nothing is written while time goes by. */
 export function stockAt(
-  row: Pick<BaseRow, "ships" | "stock" | "stockMicros">,
+  row: Pick<BaseRow, "ships" | "stock" | "stockMicros"> & { id?: string },
   now: bigint,
 ) {
-  const most = row.ships + PIRATES.spare;
+  const most = row.ships + PIRATES.spare,
+    buildMicros =
+      PIRATE_BASES.find(({ id }) => id === row.id)?.buildMicros ??
+      PIRATES.buildMicros;
   if (row.stock >= most) return { stock: most, stockMicros: now };
-  const built = (now - row.stockMicros) / PIRATES.buildMicros;
+  const built = (now - row.stockMicros) / buildMicros;
   return BigInt(row.stock) + built >= BigInt(most)
     ? { stock: most, stockMicros: now }
     : {
         stock: row.stock + Number(built),
-        stockMicros: row.stockMicros + built * PIRATES.buildMicros,
+        stockMicros: row.stockMicros + built * buildMicros,
       };
 }
 
@@ -187,7 +179,7 @@ export function setPirateBase(
   const base = PIRATE_BASES.find((b) => b.id === args.baseId),
     now = ctx.timestamp.microsSinceUnixEpoch;
   if (!base) throw new SenderError("No such base");
-  if (args.on && base.station && !patrolOn(db, base.station))
+  if (args.on && needsPatrol(base) && !patrolOn(db, base.station!))
     throw new SenderError("Turn on the patrol of its station first");
   if (!Number.isInteger(args.ships) || args.ships < 1 || args.ships > 5)
     throw new SenderError("1 to 5 ships at once");
@@ -389,11 +381,37 @@ export function captainsAtTheHelm(ctx: Context) {
         warns ? target : aimOf(db, row, target),
         warns ? CAPTAIN.warnM : CAPTAIN.fightM,
         envelope,
-        rocks(target, wide + CAPTAIN.warnM / 2),
+        [
+          ...rocks(target, wide + CAPTAIN.warnM / 2),
+          ...hullsBetween(db, ship, target),
+        ],
         wide,
       );
     },
   };
+}
+/** Wrecks and other ships that lie still near the line between two ships. No gun of a captain fires past
+ * them, so it flies round them as round rocks. */
+export function hullsBetween(
+  db: Context["db"],
+  ship: ShipMotionRow,
+  target: ShipMotionRow,
+) {
+  const far = apart(ship, target);
+  return [...shipMotionsIn<ShipMotionRow>(db, ship.systemId)].flatMap((o) =>
+    o.shipId === ship.shipId ||
+    o.shipId === target.shipId ||
+    Math.hypot(o.vx, o.vy) > 1 ||
+    apart(o, ship) > Math.min(far, CAPTAIN.seesM) ||
+    apart(o, target) > far
+      ? []
+      : [
+          {
+            ...{ x: o.x, y: o.y },
+            radius: shipPrefabBinding(db, o.shipId)?.eva.radiusM ?? 20,
+          },
+        ],
+  );
 }
 /** What a ship can do with a computer at its helm. Undefined: it cannot fly now. */
 export function flownEnvelope(
@@ -521,22 +539,22 @@ function think(
         (isRunningDark(db, id) || !scannersSee(ctx, ship, other)))
     )
       return [];
-    if (
-      base.fromLevel &&
+    const spared =
       !shotFirst &&
       !loaded.has(id) &&
-      (levelAboard(ctx, id) ?? 0) < base.fromLevel
-    )
-      return [];
+      ((levelAboard(ctx, id) ?? 0) < (base.fromLevel ?? 0) ||
+        tooSmallFor(base, shipPrefabBinding(db, id)?.doc.sizeClass));
     const cargo = loaded.has(id) || carriesCargo(ctx, id);
     if (!cargo && !shotFirst) return [];
     const theirs = fightingParts(ctx, other);
     if (!theirs.some((p) => p.works)) return [];
     parts.set(id, theirs);
-    const rank = (shotFirst ? 0 : 2) + (current ? 0 : 1);
     // A supply ship hears it from afar: nobody aboard has to see who speaks.
     const inSight = far <= CAPTAIN.seesM || loaded.has(id);
-    return [{ id, far, cargo, shotFirst, inSight, rank }];
+    // It does not follow a ship that it spares.
+    if (spared && !inSight) return [];
+    const rank = (shotFirst ? 0 : spared ? 4 : 2) + (current ? 0 : 1);
+    return [{ id, far, cargo, shotFirst, inSight, spared, rank }];
   });
   candidates.sort((a, b) => a.rank - b.rank || a.far - b.far);
   const target = candidates[0],
@@ -606,7 +624,7 @@ function sendShip(
   const { db } = ctx,
     base = baseOf(db, row.id),
     now = ctx.timestamp.microsSinceUnixEpoch;
-  if (!base || (base.station && !patrolOn(db, base.station))) return;
+  if (!base || (needsPatrol(base) && !patrolOn(db, base.station!))) return;
   if (now < row.restMicros) return;
   let out = 0;
   for (const ship of db.pirateShip.iter())
@@ -635,7 +653,7 @@ function sendShip(
       far >= PIRATES.outOfSightM &&
       far > (best?.far ?? 0) &&
       !quietPlace(db, base.systemId, at) &&
-      !rockInCircle(db, base.systemId, at, 60, undefined, 12)
+      !rockInCircle(db, base.systemId, at, 60)
     )
       best = { ...at, far };
   }
@@ -771,12 +789,23 @@ export function ownPirateNotices(ctx: ReadContext) {
   const own = [...ctx.db.pirateShip.by_target.filter(actor.shipId)].filter(
     ({ stage }) => stage !== "patrol",
   );
-  return [...own, ...calls].map(({ shipId, stage, stageMicros }) => ({
-    ...{ shipId, stage, stageMicros },
-    name: ctx.db.ship.id.find(shipId)?.name ?? "",
-    attackMicros:
-      stage === "warning"
-        ? stageMicros + BigInt(CAPTAIN.warningS) * SECOND
-        : stageMicros,
-  }));
+  return [...own, ...calls].map(({ shipId, baseId, stage, stageMicros }) => {
+    const base = PIRATE_BASES.find((b) => b.id === baseId);
+    return {
+      ...{ shipId, stage, stageMicros },
+      fromLevel: base?.fromLevel ?? 0,
+      tooSmall:
+        stage === "watching" &&
+        !!base &&
+        tooSmallFor(
+          base,
+          shipPrefabBinding(ctx.db, actor.shipId)?.doc.sizeClass,
+        ),
+      name: ctx.db.ship.id.find(shipId)?.name ?? "",
+      attackMicros:
+        stage === "warning"
+          ? stageMicros + BigInt(CAPTAIN.warningS) * SECOND
+          : stageMicros,
+    };
+  });
 }

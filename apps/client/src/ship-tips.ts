@@ -9,7 +9,9 @@ import { HELM_REACH_M } from "@sidereal/sim/construction-pilot";
 import { actionText } from "@sidereal/canvas-ui/kit";
 import type { ObjectDetailsState } from "@sidereal/canvas-ui";
 import { inventoryDefinition } from "@sidereal/content/inventory";
+import { turnedCamera } from "@sidereal/content/station-screens";
 import {
+  COMMAND_POST,
   PILOT_CHAIR,
   prefabOrigin,
   prefabPilotChair,
@@ -20,6 +22,7 @@ import {
   cargoContainerSpec,
   cargoFootprintForRotation,
 } from "@sidereal/sim/cargo-containers";
+import { cannotFlyYet } from "@sidereal/sim/ship-new";
 import type { ActionVerb } from "@sidereal/sim/object-actions";
 import type { StorageShortcut } from "@sidereal/sim/storage-shortcuts";
 import {
@@ -151,6 +154,19 @@ function crateObjects(ship: PrefabShipBinding) {
   return of;
 }
 
+/** The round desk that carries the camera pictures. */
+function cameraDesk(ship: PrefabShipBinding) {
+  const design = ({ designId }: { designId: string | null }) =>
+      designId === COMMAND_POST,
+    object = prefabShipObjects(ship.doc, ship.catalog, ship.furnishings).find(
+      design,
+    ),
+    fixture = ship.doc.fixtures?.find(({ design: d }) => d === COMMAND_POST);
+  return object && fixture
+    ? { id: PREFAB_OBJECT_PREFIX + object.id, slot: `${fixture.id}/main:0` }
+    : undefined;
+}
+
 export interface ShipTipsInput {
   at: { x: number; y: number };
   ship?: PrefabShipBinding;
@@ -171,6 +187,9 @@ export interface ShipTipsInput {
   shipId?: string;
   /** Somebody else's ship: its storage stays shut. */
   foreign?: boolean;
+  /** The cameras on the screens round the pilot's chair; left out without a picture.
+   * The large one shows the camera `now`. */
+  cameras?: { ids: readonly string[]; now?: string };
   /** For a friend with the right to the cargo: does this storage stay with the owner? */
   ownersOnly?: (objectId: string) => boolean;
   /** With a controller there is no pointer: the way the character looks takes its place. */
@@ -200,6 +219,9 @@ export interface ShipTipsInput {
     reachable: boolean;
   }>;
   machines: readonly TipObject[];
+  /** Reactors at rest within reach. In a dark ship one of them is what the player came for, so
+   * it needs no pointing at. */
+  reactors?: readonly string[];
   /** The large crates of the lines aboard. */
   stores?: readonly LineStore[];
   /** The crate in the own beam, and where its middle hangs. */
@@ -344,6 +366,7 @@ export function shipTips(input: ShipTipsInput): {
       ...(helmBox && { box: helmBox }),
     });
   else if (helm) {
+    const unbuilt = ship && cannotFlyYet(ship.doc, ship.catalog);
     add(atHelm, nameOf(atHelm, "Helm"), helmBox ?? boxAt(helm.x, helm.y), [
       {
         id: "helm",
@@ -351,12 +374,16 @@ export function shipTips(input: ShipTipsInput): {
         label: "Take the helm",
         distanceM: away(helm.x, helm.y),
         reachM: HELM_REACH_M,
-        refusal: helm.taken ? "Taken" : undefined,
+        refusal: helm.taken ? "Taken" : unbuilt,
         run: { kind: "helm" },
       },
     ]);
     // On a small bridge a locker is as near as the chair, but the chair is what one comes for.
-    if (!helm.taken) found.set(atHelm, { ...found.get(atHelm)!, priority: 1 });
+    if (!helm.taken)
+      found.set(atHelm, {
+        ...found.get(atHelm)!,
+        ...{ priority: 1, speaks: !!unbuilt },
+      });
   }
 
   const { button, logic } = input;
@@ -453,6 +480,56 @@ export function shipTips(input: ShipTipsInput): {
   }
   for (const thing of [...input.machines, ...groundTips(input.ground, at)])
     found.set(thing.id, thing);
+  const { cameras } = input,
+    desk = cameras && ship && cameraDesk(ship),
+    deskBox = desk && boxOf(desk.id);
+  // Only for the pointer: the key at the desk takes the helm.
+  if (cameras && desk && deskBox)
+    add(
+      desk.id,
+      nameOf(desk.id, "Desk"),
+      deskBox,
+      ([1, -1] as const).flatMap((step): TipOffer[] => {
+        const { ids, now = ids[0] } = cameras,
+          cameraId =
+            now &&
+            turnedCamera(
+              ids.map((id) => ({ id })),
+              now,
+              step,
+            );
+        return cameraId && cameraId !== now
+          ? [
+              {
+                id: step > 0 ? "camera-next" : "camera-back",
+                verb: "switch",
+                label: step > 0 ? "Next camera" : "Previous camera",
+                distanceM: boxGapM(deskBox, at.x, at.y),
+                reachM: REACH_M,
+                clickOnly: true,
+                run: {
+                  ...{ kind: "ship-screen", slot: desk.slot },
+                  cameraId,
+                },
+              },
+            ]
+          : [];
+      }),
+    );
+  for (const mount of input.reactors ?? []) {
+    const id = PREFAB_OBJECT_PREFIX + mount,
+      details = input.details(id),
+      box = boxOf(id);
+    const start =
+      details &&
+      detailOffers(details, input.foreign ? NOT_YOURS : undefined).filter(
+        (offer) => offer.id.startsWith(HAND_START),
+      );
+    if (details && box && start?.length) {
+      add(id, details.name, box, start);
+      found.set(id, { ...found.get(id)!, priority: 1 });
+    }
+  }
 
   return {
     near: [...found.values()],

@@ -4,14 +4,8 @@ export const CODE_MADE = [
   [
     "rocks",
     "Asteroids and rock fields",
-    "packages/render/src/environment/asteroid-voxel.ts",
+    "packages/render/src/mining/look/rock.ts",
     "around planets, mining",
-  ],
-  [
-    "rock.crystals",
-    "Crystals in asteroids",
-    "packages/render/src/environment/asteroid-crystal.ts",
-    "mining",
   ],
   [
     "dust",

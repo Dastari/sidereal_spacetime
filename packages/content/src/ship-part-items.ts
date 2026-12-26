@@ -21,20 +21,31 @@ const FAMILIES = {
  * small ship (#1001), and to mine (#1180). */
 const FITTINGS: Readonly<Record<string, string>> = {
   "life-support.sm": "Ship life support",
+  "life-support.md": "Ship life support",
+  "life-support.lg": "Ship life support",
   "computer-core.sm": "Ship computer",
+  "computer-core.md": "Ship computer",
+  "computer-core.lg": "Ship computer",
   "sensor-dish.sm": "Ship sensor",
+  "sensor-dish.md": "Ship sensor",
+  "sensor-dish.lg": "Ship sensor",
+  "radar-array.md": "Ship sensor",
+  "radar-array.lg": "Ship sensor",
   "crew-bunk.sm": "Ship cabin",
   "hydroponics.sm": "Ship cabin",
   "console.navigation.sm": "Ship bridge",
   "airlock.exterior.md": "Ship door",
   "mining-laser.sm": "Ship mining laser",
   "mining-laser.md": "Ship mining laser",
+  "mining-laser.lg": "Ship mining laser",
   "tractor-projector.sm": "Ship tractor beam",
   "tractor-projector.md": "Ship tractor beam",
+  "tractor-projector.lg": "Ship tractor beam",
   "front-light.sm": "Ship lamp",
   "front-light.md": "Ship lamp",
   "spot-light.sm": "Ship lamp",
   "spot-light.md": "Ship lamp",
+  "outside-camera.sm": "Ship camera",
 };
 const roleOf = (c: ShipComponentDefinition): string | undefined =>
   FITTINGS[c.id] ?? (FAMILIES as Partial<Record<string, string>>)[c.family];
