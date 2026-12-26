@@ -120,7 +120,10 @@ export function createLightning(
   }
   function configure(s: Settings) {
     settings = s;
-    let output = layout(s.output, ctx.destination.maxChannelCount);
+    let output: ReturnType<typeof layout> = layout(
+      s.output,
+      ctx.destination.maxChannelCount,
+    );
     if (output !== mode) {
       stop();
       disconnect();
