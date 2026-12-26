@@ -156,6 +156,7 @@ const LIGHTER = new Set<Facility>(["recycler", "chemical_refinery"]);
 /** Technology models live in the runtime factory directory. A theme paints
  * a shared mesh. Unknown and locked levels retain the existing machine. */
 const modeledMachines = new Set<Facility>([
+  "composite_fabricator",
   "smelter",
   "fabricator_md",
   "advanced_alloy_forge",
@@ -172,15 +173,24 @@ export function machineTechnology(
     ? level
     : 1;
 }
+/** Fitting a wet lap changes the working end of the refinery. It keeps
+ * the same building, power connections and process lanes. */
+export function machineTool(id: Facility, target?: string) {
+  return id === "chemical_refinery" && target === "phase-quartz-lattice"
+    ? "crystal"
+    : id;
+}
 export function machineTechnologyIcon(
   id: Facility,
   size: MachineSize,
   level: Technology,
+  target?: string,
 ) {
   const t = machineTechnology(id, level);
+  const tool = machineTool(id, target);
   return t === 1
     ? undefined
-    : `/assets/factory/technology/r001/${id}/${id}.t${t}.${size}.png`;
+    : `/assets/factory/technology/r001/${tool}/${tool}.t${t}.${size}.png`;
 }
 /** The model of a machine, below `assets/art-library/` and `/assets/factory/`.
  * Only small machines have belt gates over their hand trays, since R005. */
@@ -190,10 +200,12 @@ export const machineModelPath = (
   size: MachineSize,
   level: Technology = 1,
   far = false,
+  target?: string,
 ) => {
   const t = machineTechnology(id, level);
+  const tool = machineTool(id, target);
   if (t > 1)
-    return `technology/r001/${id}/${id}.t${t}.${size}${far ? "-far" : ""}.glb`;
+    return `technology/r001/${tool}/${tool}.t${t}.${size}${far ? "-far" : ""}.glb`;
   const revision = LIGHTER.has(id) ? "r006" : size === "sm" ? "r005" : "r004";
   return `industry/${revision}/${id}/${theme}-${size}.glb`;
 };

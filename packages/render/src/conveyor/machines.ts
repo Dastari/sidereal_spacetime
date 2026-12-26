@@ -97,9 +97,17 @@ export async function createMachine(
   /** Moves the whole hall. */
   hall?: TransformNode,
   far = false,
+  target?: string,
 ) {
   const level = machineTechnology(spot.facility, spot.technology);
-  const path = machineModelPath(spot.facility, theme, spot.size, level, far);
+  const path = machineModelPath(
+    spot.facility,
+    theme,
+    spot.size,
+    level,
+    far,
+    target,
+  );
   const key = level === 1 ? path : theme + "/" + path;
   const cache = containers.get(scene) ?? new Map();
   containers.set(scene, cache);

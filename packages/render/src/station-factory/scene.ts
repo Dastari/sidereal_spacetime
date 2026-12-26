@@ -6,6 +6,7 @@ import type { Matrix } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { machineTechnology, machineTool } from "@sidereal/content/factory";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import type { FactoryLayout } from "@sidereal/sim/conveyor-layout";
 import {
@@ -34,11 +35,24 @@ function createLine(
   scene: Scene,
   parent: TransformNode,
   row: FactoryLineRow,
+  floor: LiveLine["floor"],
   models: Promise<Models>,
   url: (path: string) => string,
   onMesh: (mesh: AbstractMesh, casts: boolean) => void,
 ) {
   const layout: FactoryLayout = JSON.parse(row.layoutJson);
+  // A change of process may swap the refinery tool. Reuse the standard
+  // line replacement so that the old model remains until the new one loads.
+  const tools = layout.machines
+    .filter(
+      (m) =>
+        m.facility === "chemical_refinery" &&
+        machineTechnology(m.facility, m.technology) > 1,
+    )
+    .map((m) => ({
+      spot: m,
+      tool: machineTool(m.facility, floor.state.plants[m.id]?.target),
+    }));
   const root = new TransformNode("factory line " + row.id, scene);
   root.parent = parent;
   root.setEnabled(false);
@@ -51,7 +65,15 @@ function createLine(
     const [{ shapes, stock }, ...loaded] = await Promise.all([
       models,
       ...layout.machines.map((spot) =>
-        createMachine(scene, url, theme, spot, root),
+        createMachine(
+          scene,
+          url,
+          theme,
+          spot,
+          root,
+          false,
+          floor.state.plants[spot.id]?.target,
+        ),
       ),
     ]);
     if (gone) {
@@ -77,6 +99,15 @@ function createLine(
   })().catch((error) => console.error("Factory line cannot be drawn", error));
   return {
     layout,
+    hasTools(next: LiveLine["floor"]) {
+      for (const { spot, tool } of tools)
+        if (
+          machineTool(spot.facility, next.state.plants[spot.id]?.target) !==
+          tool
+        )
+          return false;
+      return true;
+    },
     /** Says how many meshes are drawn; 0 while it is hidden or loading. */
     update(
       live: LiveLine,
@@ -231,13 +262,17 @@ export function createFactoryScene(
       const counts: number[] = [];
       for (const row of here) {
         let known = lines.get(row.id);
-        if (known?.layoutJson !== row.layoutJson) {
+        const floor = now.get(row.id)!.floor;
+        if (
+          known?.layoutJson !== row.layoutJson ||
+          !known.line.hasTools(floor)
+        ) {
           const { before, line } = known ?? {};
           // Two changes in a row: what is on the screen stays there.
           if (before) line!.dispose();
           known = {
             layoutJson: row.layoutJson,
-            line: createLine(scene, group, row, load(), url, show),
+            line: createLine(scene, group, row, floor, load(), url, show),
             before: before ?? line,
           };
           lines.set(row.id, known);

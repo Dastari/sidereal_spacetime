@@ -52,13 +52,17 @@ test("locked and unsupported machines use the existing file, even in previews", 
 test("every technology mesh and its far copy keep the factory sockets, working clips and fault joints", () => {
   gate.OPEN_TECHNOLOGY = 5;
   const tools = {
+    crystal: "seed index",
+    composite_fabricator: "tow spools",
     advanced_alloy_forge: "ram",
     chemical_refinery: "condenser",
     smelter: "furnace collar",
     fabricator_md: "weld arm 1",
   } as const;
-  for (const id of Object.keys(tools) as (keyof typeof tools)[])
+  for (const tool of Object.keys(tools) as (keyof typeof tools)[])
     for (const size of MACHINE_SIZES) {
+      const id = tool === "crystal" ? "chemical_refinery" : tool;
+      const target = tool === "crystal" ? "phase-quartz-lattice" : undefined;
       const layout = machineLayout(id, size);
       const expected = layout.ports.map((p) => p.name).sort();
       const first = machineModelPath(id, "federation", size);
@@ -66,9 +70,11 @@ test("every technology mesh and its far copy keep the factory sockets, working c
       for (const t of [2, 3, 4, 5] as const) {
         let previous = budget + 1;
         for (const far of [false, true]) {
-          const path = machineModelPath(id, "federation", size, t, far);
+          const path = machineModelPath(id, "federation", size, t, far, target);
           for (const theme of FACTORY_THEMES)
-            expect(machineModelPath(id, theme, size, t, far)).toBe(path);
+            expect(machineModelPath(id, theme, size, t, far, target)).toBe(
+              path,
+            );
           const { doc, triangles } = load("runtime/factory/" + path);
           expect(triangles, path).toBeLessThan(previous);
           previous = triangles;
@@ -110,14 +116,14 @@ test("every technology mesh and its far copy keep the factory sockets, working c
               "overheat",
               "blocked",
               "broken",
-              tools[id],
+              tools[tool],
             ])
               expect(targets.has("GEO-" + joint), path + " " + joint).toBe(
                 true,
               );
           }
         }
-        const icon = machineTechnologyIcon(id, size, t)!;
+        const icon = machineTechnologyIcon(id, size, t, target)!;
         expect(
           readFileSync(
             new URL(

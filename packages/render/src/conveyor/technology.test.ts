@@ -24,12 +24,15 @@ test("two copies share the factory line but only the affected machine trips and 
   };
   try {
     const facilities = [
+      "crystal",
+      "composite_fabricator",
       "advanced_alloy_forge",
       "chemical_refinery",
       "fabricator_md",
       "smelter",
     ] as const;
-    for (const facility of facilities) {
+    for (const tool of facilities) {
+      const facility = tool === "crystal" ? "chemical_refinery" : tool;
       const make = (id: string) =>
         createMachine(
           scene,
@@ -37,6 +40,8 @@ test("two copies share the factory line but only the affected machine trips and 
           "federation",
           { id, facility, size: "md", technology: 5, turns: 0, x: 0, y: 0 },
           root,
+          false,
+          tool === "crystal" ? "phase-quartz-lattice" : undefined,
         );
       const [a, b] = await Promise.all([make("first"), make("second")]);
       const line = batchMachines(scene, root, [a, b]);
