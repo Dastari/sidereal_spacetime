@@ -93,6 +93,8 @@ interface View {
     wide: number;
     colour: number[];
   }[];
+  /** Where a scanner or a laser points: the ore of the rock there glints. */
+  aim?: { x: number; y: number; radius: number; strength: number };
   /** Seconds since the last bite. */
   cooled?: number;
   cave?: CaveView;
@@ -304,6 +306,9 @@ async function main() {
       material?.setClock(view.cooled ?? 0);
       far?.setClock(view.cooled ?? 0);
       lidded?.setClock(view.cooled ?? 0);
+      const point = view.aim ?? { x: 0, y: 0, radius: 0, strength: 0 };
+      for (const m of [material, far, lidded])
+        m?.setAim(point.x - at.x, at.y - point.y, point.radius, point.strength);
       if (view.plane) {
         const { x, y, half } = view.plane;
         for (let i = -6; i <= 6; i++)

@@ -57,8 +57,10 @@ export interface Cave {
   ceiling: CavePart;
   /** Walls and floor within. */
   inside: CavePart;
-  /** Edge of the cut and the black behind it, only while the upper part is off. */
+  /** Edge of the cut, only while the upper part is off. */
   cut: CavePart;
+  /** Black beside the edge, over what the walls hide below it. */
+  behind: CavePart;
   /** More than 0 where a ship can be, in metres to the wall. */
   open(x: number, y: number): number;
 }
@@ -337,78 +339,101 @@ export function buildCave(
       heat: new Float32Array(n),
     };
   };
-  /** One half: the skin of the outside with wide triangles, the walls within with small ones. */
-  const half = (upper: boolean): [CavePart, CavePart] => {
-    const side: Field = upper ? (_x, h) => h - cut : (_x, h) => cut - h,
-      low = upper ? cut - 2 : -high,
-      top = upper ? high : cut + 2,
-      shell = netOf(
-        (x, h, z) => Math.min(outside(x, h, z), side(x, h, z)),
-        (x, h, z) => Math.min(outer(x, h, z), side(x, h, z)),
-        36,
-        [x0, low, z0, x1, top, z1],
-        steps.outside,
-      ),
-      within = netOf(
-        (x, h, z) => Math.min(rock(x, h, z), side(x, h, z)),
-        (x, h, z) => Math.min(roughRock(x, h, z), side(x, h, z)),
-        9,
-        [ix0, upper ? cut - 1 : -il, iz0, ix1, upper ? ih : cut + 1, iz1],
-        // Ceilings are only seen through the entrance.
-        upper ? steps.ceiling : steps.inside,
-      ),
-      keep = (net: Net, use: (x: number, h: number, z: number) => boolean) => {
-        const { positions: p, indices } = net,
-          out: number[] = [];
-        for (let t = 0; t < indices.length; t += 3) {
-          let x = 0,
-            h = 0,
-            z = 0;
-          for (let o = 0; o < 3; o++) {
-            const v = 3 * indices[t + o]!;
-            x += p[v]! / 3;
-            h += p[v + 1]! / 3;
-            z += p[v + 2]! / 3;
-          }
-          if (use(x, h, z))
-            out.push(indices[t]!, indices[t + 1]!, indices[t + 2]!);
-        }
-        return { ...net, indices: Uint32Array.from(out) };
-      },
-      /** The flat face where the two halves meet is not drawn: `caveCap` lies there. */
-      flat = (h: number) => Math.abs(h - cut) < 0.03,
-      a = paint(
-        keep(shell, (x, h, z) => !flat(h) && hollow(x, h, z) < 1.5),
-        false,
-      ),
-      b = paint(
-        keep(
-          within,
-          (x, h, z) =>
-            !flat(h) &&
-            hollow(x, h, z) > -8 &&
-            hollow(x, h, z) < 12 &&
-            outside(x, h, z) > -1.2 &&
-            walls(x, h, z) < outside(x, h, z) + 1,
-        ),
-        true,
-      );
-    return [a, b];
-  };
-  const [lower, inside] = half(false),
-    [over, ceiling] = half(true);
+  /** The skin of the outside with wide triangles, the walls within with small ones. Both are made
+   * once and then cut along lines, so that the halves meet without a gap. */
+  const shell = clip(
+      netOf(outside, outer, 36, [x0, -high, z0, x1, high, z1], steps.outside),
+      (x, h, z) => walls(x, h, z) + 0.15,
+    ),
+    /** Under the outside, up to where the hollow comes out of it. */
+    under: Field = (x, h, z) => outside(x, h, z) - walls(x, h, z) + 0.3,
+    open: Field = (x, h, z) => -hollow(x, h, z),
+    within = clip(
+      netOf(walls, open, 17, [ix0, -il, iz0, ix1, cut + 1, iz1], steps.inside),
+      under,
+    ),
+    // Ceilings are only seen through the entrance.
+    over = clip(
+      netOf(walls, open, 17, [ix0, cut - 5, iz0, ix1, ih, iz1], steps.ceiling),
+      under,
+    ),
+    above: Field = (_x, h) => h - cut,
+    below: Field = (_x, h) => cut - h;
   return {
-    ...{ lower, inside, upper: over, ceiling, cut: caveCut(plan) },
+    lower: paint(clip(shell, below), false),
+    inside: paint(clip(within, below), true),
+    upper: paint(clip(shell, above), false),
+    ceiling: paint(clip(over, above), true),
+    ...caveCut(plan, walls),
     open: (x, y) => Math.min(-walls(x, 0, -y), hollow(x, 0, -y) + 2),
+  };
+}
+/** What lies where `keep` is more than 0; triangles on the line are cut there. */
+function clip(net: Net, keep: Field): Net {
+  const { positions: p, normals: q } = net,
+    n = p.length / 3,
+    value = new Float32Array(n),
+    points: number[] = [],
+    ways: number[] = [],
+    indices: number[] = [],
+    made = new Map<number, number>();
+  for (let i = 0; i < n; i++)
+    value[i] = keep(p[3 * i]!, p[3 * i + 1]!, p[3 * i + 2]!);
+  const old = (i: number) => {
+      let to = made.get(-1 - i);
+      if (to === undefined) {
+        made.set(-1 - i, (to = points.length / 3));
+        for (let o = 0; o < 3; o++) {
+          points.push(p[3 * i + o]!);
+          ways.push(q[3 * i + o]!);
+        }
+      }
+      return to;
+    },
+    between = (i: number, j: number) => {
+      const [a, b] = i < j ? [i, j] : [j, i];
+      let to = made.get(a * n + b);
+      if (to === undefined) {
+        made.set(a * n + b, (to = points.length / 3));
+        const t = value[a]! / (value[a]! - value[b]!);
+        for (let o = 0; o < 3; o++) {
+          points.push(p[3 * a + o]! + (p[3 * b + o]! - p[3 * a + o]!) * t);
+          ways.push(q[3 * a + o]! + (q[3 * b + o]! - q[3 * a + o]!) * t);
+        }
+      }
+      return to;
+    };
+  for (let t = 0; t < net.indices.length; t += 3) {
+    const around: number[] = [];
+    for (let o = 0; o < 3; o++) {
+      const i = net.indices[t + o]!,
+        j = net.indices[t + ((o + 1) % 3)]!;
+      if (value[i]! > 0) around.push(old(i));
+      if (value[i]! > 0 !== value[j]! > 0) around.push(between(i, j));
+    }
+    for (let o = 2; o < around.length; o++)
+      indices.push(around[0]!, around[o - 1]!, around[o]!);
+  }
+  return {
+    positions: Float32Array.from(points),
+    normals: Float32Array.from(ways),
+    indices: Uint32Array.from(indices),
+    asked: net.asked + n,
   };
 }
 
 /** The line where the open and the rock meet at a height: the walls that stop a ship (at 0), and the
  * edge that is seen where the upper part is off. Points in world metres, rock on the left; `rock` says
  * for each how far it is to the next open place on that side. */
-export function caveEdge(plan: CavePlan, height: number, step = 1.6) {
+export function caveEdge(
+  plan: CavePlan,
+  height: number,
+  step = 1.6,
+  walls?: Field,
+) {
   const { outer, hollow } = caveFields(plan),
-    f = (x: number, y: number) => hollow(x, height, -y),
+    f = (x: number, y: number) =>
+      walls ? -walls(x, height, -y) : hollow(x, height, -y),
     cells = new Map<string, [number, number]>(),
     lines: { at: [number, number][]; closed: boolean }[] = [];
   let x0 = Infinity,
@@ -506,13 +531,14 @@ export function caveEdge(plan: CavePlan, height: number, step = 1.6) {
 }
 
 /** The clean edge of the cut rock and the black behind it, for as long as the upper part is off. */
-export function caveCut(plan: CavePlan) {
+export function caveCut(plan: CavePlan, walls?: Field) {
   const { cut } = plan,
     positions: number[] = [],
     normals: number[] = [],
     colors: number[] = [],
     skin: number[] = [],
     indices: number[] = [],
+    dark: number[] = [],
     fresh = STONES[plan.stone].fresh,
     // Out from the open: metres, height over the cut, light of the rock there, normal upwards.
     rings = [
@@ -520,10 +546,10 @@ export function caveCut(plan: CavePlan) {
       [0.25, -0.12, 1.5, 0.7],
       [0.6, 0, 1.7, 1],
       [1.5, 0, 1.1, 1],
-      [1.7, 0, 0, 1],
-      [90, 0, 0, 1],
+      [1.5, 0, 0, 1],
+      [30, 0, 0, 1],
     ] as const;
-  for (const { at, closed } of caveEdge(plan, cut)) {
+  for (const { at, closed } of caveEdge(plan, cut, 1.6, walls)) {
     const base = positions.length / 3,
       n = at.length,
       R = rings.length;
@@ -547,26 +573,23 @@ export function caveCut(plan: CavePlan) {
       for (let r = 0; r + 1 < R; r++) {
         const a = base + i * R + r,
           b = base + j * R + r;
-        indices.push(a, b, a + 1, a + 1, b, b + 1);
+        if (r === 3) continue;
+        (r > 3 ? dark : indices).push(a, b, a + 1, a + 1, b, b + 1);
       }
     }
   }
   // All of them face up, whichever way the line runs.
-  for (let t = 0; t < indices.length; t += 3) {
-    const [a, b, c] = [
-        indices[t]! * 3,
-        indices[t + 1]! * 3,
-        indices[t + 2]! * 3,
-      ],
-      up =
-        (positions[b + 2]! - positions[a + 2]!) *
-          (positions[c]! - positions[a]!) -
-        (positions[b]! - positions[a]!) *
-          (positions[c + 2]! - positions[a + 2]!);
-    if (up > 0)
-      [indices[t + 1], indices[t + 2]] = [indices[t + 2]!, indices[t + 1]!];
-  }
-  return {
+  for (const list of [indices, dark])
+    for (let t = 0; t < list.length; t += 3) {
+      const [a, b, c] = [list[t]! * 3, list[t + 1]! * 3, list[t + 2]! * 3],
+        up =
+          (positions[b + 2]! - positions[a + 2]!) *
+            (positions[c]! - positions[a]!) -
+          (positions[b]! - positions[a]!) *
+            (positions[c + 2]! - positions[a + 2]!);
+      if (up > 0) [list[t + 1], list[t + 2]] = [list[t + 2]!, list[t + 1]!];
+    }
+  const part = {
     positions: Float32Array.from(positions),
     normals: Float32Array.from(normals),
     colors: Float32Array.from(colors),
@@ -575,7 +598,10 @@ export function caveCut(plan: CavePlan) {
     lines: new Float32Array((positions.length / 3) * 2),
     veinSkin: new Float32Array((positions.length / 3) * 4),
     heat: new Float32Array(positions.length / 3),
-    indices: Uint32Array.from(indices),
     asked: 0,
+  };
+  return {
+    cut: { ...part, indices: Uint32Array.from(indices) },
+    behind: { ...part, indices: Uint32Array.from(dark) },
   };
 }

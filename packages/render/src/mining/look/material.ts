@@ -38,6 +38,7 @@ const PLACE = [
   "placeStrikeAt",
   "placeStrike",
   "rockOpen",
+  "rockAim",
 ];
 class RockGrain extends MaterialPluginBase {
   constructor(material: PBRMaterial) {
@@ -57,6 +58,8 @@ class RockGrain extends MaterialPluginBase {
   now = 0;
   /** Where it opens and how far, metres in the scene: nothing is drawn inside of that. */
   open = { x: 0, z: 0, radius: 0 };
+  /** Where a scanner or a mining laser points, metres in the scene: ore glints there. */
+  aim = { x: 0, z: 0, radius: 0, strength: 0 };
   override getUniforms(language = ShaderLanguage.GLSL) {
     return {
       ubo: PLACE.map((name) => ({ name, size: 4, type: "vec4" })),
@@ -71,6 +74,8 @@ class RockGrain extends MaterialPluginBase {
     buffer.updateFloat4("rockClock", this.now, 0, 0, 0);
     const { x, z, radius } = this.open;
     buffer.updateFloat4("rockOpen", x, z, radius, 0);
+    const { aim } = this;
+    buffer.updateFloat4("rockAim", aim.x, aim.z, aim.radius, aim.strength);
     buffer.updateFloat4("placeSky", ...rim, share);
     buffer.updateFloat4("placeStrikeAt", ...strikeAt, 0);
     buffer.updateFloat4("placeStrike", ...strike, 0);
@@ -219,6 +224,19 @@ class RockGrain extends MaterialPluginBase {
         ${set(f, "rockHot", `clamp(${input}vRockHeat.x,0.0,1.0)*exp(-max(0.0,${uniform}rockClock.x-${input}vRockHeat.y)/${COOLING_S.toFixed(1)})`)}
         ${set(v3, "rockFire", `mix(${v3}(0.55,0.02,0.0),${v3}(1.0,0.42,0.07),smoothstep(0.05,0.7,rockHot))`)}
         finalEmissive=finalEmissive+surfaceAlbedo*max(${input}vStoneAt.w,rockLit)+rockFire*rockHot*(1.2+2.6*rockHot);
+        // In open space the side to the sun stands out early from the black; its dark side stays as it is.
+        finalDiffuse=finalDiffuse*(1.0+0.4*(1.0-${uniform}placeSky.w));
+        // Pointed at, the ore glints: a gleam runs over the seams, single crystals flash, and a little light
+        // lies on the stone beside them, so that the kind of ore is seen from afar.
+        ${set(v3, "aimWay", `${input}vPositionW-${v3}(${uniform}rockAim.x,0.0,${uniform}rockAim.y)`)}
+        ${set(f, "aimOn", `${uniform}rockAim.w*(1.0-smoothstep(${uniform}rockAim.z*0.9,${uniform}rockAim.z+0.001,length(aimWay.xz)))`)}
+        if(aimOn>0.001){
+          ${set(v3, "aimOre", `${input}vRockVein.xyz/max(0.05,max(${input}vRockVein.x,max(${input}vRockVein.y,${input}vRockVein.z)))`)}
+          ${set(f, "aimWave", `pow(0.5+0.5*sin(${uniform}rockClock.x*2.6-(aimWay.x+aimWay.z)*4.0/max(1.0,${uniform}rockAim.z)),4.0)`)}
+          ${set(f, "aimFlash", `pow(0.5+0.5*sin(${uniform}rockClock.x*3.4+rockId*37.0),16.0)*rockSharp`)}
+          ${set(f, "aimBeside", "exp(min(0.0,rockEdge)/(0.9*rockU))*smoothstep(0.1*rockU,0.5*rockU,rockSwell)")}
+          finalEmissive=finalEmissive+aimOn*aimOre*(rockOre*(0.22+0.75*aimWave+1.6*aimFlash)+(1.0-rockOre)*aimBeside*(0.05+0.13*aimWave));
+        }
         // The light of the place: the sky behind the rock on its edges, a strike on the side that faces it,
         // and the seams, which shine so weakly that one sees it only here.
         if(${uniform}placeSky.w>0.001){
@@ -262,6 +280,10 @@ export function rockMaterial(scene: Scene) {
     /** For the high part of a large rock: open round this place in the scene. */
     setOpen(x: number, z: number, radius: number) {
       grain.open = { x, z, radius };
+    },
+    /** The rock at this place in the scene is scanned or cut: its ore glints, `strength` 0 to 1. */
+    setAim(x: number, z: number, radius: number, strength: number) {
+      grain.aim = { x, z, radius, strength };
     },
   });
 }

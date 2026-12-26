@@ -89,6 +89,7 @@ export interface CaveView {
     /** A cone to that place; without it, light all around. */
     to?: { x: number; y: number };
     angle?: number;
+    soft?: number;
   }[];
 }
 export function createCave(scene: Scene) {
@@ -104,6 +105,7 @@ export function createCave(scene: Scene) {
   fadeableMaterial(dim);
   const inside = rockMesh(cave.inside, material),
     cut = rockMesh(cave.cut, material),
+    behind = rockMesh(cave.behind, material),
     lower = rockMesh(cave.lower, lid),
     upper = rockMesh(cave.upper, lid),
     ceiling = rockMesh(cave.ceiling, dim),
@@ -113,13 +115,14 @@ export function createCave(scene: Scene) {
       "environment",
     ),
     black = new StandardMaterial("cave-night", scene),
-    meshes = [inside, cut, lower, upper, ceiling, night],
+    meshes = [inside, cut, behind, lower, upper, ceiling, night],
     lights: (PointLight | SpotLight)[] = [];
   black.disableLighting = true;
   black.emissiveColor = Color3.Black();
   black.backFaceCulling = false;
   fadeableMaterial(black);
   night.material = black;
+  behind.material = black;
   night.rotation.x = Math.PI / 2;
   let bright: [{ intensity: number }, number][] | undefined;
   return {
@@ -152,8 +155,8 @@ export function createCave(scene: Scene) {
         mesh.setEnabled(view.roof > 0);
       }
       inside.material = view.roof === 1 ? dim : material;
-      night.visibility = 1 - view.roof;
-      for (const mesh of [cut, night]) mesh.setEnabled(view.roof < 1);
+      for (const mesh of [behind, night]) mesh.visibility = 1 - view.roof;
+      for (const mesh of [cut, behind, night]) mesh.setEnabled(view.roof < 1);
       for (const lamp of view.lamps ?? []) {
         const at = new Vector3(lamp.x - ship.x, lamp.h, ship.y - lamp.y),
           light = lamp.to
@@ -166,7 +169,8 @@ export function createCave(scene: Scene) {
                   lamp.y - lamp.to.y,
                 ).normalize(),
                 lamp.angle ?? 1.1,
-                1.5,
+                // Soft towards its edge; a cone that ends hard is seen as a line on the floor.
+                lamp.soft ?? 9,
                 scene,
               )
             : new PointLight("cave-lamp", at, scene);
