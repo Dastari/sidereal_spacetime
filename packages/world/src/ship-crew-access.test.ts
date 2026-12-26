@@ -1,6 +1,8 @@
 /** Crew of somebody else's ship on the real module (#337): a passenger who may also use the cargo. */
 import { expect, test } from "vitest";
 import * as worldModule from "./index";
+import { shipCameras, shipScreens } from "@sidereal/sim/ship-cameras";
+import { shipPrefabBinding } from "./ship-logic";
 import { saveCharacter } from "./character-place";
 import {
   createWorldTestContext,
@@ -279,4 +281,95 @@ test("a friend with the use of the cargo fills the tank, takes ammunition, and l
 
   share(false, 1n);
   expect(pour).toThrow("You cannot refuel this ship");
+});
+
+test("the screens round the pilot's chair: owner and crew choose, a guest learns nothing of them", () => {
+  const w = createWorldTestContext(),
+    db = w.harness.db as any;
+  w.configureStarterPrefab(FED_WAYFARER_PLAN_PIN);
+  const owner = w.connectDevPlayer("crew-owner"),
+    guest = w.connectDevPlayer("crew-guest"),
+    mine = w.enterPlayer(owner, "Owner"),
+    { shipId } = mine,
+    { characterId } = w.enterPlayer(guest, "Guest");
+  const act = (session: TestSession, name: string, args: object) => {
+      let refusal = "";
+      try {
+        w.harness.withReducerTx(session.auth, (ctx) => {
+          try {
+            (worldModule as any)[name](ctx, args);
+          } catch (error) {
+            refusal = (error as Error).message;
+            throw error;
+          }
+        });
+      } catch (error) {
+        return refusal || String(error);
+      }
+      return "";
+    },
+    rows = (session: TestSession) =>
+      (worldModule as any)
+        .ownShipScreens(w.harness.viewContext(session.auth))
+        .filter((row: any) => row.shipId === shipId);
+  w.stepWorldTicks(2);
+  const { doc } = shipPrefabBinding(db, shipId)!,
+    screen = shipScreens(doc).find(({ id }) => id.endsWith("/main"))!,
+    cameras = shipCameras(doc),
+    outside = cameras.filter(({ room }) => !room).map(({ id }) => id),
+    inside = cameras.find(({ room }) => room)!.id;
+  // Everybody in turn stands a metre before the glass, or behind it.
+  const stand = (id: string, metres: number) =>
+    w.harness.withReducerTx(w.operatorAuth, (ctx: any) => {
+      const way = (screen.facingDeg * Math.PI) / 180;
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(id),
+        localX: screen.at[0] + Math.sin(way) * metres,
+        localY: screen.at[1] + Math.cos(way) * metres,
+      });
+    });
+  const choose = (session: TestSession, cameraId: string) =>
+    act(session, "chooseShipScreen", { shipId, screenId: screen.id, cameraId });
+  aboard(w, owner, guest, shipId, characterId);
+  expect(rows(owner)).toEqual([{ shipId, out: "", panels: [] }]);
+  stand(mine.characterId, 9);
+  expect(choose(owner, inside)).toMatch(/Go to the screen/);
+  stand(mine.characterId, -1);
+  expect(choose(owner, inside)).toMatch(/Go to the screen/);
+  stand(mine.characterId, 1);
+  expect(choose(owner, "nothing")).toMatch(/does not show/);
+  expect(choose(owner, inside)).toBe("");
+  const chosen = (cameraId: string) => [
+    {
+      ...{ shipId, out: "" },
+      panels: [{ screenId: screen.id, wired: [], chosen: cameraId }],
+    },
+  ];
+  expect(rows(owner)).toEqual(chosen(inside));
+  // The desk has every camera; only screens on a wall are connected.
+  expect(
+    act(owner, "wireShipScreen", {
+      ...{ shipId, screenId: screen.id, cameraId: inside, wired: true },
+    }),
+  ).toMatch(/all cameras/);
+
+  // A guest stands at the same desk.
+  stand(characterId, 1);
+  expect(rows(guest)).toEqual([]);
+  expect(choose(guest, outside[1]!)).toMatch(/Not possible/);
+  expect(
+    act(owner, "setShipInventoryGrant", {
+      ...{ shipId, granteeId: characterId, allow: true },
+      ...{ durationSeconds: 600, expectedRevision: 0n, operationId: "desk" },
+    }),
+  ).toBe("");
+  expect(rows(guest)).toHaveLength(1);
+  expect(choose(guest, inside)).toMatch(/does not show/);
+  expect(choose(guest, outside[1]!)).toBe("");
+  expect(rows(owner)).toEqual(chosen(outside[1]!));
+  expect(
+    act(guest, "wireShipScreen", {
+      ...{ shipId, screenId: screen.id, cameraId: inside, wired: true },
+    }),
+  ).toMatch(/Only the owner/);
 });
