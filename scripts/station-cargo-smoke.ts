@@ -65,7 +65,8 @@ export const setStarter = (
     JSON.stringify(operation()),
     JSON.stringify(prefabId),
     JSON.stringify(revision),
-    "false",
+    // The freighter of this check is a ship of an earlier plan.
+    "true",
   );
 
 export async function stationCargoSmoke(
