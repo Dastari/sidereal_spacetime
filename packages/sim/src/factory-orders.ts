@@ -1,3 +1,7 @@
+import { partProduct } from "@sidereal/content/material-grades";
+import { technologyOf } from "@sidereal/content/technology";
+import { stockKey, gradedMaterial } from "@sidereal/content/material-stock";
+import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
   workshopLimits,
   workshopProducts,
@@ -53,6 +57,45 @@ export function limitsAt(
   );
   return workshopLimits(machine?.technology ?? 1, rank);
 }
+export function workChoices(
+  p: Product,
+  catalog: Floor["catalog"],
+  limits: ReturnType<typeof workshopLimits>,
+) {
+  if (p.id.startsWith("component:") && technologyOf(p.id) > 1) {
+    const part = partProduct(p, catalog, limits);
+    return part ? [part] : [];
+  }
+  const out = [p, ...workshopProducts(p, limits)];
+  const gun = handmadeOf(p.id);
+  if (
+    p.recipe &&
+    (p.id === "metal-frame" ||
+      p.id === "barrel" ||
+      (gun && inventoryDefinition(gun).category === "weapon"))
+  ) {
+    for (let g = 2; g <= limits.grade; g++) {
+      const inputs = Object.fromEntries(
+        Object.entries(p.recipe.inputs).map(([key, n]) => [
+          gradedMaterial(key) ? stockKey(key, g) : key,
+          n,
+        ]),
+      );
+      if (!Object.keys(inputs).some((key) => key.includes("#G"))) continue;
+      out.push({
+        ...p,
+        id: gun ? p.id : stockKey(p.id, g),
+        recipe: {
+          ...p.recipe,
+          id: "workshop/" + (gun ? "weapon" : "stock") + "/" + g + "/" + p.id,
+          inputs,
+        },
+      });
+    }
+  }
+  return out;
+}
+
 export function resolveWork(
   floor: Floor,
   lane: string,
@@ -62,10 +105,16 @@ export function resolveWork(
   const [id] = choice.split("|");
   const p = floor.catalog.get(stockId(id));
   if (!p) throw Error("This machine cannot make that");
-  if (choice === p.id) return undefined;
-  const work = workshopProducts(p, limitsAt(floor, lane, skills)).find(
-    (candidate) => orderChoice(candidate) === choice,
-  );
+  if (
+    choice === p.id &&
+    !(p.id.startsWith("component:") && technologyOf(p.id) > 1)
+  )
+    return undefined;
+  const work = workChoices(
+    p,
+    floor.catalog,
+    limitsAt(floor, lane, skills),
+  ).find((candidate) => orderChoice(candidate) === choice);
   if (!work) throw Error("The order has changed. Choose the recipe again");
   return work;
 }
@@ -114,7 +163,7 @@ const after = (net: Network, s: number) => {
 };
 /** Machine and crate ports that can be reached from a slot. Filters of sorters
  * are not looked at. */
-function sinksFrom(net: Network, start: number): FloorPort[] {
+export function sinksFrom(net: Network, start: number): FloorPort[] {
   const seen = new Set([start]);
   const out: FloorPort[] = [];
   for (const s of seen) {
@@ -127,7 +176,7 @@ function sinksFrom(net: Network, start: number): FloorPort[] {
 type Route = { from: FloorPort; to: FloorPort[] };
 const known = new WeakMap<Network, Route[]>();
 /** Where the goods of each outlet can end up. */
-function routesOf(net: Network): Route[] {
+export function routesOf(net: Network): Route[] {
   let routes = known.get(net);
   if (!routes) {
     routes = net.slots.flatMap(({ source }, s) =>
@@ -247,6 +296,7 @@ function planFor(
   const nameOf = (id: string) =>
     (catalog.get(stockId(id))?.name ?? id).toLowerCase();
   const { bufferUnits } = machineNumbers(plant.facility);
+  const tooling = recipe.id.startsWith("workshop/part/");
   const byHand = plant.size === "sm";
   const owner = machineOfLane(machineId);
   const beside = lanesBeside(state, machineId);
@@ -272,7 +322,8 @@ function planFor(
   }
   if (
     recipe.output > bufferUnits ||
-    Object.values(recipe.inputs).reduce((sum, n) => sum + n, 0) > bufferUnits
+    (!tooling &&
+      Object.values(recipe.inputs).reduce((sum, n) => sum + n, 0) > bufferUnits)
   )
     return "One batch is too large for this machine";
   const routes = routesOf(net);
@@ -280,6 +331,18 @@ function planFor(
     .filter((port) => port.owner === owner)
     .sort((a, b) => laneOf(a) - laneOf(b));
   const more = `${beside.length ? "With its other lanes it needs" : "Needs"} ${parts.length} belts, one for each part`;
+  if (tooling && parts.length > ports.length && !byHand) {
+    // A dedicated snapped crate can supply successive materials on the same belt.
+    const lanes: Plan["lanes"] = [];
+    for (const { from, to } of routes) {
+      if (!to.some((port) => ports.includes(port))) continue;
+      if (from.ownerKind !== "store" || to.some((p) => p.owner !== owner))
+        return "Connect a dedicated supply crate";
+      for (const product of parts)
+        lanes.push({ store: from.owner, lane: laneOf(from), product });
+    }
+    return lanes.length ? { lanes } : "Connect a dedicated supply crate";
+  }
   if (parts.length > ports.length && !byHand)
     return parts.length > 1 ? more : `Needs a belt with ${nameOf(parts[0]!)}`;
   // The goods of this lane leave beside those of the others.
@@ -439,8 +502,14 @@ function setLanes({ net, state }: Floor, { lanes: wanted }: Plan) {
         : [],
     );
   }
-  for (const { store, lane, product } of wanted)
-    state.bins[store].lanes![lane] = [product];
+  for (const { store, lane } of wanted)
+    state.bins[store].lanes![lane] = [
+      ...new Set(
+        wanted
+          .filter((l) => l.store === store && l.lane === lane)
+          .map((l) => l.product),
+      ),
+    ];
 }
 /** After belts changed: the crates serve the machines that have work. */
 export function serveOrders(floor: Floor, isItem: (id: string) => boolean) {

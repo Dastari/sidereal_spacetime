@@ -1,7 +1,4 @@
-import {
-  orderChoice,
-  workshopProducts,
-} from "@sidereal/content/material-grades";
+import { orderChoice } from "@sidereal/content/material-grades";
 import { itemKey } from "@sidereal/content/material-stock";
 /**
  * Machines and belts of a station or a ship in the client (#565): the machine beside the
@@ -28,6 +25,7 @@ import {
   MAX_BATCHES,
   orderLimit,
   limitsAt,
+  workChoices,
   orderOpen,
 } from "@sidereal/sim/factory-orders";
 import {
@@ -413,7 +411,7 @@ export function openMachineService(
         connection.db.ownSkills?.iter() ?? [],
       );
       recipes = [...floor.catalog.values()]
-        .flatMap((p) => [p, ...workshopProducts(p, limits)])
+        .flatMap((p) => workChoices(p, floor.catalog, limits))
         .filter(
           (p) =>
             (p.id === own?.target && !p.recipe?.id.startsWith("workshop/")) ||

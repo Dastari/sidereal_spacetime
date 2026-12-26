@@ -54,6 +54,8 @@ export type Plant = Workcell & {
   target: string;
   /** Server-quoted recipe, pinned for the lifetime of this selection. */
   work?: Product;
+  /** Staffed hand-weapon order. Keep its quoted level until collection. */
+  madeLevel?: number;
   /** Goods of a recipe with several parts, laid aside for the coming batches of a small
    * machine. Its one slot is free again for the next part. */
   staged?: { target: string; inputs: Bill };
@@ -164,13 +166,17 @@ function manualMost(
   bufferUnits = machineNumbers(p.facility).bufferUnits,
 ) {
   if (!inputs[id]) return 0;
+  if (p.work?.recipe?.id.startsWith("workshop/part/")) return inputs[id];
   return Object.keys(inputs).length > 1
     ? inputs[id] * Math.max(1, Math.floor(bufferUnits / used(inputs)))
     : bufferUnits;
 }
 /** How much more of one part a person can put into a small machine. */
 export const manualRoom = (p: Plant, inputs: Bill, id: string) =>
-  Math.max(0, manualMost(p, inputs, id) - partHeld(p, id));
+  Math.min(
+    machineNumbers(p.facility).bufferUnits,
+    Math.max(0, manualMost(p, inputs, id) - partHeld(p, id)),
+  );
 /** Goods from a person's hands. The caller has asked `manualRoom`. */
 export function loadManual(p: Plant, inputs: Bill, id: string, n: number) {
   if (Object.keys(inputs).length > 1) stage(p, id, n);
@@ -209,6 +215,17 @@ export function partRoom(p: Plant, id: string, need: number) {
   );
 }
 
+/** A large order holds its incoming lots in order escrow, independent of the physical
+ * input. Only this batch fits. Cancellation before machining leaves them recoverable. */
+function stageLots(p: Plant, inputs: Bill) {
+  for (const [id, n] of Object.entries(p.input)) {
+    const moved = Math.min(n, (inputs[id] ?? 0) - (p.staged?.inputs[id] ?? 0));
+    if (moved <= 0) continue;
+    stage(p, id, moved);
+    if (!(p.input[id] -= moved)) delete p.input[id];
+  }
+  return p.staged?.inputs ?? {};
+}
 function operate(
   plant: Plant,
   product: Product,
@@ -222,8 +239,9 @@ function operate(
   if (plant.size === "sm" && used(plant.output) && !plant.output[product.id])
     return "blocked";
   if (used(plant.output) + yieldCount > profile.bufferUnits) return "blocked";
-  const stock =
-    plant.size === "sm" && r && Object.keys(r.inputs).length > 1
+  const stock = r?.id.startsWith("workshop/part/")
+    ? stageLots(plant, r.inputs)
+    : plant.size === "sm" && r && Object.keys(r.inputs).length > 1
       ? stageManual(plant, r.inputs)
       : plant.input;
   if (
@@ -317,7 +335,8 @@ export function stepFactory(
       throw Error("Buffer overflow");
     const order = cycle(catalog, p);
     if (p.size === "sm") checkManual(p, order);
-    else if (p.staged) throw Error("Unexpected manual batch");
+    else if (p.staged && !p.work?.recipe?.id.startsWith("workshop/part/"))
+      throw Error("Unexpected manual batch");
     if (p.placement) placedMachinePorts(p.facility, p.size, p.placement);
     if (options?.risers !== undefined) {
       if (!p.placement) throw Error("Missing machine placement");

@@ -292,7 +292,13 @@ export function productItem(
  * write "Iron ingot". A gun keeps its own. */
 export const productName = (p: Product) =>
   p.id.startsWith("item:")
-    ? p.name
+    ? p.name +
+      (p.recipe?.id.startsWith("workshop/weapon/")
+        ? " · G" +
+          p.recipe.id.split("/")[2] +
+          " · level ≤ " +
+          (p.recipe.id.split("/")[2] === "2" ? 45 : 60)
+        : "")
     : capital(
         inSentence(
           isInventoryItem(stockId(p.id))

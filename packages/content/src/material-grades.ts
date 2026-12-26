@@ -1,3 +1,4 @@
+import { plainPartId } from "./technology";
 import { stockKey, gradedMaterial } from "./material-stock";
 /** Material Grades and Late Technology. Shared server and preview rules. */
 import type { FieldRawMaterialId } from "./asteroid-fields";
@@ -77,6 +78,47 @@ export function orderChoice(p: Product) {
     : p.id;
 }
 
+export const weaponLevel = (maker: number, grade: number) =>
+  Math.min(maker, grade === 3 ? 60 : grade === 2 ? 45 : 30);
+
+export function partProduct(
+  p: Product,
+  catalog: ReadonlyMap<string, Product>,
+  limits: ReturnType<typeof workshopLimits>,
+): Product | undefined {
+  const t = technologyOf(p.id);
+  const base = catalog.get(plainPartId(p.id));
+  if (
+    !base ||
+    t === 1 ||
+    !p.recipe ||
+    !p.id.startsWith("component:") ||
+    t > limits.technology
+  )
+    return;
+  const q = gradedPartOrder(base, t, limits.technology);
+  if (!q) return;
+  const inputs = { ...q.ordinary };
+  const add = (id: string, n: number) => {
+    if (n) inputs[id] = (inputs[id] ?? 0) + n;
+  };
+  for (const bill of [q.refined, q.blanks])
+    for (const [key, n] of Object.entries(bill)) add(stockKey(key, q.grade), n);
+  add("iron-ingot", q.supportIronKg);
+  return {
+    ...p,
+    costCredits: q.costCredits,
+    recipe: {
+      ...p.recipe,
+      id: "workshop/part/" + p.id,
+      inputs,
+      seconds: q.assemblySeconds,
+      energyKj: Math.ceil(
+        (p.recipe.energyKj * q.assemblySeconds) / p.recipe.seconds,
+      ),
+    },
+  };
+}
 export function workshopProducts(
   p: Product,
   limits: ReturnType<typeof workshopLimits>,

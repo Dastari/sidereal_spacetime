@@ -1,3 +1,5 @@
+import { weaponLevel } from "@sidereal/content/material-grades";
+import { characterLevel } from "./item-gear";
 import {
   itemKey,
   stockId,
@@ -1081,7 +1083,27 @@ function tellMachine(
         args.productId,
         ctx.db.characterSkill?.by_character.filter(actor.id) ?? [],
       );
+      const plant = now.state.plants[machineId];
+      if (
+        plant &&
+        Object.keys(plant.output).some(
+          (id) => id.startsWith("item:") && plant.output[id]! > 0,
+        )
+      )
+        fail("Collect the finished equipment first");
       back = tell(now, work);
+      if (plant) {
+        delete plant.madeLevel;
+        if (work?.recipe?.id.startsWith("workshop/weapon/"))
+          plant.madeLevel = weaponLevel(
+            characterLevel(ctx, actor.id),
+            Math.min(
+              ...Object.keys(work.recipe.inputs)
+                .filter((key) => key.includes("#G"))
+                .map(stockGrade),
+            ),
+          );
+      }
     } catch (error) {
       return fail(error instanceof Error ? error.message : String(error));
     }

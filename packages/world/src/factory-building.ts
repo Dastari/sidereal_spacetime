@@ -497,7 +497,9 @@ export function unloadFactoryMachine(
           a,
           {
             definitionId: id,
-            level: madeLevel(characterLevel(ctx, makerId)),
+            level:
+              now.state.plants[machineId]?.madeLevel ??
+              madeLevel(characterLevel(ctx, makerId)),
           },
           fits,
           `made:${ctx.newUuidV4().toString()}`,
