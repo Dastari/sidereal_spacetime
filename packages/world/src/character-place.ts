@@ -98,11 +98,13 @@ export function saveCharacter<T extends { id: string; connected: boolean }>(
 }
 /** One of several short steps of a single walk. Only for `walkFor` (index.ts), which works out what
  * the body sees once, where the walk ends. */
-export function saveWalkStep<T extends { id: string; connected: boolean }>(
+let sample=0; export function saveWalkStep<T extends { id: string; connected: boolean }>(
   ctx: { db: { character: { id: { update(row: T): unknown } } } },
   row: T,
 ) {
+  const timed = ++sample%100===0; if(timed) console.time("crowdWrite");
   const saved = ctx.db.character.id.update(row);
+  if(timed) {console.timeEnd("crowdWrite");console.time("crowdRead");(ctx.db as Db).character.id.find(row.id);console.timeEnd("crowdRead");}
   syncPlace(ctx.db as PlaceDb, row as unknown as Character);
   return saved;
 }

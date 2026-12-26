@@ -3,6 +3,7 @@ import { crewSight } from "../packages/net/src/crew-sight";
 import { shipSight } from "../packages/net/src/ship-sight";
 import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
+import { availableParallelism, cpus } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
 import { DbConnection, tables } from "../packages/net/src/generated";
 import { gameViewKeys } from "../packages/net/src/game-subscriptions";
@@ -169,7 +170,14 @@ async function setup() {
 async function metrics() {
   const raw = await (await fetch(endpoint)).text();
   const views = new Set([...raw.matchAll(/\bview="(\w+)"/g)].map((m) => m[1]!));
-  return { ...parseServerMetrics(raw, views), at: performance.now(), views };
+  // This server holds just the measured world. Count all queries and
+  // mutations, including those made outside step_world.
+  const rows = { scanned: 0, inserted: 0, deleted: 0 };
+  for (const [, action, count] of raw.matchAll(
+    /^spacetime_num_rows_(scanned|inserted|deleted)_total(?:\{.*\})?\s+([\d.e+\-]+)/gm,
+  ))
+    rows[action as keyof typeof rows] += Number(count);
+  return { ...parseServerMetrics(raw, views), at: performance.now(), views, rows };
 }
 // The operator alone watches the private step clock. Use server timestamps,
 // independent of scheduling and decoding delays on the simulated clients.
@@ -291,6 +299,8 @@ async function run() {
   if (!step?.valid || !step.count) throw Error("No world steps");
   const delta = (key: string) =>
     (after.counters[key] ?? 0) - (before.counters[key] ?? 0);
+  const secondsSpent = (key: string) =>
+    (after.histograms[key]?.sum ?? 0) - (before.histograms[key]?.sum ?? 0);
   const views = [...after.views]
     .map((view) => ({
       view,
@@ -299,6 +309,17 @@ async function run() {
     }))
     .filter((v) => v.runs)
     .sort((a, b) => b.ms - a.ms);
+  const perStep = {
+    stepReducerMs: delta("reducer_wasm_time_usec:step_world") / 1000 / step.count,
+    inputReducerMs: delta("reducer_wasm_time_usec:set_intent") / 1000 / step.count,
+    inputWithQueriesMs: secondsSpent("spacetime_reducer_plus_query_duration_sec:set_intent") * 1000 / step.count,
+    serializeMs: secondsSpent("spacetime_websocket_serialize_secs:all") * 1000 / step.count,
+    scanned: (after.rows.scanned - before.rows.scanned) / step.count,
+    inserted: (after.rows.inserted - before.rows.inserted) / step.count,
+    deleted: (after.rows.deleted - before.rows.deleted) / step.count,
+  };
+  const cpu = cpus()[0]?.model + " (" + availableParallelism() + " logical CPUs)";
+  console.info("PROFILE", cpu, JSON.stringify(perStep));
   const result = {
     scene,
     n,
@@ -346,6 +367,10 @@ async function run() {
       table(Object.keys(result)) +
       table(Object.keys(result).map(() => "---")) +
       table(Object.values({ ...result, shared: String(shared) })) +
+      "\n" + cpu + ". Per completed step. Reducer time is module execution. Input totals include every command in the interval. Serialization and row counts cover the whole server. Times may overlap and exclude network transit.\n\n" +
+      table(Object.keys(perStep)) +
+      table(Object.keys(perStep).map(() => "---")) +
+      table(Object.values(perStep)) +
       "\n| View | Calls | Total ms |\n|---|---:|---:|\n" +
       views.map((v) => table([v.view, v.runs, v.ms])).join(""),
   );
