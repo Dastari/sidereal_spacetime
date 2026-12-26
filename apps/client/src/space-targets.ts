@@ -700,7 +700,26 @@ export const FLY = "fly",
   GATE_OPEN = "gate-open",
   GATE_STOP = "gate-stop",
   DOCK_LOCK = "dock-lock",
+  UNDOCK_LOCK = "undock-lock",
   STATION_GUESTS = "station-guests";
+/** The collar link that holds this ship at a station that a player owns. */
+export const linkAtLock = (
+  db: Pick<Db, "ownShipDockingLinks" | "visibleOwnStations">,
+  shipId: string | undefined,
+) => {
+  for (const link of shipId ? (db.ownShipDockingLinks?.iter() ?? []) : []) {
+    if (link.state !== "docked") continue;
+    const stationId =
+      link.shipAId === shipId
+        ? link.shipBId
+        : link.shipBId === shipId
+          ? link.shipAId
+          : undefined;
+    if (stationId && db.visibleOwnStations?.shipId.find(stationId))
+      return { link, stationId };
+  }
+  return undefined;
+};
 /** So near, a station of a player takes a ship to its lock (the server has the same number). */
 const LOCK_CALL_M = 3_000;
 
@@ -747,7 +766,9 @@ export function targetView(
       rows.push(...gateRows(gate));
     }
   }
-  const own = target.kind === "ship" ? ownedStation(db, target.id) : undefined;
+  const own = target.kind === "ship" ? ownedStation(db, target.id) : undefined,
+    lock = helm ? linkAtLock(db, from.shipId) : undefined,
+    held = input.held || !!lock;
   if (own) {
     chip = own.mine
       ? { text: "Yours", tone: "success" }
@@ -757,7 +778,9 @@ export function targetView(
     if (!own.welcome)
       note = `It belongs to ${own.ownerName}, who has not let you in.`;
     const m = Math.hypot(own.x - from.x, own.y - from.y);
-    if (helm && own.welcome && !input.held && m <= LOCK_CALL_M)
+    if (lock?.stationId === target.id)
+      rows.push({ id: UNDOCK_LOCK, label: "Undock", allowed: true });
+    else if (helm && own.welcome && !held && m <= LOCK_CALL_M)
       rows.push({
         ...{ id: DOCK_LOCK, label: "Dock for me", allowed: input.canFly },
         why: input.canFly ? undefined : "The autopilot is not ready",
@@ -798,13 +821,13 @@ export function targetView(
     // Docking control has the ship on the last metres: no second way there.
     else if (goal && !(docking?.phase === "assigned"))
       rows.push(
-        input.canFly && !input.held
+        input.canFly && !held
           ? { id: FLY, label, allowed: true }
           : {
               id: FLY,
               label,
               allowed: false,
-              why: input.held ? "Undock first" : "The autopilot is not ready",
+              why: held ? "Undock first" : "The autopilot is not ready",
             },
       );
   }

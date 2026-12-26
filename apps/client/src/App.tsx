@@ -13,6 +13,8 @@ import {
   readTargetId,
   stepTarget,
   STATION_GUESTS,
+  UNDOCK_LOCK,
+  linkAtLock,
   STOP_FLIGHT,
   targetAt,
   targetCourse,
@@ -3941,14 +3943,17 @@ export default function App({
   })();
   const dockedAtStation = !!heldBerth;
   // Whoever takes the helm of a docked ship finds the way out of the berth at once.
-  const heldStation =
-    seated && !interior && c && ship
-      ? c.db.ownStationBerth.shipId.find(ship.id)?.stationId
-      : undefined;
+  const heldBy = (() => {
+    if (!seated || interior || !c || !ship) return undefined;
+    const berth = c.db.ownStationBerth.shipId.find(ship.id);
+    if (berth) return "space:station:" + berth.stationId;
+    const lock = linkAtLock(c.db, ship.id);
+    return lock && "space:ship:" + lock.stationId;
+  })();
   useEffect(() => {
-    if (heldStation && !contactKeyNow.current)
-      setSelectedObject((id) => id ?? "space:station:" + heldStation);
-  }, [heldStation]);
+    if (heldBy && !contactKeyNow.current)
+      setSelectedObject((id) => id ?? heldBy);
+  }, [heldBy]);
   const contactKeyNow = useRef<string | undefined>(undefined);
   contactKeyNow.current = contactKey;
   const live = useRef({
@@ -5180,6 +5185,18 @@ export default function App({
         return orderAutopilot();
       case DOCK_LOCK:
         return orderAutopilot({ stationId: key.slice("space:ship:".length) });
+      case UNDOCK_LOCK: {
+        const link = linkAtLock(conn.db, live.current.observer?.shipId)?.link;
+        if (link)
+          void conn.reducers
+            .undockShip({
+              linkId: link.id,
+              expectedRevision: link.revision,
+              operationId: createOperationId(),
+            })
+            .catch((e) => setError(String(e), "autopilot"));
+        return;
+      }
       case STATION_GUESTS:
         return openServicePanel("own-station");
       case GATE_OPEN:

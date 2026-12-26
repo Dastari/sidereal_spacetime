@@ -240,6 +240,48 @@ it("keeps the key for actions free of the autopilot, which has its own, and none
   ).toMatchObject([{ id: "fly", allowed: false, why: "Undock first" }]);
 });
 
+it("takes a ship to the lock of a player's station and away again, if its owner lets them in", () => {
+  const rows = (own: object, change = {}, x = 0) =>
+    targetView(
+      world({
+        visibleOwnStations: table("shipId", [
+          {
+            ...{ shipId: "home", name: "Shamiani", ownerName: "Owner" },
+            ...{ systemId: "s", x: 2000, y: 0, heading: 0 },
+            ...{ mine: false, welcome: false, ...own },
+          },
+        ]),
+        ...change,
+      }),
+      "space:ship:home",
+      {
+        ...{ from: { ...from, x }, places, canFly: true, offers: [] },
+        request: { pending: false, error: "" },
+      },
+    )!;
+  const ids = (view: ReturnType<typeof rows>) => view.rows.map(({ id }) => id);
+  const stranger = rows({});
+  expect(stranger).toMatchObject({ chip: { text: "No pass" } });
+  expect(stranger.note).toMatch(/belongs to Owner/);
+  expect(ids(stranger)).toEqual(["fly"]);
+  expect(ids(rows({ welcome: true }))).toEqual(["dock-lock", "fly"]);
+  // It answers within three kilometres.
+  expect(ids(rows({ welcome: true }, {}, -2000))).toEqual(["fly"]);
+  const docked = rows(
+    { welcome: true, mine: true },
+    {
+      ownShipDockingLinks: table("id", [
+        { id: "l", shipAId: "home", shipBId: "mine", state: "docked" },
+      ]),
+    },
+  );
+  expect(docked.rows).toMatchObject([
+    { id: "undock-lock" },
+    { id: "station-guests" },
+    { id: "fly", allowed: false, why: "Undock first" },
+  ]);
+});
+
 it("calls stations and gates in range, with the free berths of the one that answers", () => {
   const docking = {
     stationId: "k",
