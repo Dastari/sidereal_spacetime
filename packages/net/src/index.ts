@@ -1,3 +1,5 @@
+import { rememberFrameSource } from "./frame-work";
+export { observeRowWork } from "./frame-work";
 import { createWorldWatch } from "./world-watch";
 import { gameViewKeys } from "./game-subscriptions";
 export type { SharedWorldReadiness } from "./bind-shared-world";
@@ -748,6 +750,7 @@ export function connect(
     },
   });
   // Everybody reads the ships in sight from the joined tables that this puts into `connection.db`.
+  rememberFrameSource(connection);
   shipSight(connection);
   domainHandle = bindGameTableRevisions({
     db: connection.db,
