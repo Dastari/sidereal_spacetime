@@ -149,6 +149,7 @@ const BOOKKEEPING = new Set([
   "connectionPresence",
   // Random in every world, so never the same in two (#559).
   "scannerMarkKey",
+  "lastingSecretRow",
   // Counts how often something was written, which is less in a world that slept.
   "viewMark",
 ]);
@@ -526,6 +527,9 @@ describe("a world with nobody online (#501)", () => {
           const all: Record<string, unknown> = station();
           for (const name of ["stationDrone", "droneArena"])
             all[name] = (all[name] as { arenaId: string }[]).filter(inArena);
+          // One stands before a briefing screen, which goes on to its next camera by itself.
+          delete all.stationScreenWatch;
+          delete all.stationScreenRoom;
           return all;
         };
         const before = still();

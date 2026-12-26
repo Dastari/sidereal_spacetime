@@ -171,7 +171,7 @@ test("a rock under the ships stops nobody, a laser cuts it, and its ore comes up
   expect(m.afloat()).toBeGreaterThan(0);
   for (const piece of m.pieces()) expect(piece.height).toBe(rock.height);
   // Far below, the way down is too long.
-  const deep = miner({ height: -120 });
+  const deep = miner({ height: -250 });
   deep.goTo(deep.rock);
   expect(() => deep.mine(deep.rock.id)).toThrow("Too far away");
 });

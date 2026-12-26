@@ -494,6 +494,13 @@
       }
     ]
   },
+  "working": [
+    "Plasma storm",
+    "Grey fog",
+    "Ice haze",
+    "Ember dust",
+    "Black field"
+  ],
   "before": [
     "Abutment",
     "Albatross",

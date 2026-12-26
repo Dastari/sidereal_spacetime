@@ -2,10 +2,17 @@ import type { StandardMaterial } from "@babylonjs/core/Materials/standardMateria
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import type { ShipKitSlot } from "@sidereal/content/ship-kit";
 import type { ShipThemeId } from "@sidereal/content/ship-prefab";
+import {
+  appearFades,
+  canAppear,
+  createCopyFades,
+  shareOf,
+} from "../appear-fade";
 import { setMeshRole } from "../mesh-roles";
 import { roleSlotMaterial, slotOfMaterialName } from "../prefab-ship/materials";
 import { Shape, type FeelBatch } from "../weapon-feel/batch";
@@ -34,6 +41,8 @@ export interface Find {
   look: string;
   theme: ShipThemeId;
   open: boolean;
+  /** A beam or a drone has it. */
+  taken?: boolean;
 }
 /** World metres, and how far over the ships. */
 interface Cut {
@@ -42,11 +51,15 @@ interface Cut {
   height: number;
 }
 interface Shown {
+  find: Find;
+  /** Out of sight, and drawn until it has faded. */
+  leaving?: boolean;
   born: number;
   from?: Cut;
   lid: number;
 }
 interface Crate {
+  root: TransformNode;
   meshes: {
     mesh: Mesh;
     lid?: { at: number; positions: number[]; normals: number[] };
@@ -69,7 +82,10 @@ export function createFinds(
     turn = new Quaternion(),
     place = new Vector3(),
     size = new Vector3(1, 1, 1),
-    matrix = new Matrix();
+    matrix = new Matrix(),
+    fades = appearFades(scene),
+    /** For the pieces of ore. */
+    copies = createCopyFades(scene);
   let ore: Map<string, Piece[]> | undefined,
     crate: Map<string, Piece[]> | undefined,
     disposed = false;
@@ -83,7 +99,7 @@ export function createFinds(
     );
   }
   const mesh = (name: string, data: Partial<VertexData>, updatable = false) => {
-    const out = setMeshRole(new Mesh(name, scene), "cargo");
+    const out = canAppear(setMeshRole(new Mesh(name, scene), "cargo"));
     Object.assign(new VertexData(), data).applyToMesh(out, updatable);
     out.isPickable = false;
     out.alwaysSelectAsActiveMesh = true;
@@ -121,7 +137,8 @@ export function createFinds(
     return found;
   }
   function build(find: Find, open: boolean): Crate {
-    const slots = new Map<ShipKitSlot, Corners & { lid: number }>(),
+    const root = new TransformNode(`loot-crate:${find.id}`, scene),
+      slots = new Map<ShipKitSlot, Corners & { lid: number }>(),
       inside: Mesh[] = [],
       meshes: Crate["meshes"] = [];
     // The lid with its lamp comes last in every paint, so that it can turn by itself.
@@ -150,6 +167,7 @@ export function createFinds(
       const own = mesh(`loot-crate-${slot}`, data, true);
       own.material = paint(slot);
       own.receiveShadows = true;
+      own.parent = root;
       meshes.push({
         mesh: own,
         ...(lid < data.positions.length
@@ -171,9 +189,10 @@ export function createFinds(
       const own = mesh(`loot-crate-inside-${slot}`, to);
       own.material = paint(slot);
       own.setEnabled(open);
+      own.parent = root;
       inside.push(own);
     }
-    return { meshes, inside, lid: 0 };
+    return { root, meshes, inside, lid: 0 };
   }
   /** Turns the lid about its hinge. */
   function swing(crate: Crate, angle: number) {
@@ -200,10 +219,31 @@ export function createFinds(
     }
     for (const mesh of crate.inside) mesh.setEnabled(angle !== 0);
   }
-  const drop = ({ meshes, inside }: Crate) => {
-    for (const { mesh } of meshes) mesh.dispose();
-    for (const mesh of inside) mesh.dispose();
+  /** How many pieces of ore the last picture had. */
+  const pieces = () => {
+    let n = 0;
+    for (const { count } of stacks.values()) n += count;
+    return n;
   };
+  const oreReady = () =>
+    !!ore &&
+    [...stacks.values()].every(
+      ({ mesh, count }) => !count || mesh.isReady(true),
+    );
+  const drop = ({ root }: Crate) => root.dispose();
+  /** Out of sight. What a beam or a drone takes along has not faded away. */
+  function leave(id: string, state: Shown) {
+    const own = crates.get(id),
+      gone = () => {
+        if (shown.get(id) === state) shown.delete(id);
+        own?.root.setEnabled(false);
+      };
+    if (state.find.taken || !fades || fades.still) return void shown.delete(id);
+    if (state.find.find === "ore") copies.leave(id, gone);
+    else if (own) fades.leave(own.root, gone);
+    else return void shown.delete(id);
+    state.leaving = true;
+  }
   return {
     /** `cutAt`: where a beam has just cut near a place, so that the piece comes out of the rock,
      * from over or under the ships too, to the height at which they gather it.
@@ -216,20 +256,33 @@ export function createFinds(
       batch: () => FeelBatch,
       cutAt: (x: number, y: number) => Cut | undefined,
     ) {
-      if (!finds.length && !shown.size) return;
+      if (!finds.length && !shown.size && !crates.size && !pieces()) return;
       let other = false;
       for (const each of stacks.values()) each.count = 0;
-      const now = new Set<string>();
-      for (const find of finds) {
-        now.add(find.id);
+      const now = new Set(finds.map(({ id }) => id));
+      for (const [id, state] of shown)
+        if (!state.leaving && !now.has(id)) leave(id, state);
+      const going = [...shown.values()]
+        .filter(({ leaving, find }) => leaving && !now.has(find.id))
+        .map(({ find }) => find);
+      for (const find of [...finds, ...going]) {
         let state = shown.get(find.id);
-        if (!state) {
+        if (state?.leaving && now.has(find.id)) {
+          state.leaving = false;
+          const own = crates.get(find.id);
+          if (own) fades?.arrive(own.root);
+          else copies.arrive(find.id, oreReady);
+        }
+        if (state) state.find = find;
+        else {
           const from = find.find === "ore" ? cutAt(find.x, find.y) : undefined;
           // One that was already open when it came into view does not open again.
           shown.set(
             find.id,
-            (state = { born: time, from, lid: find.open ? 1 : 0 }),
+            (state = { find, born: time, from, lid: find.open ? 1 : 0 }),
           );
+          // One that was cut off just now comes out of the rock.
+          if (find.find === "ore" && !from) copies.arrive(find.id, oreReady);
         }
         const seed = chance(find.id),
           other2 = chance(find.id, 7),
@@ -263,6 +316,8 @@ export function createFinds(
           );
           size.setAll((0.9 + 0.35 * seed) * (0.25 + 0.75 * way));
           Matrix.ComposeToRef(size, turn, place, matrix);
+          const share = copies.share(find.id);
+          copies.mark(find.id, matrix);
           matrix.copyToArray(to.at, to.count++ * 16);
           const { vein } = oreLook(find.look),
             glint = still
@@ -281,7 +336,7 @@ export function createFinds(
             vein[0] * 0.6,
             vein[1] * 0.6,
             vein[2] * 0.6,
-            glint,
+            glint * share,
             1.5,
             1.5,
             0,
@@ -298,6 +353,7 @@ export function createFinds(
         let own = crates.get(find.id);
         if (!own) {
           crates.set(find.id, (own = build(find, state.lid > 0)));
+          fades?.arrive(own.root);
           other = true;
         }
         const wasOpen = own.lid !== 0;
@@ -309,12 +365,11 @@ export function createFinds(
           0.12 * (other2 - 0.5),
           turn,
         );
-        for (const mesh of [...own.meshes.map((m) => m.mesh), ...own.inside]) {
-          mesh.position.copyFrom(place);
-          mesh.rotationQuaternion = (
-            mesh.rotationQuaternion ?? new Quaternion()
-          ).copyFrom(turn);
-        }
+        own.root.position.copyFrom(place);
+        own.root.rotationQuaternion = (
+          own.root.rotationQuaternion ?? new Quaternion()
+        ).copyFrom(turn);
+        const share = shareOf(own.root);
         // Two short blinks, then dark for a while; an empty crate does not call any more.
         const beat = (time + seed) % 1.8,
           on = still
@@ -324,7 +379,7 @@ export function createFinds(
               : 0.16;
         if (state.lid < 0.5) {
           LAMP.rotateByQuaternionToRef(turn, place).addInPlace(
-            own.meshes[0]!.mesh.position,
+            own.root.position,
           );
           const fx = batch();
           fx.soft(
@@ -340,7 +395,7 @@ export function createFinds(
             1.5,
             0.62,
             0.1,
-            on,
+            on * share,
             2.1,
             2.1,
             0,
@@ -359,7 +414,7 @@ export function createFinds(
             1.3,
             0.48,
             0.07,
-            on * 0.8,
+            on * 0.8 * share,
             1.5,
             1.5,
             0,
@@ -369,7 +424,7 @@ export function createFinds(
           place
             .set(0, 1, 0)
             .rotateByQuaternionToRef(turn, place)
-            .addInPlace(own.meshes[0]!.mesh.position);
+            .addInPlace(own.root.position);
           batch().soft(
             Shape.Glow,
             0,
@@ -383,7 +438,7 @@ export function createFinds(
             1.1,
             0.62,
             0.2,
-            0.22 * state.lid,
+            0.22 * state.lid * share,
             1.7,
             1.7,
             0,
@@ -391,15 +446,11 @@ export function createFinds(
           );
         }
       }
-      for (const id of shown.keys())
-        if (!now.has(id)) {
-          shown.delete(id);
-          const own = crates.get(id);
-          if (own) {
-            drop(own);
-            crates.delete(id);
-            other = true;
-          }
+      for (const [id, own] of crates)
+        if (!shown.has(id)) {
+          drop(own);
+          crates.delete(id);
+          other = true;
         }
       for (const { mesh, count } of stacks.values()) {
         if (count) mesh.thinInstanceBufferUpdated("matrix");
@@ -420,6 +471,7 @@ export function createFinds(
       crates.forEach(drop);
       stacks.clear();
       crates.clear();
+      copies.dispose();
       shown.clear();
     },
   };

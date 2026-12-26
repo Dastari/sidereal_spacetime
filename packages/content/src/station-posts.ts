@@ -11,6 +11,7 @@
 import type { NpcManner, NpcReaction } from "./npcs";
 import type { StationPlan, StationPoint } from "./station-plan";
 import { VISITOR_ROUNDS, type PostRound } from "./station-rounds";
+import type { WatchBeat } from "./station-watch";
 
 export interface StationPost {
   /** Unique in its plan, beside the shops: `npcId(planId, id)` is the person. */
@@ -69,6 +70,8 @@ export interface StationKeeper {
 export interface StationPeople {
   posts: readonly StationPost[];
   keepers: readonly StationKeeper[];
+  /** Patrols of drones. Not there in plans of before they could be changed: `stationBeats`. */
+  beats?: readonly WatchBeat[];
 }
 
 const CIVILIAN = "wardrobe-study-clothing-civilian",

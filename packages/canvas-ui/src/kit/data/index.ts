@@ -163,6 +163,8 @@ export {
 export { createRecordPane, type RecordPaneProps } from "./record-pane";
 export {
   createMapView,
+  drawNorth,
+  fitShape,
   MAP_PAPER,
   type MapArea,
   type MapCamera,

@@ -90,7 +90,12 @@ import {
   type FaceOnScreen,
   type SpeechBubble,
 } from "./speech-bubble";
-export type { ChartStation, ChartView } from "./tactical-map";
+export type {
+  ChartedHarm,
+  ChartLead,
+  ChartStation,
+  ChartView,
+} from "./tactical-map";
 export type { SpeechBubble } from "./speech-bubble";
 import {
   createSceneOverlay,
@@ -156,6 +161,7 @@ import { drawStepper, drawBearing } from "./glass-controls";
 import type { CanvasServiceView } from "./ship-systems";
 import {
   drawShipTrouble,
+  SHIP_TROUBLE_LINE_H,
   SHIP_TROUBLE_W,
   type ShipTroubleState,
 } from "./ship-trouble";
@@ -218,6 +224,7 @@ import {
 import type { Scene } from "@babylonjs/core/scene";
 import {
   CanvasUI,
+  type InputNear,
   palette,
   visualStateEqual,
   type CanvasUIPaintMetrics,
@@ -265,11 +272,7 @@ import {
   hangarPanelHeight,
   type HangarPanelState,
 } from "./hangar-panel";
-import {
-  breathCount,
-  hasNearbyEvaGear,
-  type EvaReserves,
-} from "./eva-reserves";
+import { breathCount, nearbyEvaGear, type EvaReserves } from "./eva-reserves";
 import { isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
 import type { CrewStatus } from "./character-sheet";
 import { drawMeterBar } from "./kit/charts/meters";
@@ -561,6 +564,8 @@ export type GameUIState = {
   effectAmount?: number;
   /** A shut visor or a helm that can show it. */
   nightVision?: boolean;
+  /** Wears or holds something with a lamp. */
+  lamp?: boolean;
   /** People on stations make short remarks. */
   chatter?: boolean;
   /** One line in space about what could be done next. */
@@ -675,6 +680,10 @@ export type GameUIActions = FireActions &
       Pick<DockingPanelState, "phase" | "control" | "flies"> | undefined;
     /** "Step done", for a few seconds. */
     questNotice?: () => QuestNoticeView | undefined;
+    /** Follow or stop following one, and let the marker lead to one, at the edge of the screen. */
+    questTracker?: { follow(id: string): void; choose(id: string): void };
+    /** The quest window at one lead. */
+    openLead?: (id: string) => void;
     /** What the followed quest points at on the deck, in CSS pixels of the canvas. */
     questGuide?: () => QuestGuide | undefined;
     audio?: (patch: Partial<AudioMix>) => void;
@@ -713,6 +722,14 @@ export type GameUIActions = FireActions &
     /** Open a canvas service window by id ("account", "ship-systems", …). */
     openService?: (id: string) => void;
     readService?: () => CanvasServiceView | undefined;
+    /** The map of the station that the player stands on, and of those they remember. */
+    stationMap?: {
+      /** On foot on a station: the key for the map opens and closes this one. False: the map of space. */
+      toggle(): boolean;
+      /** They have a map of this station. */
+      knows(stationId: string): boolean;
+      open(stationId: string): void;
+    };
     /** Close the open canvas service window; true when one was open. */
     closeService?: () => boolean;
     /** Back to the list of characters. */
@@ -720,6 +737,10 @@ export type GameUIActions = FireActions &
     signOut?: () => void;
     inventory?: InventoryActions;
     objectDetails?: ObjectDetailsActions;
+    /** Pages on glasses in the world, used from where the player stands. */
+    nearPage?: InputNear;
+    /** Once in every frame, before anything is read. */
+    eachFrame?: () => void;
     /** The object the player means and what it offers, read each frame. */
     objectTip?: () => ObjectTipState | undefined;
     /** One of its rows was clicked. */
@@ -973,6 +994,8 @@ export function createGameUI(
   const contextNotice = createContextNotice(ui);
   /** Whoever wants to fire at the helm while they look at the deck reads where the guns are. */
   let gunsNote: { until: number } | undefined;
+  /** The quests without a card are listed under the cards. */
+  let moreQuests = false;
   const progressState = () =>
     state.hasActor && state.connected && state.status === "ready"
       ? state.progress
@@ -1046,6 +1069,19 @@ export function createGameUI(
       for (let n = 1; n <= last; n++)
         if (on(`${name}-${n}` as ActionId)) return n;
     };
+    if (
+      on("map") &&
+      !tactical.open &&
+      !kitGallery.isOpen() &&
+      !menu &&
+      !inventory?.isOpen() &&
+      state.connected &&
+      state.status === "ready" &&
+      actions.stationMap?.toggle()
+    ) {
+      actions.sound?.("scan");
+      return true;
+    }
     if (actions.readService?.()) return false;
     if (kitGallery.isOpen()) return false;
     if (
@@ -1371,6 +1407,7 @@ export function createGameUI(
     const fire = state.shipHud?.fire;
     if (!state.vaultPrompt) hidden.add("climb");
     if (!state.nightVision) hidden.add("night-vision");
+    if (!state.lamp) hidden.add("lamp");
     if (!fire?.missile || fire.missile.variant === "standard")
       hidden.add("lock");
     return {
@@ -1758,7 +1795,10 @@ export function createGameUI(
         );
     },
   };
+  ui.near = actions.nearPage;
   ui.frameRevision = () => {
+    ui.worldMoved();
+    actions.eachFrame?.();
     helmAim = undefined;
     overlay = undefined;
     tracked = undefined;
@@ -1796,11 +1836,11 @@ export function createGameUI(
         ? questRevision(
             currentActions.quests?.() ?? [],
             currentActions.questNotice?.(),
-          )
+          ) + (currentActions.questTracker && controls.aiming() ? "aim" : "")
         : "") +
       // The seconds of a station's warning, and before radiation wears the ship.
       (state.stationNotice?.kind === "attacker" ||
-      state.stationNotice?.kind === "radiation"
+      state.stationNotice?.kind === "hazard"
         ? stationWayNotice(state.stationNotice).text
         : state.stationNotice?.kind === "struck"
           ? `${state.stationNotice.step}${performance.now() < state.stationNotice.untilMs}`
@@ -2050,6 +2090,16 @@ export function createGameUI(
           navVisible,
         ),
         command(
+          "chart",
+          "Map",
+          "map-pin",
+          { action: "map" },
+          state.connected && !!state.tactical,
+          () => {
+            if (!actions.stationMap?.toggle()) tactical.show(state);
+          },
+        ),
+        command(
           "combat",
           "Combat mode",
           "crosshair",
@@ -2277,7 +2327,21 @@ export function createGameUI(
     const small = w < 900 || h < 600,
       questW = small ? Math.min(220, w - 24) : 260,
       questX = (navVisible ? w - 280 - 12 : w - (narrow ? 12 : 16)) - questW,
-      questsShown = quests.some((q) => q.tracked) && (!navVisible || w >= 900);
+      // Whoever aims means the world behind the cards.
+      questTracker =
+        currentActions.questTracker && !controls.aiming()
+          ? {
+              ...currentActions.questTracker,
+              more: moreQuests,
+              toggleMore: () => {
+                moreQuests = !moreQuests;
+                ui.invalidate();
+              },
+            }
+          : undefined,
+      questsShown =
+        quests.some((q) => q.tracked || (questTracker && !q.failed)) &&
+        (!navVisible || w >= 900);
     const contextPlate = contextNotice.draw(notice, {
       ...contextNoticeArea(w, questsShown ? questX : w, berth ? 306 : 0),
       y: state.seated && !state.interior ? 128 : 64,
@@ -2635,8 +2699,9 @@ export function createGameUI(
         state.status === "ready" &&
         !state.seated &&
         !state.resting &&
-        state.vitals?.state !== "dead" &&
-        hasNearbyEvaGear(state.inventory);
+        state.vitals?.state !== "dead"
+          ? nearbyEvaGear(state.inventory)
+          : undefined;
       readings = (thumbs ? drawTouchStatus : drawHudStatus)(ui, r, {
         name: state.actorName,
         mode: state.eva
@@ -2656,7 +2721,12 @@ export function createGameUI(
         health: state.vitals,
         ship: shipContext ? state.shipHud : undefined,
         eva: state.eva,
-        openLocker: locker ? () => inventory.toggle("character") : undefined,
+        openLocker: locker
+          ? () => {
+              if (state.inventory)
+                inventory!.openContainer(locker, state.inventory);
+            }
+          : undefined,
         beacon:
           !state.eva || state.vitals?.state === "dead"
             ? undefined
@@ -2791,6 +2861,7 @@ export function createGameUI(
                       ? "offered"
                       : undefined,
                 }),
+            questTracker,
           );
         if (used > 0) questPanel = { ...rect, h: used };
       }
@@ -3153,10 +3224,28 @@ export function createGameUI(
           8,
       };
     };
+    /** An open window on the left lies over the damage: there it stands beside it, under the
+     * notice in the middle, and in one line until it is pressed. */
+    const besideDetails = () => {
+      const r = !low && state.objectDetails && objectDetails?.bounds();
+      if (!r || r.x >= 12 + SHIP_TROUBLE_W || r.y >= status.y) return;
+      const x = r.x + r.w + 10;
+      if (w - x < SHIP_TROUBLE_W + 12) return;
+      return {
+        x,
+        y:
+          contextPlate && contextPlate.y < leftTop + SHIP_TROUBLE_LINE_H
+            ? Math.max(leftTop, contextPlate.y + contextPlate.h + 6)
+            : leftTop,
+      };
+    };
+    const detailsAt = besideDetails()?.x;
     if (showStatus && state.connected && state.vitals?.state !== "dead") {
+      const beside = besideDetails(),
+        area = leftArea(SHIP_TROUBLE_W, payload);
       const trouble = drawShipTrouble(
         ui,
-        leftArea(SHIP_TROUBLE_W, payload),
+        beside ? { ...area, ...beside, w: w - beside.x - 12 } : area,
         state.shipTrouble,
         {
           patch: actions.patchShip && ((id) => currentActions.patchShip?.(id)),
@@ -3169,7 +3258,7 @@ export function createGameUI(
             : undefined,
           // Upright the list would lie on the own ship.
           fold:
-            thumbs && !low && w < 600
+            beside || (thumbs && !low && w < 600)
               ? {
                   open: troubleOpen,
                   set(open) {
@@ -3181,7 +3270,7 @@ export function createGameUI(
         },
       );
       if (!state.shipTrouble?.items.length) troubleOpen = false;
-      if (trouble) leftTop = trouble.y + trouble.h + 8;
+      if (trouble && !beside) leftTop = trouble.y + trouble.h + 8;
       troublePanel = trouble;
     }
     // The notice of the moment passes there.
@@ -3822,7 +3911,11 @@ export function createGameUI(
     if (canCall()) comms.draw(room);
     else if (comms.isOpen()) comms.close();
     // The panels between the thumbs make way for it, or come back.
-    if (low && covered !== (comms.isOpen() || !!objectDetails?.isOpen()))
+    if (
+      low
+        ? covered !== (comms.isOpen() || !!objectDetails?.isOpen())
+        : state.shipTrouble && detailsAt !== besideDetails()?.x
+    )
       ui.invalidate();
     sceneOverlay.draw(ui);
     talkWindow.draw(ui);
@@ -4026,6 +4119,12 @@ export function createGameUI(
       }
       change();
     },
+    /** The chart of this star system, with this place in the middle. */
+    showOnChart(place: { x: number; y: number; across?: number }) {
+      if (!state.connected || !state.tactical) return false;
+      tactical.show(state, place);
+      return tactical.open;
+    },
     openRepairStock(deviceId: string) {
       if (
         !state.connected ||
@@ -4037,6 +4136,8 @@ export function createGameUI(
       change();
       return true;
     },
+    /** The map of space. */
+    openChart: () => tactical.show(state),
     openContainer(id: string) {
       if (!state.connected || !state.inventory || !inventory) return false;
       const opened = inventory.openContainer(id, state.inventory);

@@ -15,6 +15,7 @@ import { DEPOT_IDS } from "@sidereal/content/service-depots";
 import type { StationOutsideItem } from "@sidereal/content/station-plan";
 import { STATION_ARM_HEAD_M } from "@sidereal/content/station-services";
 import { worldToShip } from "@sidereal/sim/eva";
+import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
 import { shipComponentCatalogFor } from "@sidereal/sim/prefab-ship-systems";
 import {
   stationArmAt,
@@ -36,7 +37,9 @@ import {
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import { berthClaimOf, isShipClamped } from "./station-berths";
+import { distanceToStation } from "./station-near";
 import { poseOf, stationKnownTo, visibleStations } from "./station-plan-host";
+import { spaceObserver } from "./shared-world-views";
 import { stationStructureFor } from "./station-plans";
 import {
   changeStationFault,
@@ -333,14 +336,34 @@ export function ownStationWarnings(ctx: ViewContext) {
   );
 }
 
-/** Flashes on the fields of the stations that the sender knows, station frame. */
+/** Which stations the sender sees fire or being hit (#1786): the one they are aboard of, and from
+ * outside those in sight. Ask it for a station with something to show: it reads where they are. */
+function stationsInSight(ctx: ViewContext) {
+  const actor = activeCharacterFor(ctx.db, ctx.sender);
+  let origin: ReturnType<typeof spaceObserver>;
+  return (host: ReturnType<typeof visibleStations>[number]) => {
+    if (actor?.shipId === host.stationId) return true;
+    origin ??= spaceObserver(ctx);
+    return (
+      !!origin &&
+      distanceToStation(ctx.db, host, origin.point) <=
+        SPACE_DISCOVERY_RADIUS_METERS &&
+      origin.sees(host)
+    );
+  };
+}
+
+/** Flashes on the fields of the stations in sight, station frame. */
 export function visibleStationShieldImpacts(ctx: ViewContext) {
+  const sees = stationsInSight(ctx);
   return visibleStations(ctx).flatMap((host) => {
     const plan = stationStructureFor(ctx.db, host)?.plan;
     return (plan?.wings ?? []).flatMap((wing) => {
       const [cx, cy] = stationWingCentre(wing),
         shipId = stationShieldKey(host.stationId, wing.id);
-      return [...ctx.db.shieldImpact.by_ship.filter(shipId)].map((row) => ({
+      const flashes = [...ctx.db.shieldImpact.by_ship.filter(shipId)];
+      if (!flashes.length || !sees(host)) return [];
+      return flashes.map((row) => ({
         ...row,
         localX: row.localX + cx,
         localY: row.localY + cy,
@@ -349,15 +372,25 @@ export function visibleStationShieldImpacts(ctx: ViewContext) {
   });
 }
 
-/** Shots of the stations that the sender knows, and the barrel each came from.
+/** Shots of the stations in sight, and the barrel each came from.
  * In the rows of ship mounts, with `station:<id>` in place of a ship. */
-export const visibleStationTraces = (ctx: ViewContext) =>
-  visibleStations(ctx).flatMap(({ stationId }) => [
-    ...ctx.db.shipMountTrace.by_ship.filter(PREFIX + stationId),
-  ]);
-export const visibleStationBarrels = (ctx: ViewContext) =>
-  visibleStations(ctx).flatMap(({ stationId }) =>
-    [...ctx.db.shipWeaponCycle.by_ship.filter(PREFIX + stationId)].map(
+export function visibleStationTraces(ctx: ViewContext) {
+  const sees = stationsInSight(ctx);
+  return visibleStations(ctx).flatMap((host) => {
+    const shots = [
+      ...ctx.db.shipMountTrace.by_ship.filter(PREFIX + host.stationId),
+    ];
+    return shots.length && sees(host) ? shots : [];
+  });
+}
+export function visibleStationBarrels(ctx: ViewContext) {
+  const sees = stationsInSight(ctx);
+  return visibleStations(ctx).flatMap((host) => {
+    const barrels = [
+      ...ctx.db.shipWeaponCycle.by_ship.filter(PREFIX + host.stationId),
+    ];
+    if (!barrels.length || !sees(host)) return [];
+    return barrels.map(
       ({ key, shipId, mountId, sequence, component, barrelMask }) => ({
         key,
         shipId,
@@ -366,5 +399,6 @@ export const visibleStationBarrels = (ctx: ViewContext) =>
         component,
         barrelMask,
       }),
-    ),
-  );
+    );
+  });
+}

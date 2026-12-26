@@ -89,11 +89,11 @@ import {
   spawnFieldLootCrate,
   spawnMiningPiece,
 } from "./salvage";
-import { spaceObserver } from "./shared-world-views";
+import { spaceObserver, visibleShipIds } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf, shipMotionsIn, type ShipMotionRow } from "./ship-motion";
 import { mountWithoutPower, pilot } from "./ship-mount-activation";
-import { rememberedContacts, vicinityOf } from "./ship-place";
+import { vicinityOf } from "./ship-place";
 import { rockInStation } from "./station-rocks";
 import { isShipLockedInTransit } from "./transit-gate";
 
@@ -1140,7 +1140,7 @@ export function stepMiningContactCollect(ctx: Context): number {
   return picked;
 }
 
-/** Spatially filtered public view of active mining beams within 400 m. */
+/** The mining beams of the ships in sight. */
 export function visibleMiningBeams(ctx: ReadContext) {
   if (!canReadGame(ctx)) return [];
   const observer = spaceObserver(ctx);
@@ -1148,25 +1148,11 @@ export function visibleMiningBeams(ctx: ReadContext) {
   const systemId = observer.admitted.systemId;
   const beams = [...ctx.db.shipMiningBeam.by_system.filter(systemId)];
   if (!beams.length) return [];
-  const center = vicinityOf(ctx.db, observer.center),
-    ships = rememberedContacts(
-      ctx.db,
-      observer.center.shipId,
-      systemId,
-    )?.ships();
-  const shipInRange = (shipId: string) => {
-    if (shipId === observer.center.shipId) return true;
-    if (ships) return ships.includes(shipId);
-    const pose = shipMotionOf(ctx.db, shipId);
-    return !!pose && withinSpaceDiscovery(center, pose);
-  };
+  // Nobody can draw the beam of a ship they do not see, and it would name that ship (#1786).
+  const ships = new Set(visibleShipIds(ctx));
   const out = [];
   for (const beam of beams) {
-    if (
-      (withinSpaceDiscovery(center, { x: beam.rockX, y: beam.rockY }) &&
-        observer.sees({ x: beam.rockX, y: beam.rockY })) ||
-      shipInRange(beam.shipId)
-    ) {
+    if (ships.has(beam.shipId)) {
       out.push({
         mountKey: beam.mountKey,
         shipId: beam.shipId,

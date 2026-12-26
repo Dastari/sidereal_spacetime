@@ -18,6 +18,7 @@ import {
   turnLamp,
   type ShipLampPlace,
 } from "@sidereal/sim/ship-lamps";
+import { shareOf } from "../appear-fade";
 import { prefabFrameMatrix, transformPoint } from "../prefab-ship/frames";
 import type { Lamp, LampBlocker, Point3 } from "./types";
 
@@ -229,7 +230,8 @@ export function createShipLampSources() {
             way: [B.x, B.y, B.z] as Point3,
             ...{ inner: spec.inner, outer: spec.outer, reach: spec.reach },
             darkReach: spec.darkReach,
-            ...{ colour: LAMP_COLOUR, strength: spec.strength, own: ship.own },
+            ...{ colour: LAMP_COLOUR, own: ship.own },
+            strength: spec.strength * shareOf(ship.root),
           },
         ];
       });
@@ -239,7 +241,10 @@ export function createShipLampSources() {
     ): Generator<LampBlocker> {
       for (const { doc, root } of ships) {
         const frame = planFrame(doc),
-          world = root.computeWorldMatrix(true);
+          world = root.computeWorldMatrix(true),
+          // The shadow grows with the ship that fades in.
+          share = shareOf(root);
+        if (!share) continue;
         for (const { middle, half, low, high } of hullBoxes(doc)) {
           const [x, y] = middle;
           Vector3.TransformCoordinatesFromFloatsToRef(
@@ -253,9 +258,10 @@ export function createShipLampSources() {
             B,
           );
           yield {
-            ...{ kind: "box", x: A.x, z: A.z, half },
+            ...{ kind: "box", x: A.x, z: A.z },
+            half: [half[0] * share, half[1] * share],
             way: [B.x - A.x, B.z - A.z],
-            ...{ low: A.y, high: A.y + high - low },
+            ...{ low: A.y, high: A.y + (high - low) * share },
           };
         }
       }

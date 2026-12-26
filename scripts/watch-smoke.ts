@@ -17,6 +17,8 @@ import {
 } from "./station-smoke";
 import { talkSmoke } from "./talk-smoke";
 import { questSmoke } from "./quest-smoke";
+import { stationMapSmoke } from "./station-map-smoke";
+import { knowledgeSmoke } from "./knowledge-smoke";
 import { tables } from "../packages/net/src/generated";
 
 type Client = Parameters<typeof stationPlayer>[0];
@@ -46,6 +48,8 @@ export async function watchSmoke(
     await arm(p, "carbine", wait);
     const { stationId } = [...p.c.db.visibleStations.iter()][0]!;
     await putAboard(operator, p, wait, stationId);
+    put(p.actor().id, 134, 115);
+    const map = await stationMapSmoke(p, second, wait, put);
     put(p.actor().id, 134, 115);
     const drones = () => [...p.c.db.visibleDrones.iter()],
       health = () => [...p.c.db.ownCharacterVitals.iter()][0]?.health ?? 0,
@@ -122,6 +126,7 @@ export async function watchSmoke(
       warned: true,
       answered: true,
       movedMs,
+      map,
       health: health(),
       parked: await parkSmoke(p, wait, operator, stationId),
     };
@@ -173,6 +178,7 @@ async function cameraSmoke(
     // First, because nobody talks to somebody whom the Watch is after.
     const talk = await talkSmoke(p, wait, put, eye.deck);
     const quest = await questSmoke(operator, p, wait, put);
+    const knowledge = await knowledgeSmoke(operator, p, wait, put);
     await putAboard(operator, p, wait, stationId);
     // In front of the lens, so that its swing comes past.
     const spot = [
@@ -253,6 +259,7 @@ async function cameraSmoke(
       broken: broken(),
       talk,
       quest,
+      knowledge,
     };
   } finally {
     await leaveStationCleanly(operator, p, wait);

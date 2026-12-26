@@ -111,6 +111,8 @@ export const evaSuit = table(
     lastExposureMicros: t.u64().default(0n),
     /** The wearer switched the night vision of the visor on. It works while the visor is shut. */
     nightVision: t.bool().default(false),
+    /** The switch of the lamps on helmet and gun. Which of them shine follows from what is worn. */
+    lamp: t.bool().default(false),
   },
 );
 

@@ -115,6 +115,8 @@ describe("conditions", () => {
     [{ is: "at-war", faction: "riftjack" }, { atWar: () => true }, true],
     [{ is: "tester" }, {}, false],
     [{ is: "tester" }, { tester: () => true }, true],
+    [{ is: "developer" }, { tester: () => true }, false],
+    [{ is: "developer" }, { developer: () => true }, true],
     [{ is: "remembers", key: "told" }, {}, false],
     [
       { is: "remembers", key: "told", withinMinutes: 5 },

@@ -79,6 +79,7 @@ import { shipMotionOf, shipMotionsIn } from "./ship-motion";
 import { isRunningDark } from "./ship-running-dark";
 import { wakeShip } from "./ship-rest";
 import { radiatingStars } from "./star-radiation";
+import { harmfulAreas } from "./zones";
 import { suspendShipShields } from "./ship-shields";
 import { giantsAlong } from "./giant-asteroids";
 import { endField } from "./supercruise";
@@ -188,6 +189,8 @@ function inTheWay(
   shipId: string,
   /** The station it flies into, if any. */
   exceptStation?: string,
+  /** Where it is and where it wants to: an area that holds one of them cannot be flown round. */
+  ends: readonly { x: number; y: number }[] = [],
 ): (RouteObstacle & SolidPlace)[] {
   const owner = db.ship.id.find(shipId)?.owner;
   if (!owner) return [];
@@ -210,6 +213,9 @@ function inTheWay(
     add(gate, gateRadiusM(lookOf(gate)));
   for (const { x, y, reachM } of radiatingStars(db, systemId))
     found.push({ x, y, hullM: reachM, radius: own + reachM });
+  if (ends.length)
+    for (const { x, y, radius } of harmfulAreas(db, systemId, ends))
+      found.push({ x, y, hullM: radius, radius: own + radius });
   for (const berth of db.defensePlatformBerth.iter())
     if (
       berth.shipId !== shipId &&
@@ -736,7 +742,10 @@ export function autopilotStep(
             ...rocksAhead(db, systemId, own, ship, to, brakeM),
             ...ships,
           ],
-          solid = [...inTheWay(db, systemId, shipId), ...near(goal)],
+          solid = [
+            ...inTheWay(db, systemId, shipId, undefined, [ship, goal]),
+            ...near(goal),
+          ],
           gate = gateAhead(db, systemId, shipId, goal);
         // Somebody has stopped there since the order was given: beside them then.
         if (

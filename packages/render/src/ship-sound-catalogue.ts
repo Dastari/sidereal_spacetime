@@ -239,6 +239,19 @@ export const takes = {
   "text-start": 4,
   "trip-back": 4,
   "trip-out": 4,
+  "arm-turn": 4,
+  "crane-carry": 4,
+  "crane-hold": 4,
+  "crane-power-loss": 4,
+  "crane-resume": 4,
+  "crane-start": 4,
+  "crane-stop": 4,
+  "crate-set": 4,
+  "grab-close": 4,
+  "grab-open": 4,
+  "ladder-foot": 4,
+  "ladder-hand": 4,
+  "strike-rock": 4,
 } as const;
 export type ShipCue = keyof typeof takes;
 /** Default duration in seconds between the guards. */
@@ -260,6 +273,7 @@ export type ShipLoop =
   | "composite_fabricator"
   | "coolant"
   | "corridor"
+  | "crane-travel"
   | "cruise"
   | "drive-lg"
   | "drive-md"
@@ -314,9 +328,12 @@ export type ShipLoop =
   | "suit"
   | "text-idle"
   | "tractor-hold"
-  | "vision-hum";
+  | "vision-hum"
+  | "winch-down"
+  | "winch-up";
 const periods: Partial<Record<ShipLoop, number>> = {
   "black-hole": 36.0,
+  "crane-travel": 11.0,
   "grey-fog": 19.0,
   "mask-breath": 14.0,
   "neutron-hum": 32.0,
@@ -338,8 +355,28 @@ const periods: Partial<Record<ShipLoop, number>> = {
   "star-flares": 36.0,
   "storm-bed": 24.0,
   "text-idle": 12.0,
+  "winch-down": 8.0,
+  "winch-up": 9.0,
 };
 export const loopSeconds = (key: ShipLoop) => periods[key] ?? LOOP_SECONDS;
+export const handlingSounds = new Set<string>([
+  "arm-turn",
+  "crane-carry",
+  "crane-hold",
+  "crane-power-loss",
+  "crane-resume",
+  "crane-start",
+  "crane-stop",
+  "crane-travel",
+  "crate-set",
+  "grab-close",
+  "grab-open",
+  "ladder-foot",
+  "ladder-hand",
+  "strike-rock",
+  "winch-down",
+  "winch-up",
+]);
 export const environmentSounds = new Set<string>([
   "fog-creak",
   "grey-fog",
@@ -662,6 +699,19 @@ export const cueBytes: Record<ShipCue, readonly [number, number]> = {
   "text-start": [59525, 70100],
   "trip-back": [46777, 48980],
   "trip-out": [50964, 57380],
+  "arm-turn": [30360, 32420],
+  "crane-carry": [10095, 9380],
+  "crane-hold": [45716, 47780],
+  "crane-power-loss": [41540, 55940],
+  "crane-resume": [17939, 18980],
+  "crane-start": [37698, 46100],
+  "crane-stop": [42889, 50660],
+  "crate-set": [29338, 40100],
+  "grab-close": [31742, 28580],
+  "grab-open": [28286, 28580],
+  "ladder-foot": [16838, 16820],
+  "ladder-hand": [15757, 13700],
+  "strike-rock": [79724, 75860],
 };
 export const stormShipSounds = new Set<string>([
   "storm-bed",
@@ -772,3 +822,6 @@ export const revisedShipSounds = new Set<string>([
   "visor-open",
   "warning",
 ]);
+/** Whether the bank has this loop. One with a length of its own is in `periods`. */
+export const hasLoop = (name: string): name is ShipLoop =>
+  Object.hasOwn(periods, name);

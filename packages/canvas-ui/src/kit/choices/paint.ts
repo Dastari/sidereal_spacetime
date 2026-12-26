@@ -1,5 +1,5 @@
 import { uiTheme } from "@sidereal/ui/theme";
-import { controlCornerCut } from "../../component-state";
+import { controlCornerCut, outlinePath } from "../../component-state";
 import { drawGlassFocusRing } from "../../glass-focus";
 import { drawHudIcon, type HudIcon } from "../../hud-icons";
 import type { Rect } from "../../layout";
@@ -34,16 +34,7 @@ export function chamfer(
   size: number = uiTheme.frame.cornerCut,
 ) {
   const cut = controlCornerCut(w, h, size);
-  c.beginPath();
-  c.moveTo(x + cut, y);
-  c.lineTo(x + w - cut, y);
-  c.lineTo(x + w, y + cut);
-  c.lineTo(x + w, y + h - cut);
-  c.lineTo(x + w - cut, y + h);
-  c.lineTo(x + cut, y + h);
-  c.lineTo(x, y + h - cut);
-  c.lineTo(x, y + cut);
-  c.closePath();
+  outlinePath(c, x, y, w, h, cut);
 }
 export const inset = (r: Rect, by: number): Rect => ({
   x: r.x + by,

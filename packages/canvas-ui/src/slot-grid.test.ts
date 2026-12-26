@@ -5,8 +5,7 @@ import {
   heldStack,
   slotGrid,
   slotRefusal,
-  SLOT_ACCEPT,
-  SLOT_REJECT,
+  slotTone,
   type TransferSlot,
 } from "./slot-grid";
 const iron = { id: "a", definitionId: "iron", quantity: 4, tags: ["ore"] };
@@ -75,7 +74,7 @@ test("independent windows share one drag and only the receiving host can change 
   const hit = ui.hits[0];
   hit.drag!(9, 0);
   draw();
-  expect(strokes).toContain(SLOT_ACCEPT);
+  expect(strokes).toContain(slotTone.accept);
   hit.drop!(181, 71);
   hit.drop!(181, 71);
   expect(send).toHaveBeenCalledExactlyOnceWith(iron);
@@ -94,8 +93,8 @@ test.each(["disabled", "rejected", "cancelled", "hidden", "replaced", "edge"])(
     if (kind === "cancelled") hit.cancel!();
     if (kind === "replaced") source.stack = { ...iron, id: "b" };
     draw();
-    if (kind === "disabled") expect(strokes).toContain(SLOT_REJECT);
-    if (kind === "rejected") expect(strokes).toContain(SLOT_REJECT);
+    if (kind === "disabled") expect(strokes).toContain(slotTone.reject);
+    if (kind === "rejected") expect(strokes).toContain(slotTone.reject);
     if (kind === "hidden") ui.hits.push({ ...ui.hits[1], id: "modal" });
     hit.drop!(kind === "edge" ? 182 : 120, 11);
     expect(send).not.toHaveBeenCalled();
