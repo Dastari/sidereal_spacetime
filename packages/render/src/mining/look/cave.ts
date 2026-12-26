@@ -163,11 +163,12 @@ export function buildCave(
       (x * lx + h * Math.cos(lean) + z * lz) / thick +
       0.7 * noise3(seed + 3, x / 47, h / 47, z / 47) +
       100,
-    hard = (t: number) => {
+    /** `from`: where in a layer the step to the next one begins; never shorter than a triangle. */
+    hard = (t: number, from: number) => {
       const i = Math.floor(t),
         of = (j: number) => (j & 1 ? 0.6 : 0) + 0.4 * hash3(seed + 4, j, 0, 0),
         a = of(i);
-      return a + (of(i + 1) - a) * smooth(0.78, 1, t - i);
+      return a + (of(i + 1) - a) * smooth(from, 1, t - i);
     };
   const pock = newCell(),
     /** Small craters all over. */
@@ -194,7 +195,7 @@ export function buildCave(
       if (v < -14 || v > 14) return v;
       return (
         v -
-        6.5 * (1 - hard(layer(x, h, z, 13))) +
+        6.5 * (1 - hard(layer(x, h, z, 13), 0.42)) +
         2.6 * noise3(seed + 5, x / 17, h / 17, z / 17) +
         1.1 * noise3(seed + 6, x / 7, h / 7, z / 7) -
         pocks(x, h, z)
@@ -219,7 +220,7 @@ export function buildCave(
       return (
         v -
         // Ledges are cut into the rock, so that the way is never narrower than on the plan.
-        2.7 * (1 - floor) * (1 - hard(layer(x, h, z, 5.2))) -
+        2.7 * (1 - floor) * (1 - hard(layer(x, h, z, 5.2), 0.68)) -
         0.9 * Math.abs(noise3(seed + 7, x / 9, h / 5, z / 9)) -
         0.5 * Math.abs(noise3(seed + 8, x / 3.1, h / 3.1, z / 3.1)) +
         floor * rubble(x, z)
