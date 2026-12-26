@@ -15,12 +15,13 @@ import { saveFuel, tanksOf } from "./ship-running";
 import { saveShipMotion } from "./ship-place";
 import { show } from "./view-scenario-test-support";
 
-// One piece at a wall of these ships is a screen here. Before any plan is read, as plans are kept.
+// No ship is sold with a wall screen yet: one piece at a wall gets the glass of one. Before any
+// plan is read, as plans are kept.
 (
   cabinPiece("cabin.finds") as {
     -readonly [K in keyof CabinPiece]: CabinPiece[K];
   }
-).glass = { at: [0, 0.05, 1.4], widthM: 1.6, heightM: 0.9 };
+).glass = cabinPiece("cabin.screen.wall")!.glass;
 
 test("a passenger with the use of the cargo reads and switches the machines, a guest does not", () => {
   const w = createWorldTestContext(),
