@@ -632,7 +632,13 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
   });
   const portrait = chartPortraits(ui);
   const MENU = "chart-menu";
-  let menu: { point: Point; id?: string } | undefined;
+  let menu:
+    | {
+        point: Point;
+        id?: string;
+        framed?: { w: number; h: number; scale: number };
+      }
+    | undefined;
   const dismiss = () => {
     if (!menu) return;
     menu = undefined;
@@ -1861,6 +1867,25 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         }
         openMenu(ui, MENU, { x, y, w: 1, h: 1 });
       };
+      if (
+        ui.phone &&
+        menu &&
+        (menu.framed?.w !== r.w || menu.framed.h !== r.h)
+      ) {
+        const scale = menu.framed?.scale ?? view.camera.scale;
+        const camera = ui.phone.selectionCamera(
+          ui.phone.room(ui),
+          r,
+          ship,
+          menu.point,
+          scale,
+        );
+        menu.framed = { w: r.w, h: r.h, scale };
+        view.start({
+          ...camera,
+          scale: Math.min(camera.scale, CHART_LIMITS[1]),
+        });
+      }
       view.draw(
         r,
         { bounds: bounds(state, ship, goal) },

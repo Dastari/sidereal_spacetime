@@ -780,7 +780,9 @@ export function createQuestLog(
       }),
     );
     const gap = 10,
-      bw = (r.w - gap * 2) / 3;
+      bw = ui.phone
+        ? (r.w - gap * (keys.length - 1)) / Math.max(1, keys.length)
+        : (r.w - gap * 2) / 3;
     keys.forEach(({ id, label, short, press, options }, i) =>
       drawButton(
         ui,
@@ -790,6 +792,7 @@ export function createQuestLog(
         press,
         {
           ...options,
+          ...(ui.phone && bw < 130 && { icon: undefined, fontSize: 15 }),
           ...(blocked && { disabled: true, reason: "Offline" }),
         },
       ),

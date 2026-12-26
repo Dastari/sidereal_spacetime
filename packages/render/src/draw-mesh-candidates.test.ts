@@ -55,6 +55,16 @@ test("hidden banks skip readiness and bounds work and return on the first enable
   mesh.visibility = 0;
   evaluate();
   expect(ready).not.toHaveBeenCalled();
+  mesh.visibility = 1;
+  const mask = mesh.layerMask;
+  mesh.layerMask = 0;
+  evaluate();
+  expect(ready).not.toHaveBeenCalled();
+  expect(bounds).not.toHaveBeenCalled();
+  expect(owner.receivers()).toContain(mesh);
+  mesh.layerMask = mask;
+  evaluate();
+  expect(ready).toHaveBeenCalled();
   owner.dispose();
   expect(scene.getActiveMeshCandidates).toBe(original);
   scene.dispose();

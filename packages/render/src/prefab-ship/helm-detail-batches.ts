@@ -56,9 +56,14 @@ export function jointVertices(
   return () => {
     let changed = false;
     for (const { source, offset, pose, p, n } of parts) {
-      // Force a changed joint even within the same render id. For an unchanged
-      // joint, forcing also rebuilds every parent up to the ship, once per part.
-      source.computeWorldMatrix(!source._isSynchronized());
+      // Only the local pose goes into the batch. A forced world update
+      // would also rebuild the ship and all ancestors for every part.
+      if (
+        source._currentRenderId === source.getScene().getRenderId() &&
+        !source._isSynchronized()
+      )
+        source.markAsDirty();
+      source.computeWorldMatrix();
       const local = source._localMatrix;
       if (pose.equals(local)) continue;
       pose.copyFrom(local);

@@ -70,9 +70,10 @@ export function drawConnectionLost(
   c.fillStyle = alpha(colors.background, 0.62);
   c.fillRect(area.x, area.y, area.w, area.h);
   c.restore();
-  const w = Math.min(440, area.w - 24),
+  if (ui.phone) area = ui.phone.room(ui, area);
+  const w = Math.min(440, area.w - (ui.phone ? 0 : 24)),
     inner = w - 44,
-    button = rowHeight(ui, 38);
+    button = ui.phone ? 54 : rowHeight(ui, 38);
   const h =
     18 +
     32 +
@@ -115,7 +116,9 @@ export function drawConnectionLost(
   y += prose(ui, copy.text, x, y, inner, 14);
   if (copy.reload) {
     const label = "Load again",
-      width = Math.min(inner, Math.max(140, textWidth(ui, label, 15) + 40));
+      width = ui.phone
+        ? inner
+        : Math.min(inner, Math.max(140, textWidth(ui, label, 15) + 40));
     ui.button(
       `${id}-reload`,
       label,

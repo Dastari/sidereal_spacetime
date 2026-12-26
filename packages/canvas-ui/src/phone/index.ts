@@ -1,5 +1,6 @@
 // This is the only runtime entry to the phone layout from the game canvas.
 export { frame, room } from "../kit/phone/frame";
+export { workshopLayout, freightPage, fuelPage } from "./industry";
 export { layout, zones } from "./play";
 export { foot, playing, pickerOpen } from "./foot";
 export { helm, canShoot } from "./helm";
@@ -9,8 +10,16 @@ export { pinch } from "../kit/phone/pinch";
 export {
   stationPage,
   closePlaces,
+  selectionCamera,
   chartReserved,
   chartHeader,
   placeStrip,
 } from "./chart";
 export { conversation, pageLinks, overview, character } from "./services";
+export {
+  entrySpace,
+  editorSpace,
+  accountPage,
+  loadingPage,
+  rosterPage,
+} from "./entry";
