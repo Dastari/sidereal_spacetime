@@ -344,8 +344,20 @@ function jointDrive(
     if (machine) shield?.(time, machine, turn, offset, rotation);
     for (let i = 0; i < meshes.length; i++) {
       const mesh = meshes[i];
-      mesh.rotationQuaternion!.copyFrom(rotation);
-      neutral[i].addToRef(offset, mesh.position);
+      // Babylon marks even identical writes dirty. The same joint can
+      // have separate metal, painted and luminous surfaces.
+      const q = mesh.rotationQuaternion!;
+      if (!q.equals(rotation)) q.copyFrom(rotation);
+      const rest = neutral[i],
+        position = mesh.position;
+      if (
+        !position.equalsToFloats(
+          rest.x + offset.x,
+          rest.y + offset.y,
+          rest.z + offset.z,
+        )
+      )
+        rest.addToRef(offset, position);
     }
   };
 }
