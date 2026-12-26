@@ -21,4 +21,5 @@ export default __t.row({
   findKind: __t.string().name("find_kind"),
   findClaimed: __t.bool().name("find_claimed"),
   known: __t.bool(),
+  selectedUnits: __t.u32().name("selected_units"),
 });

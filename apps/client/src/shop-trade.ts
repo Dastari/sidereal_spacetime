@@ -2,6 +2,7 @@
 import type { ShopTrade } from "@sidereal/canvas-ui/shop-trade";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
+  SHOP_TERMS,
   DELIVERY_ROUTES,
   type DeliveryRoute,
   SHOP_PRICES,
@@ -106,6 +107,7 @@ export function tradeOf(
                 (lack.pays / SHOP_PRICES.pay.empty) * 1_000,
                 { ...buyer, quantity },
                 1,
+                SHOP_TERMS,
               ),
             ) / 1_000;
         return `${nameText(name)} paid ${each.toFixed(1)} a kg ${agoText(now - Number(seenMicros) / 1000)}.`;
@@ -141,7 +143,9 @@ export function tradeOf(
         .map((s) => s.name),
       purse:
         purse &&
-        Number(purseNow(purse, BigInt(Math.floor(now * 1000))).credits),
+        Number(
+          purseNow(purse, BigInt(Math.floor(now * 1000)), SHOP_TERMS).credits,
+        ),
     },
     route: next?.route as DeliveryRoute | undefined,
     stationId: next?.stationId,

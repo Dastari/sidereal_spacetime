@@ -1,3 +1,4 @@
+import { QUALITY_ODDS } from "@sidereal/content/economy-private";
 import { describe, expect, it } from "vitest";
 import { DRONE_ITEM_ID, droneSpecFor } from "@sidereal/content/drone-rules";
 import { ITEM_QUALITIES } from "@sidereal/content/item-rolls";
@@ -88,7 +89,13 @@ describe("unified drone rules (build, repair, salvage)", () => {
     const found = rollItem("drone-seed-1", DRONE_ITEM_ID, 25, "found", "rare")!;
     expect(found).toEqual({ quality: "rare", itemLevel: 25, points: {} });
     for (let i = 0; i < 40; i++) {
-      const crafted = rollItem(`craft-${i}`, DRONE_ITEM_ID, 15, "crafted")!;
+      const crafted = rollItem(
+        `craft-${i}`,
+        DRONE_ITEM_ID,
+        15,
+        "crafted",
+        QUALITY_ODDS.crafted,
+      )!;
       expect(crafted.itemLevel).toBe(15);
       expect(crafted.quality).not.toBe("legendary");
     }

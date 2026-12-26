@@ -1,3 +1,4 @@
+import { SHOP_TERMS } from "@sidereal/content/shop-economy";
 import { updatePart } from "./ship-parts-kept";
 import { SHIELD_SECTORS } from "@sidereal/sim/combat-damage";
 import { markShipFlightDirty } from "./construction-flight-dirty";
@@ -226,7 +227,7 @@ export function ammoShelves(ctx: Context, stationId: string) {
     spare: new Map(
       shelves.map((s) => [
         s.offer.definitionId,
-        Math.max(0, s.quantity - reserveOf(s.offer.full)),
+        Math.max(0, s.quantity - reserveOf(s.offer.full, SHOP_TERMS)),
       ]),
     ),
     sell: (

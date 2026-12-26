@@ -245,6 +245,7 @@ export function hullDamageDirectoryEntries(
     const inReach = distanceM <= VOXEL_REPAIR_REACH_M + 1e-6;
     const kitsNeeded = repairPatchKitsForIntegrity(
       Math.max(0.01, 1 - row.integrity),
+      REPAIRS.cell,
     );
     const hasKits = kitsHave >= kitsNeeded;
     const baseName = hullSpotBaseName(cx, cy, row.deckIndex, doc);

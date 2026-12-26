@@ -1,3 +1,4 @@
+import { SHOP_TERMS } from "@sidereal/content/shop-economy";
 /**
  * Server side of station shops (#490, #244). The client sends what it wants and
  * the price it saw; price, stock, place, credits and room in the bag are all
@@ -534,7 +535,9 @@ export function resaleOf(
   item: Item,
 ): { worth: bigint; source: string | undefined } | { refusal: string } {
   if ((item.grade ?? 1) > 1)
-    return { refusal: "This counter takes only G1 materials" };
+    return {
+      refusal: "Choose Use as G1 in your bag before selling better stock",
+    };
   if (isTestCopy(ctx, item.id))
     return { refusal: "Free test items cannot be sold" };
   if (ctx.db.itemBinding?.itemId.find(item.id))
@@ -603,11 +606,12 @@ export function sellShopItem(
         shelfRow(ctx, place.stationId, shop.id, offer),
         { shop, offer },
         now,
+        SHOP_TERMS,
       ).quantity,
     };
-    if (shelf && !takesMore(shelf.quantity, shelf.full))
+    if (shelf && !takesMore(shelf.quantity, shelf.full, SHOP_TERMS))
       fail(SHOP_REFUSAL_TEXT.enough);
-    const credits = payPrice(resale.worth, shelf);
+    const credits = payPrice(resale.worth, shelf, SHOP_TERMS);
     if (credits < args.expectedCredits || credits <= 0n)
       fail(SHOP_REFUSAL_TEXT["price-changed"]);
     if (shopPurse(ctx, place.stationId, now) < credits)

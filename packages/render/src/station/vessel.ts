@@ -72,6 +72,7 @@ import {
   type StationPerson,
   type StationViewFrame,
 } from "./station-view";
+import { stationDamage } from "./damaged-equipment";
 import { createStationOverview } from "./overview";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationInside } from "./surround";
@@ -208,6 +209,7 @@ export function createStationVessel(
   );
   const overview = createStationOverview(view.station);
   const lights = createStationPowerLights(view.station.plan, view.materials);
+  let damage: ReturnType<typeof stationDamage> | undefined;
   const drawBattery = given.fixture?.["equipment:battery"],
     batteries = drawBattery
       ? attachStationBatteryLamps(scene, view, drawBattery)
@@ -472,6 +474,12 @@ export function createStationVessel(
         sudden,
       };
       let changed = view.update(frame);
+      const broken = state.stationWays?.brokenEquipment;
+      if (given.fixture && (damage || broken?.length)) {
+        damage ??= stationDamage(view, given.fixture);
+        changed = damage(broken) || changed;
+        if (!broken?.length) damage = undefined;
+      }
       const lit = lights.update(
         state.stationWays?.sections ?? [],
         dt,
@@ -499,6 +507,7 @@ export function createStationVessel(
         view.station.plan,
         state.stationWays?.cranes ?? [],
         BigInt(Math.round(sharedMs * 1000)),
+        broken,
       );
       const carried = cranes?.update(
         shown,

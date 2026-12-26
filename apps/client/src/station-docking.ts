@@ -2,6 +2,7 @@
  * The station docks as this client may see them (issue #490): lane lights and collars for the scene, and
  * the pilot's docking panel. Everything comes from accepted rows and the station plan; nothing here decides.
  */
+import { brokenEquipment } from "./station-ways";
 import { landsOnPads } from "@sidereal/content/landing-pads";
 import { gameAudio } from "./game-audio";
 import { middleOf } from "./places";
@@ -425,11 +426,14 @@ export function stationDockingScene(
   const status = traffic(db, host.stationId, shipId);
   const within = inside || !!visit,
     hatches = hatchesOf(db, host.stationId),
-    viewer = viewerOf(db, near);
+    viewer = viewerOf(db, near),
+    broken = brokenEquipment(db, host.stationId);
   return {
+    brokenEquipment: broken,
     revision: [
       host.stationId,
       within,
+      ...(broken ?? []),
       viewer?.phase,
       viewer?.berthId,
       viewer?.wide,

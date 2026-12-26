@@ -1,3 +1,4 @@
+import { weaponLevel } from "@sidereal/content/material-grades";
 import { gradeMark, stockId } from "@sidereal/content/material-stock";
 /** One description of any factory machine, for the shared machine window. It is
  * read from the factory rules. A field the caller cannot supply stays undefined
@@ -199,6 +200,8 @@ export interface MachineView {
   /** Everything carried, to tell which other recipes are ready. */
   readonly bag?: readonly SlotStack[];
   readonly pending?: string;
+  readonly gradeHint?: string;
+  readonly makerLevel?: number;
   readonly refused?: string;
   /** How long goods may lie in a machine that other people wait for. */
   readonly keeps?: string;
@@ -238,6 +241,8 @@ export interface MachineSnapshot {
   readonly crates?: boolean;
   readonly exchange?: boolean;
   readonly pending?: string;
+  readonly gradeHint?: string;
+  readonly makerLevel?: number;
   readonly refused?: string;
   /** How long goods may lie in a machine that other people wait for. */
   readonly keeps?: string;
@@ -290,16 +295,36 @@ export function productItem(
 }
 /** Goods have the name they have in the bag. The catalogue writes "Iron Ingot"; screens
  * write "Iron ingot". A gun keeps its own. */
-export const productName = (p: Product) =>
+function weaponMark(p: Product, makerLevel?: number) {
+  const id = p.id.slice("item:".length);
+  if (!isInventoryItem(id) || inventoryDefinition(id).category !== "weapon")
+    return "";
+  const grade = p.recipe?.id.startsWith("workshop/weapon/")
+    ? Number(p.recipe.id.split("/")[2])
+    : 1;
+  return (
+    " · G" +
+    grade +
+    (makerLevel ? " · level " : " · level ≤ ") +
+    weaponLevel(makerLevel ?? 999, grade)
+  );
+}
+export const productName = (p: Product, makerLevel?: number) =>
   p.id.startsWith("item:")
-    ? p.name
+    ? p.name + weaponMark(p, makerLevel)
     : capital(
         inSentence(
           isInventoryItem(stockId(p.id))
             ? inventoryDefinition(stockId(p.id)).name
             : p.name,
         ),
-      ) + gradeMark(p.id);
+      ) +
+      gradeMark(p.id) +
+      (p.recipe?.id.startsWith("workshop/refine/")
+        ? " · Refine"
+        : p.recipe?.id.startsWith("workshop/accept/")
+          ? " · Use better stock"
+          : "");
 const GROUP_OF: Readonly<Partial<Record<ShopGoods, string>>> = {
   sidearm: "Guns",
   rifle: "Guns",
@@ -368,7 +393,7 @@ const STATE_OF: Readonly<Record<PlantStatus, MachineState>> = {
 export function machineView(s: MachineSnapshot): MachineView {
   const { plant, catalog } = s;
   const { facility, size } = plant;
-  const target = catalog.get(plant.target);
+  const target = plant.work ?? catalog.get(plant.target);
   if (!target) throw Error("Unknown product " + plant.target);
   const product = madeIn(target, facility);
   const { process } = FACTORY_PROFILES[facility];
@@ -376,7 +401,12 @@ export function machineView(s: MachineSnapshot): MachineView {
   const { powerKw } = profile;
   const recipe = product.recipe;
   const small = size === "sm";
-  const itemOf = (id: string) => productItem(catalog, id);
+  const itemOf = (id: string) => {
+    const item = productItem(catalog, id);
+    if (id === product.id && id.startsWith("item:"))
+      return { ...item, name: productName(product, s.makerLevel) };
+    return item;
+  };
   const stock = (id: string, count: number, batch: number, staged = 0) => ({
     item: itemOf(id),
     count,
@@ -514,6 +544,8 @@ export function machineView(s: MachineSnapshot): MachineView {
     bag: s.carried,
     pending: s.pending,
     refused: s.refused,
+    gradeHint: s.gradeHint,
+    makerLevel: s.makerLevel,
     keeps: s.keeps,
   };
   return { ...view, stop: describeStop(view) };

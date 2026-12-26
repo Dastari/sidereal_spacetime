@@ -1,3 +1,5 @@
+import "@sidereal/content/part-plans";
+import { QUALITY_PRICE, ITEM_QUALITIES } from "@sidereal/content/item-rolls";
 import { haulCrate } from "./station-hauls";
 import { yardShip } from "./station-yard";
 import "@sidereal/content/arena-prizes";
@@ -13,6 +15,7 @@ import { MINING } from "@sidereal/content/asteroid-fields";
 import "@sidereal/content/hull-plans";
 import { machineNumbers } from "@sidereal/content/machine-numbers";
 import {
+  SHOP_TERMS,
   BUY_BACK,
   SHOP_PRICES,
   DELIVERY_ROUTES,
@@ -229,8 +232,8 @@ export const shelfAsks = (shelf: Shelf, quantity: number): number =>
   shelf.offer.definitionId === SHIP_FUEL_ID
     ? fuelCreditsPerL()
     : byWeight(shelf)
-      ? hundredths(askSum(shelf, quantity, 1))
-      : askPrice(shelf, quantity);
+      ? hundredths(askSum(shelf, quantity, 1, SHOP_TERMS))
+      : askPrice(shelf, quantity, SHOP_TERMS);
 /** What the shop pays for one, or undefined when it does not buy it. */
 export function shelfPays(shelf: Shelf, quantity: number): number | undefined {
   const { shop, offer } = shelf,
@@ -240,7 +243,7 @@ export function shelfPays(shelf: Shelf, quantity: number): number | undefined {
   if (byWeight(shelf)) {
     const worth = bulkWorth(d, shop);
     // A hundred times as much, because the sum is rounded down to whole credits.
-    return worth && Number(payMany(worth * 100, stock, 1)) / 100;
+    return worth && Number(payMany(worth * 100, stock, 1, SHOP_TERMS)) / 100;
   }
   const worth =
     shopTakesBack(shop, d) &&
@@ -248,7 +251,7 @@ export function shelfPays(shelf: Shelf, quantity: number): number | undefined {
       quality: "common",
       itemLevel: itemLevelOf(d.id) ?? 1,
     });
-  return worth ? Number(payPrice(worth, stock)) : undefined;
+  return worth ? Number(payPrice(worth, stock, SHOP_TERMS)) : undefined;
 }
 /** Its largest ordinary shelf in any place, or undefined when none has one. */
 export function goodShelf(id: string): Shelf | undefined {
@@ -440,7 +443,9 @@ export function tradeADay(): number {
           .filter((other) => other !== planId)
           .flatMap((other) => shelvesOf(other, id))
           .filter(({ offer }) => offer.price > 0)
-          .map(({ offer }) => offer.price * askTimes(1, offer.swing));
+          .map(
+            ({ offer }) => offer.price * askTimes(1, offer.swing, SHOP_TERMS),
+          );
       if (asks.length) sum += Math.max(0, pays - Math.min(...asks)) * usesADay;
     }
   return Math.round(sum);
@@ -501,7 +506,37 @@ const some = (title: string, lines: readonly string[]) =>
       ]
     : [];
 /** Run against the same candidate snapshot as the trade graph. */
-function invalidSettings(before: EconomyFactors): string[] {
+function invalidSettings(
+  before: EconomyFactors,
+  after: EconomyFactors,
+): string[] {
+  const workshop = (id: string) =>
+    economySettings.get("setting:workshop:" + id)!.read(after);
+  if (workshop("yield") >= workshop("input"))
+    return ["Refining must leave at least one kilogram of waste per pass."];
+  if (
+    workshop("industry2") > workshop("industry3") ||
+    workshop("plant2") > workshop("plant3")
+  )
+    return [
+      "Grade 3 needs at least the Industry rank and machine technology of grade 2.",
+    ];
+  if ([2, 3].some((n) => workshop("weapon" + n) < workshop("weapon" + (n - 1))))
+    return ["A higher grade cannot lower the weapon level limit."];
+  if (
+    [3, 4, 5].some((n) => workshop("factor" + n) < workshop("factor" + (n - 1)))
+  )
+    return ["A higher technology cannot cost less than the one before it."];
+
+  if (
+    ITEM_QUALITIES.some(
+      (q, i) =>
+        i > 0 && QUALITY_PRICE[q] < QUALITY_PRICE[ITEM_QUALITIES[i - 1]!],
+    )
+  )
+    return [
+      "Higher quality must be worth at least as much as the quality before it.",
+    ];
   if (OWN_STATION.credits <= SHOP_PURSE.most)
     return [
       "The station must cost more than a full shop purse to prevent an immediate resale profit.",
@@ -609,7 +644,9 @@ export function economyFaults(
   after: EconomyFactors,
   quests: readonly Quest[],
 ): { readonly refused: readonly string[]; readonly warnings: string[] } {
-  const invalid = withEconomyFactors(after, () => invalidSettings(before));
+  const invalid = withEconomyFactors(after, () =>
+    invalidSettings(before, after),
+  );
   if (invalid.length) return { refused: invalid, warnings: [] };
   const now = withEconomyFactors(after, () => findings(quests)),
     was = [now.leaks, now.dear, now.cheap, now.jobs, now.high].some(

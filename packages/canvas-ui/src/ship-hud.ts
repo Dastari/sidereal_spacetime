@@ -769,7 +769,8 @@ export function drawShipNavigation(
       action: actions.factions,
     },
   ];
-  drawSlots(ui, r, slots);
+  // Keep the full 24 px ship icon and name above the navigation keys.
+  drawSlots(ui, r, slots, 36);
 }
 
 const DARK_ENDED: Readonly<Record<string, string>> = {
@@ -1020,7 +1021,12 @@ function lampSlots(
   ];
 }
 
-function drawSlots(ui: CanvasUI, r: Rect, slots: Slot[]) {
+function drawSlots(
+  ui: CanvasUI,
+  r: Rect,
+  slots: Slot[],
+  top = r.h < 70 ? 17 : 24,
+) {
   const tight = r.w < 380;
   const pad = r.w < 245 ? 2 : tight ? 5 : 8,
     gap = r.w < 245 ? 1 : tight ? 2 : 5;
@@ -1031,9 +1037,9 @@ function drawSlots(ui: CanvasUI, r: Rect, slots: Slot[]) {
       slot.id,
       {
         x: r.x + pad + i * (size + gap),
-        y: r.y + (r.h < 70 ? 17 : 24),
+        y: r.y + top,
         w: size,
-        h: r.h - (r.h < 70 ? 20 : 30),
+        h: r.h - top - (r.h < 70 ? 3 : 6),
       },
       {
         label: slot.label,

@@ -1,3 +1,4 @@
+import { SHOP_TERMS } from "@sidereal/content/shop-economy";
 /**
  * What a station asks for mending a ship at one of its berths (#1442): its own drones do the work, and
  * whatever material the owner does not have here comes off the shelves at the price of the moment.
@@ -48,13 +49,19 @@ const pricesOf = ({ shelf, quantity }: RepairShelf) => {
     // one before, or a repair would be a way to buy cheaply and sell again.
     if (lackAt(shop.planId, offer.definitionId))
       return (units: number) =>
-        askSum({ shop, offer: { ...offer, price } }, quantity, units);
+        askSum(
+          { shop, offer: { ...offer, price } },
+          quantity,
+          units,
+          SHOP_TERMS,
+        );
     each =
       askPrice(
         { shop, offer: { ...offer, price: price * WEIGHED } },
         quantity,
+        SHOP_TERMS,
       ) / WEIGHED;
-  } else each = askPrice(shelf, quantity);
+  } else each = askPrice(shelf, quantity, SHOP_TERMS);
   return (units: number) => units * each;
 };
 

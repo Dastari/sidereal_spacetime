@@ -1,3 +1,4 @@
+import { LEVELS } from "@sidereal/content/progression";
 /**
  * Feeds the client's item presentation (X-2) from the server's published item and weapon revisions
  * and the explicit pins and rolls of the viewer's items, with the same resolution rule as the server.
@@ -109,7 +110,7 @@ export function installItemPresentation(connection: DbConnection) {
     // Read when asked: experience changes far more often than the rolls.
     level: () => {
       const [mine] = connection.db.ownProgress.iter();
-      return mine && levelProgress(Number(mine.experience)).level;
+      return mine && levelProgress(Number(mine.experience), LEVELS).level;
     },
     item: (i) =>
       resolveItemDefinition(reader, i.definitionId, pinOf(i).itemRevision),
