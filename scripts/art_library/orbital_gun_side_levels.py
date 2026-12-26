@@ -4,6 +4,7 @@ from math import pi, tau
 from mathutils import Matrix
 from gun_kit.levels_common import (
     Fitting,
+    distant,
     muzzle,
     P,
     B,
@@ -36,6 +37,10 @@ from shapes import piece
 KINDS = ("side-cannon", "torpedo-launcher")
 
 
+def far_level(Block, spec, technology):
+    return distant(level, Block, spec, technology)
+
+
 def level(Block, spec, technology):
     g = Fitting(Block, spec, technology)
     base = piece("base", g.n / 3)
@@ -64,7 +69,7 @@ def torpedo(m, g):
     m.box(B, 0, 0.24, 0, 2 * w, 0.329, 0.573, 0.07)
     m.box(P, 0, 0.304, 0.159, 2 * w, 0.298, 0.326, 0.077)
     rear(m, 0.235, 0.31, 0.38)
-    for i in range(5):
+    for i in range(0, 5, 2 if m.far else 1):
         box(m, M, 0, 0.19 + 0.046 * i, 0.373, 0.276, 0.021, 0.017)
     for si in [-1, 1]:
         tube(m, M, si * w * 0.721, 0, 0.153, 0.071, 0.366, 0.563)
@@ -81,14 +86,16 @@ def torpedo(m, g):
                 box(m, P, 0, 0, 0, 0.039, 0.067, 0.208)
                 turn(m, k, Matrix.Rotation(-0.48, 3, "X"), (si * (w + 0.011), a, -0.158))
         if t == 4:
-            for a in [0.614, 0.828, 1.042, 1.256, 1.470]:
+            for a in [0.614, 1.042, 1.470]:
                 cyl(m, M, si * w, a, -0.115, 0.082, -0.031, 0.031, 8, 0)
-                cyl(m, C, si * w, a, -0.115, 0.042, -0.042, 0.042, 8, 0)
+                if not m.far:
+                    cyl(m, C, si * w, a, -0.115, 0.042, -0.042, 0.042, 8, 0)
         if t == 5:
             cham(m, M, si * w, 1.078, -0.176, 0.041, 1.222, 0.074, 0.014)
             for a in [0.635, 1.51]:
                 cham(m, C, si * (w - 0.008), a, -0.164, 0.086, 0.111, 0.233, 0.024)
-                cyl(m, B, si * w, a, -0.166, 0.036, -0.060, 0.060, 8, 0)
+                if not m.far:
+                    cyl(m, B, si * w, a, -0.166, 0.036, -0.060, 0.060, 8, 0)
         cham(m, P + "~casing0", si * (w - 0.049), 1.859, 0.014, 0.127, 0.369, 0.472, 0.051)
         box(m, B, si * (w + 0.014), 1.884, 0.003, 0.021, 0.184, 0.199)
     for x in [q / 3 for q in sides.LIE[n]]:
@@ -98,8 +105,8 @@ def torpedo(m, g):
             if t == 2:
                 tube(m, C, xx, 0, -r - 0.093, 0.062, 0.407, 1.297)
                 tube(m, M, xx, 0, -r - 0.093, 0.041, 1.292, 1.755)
-            if t == 4:
-                for k in range(5):
+            if t == 4 and not m.far:
+                for k in range(0, 5, 2):
                     cyl(m, C, xx, 0.587 + 0.23 * k, -r - 0.014, 0.046, -0.048, 0.048, 8, 0)
         for y in (
             [0.66, 1.349] if t == 2 else [0.785, 1.394] if t == 3 else [0.976] if t == 4 else [0.535, 1.56]
@@ -139,7 +146,8 @@ def torpedo(m, g):
         if t == 5:
             box(m, C, s * (w - 0.057), 1.097, -0.049, 0.073, 1.292, 0.034)
             for y in [0.635, 1.51]:
-                extract(m, s * (w - 0.057), y, -0.056, 0.041)
+                if not m.far:
+                    extract(m, s * (w - 0.057), y, -0.056, 0.041)
         if t == 3:
             box(m, C, s * (w - 0.057), 1.033, -0.007, 0.092, 0.453, 0.032)
         box(m, E, s * (w - 0.093), 0.268, 0.323, 0.054, 0.116, 0.029)
@@ -184,7 +192,7 @@ def torp_bits(m, g):
             for a in [0.483, 1.712]:
                 cham(m, C, x, a, 0.024, 0.161, 0.208, 0.216, 0.033)
                 cyl(m, M, x, a, 0.046, 0.058, -0.103, 0.103, 10, 0)
-            for k in range(5):
+            for k in range(0, 5, 2):
                 q = 0.615 + 0.214 * k
                 box(m, P, x, q, -0.019, 0.119, 0.077, 0.104)
                 cyl(m, H, x + s * 0.033, q, -0.12, 0.056, -0.034, 0.034, 10, 0)
@@ -192,13 +200,14 @@ def torp_bits(m, g):
             # Twin ported rails, with actuators beneath the latches and a removable propellant line.
             tube(m, M, x, 0, -0.104, 0.043, 0.461, 1.766)
             tube(m, C, x, 0, 0.019, 0.027, 0.461, 1.766)
-            for k in range(7):
+            for k in range(0, 7, 3 if m.far else 2):
                 y = 0.727 + 0.112 * k
                 skew(m, H, x, y, -0.097, 0.114, 0.029, 0.216, 0.266)
             for y in [0.554, 1.631]:
                 m.box(P, x, y, -0.053, 0.121, 0.114, 0.329, 0.027)
                 cyl(m, C, x, y, 0.018, 0.064, -0.082, 0.082, 10, 0)
-                cyl(m, M, x, y, 0.018, 0.039, -0.09, 0.09, 8, 0)
+                if not m.far:
+                    cyl(m, M, x, y, 0.018, 0.039, -0.09, 0.09, 8, 0)
                 extract(m, x, y, 0.114, 0.043)
         x = s * (w - 0.028)
         vents(m, x + s * 0.02, 1.888, 0.007, 0.192, 0.212, 3 if t <= 3 else 6, T)
@@ -223,7 +232,8 @@ def wallmount(m, g):
         cham(m, P, 0, 0.343, z, r * 1.981, 0.525, 0.11, 0.071)
         cyl(m, P, 0, py, z, r, -0.052, 0.052, 12, 2, 0.011)
         cyl(m, C, 0, py, z + s * 0.063, r * 0.741, -0.049, 0.049, 12, 2, 0.009)
-        cyl(m, B, 0, py, z + s * 0.107, r * 0.351, -0.013, 0.013, 10, 2)
+        if not m.far:
+            cyl(m, B, 0, py, z + s * 0.107, r * 0.351, -0.013, 0.013, 10, 2)
         cyl(m, M, 0, py, z + s * 0.127, r * 0.198, -0.017, 0.017, 8, 2, 0.004)
         box(m, E, s * r * 0.666, 0.194, 0.337, 0.124, 0.061, 0.014)
         if t == 2:
@@ -246,14 +256,15 @@ def wallmount(m, g):
             vents(m, s * 0.37, 0.331, 0, 0.361, 0.297, 6)
             fins(m, s * 0.241, 0.269, 0.318, 0.143, 0.261, 0.063, 5)
         if t == 5:
-            for j in range(10):
+            for j in range(0, 10, 5 if m.far and m.small else 2 if m.compact else 1):
                 a = tau * j / 10
                 k = len(m.p.verts)
                 box(m, H, 0.206, 0, 0, 0.104, 0.027, 0.031)
                 swing(m, k, "Z", a, (0, py, s * 0.391))
-            for j in range(5):
+            for j in range(0, 5, 4 if m.far and m.small else 2 if m.small else 1):
                 brass(m, s * 0.328, 0.201 + 0.087 * j, 0.183, 0.033)
-            extract(m, 0, py, s * 0.393, 0.071)
+            if not m.compact:
+                extract(m, 0, py, s * 0.393, 0.071)
 
 
 def wallbreech(m, g):
@@ -271,7 +282,8 @@ def wallbreech(m, g):
         ],
     )
     for s in [-1, 1]:
-        vents(m, s * (r - 0.02), 0.658, 0, 0.212, 0.189, t + 1)
+        if not m.far or not m.small:
+            vents(m, s * (r - 0.02), 0.658, 0, 0.212, 0.189, t + 1)
         if t >= 4:
             tube(m, C, s * (r - 0.039), 0, 0.126, 0.036, 0.482, 0.871, 8, 0.008)
 
@@ -285,7 +297,7 @@ def wallhead(m, g):
         tube(m, B, x, 0, 0, 0.103, 0.32, 0.784, 10, 0.012)
         tube(m, C, x, 0, 0, 0.113, L - 0.284, L - 0.056, 10, 0.012)
         muzzle(m, x, 0, L - 0.084, L, 0.094, 0.063)
-        for i in range(3):
+        for i in range(0, 3, 3 if m.far else 1):
             box(m, B, x, L - 0.242 + i * 0.058, 0.108, 0.111, 0.032, 0.013)
         if t >= 4:
             ringpack(m, x, 0.796, 0, 0.106, 0.414, 6 if t == 4 else 10)
@@ -326,6 +338,9 @@ def wallhead(m, g):
             tube(m, C, x, 0, 0.108, 0.026, 0.446, 1.285, 8, 0.008)
         for y in [0.478, 0.784, 1.283]:
             m.box(P, 0, y, 0, 2 * w + 0.177, 0.066, 0.274, 0.042)
+            if m.far and m.small:
+                continue
             for s in [-1, 1]:
                 cyl(m, B, s * w, y, 0.136, 0.021, -0.009, 0.019, 6, 2)
-        extract(m, 0, 0.65, 0.104, 0.096)
+        if not m.far or not m.small:
+            extract(m, 0, 0.65, 0.104, 0.096)
