@@ -39,6 +39,7 @@ let rows: ReturnType<typeof row>[],
     ready: boolean;
     order?: boolean;
   }[] = [],
+  past: object[] = [],
   kept: Record<string, string>,
   spot: typeof here | undefined;
 const abandonQuest = vi.fn(async () => {}),
@@ -51,6 +52,10 @@ const abandonQuest = vi.fn(async () => {}),
         db: {
           ownQuests: { iter: () => rows },
           ownStationWork: { iter: () => work },
+          ownQuestPast: { iter: () => past },
+          visibleStations: {
+            iter: () => [{ planId: "keystone", name: "Keystone" }],
+          },
         },
       }) as never,
     spot: () => spot,
@@ -68,6 +73,7 @@ vi.mock("@sidereal/canvas-ui/talk", async (original) => ({
 }));
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.restoreAllMocks();
   rows = [row("a"), row("b", { state: "ready", leadsTo: "" })];
   kept = {};
   spot = here;
@@ -288,6 +294,8 @@ it("says what was paid for a quest that is handed in, and nothing for one that i
   });
 });
 it("leads to the quest whose time runs out, then to the newest, and after the pay to somebody else", () => {
+  let clock = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => (clock += 1000));
   const micros = (seconds: number) =>
       BigInt(Math.round((Date.now() / 1000 + seconds) * 1e6)),
     old = row("a", { startedMicros: micros(-900), endsMicros: 0n }),
@@ -446,4 +454,71 @@ it("points off the screen towards what lies behind the camera", () => {
   const behind = shownFrom(project, { x: 0, y: 0 }, { x: -30, y: -60 })!;
   expect(behind.x).toBeLessThan(0);
   expect(behind.y).toBeGreaterThan(600);
+});
+
+it("keeps what is followed for each character, and leads to the chosen quest", () => {
+  rows = [
+    row("a"),
+    row("b", { leadsTo: "station:keystone", startedMicros: 5n }),
+  ];
+  let who = "one";
+  const quests = createQuests({ ...host, who: () => who }),
+    leading = () => quests.followed().find((q) => q.leads)?.id;
+  quests.read();
+  expect(leading()).toBe("b");
+  quests.tracker.choose("a");
+  expect(leading()).toBe("a");
+  // No longer followed: the marker goes on to the next one.
+  quests.tracker.follow("a");
+  expect(leading()).toBe("b");
+  expect(quests.read().find((q) => q.id === "a")!.tracked).toBe(false);
+  who = "two";
+  const other = createQuests({ ...host, who: () => who });
+  expect(other.read().every((q) => q.tracked)).toBe(true);
+  who = "one";
+  const again = createQuests({ ...host, who: () => who });
+  again.read();
+  expect(again.read().map((q) => q.tracked)).toEqual([false, true]);
+});
+it("shows a place in space on the chart, and the helm nowhere", () => {
+  rows = [
+    row("far", { leadsTo: "station:elsewhere" }),
+    row("ship", { leadsTo: "helm" }),
+    row("near"),
+  ];
+  const chart = vi.fn(() => true),
+    quests = createQuests({ ...host, chart });
+  expect(quests.read().map((q) => [q.id, q.map, q.way])).toEqual([
+    ["far", true, true],
+    ["ship", false, false],
+    ["near", false, true],
+  ]);
+  quests.open(() => {});
+  log.show("far");
+  expect(chart).toHaveBeenCalledWith({ kind: "station", planId: "elsewhere" });
+  expect(host.guide).not.toHaveBeenCalled();
+});
+
+it("lists what is over, the latest first, and says when it can be taken again", () => {
+  const now = Math.floor(Date.now() / 1000),
+    ended = (questId: string, hoursAgo: number, more: object) => ({
+      ...row(questId),
+      ...{ state: "done", times: 1, againMicros: 0n },
+      endedMicros: BigInt(now - hoursAgo * 3600) * 1_000_000n,
+      ...more,
+    });
+  past = [
+    ended("old", 50, {}),
+    ended("new", 3, { againMicros: BigInt(now + 7200) * 1_000_000n }),
+    ended("lost", 5, { state: "failed", times: 0, againMicros: 1n }),
+  ];
+  createQuests(host).open(() => {});
+  expect(
+    log.read().past.map((q: any) => [q.id, q.state, q.when, q.again]),
+  ).toEqual([
+    ["new", "done", "3 h ago", "Can be taken again in 2 h"],
+    ["lost", "failed", "5 h ago", "Can be taken again"],
+    ["old", "done", "2 days ago", undefined],
+  ]);
+  past = [];
 });

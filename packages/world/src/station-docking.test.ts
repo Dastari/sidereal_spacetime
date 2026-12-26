@@ -1,9 +1,16 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Identity } from "spacetimedb";
 
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
+/** The ships somebody has in sight. Unless a test says otherwise, all of them. */
+const sight = vi.hoisted(() => ({ ships: undefined as string[] | undefined }));
+vi.mock("./shared-world-views", async (original) => ({
+  ...(await original<typeof import("./shared-world-views")>()),
+  visibleShipIds: (ctx: any) =>
+    sight.ships ?? [...ctx.db.shipWorldMotion.iter()].map((m: any) => m.shipId),
+}));
 vi.mock("./auth", () => ({ requireGame: () => {}, canConsume: () => true }));
 vi.mock("./input-control", () => ({ consumeInputControl: () => true }));
 vi.mock("./interactions", () => ({ leaveCouch: () => {} }));
@@ -881,6 +888,12 @@ describe("station berths", () => {
     dock(f, 3, "N3");
     expect(visibleStationBerths(f.context(other.owner))).toContainEqual(
       expect.objectContaining({ berthId: "N3", shipId: "ship-3" }),
+    );
+    // From where it is not in sight the berth is only taken (#1786).
+    sight.ships = [];
+    onTestFinished(() => void (sight.ships = undefined));
+    expect(visibleStationBerths(f.context(other.owner))).toContainEqual(
+      expect.objectContaining({ berthId: "N3", shipId: "" }),
     );
   });
 

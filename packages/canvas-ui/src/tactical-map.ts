@@ -32,6 +32,8 @@ import {
   type MenuEntry,
 } from "./kit/overlays/menu";
 import { compassDegrees, type Rect } from "./layout";
+import { memoryLook, type Remembered } from "./chart-memory";
+import { LEAD_COLOR } from "./talk/knowledge";
 import type { GameUIState, GameUIActions } from "./index";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
 import {
@@ -66,6 +68,15 @@ export type ChartFind = Point & {
   /** The way a trail points; none for a tank. */
   heading?: number;
 };
+/** An area to look at (#1783). What is there is somewhere inside, never named by the middle. */
+export type ChartLead = Point &
+  Remembered & {
+    id: string;
+    name: string;
+    radiusM: number;
+    /** What was learned: "3 facts · Likely". */
+    note: string;
+  };
 export type Navigation = {
   scope: string;
   characterId: string;
@@ -80,6 +91,8 @@ export type Navigation = {
   fields?: readonly ChartedField[];
   /** What skills show there: tanks of air, and trails with the way a ship went. */
   finds?: readonly ChartFind[];
+  /** Where something may be, from what this character has learned. */
+  leads?: readonly ChartLead[];
   /** Set while on foot inside a station so the chart marks you and your docked ship. */
   onStation?: {
     stationId: string;
@@ -459,6 +472,71 @@ export function drawFields(
   }
 }
 
+/** Smaller than this on the screen, an area is only its sign. */
+const LEAD_PIXELS = 13;
+/** How large the area is on the screen, and where its sign stands: on the upper edge, so that nobody
+ * takes the middle for the place. */
+function leadOnScreen(
+  { x, y, radiusM }: ChartLead,
+  project: (p: Point) => Point,
+  scale: number,
+) {
+  const at = project({ x, y }),
+    radius = radiusM / scale;
+  return {
+    ...{ at, radius },
+    sign: radius < LEAD_PIXELS ? at : { x: at.x, y: at.y - radius },
+  };
+}
+/** Search areas: slanted lines in the colour of leads, with an edge of short arcs. */
+export function drawLeadAreas(
+  ui: CanvasUI,
+  r: Rect,
+  leads: readonly ChartLead[],
+  project: (p: Point) => Point,
+  scale: number,
+) {
+  const c = ui.ctx;
+  for (const lead of leads) {
+    const { at, radius } = leadOnScreen(lead, project, scale);
+    if (
+      radius < LEAD_PIXELS ||
+      at.x + radius < r.x ||
+      at.y + radius < r.y ||
+      at.x - radius > r.x + r.w ||
+      at.y - radius > r.y + r.h
+    )
+      continue;
+    c.save();
+    c.beginPath();
+    c.arc(at.x, at.y, radius, 0, Math.PI * 2);
+    c.globalAlpha *= memoryLook(lead).alpha;
+    c.fillStyle = alpha(LEAD_COLOR, 0.07);
+    c.fill();
+    c.lineWidth = 2;
+    c.strokeStyle = LEAD_COLOR;
+    // Twelve arcs at any size.
+    const arc = (radius * Math.PI * 2) / 12;
+    c.setLineDash([arc * 0.62, arc * 0.38]);
+    c.stroke();
+    c.setLineDash([]);
+    c.clip();
+    c.lineWidth = 1;
+    c.strokeStyle = alpha(LEAD_COLOR, 0.24);
+    c.beginPath();
+    // Only the lines that cross the screen, and they move with the chart.
+    const gap = 14,
+      from = Math.max(-radius * 1.5, r.x - at.x - r.h),
+      to = Math.min(radius * 1.5, r.x + r.w - at.x + r.h);
+    for (let x = Math.ceil(from / gap) * gap; x <= to; x += gap) {
+      c.moveTo(at.x + x - radius, at.y + radius);
+      c.lineTo(at.x + x + radius, at.y - radius);
+    }
+    c.stroke();
+    c.restore();
+  }
+}
+
 /** One thing on the chart that can be pointed at. */
 type Named = ChartTarget;
 const fits = (r: Rect, boxes: readonly Rect[]) =>
@@ -479,6 +557,24 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     shown = { characterId: "", systemId: "" },
     survey: Survey | undefined,
     reduced = false;
+  /** Where words stand on the chart in this picture, so that the name of a search area keeps clear. */
+  let written: Rect[] = [];
+  const write = (
+    words: string,
+    x: number,
+    y: number,
+    options: NonNullable<Parameters<typeof drawText>[4]>,
+  ) => {
+    const size = options.size ?? 14,
+      w = Math.min(
+        options.width ?? Infinity,
+        textWidth(ui, options.name ? nameText(words) : words, size),
+      ),
+      { align } = options,
+      left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
+    written.push({ x: left, y, w, h: size + 4 });
+    drawText(ui, words, x, y, options);
+  };
   const view = createMapView(ui, "chart", {
     label: "Tactical map",
     limits: CHART_LIMITS,
@@ -508,6 +604,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     ui.modal = false;
     ui.keyboard = false;
     ui.invalidate();
+  }
+  function openStation(stationId: string) {
+    close();
+    actions.stationMap?.open(stationId);
   }
   function togglePilot() {
     close();
@@ -594,6 +694,12 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       targets.push({
         ...{ id: "find:" + find.id, name: find.name, point: find },
         ...{ pixel: project(find), radius: 12 },
+      });
+    for (const lead of state.tactical?.leads ?? [])
+      targets.push({
+        ...{ id: "lead:" + lead.id, name: lead.name, point: lead },
+        ...{ pixel: leadOnScreen(lead, project, view.camera.scale).sign },
+        radius: 14,
       });
     const onStation = state.tactical?.onStation;
     let dockedShipPixel: Point | undefined;
@@ -776,6 +882,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       ...(state.tactical?.fields ?? []).flatMap(({ loops }) =>
         loops.flatMap((loop) => loop.map(([x, y]) => ({ x, y }))),
       ),
+      ...(state.tactical?.leads ?? []).flatMap(({ x, y, radiusM }) => [
+        { x: x - radiusM, y: y - radiusM },
+        { x: x + radiusM, y: y + radiusM },
+      ]),
       ...(state.tactical?.onStation?.dockedShip
         ? [state.tactical.onStation.dockedShip]
         : []),
@@ -834,8 +944,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       c.setLineDash([4, 5]);
       ring(chart.pixel, sight, alpha(palette.text, 0.6));
       if (sight > 65 && chart.pixel.y - sight > 72)
-        drawText(
-          ui,
+        write(
           "Visual · " + units(SPACE_DISCOVERY_RADIUS_METERS),
           chart.pixel.x,
           chart.pixel.y - sight - 20,
@@ -861,7 +970,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       // Under the ring, or over it where that is not in the picture.
       const under = p.y + radius + 6,
         y = under + 20 < ui.height ? under : p.y - radius - 20;
-      drawText(ui, `Radiation · ${units(radiationM!)}`, p.x, y, {
+      write(`Radiation · ${units(radiationM!)}`, p.x, y, {
         ...{ size: 13, align: "center", color: palette.red },
       });
     }
@@ -930,7 +1039,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     c.restore();
     // So near, the name of the ship stands there.
     if (far > 70)
-      drawText(ui, at.label, p.x + 16, p.y - 8, {
+      write(at.label, p.x + 16, p.y - 8, {
         size: 13,
         color,
       });
@@ -956,7 +1065,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     if (chart.publicStations.some((q) => near(chart.project(q)))) return;
     if (chart.objective && near(chart.objective.pixel)) return;
     const left = p.x > ui.width - 100;
-    drawText(ui, "Waypoint", p.x + (left ? -18 : 18), p.y - 9, {
+    write("Waypoint", p.x + (left ? -18 : 18), p.y - 9, {
       size: 14,
       color: palette.gold,
       align: left ? "right" : undefined,
@@ -981,21 +1090,92 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     const left = x > ui.width - 170,
       at = x + (left ? -18 : 18),
       align = left ? "right" : "left";
-    drawText(ui, words, at, y - 17, {
+    write(words, at, y - 17, {
       ...{ size: 14, width: 150, align },
       color: markerColors.objective,
     });
-    drawText(ui, range(ship, objective.point), at, y + 1, {
+    write(range(ship, objective.point), at, y + 1, {
       ...{ size: 13, width: 150, align },
     });
   }
   function drawFieldNames({ targets }: Chart) {
     for (const { id, name, pixel } of targets)
       if (id.startsWith("field:"))
-        drawText(ui, name, pixel.x, pixel.y - 9, {
+        write(name, pixel.x, pixel.y - 9, {
           ...{ name: true, size: 14, align: "center", width: 220 },
           color: palette.gold,
         });
+  }
+  function drawLeadSigns({ targets }: Chart) {
+    const c = ui.ctx;
+    for (const { id, pixel } of targets) {
+      if (!id.startsWith("lead:")) continue;
+      const { x, y } = pixel;
+      c.beginPath();
+      c.arc(x, y, 13, 0, Math.PI * 2);
+      c.fillStyle = MAP_PAPER;
+      c.fill();
+      c.strokeStyle = LEAD_COLOR;
+      c.lineWidth = 2;
+      c.stroke();
+      drawIcon(ui, { x: x - 8, y: y - 8, w: 16, h: 16 }, "search", {
+        color: LEAD_COLOR,
+      });
+    }
+  }
+  /** Last of all names: an area gives way to ships, stations and quests. It goes beside its sign, else round
+   * the edge of the area. Where nothing is free the sign stands alone, and a press on it says the name. */
+  function drawLeadNames(
+    { targets, project }: Chart,
+    leads: readonly ChartLead[],
+    keep: readonly Rect[],
+  ) {
+    const taken = [
+      ...keep,
+      ...written,
+      ...targets.map(({ pixel: { x, y }, radius }) => {
+        const r = Math.min(radius, 17);
+        return { x: x - r, y: y - r, w: r * 2, h: r * 2 };
+      }),
+    ];
+    for (const lead of leads) {
+      if (!targets.some((t) => t.id === "lead:" + lead.id)) continue;
+      const note = `${lead.note} · ${memoryLook(lead).age}`,
+        w = Math.min(
+          200,
+          Math.max(
+            textWidth(ui, nameText(lead.name), 15),
+            textWidth(ui, note, 14),
+          ),
+        ),
+        h = 38,
+        { at, radius, sign } = leadOnScreen(lead, project, view.camera.scale),
+        box = [
+          [sign.x + 20, sign.y - 19],
+          [sign.x - 20 - w, sign.y - 19],
+          [sign.x - w / 2, sign.y - 18 - h],
+          [sign.x - w / 2, sign.y + 18],
+          [at.x + radius + 8, at.y - h / 2],
+          [at.x - radius - 8 - w, at.y - h / 2],
+          [at.x - w / 2, at.y + radius + 6],
+        ]
+          .map(([x, y]) => ({ x: x!, y: y!, w, h }))
+          .find(
+            (b) =>
+              b.x >= 5 &&
+              b.x + w <= ui.width - 5 &&
+              b.y > 56 &&
+              b.y + h < ui.height - 56 &&
+              fits(b, taken),
+          );
+      if (!box) continue;
+      taken.push(box);
+      drawText(ui, lead.name, box.x, box.y, {
+        ...{ name: true, size: 15, width: w + 1 },
+        color: LEAD_COLOR,
+      });
+      drawText(ui, note, box.x, box.y + 20, { size: 14, width: w + 1 });
+    }
   }
   /** Those in view, with their place and colour on the screen. */
   const findsInView = (finds: readonly ChartFind[], { project }: Chart) =>
@@ -1061,8 +1241,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         align = left ? "right" : "left",
         at = left ? box.x + w : box.x;
       used.push(box);
-      drawText(ui, name, at, box.y, { size: 14, color, align, width: 180 });
-      drawText(ui, note, at, box.y + 18, { size: 13, align, width: 180 });
+      write(name, at, box.y, { size: 14, color, align, width: 180 });
+      write(note, at, box.y + 18, { size: 13, align, width: 180 });
     }
   }
   function drawPublicStations(chart: Chart, ship: Point) {
@@ -1117,14 +1297,14 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       for (let step = 1; step < 40 && taken(y); step++)
         y = p.y + (step % 2 ? 1 : -1) * Math.ceil(step / 2) * 6;
       named.push({ x, y });
-      drawText(ui, ps.name, x, y - 17, {
+      write(ps.name, x, y - 17, {
         name: true,
         size: 14,
         color: palette.gold,
         width: 150,
         align,
       });
-      drawText(ui, range(ship, ps), x, y + 1, {
+      write(range(ship, ps), x, y + 1, {
         size: 13,
         width: 150,
         align,
@@ -1163,7 +1343,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       c.fillStyle = sea;
       c.fill();
       c.restore();
-      drawText(ui, "You", helm.x, helm.y + 15, {
+      write("You", helm.x, helm.y + 15, {
         size: 14,
         color: sea,
         align: "center",
@@ -1198,8 +1378,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         c.fill();
         c.restore();
         const shipLeft = dockedShipPixel.x > ui.width - 150;
-        drawText(
-          ui,
+        write(
           onStation.dockedShip.name,
           dockedShipPixel.x + (shipLeft ? -18 : 18),
           dockedShipPixel.y - 8,
@@ -1264,7 +1443,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           return toRight({ x: q.x + 30, y: q.y });
         }) ||
         (goal && toRight(project(goal))));
-    drawText(ui, state.shipName, helm.x + (left ? -25 : 25), helm.y - 10, {
+    write(state.shipName, helm.x + (left ? -25 : 25), helm.y - 10, {
       name: true,
       size: 15,
       color: sea,
@@ -1310,7 +1489,17 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       () => view.track([ship.x, ship.y], CLOSE),
       { icon: "locate" },
     );
-    if (reach > 0)
+    const stationId = nav.onStation?.stationId;
+    if (stationId && actions.stationMap?.knows(stationId))
+      drawButton(
+        ui,
+        "chart-station",
+        "Station map",
+        { x: 130, y: 12, w: 148, h: size },
+        () => openStation(stationId),
+        { icon: "map-pin" },
+      );
+    else if (reach > 0)
       drawButton(
         ui,
         "chart-scan",
@@ -1447,6 +1636,33 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       label: range(ship, point) + "   ·   " + bearing(ship, point),
       plain: true,
     });
+    const lead =
+      id?.startsWith("lead:") &&
+      nav.leads?.find((one) => id === "lead:" + one.id);
+    if (lead)
+      entries.push(
+        {
+          ...{ kind: "label", id: "name", plain: true },
+          label: nameText(lead.name),
+        },
+        {
+          ...{ kind: "label", id: "area", plain: true },
+          label: `Somewhere within ${units(lead.radiusM)}`,
+        },
+        ...(actions.openLead
+          ? [
+              {
+                id: "lead",
+                icon: iconPainter("search"),
+                label: "What you know about it",
+                action: () => {
+                  close();
+                  actions.openLead?.(lead.id);
+                },
+              },
+            ]
+          : []),
+      );
     const scan = id && contacts.get(id);
     if (scan)
       entries.push({
@@ -1498,7 +1714,17 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         label: "Set waypoint",
         action: () => actions.waypoint?.({ x: point.x, y: point.y }),
       });
-    const { scale } = view.camera;
+    const { scale } = view.camera,
+      stationId = id?.startsWith("pubstation:")
+        ? id.slice("pubstation:".length)
+        : undefined;
+    if (stationId && actions.stationMap?.knows(stationId))
+      entries.push({
+        id: "station-map",
+        icon: iconPainter("map-pin"),
+        label: "Station map",
+        action: () => openStation(stationId),
+      });
     entries.push(
       {
         id: "zoom",
@@ -1529,7 +1755,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     });
   }
 
-  function show(state: GameUIState) {
+  /** `place`: opens there, so near that so many metres fill most of the screen. */
+  function show(state: GameUIState, place?: Point & { across?: number }) {
     const nav = state.tactical;
     if (!nav || state.x === undefined || state.y === undefined) return;
     scope = nav.scope;
@@ -1553,6 +1780,14 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       view.start({ x: last.x, y: last.y, scale: last.scale });
       if (last.on === "all") view.fit();
     }
+    if (place)
+      view.focus(
+        [place.x, place.y],
+        Math.max(
+          CLOSE,
+          (place.across ?? 0) / (Math.min(ui.width, ui.height) * 0.6),
+        ),
+      );
     survey = actions.chart?.(nav.characterId, nav.systemId, () =>
       ui.invalidate(),
     );
@@ -1617,7 +1852,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           !!b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
         const away = (t: Named) => Math.hypot(t.pixel.x - x, t.pixel.y - y);
         // A gate or a station is drawn over the planet it stands at.
-        const under = (t: Named) => (/^(body|field):/.test(t.id) ? 1 : 0),
+        const under = (t: Named) => (/^(body|field|lead):/.test(t.id) ? 1 : 0),
           near = chart.targets
             .filter((t) => away(t) <= t.radius + 5)
             .sort((a, b) => under(a) - under(b) || away(a) - away(b)),
@@ -1645,6 +1880,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           onPlace: ([px, py], x, y) => choose({ x: px, y: py }, x, y, false),
           onMenu: ([px, py], x, y) => choose({ x: px, y: py }, x, y, true),
           under: (frame) => {
+            written = [];
             chart = read(state, ship, goal, frame);
             const { scale } = frame.camera,
               c = ui.ctx;
@@ -1669,6 +1905,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             drawFields(ui, r, nav.fields ?? [], chart.project, {
               ...frame.camera,
             });
+            drawLeadAreas(ui, r, nav.leads ?? [], chart.project, scale);
             drawRadiation(chart);
             drawReach(state, ship, chart);
             for (const mark of chart.marks)
@@ -1678,11 +1915,13 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           over: (frame) => {
             const c = ui.ctx,
               { marks, targets, contacts, project, pixel, helm } = chart;
-            drawBodies(
-              ui,
-              marks,
-              portrait,
-              targets.slice(marks.length).map((m) => m.pixel),
+            written.push(
+              ...drawBodies(
+                ui,
+                marks,
+                portrait,
+                targets.slice(marks.length).map((m) => m.pixel),
+              ),
             );
             if (goal) {
               const p = project(goal);
@@ -1732,12 +1971,12 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
               if (!label) continue;
               occupied.push(label);
               labels.set(target.id, label);
-              drawText(ui, q.name, label.x, label.y, {
+              write(q.name, label.x, label.y, {
                 name: true,
                 size: 14,
                 width,
               });
-              drawText(ui, standing(q), label.x, label.y + 18, {
+              write(standing(q), label.x, label.y + 18, {
                 size: 13,
                 color: contactTone(q),
                 width,
@@ -1745,6 +1984,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             }
             drawFieldNames(chart);
             drawPublicStations(chart, ship);
+            drawLeadSigns(chart);
             const chosen = chosenId();
             const mark =
               chosen &&
@@ -1755,7 +1995,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             drawFinds(finds);
             if (goal) drawGoal(goal, chart, beacon);
             drawObjective(chart, ship);
-            drawFindNames(finds, drawHelm(state, chart, goal));
+            const helmBoxes = drawHelm(state, chart, goal);
+            drawFindNames(finds, helmBoxes);
+            drawLeadNames(chart, nav.leads ?? [], [...occupied, ...helmBoxes]);
           },
         },
       );

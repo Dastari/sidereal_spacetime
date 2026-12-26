@@ -20,7 +20,8 @@ export type ValueType =
   | "faction"
   | "currency"
   | "quest"
-  | "scene";
+  | "scene"
+  | "fact";
 export interface ValueSpec {
   readonly key: string;
   readonly type: ValueType;
@@ -178,11 +179,30 @@ export const CONDITIONS = [
     values: [],
   },
   {
+    id: "developer",
+    label: "Has developer rights",
+    about:
+      "This account holds developer rights. A tester without them does not count.",
+    values: [],
+  },
+  {
     id: "unknown-place",
     label: "Does not know a hidden place",
     about:
       "The place is in the world, and the player has neither found it nor heard where it is.",
     values: [value("place", "choice", "Place", { options: HIDDEN_PLACES })],
+  },
+  {
+    id: "knows",
+    label: "Knows a fact",
+    about: "The player has read or heard it before, wherever that was.",
+    values: [value("fact", "fact", "Fact")],
+  },
+  {
+    id: "can-learn",
+    label: "Can learn a fact",
+    about: "It is new to the player, and it is true at this moment.",
+    values: [value("fact", "fact", "Fact")],
   },
 ] as const satisfies readonly TermSpec[];
 
@@ -332,6 +352,22 @@ export const ACTIONS = [
     uses: ["request"],
     values: [value("place", "choice", "Place", { options: HIDDEN_PLACES })],
   },
+  {
+    id: "learn",
+    label: "Learn a fact",
+    about:
+      "It goes into what the player knows, with who told it. Nothing happens if it is not true at this moment.",
+    uses: ["request"],
+    values: [value("fact", "fact", "Fact")],
+  },
+  {
+    id: "stop-reading",
+    label: "Stop the reading",
+    about:
+      "Whoever reads something that is not for visitors has to stop, and learns nothing.",
+    uses: ["reaction"],
+    values: [],
+  },
 ] as const satisfies readonly ActionSpec[];
 
 /** What the server tells a reaction about one person. */
@@ -348,6 +384,13 @@ export const SIGNALS = [
     label: "The weapon is lowered",
     about:
       "Somebody of the station knows the player and sees no weapon raised.",
+    values: [],
+  },
+  {
+    id: "reading-seen",
+    label: "Is seen reading",
+    about:
+      "Somebody of the station sees the player read something that is not for visitors.",
     values: [],
   },
   {
@@ -416,7 +459,10 @@ export type Condition =
     }
   | { readonly is: "alarm" }
   | { readonly is: "tester" }
-  | { readonly is: "unknown-place"; readonly place: HiddenPlace };
+  | { readonly is: "developer" }
+  | { readonly is: "unknown-place"; readonly place: HiddenPlace }
+  | { readonly is: "knows"; readonly fact: string }
+  | { readonly is: "can-learn"; readonly fact: string };
 export type Tone = "calm" | "warning" | "danger";
 export type Action =
   | {
@@ -451,7 +497,9 @@ export type Action =
       readonly count?: number;
     }
   | { readonly do: "play-scene"; readonly scene: string }
-  | { readonly do: "tell-place"; readonly place: HiddenPlace };
+  | { readonly do: "tell-place"; readonly place: HiddenPlace }
+  | { readonly do: "learn"; readonly fact: string }
+  | { readonly do: "stop-reading" };
 
 /** A definition over one of these is refused when it is published. */
 export const RULE_LIMITS = {

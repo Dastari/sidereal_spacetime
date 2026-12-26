@@ -521,6 +521,22 @@ test("a guest takes ingots only with cargo access", () => {
   world.stepWorldTicks(2);
   expect(seenBy(guest).map(({ id }) => id)).toEqual([line]);
   expect(() => take(guest, "goods")).toThrow();
+  // What goes over the belts and whether a crate is full, not what lies in the crates (#1786).
+  supply(17);
+  const told = () => {
+    const [{ stockJson, cratesJson }] = seenBy(guest) as any;
+    return { stock: JSON.parse(stockJson), crates: JSON.parse(cratesJson) };
+  };
+  const { stockJson } = db().factoryRun.lineId.find(line)!;
+  const exact = JSON.parse(stockJson);
+  expect(exact.ore.stock["iron-ore"]).toBeGreaterThan(300);
+  expect(told()).toEqual({
+    stock: {
+      ore: { stock: { "iron-ore": 300 }, capacity: 600 },
+      goods: { stock: { "iron-ingot": 300 }, capacity: 600 },
+    },
+    crates: {},
+  });
   world.harness.withReducerTx(session.auth, (ctx) =>
     worldModule.setShipInventoryGrant(ctx, {
       ...grantee,
@@ -530,6 +546,8 @@ test("a guest takes ingots only with cargo access", () => {
       operationId: op(),
     }),
   );
+  expect(told().stock).toEqual(exact);
+  expect(told().crates.goods).toBe(`${line}/goods`);
   take(guest, "goods");
 });
 

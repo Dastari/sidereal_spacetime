@@ -3,6 +3,10 @@ import { Identity } from "spacetimedb";
 vi.mock("spacetimedb/server", async () =>
   (await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
 );
+vi.mock("./shared-world-views", async (original) => ({
+  ...(await original<typeof import("./shared-world-views")>()),
+  spaceObserver: (ctx: any) => ({ point: ctx.point, sees: () => true }),
+}));
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
 import { castEvaHullBeam } from "@sidereal/sim/eva";
@@ -229,13 +233,21 @@ it("shows the flash of a field where the wall is, to those who know the station"
   const [flash, ...more] = visibleStationShieldImpacts({
     ...ctx,
     sender: tester,
+    point: near,
   });
   expect(more).toEqual([]);
   expect(flash).toMatchObject({ shipId: `${ID}/${emitter.wing}` });
   // Struck from the south: it stands one offset below that wall.
   expect(flash!.localX).toBeCloseTo(wall[0]);
   expect(flash!.localY).toBeCloseTo(wall[1] - flash!.offsetM);
-  expect(visibleStationShieldImpacts({ ...ctx, sender: stranger })).toEqual([]);
+  expect(
+    visibleStationShieldImpacts({ ...ctx, sender: stranger, point: near }),
+  ).toEqual([]);
+  // Nobody sees it from the other side of the system, but whoever is aboard does (#1786).
+  const far = { ...ctx, sender: tester, point: { x: 9000, y: 0 } };
+  expect(visibleStationShieldImpacts(far)).toEqual([]);
+  ctx.db.character.id.find("on-wren").shipId = "keystone";
+  expect(visibleStationShieldImpacts(far)).toHaveLength(1);
 });
 
 describe("who the station takes for an attacker", () => {
