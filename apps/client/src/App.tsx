@@ -230,6 +230,7 @@ import {
   openContrabandService,
   openLawService,
 } from "./contraband-service";
+import { craneAtBerth, openDockCrane } from "./dock-crane";
 import { openCraneService } from "./crane-service";
 import { openResearchService } from "./research-service";
 import { jobObjective } from "./station-jobs";
@@ -1412,6 +1413,14 @@ export default function App({
             invalidate,
             inventory: () => inventoryView(connection, live.current.ready),
           });
+        case "dock-load":
+        case "dock-unload":
+          return openDockCrane(
+            connection,
+            servicePanel === "dock-load",
+            closeServicePanel,
+            invalidate,
+          );
         case "crane": {
           const station = () =>
             stationSpot.current && hostedStation(stationSpot.current.station);
@@ -5965,6 +5974,14 @@ export default function App({
   }>(undefined);
   const dockingActions = () => ({
     ...dockingCommands,
+    moveCargo: (load: boolean) =>
+      connection.current && craneAtBerth(connection.current)
+        ? openServicePanel(load ? "dock-load" : "dock-unload")
+        : dockingCommands.moveCargo(load),
+    stopCargo: () =>
+      connection.current && craneAtBerth(connection.current)
+        ? openServicePanel("dock-unload")
+        : dockingCommands.stopCargo(),
     dockByItself: (on: boolean) => orderAutopilot(on ? "berth" : undefined),
     undockByItself: () => orderAutopilot("out"),
     useGate: gateCommand,
@@ -6087,13 +6104,17 @@ export default function App({
                     connection.current
                       ? placeSphere(connection.current.db, key)
                       : undefined,
-                  docks: () =>
-                    connection.current && !onBench.current
-                      ? stationDockingScene(
-                          connection.current.db,
-                          live.current.uiState.interior,
-                        )
-                      : undefined,
+                  docks: () => {
+                    const scene =
+                      connection.current && !onBench.current
+                        ? stationDockingScene(
+                            connection.current.db,
+                            live.current.uiState.interior,
+                          )
+                        : undefined;
+                    worldSound.dockMoment(scene);
+                    return scene;
+                  },
                   gates: () => {
                     const gates =
                       connection.current && !onBench.current

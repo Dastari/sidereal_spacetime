@@ -20,7 +20,7 @@ import {
   circulation,
   readSamples,
   sampleInstruments,
-  type DriveLoads,
+  type PropulsionSample,
 } from "./ship-instruments";
 import { applyPropulsionLoad } from "./ship-propellant";
 import { activeAutopilot } from "./ship-autopilot-order";
@@ -780,7 +780,7 @@ export function stepShipPower(
   const safetyRecheck = new Set<string>();
   const instruments =
     ctx.db.shipInstruments && tick / 20n > last.tick / 20n
-      ? new Map<string, DriveLoads>()
+      ? new Map<string, PropulsionSample>()
       : undefined;
   // Hoist empty-table checks once per tick so resting and steady-state ships skip
   // hundreds of empty-table ABI lookups (#361).
@@ -1027,8 +1027,8 @@ export function stepShipPower(
       fieldActive,
       { hasRunningDark, hasDeviceSwitch, guns: jumpsShooting },
     );
-    const instrumentLoads: DriveLoads | undefined = instruments
-      ? new Map()
+    const instrumentLoads: PropulsionSample | undefined = instruments
+      ? { drives: new Map() }
       : undefined;
     if (instrumentLoads) instruments!.set(shipId, instrumentLoads);
     const driveSupply = applyPropulsionLoad(
@@ -1779,6 +1779,7 @@ export const instrumentProjection = t.row("ShipInstrumentStatus", {
   fuelL: t.option(t.f64()),
   airLps: t.option(t.f64()),
   airOverCapacity: t.bool(),
+  outletMlS: t.option(t.u32()),
 });
 const shorts = new Map<string, { supplyJson: string; shortJson: string }>();
 /** Written by the solve only when it changes, so this is read once and kept. */
@@ -1896,6 +1897,7 @@ export function ownShipInstruments(ctx: ReadContext) {
           fuelL: tank && Math.floor(tank.ml / 1000),
           airLps: plant && Math.round(plant.airLps * 10) / 10,
           airOverCapacity: plant?.overCapacity ?? false,
+          outletMlS: tank ? (tank.outletMlS ?? 0) : undefined,
         },
       ];
     });

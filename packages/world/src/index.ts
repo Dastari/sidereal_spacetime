@@ -5984,6 +5984,27 @@ export const ownStationCargo = db.view(
   t.array(stationCargoTables.ownStationCargoProjection),
   auth.gameView(stationCargo.ownStationCargo),
 );
+const craneRequest = {
+  stationId: t.string(),
+  bayId: t.string(),
+  shipId: t.string(),
+  containerIds: t.array(t.string()),
+  load: t.bool(),
+  speed: t.f64(),
+};
+export const previewDockCrane = db.procedure(
+  craneRequest,
+  t.string(),
+  (ctx, args) =>
+    ctx.withTx((tx) => {
+      auth.requireGame(tx);
+      return stationCargo.previewDockCrane(tx, args);
+    }),
+);
+export const orderDockCrane = db.reducer(
+  { ...craneRequest, preview: t.string(), operationId: t.string() },
+  auth.gameAction(alive(stationCargo.orderDockCrane)),
+);
 export const releaseStationCargo = db.reducer(
   {
     stationId: t.string(),

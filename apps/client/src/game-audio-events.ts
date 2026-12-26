@@ -37,6 +37,9 @@ import { createGateSounds, type GateListener } from "./gate-sounds";
 import type { jumpGateScene } from "./jump-gate";
 import { createSoundPaths, type SoundPaths } from "@sidereal/sim/sound-path";
 import { shipSoundPlan, type ShipCabin } from "./ship-sound-plan";
+import { createCraneSounds } from "./station-crane-sounds";
+import type { StationDockingState } from "@sidereal/render/station-docking";
+import { stationToWorld } from "@sidereal/sim/station-docking";
 import { createStationSounds, falloff } from "./station-sounds";
 type Audio = Pick<
   typeof gameAudio,
@@ -436,6 +439,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       ? "body"
       : "metal";
   }
+  const portal = createCraneSounds(play);
   const onStation = createStationSounds(play, (x, y) =>
     previous ? panOf(previous, x, y) : 0,
   );
@@ -487,6 +491,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     const loops = [
       ...local.loops,
       ...(here.loops ?? []),
+      ...portal.loops(),
       ...(gate.loops ?? []),
     ];
     const soon: SoundCue[] = [...local.soon];
@@ -513,7 +518,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
     if (last?.shield !== undefined)
       soon.push("field-low", "shield-down", "shield-up", "shield");
     if (s.shipSystems && !s.eva) soon.push("oxygen", "warning");
-    soon.push(...(here.soon ?? []), ...(gate.soon ?? []));
+    soon.push(...portal.soon(), ...(here.soon ?? []), ...(gate.soon ?? []));
     if (s.seated || s.eva) soon.push("target-inspect", "target-pick");
     if (s.eva) soon.push("magboot", "land", "repressurize");
     else if (!s.seated) {
@@ -670,6 +675,7 @@ export function createWorldSound(audio: Audio = gameAudio) {
       previous = last = mix = undefined;
       recent.clear();
       doors.clear();
+      portal.clear();
       onStation.clear();
       gates.clear();
       factory.clear();
@@ -1461,6 +1467,42 @@ export function createWorldSound(audio: Audio = gameAudio) {
       const musicZone = musicZoneOf(previous, last, areaMusic);
       if (changed || newBeds || musicZone !== mix.musicZone)
         audio.update((mix = { ...mix, musicZone, ...standing(previous) }));
+    },
+    dockMoment(scene: StationDockingState | undefined) {
+      const s = previous;
+      if (!s || !mix) return;
+      const cargo = scene?.cargo,
+        row = cargo?.rows.find((r) => r.craneSpeed);
+      const change = portal.dock(
+        row?.craneSpeed ? { ...row, craneSpeed: row.craneSpeed } : undefined,
+        cargo?.serverSeconds ?? 0,
+        performance.now() / 1000,
+        ([x, y]) => {
+          const silent = { metres: Infinity, level: 0, pan: 0, muffle: 0 };
+          if (!scene || s.dead || s.eva) return silent;
+          if (s.stationWays) {
+            const path = onStation.placeOf(s, x, Math.min(143.5, y), {
+              deck: 2,
+            });
+            return {
+              metres: path.metres,
+              pan: panOf(s, path.x, path.y),
+              muffle: path.shut,
+              level: path.metres < 22 ? falloff(path.metres) : 0,
+            };
+          }
+          if (
+            scene.viewer?.phase !== "docked" ||
+            scene.viewer.berthId !== row?.bayId
+          )
+            return silent;
+          const way = atGates(s).placeOf(...stationToWorld(scene.pose, [x, y]));
+          return way && way.metres < 22
+            ? { ...way, muffle: 1, level: 0.5 * falloff(way.metres) }
+            : silent;
+        },
+      );
+      if (change) audio.update((mix = { ...mix, ...standing(s) }));
     },
     /** In each frame: what the gates in view do now. */
     gateMoment(scene: ReturnType<typeof jumpGateScene>) {

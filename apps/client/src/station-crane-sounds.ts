@@ -1,5 +1,6 @@
 /** What the cranes of a station sound like (#1823). The renderer hands over the moment that it draws; this turns the
  * trip of each crane into its recorded parts. Nothing here decides. */
+import { dockTrip, type DockRun } from "@sidereal/sim/station-cargo";
 import type { StationCraneRow } from "@sidereal/render";
 import type {
   SoundCue,
@@ -61,9 +62,6 @@ export function createCraneSounds(play: Play) {
     time: number,
     heard: (crane: Crane, at: StationPoint) => CraneHeard,
   ): boolean {
-    const fresh = time - lookedAt < FRESH_S,
-      before = loops[0]?.kind;
-    lookedAt = time;
     const all = rows
       .flatMap((row) => {
         const crane = cranes.find(({ id }) => id === row.craneId);
@@ -80,6 +78,63 @@ export function createCraneSounds(play: Play) {
         ];
       })
       .sort((a, b) => a.way.metres - b.way.metres);
+    return mix(all, time);
+  }
+
+  function dock(
+    row:
+      | (DockRun & { heading: number; atSeconds: number; markSeconds: number })
+      | undefined,
+    serverSeconds: number,
+    time: number,
+    heard: (at: StationPoint) => CraneHeard,
+  ) {
+    if (!row) return mix([], time);
+    const frame = dockTrip(row).frame(
+      row.atSeconds + row.heading * (serverSeconds - row.markSeconds),
+    );
+    const reverse: Record<CranePart, CranePart> = {
+      up: "down",
+      down: "up",
+      grip: "release",
+      release: "grip",
+      travel: "travel",
+      rest: "rest",
+    };
+    const part = row.heading < 0 ? reverse[frame.part] : frame.part;
+    const seenNow = { part, paused: !row.heading, powered: true };
+    return mix(
+      [
+        {
+          crane: { id: "dock", kind: "dock" },
+          row: {
+            stage: !frame.beam && frame.pose.z > 0 ? "carry" : "fetch",
+            note: "people",
+          },
+          way: heard(frame.hook),
+          ...seenNow,
+          seenNow,
+          was: seen.get("dock"),
+        },
+      ],
+      time,
+    );
+  }
+
+  type Moment = { part: CranePart; paused: boolean; powered: boolean };
+  function mix(
+    all: (Moment & {
+      crane: Pick<Crane, "id" | "kind">;
+      row: Pick<StationCraneRow, "stage" | "note">;
+      way: CraneHeard;
+      was: Moment | undefined;
+      seenNow: Moment;
+    })[],
+    time: number,
+  ) {
+    const fresh = time - lookedAt < FRESH_S,
+      before = loops[0]?.kind;
+    lookedAt = time;
     seen.clear();
     for (const { crane, seenNow } of all) seen.set(crane.id, seenNow);
     near = !!all[0] && all[0].way.metres < MOTOR_M;
@@ -91,7 +146,7 @@ export function createCraneSounds(play: Play) {
     if (!one?.way.level) return before !== undefined;
     const { crane, row, way, part, paused, powered, was } = one,
       { level, pan, muffle } = way,
-      bridge = crane.kind === "bridge",
+      bridge = crane.kind === "bridge" || crane.kind === "dock",
       say = (cue: SoundCue, gain = 1, delay = 0) =>
         play(cue, level * gain, pan, delay, 1, { muffle });
     if (fresh && was) {
@@ -147,6 +202,7 @@ export function createCraneSounds(play: Play) {
   }
   return {
     moment,
+    dock,
     loops: () => loops,
     soon: () => (near ? CRANE_CUES : []),
     clear() {

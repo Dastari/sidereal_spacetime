@@ -1,6 +1,6 @@
 /** The light bars on the front of a battery, and the rings of a capacitor, show what it
  * holds (#1220): they burn from the bottom, amber and then red when little is left, and a
- * light runs up over the others while it charges. */
+ * light runs up the capacitor rings while it charges. A level bar pulses only below the fill line. */
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -92,16 +92,12 @@ export function storeLights(
     )
       return [];
     const { indices, starts } = chargeBars(positions, found),
-      fuel =
-        mesh.metadata.authoredStudy?.placementRanges[0].piece.startsWith(
-          "module.fuel-tank.",
-        ),
+      piece = mesh.metadata.authoredStudy?.placementRanges[0].piece,
+      levelBar =
+        piece?.startsWith("module.fuel-tank.") ||
+        piece?.startsWith("module.battery."),
       // The small lamps on the foot of a capacitor are no ring.
-      foot = mesh.metadata.authoredStudy?.placementRanges[0].piece.startsWith(
-        "module.capacitor.",
-      )
-        ? 1
-        : 0;
+      foot = piece?.startsWith("module.capacitor.") ? 1 : 0;
     mesh.setIndices(indices);
     const out = lamp.clone(lamp.name + ":out"),
       unlit = mesh.clone(mesh.name + ":out");
@@ -125,7 +121,7 @@ export function storeLights(
     return [
       {
         mount,
-        fuel,
+        levelBar,
         lamp,
         mesh,
         unlit,
@@ -156,14 +152,19 @@ export function storeLights(
           controls.damage?.get(mount) === 1 ||
           controls.mountFaults?.get(mount) === "off"
             ? { level: 0, charging: false }
-            : // Keep an unreported propellant gauge dark.
+            : // Keep an unreported level gauge dark.
               (controls.charge?.get(mount) ?? {
-                level: store.fuel ? 0 : 1,
+                level: store.levelBar ? 0 : 1,
                 charging: false,
               }),
         lit = barsLit(charge.level, bars),
+        charging = charge.charging && !controls.paused,
+        pulse =
+          charging && store.levelBar && lit
+            ? Math.round(3 * Math.sin(clock * 4))
+            : 0,
         runner =
-          charge.charging && !controls.paused
+          charging && !store.levelBar
             ? runningBar(clock, lit, bars)
             : undefined,
         share = 1 - (1 - DARK_ROOM.screen) * (controls.darkRooms ?? 0);
@@ -178,7 +179,7 @@ export function storeLights(
             : charge.level > EMPTY_CHARGE
               ? AMBER
               : RED,
-        shown = `${lit}:${runner}:${share}:${colour === store.own ? "" : colour.r + colour.g}`;
+        shown = `${lit}:${pulse}:${runner}:${share}:${colour === store.own ? "" : colour.r + colour.g}`;
       if (shown === store.shown) continue;
       store.shown = shown;
       changed = true;
@@ -206,7 +207,10 @@ export function storeLights(
         );
       setGlowStrength(
         lamp,
-        store.strength * share * (colour === store.own ? 1 : WARNING_STRENGTH),
+        store.strength *
+          share *
+          (1 + pulse * 0.1) *
+          (colour === store.own ? 1 : WARNING_STRENGTH),
       );
     }
     return changed;
