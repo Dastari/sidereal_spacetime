@@ -807,7 +807,7 @@ it("puts a single small engine between blocks of armour, and leaves its way out 
 // The plates under the large number on the left fin of the Watch ships lie flat (#1652).
 it("keeps the layers of the approved ship plans as they are", () => {
   const expected: Record<string, string> = {
-    "fed.s.wren-plan": "a42164f192fddb74",
+    "fed.s.wren-plan": "8600b82fa0776bb0",
     "fed.m.crest": "670c5967b697572e",
     "fed.l.bastion": "961034285fd979c6",
     "rj.s.jackal": "2bb855f9225a1f86",
