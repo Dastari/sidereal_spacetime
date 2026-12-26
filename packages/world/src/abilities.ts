@@ -429,7 +429,10 @@ const USE: Readonly<
     const { lineReachM } = ABILITY_RULES,
       line = lineFrom(ctx, actor);
     if (!line) fail("Stand at an open airlock of a ship");
-    if (owned.has("throw-line+") && throwAtPile(ctx, actor, line, aim)) {
+    const holdsKg = owned.has("throw-line+")
+      ? ABILITY_RULES.lineMassMasteredKg
+      : ABILITY_RULES.lineMassKg;
+    if (throwAtPile(ctx, actor, line, aim, holdsKg)) {
       setWait(ctx, actor.id, id, waitMs);
       return;
     }
@@ -799,15 +802,16 @@ function lineFrom(ctx: Context, actor: Actor) {
       !hullBetween(ctx, motion.systemId, { x, y }, body),
   };
 }
-/** The mastered line: pull in the loose crate or wreckage you look at. False when a person is nearer
+/** Pull in the loose crate or wreckage you look at. False when a person is nearer
  * to where you look, or nothing floats there. */
 function throwAtPile(
   ctx: Context,
   actor: Actor,
   line: NonNullable<ReturnType<typeof lineFrom>>,
   aim: number,
+  holdsKg: number,
 ) {
-  const { lineReachM, lineMassKg } = ABILITY_RULES,
+  const { lineReachM } = ABILITY_RULES,
     now = ctx.timestamp.microsSinceUnixEpoch;
   /** How far it is off the way the thrower looks. */
   const off = (at: { x: number; y: number }) => {
@@ -831,11 +835,12 @@ function throwAtPile(
         !isDead(ctx, body.characterId),
     ),
   );
-  if (person && off(person) <= off(pile)) return false;
-  if (!canAccessShipCargo(ctx, line.shipId, actor, now))
-    fail("You may not use the hold of this ship");
-  if (pileMassKg(ctx, pile) > lineMassKg)
-    fail(`It is too heavy for a line. It holds ${lineMassKg} kg`);
+  const may = canAccessShipCargo(ctx, line.shipId, actor, now),
+    heavy = pileMassKg(ctx, pile) > holdsKg;
+  // Somebody to save goes before goods that cannot come in.
+  if (person && (!may || heavy || off(person) <= off(pile))) return false;
+  if (!may) fail("You may not use the hold of this ship");
+  if (heavy) fail(`It is too heavy for your line. It holds ${holdsKg} kg`);
   if (!line.clear(pile)) fail("Something is in the way");
   const seconds = linePile(
     ctx,

@@ -26,6 +26,8 @@ import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { fetchAhead } from "./asset-downloads";
+import { shipModelUrls } from "./prefab-ship/ship-models";
 import { buildShadersAhead } from "./mesh-readiness";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
@@ -181,6 +183,7 @@ export async function loadPrefabShipPresentation(
   if (!binding || typeof binding.catalog !== "string") return undefined;
   let doc = readShipPrefab(binding.document);
   const catalog = prefabComponentCatalogFor(binding.catalog);
+  fetchAhead(shipModelUrls(doc), "auto");
   const [
     { createPrefabShipView },
     { createPrefabDoors },

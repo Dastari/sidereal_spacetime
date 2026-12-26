@@ -55,19 +55,22 @@ ${code}
 #endif
 #endif
 `;
-    const add = (paint: string, gloss: string) =>
-      `lampLight(${at}, normalW, viewDirectionW, ${paint}, ${gloss})`;
+    // Over what the picture shows there already, so that it can stay below white.
+    const add = (color: string, paint: string, gloss: string) =>
+      only(
+        `if (${count} > 0.0) { ${color} = ${gpu ? "vec4f" : "vec4"}(lampLight(${at}, normalW, viewDirectionW, ${paint}, ${gloss}, ${color}.rgb), ${color}.a); }`,
+      );
     if (this._material.getClassName() === "StandardMaterial")
       return {
         CUSTOM_FRAGMENT_DEFINITIONS: only(lampShader(gpu)),
-        CUSTOM_FRAGMENT_BEFORE_FOG: only(
-          `if (${count} > 0.0) { color = ${gpu ? "vec4f" : "vec4"}(color.rgb + ${add("baseColor.rgb", "0.05")}, color.a); }`,
-        ),
+        CUSTOM_FRAGMENT_BEFORE_FOG: add("color", "baseColor.rgb", "0.05"),
       };
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: only(lampShader(gpu)),
-      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: only(
-        `if (${count} > 0.0) { finalEmissive = finalEmissive + ${add("surfaceAlbedo", "0.3 * clamp(1.0 - roughness, 0.0, 1.0)")}; }`,
+      CUSTOM_FRAGMENT_BEFORE_FOG: add(
+        "finalColor",
+        "surfaceAlbedo",
+        "0.3 * clamp(1.0 - roughness, 0.0, 1.0)",
       ),
     };
   }

@@ -15,9 +15,9 @@ it("shows the helm only the lamps that the ship has, front lights on until the s
     front: false,
     spot: true,
   });
-  const row = { shipId: "a", front: true, spot: false, heading: 0 };
-  expect(shipLampStates([{ ...row, out: "l,r" }]).get("a")!.out).toEqual(
-    new Set(["l", "r"]),
+  const row = { shipId: "a", front: true, spot: true, out: "l,r" };
+  expect(shipLampStates([row], [{ shipId: "a", heading: 1 }]).get("a")).toEqual(
+    { ...{ front: true, spot: true }, heading: 1, out: new Set(["l", "r"]) },
   );
 });
 
