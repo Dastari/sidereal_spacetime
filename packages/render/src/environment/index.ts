@@ -769,12 +769,16 @@ export function createSpaceEnvironment(
     get area() {
       return seen;
     },
-    /** The fog at the ship, for light that shines in it: 0 to 0.6, and its linear colour. */
+    /** The fog at the ship and how dark it is there, for lamps that shine in it. */
     get fogHere() {
-      const fog = foggy ? seen?.ambience.fog : undefined;
+      if (!seen) return;
+      const { fog, light } = seen.ambience,
+        most = Math.max(...fog.glow, 0.001),
+        [r, g, b] = fog.glow.map((part) => 0.3 + (0.7 * part) / most);
       return {
-        density: Math.min(0.6, (fog?.density ?? 0) * 0.7),
-        colour: [...(fog?.glow ?? [0, 0, 0])] as [number, number, number],
+        density: foggy ? fog.density : 0,
+        colour: [r!, g!, b!] as const,
+        dark: Math.max(0, 1 - light.key),
       };
     },
     /** Nothing of ordinary space is in the picture; hide what is left behind (#248). */

@@ -32,6 +32,7 @@ import {
 } from "@sidereal/content/crew-wardrobe";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { shipToWorld, type EvaShipModel } from "@sidereal/sim/eva";
+import { vitalLoss } from "@sidereal/sim/ship-fight";
 import { GUN_PLATFORM } from "@sidereal/sim/gun-platform";
 import { EVA_SUIT_RESOURCES, evaExposureKind } from "@sidereal/sim/eva-suit";
 import { isBreathablePressure } from "@sidereal/sim/compartment-pressure";
@@ -564,6 +565,7 @@ export function handleShipDestruction(
 /** How the cause of the damage to a part begins that was stripped to mend another one. */
 export const STRIPPED = "strip:";
 /** Damage a placed component (`mount:<id>`) of the prefab ship `shipId`. */
+const WHOLE_HIT = { share: 1, vitalS: 0 };
 export function damageComponent(
   ctx: Context,
   shipId: string,
@@ -572,6 +574,8 @@ export function damageComponent(
   disclose: boolean,
   cause: LifecycleCause = { causationId: "damage:" + shipId },
   armorMultiplier = 1,
+  /** What of it counts, and how long a part lasts at least that the ship cannot do without (s). */
+  { share, vitalS } = WHOLE_HIT,
 ): AppliedDamage {
   if (!objectId.startsWith("mount:")) return NO_DAMAGE;
   const instance = ctx.db.constructionInstance.id.find(shipId);
@@ -587,15 +591,25 @@ export function damageComponent(
   const maxHp = row?.maxHp ?? definition.integrity.hp;
   const before = row?.hp ?? maxHp;
   const platform = !!ctx.db.defensePlatform?.shipId.find(shipId);
-  const hp = Math.max(
-    Math.min(
-      before,
-      leastHealth(ctx.db, shipId, { id: mount.component, hp: maxHp }),
+  const wanted = Math.min(
+    Math.max(
+      0,
+      before - leastHealth(ctx.db, shipId, { id: mount.component, hp: maxHp }),
     ),
-    before -
-      componentHitDamage(damage, definition.integrity.armor, armorMultiplier) *
-        (platform ? GUN_PLATFORM.damageShare : 1),
+    componentHitDamage(damage, definition.integrity.armor, armorMultiplier) *
+      (platform ? GUN_PLATFORM.damageShare : share),
   );
+  const { loss, usedS } = vitalS
+    ? vitalLoss(
+        wanted,
+        maxHp,
+        Number(row?.vitalMicros ?? 0n) / 1e6,
+        Number(ctx.timestamp.microsSinceUnixEpoch) / 1e6,
+        vitalS,
+      )
+    : { loss: wanted, usedS: 0 };
+  // What is left of a part after the last hit is nothing, not a trace.
+  const hp = before - loss < 1e-6 ? 0 : before - loss;
   const applied = before - hp;
   const state = componentDamageState(
     hp,
@@ -637,6 +651,9 @@ export function damageComponent(
       performance: state.performance,
       revision: (row?.revision ?? 0n) + 1n,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+      vitalMicros: vitalS
+        ? BigInt(Math.round(usedS * 1e6))
+        : (row?.vitalMicros ?? 0n),
     };
     if (row) ctx.db.shipComponentDamage.id.update(next);
     else ctx.db.shipComponentDamage.insert(next);

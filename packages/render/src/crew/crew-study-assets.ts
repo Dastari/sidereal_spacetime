@@ -7,6 +7,7 @@ import {
   crewStudyUrl,
 } from "@sidereal/content/crew-study";
 import { CREW_GAITS, crewGaitUrl } from "@sidereal/content/crew-gaits";
+import { lineFree } from "../asset-downloads";
 import { FIRST_FRAME_PATIENCE_MS } from "../first-frame-gate";
 import { parseGaitSet, type GaitSet } from "./crew-gait";
 
@@ -53,6 +54,8 @@ export function loadAllStudyAnimations(scene: Scene) {
         scene.whenReadyAsync(),
         pause(FIRST_FRAME_PATIENCE_MS),
       ]);
+      // On a first visit the ship is still coming in, and its files are needed before these.
+      await lineFree(FIRST_FRAME_PATIENCE_MS);
       for (const wait of [...RETRY_S, undefined]) {
         if (scene.isDisposed) return;
         try {

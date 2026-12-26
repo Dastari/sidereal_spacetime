@@ -618,6 +618,36 @@ function fliesIn(db: Db, shipId: string): DockingPanelState["flies"] {
             : undefined;
 }
 
+/** Why the ship waits, and which other berths it could have now (#1682). */
+function waiting(
+  plan: StationPlan,
+  profile: ShipDockProfile | undefined,
+  status: BerthTraffic,
+  wanted: string,
+  key: string,
+) {
+  // Somebody who waits for any berth gets the first one that is free.
+  if (!wanted) return { free: [], text: undefined };
+  const free = profile
+      ? freeBerths(plan, profile, status, key).free.filter(
+          ({ id }) =>
+            id !== wanted &&
+            (profile.cargoDoors?.length ||
+              shipBerths(plan).find((berth) => berth.id === id)?.kind !==
+                "cargo"),
+        )
+      : [],
+    why = {
+      taken: `Berth ${wanted} is taken.`,
+      closed: `Berth ${wanted} is closed.`,
+      free: `Something is in the way of berth ${wanted}.`,
+    }[berthState(plan, wanted, status)];
+  return {
+    free,
+    text: `${why} ${free.length ? "Wait here, or choose another one." : "Wait at the hold ring."}`,
+  };
+}
+
 /** For the HUD, while the player is in the pilot seat near a station. */
 export function dockingPanel(
   db: Db,
@@ -634,7 +664,8 @@ export function dockingPanel(
   const profile = profileOf(db, shipId),
     middle = middleOf(host);
   const status = traffic(db, host.stationId, shipId);
-  const flies = fliesIn(db, shipId);
+  const flies = fliesIn(db, shipId),
+    offersKey = `${host.stationId}@${shipId}`;
   const base = {
     stationId: host.stationId,
     station: host.name,
@@ -650,6 +681,22 @@ export function dockingPanel(
       ship = motionInStation(host, motion);
     const bay =
       claim.phase === "docked" ? cargoBayAt(plan, claim.berthId) : undefined;
+    if (claim.phase === "hold") {
+      const { free, text } = waiting(
+          plan,
+          profile ?? undefined,
+          status,
+          claim.wantedBerthId,
+          offersKey,
+        ),
+        approach = approachAdvice(plan, claim, undefined, ship);
+      return {
+        ...base,
+        phase: claim.phase,
+        free,
+        approach: { ...approach, text: text ?? approach.text },
+      };
+    }
     return {
       ...base,
       cargo: bay && cargoAtBay(db, shipId, host.stationId, bay.id),
@@ -682,8 +729,7 @@ export function dockingPanel(
   }
   // The berth is free again before the ship is clear of the others.
   if (flies && flies !== "in") return { ...base, phase: "departing", flies };
-  const berths =
-    profile && freeBerths(plan, profile, status, `${host.stationId}@${shipId}`);
+  const berths = profile && freeBerths(plan, profile, status, offersKey);
   return {
     ...base,
     phase: "",

@@ -9,6 +9,7 @@ import {
   stepTarget,
   targetAt,
   targetCourse,
+  targetDetails,
   targetReadings,
   targetView,
   type Observer,
@@ -310,4 +311,35 @@ it("calls stations and gates in range, with the free berths of the one that answ
   expect(commsContacts(world().db, { ...from, x: 40_000 }, undefined)).toEqual(
     [],
   );
+});
+
+it("says that a larger hull takes less from the guns of the own ship, and only then", () => {
+  const about = (own: string, other: string, pose: Observer["pose"] = "helm") =>
+    targetDetails(
+      world({
+        visibleShipDescriptions: table(
+          "shipId",
+          [
+            ["mine", own],
+            ["other", other],
+          ].map(([shipId, prefab]) => ({
+            shipId,
+            displayName: "Ship",
+            publishedExteriorAssetId: "prefab:" + prefab,
+            appearanceRevision: 1n,
+          })),
+        ),
+        visibleShipTows: table("shipId"),
+      }),
+      "space:ship:other",
+      { ...from, pose },
+      places,
+    )!.about;
+  const small = "fed.s.wren-plan",
+    large = "fed.l.bastion-plan";
+  expect(about(small, large)).toContain("takes 38 % less from your guns");
+  expect(about(small, small)).toBeUndefined();
+  expect(about(large, small)).toBeUndefined();
+  // Out in a suit the ship does not shoot.
+  expect(about(small, large, "space")).toBeUndefined();
 });

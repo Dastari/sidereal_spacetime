@@ -3,7 +3,7 @@ import type world from "./index";
 import { ABILITY_RULES } from "@sidereal/content/progression";
 import { impactedMount, partDistanceM } from "@sidereal/sim/ship-defense";
 import { GUN_PLATFORM } from "@sidereal/sim/gun-platform";
-import { CAPTAIN } from "@sidereal/sim/ship-captain";
+import { CAPTAIN, pirateShotShare } from "@sidereal/sim/ship-captain";
 import { prefabShipObjects } from "@sidereal/sim/prefab-deck-objects";
 import { prefabEvaModel, type P2 } from "@sidereal/sim/eva";
 import {
@@ -11,12 +11,14 @@ import {
   voxelCellKey,
   voxelToMetresCenter,
 } from "@sidereal/sim/ship-voxel-damage";
+import { SHIP_FIGHT, sizeShare } from "@sidereal/sim/ship-fight";
 import { settleHullHit } from "@sidereal/sim/hull-holes";
 import { writeHullDamage } from "./ship-voxel-damage";
 import { resolveShipStrike } from "./ship-shields";
 import { calledPart, calledPartBroke } from "./ability-state";
 import { damageComponent } from "./combat-damage";
 import { isOwnStation } from "./own-station";
+import { levelAboard } from "./crew-level";
 import { isShipLost } from "./ship-lost";
 import { damageShipFactoryMachinesAtImpact } from "./factory-lines";
 import { shipPrefabBinding } from "./ship-logic";
@@ -25,6 +27,7 @@ import { isShipLockedInTransit } from "./transit-gate";
 import { shipsActivelyDocked } from "./eva-docking";
 import { wakeShipPower } from "./ship-rest";
 import { hitInField } from "./supercruise";
+import { vitalMounts } from "./helm-damage";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 const NEVER = 0xffffffffffffffffn;
@@ -70,11 +73,12 @@ export function applyShipStrike(
     isShipLockedInTransit(ctx.db, victimId)
   )
     return "Blocked";
-  if (ctx.db.defensePlatform?.shipId.find(shipId))
-    amount *= GUN_PLATFORM.shotShare;
+  const platform = !!ctx.db.defensePlatform?.shipId.find(shipId);
+  if (platform) amount *= GUN_PLATFORM.shotShare;
   const patrol = !!ctx.db.patrolShip?.shipId.find(shipId);
-  if (patrol || ctx.db.pirateShip?.shipId.find(shipId))
-    amount *= CAPTAIN.shotShare;
+  if (patrol) amount *= CAPTAIN.shotShare;
+  else if (ctx.db.pirateShip?.shipId.find(shipId))
+    amount *= pirateShotShare(levelAboard(ctx, victimId));
   const destroyed = new Set(
     [...ctx.db.shipComponentDamage.by_ship.filter(victimId)]
       .filter((d) => d.hp <= 0)
@@ -104,21 +108,32 @@ export function applyShipStrike(
     kind,
     objectId,
     outward,
+    SHIP_FIGHT.shieldShare,
   );
+  // A station has no size class, and neither has a gun platform, which belongs to one.
+  const from = platform
+      ? undefined
+      : shipPrefabBinding(ctx.db, shipId)?.doc.sizeClass,
+    size = from ? sizeShare(from, other.doc.sizeClass) : 1,
+    physical = result.physical * size;
   const structure =
     // The hull of a player's station is as solid as that of the big ones.
-    result.physical > 0 && !isOwnStation(ctx.db, victimId)
-      ? strikeHull(ctx, victimId, other, local, result.physical, outward)
+    physical > 0 && !isOwnStation(ctx.db, victimId)
+      ? strikeHull(ctx, victimId, other, local, physical, outward)
       : undefined;
-  const penetration = structure?.penetration ?? result.physical;
+  const penetration = structure?.penetration ?? physical;
   const cause = {
     causationId,
     actorId: ctx.db.station?.shipId.find(shipId)?.occupantId,
   };
   const damage =
     penetration > 0
-      ? damageComponent(ctx, victimId, objectId, penetration, false, cause)
-          .damage
+      ? damageComponent(ctx, victimId, objectId, penetration, false, cause, 1, {
+          share: SHIP_FIGHT.partShare,
+          vitalS: vitalMounts(other.doc).includes(objectId)
+            ? SHIP_FIGHT.vitalS / size
+            : 0,
+        }).damage
       : 0;
   const core =
     damage > 0 &&
@@ -146,7 +161,7 @@ export function applyShipStrike(
           victimId,
           structure?.deckIndex ?? 0,
           structure?.centre ?? local,
-          penetration,
+          penetration * SHIP_FIGHT.partShare,
           cause,
         )
       : [];
