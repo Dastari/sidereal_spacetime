@@ -22,15 +22,19 @@ const LINE_MS = 70;
 export function createSheetView(
   source: ScreenSource,
   leave: () => void,
+  /** A text screen has typed another line: called while it is painted. */
+  line?: () => void,
 ): ScreenView {
   let id = "",
     page = 0,
     pages = 1,
     began = 0,
+    lines = 0,
     ui: CanvasUI | undefined;
   const turn = (next: number) => {
     page = Math.min(pages - 1, Math.max(0, next));
     began = performance.now();
+    lines = 0;
     ui?.invalidate();
   };
   return {
@@ -39,7 +43,7 @@ export function createSheetView(
       const sheet = source.sheet();
       if (sheet.id !== id) {
         id = sheet.id;
-        page = 0;
+        page = lines = 0;
         began = performance.now();
       }
       const room = drawScreenFrame(on, look, {
@@ -50,8 +54,12 @@ export function createSheetView(
         look.text && !on.reducedMotion()
           ? 1 + Math.floor((performance.now() - began) / LINE_MS)
           : Infinity;
-      if (typed < 12) on.wake(LINE_MS);
-      pages = drawSheet(on, room, sheet, { page, turn, typed });
+      const shown = (count: number, of: number) => {
+        if (typed === Infinity) return;
+        if (count < of) on.wake(LINE_MS);
+        for (; lines < count; lines++) line?.();
+      };
+      pages = drawSheet(on, room, sheet, { page, turn, typed, shown });
       page = Math.min(page, pages - 1);
       const wake = source.wake?.();
       if (wake !== undefined) on.wake(wake);

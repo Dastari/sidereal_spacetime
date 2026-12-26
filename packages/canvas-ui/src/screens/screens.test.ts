@@ -84,6 +84,7 @@ function open(
   theme: ScreenTheme,
   viewer: WorldScreen["viewer"] = "own",
   view?: () => ScreenView,
+  still = true,
 ) {
   const { g, said } = paper(),
     faults: string[] = [],
@@ -92,7 +93,7 @@ function open(
     makeView = vi.fn(view ?? (() => createSheetView(source, leave))),
     screen = sampleScreen(size, theme, page, viewer);
   const host = createScreenPage({
-    ...{ view: makeView, leave, reducedMotion: () => true },
+    ...{ view: makeView, leave, reducedMotion: () => still },
     room: () => source.room(),
     watch: {
       small: (text, px) => faults.push(`"${text}" at ${px}`),
@@ -219,4 +220,28 @@ test("a briefing says nothing before it was read, and fits when it was", () => {
   expect(page.said).toContain(briefing.headline);
   for (const each of Object.values(SAMPLE_BRIEFINGS))
     expect(briefingFaults(each)).toEqual([]);
+});
+
+test("an old terminal tells each line of its list once, and others tell none", () => {
+  for (const [theme, still, told] of [
+    ["riftjack", false, 3],
+    ["riftjack", true, 0],
+    ["plain", false, 0],
+  ] as const) {
+    const line = vi.fn(),
+      source = {
+        sheet: () => ({
+          ...{ id: "list", title: "List", icon: "dash" as const },
+          tiles: ["One", "Two", "Three"].map((label) => ({ id: label, label })),
+        }),
+        room: () => ({ title: "List", icon: "dash" as const }),
+      },
+      page = open(
+        ...(["shop", SAMPLE_SIZES[4], theme, "own"] as const),
+        () => createSheetView(source, () => {}, line),
+        still,
+      );
+    for (let i = 0; i < 12; i++) page.paint();
+    expect(line).toHaveBeenCalledTimes(told);
+  }
 });

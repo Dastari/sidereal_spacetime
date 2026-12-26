@@ -13,6 +13,7 @@ import {
   powerRoomPage,
   type RoomGood,
   type RoomPage,
+  screenLook,
   type ScreenPageHost,
   type ScreenSource,
   shopRoomPage,
@@ -108,7 +109,12 @@ interface Glasses {
 }
 
 /** What can be heard of a screen that this player uses, at the place of the glass. */
-export type ScreenSound = "screen-open" | "screen-key" | "screen-leave";
+export type ScreenSound =
+  | "screen-open"
+  | "screen-key"
+  | "screen-leave"
+  /** A text terminal has typed another line of its list. */
+  | "screen-line";
 
 export function createPageScreens(options: {
   view(): Glasses | undefined | null;
@@ -116,9 +122,13 @@ export function createPageScreens(options: {
   reducedMotion(): boolean;
   /** What a shop has on its shelves now. */
   goods(shopId: string): readonly RoomGood[];
-  heard?(sound: ScreenSound, screenId: string): void;
+  heard?(sound: ScreenSound, screenId: string, textTerminal?: boolean): void;
 }) {
   let now: { id: string; source: ScreenSource } | undefined;
+  /** The old terminals that only show text. */
+  const textual = new Set<string>();
+  const heard = (sound: ScreenSound, id: string) =>
+    options.heard?.(sound, id, textual.has(id));
   const page = () =>
     now &&
     (options.view()?.pageScreenDrawing(now.id) as ScreenPageHost | undefined);
@@ -129,20 +139,25 @@ export function createPageScreens(options: {
         return now?.id;
       },
     },
-    drawing: (_screen: WorldScreen): ScreenPageHost =>
-      createScreenPage({
+    drawing({ id, theme }: WorldScreen): ScreenPageHost {
+      if (screenLook(theme).text) textual.add(id);
+      else textual.delete(id);
+      return createScreenPage({
         view: ({ id }) =>
           now?.id === id
-            ? createSheetView(now.source, options.leave)
+            ? createSheetView(now.source, options.leave, () =>
+                heard("screen-line", id),
+              )
             : undefined,
         room: (screen) => roomPage(screen, options.goods),
         leave: options.leave,
         reducedMotion: options.reducedMotion,
-      }),
+      });
+    },
     /** The player uses this screen. What comes back stands where a window would. */
     open(id: string, source: ScreenSource): CanvasServiceView {
       now = { id, source };
-      options.heard?.("screen-open", id);
+      heard("screen-open", id);
       const at = (e: { clientX: number; clientY: number }) =>
         options.view()?.pageScreenPoint(e, id);
       return {
@@ -154,7 +169,7 @@ export function createPageScreens(options: {
             pointer(kind, e) {
               const spot = kind === "leave" ? undefined : at(e);
               if (kind === "down" && spot && page()?.cursor() === "pointer")
-                options.heard?.("screen-key", id);
+                heard("screen-key", id);
               page()?.input?.(
                 kind === "leave" || !spot
                   ? { kind: "leave" }
@@ -189,7 +204,7 @@ export function createPageScreens(options: {
     /** Something on the page is new: no wait for the next look at it. */
     changed: () => page()?.ui?.invalidate(),
     close() {
-      if (now) options.heard?.("screen-leave", now.id);
+      if (now) heard("screen-leave", now.id);
       now = undefined;
     },
   };

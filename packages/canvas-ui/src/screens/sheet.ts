@@ -119,6 +119,8 @@ export function drawSheet(
     turn: (page: number) => void;
     /** So many tiles are on the glass by now. */
     typed?: number;
+    /** Told how many of the tiles of this page were drawn, and of how many. */
+    shown?: (count: number, of: number) => void;
   },
 ): number {
   const upright = r.h > r.w,
@@ -130,9 +132,9 @@ export function drawSheet(
   // whether the rest needs a second page.
   const above = (rows: number) =>
     rows ? { ...r, h: r.h - rows * KEY_H - (rows - 1) * GAP - 10 } : r;
-  let leaves = leavesOf(ui, above(keyRows), sheet, upright, at.typed);
+  let leaves = leavesOf(ui, above(keyRows), sheet, upright, at);
   if (leaves.length > 1 && !keyRows)
-    leaves = leavesOf(ui, above(1), sheet, upright, at.typed);
+    leaves = leavesOf(ui, above(1), sheet, upright, at);
   const pages = leaves.length,
     page = Math.min(at.page, pages - 1);
   leaves[page]!();
@@ -147,7 +149,13 @@ function leavesOf(
   r: Rect,
   sheet: ScreenSheet,
   upright: boolean,
-  typed = Infinity,
+  {
+    typed = Infinity,
+    shown,
+  }: {
+    typed?: number;
+    shown?: (count: number, of: number) => void;
+  } = {},
 ): Leaf[] {
   const { picture, figure } = sheet,
     tiles = sheet.tiles ?? [],
@@ -182,9 +190,11 @@ function leavesOf(
     return Array.from(
       { length: Math.ceil(tiles.length / cells.each) },
       (_, n) => {
-        const from = n * cells.each;
+        const from = n * cells.each,
+          of = Math.min(cells.each, tiles.length - from);
         return () => {
           before();
+          shown?.(Math.min(of, typed), of);
           tiles
             .slice(from, from + Math.min(cells.each, typed))
             .forEach((tile, i) =>
