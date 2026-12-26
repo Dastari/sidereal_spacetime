@@ -1,3 +1,4 @@
+import { plainPartId, technologyOf } from "./technology";
 import { isContraband } from "./contraband";
 import { shipPart } from "./ship-part-items";
 import { FACTORY_PROFILES, transportFor } from "./factory";
@@ -143,7 +144,16 @@ it("assigns distinct stock and plant models and exposes compatible glTF ports", 
     p.model.includes("industry/r002/"),
   );
   expect(assets.length).toBeGreaterThan(0);
-  expect(new Set(assets.map((p) => p.model)).size).toBe(assets.length);
+  // A charged crystal keeps the cut crystal mesh. Better parts without a dedicated
+  // industrial preview keep the corresponding ordinary component mesh.
+  expect(catalog.get("charged-crystal")!.model).toBe(
+    catalog.get("phase-quartz-lattice")!.model,
+  );
+  const base = assets.filter((p) => technologyOf(p.id) === 1 && !p.charged);
+  expect(new Set(base.map((p) => p.model)).size).toBe(base.length);
+  for (const p of assets)
+    if (technologyOf(p.id) > 1)
+      expect(p.model).toBe(catalog.get(plainPartId(p.id))!.model);
   for (const facility of Object.keys(
     FACILITIES,
   ) as (keyof typeof FACILITIES)[]) {

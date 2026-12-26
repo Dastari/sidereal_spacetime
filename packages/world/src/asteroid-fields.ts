@@ -1,3 +1,4 @@
+import { isGoodOpen } from "@sidereal/content/technology";
 import { veinGrades } from "@sidereal/content/material-grades";
 import { perEconomy } from "@sidereal/content/economy-factors";
 import { FIELDS as FIELD_RULES } from "@sidereal/content/economy-private";
@@ -163,7 +164,9 @@ interface CompiledSystemFields {
   readonly cellCache: Map<string, readonly ProceduralFieldRock[]>;
 }
 
-const fieldTuning = perEconomy(() => JSON.stringify(FIELD_RULES));
+const fieldTuning = perEconomy(() =>
+  JSON.stringify([FIELD_RULES, isGoodOpen("titanium-ore")]),
+);
 const FIELD_CACHE = new Map<string, CompiledSystemFields>();
 const MAX_CACHE_SYSTEMS = 32;
 const MAX_CACHED_CELLS_PER_SYSTEM = 1024;
@@ -250,15 +253,22 @@ function readFields(
     if (!isProceduralField(field)) continue;
     const adjusted = {
       ...field,
-      materials: field.materials?.map((m) => ({
-        ...m,
-        chancePct: Math.min(100, m.chancePct * FIELD_RULES.veins),
-        richness: {
-          small: m.richness.small * FIELD_RULES.richness,
-          medium: m.richness.medium * FIELD_RULES.richness,
-          large: m.richness.large * FIELD_RULES.richness,
-        },
-      })),
+      materials: field.materials
+        ?.filter((m) => isGoodOpen(m.materialId))
+        .map((m) => ({
+          ...m,
+          chancePct: Math.min(
+            100,
+            m.chancePct *
+              FIELD_RULES.veins *
+              (m.materialId === "copper-ore" ? FIELD_RULES.copper : 1),
+          ),
+          richness: {
+            small: m.richness.small * FIELD_RULES.richness,
+            medium: m.richness.medium * FIELD_RULES.richness,
+            large: m.richness.large * FIELD_RULES.richness,
+          },
+        })),
       finds: field.finds?.map((f) => ({
         ...f,
         chancePct: Math.min(

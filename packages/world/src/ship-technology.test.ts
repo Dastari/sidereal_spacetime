@@ -1,6 +1,8 @@
 /** The server with technology 3 open: what a ship owner may fit, by level. */
 import { beforeAll, expect, it, vi } from "vitest";
 vi.mock("@sidereal/content/technology-open", () => ({ OPEN_TECHNOLOGY: 3 }));
+import { setEconomyFactors } from "@sidereal/content/economy-factors";
+setEconomyFactors({ "setting:workshop:technology": { price: 3 } });
 
 import * as worldModule from "./index";
 import { KEYSTONE_FURNISH } from "@sidereal/content/station-furnish";

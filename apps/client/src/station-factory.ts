@@ -1,6 +1,7 @@
 import { SKILL_RANKS } from "@sidereal/content/progression";
 import { economyFactors } from "@sidereal/content/economy-factors";
 import { orderChoice, gradeHint } from "@sidereal/content/material-grades";
+import { levelProgress } from "@sidereal/sim/progression";
 import { itemKey } from "@sidereal/content/material-stock";
 /**
  * Machines and belts of a station or a ship in the client (#565): the machine beside the
@@ -335,7 +336,8 @@ export const namedLine = (
       ...Object.fromEntries(
         floor.state.layout.machines.map((m) => [
           m.id,
-          machineName(m.facility, m.size),
+          machineName(m.facility, m.size) +
+            (m.technology ? " T" + m.technology : ""),
         ]),
       ),
       // What a player built has no names of its own.
@@ -626,6 +628,12 @@ export function openMachineService(
               ...(id === laneId && {
                 recipes,
                 gradeHint: hint,
+                makerLevel: levelProgress(
+                  Number(
+                    [...(connection.db.ownProgress?.iter() ?? [])][0]
+                      ?.experience ?? 0n,
+                  ),
+                ).level,
                 pending,
                 refused,
                 keeps: lineDesign(row.designId)?.public

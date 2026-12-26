@@ -845,7 +845,8 @@ export function repairQueueSteps(
         0,
         options.availableOf(partItemId) - (usedParts[partItemId] ?? 0),
       ) >= 1;
-    if (havePart) {
+    // A wrecked advanced module must be replaced. Raw stock cannot bypass its plan and tooling.
+    if (havePart || (destroyed && technologyOf(mount.component) > 1)) {
       usedParts[partItemId] = (usedParts[partItemId] ?? 0) + 1;
       materialBill[partItemId] = 1;
     } else {

@@ -10,6 +10,8 @@ import {
   stepFieldRespawns,
 } from "./asteroid-fields";
 vi.mock("@sidereal/content/technology-open", () => ({ OPEN_TECHNOLOGY: 5 }));
+import { setEconomyFactors } from "@sidereal/content/economy-factors";
+setEconomyFactors({ "setting:workshop:technology": { price: 5 } });
 import * as worldModule from "./index";
 import { held, miner } from "./mining-test-field";
 import { stepRockPieces, type RockPieceRow } from "./rock-pieces";

@@ -23,7 +23,7 @@ function setting(
   return () => entry.read(economyFactors());
 }
 export const grades = {
-  technology: setting("technology", "Open technology", "technology", 5, 1, 5),
+  technology: setting("technology", "Open technology", "technology", 1, 1, 5),
   shop: setting("shop", "Highest technology sold", "technology", 2, 1, 2),
   wreck: setting(
     "wreck",
@@ -60,6 +60,22 @@ export const grades = {
     1024,
     1,
     1024,
+  ),
+  acceleratedFrom: setting(
+    "weapon-start",
+    "G3 weapon growth above level",
+    "level",
+    40,
+    1,
+    50,
+  ),
+  acceleratedBy: setting(
+    "weapon-rate",
+    "G3 weapon levels per extra maker level",
+    "levels",
+    2,
+    1,
+    10,
   ),
   weapon: [30, 45, 60].map((n, i) =>
     setting(
