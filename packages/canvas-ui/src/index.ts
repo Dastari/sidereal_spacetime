@@ -182,7 +182,7 @@ import {
 } from "./ground-loot";
 import type { GroundItemLabel } from "@sidereal/render/ground-items";
 import type { LocalLightLimit } from "@sidereal/render/local-light-budget";
-import type { FogMotion } from "@sidereal/render/render-quality";
+import type { QualityControls, Preset } from "@sidereal/render/render-quality";
 import { flightButtons, topHudLayout } from "./system-menu-layout";
 import type {
   AntialiasingSettings,
@@ -459,7 +459,7 @@ export type GameUIState = {
   graphics?: GraphicsSettings;
   antialiasing?: AntialiasingSnapshot;
   localLightLimit?: LocalLightLimit;
-  fogMotion?: FogMotion;
+
   combat?: {
     enabled: boolean;
     active: boolean;
@@ -705,7 +705,8 @@ export type GameUIActions = FireActions &
     renderBackend?: (value: RenderBackendChoice) => void;
     applyRenderBackend?: () => void;
     localLightLimit?: (limit: LocalLightLimit) => void;
-    fogMotion?: (motion: FogMotion) => void;
+    readQuality?:()=>QualityControls|undefined;
+    qualityHint?:()=>Preset|undefined;
     combat?: () => void;
     readHelmAim?: () => HelmAim | undefined;
     rearmShip?: (intent: RearmIntent) => void;
@@ -1996,6 +1997,7 @@ export function createGameUI(
   let lastService: CanvasServiceView | undefined =
     currentActions.readService?.();
   let lastGraphicsAntialiasing: AntialiasingSnapshot | undefined;
+  let graphicsTimer:ReturnType<typeof setTimeout>|undefined;
   let lastGraphicsBackend: RenderBackendSnapshot | undefined;
   let skippedUnchanged = 0;
   const onUi = ({ x, y, w, h }: Rect): Rect => ({
@@ -2183,9 +2185,7 @@ export function createGameUI(
               apply: actions.applyRenderBackend,
             }
           : undefined,
-        state.fogMotion && actions.fogMotion
-          ? { state: state.fogMotion, set: actions.fogMotion }
-          : undefined,
+        systemMenu.tab==="Graphics"?currentActions.readQuality?.():undefined,
       ],
       audio: { mix: state.audio, set: actions.audio },
       vessel: {
@@ -3844,6 +3844,7 @@ export function createGameUI(
     if (menu) {
       const underneath = ui.hits.length;
       drawSystemMenu();
+      if(systemMenu.tab==="Graphics" && !graphicsTimer)graphicsTimer=setTimeout(()=>{graphicsTimer=undefined;if(menu&&systemMenu.tab==="Graphics")ui.invalidate()},500);
       // The menu owns focus and pointer input. The HUD below stays visible.
       ui.hits.splice(0, underneath);
     }
@@ -4006,6 +4007,8 @@ export function createGameUI(
             liveObjectDetailsActions.action(id);
         },
       });
+    const lower=!menu&&state.status==="ready"&&currentActions.qualityHint?.();
+    if(lower)ui.text("Slow picture · Try "+lower.toUpperCase()+" in Graphics",24,topHud.bottom+8,13,palette.muted,w-48);
     const disabledVisuals = diagnostics.disabled();
     if (disabledVisuals.length)
       ui.text(
@@ -4253,6 +4256,7 @@ export function createGameUI(
       inventory?.dispose();
       objectDetails?.dispose();
       networkInfo.close();
+      clearTimeout(graphicsTimer);
       diagnostics.dispose();
       ui.dispose();
     },

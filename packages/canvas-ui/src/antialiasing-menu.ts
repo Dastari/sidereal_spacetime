@@ -40,6 +40,7 @@ export function drawAntialiasingMenu(
   ui: CanvasUI,
   r: Pick<Rect, "x" | "y" | "w">,
   controls?: AntialiasingControls,
+  base?: AntialiasingSettings,
 ) {
   const state = controls?.state;
   const mode = state?.requested.mode ?? "off";
@@ -52,6 +53,7 @@ export function drawAntialiasingMenu(
     { ...r, y },
     {
       label: "Antialiasing",
+      reset:base && mode!==base.mode?()=>controls?.set({mode:base.mode}):undefined,
       description: state
         ? state.pending
           ? "Preparing…"
@@ -79,6 +81,7 @@ export function drawAntialiasingMenu(
     { ...r, y },
     {
       label: "MSAA samples",
+      reset:base&&state?.requested.samples!==base.samples?()=>controls?.set({samples:base.samples}):undefined,
       description: sampled ? undefined : "Only used with MSAA.",
       controlWidth: 200,
       control: (box) =>

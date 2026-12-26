@@ -1,0 +1,114 @@
+import { LOCAL_LIGHT_LIMITS,type LocalLightLimit } from "@sidereal/render/local-light-budget";
+import {CHOICES, NEXT_LOAD, FEATURES, LIGHTS, PRESETS, QUALITY, SMOOTHING, type Feature, type Preset, type QualityControls} from "@sidereal/render/render-quality";
+import { drawAntialiasingMenu, type AntialiasingControls } from "./antialiasing-menu";
+import {drawButton,drawSectionHeading} from "./kit/display";
+import {drawSettingRow} from "./kit/forms/settings";
+import {drawSegmented} from "./kit/choices/toggles";
+import {palette,type CanvasUI} from "./toolkit";
+import type {Rect} from "./layout";
+
+type Key=Feature|"local-lights";
+const groups:readonly [string,readonly [Key,string,"Light"|"Medium"|"Heavy",string][]][]=[
+ ["Resolution",[
+ ["renderScale","Render scale","Heavy","More pixels sharpen edges. Above 100% depends on memory."],
+ ]],
+ ["Light and shadow",[
+ ["local-lights","Local lights","Heavy","Cabin and equipment lights drawn at once."],
+ ["shadows","Local shadows","Heavy","How many room lights cast shadows. Walls still block light."],
+ ["lamps","Ship and helmet lamps","Medium","Beams that light nearby surfaces. Your own come first."],
+ ["ssao","Contact shading","Heavy","Darkens close joins. Unavailable with TAA or SSAA."],
+ ["glow","Glow","Heavy","Spreads bright light around lamps and engines."],
+ ["plastic","Plastic finish","Medium","Gives surfaces a moulded finish."],
+ ["clearCoat","Clear coat","Medium","Adds a glossy layer to the plastic finish."],
+ ]],
+ ["Space and weather",[
+ ["fogDetail","Fog detail","Medium","Adds wisps around rocks. The banks stay in place."],
+ ["fogSamples","Fog sampling density","Heavy","More layers smooth the same depth of fog."],
+ ["fogMotion","Moving fog","Heavy","Wakes and swirls. Reduced motion keeps fog still."],
+ ["sky","Moving sky","Heavy","Adds drifting clouds behind the field."],
+ ["stars","Distant stars","Light","Adds pinpoints of light and speed trails."],
+ ["lightning","Lightning light","Light","Lights hulls and rocks. The bolt stays visible."],
+ ]],
+ ["Stations and ships",[
+ ["cameras","Camera pictures","Heavy","Updates per second. Still keeps the last picture."],
+ ["screens","Wall screens","Medium","Updates per second. Alerts and controls stay live."],
+ ["reflections","Reflections","Medium","Mirrors your character on the portrait floor."],
+ ["glass","Glass finish","Light","Adds texture and shine to ship windows."],
+ ["models","Model detail","Medium","How far away fine details remain on room fittings."],
+ ["crowds","Crowds","Heavy","Crew drawn in full detail. Everyone else keeps a marker."],
+ ["technology","Technology detail","Medium","How far away station weapons keep fine detail."],
+ ["scenery","Scenery distance","Medium","How far you see rocks below the flight path."],
+ ["fade","Stipple fade","Light","New objects appear dot by dot."],
+ ]],
+ ["Effects",[
+ ["effects","Screen effects","Medium","Adds storm interference. Warnings and darkness stay on."],
+ ["particles","Extra particles","Medium","Adds space dust and more sparks at impacts."],
+ ["scrap","Flying scrap","Light","Throws chips from hits. Salvage stays visible."],
+ ["exhaust","Exhaust detail","Medium","Adds outer layers to engine jets."],
+ ]],
+ ["Frame rate",[
+ ["frameLimit","Frame limit","Heavy","A lower limit saves power and reduces heat."],
+ ]],
+];
+function caption(key:Key,v:string|number|boolean){
+ if(typeof v==="boolean")return v?"On":"Off";
+ if(typeof v==="string")return v[0]!.toUpperCase()+v.slice(1);
+ if(!v)return key==="frameLimit"?"Free":key==="screens"||key==="cameras"?"Still":"Off";
+ return ["renderScale","models","technology","scenery"].includes(key)?Math.round(v*100)+"%":String(v);
+}
+export function drawQuality(ui:CanvasUI,r:Pick<Rect,"x"|"y"|"w">,controls:QualityControls,lights:LocalLightLimit,setLights?: (v:LocalLightLimit)=>void, aa?:AntialiasingControls){
+ const {value,change,pending,recommended,queued,cpu,gpu,fps}=controls;
+ const {preset}=value,base=QUALITY[preset],smoothing=SMOOTHING[preset];
+ const custom=FEATURES.some(k=>value[k]!==base[k])||lights!==LIGHTS[preset]||!!aa&&(aa.state.requested.mode!==smoothing.mode||aa.state.requested.samples!==smoothing.samples);
+ const apply=(p:Preset)=>{
+ change(QUALITY[p]);
+ setLights?.(LIGHTS[p]);
+ aa?.set(SMOOTHING[p]);
+ ui.invalidate()
+ };
+ let y=r.y;
+ const line=(message:string,color=palette.muted)=>{
+ for(const s of ui.wrap(message,r.w,13,"body")){
+ ui.text(s,r.x,y,13,color,r.w,false,"body");
+ y+=18;
+ }
+ };
+ line([fps?Math.round(fps)+" fps":"Measuring fps…",cpu?"CPU "+cpu.toFixed(1)+" ms":"",gpu?"GPU "+gpu.toFixed(1)+" ms":"",controls.scale<value.renderScale?"Scale limited to "+Math.round(controls.scale*100)+"%":""].filter(Boolean).join("   ·   "),palette.blue);
+ y+=6;
+ const cols=r.w<392?2:4, w=(r.w+6)/cols-6;
+ PRESETS.forEach((p,i)=>{
+ const x=r.x+(i%cols)*(w+6),top=y+Math.floor(i/cols)*65;
+ drawButton(ui,"graphics-preset-"+p,p.toUpperCase(),{x,y:top,w,h:44},()=>apply(p),{selected:preset===p,variant:preset===p?"primary":"secondary",fontSize:15,description:p===recommended?p+" · Recommended":p});
+ if(p===recommended)ui.text("Recommended",x,top+46,12,palette.gold,w,true);
+ });
+ y+=65*(4/cols);
+ const side=r.w>=420;
+ drawButton(ui,"graphics-find",queued?"Test queued":"Find the best settings",{x:r.x,y,w:side?r.w-182:r.w,h:44},()=>{controls.find();ui.invalidate()},{disabled:queued,fontSize:15});
+ if(!side)y+=49;
+ drawButton(ui,"graphics-restore","Restore "+preset.toUpperCase(),{x:side?r.x+r.w-176:r.x,y,w:side?176:r.w,h:44},()=>apply(preset),{disabled:!custom,icon:"rotate-ccw",fontSize:14});
+ y+=52;
+ if(custom)line("Custom · Based on "+preset.toUpperCase(),palette.gold);
+ line("The 10-second test runs at character selection. Your choices stay saved.");
+ if(pending)line("Some changes apply after the next load.",palette.gold);
+ for(const [group,rows] of groups){
+ y+=14;
+ y+=drawSectionHeading(ui,{...r,y,h:18},group)+6;
+ for(const [key,label,cost,note] of rows){
+ const local=key==="local-lights";
+ const current=local?lights:value[key], normal=local?LIGHTS[preset]:base[key];
+ const values:readonly (number|boolean|string)[]=local?LOCAL_LIGHT_LIMITS:CHOICES[key];
+ const options=values.map(v=>({value:String(v),label:caption(key,v)}));
+ const id="graphics-"+(key==="fogMotion"?"fog-motion":key);
+ const select=(choice:string|number|boolean)=>{
+ if(local)setLights?.(choice as LocalLightLimit);
+ else change({[key]:choice});
+ ui.invalidate();
+ };
+ y+=drawSettingRow(ui,id,{...r,y},{label,description:cost+" · "+note+(!local&&NEXT_LOAD.includes(key)?" After the next load.":""),reset:current!==normal?()=>select(normal):undefined,controlWidth:values.length<=3?174:218,control:box=>drawSegmented(ui,id,box,{
+ label,options,value:String(current),change:v=>select(values.find(x=>String(x)===v)!)
+ })});
+ }
+ if(group==="Resolution")y+=drawAntialiasingMenu(ui,{...r,y},aa,smoothing);
+ }
+ return y-r.y;
+}

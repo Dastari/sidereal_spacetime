@@ -147,6 +147,7 @@ export function startCanvasClient(parent: HTMLElement) {
         stageLoading = false;
         stage = createCharacterStage({
           layout: ui.layout,
+          measure:deviceStorage(),
           onInvalidate: invalidateEntry,
           reducedMotion: () =>
             matchMedia("(prefers-reduced-motion: reduce)").matches,
