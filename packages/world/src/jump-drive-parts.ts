@@ -23,6 +23,7 @@ import {
 } from "@sidereal/sim/jump-drive";
 import { ownedGameShipAccess } from "./game-ship-access-authority";
 import { markShipFlightDirty } from "./construction-flight-dirty";
+import { isShipCrew } from "./ship-crew-access";
 import { bumpShipContainer } from "./hull-plans";
 import { transaction } from "./inventory";
 import { spendItemUnit } from "./medkit-use";
