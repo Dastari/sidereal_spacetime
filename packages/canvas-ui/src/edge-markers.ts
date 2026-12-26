@@ -1,12 +1,19 @@
 import { uiTheme } from "@sidereal/ui/theme";
 import type { CanvasUI } from "./toolkit";
 import { drawValueTag } from "./kit/display/hud";
-import { textWidth, nameText } from "./kit/display/text";
+import { nameText } from "./kit/display/text";
 import type { Rect } from "./layout";
 
 export type BearingMarker = {
   kind:
-    "waypoint" | "target" | "selection" | "objective" | "airlock" | "salvage";
+    | "waypoint"
+    | "target"
+    | "threat"
+    | "selection"
+    | "objective"
+    | "airlock"
+    | "salvage"
+    | "exit";
   dx: number;
   dy: number;
   distance: number;
@@ -14,17 +21,33 @@ export type BearingMarker = {
   label?: string;
   /** What to do there, one short line each, under the range. */
   lines?: readonly string[];
+  /** Something is wrong there: the mark turns red. */
+  alert?: boolean;
 };
+const colorOf = (p: Pick<BearingMarker, "kind" | "alert">) =>
+  p.alert ? markerColors.target : markerColors[p.kind];
 /** What the player has selected, in the world and on the map. */
 export const SELECTED_COLOR = "#64eaff";
 export const markerColors = {
   waypoint: "#ffc654",
   target: "#ff6779",
+  threat: "#ff6779",
   selection: SELECTED_COLOR,
   objective: "#ca99ff",
   airlock: uiTheme.colors.signalGreen,
   salvage: "#ff9a4a",
+  exit: uiTheme.colors.text,
 };
+/** Where the ship ends up when the pilot lets go now: a bar across its way with two arrows before it. */
+export function exitBar(c: CanvasRenderingContext2D) {
+  c.moveTo(-9, -7);
+  c.lineTo(9, -7);
+  for (const y of [-2, 4]) {
+    c.moveTo(-6, y + 5);
+    c.lineTo(0, y);
+    c.lineTo(6, y + 5);
+  }
+}
 /** The star of a task, as a path round the origin. */
 export function objectiveStar(c: CanvasRenderingContext2D) {
   for (let i = 0; i < 10; i++) {
@@ -70,6 +93,18 @@ const covers = (r: Rect, x: number, y: number, below: number, half: number) =>
   x - half < r.x + r.w &&
   y + below > r.y &&
   y - ABOVE < r.y + r.h;
+/** Over somebody who speaks: the mark goes up above their words, so that both can be read. */
+export function aboveWords(
+  mark: Texts & { x: number; y: number },
+  words: readonly Rect[],
+) {
+  let { y } = mark;
+  // Words may be stacked, so the lowest first.
+  for (const r of [...words].sort((a, b) => b.y - a.y))
+    if (covers(r, mark.x, y, belowOf(mark), halfOf(mark)))
+      y = r.y - belowOf(mark) - 6;
+  return y;
+}
 /** The nearest height at which a marker at `x` is clear of every panel. */
 function clearHeight(
   x: number,
@@ -172,7 +207,7 @@ export function drawMarker(
   y: number,
 ) {
   const c = ui.ctx,
-    color = markerColors[p.kind];
+    color = colorOf(p);
   c.save();
   c.translate(x, y - 7);
   c.lineJoin = "round";
@@ -184,6 +219,16 @@ export function drawMarker(
       c.lineTo(11, 0);
       c.rotate(Math.PI / 2);
     }
+  } else if (p.kind === "threat") {
+    // A warning triangle.
+    c.moveTo(0, -10);
+    c.lineTo(10, 8);
+    c.lineTo(-10, 8);
+    c.closePath();
+    c.moveTo(0, -3);
+    c.lineTo(0, 2);
+    c.moveTo(0, 4.5);
+    c.lineTo(0, 5.5);
   } else if (p.kind === "selection") {
     for (let i = 0; i < 4; i++) {
       c.moveTo(3, 8);
@@ -203,6 +248,8 @@ export function drawMarker(
     c.lineTo(-3.5, 1.5);
     c.moveTo(3.5, -1.5);
     c.lineTo(3.5, 1.5);
+  } else if (p.kind === "exit") {
+    exitBar(c);
   } else if (p.kind === "salvage") {
     // A crate with a broken corner.
     c.moveTo(3, -8);
@@ -229,11 +276,8 @@ export function drawMarker(
   c.stroke();
   c.restore();
   drawValueTag(ui, rangeLabel(p.distance), x, y + 6, color);
-  if (p.label) {
-    const label = nameText(p.label),
-      w = Math.min(HALF * 2 - 4, textWidth(ui, label, 13));
-    ui.text(label, x - w / 2, y + 6 + NAME, 13, color, w + 1);
-  }
+  // On a plate like the range: bare letters are lost on a light floor.
+  if (p.label) drawValueTag(ui, nameText(p.label), x, y + 6 + NAME, color);
   drawMarkerLines(ui, p, x, y + 6 + (p.label ? NAME * 2 : NAME));
 }
 /** What to do at the place, under its range. */
@@ -249,7 +293,7 @@ export function drawMarkerLines(
       line,
       x,
       y + i * NAME,
-      i ? uiTheme.colors.text : markerColors[p.kind],
+      i ? uiTheme.colors.text : colorOf(p),
     ),
   );
 }

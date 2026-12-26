@@ -802,6 +802,7 @@ it("puts a single small engine between blocks of armour, and leaves its way out 
 // Again (#509): great slabs on sides of 18 m and more (Albatross, Maw, Crest), white corners and squares on
 // the larger Watch ships, a golden line at the foot of Aurelian armour.
 // Doors of the struts and of the stairs in the lower hull of the ships in `ship-landing.ts`.
+// Armour round the drone bays on the roofs of Mule, Albatross and Bastion (#1241).
 // Every plan: frames of the front lights and the spot light (#1717).
 // The plates under the large number on the left fin of the Watch ships lie flat (#1652).
 it("keeps the layers of the approved ship plans as they are", () => {
@@ -826,15 +827,15 @@ it("keeps the layers of the approved ship plans as they are", () => {
     "fed.s.petrel-plan": "46256dcad007e427",
     "fed.m.crest-plan": "455a2a4aad976a9e",
     "fed.l.kestrel-plan": "1fa57fbb770be6cb",
-    "fed.l.bastion-plan": "ccad7cf45f58c4ec",
+    "fed.l.bastion-plan": "d4ce5eadcc605b28",
     "au.s.lumen-plan": "834a2b66065d8914",
     "au.m.crescent-plan": "608e9318b38051fc",
     "au.l.cathedral-plan": "20d99e61a5920b69",
-    "ind.m.mule-plan": "0a9520aefa6b33c6",
+    "ind.m.mule-plan": "f2631e04252f848a",
     "cry.m.shard-plan": "7f9e1855c3e560ee",
     "rj.m.marauder-plan": "6298c824567e4147",
     "fed.m.heron-plan": "5e3aaec181dc60c9",
-    "fed.l.albatross-plan": "fb6282741d2bdaca",
+    "fed.l.albatross-plan": "d3e28cbbb9a90b52",
     "rj.l.maw-plan": "18721150c380eebb",
     "rj.s.jackal-plan": "394dfce2503914db",
     "cw.s.patrol-plan": "2ac8f15bc8af5e5c",

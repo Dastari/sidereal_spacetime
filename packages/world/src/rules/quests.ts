@@ -367,7 +367,7 @@ function knowsTheWay(ctx: Db, owner: Context["sender"], quest: StepQuest) {
   return quest.steps.every((_, step) => {
     // `station:<plan>`, `place:<plan>.<room>` or `person:<plan>.<name>`
     const plan = /^(?:station|place|person):([^.]+)/.exec(
-      leadsTo(quest, step, true),
+      leadsTo(quest, step, true, () => 0),
     )?.[1];
     return !plan || known.has(plan);
   });
@@ -825,8 +825,32 @@ export function questOfferOf(ctx: Db, ref: string) {
       : (quest.repeatMinutes ?? 0),
   };
 }
-const leadsTo = (quest: StepQuest, step: number, ready: boolean) => {
+const leadsTo = (
+  quest: StepQuest,
+  step: number,
+  ready: boolean,
+  has: (item: string) => number,
+) => {
   const now = quest.steps[step];
+  // Without the thing there is nothing to do at the place itself.
+  if (
+    now?.leads &&
+    !ready &&
+    !("takes" in now && now.takes && has(now.takes.item) >= now.takes.count)
+  )
+    return now.leads;
+  // What they have cut lies in the crate of their ship: not back to the rocks for it.
+  if (
+    now?.kind === "bring" &&
+    quest.steps.some(
+      (s, i) =>
+        i < step &&
+        s.kind === "deed" &&
+        s.deed === "mine" &&
+        s.item === now.item,
+    )
+  )
+    return `person:${quest.giver}`;
   // Back to its giver only with all of it. Rock is cut in the field near
   // them; the rest may come from anywhere.
   if (
@@ -882,7 +906,7 @@ function stepRow(ctx: Db, row: QuestRow) {
         steps.length <= row.step && !over
           ? [...steps, { text: REPORT, done: false, have: 0, of: 0 }]
           : steps,
-      leadsTo: over ? "" : leadsTo(quest, row.step, state === "ready"),
+      leadsTo: over ? "" : leadsTo(quest, row.step, state === "ready", has),
       music: over ? "" : questMusicOf(quest, row.step),
     },
   ];

@@ -185,6 +185,15 @@ const OUTSIDE_SINCE: Readonly<Record<string, number>> = {
   "rj.m.marauder": 5,
   "fed.m.wayfarer": 3,
 };
+/** A drone bay came onto the roof with this revision (#1241); a ship of an older one has none. */
+const DRONE_BAY_SINCE: Readonly<Record<string, number>> = {
+  "ind.m.mule-plan": 4,
+  "fed.l.albatross-plan": 3,
+  "fed.l.bastion-plan": 3,
+};
+/** What came with it. The other two had their sensor console before. */
+const ofDroneBay = (doc: ShipPrefabDocumentV1, id: string) =>
+  id === "drones" || (id === "sensors" && doc.id === "ind.m.mule-plan");
 /** The first revision with front lights and a spot light (#1717). The ones before look the same without them. */
 const LAMPS_SINCE: Readonly<Record<string, number>> = {
   "au.l.cathedral-plan": 3,
@@ -222,7 +231,10 @@ const unlit = new WeakMap<ShipPrefabDocumentV1, ShipPrefabDocumentV1>();
 function withoutLamps(doc: ShipPrefabDocumentV1) {
   let plain = unlit.get(doc);
   if (!plain) {
-    const mounts = doc.mounts.filter((m) => !isShipLamp(m.component));
+    const bay = doc.id in DRONE_BAY_SINCE;
+    const mounts = doc.mounts.filter(
+      (m) => !isShipLamp(m.component) && !(bay && ofDroneBay(doc, m.id)),
+    );
     unlit.set(doc, (plain = { ...doc, mounts }));
   }
   return plain;

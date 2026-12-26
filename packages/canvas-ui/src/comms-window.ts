@@ -8,7 +8,8 @@ import { drawListRow } from "./kit/data/list-row";
 import { scrollState, scrollView } from "./kit/overlays/parts";
 import type { Rect } from "./layout";
 import { palette, type CanvasUI } from "./toolkit";
-import { WindowStack } from "./windows";
+import { WIDE_ROOM } from "./input/touch-controls";
+import { around, WindowStack } from "./windows";
 
 export interface CommsContact {
   /** The key it is selected by. */
@@ -36,6 +37,8 @@ const ID = "comms",
 const who = (contacts: readonly CommsContact[]) =>
   contacts.map(({ id, state }) => id + (state?.text ?? "")).join("|");
 
+/** In the low window above the stick of a phone. */
+const LOW_ROW = 46;
 const rowHeight = (ui: CanvasUI) => (ui.pointerType === "touch" ? 56 : 48);
 /** Everybody who answers, or that nobody does. Returns the height. */
 export function drawCommsRows(
@@ -43,6 +46,7 @@ export function drawCommsRows(
   r: Rect,
   contacts: readonly CommsContact[],
   choose: (id: string) => void,
+  columns = 1,
 ) {
   if (!contacts.length) {
     drawText(ui, "No station or gate is in range.", r.x, r.y + 4, {
@@ -52,12 +56,18 @@ export function drawCommsRows(
     });
     return 28;
   }
-  const h = rowHeight(ui);
+  const h = columns > 1 ? LOW_ROW : rowHeight(ui),
+    w = (r.w - (columns - 1) * 12) / columns;
   contacts.forEach(({ id, name, kind, icon, range, state }, i) =>
     drawListRow(
       ui,
       "comms-" + id,
-      { x: r.x, y: r.y + i * h, w: r.w, h },
+      {
+        x: r.x + (i % columns) * (w + 12),
+        y: r.y + Math.floor(i / columns) * h,
+        w,
+        h,
+      },
       {
         title: name,
         detail: state ? `${kind} · ${state.text}` : kind,
@@ -68,7 +78,7 @@ export function drawCommsRows(
       },
     ),
   );
-  return contacts.length * h;
+  return Math.ceil(contacts.length / columns) * h;
 }
 
 export function createCommsWindow(
@@ -122,20 +132,26 @@ export function createCommsWindow(
       ui.invalidate();
       return true;
     },
-    draw() {
+    /** `room`: where it may stand while thumbs steer. */
+    draw(room?: Rect) {
       const pane = stack.windows[0];
       if (!pane) return;
       const contacts = read(),
-        row = rowHeight(ui);
-      const short = ui.height < 560,
-        bounds = short
+        columns = room && room.w >= WIDE_ROOM ? 2 : 1,
+        row = columns > 1 ? LOW_ROW : rowHeight(ui),
+        foot = columns > 1 ? 4 : PAD;
+      const bounds = room
+        ? around(room)
+        : ui.height < 560
           ? { x: 0, y: 0, w: ui.width, h: ui.height - 90 }
           : undefined;
       stack.resize(ID, {
-        w: WIDTH,
+        w: room?.w ?? WIDTH,
         h: Math.min(
-          480,
-          TOP + PAD + (contacts.length ? contacts.length * row : 44),
+          room?.h ?? 480,
+          TOP +
+            foot +
+            (contacts.length ? Math.ceil(contacts.length / columns) * row : 44),
         ),
       });
       stack.clamp(ui.width, ui.height, bounds);
@@ -156,7 +172,7 @@ export function createCommsWindow(
         x: r.x + PAD,
         y: r.y + TOP,
         w: r.w - PAD * 2,
-        h: r.h - TOP - PAD,
+        h: r.h - TOP - foot,
       };
       list = {
         at: body,
@@ -166,9 +182,15 @@ export function createCommsWindow(
       if (!contacts.length) drawCommsRows(ui, body, contacts, () => {});
       else
         scrollView(ui, ID, body, scroll, (view) =>
-          drawCommsRows(ui, view, contacts, (id) => {
-            if (actions()?.select(id)) close();
-          }),
+          drawCommsRows(
+            ui,
+            view,
+            contacts,
+            (id) => {
+              if (actions()?.select(id)) close();
+            },
+            columns,
+          ),
         );
     },
   };

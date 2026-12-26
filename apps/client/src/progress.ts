@@ -5,6 +5,7 @@ import {
   SKILL_IDS,
   type SkillId,
 } from "@sidereal/content/progression";
+import { skillPartsOf } from "@sidereal/content/skill-parts";
 import type { ProgressState } from "@sidereal/canvas-ui";
 import { actionText, nameText } from "@sidereal/canvas-ui/kit";
 import { abilityOf } from "@sidereal/sim/abilities";
@@ -32,6 +33,7 @@ export function progressState(
   abilities: ProgressState["abilities"] = undefined,
   nowMs = Date.now(),
   prizes: Iterable<{ definitionId: string }> = [],
+  shipParts?: ProgressState["shipParts"],
 ): ProgressState | undefined {
   const row = [...rows].find((r) => r.characterId === characterId);
   if (!row) return undefined;
@@ -47,6 +49,7 @@ export function progressState(
     skills: earned,
     owned: [...talents].map((t) => t.node).sort(),
     abilities,
+    shipParts,
     dayBonusLeft: Math.max(0, EXPERIENCE.dailyBonus - paidToday),
     prizes: [...prizes].map((p) => inventoryDefinition(p.definitionId).name),
     gain: row.gainSequence
@@ -103,6 +106,28 @@ export function createAbilityClock(
       });
     },
   };
+}
+
+/** What the ship has of the parts that skills need: the plan, with what a player fitted since. */
+export function shipSkillParts(
+  mounts: readonly { id: string; component: string }[],
+  slots: Iterable<{
+    mountId: string;
+    socketedItemId: string;
+    componentDefinitionId: string;
+  }>,
+) {
+  const fitted = new Map([...slots].map((s) => [s.mountId, s]));
+  return skillPartsOf(
+    mounts.flatMap(({ id, component }) => {
+      const slot = fitted.get(id);
+      return !slot
+        ? component
+        : slot.socketedItemId
+          ? slot.componentDefinitionId
+          : [];
+    }),
+  );
 }
 
 /** The parts of this ship that somebody aboard runs above their limits. */

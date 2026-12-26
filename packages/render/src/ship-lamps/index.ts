@@ -105,6 +105,8 @@ export function createShipLamps(scene: Scene) {
     setFog(next: LampFog) {
       fog = next;
     },
+    /** Whether a lamp has light and halo of its own. Only of more than there can be some have not. */
+    hasHalo: (id: string) => chosen.size < MOST_LAMPS || chosen.has(id),
     /** Lamps that give real light now (review, tests). */
     get lit() {
       return [...chosen];

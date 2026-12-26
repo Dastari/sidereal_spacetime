@@ -58,6 +58,19 @@ void main(){
     float u=abs(coord.x);
     core=0.35*(1.0-smoothstep(0.1,0.25,u));
     light=(1.0-smoothstep(0.25,0.4,u))+0.35*exp(-5.0*u*u)*(1.0-smoothstep(0.7,1.0,u));
+  } else if(shape>4.5){
+    // What the head of a lane gate says: an arrow, two bars, a cross or four dots; or its halo.
+    vec2 a=abs(coord);
+    float d;
+    if(shape<5.5) d=max(max(coord.y+a.x*1.05-0.86,-coord.y-0.06-a.x*0.12),-1.0);
+    else if(shape<6.5) d=max(abs(a.x-0.4)-0.18,a.y-0.72);
+    else if(shape<7.5) d=max(abs(a.x-a.y)*0.7071-0.17,max(a.x,a.y)-0.72);
+    else if(shape<8.5) d=length(a-0.42)-0.17;
+    else d=9.0;
+    if(shape<5.5) d=min(d,max(a.x-0.2,abs(coord.y+0.42)-0.44));
+    light=1.0-smoothstep(-0.02,0.03,d);
+    core=0.4*(1.0-smoothstep(-0.16,-0.04,d));
+    if(shape>8.5) light=0.55*exp(-7.0*r*r)*(1.0-smoothstep(0.7,1.0,r));
   } else {
     // Force curtain: thin cells, brighter at the edges.
     vec2 cells=coord*vec2(1.0,1.0);
@@ -84,6 +97,11 @@ export const enum GlowShape {
   Ring,
   Bar,
   Curtain,
+  Arrow,
+  Pause,
+  Cross,
+  Dots,
+  Halo,
 }
 const STRIDE = 10;
 export type Point3 = readonly [x: number, y: number, up: number];
@@ -187,6 +205,17 @@ export function createGlowMesh(
         vertices[o + 3] = level;
       }
     },
+    /** Show another shape in the same place; `flip` turns it round. */
+    reshape(quad: number, shape: GlowShape, flip = false) {
+      const at = quad * 4 * STRIDE;
+      if (vertices[at + 9] === shape && vertices[at + 4]! > 0 === flip) return;
+      changed = true;
+      for (let i = 0; i < 4; i++) {
+        vertices[at + i * STRIDE + 4] = i < 2 === flip ? 1 : -1;
+        vertices[at + i * STRIDE + 9] = shape;
+      }
+    },
+    shape: (quad: number) => vertices[quad * 4 * STRIDE + 9]! as GlowShape,
     level: (quad: number) => vertices[quad * 4 * STRIDE + 8]!,
     /** Send what changed to the GPU. */
     flush() {

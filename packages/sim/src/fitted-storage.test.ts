@@ -2,7 +2,11 @@ import { CREW_WARDROBE_KITS } from "@sidereal/content/crew-wardrobe";
 import { INVENTORY_DEFINITIONS } from "@sidereal/content/inventory";
 import { itemTags } from "@sidereal/content/item-tags";
 import { expect, it } from "vitest";
-import { FITTED_STORAGE, placesInFitting } from "./fitted-storage";
+import {
+  FITTED_STORAGE,
+  isOwnersStorage,
+  placesInFitting,
+} from "./fitted-storage";
 import { policyTakes } from "./inventory-slot-policy";
 
 const cold = FITTED_STORAGE["cabin.cold-store"]!,
@@ -28,4 +32,11 @@ it("a suit locker has a place for each piece of the spacesuit of a ship, and for
   expect(placesInFitting(suits, held(kit))).toHaveLength(kit.length);
   // Two helmets do not go in, so an older locker with them keeps its box.
   expect(placesInFitting(suits, held([...kit, kit[0]!]))).toBeUndefined();
+});
+
+it("only the clothes stay with the owner of a ship", () => {
+  expect(isOwnersStorage("bunks/cabin.locker.suit#2")).toBe(true);
+  for (const design of ["cabin.locker.gun", "cabin.cold-store", "cabin.safe"])
+    expect(isOwnersStorage(`bunks/${design}`)).toBe(false);
+  expect(isOwnersStorage("cargo:crate")).toBe(false);
 });

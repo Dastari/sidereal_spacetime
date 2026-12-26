@@ -298,6 +298,7 @@ function fixture() {
       by_owner: "owner",
       by_grantee: "granteeOwner",
     }),
+    shipInventoryGrant: table("id", { by_grantee: "granteeOwner" }),
     constructionTraversal: table("characterId"),
     constructionTraversalReservation: table("linkId", {
       by_instance: "instanceId",

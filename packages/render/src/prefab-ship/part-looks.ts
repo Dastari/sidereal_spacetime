@@ -11,6 +11,7 @@ import { fleetBytes, fleetModel, fleetUrl } from "./fleet-components";
 import { pinnedModel } from "./pinned-models";
 
 const pins = new Map(manifest.pieces.map((pin) => [pin.part, pin]));
+export const partsWithLook: ReadonlySet<string> = new Set(pins.keys());
 export const partLookUrl = (part: string) =>
   `/assets/ship-components/${manifest.revision}/${part}.glb`;
 

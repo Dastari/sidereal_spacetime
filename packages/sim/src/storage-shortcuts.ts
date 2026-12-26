@@ -58,7 +58,14 @@ export interface StorageShortcutInput {
   litresIn?: (
     itemId: string,
   ) => { amountLitres: number; capacityLitres: number } | undefined;
-  tank?: { roomL: number; spareL: number; refusal?: string };
+  tank?: {
+    roomL: number;
+    spareL: number;
+    /** Why nothing goes in and nothing comes out. */
+    refusal?: string;
+    /** Why nothing comes out. */
+    keeps?: string;
+  };
 }
 
 /** Less than this is empty, or full. */
@@ -118,7 +125,15 @@ export function storageShortcuts({
       comesOut = empty && (tank?.spareL ?? 1) > MIN_L;
     return [
       ...(goesIn ? [{ ...offer("fill-tank"), itemId: full.id }] : []),
-      ...(comesOut ? [{ ...offer("fill-canister"), itemId: empty.id }] : []),
+      ...(comesOut
+        ? [
+            {
+              ...offer("fill-canister"),
+              itemId: empty.id,
+              ...(tank?.keeps && { refusal: tank.keeps }),
+            },
+          ]
+        : []),
     ];
   }
   if (isSuitLockerKind(policy.fixtureKind)) {

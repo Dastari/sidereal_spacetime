@@ -59,6 +59,7 @@ import {
   holdRings,
   laneGates,
   berthRoute,
+  wayAhead,
 } from "@sidereal/sim/station-lanes";
 import {
   CARGO_WAIT_TEXT,
@@ -385,6 +386,24 @@ function landings(
   return { pads, landed };
 }
 
+/** Somebody on the stairs of a ship in its own hangar: where the stairs reach the floor. */
+export function hangarStairsFoot(db: Db, at: { x: number; y: number }) {
+  const visit = [...db.ownStationVisit.iter()][0];
+  if (!visit?.hangarId) return;
+  const row = hangarRows(db, visit.stationId).find(
+      ({ shipId }) => shipId === visit.hangarId,
+    ),
+    model = row && modelOf(db, row.shipId),
+    door = model?.entries.find(({ id }) => id === row?.entryId);
+  if (!row || !model || !door) return;
+  const stairs = padStairs(
+    { x: row.toX, y: row.toY, heading: row.toHeading },
+    door,
+    padStand(model),
+  );
+  return stairs.heightM([at.x, at.y]) ? stairs.foot : undefined;
+}
+
 /** For the scene. `inside` is true while the player looks at a deck instead of space. */
 export function stationDockingScene(
   db: Db,
@@ -618,6 +637,36 @@ function fliesIn(db: Db, shipId: string): DockingPanelState["flies"] {
             : undefined;
 }
 
+/** Why the ship waits, and which other berths it could have now (#1682). */
+function waiting(
+  plan: StationPlan,
+  profile: ShipDockProfile | undefined,
+  status: BerthTraffic,
+  wanted: string,
+  key: string,
+) {
+  // Somebody who waits for any berth gets the first one that is free.
+  if (!wanted) return { free: [], text: undefined };
+  const free = profile
+      ? freeBerths(plan, profile, status, key).free.filter(
+          ({ id }) =>
+            id !== wanted &&
+            (profile.cargoDoors?.length ||
+              shipBerths(plan).find((berth) => berth.id === id)?.kind !==
+                "cargo"),
+        )
+      : [],
+    why = {
+      taken: `Berth ${wanted} is taken.`,
+      closed: `Berth ${wanted} is closed.`,
+      free: `Something is in the way of berth ${wanted}.`,
+    }[berthState(plan, wanted, status)];
+  return {
+    free,
+    text: `${why} ${free.length ? "Wait here, or choose another one." : "Wait at the hold ring."}`,
+  };
+}
+
 /** For the HUD, while the player is in the pilot seat near a station. */
 export function dockingPanel(
   db: Db,
@@ -634,7 +683,8 @@ export function dockingPanel(
   const profile = profileOf(db, shipId),
     middle = middleOf(host);
   const status = traffic(db, host.stationId, shipId);
-  const flies = fliesIn(db, shipId);
+  const flies = fliesIn(db, shipId),
+    offersKey = `${host.stationId}@${shipId}`;
   const base = {
     stationId: host.stationId,
     station: host.name,
@@ -650,6 +700,22 @@ export function dockingPanel(
       ship = motionInStation(host, motion);
     const bay =
       claim.phase === "docked" ? cargoBayAt(plan, claim.berthId) : undefined;
+    if (claim.phase === "hold") {
+      const { free, text } = waiting(
+          plan,
+          profile ?? undefined,
+          status,
+          claim.wantedBerthId,
+          offersKey,
+        ),
+        approach = approachAdvice(plan, claim, undefined, ship);
+      return {
+        ...base,
+        phase: claim.phase,
+        free,
+        approach: { ...approach, text: text ?? approach.text },
+      };
+    }
     return {
       ...base,
       cargo: bay && cargoAtBay(db, shipId, host.stationId, bay.id),
@@ -682,8 +748,7 @@ export function dockingPanel(
   }
   // The berth is free again before the ship is clear of the others.
   if (flies && flies !== "in") return { ...base, phase: "departing", flies };
-  const berths =
-    profile && freeBerths(plan, profile, status, `${host.stationId}@${shipId}`);
+  const berths = profile && freeBerths(plan, profile, status, offersKey);
   return {
     ...base,
     phase: "",
@@ -755,7 +820,8 @@ export function berthLead(db: Db):
         ? holdRings(plan, route?.lane)[0]?.at
         : claim.phase !== "assigned"
           ? undefined
-          : (gate?.at ?? (fit && ([fit.pose.x, fit.pose.y] as const)));
+          : (gate?.at ??
+            (fit && wayAhead(plan, fit, motionInStation(host, motion))));
   if (!at) return { planId };
   const [x, y] = stationToWorld(host, at);
   return {

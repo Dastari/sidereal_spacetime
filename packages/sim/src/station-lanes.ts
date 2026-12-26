@@ -483,8 +483,10 @@ export function approachAdvice(
     near.along +
     (inside ? Math.max(0, -dockingDepth(f, fit)) : 0);
   const straight = Math.hypot(o.outM, o.sideM);
-  // Before the door of a hangar, not somewhere behind the station.
-  const close = straight < 45 || (inside && o.outM < 60 && straight < 90);
+  // Before the door of a hangar, not beside it or somewhere behind the station.
+  const close = inside
+    ? o.outM < 60 && Math.abs(o.sideM) < LANE_LAMPS.spurHalfM * 2
+    : straight < 45;
   if (!close) {
     if (near.distance > route.lane.width * 1.5)
       return say(
@@ -529,7 +531,9 @@ export function approachAdvice(
       ? say("forward", "Move forward along the wall.", straight, o.sideM)
       : say("back", "Go back along the wall.", straight, o.sideM);
   }
-  if (Math.abs(o.turnRad) > box.headingRad && o.outM <= box.outM * 1.5)
+  // A ship has no keys for sideways: beside a wall it turns only where the clamps reach it.
+  const turnM = inside ? box.outM * 1.5 : box.outM - 2;
+  if (Math.abs(o.turnRad) > box.headingRad && o.outM <= turnM)
     return say(
       "turn",
       `Turn ${o.turnRad > 0 ? "left" : "right"} ${Math.round((Math.abs(wrapAngle(o.turnRad)) * 180) / Math.PI)}°.`,
@@ -546,6 +550,19 @@ export function approachAdvice(
     straight,
     o.sideM,
   );
+}
+/** Where a pilot on the way steers now: a little further along the way, round the corners of the station,
+ * and to the berth itself at the end. */
+export function wayAhead(
+  plan: StationPlan,
+  { berthId, pose }: Pick<BerthFit, "berthId" | "pose">,
+  ship: { x: number; y: number },
+): StationPoint {
+  const way = berthRoute(plan, berthId)?.inbound,
+    ahead = way ? nearestAlong(way, [ship.x, ship.y]).along + 30 : Infinity;
+  return way && ahead < lineLength(way)
+    ? pointAlong(way, ahead).at
+    : [pose.x, pose.y];
 }
 const dockingDepth = (
   f: ReturnType<typeof berthFrame>,

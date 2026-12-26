@@ -458,7 +458,12 @@ export function handheldShieldDamageKind(
 
 /** The shield charge cost differs from raw weapon damage. Return only the
  * surviving payload to component armour. Interference has no HP damage path. */
-export function shieldResponse(damage: number, kind: string, chargeHp: number) {
+export function shieldResponse(
+  damage: number,
+  kind: string,
+  chargeHp: number,
+  share = 1,
+) {
   if (
     !Number.isFinite(damage) ||
     !Number.isFinite(chargeHp) ||
@@ -474,7 +479,8 @@ export function shieldResponse(damage: number, kind: string, chargeHp: number) {
         ? 0.15
         : 0;
   const cost =
-    kind === "pdc"
+    share *
+    (kind === "pdc"
       ? 0.12
       : kind === "flak"
         ? 0.2
@@ -486,7 +492,7 @@ export function shieldResponse(damage: number, kind: string, chargeHp: number) {
               ? 0.8
               : kind === "thermal" || kind === "laser" || kind === "energy"
                 ? 1.5
-                : 1;
+                : 1);
   const wanted = damage * (1 - bypass) * cost;
   const drained = Math.min(wanted, chargeHp);
   const absorbed = drained === wanted ? damage * (1 - bypass) : drained / cost;

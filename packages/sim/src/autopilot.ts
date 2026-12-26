@@ -220,6 +220,7 @@ export const pastRocks = (
     ...{ x, y },
     radius: radius + shipRadiusM + ROCK_ROOM_M,
   }));
+const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** A leg passes this much farther out than the circle it goes around. */
 const LEG_OUT = 1.15;
 /** How far a leg goes on past the point where it touches that circle. */
@@ -234,7 +235,7 @@ const roomFor = (o: RouteObstacle, goal: Fix) => ({
   ),
 });
 /** How far along the straight way from `from` to `to` it comes too close; undefined when clear. */
-function meets(from: Fix, to: Fix, o: RouteObstacle) {
+export function meets(from: Fix, to: Fix, o: RouteObstacle) {
   const dx = to.x - from.x,
     dy = to.y - from.y,
     length = Math.hypot(dx, dy);
@@ -272,30 +273,56 @@ export function routeLeg(
     cx = x - from.x,
     cy = y - from.y,
     distance = Math.hypot(cx, cy);
-  // Too close already: straight out first.
-  if (distance <= radius) {
+  // Rocks without a way for the ship between them are one: round all of them on the same side, or it turns
+  // from one to the other and never gets past.
+  const group = [first],
+    way = Math.hypot(goal.x - from.x, goal.y - from.y);
+  for (const a of group)
+    for (const o of around)
+      if (
+        o.radius &&
+        // Behind the goal it is not in the way.
+        Math.hypot(o.x - from.x, o.y - from.y) - o.radius < way &&
+        !group.includes(o) &&
+        Math.hypot(a.x - o.x, a.y - o.y) < a.radius + o.radius
+      )
+        group.push(o);
+  // Too close already: straight out first. Between two of them that would lead from one to the other.
+  if (distance <= radius && group.length === 1) {
     const out = radius * LEG_OUT + 1,
       ux = distance ? -cx / distance : 1,
       uy = distance ? -cy / distance : 0;
     return { x: x + ux * out, y: y + uy * out };
   }
-  const wide = Math.min(radius * LEG_OUT, (radius + distance) / 2),
-    bend = Math.asin(wide / distance),
-    length = Math.sqrt(distance ** 2 - wide ** 2) + wide * LEG_ON,
-    bearing = Math.atan2(cy, cx);
-  const leg = (side: number) => ({
-    x: from.x + Math.cos(bearing + side * bend) * length,
-    y: from.y + Math.sin(bearing + side * bend) * length,
-  });
-  // The shorter way round, unless something else stands there.
-  const side = cx * (goal.y - from.y) - cy * (goal.x - from.x) >= 0 ? 1 : -1;
-  return (
-    [side, -side]
-      .map(leg)
-      .find((to) =>
-        around.every((o) => o === first || meets(from, to, o) === undefined),
-      ) ?? leg(side)
+  const straight = Math.atan2(goal.y - from.y, goal.x - from.x);
+  /** The way past all of them on one side, and how far it turns away from the goal. */
+  const [left, right] = [1, -1].map((side) =>
+    group
+      .map((o) => {
+        const far = Math.hypot(o.x - from.x, o.y - from.y),
+          wide = Math.min(o.radius * LEG_OUT, (o.radius + far) / 2),
+          bearing =
+            Math.atan2(o.y - from.y, o.x - from.x) +
+            side * Math.asin(Math.min(1, wide / (far || 1))),
+          length = Math.sqrt(Math.max(0, far ** 2 - wide ** 2)) + wide * LEG_ON,
+          turn = side * wrapAngle(bearing - straight);
+        return {
+          turn,
+          x: from.x + Math.cos(bearing) * length,
+          y: from.y + Math.sin(bearing) * length,
+        };
+      })
+      .reduce((a, b) => (b.turn > a.turn ? b : a)),
   );
+  // The shorter way round, unless something else stands there.
+  const legs = left.turn <= right.turn ? [left, right] : [right, left],
+    { x: toX, y: toY } =
+      legs.find((to) =>
+        around.every(
+          (o) => group.includes(o) || meets(from, to, o) === undefined,
+        ),
+      ) ?? legs[0];
+  return { x: toX, y: toY };
 }
 
 /** Lining up and speeding up before supercruise, and settling after it. */
