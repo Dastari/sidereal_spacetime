@@ -22,8 +22,7 @@ import { periodStarts } from "./world-clock";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 const PERIOD_S = 30,
-  PERIOD = BigInt(PERIOD_S * 1e6),
-  UNITS = (CHARGE.unitsAMinute * PERIOD_S) / 60;
+  PERIOD = BigInt(PERIOD_S * 1e6);
 
 /** A place that charges crystals, for a ship so far inside. */
 export const chargesCrystals = ({ harm, share }: Hazard, depthM: number) =>
@@ -46,7 +45,11 @@ export function chargeCrystals(
             : 0),
         0,
       );
-  let left = UNITS,
+  const units =
+    Math.floor(CHARGE.unitsAMinute / 2) +
+    Number((now / PERIOD) % 2n) * (CHARGE.unitsAMinute % 2);
+  if (!units) return;
+  let left = units,
     full = false;
   charging: for (const grade of [1, 2, 3])
     for (const id of crates) {
@@ -71,7 +74,7 @@ export function chargeCrystals(
       full ||= more > 0;
       if (!left || full) break charging;
     }
-  if (left < UNITS || full)
+  if (left < units || full)
     noteShipMining(
       ctx,
       shipId,

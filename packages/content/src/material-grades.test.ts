@@ -13,15 +13,15 @@ const reactor = products.get("component:reactor.sm")!;
 const kg = (bill: Bill) => Object.values(bill).reduce((a, b) => a + b, 0);
 
 it("keeps every route closed, even for a skilled maker with the best machines", () => {
-  const limits = workshopLimits(5, { industry: 10, engineering: 10 });
+  const limits = workshopLimits(5, { industry: 10, engineering: 10 }, 1);
   expect(limits).toMatchObject({ technology: 1, grade: 1 });
   expect(refiningPass(1, 1, limits)).toBeUndefined();
-  expect(gradedPartOrder(reactor, 2)).toBeUndefined();
+  expect(gradedPartOrder(reactor, 2, 1)).toBeUndefined();
   expect(gradedPartOrder(reactor, 1)?.ordinary).toEqual(reactor.recipe!.inputs);
 });
 
 it("takes the selected ore out of the same vein once", () => {
-  expect(veinGrades("keystone-deep", "iron-ore", 109)).toEqual({
+  expect(veinGrades("keystone-deep", "iron-ore", 109, 1)).toEqual({
     1: 109,
     2: 0,
   });

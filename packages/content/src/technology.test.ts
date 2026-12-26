@@ -1,3 +1,4 @@
+import { economySettings, withEconomyFactors } from "./economy-factors";
 import { expect, it } from "vitest";
 import { validateShipComponentCatalog } from "./ship-components";
 import {
@@ -119,15 +120,26 @@ it("asks for the level of what goes in, and engineers get a few parts early", ()
   expect(ask([better, better], [better, old], 1)).toBeUndefined();
 });
 
-it("is closed: no better part can be bought, made or built in", () => {
-  expect(OPEN_TECHNOLOGY).toBe(1);
-  expect(playerShipComponents().filter((c) => c.technology)).toEqual([]);
-  expect(
-    technologyRefusal(
-      { before: [], after: ["reactor.t2.sm"] },
-      { level: 50, engineeringRank: 10 },
-    ),
-  ).toBe("Nobody builds this technology yet");
+it("opens all five technologies but a lowered setting forbids new fittings and keeps installed parts", () => {
+  expect(OPEN_TECHNOLOGY).toBe(5);
+  expect(playerShipComponents().some((c) => technologyOf(c.id) === 5)).toBe(
+    true,
+  );
+  const cap = economySettings.get("setting:workshop:technology")!;
+  withEconomyFactors({ [cap.id]: { price: cap.factor(1) } }, () => {
+    expect(
+      technologyRefusal(
+        { before: ["reactor.t5.sm"], after: ["reactor.t5.sm"] },
+        { level: 1, engineeringRank: 0 },
+      ),
+    ).toBeUndefined();
+    expect(
+      technologyRefusal(
+        { before: [], after: ["reactor.t2.sm"] },
+        { level: 50, engineeringRank: 10 },
+      ),
+    ).toBe("Nobody builds this technology yet");
+  });
 });
 
 it("enlarges emitter coverage without adding shield charge, and holds more jump fuel", () => {

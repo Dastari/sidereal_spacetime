@@ -1,3 +1,4 @@
+import { tunedRow } from "./economy-factors";
 import { grades, technologyFactor } from "./grade-settings";
 /**
  * Technology of ship parts (wiki "Design/Features/Proposed/Technology Levels", rules liked by the
@@ -206,7 +207,7 @@ export const technologiesOf = (
   );
 
 /** The share of its weight that is a better material; the rest is what the part is made of anyway. */
-export const TECHNOLOGY_MATERIAL: Readonly<
+const materialShare: Readonly<
   Record<Technology, Readonly<Record<string, number>>>
 > = {
   1: {},
@@ -219,6 +220,34 @@ export const TECHNOLOGY_MATERIAL: Readonly<
   },
   5: { "nickel-ingot": 0.4, "titanium-sponge": 0.3, "charged-crystal": 0.1 },
 };
+/** Each share is bounded so even at their maxima the sum cannot exceed one. */
+export const TECHNOLOGY_MATERIAL = Object.fromEntries(
+  Object.entries(materialShare).map(([t, row]) => [
+    t,
+    tunedRow(
+      "workshop:mix:" + t,
+      "Materials and technology",
+      row,
+      Object.fromEntries(
+        Object.keys(row).map((good) => [
+          good,
+          [
+            "T" + t + " " + good,
+            "share",
+            0.01,
+            good === "nickel-ingot"
+              ? 0.5
+              : good === "titanium-sponge"
+                ? 0.35
+                : 0.15,
+            2,
+          ],
+        ]),
+      ),
+      true,
+    ),
+  ]),
+) as typeof materialShare;
 /** Goods that only the higher technologies need. Until those are open, no rock holds them and nothing
  * makes them. */
 const GOODS_FROM: Readonly<Record<string, Technology>> = {
@@ -231,12 +260,22 @@ export const isGoodOpen = (id: string) =>
 /** Cut crystals in containers on the cargo grid of a ship take up a charge in the heart of a plasma storm:
  * so many of them in a minute, however many ships' worth there are. `kw` is what the storm gives, which
  * makes a charged one worth 8 credits more: waiting there must not pay better than a patrol. */
-export const CRYSTAL_CHARGE = {
-  ...{ from: "phase-quartz-lattice", to: "charged-crystal" },
-  ...{ unitsAMinute: 4, kw: 530 },
-  /** The heart: where the storm has at least this share of its strength. */
-  heartShare: 0.9,
-} as const;
+export const CRYSTAL_CHARGE = tunedRow(
+  "workshop:charge",
+  "Materials and technology",
+  {
+    ...{ from: "phase-quartz-lattice", to: "charged-crystal" },
+    ...{ unitsAMinute: 4, kw: 530 },
+    /** The heart: where the storm has at least this share of its strength. */
+    heartShare: 0.9,
+  } as const,
+  {
+    unitsAMinute: ["Charging rate", "kg/min", 1, 120],
+    kw: ["Charging power", "kW", 1, 2000],
+    heartShare: ["Storm strength for charging", "share", 0.1, 1, 2],
+  },
+  true,
+);
 /** `bill` weighs as much as the part. So does what comes back, to the kilogram. */
 export function technologyBill(bill: Bill, technology: Technology): Bill {
   const better = Object.entries(TECHNOLOGY_MATERIAL[technology]);

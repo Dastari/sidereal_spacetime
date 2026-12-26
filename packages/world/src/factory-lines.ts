@@ -87,7 +87,10 @@ import {
   type Returned,
 } from "@sidereal/sim/factory-orders";
 import { FIXTURE_REACH_M } from "@sidereal/sim/station-armoury";
-import { isInventoryItem } from "@sidereal/content/inventory";
+import {
+  isInventoryItem,
+  inventoryDefinition,
+} from "@sidereal/content/inventory";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import { CARGO_STANDING_OFFSET_M } from "@sidereal/sim/cargo-containers";
 import { SCOPED_INVENTORY_LIMITS } from "@sidereal/sim/scoped-inventory";
@@ -1108,6 +1111,9 @@ function tellMachine(
       back = tell(now, work);
       if (plant) {
         delete plant.madeLevel;
+        const item = handmadeOf(productId);
+        if (item && inventoryDefinition(item).category === "weapon")
+          plant.madeLevel = weaponLevel(characterLevel(ctx, actor.id), 1);
         if (work?.recipe?.id.startsWith("workshop/weapon/"))
           plant.madeLevel = weaponLevel(
             characterLevel(ctx, actor.id),
