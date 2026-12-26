@@ -339,6 +339,10 @@ export function conditionSummary(c: Condition | undefined): string {
       return `Quest ${questName(c.quest)}: ${c.state}`;
     case "unknown-place":
       return `Does not know: ${readable(c.place)}`;
+    case "knows":
+      return `Knows: ${c.fact}`;
+    case "can-learn":
+      return `Can learn: ${c.fact}`;
   }
 }
 
@@ -372,6 +376,10 @@ export function actionSummary(a: Action): string {
       return `Play scene ${a.scene}`;
     case "tell-place":
       return `Tell where: ${readable(a.place)}`;
+    case "learn":
+      return `Learn: ${a.fact}`;
+    case "stop-reading":
+      return "Stop the reading";
   }
 }
 
@@ -438,6 +446,10 @@ export function defaultCondition(id: ConditionId): Condition {
       return { is: "at-helm" };
     case "unknown-place":
       return { is: "unknown-place", place: "wild-gates" };
+    case "knows":
+      return { is: "knows", fact: "keystone-ice.seen" };
+    case "can-learn":
+      return { is: "can-learn", fact: "keystone-ice.seen" };
     case "berth":
       return {
         is: "berth",
@@ -536,6 +548,10 @@ export function defaultAction(id: ActionId): Action {
       return { do: "play-scene", scene: "welcome-scene" };
     case "tell-place":
       return { do: "tell-place", place: "wild-gates" };
+    case "learn":
+      return { do: "learn", fact: "keystone-ice.seen" };
+    case "stop-reading":
+      return { do: "stop-reading" };
   }
 }
 

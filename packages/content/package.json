@@ -41,6 +41,8 @@
     "./stories/reactions": "./src/stories/reactions.ts",
     "./stories/dialogues": "./src/stories/dialogues.ts",
     "./stories/quests": "./src/stories/quests.ts",
+    "./stories/knowledge": "./src/stories/knowledge.ts",
+    "./station-readables": "./src/station-readables.ts",
     "./stories/scenes": "./src/stories/scenes.ts",
     "./published/definitions.json": "./src/published/definitions.json",
     "./stories/scene-drafts": "./src/stories/scene-drafts.ts",

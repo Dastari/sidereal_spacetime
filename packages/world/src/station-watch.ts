@@ -476,6 +476,8 @@ function securityLooks(
             ? "staff"
             : conduct.armed || conduct.fired
               ? "armed"
+              : readsSecretly(ctx, body.id)
+                ? "reading"
               : conduct.crouched
                 ? "sneaking"
                 : "";

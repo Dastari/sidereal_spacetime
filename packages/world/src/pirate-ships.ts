@@ -156,6 +156,37 @@ function baseOf(db: Context["db"], id: string) {
     ? { ...base, x: host.x + base.x, y: host.y + base.y }
     : undefined;
 }
+const agoText = (micros: bigint) => {
+  const minutes = Number(micros / 60_000_000n);
+  return minutes < 60
+    ? `${Math.max(1, minutes)} min ago`
+    : minutes < 2880
+      ? `${Math.round(minutes / 60)} h ago`
+      : `${Math.floor(minutes / 1440)} days ago`;
+};
+/** For screens and rumours (#1783): where a base is that sends ships now, and its figures in words. Never
+ * give a player the place. Undefined: there is none at this moment. */
+export function pirateNews(db: Context["db"], id: string, now: bigint) {
+  const row = db.pirateBase?.id.find(id),
+    base = row?.on ? baseOf(db, id) : undefined;
+  if (!row || !base || (base.station && !patrolOn(db, base.station)))
+    return undefined;
+  const own = [...db.pirateShip.iter()].filter((s) => s.baseId === id),
+    out = own.some((s) => s.stage !== "beaten"),
+    // The rest begins when one has fled, and is as long as this.
+    fled = row.restMicros ? row.restMicros - PIRATES.restMicros : 0n,
+    last = own.reduce(
+      (a, s) => (s.stageMicros > a ? s.stageMicros : a),
+      fled,
+    );
+  return {
+    ...{ systemId: base.systemId, x: base.x, y: base.y },
+    words: {
+      ships: String(row.ships),
+      seen: out ? "Now" : last ? agoText(now - last) : "Not lately",
+    } as Readonly<Record<string, string>>,
+  };
+}
 export const apart = (a: Fix, b: Fix) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** The stock at this moment: nothing is written while time goes by. */

@@ -27,6 +27,10 @@ export interface Facts {
   alarm?(): boolean;
   /** A hidden place that is in the world, and new to the player. */
   unknownPlace?(place: HiddenPlace): boolean;
+  /** A fact that the player has learned. */
+  knows?(fact: string): boolean;
+  /** One that is true now, and new to the player. */
+  canLearn?(fact: string): boolean;
 }
 
 export interface Answer {
@@ -83,6 +87,10 @@ export function holds(condition: Condition | undefined, facts: Facts): boolean {
       return facts.alarm?.() ?? false;
     case "unknown-place":
       return facts.unknownPlace?.(condition.place) ?? false;
+    case "knows":
+      return facts.knows?.(condition.fact) ?? false;
+    case "can-learn":
+      return facts.canLearn?.(condition.fact) ?? false;
   }
 }
 
@@ -153,6 +161,12 @@ function wordsFor(c: Leaf, facts: Facts): string {
       return facts.unknownPlace?.(c.place)
         ? `Does not know ${c.place}`
         : `Knows ${c.place}, or it is not in the world`;
+    case "knows":
+      return `${facts.knows?.(c.fact) ? "Knows" : "Does not know"} ${c.fact}`;
+    case "can-learn":
+      return facts.canLearn?.(c.fact)
+        ? `Does not know ${c.fact}`
+        : `Knows ${c.fact}, or it is not true now`;
   }
 }
 /** An explanation as indented lines, for a log or an editor. */

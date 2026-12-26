@@ -779,6 +779,16 @@ export function removeCharacterRuleData(
     ...(ctx.db.ruleState?.by_character.filter(characterId) ?? []),
   ])
     ctx.db.ruleState.id.delete(row.id);
+  for (const row of [
+    ...(ctx.db.characterFact?.by_character.filter(characterId) ?? []),
+  ])
+    ctx.db.characterFact.id.delete(row.id);
+  for (const row of [
+    ...(ctx.db.characterLead?.by_character.filter(characterId) ?? []),
+  ])
+    ctx.db.characterLead.id.delete(row.id);
+  ctx.db.activeReading?.characterId.delete(characterId);
+  ctx.db.activeHearing?.characterId.delete(characterId);
   ctx.db.activeDialogue?.characterId.delete(characterId);
   ctx.db.stationWork?.characterId.delete(characterId);
 }

@@ -19,6 +19,7 @@ import { alarmOn } from "../station-alarm";
 import { conductOf } from "../station-sight";
 import { stationPlaceOf, stationStructureOf } from "../station-visit";
 import { moneyOf } from "../wallet";
+import { canLearn, knowsFact } from "./knowledge";
 import { questStateOf } from "./quests";
 
 export type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -92,6 +93,8 @@ export function factsOf(
       const owner = ctx.db.character.id.find(characterId)?.owner;
       return !!owner && isUnknownPlace(ctx.db, owner, place);
     },
+    knows: (fact) => knowsFact(ctx, characterId, fact),
+    canLearn: (fact) => canLearn(ctx, characterId, fact),
     tester: () => {
       const owner = ctx.db.character.id.find(characterId)?.owner;
       if (!owner) return false;
