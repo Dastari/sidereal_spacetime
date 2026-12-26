@@ -405,6 +405,7 @@ export function shipTips(input: ShipTipsInput): {
         label: shortcut.label,
         distanceM: 0,
         reachM: REACH_M,
+        refusal: shortcut.refusal,
         run: { kind: "storage", containerId: row.id, shortcut },
       })),
       ...(stowed && input.tractorOffers

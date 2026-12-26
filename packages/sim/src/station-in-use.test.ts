@@ -1,5 +1,8 @@
 import { expect, test } from "vitest";
-import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
+import {
+  KEYSTONE_PAD_PLAN,
+  KEYSTONE_PLAN,
+} from "@sidereal/content/station-plan";
 import { stationPeople } from "@sidereal/content/station-posts";
 import type { StationCommand } from "./station-draft";
 import { editStation } from "./station-draft";
@@ -56,7 +59,9 @@ test("rooms and furniture change round people and ships, but not under them", ()
       if (!done.ok) throw Error(done.problems[0]!.text);
       return compileStation(done.document, furnishOf(done.document));
     },
-    nobody: StationUse = { people: [], outside: [], ships: [], lines: [] },
+    nobody: StationUse = {
+      ...{ people: [], outside: [], ships: [], lines: [], things: [] },
+    },
     somebody = (x: number, y: number, deck: number): StationUse => ({
       ...nobody,
       people: [{ name: "Ana", deck, x, y }],
@@ -163,4 +168,42 @@ test("rooms and furniture change round people and ships, but not under them", ()
     "Its ways for ships change, and Moth would have to leave first",
   );
   expect(whyNotInUse(before, rerouted, nobody)).toBeUndefined();
+});
+
+test("the landing pads come onto Keystone round ships and people, and go when nobody uses them", () => {
+  const [live, pads] = [KEYSTONE_PLAN, KEYSTONE_PAD_PLAN].map((plan) =>
+      compileStation(plan, furnishOf(plan)),
+    ) as [ReturnType<typeof compileStation>, ReturnType<typeof compileStation>],
+    room = (id: string) => {
+      const { polygon, deck } = pads.rooms.get(id)!,
+        mid = (i: 0 | 1) => polygon.reduce((sum, p) => sum + p[i], 0) / 4;
+      return { deck, x: mid(0), y: mid(1) };
+    },
+    use = (more: Partial<StationUse>): StationUse => ({
+      ...{ people: [], outside: [], lines: [], things: [] },
+      ships: live.plan.berths.map(({ id }) => ({
+        name: "Ship " + id,
+        berth: id,
+      })),
+      ...more,
+    }),
+    below = room("own-hangar-P1"),
+    bay = room(pads.plan.berths.find(({ id }) => id === "P1")!.room);
+  expect(whyNotInUse(live, pads, use({}))).toBeUndefined();
+  // A ship beside the hull, as wide as it is.
+  expect(
+    whyNotInUse(
+      live,
+      pads,
+      use({ outside: [{ name: "Moth", ...bay, reachM: 12 }] }),
+    ),
+  ).toMatch("Moth floats where");
+  // And back: every ship that was there before can stay.
+  expect(whyNotInUse(pads, live, use({}))).toBeUndefined();
+  for (const [more, why] of [
+    [{ ships: [{ name: "Moth", berth: "P1" }] }, "Moth is docked at"],
+    [{ people: [{ name: "Ana", ...below }] }, "Ana is in"],
+    [{ things: [below] }, "Something still lies in"],
+  ] as const)
+    expect(whyNotInUse(pads, live, use(more))).toMatch(why);
 });

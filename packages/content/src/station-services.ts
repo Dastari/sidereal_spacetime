@@ -169,7 +169,51 @@ export const KEYSTONE_SERVICES = withStationArms(
   keystone as unknown as StationServices,
 );
 export const TUMBE_SERVICES = tumbe as unknown as StationServices;
-const ALL = [KEYSTONE_SERVICES, TUMBE_SERVICES];
+/** The plan with landing pads: its new wing is one more section, on the ring between Freight and
+ * Medical, so that it has a line from both sides. */
+export const KEYSTONE_PAD_SERVICES: StationServices = {
+  ...KEYSTONE_SERVICES,
+  planRevision: 2,
+  sections: [
+    ...KEYSTONE_SERVICES.sections,
+    {
+      ...{ id: "hangars", name: "Hangars", wing: "main" },
+      rooms: [
+        ...["pad-bay-P1", "pad-bay-P2", "own-hangar-P1", "own-hangar-P2"],
+        ...["hangar-way", "hangar-way-2", "hangar-lifts", "hangar-lobby"],
+      ],
+      ...{ board: "board-hangars", breakerKw: 600 },
+    },
+  ],
+  nodes: [
+    ...KEYSTONE_SERVICES.nodes,
+    {
+      ...{ id: "board-hangars", kind: "section-board", wing: "main" },
+      ...{ deck: -1, room: "hangar-way", at: [66, 24] },
+    },
+  ],
+  routes: [
+    ...KEYSTONE_SERVICES.routes,
+    ...(
+      [
+        ["power", "XL"],
+        ["data", "MD"],
+        ["ventilation", "LG"],
+      ] as const
+    ).flatMap(([channel, trunk]) =>
+      (
+        [
+          ["board-freight", "board-hangars"],
+          ["board-hangars", "board-medical"],
+        ] as const
+      ).map(([from, to]) => ({
+        id: `${channel}:${from}:${to}`,
+        ...{ channel, from, to, trunk },
+      })),
+    ),
+  ],
+};
+const ALL = [KEYSTONE_SERVICES, KEYSTONE_PAD_SERVICES, TUMBE_SERVICES];
 
 /** What ships with the game for a plan, whatever its revision. */
 export const shippedStationServices = (planId: string) =>

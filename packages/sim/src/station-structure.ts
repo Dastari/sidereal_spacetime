@@ -10,6 +10,7 @@ import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { stationPeople } from "@sidereal/content/station-posts";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
+  KEYSTONE_PAD_PLAN,
   KEYSTONE_PLAN,
   TUMBE_PLAN,
   berthOpensToSpace,
@@ -187,12 +188,27 @@ export const withStationObstacles = (
 export const stationOpeningAlwaysOpen = (kind: StationOpening["kind"]) =>
   kind === "arch" || kind === "counter" || kind === "joint";
 
-/** The deck string used in every shared row: crew, shots, ground items. */
-export const stationDeckId = (stationId: string, deck: number) =>
-  `${stationId}/deck-${deck}`;
+/** The deck string used in every shared row: crew, shots, ground items. In a hangar that each ship has
+ * for itself it names the ship as well, so nothing there is ever on the same deck as somewhere else. */
+export const stationDeckId = (stationId: string, deck: number, hangarId = "") =>
+  `${stationId}/deck-${deck}${hangarId ? `/of-${hangarId}` : ""}`;
+/** The deck of a visit, as every shared row names it. */
+export const visitDeckId = (visit: {
+  stationId: string;
+  deck: number;
+  hangarId?: string;
+}) => stationDeckId(visit.stationId, visit.deck, visit.hangarId);
 export function readStationDeckId(id: string) {
-  const match = /^(.{1,120})\/deck-(-?[0-9]{1,2})$/.exec(id);
-  return match ? { stationId: match[1]!, deck: Number(match[2]) } : undefined;
+  const match = /^(.{1,120}?)\/deck-(-?[0-9]{1,2})(?:\/of-(.{1,120}))?$/.exec(
+    id,
+  );
+  return match
+    ? {
+        stationId: match[1]!,
+        deck: Number(match[2]),
+        hangarId: match[3] ?? "",
+      }
+    : undefined;
 }
 
 /** Ships fly on one plane, and every berth is on that deck: height zero. */
@@ -779,6 +795,7 @@ export interface StationPlanDocument {
 /** Plans that ship with the game. */
 export const PINNED_STATION_PLANS: readonly StationPlanDocument[] = [
   { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
+  { plan: KEYSTONE_PAD_PLAN, furnish: KEYSTONE_FURNISH },
   { plan: TUMBE_PLAN, furnish: TUMBE_FURNISH },
   ...Object.values(GATE_LOOKS).map(({ plan }) => ({ plan })),
 ];

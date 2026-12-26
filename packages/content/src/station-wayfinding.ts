@@ -16,7 +16,7 @@ import type {
   StationRect,
   StationRoom,
 } from "./station-plan";
-import { stationLinkOpening } from "./station-plan";
+import { stationHangars, stationLinkOpening } from "./station-plan";
 import { SIGN_CELL, signRowWidth } from "./station-sign-text";
 
 /**
@@ -139,7 +139,8 @@ export function walkLength(
   return direct + Math.max(0, extra);
 }
 
-/** @param who "public" keeps to rooms and doors open to visitors. */
+/** @param who "public" keeps to rooms and doors open to visitors. A ship's own hangar is no room on
+ * their map, but the walk of its crew begins there. */
 export function stationWays(
   plan: StationPlan,
   who: StationAccess = "public",
@@ -149,14 +150,21 @@ export function stationWays(
       .filter((r) => r.kind !== "void" && (who === "staff" || r.access === who))
       .map((r) => [r.id, r]),
   );
+  const hangars = stationHangars(plan),
+    walked = new Map([
+      ...plan.rooms
+        .filter((r) => hangars.has(r.id))
+        .map((r) => [r.id, r] as const),
+      ...rooms,
+    ]);
   const nodes = new Map<string, WayNode>();
   const add = (node: WayNode) => nodes.set(node.id, node);
   for (const door of plan.doors)
     if (
       door.kind !== "window" &&
       (who === "staff" || door.kind !== "staff") &&
-      rooms.has(door.a) &&
-      rooms.has(door.b)
+      walked.has(door.a) &&
+      walked.has(door.b)
     )
       add({
         id: door.id,
@@ -166,7 +174,7 @@ export function stationWays(
         rooms: [door.a, door.b],
         at: door.at,
         axis: door.axis,
-        lock: lockFront(door, rooms.get(door.b)!),
+        lock: lockFront(door, walked.get(door.b)!),
         halfM: door.width / 2,
         across: [],
       });
@@ -206,7 +214,7 @@ export function stationWays(
       });
   }
   const nodesOf = new Map<string, WayNode[]>();
-  for (const id of rooms.keys()) nodesOf.set(id, []);
+  for (const id of walked.keys()) nodesOf.set(id, []);
   for (const node of nodes.values())
     for (const room of node.rooms) nodesOf.get(room)!.push(node);
   for (const door of plan.doors) {
@@ -823,7 +831,9 @@ export function stationHub(plan: StationPlan): StationRoom {
     const areas = new Set(
       ways.nodesOf
         .get(room.id)!
-        .flatMap((n) => n.rooms.map((id) => ways.rooms.get(id)!.district)),
+        .flatMap((n) =>
+          n.rooms.flatMap((id) => ways.rooms.get(id)?.district ?? []),
+        ),
     ).size;
     const score = areas * 10 + ways.nodesOf.get(room.id)!.length;
     if (score > best) [hub, best] = [room, score];

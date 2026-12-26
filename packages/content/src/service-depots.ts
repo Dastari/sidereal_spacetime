@@ -3,7 +3,8 @@
  * that a supply ship fills, like those of a station. Nobody walks there, so it is no `STATION_SHOPS`
  * shop: a pilot buys from the helm and in the window Ship systems.
  */
-import { FUEL_CREDITS_PER_L, SHIP_FUEL_ID } from "./ship-fuel";
+import { factorOf, perEconomy } from "./economy-factors";
+import { fuelCreditsPerL, SHIP_FUEL_ID } from "./ship-fuel";
 import { SERVICE_DEPOTS } from "./star-systems";
 import { shopOffers, type ShopOffer, type StationShop } from "./station-shops";
 
@@ -20,19 +21,19 @@ export const DEPOT_SHOP: StationShop = {
   sells: [{ section: "Ship ammunition", goods: ["ship-ammo"] }],
   markup: 1,
 };
-/** More than one of the largest tanks. */
-const FUEL_OFFER: ShopOffer = {
+const fuelOffer = (full: number): ShopOffer => ({
   definitionId: SHIP_FUEL_ID,
   quality: "common",
   section: "Fuel",
   goods: "ship-fuel",
-  price: FUEL_CREDITS_PER_L,
-  full: 12_000,
-};
-export const depotOffers = (): readonly ShopOffer[] => [
+  price: fuelCreditsPerL(),
+  full: Math.ceil(full * factorOf(SHIP_FUEL_ID, "stock") - 1e-6),
+});
+/** More fuel than one of the largest tanks holds. */
+export const depotOffers = perEconomy((): readonly ShopOffer[] => [
   ...shopOffers(DEPOT_SHOP),
-  FUEL_OFFER,
-];
+  fuelOffer(12_000),
+]);
 export const DEPOT_IDS: ReadonlySet<string> = new Set(
   Object.values(SERVICE_DEPOTS).map(({ id }) => id),
 );
@@ -47,6 +48,6 @@ export const stationPump = (planId: string): StationShop => ({
   place: { room: "berths" },
 });
 /** Five tanks of a medium ship. */
-export const PUMP_OFFERS: readonly ShopOffer[] = [
-  { ...FUEL_OFFER, full: 24_000 },
-];
+export const pumpOffers = perEconomy((): readonly ShopOffer[] => [
+  fuelOffer(24_000),
+]);

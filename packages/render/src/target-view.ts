@@ -54,6 +54,11 @@ const TOO_WIDE = 3;
 const BACKDROP = /^(nebula-bank|volumetric-dust)$/;
 /** "GATE F1", HOLD and the berth numbers tell a pilot the way. In the picture they only cover it. */
 const SIGNPOST = /^station-berth-numbers$/;
+/** All wrecks of one livery that lie still are one mesh (`salvage-piles.ts`), so its middle is
+ * beside each of them. The picture shows only the one it looks at. */
+const PILES = /^salvage-/;
+export const holdsPile = (kind: string, name: string) =>
+  kind === "salvage" && PILES.test(name);
 /** Is this mesh never in the picture, wherever it stands? */
 export const leftOut = (name: string) =>
   BACKDROP.test(name) || SIGNPOST.test(name);
@@ -170,7 +175,7 @@ export function createTargetView(
     eye.maxZ = away + radius * 2.5;
     eye.layerMask = camera.layerMask;
   }
-  const parts = (sphere: Sphere): AbstractMesh[] =>
+  const parts = (kind: string, sphere: Sphere): AbstractMesh[] =>
     scene.meshes.filter((mesh) => {
       if (
         leftOut(mesh.name) ||
@@ -180,6 +185,7 @@ export function createTargetView(
         !mesh.getTotalVertices()
       )
         return false;
+      if (holdsPile(kind, mesh.name)) return true;
       const { centerWorld, radiusWorld } =
         mesh.getBoundingInfo().boundingSphere;
       return isPartOf(sphere, centerWorld, radiusWorld);
@@ -236,7 +242,7 @@ export function createTargetView(
       aim(own.eye, sphere, ROOM[shown.kind]);
       if (now - listedAt >= LIST_MS) {
         listedAt = now;
-        own.texture.renderList = parts(sphere);
+        own.texture.renderList = parts(shown.kind, sphere);
       }
       own.texture.resetRefreshCounter();
     },
