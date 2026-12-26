@@ -88,6 +88,11 @@ test("the guns of a ship are one mesh, and still turn and shine by themselves", 
   bank.onAfterWorldMatrixUpdateObservable.add(() => rebuilds++);
   joined.update(true);
   expect(rebuilds).toBe(0);
+  // A new bearing in this same render id updates its vertices only.
+  guns[1]!.turret.rotationQuaternion!.copyFromFloats(0, 0, 0, 1);
+  joined.update(true);
+  expect(corners()).toEqual(before);
+  expect(rebuilds).toBe(0);
   const piece = (all: number[], n: number) =>
     all.slice(n * each, (n + 1) * each);
   expect(

@@ -465,6 +465,10 @@ it("keeps the joint and moving sub-pivot together on the accepted bearing betwee
     step(0.1);
     expect(center().x).toBeCloseTo(-1);
     expect(center().z).toBeCloseTo(0.5);
+    yaw.computeWorldMatrix(true);
+    step(0.1);
+    expect(yaw._isSynchronized()).toBe(true);
+    expect(moving._isSynchronized()).toBe(true);
   } finally {
     engine.dispose();
   }

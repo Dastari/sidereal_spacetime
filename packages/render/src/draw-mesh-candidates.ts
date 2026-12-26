@@ -74,7 +74,9 @@ export function createDrawMeshCandidates(
     for (let i = 0; i < upstream.length; i++) {
       const mesh = upstream.data[i];
       if (
-        drawable(mesh) ||
+        // Zero masks belong to offscreen passes or originals drawn in a
+        // batch. Explicit glow and shadow lists still visit their own meshes.
+        (mesh.layerMask !== 0 && drawable(mesh)) ||
         // Hidden shader owners still reset their hardware instance batches.
         mesh.hasInstances ||
         mesh.hasThinInstances ||

@@ -620,6 +620,7 @@ export function createShopWindow(
     );
   }
 
+  let planSection = "Next";
   function go(to: typeof mode) {
     storeInfo=false;
     mode = to;
@@ -636,6 +637,48 @@ export function createShopWindow(
     if (mode === "used" && !view.used?.length) mode = "buy";
     const control = ui.phone ? 48 : controlHeight(ui);
     const wide = !ui.phone && r.w >= 700;
+    const displayPlans = (body: Rect) => {
+      if (!view.hullPlans) return;
+      figure?.release();
+      const plans = view.hullPlans;
+      board.draw(body, (page) => ({
+        h: drawShopHullPlans(ui, { ...page, h: 0 }, plans, {
+          block: !view.connected ? "Offline" : view.closed,
+          pending: view.pending,
+          section: ui.phone ? planSection : undefined,
+          selectedTrialDef: trialDefId,
+          onSelectTrialDef: (defId) => {
+            trialDefId = defId;
+            ui.invalidate();
+          },
+          selectedResize: resizeChoice,
+          onSelectResize: (shipId, plan) => {
+            resizeChoice = { ...resizeChoice, [shipId]: plan };
+            ui.invalidate();
+          },
+          claim: actions.hullPlans?.claim,
+          deliverTrial: actions.hullPlans?.deliverTrial,
+          resizeShip: actions.hullPlans?.resizeShip,
+          build: view.service?.run,
+          skills: view.skills,
+        }),
+      }));
+      return;
+    };
+    if (ui.phone && mode === "plans" && view.hullPlans)
+      return displayPlans(
+        ui.phone.pageLinks(
+          ui,
+          "plan-page",
+          r,
+          ["Next", "Sizes", "Ships", "Guide"],
+          planSection,
+          (id) => {
+            planSection = id;
+            board.scrollTo({ y: 0 });
+          },
+        ),
+      );
     const itemPage = !!ui.phone && opened;
     if (itemPage) {
       if (mode === "sell") {
@@ -828,32 +871,7 @@ export function createShopWindow(
           detail,
         },
       );
-    if (mode === "plans" && view.hullPlans) {
-      figure?.release();
-      const plans = view.hullPlans;
-      board.draw(body, (page) => ({
-        h: drawShopHullPlans(ui, { ...page, h: 0 }, plans, {
-          block: !view.connected ? "Offline" : view.closed,
-          pending: view.pending,
-          selectedTrialDef: trialDefId,
-          onSelectTrialDef: (defId) => {
-            trialDefId = defId;
-            ui.invalidate();
-          },
-          selectedResize: resizeChoice,
-          onSelectResize: (shipId, plan) => {
-            resizeChoice = { ...resizeChoice, [shipId]: plan };
-            ui.invalidate();
-          },
-          claim: actions.hullPlans?.claim,
-          deliverTrial: actions.hullPlans?.deliverTrial,
-          resizeShip: actions.hullPlans?.resizeShip,
-          build: view.service?.run,
-          skills: view.skills,
-        }),
-      }));
-      return;
-    }
+    if (mode === "plans" && view.hullPlans) return displayPlans(body);
     if (mode === "ships" && (view.yard?.length || view.ownStation)) {
       figure?.release();
       const { yard = [], ownStation } = view,
@@ -1146,6 +1164,7 @@ export function createShopWindow(
   function close() {
     if(owner?.phone&&storeInfo&&!read().pending){storeInfo=false;owner.invalidate();return}
     if (read().pending) return;
+    if (owner?.phone && mode === "plans") return go("buy");
     if (owner?.phone && opened) {
       opened = false;
       figure?.release();

@@ -20,7 +20,13 @@ import {
   SKIN_TONES,
 } from "./appearance-controls";
 import { createScrollArea } from "./kit/data/scroll-area";
-import { drawButton, drawIcon, drawText, type KitIcon } from "./kit/display";
+import {
+  drawIconButton,
+  drawButton,
+  drawIcon,
+  drawText,
+  type KitIcon,
+} from "./kit/display";
 import type { Rect } from "./layout";
 import { type CanvasUI, palette, type GridNavigation } from "./toolkit";
 import { canvasFont } from "./typography";
@@ -222,50 +228,86 @@ export function createEntryEditor(
     ) {
       const { disabled = false, compact = false } = options;
       const look = resolveCrewAppearance(draft);
-      const tabHeight = compact ? 40 : r.w / pages.length < 62 ? 44 : 54;
-      const gap = 6;
+      const tabHeight = ui.phone
+        ? 48
+        : compact
+          ? 40
+          : r.w / pages.length < 62
+            ? 44
+            : 54;
+      const gap = ui.phone ? 8 : 6;
       const tabWidth = (r.w - gap * (pages.length - 1)) / pages.length;
-      pages.forEach(([id, name], i) => {
-        const box = {
-          x: r.x + i * (tabWidth + gap),
-          y: r.y,
-          w: tabWidth,
-          h: tabHeight,
-        };
-        const selected = id === tab;
-        ui.button("editor-tab-" + id, name, box, () => this.select(id), {
-          variant: "secondary",
-          selected,
-          a11y: { role: "tab" },
-          content: (state) => {
-            const size = Math.min(14, tabWidth * 0.23);
-            const color = selected
-              ? palette.blue
-              : state.hovered
-                ? palette.text
-                : palette.muted;
-            const icon = compact ? 15 : 19;
-            drawIcon(
-              ui,
-              {
-                x: box.x + (box.w - icon) / 2,
-                y: box.y + (compact ? 5 : 7),
-                w: icon,
-                h: icon,
-              },
-              TAB_ICONS[id],
-              { color },
-            );
-            drawText(
-              ui,
-              name.toUpperCase(),
-              box.x + box.w / 2,
-              box.y + box.h - size - 5,
-              { size, color, align: "center", width: box.w - 4 },
-            );
-          },
+      if (ui.phone && tabWidth < 56) {
+        const index = Math.max(
+          0,
+          pages.findIndex(([id]) => id === tab),
+        );
+        const step = (by: number) =>
+          this.select(pages[(index + by + pages.length) % pages.length][0]);
+        drawIconButton(
+          ui,
+          "appearance-prev",
+          "chevron-left",
+          "Previous category",
+          { ...r, w: 48, h: 48 },
+          () => step(-1),
+        );
+        drawText(ui, pages[index][1], r.x + r.w / 2, r.y + 14, {
+          size: 17,
+          width: r.w - 112,
+          align: "center",
+          color: palette.blue,
         });
-      });
+        drawIconButton(
+          ui,
+          "appearance-next",
+          "chevron-right",
+          "Next category",
+          { x: r.x + r.w - 48, y: r.y, w: 48, h: 48 },
+          () => step(1),
+        );
+      } else
+        pages.forEach(([id, name], i) => {
+          const box = {
+            x: r.x + i * (tabWidth + gap),
+            y: r.y,
+            w: tabWidth,
+            h: tabHeight,
+          };
+          const selected = id === tab;
+          ui.button("editor-tab-" + id, name, box, () => this.select(id), {
+            variant: "secondary",
+            selected,
+            a11y: { role: "tab" },
+            content: (state) => {
+              const size = ui.phone ? 14 : Math.min(14, tabWidth * 0.23);
+              const color = selected
+                ? palette.blue
+                : state.hovered
+                  ? palette.text
+                  : palette.muted;
+              const icon = compact ? 15 : 19;
+              drawIcon(
+                ui,
+                {
+                  x: box.x + (box.w - icon) / 2,
+                  y: box.y + (compact ? 5 : 7),
+                  w: icon,
+                  h: icon,
+                },
+                TAB_ICONS[id],
+                { color },
+              );
+              drawText(
+                ui,
+                name.toUpperCase(),
+                box.x + box.w / 2,
+                box.y + box.h - size - 5,
+                { size, color, align: "center", width: box.w - 4 },
+              );
+            },
+          });
+        });
 
       const next: Cell[] = [];
       const body = {
@@ -323,7 +365,12 @@ export function createEntryEditor(
               width - used - (reset ? 86 : 12),
             );
           if (reset) {
-            const box = { x: r.x + width - 70, y: y - 3, w: 70, h: 24 };
+            const box = {
+              x: r.x + width - 70,
+              y: y - 3,
+              w: 70,
+              h: ui.phone ? 48 : 24,
+            };
             drawButton(
               ui,
               "editor-reset-" + title.toLowerCase().replaceAll(" ", "-"),
@@ -338,7 +385,7 @@ export function createEntryEditor(
               },
             );
           }
-          y += 26;
+          y += ui.phone && reset ? 54 : 26;
         };
         const choices = (
           field:
@@ -363,7 +410,7 @@ export function createEntryEditor(
             ),
           );
           const w = (width - (columns - 1) * gap) / columns;
-          const h = compact ? 38 : 36;
+          const h = ui.phone ? 48 : compact ? 38 : 36;
           list.forEach((value, i) => {
             const name =
               field === "hairStyle" ? hairStyleName(value) : choiceLabel(value);
@@ -410,12 +457,14 @@ export function createEntryEditor(
             draft[field] ? (known ?? value) : "Default",
             draft[field] ? () => change({ [field]: undefined }) : undefined,
           );
-          const columns = Math.max(
-            6,
-            Math.min(12, Math.floor((width + gap) / (compact ? 42 : 40))),
-          );
+          const columns = ui.phone
+            ? Math.max(1, Math.floor((width + gap) / (48 + gap)))
+            : Math.max(
+                6,
+                Math.min(12, Math.floor((width + gap) / (compact ? 42 : 40))),
+              );
           const w = (width - (columns - 1) * gap) / columns;
-          const h = Math.min(w, compact ? 38 : 34);
+          const h = ui.phone ? 48 : Math.min(w, compact ? 38 : 34);
           list.forEach(([name, color], i) => {
             const box = {
               x: r.x + (i % columns) * (w + gap),
@@ -451,12 +500,12 @@ export function createEntryEditor(
             if (!entry || entry.accepted !== value)
               entry = hex[field] = { accepted: value, draft: value };
             const state = entry;
-            if (y + 34 > body.y && y < body.y + body.h)
+            if (y + (ui.phone ? 48 : 34) > body.y && y < body.y + body.h)
               ui.input(
                 `editor-${field}-hex`,
                 `${title} color as hex`,
                 state.draft,
-                { x: r.x, y, w: Math.min(120, width), h: 32 },
+                { x: r.x, y, w: Math.min(120, width), h: ui.phone ? 48 : 32 },
                 (text) => {
                   state.draft = text;
                   if (/^#[0-9a-f]{6}$/i.test(text)) {
@@ -468,7 +517,7 @@ export function createEntryEditor(
                 7,
                 { disabled },
               );
-            y += 38;
+            y += ui.phone ? 56 : 38;
           }
           y += 10;
         };
@@ -489,7 +538,7 @@ export function createEntryEditor(
           heading("Clothing colors");
           const columns = width >= 300 ? 2 : 1;
           const w = (width - (columns - 1) * gap) / columns;
-          const h = compact ? 46 : 52;
+          const h = ui.phone ? 48 : compact ? 46 : 52;
           const schemes = [
             { id: "default", name: "Default", paint: {} },
             ...OUTFIT_SCHEMES,

@@ -215,7 +215,8 @@ export function createShipSystemsWindow(
   let key: string | undefined;
   let source: ComponentDirectory | undefined,
     shown: ComponentDirectory = none;
-  let showingMap = false;
+  let showingMap = false,
+    fueling = false;
 
   const list = (ui: CanvasUI, kind: Group) =>
     createVirtualList<Entry>(ui, "systems-" + kind.toLowerCase(), {
@@ -380,12 +381,13 @@ export function createShipSystemsWindow(
         ? "Destroyed"
         : `${Math.round((state.fuel.remainingL / state.fuel.capacityL) * 100)}%`;
     let y = r.y + heading(ui, r, "Fuel", trailing);
-    const h = fuelRowHeight(r.w);
+    if (ui.phone && !fueling) return y - r.y + 4;
+    const h = ui.phone ? (r.w < 550 ? 108 : 68) : fuelRowHeight(r.w);
     drawShipFuel(ui, { x: r.x, y, w: r.w, h }, state.fuel, actions.refuel, {
       disabled: !state.ready || !!state.pending,
       pending: state.pending === "ship-refuel",
     });
-    y += h + 6;
+    y += h + (ui.phone ? 10 : 6);
     y +=
       drawFuelSale(ui, { x: r.x, y, w: r.w }, state.fuel, actions.buyFuel, {
         disabled: !state.ready || !!state.pending,
@@ -899,7 +901,8 @@ export function createShipSystemsWindow(
 
   return {
     close() {
-      if (showingMap) back();
+      if (fueling) fueling = false;
+      else if (showingMap) back();
       else if (reading && !together) reading = false;
       else return false;
       return true;
@@ -948,14 +951,33 @@ export function createShipSystemsWindow(
       manager.draw([
         {
           id: ID,
-          title: "Ship systems",
+          title:
+            ui.phone && fueling
+              ? "Refuel"
+              : ui.phone && ui.width < 500 && state.fuel?.hasTank
+                ? "Ship"
+                : "Ship systems",
+          headerAction:
+            ui.phone && !fueling && state.ready && state.fuel?.hasTank
+              ? {
+                  id: "systems-refuel",
+                  label: "Refuel",
+                  onActivate: () => {
+                    fueling = true;
+                    ui.invalidate();
+                  },
+                }
+              : undefined,
           icon: (ui, r, color) => drawIcon(ui, r, "gauge", { color }),
           rect,
           minimumWidth: 320,
           minimumHeight: 300,
           minimizable: false,
           onClose: () => {
-            if (ui.phone && reading) {
+            if (ui.phone && fueling) {
+              fueling = false;
+              ui.invalidate();
+            } else if (ui.phone && reading) {
               reading = false;
               ui.invalidate();
             } else actions.close();
@@ -971,6 +993,12 @@ export function createShipSystemsWindow(
               return;
             }
             if (ui.phone) {
+              if (fueling && state.fuel)
+                return ui.phone.fuelPage(ui, v, state.name, (r) => {
+                  const used = status(ui, r, state);
+                  return used + fuel(ui, { ...r, y: r.y + used }, state);
+                });
+              fueling = false;
               let body = live
                 ? ui.phone.pageLinks(
                     ui,

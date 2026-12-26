@@ -186,7 +186,7 @@ export function drawShipFuel(
     width,
   });
   drawText(ui, subline, r.x + 10, r.y + 29, {
-    size: 13,
+    size: ui.phone ? 14 : 13,
     color: sublineColor,
     width,
   });
@@ -204,7 +204,7 @@ export function drawShipFuel(
     ui,
     "ship-refuel:" + s.shipId,
     buttonW < 126 ? "Refuel" : "Refuel ship",
-    { x: start, y, w: buttonW, h: 36 },
+    { x: start, y, w: buttonW, h: ui.phone ? 48 : 36 },
     () => {
       if (!disabled && s.canister && pourL > MIN_FUEL_L)
         onRefuel?.(s.canister.containerId, pourL);
@@ -261,8 +261,8 @@ export function drawFuelSale(
       needL = shipTankNeedL(s),
       short = sale.litres !== undefined && sale.litres < needL,
       offers = fuelOffers(s.capacityL, needL, sale.credits, sale.litres),
-      h = narrow ? 94 : 56,
-      gap = 6,
+      h = ui.phone ? (narrow ? 108 : 68) : narrow ? 94 : 56,
+      gap = ui.phone ? 8 : 6,
       buttonW = narrow
         ? (r.w - 16 - gap * (offers.length - 1)) / Math.max(1, offers.length)
         : 184,
@@ -289,7 +289,7 @@ export function drawFuelSale(
       r.x + 10,
       y + 29,
       {
-        size: 13,
+        size: ui.phone ? 14 : 13,
         color: poor || short ? palette.gold : palette.muted,
         width: textW,
       },
@@ -304,7 +304,7 @@ export function drawFuelSale(
             (narrow ? r.x + 8 : r.x + r.w - 8 - controls) + i * (buttonW + gap),
           y: y + (narrow ? 50 : 10),
           w: buttonW,
-          h: 36,
+          h: ui.phone ? 48 : 36,
         },
         () => buy?.(litres, credits),
         {
@@ -327,7 +327,10 @@ export function drawFuelSale(
     y += h + 8;
   }
   for (const line of noteLines(ui, s, r.w - 20)) {
-    drawText(ui, line, r.x + 10, y, { size: 13, color: palette.muted });
+    drawText(ui, line, r.x + 10, y, {
+      size: ui.phone ? 14 : 13,
+      color: palette.muted,
+    });
     y += LINE;
   }
   return y - r.y;
