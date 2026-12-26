@@ -2048,6 +2048,16 @@ export function createGameUI(
           navVisible,
         ),
         command(
+          "chart",
+          "Map",
+          "map-pin",
+          { action: "map" },
+          state.connected && !!state.tactical,
+          () => {
+            if (!actions.stationMap?.toggle()) tactical.show(state);
+          },
+        ),
+        command(
           "combat",
           "Combat mode",
           "crosshair",
