@@ -4,10 +4,6 @@ vi.mock("spacetimedb/server", async () =>
 );
 vi.mock("./auth", () => ({ requireGame: () => {} }));
 vi.mock("./armoury", () => ({ eraseTestItems: () => {} }));
-vi.mock("./station-ways", async (original) => ({
-  ...(await original<object>()),
-  stepStationWaysFor: () => {},
-}));
 vi.mock("./station-power", () => ({
   stepStationPower: () => {},
   stationPower: () => ({
@@ -29,6 +25,7 @@ import {
   forgetLook,
   learnStationRooms,
   ownStationMaps,
+  stepStationMaps,
   takeStationMap,
 } from "./station-map";
 import { HALL, MEDICAL, STATION, stationWorld } from "./station-test-world";
@@ -47,6 +44,15 @@ beforeEach(() => {
   w.add(1, HALL);
   w.add(2, MEDICAL);
 });
+/** Only the maps: that the world step calls them is played in the smoke run. */
+const run = (ms: number) => {
+  for (let t = 0; t < ms; t += 50) {
+    w.ctx.timestamp = {
+      microsSinceUnixEpoch: w.ctx.timestamp.microsSinceUnixEpoch + 50_000n,
+    };
+    stepStationMaps(w.ctx, STATION);
+  }
+};
 const map = (n: number) => ownStationMaps(w.as(n))[0]!;
 const stand = (n: number, at: { deck: number; at: [number, number] }) => {
   const [x, y] = at.at;
@@ -59,7 +65,7 @@ const stand = (n: number, at: { deck: number; at: [number, number] }) => {
 
 describe("what a character learns of a station", () => {
   it("has the rooms they look into, and by name those on the signs near them", () => {
-    w.run(500);
+    run(500);
     const { seen, told } = map(1);
     expect(seen).toContain("arrivals");
     expect(seen.length).toBeLessThan(12);
@@ -68,25 +74,25 @@ describe("what a character learns of a station", () => {
     expect(seen).not.toContain("medical");
   });
   it("has another room as soon as they are in it", () => {
-    w.run(500);
+    run(500);
     stand(1, { deck: 2, at: MEDICAL });
-    w.run(500);
+    run(500);
     expect(map(1).seen).toEqual(
       expect.arrayContaining(["arrivals", "medical"]),
     );
   });
   it("shows a player only what their own character knows", () => {
-    w.run(500);
+    run(500);
     expect(map(2).seen).toContain("medical");
     expect(map(2).seen).not.toContain("arrivals");
     expect(ownStationMaps(w.as(3))).toEqual([]);
   });
   it("writes nothing while nothing is new, and remembers after they left", () => {
-    w.run(1_000);
+    run(1_000);
     const { characterStationMap: rows } = w.db,
       { writes } = rows,
       known = map(1);
-    w.run(4_000);
+    run(4_000);
     expect(rows.writes).toBe(writes);
     onStationLeave(w.ctx, "c1", STATION);
     expect(map(1)).toEqual(known);
