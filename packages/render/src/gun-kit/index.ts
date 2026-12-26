@@ -8,6 +8,7 @@
  * Lamps are a texel of a small table for each state, so a gun is one material
  * and guns of one kind in one state are drawn together.
  */
+import { technologyOf } from "@sidereal/content/technology";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
@@ -134,6 +135,11 @@ export async function loadGunKitPiece(
   far: boolean,
   bytes: (file: string) => Promise<Uint8Array> = read,
 ): Promise<Map<GunKitNode, Mesh>> {
+  if (technologyOf(id) > 1) {
+    const { stationGunLevel } = await import("./technology");
+    const level = await stationGunLevel(scene, id, far);
+    if (level) return level;
+  }
   const file = gunKitPiece(id)?.files[far ? 1 : 0]?.file;
   if (!file) return new Map();
   const asset = await SceneLoader.LoadAssetContainerAsync(

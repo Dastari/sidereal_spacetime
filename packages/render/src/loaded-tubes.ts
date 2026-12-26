@@ -1,3 +1,4 @@
+import { plainPartId } from "@sidereal/content/technology";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
@@ -43,6 +44,7 @@ const known = new Map<string, readonly Matrix[]>();
 /** The mouths of a launcher from the foot of its mount, in the order of its places:
  * the upper row from the left, then the lower one. */
 export function launcherTubes(component: string): readonly Matrix[] {
+  component = plainPartId(component);
   const before = known.get(component);
   if (before) return before;
   const pod = PODS[component],

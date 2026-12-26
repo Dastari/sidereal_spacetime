@@ -10,6 +10,7 @@ import type { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { plainPartId } from "@sidereal/content/technology";
 import type { StationPlan } from "@sidereal/content/station-plan";
 import { STATION_ARM_TOP_M } from "@sidereal/content/station-services";
 import {
@@ -293,7 +294,8 @@ export function createStationGuns(
           0.01,
         );
         if (moved) {
-          barrel.position.z = gun.slide * (RECOIL_M[gun.component] ?? 0);
+          barrel.position.z =
+            gun.slide * (RECOIL_M[plainPartId(gun.component)] ?? 0);
           changed = true;
         }
         if (loaded.get(`${gun.component}:${gun.far}`)?.has("spin")) {

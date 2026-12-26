@@ -57,7 +57,7 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
   const gyro = tag.startsWith("gyro");
   const slide = tag.startsWith("slide");
   const vent = tag.startsWith("vent");
-  const recoil = spin || tag === "recoil";
+  const recoil = spin || tag === "recoil" || tag === "focus";
   const vertical = tag === "slideUp" || tag === "slideDown";
   const sign = tag === "slideL" || tag === "slideDown" ? -1 : 1;
   const axis = (v: Vector3) => Vector3.TransformNormal(v, frame).normalize();
@@ -113,7 +113,7 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
   const loaded = tag === "load";
   // The axis on which the barrels tilt, from the foot of the gun.
   const tilt =
-    gun?.pivot && tag !== "yaw"
+    gun?.pivot && (recoil || tag === "pitch")
       ? Vector3.TransformNormal(
           new Vector3(
             gun.pivot[0],
@@ -180,7 +180,18 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
         );
       if (gyro)
         turn(pitch, time * (index === 0 ? 1.1 : index === 1 ? -1.9 : 2.7));
-      if (tag.startsWith("louver"))
+      if (tag.startsWith("impeller"))
+        turn(yaw, time * (index ? -2.1 : 1.3) * (0.25 + (machine?.load ?? 0)));
+      if (tag === "slewRadar") turn(yaw, Math.sin(time * 2.1) * 0.38);
+      if (tag === "feed" || tag === "ram") {
+        const axis = tag === "feed" ? pitch : roll;
+        const travel = across(axis) * (tag === "feed" ? 0.2 : -0.25);
+        const shift = machine?.signals?.loading
+          ? 1
+          : (stroke ?? (active ? 0.5 - 0.5 * Math.cos(cycle * 15) : 0));
+        axis.scaleToRef(shift * travel, offset);
+      }
+      if (tag.startsWith("louver") || tag.startsWith("gunLouver"))
         turn(pitch, shutter(time, index, damage, machine));
       if (tag.startsWith("latch"))
         turn(yaw, damage ? 0.34 : Math.PI * 0.25 * (1 - Math.cos(time * 2.1)));
@@ -219,11 +230,14 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
       }
       if (slide) {
         const t = (cycle / launchPeriod) % 1;
-        const v = damage
-          ? 0.28
-          : active
-            ? Math.max(0, Math.min(1, t * 4, (0.89 - t) * 3.1))
-            : 0;
+        const v =
+          vertical && machine?.signals?.loading
+            ? 0.65
+            : damage
+              ? 0.28
+              : active
+                ? Math.max(0, Math.min(1, t * 4, (0.89 - t) * 3.1))
+                : 0;
         (vertical ? yaw : pitch).scaleToRef(
           0.9 * sign * length * v * v * (3 - 2 * v),
           offset,
@@ -240,22 +254,41 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
         roll.scaleToRef((gun?.side ? -1 : 1) * kick * travel, offset);
       }
     }
+    if (vertical && gun && machine?.phase === "broken")
+      yaw.scaleToRef(sign * length * 0.56, offset);
     if (loaded) {
       const t = (cycle / launchPeriod) % 1,
         [from, to] = RELOADS,
         size =
-          !active || t < LEAVES
-            ? 1
-            : Math.max(0.001, Math.min(1, (t - from) / (to - from)));
+          machine?.signals?.empty || machine?.phase === "broken"
+            ? 0.001
+            : !active || t < LEAVES
+              ? 1
+              : Math.max(0.001, Math.min(1, (t - from) / (to - from)));
       for (const mesh of meshes) mesh.scaling.setAll(size);
+    }
+    if (tag === "focus" && damage) {
+      // A loose cartridge hangs off its guide, still recognisable on the broken cutter.
+      const loss = machine?.damage ?? 0;
+      turn(pitch, -0.72 * loss);
+      yaw.scaleToRef(-span.y * 0.65 * loss, offset);
+    }
+    if (tag === "feed" && machine?.phase === "broken") {
+      turn(roll, -0.81);
+      yaw.scaleToRef(-0.58 * span.y, offset);
     }
     if (turns) {
       // A gun without power stays as it stands and lets its barrels sink.
       if (!off) held = heading ?? (active ? 0 : Math.sin(time * 0.92) * 0.22);
       Quaternion.RotationAxisToRef(yaw, held, bearing);
       arm.addToRef(offset, translated);
-      if (tilt && sink) {
-        Quaternion.RotationAxisToRef(pitch, -SINK_RAD * sink, sunk);
+      // A hot bearing shudders. A wreck hangs lower than a parked gun.
+      const droop =
+        SINK_RAD * sink +
+        (machine?.damage ?? 0) * 0.17 +
+        (machine?.phase === "overloaded" ? 0.018 * Math.sin(time * 18) : 0);
+      if (tilt && droop) {
+        Quaternion.RotationAxisToRef(pitch, -droop, sunk);
         translated.subtractInPlace(tilt);
         translated.applyRotationQuaternionToRef(sunk, translated);
         translated.addInPlace(tilt);
@@ -408,6 +441,12 @@ export function articulateParts(
     settledOff: false,
     sink: 0,
   }));
+  // Gun lamps read the very same sample as the feed, chamber and recoil.
+  const samples = new Map(clocks.map(({ id, machine }) => [id, machine]));
+  for (const mesh of meshes) {
+    const id = mesh.metadata?.gunLamp;
+    if (id) mesh.metadata.gunSample = samples.get(id);
+  }
   return (delta: number) => {
     const disabled = controls.state === "off" || controls.supply === 0;
     const step = Math.min(0.1, Math.max(0, delta));

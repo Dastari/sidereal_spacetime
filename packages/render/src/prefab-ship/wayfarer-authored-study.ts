@@ -75,6 +75,8 @@ export function authoredThemeSlot(
   name: string,
   palette: Readonly<Record<string, AuthoredPaletteInput>>,
 ) {
+  // Optical glass and exposed cartridge cases keep their material colour.
+  if (/^(emit_a@gunOptic|trim@feed)/.test(name)) return;
   const slot = palette[name]?.sourceSlotName ?? name.split(/[@~]/)[0];
   return themeSlots.find((candidate) => candidate === slot);
 }
@@ -789,7 +791,9 @@ export async function loadAuthoredStudy(
             options.gunLamps &&
             options.reuseSources &&
             row.object.startsWith("mount:") &&
-            /^emit_.@gun/.test(original.name);
+            /^(emit_.@gun|metal@tip|dark@bore|gun_mark@round)/.test(
+              original.name,
+            );
           const fitted =
             options.gunLamps &&
             options.reuseSources &&
