@@ -37,8 +37,6 @@ export interface TopicLead {
   readonly needs: number;
   /** Metres. The first when it opens, the next with one fact more, and so on. */
   readonly radiiM: readonly number[];
-  /** Whoever comes this near has found it. */
-  readonly foundM: number;
 }
 export interface Topic {
   readonly name: string;
@@ -116,10 +114,9 @@ export function topicIssues(v: unknown): RuleIssue[] {
   if (lead === undefined) return check.issues;
   if (!isRow(lead)) check.add("lead", "Not a lead");
   else {
-    check.only(lead, ["text", "needs", "radiiM", "foundM"], "lead");
+    check.only(lead, ["text", "needs", "radiiM"], "lead");
     check.text(lead.text, "lead.text", L.factLength);
     check.number(lead.needs, "lead.needs", 1, Math.max(1, names.length));
-    check.number(lead.foundM, "lead.foundM", 100, 5_000);
     check.list(lead.radiiM, "lead.radiiM", 1, L.radii, (r, at, i, all) => {
       check.number(r, at, 300, 50_000);
       // A step that nobody sees is no news.
@@ -192,7 +189,7 @@ const INSIDE = 0.8;
 const TENS = (v: number) => Math.round(v / 10) * 10 || 0;
 /**
  * An area of this size round something, somewhere inside `last` if there is one. `random` gives numbers from 0
- * to 1. The middle is chosen by chance once and then kept, so nobody finds the place by looking twice.
+ * to 1. The same numbers give the same area, so nobody finds the place by asking twice.
  */
 export function areaRound(
   thing: { x: number; y: number },
@@ -212,13 +209,6 @@ export function areaRound(
       };
     if (fits(at)) return { ...at, radiusM };
   }
-  // Hardly ever: the thing is near the edge of the last area, or has moved out of it.
-  const away = last ? Math.hypot(thing.x - last.x, thing.y - last.y) : 0,
-    back = last ? Math.max(0, away - (last.radiusM - radiusM)) : 0,
-    share = back <= radiusM * INSIDE && away ? back / away : 0;
-  return {
-    x: TENS(thing.x + ((last?.x ?? thing.x) - thing.x) * share),
-    y: TENS(thing.y + ((last?.y ?? thing.y) - thing.y) * share),
-    radiusM,
-  };
+  // It has moved out of the last area: that one says nothing any more.
+  return areaRound(thing, radiusM, random);
 }

@@ -3,7 +3,11 @@
  * topic add up to a lead, which is an area and never the place. The texts leave the server only for whoever has
  * read or heard them.
  */
-import { SenderError, type InferSchema, type ViewCtx } from "spacetimedb/server";
+import {
+  SenderError,
+  type InferSchema,
+  type ViewCtx,
+} from "spacetimedb/server";
 import type world from "../index";
 import { npcIn } from "@sidereal/content/npcs";
 import { stationPosts } from "@sidereal/content/station-posts";
@@ -13,17 +17,20 @@ import {
   areaRound,
   readFactRef,
   SURENESS,
+  type Area,
   type FactRef,
   type HeardTalk,
   type Sureness,
   type Topic,
   type WorldThing,
 } from "@sidereal/scripting/rules";
+import { SPACE_DISCOVERY_RADIUS_METERS } from "@sidereal/sim/spatial-cells";
 import { stationPostPlace } from "@sidereal/sim/station-posts";
 import { canReadAt, readablePlaces } from "@sidereal/sim/station-readables";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 import { activeCharacterFor } from "../active-character";
 import { isDead } from "../combat-damage";
+import { lastingChance } from "../lasting-secret";
 import { pirateNews } from "../pirate-ships";
 import { shipMotionOf, type ShipMotionRow } from "../ship-motion";
 import { conductOf } from "../station-sight";
@@ -70,8 +77,11 @@ export interface Source {
 /** What was learned so long ago may be read again and counts as new. */
 const NEWS_MICROS = 6n * 3_600_000_000n;
 
-export const knowsFact = ({ db }: Pick<Context, "db">, who: string, ref: string) =>
-  !!db.characterFact?.id.find(keyOf(who, ref));
+export const knowsFact = (
+  { db }: Pick<Context, "db">,
+  who: string,
+  ref: string,
+) => !!db.characterFact?.id.find(keyOf(who, ref));
 /** It is true now, and new to them. */
 export const canLearn = (ctx: Context, who: string, ref: string) => {
   const found = factOf(ref);
@@ -107,7 +117,11 @@ export function learnFact(
   followLead(ctx, characterId, topicId, !old);
 }
 
-const factsAbout = ({ db }: Pick<Context, "db">, who: string, topicId: string) =>
+const factsAbout = (
+  { db }: Pick<Context, "db">,
+  who: string,
+  topicId: string,
+) =>
   [...db.characterFact.by_character.filter(who)].filter(
     ({ fact }) => readFactRef(fact).topicId === topicId,
   );
@@ -130,31 +144,36 @@ function followLead(
     // It was gone, and somebody says that it is there again.
     back = old?.state === "gone";
   if (old && !back && (!isNew || step <= old.step)) return;
-  const here = old && !back && old.systemId === thing.systemId,
-    // From a number that nobody else ever sees.
-    seed = randomFrom(ctx.newUuidV4().toString() + ctx.newUuidV4().toString()),
-    row = {
-      ...{ id, characterId, topic: topicId, step, systemId: thing.systemId },
-      ...areaRound(thing, lead.radiiM[step]!, seed, here ? old : undefined),
-      state: back ? "open" : (old?.state ?? "open"),
-      changedMicros: ctx.timestamp.microsSinceUnixEpoch,
-    };
+  const area = areaOf(ctx, topicId, thing, step);
+  if (!area) return;
+  const row = {
+    ...{ id, characterId, topic: topicId, step, systemId: thing.systemId },
+    ...area,
+    state: back ? "open" : (old?.state ?? "open"),
+    changedMicros: ctx.timestamp.microsSinceUnixEpoch,
+  };
   if (old) ctx.db.characterLead.id.update(row);
   else ctx.db.characterLead.insert(row);
 }
-function randomFrom(text: string) {
-  let n = 0x811c9dc5;
-  for (const c of text) n = Math.imul(n ^ c.charCodeAt(0), 0x01000193);
-  return () => {
-    n = (n + 0x6d2b79f5) | 0;
-    let v = Math.imul(n ^ (n >>> 15), 1 | n);
-    v = (v + Math.imul(v ^ (v >>> 7), 61 | v)) ^ v;
-    return ((v ^ (v >>> 14)) >>> 0) / 4_294_967_296;
-  };
+/** The same for everybody who knows as much: from several circles nobody can work out the middle. Every
+ * smaller one lies inside the one before. Only the server's own secret says where they are. */
+function areaOf(
+  ctx: Context,
+  topicId: string,
+  thing: { x: number; y: number },
+  step: number,
+) {
+  let area: Area | undefined;
+  for (let i = 0; i <= step; i++) {
+    const chance = lastingChance(ctx.db, "lead-area", `${topicId}|${i}`);
+    if (!chance) return undefined;
+    area = areaRound(thing, topicOf(topicId)!.lead!.radiiM[i]!, chance, area);
+  }
+  return area;
 }
 
-/** World step, once a second: whoever comes near enough has found it, and whoever looks in the middle of the
- * area for something that is not there any more knows that too. */
+/** World step, once a second: whoever sees the place by eye has found it, and whoever looks in the middle of
+ * the area for something that is not there any more knows that too. */
 export function stepLeads(ctx: Context) {
   // Older test databases have no such table.
   if (!ctx.db.characterLead) return;
@@ -172,9 +191,9 @@ export function stepLeads(ctx: Context) {
     const topic = topicOf(row.topic),
       thing = topic?.about && thingOf(ctx, topic.about),
       state =
-        thing && topic?.lead && away(thing) <= topic.lead.foundM
+        thing && topic?.lead && away(thing) <= SPACE_DISCOVERY_RADIUS_METERS
           ? "found"
-          : !thing && away(row) <= row.radiusM / 2
+          : !thing && away(row) <= SPACE_DISCOVERY_RADIUS_METERS
             ? "gone"
             : undefined;
     if (state)
@@ -229,14 +248,12 @@ export function readThing(ctx: Context, { piece }: { piece: string }) {
   const row = {
     ...{ characterId: own.id, stationId, piece, state: "reading" },
     ...{ startedMicros, text: "", briefing: "", facts: [] as string[] },
-    readyMicros:
-      startedMicros + BigInt(at.thing.readable.seconds) * 1_000_000n,
+    readyMicros: startedMicros + BigInt(at.thing.readable.seconds) * 1_000_000n,
   };
   if (old) ctx.db.activeReading.characterId.update(row);
   else ctx.db.activeReading.insert(row);
 }
-export const stopReading = (ctx: Context) =>
-  leaveReading(ctx, ownBody(ctx).id);
+export const stopReading = (ctx: Context) => leaveReading(ctx, ownBody(ctx).id);
 export const leaveReading = (ctx: Context, characterId: string) => {
   ctx.db.activeReading?.characterId.delete(characterId);
   ctx.db.activeHearing?.characterId.delete(characterId);
@@ -244,7 +261,8 @@ export const leaveReading = (ctx: Context, characterId: string) => {
 /** They read something that is not for visitors, at this moment. */
 export function readsSecretly(ctx: Context, characterId: string) {
   const row = ctx.db.activeReading?.characterId.find(characterId),
-    station = row?.state === "reading" && stationStructureOf(ctx, row.stationId);
+    station =
+      row?.state === "reading" && stationStructureOf(ctx, row.stationId);
   return !!station && !!readablePlaces(station).get(row!.piece)?.readable.staff;
 }
 /** Somebody has seen it: the reading ends, and nothing is learned. */
@@ -285,7 +303,9 @@ export function stepReadings(ctx: Context, stationId: string) {
     for (const fact of page?.tells ?? [])
       learnFact(ctx, row.characterId, fact, {
         ...{ kind: readable.kind, id: key },
-        label: [readable.name, ...placeWords(at.place.station, room)].join(", "),
+        label: [readable.name, ...placeWords(at.place.station, room)].join(
+          ", ",
+        ),
       });
   }
 }
@@ -404,26 +424,27 @@ const minuteOf = (micros: bigint) => micros - (micros % MINUTE);
 
 export function ownKnowledge(ctx: ReadContext) {
   const own = activeCharacterFor(ctx.db, ctx.sender);
-  return [...(own ? ctx.db.characterFact.by_character.filter(own.id) : [])]
-    .flatMap((row) => {
-      const found = factOf(row.fact);
-      return found
-        ? [
-            {
-              fact: row.fact,
-              topic: found.topicId,
-              topicName: found.topic.name,
-              topicKind: found.topic.kind,
-              text: row.text,
-              sure: row.sure,
-              sourceKind: row.sourceKind,
-              source: row.source,
-              learnedMicros: minuteOf(row.learnedMicros),
-              changes: !!found.fact.changes,
-            },
-          ]
-        : [];
-    });
+  return [
+    ...(own ? ctx.db.characterFact.by_character.filter(own.id) : []),
+  ].flatMap((row) => {
+    const found = factOf(row.fact);
+    return found
+      ? [
+          {
+            fact: row.fact,
+            topic: found.topicId,
+            topicName: found.topic.name,
+            topicKind: found.topic.kind,
+            text: row.text,
+            sure: row.sure,
+            sourceKind: row.sourceKind,
+            source: row.source,
+            learnedMicros: minuteOf(row.learnedMicros),
+            changes: !!found.fact.changes,
+          },
+        ]
+      : [];
+  });
 }
 export function ownLeads(ctx: ReadContext) {
   const own = activeCharacterFor(ctx.db, ctx.sender);

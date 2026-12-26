@@ -729,6 +729,8 @@ export function createQuests(host: QuestHost) {
     tracker: { follow: (id: string) => follow(id), choose },
     pins,
     marks,
+    /** Something else that is new, in the same place. */
+    announce: say,
     /** Is this lead followed? */
     followsLead: (topic: string) => !wishes.hidden.has(LEAD + topic),
     /** Whoever a quest leads to now, followed or not. */

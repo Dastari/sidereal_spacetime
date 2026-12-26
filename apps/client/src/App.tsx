@@ -397,7 +397,7 @@ import {
   tractorBeamsForScene,
   tractorLanding,
 } from "./tractor-beam-service";
-import { stationTips } from "./station-tips";
+import { READ_PANEL, stationTips } from "./station-tips";
 import { cargoCard, hasGridStorage } from "./grid-storage";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
@@ -414,6 +414,7 @@ import { reactionWarning } from "./reactions";
 import { LET_GO } from "@sidereal/sim/supercruise";
 import { levelStart } from "@sidereal/sim/progression";
 import { questLead, shownFrom, type QuestLead } from "./quest-lead";
+import { createKnowledge } from "./knowledge";
 import { createQuests, type QuestTarget } from "./quests";
 import { createScenePlayer } from "./scene-player";
 import { talkOfPanel } from "./npc-talk";
@@ -971,12 +972,39 @@ export default function App({
         return !!row && Number(row.experience) < levelStart(5);
       },
       idea: () => spaceIdea.current,
+      knowledge: () => knowledge,
       setMusic(track) {
         questMusicRef.current = track;
         syncStoryMusic();
       },
       failed: (reason) => setError(cargoFailure(reason)),
       changed: () => gui.current?.invalidate(),
+    }),
+  );
+  const systemIdRef = useRef<string | undefined>(undefined);
+  const [knowledge] = useState(() =>
+    createKnowledge({
+      connection: () => connection.current,
+      who: () => {
+        const c = connection.current;
+        return c?.isActive ? activeCharacter(c.db)?.id : undefined;
+      },
+      plan: () => stationSpot.current?.station.planId,
+      systemId: () => systemIdRef.current,
+      follows: (topic) => quests.followsLead(topic),
+      chart: ({ x, y, radiusM }) =>
+        !!gui.current?.showOnChart({ x, y, across: radiusM * 3 }),
+      onEvent(event) {
+        if (event.kind === "fact")
+          quests.announce("You learned something", event.text);
+        else if (event.kind === "lead")
+          quests.announce(
+            `New lead: ${event.name}`,
+            "There is an area to search on your map",
+          );
+        gui.current?.invalidate();
+      },
+      failed: (reason) => setError(cargoFailure(reason)),
     }),
   );
   const [scenePlayer] = useState(() =>
@@ -1013,6 +1041,8 @@ export default function App({
   );
   useEffect(() => () => scenePlayer.dispose(), [scenePlayer]);
   const questLogOpen = useRef(false);
+  /** Where the log opens the next time. */
+  const questLogAt = useRef<Parameters<typeof quests.open>[1]>(undefined);
   useEffect(
     () => (shopOfPanel(servicePanel) ? () => talk.goodsClosed() : undefined),
     [talk, servicePanel],
@@ -1161,6 +1191,15 @@ export default function App({
           look: () => shopLook.current.look,
           reducedMotion: () => shopLook.current.reducedMotion,
         });
+      if (servicePanel.startsWith(READ_PANEL))
+        return {
+          display: knowledge.open(
+            servicePanel.slice(READ_PANEL.length),
+            closeServicePanel,
+            () => openServicePanel("quests"),
+          ),
+          dispose: () => knowledge.stop(),
+        };
       switch (servicePanel) {
         case "inventory-operations":
           return openInventoryOperations(
@@ -1273,8 +1312,11 @@ export default function App({
         case "quests":
           questLogOpen.current = true;
           return {
-            display: quests.open(closeServicePanel),
-            dispose: () => (questLogOpen.current = false),
+            display: quests.open(closeServicePanel, questLogAt.current),
+            dispose: () => {
+              questLogOpen.current = false;
+              questLogAt.current = undefined;
+            },
           };
         case "station-map":
           return openStationMap({
@@ -1324,7 +1366,9 @@ export default function App({
           "law",
           "wallet",
           "quests",
-        ].includes(servicePanel) || !!shopOfPanel(servicePanel),
+        ].includes(servicePanel) ||
+        !!shopOfPanel(servicePanel) ||
+        servicePanel.startsWith(READ_PANEL),
     };
     invalidate();
     // Shelves, offers and orders are not part of the HUD state, whose changes redraw it.
@@ -3044,6 +3088,7 @@ export default function App({
     ship,
     platform: beacon && { x: beacon.beaconX, y: beacon.beaconY },
   };
+  systemIdRef.current = sharedAdmission?.systemId;
   questInSpaceRef.current = (target) =>
     questLead({ ...inSpace, target, gates: c?.db.visibleTransitGates.iter() })
       .space;
@@ -3248,6 +3293,7 @@ export default function App({
             ),
             fields: activeSpaceRegion?.charted,
             finds: findsOnChart(airCaches, shipWakes, Date.now() * 1000),
+            leads: knowledge.chart(),
             onStation: stationHere
               ? (() => {
                   const ownShip = c
@@ -6293,6 +6339,10 @@ export default function App({
                   },
                   questNotice: () => quests.notice(),
                   questTracker: quests.tracker,
+                  openLead: (id) => {
+                    questLogAt.current = { tab: "leads", id };
+                    openServicePanel("quests");
+                  },
                   berthPhase: () => berthNow()?.phase,
                   questGuide: () => {
                     const at = questWayRef.current.deck,
@@ -7379,6 +7429,8 @@ export default function App({
       bodies: !staticConstruction ? navigationBodies : [],
     };
     view.current?.update(builder.scene(developer.scene(sceneState.current)));
+    // Two people say in the room what the server lets this character hear (#1783).
+    view.current?.tellPerson(knowledge.hearing());
     const reserve = uiState.suit?.reserves?.oxygenLitres;
     const sectors =
       !stationHere && !evaBody ? uiState.shipHud?.shields : undefined;

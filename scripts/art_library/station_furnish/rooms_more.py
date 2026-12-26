@@ -100,7 +100,9 @@ def eva():
     for s in r.wall("s", 13.0, ["shelf"] * 4):
         r.fill(s, "boxes", "clothes", "boxes")
     r.wall("e", 1.0, ["cabinet.power", "cabinet.power", 0.5, "tank.2"])
-    r.wall("e", 18.0, ["bench.work.3"])
+    bench = r.wall("e", 18.0, ["bench.work.3"])[0]
+    # The folded note of packages/content/src/station-readables.ts.
+    r.put("top.tablet", bench["x"] - 0.12, bench["y"] - 0.9, 250, z=0.92)
     r.put("cart.tool", 20.4, 16.6, 250, "cargo:red")
     r.wall("w", 17.0, ["cabinet.medical", 0.4, "bench.2"])
     # Boots under the way out, and what is needed after a walk outside.
@@ -561,6 +563,8 @@ def mess():
     for x in (4.2, 7.25, 10.3):
         t = r.put("table.long", x, 12.4)
         r.on(t, "top.2", "good.bowl")
+        if x == 7.25:  # The left data pad of packages/content/src/station-readables.ts.
+            r.on(t, "top.1", "top.tablet", 20)
         for s in (-1, 1):
             for k in (-0.5, 0.5):
                 r.put("chair.cafe", x + 2 * k, 12.4 + s * 0.8, 0 if s > 0 else 180)

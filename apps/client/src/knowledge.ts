@@ -44,7 +44,6 @@ export interface KnowledgeHost {
   /** Something is new: for a sound and a line on the screen. Not for what was known when the game began. */
   onEvent?(event: KnowledgeEvent): void;
   failed(error: unknown): void;
-  changed(): void;
 }
 export type KnowledgeEvent =
   | { kind: "fact"; name: string; text: string }

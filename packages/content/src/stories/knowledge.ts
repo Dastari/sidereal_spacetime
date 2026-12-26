@@ -52,7 +52,6 @@ export const TOPICS: Readonly<Record<string, Topic>> = {
       text: "Fly there and look. Bring somebody who can shoot, or leave your goods at home.",
       needs: 2,
       radiiM: [4_000, 2_200, 1_200],
-      foundM: 1_200,
     },
   },
 };
@@ -72,7 +71,12 @@ export const READINGS: Readonly<Record<string, StationReading>> = {
         map: {
           places: [
             { mark: "station", at: [0.74, 0.74], label: "Keystone" },
-            { mark: "area", at: [0.32, 0.34], radius: 0.17, label: "Ice field" },
+            {
+              mark: "area",
+              at: [0.32, 0.34],
+              radius: 0.17,
+              label: "Ice field",
+            },
           ],
           routes: [],
         },
@@ -104,7 +108,9 @@ export const READINGS: Readonly<Record<string, StationReading>> = {
       text: "DUTY LOG. Pirates in the ice, north-west.\nOnly ships with goods aboard were stopped. Those without were let go.\nPatrol: do not wait at the edge. They sit in the middle of the field.",
       tells: tells("cargo", "middle"),
     },
-    { text: "DUTY LOG. Nothing to report. Somebody has eaten the noodles again." },
+    {
+      text: "DUTY LOG. Nothing to report. Somebody has eaten the noodles again.",
+    },
   ],
   "keystone:eva/top.tablet-1": [
     {
