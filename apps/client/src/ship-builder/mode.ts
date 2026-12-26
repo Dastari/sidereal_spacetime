@@ -48,12 +48,29 @@ import {
   shipById,
   type BuilderShip,
 } from "./ships";
+import {
+  flightReport,
+  trialHelm,
+  type TrialHelm,
+  type FlightView,
+} from "./trial";
+import type { DraftControls } from "@sidereal/sim/draft-flight";
 import { credits, orderView } from "./view";
 export { shipToBuild } from "./ships";
 
 export interface ShipBuilderCalls {
   /** `ShipsAtCounter` as text. */
   ships(): Promise<string>;
+  connected(): boolean;
+  tryDraft(args: {
+    trialId: string;
+    shipId: string;
+    startId: string;
+    expectedInstanceRevision: bigint;
+    commandsJson: string;
+  }): Promise<unknown>;
+  fly(args: DraftControls & { trialId: string }): Promise<string>;
+  leaveTrial(args: { trialId: string }): Promise<unknown>;
   change(args: {
     shipId: string;
     expectedInstanceRevision: bigint;
@@ -83,7 +100,7 @@ export interface ShipBuilderCalls {
 export interface ShipBuilderHost {
   /** Undefined while the connection is down. */
   readonly calls: () => ShipBuilderCalls | undefined;
-  readonly renderer: () => ShipBenchHost["renderer"] | undefined;
+  readonly renderer: () => (ShipBenchHost["renderer"] & FlightView) | undefined;
   readonly covered: HTMLCanvasElement;
   /** What the game itself would draw now. */
   readonly game: () => SceneState;
@@ -558,11 +575,66 @@ export function openShipBuilder(
   const reviewLock = createReviewLock();
   // Read once for each picture: the panel first, then the page before paying.
   let order = orderView(design, prices.quote, ship.contents);
+  let trial: TrialHelm | undefined;
+  let copyJson = "";
+  async function tryDraft() {
+    if (pending || reading || activeQueue() || ship.building) return;
+    design.drop();
+    pending = true;
+    try {
+      const calls = host.calls();
+      if (!calls) throw Error("The connection is down");
+      const why = design.problems[0]?.text ?? buildProblem(design.ship);
+      if (why) throw Error(why);
+      const trialId = host.newOperation();
+      copyJson = previewDocument(design.ship, design.catalog, ship);
+      await calls.tryDraft({
+        trialId,
+        shipId: isNew() ? "" : ship.shipId,
+        startId: ship.startId ?? "",
+        expectedInstanceRevision: BigInt(ship.revision),
+        commandsJson: JSON.stringify(commandsOf()),
+      });
+      if (closed) return void calls.leaveTrial({ trialId }).catch(() => {});
+      trial = trialHelm(
+        bench,
+        host.renderer()!,
+        calls,
+        trialId,
+        copyJson,
+        ship.name,
+        (reason, frame) => {
+          trial = undefined;
+          pending = false;
+          if (closed) return;
+          bench.endFlight();
+          if (frame) report.show(reason, frame);
+          else bench.toasts.push({ title: reason });
+          host.changed("place");
+          bench.refresh();
+        },
+        () => host.changed("scene"),
+      );
+      bench.beginFlight();
+      host.changed("place");
+    } catch (error) {
+      pending = false;
+      bench.toasts.push({
+        title: "Cannot fly yet",
+        detail: reason(error),
+        tone: "warning",
+      });
+    }
+    bench.ui.invalidate();
+  }
   const bench = openShipBench(
     {
       renderer: host.renderer()!,
       ...{ covered: host.covered, built: host.built },
       builtChanged: () => host.changed("scene"),
+      flight: () => trial,
+      tryDraft: () =>
+        activeQueue() || ship.building ? undefined : () => void tryDraft(),
       onDesignChange: syncPreviewHull,
       builtDocument: () => previewDoc,
       ...{ title: "Ship builder", place: () => "AT THE SHIP HALL" },
@@ -680,6 +752,7 @@ export function openShipBuilder(
       over: drawReview,
       closed() {
         closed = true;
+        trial?.stop();
         clearInterval(timer);
         clearInterval(droneTimer);
         host.closed();
@@ -687,6 +760,7 @@ export function openShipBuilder(
     },
     onBench(),
   );
+  const report = flightReport(bench);
   const review = createDesignerReview(bench.ui),
     chooser = createShipChooser(bench.ui);
   function openChooser() {
@@ -707,6 +781,7 @@ export function openShipBuilder(
     });
   }
   function drawReview() {
+    report.draw();
     drawChooser();
     if (isQueueMode()) {
       const confirm = confirmView();
@@ -839,7 +914,10 @@ export function openShipBuilder(
       ...{ instanceId: ship.shipId, revision: 0 },
       // As it stands on the hull with this design.
       name: shipLookOf(previewDoc).name || ship.name,
-      ...{ documentJson: previewDocJson, deckId: ship.deckId },
+      ...{
+        documentJson: trial ? copyJson : previewDocJson,
+        deckId: ship.deckId,
+      },
       ...{ floorM: ship.floorM, furnishingsJson: "{}", furnishingRevision: 0 },
     },
   });
@@ -847,14 +925,18 @@ export function openShipBuilder(
     close: bench.close,
     store,
     vessel: () => ({
-      key:
-        previewDoc === design.original
+      key: trial
+        ? "trial:" + ship.shipId + ":" + ship.revision
+        : previewDoc === design.original
           ? `build:${ship.shipId}:${ship.revision}`
           : `build:${ship.shipId}:${ship.revision}:${previewHullSig}`,
-      input: vesselInputOf(place(), []),
+      input: { ...vesselInputOf(place(), []), authoredFlightEffects: !!trial },
     }),
     builtVesselId: () => ship.shipId,
+    practice: () => trial,
     scene: (game: SceneState): SceneState => {
+      if (trial)
+        return { ...trial.scene(game), constructionDeckId: ship.deckId };
       const bare = developerScene(
         game,
         place(),
@@ -865,12 +947,14 @@ export function openShipBuilder(
               ...{ id: ship.shipId, heading: ship.heading },
               name: shipLookOf(previewDoc).name || ship.name,
               ...{ x: ship.x, y: ship.y, vx: 0, vy: 0, omega: 0 },
+
               ...{ asset: "", assetRevision: 0 },
             },
           ],
         } as unknown as Parameters<typeof developerScene>[2],
         { built: host.built(), rooms: !bench.roof, at: bench.pose },
       );
+
       const base = { ...bare, factoryLines: lines() };
       const q = activeQueue();
       return q

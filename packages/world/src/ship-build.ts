@@ -823,6 +823,22 @@ const onlyGoods = (goods: Readonly<Record<string, number>>) =>
     Object.entries(goods).filter(([id]) => !(id in SHIP_MATERIAL_PRICE)),
   );
 
+export function checkedRefitDesign(
+  ctx: Context,
+  actor: Actor,
+  berthed: Berthed,
+  commandsJson: string,
+  revision: bigint,
+) {
+  const { design, catalog, ship } = berthed;
+  const commands = readOrder(commandsJson, revision);
+  const after = designAfter(berthed, commands);
+  assertShipSizeAllowed(ctx, actor.id, design.sizeClass, after.sizeClass);
+  assertTechnologyAllowed(ctx, actor.id, design, after);
+  berthFitAfter(ctx.db, ship.id, after, catalog);
+  return { commands, after };
+}
+
 export interface ChangeShipArgs {
   shipId: string;
   expectedInstanceRevision: bigint;
@@ -861,11 +877,13 @@ export function changeShip(ctx: Context, args: ChangeShipArgs) {
   if (instance.revision !== args.expectedInstanceRevision)
     fail("Your ship has changed since. Open it again");
   const revision = nextRevision(instance, request);
-  const commands = readOrder(args.commandsJson, revision);
-  const after = designAfter(berthed, commands);
-  assertShipSizeAllowed(ctx, actor.id, design.sizeClass, after.sizeClass);
-  assertTechnologyAllowed(ctx, actor.id, design, after);
-  berthFitAfter(db, shipId, after, catalog);
+  const { commands, after } = checkedRefitDesign(
+    ctx,
+    actor,
+    berthed,
+    args.commandsJson,
+    revision,
+  );
   const order = shipOrder(design, after, catalog);
   if (changesNothing(order, design, after)) fail("Nothing would change");
   const storage = matchStorage(ctx, berthed, after);
