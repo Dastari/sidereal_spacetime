@@ -97,8 +97,8 @@ def lone_reactor(Block):
 
 
 def collars(whole, size):
-    """The blocks that turn beside each band of light. The source of the two larger reactors leaves them out with its
-    small fittings; a station shows its reactors from near by, and they are what moves."""
+    """The blocks that turn beside each band of light. The ships have their own rows of them
+    (orbital_reactor.large), fewer, for one paint of each drum."""
     one = orbital_reactor.reactor(Bodies, "lg")
     count, end, drums = orbital_reactor.LARGE[size]
     step = (end - 0.92) * 2 / count
@@ -127,7 +127,7 @@ def built(component, far):
     if kind == "reactor":
         if size == "lg":
             return lone_reactor(Block), (0,), (True, -0.30)
-        whole = orbital_reactor.plain(Block, size, True) if far else collars(orbital_reactor.large(Block, size), size)
+        whole = orbital_reactor.plain(Block, size, True) if far else collars(orbital_reactor.large(Block, size, False), size)
         return whole, orbital_reactor.LARGE[size][2], (False, 0)
     if kind in ("computer-core", "life-support"):
         # On ships one looks at their screens from the other side.

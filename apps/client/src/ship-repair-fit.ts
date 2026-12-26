@@ -527,7 +527,7 @@ export function withRepairBays(
   const bays = new Map(
     [...(db.ownRepairBays?.iter() ?? [])]
       .filter((b) => b.shipId === shipId)
-      .map((b) => [`mount:${b.mountId}`, b]),
+      .map((b) => [b.mountId, b]),
   );
   if (!bays.size) return entries;
   return entries.map((entry) => {
