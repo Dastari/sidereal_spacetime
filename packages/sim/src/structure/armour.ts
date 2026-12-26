@@ -22,6 +22,8 @@ export type ArmourKind =
   | "slab";
 /** A side this long needs something great on it, or it falls apart into small blocks. */
 export const GREAT_SIDE = 18 * TEXELS;
+/** The narrowest bay that can carry the emblem and the number of a ship. */
+export const PLATE_NEEDS = 21;
 const PLAIN: readonly ArmourKind[] = [
   "vent",
   "step",
@@ -126,13 +128,26 @@ interface Bay {
   gilded?: boolean;
   /** The side of an engine pod: lower than a hull, with nothing under it. */
   pod?: boolean;
+  /** This bay carries the emblem and the number: its side has no plate for them. */
+  marked?: boolean;
 }
 /** One bay of the side. The hull line is across 0, space lies below it. */
 export function armourBay(
   pen: Pen,
   kind: ArmourKind,
   [a, b]: Range,
-  { z: [low, high], cut, seed, own, patched, steel, checks, gilded, pod }: Bay,
+  {
+    z: [low, high],
+    cut,
+    seed,
+    own,
+    patched,
+    steel,
+    checks,
+    gilded,
+    pod,
+    marked,
+  }: Bay,
 ) {
   const m = Math.round((a + b) / 2),
     shade = 1 + (hash01(seed, "tone") - 0.5) * 0.14,
@@ -222,6 +237,24 @@ export function armourBay(
           [low + 2.4, low + 4],
           { skip: ">", skin: "plain" },
         );
+    },
+    /** The emblem or the number of the ship on the face of a block. */
+    mark = (
+      what: "emblem" | "number",
+      u: number,
+      z: number,
+      [w, h]: Range,
+      out: number,
+    ) => {
+      if (cut > high)
+        pen.out.names.push({
+          what,
+          at: toPlan(pen.frame, u, pen.before(-out - own * 0.3)),
+          turn: pen.frame.turn,
+          z: z / TEXELS,
+          w: w / TEXELS,
+          h: h / TEXELS,
+        });
     },
     /** Two rows of white squares, in the middle of a block. */
     squares = ([u0, u1]: Range, v: number, out: number) => {
@@ -382,10 +415,29 @@ export function armourBay(
         skin: "panel",
         cut: 2,
       });
-      block("hull.pod", "primary", [m - 12, m + 12], [20, high - 6], 12, {
-        skin: "louvre",
-        cut: 1,
-      });
+      if (marked) {
+        const half = Math.min(23, (b - a) / 2 - 2),
+          z = (18 + high - 1.5) / 2,
+          size = Math.min(14, high - 22.5);
+        block(
+          "hull.plate",
+          "secondary",
+          [m - half, m + half],
+          [18, high - 1.5],
+          12,
+          {
+            skin: "sign",
+            cut: 2,
+          },
+        );
+        mark("emblem", m - half + 2 + size / 2, z, [size, size], 12);
+        const w = 2 * half - size - 5;
+        mark("number", m + half - 2 - w / 2, z, [w, 8], 12);
+      } else
+        block("hull.pod", "primary", [m - 12, m + 12], [20, high - 6], 12, {
+          skin: "louvre",
+          cut: 1,
+        });
       lamp("emit_a", [a + 6, b - 6], [15, 16.2], 3);
       break;
     }
@@ -433,24 +485,41 @@ export function armourBay(
           cut: 2.5,
         },
       );
-      block(
-        "hull.plate",
-        "accent",
-        [u + 13, v - 13],
-        [low + 17, high - 18],
-        11.6,
-        {
-          skin: "block",
-          cut: 2,
-        },
-      );
+      if (marked) {
+        const z: Range = [low + 13.5, high - 11.5],
+          size = Math.min(z[1] - z[0], v - u - 18);
+        block(
+          "hull.plate",
+          "secondary",
+          [m - size / 2, m + size / 2],
+          z,
+          11.6,
+          {
+            skin: "sign",
+            cut: 3,
+          },
+        );
+        mark("emblem", m, (z[0] + z[1]) / 2, [size - 3, size - 3], 11.6);
+        mark("number", m, low + 5.5, [v - u - 16, 7], 13.4);
+      } else
+        block(
+          "hull.plate",
+          "accent",
+          [u + 13, v - 13],
+          [low + 17, high - 18],
+          11.6,
+          {
+            skin: "block",
+            cut: 2,
+          },
+        );
       block("hull.plate", "primary", [u + 5, v - 5], [low, low + 11], 13.4, {
         skin: "foot",
         cut: 2,
       });
       head([u + 5, v - 5], 13.4);
       lamp("emit_a", [m - 8, m + 8], [high - 9.6, high - 8.4], 6);
-      small([u + 7, v - 7], [low + 1, low + 10], 13.4, "foot");
+      if (!marked) small([u + 7, v - 7], [low + 1, low + 10], 13.4, "foot");
       break;
     }
     case "pipes": {
@@ -482,8 +551,10 @@ export function armourBay(
       break;
     }
     case "sign": {
-      // A dark board, a red stripe at its edge.
-      const [u, v] = [a + 2.5, b - 2.5];
+      // A dark board, a red stripe at its edge; on a narrow one the stripe lies below.
+      const narrow = b - a < 34,
+        side = narrow ? 1 : 2.5,
+        [u, v] = [a + side, b - side];
       foot([u, v], 13);
       block("hull.plate", "secondary", [u, v], [low + 12, high - 7], 11.5, {
         skin: "sign",
@@ -492,29 +563,19 @@ export function armourBay(
       block(
         "hull.pod",
         "accent",
-        [v - 9, v - 4],
-        [low + 12.4, high - 7.4],
+        narrow ? [u + 2, v - 2] : [v - 9, v - 4],
+        [low + 12.4, narrow ? low + 14.4 : high - 7.4],
         12.6,
       );
       head([u, v], 13);
       lamp("emit_b", [u + 5, u + 15], [low + 4, low + 5.6], 13);
-      if (cut > high) {
-        const w = v - u - 12,
-          z = (low + 12 + high - 7) / 2,
-          at = toPlan(pen.frame, u + 1 + w / 2, pen.before(-11.5 - own * 0.3));
-        for (const [what, up, h, wide] of [
-          ["emblem", 4.5, 17, 17],
-          ["number", -8, 7, w * 0.84],
-        ] as const)
-          pen.out.names.push({
-            what,
-            at,
-            turn: pen.frame.turn,
-            z: (z + up) / TEXELS,
-            w: wide / TEXELS,
-            h: h / TEXELS,
-          });
-      }
+      const w = v - u - (narrow ? 3 : 12),
+        c = u + (narrow ? 1.5 : 1) + w / 2,
+        z = (low + 12 + high - 7) / 2 + (narrow ? 1 : 0),
+        size = narrow ? 15 : 17;
+      mark("emblem", c, z + 4.5, [size, size], 11.5);
+      if (narrow) mark("number", c, z - 6.5, [w, 6], 11.5);
+      else mark("number", c, z - 8, [w * 0.84, 7], 11.5);
       break;
     }
     case "slogan": {
