@@ -563,7 +563,7 @@ export function createComponentControlWindow(
   function machines(ui: CanvasUI, r: Rect, state: ComponentControlState) {
     const { list, details } = kit(ui);
     const current = entries.find((e) => e.id === selected) ?? entries[0];
-    beside = r.w >= BESIDE;
+    beside = !ui.phone && r.w >= BESIDE;
     const w = beside ? Math.min(360, r.w * 0.48) : r.w;
     if (beside || !reading || !current)
       list.draw(
@@ -573,7 +573,7 @@ export function createComponentControlWindow(
           keyOf: (e) => e.id,
           labelOf: (e) => e.name,
           rowHeight: 50,
-          gap: 4,
+          gap: ui.phone ? 8 : 4,
           mode: "single",
           selected: new Set(beside && current ? [current.id] : []),
           status: entries.length
@@ -611,7 +611,7 @@ export function createComponentControlWindow(
         { x: side.x - 13, y: r.y, w: 1, h: r.h },
         { vertical: true },
       );
-    } else {
+    } else if (!ui.phone) {
       drawButton(
         ui,
         "control-back",
@@ -1001,7 +1001,12 @@ export function createComponentControlWindow(
             minimumWidth: 320,
             minimumHeight: 300,
             minimizable: false,
-            onClose: actions.close,
+            onClose: () => {
+              if (ui.phone && page === "Machines" && reading) {
+                reading = false;
+                ui.invalidate();
+              } else actions.close();
+            },
             draw: ({ viewport: v }) => {
               if (!state.ready || state.empty) {
                 drawStatusMessage(
@@ -1021,7 +1026,21 @@ export function createComponentControlWindow(
               const trouble = state.entries.filter(
                 (e) => e.missing.length && e.on,
               ).length;
-              if (!options?.only)
+              if (ui.phone && !options?.only)
+                ui.phone.pageLinks(
+                  ui,
+                  "control-tab",
+                  v,
+                  PAGES.filter(
+                    (id) => id !== "Lines" || state.decks.length > 0,
+                  ),
+                  page,
+                  (id) => {
+                    page = id as Page;
+                    reading = false;
+                  },
+                );
+              else if (!options?.only)
                 drawTabs(
                   ui,
                   "control-tab",
@@ -1042,7 +1061,7 @@ export function createComponentControlWindow(
                     },
                   },
                 );
-              let y = v.y + (options?.only ? 0 : 50);
+              let y = v.y + (options?.only ? 0 : ui.phone ? 58 : 50);
               if (state.error)
                 y +=
                   drawCallout(

@@ -1,3 +1,4 @@
+import { qualityOf } from "../quality-presets";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Scene } from "@babylonjs/core/scene";
 
@@ -15,6 +16,15 @@ export function configureShipGlass(scene: Scene, params?: URLSearchParams) {
  * glass, mapped transmission and other assets still need the refraction pass. */
 export function prepareShipGlass(material: PBRMaterial) {
   const sub = material.subSurface;
+  if (
+    !qualityOf(material.getScene()).glass &&
+    /^(glass_canopy|glass_dark)$/.test(material.name)
+  ) {
+    // Keep coverage and tint. Skip the extra glass coat and its normal map.
+    material.clearCoat.isEnabled = false;
+    material.bumpTexture = null;
+    material.anisotropy.isEnabled = false;
+  }
   if (
     !directGlass.has(material.getScene()) ||
     (material.name !== "glass_canopy" && material.name !== "glass_dark") ||

@@ -350,7 +350,7 @@ export function createQuestLog(
       ui.ctx.fillRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
     }
     mark({ x: r.x + 12, y: r.y + 18, w: 26, h: 26 });
-    const side = follow ? 40 : 0;
+    const side = follow ? (ui.phone ? 56 : 40) : 0;
     drawText(ui, name, r.x + 50, r.y + 11, {
       name: true,
       size: 17,
@@ -368,6 +368,7 @@ export function createQuestLog(
       rect: r,
       action: () => {
         chosen = item.id;
+        if (ui.phone) detail.scrollTo({ y: 0 });
         asking = "";
         ui.invalidate();
       },
@@ -381,7 +382,9 @@ export function createQuestLog(
         follow.on
           ? `Stop following ${nameText(name)}`
           : `Follow ${nameText(name)}`,
-        { x: r.x + r.w - 44, y: r.y + (r.h - 38) / 2, w: 38, h: 38 },
+        ui.phone
+          ? { x: r.x + r.w - 52, y: r.y + (r.h - 48) / 2, w: 48, h: 48 }
+          : { x: r.x + r.w - 44, y: r.y + (r.h - 38) / 2, w: 38, h: 38 },
         follow.press,
         { variant: "ghost", selected: follow.on, disabled: !connected },
       );
@@ -766,7 +769,7 @@ export function createQuestLog(
     }
   }
   function drawDetail(ui: CanvasUI, r: Rect, item: Item, view: QuestLogView) {
-    const h = controlHeight(ui, "md"),
+    const h = ui.phone ? 48 : controlHeight(ui, "md"),
       keys = keysOf(ui, item, view),
       foot = r.y + r.h - h,
       blocked = !view.connected;
@@ -796,50 +799,78 @@ export function createQuestLog(
   function paint(ui: CanvasUI, r: Rect) {
     const view = read(),
       { quests, leads = [], topics = [], past = [] } = view,
-      tabH = controlHeight(ui, "md");
+      tabH = ui.phone ? 48 : controlHeight(ui, "md");
     links = [];
-    drawTabs(
-      ui,
-      "quest-tab",
-      { x: r.x, y: r.y, w: r.w, h: tabH },
-      {
-        value: tab,
-        change: (id) => {
-          tab = id as LogTab;
+    if (ui.phone && chosen) {
+      const item = logEntries(view, tab).find(
+        (e): e is Item => e.kind !== "head" && e.id === chosen,
+      );
+      if (item) return drawDetail(ui, r, item, view);
+      chosen = asking = "";
+    }
+    if (ui.phone)
+      ui.phone.pageLinks(
+        ui,
+        "quest-tab",
+        r,
+        [
+          "open",
+          ...(view.leads ? ["leads"] : []),
+          ...(view.topics ? ["knowledge"] : []),
+          "finished",
+        ],
+        tab,
+        (key) => {
+          tab = key as LogTab;
           chosen = asking = "";
           list.scrollTo({ y: 0 });
           detail.scrollTo({ y: 0 });
-          ui.invalidate();
         },
-        items: [
-          { id: "open", label: "Open", count: quests.length || undefined },
-          ...(view.leads
-            ? [
-                {
-                  id: "leads",
-                  label: "Leads",
-                  count:
-                    leads.filter((l) => l.state === "open").length || undefined,
-                },
-              ]
-            : []),
-          ...(view.topics
-            ? [
-                {
-                  id: "knowledge",
-                  label: "Knowledge",
-                  count: topics.length || undefined,
-                },
-              ]
-            : []),
-          {
-            id: "finished",
-            label: "Finished",
-            count: past.length || undefined,
+      );
+    else
+      drawTabs(
+        ui,
+        "quest-tab",
+        { x: r.x, y: r.y, w: r.w, h: tabH },
+        {
+          value: tab,
+          change: (id) => {
+            tab = id as LogTab;
+            chosen = asking = "";
+            list.scrollTo({ y: 0 });
+            detail.scrollTo({ y: 0 });
+            ui.invalidate();
           },
-        ],
-      },
-    );
+          items: [
+            { id: "open", label: "Open", count: quests.length || undefined },
+            ...(view.leads
+              ? [
+                  {
+                    id: "leads",
+                    label: "Leads",
+                    count:
+                      leads.filter((l) => l.state === "open").length ||
+                      undefined,
+                  },
+                ]
+              : []),
+            ...(view.topics
+              ? [
+                  {
+                    id: "knowledge",
+                    label: "Knowledge",
+                    count: topics.length || undefined,
+                  },
+                ]
+              : []),
+            {
+              id: "finished",
+              label: "Finished",
+              count: past.length || undefined,
+            },
+          ],
+        },
+      );
     const body = { ...r, y: r.y + tabH + 12, h: r.h - tabH - 12 },
       entries = logEntries(view, tab),
       items = entries.filter((e): e is Item => e.kind !== "head"),
@@ -853,9 +884,12 @@ export function createQuestLog(
     }
     const height = (e: Entry) => (e.kind === "head" ? HEAD : ROW + GAP),
       rows = entries.reduce((sum, e) => sum + height(e), 0),
-      side = body.w >= 620,
+      side = !ui.phone && body.w >= 620,
       listW = side ? Math.min(300, body.w * 0.38) : body.w,
-      listH = side ? body.h : Math.min(rows, Math.max(ROW * 2, body.h * 0.36));
+      listH =
+        ui.phone || side
+          ? body.h
+          : Math.min(rows, Math.max(ROW * 2, body.h * 0.36));
     list.draw({ x: body.x, y: body.y, w: listW, h: listH }, (v) => {
       let y = v.y;
       for (const e of entries) {
@@ -887,6 +921,7 @@ export function createQuestLog(
       }
       return { h: rows };
     });
+    if (ui.phone) return;
     drawDetail(
       ui,
       side
@@ -915,7 +950,10 @@ export function createQuestLog(
   }
   return {
     close: () => {
-      actions.close();
+      if (owner?.phone && chosen) {
+        chosen = asking = "";
+        owner.invalidate();
+      } else actions.close();
       return true;
     },
     scroll: (delta: number, x?: number, y?: number) =>
@@ -943,7 +981,12 @@ export function createQuestLog(
             minimumHeight: 360,
             minimizable: false,
             maximizable: false,
-            onClose: actions.close,
+            onClose: () => {
+              if (ui.phone && chosen) {
+                chosen = asking = "";
+                ui.invalidate();
+              } else actions.close();
+            },
             draw: ({ viewport }) => {
               paint(ui, viewport);
               return viewport.h;

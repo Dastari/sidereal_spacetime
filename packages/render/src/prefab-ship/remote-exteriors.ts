@@ -1,3 +1,4 @@
+import { qualityOf } from "../quality-presets";
 import { appearFades, canAppear } from "../appear-fade";
 import { lateFiles } from "../late-files";
 import { proxySurface } from "./hull-proxy";
@@ -1352,7 +1353,20 @@ export function createRemoteShipExteriors(
         const distance = eye
           ? Vector3.Distance(eye, entry.root.position)
           : Number.POSITIVE_INFINITY;
-        const px = projectedRadiusPx(radius, distance, fov, viewportHeightPx);
+        const projected = projectedRadiusPx(
+          radius,
+          distance,
+          fov,
+          viewportHeightPx,
+        );
+        // Adjust the full-detail threshold without changing marker eligibility.
+        const px =
+          projected < SHIP_LOD.proxyEnterPx
+            ? projected
+            : Math.max(
+                SHIP_LOD.proxyEnterPx,
+                projected * qualityOf(scene).models,
+              );
         sized.push({ id, px, previous: entry.rankedTier });
       }
       const coversOf = options.covers?.();

@@ -60,9 +60,31 @@ const nav = (ui: CanvasUI) =>
     other: scrollState(),
     turn: false,
   }));
+export function inspectWorn(ui: CanvasUI, item: Item) {
+  const n = nav(ui);
+  n.id = "character";
+  n.focus = item.id;
+  n.page = "details";
+  n.scroll.offset = 0;
+  ui.invalidate();
+}
+export function viewingWorn(ui: CanvasUI, state: InventoryState) {
+  const n = nav(ui);
+  if (n.id !== "character" || !n.page) return false;
+  if (
+    state.items.some(
+      (i) => i.id === n.focus && i.equipmentSlot && itemDefinitionOf(i),
+    )
+  )
+    return true;
+  n.focus = n.page = "";
+  return false;
+}
 export function backBag(ui: CanvasUI) {
   const n = nav(ui);
-  if (n.page) {
+  if (n.id === "character" && n.page) {
+    n.page = n.focus = "";
+  } else if (n.page) {
     n.page = "";
     n.scroll.offset = 0;
   } else if (n.focus) n.focus = "";
@@ -82,7 +104,11 @@ export function bag(ui: CanvasUI, p: Bag) {
     n.own.offset = n.other.offset = 0;
   }
   const current = s.items.find(
-      (i) => i.id === n.focus && [own?.id, other?.id].includes(i.containerId),
+      (i) =>
+        i.id === n.focus &&
+        (id === "character"
+          ? !!i.equipmentSlot
+          : [own?.id, other?.id].includes(i.containerId)),
     ),
     d = current && itemDefinitionOf(current);
   if (!current || !d) n.focus = n.page = "";

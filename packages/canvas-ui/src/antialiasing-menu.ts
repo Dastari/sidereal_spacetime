@@ -20,12 +20,12 @@ const modes = [
   ["ssaa", "SSAA"],
 ] as const;
 const about = {
-  off: "Edges are not smoothed.",
-  fxaa: "Smooths the finished image. Low cost.",
-  msaa: "Smooths the edges of models. More samples cost more.",
-  "msaa-fxaa": "MSAA on the edges of models, then FXAA on the finished image.",
-  taa: "Smooths over several frames. Resets when the camera or scene changes.",
-  ssaa: "Renders at twice the width and height, 4× the pixels. High cost.",
+  off: "Light · Leaves model edges sharp.",
+  fxaa: "Light · Smooths the finished image.",
+  msaa: "Heavy · Smooths model edges. More samples cost more.",
+  "msaa-fxaa": "Heavy · Smooths model edges and the finished image.",
+  taa: "Medium · Smooths over several frames. Resets on camera changes.",
+  ssaa: "Heavy · Draws at twice the width and height, 4× the pixels.",
 };
 /** What the renderer really does, which can differ from the request. */
 export function activeAntialiasing({ effective }: AntialiasingSnapshot) {
@@ -40,6 +40,7 @@ export function drawAntialiasingMenu(
   ui: CanvasUI,
   r: Pick<Rect, "x" | "y" | "w">,
   controls?: AntialiasingControls,
+  base?: AntialiasingSettings,
 ) {
   const state = controls?.state;
   const mode = state?.requested.mode ?? "off";
@@ -52,6 +53,10 @@ export function drawAntialiasingMenu(
     { ...r, y },
     {
       label: "Antialiasing",
+      reset:
+        base && mode !== base.mode
+          ? () => controls?.set({ mode: base.mode })
+          : undefined,
       description: state
         ? state.pending
           ? "Preparing…"
@@ -79,7 +84,13 @@ export function drawAntialiasingMenu(
     { ...r, y },
     {
       label: "MSAA samples",
-      description: sampled ? undefined : "Only used with MSAA.",
+      reset:
+        base && state?.requested.samples !== base.samples
+          ? () => controls?.set({ samples: base.samples })
+          : undefined,
+      description: sampled
+        ? "Heavy · More samples make edges smoother."
+        : "Only used with MSAA.",
       controlWidth: 200,
       control: (box) =>
         drawSegmented(ui, "graphics-aa-samples", box, {
