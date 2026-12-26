@@ -209,8 +209,8 @@ export function drainShipShields(ctx: Context, shipId: string, hp: number) {
 
 /**
  * A load on every square metre of the hull for `dtS` seconds: a storm, radiation. It only takes charge.
- * The generators go on against it, so a shield with more power than the load stands for ever. After a
- * real hit they wait as always. `through` is the damage on a square metre that no shield took.
+ * The generators go on against it, so a shield with more power than the load stands for ever. A side
+ * that took a real hit waits as always, the others go on. `through` is the damage on a square metre that no shield took.
  */
 export function loadShipShields(
   ctx: Context,
