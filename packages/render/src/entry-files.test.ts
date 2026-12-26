@@ -9,6 +9,7 @@ import {
   fleetUrl,
 } from "./prefab-ship/fleet-components";
 import { partLookUrl } from "./prefab-ship/part-looks";
+import { shipLampModel } from "@sidereal/content/ship-lamps";
 import { shipModelUrls } from "./prefab-ship/ship-models";
 
 // A wrong address here fails without a word, and the loading is only slower again.
@@ -26,5 +27,11 @@ it("knows the machines and the furniture of the first ship of a player", () => {
   ])
     expect(urls).toContain(fleetUrl(part!.sha256));
   expect(urls).toContain(partLookUrl("module.radiator.md"));
+  expect(urls).toContain(shipLampModel("front-light.sm"));
   expect(new Set(urls).size).toBe(urls.length);
+  // The others are made when the game is built.
+  for (const url of urls.filter((url) => url.endsWith(".glb")))
+    expect(existsSync(url.replace("/assets/", "assets/runtime/")), url).toBe(
+      true,
+    );
 });

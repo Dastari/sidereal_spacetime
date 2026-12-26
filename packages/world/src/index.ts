@@ -558,7 +558,7 @@ import * as shipWakes from "./ship-wake";
 import * as skillPacts from "./skill-pacts";
 import * as abilities from "./abilities";
 import * as droneForeman from "./drone-foreman";
-import { ventedUntil } from "./ability-state";
+import { effectsOf, ventedUntil } from "./ability-state";
 import * as medkits from "./medkit-use";
 import { handRepair, handRepairEnd } from "./hand-repair-tables";
 import { workAtFieldBench } from "./field-bench";
@@ -2781,6 +2781,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         },
         pushedDrives: (shipId) =>
           hasPushed ? abilities.pushedDrives(ctx, shipId) : undefined,
+        jetPush: (characterId) => effectsOf(ctx.db, characterId).jetPush,
         runningDark: (shipId) =>
           hasRunningDark && runningDark.isRunningDark(ctx.db, shipId),
         untouchable: (shipId) =>
