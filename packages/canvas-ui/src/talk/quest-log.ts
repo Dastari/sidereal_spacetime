@@ -56,6 +56,8 @@ export interface QuestView {
   readonly leftS?: number;
   /** Why it failed, in words. It can be taken again. */
   readonly failed?: string;
+  /** Its giver does not have it any more. */
+  readonly gone?: boolean;
   /** No quest at all: only a thought of what could be done, in one quiet line. */
   readonly idea?: boolean;
 }
@@ -323,7 +325,9 @@ export function createQuestLog(
       if (q.failed) {
         const words = clampLines(
           ui,
-          `${stateOf(q).text} ${nameText(q.giver)} gives it to you again.`,
+          q.gone
+            ? stateOf(q).text
+            : `${stateOf(q).text} ${nameText(q.giver)} gives it to you again.`,
           w,
           3,
           16,

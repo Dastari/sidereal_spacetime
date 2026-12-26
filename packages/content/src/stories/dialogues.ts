@@ -1016,7 +1016,7 @@ export const DIALOGUES: Readonly<Record<string, Dialogue>> = {
           "One in {place:keystone.refinery}, one at {place:keystone.belts}. A {item:patch-kit} on each, and then stay with it until it holds. Twenty seconds or so. If you walk off too early, it starts again and laughs at you.",
         why: [
           "Where do I get patch kits?",
-          "{person:keystone.kiosk-2} sells them on the wharf. Or let a machine downstairs make some, that is cheaper. The pay covers them, either way.",
+          "{person:keystone.eva} has them, and {person:keystone.hull-and-paint} too. Or let a machine downstairs make some, that is cheaper. The pay covers them, either way.",
         ],
         accept: "I will close them.",
         started:

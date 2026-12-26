@@ -194,16 +194,21 @@ export function questTermGroups(
   ];
 }
 
-/** What `leads` of an `until` step may be. */
+/** What `leads` of a step may be. */
 const leadOptions = (): Option[] => {
   const { stations, places, concretePeople } = storyCatalogues(),
     of = (kind: string, all: readonly Option[]) =>
       all.map(({ value, label }) => ({ value: `${kind}:${value}`, label }));
   return [
     { value: "helm", label: "The helm of their ship" },
+    { value: "gun-platform", label: "The gun platform" },
     ...of("station", stations),
     ...of("place", places),
     ...of("person", concretePeople),
+    ...concretePeople.map(({ value, label }) => ({
+      value: `field:${value}`,
+      label: `Asteroid field near ${label}`,
+    })),
   ];
 };
 
@@ -236,17 +241,34 @@ export function stepTermFields(
         id: `${id}-place`,
         label: "Marker leads to",
         kind: "choice",
-        value: step.place ?? "",
-        options: [{ value: "", label: "Nowhere" }, ...storyCatalogues().places],
+        value: step.leads ?? (step.place ? `place:${step.place}` : ""),
+        options: [{ value: "", label: "Nowhere" }, ...leadOptions()],
         disabled,
-        invalid: err(`${at}.place`),
-        onChange: (place) =>
+        invalid: err(`${at}.leads`) ?? err(`${at}.place`),
+        onChange: (leads) =>
           onChange?.(
-            withValue(step, "place", place || undefined),
+            withValue(
+              withValue(step, "place", undefined),
+              "leads",
+              leads || undefined,
+            ),
             "Change marker",
           ),
       },
     ];
+  const found: PropertyField = {
+    id: `${id}-leads`,
+    label: "The thing is found at",
+    description: "The marker leads there until they have it.",
+    kind: "choice",
+    value: step.leads ?? "",
+    options: [{ value: "", label: "Not told" }, ...leadOptions()],
+    disabled,
+    invalid: err(`${at}.leads`),
+    onChange: (leads) =>
+      onChange?.(withValue(step, "leads", leads || undefined), "Change marker"),
+  };
+  if (step.kind === "bring") return [found];
   if (step.kind !== "visit" && step.kind !== "talk") return [];
   const { takes } = step;
   return [
@@ -293,7 +315,7 @@ export function stepTermFields(
           onChange:
             onChange &&
             ((one, label) => onChange({ ...step, takes: one }, label)),
-        })
+        }).concat(found)
       : []),
   ];
 }

@@ -100,7 +100,8 @@ type Put = (
   stretch?: readonly [number, number, number],
   turn?: number,
 ) => void;
-type Draw = (put: Put) => void;
+/** `sink` for shapes that are no pieces of the kit; there is none for the glass. */
+type Draw = (put: Put, sink?: StationSink) => void;
 /** `near` for people on foot, `far` as the hull is drawn from space. */
 export type BerthDetail = "near" | "far";
 
@@ -236,24 +237,27 @@ export function createBerthKit(
     const lod = detail === "near" ? 0 : 1;
     for (const clear of [false, true]) {
       const geometry = createStationGeometry(STATION_OUTSIDE_ROW);
-      draw((id, x, y, z = 0, stretch, turn = 0) => {
-        const piece = kit.piece(id);
-        for (const layer of clear
-          ? (["clear"] as const)
-          : (["solid", "signal"] as const))
-          if (piece?.lods[lod]?.[layer])
-            kit.stamp(
-              detail === "near" && FRAMES[id]
-                ? withoutTop(geometry, FRAMES[id], layer === "solid")
-                : geometry,
-              id,
-              x,
-              y,
-              z,
-              turn,
-              { lod, layer, stretch },
-            );
-      });
+      draw(
+        (id, x, y, z = 0, stretch, turn = 0) => {
+          const piece = kit.piece(id);
+          for (const layer of clear
+            ? (["clear"] as const)
+            : (["solid", "signal"] as const))
+            if (piece?.lods[lod]?.[layer])
+              kit.stamp(
+                detail === "near" && FRAMES[id]
+                  ? withoutTop(geometry, FRAMES[id], layer === "solid")
+                  : geometry,
+                id,
+                x,
+                y,
+                z,
+                turn,
+                { lod, layer, stretch },
+              );
+        },
+        clear ? undefined : geometry,
+      );
       if (!clear)
         geometry.light(
           geometry.lamps.map(({ at, watts, slot, row }) => ({
