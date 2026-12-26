@@ -10,6 +10,7 @@ import {
   craneTimes,
   type CranePhase,
   type CranePose,
+  type CraneTimes,
   type CraneTrip,
 } from "./crane";
 import { lineDesign } from "./factory-line-designs";
@@ -46,6 +47,37 @@ export function craneNext(crane: Crane, run: CraneRun): bigint {
     at = run.stage === "fetch" ? held : run.stage === "carry" ? free : end;
   return run.startMicros + BigInt(Math.round(at * 1e6));
 }
+/** The server says when goods changed hands; until then the hook waits for it. */
+function tripSeconds(
+  run: CraneRun,
+  { held, free }: CraneTimes,
+  nowMicros: bigint,
+) {
+  const seconds = craneSeconds(run, nowMicros);
+  return run.stage === "fetch"
+    ? Math.min(seconds, held)
+    : run.stage === "carry"
+      ? Math.min(seconds, free)
+      : seconds;
+}
+export type CranePart = "rest" | "travel" | "down" | "grip" | "up" | "release";
+/** What it is doing in its trip, also while it stands still in the middle of it. */
+export function cranePart(
+  crane: Crane,
+  run: CraneRun,
+  nowMicros: bigint,
+): CranePart {
+  if (!run.stage) return "rest";
+  const times = craneTimes(crane, craneTrip(run)),
+    { over, down, held, up, there, lowered, free, end } = times,
+    t = tripSeconds(run, times, nowMicros);
+  if (run.stage === "fetch" && t >= down) return "grip";
+  if (run.stage === "carry" && t >= lowered) return "release";
+  if (t >= end) return "rest";
+  if (t < over || (t >= up && t < there)) return "travel";
+  if (t < down || (t >= there && t < lowered)) return "down";
+  return t < held ? "grip" : t >= lowered && t < free ? "release" : "up";
+}
 /** Where the hook is now and what it holds. */
 export function craneNow(
   crane: Crane,
@@ -54,16 +86,11 @@ export function craneNow(
 ): CranePose {
   if (!run.stage) return craneAtRest(crane, [run.restX, run.restY]);
   const trip = craneTrip(run),
-    { held, free } = craneTimes(crane, trip),
-    seconds = craneSeconds(run, nowMicros),
-    // The server says when goods changed hands; until then the hook waits for it.
-    t =
-      run.stage === "fetch"
-        ? Math.min(seconds, held)
-        : run.stage === "carry"
-          ? Math.min(seconds, free)
-          : seconds,
-    pose = cranePose(crane, trip, t);
+    pose = cranePose(
+      crane,
+      trip,
+      tripSeconds(run, craneTimes(crane, trip), nowMicros),
+    );
   return {
     ...pose,
     holds: run.stage === "carry",

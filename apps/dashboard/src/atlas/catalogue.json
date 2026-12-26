@@ -49224,9 +49224,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/armoury.glb",
+    "path": "/assets/station/furnish-r008/armoury.glb",
     "materials": [],
-    "id": "station/furnish-r007/armoury/armoury.crate",
+    "id": "station/furnish-r008/armoury/armoury.crate",
     "name": "Armoury crate",
     "group": "Interiors",
     "category": "Station armoury",
@@ -49237,9 +49237,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/cargo.glb",
+    "path": "/assets/station/furnish-r008/cargo.glb",
     "materials": [],
-    "id": "station/furnish-r007/cargo/arm.loader",
+    "id": "station/furnish-r008/cargo/arm.loader",
     "name": "Arm loader",
     "group": "Interiors",
     "category": "Station cargo",
@@ -49250,9 +49250,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/cargo.glb",
+    "path": "/assets/station/furnish-r008/cargo.glb",
     "materials": [],
-    "id": "station/furnish-r007/cargo/barrel",
+    "id": "station/furnish-r008/cargo/barrel",
     "name": "Barrel",
     "group": "Interiors",
     "category": "Station cargo",
@@ -49263,9 +49263,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/cargo.glb",
+    "path": "/assets/station/furnish-r008/cargo.glb",
     "materials": [],
-    "id": "station/furnish-r007/cargo/barrel.4",
+    "id": "station/furnish-r008/cargo/barrel.4",
     "name": "Barrel 4",
     "group": "Interiors",
     "category": "Station cargo",
@@ -49276,9 +49276,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/cargo.glb",
+    "path": "/assets/station/furnish-r008/cargo.glb",
     "materials": [],
-    "id": "station/furnish-r007/cargo/cage.2",
+    "id": "station/furnish-r008/cargo/cage.2",
     "name": "Cage 2",
     "group": "Interiors",
     "category": "Station cargo",
@@ -49289,9 +49289,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/cargo.glb",
+    "path": "/assets/station/furnish-r008/cargo.glb",
     "materials": [],
-    "id": "station/furnish-r007/cargo/crate.l",
+    "id": "station/furnish-r008/cargo/crate.l",
     "name": "Crate l",
     "group": "Interiors",
     "category": "Station cargo",
@@ -49302,9 +49302,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/cargo.glb",
+    "path": "/assets/station/furnish-r008/cargo.glb",
     "materials": [],
-    "id": "station/furnish-r007/cargo/crate.m",
+    "id": "station/furnish-r008/cargo/crate.m",
     "name": "Crate m",
     "group": "Interiors",
     "category": "Station cargo",
@@ -49315,9 +49315,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/cargo.glb",
+    "path": "/assets/station/furnish-r008/cargo.glb",
     "materials": [],
-    "id": "station/furnish-r007/cargo/crate.s",
+    "id": "station/furnish-r008/cargo/crate.s",
     "name": "Crate s",
     "group": "Interiors",
     "category": "Station cargo",
@@ -49328,9 +49328,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/cargo.glb",
+    "path": "/assets/station/furnish-r008/cargo.glb",
     "materials": [],
-    "id": "station/furnish-r007/cargo/crate.stack.a",
+    "id": "station/furnish-r008/cargo/crate.stack.a",
     "name": "Crate stack a",
     "group": "Interiors",
     "category": "Station cargo",
@@ -49341,9 +49341,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/cargo.glb",
+    "path": "/assets/station/furnish-r008/cargo.glb",
     "materials": [],
-    "id": "station/furnish-r007/cargo/crate.stack.b",
+    "id": "station/furnish-r008/cargo/crate.stack.b",
     "name": "Crate stack b",
     "group": "Interiors",
     "category": "Station cargo",
@@ -49354,9 +49354,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/cargo.glb",
+    "path": "/assets/station/furnish-r008/cargo.glb",
     "materials": [],
-    "id": "station/furnish-r007/cargo/crate.stack.c",
+    "id": "station/furnish-r008/cargo/crate.stack.c",
     "name": "Crate stack c",
     "group": "Interiors",
     "category": "Station cargo",
@@ -49367,9 +49367,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/cargo.glb",
+    "path": "/assets/station/furnish-r008/cargo.glb",
     "materials": [],
-    "id": "station/furnish-r007/cargo/crate.store",
+    "id": "station/furnish-r008/cargo/crate.store",
     "name": "Crate store",
     "group": "Interiors",
     "category": "Station cargo",
@@ -49380,9 +49380,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/cargo.glb",
+    "path": "/assets/station/furnish-r008/cargo.glb",
     "materials": [],
-    "id": "station/furnish-r007/cargo/lifter",
+    "id": "station/furnish-r008/cargo/lifter",
     "name": "Lifter",
     "group": "Interiors",
     "category": "Station cargo",
@@ -49393,9 +49393,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/cargo.glb",
+    "path": "/assets/station/furnish-r008/cargo.glb",
     "materials": [],
-    "id": "station/furnish-r007/cargo/pallet",
+    "id": "station/furnish-r008/cargo/pallet",
     "name": "Pallet",
     "group": "Interiors",
     "category": "Station cargo",
@@ -49406,9 +49406,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/cargo.glb",
+    "path": "/assets/station/furnish-r008/cargo.glb",
     "materials": [],
-    "id": "station/furnish-r007/cargo/rack.pallet.3",
+    "id": "station/furnish-r008/cargo/rack.pallet.3",
     "name": "Rack pallet 3",
     "group": "Interiors",
     "category": "Station cargo",
@@ -49419,9 +49419,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/cargo.glb",
+    "path": "/assets/station/furnish-r008/cargo.glb",
     "materials": [],
-    "id": "station/furnish-r007/cargo/trolley",
+    "id": "station/furnish-r008/cargo/trolley",
     "name": "Trolley",
     "group": "Interiors",
     "category": "Station cargo",
@@ -49432,9 +49432,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/combat.glb",
+    "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
-    "id": "station/furnish-r007/combat/cover.glass.1",
+    "id": "station/furnish-r008/combat/cover.glass.1",
     "name": "Cover glass 1",
     "group": "Interiors",
     "category": "Station combat",
@@ -49445,9 +49445,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/combat.glb",
+    "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
-    "id": "station/furnish-r007/combat/cover.glass.2",
+    "id": "station/furnish-r008/combat/cover.glass.2",
     "name": "Cover glass 2",
     "group": "Interiors",
     "category": "Station combat",
@@ -49458,9 +49458,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/combat.glb",
+    "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
-    "id": "station/furnish-r007/combat/cover.metal.1",
+    "id": "station/furnish-r008/combat/cover.metal.1",
     "name": "Cover metal 1",
     "group": "Interiors",
     "category": "Station combat",
@@ -49471,9 +49471,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/combat.glb",
+    "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
-    "id": "station/furnish-r007/combat/cover.metal.2",
+    "id": "station/furnish-r008/combat/cover.metal.2",
     "name": "Cover metal 2",
     "group": "Interiors",
     "category": "Station combat",
@@ -49484,9 +49484,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/combat.glb",
+    "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
-    "id": "station/furnish-r007/combat/cover.thick.1",
+    "id": "station/furnish-r008/combat/cover.thick.1",
     "name": "Cover thick 1",
     "group": "Interiors",
     "category": "Station combat",
@@ -49497,9 +49497,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/combat.glb",
+    "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
-    "id": "station/furnish-r007/combat/cover.thick.2",
+    "id": "station/furnish-r008/combat/cover.thick.2",
     "name": "Cover thick 2",
     "group": "Interiors",
     "category": "Station combat",
@@ -49510,9 +49510,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/combat.glb",
+    "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
-    "id": "station/furnish-r007/combat/deck.test.2",
+    "id": "station/furnish-r008/combat/deck.test.2",
     "name": "Deck test 2",
     "group": "Interiors",
     "category": "Station combat",
@@ -49523,9 +49523,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/combat.glb",
+    "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
-    "id": "station/furnish-r007/combat/frame.target",
+    "id": "station/furnish-r008/combat/frame.target",
     "name": "Frame target",
     "group": "Interiors",
     "category": "Station combat",
@@ -49536,9 +49536,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/combat.glb",
+    "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
-    "id": "station/furnish-r007/combat/frame.wall.3",
+    "id": "station/furnish-r008/combat/frame.wall.3",
     "name": "Frame wall 3",
     "group": "Interiors",
     "category": "Station combat",
@@ -49549,9 +49549,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/combat.glb",
+    "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
-    "id": "station/furnish-r007/combat/leg.test",
+    "id": "station/furnish-r008/combat/leg.test",
     "name": "Leg test",
     "group": "Interiors",
     "category": "Station combat",
@@ -49562,9 +49562,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/combat.glb",
+    "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
-    "id": "station/furnish-r007/combat/pad.drone",
+    "id": "station/furnish-r008/combat/pad.drone",
     "name": "Pad drone",
     "group": "Interiors",
     "category": "Station combat",
@@ -49575,9 +49575,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/combat.glb",
+    "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
-    "id": "station/furnish-r007/combat/rail.target.2",
+    "id": "station/furnish-r008/combat/rail.target.2",
     "name": "Rail target 2",
     "group": "Interiors",
     "category": "Station combat",
@@ -49588,9 +49588,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/combat.glb",
+    "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
-    "id": "station/furnish-r007/combat/range.lane",
+    "id": "station/furnish-r008/combat/range.lane",
     "name": "Range lane",
     "group": "Interiors",
     "category": "Station combat",
@@ -49601,9 +49601,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/combat.glb",
+    "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
-    "id": "station/furnish-r007/combat/range.table.2",
+    "id": "station/furnish-r008/combat/range.table.2",
     "name": "Range table 2",
     "group": "Interiors",
     "category": "Station combat",
@@ -49614,9 +49614,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/combat.glb",
+    "path": "/assets/station/furnish-r008/combat.glb",
     "materials": [],
-    "id": "station/furnish-r007/combat/stair.test.2",
+    "id": "station/furnish-r008/combat/stair.test.2",
     "name": "Stair test 2",
     "group": "Interiors",
     "category": "Station combat",
@@ -49627,9 +49627,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/control.glb",
+    "path": "/assets/station/furnish-r008/control.glb",
     "materials": [],
-    "id": "station/furnish-r007/control/console.desk.2",
+    "id": "station/furnish-r008/control/console.desk.2",
     "name": "Console desk 2",
     "group": "Interiors",
     "category": "Station control",
@@ -49640,9 +49640,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/control.glb",
+    "path": "/assets/station/furnish-r008/control.glb",
     "materials": [],
-    "id": "station/furnish-r007/control/console.end",
+    "id": "station/furnish-r008/control/console.end",
     "name": "Console end",
     "group": "Interiors",
     "category": "Station control",
@@ -49653,22 +49653,61 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/control.glb",
+    "path": "/assets/station/furnish-r008/control.glb",
     "materials": [],
-    "id": "station/furnish-r007/control/screen.wall.4",
+    "id": "station/furnish-r008/control/picture.screen.wall.2",
+    "name": "Picture screen wall 2",
+    "group": "Interiors",
+    "category": "Station control",
+    "triangles": 32,
+    "piece": {
+      "set": "station",
+      "id": "picture.screen.wall.2"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/control.glb",
+    "materials": [],
+    "id": "station/furnish-r008/control/picture.screen.wall.4",
+    "name": "Picture screen wall 4",
+    "group": "Interiors",
+    "category": "Station control",
+    "triangles": 118,
+    "piece": {
+      "set": "station",
+      "id": "picture.screen.wall.4"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/control.glb",
+    "materials": [],
+    "id": "station/furnish-r008/control/screen.wall.2",
+    "name": "Screen wall 2",
+    "group": "Interiors",
+    "category": "Station control",
+    "triangles": 1416,
+    "piece": {
+      "set": "station",
+      "id": "screen.wall.2"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/control.glb",
+    "materials": [],
+    "id": "station/furnish-r008/control/screen.wall.4",
     "name": "Screen wall 4",
     "group": "Interiors",
     "category": "Station control",
-    "triangles": 390,
+    "triangles": 1484,
     "piece": {
       "set": "station",
       "id": "screen.wall.4"
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/bar.case.1",
+    "id": "station/furnish-r008/counters/bar.case.1",
     "name": "Bar case 1",
     "group": "Interiors",
     "category": "Station counters",
@@ -49679,9 +49718,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/bar.end.l",
+    "id": "station/furnish-r008/counters/bar.end.l",
     "name": "Bar end l",
     "group": "Interiors",
     "category": "Station counters",
@@ -49692,9 +49731,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/bar.end.r",
+    "id": "station/furnish-r008/counters/bar.end.r",
     "name": "Bar end r",
     "group": "Interiors",
     "category": "Station counters",
@@ -49705,9 +49744,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/bar.mid.1",
+    "id": "station/furnish-r008/counters/bar.mid.1",
     "name": "Bar mid 1",
     "group": "Interiors",
     "category": "Station counters",
@@ -49718,9 +49757,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/bar.mid.2",
+    "id": "station/furnish-r008/counters/bar.mid.2",
     "name": "Bar mid 2",
     "group": "Interiors",
     "category": "Station counters",
@@ -49731,9 +49770,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/bar.turn",
+    "id": "station/furnish-r008/counters/bar.turn",
     "name": "Bar turn",
     "group": "Interiors",
     "category": "Station counters",
@@ -49744,9 +49783,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/booth.guard",
+    "id": "station/furnish-r008/counters/booth.guard",
     "name": "Booth guard",
     "group": "Interiors",
     "category": "Station counters",
@@ -49757,9 +49796,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/chair.desk",
+    "id": "station/furnish-r008/counters/chair.desk",
     "name": "Chair desk",
     "group": "Interiors",
     "category": "Station counters",
@@ -49770,9 +49809,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/desk.office",
+    "id": "station/furnish-r008/counters/desk.office",
     "name": "Desk office",
     "group": "Interiors",
     "category": "Station counters",
@@ -49783,9 +49822,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/desk.staff.l",
+    "id": "station/furnish-r008/counters/desk.staff.l",
     "name": "Desk staff l",
     "group": "Interiors",
     "category": "Station counters",
@@ -49796,9 +49835,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/hero.end.l",
+    "id": "station/furnish-r008/counters/hero.end.l",
     "name": "Hero end l",
     "group": "Interiors",
     "category": "Station counters",
@@ -49809,9 +49848,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/hero.end.r",
+    "id": "station/furnish-r008/counters/hero.end.r",
     "name": "Hero end r",
     "group": "Interiors",
     "category": "Station counters",
@@ -49822,9 +49861,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/hero.mid.1",
+    "id": "station/furnish-r008/counters/hero.mid.1",
     "name": "Hero mid 1",
     "group": "Interiors",
     "category": "Station counters",
@@ -49835,9 +49874,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/hero.mid.2",
+    "id": "station/furnish-r008/counters/hero.mid.2",
     "name": "Hero mid 2",
     "group": "Interiors",
     "category": "Station counters",
@@ -49848,9 +49887,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/hero.turn",
+    "id": "station/furnish-r008/counters/hero.turn",
     "name": "Hero turn",
     "group": "Interiors",
     "category": "Station counters",
@@ -49861,9 +49900,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/till.end.l",
+    "id": "station/furnish-r008/counters/till.end.l",
     "name": "Till end l",
     "group": "Interiors",
     "category": "Station counters",
@@ -49874,9 +49913,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/till.end.r",
+    "id": "station/furnish-r008/counters/till.end.r",
     "name": "Till end r",
     "group": "Interiors",
     "category": "Station counters",
@@ -49887,9 +49926,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/till.mid.1",
+    "id": "station/furnish-r008/counters/till.mid.1",
     "name": "Till mid 1",
     "group": "Interiors",
     "category": "Station counters",
@@ -49900,9 +49939,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/till.mid.2",
+    "id": "station/furnish-r008/counters/till.mid.2",
     "name": "Till mid 2",
     "group": "Interiors",
     "category": "Station counters",
@@ -49913,9 +49952,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/till.turn",
+    "id": "station/furnish-r008/counters/till.turn",
     "name": "Till turn",
     "group": "Interiors",
     "category": "Station counters",
@@ -49926,9 +49965,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/top.lamp",
+    "id": "station/furnish-r008/counters/top.lamp",
     "name": "Top lamp",
     "group": "Interiors",
     "category": "Station counters",
@@ -49939,9 +49978,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/top.monitor",
+    "id": "station/furnish-r008/counters/top.monitor",
     "name": "Top monitor",
     "group": "Interiors",
     "category": "Station counters",
@@ -49952,9 +49991,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/top.terminal",
+    "id": "station/furnish-r008/counters/top.terminal",
     "name": "Top terminal",
     "group": "Interiors",
     "category": "Station counters",
@@ -49965,9 +50004,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/counters.glb",
+    "path": "/assets/station/furnish-r008/counters.glb",
     "materials": [],
-    "id": "station/furnish-r007/counters/top.trays",
+    "id": "station/furnish-r008/counters/top.trays",
     "name": "Top trays",
     "group": "Interiors",
     "category": "Station counters",
@@ -49978,9 +50017,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/crane.glb",
+    "path": "/assets/station/furnish-r008/crane.glb",
     "materials": [],
-    "id": "station/furnish-r007/crane/crane.arm.foot",
+    "id": "station/furnish-r008/crane/crane.arm.foot",
     "name": "Crane arm foot",
     "group": "Interiors",
     "category": "Station crane",
@@ -49991,9 +50030,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/crane.glb",
+    "path": "/assets/station/furnish-r008/crane.glb",
     "materials": [],
-    "id": "station/furnish-r007/crane/crane.arm.hand",
+    "id": "station/furnish-r008/crane/crane.arm.hand",
     "name": "Crane arm hand",
     "group": "Interiors",
     "category": "Station crane",
@@ -50004,9 +50043,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/crane.glb",
+    "path": "/assets/station/furnish-r008/crane.glb",
     "materials": [],
-    "id": "station/furnish-r007/crane/crane.arm.lower",
+    "id": "station/furnish-r008/crane/crane.arm.lower",
     "name": "Crane arm lower",
     "group": "Interiors",
     "category": "Station crane",
@@ -50017,9 +50056,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/crane.glb",
+    "path": "/assets/station/furnish-r008/crane.glb",
     "materials": [],
-    "id": "station/furnish-r007/crane/crane.arm.turn",
+    "id": "station/furnish-r008/crane/crane.arm.turn",
     "name": "Crane arm turn",
     "group": "Interiors",
     "category": "Station crane",
@@ -50030,9 +50069,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/crane.glb",
+    "path": "/assets/station/furnish-r008/crane.glb",
     "materials": [],
-    "id": "station/furnish-r007/crane/crane.arm.upper",
+    "id": "station/furnish-r008/crane/crane.arm.upper",
     "name": "Crane arm upper",
     "group": "Interiors",
     "category": "Station crane",
@@ -50043,9 +50082,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/crane.glb",
+    "path": "/assets/station/furnish-r008/crane.glb",
     "materials": [],
-    "id": "station/furnish-r007/crane/crane.desk",
+    "id": "station/furnish-r008/crane/crane.desk",
     "name": "Crane desk",
     "group": "Interiors",
     "category": "Station crane",
@@ -50056,9 +50095,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/crane.glb",
+    "path": "/assets/station/furnish-r008/crane.glb",
     "materials": [],
-    "id": "station/furnish-r007/crane/crane.girder.1",
+    "id": "station/furnish-r008/crane/crane.girder.1",
     "name": "Crane girder 1",
     "group": "Interiors",
     "category": "Station crane",
@@ -50069,9 +50108,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/crane.glb",
+    "path": "/assets/station/furnish-r008/crane.glb",
     "materials": [],
-    "id": "station/furnish-r007/crane/crane.grab",
+    "id": "station/furnish-r008/crane/crane.grab",
     "name": "Crane grab",
     "group": "Interiors",
     "category": "Station crane",
@@ -50082,9 +50121,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/crane.glb",
+    "path": "/assets/station/furnish-r008/crane.glb",
     "materials": [],
-    "id": "station/furnish-r007/crane/crane.jib.arm",
+    "id": "station/furnish-r008/crane/crane.jib.arm",
     "name": "Crane jib arm",
     "group": "Interiors",
     "category": "Station crane",
@@ -50095,9 +50134,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/crane.glb",
+    "path": "/assets/station/furnish-r008/crane.glb",
     "materials": [],
-    "id": "station/furnish-r007/crane/crane.jib.mast",
+    "id": "station/furnish-r008/crane/crane.jib.mast",
     "name": "Crane jib mast",
     "group": "Interiors",
     "category": "Station crane",
@@ -50108,9 +50147,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/crane.glb",
+    "path": "/assets/station/furnish-r008/crane.glb",
     "materials": [],
-    "id": "station/furnish-r007/crane/crane.jib.trolley",
+    "id": "station/furnish-r008/crane/crane.jib.trolley",
     "name": "Crane jib trolley",
     "group": "Interiors",
     "category": "Station crane",
@@ -50121,9 +50160,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/crane.glb",
+    "path": "/assets/station/furnish-r008/crane.glb",
     "materials": [],
-    "id": "station/furnish-r007/crane/crane.pillar",
+    "id": "station/furnish-r008/crane/crane.pillar",
     "name": "Crane pillar",
     "group": "Interiors",
     "category": "Station crane",
@@ -50134,9 +50173,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/crane.glb",
+    "path": "/assets/station/furnish-r008/crane.glb",
     "materials": [],
-    "id": "station/furnish-r007/crane/crane.portal",
+    "id": "station/furnish-r008/crane/crane.portal",
     "name": "Crane portal",
     "group": "Interiors",
     "category": "Station crane",
@@ -50147,9 +50186,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/crane.glb",
+    "path": "/assets/station/furnish-r008/crane.glb",
     "materials": [],
-    "id": "station/furnish-r007/crane/crane.rope",
+    "id": "station/furnish-r008/crane/crane.rope",
     "name": "Crane rope",
     "group": "Interiors",
     "category": "Station crane",
@@ -50160,9 +50199,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/crane.glb",
+    "path": "/assets/station/furnish-r008/crane.glb",
     "materials": [],
-    "id": "station/furnish-r007/crane/crane.runway.1",
+    "id": "station/furnish-r008/crane/crane.runway.1",
     "name": "Crane runway 1",
     "group": "Interiors",
     "category": "Station crane",
@@ -50173,9 +50212,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/crane.glb",
+    "path": "/assets/station/furnish-r008/crane.glb",
     "materials": [],
-    "id": "station/furnish-r007/crane/crane.runway.4",
+    "id": "station/furnish-r008/crane/crane.runway.4",
     "name": "Crane runway 4",
     "group": "Interiors",
     "category": "Station crane",
@@ -50186,9 +50225,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/crane.glb",
+    "path": "/assets/station/furnish-r008/crane.glb",
     "materials": [],
-    "id": "station/furnish-r007/crane/crane.track.2",
+    "id": "station/furnish-r008/crane/crane.track.2",
     "name": "Crane track 2",
     "group": "Interiors",
     "category": "Station crane",
@@ -50199,9 +50238,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/crane.glb",
+    "path": "/assets/station/furnish-r008/crane.glb",
     "materials": [],
-    "id": "station/furnish-r007/crane/crane.trolley",
+    "id": "station/furnish-r008/crane/crane.trolley",
     "name": "Crane trolley",
     "group": "Interiors",
     "category": "Station crane",
@@ -50212,9 +50251,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/crane.glb",
+    "path": "/assets/station/furnish-r008/crane.glb",
     "materials": [],
-    "id": "station/furnish-r007/crane/crane.truck",
+    "id": "station/furnish-r008/crane/crane.truck",
     "name": "Crane truck",
     "group": "Interiors",
     "category": "Station crane",
@@ -50225,9 +50264,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/displays.glb",
+    "path": "/assets/station/furnish-r008/displays.glb",
     "materials": [],
-    "id": "station/furnish-r007/displays/case.wall",
+    "id": "station/furnish-r008/displays/case.wall",
     "name": "Case wall",
     "group": "Interiors",
     "category": "Station displays",
@@ -50238,9 +50277,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/displays.glb",
+    "path": "/assets/station/furnish-r008/displays.glb",
     "materials": [],
-    "id": "station/furnish-r007/displays/island",
+    "id": "station/furnish-r008/displays/island",
     "name": "Island",
     "group": "Interiors",
     "category": "Station displays",
@@ -50251,9 +50290,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/displays.glb",
+    "path": "/assets/station/furnish-r008/displays.glb",
     "materials": [],
-    "id": "station/furnish-r007/displays/kiosk.shell",
+    "id": "station/furnish-r008/displays/kiosk.shell",
     "name": "Kiosk shell",
     "group": "Interiors",
     "category": "Station displays",
@@ -50264,9 +50303,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/displays.glb",
+    "path": "/assets/station/furnish-r008/displays.glb",
     "materials": [],
-    "id": "station/furnish-r007/displays/rack.gun",
+    "id": "station/furnish-r008/displays/rack.gun",
     "name": "Rack gun",
     "group": "Interiors",
     "category": "Station displays",
@@ -50277,9 +50316,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/displays.glb",
+    "path": "/assets/station/furnish-r008/displays.glb",
     "materials": [],
-    "id": "station/furnish-r007/displays/rack.news",
+    "id": "station/furnish-r008/displays/rack.news",
     "name": "Rack news",
     "group": "Interiors",
     "category": "Station displays",
@@ -50290,9 +50329,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/displays.glb",
+    "path": "/assets/station/furnish-r008/displays.glb",
     "materials": [],
-    "id": "station/furnish-r007/displays/rack.paint",
+    "id": "station/furnish-r008/displays/rack.paint",
     "name": "Rack paint",
     "group": "Interiors",
     "category": "Station displays",
@@ -50303,9 +50342,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/displays.glb",
+    "path": "/assets/station/furnish-r008/displays.glb",
     "materials": [],
-    "id": "station/furnish-r007/displays/rail.clothes",
+    "id": "station/furnish-r008/displays/rail.clothes",
     "name": "Rail clothes",
     "group": "Interiors",
     "category": "Station displays",
@@ -50316,9 +50355,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/displays.glb",
+    "path": "/assets/station/furnish-r008/displays.glb",
     "materials": [],
-    "id": "station/furnish-r007/displays/shelf",
+    "id": "station/furnish-r008/displays/shelf",
     "name": "Shelf",
     "group": "Interiors",
     "category": "Station displays",
@@ -50329,9 +50368,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/displays.glb",
+    "path": "/assets/station/furnish-r008/displays.glb",
     "materials": [],
-    "id": "station/furnish-r007/displays/shelf.gondola",
+    "id": "station/furnish-r008/displays/shelf.gondola",
     "name": "Shelf gondola",
     "group": "Interiors",
     "category": "Station displays",
@@ -50342,9 +50381,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/displays.glb",
+    "path": "/assets/station/furnish-r008/displays.glb",
     "materials": [],
-    "id": "station/furnish-r007/displays/stand.armour",
+    "id": "station/furnish-r008/displays/stand.armour",
     "name": "Stand armour",
     "group": "Interiors",
     "category": "Station displays",
@@ -50355,9 +50394,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/displays.glb",
+    "path": "/assets/station/furnish-r008/displays.glb",
     "materials": [],
-    "id": "station/furnish-r007/displays/stand.part.2",
+    "id": "station/furnish-r008/displays/stand.part.2",
     "name": "Stand part 2",
     "group": "Interiors",
     "category": "Station displays",
@@ -50368,9 +50407,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/displays.glb",
+    "path": "/assets/station/furnish-r008/displays.glb",
     "materials": [],
-    "id": "station/furnish-r007/displays/stand.part.4",
+    "id": "station/furnish-r008/displays/stand.part.4",
     "name": "Stand part 4",
     "group": "Interiors",
     "category": "Station displays",
@@ -50381,9 +50420,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/displays.glb",
+    "path": "/assets/station/furnish-r008/displays.glb",
     "materials": [],
-    "id": "station/furnish-r007/displays/stand.plinth",
+    "id": "station/furnish-r008/displays/stand.plinth",
     "name": "Stand plinth",
     "group": "Interiors",
     "category": "Station displays",
@@ -50394,9 +50433,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/displays.glb",
+    "path": "/assets/station/furnish-r008/displays.glb",
     "materials": [],
-    "id": "station/furnish-r007/displays/vend.drink",
+    "id": "station/furnish-r008/displays/vend.drink",
     "name": "Vend drink",
     "group": "Interiors",
     "category": "Station displays",
@@ -50407,9 +50446,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/displays.glb",
+    "path": "/assets/station/furnish-r008/displays.glb",
     "materials": [],
-    "id": "station/furnish-r007/displays/vend.snack",
+    "id": "station/furnish-r008/displays/vend.snack",
     "name": "Vend snack",
     "group": "Interiors",
     "category": "Station displays",
@@ -50420,9 +50459,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/drones.glb",
+    "path": "/assets/station/furnish-r008/drones.glb",
     "materials": [],
-    "id": "station/furnish-r007/drones/console.drone",
+    "id": "station/furnish-r008/drones/console.drone",
     "name": "Console drone",
     "group": "Interiors",
     "category": "Station drones",
@@ -50433,9 +50472,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.bracket.1",
+    "id": "station/furnish-r008/gantry/gantry.bracket.1",
     "name": "Gantry bracket 1",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50446,9 +50485,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.bracket.2",
+    "id": "station/furnish-r008/gantry/gantry.bracket.2",
     "name": "Gantry bracket 2",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50459,9 +50498,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.cabin",
+    "id": "station/furnish-r008/gantry/gantry.cabin",
     "name": "Gantry cabin",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50472,9 +50511,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.edge.1",
+    "id": "station/furnish-r008/gantry/gantry.edge.1",
     "name": "Gantry edge 1",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50485,9 +50524,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.edge.2",
+    "id": "station/furnish-r008/gantry/gantry.edge.2",
     "name": "Gantry edge 2",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50498,9 +50537,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.edge.4",
+    "id": "station/furnish-r008/gantry/gantry.edge.4",
     "name": "Gantry edge 4",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50511,9 +50550,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.grate.1",
+    "id": "station/furnish-r008/gantry/gantry.grate.1",
     "name": "Gantry grate 1",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50524,9 +50563,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.grate.2",
+    "id": "station/furnish-r008/gantry/gantry.grate.2",
     "name": "Gantry grate 2",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50537,9 +50576,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.grate.4",
+    "id": "station/furnish-r008/gantry/gantry.grate.4",
     "name": "Gantry grate 4",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50550,9 +50589,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.ladder.30",
+    "id": "station/furnish-r008/gantry/gantry.ladder.30",
     "name": "Gantry ladder 30",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50563,9 +50602,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.leg.15",
+    "id": "station/furnish-r008/gantry/gantry.leg.15",
     "name": "Gantry leg 15",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50576,9 +50615,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.leg.30",
+    "id": "station/furnish-r008/gantry/gantry.leg.30",
     "name": "Gantry leg 30",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50589,9 +50628,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.plate",
+    "id": "station/furnish-r008/gantry/gantry.plate",
     "name": "Gantry plate",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50602,9 +50641,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.post",
+    "id": "station/furnish-r008/gantry/gantry.post",
     "name": "Gantry post",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50615,9 +50654,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.sill.1",
+    "id": "station/furnish-r008/gantry/gantry.sill.1",
     "name": "Gantry sill 1",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50628,9 +50667,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.sill.2",
+    "id": "station/furnish-r008/gantry/gantry.sill.2",
     "name": "Gantry sill 2",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50641,9 +50680,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.sill.4",
+    "id": "station/furnish-r008/gantry/gantry.sill.4",
     "name": "Gantry sill 4",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50654,9 +50693,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.stair.15",
+    "id": "station/furnish-r008/gantry/gantry.stair.15",
     "name": "Gantry stair 15",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50667,9 +50706,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.stair.30",
+    "id": "station/furnish-r008/gantry/gantry.stair.30",
     "name": "Gantry stair 30",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50680,9 +50719,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.steep.15",
+    "id": "station/furnish-r008/gantry/gantry.steep.15",
     "name": "Gantry steep 15",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50693,9 +50732,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/gantry.glb",
+    "path": "/assets/station/furnish-r008/gantry.glb",
     "materials": [],
-    "id": "station/furnish-r007/gantry/gantry.steep.30",
+    "id": "station/furnish-r008/gantry/gantry.steep.30",
     "name": "Gantry steep 30",
     "group": "Interiors",
     "category": "Station gantry",
@@ -50706,9 +50745,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/goods.glb",
+    "path": "/assets/station/furnish-r008/goods.glb",
     "materials": [],
-    "id": "station/furnish-r007/goods/fill.books",
+    "id": "station/furnish-r008/goods/fill.books",
     "name": "Fill books",
     "group": "Interiors",
     "category": "Station goods",
@@ -50719,9 +50758,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/goods.glb",
+    "path": "/assets/station/furnish-r008/goods.glb",
     "materials": [],
-    "id": "station/furnish-r007/goods/fill.bottles",
+    "id": "station/furnish-r008/goods/fill.bottles",
     "name": "Fill bottles",
     "group": "Interiors",
     "category": "Station goods",
@@ -50732,9 +50771,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/goods.glb",
+    "path": "/assets/station/furnish-r008/goods.glb",
     "materials": [],
-    "id": "station/furnish-r007/goods/fill.boxes",
+    "id": "station/furnish-r008/goods/fill.boxes",
     "name": "Fill boxes",
     "group": "Interiors",
     "category": "Station goods",
@@ -50745,9 +50784,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/goods.glb",
+    "path": "/assets/station/furnish-r008/goods.glb",
     "materials": [],
-    "id": "station/furnish-r007/goods/fill.clothes",
+    "id": "station/furnish-r008/goods/fill.clothes",
     "name": "Fill clothes",
     "group": "Interiors",
     "category": "Station goods",
@@ -50758,9 +50797,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/goods.glb",
+    "path": "/assets/station/furnish-r008/goods.glb",
     "materials": [],
-    "id": "station/furnish-r007/goods/fill.drink",
+    "id": "station/furnish-r008/goods/fill.drink",
     "name": "Fill drink",
     "group": "Interiors",
     "category": "Station goods",
@@ -50771,9 +50810,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/goods.glb",
+    "path": "/assets/station/furnish-r008/goods.glb",
     "materials": [],
-    "id": "station/furnish-r007/goods/fill.food",
+    "id": "station/furnish-r008/goods/fill.food",
     "name": "Fill food",
     "group": "Interiors",
     "category": "Station goods",
@@ -50784,9 +50823,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/goods.glb",
+    "path": "/assets/station/furnish-r008/goods.glb",
     "materials": [],
-    "id": "station/furnish-r007/goods/fill.mixed",
+    "id": "station/furnish-r008/goods/fill.mixed",
     "name": "Fill mixed",
     "group": "Interiors",
     "category": "Station goods",
@@ -50797,9 +50836,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/goods.glb",
+    "path": "/assets/station/furnish-r008/goods.glb",
     "materials": [],
-    "id": "station/furnish-r007/goods/good.bar",
+    "id": "station/furnish-r008/goods/good.bar",
     "name": "Good bar",
     "group": "Interiors",
     "category": "Station goods",
@@ -50810,9 +50849,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/goods.glb",
+    "path": "/assets/station/furnish-r008/goods.glb",
     "materials": [],
-    "id": "station/furnish-r007/goods/good.bottle",
+    "id": "station/furnish-r008/goods/good.bottle",
     "name": "Good bottle",
     "group": "Interiors",
     "category": "Station goods",
@@ -50823,9 +50862,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/goods.glb",
+    "path": "/assets/station/furnish-r008/goods.glb",
     "materials": [],
-    "id": "station/furnish-r007/goods/good.bowl",
+    "id": "station/furnish-r008/goods/good.bowl",
     "name": "Good bowl",
     "group": "Interiors",
     "category": "Station goods",
@@ -50836,9 +50875,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/goods.glb",
+    "path": "/assets/station/furnish-r008/goods.glb",
     "materials": [],
-    "id": "station/furnish-r007/goods/good.box",
+    "id": "station/furnish-r008/goods/good.box",
     "name": "Good box",
     "group": "Interiors",
     "category": "Station goods",
@@ -50849,9 +50888,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/goods.glb",
+    "path": "/assets/station/furnish-r008/goods.glb",
     "materials": [],
-    "id": "station/furnish-r007/goods/good.can",
+    "id": "station/furnish-r008/goods/good.can",
     "name": "Good can",
     "group": "Interiors",
     "category": "Station goods",
@@ -50862,9 +50901,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/goods.glb",
+    "path": "/assets/station/furnish-r008/goods.glb",
     "materials": [],
-    "id": "station/furnish-r007/goods/good.cup",
+    "id": "station/furnish-r008/goods/good.cup",
     "name": "Good cup",
     "group": "Interiors",
     "category": "Station goods",
@@ -50875,9 +50914,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/goods.glb",
+    "path": "/assets/station/furnish-r008/goods.glb",
     "materials": [],
-    "id": "station/furnish-r007/goods/good.fold",
+    "id": "station/furnish-r008/goods/good.fold",
     "name": "Good fold",
     "group": "Interiors",
     "category": "Station goods",
@@ -50888,9 +50927,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/goods.glb",
+    "path": "/assets/station/furnish-r008/goods.glb",
     "materials": [],
-    "id": "station/furnish-r007/goods/good.glass",
+    "id": "station/furnish-r008/goods/good.glass",
     "name": "Good glass",
     "group": "Interiors",
     "category": "Station goods",
@@ -50901,9 +50940,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/goods.glb",
+    "path": "/assets/station/furnish-r008/goods.glb",
     "materials": [],
-    "id": "station/furnish-r007/goods/good.wrap",
+    "id": "station/furnish-r008/goods/good.wrap",
     "name": "Good wrap",
     "group": "Interiors",
     "category": "Station goods",
@@ -50914,9 +50953,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/green.glb",
+    "path": "/assets/station/furnish-r008/green.glb",
     "materials": [],
-    "id": "station/furnish-r007/green/plant.big",
+    "id": "station/furnish-r008/green/plant.big",
     "name": "Plant big",
     "group": "Interiors",
     "category": "Station green",
@@ -50927,9 +50966,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/green.glb",
+    "path": "/assets/station/furnish-r008/green.glb",
     "materials": [],
-    "id": "station/furnish-r007/green/plant.fern",
+    "id": "station/furnish-r008/green/plant.fern",
     "name": "Plant fern",
     "group": "Interiors",
     "category": "Station green",
@@ -50940,9 +50979,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/green.glb",
+    "path": "/assets/station/furnish-r008/green.glb",
     "materials": [],
-    "id": "station/furnish-r007/green/plant.flowers",
+    "id": "station/furnish-r008/green/plant.flowers",
     "name": "Plant flowers",
     "group": "Interiors",
     "category": "Station green",
@@ -50953,9 +50992,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/green.glb",
+    "path": "/assets/station/furnish-r008/green.glb",
     "materials": [],
-    "id": "station/furnish-r007/green/plant.hang",
+    "id": "station/furnish-r008/green/plant.hang",
     "name": "Plant hang",
     "group": "Interiors",
     "category": "Station green",
@@ -50966,9 +51005,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/green.glb",
+    "path": "/assets/station/furnish-r008/green.glb",
     "materials": [],
-    "id": "station/furnish-r007/green/plant.sword",
+    "id": "station/furnish-r008/green/plant.sword",
     "name": "Plant sword",
     "group": "Interiors",
     "category": "Station green",
@@ -50979,9 +51018,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/green.glb",
+    "path": "/assets/station/furnish-r008/green.glb",
     "materials": [],
-    "id": "station/furnish-r007/green/planter.box.1",
+    "id": "station/furnish-r008/green/planter.box.1",
     "name": "Planter box 1",
     "group": "Interiors",
     "category": "Station green",
@@ -50992,9 +51031,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/green.glb",
+    "path": "/assets/station/furnish-r008/green.glb",
     "materials": [],
-    "id": "station/furnish-r007/green/planter.box.2",
+    "id": "station/furnish-r008/green/planter.box.2",
     "name": "Planter box 2",
     "group": "Interiors",
     "category": "Station green",
@@ -51005,9 +51044,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/green.glb",
+    "path": "/assets/station/furnish-r008/green.glb",
     "materials": [],
-    "id": "station/furnish-r007/green/planter.ring",
+    "id": "station/furnish-r008/green/planter.ring",
     "name": "Planter ring",
     "group": "Interiors",
     "category": "Station green",
@@ -51018,9 +51057,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/green.glb",
+    "path": "/assets/station/furnish-r008/green.glb",
     "materials": [],
-    "id": "station/furnish-r007/green/planter.round",
+    "id": "station/furnish-r008/green/planter.round",
     "name": "Planter round",
     "group": "Interiors",
     "category": "Station green",
@@ -51031,9 +51070,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/green.glb",
+    "path": "/assets/station/furnish-r008/green.glb",
     "materials": [],
-    "id": "station/furnish-r007/green/tree.broad",
+    "id": "station/furnish-r008/green/tree.broad",
     "name": "Tree broad",
     "group": "Interiors",
     "category": "Station green",
@@ -51044,9 +51083,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/green.glb",
+    "path": "/assets/station/furnish-r008/green.glb",
     "materials": [],
-    "id": "station/furnish-r007/green/tree.small",
+    "id": "station/furnish-r008/green/tree.small",
     "name": "Tree small",
     "group": "Interiors",
     "category": "Station green",
@@ -51057,9 +51096,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/bag.case",
+    "id": "station/furnish-r008/habitat/bag.case",
     "name": "Bag case",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51070,9 +51109,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/board.case.2",
+    "id": "station/furnish-r008/habitat/board.case.2",
     "name": "Board case 2",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51083,9 +51122,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/board.pods.2",
+    "id": "station/furnish-r008/habitat/board.pods.2",
     "name": "Board pods 2",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51096,9 +51135,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/bunk.cell",
+    "id": "station/furnish-r008/habitat/bunk.cell",
     "name": "Bunk cell",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51109,9 +51148,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/camera.stand",
+    "id": "station/furnish-r008/habitat/camera.stand",
     "name": "Camera stand",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51122,9 +51161,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/cart.linen",
+    "id": "station/furnish-r008/habitat/cart.linen",
     "name": "Cart linen",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51135,9 +51174,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/cell.open.3",
+    "id": "station/furnish-r008/habitat/cell.open.3",
     "name": "Cell open 3",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51148,9 +51187,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/cell.side.3",
+    "id": "station/furnish-r008/habitat/cell.side.3",
     "name": "Cell side 3",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51161,9 +51200,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/cooler.1",
+    "id": "station/furnish-r008/habitat/cooler.1",
     "name": "Cooler 1",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51174,9 +51213,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/divider.2",
+    "id": "station/furnish-r008/habitat/divider.2",
     "name": "Divider 2",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51187,9 +51226,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/divider.post",
+    "id": "station/furnish-r008/habitat/divider.post",
     "name": "Divider post",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51200,9 +51239,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/fence.gate.2",
+    "id": "station/furnish-r008/habitat/fence.gate.2",
     "name": "Fence gate 2",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51213,9 +51252,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/fence.leaf.1",
+    "id": "station/furnish-r008/habitat/fence.leaf.1",
     "name": "Fence leaf 1",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51226,9 +51265,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/fence.mesh.2",
+    "id": "station/furnish-r008/habitat/fence.mesh.2",
     "name": "Fence mesh 2",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51239,9 +51278,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/hooks.2",
+    "id": "station/furnish-r008/habitat/hooks.2",
     "name": "Hooks 2",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51252,9 +51291,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/laundry.2",
+    "id": "station/furnish-r008/habitat/laundry.2",
     "name": "Laundry 2",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51265,9 +51304,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/lectern.1",
+    "id": "station/furnish-r008/habitat/lectern.1",
     "name": "Lectern 1",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51278,9 +51317,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/mug.wall.1",
+    "id": "station/furnish-r008/habitat/mug.wall.1",
     "name": "Mug wall 1",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51291,9 +51330,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/rack.duty.2",
+    "id": "station/furnish-r008/habitat/rack.duty.2",
     "name": "Rack duty 2",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51304,9 +51343,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/rack.evidence.2",
+    "id": "station/furnish-r008/habitat/rack.evidence.2",
     "name": "Rack evidence 2",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51317,9 +51356,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/rack.luggage.2",
+    "id": "station/furnish-r008/habitat/rack.luggage.2",
     "name": "Rack luggage 2",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51330,9 +51369,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/rack.shoes.2",
+    "id": "station/furnish-r008/habitat/rack.shoes.2",
     "name": "Rack shoes 2",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51343,9 +51382,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/shelf.linen.2",
+    "id": "station/furnish-r008/habitat/shelf.linen.2",
     "name": "Shelf linen 2",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51356,9 +51395,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/toilet.stall.1",
+    "id": "station/furnish-r008/habitat/toilet.stall.1",
     "name": "Toilet stall 1",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51369,9 +51408,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/habitat.glb",
+    "path": "/assets/station/furnish-r008/habitat.glb",
     "materials": [],
-    "id": "station/furnish-r007/habitat/toilet.steel",
+    "id": "station/furnish-r008/habitat/toilet.steel",
     "name": "Toilet steel",
     "group": "Interiors",
     "category": "Station habitat",
@@ -51382,9 +51421,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/kitchen.glb",
+    "path": "/assets/station/furnish-r008/kitchen.glb",
     "materials": [],
-    "id": "station/furnish-r007/kitchen/bar.back.2",
+    "id": "station/furnish-r008/kitchen/bar.back.2",
     "name": "Bar back 2",
     "group": "Interiors",
     "category": "Station kitchen",
@@ -51395,9 +51434,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/kitchen.glb",
+    "path": "/assets/station/furnish-r008/kitchen.glb",
     "materials": [],
-    "id": "station/furnish-r007/kitchen/bar.taps",
+    "id": "station/furnish-r008/kitchen/bar.taps",
     "name": "Bar taps",
     "group": "Interiors",
     "category": "Station kitchen",
@@ -51408,9 +51447,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/kitchen.glb",
+    "path": "/assets/station/furnish-r008/kitchen.glb",
     "materials": [],
-    "id": "station/furnish-r007/kitchen/kitchen.prep.2",
+    "id": "station/furnish-r008/kitchen/kitchen.prep.2",
     "name": "Kitchen prep 2",
     "group": "Interiors",
     "category": "Station kitchen",
@@ -51421,9 +51460,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/kitchen.glb",
+    "path": "/assets/station/furnish-r008/kitchen.glb",
     "materials": [],
-    "id": "station/furnish-r007/kitchen/kitchen.range.2",
+    "id": "station/furnish-r008/kitchen/kitchen.range.2",
     "name": "Kitchen range 2",
     "group": "Interiors",
     "category": "Station kitchen",
@@ -51434,9 +51473,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/kitchen.glb",
+    "path": "/assets/station/furnish-r008/kitchen.glb",
     "materials": [],
-    "id": "station/furnish-r007/kitchen/kitchen.sink.2",
+    "id": "station/furnish-r008/kitchen/kitchen.sink.2",
     "name": "Kitchen sink 2",
     "group": "Interiors",
     "category": "Station kitchen",
@@ -51447,9 +51486,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/living.glb",
+    "path": "/assets/station/furnish-r008/living.glb",
     "materials": [],
-    "id": "station/furnish-r007/living/bunk.pod.2",
+    "id": "station/furnish-r008/living/bunk.pod.2",
     "name": "Bunk pod 2",
     "group": "Interiors",
     "category": "Station living",
@@ -51460,9 +51499,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/living.glb",
+    "path": "/assets/station/furnish-r008/living.glb",
     "materials": [],
-    "id": "station/furnish-r007/living/fridge.1",
+    "id": "station/furnish-r008/living/fridge.1",
     "name": "Fridge 1",
     "group": "Interiors",
     "category": "Station living",
@@ -51473,9 +51512,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/living.glb",
+    "path": "/assets/station/furnish-r008/living.glb",
     "materials": [],
-    "id": "station/furnish-r007/living/kitchen.run.2",
+    "id": "station/furnish-r008/living/kitchen.run.2",
     "name": "Kitchen run 2",
     "group": "Interiors",
     "category": "Station living",
@@ -51486,9 +51525,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/living.glb",
+    "path": "/assets/station/furnish-r008/living.glb",
     "materials": [],
-    "id": "station/furnish-r007/living/shower.1",
+    "id": "station/furnish-r008/living/shower.1",
     "name": "Shower 1",
     "group": "Interiors",
     "category": "Station living",
@@ -51499,9 +51538,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/living.glb",
+    "path": "/assets/station/furnish-r008/living.glb",
     "materials": [],
-    "id": "station/furnish-r007/living/wash.2",
+    "id": "station/furnish-r008/living/wash.2",
     "name": "Wash 2",
     "group": "Interiors",
     "category": "Station living",
@@ -51512,9 +51551,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/machines.glb",
+    "path": "/assets/station/furnish-r008/machines.glb",
     "materials": [],
-    "id": "station/furnish-r007/machines/machine.advanced_alloy_forge",
+    "id": "station/furnish-r008/machines/machine.advanced_alloy_forge",
     "name": "Machine advanced alloy forge",
     "group": "Interiors",
     "category": "Station machines",
@@ -51525,9 +51564,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/machines.glb",
+    "path": "/assets/station/furnish-r008/machines.glb",
     "materials": [],
-    "id": "station/furnish-r007/machines/machine.chemical_refinery",
+    "id": "station/furnish-r008/machines/machine.chemical_refinery",
     "name": "Machine chemical refinery",
     "group": "Interiors",
     "category": "Station machines",
@@ -51538,9 +51577,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/machines.glb",
+    "path": "/assets/station/furnish-r008/machines.glb",
     "materials": [],
-    "id": "station/furnish-r007/machines/machine.composite_fabricator",
+    "id": "station/furnish-r008/machines/machine.composite_fabricator",
     "name": "Machine composite fabricator",
     "group": "Interiors",
     "category": "Station machines",
@@ -51551,9 +51590,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/machines.glb",
+    "path": "/assets/station/furnish-r008/machines.glb",
     "materials": [],
-    "id": "station/furnish-r007/machines/machine.fabricator_sm",
+    "id": "station/furnish-r008/machines/machine.fabricator_sm",
     "name": "Machine fabricator sm",
     "group": "Interiors",
     "category": "Station machines",
@@ -51564,9 +51603,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/machines.glb",
+    "path": "/assets/station/furnish-r008/machines.glb",
     "materials": [],
-    "id": "station/furnish-r007/machines/machine.reactor",
+    "id": "station/furnish-r008/machines/machine.reactor",
     "name": "Machine reactor",
     "group": "Interiors",
     "category": "Station machines",
@@ -51577,9 +51616,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/machines.glb",
+    "path": "/assets/station/furnish-r008/machines.glb",
     "materials": [],
-    "id": "station/furnish-r007/machines/machine.recycler",
+    "id": "station/furnish-r008/machines/machine.recycler",
     "name": "Machine recycler",
     "group": "Interiors",
     "category": "Station machines",
@@ -51590,9 +51629,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/machines.glb",
+    "path": "/assets/station/furnish-r008/machines.glb",
     "materials": [],
-    "id": "station/furnish-r007/machines/machine.smelter",
+    "id": "station/furnish-r008/machines/machine.smelter",
     "name": "Machine smelter",
     "group": "Interiors",
     "category": "Station machines",
@@ -51603,9 +51642,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/medical.glb",
+    "path": "/assets/station/furnish-r008/medical.glb",
     "materials": [],
-    "id": "station/furnish-r007/medical/bed.medical",
+    "id": "station/furnish-r008/medical/bed.medical",
     "name": "Bed medical",
     "group": "Interiors",
     "category": "Station medical",
@@ -51616,9 +51655,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/medical.glb",
+    "path": "/assets/station/furnish-r008/medical.glb",
     "materials": [],
-    "id": "station/furnish-r007/medical/cabinet.medical",
+    "id": "station/furnish-r008/medical/cabinet.medical",
     "name": "Cabinet medical",
     "group": "Interiors",
     "category": "Station medical",
@@ -51629,9 +51668,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/medical.glb",
+    "path": "/assets/station/furnish-r008/medical.glb",
     "materials": [],
-    "id": "station/furnish-r007/medical/crate.medical",
+    "id": "station/furnish-r008/medical/crate.medical",
     "name": "Crate medical",
     "group": "Interiors",
     "category": "Station medical",
@@ -51642,9 +51681,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/medical.glb",
+    "path": "/assets/station/furnish-r008/medical.glb",
     "materials": [],
-    "id": "station/furnish-r007/medical/curtain.2",
+    "id": "station/furnish-r008/medical/curtain.2",
     "name": "Curtain 2",
     "group": "Interiors",
     "category": "Station medical",
@@ -51655,9 +51694,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/medical.glb",
+    "path": "/assets/station/furnish-r008/medical.glb",
     "materials": [],
-    "id": "station/furnish-r007/medical/headwall.medical.2",
+    "id": "station/furnish-r008/medical/headwall.medical.2",
     "name": "Headwall medical 2",
     "group": "Interiors",
     "category": "Station medical",
@@ -51668,9 +51707,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/medical.glb",
+    "path": "/assets/station/furnish-r008/medical.glb",
     "materials": [],
-    "id": "station/furnish-r007/medical/monitor.medical",
+    "id": "station/furnish-r008/medical/monitor.medical",
     "name": "Monitor medical",
     "group": "Interiors",
     "category": "Station medical",
@@ -51681,9 +51720,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/medical.glb",
+    "path": "/assets/station/furnish-r008/medical.glb",
     "materials": [],
-    "id": "station/furnish-r007/medical/stool.medical",
+    "id": "station/furnish-r008/medical/stool.medical",
     "name": "Stool medical",
     "group": "Interiors",
     "category": "Station medical",
@@ -51694,35 +51733,61 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/office.glb",
+    "path": "/assets/station/furnish-r008/office.glb",
     "materials": [],
-    "id": "station/furnish-r007/office/chart.orbit",
+    "id": "station/furnish-r008/office/chart.orbit",
     "name": "Chart orbit",
     "group": "Interiors",
     "category": "Station office",
-    "triangles": 368,
+    "triangles": 1484,
     "piece": {
       "set": "station",
       "id": "chart.orbit"
     }
   },
   {
-    "path": "/assets/station/furnish-r007/office.glb",
+    "path": "/assets/station/furnish-r008/office.glb",
     "materials": [],
-    "id": "station/furnish-r007/office/screen.wall.1",
+    "id": "station/furnish-r008/office/picture.chart.orbit",
+    "name": "Picture chart orbit",
+    "group": "Interiors",
+    "category": "Station office",
+    "triangles": 538,
+    "piece": {
+      "set": "station",
+      "id": "picture.chart.orbit"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/office.glb",
+    "materials": [],
+    "id": "station/furnish-r008/office/picture.screen.wall.1",
+    "name": "Picture screen wall 1",
+    "group": "Interiors",
+    "category": "Station office",
+    "triangles": 42,
+    "piece": {
+      "set": "station",
+      "id": "picture.screen.wall.1"
+    }
+  },
+  {
+    "path": "/assets/station/furnish-r008/office.glb",
+    "materials": [],
+    "id": "station/furnish-r008/office/screen.wall.1",
     "name": "Screen wall 1",
     "group": "Interiors",
     "category": "Station office",
-    "triangles": 136,
+    "triangles": 114,
     "piece": {
       "set": "station",
       "id": "screen.wall.1"
     }
   },
   {
-    "path": "/assets/station/furnish-r007/office.glb",
+    "path": "/assets/station/furnish-r008/office.glb",
     "materials": [],
-    "id": "station/furnish-r007/office/shelf.office",
+    "id": "station/furnish-r008/office/shelf.office",
     "name": "Shelf office",
     "group": "Interiors",
     "category": "Station office",
@@ -51733,9 +51798,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/office.glb",
+    "path": "/assets/station/furnish-r008/office.glb",
     "materials": [],
-    "id": "station/furnish-r007/office/shelf.wall.2",
+    "id": "station/furnish-r008/office/shelf.wall.2",
     "name": "Shelf wall 2",
     "group": "Interiors",
     "category": "Station office",
@@ -51746,9 +51811,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/office.glb",
+    "path": "/assets/station/furnish-r008/office.glb",
     "materials": [],
-    "id": "station/furnish-r007/office/slats.2",
+    "id": "station/furnish-r008/office/slats.2",
     "name": "Slats 2",
     "group": "Interiors",
     "category": "Station office",
@@ -51759,9 +51824,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/office.glb",
+    "path": "/assets/station/furnish-r008/office.glb",
     "materials": [],
-    "id": "station/furnish-r007/office/table.council",
+    "id": "station/furnish-r008/office/table.council",
     "name": "Table council",
     "group": "Interiors",
     "category": "Station office",
@@ -51772,9 +51837,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/office.glb",
+    "path": "/assets/station/furnish-r008/office.glb",
     "materials": [],
-    "id": "station/furnish-r007/office/top.mug",
+    "id": "station/furnish-r008/office/top.mug",
     "name": "Top mug",
     "group": "Interiors",
     "category": "Station office",
@@ -51785,9 +51850,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/office.glb",
+    "path": "/assets/station/furnish-r008/office.glb",
     "materials": [],
-    "id": "station/furnish-r007/office/top.tablet",
+    "id": "station/furnish-r008/office/top.tablet",
     "name": "Top tablet",
     "group": "Interiors",
     "category": "Station office",
@@ -51798,9 +51863,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/power.glb",
+    "path": "/assets/station/furnish-r008/power.glb",
     "materials": [],
-    "id": "station/furnish-r007/power/board.main",
+    "id": "station/furnish-r008/power/board.main",
     "name": "Board main",
     "group": "Interiors",
     "category": "Station power",
@@ -51811,9 +51876,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/power.glb",
+    "path": "/assets/station/furnish-r008/power.glb",
     "materials": [],
-    "id": "station/furnish-r007/power/frame.battery",
+    "id": "station/furnish-r008/power/frame.battery",
     "name": "Frame battery",
     "group": "Interiors",
     "category": "Station power",
@@ -51824,9 +51889,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/power.glb",
+    "path": "/assets/station/furnish-r008/power.glb",
     "materials": [],
-    "id": "station/furnish-r007/power/hoist.9",
+    "id": "station/furnish-r008/power/hoist.9",
     "name": "Hoist 9",
     "group": "Interiors",
     "category": "Station power",
@@ -51837,9 +51902,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/power.glb",
+    "path": "/assets/station/furnish-r008/power.glb",
     "materials": [],
-    "id": "station/furnish-r007/power/plinth.xl",
+    "id": "station/furnish-r008/power/plinth.xl",
     "name": "Plinth xl",
     "group": "Interiors",
     "category": "Station power",
@@ -51850,9 +51915,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/power.glb",
+    "path": "/assets/station/furnish-r008/power.glb",
     "materials": [],
-    "id": "station/furnish-r007/power/plinth.xxl",
+    "id": "station/furnish-r008/power/plinth.xxl",
     "name": "Plinth xxl",
     "group": "Interiors",
     "category": "Station power",
@@ -51863,9 +51928,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/power.glb",
+    "path": "/assets/station/furnish-r008/power.glb",
     "materials": [],
-    "id": "station/furnish-r007/power/rack.end.e",
+    "id": "station/furnish-r008/power/rack.end.e",
     "name": "Rack end e",
     "group": "Interiors",
     "category": "Station power",
@@ -51876,9 +51941,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/power.glb",
+    "path": "/assets/station/furnish-r008/power.glb",
     "materials": [],
-    "id": "station/furnish-r007/power/rack.end.w",
+    "id": "station/furnish-r008/power/rack.end.w",
     "name": "Rack end w",
     "group": "Interiors",
     "category": "Station power",
@@ -51889,9 +51954,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/power.glb",
+    "path": "/assets/station/furnish-r008/power.glb",
     "materials": [],
-    "id": "station/furnish-r007/power/rack.pipe.6",
+    "id": "station/furnish-r008/power/rack.pipe.6",
     "name": "Rack pipe 6",
     "group": "Interiors",
     "category": "Station power",
@@ -51902,9 +51967,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/power.glb",
+    "path": "/assets/station/furnish-r008/power.glb",
     "materials": [],
-    "id": "station/furnish-r007/power/rack.post",
+    "id": "station/furnish-r008/power/rack.post",
     "name": "Rack post",
     "group": "Interiors",
     "category": "Station power",
@@ -51915,9 +51980,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/power.glb",
+    "path": "/assets/station/furnish-r008/power.glb",
     "materials": [],
-    "id": "station/furnish-r007/power/riser.cool.xl",
+    "id": "station/furnish-r008/power/riser.cool.xl",
     "name": "Riser cool xl",
     "group": "Interiors",
     "category": "Station power",
@@ -51928,9 +51993,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/power.glb",
+    "path": "/assets/station/furnish-r008/power.glb",
     "materials": [],
-    "id": "station/furnish-r007/power/riser.cool.xxl",
+    "id": "station/furnish-r008/power/riser.cool.xxl",
     "name": "Riser cool xxl",
     "group": "Interiors",
     "category": "Station power",
@@ -51941,9 +52006,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/power.glb",
+    "path": "/assets/station/furnish-r008/power.glb",
     "materials": [],
-    "id": "station/furnish-r007/power/riser.fuel.xl",
+    "id": "station/furnish-r008/power/riser.fuel.xl",
     "name": "Riser fuel xl",
     "group": "Interiors",
     "category": "Station power",
@@ -51954,9 +52019,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/power.glb",
+    "path": "/assets/station/furnish-r008/power.glb",
     "materials": [],
-    "id": "station/furnish-r007/power/riser.fuel.xxl",
+    "id": "station/furnish-r008/power/riser.fuel.xxl",
     "name": "Riser fuel xxl",
     "group": "Interiors",
     "category": "Station power",
@@ -51967,9 +52032,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/power.glb",
+    "path": "/assets/station/furnish-r008/power.glb",
     "materials": [],
-    "id": "station/furnish-r007/power/riser.power.xl",
+    "id": "station/furnish-r008/power/riser.power.xl",
     "name": "Riser power xl",
     "group": "Interiors",
     "category": "Station power",
@@ -51980,9 +52045,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/power.glb",
+    "path": "/assets/station/furnish-r008/power.glb",
     "materials": [],
-    "id": "station/furnish-r007/power/riser.power.xxl",
+    "id": "station/furnish-r008/power/riser.power.xxl",
     "name": "Riser power xxl",
     "group": "Interiors",
     "category": "Station power",
@@ -51993,9 +52058,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/power.glb",
+    "path": "/assets/station/furnish-r008/power.glb",
     "materials": [],
-    "id": "station/furnish-r007/power/riser.pump",
+    "id": "station/furnish-r008/power/riser.pump",
     "name": "Riser pump",
     "group": "Interiors",
     "category": "Station power",
@@ -52006,9 +52071,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/power.glb",
+    "path": "/assets/station/furnish-r008/power.glb",
     "materials": [],
-    "id": "station/furnish-r007/power/riser.tank",
+    "id": "station/furnish-r008/power/riser.tank",
     "name": "Riser tank",
     "group": "Interiors",
     "category": "Station power",
@@ -52019,9 +52084,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/power.glb",
+    "path": "/assets/station/furnish-r008/power.glb",
     "materials": [],
-    "id": "station/furnish-r007/power/tray.cable.2",
+    "id": "station/furnish-r008/power/tray.cable.2",
     "name": "Tray cable 2",
     "group": "Interiors",
     "category": "Station power",
@@ -52032,9 +52097,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/power.glb",
+    "path": "/assets/station/furnish-r008/power.glb",
     "materials": [],
-    "id": "station/furnish-r007/power/walkway.5",
+    "id": "station/furnish-r008/power/walkway.5",
     "name": "Walkway 5",
     "group": "Interiors",
     "category": "Station power",
@@ -52045,9 +52110,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/public.glb",
+    "path": "/assets/station/furnish-r008/public.glb",
     "materials": [],
-    "id": "station/furnish-r007/public/bin.sort",
+    "id": "station/furnish-r008/public/bin.sort",
     "name": "Bin sort",
     "group": "Interiors",
     "category": "Station public",
@@ -52058,9 +52123,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/public.glb",
+    "path": "/assets/station/furnish-r008/public.glb",
     "materials": [],
-    "id": "station/furnish-r007/public/kiosk.info",
+    "id": "station/furnish-r008/public/kiosk.info",
     "name": "Kiosk info",
     "group": "Interiors",
     "category": "Station public",
@@ -52071,9 +52136,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/seating.glb",
+    "path": "/assets/station/furnish-r008/seating.glb",
     "materials": [],
-    "id": "station/furnish-r007/seating/bench.2",
+    "id": "station/furnish-r008/seating/bench.2",
     "name": "Bench 2",
     "group": "Interiors",
     "category": "Station seating",
@@ -52084,9 +52149,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/seating.glb",
+    "path": "/assets/station/furnish-r008/seating.glb",
     "materials": [],
-    "id": "station/furnish-r007/seating/booth.seat",
+    "id": "station/furnish-r008/seating/booth.seat",
     "name": "Booth seat",
     "group": "Interiors",
     "category": "Station seating",
@@ -52097,9 +52162,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/seating.glb",
+    "path": "/assets/station/furnish-r008/seating.glb",
     "materials": [],
-    "id": "station/furnish-r007/seating/chair.cafe",
+    "id": "station/furnish-r008/seating/chair.cafe",
     "name": "Chair cafe",
     "group": "Interiors",
     "category": "Station seating",
@@ -52110,9 +52175,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/seating.glb",
+    "path": "/assets/station/furnish-r008/seating.glb",
     "materials": [],
-    "id": "station/furnish-r007/seating/rug.3",
+    "id": "station/furnish-r008/seating/rug.3",
     "name": "Rug 3",
     "group": "Interiors",
     "category": "Station seating",
@@ -52123,9 +52188,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/seating.glb",
+    "path": "/assets/station/furnish-r008/seating.glb",
     "materials": [],
-    "id": "station/furnish-r007/seating/rug.4",
+    "id": "station/furnish-r008/seating/rug.4",
     "name": "Rug 4",
     "group": "Interiors",
     "category": "Station seating",
@@ -52136,9 +52201,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/seating.glb",
+    "path": "/assets/station/furnish-r008/seating.glb",
     "materials": [],
-    "id": "station/furnish-r007/seating/rug.6",
+    "id": "station/furnish-r008/seating/rug.6",
     "name": "Rug 6",
     "group": "Interiors",
     "category": "Station seating",
@@ -52149,9 +52214,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/seating.glb",
+    "path": "/assets/station/furnish-r008/seating.glb",
     "materials": [],
-    "id": "station/furnish-r007/seating/seat.row.2",
+    "id": "station/furnish-r008/seating/seat.row.2",
     "name": "Seat row 2",
     "group": "Interiors",
     "category": "Station seating",
@@ -52162,9 +52227,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/seating.glb",
+    "path": "/assets/station/furnish-r008/seating.glb",
     "materials": [],
-    "id": "station/furnish-r007/seating/seat.row.3",
+    "id": "station/furnish-r008/seating/seat.row.3",
     "name": "Seat row 3",
     "group": "Interiors",
     "category": "Station seating",
@@ -52175,9 +52240,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/seating.glb",
+    "path": "/assets/station/furnish-r008/seating.glb",
     "materials": [],
-    "id": "station/furnish-r007/seating/seat.row.end",
+    "id": "station/furnish-r008/seating/seat.row.end",
     "name": "Seat row end",
     "group": "Interiors",
     "category": "Station seating",
@@ -52188,9 +52253,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/seating.glb",
+    "path": "/assets/station/furnish-r008/seating.glb",
     "materials": [],
-    "id": "station/furnish-r007/seating/stool.bar",
+    "id": "station/furnish-r008/seating/stool.bar",
     "name": "Stool bar",
     "group": "Interiors",
     "category": "Station seating",
@@ -52201,9 +52266,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/seating.glb",
+    "path": "/assets/station/furnish-r008/seating.glb",
     "materials": [],
-    "id": "station/furnish-r007/seating/table.cafe",
+    "id": "station/furnish-r008/seating/table.cafe",
     "name": "Table cafe",
     "group": "Interiors",
     "category": "Station seating",
@@ -52214,9 +52279,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/seating.glb",
+    "path": "/assets/station/furnish-r008/seating.glb",
     "materials": [],
-    "id": "station/furnish-r007/seating/table.long",
+    "id": "station/furnish-r008/seating/table.long",
     "name": "Table long",
     "group": "Interiors",
     "category": "Station seating",
@@ -52227,9 +52292,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/seating.glb",
+    "path": "/assets/station/furnish-r008/seating.glb",
     "materials": [],
-    "id": "station/furnish-r007/seating/table.low",
+    "id": "station/furnish-r008/seating/table.low",
     "name": "Table low",
     "group": "Interiors",
     "category": "Station seating",
@@ -52240,9 +52305,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/security.glb",
+    "path": "/assets/station/furnish-r008/security.glb",
     "materials": [],
-    "id": "station/furnish-r007/security/belt.queue.2",
+    "id": "station/furnish-r008/security/belt.queue.2",
     "name": "Belt queue 2",
     "group": "Interiors",
     "category": "Station security",
@@ -52253,9 +52318,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/security.glb",
+    "path": "/assets/station/furnish-r008/security.glb",
     "materials": [],
-    "id": "station/furnish-r007/security/cell.front.3",
+    "id": "station/furnish-r008/security/cell.front.3",
     "name": "Cell front 3",
     "group": "Interiors",
     "category": "Station security",
@@ -52266,9 +52331,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/security.glb",
+    "path": "/assets/station/furnish-r008/security.glb",
     "materials": [],
-    "id": "station/furnish-r007/security/gate.scan.wide",
+    "id": "station/furnish-r008/security/gate.scan.wide",
     "name": "Gate scan wide",
     "group": "Interiors",
     "category": "Station security",
@@ -52279,9 +52344,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/security.glb",
+    "path": "/assets/station/furnish-r008/security.glb",
     "materials": [],
-    "id": "station/furnish-r007/security/gate.slim",
+    "id": "station/furnish-r008/security/gate.slim",
     "name": "Gate slim",
     "group": "Interiors",
     "category": "Station security",
@@ -52292,9 +52357,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/security.glb",
+    "path": "/assets/station/furnish-r008/security.glb",
     "materials": [],
-    "id": "station/furnish-r007/security/locker.row.2",
+    "id": "station/furnish-r008/security/locker.row.2",
     "name": "Locker row 2",
     "group": "Interiors",
     "category": "Station security",
@@ -52305,9 +52370,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/security.glb",
+    "path": "/assets/station/furnish-r008/security.glb",
     "materials": [],
-    "id": "station/furnish-r007/security/post.queue",
+    "id": "station/furnish-r008/security/post.queue",
     "name": "Post queue",
     "group": "Interiors",
     "category": "Station security",
@@ -52318,9 +52383,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/security.glb",
+    "path": "/assets/station/furnish-r008/security.glb",
     "materials": [],
-    "id": "station/furnish-r007/security/scan.bag",
+    "id": "station/furnish-r008/security/scan.bag",
     "name": "Scan bag",
     "group": "Interiors",
     "category": "Station security",
@@ -52331,9 +52396,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/security.glb",
+    "path": "/assets/station/furnish-r008/security.glb",
     "materials": [],
-    "id": "station/furnish-r007/security/scan.belt.2",
+    "id": "station/furnish-r008/security/scan.belt.2",
     "name": "Scan belt 2",
     "group": "Interiors",
     "category": "Station security",
@@ -52344,9 +52409,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/security.glb",
+    "path": "/assets/station/furnish-r008/security.glb",
     "materials": [],
-    "id": "station/furnish-r007/security/tray.bag",
+    "id": "station/furnish-r008/security/tray.bag",
     "name": "Tray bag",
     "group": "Interiors",
     "category": "Station security",
@@ -52357,9 +52422,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/showroom.glb",
+    "path": "/assets/station/furnish-r008/showroom.glb",
     "materials": [],
-    "id": "station/furnish-r007/showroom/fill.coils",
+    "id": "station/furnish-r008/showroom/fill.coils",
     "name": "Fill coils",
     "group": "Interiors",
     "category": "Station showroom",
@@ -52370,9 +52435,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/showroom.glb",
+    "path": "/assets/station/furnish-r008/showroom.glb",
     "materials": [],
-    "id": "station/furnish-r007/showroom/fill.fuses",
+    "id": "station/furnish-r008/showroom/fill.fuses",
     "name": "Fill fuses",
     "group": "Interiors",
     "category": "Station showroom",
@@ -52383,9 +52448,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/showroom.glb",
+    "path": "/assets/station/furnish-r008/showroom.glb",
     "materials": [],
-    "id": "station/furnish-r007/showroom/fill.pumps",
+    "id": "station/furnish-r008/showroom/fill.pumps",
     "name": "Fill pumps",
     "group": "Interiors",
     "category": "Station showroom",
@@ -52396,9 +52461,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/showroom.glb",
+    "path": "/assets/station/furnish-r008/showroom.glb",
     "materials": [],
-    "id": "station/furnish-r007/showroom/fill.tubes",
+    "id": "station/furnish-r008/showroom/fill.tubes",
     "name": "Fill tubes",
     "group": "Interiors",
     "category": "Station showroom",
@@ -52409,9 +52474,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/showroom.glb",
+    "path": "/assets/station/furnish-r008/showroom.glb",
     "materials": [],
-    "id": "station/furnish-r007/showroom/shelf.wide",
+    "id": "station/furnish-r008/showroom/shelf.wide",
     "name": "Shelf wide",
     "group": "Interiors",
     "category": "Station showroom",
@@ -52422,9 +52487,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/showroom.glb",
+    "path": "/assets/station/furnish-r008/showroom.glb",
     "materials": [],
-    "id": "station/furnish-r007/showroom/stand.show.1",
+    "id": "station/furnish-r008/showroom/stand.show.1",
     "name": "Stand show 1",
     "group": "Interiors",
     "category": "Station showroom",
@@ -52435,9 +52500,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/showroom.glb",
+    "path": "/assets/station/furnish-r008/showroom.glb",
     "materials": [],
-    "id": "station/furnish-r007/showroom/stand.show.2",
+    "id": "station/furnish-r008/showroom/stand.show.2",
     "name": "Stand show 2",
     "group": "Interiors",
     "category": "Station showroom",
@@ -52448,9 +52513,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/showroom.glb",
+    "path": "/assets/station/furnish-r008/showroom.glb",
     "materials": [],
-    "id": "station/furnish-r007/showroom/stand.show.4",
+    "id": "station/furnish-r008/showroom/stand.show.4",
     "name": "Stand show 4",
     "group": "Interiors",
     "category": "Station showroom",
@@ -52461,9 +52526,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/showroom.glb",
+    "path": "/assets/station/furnish-r008/showroom.glb",
     "materials": [],
-    "id": "station/furnish-r007/showroom/stand.show.big",
+    "id": "station/furnish-r008/showroom/stand.show.big",
     "name": "Stand show big",
     "group": "Interiors",
     "category": "Station showroom",
@@ -52474,9 +52539,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/showroom.glb",
+    "path": "/assets/station/furnish-r008/showroom.glb",
     "materials": [],
-    "id": "station/furnish-r007/showroom/stand.show.long",
+    "id": "station/furnish-r008/showroom/stand.show.long",
     "name": "Stand show long",
     "group": "Interiors",
     "category": "Station showroom",
@@ -52487,9 +52552,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/showroom.glb",
+    "path": "/assets/station/furnish-r008/showroom.glb",
     "materials": [],
-    "id": "station/furnish-r007/showroom/stand.show.pair",
+    "id": "station/furnish-r008/showroom/stand.show.pair",
     "name": "Stand show pair",
     "group": "Interiors",
     "category": "Station showroom",
@@ -52500,9 +52565,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/works.glb",
+    "path": "/assets/station/furnish-r008/works.glb",
     "materials": [],
-    "id": "station/furnish-r007/works/bench.work.3",
+    "id": "station/furnish-r008/works/bench.work.3",
     "name": "Bench work 3",
     "group": "Interiors",
     "category": "Station works",
@@ -52513,9 +52578,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/works.glb",
+    "path": "/assets/station/furnish-r008/works.glb",
     "materials": [],
-    "id": "station/furnish-r007/works/cabinet.power",
+    "id": "station/furnish-r008/works/cabinet.power",
     "name": "Cabinet power",
     "group": "Interiors",
     "category": "Station works",
@@ -52526,9 +52591,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/works.glb",
+    "path": "/assets/station/furnish-r008/works.glb",
     "materials": [],
-    "id": "station/furnish-r007/works/cart.tool",
+    "id": "station/furnish-r008/works/cart.tool",
     "name": "Cart tool",
     "group": "Interiors",
     "category": "Station works",
@@ -52539,9 +52604,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/works.glb",
+    "path": "/assets/station/furnish-r008/works.glb",
     "materials": [],
-    "id": "station/furnish-r007/works/drum.cable",
+    "id": "station/furnish-r008/works/drum.cable",
     "name": "Drum cable",
     "group": "Interiors",
     "category": "Station works",
@@ -52552,9 +52617,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/works.glb",
+    "path": "/assets/station/furnish-r008/works.glb",
     "materials": [],
-    "id": "station/furnish-r007/works/gantry.4",
+    "id": "station/furnish-r008/works/gantry.4",
     "name": "Gantry 4",
     "group": "Interiors",
     "category": "Station works",
@@ -52565,9 +52630,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/works.glb",
+    "path": "/assets/station/furnish-r008/works.glb",
     "materials": [],
-    "id": "station/furnish-r007/works/gantry.stair",
+    "id": "station/furnish-r008/works/gantry.stair",
     "name": "Gantry stair",
     "group": "Interiors",
     "category": "Station works",
@@ -52578,9 +52643,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/works.glb",
+    "path": "/assets/station/furnish-r008/works.glb",
     "materials": [],
-    "id": "station/furnish-r007/works/hopper.4",
+    "id": "station/furnish-r008/works/hopper.4",
     "name": "Hopper 4",
     "group": "Interiors",
     "category": "Station works",
@@ -52591,9 +52656,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/works.glb",
+    "path": "/assets/station/furnish-r008/works.glb",
     "materials": [],
-    "id": "station/furnish-r007/works/pipe.pump",
+    "id": "station/furnish-r008/works/pipe.pump",
     "name": "Pipe pump",
     "group": "Interiors",
     "category": "Station works",
@@ -52604,9 +52669,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/works.glb",
+    "path": "/assets/station/furnish-r008/works.glb",
     "materials": [],
-    "id": "station/furnish-r007/works/pipe.riser",
+    "id": "station/furnish-r008/works/pipe.riser",
     "name": "Pipe riser",
     "group": "Interiors",
     "category": "Station works",
@@ -52617,9 +52682,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/works.glb",
+    "path": "/assets/station/furnish-r008/works.glb",
     "materials": [],
-    "id": "station/furnish-r007/works/pipe.straight",
+    "id": "station/furnish-r008/works/pipe.straight",
     "name": "Pipe straight",
     "group": "Interiors",
     "category": "Station works",
@@ -52630,9 +52695,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/works.glb",
+    "path": "/assets/station/furnish-r008/works.glb",
     "materials": [],
-    "id": "station/furnish-r007/works/pipe.tee",
+    "id": "station/furnish-r008/works/pipe.tee",
     "name": "Pipe tee",
     "group": "Interiors",
     "category": "Station works",
@@ -52643,9 +52708,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/works.glb",
+    "path": "/assets/station/furnish-r008/works.glb",
     "materials": [],
-    "id": "station/furnish-r007/works/pipe.turn",
+    "id": "station/furnish-r008/works/pipe.turn",
     "name": "Pipe turn",
     "group": "Interiors",
     "category": "Station works",
@@ -52656,9 +52721,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/works.glb",
+    "path": "/assets/station/furnish-r008/works.glb",
     "materials": [],
-    "id": "station/furnish-r007/works/pipe.valve",
+    "id": "station/furnish-r008/works/pipe.valve",
     "name": "Pipe valve",
     "group": "Interiors",
     "category": "Station works",
@@ -52669,9 +52734,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/works.glb",
+    "path": "/assets/station/furnish-r008/works.glb",
     "materials": [],
-    "id": "station/furnish-r007/works/rail.guard.2",
+    "id": "station/furnish-r008/works/rail.guard.2",
     "name": "Rail guard 2",
     "group": "Interiors",
     "category": "Station works",
@@ -52682,9 +52747,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/works.glb",
+    "path": "/assets/station/furnish-r008/works.glb",
     "materials": [],
-    "id": "station/furnish-r007/works/tank.2",
+    "id": "station/furnish-r008/works/tank.2",
     "name": "Tank 2",
     "group": "Interiors",
     "category": "Station works",
@@ -52695,9 +52760,9 @@
     }
   },
   {
-    "path": "/assets/station/furnish-r007/works.glb",
+    "path": "/assets/station/furnish-r008/works.glb",
     "materials": [],
-    "id": "station/furnish-r007/works/tank.4",
+    "id": "station/furnish-r008/works/tank.4",
     "name": "Tank 4",
     "group": "Interiors",
     "category": "Station works",

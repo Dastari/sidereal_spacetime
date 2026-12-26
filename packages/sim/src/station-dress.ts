@@ -38,12 +38,7 @@ const FACE = 0.165,
   BODY = 0.35,
   STEP = 0.125;
 /** Goes away with its wall although it stands on the floor. */
-const PANELS = new Set([
-  "slats.2",
-  "chart.orbit",
-  "screen.wall.4",
-  "plant.hang",
-]);
+const PANELS = new Set(["slats.2", "plant.hang"]);
 /** Stands under or round a machine of the plan. */
 const ROUND_MACHINES = /^(plinth\.|frame\.battery)/;
 /** May stand at any angle and off the grid. */

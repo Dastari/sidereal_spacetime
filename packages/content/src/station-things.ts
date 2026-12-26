@@ -257,7 +257,7 @@ const PIECES = read({
   "chart.orbit": [
     "Orbit chart",
     "Screen",
-    "The planets and stations of this system on their rings.",
+    "A large screen on the wall: the planets of this system on their rings.",
   ],
   "console.desk.2": [
     "Control desk",
@@ -680,6 +680,11 @@ const PIECES = read({
     "Wall screen",
     "Screen",
     "Station news, one line at a time.",
+  ],
+  "screen.wall.2": [
+    "Wall screen",
+    "Screen",
+    "Hangs where everybody who comes in can see it.",
   ],
   "screen.wall.4": [
     "Wall of screens",
