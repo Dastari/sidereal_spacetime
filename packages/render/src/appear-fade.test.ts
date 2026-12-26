@@ -128,7 +128,7 @@ describe("coming into and going out of view", () => {
     expect(share(near)).toBeLessThan(0.3);
     pass(APPEAR_MS);
     // The better model of a thing that only begins to show takes over at once, under the same dots.
-    fades.arrive(root);
+    fades.arrive(root, () => true);
     pass(100);
     takeTurns(near, far);
     pass(50);
