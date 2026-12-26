@@ -625,7 +625,7 @@ export function stationSigns(
 export const isOverheadSign = (f: StationFixture) => f.kind === "sign-hanging";
 
 /** Point at the middle of an opening; from inside it, straight through. */
-function aimAt(
+export function aimAt(
   from: StationPoint,
   node: WayNode,
   here?: StationRoom,
@@ -941,15 +941,18 @@ export interface StationGuide {
   to: string;
   distance: number;
   legs: StationGuideLeg[];
+  /** Where on a longer way it begins, metres: the lights of its parts then run on as one. */
+  fromM?: number;
 }
 /** The lit way from here to a room: one square-cornered line in each room. */
 export function stationGuide(
   ways: StationWays,
   place: WayPlace,
   to: string,
+  /** Another way than the shortest. */
+  path = ways.walk(place, to),
 ): StationGuide | undefined {
-  const from = ways.start(place),
-    path = ways.walk(place, to);
+  const from = ways.start(place);
   if (!path) return;
   const legs: StationGuideLeg[] = [];
   // Somebody in a lift leaves it by its door.
@@ -1088,7 +1091,7 @@ function insideLock(at: StationPoint, { lock, at: door, halfM = 0 }: WayNode) {
   );
 }
 /** Leave and reach doors squarely, with one straight run between. */
-function squareWay(
+export function squareWay(
   a: StationPoint,
   b: StationPoint,
   leaving?: "x" | "y",
