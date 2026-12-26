@@ -89,16 +89,16 @@ export function createConnectionSession<T extends { disconnect(): void }>(
     let inLine = false;
     const startTimeout = () => {
       clearTimeout(timeout);
-    timeout = setTimeout(() => {
-      if (disposed || pending !== candidate) return;
-      pending = undefined;
-      candidate.disconnect();
-      onStatus(
-        current ? "connecting" : "offline",
-        "Account connection timed out; retrying.",
-      );
-      retry();
-    }, 15_000);
+      timeout = setTimeout(() => {
+        if (disposed || pending !== candidate) return;
+        pending = undefined;
+        candidate.disconnect();
+        onStatus(
+          current ? "connecting" : "offline",
+          "Account connection timed out; retrying.",
+        );
+        retry();
+      }, 15_000);
     };
     const candidate = open(
       () => {
@@ -108,13 +108,13 @@ export function createConnectionSession<T extends { disconnect(): void }>(
         if (disposed || (run !== generation && candidate !== current)) return;
         if (state === "waiting" && pending === candidate) {
           // Waiting is a healthy connection. The world has no reason to reply yet.
-          inLine=true;
+          inLine = true;
           clearTimeout(timeout);
-          onStatus(state,undefined,options?.line);
-        } else if (inLine && state==="connecting" && pending===candidate) {
-          inLine=false;
+          onStatus(state, undefined, options?.line);
+        } else if (inLine && state === "connecting" && pending === candidate) {
+          inLine = false;
           startTimeout();
-          onStatus(state,error);
+          onStatus(state, error);
         } else if (state === "ready" && pending === candidate) {
           clearTimeout(timeout);
           clearReconnectTimeout();

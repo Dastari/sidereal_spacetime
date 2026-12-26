@@ -239,14 +239,14 @@ const readyStage: EntryStage = {
   portrait: () => undefined,
 };
 
-it("shows the changing place and lets the player cancel on a phone",()=>{
-  const cancel=vi.fn();
-  const f=create(390,844,{kind:"waiting",place:12,cancel});
+it("shows the changing place and lets the player cancel on a phone", () => {
+  const cancel = vi.fn();
+  const f = create(390, 844, { kind: "waiting", place: 12, cancel });
   expect(f.shown("number 12")).toBe(true);
-  const rect=f.control("cancel-line")!.rect;
-  expect(rect.y+rect.h).toBeLessThanOrEqual(f.ui.layout.viewport.h);
+  const rect = f.control("cancel-line")!.rect;
+  expect(rect.y + rect.h).toBeLessThanOrEqual(f.ui.layout.viewport.h);
   f.press("cancel-line");
-  f.set({kind:"waiting",place:1,cancel});
+  f.set({ kind: "waiting", place: 1, cancel });
   expect(f.shown("next in line")).toBe(true);
   f.key("Escape");
   expect(cancel).toHaveBeenCalledTimes(2);

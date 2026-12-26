@@ -606,7 +606,7 @@ export function connect(
   const url = new URL(window.location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   const requireProof = !!auth && !isDevelopmentToken(auth.token);
-  let waiting = false;
+  let waitingPlace = 0;
   let domainHandle: DomainRevisionHandle | undefined;
   let sharedBinding: ReturnType<typeof bindSharedWorld> | undefined;
   const worldWatch = createWorldWatch({
@@ -651,7 +651,7 @@ export function connect(
     onStatus,
     onTransportLost: (conn, willReconnect) => {
       // Recheck the position from a fresh snapshot after a dropped waiting socket.
-      if(waiting && willReconnect) conn.disconnect();
+      if (waitingPlace && willReconnect) conn.disconnect();
       worldWatch.stop();
       sharedBinding?.onDisconnect(willReconnect && !requireProof);
     },
@@ -669,37 +669,44 @@ export function connect(
       // Keep the line separate from every world subscription. Older servers
       // reject this single query and still understand the normal game queries.
       const line = conn.db.ownPlayerPlace;
-      let applied = false, started = false, cancelling = false;
+      let applied = false,
+        started = false,
+        cancelling = false;
       const proceed = () => {
         if (started || cancelling || !conn.isActive) return;
         started = true;
         stop();
         resources.remove("line");
-        if(waiting) onStatus("connecting");
-        waiting=false;
-      if (!sharedBinding) {
-        sharedBinding = bindSharedWorld({
-          connection: conn,
-          resources,
-          onError: (message) => onStatus("offline", message),
-        });
-        sharedBindings.set(conn, sharedBinding);
-      } else {
-        sharedBinding.resumeAfterReconnect();
-      }
-      subscribeGame(conn);
-
+        if (waitingPlace) onStatus("connecting");
+        waitingPlace = 0;
+        if (!sharedBinding) {
+          sharedBinding = bindSharedWorld({
+            connection: conn,
+            resources,
+            onError: (message) => onStatus("offline", message),
+          });
+          sharedBindings.set(conn, sharedBinding);
+        } else {
+          sharedBinding.resumeAfterReconnect();
+        }
+        subscribeGame(conn);
       };
       const changed = () => {
         if (!applied || started || cancelling || !conn.isActive) return;
         const place = line.id.find("own")?.place;
         if (!place) return proceed();
-        waiting=true;
-        onStatus("waiting",undefined,{line:{place,cancel:async()=>{
-          if(started || cancelling) return;
-          cancelling = true;
-          await conn.reducers.cancelPlayerLine({});
-        }}});
+        if (waitingPlace === place) return;
+        waitingPlace = place;
+        onStatus("waiting", undefined, {
+          line: {
+            place,
+            cancel: async () => {
+              if (started || cancelling) return;
+              cancelling = true;
+              await conn.reducers.cancelPlayerLine({});
+            },
+          },
+        });
       };
       const stop = () => {
         line.removeOnInsert(changed);
@@ -710,15 +717,16 @@ export function connect(
       line.onInsert(changed);
       line.onUpdate(changed);
       line.onDelete(changed);
-      const subscription = conn.subscriptionBuilder()
-        .onApplied(()=>{
-          if(!resources.applied(subscription)) return;
-          applied=true;
+      const subscription = conn
+        .subscriptionBuilder()
+        .onApplied(() => {
+          if (!resources.applied(subscription)) return;
+          applied = true;
           changed();
         })
         .onError(proceed)
         .subscribe(tables.ownPlayerPlace);
-      resources.retain("line",subscription);
+      resources.retain("line", subscription);
     },
     onDispose: () => {
       worldWatch.stop();

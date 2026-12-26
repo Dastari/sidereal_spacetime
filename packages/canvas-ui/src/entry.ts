@@ -86,7 +86,7 @@ export type CharacterEntry = {
   quickSlots?: readonly (EntryItem & { index: number })[];
 };
 export type EntryState =
-  | {kind:"waiting";place:number;cancel:()=>void}
+  | { kind: "waiting"; place: number; cancel: () => void }
   | {
       kind: "sign-in";
       ready: boolean;
@@ -484,7 +484,7 @@ export function createCanvasEntryUI(
     }
     if (l.shape === "tall") {
       shade(0, 70, 0.86, 0);
-      if ((state.kind === "sign-in" || state.kind === "waiting")) {
+      if (state.kind === "sign-in" || state.kind === "waiting") {
         // The picture goes on behind the card and gets darker towards the end.
         shade(h * 0.55, h, 0, 0.72);
         return;
@@ -1335,25 +1335,60 @@ export function createCanvasEntryUI(
   }
 
   /** Sign-in: one card, everything behind it stays visible. */
-  function drawCard(l: EntryLayout, state: EntryState & { kind: "sign-in" | "waiting" }) {
+  function drawCard(
+    l: EntryLayout,
+    state: EntryState & { kind: "sign-in" | "waiting" },
+  ) {
     const pad = l.shape === "short" ? 16 : 26;
     const w =
       l.shape === "tall"
         ? Math.min(460, ui.width - l.margin * 2)
         : Math.min(420, Math.max(l.left.w, 340));
-    if(state.kind==="waiting"){
-      const x=l.shape==="tall"?(ui.width-w)/2:l.left.x;
-      const h=pad*2+190;
-      const y=l.shape==="tall"?Math.min(ui.height-h-24,ui.height*0.46):Math.max(l.brand.y+l.brand.size+18,(ui.height-h)/2);
-      ui.panel({x,y,w,h},true);
-      const left=x+pad, width=w-pad*2, top=y+pad;
-      const position=state.place===1?"You’re next in line":`You’re number ${state.place} in line`;
-      const note="You’ll join automatically when a place opens.";
-      drawText(ui,"GAME FULL",left,top,{size:14,tracking:2,color:palette.blue,width});
-      drawText(ui,position,left,top+26,{size:25,color:palette.text,width});
-      ui.paragraph(note,{x:left,y:top+70,w:width,h:60},17,palette.muted);
-      drawButton(ui,"cancel-line","Cancel",{x:left,y:top+144,w:width,h:46},back,{uppercase:true});
-      canvas.setAttribute("aria-description",`Game full. ${position}. ${note}`);
+    if (state.kind === "waiting") {
+      const x = l.shape === "tall" ? (ui.width - w) / 2 : l.left.x;
+      const h = pad * 2 + 190;
+      const y =
+        l.shape === "tall"
+          ? Math.min(ui.height - h - 24, ui.height * 0.46)
+          : Math.max(l.brand.y + l.brand.size + 18, (ui.height - h) / 2);
+      ui.panel({ x, y, w, h }, true);
+      const left = x + pad,
+        width = w - pad * 2,
+        top = y + pad;
+      const position =
+        state.place === 1
+          ? "You’re next in line"
+          : `You’re number ${state.place} in line`;
+      const note = "You’ll join automatically when a place opens.";
+      drawText(ui, "GAME FULL", left, top, {
+        size: 14,
+        tracking: 2,
+        color: palette.blue,
+        width,
+      });
+      drawText(ui, position, left, top + 26, {
+        size: 25,
+        color: palette.text,
+        width,
+      });
+      ui.paragraph(
+        note,
+        { x: left, y: top + 70, w: width, h: 60 },
+        17,
+        palette.muted,
+      );
+      drawButton(
+        ui,
+        "cancel-line",
+        "Cancel",
+        { x: left, y: top + 144, w: width, h: 46 },
+        back,
+        { uppercase: true },
+      );
+      canvas.setAttribute(
+        "aria-description",
+        `Game full. ${position}. ${note}`,
+      );
       return;
     }
     const buttons = 1 + (state.development ? 1 : 0);
@@ -1506,7 +1541,12 @@ export function createCanvasEntryUI(
   }
 
   function castOf(state: EntryState): EntryCast[] {
-    if ((state.kind === "sign-in" || state.kind === "waiting") || state.kind === "world") return [];
+    if (
+      state.kind === "sign-in" ||
+      state.kind === "waiting" ||
+      state.kind === "world"
+    )
+      return [];
     // The stage asks as soon as a state arrives, before it has been painted.
     const people = state.kind === "character" ? state.characters : roster;
     const list: EntryCast[] = people.map((character) => ({
@@ -1522,7 +1562,7 @@ export function createCanvasEntryUI(
   }
 
   function sync(state: EntryState) {
-    if ((state.kind === "sign-in" || state.kind === "waiting")) {
+    if (state.kind === "sign-in" || state.kind === "waiting") {
       roster = [];
       mode = "select";
       wanted = undefined;
@@ -1622,7 +1662,7 @@ export function createCanvasEntryUI(
         state.kind === "character" && mode !== "select",
       );
     // Nothing stands below the sign-in card, so the picture has the whole screen.
-    if ((state.kind === "sign-in" || state.kind === "waiting"))
+    if (state.kind === "sign-in" || state.kind === "waiting")
       l.region = { x: 0, y: 0, w: ui.width, h: ui.height };
     const id = centreId(state);
     aim(l, state, id);

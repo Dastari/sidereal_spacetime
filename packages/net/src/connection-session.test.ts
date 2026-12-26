@@ -43,10 +43,12 @@ describe("createConnectionSession (#574 reconnect stall recovery)", () => {
     return { session, sockets, connections, statuses, changes };
   }
 
-  it("leaves a healthy waiting connection alone until admission",()=>{
+  it("leaves a healthy waiting connection alone until admission", () => {
     vi.useFakeTimers();
-    const {session,sockets,connections,statuses}=setup();
-    sockets[0].emitStatus("waiting",undefined,{line:{place:2,cancel:vi.fn()}});
+    const { session, sockets, connections, statuses } = setup();
+    sockets[0].emitStatus("waiting", undefined, {
+      line: { place: 2, cancel: vi.fn() },
+    });
     vi.advanceTimersByTime(180_000);
     expect(sockets).toHaveLength(1);
     expect(connections).toHaveLength(0);

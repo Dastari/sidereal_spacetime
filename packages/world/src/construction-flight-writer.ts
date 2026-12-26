@@ -1,6 +1,9 @@
 import { SenderError } from "spacetimedb/server";
 import { insertPart } from "./ship-parts-kept";
-import { SHARED_SYSTEM_MAX_TOTAL_SHIPS, SYSTEM_FULL } from "@sidereal/content/shared-system";
+import {
+  SHARED_SYSTEM_MAX_TOTAL_SHIPS,
+  SYSTEM_FULL,
+} from "@sidereal/content/shared-system";
 import { addShipMotion } from "./ship-place";
 import { markShipFlightDirty } from "./construction-flight-dirty";
 import type { ConstructionFlightContext } from "./construction-flight-authority";
