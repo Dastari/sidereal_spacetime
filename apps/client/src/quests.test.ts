@@ -73,6 +73,7 @@ vi.mock("@sidereal/canvas-ui/talk", async (original) => ({
 }));
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.restoreAllMocks();
   rows = [row("a"), row("b", { state: "ready", leadsTo: "" })];
   kept = {};
   spot = here;

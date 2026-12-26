@@ -352,7 +352,6 @@ export function createQuests(host: QuestHost) {
     const first = owner !== who,
       before = told;
     owner = who;
-    if (first) wishes = readWishes(who);
     told = new Map(
       now.filter(goesOn).map((row) => [
         row.questId,
@@ -532,7 +531,13 @@ export function createQuests(host: QuestHost) {
   }
   /** Asked in every frame: works only when the server sent something. */
   function read(again = false) {
-    const now = all();
+    const now = all(),
+      who = host.who?.();
+    if (who && who !== owner) {
+      // Before anything is listed: what this character follows.
+      wishes = readWishes(who);
+      again = true;
+    }
     if (
       again ||
       now.length !== seen.length ||
@@ -549,7 +554,7 @@ export function createQuests(host: QuestHost) {
         if (!failed) failedAt.delete(questId);
         else if (!failedAt.has(questId))
           failedAt.set(questId, performance.now());
-    } else if (owner === undefined) tell(now);
+    }
     light();
     const timed = seen.filter((row) => row.endsMicros || row.failed);
     if (!timed.length) return list;
