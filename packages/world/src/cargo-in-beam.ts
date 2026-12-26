@@ -9,9 +9,7 @@ type Jobs = {
   shipHoldCrane?: {
     containerId: { find(id: string): unknown };
     shipId: {
-      find(
-        id: string,
-      ):
+      find(id: string):
         | {
             deckId: string;
             x: number;

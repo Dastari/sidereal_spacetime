@@ -35,7 +35,7 @@ it("walks up the port stair, along the full gantry and back, or below it through
       };
       position = sweepDeckCircle(
         frame,
-        { shipId: deck.shipId, deckId: deck.deckId, position },
+        { shipId: deck.shipId, deckId: deck.deckId, position: [...position] },
         [-dy, dx],
         0.3,
       ).position;
