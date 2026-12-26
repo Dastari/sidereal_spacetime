@@ -501,9 +501,13 @@ describe("salvage world authority", () => {
     expect(visibleContainers.map((c) => c.id)).toContain(wreck.id);
     expect(visibleContainers[0]).not.toHaveProperty("sourceId");
 
-    const visibleItems = visibleSalvageItems(ctxFor(OWNER));
-    expect(visibleItems).toHaveLength(3);
-    const lootTarget = visibleItems[0]!;
+    // From aboard only the wreck is told, not what is in it (#1786).
+    expect(visibleSalvageItems(ctxFor(OWNER))).toEqual([]);
+    const inside = [
+      ...db.inventoryItem.by_container.filter(wreck.containerId),
+    ].sort((a, b) => (a.id < b.id ? -1 : 1));
+    expect(inside).toHaveLength(3);
+    const lootTarget = inside[0]!;
 
     // Cannot loot space wreck while still aboard ship (requires EVA within 6 m).
     expect(() =>
@@ -532,6 +536,7 @@ describe("salvage world authority", () => {
         operationId: "op-loot-far-fail",
       }),
     ).toThrow(SenderError);
+    expect(visibleSalvageItems(ctxFor(OWNER))).toEqual([]);
 
     // Move within 6 m EVA reach.
     db.evaBody.characterId.update({
@@ -540,6 +545,8 @@ describe("salvage world authority", () => {
       x: 112,
       y: 205,
     });
+    const visibleItems = visibleSalvageItems(ctxFor(OWNER));
+    expect(visibleItems.map((i) => i.id)).toEqual(inside.map((i) => i.id));
 
     // Cannot loot into another player's personal pockets.
     expect(() =>
