@@ -158,30 +158,9 @@ export function requireGame(ctx: Context) {
     throw new SenderError("Game session authentication does not match");
   return kind;
 }
-export function gameAction<A>(
-  action: (ctx: Context, args: A) => void,
-  requireStanding = false,
-) {
+export function gameAction<A>(action: (ctx: Context, args: A) => void) {
   return (ctx: Context, args: A) => {
     requireGame(ctx);
-    if (requireStanding) {
-      const active = activeCharacterFor(ctx.db, ctx.sender);
-      const blocked = active
-        ? !!(
-            ctx.db.constructionTraversal.characterId.find(active.id) ||
-            ctx.db.constructionStairWalk.characterId.find(active.id)
-          )
-        : !!(
-            ctx.db.constructionTraversal.by_owner.filter(ctx.sender).next()
-              .value ||
-            ctx.db.constructionStairWalk.by_owner.filter(ctx.sender).next()
-              .value
-          );
-      if (blocked)
-        throw new SenderError(
-          "Finish active stair movement or finish/cancel the deck traversal before this action",
-        );
-    }
     action(ctx, args);
   };
 }
