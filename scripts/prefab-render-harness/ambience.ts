@@ -143,6 +143,47 @@ async function main() {
       }
       return after;
     },
+    /**
+     * What the moving fog costs on this card: the graphics time of a picture with it off, low and full, twice
+     * round, while the ship flies at 60 m/s. Needs a visible page: `await __areas.cost()`.
+     */
+    async cost(pictures = 240) {
+      const engine = scene.getEngine() as ReturnType<Scene["getEngine"]> & {
+          captureGPUFrameTime?: (on: boolean) => void;
+          getGPUFrameTimeCounter?: () => { lastSecAverage: number };
+        },
+        { at, view } = areas,
+        out: { motion: string; gpuMs: number; pictureMs: number }[] = [];
+      engine.captureGPUFrameTime?.(true);
+      for (const motion of [
+        "off",
+        "low",
+        "full",
+        "off",
+        "low",
+        "full",
+      ] as const) {
+        world.setRenderQuality({ fogMotion: motion });
+        let began = 0;
+        for (let i = 0; i < pictures; i++) {
+          if (i === pictures >> 1) began = performance.now();
+          areas.at = { ...at, y: at.y + i };
+          areas.view = view;
+          areas.thrust = 0.9;
+          areas.show();
+          await new Promise((done) =>
+            scene.onAfterRenderObservable.addOnce(done),
+          );
+        }
+        out.push({
+          motion,
+          gpuMs: (engine.getGPUFrameTimeCounter?.().lastSecAverage ?? 0) / 1e6,
+          pictureMs: (performance.now() - began) / (pictures - (pictures >> 1)),
+        });
+      }
+      engine.captureGPUFrameTime?.(false);
+      return out;
+    },
     /** The time of day of the next picture, in seconds. */
     clock: (s: number) => void (stopped = s * 1000),
     strikes: (s: number) => !!strikeAt({ perMinute: 14 }, s),

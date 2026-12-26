@@ -38,7 +38,10 @@ try {
   client.on((m) => {
     if (m.method === "Runtime.consoleAPICalled" && m.params.type !== "log")
       problems.push(
-        m.params.args.map((a) => a.value ?? a.description).join(" "),
+        m.params.args
+          .map((a) => a.value ?? a.description)
+          .join(" ")
+          .slice(0, 600),
       );
     if (m.method === "Runtime.exceptionThrown")
       problems.push(m.params.exceptionDetails.exception?.description);
@@ -52,7 +55,14 @@ try {
     url: `http://127.0.0.1:${port}/ambience.html?w=${width}&h=${height}&fogMotion=${option("motion", "full")}`,
   });
   for (let i = 0; !(await run("!!window.__ready || !!window.__error")); i++) {
-    if (i > 1200) throw Error("Never ready");
+    // The server packed a file anew while the page loaded: once more, then it has them all.
+    if (problems.some((p) => /dynamically imported/.test(p))) {
+      problems.length = 0;
+      await sleep(3000);
+      await send("Page.reload");
+      await sleep(2000);
+    }
+    if (i > 360) throw Error("Never ready: " + (await run("window.__error")));
     await sleep(500);
   }
   await run(`window.__next = () => new Promise((r) => __scene.onAfterRenderObservable.addOnce(r));

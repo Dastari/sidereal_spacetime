@@ -893,7 +893,7 @@ export function createShipExhaust(
         ...([middle.x, middle.z] as const),
         ...([middle.x + blown.x * far, middle.z + blown.z * far] as const),
         Math.min(9, 1.5 + wide * 0.8),
-        (14 + 30 * force) * (1 - 0.8 * ember),
+        (10 + 18 * force) * (1 - 0.8 * ember),
         (0.35 + 0.65 * force) * (1 - ember),
       );
     }

@@ -131,7 +131,8 @@ export function createAreaView(scene: Scene, root: TransformNode) {
   function theFlow(motion: FogMotion) {
     if (motion !== flowMotion) {
       flow?.dispose();
-      flow = motion === "off" ? undefined : createFogFlow(scene, motion);
+      flow =
+        motion === "off" ? undefined : createFogFlow(scene, motion, picture());
       flowMotion = motion;
       flowIn = 0;
     }
@@ -141,7 +142,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
   function moveFog(f: AreaFrame, ambience: Ambience) {
     const { fog } = ambience,
       // Set by the kind of field; a fog that says nothing is a middling one.
-      heavy: { weight?: number; healS?: number } = fog,
+      heavy = fog as typeof fog & { weight?: number; healS?: number },
       now = theFlow(f.motion ?? "off");
     stir.set(!!now && !now.failed);
     if (!now || !theStream().ready()) return;

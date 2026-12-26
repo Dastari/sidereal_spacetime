@@ -71,14 +71,14 @@ export interface FogTrail {
   readonly push: number;
   readonly sink: number;
 }
-export const MISSILE_TRAIL: FogTrail = { radius: 2.4, push: 7, sink: 0.85 };
-export const SHOT_TRAIL: FogTrail = { radius: 1.5, push: 3.5, sink: 0.4 };
-export const SHELL_TRAIL: FogTrail = { radius: 2, push: 5, sink: 0.6 };
-export const RAIL_TRAIL: FogTrail = { radius: 2.6, push: 11, sink: 0.9 };
+export const MISSILE_TRAIL: FogTrail = { radius: 2.6, push: 12, sink: 1 };
+export const SHOT_TRAIL: FogTrail = { radius: 1.5, push: 6, sink: 0.5 };
+export const SHELL_TRAIL: FogTrail = { radius: 2, push: 8, sink: 0.7 };
+export const RAIL_TRAIL: FogTrail = { radius: 2.6, push: 14, sink: 1 };
 /** A blast pushes for this long. */
 const BLAST_S = 0.16;
 /** A hull carries the fog beside it with this share of its speed, and never faster than that. */
-const CARRY = 0.42,
+const CARRY = 0.36,
   CARRY_MS = 34;
 
 export interface FogStir {
@@ -143,7 +143,8 @@ const weight = (s: FogSource) =>
   s.radius * (1 + s.push + s.sink * 6 + s.grip * (4 + Math.hypot(s.vx, s.vz)));
 
 function create(): FogStir {
-  let on = false;
+  let on = false,
+    seconds = 0;
   const flying = new Map<object | string, Flying>(),
     hullWas = new Map<string, { x: number; y: number; heading: number }>();
   let lines: (Omit<Blast, "strength" | "left"> & { how: FogTrail })[] = [],
@@ -188,6 +189,7 @@ function create(): FogStir {
       if (on) jets.push(said);
     },
     take(dt, middle, own, hulls, rocks, wind) {
+      seconds = (seconds + dt) % 1000;
       const out: FogSource[] = [],
         X = (x: number) => x - middle.x,
         // The scene has north at -z.
@@ -214,12 +216,26 @@ function create(): FogStir {
           ...{ bx: X(h.x) + ahead.x * half, bz: Z(h.y) + ahead.z * half },
           ...{ vx: vx * carry, vz: vz * carry },
           // A heading that grows turns the bow from north to west.
-          spin: -Math.max(-1.2, Math.min(1.2, turn)),
+          spin: 0 - Math.max(-1.2, Math.min(1.2, turn)),
           grip: 0.2 + 0.5 * moves,
           radius: h.widthM / 2 + 2.5,
-          push: 1.2 + 9 * moves,
-          sink: 0.12 + 0.55 * moves,
+          push: 1.2 + 4.3 * moves,
+          sink: 0.05 + 0.11 * moves,
         });
+        // The fog behind a stern swings from side to side: whirls come off it in turn.
+        const swing =
+          Math.sin(seconds * 8.2 + h.lengthM) * 10 * Math.min(1, speed / 40);
+        if (speed > 6)
+          out.push({
+            ...still,
+            ...{ ax: X(h.x) - ahead.x * (half + h.widthM * 0.6) },
+            ...{ az: Z(h.y) - ahead.z * (half + h.widthM * 0.6) },
+            ...{ bx: X(h.x) - ahead.x * (half + h.widthM * 0.9) },
+            ...{ bz: Z(h.y) - ahead.z * (half + h.widthM * 0.9) },
+            ...{ vx: vx * carry - ahead.z * swing },
+            ...{ vz: vz * carry + ahead.x * swing },
+            ...{ grip: 0.5, radius: h.widthM * 0.65 },
+          });
       }
       for (const id of hullWas.keys())
         if (!hulls.some((h) => h.id === id)) hullWas.delete(id);
@@ -233,7 +249,7 @@ function create(): FogStir {
           ...still,
           ...{ ax: x + offX, az: z + offZ, bx: toX + offX, bz: toZ + offZ },
           ...{ vx: (dx / far) * speed, vz: (dz / far) * speed },
-          ...{ grip: 0.55, radius, push: 1.5, heat, sink: 0.35 * heat },
+          ...{ grip: 0.55, radius, push: 1.5, heat, sink: 0.05 * heat },
         });
       }
       jets = [];
@@ -250,7 +266,7 @@ function create(): FogStir {
           ...still,
           ...{ ax: X(jump ? f.toX : f.x), az: Z(jump ? f.toY : f.y) },
           ...{ bx: X(f.toX), bz: Z(f.toY) },
-          ...{ radius: how.radius, push: how.push, sink: how.sink, heat: 0.3 },
+          ...{ radius: how.radius, push: how.push, sink: how.sink, heat: 0.5 },
         });
         f.x = f.toX;
         f.y = f.toY;

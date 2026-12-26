@@ -36,7 +36,7 @@ it("carries the fog with a hull, and turns it the way the ship turns", () => {
     hull = { id: "own", lengthM: 30, widthM: 12 },
     take = (y: number, heading: number) =>
       stir.take(
-        ...([FLOW_STEP_S, origin, origin] as const),
+        ...([FLOW_STEP_S, { x: 0, y }, { x: 0, y }] as const),
         [{ ...hull, x: 0, y, heading }],
         ...([[], calm] as const),
       )[0]!;

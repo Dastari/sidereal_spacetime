@@ -69,21 +69,20 @@ void main(){
  float lane=smoothstep(.36,.68,cloud);
  float thread=smoothstep(.45,.95,1.-abs(fine.r*2.-1.))*.6+fine.b*.4;
  float hole=clamp(-body.z,0.,1.);
- float heap=smoothstep(.04,.75,body.z);
+ float heap=smoothstep(0.,1.1,body.z);
  float stir=clamp(body.w,0.,1.);
  // The slope of a heap catches the light on one side: that is what makes it look round.
- float slope=clamp(.5+dot(rise,vec2(-.62,-.78))*1.9,0.,1.);
+ float slope=clamp(.5+dot(rise,vec2(-.62,-.78))*1.6,0.,1.);
  float quiet=mix(1.,lane,how.z);
- float a=.20*quiet;
- a+=heap*(.26+.34*thread);
- a+=stir*(1.-hole*.75)*(.05+.30*thread*lane);
- a*=1.-hole*.94;
+ float a=.20*quiet*(1.-.9*hole*hole);
+ a+=heap*(.10+.42*thread*(.4+.6*lane));
+ a+=stir*(.02+.45*thread*thread*(.35+.65*lane))*(1.-.45*hole);
  a=min(.62,a)*there;
  if(a<.003)discard;
  vec3 c=color*(.5+1.2*cloud*cloud);
- c+=glow*(.10+.34*cloud*thread+heap*(.16+.62*slope*slope)+stir*.24*thread);
+ c+=glow*(.10+.34*cloud*thread+heap*(.10+.55*slope*slope)*(.4+.8*thread)+stir*.30*thread);
  float billow=.05+1.5*cloud*cloud*(.4+thread)+heap*slope*.8;
- c+=glow*speed.w*billow*.9;
+ c+=glow*speed.w*billow*1.1;
  c+=strikeHue*how.w*.10*billow;
  vec3 p=vec3(at.x,${HEIGHT_M.toFixed(1)},at.y);
  if(strike.w>.001){

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyRenderQualityQuery,
+  fogMotionNow,
   hardwareScalingForRenderScale,
   normalizeRenderQuality,
   readStoredRenderQuality,
@@ -27,6 +28,7 @@ describe("render quality switches", () => {
       clearCoat: false,
       glow: true,
       renderScale: 1,
+      fogMotion: "full",
     });
     expect(readStoredRenderQuality(undefined)).toEqual(RENDER_QUALITY_DEFAULTS);
   });
@@ -67,8 +69,19 @@ describe("render quality switches", () => {
     expect(normalizeRenderQuality({ renderScale: 4 }).renderScale).toBe(1);
     for (const s of RENDER_SCALES)
       expect(normalizeRenderQuality({ renderScale: s }).renderScale).toBe(s);
+    expect(normalizeRenderQuality({ fogMotion: "much" }).fogMotion).toBe(
+      "full",
+    );
     expect(hardwareScalingForRenderScale(0.5)).toBe(2);
     expect(hardwareScalingForRenderScale(1)).toBe(1);
+  });
+
+  it("moves the fog more coarsely on a weak card, and never when it is off", () => {
+    const q = RENDER_QUALITY_DEFAULTS;
+    expect(fogMotionNow(q, true)).toBe("full");
+    expect(fogMotionNow(q, false)).toBe("low");
+    expect(fogMotionNow({ ...q, renderScale: 0.75 }, true)).toBe("low");
+    expect(fogMotionNow({ ...q, fogMotion: "off" }, false)).toBe("off");
   });
 
   it("layers review URL overrides without changing the saved value", () => {
@@ -76,7 +89,7 @@ describe("render quality switches", () => {
     expect(
       applyRenderQualityQuery(
         base,
-        "?ao=1&coat=1&plastic=0&glow=off&renderScale=0.67",
+        "?ao=1&coat=1&plastic=0&glow=off&renderScale=0.67&fogMotion=off",
       ),
     ).toEqual({
       plastic: false,
@@ -84,6 +97,7 @@ describe("render quality switches", () => {
       clearCoat: true,
       glow: false,
       renderScale: 0.67,
+      fogMotion: "off",
     });
     expect(applyRenderQualityQuery(base, "?x=1")).toEqual(base);
     expect(base).toEqual(RENDER_QUALITY_DEFAULTS);

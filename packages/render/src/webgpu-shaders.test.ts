@@ -449,7 +449,7 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
         new EffectWrapper({
           ...{ engine: scene.getEngine(), name: `flow-${i}`, fragmentShader },
           uniforms: ["field", "moved", "srcAt", "srcHow", "srcGo", "ways"],
-          samplers: ["speedWas", "bodyWas", "speedNow"],
+          samplers: ["speedWas", "bodyWas", "speedNow", "areaNoise"],
         }),
     );
     bolt.update(scene.activeCamera, {

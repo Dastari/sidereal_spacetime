@@ -20,6 +20,8 @@ import type { Scene } from "@babylonjs/core/scene";
 import { FOG_SOURCES, type FogSource } from "./fog-stir";
 
 export type { FogMotion } from "../render-quality";
+/** After so many metres the gusts come again. */
+const GUST_M = 72;
 /** Metres from one side of the picture to the other. */
 export const FLOW_M = 384;
 const POINTS = { full: 256, low: 128 };
@@ -47,11 +49,13 @@ float inside(vec2 uv){
 export const flowSpeedFragment = /* glsl */ `${shared}
 uniform sampler2D speedWas;
 uniform sampler2D bodyWas;
+uniform sampler2D areaNoise;
+uniform vec4 gusts;   // where the picture lies in the gusts and how far they have moved, how strong
 uniform vec4 ways;    // how fast it spreads (squared), what is left of the speed, whirls, what is left of the glow
 uniform vec4 srcGo[${FOG_SOURCES}];
 float press(float d){
  // Heaped fog runs apart, a hole fills only slowly.
- return d>0.?d:d*.10;
+ return d>0.?d:d*.2;
 }
 void main(){
  vec2 at=vUV+moved.xy;
@@ -71,6 +75,9 @@ void main(){
  vec2 most=vec2(abs(e.z)-abs(w.z),abs(n.z)-abs(s.z));
  most/=length(most)+.02;
  v+=ways.z*m*turn*vec2(most.y,-most.x)*dt*field.w;
+ // Fast fog tears into whirls of its own. Fog at rest stays at rest.
+ vec4 gust=texture2DLodEXT(areaNoise,vUV*field.x/${GUST_M.toFixed(1)}+gusts.xy,0.);
+ v+=(gust.rg-.5)*2.*gusts.z*length(v)*dt;
  v*=ways.y;
  float glow=was.w*ways.w;
  vec2 p=(vUV-.5)*field.x;
@@ -107,7 +114,10 @@ void main(){
  float spread=(texture2DLodEXT(speedNow,vUV+vec2(t,0.),0.).x-texture2DLodEXT(speedNow,vUV-vec2(t,0.),0.).x
   +texture2DLodEXT(speedNow,vUV+vec2(0.,t),0.).y-texture2DLodEXT(speedNow,vUV-vec2(0.,t),0.).y)*.5/m;
  vec2 shift=(was.xy+now.xy*dt)*heals.x;
- float body=was.z*heals.y-spread*dt*(1.+was.z);
+ // Its edges soften.
+ float soft=(texture2DLodEXT(bodyWas,back+vec2(t,0.),0.).z+texture2DLodEXT(bodyWas,back-vec2(t,0.),0.).z
+  +texture2DLodEXT(bodyWas,back+vec2(0.,t),0.).z+texture2DLodEXT(bodyWas,back-vec2(0.,t),0.).z)*.25*inside(back)*field.w;
+ float body=mix(was.z,soft,.4)*heals.y-spread*dt*(1.+was.z);
  float stir=max(was.w*heals.z,smoothstep(.6,14.,length(now.xy)));
  vec2 p=(vUV-.5)*field.x;
  for(int i=0;i<${FOG_SOURCES};i++){
@@ -122,7 +132,7 @@ void main(){
  }
  float edge=min(min(vUV.x,1.-vUV.x),min(vUV.y,1.-vUV.y));
  float held=smoothstep(0.,.06,edge);
- gl_FragColor=vec4(shift*held,clamp(body,-1.,1.5)*held,stir*held);
+ gl_FragColor=vec4(shift*held,clamp(body,-1.,1.1)*held,stir*held);
 }`;
 
 /** What is left after `dt` when it is gone (to a twentieth) after `seconds`. */
@@ -149,7 +159,11 @@ export interface FogFlowNow {
 export type FogFlow = NonNullable<ReturnType<typeof createFogFlow>>;
 
 /** Undefined when the card cannot do it: the fog then stands still as before. */
-export function createFogFlow(scene: Scene, motion: "full" | "low") {
+export function createFogFlow(
+  scene: Scene,
+  motion: "full" | "low",
+  noise: BaseTexture,
+) {
   const engine = scene.getEngine(),
     caps = engine.getCaps();
   if (!caps.textureHalfFloatRender || !caps.textureHalfFloatLinearFiltering)
@@ -190,8 +204,8 @@ export function createFogFlow(scene: Scene, motion: "full" | "low") {
   const renderer = new EffectRenderer(engine),
     speeds = wrap(
       ...(["fogFlowSpeed", flowSpeedFragment] as const),
-      ["ways", "srcGo"],
-      ["speedWas", "bodyWas"],
+      ["ways", "gusts", "srcGo"],
+      ["speedWas", "bodyWas", "areaNoise"],
     ),
     bodies = wrap(
       ...(["fogFlowBody", flowBodyFragment] as const),
@@ -204,11 +218,13 @@ export function createFogFlow(scene: Scene, motion: "full" | "low") {
     field = new Vector4(FLOW_M, FLOW_STEP_S, 1 / points, 0),
     moved = new Vector4(),
     ways = new Vector4(),
+    gusts = new Vector4(),
     heals = new Vector4(),
     /** For the shaders of the fog: where the ship is in the picture, metres across, seconds since the step. */
     place = new Vector4(0, 0, FLOW_M, 0);
   let cx = 0,
     cz = 0,
+    seconds = 0,
     owed = 0,
     fresh = true;
   const share = (effect: EffectWrapper["effect"]) => {
@@ -222,6 +238,8 @@ export function createFogFlow(scene: Scene, motion: "full" | "low") {
     share(effect);
     effect.setArray4("srcGo", go);
     effect.setVector4("ways", ways);
+    effect.setVector4("gusts", gusts);
+    effect.setTexture("areaNoise", noise);
     effect.setTexture("speedWas", speed[0]);
     effect.setTexture("bodyWas", body[0]);
   });
@@ -254,14 +272,21 @@ export function createFogFlow(scene: Scene, motion: "full" | "low") {
     const heavy = Math.min(1, Math.max(0, now.weight)),
       heal = Math.max(1, now.healS);
     ways.set(
-      (17 - 9 * heavy) ** 2,
-      leftAfter(FLOW_STEP_S, 1.6 + heal * 0.4),
-      3.4 - 1.8 * heavy,
+      (12.5 - 6.4 * heavy) ** 2,
+      leftAfter(FLOW_STEP_S, 1.3 + heal * 0.35),
+      7 - 3.6 * heavy,
       leftAfter(FLOW_STEP_S, 1.8),
+    );
+    seconds = (seconds + FLOW_STEP_S) % 1000;
+    gusts.set(
+      ((cx * m) / GUST_M + seconds * 0.02) % 1,
+      ((cz * m) / GUST_M - seconds * 0.013) % 1,
+      6.5 - 3.6 * heavy,
+      0,
     );
     heals.set(
       leftAfter(FLOW_STEP_S, heal * 1.3),
-      leftAfter(FLOW_STEP_S, heal),
+      leftAfter(FLOW_STEP_S, heal * 0.8),
       leftAfter(FLOW_STEP_S, heal * 0.8),
       0,
     );
