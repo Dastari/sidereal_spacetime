@@ -11,6 +11,9 @@ import {
   machineEnds,
   readCranes,
 } from "@sidereal/sim/factory-overhead";
+import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
+import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { recipeOf, type FloorState } from "@sidereal/sim/factory-floor";
 import { craneReaches } from "@sidereal/sim/crane";
 import { standsOnCargoGrid } from "@sidereal/sim/grid-storage";
 import { gameAudio } from "./game-audio";
@@ -469,6 +472,7 @@ export function openBuildLineService(
     return ship;
   }
   type Place = {
+    instanceId: string;
     room: BuildRoom;
     deckId: string;
     site: BuildSite;
@@ -501,7 +505,7 @@ export function openBuildLineService(
     const room = rooms.find((r) => !elevation && inBox(r, localX, localY));
     if (!room) return "Go into a cargo room to build a line";
     const lines = [...db.visibleFactoryLines.iter()]
-      .filter((row) => row.deckId === deckId)
+      .filter((row) => row.instanceId === actor.shipId && row.deckId === deckId)
       .map((row) => ({
         row,
         layout: JSON.parse(row.layoutJson) as FactoryLayout,
@@ -515,6 +519,8 @@ export function openBuildLineService(
     );
     const crates = shipCargoRows(connection, actor.shipId, deckId);
     const key = JSON.stringify([
+      actor.shipId,
+      deckId,
       room.id,
       read.document?.length,
       read.furnishings,
@@ -525,7 +531,9 @@ export function openBuildLineService(
     const now = performance.now();
     // Somebody who walks changes it many times in a second.
     const walking =
-      place?.room.id === room.id &&
+      place?.instanceId === actor.shipId &&
+      place.deckId === deckId &&
+      place.room.id === room.id &&
       place.seenJson === (mine?.row.layoutJson ?? "") &&
       now - placedMs < 250;
     if (place && (key === placeKey || walking)) return place;
@@ -571,6 +579,7 @@ export function openBuildLineService(
       );
     else if (!fits.has(room.id)) fits.set(room.id, NOTES[roomFits(site)]);
     place = {
+      instanceId: actor.shipId,
       room,
       deckId,
       site,
@@ -800,7 +809,11 @@ export function openBuildLineService(
     editing = "",
     from = "",
     to = "",
-    keep = 0;
+    keep = 0,
+    on = true;
+  let routeKey = "",
+    routePlan: LinePlan | undefined,
+    catalog: ReturnType<typeof manufacturingCatalog> | undefined;
   function jobPanel(
     now: Place,
     base: Pick<
@@ -818,6 +831,7 @@ export function openBuildLineService(
   ): BuildLineState {
     const line = [...db.visibleFactoryLines.iter()].find(
       (l) =>
+        l.instanceId === now.instanceId &&
         l.deckId === now.deckId &&
         l.x === now.site.at[0] &&
         l.y === now.site.at[1],
@@ -825,12 +839,13 @@ export function openBuildLineService(
     const cranes = cranesOf(now.site.layout),
       crane = cranes.find((c) => c.id === selectedCrane) ?? cranes[0];
     const row = readCranes(line?.cranesJson).find((r) => r.id === crane?.id);
-    const key = JSON.stringify([line?.id, crane?.id, row?.job]);
+    const key = JSON.stringify([line?.id, crane?.id, row?.job, row?.on]);
     if (key !== editing) {
       editing = key;
       from = row?.job?.from ?? "";
       to = row?.job?.to ?? "";
       keep = row?.job?.keep ?? 0;
+      on = row?.on ?? true;
     }
     const crates =
       ship && line && crane
@@ -838,57 +853,149 @@ export function openBuildLineService(
             (c) => {
               if (!standsOnCargoGrid(ship!.doc, 0, c)) return [];
               const [b] = cargoBoxes(ship!.doc, [{ ...c, baseZM: 0 }]);
-              return b &&
-                craneReaches(crane, [
-                  (b.x0 + b.x1) / 2 - line.x,
-                  (b.y0 + b.y1) / 2 - line.y,
-                ])
-                ? [{ id: c.id, name: nameText(c.label) }]
-                : [];
+              if (!b) return [];
+              const at: StationPoint = [
+                (b.x0 + b.x1) / 2 - line.x,
+                (b.y0 + b.y1) / 2 - line.y,
+              ];
+              if (!craneReaches(crane, at)) return [];
+              const spec = cargoContainerSpec(c.sizeClass)!;
+              const automatic =
+                !c.label ||
+                c.label === spec.displayName ||
+                (c.label.startsWith(spec.displayName + " ") &&
+                  /^\d+$/.test(c.label.slice(spec.displayName.length + 1)));
+              const label = automatic
+                ? nameText(spec.displayName) +
+                  " · " +
+                  c.x +
+                  ", " +
+                  c.y +
+                  (c.baseZM ? " · " + c.baseZM + " m" : "")
+                : nameText(c.label);
+              return [
+                {
+                  value: c.id,
+                  label,
+                  spot: {
+                    at,
+                    width: b.x1 - b.x0,
+                    depth: b.y1 - b.y0,
+                    height: c.baseZM + spec.heightM,
+                  },
+                },
+              ];
             },
           )
         : [];
+    const stock = [...db.ownBuildingMetal.iter()].find(
+      (c) => c.containerId === from,
+    );
+    const goods: Bill = stock ? JSON.parse(stock.goodsJson) : {};
+    const floor: FloorState | undefined = line?.stateJson
+      ? JSON.parse(line.stateJson)
+      : undefined;
+    const ports = machineEnds(now.site.layout).flatMap((p) => {
+      if (!crane || !craneReaches(crane, p.at)) return [];
+      const plant = floor?.plants[p.lane];
+      const inputs =
+        plant && recipeOf((catalog ??= manufacturingCatalog()), plant)?.inputs;
+      const accepts =
+        !!inputs &&
+        !floor?.broken?.includes(p.machine.id) &&
+        (!stock || Object.keys(goods).some((id) => inputs[id]));
+      const name =
+        nameText(machineName(p.machine.facility, p.machine.size)) +
+        " " +
+        (p.index + 1);
+      return [
+        {
+          value: p.id,
+          label: name + " · input " + (p.port + 1),
+          name,
+          accepts,
+          spot: { at: p.at, width: 0.6, depth: 0.6, height: 0.65 },
+        },
+      ];
+    });
     const targets = [
-      ...crates.filter((c) => c.id !== from),
-      ...machineEnds(now.site.layout)
-        .filter((p) => crane && craneReaches(crane, p.at))
-        .map((p) => ({
-          id: p.id,
-          name:
-            nameText(machineName(p.machine.facility, p.machine.size)) +
-            " " +
-            (p.index + 1) +
-            " · input " +
-            (p.port + 1),
-        })),
+      ...crates.filter((c) => c.value !== from),
+      ...ports.filter(
+        (p) => p.accepts || (p.value === row?.job?.to && from === row.job.from),
+      ),
     ];
-    const source = crates.find((c) => c.id === from),
-      target = targets.find((c) => c.id === to);
+    const source = crates.find((c) => c.value === from),
+      target = targets.find((c) => c.value === to);
+    const route = crane && { crane, from: source?.spot, to: target?.spot };
+    const stamp = JSON.stringify([line?.id, now.site.at, route]);
+    if (routeKey !== stamp) {
+      routeKey = stamp;
+      const blank = only(now.site.layout, new Set());
+      routePlan = route
+        ? {
+            deckId: now.deckId,
+            x: now.site.at[0],
+            y: now.site.at[1],
+            room: now.room,
+            add: blank,
+            not: blank,
+            route,
+          }
+        : undefined;
+    }
+    show(routePlan);
+    const blocked = edits.length
+      ? "Finish the build plan first"
+      : !crane
+        ? "Build a crane first"
+        : !line?.mayOrder
+          ? "Only the owner may order a crane"
+          : !crates.length
+            ? "No cargo grid containers within reach"
+            : "";
+    const pickup =
+      crates.find((c) => c.value === row?.job?.from)?.label ?? "pickup";
+    const destination =
+      crates.find((c) => c.value === row?.job?.to)?.label ??
+      ports.find((p) => p.value === row?.job?.to)?.name ??
+      "destination";
     const status =
       refused ||
-      (edits.length
-        ? "Finish the build plan first"
-        : !crane
-          ? "Build a crane first"
-          : !line?.mayOrder
-            ? "Only the owner may order a crane"
-            : !crates.length
-              ? "Place a container on the cargo grid within reach"
-              : row?.note ||
-                (
-                  {
-                    fetch: "Picking up",
-                    carry: "Carrying goods",
-                    back: "Raising the hook",
-                    "": "Ready",
-                  } as const
-                )[row?.run.stage ?? ""]);
-    const next = (list: readonly { id: string }[], id: string) =>
-      list[(list.findIndex((c) => c.id === id) + 1) % list.length]?.id ?? "";
-    const send = async (on: boolean) => {
+      blocked ||
+      (row?.note === "Destination full"
+        ? destination + " is full"
+        : row?.note === "Waiting for goods above the amount to keep"
+          ? actionText("Waiting for goods at", pickup)
+          : row?.note === "Input full or waiting for a matching order"
+            ? destination + " needs space or an order"
+            : row?.note ||
+              (!row
+                ? !source
+                  ? "Choose a pickup and destination"
+                  : !target
+                    ? "Choose a destination"
+                    : "Ready to start"
+                : row.run.stage === "carry"
+                  ? actionText("Carrying goods to", destination)
+                  : row.run.stage === "fetch"
+                    ? actionText("Picking up from", pickup)
+                    : row.run.stage === "back"
+                      ? "Raising the hook"
+                      : "Ready"));
+    const changed =
+      !row?.job ||
+      row.job.from !== from ||
+      row.job.to !== to ||
+      row.job.keep !== keep;
+    const canPause = !!row && !changed;
+    const canApply = on
+      ? !!source && !!target && (changed || !row?.on)
+      : canPause && !!row?.on;
+    const send = async () => {
       const [state] = db.ownInventoryState.iter();
       if (
         !state ||
+        !canApply ||
         !line ||
         !crane ||
         pending ||
@@ -896,10 +1003,6 @@ export function openBuildLineService(
         !line.mayOrder
       )
         return;
-      if (on && (!target || !source)) {
-        refused = "Choose a pickup and destination.";
-        return;
-      }
       pending = true;
       try {
         await reducers.setFactoryCrane({
@@ -922,111 +1025,69 @@ export function openBuildLineService(
         if (!disposed) invalidate();
       }
     };
-    const commands: [string, string, BuildTool["icon"], () => void][] = [
-      [
-        "job",
-        crane
-          ? (crane.kind === "bridge" ? "Bridge" : "Jib") +
-            " " +
-            (cranes.indexOf(crane) + 1)
-          : "Crane",
-        "move",
-        () => {
-          selectedCrane = next(cranes, crane?.id ?? "");
-        },
-      ],
-      [
-        "source",
-        source ? actionText("From", source.name) : "Choose pickup",
-        "crate",
-        () => {
-          from = next(crates, from);
-          if (to === from) to = "";
-        },
-      ],
-      [
-        "target",
-        target ? actionText("To", target.name) : "Choose target",
-        "arrow-up-down",
-        () => {
-          to = next(targets, to);
-        },
-      ],
-      [
-        "keep",
-        "Keep " + keep,
-        "layers",
-        () => {
-          keep = 0;
-        },
-      ],
-      [
-        "one",
-        "Add 1",
-        "layers",
-        () => {
-          keep = Math.min(4294967295, keep + 1);
-        },
-      ],
-      [
-        "ten",
-        "Add 10",
-        "layers",
-        () => {
-          keep = Math.min(4294967295, keep + 10);
-        },
-      ],
-      [
-        "hundred",
-        "Add 100",
-        "layers",
-        () => {
-          keep = Math.min(4294967295, keep + 100);
-        },
-      ],
-      [
-        "less",
-        "Subtract 1",
-        "undo",
-        () => {
-          keep = Math.max(0, keep - 1);
-        },
-      ],
-      [
-        "start",
-        row?.on ? "Apply job" : "Start job",
-        "check",
-        () => void send(true),
-      ],
-      ["pause", "Pause", "undo", () => void send(false)],
-    ];
     return {
       ...base,
-      selected: "job",
-      tools: [
-        ...allTools.filter((t) => t.id !== "job"),
-        ...commands.map(([id, name, icon]) => ({
-          id,
-          group: "Job",
-          name,
-          icon,
-          text: "Press Keep to reset the amount",
-          detail: "Press a choice to cycle through it",
-        })),
-      ],
-      choose: (id) => {
-        const cmd = commands.find((c) => c[0] === id);
-        if (cmd) change(cmd[3]);
-        else base.choose(id);
+      order: {
+        crane: {
+          value: crane?.id ?? "",
+          options: cranes.map((c, i) => ({
+            value: c.id,
+            label: nameText(
+              (c.kind === "bridge" ? "Bridge crane" : "Jib crane") +
+                " " +
+                (i + 1),
+            ),
+          })),
+          change: (id) =>
+            change(() => {
+              selectedCrane = id;
+            }),
+        },
+        from: {
+          value: source?.value ?? "",
+          options: crates,
+          change: (id) =>
+            change(() => {
+              from = id;
+              to = "";
+              on = true;
+            }),
+        },
+        to: {
+          value: target?.value ?? "",
+          options: targets,
+          change: (id) =>
+            change(() => {
+              to = id;
+              on = true;
+            }),
+        },
+        keep,
+        setKeep: (n) =>
+          change(() => {
+            keep = n;
+            on = true;
+          }),
+        on,
+        setOn: (v) =>
+          change(() => {
+            on = v;
+          }),
+        canPause,
+        disabled: !!blocked,
+        canApply,
+        apply: () => void send(),
       },
       status,
-      tone: refused ? "problem" : "idle",
-      price:
-        source && target
-          ? source.name + " → " + target.name
-          : "Only places within reach are listed",
-      metal: "Keep " + keep + " of each product at pickup",
-      note: "Press a choice to cycle through it.",
+      tone:
+        refused || blocked || (row?.note && row.on)
+          ? "problem"
+          : row?.on
+            ? "ok"
+            : "idle",
+      price: "",
+      metal: "",
+      note: "",
       planned: false,
       canBuild: false,
       plan: "",
@@ -1064,10 +1125,7 @@ export function openBuildLineService(
         canBuild: false,
       };
     }
-    if (tool === "job") {
-      show(undefined);
-      return jobPanel(now, base);
-    }
+    if (tool === "job") return jobPanel(now, base);
     const { draft, loose, hover, problem, plan } = planned(now);
     show(plan);
     const { added, removed } = draft!;
@@ -1155,7 +1213,14 @@ export function openBuildLineService(
     e.preventDefault();
   };
   const down = (e: PointerEvent) => {
-    if (e.button !== 0 || pressed || host.blocked() || pending || !aim(e))
+    if (
+      tool === "job" ||
+      e.button !== 0 ||
+      pressed ||
+      host.blocked() ||
+      pending ||
+      !aim(e)
+    )
       return;
     stop(e);
     pressed = { id: e.pointerId, at: pointer!, level };

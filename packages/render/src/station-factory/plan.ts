@@ -1,5 +1,9 @@
 /** What a player is about to build (#699): the real pieces as blue light, red
  * where they cannot be or will be taken away, on the metre grid of the room. */
+import { Constants } from "@babylonjs/core/Engines/constants";
+import type { Crane } from "@sidereal/content/gantry";
+import type { StationPoint } from "@sidereal/content/station-plan";
+import { craneReach } from "@sidereal/sim/crane";
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -18,7 +22,9 @@ import { createFloorView } from "../conveyor/floor-view";
 import { drawOverhead } from "./overhead";
 import { createMachine } from "../conveyor/machines";
 
+type Stop = { at: StationPoint; width: number; depth: number; height: number };
 export type LinePlan = {
+  route?: { crane: Crane; from?: Stop; to?: Stop };
   deckId: string;
   /** Corner of the layouts, in metres of the ship. */
   x: number;
@@ -208,6 +214,122 @@ function createGhost(
   };
 }
 
+/** A single translucent mesh, rebuilt only when the selected route changes.
+ * The arrow and the rims must stay visible through the bridge and the load. */
+function drawRoute(
+  scene: Scene,
+  root: TransformNode,
+  { crane, from, to }: NonNullable<LinePlan["route"]>,
+) {
+  const positions: number[] = [],
+    indices: number[] = [],
+    colors: number[] = [];
+  const blue = new Color3(0.15, 0.75, 1),
+    gold = new Color3(1, 0.62, 0.08);
+  function stroke(
+    [x, y]: StationPoint,
+    [u, v]: StationPoint,
+    z: number,
+    color: Color3,
+    width: number,
+    endZ = z,
+  ) {
+    const length = Math.hypot(u - x, v - y);
+    if (!length) return;
+    const dx = (y - v) / length,
+      dy = (u - x) / length;
+    const n = positions.length / 3;
+    for (const k of [-2, -0.5, 0.5, 2]) {
+      const a = dx * k * width,
+        b = dy * k * width;
+      positions.push(x + a, z, -y - b, u + a, endZ, -v - b);
+      for (let j = 0; j < 2; j++)
+        colors.push(color.r, color.g, color.b, Math.abs(k) > 1 ? 0 : 0.92);
+    }
+    for (let i = n; i < n + 6; i += 2)
+      indices.push(i, i + 1, i + 2, i + 2, i + 1, i + 3);
+  }
+  function rim(
+    x: number,
+    y: number,
+    u: number,
+    v: number,
+    z: number,
+    color: Color3,
+    w: number,
+  ) {
+    stroke([x, y], [u, y], z, color, w);
+    stroke([u, y], [u, v], z, color, w);
+    stroke([u, v], [x, v], z, color, w);
+    stroke([x, v], [x, y], z, color, w);
+  }
+  const reach = craneReach(crane);
+  if (reach.center) {
+    const [x, y] = reach.center;
+    for (const r of [reach.inner, reach.outer]) {
+      const point = (i: number): StationPoint => [
+        x + r * Math.cos((i * Math.PI) / 48),
+        y + r * Math.sin((i * Math.PI) / 48),
+      ];
+      for (let i = 0; i < 96; i++)
+        stroke(point(i), point(i + 1), 0.04, blue, 0.035);
+    }
+  } else rim(reach.x0, reach.y0, reach.x1, reach.y1, 0.04, blue, 0.035);
+  function mark({ at: [x, y], width, depth, height }: Stop, color: Color3) {
+    rim(
+      x - width / 2,
+      y - depth / 2,
+      x + width / 2,
+      y + depth / 2,
+      height + 0.04,
+      color,
+      0.055,
+    );
+  }
+  if (from) mark(from, blue);
+  if (to) mark(to, gold);
+  if (from && to) {
+    const [x, y] = from.at,
+      [u, v] = to.at,
+      dist = Math.hypot(u - x, v - y);
+    if (dist) {
+      const z = from.height + 0.08,
+        h = to.height + 0.08;
+      stroke(from.at, to.at, z, blue, 0.08, h);
+      const dx = (u - x) / dist,
+        dy = (v - y) / dist,
+        a = Math.min(0.34, dist * 0.32);
+      for (const k of [-0.62, 0.62])
+        stroke(
+          [u - a * (dx + k * dy), v - a * (dy - k * dx)],
+          to.at,
+          h + ((z - h) * a) / dist,
+          gold,
+          0.09,
+          h,
+        );
+    }
+  }
+  const mesh = new Mesh("crane order", scene),
+    data = new VertexData();
+  data.positions = positions;
+  data.indices = indices;
+  data.colors = colors;
+  data.applyToMesh(mesh);
+  mesh.hasVertexAlpha = true;
+  const ink = new StandardMaterial("crane order", scene);
+  ink.disableLighting = true;
+  ink.emissiveColor = Color3.White();
+  ink.disableDepthWrite = true;
+  ink.depthFunction = Constants.ALWAYS;
+  ink.backFaceCulling = false;
+  mesh.material = ink;
+  mesh.isPickable = false;
+  mesh.metadata = { role: "effect" };
+  mesh.parent = root;
+  return mesh;
+}
+
 export function createLinePlan(
   scene: Scene,
   parent: TransformNode,
@@ -279,15 +401,25 @@ export function createLinePlan(
       },
     };
   }
+  let route: Mesh | undefined;
   function paint() {
     changes++;
+    route?.dispose(false, true);
+    route = undefined;
     if (!plan) return;
-    ground(plan.add.bounds, plan.closed ?? []);
-    floor!.lift(plan.level ?? 0);
+    if (plan.route) {
+      floor?.dispose();
+      floor = undefined;
+      route = drawRoute(scene, root, plan.route);
+      onMesh(route);
+    } else {
+      ground(plan.add.bounds, plan.closed ?? []);
+      floor!.lift(plan.level ?? 0);
+    }
     if (ghosts.length) {
       ghosts[0]!.show(plan.add, plan.hosts);
       ghosts[1]!.show(plan.not, plan.hosts);
-    } else if (!loading) {
+    } else if (!loading && !plan.route) {
       loading = true;
       void models().then((loaded) => {
         loading = false;
@@ -331,6 +463,7 @@ export function createLinePlan(
     dispose() {
       gone = true;
       floor?.dispose();
+      route?.dispose(false, true);
       for (const ghost of ghosts) ghost.dispose();
       root.dispose();
     },
