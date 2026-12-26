@@ -9,13 +9,16 @@ export interface Net {
   asked: number;
 }
 /** The skin of a field as triangles about `step` wide (surface nets). `rough` is without small shapes
- * and never farther from the field than `slack`; where it is far from 0, the field is not asked. */
+ * and never farther from the field than `slack`; where it is far from 0, the field is not asked.
+ * `part` is a rectangle from above (x0, z0, x1, z1): only its triangles are made. Parts side by side
+ * meet without a gap, because all of them are made on the grid of the whole box. */
 export function netOf(
   field: Field,
   rough: Field,
   slack: number,
   box: readonly [number, number, number, number, number, number],
   step: number,
+  part?: readonly [number, number, number, number],
 ): Net {
   const [x0, y0, z0, x1, y1, z1] = box,
     B = 4,
@@ -31,12 +34,23 @@ export function netOf(
     points: number[] = [],
     where: number[] = [],
     // A brick of 4 steps: from its middle to a corner.
-    far = slack + B * step * 0.9;
+    far = slack + B * step * 0.9,
+    // Steps of the grid that belong to the part.
+    [i0, k0, i1, k1] = part
+      ? [
+          Math.round((part[0] - x0) / step),
+          Math.round((part[1] - z0) / step),
+          Math.round((part[2] - x0) / step),
+          Math.round((part[3] - z0) / step),
+        ]
+      : [0, 0, nx, nz];
   let asked = 0;
   const live: number[] = [];
   for (let c = 0; c < bz; c++)
     for (let b = 0; b < by; b++)
       for (let a = 0; a < bx; a++) {
+        if (a * B > i1 || a * B + B < i0 || c * B > k1 || c * B + B < k0)
+          continue;
         const v = rough(
           x0 + (a + 0.5) * B * step,
           y0 + (b + 0.5) * B * step,
@@ -89,6 +103,7 @@ export function netOf(
     for (let k = live[q + 2]! * B, ke = k + B; k < ke; k++)
       for (let j = live[q + 1]! * B, je = j + B; j < je; j++)
         for (let i = live[q]! * B, ie = i + B; i < ie; i++) {
+          if (i < i0 - 1 || i > i1 || k < k0 - 1 || k > k1) continue;
           let mask = 0;
           for (let c = 0; c < 8; c++) {
             const v = (corner[c] = read(
@@ -176,6 +191,7 @@ export function netOf(
     const [i, j, k] = [where[q]!, where[q + 1]!, where[q + 2]!],
       at = k * layer + j * nx + i,
       solid = value[at]! > 0;
+    if (i < i0 || i >= i1 || k < k0 || k >= k1) continue;
     // Three edges start at a corner; each that crosses the skin has four cells round it.
     for (const [axis, u, v, edge] of [
       [1, nx, layer, j && k],
@@ -205,8 +221,18 @@ export function netOf(
     root[find(indices[t + 2]!)] = a;
   }
   for (let t = 0; t < indices.length; t += 3) size[find(indices[t]!)]!++;
+  // What reaches the edge of a part goes on in the next one.
+  if (part)
+    for (let q = 0; q < where.length; q += 3)
+      if (
+        where[q]! <= i0 ||
+        where[q]! >= i1 - 1 ||
+        where[q + 2]! <= k0 ||
+        where[q + 2]! >= k1 - 1
+      )
+        size[find(q / 3)] = 1e9;
   let kept = 0;
-  const least = Math.min(90, indices.length / 60);
+  const least = part ? 90 : Math.min(90, indices.length / 60);
   for (let t = 0; t < indices.length; t += 3)
     if (size[find(indices[t]!)]! >= least)
       for (let o = 0; o < 3; o++) indices[kept++] = indices[t + o]!;

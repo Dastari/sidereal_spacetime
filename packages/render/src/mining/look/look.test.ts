@@ -56,6 +56,35 @@ test.each([
   },
 );
 
+test("parts of a carved rock that are made alone meet like the whole one", () => {
+  const R = 11,
+    { n, solid } = rockGrid(2, R),
+    left = solid.slice();
+  for (let i = 0; i < 6; i++)
+    bite(left, n, { x: 0.1, y: -1.5 }, { x: 0, y: 0 }, 14);
+  const rock = {
+      ...{ look: "geode", seed: 5, n, radius: R, solid, left, step: 0.9 },
+      ...{ host: "iron", veins: [] },
+    } as const,
+    whole = buildRock(rock).indices.length,
+    edges = new Map<string, number>();
+  let sum = 0;
+  for (let z = -18; z < 18; z += 9)
+    for (let x = -18; x < 18; x += 9) {
+      const { positions: p, indices } = buildRock(rock, [x, z, x + 9, z + 9]),
+        id = (i: number) => p.subarray(3 * i, 3 * i + 3).join();
+      sum += indices.length;
+      for (let t = 0; t < indices.length; t++) {
+        const next = t % 3 === 2 ? t - 2 : t + 1,
+          name = [id(indices[t]!), id(indices[next]!)].sort().join("/");
+        edges.set(name, (edges.get(name) ?? 0) + 1);
+      }
+    }
+  expect(Math.abs(sum - whole) / whole).toBeLessThan(0.02);
+  // Every edge has a triangle on both of its sides.
+  expect([...edges.values()].filter((count) => count % 2).length).toBe(0);
+});
+
 const plan: CavePlan = {
   ...{ seed: 3, stone: "none", cut: 6, dents: [], seams: [] },
   body: [{ x: 0, y: 0, r: 120, tall: 0.6 }],

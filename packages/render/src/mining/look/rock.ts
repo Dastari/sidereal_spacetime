@@ -831,7 +831,12 @@ function standing(
   return out;
 }
 
-export function buildRock(rock: RockVolume): RockSkin {
+/** `part`: only a rectangle of it, seen from above, in metres (x0, z0, x1, z1): after a cut only the parts
+ * round it are made again. */
+export function buildRock(
+  rock: RockVolume,
+  part?: readonly [number, number, number, number],
+): RockSkin {
   const { n, radius: R, seed, solid, left, quarry, step } = rock,
     outline = distanceMap(solid, n, R),
     whole = !left || solid === left,
@@ -1038,6 +1043,7 @@ export function buildRock(rock: RockVolume): RockSkin {
       slack,
       [-edge, -up * 1.3 - make.slack, -edge, edge, high, edge],
       step,
+      part,
     ),
     { positions, normals } = net,
     count = positions.length / 3,
