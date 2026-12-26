@@ -150,19 +150,19 @@ export const ORES: Readonly<Record<AsteroidMineral, Ore>> = {
     ...{ metal: 0.9, rough: 0.3, glow: 0.05, out: 0.16 },
   },
   ice: {
-    colour: [0.5, 0.82, 1],
-    ...{ metal: 0, rough: 0.08, glow: 0.22, out: 0.05 },
+    colour: [0.4, 0.56, 0.64],
+    ...{ metal: 0, rough: 0.12, glow: 0.08, out: 0.05 },
   },
   crystal: {
-    colour: [0.17, 0.025, 0.6],
-    ...{ metal: 0, rough: 0.1, glow: 0.75, out: 0.22 },
+    colour: [0.17, 0.07, 0.38],
+    ...{ metal: 0, rough: 0.1, glow: 0.4, out: 0.22 },
   },
   titanium: {
     colour: [0.66, 0.74, 0.84],
     ...{ metal: 0.95, rough: 0.24, glow: 0.03, out: -0.16 },
   },
   silica: {
-    colour: [0.95, 0.85, 0.66],
+    colour: [0.72, 0.65, 0.52],
     ...{ metal: 0, rough: 0.12, glow: 0.1, out: 0.1 },
   },
   carbon: {
@@ -662,6 +662,7 @@ function geode({ rock, stone, ore, body, crack }: Plain): Making {
     broken = quarry ? 0.3 : 1,
     // Cracks as wide as the triangles of a large rock can show.
     wide = clamp(R * 0.034, 0.9, 3),
+    flecks = quarry ? 9 : 2.6,
     // Glass grows into the heart; metal lies in it as seams.
     glass = ore.metal > 0.5 ? 0.12 : 0.7,
     cell = newCell(),
@@ -733,14 +734,19 @@ function geode({ rock, stone, ore, body, crack }: Plain): Making {
     },
     paint(x, y, z, deep, fresh, p) {
       if (!fresh) {
-        const mottle = noise3(seed + 39, x / 2.6, y / 2.6, z / 2.6),
+        const mottle = noise3(
+            seed + 39,
+            (0.8 * x + 0.6 * z) / flecks,
+            (y + 0.4 * x) / flecks,
+            (0.8 * z - 0.6 * x) / flecks,
+          ),
           field = noise3(
             seed + 40,
             x / (0.4 * R),
             y / (0.4 * R),
             z / (0.4 * R),
           );
-        mixTo(p, stone.b, clamp(0.25 + 0.35 * mottle + 0.5 * field));
+        mixTo(p, stone.b, clamp(0.28 + 0.24 * mottle + 0.45 * field));
         return;
       }
       if (deep < crust * 0.95) {
@@ -842,6 +848,29 @@ export function buildRock(rock: RockVolume): RockSkin {
     }
     return v;
   };
+  // A cut shows two ores in their colours, the first one and the one there is most of; the first is the
+  // strong one. Any other is there as a dull glint.
+  const much = rock.veins.map(({ mask }) => {
+      let cells = 0;
+      for (let k = 0; k < mask.length; k++) cells += mask[k]!;
+      return cells;
+    }),
+    second = much.indexOf(Math.max(...much.slice(1)), 1),
+    shown = veins.map(({ ore }, i) => {
+      if (!i) return { ...ore, wide: 1 };
+      const [r, g, b] = ore.colour,
+        grey = 0.3 * r + 0.55 * g + 0.15 * b,
+        pure = i === second ? 0.6 : 0.15;
+      return {
+        ...ore,
+        colour: [r, g, b].map(
+          (c) => (grey + (c - grey) * pure) * 0.62,
+        ) as unknown as RGB,
+        glow: ore.glow * 0.3,
+        out: -0.1,
+        wide: i === second ? 0.62 : 0.4,
+      };
+    });
   /** Metres of rock between a place and the nearest cut. The walls of a cut lean back, so that light
    * and camera reach them. */
   const plainCut: Field = (x, y, z) => {
@@ -865,15 +894,20 @@ export function buildRock(rock: RockVolume): RockSkin {
       w = 0.6 * wide * noise3(seed + 6, x / (2 * wide), y / 2, z / (2 * wide)),
       tx = x + 0.3 * y + w,
       tz = z - 0.22 * y - 0.8 * w;
-    let most = -Infinity;
+    let most = -Infinity,
+      next = -Infinity;
     veinNow = -1;
     for (let i = 0; i < veins.length; i++) {
       const v = veins[i]!.at(tx, tz);
-      if (v > most) [most, veinNow] = [v, i];
+      if (v > most) [next, most, veinNow] = [most, v, i];
+      else if (v > next) next = v;
     }
+    apart = most - next;
     return most + 0.16 * noise3(seed + 7, x / 0.8, y / 0.8, z / 0.8);
   };
-  let veinNow = -1;
+  let veinNow = -1,
+    /** Metres by which the nearest vein is nearer than the next. */
+    apart = 0;
   const stone = STONES[rock.host],
     first = veins[0]?.ore ?? ORES[rock.host],
     make = MAKERS[rock.look]({
@@ -884,26 +918,36 @@ export function buildRock(rock: RockVolume): RockSkin {
      * How wide the seams are at a place, 1 being the usual. Outside they hold only the first ore of a
      * rock, near the squares where it comes up. In a cut each ore shows where it lies.
      */
-    seams = (x: number, y: number, z: number, fresh: number) => {
-      if (fresh) {
-        const v = veinAt(x, y, z);
-        // The whole heart of a small rock is full of it, most of all where its ore lies.
-        const here = smooth(-1.1 * unit, 0.5 * unit, v);
-        return quarry ? 2.1 * here : 0.9 + 1.1 * here;
+    outer = (x: number, y: number, z: number) =>
+      onSkin
+        ? 1.5 *
+          smooth(-0.1 * R, 0.08 * R, onSkin(x, z)) *
+          smooth(
+            -0.32,
+            0.3,
+            noise3(
+              seed + 8,
+              x / (0.55 * cracks.long),
+              y / (0.55 * cracks.long),
+              z / (0.55 * cracks.long),
+            ),
+          )
+        : 0,
+    /** `deep`: metres under the old skin. Seams thin out where a cut begins and where two ores meet. */
+    seams = (x: number, y: number, z: number, fresh: number, deep: number) => {
+      if (!fresh) {
+        veinNow = 0;
+        return outer(x, y, z);
       }
-      veinNow = 0;
-      if (!onSkin) return 0;
-      const run = noise3(
-        seed + 8,
-        x / (0.55 * cracks.long),
-        y / (0.55 * cracks.long),
-        z / (0.55 * cracks.long),
-      );
-      return (
-        smooth(-0.1 * R, 0.05 * R, onSkin(x, z)) *
-        smooth(-0.32, 0.25, run) *
-        1.15
-      );
+      const v = veinAt(x, y, z),
+        here = smooth(-1.2 * unit, 1.1 * unit, v),
+        t = smooth(0.2, 0.08 * R + 0.8, deep),
+        // The whole heart of a small rock is full of it, most of all where its ore lies.
+        wide =
+          (quarry ? 1.9 * here : 0.8 + 1.1 * here) *
+          smooth(0, 1.3 * unit, apart) *
+          shown[Math.max(0, veinNow)]!.wide;
+      return veinNow > 0 ? wide * t : wide * t + outer(x, y, z) * (1 - t);
     };
   const skinField: Field = (x, y, z) => {
       const plain = body(x, y, z);
@@ -957,8 +1001,8 @@ export function buildRock(rock: RockVolume): RockSkin {
     // The vein itself is drawn in the shader, with an edge sharper than the triangles.
     skin.set([p.metal, p.rough, 0, seam], 4 * i);
     if (veins.length) {
-      const wide = seams(x, y, z, fresh),
-        { ore } = veins[Math.max(0, veinNow)]!,
+      const wide = seams(x, y, z, fresh, deep),
+        ore = shown[Math.max(0, veinNow)]!,
         [main, side] = cracks.lines(x, y, z);
       lines.set([main, side], 2 * i);
       vein.set([...ore.colour, wide], 4 * i);
