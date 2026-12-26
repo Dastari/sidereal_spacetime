@@ -400,6 +400,7 @@ export function structureOfShip(
     ...(cockpitOf(doc) && { cockpit: cockpitOf(doc) }),
     ...(hasHood(doc) && { tub: tubOf(doc, catalog) }),
     ...(doc.role === "Gun platform" && { fort: true }),
+    ...(doc.station && { station: true }),
     ...(doc.theme === "aurelian" && { crystals: true }),
     ...(doc.theme === "riftjack" && { patched: true }),
     ...(SHIP_SLOGANS[doc.theme] && { words: true }),

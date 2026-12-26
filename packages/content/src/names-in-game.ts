@@ -9,7 +9,12 @@ import { GEAR_SETS } from "./gear-sets";
 import { INVENTORY_DEFINITIONS } from "./inventory";
 import { LEGENDARY_GUNS } from "./legendary-guns";
 import { MILITARY_GUNS } from "./military-guns";
-import { FED_SENTINEL, PREFAB_SHIPS, SHIP_PLANS } from "./prefabs";
+import {
+  FED_SENTINEL,
+  PREFAB_SHIPS,
+  SHIP_PLANS,
+  STATION_PLANS as OWN_STATION_PLANS,
+} from "./prefabs";
 import { NAMED_BODIES } from "./star-systems";
 import { STATION_PLANS } from "./station-plan";
 
@@ -34,7 +39,7 @@ export function namesInGame(): GameName[] {
     ...of("faction", factions),
     ...of(
       "station",
-      STATION_PLANS.map(({ name }) => name),
+      [...STATION_PLANS, ...OWN_STATION_PLANS].map(({ name }) => name),
     ),
     // Moons take the name of their planet and a number.
     ...of(

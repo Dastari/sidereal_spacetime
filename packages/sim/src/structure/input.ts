@@ -115,6 +115,8 @@ export interface StructureInput {
   checks?: number;
   /** A gun platform: it has no front and stays in its place, see `fort.ts`. */
   fort?: boolean;
+  /** It never lands and has no front: closed from below, with a stepped keel in the middle. */
+  station?: boolean;
   /** Crystals grow on its wings. */
   crystals?: boolean;
   /** Plates from other ships are bolted on its sides. */

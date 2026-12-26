@@ -338,6 +338,35 @@ export const signalShipLogic = (
   value?: string,
 ) => fireShipLogic(ctx, shipId, { kind: "signal", device, port, value });
 
+/** Work the ship's door at the collar. True once it stands as asked. */
+export function commandDoor(
+  ctx: Context,
+  binding: ShipPrefabBinding,
+  entryId: string,
+  command: "open" | "close",
+): boolean {
+  const { logic, shipId } = binding;
+  const door = logic?.doors.find(({ doorId }) => doorId === entryId);
+  if (!logic || !door) return true;
+  const isOpen = () => !!logicDoorOpen(ctx.db, binding, entryId);
+  if (isOpen() === (command === "open")) return true;
+  if (command === "open") {
+    // An airlock that is out of air fills first; its inner door opens by itself.
+    const entry = binding.eva.entries.find(({ id }) => id === entryId);
+    for (const chamber of logic.chambers) {
+      if (chamber.room !== entry?.room) continue;
+      const lock = logicDeviceState(ctx.db, binding, chamber.controllerId);
+      if (lock?.kind !== "airlock-controller" || lock.phase === "pressurised")
+        continue;
+      if (lock.phase === "vacuum")
+        signalShipLogic(ctx, shipId, chamber.controllerId, "open_inner");
+      return false;
+    }
+  }
+  signalShipLogic(ctx, shipId, door.deviceId, "command", command);
+  return isOpen() === (command === "open");
+}
+
 function actorOf(ctx: Pick<Context, "db" | "sender">) {
   const actor = activeCharacterFor(ctx.db, ctx.sender);
   if (!actor?.connected) throw new SenderError("Character unavailable");

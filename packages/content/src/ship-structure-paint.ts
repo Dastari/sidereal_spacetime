@@ -188,6 +188,7 @@ const WEARS: ReadonlySet<string> = new Set([
   "ind.xs.fighter-plan",
   "cry.xs.fighter-plan",
   "fed.s.sentinel",
+  "fed.l.own-station",
 ]);
 export const shipWearsStructure = (id: string) => WEARS.has(id);
 /** The renderer lifts strong colours and leaves greys alone, so a large field of

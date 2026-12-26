@@ -98,6 +98,11 @@ export function readTargetId(key: string | undefined) {
   return found ? { kind: found[1], id: key.slice(found[0].length) } : undefined;
 }
 
+/** A station that a player owns. It is a vessel like a ship; only it stays, and everybody knows of it at
+ * any distance. */
+const ownedStation = (db: Db, id: string) =>
+  db.visibleOwnStations?.shipId.find(id);
+
 /** A field is where its rocks begin, seen from the ship. */
 const nearestEdge = (field: ChartedField, from: Point): Point => {
   let best: Point = { x: field.at[0], y: field.at[1] },
@@ -133,7 +138,10 @@ export function targetAt(
   switch (kind) {
     case "ship": {
       const row = db.visibleShipMotion.shipId.find(id);
-      return row && row.systemId === systemId && id !== shipId
+      if (id === shipId) return;
+      const own = ownedStation(db, id);
+      if (own) return own.systemId === systemId ? still(own, 18) : undefined;
+      return row && row.systemId === systemId
         ? { ...still(row, 12), vx: row.vx, vy: row.vy }
         : undefined;
     }
@@ -261,7 +269,12 @@ export function listTargets(
           : 2;
   return [
     ...near([
-      ...[...db.visibleShipMotion.iter()].map((r) => "space:ship:" + r.shipId),
+      ...new Set(
+        [
+          ...db.visibleShipMotion.iter(),
+          ...(db.visibleOwnStations?.iter() ?? []),
+        ].map((r) => "space:ship:" + r.shipId),
+      ),
       ...[...db.visibleTransitGates.iter()].map(
         (r) => "space:gate:" + r.gateId,
       ),
@@ -491,6 +504,18 @@ export function targetDetails(
           iff?.platform ||
           look?.publishedExteriorAssetId === "prefab:fed.s.sentinel",
         type = shipType(db, id);
+      const own = ownedStation(db, id);
+      if (own)
+        return card({
+          name: own.name,
+          category: "Player's station",
+          stats: stats([
+            ["Owner", own.mine ? "You" : own.ownerName],
+            ["Size", "Small, 33 × 24 m"],
+            ["Locks", "2, for one ship each"],
+          ]),
+          vitals: contactVitals(key, intel),
+        });
       return card({
         ...contactPanel(
           key,
@@ -704,6 +729,8 @@ export interface TargetInput {
   held?: boolean;
   /** Where it flies by itself now. */
   flying?: Point;
+  /** That flight is a docking by itself. */
+  docksItself?: boolean;
   /** What the tooltip of this thing offers: the beam, the drones, the laser. */
   offers: readonly ActionTipRow[];
   /** The docking of the station that is selected, if the ship can ask it. */
@@ -718,7 +745,30 @@ const GATE_TONE = {
 export const FLY = "fly",
   STOP_FLIGHT = "stop-flight",
   GATE_OPEN = "gate-open",
-  GATE_STOP = "gate-stop";
+  GATE_STOP = "gate-stop",
+  DOCK_LOCK = "dock-lock",
+  UNDOCK_LOCK = "undock-lock",
+  STATION_GUESTS = "station-guests";
+/** The collar link that holds this ship at a station that a player owns. */
+export const linkAtLock = (
+  db: Pick<Db, "ownShipDockingLinks" | "visibleOwnStations">,
+  shipId: string | undefined,
+) => {
+  for (const link of shipId ? (db.ownShipDockingLinks?.iter() ?? []) : []) {
+    if (link.state !== "docked") continue;
+    const stationId =
+      link.shipAId === shipId
+        ? link.shipBId
+        : link.shipBId === shipId
+          ? link.shipAId
+          : undefined;
+    if (stationId && db.visibleOwnStations?.shipId.find(stationId))
+      return { link, stationId };
+  }
+  return undefined;
+};
+/** So near, a station of a player takes a ship to its lock (the server has the same number). */
+const LOCK_CALL_M = 3_000;
 
 function gateRows(gate: GateState): ActionTipRow[] {
   const { command, text } = gate;
@@ -763,7 +813,36 @@ export function targetView(
       rows.push(...gateRows(gate));
     }
   }
-  if (target.kind === "ship") {
+  const own = target.kind === "ship" ? ownedStation(db, target.id) : undefined,
+    lock = helm ? linkAtLock(db, from.shipId) : undefined,
+    held = input.held || !!lock;
+  if (own) {
+    chip = own.mine
+      ? { text: "Yours", tone: "success" }
+      : own.welcome
+        ? { text: "You may enter", tone: "success" }
+        : { text: "No pass", tone: "warning" };
+    if (!own.welcome)
+      note = `It belongs to ${own.ownerName}, who has not let you in.`;
+    const m = Math.hypot(own.x - from.x, own.y - from.y),
+      { flying } = input;
+    if (lock?.stationId === target.id)
+      rows.push({ id: UNDOCK_LOCK, label: "Undock", allowed: true });
+    else if (
+      helm &&
+      input.docksItself &&
+      flying &&
+      Math.hypot(own.x - flying.x, own.y - flying.y) < 400
+    )
+      rows.push({ id: STOP_FLIGHT, label: "Stop docking", allowed: true });
+    else if (helm && own.welcome && !held && m <= LOCK_CALL_M)
+      rows.push({
+        ...{ id: DOCK_LOCK, label: "Dock for me", allowed: input.canFly },
+        why: input.canFly ? undefined : "The autopilot is not ready",
+      });
+    if (own.mine)
+      rows.push({ id: STATION_GUESTS, label: "Who may enter", allowed: true });
+  } else if (target.kind === "ship") {
     const row = db.ownScannerContacts.shipId.find(target.id),
       iff = row?.sourceId === from.shipId ? row : undefined;
     if (iff)
@@ -780,7 +859,12 @@ export function targetView(
       ? "A salvage projector or a salvage drone brings it aboard. Or go out to it."
       : "Come closer: the beam of the suit pulls it in.";
   const busy = docking?.phase && !/^(hold|assigned)$/.test(docking.phase);
-  if (helm && !busy && !jumping && !rows.some(({ id }) => id === GATE_STOP)) {
+  if (
+    helm &&
+    !busy &&
+    !jumping &&
+    !rows.some(({ id }) => id === GATE_STOP || id === STOP_FLIGHT)
+  ) {
     const goal = targetCourse(db, key, from, places);
     const there =
       !!goal &&
@@ -797,13 +881,13 @@ export function targetView(
     // Docking control has the ship on the last metres: no second way there.
     else if (goal && !(docking?.phase === "assigned"))
       rows.push(
-        input.canFly && !input.held
+        input.canFly && !held
           ? { id: FLY, label, allowed: true }
           : {
               id: FLY,
               label,
               allowed: false,
-              why: input.held ? "Undock first" : "The autopilot is not ready",
+              why: held ? "Undock first" : "The autopilot is not ready",
             },
       );
   }
