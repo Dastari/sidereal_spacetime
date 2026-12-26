@@ -1596,7 +1596,9 @@ export class CanvasUI {
     } else this.guestAt(this.lastAt)?.pointer("move", this.lastAt);
     if (had || this.guest || this.through) this.updateCursor();
   }
+  mapGesture?: (e: PointerEvent) => boolean | undefined;
   private down = (e: PointerEvent) => {
+    if (this.mapGesture?.(e)) return this.cancel();
     this.textInput?.countPress();
     if (e.pointerType === "touch") this.touched = true;
     // The controller's own pointer is not a mouse in the player's hand.
@@ -1736,6 +1738,7 @@ export class CanvasUI {
     this.invalidate();
   };
   private move = (e: PointerEvent) => {
+    if (this.mapGesture?.(e)) return;
     const before = this.pointer;
     if (e.pointerType === "touch" || e.pointerType === "pen")
       this.pointerType = e.pointerType;
@@ -1788,6 +1791,7 @@ export class CanvasUI {
   };
   private afterMove = () => this.updateCursor();
   private up = (e: PointerEvent) => {
+    if (this.mapGesture?.(e)) return;
     if (!this.active) {
       if (this.guest?.held) {
         const { input } = this.guest;
@@ -1841,7 +1845,8 @@ export class CanvasUI {
       e.stopImmediatePropagation();
     }
   };
-  private cancel = () => {
+  private cancel = (e?: PointerEvent) => {
+    if (e) this.mapGesture?.(e);
     this.guest?.input.pointer("leave", this.lastAt);
     this.guest = undefined;
     this.active?.hit.cancel?.();

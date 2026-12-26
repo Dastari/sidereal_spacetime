@@ -1,3 +1,4 @@
+import { tunedRow } from "./economy-factors";
 /**
  * The numbers of the shop economy (#924): what never quite runs out, how the shops start, what
  * their purse holds and what the ships bring. Rules: `@sidereal/sim/station-economy`. Approved by
@@ -53,37 +54,94 @@ export const stockKind = (
               ? "metal"
               : "ordinary";
 
-export const SHOP_STOCK = {
-  /** At the start: this share of the ordinary shelves is empty, the others hold at least this much. */
-  emptyShare: 0.15,
-  leastShare: 0.4,
-  /** Basics come back to this share of a full shelf within this time. */
-  reserveShare: 0.25,
-  reserveMinutes: 30,
-  /** A shop takes goods from players up to this many full shelves. */
-  most: 2,
-} as const;
+export const SHOP_STOCK = tunedRow(
+  "shop_stock",
+  "Stock",
+  {
+    /** At the start: this share of the ordinary shelves is empty, the others hold at least this much. */
+    emptyShare: 0.15,
+    leastShare: 0.4,
+    /** Basics come back to this share of a full shelf within this time. */
+    reserveShare: 0.25,
+    reserveMinutes: 30,
+    /** A shop takes goods from players up to this many full shelves. */
+    most: 2,
+  },
+  {
+    emptyShare: ["Empty at opening", "share", 0, 1, 3],
+    leastShare: ["Least at opening", "share", 0, 1, 3],
+    reserveShare: ["Basic reserve", "share", 0.01, 1, 3],
+    reserveMinutes: ["Reserve refill", "min", 1, 1440],
+    most: ["Space per shelf", "shelves", 2, 10],
+  },
+  false,
+);
 
 /** Rare pieces that players sold and that have no shelf (#1438). */
-export const SECOND_HAND = {
-  /** So many lie in the corner of one shop. For the next one the oldest goes. */
-  most: 12,
-} as const;
+export const SECOND_HAND = tunedRow(
+  "second_hand",
+  "Stock",
+  {
+    /** So many lie in the corner of one shop. For the next one the oldest goes. */
+    most: 12,
+  },
+  { most: ["Used goods per shop", "units", 1, 100] },
+  false,
+);
 
 /** What the shops of one station can pay out to players together, credits. */
-export const SHOP_PURSE = {
-  aDay: 8_000,
-  /** Share of what players spend that comes on top. */
-  spentShare: 0.25,
-  most: 24_000,
-} as const;
+export const SHOP_PURSE = tunedRow(
+  "shop_purse",
+  "Shop funds",
+  {
+    aDay: 8_000,
+    /** Share of what players spend that comes on top. */
+    spentShare: 0.25,
+    most: 24_000,
+  },
+  {
+    aDay: ["Daily funds", "credits", 1, 10000000],
+    spentShare: ["Share of sales kept", "share", 0, 1, 3],
+    most: ["Station purse limit", "credits", 1, 100000000],
+  },
+  false,
+);
 
 /** Times the price of a full shelf. The gap between the two keeps every circle of buying and
  * selling at a loss: a shop never pays more than 0.55 and never asks less than 0.9. */
+export const BUY_BACK = tunedRow(
+  "resale",
+  "Resale",
+  { crafted: 0.75, ship: 0.75 },
+  {
+    crafted: ["Most for crafted goods", "share", 0.01, 0.75, 3],
+    ship: ["Used ship materials", "share", 0.01, 0.75, 3],
+  },
+  true,
+);
 export const SHOP_PRICES = {
-  ask: { empty: 1.5, full: 1, least: 0.9 },
+  ask: tunedRow(
+    "ask",
+    "Shop prices",
+    { empty: 1.5, full: 1, least: 0.9 },
+    {
+      empty: ["Asking price when empty", "×", 1, 5, 2],
+      least: ["Lowest asking price", "×", 0.9, 1, 2],
+    },
+    true,
+  ),
   /** Of the base price, without the markup of the shop. */
-  pay: { empty: 0.55, full: 0.4, least: 0.1 },
+  pay: tunedRow(
+    "pay",
+    "Resale",
+    { empty: 0.55, full: 0.4, least: 0.1 },
+    {
+      empty: ["Buy back when empty", "share", 0.01, 0.55, 3],
+      full: ["Buy back when full", "share", 0.01, 0.55, 3],
+      least: ["Least paid back", "share", 0, 0.55, 3],
+    },
+    true,
+  ),
 } as const;
 
 export type DeliveryRoute = "supply" | "parts" | "metal";
@@ -97,44 +155,116 @@ export interface DeliveryRule {
   ship: string;
 }
 export const DELIVERY_ROUTES: Readonly<Record<DeliveryRoute, DeliveryRule>> = {
-  supply: {
-    name: "Supply ship",
-    everyHours: 6,
-    offsetHours: 0,
-    massKg: 4_800,
-    ship: "ind.m.mule-plan",
-  },
-  parts: {
-    name: "Parts ship",
-    everyHours: 24,
-    offsetHours: 3,
-    massKg: 9_600,
-    ship: "fed.l.albatross-plan",
-  },
-  metal: {
-    name: "Metal ship",
-    everyHours: 24,
-    offsetHours: 9,
-    massKg: 24_000,
-    ship: "ind.m.mule-plan",
-  },
+  supply: tunedRow(
+    "supply",
+    "Deliveries",
+    {
+      name: "Supply ship",
+      everyHours: 6,
+      offsetHours: 0,
+      massKg: 4_800,
+      ship: "ind.m.mule-plan",
+    },
+    {
+      massKg: ["Supply ship capacity", "kg", 1, 1000000],
+      everyHours: ["Supply ship interval", "h", 1, 168],
+      offsetHours: ["Supply ship offset", "h", 0, 23],
+    },
+    false,
+  ),
+  parts: tunedRow(
+    "parts",
+    "Deliveries",
+    {
+      name: "Parts ship",
+      everyHours: 24,
+      offsetHours: 3,
+      massKg: 9_600,
+      ship: "fed.l.albatross-plan",
+    },
+    {
+      massKg: ["Parts ship capacity", "kg", 1, 1000000],
+      everyHours: ["Parts ship interval", "h", 1, 168],
+      offsetHours: ["Parts ship offset", "h", 0, 23],
+    },
+    false,
+  ),
+  metal: tunedRow(
+    "metal",
+    "Deliveries",
+    {
+      name: "Metal ship",
+      everyHours: 24,
+      offsetHours: 9,
+      massKg: 24_000,
+      ship: "ind.m.mule-plan",
+    },
+    {
+      massKg: ["Metal ship capacity", "kg", 1, 1000000],
+      everyHours: ["Metal ship interval", "h", 1, 168],
+      offsetHours: ["Metal ship offset", "h", 0, 23],
+    },
+    false,
+  ),
 };
 /** A ship is loaded this long before it arrives. What it brings is known from then on. */
 export const DELIVERY_LEAD_HOURS = 6;
 /** The supply ship fills between these many shelves, more when the station is short. */
-export const SUPPLY_LINES = { least: 20, most: 90 } as const;
+export const SUPPLY_LINES = tunedRow(
+  "supply_lines",
+  "Deliveries",
+  { least: 20, most: 90 },
+  {
+    least: ["Fewest shelves filled", "shelves", 1, 500],
+    most: ["Most shelves filled", "shelves", 1, 500],
+  },
+  false,
+);
 /** The supply ship fills a shelf up to this share, a quarter of a shelf at a time. */
 export const SUPPLY_FILL = 0.75;
 /** The people who live on the station buy as well (#1000), once an hour: this many ordinary things,
  * mostly where there is plenty. About 70 between two supply ships. */
-export const RESIDENTS = {
-  piecesARound: 12,
-  /** The chance that they look at a shelf at all: how full it is, and this. */
-  leastChance: 0.15,
-  /** They leave the last piece this often. With a half, about one shelf in ten is empty. */
-  leaveLast: 0.5,
-} as const;
+export const RESIDENTS = tunedRow(
+  "residents",
+  "Residents",
+  {
+    piecesARound: 12,
+    /** The chance that they look at a shelf at all: how full it is, and this. */
+    leastChance: 0.15,
+    /** They leave the last piece this often. With a half, about one shelf in ten is empty. */
+    leaveLast: 0.5,
+  },
+  {
+    piecesARound: ["Purchases each hour", "units", 0, 1000],
+    leastChance: ["Least chance to browse", "share", 0, 1, 3],
+    leaveLast: ["Chance to leave last item", "share", 0, 1, 3],
+  },
+  false,
+);
 /** Ship parts in one visit, and pieces for the quartermasters. Up to half a shelf. */
-export const PARTS_PIECES = { scarce: 8, issue: 6 } as const;
+export const PARTS_PIECES = tunedRow(
+  "parts_pieces",
+  "Deliveries",
+  { scarce: 8, issue: 6 },
+  {
+    scarce: ["Rare parts per visit", "units", 0, 500],
+    issue: ["Quartermaster stock per visit", "units", 0, 500],
+  },
+  false,
+);
 /** Canisters of quantum fuel that the parts ship brings beside them: little more than one jump a day. */
 export const QUANTUM_FUEL_A_DAY = 12;
+export const SUPPLY = tunedRow(
+  "supply",
+  "Deliveries",
+  {
+    lead: DELIVERY_LEAD_HOURS,
+    fill: SUPPLY_FILL,
+    quantum: QUANTUM_FUEL_A_DAY,
+  },
+  {
+    lead: ["Load before arrival", "h", 1, 24],
+    fill: ["Fill shelf up to", "share", 0.01, 1, 3],
+    quantum: ["Quantum fuel per visit", "cans", 0, 500],
+  },
+);

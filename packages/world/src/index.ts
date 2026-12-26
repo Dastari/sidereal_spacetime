@@ -3968,7 +3968,7 @@ export const transferRepairStock = db.reducer(
 export const ownRepairBays = db.view(
   { name: "own_repair_bays", public: true },
   t.array(repairBay.repairBayProjection),
-  auth.gameView(repairBay.ownRepairBays),
+  auth.gameView(priced(repairBay.ownRepairBays)),
 );
 export const ownShipVoxelDamage = db.view(
   { name: "own_ship_voxel_damage", public: true },
@@ -4000,7 +4000,7 @@ export const cancelHandRepair = db.reducer(
 export const ownHandRepair = db.view(
   { name: "own_hand_repair", public: true },
   t.array(handRepairs.handRepairProjection),
-  auth.gameView(handRepairs.ownHandRepairView),
+  auth.gameView(priced(handRepairs.ownHandRepairView)),
 );
 export const visibleShipMountTraces = db.view(
   { name: "visible_ship_mount_traces", public: true },
@@ -5474,7 +5474,7 @@ export const applySystemMap = db.reducer(
 export const nearbyFieldAsteroids = db.view(
   { name: "nearby_field_asteroids", public: true },
   t.array(systemMap.nearbyFieldProjection),
-  auth.gameView(systemMap.nearbyFieldAsteroids),
+  auth.gameView(priced(systemMap.nearbyFieldAsteroids)),
 );
 
 export const ownShipZones = db.view(
@@ -5704,7 +5704,7 @@ export const visibleMiningBeams = db.view(
 export const nearbyFieldRockVeins = db.view(
   { name: "nearby_field_rock_veins", public: true },
   t.array(nearbyFieldRockVeinProjection),
-  auth.gameView(mining.nearbyFieldRockVeins),
+  auth.gameView(priced(mining.nearbyFieldRockVeins)),
 );
 export const nearbyRockShapes = db.view(
   { name: "nearby_rock_shapes", public: true },
@@ -6290,7 +6290,7 @@ export const collectArenaPrize = db.reducer(
 export const ownResearch = db.view(
   { name: "own_research", public: true },
   t.array(researchTables.ownResearchProjection),
-  auth.gameView(research.ownResearch),
+  auth.gameView(priced(research.ownResearch)),
 );
 export const startStudy = db.reducer(
   {
@@ -6573,7 +6573,7 @@ export const resizeShipPlan = db.reducer(
 export const ownHullPlans = db.view(
   { name: "own_hull_plans", public: true },
   t.array(ownHullPlansProjection),
-  auth.gameView(hullPlansOps.ownHullPlans),
+  auth.gameView(priced(hullPlansOps.ownHullPlans)),
 );
 export const buyShopItem = db.reducer(
   {
@@ -6685,13 +6685,13 @@ export const ownStationGuests = db.view(
 export const ownStationOffers = db.view(
   { name: "own_station_offers", public: true },
   t.array(ownStationTables.ownStationOfferProjection),
-  auth.gameView(ownStationTrade.ownStationOffers),
+  auth.gameView(priced(ownStationTrade.ownStationOffers)),
 );
 /** Sealed crates between two stations (#1438). */
 export const visibleStationHauls = db.view(
   { name: "visible_station_hauls", public: true },
   t.array(visibleStationHaulProjection),
-  auth.gameView(stationHauls.visibleStationHauls),
+  auth.gameView(priced(stationHauls.visibleStationHauls)),
 );
 export const takeStationHaul = db.reducer(
   { haulId: t.string(), operationId: t.string() },
@@ -6739,7 +6739,7 @@ export const sellShipToYard = db.reducer(
 export const ownContrabandOffers = db.view(
   { name: "own_contraband_offers", public: true },
   t.array(contrabandTables.ownContrabandOfferProjection),
-  auth.gameView(contraband.ownContrabandOffers),
+  auth.gameView(priced(contraband.ownContrabandOffers)),
 );
 /** Additive (#718): the find the player still has to answer for. */
 export const ownLawCase = db.view(
@@ -6801,7 +6801,7 @@ export const ownCurrencyChanges = db.view(
 export const ownJobs = db.view(
   { name: "own_jobs", public: true },
   t.array(walletTables.ownJobProjection),
-  auth.gameView(stationJobs.ownJobs),
+  auth.gameView(priced(stationJobs.ownJobs)),
 );
 export const takeStationJob = db.reducer(
   { jobId: t.string(), operationId: t.string() },

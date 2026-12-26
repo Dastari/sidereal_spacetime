@@ -1,3 +1,4 @@
+import { tunedRow } from "./economy-factors";
 /**
  * Unified utility drone tuning table for building, repairing, and scrap retrieval (#940, #986).
  *
@@ -67,65 +68,136 @@ export interface DroneSpec extends DroneIdentity {
 export const DRONE_BASE_PROFILES: Readonly<
   Record<DroneQuality, DroneBaseProfile>
 > = {
-  station: {
-    carryItems: 1,
-    speedMs: 4.0,
-    weldSecondsPerItem: 2.0,
-    workSeconds: 240,
-    chargeSeconds: 90,
-  },
-  common: {
-    carryItems: 1,
-    speedMs: 4.5,
-    weldSecondsPerItem: 1.8,
-    workSeconds: 300,
-    chargeSeconds: 80,
-  },
-  uncommon: {
-    carryItems: 2,
-    speedMs: 5.5,
-    weldSecondsPerItem: 1.5,
-    workSeconds: 360,
-    chargeSeconds: 70,
-  },
-  rare: {
-    carryItems: 3,
-    speedMs: 6.5,
-    weldSecondsPerItem: 1.25,
-    workSeconds: 420,
-    chargeSeconds: 60,
-  },
-  epic: {
-    carryItems: 4,
-    speedMs: 8.0,
-    weldSecondsPerItem: 1.0,
-    workSeconds: 480,
-    chargeSeconds: 50,
-  },
-  legendary: {
-    carryItems: 5,
-    speedMs: 9.5,
-    weldSecondsPerItem: 0.85,
-    workSeconds: 540,
-    chargeSeconds: 40,
-  },
+  station: tunedRow(
+    "drone-station",
+    "Build drones",
+    {
+      carryItems: 1,
+      speedMs: 4.0,
+      weldSecondsPerItem: 2.0,
+      workSeconds: 240,
+      chargeSeconds: 90,
+    },
+    {
+      weldSecondsPerItem: ["Station \u00b7 Weld one item", "s", 0.1, 60, 2],
+      workSeconds: ["Station \u00b7 Work per charge", "s", 10, 3600],
+      chargeSeconds: ["Station \u00b7 Recharge", "s", 1, 600],
+    },
+    true,
+  ),
+  common: tunedRow(
+    "drone-common",
+    "Build drones",
+    {
+      carryItems: 1,
+      speedMs: 4.5,
+      weldSecondsPerItem: 1.8,
+      workSeconds: 300,
+      chargeSeconds: 80,
+    },
+    {
+      weldSecondsPerItem: ["Common \u00b7 Weld one item", "s", 0.1, 60, 2],
+      workSeconds: ["Common \u00b7 Work per charge", "s", 10, 3600],
+      chargeSeconds: ["Common \u00b7 Recharge", "s", 1, 600],
+    },
+    true,
+  ),
+  uncommon: tunedRow(
+    "drone-uncommon",
+    "Build drones",
+    {
+      carryItems: 2,
+      speedMs: 5.5,
+      weldSecondsPerItem: 1.5,
+      workSeconds: 360,
+      chargeSeconds: 70,
+    },
+    {
+      weldSecondsPerItem: ["Uncommon \u00b7 Weld one item", "s", 0.1, 60, 2],
+      workSeconds: ["Uncommon \u00b7 Work per charge", "s", 10, 3600],
+      chargeSeconds: ["Uncommon \u00b7 Recharge", "s", 1, 600],
+    },
+    true,
+  ),
+  rare: tunedRow(
+    "drone-rare",
+    "Build drones",
+    {
+      carryItems: 3,
+      speedMs: 6.5,
+      weldSecondsPerItem: 1.25,
+      workSeconds: 420,
+      chargeSeconds: 60,
+    },
+    {
+      weldSecondsPerItem: ["Rare \u00b7 Weld one item", "s", 0.1, 60, 2],
+      workSeconds: ["Rare \u00b7 Work per charge", "s", 10, 3600],
+      chargeSeconds: ["Rare \u00b7 Recharge", "s", 1, 600],
+    },
+    true,
+  ),
+  epic: tunedRow(
+    "drone-epic",
+    "Build drones",
+    {
+      carryItems: 4,
+      speedMs: 8.0,
+      weldSecondsPerItem: 1.0,
+      workSeconds: 480,
+      chargeSeconds: 50,
+    },
+    {
+      weldSecondsPerItem: ["Epic \u00b7 Weld one item", "s", 0.1, 60, 2],
+      workSeconds: ["Epic \u00b7 Work per charge", "s", 10, 3600],
+      chargeSeconds: ["Epic \u00b7 Recharge", "s", 1, 600],
+    },
+    true,
+  ),
+  legendary: tunedRow(
+    "drone-legendary",
+    "Build drones",
+    {
+      carryItems: 5,
+      speedMs: 9.5,
+      weldSecondsPerItem: 0.85,
+      workSeconds: 540,
+      chargeSeconds: 40,
+    },
+    {
+      weldSecondsPerItem: ["Legendary \u00b7 Weld one item", "s", 0.1, 60, 2],
+      workSeconds: ["Legendary \u00b7 Work per charge", "s", 10, 3600],
+      chargeSeconds: ["Legendary \u00b7 Recharge", "s", 1, 600],
+    },
+    true,
+  ),
 };
 
 /** Level scaling from itemLevel 1 to 60 (station basic lender drones do not scale). */
-export const DRONE_LEVEL_SCALING = {
-  /** Extra carry items gained every N levels above 1 (+1 at lv 26, +2 at lv 51). */
-  carryStepLevels: 25,
-  /** Speed gain across levels 1..60 (+20% at lv 60). */
-  speedGainAtMax: 0.2,
-  /** Weld-rate gain across levels 1..60 (+25% faster at lv 60). */
-  weldGainAtMax: 0.25,
-  /** Battery endurance gain across levels 1..60 (+25% longer at lv 60). */
-  workGainAtMax: 0.25,
-  /** Combined load/unload overhead for one build/repair trip in seconds. */
-  pickupSeconds: 1.0,
-  /** Hover time over a space salvage pile while loading, seconds. */
-  gatherSeconds: 1.5,
-} as const;
+export const DRONE_LEVEL_SCALING = tunedRow(
+  "drone-level",
+  "Build drones",
+  {
+    /** Extra carry items gained every N levels above 1 (+1 at lv 26, +2 at lv 51). */
+    carryStepLevels: 25,
+    /** Speed gain across levels 1..60 (+20% at lv 60). */
+    speedGainAtMax: 0.2,
+    /** Weld-rate gain across levels 1..60 (+25% faster at lv 60). */
+    weldGainAtMax: 0.25,
+    /** Battery endurance gain across levels 1..60 (+25% longer at lv 60). */
+    workGainAtMax: 0.25,
+    /** Combined load/unload overhead for one build/repair trip in seconds. */
+    pickupSeconds: 1.0,
+    /** Hover time over a space salvage pile while loading, seconds. */
+    gatherSeconds: 1.5,
+  },
+  {
+    weldGainAtMax: ["Weld speed gain at max level", "share", 0, 1, 3],
+    workGainAtMax: ["Endurance gain at max level", "share", 0, 1, 3],
+    pickupSeconds: ["Loading and unloading", "s", 0.1, 30, 2],
+    gatherSeconds: ["Collect salvage", "s", 0.1, 30, 2],
+  },
+  true,
+);
 
 /** Station dock lends four slow basic drones while docked so nobody is stuck without a drone. */
 export const STATION_LENDER_DRONES = {

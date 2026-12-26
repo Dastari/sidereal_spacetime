@@ -699,6 +699,20 @@ describe("stations and people", () => {
     undo(timed.operationId);
     expect(seen()).toEqual([]);
     expect(wait()).toBe(900_000);
+    const secret = "setting:finds:gear";
+    expect(answer().privateSettings).toContainEqual(
+      expect.objectContaining({ id: "finds:gear", base: 0.15 }),
+    );
+    const loot = does({
+      do: "economy",
+      reason: "Adjust wreck rewards",
+      edits: [{ of: { good: secret }, field: "price", to: 2 }],
+    });
+    expect(loot.lines).toContain("Adjust wreck rewards");
+    expect(answer().factors[secret]).toEqual({ price: 2 });
+    expect(seen()).toEqual([]);
+    undo(loot.operationId);
+    expect(answer().factors).toEqual({});
   });
 
   test("a player gets money and loses it again, and only the record of the wallet grows", () => {

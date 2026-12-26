@@ -1,4 +1,6 @@
 import { stockId } from "@sidereal/content/material-stock";
+import { RECOVERY } from "@sidereal/content/recycling";
+import { REPAIRS } from "@sidereal/content/industry-core";
 /** A factory on a conveyor layout: machines run by `stepFactory`, stock bins, and
  * the belt network between them (#469). Local test rules with a fixed 50 ms step.
  * It never touches world state. A server can own exactly the same state later. */
@@ -616,7 +618,7 @@ export function machineRepairPatchKits(
   const maxHp = MACHINE_MAX_HP[plant.size] ?? MACHINE_MAX_HP.sm;
   const hp = state.health?.[machineId] ?? maxHp;
   const missing = Math.max(0, maxHp - hp);
-  if (missing > 0) return Math.ceil(missing / MACHINE_REPAIR_HP_PER_KIT);
+  if (missing > 0) return Math.ceil(missing / REPAIRS.machine);
   return state.broken?.includes(machineId) ? 1 : 0;
 }
 
@@ -659,7 +661,7 @@ export function damagedMachinesInFloorState(
     const missing = Math.max(0, maxHp - hp);
     const kits =
       missing > 0
-        ? Math.ceil(missing / MACHINE_REPAIR_HP_PER_KIT)
+        ? Math.ceil(missing / REPAIRS.machine)
         : state.broken?.includes(spot.id)
           ? 1
           : 0;
@@ -753,7 +755,7 @@ export function damageMachineInFloor(
     setStatus(state, machineId, "damaged");
     const repairAt =
       state.repairAtMs?.[machineId] ??
-      (options.nowMs ?? 0) + STATION_MACHINE_REPAIR_MS;
+      (options.nowMs ?? 0) + REPAIRS.wait * 60000;
     (state.repairAtMs ??= {})[machineId] = repairAt;
     return {
       applied,
@@ -781,7 +783,7 @@ export function damageMachineInFloor(
     put(output);
     put(staged?.inputs);
   }
-  put(buildCost, MACHINE_DESTROY_DROP_SHARE);
+  put(buildCost, RECOVERY.machine);
   // Its tanks go with it, and what was in them.
   for (const { id, machine } of state.layout.tanks ?? []) {
     if (machine !== machineId || !state.tanks[id]) continue;

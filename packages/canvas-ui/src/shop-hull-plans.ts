@@ -1,8 +1,5 @@
 import { HULL_PLAN_SHIPS } from "@sidereal/content/hull-plans";
-import {
-  RESEARCH_LEVEL,
-  STUDY_RESEARCH_DATA,
-} from "@sidereal/content/research";
+import { RESEARCH_LEVEL, LAB } from "@sidereal/content/research";
 import {
   HULL_PLAN_ORDER,
   HULL_PLAN_REQUIREMENTS,
@@ -478,7 +475,7 @@ export function drawShopHullPlans(
       ? []
       : clampLines(
           ui,
-          `Make alloy sheet, frames, seals or paint at the hand machines on the Factory floor of Keystone. They take material from your freight, and “To freight” there sends what you made to this counter. What your own machines made counts too. Or study at the research desk of its library, from level ${RESEARCH_LEVEL}: each study gives ${STUDY_RESEARCH_DATA} research data.`,
+          `Make alloy sheet, frames, seals or paint at the hand machines on the Factory floor of Keystone. They take material from your freight, and “To freight” there sends what you made to this counter. What your own machines made counts too. Or study at the research desk of its library, from level ${RESEARCH_LEVEL}: each study gives ${LAB.data} research data.`,
           innerW,
           7,
           13,

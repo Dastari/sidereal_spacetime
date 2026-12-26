@@ -25,13 +25,13 @@ import {
   canStudy,
   isOrder,
   madeLevel,
-  MAKE_MICROS,
+  makeMicros,
   orderBill,
   pieceBill,
   RESEARCH_LEVEL,
   STUDY_BILL,
-  STUDY_MICROS,
-  STUDY_RESEARCH_DATA,
+  studyMicros,
+  LAB,
 } from "@sidereal/content/research";
 import { TECHNOLOGY_LEVEL } from "@sidereal/content/technology";
 import { researchDesk } from "@sidereal/sim/research-desk";
@@ -148,7 +148,7 @@ export function startStudy(ctx: Context, args: Mutation & { itemId: string }) {
       ctx,
       actor.id,
       { kind: "study", targetId: plan.id, level: 0, ordered: "" },
-      STUDY_MICROS,
+      studyMicros(),
     );
   });
 }
@@ -222,7 +222,7 @@ export function startMaking(
         level: madeLevel(characterLevel(ctx, actor.id)),
         ordered,
       },
-      MAKE_MICROS,
+      makeMicros(),
     );
   });
 }
@@ -260,7 +260,7 @@ export function collectResearch(ctx: Context, args: Mutation) {
           blueprintId: job.targetId,
           learnedMicros: ctx.timestamp.microsSinceUnixEpoch,
         });
-        creditHullPlanResearch(ctx, actor.id, STUDY_RESEARCH_DATA);
+        creditHullPlanResearch(ctx, actor.id, LAB.data);
       }
     }
     ctx.db.researchJob.characterId.delete(actor.id);

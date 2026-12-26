@@ -22,6 +22,8 @@ import {
 import {
   ECONOMY_FIELD_IDS,
   ECONOMY_FIELDS,
+  economySettings,
+  includeEditorSettings,
   withEconomyFactors,
   type EconomyFactors,
   type EconomyField,
@@ -38,6 +40,8 @@ import {
   economyGoods,
   EDITS_MOST,
   GOODS_CLASSES,
+  settingGroups,
+  reactorPreview,
   inScope,
   goodPrice,
   goodShelf,
@@ -71,9 +75,10 @@ export interface EconomyHost {
 
 const REFRESH_MS = 10_000;
 const TABS = {
-  shelves: "In the shops",
+  shelves: "Shops",
+  settings: "Settings",
   sums: "Pay and fees",
-  all: "Everything with a price",
+  all: "Prices",
   changed: "Changed",
 } as const;
 type Tab = keyof typeof TABS;
@@ -89,6 +94,7 @@ const readScope = (key: string): EconomyScope => {
       ? { class: id as EconomyClass }
       : { good: id };
 };
+const defaultsOnly: EconomyFactors = {};
 const hundredths = (n: number) => Math.round(n * 100) / 100;
 const percent = (factor: number) => Math.round(factor * 1000) / 10;
 const words = (error: unknown) =>
@@ -148,19 +154,28 @@ const written = (
 
 export function createEconomyRoom(ui: Ui, host: EconomyHost) {
   const view = createDeveloperDefinitions(ui, "developer-economy");
+  let removePrivate: (() => void) | undefined;
   let tab: Tab = "shelves",
     scope: EconomyScope | undefined,
     answer: EconomyAnswer | undefined,
     edits: readonly EconomyEdit[] = [],
     draft: EconomyFactors = {},
     trouble = "",
+    invalid = "",
+    reason = "",
     asking = false,
     timer: ReturnType<typeof setInterval> | undefined;
   const lines = new Map<Tab, readonly DefinitionLine[]>();
 
   const reckon = () => {
     lines.clear();
-    draft = answer ? applyEconomyEdits(answer.factors, edits) : {};
+    try {
+      draft = answer ? applyEconomyEdits(answer.factors, edits) : {};
+      invalid = "";
+    } catch (error) {
+      draft = answer?.factors ?? {};
+      invalid = words(error);
+    }
     ui.invalidate();
   };
   const load = async () => {
@@ -168,7 +183,9 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
     asking = true;
     try {
       const next = await host.ask<EconomyAnswer>((c) => c.economy());
-      if (next) {
+      if (next && timer && host.may()) {
+        economyGoods();
+        removePrivate ??= includeEditorSettings(next.privateSettings ?? []);
         answer = next;
         trouble = "";
         reckon();
@@ -183,6 +200,11 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
   const rest = () => {
     clearInterval(timer);
     timer = undefined;
+    removePrivate?.();
+    removePrivate = undefined;
+    answer = undefined;
+    draft = {};
+    lines.clear();
   };
   const setEdits = (next: readonly EconomyEdit[]) => {
     edits = next;
@@ -206,12 +228,16 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
     ui.invalidate();
   };
 
+  const groupName = (key: EconomyClass) =>
+    GOODS_CLASSES[key] ?? key.slice("settings:".length);
   const scopeName = (of: EconomyScope) =>
     "all" in of
       ? "Everything"
       : "class" in of
-        ? GOODS_CLASSES[of.class]
-        : (economyGoods().get(of.good)?.name ?? of.good);
+        ? groupName(of.class)
+        : (economySettings.get(of.good)?.name ??
+          economyGoods().get(of.good)?.name ??
+          of.good);
 
   // ---------------------------------------------------------------- the table
   /** One station of each plan has a column; the form names them all. */
@@ -219,17 +245,32 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
     Object.keys(STATION_TRADE).flatMap(
       (planId) => answer?.stations.find((s) => s.planId === planId) ?? [],
     );
-  const columns = (): DefinitionColumn[] => [
-    { id: "class", title: "Class", choice: true, width: 196 },
-    { id: "price", title: "Base price", ...NUMBER, width: 116 },
-    ...columnStations().map((s) => ({
-      ...{ id: `at:${s.id}`, title: s.name, ...NUMBER, width: 124 },
-    })),
-    { id: "has", title: "In stock", ...NUMBER, width: 84 },
-    { id: "full", title: "Full shelf", ...NUMBER, width: 116 },
-    { id: "came", title: "In an hour", ...NUMBER, width: 88 },
-    { id: "went", title: "Out an hour", ...NUMBER, width: 92 },
-  ];
+  const columns = (): DefinitionColumn[] =>
+    tab === "settings"
+      ? [
+          { id: "price", title: "Value", ...NUMBER, width: 112 },
+          { id: "base", title: "Default", ...NUMBER, width: 96 },
+          { id: "unit", title: "Unit", width: 80 },
+          { id: "class", title: "Group", choice: true, width: 154 },
+        ]
+      : [
+          { id: "class", title: "Class", choice: true, width: 196 },
+          {
+            id: "price",
+            title: tab === "changed" ? "Value" : "Base price",
+            ...NUMBER,
+            width: 116,
+          },
+          { id: "base", title: "Default", ...NUMBER, width: 96 },
+          { id: "unit", title: "Unit", width: 80 },
+          ...columnStations().map((s) => ({
+            ...{ id: `at:${s.id}`, title: s.name, ...NUMBER, width: 124 },
+          })),
+          { id: "has", title: "In stock", ...NUMBER, width: 84 },
+          { id: "full", title: "Full shelf", ...NUMBER, width: 116 },
+          { id: "came", title: "In an hour", ...NUMBER, width: 88 },
+          { id: "went", title: "Out an hour", ...NUMBER, width: 92 },
+        ];
   const valuesOf = (id: string) => {
     const places = answer!.stations.map((s) => placeOf(s, id));
     return {
@@ -248,21 +289,29 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
     const known = lines.get(of);
     if (known || !answer) return known ?? [];
     const { factors } = answer;
-    const goods = [...economyGoods().values()].filter(({ id, class: kind }) =>
-      of === "all"
-        ? true
-        : of === "sums"
-          ? kind === "sums"
-          : of === "changed"
-            ? !!factors[id] || !!draft[id]
-            : answer!.stations.some((s) => shelvesOf(s.planId, id).length),
-    );
+    const goods =
+      of === "settings"
+        ? []
+        : [...economyGoods().values()].filter(({ id, class: kind }) =>
+            of === "all"
+              ? true
+              : of === "sums"
+                ? kind === "sums"
+                : of === "changed"
+                  ? !!factors[id] || !!draft[id]
+                  : answer!.stations.some(
+                      (s) => shelvesOf(s.planId, id).length,
+                    ),
+          );
     const now = withEconomyFactors(factors, () =>
         goods.map(({ id }) => valuesOf(id)),
       ),
       next = edits.length
         ? withEconomyFactors(draft, () => goods.map(({ id }) => valuesOf(id)))
         : undefined;
+    const defaults = withEconomyFactors(defaultsOnly, () =>
+      goods.map(({ id }) => goodPrice(id)),
+    );
     const made = goods.map(({ id, name, class: kind }, i): DefinitionLine => {
       const differs = ECONOMY_FIELD_IDS.some(
         (f) => (factors[id]?.[f] ?? 1) !== (draft[id]?.[f] ?? 1),
@@ -274,10 +323,40 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
           : factors[id]
             ? { label: "Changed", tone: "primary" }
             : { label: "As written", tone: "neutral" },
-        values: { class: GOODS_CLASSES[kind], ...(next ?? now)[i] },
-        ...(next && { before: now[i] }),
+        values: {
+          class: GOODS_CLASSES[kind],
+          base: defaults[i],
+          unit: economySum(id)?.unit ?? "credits",
+          ...(next ?? now)[i],
+        },
+        ...(next && { before: { ...now[i], base: defaults[i] } }),
       };
     });
+    if (of === "settings" || of === "changed") {
+      for (const setting of economySettings.values()) {
+        const { id, name, unit, base, group } = setting;
+        if (of === "changed" && !draft[id] && !factors[id]) continue;
+        const was = setting.read(factors),
+          price = setting.read(draft);
+        made.push({
+          id,
+          name,
+          values: { price, base, unit, class: group },
+          ...(was !== price && { before: { price: was, base } }),
+          state:
+            was !== price
+              ? { label: "New", tone: "warning" }
+              : factors[id]
+                ? { label: "Changed", tone: "primary" }
+                : { label: "As written", tone: "neutral" },
+        });
+      }
+      made.sort(
+        (a, b) =>
+          String(a.values.class).localeCompare(String(b.values.class)) ||
+          a.name.localeCompare(b.name),
+      );
+    }
     lines.set(of, made);
     return made;
   };
@@ -285,7 +364,33 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
   // ---------------------------------------------------------------- the form
   const goodFields = (of: { good: string }): PropertyField[] => {
     const id = of.good,
-      number = (
+      setting = economySettings.get(id);
+    if (setting) {
+      const { min, max, unit, decimals = 0 } = setting;
+      return [
+        {
+          id: "price",
+          kind: "number",
+          label: "Value",
+          min,
+          max,
+          unit,
+          step: 10 ** -decimals,
+          value: setting.read(draft),
+          description: `${min} to ${max} ${unit}`,
+          onChange: (value) =>
+            put({
+              of,
+              field: "price",
+              to: setting.factor(Math.min(max, Math.max(min, value))),
+            }),
+          ...(edits.some((e) => same(e, of, "price")) && {
+            onReset: () => without(of, "price"),
+          }),
+        },
+      ];
+    }
+    const number = (
         field: EconomyField,
         label: string,
         description: string,
@@ -354,10 +459,18 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
   };
   const manyFields = (of: EconomyScope): PropertyField[] =>
     ECONOMY_FIELD_IDS.filter(
-      (field) => field === "price" || !("class" in of && of.class === "sums"),
+      (field) =>
+        field === "price" ||
+        !(
+          "class" in of &&
+          (of.class === "sums" || of.class.startsWith("settings:"))
+        ),
     ).map((field): PropertyField => {
       const edit = edits.find((e) => same(e, of, field)),
-        name = ECONOMY_FIELD_NAMES[field];
+        name =
+          "class" in of && of.class.startsWith("settings:")
+            ? "Multiply group"
+            : ECONOMY_FIELD_NAMES[field];
       return {
         ...{ id: field, unit: "%", min: 0, max: 1000 },
         kind: "number",
@@ -414,18 +527,25 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
     edits.map((e) => {
       const { of, field } = e,
         id = `${scopeKey(of)}|${field}`,
-        name = ECONOMY_FIELD_NAMES[field],
+        name =
+          ("class" in of && of.class.startsWith("settings:")) ||
+          ("good" in of && economySettings.has(of.good))
+            ? "value"
+            : ECONOMY_FIELD_NAMES[field],
         label = `${nameText(scopeName(of))}: ${name}`;
       if (!("good" in of))
         return {
-          ...{ id, label: `${label} (${inScope(of).length} goods)` },
+          ...{ id, label: `${label} (${inScope(of).length} values)` },
           before: e.to === undefined ? "100%" : "as it is",
           after: e.to === undefined ? `${percent(e.times!)}%` : "as written",
         };
       const say = (factors: EconomyFactors) =>
         withEconomyFactors(factors, () =>
           field === "price"
-            ? String(goodPrice(of.good))
+            ? String(
+                economySettings.get(of.good)?.read(factors) ??
+                  goodPrice(of.good),
+              )
             : field === "stock"
               ? String(goodShelf(of.good)?.offer.full ?? "")
               : `${percent(factors[of.good]?.[field] ?? 1)}%`,
@@ -434,24 +554,49 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
     });
   const publish = () =>
     host.live?.(
-      { do: "economy", edits },
+      { do: "economy", edits, ...(reason.trim() && { reason: reason.trim() }) },
       `Change ${edits.length === 1 ? nameText(scopeName(edits[0]!.of)) : `${edits.length} numbers`} in the running world?`,
       "Change the economy",
     );
+  const preview = (): PropertyGroup => {
+    const was = reactorPreview(answer!.factors),
+      next = reactorPreview(draft);
+    const rows = [
+      ["kg", "Inputs", "kg"],
+      ["credits", "Material and energy", "credits"],
+      ["hours", "At patrol pay", "h"],
+    ] as const;
+    return {
+      id: "reactor",
+      title: "Small reactor · one unit",
+      fields: rows.map(([key, label, unit]) => ({
+        id: "reactor-" + key,
+        label,
+        kind: "fact",
+        value:
+          (was[key] === next[key] ? "" : was[key] + " → ") +
+          next[key] +
+          " " +
+          unit,
+        ...(was[key] !== next[key] && { tone: "warning" as const }),
+      })),
+    };
+  };
   const form = () => {
     if (!scope || !answer) return undefined;
     const of = scope,
-      good = "good" in of ? economyGoods().get(of.good) : undefined,
+      good = "good" in of ? inScope(of)[0] : undefined,
+      setting = good && economySettings.get(good.id),
       count = inScope(of).length;
     return {
       title: nameText(scopeName(of)),
-      detail: good ? GOODS_CLASSES[good.class] : `${count} goods`,
+      detail: good ? groupName(good.class) : `${count} values`,
       icon: "credits" as const,
       close: () => choose(undefined),
       tools: [
         {
           id: "written",
-          label: "Back to how the game was written",
+          label: "Restore defaults",
           icon: iconPainter("refresh"),
           text: true,
           ...(!inScope(of).some(({ id }) => draft[id]) && {
@@ -479,24 +624,50 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
                 ...(good
                   ? [{ value: scopeKey(of), label: nameText(good.name) }]
                   : []),
-                { value: "all", label: "Everything" },
-                ...Object.entries(GOODS_CLASSES).map(([id, label]) => ({
-                  value: `class:${id}`,
-                  label: `All: ${label}`,
-                })),
+                { value: "all", label: "All goods" },
+                ...Object.entries({ ...GOODS_CLASSES, ...settingGroups() }).map(
+                  ([id, label]) => ({
+                    value: `class:${id}`,
+                    label: `All: ${label}`,
+                  }),
+                ),
               ],
               onChange: (key: string) => choose(readScope(key)),
             },
             ...("good" in of ? goodFields(of) : manyFields(of)),
+            ...(good
+              ? [
+                  {
+                    id: "default",
+                    label: "Default",
+                    kind: "fact" as const,
+                    value: setting
+                      ? `${setting.base} ${setting.unit}`
+                      : `${withEconomyFactors(defaultsOnly, () => goodPrice(good.id))} ${economySum(good.id)?.unit ?? "credits"}`,
+                  },
+                ]
+              : []),
+            {
+              id: "reason",
+              label: "Reason",
+              kind: "text" as const,
+              value: reason,
+              max: 160,
+              onChange: (value: string) => {
+                reason = value;
+                ui.invalidate();
+              },
+            },
           ],
         },
-        ...(good ? nowGroups(good.id) : []),
+        preview(),
+        ...(good && !setting ? nowGroups(good.id) : []),
       ],
       problems:
         edits.length > EDITS_MOST
           ? [`Change at most ${EDITS_MOST} numbers at a time`]
-          : trouble
-            ? [trouble]
+          : invalid || trouble
+            ? [invalid || trouble]
             : [],
       changes: changes(),
       ...(edits.length && {
@@ -505,6 +676,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
           label: "See what it does",
           run: publish,
           ...(edits.length > EDITS_MOST && { blocked: "Too many numbers" }),
+          ...(invalid && { blocked: invalid }),
         },
       }),
     };
@@ -521,7 +693,10 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
     close: rest,
     /** After a change in the running world. What was asked for here has happened then. */
     refresh(done?: DeveloperDone) {
-      if (done?.kind === "goods" && !done.undoes) edits = [];
+      if (done?.kind === "goods" && !done.undoes) {
+        edits = [];
+        reason = "";
+      }
       if (timer) void load();
     },
     steps: () => host.steps() ?? { undo: undefined, redo: undefined },
@@ -539,7 +714,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
         run: () => choose({ good: id }),
       })),
     badge: (): Pick<DeveloperBarProps, "world" | "access"> => ({
-      world: { label: "LIVE PRICES", tone: "danger" },
+      world: { label: "LIVE ECONOMY", tone: "danger" },
       access: edits.length
         ? `${edits.length} not applied yet`
         : "Prices move with the shelves",
@@ -576,12 +751,17 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
             ...(edits.length && { marker: "unsaved" as const }),
           }),
         })),
-        ...{ tab, title: "Economy", icon: "credits", things: "goods" },
+        ...{
+          tab,
+          title: "Economy",
+          icon: "credits",
+          things: tab === "settings" ? "settings" : "goods",
+        },
         openTab: (id) => {
           tab = id as Tab;
           ui.invalidate();
         },
-        detail: `${shown.length} goods`,
+        detail: `${shown.length} ${tab === "settings" ? "settings" : "goods"}`,
         ...{ columns: columns(), lines: shown },
         selected: scope && "good" in scope ? scope.good : undefined,
         select: (id) => choose(id === undefined ? undefined : { good: id }),
@@ -597,8 +777,11 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
         }),
         ...(answer && {
           add: {
-            label: "Change a class or everything",
-            run: () => choose({ all: true }),
+            label: "Change a group",
+            run: () =>
+              choose(
+                tab === "settings" ? { class: "settings:Jobs" } : { all: true },
+              ),
           },
         }),
         form: form(),

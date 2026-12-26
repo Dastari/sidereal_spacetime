@@ -17,9 +17,9 @@ import {
 } from "@sidereal/content/ship-prefab";
 import type { DbConnection } from "@sidereal/net";
 import { worldToShip } from "@sidereal/sim/eva";
+import { REPAIRS } from "@sidereal/content/industry-core";
 import {
   HAND_REPAIR_REACH_M,
-  PATCH_PART_MS,
   boxDistanceM,
   holePatchPlan,
   partRepairPlan,
@@ -31,7 +31,6 @@ import {
 } from "@sidereal/sim/prefab-deck-objects";
 import {
   REPAIR_PATCH_KIT_ITEM_ID,
-  SERVICE_ROUTE_REPAIR_PATCH_KITS,
   repairPatchKitsForIntegrity,
 } from "@sidereal/sim/repair-drones";
 import {
@@ -275,7 +274,7 @@ export function hullDamageDirectoryEntries(
               : undefined,
           materialNote: `${kitsNeeded} ${kitsNeeded === 1 ? "PATCH KIT" : "PATCH KITS"} · YOU HAVE ${kitsHave}`,
           ...(isVoxelBreached(row.integrity) && {
-            patchS: holePatchPlan().ms / 1000,
+            patchS: holePatchPlan(REPAIRS).ms / 1000,
           }),
         },
       },
@@ -338,7 +337,7 @@ export function partDamageDirectoryEntries(
     .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)
     .flatMap((row) => {
       const object = objects.get(row.objectId),
-        repair = partRepairPlan(row.hp, row.maxHp, true);
+        repair = partRepairPlan(row.hp, row.maxHp, true, REPAIRS);
       if (!object || typeof repair === "string") return [];
       const distanceM = at ? partDistanceM(at, doc, object) : Infinity;
       return {
@@ -358,7 +357,7 @@ export function partDamageDirectoryEntries(
           reachM: HAND_REPAIR_REACH_M,
           kitsNeeded: repair.kits,
           kitsHave,
-          patchS: PATCH_PART_MS / 1000,
+          patchS: REPAIRS.patchPart,
           repairS: repair.ms / 1000,
           donors: donorsFor(row),
           ...(sendsDrones && {
@@ -424,7 +423,7 @@ export function severedRouteDirectoryEntries(
   );
   if (!routes.length) return [];
   const kitsHave = availablePatchKits(db, shipId);
-  const kitsNeeded = SERVICE_ROUTE_REPAIR_PATCH_KITS;
+  const kitsNeeded = REPAIRS.splice;
   const hasKits = kitsHave >= kitsNeeded;
   const breaches = [...(db.ownShipVoxelDamage?.iter() ?? [])].filter(
     (v) => v.shipId === shipId && isVoxelBreached(v.integrity),

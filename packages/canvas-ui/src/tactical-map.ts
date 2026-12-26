@@ -1584,9 +1584,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     { targets, contacts, gravity }: Chart,
   ) {
     if (!menu) return;
-    const { id } = menu;
-    const target = targets.find((t) => t.id === id);
-    if (id && !target) return dismiss();
+    const requested = menu.id;
+    const target = targets.find((t) => t.id === requested);
+    if (requested && !target && !ui.phone) return dismiss();
+    const id = target?.id;
     const point = target?.point ?? menu.point;
     const entries: MenuEntry[] = [];
     if (!target)
@@ -1708,6 +1709,26 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             : view.focus([point.x, point.y]),
       },
     );
+    if (ui.phone) {
+      const selected = id && spaceTargetId(id, nav);
+      if (selected && actions.target)
+        entries.unshift({
+          id: "select",
+          label: "Select target",
+          action: () => {
+            if (actions.target?.select(selected)) close();
+          },
+        });
+      return ui.phone.placeStrip(
+        ui,
+        target ? nameText(target.name) : "This place",
+        entries,
+        () => {
+          dismiss();
+          ui.invalidate();
+        },
+      );
+    }
     drawMenu(ui, MENU, entries, {
       title:
         (target ? nameText(target.name) : "This place") +
@@ -1829,11 +1850,15 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           (inside(beacon)
             ? chart.targets.find((t) => t.id === "station")
             : near[anywhere ? 0 : (last + 1) % near.length]);
-        if (!hit && !anywhere) return;
+        if (!hit && !anywhere && !ui.phone) return;
         // The window of the target has the way there; the menu stays on the other button.
         const target = !anywhere && hit && spaceTargetId(hit.id, nav);
         if (target && actions.target?.select(target)) return dismiss();
-        menu = { point, id: hit?.id };
+        menu = { point: ui.phone && hit ? hit.point : point, id: hit?.id };
+        if (ui.phone) {
+          ui.invalidate();
+          return;
+        }
         openMenu(ui, MENU, { x, y, w: 1, h: 1 });
       };
       view.draw(
@@ -1842,7 +1867,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         {
           follow: [ship.x, ship.y],
           // The status line and the waypoint panel lie under the tools.
-          tools: { bottom: ui.width >= 780 ? 0 : 52 },
+          tools: ui.phone ? false : { bottom: ui.width >= 780 ? 0 : 52 },
           onPlace: ([px, py], x, y) => choose({ x: px, y: py }, x, y, false),
           onMenu: ([px, py], x, y) => choose({ x: px, y: py }, x, y, true),
           under: (frame) => {
@@ -1944,7 +1969,11 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             labels = writeNames(ui, names, [
               ...written,
               ...(beacon ? [beacon] : []),
-              ...(goal ? [wayPanel(nav, ship)!.box] : []),
+              ...(ui.phone
+                ? ui.phone.chartReserved(ui, !!menu)
+                : goal
+                  ? [wayPanel(nav, ship)!.box]
+                  : []),
               // The name of a field is its only sign. A planet may be larger than the chart.
               ...targets.flatMap(({ id, pixel: { x, y }, radius }) => {
                 const r = id.startsWith("body:")
@@ -1958,7 +1987,40 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           },
         },
       );
-      drawCommands(state, nav, ship, step);
+      if (ui.phone) {
+        const stationId = nav.onStation?.stationId,
+          reach = Math.max(
+            0,
+            ...(survey?.scanner?.arcs.map((a) => a.rangeM) ?? []),
+          );
+        ui.phone.chartHeader(ui, {
+          close,
+          home: () => view.track([ship.x, ship.y], CLOSE),
+          onFoot: !!nav.onStation,
+          station:
+            stationId && actions.stationMap?.knows(stationId)
+              ? () => openStation(stationId)
+              : undefined,
+          scan: reach
+            ? () =>
+                view.track(
+                  [ship.x, ship.y],
+                  (2 * (reach + 32)) /
+                    Math.max(1, Math.min(ui.width - 100, ui.height - 132)),
+                )
+            : undefined,
+          goal: goal
+            ? range(ship, goal) + " · " + bearing(ship, goal)
+            : undefined,
+          pilot: nav.canPilot ? togglePilot : undefined,
+          active: nav.active,
+          clear: () => actions.waypoint?.(),
+          selected: !!menu,
+          scale: units(step),
+          zoom: view.zoom,
+          fit: view.fit,
+        });
+      } else drawCommands(state, nav, ship, step);
       drawPlaceMenu(nav, ship, chart);
       return true;
     },
