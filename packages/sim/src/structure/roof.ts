@@ -102,11 +102,7 @@ export function roof(
       pen,
       top,
       mended: input.patched,
-      full:
-        tall &&
-        input.front &&
-        !!(input.crystals || input.patched) &&
-        x1 - x0 < 16,
+      full: tall && input.front && x1 - x0 < 16,
       shapeOf: ([x, y, w, d], inset = 0.5, cut = 0) =>
         partsIn(
           octagon(
