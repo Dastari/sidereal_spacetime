@@ -413,12 +413,12 @@
       "model": "714c636db76c242adc68e9145456a8a2ec95128a09b7df2edecb3df636a0d378"
     },
     "reactor.xl": {
-      "sha256": "920f293f7eda1a6bb050736171d9bbfc32407ede584fe467c17d29c235f2c5f6",
-      "model": "70d9c82eb60df035c4ed5ca4d71acb5bcfea6cefae2cc22be10b940b753c0f1c"
+      "sha256": "e8739f18d78f7cfa9f46324e680283d2de64995150bfa8c48505b8fc219eba71",
+      "model": "9bab4d694abb7740f7fe026e60cae76b9d1cb10057a7a524925ac106e0e94281"
     },
     "reactor.xxl": {
-      "sha256": "2eb7f0ff1f6d45f3a8b22d4acf648c6aad07e63217128822a77c5ed8e2b379a5",
-      "model": "8afac6965a4da59a5a2adbc92569ef1a38c1ece0521521f3debf89377face805"
+      "sha256": "91ca1e1def29919da86286f4d3b6216a7838ddd7b145ec1f1383ec25e340cfd2",
+      "model": "508c992beeb204895509e4c71d7d0563b63767ff91ac17052141a4b5f6192f71"
     },
     "relay-beacon.md": {
       "sha256": "018ab9747cdfe4f019e704fe8fe176bd76a0a6cab398785464996f0d8829fa58",
