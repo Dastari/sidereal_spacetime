@@ -256,7 +256,7 @@ export function buyOwnStation(
     ...{ shipId, characterId: actor.id, ownerName: actor.name },
     ...{ soldBy: stationId, createdMicros: now },
   });
-  issueMissingStorage(ctx, shipId);
+  issueMissingStorage(ctx, shipId, true);
   if (firstCrate(design)) issueCargoCrate(ctx, shipId);
   publishExterior(ctx, shipId, design);
 

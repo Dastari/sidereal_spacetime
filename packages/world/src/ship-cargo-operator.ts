@@ -696,9 +696,13 @@ export function issueEmptySocketStorage(
 }
 
 /** The storage that a ship of today comes with and this one has not: the place for a canister at each
- * tank, and the lockers and benches of a plan that it was raised to. What nobody can stand beside gets
- * none. */
-export function issueMissingStorage(ctx: Context, shipId: string) {
+ * tank, and the lockers and benches of a plan that it was raised to, or of anything new (`every`). What
+ * nobody can stand beside gets none. */
+export function issueMissingStorage(
+  ctx: Context,
+  shipId: string,
+  every = false,
+) {
   const { db } = ctx,
     instance = db.constructionInstance.id.find(shipId),
     binding = instance && shipPrefabBinding(db, shipId),
@@ -708,10 +712,12 @@ export function issueMissingStorage(ctx: Context, shipId: string) {
         (d) => d.sourceDeckId === PREFAB_DECK_ID,
       );
   if (!deck || instance?.workspaceId !== GAME_OWNED_TEMPLATE_NAMESPACE) return;
-  const all = REGISTERED_PREFAB_PINS.some(
-    (p) =>
-      p.issueEmptyStorage && p.blueprintSha256 === instance.blueprintSha256,
-  );
+  const all =
+    every ||
+    REGISTERED_PREFAB_PINS.some(
+      (p) =>
+        p.issueEmptyStorage && p.blueprintSha256 === instance.blueprintSha256,
+    );
   for (const socket of prefabCargoSockets(
     binding.doc,
     0,

@@ -24,6 +24,7 @@ import { lockAhead, lockOf, lockSteering } from "./own-station-docking";
 import { ownStationOffers, storagesOn } from "./own-station-trade";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { openExteriorDoors, shipPrefabBinding } from "./ship-logic";
+import { reachableCargoContainers } from "./scoped-inventory-authority";
 import { shipMotionOf } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
 import { shipRestOf } from "./ship-rest";
@@ -402,6 +403,43 @@ it("brings a ship to a free lock by itself, and closes the collars there", () =>
   const docked = link();
   expect(docked).toMatchObject({ state: "docked", shipBId: wren });
   operator((ctx) => ctx.db.shipDockingLink.id.delete(docked.id));
+}, 120_000);
+
+it("opens every one of its storages to the owner who stands before it", () => {
+  const before = db().character.id.find(me),
+    visit = db().constructionLocation.characterId.find(them),
+    admission = db().worldAdmission.characterId.find(me),
+    deck = [...db().constructionDeck.iter()].find(
+      (d: any) => d.instanceId === mine(),
+    ) as any;
+  // The magazines of its guns are filled from outside, in a suit.
+  const boxes = [...db().inventoryContainerScope.iter()].filter(
+    (s: any) => s.instanceId === mine() && s.deckId === deck.id,
+  ) as any[];
+  expect(boxes.length).toBeGreaterThanOrEqual(18);
+  operator((ctx) => {
+    ctx.db.stationVisit.characterId.delete(me);
+    ctx.db.constructionLocation.insert({
+      ...{ ...visit, characterId: me, instanceId: mine(), deckId: deck.id },
+    });
+    ctx.db.worldAdmission.characterId.update({ ...admission, shipId: mine() });
+  });
+  const shut = boxes.filter((box) => {
+    operator((ctx) =>
+      saveCharacter(ctx, {
+        ...ctx.db.character.id.find(me),
+        ...{ shipId: mine(), localX: box.accessX, localY: box.accessY },
+      }),
+    );
+    return !run(reachableCargoContainers).some((c) => c.id === box.containerId);
+  });
+  expect(shut.map((box) => box.placedObjectId)).toEqual([]);
+  operator((ctx) => {
+    ctx.db.constructionLocation.characterId.delete(me);
+    ctx.db.worldAdmission.characterId.update(admission);
+    saveCharacter(ctx, before);
+  });
+  toCounter(me);
 }, 120_000);
 
 it("cannot be destroyed, but its guns and shields can", () => {
