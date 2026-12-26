@@ -686,24 +686,30 @@ export function createObjectDetailsUI(
   }
   /** A phone held across: the facts on the left, the buttons on the right. */
   function drawWide(room: Rect, state: ObjectDetailsState, busy: boolean) {
-    const foot = 5,
+    const compact = room.h < 143,
+      head = compact ? 46 : TOP,
+      foot = compact ? 3 : 5,
+      row = compact ? 32 : 40,
       inner = room.w - PAD * 2,
-      footer = (box: Rect) => drawFooter(box, state, busy, 40),
+      footer = (box: Rect) => drawFooter(box, state, busy, row),
       facts = (box: Rect) => drawFacts(box, state, "none"),
-      w = state.placement ? inner : (inner - PAD) / 2,
+      // Reserve the width of the three readings plus their scroll bar.
+      w = state.placement
+        ? inner
+        : Math.min((inner - PAD) / 2, inner - PAD - 226),
       footerH = measure(w, footer),
       // Without buttons the facts have the whole width.
-      factsW = footerH ? w : inner,
+      factsW = footerH ? inner - PAD - w : inner,
       factsH = state.placement ? 0 : measure(factsW, facts),
       r = frame(
         state,
         {
           w: room.w,
-          h: Math.min(room.h, TOP + Math.max(footerH, factsH) + foot),
+          h: Math.min(room.h, head + Math.max(footerH, factsH) + foot),
         },
         around(room),
       ),
-      body = { x: r.x + PAD, y: r.y + TOP, w, h: r.h - TOP - foot };
+      body = { x: r.x + PAD, y: r.y + head, w, h: r.h - head - foot };
     if (factsH)
       scrollView(ui, "object-details", { ...body, w: factsW }, scroll, facts);
     if (!footerH) return;
@@ -711,7 +717,7 @@ export function createObjectDetailsUI(
     if (factsH)
       drawSeparator(
         ui,
-        { x: body.x + w + PAD / 2 - 1, y: body.y, w: 2, h: body.h },
+        { x: body.x + factsW + PAD / 2 - 1, y: body.y, w: 2, h: body.h },
         { vertical: true },
       );
     scrollView(
@@ -793,13 +799,29 @@ export function createObjectDetailsUI(
       const window = stack.windows[0];
       if (!window) return;
       sideX = Infinity;
-      if (room && room.w >= WIDE_ROOM) return drawWide(room, state, busy);
+      if (room && room.w >= WIDE_ROOM) {
+        const h = Math.min(room.h, Math.max(120, floor - room.y - 3));
+        return drawWide({ ...room, h }, state, busy);
+      }
       // Everything that sets the height is known before painting, so the
       // window opens at its size and does not grow while it is read.
       const wide = actions.page?.shape(state.placementId) ? PAGE_W : 340,
         width = (room?.w ?? Math.min(wide, ui.width - 16)) - PAD * 2;
       const short = ui.height < 560;
-      const footerH = measure(width, (box) => drawFooter(box, state, busy));
+      // Keep two touch actions whole even when a large interface leaves
+      // only a short strip. The rest of the facts scroll below them.
+      const compact = room && room.h < 260;
+      const head = compact ? 46 : TOP,
+        bottom = compact ? 3 : PAD;
+      const row = compact
+        ? Math.max(
+            28,
+            Math.min(40, Math.floor((room.h - head - bottom - 6) / 2)),
+          )
+        : 44;
+      const footerH = measure(width, (box) =>
+        drawFooter(box, state, busy, row),
+      );
       const facts = (small: boolean) => (r: Rect) =>
         drawFacts(r, state, room ? "none" : small ? "small" : "large");
       // Nothing to look at yet needs no big frame.
@@ -810,13 +832,13 @@ export function createObjectDetailsUI(
         !actions.sees(state.placementId);
       let content = facts(short || blank),
         contentH = state.placement ? 0 : measure(width, content);
-      const tail = footerH ? footerH + PAD + (contentH ? PAD : 0) : PAD;
+      const tail = footerH ? footerH + bottom + (contentH ? PAD : 0) : PAD;
       // The picture is small where the window would lie over the instruments.
       if (
         state.target &&
         !short &&
         !room &&
-        TARGET_TOP + TOP + contentH + tail > floor - 4
+        TARGET_TOP + head + contentH + tail > floor - 4
       ) {
         content = facts(true);
         contentH = measure(width, content);
@@ -831,7 +853,7 @@ export function createObjectDetailsUI(
               (state.target && !short
                 ? Math.max(260, floor - 4 - TARGET_TOP)
                 : 660),
-            TOP + contentH + tail,
+            head + contentH + tail,
           ),
         },
         room
@@ -840,10 +862,10 @@ export function createObjectDetailsUI(
             ? { x: 0, y: 0, w: ui.width, h: ui.height - 90 }
             : undefined,
       );
-      const body = { x: r.x + PAD, y: r.y + TOP, w: r.w - PAD * 2 };
-      const space = r.h - TOP - tail;
+      const body = { x: r.x + PAD, y: r.y + head, w: r.w - PAD * 2 };
+      const space = r.h - head - tail;
       const footer = (y: number, w: number) =>
-        drawFooter({ x: body.x, y, w, h: footerH }, state, busy);
+        drawFooter({ x: body.x, y, w, h: footerH }, state, busy, row);
       if (!contentH && space >= 0) {
         footer(body.y, body.w);
         return;
@@ -856,11 +878,11 @@ export function createObjectDetailsUI(
       if (listing && !listed && !pinned)
         scroll.offset = room ? 0 : contentH + PAD;
       listed = listing;
-      seen = { ...body, h: pinned ? space : r.h - TOP - PAD };
+      seen = { ...body, h: pinned ? space : r.h - head - bottom };
       scrollView(
         ui,
         "object-details",
-        { ...body, h: pinned ? space : r.h - TOP - PAD },
+        { ...body, h: pinned ? space : r.h - head - bottom },
         scroll,
         (view) => {
           if (!footerH || pinned) return contentH ? content(view) : 0;
