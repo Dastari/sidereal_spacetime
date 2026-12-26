@@ -12,6 +12,7 @@ import { pages as contraband } from "../contraband-gallery";
 import { pages as shops } from "../shop-gallery";
 import { pages as machines } from "../machines/gallery";
 import { pages as station } from "../station-gallery";
+import { pages as screens } from "../screens/gallery";
 import { pages as salvage } from "../salvage-gallery";
 import { pages as componentControl } from "../component-control-gallery";
 import { pages as shipSystems } from "../ship-systems-gallery";
@@ -30,6 +31,7 @@ export const kitSections: readonly KitSection[] = [
   { id: "contraband", title: "Contraband and the law", pages: contraband },
   { id: "machines", title: "Machines", pages: machines },
   { id: "station", title: "Station", pages: station },
+  { id: "screens", title: "Screens in the world", pages: screens },
   { id: "salvage", title: "Salvage", pages: salvage },
   { id: "ship-systems", title: "Ship systems", pages: shipSystems },
   {

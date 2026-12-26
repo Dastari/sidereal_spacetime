@@ -27,7 +27,7 @@ export function jobsOf({ db }: Rows, shopId: string, now: number): ShopJob[] {
       id: job.id,
       faction: job.faction,
       name: job.name,
-      text: job.text,
+      ...{ text: job.text, kind: job.kind, step: job.step },
       rule: jobRule(job),
       ...jobWages(job),
       state,

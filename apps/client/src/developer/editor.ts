@@ -39,8 +39,13 @@ import {
   stationOutline,
   toWorld,
   turned,
+  machineAt,
+  machineOutline,
+  quarters,
   type Carried,
 } from "./carry";
+import { HAND_MACHINES, handMachineName } from "@sidereal/sim/hand-machines";
+import type { Facility } from "@sidereal/content/industry-core";
 import type { DeveloperKind } from "./answers";
 
 type Ui = Parameters<typeof createDeveloperReview>[0];
@@ -130,6 +135,8 @@ const words = (error: unknown) =>
     /^(SenderError|Error): /,
     "",
   );
+/** Steps of 15° for one press. */
+const stepsOf = ({ kind }: Carried) => (kind === "machine" ? 6 : 1);
 interface Looking {
   readonly title: string;
   readonly accept: string;
@@ -304,33 +311,53 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
     pointer = undefined;
     ui.invalidate();
   };
-  const heldPlace = (c: Carried) =>
-    heldAt(
-      pointer ?? (c.from ? toWorld(c.from, c.outline.middle) : host.middle()),
+  const heldPlace = (c: Carried) => {
+    const at =
+      pointer ?? (c.from ? toWorld(c.from, c.outline.middle) : host.middle());
+    if (c.kind === "machine") {
+      const floor = host.floor(),
+        on = floor && host.vessel("station", floor.id),
+        stands = on && machineAt(floor, on.design, c.facility, at, c.heading);
+      if (stands) return stands;
+    }
+    return heldAt(
+      at,
       c.heading,
       c.outline,
-      free || c.kind === "person",
+      free || c.kind === "person" || c.kind === "machine",
     );
+  };
   const put = () => {
     const c = carried;
     if (!c) return;
     const at = heldPlace(c);
     const change =
-      c.kind === "person"
+      c.kind === "person" || c.kind === "machine"
         ? c.change(at)
         : c.change({ ...at, systemId: c.systemId });
     const held = c,
       where = pointer;
     drop();
     if (change)
-      void begin(change, `${c.title}?`, "Put it there", false, (why) => {
-        // Still in the hand, so the next click can be a better place.
-        if (!carried) {
-          carry(held);
-          pointer = where;
-        }
-        failed("It does not fit there", why);
-      });
+      void begin(
+        change,
+        `${c.title}?`,
+        (c.kind === "person" && c.accept) || "Put it there",
+        false,
+        (why) => {
+          // Still in the hand, so the next click can be a better place.
+          if (!carried) {
+            carry(held);
+            pointer = where;
+          }
+          failed(
+            c.kind === "person" && c.accept
+              ? "This stays"
+              : "It does not fit there",
+            why,
+          );
+        },
+      );
     else
       failed(
         "There is no floor there",
@@ -369,6 +396,51 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
       ...{ heading: at.heading, from: at },
       change: (to) => ({ do: "move", kind, id: thing.id, to }),
     });
+  };
+  /** The rooms of this station have to be open: machines stand on its floor. */
+  const floorOf = (id: string) => {
+    const floor = host.floor();
+    if (floor?.id === id) return floor;
+    failed("Look inside first", "Open the rooms of this station, then add");
+    return undefined;
+  };
+  const placeMachine = (id: string, facility: Facility) => {
+    const floor = floorOf(id);
+    if (floor)
+      carry({
+        kind: "machine",
+        ...{ facility, systemId: host.systemId() },
+        title: `Placing a ${handMachineName(facility).toLowerCase()}`,
+        ...{ outline: machineOutline(facility), heading: floor.heading },
+        change: (to) => {
+          const on = host.floor();
+          return on?.id === id
+            ? {
+                ...{ do: "machine" as const, id, facility },
+                at: floorPlace(on, on.deck, to),
+                turns: quarters(to.heading, on),
+              }
+            : undefined;
+        },
+      });
+  };
+  const takeMachine = (id: string) => {
+    if (floorOf(id))
+      carry({
+        kind: "person",
+        ...{ title: "Taking a machine away", heading: 0 },
+        ...{
+          outline: { shapes: [], middle: [0, 0] },
+          systemId: host.systemId(),
+        },
+        ...{ hint: "Click on the machine. Esc stops.", accept: "Take it away" },
+        change: (p) => {
+          const on = host.floor();
+          return on?.id === id
+            ? { do: "no-machine", id, at: floorPlace(on, on.deck, p) }
+            : undefined;
+        },
+      });
   };
   /** The ship is in the hand, and the other star system is on the screen. */
   const moveToSystem = (thing: EditedThing) => {
@@ -647,6 +719,25 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
         ? [
             {
               kind: "menu" as const,
+              id: "machines",
+              label: "Machines",
+              icon: iconPainter("wrench"),
+              priority: 2,
+              entries: [
+                ...HAND_MACHINES.map((facility) => ({
+                  id: `machine-${facility}`,
+                  label: `Place a ${handMachineName(facility).toLowerCase()}`,
+                  action: () => placeMachine(id, facility),
+                })),
+                {
+                  id: "machine-away",
+                  label: "Take one away",
+                  action: () => takeMachine(id),
+                },
+              ],
+            },
+            {
+              kind: "menu" as const,
               id: "stage",
               label: "Who can see it",
               icon: iconPainter("eye"),
@@ -727,7 +818,10 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
       if (e.altKey && !carried) return false;
       if (carried) {
         if (e.code === "KeyR" && carried.kind !== "person") {
-          carried.heading = turned(carried.heading, e.shiftKey ? 1 : -1);
+          carried.heading = turned(
+            carried.heading,
+            (e.shiftKey ? 1 : -1) * stepsOf(carried),
+          );
           ui.invalidate();
           return true;
         }
@@ -773,7 +867,10 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
             return host.project(w.x, w.y) ?? [];
           }),
         ),
-        ahead = toWorld({ ...middle, heading: at.heading }, [10, 0]),
+        ahead = toWorld({ ...middle, heading: at.heading }, [
+          c.kind === "machine" ? 2 : 10,
+          0,
+        ]),
         from = c.from && toWorld(c.from, c.outline.middle);
       drawDeveloperGhost(ui, {
         ...{ at: on, outlines: shapes },
@@ -789,13 +886,15 @@ export function createDeveloperEditor(ui: Ui, host: DeveloperEditorHost) {
           title: c.title,
           hint:
             c.kind === "person"
-              ? "Click on the floor. Esc stops."
-              : "Click where it goes. R turns it, Alt leaves the 1 m grid, Esc stops.",
+              ? (c.hint ?? "Click on the floor. Esc stops.")
+              : c.kind === "machine"
+                ? "Click on the floor. R turns it, Esc stops."
+                : "Click where it goes. R turns it, Alt leaves the 1 m grid, Esc stops.",
           turn:
             c.kind === "person"
               ? undefined
               : (n) => {
-                  c.heading = turned(c.heading, n);
+                  c.heading = turned(c.heading, n * stepsOf(c));
                   ui.invalidate();
                 },
           stop: drop,

@@ -55,6 +55,8 @@ export function protectedDefinitionUses(
   kind: string,
   definitionId: string,
 ): string[] {
+  // The machines that stand work by it.
+  if (kind === "facility") return ["every machine of this kind"];
   // Lab ship interaction objects are created from these kinds (world/interactions.ts).
   if (kind === "interaction")
     return definitionId === "seat" || definitionId === "light"

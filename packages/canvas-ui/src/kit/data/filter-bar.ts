@@ -50,7 +50,7 @@ export function drawFilterChip(
   c.save();
   framePath(ui, r, 0.5, 5);
   c.fillStyle = props.selected
-    ? selectedFill
+    ? selectedFill()
     : hovered || isPressed(ui, id)
       ? alpha(colors.primary, 0.2)
       : alpha(colors.primary, 0.1);

@@ -3,7 +3,10 @@ import { afterEach, expect, it } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
+import {
+  deriveInterior,
+  type ShipPrefabDocumentV1,
+} from "@sidereal/content/ship-prefab";
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import {
@@ -91,6 +94,32 @@ it("keeps the leaves of a half open door inside its frame", () => {
       );
     expect(away + half).toBeLessThanOrEqual(spec.span / 2 + 0.2);
   }
+});
+it("lights a room door like the wall beside it, and red while the room has no air", () => {
+  const doors = make(wren, { controls: playback() }),
+    spec = prefabDoorSpecs(wren, catalog).find((d) => !d.exterior)!,
+    rooms = deriveInterior(wren, 0, catalog)
+      .doors.find(({ id }) => id === spec.id)!
+      .rooms.filter((room) => room !== null),
+    slab = doors.meshes().find(({ name }) => name.endsWith(":slab"))!,
+    // One value for each leaf, not for each corner: only the buffer itself has them.
+    light = () =>
+      Array.from(
+        (
+          slab as unknown as {
+            _userThinInstanceBuffersStorage: {
+              data: Record<string, Float32Array>;
+            };
+          }
+        )._userThinInstanceBuffersStorage.data.cabinWeights!,
+      ).filter((_, i) => i % 4 === 3),
+    red = () => light().filter((sky) => sky < 0).length;
+  expect(Math.min(...light())).toBeGreaterThan(0.2);
+  doors.update({ ...still, alarm: rooms.slice(0, 1), dt: 0 });
+  expect(red()).toBeGreaterThan(0);
+  expect(red()).toBeLessThan(light().length);
+  doors.update({ ...still, dt: 0 });
+  expect(red()).toBe(0);
 });
 it("opens an outer door by the ship's logic or by its airlock, never by a step beside it", () => {
   for (const doc of [wren, jackal]) {

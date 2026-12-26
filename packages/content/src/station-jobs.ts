@@ -24,6 +24,8 @@ export interface StationJob {
   shopId: string;
   faction: ChitFaction;
   name: string;
+  /** What one does for it; its sign goes by this. */
+  kind: "patrol";
   text: string;
   /** The same in a few words, for the task at the edge of the screen. */
   step: string;
@@ -39,8 +41,9 @@ export const STATION_JOBS: readonly StationJob[] = [
     shopId: "orion-quartermaster",
     faction: "federation",
     name: "Patrol around the station",
+    kind: "patrol",
     text: "Fly to four points around the station, slow down at each one, and report back here.",
-    step: "Visit four points around the station",
+    step: "Fly past four points around the station",
     pay: { credits: 600, chits: 20 },
     waitMs: 15 * 60_000,
     patrol: {

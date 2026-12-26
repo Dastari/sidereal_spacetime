@@ -14,7 +14,8 @@ import { FACILITY_NAMES, machineName } from "@sidereal/canvas-ui/machines";
 import { holdPointer } from "@sidereal/canvas-ui/canvas-overlay";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { Heading } from "@sidereal/content/conveyor";
-import { FACILITIES, type Bill } from "@sidereal/content/industry-core";
+import type { Bill } from "@sidereal/content/industry-core";
+import { machineNumbers } from "@sidereal/content/machine-numbers";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import { tables, type DbConnection } from "@sidereal/net";
@@ -282,7 +283,7 @@ export function piecesText(kinds: readonly BuildKind[]) {
 const powerText = (added: BuildDraft["added"]) => {
   const kw = added.reduce((sum, { kind }) => {
     const machine = BUILD_MACHINES[kind as keyof typeof BUILD_MACHINES];
-    return sum + ((machine && FACILITIES[machine.facility][0]) ?? 0);
+    return sum + (machine ? machineNumbers(machine.facility).powerKw : 0);
   }, 0);
   return kw ? `. Needs ${kw} kW at work` : "";
 };
