@@ -297,6 +297,7 @@ export function* stationRoomSteps(
   materials: StationMaterials,
   fromSpace = false,
   farStructure = false,
+  lenses?: StationGeometryOptions["lenses"],
 ): Generator<TransformNode, StationRoomView | undefined> {
   const layout = stationRoomLayout(station, roomId);
   if (!layout) return undefined;
@@ -370,7 +371,10 @@ export function* stationRoomSteps(
       );
   const interiorSolidOpts: StationGeometryOptions = fromSpace
     ? {}
-    : { cullDownward: true };
+    : {
+        cullDownward: true,
+        lenses: lenses?.map(([x, y, z]) => [x, y - layout.elevationM, z]),
+      };
   /** Solid wall planes of this room for culling flush fixture back faces. */
   const solidWallPlanes = (maxZ: number): StationWallCullPlane[] => {
     if (fromSpace) return [];
@@ -402,7 +406,7 @@ export function* stationRoomSteps(
   const furnitureSolidOpts: StationGeometryOptions = fromSpace
     ? {}
     : {
-        cullDownward: true,
+        ...interiorSolidOpts,
         wallBackCull: solidWallPlanes(WALL_BACK_CULL_MAX_Z_M),
       };
   const turnOf = (wing: string) =>
@@ -737,9 +741,10 @@ export function* stationRoomSteps(
     drawn.push({
       side,
       full: drawSide(side, false, initialFar, initialSlotNode, true),
-      low: fromSpace
-        ? undefined
-        : drawSide(side, true, initialFar, initialSlotNode, true),
+      low:
+        fromSpace || lenses
+          ? undefined
+          : drawSide(side, true, initialFar, initialSlotNode, true),
     });
     yield node;
   }

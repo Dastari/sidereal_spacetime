@@ -231,9 +231,7 @@ export function writeStation(ctx: Context, args: Placed) {
   if (!/^[a-z0-9][a-z0-9-]{2,62}$/.test(args.stationId))
     fail("Station ID must be 3-63 lower-case letters, digits or '-'");
   // An older revision still loads as the one that ships now, but nobody places it any more.
-  if (
-    stationStructureFor(ctx.db, args)?.plan.revision !== args.planRevision
-  )
+  if (stationStructureFor(ctx.db, args)?.plan.revision !== args.planRevision)
     fail("Unknown station plan revision");
   if (!db.worldSystem.id.find(args.systemId)) fail("Unknown system");
   if (![args.x, args.y, args.heading].every(Number.isFinite))

@@ -113,7 +113,12 @@ const IN = { in: ["in"], out: [] as string[] },
 test.each([
   ["the small starter ship to a side berth", "fed.s.wren", "N2", IN],
   ["a large ship to a side berth", "fed.l.bastion", "L1", BOTH],
-  ["the ship with the weakest thrusters to a landing pad", "rj.l.maw", "P2", NONE],
+  [
+    "the ship with the weakest thrusters to a landing pad",
+    "rj.l.maw",
+    "P2",
+    NONE,
+  ],
   ["the small starter ship to a landing pad", "fed.s.wren", "P1", IN],
   ["a large ship to a landing pad", "fed.l.bastion", "P2", IN],
   ["a ship that is weak to the side to a landing pad", "ind.m.mule", "P1", IN],

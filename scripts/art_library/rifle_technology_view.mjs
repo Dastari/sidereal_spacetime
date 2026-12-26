@@ -80,6 +80,90 @@ const gun = async (s, id, t, lod = "lod0") => {
 };
 // Model centre, width and working ends in the Blender authoring grid.
 const views = {
+  "drover-ballistic": [
+    "Drover",
+    4.22,
+    3.83,
+    32.45,
+    7.78,
+    4.22,
+    3.83,
+    8.19,
+    1.62,
+  ],
+  "turnstile-ballistic": [
+    "Turnstile",
+    3.29,
+    3.85,
+    32.39,
+    6.65,
+    3.29,
+    3.85,
+    8.19,
+    1.88,
+  ],
+  "outrider-ballistic": [
+    "Outrider",
+    6.32,
+    3.93,
+    33.05,
+    12.02,
+    6.32,
+    3.93,
+    8.19,
+    1.76,
+  ],
+  "sally-ballistic": ["Sally", 4.37, 3.71, 33.84, 8.2, 4.37, 3.71, 8.19, 1.85],
+  "culvert-ballistic": [
+    "Culvert",
+    5.7,
+    4.07,
+    33.51,
+    10.64,
+    5.7,
+    4.07,
+    8.19,
+    2.06,
+  ],
+  "traverse-ballistic": [
+    "Traverse",
+    6.37,
+    4.96,
+    36.49,
+    11.49,
+    6.37,
+    4.96,
+    8.19,
+    1.79,
+  ],
+
+  "postern-ballistic": [
+    "Postern",
+    3.74,
+    2.42,
+    29.21,
+    4.4,
+    3.74,
+    2.42,
+    7.34,
+    1.32,
+  ],
+  "hasp-ballistic": ["Hasp", 3.72, 3.36, 32.61, 3.72, 3.72, 3.36, 8.19, 1.4],
+  "mandrel-ballistic": [
+    "Mandrel",
+    4.6,
+    4.25,
+    33.4,
+    5.33,
+    4.6,
+    3.44,
+    8.19,
+    1.63,
+  ],
+  "wicket-ballistic": ["Wicket", 3.5, 2.24, 28.58, 4.37, 3.5, 2.24, 6.99, 1.91],
+  "tenon-ballistic": ["Tenon", 5.37, 2.76, 28.72, 8.49, 5.37, 2.76, 7.54, 1.83],
+  "gantry-ballistic": ["Gantry", 6.92, 3.2, 31.62, 10.6, 6.92, 3.2, 8.19, 1.44],
+
   smg: ["Submachine gun", 4.6, 2.5, 32.8, 10.85, 4.6, 2.37],
   "compact-carbine": ["Compact carbine", 5.66, 2.26, 39.75, 11.55, 5.66, 2.26],
   "utility-cutter": ["Utility cutter", 6.8, 0.3, 29.66, 10, 6.8, 0.3],
@@ -167,7 +251,8 @@ function damaged(s, a, t, laser) {
     mat.specularColor = Color3.Black();
     m.material = mat;
   };
-  const side = a.item.id === "heavy-gun" ? 2.83 : 2.09;
+  const side =
+    views[a.item.id]?.[8] ?? (a.item.id === "heavy-gun" ? 2.83 : 2.09);
   const baseHeight = 32 * cover.position.y;
   wire(side, y, 8.22, 0.3, 0.31, 3.1, 0.18, "#312127");
   wire(side, y + 0.93, 6.1, 0.29, 0.31, 1.94, 0.84, "#382421");
@@ -312,23 +397,27 @@ export async function inspection(pair) {
             [1, 0.08, -0.09],
             new V(
               0,
-              j === 1 ? views[id][6] / 32 : 0.26,
+              j === 1 ? views[id][6] / 32 : (views[id][7] ?? 8.32) / 32,
               -(j === 1 ? views[id][5] : views[id][4]) / 32,
             ),
             j === 1
-              ? [
-                  "rail-rifle",
-                  "revet-ballistic",
-                  "smg",
-                  "compact-carbine",
-                ].includes(id)
-                ? 2.31
-                : id === "pistol"
-                  ? 1.55
-                  : id === "heavy-gun"
-                    ? 1.34
-                    : 0.96
-              : 0.86,
+              ? views[id][7]
+                ? views[id][3] / 15
+                : [
+                      "rail-rifle",
+                      "revet-ballistic",
+                      "smg",
+                      "compact-carbine",
+                    ].includes(id)
+                  ? 2.31
+                  : id === "pistol"
+                    ? 1.55
+                    : id === "heavy-gun"
+                      ? 1.34
+                      : 0.96
+              : views[id][7]
+                ? Math.min(1.09, views[id][3] / 32)
+                : 0.86,
           );
         await s.scene.whenReadyAsync();
         s.scene.render();

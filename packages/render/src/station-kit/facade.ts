@@ -121,9 +121,7 @@ function zones({ length, decks }: FacadeSpec): Zone[] {
       .filter((x, i, all) => i === 0 || !near(x, all[i - 1]!)),
     out: Zone[] = [];
   const look = (s: FacadeStretch | undefined) =>
-    s
-      ? `${s.behind}|${!!s.glass}|${!!s.tall}|${s.code ?? ""}`
-      : "";
+    s ? `${s.behind}|${!!s.glass}|${!!s.tall}|${s.code ?? ""}` : "";
   for (let i = 0; i + 1 < cuts.length; i++) {
     const [from, to] = [cuts[i]!, cuts[i + 1]!],
       here = decks.map((deck) =>

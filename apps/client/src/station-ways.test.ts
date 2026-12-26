@@ -2,9 +2,7 @@ import { expect, it } from "vitest";
 import { stationWaysView, type StationWaysInput } from "./station-ways";
 import { questLead } from "./quest-lead";
 import { stationNextStep, stationWayTo } from "./station-map-service";
-import {
-  KEYSTONE_PLAN,
-} from "@sidereal/content/station-plan";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import {
@@ -125,10 +123,7 @@ it("leads into the middle of a lift, and says so to somebody in its doors", () =
 });
 
 it("keeps the way from the hangars through the mess free of tables", () => {
-  const pads = stationStructure(
-      KEYSTONE_PLAN.id,
-      KEYSTONE_PLAN.revision,
-    )!,
+  const pads = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
     frame = stationDeckFrame(pads, "k", 2, {
       doors: new Set(pads.plan.doors.map(({ id }) => id)),
     })!,

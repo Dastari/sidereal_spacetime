@@ -3791,6 +3791,16 @@ export const OwnStationAlarmRow = __t.object("OwnStationAlarmRow", {
 });
 export type OwnStationAlarmRow = __Infer<typeof OwnStationAlarmRow>;
 
+export const OwnStationAttack = __t.object("OwnStationAttack", {
+  id: __t.string(),
+  shipId: __t.string(),
+  startedMicros: __t.i64(),
+});
+export type OwnStationAttack = __Infer<typeof OwnStationAttack>;
+
+export const OwnStationAttacks = __t.object("OwnStationAttacks", {});
+export type OwnStationAttacks = __Infer<typeof OwnStationAttacks>;
+
 export const OwnStationBerth = __t.object("OwnStationBerth", {});
 export type OwnStationBerth = __Infer<typeof OwnStationBerth>;
 
@@ -6383,6 +6393,14 @@ export const StationAlarm = __t.object("StationAlarm", {
   untilMs: __t.f64(),
 });
 export type StationAlarm = __Infer<typeof StationAlarm>;
+
+export const StationAttackReport = __t.object("StationAttackReport", {
+  id: __t.string(),
+  shipId: __t.string(),
+  characterId: __t.string(),
+  startedMicros: __t.i64(),
+});
+export type StationAttackReport = __Infer<typeof StationAttackReport>;
 
 export const StationAttacker = __t.object("StationAttacker", {
   id: __t.string(),

@@ -1,4 +1,4 @@
-/** What each panel shows in the state the station is in now: which way out, which rows are struck out,
+/** What each panel shows in the state the station is in now: which way out, which places are closed,
  * and which way round. Asked once when a panel is made, never once a frame. */
 import {
   PLACE_LOOKS,
@@ -72,7 +72,7 @@ export function panelsNow(
     const { wing, deck } = rooms.get(room)!;
     return { wing, deck, room, at };
   };
-  /** Struck out on the guides. A place in use or behind a busy air lock is still there. */
+  /** Grey on the guides. A place in use or behind a busy air lock is still there. */
   const shut = (id: string) => {
     const state = why.get(id);
     return !!state && state !== "cycling" && PLACE_LOOKS[state].loud;
@@ -123,6 +123,7 @@ export function panelsNow(
     return {
       at,
       aim: step?.aim,
+      toDeck: step?.toDeck,
       metres: step?.distance ?? 0,
       // Who is led to a suit lock must know that no ship waits there.
       exit: berth?.kind === "eva" ? "AIRLOCK" : (step?.goal ?? ""),
@@ -131,6 +132,47 @@ export function panelsNow(
   }
   type Glass = Pick<WorldScreen, "room" | "at" | "facingDeg">;
   const warnings = new WeakMap<Glass, ScreenWarning>();
+  // Only a public room, an advertised berth or a public lift can supply a place name.
+  const publicRoom = (id: string) => {
+    const room = rooms.get(id);
+    return room?.access === "public" && !room.secret && room.kind !== "void"
+      ? room
+      : undefined;
+  };
+  const alarmPlace = (
+    now.danger.length ? now.danger : now.closed.map((c) => c.place)
+  )
+    .map(publicRoom)
+    .find(Boolean)?.name;
+  function strip(sign: StationSign): GuideNow["strip"] {
+    if (now.level === "alert") return { level: "alert", place: alarmPlace };
+    if (now.level !== "notice") return;
+    for (const { place } of now.closed) {
+      const room = publicRoom(place);
+      for (const facing of sign.across)
+        for (const { to, more, link } of sign.faces[facing].rows) {
+          if (
+            room &&
+            (to.room === place || more?.some((r) => r.room === place))
+          )
+            return { level: "notice", place: room.name };
+          if (
+            to.berths?.includes(place) &&
+            plan.berths.some((b) => b.id === place && publicRoom(b.room))
+          )
+            return { level: "notice", place: `Berth ${place}` };
+          if (
+            link &&
+            usual.to(placeOfSign(sign), to.room)?.node?.link?.id === place
+          )
+            return {
+              level: "notice",
+              place: link.kind === "stair" ? "Stairs" : "Lift",
+            };
+        }
+    }
+  }
+  const placeOfSign = (sign: StationSign) => place(sign.room, sign.at);
   return {
     now,
     /** A glass faces its reader. Routes and signs use the wing frame and the
@@ -155,6 +197,7 @@ export function panelsNow(
         stationToWing({ ...wing, origin: at, angleDeg: -facing }, way.aim);
       const warning = {
         drill: way.drill,
+        toDeck: way.toDeck,
         airlock: way.exit === "AIRLOCK",
         evacuation: out,
         arrow: aim && signArrow([0, 0], aim, 0),
@@ -174,6 +217,7 @@ export function panelsNow(
       const way = this.way(sign.room, sign.at);
       if (way) return { way };
       return {
+        strip: strip(sign),
         look: near.has(sign.room) ? PANEL_LOOKS.alert : undefined,
         row: changed ? (row, facing) => rowNow(sign, row, facing) : undefined,
       };

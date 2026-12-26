@@ -30,7 +30,8 @@ import { saveShipMotion } from "./ship-place";
 import { shipRestOf } from "./ship-rest";
 import { applyShipStrike } from "./ship-strike";
 import { openToStationAir } from "./station-berths";
-import { noteStationHit } from "./station-defence";
+import { ownStationAttacks } from "./own-station-alerts";
+import { markStationAttack, noteStationHit } from "./station-defence";
 import { setUpShelves } from "./station-economy";
 import { placeOnStation } from "./station-plan-host";
 import { requirePlaceForShip } from "./station-yard";
@@ -487,10 +488,19 @@ it("warns whoever hits it, and shoots back only when they go on", () => {
   hit();
   world.stepWorldTicks(40);
   expect(shots()).toBe(0);
+  expect(run(ownStationAttacks)).toEqual([]);
   for (let i = 0; i < 3; i++) {
     world.advanceMicros(5_000_000n);
     hit();
   }
+  const [report] = run(ownStationAttacks);
+  expect(report).toMatchObject({ shipId: mine() });
+  expect(run(ownStationAttacks, guest)).toEqual([]);
+  const read = (as: Session) =>
+    run((ctx) => worldModule.readStationAttack(ctx, { id: report!.id }), as);
+  read(guest);
+  hit();
+  expect(run(ownStationAttacks)).toEqual([report]);
   expect([...db().stationAttacker.iter()]).toMatchObject([
     { stationId: mine(), shipId: theirs },
   ]);
@@ -501,6 +511,15 @@ it("warns whoever hits it, and shoots back only when they go on", () => {
   world.advanceMicros(400_000_000n);
   world.stepWorldTicks(4);
   expect([...db().stationAttacker.iter()]).toEqual([]);
+  // The first report outlives the mark. A later fight earns a new report,
+  // even if the first is still unread. A retry cannot clear the second one.
+  operator((ctx) => markStationAttack(ctx, mine(), theirs));
+  expect(run(ownStationAttacks)).toHaveLength(2);
+  read(owner);
+  read(owner);
+  expect(run(ownStationAttacks)).toHaveLength(1);
+  world.advanceMicros(400_000_000n);
+  world.stepWorldTicks(4);
 }, 120_000);
 
 it("is sold with nobody in it, and what lay in it waits at the Freight exchange", () => {

@@ -516,6 +516,12 @@ export type GameUIState = {
   /** On a station: why the door or gate in front stays shut. At the helm: that
    * a station holds this ship for an attacker. */
   stationNotice?: StationWayNotice;
+  stationAttackReport?: {
+    id: string;
+    name: string;
+    startedMs: number;
+    place?: { x: number; y: number; gate: boolean };
+  };
   /** On a station, for its staff: the lock or gate in reach. */
   stationStaff?: StationStaffControl;
   /** At the lock of a ship's own hangar. */
@@ -680,6 +686,7 @@ export type GameUIActions = FireActions &
       Pick<DockingPanelState, "phase" | "control" | "flies"> | undefined;
     /** "Step done", for a few seconds. */
     questNotice?: () => QuestNoticeView | undefined;
+    readStationAttack?: (id: string) => void;
     /** Follow or stop following one, and let the marker lead to one, at the edge of the screen. */
     questTracker?: { follow(id: string): void; choose(id: string): void };
     /** The quest window at one lead. */
@@ -2710,6 +2717,35 @@ export function createGameUI(
         h: QUEST_NOTICE_H,
       };
       drawQuestNotice(ui, stepRect, stepDone);
+    } else if (showStatus && state.stationAttackReport) {
+      const { id, name, startedMs, place } = state.stationAttackReport;
+      const dismiss = () => currentActions.readStationAttack?.(id);
+      const left = Math.max(gainLeft, berth && w >= 700 ? 306 : 0),
+        width = Math.min(480, w - left - 24);
+      stepRect = {
+        x: Math.max(left + 12, (w - width) / 2),
+        y: messageTop,
+        w: width,
+        h: 0,
+      };
+      stepRect.h = drawBanner(ui, "station-attack", stepRect, {
+        title: "Station attacked",
+        text: nameText(name) + " · " + new Date(startedMs).toLocaleString(),
+        tone: "danger",
+        dismiss,
+        actions: [
+          {
+            id: "map",
+            label: place?.gate ? "Map to gate" : "Map",
+            disabled: !state.tactical || !place,
+            action: () => {
+              if (!place) return;
+              tactical.show(state, { ...place, across: 1000 });
+              if (tactical.open) dismiss();
+            },
+          },
+        ],
+      });
     }
     const lock = airlockStatus();
     let readings: Rect | undefined;

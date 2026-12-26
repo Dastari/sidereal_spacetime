@@ -151,6 +151,7 @@ export function createStationVessel(
     withPeople?: (draw: (meshes: readonly AbstractMesh[]) => void) => void;
     /** Draws the pages on the terminals and boards. Without it there are none. */
     pageDrawing?: (screen: WorldScreen) => ScreenDrawing;
+    signKit?: import("../station-signs/print").SignKit;
   } = {},
 ) {
   let live = false;
@@ -253,6 +254,7 @@ export function createStationVessel(
     if (disposed) return;
     try {
       signs = attachStationSigns(scene, parent, view, {
+        signKit: options.signKit,
         factionId: input.factionId,
         furnished: !!options.pieces?.dress,
       });
