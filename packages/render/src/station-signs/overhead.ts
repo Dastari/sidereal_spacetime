@@ -763,10 +763,10 @@ export function supplyBoard(
       { align: "right", layer: 1 },
     );
     page.text(
-      fitText(supplyLine(ship).toUpperCase(), 0.2, right - left),
+      fitText(supplyLine(ship).toUpperCase(), 0.24, right - left),
       left,
       top - 0.85,
-      0.2,
+      0.24,
       ship.news === "lost" ? TONE.warn : QUIET,
       { layer: 1 },
     );
