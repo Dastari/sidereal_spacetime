@@ -73,16 +73,13 @@ export function createObjectOutline(scene: Scene) {
     width: Math.max(1, engine.getRenderWidth()),
     height: Math.max(1, engine.getRenderHeight()),
   });
-  const mask = new RenderTargetTexture(
-    "object-outline-mask",
-    size(),
-    scene,
-    false,
-    true,
-    undefined,
-    false,
-    Texture.BILINEAR_SAMPLINGMODE,
-  );
+  const mask = new RenderTargetTexture("object-outline-mask", size(), scene, {
+    generateMipMaps: false,
+    samplingMode: Texture.BILINEAR_SAMPLINGMODE,
+    // Re-entering the ship creates a new picker, usually with no
+    // selection. Allocate its full-size colour and depth only on use.
+    delayAllocation: true,
+  });
   mask.clearColor = new Color4(0, 0, 0, 1);
   mask.renderParticles = false;
   mask.renderSprites = false;
@@ -138,7 +135,7 @@ export function createObjectOutline(scene: Scene) {
     maskRendered = true;
   });
   const resize = engine.onResizeObservable.add(() => {
-    mask.resize(size());
+    if (mask.renderTarget) mask.resize(size());
     maskRendered = false;
   });
   const active = () => meshes.length > 0;
@@ -179,6 +176,7 @@ export function createObjectOutline(scene: Scene) {
     covering = preview ? [] : covers.filter((mesh) => !own.has(mesh));
     mask.renderList = [...covering, ...meshes];
     if (!active()) return detach();
+    if (!mask.renderTarget) mask.resize(size());
     for (const mesh of meshes) mask.setMaterialForRendering(mesh, material);
     for (const mesh of covering)
       mask.setMaterialForRendering(mesh, coverMaterial);

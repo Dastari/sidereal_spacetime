@@ -125,6 +125,15 @@ describe("the outline of what shows", () => {
       },
     };
   };
+  it("allocates an outline target only when something is selected", () => {
+    const { outline } = run();
+    const mask = scene.textures.find((t) => t.name === "object-outline-mask")!;
+    engine.onResizeObservable.notifyObservers(engine);
+    expect(mask.getInternalTexture()).toBeNull();
+    outline.select([[box("selected", 0)]]);
+    expect(mask.getInternalTexture()).toBeTruthy();
+    outline.dispose();
+  });
   it("goes away with the thing behind a wall, and comes back", () => {
     const thing: Mesh[] = [box("thing", -4, 1, 1)],
       wall = box("wall", 4),
