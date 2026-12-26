@@ -183,6 +183,21 @@ test("another player's screen shows that it is in use and nothing of theirs", ()
   expect(said).toEqual(["SHOP", "In use"]);
 });
 
+test("a glass that gets a larger canvas in use is painted on that one", () => {
+  const { host, said } = open("shop", SAMPLE_SIZES[4], "plain", "nobody"),
+    larger = paper(),
+    size = SAMPLE_SIZES[4];
+  said.length = 0;
+  host.paint(
+    larger.g,
+    canvasPixels(size, "use"),
+    sampleScreen(size, "plain", "shop"),
+    0,
+  );
+  expect(larger.said).toContain("Rifles");
+  expect(said).toEqual([]);
+});
+
 test("press a tile, go back, and leave with Escape", () => {
   const page = open("shop", SAMPLE_SIZES[4], "corsair");
   page.press("tile-kind-Rifles");

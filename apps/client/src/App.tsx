@@ -364,7 +364,10 @@ import {
 } from "./ship-tips";
 import { stationGunTips } from "./station-gun-tips";
 import { gunsOfStation } from "@sidereal/sim/ship-ammo-store";
-import { stationThingText } from "@sidereal/content/station-things";
+import {
+  readStationThingId,
+  stationThingText,
+} from "@sidereal/content/station-things";
 import {
   beamForScene,
   pilesForScene,
@@ -1150,7 +1153,11 @@ export default function App({
     if (!c) return;
     // The page of a screen is a window of the player's on a glass in the world.
     const onScreen = readScreenPanel(shownPanel),
-      servicePanel = onScreen?.panel ?? shownPanel;
+      servicePanel = onScreen?.panel ?? shownPanel,
+      machine =
+        onScreen?.page === "machine"
+          ? readStationThingId(onScreen.id)?.id
+          : undefined;
     const invalidate = () => {
       gui.current?.invalidate();
       if (onScreen) pageScreens.changed();
@@ -1297,7 +1304,7 @@ export default function App({
           return openMachineService(
             connection,
             closeServicePanel,
-            () => fixture.current?.id ?? "",
+            () => machine ?? fixture.current?.id ?? "",
             Date.now,
             async (containerId) => {
               await untilOpen(containerId);
@@ -1351,9 +1358,12 @@ export default function App({
     }
     const source =
       onScreen && "page" in service
-        ? (service.page as (options: PageOptions) => ScreenSource)({
+        ? (service.page as (options: PageOptions) => ScreenSource | undefined)({
             jobsOnly: onScreen.page === "jobs",
-            window: () => setServicePanel(onScreen.panel),
+            window: () =>
+              machine
+                ? openFixture({ id: machine, service: "machine", label: "" })
+                : setServicePanel(onScreen.panel),
             change: invalidate,
           })
         : undefined;
@@ -5110,6 +5120,16 @@ export default function App({
       };
     return asked.current.here;
   };
+  /** The page of the thing whose window is open, and why it cannot be used. */
+  const screenOf = (id: string) => {
+    const thing = readPageThing(tipsOnce()?.object(id)),
+      place =
+        thing?.place ??
+        screenPlaces.current.find(
+          (screen) => pageScreenThing(screen.id) === id,
+        );
+    return place && { place, far: thing?.far };
+  };
   useEffect(() => {
     if (!c) return;
     // Which screen can be used from where the player stands.
@@ -5118,7 +5138,8 @@ export default function App({
         renderer = view.current,
         open = servicePanelOpen.current,
         here =
-          renderer?.hasPageScreens() &&
+          renderer &&
+          (selectedObject || renderer.hasPageScreens()) &&
           !entryBlocked.current &&
           !loadingRef.current &&
           (!open || !!readScreenPanel(open))
@@ -6187,16 +6208,15 @@ export default function App({
                   nearPage: pageScreens.near,
                   eachFrame: pageScreens.tick,
                   objectDetails: {
-                    page: (ui, id, r) => {
-                      const place = screenPlaces.current.find(
-                        (screen) => pageScreenThing(screen.id) === id,
-                      );
-                      if (!place) return;
-                      const about = readPageThing(tipsOnce()?.object(id));
-                      pageScreens.inspect(ui, r, {
-                        place,
-                        far: about ? about.far : "Go to the screen to use it.",
-                      });
+                    page: {
+                      shape(id) {
+                        const place = screenOf(id)?.place;
+                        return place && place.heightM / place.widthM;
+                      },
+                      draw(ui, id, r) {
+                        const { place, far } = screenOf(id) ?? {};
+                        if (place) pageScreens.inspect(ui, r, place, far);
+                      },
                     },
                     preview: (id, invalidate) =>
                       view.current?.objectPreview(id, invalidate),

@@ -5,7 +5,7 @@ import { stationRacks } from "@sidereal/sim/station-racks";
 import { stationStructure } from "@sidereal/sim/station-structure";
 import { holdsWeapons } from "@sidereal/sim/storage-shortcuts";
 import { expect, test } from "vitest";
-import { readObjectTip } from "./object-tip";
+import { pointerOffers, readObjectTip } from "./object-tip";
 import { pageScreenThing, readScreenPanel } from "./page-screens";
 import { rackShortcutsOf } from "./scoped-cargo";
 import { droneName } from "./station-arena";
@@ -132,6 +132,7 @@ test("the wall of screens in the security room goes to the next camera and back"
 });
 
 test("the terminal of a shop and the board of its jobs open their page, each from its own place", () => {
+  let lit = false;
   const station = stationStructure("keystone", 1)!,
     offers = (id: string, metresBefore: number) => {
       const place = stationPageScreens(station).find((p) => p.id === id)!,
@@ -152,6 +153,10 @@ test("the terminal of a shop and the board of its jobs open their page, each fro
             ware: () => undefined,
           },
         });
+      lit = pointerOffers(
+        { ...tips, at, actor: { pose: "standing" } },
+        pageScreenThing(id),
+      );
       return tips.object(pageScreenThing(id))!.offers.map((offer) => ({
         near: !offer.blocked && offer.distanceM <= offer.reachM,
         page: offer.run.kind === "panel" && readScreenPanel(offer.run.panel),
@@ -166,7 +171,9 @@ test("the terminal of a shop and the board of its jobs open their page, each fro
       },
     },
   ]);
-  expect(offers("page:orion-quartermaster", 4)[0]!.near).toBe(false);
+  // From across the room it only lights up under the pointer.
+  expect(offers("page:orion-quartermaster", 9)[0]!.near).toBe(false);
+  expect(lit).toBe(true);
   expect(offers("page:orion-quartermaster:board", 2.5)).toMatchObject([
     { near: true, page: { page: "jobs" } },
   ]);

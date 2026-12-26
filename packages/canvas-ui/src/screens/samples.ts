@@ -235,9 +235,8 @@ export function sampleSource(id: string, change: () => void): ScreenSource {
   if (id === "machine") {
     const bench = createMachineBench(MACHINE_BENCHES["small-smelter"]);
     return createMachineSource(
-      () => bench.view(),
-      bench.actions,
-      {},
+      () => ({ view: bench.view(), actions: bench.actions }),
+      () => ({}),
       {
         ...{ change, window() {} },
       },

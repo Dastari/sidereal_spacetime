@@ -27,21 +27,68 @@ import { stationThingId } from "@sidereal/content/station-things";
 import type { WorldScreen } from "@sidereal/content/world-screens";
 import type { PageKind, PageScreenPlace } from "@sidereal/sim/page-screens";
 import type { TipBox, TipObject, TipOffer } from "./object-tip";
-import { shopPanel } from "./station-shop-service";
+import { shopOfPanel, shopPanel } from "./station-shop-service";
 
-/** The screen that a nearby thing is, and whether the player may use it from here. */
+/** Which page a device has on the screen it carries, by what it opens. A new kind of
+ * device gets its page here and nowhere else. `panel`: another window than its own. */
+const DEVICE_PAGES: Readonly<
+  Record<string, Pick<InspectedScreen, "page" | "theme"> & { panel?: string }>
+> = {
+  /** Smelters and every other machine of a line. */
+  "fixture machine": { page: "machine", theme: "plain" },
+  /** The consoles of the own ship. */
+  "object component-control": {
+    ...{ page: "power", theme: "plain", panel: "ship-systems" },
+  },
+  /** A kiosk, or a counter nobody stands behind. */
+  "shop shop": { page: "shop", theme: "market" },
+};
+function deviceOffer(offer: TipOffer) {
+  const { run } = offer,
+    shop = run.kind === "panel" ? shopOfPanel(run.panel)?.shopId : undefined,
+    [what, about, panel] =
+      run.kind === "fixture"
+        ? [`fixture ${run.action.service}`, run.action.id, run.action.service]
+        : run.kind === "object"
+          ? [`object ${run.action}`, "", ""]
+          : shop && run.kind === "panel"
+            ? [`shop ${offer.id}`, shop, run.panel]
+            : [],
+    found = what && DEVICE_PAGES[what];
+  return found && { about: about!, ...found, panel: found.panel ?? panel! };
+}
+/** The page of a nearby thing, and whether the player may use it from here. */
 export function readPageThing(thing: TipObject | undefined) {
-  const use = thing?.offers.find(({ id }) => id === "use-screen"),
-    panel = use?.run.kind === "panel" ? use.run.panel : "",
-    about = readScreenPanel(panel);
-  if (!use || !about) return undefined;
-  const far =
-    use.distanceM > use.reachM
-      ? "Go to the screen to use it."
-      : use.blocked
-        ? use.refusal || "It cannot be used from here."
-        : undefined;
-  return { ...{ id: about.id, panel, far } };
+  for (const offer of thing?.offers ?? []) {
+    const screen =
+        offer.run.kind === "panel"
+          ? readScreenPanel(offer.run.panel)
+          : undefined,
+      device = screen ? undefined : deviceOffer(offer);
+    if (!screen && !device) continue;
+    const far =
+      offer.distanceM > offer.reachM
+        ? "Too far away. Go closer to use it."
+        : offer.blocked || offer.refusal
+          ? offer.refusal || "It cannot be used from here."
+          : undefined;
+    if (screen)
+      return {
+        ...{ id: screen.id, panel: (offer.run as { panel: string }).panel },
+        far,
+      };
+    const { panel, ...shown } = device!,
+      { id, name } = thing!;
+    return {
+      ...{ id, panel: screenPanel(id, shown.page, panel), far },
+      // As large as the panel on its front, for the size of its letters.
+      place: {
+        ...{ ...shown, id, name, reachM: offer.reachM },
+        ...{ widthM: 0.64, heightM: 0.36 },
+      } satisfies InspectedScreen,
+    };
+  }
+  return undefined;
 }
 /** What a window needs to be a page as well. */
 export interface PageOptions {
@@ -63,6 +110,7 @@ const NAMES: Readonly<Record<PageKind, string>> = {
   shop: "Shop terminal",
   jobs: "Job board",
   power: "Power console",
+  machine: "Machine",
 };
 /** What the window about a screen says beside its page. */
 export const pageScreenDetails = (
@@ -72,7 +120,6 @@ export const pageScreenDetails = (
   placementId: pageScreenThing(place.id),
   ...{ name: NAMES[place.page], category: "Screen", stats: [], actions: [] },
   distance: Math.hypot(place.at[0] - from.x, place.at[1] - from.y),
-  page: { shape: place.heightM / place.widthM },
 });
 /** A terminal as something to point at and to use with the key. */
 export function pageScreenTip(
@@ -91,6 +138,8 @@ export function pageScreenTip(
     ];
   return {
     ...{ id: pageScreenThing(place.id), name: NAMES[place.page], box },
+    // Its frame lights up under the pointer from across the room as well.
+    farOff: at.distanceM > place.reachM,
     offers: [
       {
         ...{ id: "use-screen", verb: "screen", label: "Use the screen" },
@@ -118,6 +167,7 @@ function roomPage(
   if (shows.kind !== "page") return { title: "", icon: "dash" };
   const { page, about = "" } = shows;
   if (page === "power") return powerRoomPage;
+  if (page === "machine") return { title: NAMES.machine, icon: "smelter" };
   return page === "jobs"
     ? jobsRoomPage(
         jobsAt(about).map(({ kind, pay, patrol }) => ({
@@ -148,22 +198,25 @@ export type ScreenSound =
  * the window about it only. */
 export type ScreenStand = "used" | "here" | "window";
 /** A screen as the window about it shows it. */
-export interface InspectedScreen {
-  place: PageScreenPlace;
-  /** Why it cannot be used now: its page for everybody is shown, with this. */
-  far?: string;
-}
+export type InspectedScreen = Pick<
+  PageScreenPlace,
+  "id" | "page" | "about" | "theme" | "widthM" | "heightM" | "reachM"
+> & { name?: string };
 /** How often it is looked again what stands before a glass. */
 const LOOK_MS = 100;
 
 /** What a screen says to somebody who only looks at it from far. */
-function farSource(read: () => RoomPage, why: string): ScreenSource {
+function farSource(
+  read: () => RoomPage,
+  why: string,
+  name?: string,
+): ScreenSource {
   return {
     sheet() {
       const page = read(),
         now = { ...page, ...page.turns?.[0] };
       return {
-        ...{ id: "far", title: now.title, icon: now.icon, text: why },
+        ...{ id: "far", title: name ?? now.title, icon: now.icon, text: why },
         ...(now.picture && {
           picture: (ui, r) => now.picture!(ui, r, 0),
         }),
@@ -290,11 +343,12 @@ export function createPageScreens(options: {
   }
 
   /** The page of a screen in the window about it, laid out for that frame. */
-  function inspected({ place, far }: InspectedScreen) {
+  function inspected(place: InspectedScreen, far: string | undefined) {
     const canvas = document.createElement("canvas"),
       g = canvas.getContext("2d")!,
-      about = place.about,
+      { about, name = NAMES[place.page] } = place,
       screen: WorldScreen = {
+        ...{ deck: 0, room: "", at: [0, 0, 0], facingDeg: 0, leanDeg: 0 },
         ...{ ...place, owner: { kind: "station", id: "" }, pixelsWide: 0 },
         ...{ brightness: 1, shape: "flat", readM: place.reachM },
         ...{ shows: { kind: "page", page: place.page, about }, viewer: "own" },
@@ -303,7 +357,7 @@ export function createPageScreens(options: {
     const host = createScreenPage({
       view: () =>
         far !== undefined
-          ? createSheetView(farSource(read, far), () => {})
+          ? createSheetView(farSource(read, far, place.name), () => {})
           : viewOf(place.id),
       room: read,
       reducedMotion: options.reducedMotion,
@@ -348,7 +402,7 @@ export function createPageScreens(options: {
         paint();
         ui.ctx.drawImage(canvas, r.x, r.y, r.w, r.h);
         ui.hits.push({
-          ...{ id: "screen-page", label: nameText(NAMES[place.page]), rect: r },
+          ...{ id: "screen-page", label: nameText(name), rect: r },
           ...{ guest: input, surface: true, skipTab: true },
         });
       },
@@ -422,11 +476,16 @@ export function createPageScreens(options: {
       return how === "used" ? display : undefined;
     },
     /** The window about a screen has this room for its page. */
-    inspect(ui: CanvasUI, r: Rect, about: InspectedScreen) {
-      const key = `${about.place.id}|${about.far}`;
-      if (frame?.key !== key) {
+    inspect(
+      ui: CanvasUI,
+      r: Rect,
+      place: InspectedScreen,
+      /** Why it cannot be used now: its page for everybody is shown, with this. */
+      far?: string,
+    ) {
+      if (frame?.key !== `${place.id}|${far}`) {
         frame?.host.dispose?.();
-        frame = inspected(about);
+        frame = inspected(place, far);
       }
       frame.draw(ui, r);
     },

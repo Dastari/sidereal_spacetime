@@ -4,6 +4,7 @@ import { MACHINE_STATES } from "../../machines/status";
 import { drawItemArt, type MachineArt } from "../../machines/parts";
 import { nameText } from "../../kit/display/text";
 import type { MachineItem } from "../../machines/view";
+import type { CanvasUI } from "../../toolkit";
 import type {
   ScreenArt,
   ScreenKeyButton,
@@ -21,9 +22,9 @@ const TONES: Partial<Record<string, ScreenTone>> = {
 };
 
 export function createMachineSource(
-  read: () => MachineView,
-  actions: MachineActions,
-  art: MachineArt,
+  /** The machine as it is now, and what this person may do with it. */
+  look: () => { readonly view: MachineView; readonly actions: MachineActions },
+  art: (ui: CanvasUI) => MachineArt,
   options: { readonly window?: () => void; readonly change: () => void },
 ): ScreenSource {
   let choosing = false;
@@ -39,13 +40,13 @@ export function createMachineSource(
   const picture =
     (item: MachineItem): ScreenArt =>
     (ui, r) =>
-      drawItemArt(ui, r, item, art);
+      drawItemArt(ui, r, item, art(ui));
   const share = (v: MachineView) =>
     v.state === "working" && v.remainingMs !== undefined && v.seconds > 0
       ? Math.min(1, Math.max(0, 1 - v.remainingMs / 1000 / v.seconds))
       : undefined;
 
-  function keysOf(v: MachineView): ScreenKeyButton[] {
+  function keysOf(v: MachineView, actions: MachineActions): ScreenKeyButton[] {
     const key = (
       id: string,
       label: string,
@@ -111,7 +112,7 @@ export function createMachineSource(
         ]
       : collect;
   }
-  function home(v: MachineView): ScreenSheet {
+  function home(v: MachineView, actions: MachineActions): ScreenSheet {
     const state = MACHINE_STATES[v.state],
       tiles: ScreenTile[] = v.inputs.map((input) => {
         const stack = v.carried?.find(
@@ -149,18 +150,18 @@ export function createMachineSource(
         label: nameText(v.output.item.name),
         ...{ tone: TONES[state.tone], share: share(v) },
       },
-      ...{ tiles, keys: keysOf(v) },
+      ...{ tiles, keys: keysOf(v, actions) },
     };
   }
   return {
     back,
     wake() {
-      const v = read();
+      const v = look().view;
       return share(v) === undefined ? undefined : 500;
     },
     sheet() {
-      const v = read();
-      if (!choosing) return home(v);
+      const { view: v, actions } = look();
+      if (!choosing) return home(v, actions);
       return {
         ...{ id: "choose", title: "Make", icon: "list-ordered", back },
         tiles: v.recipes.map((product) => {
@@ -181,11 +182,11 @@ export function createMachineSource(
       };
     },
     room() {
-      const v = read(),
+      const v = look().view,
         state = MACHINE_STATES[v.state];
       return {
         ...{ title: v.process, icon: state.icon, tone: TONES[state.tone] },
-        picture: (ui, r) => drawItemArt(ui, r, v.output.item, art),
+        picture: (ui, r) => drawItemArt(ui, r, v.output.item, art(ui)),
         ...(v.output.count
           ? { value: String(v.output.count), word: "ready" }
           : { word: state.label }),

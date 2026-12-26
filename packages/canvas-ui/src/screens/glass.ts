@@ -172,6 +172,7 @@ export function createScreenPage(options: {
 }): ScreenPageHost {
   const glass = createGlass();
   let ui: CanvasUI | undefined,
+    paper: CanvasRenderingContext2D | undefined,
     fit: ScreenFit | undefined,
     size = "",
     worn: ScreenLook | undefined,
@@ -195,6 +196,13 @@ export function createScreenPage(options: {
     page.escape = escape;
     page.scroll = (delta, x, y) => void view?.scroll?.(delta, x, y);
     return page;
+  }
+  function close() {
+    view?.dispose?.();
+    ui?.dispose();
+    view = ui = worn = undefined;
+    size = shown = revision = "";
+    askedMs = -Infinity;
   }
   const whole = () => ({
     ...{ x: 0, y: 0 },
@@ -227,6 +235,11 @@ export function createScreenPage(options: {
       if (kind === "off" || kind === "broken" || kind === "feed") return;
       drawn = screen;
       glass.size(width, height);
+      // A glass in use has a larger canvas than the same glass in the room.
+      if (paper !== g) {
+        close();
+        paper = g;
+      }
       const page = (ui ??= start(g));
       const use = screen.viewer === "own" ? "use" : "room",
         now = fitScreen(screen, use, screen.highPx),
@@ -303,12 +316,7 @@ export function createScreenPage(options: {
     key: (event) =>
       withSkin(ui?.skin, () => glass.send("keydown", { ...event })),
     cursor: () => glass.style.cursor ?? "default",
-    dispose() {
-      view?.dispose?.();
-      view = undefined;
-      ui?.dispose();
-      ui = undefined;
-    },
+    dispose: close,
   };
 }
 const point = (x: number, y: number) => ({
