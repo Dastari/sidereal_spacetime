@@ -563,6 +563,8 @@ export type GameUIState = {
   effectAmount?: number;
   /** A shut visor or a helm that can show it. */
   nightVision?: boolean;
+  /** Wears or holds something with a lamp. */
+  lamp?: boolean;
   /** People on stations make short remarks. */
   chatter?: boolean;
   /** One line in space about what could be done next. */
@@ -1400,6 +1402,7 @@ export function createGameUI(
     const fire = state.shipHud?.fire;
     if (!state.vaultPrompt) hidden.add("climb");
     if (!state.nightVision) hidden.add("night-vision");
+    if (!state.lamp) hidden.add("lamp");
     if (!fire?.missile || fire.missile.variant === "standard")
       hidden.add("lock");
     return {
