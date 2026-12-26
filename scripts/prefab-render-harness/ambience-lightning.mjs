@@ -1,7 +1,8 @@
 /**
  * The lightning of the dark field as numbered pictures, twenty a second, and a list of its strikes, so that
  * sounds can be laid under it. Four views of 15 seconds; each can be taken alone.
- *   node scripts/prefab-render-harness/ambience-lightning.mjs OUT_DIR [--views 0,1,2,3] [--start 272.3] [--port 5463] [--size 960x540]
+ *   node scripts/prefab-render-harness/ambience-lightning.mjs OUT_DIR [--views 0,1,2,3] [--part 1/3] [--start 272.3] [--port 5463] [--size 960x540]
+ * A part of a view goes through the seconds before it with small pictures, so that the parts fit together.
  * Writes OUT_DIR/00000.jpg ... and OUT_DIR/strikes-VIEW.json. Time 0 is picture 0.
  */
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -18,6 +19,7 @@ const FPS = 20,
 const [out, ...rest] = process.argv.slice(2),
   option = (name, fallback) =>
     rest.includes(`--${name}`) ? rest[rest.indexOf(`--${name}`) + 1] : fallback,
+  [part, parts] = option("part", "1/1").split("/").map(Number),
   port = Number(option("port", 5463)),
   /** The first two views have two strikes close by and one deep in the cloud between them. */
   START_S = 1_800_000_000 + Number(option("start", 272.3)),
@@ -81,11 +83,23 @@ try {
       for (let i = 0; i < 3; i++) await __at(${view}, ${n * VIEW_S}, 10);
     })()`);
     let drawn = first - 2;
-    for (let i = first; i < first + VIEW_S * FPS; i++) {
+    const length = (VIEW_S * FPS) / parts,
+      from = first + (part - 1) * length;
+    if (from > first) {
+      await run("__scene.getEngine().setHardwareScalingLevel(8)");
+      for (let i = first; i < from; drawn = i, i += 2)
+        await run(`__at(${view}, ${i / FPS}, ${((i - drawn) * 1000) / FPS})`);
+      await run("__scene.getEngine().setHardwareScalingLevel(1)");
+    }
+    for (let i = from; i < from + length; i++) {
       const name = (k) => `${out}/${String(k).padStart(5, "0")}.jpg`,
         s = i / FPS;
       // Between strikes every second picture stands twice as long.
-      if (i % 2 && !(await run(`__areas.strikes(${START_S + s})`))) {
+      if (
+        i > from &&
+        i % 2 &&
+        !(await run(`__areas.strikes(${START_S + s})`))
+      ) {
         copyFileSync(name(i - 1), name(i));
         continue;
       }
@@ -108,7 +122,7 @@ try {
       }
     }
     writeFileSync(
-      `${out}/strikes-${n}.json`,
+      `${out}/strikes-${n}-${part}.json`,
       JSON.stringify([...strikes.values()], null, 1),
     );
     console.log("view", n, "strikes", strikes.size);
