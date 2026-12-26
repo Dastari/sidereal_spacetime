@@ -1,5 +1,5 @@
-import { themed } from "@sidereal/ui/theme";
 import { berthName, type StationBerth } from "@sidereal/content/station-plan";
+import { themed } from "@sidereal/ui/theme";
 import type { Rect } from "./layout";
 import { controlHeight } from "./kit/display/layout";
 import { choiceRowHeight, drawSwitch } from "./kit/choices/toggles";
