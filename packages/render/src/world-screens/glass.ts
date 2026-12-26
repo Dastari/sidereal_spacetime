@@ -119,6 +119,7 @@ export function createScreenGlass(
   return {
     mesh,
     picture: glass.picture,
+    fade: glass.fade,
     brightness: glass.brightness,
     state: glass.show,
     /** For the glass in use: no cells of the panel over small letters. */

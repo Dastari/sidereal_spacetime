@@ -127,7 +127,7 @@ function open(
   };
   const keys = () =>
     host.ui!.hits.filter((h) => !h.surface && !h.disabled).map((h) => h.id);
-  return { host, said, faults, leave, makeView, press, keys, paint };
+  return { screen, host, said, faults, leave, makeView, press, keys, paint };
 }
 
 test("letters keep 14 real pixels on every glass and monitor, or are left out", () => {
@@ -202,6 +202,26 @@ test("a glass that gets a larger canvas in use is painted on that one", () => {
   );
   expect(larger.said).toContain("Rifles");
   expect(said).toEqual([]);
+});
+
+test("a drill leaves the open shop on the same selection with its controls and way out", () => {
+  const page = open("shop", SAMPLE_SIZES[4], "plain");
+  page.press("tile-kind-Rifles");
+  const keys = page.keys();
+  page.screen.alert = true;
+  page.screen.warning = { drill: true, evacuation: true, arrow: 6 };
+  page.paint();
+  expect(page.said).toContain("DRILL · WAY OUT");
+  expect(page.keys()).toEqual(keys);
+  expect(page.faults).toEqual([]);
+  page.screen.alert = false;
+  page.screen.warning = undefined;
+  page.paint();
+  expect(page.said).toContain("RIFLES");
+  expect(page.said).not.toContain("DRILL · WAY OUT");
+  expect(page.makeView).toHaveBeenCalledOnce();
+  page.press("screen-close");
+  expect(page.leave).toHaveBeenCalledOnce();
 });
 
 test("press a tile, go back, and leave with Escape", () => {
