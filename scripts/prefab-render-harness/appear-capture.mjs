@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Pictures and films of what comes into and goes out of view (packages/render/src/appear-fade.ts), from
  * `mining.html`, which runs the real game renderer. The clock of the page is held, so that every moment is exact.
- *   node scripts/prefab-render-harness/appear-capture.mjs --out DIR [--only ship,rock,film-edge] [--api webgpu]
+ *   node scripts/prefab-render-harness/appear-capture.mjs --out DIR [--only ship,rock,film-edge] [--moments 0,200] [--api webgpu]
  *   ... --cost: frame times with 20 ships at rest and while ten of them fade, and the shaders built meanwhile. */
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -26,7 +26,7 @@ const out = resolve(opt("--out", "output/appear")),
   H = Number(opt("--h", 360)),
   port = Number(opt("--port", 5439)),
   api = opt("--api", "webgl"),
-  MOMENTS = [0, 100, 200, 300, 400, 550];
+  MOMENTS = opt("--moments", "0,100,200,300,400,550").split(",").map(Number);
 mkdirSync(out, { recursive: true });
 const SHIP = "fed.s.wren",
   LIGHT = {
@@ -106,12 +106,12 @@ try {
         hold: () => void (held ??= real()),
         free: () => void (held = undefined),
         /** So many milliseconds later, in pictures of a twentieth of a second. */
-        async pass(ms, step = 50) {
+        async pass(ms, step = 50, after = 2) {
           for (let left = ms; left > 0; left -= step) {
             held += Math.min(step, left);
             await drawn(1);
           }
-          await drawn(2);
+          await drawn(after);
         },
       };
     }`,
@@ -194,7 +194,7 @@ try {
   /** `moment(t)`: what is there at a time, as code of the page. */
   const film = async (name, seconds, moment) => {
     if (!wanted(name)) return;
-    const FPS = 30,
+    const FPS = 25,
       ffmpeg = spawn(
         "ffmpeg",
         [
@@ -208,7 +208,7 @@ try {
     await run("clock.pass(3000, 100)");
     for (let i = 0; i < seconds * FPS; i++) {
       await run(`(${moment})(${i / FPS})`);
-      await run(`clock.pass(${1000 / FPS}, 40)`);
+      await run(`clock.pass(${1000 / FPS}, 40, 1)`);
       const picture = await shoot();
       if (!ffmpeg.stdin.write(picture)) await once(ffmpeg.stdin, "drain");
     }
@@ -229,6 +229,20 @@ try {
         { id: "known", prefab: "${SHIP}", x: 0, y: -260, heading: 0 },
         ...(seen ? [{ id: "new", prefab: "${SHIP}", x, y: 58, heading: -Math.PI / 2 }] : []),
       ];
+      m.show();
+    }`,
+  );
+  await film(
+    "film-rock",
+    4,
+    `(t) => {
+      const m = __mining, x = -40 + 20 * t;
+      m.region = undefined;
+      m.piles = [];
+      m.camera = { at: [x, 60, 0], radius: 60, beta: 0.5, alpha: -Math.PI / 2 };
+      m.others = [];
+      m.bodies = [[-26, 66, 5, 3], [-2, 54, 7, 4], [22, 68, 4, 6]].flatMap(([at, y, size, seed]) =>
+        Math.abs(at - x) < 21 ? [m.rock("r" + at, at, y, size, "iron", seed)] : []);
       m.show();
     }`,
   );

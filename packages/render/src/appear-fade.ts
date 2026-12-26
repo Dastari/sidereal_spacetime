@@ -86,6 +86,22 @@ export function takeTurns(from?: TransformNode, to?: TransformNode) {
   to?.setEnabled(true);
 }
 
+/** Lines of a shader for the main part of a fragment: `name` says when this pixel of the screen fills up,
+ * over 0 to 1. A pixel shows while `name` is under the share that is there. All that opens or fades in dots
+ * takes this one order: of two at once on the same thing the smaller share counts, never a mixture. */
+export function dotOrder(name: string, language: ShaderLanguage) {
+  const gpu = language === ShaderLanguage.WGSL,
+    v2 = gpu ? "vec2f" : "vec2",
+    at = gpu ? "fragmentInputs.position.xy" : "gl_FragCoord.xy",
+    pixel = name + "At",
+    // The order in which a block of two by two pixels fills: 0, 2, 3, 1.
+    two = (p: string) =>
+      `fract(floor(${p}.x) * 0.5 + floor(${p}.y) * floor(${p}.y) * 0.75)`;
+  return `
+  ${gpu ? `let ${pixel}` : `vec2 ${pixel}`} = ${gpu ? `floor(${at}) % ${v2}(8.0)` : `mod(floor(${at}), 8.0)`};
+  ${gpu ? `let ${name}` : `float ${name}`} = ${two(pixel)} + 0.25 * ${two(`(${pixel} * 0.5)`)} + 0.0625 * ${two(`(${pixel} * 0.25)`)} + ${0.5 / DOTS};`;
+}
+
 const NAME = "AppearFade";
 class AppearFade extends MaterialPluginBase {
   constructor(material: Material) {
@@ -140,24 +156,16 @@ ${out} = ${out} * ${1 / STEP}.0;
       };
     }
     if (type !== "fragment") return null;
-    const v2 = gpu ? "vec2f" : "vec2",
-      far = gpu ? "fragmentInputs.vAppear" : "vAppear",
-      at = gpu ? "fragmentInputs.position.xy" : "gl_FragCoord.xy",
-      set = (kind: "float" | "vec2", name: string, to: string) =>
-        gpu ? `let ${name} = ${to};` : `${kind} ${name} = ${to};`,
-      // The order in which a block of two by two pixels fills: 0, 2, 3, 1.
-      two = (p: string) =>
-        `fract(floor(${p}.x) * 0.5 + floor(${p}.y) * floor(${p}.y) * 0.75)`;
+    const far = gpu ? "fragmentInputs.vAppear" : "vAppear";
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: varying,
       CUSTOM_FRAGMENT_MAIN_BEGIN: `
 #ifdef APPEARS
 if (${far} != 0.0) {
-  ${set("vec2", "afAt", gpu ? `floor(${at}) % ${v2}(8.0)` : `mod(floor(${at}), 8.0)`)}
-  ${set("float", "afDot", `floor(${DOTS}.0 * (${two("afAt")} + 0.25 * ${two("(afAt * 0.5)")} + 0.0625 * ${two("(afAt * 0.25)")}) + 0.5)`)}
-  ${set("float", "afShown", `abs(${far}) - 1.5`)}
+  ${dotOrder("afDot", language)}
+  ${gpu ? "let" : "float"} afShown = (abs(${far}) - 1.0) / ${DOTS}.0;
   if (${far} > 0.0) { if (afDot > afShown) { discard; } }
-  else if (${DOTS - 1}.0 - afDot > afShown) { discard; }
+  else if (1.0 - afDot > afShown) { discard; }
 }
 #endif
 `,
