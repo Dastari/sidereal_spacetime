@@ -18,8 +18,13 @@ export interface Lamp {
   /** Linear light. */
   readonly colour: Rgb;
   readonly strength: number;
+  /** The glow round the glass: metres, and how small it may get, as a share of the way to the camera.
+   * Without it one that fits the reach of a ship's lamp. */
+  readonly halo?: { readonly metres: number; readonly least: number };
   /** Lamps of the player's own ship come first. */
   readonly own?: boolean;
+  /** Indoors: metres to the next wall, in WALL_RAYS directions from one edge of the cone to the other. */
+  readonly walls?: () => readonly number[];
 }
 
 /** What stops the light. A ship is a box round each part of its hull, a rock is a ball. */

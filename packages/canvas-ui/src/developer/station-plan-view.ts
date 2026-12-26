@@ -251,7 +251,9 @@ export function createDeveloperStationPlanView(ui: CanvasUI, id: string) {
       }
 
       // Build developer map scene on top of the game's shared `deckScene`.
-      const base = deckScene(plan, activeWing.id, shownDeck);
+      const base = deckScene(plan, activeWing.id, shownDeck, {
+        secrets: true,
+      });
       const districtColor = new Map(
         plan.districts.map((d) => [d.id, d.color] as const),
       );

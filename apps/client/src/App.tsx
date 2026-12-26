@@ -108,6 +108,7 @@ import {
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { openShipSystemsService } from "./ship-systems-service";
 import { refillHere, suppliesAt } from "./ship-supplies";
+import { bodyLamps } from "@sidereal/content/body-lamps";
 import {
   createSpotAim,
   helmLamps,
@@ -412,6 +413,10 @@ import { openComponentControlService } from "./component-control-service";
 import { isCrewHere } from "./component-control-ship";
 import {
   openStationMap,
+  remembersStation,
+  roomsSeen,
+  stationMapOfPanel,
+  stationMapPanel,
   stationRoomHere,
   stationWayTo,
 } from "./station-map-service";
@@ -1189,6 +1194,52 @@ export default function App({
       blocked: () => gui.current?.pointerBlocked() ?? true,
     };
     function openService(connection: NonNullable<typeof c>) {
+      const map = stationMapOfPanel(servicePanel);
+      if (map)
+        return openStationMap({
+          ...map,
+          db: () => connection.db,
+          spot: () => stationSpot.current,
+          take: (fixtureId) =>
+            connection.reducers.takeStationMap({ fixtureId }),
+          guiding: () => stationWayRef.current?.to,
+          questPins: () => quests.pins(),
+          ownShip: () => {
+            const db = connection.db,
+              here = stationSpot.current?.station.stationId;
+            for (const {
+              shipId,
+              stationId,
+              berthId,
+              phase,
+            } of db.ownStationBerth.iter())
+              if (stationId === here && phase === "docked")
+                return {
+                  berth: berthId,
+                  name: db.ownShips.id.find(shipId)?.name ?? "",
+                };
+          },
+          guide: (room) => {
+            const spot = stationSpot.current;
+            setStationWayLit(
+              room && spot
+                ? stationWayTo(
+                    spot,
+                    room,
+                    roomsSeen(connection.db, spot.station.stationId),
+                  )
+                : undefined,
+            );
+            invalidate();
+          },
+          space: () => {
+            closeServicePanel();
+            serviceDisplay.current = undefined;
+            gui.current?.openChart();
+          },
+          close: closeServicePanel,
+          reducedMotion: () => sceneState.current.reducedMotion ?? false,
+        });
       const shop = shopOfPanel(servicePanel);
       if (shop)
         return openStationShopService(connection, shop.shopId, {
@@ -1346,26 +1397,11 @@ export default function App({
               questLogAt.current = undefined;
             },
           };
-        case "station-map":
-          return openStationMap({
-            spot: () => stationSpot.current,
-            guiding: () => stationWayRef.current?.to,
-            questPins: () => quests.pins(),
-            guide: (room) => {
-              const spot = stationSpot.current;
-              setStationWayLit(
-                room && spot ? stationWayTo(spot, room) : undefined,
-              );
-              invalidate();
-            },
-            close: closeServicePanel,
-            reducedMotion: () => sceneState.current.reducedMotion ?? false,
-          });
       }
     }
     const service = openService(c);
     if (!service) {
-      if (servicePanel === "station-map") closeServicePanel();
+      if (stationMapOfPanel(servicePanel)) closeServicePanel();
       return;
     }
     serviceDisplay.current = {
@@ -1578,8 +1614,8 @@ export default function App({
       setStationWayLit(undefined);
   }, [stationRoom]);
   useEffect(() => {
-    if (!stationHere && servicePanelOpen.current === "station-map")
-      closeServicePanel();
+    const map = stationMapOfPanel(servicePanelOpen.current);
+    if (!stationHere && map && !map.station) closeServicePanel();
   }, [!!stationHere, closeServicePanel]);
   const ship =
     c && actor
@@ -2096,8 +2132,9 @@ export default function App({
     () => ({
       ...cosmetics,
       visorOpen: evaSuitRow && !evaSuitRow.helmetSealed,
+      lamp: evaSuitRow?.lamp,
     }),
-    [cosmetics, evaSuitRow?.helmetSealed],
+    [cosmetics, evaSuitRow?.helmetSealed, evaSuitRow?.lamp],
   );
   shopLook.current = { look: cosmetics, reducedMotion };
   const rescued =
@@ -3870,6 +3907,11 @@ export default function App({
     effectAmount,
     nightVision:
       !!bodyReading.current && nightVisionReady(bodyReading.current).ready,
+    lamp:
+      bodyLamps({
+        helmet: wornGear.find((item) => item.slot === "helmet")?.id,
+        hand: wornGear.find((item) => item.slot === "hand")?.id,
+      }).length > 0,
     chatter,
     ideas,
     destinations: bodyDestinations(navigationBodies),
@@ -4530,6 +4572,13 @@ export default function App({
         operationId: createOperationId(),
       });
     });
+  }
+  /** The lamps on helmet and gun. The server says when there is none. */
+  function toggleLamp() {
+    const conn = connection.current;
+    if (!conn?.isActive) return;
+    const on = !evaSuitRow?.lamp;
+    void perform(() => conn.reducers.evaSetLamp({ on }));
   }
   /** The night vision of the visor, which the server keeps, or the one of the helm. */
   function toggleNightVision() {
@@ -6118,6 +6167,29 @@ export default function App({
                   },
                   openService: openServicePanel,
                   readService: () => serviceDisplay.current,
+                  stationMap: {
+                    toggle: () => {
+                      if (stationMapOfPanel(servicePanelOpen.current)) {
+                        serviceDisplay.current?.close?.();
+                        return true;
+                      }
+                      if (
+                        servicePanelOpen.current ||
+                        !stationSpot.current ||
+                        live.current.uiState.seated
+                      )
+                        return false;
+                      openServicePanel(stationMapPanel());
+                      return true;
+                    },
+                    knows: (id) => remembersStation(connection.current?.db, id),
+                    open: (id) =>
+                      openServicePanel(
+                        stationSpot.current?.station.stationId === id
+                          ? stationMapPanel()
+                          : stationMapPanel({ station: id }),
+                      ),
+                  },
                   closeService: () => {
                     if (!servicePanelOpen.current) return false;
                     if (servicePanelOpen.current === "furnishing-editor") {
@@ -8261,6 +8333,8 @@ export default function App({
           return once(toggleVisor);
         case "night-vision":
           return once(toggleNightVision);
+        case "lamp":
+          return once(toggleLamp);
         case "beacon":
           if (!live.current.evaBeaconAvailable) return;
           return once(() => {
