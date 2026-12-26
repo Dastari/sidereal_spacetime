@@ -7,7 +7,7 @@ const key = (value: any): string =>
   Array.isArray(value)
     ? value.map(key).join("|")
     : (value?.toHexString?.() ?? String(value));
-function table(
+export function table(
   primary: string,
   indexes: Record<string, string | string[]> = {},
 ) {

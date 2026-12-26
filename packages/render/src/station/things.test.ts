@@ -32,7 +32,7 @@ const pieces = createStationPieces({
 const station = hostedStation({
   stationId: "k",
   planId: "keystone",
-  planRevision: 1,
+  planRevision: 3,
 })!;
 const things = createStationThings(station, pieces);
 const look = (

@@ -1121,10 +1121,20 @@ export function stepSharedWorld(
       const limit = hooks.speedLimit?.(ship) ?? Infinity;
       if (enabled && limit < Infinity)
         controls.push(noFasterThan(controls.pop()!, limit));
+      // A pilot waiting at a pad can miss the 300 ms input window, then
+      // send another neutral heartbeat. Neither changes flight rest (#1927).
+      // Still solve the controls and require zero actual output below.
+      const idleHelm =
+        piloted &&
+        !steered &&
+        command?.throttle === 0 &&
+        command.turn === 0 &&
+        candidate.speed === 0 &&
+        ship.omega === 0;
       if (
         !cached &&
         !flightDirty &&
-        !enabled &&
+        (!enabled || idleHelm) &&
         !inField &&
         !dark &&
         definition.status === "ready"

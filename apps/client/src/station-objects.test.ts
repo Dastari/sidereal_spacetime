@@ -19,7 +19,7 @@ const STATION_ROW = {
   name: "Keystone",
   factionId: "federation",
   planId: "keystone",
-  planRevision: 1,
+  planRevision: 3,
 };
 
 describe("stationObjectDetails / groundItemDetails / stationOutsideDetails (#742)", () => {

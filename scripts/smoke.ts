@@ -37,7 +37,7 @@ import { stationDefenceSmoke } from "./station-defence-smoke";
 import { stationCargoSmoke } from "./station-cargo-smoke";
 import { gridCrateSmoke } from "./grid-crate-smoke";
 import { stationAirlockSmoke } from "./station-airlock-smoke";
-import { stationDockSmoke, stationHangarSmoke } from "./station-dock-smoke";
+import { stationDockSmoke } from "./station-dock-smoke";
 import { stationPadSmoke } from "./station-pad-smoke";
 import { combatSmoke } from "./combat-smoke";
 import { inventorySmoke } from "./inventory-smoke";
@@ -55,6 +55,7 @@ import { itemDefinitionsSmoke } from "./item-definitions-smoke";
 import { componentDefinitionsSmoke } from "./component-definitions-smoke";
 import {
   itemDefinitionLeakSmoke,
+  areaPassSmoke,
   visibilityLeakSmoke,
   watchRemoteExhaust,
 } from "./visibility-leak-smoke";
@@ -439,6 +440,18 @@ if (restore) {
             observerToken: second.token,
             sql: ownerSql(host, database),
             wait,
+          });
+        });
+
+        await runner.step("ships", "area-passes", async () => {
+          summary.area_passes = await areaPassSmoke({
+            ...{ host, database, owner: a, observer: b, wait },
+            turn: (on) =>
+              operator(
+                "operator_set_area_passes",
+                `"smoke-areas-${on}"`,
+                String(on),
+              ),
           });
         });
 
@@ -1297,15 +1310,6 @@ if (restore) {
 
     await runner.step("station", "station-berth", async () => {
       summary.plan_station_berth = await stationDockSmoke(
-        client,
-        wait,
-        operator,
-      );
-    });
-
-    await runner.step("station", "station-hangar", async () => {
-      freeBerths();
-      summary.plan_station_hangar = await stationHangarSmoke(
         client,
         wait,
         operator,

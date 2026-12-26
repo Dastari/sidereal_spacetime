@@ -12,7 +12,7 @@ import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTa
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 
 /** One presentation-only sun/shadow allocation for the nearest hero globe. */
-export function createPlanetShadows(scene: Scene) {
+export function createPlanetShadows(scene: Scene, defer?: () => boolean) {
   const key = new DirectionalLight(
     "planet-hero-key",
     new Vector3(-0.6, -1, 0.45),
@@ -155,8 +155,12 @@ export function createPlanetShadows(scene: Scene) {
           const other = far.filter((light) => light !== primary);
           const returned = far.includes(primary) ? [...other, primary] : other;
           preparationYield = async () => {
-            await nextFrame();
-            check();
+            // Recheck after admission, including between variants. Keep the
+            // shared frame budget and cancellation even during a handover.
+            do {
+              await nextFrame();
+              check();
+            } while (defer?.());
           };
           await preparation.prepare({
             mesh,

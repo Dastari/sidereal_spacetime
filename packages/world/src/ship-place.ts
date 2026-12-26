@@ -16,6 +16,7 @@
  * until the next step (ship-place.test.ts looks for writes that do not).
  */
 import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
+import { sightPastGiants } from "./giant-asteroids";
 import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import type world from "./index";
 import type * as tables from "./ship-place-tables";
@@ -36,6 +37,7 @@ import { signalsChanged } from "./scanner-signals";
 import { wakeShipFlight } from "./ship-rest";
 import { rowMemory } from "./access-marks";
 import { oncePerRun } from "./view-run";
+import { dropShipArea, saveShipArea, saveShipAreas } from "./ship-area";
 
 type Db = ReducerCtx<InferSchema<typeof world>>["db"];
 type PlaceTables =
@@ -95,7 +97,9 @@ function syncShipPlace(
   else if (old.cellX !== next.cellX || old.cellY !== next.cellY)
     shipCell.shipId.update(next);
 }
-function dropShipPlace({ shipPlace, shipCell }: PlaceDb, shipId: string) {
+function dropShipPlace(db: PlaceDb, shipId: string) {
+  const { shipPlace, shipCell } = db;
+  dropShipArea(db, shipId);
   if (shipPlace?.shipId.find(shipId)) shipPlace.shipId.delete(shipId);
   if (shipCell?.shipId.find(shipId)) shipCell.shipId.delete(shipId);
 }
@@ -146,6 +150,7 @@ export function saveShipMotion(db: object, row: ShipMotionRow) {
   const at = db as PlaceDb;
   writeShipMotion(at, row, true);
   syncShipPlace(at, row);
+  saveShipArea(at, row);
   if (at.shipVicinity?.shipId.find(row.shipId))
     at.shipVicinity.shipId.delete(row.shipId);
   forgetContacts(at);
@@ -157,6 +162,7 @@ export function addShipMotion(db: object, row: ShipMotionRow) {
   const at = db as PlaceDb;
   insertShipMotion(at, row);
   syncShipPlace(at, row);
+  saveShipArea(at, row);
   forgetContacts(at);
   signalsChanged(at, row.systemId);
   wakeShipFlight(at, row.shipId);
@@ -166,7 +172,10 @@ export function shipBelowChanged(db: object, shipId: string) {
   const at = db as PlaceDb,
     ship = noteShipBelow(at, shipId);
   forgetContacts(at);
-  if (ship) signalsChanged(at, ship.systemId);
+  if (ship) {
+    signalsChanged(at, ship.systemId);
+    saveShipArea(at, ship);
+  }
   wakeShipFlight(at, shipId);
 }
 /** After bodies were added, removed or moved outside the world step. */
@@ -195,7 +204,8 @@ function contactsOf(
       cx = cell.cellX,
       cy = cell.cellY;
     const sight =
-      observer.host && sightFromStation(db, observer.host, observer.id);
+        observer.host && sightFromStation(db, observer.host, observer.id),
+      past = sightPastGiants(db as object, systemId, () => observer);
     const shipIds: string[] = [];
     const nearIds: string[] = [];
     for (let i = 0; i < ships.length; i++) {
@@ -211,7 +221,8 @@ function contactsOf(
         Math.abs(Number(s.cellX) - cx) <= 1 &&
         Math.abs(Number(s.cellY) - cy) <= 1 &&
         withinSpaceDiscovery(observer, s) &&
-        (!sight || sight.ship(s))
+        (!sight || sight.ship(s)) &&
+        (!past || past(s))
       ) {
         shipIds.push(s.shipId);
         if (Math.hypot(s.x - x, s.y - y) <= HATCH_RANGE_M)
@@ -226,7 +237,8 @@ function contactsOf(
         Math.abs(Number(b.cellX) - cx) <= 1 &&
         Math.abs(Number(b.cellY) - cy) <= 1 &&
         withinSpaceDiscovery(observer, b) &&
-        (!sight || sight.thing(b, b.radius))
+        (!sight || sight.thing(b, b.radius)) &&
+        (!past || past(b))
       )
         bodyIds.push(b.bodyId);
     }
@@ -295,6 +307,10 @@ export function syncShipPlacesWithMotions(
 
   syncVicinity(db, lookouts, byId);
 
+  // Down in its hangar a ship is not in space, and shows its crew nothing of it.
+  const below = shipsBelow(db);
+  saveShipAreas(db, rows, below);
+
   const observers: Observer[] = [];
   for (const id of lookouts) {
     const ship = byId.get(id);
@@ -302,8 +318,6 @@ export function syncShipPlacesWithMotions(
   }
   observers.push(...visitors.values());
   const bodies = observers.length ? unchartedBodies(db) : [],
-    // Down in its hangar a ship is not in space, and shows its crew nothing of it.
-    below = shipsBelow(db),
     flying = below.size ? rows.filter((r) => !below.has(r.shipId)) : rows;
   for (const observer of observers) {
     const before = old.get(observer.id),

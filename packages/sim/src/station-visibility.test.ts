@@ -11,7 +11,7 @@ import {
   visibleStationRooms,
 } from "./station-visibility";
 
-const station = stationStructure("keystone", 1)!,
+const station = stationStructure("keystone", 3)!,
   NONE: ReadonlySet<string> = new Set();
 const seen = (deck: number, x: number, y: number, doors = NONE, steps = 0) =>
   visibleStationRooms(station, deck, x, y, doors, steps);

@@ -13,6 +13,13 @@ import {
 } from "./factory";
 import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
 import { playerShipComponents } from "./ship-components-source";
+import {
+  CRYSTAL_CHARGE,
+  isGoodOpen,
+  plainPartId,
+  technologyBill,
+  technologyOf,
+} from "./technology";
 import { shipPart } from "./ship-part-items";
 import { FED_SENTINEL, PREFAB_SHIPS, SMALL_CRAFT } from "./prefabs/index";
 import { machineBuildPrice } from "./build-prices";
@@ -22,6 +29,7 @@ import { shipPartPrice } from "./goods-prices";
 
 import {
   FACILITIES,
+  PLASMA_STORM,
   REPAIR_RECIPES,
   type Facility,
   type Bill,
@@ -31,7 +39,11 @@ export * from "./industry-core";
 /** What comes out of rock, with credits for one kilogram. */
 const RAW: Record<string, Bill> = {
   "ferric asteroid": { "iron-ore": 1, "nickel-ore": 2 },
-  "rocky asteroid": { "copper-ore": 1, silica: 5 },
+  "rocky asteroid": {
+    ...{ "copper-ore": 1, silica: 5 },
+    // For ship parts of technology 4 and 5.
+    ...(isGoodOpen("titanium-ore") && { "titanium-ore": 7 }),
+  },
   "carbonaceous asteroid": { "carbonaceous-rock": 1 },
   "comet core": { "water-ice": 1, "phase-quartz": 36 },
   "radioactive deposit": { uraninite: 1 },
@@ -86,6 +98,9 @@ const CHAINS: Record<string, Chain> = {
     { "liquid-oxygen": 7 },
   ],
   "enriched-uranium": ["chemical_refinery", 32, 3, "16 uraninite"],
+  ...(isGoodOpen("titanium-sponge") && {
+    "titanium-sponge": ["smelter", 18, 6, "12 titanium-ore", { slag: 6 }],
+  }),
   "phase-quartz-lattice": [
     "chemical_refinery",
     28,
@@ -376,11 +391,14 @@ export function manufacturingCatalog() {
     for (const [id, credits] of Object.entries(prices))
       add(rock(id, source, credits));
   for (const [source, ids] of Object.entries(SET_ASIDE_RAW))
-    for (const [i, id] of ids.entries())
+    for (const [i, id] of ids.entries()) {
+      // In use again: it is among the rocks above.
+      if (products.has(id)) continue;
       add({
         ...rock(id, source, /rift|reef/.test(source) ? 36 : 2 + i),
         setAside: true,
       });
+    }
   function recipe(
     id: string,
     facility: Facility,
@@ -437,10 +455,23 @@ export function manufacturingCatalog() {
     60,
     2,
   );
+  if (isGoodOpen(CRYSTAL_CHARGE.to))
+    add({
+      ...{ id: CRYSTAL_CHARGE.to, name: "Charged Crystal", massKg: 1 },
+      ...{ model: model(CRYSTAL_CHARGE.from), costCredits: 0, tier: 0 },
+      source: PLASMA_STORM,
+      charged: {
+        id: "charge:" + CRYSTAL_CHARGE.to,
+        ...{ seconds: 60, energyKj: CRYSTAL_CHARGE.kw * 60 },
+        output: CRYSTAL_CHARGE.unitsAMinute,
+        inputs: { [CRYSTAL_CHARGE.from]: CRYSTAL_CHARGE.unitsAMinute },
+      },
+    });
   for (const [station, lines] of Object.entries(SET_ASIDE)) {
     const facility = station as Facility;
     for (const line of lines.trim().split("\n")) {
       const [id, ...inputs] = line.trim().split(" ");
+      if (products.has(id)) continue;
       // Bulk processing preserves proportions. A ten-unit run has one
       // unit of offcut. Extraction concentrates and salvage lose more.
       const bulk = facility !== "fabricator_sm" && facility !== "fabricator_md";
@@ -549,18 +580,21 @@ export function manufacturingCatalog() {
     recipe(
       "component:" + c.id,
       facility,
-      c.kind === "warp-drive"
-        ? {
-            ...bill(inputs, c.massKg),
+      technologyBill(
+        {
+          ...(c.kind === "warp-drive" && {
             "phase-quartz-lattice": jumpDriveCrystalKg(c.massKg),
-          }
-        : bill(inputs, c.massKg),
+          }),
+          ...bill(inputs, c.massKg),
+        },
+        technologyOf(c.id),
+      ),
       c.art.glb ??
         (isJumpPart(c.id)
           ? jumpPartModel(c.id)!.replace("/assets/", "assets/runtime/")
           : hasShipHead(c.id)
             ? wholeHeadModel(c.id).replace("/assets/", "assets/runtime/")
-            : model(c.id)),
+            : model(plainPartId(c.id))),
       c.massKg,
       c.name,
       shipPartPrice(c),
@@ -591,11 +625,12 @@ export function manufacturingCatalog() {
   function resolve(id: string): Product {
     const p = products.get(id);
     if (!p || visiting.has(id)) throw Error("Missing or circular recipe " + id);
-    if (p.tier || !p.recipe) return p;
+    const way = p.recipe ?? p.charged;
+    if (p.tier || !way) return p;
     visiting.add(id);
     let price = 0,
       kg = 0;
-    for (const [input, quantity] of Object.entries(p.recipe.inputs)) {
+    for (const [input, quantity] of Object.entries(way.inputs)) {
       const child = resolve(input);
       if (!Number.isSafeInteger(quantity) || quantity < 1)
         throw Error("Invalid quantity " + input);
@@ -603,12 +638,10 @@ export function manufacturingCatalog() {
       kg += child.massKg * quantity;
       p.tier = Math.max(p.tier, 1 + child.tier);
     }
-    if (kg + 1e-6 < p.massKg * p.recipe.output)
+    if (kg + 1e-6 < p.massKg * way.output)
       throw Error("Output exceeds inputs " + id);
     if (!p.costCredits)
-      p.costCredits = Math.ceil(
-        (price + p.recipe.energyKj / 1000) / p.recipe.output,
-      );
+      p.costCredits = Math.ceil((price + way.energyKj / 1000) / way.output);
     visiting.delete(id);
     return p;
   }

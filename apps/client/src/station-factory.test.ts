@@ -195,7 +195,7 @@ function ordering(
   const state = JSON.parse(row.stateJson);
   if (stopped) {
     delete state.plants.smelter.job;
-    state.orders = { smelter: { batches: 4, done: 4 } };
+    state.orders = { ...state.orders, smelter: { batches: 4, done: 4 } };
     state.status.smelter = "idle";
   }
   row.stateJson = JSON.stringify(state);
@@ -277,6 +277,23 @@ it("gives an order: another product, how much, then until stopped", async () => 
     productId: "iron-ingot",
     batches: 0,
   });
+});
+
+it("gives the other lane of a larger machine an order of its own", () => {
+  // The first lane is at work all the time.
+  const w = ordering(true, false);
+  expect(w.has("start")).toBe(false);
+  w.click("lane-2");
+  expect(w.has("stop")).toBe(false);
+  w.click("start");
+  expect(w.orderFactoryMachine).toHaveBeenCalledWith({
+    lineId: MACHINE.lineId,
+    machineId: "smelter~2",
+    productId: "iron-ingot",
+    batches: 10,
+  });
+  w.click("lane-1");
+  expect(w.has("stop")).toBe(true);
 });
 
 it("stops a running order, and shows why the server refused", async () => {

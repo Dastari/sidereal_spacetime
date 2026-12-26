@@ -15,17 +15,6 @@ export const shipMountActivation = table(
   },
 );
 
-export const shipMountActivationProjection = t.row(
-  "ShipMountActivationStatus",
-  {
-    key: t.string().primaryKey(),
-    shipId: t.string(),
-    mountId: t.string(),
-    sequence: t.u64(),
-    activatedMicros: t.u64(),
-  },
-);
-
 // Keep the existing replicated activation row stable across an additive publish.
 const traceFields = {
   key: t.string().primaryKey(),

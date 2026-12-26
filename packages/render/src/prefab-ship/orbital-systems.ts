@@ -1,3 +1,5 @@
+import { shieldReadings, type ShieldBank } from "../shield-motion";
+import type { MachineSignals } from "../machine-state";
 import { offLamps } from "./off-lamps";
 import { pressureLights } from "./pressure-light";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
@@ -35,8 +37,18 @@ export interface ShipSystems {
   /** Which reactors run, and what the stores hold, by object id. */
   reactors?: ReadonlyMap<string, boolean>;
   stores?: ReadonlyMap<string, StoreCharge>;
+  shields?: readonly ShieldBank[];
   /** Parts that are switched off or get no power, by object id: they stand still and dark. */
   resting?: ReadonlySet<string>;
+  /** Private telemetry for this ship, in the same units used in fire control. */
+  weapons?: readonly {
+    mountId: string;
+    heatJ: number;
+    heatPerShotJ: number;
+    heatCapacityJ: number;
+    ammoLeft: number;
+    unlimited: boolean;
+  }[];
   damage?: readonly {
     id: string;
     objectId?: string;
@@ -92,6 +104,7 @@ export function shipSystems(
   >();
   const meshes = root.getChildMeshes();
   const warning = pressureLights(meshes);
+  const shield = shieldReadings(meshes, controls);
   const discrete: AbstractMesh[] = [];
   for (const mesh of meshes) {
     const m = mesh.material;
@@ -100,8 +113,10 @@ export function shipSystems(
     if (!mesh.metadata?.authoredStudy || !(m instanceof PBRMaterial)) continue;
     // The lamps of engines and guns follow the state of their own machine.
     if (
+      mesh.metadata?.sensorLamp ||
       mesh.metadata?.driveSource ||
       mesh.metadata?.gunLamp ||
+      mesh.metadata?.shieldLamp ||
       mesh.metadata?.chargeLamp
     )
       continue;
@@ -126,6 +141,7 @@ export function shipSystems(
   const faults = new Map<string, "damaged" | "off">();
   const lampsOut = offLamps(discrete);
   let previous: ShipSystems | undefined;
+  let weaponSignals = new Map<string, MachineSignals>();
   let lastPower: ShipSystems["power"];
   let hitAt = -Infinity,
     recoveryAt = -Infinity,
@@ -180,9 +196,16 @@ export function shipSystems(
     /** The rooms show it when the power fails. */
     lightsFollowPower = true,
   ) => {
-    let shown = false;
+    let shown =
+      shield?.(
+        state?.shields,
+        now,
+        previous?.shipId !== state?.shipId ||
+          previous?.revision !== state?.revision,
+        reduced,
+      ) ?? false;
     if (previous !== state) {
-      shown = warning(state?.pressureWarnings);
+      shown = warning(state?.pressureWarnings) || shown;
       const changed =
         previous?.shipId !== state?.shipId ||
         previous?.revision !== state?.revision;
@@ -217,14 +240,56 @@ export function shipSystems(
       }
       health.clear();
       faults.clear();
+      const damage = new Map<string, number>();
       for (const row of state?.damage ?? []) {
         health.set(row.id, row);
-        if (row.objectId && row.hp < row.maxHp)
+        if (row.objectId && row.hp < row.maxHp) {
           faults.set(row.objectId, row.hp <= 0 ? "off" : "damaged");
+          damage.set(row.objectId, fraction(1 - row.hp / row.maxHp));
+        }
       }
       // A changed visit or loss of the owner-only projection drops all
       // previous faults, even if the new hull uses identical mount names.
       for (const id of state?.resting ?? []) faults.set(id, "off");
+      if (!sameRows(controls.damage, damage, (a, b) => a === b)) {
+        controls.damage = damage;
+        shown = true;
+      }
+      const machines = new Map<string, MachineSignals>();
+      for (const row of state?.weapons ?? []) {
+        const id = "mount:" + row.mountId;
+        // Weapon readiness also goes false while the next shot charges.
+        // Power cuts come from the switches and grid in restingParts.
+        const before =
+          !changed &&
+          previous?.weapons?.find((weapon) => weapon.mountId === row.mountId);
+        machines.set(id, {
+          loading:
+            !!before && before.ammoLeft >= 0 && row.ammoLeft > before.ammoLeft,
+          overheated:
+            row.heatCapacityJ > 0 &&
+            row.heatJ + row.heatPerShotJ > row.heatCapacityJ,
+          empty: !row.unlimited && row.ammoLeft === 0,
+        });
+      }
+      if (
+        !sameRows(
+          weaponSignals,
+          machines,
+          (a, b) =>
+            a.empty === b.empty &&
+            a.overheated === b.overheated &&
+            a.loading === b.loading,
+        )
+      ) {
+        // Shields and engines keep their own readings in the same map.
+        const next = new Map(controls.machines);
+        for (const id of weaponSignals.keys()) next.delete(id);
+        for (const [id, signals] of machines) next.set(id, signals);
+        weaponSignals = machines;
+        controls.machines = next;
+        shown = true;
+      }
       controls.mountFaults = faults;
       const out = new Set<string>();
       for (const [id, fault] of faults) if (fault === "off") out.add(id);

@@ -1,4 +1,5 @@
 /** Immutable catalogue revision; provisional, not owner-approved. Existing inventory identities remain authoritative. */
+import { OPEN_TECHNOLOGY } from "./technology-open";
 import { GUN_LAMP_URL } from "./gun-lamp-model";
 import raw from "./crew-study.catalog.json";
 import refit from "./crew-refit.catalog.json";
@@ -64,6 +65,8 @@ export type StudyItem = {
   families?: Record<string, string>;
   /** Size in the hand and on the back; the held-item default when absent. */
   handScale?: number;
+  /** The original contact shape still decides where a new weapon fit rides. */
+  technology?: number;
   /** Lamps that change with what the gun does. */
   lights?: WeaponLights;
   /** Its magazine or shell goes with the hand that loads it, however long its own clip is. */
@@ -195,18 +198,84 @@ const GUN_FILES = new Map([
     ),
   ),
 ]);
+/** The part library has one stable revision. Each fit shares the fixed geometry and clips
+ * at its distance with the other three, and only the selected fit has to be loaded. */
+const handFile = (name: string, level: number, far: boolean) =>
+  `items/tech/${name}.t${level}${far ? ".lod1" : ""}.glb`;
+const handModelsById = new Set([
+  "drover-ballistic",
+  "turnstile-ballistic",
+  "outrider-ballistic",
+  "sally-ballistic",
+  "culvert-ballistic",
+  "traverse-ballistic",
+
+  "postern-ballistic",
+  "hasp-ballistic",
+  "mandrel-ballistic",
+  "wicket-ballistic",
+  "tenon-ballistic",
+  "gantry-ballistic",
+
+  "rifle",
+  "beam-rifle",
+  "shotgun",
+  "pistol",
+  "heavy-gun",
+  "vantage-ballistic",
+  "rail-rifle",
+  "revet-ballistic",
+  "baton",
+  "mining-drill",
+  "utility-cutter",
+  "repair-tool",
+  "smg",
+  "compact-carbine",
+]);
+export function handTechnology(
+  id: string,
+  key?: string,
+  open: number = OPEN_TECHNOLOGY,
+) {
+  const t = readGunLook(key).technology;
+  if (t && t > 1 && t <= open && handModelsById.has(id)) return t;
+}
+const handModels = () =>
+  [...handModelsById].flatMap((id) =>
+    [2, 3, 4, 5].flatMap((t) =>
+      [false, true].map((far) =>
+        crewStudyUrl(handFile(id.replaceAll("-", "_"), t, far)),
+      ),
+    ),
+  );
+// Reassign existing faces to their near colour where T1 lost the muzzle or stock accent.
+const fittedColours = new Map(
+  ["rifle", "pistol", "shotgun"].map((id) => [
+    "items/" + id + ".lod1.glb",
+    handFile(id, 1, true),
+  ]),
+);
+// The original heavy retains its geometry. Only the spinning tubes take barrel heat.
+for (const far of [false, true])
+  fittedColours.set(
+    "items/heavy_gun" + (far ? ".lod1" : "") + ".glb",
+    handFile("heavy_gun", 1, far),
+  );
 /** Encode filename fragments (#/@) as path data, never browser URL fragments. */
 export const crewStudyUrl = (file: string) => {
+  if (OPEN_TECHNOLOGY > 1) file = fittedColours.get(file) ?? file;
   const pack = arsenalPackUrl(file);
   if (pack) return pack;
   const revision = Object.hasOwn(CREW_ANIMS.packs, file)
     ? CREW_ANIMS.revision
     : Object.hasOwn(CREW_REFIT.files, file)
       ? CREW_REFIT.revision
-      : (GUN_FILES.get(file) ??
-        (file.startsWith("field/")
-          ? FIELD_ITEMS.revision
-          : crewAdditionRevision(file)));
+      : file.startsWith("items/tech/")
+        ? firstGuns.revision
+        : (GUN_FILES.get(file) ??
+          (file.startsWith("field/")
+            ? FIELD_ITEMS.revision
+            : crewAdditionRevision(file)));
   return (
     (revision ? `/assets/crew/${revision}/` : CREW_STUDY_BASE) +
     file.split("/").map(encodeURIComponent).join("/")
@@ -240,6 +309,8 @@ export const crewModelUrls = () => [
       Object.values(files).map(({ file }) => crewStudyUrl(file)),
     ),
     ...[...GUN_FILES.keys()].map(crewStudyUrl),
+    ...handModels(),
+    ...[...fittedColours.values()].map(crewStudyUrl),
     GUN_LAMP_URL,
   ]),
 ];
@@ -261,10 +332,23 @@ export function crewStudyItem(item: {
     const { mark, skin } = readGunLook(item.look),
       files = mark === PLAIN_MARK ? undefined : LOOK_MODELS[key]?.[mark],
       paint = LOOK_SKINS[skin];
+    const technology = handTechnology(item.id, item.look);
+    const model = key.slice(5);
     found = {
       ...plain,
-      files: files ?? plain.files,
-      palette: { ...plain.palette, ...paint },
+      ...(technology && { technology }),
+      files: technology
+        ? {
+            lod0: { file: handFile(model, technology, false) },
+            lod1: { file: handFile(model, technology, true) },
+          }
+        : (files ?? plain.files),
+      palette: {
+        ...plain.palette,
+        ...(technology &&
+          item.id === "vantage-ballistic" && { suit_primary: "#398257" }),
+        ...paint,
+      },
     };
     looked.set(name, found);
   }

@@ -31,7 +31,7 @@ const keystone = {
   stationId: "k",
   systemId: "home",
   planId: "keystone",
-  planRevision: 1,
+  planRevision: 3,
   name: "Keystone",
   x: 24_800_000,
   y: 300,
@@ -57,7 +57,7 @@ it("names each station and each jump gate of this system once, at any distance",
 });
 
 it("stops where a pilot may ask for a berth, well outside the station", () => {
-  const { plan } = stationStructure("keystone", 1)!;
+  const { plan } = stationStructure("keystone", 3)!;
   for (const ship of [
     { x: 0, y: 0 },
     { x: 24_800_100, y: 9000 },
@@ -119,7 +119,7 @@ it("stops at each station near each kind of gate where the server lets the ship 
             ...keystone,
             ...part,
           })),
-          built = stationStructure(planId, 1)!,
+          built = stationStructure(planId, 3)!,
           solid = [
             { ...station, hullM: stationHullModel(built).radiusM },
             ...gateKeepOut(near, GATE_LOOKS[look]),

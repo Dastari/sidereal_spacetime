@@ -280,9 +280,9 @@ describe("what a player on the station sees of the outside, zoomed out", () => {
     expect(surround.complete).toBe(true);
   });
   it("shows space through the open mouth of a hangar", () => {
-    const { h1 } = { h1: station.rooms.get("h1")!.polygon },
+    const bay = station.rooms.get("pad-bay-P1")!.polygon,
       middle = [0, 1].map(
-        (i) => h1.reduce((sum, p) => sum + p[i]!, 0) / h1.length,
+        (i) => bay.reduce((sum, p) => sum + p[i]!, 0) / bay.length,
       ) as [number, number],
       { surround, from, picture } = stand(2, middle);
     const seen = [0, 90, 180, 270].map((degrees) => {

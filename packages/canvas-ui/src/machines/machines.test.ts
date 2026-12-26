@@ -153,6 +153,10 @@ test("connected machines name the belt or pipe at fault", () => {
   expect(describeStop({ ...view, ports: crates })?.advice).toBe(
     "Water refinery has no distilled water. Put some in.",
   );
+  // Nobody is told to fill what they cannot open.
+  expect(
+    describeStop({ ...view, ports: crates, cratesShut: true })?.advice,
+  ).toBe("Water refinery has no distilled water.");
   const cut = bench("chemical-refinery", {
     feeds: [{ product: "silica", name: "Silica extractor" }],
   });

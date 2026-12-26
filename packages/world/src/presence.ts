@@ -1,3 +1,4 @@
+import { holdPlace } from "./player-line";
 import { registerSession, canConsume } from "./auth";
 import { syncGameReadAccess } from "./game-read-access";
 import {
@@ -32,7 +33,12 @@ export function lastDisconnected(ctx: Context): boolean {
     ctx.db.connectionPresence.connectionId.delete(
       ctx.connectionId.toHexString(),
     );
-    ctx.db.authSession.connectionId.delete(ctx.connectionId.toHexString());
+    const id = ctx.connectionId.toHexString();
+    const admitted = ctx.db.authSession.connectionId.find(id)?.game;
+    const waiting = ctx.db.waitingProof.connectionId.delete(id);
+    ctx.db.authSession.connectionId.delete(id);
+    if (admitted || waiting) holdPlace(ctx, ctx.sender);
+    ctx.db.areaReady?.connectionId.delete(ctx.connectionId.toHexString());
     syncGameReadAccess(ctx.db, ctx.sender);
   }
   return !canConsume(ctx, ctx.sender);

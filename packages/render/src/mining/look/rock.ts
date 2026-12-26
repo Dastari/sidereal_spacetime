@@ -7,7 +7,7 @@ import {
   noise3,
   smooth,
   softMin,
-} from "./noise";
+} from "@sidereal/sim/rock-noise";
 import { LARGE_M, landscapeOf } from "./large";
 import { netOf, type Field } from "./net";
 import { distanceMap, softMap, type PlanMap } from "./plan";

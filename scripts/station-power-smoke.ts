@@ -33,7 +33,7 @@ export async function stationPowerSmoke(
   liftId: string,
   wait: Wait,
 ) {
-  const { plan } = stationStructure("keystone", 1)!;
+  const { plan } = stationStructure("keystone", 3)!;
   const row = () => [...one.c.db.ownStationPower.iter()][0]!;
   const levels = (p: StationPlayer) =>
     [...p.c.db.visibleStationSections.iter()]

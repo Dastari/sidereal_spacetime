@@ -518,6 +518,12 @@ export type GameUIState = {
   /** On a station: why the door or gate in front stays shut. At the helm: that
    * a station holds this ship for an attacker. */
   stationNotice?: StationWayNotice;
+  stationAttackReport?: {
+    id: string;
+    name: string;
+    startedMs: number;
+    place?: { x: number; y: number; gate: boolean };
+  };
   /** On a station, for its staff: the lock or gate in reach. */
   stationStaff?: StationStaffControl;
   /** At the lock of a ship's own hangar. */
@@ -682,6 +688,7 @@ export type GameUIActions = FireActions &
       Pick<DockingPanelState, "phase" | "control" | "flies"> | undefined;
     /** "Step done", for a few seconds. */
     questNotice?: () => QuestNoticeView | undefined;
+    readStationAttack?: (id: string) => void;
     /** Follow or stop following one, and let the marker lead to one, at the edge of the screen. */
     questTracker?: { follow(id: string): void; choose(id: string): void };
     /** The quest window at one lead. */
@@ -2584,6 +2591,14 @@ export function createGameUI(
     const rims = thumbs
       ? touchRects(thumbs.area, thumbs.now, controls.bindings.settings)
       : [];
+    // At a large interface size the thumbs reach the weapon keys. Use the
+    // gap between the actual controls, including the mirrored layout.
+    if (thumbs && helm && thumbs.between.w > 0) {
+      for (const strip of [bar, status]) {
+        if (rims.some((r) => overlaps(r, strip)))
+          Object.assign(strip, thumbs.between);
+      }
+    }
     // A phone held across: every panel goes between the thumbs, and the exit into the corner
     // under the stick, where the bar leaves one.
     const low = thumbs?.low && helm ? thumbs.between : undefined;
@@ -2605,6 +2620,26 @@ export function createGameUI(
         interaction,
         topHud.buttons[0]!.x,
       );
+    // When there is no corner below the stick, put Exit beside the target.
+    if (room && helm && w > h && overlaps(room, interaction)) {
+      const size = actionTipSize(ui, {
+        name: "Seat",
+        brief: true,
+        rows: [{ id: "exit", label: "Exit", allowed: true }],
+      });
+      const beside = {
+        w: size.w,
+        h: size.h,
+        x: room.x < w / 2 ? room.x + room.w + 4 : room.x - size.w - 4,
+        y: topHud.bottom + 4,
+      };
+      if (
+        beside.x >= 0 &&
+        beside.x + beside.w <= w &&
+        ![bar, ...rims].some((r) => overlaps(r, beside))
+      )
+        Object.assign(interaction, beside);
+    }
     let payload: Rect | undefined;
     // The list of destinations takes the place of the warheads where both do not fit.
     const listOnly = navVisible && h < 680 && w < 1320;
@@ -2688,6 +2723,35 @@ export function createGameUI(
         h: QUEST_NOTICE_H,
       };
       drawQuestNotice(ui, stepRect, stepDone);
+    } else if (showStatus && state.stationAttackReport) {
+      const { id, name, startedMs, place } = state.stationAttackReport;
+      const dismiss = () => currentActions.readStationAttack?.(id);
+      const left = Math.max(gainLeft, berth && w >= 700 ? 306 : 0),
+        width = Math.min(480, w - left - 24);
+      stepRect = {
+        x: Math.max(left + 12, (w - width) / 2),
+        y: messageTop,
+        w: width,
+        h: 0,
+      };
+      stepRect.h = drawBanner(ui, "station-attack", stepRect, {
+        title: "Station attacked",
+        text: nameText(name) + " · " + new Date(startedMs).toLocaleString(),
+        tone: "danger",
+        dismiss,
+        actions: [
+          {
+            id: "map",
+            label: place?.gate ? "Map to gate" : "Map",
+            disabled: !state.tactical || !place,
+            action: () => {
+              if (!place) return;
+              tactical.show(state, { ...place, across: 1000 });
+              if (tactical.open) dismiss();
+            },
+          },
+        ],
+      });
     }
     const lock = airlockStatus();
     let readings: Rect | undefined;
@@ -3912,7 +3976,7 @@ export function createGameUI(
         shown,
         state.pending,
         tip && tip.id === shown.placementId ? tip.rows : [],
-        thumbs ? undefined : readings?.y,
+        thumbs ? status.y : readings?.y,
         room,
       );
     }

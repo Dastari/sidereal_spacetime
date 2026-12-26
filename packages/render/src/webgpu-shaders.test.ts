@@ -91,6 +91,7 @@ import { flowBodyFragment, flowSpeedFragment } from "./environment/fog-flow";
 import { createFogStream } from "./environment/fog-stream";
 import { createAreaSky } from "./environment/area-sky";
 import { asteroidMaterial } from "./environment/asteroid-field";
+import { createGiants } from "./mining/look/giants";
 import { rockLookOf, rockMesh } from "./mining/look/material";
 import { buildRock } from "./mining/look/rock";
 import { rockGrid } from "@sidereal/sim/rock-pieces";
@@ -350,7 +351,7 @@ describe("custom shaders compile on the WebGPU GLSL path (glslang + twgsl)", () 
     surround.update(
       {
         station: stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
-        visible: new Set(["wharf", "h1", "atrium"]),
+        visible: new Set(["wharf", "pad-bay-P1", "atrium"]),
         open: new Set(),
       },
       new TransformNode("station", scene),
@@ -508,6 +509,38 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
     mining.dispose();
     scene.dispose();
   });
+  it("compiles a giant asteroid, whole and with its upper part gone", async () => {
+    const scene = sceneWithCamera(),
+      failed = harness.failures.length;
+    // As in the game: it writes the values of the lamps into the shaders.
+    createSeePlayer(scene);
+    createAppearFades(scene);
+    const lamps = createShipLamps(scene),
+      giants = createGiants(scene, new TransformNode("environment", scene)),
+      way = { r: 16, up: 20, down: 12 },
+      giant = {
+        ...{ id: "g", x: 0, y: 0 },
+        shellJson: JSON.stringify({
+          ...{ seed: 7, stone: "none", dents: [] },
+          body: [{ x: 0, y: 0, r: 70, tall: 0.6 }],
+          mouth: [
+            { ...way, x: 0, y: -75 },
+            { ...way, x: 0, y: -45 },
+          ],
+        }),
+        heartJson: JSON.stringify({
+          ...{ cut: 6, hollows: [[{ ...way, x: 0, y: 10, r: 26 }]] },
+          seams: [],
+        }),
+      };
+    for (const y of [-300, 10, 10]) giants.update([giant], { x: 0, y }, 0.3);
+    lamps.prepare();
+    const { modules } = await compileScene(scene);
+    expectClean(harness.failures.slice(failed), "giant asteroid");
+    expect(modules).toBeGreaterThanOrEqual(4);
+    giants.dispose();
+    scene.dispose();
+  }, 60_000);
   it("compiles missile smoke and spatial fog", async () => {
     const scene = sceneWithCamera(),
       root = new TransformNode("ship", scene);

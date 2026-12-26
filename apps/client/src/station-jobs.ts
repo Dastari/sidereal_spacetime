@@ -1,6 +1,7 @@
 import type { ShopJob } from "@sidereal/canvas-ui/shop-jobs";
 import {
   jobsAt,
+  jobWages,
   stationJob,
   type StationJob,
 } from "@sidereal/content/station-jobs";
@@ -28,7 +29,7 @@ export function jobsOf({ db }: Rows, shopId: string, now: number): ShopJob[] {
       name: job.name,
       ...{ text: job.text, kind: job.kind, step: job.step },
       rule: jobRule(job),
-      ...job.pay,
+      ...jobWages(job),
       state,
       points: row?.points || job.patrol.points,
       pointsDone: state === "active" || state === "done" ? row!.pointsDone : 0,

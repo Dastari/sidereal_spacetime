@@ -121,7 +121,7 @@ export function createSharedWorldPresentation(now?: () => number) {
     const snapshot = selected?.getSnapshot();
     const admission = snapshot?.admission[0];
     const nextContext = admission
-      ? `${admission.characterId}/${admission.shipId}/${admission.systemId}/${admission.revision}`
+      ? `${admission.characterId}/${admission.shipId}/${admission.systemId}`
       : undefined;
     const reset =
       replacing || sourceEpoch !== snapshot?.epoch || context !== nextContext;

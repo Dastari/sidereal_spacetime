@@ -1,6 +1,7 @@
 /** Goods that machines on the server take in and make (#565), as ordinary items
  * in the hand, in a crate and on a belt. One kilogram each, as in the recipes. */
 import type { InventoryDefinition } from "./inventory";
+import { isGoodOpen } from "./technology";
 
 /** One batch of ore, and what still fits into the field pack of a new player,
  * which holds 24 kg. */
@@ -81,7 +82,9 @@ export const FACTORY_GOODS_DEFINITIONS: readonly InventoryDefinition[] =
     goods(
       "phase-quartz-lattice",
       "Cut drive crystal",
-      "Crystal core for jump drives and quantum fuel",
+      isGoodOpen("charged-crystal")
+        ? "Crystal core for jump drives and quantum fuel. Takes up a charge on the cargo grid of a ship in the heart of a plasma storm"
+        : "Crystal core for jump drives and quantum fuel",
       false,
     ),
     goods(
@@ -107,6 +110,28 @@ export const FACTORY_GOODS_DEFINITIONS: readonly InventoryDefinition[] =
     goods("servo", "Servo", "For tools, guns and doors", false),
     goods("barrel", "Barrel", "For guns", false),
     goods("cartridge", "Cartridge", "For ammunition", false),
+    // For ship parts of technology 4 and 5 (`technology.ts`), with the looks of goods like them.
+    ...[
+      goods("titanium-ore", "Titanium ore", "Smelted into titanium", false),
+      {
+        ...goods(
+          "titanium-sponge",
+          "Titanium",
+          "Light metal for ship parts of high technology",
+          false,
+        ),
+        assetId: "nickel-ingot",
+      },
+      {
+        ...goods(
+          "charged-crystal",
+          "Charged drive crystal",
+          "For ship parts of the highest technology",
+          false,
+        ),
+        assetId: "phase-quartz-lattice",
+      },
+    ].filter(({ id }) => isGoodOpen(id)),
     goods("uraninite", "Uraninite", "Refined into reactor fuel", false),
     goods("enriched-uranium", "Enriched uranium", "For reactors", false),
     // What people live on, out of ice (#1437).

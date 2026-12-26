@@ -20,6 +20,7 @@ export const DEVELOPER_STATION_REVISION_BASE = 1_000_000;
 export const isDeveloperStationRevision = (revision: number): boolean =>
   revision >= DEVELOPER_STATION_REVISION_BASE;
 
+const SAVED_OPENING_FLOOR = "bay";
 export const STATION_ID = /^[a-z0-9][a-z0-9._:-]{0,79}$/i;
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
@@ -49,7 +50,38 @@ export function parseStationPlanJson(json: string): StationPlan {
   }
   if (!["undefined", "boolean"].includes(typeof parsed.dockingControl))
     throw new Error("Docking control is on or off");
-  return parsed as unknown as StationPlan;
+  return withoutOpeningFloors(parsed as unknown as StationPlan);
+}
+/** Plans that were saved before 2026-12-26 may have berths whose floor opened round a ship. The game has
+ * no such thing any more (owner): the hall stays, shut, and no ship docks in it. */
+function withoutOpeningFloors(plan: StationPlan): StationPlan {
+  const kept = plan.berths.filter(
+    ({ kind }) => (kind as string) !== SAVED_OPENING_FLOOR,
+  );
+  if (kept.length === plan.berths.length) return plan;
+  const gone = plan.berths.filter((berth) => !kept.includes(berth)),
+    halls = new Set(gone.map(({ room }) => room)),
+    ids = new Set(gone.map(({ id }) => id));
+  return {
+    ...plan,
+    berths: kept,
+    rooms: plan.rooms.map((room) =>
+      halls.has(room.id) ? { ...room, kind: "room" } : room,
+    ),
+    ...(plan.outside && {
+      outside: plan.outside.map((item) =>
+        item.holdFire?.berths
+          ? {
+              ...item,
+              holdFire: {
+                ...item.holdFire,
+                berths: item.holdFire.berths.filter((id) => !ids.has(id)),
+              },
+            }
+          : item,
+      ),
+    }),
+  };
 }
 
 export function parseStationPlanBlueprint(canonical: string): StationPlan {

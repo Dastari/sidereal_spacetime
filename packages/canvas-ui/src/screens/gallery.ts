@@ -12,6 +12,7 @@ import {
   sampleSource,
 } from "./samples";
 import { createSheetView } from "./sheet-view";
+import { signSamples } from "./sign-gallery";
 
 const THEMES: readonly ScreenTheme[] = [
   ...(["plain", "federation", "security", "medical", "riftjack"] as const),
@@ -50,7 +51,14 @@ function glasses(ui: CanvasUI) {
         source = sampleSource(page, () => ui.invalidate()),
         screen = {
           ...sampleScreen(size, theme, page, viewer),
-          alert: alert === "Alert",
+          alert: alert !== "Normal",
+          ...(alert !== "Normal" && {
+            warning: {
+              drill: alert === "Drill",
+              evacuation: alert === "Drill",
+              arrow: 6 as const,
+            },
+          }),
         },
         host = createScreenPage({
           view: () => createSheetView(source, () => {}),
@@ -88,7 +96,7 @@ function glasses(ui: CanvasUI) {
       (next) => (state = next),
     );
     ui.select(
-      ...(["screen-alert", "State", ["Normal", "Alert"]] as const),
+      ...(["screen-alert", "State", ["Normal", "Alert", "Drill"]] as const),
       ...([alert, pick(3)] as const),
       (next) => (alert = next),
     );
@@ -111,9 +119,11 @@ function glasses(ui: CanvasUI) {
 
 /** Signs in every theme, made of the shared elements. */
 function signs(ui: CanvasUI) {
-  const SCALE = 3,
-    painted = THEMES.flatMap((theme) =>
-      Object.entries(SAMPLE_SIGNS).map(([id, { widthM, heightM, draw }]) => {
+  const samples = signSamples(canvasOf),
+    SCALE = 3,
+    painted = THEMES.flatMap((theme) => [
+      ...samples(theme),
+      ...Object.entries(SAMPLE_SIGNS).map(([id, { widthM, heightM, draw }]) => {
         const canvas = canvasOf(widthM * 100 * SCALE, heightM * 100 * SCALE),
           { width, height } = canvas;
         createSignPaper(canvas.getContext("2d")!).paint(
@@ -122,7 +132,7 @@ function signs(ui: CanvasUI) {
         );
         return { label: `${theme}, ${id}`, canvas };
       }),
-    );
+    ]);
   return ({ area }: { area: Rect }) =>
     drawSpecimens(
       ui,

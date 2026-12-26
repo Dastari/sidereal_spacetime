@@ -24,6 +24,7 @@ import {
   type PieceShape,
 } from "@sidereal/content/conveyor";
 import { machineLayout, type MachineSize } from "@sidereal/content/factory";
+import type { Technology } from "@sidereal/content/technology";
 import type { Facility } from "@sidereal/content/industry-core";
 import { placedPort } from "./factory-connections";
 
@@ -41,6 +42,8 @@ export type ConveyorPiece = Cell & {
   overflow?: "wait" | "pass";
 };
 export type MachineSpot = {
+  /** Optional authored visual level. Does not grant production capabilities. */
+  technology?: Technology;
   id: string;
   facility: Facility;
   size: MachineSize;

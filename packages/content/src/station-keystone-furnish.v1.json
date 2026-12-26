@@ -1,7 +1,7 @@
 {
   "schema": "sidereal.station-furnish/1",
   "plan": "keystone",
-  "revision": 1,
+  "revision": 3,
   "rooms": {
     "guns": [
       ["case.wall", 85.1, 103.53, 0.0, 0.0],

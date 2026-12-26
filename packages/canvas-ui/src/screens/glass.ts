@@ -14,8 +14,14 @@ import { withSkin } from "@sidereal/ui/theme";
 import { unite } from "../ink";
 import type { PadCommand } from "../gamepad";
 import type { Rect } from "../layout";
-import { fitScreen, type ScreenFit } from "@sidereal/content/screen-fit";
+import {
+  fitScreen,
+  LEAST_LETTER_PX,
+  type ScreenFit,
+} from "@sidereal/content/screen-fit";
 import { type CanvasScreen, CanvasUI } from "../toolkit";
+import { drawWarning } from "./warning";
+import { drawScreenFrame, screenTitle } from "./frame";
 import { drawRoomPage, type RoomPage } from "./room";
 import { type ScreenLook, screenLook } from "./themes";
 
@@ -188,7 +194,11 @@ export function createScreenPage(options: {
     askedMs = -Infinity;
 
   const escape = () => {
-    if (!view?.close?.()) options.leave?.();
+    if (
+      (drawn?.warning && drawn.shows.kind === "page-with-feeds") ||
+      !view?.close?.()
+    )
+      options.leave?.();
   };
   function start(g: CanvasRenderingContext2D) {
     const page = pageOn(glass, g, (part) => {
@@ -216,11 +226,30 @@ export function createScreenPage(options: {
   function draw() {
     const page = ui!,
       now = drawn!;
-    if (view) view.draw(page, screenLook(now.theme, now.alert));
+    const look = screenLook(now.theme, now.alert);
+    if (now.warning) {
+      const all = { x: 0, y: 0, w: page.width, h: page.height };
+      if (!view) drawWarning(page, look, all, now.warning);
+      else if (now.shows.kind === "page-with-feeds") {
+        // Pause the picture, leaving the page and its selection intact.
+        const body = drawScreenFrame(page, look, {
+          id: "screen",
+          title: "Cameras",
+          close: escape,
+        });
+        drawWarning(page, look, body, now.warning);
+      } else {
+        view.draw(page, look);
+        drawWarning(page, look, screenTitle(page), now.warning);
+      }
+    } else if (now.shows.kind === "page-with-feeds" && !now.readM) {
+      // A board without controls has its own caption under this clear layer.
+      page.ctx.clearRect(0, 0, page.width, page.height);
+    } else if (view) view.draw(page, look);
     else
       drawRoomPage(
         page,
-        screenLook(now.theme, now.alert),
+        look,
         fit!,
         { ...options.room(now), ...(now.viewer === "busy" && { busy: true }) },
         options.reducedMotion?.(),
@@ -237,6 +266,14 @@ export function createScreenPage(options: {
     paint(g, { width, height }, screen, nowMs) {
       const { kind } = screen.shows;
       if (kind === "off" || kind === "broken" || kind === "feed") return;
+      const before = drawn?.warning,
+        after = screen.warning,
+        warningChanged =
+          before?.arrow !== after?.arrow ||
+          before?.drill !== after?.drill ||
+          before?.evacuation !== after?.evacuation ||
+          before?.toDeck !== after?.toDeck ||
+          before?.airlock !== after?.airlock;
       drawn = screen;
       glass.size(width, height);
       // A glass in use has a larger canvas than the same glass in the room.
@@ -255,14 +292,22 @@ export function createScreenPage(options: {
         page.invalidate();
       }
       const look = screenLook(screen.theme, screen.alert);
-      if (worn !== look) {
+      if (worn !== look || warningChanged) {
         worn = look;
         page.skin = look.skin;
         page.invalidate();
       }
-      const { least } = fit!;
-      if (page.screen?.least !== least || page.screen.text !== look.text)
+      // On a warning, even a small counter can carry a word if seen close
+      // enough. Round down to avoid repainting for every pixel of camera travel.
+      const high = Math.floor((screen.highPx ?? 0) / 16) * 16,
+        least =
+          after && use === "room" && screen.highPx !== undefined
+            ? Math.ceil((LEAST_LETTER_PX * fit!.height) / high)
+            : fit!.least;
+      if (page.screen?.least !== least || page.screen.text !== look.text) {
         page.screen = { ...options.watch, least, text: look.text };
+        page.invalidate();
+      }
       // Somebody else's page is never drawn: it may hold their figures.
       const its = screen.viewer === "own" ? JSON.stringify(screen.shows) : "";
       if (its !== shown) {
@@ -274,7 +319,10 @@ export function createScreenPage(options: {
         askedMs = -Infinity;
       }
       // Facts of the game change slowly; a press asks for a picture by itself.
-      if (Math.abs(nowMs - askedMs) >= (view ? USE_ASK_MS : ROOM_ASK_MS)) {
+      if (
+        (!screen.warning || (view && kind !== "page-with-feeds")) &&
+        Math.abs(nowMs - askedMs) >= (view ? USE_ASK_MS : ROOM_ASK_MS)
+      ) {
         askedMs = nowMs;
         const said = view
           ? (view.revision?.() ?? "")

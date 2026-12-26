@@ -177,6 +177,8 @@ export interface StationWallCullPlane {
   maxZ: number;
 }
 export interface StationGeometryOptions {
+  /** Fixed lenses, in renderer axes relative to the deck. For opaque camera-only geometry. */
+  lenses?: readonly Point3[];
   /** Skip flat downward-facing triangles (ny < -0.99) on single-sided interior solid geometry. */
   cullDownward?: boolean;
   /** Skip fixture back faces flush against solid room walls below circle-of-dots cutout height. */
@@ -189,7 +191,7 @@ export function createStationGeometry(
   palette: number,
   options: StationGeometryOptions = {},
 ): StationGeometry {
-  const { cullDownward = false, wallBackCull } = options;
+  const { cullDownward = false, wallBackCull, lenses } = options;
   const block = palette - (palette % STATION_PALETTE_ROWS),
     inBlock = (row: number) => (row < STATION_PALETTE_ROWS ? block + row : row);
   const positions: number[] = [],
@@ -315,6 +317,37 @@ export function createStationGeometry(
           (normals[v0 * 3 + 1]! + normals[v1 * 3 + 1]! + normals[v2 * 3 + 1]!) /
           3;
         if (ny < -0.99) return false;
+      }
+      if (lenses) {
+        // The heads pan and zoom, but never translate. Babylon winds the
+        // triangles opposite their outward normal. Use the actual plane, not
+        // smoothed vertex normals, and keep grazing faces for float rounding.
+        const a = v0 * 3,
+          b = v1 * 3,
+          c = v2 * 3,
+          x = positions[a]!,
+          y = positions[a + 1]!,
+          z = positions[a + 2]!,
+          u = positions[b]! - x,
+          v = positions[b + 1]! - y,
+          w = positions[b + 2]! - z,
+          i = positions[c]! - x,
+          j = positions[c + 1]! - y,
+          k = positions[c + 2]! - z,
+          nx = v * k - w * j,
+          ny = w * i - u * k,
+          nz = u * j - v * i,
+          margin = 0.001 * (Math.abs(nx) + Math.abs(ny) + Math.abs(nz));
+        let seen = false;
+        for (const eye of lenses)
+          if (
+            nx * (eye[0] - x) + ny * (eye[1] - y) + nz * (eye[2] - z) <=
+            margin
+          ) {
+            seen = true;
+            break;
+          }
+        if (!seen) return false;
       }
       if (wallBackCull?.length) {
         const z0 = positions[v0 * 3 + 1]!,

@@ -18,7 +18,16 @@ export interface ScreenPage {
   readonly through?: boolean;
 }
 const STRIP = 40,
-  EDGE = 12;
+  EDGE = 12,
+  LEAVE = 52;
+
+/** The part of the title strip clear of the close button. */
+export const screenTitle = (ui: CanvasUI) => ({
+  x: 0,
+  y: 0,
+  w: ui.width - LEAVE,
+  h: STRIP,
+});
 
 /** The page in use: the whole glass, a strip with the emblem, the title and the way
  * out, and below it the room for the page. */
@@ -47,7 +56,7 @@ export function drawScreenFrame(
         icon: page.icon,
         size: 20,
         edge: EDGE,
-        leave: 52,
+        leave: LEAVE,
         cursor: true,
       },
     },

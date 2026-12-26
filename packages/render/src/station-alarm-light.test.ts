@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { ALARM_SWELL_S, createStationAlarmLight } from "./station-alarm-light";
 import { createMind } from "./station-people/mind";
 
-const station = stationStructure("keystone", 1)!,
+const station = stationStructure("keystone", 3)!,
   // In front of the gate to the atrium.
   place = { deck: 2, x: 137, y: 104 };
 

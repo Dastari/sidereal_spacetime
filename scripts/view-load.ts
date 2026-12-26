@@ -51,6 +51,7 @@ async function player(name: string) {
           // The shared-world part of a real client.
           tables.ownWorldAdmission,
           tables.visibleShipMotion,
+          tables.visibleShipExhaust,
           tables.visibleShipDescriptions,
           tables.visibleBodyMotion,
           tables.visibleBodyDescriptions,

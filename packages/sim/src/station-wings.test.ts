@@ -39,8 +39,12 @@ function* spots(size: readonly [number, number]) {
         }
   }
 }
-function placed(size: readonly [number, number] = [12, 8]) {
-  for (const add of spots(size)) if (edit([add]).ok) return add;
+type NewWing = ReturnType<typeof spots> extends Generator<infer A> ? A : never;
+let free: NewWing | undefined;
+/** A small wing the station takes; looked for once, because every try builds the station. */
+function placed() {
+  if (free) return free;
+  for (const add of spots([12, 8])) if (edit([add]).ok) return (free = add);
   throw Error("nowhere");
 }
 
@@ -122,11 +126,17 @@ test("a new wing is reached through its passage, grows, turns, and goes again", 
 });
 
 test("a new wing stands in nobody's way", () => {
-  const said = new Set<string>();
-  for (const add of spots([24, 16]))
-    said.add(refused([add]).replace(/^New room /, ""));
-  expect([...said].join("\n")).toMatch(/in another wing/);
-  expect([...said].join("\n")).toMatch(/berth|lane|parked/);
+  const missing = new Set([/in another wing/, /berth|lane|parked/]);
+  // All over the station, not wall by wall: both reasons turn up within a few tries.
+  const tries = [...spots([24, 16])];
+  let step = 37;
+  while (tries.length % step === 0) step += 2;
+  for (let i = 0; i < tries.length; i++) {
+    const said = refused([tries[(i * step) % tries.length]!]);
+    for (const what of missing) if (what.test(said)) missing.delete(what);
+    if (!missing.size) break;
+  }
+  expect([...missing]).toEqual([]);
   const add = placed();
   // A wing beside the station without a passage is no part of it.
   expect(

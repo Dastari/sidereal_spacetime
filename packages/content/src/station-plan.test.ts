@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
 import {
-  KEYSTONE_CLOSED_PLAN,
   KEYSTONE_PLAN,
   TUMBE_PLAN,
   stationPlanErrors,
@@ -18,10 +17,8 @@ it("can be built: on the grid, no overlaps, every room reachable", () => {
 });
 
 it("gives every room its own door code", () => {
-  for (const { rooms } of [KEYSTONE_PLAN, KEYSTONE_CLOSED_PLAN]) {
-    const codes = rooms.map(({ code }) => code);
-    expect(new Set(codes).size).toBe(codes.length);
-  }
+  const codes = KEYSTONE_PLAN.rooms.map(({ code }) => code);
+  expect(new Set(codes).size).toBe(codes.length);
 });
 
 it("reports an overlap, a door off its wall and a room nobody can reach", () => {
@@ -85,20 +82,8 @@ it("reports glass where there is no space outside", () => {
   ]);
 });
 
-it("lets no new station have a floor that opens round a ship", () => {
-  const errors = stationPlanErrors({ ...KEYSTONE_PLAN, id: "new" });
-  expect(errors).toHaveLength(5);
-  expect(errors[0]).toMatch("no floor opens round a ship");
-  // The plans to come have none.
-  for (const { id, berths } of [KEYSTONE_CLOSED_PLAN, TUMBE_PLAN])
-    expect(
-      berths.filter(({ kind }) => kind === "bay"),
-      id,
-    ).toEqual([]);
-});
-
 it("names a landing pad on the signs of its bay and of the hangar below", () => {
-  for (const { rooms, berths } of [KEYSTONE_CLOSED_PLAN, TUMBE_PLAN])
+  for (const { rooms, berths } of [KEYSTONE_PLAN, TUMBE_PLAN])
     for (const { id, room, hangar } of berths.filter((b) => b.kind === "pad"))
       for (const at of [room, hangar])
         expect(rooms.find((r) => r.id === at)!.code).toMatch(RegExp(`-${id}$`));

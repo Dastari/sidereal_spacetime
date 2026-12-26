@@ -124,9 +124,7 @@ function installedSwitches(ctx: Reader, now?: bigint): Switch[] {
   if (
     !visit ||
     visit.instanceId !== shipId ||
-    ctx.db.evaBody.characterId.find(id) ||
-    ctx.db.constructionTraversal.characterId.find(id) ||
-    ctx.db.constructionStairWalk.characterId.find(id)
+    ctx.db.evaBody.characterId.find(id)
   )
     return [];
   const vitals = ctx.db.characterVitals.characterId.find(id);

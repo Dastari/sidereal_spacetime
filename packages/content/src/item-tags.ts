@@ -167,12 +167,14 @@ const AUTHORED = groups({
     "carbonaceous-rock",
     "water-ice",
     "phase-quartz",
+    "titanium-ore",
     "uraninite",
   ],
   "material material.metal": [
     "iron-ingot",
     "copper-cathode",
     "nickel-ingot",
+    "titanium-sponge",
     "alloy-sheet",
   ],
   "material material.refined": [
@@ -182,6 +184,7 @@ const AUTHORED = groups({
     "polymer-resin",
     "reinforced-polymer",
     "phase-quartz-lattice",
+    "charged-crystal",
     "hull-paint",
     "silicon-wafer",
     "distilled-water",

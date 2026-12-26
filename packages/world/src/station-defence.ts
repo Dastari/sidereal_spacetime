@@ -35,6 +35,7 @@ import {
   wingToStation,
 } from "@sidereal/sim/station-structure";
 import type world from "./index";
+import { reportStationAttack } from "./own-station-alerts";
 import { isOwnStation } from "./own-station";
 import { activeCharacterFor } from "./active-character";
 import { berthClaimOf, isShipClamped } from "./station-berths";
@@ -274,6 +275,7 @@ export function markStationAttack(
     old = table.id.find(id) ?? undefined,
     now = ctx.timestamp.microsSinceUnixEpoch,
     next = { id, stationId, shipId, ...markAttacker(old, now) };
+  if (!old || old.untilMicros <= now) reportStationAttack(ctx, stationId);
   if (!old) table.insert(next);
   if (!old || old.untilMicros <= now) setStationMode(ctx, stationId, "combat");
   // A burst does not write with every round: the mark lasts minutes.

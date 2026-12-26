@@ -1,5 +1,5 @@
 import type { Field } from "./net";
-import { clamp, hash3, noise3, smooth } from "./noise";
+import { clamp, hash3, noise3, smooth } from "@sidereal/sim/rock-noise";
 import type { PlanMap } from "./plan";
 
 /** From this radius on a rock is a landscape: a ship beside it must see how large it is. */

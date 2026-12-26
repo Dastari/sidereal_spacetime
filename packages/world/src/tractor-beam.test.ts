@@ -60,8 +60,6 @@ const PRIMARY: Record<string, string> = {
   contentDefinitionHead: "definitionKey",
   constructionFlightBinding: "shipId",
   constructionFlightDirty: "shipId",
-  constructionTraversal: "characterId",
-  constructionStairWalk: "characterId",
   couchSeat: "characterId",
   constructionPilotSeat: "characterId",
   station: "shipId",

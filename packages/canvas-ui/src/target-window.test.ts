@@ -183,7 +183,7 @@ it("leaves the panel under it free, with its button in view", () => {
 });
 
 it("brings the other berths into view when the window is too low for them (#1682)", () => {
-  const free = ["L2", "H1", "REFIT"].map((id) => ({ id, place: `At ${id}` })),
+  const free = ["L2", "P1", "EVA-S"].map((id) => ({ id, place: `At ${id}` })),
     f = open({ docking: { ...berth, phase: "hold", queue: 1, free } });
   f.ui.draw = () => f.card.draw(station, false, [], 430);
   f.paint();

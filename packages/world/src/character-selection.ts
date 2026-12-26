@@ -25,6 +25,7 @@ import { leaveTalk } from "./rules/dialogues";
 import { leaveReactions } from "./rules/reactions";
 import { leaveScene } from "./rules/scenes";
 import { releaseTractorBeamForCharacter } from "./tractor-beam";
+import { endAreaReady } from "./ship-area";
 import { shipMotionOf } from "./ship-motion";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
@@ -71,6 +72,8 @@ export function upsertActiveCharacterSession(
     revision: nextRevision,
     updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
   };
+  if (current && current.characterId !== characterId)
+    endAreaReady(ctx.db, current.characterId);
   if (current) ctx.db.activeCharacterSession.owner.update(row);
   else ctx.db.activeCharacterSession.insert(row);
   return nextRevision;
@@ -98,17 +101,8 @@ export function assertSafeToDetachForSwitch(
   const inStation =
     !!actor.shipId &&
     ctx.db.station?.shipId.find(actor.shipId)?.occupantId === actor.id;
-  const inTraversal = !!ctx.db.constructionTraversal?.characterId.find(
-    actor.id,
-  );
-  const inStairWalk = !!ctx.db.constructionStairWalk?.characterId.find(
-    actor.id,
-  );
-  if (inPilotSeat || inStation || inTraversal || inStairWalk) {
-    throw new SenderError(
-      "Leave seat or traversal before switching characters",
-    );
-  }
+  if (inPilotSeat || inStation)
+    throw new SenderError("Leave the seat before switching characters");
   if (
     ctx.db.combatAction &&
     combat.isStunned(ctx, actor.id, ctx.timestamp.microsSinceUnixEpoch)

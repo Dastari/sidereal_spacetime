@@ -196,7 +196,7 @@ function bench({ may = true } = {}) {
       stations: [
         {
           ...{ id: "station-1", name: "Test post", planId: "keystone" },
-          planRevision: 1,
+          planRevision: 3,
           patrol: { on: false, ships: 2, most: 2, flying: [] },
           shops: [
             {

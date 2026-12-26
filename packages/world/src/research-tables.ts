@@ -50,3 +50,10 @@ export const ownResearchProjection = t.row("OwnResearchRow", {
   startedMicros: t.i64(),
   readyMicros: t.i64(),
 });
+/** A ship part that the desk could take apart to teach a plan. */
+export const ownSpareShipPartProjection = t.row("OwnSpareShipPartRow", {
+  id: t.string().primaryKey(),
+  definitionId: t.string(),
+  /** Where it is, in words. */
+  place: t.string(),
+});

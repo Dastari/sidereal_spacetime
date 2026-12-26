@@ -27,7 +27,7 @@ describe("where space can be seen from inside a station", () => {
     const glass = of(["wharf"]);
     expect(glass.length).toBeGreaterThan(0);
     expect(glass.every(({ way }) => !way)).toBe(true);
-    const mouths = of(["h1"]);
+    const mouths = of(["pad-bay-P1"]);
     expect(mouths).toHaveLength(1);
     expect(mouths[0]!.way).toBe(true);
   });

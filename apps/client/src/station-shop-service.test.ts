@@ -47,6 +47,7 @@ function world(
   shopId: string,
   patch: Record<string, unknown[]> = {},
   spot?: { deck: number; x: number; y: number },
+  run?: () => Promise<void>,
 ) {
   const buyShopItem = vi.fn(async (_: unknown) => {}),
     sellShopItem = vi.fn(async (_: unknown) => {}),
@@ -75,7 +76,7 @@ function world(
     ownLawCase: rows(),
     ownStationBerth: rows(),
     visibleStations: rows([
-      { stationId: "s1", planId: "keystone", planRevision: 1 },
+      { stationId: "s1", planId: "keystone", planRevision: 3 },
     ]),
     visibleStationSections: rows(),
     ownShips: rows([{ id: "wren", name: "Morning Star" }]),
@@ -121,6 +122,8 @@ function world(
     reducedMotion: () => false,
     now: () => NOW,
     spot: () => spot,
+    service: () =>
+      run && { label: "Change your ship", short: "Your ship", run },
   })!;
   return {
     service,
@@ -333,7 +336,7 @@ it("offers for resale only what this shop deals in", () => {
 });
 it("says at a shelf what only the counter does, before the press (#1241)", () => {
   const shop = stationShop("general")!,
-    station = stationStructure("keystone", 1)!,
+    station = stationStructure("keystone", 3)!,
     { desks, displays, rooms } = shopLayout(station, shop)!,
     room = station.rooms.get(rooms[0]!)!,
     wing = station.plan.wings.find((w) => w.id === room.wing)!;
@@ -513,6 +516,34 @@ it("shows the player's own order first, with its time, and no second one can be 
     ["b", undefined, "You have an order"],
   ]);
 });
+it("points back to the Ship Hall counter when the server refuses to open the builder", async () => {
+  const station = stationStructure("keystone", 3)!,
+    layout = shopLayout(station, stationShop("ship-hall")!)!,
+    wing = station.plan.wings.find((w) => w.id === layout.wing)!,
+    // Approach from the west of every service position at this counter.
+    [x, y] = layout.desks
+      .filter((d) => d.service === "shop")
+      .map((d) => wingToStation(wing, d.at))
+      .sort(([a], [b]) => a - b)[0]!,
+    spot = { deck: layout.deck, x, y },
+    run = vi
+      .fn()
+      .mockRejectedValueOnce(Error("Go to the counter first"))
+      .mockRejectedValueOnce(Error("No power"));
+  const { connection } = world("ship-hall", {}, spot, run);
+  spot.x -= 8;
+  Object.assign(connection.db, { visibleStationShops: rows() });
+  windows.read().service.run();
+  expect(windows.read().pending).toBe(true);
+  await settled();
+  expect(windows.read().notice).toEqual({
+    text: "Go to the counter, 8 m east.",
+    tone: "danger",
+  });
+  windows.read().service.run();
+  await settled();
+  expect(windows.read().notice.text).toBe("No power");
+});
 it("offers the ships of the yard with their price, and loads freight into the ship one came with", async () => {
   const w = world("ship-hall", {
     ownStationBerth: [
@@ -606,7 +637,7 @@ it("offers the counter, and each item on show in the quality that is left", () =
     refusal: undefined,
   });
   const { definitionId } = shopLayout(
-      stationStructure("keystone", 1)!,
+      stationStructure("keystone", 3)!,
       shop,
     )!.displays.find((d) => d.piece.includes("/stand.plinth-"))!,
     offer = shopOffers(shop).find((o) => o.definitionId === definitionId)!;

@@ -25,6 +25,7 @@ import {
 } from "@sidereal/content/station-wayfinding";
 import { berthInfo } from "@sidereal/sim/station-docking";
 import { createStationSigns } from "@sidereal/render/station-signs";
+import { stationSignKit } from "@sidereal/canvas-ui/screens";
 import { attachStationSigns } from "../../packages/render/src/station-signs/attach";
 import { cabinLighting } from "../../packages/render/src/cabin-lighting";
 import { createStationExteriors } from "../../packages/render/src/station/exterior";
@@ -118,9 +119,8 @@ const berths = berthInfo(plan, [
   { berthId: "N3", state: "assigned" },
   { berthId: "L1", state: "clamping", shipName: "Meridian Star" },
   { berthId: "L2", state: "closed" },
-  { berthId: "H1", state: "docked", shipName: "Long Haul" },
-  { berthId: "H2", state: "departing", shipName: "Ox" },
-  { berthId: "REFIT", state: "docked", shipName: "Tin Whistle" },
+  { berthId: "P1", state: "departing", shipName: "Ox" },
+  { berthId: "C1", state: "docked", shipName: "Long Haul" },
 ]);
 
 interface Look {
@@ -149,6 +149,8 @@ interface Look {
 // The roof print belongs to the outside, not to the rooms.
 let roof: ReturnType<typeof createStationSigns> | undefined;
 let last: StationViewFrame;
+// Repeated stills in the same scene must advance the page wave monotonically.
+let stillTime = 0;
 const ways = stationWays(plan);
 function look({
   x,
@@ -238,6 +240,16 @@ function look({
       refused: false,
     })),
     berths,
+    supplies: [
+      {
+        route: "supply",
+        name: "Supply ship",
+        when: "in 5 min",
+        brings: ["Food", "Water"],
+      },
+      { route: "parts", name: "Parts ship", when: "in 2 h", news: "late" },
+      { route: "metal", name: "Metal ship", when: "in 4 h", news: "lost" },
+    ],
     light: lights.rooms(),
   });
   signs.setAlarm(
@@ -249,7 +261,8 @@ function look({
   signs.setStation?.({ ...STATION_AT_REST, ...now }, { deck, at: [x, y] });
   // Every page has turned before the picture is taken.
   if (!params.has("live"))
-    for (let i = 0; i < 200; i++) signs.update(frame, i - 1000, true);
+    for (let i = 0; i < 200; i++)
+      signs.update(frame, ++stillTime + performance.now() / 1000, true);
   // On the side `toCamera` says: renderer z runs south.
   camera.alpha = Math.PI / 2 + a;
   camera.beta = RPG_BETA;
@@ -257,7 +270,7 @@ function look({
   camera.minZ = Math.max(0.1, camera.radius * 0.02);
   camera.maxZ = 1600;
   camera.target.set(x, z + 0.8, -y);
-  signs.update(frame, performance.now() / 1000, true);
+  signs.update(frame, stillTime + performance.now() / 1000, true);
   last = frame;
   exteriors.update(
     outside ? [{ ...input, x: 0, y: 0, heading: 0 }] : [],
@@ -277,13 +290,14 @@ function look({
 void loadCanvasFonts().then(async () => {
   signs = attachStationSigns(scene, root, view, {
     factionId: input.factionId,
+    signKit: params.has("legacy") ? undefined : stationSignKit,
     furnished: !!furniture.dress,
   });
   look({ x: 134, y: 122 });
   await scene.whenReadyAsync();
   const still = params.has("still");
   engine.runRenderLoop(() => {
-    signs.update(last, performance.now() / 1000, still);
+    signs.update(last, stillTime + performance.now() / 1000, still);
     scene.render();
   });
   const board = document.getElementById("board") as HTMLCanvasElement;

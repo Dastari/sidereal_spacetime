@@ -17,7 +17,7 @@ import { createShopGoods } from "../station-shops/goods";
 import { foldedColors } from "../station-shops/stand-ins";
 import { createStationView } from "./station-view";
 
-const KEYSTONE = { id: "keystone", planId: "keystone", planRevision: 1 };
+const KEYSTONE = { id: "keystone", planId: "keystone", planRevision: 3 };
 const ASSETS = resolve(process.cwd(), "assets/runtime");
 
 function setup() {
@@ -173,7 +173,7 @@ describe("station inspect rest (#742)", () => {
       const basePlan = hostedStation({
         stationId: "keystone-1",
         planId: "keystone",
-        planRevision: 1,
+        planRevision: 3,
       })!.plan;
       const plan = {
         ...basePlan,

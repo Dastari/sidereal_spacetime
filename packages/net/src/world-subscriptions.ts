@@ -17,7 +17,8 @@ import {
  * server must register these exact names and regenerate bindings before wiring. */
 export const SHARED_VIEW_SQL = Object.freeze({
   admission: "own_world_admission",
-  ships: "visible_ship_motion",
+  /** The part for this player alone; ship-sight.ts brings the rest and joins both. */
+  ships: "near_ship_motion",
   shipDescriptions: "visible_ship_descriptions",
   bodies: "visible_body_motion",
   bodyDescriptions: "visible_body_descriptions",
@@ -114,8 +115,10 @@ export function createWorldSubscriptions(options: {
     const cell = spatialCell(point);
     desiredCell = `${admission.systemId}/${cell.cellX}/${cell.cellY}`;
   };
+  // Boarding the same ship advances the admission revision, but changes neither
+  // filtered query. Retiring both scopes would briefly delete the ship (#1926).
   const contextKey = (a: SharedAdmission) =>
-    `${a.characterId}/${a.shipId}/${a.systemId}/${a.revision}`;
+    `${a.characterId}/${a.shipId}/${a.systemId}`;
   const end = (scope: Scope) => {
     scopes.delete(scope);
     pump();
@@ -352,13 +355,15 @@ export function createWorldSubscriptions(options: {
         next.revision < 0n
       )
         return false;
-      if (admission && contextKey(admission) !== contextKey(next)) {
+      if (admission) {
+        const changed = contextKey(admission) !== contextKey(next);
         if (
           admission.characterId === next.characterId &&
-          next.revision <= admission.revision
+          (next.revision < admission.revision ||
+            (changed && next.revision === admission.revision))
         )
           return false;
-        reset(true);
+        if (changed) reset(true);
       }
       if (motion) {
         if (

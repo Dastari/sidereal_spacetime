@@ -30,19 +30,13 @@ export {
   acceptedStationVisitorAccess,
   type StationVisitorAccess,
 } from "./construction-passenger-views";
-export {
-  visibleStationInstanceProjection,
-  ownStationAdmissionProjection,
-  reachableStationContainerPolicyProjection,
-  ownCharacterWalletProjection,
-} from "./station-hosting-tables";
+export { ownCharacterWalletProjection } from "./station-hosting-tables";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "sender" | "db">;
 
 const OPERATION_ID_RE = /^[A-Za-z0-9:._-]{1,96}$/;
 const MAX_RECEIPTS_PER_ACTOR = 256;
-const MAX_VISIBLE_STATIONS = 64;
 
 function fail(message: string): never {
   throw new SenderError(message);
@@ -394,154 +388,6 @@ export function stationVisitorPositionAllowed(
 // ---------------------------------------------------------------------------
 // Filtered actor-scoped public views (never expose private base tables)
 // ---------------------------------------------------------------------------
-
-/** Public station metadata for the actor's current star system. */
-export function visibleStationInstances(ctx: ReadContext) {
-  const actor = actorFor(ctx);
-  if (!actor?.connected || !actor.owner.isEqual(ctx.sender)) return [];
-  const admission = ctx.db.stationVisitorAdmission?.characterId?.find(actor.id);
-  const admittedStation = admission
-    ? ctx.db.stationInstance?.stationId?.find(admission.stationId)
-    : undefined;
-  const systemId =
-    ctx.db.worldAdmission?.characterId?.find(actor.id)?.systemId ??
-    ctx.db.evaBody?.characterId?.find(actor.id)?.systemId ??
-    shipMotionOf(ctx.db, actor.shipId)?.systemId ??
-    admittedStation?.systemId;
-  if (!systemId) return [];
-
-  const results = [];
-  for (const station of ctx.db.stationInstance.by_system.filter(systemId)) {
-    if (station.lifecycle !== "active") continue;
-    results.push({
-      stationId: station.stationId,
-      constructionInstanceId: station.constructionInstanceId,
-      systemId: station.systemId,
-      templateId: station.templateId,
-      templateRevision: station.templateRevision,
-      name: station.name,
-      factionId: station.factionId,
-      x: station.x,
-      y: station.y,
-      dockingRadiusM: station.dockingRadiusM,
-      maxRootsPerQuery: station.maxRootsPerQuery,
-      starterRespawn: station.starterRespawn,
-      revision: station.revision,
-    });
-    if (results.length >= MAX_VISIBLE_STATIONS) break;
-  }
-  return results;
-}
-
-/** Current actor's active station visitor admission. */
-export function ownStationAdmission(ctx: ReadContext) {
-  const actor = actorFor(ctx);
-  if (!actor?.connected || !actor.owner.isEqual(ctx.sender)) return [];
-  const admission = ctx.db.stationVisitorAdmission.characterId.find(actor.id);
-  if (!admission || !admission.owner.isEqual(ctx.sender)) return [];
-  return [
-    {
-      characterId: admission.characterId,
-      stationId: admission.stationId,
-      constructionInstanceId: admission.constructionInstanceId,
-      visitId: admission.visitId,
-      role: admission.role,
-      admittedVia: admission.admittedVia,
-      admittedAtMicros: admission.admittedAtMicros,
-      revision: admission.revision,
-    },
-  ];
-}
-
-/**
- * Bounded container commerce/transfer policies for rooms the actor is admitted to.
- * Redacts other players' lessee UUIDs into a boolean `isLessee` for the requesting actor.
- */
-export function reachableStationContainerPolicies(ctx: ReadContext) {
-  const actor = actorFor(ctx);
-  if (!actor?.connected || !actor.owner.isEqual(ctx.sender)) return [];
-  const admission = ctx.db.stationVisitorAdmission.characterId.find(actor.id);
-  const location = ctx.db.constructionLocation.characterId.find(actor.id);
-  if (
-    !admission ||
-    !admission.owner.isEqual(ctx.sender) ||
-    !location ||
-    location.visitId !== admission.visitId ||
-    location.instanceId !== admission.constructionInstanceId ||
-    !isStationActorRole(admission.role) ||
-    !isStationAdmissionSource(admission.admittedVia)
-  )
-    return [];
-  const station = ctx.db.stationInstance.stationId.find(admission.stationId);
-  if (
-    !station ||
-    station.lifecycle !== "active" ||
-    station.constructionInstanceId !== location.instanceId
-  )
-    return [];
-
-  const roots = [
-    ...ctx.db.inventoryContainerScope.by_instance_deck.filter([
-      location.instanceId,
-      location.deckId,
-    ]),
-  ].filter(
-    (m) => m.rootContainerId === m.containerId && m.lifecycle === "active",
-  );
-  const boundedRoots = selectBoundedStationRoots(roots, {
-    actorX: actor.localX,
-    actorY: actor.localY,
-    maxRadiusM: STATION_HOSTING_LIMITS.defaultQueryRadiusM,
-    maxRoots: station.maxRootsPerQuery,
-  });
-
-  const out = [];
-  for (const root of boundedRoots) {
-    const policy = ctx.db.stationContainerPolicy.containerId.find(
-      root.containerId,
-    );
-    if (!policy || policy.stationId !== station.stationId) continue;
-    const roomRow = policy.roomId
-      ? ctx.db.stationRoomPolicy.id.find(
-          stationRoomPolicyId(station.stationId, policy.roomId),
-        )
-      : undefined;
-    const roomAccessPolicy: StationRoomAccessPolicy =
-      roomRow && isStationRoomAccessPolicy(roomRow.accessPolicy)
-        ? roomRow.accessPolicy
-        : "public";
-    const roomCheck = canAccessStationRoom(
-      roomAccessPolicy,
-      admission.role,
-      roomRow?.lesseeCharacterId || undefined,
-      actor.id,
-      admission.admittedVia,
-    );
-    if (!roomCheck.allowed) continue;
-    if (policy.transferPolicy === "staff_only" && admission.role !== "staff")
-      continue;
-    const effectiveLessee =
-      policy.lesseeCharacterId || roomRow?.lesseeCharacterId || "";
-    const isLessee = Boolean(effectiveLessee) && effectiveLessee === actor.id;
-    if (
-      policy.transferPolicy === "lessee_only" &&
-      admission.role !== "staff" &&
-      !isLessee
-    )
-      continue;
-    out.push({
-      containerId: policy.containerId,
-      stationId: policy.stationId,
-      roomId: policy.roomId,
-      roomAccessPolicy,
-      transferPolicy: policy.transferPolicy,
-      unitPriceCredits: policy.unitPriceCredits,
-      isLessee,
-      revision: policy.revision,
-    });
-  }
-  return out;
-}
 
 /** Actor's own credit wallet balance only. */
 export function ownCharacterWallet(ctx: ReadContext) {

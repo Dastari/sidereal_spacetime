@@ -28,6 +28,7 @@ function fixture() {
     const result: any = {
       rows,
       iter: () => rows,
+      count: () => BigInt(rows.length),
       insert: (row: any) => {
         rows.push(row);
         return row;
@@ -61,6 +62,15 @@ function fixture() {
     constructionInstance: table("id", { by_owner: "owner" }),
     constructionGrant: table("id", { by_principal: "principal" }),
     constructionReceipt: table("id", { by_principal: "principal" }),
+    playerPlace: table("owner", {
+      by_expiry: "untilMicros",
+      by_place: "place",
+    }),
+    waitingProof: table("connectionId", {
+      by_expiry: "expiresMicros",
+      by_owner: "owner",
+    }),
+    playerLimit: table("id"),
     authSession: table("connectionId", { by_owner: "owner" }),
     connectionPresence: table("connectionId", { by_owner: "owner" }),
     retiredIdentity: table("source", { by_target: "target" }),

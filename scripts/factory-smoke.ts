@@ -379,7 +379,7 @@ export async function factorySmoke(
     await putAboard(operator, p, wait, stationId);
 
     const design = lineDesign("keystone-iron")!,
-      plan = stationStructure("keystone", 1)!,
+      plan = stationStructure("keystone", 3)!,
       room = plan.rooms.get("factory")!,
       [ox, oy] = design.origin,
       z = plan.decks.get(room.deck)!.elevationM;
@@ -490,18 +490,6 @@ export async function factorySmoke(
     breaker(false);
     await wait(() => running().powered === true, "power again");
 
-    // The station gives what the line draws, and no more once it stands still.
-    const works = () =>
-      [...db.ownStationPower.iter()][0]!.sections.find(
-        ({ id }) => id === "works",
-      )!.demandW;
-    await wait(() => !!running().plants.smelter.job, "a batch in the smelter");
-    const busyW = works();
-
-    // Stop the line, then order one batch of copper (#698).
-    const MACHINE = { lineId, machineId: "smelter" };
-    assert.equal(line()!.mayOrder, true);
-    await reducers.changeFactoryOrder({ ...MACHINE, change: "stop" });
     const until = async (what: string, ready: () => boolean) => {
       for (let i = 0; i < 40 && !ready(); i++) {
         await sleep(1000);
@@ -509,6 +497,19 @@ export async function factorySmoke(
       }
       assert(ready(), what);
     };
+    // The station gives what the line draws, and no more once it stands still.
+    const works = () =>
+      [...db.ownStationPower.iter()][0]!.sections.find(
+        ({ id }) => id === "works",
+      )!.demandW;
+    // Between two batches there is none, and only a look brings the line to now.
+    await until("a batch in the smelter", () => !!running().plants.smelter.job);
+    const busyW = works();
+
+    // Stop the line, then order one batch of copper (#698).
+    const MACHINE = { lineId, machineId: "smelter" };
+    assert.equal(line()!.mayOrder, true);
+    await reducers.changeFactoryOrder({ ...MACHINE, change: "stop" });
     await until("the last batch done", () => !running().plants.smelter.job);
     await wait(() => works() < busyW, "less power for a line at rest");
     await reducers.orderFactoryMachine({

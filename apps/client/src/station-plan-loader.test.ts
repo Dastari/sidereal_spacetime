@@ -57,7 +57,7 @@ describe("station-plan-loader", () => {
     // Shipped rev 1 makes zero RPC calls.
     const shippedPending = syncVisibleStationPlans(
       conn,
-      [{ planId: "keystone", planRevision: 1 }],
+      [{ planId: "keystone", planRevision: 3 }],
       () => {},
     );
     expect(shippedPending).toBeUndefined();
@@ -112,7 +112,7 @@ describe("station-plan-loader", () => {
 
   test("keeps the floor under somebody until the new revision is here", async () => {
     const rev = 1_000_703,
-      before = { stationId: "st-1", planId: "keystone", planRevision: 1 },
+      before = { stationId: "st-1", planId: "keystone", planRevision: 3 },
       now = { ...before, planRevision: rev };
     expect(stationKept(now, before)).toEqual(before);
     expect(stationKept(now, { ...before, stationId: "st-2" })).toBe(now);

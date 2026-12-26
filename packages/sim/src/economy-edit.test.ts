@@ -5,6 +5,9 @@ import {
 } from "@sidereal/content/economy-factors";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { materialWorth } from "@sidereal/content/item-sources";
+import { chitPrice, startingCredits } from "@sidereal/content/currencies";
+import { WATCH_FARES } from "@sidereal/content/jump-gates";
+import { STATION_JOBS } from "@sidereal/content/station-jobs";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { afterEach, expect, it } from "vitest";
 import {
@@ -21,7 +24,9 @@ import {
   shelvesOf,
   type EconomyEdit,
 } from "./economy-edit";
+import { gateFare } from "./jump-gate";
 import { askPrice, payPrice, planShelves } from "./station-economy";
+import { jobPay } from "./station-jobs";
 
 afterEach(() => setEconomyFactors({}));
 const after = (...edits: EconomyEdit[]) => applyEconomyEdits({}, edits);
@@ -72,7 +77,9 @@ it("changes one, a class or everything, and says each move so that it can be tak
   );
   expect(next[ware]).toBeUndefined();
   const moves = economyMoves({}, next);
-  expect(Object.keys(moves)).toHaveLength(economyGoods().size - 1);
+  // Pay and fees are changed on their own.
+  const goods = [...economyGoods().values()].filter((g) => g.class !== "sums");
+  expect(Object.keys(moves)).toHaveLength(goods.length - 1);
   const other = [...economyGoods().values()].find(
     (g) => g.class === kind && g.id !== ware,
   )!;
@@ -142,4 +149,35 @@ it("says the prices that the shops use", () => {
   const { offer } = shelf();
   expect(shelfAsks(shelf(), 0)).toBe(askPrice(shelf(), 0));
   expect(shelfPays(shelf(), offer.full) ?? 0).toBeLessThan(offer.price * 0.55);
+});
+
+it("changes pay and fees on their own, and asks before somebody gets much more", () => {
+  const [job] = STATION_JOBS,
+    pay = `sum:${job!.id}:credits`,
+    of = (good: string, to: number) =>
+      ({ of: { good }, field: "price", to }) as const,
+    next = after(
+      of(pay, 1.5),
+      of("sum:chit", 2),
+      of("sum:gate-fare", 0.5),
+      of("sum:new-character", 2),
+    ),
+    before = chitPrice(1_000);
+  withEconomyFactors(next, () => {
+    expect(goodPrice(pay)).toBe(job!.pay.credits * 1.5);
+    expect(jobPay(job!, 0n).credits).toBe(BigInt(job!.pay.credits * 1.5));
+    expect(chitPrice(1_000)).toBe(before / 2);
+    expect(startingCredits()).toBe(1_000);
+    const fare = (size: "S" | "M" | "L") =>
+      gateFare(WATCH_FARES, size, "somewhere", 1e6).fare;
+    expect([fare("S"), fare("M"), fare("L")]).toEqual([0, 50, 150]);
+  });
+  expect(economyFaults({}, next, [])).toEqual({ refused: [], warnings: [] });
+  expect(economyFaults({}, after(of(pay, 3)), []).warnings.join()).toMatch(
+    `Pay, patrol around the station: ${job!.pay.credits * 3} credits`,
+  );
+  // All goods a tenth dearer is no rise in pay, and a sum has no shelf.
+  const all = after({ of: { all: true }, field: "price", times: 1.1 });
+  expect(all[pay]).toBeUndefined();
+  expect(after({ of: { class: "sums" }, field: "stock", to: 2 })).toEqual({});
 });

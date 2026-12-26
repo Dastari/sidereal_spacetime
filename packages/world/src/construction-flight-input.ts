@@ -497,19 +497,11 @@ export function readConstructionFlightInput(ctx: Context, shipId: string) {
     // EVA: a character outside the hull (free or maglocked) is not ship mass.
     if (ctx.db.evaBody.characterId.find(actor.id)) continue;
     const carried = characterCarriedMassKg(ctx, actor.id);
-    const stair = ctx.db.constructionStairWalk.characterId.find(actor.id),
-      traversal = ctx.db.constructionTraversal.characterId.find(actor.id);
-    if (stair && traversal) throw Error("conflicting-flight-crew-transit");
-    const transit = stair ?? traversal;
-    if (transit && transit.instanceId !== shipId)
-      throw Error("flight-crew-transit-ship-mismatch");
     crew.push({
       characterId: actor.id,
       massKg: body.massKg + carried,
       inertiaKgM2: body.inertiaKgM2,
-      position: transit
-        ? [transit.acceptedX, transit.acceptedY]
-        : [actor.localX, actor.localY],
+      position: [actor.localX, actor.localY],
     });
   }
   // Legacy ground inventory remains physical after its previous owner leaves.

@@ -26,8 +26,8 @@ import {
   type EconomyFactors,
   type EconomyField,
 } from "@sidereal/content/economy-factors";
+import { economySum } from "@sidereal/content/economy-sums";
 import { STATION_TRADE } from "@sidereal/content/station-trade";
-import type { ShopGoods } from "@sidereal/content/station-shops";
 import type {
   DeveloperChange,
   DeveloperDone,
@@ -38,14 +38,15 @@ import {
   economyGoods,
   EDITS_MOST,
   GOODS_CLASSES,
+  inScope,
   goodPrice,
   goodShelf,
   shelfAsks,
   shelfPays,
   shelvesOf,
   type EconomyAnswer,
+  type EconomyClass,
   type EconomyEdit,
-  type EconomyGood,
   type EconomyScope,
 } from "@sidereal/sim/economy-edit";
 import type { Shelf } from "@sidereal/sim/station-economy";
@@ -71,6 +72,7 @@ export interface EconomyHost {
 const REFRESH_MS = 10_000;
 const TABS = {
   shelves: "In the shops",
+  sums: "Pay and fees",
   all: "Everything with a price",
   changed: "Changed",
 } as const;
@@ -84,7 +86,7 @@ const readScope = (key: string): EconomyScope => {
   return at < 0
     ? { all: true }
     : key.startsWith("class:")
-      ? { class: id as ShopGoods }
+      ? { class: id as EconomyClass }
       : { good: id };
 };
 const hundredths = (n: number) => Math.round(n * 100) / 100;
@@ -204,14 +206,6 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
     ui.invalidate();
   };
 
-  const goodsOf = (of: EconomyScope): readonly EconomyGood[] => {
-    const all = [...economyGoods().values()];
-    return "all" in of
-      ? all
-      : all.filter((g) =>
-          "class" in of ? g.class === of.class : g.id === of.good,
-        );
-  };
   const scopeName = (of: EconomyScope) =>
     "all" in of
       ? "Everything"
@@ -254,12 +248,14 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
     const known = lines.get(of);
     if (known || !answer) return known ?? [];
     const { factors } = answer;
-    const goods = [...economyGoods().values()].filter(({ id }) =>
+    const goods = [...economyGoods().values()].filter(({ id, class: kind }) =>
       of === "all"
         ? true
-        : of === "changed"
-          ? !!factors[id] || !!draft[id]
-          : answer!.stations.some((s) => shelvesOf(s.planId, id).length),
+        : of === "sums"
+          ? kind === "sums"
+          : of === "changed"
+            ? !!factors[id] || !!draft[id]
+            : answer!.stations.some((s) => shelvesOf(s.planId, id).length),
     );
     const now = withEconomyFactors(factors, () =>
         goods.map(({ id }) => valuesOf(id)),
@@ -318,15 +314,17 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
           "%",
           (v) => v / 100,
         );
-    const price = withEconomyFactors(draft, () => goodPrice(id)),
+    const sum = economySum(id),
+      price = withEconomyFactors(draft, () => goodPrice(id)),
       full = withEconomyFactors(draft, () => goodShelf(id)?.offer.full);
     return [
       number(
         "price",
-        "Base price",
-        "What one costs from a full shelf. What shops pay follows it.",
+        sum ? "Now" : "Base price",
+        sum?.note ??
+          "What one costs from a full shelf. What shops pay follows it.",
         price,
-        "credits",
+        sum?.unit ?? "credits",
         (v) => v / (written(draft, id, "price") || 1),
       ),
       ...(full === undefined
@@ -355,7 +353,9 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
     ];
   };
   const manyFields = (of: EconomyScope): PropertyField[] =>
-    ECONOMY_FIELD_IDS.map((field): PropertyField => {
+    ECONOMY_FIELD_IDS.filter(
+      (field) => field === "price" || !("class" in of && of.class === "sums"),
+    ).map((field): PropertyField => {
       const edit = edits.find((e) => same(e, of, field)),
         name = ECONOMY_FIELD_NAMES[field];
       return {
@@ -418,7 +418,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
         label = `${nameText(scopeName(of))}: ${name}`;
       if (!("good" in of))
         return {
-          ...{ id, label: `${label} (${goodsOf(of).length} goods)` },
+          ...{ id, label: `${label} (${inScope(of).length} goods)` },
           before: e.to === undefined ? "100%" : "as it is",
           after: e.to === undefined ? `${percent(e.times!)}%` : "as written",
         };
@@ -442,7 +442,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
     if (!scope || !answer) return undefined;
     const of = scope,
       good = "good" in of ? economyGoods().get(of.good) : undefined,
-      count = goodsOf(of).length;
+      count = inScope(of).length;
     return {
       title: nameText(scopeName(of)),
       detail: good ? GOODS_CLASSES[good.class] : `${count} goods`,
@@ -454,14 +454,14 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
           label: "Back to how the game was written",
           icon: iconPainter("refresh"),
           text: true,
-          ...(!goodsOf(of).some(({ id }) => draft[id]) && {
+          ...(!inScope(of).some(({ id }) => draft[id]) && {
             disabledReason: "Nothing here was changed",
           }),
           action: () =>
             setEdits([
               ...edits.filter((e) => scopeKey(e.of) !== scopeKey(of)),
               ...ECONOMY_FIELD_IDS.filter((field) =>
-                goodsOf(of).some(({ id }) => draft[id]?.[field] !== undefined),
+                inScope(of).some(({ id }) => draft[id]?.[field] !== undefined),
               ).map((field) => ({ of, field, to: 1 })),
             ]),
         },

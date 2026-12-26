@@ -44,6 +44,8 @@ import { canopyShift, hullPaint } from "@sidereal/content/ship-hull-paint";
 import {
   componentPaint,
   componentWears,
+  shieldEmitterLight,
+  shieldEmitterSurface,
 } from "@sidereal/content/ship-component-paint";
 import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import type { ShipKitSlot } from "@sidereal/content/ship-kit";
@@ -77,7 +79,7 @@ import {
   fleetRoof,
 } from "./fleet-components";
 import { mountExhaust, orbitalExhaust } from "./orbital-exhaust";
-import { gunLamps } from "./gun-lamps";
+import { gunLamps, repaintPlasmaLamp } from "./gun-lamps";
 import { storeLights } from "./store-lights";
 import { gunPlinth, raisePlate } from "../gun-kit/plinths";
 import { fitBedEnds, headroom, wallAllowance } from "./orbital-fit";
@@ -1170,6 +1172,23 @@ export async function buildAuthoredTemplateView(
             })
           )
             continue;
+          const piece = mesh.metadata.authoredStudy.placementRanges[0]?.piece;
+          if (piece && repaintPlasmaLamp(piece, material)) continue;
+          if (!review && piece && shieldEmitterSurface(piece, material.name)) {
+            if (material.name.startsWith("blue")) {
+              material.albedoColor.copyFromFloats(
+                ...componentPaint(theme, piece, material.name)!,
+              );
+            } else {
+              // Keep the tint in the unlit lens, too. The system owns intensity after binding.
+              const colour = shieldEmitterLight(theme);
+              material.albedoColor.copyFromFloats(...colour).scaleInPlace(0.16);
+              material.emissiveColor.copyFromFloats(...colour);
+              if (initial && finish && !material.name.includes("@low"))
+                material.emissiveIntensity = 1.8;
+            }
+            continue;
+          }
           const slot = authoredThemeSlot(material.name, kit.palette);
           if (!slot && !dyed) repaintModel(material, theme);
           if (slot && slot !== "emit_a" && slot !== "emit_b") {

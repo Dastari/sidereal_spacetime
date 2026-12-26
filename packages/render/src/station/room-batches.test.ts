@@ -22,7 +22,7 @@ import {
 } from "../station-signs/neon";
 import { neonStrokes } from "@sidereal/content/station-neon-strokes";
 
-const KEYSTONE = { id: "keystone", planId: "keystone", planRevision: 1 };
+const KEYSTONE = { id: "keystone", planId: "keystone", planRevision: 3 };
 
 function setup() {
   const engine = new NullEngine();

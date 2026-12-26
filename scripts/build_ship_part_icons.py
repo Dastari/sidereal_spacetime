@@ -37,13 +37,14 @@ TILT = 26
 VIEW = {"away": 143, "pilot": -82, "cabin": 143, "other": -37}
 # A cover item shows the shape for one common part (packages/content/src/ship-covers.ts).
 COVERS = {"engines": "ion-drive.md", "radiators": "radiator.md", "thrusters": "rcs.md", "dishes": "sensor-dish.sm"}
-# On the roof and looking away from the usual view, and magazines, whose trays are open there. Side guns look at it.
-AWAY = re.compile(r"^(magazine|point-defense|autocannon|laser-cannon|railgun|missile-pod|flak-cannon|plasma-turret|mining-laser|sensor-dish|tractor-projector|front-light|spot-light|outside-camera)\.")
+# On the roof and looking away from the usual view, and magazines, whose trays are open there. Better reactors have hatch and
+# display there. Side guns look at it.
+AWAY = re.compile(r"^(magazine|point-defense|autocannon|laser-cannon|railgun|missile-pod|flak-cannon|plasma-turret|mining-laser|sensor-dish|tractor-projector|front-light|spot-light|outside-camera|reactor\.t[2-5])\.")
 
 
-def models():
-    """Every part a ship can have: its bag squares, if it is for sale, and the model of the same name in the ship kit."""
-    wanted = json.loads(subprocess.check_output([ROOT / "node_modules/.bin/tsx", "-e", """
+def part_cells():
+    """Inventory footprint by part, or None for a builder-only entry."""
+    return json.loads(subprocess.check_output([ROOT / "node_modules/.bin/tsx", "-e", """
         import {INVENTORY_DEFINITIONS} from './packages/content/src/inventory';
         import {shipPart} from './packages/content/src/ship-part-items';
         import {prefabComponentCatalogAt} from './packages/content/src/ship-prefab-catalog';
@@ -54,6 +55,15 @@ def models():
             const part = shipPart(d.id);
             return part ? [[part.id, [d.width, d.height]]] : [];
           })])));"""], cwd=ROOT))
+
+
+def models():
+    """Every part a ship can have: its bag squares, if it is for sale, and the model of the same name in the ship kit."""
+    wanted = {part: cells for part, cells in part_cells().items() if not re.search(r"\.t[2-5]\.", part)}
+    # Better technologies have a picture as soon as they have a model, also while nobody can buy them yet.
+    for piece in json.loads((ROOT / "packages/render/src/prefab-ship/orbital-kit.json").read_text())["pieces"]:
+        if re.match(r"reactor\.t[2-5]\.", piece["id"]):
+            wanted.setdefault(piece["id"], wanted[re.sub(r"\.t[2-5]\.", ".", piece["id"])])
     data = gzip.decompress(KIT.read_bytes())
     pieces, at, found = json.loads((ROOT / "packages/render/src/prefab-ship/orbital-kit.json").read_text())["pieces"], MAPS, {}
     for piece in pieces:
@@ -111,7 +121,7 @@ def bake(job):
     with tempfile.NamedTemporaryFile(suffix=".glb", dir=out) as model:
         model.write(spec["bytes"])
         model.flush()
-        view = VIEW["cabin" if "out" in spec else "away" if AWAY.match(part) else "pilot" if part == "console.navigation.sm" else "other"]
+        view = VIEW["cabin" if "out" in spec else "away" if spec.get("away", AWAY.match(part)) else "pilot" if part == "console.navigation.sm" else "other"]
         # `picture` counts from the left side of a hand item.
         cells, long = (spec["cells"], LONG_PX) if spec["cells"] else ([1, 1], ROW_PX)
         image = picture(part, Path(model.name), {}, cells, -108 - view, TILT, long // max(cells), clear_parts=part.startswith("warp-drive."))

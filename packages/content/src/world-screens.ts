@@ -4,6 +4,7 @@
  * interface share. The 3D side makes the glass and the camera pictures
  * (packages/render/src/world-screens), the canvas interface draws the pages.
  */
+import type { SignArrow } from "./station-wayfinding";
 import { UNIQUE_FACTIONS, type UniqueFaction } from "./faction-uniques";
 
 /** Looks of the interface on a screen: one for each faction, and plain ones. */
@@ -46,6 +47,18 @@ export type ScreenShows =
   | { kind: "off" }
   | { kind: "broken" };
 
+/** A single gentle transition when a warning starts or ends. */
+export const SCREEN_FADE_MS = 450;
+
+/** Direction in eighths of a turn from the reader, absent if there is no safe exit. */
+export interface ScreenWarning {
+  readonly arrow?: SignArrow;
+  readonly toDeck?: number;
+  readonly evacuation: boolean;
+  readonly airlock?: boolean;
+  readonly drill: boolean;
+}
+
 export interface WorldScreen {
   id: string;
   /** The station or ship it belongs to. Everything below is in its frame. */
@@ -67,6 +80,7 @@ export interface WorldScreen {
   theme: ScreenTheme;
   /** The place it hangs in is in danger: its theme in red, with arrows. */
   alert?: boolean;
+  warning?: ScreenWarning;
   shows: ScreenShows;
   /** 0..1 */
   brightness: number;

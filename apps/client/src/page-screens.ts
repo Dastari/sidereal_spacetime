@@ -24,7 +24,10 @@ import {
 } from "@sidereal/canvas-ui/screens";
 import { jobsAt } from "@sidereal/content/station-jobs";
 import { stationThingId } from "@sidereal/content/station-things";
-import type { WorldScreen } from "@sidereal/content/world-screens";
+import {
+  SCREEN_FADE_MS,
+  type WorldScreen,
+} from "@sidereal/content/world-screens";
 import type { PageKind, PageScreenPlace } from "@sidereal/sim/page-screens";
 import type { TipBox, TipObject, TipOffer } from "./object-tip";
 import { shopOfPanel, shopPanel } from "./station-shop-service";
@@ -196,6 +199,7 @@ function roomPage(
 interface Glasses {
   pageScreenPoint(e: Spot, id: string): { x: number; y: number } | undefined;
   pageScreenDrawing(id: string): unknown;
+  pageScreenWarning(id: string): WorldScreen["warning"];
   pageScreenHigh(id: string): number;
   shipObjectAt(e: Spot): string | undefined;
 }
@@ -382,6 +386,7 @@ export function createPageScreens(options: PageScreenOptions) {
           ? createSheetView(farSource(read, far, place.name), () => {})
           : viewOf(place.id),
       room: read,
+      leave: options.leave,
       reducedMotion: options.reducedMotion,
     });
     let rect: Rect | undefined, on: CanvasUI | undefined;
@@ -399,18 +404,38 @@ export function createPageScreens(options: PageScreenOptions) {
       wheel: (e, by) => void host.input?.({ kind: "wheel", ...spot(e), by }),
       cursor: () => host.cursor(),
     };
-    const paint = () =>
-      host.paint(
+    // The inspection window has no glass material. Blend its last canvas
+    // over the new one without changing the page that receives input.
+    let warned: boolean | undefined,
+      fading: { image: HTMLCanvasElement; began: number } | undefined;
+    const paint = () => {
+      const warning = options.view()?.pageScreenWarning(place.id);
+      if (
+        warned !== undefined &&
+        warned !== !!warning &&
+        !options.reducedMotion()
+      ) {
+        const image = document.createElement("canvas");
+        image.width = canvas.width;
+        image.height = canvas.height;
+        image.getContext("2d")!.drawImage(canvas, 0, 0);
+        fading = { image, began: performance.now() };
+      }
+      warned = !!warning;
+      return host.paint(
         g,
         canvas,
         {
           ...screen,
+          warning,
+          alert: !!warning,
           highPx: rect!.h * on!.scale,
           // Its own page takes the place of the one for everybody once it is there.
           viewer: far !== undefined || now?.id === place.id ? "own" : "nobody",
         },
         performance.now(),
       );
+    };
     return {
       key: `${place.id}|${far}`,
       host,
@@ -438,6 +463,16 @@ export function createPageScreens(options: PageScreenOptions) {
           );
         }
         ui.ctx.drawImage(canvas, r.x, r.y, r.w, r.h);
+        if (fading) {
+          const t = (performance.now() - fading.began) / SCREEN_FADE_MS;
+          if (t >= 1) fading = undefined;
+          else {
+            ui.ctx.save();
+            ui.ctx.globalAlpha *= 1 - t;
+            ui.ctx.drawImage(fading.image, r.x, r.y, r.w, r.h);
+            ui.ctx.restore();
+          }
+        }
         ui.hits.push({
           ...{ id: "screen-page", label: nameText(name), rect: r },
           ...{ guest: input, surface: true, skipTab: true },
@@ -445,7 +480,10 @@ export function createPageScreens(options: PageScreenOptions) {
       },
       /** In every frame while the window is there. */
       tick() {
-        if (on?.hits.some(({ guest }) => guest === input) && paint())
+        if (
+          on?.hits.some(({ guest }) => guest === input) &&
+          (paint() || fading)
+        )
           on.invalidatePart(rect!);
       },
     };

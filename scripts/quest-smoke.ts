@@ -25,7 +25,7 @@ export async function questSmoke(
 ) {
   const { reducers, db } = p.c,
     { stationId } = [...db.ownStationVisit.iter()][0]!,
-    station = stationStructure("keystone", 1)!,
+    station = stationStructure("keystone", 3)!,
     talk = () => [...db.ownDialogue.iter()][0],
     // Every new character already has the first job.
     quest = () =>

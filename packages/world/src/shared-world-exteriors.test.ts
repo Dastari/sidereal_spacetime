@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("spacetimedb/server", async () => {
   const { t } = await import("spacetimedb");
-  return { t, SenderError: class extends Error {} };
+  return { t, table: () => ({}), SenderError: class extends Error {} };
 });
 import { saveJets } from "./shown-figures";
 import { joinSharedSystem } from "./shared-world";

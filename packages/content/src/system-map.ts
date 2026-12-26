@@ -181,15 +181,6 @@ export function newMapGate(id: string, x = 0, y = 0): MapGate {
     look: "halves",
   };
 }
-export function newMapDepot(id: string, x = 0, y = 0): MapDepot {
-  return {
-    id,
-    name: "New service depot",
-    x,
-    y,
-    radiusM: 250,
-  };
-}
 export function newAsteroidField(id: string, x = 0, y = 0): AsteroidField {
   return {
     id,

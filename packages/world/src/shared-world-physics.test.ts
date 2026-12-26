@@ -16,11 +16,13 @@ import {
   stepSharedWorld as stepCompiledSharedWorld,
   type SharedPhysicsContext,
 } from "./shared-world-physics";
-import { fixture, other, owner } from "./shared-world-test-fixture";
+import { fixture, other, owner, table } from "./shared-world-test-fixture";
 import {
   clearRestCaches,
   rememberFlightDefinition,
   setShipRest,
+  shipRestSlot,
+  REST_SAFETY_INTERVAL_TICKS,
 } from "./ship-rest";
 import {
   SHARED_SYSTEM_MAX_TOTAL_SHIPS,
@@ -298,17 +300,7 @@ describe("authoritative once-per-system adapter", () => {
     clearRestCaches();
     const f = setup();
     rest(f);
-    // Add shipRest table support to the mock fixture.
-    const restRows = new Map<string, any>();
-    (f.db as any).shipRest = {
-      iter: () => restRows.values(),
-      insert: (row: any) => restRows.set(row.shipId, row),
-      shipId: {
-        find: (id: string) => restRows.get(id),
-        update: (row: any) => restRows.set(row.shipId, row),
-        delete: (id: string) => restRows.delete(id),
-      },
-    };
+    f.db.shipRest = table("shipId");
     const model = f.db.shipWorldMotion.shipId.find("ship1");
     const cachedDef = {
       status: "ready" as const,
@@ -487,6 +479,61 @@ describe("authoritative once-per-system adapter", () => {
       }),
     ).toMatchObject({ status: "exhausted", reason: "sample-regressed" });
   });
+});
+
+it("rechecks a stopped ship across stale and fresh neutral helm inputs and wakes on thrust", () => {
+  clearRestCaches();
+  clearPhysicsStepCursor();
+  const f = setup();
+  rest(f);
+  pilot(f);
+  const shipId = "ship1",
+    db = f.db;
+  db.authSession.connectionId.update({
+    ...db.authSession.connectionId.find("c1"),
+    expiresMicros: 100_000_000n,
+  });
+  db.shipRest = table("shipId");
+  db.constructionFlightBinding.insert({
+    shipId,
+    instanceRevision: 1n,
+    revision: 1n,
+  });
+  db.constructionFlightCompiled = table("shipId");
+  db.constructionFlightCompiled.insert({ shipId, revision: 1n });
+  const check = shipRestSlot(shipId) + REST_SAFETY_INTERVAL_TICKS;
+  function step(tick: bigint, throttle?: number) {
+    const now = tick * 50_000n;
+    if (throttle !== undefined)
+      db.input.characterId.update({
+        ...db.input.characterId.find("actor1"),
+        updatedMicros: now,
+        throttle,
+        sprint: false,
+        dx: 0,
+      });
+    return stepSharedWorld({
+      ...f.physics(),
+      timestamp: { microsSinceUnixEpoch: now },
+    });
+  }
+  const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    step(check - 1n);
+    const key = db.shipRest.shipId.find(shipId)?.flightKey;
+    expect(key).toBeTruthy();
+    step(check, 0);
+    expect(db.shipRest.shipId.find(shipId)).toMatchObject({
+      flightKey: key,
+      flight: true,
+    });
+    expect(warning).not.toHaveBeenCalled();
+    expect(step(check + 1n, 1).changedMotions).toBeGreaterThan(0);
+    expect(db.shipRest.shipId.find(shipId)?.flight).toBeFalsy();
+  } finally {
+    warning.mockRestore();
+    clearRestCaches();
+  }
 });
 
 it("real stock flight brakes to exact rest and then emits no motion, actuator or clock writes", () => {
@@ -1047,17 +1094,8 @@ describe("cruise continuity and engine overdrive", () => {
     const f = flying(),
       t = field(),
       model = f.db.shipWorldMotion.shipId.find("ship1"),
-      rows = new Map<string, any>(),
       definition = labDefinition();
-    (f.db as any).shipRest = {
-      iter: () => rows.values(),
-      insert: (row: any) => rows.set(row.shipId, row),
-      shipId: {
-        find: (id: string) => rows.get(id),
-        update: (row: any) => rows.set(row.shipId, row),
-        delete: (id: string) => rows.delete(id),
-      },
-    };
+    f.db.shipRest = table("shipId");
     f.db.ship.insert({ id: "parked", owner });
     f.db.shipWorldMotion.insert({
       ...model,

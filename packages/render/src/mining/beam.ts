@@ -12,7 +12,7 @@ const PUFFS = 44;
 /** One size of laser, by the end of the name of its part. */
 const SIZES: Record<string, number> = { sm: 0.72, md: 1, lg: 1.5 };
 export const laserSize = (component: string) =>
-  SIZES[component.split(".")[1] ?? ""] ?? 1;
+  SIZES[component.split(".").at(-1)!] ?? 1;
 
 type Colour = readonly [number, number, number];
 interface Particle {

@@ -48,3 +48,73 @@ test("a picture has the look of the camera that it comes from, also after a swit
   screens.dispose();
   engine.dispose();
 });
+
+test("a late cut holds the finished picture only until the replacement is ready or access ends", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  const camera = new ArcRotateCamera("player", 0, 1, 9, Vector3.Zero(), scene);
+  const now = vi.spyOn(performance, "now");
+  let built = "a";
+  const screens = attachScreens(scene, new TransformNode("place", scene), {
+    owner: { kind: "station", id: "t" },
+    screens: [
+      {
+        id: "s",
+        deck: 0,
+        room: "r",
+        at: [0, 0, 1],
+        facingDeg: 180,
+        leanDeg: 0,
+        widthM: 1.6,
+        heightM: 0.9,
+        pixelsWide: 64,
+        shape: "flat",
+        theme: "plain",
+        hung: false,
+        readM: 3,
+        seeM: 9,
+        access: "public",
+        page: "cameras",
+        slots: [{ x: 0, y: 0, w: 1, h: 1, camera: "a", main: true }],
+      },
+    ],
+    floorM: () => 0,
+    pose: (room) => ({ room, x: 0, y: 0, z: 2, yaw: 0 }),
+    withRoom: (room, draw) => room === built && (draw([]), true),
+    shows: () => true,
+    isLow: () => false,
+    named: (id) => id,
+    look: () => "colour",
+  });
+  let time = 0;
+  const show = (cameraId: string) => {
+    now.mockReturnValue((time += 400));
+    screens.frame({
+      deck: 0,
+      camera,
+      nowMs: time,
+      dt: 0.1,
+      feeds: cameraId
+        ? [{ screenId: "s", slot: 0, cameraId, state: "live" }]
+        : [],
+    });
+    return scene
+      .getMaterialByName("world-screen:s:0")!
+      .getActiveTextures()
+      .find((t) => t.name.startsWith("camera-feed:"))?.name;
+  };
+  try {
+    show("a");
+    expect(show("a")).toContain("camera-feed:a|");
+    expect(show("b")).toContain("camera-feed:a|");
+    built = "b";
+    show("b");
+    expect(show("b")).toContain("camera-feed:b|");
+    expect(show("")).toBeUndefined();
+    expect(screens.stats().feeds).toBe(0);
+  } finally {
+    now.mockRestore();
+    screens.dispose();
+    engine.dispose();
+  }
+});

@@ -18,7 +18,11 @@ import {
   type ScreenUse,
   USE_FILLS,
 } from "@sidereal/content/screen-fit";
-import type { ScreenTheme, WorldScreen } from "@sidereal/content/world-screens";
+import {
+  SCREEN_FADE_MS,
+  type ScreenTheme,
+  type WorldScreen,
+} from "@sidereal/content/world-screens";
 import type { PageScreenPlace } from "@sidereal/sim/page-screens";
 import { CanvasTexture } from "../canvas-texture";
 import { setMeshRole } from "../mesh-roles";
@@ -79,6 +83,8 @@ interface Glass {
   texture?: CanvasTexture;
   /** The page is on it. */
   painted: boolean;
+  alert?: boolean;
+  fading?: { previous: CanvasTexture; beganMs: number };
 }
 interface Shown {
   screen: PageScreen;
@@ -92,8 +98,10 @@ export const pageScreen = (
   place: PageScreenPlace,
   owner: WorldScreen["owner"],
   now: PageScreensState | undefined,
+  warning?: WorldScreen["warning"],
 ): PageScreen => ({
   ...{ ...place, owner, pixelsWide: 0, brightness: 1 },
+  ...(warning && { alert: true, warning }),
   ...{ shape: "flat", readM: place.reachM },
   shows:
     place.page === "cameras"
@@ -255,22 +263,32 @@ export function attachPageScreens(
     texture.hasAlpha = pictureBehind(screen);
     return texture;
   }
-  const drop = ({ page, texture }: Glass) => {
+  const drop = ({ page, texture, fading }: Glass) => {
+    fading?.previous.dispose();
     page.dispose();
     texture?.dispose();
   };
   /** True when something on it changed. */
   function paint({ screen, glass, drawing }: Shown, nowMs: number) {
     const texture = (glass.texture ??= canvasOf(screen, glass.use)),
-      part = drawing.paint(
-        texture.getContext() as unknown as CanvasRenderingContext2D,
-        texture.getSize(),
-        screen,
-        nowMs,
-      );
+      context = texture.getContext() as unknown as CanvasRenderingContext2D,
+      part = drawing.paint(context, texture.getSize(), screen, nowMs);
     if (!part) return false;
-    texture.send(part);
-    if (!glass.painted) glass.page.picture(texture);
+    if (glass.painted && !!glass.alert !== !!screen.alert) {
+      // The old upload stays on the card while the new one fades in. Both use
+      // the same canvas, so a page in use keeps its focus, keys and position.
+      glass.fading?.previous.dispose();
+      glass.fading = { previous: texture, beganMs: nowMs };
+      const next = new CanvasTexture(texture.name, context.canvas, scene, true);
+      next.hasAlpha = texture.hasAlpha;
+      next.anisotropicFilteringLevel = texture.anisotropicFilteringLevel;
+      glass.texture = next;
+      glass.page.fade(texture, 1);
+    }
+    glass.alert = screen.alert;
+    glass.texture.send(part);
+    if (!glass.painted || glass.texture !== texture)
+      glass.page.picture(glass.texture);
     glass.painted = true;
     uploads++;
     bytes += part.w * part.h * 4;
@@ -423,15 +441,26 @@ export function attachPageScreens(
           own.glass = glassOf(screen, own.root, use);
         }
         const { page } = own.glass;
+        const fading = own.glass.fading;
+        if (fading) {
+          const t = Math.min(
+            1,
+            Math.max(0, (nowMs - fading.beganMs) / SCREEN_FADE_MS),
+          );
+          page.fade(t < 1 ? fading.previous : undefined, 1 - ease(t));
+          if (t >= 1) {
+            fading.previous.dispose();
+            own.glass.fading = undefined;
+          }
+          changed = true;
+        }
         page.state(mode);
         own.light?.show(mode);
         page.brightness(screen.brightness);
         own.light?.brightness(screen.brightness);
-        if (
-          mode === "on" &&
-          heightPx(own, camera) >= LEAST_PX &&
-          camera.isInFrustum(page.mesh)
-        )
+        const high = heightPx(own, camera);
+        if (screen.warning && screen.viewer !== "own") screen.highPx = high;
+        if (mode === "on" && high >= LEAST_PX && camera.isInFrustum(page.mesh))
           // What the player uses, or can use from here, answers in the same frame.
           if (screen.viewer === "own") changed = paint(own, nowMs) || changed;
           else readable.push(own);

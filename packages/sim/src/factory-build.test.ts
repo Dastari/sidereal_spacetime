@@ -1,5 +1,6 @@
 /** Building a line in the cargo rooms of real ships (#699). */
 import { expect, test, vi } from "vitest";
+import { madeIn } from "@sidereal/content/industry-core";
 import { isInventoryItem } from "@sidereal/content/inventory";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
 import { PREFAB_SHIPS, prefabById } from "@sidereal/content/prefabs";
@@ -7,6 +8,8 @@ import type { StationPoint } from "@sidereal/content/station-plan";
 import {
   addBills,
   BUILD_MACHINES,
+  BUILD_PRICES,
+  machineKindOf,
   buildRooms,
   createBuildSite,
   pieceAt,
@@ -17,6 +20,7 @@ import {
   type BuildEdit,
 } from "./factory-build";
 import { census, createFloor, rebuildFloor, type Floor } from "./factory-floor";
+import { emptyLayout, lay, stockBin } from "./factory-floor-demo";
 import { advanceFloor } from "./factory-line";
 import { lineDesign } from "./factory-line-designs";
 import {
@@ -205,6 +209,86 @@ test("a small smelter works alone by hand", () => {
   expect(handStock(floor, m, "out")).toHaveProperty("copper-cathode");
 });
 
+test("each larger machine fits in the Albatross freight lock bay and costs its exact plant recipe", () => {
+  const ship = "fed.l.albatross-fleet";
+  const site = siteOf(ship, "cargo", {
+    budget: machineBudget(prefabById(ship)!, components.revision),
+  });
+  const narrower = [
+    siteOf(ship, "stores"),
+    wing(),
+    siteOf("fed.l.bastion", "cargo-p"),
+  ];
+  const machines = Object.values(BUILD_MACHINES).filter((m) => m.size !== "sm");
+  expect(machines).toHaveLength(30);
+  for (const { facility, size, target } of machines) {
+    const kind = machineKindOf(facility, size);
+    expect(site.stops(kind, []), kind).toBeUndefined();
+    expect(BUILD_PRICES[kind], kind).toEqual(
+      catalog.get(`plant:${facility}:${size}`)!.recipe!.inputs,
+    );
+    const product = madeIn(catalog.get(target)!, facility);
+    expect(product.recipe?.facility, kind).toBe(facility);
+    expect(product.setAside, kind).toBeFalsy();
+    // The other stock rooms the XL tool recommends.
+    if (size === "xl")
+      for (const hold of narrower) {
+        const fits = ![
+          "advanced_alloy_forge",
+          "composite_fabricator",
+          "fabricator_lg",
+        ].includes(facility);
+        expect(
+          hold.stops(kind, []) === undefined,
+          hold.room.name + " " + kind,
+        ).toBe(fits);
+      }
+    expect(Object.keys(BUILD_PRICES[kind]).sort()).toEqual([
+      "copper-cathode",
+      "iron-ingot",
+    ]);
+  }
+});
+test("a module fabricator takes both materials by belt and leaves a ship part in its storage", () => {
+  const { facility, size, target } = BUILD_MACHINES.mediumModuleFabricator;
+  let layout = emptyLayout(21, 9);
+  layout.stores = [{ id: "parts", x: 2, y: 4, turns: 0 }];
+  layout.machines = [{ id: "m", facility, size, x: 9.5, y: 4.5, turns: 0 }];
+  layout = lay(layout, "a", [3, 3], [7, 3]);
+  layout = lay(layout, "b", [3, 4], [5, 4], [5, 5], [7, 5]);
+  const floor = createFloor(
+    catalog,
+    layout,
+    { m: target },
+    {
+      parts: stockBin({ ...catalog.get(target)!.recipe!.inputs }, [[], []]),
+    },
+  );
+  changeOrder(floor, "m", "stop");
+  startOrder(floor, "m", target, 1, isInventoryItem);
+  advanceFloor(floor, 72000);
+  expect(handStock(floor, "m", "out")).toEqual({ [target]: 1 });
+});
+test("large machines snap every lane to the grid and need clear feeds before payment", () => {
+  const site = wing();
+  const [x, y] = snapFixture("largeRefinery", 0, [3, 0], site.layout.bounds);
+  const machine = { do: "largeRefinery", x, y, turns: 0 } as const;
+  const draft = site.draft([machine, { do: "tank", x: 0, y: 2 }]);
+  expect(draft.problem).toBeUndefined();
+  expect(draft.cost).toEqual({ "iron-ingot": 77, "copper-cathode": 18 });
+  expect(site.draft([{ ...machine, turns: 2 }]).problem).toMatch(/input belt/);
+  expect(
+    site.draft([{ ...machine, do: "largeVat", turns: 2 }]).problem,
+  ).toMatch(/tank/);
+  expect(site.draft([{ ...machine, x: x - 0.5 }]).problem).toMatch(/grid/);
+  expect(
+    wing({ budget: { powerKw: 143, heatKw: 500, heatPerKw: 0 } }).draft([
+      machine,
+    ]).problem,
+  ).toMatch(/144 kW/);
+  expect(site.stops("xlHeavyFabricator", [])?.what).toBe("room");
+});
+
 test("a medium refinery drinks from a tank that people fill, and keeps both halves of the water (#1757)", () => {
   const refinery: BuildEdit = {
     do: "mediumRefinery",
@@ -214,10 +298,12 @@ test("a medium refinery drinks from a tank that people fill, and keeps both halv
   };
   const tank: BuildEdit = { do: "tank", x: 0, y: 2 };
   const site = wing();
-  expect(site.draft([tank]).problem).toMatch("pipe inlet of a medium machine");
+  expect(site.draft([tank]).problem).toMatch(
+    "pipe inlet of a medium or larger machine",
+  );
   expect(
     site.draft([{ do: "refinery", x: 1.5, y: 5.5, turns: 1 }, tank]).problem,
-  ).toMatch("pipe inlet of a medium machine");
+  ).toMatch("pipe inlet of a medium or larger machine");
   const { layout } = site.draft([refinery]);
   expect(snapTank(layout, [0.9, 1])).toEqual([0, 2]);
   expect(site.draft([refinery, tank, tank]).problem).toBeDefined();
@@ -547,6 +633,8 @@ test("press and refinery build on the grid, count toward the machine limit, and 
       "assets/runtime/factory/" +
       machineModelPath(facility, "federation", size);
     expect(existsSync(file), file).toBe(true);
+    const picture = `assets/runtime/factory/icons/${facility}-${size}.webp`;
+    expect(existsSync(picture), picture).toBe(true);
   }
   const site = wing();
   const pressAt = snapFixture("press", 1, [1.5, 4]);

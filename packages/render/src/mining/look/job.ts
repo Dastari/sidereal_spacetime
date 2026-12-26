@@ -1,4 +1,6 @@
+import type { GiantPlan } from "@sidereal/sim/giant-asteroid";
 import { formGrid } from "@sidereal/sim/rock-pieces";
+import { buildCave, GIANT_PARTS } from "./cave";
 import {
   rockBuilder,
   rockLid,
@@ -38,6 +40,8 @@ export type RockJob =
       cracks?: { parts: Uint8Array; far: number };
       parts: readonly RockPart[];
     }
+  /** A giant asteroid (`cave.ts`): its parts in the order of `GIANT_PARTS`. */
+  | { kind: "giant"; plan: GiantPlan; rough?: boolean }
   /** The last bit of a rock flies apart: per cell the number of its piece, from 1 on. */
   | { kind: "pieces"; rock: RockModel; told: Int8Array; of: Uint8Array };
 
@@ -174,6 +178,13 @@ function volumeOf(
 export function runRockJob(job: RockJob): (PackedRock | undefined)[] {
   const done = (skin: RockSkin, now = 0) =>
     skin.indices.length ? packRock(skin, now) : undefined;
+  if (job.kind === "giant") {
+    const cave = buildCave(
+      job.plan,
+      job.rough ? { outside: 9, inside: 3.6, ceiling: 7 } : undefined,
+    );
+    return GIANT_PARTS.map((name) => done(cave[name]));
+  }
   if (job.kind === "whole") return [done(rockBuilder(volumeOf(job.rock))())];
   const volume = volumeOf(job.rock, job.told);
   if (job.kind === "pieces")

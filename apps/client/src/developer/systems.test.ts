@@ -46,7 +46,7 @@ const HOME: Doc = {
   ...{ name: "Home", radius: 2e7 },
 };
 /** A server that keeps drafts and refuses what is out of date. */
-function bench(o: { may?: boolean; edit?: boolean } = {}) {
+function bench(o: { may?: boolean; edit?: boolean; home?: Doc } = {}) {
   const drafts = new Map<string, DraftDetail<Doc>>(),
     undos: SystemCommand[][] = [];
   const detail = (id: string): DraftDetail<Doc> =>
@@ -54,7 +54,7 @@ function bench(o: { may?: boolean; edit?: boolean } = {}) {
       ? {
           ...{ id, kind: "system", name: "home", from: "home@1" },
           ...{ revision: "0", by: "", micros: "0", dropped: false },
-          ...{ document: HOME, steps: [], problems: [] },
+          ...{ document: o.home ?? HOME, steps: [], problems: [] },
         }
       : drafts.get(id)!;
   const calls = {
@@ -436,7 +436,8 @@ it("paints blob fields with add, erase, and density brushes and undoes a stroke 
   expect(view.paint).toBeUndefined();
 });
 it("places, edits, and lists jump gates and service depots on the map", async () => {
-  const b = bench();
+  const depot = { id: "depot", name: "Depot", x: -2e6, y: 1e6, radiusM: 250 },
+    b = bench({ home: { ...HOME, depots: [depot] } });
   b.room.open();
   await b.settle();
   await b.press("draft");
@@ -478,10 +479,10 @@ it("places, edits, and lists jump gates and service depots on the map", async ()
     undefined,
   ]);
 
-  view = await b.press("new-depots");
-  view.placing!.put({ x: -2e6, y: 1e6 });
+  // The depot that is there can be changed, and no other can be added.
+  expect(view.tools.map((t) => t.id)).not.toContain("new-depots");
+  view.select("depots:depot");
   view = await b.settle();
-  expect(view.selected).toMatch(/^depots:/);
   expect(view.form!.detail).toBe("Service depot");
   const radiusField = view
     .form!.groups.flatMap((g) => g.fields)

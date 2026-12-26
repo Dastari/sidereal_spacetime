@@ -283,8 +283,6 @@ function createFixture(
         { characterId: "guest", instanceId: shipId, deckId },
       ],
     ),
-    constructionStairWalk: mockTable("characterId"),
-    constructionTraversal: mockTable("characterId"),
     stationVisitorAdmission: mockTable("characterId"),
     character: mockTable("id", { by_owner: "owner", by_ship: "shipId" }, [
       {
@@ -766,6 +764,25 @@ describe("server jump-drive authority", () => {
       phase: "standby",
       fuelL: 280,
       reasonCode: "cancelled",
+    });
+  });
+
+  it("upgrades the quantum tank without changing its footprint or adding fuel", () => {
+    const f = createFixture(builtAlbatross, false, buildCatalog);
+    const table = f.db.shipJumpDrive.shipId;
+    settleBuiltJumpDrive(f.ctx(), f.shipId, albatross, builtAlbatross);
+    table.update({ ...table.find(f.shipId), fuelL: 175 });
+    const upgraded = {
+      ...builtAlbatross,
+      mounts: builtAlbatross.mounts.map((m) =>
+        m.id === "jump-tank" ? { ...m, component: "quantum-tank.t5.lg" } : m,
+      ),
+    };
+    settleBuiltJumpDrive(f.ctx(), f.shipId, builtAlbatross, upgraded);
+    expect(table.find(f.shipId)).toMatchObject({
+      tankSize: "large",
+      tankCapacityL: 420,
+      fuelL: 175,
     });
   });
 

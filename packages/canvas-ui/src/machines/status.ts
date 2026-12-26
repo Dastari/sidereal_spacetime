@@ -116,7 +116,7 @@ function starved(v: MachineView): MachineStop {
         tone,
         title: `No ${name} is arriving`,
         advice: link.other.crate
-          ? `${link.other.name} has no ${name}. Put some in.`
+          ? `${link.other.name} has no ${name}.${v.cratesShut ? "" : " Put some in."}`
           : `${link.other.name} has none to send. Check why it stopped.`,
       };
     return {
@@ -170,7 +170,7 @@ function full(v: MachineView): MachineStop {
         tone,
         title: `${link.other.name} is full`,
         advice: link.other.crate
-          ? `It takes no more ${name}. Take some out.`
+          ? `It takes no more ${name}.${v.cratesShut ? "" : " Take some out."}`
           : `It takes no more ${name}. Use some there, or connect another machine.`,
       };
   }

@@ -198,7 +198,7 @@ describe("game soundscape", () => {
     sound.play("seat", 1, -0.5);
     const weapon = voices()[1];
     const emitter = weapon.outputs[0].outputs[0];
-    expect(emitter.outputs[0].outputs).toContain(buses.effects);
+    expect(emitter.outputs[0].outputs[0].outputs).toContain(buses.effects);
     expect(emitter.pan.value).toBe(-0.5);
     ctx.currentTime += 0.2;
     sound.play("seat");
@@ -1013,5 +1013,21 @@ it("warms before the ring, sounds once per private visit and never replays an ex
   expect(sources(cue)).toHaveLength(1);
   crossing(3n, true);
   expect(sources(cue)).toHaveLength(2);
+  sound.dispose();
+});
+
+it("separates boots, remote steps, station calls and UI while sharing the room send", () => {
+  const { sound, voices, buses } = graph();
+  sound.play("step");
+  sound.play("step", 1, 0, 0, 1, { who: "other" });
+  sound.play("guide-alert");
+  sound.play("click");
+  const [boots, remote, comms, ui] = voices().map(
+    (voice) => voice.outputs[0].outputs[0].outputs[0],
+  );
+  expect(new Set([boots, remote, comms, ui]).size).toBe(4);
+  expect(ui).toBe(buses.ui);
+  expect(boots.outputs[1]).toBe(remote.outputs[1]);
+  expect(comms.outputs[1]).toBe(remote.outputs[1]);
   sound.dispose();
 });

@@ -11,8 +11,9 @@ import type world from "./index";
 import {
   isJumpDrivePart,
   isQuantumTankPart,
-  QUANTUM_TANK_PARTS,
+  quantumTankSize,
 } from "@sidereal/content/jump-parts";
+import { quantumTankLitres, technologyOf } from "@sidereal/content/technology";
 import { QUANTUM_CANISTER_ID } from "@sidereal/content/quantum-canister";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import {
@@ -63,8 +64,14 @@ export function settleBuiltJumpDrive(
     return;
   }
   const installed = !!has.drive,
-    tankSize = has.tank ? QUANTUM_TANK_PARTS[has.tank.component]! : "",
-    tankCapacityL = tankSize ? QUANTUM_FUEL_TANKS[tankSize].capacityL : 0,
+    tankSize = has.tank ? quantumTankSize(has.tank.component) : "",
+    tankCapacityL =
+      has.tank && tankSize
+        ? quantumTankLitres(
+            QUANTUM_FUEL_TANKS[tankSize].capacityL,
+            technologyOf(has.tank.component),
+          )
+        : 0,
     fuelL = Math.min(row?.fuelL ?? 0, tankCapacityL);
   if (
     row?.installed === installed &&

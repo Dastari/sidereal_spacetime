@@ -450,6 +450,9 @@ def classify(path, crew):
         # Each file holds a whole set: all belt pieces, or half of the goods.
         title = "Belt pieces" if stem == "pieces" else name.replace("Stock", "Belt goods")
         return "Interiors", "Conveyors", title
+    if family == "factory" and revision == "technology":
+        machine, level, size = stem.rsplit(".", 2)
+        return "Interiors", "Factory machines", f"{label(machine)} · {size.upper()} · Technology {int(level[1:])}"
     if family == "factory" and revision == "industry":
         theme, size = stem.rsplit("-", 1)
         machine = {
@@ -490,11 +493,42 @@ def pieces_in_files(public):
             match = re.match(r"(.+)\.lod0(\.|$)", node["name"])
             if match:
                 found[match[1]] = found.get(match[1], 0) + triangles_of(doc, node["mesh"])
+        if file.parent.name == "technology-r001":
+            # One item, assembled at the pivots. Its joints and the bare plinths
+            # that accept the exchangers are not standalone catalogue models.
+            if file.stem == "plinths":
+                continue
+            kind, level = file.stem.rsplit(".", 1)
+            name = {"board.main": "Main switchboard", "crane.jib": "Jib crane", "hoist.9": "Reactor hoist",
+                    "crane.trolley": "Bridge trolley and grab", "exchanger": "Heat exchanger"}[kind]
+            rows.append(dict(row, id=relative[:-4], name=f"{name} · Technology {int(level[1:])}",
+                             group="Interiors", category="Station plant", icon="/assets/" + relative[:-4] + ".png",
+                             triangles=sum(n for k, n in found.items() if not k.endswith(".burnt")),
+                             piece=dict(set="station", id=file.stem)))
+            continue
         furniture = file.parent.name.startswith("furnish-")
         for key, count in sorted(found.items()):
             rows.append(dict(row, id=f"{relative[:-4]}/{key}", name=label(key), group="Interiors" if furniture else "Structure",
                              category="Station " + file.stem, triangles=count, piece=dict(set="station", id=key)))
     return rows
+
+
+def technology_weapons():
+    """Near versions. Like packed clothing, these are expanded only in app preparation."""
+    for file in sorted((ROOT / "packages/content/src/hand-technology").glob("*.json")):
+        family = json.loads(file.read_text())
+        title = {"rifle": "Ballistic rifle", "beam-rifle": "Laser rifle", "rail-rifle": "Plasma rifle", "revet-ballistic": "Revet rifle", "smg": "Submachine gun"}.get(file.stem, label(file.stem))
+        for piece in family["pieces"]:
+            if "icon" not in piece:
+                continue
+            path = "crew/first-guns-r001/items/tech/" + piece["file"]
+            icon = "crew/first-guns-r001/icons/tech/" + piece["icon"]
+            if not (RUNTIME / icon).is_file():
+                raise FileNotFoundError(icon)
+            level = Path(path).stem[-1]
+            yield dict(id=path[:-4], name=f"{title}, technology {level}", group="Equipment",
+                       category="Field equipment" if file.stem in ("baton","mining-drill","utility-cutter","repair-tool") else "Firearms", path="/assets/" + path, icon="/assets/" + icon,
+                       triangles=piece["triangles"], materials=[])
 
 
 def packed_clothing():
@@ -536,6 +570,8 @@ def replaced(path):
 
 
 def include(path):
+    if path.startswith("factory/technology/") and path.endswith("-far.glb"):
+        return False
     if path.startswith((COVERS + "/", LOOKS + "/")):
         return True
     # Use the active heads, newest body study and full-detail visual meshes.
@@ -571,7 +607,7 @@ def include(path):
 
 
 def icon_path(path, crew):
-    if path.parent.as_posix() == FREIGHT:
+    if path.parent.as_posix() == FREIGHT or path.parts[:2] == ("factory", "technology"):
         return path.with_suffix(".png").as_posix()
     if path.parts[0] == "equipment":
         return f"equipment/icons/{path.stem}.png"
@@ -673,7 +709,7 @@ def build():
             row["icon"] = "/assets/" + icon
         rows.append(row)
     paths = {row["path"] for row in rows if row["path"]}
-    rows += pieces_in_files(public) + packed_clothing()
+    rows += pieces_in_files(public) + packed_clothing() + list(technology_weapons())
     assert len({row["id"] for row in rows}) == len(rows)
     assert all(p.removeprefix("/assets/") in public for p in paths)
     required = {
@@ -720,6 +756,8 @@ def existing_ids(rows):
         (ROOT / "packages/render/src/prefab-ship/orbital-kit.json").read_text()
     )
     ids = {r["id"] for r in rows} | {piece["id"] for piece in pins["pieces"]}
+    for family in (ROOT / "packages/content/src/technology-art").glob("*.json"):
+        ids.update(piece["id"] for piece in json.loads(family.read_text())["pieces"])
     # The proposal calls a 0.5 m cube a half crate. The game calls it a
     # quarter crate by floor area. Keep taller pallet designs as proposals.
     aliases = {

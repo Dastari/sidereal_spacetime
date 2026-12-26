@@ -368,6 +368,7 @@ import {
   roomPower,
   useShipStores,
 } from "./ship-stores";
+import { shipFuelGauges } from "./ship-fuel-gauges";
 import {
   groundTips,
   shipTips,
@@ -424,7 +425,7 @@ import {
   readScreenPanel,
   type ScreenStand,
 } from "./page-screens";
-import type { ScreenSource } from "@sidereal/canvas-ui/screens";
+import { stationSignKit, type ScreenSource } from "@sidereal/canvas-ui/screens";
 import {
   type PageScreenPlace,
   shipPageScreens,
@@ -498,7 +499,7 @@ import { stationBerthsNow } from "./station-berth-board";
 import { stationSuppliesNow } from "./station-supply-board";
 import { stationWaysView } from "./station-ways";
 import { pirateMark, pirateNotice } from "./pirate-notice";
-import { stationAttackNotice } from "./station-attack";
+import { stationAttackNotice, stationAttackReport } from "./station-attack";
 import {
   chartedHarms,
   createHarmQuestion,
@@ -746,7 +747,7 @@ export default function App({
     screenDisplay = useRef(false);
   const shownPanel = openPanel || screenHere;
   const openDeveloper = useRef<() => unknown>(() => {});
-  const openBuilder = useRef<() => unknown>(() => {});
+  const openBuilder = useRef(async () => {});
   /** A ship stands on the bench of the ship builder: nothing of the world around it is drawn. */
   const onBench = useRef(false);
   const closeFurnishingPlacement = useCallback(() => {
@@ -781,6 +782,7 @@ export default function App({
   // Legacy stock-ship inspection catalog is retired with its assets (see below).
   const [equipmentCatalog] = useState<EquipmentCatalog>();
   const appearanceWrites = useRef(Promise.resolve());
+  const [line, setLine] = useState<Extract<EntryState, { kind: "waiting" }>>();
   const [status, setStatus] = useState("connecting"),
     [error, showError] = useState("");
   const [errorNote] = useState(() =>
@@ -1192,7 +1194,19 @@ export default function App({
           sharedEnabled ? getSharedWorldBinding(c)?.store : undefined,
         );
       },
-      (s, e) => {
+      (s, e, waiting) => {
+        setLine(
+          waiting
+            ? {
+                kind: "waiting",
+                place: waiting.place,
+                cancel: () => {
+                  const leave = () => onSignOutRef.current();
+                  void waiting.cancel().then(leave, leave);
+                },
+              }
+            : undefined,
+        );
         if (s !== "ready") clearControlsRef.current();
         setStatus(s);
         if (e) {
@@ -1336,7 +1350,7 @@ export default function App({
               ? {
                   label: "Change your ship",
                   short: "Your ship",
-                  run: () => void openBuilder.current(),
+                  run: () => openBuilder.current(),
                 }
               : undefined,
           invalidate,
@@ -1957,7 +1971,6 @@ export default function App({
     builtKey: installedSceneKey,
     showStore: showToolStore,
     refresh: () => refresh((v) => v + 1),
-    notice: setError,
     opened: closeServicePanel,
   });
   openBuilder.current = builder.open;
@@ -4084,6 +4097,10 @@ export default function App({
         : undefined),
     stationLift: onStationWays ? stationWays?.lift : undefined,
     // A door concerns the person less than drones that are about to shoot.
+    stationAttackReport:
+      c && ready && actor?.connected
+        ? stationAttackReport(c.db, sharedAdmission?.systemId)
+        : undefined,
     stationNotice: onStationWays
       ? ((c && stationVisit && watchNotice(c.db.visibleDrones.iter())) ??
         stationWays?.notice ??
@@ -4321,6 +4338,10 @@ export default function App({
               row.characterId !== actor.id && row.shipId === actor.shipId,
           ),
           lines: factoryLines ?? [],
+          opens: (id) =>
+            [...c.db.ownReachableCargoContainers.iter()].some(
+              (row) => row.id === id,
+            ),
           ways: stationWays,
           airlock: stationAirlock,
           hatchFree: (id) => {
@@ -6040,6 +6061,7 @@ export default function App({
           {
             signal: abort.signal,
             pageDrawing: pageScreens.drawing,
+            signKit: stationSignKit,
             onVesselOutdated: () => {
               if (!lifecycle.disposed) setVesselOutdated((n) => n + 1);
             },
@@ -6908,6 +6930,11 @@ export default function App({
                         )
                       : [];
                   },
+                  readStationAttack: (id) => {
+                    void connection.current?.reducers
+                      .readStationAttack({ id })
+                      .catch((error) => setError(String(error)));
+                  },
                   questNotice: () => quests.notice(),
                   questTracker: quests.tracker,
                   openLead: (id) => {
@@ -7484,12 +7511,18 @@ export default function App({
               },
               lights,
               reactors: shipStores?.reactors,
-              stores: shipStores?.stores,
+              stores: shipFuelGauges(
+                shipStores?.stores,
+                prefabShip?.doc.mounts,
+                c.db.ownShipPropellant.shipId.find(ship.id) ?? undefined,
+              ),
+              shields: actor?.shipId === ship.id ? shieldRows : undefined,
               resting: restingParts(
                 ship.id,
                 c.db.ownShipSwitches.iter(),
                 shipPower,
               ),
+              weapons: weaponRows,
               damage: currentShipDamage?.map(
                 ({ id, objectId, hp, maxHp, revision }) => ({
                   id,
@@ -7757,6 +7790,7 @@ export default function App({
               ...shipSalvageBeams(salvagePiles),
             ]
           : [],
+      giants: ready && c ? [...c.db.nearbyGiantAsteroids.iter()] : [],
       mining:
         ready && c && actor?.connected
           ? miningForScene({
@@ -9134,42 +9168,44 @@ export default function App({
         : "stopped";
   const worldEntryReportedRef = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
-    const report = enteredWorld ? `world ${outage}` : undefined;
+    const report = enteredWorld && !line ? `world ${outage}` : undefined;
     if (report && worldEntryReportedRef.current === report) return;
     if (ready) wasReady.current = true;
     // The roster needs no world. It loads behind this screen for the active
     // character, and Play waits for it.
-    const state: EntryState = enteredWorld
-      ? { kind: "world" }
-      : ready && c && !(entering && actor)
-        ? {
-            kind: "character",
-            characters: roster.read(c.db, {
-              helmetOpen: evaSuitRow && !evaSuitRow.helmetSealed,
-              location:
-                ownVitals?.state === "dead"
-                  ? "Dead"
-                  : evaBody
-                    ? "Outside the ship"
-                    : awaitingShip
-                      ? "Waiting for a ship"
-                      : "On board",
-            }),
-            activeId: actor?.id,
-            limit: CHARACTER_SLOTS,
-            busy: entryBusy,
-            error: entryError || error,
-            accountName,
-          }
-        : {
-            kind: "loading",
-            error:
-              ready && loadFailure
-                ? failureText(loadFailure, downloads.state().failed)
-                : "",
-            reconnecting: !ready && wasReady.current,
-            cancellable: ready,
-          };
+    const state: EntryState =
+      line ??
+      (enteredWorld
+        ? { kind: "world" }
+        : ready && c && !(entering && actor)
+          ? {
+              kind: "character",
+              characters: roster.read(c.db, {
+                helmetOpen: evaSuitRow && !evaSuitRow.helmetSealed,
+                location:
+                  ownVitals?.state === "dead"
+                    ? "Dead"
+                    : evaBody
+                      ? "Outside the ship"
+                      : awaitingShip
+                        ? "Waiting for a ship"
+                        : "On board",
+              }),
+              activeId: actor?.id,
+              limit: CHARACTER_SLOTS,
+              busy: entryBusy,
+              error: entryError || error,
+              accountName,
+            }
+          : {
+              kind: "loading",
+              error:
+                ready && loadFailure
+                  ? failureText(loadFailure, downloads.state().failed)
+                  : "",
+              reconnecting: !ready && wasReady.current,
+              cancellable: ready,
+            });
     worldEntryReportedRef.current = report;
     canvasElement.inert = state.kind !== "world" || !!outage;
     onPresentation({
@@ -9211,6 +9247,7 @@ export default function App({
     });
   }, [
     status,
+    line,
     error,
     entryError,
     entryBusy,

@@ -32,6 +32,7 @@ import {
   type MenuEntry,
 } from "./kit/overlays/menu";
 import { compassDegrees, type Rect } from "./layout";
+import { NAME_RANK, writeNames, type ChartName } from "./tactical-map-names";
 import { memoryLook, type Remembered } from "./chart-memory";
 import { LEAD_COLOR } from "./talk/knowledge";
 import type { GameUIState, GameUIActions } from "./index";
@@ -429,13 +430,14 @@ export interface ChartedHarm {
   always: boolean;
   loop: readonly (readonly [number, number])[];
 }
-/** Its outline, and what it does under it. */
+/** Its outline, and what it does under it. Gives where the words stand. */
 function drawHarms(
   ui: CanvasUI,
   harms: readonly ChartedHarm[],
   project: (p: Point) => Point,
 ) {
-  const c = ui.ctx;
+  const c = ui.ctx,
+    words: Rect[] = [];
   for (const { loop, text, always } of harms) {
     const at = loop.map(([x, y]) => project({ x, y })),
       xs = at.map((p) => p.x),
@@ -455,13 +457,15 @@ function drawHarms(
     c.lineWidth = 1;
     c.stroke();
     if (right - left > 90) {
-      const y = low + 26 < ui.height ? low + 6 : Math.min(...ys) - 20;
-      drawText(ui, text, (left + right) / 2, y, {
-        ...{ size: 13, align: "center", color: tone },
-      });
+      const y = low + 26 < ui.height ? low + 6 : Math.min(...ys) - 20,
+        w = drawText(ui, text, (left + right) / 2, y, {
+          ...{ size: 13, align: "center", color: tone },
+        });
+      words.push({ x: (left + right - w) / 2, y, w, h: 17 });
     }
     c.restore();
   }
+  return words;
 }
 /** Asteroid fields: a faint patch full of small rocks, under everything else on the chart. The rocks
  * are only a pattern. Where the real ones are the chart does not say. */
@@ -588,11 +592,6 @@ export function drawLeadAreas(
 
 /** One thing on the chart that can be pointed at. */
 type Named = ChartTarget;
-const fits = (r: Rect, boxes: readonly Rect[]) =>
-  !boxes.some(
-    (o) =>
-      o.x < r.x + r.w && o.x + o.w > r.x && o.y < r.y + r.h && o.y + o.h > r.y,
-  );
 const standing = (q: ChartContact) =>
   q.faction +
   "  ·  " +
@@ -606,8 +605,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     shown = { characterId: "", systemId: "" },
     survey: Survey | undefined,
     reduced = false;
-  /** Where words stand on the chart in this picture, so that the name of a search area keeps clear. */
-  let written: Rect[] = [];
+  /** Where words stand on the chart in this picture, and the names that still look for a place. */
+  let written: Rect[] = [],
+    names: ChartName[] = [];
   const write = (
     words: string,
     x: number,
@@ -1088,9 +1088,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     c.restore();
     // So near, the name of the ship stands there.
     if (far > 70)
-      write(at.label, p.x + 16, p.y - 8, {
-        size: 13,
-        color,
+      names.push({
+        ...{ id: "letgo", rank: NAME_RANK.letGo, at: p, gap: 16, width: 200 },
+        lines: [{ words: at.label, size: 13, color }],
       });
   }
   function drawGoal(goal: Point, chart: Chart, beacon?: Rect) {
@@ -1113,11 +1113,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     // A course set to a station or a gate: the place already has its name.
     if (chart.publicStations.some((q) => near(chart.project(q)))) return;
     if (chart.objective && near(chart.objective.pixel)) return;
-    const left = p.x > ui.width - 100;
-    write("Waypoint", p.x + (left ? -18 : 18), p.y - 9, {
-      size: 14,
-      color: palette.gold,
-      align: left ? "right" : undefined,
+    names.push({
+      ...{ id: "goal", rank: NAME_RANK.waypoint, at: p, gap: 18, width: 150 },
+      lines: [{ words: "Waypoint", size: 14, color: palette.gold }],
     });
   }
   function drawObjective({ objective }: Chart, ship: Point) {
@@ -1136,23 +1134,22 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     c.lineWidth = 1.8;
     c.stroke();
     c.restore();
-    const left = x > ui.width - 170,
-      at = x + (left ? -18 : 18),
-      align = left ? "right" : "left";
-    write(words, at, y - 17, {
-      ...{ size: 14, width: 150, align },
-      color: markerColors.objective,
-    });
-    write(range(ship, objective.point), at, y + 1, {
-      ...{ size: 13, width: 150, align },
+    names.push({
+      ...{ id: "objective", rank: NAME_RANK.task, always: true },
+      ...{ at: pixel, gap: 18, width: 150 },
+      lines: [
+        { words, size: 14, color: markerColors.objective },
+        { words: range(ship, objective.point), size: 13 },
+      ],
     });
   }
   function drawFieldNames({ targets }: Chart) {
     for (const { id, name, pixel } of targets)
       if (id.startsWith("field:"))
-        write(name, pixel.x, pixel.y - 9, {
-          ...{ name: true, size: 14, align: "center", width: 220 },
-          color: palette.gold,
+        names.push({
+          ...{ id, rank: NAME_RANK.field, at: pixel, gap: 9, width: 220 },
+          first: "on",
+          lines: [{ words: name, name: true, size: 14, color: palette.gold }],
         });
   }
   function drawLeadSigns({ targets }: Chart) {
@@ -1172,58 +1169,26 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       });
     }
   }
-  /** Last of all names: an area gives way to ships, stations and quests. It goes beside its sign, else round
-   * the edge of the area. Where nothing is free the sign stands alone, and a press on it says the name. */
+  /** Beside its sign, else round the edge of the area. */
   function drawLeadNames(
     { targets, project }: Chart,
     leads: readonly ChartLead[],
-    keep: readonly Rect[],
   ) {
-    const taken = [
-      ...keep,
-      ...written,
-      ...targets.map(({ pixel: { x, y }, radius }) => {
-        const r = Math.min(radius, 17);
-        return { x: x - r, y: y - r, w: r * 2, h: r * 2 };
-      }),
-    ];
     for (const lead of leads) {
-      if (!targets.some((t) => t.id === "lead:" + lead.id)) continue;
-      const note = `${lead.note} · ${memoryLook(lead).age}`,
-        w = Math.min(
-          200,
-          Math.max(
-            textWidth(ui, nameText(lead.name), 15),
-            textWidth(ui, note, 14),
-          ),
-        ),
-        h = 38,
-        { at, radius, sign } = leadOnScreen(lead, project, view.camera.scale),
-        box = [
-          [sign.x + 20, sign.y - 19],
-          [sign.x - 20 - w, sign.y - 19],
-          [sign.x - w / 2, sign.y - 18 - h],
-          [sign.x - w / 2, sign.y + 18],
-          [at.x + radius + 8, at.y - h / 2],
-          [at.x - radius - 8 - w, at.y - h / 2],
-          [at.x - w / 2, at.y + radius + 6],
-        ]
-          .map(([x, y]) => ({ x: x!, y: y!, w, h }))
-          .find(
-            (b) =>
-              b.x >= 5 &&
-              b.x + w <= ui.width - 5 &&
-              b.y > 56 &&
-              b.y + h < ui.height - 56 &&
-              fits(b, taken),
-          );
-      if (!box) continue;
-      taken.push(box);
-      drawText(ui, lead.name, box.x, box.y, {
-        ...{ name: true, size: 15, width: w + 1 },
-        color: LEAD_COLOR,
+      const id = "lead:" + lead.id;
+      if (!targets.some((t) => t.id === id)) continue;
+      const { sign, ...around } = leadOnScreen(
+        lead,
+        project,
+        view.camera.scale,
+      );
+      names.push({
+        ...{ id, rank: NAME_RANK.lead, at: sign, gap: 20, width: 200, around },
+        lines: [
+          { words: lead.name, name: true, size: 15, color: LEAD_COLOR },
+          { words: `${lead.note} · ${memoryLook(lead).age}`, size: 14 },
+        ],
       });
-      drawText(ui, note, box.x, box.y + 20, { size: 14, width: w + 1 });
     }
   }
   /** Those in view, with their place and colour on the screen. */
@@ -1240,7 +1205,15 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     });
   function drawFinds(finds: ReturnType<typeof findsInView>) {
     const c = ui.ctx;
-    for (const { heading, p, color } of finds) {
+    for (const { id, name, note, heading, p, color } of finds) {
+      names.push({
+        ...{ id: "find:" + id, rank: NAME_RANK.find, at: p, gap: 17 },
+        width: 180,
+        lines: [
+          { words: name, size: 14, color },
+          { words: note, size: 13 },
+        ],
+      });
       c.save();
       c.translate(p.x, p.y);
       c.strokeStyle = c.fillStyle = color;
@@ -1265,39 +1238,16 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       c.restore();
     }
   }
-  /** What the finds are called, clear of the own ship with its name and of each other. */
-  function drawFindNames(
-    finds: ReturnType<typeof findsInView>,
-    taken: readonly Rect[],
-  ) {
-    const used = [...taken];
-    for (const { name, note, p, color } of finds) {
-      const w = Math.min(
-          180,
-          Math.max(textWidth(ui, name, 14), textWidth(ui, note, 13)),
-        ),
-        side = p.x > ui.width - 190 ? [true, false] : [false, true],
-        places = [0, 40, -40, 76, -76].flatMap((down) =>
-          side.map((left) => ({
-            left,
-            box: {
-              ...{ x: left ? p.x - 17 - w : p.x + 17, y: p.y - 17 + down },
-              ...{ w, h: 34 },
-            },
-          })),
-        ),
-        { left, box } = places.find(({ box }) => fits(box, used)) ?? places[0]!,
-        align = left ? "right" : "left",
-        at = left ? box.x + w : box.x;
-      used.push(box);
-      write(name, at, box.y, { size: 14, color, align, width: 180 });
-      write(note, at, box.y + 18, { size: 13, align, width: 180 });
-    }
-  }
-  function drawPublicStations(chart: Chart, ship: Point) {
+  function drawPublicStations(state: GameUIState, chart: Chart, ship: Point) {
     const c = ui.ctx;
-    // Far out, two places share one spot: their names stand apart, clear of the ship.
-    const named: Point[] = [];
+    // A task at a station has the mark of the station, so its name is that of the task.
+    const spot =
+        !chart.objective && state.objective && chart.project(state.objective),
+      away = (ps: Point) => {
+        const p = chart.project(ps);
+        return spot ? Math.hypot(spot.x - p.x, spot.y - p.y) : 40;
+      },
+      nearest = Math.min(39.9, ...chart.publicStations.map(away));
     for (const ps of chart.publicStations) {
       const p = chart.project(ps);
       if (p.x < -30 || p.x > ui.width + 30 || p.y < -30 || p.y > ui.height + 30)
@@ -1351,49 +1301,22 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         c.strokeRect(-5, -5, 10, 10);
       }
       c.restore();
-      const left = p.x > ui.width - 170,
-        x = p.x + (left ? -20 : 20),
-        align = left ? "right" : "left";
-      const { helm } = chart;
-      const taken = (y: number) =>
-        named.some((q) => Math.abs(q.x - x) < 150 && Math.abs(q.y - y) < 36) ||
-        (Math.abs(helm.y - y) < 40 &&
-          (left ? x - helm.x : helm.x - x) > 0 &&
-          Math.abs(helm.x - x) < 150);
-      let y = p.y;
-      for (let step = 1; step < 40 && taken(y); step++)
-        y = p.y + (step % 2 ? 1 : -1) * Math.ceil(step / 2) * 6;
-      named.push({ x, y });
-      write(ps.name, x, y - 17, {
-        name: true,
-        size: 14,
-        color: palette.gold,
-        width: 150,
-        align,
-      });
-      write(range(ship, ps), x, y + 1, {
-        size: 13,
-        width: 150,
-        align,
+      const asked = away(ps) === nearest;
+      names.push({
+        ...{ id: "pubstation:" + ps.id, at: p, gap: 20, width: 150 },
+        rank: asked ? NAME_RANK.task : NAME_RANK.station,
+        always: asked,
+        lines: [
+          { words: ps.name, name: true, size: 14, color: palette.gold },
+          { words: range(ship, ps), size: 13 },
+        ],
       });
     }
   }
-  /** Gives the places of the own ship and its name, which other names keep clear of. */
   function drawHelm(
     state: GameUIState,
-    {
-      helm,
-      pixel,
-      docked,
-      contacts,
-      project,
-      station,
-      onStation,
-      dockedShipPixel,
-      publicStations,
-    }: Chart,
-    goal: Point | undefined,
-  ): Rect[] {
+    { helm, pixel, docked, project, onStation, dockedShipPixel }: Chart,
+  ) {
     const c = ui.ctx,
       sea = palette.blue;
     if (onStation) {
@@ -1410,10 +1333,10 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       c.fillStyle = sea;
       c.fill();
       c.restore();
-      write("You", helm.x, helm.y + 15, {
-        size: 14,
-        color: sea,
-        align: "center",
+      names.push({
+        ...{ id: "you", rank: NAME_RANK.own, always: true, first: "under" },
+        ...{ at: helm, gap: 15, width: 142 },
+        lines: [{ words: "You", size: 14, color: sea }],
       });
       if (onStation.dockedShip && dockedShipPixel) {
         const real = project(onStation.dockedShip);
@@ -1444,24 +1367,18 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         c.fillStyle = palette.green;
         c.fill();
         c.restore();
-        const shipLeft = dockedShipPixel.x > ui.width - 150;
-        write(
-          onStation.dockedShip.name,
-          dockedShipPixel.x + (shipLeft ? -18 : 18),
-          dockedShipPixel.y - 8,
-          {
-            name: true,
-            size: 14,
-            color: palette.green,
-            width: 140,
-            align: shipLeft ? "right" : "left",
-          },
-        );
+        names.push({
+          ...{ id: "docked-ship", rank: NAME_RANK.own, always: true },
+          ...{ at: dockedShipPixel, gap: 18, width: 142 },
+          lines: [
+            {
+              ...{ words: onStation.dockedShip.name, name: true, size: 14 },
+              color: palette.green,
+            },
+          ],
+        });
       }
-      return [
-        { x: helm.x - 13, y: helm.y - 13, w: 26, h: 26 },
-        { x: helm.x - 16, y: helm.y + 13, w: 32, h: 20 },
-      ];
+      return;
     }
     if (docked) {
       c.beginPath();
@@ -1498,30 +1415,27 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     c.fillStyle = sea;
     c.fill();
     c.restore();
-    const toRight = (q: Point) =>
-      q.x > helm.x && q.x - helm.x < 180 && Math.abs(q.y - helm.y) < 30;
-    const left =
-      helm.x > 170 &&
-      (helm.x > ui.width - 170 ||
-        [...contacts.values()].some((q) => toRight(project(q))) ||
-        (!docked && station && toRight(project(station))) ||
-        publicStations.some((ps) => {
-          const q = project(ps);
-          return toRight({ x: q.x + 30, y: q.y });
-        }) ||
-        (goal && toRight(project(goal))));
-    write(state.shipName, helm.x + (left ? -25 : 25), helm.y - 10, {
-      name: true,
-      size: 15,
-      color: sea,
-      width: 142,
-      align: left ? "right" : "left",
+    names.push({
+      ...{ id: "ship", rank: NAME_RANK.own, always: true },
+      ...{ at: helm, gap: 25, width: 142 },
+      lines: [{ words: state.shipName, name: true, size: 15, color: sea }],
     });
-    const w = Math.min(142, textWidth(ui, nameText(state.shipName), 15));
-    return [
-      { x: helm.x - 22, y: helm.y - 22, w: 44, h: 44 },
-      { x: left ? helm.x - 25 - w : helm.x + 25, y: helm.y - 12, w, h: 24 },
-    ];
+  }
+
+  const buttonSize = () => (ui.pointerType === "touch" ? 44 : 36);
+  /** The way ahead, with its commands. A narrow screen puts it on top. */
+  function wayPanel(nav: Navigation, ship: Point) {
+    const goal = nav.waypoint;
+    if (!goal) return;
+    const size = buttonSize(),
+      label = nav.stage ?? "Waypoint",
+      facts = range(ship, goal) + "  ·  " + bearing(ship, goal),
+      words = Math.max(textWidth(ui, label, 15), textWidth(ui, facts, 13), 96),
+      pilot = nav.canPilot ? (nav.active ? 148 : 118) : 0,
+      w = Math.min(ui.width - 24, words + pilot + size + 40),
+      y = ui.width < 780 ? 20 + size : ui.height - 68,
+      box = { x: (ui.width - w) / 2, y, w, h: 56 };
+    return { box, label, facts, words, pilot };
   }
 
   function drawCommands(
@@ -1532,9 +1446,8 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
   ) {
     const w = ui.width,
       h = ui.height,
-      c = ui.ctx,
-      goal = nav.waypoint;
-    const size = ui.pointerType === "touch" ? 44 : 36;
+      c = ui.ctx;
+    const size = buttonSize();
     drawIconButton(
       ui,
       "chart-exit",
@@ -1608,23 +1521,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         align: "right",
         color: palette.muted,
       });
-    if (!goal) return;
-    // The way ahead, with its commands. A narrow screen puts it on top.
-    const label = nav.stage ?? "Waypoint",
-      facts = range(ship, goal) + "  ·  " + bearing(ship, goal);
-    const words = Math.max(
-      textWidth(ui, label, 15),
-      textWidth(ui, facts, 13),
-      96,
-    );
-    const pilot = nav.canPilot ? (nav.active ? 148 : 118) : 0;
-    const width = Math.min(w - 24, words + pilot + size + 40);
-    const box = {
-      x: (w - width) / 2,
-      y: w < 780 ? 20 + size : h - 68,
-      w: width,
-      h: 56,
-    };
+    const way = wayPanel(nav, ship);
+    if (!way) return;
+    const { box, label, facts, words, pilot } = way;
     drawPlate(ui, box, { accent: palette.gold });
     drawText(ui, label, box.x + 12, box.y + 9, {
       size: 15,
@@ -1904,7 +1803,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       let chart!: Chart,
         step = 1,
         beacon: Rect | undefined;
-      const labels = new Map<string, Rect>();
+      let labels = new Map<string, Rect>();
       const chosenId = () =>
         state.objectDetails?.target
           ? state.objectDetails.placementId
@@ -1948,6 +1847,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           onMenu: ([px, py], x, y) => choose({ x: px, y: py }, x, y, true),
           under: (frame) => {
             written = [];
+            names = [];
             chart = read(state, ship, goal, frame);
             const { scale } = frame.camera,
               c = ui.ctx;
@@ -1972,7 +1872,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             drawFields(ui, r, nav.fields ?? [], chart.project, {
               ...frame.camera,
             });
-            drawHarms(ui, nav.harms ?? [], chart.project);
+            written.push(...drawHarms(ui, nav.harms ?? [], chart.project));
             drawLeadAreas(ui, r, nav.leads ?? [], chart.project, scale);
             drawRadiation(chart);
             drawReach(state, ship, chart);
@@ -1983,14 +1883,15 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
           over: (frame) => {
             const c = ui.ctx,
               { marks, targets, contacts, project, pixel, helm } = chart;
-            written.push(
-              ...drawBodies(
-                ui,
-                marks,
-                portrait,
-                targets.slice(marks.length).map((m) => m.pixel),
-              ),
-            );
+            drawBodies(ui, marks, portrait);
+            for (const { id, name, nearby, pixel, radius } of marks)
+              names.push({
+                ...{ id: "body:" + id, rank: NAME_RANK.body, first: "under" },
+                ...{ at: pixel, gap: radius + 10, width: 110 },
+                lines: [
+                  { words: name + (nearby ? "  +" + nearby : ""), size: 13 },
+                ],
+              });
             if (goal) {
               const p = project(goal);
               c.beginPath();
@@ -2013,45 +1914,20 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
                 goal ? [pixel, helm, project(goal)] : [pixel, helm],
                 actions.chartHull?.("sentinel"),
               );
-            const occupied: Rect[] = beacon ? [beacon] : [];
-            for (const target of targets) {
-              const q = contacts.get(target.id);
+            for (const { id, pixel } of targets) {
+              const q = contacts.get(id);
               if (!q) continue;
-              const at = target.pixel,
-                width = 164;
-              drawContact(q, at, project(q));
-              const label = [at.x + 21, at.x - 21 - width]
-                .map((x) => ({ x, y: at.y - 18, w: width, h: 36 }))
-                .find(
-                  (b) =>
-                    b.x >= 5 &&
-                    b.x + b.w < r.w - 5 &&
-                    b.y > 56 &&
-                    b.y + b.h < r.h - 56 &&
-                    fits(b, occupied) &&
-                    !targets.some(
-                      (t) =>
-                        t.pixel.x > b.x - t.radius &&
-                        t.pixel.x < b.x + b.w + t.radius &&
-                        Math.abs(t.pixel.y - at.y) < 20 + t.radius,
-                    ),
-                );
-              if (!label) continue;
-              occupied.push(label);
-              labels.set(target.id, label);
-              write(q.name, label.x, label.y, {
-                name: true,
-                size: 14,
-                width,
-              });
-              write(standing(q), label.x, label.y + 18, {
-                size: 13,
-                color: contactTone(q),
-                width,
+              drawContact(q, pixel, project(q));
+              names.push({
+                ...{ id, rank: NAME_RANK.ship, at: pixel, gap: 21, width: 164 },
+                lines: [
+                  { words: q.name, name: true, size: 14 },
+                  { words: standing(q), size: 13, color: contactTone(q) },
+                ],
               });
             }
             drawFieldNames(chart);
-            drawPublicStations(chart, ship);
+            drawPublicStations(state, chart, ship);
             drawLeadSigns(chart);
             const chosen = chosenId();
             const mark =
@@ -2063,9 +1939,22 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
             drawFinds(finds);
             if (goal) drawGoal(goal, chart, beacon);
             drawObjective(chart, ship);
-            const helmBoxes = drawHelm(state, chart, goal);
-            drawFindNames(finds, helmBoxes);
-            drawLeadNames(chart, nav.leads ?? [], [...occupied, ...helmBoxes]);
+            drawHelm(state, chart);
+            drawLeadNames(chart, nav.leads ?? []);
+            labels = writeNames(ui, names, [
+              ...written,
+              ...(beacon ? [beacon] : []),
+              ...(goal ? [wayPanel(nav, ship)!.box] : []),
+              // The name of a field is its only sign. A planet may be larger than the chart.
+              ...targets.flatMap(({ id, pixel: { x, y }, radius }) => {
+                const r = id.startsWith("body:")
+                  ? Math.min(radius, 17)
+                  : radius;
+                return id.startsWith("field:")
+                  ? []
+                  : [{ x: x - r, y: y - r, w: r * 2, h: r * 2 }];
+              }),
+            ]);
           },
         },
       );

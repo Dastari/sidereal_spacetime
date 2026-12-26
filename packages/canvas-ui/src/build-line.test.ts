@@ -179,3 +179,46 @@ test("a small screen can be left without a keyboard", () => {
   buttons.get("build-clear")!.run();
   expect(close).toHaveBeenCalled();
 });
+
+test("size buttons keep the chosen machine and expose its full cost and load on a phone", () => {
+  const tools = [
+    { id: "belt", name: "Belt", text: "1 iron", icon: "move" },
+    {
+      id: "largePress",
+      group: "Large",
+      family: "press",
+      name: "Large press",
+      text: "96 iron, 24 copper",
+      icon: "hammer",
+    },
+    {
+      id: "largeSmelter",
+      group: "Large",
+      family: "smelter",
+      name: "Large smelter",
+      text: "48 iron, 12 copper",
+      detail: "3 × 6 m · 3 lanes · 180 kW",
+      icon: "smelter",
+    },
+    {
+      id: "smelter",
+      group: "Small",
+      family: "smelter",
+      name: "Small smelter",
+      text: "16 iron, 4 copper",
+      icon: "smelter",
+    },
+  ] as const;
+  const { buttons, actions, view, ui, change } = open(
+    { width: 390, height: 780 },
+    { tools, selected: "smelter" },
+  );
+  buttons.get("build-group-Large")!.run();
+  expect(actions.choose).toHaveBeenCalledWith("largeSmelter");
+  change({ selected: "largeSmelter" });
+  const words: string[] = [];
+  ui.text = ((t: string) => void words.push(t)) as never;
+  view.draw(ui);
+  expect(words.join(" ")).toContain("48 iron, 12 copper");
+  expect(words.join(" ")).toContain("3 × 6 m · 3 lanes · 180 kW");
+});

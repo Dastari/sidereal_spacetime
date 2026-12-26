@@ -56,6 +56,7 @@ import {
 import { connectedActor } from "./cargo-containers";
 import { builtShipCatalog, currentComponentCatalog } from "./component-catalog";
 import { assertShipSizeAllowed } from "./hull-plans";
+import { assertTechnologyAllowed } from "./ship-technology";
 import type world from "./index";
 import { settleBuiltJumpDrive } from "./jump-drive-parts";
 import {
@@ -170,6 +171,7 @@ export function startNewShip(
     problem = newShipProblem(ship, catalog);
   if (problem) fail(problem);
   assertShipSizeAllowed(ctx, actor.id, undefined, ship.sizeClass);
+  assertTechnologyAllowed(ctx, actor.id, undefined, ship);
   const { dock } = dockOf(ship, catalog);
   if (!shipBerths(plan).some(({ id }) => fitBerth(plan, id, dock).ok))
     fail("No berth of this station is large enough for this ship");

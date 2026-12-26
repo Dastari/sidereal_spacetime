@@ -1,6 +1,5 @@
 import {
   phaseLevel,
-  REACTOR_START_S,
   reactorGlow,
   reactorHeat,
   reactorTurnSpeed,
@@ -8,6 +7,7 @@ import {
   TRACE_SPEED,
   traceLight,
 } from "./machine-lamps";
+import { MachineState, type MachineSignals } from "./machine-state";
 import { actionActive, launchPeriod, articulateParts } from "./orbital-parts";
 import { registerLocalPbrLight } from "./pbr-light-budget";
 import { markPulsing, setGlowStrength } from "./glow-strength";
@@ -74,6 +74,9 @@ export type Playback = {
   mountHeadings?: ReadonlyMap<string, number>;
   /** Carriage displacement per mount in recoil strokes. Overrides the cycle. */
   mountKicks?: ReadonlyMap<string, number>;
+  /** Health lost per mount. Zero HP is different from switching off. */
+  damage?: ReadonlyMap<string, number>;
+  machines?: ReadonlyMap<string, MachineSignals>;
   mountFaults?: ReadonlyMap<string, "damaged" | "off">;
   /** Which reactors run, by mount. One without a row follows `generating`. */
   generators?: ReadonlyMap<string, boolean>;
@@ -162,18 +165,32 @@ export function machineryMotion(
     }
   >();
   const spill: { light: PointLight; mount?: string }[] = [];
+  // Two adjacent windings can be torn away, exposing the inner pressure vessel.
+  // Keep their original meshes for a repair on the same mount.
+  const windings: { mesh: AbstractMesh; mount?: string; lost: boolean }[] = [];
   const lights = new Map<
     PBRMaterial,
     { phase: number; kind: string; fixture: boolean; mount?: string }
   >();
-  const rotors: { mesh: AbstractMesh; axis: Vector3; mount?: string }[] = [];
+  const rotors: {
+    mesh: AbstractMesh;
+    axis: Vector3;
+    mount?: string;
+    lost: boolean;
+    rest: Vector3;
+    shaking: boolean;
+  }[] = [];
   for (const mesh of meshes) {
     const m = mesh.material;
     if (!(m instanceof PBRMaterial)) continue;
     const drive: string | undefined =
       mesh.metadata?.driveSource ??
       (inspectionId?.startsWith("drive.") ? "preview" : undefined);
-    if ((inspectionId || drive) && /^(emit_|scr_|screen)/.test(m.name))
+    if (
+      (inspectionId || drive) &&
+      !mesh.metadata?.orbitalJoint?.startsWith("power") &&
+      /^(emit_|scr_|screen)/.test(m.name)
+    )
       lamps.set(m, {
         drive,
         phase: 0,
@@ -226,9 +243,18 @@ export function machineryMotion(
         mesh.onDisposeObservable.addOnce(() => light.dispose());
         spill.push({ light, mount });
       }
-      rotors.push({ mesh, axis, mount });
+      rotors.push({
+        mesh,
+        axis,
+        mount,
+        lost: false,
+        rest: mesh.position.clone(),
+        shaking: false,
+      });
     }
     const match = /^(core|alarm|trace|ion)(?:\.([0-3]))?$/.exec(m.name);
+    if (match?.[1] === "core" && (match[2] === "1" || match[2] === "2"))
+      windings.push({ mesh, mount: mesh.metadata?.reactorLamp, lost: false });
     if (match)
       lights.set(m, {
         phase: Number(match[2] ?? 0),
@@ -246,33 +272,11 @@ export function machineryMotion(
   const shutters = meshes.some((m) =>
     m.metadata?.orbitalJoint?.startsWith("slide"),
   );
-  const heat = new Color3();
+
   const jacket = (phase: number) => phaseLevel(wave, phase);
-  const speeds = new Map<string | undefined, number>();
+  const machines = new Map<string | undefined, MachineState>();
   for (const { mount } of [...rotors, ...lights.values()])
-    speeds.set(mount, -1);
-  /** 0 to 1 for every reactor, and whether one is on its way up or down. */
-  const advanceReactors = (delta: number) => {
-    let moving = false;
-    for (const [mount, before] of speeds) {
-      const runs =
-          (mount === undefined ? undefined : controls.generators?.get(mount)) ??
-          controls.generating !== false,
-        step = Math.min(0.1, Math.max(0, delta)) / REACTOR_START_S,
-        // Seen for the first time, it shows as it is.
-        now =
-          before < 0 || controls.paused
-            ? Number(runs)
-            : runs
-              ? Math.min(1, before + step)
-              : Math.max(0, before - step);
-      if (now !== before) {
-        moving = true;
-        speeds.set(mount, now);
-      }
-    }
-    return moving;
-  };
+    if (!machines.has(mount)) machines.set(mount, new MachineState());
   let previousGenerating: boolean | undefined;
   let cycle = 0,
     wave = 0,
@@ -288,7 +292,12 @@ export function machineryMotion(
     const supply = controls.supply ?? 1;
     const load = state === "overload" ? 1 : fraction(controls.load ?? 0.25);
     const thrust = driveOutput(controls);
-    const starting = advanceReactors(delta);
+    let starting = false,
+      cold = true;
+    for (const [mount, machine] of machines) {
+      if (machine.advance(controls, mount, delta, true)) starting = true;
+      if (machine.speed) cold = false;
+    }
     if (
       !starting &&
       !sinking &&
@@ -302,7 +311,7 @@ export function machineryMotion(
     )
       return;
     previousGenerating = controls.generating;
-    const cold = [...speeds.values()].every((speed) => speed === 0);
+
     previousLoad = load;
     previousThrust = thrust;
     previousSupply = supply;
@@ -316,10 +325,9 @@ export function machineryMotion(
     clock += dt;
     // Integrate angular velocity. Scrubbing power must never rewind the cycle.
     if (!cold) wave = (wave + dt * reactorWaveSpeed(load)) % (2 * Math.PI);
-    reactorHeat(load, heat);
 
     sinking = parts?.(delta) ?? false;
-    const broken = state === "damaged";
+    const damaged = state === "damaged";
     cycle =
       shutters && actionActive(controls)
         ? cycle + dt * (state === "overload" ? 1.65 : 1)
@@ -333,17 +341,17 @@ export function machineryMotion(
       const { drive, strength, colour, albedo } = settings;
       const output = drive ? driveOutput(controls, drive) : 1;
       const idleZero =
-        output === 0 && !broken && state !== "overload" && !pulse;
+        output === 0 && !damaged && state !== "overload" && !pulse;
       if (idleZero && settings.idleWritten) continue;
       settings.idleWritten = idleZero;
       if (drive && output > 0)
         settings.phase =
           (settings.phase + dt * (2 + 6 * output)) % (2 * Math.PI);
       albedo.scaleToRef(
-        state === "off" ? 0.035 : broken ? 0.14 : 0.035 + 0.965 * output,
+        state === "off" ? 0.035 : damaged ? 0.14 : 0.035 + 0.965 * output,
         lamp.albedoColor,
       );
-      if (broken) lamp.emissiveColor.set(1, 0.09, 0.012);
+      if (damaged) lamp.emissiveColor.set(1, 0.09, 0.012);
       else if (drive) {
         ionColour(lamp.emissiveColor, driveHeat, controls.plume);
         if (controls.dark) emberColour(lamp.emissiveColor, controls.dark);
@@ -355,7 +363,7 @@ export function machineryMotion(
           : (drive && controls.thrustByMount ? 1 : supply) *
             output *
             strength *
-            (broken
+            (damaged
               ? fault
               : state === "overload"
                 ? 1.6 + 0.35 * Math.cos(clock * 7)
@@ -367,44 +375,83 @@ export function machineryMotion(
       if (pulse && lamp.name === "emit_a") glow *= 1 + 1.75 * pulse;
       setGlowStrength(lamp, glow);
     }
-    if (dt && !cold)
-      for (const { mesh, axis, mount } of rotors) {
-        const speed = speeds.get(mount)!;
-        if (speed)
-          mesh.rotate(
-            axis,
-            dt * speed * (broken ? 0.08 : reactorTurnSpeed(load)),
-          );
+    for (const winding of windings) {
+      const lost = machines.get(winding.mount)!.phase === "broken";
+      if (lost !== winding.lost) {
+        winding.lost = lost;
+        winding.mesh.setEnabled(!lost);
       }
+    }
+    for (const rotor of rotors) {
+      const { mesh, axis, mount } = rotor;
+      const { speed, damage, phase, load: output } = machines.get(mount)!;
+      if (rotor.lost !== (damage === 1)) {
+        rotor.lost = damage === 1;
+        mesh.setEnabled(!rotor.lost);
+      }
+      // Axial play of a hot bearing and a bent collar. Restore the exact mount on repair.
+      if (speed && (damage || phase === "overloaded")) {
+        rotor.shaking = true;
+        const travel = damage
+          ? 0.024 * damage * (1 + 0.35 * Math.sin(clock * 8))
+          : 0.009 * Math.sin(clock * 22);
+        axis.scaleToRef(travel, mesh.position);
+        mesh.position.addInPlace(rotor.rest);
+      } else if (rotor.shaking) {
+        mesh.position.copyFrom(rotor.rest);
+        rotor.shaking = false;
+      }
+      if (dt && speed)
+        mesh.rotate(
+          axis,
+          dt *
+            speed *
+            reactorTurnSpeed(output) *
+            (damage
+              ? 0.08 + 0.28 * Math.max(0, Math.sin(clock * 8))
+              : phase === "overloaded"
+                ? 1.35 + 0.14 * Math.sin(clock * 22)
+                : 1),
+        );
+    }
     for (const { light, mount } of spill) {
+      const { speed, damage, load: output } = machines.get(mount)!;
       const nextIntensity =
         state === "off"
           ? 0
-          : speeds.get(mount)! *
+          : speed *
             supply *
-            (2.4 + 2.8 * load + 2.1 * jacket(1)) *
-            (broken ? fault : 1);
+            (2.4 + 2.8 * output + 2.1 * jacket(1)) *
+            (damage ? fault : 1);
       light.intensity = nextIntensity;
       const shouldEnable = nextIntensity > 0;
       if (light.isEnabled(false) !== shouldEnable)
         light.setEnabled(shouldEnable);
-      if (broken) light.diffuse.set(1, 0.11, 0.02);
-      else light.diffuse.copyFrom(heat);
+      if (damage) light.diffuse.set(1, 0.11, 0.02);
+      else reactorHeat(output, light.diffuse);
     }
     for (const [m, { phase, kind, fixture, mount }] of lights) {
       const reactor = rotors.length > 0 && kind !== "trace" && !fixture;
       const amount = reactor ? jacket(phase) : signalLevel(state, clock, phase);
-      const hot = state === "overload";
+      const machine = machines.get(mount)!;
+      const hot = machine.phase === "overloaded";
+      const hurt = mount || reactor ? machine.damage > 0 : damaged;
       m.albedoColor.set(0.009, 0.021, 0.044);
-      const speed = reactor || mount ? speeds.get(mount)! : 1;
+      const speed =
+        reactor || mount || (rotors.length && !fixture) ? machine.speed : 1;
+      if (machine.damage === 1 && reactor)
+        m.albedoColor.set(0.27, 0.069, 0.018);
       if (state === "off" || !speed) {
         setGlowStrength(m, 0);
         continue;
       }
       let glow: number;
       if (reactor) {
-        m.emissiveColor.copyFrom(heat);
-        glow = reactorGlow(kind, load, amount);
+        reactorHeat(machine.load, m.emissiveColor);
+        glow = reactorGlow(kind, machine.load, amount);
+        // Successive coils take the field as their pump comes up to speed.
+        if (kind === "core" && machine.phase === "starting")
+          glow *= fraction(speed * 4 - phase);
       } else if (kind === "ion") {
         if (hot) m.emissiveColor.set(1, 0.51, 0.15);
         else m.emissiveColor.set(0.28, 0.82, 1);
@@ -419,8 +466,14 @@ export function machineryMotion(
           : traceLight(amount, m.emissiveColor);
         if (kind === "core") glow = 0.8 + amount * 1.35;
       }
-      if (broken) m.emissiveColor.set(1, 0.065, 0.005);
-      setGlowStrength(m, glow * speed * supply * (broken ? fault : 1));
+      if (hurt) {
+        // One brief arc on a failing winding per second, below three strong flashes/s.
+        if (reactor && kind === "core" && phase === 2 && fault > 0.42) {
+          m.emissiveColor.set(1, 0.76, 0.37);
+          glow *= 3;
+        } else m.emissiveColor.set(1, 0.065, 0.005);
+      }
+      setGlowStrength(m, glow * speed * supply * (hurt ? fault : 1));
     }
   };
 }

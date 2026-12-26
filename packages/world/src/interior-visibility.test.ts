@@ -96,8 +96,6 @@ const TABLE_PK: Record<string, string> = {
   constructionDoor: "id",
   constructionAirlock: "id",
   constructionNativePressure: "id",
-  constructionStairWalk: "characterId",
-  constructionTraversal: "characterId",
   constructionPilotSeat: "characterId",
   constructionFlightBinding: "shipId",
   constructionFlightCompiled: "shipId",

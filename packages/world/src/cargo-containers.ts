@@ -379,8 +379,6 @@ export function assertPhysicalContainerReachable(
   )
     fail("Board the ship deck to access this cargo container");
   if (
-    ctx.db.constructionTraversal?.characterId.find(actor.id) ||
-    ctx.db.constructionStairWalk?.characterId.find(actor.id) ||
     ctx.db.couchSeat?.characterId.find(actor.id) ||
     ctx.db.evaBody?.characterId.find(actor.id) ||
     ctx.db.station?.shipId.find(actor.shipId)?.occupantId === actor.id

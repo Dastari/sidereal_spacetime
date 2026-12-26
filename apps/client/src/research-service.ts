@@ -21,6 +21,17 @@ import {
   STUDY_BILL,
   STUDY_MICROS,
 } from "@sidereal/content/research";
+import {
+  nextPlan,
+  PART_PLANS,
+  partPlan,
+  PLAN_STUDY,
+  teachesPlan,
+} from "@sidereal/content/part-plans";
+import {
+  technologyAtLevel,
+  TECHNOLOGY_LEVEL,
+} from "@sidereal/content/technology";
 import type { DbConnection } from "@sidereal/net";
 import { levelProgress } from "@sidereal/sim/progression";
 import { activeCharacter } from "./character-roster";
@@ -28,6 +39,11 @@ import { createOperationId } from "./operation-id";
 import { gameAudio } from "./game-audio";
 import { createOrders } from "./station-shop-service";
 
+const planName = ({ name, technology }: (typeof PART_PLANS)[number]) =>
+  `${name}, technology ${technology}`;
+const FAMILIES = [...new Set(PART_PLANS.map((p) => p.family))].map((family) =>
+  PART_PLANS.filter((p) => p.family === family),
+);
 /** The research desk of a station in the client (#465). The server checks every request again. */
 export function openResearchService(
   connection: DbConnection,
@@ -43,7 +59,9 @@ export function openResearchService(
   const mine = () => [...db.ownResearch.iter()][0];
   const jobName = (kind: string, targetId: string) =>
     kind === "study"
-      ? `the ${blueprint(targetId)?.name ?? ""} set`
+      ? partPlan(targetId)
+        ? planName(partPlan(targetId)!)
+        : `the ${blueprint(targetId)?.name ?? ""} set`
       : nameText(inventoryDefinition(targetId).name);
 
   function read(): ResearchView {
@@ -77,7 +95,8 @@ export function openResearchService(
             text: `${row.kind === "study" ? "Studying" : "Making"} ${jobName(row.kind, row.targetId)}`,
             definition: inventoryDefinition(
               row.kind === "study"
-                ? blueprint(row.targetId)!.pieces[1]!.definitionId
+                ? (partPlan(row.targetId)?.picture ??
+                    blueprint(row.targetId)!.pieces[1]!.definitionId)
                 : row.targetId,
             ),
             done: Math.max(0, Math.min(1, 1 - leftMs / takesMs)),
@@ -87,6 +106,7 @@ export function openResearchService(
       study: { needs: needs(STUDY_BILL), takesMs: Number(STUDY_MICROS) / 1000 },
       make: { takesMs: Number(MAKE_MICROS) / 1000 },
       level,
+      plans: plans(level, needs),
       blueprints: BLUEPRINTS.map((b) => {
         // The weakest piece goes first.
         const [spare] = loose
@@ -124,6 +144,49 @@ export function openResearchService(
       }),
     };
   }
+  /** One row for each family of ship parts, those that can be studied now first. */
+  function plans(
+    level: number,
+    needs: (bill: Bill) => ResearchView["study"]["needs"],
+  ): NonNullable<ResearchView["plans"]> {
+    if (!FAMILIES.length) return [];
+    const row = mine(),
+      known = new Set(row?.blueprints),
+      spares = [...db.ownSpareShipParts.iter()],
+      most = technologyAtLevel(level);
+    return FAMILIES.map((family) => {
+      const next = nextPlan(
+          family,
+          known,
+          most,
+          spares.map((s) => s.definitionId),
+        ),
+        plan = next ?? family.at(-1)!,
+        { bill, micros } = PLAN_STUDY[plan.technology],
+        needsLevel = TECHNOLOGY_LEVEL[plan.technology],
+        // The plainest and smallest goes first.
+        [spare] = spares
+          .filter((s) => teachesPlan(plan, s.definitionId))
+          .map((s) => ({ ...s, d: inventoryDefinition(s.definitionId) }))
+          .sort(
+            (a, b) => a.d.massKg - b.d.massKg || (a.d.id < b.d.id ? -1 : 1),
+          );
+      return {
+        ...{ id: plan.id, name: planName(plan), known: !next },
+        picture: inventoryDefinition(plan.picture),
+        studying: row?.kind === "study" && row.targetId === plan.id,
+        ...(level < needsLevel && { barred: `Needs level ${needsLevel}` }),
+        ...{ needs: needs(bill), takesMs: Number(micros / 1000n) },
+        ...(spare && {
+          spare: {
+            partId: spare.id,
+            text: `${nameText(spare.d.name)} in ${nameText(spare.place)}`,
+          },
+        }),
+        bring: `Bring one of technology ${plan.technology - 1}`,
+      };
+    }).sort((a, b) => Number(!a.spare) - Number(!b.spare));
+  }
   const rollLevel = (itemId: string) =>
     [...db.ownItemRolls.iter()].find((r) => r.itemId === itemId)?.itemLevel ??
     0;
@@ -138,6 +201,13 @@ export function openResearchService(
       void orders.send(
         "The study has begun",
         () => connection.reducers.startStudy({ itemId, ...order() }),
+        "console",
+      ),
+    studyPlan: (planId, partId) =>
+      void orders.send(
+        "The study has begun",
+        () =>
+          connection.reducers.startPlanStudy({ planId, partId, ...order() }),
         "console",
       ),
     make: (definitionId) =>

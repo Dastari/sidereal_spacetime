@@ -1,7 +1,11 @@
+import { originalCooler, powerJoint } from "./power-parts";
+import { sensorJoint } from "./sensor-motion";
 import { Matrix, Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { STOCK_JOINT } from "./magazine-stock";
+import { shieldJoint, shieldPart } from "./shield-motion";
+import { MachineState } from "./machine-state";
 import type { Playback } from "./orbital-motion";
 import { gunKitPiece, SHIP_GUN_FOOT_M } from "./gun-kit/pieces";
 import type { InstancedJointSlot } from "./prefab-ship/instanced-joints";
@@ -34,7 +38,24 @@ export function actionActive(controls: Playback) {
   );
 }
 
-function jointDrive({ tag, meshes, min, max, frame }: Joint) {
+// Instanced and ordinary blades use the same aperture and the same phase.
+function shutter(
+  time: number,
+  index: number,
+  damage: boolean,
+  machine?: MachineState,
+) {
+  if (damage) return 0.15;
+  const phase = time * 2.6 - index * 0.21;
+  return machine?.signals?.load !== undefined || machine?.phase === "overloaded"
+    ? machine.open * (1.1 + 0.05 * Math.sin(phase))
+    : 0.58 + 0.52 * Math.sin(phase);
+}
+
+function jointDrive(
+  { tag, meshes, min, max, frame }: Joint,
+  controls: Playback,
+) {
   const centre = Vector3.Center(min, max);
   const span = max.subtract(min);
   const spin = tag.startsWith("rotor");
@@ -42,7 +63,7 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
   const gyro = tag.startsWith("gyro");
   const slide = tag.startsWith("slide");
   const vent = tag.startsWith("vent");
-  const recoil = spin || tag === "recoil";
+  const recoil = spin || tag === "recoil" || tag === "focus";
   const vertical = tag === "slideUp" || tag === "slideDown";
   const sign = tag === "slideL" || tag === "slideDown" ? -1 : 1;
   const axis = (v: Vector3) => Vector3.TransformNormal(v, frame).normalize();
@@ -72,7 +93,7 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
   }
   // The scanner yoke and bearing share the original mounting origin.
   const pivot =
-    tag === "scan" ||
+    tag.startsWith("scan") ||
     tag === "slew" ||
     tag === "field" ||
     tag === "yaw" ||
@@ -98,7 +119,7 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
   const loaded = tag === "load";
   // The axis on which the barrels tilt, from the foot of the gun.
   const tilt =
-    gun?.pivot && tag !== "yaw"
+    gun?.pivot && (recoil || tag === "pitch")
       ? Vector3.TransformNormal(
           new Vector3(
             gun.pivot[0],
@@ -117,6 +138,7 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
   const bearing = Quaternion.Identity(),
     arm = pivot.subtract(origin),
     translated = Vector3.Zero();
+  const scan = sensorJoint(tag, meshes, frame, yaw);
   const neutral = meshes.map((mesh) => {
     mesh.setPivotPoint(pivot);
     mesh.rotationQuaternion ??= Quaternion.Identity();
@@ -126,7 +148,18 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
   radial.subtractInPlace(yaw.scale(Vector3.Dot(radial, yaw)));
   const turn = (basis: Vector3, angle: number) =>
     Quaternion.RotationAxisToRef(basis, angle, rotation);
+  const shield = shieldPart(meshes[0].metadata?.orbitalPiece)
+    ? shieldJoint(tag, meshes, yaw, radial, span, controls)
+    : undefined;
   const index = Number(tag.match(/\d+$/)?.[0] ?? 0);
+  const loose =
+    (tag === "fan0" || tag === "vent0") &&
+    originalCooler.test(
+      meshes[0].metadata?.authoredStudy?.placementRanges?.[0]?.piece ?? "",
+    );
+  const power = tag.startsWith("power")
+    ? powerJoint(tag, meshes, span, pitch, yaw, roll)
+    : undefined;
   // Reuse the quaternions and translations even when an assembly has many finishes.
   return (
     time: number,
@@ -137,10 +170,24 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
     heading?: number,
     stroke?: number,
     sink = 0,
+    machine?: MachineState,
   ) => {
     rotation.set(0, 0, 0, 1);
     offset.setAll(0);
 
+    if (loose && machine) {
+      const lost = machine.phase === "broken";
+      for (const mesh of meshes)
+        if (mesh.isEnabled(false) === lost) mesh.setEnabled(!lost);
+    }
+    if (power && machine) power(machine, time, rotation, offset);
+    if (tag.startsWith("casing")) {
+      const loss = machine?.damage ?? 0;
+      turn(roll, loss * 0.35);
+      yaw.scaleToRef(-loss * span.y * 0.3, offset);
+      for (const mesh of meshes)
+        if (mesh.isEnabled(false) !== loss < 1) mesh.setEnabled(loss < 1);
+    }
     if (hatch) {
       // Without power it stays as it stands; damaged it hangs a little open.
       const goal = damage ? 0.18 : active ? 1 : 0,
@@ -157,11 +204,19 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
         );
       if (gyro)
         turn(pitch, time * (index === 0 ? 1.1 : index === 1 ? -1.9 : 2.7));
-      if (tag.startsWith("louver"))
-        turn(
-          pitch,
-          damage ? 0.15 : 0.58 + 0.52 * Math.sin(time * 2.6 - index * 0.21),
-        );
+      if (tag.startsWith("impeller"))
+        turn(yaw, time * (index ? -2.1 : 1.3) * (0.25 + (machine?.load ?? 0)));
+      if (tag === "slewRadar") turn(yaw, Math.sin(time * 2.1) * 0.38);
+      if (tag === "feed" || tag === "ram") {
+        const axis = tag === "feed" ? pitch : roll;
+        const travel = across(axis) * (tag === "feed" ? 0.2 : -0.25);
+        const shift = machine?.signals?.loading
+          ? 1
+          : (stroke ?? (active ? 0.5 - 0.5 * Math.cos(cycle * 15) : 0));
+        axis.scaleToRef(shift * travel, offset);
+      }
+      if (tag.startsWith("louver") || tag.startsWith("gunLouver"))
+        turn(pitch, shutter(time, index, damage, machine));
       if (tag.startsWith("latch"))
         turn(yaw, damage ? 0.34 : Math.PI * 0.25 * (1 - Math.cos(time * 2.1)));
       if (tag.startsWith("jaw"))
@@ -188,7 +243,7 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
           roll,
           damage ? 0.12 : 0.37 + 0.24 * Math.sin(time * 2.8 - index * 0.44),
         );
-      if (tag === "scan") turn(yaw, time * 0.97);
+      if (tag === "scan" && !scan) turn(yaw, time * 0.97);
       if (tag === "field") turn(yaw, -time * 0.86);
       if (tag === "projector") turn(roll, time * 1.54);
       if (tag === "slew") turn(roll, Math.sin(time * 0.92) * 0.45);
@@ -199,11 +254,14 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
       }
       if (slide) {
         const t = (cycle / launchPeriod) % 1;
-        const v = damage
-          ? 0.28
-          : active
-            ? Math.max(0, Math.min(1, t * 4, (0.89 - t) * 3.1))
-            : 0;
+        const v =
+          vertical && machine?.signals?.loading
+            ? 0.65
+            : damage
+              ? 0.28
+              : active
+                ? Math.max(0, Math.min(1, t * 4, (0.89 - t) * 3.1))
+                : 0;
         (vertical ? yaw : pitch).scaleToRef(
           0.9 * sign * length * v * v * (3 - 2 * v),
           offset,
@@ -220,22 +278,42 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
         roll.scaleToRef((gun?.side ? -1 : 1) * kick * travel, offset);
       }
     }
+    if (vertical && gun && machine?.phase === "broken")
+      yaw.scaleToRef(sign * length * 0.56, offset);
+    if (machine) scan?.(time, machine, rotation, offset);
     if (loaded) {
       const t = (cycle / launchPeriod) % 1,
         [from, to] = RELOADS,
         size =
-          !active || t < LEAVES
-            ? 1
-            : Math.max(0.001, Math.min(1, (t - from) / (to - from)));
+          machine?.signals?.empty || machine?.phase === "broken"
+            ? 0.001
+            : !active || t < LEAVES
+              ? 1
+              : Math.max(0.001, Math.min(1, (t - from) / (to - from)));
       for (const mesh of meshes) mesh.scaling.setAll(size);
+    }
+    if (tag === "focus" && damage) {
+      // A loose cartridge hangs off its guide, still recognisable on the broken cutter.
+      const loss = machine?.damage ?? 0;
+      turn(pitch, -0.72 * loss);
+      yaw.scaleToRef(-span.y * 0.65 * loss, offset);
+    }
+    if (tag === "feed" && machine?.phase === "broken") {
+      turn(roll, -0.81);
+      yaw.scaleToRef(-0.58 * span.y, offset);
     }
     if (turns) {
       // A gun without power stays as it stands and lets its barrels sink.
       if (!off) held = heading ?? (active ? 0 : Math.sin(time * 0.92) * 0.22);
       Quaternion.RotationAxisToRef(yaw, held, bearing);
       arm.addToRef(offset, translated);
-      if (tilt && sink) {
-        Quaternion.RotationAxisToRef(pitch, -SINK_RAD * sink, sunk);
+      // A hot bearing shudders. A wreck hangs lower than a parked gun.
+      const droop =
+        SINK_RAD * sink +
+        (machine?.damage ?? 0) * 0.17 +
+        (machine?.phase === "overloaded" ? 0.018 * Math.sin(time * 18) : 0);
+      if (tilt && droop) {
+        Quaternion.RotationAxisToRef(pitch, -droop, sunk);
         translated.subtractInPlace(tilt);
         translated.applyRotationQuaternionToRef(sunk, translated);
         translated.addInPlace(tilt);
@@ -263,6 +341,7 @@ function jointDrive({ tag, meshes, min, max, frame }: Joint) {
       offset.addInPlace(translated).subtractInPlace(arm);
       bearing.multiplyToRef(rotation, rotation);
     }
+    if (machine) shield?.(time, machine, turn, offset, rotation);
     for (let i = 0; i < meshes.length; i++) {
       const mesh = meshes[i];
       mesh.rotationQuaternion!.copyFrom(rotation);
@@ -324,13 +403,18 @@ export function articulateParts(
   if (!groups.size && !instancedTargets.length) return;
   // Each mount has its own clock, shared by its painted subassemblies.
   // Faults on one machine must not stall other copies of the same asset.
+  const cooling = new Set<string>();
   const banks = new Map<string, ReturnType<typeof jointDrive>[]>();
   for (const joint of groups.values()) {
     const object: string =
       joint.meshes[0].metadata?.authoredStudy?.placementRanges[0]?.object ?? "";
-    const id = object.replace(/^propulsion:/, "mount:");
+    const id = object.replace(/^(propulsion|core):/, "mount:");
+    const piece =
+      joint.meshes[0].metadata?.authoredStudy?.placementRanges[0]?.piece ?? "";
+    if (/^module\.(radiator|heat-sink|coolant-pump)\./.test(piece))
+      cooling.add(id);
     const bank = banks.get(id) ?? [];
-    bank.push(jointDrive(joint));
+    bank.push(jointDrive(joint, controls));
     banks.set(id, bank);
   }
   if (instancedTargets.length) {
@@ -342,28 +426,43 @@ export function articulateParts(
     for (const target of instancedTargets) {
       for (let i = 0; i < target.slots.length; i++) {
         const slot = target.slots[i];
+        const loose = slot.tag === "fan0" && originalCooler.test(slot.piece);
         const offset = i * 16;
         const axis = slot.kind === "fan" ? up : right;
         const sign = slot.index % 2 ? -1 : 1;
-        const id = slot.object.replace(/^propulsion:/, "mount:");
+        const id = slot.object.replace(/^(propulsion|core):/, "mount:");
+        if (originalCooler.test(slot.piece)) cooling.add(id);
         const bank = banks.get(id) ?? [];
-        bank.push((time, _cycle, _active, damage, off) => {
-          if (off) {
-            slot.baseMatrix.copyToArray(target.matrices, offset);
-          } else {
-            const angle =
-              slot.kind === "fan"
-                ? time * sign * 6.71
-                : damage
-                  ? 0.15
-                  : 0.58 + 0.52 * Math.sin(time * 2.6 - slot.index * 0.21);
-            Quaternion.RotationAxisToRef(axis, angle, rotQ);
-            Matrix.FromQuaternionToRef(rotQ, rotM);
-            rotM.multiplyToRef(slot.baseMatrix, outM);
-            outM.copyToArray(target.matrices, offset);
-          }
-          target.dirty = true;
-        });
+        bank.push(
+          (
+            time,
+            _cycle,
+            _active,
+            damage,
+            off,
+            _heading,
+            _stroke,
+            _sink,
+            machine,
+          ) => {
+            if (off) {
+              slot.baseMatrix.copyToArray(target.matrices, offset);
+              // Collapse only the detached fan in a shared instance buffer.
+              if (loose && machine?.phase === "broken")
+                target.matrices.fill(0, offset, offset + 12);
+            } else {
+              const angle =
+                slot.kind === "fan"
+                  ? time * sign * 6.71
+                  : shutter(time, slot.index, damage, machine);
+              Quaternion.RotationAxisToRef(axis, angle, rotQ);
+              Matrix.FromQuaternionToRef(rotQ, rotM);
+              rotM.multiplyToRef(slot.baseMatrix, outM);
+              outM.copyToArray(target.matrices, offset);
+            }
+            target.dirty = true;
+          },
+        );
         banks.set(id, bank);
       }
     }
@@ -374,9 +473,17 @@ export function articulateParts(
     time: 0,
     cycle: 0,
     fault: 0,
+    cooling: cooling.has(id),
+    machine: new MachineState(),
     settledOff: false,
     sink: 0,
   }));
+  // Gun lamps read the very same sample as the feed, chamber and recoil.
+  const samples = new Map(clocks.map(({ id, machine }) => [id, machine]));
+  for (const mesh of meshes) {
+    const id = mesh.metadata?.gunLamp;
+    if (id) mesh.metadata.gunSample = samples.get(id);
+  }
   return (delta: number) => {
     const disabled = controls.state === "off" || controls.supply === 0;
     const step = Math.min(0.1, Math.max(0, delta));
@@ -385,9 +492,16 @@ export function articulateParts(
         ? 0
         : step * (controls.state === "overload" ? 1.65 : 1);
     for (const bank of clocks) {
-      const condition = controls.mountFaults?.get(bank.id);
-      const off = disabled || condition === "off";
-      if (off && bank.settledOff && bank.sink === 1) continue;
+      const machine = bank.machine;
+      const changed = machine.advance(
+        controls,
+        bank.id,
+        delta,
+        controls.generators?.has(bank.id),
+        bank.cooling,
+      );
+      const off = machine.phase === "off" || machine.phase === "broken";
+      if (off && bank.settledOff && bank.sink === 1 && !changed) continue;
       bank.sink = controls.paused
         ? Number(off)
         : Math.min(
@@ -395,7 +509,7 @@ export function articulateParts(
             Math.max(0, bank.sink + ((off ? 1 : -1) * step) / SINK_S),
           );
       bank.settledOff = off;
-      const damage = controls.state === "damaged" || condition === "damaged";
+      const damage = machine.damage > 0;
       const active =
         !off &&
         !damage &&
@@ -404,7 +518,14 @@ export function articulateParts(
       bank.fault = damage ? bank.fault + dt : 0;
       if (off) bank.time = 0;
       else if (!damage || Math.sin(bank.fault * 9) > -0.25)
-        bank.time += dt * (damage ? 0.23 : 1);
+        bank.time +=
+          dt *
+          machine.speed *
+          (damage
+            ? 0.23
+            : !bank.cooling && machine.signals?.load === undefined
+              ? 1
+              : 0.18 + 0.82 * machine.load);
       bank.cycle = active ? bank.cycle + dt : 0;
       const heading =
         controls.mountHeadings && bank.id.startsWith("mount:")
@@ -421,6 +542,7 @@ export function articulateParts(
           heading,
           stroke,
           bank.sink * bank.sink * (3 - 2 * bank.sink),
+          machine,
         );
     }
     for (let i = 0; i < instancedTargets.length; i++) {

@@ -47,8 +47,15 @@ const painted = (scene: Scene, name: string) => {
 /** The near version of one piece, in the colours of the first faction. */
 function stationPiece(scene: Scene, bytes: Uint8Array, id: string) {
   const file = bytes.slice().buffer,
-    piece = readStationKitFile(file).find((p) => p.id === id);
-  if (!piece) throw Error("No station piece " + id);
+    pieces = readStationKitFile(file),
+    piece = pieces.find((p) => p.id === id);
+  const parts = pieces.filter(
+    (p) =>
+      p.id.startsWith(id + ".") &&
+      !p.id.endsWith(".burnt") &&
+      p.sockets?.[0]?.name === "pivot",
+  );
+  if (!piece && !parts.length) throw Error("No station piece " + id);
   const out = new AssetContainer(scene);
   const solid = painted(scene, "station"),
     clear = painted(scene, "station glass");
@@ -67,8 +74,16 @@ function stationPiece(scene: Scene, bytes: Uint8Array, id: string) {
     ) as Rgb;
   };
   const layers = [
-    ...Object.entries(piece.lods[0] ?? {}),
-    ...Object.entries(piece.moving).map(
+    ...parts.map(
+      (p) =>
+        [
+          p.id.startsWith(id + ".glass") ? "clear" : "solid",
+          p.lods[0]!.solid,
+          p.sockets![0]!.at,
+        ] as const,
+    ),
+    ...Object.entries(piece?.lods[0] ?? {}),
+    ...Object.entries(piece?.moving ?? {}).map(
       ([name, m]) => [name, m?.parts ?? [], m?.pivot] as const,
     ),
   ];
