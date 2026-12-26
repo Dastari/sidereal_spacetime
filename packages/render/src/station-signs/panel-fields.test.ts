@@ -180,7 +180,7 @@ for (const [name, plan, furnish] of [
         [-9, 0],
       ].map(([x, y], i) => ({
         at,
-        aim: [at[0] + x!, at[1] + y!] as const,
+        aim: [at[0] + x!, at[1] + y!] as WayOut["at"],
         metres: i % 2 ? 5 : 195,
         exit: i % 2 ? "N2" : "AIRLOCK",
         drill: i !== 1,
