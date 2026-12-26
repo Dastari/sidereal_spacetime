@@ -93,6 +93,7 @@ import {
 } from "@sidereal/sim/ship-defense";
 import type world from "./index";
 import { isDead, isShipDestroyed, shipHullPercent } from "./combat-damage";
+import { isOwnStation } from "./own-station";
 import { isShipLost } from "./ship-lost";
 import {
   canConsumeConstructionPilot,
@@ -1371,7 +1372,11 @@ export function stepPlatformDefense(
   )
     return;
   const rig = loadRig(ctx, shipId);
-  if (!rig || rig.doc.id !== PLATFORM_PREFAB || isShipDestroyed(ctx, shipId))
+  if (
+    !rig ||
+    (rig.doc.id !== PLATFORM_PREFAB && !isOwnStation(db, shipId)) ||
+    isShipDestroyed(ctx, shipId)
+  )
     return;
   const online = (id: string) =>
     rig.ready(id) && !mountDisabled(ctx, shipId, id);
@@ -2074,6 +2079,17 @@ function workingScanners(ctx: ReadContext, longRange: boolean) {
     };
   };
   return { shipId, characterId, rig, scan, now, identify };
+}
+/** How far the best working scanner of the reader's ship reaches, whichever way it looks. 0 for none, and
+ * for somebody who is outside. `at` is about where the ship is, for the rules of that area. */
+export function scannerRangeM(
+  ctx: ReadContext,
+  at: Pick<ShipMotionRow, "shipId" | "systemId" | "x" | "y">,
+) {
+  const reach = workingScanners(ctx, true)?.scan.map(({ rangeM }) => rangeM);
+  return reach?.length
+    ? Math.max(...reach) * areaRulesReader(ctx.db)(at).sensorShare
+    : 0;
 }
 function scannerRig(ctx: ReadContext, longRange: boolean) {
   const working = workingScanners(ctx, longRange);

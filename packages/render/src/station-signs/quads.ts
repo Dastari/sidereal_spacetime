@@ -9,6 +9,9 @@ import {
 import { signTextWidth } from "@sidereal/content/station-sign-text";
 import type { SignAtlas, SignFace, UvRect } from "./atlas";
 
+/** Long before the first picture: the page stands. */
+const NEVER = -1000;
+
 export type Rgba = readonly [number, number, number, number];
 export type Vec3 = readonly [number, number, number];
 /** Sign colours are written as they should look; vertices are not graded. */
@@ -29,6 +32,45 @@ export function frontOnly(material: Material, scene: Scene) {
     : Constants.MATERIAL_ClockWiseSideOrientation;
 }
 
+/** One piece on a panel and the room it takes there, metres from the middle of the panel. */
+export interface SignInk {
+  /** The case itself, letters, a picture, a plate that others lie on, a thin line, or the row of
+   * stripes along the edge. */
+  kind: "panel" | "text" | "picture" | "plate" | "line" | "edge";
+  what: string;
+  box: readonly [x0: number, y0: number, x1: number, y1: number];
+  /** Of a panel: how much of its corners is cut off. */
+  cut?: number;
+}
+/** Capitals and digits are 1 high; these letters reach further, in parts of that. */
+const TALL_INK = /[bdfhijkl]/,
+  DEEP_INK = /[gjpqyQ,()]/;
+export const INK_ABOVE = 0.09,
+  INK_BELOW = 0.26;
+/** Outlines of what is drawn turned: x and y in hundredths of its square, y down. */
+export const TURNED_INK: Partial<Record<string, readonly number[]>> = {
+  arrow: [50, 2, 95, 47, 95, 71, 60, 98, 40, 98, 5, 71, 5, 47],
+  chevron: [50, 14, 98, 58, 98, 90, 2, 90, 2, 58],
+};
+/** The room that a picture takes, turned clockwise in radians, with 1 for its size. */
+export function pictureInk(name: string, turn = 0) {
+  const shape = TURNED_INK[name] ?? [4, 4, 96, 4, 96, 96, 4, 96],
+    [c, s] = [Math.cos(turn), Math.sin(turn)],
+    xs: number[] = [],
+    ys: number[] = [];
+  for (let i = 0; i < shape.length; i += 2) {
+    const [x, y] = [shape[i]! / 100 - 0.5, 0.5 - shape[i + 1]! / 100];
+    xs.push(x * c + y * s);
+    ys.push(y * c - x * s);
+  }
+  return [
+    Math.min(...xs),
+    Math.min(...ys),
+    Math.max(...xs),
+    Math.max(...ys),
+  ] as const;
+}
+
 /**
  * Collects flat pieces for one mesh. Positions go in as station metres
  * (+X east, +Y north, +Z up) and come out in the renderer's axes.
@@ -40,6 +82,13 @@ export class SignQuads {
   readonly uvs2: number[] = [];
   readonly colors: number[] = [];
   readonly indices: number[] = [];
+  /** For the shader of the panels: how far along its panel, when that page came on (seconds), and
+   * its turn in a row of running arrows, or -1. */
+  readonly display: number[] = [];
+  cameOn = NEVER;
+  turn = -1;
+  /** Set by the test that measures the panels: every piece on them is written down here. */
+  ink?: SignInk[];
   constructor(readonly atlas: SignAtlas) {}
   get empty() {
     return this.indices.length === 0;
@@ -48,7 +97,13 @@ export class SignQuads {
     return this.indices.length / 3;
   }
   /** Corners anticlockwise from bottom left as the reader sees them. */
-  quad(corners: readonly Vec3[], uv: UvRect, color: Rgba, normal: Vec3) {
+  quad(
+    corners: readonly Vec3[],
+    uv: UvRect,
+    color: Rgba,
+    normal: Vec3,
+    along?: readonly number[],
+  ) {
     const base = this.positions.length / 3;
     const [u0, v0, u1, v1] = uv;
     corners.forEach(([x, y, z], i) => {
@@ -58,6 +113,11 @@ export class SignQuads {
       // World scale for wear, the same on every piece.
       this.uvs2.push(x / 5.3, y / 5.3);
       this.colors.push(...color);
+      this.display.push(
+        along?.[i] ?? 0,
+        along ? this.cameOn : NEVER,
+        this.turn,
+      );
     });
     for (const [i, j] of [
       [1, 2],
@@ -91,6 +151,8 @@ export class SignPage {
     readonly up: Vec3,
     /** Step off the page for each layer, against flicker on solid signs. */
     readonly lift = 0,
+    /** Width of the panel, metres. */
+    readonly width = 0,
   ) {
     const [r, u] = [right, up];
     this.normal = [
@@ -98,6 +160,22 @@ export class SignPage {
       r[2] * u[0] - r[0] * u[2],
       r[0] * u[1] - r[1] * u[0],
     ];
+  }
+  /** Four places on the page, as `SignQuads.quad` wants them. */
+  private four(
+    points: readonly (readonly [number, number])[],
+    layer: number,
+    uv: UvRect,
+    color: Rgba,
+  ) {
+    const { width } = this;
+    this.out.quad(
+      points.map(([x, y]) => this.at(x, y, layer)),
+      uv,
+      color,
+      this.normal,
+      width ? points.map(([x]) => x / width + 0.5) : undefined,
+    );
   }
   private at(x: number, y: number, layer: number): Vec3 {
     const { origin: o, right: r, up: u, normal: n } = this;
@@ -122,13 +200,17 @@ export class SignPage {
     const c = Math.cos(turn),
       s = Math.sin(turn);
     const p = (dx: number, dy: number) =>
-      this.at(x + dx * c + dy * s, y - dx * s + dy * c, layer);
-    this.out.quad(
+      [x + dx * c + dy * s, y - dx * s + dy * c] as const;
+    this.four(
       [p(-w / 2, -h / 2), p(w / 2, -h / 2), p(w / 2, h / 2), p(-w / 2, h / 2)],
+      layer,
       uv,
       color,
-      this.normal,
     );
+  }
+  /** For the test that measures the panels. */
+  note(kind: SignInk["kind"], what: string, box: SignInk["box"], cut?: number) {
+    this.out.ink?.push({ kind, what, box, cut });
   }
   mark(
     name: Parameters<SignAtlas["mark"]>[0],
@@ -140,6 +222,19 @@ export class SignPage {
     layer = 0,
     turn = 0,
   ) {
+    if (this.out.ink) {
+      const kind =
+        name === "solid"
+          ? "line"
+          : name === "round"
+            ? "plate"
+            : name === "stripe"
+              ? "edge"
+              : "picture";
+      const [x0, y0, x1, y1] =
+        kind === "picture" ? pictureInk(name, turn) : [-0.5, -0.5, 0.5, 0.5];
+      this.note(kind, name, [x + x0 * w, y + y0 * h, x + x1 * w, y + y1 * h]);
+    }
     this.box(this.out.atlas.mark(name), x, y, w, h, color, layer, turn);
   }
   icon(
@@ -150,6 +245,8 @@ export class SignPage {
     color: Rgba,
     layer = 0,
   ) {
+    const half = size * 0.46;
+    this.note("picture", name, [x - half, y - half, x + half, y + half]);
     this.box(this.out.atlas.icon(name), x, y, size, size, color, layer);
   }
   /** Rectangle with its corners cut at 45 degrees. */
@@ -162,11 +259,15 @@ export class SignPage {
     color: Rgba,
     layer = 0,
   ) {
+    // Layer 0 is the case itself.
+    if (layer)
+      this.note("plate", "plate", [x - w / 2, y - h / 2, x + w / 2, y + h / 2]);
     const uv = this.out.atlas.mark("solid");
     const [r, t] = [w / 2, h / 2];
-    const p = (px: number, py: number) => this.at(x + px, y + py, layer);
-    const add = (a: Vec3, b: Vec3, c: Vec3, d: Vec3) =>
-      this.out.quad([a, b, c, d], uv, color, this.normal);
+    type At = readonly [number, number];
+    const p = (px: number, py: number): At => [x + px, y + py];
+    const add = (...four: [At, At, At, At]) =>
+      this.four(four, layer, uv, color);
     add(p(-r, cut - t), p(r, cut - t), p(r, t - cut), p(-r, t - cut));
     add(p(cut - r, -t), p(r - cut, -t), p(r, cut - t), p(-r, cut - t));
     add(p(-r, t - cut), p(r, t - cut), p(r - cut, t), p(cut - r, t));
@@ -193,12 +294,12 @@ export class SignPage {
         [c - r, t],
         [-r, t - c],
         [-r, c - t],
-      ].map(([x, y]) => this.at(x, y, layer));
+      ] as const;
     };
     const [a, b] = [ring(0), ring(thick)];
     for (let i = 0; i < 8; i++) {
       const j = (i + 1) % 8;
-      this.out.quad([a[i], a[j], b[j], b[i]], uv, color, this.normal);
+      this.four([a[i], a[j], b[j], b[i]], layer, uv, color);
     }
   }
   /** Text with its baseline at y. Returns the width drawn. */
@@ -223,6 +324,12 @@ export class SignPage {
     const width = signTextWidth(text, capM, metrics) * stretch;
     let pen =
       align === "left" ? x : align === "right" ? x - width : x - width / 2;
+    this.note("text", text, [
+      pen,
+      y - (DEEP_INK.test(text) ? capM * INK_BELOW : 0),
+      pen + width,
+      y + capM * (TALL_INK.test(text) ? 1 + INK_ABOVE : 1),
+    ]);
     for (const char of text) {
       const glyph = atlas.glyph(font, char);
       if (glyph)

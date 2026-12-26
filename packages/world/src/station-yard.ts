@@ -18,6 +18,7 @@ import {
   type YardState,
 } from "@sidereal/sim/station-yard";
 import { connectedActor } from "./cargo-containers";
+import { isOwnStation } from "./own-station";
 import type world from "./index";
 import { prefabShipSpawner } from "./ship-assign";
 import { shipPlacesIn } from "./ship-motion";
@@ -127,8 +128,11 @@ export const fleetOf = (
   actor: Pick<ReturnType<typeof connectedActor>, "id" | "owner">,
 ) => ({
   owned: [...db.gameShipAccess.by_owner.filter(actor.owner)].filter(
-    ({ characterId, lifecycle }) =>
-      characterId === actor.id && lifecycle === "active",
+    ({ shipId, characterId, lifecycle }) =>
+      characterId === actor.id &&
+      lifecycle === "active" &&
+      // A station of one's own is counted beside the ships.
+      !isOwnStation(db, shipId),
   ).length,
   building: [
     ...(db.shipBuildQueue?.by_character.filter(actor.id) ?? []),
@@ -149,8 +153,10 @@ export function requirePlaceForShip(
 }
 export const SYSTEM_FULL =
   "There is no room for another ship in this star system now";
-export const hasPlaceForShip = ({ db }: Context, systemId: string) =>
-  shipPlacesIn(db, systemId) < SHARED_SYSTEM_MAX_TOTAL_SHIPS - 6;
+export const hasPlaceForShip = (
+  { db }: { db: Parameters<typeof shipPlacesIn>[0] },
+  systemId: string,
+) => shipPlacesIn(db, systemId) < SHARED_SYSTEM_MAX_TOTAL_SHIPS - 6;
 
 export function buyYardShip(
   ctx: Context,

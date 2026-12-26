@@ -773,7 +773,8 @@ export function logicDoorStates(
 ) {
   const doors = new Map<string, boolean>();
   const fields = new Set<string>();
-  if (!shipId || !logic) return { doors, fields };
+  let outerOpen = false;
+  if (!shipId || !logic) return { doors, fields, outerOpen };
   const byDevice = new Map<string, ShipLogicRow>();
   for (const r of rows)
     if (r.shipId === shipId && r.kind === "door") byDevice.set(r.deviceId, r);
@@ -782,9 +783,12 @@ export function logicDoorStates(
     const row = byDevice.get(d.deviceId);
     if (exteriorOnly && !row) continue;
     doors.set(d.doorId, !!row?.open);
-    if (d.exterior && row?.open && row.light === "field") fields.add(d.doorId);
+    if (d.exterior && row?.open) {
+      outerOpen = true;
+      if (row.light === "field") fields.add(d.doorId);
+    }
   }
-  return { doors, fields };
+  return { doors, fields, outerOpen };
 }
 /** Button device id → status light, for the loaded ship (renderer panels). */
 export function logicPanelLights(

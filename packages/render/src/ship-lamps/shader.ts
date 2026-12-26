@@ -284,7 +284,8 @@ ${fn(
   `
   // Round the glass: a small white middle and a soft ring, however strong the lamp is.
   ${set(f, "near", "max(0.0, 1.0 - off)")}
-  ${set(v3, "light", `${u}lampsLight[i].xyz`)}
+  // The glass of a person's lamp shines also where its light is weak.
+  ${set(v3, "light", `${u}lampsLight[i].xyz * (1.0 + 9.0 * ${u}lampsHalo[i].w)`)}
   return light / (${v3}(1.5) + light) * (near * near * near * 0.55 + smoothstep(0.75, 0.95, near) * 0.8);`,
 )}`;
 }

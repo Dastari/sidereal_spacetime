@@ -15,6 +15,7 @@ import {
   type StationKitPaint,
 } from "../station-kit/paints";
 import { machineKitPiece } from "../machine-kit/pieces";
+import { TREE_RING_M } from "@sidereal/content/seating";
 import file from "./paints.json";
 
 const FIXED = file.fixed as unknown as Record<string, StationKitPaint>;
@@ -147,9 +148,6 @@ function stampMoving(
     if (part) kit.stamp(at, piece, ...part.pivot, 0, { moving });
 }
 
-/** Width of the piece `planter.ring`. */
-const RING_M = 7.2;
-
 /** Components of the machine kit that stations have: power, air and shields. */
 export const STATION_MACHINES = [
   "reactor.xxl",
@@ -215,7 +213,7 @@ export function stationFurnishFixtures(
     tree(sink, { size: [w, d], far }) {
       kit.stamp(lit(sink), "planter.ring", 0, 0, 0, 0, {
         lod: far ? 1 : 0,
-        stretch: [w / RING_M, d / RING_M, 1],
+        stretch: [w / TREE_RING_M, d / TREE_RING_M, 1],
       });
     },
     cover(sink, { size: [w, d, h], material = "metal", far }) {

@@ -496,6 +496,8 @@ export function stepSharedWorld(
     hullForShip?(shipId: string): EvaShipModel | undefined;
     /** A jump gate has it in its light: it meets nothing. */
     untouchable?(shipId: string): boolean;
+    /** Stations that players own never move: they are no ships of the step, but `fixedBodies`. */
+    anchored?(shipId: string): boolean;
     /** Unmanned platforms only. They accept no helm or transit control. */
     stationKeeping?(shipId: string): StationBerth | undefined;
     /** Stations and nearby procedural field rocks: bodies that never move and are never written back. */
@@ -733,6 +735,7 @@ export function stepSharedWorld(
       : Boolean(ctx.db.ship.id.find(ship.shipId));
     if (ship.systemId !== systemId || !shipExists)
       return rejectIsland("invalid-system-ship");
+    if (hooks.anchored?.(ship.shipId)) continue;
     const rest = shipRestOf(ctx.db, ship.shipId);
     const flightDirty =
       hasFlightDirty && Boolean(flightDirtyTable!.shipId.find(ship.shipId));
@@ -1118,10 +1121,20 @@ export function stepSharedWorld(
       const limit = hooks.speedLimit?.(ship) ?? Infinity;
       if (enabled && limit < Infinity)
         controls.push(noFasterThan(controls.pop()!, limit));
+      // A pilot waiting at a pad can miss the 300 ms input window, then
+      // send another neutral heartbeat. Neither changes flight rest (#1927).
+      // Still solve the controls and require zero actual output below.
+      const idleHelm =
+        piloted &&
+        !steered &&
+        command?.throttle === 0 &&
+        command.turn === 0 &&
+        candidate.speed === 0 &&
+        ship.omega === 0;
       if (
         !cached &&
         !flightDirty &&
-        !enabled &&
+        (!enabled || idleHelm) &&
         !inField &&
         !dark &&
         definition.status === "ready"

@@ -89,6 +89,7 @@ const MATERIAL_LABELS: Readonly<Record<FieldRawMaterialId, string>> = {
   "carbonaceous-rock": "Carbonaceous rock",
   "water-ice": "Water ice",
   "phase-quartz": "Phase quartz",
+  "titanium-ore": "Titanium ore",
   uraninite: "Uraninite",
   "raw-scrap": "Raw scrap",
 };
@@ -100,6 +101,7 @@ const MATERIAL_DOT_COLORS: Readonly<Record<string, string>> = {
   "carbonaceous-rock": "#8b929e",
   "water-ice": "#6fd6ff",
   "phase-quartz": "#b58cf5",
+  "titanium-ore": "#c3cbe8",
   uraninite: "#8be072",
   "raw-scrap": "#c99768",
 };

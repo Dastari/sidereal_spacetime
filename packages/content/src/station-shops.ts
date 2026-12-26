@@ -14,6 +14,7 @@ import { ARSENAL_PARTS } from "./crew-arsenal";
 import { type ChitFaction, chitPrice, chitsOf, CREDITS } from "./currencies";
 import { isDroneItemId } from "./drone-rules";
 import { type ItemQuality, QUALITY_PRICE, uniqueQuality } from "./item-rolls";
+import { plainPartId, technologyOf } from "./technology";
 import { rollModel } from "./roll-models";
 import { provision } from "./provisions";
 import { QUANTUM_CANISTER_ID } from "./quantum-canister";
@@ -600,7 +601,11 @@ export const STATION_SHOPS: readonly StationShop[] = [
       { section: "Shields", goods: ["shield"], parts: "small" },
       {
         section: "Sensors",
-        ids: ["part.sensor-dish.sm", "part.radar-array.md"],
+        ids: [
+          "part.sensor-dish.sm",
+          "part.radar-array.md",
+          "part.outside-camera.sm",
+        ],
       },
       {
         section: "Mining",
@@ -840,7 +845,16 @@ export function buildShopOffers(
   );
   return shop.sells.flatMap((rule) => {
     const wanted = rule.ids
-      ? rule.ids.flatMap((id) => definitions.find((d) => d.id === id) ?? [])
+      ? rule.ids.flatMap((id) =>
+          // A ship part named here stands beside its better technology.
+          definitions.filter(
+            (d) =>
+              d.id === id ||
+              (!!shipPart(d.id) &&
+                plainPartId(d.id) === id &&
+                !isMadeOnly(d.id)),
+          ),
+        )
       : definitions.filter((d) => {
           const goods = shopGoods(d);
           return (
@@ -881,7 +895,9 @@ export function buildShopOffers(
           const full = Math.ceil(
             ((rule.full ?? FULL_STOCK_OF[d.id] ?? FULL_STOCK[goods]) *
               factorOf(d.id, "stock")) /
-              (quality === "common" ? 1 : 2) -
+              (quality === "common" ? 1 : 2) /
+              // Of a ship part of technology 2 there are only a few.
+              (shipPart(d.id) && technologyOf(d.id) > 1 ? 4 : 1) -
               1e-6,
           );
           return {

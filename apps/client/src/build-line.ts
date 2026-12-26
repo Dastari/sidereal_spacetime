@@ -14,7 +14,13 @@ import { FACILITY_NAMES, machineName } from "@sidereal/canvas-ui/machines";
 import { holdPointer } from "@sidereal/canvas-ui/canvas-overlay";
 import type { CanvasServiceView } from "@sidereal/canvas-ui/ship-systems";
 import type { Heading } from "@sidereal/content/conveyor";
-import { FACILITIES, type Bill } from "@sidereal/content/industry-core";
+import type { Bill } from "@sidereal/content/industry-core";
+import { machineLayout } from "@sidereal/content/factory";
+import {
+  canUseHullPlanSize,
+  normalizeHighestPlan,
+} from "@sidereal/sim/hull-plans";
+import { machineNumbers } from "@sidereal/content/machine-numbers";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import type { StationPoint } from "@sidereal/content/station-plan";
 import { tables, type DbConnection } from "@sidereal/net";
@@ -130,104 +136,11 @@ const TOOLS: readonly BuildTool[] = [
     icon: "crate",
   },
   {
-    id: "smelter",
-    name: machineName(
-      BUILD_MACHINES.smelter.facility,
-      BUILD_MACHINES.smelter.size,
-    ),
-    short: FACILITY_NAMES[BUILD_MACHINES.smelter.facility],
-    text: shortPrice(BUILD_PRICES.smelter),
-    icon: "smelter",
-  },
-  {
-    id: "press",
-    name: machineName(BUILD_MACHINES.press.facility, BUILD_MACHINES.press.size),
-    short: FACILITY_NAMES[BUILD_MACHINES.press.facility],
-    text: shortPrice(BUILD_PRICES.press),
-    icon: "hammer",
-  },
-  {
-    id: "refinery",
-    name: machineName(
-      BUILD_MACHINES.refinery.facility,
-      BUILD_MACHINES.refinery.size,
-    ),
-    short: FACILITY_NAMES[BUILD_MACHINES.refinery.facility],
-    text: shortPrice(BUILD_PRICES.refinery),
-    icon: "flask",
-  },
-  {
-    id: "mediumRefinery",
-    name: machineName(
-      BUILD_MACHINES.mediumRefinery.facility,
-      BUILD_MACHINES.mediumRefinery.size,
-    ),
-    short: "Medium refinery",
-    text: shortPrice(BUILD_PRICES.mediumRefinery),
-    icon: "flask",
-  },
-  {
     id: "tank",
     name: "Liquid tank",
     short: "Tank",
     text: goodsText(BUILD_PRICES.tank),
     icon: "droplet",
-  },
-  {
-    id: "polymer",
-    name: machineName(
-      BUILD_MACHINES.polymer.facility,
-      BUILD_MACHINES.polymer.size,
-    ),
-    short: FACILITY_NAMES[BUILD_MACHINES.polymer.facility],
-    text: shortPrice(BUILD_PRICES.polymer),
-    icon: "layers",
-  },
-  {
-    id: "fabricator",
-    name: machineName(
-      BUILD_MACHINES.fabricator.facility,
-      BUILD_MACHINES.fabricator.size,
-    ),
-    short: FACILITY_NAMES[BUILD_MACHINES.fabricator.facility],
-    text: shortPrice(BUILD_PRICES.fabricator),
-    icon: "fabricator",
-  },
-  ...(["moduleFabricator", "heavyFabricator"] as const).map(
-    (id): BuildTool => ({
-      id,
-      name: machineName(BUILD_MACHINES[id].facility, BUILD_MACHINES[id].size),
-      short: FACILITY_NAMES[BUILD_MACHINES[id].facility],
-      text: shortPrice(BUILD_PRICES[id]),
-      icon: "fabricator",
-    }),
-  ),
-  {
-    id: "composite",
-    name: machineName(
-      BUILD_MACHINES.composite.facility,
-      BUILD_MACHINES.composite.size,
-    ),
-    short: FACILITY_NAMES[BUILD_MACHINES.composite.facility],
-    text: shortPrice(BUILD_PRICES.composite),
-    icon: "layers",
-  },
-  {
-    id: "vat",
-    name: machineName(BUILD_MACHINES.vat.facility, BUILD_MACHINES.vat.size),
-    short: FACILITY_NAMES[BUILD_MACHINES.vat.facility],
-    text: shortPrice(BUILD_PRICES.vat),
-    icon: "flask",
-  },
-  {
-    id: "recycler",
-    name: machineName(
-      BUILD_MACHINES.recycler.facility,
-      BUILD_MACHINES.recycler.size,
-    ),
-    short: FACILITY_NAMES[BUILD_MACHINES.recycler.facility],
-    text: shortPrice(BUILD_PRICES.recycler),
-    icon: "recycle",
   },
   {
     id: "take",
@@ -236,6 +149,45 @@ const TOOLS: readonly BuildTool[] = [
     icon: "trash",
   },
 ];
+const sizeGroup = { sm: "Small", md: "Medium", lg: "Large", xl: "XL" };
+const machines: BuildTool[] = BUILD_KINDS.filter(isMachineKind).map((id) => {
+  const { facility, size, family } = BUILD_MACHINES[id];
+  const { lanes, widthM, depthM } = machineLayout(facility, size);
+  const icons = {
+    smelter: "smelter",
+    press: "hammer",
+    refinery: "flask",
+    polymer: "layers",
+    fabricator: "fabricator",
+    moduleFabricator: "fabricator",
+    heavyFabricator: "fabricator",
+    composite: "layers",
+    vat: "flask",
+    recycler: "recycle",
+  } as const;
+  return {
+    id,
+    family,
+    group: sizeGroup[size],
+    name: machineName(facility, size),
+    short: FACILITY_NAMES[facility],
+    text: shortPrice(BUILD_PRICES[id]),
+    icon: icons[family],
+    picture: `/assets/factory/icons/${facility}-${size}.webp`,
+    get detail() {
+      return `${widthM} × ${depthM} m · ${lanes} ${lanes === 1 ? "lane" : "lanes"} · ${machineNumbers(facility).powerKw * lanes} kW`;
+    },
+    // Stock ships with the floor and services to run this bank. The live
+    // room check below also accounts for cargo, crew and other machines.
+    hint:
+      size !== "xl"
+        ? undefined
+        : widthM <= 3
+          ? "Bastion side holds · Albatross freight or reserve"
+          : "Albatross freight lock bay",
+  };
+});
+const allTools = [...TOOLS, ...machines];
 /** Where belts of each level lie. */
 const LEVELS = [
   "On the deck",
@@ -249,7 +201,7 @@ const NOTES = {
   nothing: "This room is too small, or too full, for a smelter.",
 } as const;
 
-const pieceNames: Record<BuildKind, readonly [string, string]> = {
+const pieceNames = {
   belt: ["1 belt", "belts"],
   ramp: ["a ramp or lift", "ramps or lifts"],
   splitter: ["a splitter", "splitters"],
@@ -265,15 +217,26 @@ const pieceNames: Record<BuildKind, readonly [string, string]> = {
   recycler: ["a recycler", "recyclers"],
   composite: ["a composite fabricator", "composite fabricators"],
   vat: ["a plant vat", "plant vats"],
-  mediumRefinery: ["a medium refinery", "medium refineries"],
   tank: ["a liquid tank", "liquid tanks"],
-};
+} as const;
 /** `3 belts, a crate and a smelter` */
 export function piecesText(kinds: readonly BuildKind[]) {
   const parts = BUILD_KINDS.flatMap((kind) => {
     const n = kinds.filter((k) => k === kind).length;
-    const [one, many] = pieceNames[kind];
-    return n ? [n === 1 ? one : `${n} ${many}`] : [];
+    if (!n) return [];
+    const machine = isMachineKind(kind) ? BUILD_MACHINES[kind] : undefined;
+    const [one, many] =
+      pieceNames[isMachineKind(kind) ? BUILD_MACHINES[kind].family : kind];
+    if (machine && machine.size !== "sm") {
+      const size = sizeGroup[machine.size];
+      const adjective = size === "XL" ? size : size.toLowerCase();
+      return [
+        n === 1
+          ? `${size === "XL" ? "an" : "a"} ${adjective} ${one.slice(2)}`
+          : `${n} ${adjective} ${many}`,
+      ];
+    }
+    return [n === 1 ? one : `${n} ${many}`];
   });
   const last = parts.pop() ?? "";
   return parts.length ? `${parts.join(", ")} and ${last}` : last;
@@ -281,8 +244,14 @@ export function piecesText(kinds: readonly BuildKind[]) {
 /** What new machines draw from the ship while they work. */
 const powerText = (added: BuildDraft["added"]) => {
   const kw = added.reduce((sum, { kind }) => {
-    const machine = BUILD_MACHINES[kind as keyof typeof BUILD_MACHINES];
-    return sum + ((machine && FACILITIES[machine.facility][0]) ?? 0);
+    const machine = isMachineKind(kind) ? BUILD_MACHINES[kind] : undefined;
+    return (
+      sum +
+      (machine
+        ? machineNumbers(machine.facility).powerKw *
+          machineLayout(machine.facility, machine.size).lanes
+        : 0)
+    );
   }, 0);
   return kw ? `. Needs ${kw} kW at work` : "";
 };
@@ -606,12 +575,28 @@ export function openBuildLineService(
   };
   let look: Look = {};
   let lookKey = "";
+  function locked() {
+    if (!isMachineKind(tool)) return;
+    const { plan, size } = BUILD_MACHINES[tool];
+    if (size === "sm") return;
+    const [row] = db.ownHullPlans.iter();
+    if (
+      !canUseHullPlanSize({
+        targetSizeClass: plan,
+        highestPlan: normalizeHighestPlan(row?.highestPlan),
+        canUseAboveS: !!row?.canUseAboveS,
+      }).ok
+    )
+      return `Unlock hull plan ${plan} at the Ship Hall to build this machine.`;
+  }
   function planned(now: Place): Look {
     // Belts are planned by the cell, so a small move asks for no new route.
+    const lock = locked();
     const whole = !isDeckFixture(tool);
     const at = pointer && lineAt(now, pointer);
     const key = JSON.stringify([
       placeKey,
+      lock,
       edits,
       at && (whole ? cell(at) : at),
       pointer && inBox(now.room, ...pointer),
@@ -633,14 +618,14 @@ export function openBuildLineService(
     }
     const hover = hovered(now, draft.layout);
     const next = hover && site.draft([...edits, hover]);
-    const good = next && !next.problem ? next : draft;
+    const good = next && !next.problem && !lock ? next : draft;
     const gone = only(site.layout, new Set(good.removed));
-    const wrong = hover && next?.problem ? alone(hover) : {};
+    const wrong = hover && (lock || next?.problem) ? alone(hover) : {};
     look = {
       draft,
       loose: edits.length ? looseText(draft) : undefined,
       hover,
-      problem: next?.problem,
+      problem: lock ?? next?.problem,
       plan: {
         deckId: now.deckId,
         x: site.at[0],
@@ -740,7 +725,7 @@ export function openBuildLineService(
   function state(): BuildLineState {
     const now = here();
     const base = {
-      tools: TOOLS,
+      tools: allTools,
       selected: tool,
       choose: (id: string) => change(() => (tool = id as Tool)),
       pending,
@@ -789,9 +774,11 @@ export function openBuildLineService(
     const stop = stops(now);
     // Power and cooling stop it everywhere; a full room only while nothing is planned.
     const stopText =
-      stop && (!edits.length || (stop.what === "ship" && hover))
-        ? stop.text
-        : undefined;
+      (!edits.length || hover) &&
+      (locked() ??
+        (stop && (!edits.length || stop.what === "ship")
+          ? stop.text
+          : undefined));
     const said: Pick<BuildLineState, "status" | "tone"> = refused
       ? { status: refused, tone: "problem" }
       : stopText

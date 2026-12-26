@@ -20,6 +20,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { canAppear } from "../appear-fade";
 import { buildWhenQuiet } from "../shader-keeping";
 import { registerExhaustBatch } from "./exhaust-batching";
 import { registerExhaustInstanceSetting } from "./exhaust-settings";
@@ -33,6 +34,12 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { advanceIonHeat, ionColour } from "./ion-colour";
+import {
+  driveProfiles,
+  driveShells,
+  type DriveProfile,
+  type PlumeShell,
+} from "./drive-technology";
 import { fogShine } from "../environment/fog-shine";
 import { engineLight } from "../structure/switch";
 import {
@@ -431,18 +438,12 @@ export function enginePoints(
   };
 }
 
-type PlumeShell = {
-  /** Closed at the nozzle: the light of the throat. */
-  core?: boolean;
-  /** Metres along the jet, radius and strength of each ring; the unit jet is 1 long. */
-  rings: [number, number, number][];
-};
 function plumeShells(shells: readonly PlumeShell[]) {
   const positions: number[] = [],
     normals: number[] = [],
     colors: number[] = [],
     indices: number[] = [];
-  for (const { core, rings } of shells) {
+  for (const { core, rings, phase } of shells) {
     const start = positions.length / 3;
     for (const [z, r, a] of rings) {
       const row = positions.length / 3;
@@ -453,7 +454,8 @@ function plumeShells(shells: readonly PlumeShell[]) {
         positions.push(x * r, y * r, z);
         normals.push(x, y, 0);
         // The live emissive colour provides the hue, including the glow mask.
-        colors.push(1, 1, 1, a);
+        // A ring carries its phase in the otherwise white RGB channels.
+        colors.push(phase === undefined ? 1 : 0, phase ?? 1, 1, a);
         if (row === start) continue;
         const u = row + j,
           v = row + ((j + 1) % 8);
@@ -533,6 +535,7 @@ const GAS_SHELLS: readonly PlumeShell[] = [
 // No per-frame mesh or texture uploads.
 class IonFlow extends MaterialPluginBase {
   phase = 0;
+  travel = 0;
   density = 1;
   /** `ionExhaust`: the glow layer raises this plume and no other. */
   constructor(material: StandardMaterial, ionExhaust: boolean) {
@@ -555,15 +558,17 @@ class IonFlow extends MaterialPluginBase {
       ubo: [
         { name: "ionPhase", size: 1, type: "float" },
         { name: "ionDensity", size: 1, type: "float" },
+        { name: "ringTravel", size: 1, type: "float" },
       ],
       vertex:
         language === ShaderLanguage.GLSL
-          ? "uniform float ionPhase, ionDensity;"
+          ? "uniform float ionPhase, ionDensity, ringTravel;"
           : "",
     };
   }
   override bindForSubMesh(buffer: UniformBuffer) {
     buffer.updateFloat("ionPhase", this.phase);
+    buffer.updateFloat("ringTravel", this.travel);
     buffer.updateFloat("ionDensity", this.density);
   }
   override getCustomCode(
@@ -588,6 +593,18 @@ class IonFlow extends MaterialPluginBase {
     const density = wgsl ? "uniforms.ionDensity" : "ionDensity";
     return {
       CUSTOM_VERTEX_DEFINITIONS: varying,
+      CUSTOM_VERTEX_UPDATE_POSITION: `
+        #ifdef VERTEXCOLOR
+        if(colorUpdated.r < 0.5) {
+          ${wgsl ? "let travel =" : "float travel ="} fract(colorUpdated.g + ${wgsl ? "uniforms.ringTravel" : "ringTravel"});
+          positionUpdated.z += (travel-colorUpdated.g)*.96 - travel*.08;
+          positionUpdated.x *= 1.0 - travel*.46;
+          positionUpdated.y *= 1.0 - travel*.46;
+          colorUpdated.r = 1.0;
+          colorUpdated.g = 1.0;
+          colorUpdated.a *= smoothstep(0.0,.09,travel) * (1.0 - smoothstep(.72,1.0,travel));
+        }
+        #endif`,
       CUSTOM_VERTEX_MAIN_END: `
         ${wgsl ? "vertexOutputs." : ""}vJetRim = normalize((finalWorld * ${vector}(positionUpdated.xy, -0.0001, 0.0)).xyz);
         #ifdef VERTEXCOLOR
@@ -605,7 +622,7 @@ function unitPlume(
   material: StandardMaterial,
   data: VertexData,
 ) {
-  const mesh = new Mesh(name, scene);
+  const mesh = canAppear(new Mesh(name, scene));
   data.applyToMesh(mesh);
   mesh.hasVertexAlpha = true;
   mesh.material = material;
@@ -653,6 +670,7 @@ export function createShipExhaust(
   options: {
     /** Private experiment; defaults to the established individual plume path. */
     instances?: boolean;
+    mounts?: ShipPrefabDocumentV1["mounts"];
     /** The light of the engines, when it is not blue. */
     plume?: Color3;
     onGlowMesh?: (mesh: AbstractMesh) => void;
@@ -680,15 +698,31 @@ export function createShipExhaust(
     hot: unitPlume(scene, "ship-exhaust:hot", hot, plumeShells(ION_SHELLS)),
     cold: unitPlume(scene, "ship-exhaust:cold", cold, plumeShells(GAS_SHELLS)),
   };
-  templates.hot.parent = root;
-  templates.cold.parent = root;
-  const forget = buildWhenQuiet(scene, () => [templates.hot, templates.cold]);
+  const profiles = driveProfiles(options.mounts ?? []);
+  const upgraded = new Map<string, Mesh>();
+  for (const profile of profiles.values()) {
+    if (upgraded.has(profile.key)) continue;
+    upgraded.set(
+      profile.key,
+      unitPlume(
+        scene,
+        "ship-exhaust:" + profile.key,
+        profile.cold ? cold : hot,
+        plumeShells(driveShells(profile.stage)),
+      ),
+    );
+  }
+  const sources = [templates.hot, templates.cold, ...upgraded.values()];
+  for (const source of sources) source.parent = root;
+  const forget = buildWhenQuiet(scene, () => sources);
   let useInstances = false;
   let disposed = false;
   const entries = new Map<
     string,
     {
       kind: ExhaustKind;
+      source: Mesh;
+      profile?: DriveProfile;
       node: TransformNode;
       jets: AbstractMesh[];
       clones: AbstractMesh[];
@@ -734,7 +768,7 @@ export function createShipExhaust(
     mesh.hasVertexAlpha = source.hasVertexAlpha;
     mesh.useVertexColors = source.useVertexColors;
     mesh.rotation.y = side * 1.22;
-    mesh.metadata = { exhaustPhase: phaseValue };
+    mesh.metadata = { ...source.metadata, exhaustPhase: phaseValue };
     announce(mesh);
     return mesh;
   };
@@ -757,32 +791,24 @@ export function createShipExhaust(
         entry.jets = entry.clones;
         entry.batched = false;
       }
-      for (const source of Object.values(templates)) source.setEnabled(false);
+      for (const source of sources) source.setEnabled(false);
       return;
     }
-    for (const source of Object.values(templates)) {
+    for (const source of sources) {
       source.isVisible = false;
       if (entries.size) announce(source);
     }
-    releaseBatches = Object.values(templates).map((source) => {
+    releaseBatches = sources.map((source) => {
       const status = { stable: 0 };
       return registerExhaustBatch(scene, {
         source,
         jets: () =>
           [...entries.values()]
-            .filter(
-              (entry) =>
-                (entry.kind === "rcs" ? templates.cold : templates.hot) ===
-                source,
-            )
+            .filter((entry) => entry.source === source)
             .flatMap((entry) => entry.jets),
         handles: () =>
           [...entries.values()]
-            .filter(
-              (entry) =>
-                (entry.kind === "rcs" ? templates.cold : templates.hot) ===
-                source,
-            )
+            .filter((entry) => entry.source === source)
             .flatMap((entry) => [...entry.clones, ...(entry.instances ?? [])]),
         allow(allowed) {
           if (disposed) return;
@@ -791,12 +817,7 @@ export function createShipExhaust(
           const next = allowed && status.stable >= 3;
           source.setEnabled(next);
           for (const [id, entry] of entries) {
-            if (
-              (entry.kind === "rcs" ? templates.cold : templates.hot) !==
-                source ||
-              entry.batched === next
-            )
-              continue;
+            if (entry.source !== source || entry.batched === next) continue;
             const old = entry.jets;
             // Keep prepared clones for immediate fallback. Effect/helper
             // registrations may be deferred, so creating a replacement at
@@ -900,6 +921,7 @@ export function createShipExhaust(
         flow.density = toDark(1, EMBER_DENSITY, dark);
         puff.scaleToRef(toDark(1, EMBER_LAMP, dark), cold.emissiveColor);
       }
+      gas.travel = flow.travel = (nowMs * 0.000332) % 1;
       gas.phase = flow.phase = (nowMs * 0.014) % (Math.PI * 2);
       const stamp = ++updateStamp;
       const previousSize = entries.size;
@@ -921,15 +943,22 @@ export function createShipExhaust(
         if (!e) {
           const node = new TransformNode(`ship-exhaust:${j.id}`, scene);
           node.parent = root;
-          const template = j.kind === "rcs" ? templates.cold : templates.hot;
+          const profile =
+            j.kind === "reverser"
+              ? undefined
+              : profiles.get(j.id.split("#", 1)[0]!);
+          const template = profile
+            ? upgraded.get(profile.key)!
+            : j.kind === "rcs"
+              ? templates.cold
+              : templates.hot;
           const sides = j.kind === "reverser" ? [-1, 1] : [0];
           const phases = sides.map(() => (phase += 1.7));
           // Start with the established representation; admission occurs in
           // the pre-evaluation phase once the current scene has been checked.
           const batched = false;
           if (useInstances) {
-            announce(templates.hot);
-            announce(templates.cold);
+            announce(template);
           }
           const meshes = sides.map((side, i) =>
             createJet(
@@ -943,6 +972,8 @@ export function createShipExhaust(
           );
           e = {
             kind: j.kind,
+            source: template,
+            profile,
             node,
             jets: meshes,
             clones: meshes,
@@ -982,6 +1013,10 @@ export function createShipExhaust(
           shapeWidth = 0.8 + 0.35 * Math.sqrt(t);
           shapeLength = 2 + 11 * t;
         }
+        if (e.profile) {
+          shapeLength *= e.profile.length;
+          shapeWidth *= e.profile.width;
+        }
         if (dark && j.kind !== "rcs")
           shapeLength = toDark(
             shapeLength,
@@ -993,7 +1028,8 @@ export function createShipExhaust(
         const timePhase = nowMs * 0.037;
         for (let k = 0; k < e.jets.length; k++) {
           const jet = e.jets[k];
-          const flicker = 1 + 0.08 * Math.sin(timePhase + e.phases[k]);
+          const flicker =
+            1 + (e.profile?.ripple ?? 0.08) * Math.sin(timePhase + e.phases[k]);
           jet.scaling.set(w, w, baseLen * flicker);
         }
       }
@@ -1010,7 +1046,7 @@ export function createShipExhaust(
     },
     meshes: () => [...entries.values()].flatMap((e) => e.jets),
     glowMeshes: () => [
-      ...(useInstances ? Object.values(templates) : []),
+      ...(useInstances ? sources : []),
       ...[...entries.values()].flatMap((e) => [
         ...e.clones,
         ...(e.instances ?? []),

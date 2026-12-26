@@ -13,6 +13,7 @@ import {
 import {
   MACHINE_MAX_HP,
   MACHINE_REPAIR_HP_PER_KIT,
+  lanesOf,
   recipeOf,
   type Floor,
 } from "@sidereal/sim/factory-floor";
@@ -44,12 +45,18 @@ import { FIXTURE_REACH_M } from "@sidereal/sim/station-armoury";
 import {
   createFloorLine,
   createMachineService,
+  type MachineArt,
+  type MachineServiceState,
   machineName,
   productItem,
   type CarriedStack,
   type MachineActions,
   type MachineSnapshot,
 } from "@sidereal/canvas-ui/machines";
+import {
+  type CanvasUI,
+  createMachineSource,
+} from "@sidereal/canvas-ui/screens";
 import { requestImage } from "@sidereal/canvas-ui/service-window";
 import type { DbConnection } from "@sidereal/net";
 import { carriedStacks } from "./carried-goods";
@@ -58,6 +65,7 @@ import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { watchRoomCrates } from "./room-crates";
 import { stationThingId } from "@sidereal/content/station-things";
 import type { TipObject } from "./object-tip";
+import type { PageOptions } from "./page-screens";
 import type { FixtureAction } from "./station-arena";
 
 const layouts = new Map<string, FactoryLayout>();
@@ -347,9 +355,12 @@ export function openMachineService(
     made.map((batches) => ({ made: batches * output }));
   let last = performance.now();
   let line: ReturnType<typeof createFloorLine> | undefined;
-  let recipes: MachineSnapshot["recipes"];
+  let recipes: MachineSnapshot["recipes"],
+    recipesOf = "";
   let draft: Draft | undefined;
-  let of = "";
+  let of = "",
+    /** The lane of the machine that the window is about. */
+    lane = "";
   let pending: string | undefined;
   let refused: string | undefined;
   let crates: ReturnType<typeof watchRoomCrates> | undefined;
@@ -365,267 +376,303 @@ export function openMachineService(
         pending = undefined;
       });
   };
-  const display = createMachineService(
-    () => {
-      if (of !== open()) {
-        of = open();
-        draft = line = refused = undefined;
-      }
-      const [lineId, machine] = of.split("#");
-      const row = connection.db.visibleFactoryLines.id.find(lineId ?? "");
-      if (!row || !machine) return undefined;
-      const now = performance.now();
-      const state = live
-        .update([row], localMs(), (now - last) / 1000)
-        .get(row.id)!;
-      last = now;
-      const { floor } = state;
-      if (line?.floor !== floor) {
-        const own = floor.state.plants[machine];
-        recipes = [...floor.catalog.values()]
-          .filter(
-            ({ id, recipe }) =>
-              id === own?.target ||
-              (recipe && !orderLimit(floor, machine, id, isInventoryItem)),
-          )
-          .map((p) => (own ? madeIn(p, own.facility) : p));
-        line = namedLine(floor, row);
-      }
-      const { powered, cooled, plants, tick, orders } = floor.state;
-      const order = orders?.[machine];
-      const plant = plants[machine];
-      // What it is doing comes before what somebody is putting together.
-      const waits = !!plant && !plant.job && !orderOpen(order);
-      const set: Draft = draft ?? {
-        batches: order?.batches || 10,
-        endless: false,
-      };
-      // Two presses can come between two pictures.
-      const chosen = () => draft ?? set;
-      const change = (part: Partial<Draft>) =>
-        (draft = { ...chosen(), ...part });
-      const command = (change: string) => () =>
-        send("One moment", () =>
-          connection.reducers.changeFactoryOrder({
+  const read = (): MachineServiceState | undefined => {
+    if (of !== open()) {
+      of = open();
+      lane = "";
+      draft = line = refused = undefined;
+    }
+    const [lineId, machine] = of.split("#");
+    const row = connection.db.visibleFactoryLines.id.find(lineId ?? "");
+    if (!row || !machine) return undefined;
+    const now = performance.now();
+    const state = live
+      .update([row], localMs(), (now - last) / 1000)
+      .get(row.id)!;
+    last = now;
+    const { floor } = state;
+    if (!lanesOf(floor.state, machine).includes(lane)) lane = machine;
+    // Orders are for one lane; what lies in the machine is one storage.
+    const laneId = lane;
+    if (line?.floor !== floor || recipesOf !== laneId) {
+      recipesOf = laneId;
+      const own = floor.state.plants[laneId];
+      recipes = [...floor.catalog.values()]
+        .filter(
+          ({ id, recipe }) =>
+            id === own?.target ||
+            (recipe && !orderLimit(floor, laneId, id, isInventoryItem)),
+        )
+        .map((p) => (own ? madeIn(p, own.facility) : p));
+      line = namedLine(floor, row);
+    }
+    const { powered, cooled, plants, tick, orders } = floor.state;
+    const order = orders?.[laneId];
+    const plant = plants[laneId];
+    // What it is doing comes before what somebody is putting together.
+    const waits = !!plant && !plant.job && !orderOpen(order);
+    const set: Draft = draft ?? {
+      batches: order?.batches || 10,
+      endless: false,
+    };
+    // Two presses can come between two pictures.
+    const chosen = () => draft ?? set;
+    const change = (part: Partial<Draft>) => (draft = { ...chosen(), ...part });
+    const command = (change: string) => () =>
+      send("One moment", () =>
+        connection.reducers.changeFactoryOrder({
+          lineId: row.id,
+          machineId: laneId,
+          change,
+        }),
+      );
+    const actions: Omit<MachineActions, "showLine"> = {
+      choose: (product) => {
+        change({ product });
+        // Now, not at Start: the hand slot takes only goods for what it makes.
+        if (waits && product !== plant.target)
+          send("Choosing", async () => {
+            try {
+              await connection.reducers.setFactoryRecipe({
+                lineId: row.id,
+                machineId: laneId,
+                productId: product,
+              });
+            } catch (error) {
+              // The window shows what the machine is set to.
+              change({ product: undefined });
+              throw error;
+            }
+          });
+      },
+      setBatches: (batches) => change({ batches }),
+      setEndless: (endless) => change({ endless }),
+      start: () =>
+        send("Giving the order", async () => {
+          const { product, batches, endless } = chosen();
+          await connection.reducers.orderFactoryMachine({
+            lineId: row.id,
+            machineId: laneId,
+            productId: product ?? plant!.target,
+            batches: endless ? 0 : batches,
+          });
+          draft = undefined;
+        }),
+      pause: (paused) => command(paused ? "pause" : "resume")(),
+      stop: command("stop"),
+      dismissRefusal: () => (refused = undefined),
+    };
+    const stock = JSON.parse(row.stockJson) as LineStock;
+    // Whoever may use the cargo of a ship feeds a small machine by hand.
+    const byHand = row.mayUse && plant?.size === "sm";
+    // Aboard a ship the crates of the room feed it too.
+    if (byHand && !readStationDeckId(row.deckId))
+      crates ??= watchRoomCrates(connection);
+    const stationId = readStationDeckId(row.deckId)?.stationId;
+    /** Common goods that wait for the player at the Freight exchange of this station. */
+    const waiting = () =>
+      Object.fromEntries(
+        [...connection.db.ownStationFreight.iter()]
+          .filter((f) => f.stationId === stationId && f.quality === "common")
+          .map((f) => [f.definitionId, f.quantity]),
+      );
+    const hand = (
+      what: string,
+      request: (once: {
+        lineId: string;
+        machineId: string;
+        expectedRevision: bigint;
+        operationId: string;
+      }) => Promise<void>,
+    ) =>
+      send(what, async () => {
+        const [mine] = [...connection.db.ownInventoryState.iter()];
+        if (mine)
+          await request({
             lineId: row.id,
             machineId: machine,
-            change,
-          }),
-        );
-      const actions: Omit<MachineActions, "showLine"> = {
-        choose: (product) => {
-          change({ product });
-          // Now, not at Start: the hand slot takes only goods for what it makes.
-          if (waits && product !== plant.target)
-            send("Choosing", async () => {
-              try {
-                await connection.reducers.setFactoryRecipe({
-                  lineId: row.id,
-                  machineId: machine,
-                  productId: product,
-                });
-              } catch (error) {
-                // The window shows what the machine is set to.
-                change({ product: undefined });
-                throw error;
-              }
-            });
-        },
-        setBatches: (batches) => change({ batches }),
-        setEndless: (endless) => change({ endless }),
-        start: () =>
-          send("Giving the order", async () => {
-            const { product, batches, endless } = chosen();
-            await connection.reducers.orderFactoryMachine({
+            expectedRevision: mine.revision,
+            operationId: createOperationId(),
+          });
+      });
+    const { reducers } = connection;
+    // Everybody who may use the machine takes things out, whatever its size.
+    const storage: Omit<MachineActions, "showLine"> = {
+      openStorage:
+        openStorage &&
+        (() =>
+          send("Opening it", async () => {
+            await reducers.openFactoryMachine({
               lineId: row.id,
               machineId: machine,
-              productId: product ?? plant!.target,
-              batches: endless ? 0 : batches,
             });
-            draft = undefined;
-          }),
-        pause: (paused) => command(paused ? "pause" : "resume")(),
-        stop: command("stop"),
-        dismissRefusal: () => (refused = undefined),
-      };
-      const stock = JSON.parse(row.stockJson) as LineStock;
-      // Whoever may use the cargo of a ship feeds a small machine by hand.
-      const byHand = row.mayUse && plant?.size === "sm";
-      // Aboard a ship the crates of the room feed it too.
-      if (byHand && !readStationDeckId(row.deckId))
-        crates ??= watchRoomCrates(connection);
-      const stationId = readStationDeckId(row.deckId)?.stationId;
-      /** Common goods that wait for the player at the Freight exchange of this station. */
-      const waiting = () =>
-        Object.fromEntries(
-          [...connection.db.ownStationFreight.iter()]
-            .filter((f) => f.stationId === stationId && f.quality === "common")
-            .map((f) => [f.definitionId, f.quantity]),
-        );
-      const hand = (
-        what: string,
-        request: (once: {
-          lineId: string;
-          machineId: string;
-          expectedRevision: bigint;
-          operationId: string;
-        }) => Promise<void>,
-      ) =>
-        send(what, async () => {
-          const [mine] = [...connection.db.ownInventoryState.iter()];
-          if (mine)
-            await request({
-              lineId: row.id,
-              machineId: machine,
-              expectedRevision: mine.revision,
-              operationId: createOperationId(),
-            });
-        });
-      const { reducers } = connection;
-      // Everybody who may use the machine takes things out, whatever its size.
-      const storage: Omit<MachineActions, "showLine"> = {
-        openStorage:
-          openStorage &&
-          (() =>
-            send("Opening it", async () => {
-              await reducers.openFactoryMachine({
-                lineId: row.id,
-                machineId: machine,
-              });
-              await openStorage(machineBoxId(row.id, machine));
-            })),
-        dismissRefusal: () => (refused = undefined),
-      };
-      const hands: Omit<MachineActions, "showLine"> = {
-        // All of these goods in the bag and the crates here: the server takes what fits.
-        load: ({ id, definitionId, quantity = 1, scrap }) =>
-          hand("Putting it in", (once) =>
-            scrap
-              ? reducers.scrapInMachine({ ...once, itemId: id })
-              : reducers.loadFactoryMachine({
-                  ...once,
-                  productId: definitionId,
-                  units: Math.max(
-                    quantity,
-                    carriedStacks(connection.db)
-                      .filter((s) => s.definitionId === definitionId)
-                      .reduce((sum, s) => sum + (s.quantity ?? 1), 0) +
-                      (crates?.goods(row)[definitionId] ?? 0) +
-                      (waiting()[definitionId] ?? 0),
-                  ),
-                }),
-          ),
-        unload: () =>
-          hand("Taking it out", (once) =>
-            reducers.unloadFactoryMachine({ ...once, slot: "in" }),
-          ),
-        collect: () =>
-          hand("Taking it out", (once) =>
-            reducers.unloadFactoryMachine({ ...once, slot: "out" }),
-          ),
-        // A gun gets its quality in the hands of whoever takes it.
-        toExchange:
-          stationId && !plant?.target.startsWith("item:")
-            ? () =>
-                hand("Sending it", (once) =>
-                  reducers.unloadFactoryMachine({ ...once, slot: "freight" }),
-                )
-            : undefined,
-        dismissRefusal: () => (refused = undefined),
-      };
-      return {
-        name: row.name,
-        machine,
-        actions:
-          plant && (row.mayOrder || row.mayUse)
-            ? {
-                ...(row.mayOrder && actions),
-                ...(byHand && hands),
-                ...(row.mayUse && storage),
-              }
-            : undefined,
-        line: line.read(
-          Object.fromEntries(
-            Object.entries(plants).map(([id, of]) => [
-              id,
-              (own: MachineSnapshot): Partial<MachineSnapshot> => ({
-                history: history(
-                  state.lastMinute(id),
-                  recipeOf(floor.catalog, of)?.output ?? 1,
+            await openStorage(machineBoxId(row.id, machine));
+          })),
+      dismissRefusal: () => (refused = undefined),
+    };
+    const hands: Omit<MachineActions, "showLine"> = {
+      // All of these goods in the bag and the crates here: the server takes what fits.
+      load: ({ id, definitionId, quantity = 1, scrap }) =>
+        hand("Putting it in", (once) =>
+          scrap
+            ? reducers.scrapInMachine({ ...once, itemId: id })
+            : reducers.loadFactoryMachine({
+                ...once,
+                productId: definitionId,
+                units: Math.max(
+                  quantity,
+                  carriedStacks(connection.db)
+                    .filter((s) => s.definitionId === definitionId)
+                    .reduce((sum, s) => sum + (s.quantity ?? 1), 0) +
+                    (crates?.goods(row)[definitionId] ?? 0) +
+                    (waiting()[definitionId] ?? 0),
                 ),
-                aboard: !readStationDeckId(row.deckId),
-                elapsedMs: ((tick % 20) + state.ahead) * 50,
-                taps: {
-                  power: powered,
-                  coolant: cooled !== false,
-                  fuel: true,
-                },
-                ...(id === machine && {
-                  recipes,
-                  pending,
-                  refused,
-                  keeps: lineDesign(row.designId)?.public
-                    ? "Kept for you for 24 hours, then at the Freight exchange"
-                    : undefined,
-                  carried: byHand
-                    ? [
-                        ...carriedStacks(connection.db).map((item) =>
-                          plant.facility === "recycler"
-                            ? scrapStack(item)
-                            : {
-                                id: item.id,
-                                definitionId: item.definitionId,
-                                quantity: item.quantity,
-                              },
-                        ),
-                        ...Object.entries(crates?.goods(row) ?? {}).map(
-                          ([definitionId, quantity]) => ({
-                            id: "crates:" + definitionId,
-                            definitionId,
-                            quantity,
-                          }),
-                        ),
-                        ...Object.entries(waiting()).map(
-                          ([definitionId, quantity]) => ({
-                            id: "freight:" + definitionId,
-                            definitionId,
-                            quantity,
-                            exchange: true,
-                          }),
-                        ),
-                      ].map((stack): CarriedStack => ({
-                        ...stack,
-                        width: 1,
-                        height: 1,
-                      }))
-                    : row.mayUse === false
-                      ? []
-                      : stacksFor(own, floor, stock),
-                  crates: !!crates,
-                  exchange: !!stationId,
-                  ...(waits && withDraft(own, set)),
-                }),
               }),
-            ]),
-          ),
         ),
-      };
+      unload: () =>
+        hand("Taking it out", (once) =>
+          reducers.unloadFactoryMachine({ ...once, slot: "in" }),
+        ),
+      collect: () =>
+        hand("Taking it out", (once) =>
+          reducers.unloadFactoryMachine({ ...once, slot: "out" }),
+        ),
+      // A gun gets its quality in the hands of whoever takes it.
+      toExchange:
+        stationId && !plant?.target.startsWith("item:")
+          ? () =>
+              hand("Sending it", (once) =>
+                reducers.unloadFactoryMachine({ ...once, slot: "freight" }),
+              )
+          : undefined,
+      dismissRefusal: () => (refused = undefined),
+    };
+    return {
+      name: row.name,
+      machine,
+      lane: laneId,
+      pickLane: (id) => {
+        lane = id;
+        draft = refused = undefined;
+      },
+      actions:
+        plant && (row.mayOrder || row.mayUse)
+          ? {
+              ...(row.mayOrder && actions),
+              ...(byHand && hands),
+              ...(row.mayUse && storage),
+            }
+          : undefined,
+      line: line.read(
+        Object.fromEntries(
+          Object.entries(plants).map(([id, of]) => [
+            id,
+            (own: MachineSnapshot): Partial<MachineSnapshot> => ({
+              history: history(
+                state.lastMinute(id),
+                recipeOf(floor.catalog, of)?.output ?? 1,
+              ),
+              aboard: !readStationDeckId(row.deckId),
+              elapsedMs: ((tick % 20) + state.ahead) * 50,
+              taps: {
+                power: powered,
+                coolant: cooled !== false,
+                fuel: true,
+              },
+              ...(id === laneId && {
+                recipes,
+                pending,
+                refused,
+                keeps: lineDesign(row.designId)?.public
+                  ? "Kept for you for 24 hours, then at the Freight exchange"
+                  : undefined,
+                carried: byHand
+                  ? [
+                      ...carriedStacks(connection.db).map((item) =>
+                        plant.facility === "recycler"
+                          ? scrapStack(item)
+                          : {
+                              id: item.id,
+                              definitionId: item.definitionId,
+                              quantity: item.quantity,
+                            },
+                      ),
+                      ...Object.entries(crates?.goods(row) ?? {}).map(
+                        ([definitionId, quantity]) => ({
+                          id: "crates:" + definitionId,
+                          definitionId,
+                          quantity,
+                        }),
+                      ),
+                      ...Object.entries(waiting()).map(
+                        ([definitionId, quantity]) => ({
+                          id: "freight:" + definitionId,
+                          definitionId,
+                          quantity,
+                          exchange: true,
+                        }),
+                      ),
+                    ].map((stack): CarriedStack => ({
+                      ...stack,
+                      width: 1,
+                      height: 1,
+                    }))
+                  : row.mayUse === false
+                    ? []
+                    : stacksFor(own, floor, stock),
+                crates: !!crates,
+                exchange: !!stationId,
+                ...(waits && withDraft(own, set)),
+              }),
+            }),
+          ]),
+        ),
+      ),
+    };
+  };
+  const art = (ui: CanvasUI): MachineArt => ({
+    item: (id) => {
+      // The catalogue of the machines knows ship parts that are no goods of a bag.
+      const known = id.replace(/^item:/, ""),
+        d = isInventoryItem(known) ? inventoryDefinition(known) : undefined,
+        url = id.startsWith("component:")
+          ? shipPartIcon(id.slice("component:".length))
+          : d && (itemModelIcon(d) ?? d.iconUrl);
+      const image = url ? requestImage(ui, url) : undefined;
+      return image?.complete && image.naturalWidth ? { image } : undefined;
     },
-    close,
-    {
-      art: (ui) => ({
-        item: (id) => {
-          // The catalogue of the machines knows ship parts that are no goods of a bag.
-          const known = id.replace(/^item:/, ""),
-            d = isInventoryItem(known) ? inventoryDefinition(known) : undefined,
-            url = id.startsWith("component:")
-              ? shipPartIcon(id.slice("component:".length))
-              : d && (itemModelIcon(d) ?? d.iconUrl);
-          const image = url ? requestImage(ui, url) : undefined;
-          return image?.complete && image.naturalWidth ? { image } : undefined;
-        },
-      }),
+  });
+  /** The machine and what this person may do with it, for its panel. */
+  const look = () => {
+    const state = read(),
+      stop = state?.line.stops.find(({ id }) => id === state.machine);
+    if (stop?.kind !== "machine") return undefined;
+    const views = stop.lanes ?? [stop.view],
+      shown = Math.max(
+        0,
+        views.findIndex(({ id }) => id === state!.lane),
+      );
+    return {
+      view: views[shown]!,
+      actions: state!.actions ?? {},
+      lanes: {
+        views,
+        shown,
+        pick: (i: number) => state!.pickLane!(views[i]!.id),
+      },
+    };
+  };
+  return {
+    display: createMachineService(read, close, { art }),
+    page({ window, change }: PageOptions) {
+      let last = look();
+      return (
+        last &&
+        createMachineSource(() => (last = look() ?? last!), art, {
+          ...{ window, change },
+        })
+      );
     },
-  );
-  return { display, dispose: () => crates?.dispose() };
+    dispose: () => crates?.dispose(),
+  };
 }

@@ -2,6 +2,7 @@
  * refinery and a fabricator come from the view, never from a separate layout. */
 import { uiTheme } from "@sidereal/ui/theme";
 import { besideProduct, type Product } from "@sidereal/content/industry-core";
+import { batchSeconds } from "@sidereal/content/machine-numbers";
 import { drawStepper } from "../glass-controls";
 import { drawSearchField, drawStackBadge } from "../inventory-controls";
 import type { Rect } from "../layout";
@@ -51,6 +52,7 @@ import {
   number,
   rateText,
 } from "./status";
+import { drawLanes, type MachineLanes } from "./lanes";
 import {
   connectionLimit,
   handFed,
@@ -98,7 +100,11 @@ export function machineWindowSize(
         : Math.max(0, lanes - 3, (parts - 3) * 1.5) * 40;
   return {
     w: Math.min(width - 12, 920),
-    h: Math.min(height - 12, width < 700 ? height : 676 + extra),
+    // Above the picture a larger machine has a row for its lanes.
+    h: Math.min(
+      height - 12,
+      width < 700 ? height : 676 + extra + (v.size === "sm" ? 0 : 62),
+    ),
   };
 }
 
@@ -159,7 +165,8 @@ export function createMachineWindow(
     label: "Recipes",
   });
   /** What is being typed as the number of batches, which may be nothing yet. */
-  let typed: string | undefined;
+  let typed: string | undefined,
+    of = "";
   let picking = false,
     query = "",
     readyOnly = false,
@@ -1657,7 +1664,7 @@ export function createMachineWindow(
               ...besideProduct(shown.recipe, v.size).map(
                 ([id, n]) => `${n} ${v.itemOf(id).name}`,
               ),
-            ].join(" and ")} in ${lengthText(shown.recipe.seconds)}`
+            ].join(" and ")} in ${lengthText(batchSeconds(shown.recipe))}`
           : "From a deposit",
         x + 76,
         y + 35,
@@ -1729,7 +1736,15 @@ export function createMachineWindow(
       pick(false);
       return true;
     },
-    draw(rect: Rect, v: MachineView, a: MachineActions = {}) {
+    /** `lanes`: of a machine that has more than one, with `v` as the one shown. */
+    draw(
+      rect: Rect,
+      v: MachineView,
+      a: MachineActions = {},
+      lanes?: MachineLanes,
+    ) {
+      if (of !== v.id) typed = undefined;
+      of = v.id;
       const mode: Mode =
         rect.w < 540
           ? "tall"
@@ -1742,6 +1757,16 @@ export function createMachineWindow(
         picker({ x: rect.x, y, w: rect.w, h: rect.y + rect.h - y }, v, a);
         return;
       }
+      if (lanes && lanes.views.length > 1)
+        y +=
+          drawLanes(
+            ui,
+            id,
+            { x: rect.x, y, w: rect.w },
+            lanes,
+            mode === "short",
+            art,
+          ) + gap;
       const controls = !!(
         (a.setOn && v.on !== undefined) ||
         (v.order && (v.order.active ? a.pause || a.cancel || a.stop : a.start))

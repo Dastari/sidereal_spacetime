@@ -54,6 +54,7 @@ PUBLISHED_RUNTIME = (
     # Jump drives of large ships and their quantum fuel tanks (#248).
     "jump-drive/r002",
     "ship-lamps/r001",
+    "ship-cameras/r001",
     # Ore that floats in space and the crate in a rock (#1180).
     "mining/r001",
     # What people set down with a skill: beacon, medical case, air tanks, bench (#1465).
@@ -250,6 +251,7 @@ def _collect_published_files(
                     desired[relative] = folder_path / name
         else:
             raise FileNotFoundError(f"Published runtime entry missing: {entry}")
+    desired.update(_hand_technology_assets(resolved_root, resolved_root / ".runtime/hand-technology"))
     if app == "client":
         for unused in (*DASHBOARD_ONLY_FILES, *superseded_crew_files(resolved_root)):
             desired.pop(unused, None)
@@ -356,6 +358,36 @@ def _sync_tree(target_root: Path, desired: dict[str, Path]) -> dict[str, int]:
     return stats
 
 
+def _hand_technology_assets(root: Path, output: Path) -> dict[str, Path]:
+    """Stage one GLB per selected look and distance, with a shared sibling glTF buffer."""
+    files = {}
+    for file in sorted((root / "packages/content/src/hand-technology").glob("*.json")):
+        family = json.loads(file.read_text())
+        archive = (root / "assets/source/crew/technology" / (file.stem + ".kit.gz")).read_bytes()
+        if len(archive) != family["bytes"] or hashlib.sha256(archive).hexdigest() != family["sha256"]:
+            raise ValueError(f"Handheld archive differs from {file.name}")
+        data, cursor = gzip.decompress(archive), 0
+        for piece in family["pieces"]:
+            name = piece["file"]
+            relative = "crew/first-guns-r001/items/tech/" + name
+            if not re.fullmatch(r"[a-z0-9_]+(?:\.t[1-5])?(?:\.lod1)?\.(glb|bin)", name) or relative in files:
+                raise ValueError(f"Invalid or duplicate handheld asset {name}")
+            block = data[cursor:cursor + piece["bytes"]]
+            if len(block) != piece["bytes"] or hashlib.sha256(block).hexdigest() != piece["sha256"]:
+                raise ValueError(f"Handheld asset differs from {name}")
+            path = output / piece["sha256"] / name
+            if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != piece["sha256"]:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as staged:
+                    staged.write(block)
+                os.replace(staged.name, path)
+            files[relative] = path
+            cursor += len(block)
+        if cursor != len(data):
+            raise ValueError(f"Incomplete handheld archive {file.name}")
+    return files
+
+
 def _fleet_assets(root: Path, output: Path) -> dict[str, Path]:
     """Only ship catalog models and their shared maps enter the app build."""
     manifest = json.loads((root / "packages/render/src/prefab-ship/orbital-kit.json").read_text())
@@ -366,12 +398,15 @@ def _fleet_assets(root: Path, output: Path) -> dict[str, Path]:
     catalog = json.loads((root / "packages/content/src/ship-components.v1.json").read_text())
     wanted = set()
     for component in catalog["components"]:
-        # Lamps outside have files of their own (ship-lamps/).
-        if component["kind"] in ("front-light", "spot-light"):
+        # Lamps and cameras outside have files of their own (ship-lamps/, ship-cameras/).
+        if component["kind"] in ("front-light", "spot-light", "outside-camera"):
             continue
         prefix = "drive." if component["family"] == "propulsion" else "module."
         wanted.add(component["id"] if component["kind"] == "reactor" else prefix + component["id"])
     wanted.update(p["id"] for p in manifest["pieces"] if p["id"].startswith("bow."))
+    # Better technologies with a model of their own. A client loads one only when a ship or a shop shows it.
+    wanted.update(p["id"] for p in manifest["pieces"] if re.match(r"reactor\.t[2-5]\.", p["id"]))
+    wanted.update(p["id"] for p in manifest["pieces"] if p["id"].startswith("far.reactor."))
     # Ship roofs share the pinned kit with remote exteriors. The inverted
     # belly sump belongs to a different (review-only) assembly.
     wanted.update("dorsal." + piece for piece in (
@@ -401,6 +436,22 @@ def _fleet_assets(root: Path, output: Path) -> dict[str, Path]:
         cursor = end
     if wanted or cursor != len(data):
         raise ValueError(f"Incomplete fleet art: {sorted(wanted)}")
+    # Each technology family is independent. Never publish the whole archive.
+    used = {piece["id"] for piece in manifest["pieces"]}
+    for file in sorted((root / "packages/content/src/technology-art").glob("*.json")):
+        family = json.loads(file.read_text())
+        archive = (root / "assets/source/ship-kit/technology" / (file.stem + ".kit.gz")).read_bytes()
+        if len(archive) != family["bytes"] or hashlib.sha256(archive).hexdigest() != family["sha256"]:
+            raise ValueError(f"Technology archive differs from {file.name}")
+        data, cursor = gzip.decompress(archive), 0
+        for piece in family["pieces"]:
+            if piece["id"] in used:
+                raise ValueError(f"Repeated technology model {piece['id']}")
+            used.add(piece["id"])
+            stage(data[cursor:cursor + piece["bytes"]], piece["sha256"])
+            cursor += piece["bytes"]
+        if cursor != len(data):
+            raise ValueError(f"Incomplete technology archive {file.name}")
     # The furniture of ship rooms has an archive of its own: only models, all of them wanted.
     manifest = json.loads((root / "packages/render/src/prefab-ship/cabin-kit.json").read_text())
     archive = (root / "assets/source/ship-kit/cabin-r001/cabin.kit.gz").read_bytes()

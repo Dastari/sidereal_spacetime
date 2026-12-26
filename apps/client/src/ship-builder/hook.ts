@@ -19,7 +19,6 @@ type Door = Pick<
   };
   readonly showStore: DeveloperDoor["showStore"];
   readonly refresh: () => void;
-  readonly notice: (message: string) => void;
   /** The builder is on the picture: the counter's window goes away. */
   readonly opened: () => void;
 };
@@ -31,7 +30,6 @@ const callsOf = (c: DbConnection): ShipBuilderCalls => ({
   startNew: (args) => c.reducers.startNewShip(args),
   cancelQueue: (args) => c.reducers.cancelShipBuildQueue(args),
 });
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The ship builder (#985): the part of it that every player has. */
 export function useShipBuilder(door: Door) {
@@ -46,8 +44,9 @@ export function useShipBuilder(door: Door) {
       mode.current ? mode.current.scene(scene.current) : scene.current,
     );
   }, []);
+  /** Throws why it stays shut. */
   const open = useCallback(async () => {
-    const { connection, notice } = now.current,
+    const { connection } = now.current,
       c = connection.current;
     if (opening.current || mode.current || !c?.isActive) return;
     opening.current = true;
@@ -58,7 +57,7 @@ export function useShipBuilder(door: Door) {
       ]);
       const answer = JSON.parse(text),
         first = shipToBuild(answer);
-      if ("why" in first) return notice(first.why);
+      if ("why" in first) throw Error(first.why);
       const { renderer, canvas, hud, showStore, opened } = now.current;
       if (!renderer.current || !canvas.current) return;
       mode.current = openShipBuilder(
@@ -110,8 +109,6 @@ export function useShipBuilder(door: Door) {
       showStore(mode.current.store);
       setActive(true);
       opened();
-    } catch (error) {
-      notice(message(error));
     } finally {
       opening.current = false;
     }

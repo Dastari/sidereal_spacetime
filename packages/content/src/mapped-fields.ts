@@ -3,9 +3,11 @@
  * `operator_apply_system_fields` puts on a live map. Amounts and chances are a proposal, not
  * owner-approved. Every material here is a raw good of the production chains (#1045).
  */
+import { ambienceLook } from "./ambience";
 import type { FieldMaterialEntry } from "./asteroid-fields";
 import { ACUBENS, HOME_SYSTEM } from "./star-systems";
 import type { AsteroidField } from "./system-map";
+import { isGoodOpen } from "./technology";
 import type { MapZone } from "./zones";
 
 /** Kilograms in one vein: a small rock keeps a small laser busy for a minute or two. */
@@ -19,6 +21,12 @@ const vein = (
   richness: { small, medium, large },
 });
 const FULL = [50, 120, 260] as const;
+/** For ship parts of technology 4 and 5: only in the two dangerous fields far out, 24 km and more, and
+ * only once those are open (`technology.ts`). Then the fields have to be put on the map once more. */
+const titanium = (chancePct: number) =>
+  isGoodOpen("titanium-ore")
+    ? [vein("titanium-ore", chancePct, [40, 90, 200])]
+    : [];
 
 /**
  * The first field a player meets, 1.2 to 2.6 km south-east of the station: away from its berths, from
@@ -135,6 +143,7 @@ export const DARK_FIELD: AsteroidField = {
     vein("iron-ore", 60, [80, 180, 380]),
     vein("nickel-ore", 45, [80, 180, 380]),
     vein("uraninite", 25, [20, 50, 110]),
+    ...titanium(25),
     vein("water-ice", 40, [80, 180, 380]),
   ],
   finds: [
@@ -186,6 +195,7 @@ export const PLASMA_FIELD: AsteroidField = {
   materials: [
     vein("uraninite", 45, [40, 90, 200]),
     vein("nickel-ore", 45, [80, 180, 380]),
+    ...titanium(25),
   ],
   finds: [
     {
@@ -210,6 +220,102 @@ export const PLASMA_FIELD_AREA: MapZone = {
   backgroundId: "plasma-storm",
   ambience: { look: "plasma-storm" },
 };
+
+/**
+ * Four more kinds of fields round Keystone, 15 to 24 km out: the fog and the haze nearer, the plasma storm
+ * is the farthest of all. Every area keeps two kilometres to the straight ways from the station and from the
+ * gate to all planets and moons, and to the other fields. Their rocks hold only what other fields hold too, no
+ * fuel crystals, no nickel and no uranium. Places and amounts are a proposal.
+ */
+const lying = (
+  look: string,
+  color: string,
+  area: { x: number; y: number; width: number; length: number },
+  rocks: Pick<
+    AsteroidField,
+    "density" | "seed" | "minRadius" | "maxRadius" | "materials" | "finds"
+  >,
+): { fields: [AsteroidField]; zones: [MapZone] } => {
+  const { x, y, width, length } = area,
+    { name } = ambienceLook(look)!;
+  return {
+    fields: [
+      {
+        id: `${look}-rocks`,
+        name: `Rocks in the ${name.toLowerCase()}`,
+        shape: "ellipse",
+        procedural: true,
+        // The area reaches further out than the rocks.
+        ...{ x, y, height: -8, depth: 44, edgeFalloff: 0.3 },
+        ...{ width: width - 2200, length: length - 2200 },
+        vertices: [],
+        sizeDistribution: "uniform",
+        resources: [],
+        ...rocks,
+        ...{ dangerLevel: 30, policeLevel: 0 },
+      },
+    ],
+    zones: [
+      {
+        ...{ id: look, name, color, shape: "ellipsoid" },
+        ...{ x, y, height: 0, width, length, depth: 4000 },
+        vertices: [],
+        ...{ feather: 900, priority: 10, backgroundId: look },
+        ambience: { look },
+      },
+    ],
+  };
+};
+const scrap = (chancePct: number): AsteroidField["finds"] => [
+  { kind: "scrap", chancePct, rarity: "common" },
+];
+/** East of Keystone: large rocks far apart, to hide behind and to lose somebody. */
+export const GREY_FOG = lying(
+  "grey-fog",
+  "#8a8f98",
+  { x: 14_500, y: 2_000, width: 4800, length: 4400 },
+  {
+    ...{ density: 30, seed: 2811, minRadius: 10, maxRadius: 28 },
+    materials: [vein("carbonaceous-rock", 60, FULL), vein("silica", 45, FULL)],
+    finds: scrap(4),
+  },
+);
+/** North-west, a long way behind the Keystone ice field. */
+export const ICE_HAZE = lying(
+  "ice-haze",
+  "#9cc4e4",
+  { x: -10_000, y: 14_400, width: 4800, length: 4400 },
+  {
+    ...{ density: 50, seed: 2822, minRadius: 6, maxRadius: 22 },
+    materials: [vein("water-ice", 90, FULL)],
+    finds: scrap(3),
+  },
+);
+/** East-north-east, beyond the fog. */
+export const EMBER_DUST = lying(
+  "ember-dust",
+  "#c8642c",
+  { x: 22_000, y: 9_500, width: 5000, length: 4400 },
+  {
+    ...{ density: 45, seed: 2833, minRadius: 6, maxRadius: 22 },
+    materials: [vein("copper-ore", 60, FULL), vein("iron-ore", 60, FULL)],
+    finds: scrap(4),
+  },
+);
+/** North-north-east: only what the own lamps reach is seen there. */
+export const BLACK_FIELD = lying(
+  "black-field",
+  "#3a3a48",
+  { x: 12_000, y: 20_500, width: 4800, length: 4400 },
+  {
+    ...{ density: 35, seed: 2844, minRadius: 8, maxRadius: 26 },
+    materials: [
+      vein("iron-ore", 60, FULL),
+      vein("carbonaceous-rock", 40, FULL),
+    ],
+    finds: scrap(8),
+  },
+);
 
 export interface MappedFields {
   /** The word an operator types. */
@@ -236,4 +342,8 @@ export const MAPPED_FIELDS: readonly MappedFields[] = [
     ...{ key: "plasma-storm", systemId: HOME_SYSTEM, station: "keystone" },
     ...{ fields: [PLASMA_FIELD], zones: [PLASMA_FIELD_AREA] },
   },
+  ...[GREY_FOG, ICE_HAZE, EMBER_DUST, BLACK_FIELD].map((placed) => ({
+    ...{ key: placed.zones[0].id, systemId: HOME_SYSTEM, station: "keystone" },
+    ...placed,
+  })),
 ];

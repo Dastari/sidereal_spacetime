@@ -1,4 +1,5 @@
 import type { SHIP_GOODS } from "./factory-goods";
+import { plainPartId, technologyOf, technologyPrice } from "./technology";
 
 /** Shop prices that a good's material decides (#750). Working rule: nothing is sold below 1.25 times
  * the material and energy in its recipe, or players would buy it only to recycle it. The other prices
@@ -31,7 +32,12 @@ const SHIP_PART_PRICE: Readonly<Record<string, number>> = {
 export const shipPartPrice = (part: {
   id: string;
   economy: { costCredits: number };
-}): number => SHIP_PART_PRICE[part.id] ?? part.economy.costCredits;
+}): number => {
+  const plain = SHIP_PART_PRICE[plainPartId(part.id)];
+  return plain
+    ? plain * technologyPrice(technologyOf(part.id))
+    : part.economy.costCredits;
+};
 
 /** The goods that ships are built from (#1045), credits for one unit of 1 kg. */
 export const SHIP_GOODS_PRICE: Readonly<

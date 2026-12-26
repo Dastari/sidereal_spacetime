@@ -227,7 +227,7 @@ def components(public):
     }
     rows = []
     for spec in catalog["components"]:
-        if spec["kind"] in ("front-light", "spot-light"):
+        if spec["kind"] in ("front-light", "spot-light", "outside-camera"):
             continue  # Listed with their own files, "Lamps outside".
         pin = None
         key = spec["id"]
@@ -404,10 +404,10 @@ def classify(path, crew):
         return "Equipment", "Equipment models", name
     if family == "jump-drive":
         return "Ship systems", "Quantum fuel tanks" if kind == "quantum-tank" else "Jump drives", name
-    if family == "ship-lamps":
+    if family in ("ship-lamps", "ship-cameras"):
         part, size = path.name.split(".")[:2]
         whole = ", put together" if path.name.endswith(".whole.glb") else ""
-        return "Ship systems", "Lamps outside", f"{label(part)} {size.upper()}{whole}"
+        return "Ship systems", "Lamps outside" if family == "ship-lamps" else "Cameras outside", f"{label(part)} {size.upper()}{whole}"
     if family == "mining":
         # Ore that a mining laser cuts off, and the crate that some rocks hide.
         return "Environment", "Asteroids", name
@@ -495,6 +495,24 @@ def pieces_in_files(public):
             rows.append(dict(row, id=f"{relative[:-4]}/{key}", name=label(key), group="Interiors" if furniture else "Structure",
                              category="Station " + file.stem, triangles=count, piece=dict(set="station", id=key)))
     return rows
+
+
+def technology_weapons():
+    """Near versions. Like packed clothing, these are expanded only in app preparation."""
+    for file in sorted((ROOT / "packages/content/src/hand-technology").glob("*.json")):
+        family = json.loads(file.read_text())
+        title = {"rifle": "Ballistic rifle", "beam-rifle": "Laser rifle"}.get(file.stem, label(file.stem))
+        for piece in family["pieces"]:
+            if "icon" not in piece:
+                continue
+            path = "crew/first-guns-r001/items/tech/" + piece["file"]
+            icon = "crew/first-guns-r001/icons/tech/" + piece["icon"]
+            if not (RUNTIME / icon).is_file():
+                raise FileNotFoundError(icon)
+            level = Path(path).stem[-1]
+            yield dict(id=path[:-4], name=f"{title}, technology {level}", group="Equipment",
+                       category="Firearms", path="/assets/" + path, icon="/assets/" + icon,
+                       triangles=piece["triangles"], materials=[])
 
 
 def packed_clothing():
@@ -673,7 +691,7 @@ def build():
             row["icon"] = "/assets/" + icon
         rows.append(row)
     paths = {row["path"] for row in rows if row["path"]}
-    rows += pieces_in_files(public) + packed_clothing()
+    rows += pieces_in_files(public) + packed_clothing() + list(technology_weapons())
     assert len({row["id"] for row in rows}) == len(rows)
     assert all(p.removeprefix("/assets/") in public for p in paths)
     required = {
@@ -720,6 +738,8 @@ def existing_ids(rows):
         (ROOT / "packages/render/src/prefab-ship/orbital-kit.json").read_text()
     )
     ids = {r["id"] for r in rows} | {piece["id"] for piece in pins["pieces"]}
+    for family in (ROOT / "packages/content/src/technology-art").glob("*.json"):
+        ids.update(piece["id"] for piece in json.loads(family.read_text())["pieces"])
     # The proposal calls a 0.5 m cube a half crate. The game calls it a
     # quarter crate by floor area. Keep taller pallet designs as proposals.
     aliases = {

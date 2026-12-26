@@ -3,6 +3,7 @@ import type { ShipComponentDefinition } from "./ship-components";
 import { isJumpPart } from "./jump-parts";
 import { playerShipComponents } from "./ship-components-source";
 import { drawnSizeM } from "./ship-part-sizes";
+import { plainPartId, SOLD_TECHNOLOGY, technologyOf } from "./technology";
 
 /**
  * Ship components as goods (#490): one crated part, too heavy to carry, that
@@ -45,9 +46,11 @@ const FITTINGS: Readonly<Record<string, string>> = {
   "front-light.md": "Ship lamp",
   "spot-light.sm": "Ship lamp",
   "spot-light.md": "Ship lamp",
+  "outside-camera.sm": "Ship camera",
 };
 const roleOf = (c: ShipComponentDefinition): string | undefined =>
-  FITTINGS[c.id] ?? (FAMILIES as Partial<Record<string, string>>)[c.family];
+  FITTINGS[plainPartId(c.id)] ??
+  (FAMILIES as Partial<Record<string, string>>)[c.family];
 /** Too large for a cargo container (#1435). Such a part waits at the Freight exchange until it is
  * built in. Only the smaller jump parts of these sizes are on a shelf, the rest is made by players. */
 const isLarge = (c: ShipComponentDefinition) =>
@@ -83,14 +86,18 @@ export const shipPartItemId = (componentId: string) => `part.${componentId}`;
 const parts = playerShipComponents().filter(isItem);
 const byItem = new Map(parts.map((c) => [shipPartItemId(c.id), c]));
 export const shipPart = (definitionId: string) => byItem.get(definitionId);
-/** Made by players and never on a shelf: all large parts but the smaller jump drive and its tank. */
-export const isMadeOnly = (definitionId: string) => {
+/** All large parts but the smaller jump drive and its tank. */
+export const isLargePart = (definitionId: string) => {
   const part = shipPart(definitionId);
   return (
     !!part && isLarge(part) && !(isJumpPart(part.id) && part.sizeClass === "LG")
   );
 };
-export const isShipFitting = (componentId: string) => componentId in FITTINGS;
+/** Made by players and never on a shelf: the large ones, and technologies 3 to 5. */
+export const isMadeOnly = (definitionId: string) =>
+  isLargePart(definitionId) || technologyOf(definitionId) > SOLD_TECHNOLOGY;
+export const isShipFitting = (componentId: string) =>
+  plainPartId(componentId) in FITTINGS;
 
 export const SHIP_PART_DEFINITIONS: readonly InventoryDefinition[] = parts.map(
   (c) => ({

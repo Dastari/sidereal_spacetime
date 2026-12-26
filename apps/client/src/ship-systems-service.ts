@@ -24,6 +24,8 @@ import {
 } from "./ship-systems-budget";
 import { componentDirectory } from "./component-inspector";
 import { gameAudio } from "./game-audio";
+import { createPowerSource } from "@sidereal/canvas-ui/screens";
+import type { PageOptions } from "./page-screens";
 import { shipEngines } from "./engine-names";
 import { systemsDesignSource } from "./systems-design-source";
 import type { openSystemsDesign } from "./systems-design";
@@ -285,7 +287,11 @@ export function openShipSystemsService(
         : estimate?.report;
       issues =
         parsed?.issues
-          ?.filter((i: { severity: string }) => i.severity !== "info")
+          // The size of the bubble no longer matters, but a ship keeps its last report until something in it changes.
+          ?.filter(
+            (i: { severity: string; code: string }) =>
+              i.severity !== "info" && i.code !== "shield-bubble-small",
+          )
           .slice(0, 5)
           .map((i: { message: string }) => i.message) ?? [];
       shield = parsed?.defense?.shieldPerM2;
@@ -511,7 +517,7 @@ export function openShipSystemsService(
       scheduleDirectory();
     }
   }
-  const display = createShipSystemsWindow(() => state, {
+  const actions: Parameters<typeof createShipSystemsWindow>[1] = {
     map: readMap,
     press: (id) => void press(id),
     close: callbacks.close,
@@ -658,7 +664,22 @@ export function openShipSystemsService(
           }
         });
     },
-  });
+  };
+  const display = createShipSystemsWindow(() => state, actions);
+  const live = () => {
+    const { instance } = context(),
+      grid = instance && gridOf(instance);
+    return (
+      grid && {
+        usedKw: grid.demandW / 1000,
+        madeKw:
+          reactorsKw(grid.shipId, connection.db.ownShipPowerDevices.iter()) ||
+          grid.generationW / 1000,
+      }
+    );
+  };
+  const page = ({ window, change }: PageOptions) =>
+    createPowerSource(() => state, live, actions, { window, change });
   const watched = [
     connection.db.ownConstructionInstances,
     connection.db.ownCharacters,
@@ -760,7 +781,7 @@ export function openShipSystemsService(
     ]);
   refresh();
   return {
-    display,
+    ...{ display, page },
     dispose() {
       if (disposed) return;
       disposed = true;

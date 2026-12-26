@@ -1,5 +1,8 @@
 import {
-  FACILITIES,
+  batchSeconds,
+  machineNumbers,
+} from "@sidereal/content/machine-numbers";
+import {
   INDUSTRY_REVISION,
   type Bill,
   type Facility,
@@ -38,7 +41,7 @@ export function queueBatch(cell: Workcell, stock: Bill, product: Product) {
   const r = product.recipe;
   if (!r || r.facility !== cell.facility) throw Error("Incompatible facility");
   if (cell.job) throw Error("Facility busy");
-  beginBatch(cell, stock, product.id, r);
+  beginBatch(cell, stock, product.id, { ...r, seconds: batchSeconds(r) });
 }
 
 export function queueRepairBatch(
@@ -116,7 +119,7 @@ export function runBatch(
     availableJ < 0
   )
     throw Error("Invalid manufacturing step");
-  const kw = FACILITIES[cell.facility][0];
+  const kw = machineNumbers(cell.facility).powerKw;
   const work = Math.min(ms, job.remainingMs, Math.floor(availableJ / kw));
   if (work === job.remainingMs) {
     const n = (stock[job.product] ?? 0) + job.output;

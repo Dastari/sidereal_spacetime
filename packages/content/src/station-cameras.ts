@@ -6,6 +6,7 @@
  */
 import list from "./station-keystone-cameras.v1.json";
 import { stationBaseRevisionFor } from "./station-base-revision";
+import type { CameraLook } from "./camera-looks";
 import type { StationPoint } from "./station-plan";
 
 export interface StationCamera {
@@ -23,6 +24,8 @@ export interface StationCamera {
   swingDeg: number;
   /** One way and back. */
   periodMs: number;
+  /** Its picture looks different from those of the station. */
+  look?: CameraLook;
 }
 /** From the wall to the lens, and its height above the floor. */
 export const CAMERA_ARM_M = 0.42;
@@ -49,3 +52,21 @@ export const stationCameras = (
     ? entry.cameras
     : [];
 };
+/** What a picture is called: the place, and which of its cameras when there are several. */
+export function cameraNames(
+  rooms: readonly { id: string; name: string }[],
+  cameras: readonly Pick<StationCamera, "id" | "room">[],
+): ReadonlyMap<string, string> {
+  return new Map(
+    cameras.map(({ id, room }) => {
+      const name = rooms.find((r) => r.id === room)?.name ?? "",
+        all = cameras.filter((c) => c.room === room);
+      return [
+        id,
+        all.length > 1
+          ? `${name} ${all.findIndex((c) => c.id === id) + 1}`
+          : name,
+      ];
+    }),
+  );
+}

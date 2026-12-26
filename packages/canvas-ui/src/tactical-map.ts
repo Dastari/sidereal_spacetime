@@ -56,8 +56,10 @@ export type ChartContact = Point & {
 export type ChartStation = {
   id: string;
   name: string;
-  /** station: a ship can dock there. */
-  kind: "station" | "gate";
+  /** station: a ship can dock there. owned: the small station of a player. */
+  kind: "station" | "gate" | "owned";
+  /** It is the player's own. */
+  mine?: boolean;
   x: number;
   y: number;
 };
@@ -281,8 +283,10 @@ export function spaceTargetId(
   if (kind === "body" || kind === "field") return `space:${kind}:${own}`;
   if (kind === "contact" && !own.startsWith("echo:"))
     return `space:ship:${own}`;
-  if (kind === "pubstation")
-    return `space:${nav.stations?.find((s) => s.id === own)?.kind ?? "station"}:${own}`;
+  if (kind === "pubstation") {
+    const place = nav.stations?.find((s) => s.id === own)?.kind ?? "station";
+    return `space:${place === "owned" ? "ship" : place}:${own}`;
+  }
 }
 // The public range beacon is independent of survey coverage and scanner contacts.
 export function drawStationBeacon(
@@ -1313,6 +1317,24 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         c.ellipse(0, 0, 5, 13, 0, 0, Math.PI * 2);
         c.strokeStyle = palette.blue;
         c.stroke();
+      } else if (ps.kind === "owned") {
+        // Smaller than the big ones, with a roof: somebody lives there.
+        c.strokeStyle = ps.mine ? palette.green : palette.gold;
+        c.beginPath();
+        for (const [x, y] of [
+          [0, -11],
+          [10, -2],
+          [10, 9],
+          [-10, 9],
+          [-10, -2],
+        ] as const)
+          c.lineTo(x, y);
+        c.closePath();
+        c.fill();
+        c.stroke();
+        c.strokeStyle = palette.blue;
+        c.lineWidth = 1.2;
+        c.strokeRect(-3, 1, 6, 8);
       } else {
         for (let i = 0; i < 8; i++) {
           const a = (i * Math.PI) / 4 + Math.PI / 8;

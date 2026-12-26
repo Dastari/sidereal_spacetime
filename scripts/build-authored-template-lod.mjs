@@ -84,7 +84,7 @@ export function accessorData(doc, binary, index) {
 }
 
 /** Index-only simplification: retained channels are exact source values. */
-export async function deriveGlb(bytes) {
+export async function deriveGlb(bytes, policy = POLICY) {
   await MeshoptSimplifier.ready;
   const { json: source, binary } = readGlb(bytes);
   if (source.skins?.length || source.animations?.length)
@@ -194,6 +194,7 @@ export async function deriveGlb(bytes) {
       const before = indices.length / 3;
       const material = source.materials?.[primitive.material];
       const protectedPrimitive =
+        policy.protectSlot?.test(material?.name ?? "") ||
         material?.alphaMode === "BLEND" ||
         material?.alphaMode === "MASK" ||
         material?.emissiveFactor?.some((c) => c > 0) ||
@@ -201,49 +202,58 @@ export async function deriveGlb(bytes) {
           0) > 0;
       let error = 0;
       if (!protectedPrimitive && indices.length > 36) {
-        const attributes = Object.entries(streams).filter(
-          ([name]) => name !== "POSITION",
-        );
-        const weights = attributes.flatMap(([name, stream]) =>
-          Array(stream.width).fill(
-            name === "NORMAL"
-              ? POLICY.normalWeight
-              : name.startsWith("TEXCOORD")
-                ? POLICY.uvWeight
-                : name === "TANGENT"
-                  ? POLICY.tangentWeight
-                  : 1,
-          ),
-        );
-        const values = new Float32Array(
-          positions.accessor.count * weights.length,
-        );
-        for (let i = 0; i < positions.accessor.count; i++) {
-          let channel = 0;
-          for (const [, stream] of attributes)
-            for (let c = 0; c < stream.width; c++)
-              values[i * weights.length + channel++] =
-                stream.values[i * stream.width + c];
-        }
-        [indices, error] = MeshoptSimplifier.simplifyWithAttributes(
-          indices,
-          Float32Array.from(positions.values),
-          3,
-          values,
-          weights.length,
-          weights,
-          null,
-          Math.max(
+        if (policy.reduceIndices) {
+          [indices, error] = policy.reduceIndices(
+            MeshoptSimplifier,
+            indices,
+            streams,
+            policy,
+          );
+        } else {
+          const attributes = Object.entries(streams).filter(
+            ([name]) => name !== "POSITION",
+          );
+          const weights = attributes.flatMap(([name, stream]) =>
+            Array(stream.width).fill(
+              name === "NORMAL"
+                ? policy.normalWeight
+                : name.startsWith("TEXCOORD")
+                  ? policy.uvWeight
+                  : name === "TANGENT"
+                    ? policy.tangentWeight
+                    : 1,
+            ),
+          );
+          const values = new Float32Array(
+            positions.accessor.count * weights.length,
+          );
+          for (let i = 0; i < positions.accessor.count; i++) {
+            let channel = 0;
+            for (const [, stream] of attributes)
+              for (let c = 0; c < stream.width; c++)
+                values[i * weights.length + channel++] =
+                  stream.values[i * stream.width + c];
+          }
+          [indices, error] = MeshoptSimplifier.simplifyWithAttributes(
+            indices,
+            Float32Array.from(positions.values),
             3,
-            Math.floor((indices.length * POLICY.targetRatio) / 3) * 3,
-          ),
-          POLICY.absoluteError,
-          POLICY.flags,
-        );
+            values,
+            weights.length,
+            weights,
+            null,
+            Math.max(
+              3,
+              Math.floor((indices.length * policy.targetRatio) / 3) * 3,
+            ),
+            policy.absoluteError,
+            policy.flags,
+          );
+        }
         if (
           !indices.length ||
           !Number.isFinite(error) ||
-          error > POLICY.absoluteError + 1e-7
+          error > policy.absoluteError + 1e-7
         )
           throw Error("Derivative exceeded its appearance-error policy");
       }
@@ -271,7 +281,9 @@ export async function deriveGlb(bytes) {
         "SCALAR",
         protectedPrimitive
           ? source.accessors[primitive.indices].componentType
-          : 5125,
+          : policy.compactIndices && order.length < 65535
+            ? 5123
+            : 5125,
       );
       metrics.push({
         mesh: meshIndex,
@@ -303,7 +315,7 @@ export async function deriveGlb(bytes) {
   doc.buffers = [{ byteLength }];
   doc.asset.extras = {
     ...doc.asset.extras,
-    runtimeLod: POLICY.revision,
+    runtimeLod: policy.revision,
     sourceSha256: digest(bytes),
   };
   let encoded = Buffer.from(JSON.stringify(doc));

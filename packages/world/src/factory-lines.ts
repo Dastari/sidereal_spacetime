@@ -25,24 +25,28 @@ import {
   clearPlant,
   createFloor,
   damageMachineInFloor,
+  lanesAtWork,
+  lanesOf,
   machineRepairPatchKits,
   nextScheduledRepairMicros,
   plantGoods,
   rebuildFloor,
   recipeOf,
   repairMachineInFloor,
+  wakeRepaired,
   type Floor,
 } from "@sidereal/sim/factory-floor";
+import { machineOfLane } from "@sidereal/sim/factory";
 import {
   advanceFloor,
   loadLine,
+  lookAhead,
   saveLine,
   STEP_BUDGET,
   stockAtAGlance,
   wakeBudget,
   TICK_MICROS,
   ticksBetween,
-  ticksToRest,
   type Finished,
   type LineStock,
 } from "@sidereal/sim/factory-line";
@@ -51,7 +55,7 @@ import {
   LINE_CRATE,
   machineGapM,
   lineDesign,
-  lineLoadKw,
+  lanesLoadKw,
   lineObstacles,
   lineTanks,
   type LineDesign,
@@ -127,6 +131,7 @@ import {
   type StationReadContext,
 } from "./station-visit";
 import { stationStructureFor } from "./station-plans";
+import { assertTechnologyPlan } from "./ship-technology";
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ViewContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
@@ -323,6 +328,116 @@ export function addToCrate(
   return Math.max(0, n);
 }
 
+// ------------------------------------------------------ loads of a crane (#1823)
+
+/** Goods in the air: they are in no crate. */
+export interface CraneLoad {
+  id: string;
+  n: number;
+  /** Made by a line, as the pin of the item said. */
+  crafted: boolean;
+}
+/** The products that a crate gives to its belts, and so the only ones to bring there. */
+function crateTakes(ctx: Context, containerId: string): readonly string[] {
+  const store = ctx.db.factoryStore.containerId.find(containerId),
+    run = store && ctx.db.factoryRun.lineId.find(store.lineId),
+    state = run && (JSON.parse(run.stateJson) as Floor["state"]);
+  const lanes = store && state?.bins[store.storeId]?.lanes;
+  return lanes ? [...new Set(lanes.flat())] : FACTORY_GOODS_IDS;
+}
+/** The heaviest load of one product that can go from crate to crate now, up to `mostKg`. A line that still works
+ * waits until there is something worth a trip. */
+export function craneLoad(
+  ctx: Context,
+  fromId: string,
+  toId: string,
+  only: string,
+  mostKg: number,
+): { id: string; n: number } | undefined {
+  const { factoryStore, factoryLine } = ctx.db;
+  const lines = [fromId, toId].map((id) => {
+    const store = factoryStore.containerId.find(id);
+    return store && factoryLine.id.find(store.lineId);
+  });
+  if (!lines[0] || !lines[1]) return undefined;
+  const [rests] = lines.map((line) => bringUpToDate(ctx, line!));
+  const takes = crateTakes(ctx, toId),
+    held = new Map<string, number>();
+  for (const { definitionId: id, quantity } of itemsIn(ctx, fromId))
+    if (
+      FACTORY_GOODS_IDS.includes(id) &&
+      takes.includes(id) &&
+      (!only || id === only)
+    )
+      held.set(id, (held.get(id) ?? 0) + (quantity ?? 1));
+  if (!held.size) return undefined;
+  const defs = itemDefinitions(ctx),
+    to = crateOf(ctx, defs, toId);
+  let best: { id: string; n: number; kg: number } | undefined;
+  for (const [id, count] of held) {
+    const { massKg } = defs.preview(id),
+      { stock, capacity } = stockOf(to, defs, [id]),
+      n = Math.min(
+        count,
+        capacity - (stock[id] ?? 0),
+        Math.floor(mostKg / massKg + 1e-6),
+      ),
+      kg = n * massKg;
+    if (n > 0 && kg > (best?.kg ?? 0)) best = { id, n, kg };
+  }
+  return best && (rests || best.kg >= mostKg / 10) ? best : undefined;
+}
+/** Take a load out of a crate. The caller keeps it, or it is gone. */
+export function takeLoad(
+  ctx: Context,
+  containerId: string,
+  { id, n }: { id: string; n: number },
+): CraneLoad[] {
+  if (!ctx.db.inventoryContainer.id.find(containerId)) return [];
+  beforeCrateChange(ctx, [containerId]);
+  const lots = new Map<boolean, number>();
+  let left = n;
+  for (const item of itemsIn(ctx, containerId)) {
+    if (item.definitionId !== id || !left) continue;
+    const held = item.quantity ?? 1,
+      out = Math.min(left, held),
+      crafted =
+        ctx.db.inventoryItemPin.itemId.find(item.id)?.source ===
+        CRAFTED_ITEM_SOURCE;
+    left -= out;
+    lots.set(crafted, (lots.get(crafted) ?? 0) + out);
+    if (out < held)
+      ctx.db.inventoryItem.id.update({ ...item, quantity: held - out });
+    else {
+      ctx.db.inventoryItem.id.delete(item.id);
+      ctx.db.inventoryItemMembership.itemId.delete(item.id);
+      ctx.db.inventoryItemPin.itemId.delete(item.id);
+    }
+  }
+  return [...lots].map(([crafted, n]) => ({ id, n, crafted }));
+}
+/** Put a load into a crate. Returns what did not go in. */
+export function putLoad(
+  ctx: Context,
+  containerId: string,
+  load: readonly CraneLoad[],
+): CraneLoad[] {
+  if (!ctx.db.inventoryContainer.id.find(containerId)) return [...load];
+  beforeCrateChange(ctx, [containerId]);
+  return load.flatMap(({ id, n, crafted }) => {
+    const left =
+      n -
+      addToCrate(
+        ctx,
+        containerId,
+        id,
+        n,
+        crafted ? CRAFTED_ITEM_SOURCE : undefined,
+      );
+    return left ? [{ id, n: left, crafted }] : [];
+  });
+}
+
 // ------------------------------------------------------------------ the state
 
 function openLine(ctx: Context, line: LineRow, run: RunRow) {
@@ -372,14 +487,34 @@ const setCooled = (state: Floor["state"], on: boolean) => {
   if (on) delete state.cooled;
   else state.cooled = false;
 };
-/** Tell the ship or the station what its line draws. A line that has come to rest
- * draws nothing; one that waits for power goes on asking for it. */
-function syncLoad(ctx: Context, line: LineRow, on: boolean) {
+/** Tell the ship or the station what its line draws: its belts, and the lanes at work. A line that
+ * has come to rest draws nothing; one that waits for power goes on asking for it. Without `draws`
+ * it stays as it was, but never below the lanes that have a batch now, nor above all with an order. */
+function syncLoad(
+  ctx: Context,
+  line: LineRow,
+  { powered: on, ...state }: Floor["state"],
+  draws?: ReadonlySet<string>,
+) {
   const run = ctx.db.factoryRun.lineId.find(line.id)!;
   const resting = run.restMicros && run.savedMicros >= run.restMicros;
-  const loadW =
-    resting && on ? 0 : lineLoadKw(layoutOf(line.layoutJson).layout) * 1000;
   const old = ctx.db.factoryLoad.lineId.find(line.id);
+  const { layout } = layoutOf(line.layoutJson),
+    loadOf = (lanes: Iterable<string>) =>
+      lanesLoadKw(layout, new Set(lanes)) * 1000,
+    open = lanesAtWork(state);
+  const loadW =
+    resting && on
+      ? 0
+      : draws
+        ? loadOf(draws)
+        : Math.min(
+            loadOf(open),
+            Math.max(
+              old?.loadW ?? Infinity,
+              loadOf(open.filter((id) => state.plants[id]!.job)),
+            ),
+          );
   if (old?.loadW === loadW) return;
   const row = { lineId: line.id, shipId: line.instanceId, loadW };
   const write = () => {
@@ -486,6 +621,7 @@ export function settleLine(
   change?.(floor);
   for (const { machine, id } of openBoxes(ctx, line, floor.state.layout))
     fillMachineBox(ctx, defs, floor, machine.id, id);
+  const changed = !!change || turned || behind || autoRepaired;
   ctx.db.factoryRun.lineId.update({
     lineId,
     stateJson: saveLine(floor),
@@ -493,12 +629,16 @@ export function settleLine(
     savedMicros: at,
     turns,
     coolTurns,
-    restMicros:
-      change || turned || behind || autoRepaired ? 0n : run.restMicros,
+    restMicros: changed ? 0n : run.restMicros,
   });
-  if (change || turned || behind || autoRepaired)
-    wakeAt(ctx, lineId, nowOf(ctx) + SOON_MICROS);
-  syncLoad(ctx, line, floor.state.powered);
+  if (changed) wakeAt(ctx, lineId, nowOf(ctx) + SOON_MICROS);
+  // Every lane with an order, until the timer has found out which of them really work.
+  syncLoad(
+    ctx,
+    line,
+    floor.state,
+    changed ? new Set(lanesAtWork(floor.state)) : undefined,
+  );
   return floor;
 }
 
@@ -574,7 +714,10 @@ export function wakeLine(ctx: Context, { wake }: { wake: { lineId: string } }) {
   // Behind: the next timer is set already.
   if (ticksBetween(run.savedMicros, nowOf(ctx))) return;
   const line = ctx.db.factoryLine.id.find(lineId)!;
-  const ticks = ticksToRest(openLine(ctx, line, run).floor, budget);
+  const { rest: ticks, draws } = lookAhead(
+    openLine(ctx, line, run).floor,
+    budget,
+  );
   const rest =
     ticks === undefined ? 0n : run.savedMicros + BigInt(ticks) * TICK_MICROS;
   ctx.db.factoryRun.lineId.update({ ...run, restMicros: rest });
@@ -591,7 +734,7 @@ export function wakeLine(ctx: Context, { wake }: { wake: { lineId: string } }) {
         : dueRepair
       : (planned ?? dueRepair);
   if (nextWake !== undefined) wakeAt(ctx, lineId, nextWake);
-  syncLoad(ctx, line, floor.state.powered);
+  syncLoad(ctx, line, floor.state, draws);
   // What it made weighs other than what it took.
   if (!readStationDeckId(line.deckId))
     markShipFlightDirty(ctx, line.instanceId);
@@ -748,6 +891,7 @@ function payOrders(
     );
   }
 }
+/** Orders are kept by lane; the first lane has the id of its machine. */
 const orderIdOf = (lineId: string, machineId: string) =>
   `${lineId}#${machineId}`;
 type LineOwner = Pick<LineRow, "deckId" | "instanceId" | "designId">;
@@ -780,16 +924,22 @@ function checkTurn(
   actor: { id: string },
   hands: boolean,
 ) {
-  const holder = ctx.db.factoryOrder.id.find(
-    orderIdOf(lineId, machineId),
-  )?.characterId;
-  if (holder === actor.id) return;
   const run = ctx.db.factoryRun.lineId.find(lineId);
-  const plant =
-    run && (JSON.parse(run.stateJson) as Floor["state"]).plants[machineId];
-  if (plant && sumOf(plantGoods(plant)))
-    fail("Somebody else's goods are in this machine");
-  if (hands) fail("Choose what it makes first");
+  const plants = run
+    ? (JSON.parse(run.stateJson) as Floor["state"]).plants
+    : {};
+  let mine = false;
+  // Hands reach into all lanes, an order is for one of them.
+  for (const id of hands ? lanesOf({ plants }, machineId) : [machineId]) {
+    const holder = ctx.db.factoryOrder.id.find(
+      orderIdOf(lineId, id),
+    )?.characterId;
+    const plant = plants[id];
+    if (holder === actor.id) mine = true;
+    else if (plant && sumOf(plantGoods(plant)))
+      fail("Somebody else's goods are in this machine");
+  }
+  if (hands && !mine) fail("Choose what it makes first");
 }
 /** Nobody keeps a public machine for ever (coordinator, 2026-12-25): a day after its
  * holder last stood by it, their goods go to the Freight exchange of the station,
@@ -841,7 +991,7 @@ function machineWithin(
   return reachM !== undefined && gap <= reachM;
 }
 /** The line and machine that a person stands at and may command. `hands`: only
- * to put goods in or take them out. */
+ * to put goods in or take them out. Orders name a lane of it. */
 export function commanded(
   ctx: Context,
   { lineId, machineId }: { lineId: string; machineId: string },
@@ -855,7 +1005,7 @@ export function commanded(
       fail("You need access to the cargo of this ship");
   } else if (!mayOrder(ctx, line))
     fail("Only the owner can give this machine orders");
-  if (!machineWithin(ctx, line, machineId, actor))
+  if (!machineWithin(ctx, line, machineOfLane(machineId), actor))
     fail("Go to the machine first");
   freeMachines(ctx, line);
   if (isPublic(line)) checkTurn(ctx, { lineId, machineId }, actor, hands);
@@ -864,7 +1014,7 @@ export function commanded(
 /** What a player can hold and a crate can take. */
 const isItem = isInventoryItem;
 
-/** Tell a machine what to make and how much; 0 batches is until it is stopped. */
+/** Tell a lane of a machine what to make and how much; 0 batches is until it is stopped. */
 export function orderFactoryMachine(
   ctx: Context,
   args: {
@@ -895,6 +1045,7 @@ function tellMachine(
 ) {
   const { lineId, machineId, productId } = args;
   const { actor } = commanded(ctx, args);
+  assertTechnologyPlan(ctx, actor.id, productId);
   const floor = settleLine(ctx, lineId, (now) => {
     let back: Returned;
     try {
@@ -1039,6 +1190,27 @@ export function visibleFactoryLines(ctx: ViewContext) {
   }
   return out;
 }
+/** Bring the crates of a line up to now, unless that was a moment ago or it rests. Returns if it rests. */
+function bringUpToDate(ctx: Context, line: LineRow): boolean {
+  const run = ctx.db.factoryRun.lineId.find(line.id);
+  if (!run) return true;
+  const resting =
+    !!run.restMicros &&
+    run.savedMicros >= run.restMicros &&
+    !run.turns.length &&
+    !run.coolTurns.length;
+  if (nowOf(ctx) - run.savedMicros < 1_000_000n) return resting;
+  if (resting) {
+    const now = JSON.parse(run.stateJson) as Floor["state"];
+    if (
+      now.powered === (powered(ctx, line) ?? true) &&
+      (now.cooled !== false) === (cooled(ctx, line) ?? true)
+    )
+      return true;
+  }
+  settleLine(ctx, line.id);
+  return false;
+}
 /** A person looks at the lines around them: bring the crates up to now. A line
  * that has come to rest costs nothing. */
 export function lookAtFactory(ctx: Context) {
@@ -1046,22 +1218,7 @@ export function lookAtFactory(ctx: Context) {
     freeMachines(ctx, line);
     closeMachineBoxes(ctx, line);
     noteSeen(ctx, line.id);
-    const run = ctx.db.factoryRun.lineId.find(line.id);
-    if (!run || nowOf(ctx) - run.savedMicros < 1_000_000n) continue;
-    const resting =
-      run.restMicros &&
-      run.savedMicros >= run.restMicros &&
-      !run.turns.length &&
-      !run.coolTurns.length;
-    if (resting) {
-      const now = JSON.parse(run.stateJson) as Floor["state"];
-      if (
-        now.powered === (powered(ctx, line) ?? true) &&
-        (now.cooled !== false) === (cooled(ctx, line) ?? true)
-      )
-        continue;
-    }
-    settleLine(ctx, line.id);
+    bringUpToDate(ctx, line);
   }
 }
 
@@ -1291,105 +1448,112 @@ export function placeFactoryLine(
   args: { operationId: string; instanceId: string; designId: string },
 ) {
   record(ctx, args, "place-factory-line", () => {
-    const { db } = ctx;
-    const { instanceId } = args;
     const design = lineDesign(args.designId);
     if (!design) return fail("No such line");
-    const spot: Spot =
-      stationSpot(ctx, instanceId, design) ??
-      shipSpot(ctx, instanceId, design) ??
-      fail("Unknown station or ship");
-    const { x, y, deckId, roomId } = spot;
-    const id = lineIdOf(instanceId, design.id);
-    if (db.factoryLine.id.find(id)) fail("This line is already there");
-    const own = lineObstacles(id, design.layout, [x, y]);
-    const xs = own.flatMap(({ vertices }) => vertices.map(([px]) => px));
-    const ys = own.flatMap(({ vertices }) => vertices.map(([, py]) => py));
-    for (const person of spot.people)
-      if (
-        person.x > Math.min(...xs) - 0.5 &&
-        person.x < Math.max(...xs) + 0.5 &&
-        person.y > Math.min(...ys) - 0.5 &&
-        person.y < Math.max(...ys) + 0.5
-      )
-        fail("Someone stands there");
-    for (const { vertices } of own) {
-      const [[x0, y0], , [x1, y1]] = vertices;
-      for (let px = x0 + CLEAR_M; px < x1; px += CLEAR_M * 2)
-        for (let py = y0 + CLEAR_M; py < y1; py += CLEAR_M * 2)
-          if (spot.clear && !spot.clear(px, py))
-            fail("Something stands in the way");
-    }
-    const bins: Floor["state"]["bins"] = {};
-    for (const crate of design.crates) {
-      const containerId = `${id}/${crate.store}`;
-      const at = design.layout.stores.find((s) => s.id === crate.store)!;
-      addCrate(ctx, {
-        containerId,
-        lineId: id,
-        storeId: crate.store,
-        name: crate.name,
-        at: [x + at.x, y + at.y],
-        access: [x + crate.access[0], y + crate.access[1]],
-        place: { ...spot, instanceId },
-      });
-      // A ship crate follows the cargo access of its ship.
-      if (roomId) {
-        // A wipe of all ships leaves the policies of station crates behind.
-        db.stationContainerPolicy.containerId.delete(containerId);
-        db.stationContainerPolicy.insert({
-          containerId,
-          stationId: instanceId,
-          roomId,
-          transferPolicy: crate.policy ?? "read_only",
-          unitPriceCredits: 0n,
-          lesseeCharacterId: "",
-          revision: 1n,
-          updatedMicros: nowOf(ctx),
-        });
-      }
-      bins[crate.store] = { stock: {}, capacity: 0, lanes: crate.lanes };
-    }
-    const floor = createFloor(
-      catalog(),
-      design.layout,
-      design.orders,
-      bins,
-      "standard",
-      lineTanks(design),
-    );
-    // Each person says for themselves what a public machine makes.
-    if (design.public)
-      floor.state.orders = Object.fromEntries(
-        design.layout.machines.map(({ id }) => [
-          id,
-          { batches: 0, done: 0, stopped: true },
-        ]),
-      );
-    db.factoryLine.insert({
-      id,
-      instanceId,
-      deckId,
-      designId: design.id,
-      name: design.name,
-      x,
-      y,
-      layoutJson: JSON.stringify(design.layout),
-      createdMicros: nowOf(ctx),
-    });
-    db.factoryRun.insert({
-      lineId: id,
-      stateJson: saveLine(floor),
-      stockJson: "{}",
-      savedMicros: nowOf(ctx),
-      restMicros: 0n,
-      turns: [],
-      coolTurns: [],
-    });
-    spot.makeRoom?.();
-    settleLine(ctx, id, () => {});
-    return { lineId: id };
+    return { lineId: standLine(ctx, args.instanceId, design) };
   });
+}
+/** Put up a line; its place is free. */
+export function standLine(
+  ctx: Context,
+  instanceId: string,
+  design: LineDesign,
+) {
+  const { db } = ctx;
+  const spot: Spot =
+    stationSpot(ctx, instanceId, design) ??
+    shipSpot(ctx, instanceId, design) ??
+    fail("Unknown station or ship");
+  const { x, y, deckId, roomId } = spot;
+  const id = lineIdOf(instanceId, design.id);
+  if (db.factoryLine.id.find(id)) fail("This line is already there");
+  const own = lineObstacles(id, design.layout, [x, y]);
+  const xs = own.flatMap(({ vertices }) => vertices.map(([px]) => px));
+  const ys = own.flatMap(({ vertices }) => vertices.map(([, py]) => py));
+  for (const person of spot.people)
+    if (
+      person.x > Math.min(...xs) - 0.5 &&
+      person.x < Math.max(...xs) + 0.5 &&
+      person.y > Math.min(...ys) - 0.5 &&
+      person.y < Math.max(...ys) + 0.5
+    )
+      fail("Someone stands there");
+  for (const { vertices } of own) {
+    const [[x0, y0], , [x1, y1]] = vertices;
+    for (let px = x0 + CLEAR_M; px < x1; px += CLEAR_M * 2)
+      for (let py = y0 + CLEAR_M; py < y1; py += CLEAR_M * 2)
+        if (spot.clear && !spot.clear(px, py))
+          fail("Something stands in the way");
+  }
+  const bins: Floor["state"]["bins"] = {};
+  for (const crate of design.crates) {
+    const containerId = `${id}/${crate.store}`;
+    const at = design.layout.stores.find((s) => s.id === crate.store)!;
+    addCrate(ctx, {
+      containerId,
+      lineId: id,
+      storeId: crate.store,
+      name: crate.name,
+      at: [x + at.x, y + at.y],
+      access: [x + crate.access[0], y + crate.access[1]],
+      place: { ...spot, instanceId },
+    });
+    // A ship crate follows the cargo access of its ship.
+    if (roomId) {
+      // A wipe of all ships leaves the policies of station crates behind.
+      db.stationContainerPolicy.containerId.delete(containerId);
+      db.stationContainerPolicy.insert({
+        containerId,
+        stationId: instanceId,
+        roomId,
+        transferPolicy: crate.policy ?? "read_only",
+        unitPriceCredits: 0n,
+        lesseeCharacterId: "",
+        revision: 1n,
+        updatedMicros: nowOf(ctx),
+      });
+    }
+    bins[crate.store] = { stock: {}, capacity: 0, lanes: crate.lanes };
+  }
+  const floor = createFloor(
+    catalog(),
+    design.layout,
+    design.orders,
+    bins,
+    "standard",
+    lineTanks(design),
+  );
+  // Each person says for themselves what a public machine makes.
+  if (design.public)
+    floor.state.orders = Object.fromEntries(
+      Object.keys(floor.state.plants).map((id) => [
+        id,
+        { batches: 0, done: 0, stopped: true },
+      ]),
+    );
+  db.factoryLine.insert({
+    id,
+    instanceId,
+    deckId,
+    designId: design.id,
+    name: design.name,
+    x,
+    y,
+    layoutJson: JSON.stringify(design.layout),
+    createdMicros: nowOf(ctx),
+  });
+  db.factoryRun.insert({
+    lineId: id,
+    stateJson: saveLine(floor),
+    stockJson: "{}",
+    savedMicros: nowOf(ctx),
+    restMicros: 0n,
+    turns: [],
+    coolTurns: [],
+  });
+  spot.makeRoom?.();
+  settleLine(ctx, id, () => {});
+  return id;
 }
 /** Take a line away with everything in it. On a station all of it belongs to the
  * station; aboard a ship somebody has to empty the crates first. */
@@ -1456,6 +1620,17 @@ export function supplyFactoryLine(
       const takes = bin?.lanes?.flat() ?? FACTORY_GOODS_IDS;
       if (!store || !bin || !takes.includes(args.definitionId))
         return fail("This crate does not take these goods");
+      // No belt goes through the crate of a yard, so the line counts no room in it.
+      if (!bin.capacity) {
+        added = addToCrate(
+          ctx,
+          store.containerId,
+          args.definitionId,
+          args.quantity,
+        );
+        if (!added) fail("The crate is full");
+        return;
+      }
       added = Math.min(
         args.quantity,
         bin.capacity - Object.values(bin.stock).reduce((sum, n) => sum + n, 0),
@@ -1524,11 +1699,10 @@ export function setFactoryMachineDamaged(
       if (!state.plants[args.machineId]) fail("No such machine");
       const others = (state.broken ?? []).filter((id) => id !== args.machineId);
       state.broken = args.damaged ? [...others, args.machineId] : others;
-      if (args.damaged) state.status[args.machineId] = "damaged";
-      else if (state.status[args.machineId] === "damaged")
-        state.status[args.machineId] = state.plants[args.machineId].job
-          ? "working"
-          : "starved";
+      if (!args.damaged) wakeRepaired(state, args.machineId);
+      else
+        for (const id of lanesOf(state, args.machineId))
+          state.status[id] = "damaged";
     });
     if (!floor) fail("No such line");
     return { machine: args.machineId, damaged: args.damaged };
@@ -1564,7 +1738,9 @@ export function damageFactoryMachineByShot(
 
   let outcome: ReturnType<typeof damageMachineInFloor>;
   let nextLayout: FactoryLayout | undefined;
+  let lanes: string[] = [];
   settleLine(ctx, lineId, (floor) => {
+    lanes = lanesOf(floor.state, machineId);
     outcome = damageMachineInFloor(floor, machineId, damage, buildCost, {
       keepDestroyed: isStationOwned,
       nowMs: Number(nowOf(ctx) / 1000n),
@@ -1583,7 +1759,8 @@ export function damageFactoryMachineByShot(
     shotAtStationProperty(ctx, cause.actorId);
 
   if (outcome.destroyed && nextLayout) {
-    ctx.db.factoryOrder.id.delete(orderIdOf(lineId, machineId));
+    for (const id of lanes)
+      ctx.db.factoryOrder.id.delete(orderIdOf(lineId, id));
     if (buildRow) {
       delete paid[machineId];
       ctx.db.factoryBuild.lineId.update({

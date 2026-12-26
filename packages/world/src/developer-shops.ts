@@ -20,6 +20,8 @@ import {
 import { requireDeveloper } from "./developer";
 import type { Context } from "./developer-drafts";
 import { readEconomy } from "./developer-economy";
+import { noteStationClosed, setStationState } from "./station-state";
+import { patrolOf } from "./developer-patrols";
 import { moveStock, shelfRow, shopKeyOf } from "./station-economy";
 
 type Db = Context["db"];
@@ -38,13 +40,13 @@ const nowOn = (ctx: Context, stationId: string, shelf: Shelf) =>
 /** A shop takes no more than this from players and ships either. */
 const mostOn = ({ offer }: Shelf) => offer.full * SHOP_STOCK.most;
 
-/** Stations with shops, and what lies on their shelves now. */
+/** The stations, what lies on the shelves of their shops now, and their patrol ships. */
 export function developerShops(ctx: Context): string {
   requireDeveloper(ctx, "developer.edit");
   const { db } = ctx;
   readEconomy(db);
   return JSON.stringify({
-    stations: [...db.stationPlanHost.iter()].flatMap(
+    stations: [...db.stationPlanHost.iter()].map(
       ({ stationId, name, planId, planRevision }) => {
         const shops = new Map<
           string,
@@ -74,21 +76,18 @@ export function developerShops(ctx: Context): string {
               ...{ full: offer.full, most: mostOn(shelf) },
             });
           }
-        return shops.size
-          ? [
-              {
-                ...{ id: stationId, name, planId, planRevision },
-                shops: [...shops.values()],
-              },
-            ]
-          : [];
+        return {
+          ...{ id: stationId, name, planId, planRevision },
+          shops: [...shops.values()],
+          patrol: patrolOf(ctx, stationId),
+        };
       },
     ),
   } satisfies DeveloperShops);
 }
 
 /** The words, warnings and grounds that a change collects. */
-interface Notes {
+export interface Notes {
   readonly ctx: Context;
   readonly operationId: string;
   readonly lines: string[];
@@ -101,6 +100,11 @@ type Change<K extends DeveloperChange["do"]> = Extract<
 >;
 export type ShopEffect =
   | { did: "shop"; id: string; before: Change<"shop"> }
+  | {
+      did: "station-state";
+      id: string;
+      before: Change<"station-state">;
+    }
   | { did: "stock"; id: string; before: Change<"stock"> };
 
 const hostOf = (db: Db, stationId: string) =>
@@ -125,6 +129,7 @@ export function openShop(w: Notes, change: Change<"shop">): ShopEffect {
   if (db.stationShopState.shopKey.find(row.shopKey))
     db.stationShopState.shopKey.update(row);
   else db.stationShopState.insert(row);
+  noteStationClosed(w.ctx, change.id);
   w.lines.push(
     change.open
       ? `${shop.name} on ${host.name} opens`
@@ -134,6 +139,33 @@ export function openShop(w: Notes, change: Change<"shop">): ShopEffect {
     w.warnings.push("Every player notices this");
   w.basis.push(change.id, shop.id, before);
   return { did: "shop", id: change.id, before: { ...change, open: before } };
+}
+/** The panels, the doors and the lines on the floor of a station follow this. */
+export function callStation(
+  w: Notes,
+  change: Change<"station-state">,
+): ShopEffect {
+  const { db } = w.ctx,
+    host = hostOf(db, change.id),
+    now = db.stationState.stationId.find(change.id)?.level,
+    before = now === "alert" || now === "evacuation" ? now : "normal";
+  if (before === change.level) fail(`${host.name} is in that state already`);
+  setStationState(w.ctx, change.id, { level: change.level, by: "developer" });
+  w.lines.push(
+    {
+      normal: `All clear on ${host.name}`,
+      alert: `Alert on ${host.name}: the panels warn`,
+      evacuation: `Everybody out of ${host.name}: panels lead to the ships, doors on the way open, shops stop trading`,
+    }[change.level],
+  );
+  if (change.level !== "normal" && host.stage === "public")
+    w.warnings.push("Every player notices this");
+  w.basis.push(change.id, before);
+  return {
+    did: "station-state",
+    id: change.id,
+    before: { ...change, level: before },
+  };
 }
 export function setStock(w: Notes, change: Change<"stock">): ShopEffect {
   const { ctx } = w,

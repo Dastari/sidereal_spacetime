@@ -7,12 +7,7 @@
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { DEFAULT_FIELD_RESPAWN_SECONDS } from "@sidereal/content/asteroid-fields";
 import { MINING_LIMITS, veinAppearanceForMaterial } from "@sidereal/sim/mining";
-import {
-  CARVING,
-  mayPart,
-  oreInCell,
-  rockInside,
-} from "@sidereal/sim/rock-carving";
+import { CARVING, mayPart, oreInCell } from "@sidereal/sim/rock-carving";
 import {
   bareStone,
   bite,
@@ -45,9 +40,9 @@ import {
   isCarved,
   isPieceId,
   loosenParts,
-  mineralsOf,
   rockForm,
 } from "./rock-pieces";
+import { oreIn } from "./rock-secrets";
 import { spawnMiningPiece } from "./salvage";
 import { shipMotionOf } from "./ship-motion";
 
@@ -143,7 +138,7 @@ function settle(
     options = {
       nowMicros: now,
       respawnSeconds,
-      blocked: placeTaken(ctx, systemId, rock.id),
+      blocked: placeTaken(ctx, systemId, rock),
     },
     before = readRockVeins(rock, state),
     lumps: (Spot & { materialId: string; units: number })[] = [],
@@ -187,7 +182,7 @@ function settle(
   if (isCarved(rock, frame.radius)) {
     const hit = firstCell(left, grid.n, form.inFrame(spot), { x: 0, y: 0 });
     if (hit < 0) return 0;
-    const inside = rockInside(rock.seed, frame.radius, mineralsOf(rock)),
+    const inside = oreIn(ctx.db, found, frame.radius),
       hole = crater(inside, left, hit, damage);
     if (!hole.cells.length) return damage;
     damage = hole.damage;

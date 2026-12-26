@@ -1,5 +1,12 @@
 import { expect, it } from "vitest";
-import { stationStructure } from "../packages/sim/src/station-structure";
+import { KEYSTONE_FURNISH } from "../packages/content/src/station-furnish";
+import { KEYSTONE_PLAN as plan } from "../packages/content/src/station-plan";
+import { shopLayout } from "../packages/content/src/station-shop-layout";
+import { STATION_SHOPS } from "../packages/content/src/station-shops";
+import {
+  stationStructure,
+  wingToStation,
+} from "../packages/sim/src/station-structure";
 import { WAY_TO_THE_PANEL } from "./station-power-smoke";
 import { roundFurniture } from "./station-smoke-route";
 
@@ -44,4 +51,27 @@ it("goes down the stair to the power console, and does not stop short", () => {
     // Straight down: a way round the stair stays on the upper deck.
     if (i === foot - 1) expect(route).toEqual([to]);
   });
+});
+
+it("leads from the till of every Keystone shop to all it shows", () => {
+  const shut: string[] = [];
+  for (const shop of STATION_SHOPS) {
+    const layout =
+        shop.planId === plan.id && !shop.closed
+          ? shopLayout({ plan, furnish: KEYSTONE_FURNISH }, shop)
+          : undefined,
+      desk = layout?.desks.find(({ service }) => service === "shop");
+    if (!layout || !desk) continue;
+    const wing = plan.wings.find(({ id }) => id === layout.wing)!,
+      till = wingToStation(wing, desk.at);
+    // One place of each shelf: the others are beside it.
+    for (const { id, at, reachM, slot } of layout.displays) {
+      if (slot !== 1) continue;
+      const to = wingToStation(wing, at),
+        end = roundFurniture(station, layout.deck, till, to).at(-1) ?? till,
+        left = Math.hypot(end[0] - to[0], end[1] - to[1]);
+      if (left > reachM) shut.push(`${shop.id}: ${id} ${left.toFixed(1)} m`);
+    }
+  }
+  expect(shut).toEqual([]);
 });

@@ -1,0 +1,936 @@
+{
+  "sha256": "82dfbd9d2ef827e49f4a3c648324fbcc8220329e6aadbcaead57571fb3796804",
+  "bytes": 584528,
+  "pieces": [
+    {
+      "id": "drive.rcs.t2.md",
+      "sha256": "82c9a4d602d0b1c5ddbe564d235c473f04aa0bf6dc0c3fe7b923734cd2cd92d4",
+      "bytes": 87420,
+      "triangles": 1076,
+      "exits": [
+        [
+          -0.2225,
+          -0.963,
+          -0.1985,
+          0.19188
+        ],
+        [
+          -0.2225,
+          -0.963,
+          0.1985,
+          0.19188
+        ],
+        [
+          0.2225,
+          -0.963,
+          -0.1985,
+          0.19188
+        ],
+        [
+          0.2225,
+          -0.963,
+          0.1985,
+          0.19188
+        ]
+      ]
+    },
+    {
+      "id": "far.drive.rcs.t2.md",
+      "sha256": "698dbc8b9a9994eaf53f6bb39d7f928fbd47345a6e93009f29037d38f29ff6c5",
+      "bytes": 82236,
+      "triangles": 1000,
+      "exits": [
+        [
+          -0.2225,
+          -0.963,
+          -0.1985,
+          0.19188
+        ],
+        [
+          -0.2225,
+          -0.963,
+          0.1985,
+          0.19188
+        ],
+        [
+          0.2225,
+          -0.963,
+          -0.1985,
+          0.19188
+        ],
+        [
+          0.2225,
+          -0.963,
+          0.1985,
+          0.19188
+        ]
+      ]
+    },
+    {
+      "id": "drive.rcs.t2.sm",
+      "sha256": "be5f5eb8f111c3dbd06cd6c377f60b34b6c48cdef31eebfbe2dabda18a4d26a5",
+      "bytes": 47876,
+      "triangles": 524,
+      "exits": [
+        [
+          0,
+          -0.4815,
+          0,
+          0.28781999999999996
+        ]
+      ]
+    },
+    {
+      "id": "far.drive.rcs.t2.sm",
+      "sha256": "3744a08c9add9a7efff4b863ed767501981c570e72bb8e5937cb063bfe2a61f8",
+      "bytes": 44632,
+      "triangles": 484,
+      "exits": [
+        [
+          0,
+          -0.4815,
+          0,
+          0.28781999999999996
+        ]
+      ]
+    },
+    {
+      "id": "drive.rcs.t3.md",
+      "sha256": "f8ec83639dab77b1f202f3cdfcc0389075ecae8966fcc917d07c0f324e889d15",
+      "bytes": 95224,
+      "triangles": 1204,
+      "exits": [
+        [
+          -0.2225,
+          -0.927,
+          -0.1985,
+          0.18681
+        ],
+        [
+          -0.2225,
+          -0.927,
+          0.1985,
+          0.18681
+        ],
+        [
+          0.2225,
+          -0.927,
+          -0.1985,
+          0.18681
+        ],
+        [
+          0.2225,
+          -0.927,
+          0.1985,
+          0.18681
+        ]
+      ]
+    },
+    {
+      "id": "far.drive.rcs.t3.md",
+      "sha256": "4f2473cbfc9b3a360bc47be0da523af67c6d7e1fe2a2352d90af1737d8eb33e1",
+      "bytes": 84692,
+      "triangles": 1056,
+      "exits": [
+        [
+          -0.2225,
+          -0.927,
+          -0.1985,
+          0.18681
+        ],
+        [
+          -0.2225,
+          -0.927,
+          0.1985,
+          0.18681
+        ],
+        [
+          0.2225,
+          -0.927,
+          -0.1985,
+          0.18681
+        ],
+        [
+          0.2225,
+          -0.927,
+          0.1985,
+          0.18681
+        ]
+      ]
+    },
+    {
+      "id": "drive.rcs.t3.sm",
+      "sha256": "70154e1f31956bf9c4c7fe8d0257d0942c99df992ab2ea541ca764626d7a27cd",
+      "bytes": 55708,
+      "triangles": 652,
+      "exits": [
+        [
+          0,
+          -0.4635,
+          0,
+          0.280215
+        ]
+      ]
+    },
+    {
+      "id": "far.drive.rcs.t3.sm",
+      "sha256": "cbade96f55f8d04fc5b2b5180dea8a5c87857554756a86a571849bc848ca5ffc",
+      "bytes": 47116,
+      "triangles": 540,
+      "exits": [
+        [
+          0,
+          -0.4635,
+          0,
+          0.280215
+        ]
+      ]
+    },
+    {
+      "id": "drive.rcs.t4.md",
+      "sha256": "c08263c263e179f326e3dfbaad7cc863f19fd964ff5ea0b9ec2d2ae8cb4ed151",
+      "bytes": 98048,
+      "triangles": 1236,
+      "exits": [
+        [
+          -0.2225,
+          -0.887,
+          -0.1985,
+          0.18252000000000002
+        ],
+        [
+          -0.2225,
+          -0.887,
+          0.1985,
+          0.18252000000000002
+        ],
+        [
+          0.2225,
+          -0.887,
+          -0.1985,
+          0.18252000000000002
+        ],
+        [
+          0.2225,
+          -0.887,
+          0.1985,
+          0.18252000000000002
+        ]
+      ]
+    },
+    {
+      "id": "far.drive.rcs.t4.md",
+      "sha256": "4cf6a3455fab1a943558bb8ff906bf4e2bd8f1d52dc1f5a075067fb325913772",
+      "bytes": 81232,
+      "triangles": 992,
+      "exits": [
+        [
+          -0.2225,
+          -0.887,
+          -0.1985,
+          0.18252000000000002
+        ],
+        [
+          -0.2225,
+          -0.887,
+          0.1985,
+          0.18252000000000002
+        ],
+        [
+          0.2225,
+          -0.887,
+          -0.1985,
+          0.18252000000000002
+        ],
+        [
+          0.2225,
+          -0.887,
+          0.1985,
+          0.18252000000000002
+        ]
+      ]
+    },
+    {
+      "id": "drive.rcs.t4.sm",
+      "sha256": "97d15f70d2293e8f300ada5977804e51fb83720c909d7646f13efa8255dc7421",
+      "bytes": 53920,
+      "triangles": 612,
+      "exits": [
+        [
+          0,
+          -0.4435,
+          0,
+          0.27378
+        ]
+      ]
+    },
+    {
+      "id": "far.drive.rcs.t4.sm",
+      "sha256": "5d1ac778d87ece5ef48d82dac888283c1c9313d7bd38b8fe16018eff86827979",
+      "bytes": 43648,
+      "triangles": 476,
+      "exits": [
+        [
+          0,
+          -0.4435,
+          0,
+          0.27378
+        ]
+      ]
+    },
+    {
+      "id": "drive.rcs.t5.md",
+      "sha256": "c986af7b09369b3d7326277c4c15060a88a776d59f630f2cb440ac47c738bbf9",
+      "bytes": 123240,
+      "triangles": 1548,
+      "exits": [
+        [
+          -0.2225,
+          -0.854,
+          -0.1985,
+          0.178035
+        ],
+        [
+          -0.2225,
+          -0.854,
+          0.1985,
+          0.178035
+        ],
+        [
+          0.2225,
+          -0.854,
+          -0.1985,
+          0.178035
+        ],
+        [
+          0.2225,
+          -0.854,
+          0.1985,
+          0.178035
+        ]
+      ]
+    },
+    {
+      "id": "far.drive.rcs.t5.md",
+      "sha256": "261028360917ff74d7c2f6507102976e241d50945f296fb6814c0a745c06fff1",
+      "bytes": 93536,
+      "triangles": 1112,
+      "exits": [
+        [
+          -0.2225,
+          -0.854,
+          -0.1985,
+          0.178035
+        ],
+        [
+          -0.2225,
+          -0.854,
+          0.1985,
+          0.178035
+        ],
+        [
+          0.2225,
+          -0.854,
+          -0.1985,
+          0.178035
+        ],
+        [
+          0.2225,
+          -0.854,
+          0.1985,
+          0.178035
+        ]
+      ]
+    },
+    {
+      "id": "drive.rcs.t5.sm",
+      "sha256": "61154ae171ba8f8501733083c5f86e7b443be0ceef6ac8cd8c7cdba17e3635d6",
+      "bytes": 61920,
+      "triangles": 708,
+      "exits": [
+        [
+          0,
+          -0.427,
+          0,
+          0.26705249999999997
+        ]
+      ]
+    },
+    {
+      "id": "far.drive.rcs.t5.sm",
+      "sha256": "c0609b20336a6fac010a3dfaecafdaabb5d393ea3df01c332468984c4c3489e6",
+      "bytes": 48012,
+      "triangles": 524,
+      "exits": [
+        [
+          0,
+          -0.427,
+          0,
+          0.26705249999999997
+        ]
+      ]
+    },
+    {
+      "id": "drive.resonance-drive.aurelian.t2.lg",
+      "sha256": "fc4577d643555bea243e81bf494a2c5eca5a580df12c8d963161ff31d6c48d83",
+      "bytes": 107904,
+      "triangles": 1408,
+      "exits": [
+        [
+          0,
+          -3.61125,
+          0.7124999999999999,
+          0.6642
+        ],
+        [
+          -0.6900000000000001,
+          -3.61125,
+          -0.48,
+          0.658296
+        ],
+        [
+          0.6900000000000001,
+          -3.61125,
+          -0.48,
+          0.658296
+        ]
+      ]
+    },
+    {
+      "id": "far.drive.resonance-drive.aurelian.t2.lg",
+      "sha256": "5e36b56327ae8c69f4882baa2e4499e70d2eb165bc8e1eb36a9956be1d728bab",
+      "bytes": 99496,
+      "triangles": 1272,
+      "exits": [
+        [
+          0,
+          -3.61125,
+          0.7124999999999999,
+          0.6642
+        ],
+        [
+          -0.6900000000000001,
+          -3.61125,
+          -0.48,
+          0.658296
+        ],
+        [
+          0.6900000000000001,
+          -3.61125,
+          -0.48,
+          0.658296
+        ]
+      ]
+    },
+    {
+      "id": "drive.resonance-drive.aurelian.t2.md",
+      "sha256": "5d684c7bee1e4fc92f974f61e09dc4e83dd5c2fe10ddbe8223208658b7aa9bbe",
+      "bytes": 86052,
+      "triangles": 1096,
+      "exits": [
+        [
+          -0.46,
+          -2.527875,
+          0,
+          0.45264
+        ],
+        [
+          0.46,
+          -2.527875,
+          0,
+          0.45264
+        ]
+      ]
+    },
+    {
+      "id": "far.drive.resonance-drive.aurelian.t2.md",
+      "sha256": "2d2cf1c2989525bbb4b1d4ea750b1d3b0be83e3f5192190b77aa11a00ba1a40b",
+      "bytes": 79840,
+      "triangles": 996,
+      "exits": [
+        [
+          -0.46,
+          -2.527875,
+          0,
+          0.45264
+        ],
+        [
+          0.46,
+          -2.527875,
+          0,
+          0.45264
+        ]
+      ]
+    },
+    {
+      "id": "drive.resonance-drive.aurelian.t2.sm",
+      "sha256": "25d6a7092401a6968b4d0a87ee7d0fd65a969b52f1f2de27dec7a73a57f1056e",
+      "bytes": 64204,
+      "triangles": 784,
+      "exits": [
+        [
+          0,
+          -1.36746,
+          0,
+          0.4674
+        ]
+      ]
+    },
+    {
+      "id": "far.drive.resonance-drive.aurelian.t2.sm",
+      "sha256": "a83b51a6f00110120b3f079924f3898d2f8317aadad0c69fa091f60980c3d415",
+      "bytes": 60176,
+      "triangles": 720,
+      "exits": [
+        [
+          0,
+          -1.36746,
+          0,
+          0.4674
+        ]
+      ]
+    },
+    {
+      "id": "drive.resonance-drive.aurelian.t3.lg",
+      "sha256": "bfd4cb5bcb486de454308ad265caa09da9101114c1e711dfc2f79cf98f15f261",
+      "bytes": 109156,
+      "triangles": 1432,
+      "exits": [
+        [
+          0,
+          -3.4762500000000003,
+          0.7124999999999999,
+          0.6466500000000001
+        ],
+        [
+          -0.6900000000000001,
+          -3.4762500000000003,
+          -0.48,
+          0.640902
+        ],
+        [
+          0.6900000000000001,
+          -3.4762500000000003,
+          -0.48,
+          0.640902
+        ]
+      ]
+    },
+    {
+      "id": "far.drive.resonance-drive.aurelian.t3.lg",
+      "sha256": "38b45eab1fac803fc8824374fc8ab710feae60e05460299f18911cebeef0c59b",
+      "bytes": 101168,
+      "triangles": 1296,
+      "exits": [
+        [
+          0,
+          -3.4762500000000003,
+          0.7124999999999999,
+          0.6466500000000001
+        ],
+        [
+          -0.6900000000000001,
+          -3.4762500000000003,
+          -0.48,
+          0.640902
+        ],
+        [
+          0.6900000000000001,
+          -3.4762500000000003,
+          -0.48,
+          0.640902
+        ]
+      ]
+    },
+    {
+      "id": "drive.resonance-drive.aurelian.t3.md",
+      "sha256": "3cbfc29459139247f2d85b5534b72eda30eb602f59b32e1e41b2ebf8b660eca6",
+      "bytes": 87316,
+      "triangles": 1120,
+      "exits": [
+        [
+          -0.46,
+          -2.4333750000000003,
+          0,
+          0.44051999999999986
+        ],
+        [
+          0.46,
+          -2.4333750000000003,
+          0,
+          0.44051999999999986
+        ]
+      ]
+    },
+    {
+      "id": "far.drive.resonance-drive.aurelian.t3.md",
+      "sha256": "7c8f8bef743e6240925172d926e0cf16a0a55f6a3655ef635ea7475f0ef86c0d",
+      "bytes": 81520,
+      "triangles": 1020,
+      "exits": [
+        [
+          -0.46,
+          -2.4333750000000003,
+          0,
+          0.44051999999999986
+        ],
+        [
+          0.46,
+          -2.4333750000000003,
+          0,
+          0.44051999999999986
+        ]
+      ]
+    },
+    {
+      "id": "drive.resonance-drive.aurelian.t3.sm",
+      "sha256": "f6d6dbfa08be76573f9139691dfcec5531ce81ddc185823b113598507d7d1ecf",
+      "bytes": 65468,
+      "triangles": 808,
+      "exits": [
+        [
+          0,
+          -1.31634,
+          0,
+          0.45504999999999995
+        ]
+      ]
+    },
+    {
+      "id": "far.drive.resonance-drive.aurelian.t3.sm",
+      "sha256": "74aa224f9f9be9c733b7644d9244b36b49ca2cb7afb48bdb712f1a06e0811240",
+      "bytes": 61852,
+      "triangles": 744,
+      "exits": [
+        [
+          0,
+          -1.31634,
+          0,
+          0.45504999999999995
+        ]
+      ]
+    },
+    {
+      "id": "drive.resonance-drive.aurelian.t4.lg",
+      "sha256": "23b655bef1b69873a21cf0b46e7dd74b4cd97ed8642e5682efe507ec65ca19ac",
+      "bytes": 118080,
+      "triangles": 1568,
+      "exits": [
+        [
+          0,
+          -3.32625,
+          0.7124999999999999,
+          0.6318
+        ],
+        [
+          -0.6900000000000001,
+          -3.32625,
+          -0.48,
+          0.6261840000000001
+        ],
+        [
+          0.6900000000000001,
+          -3.32625,
+          -0.48,
+          0.6261840000000001
+        ]
+      ]
+    },
+    {
+      "id": "far.drive.resonance-drive.aurelian.t4.lg",
+      "sha256": "e3b6ecaa9004be3b8071ee32617299b5e4dca05ac458336ece30665529c7882f",
+      "bytes": 101276,
+      "triangles": 1312,
+      "exits": [
+        [
+          0,
+          -3.32625,
+          0.7124999999999999,
+          0.6318
+        ],
+        [
+          -0.6900000000000001,
+          -3.32625,
+          -0.48,
+          0.6261840000000001
+        ],
+        [
+          0.6900000000000001,
+          -3.32625,
+          -0.48,
+          0.6261840000000001
+        ]
+      ]
+    },
+    {
+      "id": "drive.resonance-drive.aurelian.t4.md",
+      "sha256": "7d07796342e2042ba4c791a5ba808023829a3f938272c4d1860f1a05e8b4ef55",
+      "bytes": 96232,
+      "triangles": 1256,
+      "exits": [
+        [
+          -0.46,
+          -2.328375,
+          0,
+          0.41983999999999994
+        ],
+        [
+          0.46,
+          -2.328375,
+          0,
+          0.41983999999999994
+        ]
+      ]
+    },
+    {
+      "id": "far.drive.resonance-drive.aurelian.t4.md",
+      "sha256": "0defd4d4d46a1bf41ff50b541425791b8eb0b0a8b75ec66e888eb2ea4da1a68f",
+      "bytes": 81616,
+      "triangles": 1036,
+      "exits": [
+        [
+          -0.46,
+          -2.328375,
+          0,
+          0.41983999999999994
+        ],
+        [
+          0.46,
+          -2.328375,
+          0,
+          0.41983999999999994
+        ]
+      ]
+    },
+    {
+      "id": "drive.resonance-drive.aurelian.t4.sm",
+      "sha256": "c13b0a98ff190d779cc99a830a686858aaec54f9b33c33818b8bbf7d39d872be",
+      "bytes": 74376,
+      "triangles": 944,
+      "exits": [
+        [
+          0,
+          -1.2595399999999999,
+          0,
+          0.4446
+        ]
+      ]
+    },
+    {
+      "id": "far.drive.resonance-drive.aurelian.t4.sm",
+      "sha256": "5995cd8004942282dd391144893c855c5fbfffd98a09204abe07b0ff9fa91076",
+      "bytes": 61944,
+      "triangles": 760,
+      "exits": [
+        [
+          0,
+          -1.2595399999999999,
+          0,
+          0.4446
+        ]
+      ]
+    },
+    {
+      "id": "drive.resonance-drive.aurelian.t5.lg",
+      "sha256": "320f44aa22e715750c8804b91da9210d57bc9552066085397ab387a82b1534e7",
+      "bytes": 147704,
+      "triangles": 1968,
+      "exits": [
+        [
+          0,
+          -3.2025,
+          0.7124999999999999,
+          0.616275
+        ],
+        [
+          -0.6900000000000001,
+          -3.2025,
+          -0.48,
+          0.5973299999999998
+        ],
+        [
+          0.6900000000000001,
+          -3.2025,
+          -0.48,
+          0.5973299999999998
+        ]
+      ]
+    },
+    {
+      "id": "far.drive.resonance-drive.aurelian.t5.lg",
+      "sha256": "73e843d0017005e67f5bed69e0d2cef5b09195d13b28c710775d57d9de120b7d",
+      "bytes": 121080,
+      "triangles": 1568,
+      "exits": [
+        [
+          0,
+          -3.2025,
+          0.7124999999999999,
+          0.616275
+        ],
+        [
+          -0.6900000000000001,
+          -3.2025,
+          -0.48,
+          0.5973299999999998
+        ],
+        [
+          0.6900000000000001,
+          -3.2025,
+          -0.48,
+          0.5973299999999998
+        ]
+      ]
+    },
+    {
+      "id": "drive.resonance-drive.aurelian.t5.md",
+      "sha256": "cc68bdbd4585e341fff891ee428f3b4d03acb048dc67a775c190b6c061bb229d",
+      "bytes": 120112,
+      "triangles": 1584,
+      "exits": [
+        [
+          -0.46,
+          -2.24175,
+          0,
+          0.39821999999999996
+        ],
+        [
+          0.46,
+          -2.24175,
+          0,
+          0.39821999999999996
+        ]
+      ]
+    },
+    {
+      "id": "far.drive.resonance-drive.aurelian.t5.md",
+      "sha256": "78aa1ea6865e494c7d29e257af305f01b26dcd87e3c10ed25f18807c6876bd7a",
+      "bytes": 98776,
+      "triangles": 1268,
+      "exits": [
+        [
+          -0.46,
+          -2.24175,
+          0,
+          0.39821999999999996
+        ],
+        [
+          0.46,
+          -2.24175,
+          0,
+          0.39821999999999996
+        ]
+      ]
+    },
+    {
+      "id": "drive.resonance-drive.aurelian.t5.sm",
+      "sha256": "570c952ffdeb540f95d1341a9e31a4d39cce727a15c8297788e638643ec049fd",
+      "bytes": 92540,
+      "triangles": 1200,
+      "exits": [
+        [
+          0,
+          -1.21268,
+          0,
+          0.433675
+        ]
+      ]
+    },
+    {
+      "id": "far.drive.resonance-drive.aurelian.t5.sm",
+      "sha256": "7bba70231f2e7f7c9e6e7765bd5339c4090cfecbc6af0db7fa288494e0d74586",
+      "bytes": 76472,
+      "triangles": 968,
+      "exits": [
+        [
+          0,
+          -1.21268,
+          0,
+          0.433675
+        ]
+      ]
+    }
+  ],
+  "parts": {
+    "rcs.t2.md": {
+      "sha256": "fe56d1c6ed70b77b2e7004514db3991308645a5d1e08305e61fac731aa30eb2b",
+      "model": "82c9a4d602d0b1c5ddbe564d235c473f04aa0bf6dc0c3fe7b923734cd2cd92d4"
+    },
+    "rcs.t2.sm": {
+      "sha256": "42479941c1d344e26ee31175b0e13c8f026d6db7d1b1abca6594aa1bfbaabd35",
+      "model": "be5f5eb8f111c3dbd06cd6c377f60b34b6c48cdef31eebfbe2dabda18a4d26a5"
+    },
+    "rcs.t3.md": {
+      "sha256": "df3fb266a521d806a19b968be9b63618c1e96962a880909edf8e6b4d4e662b52",
+      "model": "f8ec83639dab77b1f202f3cdfcc0389075ecae8966fcc917d07c0f324e889d15"
+    },
+    "rcs.t3.sm": {
+      "sha256": "68214c9fd9be2555dd616cd51e829224572325d915110234d990d0e6c35ebcfc",
+      "model": "70154e1f31956bf9c4c7fe8d0257d0942c99df992ab2ea541ca764626d7a27cd"
+    },
+    "rcs.t4.md": {
+      "sha256": "b38c855d3615fa405e7f6b31f3f7700be5f697d21015be063ac96fc524254e03",
+      "model": "c08263c263e179f326e3dfbaad7cc863f19fd964ff5ea0b9ec2d2ae8cb4ed151"
+    },
+    "rcs.t4.sm": {
+      "sha256": "34e1b99c764e4341921ebb9c377cf6b9a5543cac57907e7086e01b64b971eb8d",
+      "model": "97d15f70d2293e8f300ada5977804e51fb83720c909d7646f13efa8255dc7421"
+    },
+    "rcs.t5.md": {
+      "sha256": "3a396fef9665283dee175c65a81c660715bf82c518739bda3c2ee7a140dbea6b",
+      "model": "c986af7b09369b3d7326277c4c15060a88a776d59f630f2cb440ac47c738bbf9"
+    },
+    "rcs.t5.sm": {
+      "sha256": "fef019be1d4aadc022a9d79e1b9d9bf6b897641f3a85a21a506e3666776e5401",
+      "model": "61154ae171ba8f8501733083c5f86e7b443be0ceef6ac8cd8c7cdba17e3635d6"
+    },
+    "resonance-drive.aurelian.t2.lg": {
+      "sha256": "aded1481b2a7318e17cd4ea07ca22d3757ee90c01c2fc068762f3533bb319517",
+      "model": "fc4577d643555bea243e81bf494a2c5eca5a580df12c8d963161ff31d6c48d83"
+    },
+    "resonance-drive.aurelian.t2.md": {
+      "sha256": "6c0e4d0a7d26aee4daea97a3d803993ade1f83b02ba0b936d6bc875df4c47aa6",
+      "model": "5d684c7bee1e4fc92f974f61e09dc4e83dd5c2fe10ddbe8223208658b7aa9bbe"
+    },
+    "resonance-drive.aurelian.t2.sm": {
+      "sha256": "2fc46c481c51de16d3f0bfba6befb175ca79ca6bfcabd8102431f59ce651ae2a",
+      "model": "25d6a7092401a6968b4d0a87ee7d0fd65a969b52f1f2de27dec7a73a57f1056e"
+    },
+    "resonance-drive.aurelian.t3.lg": {
+      "sha256": "ba1de3e9416df13214a6a081047dace146a9c6eb5c2304d26748f096d447af3f",
+      "model": "bfd4cb5bcb486de454308ad265caa09da9101114c1e711dfc2f79cf98f15f261"
+    },
+    "resonance-drive.aurelian.t3.md": {
+      "sha256": "99472f3876a21d91b16096a0aa6eaa34e656f5e460de86d2442c850664446bf7",
+      "model": "3cbfc29459139247f2d85b5534b72eda30eb602f59b32e1e41b2ebf8b660eca6"
+    },
+    "resonance-drive.aurelian.t3.sm": {
+      "sha256": "0dd0095448894affd4862b23e61481c7a5434cf1748db611c4112e038dec1689",
+      "model": "f6d6dbfa08be76573f9139691dfcec5531ce81ddc185823b113598507d7d1ecf"
+    },
+    "resonance-drive.aurelian.t4.lg": {
+      "sha256": "f0f070922e8f7f74a2eff27500352401cea2b8ed5137862efd407ec6c0727dfb",
+      "model": "23b655bef1b69873a21cf0b46e7dd74b4cd97ed8642e5682efe507ec65ca19ac"
+    },
+    "resonance-drive.aurelian.t4.md": {
+      "sha256": "55c3082ba07e3803479af35eeb7787420d4e272693f79dbe500e5a8d100e066e",
+      "model": "7d07796342e2042ba4c791a5ba808023829a3f938272c4d1860f1a05e8b4ef55"
+    },
+    "resonance-drive.aurelian.t4.sm": {
+      "sha256": "0738fa14636066edeaf88e766fe3a2e95c8cf98a4242b1db50c4ce2c80c17573",
+      "model": "c13b0a98ff190d779cc99a830a686858aaec54f9b33c33818b8bbf7d39d872be"
+    },
+    "resonance-drive.aurelian.t5.lg": {
+      "sha256": "039c1cfb3a13038a6967563d65ec2da2eabe616b955e613c27f1e4e034082f91",
+      "model": "320f44aa22e715750c8804b91da9210d57bc9552066085397ab387a82b1534e7"
+    },
+    "resonance-drive.aurelian.t5.md": {
+      "sha256": "73390ba5d08a573b1e3ff00b2d5f5f4c5e320d8ad43647989eb37c7b89d62559",
+      "model": "cc68bdbd4585e341fff891ee428f3b4d03acb048dc67a775c190b6c061bb229d"
+    },
+    "resonance-drive.aurelian.t5.sm": {
+      "sha256": "835bf54e5ffb9a096eb4733cb35ef41a72b51189f76ddf0e6f7416225fd888dc",
+      "model": "570c952ffdeb540f95d1341a9e31a4d39cce727a15c8297788e638643ec049fd"
+    }
+  }
+}

@@ -44,7 +44,6 @@ import { stationHullModel } from "@sidereal/sim/station-hull";
 import { AUTO_TRANSIT_DISTANCE, courseError } from "@sidereal/sim/supercruise";
 import { activeCharacterFor } from "./active-character";
 import {
-  FIELD_FLIGHT_PLANE_MARGIN_M,
   fieldRocksAlong,
   massiveFieldRocksAlong,
   rockInCircle,
@@ -55,6 +54,12 @@ import type { resolveShipFlightDefinition } from "./construction-flight-resolver
 import type world from "./index";
 import * as inputControl from "./input-control";
 import { isShipInAnyGate } from "./jump-drive";
+import {
+  isOwnStation,
+  ownStationKnownTo,
+  ownStationRadiusM,
+  ownStationsIn,
+} from "./own-station";
 import {
   isShipOutOfFuel,
   pilotHoldsHelm,
@@ -86,6 +91,7 @@ import { endField } from "./supercruise";
 import { berthHoldsShip } from "@sidereal/sim/station-docking";
 import { berthClaimOf, isShipClamped } from "./station-berths";
 import { leaveStationBerth } from "./station-docking";
+import { lockAhead, lockOf, lockSteering } from "./own-station-docking";
 import { poseOf, stationKnownTo } from "./station-plan-host";
 import { stationStructureFor } from "./station-plans";
 import { knownGates, lookOf } from "./transit-gate";
@@ -129,6 +135,7 @@ function takenOver(
   docked: (ctx: Context, shipId: string) => boolean,
 ) {
   const { db } = ctx;
+  if (isOwnStation(db, shipId)) return "A station stays where it is";
   if (docked(ctx, shipId)) return "Docked";
   if (isShipInAnyGate(db, shipId)) return "A jump gate has the ship";
   const drive = db.shipJumpDrive.shipId.find(shipId);
@@ -211,6 +218,13 @@ function inTheWay(
   }
   for (const gate of knownGates(db, systemId, owner))
     add(gate, gateRadiusM(lookOf(gate)));
+  for (const station of ownStationsIn(db, systemId))
+    if (
+      station.shipId !== shipId &&
+      station.shipId !== exceptStation &&
+      ownStationKnownTo(db, station.shipId, owner)
+    )
+      add(station.motion, ownStationRadiusM(db, station.shipId));
   for (const { x, y, reachM } of radiatingStars(db, systemId))
     found.push({ x, y, hullM: reachM, radius: own + reachM });
   if (ends.length)
@@ -318,7 +332,6 @@ function placeToStop(
       ...keptFree(db, systemId, shipId),
       ...fieldRocksAlong(
         ...([db, systemId, wanted, wanted, own + 100] as const),
-        FIELD_FLIGHT_PLANE_MARGIN_M,
       ).map(({ x, y, radius }) => ({ x, y, hullM: radius })),
     ];
   for (const { other, lies, hullM } of [
@@ -517,6 +530,16 @@ export function startDocking(
     ...{ stage: "Docking", dock: berth.claim.berthKey, legX, legY },
   });
 }
+/** The same at a station that a player owns, to the lock with the shortest way. */
+export function startLockDocking(
+  ctx: Context,
+  { sequence, stationId }: { sequence: bigint; stationId: string },
+  docked: (ctx: Context, shipId: string) => boolean,
+) {
+  const order = mayOrder(ctx, sequence, docked),
+    { dock, ...goal } = lockAhead(ctx, order.actor, order.motion, stationId);
+  giveOrder(ctx, order, goal, sequence, { stage: "Docking", dock });
+}
 /** "Undock for me": the same service on the way out. The station lets the ship go as always, flies it
  * straight out until it is clear of the others, and gives it back to the pilot. */
 export function startUndocking(
@@ -670,10 +693,22 @@ export function autopilotStep(
       if (inField) return { throttle: 1, turn: 0, sprint: true };
       if (order.dock) {
         const { dock } = order,
-          solid = inTheWay(db, ship.systemId, shipId, dock.split("/")[0]),
-          way = order.leaves
-            ? undockSteering(ctx, order, ship, definition, solid)
-            : dockSteering(ctx, order, ship, definition, solid);
+          lock = lockOf(order),
+          solid = inTheWay(
+            ...([db, ship.systemId, shipId] as const),
+            lock?.stationId ?? dock.split("/")[0],
+          ),
+          way = lock
+            ? lockSteering(ctx, order, ship, definition, solid)
+            : order.leaves
+              ? undockSteering(ctx, order, ship, definition, solid)
+              : dockSteering(ctx, order, ship, definition, solid);
+        if (!way && docked(ctx, shipId))
+          return void save(endedOrder(order, "Docked"));
+        if (!way && lock) {
+          stopping(order, "The lock is no longer free");
+          return still;
+        }
         if (!way) {
           stopping(order, `Berth ${dock.split("/")[1]} is no longer kept`);
           return still;
@@ -717,8 +752,6 @@ export function autopilotStep(
       if (stepStarts(now, 1_000_000n) && makesNoWay(order, ship, now)) {
         const rock = rockInCircle(
           ...([db, ship.systemId, ship, own + ROCK_ROOM_M] as const),
-          undefined,
-          FIELD_FLIGHT_PLANE_MARGIN_M,
         );
         stopping(
           order,

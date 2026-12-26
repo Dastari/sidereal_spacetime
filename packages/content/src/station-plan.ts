@@ -1,5 +1,8 @@
 import type { StationFurnish } from "./station-furnish";
 import type { StationPeople } from "./station-posts";
+import type { Crane, Gantry } from "./gantry";
+import type { CameraLook } from "./camera-looks";
+import type { ScreenTheme } from "./world-screens";
 import keystone from "./station-keystone.v1.json";
 import { LANDING_PAD, landingPadSize } from "./landing-pads";
 import { recordStationBaseRevision } from "./station-base-revision";
@@ -87,6 +90,8 @@ export interface StationRoom {
    * the Common Watch, say. The inside of the room wears that faction's paint.
    * It gives no rights. */
   factionId?: string;
+  /** Its screens and signs look different from those of the station. */
+  screenTheme?: ScreenTheme;
   name: string;
   /** Printed on the door plate, for example 2-M1. */
   code: string;
@@ -242,6 +247,10 @@ export interface StationPlan {
   /** For developer-published revisions, the shipped authored revision this draft came from (fallback for services, cameras, furnishing). */
   baseRevision?: number;
   name: string;
+  /** The look of its screens and signs. A room or a device may differ. */
+  screenTheme?: ScreenTheme;
+  /** The look of its camera pictures, when it is not the one of its faction. */
+  cameraLook?: CameraLook;
   status: string;
   districts: StationDistrict[];
   deckPitchM: number;
@@ -257,6 +266,9 @@ export interface StationPlan {
   fixtures: StationFixture[];
   outside?: StationOutsideItem[];
   cargoBays?: StationCargoBay[];
+  /** Raised walkways and cranes (#1823). */
+  gantries?: Gantry[];
+  cranes?: Crane[];
   /** The service "docking control": it flies a ship with a berth in, when its pilot asks. Read it
    * through `hasDockingControl`. */
   dockingControl?: boolean;
@@ -475,12 +487,15 @@ const CLOSED = ["H1", "H2", "H3", "ORE", "REFIT"],
       .map(({ room }) => room),
   );
 /** The rooms of a pad carry its name on their signs, as the helm and the list of berths say it. */
-const PAD_SIGNS: Record<string, Pick<StationRoom, "name" | "code">> = {
+const PAD_SIGNS: Record<string, Partial<Pick<StationRoom, "name" | "code">>> = {
   "pad-bay-P1": { name: "Landing pad P1", code: "2-P1" },
   "pad-bay-P2": { name: "Landing pad P2", code: "2-P2" },
   "own-hangar-P1": { name: "Your hangar", code: "B-P1" },
   "own-hangar-P2": { name: "Your hangar", code: "B-P2" },
   "hangar-way-2": { name: "To pad P2", code: "B-F4" },
+  // Signs show what follows the dash: two rooms of the Proving Ground were P1 and P2.
+  lobby: { code: "2-P9" },
+  ready: { code: "2-P10" },
 };
 /**
  * And with nothing but the pads, the collars, the gates and the cargo bay for ships (owner, 2026-12-26).
@@ -663,10 +678,37 @@ export function stationPlanErrors(plan: StationPlan): string[] {
     fixture: plan.fixtures,
     outside: plan.outside ?? [],
     "cargo bay": plan.cargoBays ?? [],
+    gantry: plan.gantries ?? [],
+    crane: plan.cranes ?? [],
     emitter: (plan.cargoBays ?? []).flatMap(({ emitters }) => emitters),
   }))
     if (new Set(list.map(({ id }) => id)).size !== list.length)
       errors.push(`duplicate ${name} id`);
+  const within = ([x0, y0, x1, y1]: StationRect, roomId: string) => {
+    const r = rooms.get(roomId)?.rect;
+    return !!r && x0 >= r[0] && y0 >= r[1] && x1 <= r[2] && y1 <= r[3];
+  };
+  for (const { id, room, floors, stairs, cabins = [] } of plan.gantries ?? []) {
+    const boxes = [
+      ...floors,
+      ...stairs.map(({ rect }) => rect),
+      ...cabins.map(({ at: [x, y] }): StationRect => [x, y, x + 3, y + 3]),
+    ];
+    if (boxes.some((box) => box.some((v) => !Number.isInteger(v))))
+      errors.push(`${id} is off the 1 m grid`);
+    if (boxes.some((box) => !within(box, room)))
+      errors.push(`${id} leaves its room`);
+    if (!stairs.length) errors.push(`nobody gets up to ${id}`);
+  }
+  for (const { id, room, kind, field, at } of plan.cranes ?? []) {
+    const box: StationRect | undefined =
+      kind === "bridge" || kind === "dock"
+        ? field
+        : at && [at[0], at[1], at[0], at[1]];
+    if (!box) errors.push(`${id} has no place`);
+    // The rails of a dock crane run along the quay, its boom over the ship.
+    else if (!within(box, room)) errors.push(`${id} leaves its room`);
+  }
   const solid = plan.rooms.filter(({ kind }) => kind !== "void");
   solid.forEach((a, i) => {
     if (a.rect.some((v) => !Number.isInteger(v)))

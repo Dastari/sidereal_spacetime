@@ -107,6 +107,7 @@ import { gridStorageOf, otherStorageOf, whereNotOnGrid } from "./grid-storage";
 import { isShipLockedInTransit } from "./gate-hold";
 import { wakeShip, wakeShipPower } from "./ship-rest";
 import { assertShipSizeAllowed } from "./hull-plans";
+import { assertTechnologyAllowed } from "./ship-technology";
 import { commitPin, itemDefinitions } from "./item-definitions";
 import { payFitted } from "./progression";
 import { repairMount } from "./ship-mount-repair";
@@ -1504,6 +1505,7 @@ export function startShipBuildQueue(
   const commands = readOrder(args.commandsJson, plannedRev);
   const after = designAfter(berthed, commands);
   assertShipSizeAllowed(ctx, actor.id, design.sizeClass, after.sizeClass);
+  assertTechnologyAllowed(ctx, actor.id, design, after);
   berthFitAfter(db, shipId, after, catalog);
   const order = shipOrder(design, after, catalog);
   if (changesNothing(order, design, after)) fail("Nothing would change");

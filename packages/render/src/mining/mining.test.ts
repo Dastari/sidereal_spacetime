@@ -2,12 +2,8 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
-import {
-  ASTEROID_MINERALS,
-  buildAsteroid,
-  seams,
-} from "../environment/asteroid-voxel";
 import { createMining, type MiningSceneState } from ".";
 import {
   bite,
@@ -16,7 +12,9 @@ import {
   partCircle,
   rockGrid,
 } from "@sidereal/sim/rock-pieces";
-import type { RockBody, RockForm } from "./rocks";
+import { rockInside } from "@sidereal/sim/rock-carving";
+import { toldOre } from "@sidereal/sim/rock-sight";
+import { cutCells, type RockBody, type RockForm } from "./rocks";
 
 let engine: NullEngine, scene: Scene;
 beforeAll(() => {
@@ -72,43 +70,11 @@ const rock: RockBody = {
       },
     ],
   });
-const rockMeshes = () =>
-  scene.meshes.filter(({ name }) => name === "voxel-asteroid");
+const rockMeshes = () => scene.meshes.filter(({ name }) => name === "rock");
 
-it("shows every ore on top of a rock, from near and from afar", () => {
-  for (const resolution of [8, 14, 20])
-    for (const mineral of ASTEROID_MINERALS)
-      for (let seed = 0; seed < 8; seed++) {
-        const { colors, normals } = buildAsteroid({
-            seed,
-            resolution,
-            mineral,
-          }),
-          [r, g, b] = seams[mineral],
-          seen = normals.filter((up, i) =>
-            mineral === "crystal"
-              ? up > 0.05 && up < 0.95
-              : i % 3 === 1 &&
-                up > 0 &&
-                Math.abs(
-                  colors[((i - 1) / 3) * 4]! /
-                    colors[((i - 1) / 3) * 4 + 2]! /
-                    (r / b) -
-                    1,
-                ) < 0.01 &&
-                Math.abs(
-                  colors[((i - 1) / 3) * 4 + 1]! /
-                    colors[((i - 1) / 3) * 4 + 2]! /
-                    (g / b) -
-                    1,
-                ) < 0.01,
-          );
-        expect(seen.length, `${mineral} ${resolution} ${seed}`).toBeGreaterThan(
-          0,
-        );
-      }
-});
-
+/** Of the body that a mesh belongs to. */
+const standsAt = ({ parent }: (typeof scene.meshes)[number]) =>
+  (parent!.parent as TransformNode).position.x;
 const frame = (
   mining: ReturnType<typeof createMining>,
   bodies: readonly RockBody[],
@@ -130,7 +96,8 @@ it("cuts the rock under a beam, and the last bit of it falls to dust", () => {
   // The server takes an empty rock away: it flies apart, in place from the first picture on.
   frame(mining, [far], { beams: [], rocks: [] });
   expect(rockMeshes().length).toBeGreaterThan(2);
-  for (const mesh of rockMeshes()) expect(mesh.scaling.x).toBeGreaterThan(5);
+  for (const { parent } of rockMeshes())
+    expect((parent as TransformNode).scaling.x).toBeGreaterThan(0.9);
   for (let i = 0; i < 100; i++) frame(mining, [far], { beams: [], rocks: [] });
   expect(rockMeshes()).toHaveLength(0);
   expect(scene.meshes.filter((mesh) => mesh.isEnabled())).toHaveLength(0);
@@ -162,7 +129,7 @@ it("shows the pieces of a broken rock where it was, lets them drift to their pla
   const off = () =>
     Math.max(
       ...bodies.map(({ x }) =>
-        Math.min(...rockMeshes().map((m) => Math.abs(m.position.x - x))),
+        Math.min(...rockMeshes().map((m) => Math.abs(standsAt(m) - x))),
       ),
     );
   expect(off()).toBeGreaterThan(1);
@@ -178,4 +145,59 @@ it("does not break a rock that only went out of view", () => {
   mining.bodies([], { beams: [], rocks: [] }, origin, 0.05, false);
   expect(rockMeshes()).toHaveLength(0);
   mining.dispose();
+});
+
+it("cuts a cell out of a large rock without another picture of the rest", () => {
+  const mining = createMining(scene, () => {}),
+    big: RockBody = { ...rock, id: "big", y: 70, radius: 50, heading: 0 },
+    { n, solid } = rockGrid(big.seed, big.radius),
+    { vein } = rockInside(big.seed, big.radius, ["titanium", "ice"]),
+    left = solid.slice(),
+    carve = (): MiningSceneState => ({
+      beams: [],
+      rocks: [
+        {
+          ...{ id: "big", left: 90, total: 100 },
+          form: {
+            ...{ cellsLeft: packCells(left), rockRadius: 50 },
+            ...{ frameX: 0, frameY: 70, fromX: 0, fromY: 70 },
+            minerals: "titanium,ice",
+            ...toldOre(vein, { n, solid }, left),
+          },
+        },
+      ],
+    });
+  // It is prepared as soon as the ship is near, and the environment draws it until then.
+  expect(frame(mining, [{ ...big, y: 170 }], { beams: [], rocks: [] })).toEqual(
+    ["big"],
+  );
+  expect(rockMeshes()).toHaveLength(0);
+  for (const k of [...solid.keys()].filter((k) => solid[k]).slice(0, 4))
+    left[k] = 0;
+  expect(frame(mining, [big], carve())).toEqual([]);
+  frame(mining, [big], carve());
+  const before = new Set(rockMeshes());
+  expect(before.size).toBeGreaterThan(10);
+  left[[...left.keys()].find((k) => left[k])!] = 0;
+  frame(mining, [big], carve());
+  const kept = rockMeshes().filter((mesh) => before.has(mesh));
+  expect(rockMeshes()).toHaveLength(before.size);
+  expect(kept.length).toBeGreaterThan(before.size / 2);
+  expect(kept.length).toBeLessThan(before.size);
+  expect(n).toBe(40);
+  mining.dispose();
+}, 60_000);
+
+it("a crater glows however large it is, and the part that came loose with it does not", () => {
+  const before = grid.solid.slice(),
+    solid = [...before.keys()].filter((k) => before[k]),
+    crater = solid.slice(60, 100),
+    part = solid.slice(0, 30),
+    now = before.slice(),
+    own = new Uint8Array(before.length);
+  for (const k of [...crater, ...part]) now[k] = 0;
+  for (const k of part) own[k] = 1;
+  const { gone, hit } = cutCells(before, now, grid, [packCells(own)]);
+  expect(gone).toHaveLength(70);
+  expect(hit).toEqual(crater);
 });

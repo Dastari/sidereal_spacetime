@@ -10,7 +10,8 @@ import { serverSeconds } from "./station-docking";
 type Db = Pick<
   DbConnection["db"],
   "ownStationWarnings" | "ownStationCautions" | "visibleStations"
->;
+> &
+  Partial<Pick<DbConnection["db"], "visibleOwnStations">>;
 /** Long enough to read. */
 const WORD_MS = 9_000;
 const hostOf = (db: Db, id: string) =>
@@ -19,7 +20,8 @@ const nameOf = (db: Db, id: string) => {
   const host = hostOf(db, id);
   return host
     ? hostedStation(host)?.plan.name
-    : STAR_SYSTEMS.find(({ depot }) => depot.id === id)?.depot.name;
+    : (db.visibleOwnStations?.shipId.find(id)?.name ??
+        STAR_SYSTEMS.find(({ depot }) => depot.id === id)?.depot.name);
 };
 /** The last thing a station said. */
 function wordNotice(db: Db, nowMs: number): StationWayNotice | undefined {

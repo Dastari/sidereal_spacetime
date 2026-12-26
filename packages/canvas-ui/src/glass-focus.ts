@@ -7,7 +7,7 @@
  * and gamepad D-pad/A/B/bumpers with disabled-item skipping and focus-visible rings.
  */
 import { uiTheme } from "@sidereal/ui/theme";
-import { controlCornerCut } from "./component-state";
+import { controlCornerCut, outlinePath } from "./component-state";
 import type { Rect } from "./layout";
 import type { CanvasUI, GridNavigation } from "./toolkit";
 
@@ -312,16 +312,7 @@ export function drawGlassFocusRing(
   const tone = options.tone ?? colors.primary;
   const c = ui.ctx;
   c.save();
-  c.beginPath();
-  c.moveTo(x + cut, y);
-  c.lineTo(x + w - cut, y);
-  c.lineTo(x + w, y + cut);
-  c.lineTo(x + w, y + h - cut);
-  c.lineTo(x + w - cut, y + h);
-  c.lineTo(x + cut, y + h);
-  c.lineTo(x, y + h - cut);
-  c.lineTo(x, y + cut);
-  c.closePath();
+  outlinePath(c, x, y, w, h, cut);
 
   c.strokeStyle = focusVisible ? tone : colors.border;
   c.lineWidth = focusVisible ? uiTheme.frame.focusWidth : 1;

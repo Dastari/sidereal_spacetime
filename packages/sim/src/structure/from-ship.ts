@@ -15,7 +15,7 @@ import {
 } from "@sidereal/content/ship-prefab";
 import { CONSTRUCTION_GRAMMAR } from "@sidereal/content/construction-grammar";
 import { prefabById } from "@sidereal/content/prefabs";
-import { SHIP_THEMES } from "@sidereal/content/ship-themes";
+import { SHIP_SLOGANS, SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { SHIP_STRUTS } from "@sidereal/content/ship-landing";
 import { shownMarkings } from "@sidereal/content/display-names";
 import { TEXELS, type Pt2 } from "./layers";
@@ -400,8 +400,10 @@ export function structureOfShip(
     ...(cockpitOf(doc) && { cockpit: cockpitOf(doc) }),
     ...(hasHood(doc) && { tub: tubOf(doc, catalog) }),
     ...(doc.role === "Gun platform" && { fort: true }),
+    ...(doc.station && { station: true }),
     ...(doc.theme === "aurelian" && { crystals: true }),
     ...(doc.theme === "riftjack" && { patched: true }),
+    ...(SHIP_SLOGANS[doc.theme] && { words: true }),
     ...(HOLLOWS[doc.theme] && { works: HOLLOWS[doc.theme] }),
     floor: FLOOR,
     wall: cut ?? CONSTRUCTION_GRAMMAR.deck.wallTopTexels,

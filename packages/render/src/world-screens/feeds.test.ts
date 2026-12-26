@@ -1,0 +1,171 @@
+import { expect, test } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
+import type { Camera } from "@babylonjs/core/Cameras/camera";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import type { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
+import "@babylonjs/core/Materials/standardMaterial";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { Scene } from "@babylonjs/core/scene";
+import {
+  createCameraFeeds,
+  FEED_EVERY_MS,
+  FEED_GAP_MS,
+  feedAim,
+  feedPixels,
+  nextFeed,
+} from "./feeds";
+
+test("the large picture runs smoothly and no small one is forgotten", () => {
+  const turns = Array.from({ length: 4 }, (_, i) => ({
+      id: `cam-${i}`,
+      everyMs: i ? FEED_EVERY_MS.small : FEED_EVERY_MS.main,
+      drawnAt: -Infinity,
+      count: 0,
+      longest: 0,
+    })),
+    seconds = 10;
+  // Sixty frames a second, and never two pictures in one of them.
+  let last = -Infinity;
+  for (let now = 0; now < seconds * 1000; now += 1000 / 60) {
+    if (now - last < FEED_GAP_MS) continue;
+    const turn = nextFeed(turns, now);
+    if (!turn) continue;
+    if (turn.count) turn.longest = Math.max(turn.longest, now - turn.drawnAt);
+    turn.drawnAt = last = now;
+    turn.count++;
+  }
+  // Slow on purpose: two to five pictures a second are enough for a camera.
+  expect(turns[0]!.count / seconds).toBeGreaterThanOrEqual(3);
+  expect(turns[0]!.count / seconds).toBeLessThanOrEqual(5);
+  for (const { count, longest } of turns.slice(1)) {
+    expect(count / seconds).toBeGreaterThan(1.4);
+    expect(longest).toBeLessThan(800);
+  }
+  expect(
+    turns.reduce((sum, { count }) => sum + count, 0) / seconds,
+  ).toBeLessThanOrEqual(10.5);
+});
+
+test("the lens goes to the people in the room, close enough to make them out", () => {
+  const pose = { x: 0, y: 0, z: 2.6, yaw: 0 },
+    empty = feedAim(pose),
+    far = feedAim({ ...pose, people: [{ x: 3, y: 12, z: 0 }] }),
+    two = feedAim({
+      ...pose,
+      people: [
+        { x: 3, y: 12, z: 0 },
+        { x: -3, y: 6, z: 0 },
+      ],
+    });
+  expect(far.fov).toBeLessThan(empty.fov * 0.6);
+  expect(far.yaw).toBeCloseTo(Math.atan2(3, 12), 1);
+  // Somebody of 1.8 m takes a quarter of the picture at least.
+  expect(1.8 / Math.hypot(3, 12) / far.fov).toBeGreaterThan(0.25);
+  expect(two.fov).toBeGreaterThan(far.fov);
+  // It does not look behind itself, and never wider than the lens goes.
+  const behind = feedAim({ ...pose, people: [{ x: 0.5, y: -4, z: 0 }] });
+  expect(Math.abs(behind.yaw)).toBeLessThan(0.8);
+});
+
+test("a picture stays on the glass while its camera changes to another size", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine);
+  scene.activeCamera = new FreeCamera("player", Vector3.Zero(), scene);
+  const feeds = createCameraFeeds(scene, new TransformNode("place", scene), {
+      pose: () => ({ room: "hall", x: 0, y: 0, z: 2.6, yaw: 0 }),
+      withRoom: (_, draw) => (draw([]), true),
+    }),
+    both = [
+      { id: "cam", shape: 16 / 9, main: false },
+      { id: "cam", shape: 16 / 9, main: true },
+    ];
+  expect(feeds.picture("cam", 16 / 9)).toBeUndefined();
+  feeds.frame(both, 1000);
+  const first = feeds.picture("cam", 16 / 9)!;
+  expect(first.getSize().width).toBe(384);
+  // On a small and a large glass at once: one camera, and it stays as it is.
+  for (let now = 1300; now < 3000; now += 300) feeds.frame(both, now);
+  expect(feeds.picture("cam", 16 / 9)).toBe(first);
+  // Somebody uses the large one: the old picture until the sharp one is there.
+  feeds.frame([{ id: "cam", shape: 16 / 9, main: true, close: true }], 3010);
+  const seen = feeds.picture("cam", 16 / 9)!;
+  feeds.frame([{ id: "cam", shape: 16 / 9, main: true, close: true }], 3400);
+  expect(seen.getSize().width).toBeGreaterThanOrEqual(384);
+  expect(feeds.picture("cam", 16 / 9)!.getSize().width).toBe(768);
+  expect(feeds.stats().feeds).toBe(1);
+  feeds.dispose();
+  engine.dispose();
+});
+
+test("what the player's camera leaves out is on no picture", () => {
+  const engine = new NullEngine(),
+    scene = new Scene(engine),
+    [sofa, blocker] = ["sofa", "glow-blocker"].map((name) =>
+      CreateBox(name, { size: 1 }, scene),
+    ) as [Mesh, Mesh];
+  scene.activeCamera = new FreeCamera("player", Vector3.Zero(), scene);
+  for (const box of [sofa, blocker]) box.position.set(0, 1.4, -5);
+  // Black, as large as the sofa and in the same place.
+  blocker.layerMask = 0;
+  const feeds = createCameraFeeds(scene, new TransformNode("place", scene), {
+      pose: () => ({ room: "hall", x: 0, y: 0, z: 2.6, yaw: 0 }),
+      withRoom: (_, draw) => (draw([sofa, blocker]), true),
+    }),
+    wanted = [{ id: "cam", shape: 16 / 9, main: true }];
+  let now = 1000;
+  while (!feeds.picture("cam", 16 / 9) && now < 9000)
+    feeds.frame(wanted, (now += 300));
+  let drawn: string[] = [];
+  const picture = feeds.picture("cam", 16 / 9) as RenderTargetTexture;
+  picture.onBeforeRenderObservable.add(() => {
+    drawn = picture.renderList!.map(({ name }) => name);
+  });
+  feeds.frame(wanted, now + 1000);
+  expect(drawn).toEqual(["sofa"]);
+  feeds.dispose();
+  engine.dispose();
+});
+
+test.each([16 / 9, 4 / 3, 1, 0.5, 2.2, 5])(
+  "a ball in the room is round on a glass of shape %f",
+  (shape) => {
+    const engine = new NullEngine(),
+      scene = new Scene(engine),
+      place = new TransformNode("place", scene);
+    scene.activeCamera = new FreeCamera("player", Vector3.Zero(), scene);
+    const feeds = createCameraFeeds(scene, place, {
+      pose: () => ({ room: "hall", x: 0, y: 0, z: 2.6, yaw: 0 }),
+      withRoom: (_, draw) => (draw([]), true),
+    });
+    // As large as the glass is and no matter which pixels it has.
+    const glass = { widthM: shape, heightM: 1 };
+    feeds.frame([{ id: "cam", shape, main: true }], 1000);
+    const picture = feeds.picture("cam", shape)!,
+      { width, height } = picture.getSize(),
+      eye = picture.activeCamera!;
+    // Half of a ball of one metre, eight metres before the lens, on the glass.
+    const middle = eye.position.add(eye.getForwardRay().direction.scale(8)),
+      at = (point: Vector3) => {
+        const p = Vector3.TransformCoordinates(
+          point,
+          eye.getViewMatrix(true).multiply(projection(eye, width / height)),
+        );
+        return [(p.x * glass.widthM) / 2, (p.y * glass.heightM) / 2] as const;
+      },
+      [x, y] = at(middle),
+      [right] = at(middle.add(eye.getDirection(Vector3.Right()))),
+      [, up] = at(middle.add(eye.getDirection(Vector3.Up())));
+    expect(Math.abs(right - x) / Math.abs(up - y)).toBeCloseTo(1, 1);
+    // About as many pixels for every shape.
+    const { width: w, height: h } = feedPixels("main", shape);
+    expect((w * h) / (384 * 216)).toBeCloseTo(1, 1);
+    feeds.dispose();
+    engine.dispose();
+  },
+);
+/** What the engine does for a picture of this shape. */
+const projection = (eye: Camera, aspect: number) =>
+  Matrix.PerspectiveFovRH(eye.fov, aspect, eye.minZ, eye.maxZ);

@@ -1,3 +1,4 @@
+import { canAppear } from "../appear-fade";
 import { formationBank } from "./compact-exterior";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -57,11 +58,11 @@ export function exteriorAdmissionKey(resolved: ResolvedExterior) {
 // Measured from the complete accepted flight cohorts; keys include document, catalog and art pins.
 const ADMISSION_RADII: Readonly<Record<string, number>> = {
   "512a744ba6c285ba3d0aca3e1a06fc7c811fb8de7e5e0b0cbbe96ef09ec588e5": 10.869251354164186,
-  "5ba1b298ccf5966e34ee8997b08cee7ac90f80d0864f02b1177b7ed1d5127ca3": 14.326548781894404,
+  e04df488b34c3fc4926c11893841ab1217576023009730d75666565e96ae197e: 14.326548781894404,
   "4b6164376445ef96dddf42f2a7ba407d3bf0f499abfb4d97b1454313849ce659": 21.02379604162864,
-  "3f6d93198a9f1845a314213f8fd59ce54fd8256f0cd4be29884e909c321c8423": 19.29378138157474,
-  e8e92ab8c47b1fe9b27b28fabf9698cb334d21d9eacb3f648b94f5331b68f8cf: 25.044959572736385,
-  "2a77c1347ce8a255dc7093c37d125f4fcdf86e9f100bf6be0ef17f14dfeca899": 28.622543562723422,
+  ccacf50cf4b4d91fc212a6ba87e6b78aa5eb89a9c88be4bf76b5e58e2522f71f: 19.29378138157474,
+  "873698e7f83ad5b403107b424eb3a27df495a25f3b2d866e5d232ba0b5fb8414": 25.044959572736385,
+  c82b9867401024d69181bc1a3a2d0b6497837aca1105acbfd8407d61ebce14a6: 28.622543562723422,
 };
 
 type Part = {
@@ -89,7 +90,9 @@ export async function loadDeferredExterior(
       : undefined;
   if (radius === undefined)
     return loadRemoteExteriorPrototype(scene, resolved, options);
-  const root = new TransformNode(`deferred-exterior:${resolved.key}`, scene);
+  const root = canAppear(
+    new TransformNode(`deferred-exterior:${resolved.key}`, scene),
+  );
   const frame = new TransformNode(`${root.name}:proxy-frame`, scene);
   frame.parent = root;
   const rotation = new Quaternion();

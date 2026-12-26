@@ -20,7 +20,7 @@ import { roomsOnRoof } from "./roof-cargo";
 import { hood } from "./hood";
 import { crystals } from "./crystals";
 import { jaws } from "./jaws";
-import { fort } from "./fort";
+import { fort, keel } from "./fort";
 import { stairsHousing, strutHousing } from "./landing";
 import { underside } from "./underside";
 import { house, noseInside, noseMate, withCockpit } from "./cockpit";
@@ -62,7 +62,11 @@ export function buildStructure(plain: StructureInput): BuiltStructure {
     }
   }
   if (input.fort && !inside) fort(out, input);
-  if (input.struts) underside(out, input);
+  if (input.struts || input.station) underside(out, input);
+  if (input.station) {
+    const hull = input.volumes.find(({ rooms }) => rooms);
+    if (hull) keel(out, hull.outline, hull.z[0] - (input.belly ?? 0));
+  }
   for (const strut of input.struts ?? []) strutHousing(out, strut);
   for (const stairs of input.stairs ?? []) stairsHousing(out, stairs);
   if (inside) {
@@ -152,14 +156,18 @@ function patches(input: StructureInput) {
       : layer;
   };
 }
-/** Only the leaves of its doors, closed: they move, so they are drawn alone. */
+/** Only the leaves of its doors, closed: they move, so they are drawn alone. With the
+ * lamps of the walls and doors, which light them. */
 export function structureLeaves(plain: StructureInput) {
   const out = empty(),
     input = withCockpit(plain),
     closed = { ...input, doorsOpen: 0 };
   for (const volume of input.volumes) hullSides(out, closed, volume);
   if (input.cut !== undefined) walls(out, closed);
-  return out.layers.filter(({ role }) => role === "leaf");
+  return {
+    layers: out.layers.filter(({ role }) => role === "leaf"),
+    lamps: out.lamps,
+  };
 }
 const empty = (): BuiltStructure => ({
   layers: [],
