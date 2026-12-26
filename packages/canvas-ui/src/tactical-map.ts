@@ -1,3 +1,4 @@
+import { fixedPicture } from "./ink";
 import { GUN_PLATFORM_NAME } from "@sidereal/content/display-names";
 import { chartWells, orbits, drawOrbits, gridStroke } from "./chart-gravity";
 import {
@@ -355,7 +356,7 @@ export function drawStationBeacon(
   c.lineTo(clamp(p.x, x + 12, x + w - 12), y < p.y ? y + h : y);
   c.stroke();
   if (!close && hull) {
-    c.drawImage(hull, p.x - 15, p.y - 15, 30, 30);
+    c.drawImage(fixedPicture(hull), p.x - 15, p.y - 15, 30, 30);
     c.beginPath();
     c.arc(p.x, p.y, 18, 0, Math.PI * 2);
     c.stroke();
@@ -644,6 +645,20 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     menu = undefined;
     if (menuIsOpen(ui, MENU)) closeMenu(ui);
   };
+  // Live contacts are pulled, unlike survey and navigation changes. Keep
+  // polling at 10 Hz, without redrawing the chart for another empty scan.
+  let lastScan = -1,
+    hadContacts = false;
+  function revision() {
+    if (view.moving) return String(performance.now());
+    if (!actions.chartContacts) return "map";
+    const tick = Math.floor(performance.now() / 100);
+    if (tick !== lastScan) {
+      lastScan = tick;
+      if (!hadContacts) hadContacts = actions.chartContacts().length > 0;
+    }
+    return hadContacts ? "scan" + tick : "map";
+  }
   function close() {
     dismiss();
     if (!scope) return;
@@ -809,6 +824,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     if (objective) targets.push(objective);
     const contacts = new Map<string, ChartContact>();
     const scanned = [...(actions.chartContacts?.() ?? [])];
+    hadContacts = scanned.length > 0;
     for (const echo of scanner?.echoes ?? []) {
       if (echo.platform && station) continue;
       if (
@@ -1055,7 +1071,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       c.fillStyle = MAP_PAPER;
       ring({ x: 0, y: 0 }, 14, tone);
       c.fill();
-      if (q.hull) c.drawImage(q.hull, -12, -12, 24, 24);
+      if (q.hull) c.drawImage(fixedPicture(q.hull), -12, -12, 24, 24);
       c.beginPath();
       c.moveTo(0, -19);
       c.lineTo(4, q.hull ? -14 : 6);
@@ -1405,7 +1421,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
     c.rotate((-(state.heading ?? 0) * Math.PI) / 180);
     ring({ x: 0, y: 0 }, 19, sea);
     const hull = actions.chartHull?.("ship");
-    if (hull) c.drawImage(hull, -15, -15, 30, 30);
+    if (hull) c.drawImage(fixedPicture(hull), -15, -15, 30, 30);
     c.beginPath();
     if (hull) {
       c.moveTo(0, -26);
@@ -1793,12 +1809,7 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
       return !!scope;
     },
     close,
-    revision: () =>
-      view.moving
-        ? String(performance.now())
-        : actions.chartContacts
-          ? "scan" + Math.floor(performance.now() / 100)
-          : "map",
+    revision,
     togglePilot,
     show,
     scroll(delta: number, x: number, y: number) {
