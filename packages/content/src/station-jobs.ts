@@ -1,5 +1,5 @@
 import type { ChitFaction } from "./currencies";
-import { sumNow } from "./economy-factors";
+import { defineSetting, economyFactors, sumNow } from "./economy-factors";
 
 /**
  * Jobs that a counter hands out (#716). A job is data; its rules are in `@sidereal/sim/station-jobs`.
@@ -35,6 +35,16 @@ export interface StationJob {
   waitMs: number;
   patrol: PatrolRules;
 }
+export const patrolMinutes = defineSetting({
+  id: "patrol-wait",
+  group: "Jobs",
+  name: "Time between patrols",
+  unit: "min",
+  base: 15,
+  min: 1,
+  max: 1440,
+  visible: true,
+});
 export const STATION_JOBS: readonly StationJob[] = [
   {
     id: "patrol-federation",
@@ -45,7 +55,9 @@ export const STATION_JOBS: readonly StationJob[] = [
     text: "Fly to four points around the station, slow down at each one, and report back here.",
     step: "Fly past four points around the station",
     pay: { credits: 600, chits: 20 },
-    waitMs: 15 * 60_000,
+    get waitMs() {
+      return patrolMinutes.read(economyFactors()) * 60_000;
+    },
     patrol: {
       points: 4,
       ringM: 1_500,

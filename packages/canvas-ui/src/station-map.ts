@@ -552,6 +552,7 @@ export function createStationMap(
     if (!target) guide = undefined;
   }
   const select = (room: string | undefined) => {
+    if (owner?.phone) owner.phone.closePlaces(owner);
     chosen = room;
     guideKey = "";
     const target = roomOf(room);
@@ -957,7 +958,11 @@ export function createStationMap(
     }
     const area = plan.districts.find((d) => d.id === room.district)!,
       told = !seenRoom(room.id);
-    drawText(ui, room.name, x, r.y + 10, { name: true, size: 20, width: w });
+    drawText(ui, room.name, x, r.y + 10, {
+      name: true,
+      size: 20,
+      width: ui.phone ? w - 58 : w,
+    });
     const distance = !here
       ? ""
       : room.id === here.room
@@ -992,7 +997,12 @@ export function createStationMap(
             : ["", palette.muted];
     if (line) drawText(ui, line, x, r.y + 61, { size: 16, color, width: w });
     if (!here) return;
-    const button = { x, y: r.y + r.h - 52, w, h: 40 };
+    const button = {
+      x,
+      y: r.y + r.h - (ui.phone ? 58 : 52),
+      w,
+      h: ui.phone ? 48 : 40,
+    };
     const top = r.y + (line ? 84 : 62);
     if (guide && button.y - top > 24) {
       const steps = told
@@ -1182,15 +1192,9 @@ export function createStationMap(
     });
   }
 
-  function drawBody(ui: CanvasUI, r: Rect, state: StationMapState) {
-    const { plan, here } = state;
-    const shown = deck ?? here?.deck ?? decksOf(state)[0] ?? 0;
-    const layout = stationMapLayout(r, stationSize(state), !!roomOf(chosen)),
-      { map, list: column, detail } = layout,
+  function drawPlaces(ui: CanvasUI, column: Rect, state: StationMapState) {
+    const { plan, here } = state,
       { x, w: side } = column;
-    turned = layout.turned;
-    drawBar(ui, { x: map.x, y: r.y, w: map.w, h: 40 }, map, state, shown);
-    drawMap(map, state, shown);
     drawSearchBox(
       ui,
       "station-map-search",
@@ -1303,6 +1307,25 @@ export function createStationMap(
         },
       },
     );
+  }
+  function drawBody(ui: CanvasUI, r: Rect, state: StationMapState) {
+    const { here } = state;
+    const shown = deck ?? here?.deck ?? decksOf(state)[0] ?? 0;
+    const layout = stationMapLayout(r, stationSize(state), !!roomOf(chosen)),
+      { map, list: column, detail } = layout;
+    turned = layout.turned;
+    if (ui.phone)
+      return ui.phone.stationPage(ui, r, !!roomOf(chosen), {
+        bar: (bar, map) => drawBar(ui, bar, map, state, shown),
+        plot: (map) => drawMap(map, state, shown),
+        list: (column) => drawPlaces(ui, column, state),
+        details: (detail) => drawDetail(ui, detail, state),
+        clear: () => select(undefined),
+      });
+
+    drawBar(ui, { x: map.x, y: r.y, w: map.w, h: 40 }, map, state, shown);
+    drawMap(map, state, shown);
+    drawPlaces(ui, column, state);
     drawDetail(ui, detail, state);
     if (layout.legend) drawLegend(ui, layout.legend, state);
   }

@@ -1,3 +1,4 @@
+import { tunedRow } from "./economy-factors";
 import type { InventoryDefinition } from "./inventory";
 import type { ItemStat } from "./item-rolls";
 
@@ -26,6 +27,12 @@ export interface Substance {
   /** Below zero: worse than without. */
   readonly comedown: SubstanceFigures;
 }
+const confiscated = tunedRow(
+  "contraband",
+  "Fines",
+  { value: 40 },
+  { value: ["Value per forbidden drink", "credits", 1, 10000] },
+);
 export const SUBSTANCES: readonly Substance[] = [
   {
     id: "contraband-bilgefire",
@@ -36,7 +43,9 @@ export const SUBSTANCES: readonly Substance[] = [
     width: 1,
     height: 2,
     massKg: 1.2,
-    value: 40,
+    get value() {
+      return confiscated.value;
+    },
     boostMs: 90_000,
     boost: { stun: 50, recovery: 50 },
     comedownMs: 240_000,
@@ -80,8 +89,24 @@ export interface LawStep {
 }
 export const LAW_STEPS: readonly LawStep[] = [
   { fine: 0, waitMs: 0 },
-  { fine: 0.25, waitMs: 120_000 },
-  { fine: 0.5, waitMs: 300_000 },
+  tunedRow(
+    "second",
+    "Fines",
+    { fine: 0.25, waitMs: 120_000 },
+    {
+      fine: ["Second find", "share", 0, 1, 3],
+      waitMs: ["Second find wait", "ms", 0, 3600000],
+    },
+  ),
+  tunedRow(
+    "later",
+    "Fines",
+    { fine: 0.5, waitMs: 300_000 },
+    {
+      fine: ["Later finds", "share", 0, 1, 3],
+      waitMs: ["Later find wait", "ms", 0, 3600000],
+    },
+  ),
 ];
 /** One find leaves the record after each stretch of this length without one. */
 export const LAW_FORGETS_MS = 3 * 86_400_000;

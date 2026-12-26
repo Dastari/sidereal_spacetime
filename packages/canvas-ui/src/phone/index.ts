@@ -5,3 +5,11 @@ export { foot, playing, pickerOpen } from "./foot";
 export { helm, canShoot } from "./helm";
 export { menu, backMenu } from "./menu";
 export { bag, backBag } from "./bag";
+export { pinch } from "../kit/phone/pinch";
+export {
+  stationPage,
+  closePlaces,
+  chartReserved,
+  chartHeader,
+  placeStrip,
+} from "./chart";

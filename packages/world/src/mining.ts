@@ -1,3 +1,5 @@
+import { MINING } from "@sidereal/content/asteroid-fields";
+import { SALVAGE } from "@sidereal/content/economy-private";
 /**
  * Server-authoritative asteroid mining (#1180, #1045):
  * - Mining laser cuts deterministic veins on procedural field rocks into floating `ore_chunk` pieces.
@@ -187,6 +189,8 @@ export function spawnRockFindOnce(
       rock.find.level,
       rock.find.rarity,
       `${rock.id}:${nextState.respawnCount}`,
+      undefined,
+      SALVAGE,
     );
     spawnFieldLootCrate(ctx, {
       rockId: rock.id,
@@ -206,6 +210,7 @@ export function spawnRockFindOnce(
     rock.find.rarity,
     rock.find.level,
     `${rock.id}:${nextState.respawnCount}`,
+    SALVAGE,
   );
   layScrap(
     ctx,
@@ -279,7 +284,8 @@ function aimLaser(
           miningChunkDurationMicros(
             laser.rateKgPerS,
             massOf(vein.materialId),
-            Math.min(MINING_LIMITS.chunkUnits, vein.remainingUnits),
+            Math.min(MINING.chunkUnits, vein.remainingUnits),
+            MINING,
           ),
       }
     );
@@ -332,6 +338,7 @@ function aimLaser(
               laser.rateKgPerS,
               inside.depth[cell]!,
               vein ? units * massOf(vein.materialId) : 0,
+              MINING,
             ),
         ),
       ),
@@ -872,7 +879,7 @@ export function stepShipMiningBeams(ctx: Context): number {
       continue;
     }
 
-    const cutUnits = Math.min(MINING_LIMITS.chunkUnits, target.remainingUnits);
+    const cutUnits = Math.min(MINING.chunkUnits, target.remainingUnits);
     const def = defs.find({ id: "", definitionId: target.materialId });
     if (!def) {
       drop();
@@ -977,14 +984,12 @@ export function stepShipMiningBeams(ctx: Context): number {
 
     const nextDef = defs.find({ id: "", definitionId: nextVein.materialId });
     const nextUnitMass = nextDef?.massKg ?? 1.0;
-    const nextChunk = Math.min(
-      MINING_LIMITS.chunkUnits,
-      nextVein.remainingUnits,
-    );
+    const nextChunk = Math.min(MINING.chunkUnits, nextVein.remainingUnits);
     const nextDuration = miningChunkDurationMicros(
       laser.rateKgPerS,
       nextUnitMass,
       nextChunk,
+      MINING,
     );
     beams.mountKey.update({
       ...mine,

@@ -1,3 +1,4 @@
+import { REPAIRS } from "@sidereal/content/industry-core";
 /**
  * Server authority for persisted under-floor service routes & multi-deck feedthroughs,
  * including atomic validated graph commits, endpoint/deck-bounds validation, structural
@@ -21,7 +22,7 @@ import {
   type ViewCtx,
 } from "spacetimedb/server";
 import type world from "./index";
-import { SERVICE_ROUTE_REPAIR_PATCH_KITS } from "@sidereal/sim/repair-drones";
+
 import { activeCharacterFor, activeCharacterListFor } from "./active-character";
 import { canReadGame } from "./auth";
 import { consumePatchKits } from "./patch-kits";
@@ -1476,7 +1477,7 @@ export function repairShipServiceRoute(
 
   consumePatchKits(ctx, {
     actor,
-    count: SERVICE_ROUTE_REPAIR_PATCH_KITS,
+    count: REPAIRS.splice,
     reason: "service-route-repair",
     causationId: `route-repair:${args.shipId}:${routeId}@${ctx.timestamp.microsSinceUnixEpoch}`,
     shipId: args.shipId,

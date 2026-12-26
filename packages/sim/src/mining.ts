@@ -1,3 +1,4 @@
+import { MINING_DEFAULTS } from "@sidereal/content/asteroid-fields";
 /**
  * Pure asteroid mining rules (#1180, #1045):
  * - Mining laser mounts derived from installed ship component catalog (`tool.kind === "mining"`).
@@ -27,9 +28,7 @@ import { mountOrigin } from "./ship-defense";
 
 export const MINING_LIMITS = {
   /** Units broken off into one floating collectable piece per laser cut cycle. */
-  chunkUnits: 5,
-  minChunkSeconds: 1.5,
-  maxChunkSeconds: 8,
+  ...MINING_DEFAULTS,
   /** Direct contact pickup margin around a ship's hull bound (metres), no window needed. */
   piecePickupMarginM: 12,
   /** Fallback ship radius when hull bound is unavailable. */
@@ -86,6 +85,7 @@ export function miningChunkDurationMicros(
   rateKgPerS: number,
   unitMassKg: number,
   chunkUnits: number = MINING_LIMITS.chunkUnits,
+  rules = MINING_DEFAULTS,
 ): bigint {
   const safeRate = Math.max(
     0.1,
@@ -96,10 +96,10 @@ export function miningChunkDurationMicros(
     Number.isFinite(unitMassKg) ? unitMassKg : 1.0,
   );
   const safeUnits = Math.max(1, Math.floor(chunkUnits));
-  const rawSeconds = (safeUnits * safeMass) / (safeRate * 3.5);
+  const rawSeconds = (safeUnits * safeMass) / (safeRate * rules.rate);
   const seconds = Math.max(
-    MINING_LIMITS.minChunkSeconds,
-    Math.min(MINING_LIMITS.maxChunkSeconds, rawSeconds),
+    rules.minChunkSeconds,
+    Math.min(rules.maxChunkSeconds, rawSeconds),
   );
   return BigInt(Math.round(seconds * 1_000_000));
 }
@@ -166,13 +166,15 @@ export function fieldFindScrapBill(
   rarity: ItemQuality,
   level: number,
   seed: string,
+  yields = { wreck: 4, scrap: 2, level: 0.025 },
 ): { bill: Bill; debris: string } {
   const rng = createSeededPrng(
     `field-scrap:${kind}:${rarity}:${level}:${seed}`,
   );
   const mult = RARITY_MULTIPLIER[rarity] ?? 1;
-  const levelScale = 1 + Math.max(0, Math.min(60, level) - 1) * 0.025;
-  const baseUnits = (kind === "wreck" ? 4 : 2) * mult * levelScale;
+  const levelScale = 1 + Math.max(0, Math.min(60, level) - 1) * yields.level;
+  const baseUnits =
+    (kind === "wreck" ? yields.wreck : yields.scrap) * mult * levelScale;
   const bill: Bill = {
     "alloy-sheet": Math.max(1, Math.round(baseUnits * (0.7 + rng() * 0.5))),
     "metal-frame": Math.max(1, Math.round(baseUnits * (0.5 + rng() * 0.4))),
@@ -206,6 +208,7 @@ export function fieldFindLootTable(
   rarity: ItemQuality,
   seed = "",
   only: (definitionId: string) => boolean = () => true,
+  counts = { rare: 2, ordinary: 1 },
 ): LootTableDocument {
   const safeLevel = Math.max(1, Math.min(60, Math.floor(level) || 1));
   const eligible = INVENTORY_DEFINITIONS.filter((def) => {
@@ -228,7 +231,9 @@ export function fieldFindLootTable(
     }
   }
   const rolls =
-    rarity === "legendary" || rarity === "epic" ? 2 : rarity === "rare" ? 2 : 1;
+    rarity === "legendary" || rarity === "epic" || rarity === "rare"
+      ? counts.rare
+      : counts.ordinary;
   return {
     name: `field-loot-crate-l${safeLevel}-${rarity}`,
     rolls,

@@ -1,3 +1,4 @@
+import { perEconomy } from "./economy-factors";
 /**
  * Field Bench (#1465): what somebody can make out of their bag without a bench. The recipes are those
  * of the small fabricator; only the time is longer.
@@ -20,8 +21,9 @@ export interface FieldRecipe {
   readonly inputs: Readonly<Bill>;
   readonly ms: number;
 }
-const known = new Map<string, FieldRecipe | undefined>();
+const byRevision = perEconomy(() => new Map<string, FieldRecipe | undefined>());
 export function fieldRecipe(id: string): FieldRecipe | undefined {
+  const known = byRevision();
   if (known.has(id)) return known.get(id);
   const made = (FIELD_PRODUCTS as readonly string[]).includes(id)
       ? itemSources({ id }).find((s) => s.kind === "made")

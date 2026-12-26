@@ -2357,7 +2357,7 @@ export function createGameUI(
     }
     if (networkInfo.draw() || flightInfo.draw(state)) return;
     if (tactical.draw(state)) {
-      if (targetShown())
+      if (!ui.phone && targetShown())
         objectDetails?.draw(state.objectDetails, state.pending);
       return;
     }
@@ -2371,7 +2371,9 @@ export function createGameUI(
         controls,
         actions: currentActions,
         menu: setMenu,
-        map: () => tactical.show(state),
+        map: () => {
+          if (!currentActions.stationMap?.toggle()) tactical.show(state);
+        },
         tip: tipNow(),
         quick: (i) =>
           state.inventory && inventory?.quickItem(i, state.inventory),
