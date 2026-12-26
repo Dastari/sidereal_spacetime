@@ -263,7 +263,7 @@ export const AMBIENCE_LOOKS: readonly AmbienceLook[] = [
       storm: { perMinute: 0, brightness: 0 },
       music: "field",
       // Space is cold already: no more than a trace of frost in the corners.
-      effects: { cold: 0.14 },
+      effects: { cold: 0.09 },
     },
   },
   {
