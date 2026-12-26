@@ -1,3 +1,4 @@
+import { shieldReadings, type ShieldBank } from "../shield-motion";
 import { offLamps } from "./off-lamps";
 import { pressureLights } from "./pressure-light";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
@@ -35,6 +36,7 @@ export interface ShipSystems {
   /** Which reactors run, and what the stores hold, by object id. */
   reactors?: ReadonlyMap<string, boolean>;
   stores?: ReadonlyMap<string, StoreCharge>;
+  shields?: readonly ShieldBank[];
   /** Parts that are switched off or get no power, by object id: they stand still and dark. */
   resting?: ReadonlySet<string>;
   damage?: readonly {
@@ -92,6 +94,7 @@ export function shipSystems(
   >();
   const meshes = root.getChildMeshes();
   const warning = pressureLights(meshes);
+  const shield = shieldReadings(meshes, controls);
   const discrete: AbstractMesh[] = [];
   for (const mesh of meshes) {
     const m = mesh.material;
@@ -102,6 +105,7 @@ export function shipSystems(
     if (
       mesh.metadata?.driveSource ||
       mesh.metadata?.gunLamp ||
+      mesh.metadata?.shieldLamp ||
       mesh.metadata?.chargeLamp
     )
       continue;
@@ -180,9 +184,16 @@ export function shipSystems(
     /** The rooms show it when the power fails. */
     lightsFollowPower = true,
   ) => {
-    let shown = false;
+    let shown =
+      shield?.(
+        state?.shields,
+        now,
+        previous?.shipId !== state?.shipId ||
+          previous?.revision !== state?.revision,
+        reduced,
+      ) ?? false;
     if (previous !== state) {
-      shown = warning(state?.pressureWarnings);
+      shown = warning(state?.pressureWarnings) || shown;
       const changed =
         previous?.shipId !== state?.shipId ||
         previous?.revision !== state?.revision;
