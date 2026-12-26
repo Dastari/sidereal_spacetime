@@ -1,12 +1,13 @@
 /**
  * Furniture of a ship that is made for certain things: places instead of a plain
  * box. The gun locker has a rack, the suit locker a place for each piece of one
- * set, the cold store shelves for food and drink. Everything else that holds
- * things keeps the plain box. Pure.
+ * set, the cold store shelves for food and drink, the shelf of finds six places to
+ * show something. Everything else that holds things keeps the plain box. Pure.
  */
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import {
   DRINKS_CABINET_DESIGN,
+  KITCHEN_CUPBOARD_DESIGN,
   TOOL_CASE_DESIGN,
 } from "@sidereal/content/wayfarer-authored-gameplay";
 import {
@@ -14,7 +15,11 @@ import {
   QUANTUM_TANK_PLACE,
   storagePlaceDesign,
 } from "./prefab-cargo-sockets";
-import { GUN_LOCKER_DESIGN, GUN_LOCKER_RACK } from "./gun-locker";
+import {
+  FINDS_SHELF_DESIGN,
+  GUN_LOCKER_DESIGN,
+  GUN_LOCKER_RACK,
+} from "./gun-locker";
 import {
   buildPlacesPolicy,
   buildSuitLockerPolicy,
@@ -67,6 +72,19 @@ export const FITTED_STORAGE: Readonly<Record<string, DisplayFixturePreset>> = {
     3,
     { width: 2, height: 2, allowNestedStorage: true, allowReservoir: true },
     25,
+  ),
+  // Two boards in three parts, as the piece is built.
+  [FINDS_SHELF_DESIGN]: shelves(
+    2,
+    3,
+    { width: 2, height: 2, allowedTags: ["size.compact"] },
+    30,
+  ),
+  [KITCHEN_CUPBOARD_DESIGN]: shelves(
+    2,
+    3,
+    { width: 2, height: 2, allowedTags: ["food", "drink"] },
+    20,
   ),
   [DRINKS_CABINET_DESIGN]: shelves(
     3,

@@ -53,14 +53,20 @@ const pockets = () =>
   [...db().inventoryContainer.by_character.filter(owner.id)].find(
     (c) => c.name === "Pockets",
   )!.id;
-function stock(definitionId: string, x: number, y: number, quantity = 1) {
+function stock(
+  definitionId: string,
+  x: number,
+  y: number,
+  quantity = 1,
+  into = locker,
+) {
   const items = [{ id: "", definitionId, x, y, rotated: false, quantity }];
   operate((ctx) =>
     insertShipStock(
       ctx,
       itemDefinitions(ctx),
-      ctx.db.inventoryContainer.id.find(locker)!,
-      ctx.db.inventoryContainerScope.containerId.find(locker)!,
+      ctx.db.inventoryContainer.id.find(into)!,
+      ctx.db.inventoryContainerScope.containerId.find(into)!,
       items,
     ),
   );
@@ -232,6 +238,43 @@ describe("the gun locker of a ship", () => {
     expect(away).toBeTruthy();
     expect(seen(guest)).toEqual([]);
     expect(seen(owner)).toEqual(["place-2 carbine"]);
+  });
+
+  test("an open shelf shows what stands on it by the same rule, a piece with doors nothing", () => {
+    const [shelf, safe, coldStore] = ["finds", "safe", "cold-store"].map(
+      (piece) =>
+        [
+          ...db().instanceInventoryBinding.by_instance.filter(owner.shipId),
+        ].find((b) => b.placedObjectId.includes(`/cabin.${piece}`))!
+          .containerId,
+    ) as [string, string, string];
+    const things = [
+      stock("medkit", 2, 2, 1, shelf),
+      stock("medkit", 0, 0, 1, safe),
+      stock("food-ration-bar", 0, 0, 1, coldStore),
+    ];
+    const before = (id: string) =>
+        put(guest, scope(id).accessX, scope(id).accessY),
+      goods = () => seen(guest).filter((row: string) => !/carbine/.test(row));
+    before(shelf);
+    expect(goods()).toEqual(["place-5 medkit"]);
+    // Only the kind: without the right a guest gets nothing of the thing itself.
+    expect(
+      (worldModule as any).ownReachableCargoItems(
+        world.harness.viewContext(guest.session.auth),
+      ),
+    ).toEqual([]);
+    const room = JSON.parse(sight(guest).observerRoomIdsJson)[0];
+    for (const closed of [safe, coldStore]) {
+      before(closed);
+      if (!JSON.parse(sight(guest).visibleRoomIdsJson).includes(room))
+        expect(goods()).toEqual([]);
+      expect(goods()).not.toContain("place-1 medkit");
+      expect(goods()).not.toContain("place-1 food-ration-bar");
+    }
+    things.forEach(forget);
+    before(shelf);
+    expect(goods()).toEqual([]);
   });
 
   test("one from before gets its places once all in it has one", () => {

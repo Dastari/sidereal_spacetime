@@ -34651,6 +34651,17 @@
           "bytes": 276124
         }
       ]
+    },
+    {
+      "path": "assets/ci/finds-shelf-r001-lfs.tar.xz",
+      "sha256": "5a6d260ab074b85072ce9049a1fb993d8ab49720c7ccf8fbccb517b8acc36a9c",
+      "bytes": 7092,
+      "objects": [
+        {
+          "sha256": "857807148b72ad6a96827a7a1e0b363d642912c7167b307dec8e35a52a20b8c9",
+          "bytes": 6946
+        }
+      ]
     }
   ]
 }

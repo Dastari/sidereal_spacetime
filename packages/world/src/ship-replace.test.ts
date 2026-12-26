@@ -629,7 +629,7 @@ test(
 );
 
 test(
-  "actual cross-prefab Wren to authored Wayfarer install is active with ten empty usable inventories",
+  "actual cross-prefab Wren to authored Wayfarer install is active with eleven empty usable inventories",
   HEAVY,
   () => {
     const { f, args, shipId, deckId } = sourceShip();
@@ -650,7 +650,7 @@ test(
     const bindings = f.db.instanceInventoryBinding.rows.filter(
       (r: Row) => r.instanceId === shipId,
     );
-    expect(bindings).toHaveLength(10);
+    expect(bindings).toHaveLength(11);
     for (const binding of bindings) {
       expect(binding.deckId).toBe(deckId);
       expect(
