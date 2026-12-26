@@ -795,7 +795,6 @@ import * as stationWork from "./rules/work";
 import * as reactions from "./rules/reactions";
 import * as scenes from "./rules/scenes";
 import * as ruleTables from "./rules/tables";
-import { keepLastingSecret, lastingSecretTable } from "./lasting-secret";
 import * as knowledge from "./rules/knowledge";
 import * as knowledgeTables from "./rules/knowledge-tables";
 import * as armoury from "./armoury";
@@ -1328,7 +1327,6 @@ const db = schema(
     activeScene: ruleTables.activeScene,
     ruleHealth: ruleTables.ruleHealth,
     ruleTrace: ruleTables.ruleTrace,
-    lastingSecret: lastingSecretTable,
     characterFact: knowledgeTables.characterFact,
     characterLead: knowledgeTables.characterLead,
     activeReading: knowledgeTables.activeReading,
@@ -2446,7 +2444,6 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     fillPlaces(ctx.db);
     fillInstanceHeads(ctx.db);
     changeMarkKey(ctx);
-    keepLastingSecret(ctx);
     auth.expireSessions(ctx);
     construction.expireGrants(ctx);
     passengers.expireShipPassengers(ctx);

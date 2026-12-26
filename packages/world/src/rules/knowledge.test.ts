@@ -47,7 +47,7 @@ beforeEach(() => {
     ...{ stationId: "keystone", planId: "keystone", planRevision: 1 },
     ...{ stage: "public", systemId: HOME_SYSTEM, x: 0, y: 0 },
   });
-  w.db.lastingSecret.insert({ id: 0, value: "only for this test" });
+  w.db.lastingSecretRow.insert({ id: 0, value: "5e".repeat(32) });
   piratesIn(w.db);
   w.add(1, [0, 0]);
   w.add(2, [0, 0]);
@@ -176,7 +176,7 @@ describe("a lead", () => {
     expect([lead(2).x, lead(2).y]).toEqual([second.x, second.y]);
   });
   test("it opens nothing before the server has its secret", () => {
-    w.db.lastingSecret.id.delete(0);
+    w.db.lastingSecretRow.id.delete(0);
     read(1, SCREEN);
     expect(facts(1)).toHaveLength(2);
     expect(lead(1)).toBeUndefined();

@@ -30,7 +30,7 @@ import { canReadAt, readablePlaces } from "@sidereal/sim/station-readables";
 import type { CompiledStation } from "@sidereal/sim/station-structure";
 import { activeCharacterFor } from "../active-character";
 import { isDead } from "../combat-damage";
-import { lastingChance } from "../lasting-secret";
+import { lastingSecret } from "../lasting-secret";
 import { pirateNews } from "../pirate-ships";
 import { shipMotionOf, type ShipMotionRow } from "../ship-motion";
 import { conductOf } from "../station-sight";
@@ -155,6 +155,22 @@ function followLead(
   if (old) ctx.db.characterLead.id.update(row);
   else ctx.db.characterLead.insert(row);
 }
+/** Numbers from 0 to 1 out of the server's own secret, always the same for this area. */
+function chanceFor(ctx: Context, id: string) {
+  let bytes: Uint8Array | undefined,
+    at = 0,
+    block = 0;
+  return () => {
+    if (!bytes || at === bytes.length) {
+      bytes = lastingSecret(ctx.db, "lead-area", `${id}|${block++}`)!;
+      at = 0;
+    }
+    at += 4;
+    return (
+      new DataView(bytes.buffer, bytes.byteOffset).getUint32(at - 4) / 2 ** 32
+    );
+  };
+}
 /** The same for everybody who knows as much: from several circles nobody can work out the middle. Every
  * smaller one lies inside the one before. Only the server's own secret says where they are. */
 function areaOf(
@@ -163,10 +179,10 @@ function areaOf(
   thing: { x: number; y: number },
   step: number,
 ) {
+  // Not before the world has made it.
+  if (!lastingSecret(ctx.db, "lead-area", topicId)) return undefined;
   let area: Area | undefined;
   for (let i = 0; i <= step; i++) {
-    const chance = lastingChance(ctx.db, "lead-area", `${topicId}|${i}`);
-    if (!chance) return undefined;
     area = areaRound(thing, topicOf(topicId)!.lead!.radiiM[i]!, chance, area);
   }
   return area;

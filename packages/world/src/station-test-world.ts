@@ -57,7 +57,7 @@ export const HALL: [number, number] = [134, 114];
 export const MEDICAL: [number, number] = [94, 52];
 /** What characters know and read (#1783), and the bases that some of it is about. */
 export const knowledgeTables = () => ({
-  lastingSecret: table("id"),
+  lastingSecretRow: table("id"),
   characterFact: table("id", { by_character: "characterId" }),
   characterLead: table("id", {
     by_character: "characterId",
