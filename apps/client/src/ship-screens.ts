@@ -12,6 +12,7 @@ import type { PanelCameras } from "./station-screens";
 export interface ShipScreensRow {
   shipId: string;
   out: string;
+  insideScreens: readonly string[];
   panels: readonly {
     screenId: string;
     wired: readonly string[];
@@ -23,8 +24,15 @@ const pictureOf = (
   camera: ShipCamera,
   row: ShipScreensRow,
   states: Pictures,
+  screenId: string,
 ) => {
-  const state = camera.room ? states.inside : states.outside;
+  const state = camera.room
+    ? states.inside === "no-access" &&
+      states.outside === "live" &&
+      row.insideScreens.includes(screenId)
+      ? "live"
+      : states.inside
+    : states.outside;
   return state === "live" &&
     camera.mountId &&
     row.out.split(",").includes(camera.mountId)
@@ -58,13 +66,16 @@ export function shipPanelCameras(
   if (!screen?.page || !row) return undefined;
   const wired = row.panels.find((p) => p.screenId === screenId)?.wired ?? [],
     all = shipCameras(doc),
-    cameras = wired.flatMap((id) => all.filter((c) => c.id === id)),
     chosen = shipScreenPicks(row).get(`${screenId}:0`),
-    shown = cameras.find(({ id }) => id === chosen) ?? cameras[0];
+    shown = all.find(({ id }) => id === chosen);
   return {
-    cameras: cameras.map(labelled),
+    // A wired camera in a hidden room gets its label once it is selected.
+    cameras: wired.map((id, i) => {
+      const camera = all.find((c) => c.id === id);
+      return camera ? labelled(camera) : { id, name: `Camera ${i + 1}` };
+    }),
     ...(shown && { chosen: shown.id }),
-    state: shown ? pictureOf(shown, row, states) : "no-signal",
+    state: shown ? pictureOf(shown, row, states, screenId) : "no-signal",
   };
 }
 /** Every camera of the ship, for the owner who connects them. */

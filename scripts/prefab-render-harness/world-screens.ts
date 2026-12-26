@@ -23,6 +23,7 @@ interface Look {
   at: [number, number];
   /** Where the player stands, if it is not the point looked at. */
   stand?: [number, number];
+  patrol?: boolean;
   deck?: number;
   /** 1 is the view a station opens with. */
   zoom?: number;
@@ -226,6 +227,10 @@ async function main() {
                       screenId: s.id,
                       slot: i,
                       cameraId: l.cameras?.[i] ?? slot.camera,
+                      drones:
+                        l.patrol && l.cameras?.[i] === "cam-arrivals-3"
+                          ? [{ droneType: "trooper", x: 124, y: 111, yaw: 3 }]
+                          : [],
                       state: l.states?.[i] ?? "live",
                     })),
                   ),

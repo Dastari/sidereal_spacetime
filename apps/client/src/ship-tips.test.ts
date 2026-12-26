@@ -379,7 +379,7 @@ it("a guest reads at the fuel tank why their canister stays full", () => {
 it("turns the cameras of the ship at the desk with a click, and leaves the key to the helm", () => {
   const catalog = defaultPrefabComponentCatalog(),
     ship = { doc: BASTION_PLAN, catalog, furnishings: {} },
-    desk = (cameras?: { ids: string[]; now?: string }) =>
+    desk = (cameras?: boolean) =>
       shipTips({
         at: { x: 0, y: 17 },
         ship,
@@ -389,12 +389,16 @@ it("turns the cameras of the ship at the desk with a click, and leaves the key t
         details: () => undefined,
       }).near.flatMap(({ offers }) => offers);
   expect(desk()).toEqual([]);
-  const ids = ["a", "b", "c"];
-  expect(desk({ ids })).toMatchObject([
-    { label: "Next camera", clickOnly: true, run: { cameraId: "b" } },
-    { label: "Previous camera", clickOnly: true, run: { cameraId: "c" } },
+  expect(desk(true)).toMatchObject([
+    {
+      label: "Next camera",
+      clickOnly: true,
+      run: { kind: "ship-screen", slot: "post-front/main:0", cameraId: "next" },
+    },
+    {
+      label: "Previous camera",
+      clickOnly: true,
+      run: { cameraId: "previous" },
+    },
   ]);
-  expect(desk({ ids, now: "c" })[0]!.run).toEqual({
-    ...{ kind: "ship-screen", slot: "post-front/main:0", cameraId: "a" },
-  });
 });

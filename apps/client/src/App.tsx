@@ -435,7 +435,6 @@ import { usableFromHere } from "@sidereal/content/screen-fit";
 import { cargoCard, hasGridStorage } from "./grid-storage";
 import type { BodyPose } from "@sidereal/sim/object-actions";
 import { shipSeatPose } from "@sidereal/sim/prefab-seats";
-import { shipCameras } from "@sidereal/sim/ship-cameras";
 import { stationHatches } from "@sidereal/sim/station-airlock";
 import { stationSeatAt } from "@sidereal/sim/station-seats";
 import { openComponentControlService } from "./component-control-service";
@@ -468,11 +467,7 @@ import {
   stationWatchView,
   watchNotice,
 } from "./station-arena";
-import {
-  shipPanelCameras,
-  shipScreenPicks,
-  shipWirableCameras,
-} from "./ship-screens";
+import { shipPanelCameras, shipWirableCameras } from "./ship-screens";
 import {
   screenFeedsOf,
   shipScreensView,
@@ -4438,17 +4433,7 @@ export default function App({
           !gameShipAccess &&
           // Whoever has the right to its cargo is only too far away.
           !worksHere,
-        cameras:
-          prefabShip && (ownsCurrentShip || worksHere)
-            ? {
-                ids: shipCameras(prefabShip.doc)
-                  .filter(({ part }) => ownsCurrentShip || part !== "inside")
-                  .map(({ id }) => id),
-                now: [
-                  ...shipScreenPicks([...c.db.ownShipScreens.iter()][0]),
-                ].find(([slot]) => slot.endsWith("/main:0"))?.[1],
-              }
-            : undefined,
+        cameras: !!prefabShip && (ownsCurrentShip || worksHere),
         ownersOnly: worksHere
           ? (id) =>
               isOwnersStorage(prefabStorageSocketKey(id, prefabShip) ?? "")

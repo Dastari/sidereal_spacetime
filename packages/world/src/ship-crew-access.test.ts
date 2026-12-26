@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import * as worldModule from "./index";
 import { cabinPiece, type CabinPiece } from "@sidereal/content/cabin-furniture";
 import { shipCameras, shipScreens } from "@sidereal/sim/ship-cameras";
+import { crewCameraRooms } from "./ship-screens";
 import { shipPrefabBinding } from "./ship-logic";
 import { abilityKey } from "./ability-state";
 import { saveCharacter } from "./character-place";
@@ -513,7 +514,9 @@ test("the screens round the pilot's chair: owner and crew choose, a guest learns
   const choose = (session: TestSession, cameraId: string) =>
     act(session, "chooseShipScreen", { shipId, screenId: screen.id, cameraId });
   aboard(w, owner, guest, shipId, characterId);
-  expect(rows(owner)).toEqual([{ shipId, out: "", panels: [] }]);
+  expect(rows(owner)).toEqual([
+    { shipId, out: "", panels: [], insideScreens: [] },
+  ]);
   stand(mine.characterId, 9);
   expect(choose(owner, inside)).toMatch(/Go to the screen/);
   stand(mine.characterId, -1);
@@ -523,7 +526,7 @@ test("the screens round the pilot's chair: owner and crew choose, a guest learns
   expect(choose(owner, inside)).toBe("");
   const chosen = (cameraId: string) => [
     {
-      ...{ shipId, out: "" },
+      ...{ shipId, out: "", insideScreens: [] },
       panels: [{ screenId: screen.id, wired: [], chosen: cameraId }],
     },
   ];
@@ -546,7 +549,32 @@ test("the screens round the pilot's chair: owner and crew choose, a guest learns
     }),
   ).toBe("");
   expect(rows(guest)).toHaveLength(1);
+  const before = cameras[cameras.findIndex((c) => c.id === inside) - 1]!;
+  expect(choose(guest, "previous")).toBe("");
+  expect(rows(owner)).toEqual(chosen(before.id));
+  expect(choose(guest, "next")).toBe("");
+  expect(rows(owner)).toEqual(chosen(inside));
+  expect(rows(guest)[0].insideScreens).toContain(screen.id);
+  const watchedRooms = () => [
+    ...crewCameraRooms(w.harness.viewContext(guest.auth), shipId),
+  ];
+  expect(watchedRooms()).toEqual([cameras.find((c) => c.id === inside)!.room]);
+  const power = (corePowered: boolean) =>
+    w.harness.withReducerTx(w.operatorAuth, (ctx: any) => {
+      for (const table of [ctx.db.shipPowerState, ctx.db.shipPowerLevel]) {
+        const row = table.shipId.find(shipId);
+        table.shipId.update({ ...row, corePowered });
+      }
+    });
+  power(false);
+  expect(watchedRooms()).toEqual([]);
   expect(choose(guest, inside)).toMatch(/does not show/);
+  power(true);
+  expect(rows(guest)[0].insideScreens).toContain(screen.id);
+  stand(characterId, 9);
+  expect(rows(guest)[0].insideScreens).toEqual([]);
+  expect(watchedRooms()).toEqual([]);
+  stand(characterId, 1);
   expect(choose(guest, outside[1]!)).toBe("");
   expect(rows(owner)).toEqual(chosen(outside[1]!));
   expect(
@@ -575,7 +603,8 @@ test("the screens round the pilot's chair: owner and crew choose, a guest learns
   expect(wall()).toMatchObject({
     ...{ wired: [inside, outside[0]], chosen: outside[0] },
   });
-  expect(choose(guest, inside)).toMatch(/does not show/);
+  expect(choose(guest, inside)).toBe("");
+  expect(rows(guest)[0].insideScreens).toContain(screen.id);
   expect(choose(owner, inside)).toBe("");
   // What is taken off is not shown any more.
   expect(wire(owner, inside, false)).toBe("");
