@@ -1427,7 +1427,9 @@ export function createGameUI(
     };
   };
   const phonePlay = () =>
-    ui.phone?.playing(state) && !comms.isOpen() && !objectDetails?.isOpen();
+    ui.phone?.playing(state) &&
+    !comms.isOpen() &&
+    (!objectDetails?.isOpen() || !!state.objectDetails?.target);
   const touchHud = () => {
     const now = touchNow();
     if (!now) return;
@@ -1440,7 +1442,12 @@ export function createGameUI(
         ? ui.phone?.layout(
             ui,
             controls,
-            !!state.combat?.enabled && !ui.phone?.pickerOpen(ui),
+            ui.phone.canShoot(state) &&
+              (state.seated || !ui.phone.pickerOpen(ui)),
+            state,
+            state.seated &&
+              (currentActions.target?.read()?.docking ?? dockingState())
+                ?.phase === "docked",
           )
         : undefined,
       ...touchHudRects(
@@ -2333,7 +2340,7 @@ export function createGameUI(
     if (ui.phone && phonePlay() && touchNow()) {
       hudReadings = readingsPart = undefined;
       touch.draw();
-      ui.phone.foot({
+      (state.seated ? ui.phone.helm : ui.phone.foot)({
         ui,
         state,
         controls,

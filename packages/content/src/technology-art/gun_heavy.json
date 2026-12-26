@@ -1,6 +1,6 @@
 {
-  "sha256": "deee26e8fe50d4e7f461798d94f53624e9f7d4570b2096f81eb8a93e8d95938f",
-  "bytes": 653312,
+  "sha256": "a9c8ee66f2adb3c69186c3f8d1d0c2caec365bee1ef3bc77429d81e520dcb1e5",
+  "bytes": 535795,
   "pieces": [
     {
       "id": "module.flak-cannon.t2.lg",
@@ -10,9 +10,9 @@
     },
     {
       "id": "far.module.flak-cannon.t2.lg",
-      "sha256": "ecadbf6b535626fc3fb170e2b016e73152b0c15ad901566eb44ac33938105197",
-      "bytes": 114284,
-      "triangles": 1944
+      "sha256": "1ec956a775007b31833bb4acbf5f8cb052f5816bc5a7b9b7e890290e04ab4a42",
+      "bytes": 57872,
+      "triangles": 686
     },
     {
       "id": "module.flak-cannon.t2.md",
@@ -22,9 +22,9 @@
     },
     {
       "id": "far.module.flak-cannon.t2.md",
-      "sha256": "ac9766e0a4cbdb3fd6ce26d67d2af51142e431e0a93b59d26bbbd71364175b66",
-      "bytes": 100344,
-      "triangles": 1668
+      "sha256": "f7f614dba25771d4f84c6f94ed2193cd1783f82a4412e25c398e557051db3134",
+      "bytes": 54040,
+      "triangles": 632
     },
     {
       "id": "module.flak-cannon.t2.sm",
@@ -34,9 +34,9 @@
     },
     {
       "id": "far.module.flak-cannon.t2.sm",
-      "sha256": "056fa279250ae9274ae160d5a4dc6ff50f2bb7ae944ddc1c0c8eb6fc00b5c67f",
-      "bytes": 72852,
-      "triangles": 1072
+      "sha256": "54a3fc6c8b9d6aef36d80885293d1f8a359a3c52009c0a8cfc80a67f1ddf357a",
+      "bytes": 45772,
+      "triangles": 488
     },
     {
       "id": "module.flak-cannon.t3.lg",
@@ -46,9 +46,9 @@
     },
     {
       "id": "far.module.flak-cannon.t3.lg",
-      "sha256": "09dd74ddbf9e9b4bacec058d43ca01667904baf6f992f6159eb06ec27a9f3ebe",
-      "bytes": 99132,
-      "triangles": 1612
+      "sha256": "ad4d18a290efba220c19cd6701ba6b2cad3ac3de3aaec46a1ea1109a84dfcc05",
+      "bytes": 58244,
+      "triangles": 686
     },
     {
       "id": "module.flak-cannon.t3.md",
@@ -58,9 +58,9 @@
     },
     {
       "id": "far.module.flak-cannon.t3.md",
-      "sha256": "b62c67be0bb6077913a3741372e1002187527e5d31e7b96bca134cb7cfb1e058",
-      "bytes": 87132,
-      "triangles": 1372
+      "sha256": "abdba6ebaad86279676996b41d844b98cf99e8750b8fbda548223b07b6619a14",
+      "bytes": 54372,
+      "triangles": 632
     },
     {
       "id": "module.flak-cannon.t3.sm",
@@ -70,9 +70,9 @@
     },
     {
       "id": "far.module.flak-cannon.t3.sm",
-      "sha256": "8581ff27debd83d05a8ed6cf4e02406c9b1203b586bef313549635d8a62505bb",
-      "bytes": 68464,
-      "triangles": 964
+      "sha256": "13a874edb0d86faaa1ef7c95721107a7beb56dda18a0a7300db0a8106ea61d4d",
+      "bytes": 47592,
+      "triangles": 488
     },
     {
       "id": "module.flak-cannon.t4.lg",
@@ -82,9 +82,9 @@
     },
     {
       "id": "far.module.flak-cannon.t4.lg",
-      "sha256": "f4c67f4fd6c26bf13c840c8ef806fd0f6413ab98838bff00e5db4398123f7615",
-      "bytes": 125624,
-      "triangles": 2048
+      "sha256": "cc88e85ad0843e3404b39d9115936d970f0fa53f95a00e727d42f2216743c6b1",
+      "bytes": 62204,
+      "triangles": 686
     },
     {
       "id": "module.flak-cannon.t4.md",
@@ -94,9 +94,9 @@
     },
     {
       "id": "far.module.flak-cannon.t4.md",
-      "sha256": "3b9082e0bb86fcd1a6427aaa0fa285fc42fa0be81818afb01b7289861a63e17b",
-      "bytes": 109108,
-      "triangles": 1728
+      "sha256": "f30c9677a9e5cbf0a92dae61fd894ecab01245fdf97dc83fbd045fe86c80d72e",
+      "bytes": 55204,
+      "triangles": 632
     },
     {
       "id": "module.flak-cannon.t4.sm",
@@ -106,9 +106,9 @@
     },
     {
       "id": "far.module.flak-cannon.t4.sm",
-      "sha256": "2001a83aabf49a88ba22a9cab16850f00d3789d5d65135c4511ae228876d9f20",
-      "bytes": 80368,
-      "triangles": 1116
+      "sha256": "bb7b9ab932a669653c733f40da4bbc255a53c197f1cf658a932a4caed1297c80",
+      "bytes": 51068,
+      "triangles": 488
     },
     {
       "id": "module.flak-cannon.t5.lg",
@@ -118,9 +118,9 @@
     },
     {
       "id": "far.module.flak-cannon.t5.lg",
-      "sha256": "7dd4c4d650eb23af0be2c016c10b6642c29ca7c3596db70d6bfc21786048ca8f",
-      "bytes": 136160,
-      "triangles": 2188
+      "sha256": "4064f12ded31a385b4d426087eefb370878126879ba48cff415cc35b0e2918da",
+      "bytes": 60252,
+      "triangles": 686
     },
     {
       "id": "module.flak-cannon.t5.md",
@@ -130,9 +130,9 @@
     },
     {
       "id": "far.module.flak-cannon.t5.md",
-      "sha256": "f4637141e5fd93ee9700369b33e70ab784e0ffb1438fff827e84765055974bb5",
-      "bytes": 116308,
-      "triangles": 1824
+      "sha256": "873fa3759dfae179ed51c1854f588e66e376f88af0a03d6fce1f216ced87f2bd",
+      "bytes": 57388,
+      "triangles": 632
     },
     {
       "id": "module.flak-cannon.t5.sm",
@@ -142,9 +142,9 @@
     },
     {
       "id": "far.module.flak-cannon.t5.sm",
-      "sha256": "bd88a4d947c1da16c18245ccc15a554a43f417e5bfdd2d17d387633b1ecefd2e",
-      "bytes": 75984,
-      "triangles": 1072
+      "sha256": "c22175021c8a9a004920a3edf6e6f308db47bf9bb87860224fcf588abc6b3e78",
+      "bytes": 49904,
+      "triangles": 488
     },
     {
       "id": "module.railgun.t2.lg",
@@ -154,9 +154,9 @@
     },
     {
       "id": "far.module.railgun.t2.lg",
-      "sha256": "08f18631714c18d20cd2841dfcd6518a69dfdb323793c445ea39b8570c55252d",
-      "bytes": 110800,
-      "triangles": 1764
+      "sha256": "941df0c8bcf1ace1bf87dfa9012700e9f274f6525a28a834b2f5ee12b1c3437d",
+      "bytes": 55172,
+      "triangles": 586
     },
     {
       "id": "module.railgun.t2.md",
@@ -166,9 +166,9 @@
     },
     {
       "id": "far.module.railgun.t2.md",
-      "sha256": "c4f3b0e3df920c18a7e879ccfd23cbbb2767f7cb68ab8532b55d3519eca09851",
-      "bytes": 110836,
-      "triangles": 1764
+      "sha256": "50234c0327a8d156d374513bb7469ff81bf4d2c313de804c0e1cb64048448a79",
+      "bytes": 53312,
+      "triangles": 558
     },
     {
       "id": "module.railgun.t3.lg",
@@ -178,9 +178,9 @@
     },
     {
       "id": "far.module.railgun.t3.lg",
-      "sha256": "40608a5d7bd4eb4f37237ba5e3f57ebc6411e9b6487610276d9d429549a75151",
-      "bytes": 103260,
-      "triangles": 1652
+      "sha256": "bf4a861dc9a1872e421c0565fcea0c00567f48f261e456fc776041c6fe870b4f",
+      "bytes": 55356,
+      "triangles": 586
     },
     {
       "id": "module.railgun.t3.md",
@@ -190,9 +190,9 @@
     },
     {
       "id": "far.module.railgun.t3.md",
-      "sha256": "c202aa4ae95741f8f8f9a19189e4150c720788056bbd25d77fa841ffc3d34ebe",
-      "bytes": 103296,
-      "triangles": 1652
+      "sha256": "d98770b8f9e43a921f3ace53675ea5dc7460d9dfa565e1188049687859b8b8a2",
+      "bytes": 53296,
+      "triangles": 558
     },
     {
       "id": "module.railgun.t4.lg",
@@ -202,9 +202,9 @@
     },
     {
       "id": "far.module.railgun.t4.lg",
-      "sha256": "7f897a8a6e63623ba9a3c5f8142c6813888b409dfe901bbc6265f488046461d7",
-      "bytes": 100360,
-      "triangles": 1604
+      "sha256": "6db6b9cfcc98f14ed8abeb41d84471dd4952efa649ebe79386cce8d14457ee14",
+      "bytes": 55964,
+      "triangles": 586
     },
     {
       "id": "module.railgun.t4.md",
@@ -214,9 +214,9 @@
     },
     {
       "id": "far.module.railgun.t4.md",
-      "sha256": "36dbf7884a08c6abe912b33282ac05e0cfd776bb30a683009880ddc9f3489587",
-      "bytes": 100388,
-      "triangles": 1604
+      "sha256": "ea11ab63433e35cfe83cc0816eb5e9a1433333bc4a846837120f5e26b6a6f1d9",
+      "bytes": 53520,
+      "triangles": 558
     },
     {
       "id": "module.railgun.t5.lg",
@@ -226,9 +226,9 @@
     },
     {
       "id": "far.module.railgun.t5.lg",
-      "sha256": "e5cea9a5a21dd6a24dfca37433f991b38af178532195e12430c3712f3a5ad84c",
-      "bytes": 123540,
-      "triangles": 1944
+      "sha256": "1e6958b3ff989f3dfb41e8e172ee241440c6da3ef9bc8652d2a1eccfb7e88b59",
+      "bytes": 56976,
+      "triangles": 586
     },
     {
       "id": "module.railgun.t5.md",
@@ -238,9 +238,9 @@
     },
     {
       "id": "far.module.railgun.t5.md",
-      "sha256": "ce5cae241e8582d01fe46919345abd18bc9dd9ab739bdbcf13eca09f5ca437ad",
-      "bytes": 123568,
-      "triangles": 1944
+      "sha256": "1e12296c061611dec66ac038974439282ca0fb3196fc4a3f23caa0f6a3935f0f",
+      "bytes": 55104,
+      "triangles": 558
     }
   ],
   "parts": {
