@@ -111,10 +111,16 @@ async function main() {
       }
     },
     go: () => (stopped = undefined),
+    /** The time of day of the next picture, in seconds. */
+    clock: (s: number) => void (stopped = s * 1000),
+    strikes: (s: number) => !!strikeAt({ perMinute: 14 }, s),
     /** The next picture of a film: a tenth of a second later. */
     tick: () => (stopped = (stopped ?? 1_800_000_000_000) + 100),
     get now() {
       return world.area;
+    },
+    get ship() {
+      return { x: state.x, y: state.y };
     },
     get rocks() {
       return rocks.length;
