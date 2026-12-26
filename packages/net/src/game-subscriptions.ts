@@ -198,6 +198,7 @@ export const GAME_VIEW_KEYS = [
   "ownStationFreight",
   "ownContrabandOffers",
   "ownResearch",
+  "ownSpareShipParts",
   "ownLawCase",
   "ownSubstanceState",
   "ownCurrencies",

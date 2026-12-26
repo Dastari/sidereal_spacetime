@@ -18,10 +18,14 @@ export const FACILITIES = {
   recycler: [30, 10],
 } as const;
 export type Facility = keyof typeof FACILITIES;
+/** Where one thing becomes another: in a machine, or aboard a ship in the heart of a plasma storm, where
+ * cut crystals take up a charge (`world/crystal-charging`). No machine can be told to do that. */
+export type Works = Facility | typeof PLASMA_STORM;
+export const PLASMA_STORM = "plasma_storm";
 export type Bill = Record<string, number>;
 export type Recipe = {
   id: string;
-  facility: Facility;
+  facility: Works;
   seconds: number;
   energyKj: number;
   output: number;

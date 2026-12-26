@@ -26,13 +26,14 @@ import {
   type InventoryDefinition,
 } from "./inventory";
 import type { CharacterEquipmentSlot } from "./character-components";
-import { FACTORY_GOODS_IDS } from "./factory-goods";
+import { FACTORY_GOODS_DEFINITIONS } from "./factory-goods";
 import { PROVISIONS } from "./provisions";
 import { shipAmmoItemId } from "./ship-ammunition";
 import { gunLookKey, readGunLook, splitLook } from "./gun-looks";
 import { SILENCERS, silencerFor, silencerModelKey } from "./silencers";
 import { shipPart } from "./ship-part-items";
 import { shipCoverItem } from "./ship-covers";
+import { plainPartId } from "./technology";
 
 export interface ItemModel {
   /** Entry in the picture catalogue and, for all but the backpack, in `CREW_STUDY.items`. */
@@ -46,6 +47,9 @@ export interface ItemModel {
   silencer?: { near: string; far: string };
 }
 
+const partModel = (id: string) => ({
+  key: `item.part_${id.replace(/-/g, "_")}`,
+});
 /** Items that are never held, by the model that shows them. Hand magazines have the shape of the ones
  * the military guns load. */
 const GOODS = new Map<string, { key: string }>([
@@ -72,8 +76,10 @@ const GOODS = new Map<string, { key: string }>([
   ...PROVISIONS.map(
     ({ id }) => [id, { key: `item.${id.replace(/-/g, "_")}` }] as const,
   ),
-  ...[...REPAIR_STOCK_ITEM_IDS, ...FACTORY_GOODS_IDS].map(
-    (id) => [id, { key: `item.part_${id.replace(/-/g, "_")}` }] as const,
+  ...REPAIR_STOCK_ITEM_IDS.map((id) => [id, partModel(id)] as const),
+  // A good without a model of its own shows the one of a good like it.
+  ...FACTORY_GOODS_DEFINITIONS.map(
+    ({ id, assetId }) => [id, partModel(assetId)] as const,
   ),
 ]);
 /** A ship part travels in a crate. Its picture and the shops show the part itself. */
@@ -88,7 +94,7 @@ const partIconUrl = (id: string) =>
 
 /** The picture of a ship part, for lists of parts that are not items. */
 export const shipPartIcon = (id: string) =>
-  PART_ICONS[id] ? partIconUrl(id) : undefined;
+  PART_ICONS[plainPartId(id)] ? partIconUrl(plainPartId(id)) : undefined;
 /** The same for the furniture of ships, from the models that a ship shows. */
 export const cabinIcon = (id: string) => {
   const icon = (
@@ -142,7 +148,9 @@ export function itemModel(d: {
     return { key, near: url, far: url, icon: ICONS[key] && itemIconUrl(key) };
   }
   const cover = shipCoverItem(d.id),
-    crated = cover ? `cover.${cover.kind}` : shipPart(d.id)?.id;
+    part = shipPart(d.id),
+    // Every technology of a part has the picture of its plain one until it has its own.
+    crated = cover ? `cover.${cover.kind}` : part && plainPartId(part.id);
   const goods = GOODS.get(d.id) ?? (crated ? CRATED : undefined);
   // An item made before its definition named a model is still the same thing.
   const [crewItemId, look] = splitLook(

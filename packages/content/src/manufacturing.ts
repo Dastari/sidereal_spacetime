@@ -13,7 +13,13 @@ import {
 } from "./factory";
 import { INVENTORY_DEFINITIONS, type InventoryDefinition } from "./inventory";
 import { playerShipComponents } from "./ship-components-source";
-import { plainPartId, technologyBill, technologyOf } from "./technology";
+import {
+  CRYSTAL_CHARGE,
+  isGoodOpen,
+  plainPartId,
+  technologyBill,
+  technologyOf,
+} from "./technology";
 import { shipPart } from "./ship-part-items";
 import { FED_SENTINEL, PREFAB_SHIPS, SMALL_CRAFT } from "./prefabs/index";
 import { machineBuildPrice } from "./build-prices";
@@ -23,16 +29,22 @@ import { shipPartPrice } from "./goods-prices";
 
 import {
   FACILITIES,
+  PLASMA_STORM,
   REPAIR_RECIPES,
   type Facility,
   type Bill,
   type Product,
+  type Works,
 } from "./industry-core";
 export * from "./industry-core";
 /** What comes out of rock, with credits for one kilogram. */
 const RAW: Record<string, Bill> = {
   "ferric asteroid": { "iron-ore": 1, "nickel-ore": 2 },
-  "rocky asteroid": { "copper-ore": 1, silica: 5 },
+  "rocky asteroid": {
+    ...{ "copper-ore": 1, silica: 5 },
+    // For ship parts of technology 4 and 5.
+    ...(isGoodOpen("titanium-ore") && { "titanium-ore": 7 }),
+  },
   "carbonaceous asteroid": { "carbonaceous-rock": 1 },
   "comet core": { "water-ice": 1, "phase-quartz": 36 },
   "radioactive deposit": { uraninite: 1 },
@@ -87,6 +99,9 @@ const CHAINS: Record<string, Chain> = {
     { "liquid-oxygen": 7 },
   ],
   "enriched-uranium": ["chemical_refinery", 32, 3, "16 uraninite"],
+  ...(isGoodOpen("titanium-sponge") && {
+    "titanium-sponge": ["smelter", 18, 6, "12 titanium-ore", { slag: 6 }],
+  }),
   "phase-quartz-lattice": [
     "chemical_refinery",
     28,
@@ -376,14 +391,17 @@ export function manufacturingCatalog() {
     for (const [id, credits] of Object.entries(prices))
       add(rock(id, source, credits));
   for (const [source, ids] of Object.entries(SET_ASIDE_RAW))
-    for (const [i, id] of ids.entries())
+    for (const [i, id] of ids.entries()) {
+      // In use again: it is among the rocks above.
+      if (products.has(id)) continue;
       add({
         ...rock(id, source, /rift|reef/.test(source) ? 36 : 2 + i),
         setAside: true,
       });
+    }
   function recipe(
     id: string,
-    facility: Facility,
+    facility: Works,
     inputs: Bill,
     shape: string,
     massKg = 1,
@@ -392,7 +410,10 @@ export function manufacturingCatalog() {
     duration = 0,
     output = 1,
   ) {
-    const [kw, time] = FACILITIES[facility],
+    const [kw, time] =
+        facility === PLASMA_STORM
+          ? [CRYSTAL_CHARGE.kw, 60]
+          : FACILITIES[facility],
       seconds = duration || Math.max(time, Math.ceil(Math.sqrt(massKg) * time));
     add({
       id,
@@ -437,10 +458,23 @@ export function manufacturingCatalog() {
     60,
     2,
   );
+  if (isGoodOpen("charged-crystal"))
+    recipe(
+      "charged-crystal",
+      PLASMA_STORM,
+      { "phase-quartz-lattice": CRYSTAL_CHARGE.unitsAMinute },
+      model("phase-quartz-lattice"),
+      1,
+      "Charged Crystal",
+      0,
+      60,
+      CRYSTAL_CHARGE.unitsAMinute,
+    );
   for (const [station, lines] of Object.entries(SET_ASIDE)) {
     const facility = station as Facility;
     for (const line of lines.trim().split("\n")) {
       const [id, ...inputs] = line.trim().split(" ");
+      if (products.has(id)) continue;
       // Bulk processing preserves proportions. A ten-unit run has one
       // unit of offcut. Extraction concentrates and salvage lose more.
       const bulk = facility !== "fabricator_sm" && facility !== "fabricator_md";

@@ -121,7 +121,7 @@ function idleLaser(ctx: Context, shipId: string, mountId: string) {
 }
 
 /** Write a throttled per-ship mining status notice (e.g. "Cargo full"). */
-function noteShipMining(
+export function noteShipMining(
   ctx: Context,
   shipId: string,
   message: string,

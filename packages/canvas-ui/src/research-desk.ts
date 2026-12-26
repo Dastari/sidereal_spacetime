@@ -6,6 +6,7 @@ import { drawMeterBar } from "./kit/charts/meters";
 import { drawButton } from "./kit/display/button";
 import { drawSurface } from "./kit/display/card";
 import { controlHeight } from "./kit/display/layout";
+import { drawSegmented } from "./kit/choices/toggles";
 import { clampLines, drawText } from "./kit/display/text";
 import type { Rect } from "./layout";
 import { drawShopFront, iconPainter, type ShopFront } from "./shop-parts";
@@ -60,8 +61,27 @@ export interface ResearchView extends Omit<ShopFront, "balance"> {
       };
     }[];
   }[];
+  /** Plans for ship parts of a better technology, one row for each family. None of them: only sets. */
+  readonly plans?: readonly ResearchPlan[];
+}
+export interface ResearchPlan {
+  readonly id: string;
+  /** "Fusion reactor, technology 2" */
+  readonly name: string;
+  readonly picture: InventoryDefinition;
+  readonly known: boolean;
+  readonly studying?: boolean;
+  /** Why this character cannot learn it yet: "Needs level 20". */
+  readonly barred?: string;
+  readonly needs: readonly ResearchNeed[];
+  readonly takesMs: number;
+  /** The part that is taken apart, "Fusion reactor SM in Cargo crate". */
+  readonly spare?: { readonly partId: string; readonly text: string };
+  /** What to bring when there is none. */
+  readonly bring: string;
 }
 export interface ResearchActions {
+  studyPlan?(planId: string, partId: string): void;
   study(itemId: string): void;
   make(definitionId: string): void;
   /** With these stats, most wanted first. */
@@ -119,6 +139,8 @@ export function createResearchDesk(
 ) {
   let owner: CanvasUI | undefined;
   let manager: ReturnType<typeof createWindowManager>;
+  /** What is listed: the sets of armour, or the ship parts. */
+  let page: "sets" | "parts" = "sets";
   /** The blueprint whose pieces are listed. */
   let open: string | undefined;
   /** The piece whose stats are chosen now, and what was chosen for each, most wanted first. */
@@ -221,6 +243,66 @@ export function createResearchDesk(
     );
     return high;
   }
+  type Row = (
+    high: number,
+    picture: InventoryDefinition,
+  ) => { x: number; y: number; w: number; button: Rect };
+  function paintPlan(
+    ui: CanvasUI,
+    view: ResearchView,
+    plan: ResearchPlan,
+    row: Row,
+  ) {
+    const at = row(ROW, plan.picture),
+      text = (t: string, dy: number, color: string = palette.muted) =>
+        drawText(ui, t, at.x, at.y + dy, { size: 14, color, width: at.w });
+    drawText(ui, plan.name, at.x, at.y + 18, {
+      name: true,
+      size: 17,
+      width: at.w,
+    });
+    if (plan.known) {
+      text("You have this plan", 42, palette.green);
+      text("Your machines can make it", 64);
+      return;
+    }
+    if (plan.studying) {
+      text("On the desk now", 42, palette.blue);
+      text("Collect it above when it is ready", 64);
+      return;
+    }
+    const { spare, needs, takesMs } = plan,
+      block = plan.barred ?? (spare ? researchBlock(view, needs) : plan.bring);
+    text(
+      spare ? `Takes apart ${spare.text}` : plan.bring,
+      42,
+      spare ? palette.gold : palette.muted,
+    );
+    text(
+      plan.barred ?? `${needText(needs)}, ${workTime(takesMs)}`,
+      64,
+      plan.barred || (spare && short(needs)) ? palette.gold : palette.muted,
+    );
+    drawButton(
+      ui,
+      `research-plan-${plan.id}`,
+      "Study",
+      at.button,
+      () => spare && actions.studyPlan?.(plan.id, spare.partId),
+      {
+        variant: "primary",
+        pending: view.pending,
+        disabled: !!block,
+        reason: block,
+        description: `Learn to make ${plan.name}`,
+        confirmation: spare && {
+          title: `Take ${spare.text} apart?`,
+          message: `It is gone for good. In ${workTime(takesMs)} your machines can make ${plan.name} in every size.`,
+          accept: "Take it apart",
+        },
+      },
+    );
+  }
   /** Draws from the top of `r` down. Returns how high it was. */
   function paint(ui: CanvasUI, r: Rect) {
     const view = read(),
@@ -288,6 +370,27 @@ export function createResearchDesk(
         },
       );
     }
+    const { plans = [] } = view;
+    if (plans.length) {
+      drawSegmented(
+        ui,
+        "research-page",
+        { x: r.x, y, w: r.w, h },
+        {
+          label: "What to study",
+          options: [
+            { value: "sets", label: "Armour" },
+            { value: "parts", label: "Ship parts" },
+          ],
+          value: page,
+          change: (value) => {
+            page = value;
+            ui.invalidate();
+          },
+        },
+      );
+      y += h + GAP;
+    }
     if (view.notice || view.closed || view.barred)
       y +=
         line(
@@ -300,6 +403,16 @@ export function createResearchDesk(
               ? palette.red
               : palette.gold,
         ) + GAP;
+    if (plans.length && page === "parts") {
+      y +=
+        line(
+          ui,
+          { x: r.x + 2, y: y + 6, w: r.w - 4, h: 0 },
+          "Take a spare part apart here, and your machines can make better ones of its kind in every size.",
+        ) + GAP;
+      for (const plan of plans) paintPlan(ui, view, plan, row);
+      return y - r.y;
+    }
     if (!job && !view.blueprints.some((b) => b.known))
       y +=
         line(

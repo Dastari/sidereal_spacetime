@@ -7,7 +7,7 @@
 import { arenaPrize } from "./arena-prizes";
 import { isContraband } from "./contraband";
 import { factorOf } from "./economy-factors";
-import type { Bill, Facility } from "./industry-core";
+import { PLASMA_STORM, type Bill, type Works } from "./industry-core";
 import { inventoryDefinition } from "./inventory";
 import { manufacturingCatalog } from "./manufacturing";
 import { uniqueQuality } from "./item-rolls";
@@ -19,7 +19,7 @@ import { isHandmade, isLoot, STATION_SHOPS, shopOffers } from "./station-shops";
 export type ItemSource =
   | {
       readonly kind: "made";
-      readonly facility: Facility;
+      readonly facility: Works;
       readonly seconds: number;
       readonly output: number;
       readonly inputs: Readonly<Bill>;
@@ -144,7 +144,7 @@ export function rawWorth(d: Thing): number | undefined {
     : undefined;
 }
 
-const FACILITY_VERB: Readonly<Record<Facility, string>> = {
+const FACILITY_VERB: Readonly<Record<Works, string>> = {
   extractor: "extract",
   smelter: "smelt",
   chemical_refinery: "refine",
@@ -158,9 +158,10 @@ const FACILITY_VERB: Readonly<Record<Facility, string>> = {
   fabricator_md: "craft",
   fabricator_lg: "craft",
   recycler: "recycle",
+  plasma_storm: "charge",
 };
 
-const FACILITY_NAME: Readonly<Record<Facility, string>> = {
+const FACILITY_NAME: Readonly<Record<Works, string>> = {
   extractor: "Extractor",
   smelter: "Smelter",
   chemical_refinery: "Refinery",
@@ -174,6 +175,7 @@ const FACILITY_NAME: Readonly<Record<Facility, string>> = {
   fabricator_md: "Fabricator",
   fabricator_lg: "Fabricator",
   recycler: "Recycler",
+  plasma_storm: "Plasma storm",
 };
 
 function plainName(id: string): string {
@@ -211,13 +213,14 @@ export function describeItemWhere(definitionId: string): string {
     (s): s is Extract<ItemSource, { kind: "made" }> => s.kind === "made",
   );
   if (made) {
-    const verb = FACILITY_VERB[made.facility] ?? "craft";
+    const verb = FACILITY_VERB[made.facility] ?? "craft",
+      where = made.facility === PLASMA_STORM ? " in a plasma storm" : "";
     const inputs = Object.keys(made.inputs)
       .slice(0, 2)
       .map(plainName)
       .join(" and ");
     if (inputs) {
-      hints.push(`${verb} from ${inputs}`);
+      hints.push(`${verb} from ${inputs}${where}`);
     } else {
       hints.push(`${verb} at ${FACILITY_NAME[made.facility] ?? "Fabricator"}`);
     }

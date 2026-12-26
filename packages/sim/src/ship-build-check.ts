@@ -31,6 +31,11 @@ import {
   canOccupyDeck,
   type DeckCollisionFrame,
 } from "./construction-collision";
+import {
+  OPEN_TECHNOLOGY,
+  TECHNOLOGIES,
+  technologyPartId,
+} from "@sidereal/content/technology";
 import { isJumpDriveSizeAllowed, JUMP_DRIVE_MIN_POWER_KW } from "./jump-drive";
 import { compileLayout } from "./layout-compiler";
 import { prefabLayout, prefabWalkFrame } from "./prefab-construction";
@@ -889,7 +894,46 @@ export function newBuildProblem(
   if (!wrong.length) return undefined;
   const old = new Set(shipBuildProblems(before, catalog).map((p) => p.message));
   const unfinished = isUnfinishedShip(before, catalog);
-  return wrong.find(
+  const problem = wrong.find(
     (p) => !old.has(p.message) && !(unfinished && STOPS_FLYING.has(p.code)),
-  )?.message;
+  );
+  return problem?.code === "heat.surplus"
+    ? heatProblem(before, after, catalog)
+    : problem?.message;
+}
+
+/** A better reactor gives more power and more heat: which part it is, how much too much, and what would
+ * carry it away. */
+function heatProblem(
+  before: ShipPrefabDocumentV1,
+  after: ShipPrefabDocumentV1,
+  catalog: PrefabComponentCatalog,
+) {
+  const surplusW = prefabStats(after, catalog).heatBalanceW,
+    kw = Math.ceil(surplusW / 1000),
+    was = new Map(before.mounts.map((m) => [m.id, m.component])),
+    heatOf = (id: string | undefined) => (id && catalog.get(id)?.heatW) || 0;
+  // What went in or was exchanged, the one that brings the most heat.
+  const [hottest] = after.mounts
+      .filter((m) => was.get(m.id) !== m.component && heatOf(m.component) > 0)
+      .sort((a, b) => heatOf(b.component) - heatOf(a.component)),
+    radiators = after.mounts.filter((m) => m.component.startsWith("radiator.")),
+    // The lowest technology that is enough when all of them are exchanged.
+    enough = TECHNOLOGIES.find(
+      (t) =>
+        t <= OPEN_TECHNOLOGY &&
+        radiators.reduce((sum, { component }) => {
+          const away = (id: string) => catalog.get(id)?.heatRejectionW ?? 0;
+          return (
+            sum +
+            Math.max(0, away(technologyPartId(component, t)) - away(component))
+          );
+        }, 0) >= surplusW,
+    );
+  const reason = hottest
+    ? `${catalog.get(hottest.component)!.label} makes ${kw} kW more heat than your radiators carry away`
+    : `The ship makes ${kw} kW more heat than its radiators carry away`;
+  return enough
+    ? `${reason}. First put in ${radiators.length > 1 ? "radiators" : "a radiator"} of technology ${enough}, or one more`
+    : `${reason}. First put in another radiator`;
 }

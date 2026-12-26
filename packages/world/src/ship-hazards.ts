@@ -19,6 +19,7 @@ import {
 import { impactedMount, partPoint } from "@sidereal/sim/ship-defense";
 import { fieldRocksAlong } from "./asteroid-fields";
 import { damageComponent, wearComponent } from "./combat-damage";
+import { chargeCrystals, chargesCrystals } from "./crystal-charging";
 import type world from "./index";
 import { pilotHoldsHelm } from "./pilot-intent-guard";
 import type { ShipMotionRow } from "./shared-world";
@@ -266,8 +267,10 @@ export function stepShipHazards(ctx: Context, previous: bigint | undefined) {
             (hazard.wear(hazard.depth(ship)) * through) /
             (load.perM2S * HAZARD.stepS);
         }
-        if (toldS >= HAZARD.tellS)
-          maybeStrike(ctx, ship, hazard, hazard.share(hazard.depth(ship)), now);
+        if (toldS < HAZARD.tellS) continue;
+        maybeStrike(ctx, ship, hazard, hazard.share(hazard.depth(ship)), now);
+        if (chargesCrystals(hazard, hazard.depth(ship)))
+          chargeCrystals(ctx, shipId, previous, now);
       }
       if (wears && wear > 0) wearOutside(ctx, shipId, wear, now);
     }

@@ -6,6 +6,7 @@
 import type { FieldMaterialEntry } from "./asteroid-fields";
 import { ACUBENS, HOME_SYSTEM } from "./star-systems";
 import type { AsteroidField } from "./system-map";
+import { isGoodOpen } from "./technology";
 import type { MapZone } from "./zones";
 
 /** Kilograms in one vein: a small rock keeps a small laser busy for a minute or two. */
@@ -19,6 +20,12 @@ const vein = (
   richness: { small, medium, large },
 });
 const FULL = [50, 120, 260] as const;
+/** For ship parts of technology 4 and 5: only in the two dangerous fields far out, 24 km and more, and
+ * only once those are open (`technology.ts`). Then the fields have to be put on the map once more. */
+const titanium = (chancePct: number) =>
+  isGoodOpen("titanium-ore")
+    ? [vein("titanium-ore", chancePct, [40, 90, 200])]
+    : [];
 
 /**
  * The first field a player meets, 1.2 to 2.6 km south-east of the station: away from its berths, from
@@ -135,6 +142,7 @@ export const DARK_FIELD: AsteroidField = {
     vein("iron-ore", 60, [80, 180, 380]),
     vein("nickel-ore", 45, [80, 180, 380]),
     vein("uraninite", 25, [20, 50, 110]),
+    ...titanium(25),
     vein("water-ice", 40, [80, 180, 380]),
   ],
   finds: [
@@ -186,6 +194,7 @@ export const PLASMA_FIELD: AsteroidField = {
   materials: [
     vein("uraninite", 45, [40, 90, 200]),
     vein("nickel-ore", 45, [80, 180, 380]),
+    ...titanium(25),
   ],
   finds: [
     {
