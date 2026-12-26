@@ -11,6 +11,7 @@ import {
   miningShipSounds,
   pressureShipSounds,
   fieldSounds,
+  environmentSounds,
   equipmentSounds,
   stellarSounds,
   stormShipSounds,
@@ -116,8 +117,11 @@ export type LocatedLoop = Located & {
     | "builder-weld"
     | "hologram-hold"
     | "hull-air"
-    | "station-alarm-near"
-    | "station-alarm-far";
+    | "plasma-surge"
+    | "shield-simmer"
+    | "shield-strain"
+    | "grey-fog"
+    | "text-idle";
   /** 0..1 before distance. */
   level?: number;
   rate?: number;
@@ -187,6 +191,7 @@ for (const [revision, keys] of [
   ["r009", stellarSounds],
   ["r010", equipmentSounds],
   ["r011", fieldSounds],
+  ["r012", environmentSounds],
 ] as const)
   for (const key of keys) shipRevision.set(key, revision);
 
@@ -559,7 +564,7 @@ export function shipBeds(
         !(call === "oxygen" && s.localPressureWarning)
       )
         play(
-          call,
+          call === "reactor-alarm" ? "guide-alert" : call,
           call === "oxygen"
             ? 0.92
             : call === "warning"

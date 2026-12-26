@@ -40,23 +40,6 @@
     "clips": ["ship/reactor-breaker-off", "ship/reactor-breaker-on"]
   },
   {
-    "id": "131930",
-    "title": "Industrial Air Horn",
-    "author": "mcpable",
-    "page": "https://freesound.org/people/mcpable/sounds/131930/",
-    "licence": "CC0 1.0 (stated on page)",
-    "download": "https://cdn.freesound.org/previews/131/131930_1542102-hq.mp3",
-    "retrieved": "2026-12-22",
-    "quality": "HQ mp3 preview; original needs an account",
-    "sha256": "a73670ddeee9bed590c19a928715a4ed866893992c849261d7acbc37e8966a9a",
-    "clips": [
-      "ship/reactor-alarm",
-      "ship/station-alarm-end",
-      "ship/station-alarm-far",
-      "ship/station-alarm-near"
-    ]
-  },
-  {
     "id": "139663",
     "title": "Motor starting up slowly",
     "author": "Mxsmanic",
@@ -71,7 +54,11 @@
       "ship/machine-start",
       "ship/power-down",
       "ship/power-up",
-      "ship/stopping"
+      "ship/stopping",
+      "ship/trip-out",
+      "ship/trip-back",
+      "ship/text-start",
+      "ship/text-idle"
     ]
   },
   {
@@ -225,7 +212,14 @@
       "ship/vision-hum",
       "ship/screen-small",
       "ship/screen-medium",
-      "ship/screen-large"
+      "ship/screen-large",
+      "ship/grey-fog",
+      "ship/fog-creak",
+      "ship/guide-notice",
+      "ship/guide-alert",
+      "ship/guide-evacuate",
+      "ship/guide-clear",
+      "ship/text-idle"
     ]
   },
   {
@@ -345,7 +339,8 @@
       "ship/spot-off",
       "ship/power-collapse",
       "ship/hull-deep",
-      "ship/rock-cut-seam-metal"
+      "ship/rock-cut-seam-metal",
+      "ship/trip-out"
     ]
   },
   {
@@ -444,7 +439,6 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "aa6c4a9966bc77bfbdc61a345d053c9fcb3800346264f08156c76956032a5bd3",
     "clips": [
-      "ship/station-alarm-far",
       "weapons/ballistic.assault-rifle",
       "weapons/ballistic.assault-rifle.room",
       "weapons/ballistic.carbine",
@@ -1064,7 +1058,7 @@
     "retrieved": "2026-12-26",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "def0f0468d0394265d50343ee414a0af562002ee6c59af847259c3264ae370cf",
-    "clips": ["ship/star-flares"]
+    "clips": ["ship/star-flares", "ship/plasma-surge"]
   },
   {
     "id": "366100",
@@ -1174,7 +1168,9 @@
       "ship/static-bed",
       "ship/screen-no-signal",
       "ship/computer-strain",
-      "ship/power-stutter"
+      "ship/power-stutter",
+      "ship/shield-strain",
+      "ship/strike-leader"
     ]
   },
   {
@@ -1229,7 +1225,8 @@
       "weapons/plasma.smg",
       "weapons/plasma.smg.room",
       "weapons/plasma.sniper-rifle",
-      "weapons/plasma.sniper-rifle.room"
+      "weapons/plasma.sniper-rifle.room",
+      "ship/plasma-surge"
     ]
   },
   {
@@ -1436,7 +1433,12 @@
       "ship/static-burst",
       "lightning/fork",
       "ship/screen-broken",
-      "ship/power-stutter"
+      "ship/power-stutter",
+      "ship/plasma-thread",
+      "ship/shield-strain",
+      "ship/shield-fray",
+      "ship/strike-leader",
+      "ship/strike-shield"
     ]
   },
   {
@@ -1464,7 +1466,11 @@
       "ship/screen-large",
       "ship/power-collapse",
       "ship/hull-deep",
-      "ship/rock-cave"
+      "ship/rock-cave",
+      "ship/plasma-surge",
+      "ship/shield-strain",
+      "ship/shield-fray",
+      "ship/grey-fog"
     ]
   },
   {
@@ -1544,7 +1550,8 @@
       "ship/vision-on",
       "ship/screen-no-signal",
       "ship/terminal-seek",
-      "ship/knowledge-lead"
+      "ship/knowledge-lead",
+      "ship/text-start"
     ]
   },
   {
@@ -1754,7 +1761,9 @@
       "lightning/crack",
       "lightning/fork",
       "lightning/rip",
-      "lightning/roll"
+      "lightning/roll",
+      "ship/strike-shield",
+      "ship/strike-hull"
     ]
   },
   {
@@ -1784,7 +1793,12 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "49b72d0efbc3d45cb7f8e82449a6b6ab5f55c065042d620338179c9d5374b86f",
-    "clips": ["ship/biotech_vat", "ship/black-hole", "ship/chemical_refinery"]
+    "clips": [
+      "ship/biotech_vat",
+      "ship/black-hole",
+      "ship/chemical_refinery",
+      "ship/shield-simmer"
+    ]
   },
   {
     "id": "439499",
@@ -1985,7 +1999,8 @@
       "weapons/part.ballistic.charge",
       "weapons/part.laser.charge",
       "ship/vision-hum",
-      "ship/screen-medium"
+      "ship/screen-medium",
+      "ship/text-idle"
     ]
   },
   {
@@ -2057,7 +2072,6 @@
       "ship/notify",
       "ship/oxygen",
       "ship/radiation-warning",
-      "ship/reactor-alarm",
       "ship/warning"
     ]
   },
@@ -2364,7 +2378,8 @@
       "ship/explosion",
       "ship/hull-hit",
       "ship/ramp",
-      "ship/reactor-alarm"
+      "ship/fog-creak",
+      "ship/strike-hull"
     ]
   },
   {
@@ -2494,7 +2509,9 @@
       "ship/jump-travel",
       "lightning/crack",
       "lightning/rip",
-      "lightning/roll"
+      "lightning/roll",
+      "ship/strike-shield",
+      "ship/strike-hull"
     ]
   },
   {
@@ -2609,7 +2626,6 @@
       "ship/notice",
       "ship/notify",
       "ship/oxygen",
-      "ship/reactor-alarm",
       "ship/warning"
     ]
   },
@@ -2652,7 +2668,9 @@
       "lightning/crack",
       "lightning/fork",
       "lightning/rip",
-      "lightning/roll"
+      "lightning/roll",
+      "ship/strike-shield",
+      "ship/strike-hull"
     ]
   },
   {
@@ -2730,7 +2748,10 @@
       "ship/screen-wake",
       "ship/screen-broken",
       "ship/pad-read",
-      "ship/computer-strain"
+      "ship/computer-strain",
+      "ship/strike-leader",
+      "ship/strike-shield",
+      "ship/text-start"
     ]
   },
   {
@@ -2801,7 +2822,8 @@
       "ship/pad-lock",
       "ship/reactor-strain",
       "ship/hull-deep",
-      "ship/ore-arrive"
+      "ship/ore-arrive",
+      "ship/strike-hull"
     ]
   },
   {
@@ -3077,7 +3099,8 @@
       "ship/spot-on",
       "ship/spot-off",
       "ship/screen-wake",
-      "ship/helm-strain"
+      "ship/helm-strain",
+      "ship/trip-back"
     ]
   },
   {
@@ -3187,7 +3210,9 @@
       "weapons/blast.ballistic",
       "weapons/blast.laser",
       "weapons/blast.plasma",
-      "ship/rock-breakaway"
+      "ship/rock-breakaway",
+      "ship/fog-creak",
+      "ship/strike-hull"
     ]
   },
   {
@@ -3321,7 +3346,9 @@
       "lightning/crack",
       "lightning/fork",
       "lightning/rip",
-      "lightning/roll"
+      "lightning/roll",
+      "ship/strike-shield",
+      "ship/strike-hull"
     ]
   },
   {
@@ -3614,15 +3641,12 @@
       "ship/pipes",
       "ship/power-down",
       "ship/power-up",
-      "ship/reactor-alarm",
       "ship/repressurize",
       "ship/seat",
       "ship/shield-down",
       "ship/shield-up",
       "ship/shutter-down",
       "ship/shutter-up",
-      "ship/station-alarm-end",
-      "ship/station-alarm-near",
       "ship/station-door-close",
       "ship/station-door-open",
       "ship/step",
@@ -3968,7 +3992,8 @@
       "ship/station-dark",
       "ship/station-light",
       "ship/pad-lock",
-      "ship/power-stutter"
+      "ship/power-stutter",
+      "ship/trip-back"
     ]
   },
   {
@@ -4055,7 +4080,8 @@
       "ship/jump-travel",
       "ship/repressurize",
       "ship/rush",
-      "ship/suit"
+      "ship/suit",
+      "ship/grey-fog"
     ]
   },
   {
@@ -4246,7 +4272,9 @@
       "lightning/crack",
       "lightning/fork",
       "lightning/rip",
-      "lightning/roll"
+      "lightning/roll",
+      "ship/strike-shield",
+      "ship/strike-hull"
     ]
   },
   {
@@ -4266,7 +4294,12 @@
       "ship/screen-page",
       "ship/panel-key",
       "ship/knowledge-lead",
-      "ship/pad-read"
+      "ship/pad-read",
+      "ship/guide-turn",
+      "ship/guide-notice",
+      "ship/guide-alert",
+      "ship/guide-evacuate",
+      "ship/guide-clear"
     ]
   },
   {
@@ -4360,7 +4393,6 @@
       "ship/rail-charge",
       "ship/rail-charge-heavy",
       "ship/railgun",
-      "ship/reactor-alarm",
       "ship/repressurize",
       "ship/shield-down",
       "ship/shield-up",
@@ -4404,7 +4436,9 @@
       "ship/front-off",
       "ship/pad-lock",
       "ship/helm-strain",
-      "ship/power-collapse"
+      "ship/power-collapse",
+      "ship/shield-fray",
+      "ship/trip-out"
     ]
   },
   {
@@ -4561,7 +4595,7 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "adf5afdb7cb1553494ac4a237f49fe451abd5e7dca260850234c5b65a3fe4aa0",
-    "clips": ["ship/terminal-seek"]
+    "clips": ["ship/terminal-seek", "ship/text-line"]
   },
   {
     "id": "320148",
@@ -4573,7 +4607,12 @@
     "retrieved": "2026-12-26",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "03c5586cd740a8165329e310f89660bdd73a7c9a1170ad6a0b380b0742b8cddb",
-    "clips": ["ship/screen-page", "ship/knowledge-lead", "ship/note-unfold"]
+    "clips": [
+      "ship/screen-page",
+      "ship/knowledge-lead",
+      "ship/note-unfold",
+      "ship/guide-turn"
+    ]
   },
   {
     "id": "329744",
@@ -4614,7 +4653,7 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "09c18972003f501748501894c7acc48c375472ac92bf370d0c1ffe4c6267eac3",
-    "clips": ["ship/rock-cave", "ship/rock-cooling"]
+    "clips": ["ship/rock-cave", "ship/rock-cooling", "ship/fog-creak"]
   },
   {
     "id": "39700",
@@ -4638,7 +4677,7 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "0a9ec897f71e3c5eb2aef632fc6843a5212106408ce934d54cce9b6c2d7ba765",
-    "clips": ["ship/panel-key", "ship/knowledge-fact"]
+    "clips": ["ship/panel-key", "ship/knowledge-fact", "ship/text-key"]
   },
   {
     "id": "487084",
@@ -4668,5 +4707,100 @@
       "ship/rock-chip",
       "ship/ore-arrive"
     ]
+  },
+  {
+    "id": "331656",
+    "title": "Keyboard Typing",
+    "author": "Trollarch2",
+    "page": "https://freesound.org/people/Trollarch2/sounds/331656/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/331/331656_5825863-hq.mp3",
+    "retrieved": "2026-12-26",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "24b345fda673b514d8d1b1ede060ce14834e5ae9dc70595ce9ac5bcb51c708a7",
+    "clips": ["ship/text-line"]
+  },
+  {
+    "id": "386142",
+    "title": "Air compressor - After run",
+    "author": "ldezem",
+    "page": "https://freesound.org/people/ldezem/sounds/386142/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/386/386142_1655965-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "ab7189540300d9d5be8ac07eeb9330af74faeae145bb5faacd94b5bda324c545",
+    "clips": [
+      "ship/guide-notice",
+      "ship/guide-alert",
+      "ship/guide-evacuate",
+      "ship/guide-clear"
+    ]
+  },
+  {
+    "id": "386560",
+    "title": "fire roar and crackle.flac",
+    "author": "laptaper",
+    "page": "https://freesound.org/people/laptaper/sounds/386560/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/386/386560_7201455-hq.mp3",
+    "retrieved": "2026-12-26",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "2ec18ff52006e5e22ece83658fe5fcd176b204b13e4586899869a7ce6f4e5835",
+    "clips": ["ship/plasma-surge", "ship/shield-simmer", "ship/shield-strain"]
+  },
+  {
+    "id": "398077",
+    "title": "Steam.wav",
+    "author": "SukritSen",
+    "page": "https://freesound.org/people/SukritSen/sounds/398077/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/398/398077_6996854-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "29fbe8960ac06a4d5b058e812e1c3a0c6a1f36b06c28d31d83058de4c92eb674",
+    "clips": ["ship/shield-fray"]
+  },
+  {
+    "id": "522690",
+    "title": "Electricity, Arcs, Sparks, long",
+    "author": "julianmateo_",
+    "page": "https://freesound.org/people/julianmateo_/sounds/522690/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/522/522690_11584853-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "1e17e8c2036f21f07cb68ded7b112630fac3ab58902038a2c1bbb52667cd4675",
+    "clips": [
+      "ship/plasma-thread",
+      "ship/shield-simmer",
+      "ship/shield-strain",
+      "ship/strike-leader",
+      "ship/strike-shield"
+    ]
+  },
+  {
+    "id": "563766",
+    "title": "fire crackles",
+    "author": "florianreichelt",
+    "page": "https://freesound.org/people/florianreichelt/sounds/563766/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/563/563766_6253486-hq.mp3",
+    "retrieved": "2026-12-26",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "23f8893d6264ea499c6422584ae677fcf4170760669a057fdb0f155f674868b5",
+    "clips": ["ship/plasma-thread"]
+  },
+  {
+    "id": "776446",
+    "title": "ELECArc_Electric arc hum and buzz. A longer movement of electricity, a power station switching arc when decoupled. designed with synth_Anton Bushinskiy_AB FX",
+    "author": "pryanic",
+    "page": "https://freesound.org/people/pryanic/sounds/776446/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/776/776446_11318300-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "c682a726e1ab1990ebb332fbe82cff092ab512bbf6468ebc07a8dcda2359d009",
+    "clips": ["ship/shield-strain"]
   }
 ]
