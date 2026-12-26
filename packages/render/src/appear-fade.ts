@@ -74,10 +74,11 @@ export function sharedByModels(node: TransformNode) {
   });
 }
 
-/** Shows one model of a thing in place of another: by a fade, if anybody sees it. */
+/** Shows one model of a thing in place of another: by a fade, if anybody sees it. Inside of a model that takes
+ * turns itself it happens at once: the dots of two such changes do not fill each other. */
 export function takeTurns(from?: TransformNode, to?: TransformNode) {
   const fades = to && appearFades(to.getScene());
-  if (from?.isEnabled() && to && fades && !fades.still) {
+  if (from?.isEnabled() && to && fades && !fades.still && !fades.within(to)) {
     to.setEnabled(true);
     return fades.swap(from, to, () => from.setEnabled(false));
   }
@@ -184,6 +185,8 @@ interface Fading {
   sign: 1 | -1;
   /** Until it can be drawn. The model that it takes the place of waits for the same. */
   waits?: Wait;
+  /** One of two models that take turns. */
+  turns?: boolean;
   /** Runs once when nothing is left of it. */
   gone?: () => void;
 }
@@ -271,15 +274,30 @@ export function createAppearFades(scene: Scene) {
         if (old && !back) watch(to, old);
         gone();
       } else {
-        const waits: Wait = { ready: () => drawable(to) };
-        watch(to, { share: 0, to: 1, sign: 1, waits });
-        watch(from, { share: 1, to: 0, sign: -1, waits, gone });
+        // A change inside of them comes to its end first.
+        const waits: Wait = {
+          ready: () =>
+            drawable(to) &&
+            ![...fading].some(
+              ([node, own]) =>
+                own.turns &&
+                (node.isDescendantOf(from) || node.isDescendantOf(to)),
+            ),
+        };
+        watch(to, { share: 0, to: 1, sign: 1, turns: true, waits });
+        watch(from, { share: 1, to: 0, sign: -1, turns: true, waits, gone });
       }
     },
     /** All of it shows, or it has gone some other way. */
     drop: forget as (node: TransformNode) => void,
     fades: (node: TransformNode) => fading.has(node),
     leaving: (node: TransformNode) => fading.get(node)?.to === 0,
+    /** Below a model that takes turns with another one. */
+    within(node: TransformNode) {
+      for (let up = node.parent; up; up = up.parent)
+        if (fading.get(up as TransformNode)?.turns) return true;
+      return false;
+    },
     /** Once a frame, before the picture. Says whether something changed. */
     step(nowMs: number) {
       const passed = Math.max(
