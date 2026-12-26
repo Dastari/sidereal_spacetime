@@ -700,6 +700,9 @@ describe("stations and people", () => {
     expect(seen()).toEqual([]);
     expect(wait()).toBe(900_000);
     const secret = "setting:finds:gear";
+    expect(answer().privateSettings).toContainEqual(
+      expect.objectContaining({ id: "finds:gear", base: 0.15 }),
+    );
     const loot = does({
       do: "economy",
       reason: "Adjust wreck rewards",

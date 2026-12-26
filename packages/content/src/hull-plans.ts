@@ -200,6 +200,13 @@ export const HULL_PLAN_SHIPS: Readonly<
 /** What a machine finishes this long after its loader last used it counts towards a plan. It pays
  * experience for longer (`EXPERIENCE.awayMs`), but a plan is not earned asleep. */
 export const PLAN_AWAY_MS = 30 * 60_000;
+export const PLAN_WORK = tunedRow(
+  "plan",
+  "Hull plans",
+  { minutes: PLAN_AWAY_MS / 60000 },
+  { minutes: ["Count unattended batches", "min", 1, 1440] },
+  true,
+);
 
 /** The ways to earn the experience of a plan, as the Plans page lists them. */
 export const HULL_PLAN_WAYS = [
@@ -242,7 +249,7 @@ export const HULL_PLAN_WAYS = [
     id: "making",
     name: "Making",
     get how() {
-      return `Machine batches, ${EXPERIENCE.batch} each, while you look after the machine every ${PLAN_AWAY_MS / 60_000} minutes`;
+      return `Machine batches, ${EXPERIENCE.batch} each, while you look after the machine every ${PLAN_WORK.minutes} minutes`;
     },
   },
   {

@@ -5433,7 +5433,7 @@ export const applySystemMap = db.reducer(
 export const nearbyFieldAsteroids = db.view(
   { name: "nearby_field_asteroids", public: true },
   t.array(systemMap.nearbyFieldProjection),
-  auth.gameView(systemMap.nearbyFieldAsteroids),
+  auth.gameView(priced(systemMap.nearbyFieldAsteroids)),
 );
 
 export const ownShipZones = db.view(
@@ -5663,7 +5663,7 @@ export const visibleMiningBeams = db.view(
 export const nearbyFieldRockVeins = db.view(
   { name: "nearby_field_rock_veins", public: true },
   t.array(nearbyFieldRockVeinProjection),
-  auth.gameView(mining.nearbyFieldRockVeins),
+  auth.gameView(priced(mining.nearbyFieldRockVeins)),
 );
 export const nearbyRockShapes = db.view(
   { name: "nearby_rock_shapes", public: true },
@@ -6650,7 +6650,7 @@ export const ownStationOffers = db.view(
 export const visibleStationHauls = db.view(
   { name: "visible_station_hauls", public: true },
   t.array(visibleStationHaulProjection),
-  auth.gameView(stationHauls.visibleStationHauls),
+  auth.gameView(priced(stationHauls.visibleStationHauls)),
 );
 export const takeStationHaul = db.reducer(
   { haulId: t.string(), operationId: t.string() },
@@ -6698,7 +6698,7 @@ export const sellShipToYard = db.reducer(
 export const ownContrabandOffers = db.view(
   { name: "own_contraband_offers", public: true },
   t.array(contrabandTables.ownContrabandOfferProjection),
-  auth.gameView(contraband.ownContrabandOffers),
+  auth.gameView(priced(contraband.ownContrabandOffers)),
 );
 /** Additive (#718): the find the player still has to answer for. */
 export const ownLawCase = db.view(

@@ -49,8 +49,6 @@ type Context = ReducerCtx<InferSchema<typeof world>>;
 type Db = Context["db"];
 type Binding = NonNullable<ReturnType<typeof shipPrefabBinding>>;
 
-/** Share of the material that is left as scrap. Repairs always cost more. */
-
 /** Scrap of this long comes down together, so that a salvo makes one pile. */
 const GATHER_MICROS = 2_000_000n;
 /** At most this much is written in one world step; the rest follows in the next. */

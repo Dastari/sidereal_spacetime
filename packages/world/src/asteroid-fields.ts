@@ -1,5 +1,5 @@
 import { perEconomy } from "@sidereal/content/economy-factors";
-import { FIELDS as FIELD_RULES } from "@sidereal/content/asteroid-fields";
+import { FIELDS as FIELD_RULES } from "@sidereal/content/economy-private";
 /**
  * Server authority for procedural asteroid field entities (#1180, #1045):
  * - Caches compiled procedural fields per (systemId, map revision) to avoid per-tick JSON.parse.

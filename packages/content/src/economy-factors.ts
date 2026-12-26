@@ -121,6 +121,19 @@ export function defineSetting(def: SettingDefinition): EconomySetting {
   return setting;
 }
 
+/** An authorised editor may temporarily resolve private fields without shipping
+ * the server catalogue or installing the values in the player snapshot. */
+export function includeEditorSettings(
+  definitions: readonly SettingDefinition[],
+) {
+  const added = definitions
+    .filter((def) => !settings.has("setting:" + def.id))
+    .map(defineSetting);
+  return () => {
+    for (const setting of added) settings.delete(setting.id);
+  };
+}
+
 type Limits = readonly [
   name: string,
   unit: string,

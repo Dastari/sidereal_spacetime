@@ -16,11 +16,23 @@ export const FREE_FUEL_SHARE = 0.1;
 export const FUEL_RULES = tunedRow(
   "fuel",
   "Fuel",
-  { free: FREE_FUEL_SHARE, use: 1, part: 0.25 },
+  { free: FREE_FUEL_SHARE, use: 1, part: 0.25, refill: 0.01 },
   {
+    refill: ["Free refill per second", "share", 0.001, 1, 4],
     free: ["Free part of a tank", "share", 0, 0.5, 3],
     use: ["Engine fuel use", "×", 0.1, 10, 3],
     part: ["Small fill", "share", 0.01, 1, 3],
+  },
+  true,
+);
+export const QUANTUM_DEFAULTS = { ignition: 0.25, distance: 0.45 };
+export const QUANTUM = tunedRow(
+  "quantum",
+  "Fuel",
+  QUANTUM_DEFAULTS,
+  {
+    ignition: ["Jump start", "L/t", 0.01, 10, 4],
+    distance: ["Jump distance", "L/t per million km", 0.01, 10, 4],
   },
   true,
 );

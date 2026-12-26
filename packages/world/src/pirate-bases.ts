@@ -1,4 +1,4 @@
-import { SALVAGE } from "@sidereal/content/asteroid-fields";
+import { SALVAGE } from "@sidereal/content/economy-private";
 /** Where pirates wait, with which ship, and whom they leave alone (wiki `Design/Features/Proposed/Pirates
  * by Place and Level`). What they do is in `pirate-ships`. */
 import {

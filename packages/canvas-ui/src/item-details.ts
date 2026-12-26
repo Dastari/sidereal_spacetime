@@ -46,7 +46,8 @@ import {
   type ItemStat,
 } from "@sidereal/content/item-rolls";
 import { ITEM_EFFECTS } from "@sidereal/content/item-effects";
-import { MINING_LIMITS, miningChunkDurationMicros } from "@sidereal/sim/mining";
+import { MINING } from "@sidereal/content/asteroid-fields";
+import { miningChunkDurationMicros } from "@sidereal/sim/mining";
 import {
   requiredLevel,
   rollModel,
@@ -397,7 +398,7 @@ export function itemDetails(
                     ? [
                         [
                           "Cuts",
-                          `about ${Math.round((60e6 * MINING_LIMITS.chunkUnits) / Number(miningChunkDurationMicros(tool.rateKgPerS, 1)))} kg a minute`,
+                          `about ${Math.round((60e6 * MINING.chunkUnits) / Number(miningChunkDurationMicros(tool.rateKgPerS, 1, MINING.chunkUnits, MINING)))} kg a minute`,
                         ],
                       ]
                     : []),

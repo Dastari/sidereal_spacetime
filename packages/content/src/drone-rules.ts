@@ -173,20 +173,31 @@ export const DRONE_BASE_PROFILES: Readonly<
 };
 
 /** Level scaling from itemLevel 1 to 60 (station basic lender drones do not scale). */
-export const DRONE_LEVEL_SCALING = {
-  /** Extra carry items gained every N levels above 1 (+1 at lv 26, +2 at lv 51). */
-  carryStepLevels: 25,
-  /** Speed gain across levels 1..60 (+20% at lv 60). */
-  speedGainAtMax: 0.2,
-  /** Weld-rate gain across levels 1..60 (+25% faster at lv 60). */
-  weldGainAtMax: 0.25,
-  /** Battery endurance gain across levels 1..60 (+25% longer at lv 60). */
-  workGainAtMax: 0.25,
-  /** Combined load/unload overhead for one build/repair trip in seconds. */
-  pickupSeconds: 1.0,
-  /** Hover time over a space salvage pile while loading, seconds. */
-  gatherSeconds: 1.5,
-} as const;
+export const DRONE_LEVEL_SCALING = tunedRow(
+  "drone-level",
+  "Build drones",
+  {
+    /** Extra carry items gained every N levels above 1 (+1 at lv 26, +2 at lv 51). */
+    carryStepLevels: 25,
+    /** Speed gain across levels 1..60 (+20% at lv 60). */
+    speedGainAtMax: 0.2,
+    /** Weld-rate gain across levels 1..60 (+25% faster at lv 60). */
+    weldGainAtMax: 0.25,
+    /** Battery endurance gain across levels 1..60 (+25% longer at lv 60). */
+    workGainAtMax: 0.25,
+    /** Combined load/unload overhead for one build/repair trip in seconds. */
+    pickupSeconds: 1.0,
+    /** Hover time over a space salvage pile while loading, seconds. */
+    gatherSeconds: 1.5,
+  },
+  {
+    weldGainAtMax: ["Weld speed gain at max level", "share", 0, 1, 3],
+    workGainAtMax: ["Endurance gain at max level", "share", 0, 1, 3],
+    pickupSeconds: ["Loading and unloading", "s", 0.1, 30, 2],
+    gatherSeconds: ["Collect salvage", "s", 0.1, 30, 2],
+  },
+  true,
+);
 
 /** Station dock lends four slow basic drones while docked so nobody is stuck without a drone. */
 export const STATION_LENDER_DRONES = {

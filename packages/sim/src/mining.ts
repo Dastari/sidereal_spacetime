@@ -1,4 +1,4 @@
-import { MINING } from "@sidereal/content/asteroid-fields";
+import { MINING_DEFAULTS } from "@sidereal/content/asteroid-fields";
 /**
  * Pure asteroid mining rules (#1180, #1045):
  * - Mining laser mounts derived from installed ship component catalog (`tool.kind === "mining"`).
@@ -28,15 +28,7 @@ import { mountOrigin } from "./ship-defense";
 
 export const MINING_LIMITS = {
   /** Units broken off into one floating collectable piece per laser cut cycle. */
-  get chunkUnits() {
-    return MINING.chunkUnits;
-  },
-  get minChunkSeconds() {
-    return MINING.minChunkSeconds;
-  },
-  get maxChunkSeconds() {
-    return MINING.maxChunkSeconds;
-  },
+  ...MINING_DEFAULTS,
   /** Direct contact pickup margin around a ship's hull bound (metres), no window needed. */
   piecePickupMarginM: 12,
   /** Fallback ship radius when hull bound is unavailable. */
@@ -93,6 +85,7 @@ export function miningChunkDurationMicros(
   rateKgPerS: number,
   unitMassKg: number,
   chunkUnits: number = MINING_LIMITS.chunkUnits,
+  rules = MINING_DEFAULTS,
 ): bigint {
   const safeRate = Math.max(
     0.1,
@@ -103,10 +96,10 @@ export function miningChunkDurationMicros(
     Number.isFinite(unitMassKg) ? unitMassKg : 1.0,
   );
   const safeUnits = Math.max(1, Math.floor(chunkUnits));
-  const rawSeconds = (safeUnits * safeMass) / (safeRate * MINING.rate);
+  const rawSeconds = (safeUnits * safeMass) / (safeRate * rules.rate);
   const seconds = Math.max(
-    MINING_LIMITS.minChunkSeconds,
-    Math.min(MINING_LIMITS.maxChunkSeconds, rawSeconds),
+    rules.minChunkSeconds,
+    Math.min(rules.maxChunkSeconds, rawSeconds),
   );
   return BigInt(Math.round(seconds * 1_000_000));
 }

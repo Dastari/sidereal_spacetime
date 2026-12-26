@@ -107,7 +107,7 @@ it("edits a setting in its own unit and previews a whole group without writing",
   expect(line(id).values).toMatchObject({ unit: "min", base: 15, price: 15 });
   view().select(id);
   set("price", 30);
-  expect(line(id).before?.price).toBe(15);
+  expect(line(id).before).toMatchObject({ price: 15, base: 15 });
   expect(line(id).values.price).toBe(30);
   const preview = view().form!.groups.find((group) => group.id === "reactor")!;
   expect(preview.fields.at(-1)).toMatchObject({ tone: "warning" });

@@ -124,7 +124,10 @@ export function applyPropulsionLoad(
       if (remainingL < freeL) {
         if ((refilling ??= !!serviceStation(db, shipId, preRead?.motion))) {
           if (tick / 20n !== lastSolve / 20n)
-            remainingL = Math.min(freeL, remainingL + capacityL / 100);
+            remainingL = Math.min(
+              freeL,
+              remainingL + capacityL * FUEL_RULES.refill,
+            );
           if (remainingL < freeL) needsRefill = true;
         }
       }

@@ -212,6 +212,7 @@
     "./wayfarer-prefab.v1.json": "./src/wayfarer-prefab.v1.json",
     "./ship-ammunition": "./src/ship-ammunition.ts",
     "./ship-fuel": "./src/ship-fuel.ts",
+    "./economy-private": "./src/economy-private.ts",
     "./economy-factors": "./src/economy-factors.ts",
     "./economy-sums": "./src/economy-sums.ts",
     "./service-depots": "./src/service-depots.ts",

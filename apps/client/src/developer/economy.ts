@@ -23,6 +23,7 @@ import {
   ECONOMY_FIELD_IDS,
   ECONOMY_FIELDS,
   economySettings,
+  includeEditorSettings,
   withEconomyFactors,
   type EconomyFactors,
   type EconomyField,
@@ -93,6 +94,7 @@ const readScope = (key: string): EconomyScope => {
       ? { class: id as EconomyClass }
       : { good: id };
 };
+const defaultsOnly: EconomyFactors = {};
 const hundredths = (n: number) => Math.round(n * 100) / 100;
 const percent = (factor: number) => Math.round(factor * 1000) / 10;
 const words = (error: unknown) =>
@@ -152,6 +154,7 @@ const written = (
 
 export function createEconomyRoom(ui: Ui, host: EconomyHost) {
   const view = createDeveloperDefinitions(ui, "developer-economy");
+  let removePrivate: (() => void) | undefined;
   let tab: Tab = "shelves",
     scope: EconomyScope | undefined,
     answer: EconomyAnswer | undefined,
@@ -180,7 +183,9 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
     asking = true;
     try {
       const next = await host.ask<EconomyAnswer>((c) => c.economy());
-      if (next) {
+      if (next && timer && host.may()) {
+        economyGoods();
+        removePrivate ??= includeEditorSettings(next.privateSettings ?? []);
         answer = next;
         trouble = "";
         reckon();
@@ -195,6 +200,11 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
   const rest = () => {
     clearInterval(timer);
     timer = undefined;
+    removePrivate?.();
+    removePrivate = undefined;
+    answer = undefined;
+    draft = {};
+    lines.clear();
   };
   const setEdits = (next: readonly EconomyEdit[]) => {
     edits = next;
@@ -299,7 +309,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
       next = edits.length
         ? withEconomyFactors(draft, () => goods.map(({ id }) => valuesOf(id)))
         : undefined;
-    const defaults = withEconomyFactors({}, () =>
+    const defaults = withEconomyFactors(defaultsOnly, () =>
       goods.map(({ id }) => goodPrice(id)),
     );
     const made = goods.map(({ id, name, class: kind }, i): DefinitionLine => {
@@ -319,7 +329,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
           unit: economySum(id)?.unit ?? "credits",
           ...(next ?? now)[i],
         },
-        ...(next && { before: now[i] }),
+        ...(next && { before: { ...now[i], base: defaults[i] } }),
       };
     });
     if (of === "settings" || of === "changed") {
@@ -332,7 +342,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
           id,
           name,
           values: { price, base, unit, class: group },
-          ...(was !== price && { before: { price: was } }),
+          ...(was !== price && { before: { price: was, base } }),
           state:
             was !== price
               ? { label: "New", tone: "warning" }
@@ -356,7 +366,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
     const id = of.good,
       setting = economySettings.get(id);
     if (setting) {
-      const { min, max, unit, base, decimals = 0 } = setting;
+      const { min, max, unit, decimals = 0 } = setting;
       return [
         {
           id: "price",
@@ -367,7 +377,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
           unit,
           step: 10 ** -decimals,
           value: setting.read(draft),
-          description: `Default ${base} ${unit} · ${min} to ${max}`,
+          description: `${min} to ${max} ${unit}`,
           onChange: (value) =>
             put({
               of,
@@ -525,7 +535,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
         label = `${nameText(scopeName(of))}: ${name}`;
       if (!("good" in of))
         return {
-          ...{ id, label: `${label} (${inScope(of).length} goods)` },
+          ...{ id, label: `${label} (${inScope(of).length} values)` },
           before: e.to === undefined ? "100%" : "as it is",
           after: e.to === undefined ? `${percent(e.times!)}%` : "as written",
         };
@@ -614,7 +624,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
                 ...(good
                   ? [{ value: scopeKey(of), label: nameText(good.name) }]
                   : []),
-                { value: "all", label: "Everything" },
+                { value: "all", label: "All goods" },
                 ...Object.entries({ ...GOODS_CLASSES, ...settingGroups() }).map(
                   ([id, label]) => ({
                     value: `class:${id}`,
@@ -633,7 +643,7 @@ export function createEconomyRoom(ui: Ui, host: EconomyHost) {
                     kind: "fact" as const,
                     value: setting
                       ? `${setting.base} ${setting.unit}`
-                      : `${withEconomyFactors({}, () => goodPrice(good.id))} ${economySum(good.id)?.unit ?? "credits"}`,
+                      : `${withEconomyFactors(defaultsOnly, () => goodPrice(good.id))} ${economySum(good.id)?.unit ?? "credits"}`,
                   },
                 ]
               : []),

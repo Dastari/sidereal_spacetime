@@ -24,7 +24,7 @@ import {
 } from "@sidereal/content/progression";
 import { inventoryMass } from "@sidereal/sim/inventory";
 import {
-  PLAN_AWAY_MS,
+  PLAN_WORK,
   WAY_OF_SKILL,
   type HullPlanWay,
 } from "@sidereal/content/hull-plans";
@@ -316,7 +316,8 @@ export function payBatches(
     }
     paid += pay(rest * EXPERIENCE.batch, atMs);
     if (paid) batches += Math.floor(count);
-    if (atMs <= Number(seenMicros / 1000n) + PLAN_AWAY_MS) forPlan += paid;
+    if (atMs <= Number(seenMicros / 1000n) + PLAN_WORK.minutes * 60_000)
+      forPlan += paid;
   }
   if (!earned) return;
   if (first)

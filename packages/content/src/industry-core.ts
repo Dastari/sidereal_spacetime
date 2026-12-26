@@ -102,16 +102,35 @@ export const REPAIR_RECIPES = {
   ),
 };
 
+export const REPAIR_DEFAULTS = {
+  cell: 1,
+  splice: 1,
+  component: 120,
+  machine: 120,
+  wait: 10,
+  patchPart: 12,
+  patchHole: 5,
+  perKit: 3,
+  longest: 30,
+  partShare: 0.05,
+  holeShare: 0.05,
+};
 export const REPAIRS = tunedRow(
   "repairs",
   "Repairs",
-  { cell: 1, splice: 1, component: 120, machine: 120, wait: 10 },
+  REPAIR_DEFAULTS,
   {
     cell: ["Full hull cell", "kits", 1, 64],
     splice: ["Severed conduit", "kits", 1, 64],
     component: ["Component repair per kit", "HP", 1, 10000],
     machine: ["Machine repair per kit", "HP", 1, 10000],
     wait: ["Station machine repair", "min", 1, 1440],
+    patchPart: ["Emergency part patch", "s", 1, 30, 1],
+    patchHole: ["Emergency hull patch", "s", 1, 60, 1],
+    perKit: ["Hand repair per kit", "s", 0.1, 60, 1],
+    longest: ["Longest hand repair", "s", 15, 600, 1],
+    partShare: ["Patched part health", "share", 0.01, 0.1, 3],
+    holeShare: ["Patched hull integrity", "share", 0.01, 0.1, 3],
   },
   true,
 );

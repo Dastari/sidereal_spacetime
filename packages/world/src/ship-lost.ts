@@ -1,4 +1,4 @@
-import { SALVAGE } from "@sidereal/content/asteroid-fields";
+import { SALVAGE } from "@sidereal/content/economy-private";
 /**
  * When a ship is lost (#422): it has no working reactor, and nobody of its crew is alive to get one
  * going again. Until then it is disabled, and a patch by hand brings it back.
@@ -45,9 +45,6 @@ export function isShipLost(ctx: Pick<ReadContext, "db">, shipId: string) {
     ctx.db.patrolShip?.shipId.find(shipId)?.stage === "beaten"
   );
 }
-
-/** This share of the rounds of a pirate can still be used. It comes back every day, and with all of them
- * they were worth more than ten jobs. */
 
 /**
  * An undamaged part of a ship that can be taken whole out of its wreck. The server picks it; the rest is

@@ -992,6 +992,17 @@ export const ABILITY_SLOTS: Readonly<Record<AbilitySeat, number>> =
 /** The ready set cannot change this soon after a shot or a hit. */
 export const ABILITY_SWAP_AFTER_FIGHT_MS = 10_000;
 
+const craftTimes = tunedRow(
+  "craft",
+  "Crafting times",
+  { field: 3, rush: 0.5, thrift: 2 },
+  {
+    field: ["Field bench", "×", 1, 100, 2],
+    rush: ["Rush order", "×", 0.1, 1, 2],
+    thrift: ["Thrift order", "×", 1, 100, 2],
+  },
+  true,
+);
 export const ABILITY_RULES = Object.freeze({
   /** A slow medkit heals this many times what it heals at once. */
   slowDose: 1.8,
@@ -1089,7 +1100,9 @@ export const ABILITY_RULES = Object.freeze({
   /** Called Shot: hits this near the marked part, in metres, go to it. */
   markM: 2,
   /** Field Bench: how much longer than at the bench, and how far a step ends the work. */
-  fieldTimes: 3,
+  get fieldTimes() {
+    return craftTimes.field;
+  },
   fieldSlackM: 0.3,
   /** Somebody treats another person with a medkit from this near. */
   treatReachM: 2,
@@ -1111,6 +1124,16 @@ export const ABILITY_RULES = Object.freeze({
   ventNeeds: 0.5,
   /** Drone Foreman: damage this near the chosen part comes first. */
   foremanM: 3,
-  rush: Object.freeze({ time: 0.5, extraInput: 1 }),
-  thrift: Object.freeze({ time: 2, extraOutput: 1 }),
+  rush: Object.freeze({
+    get time() {
+      return craftTimes.rush;
+    },
+    extraInput: 1,
+  }),
+  thrift: Object.freeze({
+    get time() {
+      return craftTimes.thrift;
+    },
+    extraOutput: 1,
+  }),
 });

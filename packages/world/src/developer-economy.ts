@@ -10,6 +10,7 @@ import {
   type ReducerCtx,
   type ViewCtx,
 } from "spacetimedb/server";
+import { privateSettings } from "@sidereal/content/economy-private";
 import type world from "./index";
 import {
   ECONOMY_FIELD_IDS,
@@ -23,6 +24,7 @@ import {
 import { isJobQuest, type Quest } from "@sidereal/scripting/rules";
 import {
   applyEconomyEdits,
+  economyGoods,
   economyFaults,
   economyLines,
   economyMoves,
@@ -68,6 +70,8 @@ export function readEconomy(db: Db) {
         )
       : PUBLISHED_ECONOMY,
   );
+  // Register generated recipes before a cold module projects its first override.
+  if (key) economyGoods();
   loaded = key;
 }
 /** For a view that says prices: it runs again when somebody changes them. */
@@ -236,6 +240,7 @@ export function developerEconomy(ctx: Context): string {
     },
   );
   return JSON.stringify({
+    privateSettings,
     ...{ key: keyOf(db), factors: economyFactors(), stations },
   } satisfies EconomyAnswer);
 }

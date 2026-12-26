@@ -1,11 +1,19 @@
+import { haulCrate } from "./station-hauls";
+import { yardShip } from "./station-yard";
+import "@sidereal/content/arena-prizes";
+import "@sidereal/content/research";
+import "@sidereal/content/drone-rules";
+import "@sidereal/content/station-workshops";
+import "@sidereal/content/shop-works";
 import { OWN_STATION } from "@sidereal/content/own-station";
 import { STATION_ORDERS } from "@sidereal/content/station-orders";
 import { STATION_HAULS } from "@sidereal/content/station-hauls";
-import { YARD } from "@sidereal/content/yard-ships";
+import { YARD, YARD_SHIPS } from "@sidereal/content/yard-ships";
 import { MINING } from "@sidereal/content/asteroid-fields";
 import "@sidereal/content/hull-plans";
 import { machineNumbers } from "@sidereal/content/machine-numbers";
 import {
+  BUY_BACK,
   SHOP_PRICES,
   DELIVERY_ROUTES,
   SHOP_PURSE,
@@ -26,6 +34,7 @@ import {
   hundredths,
   perEconomy,
   withEconomyFactors,
+  type SettingDefinition,
   type EconomyFactors,
   type EconomyField,
   type GoodsFactors,
@@ -43,7 +52,10 @@ import {
 } from "@sidereal/content/item-sources";
 import { DEPOT_PLAN } from "@sidereal/content/service-depots";
 import { fuelCreditsPerL, SHIP_FUEL_ID } from "@sidereal/content/ship-fuel";
-import { shipMaterialPrice } from "@sidereal/content/ship-materials";
+import {
+  materialCredits,
+  shipMaterialPrice,
+} from "@sidereal/content/ship-materials";
 import {
   basePrice,
   isReplaced,
@@ -183,13 +195,18 @@ export function economyGoods(): ReadonlyMap<string, EconomyGood> {
   }
   return listed;
 }
+let groupCount = -1;
+let groups: Record<string, string> = {};
 export function settingGroups() {
-  return Object.fromEntries(
+  economyGoods();
+  if (groupCount === economySettings.size) return groups;
+  groupCount = economySettings.size;
+  return (groups = Object.fromEntries(
     [...economySettings.values()].map(({ group }) => [
       `settings:${group}`,
       group,
     ]),
-  );
+  ));
 }
 const nameOf = (id: string) =>
   economySettings.get(id)?.name ?? economyGoods().get(id)?.name ?? id;
@@ -495,6 +512,19 @@ function invalidSettings(before: EconomyFactors): string[] {
     return [
       "Dispatch goods above the receiving threshold to prevent repeated haul fees.",
     ];
+  for (const [id, sizes] of Object.entries(STATION_HAULS.crates)) {
+    if (sizes.some((kg) => !haulCrate(itemOf(id)!, kg)))
+      return [nameOf(id) + " will not fit in a haul crate."];
+    if (sizes.length > 1 && sizes[0]! <= sizes[1]!)
+      return [nameOf(id) + " needs a smaller second crate."];
+  }
+  for (const id of YARD_SHIPS) {
+    const ship = yardShip(id)!;
+    if (Math.floor(BUY_BACK.ship * materialCredits(ship.bill)) >= ship.price)
+      return [
+        "The yard would buy a ship back for at least its sale price. Reduce the used ship share or raise part prices.",
+      ];
+  }
   if (YARD.leaves === 1)
     return ["The yard needs some material to build ships."];
   const { pay } = SHOP_PRICES;
@@ -620,6 +650,7 @@ export function economyFaults(
 // ------------------------------------------------------------------ what the server answers
 
 export interface EconomyAnswer {
+  readonly privateSettings?: readonly SettingDefinition[];
   /** Names the state that the answer is about. */
   readonly key: string;
   readonly factors: EconomyFactors;
