@@ -21,6 +21,8 @@ import type world from "./index";
 import type * as tables from "./ship-place-tables";
 import type { BodyMotionRow, SystemRow } from "./shared-world";
 import {
+  noteShipBelow,
+  shipsBelow,
   allShipMotions,
   insertShipMotion,
   shipMotionOf,
@@ -159,6 +161,14 @@ export function addShipMotion(db: object, row: ShipMotionRow) {
   signalsChanged(at, row.systemId);
   wakeShipFlight(at, row.shipId);
 }
+/** After a ship went down into a hangar or came up: everybody around measures anew. */
+export function shipBelowChanged(db: object, shipId: string) {
+  const at = db as PlaceDb,
+    ship = noteShipBelow(at, shipId);
+  forgetContacts(at);
+  if (ship) signalsChanged(at, ship.systemId);
+  wakeShipFlight(at, shipId);
+}
 /** After bodies were added, removed or moved outside the world step. */
 export const bodiesChanged = (db: object) => forgetContacts(db as PlaceDb);
 
@@ -291,10 +301,15 @@ export function syncShipPlacesWithMotions(
     if (ship) observers.push({ ...ship, id });
   }
   observers.push(...visitors.values());
-  const bodies = observers.length ? unchartedBodies(db) : [];
+  const bodies = observers.length ? unchartedBodies(db) : [],
+    // Down in its hangar a ship is not in space, and shows its crew nothing of it.
+    below = shipsBelow(db),
+    flying = below.size ? rows.filter((r) => !below.has(r.shipId)) : rows;
   for (const observer of observers) {
     const before = old.get(observer.id),
-      next = contactsOf(db, observer, rows, bodies);
+      next = below.has(observer.id)
+        ? contactsOf(db, observer, [byId.get(observer.id)!], [])
+        : contactsOf(db, observer, flying, bodies);
     if (!next) continue;
     old.delete(observer.id);
     if (!before) spaceContacts.insert(next);

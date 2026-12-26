@@ -48,11 +48,13 @@ export function createShipArea() {
     dock:
       | { plan: StationPlan; pose: StationPose; berthId: string | undefined }
       | undefined,
+    /** Open so much wider on every side (m). */
+    widerM = 0,
   ): SeeShip => {
     const m = root.computeWorldMatrix(true).m,
       key = [
         ...[m[0], m[2], m[12], m[13], m[14], floorM, at.x, at.y],
-        ...[frame.centerX, frame.centerY, frame.halfExtent],
+        ...[frame.centerX, frame.centerY, frame.halfExtent, widerM],
         ...(dock
           ? [dock.plan.id, dock.berthId, ...Object.values(dock.pose)]
           : []),
@@ -71,7 +73,10 @@ export function createShipArea() {
       x: m[12]! + m[0]! * x + m[8]! * z,
       z: m[14]! + m[2]! * x + m[10]! * z,
       way: [m[0]!, m[2]!],
-      half: [frame.halfX ?? frame.halfExtent, frame.halfY ?? frame.halfExtent],
+      half: [
+        (frame.halfX ?? frame.halfExtent) + widerM,
+        (frame.halfY ?? frame.halfExtent) + widerM,
+      ],
       floor: m[13]! + floorM,
       bay: hangar,
     };

@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./furniture-names": "./src/furniture-names.ts",
+    "./stars": "./src/stars.ts",
     "./star-systems": "./src/star-systems.ts",
     "./mapped-fields": "./src/mapped-fields.ts",
     "./test-every": "./src/test-every.ts",
@@ -27,6 +28,7 @@
     "./ship-layout": "./src/ship-layout.ts",
     "./station-space": "./src/station-space.ts",
     "./station-plan": "./src/station-plan.ts",
+    "./landing-pads": "./src/landing-pads.ts",
     "./jump-gates": "./src/jump-gates.ts",
     "./wild-gates": "./src/wild-gates.ts",
     "./jump-parts": "./src/jump-parts.ts",
@@ -75,6 +77,7 @@
     "./cabin-paint": "./src/cabin-paint.ts",
     "./station-medical-mark": "./src/station-medical-mark.ts",
     "./station-berth-board": "./src/station-berth-board.ts",
+    "./station-supply-board": "./src/station-supply-board.ts",
     "./station-wayfinding": "./src/station-wayfinding.ts",
     "./station-sign-rules": "./src/station-sign-rules.ts",
     "./station-sign-text": "./src/station-sign-text.ts",

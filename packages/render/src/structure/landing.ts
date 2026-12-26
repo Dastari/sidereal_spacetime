@@ -296,7 +296,10 @@ export function createShipLanding(
       if (!seen) continue;
       mesh.updateVerticesData("position", positions);
       mesh.updateVerticesData("normal", normals);
-      mesh.setBoundingInfo(new BoundingInfo(low, high));
+      // With its place in the world: a ship that stands still is not asked for it again.
+      mesh.setBoundingInfo(
+        new BoundingInfo(low, high, mesh.computeWorldMatrix(true)),
+      );
     }
   }
   return {

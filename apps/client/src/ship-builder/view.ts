@@ -832,7 +832,7 @@ export function orderView(
       : []),
     ...Object.entries(rounds).map(([id, quantity]) => ({
       ...{ id, group: "Comes out", label: roundsText(id, quantity) },
-      ...{ before: "Magazine", after: "Freight exchange" },
+      ...{ before: "Inside", after: "Freight exchange" },
     })),
     ...order.moves.map(({ from, to }) => ({
       id: to.id,

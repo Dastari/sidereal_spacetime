@@ -5,6 +5,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import {
+  KEYSTONE_PAD_PLAN as padPlan,
   KEYSTONE_PLAN as plan,
   TUMBE_PLAN,
   type StationPlan,
@@ -19,6 +20,7 @@ import type { BerthKit } from "./berth-kit";
 import { createChannel } from "./channel";
 import {
   createStationDockingView,
+  landingPadSeen,
   openHangars,
   roofHeight,
   shipsUnderRoof,
@@ -510,4 +512,54 @@ it("draws a crate where the server's own path has it", () => {
   expect(beams()!.isEnabled()).toBe(false);
   view.dispose();
   expect(scene.meshes).toHaveLength(0);
+});
+
+it("shuts the hatch over a landing pad inside its bay, and then has only the hangar round the ship", async () => {
+  const at = (hatch: number) =>
+      state({
+        plan: padPlan,
+        floorSeen: () => true,
+        pads: [
+          {
+            berthId: "P1",
+            motion: { down: 1, hatch, struts: 1 },
+            below: hatch === 0,
+          },
+        ],
+        landed: [
+          {
+            shipId: "own",
+            berthId: "P1",
+            dropM: 12.6,
+            struts: 1,
+            stairs: 0,
+            entryId: "",
+            aboard: true,
+          },
+        ],
+      }),
+    room = padPlan.rooms.find(
+      ({ id }) => id === padPlan.berths.find(({ id }) => id === "P1")!.room,
+    )!,
+    half =
+      Math.min(room.rect[2] - room.rect[0], room.rect[3] - room.rect[1]) / 2,
+    view = await dockingView(at(1));
+  for (const hatch of [0.98, 0.7]) {
+    view.update(at(hatch), origin, Infinity);
+    for (const leaf of ["pad-leaf-l:P1", "pad-leaf-r:P1"]) {
+      const { low, high } = span(leaf, "pad-root:P1");
+      expect(Math.max(-low.z, high.z)).toBeLessThan(half);
+    }
+  }
+  const seen = (hatch: number) => {
+    const { hangar, inside } = landingPadSeen(at(hatch))!;
+    return [!!inside, hangar.alone];
+  };
+  // The black round the hangar is there before the station behind it goes.
+  expect([0.7, 0.2, 0].map(seen)).toEqual([
+    [false, false],
+    [true, false],
+    [true, true],
+  ]);
+  view.dispose();
 });

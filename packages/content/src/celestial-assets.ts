@@ -1,13 +1,7 @@
+import { FIRST_STAR, STAR_KINDS, starKind } from "./stars";
 /** Approved native Genesis visual IDs shared by authority and authoring UI.
  * Source pins remain in the reviewed native render catalog; no geometry imports. */
-export const CELESTIAL_ASSETS = [
-  {
-    id: "yellow-main-sequence-r013",
-    label: "Yellow Main Sequence Star",
-    kind: "star",
-    style: "star",
-    seed: 3901,
-  },
+const PLANETS = [
   {
     id: "desert-r014",
     label: "Desert",
@@ -177,9 +171,30 @@ export const CELESTIAL_ASSETS = [
     style: "moon",
   },
 ] as const;
+type Asset = {
+  id: string;
+  label: string;
+  kind: "star" | "planet";
+  style: "star" | (typeof PLANETS)[number]["style"];
+  /** Only this seed belongs to the look. */
+  seed?: number;
+};
+export const CELESTIAL_ASSETS: readonly Asset[] = [
+  ...STAR_KINDS.map(
+    ({ id, label }) => ({ id, label, kind: "star", style: "star" }) as const,
+  ),
+  {
+    ...{ id: FIRST_STAR, label: "The first yellow star" },
+    ...({ kind: "star", style: "star", seed: 3901 } as const),
+  },
+  ...PLANETS,
+];
 export function celestialAsset(id: string) {
   return CELESTIAL_ASSETS.find((asset) => asset.id === id);
 }
+/** The small picture of it on maps and in windows. */
+export const portraitUrl = (id: string) =>
+  `/map-snapshots/${starKind(id)?.id ?? id}-alpha-v1.webp`;
 /** Fixed square catalog portraits use the native preview's .52 radian FOV.
  * Compensate its camera framing so the visible sphere reaches its metre radius. */
 export function portraitRadiusFraction(id: string | undefined) {
