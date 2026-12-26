@@ -16,6 +16,7 @@ import { endShipAutopilot } from "./ship-autopilot-order";
 import { wakeShip } from "./ship-rest";
 import type { InferSchema, ReducerCtx, ViewCtx } from "spacetimedb/server";
 import type world from "./index";
+import { isOwnStation, refusedAtLock, welcomeAt } from "./own-station";
 import { activeCharacterFor } from "./active-character";
 import {
   computeDockedPoseB,
@@ -25,7 +26,12 @@ import {
 } from "@sidereal/sim/eva-docking";
 import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import { isDead } from "./combat-damage";
-import { shipPrefabBinding, openExteriorDoors } from "./ship-logic";
+import {
+  commandDoor,
+  logicDoorOpen,
+  openExteriorDoors,
+  shipPrefabBinding,
+} from "./ship-logic";
 import { isShipClamped } from "./station-berths";
 import { GATE_HOLD_TEXT, isShipLockedInTransit } from "./gate-hold";
 import { shipFeatureQualified } from "./ship-feature-qualification";
@@ -348,11 +354,23 @@ export function requestShipDock(
     pirateShip?.shipId.find(args.targetShipId)
   )
     throw new SenderError("Nobody aboard that ship answers");
-  const a = loadDockableShip(ctx.db, args.shipId, args.entryId);
-  const b = loadDockableShip(ctx.db, args.targetShipId, args.targetEntryId);
+  const mine = loadDockableShip(ctx.db, args.shipId, args.entryId);
+  const theirs = loadDockableShip(
+    ctx.db,
+    args.targetShipId,
+    args.targetEntryId,
+  );
+  // The second ship of a link is moved to the first one, so a station is always the first.
+  const [a, b] = isOwnStation(ctx.db, args.targetShipId)
+      ? [theirs, mine]
+      : [mine, theirs],
+    toStation = a !== mine;
+  // Nobody sits there to accept: the list of the owner decides at once.
+  if (toStation && !welcomeAt(ctx.db, a.ship.id, actor))
+    throw new SenderError(refusedAtLock(ctx.db, a.ship.id));
 
-  const collarAKey = `${args.shipId}/${args.entryId}`;
-  const collarBKey = `${args.targetShipId}/${args.targetEntryId}`;
+  const collarAKey = `${a.ship.id}/${a.entry.id}`;
+  const collarBKey = `${b.ship.id}/${b.entry.id}`;
   if (
     ctx.db.shipDockingLink.collarAKey.find(collarAKey) ||
     ctx.db.shipDockingLink.collarBKey.find(collarAKey)
@@ -371,50 +389,82 @@ export function requestShipDock(
     throw new SenderError(check.reason);
   }
 
-  const immediate = hasShipDockAuthority(ctx, actor, args.targetShipId);
+  const immediate =
+    toStation || hasShipDockAuthority(ctx, actor, args.targetShipId);
+  const linkId = couple(ctx, actor, a, b, immediate, check.coupledB);
+  writeReceipt(ctx, actor.id, args.operationId, requestJson, linkId, 1n);
+}
+type Dockable = ReturnType<typeof loadDockableShip>;
+/** The link between two collars that fit: closed at once, or as a question to the other ship. */
+function couple(
+  ctx: Context,
+  actor: { id: string; owner: Context["sender"] },
+  a: Dockable,
+  b: Dockable,
+  immediate: boolean,
+  coupledB: Parameters<typeof updateShipWorldPose>[2],
+) {
   const now = ctx.timestamp.microsSinceUnixEpoch;
   const linkId = ctx.newUuidV4().toString();
   const state = immediate ? "docked" : "requested";
 
   ctx.db.shipDockingLink.insert({
     id: linkId,
-    collarAKey,
-    collarBKey,
-    shipAId: args.shipId,
-    entryAId: args.entryId,
-    shipBId: args.targetShipId,
-    entryBId: args.targetEntryId,
+    collarAKey: `${a.ship.id}/${a.entry.id}`,
+    collarBKey: `${b.ship.id}/${b.entry.id}`,
+    shipAId: a.ship.id,
+    entryAId: a.entry.id,
+    shipBId: b.ship.id,
+    entryBId: b.entry.id,
     systemId: a.motion.systemId,
     state,
-    requestedBy: ctx.sender,
+    requestedBy: actor.owner,
     requestedByCharacterId: actor.id,
-    sealPressurized: immediate,
+    // At a station the seal holds once both hatches stand open (`openLock`).
+    sealPressurized: immediate && !isOwnStation(ctx.db, a.ship.id),
     revision: 1n,
     createdMicros: now,
     updatedMicros: now,
   });
-  wakeShip(ctx.db, args.shipId);
-  wakeShip(ctx.db, args.targetShipId);
+  wakeShip(ctx.db, a.ship.id);
+  wakeShip(ctx.db, b.ship.id);
 
   if (immediate) {
-    updateShipWorldPose(ctx, b.motion, check.coupledB);
-    zeroShipPilotInputs(ctx, args.targetShipId);
+    updateShipWorldPose(ctx, b.motion, coupledB);
+    zeroShipPilotInputs(ctx, b.ship.id);
     recordLifecycleEvent(
       ctx,
-      { objectId: args.shipId, objectKind: "ship" },
+      { objectId: a.ship.id, objectKind: "ship" },
       "object.updated",
       { causationId: `dock:${linkId}`, actorId: actor.id },
       {
         action: "ship.docked",
         linkId,
-        shipAId: args.shipId,
-        entryAId: args.entryId,
-        shipBId: args.targetShipId,
-        entryBId: args.targetEntryId,
+        shipAId: a.ship.id,
+        entryAId: a.entry.id,
+        shipBId: b.ship.id,
+        entryBId: b.entry.id,
       },
     );
   }
-  writeReceipt(ctx, actor.id, args.operationId, requestJson, linkId, 1n);
+  return linkId;
+}
+/** The autopilot has brought a ship to the lock of a station that a player owns (`own-station-docking.ts`),
+ * where its pilot is let in. */
+export function coupleAtStation(
+  ctx: Context,
+  pilot: { id: string; owner: Context["sender"] },
+  at: {
+    stationId: string;
+    stationEntryId: string;
+    shipId: string;
+    entryId: string;
+  },
+) {
+  const a = loadDockableShip(ctx.db, at.stationId, at.stationEntryId),
+    b = loadDockableShip(ctx.db, at.shipId, at.entryId),
+    check = evaluateDockingAlignment(a.state, a.entry, b.state, b.entry);
+  if (check.ok) couple(ctx, pilot, a, b, true, check.coupledB);
 }
 
 /** Accept a pending `"requested"` docking link as the partner ship's owner or active pilot. */
@@ -525,6 +575,8 @@ export function undockShip(
   }
 
   const wasDocked = link.state === "docked";
+  if (wasDocked && isOwnStation(ctx.db, link.shipAId) && !shutLock(ctx, link))
+    throw new SenderError("Somebody stands in the hatch");
   ctx.db.shipDockingLink.id.delete(link.id);
   wakeShip(ctx.db, link.shipAId);
   wakeShip(ctx.db, link.shipBId);
@@ -547,14 +599,16 @@ export function undockShip(
         },
         entryA,
       );
-      updateShipWorldPose(ctx, motionA, {
-        x: motionA.x,
-        y: motionA.y,
-        vx: motionA.vx + deltaA[0],
-        vy: motionA.vy + deltaA[1],
-        heading: motionA.heading,
-        omega: motionA.omega,
-      });
+      // A station lets go without a push. It is always the first of a link.
+      if (!isOwnStation(ctx.db, link.shipAId))
+        updateShipWorldPose(ctx, motionA, {
+          x: motionA.x,
+          y: motionA.y,
+          vx: motionA.vx + deltaA[0],
+          vy: motionA.vy + deltaA[1],
+          heading: motionA.heading,
+          omega: motionA.omega,
+        });
       updateShipWorldPose(ctx, motionB, {
         x: motionB.x,
         y: motionB.y,
@@ -587,6 +641,43 @@ export function undockShip(
   );
 }
 
+/** At the lock of a station that a player owns there is nobody to open it from within: both hatches open
+ * as soon as the collars are closed, and after that each one follows the other. */
+function openLock(ctx: Context, link: DockingLinkRow) {
+  // Twice a second is enough for a door.
+  if ((ctx.timestamp.microsSinceUnixEpoch / 50_000n) % 10n) return;
+  const sides = lockSides(ctx, link),
+    open = sides.filter(({ binding, entryId }) =>
+      logicDoorOpen(ctx.db, binding, entryId),
+    ).length;
+  if (link.sealPressurized && (open === 0 || open === sides.length)) return;
+  const done = sides.map(({ binding, entryId }) =>
+    commandDoor(ctx, binding, entryId, "open"),
+  );
+  if (!link.sealPressurized && done.every(Boolean))
+    ctx.db.shipDockingLink.id.update({
+      ...link,
+      sealPressurized: true,
+      revision: link.revision + 1n,
+    });
+}
+/** Before they part: open space is behind these hatches then. False while somebody stands in one. */
+const shutLock = (ctx: Context, link: DockingLinkRow) =>
+  lockSides(ctx, link)
+    .map(({ binding, entryId }) => commandDoor(ctx, binding, entryId, "close"))
+    .every(Boolean);
+const lockSides = ({ db }: Context, link: DockingLinkRow) =>
+  (
+    [
+      [link.shipAId, link.entryAId],
+      [link.shipBId, link.entryBId],
+    ] as const
+  ).flatMap(([shipId, entryId]) => {
+    const binding = shipPrefabBinding(db, shipId);
+    return binding ? [{ binding, entryId }] : [];
+  });
+
+const MOTION_KEYS = ["x", "y", "vx", "vy", "heading", "omega"] as const;
 /**
  * Scheduled 20 Hz coupling step (runs right after `stepSharedWorld`):
  * keeps rigidly docked partner ships locked collar-to-collar and cleans up orphaned links.
@@ -603,6 +694,8 @@ export function stepDockedShips(ctx: Context) {
     const motionA = shipMotionOf(ctx.db, link.shipAId);
     const motionB = shipMotionOf(ctx.db, link.shipBId);
     if (!motionA || !motionB || motionA.systemId !== motionB.systemId) {
+      if (link.state === "docked" && isOwnStation(ctx.db, link.shipAId))
+        shutLock(ctx, link);
       ctx.db.shipDockingLink.id.delete(link.id);
       clearDockedBoardingRequestsForLink(ctx, link.id);
       continue;
@@ -629,8 +722,11 @@ export function stepDockedShips(ctx: Context) {
       entryA,
       entryB,
     );
-    updateShipWorldPose(ctx, motionB, coupledB);
+    // At rest beside a station nothing changes, and then nothing is written.
+    if (!MOTION_KEYS.every((key) => motionB[key] === coupledB[key]))
+      updateShipWorldPose(ctx, motionB, coupledB);
     zeroShipPilotInputs(ctx, link.shipBId);
+    if (isOwnStation(ctx.db, link.shipAId)) openLock(ctx, link);
   }
   pruneDockedBoardingRequests(ctx);
 }

@@ -9,6 +9,20 @@ const LONGEST_S = 30;
 /** One long frame says that the computer was busy. */
 const LONGEST_FRAME_S = 1;
 
+/** How the player sees the place they have come to, once it stands. Somebody who is at the helm before
+ * its first picture sees it from outside, and never from inside. */
+export const arrivalView = (
+  state: { interior: boolean; awaitingInterior?: boolean },
+  presented: boolean,
+): "inside" | "outside" | undefined =>
+  !presented
+    ? undefined
+    : state.interior
+      ? "inside"
+      : state.awaitingInterior
+        ? undefined
+        : "outside";
+
 /** Keeps the last picture of a place in view until the next place can be drawn.
  * The interface stays live on top of it. */
 export function createLastPicture(

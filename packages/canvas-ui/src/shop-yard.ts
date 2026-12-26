@@ -77,6 +77,12 @@ export interface ShopYardOptions {
   readonly asking: string;
   readonly ask: (id: string) => void;
   readonly buy: (id: string, price: number) => void;
+  /** The card of a station of one's own: above the ships for whoever has one or may buy one, and
+   * below them for the rest. Draws it and returns its height. */
+  readonly station?: {
+    readonly first: boolean;
+    readonly draw: (r: Rect) => number;
+  };
 }
 /** What the yard pays when its shops have the money. */
 const worth = (ship: YardOwnShip) => ship.worth ?? ship.credits;
@@ -343,6 +349,10 @@ export function drawShopYard(
       title: `You have ${credits(balance)}. The cheapest ship ${ships.some((s) => s.stock) ? "that is ready" : "here"} costs ${credits(cheapest)}.`,
       detail: `You need no level to buy a ship, only its price. ${(p.earn ?? []).join(" ")}`,
     });
+  const station = (first: boolean) => {
+    if (p.station?.first === first) y += p.station.draw({ ...r, y }) + 10;
+  };
+  station(true);
   if (own.length) {
     y += drawTitle(
       ui,
@@ -472,6 +482,7 @@ export function drawShopYard(
     drawButtons(ui, { x, y: at + 8, w, h }, narrow, buttons);
     y += cardH + 10;
   }
+  station(false);
   note("shop-yard-larger", {
     title: "The yard sells no ship above size S",
     detail:

@@ -369,7 +369,7 @@ import { readStationDeckId } from "@sidereal/sim/station-structure";
 import { createStationAhead, type StationDoorstep } from "./station/ahead";
 import { createStationInspector } from "./station/inspect";
 import { createStationVessel, type StationVessel } from "./station/vessel";
-import { createLastPicture } from "./last-picture";
+import { arrivalView, createLastPicture } from "./last-picture";
 import { createVesselAhead } from "./vessel-ahead";
 import type { ShopStock } from "./station-shops/attach";
 import type { ArenaBoardState } from "./station-drones/board";
@@ -431,6 +431,7 @@ import {
 } from "./jump-gate";
 import type { StarHeard } from "./environment/stellar-sound";
 import { createJumpWaves } from "./environment/jump-wave-pass";
+import { stormInterference } from "./screen-effects/interference";
 import { createScreenEffects } from "./screen-effects/pass";
 import type { ScreenEffect } from "@sidereal/content/screen-effects";
 import { createJumpStretches } from "./environment/jump-stretches";
@@ -2952,10 +2953,11 @@ async function buildWorld(
     // is hidden again before scene.render, with its public exterior retained.
     if (!vesselPresented) vesselRoot.setEnabled(stageVessel);
     const cameraInterior = state.interior && vesselPresented;
-    if (cameraInterior && !arrived) {
-      // The roof and walls do not open once more behind the last picture.
+    const seenAs = arrived ? undefined : arrivalView(state, vesselPresented);
+    if (seenAs) {
+      // The roof and walls do not open or close once more behind the last picture.
       arrived = true;
-      blend = 1;
+      blend = seenAs === "inside" ? 1 : 0;
     }
     tendAhead();
     // Reconcile overrides only when normal visibility/power intent changes.
@@ -3883,6 +3885,7 @@ async function buildWorld(
     const requestedEffects = effectsAsked();
     state.equipmentAudio?.(requestedEffects);
     screenEffects.update(requestedEffects, dt, {
+      storm: stormInterference(area, displayed),
       amount: state.screenEffectAmount,
       atOnce: state.screenEffectsAtOnce,
       calm: state.reducedFlash || state.reducedMotion,
