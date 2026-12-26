@@ -682,6 +682,8 @@ export type GameUIActions = FireActions &
     selectShipWeapon?: (group: ShipWeaponGroup) => void;
     defense?: () => void;
     dark?: () => void;
+    /** Front lights or spot light of the ship, on or off. */
+    lamps?: (kind: "front" | "spot") => void;
     cruise?: () => void;
     supercruise?: () => void;
     /** Open a canvas service window by id ("account", "ship-systems", …). */
@@ -3545,6 +3547,7 @@ export function createGameUI(
           selectShipWeapon: atHelm() ? actions.selectShipWeapon : undefined,
           defense: atHelm() ? actions.defense : undefined,
           dark: atHelm() ? actions.dark : undefined,
+          lamps: atHelm() ? actions.lamps : undefined,
         });
         const over = (payload ?? helm.weapons).y - 6;
         const row = drawHelmAbilities(

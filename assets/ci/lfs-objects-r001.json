@@ -34194,6 +34194,62 @@
           "bytes": 33592
         }
       ]
+    },
+    {
+      "path": "assets/ci/ship-lamps-r001-lfs.tar.xz",
+      "bytes": 58348,
+      "sha256": "93f48af8821dc3a8170a130359ece655e2694d3e2bea45c083abf6af5fa90a47",
+      "status": "provisional, not owner-approved; CI-only runtime fixtures",
+      "objects": [
+        {
+          "sha256": "003432815987896824fd289526c87be9486af02b1a9d0387e659747fdad33e1e",
+          "bytes": 5814
+        },
+        {
+          "sha256": "06a9784ed5f4f0299fe4fa170fa3ffc7363ff291071b12f65a740fc0e02b1fe3",
+          "bytes": 70228
+        },
+        {
+          "sha256": "0817d33b3134325a7805207eefe0dc702d01fe6a2eb2f424a6055f17b3d34b67",
+          "bytes": 70280
+        },
+        {
+          "sha256": "0bfd64253239e47d96a5b13aa7fe05bcef8433713903008394ab7ba62b9351dd",
+          "bytes": 49988
+        },
+        {
+          "sha256": "0c1d8dd93e922f822240e278a0e403eb237bb61d94bb0bc074ea8ef11285c5a1",
+          "bytes": 51924
+        },
+        {
+          "sha256": "0e5f0bb70a43827a7e64160aa6c228c04ce9a5a981887c207240be2572859164",
+          "bytes": 51904
+        },
+        {
+          "sha256": "226b1e96d165ce07aa4732fa21c0d113151b84168ed214679741f3dab18ea9ee",
+          "bytes": 5818
+        },
+        {
+          "sha256": "424fb151f6d824d395d64d0a129e31140815d84631a4a0f3fde2dfb426949537",
+          "bytes": 32380
+        },
+        {
+          "sha256": "51e49ed9deb7e059000f64091b3ecdbff4bd59c4b325a234bbbe7e45cb7c640b",
+          "bytes": 6196
+        },
+        {
+          "sha256": "5aa9c15deeaeb1ff3b9ca4666c1d8232d5effe3325844452720a1688e246dc5a",
+          "bytes": 49944
+        },
+        {
+          "sha256": "631bd9cd5239de3dfc64671f808743aabec596cc87f99dea84c49abee414529d",
+          "bytes": 6220
+        },
+        {
+          "sha256": "c2a8e5ee19330ed4f5df095d90ba9d5a9ff3c25b4c66eac65535312715763ceb",
+          "bytes": 32404
+        }
+      ]
     }
   ]
 }

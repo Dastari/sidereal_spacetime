@@ -764,6 +764,10 @@ export function createSpaceEnvironment(
     get jumpCovers() {
       return jumpCovers;
     },
+    /** The fog at the ship, for light that shines in it. */
+    get fogHere() {
+      return fog?.here;
+    },
     get ready() {
       return Promise.all([nativeIceReady, nativeVolcanicReady]).then(
         () => undefined,

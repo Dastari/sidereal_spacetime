@@ -14079,6 +14079,406 @@
       "notes": "Launch hatch plus drone cradles. Drones and their stats are not modelled yet; each drone uses a control slot."
     },
     {
+      "id": "front-light.sm",
+      "revision": 1,
+      "status": "proposed",
+      "name": "Front light SM",
+      "family": "utility",
+      "kind": "front-light",
+      "variant": "standard",
+      "faction": "common",
+      "sizeClass": "SM",
+      "mount": {
+        "frame": "face",
+        "sockets": ["face", "top"],
+        "cells": [1, 1],
+        "envelopeM": [
+          [-0.4, -0.8, -0.45],
+          [0.4, 0, 0.45]
+        ],
+        "clearance": null,
+        "rearOnly": false
+      },
+      "massKg": 18,
+      "integrity": {
+        "hp": 40,
+        "armor": 0,
+        "destroyedEffect": "none",
+        "explosionDamage": 0
+      },
+      "crew": {
+        "operators": 0,
+        "station": "pilot",
+        "automation": "manual",
+        "berths": 0
+      },
+      "power": {
+        "idleKw": 0.4,
+        "activeKw": 0.4,
+        "peakKw": 0.48,
+        "generationKw": 0,
+        "storageKwh": 0,
+        "maxDischargeKw": 0,
+        "maxChargeKw": 0
+      },
+      "heat": {
+        "idleKw": 0,
+        "activeKw": 0.1,
+        "peakKw": 0.12,
+        "rejectionKw": 0,
+        "storageMj": 0
+      },
+      "fluids": {
+        "coolantDemandLps": 0,
+        "coolantSupplyLps": 0,
+        "fuelIdleLps": 0,
+        "fuelActiveLps": 0,
+        "fuelCapacityL": 0,
+        "airSupplyM3s": 0,
+        "crewSupported": 0,
+        "reserveCrewHours": 0
+      },
+      "data": {
+        "demandKbps": 0,
+        "supplyKbps": 0,
+        "controlSlots": 0,
+        "controlSlotsUsed": 0
+      },
+      "ports": [
+        {
+          "id": "power-in",
+          "channel": "power",
+          "direction": "in",
+          "capacity": 0.5,
+          "medium": "electric-dc",
+          "connectorFamily": "pwr-std",
+          "position": [0, 0, 0],
+          "normal": [0, 1, 0]
+        }
+      ],
+      "propulsion": null,
+      "weapon": null,
+      "magazine": null,
+      "shield": null,
+      "armor": null,
+      "sensor": null,
+      "tool": null,
+      "access": null,
+      "control": null,
+      "gravity": null,
+      "economy": {
+        "costCredits": 320,
+        "buildTimeS": 30,
+        "techTier": 1
+      },
+      "art": {
+        "kitKey": null,
+        "glb": null,
+        "artLibraryDesignId": null
+      },
+      "notes": "Shines ahead of the ship, whichever side of the hull it stands on."
+    },
+    {
+      "id": "front-light.md",
+      "revision": 1,
+      "status": "proposed",
+      "name": "Front light MD",
+      "family": "utility",
+      "kind": "front-light",
+      "variant": "standard",
+      "faction": "common",
+      "sizeClass": "MD",
+      "mount": {
+        "frame": "face",
+        "sockets": ["face", "top"],
+        "cells": [2, 2],
+        "envelopeM": [
+          [-0.6, -1.2, -0.675],
+          [0.6, 0, 0.675]
+        ],
+        "clearance": null,
+        "rearOnly": false
+      },
+      "massKg": 45,
+      "integrity": {
+        "hp": 90,
+        "armor": 0,
+        "destroyedEffect": "none",
+        "explosionDamage": 0
+      },
+      "crew": {
+        "operators": 0,
+        "station": "pilot",
+        "automation": "manual",
+        "berths": 0
+      },
+      "power": {
+        "idleKw": 0.9,
+        "activeKw": 0.9,
+        "peakKw": 1.08,
+        "generationKw": 0,
+        "storageKwh": 0,
+        "maxDischargeKw": 0,
+        "maxChargeKw": 0
+      },
+      "heat": {
+        "idleKw": 0,
+        "activeKw": 0.2,
+        "peakKw": 0.24,
+        "rejectionKw": 0,
+        "storageMj": 0
+      },
+      "fluids": {
+        "coolantDemandLps": 0,
+        "coolantSupplyLps": 0,
+        "fuelIdleLps": 0,
+        "fuelActiveLps": 0,
+        "fuelCapacityL": 0,
+        "airSupplyM3s": 0,
+        "crewSupported": 0,
+        "reserveCrewHours": 0
+      },
+      "data": {
+        "demandKbps": 0,
+        "supplyKbps": 0,
+        "controlSlots": 0,
+        "controlSlotsUsed": 0
+      },
+      "ports": [
+        {
+          "id": "power-in",
+          "channel": "power",
+          "direction": "in",
+          "capacity": 1.1,
+          "medium": "electric-dc",
+          "connectorFamily": "pwr-std",
+          "position": [0, 0, 0],
+          "normal": [0, 1, 0]
+        }
+      ],
+      "propulsion": null,
+      "weapon": null,
+      "magazine": null,
+      "shield": null,
+      "armor": null,
+      "sensor": null,
+      "tool": null,
+      "access": null,
+      "control": null,
+      "gravity": null,
+      "economy": {
+        "costCredits": 760,
+        "buildTimeS": 70,
+        "techTier": 1
+      },
+      "art": {
+        "kitKey": null,
+        "glb": null,
+        "artLibraryDesignId": null
+      },
+      "notes": "Shines ahead of the ship, whichever side of the hull it stands on."
+    },
+    {
+      "id": "spot-light.sm",
+      "revision": 1,
+      "status": "proposed",
+      "name": "Spot light SM",
+      "family": "utility",
+      "kind": "spot-light",
+      "variant": "standard",
+      "faction": "common",
+      "sizeClass": "SM",
+      "mount": {
+        "frame": "face",
+        "sockets": ["face", "top"],
+        "cells": [1, 1],
+        "envelopeM": [
+          [-0.4, -0.8, -0.45],
+          [0.4, 0, 0.45]
+        ],
+        "clearance": null,
+        "rearOnly": false
+      },
+      "massKg": 26,
+      "integrity": {
+        "hp": 40,
+        "armor": 0,
+        "destroyedEffect": "none",
+        "explosionDamage": 0
+      },
+      "crew": {
+        "operators": 0,
+        "station": "pilot",
+        "automation": "manual",
+        "berths": 0
+      },
+      "power": {
+        "idleKw": 0.6,
+        "activeKw": 0.6,
+        "peakKw": 0.72,
+        "generationKw": 0,
+        "storageKwh": 0,
+        "maxDischargeKw": 0,
+        "maxChargeKw": 0
+      },
+      "heat": {
+        "idleKw": 0,
+        "activeKw": 0.1,
+        "peakKw": 0.12,
+        "rejectionKw": 0,
+        "storageMj": 0
+      },
+      "fluids": {
+        "coolantDemandLps": 0,
+        "coolantSupplyLps": 0,
+        "fuelIdleLps": 0,
+        "fuelActiveLps": 0,
+        "fuelCapacityL": 0,
+        "airSupplyM3s": 0,
+        "crewSupported": 0,
+        "reserveCrewHours": 0
+      },
+      "data": {
+        "demandKbps": 0,
+        "supplyKbps": 0,
+        "controlSlots": 0,
+        "controlSlotsUsed": 0
+      },
+      "ports": [
+        {
+          "id": "power-in",
+          "channel": "power",
+          "direction": "in",
+          "capacity": 0.8,
+          "medium": "electric-dc",
+          "connectorFamily": "pwr-std",
+          "position": [0, 0, 0],
+          "normal": [0, 1, 0]
+        }
+      ],
+      "propulsion": null,
+      "weapon": null,
+      "magazine": null,
+      "shield": null,
+      "armor": null,
+      "sensor": null,
+      "tool": null,
+      "access": null,
+      "control": null,
+      "gravity": null,
+      "economy": {
+        "costCredits": 560,
+        "buildTimeS": 45,
+        "techTier": 1
+      },
+      "art": {
+        "kitKey": null,
+        "glb": null,
+        "artLibraryDesignId": null
+      },
+      "notes": "Its head turns to where the pilot looks."
+    },
+    {
+      "id": "spot-light.md",
+      "revision": 1,
+      "status": "proposed",
+      "name": "Spot light MD",
+      "family": "utility",
+      "kind": "spot-light",
+      "variant": "standard",
+      "faction": "common",
+      "sizeClass": "MD",
+      "mount": {
+        "frame": "face",
+        "sockets": ["face", "top"],
+        "cells": [2, 2],
+        "envelopeM": [
+          [-0.6, -1.2, -0.675],
+          [0.6, 0, 0.675]
+        ],
+        "clearance": null,
+        "rearOnly": false
+      },
+      "massKg": 64,
+      "integrity": {
+        "hp": 90,
+        "armor": 0,
+        "destroyedEffect": "none",
+        "explosionDamage": 0
+      },
+      "crew": {
+        "operators": 0,
+        "station": "pilot",
+        "automation": "manual",
+        "berths": 0
+      },
+      "power": {
+        "idleKw": 1.4,
+        "activeKw": 1.4,
+        "peakKw": 1.68,
+        "generationKw": 0,
+        "storageKwh": 0,
+        "maxDischargeKw": 0,
+        "maxChargeKw": 0
+      },
+      "heat": {
+        "idleKw": 0,
+        "activeKw": 0.3,
+        "peakKw": 0.36,
+        "rejectionKw": 0,
+        "storageMj": 0
+      },
+      "fluids": {
+        "coolantDemandLps": 0,
+        "coolantSupplyLps": 0,
+        "fuelIdleLps": 0,
+        "fuelActiveLps": 0,
+        "fuelCapacityL": 0,
+        "airSupplyM3s": 0,
+        "crewSupported": 0,
+        "reserveCrewHours": 0
+      },
+      "data": {
+        "demandKbps": 0,
+        "supplyKbps": 0,
+        "controlSlots": 0,
+        "controlSlotsUsed": 0
+      },
+      "ports": [
+        {
+          "id": "power-in",
+          "channel": "power",
+          "direction": "in",
+          "capacity": 1.7,
+          "medium": "electric-dc",
+          "connectorFamily": "pwr-std",
+          "position": [0, 0, 0],
+          "normal": [0, 1, 0]
+        }
+      ],
+      "propulsion": null,
+      "weapon": null,
+      "magazine": null,
+      "shield": null,
+      "armor": null,
+      "sensor": null,
+      "tool": null,
+      "access": null,
+      "control": null,
+      "gravity": null,
+      "economy": {
+        "costCredits": 1250,
+        "buildTimeS": 95,
+        "techTier": 1
+      },
+      "art": {
+        "kitKey": null,
+        "glb": null,
+        "artLibraryDesignId": null
+      },
+      "notes": "Its head turns to where the pilot looks."
+    },
+    {
       "id": "cargo-door.2m",
       "revision": 1,
       "status": "proposed",
