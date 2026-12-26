@@ -1,3 +1,4 @@
+import { selectedCut, cutLots } from "@sidereal/content/material-grades";
 /**
  * Guns and missiles of ships against the rocks of asteroid fields (#1180). Hits are gathered in memory
  * and settled a few times a second, so a gun that fires fast writes little, and nothing at all is done
@@ -141,7 +142,8 @@ function settle(
       blocked: placeTaken(ctx, systemId, rock),
     },
     before = readRockVeins(rock, state),
-    lumps: (Spot & { materialId: string; units: number })[] = [],
+    lumps: (Spot & { materialId: string; units: number; selected: number })[] =
+      [],
     gone = (pieces: readonly string[]) => {
       depleteFieldRock(ctx.db, systemId, rock, now, respawnSeconds);
       const beams = [...ctx.db.shipMiningBeam.by_rock.filter(rock.id)];
@@ -166,12 +168,15 @@ function settle(
     veins.map((vein, v) => {
       const own = units[v]!;
       if (!own) return vein;
+      const selected = selectedCut(vein, own);
       lumps.push({
+        selected: looseUnits(vein.cutUnits + own - selected, selected),
         ...{ x: at.x, y: at.y, materialId: vein.materialId },
         units: looseUnits(vein.cutUnits, own),
       });
       return {
         ...vein,
+        selected: (vein.selected ?? 0) - selected,
         remainingUnits: vein.remainingUnits - own,
         cutUnits: vein.cutUnits + own,
       };
@@ -210,10 +215,11 @@ function settle(
         respawnCount: state?.respawnCount ?? 0,
       });
       pieces = parted.pieces;
-      for (const { x, y, index, units } of parted.crumbs)
+      for (const { x, y, index, units, selected } of parted.crumbs)
         lumps.push({
           ...{ x, y, materialId: veins[index]!.materialId },
           units: looseUnits(0, units),
+          selected: looseUnits(units - selected, selected),
         });
       veins = parted.veins;
     }
@@ -289,16 +295,17 @@ function settle(
       }
     }
   }
-  for (const { materialId, units, x, y } of lumps) {
+  for (const { materialId, units, x, y, selected } of lumps) {
     const def =
       units && itemDefinitions(ctx).find({ id: "", definitionId: materialId });
     if (def)
-      spawnMiningPiece(ctx, {
-        ...{ rockId: rock.id, materialId, materialName: def.name, units },
-        ...{ systemId, x, y, theme: veinAppearanceForMaterial(materialId) },
-        ttlMicros: MINING_LIMITS.pieceTtlMicros,
-        gather: { m: CARVING.gatherM, units: CARVING.gatherUnits },
-      });
+      for (const lot of cutLots(units, selected))
+        spawnMiningPiece(ctx, {
+          ...{ rockId: rock.id, materialId, materialName: def.name, ...lot },
+          ...{ systemId, x, y, theme: veinAppearanceForMaterial(materialId) },
+          ttlMicros: MINING_LIMITS.pieceTtlMicros,
+          gather: { m: CARVING.gatherM, units: CARVING.gatherUnits },
+        });
   }
   return damage;
 }

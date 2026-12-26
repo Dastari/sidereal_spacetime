@@ -83,6 +83,7 @@ export const nearbyFieldRockVeinProjection = t.row(
     findClaimed: t.bool(),
     /** The units above are those of the ore that this reader knows. False: they know of none. */
     known: t.bool(),
+    selectedUnits: t.u32(),
   },
 );
 

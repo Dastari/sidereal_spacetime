@@ -79,6 +79,7 @@ import {
   serveOrders,
   setRecipe,
   startOrder,
+  resolveWork,
   type Returned,
 } from "@sidereal/sim/factory-orders";
 import { FIXTURE_REACH_M } from "@sidereal/sim/station-armoury";
@@ -892,19 +893,18 @@ function payOrders(
       ctx,
       order.characterId,
       order.productId,
-      (catalog().get(order.productId)?.name ?? order.productId).toLowerCase(),
+      (
+        catalog().get(stockId(order.productId))?.name ?? order.productId
+      ).toLowerCase() + gradeMark(order.productId),
       parts,
       order.seenMicros,
     );
     noteShipGoodsMade(
       ctx,
       order.characterId,
-      order.productId,
+      stockId(order.productId),
       parts.reduce((sum, { count }) => sum + count, 0) *
-        (recipeOf(catalog(), {
-          target: order.productId,
-          facility: plants[machine]!.facility,
-        })?.output ?? 0),
+        (recipeOf(catalog(), plants[machine]!)?.output ?? 0),
     );
   }
 }
@@ -1042,8 +1042,15 @@ export function orderFactoryMachine(
     batches: number;
   },
 ) {
-  tellMachine(ctx, args, (floor) =>
-    startOrder(floor, args.machineId, args.productId, args.batches, isItem),
+  tellMachine(ctx, args, (floor, work) =>
+    startOrder(
+      floor,
+      args.machineId,
+      work?.id ?? args.productId,
+      args.batches,
+      isItem,
+      work,
+    ),
   );
 }
 /** Choose what a waiting machine makes, so that goods for it can be put in before
@@ -1052,22 +1059,29 @@ export function setFactoryRecipe(
   ctx: Context,
   args: { lineId: string; machineId: string; productId: string },
 ) {
-  tellMachine(ctx, args, (floor) =>
-    setRecipe(floor, args.machineId, args.productId, isItem),
+  tellMachine(ctx, args, (floor, work) =>
+    setRecipe(floor, args.machineId, work?.id ?? args.productId, isItem, work),
   );
 }
 function tellMachine(
   ctx: Context,
   args: { lineId: string; machineId: string; productId: string },
-  tell: (floor: Floor) => Returned,
+  tell: (floor: Floor, work: ReturnType<typeof resolveWork>) => Returned,
 ) {
-  const { lineId, machineId, productId } = args;
+  const { lineId, machineId } = args;
+  const productId = args.productId.split("|")[0]!;
   const { actor } = commanded(ctx, args);
   assertTechnologyPlan(ctx, actor.id, productId);
   const floor = settleLine(ctx, lineId, (now) => {
     let back: Returned;
     try {
-      back = tell(now);
+      const work = resolveWork(
+        now,
+        machineId,
+        args.productId,
+        ctx.db.characterSkill?.by_character.filter(actor.id) ?? [],
+      );
+      back = tell(now, work);
     } catch (error) {
       return fail(error instanceof Error ? error.message : String(error));
     }

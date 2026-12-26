@@ -364,6 +364,7 @@ export function stateSample(id: string) {
 }
 
 const TITLES: Readonly<Record<MachineBenchId, string>> = {
+  "grade-pass": "Refine iron",
   "small-smelter": "Small smelter",
   "belted-smelter": "Small smelter on belts",
   "medium-smelter": "Medium smelter",

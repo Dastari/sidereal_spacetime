@@ -299,7 +299,9 @@ export const productName = (p: Product) =>
             ? inventoryDefinition(stockId(p.id)).name
             : p.name,
         ),
-      ) + gradeMark(p.id);
+      ) +
+      gradeMark(p.id) +
+      (p.recipe?.id.startsWith("workshop/refine/") ? " · Refine" : "");
 const GROUP_OF: Readonly<Partial<Record<ShopGoods, string>>> = {
   sidearm: "Guns",
   rifle: "Guns",
@@ -368,7 +370,7 @@ const STATE_OF: Readonly<Record<PlantStatus, MachineState>> = {
 export function machineView(s: MachineSnapshot): MachineView {
   const { plant, catalog } = s;
   const { facility, size } = plant;
-  const target = catalog.get(plant.target);
+  const target = plant.work ?? catalog.get(plant.target);
   if (!target) throw Error("Unknown product " + plant.target);
   const product = madeIn(target, facility);
   const { process } = FACTORY_PROFILES[facility];
