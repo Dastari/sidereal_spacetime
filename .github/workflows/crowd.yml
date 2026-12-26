@@ -1,0 +1,34 @@
+name: Crowd load
+on:
+  workflow_dispatch:
+    inputs:
+      shared:
+        description: Enable station crew passes
+        type: boolean
+        default: false
+concurrency:
+  group: crowd-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  GIT_LFS_SKIP_SMUDGE: "1"
+jobs:
+  measure:
+    if: startsWith(github.ref, 'refs/heads/') && !startsWith(github.ref_name, 'release/') && !startsWith(github.ref_name, 'tmp/train') && github.ref_name != github.event.repository.default_branch
+    strategy:
+      fail-fast: false
+      matrix:
+        players: [50, 100, 200]
+        scene: [atrium, space, mixed]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: false
+      - uses: ./.github/actions/setup
+      - run: python scripts/dev.py setup
+      - run: python scripts/crowd.py ${{ matrix.players }} ${{ matrix.scene }}
+        env:
+          SHARED: ${{ inputs.shared }}
