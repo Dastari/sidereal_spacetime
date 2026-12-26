@@ -1,6 +1,8 @@
 """One fresh server per runner. No target argument, reusable data or live publish."""
 import os
 import sys
+import subprocess
+import re
 
 import dev
 from smoke_groups import private_smoke_server, _publish_group_database, _smoke_env_for_url
@@ -48,5 +50,9 @@ def main():
                 env=dict(os.environ, SIDEREAL_SMOKE_URL=url, SIDEREAL_SMOKE_DATABASE=database))
 
 
+        log=subprocess.check_output(dev.CLI+['logs',database,'--server',url,'--yes','--no-config'],text=True)
+        for key in ['Before','Fleet','Walk','Ways','Rest','Write','Read']:
+            lines=[l for l in log.splitlines() if 'crowd'+key in l]
+            print("PHASE",key," ".join(l.split('crowd'+key)[1].strip()[:36] for l in lines[-100:]))
 if __name__ == "__main__":
     main()

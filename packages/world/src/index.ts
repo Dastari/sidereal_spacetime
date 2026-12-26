@@ -2600,6 +2600,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
   const restoreCaller = actAsServer(ctx, time);
   try {
     // Until ship power runs, the clock row still holds the step before this one.
+    console.time("crowdBefore");
     const previous = stepWindow(ctx.db);
     noteStepBefore(previous?.last);
     componentCatalog.syncComponentSnapshots(ctx.db);
@@ -2651,6 +2652,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     // Power and physics ask for every ship; one reading of each table answers them all.
     for (const { id } of ctx.db.ship.iter()) shipExistsCache.set(id, true);
     for (const row of ctx.db.station.iter()) stationCache.set(row.shipId, row);
+    console.timeEnd("crowdBefore"); console.time("crowdFleet");
     shipPower.stepShipPower(ctx, {
       instances: instanceCache,
       ships: shipExistsCache,
@@ -3087,6 +3089,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stationPlan.stepStations(ctx);
     stationDefence.stepStationDefence(ctx);
     stepStationGuns(ctx);
+    console.timeEnd("crowdFleet"); console.time("crowdWalk");
     const connected: Infer<typeof character.rowType>[] = [];
     const passages: stationPlan.WalkPassages | undefined =
       ctx.db.crewPassSwitch?.id.find(0) ? new Map() : undefined;
@@ -3177,8 +3180,10 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         passages,
       );
     }
+    console.timeEnd("crowdWalk"); console.time("crowdWays");
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
+    console.timeEnd("crowdWays"); console.time("crowdRest");
     screenFeeds.checkScreenWatchers(ctx);
     if (!asleep && secondChanged) {
       stationJobs.stepStationJobs(ctx);
@@ -3216,6 +3221,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       knowledge.stepLeads(ctx, connected);
     }
     if (movedLately) refreshSignals(ctx, movedLately);
+    console.timeEnd("crowdRest");
   } finally {
     noteStepBefore(undefined);
     restoreCaller();
