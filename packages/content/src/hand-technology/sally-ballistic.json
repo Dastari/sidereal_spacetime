@@ -1,0 +1,69 @@
+{
+  "id": "sally-ballistic",
+  "bytes": 56029,
+  "sha256": "cdde855eac8ad2bf4f7b9d33ffce1f810d201a5e1f70d8f3fb1c4de18eb83f65",
+  "pieces": [
+    {
+      "file": "sally_ballistic.bin",
+      "bytes": 135788,
+      "sha256": "3cff8fff3730f3ff5b130e5527ab5f181c1efb928e83e9bceea86f109742f83a"
+    },
+    {
+      "file": "sally_ballistic.lod1.bin",
+      "bytes": 34608,
+      "sha256": "dd79ada36b1d79cfba11181976971941e83250d494da7bbe0f9f1c710649185a"
+    },
+    {
+      "file": "sally_ballistic.t2.glb",
+      "bytes": 32000,
+      "sha256": "1c80b98ec692757c7e8d6cd5594da7d00f168f48b69e8e859bff06ff03703364",
+      "triangles": 2565,
+      "icon": "sally-ballistic.t2.webp"
+    },
+    {
+      "file": "sally_ballistic.t2.lod1.glb",
+      "bytes": 17000,
+      "sha256": "11e7baa25b137f5e7600e83e80d68b0effc362a55667b690ce09ffddc141d147",
+      "triangles": 596
+    },
+    {
+      "file": "sally_ballistic.t3.glb",
+      "bytes": 29240,
+      "sha256": "c7ec33107260ffe68702afa65a68677f332357def0a85dd4b24fdfffab04713d",
+      "triangles": 2517,
+      "icon": "sally-ballistic.t3.webp"
+    },
+    {
+      "file": "sally_ballistic.t3.lod1.glb",
+      "bytes": 17804,
+      "sha256": "ffdcdb6cd99f02fbca2518d4f95ad6356250630ff242de2eb7fb82ee93ab21af",
+      "triangles": 608
+    },
+    {
+      "file": "sally_ballistic.t4.glb",
+      "bytes": 31968,
+      "sha256": "a9715056e789621c4ac85ab8ab2a5cf58e7818d6b91774e927a50c885c434ecb",
+      "triangles": 2569,
+      "icon": "sally-ballistic.t4.webp"
+    },
+    {
+      "file": "sally_ballistic.t4.lod1.glb",
+      "bytes": 17032,
+      "sha256": "6ce4cdb9acea8df1ca6bfc66661ee936a1091a3a21d999411d028d7a7ad63e20",
+      "triangles": 596
+    },
+    {
+      "file": "sally_ballistic.t5.glb",
+      "bytes": 42256,
+      "sha256": "e478faa1847a6aaeee69d6307bd40f76d2a06528daa23d6c261c3c5bfef8deb3",
+      "triangles": 2717,
+      "icon": "sally-ballistic.t5.webp"
+    },
+    {
+      "file": "sally_ballistic.t5.lod1.glb",
+      "bytes": 19336,
+      "sha256": "3864373d8543d074c4681442a0cdb9ff5de6237761826336a6996de15cdbedfe",
+      "triangles": 620
+    }
+  ]
+}
