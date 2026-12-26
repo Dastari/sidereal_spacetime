@@ -269,7 +269,7 @@ export const ownQuestProjection = t.row("OwnQuest", {
   failed: t.string(),
 });
 /** What is over (#1782), one row for each quest however often it was done. */
-export const ownQuestPastProjection = t.row("OwnQuestPast", {
+export const ownQuestPastProjection = t.row("OwnQuestPastRow", {
   ...quest,
   questId: t.string().primaryKey(),
   /** done | failed | given-up: how the last try ended. */

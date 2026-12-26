@@ -39,6 +39,7 @@ let rows: ReturnType<typeof row>[],
     ready: boolean;
     order?: boolean;
   }[] = [],
+  past: object[] = [],
   kept: Record<string, string>,
   spot: typeof here | undefined;
 const abandonQuest = vi.fn(async () => {}),
@@ -51,6 +52,10 @@ const abandonQuest = vi.fn(async () => {}),
         db: {
           ownQuests: { iter: () => rows },
           ownStationWork: { iter: () => work },
+          ownQuestPast: { iter: () => past },
+          visibleStations: {
+            iter: () => [{ planId: "keystone", name: "Keystone" }],
+          },
         },
       }) as never,
     spot: () => spot,
@@ -485,4 +490,28 @@ it("shows a place in space on the chart, and the helm nowhere", () => {
   log.show("far");
   expect(chart).toHaveBeenCalledWith({ kind: "station", planId: "elsewhere" });
   expect(host.guide).not.toHaveBeenCalled();
+});
+
+it("lists what is over, the latest first, and says when it can be taken again", () => {
+  const now = Math.floor(Date.now() / 1000),
+    ended = (questId: string, hoursAgo: number, more: object) => ({
+      ...row(questId),
+      ...{ state: "done", times: 1, againMicros: 0n },
+      endedMicros: BigInt(now - hoursAgo * 3600) * 1_000_000n,
+      ...more,
+    });
+  past = [
+    ended("old", 50, {}),
+    ended("new", 3, { againMicros: BigInt(now + 7200) * 1_000_000n }),
+    ended("lost", 5, { state: "failed", times: 0, againMicros: 1n }),
+  ];
+  createQuests(host).open(() => {});
+  expect(
+    log.read().past.map((q: any) => [q.id, q.state, q.when, q.again]),
+  ).toEqual([
+    ["new", "done", "3 h ago", "Can be taken again in 2 h"],
+    ["lost", "failed", "5 h ago", "Can be taken again"],
+    ["old", "done", "2 days ago", undefined],
+  ]);
+  past = [];
 });

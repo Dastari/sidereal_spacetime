@@ -528,7 +528,7 @@ it("shows a lead as an area whose sign is not at its middle, and opens what is k
         ...{ radiusM: 800, note: "2 facts" },
       },
     ];
-  const { chart, circles, words, menu, click } = open(
+  const { chart, circles, words, menu, click, show } = open(
     { openLead },
     { x: 9000, y: 9000, tactical: { ...tactical, leads } },
   );
@@ -536,7 +536,7 @@ it("shows a lead as an area whose sign is not at its middle, and opens what is k
     { ...base, x: 9000, y: 9000, tactical: { ...tactical, leads } },
     { x: 0, y: 0 },
   );
-  menu(500, 20);
+  show();
   // Four metres to a pixel: 200 pixels round the middle, with the sign on the upper edge.
   expect(circles).toContainEqual([500, 320, 200]);
   expect(circles).toContainEqual([500, 120, 13]);
