@@ -307,6 +307,7 @@ import {
 import {
   actionBarRect,
   contextHudRects,
+  sidePanelRect,
   helmBarRect,
   playerStatusRect,
 } from "./action-bar";
@@ -1003,7 +1004,9 @@ export function createGameUI(
     !!atHelm() &&
     !!currentActions.target?.contacts &&
     state.status === "ready" &&
-    shipHudContext(state.interior, state.eva, !!state.shipHud) &&
+    // Also with the deck in view.
+    !state.eva &&
+    !!state.shipHud &&
     !menu &&
     !inventory?.isOpen();
   const hasShipSystems = () =>
@@ -1673,8 +1676,11 @@ export function createGameUI(
   let readout = true;
   /** Labels, tooltips and words that move with the world over the panels. */
   let following = "";
+  /** What the range box keeps clear of. The kit has no panels at hand while it draws the marks. */
+  let occupied: Rect[] = [];
   const marksRevision = () => {
     if (!tracked) return "";
+    occupied = [...instruments, ...ui.panels, ...(tipBox ? [tipBox] : [])];
     const { framed, edge, guide } = tracked;
     const hatches = showHatches()
       ? hatchRevision(actions.hatchGuidance?.() ?? [])
@@ -1708,10 +1714,7 @@ export function createGameUI(
           missile?.target,
           missile?.ready,
           missile?.alone,
-        ].join() +
-          [...instruments, ...(tipBox ? [tipBox] : [])].map((r) =>
-            Object.values(r).map(Math.round),
-          ),
+        ].join() + occupied.map((r) => Object.values(r).map(Math.round)),
     ].join(";");
   };
   ui.marks = {
@@ -1746,11 +1749,7 @@ export function createGameUI(
           overlay,
           state.shipHud?.fire?.missile,
           framed.map((m) => reticleLayout(ui.width, ui.height, m.frame, 2).box),
-          [
-            ...instruments,
-            ...(tipBox ? [tipBox] : []),
-            ...edge.map(markerBounds),
-          ],
+          [...occupied, ...edge.map(markerBounds)],
           readout,
         );
       for (const marker of framed) drawTargetReticle(ui, marker, marker.frame);
@@ -2681,6 +2680,11 @@ export function createGameUI(
         ui.invalidate();
       readingsPart = undefined;
       if (lock) drawAirlockStatus(ui, airlock, lock);
+      const beside = (width: number, height: number) =>
+        sidePanelRect(w, { interaction, bar }, topHud.bottom + 6, {
+          w: width,
+          h: height,
+        });
       const { stationLift, stationStaff, stationHangar } = state,
         shout = warned(),
         // The guard says it already.
@@ -2697,45 +2701,22 @@ export function createGameUI(
       if (stationLift && state.connected) {
         const width = Math.min(230, w - 24),
           height = stationLiftPanelHeight(stationLift.stops.length);
-        drawStationLiftPanel(
-          ui,
-          {
-            x: w - 16 - width,
-            y: Math.max(topHud.bottom + 6, interaction.y - 10 - height),
-            w: width,
-            h: height,
-          },
-          stationLift,
-          (deck) => currentActions.chooseLiftDeck?.(stationLift.liftId, deck),
+        drawStationLiftPanel(ui, beside(width, height), stationLift, (deck) =>
+          currentActions.chooseLiftDeck?.(stationLift.liftId, deck),
         );
       } else if (stationHangar && state.connected) {
         const width = Math.min(260, w - 24),
           height = hangarPanelHeight(stationHangar);
-        drawHangarPanel(
-          ui,
-          {
-            x: w - 16 - width,
-            y: Math.max(topHud.bottom + 6, interaction.y - 10 - height),
-            w: width,
-            h: height,
-          },
-          stationHangar,
-          {
-            choose: (shipId) => currentActions.chooseHangar?.(shipId),
-            letIn: (shipId, characterId, allowed) =>
-              currentActions.letIntoHangar?.(shipId, characterId, allowed),
-          },
-        );
+        drawHangarPanel(ui, beside(width, height), stationHangar, {
+          choose: (shipId) => currentActions.chooseHangar?.(shipId),
+          letIn: (shipId, characterId, allowed) =>
+            currentActions.letIntoHangar?.(shipId, characterId, allowed),
+        });
       } else if (stationStaff && state.connected) {
         const width = Math.min(170, w - 24);
         drawStationStaffButton(
           ui,
-          {
-            x: w - 16 - width,
-            y: Math.max(topHud.bottom + 6, interaction.y - 10 - 40),
-            w: width,
-            h: 40,
-          },
+          beside(width, 40),
           stationStaff,
           (control, shut) => currentActions.setStationLock?.(control, shut),
         );
@@ -3772,6 +3753,7 @@ export function createGameUI(
           abilities(),
           atHelm() ? actions.useAbility : undefined,
         );
+        if (row) instruments.push(row);
         // Also for a pilot without such keys, who joined somebody else.
         if (state.skillNote)
           drawSkillNote(

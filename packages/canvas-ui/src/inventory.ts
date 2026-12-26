@@ -520,7 +520,7 @@ export function inventoryIconUrl(d: InventoryDefinition) {
     return characterComponentImageUrl(d.characterComponentId);
   return "/assets/equipment/icons/" + encodeURIComponent(d.assetId) + ".png";
 }
-function requestIcon(ui: CanvasUI, key: string) {
+export function requestIcon(ui: CanvasUI, key: string) {
   if (typeof Image === "undefined") return undefined;
   let cache = inventoryIcons.get(ui);
   if (!cache) {

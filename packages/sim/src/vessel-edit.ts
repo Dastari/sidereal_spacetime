@@ -55,7 +55,7 @@ import {
   placeMount,
   placeMountTile,
   prefabBounds,
-  prefabCargoGrids,
+  reservedCargoGrids,
   prefabPilotChair,
   planRectsOverlap,
   readShipPrefab,
@@ -681,7 +681,7 @@ function issuesOf(
           "fixture.module",
           `${name} stands in ${vesselPieceName(f.design, catalog)}`,
         );
-    if (prefabCargoGrids(doc).some(({ rect }) => hits(body, rect)))
+    if (reservedCargoGrids(doc).some(({ rect }) => hits(body, rect)))
       add("room.cargo-obstruction", `${name} stands on the cargo grid`);
     // The rules of a ship never asked this of machines, and some old ships have one in a door.
     if (

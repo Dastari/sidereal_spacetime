@@ -97,6 +97,27 @@ test("the ground, people, doors and low walls never open it", () => {
   box("wall", [8, 1.1, 0.2], [0, 0.55, 1.8]);
   expect(run(20).strength).toBe(0);
 });
+test("the room that somebody builds in opens, and closes again when they leave", () => {
+  const room = { x: 2, z: 1, way: [1, 0], half: [3, 4], floor: 0 } as const,
+    build = (area?: typeof room) => {
+      for (let i = 0; i < 20; i++) {
+        scene.render();
+        player.update(
+          ...([feet, camera.globalPosition, 1 / 60, false] as const),
+          ...([undefined, false, area] as const),
+        );
+      }
+      scene.render();
+      return sent("seeRoom");
+    },
+    eye = camera.globalPosition;
+  box("wall", [8, 2.8, 0.2], [0, 1.4, 5]);
+  expect(build(room)).toEqual(
+    [2 - eye.x, -eye.y, 1 - eye.z, 1].map(Math.fround),
+  );
+  expect(sent("seeRoomBox")).toEqual([1, 0, 3, 4]);
+  expect(build()).toEqual([0, 0, 0, 0]);
+});
 test("a thin post does not open it, but a machine does", () => {
   const thing = box("equipment", [0.12, 3, 0.12], [0, 1.5, 1.2]);
   expect(run(20).strength).toBe(0);
