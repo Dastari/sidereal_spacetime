@@ -32303,6 +32303,110 @@
       ]
     },
     {
+      "path": "assets/ci/hand-military-sidearms-r001-lfs.tar.xz",
+      "bytes": 143692,
+      "sha256": "92d603049e9568f02742e8fd6daff03dd013c3fe2c21a0aa755b38b57249107d",
+      "status": "Equipment inventory icons for technology review",
+      "objects": [
+        {
+          "sha256": "0fca17ddc51207bc963ae5e777ecb379367b840f1f37a2a5a3d5c23f00f80710",
+          "bytes": 6310
+        },
+        {
+          "sha256": "1c32ac05db1088e20e8216bb79c8a2f895e510729a8fb068e64d112a94ac2c15",
+          "bytes": 7098
+        },
+        {
+          "sha256": "25a783fcc8c127cd5efeabf3c3d71a106cb3e45bd0528c3be9d5c2e3b0ed0dbc",
+          "bytes": 6248
+        },
+        {
+          "sha256": "3ceac642e2aaf5a366ea624083a41778f4f027e2a728d971bed29edb5601fac0",
+          "bytes": 5874
+        },
+        {
+          "sha256": "3ffe901744d44c3306ef5937236b01b152bab0d2a179072c659a54a6e561a1a4",
+          "bytes": 6598
+        },
+        {
+          "sha256": "4a6b2574abc3d85782753ce9e4416d6d878b6151bfbadf383e7e21b70809276a",
+          "bytes": 6156
+        },
+        {
+          "sha256": "53d5c1d82009446692b31d9a25b0419e1a38a3cd927934875237375d8768be55",
+          "bytes": 6928
+        },
+        {
+          "sha256": "5a689cb1a1c2a7cabf4d3f3ebaebd71807a24583a6f600c318d106409bc5327c",
+          "bytes": 6606
+        },
+        {
+          "sha256": "5af028e7f32ff3ba0cec608341fd12e40a875eccabdb1a327fb778e8de701db3",
+          "bytes": 5768
+        },
+        {
+          "sha256": "75053d8754809c37f57f1c641a2f1a67ed48a3b708ce1fbdc6547e2ec7818b71",
+          "bytes": 7876
+        },
+        {
+          "sha256": "783af0a7c0ccab51366db41d98c5572776817cdb5b3e913c01a955910dee1a47",
+          "bytes": 6408
+        },
+        {
+          "sha256": "89733b1ca026d6454cd513ef0d1e911f9f56d467b6445f2da83c5f71ecfbf5d6",
+          "bytes": 6788
+        },
+        {
+          "sha256": "a0dc3459624e24c06fe8eeea08604377eac4f5e3faebfc2a6359ad2cf75f9065",
+          "bytes": 6492
+        },
+        {
+          "sha256": "a30621fac2caede0c089bd77a3e7220d6fadf8af50083ad356a8442da9a71135",
+          "bytes": 7038
+        },
+        {
+          "sha256": "a6750eb199ad229ffc6fd987db84214bbfa94d2a29f15fda30cbfb24891dac04",
+          "bytes": 5942
+        },
+        {
+          "sha256": "af92fe5121172698b470f2b27ce515ca8795ae47dbcc052babc44ee172ba40c3",
+          "bytes": 5508
+        },
+        {
+          "sha256": "c74f242f80a81aaa8eb15ff9b6e841c76ad7be62d43853f347a17160e7e2df94",
+          "bytes": 5912
+        },
+        {
+          "sha256": "ca66f66a8c52540f25f315bf2c97aaa7bddcdb3d93018e8afb76502936ce24cf",
+          "bytes": 6004
+        },
+        {
+          "sha256": "cc1709cdaa5012e2a6cb3ee2b8f76227b0876a44fa2129fd150db6a98ac2404f",
+          "bytes": 5912
+        },
+        {
+          "sha256": "d492e4e54a8d0530e9f7b530078733767bd06250981835543379506937a9e8c4",
+          "bytes": 6782
+        },
+        {
+          "sha256": "dd79c75450c25e4ffa4be9945057a3cc375ebdbd5e8cab093090d9e9449081de",
+          "bytes": 5994
+        },
+        {
+          "sha256": "e16bd27003b0f2cbc0b6f64a46584201b58340287b113b6558eb0217095d1a5a",
+          "bytes": 6658
+        },
+        {
+          "sha256": "f379a2070852d2ce3f89d34e319676c403b384be4cb3a847a285f9f497897261",
+          "bytes": 5850
+        },
+        {
+          "sha256": "fcbc7e3613b948b4759209ba9f12540ca72cc07ddc73d2dfb5cf0caec956031a",
+          "bytes": 6044
+        }
+      ]
+    },
+    {
       "path": "assets/ci/hand-service-r001-lfs.tar.xz",
       "bytes": 46648,
       "sha256": "0bb9587fd8a20f859bd0726886535b7d93bc8f2f98373925e7ced5e20a7086d5",
