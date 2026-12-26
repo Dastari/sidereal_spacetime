@@ -100,10 +100,7 @@ export function orePattern(key: RockKey, n: number, mineral: AsteroidMineral) {
     }
     if (mineral === "silica") {
       // Rings about one heart like those of an agate, a cell of ore and two or more of rock.
-      const heart = [
-          0.43 + 0.14 * draw(0, 5, 21),
-          0.62 - 0.1 * draw(0, 6, 21),
-        ],
+      const heart = [0.43 + 0.14 * draw(0, 5, 21), 0.62 - 0.1 * draw(0, 6, 21)],
         step = Math.max(3, Math.round(n / 5.2)),
         r = Math.hypot(i + 0.5 - heart[0]! * n, j + 0.5 - heart[1]! * n);
       return Math.round(r + 0.12 * step) % step <
@@ -129,9 +126,7 @@ export function orePattern(key: RockKey, n: number, mineral: AsteroidMineral) {
       v = (y * c + x * s) * flatten,
       grit = noise(1, 8 * x, 8 * y),
       distance =
-        v +
-        0.23 * Math.sin(4.7 * u + phase) +
-        0.25 * noise(3, 4 * u, 4 * v),
+        v + 0.23 * Math.sin(4.7 * u + phase) + 0.25 * noise(3, 4 * u, 4 * v),
       branch = distance - 0.49 * Math.sin(2.95 * u - 0.3),
       width = mineral === "iron" ? Math.max(0.05, unit * 0.45) : 0.092;
     if (
