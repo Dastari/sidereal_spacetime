@@ -3507,6 +3507,7 @@ async function buildWorld(
         .filter((b) => b.eva?.cycling)
         .map((b) => ({ x: b.localX, y: b.localY })),
       logic: state.shipLogic?.doors,
+      alarm: state.shipSystems?.pressureWarnings,
       fields: state.shipLogic?.fields,
     });
     prefabView?.updatePanels(state.shipLogic?.panels, Date.now());

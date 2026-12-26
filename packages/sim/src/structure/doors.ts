@@ -131,7 +131,7 @@ export function doorway(
         shown,
         [0, 0.8],
         [floor, wall - 1.5],
-        { skip: "<", soft: [0.3, 0.3], shade: 0.96 },
+        { skip: "<", soft: [0.3, 0.3], shade: 0.96, skin: "leaf" },
       );
       pen.box(
         "door.leaf.stripe",
@@ -139,7 +139,7 @@ export function doorway(
         "accent",
         "across",
         [shown[0] + 0.3, shown[1] - 0.3],
-        [0.8, 0.95],
+        [0.8, 1.1],
         [floor + 9, floor + 11],
         { skip: "<" },
       );
@@ -148,33 +148,80 @@ export function doorway(
         edge > 0
           ? [Math.max(b - 2.2 - Math.min(5, leaf - 4), shown[0]), b - 2.2]
           : [a + 2.2, Math.min(a + 2.2 + Math.min(5, leaf - 4), shown[1])];
-      pen.box(
-        "door.leaf.frame",
-        "leaf",
-        "secondary",
-        "across",
-        [Math.max(pane[0] - 0.7, shown[0]), Math.min(pane[1] + 0.7, shown[1])],
-        [0.8, 0.95],
-        [floor + 14.3, wall - 5.3],
-        { skip: "<" },
-      );
+      // Four bars round the pane, so that it lies deep between them.
+      const [u0, u1] = [
+          Math.max(pane[0] - 0.8, shown[0]),
+          Math.min(pane[1] + 0.8, shown[1]),
+        ],
+        [z0, z1] = [floor + 15, wall - 6];
+      for (const [along, up] of [
+        [
+          [u0, u1],
+          [z0 - 0.9, z0],
+        ],
+        [
+          [u0, u1],
+          [z1, z1 + 0.9],
+        ],
+        [
+          [u0, pane[0]],
+          [z0, z1],
+        ],
+        [
+          [pane[1], u1],
+          [z0, z1],
+        ],
+      ] as [Range, Range][])
+        pen.box(
+          "door.leaf.frame",
+          "leaf",
+          "secondary",
+          "across",
+          along,
+          [0.8, 1.5],
+          up,
+          { skip: "<" },
+        );
       pen.box(
         "door.leaf.pane",
         "leaf",
         "glass",
         "across",
         pane,
-        [0.95, 1.05],
-        [floor + 15, wall - 6],
+        [0.8, 0.95],
+        [z0, z1],
         { skip: "<|" },
       );
+      // Light that falls on the glass.
+      const glint = edge > 0 ? pane[0] + 0.3 : pane[1] - 0.9;
+      pen.box(
+        "door.leaf.glint",
+        "leaf",
+        "glass",
+        "across",
+        [glint, glint + 0.6],
+        [0.95, 1],
+        [z0 + 0.5, z1 - 0.5],
+        { skip: "<|", shade: 3 },
+      );
+      if (leaf >= 8)
+        pen.box(
+          "door.leaf.grip",
+          "leaf",
+          "metal",
+          "across",
+          edge > 0 ? [b - 2.9, b - 2.1] : [a + 2.1, a + 2.9],
+          [0.8, 1.6],
+          [floor + 3.6, floor + 8],
+          { skip: "<" },
+        );
       pen.box(
         "door.leaf.edge",
         "leaf",
         "dark",
         "across",
         edge > 0 ? [b - 1, b] : [a, a + 1],
-        [0, 0.95],
+        [0, 1.2],
         [floor, wall - 1],
         { skip: "<" },
       );
