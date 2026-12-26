@@ -19,6 +19,8 @@ import {
 } from "@sidereal/sim/cargo-containers";
 import {
   cargoPath,
+  dockCrane,
+  dockTrip,
   crateCentre,
   cratePoseAt,
   type CratePose,
@@ -26,6 +28,7 @@ import {
 import { stationLiftHeight, stationLiftSpec } from "@sidereal/sim/station-lift";
 import { stationDockDeck } from "@sidereal/sim/station-structure";
 import { setMeshRole } from "../mesh-roles";
+import { createDockCrane } from "./dock-crane";
 import { loadFreight } from "../ship-cargo";
 
 export interface StationCargoRow {
@@ -47,6 +50,7 @@ export interface StationCargoRow {
   /** Server time of `atSeconds` (s). */
   markSeconds: number;
   heading: number;
+  craneSpeed?: number;
 }
 
 /** Where a crate is now, in the station frame, and the emitter that holds it. */
@@ -54,7 +58,11 @@ export function stationCratePose(
   plan: StationPlan,
   row: StationCargoRow,
   serverSeconds: number,
-): { pose: CratePose; emitter?: readonly [number, number, number] } {
+): {
+  pose: CratePose;
+  crane?: ReturnType<ReturnType<typeof dockTrip>["frame"]>;
+  emitter?: readonly [number, number, number];
+} {
   if (row.place === "lift") {
     const link = plan.links.find(({ id }) => id === row.emitterId),
       decks = link?.stops.map(({ deck }) => deck) ?? [];
@@ -97,6 +105,18 @@ export function stationCratePose(
     bay = plan.cargoBays?.find(({ id }) => id === row.bayId),
     emitter = bay?.emitters.find(({ id }) => id === row.emitterId);
   if (row.place !== "beam" || !bay || !emitter) return { pose: landing };
+  if (row.craneSpeed) {
+    const crane = dockTrip({ ...row, craneSpeed: row.craneSpeed }).frame(
+      row.atSeconds + row.heading * (serverSeconds - row.markSeconds),
+    );
+    return {
+      pose: crane.pose,
+      crane,
+      emitter: crane.beam
+        ? [emitter.at[0], emitter.at[1], emitter.upM]
+        : undefined,
+    };
+  }
   const path = cargoPath(plan, {
     berthId: bay.berth,
     hold: { x: row.holdX, y: row.holdY, z: row.holdZ, turn: row.holdTurn },
@@ -119,7 +139,12 @@ interface Batch {
   count: number;
 }
 
-export function createStationCargo(scene: Scene, root: TransformNode) {
+export function createStationCargo(
+  scene: Scene,
+  root: TransformNode,
+  factionId?: string,
+) {
+  let portal: ReturnType<typeof createDockCrane> | undefined;
   const batches = new Map<CargoContainerSizeClass, Batch>();
   let beams: Mesh | undefined,
     drawn = "";
@@ -169,14 +194,33 @@ export function createStationCargo(scene: Scene, root: TransformNode) {
       plan: StationPlan,
       rows: readonly StationCargoRow[],
       serverSeconds: number,
+      showPortal = true,
     ): boolean {
       let changed = false;
+      let frame: ReturnType<typeof stationCratePose>["crane"],
+        paused = false;
+      if (!portal && showPortal)
+        for (const bay of plan.cargoBays ?? []) {
+          const dock = dockCrane(plan, bay);
+          if (dock) {
+            portal = createDockCrane(scene, root, plan, dock, factionId);
+            break;
+          }
+        }
       const kinds = new Map<CargoContainerSizeClass, Matrix[]>(),
         cones: Matrix[] = [];
       for (const row of rows) {
         const spec = cargoContainerSpec(row.sizeClass);
         if (!spec) continue;
-        const { pose, emitter } = stationCratePose(plan, row, serverSeconds);
+        const { pose, emitter, crane } = stationCratePose(
+          plan,
+          row,
+          serverSeconds,
+        );
+        if (crane) {
+          frame = crane;
+          paused = !row.heading;
+        }
         kinds.set(spec.sizeClass, [
           ...(kinds.get(spec.sizeClass) ?? []),
           matrixOf(pose),
@@ -197,6 +241,7 @@ export function createStationCargo(scene: Scene, root: TransformNode) {
           ),
         );
       }
+      if (portal?.update(frame, paused, showPortal)) changed = true;
       for (const [kind, batch] of batches)
         if (!kinds.has(kind)) {
           drop(batch);
@@ -245,6 +290,7 @@ export function createStationCargo(scene: Scene, root: TransformNode) {
     },
     dispose() {
       for (const batch of batches.values()) drop(batch);
+      portal?.dispose();
       batches.clear();
       beams?.dispose(false, true);
       beams = undefined;

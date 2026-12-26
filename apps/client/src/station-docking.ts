@@ -2,6 +2,7 @@
  * The station docks as this client may see them (issue #490): lane lights and collars for the scene, and
  * the pilot's docking panel. Everything comes from accepted rows and the station plan; nothing here decides.
  */
+import { shipPlan } from "./grid-storage";
 import { brokenEquipment } from "./station-ways";
 import { landsOnPads } from "@sidereal/content/landing-pads";
 import { gameAudio } from "./game-audio";
@@ -603,6 +604,10 @@ function cargoAtBay(db: Db, shipId: string, stationId: string, bayId: string) {
     released = new Set(own.map(({ containerId }) => containerId)),
     count = (test: (row: (typeof own)[number]) => boolean) =>
       own.filter(test).length;
+  const plan = shipPlan(db, shipId);
+  const decks = new Map(
+    [...(db.ownConstructionDecks?.iter() ?? [])].map((d) => [d.id, d]),
+  );
   const waiting = own.filter((row) => row.released && row.place !== "beam"),
     // The reason of the one that is next: "busy" only says that others come first.
     note = (
@@ -610,11 +615,16 @@ function cargoAtBay(db: Db, shipId: string, stationId: string, bayId: string) {
     )?.note as CargoWait | undefined;
   return {
     aboard: [...db.ownShipCargoContainers.iter()].filter(
-      (row) => row.shipId === shipId && !released.has(row.id),
+      (row) =>
+        row.shipId === shipId &&
+        !released.has(row.id) &&
+        (!plan || plan.onGrid(decks.get(row.deckId), row)),
     ).length,
     waiting: waiting.length,
-    flying: count((row) => row.place === "beam"),
-    stored: count((row) => !row.released && !/ship|beam/.test(row.place)),
+    flying: count((row) => row.place === "beam" || row.place === "stowing"),
+    stored: count(
+      (row) => !row.released && !/ship|beam|stowing/.test(row.place),
+    ),
     wait: (note && CARGO_WAIT_TEXT[note]) || undefined,
   };
 }
