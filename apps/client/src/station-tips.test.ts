@@ -1,9 +1,14 @@
 import type { InventoryState } from "@sidereal/canvas-ui";
 import { fixtureSide } from "@sidereal/sim/station-armoury";
+import { stationThingId } from "@sidereal/content/station-things";
+import { lineDesign } from "@sidereal/sim/factory-line-designs";
 import { stationPageScreens } from "@sidereal/sim/page-screens";
 import { stationRacks } from "@sidereal/sim/station-racks";
 import { stationSeat, stationSeatExits } from "@sidereal/sim/station-seats";
-import { stationStructure } from "@sidereal/sim/station-structure";
+import {
+  stationDeckId,
+  stationStructure,
+} from "@sidereal/sim/station-structure";
 import { holdsWeapons } from "@sidereal/sim/storage-shortcuts";
 import { expect, test } from "vitest";
 import { pointerOffers, readObjectTip } from "./object-tip";
@@ -93,6 +98,40 @@ test("one can sit down on the ring round the tree of the atrium", () => {
     run: { kind: "seat", objectId: "s/seat/tree-127/1" },
   });
   expect([sit!.blocked, sit!.refusal]).toEqual([false, undefined]);
+});
+
+test("the large crates of a line open for whoever may use them, and nobody else hears of them (#1900)", () => {
+  const station = stationStructure("keystone", 1)!,
+    design = lineDesign("keystone-crystals")!,
+    [x, y] = design.origin,
+    id = stationThingId("store", "l#ore"),
+    row = {
+      ...{ id: "l", instanceId: "s", deckId: stationDeckId("s", 1), x, y },
+      ...{ designId: design.id, name: design.name, stateJson: "{}" },
+      ...{ layoutJson: JSON.stringify(design.layout), stockJson: "{}" },
+      ...{ savedMicros: 0n, mayOrder: true },
+    };
+  const crate = (cratesJson: string, opens: boolean) =>
+    stationTips(station, {
+      spot: {
+        station: { stationId: "s", planId: "keystone", planRevision: 1 },
+        ...{ deck: 1, x: x + 2, y: y + 7.5 },
+      },
+      people: [],
+      lines: [{ ...row, cratesJson }],
+      opens: (container) => opens && container === "box",
+    }).object(id);
+  expect(crate('{"ore":"box"}', true)?.offers).toMatchObject([
+    {
+      label: "Open QUARTZ CRATE",
+      run: { kind: "container", id: "box" },
+      distanceM: 0,
+    },
+  ]);
+  expect(crate('{"ore":"box"}', false)?.offers[0]).toMatchObject({
+    blocked: true,
+  });
+  expect(crate("{}", false)).toBeUndefined();
 });
 
 test("a gun in a rack can be equipped where it hangs, and the rack still opens", () => {
