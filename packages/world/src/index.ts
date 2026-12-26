@@ -5692,6 +5692,10 @@ export const operatorPlaceStation = db.reducer(
   },
   stationPlan.placeStation,
 );
+export const operatorBringBelow = db.reducer(
+  { operationId: t.string(), shipId: t.string() },
+  stationDocking.bringBelow,
+);
 export const operatorSetStationTester = db.reducer(
   { operationId: t.string(), characterId: t.string(), allowed: t.bool() },
   stationPlan.setStationTester,

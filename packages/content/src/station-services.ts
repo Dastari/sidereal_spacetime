@@ -213,7 +213,17 @@ export const KEYSTONE_PAD_SERVICES: StationServices = {
     ),
   ],
 };
-const ALL = [KEYSTONE_SERVICES, KEYSTONE_PAD_SERVICES, TUMBE_SERVICES];
+/** The same machines with the old halls shut: their roofs still carry shield emitters. */
+export const KEYSTONE_CLOSED_SERVICES: StationServices = {
+  ...KEYSTONE_PAD_SERVICES,
+  planRevision: 3,
+};
+const ALL = [
+  KEYSTONE_SERVICES,
+  KEYSTONE_PAD_SERVICES,
+  KEYSTONE_CLOSED_SERVICES,
+  TUMBE_SERVICES,
+];
 
 /** What ships with the game for a plan, whatever its revision. */
 export const shippedStationServices = (planId: string) =>

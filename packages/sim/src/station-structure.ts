@@ -10,6 +10,7 @@ import { shopLayout } from "@sidereal/content/station-shop-layout";
 import { stationPeople } from "@sidereal/content/station-posts";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
+  KEYSTONE_CLOSED_PLAN,
   KEYSTONE_PAD_PLAN,
   KEYSTONE_PLAN,
   TUMBE_PLAN,
@@ -796,6 +797,7 @@ export interface StationPlanDocument {
 export const PINNED_STATION_PLANS: readonly StationPlanDocument[] = [
   { plan: KEYSTONE_PLAN, furnish: KEYSTONE_FURNISH },
   { plan: KEYSTONE_PAD_PLAN, furnish: KEYSTONE_FURNISH },
+  { plan: KEYSTONE_CLOSED_PLAN, furnish: KEYSTONE_FURNISH },
   { plan: TUMBE_PLAN, furnish: TUMBE_FURNISH },
   ...Object.values(GATE_LOOKS).map(({ plan }) => ({ plan })),
 ];

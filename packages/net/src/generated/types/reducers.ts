@@ -133,6 +133,7 @@ import OpenFactoryMachineReducer from "../open_factory_machine_reducer";
 import OpenStationRackReducer from "../open_station_rack_reducer";
 import OperatorApplySystemFieldsReducer from "../operator_apply_system_fields_reducer";
 import OperatorAssignPrefabShipReducer from "../operator_assign_prefab_ship_reducer";
+import OperatorBringBelowReducer from "../operator_bring_below_reducer";
 import OperatorCheckItemRollsReducer from "../operator_check_item_rolls_reducer";
 import OperatorDamageFactoryMachineReducer from "../operator_damage_factory_machine_reducer";
 import OperatorFitShipStoresReducer from "../operator_fit_ship_stores_reducer";
@@ -429,6 +430,7 @@ export type OpenFactoryMachineParams = __Infer<typeof OpenFactoryMachineReducer>
 export type OpenStationRackParams = __Infer<typeof OpenStationRackReducer>;
 export type OperatorApplySystemFieldsParams = __Infer<typeof OperatorApplySystemFieldsReducer>;
 export type OperatorAssignPrefabShipParams = __Infer<typeof OperatorAssignPrefabShipReducer>;
+export type OperatorBringBelowParams = __Infer<typeof OperatorBringBelowReducer>;
 export type OperatorCheckItemRollsParams = __Infer<typeof OperatorCheckItemRollsReducer>;
 export type OperatorDamageFactoryMachineParams = __Infer<typeof OperatorDamageFactoryMachineReducer>;
 export type OperatorFitShipStoresParams = __Infer<typeof OperatorFitShipStoresReducer>;

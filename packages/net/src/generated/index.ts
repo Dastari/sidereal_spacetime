@@ -161,6 +161,7 @@ import OpenFactoryMachineReducer from "./open_factory_machine_reducer";
 import OpenStationRackReducer from "./open_station_rack_reducer";
 import OperatorApplySystemFieldsReducer from "./operator_apply_system_fields_reducer";
 import OperatorAssignPrefabShipReducer from "./operator_assign_prefab_ship_reducer";
+import OperatorBringBelowReducer from "./operator_bring_below_reducer";
 import OperatorCheckItemRollsReducer from "./operator_check_item_rolls_reducer";
 import OperatorDamageFactoryMachineReducer from "./operator_damage_factory_machine_reducer";
 import OperatorFitShipStoresReducer from "./operator_fit_ship_stores_reducer";
@@ -2366,6 +2367,7 @@ const reducersSchema = __reducers(
   __reducerSchema("open_station_rack", OpenStationRackReducer),
   __reducerSchema("operator_apply_system_fields", OperatorApplySystemFieldsReducer),
   __reducerSchema("operator_assign_prefab_ship", OperatorAssignPrefabShipReducer),
+  __reducerSchema("operator_bring_below", OperatorBringBelowReducer),
   __reducerSchema("operator_check_item_rolls", OperatorCheckItemRollsReducer),
   __reducerSchema("operator_damage_factory_machine", OperatorDamageFactoryMachineReducer),
   __reducerSchema("operator_fit_ship_stores", OperatorFitShipStoresReducer),
