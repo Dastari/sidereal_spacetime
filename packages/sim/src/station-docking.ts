@@ -328,11 +328,7 @@ export function fitBerth(
   if (size > max) return { ok: false, code: "too-big" };
   if (berth.kind === "cargo") return fitCargo(plan, berth, ship);
   // One small ship must never take the only place a large one can use. A pad is free again at once.
-  if (
-    berth.kind !== "pad" &&
-    max >= CLASS_RANK.L &&
-    size < CLASS_RANK.L
-  )
+  if (berth.kind !== "pad" && max >= CLASS_RANK.L && size < CLASS_RANK.L)
     return { ok: false, code: "kept-for-large" };
   if (!ship.airlocks.length || !ship.hull.length)
     return { ok: false, code: "no-airlock" };

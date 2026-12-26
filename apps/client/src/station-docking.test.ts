@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
-import {
-  KEYSTONE_PLAN as plan,
-} from "@sidereal/content/station-plan";
+import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
 import { withoutUnseenHangar } from "@sidereal/render/station-docking";
 import { prefabById } from "@sidereal/content/prefabs";
 import { prefabExteriorAssetId } from "@sidereal/sim/ship-exterior";
@@ -203,12 +201,7 @@ it("asks at the lock who may come along, and into which hangar it leads", () => 
       { id: "2", name: "Guest 2" },
     ],
     at = (...hangars: object[]) =>
-      hangarPanelAt(
-        world({ plan: plan, hangars }),
-        "keystone",
-        "P1",
-        people,
-      );
+      hangarPanelAt(world({ plan: plan, hangars }), "keystone", "P1", people);
   const guests = [{ characterId: "2", name: "Guest 2" }];
   expect(at({ ...hangar, guests })?.own).toEqual({
     ...{ shipId: "wren", waiting: [people[0]], guests: [people[1]] },

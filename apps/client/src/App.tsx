@@ -499,7 +499,7 @@ import { stationBerthsNow } from "./station-berth-board";
 import { stationSuppliesNow } from "./station-supply-board";
 import { stationWaysView } from "./station-ways";
 import { pirateMark, pirateNotice } from "./pirate-notice";
-import { stationAttackNotice } from "./station-attack";
+import { stationAttackNotice, stationAttackReport } from "./station-attack";
 import {
   chartedHarms,
   createHarmQuestion,
@@ -4096,6 +4096,10 @@ export default function App({
         : undefined),
     stationLift: onStationWays ? stationWays?.lift : undefined,
     // A door concerns the person less than drones that are about to shoot.
+    stationAttackReport:
+      c && ready && actor?.connected
+        ? stationAttackReport(c.db, sharedAdmission?.systemId)
+        : undefined,
     stationNotice: onStationWays
       ? ((c && stationVisit && watchNotice(c.db.visibleDrones.iter())) ??
         stationWays?.notice ??
@@ -6919,6 +6923,11 @@ export default function App({
                           (head) => ({ ...head, ready: marks.get(head.id)! }),
                         )
                       : [];
+                  },
+                  readStationAttack: (id) => {
+                    void connection.current?.reducers
+                      .readStationAttack({ id })
+                      .catch((error) => setError(String(error)));
                   },
                   questNotice: () => quests.notice(),
                   questTracker: quests.tracker,

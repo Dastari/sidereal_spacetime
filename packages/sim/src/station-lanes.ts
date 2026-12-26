@@ -106,11 +106,9 @@ export function berthRoute(
     start[0] + f.along[0] * beside,
     start[1] + f.along[1] * beside,
   ];
-  const spur = [
-    start,
-    elbow,
-    berth.kind === "pad" ? f.at : mouth,
-  ].filter((p, i, all) => !i || len(sub(p, all[i - 1]!)) > 0.5);
+  const spur = [start, elbow, berth.kind === "pad" ? f.at : mouth].filter(
+    (p, i, all) => !i || len(sub(p, all[i - 1]!)) > 0.5,
+  );
   const before: StationPoint[] = [],
     after: StationPoint[] = [];
   let s = 0;

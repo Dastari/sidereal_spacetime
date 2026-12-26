@@ -677,6 +677,7 @@ import * as yardSale from "./yard-sale";
 import { stepOwnStationDefence } from "./own-station-defence";
 import * as ownedStations from "./own-station";
 import * as ownStationTrade from "./own-station-trade";
+import * as stationAlerts from "./own-station-alerts";
 import * as ownStationTables from "./own-station-tables";
 import * as shipCargoSale from "./ship-cargo-sale";
 import { stepStationEconomy } from "./station-economy";
@@ -1419,6 +1420,7 @@ const db = schema(
     stationDeliveryShip,
     stationYard,
     ownStation: ownStationTables.ownStation,
+    stationAttackReport: ownStationTables.stationAttackReport,
     stationOrder,
     stationHaul,
     stationSecondHand,
@@ -6617,6 +6619,15 @@ export const visibleOwnStations = db.view(
   { name: "visible_own_stations", public: true },
   t.array(ownStationTables.visibleOwnStationProjection),
   auth.gameView(ownedStations.visibleOwnStations),
+);
+export const readStationAttack = db.reducer(
+  { id: t.string() },
+  auth.gameAction(stationAlerts.readStationAttack),
+);
+export const ownStationAttacks = db.view(
+  { name: "own_station_attacks", public: true },
+  t.array(ownStationTables.ownStationAttackProjection),
+  auth.gameView(stationAlerts.ownStationAttacks),
 );
 export const ownStationGuests = db.view(
   { name: "own_station_guests", public: true },

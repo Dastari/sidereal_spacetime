@@ -313,16 +313,7 @@ export function stationKitPieces(
 
   return {
     floor(sink, spec) {
-      const {
-          w,
-          d,
-          bay,
-          seed,
-          style,
-          walls = [],
-          street,
-          hole: open,
-        } = spec,
+      const { w, d, bay, seed, style, walls = [], street, hole: open } = spec,
         columns = Math.max(1, Math.round(w)),
         rows = Math.max(1, Math.round(d)),
         look = style ?? (bay ? "bay" : "public"),
