@@ -39,6 +39,21 @@ test("the sample recipes match the catalogue", () => {
     expect(sample.name).toBe(real.name);
     expect(sample.source).toBe(real.source);
     expect(sample.recipe).toEqual(real.recipe);
+    if (sample.recycled) expect(sample.recycled).toEqual(real.recycled);
+  }
+});
+
+test("every gallery bench opens and its connected machines produce goods", () => {
+  for (const [id, options] of Object.entries(MACHINE_BENCHES)) {
+    const b = createMachineBench(options);
+    expect(b.view().product.id, id).toBe(options.target);
+    if ("feeds" in options) {
+      run(b, 60);
+      expect(
+        b.history.some(({ made }) => (made ?? 0) > 0),
+        id,
+      ).toBe(true);
+    }
   }
 });
 

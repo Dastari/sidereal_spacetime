@@ -1,0 +1,69 @@
+{
+  "id": "stun-gun",
+  "bytes": 43758,
+  "sha256": "b8c82cdad517103691695ab8fb47d856da4d4391330ce7249d2a3f986524c1d7",
+  "pieces": [
+    {
+      "file": "stun_gun.bin",
+      "bytes": 96572,
+      "sha256": "434aced21000b9ebc0c9f7a3233c484e2a1c6d4af2f998f84da0dbfd77767e23"
+    },
+    {
+      "file": "stun_gun.lod1.bin",
+      "bytes": 36400,
+      "sha256": "a9d67a9b2de22e6c1c228cbd5cdadede63f576f9d183880f76de71c51d3c8ca0"
+    },
+    {
+      "file": "stun_gun.t2.glb",
+      "bytes": 25796,
+      "sha256": "8925bd97913f52d8a92e4ca9e501ebd97ab0fa29c2a6ac5168d97e13f46700ac",
+      "triangles": 1828,
+      "icon": "stun-gun.t2.webp"
+    },
+    {
+      "file": "stun_gun.t2.lod1.glb",
+      "bytes": 19716,
+      "sha256": "8ae917a32a7bcf0ef5a2a38f290da706c977b5bcc65d11ff4bbdab195757e5e8",
+      "triangles": 654
+    },
+    {
+      "file": "stun_gun.t3.glb",
+      "bytes": 31816,
+      "sha256": "30c613a7e39daa99b9167d6e4638e9d809aa2a1a4cee61e4a90efb89793c7b5d",
+      "triangles": 1912,
+      "icon": "stun-gun.t3.webp"
+    },
+    {
+      "file": "stun_gun.t3.lod1.glb",
+      "bytes": 19736,
+      "sha256": "88b5e69aeef3524aab35c2d65ead995333f875b85adfdd847f9e150ad2ce9e44",
+      "triangles": 654
+    },
+    {
+      "file": "stun_gun.t4.glb",
+      "bytes": 32084,
+      "sha256": "d4487c10bad792e898093ea4bf0282cab79899cce4a2961c65e155e981d790ee",
+      "triangles": 1932,
+      "icon": "stun-gun.t4.webp"
+    },
+    {
+      "file": "stun_gun.t4.lod1.glb",
+      "bytes": 21252,
+      "sha256": "e21520e2e172415ebda755975b00c58c8edc052d26a425ecf306944a82497e71",
+      "triangles": 678
+    },
+    {
+      "file": "stun_gun.t5.glb",
+      "bytes": 36528,
+      "sha256": "4aaa471f20977de954f9704a5a4f08225da6bc01ca47a88f2db336e67c78a165",
+      "triangles": 1996,
+      "icon": "stun-gun.t5.webp"
+    },
+    {
+      "file": "stun_gun.t5.lod1.glb",
+      "bytes": 21192,
+      "sha256": "5307f51f66dd1f80e75d523065ca6a8efb5bb911e5ae27778003d0924f1e9c4f",
+      "triangles": 678
+    }
+  ]
+}
