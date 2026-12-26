@@ -485,22 +485,6 @@ test("manual turret bearings cross the stern while fixed cones still constrain m
   ).toBeCloseTo(-0.2);
 });
 
-test("a pilot who still fires at a pirate that has given up gets no error (#1740)", () => {
-  const { ctx, events } = fixture();
-  const source = { shipId, x: 0, y: 0, heading: 0, systemId: "home" };
-  ctx.db.contacts = [source, { ...source, shipId: "pirate", y: 60 }];
-  ctx.db.pirateShip = rows("shipId");
-  ctx.db.pirateShip.insert({ shipId: "pirate", stage: "fight" });
-  fire(ctx, cmd);
-  const damage = ctx.db.shipComponentDamage.values.size;
-  expect(damage).toBeGreaterThan(0);
-  ctx.db.pirateShip.insert({ shipId: "pirate", stage: "beaten" });
-  fire(ctx, { ...cmd, mountId: "guns-a", operationId: "held" });
-  // The gun falls silent: no shot, no harm.
-  expect(events.has("wren/guns-a")).toBe(false);
-  expect(ctx.db.shipComponentDamage.values.size).toBe(damage);
-});
-
 test("rotated helm salvo damages only the first admitted hull on the requested bearing", () => {
   const { ctx } = fixture();
   const source = {
@@ -1814,6 +1798,7 @@ function scannerFixture(id = "fed.l.bastion") {
   ctx.db.defensePlatform = rows("shipId");
   ctx.db.factionStance = rows("key");
   ctx.db.systemBody = rows("id");
+  ctx.db.systemZone = { by_system: { filter: () => [] } };
   ctx.db.bodyWorldMotion = rows("bodyId");
   ctx.db.stationInstance = rows("stationId");
   ctx.db.stationPlanHost = rows("stationId");

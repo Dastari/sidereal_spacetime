@@ -20,6 +20,23 @@ export function helmMounts(doc: ShipPrefabDocumentV1) {
   return ids;
 }
 
+const vitals = new WeakMap<ShipPrefabDocumentV1, readonly string[]>();
+/** What a ship cannot fly or fight without: its navigation consoles, its computers and its reactors. */
+export function vitalMounts(doc: ShipPrefabDocumentV1) {
+  let ids = vitals.get(doc);
+  if (!ids)
+    vitals.set(
+      doc,
+      (ids = [
+        ...helmMounts(doc),
+        ...doc.mounts
+          .filter((m) => /^(computer-core|reactor)\./.test(m.component))
+          .map((m) => `mount:${m.id}`),
+      ]),
+    );
+  return ids;
+}
+
 /** Every navigation console of the ship is destroyed: nobody can steer it or fire its guns (#422). */
 export function isHelmBroken(
   db: Pick<Db, "shipComponentDamage" | "constructionInstance">,
