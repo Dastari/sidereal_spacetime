@@ -525,7 +525,7 @@ it("shows a lead as an area whose sign is not at its middle, and opens what is k
     leads = [
       {
         ...{ id: "ice", name: "Pirates in the ice", x: 0, y: 0 },
-        ...{ radiusM: 800, note: "2 facts" },
+        ...{ radiusM: 800, note: "2 facts", ageS: 7200 },
       },
     ];
   const { chart, circles, words, menu, click, show } = open(
@@ -540,6 +540,7 @@ it("shows a lead as an area whose sign is not at its middle, and opens what is k
   // Four metres to a pixel: 200 pixels round the middle, with the sign on the upper edge.
   expect(circles).toContainEqual([500, 320, 200]);
   expect(circles).toContainEqual([500, 120, 13]);
+  expect(words).toContain("2 facts · 2 h ago");
   menu(500, 120);
   expect(words).toContain("Somewhere within 800 m");
   click("chart-menu-lead");

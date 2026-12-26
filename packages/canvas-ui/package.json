@@ -44,6 +44,7 @@
     "./test-fixture": "./src/kit/test-fixture.ts",
     "./medkit-hud": "./src/medkit-hud.ts",
     "./effect-status": "./src/effect-status.ts",
+    "./chart-memory": "./src/chart-memory.ts",
     "./station-map": "./src/station-map.ts",
     "./inventory": "./src/inventory.ts",
     "./machines": "./src/machines/index.ts",

@@ -85,11 +85,11 @@ const review = {
   },
   /** The chart with a lead: wide while little is known, smaller with more facts. */
   chart(stage: 1 | 2 | 3 = 2) {
-    const [radiusM, x, y, note] = (
+    const [radiusM, x, y, note, ageS] = (
       {
-        1: [6000, -1900, 3500, "1 fact · Rumour · 2 h ago"],
-        2: [2600, -3500, 2300, "3 facts · Likely · 20 min ago"],
-        3: [900, -4100, 1500, "4 facts · Certain · now"],
+        1: [4000, -3300, 3300, "2 facts · Certain", 9000],
+        2: [2200, -4300, 2500, "3 facts · Certain", 1200],
+        3: [1200, -4600, 1900, "4 facts · Certain", 0],
       } as const
     )[stage];
     apply({
@@ -118,7 +118,9 @@ const review = {
             ],
           },
         ],
-        leads: [{ id: "ice", name: "Pirates in the ice", radiusM, x, y, note }],
+        leads: [
+          { id: "ice", name: "Pirates in the ice", radiusM, x, y, note, ageS },
+        ],
       },
     });
     game.showOnChart({ x: -2000, y: 1500, across: 13000 });

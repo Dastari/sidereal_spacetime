@@ -7,6 +7,7 @@ import type {
   ScreenBriefing,
 } from "@sidereal/content/screen-briefings";
 import { readableOn } from "@sidereal/content/station-readables";
+import { ago } from "@sidereal/canvas-ui/chart-memory";
 import type { ChartLead } from "@sidereal/canvas-ui/tactical-map";
 import {
   createReadingWindow,
@@ -20,7 +21,6 @@ import {
   type TopicView,
 } from "@sidereal/canvas-ui/talk";
 import type { DbConnection } from "@sidereal/net";
-import { ago } from "./quests";
 import { serverSeconds } from "./station-docking";
 
 type Rows = DbConnection["db"];
@@ -149,7 +149,8 @@ export function createKnowledge(host: KnowledgeHost) {
       return [
         {
           ...{ id: l.topic, name: l.name, x: l.x, y: l.y, radiusM: l.radiusM },
-          note: `${known.length} ${known.length === 1 ? "fact" : "facts"} · ${SURE[surestOf(known)].label} · ${ago(clock() - Number(l.changedMicros) / 1e6)}`,
+          note: `${known.length} ${known.length === 1 ? "fact" : "facts"} · ${SURE[surestOf(known)].label}`,
+          ageS: clock() - Number(l.changedMicros) / 1e6,
         },
       ];
     });

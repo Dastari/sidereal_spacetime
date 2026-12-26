@@ -32,6 +32,7 @@ import {
   type MenuEntry,
 } from "./kit/overlays/menu";
 import { compassDegrees, type Rect } from "./layout";
+import { memoryLook, type Remembered } from "./chart-memory";
 import { LEAD_COLOR } from "./talk/knowledge";
 import type { GameUIState, GameUIActions } from "./index";
 import type { ChartedField } from "@sidereal/sim/asteroid-fields";
@@ -68,13 +69,14 @@ export type ChartFind = Point & {
   heading?: number;
 };
 /** An area to look at (#1783). What is there is somewhere inside, never named by the middle. */
-export type ChartLead = Point & {
-  id: string;
-  name: string;
-  radiusM: number;
-  /** What was learned and when: "3 facts · Likely · 2 h ago". It stays as it was learned. */
-  note: string;
-};
+export type ChartLead = Point &
+  Remembered & {
+    id: string;
+    name: string;
+    radiusM: number;
+    /** What was learned: "3 facts · Likely". */
+    note: string;
+  };
 export type Navigation = {
   scope: string;
   characterId: string;
@@ -508,6 +510,7 @@ export function drawLeadAreas(
     c.save();
     c.beginPath();
     c.arc(at.x, at.y, radius, 0, Math.PI * 2);
+    c.globalAlpha *= memoryLook(lead).alpha;
     c.fillStyle = alpha(LEAD_COLOR, 0.07);
     c.fill();
     c.lineWidth = 2;
@@ -1105,7 +1108,9 @@ export function createTacticalMap(ui: CanvasUI, actions: GameUIActions) {
         ...{ name: true, size: 15, width: 200, align },
         color: LEAD_COLOR,
       });
-      drawText(ui, lead.note, at, y + 1, { size: 14, width: 200, align });
+      drawText(ui, `${lead.note} · ${memoryLook(lead).age}`, at, y + 1, {
+        ...{ size: 14, width: 200, align },
+      });
     }
   }
   /** Those in view, with their place and colour on the screen. */

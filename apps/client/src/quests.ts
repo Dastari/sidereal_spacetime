@@ -3,6 +3,7 @@
  * offer. The server sends the steps up to the one the player is at; which quests are followed is
  * only a wish of this screen, so it stays in the browser.
  */
+import { ago } from "@sidereal/canvas-ui/chart-memory";
 import { nameText } from "@sidereal/canvas-ui/kit";
 import type { StationMapQuestPin } from "@sidereal/canvas-ui/station-map";
 import {
@@ -220,17 +221,6 @@ function readWishes(who: string): Wishes {
     lead: typeof kept?.lead === "string" ? kept.lead : "",
   };
 }
-/** "2 h ago", from seconds. */
-export const ago = (s: number) =>
-  s < 90
-    ? "just now"
-    : s < 5400
-      ? `${Math.round(s / 60)} min ago`
-      : s < 86_400
-        ? `${Math.round(s / 3600)} h ago`
-        : s < 172_800
-          ? "yesterday"
-          : `${Math.floor(s / 86_400)} days ago`;
 const inTime = (s: number) =>
   s < 5400
     ? `${Math.max(1, Math.ceil(s / 60))} min`
