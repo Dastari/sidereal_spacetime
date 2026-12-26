@@ -3,6 +3,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { StationView, StationViewFrame } from "../station/station-view";
 import { stationGateRed } from "@sidereal/sim/station-checkpoint";
 import type { BerthNow } from "@sidereal/content/station-berth-board";
+import type { SupplyNow } from "@sidereal/content/station-supply-board";
 import {
   stationLiveOfRows,
   type StationDoorRow,
@@ -18,6 +19,7 @@ export interface StationSignNews {
   doors?: readonly StationDoorRow[];
   gates?: readonly StationGateRow[];
   berths?: readonly BerthNow[];
+  supplies?: readonly SupplyNow[];
   /** The light of each room; a room that is not in it has all its power. */
   light?: ReadonlyMap<string, StationRoomLight>;
 }
@@ -57,6 +59,7 @@ export function attachStationSigns(
       doors = NONE,
       gates = NONE,
       berths = NONE,
+      supplies = NONE,
       light = ALL_LIT,
     }: StationSignNews) {
       if (doors !== known.doors || gates !== known.gates) {
@@ -75,8 +78,9 @@ export function attachStationSigns(
         });
       }
       if (berths !== known.berths) signs.setBerths(berths);
+      if (supplies !== known.supplies) signs.setSupplies(supplies);
       if (light !== known.light) signs.setLight(light);
-      known = { doors, gates, berths, light };
+      known = { doors, gates, berths, supplies, light };
     },
     /** Once a frame, after the station view's own `update`. */
     update(
