@@ -108,6 +108,7 @@ import {
 import type { SpaceRegion } from "@sidereal/sim/space-background";
 import { openShipSystemsService } from "./ship-systems-service";
 import { refillHere, suppliesAt } from "./ship-supplies";
+import { bodyLamps } from "@sidereal/content/body-lamps";
 import {
   createSpotAim,
   helmLamps,
@@ -456,7 +457,15 @@ import { stationSuppliesNow } from "./station-supply-board";
 import { stationWaysView } from "./station-ways";
 import { pirateMark, pirateNotice } from "./pirate-notice";
 import { stationAttackNotice } from "./station-attack";
-import { starWarning } from "./star-radiation";
+import {
+  chartedHarms,
+  createHarmQuestion,
+  hazardWarning,
+  knownHazards,
+  shieldNow,
+  shieldOfDocument,
+  shipLightning,
+} from "./star-radiation";
 import { inventoryView, inventoryAppearance } from "./inventory";
 import { createCombatInput } from "./combat-input";
 import { createOperationId } from "./operation-id";
@@ -714,6 +723,7 @@ export default function App({
     ),
     setError = errorNote.say;
   useEffect(() => errorNote.dispose, [errorNote]);
+  const [harmQuestion] = useState(() => createHarmQuestion());
   const [revision, refresh] = useState(0),
     [interior, setInterior] = useState(true),
     [outsideViewHint, setOutsideViewHint] = useState(false);
@@ -2014,13 +2024,21 @@ export default function App({
       : undefined;
   const radiation =
     c && ready && actor?.connected
-      ? starWarning(
+      ? hazardWarning(
           [...c.db.ownShipRadiation.iter()].find(
             (row) => row.shipId === actor.shipId,
           ),
-          bodyDestinations(navigationBodies),
+          knownHazards(
+            bodyDestinations(navigationBodies),
+            activeSpaceRegion?.zones,
+          ),
           ship,
-          shieldRows?.reduce((sum, b) => sum + (b.powered ? b.chargeHp : 0), 0),
+          shieldNow(
+            shieldRows,
+            constructionInstance?.id === actor.shipId
+              ? shieldOfDocument(constructionInstance.documentJson)
+              : undefined,
+          ),
         )
       : undefined;
   const outsideView = allowsOutsideView({ atHelm: seated });
@@ -2114,8 +2132,9 @@ export default function App({
     () => ({
       ...cosmetics,
       visorOpen: evaSuitRow && !evaSuitRow.helmetSealed,
+      lamp: evaSuitRow?.lamp,
     }),
-    [cosmetics, evaSuitRow?.helmetSealed],
+    [cosmetics, evaSuitRow?.helmetSealed, evaSuitRow?.lamp],
   );
   shopLook.current = { look: cosmetics, reducedMotion };
   const rescued =
@@ -3373,6 +3392,7 @@ export default function App({
               sharedAdmission.systemId,
             ),
             fields: activeSpaceRegion?.charted,
+            harms: chartedHarms(activeSpaceRegion?.zones),
             finds: findsOnChart(airCaches, shipWakes, Date.now() * 1000),
             leads: knowledge.chart(),
             onStation: stationHere
@@ -3887,6 +3907,11 @@ export default function App({
     effectAmount,
     nightVision:
       !!bodyReading.current && nightVisionReady(bodyReading.current).ready,
+    lamp:
+      bodyLamps({
+        helmet: wornGear.find((item) => item.slot === "helmet")?.id,
+        hand: wornGear.find((item) => item.slot === "hand")?.id,
+      }).length > 0,
     chatter,
     ideas,
     destinations: bodyDestinations(navigationBodies),
@@ -4230,6 +4255,7 @@ export default function App({
   contactKeyNow.current = contactKey;
   const live = useRef({
     observer,
+    areas: activeSpaceRegion?.zones,
     systemPlaces,
     canDeck: false,
     crouched,
@@ -4273,6 +4299,7 @@ export default function App({
   });
   live.current = {
     observer,
+    areas: activeSpaceRegion?.zones,
     systemPlaces,
     crouched,
     canDeck: acceptedInterior && installedSceneKey.current === sceneKey,
@@ -4424,6 +4451,10 @@ export default function App({
       return;
     cruise.cancel();
     errorNote.again("autopilot");
+    const question =
+      typeof goal === "object" &&
+      harmQuestion(goal, live.current.observer, live.current.areas);
+    if (question) return setError(question, "autopilot");
     autopilot.asked(!!goal);
     const epoch = connectionEpoch.current;
     const operationId = createOperationId();
@@ -4541,6 +4572,13 @@ export default function App({
         operationId: createOperationId(),
       });
     });
+  }
+  /** The lamps on helmet and gun. The server says when there is none. */
+  function toggleLamp() {
+    const conn = connection.current;
+    if (!conn?.isActive) return;
+    const on = !evaSuitRow?.lamp;
+    void perform(() => conn.reducers.evaSetLamp({ on }));
   }
   /** The night vision of the visor, which the server keeps, or the one of the helm. */
   function toggleNightVision() {
@@ -7190,6 +7228,8 @@ export default function App({
         ready && c ? [...c.db.visibleOrdnanceImpacts.iter()] : [],
       loadedTubes: ready && c ? [...c.db.visibleShipTubes.iter()] : [],
       shieldImpacts: ready && c ? [...c.db.visibleShieldImpacts.iter()] : [],
+      shipLightning:
+        ready && c ? shipLightning(c.db.visibleShipLightning.iter()) : [],
       repairBays:
         ready && c
           ? [
@@ -8293,6 +8333,8 @@ export default function App({
           return once(toggleVisor);
         case "night-vision":
           return once(toggleNightVision);
+        case "lamp":
+          return once(toggleLamp);
         case "beacon":
           if (!live.current.evaBeaconAvailable) return;
           return once(() => {

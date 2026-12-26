@@ -119,6 +119,7 @@ import EquipScopedCargoItemReducer from "./equip_scoped_cargo_item_reducer";
 import EvaEmergencyReturnReducer from "./eva_emergency_return_reducer";
 import EvaServiceSuitReducer from "./eva_service_suit_reducer";
 import EvaSetHelmetSealReducer from "./eva_set_helmet_seal_reducer";
+import EvaSetLampReducer from "./eva_set_lamp_reducer";
 import EvaSetNightVisionReducer from "./eva_set_night_vision_reducer";
 import EvaSetSuitReducer from "./eva_set_suit_reducer";
 import EvaToggleMaglockReducer from "./eva_toggle_maglock_reducer";
@@ -555,6 +556,7 @@ import VisibleShipExhaustRow from "./visible_ship_exhaust_table";
 import VisibleShipJumpDrivesRow from "./visible_ship_jump_drives_table";
 import VisibleShipLampAimsRow from "./visible_ship_lamp_aims_table";
 import VisibleShipLampsRow from "./visible_ship_lamps_table";
+import VisibleShipLightningRow from "./visible_ship_lightning_table";
 import VisibleShipLogicRow from "./visible_ship_logic_table";
 import VisibleShipMotionRow from "./visible_ship_motion_table";
 import VisibleShipMountActivationsRow from "./visible_ship_mount_activations_table";
@@ -2044,6 +2046,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, VisibleShipLampsRow),
+  visibleShipLightning: __table({
+    name: 'visible_ship_lightning',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, VisibleShipLightningRow),
   visibleShipLogic: __table({
     name: 'visible_ship_logic',
     indexes: [
@@ -2378,6 +2387,7 @@ const reducersSchema = __reducers(
   __reducerSchema("eva_emergency_return", EvaEmergencyReturnReducer),
   __reducerSchema("eva_service_suit", EvaServiceSuitReducer),
   __reducerSchema("eva_set_helmet_seal", EvaSetHelmetSealReducer),
+  __reducerSchema("eva_set_lamp", EvaSetLampReducer),
   __reducerSchema("eva_set_night_vision", EvaSetNightVisionReducer),
   __reducerSchema("eva_set_suit", EvaSetSuitReducer),
   __reducerSchema("eva_toggle_maglock", EvaToggleMaglockReducer),

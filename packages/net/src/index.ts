@@ -270,6 +270,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownScannerContacts: "combat",
     ownShipShields: "combat",
     ownShipRadiation: "combat",
+    visibleShipLightning: "combat",
     ownShipPropellant: "combat",
     ownSimulationStats: "world",
     ownShipTanks: "combat",

@@ -91,6 +91,7 @@ import { rockLookOf, rockMesh } from "./mining/look/material";
 import { buildRock } from "./mining/look/rock";
 import { rockGrid } from "@sidereal/sim/rock-pieces";
 import { createAreaBolt } from "./environment/area-bolt";
+import { spaceVista } from "@sidereal/content/environment";
 import { fullAreaAmbience } from "@sidereal/sim/ambience";
 import { PATTERN_ATTRIBUTE, PatternPaint } from "./surface-pattern";
 import { createSignalBars } from "./signal-lights";
@@ -435,17 +436,20 @@ void main(){gl_FragColor=plate(nebula,vUV);}`,
       wisps = createAreaWisps(scene, root, noise),
       bolt = createAreaBolt(scene, root, noise),
       at = { x: 0, y: 0, age: 0 };
-    sky.update(0.5, Vector3.Zero(), at);
+    sky.update(0.5, Vector3.Zero(), {
+      ...at,
+      look: spaceVista("plasma-storm").moving!,
+    });
     fog.update(1, scene.activeCamera, {
       ...at,
-      fog: fullAreaAmbience({ look: "dark-field" }).fog as never,
+      fog: fullAreaAmbience({ look: "plasma-storm" }).fog as never,
       lights: [{ x: 0, y: 0, z: 0, reach: 40, color: [1, 1, 1] }],
     });
     wisps.mesh.setEnabled(true);
     bolt.update(scene.activeCamera, {
       ...{ center: new Vector3(40, -30, 20), size: 100, seed: 7 },
       ...{ along: new Vector3(100, 0, 0), across: new Vector3(0, 0, 80) },
-      ...{ run: 1, light: 1, hue: [0.2, 1, 0.4] },
+      ...{ run: 1, light: 1, hue: [0.2, 1, 0.4], tip: true },
     });
     // Rocks take the light of the place with a plugin of their own, and so do the finds in them.
     CreateBox("rock", {}, scene).material = asteroidMaterial(scene);

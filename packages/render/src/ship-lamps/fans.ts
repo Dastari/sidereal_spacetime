@@ -63,10 +63,12 @@ ${set("float", "fanFar", `fanEnd * ${fan}.y * fanLit`)}
 worldPos = ${gpu ? "vec4f" : "vec4"}(fanAt.xyz + (fanWay.xyz + (fanSide * ${fan}.z + fanUp * ${fan}.w) * fanOpen) * fanFar, 1.0);
 if (${fan}.y > 1.5) {
   // The halo looks at the camera and stands a little before the lamp.
+  ${set("vec4", "haloIs", `${u}lampsHalo[fanLamp]`)}
+  ${set("float", "haloSize", `max(haloIs.x, haloIs.z * length(${u}vEyePosition.xyz - fanAt.xyz))`)}
   ${set("vec3", "haloSide", `${v3}(${u}view[0][0], ${u}view[1][0], ${u}view[2][0])`)}
   ${set("vec3", "haloUp", `${v3}(${u}view[0][1], ${u}view[1][1], ${u}view[2][1])`)}
   ${set("vec3", "haloEye", `normalize(${u}vEyePosition.xyz - fanAt.xyz)`)}
-  worldPos = ${gpu ? "vec4f" : "vec4"}(fanAt.xyz + haloEye * 0.6 + (haloSide * ${fan}.z + haloUp * ${fan}.w) * (0.8 + fanAt.w * 0.006) * fanLit, 1.0);
+  worldPos = ${gpu ? "vec4f" : "vec4"}(fanAt.xyz + haloEye * haloIs.y * haloSize / max(haloIs.x, 0.001) + (haloSide * ${fan}.z + haloUp * ${fan}.w) * haloSize * fanLit, 1.0);
 }
 `,
         CUSTOM_VERTEX_MAIN_END: gpu

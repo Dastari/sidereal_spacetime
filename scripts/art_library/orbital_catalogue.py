@@ -307,6 +307,8 @@ def classify(path, crew):
         if revision == "gun-looks-r001":
             gun, mark = name.rsplit(" mk", 1)
             return "Equipment", "Firearms", f"{gun} · Mk {mark}"
+        if revision == "gun-lamp-r001":
+            return "Equipment", "Firearms", "Clip-on gun lamp"
         if revision == "displays":
             return "Interiors", "Racks and stands", name
         if revision == "legendary-guns-r001":

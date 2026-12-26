@@ -272,6 +272,7 @@ test(
       ambience: { look: "dark-field" },
     });
     expect(apply(false, 4n)).toMatchObject({ changed: false });
+    expect(apply(true, 4n, "plasma-storm")).toMatchObject({ changed: true });
     dark(false, 4n);
     expect(map().documentJson).toBe(before);
 

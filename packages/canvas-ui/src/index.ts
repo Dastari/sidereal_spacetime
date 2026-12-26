@@ -90,7 +90,12 @@ import {
   type FaceOnScreen,
   type SpeechBubble,
 } from "./speech-bubble";
-export type { ChartLead, ChartStation, ChartView } from "./tactical-map";
+export type {
+  ChartedHarm,
+  ChartLead,
+  ChartStation,
+  ChartView,
+} from "./tactical-map";
 export type { SpeechBubble } from "./speech-bubble";
 import {
   createSceneOverlay,
@@ -558,6 +563,8 @@ export type GameUIState = {
   effectAmount?: number;
   /** A shut visor or a helm that can show it. */
   nightVision?: boolean;
+  /** Wears or holds something with a lamp. */
+  lamp?: boolean;
   /** People on stations make short remarks. */
   chatter?: boolean;
   /** One line in space about what could be done next. */
@@ -1395,6 +1402,7 @@ export function createGameUI(
     const fire = state.shipHud?.fire;
     if (!state.vaultPrompt) hidden.add("climb");
     if (!state.nightVision) hidden.add("night-vision");
+    if (!state.lamp) hidden.add("lamp");
     if (!fire?.missile || fire.missile.variant === "standard")
       hidden.add("lock");
     return {
@@ -1824,7 +1832,7 @@ export function createGameUI(
         : "") +
       // The seconds of a station's warning, and before radiation wears the ship.
       (state.stationNotice?.kind === "attacker" ||
-      state.stationNotice?.kind === "radiation"
+      state.stationNotice?.kind === "hazard"
         ? stationWayNotice(state.stationNotice).text
         : state.stationNotice?.kind === "struck"
           ? `${state.stationNotice.step}${performance.now() < state.stationNotice.untilMs}`

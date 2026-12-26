@@ -2068,6 +2068,7 @@ export const EvaSuit = __t.object("EvaSuit", {
   maglockRequested: __t.bool(),
   lastExposureMicros: __t.u64(),
   nightVision: __t.bool(),
+  lamp: __t.bool(),
 });
 export type EvaSuit = __Infer<typeof EvaSuit>;
 
@@ -2095,6 +2096,7 @@ export const EvaSuitStatus = __t.object("EvaSuitStatus", {
   maglockActive: __t.bool(),
   revision: __t.u64(),
   nightVision: __t.bool(),
+  lamp: __t.bool(),
 });
 export type EvaSuitStatus = __Infer<typeof EvaSuitStatus>;
 
@@ -5193,6 +5195,21 @@ export const ShipLamps = __t.object("ShipLamps", {
 });
 export type ShipLamps = __Infer<typeof ShipLamps>;
 
+export const ShipLightning = __t.object("ShipLightning", {
+  shipId: __t.string(),
+  seed: __t.u32(),
+  startMicros: __t.u64(),
+  hitMicros: __t.u64(),
+  localX: __t.f64(),
+  localY: __t.f64(),
+  caught: __t.bool(),
+  x: __t.f64(),
+  y: __t.f64(),
+  result: __t.string(),
+  damage: __t.f64(),
+});
+export type ShipLightning = __Infer<typeof ShipLightning>;
+
 export const ShipLoadedTubes = __t.object("ShipLoadedTubes", {
   key: __t.string(),
   shipId: __t.string(),
@@ -7977,6 +7994,23 @@ export const VisibleShipLampsRow = __t.object("VisibleShipLampsRow", {
   out: __t.string(),
 });
 export type VisibleShipLampsRow = __Infer<typeof VisibleShipLampsRow>;
+
+export const VisibleShipLightning = __t.object("VisibleShipLightning", {});
+export type VisibleShipLightning = __Infer<typeof VisibleShipLightning>;
+
+export const VisibleShipLightningProjection = __t.object("VisibleShipLightningProjection", {
+  shipId: __t.string(),
+  seed: __t.u32(),
+  startMicros: __t.u64(),
+  hitMicros: __t.u64(),
+  localX: __t.f64(),
+  localY: __t.f64(),
+  caught: __t.bool(),
+  x: __t.f64(),
+  y: __t.f64(),
+  result: __t.string(),
+});
+export type VisibleShipLightningProjection = __Infer<typeof VisibleShipLightningProjection>;
 
 export const VisibleShipLogic = __t.object("VisibleShipLogic", {});
 export type VisibleShipLogic = __Infer<typeof VisibleShipLogic>;
