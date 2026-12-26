@@ -229,6 +229,8 @@ function createShipSight(connection: SightConnection) {
     /** Subscriptions to an area made in all, and open now. */
     opened: 0,
     open: 0,
+    /** The server was told that all areas have answered. */
+    ready: false,
   };
   const holds = new Map<string, number>();
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
@@ -451,6 +453,7 @@ function createShipSight(connection: SightConnection) {
     const since = [...ownAreaPasses.iter()][0]?.since;
     if (since === undefined) {
       said = undefined;
+      stats.ready = false;
       return;
     }
     const relied = said?.since === since,
@@ -467,11 +470,14 @@ function createShipSight(connection: SightConnection) {
       say(since);
     }
   }
-  const say = (since: bigint) =>
+  function say(since: bigint) {
+    stats.ready = since !== 0n;
     void connection.reducers.sayAreasReady({ since }).catch(() => {
       // Not heard: said again with the next change.
       said = undefined;
+      stats.ready = false;
     });
+  }
   function renew(name: string) {
     const area = areas.get(name);
     if (!area || disposed) return;
