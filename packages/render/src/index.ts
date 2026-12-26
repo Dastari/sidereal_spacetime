@@ -221,6 +221,7 @@ import type { InstalledPlacement } from "./installed-equipment";
 import { createObjectPresentation } from "./object-presentation";
 import { applyCutawayVisibility, prepareCutawayMeshes } from "./cutaway";
 import { createSeePlayer } from "./see-player";
+import { createAppearFades } from "./appear-fade";
 import {
   createFlightEffects,
   type FlightEffectActuator,
@@ -946,7 +947,8 @@ async function buildWorld(
   );
   const backendPreference = backend;
   const scene = new Scene(engine);
-  const seePlayer = createSeePlayer(scene),
+  const appearances = createAppearFades(scene),
+    seePlayer = createSeePlayer(scene),
     shipLamps = createShipLamps(scene),
     lampSources = createShipLampSources(),
     shipArea = createShipArea();
@@ -1157,7 +1159,12 @@ async function buildWorld(
               flightActiveSet.invalidate();
               fastSnapshot?.invalidate();
             },
-            onLeave: () => leavingStation(),
+            onLeave: () => {
+              appearances.settle();
+              leavingStation();
+            },
+            destroyed: (at, radius) =>
+              salvagePiles.wreckAt(state.salvagePiles ?? [], at, radius),
             stretch: (id, root, pose, x, z, nowMs) =>
               jumpStretches.other(
                 id,
@@ -1695,7 +1702,7 @@ async function buildWorld(
       // The server says nothing about a ship whose lamps are as every ship starts.
       stateOf = (id: string) => states && (states.get(id) ?? NEW_SHIP_LAMPS),
       own = world?.ships?.localShipId() ?? state.mountShipId ?? "own",
-      ships: LampShip[] = [...(remoteShips?.hulls() ?? [])].map((ship) => ({
+      ships: LampShip[] = [...(remoteShips?.hulls(true) ?? [])].map((ship) => ({
         ...ship,
         state: stateOf(ship.id),
       }));
@@ -2188,6 +2195,7 @@ async function buildWorld(
       onMeshes: (meshes) => meshes.forEach((m) => includeLocalGlowMesh(m)),
     });
     evaCrew = createRemoteCrew(scene, shipRoot, {
+      fades: true,
       onMeshesChanged: () => refreshCrewPresentation(),
       onVisor: options.onVisor,
       onEffectMesh: (mesh) => includeLocalGlowMesh(mesh),
@@ -3611,6 +3619,7 @@ async function buildWorld(
       reducedMotion: state.reducedMotion ?? false,
       reducedFlash: state.reducedFlash,
       bodies: wholeBodies,
+      sight: bodies,
       ships: () =>
         [...(remoteShips?.seen() ?? [])].map(({ center, radius }) => ({
           ...{ x: center.x, z: center.z, radius },
@@ -3854,7 +3863,7 @@ async function buildWorld(
     }
     if (
       shipLightBars.update(
-        remoteShips?.hulls() ?? [],
+        remoteShips?.hulls(true) ?? [],
         Date.now(),
         !!state.reducedFlash,
       )
@@ -3911,10 +3920,16 @@ async function buildWorld(
       frameStarted,
       state,
     );
-    salvagePiles.update(state.salvagePiles ?? [], displayed, dt, {
-      matrix: shipRoot.computeWorldMatrix(true),
-      floorY: avatar.position.y,
-    });
+    salvagePiles.update(
+      state.salvagePiles ?? [],
+      displayed,
+      dt,
+      {
+        matrix: shipRoot.computeWorldMatrix(true),
+        floorY: avatar.position.y,
+      },
+      new Set(state.salvageDrones?.map(({ salvageId }) => salvageId)),
+    );
     spaceFinds.update(
       state.airCaches ?? [],
       state.shipWakes ?? [],
@@ -3976,6 +3991,12 @@ async function buildWorld(
       pixelsPerM(),
       plainMining,
     );
+    // Behind the walls of a jump the picture becomes another one.
+    if (environment.jumpCovers) appearances.settle();
+    if (appearances.step(frameStarted)) {
+      flightActiveSet.invalidate();
+      fastSnapshot?.invalidate();
+    }
     prefabView?.activeMounts?.(
       withOpenBays(mountEffects.active),
       mountEffects.headings,
@@ -4052,6 +4073,7 @@ async function buildWorld(
     ) {
       firstFrame = false;
       quietAt = performance.now() + QUIET_MS;
+      appearances.settle();
       loadProgress.end("finish");
       worldPipelinePrewarm.markFirstFrameReady();
       evaPrewarmDirty = true;
