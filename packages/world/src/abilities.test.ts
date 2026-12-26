@@ -483,13 +483,14 @@ test("A pushed reactor gives more power and a pushed engine more thrust", () => 
 });
 
 test("Light Touch: a ship steered by hand brakes and turns 10% harder, and the same ship by itself does not", () => {
-  /** What half a second of these controls changes on a ship that flies ahead. */
+  /** What half a second of these controls changes on a ship that flies ahead, below the speed where
+   * the brake of the cruise drive takes over. */
   const change = (turn: number, byHand: boolean, ...nodes: string[]) => {
     const p = world(...nodes),
       motion = () => shipMotionOf<ShipMotionRow>(p.db, p.shipId)!;
     p.w.stepShipPowerTicks(40);
     if (byHand) sitAtHelm(p);
-    const start = { ...motion(), heading: 0, omega: 0, vx: 0, vy: 25 };
+    const start = { ...motion(), heading: 0, omega: 0, vx: 0, vy: 15 };
     p.operator((ctx) => saveShipMotion(ctx.db, start));
     for (let i = 1n; i <= 10n; i++) {
       if (byHand)
@@ -501,7 +502,7 @@ test("Light Touch: a ship steered by hand brakes and turns 10% harder, and the s
         );
       p.w.stepWorldTicks(1);
     }
-    return turn ? Math.abs(motion().omega) : 25 - motion().vy;
+    return turn ? Math.abs(motion().omega) : 15 - motion().vy;
   };
   for (const turn of [0, 1]) {
     const plain = change(turn, true);

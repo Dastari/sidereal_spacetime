@@ -2795,7 +2795,7 @@ export default function App({
     () => (ownsCurrentShip ? helmLayout(prefabShip) : undefined),
     [prefabShip, ownsCurrentShip],
   );
-  // Cool Hands: the guns reach further while the player sits at the helm, as on the server.
+  // Cool Hands: the guns hit in full further out while the player sits at the helm, as on the server.
   const gunRange =
     c && ready && seated && layout
       ? characterEffects([...c.db.ownTalents.iter()].map((t) => t.node))
@@ -2808,8 +2808,7 @@ export default function App({
         : [],
     )?.map((m) => {
       const telemetry = weaponRows.find((r) => r.mountId === m.mount);
-      const reach =
-        m.group === "guns" ? { ...m, rangeM: m.rangeM * gunRange } : m;
+      const reach = m.group === "guns" ? { ...m, reach: gunRange } : m;
       return telemetry?.cooldownMs
         ? {
             ...reach,

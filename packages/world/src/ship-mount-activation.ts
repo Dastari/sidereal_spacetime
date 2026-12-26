@@ -315,7 +315,7 @@ export function loadRig(ctx: Context, shipId: string) {
       ),
     );
   }
-  // Cool Hands: the guns of whoever sits at the helm reach further, also those that fire by themselves.
+  // Cool Hands: the guns of whoever sits at the helm hit in full further out, also those that fire by themselves.
   const { gunRange } = effectsOf(ctx.db, occupantOf(ctx, shipId)),
     arcs =
       gunRange === 1
@@ -323,7 +323,7 @@ export function loadRig(ctx: Context, shipId: string) {
         : binding.arcs.map((arc) => {
             const weapon = binding.installed(arc.mount)?.weapon;
             return weapon && weapon.class !== "missile"
-              ? { ...arc, rangeM: arc.rangeM * gunRange }
+              ? { ...arc, reach: gunRange }
               : arc;
           });
   return { ...binding, arcs, ready, lack };

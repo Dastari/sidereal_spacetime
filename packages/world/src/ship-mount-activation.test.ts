@@ -1019,7 +1019,7 @@ test("a gun that has cooled is stored as cold, and one that is still warm keeps 
   // Only the heat: the station guns count from the time of the shot, clients from its sequence.
   expect(stored()).toEqual({ ...shot, heatJ: 0 });
 });
-test("Cool Hands takes 15% off the heat of the pilot's guns, and they reach 10% further", () => {
+test("Cool Hands takes 15% off the heat of the pilot's guns, and shows it", () => {
   const { ctx } = fixture(prefabById("fed.m.crest")!);
   const laser = { ...cmd, mountId: "laser", localHeading: 0 };
   const read = () =>
@@ -1032,7 +1032,6 @@ test("Cool Hands takes 15% off the heat of the pilot's guns, and they reach 10% 
     },
   };
   expect(read().heatPerShotJ).toBeCloseTo(77000 * 0.85);
-  const laserArc = defaultPrefabComponentCatalog().get(read().component)!;
   ctx.db.shipWeaponCharge.insert({
     key: "wren/laser",
     deviceId: "device",
@@ -1040,10 +1039,34 @@ test("Cool Hands takes 15% off the heat of the pilot's guns, and they reach 10% 
   });
   fireShipMountAt(ctx, laser);
   expect(read().heatJ).toBeCloseTo(77000 * 0.85);
-  // Nothing is in the way: the beam ends where the gun ends.
-  expect(ctx.db.shipMountTrace.key.find("wren/laser").distanceM).toBeCloseTo(
-    laserArc.rangeM! * 1.1,
-  );
+});
+
+test("Cool Hands: the pilot's guns keep their full damage 10% further out", () => {
+  /** One round of the turret on a ship so far away, and what it did there. */
+  const shoot = (metres: number, node = "") => {
+    const { ctx } = fixture(),
+      at = { x: 0, y: 0, heading: 0, systemId: "home" };
+    ctx.db.characterTalent = {
+      by_character: { filter: () => (node ? [{ node }] : []) },
+    };
+    ctx.db.contacts = [
+      { ...at, shipId },
+      { ...at, shipId: "target", y: metres },
+    ];
+    fireShipMountAt(ctx, { ...cmd, localHeading: 0 });
+    return {
+      damage: ownShipDefense(ctx)[0].lastDamage,
+      distance: visibleShipMountTraces(ctx)[0].distanceM,
+    };
+  };
+  const near = shoot(150).damage,
+    plain = shoot(310),
+    skilled = shoot(310, "cool-hands");
+  // The gun and the hull stand a few metres nearer than the ships do.
+  expect(plain.distance).toBeGreaterThan(285);
+  expect(plain.distance).toBeLessThan(308);
+  expect(plain.damage).toBeLessThan(near * 0.97);
+  expect(skilled.damage).toBeCloseTo(near, 6);
 });
 
 test("Crest laser spends a full pulse once, heats up, never consumes rounds, and denies uncharged shots", () => {

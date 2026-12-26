@@ -132,7 +132,7 @@ export interface TalentEffect {
   readonly propellant?: number;
   /** Share of heat removed from ship guns you fire. */
   readonly gunHeat?: number;
-  /** Share added to how far the guns of a ship you fly reach. Missiles have their own fuel. */
+  /** Share added to how far the guns of a ship you fly do full damage. Missiles are not guns. */
   readonly gunRange?: number;
   /** Share added to how hard a ship you steer by hand brakes and turns. */
   readonly jetPush?: number;
@@ -471,7 +471,7 @@ export const TALENTS: readonly TalentNode[] = Object.freeze([
     branch: "gunnery",
     name: "Cool Hands",
     cost: 1,
-    text: "The guns of a ship you fly reach 10% further and make 15% less heat.",
+    text: "The guns of a ship you fly keep their full damage 10% further out, and make 15% less heat.",
     why: "You hit first, and large guns fire for longer.",
     needs: [],
     effect: { gunHeat: 0.15, gunRange: 0.1 },
