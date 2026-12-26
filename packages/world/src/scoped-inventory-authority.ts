@@ -431,8 +431,6 @@ export function readCargoBase(
           return g?.supportHeightAt(a.localX, a.localY) ?? NaN;
         },
         supportedStanding:
-          !ctx.db.constructionTraversal.characterId.find(a.id) &&
-          !ctx.db.constructionStairWalk.characterId.find(a.id) &&
           (!ctx.db.couchSeat.characterId.find(a.id) || !!beside()) &&
           ctx.db.station.shipId.find(a.shipId)?.occupantId !== a.id,
       };
@@ -1084,8 +1082,6 @@ function cargoReachStamp(
   if (actor.shipId !== visit.instanceId) return undefined;
   if (
     db.couchSeat?.characterId.find(actor.id) ||
-    db.constructionTraversal.characterId.find(actor.id) ||
-    db.constructionStairWalk.characterId.find(actor.id) ||
     db.station.shipId.find(actor.shipId)?.occupantId === actor.id
   )
     return undefined;

@@ -134,14 +134,6 @@ describe("what the body is doing", () => {
       ),
     ).toEqual(["-", "Too far away", "No crate on the cargo grid"]);
   });
-  test("nothing between two decks of a ship", () => {
-    expect(
-      why([offer("door"), offer("stand")], {
-        pose: "seated",
-        way: "traversal",
-      }),
-    ).toEqual(["Not between two decks", "Not between two decks"]);
-  });
   test("a lift takes a deck, but nobody sits down in it", () => {
     expect(
       why([offer("lift"), offer("sit")], { pose: "standing", way: "link" }),

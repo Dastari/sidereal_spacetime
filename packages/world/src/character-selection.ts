@@ -98,17 +98,8 @@ export function assertSafeToDetachForSwitch(
   const inStation =
     !!actor.shipId &&
     ctx.db.station?.shipId.find(actor.shipId)?.occupantId === actor.id;
-  const inTraversal = !!ctx.db.constructionTraversal?.characterId.find(
-    actor.id,
-  );
-  const inStairWalk = !!ctx.db.constructionStairWalk?.characterId.find(
-    actor.id,
-  );
-  if (inPilotSeat || inStation || inTraversal || inStairWalk) {
-    throw new SenderError(
-      "Leave seat or traversal before switching characters",
-    );
-  }
+  if (inPilotSeat || inStation)
+    throw new SenderError("Leave the seat before switching characters");
   if (
     ctx.db.combatAction &&
     combat.isStunned(ctx, actor.id, ctx.timestamp.microsSinceUnixEpoch)

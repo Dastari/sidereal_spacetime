@@ -186,8 +186,6 @@ function fixture() {
     constructionPassengerVisit: ["characterId"],
     constructionPilotSeat: ["characterId"],
     couchSeat: ["characterId"],
-    constructionTraversal: ["characterId"],
-    constructionStairWalk: ["characterId"],
     constructionFlightReview: ["characterId"],
     station: ["shipId"],
     gameShipAccess: ["shipId", { by_owner: "owner" }],

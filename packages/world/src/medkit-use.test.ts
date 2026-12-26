@@ -83,8 +83,6 @@ function fixture(health = 40) {
     constructionPilotSeat: table("characterId"),
     constructionFlightBinding: table("shipId"),
     constructionFlightDirty: table("shipId"),
-    constructionTraversal: table("characterId"),
-    constructionStairWalk: table("characterId"),
     couchSeat: table("characterId"),
     station: table("shipId"),
     inventoryItem: table("id", mine),

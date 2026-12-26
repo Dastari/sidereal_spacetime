@@ -7,7 +7,7 @@
  *   in the new design is reported in `unplaced`, and applying is refused until the list is empty
  *   or every entry has an explicit disposition chosen by the developer.
  * - Enforces all live-ship safety refusals (moving/turning, gate transit, jump drive, docked or
- *   berthed, active airlock/hatch/stair traversal, crew standing where a wall/piece would stand,
+ *   berthed, active airlock, crew standing where a wall/piece would stand,
  *   active ship build queue, factory lines, repair bay jobs, depot refuelling, or cargo transfers).
  */
 import { insertPart } from "./ship-parts-kept";
@@ -242,13 +242,6 @@ export function requireNoActiveShipJobs(db: Db, shipId: string, name: string) {
     fail(`${name} is docked to another ship. Undock it first`);
 
   if (berthClaimOf(db, shipId)) fail(`${name} is at a berth. Undock it first`);
-
-  if (
-    [...(db.constructionTraversal?.by_instance.filter(shipId) ?? [])].length >
-      0 ||
-    [...(db.constructionStairWalk?.by_instance.filter(shipId) ?? [])].length > 0
-  )
-    fail(`Someone is passing through a hatch or stair on ${name}`);
 
   if ([...(db.evaAirlockCycle?.by_ship.filter(shipId) ?? [])].length > 0)
     fail(`An airlock on ${name} is cycling. Wait until it finishes`);

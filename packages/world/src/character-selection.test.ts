@@ -96,14 +96,9 @@ const PRIMARY: Record<string, string> = {
   shipZoneState: "shipId",
   pilotLayoutReceipt: "shipId",
   legacyBodyAlias: "legacyBodyId",
-  constructionStairWalk: "characterId",
-  constructionStairReservation: "stairId",
-  constructionTraversal: "characterId",
-  constructionTraversalReservation: "linkId",
   couchSeat: "characterId",
   constructionPassengerVisit: "characterId",
   constructionFlightReview: "characterId",
-  constructionReviewOrigin: "characterId",
   constructionCargoAssembly: "containerId",
   constructionCargoPlacement: "containerId",
   evaBody: "characterId",
@@ -545,7 +540,7 @@ describe("multi-character selection and cross-character isolation (#294)", () =>
     ).toThrow(/Character not found/);
     expect(f.snapshot()).toBe(beforeErrors);
 
-    // 3. Safety guards refuse switching while seated in pilot seat, station, traversing, stair-walking, or stunned.
+    // 3. Safety guards refuse switching while seated in pilot seat, station, or stunned.
     // Pilot seat guard
     f.db.constructionPilotSeat.insert({
       characterId: charB.id,
@@ -563,7 +558,7 @@ describe("multi-character selection and cross-character isolation (#294)", () =>
         expectedRevision: 2n,
         operationId: "blocked-pilot-seat",
       }),
-    ).toThrow(/Leave seat or traversal/);
+    ).toThrow(/Leave the seat/);
     expect(f.snapshot()).toBe(whilePilotSeated);
     f.db.constructionPilotSeat.characterId.delete(charB.id);
 
@@ -577,43 +572,9 @@ describe("multi-character selection and cross-character isolation (#294)", () =>
         expectedRevision: 2n,
         operationId: "blocked-station",
       }),
-    ).toThrow(/Leave seat or traversal/);
+    ).toThrow(/Leave the seat/);
     expect(f.snapshot()).toBe(whileStation);
     f.db.station.id.update({ ...stationRow, occupantId: undefined });
-
-    // Traversal guard
-    f.db.constructionTraversal.insert({
-      characterId: charB.id,
-      owner: f.raw.sender,
-      id: "trav-1",
-    });
-    const whileTrav = f.snapshot();
-    expect(() =>
-      selectCharacter(f.ctx, {
-        characterId: charA.id,
-        expectedRevision: 2n,
-        operationId: "blocked-traversal",
-      }),
-    ).toThrow(/Leave seat or traversal/);
-    expect(f.snapshot()).toBe(whileTrav);
-    f.db.constructionTraversal.characterId.delete(charB.id);
-
-    // Stair walk guard
-    f.db.constructionStairWalk.insert({
-      characterId: charB.id,
-      owner: f.raw.sender,
-      id: "stair-1",
-    });
-    const whileStair = f.snapshot();
-    expect(() =>
-      selectCharacter(f.ctx, {
-        characterId: charA.id,
-        expectedRevision: 2n,
-        operationId: "blocked-stair",
-      }),
-    ).toThrow(/Leave seat or traversal/);
-    expect(f.snapshot()).toBe(whileStair);
-    f.db.constructionStairWalk.characterId.delete(charB.id);
 
     // Combat stun guard (also blocks createCrewCharacter when active character is stunned!)
     f.db.combatAction.insert({

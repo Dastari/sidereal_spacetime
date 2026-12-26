@@ -8,12 +8,7 @@ import {
 import { fixture, other, owner } from "./shared-world-test-fixture";
 import { gridCorner, WREN_PLAN_JSON } from "./grid-storage-test-fixture";
 import { GAME_OWNED_TEMPLATE_NAMESPACE } from "./game-ship-access-authority";
-import {
-  consumeShipStores,
-  ownShipManifest,
-  shipManifestProjection,
-  shipStores,
-} from "./ship-manifest";
+import { consumeShipStores } from "./ship-manifest";
 
 vi.mock("spacetimedb/server", async () => ({
   ...(await import("./spacetimedb-server-mock")).createSpacetimeServerMock(),
@@ -178,79 +173,11 @@ function stores() {
   const context = ctx() as unknown as Parameters<typeof consumeShipStores>[0];
   const debit = (quantity: number) =>
     consumeShipStores(context, shipId, ammo, quantity);
-  const manifest = () => ownShipManifest(context);
-  return { db, context, storage, item, debit, manifest };
+  return { db, context, storage, item, debit };
 }
 
-test("the admitted owner sees each item once across fixtures, decks and bags, with pinned labels and current crate revisions", () => {
-  const { db, context, manifest } = stores();
-  db.contentDefinition.insert({
-    definitionRef: `item:${ammo}@2`,
-    sha256: "custom",
-    payloadJson: JSON.stringify({ name: "New label" }),
-  });
-  db.inventoryItemPin.itemId.update({
-    ...db.inventoryItemPin.itemId.find("a"),
-    itemRevision: 2n,
-  });
-  const rows = manifest();
-  expect(rows).toEqual(shipStores(context.db, shipId));
-  expect(rows.map((r) => r.itemId)).toEqual(["a", "b", "bag", "c", "tool"]);
-  expect(rows[0]).toMatchObject({
-    name: "New label",
-    deckId,
-    placedObjectId,
-    quantity: 3,
-    rootRevision: 2n,
-  });
-  expect(rows[1]).toEqual({
-    itemId: "b",
-    definitionId: ammo,
-    shipId,
-    name: "20 mm point defence crate",
-    quantity: 5,
-    containerId: "pouch",
-    containerName: "POUCH",
-    parentItemId: "bag",
-    rootContainerId: "crate",
-    rootName: "CRATE",
-    deckId: "hold",
-    placedObjectId: "cargo:crate",
-    revision: 4n,
-    containerRevision: 2n,
-    rootRevision: 7n,
-  });
-  expect(shipManifestProjection.row.itemId.columnMetadata.isPrimaryKey).toBe(
-    true,
-  );
-});
-
-test("crew, disconnected characters, EVA and suspended or stale admission have no interior manifest", () => {
-  const { db, context, manifest } = stores();
-  db.character.id.find("actor2").shipId = shipId;
-  db.constructionLocation.insert({ characterId: "actor2", instanceId, deckId });
-  db.worldAdmission.insert({
-    shipId,
-    systemId,
-    characterId: "actor2",
-    owner: other,
-  });
-  expect(ownShipManifest({ ...context, sender: other })).toEqual([]);
-  db.character.id.find(characterId).connected = false;
-  expect(manifest()).toEqual([]);
-  db.character.id.find(characterId).connected = true;
-  db.evaBody.insert({ characterId });
-  expect(manifest()).toEqual([]);
-  db.evaBody.characterId.delete(characterId);
-  db.gameShipAccess.shipId.find(shipId).lifecycle = "suspended";
-  expect(manifest()).toEqual([]);
-  db.gameShipAccess.shipId.find(shipId).lifecycle = "active";
-  db.worldAdmission.characterId.find(characterId).shipId = "old";
-  expect(manifest()).toEqual([]);
-});
-
-test("personal, loose, foreign and stale items cannot be seen or spent", () => {
-  const { db, storage, item, manifest, debit } = stores();
+test("personal, loose, foreign and stale items cannot be spent", () => {
+  const { db, storage, item, debit } = stores();
   for (const id of ["ground", "pockets", "foreign"]) {
     storage(id);
     item(id + "-stack", id, 20);
@@ -263,15 +190,16 @@ test("personal, loose, foreign and stale items cannot be seen or spent", () => {
   db.inventoryItem.id.find("c").containerId = "ground";
   db.inventoryItem.id.find("tool").equipmentSlot = "hand";
   db.inventoryContainerScope.containerId.find("locker").instanceRevision = 1n;
-  expect(manifest().map((r) => r.itemId)).toEqual(["bag"]);
   expect(() => debit(1)).toThrow("Insufficient");
-  db.inventoryContainerScope.containerId.find("crate").lifecycle = "removed";
-  expect(manifest()).toEqual([]);
 });
 
 test("insufficient or invalid requests and container items cause no partial writes", () => {
-  const { db, manifest, debit, context } = stores();
-  const before = manifest();
+  const { db, debit, context } = stores();
+  const items = () =>
+    ["a", "b", "bag", "c", "tool"].map((id) => ({
+      ...db.inventoryItem.id.find(id),
+    }));
+  const before = items();
   for (const q of [0, -1, 1.25, NaN, Infinity, 11])
     expect(() => debit(q)).toThrow();
   expect(() => consumeShipStores(context, shipId, "scanner", 1)).toThrow();
@@ -280,13 +208,13 @@ test("insufficient or invalid requests and container items cause no partial writ
   db.inventoryItem.id.find("bag").definitionId = "backpack";
   db.stationConveyorParcelItem.insert({ itemId: "b" });
   expect(() => debit(4)).toThrow();
-  expect(manifest()).toEqual(before);
+  expect(items()).toEqual(before);
   expect(lifecycleEvents(db)).toEqual([]);
   expect(db.constructionFlightDirty.shipId.find(shipId)).toBeUndefined();
 });
 
 test("a partial debit removes empty stacks and sidecars, preserves surviving UUIDs and invalidates every ancestor once", () => {
-  const { db, manifest, debit } = stores();
+  const { db, debit } = stores();
   db.weaponEnergy.insert({ itemId: "b" });
   db.inventoryItem.id.find("c").quantity = 6;
   // The smaller stack is used up first.
@@ -300,12 +228,11 @@ test("a partial debit removes empty stacks and sidecars, preserves surviving UUI
   expect(db.inventoryItemPin.itemId.find("c")).toMatchObject({
     definitionId: ammo,
   });
-  expect(manifest().find((r) => r.itemId === "c")).toMatchObject({
-    quantity: 1,
-    revision: 5n,
-    rootRevision: 8n,
-    containerRevision: 3n,
-  });
+  expect(db.inventoryItem.id.find("c")).toMatchObject({ quantity: 1 });
+  expect(db.inventoryItemMembership.itemId.find("c").revision).toBe(5n);
+  expect(db.inventoryContainerScope.containerId.find("pouch").revision).toBe(
+    3n,
+  );
   expect(db.inventoryContainerScope.containerId.find("locker").revision).toBe(
     2n,
   );
@@ -322,11 +249,13 @@ test("a partial debit removes empty stacks and sidecars, preserves surviving UUI
   ).toEqual([["b", "object.destroyed", 5]]);
   expect(() => debit(2)).toThrow("Insufficient");
   debit(1);
-  expect(manifest().map((r) => r.itemId)).toEqual(["a", "bag", "tool"]);
+  expect(db.inventoryItem.id.find("c")).toBeUndefined();
+  for (const id of ["a", "bag", "tool"])
+    expect(db.inventoryItem.id.find(id)).toBeDefined();
 });
 
 test("a bound cargo crate contributes its nested stack only once and preserves the highest revision", () => {
-  const { db, storage, item, manifest, debit } = stores();
+  const { db, storage, item, debit } = stores();
   db.instanceInventoryBinding.insert({
     placedObjectId: "cargo:crate",
     containerId: "crate",
@@ -336,19 +265,13 @@ test("a bound cargo crate contributes its nested stack only once and preserves t
   item("case", "pouch", 1, "backpack");
   storage("inner", "crate", "case");
   item("d", "inner", 6);
-  expect(
-    manifest()
-      .filter((row) => row.definitionId === ammo)
-      .map((row) => row.itemId),
-  ).toEqual(["a", "b", "c", "d"]);
   expect(() => debit(14)).toThrow("Insufficient");
   debit(12);
-  expect(manifest().find((row) => row.itemId === "d")).toMatchObject({
-    quantity: 1,
-    revision: 5n,
-    containerRevision: 3n,
-    rootRevision: 8n,
-  });
+  expect(db.inventoryItem.id.find("d")).toMatchObject({ quantity: 1 });
+  expect(db.inventoryItemMembership.itemId.find("d").revision).toBe(5n);
+  expect(db.inventoryContainerScope.containerId.find("inner").revision).toBe(
+    3n,
+  );
   expect(db.inventoryContainerScope.containerId.find("pouch").revision).toBe(
     3n,
   );

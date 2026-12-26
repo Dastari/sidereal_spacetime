@@ -75,8 +75,6 @@ beforeEach(() => {
     constructionLocation: table("characterId", { by_instance: "instanceId" }),
     constructionFlightBinding: table("shipId"),
     constructionInstance: table("id"),
-    constructionTraversal: table("characterId"),
-    constructionStairWalk: table("characterId"),
     characterVitals: table("characterId"),
     evaBody: table("characterId"),
     input: table("characterId"),

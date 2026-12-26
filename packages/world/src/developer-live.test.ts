@@ -1087,31 +1087,6 @@ describe("apply published developer:vessel design to a live ship", () => {
     expect(refused(applyReq)).toMatch("jump");
     db().shipJumpDrive.shipId.delete(admin.shipId);
 
-    // 4. Active hatch traversal refused
-    db().constructionTraversal.insert({
-      characterId: admin.characterId,
-      id: "trav-1",
-      owner: admin.session.identity,
-      instanceId: admin.shipId,
-      linkId: "link-1",
-      visitId: "visit-1",
-      sourceDeckId: "deck-0",
-      destinationDeckId: "deck-0",
-      instanceRevision: 1n,
-      linkRevision: 1n,
-      revision: 1n,
-      locationRevision: 1n,
-      stateJson: "{}",
-      acceptedX: 0,
-      acceptedY: 0,
-      acceptedZ: 0,
-      phase: "moving",
-      interruption: "",
-      lastTick: 1n,
-    });
-    expect(refused(applyReq)).toMatch("passing through");
-    db().constructionTraversal.characterId.delete(admin.characterId);
-
     // 5. Active airlock cycle refused
     db().evaAirlockCycle.insert({
       characterId: admin.characterId,

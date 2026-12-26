@@ -106,8 +106,6 @@ function fixture() {
     expiresMicros: 18446744073709551615n,
   });
   db.couchSeat = store("characterId");
-  db.constructionTraversal = store("characterId");
-  db.constructionStairWalk = store("characterId");
   db.constructionGrant = store("id", { by_principal: "principal" });
   db.constructionReceipt = store("id", { by_principal: "principal" });
   for (const capability of ["draft.read", "instance.spawn"])

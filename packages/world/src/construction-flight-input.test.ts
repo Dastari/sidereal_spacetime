@@ -139,16 +139,6 @@ test("crew, equipped items and pocket payload count once; disconnected bodies an
   ).toMatchObject([
     { sourceId: "ground", massKg: f.definition.massKg, x: 2, y: 3 },
   ]);
-  f.tables.constructionStairWalk = [
-    { characterId: "crew", instanceId: "ship", acceptedX: -2, acceptedY: -3 },
-  ];
-  const moved = f.compile();
-  expect(moved.mass.massKg).toBe(loaded.mass.massKg);
-  expect(moved.mass.centerX).not.toBe(loaded.mass.centerX);
-  expect(moved.contributions.find((c) => c.source === "crew")).toMatchObject({
-    x: -2,
-    y: -3,
-  });
 });
 test("prefab storage socket payload sits at its socket centre; carrier refits fail closed", () => {
   const f = fixture(),

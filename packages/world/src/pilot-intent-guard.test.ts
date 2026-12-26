@@ -175,8 +175,6 @@ function makeFixture(nowMicros = 1_000_000n) {
       },
     ]),
     couchSeat: makeTable("characterId"),
-    constructionStairWalk: makeTable("characterId"),
-    constructionTraversal: makeTable("characterId"),
     constructionGrant: makeTable("id"),
     inputControl: makeTable("characterId", [
       {

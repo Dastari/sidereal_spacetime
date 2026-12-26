@@ -88,18 +88,6 @@ function fixture() {
     ),
     constructionPilotSeat: table({}, "characterId"),
     constructionFlightReview: table({}, "characterId"),
-    constructionStairLink: table({
-      by_instance: "instanceId",
-      by_owner: "owner",
-    }),
-    constructionStairWalk: table(
-      { by_owner: "owner", by_instance: "instanceId" },
-      "characterId",
-    ),
-    constructionStairReservation: table(
-      { by_instance: "instanceId" },
-      "stairId",
-    ),
     constructionStairAudit: table({ by_owner: "owner" }),
     constructionBlueprint: table({ by_workspace: "workspaceId" }),
     constructionGrant: table({ by_principal: "principal" }),
@@ -110,21 +98,8 @@ function fixture() {
     constructionNativePressure: table({ by_owner: "owner", by_door: "doorId" }),
     constructionAtmosphere: table({ by_owner: "owner" }),
     constructionAtmosphereClock: table(),
-    constructionTraversalLink: table({
-      by_owner: "owner",
-      by_instance: "instanceId",
-    }),
-    constructionTraversal: table(
-      { by_owner: "owner", by_instance: "instanceId" },
-      "characterId",
-    ),
-    constructionTraversalReservation: table(
-      { by_instance: "instanceId" },
-      "linkId",
-    ),
     constructionTraversalClock: table(),
     constructionTraversalAudit: table({ by_owner: "owner" }),
-    constructionReviewOrigin: table({}, "characterId"),
     constructionAirlock: table({ by_owner: "owner", by_active: "active" }),
     shipLogicState: table({ by_ship: "shipId" }, "key"),
     constructionDoor: table({

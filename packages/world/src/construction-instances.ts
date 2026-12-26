@@ -336,7 +336,7 @@ export function captureBlueprint(
 /**
  * Atomic in-place refit of an owned construction review instance to a validated target blueprint.
  * Enforces `instance.refit`, exact target SHA, CAS instance revision, operationId idempotency,
- * fixed prefab size class, safety preconditions (unoccupied/no active traversal or seating),
+ * fixed prefab size class, safety preconditions (unoccupied, nobody seated),
  * and preserves the instance ID and matching deck UUIDs while rebuilding decks and doors.
  */
 export function refitInstance(
@@ -394,13 +394,9 @@ export function refitInstance(
     if (
       ctx.db.couchSeat.characterId.find(loc.characterId) ||
       ctx.db.constructionPilotSeat.characterId.find(loc.characterId) ||
-      ctx.db.constructionFlightReview.characterId.find(loc.characterId) ||
-      ctx.db.constructionStairWalk.characterId.find(loc.characterId) ||
-      ctx.db.constructionTraversal.characterId.find(loc.characterId)
+      ctx.db.constructionFlightReview.characterId.find(loc.characterId)
     )
-      throw new SenderError(
-        "Stand up and complete traversal before refitting instance",
-      );
+      throw new SenderError("Stand up before refitting instance");
   }
   if (
     [...ctx.db.constructionCargoAssembly.by_instance.filter(instance.id)].length

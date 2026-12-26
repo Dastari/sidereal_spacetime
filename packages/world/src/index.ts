@@ -211,12 +211,6 @@ import {
   constructionCargoOperation,
 } from "./construction-cargo-grid-tables";
 import {
-  ownCargoCarriers as readCargoCarriers,
-  ownCargoGrids as readCargoGrids,
-  cargoCarrierProjection,
-  cargoGridProjection,
-} from "./construction-cargo-carrier-views";
-import {
   wayfarerRefitReceipt,
   wayfarerRefitAttachment,
   wayfarerLiquidReceipt,
@@ -355,7 +349,6 @@ import {
   stepSharedWorld,
 } from "./shared-world-physics";
 import { SHARED_SYSTEM_MAX_TOTAL_SHIPS } from "@sidereal/content/shared-system";
-import * as retired from "./construction-retired-views";
 import {
   constructionStairLink,
   constructionStairWalk,
@@ -406,7 +399,6 @@ import {
   shipReserve,
   shipDefense,
   shipDefenseProjection,
-  shipMountActivationProjection,
 } from "./ship-mount-activation-tables";
 import {
   shipAmmoSpent,
@@ -417,10 +409,6 @@ import {
   rearmStationProjection,
 } from "./ship-rearm-tables";
 import * as rearm from "./ship-rearm";
-import {
-  ownShipManifest as readShipManifest,
-  shipManifestProjection,
-} from "./ship-manifest";
 import {
   shipMissileLock,
   shipWeaponCycle,
@@ -666,9 +654,6 @@ import {
   stationContainerPolicy,
   stationCommerceReceipt,
   characterWallet,
-  visibleStationInstanceProjection,
-  ownStationAdmissionProjection,
-  reachableStationContainerPolicyProjection,
   ownCharacterWalletProjection,
 } from "./station-hosting-tables";
 import * as stationHosting from "./station-hosting";
@@ -3910,11 +3895,6 @@ export const ownHandRepair = db.view(
   t.array(handRepairs.handRepairProjection),
   auth.gameView(handRepairs.ownHandRepairView),
 );
-export const visibleShipMountActivations = db.view(
-  { name: "visible_ship_mount_activations", public: true },
-  t.array(shipMountActivationProjection),
-  auth.gameView(shipMountActivations.visibleShipMountActivations),
-);
 export const visibleShipMountTraces = db.view(
   { name: "visible_ship_mount_traces", public: true },
   t.array(mountTraceProjection),
@@ -4040,11 +4020,6 @@ export const ownShipDefense = db.view(
   { name: "own_ship_defense", public: true },
   t.array(shipDefenseProjection),
   auth.gameView(shipMountActivations.ownShipDefense),
-);
-export const ownShipManifest = db.view(
-  { name: "own_ship_manifest", public: true },
-  t.array(shipManifestProjection),
-  auth.gameView(readShipManifest),
 );
 export const ownShipRearm = db.view(
   { name: "own_ship_rearm", public: true },
@@ -4720,27 +4695,6 @@ export const ownConstructionNativePressure = db.view(
   auth.gameView(nativePressure.ownNativePressure),
 );
 
-export const ownConstructionTraversals = db.view(
-  { name: "own_construction_traversals", public: true },
-  t.array(retired.traversalProjection),
-  retired.nobody,
-);
-export const ownConstructionTraversalLinks = db.view(
-  { name: "own_construction_traversal_links", public: true },
-  t.array(retired.traversalLinkProjection),
-  retired.nobody,
-);
-export const ownConstructionStairWalks = db.view(
-  { name: "own_construction_stair_walks", public: true },
-  t.array(retired.stairWalkProjection),
-  retired.nobody,
-);
-export const ownConstructionStairEgressGeometry = db.view(
-  { name: "own_construction_stair_egress_geometry", public: true },
-  t.array(retired.stairEgressProjection),
-  retired.nobody,
-);
-
 // Shared-space admission is explicit and additive. No login relocates a ship.
 export const joinSharedSystem = db.reducer(
   {
@@ -4976,17 +4930,6 @@ export const ownNativeAirlocks = db.view(
   { name: "own_native_airlocks", public: true },
   t.array(nativeAirlock.nativeAirlockProjection),
   auth.gameView(nativeAirlock.ownNativeAirlocks),
-);
-
-export const ownCargoCarriers = db.view(
-  { name: "own_cargo_carriers", public: true },
-  t.array(cargoCarrierProjection),
-  auth.gameView(readCargoCarriers),
-);
-export const ownCargoGrids = db.view(
-  { name: "own_cargo_grids", public: true },
-  t.array(cargoGridProjection),
-  auth.gameView(readCargoGrids),
 );
 
 /** Operator ship reducers resolve ship catalogues: load registry-composed ones first (X-3b). */
@@ -6140,21 +6083,6 @@ export const visibleRackSlots = db.view(
   ]),
 );
 
-export const visibleStationInstances = db.view(
-  { name: "visible_station_instances", public: true },
-  t.array(visibleStationInstanceProjection),
-  auth.gameView(stationHosting.visibleStationInstances),
-);
-export const ownStationAdmission = db.view(
-  { name: "own_station_admission", public: true },
-  t.array(ownStationAdmissionProjection),
-  auth.gameView(stationHosting.ownStationAdmission),
-);
-export const reachableStationContainerPolicies = db.view(
-  { name: "reachable_station_container_policies", public: true },
-  t.array(reachableStationContainerPolicyProjection),
-  auth.gameView(stationHosting.reachableStationContainerPolicies),
-);
 export const ownCharacterWallet = db.view(
   { name: "own_character_wallet", public: true },
   t.array(ownCharacterWalletProjection),

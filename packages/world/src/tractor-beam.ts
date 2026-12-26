@@ -206,8 +206,6 @@ function isActorFreeToOperate(
   actor: CharacterRow,
 ): boolean {
   if (
-    ctx.db.constructionTraversal?.characterId.find(actor.id) ||
-    ctx.db.constructionStairWalk?.characterId.find(actor.id) ||
     ctx.db.couchSeat?.characterId.find(actor.id) ||
     ctx.db.constructionPilotSeat?.characterId.find(actor.id) ||
     ctx.db.station?.shipId.find(actor.shipId)?.occupantId === actor.id
