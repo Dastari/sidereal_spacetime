@@ -811,43 +811,35 @@ export function berthLead(db: Db):
     const door = profile?.airlocks.find(({ id }) => id === fit?.entryId);
     return { planId, exit: door && { x: door.hatch[0], y: door.hatch[1] } };
   }
-  const { step } = approachAdvice(
-      plan,
-      viewerOf(db, near)!,
-      fit,
-      motionInStation(host, motion),
-    ),
-    route = berthRoute(plan, claim.berthId),
-    gate =
-      step === "gate" && !fliesIn(db, shipId)
-        ? laneGates(plan).find(({ laneId }) => laneId === route?.lane.id)
-        : undefined,
-    at =
-      claim.phase === "hold"
-        ? holdRings(plan, route?.lane)[0]?.at
-        : claim.phase !== "assigned"
-          ? undefined
-          : (gate?.at ??
-            (fit && wayAhead(plan, fit, motionInStation(host, motion))));
-  if (!at) return { planId };
-  const [x, y] = stationToWorld(host, at);
-  return {
-    planId,
-    space: {
-      x,
-      y,
-      lines: [
-        claim.phase === "hold"
-          ? "Wait here"
-          : gate
-            ? `Gate ${gate.letter}`
-            : berthName({
-                id: claim.berthId,
-                kind: berthKind(db, claim),
-              }),
-      ],
-    },
+  const mark = (at: readonly [number, number], label: string) => {
+    const [x, y] = stationToWorld(host, at);
+    return { planId, space: { x, y, lines: [label] } };
   };
+  const route = berthRoute(plan, claim.berthId);
+  if (claim.phase === "hold") {
+    const ring = holdRings(plan, route?.lane)[0];
+    return ring ? mark(ring.at, "Wait here") : { planId };
+  }
+  if (claim.phase !== "assigned" || !fit) return { planId };
+
+  // The hand-flown lane guide moves with the ship. Only the final point is the berth.
+  if (!fliesIn(db, shipId)) {
+    const ship = motionInStation(host, motion);
+    const { step } = approachAdvice(plan, viewerOf(db, near)!, fit, ship);
+    if (step === "gate") {
+      const gate = laneGates(plan).find(
+        ({ laneId }) => laneId === route?.lane.id,
+      );
+      if (gate) return mark(gate.at, `Gate ${gate.letter}`);
+    }
+    const at = wayAhead(plan, fit, ship);
+    if (at[0] !== fit.pose.x || at[1] !== fit.pose.y)
+      return mark(at, "Steer here");
+  }
+  return mark(
+    [fit.pose.x, fit.pose.y],
+    berthName({ id: claim.berthId, kind: berthKind(db, claim) }),
+  );
 }
 
 /** Sends the pilot's wishes, one at a time, and keeps the server's answer for the panel. */

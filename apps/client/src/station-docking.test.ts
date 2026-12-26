@@ -17,6 +17,7 @@ import { publishedExteriorModels } from "./eva";
 import { stationWayTo } from "./station-map-service";
 import {
   atStationBerth,
+  berthLead,
   cratesInBeams,
   dockingPanel,
   hatchesIntoStation,
@@ -402,6 +403,26 @@ describe("docking panel", () => {
       free: [],
       approach: { text: "All berths are taken. Wait at the hold ring." },
     });
+  });
+  it("distinguishes the moving lane guide from the distance left to N2", () => {
+    const kept = { ...claim, phase: "assigned" };
+    const marker = (order: Record<string, unknown>[]) => {
+      const db = world({ at: [44, 186], claim: kept, order });
+      const lead = berthLead(db)!.space!;
+      const ship = db.visibleShipMotion.shipId.find("wren")!;
+      return {
+        label: lead.lines[0],
+        distance: Math.hypot(lead.x - ship.x, lead.y - ship.y),
+        left: dockingPanel(db, true, idle)!.approach!.distanceM,
+      };
+    };
+    const manual = marker([]);
+    expect(manual.distance).toBeCloseTo(30);
+    expect(manual.left).toBeCloseTo(124);
+    expect(manual.label).toBe("Steer here");
+    const auto = marker([{ shipId: "wren", active: true, stage: "Docking" }]);
+    expect(auto.label).toBe("Berth N2");
+    expect(auto.distance).toBeCloseTo(auto.left);
   });
   it("shows the way to the berth, not to the lane, while the ship docks by itself", () => {
     const kept = { ...claim, phase: "assigned" },
