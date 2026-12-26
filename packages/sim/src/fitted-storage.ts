@@ -9,11 +9,16 @@ import {
   DRINKS_CABINET_DESIGN,
   TOOL_CASE_DESIGN,
 } from "@sidereal/content/wayfarer-authored-gameplay";
-import { FUEL_TANK_PLACE, QUANTUM_TANK_PLACE } from "./prefab-cargo-sockets";
+import {
+  FUEL_TANK_PLACE,
+  QUANTUM_TANK_PLACE,
+  storagePlaceDesign,
+} from "./prefab-cargo-sockets";
 import { GUN_LOCKER_DESIGN, GUN_LOCKER_RACK } from "./gun-locker";
 import {
   buildPlacesPolicy,
   buildSuitLockerPolicy,
+  isSuitLockerKind,
   GOODS_SHELF_KIND,
   planSlotPolicyStock,
   SHELF_STACK,
@@ -83,6 +88,13 @@ export const FITTED_STORAGE: Readonly<Record<string, DisplayFixturePreset>> = {
     { width: 2, height: 3, allowedTags: ["fuel.quantum"] },
     40,
   ),
+};
+/** Clothes stay with the owner of a ship, also when a friend has the right to its cargo. By the key
+ * of its place, `<room>/<design>`. */
+export const isOwnersStorage = (socketKey: string) => {
+  const design = storagePlaceDesign(socketKey),
+    fitting = design && FITTED_STORAGE[design];
+  return !!fitting && isSuitLockerKind(fitting.policy.fixtureKind);
 };
 
 interface Held {
