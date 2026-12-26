@@ -22,13 +22,13 @@ const VARYINGS = [
   ["vRockSkin", 4],
   // Place in the rock, and how much it glows.
   ["vStoneAt", 4],
-  // Colour of the vein, and metres to its edge: more than 0 in it.
+  // Colour of the ore, and how wide its seams are; less than 0: grains of it.
   ["vRockVein", 4],
   ["vRockVeinSkin", 4],
   // How the rock is turned: its x axis in the picture.
   ["vRockTurn", 3],
-  // Heat of the cut when the rock was made, and when that was.
-  ["vRockHeat", 2],
+  // Heat of the cut when the rock was made, when that was, and metres to the main and the side crack.
+  ["vRockHeat", 4],
 ] as const;
 class RockGrain extends MaterialPluginBase {
   constructor(material: PBRMaterial) {
@@ -64,8 +64,8 @@ class RockGrain extends MaterialPluginBase {
     if (type === "vertex")
       return {
         CUSTOM_VERTEX_DEFINITIONS: gpu
-          ? `attribute ${SKIN}: vec4f;\nattribute ${VEIN}: vec4f;\nattribute ${VEIN_SKIN}: vec4f;\nattribute ${HEAT}: vec2f;\n${VARYINGS.map(([n, k]) => `varying ${n}: vec${k}f;`).join("\n")}`
-          : `attribute vec4 ${SKIN}; attribute vec4 ${VEIN}; attribute vec4 ${VEIN_SKIN}; attribute vec2 ${HEAT}; ${VARYINGS.map(([n, k]) => `varying vec${k} ${n};`).join(" ")}`,
+          ? `attribute ${SKIN}: vec4f;\nattribute ${VEIN}: vec4f;\nattribute ${VEIN_SKIN}: vec4f;\nattribute ${HEAT}: vec4f;\n${VARYINGS.map(([n, k]) => `varying ${n}: vec${k}f;`).join("\n")}`
+          : `attribute vec4 ${SKIN}; attribute vec4 ${VEIN}; attribute vec4 ${VEIN_SKIN}; attribute vec4 ${HEAT}; ${VARYINGS.map(([n, k]) => `varying vec${k} ${n};`).join(" ")}`,
         CUSTOM_VERTEX_MAIN_END: gpu
           ? `vertexOutputs.vRockSkin=vertexInputs.${SKIN};vertexOutputs.vStoneAt=vec4f(positionUpdated,vertexInputs.color.a);vertexOutputs.vRockVein=vertexInputs.${VEIN};vertexOutputs.vRockVeinSkin=vertexInputs.${VEIN_SKIN};vertexOutputs.vRockTurn=(finalWorld*vec4f(1.0,0.0,0.0,0.0)).xyz;vertexOutputs.vRockHeat=vertexInputs.${HEAT};`
           : `vRockSkin=${SKIN};vStoneAt=vec4(positionUpdated,color.a);vRockVein=${VEIN};vRockVeinSkin=${VEIN_SKIN};vRockTurn=(finalWorld*vec4(1.0,0.0,0.0,0.0)).xyz;vRockHeat=${HEAT};`,
@@ -85,7 +85,7 @@ class RockGrain extends MaterialPluginBase {
       CUSTOM_FRAGMENT_DEFINITIONS: `
         ${VARYINGS.map(([n, k]) => (gpu ? `varying ${n}: vec${k}f;` : `varying vec${k} ${n};`)).join("\n")}
         // How much of a pixel is ore; the block that asks for metal and roughness reads it too.
-        ${gpu ? "var<private> rockOre: f32;" : "float rockOre;"}
+        ${gpu ? "var<private> rockOre: f32; var<private> rockLit: f32;" : "float rockOre; float rockLit;"}
         ${fn(
           "rockDot",
           f,
@@ -107,52 +107,64 @@ class RockGrain extends MaterialPluginBase {
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
         ${set(v3, "rockP", `${input}vStoneAt.xyz`)}
         ${set(f, "rockPx", `length(fwidth(rockP))`)}
-        // A vein is a bundle of strands, aslant, with rock between them. rockL: metres from one to the next.
-        ${set(f, "rockL", `max(${input}vRockSkin.z,0.2)`)}
-        ${set(f, "rockC", `cos(${input}vRockSkin.w)`)}
-        ${set(f, "rockSn", `sin(${input}vRockSkin.w)`)}
-        ${set(v4, "rockSwell", "rockGrain(rockP/(rockL*2.4)+7.3)")}
-        ${set(v3, "rockQ", `${v3}((rockP.x*rockC+rockP.z*rockSn)/(3.2*rockL),rockP.y/(1.5*rockL),(rockP.z*rockC-rockP.x*rockSn)/rockL)`)}
-        rockQ=rockQ+0.8*(rockSwell.w-0.5)*${v3}(0.3,0.5,1.0);
-        ${set(v4, "rockN", "rockGrain(rockQ)")}
-        // The way uphill in the noise, in metres of the rock.
-        ${set(v3, "rockUp", `${v3}(rockN.x*rockC/(3.2*rockL)-rockN.z*rockSn/rockL,rockN.y/(1.5*rockL),rockN.x*rockSn/(3.2*rockL)+rockN.z*rockC/rockL)`)}
-        ${set(f, "rockField", `${input}vRockVein.w+(rockSwell.w-0.5)*0.7*rockL`)}
-        ${set(f, "rockStrand", "rockL*0.3*smoothstep(0.28,0.8,rockSwell.w)*smoothstep(-0.3*rockL,0.8*rockL,rockField)-abs(rockN.w-0.5)/max(length(rockUp),0.16/rockL)")}
-        ${set(f, "rockEdge", "min(rockField,rockStrand)")}
-        // Never softer than the triangles are wide.
-        ${set(f, "rockSoft", "clamp(fwidth(rockEdge)*0.8,0.02,0.6)")}
-        rockOre=smoothstep(-rockSoft,rockSoft,rockEdge);
-        // A dark line around the vein, as if it were let into the rock.
-        ${set(f, "rockLine", "(1.0-rockOre)*smoothstep(-0.32,-0.02,rockEdge)")}
         // From afar the grain is finer than a pixel and goes away.
         ${set(f, "rockNear", "1.0-smoothstep(0.1,0.3,rockPx)")}
         ${set(f, "rockFine", "1.0-smoothstep(0.035,0.1,rockPx)")}
         ${set(v4, "rockA", "rockGrain(rockP*1.7)")}
         ${set(v4, "rockB", "rockGrain(rockP*5.9)")}
+        // Half the width of a main seam, how wide the ore is here, and the ragged line of the cracks.
+        ${set(f, "rockU", `max(${input}vRockSkin.w,0.05)`)}
+        ${set(f, "rockWide", `${input}vRockVein.w`)}
+        ${set(v4, "rockJ", "rockGrain(rockP/(rockU*3.2)+7.3)")}
+        ${set(v4, "rockK", "rockGrain(rockP/(rockU*13.0)+3.9)")}
+        ${set(f, "rockMain", `abs(${input}vRockHeat.z+(rockJ.w-0.5)*1.3*rockU)`)}
+        ${set(f, "rockSide", `abs(${input}vRockHeat.w-(rockJ.w-0.5)*1.0*rockU)`)}
+        ${set(f, "rockSwell", "rockU*max(rockWide,0.0)*(0.35+1.3*rockK.w)")}
+        ${set(f, "rockEdge", `max(rockSwell-rockMain,rockSwell*0.62*${input}vRockSkin.z-rockSide-0.02*rockU)`)}
+        // Never softer than the triangles are wide.
+        ${set(f, "rockSoft", "clamp(fwidth(rockEdge)*0.7,0.012,0.5)")}
+        ${set(f, "rockSeam", "smoothstep(-rockSoft,rockSoft,rockEdge)*smoothstep(0.03,0.14,rockWide)")}
+        // Grains of another ore, one in a few of the cubes of 0.9 m.
+        ${set(v3, "rockG", "floor(rockP*1.1)")}
+        ${set(f, "rockSpeck", `(1.0-smoothstep(0.17,0.24,length(fract(rockP*1.1)-0.3-0.4*${v3}(rockDot(rockG+0.5),rockDot(rockG+17.5),rockDot(rockG+31.5)))))*step(1.0+0.34*rockWide,rockDot(rockG+5.5))*step(rockWide,-0.02)`)}
+        rockOre=max(rockSeam,rockSpeck);
+        // The crack goes on as a dark line where there is no ore, and lies dark along the ore.
+        ${set(f, "rockGap", `min(rockMain,rockSide+(1.0-${input}vRockSkin.z)*3.0*rockU)`)}
+        ${set(f, "rockLine", `(1.0-rockOre)*step(0.001,abs(${input}vRockHeat.z)+abs(${input}vRockHeat.w))*max(0.8*(1.0-smoothstep(0.1*rockU,0.75*rockU,rockGap)),smoothstep(-0.7*rockU,-0.05*rockU,rockEdge)*smoothstep(0.03,0.14,rockWide))`)}
         // Large rocks have a coarser relief as well.
-        ${set(f, "rockWide", "smoothstep(1.5,4.0,rockL)*(1.0-smoothstep(0.35,1.1,rockPx))")}
+        ${set(f, "rockBig", "smoothstep(0.3,0.7,rockU)*(1.0-smoothstep(0.35,1.1,rockPx))")}
         ${set(v4, "rockE", "rockGrain(rockP*0.36+3.1)")}
-        ${set(f, "rockH", "0.5+0.62*(rockA.w-0.5)*rockNear+0.38*(rockB.w-0.5)*rockFine+0.5*(rockE.w-0.5)*rockWide")}
-        ${set(v3, "rockS", "(rockA.xyz*0.5*rockNear+rockB.xyz*0.3*rockFine+rockE.xyz*0.75*rockWide)*(1.0-0.7*rockOre)")}
+        ${set(f, "rockH", "0.5+0.62*(rockA.w-0.5)*rockNear+0.38*(rockB.w-0.5)*rockFine+0.5*(rockE.w-0.5)*rockBig")}
+        ${set(v3, "rockS", "(rockA.xyz*0.5*rockNear+rockB.xyz*0.3*rockFine+rockE.xyz*0.75*rockBig)*(1.0-0.8*rockOre)")}
+        // The ore is grown together from long crystals, each turned its own way.
+        ${set(v3, "rockQ", `floor(${v3}(dot(rockP,${v3}(0.8,0.5,0.33))/0.9,dot(rockP,${v3}(-0.6,0.75,0.28))/2.2,dot(rockP,${v3}(0.11,-0.42,0.9))/0.9)/(rockU*0.9)+0.6*rockJ.w)`)}
+        ${set(f, "rockId", "rockDot(rockQ+0.5)")}
+        ${set(f, "rockSharp", "1.0-smoothstep(0.35*rockU,1.3*rockU,rockPx)")}
+        rockS=rockS+rockOre*rockSharp*1.9*(${v3}(rockId,rockDot(rockQ+11.5),rockDot(rockQ+23.5))-0.5);
         // The slope lies in the rock; the rock is turned about the upright.
-        // Ore stands out of the rock as a ridge, or lies in it as a groove, with an edge of its own.
-        ${set(v3, "rockSide", "normalize(rockUp+0.00001)*sign(rockN.w-0.5)")}
-        rockS=rockS-rockSide*rockOre*sign(${input}vRockVeinSkin.w)*(0.75+1.1*(1.0-smoothstep(0.0,0.09*rockL,rockEdge)))*(1.0-smoothstep(0.1*rockL,0.4*rockL,rockPx));
         ${set(v3, "rockT", `${input}vRockTurn`)}
         rockS=${v3}(rockS.x*rockT.x-rockS.z*rockT.z,rockS.y,rockS.x*rockT.z+rockS.z*rockT.x);
+        // Ore stands out of the rock as a ridge, or lies in it as a groove, with an edge of its own.
+        ${set(f, "rockRim", "rockSeam*(1.0-smoothstep(0.0,0.38*rockU,rockEdge))")}
+        ${set(v3, "rockDx", `dFdx(${input}vPositionW)`)}
+        ${set(v3, "rockDy", `dFdy(${input}vPositionW)`)}
+        ${set(v3, "rockR1", "cross(rockDy,normalW)")}
+        ${set(v3, "rockR2", "cross(normalW,rockDx)")}
+        ${set(f, "rockDet", "dot(rockDx,rockR1)")}
+        ${set(v3, "rockUp", "(dFdx(rockEdge)*rockR1+dFdy(rockEdge)*rockR2)*sign(rockDet)")}
+        rockS=rockS+rockUp/max(length(rockUp),0.000001)*rockRim*rockSharp*2.0*sign(${input}vRockVeinSkin.w);
         normalW=normalize(normalW-0.42*(rockS-normalW*dot(rockS,normalW)));
-        surfaceAlbedo=surfaceAlbedo*(0.62+0.76*rockH)*(1.0-0.6*rockLine);
-        surfaceAlbedo=mix(surfaceAlbedo,${input}vRockVein.xyz*0.4,0.4*smoothstep(-0.3*rockL,0.0,rockEdge));
-        // Each stretch of a strand has a tone of its own, like crystals side by side.
-        surfaceAlbedo=mix(surfaceAlbedo,${input}vRockVein.xyz*(0.55+0.35*rockH+0.65*rockDot(floor(rockQ*${v3}(9.0,2.0,2.0)))),rockOre);`,
+        surfaceAlbedo=surfaceAlbedo*(0.62+0.76*rockH)*(1.0-0.78*rockLine);
+        // Metal shines at its edges; glass is deep in the middle.
+        surfaceAlbedo=mix(surfaceAlbedo,${input}vRockVein.xyz*(0.45+0.75*rockId+0.2*rockH)*(1.0+0.9*rockRim*${input}vRockVeinSkin.x),rockOre);
+        rockLit=rockOre*${input}vRockVeinSkin.z*(0.25+1.3*rockId)*smoothstep(0.0,0.9*rockU,rockEdge+0.25*rockU);`,
       CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: `metallicRoughness=mix(${input}vRockSkin.xy,${input}vRockVeinSkin.xy,rockOre);
         metallicRoughness.y=clamp(metallicRoughness.y,0.05,1.0);`,
       CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
         // A fresh cut is white-hot, then orange, then dark red, and then one sees what lies there.
         ${set(f, "rockHot", `clamp(${input}vRockHeat.x,0.0,1.0)*exp(-max(0.0,${gpu ? "uniforms." : ""}rockClock.x-${input}vRockHeat.y)/${COOLING_S.toFixed(1)})`)}
         ${set(v3, "rockFire", `mix(${v3}(0.55,0.02,0.0),${v3}(1.0,0.42,0.07),smoothstep(0.05,0.7,rockHot))`)}
-        finalEmissive=finalEmissive+surfaceAlbedo*max(${input}vStoneAt.w,rockOre*${input}vRockVeinSkin.z)+rockFire*rockHot*(1.2+2.6*rockHot);`,
+        finalEmissive=finalEmissive+surfaceAlbedo*max(${input}vStoneAt.w,rockLit)+rockFire*rockHot*(1.2+2.6*rockHot);`,
     };
   }
 }
@@ -189,9 +201,11 @@ export function rockMesh(data: RockSkin, material: PBRMaterial, madeAt = 0) {
   mesh.setVerticesData(SKIN, data.skin, false, 4);
   mesh.setVerticesData(VEIN, data.vein, false, 4);
   mesh.setVerticesData(VEIN_SKIN, data.veinSkin, false, 4);
-  const heat = new Float32Array(2 * data.heat.length);
-  data.heat.forEach((hot, i) => heat.set([hot, madeAt], 2 * i));
-  mesh.setVerticesData(HEAT, heat, false, 2);
+  const heat = new Float32Array(4 * data.heat.length);
+  data.heat.forEach((hot, i) =>
+    heat.set([hot, madeAt, data.lines[2 * i]!, data.lines[2 * i + 1]!], 4 * i),
+  );
+  mesh.setVerticesData(HEAT, heat, false, 4);
   mesh.hasVertexAlpha = false;
   mesh.material = material;
   mesh.isPickable = false;

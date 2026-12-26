@@ -8,7 +8,7 @@ import {
   softMin,
 } from "./noise";
 import { netOf, type Field, type Net } from "./net";
-import { ORES, STONES, type RGB, type RockSkin } from "./rock";
+import { cracksOf, ORES, STONES, type RGB, type RockSkin } from "./rock";
 import type { AsteroidMineral } from "@sidereal/sim/rock-shape";
 
 /**
@@ -253,14 +253,15 @@ export function buildCave(
     }
   const roughRock: Field = (x, h, z) =>
     Math.min(outer(x, h, z), -hollow(x, h, z));
+  const cracks = cracksOf(seed + 60, 62);
   const paint = (net: Net, inside: boolean): CavePart => {
     const { positions: p, normals: q } = net,
       n = p.length / 3,
       colors = new Float32Array(4 * n),
       skin = new Float32Array(4 * n),
       vein = new Float32Array(4 * n),
-      veinSkin = new Float32Array(4 * n);
-    for (let i = 0; i < n; i++) vein[4 * i + 3] = -9;
+      veinSkin = new Float32Array(4 * n),
+      lines = new Float32Array(2 * n);
     for (let i = 0; i < n; i++) {
       const [x, h, z] = [p[3 * i]!, p[3 * i + 1]!, p[3 * i + 2]!],
         [a, b, c] = [q[3 * i]!, q[3 * i + 1]!, q[3 * i + 2]!],
@@ -303,9 +304,10 @@ export function buildCave(
         if (d < 0) continue;
         const away =
           d * s.r * 0.4 + 5 * noise3(seed + 12, x / 17, h / 12, z / 17);
-        if (away < vein[4 * i + 3]!) continue;
+        const wide = 1.7 * smooth(-2, 6, away);
+        if (wide <= vein[4 * i + 3]!) continue;
         const ore = ORES[s.mineral];
-        vein.set([...ore.colour, away], 4 * i);
+        vein.set([...ore.colour, wide], 4 * i);
         veinSkin.set([ore.metal, ore.rough, ore.glow, ore.out], 4 * i);
       }
       let open = 0;
@@ -324,10 +326,16 @@ export function buildCave(
         [colour[0] * light, colour[1] * light, colour[2] * light, 0],
         4 * i,
       );
-      skin.set([stone.metal, stone.rough, 4.5, turn], 4 * i);
+      const [main, side] = cracks.lines(x, h, z);
+      lines.set([main, side], 2 * i);
+      skin.set([stone.metal, stone.rough, cracks.side(main), 0.8], 4 * i);
       for (let o = 0; o < 3; o++) vein[4 * i + o]! *= 0.45 + 0.55 * light;
     }
-    return { ...net, colors, skin, vein, veinSkin, heat: new Float32Array(n) };
+    return {
+      ...net,
+      ...{ colors, skin, vein, veinSkin, lines },
+      heat: new Float32Array(n),
+    };
   };
   /** One half: the skin of the outside with wide triangles, the walls within with small ones. */
   const half = (upper: boolean): [CavePart, CavePart] => {
@@ -563,13 +571,8 @@ export function caveCut(plan: CavePlan) {
     normals: Float32Array.from(normals),
     colors: Float32Array.from(colors),
     skin: Float32Array.from(skin),
-    vein: Float32Array.from(
-      positions.length
-        ? Array.from({ length: (positions.length / 3) * 4 }, (_, i) =>
-            i % 4 === 3 ? -9 : 0,
-          )
-        : [],
-    ),
+    vein: new Float32Array((positions.length / 3) * 4),
+    lines: new Float32Array((positions.length / 3) * 2),
     veinSkin: new Float32Array((positions.length / 3) * 4),
     heat: new Float32Array(positions.length / 3),
     indices: Uint32Array.from(indices),

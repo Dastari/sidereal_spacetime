@@ -7,6 +7,11 @@
 import { createWorld, type SceneState } from "@sidereal/render";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
+import { CreateTube } from "@babylonjs/core/Meshes/Builders/tubeBuilder";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
 import { prefabById } from "@sidereal/content/prefabs";
 import { shipToWorld } from "@sidereal/sim/eva";
@@ -47,7 +52,10 @@ type Body = NonNullable<SceneState["bodies"]>[number];
 type Mined = NonNullable<SceneState["mining"]>["rocks"][number];
 interface Rock {
   /** The rock of today, or one of the proposals. */
-  look: "old" | RockLook;
+  look: "old" | "mix" | RockLook;
+  /** Metres above the plane in which the ships fly; how much darker and bluer it is, 0 to 1. */
+  height?: number;
+  haze?: number;
   x: number;
   y: number;
   radius: number;
@@ -67,6 +75,15 @@ interface Rock {
   step?: number;
 }
 interface View {
+  /** Draws the plane in which the ships fly, so many metres to each side of `at`. */
+  plane?: { x: number; y: number; half: number };
+  /** Straight lines of light: a beam that is tilted, or the line from a rock to the plane. */
+  lines?: {
+    from: number[];
+    to: number[];
+    wide: number;
+    colour: number[];
+  }[];
   /** Seconds since the last bite. */
   cooled?: number;
   cave?: CaveView;
@@ -93,6 +110,7 @@ async function main() {
     lasers = miningLasers(doc);
   let scene: Scene,
     material: ReturnType<typeof rockMaterial> | undefined,
+    far: ReturnType<typeof rockMaterial> | undefined,
     bodies: Body[] = [],
     meshes: Mesh[] = [],
     view: View = {
@@ -181,7 +199,14 @@ async function main() {
         return;
       }
       const volume: RockVolume = {
-          ...{ look: r.look, seed: kind.seed * 7 + 3, n: grid.n },
+          // Plain rock is cut stone, rock with ore is crust and heart.
+          look:
+            r.look === "mix"
+              ? names[0] === "none"
+                ? "facets"
+                : "geode"
+              : r.look,
+          ...{ seed: kind.seed * 7 + 3, n: grid.n },
           ...{ radius: r.radius, solid: grid.solid, pit: columns.pit, heat },
           left: r.bites || r.broken ? cells : undefined,
           host: names[0] as AsteroidMineral,
@@ -203,12 +228,29 @@ async function main() {
       ms += performance.now() - t0;
       triangles += data.indices.length / 3;
       const mesh = rockMesh(data, (material ??= rockMaterial(scene)));
+      if (r.haze) {
+        far ??= rockMaterial(scene);
+        far.albedoColor.set(
+          1 - 0.72 * r.haze,
+          1 - 0.62 * r.haze,
+          1 - 0.48 * r.haze,
+        );
+        mesh.material = far;
+      }
       mesh.metadata = { ...mesh.metadata, at };
-      mesh.position.set(at.x, 0, -at.y);
+      mesh.position.set(at.x, r.height ?? 0, -at.y);
       mesh.rotation.y = heading;
       meshes.push(mesh);
     });
     return { ms: Math.round(ms), triangles };
+  };
+  const light = ([r, g, b]: number[], alpha: number) => {
+    const m = new StandardMaterial("light", scene);
+    m.disableLighting = true;
+    m.emissiveColor = new Color3(r, g, b);
+    m.alpha = alpha;
+    m.backFaceCulling = false;
+    return m;
   };
   const rocks = {
     show(next: View) {
@@ -221,6 +263,48 @@ async function main() {
         cost = view.rocks.map((r, i) => build(r, i, mined)),
         at = view.ship ?? { x: 0, y: -4000, heading: 0 };
       material?.setClock(view.cooled ?? 0);
+      far?.setClock(view.cooled ?? 0);
+      if (view.plane) {
+        const { x, y, half } = view.plane;
+        for (let i = -6; i <= 6; i++)
+          for (const across of [false, true]) {
+            const line = CreateGround(
+              "plane",
+              {
+                width: across ? 2 * half : 0.22,
+                height: across ? 0.22 : 2 * half,
+              },
+              scene,
+            );
+            line.position.set(
+              x + (across ? 0 : (i / 6) * half),
+              0,
+              -y + (across ? (i / 6) * half : 0),
+            );
+            line.material = light([0.25, 0.75, 0.9], 0.55);
+            meshes.push(line);
+          }
+        const sheet = CreateGround(
+          "plane",
+          { width: 2 * half, height: 2 * half },
+          scene,
+        );
+        sheet.position.set(x, -0.05, -y);
+        sheet.material = light([0.1, 0.45, 0.6], 0.16);
+        meshes.push(sheet);
+      }
+      for (const { from, to, wide, colour } of view.lines ?? []) {
+        const line = CreateTube(
+          "line",
+          {
+            path: [from, to].map((p) => new Vector3(p[0]!, p[2]!, -p[1]!)),
+            ...{ radius: wide / 2, tessellation: 8 },
+          },
+          scene,
+        );
+        line.material = light(colour, 1);
+        meshes.push(line);
+      }
       for (const mesh of meshes) {
         mesh.position.x -= at.x;
         mesh.position.z += at.y;
