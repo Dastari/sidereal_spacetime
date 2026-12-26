@@ -13,6 +13,31 @@ import {
   type RollSource,
 } from "./item-rolls";
 
+export const OPENING_STOCK = tunedRow(
+  "shop_stock",
+  "Stock",
+  {
+    /** At the start: this share of the ordinary shelves is empty, the others hold at least this much. */
+    emptyShare: 0.15,
+    leastShare: 0.4,
+  },
+  {
+    emptyShare: ["Empty at opening", "share", 0, 1, 3],
+    leastShare: ["Least at opening", "share", 0, 1, 3],
+  },
+);
+/** Rare pieces that players sold and that have no shelf (#1438). */
+export const SECOND_HAND = tunedRow(
+  "second_hand",
+  "Stock",
+  {
+    /** So many lie in the corner of one shop. For the next one the oldest goes. */
+    most: 12,
+  },
+  { most: ["Used goods per shop", "units", 1, 100] },
+  false,
+);
+
 const findsByRarity = tunedRow(
   "field-rarity",
   "Rarity",
@@ -118,10 +143,12 @@ export const scrapByQuality = tunedRow(
 export const privateSettings: readonly SettingDefinition[] = [
   ...economySettings.values(),
 ]
-  .filter(({ id }) =>
-    /^setting:(contacts|fields|finds|scrap-quality|field-rarity|rarity-found|rarity-crafted):/.test(
-      id,
-    ),
+  .filter(
+    ({ id, visible }) =>
+      !visible &&
+      /^setting:(shop_stock|second_hand|contacts|fields|finds|scrap-quality|field-rarity|rarity-found|rarity-crafted):/.test(
+        id,
+      ),
   )
   .map(({ id, name, group, unit, min, base, max, decimals }) => ({
     id: id.slice("setting:".length),

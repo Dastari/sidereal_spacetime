@@ -1,3 +1,4 @@
+import { OPENING_STOCK } from "@sidereal/content/economy-private";
 /**
  * Server side of the shop economy (#924, #997). `moveStock` is the one place that changes a shelf
  * or the purse of the shops, and it leaves a record in the same transaction. Time only passes in
@@ -243,7 +244,7 @@ export function setUpShelves(ctx: Context, stationId: string, planId: string) {
     put(
       shelf,
       !kept
-        ? openingAmount(stationId, shelf, SHOP_TERMS)
+        ? openingAmount(stationId, shelf, OPENING_STOCK)
         : first
           ? byOldRule(kept, offer.full, now)
           : kept.quantity,

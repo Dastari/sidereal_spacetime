@@ -1,3 +1,4 @@
+import { OPENING_STOCK } from "@sidereal/content/economy-private";
 import { describe, expect, it } from "vitest";
 import { SHOP_DEFAULTS, SHOP_PURSE } from "@sidereal/content/shop-economy";
 import { manufacturingCatalog } from "@sidereal/content/manufacturing";
@@ -52,7 +53,9 @@ describe("shop economy", () => {
   });
   it("opens with gaps: about 15% of the ordinary shelves are empty, the others at least 40% full", () => {
     const ordinary = shelves.filter((s) => s.kind === "ordinary");
-    const fill = ordinary.map((s) => openingAmount("s1", s) / s.offer.full);
+    const fill = ordinary.map(
+      (s) => openingAmount("s1", s, OPENING_STOCK) / s.offer.full,
+    );
     const empty = fill.filter((f) => f === 0).length / fill.length;
     expect(empty).toBeGreaterThan(0.12);
     expect(empty).toBeLessThan(0.18);

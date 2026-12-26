@@ -148,7 +148,7 @@ export function tunedRow<T extends object>(
   group: string,
   row: T,
   fields: Partial<Record<keyof T, Limits>>,
-  visible: boolean | readonly (keyof T)[] = false,
+  visible = false,
 ): T {
   const result = { ...row };
   for (const key of Object.keys(fields) as (keyof T & string)[]) {
@@ -161,7 +161,7 @@ export function tunedRow<T extends object>(
       min,
       max,
       decimals,
-      visible: typeof visible === "boolean" ? visible : visible.includes(key),
+      visible,
       base: Number(row[key]),
     });
     const value = perEconomy(() => setting.read(economyFactors()));

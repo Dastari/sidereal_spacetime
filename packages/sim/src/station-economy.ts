@@ -321,7 +321,7 @@ export function mostTaken(
 export function openingAmount(
   stationId: string,
   shelf: Shelf,
-  terms = SHOP_DEFAULTS,
+  stock: { readonly emptyShare: number; readonly leastShare: number },
 ): number {
   const { full } = shelf.offer;
   const chance = (what: string) =>
@@ -340,9 +340,8 @@ export function openingAmount(
   // At least one of each, or a ship builder could be stuck on the first day.
   if (shelf.kind === "scarce")
     return Math.max(1, Math.round(chance("fill") * full));
-  if (shelf.kind === "ordinary" && chance("empty") < terms.stock.emptyShare)
-    return 0;
-  const { leastShare } = terms.stock;
+  if (shelf.kind === "ordinary" && chance("empty") < stock.emptyShare) return 0;
+  const { leastShare } = stock;
   return Math.max(
     1,
     Math.round((leastShare + chance("fill") * (1 - leastShare)) * full),

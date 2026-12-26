@@ -55,9 +55,6 @@ export const stockKind = (
               : "ordinary";
 
 const stock = {
-  /** At the start: this share of the ordinary shelves is empty, the others hold at least this much. */
-  emptyShare: 0.15,
-  leastShare: 0.4,
   /** Basics come back to this share of a full shelf within this time. */
   reserveShare: 0.25,
   reserveMinutes: 30,
@@ -69,25 +66,11 @@ export const SHOP_STOCK = tunedRow(
   "Stock",
   stock,
   {
-    emptyShare: ["Empty at opening", "share", 0, 1, 3],
-    leastShare: ["Least at opening", "share", 0, 1, 3],
     reserveShare: ["Basic reserve", "share", 0.01, 1, 3],
     reserveMinutes: ["Reserve refill", "min", 1, 1440],
     most: ["Space per shelf", "shelves", 2, 10],
   },
-  ["reserveShare", "reserveMinutes", "most"],
-);
-
-/** Rare pieces that players sold and that have no shelf (#1438). */
-export const SECOND_HAND = tunedRow(
-  "second_hand",
-  "Stock",
-  {
-    /** So many lie in the corner of one shop. For the next one the oldest goes. */
-    most: 12,
-  },
-  { most: ["Used goods per shop", "units", 1, 100] },
-  false,
+  true,
 );
 
 /** What the shops of one station can pay out to players together, credits. */
