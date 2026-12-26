@@ -286,6 +286,7 @@
     "./conveyor-layout": "./src/conveyor-layout.ts",
     "./conveyor-network": "./src/conveyor-network.ts",
     "./factory-build": "./src/factory-build.ts",
+    "./factory-overhead": "./src/factory-overhead.ts",
     "./machine-budget": "./src/machine-budget.ts",
     "./factory-floor": "./src/factory-floor.ts",
     "./factory-line": "./src/factory-line.ts",

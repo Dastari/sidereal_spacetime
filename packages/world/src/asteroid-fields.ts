@@ -38,6 +38,7 @@ import { CARVING, isMassive } from "@sidereal/sim/rock-carving";
 import { cellAt, cellOnLine } from "@sidereal/sim/rock-pieces";
 import type { SpaceMover } from "./shared-world-physics";
 import {
+  MAX_INTERIOR_ROCK_RADIUS,
   giantById,
   giantsAlong,
   sightPastGiants,
@@ -339,7 +340,8 @@ export function parseProceduralRockId(rockId: string):
 }
 
 export interface ResolvedProceduralRock {
-  readonly field: AsteroidField;
+  /** Interior pieces have their own veins and no map field. */
+  readonly field?: AsteroidField;
   readonly rock: ProceduralFieldRock;
   readonly state: AsteroidRockStateRow | null | undefined;
 }
@@ -354,13 +356,12 @@ export function resolveProceduralFieldRock(
   rockId: string,
 ): ResolvedProceduralRock | undefined {
   if (isPieceId(rockId)) {
-    const piece = findRockPiece(db, systemId, rockId),
-      field =
-        piece &&
-        compiledFieldsFor(db, systemId)?.fields.find(
-          (e) => e.field.id === piece.rock.fieldId,
-        )?.field;
-    return piece && field && { field, ...piece };
+    const piece = findRockPiece(db, systemId, rockId);
+    if (!piece || piece.rock.fieldId.startsWith("in:")) return piece;
+    const field = compiledFieldsFor(db, systemId)?.fields.find(
+      (e) => e.field.id === piece.rock.fieldId,
+    )?.field;
+    return field && { field, ...piece };
   }
   const parsed = parseProceduralRockId(rockId);
   if (!parsed || parsed.systemId !== systemId) return undefined;
@@ -479,50 +480,52 @@ export function nearbyProceduralFieldRocks(
   }) => boolean,
 ): ProceduralFieldRock[] {
   const compiled = compiledFieldsFor(db, systemId);
-  if (!compiled || !compiled.fields.length) return [];
+  const past = sightPastGiants(db, systemId, () => observer);
+  if (!compiled?.fields.length && !past) return [];
 
   const cells = neighboringSpatialCells(
     placedCellOf(observer)?.() ?? spatialCell(observer),
   );
   const seen = new Set<string>();
   const result: ProceduralFieldRock[] = [];
-  const past = sightPastGiants(db, systemId, () => observer);
-  for (const entry of compiled.fields) {
-    for (const cell of cells) {
-      const rocks = cachedFieldRocksInCell(
-        compiled,
-        entry,
-        systemId,
-        cell.cellX,
-        cell.cellY,
-      );
-      for (const rock of rocks) {
-        if (!withinSpaceDiscovery(observer, rock)) continue;
-        const state = db.asteroidRockState?.rockId.find(rock.id);
-        if (state && (state.respawnCount > 0 || state.depleted)) continue;
-        if (!inStation(rock) && (!past || past(rock))) {
-          seen.add(rock.id);
-          result.push(rock);
+  if (compiled?.fields.length) {
+    for (const entry of compiled.fields) {
+      for (const cell of cells) {
+        const rocks = cachedFieldRocksInCell(
+          compiled,
+          entry,
+          systemId,
+          cell.cellX,
+          cell.cellY,
+        );
+        for (const rock of rocks) {
+          if (!withinSpaceDiscovery(observer, rock)) continue;
+          const state = db.asteroidRockState?.rockId.find(rock.id);
+          if (state && (state.respawnCount > 0 || state.depleted)) continue;
+          if (!inStation(rock) && (!past || past(rock))) {
+            seen.add(rock.id);
+            result.push(rock);
+          }
         }
       }
     }
-  }
-  for (const cell of cells) {
-    for (const rock of relocatedRocksInCell(
-      db,
-      compiled,
-      systemId,
-      cell.cellX,
-      cell.cellY,
-    )) {
-      if (seen.has(rock.id)) continue;
-      if (
-        withinSpaceDiscovery(observer, rock) &&
-        !inStation(rock) &&
-        (!past || past(rock))
-      ) {
-        seen.add(rock.id);
-        result.push(rock);
+    for (const cell of cells) {
+      for (const rock of relocatedRocksInCell(
+        db,
+        compiled,
+        systemId,
+        cell.cellX,
+        cell.cellY,
+      )) {
+        if (seen.has(rock.id)) continue;
+        if (
+          withinSpaceDiscovery(observer, rock) &&
+          !inStation(rock) &&
+          (!past || past(rock))
+        ) {
+          seen.add(rock.id);
+          result.push(rock);
+        }
       }
     }
   }
@@ -755,21 +758,19 @@ export function fieldRocksAlong(
       ({ rock }) => rock,
     ),
     compiled = compiledFieldsFor(db, systemId);
-  if (!compiled || !compiled.fields.length) return found;
+  if (!compiled?.fields.length && !found.length) return found;
 
-  const reach = pad + compiled.maxRockRadius + 2,
+  const reach =
+      pad +
+      Math.max(
+        compiled?.maxRockRadius ?? 0,
+        found.length ? MAX_INTERIOR_ROCK_RADIUS : 0,
+      ) +
+      2,
     minX = Math.min(from.x, to.x) - reach,
     maxX = Math.max(from.x, to.x) + reach,
     minY = Math.min(from.y, to.y) - reach,
     maxY = Math.max(from.y, to.y) + reach;
-  const fields = compiled.fields.filter(
-    (entry) =>
-      reachesPlane(entry) &&
-      entry.bounds.maxX >= minX &&
-      entry.bounds.minX <= maxX &&
-      entry.bounds.maxY >= minY &&
-      entry.bounds.minY <= maxY,
-  );
   const W = SPATIAL_CELL_WIDTH_METERS,
     cells: { cellX: number; cellY: number }[] = [];
   const dx = to.x - from.x,
@@ -794,31 +795,41 @@ export function fieldRocksAlong(
       apart = pad + rock.radius + 2;
     return (x - t * dx) ** 2 + (y - t * dy) ** 2 <= apart * apart;
   };
-  // A rock is where it was made; one that came back elsewhere is found by its cell below. So most
-  // rocks are too far away before anybody asks what happened to them (#616).
-  for (const entry of fields)
+  if (compiled?.fields.length) {
+    const fields = compiled.fields.filter(
+      (entry) =>
+        reachesPlane(entry) &&
+        entry.bounds.maxX >= minX &&
+        entry.bounds.minX <= maxX &&
+        entry.bounds.maxY >= minY &&
+        entry.bounds.minY <= maxY,
+    );
+    // A rock is where it was made; one that came back elsewhere is found by its cell below. So most
+    // rocks are too far away before anybody asks what happened to them (#616).
+    for (const entry of fields)
+      for (const { cellX, cellY } of cells)
+        for (const rock of cachedFieldRocksInCell(
+          compiled,
+          entry,
+          systemId,
+          cellX,
+          cellY,
+        )) {
+          if (!meets(rock)) continue;
+          const state = db.asteroidRockState?.rockId.find(rock.id);
+          if (state && (state.respawnCount > 0 || state.depleted)) continue;
+          if (!inStation?.(rock)) found.push(rock);
+        }
     for (const { cellX, cellY } of cells)
-      for (const rock of cachedFieldRocksInCell(
+      for (const rock of relocatedRocksInCell(
+        db,
         compiled,
-        entry,
         systemId,
         cellX,
         cellY,
-      )) {
-        if (!meets(rock)) continue;
-        const state = db.asteroidRockState?.rockId.find(rock.id);
-        if (state && (state.respawnCount > 0 || state.depleted)) continue;
-        if (!inStation?.(rock)) found.push(rock);
-      }
-  for (const { cellX, cellY } of cells)
-    for (const rock of relocatedRocksInCell(
-      db,
-      compiled,
-      systemId,
-      cellX,
-      cellY,
-    ))
-      if (meets(rock) && !inStation?.(rock)) found.push(rock);
+      ))
+        if (meets(rock) && !inStation?.(rock)) found.push(rock);
+  }
   for (const row of rockPiecesIn(db, systemId, cells)) {
     const { rock } = pieceAsRock(row);
     if (meets(rock)) found.push(rock);
@@ -1084,13 +1095,13 @@ export function nearbyRockForms(
   inStation: InStation,
 ) {
   const compiled = compiledFieldsFor(db, systemId);
-  if (!compiled?.fields.length) return [];
-  const past = sightPastGiants(db, systemId, () => observer),
-    cells = neighboringSpatialCells(
+  const past = sightPastGiants(db, systemId, () => observer);
+  if (!compiled?.fields.length && !past) return [];
+  const cells = neighboringSpatialCells(
       placedCellOf(observer)?.() ?? spatialCell(observer),
     ),
     ids = new Set(
-      isMassive(compiled.maxRockRadius)
+      compiled && isMassive(compiled.maxRockRadius)
         ? nearbyProceduralFieldRocks(
             ...([db, systemId, observer, inStation] as const),
           ).flatMap(({ id, radius }) =>

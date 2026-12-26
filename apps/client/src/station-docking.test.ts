@@ -460,6 +460,26 @@ describe("docking panel", () => {
 });
 
 describe("the cargo bay", () => {
+  it.each([
+    ["cp-outer", "port"],
+    ["cs-outer", "starboard"],
+  ])(
+    "names the hold at the assigned door %s, even with a grid on the opposite side",
+    (entryId, side) => {
+      const ship = prefabById("fed.l.albatross-plan")!;
+      const db = world({
+        claim: { ...claim, berthId: "C1", entryId },
+        looks: {
+          publishedExteriorAssetId: prefabExteriorAssetId(ship.id),
+          appearanceRevision: BigInt(ship.revision),
+        },
+      });
+      expect(dockingPanel(db, true, idle)!.approach?.text).toContain(
+        `grid by the ${side} cargo door`,
+      );
+    },
+  );
+
   it("stays in the list for a ship without a cargo door, so that the pilot is told why not", () => {
     const panel = dockingPanel(world({ at: [60, 186] }), true, idle)!;
     expect(panel.free.find(({ id }) => id === "C1")).toMatchObject({

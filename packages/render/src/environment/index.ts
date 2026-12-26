@@ -787,6 +787,7 @@ export function createSpaceEnvironment(
     return entry;
   }
   return {
+    rockFades,
     bodyPosition(id: string) {
       const root = entries.get(id)?.node;
       return root?.isEnabled()
@@ -795,7 +796,7 @@ export function createSpaceEnvironment(
     },
     /** How large a body throws its shadow: it grows and goes with the fade. */
     shadeOf(id: string, radius: number) {
-      const node = entries.get(id)?.node;
+      const node = entries.get(id)?.node ?? rockFades.cutNode(id);
       return node ? radius * rockFades.share(id, node) : radius;
     },
     /** Rocks that are out of sight and still fade. */
@@ -1215,6 +1216,7 @@ export function createSpaceEnvironment(
           }
         }
       }
+      rockFades.finish();
       syncCelestialGlow(true);
       heroShadows.update(
         [...entries.values(), ...reviewedSystem.shadowCandidates()].filter(

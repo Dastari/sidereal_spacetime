@@ -289,8 +289,8 @@ export function visibleInteriorBodies(ctx: Context) {
   const instance = ctx.db.constructionInstance.id.find(a.shipId),
     deck = ctx.db.constructionDeck.id.find(l.deckId);
   if (!instance || !deck || deck.instanceId !== instance.id) return undefined;
-  // The owner sees the whole deck. No position is read for them here, so the crew views that show
-  // no position do not run again at every step somebody walks (character-place.ts).
+  // The owner sees the whole deck. Only standing support on a raised walk
+  // needs a position here (character-place.ts).
   const visibility = instance.owner.isEqual(ctx.sender)
     ? undefined
     : resolveInteriorVisibility(ctx, a, instance, deck);
@@ -310,7 +310,7 @@ export function visibleInteriorBodies(ctx: Context) {
       continue;
     try {
       const standingElevationM = support({
-        actor: supportedBody(body),
+        actor: supportedBody(body, location.gantryVisit),
         location,
         instance,
         deck,

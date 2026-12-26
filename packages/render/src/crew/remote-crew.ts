@@ -157,7 +157,10 @@ interface Crew {
  * leaves one and joins another, and has to stay one person for the eye.
  */
 const crews = new WeakMap<Scene, Set<Crew>>();
-const nodeOf = (entry: Entry) => entry.crew?.root ?? entry.marker;
+const nodeOf = (entry: Entry) =>
+  entry.marker && (entry.tier === "marker" || entry.dressBy !== undefined)
+    ? entry.marker
+    : (entry.crew?.root ?? entry.marker);
 
 /**
  * Other characters on the viewer's deck, drawn with the same voxel crew runtime as the local
@@ -221,11 +224,8 @@ export function createRemoteCrew(
     if (!disposed) options.onMeshesChanged?.();
   };
 
-  // One tracer material and one label material family; tracers are short-lived boxes.
-  const tracerMaterial = new StandardMaterial("remote-crew-tracer", scene);
-  tracerMaterial.disableLighting = true;
-  tracerMaterial.emissiveColor = new Color3(0.15, 1, 0.35);
-  tracerMaterial.diffuseColor = Color3.Black();
+  // Some crews use the weapon effect instead and never draw tracers.
+  let tracerMaterial: StandardMaterial | undefined;
   const tracers: { mesh: Mesh; start: number }[] = [];
 
   // Crew LOD C3: one low-poly body source per crowd; every marker body is an instance of it, so
@@ -344,11 +344,27 @@ export function createRemoteCrew(
     entry.held.set(entry.state.heldItem);
   };
 
+  function showFull(entry: Entry) {
+    const marker = entry.marker,
+      body = entry.crew!.root;
+    if (!marker) return arrive(entry, body);
+    const done = () => {
+      marker.dispose();
+      entry.marker = undefined;
+      changed();
+    };
+    if (!fades || fades.still || !marker.isEnabled()) done();
+    else fades.swap(marker, body, done);
+  }
+
   /** Full tier: load the skinned body, outfit, held item and name label. */
   const promote = (entry: Entry) => {
     entry.tier = "full";
-    entry.marker?.dispose();
-    entry.marker = undefined;
+    if (entry.crew) return showFull(entry);
+    if (!fades || fades.still) {
+      entry.marker?.dispose();
+      entry.marker = undefined;
+    }
     const token = ++entry.generation;
     entry.label ??= makeLabel(entry.state.id);
     entry.labelKey = "";
@@ -375,6 +391,7 @@ export function createRemoteCrew(
         changed();
       })
       .catch((error) => {
+        if (entry.disposed || disposed || token !== entry.generation) return;
         console.warn("remote crew body unavailable", error);
         arrive(entry);
       });
@@ -404,8 +421,12 @@ export function createRemoteCrew(
   /** Marker tier: the body stays on screen as an instance of the shared low-poly body. */
   const demote = (entry: Entry) => {
     entry.tier = "marker";
-    releaseFull(entry);
     entry.marker ??= markerOf(entry.state.id);
+    const body = entry.crew?.root;
+    if (fades && !fades.still && body?.isEnabled()) {
+      entry.label?.setEnabled(false);
+      fades.swap(body, entry.marker, () => releaseFull(entry));
+    } else releaseFull(entry);
     arrive(entry, entry.marker);
   };
 
@@ -459,13 +480,34 @@ export function createRemoteCrew(
     go(entry, to) {
       const { id } = entry.state,
         node = nodeOf(entry);
+      // The other tier may still be contributing dots. Stop it too, even if
+      // the new body was still waiting for its outfit when the row left.
+      if (entry.marker && node === entry.marker && entry.dressBy !== undefined)
+        releaseFull(entry);
+      if (!entry.crew && entry.marker) entry.generation++;
       if (!fades || fades.still || !node?.isEnabled()) {
         if (to) fades?.arrive(to);
         destroy(id);
       } else if (to) {
         fades.drop(to);
         fades.swap(node, to, () => destroy(id));
-      } else fades.leave(node, () => destroy(id));
+      } else {
+        const other = node === entry.marker ? entry.crew?.root : entry.marker;
+        if (other && fades.fades(other)) {
+          // Wait for both halves, including a reversal very near zero.
+          let left = 2;
+          const end = (part: TransformNode) =>
+            fades.leave(part, () => {
+              if (!--left) return destroy(id);
+              if (part === entry.marker) {
+                entry.marker.dispose();
+                entry.marker = undefined;
+              } else releaseFull(entry);
+            });
+          end(other);
+          end(node);
+        } else fades.leave(node, () => destroy(id));
+      }
     },
   };
   all.add(self);
@@ -490,6 +532,12 @@ export function createRemoteCrew(
     if (length < 0.05 || reducedMotion || options.tracers === false) return;
     const mesh = CreateBox("remote-crew-tracer", { size: 1 }, scene);
     setMeshRole(mesh, "effect");
+    if (!tracerMaterial) {
+      tracerMaterial = new StandardMaterial("remote-crew-tracer", scene);
+      tracerMaterial.disableLighting = true;
+      tracerMaterial.emissiveColor = new Color3(0.15, 1, 0.35);
+      tracerMaterial.diffuseColor = Color3.Black();
+    }
     mesh.material = tracerMaterial;
     mesh.isPickable = false;
     mesh.position.copyFrom(origin.add(end).scale(0.5));
@@ -523,7 +571,13 @@ export function createRemoteCrew(
         if (entry?.leaving) {
           entry.leaving = false;
           const node = nodeOf(entry);
-          if (node) comeBack(node);
+          if (entry.crew && entry.marker && entry.dressBy === undefined) {
+            if (entry.tier === "full") showFull(entry);
+            else demote(entry);
+          } else if (node) comeBack(node);
+          if (entry.tier === "full" && !entry.crew && entry.marker)
+            promote(entry);
+          if (entry.tier === "marker" && !entry.marker) demote(entry);
         }
         if (!entry) entry = create(state, tier);
         else if (entry.tier !== tier) {
@@ -576,20 +630,23 @@ export function createRemoteCrew(
           : { ...at, z };
       };
       for (const entry of entries.values()) {
-        const { crew, state } = entry;
+        const { state } = entry;
+        let crew = entry.crew;
         const from = entry.motion.last;
         if (crew && entry.dressBy !== undefined) {
-          if (entry.outfit?.pending && t < entry.dressBy) continue;
-          entry.dressBy = undefined;
-          arrive(entry, crew.root);
+          if (entry.outfit?.pending && t < entry.dressBy) crew = undefined;
+          else {
+            entry.dressBy = undefined;
+            showFull(entry);
+          }
         }
         if (entry.leaving && state.eva) {
           // The frame of the ship moves on; without rows the body would go with it.
-          const node = nodeOf(entry);
-          if (node && entry.way) {
-            node.position.x += entry.way.vx * dt;
-            node.position.z -= entry.way.vy * dt;
-          }
+          for (const node of [entry.marker, crew?.root])
+            if (node && entry.way) {
+              node.position.x += entry.way.vx * dt;
+              node.position.z -= entry.way.vy * dt;
+            }
           entry.label?.setEnabled(false);
           continue;
         }
@@ -608,37 +665,43 @@ export function createRemoteCrew(
             state.seatFacing ?? (Math.sign(state.localX) * Math.PI) / 2,
         };
         const marker = entry.marker;
+        const d =
+          visible && entry.motion.ready
+            ? grounded(across(entry.motion.sample(t, pose), over))
+            : undefined;
         if (marker) {
           // Marker tier: position and facing only; lying down when dead.
           marker.setEnabled(visible && entry.motion.ready);
-          if (!visible || !entry.motion.ready) continue;
-          const d = grounded(across(entry.motion.sample(t, pose), over));
           if (!d) {
-            if (entry.leaving) destroy(state.id);
-            else marker.setEnabled(false);
-            continue;
+            marker.setEnabled(false);
+            if (entry.leaving && visible) {
+              destroy(state.id);
+              continue;
+            }
+          } else {
+            marker.position.set(
+              d.x,
+              d.z +
+                (state.dead
+                  ? 0.26
+                  : state.seated
+                    ? (state.seatContact?.lift ?? 0)
+                    : 0),
+              -d.y,
+            );
+            marker.rotation.set(0, d.yaw, state.dead ? Math.PI / 2 : 0);
           }
-          marker.position.set(
-            d.x,
-            d.z +
-              (state.dead
-                ? 0.26
-                : state.seated
-                  ? (state.seatContact?.lift ?? 0)
-                  : 0),
-            -d.y,
-          );
-          marker.rotation.set(0, d.yaw, state.dead ? Math.PI / 2 : 0);
-          continue;
         }
         if (!crew || !entry.motion.ready) continue;
         crew.root.setEnabled(visible);
         // A name does not fade: it is there when all of the body is.
         entry.label?.setEnabled(
-          visible && !entry.leaving && !fades?.fades(crew.root),
+          visible &&
+            entry.tier === "full" &&
+            !entry.leaving &&
+            !fades?.fades(crew.root),
         );
         if (!visible) continue;
-        const d = grounded(across(entry.motion.sample(t, pose), over));
         if (!d && entry.leaving) {
           destroy(state.id);
           continue;
@@ -838,7 +901,7 @@ export function createRemoteCrew(
       disposed = true;
       for (const t of tracers) t.mesh.dispose();
       tracers.length = 0;
-      tracerMaterial.dispose();
+      tracerMaterial?.dispose();
       markerSource?.dispose();
       markerMaterial?.dispose();
       group.dispose();

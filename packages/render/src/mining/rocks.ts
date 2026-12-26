@@ -1,3 +1,5 @@
+import { appearFades } from "../appear-fade";
+import type { createRockFades } from "../environment/rock-fades";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
@@ -113,6 +115,7 @@ interface Worked {
   step: number;
   /** The same finer or coarser, until it is made. */
   next?: { picture: CarvedPicture; step: number };
+  previous?: { picture: CarvedPicture; step: number };
   /** It is gone from the world: since when, and what is still shown. */
   gone?: number;
   crumbs?: {
@@ -223,7 +226,12 @@ function movedLines(
 }
 
 /** Rocks under a mining beam, and all that are cut. While one is here, the environment does not draw it. */
-export function createWorkedRocks(scene: Scene, changed: () => void) {
+export function createWorkedRocks(
+  scene: Scene,
+  changed: () => void,
+  fades?: ReturnType<typeof createRockFades>,
+) {
+  const retiring = new Map<string, Worked>();
   const worked = new Map<string, Worked>(),
     look = () => rockLookOf(scene);
   let time = 0,
@@ -378,11 +386,14 @@ export function createWorkedRocks(scene: Scene, changed: () => void) {
     return { crack, parts };
   }
   function drop(rock: Worked) {
+    fades?.forgetCut(rock.body.id, rock.root);
+    retiring.delete(rock.body.id);
+    rock.previous?.picture.dispose();
     rock.stop?.();
     for (const picture of pictures(rock)) picture.dispose();
     for (const { node } of rock.crumbs?.pieces ?? []) node.dispose();
     rock.root.dispose();
-    worked.delete(rock.body.id);
+    if (worked.get(rock.body.id) === rock) worked.delete(rock.body.id);
     changed();
   }
   /** The last bit of a rock was cut: it flies apart as soon as its crumbs are made. */
@@ -516,15 +527,36 @@ export function createWorkedRocks(scene: Scene, changed: () => void) {
   }
   /** Finer or coarser, as it is nearer or farther. */
   function detail(rock: Worked) {
-    if (!rock.next && rock.picture.ready) {
+    if (rock.next && rock.next.step !== stepOf(rock, rock.step)) {
+      rock.next.picture.dispose();
+      rock.next = undefined;
+    }
+    if (rock.previous && rock.previous.step === stepOf(rock, rock.step)) {
+      rock.next = rock.previous;
+      rock.previous = undefined;
+    }
+    if (!rock.next && !rock.previous && rock.picture.ready) {
       const step = stepOf(rock, rock.step);
       if (step !== rock.step)
         rock.next = { step, picture: pictureOf(rock, step) };
     }
     for (const each of pictures(rock)) each.order();
     if (rock.next?.picture.ready) {
-      rock.picture.dispose();
-      Object.assign(rock, { ...rock.next, next: undefined });
+      const last = { picture: rock.picture, step: rock.step };
+      Object.assign(rock, { ...rock.next, next: undefined, previous: last });
+      const done = () => {
+        last.picture.dispose();
+        rock.previous = undefined;
+        changed();
+      };
+      const transition = appearFades(scene);
+      if (
+        !transition ||
+        transition.still ||
+        transition.within(rock.picture.root)
+      )
+        done();
+      else transition.swap(last.picture.root, rock.picture.root, done);
       changed();
     }
   }
@@ -594,6 +626,10 @@ export function createWorkedRocks(scene: Scene, changed: () => void) {
       for (const body of near) {
         const form = formOf(body.id) ?? wholeForm(body);
         let rock = worked.get(body.id);
+        if (!rock && (rock = retiring.get(body.id))) {
+          retiring.delete(body.id);
+          worked.set(body.id, rock);
+        }
         // Another rock by the same name.
         if (
           rock &&
@@ -667,7 +703,15 @@ export function createWorkedRocks(scene: Scene, changed: () => void) {
           } else {
             // Gone out of view is not cut to the end: it was under a beam a moment ago.
             if (lost && pieces.length) told("break", rock);
-            drop(rock);
+            if (!fades || pieces.length || !rock.picture.ready || rock.waitsFor)
+              drop(rock);
+            else {
+              worked.delete(id);
+              retiring.set(id, rock);
+              fades.retireCut(id, !lost && !(isPiece(id) && formOf(id)), () =>
+                drop(rock),
+              );
+            }
             continue;
           }
         }
@@ -690,6 +734,13 @@ export function createWorkedRocks(scene: Scene, changed: () => void) {
           if (rock.born > NEVER) rock.born = time;
         }
         root.setEnabled(!rock.waitsFor);
+        if (fades && picture.ready && !rock.waitsFor && rock.gone === undefined)
+          fades.cut(body.id, {
+            node: root,
+            x: body.x,
+            y: body.y,
+            radius: body.radius,
+          });
         opens ||=
           rock.layered &&
           picture.ready &&
@@ -786,7 +837,7 @@ export function createWorkedRocks(scene: Scene, changed: () => void) {
       return false;
     },
     dispose() {
-      for (const rock of [...worked.values()]) drop(rock);
+      for (const rock of [...worked.values(), ...retiring.values()]) drop(rock);
     },
   };
 }

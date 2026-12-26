@@ -836,6 +836,7 @@ import * as knowledge from "./rules/knowledge";
 import * as knowledgeTables from "./rules/knowledge-tables";
 import * as armoury from "./armoury";
 import * as armouryTables from "./armoury-tables";
+import * as factoryCranes from "./factory-cranes";
 import * as factoryBuilding from "./factory-building";
 import * as buildingMetal from "./building-metal";
 import * as gunLockers from "./gun-lockers";
@@ -1417,6 +1418,7 @@ const db = schema(
     factoryLoad: factoryTables.factoryLoad,
     factoryOrder: factoryTables.factoryOrder,
     factoryBuild: factoryTables.factoryBuild,
+    factoryCrane: factoryTables.factoryCrane,
     stationPower: stationPowerTables.stationPower,
     stationPowerDevice: stationPowerTables.stationPowerDevice,
     stationPowerFault: stationPowerTables.stationPowerFault,
@@ -3085,6 +3087,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     stationDocking.stepStationBerths(ctx);
     stationCargo.stepStationCargo(ctx);
     stationCranes.stepStationCranes(ctx, previous?.last);
+    factoryCranes.stepFactoryCranes(ctx, previous?.last);
     cargoContainers.stepHoldCranes(ctx, previous?.last);
     transitGate.stepTransitGatesTick(ctx);
     jumpDrive.stepShipJumpDrives(
@@ -6176,6 +6179,21 @@ export const ownBuildingMetal = db.view(
   { name: "own_building_metal", public: true },
   t.array(factoryTables.buildingMetalProjection),
   auth.gameView(buildingMetal.ownBuildingMetal),
+);
+export const setFactoryCrane = db.reducer(
+  {
+    lineId: t.string(),
+    craneId: t.string(),
+    fromId: t.string(),
+    toId: t.string(),
+    goods: t.string(),
+    keep: t.u32(),
+    on: t.bool(),
+    seenJson: t.string(),
+    operationId: t.string(),
+    expectedRevision: t.u64(),
+  },
+  auth.gameAction(alive(factoryCranes.setFactoryCrane)),
 );
 export const buildFactoryLine = db.reducer(
   {

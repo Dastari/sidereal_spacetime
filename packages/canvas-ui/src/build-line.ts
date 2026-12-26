@@ -1,6 +1,9 @@
 /** Building a production line in a room of a ship (#699): the pieces, what the
  * plan costs, and why it cannot be built. The room itself is the drawing board,
  * so both panels keep to the edges. It shows what it is given. */
+import { createSelect } from "./kit/choices/select";
+import { drawSegmented } from "./kit/choices/toggles";
+import { drawStepper } from "./glass-controls";
 import { drawGlassMedia } from "./glass-media";
 import { requestImage } from "./service-window";
 import { drawButton } from "./kit/display/button";
@@ -27,7 +30,26 @@ export interface BuildTool {
   readonly text: string;
   readonly icon: KitIcon;
 }
+interface OrderChoice {
+  options: readonly { value: string; label: string }[];
+  value: string;
+  change: (id: string) => void;
+}
+interface CraneOrder {
+  crane: OrderChoice;
+  from: OrderChoice;
+  to: OrderChoice;
+  keep: number;
+  setKeep: (n: number) => void;
+  on: boolean;
+  setOn: (on: boolean) => void;
+  canPause: boolean;
+  disabled: boolean;
+  canApply: boolean;
+  apply: () => void;
+}
 export interface BuildLineState {
+  readonly order?: CraneOrder;
   readonly tools: readonly BuildTool[];
   readonly selected: string;
   readonly choose: (id: string) => void;
@@ -89,8 +111,9 @@ export function buildLineLayout(
   tools: number,
   grouped = false,
   machines = false,
+  twoRows = false,
 ) {
-  const extra = (grouped ? 42 : 0) + (machines ? 78 : 0);
+  const extra = (twoRows ? 102 : grouped ? 42 : 0) + (machines ? 78 : 0);
   const edge = view.w < 600 ? 8 : 16;
   const places = tools + (machines ? 0 : 1);
   const singlePitch = Math.min(58, Math.floor((view.h - 360 - extra) / places));
@@ -171,16 +194,235 @@ export function buildLineLayout(
   return { wide, stacked, panel: undefined, bar, list, buttons, text };
 }
 
+function orderFields(ui: CanvasUI) {
+  return {
+    ui,
+    crane: createSelect(ui, "job-crane"),
+    from: createSelect(ui, "job-from"),
+    to: createSelect(ui, "job-to"),
+  };
+}
+
+function drawGroups(
+  ui: CanvasUI,
+  row: Rect,
+  state: BuildLineState,
+  read: () => BuildLineState,
+  groups: (string | undefined)[],
+  tool?: BuildTool,
+) {
+  const split = groups.length > 4;
+  const sizes = ["Small", "Medium", "Large", "XL"];
+  const rows = split
+    ? [
+        groups.filter((g) => !sizes.includes(g ?? "")),
+        groups.filter((g) => sizes.includes(g ?? "")),
+      ]
+    : [groups];
+  rows.forEach((groupRow, j) => {
+    const tabs = flex(
+      { ...row, y: row.y + j * 50, h: split ? 46 : 36 },
+      groupRow.map(() => 1),
+      4,
+    );
+    groupRow.forEach((group, i) => {
+      const choices = state.tools.filter((t) => t.group === group);
+      const choice =
+        choices.find((t) => t.family === tool?.family) ?? choices[0]!;
+      const name = group ?? "Line",
+        r = tabs[i]!,
+        selected = group === tool?.group;
+      const icon =
+        group === "High"
+          ? "crane"
+          : group === "Job"
+            ? "route"
+            : group
+              ? choice.icon
+              : "grid";
+      ui.button(
+        "build-group-" + name,
+        name,
+        r,
+        () => {
+          const now = read();
+          if (!now.pending && !selected) now.choose(choice.id);
+        },
+        {
+          variant: "secondary",
+          selected,
+          disabled: state.pending,
+          description: name,
+          content: ({ offset }) => {
+            const x = r.x + r.w / 2,
+              y = r.y + offset;
+            if (split)
+              drawIcon(ui, { x: x - 10, y: y + 4, w: 20, h: 20 }, icon, {
+                color: selected ? palette.text : palette.blue,
+              });
+            drawText(ui, name, x, y + (split ? 25 : 9), {
+              align: "center",
+              size: 13,
+              least: 10,
+              width: r.w - 4,
+              color: selected ? palette.text : palette.muted,
+            });
+          },
+        },
+      );
+    });
+  });
+}
+
+function drawOrder(
+  ui: CanvasUI,
+  view: Rect,
+  state: BuildLineState,
+  read: () => BuildLineState,
+  close: () => void,
+  groups: (string | undefined)[],
+  tool: BuildTool,
+  fields: ReturnType<typeof orderFields>,
+) {
+  const job = state.order!,
+    pending = state.pending;
+  const wide = view.w >= 900,
+    compact = view.h < 474;
+  const w = Math.min(view.w - 16, 392),
+    pitch = compact ? Math.min(39, Math.floor((view.h - 192) / 5)) : 50;
+  const h = 58 + 102 + 32 + pitch * 5 + (compact ? 0 : 24);
+  const frame = {
+    x: view.x + view.w - w - (wide ? 16 : 8),
+    y: view.y + (wide ? Math.min(30, view.h - h) : Math.max(0, view.h - h - 8)),
+    w,
+    h,
+  };
+  ui.windowFrame("build-line", "Crane job", frame, true, () => {}, close, {
+    draggable: false,
+    closeDisabled: pending,
+  });
+  const row = { x: frame.x + 14, y: frame.y + 56, w: w - 28, h: pitch - 6 };
+  drawGroups(ui, row, state, read, groups, tool);
+  row.y += 102;
+  const color =
+    state.tone === "problem"
+      ? palette.gold
+      : state.tone === "ok"
+        ? palette.green
+        : palette.blue;
+  drawIcon(
+    ui,
+    { ...row, w: 20, h: 20 },
+    state.tone === "problem" ? "warning" : "info",
+    { color },
+  );
+  drawText(
+    ui,
+    pending ? "Sending order…" : state.status,
+    row.x + 26,
+    row.y + 1,
+    { size: 15, least: 10, width: row.w - 26, color },
+  );
+  row.y += 30;
+  const disabled = pending || job.disabled;
+  const field = (text: string, color = palette.muted) => {
+    drawText(ui, text, row.x, row.y + row.h / 2 - 8, { size: 13, color });
+    const r = { ...row, x: row.x + 62, w: row.w - 62 };
+    row.y += pitch;
+    return r;
+  };
+  fields.crane.draw(field("CRANE"), {
+    ...job.crane,
+    label: "Crane",
+    placeholder: "No crane here",
+    disabled: pending || !job.crane.options.length,
+  });
+  fields.from.draw(field("FROM", palette.blue), {
+    ...job.from,
+    label: "From",
+    placeholder: "Choose a container",
+    disabled: disabled || !job.from.options.length,
+  });
+  fields.to.draw(field("TO", palette.gold), {
+    ...job.to,
+    label: "To",
+    placeholder: !job.from.value
+      ? "Choose a pickup first"
+      : job.to.options.length
+        ? "Container or machine input"
+        : "No matching destination",
+    disabled: disabled || !job.from.value || !job.to.options.length,
+  });
+  drawStepper(
+    ui,
+    "job-keep",
+    field("KEEP"),
+    job.keep,
+    0,
+    4294967295,
+    job.setKeep,
+    {
+      label: "Keep at pickup",
+      disabled,
+      input: {
+        value: String(job.keep),
+        maxLength: 10,
+        change: (v) => {
+          if (/^\d*$/.test(v)) job.setKeep(Math.min(4294967295, Number(v)));
+        },
+      },
+    },
+  );
+  if (!compact) {
+    drawText(
+      ui,
+      "Leave this many of each product at pickup",
+      row.x,
+      row.y + 1,
+      { size: 13, least: 11, width: row.w, color: palette.muted },
+    );
+    row.y += 24;
+  }
+  const [mode, apply] = flex(row, [1.55, 1], 8);
+  drawSegmented(ui, "job-mode", mode!, {
+    label: "Crane state",
+    value: job.on ? "on" : "paused",
+    change: (value) => job.setOn(value === "on"),
+    options: [
+      { value: "on", label: "On" },
+      { value: "paused", label: "Paused", disabled: !job.canPause },
+    ],
+    disabled,
+  });
+  drawButton(ui, "job-apply", "Apply", apply!, job.apply, {
+    variant: "primary",
+    pending,
+    disabled: disabled || !job.canApply,
+  });
+}
+
 export function drawBuildLine(
   ui: CanvasUI,
   read: () => BuildLineState,
   close: () => void,
   view: Rect,
+  fields?: ReturnType<typeof orderFields>,
 ) {
   const state = read();
   const { pending } = state;
   const tool = state.tools.find((t) => t.id === state.selected);
   const groups = [...new Set(state.tools.map((t) => t.group))];
+  if (state.order && tool)
+    return drawOrder(
+      ui,
+      view,
+      state,
+      read,
+      close,
+      groups,
+      tool,
+      fields ?? orderFields(ui),
+    );
   const grouped = groups.length > 1;
   const tools = state.tools.filter((t) => t.group === tool?.group);
   const machines = !!tool?.group;
@@ -189,6 +431,7 @@ export function drawBuildLine(
     tools.length,
     grouped,
     machines,
+    groups.length > 4,
   );
   if (panel) {
     ui.windowFrame("build-line", "Build a line", panel, true, () => {}, close, {
@@ -198,7 +441,11 @@ export function drawBuildLine(
     drawPanelTitle(
       ui,
       { x: panel.x + 16, y: panel.y + 57, w: panel.w - 32, h: 0 },
-      machines ? "Machines" : "Pieces",
+      tool?.group === "High"
+        ? "Cranes and walks"
+        : machines
+          ? "Machines"
+          : "Pieces",
     );
     let y = list.at(-1)!.y + list.at(-1)!.h + 10;
     for (const [text, most, color] of [
@@ -230,36 +477,9 @@ export function drawBuildLine(
       w: frame.w - pad * 2,
       h: 36,
     };
-    const tabs = flex(
-      row,
-      groups.map(() => 1),
-      4,
-    );
-    groups.forEach((group, i) => {
-      const choices = state.tools.filter((t) => t.group === group);
-      const choice =
-        choices.find((t) => t.family === tool?.family) ?? choices[0]!;
-      const name = group ?? "Line";
-      const label = tabs[i]!.w < 66 && group === "Medium" ? "Med." : name;
-      drawButton(
-        ui,
-        "build-group-" + name,
-        label,
-        tabs[i]!,
-        () => {
-          const now = read();
-          if (!now.pending && group !== tool?.group) now.choose(choice.id);
-        },
-        {
-          variant: "secondary",
-          selected: tool?.group === group,
-          disabled: pending,
-          description: name,
-        },
-      );
-    });
+    drawGroups(ui, row, state, read, groups, tool);
     if (tool?.group) {
-      const y = row.y + 42;
+      const y = row.y + (groups.length > 4 ? 102 : 42);
       picture(tool.picture, { x: row.x, y, w: 56, h: 56 });
       const width = row.w - 62;
       const lines = [tool.name, tool.detail, tool.text, tool.hint];
@@ -505,6 +725,7 @@ export function createBuildLineView(
   read: () => BuildLineState,
   onClose: () => void,
 ): CanvasServiceView & { close: () => boolean } {
+  let fields: ReturnType<typeof orderFields> | undefined;
   const close = () => {
     if (!read().pending) onClose();
     return true;
@@ -519,12 +740,20 @@ export function createBuildLineView(
       ui.allowScenePointer = true;
       ui.sceneKeyCodes = SCENE_KEYS;
       ui.sceneDraws = read().laying;
-      drawBuildLine(ui, read, close, {
-        x: 0,
-        y: 0,
-        w: ui.width,
-        h: ui.height,
-      });
+      // The entry canvas can give way to the game canvas while this view stays open.
+      if (fields?.ui !== ui) fields = orderFields(ui);
+      drawBuildLine(
+        ui,
+        read,
+        close,
+        {
+          x: 0,
+          y: 0,
+          w: ui.width,
+          h: ui.height,
+        },
+        fields,
+      );
     },
   };
 }

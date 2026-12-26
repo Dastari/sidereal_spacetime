@@ -15,6 +15,7 @@ import {
   createPropertyGrid,
   type PropertyGroup,
 } from "../kit/data/property-grid";
+import { createScrollArea } from "../kit/data/scroll-area";
 import { drawSegmented } from "../kit/choices/toggles";
 import { drawDeveloperPanel } from "../developer/panel";
 import type { Rect } from "../layout";
@@ -141,98 +142,94 @@ export function createShipDesigner(ui: CanvasUI) {
   });
   let side: DesignerSide = "parts";
 
-  const ship = (r: Rect, p: ShipDesignerProps) => {
-    const problem = p.problems.length
-      ? ({
-          tone: "danger",
-          title:
-            p.problems.length === 1
-              ? "This has to be solved first"
-              : `${p.problems.length} things have to be solved first`,
-          detail: p.problems.slice(0, 2).join(" "),
-        } as const)
-      : undefined;
-    const warn = problem ? calloutHeight(ui, r.w, problem) + 14 : 0,
-      noticeBox = p.notice
-        ? calloutHeight(ui, r.w, p.notice) + (p.notice.action ? 40 : 0) + 14
-        : 0,
-      needs = p.checklist
-        ? designerChecklistHeight(ui, r.w, p.checklist) + 14
-        : 0,
-      // A long list of material gives way to what the player has to read first.
-      room = r.h - warn - noticeBox - needs - (needs && NUMBERS) - PAY - 118,
-      bill = p.order && linesOf(r, p.order, room),
-      // Without money the numbers have the whole height.
-      priceY = bill ? r.y + r.h - PAY - 14 - bill.h : r.y + r.h + 10;
-    grid.draw(
-      {
-        x: r.x - 4,
-        y: r.y,
-        w: r.w + 8,
-        h: Math.max(0, priceY - r.y - warn - noticeBox - needs - 10),
-      },
-      { groups: p.numbers },
-    );
-    if (p.checklist)
-      drawDesignerChecklist(
-        ui,
-        { x: r.x, y: priceY - warn - noticeBox - needs, w: r.w },
-        p.checklist,
-      );
-    if (p.notice) {
-      const boxH = calloutHeight(ui, r.w, p.notice),
-        ny = priceY - warn - noticeBox;
-      drawCallout(
-        ui,
-        "designer-notice",
-        { x: r.x, y: ny, w: r.w, h: boxH },
-        p.notice,
-      );
-      if (p.notice.action)
-        drawButton(
-          ui,
-          "designer-notice-action",
-          p.notice.action.label,
-          { x: r.x, y: ny + boxH + 6, w: r.w, h: 32 },
-          p.notice.action.run,
-          { variant: "primary", disabled: p.notice.action.disabled },
-        );
-    }
-    if (problem)
-      drawCallout(
-        ui,
-        "designer-problem",
-        { x: r.x, y: priceY - warn, w: r.w, h: warn },
-        problem,
-      );
-    if (p.order && bill)
-      pay(r, priceY, bill.lines, p.order, !!p.problems.length);
-  };
+  const details = createScrollArea(ui, "designer-details", {
+    label: "Ship requirements and materials",
+  });
   const PAY = 48,
-    /** So much of the numbers stays over the list of what is missing. */
-    NUMBERS = 116;
+    TOTAL = 62;
   type Order = NonNullable<ShipDesignerProps["order"]>;
-  /** The end of a long list is on the page before paying. */
-  const linesOf = (r: Rect, { prices }: Order, free: number) => {
-    const room = Math.max(LINE, Math.min(free, r.h * 0.34)),
-      height = (all: readonly DesignerPriceLine[]) =>
-        all.reduce((h, line) => h + designerPriceLineHeight(line), 0);
-    let lines = prices;
-    for (let n = prices.length - 1; n >= 0 && height(lines) > room; n--)
-      lines = [
-        ...prices.slice(0, n),
-        { label: `${prices.length - n} more`, price: "" },
-      ];
-    return { lines, h: 36 + Math.max(LINE, height(lines)) + 48 };
+  const ship = (panel: Rect, p: ShipDesignerProps) => {
+    // Keep tabs and the order action outside the scrollable bill.
+    const body = { ...panel, h: panel.h - (p.order ? PAY + TOTAL : 0) };
+    details.draw(body, ({ x, y, w }) => {
+      const r = { x, y, w, h: body.h };
+      const problem = p.problems.length
+        ? ({
+            tone: "danger",
+            title:
+              p.problems.length === 1
+                ? "This has to be solved first"
+                : `${p.problems.length} things have to be solved first`,
+            detail: p.problems.slice(0, 2).join(" "),
+          } as const)
+        : undefined;
+      const warn = problem ? calloutHeight(ui, r.w, problem) + 14 : 0,
+        noticeBox = p.notice
+          ? calloutHeight(ui, r.w, p.notice) + (p.notice.action ? 40 : 0) + 14
+          : 0,
+        needs = p.checklist
+          ? designerChecklistHeight(ui, r.w, p.checklist) + 14
+          : 0,
+        bill = p.order
+          ? 36 +
+            Math.max(
+              LINE,
+              p.order.prices.reduce(
+                (h, line) => h + designerPriceLineHeight(line),
+                0,
+              ),
+            )
+          : 0,
+        // The property grid scrolls independently. Leave room for its heading and a few values.
+        numbers = Math.max(
+          p.numbers.length ? 116 : 0,
+          r.h - warn - noticeBox - needs - bill - 10,
+        ),
+        priceY = r.y + numbers + 10 + needs + noticeBox + warn;
+      if (p.numbers.length)
+        grid.draw({ ...r, h: numbers }, { groups: p.numbers });
+      if (p.checklist)
+        drawDesignerChecklist(
+          ui,
+          { x: r.x, y: priceY - warn - noticeBox - needs, w: r.w },
+          p.checklist,
+        );
+      if (p.notice) {
+        const boxH = calloutHeight(ui, r.w, p.notice),
+          ny = priceY - warn - noticeBox;
+        drawCallout(
+          ui,
+          "designer-notice",
+          { x: r.x, y: ny, w: r.w, h: boxH },
+          p.notice,
+        );
+        if (p.notice.action)
+          drawButton(
+            ui,
+            "designer-notice-action",
+            p.notice.action.label,
+            { x: r.x, y: ny + boxH + 6, w: r.w, h: 32 },
+            p.notice.action.run,
+            { variant: "primary", disabled: p.notice.action.disabled },
+          );
+      }
+      if (problem)
+        drawCallout(
+          ui,
+          "designer-problem",
+          { x: r.x, y: priceY - warn, w: r.w, h: warn },
+          problem,
+        );
+      if (p.order) drawBill(r, priceY, p.order);
+      return priceY - r.y + bill;
+    });
+    if (p.order) pay(panel, p.order, !!p.problems.length);
   };
-  const pay = (
+  const drawBill = (
     r: Rect,
     priceY: number,
-    lines: readonly DesignerPriceLine[],
-    { heading, totalLabel, total, label: button, danger, review }: Order,
-    blocked: boolean,
+    { heading, prices: lines }: Order,
   ) => {
-    const foot = r.y + r.h - PAY;
     drawSectionHeading(
       ui,
       { x: r.x, y: priceY, w: r.w, h: 24 },
@@ -246,7 +243,14 @@ export function createShipDesigner(ui: CanvasUI) {
       });
     for (const line of lines)
       y += drawDesignerPriceLine(ui, { x: r.x, y, w: r.w }, line);
-    y = foot - 14 - 38;
+  };
+  const pay = (
+    r: Rect,
+    { totalLabel, total, label: button, danger, review }: Order,
+    blocked: boolean,
+  ) => {
+    const foot = r.y + r.h - PAY,
+      y = foot - TOTAL + 10;
     drawSeparator(ui, { x: r.x, y: y - 8, w: r.w, h: 1 });
     drawText(ui, totalLabel ?? "To pay", r.x, y + 4, {
       size: 18,

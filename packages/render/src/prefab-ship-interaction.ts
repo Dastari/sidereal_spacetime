@@ -227,10 +227,7 @@ export function createImpactFlash(
   shipRoot: TransformNode,
   clock: () => number = () => performance.now(),
 ) {
-  const material = new StandardMaterial("prefab-impact-flash", scene);
-  material.disableLighting = true;
-  material.emissiveColor = new Color3(0.45, 1, 0.55);
-  material.diffuseColor = Color3.Black();
+  let material: StandardMaterial | undefined;
   const live: {
     meshes: AbstractMesh[];
     start: number;
@@ -263,6 +260,12 @@ export function createImpactFlash(
     meshes: () => live.flatMap((f) => f.meshes),
     /** Play a flash at ship-local (x, y), `heightM` above the deck floor top. */
     play(x: number, y: number, heightM: number) {
+      if (!material) {
+        material = new StandardMaterial("prefab-impact-flash", scene);
+        material.disableLighting = true;
+        material.emissiveColor = new Color3(0.45, 1, 0.55);
+        material.diffuseColor = Color3.Black();
+      }
       const at = new Vector3(x, FLOOR_TOP_M + heightM, -y);
       const core = CreateSphere(
         "prefab-impact-core",
@@ -300,7 +303,7 @@ export function createImpactFlash(
       scene.onBeforeRenderObservable.remove(observer);
       for (const fx of live) for (const m of fx.meshes) m.dispose();
       live.length = 0;
-      material.dispose();
+      material?.dispose();
     },
   };
 }

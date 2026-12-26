@@ -678,7 +678,7 @@ function carve(
     form = formOf(ctx, rock, state),
     { grid, left } = form,
     aim = { x: beam.aimX, y: beam.aimY },
-    respawnSeconds = field.respawnSeconds ?? DEFAULT_FIELD_RESPAWN_SECONDS;
+    respawnSeconds = field?.respawnSeconds ?? DEFAULT_FIELD_RESPAWN_SECONDS;
   let owedKg = beam.owedKg,
     pieces: string[] = [],
     after: typeof state = state;
@@ -876,7 +876,7 @@ export function stepShipMiningBeams(ctx: Context): number {
         live.systemId,
         rock,
         now,
-        field.respawnSeconds ?? DEFAULT_FIELD_RESPAWN_SECONDS,
+        field?.respawnSeconds ?? DEFAULT_FIELD_RESPAWN_SECONDS,
       );
       for (const other of [...beams.by_rock.filter(live.rockId)]) {
         endBeam(ctx, other);
@@ -957,7 +957,7 @@ export function stepShipMiningBeams(ctx: Context): number {
 
     const pieces = breakRock(ctx.db, live.systemId, rock, form, updatedVeins, {
       nowMicros: now,
-      respawnSeconds: field.respawnSeconds ?? DEFAULT_FIELD_RESPAWN_SECONDS,
+      respawnSeconds: field?.respawnSeconds ?? DEFAULT_FIELD_RESPAWN_SECONDS,
       round: updatedState.respawnCount,
       blocked: placeTaken(ctx, live.systemId, rock),
     });
@@ -967,7 +967,7 @@ export function stepShipMiningBeams(ctx: Context): number {
         live.systemId,
         rock,
         now,
-        field.respawnSeconds ?? DEFAULT_FIELD_RESPAWN_SECONDS,
+        field?.respawnSeconds ?? DEFAULT_FIELD_RESPAWN_SECONDS,
       );
       for (const other of [...beams.by_rock.filter(live.rockId)])
         goOnWith(ctx, beamOf(other), pieces, now);
@@ -981,7 +981,7 @@ export function stepShipMiningBeams(ctx: Context): number {
         live.systemId,
         rock,
         now,
-        field.respawnSeconds ?? DEFAULT_FIELD_RESPAWN_SECONDS,
+        field?.respawnSeconds ?? DEFAULT_FIELD_RESPAWN_SECONDS,
       );
       // One command works through all pieces of a rock that are in reach.
       const others = otherPieces(ctx, live.systemId, rock);

@@ -34,6 +34,7 @@ import { openShipBench, type BenchShip, type ShipBenchHost } from "./bench";
 import { createShipDesign, type ShipDesign } from "./design";
 import { counterPrices, createReviewLock } from "./prices";
 import {
+  queueChange,
   queueConfirmView,
   queuePanelView,
   type ShipBuildQueueRow,
@@ -193,6 +194,7 @@ export function openShipBuilder(
   const take = (next: BuilderShip) => {
     designs.set(ship.shipId, { revision: ship.revision, design });
     const kept = designs.get(next.shipId);
+    if (ship.shipId !== next.shipId) cancelledByUser = false;
     ship = next;
     design = kept?.revision === next.revision ? kept.design : designOf(next);
     designs.set(next.shipId, { revision: next.revision, design });
@@ -839,8 +841,7 @@ export function openShipBuilder(
     });
   }
   let lastPurse = host.purse();
-  let lastQueueKey = "";
-  let hadQueue = !!activeQueue();
+  let previousQueue = activeQueue();
   const timer = setInterval(() => {
     if (!pending && !activeQueue() && !document.hidden) walkWhenResting();
     const nextPurse = host.purse();
@@ -849,23 +850,13 @@ export function openShipBuilder(
       bench.ui.invalidate();
     }
     const q = activeQueue();
-    const qKey = q
-      ? `${q.revision}:${q.currentStep}:${q.status}:${q.statusReason}`
-      : "";
+    const change = queueChange(previousQueue, ship.shipId, q);
+    previousQueue = q;
     if (q) {
-      if (qKey !== lastQueueKey) {
-        const stepChanged = lastQueueKey !== "";
-        lastQueueKey = qKey;
-        bench.ui.invalidate();
-        if (stepChanged) void readAgain();
-      } else {
-        // Keep countdown ticking smoothly every second.
-        bench.ui.invalidate();
-      }
-      hadQueue = true;
-    } else if (hadQueue) {
-      hadQueue = false;
-      lastQueueKey = "";
+      // Keep the countdown ticking even when the step has not changed.
+      bench.ui.invalidate();
+      if (change === "changed") void readAgain();
+    } else if (change === "ended") {
       if (!cancelledByUser) {
         bench.toasts.push({
           tone: "success",

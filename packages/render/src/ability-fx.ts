@@ -536,8 +536,7 @@ export function createPartMark(
       | { target: string; box: TransformNode; ring: Mesh; sizeM: number }
       | undefined,
     wanted: string | undefined;
-  const fill = throughWalls(scene, "part-mark", "#ff5a36"),
-    edge = throughWalls(scene, "part-mark-frame", "#ff5a36");
+  let paints: { fill: StandardMaterial; edge: StandardMaterial } | undefined;
   const clear = () => {
     mark?.box.dispose();
     mark = undefined;
@@ -554,6 +553,10 @@ export function createPartMark(
         (o) => o.id === objectId,
       );
       if (!part) return;
+      const { fill, edge } = (paints ??= {
+        fill: throughWalls(scene, "part-mark", "#ff5a36"),
+        edge: throughWalls(scene, "part-mark-frame", "#ff5a36"),
+      });
       const [ox, oy] = prefabOrigin(ship.doc),
         { min, max } = part,
         box = framePart(
@@ -590,8 +593,8 @@ export function createPartMark(
     const beat = reducedMotion()
       ? 0.5
       : 0.5 + 0.5 * Math.sin((performance.now() / 250) * Math.PI);
-    fill.alpha = 0.12 + 0.2 * beat;
-    edge.alpha = 0.7 + 0.3 * beat;
+    paints!.fill.alpha = 0.12 + 0.2 * beat;
+    paints!.edge.alpha = 0.7 + 0.3 * beat;
   };
   const observer = scene.onBeforeRenderObservable.add(place);
   return {
@@ -604,8 +607,8 @@ export function createPartMark(
     dispose() {
       scene.onBeforeRenderObservable.remove(observer);
       clear();
-      fill.dispose();
-      edge.dispose();
+      paints?.fill.dispose();
+      paints?.edge.dispose();
     },
   };
 }

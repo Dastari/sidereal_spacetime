@@ -3,6 +3,19 @@
  * grid of a cargo room. The rules are those of the server, which checks the whole
  * plan again and takes the price. Nothing changes until it has answered.
  */
+import { actionText, nameText } from "@sidereal/canvas-ui/kit";
+import {
+  cranesOf,
+  isOverhead,
+  assembly,
+  machineEnds,
+  readCranes,
+} from "@sidereal/sim/factory-overhead";
+import { cargoContainerSpec } from "@sidereal/sim/cargo-containers";
+import { manufacturingCatalog } from "@sidereal/content/manufacturing";
+import { recipeOf, type FloorState } from "@sidereal/sim/factory-floor";
+import { craneReaches } from "@sidereal/sim/crane";
+import { standsOnCargoGrid } from "@sidereal/sim/grid-storage";
 import { gameAudio } from "./game-audio";
 import { constructionInstances } from "@sidereal/net/visited-ship";
 import {
@@ -86,7 +99,7 @@ export interface BuildLineHost {
   blocked(): boolean;
 }
 
-type Tool = BuildKind | "take";
+type Tool = BuildKind | "take" | "unmount" | "job";
 const goodsName = (id: string, n: number) => {
   const name = (inventoryDefinition(id)?.name ?? id).toLowerCase();
   return n === 1 || / ore$/.test(name) ? name : name + "s";
@@ -187,7 +200,55 @@ const machines: BuildTool[] = BUILD_KINDS.filter(isMachineKind).map((id) => {
           : "Albatross freight lock bay",
   };
 });
-const allTools = [...TOOLS, ...machines];
+const high: BuildTool[] = [
+  {
+    id: "bridge",
+    name: "Bridge crane",
+    group: "High",
+    icon: "move",
+    detail: "6 × 6 m · 24 kW · lifts 1,000 kg",
+    text: shortPrice(BUILD_PRICES.bridge),
+  },
+  {
+    id: "jib",
+    name: "Jib crane",
+    group: "High",
+    icon: "rotate-cw",
+    detail: "4 m reach · 8 kW · lifts 300 kg",
+    text: shortPrice(BUILD_PRICES.jib),
+  },
+  {
+    id: "walk",
+    name: "Narrow walk",
+    group: "High",
+    icon: "layers",
+    detail: "3 × 1 m · steep stairs and rails",
+    text: shortPrice(BUILD_PRICES.walk),
+  },
+  {
+    id: "stairs",
+    name: "Wide walk",
+    group: "High",
+    icon: "layers",
+    detail: "3 × 2 m · stairs and rails",
+    text: shortPrice(BUILD_PRICES.stairs),
+  },
+  {
+    id: "unmount",
+    name: "Take down",
+    group: "High",
+    icon: "trash",
+    text: "Return all materials for this walkway or crane",
+  },
+  {
+    id: "job",
+    name: "Crane job",
+    group: "Job",
+    icon: "crate",
+    text: "Pick up from a cargo grid",
+  },
+];
+const allTools = [...TOOLS, ...machines, ...high];
 /** Where belts of each level lie. */
 const LEVELS = [
   "On the deck",
@@ -202,6 +263,10 @@ const NOTES = {
 } as const;
 
 const pieceNames = {
+  bridge: ["a bridge crane", "bridge cranes"],
+  jib: ["a jib crane", "jib cranes"],
+  walk: ["a narrow walkway", "narrow walkways"],
+  stairs: ["a wide walkway", "wide walkways"],
   belt: ["1 belt", "belts"],
   ramp: ["a ramp or lift", "ramps or lifts"],
   splitter: ["a splitter", "splitters"],
@@ -272,6 +337,7 @@ function looseText({ layout, added }: BuildDraft) {
 }
 const only = (layout: FactoryLayout, ids: ReadonlySet<string>) => ({
   ...layout,
+  overhead: layout.overhead?.filter((a) => ids.has(a.id)),
   tanks: layout.tanks?.filter(({ id }) => ids.has(id)),
   pieces: layout.pieces.filter(({ id }) => ids.has(id)),
   machines: layout.machines.filter(({ id }) => ids.has(id)),
@@ -279,7 +345,8 @@ const only = (layout: FactoryLayout, ids: ReadonlySet<string>) => ({
 });
 /** A piece by itself, for a place where it cannot be. */
 function alone(edit: BuildEdit): Partial<FactoryLayout> {
-  if (edit.do === "take" || edit.do === "tank") return {};
+  if (edit.do === "take" || edit.do === "tank" || edit.do === "unmount")
+    return {};
   if ("level" in edit) {
     const { do: kind, x, y, level, turns } = edit;
     const piece = { id: "not", x, y, level, turns };
@@ -309,6 +376,8 @@ function alone(edit: BuildEdit): Partial<FactoryLayout> {
   }
   const spot = { id: "not", x: edit.x, y: edit.y, turns: edit.turns };
   if (edit.do === "crate") return { stores: [spot] };
+  if (isOverhead(edit.do))
+    return { overhead: [assembly(edit.do, "not", edit.x, edit.y, edit.turns)] };
   const { facility, size } = BUILD_MACHINES[edit.do];
   return { machines: [{ ...spot, facility, size }] };
 }
@@ -403,6 +472,7 @@ export function openBuildLineService(
     return ship;
   }
   type Place = {
+    instanceId: string;
     room: BuildRoom;
     deckId: string;
     site: BuildSite;
@@ -435,7 +505,7 @@ export function openBuildLineService(
     const room = rooms.find((r) => !elevation && inBox(r, localX, localY));
     if (!room) return "Go into a cargo room to build a line";
     const lines = [...db.visibleFactoryLines.iter()]
-      .filter((row) => row.deckId === deckId)
+      .filter((row) => row.instanceId === actor.shipId && row.deckId === deckId)
       .map((row) => ({
         row,
         layout: JSON.parse(row.layoutJson) as FactoryLayout,
@@ -449,6 +519,8 @@ export function openBuildLineService(
     );
     const crates = shipCargoRows(connection, actor.shipId, deckId);
     const key = JSON.stringify([
+      actor.shipId,
+      deckId,
       room.id,
       read.document?.length,
       read.furnishings,
@@ -459,7 +531,9 @@ export function openBuildLineService(
     const now = performance.now();
     // Somebody who walks changes it many times in a second.
     const walking =
-      place?.room.id === room.id &&
+      place?.instanceId === actor.shipId &&
+      place.deckId === deckId &&
+      place.room.id === room.id &&
       place.seenJson === (mine?.row.layoutJson ?? "") &&
       now - placedMs < 250;
     if (place && (key === placeKey || walking)) return place;
@@ -505,6 +579,7 @@ export function openBuildLineService(
       );
     else if (!fits.has(room.id)) fits.set(room.id, NOTES[roomFits(site)]);
     place = {
+      instanceId: actor.shipId,
       room,
       deckId,
       site,
@@ -531,7 +606,11 @@ export function openBuildLineService(
     Math.floor(y),
   ];
   const isDeckFixture = (t: Tool) =>
-    t === "crate" || t === "tank" || Object.hasOwn(BUILD_MACHINES, t);
+    isOverhead(t) ||
+    t === "unmount" ||
+    t === "crate" ||
+    t === "tank" ||
+    Object.hasOwn(BUILD_MACHINES, t);
   /** Crates, tanks and machines always stand on the deck. */
   const levelNow = () => (isDeckFixture(tool) ? 0 : level);
   const beltEnd = ([x, y]: StationPoint, on: number): BeltEnd =>
@@ -546,6 +625,9 @@ export function openBuildLineService(
       return undefined;
     const at = lineAt(now, pointer);
     const [x, y] = cell(at);
+    if (tool === "job") return;
+    if (tool === "unmount") return { do: tool, x, y };
+    if (isOverhead(tool)) return { do: tool, x, y, turns };
     if (tool === "take")
       return pieceAt(layout, x, y) ? { do: "take", x, y, level } : undefined;
     if (tool === "belt")
@@ -639,6 +721,7 @@ export function openBuildLineService(
         ),
         not: {
           ...gone,
+          overhead: [...(gone.overhead ?? []), ...(wrong.overhead ?? [])],
           pieces: [...gone.pieces, ...(wrong.pieces ?? [])],
           machines: [...gone.machines, ...(wrong.machines ?? [])],
           stores: [...gone.stores, ...(wrong.stores ?? [])],
@@ -722,6 +805,294 @@ export function openBuildLineService(
   }
   const laying = () => !!pressed && tool === "belt";
   const nextLevel = () => (level = (level + 1) % BUILD_LEVELS);
+  let selectedCrane = "",
+    editing = "",
+    from = "",
+    to = "",
+    keep = 0,
+    on = true;
+  let routeKey = "",
+    routePlan: LinePlan | undefined,
+    catalog: ReturnType<typeof manufacturingCatalog> | undefined;
+  function jobPanel(
+    now: Place,
+    base: Pick<
+      BuildLineState,
+      | "pending"
+      | "laying"
+      | "level"
+      | "turn"
+      | "clear"
+      | "build"
+      | "choose"
+      | "selected"
+      | "tools"
+    >,
+  ): BuildLineState {
+    const line = [...db.visibleFactoryLines.iter()].find(
+      (l) =>
+        l.instanceId === now.instanceId &&
+        l.deckId === now.deckId &&
+        l.x === now.site.at[0] &&
+        l.y === now.site.at[1],
+    );
+    const cranes = cranesOf(now.site.layout),
+      crane = cranes.find((c) => c.id === selectedCrane) ?? cranes[0];
+    const row = readCranes(line?.cranesJson).find((r) => r.id === crane?.id);
+    const key = JSON.stringify([line?.id, crane?.id, row?.job, row?.on]);
+    if (key !== editing) {
+      editing = key;
+      from = row?.job?.from ?? "";
+      to = row?.job?.to ?? "";
+      keep = row?.job?.keep ?? 0;
+      on = row?.on ?? true;
+    }
+    const crates =
+      ship && line && crane
+        ? shipCargoRows(connection, line.instanceId, line.deckId).flatMap(
+            (c) => {
+              if (!standsOnCargoGrid(ship!.doc, 0, c)) return [];
+              const [b] = cargoBoxes(ship!.doc, [{ ...c, baseZM: 0 }]);
+              if (!b) return [];
+              const at: StationPoint = [
+                (b.x0 + b.x1) / 2 - line.x,
+                (b.y0 + b.y1) / 2 - line.y,
+              ];
+              if (!craneReaches(crane, at)) return [];
+              const spec = cargoContainerSpec(c.sizeClass)!;
+              const automatic =
+                !c.label ||
+                c.label === spec.displayName ||
+                (c.label.startsWith(spec.displayName + " ") &&
+                  /^\d+$/.test(c.label.slice(spec.displayName.length + 1)));
+              const label = automatic
+                ? nameText(spec.displayName) +
+                  " · " +
+                  c.x +
+                  ", " +
+                  c.y +
+                  (c.baseZM ? " · " + c.baseZM + " m" : "")
+                : nameText(c.label);
+              return [
+                {
+                  value: c.id,
+                  label,
+                  spot: {
+                    at,
+                    width: b.x1 - b.x0,
+                    depth: b.y1 - b.y0,
+                    height: c.baseZM + spec.heightM,
+                  },
+                },
+              ];
+            },
+          )
+        : [];
+    const stock = [...db.ownBuildingMetal.iter()].find(
+      (c) => c.containerId === from,
+    );
+    const goods: Bill = stock ? JSON.parse(stock.goodsJson) : {};
+    const floor: FloorState | undefined = line?.stateJson
+      ? JSON.parse(line.stateJson)
+      : undefined;
+    const ports = machineEnds(now.site.layout).flatMap((p) => {
+      if (!crane || !craneReaches(crane, p.at)) return [];
+      const plant = floor?.plants[p.lane];
+      const inputs =
+        plant && recipeOf((catalog ??= manufacturingCatalog()), plant)?.inputs;
+      const accepts =
+        !!inputs &&
+        !floor?.broken?.includes(p.machine.id) &&
+        (!stock || Object.keys(goods).some((id) => inputs[id]));
+      const name =
+        nameText(machineName(p.machine.facility, p.machine.size)) +
+        " " +
+        (p.index + 1);
+      return [
+        {
+          value: p.id,
+          label: name + " · input " + (p.port + 1),
+          name,
+          accepts,
+          spot: { at: p.at, width: 0.6, depth: 0.6, height: 0.65 },
+        },
+      ];
+    });
+    const targets = [
+      ...crates.filter((c) => c.value !== from),
+      ...ports.filter(
+        (p) => p.accepts || (p.value === row?.job?.to && from === row.job.from),
+      ),
+    ];
+    const source = crates.find((c) => c.value === from),
+      target = targets.find((c) => c.value === to);
+    const route = crane && { crane, from: source?.spot, to: target?.spot };
+    const stamp = JSON.stringify([line?.id, now.site.at, route]);
+    if (routeKey !== stamp) {
+      routeKey = stamp;
+      const blank = only(now.site.layout, new Set());
+      routePlan = route
+        ? {
+            deckId: now.deckId,
+            x: now.site.at[0],
+            y: now.site.at[1],
+            room: now.room,
+            add: blank,
+            not: blank,
+            route,
+          }
+        : undefined;
+    }
+    show(routePlan);
+    const blocked = edits.length
+      ? "Finish the build plan first"
+      : !crane
+        ? "Build a crane first"
+        : !line?.mayOrder
+          ? "Only the owner may order a crane"
+          : !crates.length
+            ? "No cargo grid containers within reach"
+            : "";
+    const pickup =
+      crates.find((c) => c.value === row?.job?.from)?.label ?? "pickup";
+    const destination =
+      crates.find((c) => c.value === row?.job?.to)?.label ??
+      ports.find((p) => p.value === row?.job?.to)?.name ??
+      "destination";
+    const status =
+      refused ||
+      blocked ||
+      (row?.note === "Destination full"
+        ? destination + " is full"
+        : row?.note === "Waiting for goods above the amount to keep"
+          ? actionText("Waiting for goods at", pickup)
+          : row?.note === "Input full or waiting for a matching order"
+            ? destination + " needs space or an order"
+            : row?.note ||
+              (!row
+                ? !source
+                  ? "Choose a pickup and destination"
+                  : !target
+                    ? "Choose a destination"
+                    : "Ready to start"
+                : row.run.stage === "carry"
+                  ? actionText("Carrying goods to", destination)
+                  : row.run.stage === "fetch"
+                    ? actionText("Picking up from", pickup)
+                    : row.run.stage === "back"
+                      ? "Raising the hook"
+                      : "Ready"));
+    const changed =
+      !row?.job ||
+      row.job.from !== from ||
+      row.job.to !== to ||
+      row.job.keep !== keep;
+    const canPause = !!row && !changed;
+    const canApply = on
+      ? !!source && !!target && (changed || !row?.on)
+      : canPause && !!row?.on;
+    const send = async () => {
+      const [state] = db.ownInventoryState.iter();
+      if (
+        !state ||
+        !canApply ||
+        !line ||
+        !crane ||
+        pending ||
+        edits.length ||
+        !line.mayOrder
+      )
+        return;
+      pending = true;
+      try {
+        await reducers.setFactoryCrane({
+          lineId: line.id,
+          craneId: crane.id,
+          fromId: from,
+          toId: to,
+          keep,
+          on,
+          goods: "",
+          seenJson: line.layoutJson,
+          expectedRevision: state.revision,
+          operationId: createOperationId(),
+        });
+        editing = "";
+      } catch (e) {
+        refused = e instanceof Error ? e.message : String(e);
+      } finally {
+        pending = false;
+        if (!disposed) invalidate();
+      }
+    };
+    return {
+      ...base,
+      order: {
+        crane: {
+          value: crane?.id ?? "",
+          options: cranes.map((c, i) => ({
+            value: c.id,
+            label: nameText(
+              (c.kind === "bridge" ? "Bridge crane" : "Jib crane") +
+                " " +
+                (i + 1),
+            ),
+          })),
+          change: (id) =>
+            change(() => {
+              selectedCrane = id;
+            }),
+        },
+        from: {
+          value: source?.value ?? "",
+          options: crates,
+          change: (id) =>
+            change(() => {
+              from = id;
+              to = "";
+              on = true;
+            }),
+        },
+        to: {
+          value: target?.value ?? "",
+          options: targets,
+          change: (id) =>
+            change(() => {
+              to = id;
+              on = true;
+            }),
+        },
+        keep,
+        setKeep: (n) =>
+          change(() => {
+            keep = n;
+            on = true;
+          }),
+        on,
+        setOn: (v) =>
+          change(() => {
+            on = v;
+          }),
+        canPause,
+        disabled: !!blocked,
+        canApply,
+        apply: () => void send(),
+      },
+      status,
+      tone:
+        refused || blocked || (row?.note && row.on)
+          ? "problem"
+          : row?.on
+            ? "ok"
+            : "idle",
+      price: "",
+      metal: "",
+      note: "",
+      planned: false,
+      canBuild: false,
+      plan: "",
+    };
+  }
   function state(): BuildLineState {
     const now = here();
     const base = {
@@ -754,6 +1125,7 @@ export function openBuildLineService(
         canBuild: false,
       };
     }
+    if (tool === "job") return jobPanel(now, base);
     const { draft, loose, hover, problem, plan } = planned(now);
     show(plan);
     const { added, removed } = draft!;
@@ -841,7 +1213,14 @@ export function openBuildLineService(
     e.preventDefault();
   };
   const down = (e: PointerEvent) => {
-    if (e.button !== 0 || pressed || host.blocked() || pending || !aim(e))
+    if (
+      tool === "job" ||
+      e.button !== 0 ||
+      pressed ||
+      host.blocked() ||
+      pending ||
+      !aim(e)
+    )
       return;
     stop(e);
     pressed = { id: e.pointerId, at: pointer!, level };
