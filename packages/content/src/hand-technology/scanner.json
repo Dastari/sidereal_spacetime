@@ -1,0 +1,69 @@
+{
+  "id": "scanner",
+  "bytes": 27831,
+  "sha256": "a0bfc48edc286ea0c2fa6cb653174395eaf0be23dc01449a44fe743e226bacd9",
+  "pieces": [
+    {
+      "file": "scanner.bin",
+      "bytes": 54184,
+      "sha256": "cb5e9b2c9ec64288b8e07158a7b5da7a4ea04607c19d4d1d2c8eafaf79acedaf"
+    },
+    {
+      "file": "scanner.lod1.bin",
+      "bytes": 22640,
+      "sha256": "57e48b4d6a75a1fd3b395e284c7febd5cddbb8f37304f2091a7d01fa83ebb22a"
+    },
+    {
+      "file": "scanner.t2.glb",
+      "bytes": 21704,
+      "sha256": "6e014a0d62972ff671772221b2596d0d4b90da8f1ba5f847f8d1d7b340398bea",
+      "triangles": 1018,
+      "icon": "scanner.t2.webp"
+    },
+    {
+      "file": "scanner.t2.lod1.glb",
+      "bytes": 14204,
+      "sha256": "e63e8b282ef7fa2257721f792d72d6e7aaceafd8cf1e37e74a0ad357d2e4a3f1",
+      "triangles": 386
+    },
+    {
+      "file": "scanner.t3.glb",
+      "bytes": 27984,
+      "sha256": "b7c0afd2d899cd451ad2c4b7883558cc98e065a399f05affe5b76d0103efa0d8",
+      "triangles": 1098,
+      "icon": "scanner.t3.webp"
+    },
+    {
+      "file": "scanner.t3.lod1.glb",
+      "bytes": 15692,
+      "sha256": "f991bc408991c7b5f92685783a1d858bfe82f3ee85e1dff35ee90bffb7018f08",
+      "triangles": 398
+    },
+    {
+      "file": "scanner.t4.glb",
+      "bytes": 29344,
+      "sha256": "f50e7fff5b4a327b72d3f924947ae34366133191550c41ae3a6b40b3c17bc326",
+      "triangles": 1118,
+      "icon": "scanner.t4.webp"
+    },
+    {
+      "file": "scanner.t4.lod1.glb",
+      "bytes": 16444,
+      "sha256": "8ae8139c942ade059b20e662c60d85ab87cca8c47006ab5e6ce77615ea52d366",
+      "triangles": 410
+    },
+    {
+      "file": "scanner.t5.glb",
+      "bytes": 33244,
+      "sha256": "0b41758a709c85fc0cb241927b4b15662c46aace1e9ca88b17b8be537763c45d",
+      "triangles": 1170,
+      "icon": "scanner.t5.webp"
+    },
+    {
+      "file": "scanner.t5.lod1.glb",
+      "bytes": 16472,
+      "sha256": "e34a03dc8ef8e7a6031c8ff21c9c95a18fbc92fc45d6220a1dc07037c2aa15e5",
+      "triangles": 410
+    }
+  ]
+}

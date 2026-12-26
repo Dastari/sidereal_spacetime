@@ -161,32 +161,36 @@ test("Sentinel can black-start, feed and cool all four guns from real modules", 
   }
 });
 
-test.each([
-  RJ_MARAUDER_PIN,
-  FED_BASTION_PIN,
-  AU_LUMEN_PIN,
-  FED_SHUTTLE_PIN,
-  FED_WAYFARER_PLAN_PIN,
-  RJ_MARAUDER_PLAN_PIN,
-  ...SHIP_PLAN_PINS,
-])(
-  "operator-issued $prefabId has a pinned flight definition and blueprint",
+test(
+  "every ship that an operator issues has a pinned flight definition and blueprint",
   HEAVY,
-  (pin) => {
-    const template = trustedPrefabTemplate(pin.prefabId);
-    expect(template.snapshot.sha256).toBe(pin.blueprintSha256);
-    expect(template.catalogRevision).toBe(pin.catalogRevision);
-    expect(
-      flightDefinitionCatalogHash(
-        prefabFlightModel(template.prefab, defaultPrefabComponentCatalog())
-          .catalog,
-      ),
-    ).toBe(pin.flightDefinitionSha256);
-    expect(prefabShipSpawner(pin.prefabId)).toMatchObject({
-      blueprintSha256: pin.blueprintSha256,
-      legacy: false,
-    });
-  },
+  () =>
+    every(
+      [
+        RJ_MARAUDER_PIN,
+        FED_BASTION_PIN,
+        AU_LUMEN_PIN,
+        FED_SHUTTLE_PIN,
+        FED_WAYFARER_PLAN_PIN,
+        RJ_MARAUDER_PLAN_PIN,
+        ...SHIP_PLAN_PINS,
+      ],
+      (pin) => {
+        const template = trustedPrefabTemplate(pin.prefabId);
+        expect(template.snapshot.sha256).toBe(pin.blueprintSha256);
+        expect(template.catalogRevision).toBe(pin.catalogRevision);
+        expect(
+          flightDefinitionCatalogHash(
+            prefabFlightModel(template.prefab, defaultPrefabComponentCatalog())
+              .catalog,
+          ),
+        ).toBe(pin.flightDefinitionSha256);
+        expect(prefabShipSpawner(pin.prefabId)).toMatchObject({
+          blueprintSha256: pin.blueprintSha256,
+          legacy: false,
+        });
+      },
+    ),
 );
 
 test(

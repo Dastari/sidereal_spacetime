@@ -615,7 +615,7 @@ export function createQuestLog(
           ui,
           v,
           y,
-          past.state === "done" ? "What it paid" : "What it pays",
+          past.state === "done" ? "Base reward" : "What it pays",
         );
         y += drawReward(ui, { ...v, y, h: 0 }, past.reward) + 10;
         return past.again

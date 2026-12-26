@@ -203,6 +203,34 @@ const GUN_FILES = new Map([
 const handFile = (name: string, level: number, far: boolean) =>
   `items/tech/${name}.t${level}${far ? ".lod1" : ""}.glb`;
 const handModelsById = new Set([
+  "stockade-ballistic",
+  "escarp-ballistic",
+  "abutment-ballistic",
+  "cairn-ballistic",
+  "palisade-ballistic",
+  "parapet-ballistic",
+  "merlon-ballistic",
+  "embrasure-ballistic",
+
+  "bulkhead-ballistic",
+  "sluice-ballistic",
+  "portcullis-ballistic",
+  "buttress-ballistic",
+  "barbican-ballistic",
+
+  "bastion-ballistic",
+  "redoubt-ballistic",
+  "glacis-ballistic",
+  "casemate-ballistic",
+
+  "medgun",
+  "stun-gun",
+  "grapple",
+  "multi-tool",
+  "welder",
+  "scanner",
+  "sample-scanner",
+
   "drover-ballistic",
   "turnstile-ballistic",
   "outrider-ballistic",

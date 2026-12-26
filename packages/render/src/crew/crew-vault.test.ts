@@ -15,6 +15,7 @@ import {
   type Vault,
 } from "@sidereal/sim/vault";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { every } from "@sidereal/content/test-every";
 import { createVaultRun } from "./vault-run";
 import { createVoxelCrewVisual } from "./voxel-crew";
 import { drawNothing } from "./crew-test-support";
@@ -77,120 +78,131 @@ describe("a body going over an obstacle", () => {
     engine.dispose();
   });
 
-  it.each([
-    ["climbs over cover", vaultOf(false, 0.45, 1, COVER_HEIGHT_M)],
-    ["climbs over thin cover", vaultOf(false, 0.4, 0.7, COVER_HEIGHT_M)],
-    ["climbs over a low crate", vaultOf(false, 0.35, 0.5, 0.5)],
-    ["leaps over cover", vaultOf(true, 0.9, 0.7, COVER_HEIGHT_M)],
-    ["swings over a low wall", vaultOf(false, 0.4, 0.2, COVER_HEIGHT_M)],
-    ["swings over a couch from the front", couch(false, 0.45, false)],
-    ["swings over a couch from behind", couch(false, 0.4, true)],
-    ["steps over a pair of couches", vaultOf(false, 0.4, 1.98, 0.82)],
-    [
-      "steps over their backs",
-      { ...vaultOf(false, 0.4, 1.98, 0.8), highNearM: 1.04, highFarM: 1.74 },
-    ],
-    ["leaps over a pair of couches", vaultOf(true, 1, 1.98, 0.82)],
-    ["leaps over a couch", couch(true, 1, false)],
-    ["swings over a belt", belt(false, 0.4)],
-    ["leaps over a belt", belt(true, 0.9)],
-    ["steps over a bench", vaultOf(false, 0.4, 0.8, 0.3)],
-    ["leaps over a deep bench", vaultOf(true, 1.1, 1.2, 1)],
-  ])("%s without passing through it", async (_name, over) => {
-    const crew = await createVoxelCrewVisual(
-      scene,
-      new TransformNode("deck", scene),
-      bytes(crewStudyUrl(CREW_STUDY.body.file)),
-      {
-        faceAtlas: false,
-        studyAnimation: bytes(crewStudyUrl(CREW_STUDY.animation.file)),
-        gaitAnimation: bytes(crewGaitUrl(CREW_GAITS.file)),
-      },
-    );
-    const running = over.quick
-      ? { moving: true, sprinting: true, speed: 1, mps: SPRINT_SPEED_MPS }
-      : { moving: false };
-    let y = 0;
-    const step = (motion: object) => {
-      crew.root.position.z = -y;
-      crew.update({ reducedMotion: false, ...motion } as never);
-      scene.render();
-    };
-    for (let i = 0; i < 40; i++) {
-      if (over.quick) y += SPRINT_SPEED_MPS * DT;
-      step(running);
-    }
-    const headM = () =>
-      crew.joints.get("head")!.computeWorldMatrix(true).getTranslation().y;
-    const start = y,
-      upright = headM(),
-      whole = vaultSeconds(over);
-    const parts = [
-      "pelvis",
-      "chest",
-      "head",
-      "hand.L",
-      "hand.R",
-      "foot.L",
-      "foot.R",
-      "shin.L",
-      "shin.R",
-    ];
-    let last: Vector3[] | undefined,
-      rates: Vector3[] | undefined,
-      jump = 0,
-      highest = 0,
-      worst = "";
-    for (let t = 0; t < whole; t += DT) {
-      y = start + vaultPlace(over, t).y;
-      step({ moving: false, vault: { over, seconds: t } });
-      const now = parts.map((name) =>
-        crew.joints
-          .get(name)!
-          .computeWorldMatrix(true)
-          .getTranslation()
-          .clone(),
-      );
-      now.forEach((p, i) => {
-        const along = -p.z - start,
-          inside = Math.min(
-            along - over.highNearM,
-            over.highFarM - along,
-            over.heightM - p.y,
+  it("climbs and jumps everything without passing through it", () =>
+    every(
+      [
+        ["climbs over cover", vaultOf(false, 0.45, 1, COVER_HEIGHT_M)],
+        ["climbs over thin cover", vaultOf(false, 0.4, 0.7, COVER_HEIGHT_M)],
+        ["climbs over a low crate", vaultOf(false, 0.35, 0.5, 0.5)],
+        ["leaps over cover", vaultOf(true, 0.9, 0.7, COVER_HEIGHT_M)],
+        ["swings over a low wall", vaultOf(false, 0.4, 0.2, COVER_HEIGHT_M)],
+        ["swings over a couch from the front", couch(false, 0.45, false)],
+        ["swings over a couch from behind", couch(false, 0.4, true)],
+        ["steps over a pair of couches", vaultOf(false, 0.4, 1.98, 0.82)],
+        [
+          "steps over their backs",
+          {
+            ...vaultOf(false, 0.4, 1.98, 0.8),
+            highNearM: 1.04,
+            highFarM: 1.74,
+          },
+        ],
+        ["leaps over a pair of couches", vaultOf(true, 1, 1.98, 0.82)],
+        ["leaps over a couch", couch(true, 1, false)],
+        ["swings over a belt", belt(false, 0.4)],
+        ["leaps over a belt", belt(true, 0.9)],
+        ["steps over a bench", vaultOf(false, 0.4, 0.8, 0.3)],
+        ["leaps over a deep bench", vaultOf(true, 1.1, 1.2, 1)],
+      ],
+      async (_name, over) => {
+        const crew = await createVoxelCrewVisual(
+          scene,
+          new TransformNode("deck", scene),
+          bytes(crewStudyUrl(CREW_STUDY.body.file)),
+          {
+            faceAtlas: false,
+            studyAnimation: bytes(crewStudyUrl(CREW_STUDY.animation.file)),
+            gaitAnimation: bytes(crewGaitUrl(CREW_GAITS.file)),
+          },
+        );
+        const running = over.quick
+          ? { moving: true, sprinting: true, speed: 1, mps: SPRINT_SPEED_MPS }
+          : { moving: false };
+        let y = 0;
+        const step = (motion: object) => {
+          crew.root.position.z = -y;
+          crew.update({ reducedMotion: false, ...motion } as never);
+          scene.render();
+        };
+        for (let i = 0; i < 40; i++) {
+          if (over.quick) y += SPRINT_SPEED_MPS * DT;
+          step(running);
+        }
+        const headM = () =>
+          crew.joints.get("head")!.computeWorldMatrix(true).getTranslation().y;
+        const start = y,
+          upright = headM(),
+          whole = vaultSeconds(over);
+        const parts = [
+          "pelvis",
+          "chest",
+          "head",
+          "hand.L",
+          "hand.R",
+          "foot.L",
+          "foot.R",
+          "shin.L",
+          "shin.R",
+        ];
+        let last: Vector3[] | undefined,
+          rates: Vector3[] | undefined,
+          jump = 0,
+          highest = 0,
+          worst = "";
+        for (let t = 0; t < whole; t += DT) {
+          y = start + vaultPlace(over, t).y;
+          step({ moving: false, vault: { over, seconds: t } });
+          const now = parts.map((name) =>
+            crew.joints
+              .get(name)!
+              .computeWorldMatrix(true)
+              .getTranslation()
+              .clone(),
           );
-        // The joint is in the middle of the limb; its surface may touch.
-        expect(inside, `${parts[i]} at ${t.toFixed(2)} s`).toBeLessThan(0.03);
-        // The soles are 0.085 m under the ankles.
-        if (
-          over.highFarM - over.highNearM < 0.15 &&
-          parts[i]!.startsWith("foot") &&
-          Math.abs(along - (over.nearM + over.farM) / 2) < 0.2
-        )
-          expect(p.y - 0.085).toBeGreaterThan(GOODS_TOP_M);
-      });
-      highest = Math.max(highest, now[0]!.y);
-      const rate = last && now.map((p, i) => p.subtract(last![i]!).scale(60));
-      if (rate && rates)
-        rate.forEach((r, i) => {
-          const by = Vector3.Distance(r, rates![i]!);
-          if (by > jump) worst = `${parts[i]} at ${t.toFixed(2)} s`;
-          jump = Math.max(jump, by);
-        });
-      last = now;
-      rates = rate;
-    }
-    expect(highest).toBeGreaterThan(over.heightM + 0.1);
-    // Metres per second gained by a joint within one frame.
-    expect(jump, worst).toBeLessThan(30);
-    y = start + over.toY;
-    for (let i = 0; i < 30; i++) {
-      if (over.quick) y += SPRINT_SPEED_MPS * DT;
-      step(running);
-    }
-    // On its feet again, or in its stride again.
-    expect(Math.abs(headM() - upright)).toBeLessThan(0.08);
-    crew.dispose();
-  });
+          now.forEach((p, i) => {
+            const along = -p.z - start,
+              inside = Math.min(
+                along - over.highNearM,
+                over.highFarM - along,
+                over.heightM - p.y,
+              );
+            // The joint is in the middle of the limb; its surface may touch.
+            expect(inside, `${parts[i]} at ${t.toFixed(2)} s`).toBeLessThan(
+              0.03,
+            );
+            // The soles are 0.085 m under the ankles.
+            if (
+              over.highFarM - over.highNearM < 0.15 &&
+              parts[i]!.startsWith("foot") &&
+              Math.abs(along - (over.nearM + over.farM) / 2) < 0.2
+            )
+              expect(p.y - 0.085).toBeGreaterThan(GOODS_TOP_M);
+          });
+          highest = Math.max(highest, now[0]!.y);
+          const rate =
+            last && now.map((p, i) => p.subtract(last![i]!).scale(60));
+          if (rate && rates)
+            rate.forEach((r, i) => {
+              const by = Vector3.Distance(r, rates![i]!);
+              if (by > jump) worst = `${parts[i]} at ${t.toFixed(2)} s`;
+              jump = Math.max(jump, by);
+            });
+          last = now;
+          rates = rate;
+        }
+        expect(highest).toBeGreaterThan(over.heightM + 0.1);
+        // Metres per second gained by a joint within one frame.
+        expect(jump, worst).toBeLessThan(30);
+        y = start + over.toY;
+        for (let i = 0; i < 30; i++) {
+          if (over.quick) y += SPRINT_SPEED_MPS * DT;
+          step(running);
+        }
+        // On its feet again, or in its stride again.
+        expect(Math.abs(headM() - upright)).toBeLessThan(0.08);
+        crew.dispose();
+      },
+    ));
 });
 
 describe("a vault from the key press to the landing", () => {

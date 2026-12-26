@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { every } from "@sidereal/content/test-every";
 import { inventoryDefinition } from "@sidereal/content/inventory";
 import { sampleContraband, sampleLaw } from "./contraband-gallery";
 import {
@@ -49,24 +50,29 @@ const sample = (carried: number, left: number) => [
 ];
 
 describe("a hidden place", () => {
-  it.each([true, false])("trades one with one press (sells: %s)", (sells) => {
-    const f = place(sells);
-    f.click(`contraband-${ID}`);
-    expect(f.actions.trade).toHaveBeenCalledWith(ID, sells ? 20 : 48);
-  });
-  it.each([
-    [true, { connected: false }],
-    [true, { balance: 19 }],
-    [true, { balance: undefined }],
-    [true, { closed: "Nothing here now" }],
-    [true, { pending: true }],
-    [true, { offers: sample(0, 0) }],
-    [false, { offers: sample(0, 6) }],
-  ] as const)("sends nothing (sells: %s) with %o", (sells, patch) => {
-    const f = place(sells, patch);
-    f.click(`contraband-${ID}`);
-    expect(f.actions.trade).not.toHaveBeenCalled();
-  });
+  it("trades one with one press", () =>
+    every([true, false], (sells) => {
+      const f = place(sells);
+      f.click(`contraband-${ID}`);
+      expect(f.actions.trade).toHaveBeenCalledWith(ID, sells ? 20 : 48);
+    }));
+  it("sends nothing while it may not be bought or sold", () =>
+    every(
+      [
+        [true, { connected: false }],
+        [true, { balance: 19 }],
+        [true, { balance: undefined }],
+        [true, { closed: "Nothing here now" }],
+        [true, { pending: true }],
+        [true, { offers: sample(0, 0) }],
+        [false, { offers: sample(0, 6) }],
+      ] as const,
+      (sells, patch) => {
+        const f = place(sells, patch);
+        f.click(`contraband-${ID}`);
+        expect(f.actions.trade).not.toHaveBeenCalled();
+      },
+    ));
   it("stays open while a trade runs, and closes otherwise", () => {
     const busy = place(true, { pending: true });
     busy.window.close();
@@ -102,15 +108,16 @@ describe("the Common Watch", () => {
     f.click("law-wait");
     expect(f.actions.answer).toHaveBeenCalledWith("wait");
   });
-  it.each([{ here: false }, { connected: false }, { pending: true }])(
-    "sends nothing with %o",
-    (patch) => {
-      const f = law(2, patch);
-      f.click("law-pay");
-      f.click("law-wait");
-      expect(f.actions.answer).not.toHaveBeenCalled();
-    },
-  );
+  it("sends nothing while a purchase cannot go", () =>
+    every(
+      [{ here: false }, { connected: false }, { pending: true }],
+      (patch) => {
+        const f = law(2, patch);
+        f.click("law-pay");
+        f.click("law-wait");
+        expect(f.actions.answer).not.toHaveBeenCalled();
+      },
+    ));
   it("shows the time that is left, and a way to stop", () => {
     const f = law(2, { waiting: true, waitLeftMs: 64_200 });
     expect(buttons(f)).toEqual(["law-leave"]);

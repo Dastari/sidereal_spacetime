@@ -654,9 +654,10 @@ export function createWorldSound(audio: Audio = gameAudio) {
       s.mountShipId !== prev?.mountShipId ||
       s.selfCharacterId !== prev?.selfCharacterId ||
       meta.systemId !== before?.systemId
-    )
+    ) {
       thunder.clear();
-    inFields.clear();
+      inFields.clear();
+    }
     previous = s;
     last = meta;
     // The world is built behind the character screen. Its hum, steps and music

@@ -1439,7 +1439,6 @@
       "weapons/stun",
       "weapons/stun.room",
       "ship/static-burst",
-      "lightning/fork",
       "ship/screen-broken",
       "ship/power-stutter",
       "ship/plasma-thread",
@@ -1768,14 +1767,9 @@
       "weapons/legend.double-feature.room",
       "weapons/legend.house-edge",
       "weapons/legend.house-edge.room",
-      "lightning/crack",
-      "lightning/fork",
-      "lightning/rip",
       "ship/strike-shield",
       "ship/strike-hull",
-      "ship/strike-rock",
-      "lightning/body",
-      "lightning/swell"
+      "ship/strike-rock"
     ]
   },
   {
@@ -2525,12 +2519,8 @@
       "ship/drive-lg",
       "ship/jump-exit",
       "ship/jump-travel",
-      "lightning/crack",
-      "lightning/rip",
       "ship/strike-shield",
-      "ship/strike-hull",
-      "lightning/body",
-      "lightning/swell"
+      "ship/strike-hull"
     ]
   },
   {
@@ -2686,14 +2676,9 @@
       "weapons/plasma.smg.room",
       "weapons/plasma.sniper-rifle",
       "weapons/plasma.sniper-rifle.room",
-      "lightning/crack",
-      "lightning/fork",
-      "lightning/rip",
       "ship/strike-shield",
       "ship/strike-hull",
-      "ship/strike-rock",
-      "lightning/body",
-      "lightning/swell"
+      "ship/strike-rock"
     ]
   },
   {
@@ -3381,14 +3366,9 @@
       "weapons/plasma.smg.room",
       "weapons/plasma.sniper-rifle",
       "weapons/plasma.sniper-rifle.room",
-      "lightning/crack",
-      "lightning/fork",
-      "lightning/rip",
       "ship/strike-shield",
       "ship/strike-hull",
-      "ship/strike-rock",
-      "lightning/body",
-      "lightning/swell"
+      "ship/strike-rock"
     ]
   },
   {
@@ -4328,14 +4308,9 @@
       "weapons/laser.sniper-rifle.room",
       "weapons/legend.double-feature",
       "weapons/legend.double-feature.room",
-      "lightning/crack",
-      "lightning/fork",
-      "lightning/rip",
       "ship/strike-shield",
       "ship/strike-hull",
-      "ship/strike-rock",
-      "lightning/body",
-      "lightning/swell"
+      "ship/strike-rock"
     ]
   },
   {

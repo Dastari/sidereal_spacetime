@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
+import { every } from "@sidereal/content/test-every";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -22,9 +23,8 @@ const bytes = (file: string) =>
     ),
   );
 
-it.each([30, 60, 120, 144])(
-  "eases between accepted deck speeds at %i fps without a tick-boundary hitch",
-  (fps) => {
+it("eases between accepted deck speeds without a tick-boundary hitch", () =>
+  every([30, 60, 120, 144], (fps) => {
     const sample = createCrewLocomotion();
     const dt = 1 / fps;
     const advance = createDeckMotion();
@@ -62,36 +62,37 @@ it.each([30, 60, 120, 144])(
     for (let i = 0; i < Math.ceil(fps * 0.23); i++) tick(i, false, true);
     expect(tick(0, false, true).moving).toBe(false);
     expect(sample(20, dt, true, true)).toEqual({ moving: false, speed: 0 });
-  },
-);
+  }));
 
-it.each([
-  ["jitter", false],
-  ["coalesced", false],
-  ["jitter", true],
-  ["coalesced", true],
-] as const)(
-  "keeps actor and follow-camera progress uniform during %s delivery (sprint %s)",
-  (mode, sprinting) => {
-    const speed = sprinting ? SPRINT_SPEED_MPS : WALK_SPEED_MPS;
-    const advance = createDeckMotion();
-    const shown = { localX: 0, localY: 0 };
-    const target = { localX: 0, localY: 0, sprinting };
-    for (let frame = 0; frame < 120; frame++) {
-      // Alternate 67 and 33 ms between updates, or receive two steps together.
-      if (frame % 12 === 0)
-        target.localX += speed * (mode === "jitter" ? 0.05 : 0.1);
-      if (mode === "jitter" && frame % 12 === 8) target.localX += speed * 0.05;
-      const before = shown.localX;
-      advance(shown, target, 1 / 120, true);
-      expect(shown.localX).toBeLessThanOrEqual(target.localX);
-      if (frame >= 16)
-        expect((shown.localX - before) * 120).toBeCloseTo(speed, 5);
-    }
-    advance(shown, target, 0.1, true);
-    expect(shown).toEqual({ localX: target.localX, localY: target.localY });
-  },
-);
+it("keeps actor and follow-camera progress uniform during uneven delivery", () =>
+  every(
+    [
+      ["jitter", false],
+      ["coalesced", false],
+      ["jitter", true],
+      ["coalesced", true],
+    ] as const,
+    (mode, sprinting) => {
+      const speed = sprinting ? SPRINT_SPEED_MPS : WALK_SPEED_MPS;
+      const advance = createDeckMotion();
+      const shown = { localX: 0, localY: 0 };
+      const target = { localX: 0, localY: 0, sprinting };
+      for (let frame = 0; frame < 120; frame++) {
+        // Alternate 67 and 33 ms between updates, or receive two steps together.
+        if (frame % 12 === 0)
+          target.localX += speed * (mode === "jitter" ? 0.05 : 0.1);
+        if (mode === "jitter" && frame % 12 === 8)
+          target.localX += speed * 0.05;
+        const before = shown.localX;
+        advance(shown, target, 1 / 120, true);
+        expect(shown.localX).toBeLessThanOrEqual(target.localX);
+        if (frame >= 16)
+          expect((shown.localX - before) * 120).toBeCloseTo(speed, 5);
+      }
+      advance(shown, target, 0.1, true);
+      expect(shown).toEqual({ localX: target.localX, localY: target.localY });
+    },
+  ));
 
 it("follows accepted corners and clears the queued turn on seat, deck or actor changes", () => {
   const advance = createDeckMotion();
@@ -302,9 +303,8 @@ it("keeps stowed props clear, blends compact and long poses, and preserves conta
   }
 }, 20000);
 
-it.each([30, 59, 120, 144])(
-  "keeps walking through repeated late or batched positions at %i fps and stops on the accepted point",
-  (fps) => {
+it("keeps walking through repeated late or batched positions and stops on the accepted point", () =>
+  every([30, 59, 120, 144], (fps) => {
     for (const batched of [false, true]) {
       const advance = createDeckMotion();
       const shown = { localX: 0, localY: 0 },
@@ -340,12 +340,10 @@ it.each([30, 59, 120, 144])(
       advance(shown, target, 0.05, true);
       expect(shown).toEqual(target);
     }
-  },
-);
+  }));
 
-it.each([59, 120])(
-  "plays a three-step packet at walking speed after a recurring gap at %i Hz",
-  (fps) => {
+it("plays a three-step packet at walking speed after a recurring gap", () =>
+  every([59, 120], (fps) => {
     const advance = createDeckMotion();
     const shown = { localX: 0, localY: 0 },
       target = { ...shown };
@@ -374,12 +372,10 @@ it.each([59, 120])(
     for (let i = 0; i < Math.ceil(fps * 0.25); i++)
       advance(shown, target, 1 / fps, true);
     expect(shown).toEqual(target);
-  },
-);
+  }));
 
-it.each([30, 59, 120, 144])(
-  "plays one accepted step at 10 Hz without pausing between steps and returns to 20 Hz at %i fps",
-  (fps) => {
+it("plays one accepted step at 10 Hz without pausing between steps and returns to 20 Hz", () =>
+  every([30, 59, 120, 144], (fps) => {
     const advance = createDeckMotion();
     const shown = { localX: 0, localY: 0 };
     let accepted = 0;
@@ -405,12 +401,10 @@ it.each([30, 59, 120, 144])(
     }
     advance(shown, { localX: accepted, localY: 0 }, 0.1, true);
     expect(shown.localX).toBe(accepted);
-  },
-);
+  }));
 
-it.each([30, 59, 120, 144])(
-  "smooths uneven 50–150 ms single-step deliveries at %i fps and clears the slow cadence on restart",
-  (fps) => {
+it("smooths uneven 50–150 ms single-step deliveries and clears the slow cadence on restart", () =>
+  every([30, 59, 120, 144], (fps) => {
     const advance = createDeckMotion();
     const shown = { localX: 0, localY: 0 },
       target = { ...shown };
@@ -448,5 +442,4 @@ it.each([30, 59, 120, 144])(
     expect(shown.localY).toBeGreaterThan(0);
     advance(shown, target, 0.06, true);
     expect(shown).toEqual(target);
-  },
-);
+  }));
