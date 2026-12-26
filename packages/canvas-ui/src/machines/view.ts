@@ -1,3 +1,4 @@
+import { weaponLevel } from "@sidereal/content/material-grades";
 import { gradeMark, stockId } from "@sidereal/content/material-stock";
 /** One description of any factory machine, for the shared machine window. It is
  * read from the factory rules. A field the caller cannot supply stays undefined
@@ -199,6 +200,7 @@ export interface MachineView {
   /** Everything carried, to tell which other recipes are ready. */
   readonly bag?: readonly SlotStack[];
   readonly pending?: string;
+  readonly gradeHint?: string;
   readonly refused?: string;
   /** How long goods may lie in a machine that other people wait for. */
   readonly keeps?: string;
@@ -238,6 +240,7 @@ export interface MachineSnapshot {
   readonly crates?: boolean;
   readonly exchange?: boolean;
   readonly pending?: string;
+  readonly gradeHint?: string;
   readonly refused?: string;
   /** How long goods may lie in a machine that other people wait for. */
   readonly keeps?: string;
@@ -297,7 +300,7 @@ export const productName = (p: Product) =>
         ? " · G" +
           p.recipe.id.split("/")[2] +
           " · level ≤ " +
-          (p.recipe.id.split("/")[2] === "2" ? 45 : 60)
+          weaponLevel(999, Number(p.recipe.id.split("/")[2]))
         : "")
     : capital(
         inSentence(
@@ -307,7 +310,11 @@ export const productName = (p: Product) =>
         ),
       ) +
       gradeMark(p.id) +
-      (p.recipe?.id.startsWith("workshop/refine/") ? " · Refine" : "");
+      (p.recipe?.id.startsWith("workshop/refine/")
+        ? " · Refine"
+        : p.recipe?.id.startsWith("workshop/accept/")
+          ? " · Use better stock"
+          : "");
 const GROUP_OF: Readonly<Partial<Record<ShopGoods, string>>> = {
   sidearm: "Guns",
   rifle: "Guns",
@@ -522,6 +529,7 @@ export function machineView(s: MachineSnapshot): MachineView {
     bag: s.carried,
     pending: s.pending,
     refused: s.refused,
+    gradeHint: s.gradeHint,
     keeps: s.keeps,
   };
   return { ...view, stop: describeStop(view) };

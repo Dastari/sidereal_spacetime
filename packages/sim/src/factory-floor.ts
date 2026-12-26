@@ -335,7 +335,7 @@ function mixedDemand({ state, net }: Floor, port: FloorPort, key: string) {
     for (const id of lanesOf(state, owner)) {
       const plant = state.plants[id]!;
       if (!orderOpen(state.orders?.[id])) continue;
-      if (!plant.work?.recipe?.id.startsWith("workshop/part/")) return true;
+      if (!plant.work?.recipe?.id.includes("workshop/part/")) return true;
       tooling = true;
       need += Math.max(
         0,

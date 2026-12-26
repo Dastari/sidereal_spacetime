@@ -1,3 +1,8 @@
+import {
+  allocateStock,
+  itemKey,
+  stockGrade,
+} from "@sidereal/content/material-stock";
 import { partProduct } from "@sidereal/content/material-grades";
 import { technologyOf } from "@sidereal/content/technology";
 import { stockKey, gradedMaterial } from "@sidereal/content/material-stock";
@@ -57,16 +62,55 @@ export function limitsAt(
   );
   return workshopLimits(machine?.technology ?? 1, rank);
 }
+/** Count an offered stack once, including what was already put into the hand slot.
+ * Only the server's normal load transaction can move any of it. */
+export function offeredStock(
+  plant: Plant,
+  items: readonly { definitionId: string; grade?: number; quantity?: number }[],
+) {
+  const stock: Bill = { ...plant.input };
+  for (const [id, n] of Object.entries(plant.staged?.inputs ?? {}))
+    put(stock, id, n);
+  for (const item of items)
+    if (gradedMaterial(item.definitionId))
+      put(stock, itemKey(item), item.quantity ?? 1);
+  return stock;
+}
+/** A distinct, one-batch quote. Keep the exact keys for refunds and replay. */
+function offerBetter(p: Product, held?: Bill): Product[] {
+  const r = p.recipe;
+  if (
+    !held ||
+    !r ||
+    gradedMaterial(p.id) ||
+    p.id.startsWith("item:") ||
+    !Object.keys(r.inputs).some((key) => gradedMaterial(stockId(key)))
+  )
+    return [p];
+  const { used, missing } = allocateStock(held, r.inputs, true);
+  if (
+    !Object.keys(used).some(
+      (key) => stockGrade(key) > 1 && used[key] > (r.inputs[key] ?? 0),
+    )
+  )
+    return [p];
+  for (const [id, n] of Object.entries(missing)) put(used, id, n);
+  return [
+    p,
+    { ...p, recipe: { ...r, id: "workshop/accept/" + r.id, inputs: used } },
+  ];
+}
 export function workChoices(
   p: Product,
   catalog: Floor["catalog"],
   limits: ReturnType<typeof workshopLimits>,
+  held?: Bill,
 ) {
   if (p.id.startsWith("component:") && technologyOf(p.id) > 1) {
     const part = partProduct(p, catalog, limits);
-    return part ? [part] : [];
+    return part ? offerBetter(part, held) : [];
   }
-  const out = [p, ...workshopProducts(p, limits)];
+  const out = [...offerBetter(p, held), ...workshopProducts(p, limits)];
   const gun = handmadeOf(p.id);
   if (
     p.recipe &&
@@ -101,6 +145,7 @@ export function resolveWork(
   lane: string,
   choice: string,
   skills: Iterable<{ skill: string; experience: number | bigint }>,
+  held?: Bill,
 ) {
   const [id] = choice.split("|");
   const p = floor.catalog.get(stockId(id));
@@ -114,6 +159,7 @@ export function resolveWork(
     p,
     floor.catalog,
     limitsAt(floor, lane, skills),
+    held,
   ).find((candidate) => orderChoice(candidate) === choice);
   if (!work) throw Error("The order has changed. Choose the recipe again");
   return work;
@@ -296,7 +342,7 @@ function planFor(
   const nameOf = (id: string) =>
     (catalog.get(stockId(id))?.name ?? id).toLowerCase();
   const { bufferUnits } = machineNumbers(plant.facility);
-  const tooling = recipe.id.startsWith("workshop/part/");
+  const tooling = recipe.id.includes("workshop/part/");
   const byHand = plant.size === "sm";
   const owner = machineOfLane(machineId);
   const beside = lanesBeside(state, machineId);
@@ -618,6 +664,8 @@ export function startOrder(
   const { state } = floor;
   if (!Number.isSafeInteger(batches) || batches < 0 || batches > MAX_BATCHES)
     throw Error("Choose between 1 and " + MAX_BATCHES + " batches");
+  if (work?.recipe?.id.startsWith("workshop/accept/") && batches !== 1)
+    throw Error("Confirm better stock for one batch at a time");
   const plan = planIdle(floor, machineId, productId, isItem, work);
   const { store, goods } = setRecipe(floor, machineId, productId, isItem, work);
   setLanes(floor, plan);

@@ -1,3 +1,4 @@
+import { access } from "./inventory";
 import { weaponLevel } from "@sidereal/content/material-grades";
 import { characterLevel } from "./item-gear";
 import {
@@ -82,6 +83,7 @@ import {
   setRecipe,
   startOrder,
   resolveWork,
+  offeredStock,
   type Returned,
 } from "@sidereal/sim/factory-orders";
 import { FIXTURE_REACH_M } from "@sidereal/sim/station-armoury";
@@ -1077,11 +1079,23 @@ function tellMachine(
   const floor = settleLine(ctx, lineId, (now) => {
     let back: Returned;
     try {
+      const owner = args.productId.includes("workshop/accept/")
+        ? access(ctx, ctx.timestamp.microsSinceUnixEpoch)
+        : undefined;
       const work = resolveWork(
         now,
         machineId,
         args.productId,
         ctx.db.characterSkill?.by_character.filter(actor.id) ?? [],
+        owner && now.state.plants[machineId]?.size === "sm"
+          ? offeredStock(
+              now.state.plants[machineId]!,
+              owner.data.items.filter(
+                (i) =>
+                  !i.equipmentSlot && owner.carriedContainer(i.containerId),
+              ),
+            )
+          : undefined,
       );
       const plant = now.state.plants[machineId];
       if (

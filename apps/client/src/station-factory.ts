@@ -1,4 +1,4 @@
-import { orderChoice } from "@sidereal/content/material-grades";
+import { orderChoice, gradeHint } from "@sidereal/content/material-grades";
 import { itemKey } from "@sidereal/content/material-stock";
 /**
  * Machines and belts of a station or a ship in the client (#565): the machine beside the
@@ -26,6 +26,7 @@ import {
   orderLimit,
   limitsAt,
   workChoices,
+  offeredStock,
   orderOpen,
 } from "@sidereal/sim/factory-orders";
 import {
@@ -363,6 +364,7 @@ export function openMachineService(
     made.map((batches) => ({ made: batches * output }));
   let last = performance.now();
   let line: ReturnType<typeof createFloorLine> | undefined;
+  let hint: string | undefined;
   let recipes: MachineSnapshot["recipes"],
     recipesOf = "";
   let draft: Draft | undefined;
@@ -410,8 +412,17 @@ export function openMachineService(
         laneId,
         connection.db.ownSkills?.iter() ?? [],
       );
+      hint =
+        own &&
+        (own.facility === "smelter" || own.facility === "chemical_refinery")
+          ? gradeHint(limits.grade)
+          : undefined;
+      const held =
+        own?.size === "sm" && connection.db.ownInventoryItems
+          ? offeredStock(own, carriedStacks(connection.db))
+          : undefined;
       recipes = [...floor.catalog.values()]
-        .flatMap((p) => workChoices(p, floor.catalog, limits))
+        .flatMap((p) => workChoices(p, floor.catalog, limits, held))
         .filter(
           (p) =>
             (p.id === own?.target && !p.recipe?.id.startsWith("workshop/")) ||
@@ -442,7 +453,11 @@ export function openMachineService(
       );
     const actions: Omit<MachineActions, "showLine"> = {
       choose: (product) => {
-        change({ product });
+        change(
+          product.includes("workshop/accept/")
+            ? { product, batches: 1, endless: false }
+            : { product },
+        );
         // Now, not at Start: the hand slot takes only goods for what it makes.
         if (
           waits &&
@@ -601,6 +616,7 @@ export function openMachineService(
               },
               ...(id === laneId && {
                 recipes,
+                gradeHint: hint,
                 pending,
                 refused,
                 keeps: lineDesign(row.designId)?.public

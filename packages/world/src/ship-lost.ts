@@ -1,4 +1,4 @@
-import { technologyOf } from "@sidereal/content/technology";
+import { technologyOf, wreckTechnology } from "@sidereal/content/technology";
 /**
  * When a ship is lost (#422): it has no working reactor, and nobody of its crew is alive to get one
  * going again. Until then it is disabled, and a patch by hand brings it back.
@@ -64,7 +64,7 @@ export function wholePart(
       const itemId = shipPartItemId(component),
         hit = ctx.db.shipComponentDamage.id.find(`${shipId}|mount:${id}`);
       if (
-        technologyOf(component) > 4 ||
+        technologyOf(component) > wreckTechnology() ||
         !shipPart(itemId) ||
         (hit && hit.hp < hit.maxHp)
       )

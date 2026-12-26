@@ -166,7 +166,7 @@ function manualMost(
   bufferUnits = machineNumbers(p.facility).bufferUnits,
 ) {
   if (!inputs[id]) return 0;
-  if (p.work?.recipe?.id.startsWith("workshop/part/")) return inputs[id];
+  if (p.work?.recipe?.id.includes("workshop/part/")) return inputs[id];
   return Object.keys(inputs).length > 1
     ? inputs[id] * Math.max(1, Math.floor(bufferUnits / used(inputs)))
     : bufferUnits;
@@ -239,7 +239,7 @@ function operate(
   if (plant.size === "sm" && used(plant.output) && !plant.output[product.id])
     return "blocked";
   if (used(plant.output) + yieldCount > profile.bufferUnits) return "blocked";
-  const stock = r?.id.startsWith("workshop/part/")
+  const stock = r?.id.includes("workshop/part/")
     ? stageLots(plant, r.inputs)
     : plant.size === "sm" && r && Object.keys(r.inputs).length > 1
       ? stageManual(plant, r.inputs)
@@ -335,7 +335,7 @@ export function stepFactory(
       throw Error("Buffer overflow");
     const order = cycle(catalog, p);
     if (p.size === "sm") checkManual(p, order);
-    else if (p.staged && !p.work?.recipe?.id.startsWith("workshop/part/"))
+    else if (p.staged && !p.work?.recipe?.id.includes("workshop/part/"))
       throw Error("Unexpected manual batch");
     if (p.placement) placedMachinePorts(p.facility, p.size, p.placement);
     if (options?.risers !== undefined) {

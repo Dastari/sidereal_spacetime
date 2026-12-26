@@ -375,11 +375,12 @@ export function createMachineWindow(
       tone: "neutral",
       title: made ? "The order is done" : "Ready",
       text:
-        a.start && o
+        v.gradeHint ??
+        (a.start && o
           ? `${made}${a.load && missing.length ? `Put in ${missing.join(" and ")}, then press` : "Press"} Start to make ${o.endless ? "" : number(v.output.batch * o.batches) + " × "}${name}${o.endless ? " until you stop it" : ""}.`
           : o && !o.active
             ? `${made}The machine waits for an order.`
-            : "Everything for the next batch is here.",
+            : "Everything for the next batch is here."),
       progress,
     };
   }
@@ -1609,7 +1610,23 @@ export function createMachineWindow(
       items.find((p) => orderChoice(p) === orderChoice(v.product)) ??
       items[0];
     const choose = (p: Product) => {
-      if (orderChoice(p) !== orderChoice(v.product)) a.choose?.(orderChoice(p));
+      if (orderChoice(p) !== orderChoice(v.product)) {
+        const choose = () => a.choose?.(orderChoice(p));
+        if (p.recipe?.id.startsWith("workshop/accept/"))
+          ui.openDialog({
+            id: "better-stock",
+            title: "Use better stock?",
+            message:
+              "For one batch: " +
+              Object.entries(p.recipe.inputs)
+                .map(([id, n]) => n + " × " + v.itemOf(id).name)
+                .join(", ") +
+              ". No extra output.",
+            acceptLabel: "Use better stock",
+            onAccept: choose,
+          });
+        else choose();
+      }
       pick(false);
     };
     const top = (h + 8) * (grouped ? 2 : 1);

@@ -1,3 +1,4 @@
+import { technologyLimit } from "@sidereal/content/technology";
 /**
  * The research desk of a station (#465): a spare piece of an armour set, some material and time make
  * its blueprint, and the blueprint makes new pieces. Rules and bills: `@sidereal/content/research`.
@@ -161,7 +162,8 @@ export function startPlanStudy(
   transaction(ctx, args, "research-study", [planId, partId], (a) => {
     free(ctx, actor.id);
     const plan = partPlan(planId);
-    if (!plan) fail("Nobody teaches this plan yet");
+    if (!plan || plan.technology > technologyLimit())
+      fail("Nobody teaches this plan yet");
     const { technology } = plan,
       { bill, micros } = PLAN_STUDY[technology];
     if (characterLevel(ctx, actor.id) < TECHNOLOGY_LEVEL[technology])

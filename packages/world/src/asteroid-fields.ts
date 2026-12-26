@@ -564,9 +564,11 @@ export function nearbyProceduralFieldRockVeins(
       rockId: rock.id,
       systemId,
       primaryMaterialId: primary,
-      selectedUnits: veins
-        .filter((v) => v.materialId === primary)
-        .reduce((n, v) => n + (v.selected ?? 0), 0),
+      selectedUnits: !known
+        ? 0
+        : veins
+            .filter((v) => v.materialId === primary)
+            .reduce((n, v) => n + (v.selected ?? 0), 0),
       veinAppearance,
       remainingUnits,
       totalUnits,

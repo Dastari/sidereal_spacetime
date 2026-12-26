@@ -248,6 +248,7 @@ export interface InventoryActions {
   fitSilencer?(gunId: string, silencerId?: string): void;
   /** For an item that is bound to the player, which cannot be dropped. */
   destroyItem?(itemId: string): void;
+  useOrdinaryStock?(itemId: string, fromGrade: number, grade: number): void;
   /** There once Strip It is learned. `choose`: the player may pick the material. */
   takeApart?: {
     choose: boolean;
@@ -3151,6 +3152,37 @@ export function createInventoryUI(
         label: "EVA suit controls…",
         action: status.openSuit,
       });
+    const fromGrade = item.grade ?? 1;
+    if (
+      carried &&
+      !item.equipmentSlot &&
+      gradedMaterial(item.definitionId) &&
+      actions.useOrdinaryStock
+    )
+      for (let grade = fromGrade - 1; grade >= 1; grade--)
+        entries.push({
+          id: "use-grade-" + grade,
+          icon: "layers",
+          label: "Use as G" + grade + "…",
+          action: () =>
+            ui.openDialog({
+              id: "use-lower-grade",
+              title: "Use as G" + grade + "?",
+              message:
+                "Change all " +
+                (item.quantity ?? 1) +
+                " × " +
+                d.name +
+                " from G" +
+                fromGrade +
+                " to G" +
+                grade +
+                " permanently for orders, repairs or sale. Split the stack first to use fewer.",
+              acceptLabel: "Use as G" + grade,
+              onAccept: () =>
+                actions.useOrdinaryStock!(item.id, fromGrade, grade),
+            }),
+        });
     if (actions.openOperation) {
       if (
         weaponDefinitionOf(item) &&

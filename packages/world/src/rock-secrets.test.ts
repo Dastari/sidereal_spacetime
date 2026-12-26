@@ -33,7 +33,7 @@ test(
     expect(rock.veins).toHaveLength(2);
     expect(rock.find?.kind).toBe("loot-crate");
     expect(from(200)).toMatchObject({
-      ...{ known: false, remainingUnits: 0, totalUnits: 0 },
+      ...{ known: false, selectedUnits: 0, remainingUnits: 0, totalUnits: 0 },
       ...{ primaryMaterialId: rock.veins[0]!.materialId, hasFind: false },
     });
     expect(from(200).veinAppearance).not.toBe("none");

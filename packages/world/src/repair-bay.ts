@@ -532,7 +532,9 @@ export function transferRepairStock(
         if (item.definitionId !== args.definitionId)
           throw new SenderError("Item definition mismatch");
         if ((item.grade ?? 1) > 1)
-          throw new SenderError("Repair stock takes G1 only");
+          throw new SenderError(
+            "Choose Use as G1 in your bag before loading better stock",
+          );
         const itemQty = item.quantity ?? 1;
         if (args.quantity !== itemQty)
           throw new SenderError(
