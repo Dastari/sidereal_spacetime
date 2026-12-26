@@ -52,7 +52,7 @@ export function factoryMotion(root: TransformNode, id: string) {
     .getDescendants()
     .filter(
       (node): node is TransformNode =>
-        /^GEO-(blocked|overheat|broken|service hatch|tap stream|furnace collar|weld arm -?1|ram|stem|pressure wheel|condenser|reflux wheel|reflux pump)(?:_\d+)?$/.test(
+        /^GEO-(blocked|overheat|broken|service hatch|tap stream|furnace collar|weld arm -?1|ram|stem|pressure wheel|condenser|reflux wheel|reflux pump|seed index|lap|lap feed -?1|tow spools|nip roller\d|cure blower(?: -?1)?)(?:_\d+)?$/.test(
           node.name,
         ) && "scaling" in node,
     )
@@ -124,6 +124,15 @@ export function factoryMotion(root: TransformNode, id: string) {
                         ? 0.4 + 0.12 * Math.sin(8 * seconds)
                         : 0);
             }
+            break;
+          case "lap":
+          case "lap feed 1":
+          case "seed index":
+          case "tow spools":
+          case "nip roller0":
+          case "cure blower":
+          case "cure blower 1":
+            node.scaling.setAll(broken ? 0 : 1);
             break;
           case "pressure wheel":
           case "reflux wheel":
