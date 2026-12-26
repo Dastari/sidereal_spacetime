@@ -106,11 +106,11 @@ function saleProblem(
     here = ownShipsAt(ctx, actor, stationId);
   if (!here.includes(shipId))
     return "Only your own ship at a berth of this station can be sold";
+  if (db.shipIssue?.shipId.find(shipId))
+    return "It was given to you for free, so the yard does not buy it";
   // Not the last one, and nobody is left on a station with no ship to leave in.
   if (here.length < 2)
     return "Another ship of yours has to lie at this station, or you could not leave";
-  if (db.shipIssue?.shipId.find(shipId))
-    return "It was given to you for free, so the yard does not buy it";
   if (
     [...db.character.by_ship.filter(shipId)].length ||
     [...db.constructionLocation.by_instance.filter(shipId)].length ||
@@ -177,7 +177,10 @@ export function ownYardOffers(ctx: ReadContext) {
             shipId,
             name: ctx.db.ship.id.find(shipId)!.name,
             berthId: berthClaimOf(ctx.db, shipId)!.berthId,
-            credits: BigInt(its.ship.credits),
+            // Nothing for a free one, however many others lie here.
+            credits: ctx.db.shipIssue?.shipId.find(shipId)
+              ? 0n
+              : BigInt(its.ship.credits),
             damaged:
               !![...ctx.db.shipVoxelDamage.by_ship.filter(shipId)].length ||
               !![...ctx.db.shipComponentDamage.by_ship.filter(shipId)].length,
