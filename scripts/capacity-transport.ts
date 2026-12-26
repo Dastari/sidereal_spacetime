@@ -138,7 +138,7 @@ export function meteredWebSocket(counters: ByteCounters): Factory {
             counters.decodedBytes += data.byteLength;
             if (received < lastDelivered) counters.deliveryInversions++;
             lastDelivered = Math.max(received, lastDelivered);
-            handler({ data });
+            globalThis.__diagWire(data,event.data.byteLength);handler({ data });
           } finally {
             release();
           }

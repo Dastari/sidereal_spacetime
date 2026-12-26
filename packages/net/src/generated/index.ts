@@ -629,6 +629,7 @@ import VisibleYardShipsRow from "./visible_yard_ships_table";
 
 /** The schema information for all tables in this module. This is defined the same was as the tables would have been defined in the server. */
 const tablesSchema = __schema({
+  crowdFrame: __table({name:'crowd_frame', indexes:[], constraints:[]}, __t.row({id:__t.u8().primaryKey(),seq:__t.u32()})),
   adminAuthoredRules: __table({
     name: 'admin_authored_rules',
     indexes: [

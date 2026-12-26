@@ -1,3 +1,50 @@
+
+import { ServerMessage } from "../node_modules/spacetimedb/src/sdk/client_api/types.ts";
+import BinaryReader from "../node_modules/spacetimedb/src/lib/binary_reader.ts";
+const wire = new Map(), reader=new BinaryReader(new Uint8Array());
+let trackWire=false, frames=0,badFrames=0,wireBytes=0;
+globalThis.__diagWire=(data,compressed)=>{
+ if(!trackWire)return;
+ ++frames; wireBytes+=compressed;
+ try{
+  reader.reset(data);
+  while(reader.remaining>0){
+   const msg=ServerMessage.deserialize(reader);
+   const tx=msg.tag==='TransactionUpdate'?msg.value:msg.tag==='ReducerResult'&&msg.value.result.tag==='Ok'?msg.value.result.value.transactionUpdate:null;
+   if(!tx) continue;
+   let step=false;
+   for(const q of tx.querySets)for(const t of q.tables) if(t.tableName==='crowd_frame'||t.tableName==='crowdFrame')step=true;
+   for(const q of tx.querySets) for(const tab of q.tables){
+    const k=(step?'W':'I')+'_'+tab.tableName;
+    let v=wire.get(k);
+    if(!v){v=[0,0,0,0];wire.set(k,v)}
+    v[0]++;
+    for(const r of tab.rows) if(r.tag==='PersistentTable'){
+      for(const [i,rows] of [[1,r.value.inserts],[2,r.value.deletes]]){
+        v[i]+=rows.sizeHint.tag==='RowOffsets'?rows.sizeHint.value.length:rows.rowsData.length/rows.sizeHint.value;
+        v[3]+=rows.rowsData.byteLength;
+      }
+    }
+   }
+  }
+ }catch{badFrames++}
+};
+function extra(raw) {
+ const m=new Map(), names=new Map();
+ for(const line of raw.split('\n')){
+  const a=line.match(/^([a-z_0-9]+)(?:\{(.*)\})?\s+([\d.\-+eE]+)$/);
+  if(!a)continue;
+  const [,name,labels='',v]=a;
+  if(!/^(view_|spacetime_(subscription|num_rows|num_bytes|websocket|reducer|.*query|.*view|.*transaction))/.test(name)||name.endsWith('_bucket')) continue;
+  const tags=[...labels.matchAll(/(\w+)="([^"]*)"/g)];
+  const dim=tags.filter(([,tag,value])=>/^(view|table|reducer|workload|module_function|operation|function|reducer_symbol)$/.test(tag)&&/^[a-zA-Z_]\w{0,76}$/.test(value)).map(([,tag,value])=>tag+':'+value).join(',');
+  names.set(name,tags.map(x=>x[1]).join(','));
+  const key=name+'/'+dim;
+  m.set(key,(m.get(key)??0)+Number(v));
+ }
+ return {m,names};
+}
+
 /** One measured minute after admission. Aggregate results only. */
 import { crewSight } from "../packages/net/src/crew-sight";
 import { shipSight } from "../packages/net/src/ship-sight";
@@ -106,7 +153,7 @@ async function connect(index: number) {
         resources,
         onError: fail,
       });
-      await subscribe("game", gameViewKeys());
+      await subscribe("game", [...gameViewKeys(),"crowdFrame"]);
       resources.remove("setup");
       await wait(
         () =>
@@ -178,7 +225,7 @@ async function metrics() {
   ))
     rows[action as keyof typeof rows] += Number(count);
   return {
-    ...parseServerMetrics(raw, views),
+    other:extra(raw), ...parseServerMetrics(raw, views),
     at: performance.now(),
     views,
     rows,
@@ -229,7 +276,7 @@ async function run() {
   const stopClock = clock(),
     before = await metrics(),
     bytes = probe.bytes.incomingPayloadBytes;
-  let done = false;
+  trackWire=true;let done = false;
   const moving = players.map(async ({ c, actor }, i) => {
     const pilot = i >= walkers,
       ship = actor().shipId,
@@ -290,7 +337,7 @@ async function run() {
   const after = await metrics(),
     pause = stopClock(),
     rx = probe.bytes.incomingPayloadBytes - bytes;
-  const movement = await Promise.all(moving),
+  trackWire=false; const movement = await Promise.all(moving),
     active = movement.filter(Boolean).length;
   const seconds = (after.at - before.at) / 1000,
     step = histogramDeltas(before, after)[
@@ -332,6 +379,13 @@ async function run() {
   };
   const cpu =
     cpus()[0]?.model + " (" + availableParallelism() + " logical CPUs)";
+  console.log("FRAMES",frames,badFrames,wireBytes,"steps",step.count,"window",before.at,after.at);
+  console.log("EXTRAS",JSON.stringify(Object.fromEntries(after.other.names)));
+  for (const [k,v] of after.other.m) {
+    const dif=v-(before.other.m.get(k)??0);
+    if(dif) console.log('DELTA',k,dif)
+  }
+  for(const [k,v] of wire)console.log('ROWS',k,JSON.stringify(v));
   console.info("PROFILE", cpu, JSON.stringify(perStep));
   const result = {
     scene,
