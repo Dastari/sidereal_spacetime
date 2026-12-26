@@ -303,6 +303,9 @@ def publish(dev, database, evidence, *, public_port=3100):
     dev.run(['node', str(dev.ROOT / 'node_modules/typescript/bin/tsc'), '--noEmit', '-p', str(world / 'tsconfig.json')])
     dev.cli('publish', database, '--server', dev.DB_URL, '--module-path', str(world),
             '--yes', '--no-config', '--delete-data=never')
+    # The isolated replication baseline needs 50/100 players plus an observer.
+    dev.cli('call', '--server', dev.DB_URL, '--yes', '--no-config', database,
+            'operator_set_player_limit', '"capacity-limit"', '0')
     bindings = stage / 'generated'
     dev.cli('generate', '--lang', 'typescript', '--out-dir', str(bindings), '--module-path', str(world), '--yes')
     return str(bindings / 'index.ts')

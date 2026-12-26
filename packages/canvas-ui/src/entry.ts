@@ -1,3 +1,4 @@
+import { drawWaitingLine, type WaitingLine } from "./waiting-line";
 import { nameText } from "./kit/display/text";
 import type { InventoryDefinition } from "@sidereal/content/inventory";
 import type { CrewAppearance } from "@sidereal/render/crew/appearance";
@@ -86,7 +87,7 @@ export type CharacterEntry = {
   quickSlots?: readonly (EntryItem & { index: number })[];
 };
 export type EntryState =
-  | { kind: "waiting"; place: number; cancel: () => void }
+  | ({ kind: "waiting" } & WaitingLine)
   | {
       kind: "sign-in";
       ready: boolean;
@@ -1378,44 +1379,7 @@ export function createCanvasEntryUI(
         l.shape === "tall"
           ? Math.min(ui.height - h - 24, ui.height * 0.46)
           : Math.max(l.brand.y + l.brand.size + 18, (ui.height - h) / 2);
-      ui.panel({ x, y, w, h }, true);
-      const left = x + pad,
-        width = w - pad * 2,
-        top = y + pad;
-      const position =
-        state.place === 1
-          ? "You’re next in line"
-          : `You’re number ${state.place} in line`;
-      const note = "You’ll join automatically when a place opens.";
-      drawText(ui, "GAME FULL", left, top, {
-        size: 14,
-        tracking: 2,
-        color: palette.blue,
-        width,
-      });
-      drawText(ui, position, left, top + 26, {
-        size: 25,
-        color: palette.text,
-        width,
-      });
-      ui.paragraph(
-        note,
-        { x: left, y: top + 70, w: width, h: 60 },
-        17,
-        palette.muted,
-      );
-      drawButton(
-        ui,
-        "cancel-line",
-        "Cancel",
-        { x: left, y: top + 144, w: width, h: 46 },
-        back,
-        { uppercase: true },
-      );
-      canvas.setAttribute(
-        "aria-description",
-        `Game full. ${position}. ${note}`,
-      );
+      drawWaitingLine(ui, { x, y, w, h }, { ...state, cancel: back });
       return;
     }
     const buttons = 1 + (state.development ? 1 : 0);

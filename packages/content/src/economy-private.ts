@@ -1,5 +1,6 @@
 /** World only. The editor receives the descriptors only after the access check. */
 import {
+  defineSetting,
   economySettings,
   tunedRow,
   type SettingDefinition,
@@ -141,17 +142,59 @@ export const scrapByQuality = tunedRow(
     ]),
   ),
 );
+const admission = "Player entry";
+export const playerCapacity = defineSetting({
+  id: "entry:players",
+  group: admission,
+  name: "Players online",
+  unit: "players",
+  base: 40,
+  min: 0,
+  max: 10000,
+  description:
+    "0 means unlimited. With 50 players walking and flying, the test runner managed about 10 steps a second.",
+});
+export const reconnectSeconds = defineSetting({
+  id: "entry:reconnect",
+  group: admission,
+  name: "Keep a place after losing connection",
+  unit: "seconds",
+  base: 300,
+  min: 0,
+  max: 3600,
+});
+export const lateSeconds = defineSetting({
+  id: "entry:late",
+  group: admission,
+  name: "Pause entry after slow steps",
+  unit: "seconds",
+  base: 60,
+  min: 0,
+  max: 3600,
+  description:
+    "0 turns off the pause. Players already in the game keep playing.",
+});
+export const slowStepMs = defineSetting({
+  id: "entry:step",
+  group: admission,
+  name: "Slow average step",
+  unit: "ms",
+  base: 200,
+  min: 50,
+  max: 5000,
+});
 export const privateSettings: readonly SettingDefinition[] = [
   ...economySettings.values(),
 ]
   .filter(
     ({ id, visible }) =>
       !visible &&
-      /^setting:(shop_stock|second_hand|contacts|fields|finds|scrap-quality|field-rarity|rarity-found|rarity-crafted):/.test(
+      /^setting:(entry|shop_stock|second_hand|contacts|fields|finds|scrap-quality|field-rarity|rarity-found|rarity-crafted):/.test(
         id,
       ),
   )
-  .map(({ id, name, group, unit, min, base, max, decimals }) => ({
+  .map(({ id, name, group, unit, min, base, max, decimals, description }) => ({
+    description,
     id: id.slice("setting:".length),
     name,
     group,

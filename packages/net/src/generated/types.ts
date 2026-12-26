@@ -4221,8 +4221,17 @@ export type PlayerLimit = __Infer<typeof PlayerLimit>;
 export const PlayerLinePosition = __t.object("PlayerLinePosition", {
   id: __t.string(),
   place: __t.u32(),
+  total: __t.u32(),
+  paused: __t.bool(),
 });
 export type PlayerLinePosition = __Infer<typeof PlayerLinePosition>;
+
+export const PlayerLineState = __t.object("PlayerLineState", {
+  id: __t.u8(),
+  total: __t.u32(),
+  paused: __t.bool(),
+});
+export type PlayerLineState = __Infer<typeof PlayerLineState>;
 
 export const PlayerPlace = __t.object("PlayerPlace", {
   owner: __t.identity(),
@@ -6443,6 +6452,12 @@ export const SlowDose = __t.object("SlowDose", {
   paidMicros: __t.u64(),
 });
 export type SlowDose = __Infer<typeof SlowDose>;
+
+export const SlowSteps = __t.object("SlowSteps", {
+  id: __t.u8(),
+  since: __t.u64(),
+});
+export type SlowSteps = __Infer<typeof SlowSteps>;
 
 export const SpaceBody = __t.object("SpaceBody", {
   id: __t.string(),

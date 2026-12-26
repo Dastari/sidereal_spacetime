@@ -129,7 +129,12 @@ export function startCanvasClient(parent: HTMLElement) {
   };
   /** The hangar and its characters exist from sign-in until the world opens. */
   function updateStage(): void {
-    if (!running || state.kind === "sign-in" || state.kind === "world")
+    if (
+      !running ||
+      state.kind === "sign-in" ||
+      state.kind === "waiting" ||
+      state.kind === "world"
+    )
       return disposeStage();
     if (stage) return showCharacters();
     if (stageLoading || stageFailed) return;
@@ -372,6 +377,13 @@ export function startCanvasClient(parent: HTMLElement) {
   };
   const signOut = async () => {
     if (disposed) return;
+    // Give the server a chance to release this seat before the provider redirects.
+    // A lost socket must not block signing out locally.
+    if (presentation?.leaveGame && state.kind !== "waiting")
+      await Promise.race([
+        presentation.leaveGame().catch(() => {}),
+        new Promise<void>((resolve) => setTimeout(resolve, 2000)),
+      ]);
     if (development) {
       development = false;
       start();

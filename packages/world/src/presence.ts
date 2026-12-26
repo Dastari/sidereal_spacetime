@@ -1,4 +1,4 @@
-import { holdPlace } from "./player-line";
+import { holdPlace, movePlaces } from "./player-line";
 import { registerSession, canConsume } from "./auth";
 import { syncGameReadAccess } from "./game-read-access";
 import {
@@ -28,7 +28,7 @@ export function connected(ctx: Context) {
 }
 /** Presence is account-scoped. Tabs share a character; only the final socket
  * loss revokes character occupancy. Per-command freshness limits still apply. */
-export function lastDisconnected(ctx: Context): boolean {
+export function lastDisconnected(ctx: Context, logout = false): boolean {
   if (ctx.connectionId) {
     ctx.db.connectionPresence.connectionId.delete(
       ctx.connectionId.toHexString(),
@@ -37,7 +37,8 @@ export function lastDisconnected(ctx: Context): boolean {
     const admitted = ctx.db.authSession.connectionId.find(id)?.game;
     const waiting = ctx.db.waitingProof.connectionId.delete(id);
     ctx.db.authSession.connectionId.delete(id);
-    if (admitted || waiting) holdPlace(ctx, ctx.sender);
+    if (logout && admitted) movePlaces(ctx);
+    else if (admitted || waiting) holdPlace(ctx, ctx.sender);
     ctx.db.areaReady?.connectionId.delete(ctx.connectionId.toHexString());
     ctx.db.crewReady?.connectionId.delete(ctx.connectionId.toHexString());
     syncGameReadAccess(ctx.db, ctx.sender);

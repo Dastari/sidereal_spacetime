@@ -73,6 +73,7 @@ export interface SettingDefinition {
   readonly decimals?: number;
   /** Only values required to show the player a number may leave the server. */
   readonly visible?: boolean;
+  readonly description?: string;
 }
 export interface EconomySetting extends SettingDefinition {
   readonly id: `setting:${string}`;

@@ -627,6 +627,32 @@ describe("stations and people", () => {
     expect(patrol()).toMatchObject({ on: false, ships: 2 });
   });
 
+  test("the operator and developer editor share one private limit, including zero and undo", () => {
+    world.harness.withReducerTx(world.operatorAuth, (ctx) =>
+      worldModule.operatorSetPlayerLimit(ctx, {
+        operationId: "limit-from-operator",
+        places: 2,
+      }),
+    );
+    const waiting = world.connectDevPlayer("waiting");
+    expect(db().playerPlace.owner.find(waiting.identity)?.place).toBe(1);
+    const open = does({
+      do: "economy",
+      edits: [{ of: { good: "setting:entry:players" }, field: "price", to: 0 }],
+    });
+    expect(db().gameReadAccess.owner.find(waiting.identity)?.allowed).toBe(
+      true,
+    );
+    undo(open.operationId);
+    expect(db().gameReadAccess.owner.find(waiting.identity)?.allowed).toBe(
+      true,
+    );
+    expect(
+      db().playerPlace.owner.find(world.connectDevPlayer("later").identity)
+        ?.place,
+    ).toBe(1);
+  });
+
   test("prices change for everybody at once, with a record, and are taken back", () => {
     const { id } = makeStation();
     run(admin.session, (ctx) => setUpShelves(ctx, id!, KEYSTONE_PLAN.id));
