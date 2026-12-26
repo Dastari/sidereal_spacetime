@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { cameraEyes } from "@sidereal/sim/station-cameras";
 import { saveCharacter } from "./character-place";
 import { operatorPlaceFactoryLine, operatorPlaceStation } from "./index";
 import { createWorldTestContext } from "./module-test-harness";
@@ -205,4 +206,63 @@ test("the world step fills a missing row and leaving the station removes it imme
     expect(returnToShip(ctx, characterId)).toBe(true);
   });
   expect(sight()).toBeFalsy();
+});
+
+test("beams, remains and cameras are told only from rooms in sight (#1786)", () => {
+  const { harness, operatorAuth, characterId, view, ...w } = visitor();
+  const bob = w.connectDevPlayer("station-far");
+  const { characterId: other } = w.enterPlayer(bob, "Bob");
+  const told = (name: string) => JSON.parse(show(name, view()));
+  const [far, near] = harness.withReducerTx(operatorAuth, (ctx) => {
+    const { db } = ctx,
+      mine = stationPlaceOf(ctx, characterId)!,
+      rooms = stationRoomsInView(ctx, mine),
+      eyes = [...cameraEyes(mine.station).values()].filter(
+        (c) => c.deck === mine.deck,
+      ),
+      two = [
+        eyes.find((c) => !rooms.has(c.room))!,
+        eyes.find((c) => rooms.has(c.room))!,
+      ] as const;
+    for (const { id: cameraId } of two)
+      db.stationCameraWatch.insert({
+        ...{ id: `${stationId}/${cameraId}`, stationId, cameraId },
+        ...{ deck: mine.deck, characterId: other, seen: true },
+        ...{ fromYaw: 0, goalYaw: 0, atMs: 0 },
+      });
+    db.inventoryItem.insert({
+      ...{ id: "remains-item", characterId: "", containerId: "remains-box" },
+      ...{ definitionId: "iron-ingot", x: 0, y: 0, rotated: false },
+      ...{ quantity: 1, equipmentSlot: "" },
+    });
+    return two;
+  });
+  /** Bob holds a thing there, and somebody died beside them. */
+  const both = (room: string) =>
+    harness.withReducerTx(operatorAuth, (ctx) => {
+      const { db } = ctx;
+      expect(placeInStationRoom(ctx, other, stationId, room)).toBe(true);
+      const { deckId, x, y } = stationPlaceOf(ctx, other)!,
+        { owner } = db.character.id.find(other)!;
+      db.tractorBeamLink.characterId.delete(other);
+      db.tractorBeamLink.insert({
+        ...{ characterId: other, owner, systemId: "sol", shipId: stationId },
+        ...{ deckId: "", targetKind: "item", targetId: "thing" },
+        ...{ holdX: x, holdY: y, holdZ: 0, holdRotation: 0 },
+        ...{ active: true, revision: 1n, updatedMicros: 0n },
+      });
+      db.salvageContainer.id.delete("remains");
+      db.salvageContainer.insert({
+        ...{ id: "remains", kind: "corpse", sourceId: "x" },
+        ...{ sourceName: "Eve's Corpse", systemId: "", shipId: stationId },
+        ...{ deckId, x, y, cellX: 0n, cellY: 0n, containerId: "remains-box" },
+        ...{ expiresMicros: 1n << 60n, revision: 1n, theme: "", debris: "" },
+      });
+    });
+  const lists = ["visibleTractorBeamLinks", "visibleSalvageContainers"];
+  both(far.room);
+  expect(lists.map((name) => told(name).length)).toEqual([0, 0]);
+  both("general");
+  expect(lists.map((name) => told(name).length)).toEqual([1, 1]);
+  expect(told("visibleWatchingCameras")).toMatchObject([{ cameraId: near.id }]);
 });

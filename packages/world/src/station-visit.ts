@@ -167,6 +167,13 @@ export function stationSight(ctx: StationReadContext, place: StationPlace) {
       const room = place.station.roomAt(at.deck, at.x, at.y);
       return !!room && rooms.has(room.id);
     },
+    /** For what may also lie or hang in the hatch to a ship, where no room is. */
+    seesThing: (at: { deck: number; x: number; y: number }) =>
+      stationPersonRooms(ctx, {
+        station: place.station,
+        stationId: place.stationId,
+        ...{ deck: at.deck, x: at.x, y: at.y, visit: { linkId: "" } },
+      }).some((id) => rooms.has(id)),
     /** For people instead of `sees`: on a stair they are seen from both decks, in
      * a lift with shut doors only by who rides with them. */
     seesPerson: (other: {

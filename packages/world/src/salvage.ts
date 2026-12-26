@@ -67,7 +67,7 @@ import { bindPickedUp, holdsBoundItem, requireBoundMove } from "./item-binding";
 import { spaceObserver } from "./shared-world-views";
 import { shipPrefabBinding } from "./ship-logic";
 import { shipMotionOf } from "./ship-motion";
-import { stationDeckOf } from "./station-visit";
+import { stationDeckOf, stationPlace, stationSight } from "./station-visit";
 export {
   visibleSalvageContainerProjection,
   visibleSalvageItemProjection,
@@ -2019,7 +2019,9 @@ export function visibleSalvageContainers(ctx: ReadContext) {
       let visibility: ReturnType<typeof resolveInteriorVisibility> | undefined;
       let scanned = 0;
       // On a station the hangar below a pad is a deck of its own for each ship.
-      const here = loc?.deckId ?? stationDeckOf(ctx, actor.id);
+      const place = loc ? undefined : stationPlace(ctx, actor),
+        here = loc?.deckId ?? stationDeckOf(ctx, actor.id);
+      let sight: ReturnType<typeof stationSight> | undefined;
       for (const row of ctx.db.salvageContainer.by_ship.filter(actor.shipId)) {
         if (++scanned > MAX_VISIBLE_SCAN) break;
         if (here && row.deckId && row.deckId !== here) continue;
@@ -2027,6 +2029,12 @@ export function visibleSalvageContainers(ctx: ReadContext) {
         if (instance && deck && deck.instanceId === instance.id)
           visibility ??= resolveInteriorVisibility(ctx, actor, instance, deck);
         if (visibility && !visibility.isPointVisible(row.x, row.y)) continue;
+        if (place) {
+          // On a station only in a room in sight: the name says whose remains they are (#1786).
+          sight ??= stationSight(ctx, place);
+          if (!sight.seesThing({ deck: place.deck, x: row.x, y: row.y }))
+            continue;
+        }
         found.set(row.id, projectSalvage(ctx, row));
       }
     }
