@@ -81,6 +81,7 @@ import {
   takeEconomyBack,
   type EconomyEffect,
 } from "./developer-economy";
+import { setPatrol, type PatrolEffect } from "./developer-patrols";
 import { openShop, setStock, type ShopEffect } from "./developer-shops";
 import { VESSEL_BLUEPRINT_PREFIX } from "./developer-draft-vessel";
 import { takeLeftCharactersAlong } from "./developer-safety";
@@ -184,6 +185,7 @@ type Effect =
         | { installed: false };
     }
   | ShopEffect
+  | PatrolEffect
   | EconomyEffect;
 interface Work {
   readonly ctx: Context;
@@ -996,10 +998,11 @@ function editStation(
     }
     if (beforePlan?.id === plan.id)
       w.lines.push(
-        ...peopleDifference(peopleOfPlan(beforePlan), peopleOfPlan(plan)).slice(
-          0,
-          10,
-        ),
+        ...peopleDifference(
+          peopleOfPlan(beforePlan),
+          peopleOfPlan(plan),
+          plan,
+        ).slice(0, 10),
       );
     w.basis.push(after.planId, String(after.planRevision));
   }
@@ -1312,6 +1315,8 @@ function undo(w: Work, operationId: string): Effect {
       return openShop(w, effect.before);
     case "stock":
       return setStock(w, effect.before);
+    case "patrol":
+      return setPatrol(w, effect.before);
     case "economy":
       return takeEconomyBack(w, effect.moves);
   }
@@ -1402,6 +1407,8 @@ function perform(w: Work, change: DeveloperChange): Effect {
       return openShop(w, change);
     case "stock":
       return setStock(w, change);
+    case "patrol":
+      return setPatrol(w, change);
     case "economy":
       return changeEconomy(w, change.edits);
     case "undo":
