@@ -11,7 +11,6 @@ vi.mock("./pilot-intent-guard", () => ({ pilotHoldsHelm: () => seen.pilot }));
 vi.mock("./ship-motion", () => ({ shipMotionsIn: () => [seen.ship] }));
 vi.mock("./combat-damage", () => ({ wearComponent: seen.wear }));
 vi.mock("./shared-world-views", () => ({ ownWorldAdmission: () => [] }));
-vi.mock("./lifecycle", () => ({ authorityTick: (ctx: any) => ctx.tick }));
 vi.mock("./ship-logic", () => ({
   shipPrefabBinding: () => ({
     doc: {
@@ -72,16 +71,16 @@ function world() {
     });
   const ctx: any = {
     db,
-    tick: 0n,
-    timestamp: { microsSinceUnixEpoch: 1_000_000_000n },
+    // Not on a full second: late steps must not meet the right moments by luck.
+    timestamp: { microsSinceUnixEpoch: 1_000_050_000n },
   };
   return {
     db,
-    wait(seconds: number) {
-      for (let i = 0; i < seconds * 20; i++) {
-        ctx.tick++;
-        ctx.timestamp.microsSinceUnixEpoch += 50_000n;
-        stepStarRadiation(ctx);
+    wait(seconds: number, stepMs = 50) {
+      for (let i = 0; i < (seconds * 1000) / stepMs; i++) {
+        const previous = ctx.timestamp.microsSinceUnixEpoch;
+        ctx.timestamp.microsSinceUnixEpoch += BigInt(stepMs * 1000);
+        stepStarRadiation(ctx, previous);
       }
     },
     shields: () =>
@@ -129,3 +128,27 @@ test("nothing is written while nobody is near a star", () => {
   expect(db.shipRadiation.write).not.toHaveBeenCalled();
   expect(db.shieldSector.write).not.toHaveBeenCalled();
 });
+test.each([100, 150, 200])(
+  "a server that needs %i ms for a step takes as much as one in time",
+  (stepMs) => {
+    const loss = (ms: number) => {
+      const { wait, shields } = world();
+      seen.ship.x = 4500;
+      wait(24, ms);
+      const before = shields();
+      wait(30, ms);
+      const lost = before - shields();
+      seen.ship.x = 1000;
+      wait(12, ms);
+      seen.wear.mockClear();
+      wait(24, ms);
+      return [lost, seen.wear.mock.calls.length];
+    };
+    const [lost, worn] = loss(50);
+    expect(lost).toBeGreaterThan(100);
+    expect(worn).toBe(6);
+    const late = loss(stepMs);
+    expect(late[0]).toBeCloseTo(lost!);
+    expect(late[1]).toBe(worn);
+  },
+);
