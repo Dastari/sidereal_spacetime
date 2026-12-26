@@ -3831,7 +3831,12 @@ export default function App({
             logicRows,
           ),
         shipId: logicShipId,
-        foreign: !!prefabShip && !ownsCurrentShip && !gameShipAccess,
+        foreign:
+          !!prefabShip &&
+          !ownsCurrentShip &&
+          !gameShipAccess &&
+          // Whoever has the right to its cargo is only too far away.
+          !worksHere,
         byFacing: playerControls.device === "gamepad",
         containers: [...c.db.ownReachableCargoContainers.iter()].filter(
           (row) =>
@@ -4871,7 +4876,7 @@ export default function App({
     // stays until it is let go or gone.
     if (
       !contactKeyNow.current &&
-      !/^(object|storage|button|door|lift|place|mine-start|carve|mine-stop|mine-find)$/.test(
+      !/^(object|storage|take-all|button|door|lift|place|mine-start|carve|mine-stop|mine-find)$/.test(
         command.kind,
       )
     )
@@ -4900,6 +4905,8 @@ export default function App({
       case "container":
         lookAtFactory(current);
         return void gui.current?.openContainer(command.id);
+      case "take-all":
+        return void perform(() => moveCargoBatch(current, command.id, ""));
       case "storage":
         return void perform(async () => {
           if (command.rackId)
