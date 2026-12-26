@@ -69,14 +69,13 @@ const NUMBERS = [
     ...{ id: "shield", title: "What protects it" },
     fields: [
       fact("shield", "Shield", "2.5 per m² → 5.1 per m²", true),
-      fact("edge", "Storm, edge", "2 min → Stands", true),
+      fact("edge", "Storm, edge", "Stands"),
       fact("heart", "Storm, heart", "30 s → 4 min", true),
     ],
   },
   {
     ...{ id: "more-shield", title: "One more generator M" },
     fields: [
-      fact("emitter", "Also needs", "An emitter"),
       fact("shield", "Shield", "7.6 per m²"),
       fact("edge", "Storm, edge", "Stands"),
       fact("heart", "Storm, heart", "Stands"),
@@ -127,7 +126,7 @@ const builder: KitPage = {
         [
           {
             label: "The numbers beside a ship",
-            height: 330,
+            height: 294,
             draw: (r) =>
               numbers.draw(
                 { ...r, w: Math.min(r.w, 352) },
