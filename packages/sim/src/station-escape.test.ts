@@ -7,6 +7,7 @@ import {
   type StationPoint,
 } from "@sidereal/content/station-plan";
 import {
+  doorSignReader,
   middle,
   stationDoorSigns,
   stationSigns,
@@ -28,7 +29,7 @@ function panels(plan: StationPlan): WayPlace[] {
   };
   return [
     ...stationSigns(plan).map((s) => at(s.room, s.at)),
-    ...stationDoorSigns(plan).map((s) => at(s.from, s.at)),
+    ...stationDoorSigns(plan).map((s) => at(s.from, doorSignReader(s))),
     ...plan.fixtures
       .filter(({ kind }) => /board|route-map/.test(kind))
       .map((f) => at(f.room, f.at)),
@@ -69,15 +70,23 @@ function roomsWithAWayOut(
     size = out.size;
     for (const { id, a, b, kind } of plan.doors)
       // Over a counter nobody walks, except where it is the only way in.
-      if (kind !== "counter" || doorsOf(a) === 1 || doorsOf(b) === 1)
+      if (
+        kind !== "window" &&
+        (kind !== "counter" || doorsOf(a) === 1 || doorsOf(b) === 1)
+      )
         for (const [from, to] of [
           [a, b],
           [b, a],
         ] as const)
           if (out.has(to) && !shut(from) && mayPass(id, from, blocks))
             out.add(from);
-    for (const { id, stops } of plan.links)
-      if (!blocks.links?.has(id) && stops.some(({ room }) => out.has(room)))
+    for (const { id, kind, stops } of plan.links)
+      // A hoist carries goods, never people.
+      if (
+        kind !== "hoist" &&
+        !blocks.links?.has(id) &&
+        stops.some(({ room }) => out.has(room))
+      )
         for (const { room } of stops) if (!shut(room)) out.add(room);
     for (const { a, b } of plan.joints ?? [])
       for (const [from, to] of [

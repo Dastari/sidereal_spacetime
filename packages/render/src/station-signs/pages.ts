@@ -130,7 +130,7 @@ export function wayOutPage(
   way: WayOut,
   facing: StationFacing,
 ) {
-  const { text, quiet, body } = PANEL_LOOKS.evacuation,
+  const { text } = PANEL_LOOKS.evacuation,
     pad = Math.min(0.2, height * 0.14),
     high = height - pad * 2,
     arrow = way.aim && signArrow(way.at, way.aim, facing),
@@ -145,126 +145,120 @@ export function wayOutPage(
     else lo += w + pad;
     return x;
   };
-  const size = Math.min(high * (side ? 0.8 : 0.62), 1.35),
+  const words =
+      arrow === undefined
+        ? { first: "WAIT HERE", second: "NO WAY OUT YET", code: "" }
+        : { first: "WAY OUT", second: metres(way.metres), code: way.exit },
+    { drill } = way;
+  // A board that is nearly square: the arrows above, the words over its whole width.
+  const board = height > 1.9 && width < height * 2.7,
+    top = board ? high * 0.46 : high,
+    y = board ? (high - top) / 2 : 0;
+  const size = Math.min(top * (side ? 0.8 : 0.62), 1.6),
     spread = size * (side ? 0.56 : 0.34),
-    block = side ? size + spread * 2 : Math.min(high, 1.95);
+    block = side ? size + spread * 2 : Math.min(top, 1.95),
+    icon = Math.min(top, 1.9) * 0.86;
+  if (board) {
+    const free = hi - lo - icon - (arrow === undefined ? 0 : block + pad * 2);
+    lo += Math.max(0, free / 2);
+    hi -= Math.max(0, free / 2);
+  }
   if (arrow !== undefined)
     runningArrows(
       page,
       take(Math.min(block, hi - lo), right),
-      0,
+      y,
       size,
       arrow,
       spread,
       text,
     );
-  const icon = Math.min(high, 1.5) * 0.86;
-  if (hi - lo > icon + 0.7)
+  if (board || hi - lo > icon + 0.7)
     page.mark(
       arrow === undefined ? "warn" : "run",
       take(icon, right),
-      0,
+      y,
       icon,
       icon,
       text,
       1,
     );
+  if (board) {
+    lo = -width / 2 + pad + 0.1;
+    hi = -lo;
+  }
   const space = hi - lo;
   if (space < 0.55) return;
-  const words =
-      arrow === undefined
-        ? { first: "WAIT HERE", second: "NO WAY OUT YET" }
-        : { first: "WAY OUT", second: metres(way.metres) },
-    code = arrow === undefined ? "" : way.exit;
   /** The largest capitals with which these words fit. */
   const fit = (say: string, most: number, room = space) =>
     Math.min(most, (most * room) / signTextWidth(say, most, CAP));
   if (height > 1.25) {
-    const big = fit(words.first, Math.min(0.62, high * 0.4)),
-      small = Math.min(fit(words.second, 0.44), big * 0.8),
-      gap = Math.min(0.26, high * 0.14),
-      top = (big + gap + small) / 2 - big;
-    page.text(words.first, lo, top, big, text, { layer: 1 });
-    let pen =
-      lo +
-      page.text(words.second, lo, top - gap - small, small, text, {
-        layer: 1,
-      }) +
-      0.24;
-    const badge = small * 1.5,
-      badgeW = signTextWidth(code, small, CAP) + 0.24;
-    if (code && pen + badgeW < hi) {
-      page.mark(
-        "round",
-        pen + badgeW / 2,
-        top - gap - small / 2,
-        badgeW,
-        badge,
-        text,
-        1,
-      );
-      page.text(code, pen + badgeW / 2, top - gap - small, small, body, {
-        align: "center",
-        layer: 2,
-      });
-      pen += badgeW + 0.24;
-    }
-    if (way.drill) drillTag(page, hi, top - gap - small / 2, pen, badge);
+    const tall = board ? high - top - pad : high,
+      big = fit(words.first, tall * (board ? 0.5 : 0.42)),
+      small = Math.min(
+        space / secondLine(undefined, words, drill, 1),
+        big * 0.78,
+        tall * 0.32,
+      ),
+      gap = Math.min(tall * 0.16, big * 0.5),
+      up = (big + gap + small) / 2 - big - (board ? (high - tall) / 2 : 0);
+    page.text(words.first, lo, up, big, text, { layer: 1 });
+    secondLine(page, words, drill, small, lo, up - gap - small);
     return;
   }
   // One line. On the smallest plate only the metres.
-  const wide = signTextWidth(words.first, 0.4, CAP);
-  let end = hi;
-  if (arrow !== undefined) {
-    const cap = Math.min(0.4, high * 0.6),
-      w = signTextWidth(words.second, cap, CAP);
-    if (space < wide * 0.75) {
-      page.text(
-        words.second,
-        (lo + hi) / 2,
-        -cap / 2,
-        fit(words.second, cap),
-        text,
-        {
-          align: "center",
-          layer: 1,
-        },
-      );
-      return;
-    }
-    if (space > wide * 0.75 + w + 0.3) {
-      page.text(words.second, hi, -cap / 2, cap, quiet, {
-        align: "right",
-        layer: 1,
-      });
-      end = hi - w - 0.3;
-    }
+  const cap = Math.min(0.5, high * 0.62),
+    long = signTextWidth(words.first, cap, CAP) + cap * 0.7,
+    rest =
+      arrow === undefined
+        ? 0
+        : secondLine(undefined, { ...words, code: "" }, drill, cap * 0.85),
+    part = Math.min(1, space / (long + rest));
+  if (part < 0.55) {
+    const c = fit(words.second, Math.min(0.4, high * 0.6));
+    page.text(words.second, (lo + hi) / 2, -c / 2, c, text, {
+      align: "center",
+      layer: 1,
+    });
+    return;
   }
-  const cap = fit(words.first, Math.min(0.5, high * 0.62), end - lo),
-    long = page.text(words.first, lo, -cap / 2, cap, text, { layer: 1 });
-  if (way.drill) drillTag(page, end, 0, lo + long + 0.2, cap * 1.2);
+  page.text(words.first, lo, (-cap / 2) * part, cap * part, text, { layer: 1 });
+  if (rest)
+    secondLine(
+      page,
+      { ...words, code: "" },
+      drill,
+      cap * 0.85 * part,
+      hi - rest * part,
+      -cap * 0.425 * part,
+    );
 }
-/** Practice: said on every panel that has room for it. */
-function drillTag(
-  page: SignPage,
-  right: number,
-  y: number,
-  from: number,
-  height: number,
+
+/** The metres, the gate and, in a drill, that it is one. Tells how wide it is; without a page it
+ * only measures. */
+function secondLine(
+  page: SignPage | undefined,
+  { second, code }: { second: string; code: string },
+  drill: boolean,
+  cap: number,
+  x = 0,
+  y = 0,
 ) {
-  const cap = height * 0.6,
-    w = signTextWidth("DRILL", cap, CAP) + 0.24;
-  if (right - w < from) return;
-  page.mark("round", right - w / 2, y, w, height, INK, 1);
-  page.text(
-    "DRILL",
-    right - w / 2,
-    y - cap / 2,
-    cap,
-    PANEL_LOOKS.normal.other,
-    {
+  const { text, body } = PANEL_LOOKS.evacuation;
+  let pen = x + signTextWidth(second, cap, CAP);
+  page?.text(second, x, y, cap, text, { layer: 1 });
+  const badge = (say: string, plate: Rgba, ink: Rgba) => {
+    const w = signTextWidth(say, cap * 0.92, CAP) + cap * 0.55;
+    pen += cap * 0.55;
+    page?.mark("round", pen + w / 2, y + cap / 2, w, cap * 1.5, plate, 1);
+    page?.text(say, pen + w / 2, y + cap * 0.04, cap * 0.92, ink, {
       align: "center",
       layer: 2,
-    },
-  );
+    });
+    pen += w;
+  };
+  if (code) badge(code, text, body);
+  // Practice: nobody has to be afraid.
+  if (drill) badge("DRILL", INK, PANEL_LOOKS.normal.other);
+  return pen - x;
 }

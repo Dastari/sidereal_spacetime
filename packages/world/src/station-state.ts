@@ -15,7 +15,11 @@ import {
 import type { StationPlan } from "@sidereal/content/station-plan";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import { stationRoutes } from "@sidereal/sim/station-escape";
-import type { CompiledStation } from "@sidereal/sim/station-structure";
+import {
+  stationToWing,
+  wingToStation,
+  type CompiledStation,
+} from "@sidereal/sim/station-structure";
 import type world from "./index";
 import { activeCharacterFor } from "./active-character";
 import { berthClaimOf } from "./station-berths";
@@ -237,18 +241,23 @@ export function setStationDrill(ctx: Context, { on }: { on: boolean }) {
   const actor = activeCharacterFor(ctx.db, ctx.sender),
     place = actor?.connected ? stationPlaceOf(ctx, actor.id) : undefined;
   if (!actor || !place) throw new SenderError("You are not on a station");
-  const { deck } = place,
-    panel = place.station.plan.fixtures.find(
-      (f) =>
-        f.kind === "drill-panel" &&
-        f.deck === deck &&
-        stationReach(
-          ctx,
-          place,
-          { deck, x: f.at[0], y: f.at[1] },
-          DRILL_REACH_M,
-        ),
-    );
+  const { deck, x, y } = place,
+    { plan } = place.station;
+  const panel = plan.fixtures.find((f) => {
+    if (f.kind !== "drill-panel" || f.deck !== deck || !f.size) return false;
+    const wing = plan.wings.find(({ id }) => id === f.wing)!,
+      [px, py] = stationToWing(wing, [x, y]),
+      [w, d] = f.size,
+      [across, deep] = f.rotationDeg % 180 ? [d, w] : [w, d];
+    // To the edge of the panel, which stands in its own way.
+    const near = (at: number, c: number, size: number) =>
+      Math.min(Math.max(at, c - size / 2 - 0.1), c + size / 2 + 0.1);
+    const [ax, ay] = wingToStation(wing, [
+      near(px, f.at[0], across),
+      near(py, f.at[1], deep),
+    ]);
+    return stationReach(ctx, place, { deck, x: ax, y: ay }, DRILL_REACH_M);
+  });
   if (!panel) throw new SenderError("Go to the drill panel first");
   // Testers count as staff until stations have staff.
   if (!ctx.db.stationTester.owner.find(actor.owner))

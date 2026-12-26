@@ -15,6 +15,7 @@ import type { SupplyNow } from "@sidereal/content/station-supply-board";
 import { roomIcon } from "@sidereal/content/station-sign-icons";
 import { STATION_SHOPS } from "@sidereal/content/station-shops";
 import {
+  doorSignReader,
   stationDoorSigns,
   stationEscapes,
   stationSigns,
@@ -384,7 +385,11 @@ export function createStationSigns(
     };
   }
   /** One mesh for all the paint of a room, on its floor and its walls. */
+  /** Rooms whose floor shows no coloured lines now. */
+  const linesOff = new Set<string>();
   function buildPaint(id: string) {
+    if (leaves(id)) linesOff.add(id);
+    else linesOff.delete(id);
     const out = new SignQuads(atlas);
     const room = rooms.get(id)!,
       ground = (room.deck - 2) * pitch,
@@ -393,7 +398,7 @@ export function createStationSigns(
       if (band.room === id) floorBand(out, band, z);
     floorRuns(
       out,
-      floor.runs.filter((run) => run.room === id),
+      leaves(id) ? [] : floor.runs.filter((run) => run.room === id),
       z,
     );
     for (const print of floor.prints)
@@ -499,7 +504,7 @@ export function createStationSigns(
     const { ranges, add } = wallRanges(out);
     for (const door of doors)
       if (door.from === id) {
-        const way = wayFrom(door.at);
+        const way = wayFrom(doorSignReader(door));
         out.cameOn = Math.max(since, doorCameOn.get(door) ?? since);
         for (const when of ["whole", "cut"] as const)
           add({ wall: door.facing, when }, () =>
@@ -593,13 +598,18 @@ export function createStationSigns(
         for (const mesh of made?.meshes ?? []) alwaysOpens(mesh);
       }
       const neon = neons.get(room);
-      for (const mesh of neon?.meshes ?? []) mesh.setEnabled(on);
+      // While everybody leaves, no name of a shop stands in the way out.
+      for (const mesh of neon?.meshes ?? [])
+        mesh.setEnabled(on && !leaves(room));
       if (on && neon?.setWalls(state)) changed = true;
     }
     guideLine?.show(shown);
     escape?.show(shown);
     return changed;
   }
+  /** Its panels already lead out of the station. */
+  const leaves = (room: string) =>
+    station.now.level === "evacuation" && !turning.includes(room);
   /** What a panel says has changed: make it again when it is next seen. */
   function repaint(room: string) {
     const name = `${room}/panel`,
@@ -607,6 +617,13 @@ export function createStationSigns(
     if (mesh) hung.delete(mesh);
     mesh?.dispose();
     if (meshes.delete(name)) swapped = true;
+    // The coloured lines to the districts go dark, and only the way out is lit.
+    const paint = meshes.get(`${room}/paint`);
+    if (paint && linesOff.has(room) !== leaves(room)) {
+      hung.delete(paint);
+      paint.dispose();
+      meshes.delete(`${room}/paint`);
+    }
     stale.add(room);
   }
   /** Rooms to look at again; done once a frame, after all the news is in. */

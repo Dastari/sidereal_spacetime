@@ -6,7 +6,11 @@
 import type { StationPoint } from "@sidereal/content/station-plan";
 import type { StationRoutes } from "@sidereal/sim/station-escape";
 import { walkSteps } from "@sidereal/sim/station-round-ways";
-import type { CompiledStation } from "@sidereal/sim/station-structure";
+import {
+  stationToWing,
+  wingToStation,
+  type CompiledStation,
+} from "@sidereal/sim/station-structure";
 import { VISITOR_WALK_M_S } from "@sidereal/sim/station-visitors";
 
 /** They leave one after another, seconds. */
@@ -68,32 +72,47 @@ export function createLeaving(station: CompiledStation) {
     leftMs = 0;
 
   function plan({ deck, room, at }: Leaver, by: StationRoutes) {
-    const wing = station.plan.rooms.find(({ id }) => id === room)?.wing;
-    if (!wing) return undefined;
-    const nodes = by.pathOut({ wing, deck, room, at });
+    const { rooms, wings, berths } = station.plan,
+      // The plan of a wing has a frame of its own; people walk in that of the station.
+      wingOf = (id: string) => {
+        const name = rooms.find((r) => r.id === id)?.wing;
+        return wings.find((w) => w.id === name);
+      };
+    const start = wingOf(room);
+    if (!start) return undefined;
+    const nodes = by.pathOut({
+      ...{ wing: start.id, deck, room },
+      at: stationToWing(start, at),
+    });
     if (!nodes) return undefined;
     const ahead: StationPoint[] = [];
     let here = room,
       last = at;
     for (const node of nodes.slice(0, LEGS_MOST)) {
-      ahead.push((last = node.at));
+      const wing = wings.find(({ id }) => id === node.wing) ?? start;
+      ahead.push((last = wingToStation(wing, node.at)));
       if (node.link || node.deck !== deck) return { ahead, leaves: true };
       here = node.rooms.find((id) => id !== here) ?? here;
     }
-    const there = station.plan.rooms.find(({ id }) => id === here)!,
-      end = by.out({ wing: there.wing, deck, room: here, at: last });
+    const wing = wingOf(here) ?? start,
+      end = by.out({
+        ...{ wing: wing.id, deck, room: here },
+        at: stationToWing(wing, last),
+      });
     if (!end || end.node) return { ahead, leaves: true };
     // Behind each other and side by side, not all in one place.
     const n = atExit.get(end.goal) ?? 0,
-      berth = station.plan.berths.find(({ id }) => id === end.goal)!,
+      berth = berths.find(({ id }) => id === end.goal)!,
       [nx, ny] = berth.normal,
       side = ((n % ABREAST) - (ABREAST - 1) / 2) * APART_M,
       behind = (0.6 + Math.floor(n / ABREAST)) * APART_M;
     atExit.set(end.goal, n + 1);
-    ahead.push([
-      end.aim[0] - nx * behind - ny * side,
-      end.aim[1] - ny * behind + nx * side,
-    ]);
+    ahead.push(
+      wingToStation(wing, [
+        end.aim[0] - nx * behind - ny * side,
+        end.aim[1] - ny * behind + nx * side,
+      ]),
+    );
     return { ahead, leaves: false };
   }
   const roomOf = (deck: number, [x, y]: StationPoint, before: string) =>

@@ -783,6 +783,19 @@ export interface StationDoorSign {
   /** The way in from the main halls. It also gets a header and a floor code. */
   entrance: boolean;
 }
+/** Where somebody stands who reads a door sign. At a counter that decides on which side of it they
+ * are; anywhere else they are as good as in the door. */
+export function doorSignReader({ kind, at, facing }: StationDoorSign) {
+  if (kind !== "counter") return at;
+  const back = COUNTER_FRONT_M + 0.5,
+    [x, y] = [
+      [0, 1],
+      [1, 0],
+      [0, -1],
+      [-1, 0],
+    ][facing]!;
+  return [at[0] - x! * back, at[1] - y! * back] satisfies StationPoint;
+}
 /** A plate for each side of every door that has a wall to put it on. */
 export function stationDoorSigns(
   plan: StationPlan,
