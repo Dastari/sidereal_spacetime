@@ -32,6 +32,28 @@ it("puts the hash of a file into its address, once, and leaves the rest alone", 
   ).toBe("/assets/station/hull.glb");
 });
 
+it("keeps fleet addresses and progress exact with short and full keys", () => {
+  const fleet = "/assets/ship-components/fleet/plain";
+  const prefix = "0123456789ab";
+  const first = prefix + "0".repeat(52) + ".bin";
+  const second = prefix + "1".repeat(52) + ".bin";
+  const { downloads } = setup({
+    [fleet]: {
+      [prefix]: [100, 400, prefix],
+      [second]: [200, 800, "fedcba987654"],
+    },
+  });
+  const url = downloads.address(`${fleet}/${first}`);
+  expect(url).toBe(`${fleet}/${first}?v=${prefix}`);
+  expect(downloads.address(`${fleet}/${second}`)).toBe(
+    `${fleet}/${second}?v=fedcba987654`,
+  );
+  downloads.begin(url);
+  downloads.begin(`${fleet}/${second}`);
+  downloads.progress(url, 200);
+  expect(downloads.state()).toMatchObject({ bytes: 50, total: 300 });
+});
+
 it("counts packed bytes of files on their way, then what really came", () => {
   const { downloads, wait, now } = setup();
   downloads.begin("/assets/station/hull.glb?v=0123456789ab");
