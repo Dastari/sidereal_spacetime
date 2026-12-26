@@ -9,7 +9,7 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "422277441dcae2159fb228d69f4dd218b349d41d46a413015c0fb38fa3336775",
-    "clips": ["ship/pipes"]
+    "clips": ["ship/pipes", "ship/reactor-strain"]
   },
   {
     "id": "108521",
@@ -222,7 +222,10 @@
       "ship/corridor",
       "ship/gate-hum",
       "ship/jump-travel",
-      "ship/vision-hum"
+      "ship/vision-hum",
+      "ship/screen-small",
+      "ship/screen-medium",
+      "ship/screen-large"
     ]
   },
   {
@@ -296,7 +299,13 @@
       "weapons/impact.laser.glass",
       "weapons/impact.laser.metal",
       "weapons/impact.plasma.glass",
-      "weapons/impact.plasma.metal"
+      "weapons/impact.plasma.metal",
+      "ship/rock-cut-stone",
+      "ship/rock-cut-seam-metal",
+      "ship/rock-cave",
+      "ship/rock-chip",
+      "ship/rock-cooling",
+      "ship/ore-arrive"
     ]
   },
   {
@@ -333,7 +342,10 @@
       "ship/front-on",
       "ship/front-off",
       "ship/spot-on",
-      "ship/spot-off"
+      "ship/spot-off",
+      "ship/power-collapse",
+      "ship/hull-deep",
+      "ship/rock-cut-seam-metal"
     ]
   },
   {
@@ -358,7 +370,7 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "56590c5d7d9ba8eda329d300f92e69c38987f280163829f4d773a49c304411cf",
-    "clips": ["ship/biotech_vat", "ship/coolant"]
+    "clips": ["ship/biotech_vat", "ship/coolant", "ship/reactor-strain"]
   },
   {
     "id": "190396",
@@ -524,7 +536,8 @@
     "clips": [
       "weapons/impact.ballistic.glass",
       "weapons/impact.laser.glass",
-      "weapons/impact.plasma.glass"
+      "weapons/impact.plasma.glass",
+      "ship/rock-cut-seam-crystal"
     ]
   },
   {
@@ -549,7 +562,7 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "8198954bed1b3feb543368fca6ebc411293dd4243889bac4e4b7c5f6652d7279",
-    "clips": ["ship/lights", "ship/station-light"]
+    "clips": ["ship/lights", "ship/station-light", "ship/screen-wake"]
   },
   {
     "id": "232954",
@@ -1126,7 +1139,9 @@
     "clips": [
       "weapons/impact.ballistic.armor",
       "weapons/impact.laser.armor",
-      "weapons/impact.plasma.armor"
+      "weapons/impact.plasma.armor",
+      "ship/screen-broken",
+      "ship/rock-cut-seam-crystal"
     ]
   },
   {
@@ -1156,7 +1171,10 @@
       "ship/radiation-shower",
       "ship/radiation-ticks",
       "ship/static-burst",
-      "ship/static-bed"
+      "ship/static-bed",
+      "ship/screen-no-signal",
+      "ship/computer-strain",
+      "ship/power-stutter"
     ]
   },
   {
@@ -1416,7 +1434,9 @@
       "weapons/stun",
       "weapons/stun.room",
       "ship/static-burst",
-      "lightning/fork"
+      "lightning/fork",
+      "ship/screen-broken",
+      "ship/power-stutter"
     ]
   },
   {
@@ -1440,7 +1460,11 @@
       "ship/station-dark",
       "ship/station-light",
       "ship/fade-out",
-      "ship/own-hangar"
+      "ship/own-hangar",
+      "ship/screen-large",
+      "ship/power-collapse",
+      "ship/hull-deep",
+      "ship/rock-cave"
     ]
   },
   {
@@ -1517,7 +1541,10 @@
       "weapons/part.laser.drop",
       "weapons/part.laser.in",
       "weapons/part.laser.out",
-      "ship/vision-on"
+      "ship/vision-on",
+      "ship/screen-no-signal",
+      "ship/terminal-seek",
+      "ship/knowledge-lead"
     ]
   },
   {
@@ -1957,7 +1984,8 @@
       "ship/shield-up",
       "weapons/part.ballistic.charge",
       "weapons/part.laser.charge",
-      "ship/vision-hum"
+      "ship/vision-hum",
+      "ship/screen-medium"
     ]
   },
   {
@@ -2522,7 +2550,8 @@
       "weapons/impact.plasma.body",
       "weapons/part.ballistic.equip",
       "weapons/part.laser.equip",
-      "weapons/part.plasma.equip"
+      "weapons/part.plasma.equip",
+      "ship/note-unfold"
     ]
   },
   {
@@ -2693,7 +2722,16 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "996c39bb6abd3ca5e5c3b05b728dbdfdaf8b865ae92eb3cc2a0e08291643eed9",
-    "clips": ["ship/console", "ship/scan", "ship/vision-on", "ship/vision-off"]
+    "clips": [
+      "ship/console",
+      "ship/scan",
+      "ship/vision-on",
+      "ship/vision-off",
+      "ship/screen-wake",
+      "ship/screen-broken",
+      "ship/pad-read",
+      "ship/computer-strain"
+    ]
   },
   {
     "id": "60013",
@@ -2756,7 +2794,15 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "8bd5e0c69e81cb818d5e3d40d7fc36f4c5b8efe97be54965556c0aab8b60e825",
-    "clips": ["ship/item", "ship/merge", "ship/starved", "ship/pad-lock"]
+    "clips": [
+      "ship/item",
+      "ship/merge",
+      "ship/starved",
+      "ship/pad-lock",
+      "ship/reactor-strain",
+      "ship/hull-deep",
+      "ship/ore-arrive"
+    ]
   },
   {
     "id": "620929",
@@ -3029,7 +3075,9 @@
       "ship/station-dark",
       "ship/station-light",
       "ship/spot-on",
-      "ship/spot-off"
+      "ship/spot-off",
+      "ship/screen-wake",
+      "ship/helm-strain"
     ]
   },
   {
@@ -3138,7 +3186,8 @@
       "ship/explosion",
       "weapons/blast.ballistic",
       "weapons/blast.laser",
-      "weapons/blast.plasma"
+      "weapons/blast.plasma",
+      "ship/rock-breakaway"
     ]
   },
   {
@@ -3756,7 +3805,10 @@
       "ship/shutter-up",
       "ship/spot-on",
       "ship/spot-off",
-      "ship/spot-turn"
+      "ship/spot-turn",
+      "ship/helm-strain",
+      "ship/power-collapse",
+      "ship/rock-breakaway"
     ]
   },
   {
@@ -3915,7 +3967,8 @@
       "ship/reactor-breaker-on",
       "ship/station-dark",
       "ship/station-light",
-      "ship/pad-lock"
+      "ship/pad-lock",
+      "ship/power-stutter"
     ]
   },
   {
@@ -4206,7 +4259,15 @@
     "retrieved": "2026-12-22",
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "70680d5a6b6edd5ea1a7d059c38b8f0de51b4d64a5a97591f255fea1b53e1666",
-    "clips": ["weapons/part.laser.out", "ship/vision-on", "ship/vision-off"]
+    "clips": [
+      "weapons/part.laser.out",
+      "ship/vision-on",
+      "ship/vision-off",
+      "ship/screen-page",
+      "ship/panel-key",
+      "ship/knowledge-lead",
+      "ship/pad-read"
+    ]
   },
   {
     "id": "841318",
@@ -4341,7 +4402,9 @@
       "weapons/stun.room",
       "ship/front-on",
       "ship/front-off",
-      "ship/pad-lock"
+      "ship/pad-lock",
+      "ship/helm-strain",
+      "ship/power-collapse"
     ]
   },
   {
@@ -4439,5 +4502,171 @@
     "quality": "HQ mp3 preview; original needs an account",
     "sha256": "5098d4674a7be61d24165c94151579312206845ddad55fa938c0c43d49c16225",
     "clips": ["ship/come-round"]
+  },
+  {
+    "id": "177958",
+    "title": "Water Dripping in Cave.wav",
+    "author": "Sclolex",
+    "page": "https://freesound.org/people/Sclolex/sounds/177958/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/177/177958_985466-hq.mp3",
+    "retrieved": "2026-12-26",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "22f25fcc66c6cb66af9e1583f4891911654425ca6cfea7b96285aa39dde99f40",
+    "clips": ["ship/rock-cave"]
+  },
+  {
+    "id": "213802",
+    "title": "burning-fire-steam.wav",
+    "author": "laribum",
+    "page": "https://freesound.org/people/laribum/sounds/213802/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/213/213802_110287-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "37d5acc60ab921c9c4d67071c7c8edd5dee56fd855841ab82982994d76bb1a93",
+    "clips": ["ship/reactor-strain", "ship/rock-cooling"]
+  },
+  {
+    "id": "234016",
+    "title": "Writing On Paper.wav",
+    "author": "rivernile7",
+    "page": "https://freesound.org/people/rivernile7/sounds/234016/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/234/234016_3735801-hq.mp3",
+    "retrieved": "2026-12-26",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "f2baff5a54992ed15505ae7060bef9e78eee963b2b4a9a075feb70e73cacdf7c",
+    "clips": ["ship/knowledge-fact", "ship/knowledge-lead"]
+  },
+  {
+    "id": "237399",
+    "title": "Fridge Tone ",
+    "author": "squareal",
+    "page": "https://freesound.org/people/squareal/sounds/237399/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/237/237399_1502374-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "2573109f361e655d229aab7c311f1978318dffda5ed8e98821951d361a985dd0",
+    "clips": ["ship/screen-small"]
+  },
+  {
+    "id": "320008",
+    "title": "dot matrix printer.MP3",
+    "author": "DisasterServices",
+    "page": "https://freesound.org/people/DisasterServices/sounds/320008/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/320/320008_3873802-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "adf5afdb7cb1553494ac4a237f49fe451abd5e7dca260850234c5b65a3fe4aa0",
+    "clips": ["ship/terminal-seek"]
+  },
+  {
+    "id": "320148",
+    "title": "Paper Sketchbook Page Flips 1",
+    "author": "OwlStorm",
+    "page": "https://freesound.org/people/OwlStorm/sounds/320148/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/320/320148_140737-hq.mp3",
+    "retrieved": "2026-12-26",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "03c5586cd740a8165329e310f89660bdd73a7c9a1170ad6a0b380b0742b8cddb",
+    "clips": ["ship/screen-page", "ship/knowledge-lead", "ship/note-unfold"]
+  },
+  {
+    "id": "329744",
+    "title": "Ice break",
+    "author": "humanoide9000",
+    "page": "https://freesound.org/people/humanoide9000/sounds/329744/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/329/329744_4361321-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "9f574e4202828a33862f5df24a37cfaaddc985c78253365e2e6291a79ae1fb5b",
+    "clips": [
+      "ship/hull-deep",
+      "ship/rock-cut-ice",
+      "ship/rock-breakaway",
+      "ship/rock-chip"
+    ]
+  },
+  {
+    "id": "342546",
+    "title": "Ice cracking",
+    "author": "timbreknight",
+    "page": "https://freesound.org/people/timbreknight/sounds/342546/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/342/342546_3562222-hq.mp3",
+    "retrieved": "2026-12-26",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "b0fc5db758c884ed597de16c9c9093d3d91741dc02891f0f02ec0485861e8546",
+    "clips": ["ship/rock-cut-ice", "ship/rock-cut-seam-crystal"]
+  },
+  {
+    "id": "369982",
+    "title": "Ice cracking_northern87",
+    "author": "northern87",
+    "page": "https://freesound.org/people/northern87/sounds/369982/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/369/369982_1196518-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "09c18972003f501748501894c7acc48c375472ac92bf370d0c1ffe4c6267eac3",
+    "clips": ["ship/rock-cave", "ship/rock-cooling"]
+  },
+  {
+    "id": "39700",
+    "title": "reading_floppy_disc_2.wav",
+    "author": "KRAFTWERK2K1",
+    "page": "https://freesound.org/people/KRAFTWERK2K1/sounds/39700/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/39/39700_276701-hq.mp3",
+    "retrieved": "2026-12-26",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "4259b7d5ea517318b52af0ab17234ea70344c13cf2ad5fc3f129d3acf7536900",
+    "clips": ["ship/terminal-seek", "ship/computer-strain"]
+  },
+  {
+    "id": "412926",
+    "title": "Mechanical keyboard clicking. Different keys (4)",
+    "author": "humi74",
+    "page": "https://freesound.org/people/humi74/sounds/412926/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/412/412926_6895079-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "0a9ec897f71e3c5eb2aef632fc6843a5212106408ce934d54cce9b6c2d7ba765",
+    "clips": ["ship/panel-key", "ship/knowledge-fact"]
+  },
+  {
+    "id": "487084",
+    "title": "R26-21-Metal Hand Tools on Stone.wav",
+    "author": "craigsmith",
+    "page": "https://freesound.org/people/craigsmith/sounds/487084/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/487/487084_2524442-hq.mp3",
+    "retrieved": "2026-12-26",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "3eed550df3f5b005e47cb4e9173dd369fcba2b4c730437f8084fbaf5f007c0c4",
+    "clips": ["ship/rock-cut-seam-metal"]
+  },
+  {
+    "id": "550342",
+    "title": "Foley_Stones_Falls_Debris_Stereo_DR05.wav",
+    "author": "Nox_Sound",
+    "page": "https://freesound.org/people/Nox_Sound/sounds/550342/",
+    "licence": "CC0 1.0 (stated on page)",
+    "download": "https://cdn.freesound.org/previews/550/550342_9250976-hq.mp3",
+    "retrieved": "2026-12-22",
+    "quality": "HQ mp3 preview; original needs an account",
+    "sha256": "672e61f99e4ea3c609986fadde95c59f096bc8f81915bdabd346ec3ca9abb5f9",
+    "clips": [
+      "ship/rock-cut-stone",
+      "ship/rock-breakaway",
+      "ship/rock-chip",
+      "ship/ore-arrive"
+    ]
   }
 ]

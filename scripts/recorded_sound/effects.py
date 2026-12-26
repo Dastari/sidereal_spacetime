@@ -1,4 +1,4 @@
-"""Cut the suit, lamps and private hangar from CC0 recordings (publish.py effects)."""
+"""Cut the r010 and r011 banks from pinned CC0 recordings."""
 
 import hashlib
 import json
@@ -37,8 +37,8 @@ def take(row, layers):
     return np.r_[x[-guard:], x, x[:guard]]
 
 
-def render():
-    rows = json.loads((HERE / "effects-r010.json").read_text())["clips"]
+def render(revision="r010"):
+    rows = json.loads((HERE / f"effects-{revision}.json").read_text())["clips"]
     sources = {r["id"]: r for r in json.loads((HERE / "sources.json").read_text())}
     out = WORK / "out/ship"
     out.mkdir(exist_ok=True, parents=True)
