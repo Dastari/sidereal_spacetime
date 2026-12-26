@@ -26,6 +26,7 @@ import {
   type WayNode,
   type WayPlace,
 } from "@sidereal/content/station-wayfinding";
+import { GANTRY_CABIN_M } from "@sidereal/content/gantry";
 import type { StationFurnish } from "@sidereal/content/station-furnish";
 import { openFloor, type FloorThing } from "./station-open-floor";
 import { stationFixtureSize } from "./station-structure";
@@ -228,6 +229,28 @@ export function stationRoutes(plan: StationPlan, blocks: StationBlocks = {}) {
         ? [[...fixture.at, size[0], size[1], fixture.rotationDeg] as const]
         : [];
     }),
+    // A raised walkway hides the floor below it and, seen from the south, some behind it.
+    ...(plan.gantries ?? []).flatMap((gantry) =>
+      gantry.room === room
+        ? [
+            ...gantry.floors,
+            ...gantry.stairs.map(({ rect }) => rect),
+            ...(gantry.cabins ?? []).map(
+              ({ at: [x, y] }) =>
+                [x, y, x + GANTRY_CABIN_M, y + GANTRY_CABIN_M] as const,
+            ),
+          ].map(([x0, y0, x1, y1]) => {
+            const back = y1 + gantry.heightM * Math.SQRT2;
+            return [
+              (x0 + x1) / 2,
+              (y0 + back) / 2,
+              x1 - x0,
+              back - y0,
+              0,
+            ] as const;
+          })
+        : [],
+    ),
     ...(furnish?.blockers[room] ?? []).map(
       ([x, y, w, d, , turn = 0]) => [x, y, w, d, turn] as const,
     ),
