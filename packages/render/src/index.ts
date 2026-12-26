@@ -4358,10 +4358,14 @@ async function buildWorld(
     fastSnapshot?.invalidate();
     flightActiveSet.invalidate();
   });
-  const mining = createMining(scene, () => {
-    fastSnapshot?.invalidate();
-    flightActiveSet.invalidate();
-  });
+  const mining = createMining(
+    scene,
+    () => {
+      fastSnapshot?.invalidate();
+      flightActiveSet.invalidate();
+    },
+    environment.rockFades,
+  );
   const pixelsPerM = () =>
     engine.getRenderHeight() /
     (2 * Math.max(0.1, camera.radius) * Math.tan(camera.fov / 2));

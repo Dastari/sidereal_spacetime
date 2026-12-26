@@ -13,11 +13,23 @@ interface Rock {
   radius: number;
 }
 
-/** Rocks fade into and out of sight and from one model to the next (`../appear-fade`). Not one that mining
- * draws from now on or gives back, and not one that breaks: its pieces lie where it was. */
+/** Rocks fade into and out of sight and from one model to the next (`../appear-fade`). A break keeps its own effect. */
 export function createRockFades(scene: Scene) {
   /** Out of sight, or the last model of a rock: drawn until nothing of it is left. */
   const going = new Map<string, Rock>();
+  // Mining is updated just before the environment. Keep the outgoing model
+  // until its replacement is ready, including a turn back across that boundary.
+  const cuts = new Map<string, Rock>();
+  const returning = new Map<string, () => void>();
+  const handBack = (id: string, to: TransformNode, ready?: () => boolean) => {
+    const remove = returning.get(id);
+    if (!remove) return false;
+    returning.delete(id);
+    const cut = cuts.get(id)!;
+    going.set(id + BEFORE + "cut", cut);
+    appearFades(scene)!.swap(cut.node, to, remove, ready);
+    return true;
+  };
   let before = new Set<string>(),
     now = new Set<string>();
   const leave = (key: string, rock: Rock, remove: () => void) => {
@@ -32,9 +44,12 @@ export function createRockFades(scene: Scene) {
     const fades = appearFades(scene);
     if (!fades) return 1;
     let all = fades.share(node);
+    if (all < 1 && cuts.get(id)?.node === node && going.has(id))
+      all += fades.share(going.get(id)!.node);
     if (all < 1)
       for (const [key, rock] of going)
-        if (key.startsWith(id + BEFORE)) all += fades.share(rock.node);
+        if (rock.node !== node && key.startsWith(id + BEFORE))
+          all += fades.share(rock.node);
     return Math.min(1, all);
   };
   const fading = (node: TransformNode) => {
@@ -43,6 +58,36 @@ export function createRockFades(scene: Scene) {
   };
   return {
     share,
+    cutNode: (id: string) => cuts.get(id)?.node,
+    /** Called only once the worker has made the cut surface. */
+    cut(id: string, rock: Rock) {
+      if (cuts.get(id)?.node === rock.node && !going.has(id + BEFORE + "cut")) {
+        cuts.set(id, rock);
+        return;
+      }
+      cuts.set(id, rock);
+      const wasLeaving = going.delete(id + BEFORE + "cut");
+      if (wasLeaving || (!now.has(id) && !now.has(parentOf(id))))
+        appearFades(scene)?.arrive(rock.node);
+    },
+    forgetCut(id: string, node: TransformNode) {
+      if (cuts.get(id)?.node === node) {
+        cuts.delete(id);
+        going.delete(id + BEFORE + "cut");
+        returning.delete(id);
+      }
+    },
+    retireCut(id: string, whole: boolean, remove: () => void) {
+      const rock = cuts.get(id);
+      if (!rock || !fading(rock.node)) return remove();
+      if (whole) returning.set(id, remove);
+      else leave(id + BEFORE + "cut", rock, remove);
+    },
+    /** If the environment culled the replacement, there is no handover. */
+    finish() {
+      for (const remove of returning.values()) remove();
+      returning.clear();
+    },
     /** First in a picture. `sight`: every body that the player sees, whoever draws it. */
     begin(sight: Iterable<{ id: string }>, origin: { x: number; y: number }) {
       before = now;
@@ -55,18 +100,33 @@ export function createRockFades(scene: Scene) {
     },
     /** `ready`: its picture is made. */
     arrive(id: string, node: TransformNode, ready?: () => boolean) {
+      if (handBack(id, node, ready)) return;
       if (!before.has(id) && !before.has(parentOf(id)))
         appearFades(scene)?.arrive(node, ready);
     },
     leave(id: string, rock: Rock, remove: () => void) {
-      if (!fading(rock.node) || now.has(id)) return remove();
+      const cut = cuts.get(id);
+      if (!fading(rock.node)) return remove();
+      if (now.has(id) && cut && !returning.has(id)) {
+        going.set(id, rock);
+        appearFades(scene)!.swap(rock.node, cut.node, () => {
+          going.delete(id);
+          remove();
+        });
+        return;
+      }
+      if (now.has(id)) return remove();
       for (const other of now) if (parentOf(other) === id) return remove();
       leave(id, rock, remove);
     },
     /** Those that are out of sight and still fade, for their shadows. */
     *leaving() {
       for (const [id, { node, x, y, radius }] of going)
-        if (appearFades(scene)!.leaving(node) && !id.includes(BEFORE))
+        if (
+          appearFades(scene)!.leaving(node) &&
+          !now.has(id.split(BEFORE)[0]!) &&
+          (!id.includes(BEFORE) || id.endsWith(BEFORE + "cut"))
+        )
           yield {
             ...{ x, y, height: node.position.y },
             radius: radius * share(id, node),
@@ -77,7 +137,7 @@ export function createRockFades(scene: Scene) {
       const rock = going.get(id);
       if (!rock) return undefined;
       going.delete(id);
-      appearFades(scene)!.arrive(rock.node);
+      if (!handBack(id, rock.node)) appearFades(scene)!.arrive(rock.node);
       return rock as T;
     },
     /** Another model of the same rock, nearer or farther. */
