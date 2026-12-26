@@ -14,6 +14,7 @@ import { pilotedShip } from "./pilot-test-support";
 import { PIRATE_BASES, PIRATES, stockAt } from "./pirate-ships";
 import { isHelmBroken } from "./helm-damage";
 import { runningQuest } from "./rules/definitions";
+import { installPrefabShip } from "./prefab-ship-authority";
 import { FED_WREN_PLAN_PIN } from "./prefab-ship-pins";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { saveShipMotion } from "./ship-place";
@@ -330,6 +331,33 @@ test("a ship without cargo is left alone, and alone the pirate goes home whole",
   // Only a damaged ship would cost it one.
   const whole = v.stock();
   expect(whole).toBe(2);
+}, 240_000);
+
+test("a hull that lies between them does not keep it from fighting", () => {
+  const v = visit("pirate-behind");
+  v.until(() => !!v.pirate(), 160);
+  const { shipId } = v.pirate()!;
+  near(v, 230);
+  v.operator((ctx) =>
+    installPrefabShip(
+      ctx,
+      undefined,
+      {
+        prefabId: FED_WREN_PLAN_PIN.prefabId,
+        name: "Hulk",
+        pose: {
+          ...{ kind: "at", systemId: ACUBENS.id, heading: 1 },
+          ...{ x: BASE.x, y: BASE.y + 115 },
+        },
+      },
+      { boardActor: false, unowned: true },
+    ),
+  );
+  v.until(() => v.pirate()!.stage === "attack", 460);
+  v.until(
+    () => [...v.db.shipWeaponCycle.by_ship.filter(shipId)].length > 0,
+    900,
+  );
 }, 240_000);
 
 test("without rounds in guns and crate a pirate breaks off, and brings no new ones", () => {

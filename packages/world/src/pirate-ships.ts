@@ -353,11 +353,37 @@ export function captainsAtTheHelm(ctx: Context) {
         warns ? target : aimOf(db, row, target),
         warns ? CAPTAIN.warnM : CAPTAIN.fightM,
         envelope,
-        rocks(target, wide + CAPTAIN.warnM / 2),
+        [
+          ...rocks(target, wide + CAPTAIN.warnM / 2),
+          ...hullsBetween(db, ship, target),
+        ],
         wide,
       );
     },
   };
+}
+/** Wrecks and other ships that lie still near the line between two ships. No gun of a captain fires past
+ * them, so it flies round them as round rocks. */
+export function hullsBetween(
+  db: Context["db"],
+  ship: ShipMotionRow,
+  target: ShipMotionRow,
+) {
+  const far = apart(ship, target);
+  return [...shipMotionsIn<ShipMotionRow>(db, ship.systemId)].flatMap((o) =>
+    o.shipId === ship.shipId ||
+    o.shipId === target.shipId ||
+    Math.hypot(o.vx, o.vy) > 1 ||
+    apart(o, ship) > Math.min(far, CAPTAIN.seesM) ||
+    apart(o, target) > far
+      ? []
+      : [
+          {
+            ...{ x: o.x, y: o.y },
+            radius: shipPrefabBinding(db, o.shipId)?.eva.radiusM ?? 20,
+          },
+        ],
+  );
 }
 /** What a ship can do with a computer at its helm. Undefined: it cannot fly now. */
 export function flownEnvelope(
