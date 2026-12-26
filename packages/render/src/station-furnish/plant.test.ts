@@ -52,17 +52,38 @@ test("closed levels use the old station and ask for no plant files", () => {
 });
 // Compare complete assemblies, including the parts that T1 draws separately.
 // The two XL exchangers are welded into the T1 plinth.
-const baseline = JSON.parse(readFileSync(new URL(
-  "../../../../scripts/art_library/station_furnish/pieces.json", import.meta.url,
-), "utf8")).pieces as {id:string;lod1:{triangles:number}}[];
-const cost = (...ids:string[]) => ids.reduce((n,id)=>n+baseline.find(p=>p.id===id)!.lod1.triangles,0);
-const xl=readRuntimeKit(dir+"plinths.glb").find(p=>p.id==="plinth.xl.base")!;
-const farLimit={
-  "crane.jib":cost("crane.jib.mast","crane.jib.arm","crane.jib.trolley","crane.grab","crane.rope"),
-  "crane.trolley":cost("crane.trolley","crane.grab","crane.rope"),
-  "hoist.9":cost("hoist.9"),
-  "board.main":cost("board.main"),
-  exchanger:(cost("plinth.xl")-xl.lods[1]!.solid!.reduce((n,m)=>n+m.indices.length/3,0))/xl.sockets!.length,
+const baseline = JSON.parse(
+  readFileSync(
+    new URL(
+      "../../../../scripts/art_library/station_furnish/pieces.json",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+).pieces as { id: string; lod1: { triangles: number } }[];
+const cost = (...ids: string[]) =>
+  ids.reduce(
+    (n, id) => n + baseline.find((p) => p.id === id)!.lod1.triangles,
+    0,
+  );
+const xl = readRuntimeKit(dir + "plinths.glb").find(
+  (p) => p.id === "plinth.xl.base",
+)!;
+const farLimit = {
+  "crane.jib": cost(
+    "crane.jib.mast",
+    "crane.jib.arm",
+    "crane.jib.trolley",
+    "crane.grab",
+    "crane.rope",
+  ),
+  "crane.trolley": cost("crane.trolley", "crane.grab", "crane.rope"),
+  "hoist.9": cost("hoist.9"),
+  "board.main": cost("board.main"),
+  exchanger:
+    (cost("plinth.xl") -
+      xl.lods[1]!.solid!.reduce((n, m) => n + m.indices.length / 3, 0)) /
+    xl.sockets!.length,
 };
 test.each([2, 3, 4, 5] as const)(
   "T%i kit, clearance, fault poses and scoped heat",

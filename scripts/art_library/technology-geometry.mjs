@@ -81,7 +81,7 @@ export function openEdges({ points, triangles }) {
 // Orthographic coverage includes the holes between vanes and the open centre
 // of a nozzle. A convex hull or a check of the outer bounds misses both.
 const size = 128;
-function project(model, [a, b, c], [d, e, f]) {
+export function project(model, [a, b, c], [d, e, f]) {
   const xy = model.points.map(([x, y, z]) => [
     a * x + b * y + c * z,
     d * x + e * y + f * z,
@@ -96,12 +96,17 @@ function project(model, [a, b, c], [d, e, f]) {
     }
   return { xy, bounds };
 }
-function mask(model, xy, [l, t, r, b]) {
-  const bits = new Uint8Array(size * size);
-  const coords = xy.map(([x, y]) => [
+export function screenPoints(xy, [l, t, r, b]) {
+  return xy.map(([x, y]) => [
     ((x - l) * (size - 2)) / (r - l) + 0.5,
     ((y - t) * (size - 2)) / (b - t) + 0.5,
   ]);
+}
+function mask(model, xy, bounds) {
+  return coverage(model, screenPoints(xy, bounds));
+}
+export function coverage(model, coords, visit) {
+  const bits = new Uint8Array(size * size);
   for (const [i, j, k] of model.triangles) {
     const [x, y] = coords[i],
       [u, v] = coords[j],
@@ -112,12 +117,14 @@ function mask(model, xy, [l, t, r, b]) {
     for (let h = Math.ceil(Math.min(y, v, z)); h <= bottom; h++) {
       for (let a = lo; a <= hi; a++) {
         const at = h * size + a;
-        if (bits[at]) continue;
+        if (bits[at] && !visit) continue;
         const s = (a - x) * (v - y) - (h - y) * (u - x);
         const q = (a - u) * (z - v) - (h - v) * (w - u);
         const p = (a - w) * (y - z) - (h - z) * (x - w);
-        if ((s >= 0 && q >= 0 && p >= 0) || (s <= 0 && q <= 0 && p <= 0))
+        if ((s >= 0 && q >= 0 && p >= 0) || (s <= 0 && q <= 0 && p <= 0)) {
           bits[at] = 1;
+          if (visit && s + p + q !== 0) visit(at, i, j, k, q, p, s);
+        }
       }
     }
   }
@@ -126,7 +133,7 @@ function mask(model, xy, [l, t, r, b]) {
 const x = [1, 0, 0],
   y = [0, 1, 0],
   z = [0, 0, 1];
-const views = [
+export const views = [
   [x, y],
   [x, z],
   [y, z],
