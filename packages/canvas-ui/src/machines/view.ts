@@ -155,6 +155,8 @@ export interface MachineView {
   readonly remainingMs?: number;
   readonly inputs: readonly MachineStock[];
   readonly output: MachineStock;
+  /** What comes out beside it in a machine with a second outlet. */
+  readonly beside: readonly MachineStock[];
   /** Goods in the output that are not what it makes now. */
   readonly leftover?: MachineStock;
   readonly buffer: {
@@ -366,8 +368,14 @@ export function machineView(s: MachineSnapshot): MachineView {
     ...stock(id, plant.input[id] ?? 0, n, plant.staged?.inputs[id] ?? 0),
     room: small ? manualRoom(plant, recipe!.inputs, id) : 0,
   }));
+  const beside = besideProduct(recipe, size).map(([id, n]) =>
+    stock(id, plant.output[id] ?? 0, n),
+  );
   const other = Object.keys(plant.output).find(
-    (id) => id !== product.id && plant.output[id] > 0,
+    (id) =>
+      id !== product.id &&
+      plant.output[id] > 0 &&
+      !beside.some(({ item }) => item.id === id),
   );
   const aside = total(plant.staged?.inputs ?? {});
   const inSlot = small
@@ -447,6 +455,7 @@ export function machineView(s: MachineSnapshot): MachineView {
       ),
     inputs,
     output: stock(product.id, output, recipe?.output ?? 1),
+    beside,
     leftover: other ? stock(other, plant.output[other], 0) : undefined,
     buffer: {
       capacity: profile.bufferUnits,

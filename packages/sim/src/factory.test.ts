@@ -14,6 +14,7 @@ import {
   FACILITIES,
 } from "@sidereal/content/manufacturing";
 import { FACTORY_PROFILES, transportFor } from "@sidereal/content/factory";
+import { besideProduct } from "@sidereal/content/industry-core";
 import {
   stepFactory,
   unloadManualBatch,
@@ -48,7 +49,10 @@ test("every catalogue recipe fits, finishes and accounts for its utilities", () 
       [kw, time] = FACILITIES[m.facility],
       seconds = p.recipe?.seconds ?? time;
     for (let i = 0; i < seconds; i++) stepFactory(catalog, { m }, [], taps);
-    expect(m.output, p.id).toEqual({ [p.id]: p.recipe?.output ?? 1 });
+    expect(m.output, p.id).toEqual({
+      [p.id]: p.recipe?.output ?? 1,
+      ...Object.fromEntries(besideProduct(p.recipe, m.size)),
+    });
     expect(feed).toEqual({
       powerKj: tap().powerKj - kw * seconds,
       coolingKj: tap().coolingKj - profile.heatKw * seconds,
@@ -57,6 +61,36 @@ test("every catalogue recipe fits, finishes and accounts for its utilities", () 
   }
   // Every second of every recipe is one step, so this is slow on a busy machine.
 }, 30_000);
+test("water gives oxygen and hydrogen together in a larger refinery, and one of them in a small one", () => {
+  const run = (size: "sm" | "md", target: string, batches: number) => {
+    const m: Plant = { ...machine(target), size };
+    for (let i = 0; i < batches; i++) {
+      m.input = { "distilled-water": 10 };
+      for (let s = 0; s < 14; s++)
+        stepFactory(catalog, { m }, [], { m: tap() });
+      // Somebody carries only the product away.
+      if (batches > 1) m.output[target] = 0;
+    }
+    return m.output;
+  };
+  for (const target of ["liquid-oxygen", "liquid-hydrogen"]) {
+    expect(run("md", target, 1)).toEqual({
+      "liquid-oxygen": 7,
+      "liquid-hydrogen": 3,
+    });
+    expect(Object.keys(run("sm", target, 1))).toEqual([target]);
+  }
+  // The other one fills up, leaves room for a batch, and never stops the machine.
+  const { bufferUnits } = FACTORY_PROFILES.chemical_refinery;
+  expect(run("md", "liquid-oxygen", 40)).toEqual({
+    "liquid-oxygen": 0,
+    "liquid-hydrogen": bufferUnits - 7,
+  });
+  // Slag has no use, so no machine keeps it.
+  const { recipe } = catalog.get("plastics-feedstock")!;
+  expect(recipe!.waste).toEqual({ slag: 2 });
+  expect(besideProduct(recipe, "md")).toEqual([]);
+});
 test("finite deposit feeds the furnace and its belt stalls when casting is blocked", () => {
   const mine = machine("iron-ore"),
     cast = machine("iron-ingot");

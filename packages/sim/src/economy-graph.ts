@@ -7,7 +7,7 @@
 import { AMMO_ITEM_IDS } from "@sidereal/content/weapon-ammunition";
 import { isContraband } from "@sidereal/content/contraband";
 import { FACTORY_PROFILES } from "@sidereal/content/factory";
-import type { Bill } from "@sidereal/content/industry-core";
+import { besideProduct, type Bill } from "@sidereal/content/industry-core";
 import {
   INVENTORY_DEFINITIONS,
   type InventoryDefinition,
@@ -220,6 +220,8 @@ export interface EconomyRules {
     readonly id: string;
     readonly output: number;
     readonly inputs: Readonly<Bill>;
+    /** Comes out beside it in a larger machine. */
+    readonly beside?: Readonly<Bill>;
   }[];
   /** One thing taken to pieces. */
   readonly apart: readonly { readonly id: string; readonly gives: Bill }[];
@@ -282,6 +284,7 @@ export function economyRules(planId?: string): EconomyRules {
             inputs: Object.fromEntries(
               Object.entries(way.inputs).map(([i, n]) => [nameOf(i), n]),
             ),
+            beside: Object.fromEntries(besideProduct(way, "md")),
           }
         : [],
     ),
@@ -362,6 +365,29 @@ export function freeMoney(rules: EconomyRules): string[] {
       return [`${changed} makes more of itself without end`];
   }
   const found: string[] = [];
+  // Two goods out of one batch: together worth no more than what went in, or the second one is a gift.
+  const wanted = new Set([
+    ...rules.sell.keys(),
+    ...rules.make.flatMap(({ inputs }) => Object.keys(inputs)),
+  ]);
+  const worth = (id: string, n: number) =>
+    wanted.has(id) ? n * (cost.get(id) ?? 0) : 0;
+  for (const { id, output, inputs, beside } of rules.make) {
+    const others = Object.entries(beside ?? {});
+    if (!others.length) continue;
+    const least = Object.entries(inputs).reduce(
+      (sum, [part, n]) => sum + n * (cost.get(part) ?? Infinity),
+      0,
+    );
+    const both = others.reduce(
+      (sum, [other, n]) => sum + worth(other, n),
+      worth(id, output),
+    );
+    if (both > least * (1 + 1e-9))
+      found.push(
+        `${id} and ${others.map(([other]) => other).join(", ")}: made for ${tell(least)}, worth ${tell(both)}`,
+      );
+  }
   for (const { id, paid, gets } of rules.resell)
     if (gets >= paid)
       found.push(`${id}: bought for ${tell(paid)}, sold for ${tell(gets)}`);
