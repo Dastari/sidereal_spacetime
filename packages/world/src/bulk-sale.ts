@@ -33,7 +33,7 @@ import type { inventoryItem } from "./inventory-tables";
 import { spendItemUnit } from "./medkit-use";
 import { paySale } from "./progression";
 import { synchronizeLegacyInventory } from "./scoped-inventory-authority";
-import { stationShips } from "./station-freight";
+import { deliveryList, stationShips } from "./station-freight";
 import { ownShipsHere } from "./ship-cargo-sale";
 import { moveStock, shelfRow, shopPurse } from "./station-economy";
 import { checkStationReceipt, writeStationReceipt } from "./station-hosting";
@@ -213,16 +213,14 @@ export function bulkDelivery(
     fail("Choose goods for delivery");
   const { stationId } = place;
   const { selectedShipId, ships } = stationShips(ctx, actor, stationId);
-  const fits = ships.filter(
-    ({ id }) => roomFor(ctx, id, definitionId, quantity).kg === quantity,
+  return JSON.stringify(
+    deliveryList(
+      stationId,
+      ships,
+      selectedShipId,
+      (id) => roomFor(ctx, id, definitionId, quantity).kg === quantity,
+    ),
   );
-  return JSON.stringify({
-    stationId,
-    ships: fits,
-    selectedShipId: fits.some((s) => s.id === selectedShipId)
-      ? selectedShipId
-      : "",
-  });
 }
 
 /** Buys ore or metal by the kilogram, straight into the crates on the cargo grid of the docked ships of

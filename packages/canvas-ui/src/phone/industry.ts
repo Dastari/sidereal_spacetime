@@ -37,7 +37,7 @@ export function freightPage(
       {
         icon: "ship",
         disabled: pending,
-        description: "Choose the next ship in berth",
+        description: "Choose a docked ship",
       },
     );
     y += 56;
