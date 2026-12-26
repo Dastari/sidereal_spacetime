@@ -468,8 +468,8 @@ export function shipTips(input: ShipTipsInput): {
       box = boxOf(id);
     const start =
       details &&
-      detailOffers(details, input.foreign).filter((offer) =>
-        offer.id.startsWith(HAND_START),
+      detailOffers(details, input.foreign ? NOT_YOURS : undefined).filter(
+        (offer) => offer.id.startsWith(HAND_START),
       );
     if (details && box && start?.length) {
       add(id, details.name, box, start);
