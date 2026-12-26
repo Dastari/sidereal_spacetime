@@ -279,8 +279,47 @@ export interface AmbienceStrike {
   readonly seed: number;
 }
 /** Seconds of a slot that holds one strike or none, and how long one is seen. */
-const SLOT_S = 1,
-  STRIKE_S = 0.9;
+const SLOT_S = 1;
+export const STRIKE_S = 0.9;
+/** Seconds in which the crack runs from its beginning to its end, and how much of it is there at once. */
+const RUN_S = 0.07,
+  RUN_FROM = 0.2;
+export const STRIKE_RUN_S = RUN_S * (1 - RUN_FROM);
+/** 0 to 1: how far along its way a strike of this age has come. */
+export const strikeRun = (age: number) => Math.min(1, age / RUN_S + RUN_FROM);
+/** One arm of a strike. The way of the strike itself goes from -1 to 1. */
+export interface StrikeBranch {
+  /** Where it leaves the way, and how far it goes on beside it. */
+  readonly from: number;
+  readonly length: number;
+  /** Sideways for each step along the way; the sign is the side. */
+  readonly slope: number;
+  /** Seconds after the beginning of the strike at which it begins and has reached its end. */
+  readonly atS: number;
+  readonly endS: number;
+}
+const BRANCHES = 8;
+/** The arms of a strike, equal for everybody: the picture and the sound of it both read them. */
+export function strikeBranches(seed: number): StrikeBranch[] {
+  const reached = (at: number) =>
+    Math.max(0, ((Math.min(1, at) + 1) / 2 - RUN_FROM) * RUN_S);
+  return Array.from({ length: BRANCHES }, (_, k) => {
+    const h = (salt: number) => hash(seed, 11 + k * 5 + salt),
+      from = -0.86 + k * 0.21 + h(0) * 0.16,
+      length = 0.22 + 0.5 * h(1),
+      slope = (h(2) < 0.5 ? -1 : 1) * (0.35 + 1.05 * h(3));
+    return {
+      ...{ from, length, slope },
+      ...{ atS: reached(from), endS: reached(from + length) },
+    };
+  });
+}
+/** The flashes of a strike: when each begins, how bright it is, and how fast it fades. */
+export const strikePeaks = (seed: number) =>
+  [
+    { atS: 0, level: 1, fallS: 0.07 },
+    { atS: 0.14 + (seed % 97) / 900, level: 0.62, fallS: 0.16 },
+  ] as const;
 const hash = (n: number, salt: number) => {
   let h = Math.imul(n ^ (salt * 0x9e3779b1), 0x85ebca6b);
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
@@ -311,10 +350,12 @@ export function strikeLight({ age, seed }: AmbienceStrike, calm = false) {
   if (age < 0 || age > STRIKE_S) return 0;
   const end = Math.min(1, (STRIKE_S - age) / 0.2);
   if (calm) return 0.28 * Math.sin((Math.PI * age) / STRIKE_S) ** 2;
-  const second = 0.14 + (seed % 97) / 900,
-    peak = (at: number, fall: number) =>
-      age < at
-        ? 0
-        : Math.min(1, (age - at) / 0.025) * Math.exp(-(age - at) / fall);
-  return Math.min(1, Math.max(peak(0, 0.07), 0.62 * peak(second, 0.16))) * end;
+  const lit = strikePeaks(seed).map(({ atS, level, fallS }) =>
+    age < atS
+      ? 0
+      : level *
+        Math.min(1, (age - atS) / 0.025) *
+        Math.exp(-(age - atS) / fallS),
+  );
+  return Math.min(1, Math.max(...lit)) * end;
 }

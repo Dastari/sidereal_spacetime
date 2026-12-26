@@ -1,6 +1,6 @@
 /**
  * A flight into the dark field as numbered pictures, ten a second, one page load.
- *   node scripts/prefab-render-harness/ambience-film.mjs OUT_DIR [--port 5462] [--size 640x360] [--frames 200]
+ *   node scripts/prefab-render-harness/ambience-film.mjs OUT_DIR [--port 5462] [--size 640x360] [--frames 200] [--from 0]
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { cdp, launchChrome, sleep, startHarness } from "./cdp.mjs";
@@ -10,6 +10,8 @@ const [out, ...rest] = process.argv.slice(2),
     rest.includes(`--${name}`) ? rest[rest.indexOf(`--${name}`) + 1] : fallback,
   port = Number(option("port", 5462)),
   frames = Number(option("frames", 200)),
+  // To take the rest of a film again.
+  from = Number(option("from", 0)),
   [width, height] = option("size", "640x360").split("x").map(Number);
 mkdirSync(out, { recursive: true });
 process.env.NO_HMR = "1";
@@ -55,8 +57,8 @@ try {
       __areas.show();
       await __next();
     };
-    (async () => { for (let i = 0; i < 12; i++) await __at(0); })()`);
-  for (let i = 0; i < frames; i++) {
+    (async () => { for (let i = 0; i < 12; i++) await __at(${from}); })()`);
+  for (let i = from; i < frames; i++) {
     await run(`__at(${i})`);
     const { data } = await send("Page.captureScreenshot", {
       ...{ format: "jpeg", quality: 92 },

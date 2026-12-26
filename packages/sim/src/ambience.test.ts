@@ -5,8 +5,11 @@ import {
   createAmbienceGlide,
   fullAreaAmbience,
   prepareAmbience,
+  STRIKE_RUN_S,
   strikeAt,
+  strikeBranches,
   strikeLight,
+  strikeRun,
 } from "./ambience";
 import { spaceRegion } from "./space-background";
 
@@ -98,6 +101,18 @@ it("shows lightning as often as asked and never three flashes in a second", () =
   expect(peaks.filter((t, i) => i > 1 && t - peaks[i - 2]! < 1)).toEqual([]);
 });
 
+it("the arms of a strike are the same for everybody and lie on its way", () => {
+  for (const seed of [7, 4242, 999_983]) {
+    const arms = strikeBranches(seed);
+    expect(strikeBranches(seed)).toEqual(arms);
+    for (const { from, atS, endS } of arms) {
+      // An arm begins when the crack gets there.
+      if (atS > 0) expect(strikeRun(atS)).toBeCloseTo((from + 1) / 2);
+      expect(endS).toBeGreaterThanOrEqual(atS);
+      expect(endS).toBeLessThanOrEqual(STRIKE_RUN_S);
+    }
+  }
+});
 it("a belt and a whole ring change space along the rocks, not in the middle", () => {
   const rocks = {
       ...{ x: 0, y: 0, height: 0, width: 8000, length: 8000, depth: 60 },

@@ -10,6 +10,7 @@ import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
+import { strikeBranches } from "@sidereal/sim/ambience";
 import { setMeshRole } from "../mesh-roles";
 import { AREA_FOG_ORDER } from "./area-fog";
 
@@ -30,6 +31,7 @@ varying vec2 at;
 uniform sampler2D areaNoise;
 uniform vec4 bolt;   // seed, how far it has run 0..1, brightness, width of the core
 uniform vec3 hue;
+uniform vec4 arms[8];  // where it leaves the way, sideways, length, a number of its own
 float hash(float n){return fract(sin(n*127.1)*43758.5453);}
 float wave(float x,float s){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(hash(i+s),hash(i+1.+s),f)-.5;}
 float way(float x,float s){return wave(x*2.6,s)*.42+wave(x*8.,s+7.)*.15+wave(x*24.,s+19.)*.06+wave(x*66.,s+31.)*.024;}
@@ -44,13 +46,11 @@ void main(){
  float core=on*smoothstep(w,w*.25,d);
  float glow=on*(exp(-d*34.)*.55+exp(-d*9.)*.20);
  for(int i=0;i<8;i++){
-  float k=float(i);
-  float x0=-.86+k*.21+hash(s+k*3.7)*.16;
-  float side=hash(s+k*9.1)<.5?-1.:1.;
-  float l=.22+.50*hash(s+k*5.3);
+  vec4 arm=arms[i];
+  float x0=arm.x,l=arm.z,k=arm.w;
   float u=at.x-x0;
   float q=clamp(u/l,0.,1.);
-  float y=way(x0,s)+u*side*(.35+1.05*hash(s+k*2.9))+way(at.x*1.6+k*11.,s+k*41.)*.42*smoothstep(0.,.12,q);
+  float y=way(x0,s)+u*arm.y+way(at.x*1.6+k*11.,s+k*41.)*.42*smoothstep(0.,.12,q);
   float e=abs(at.y-y),fade=(1.-q)*step(0.,u)*step(u,l)*smoothstep(head+.02,head-.02,at.x);
   core+=fade*smoothstep(w*.75,w*.1,e)*.85;
   glow+=fade*(exp(-e*48.)*.30+exp(-e*13.)*.06);
@@ -64,13 +64,40 @@ void main(){
 export interface AreaBoltNow {
   /** In the scene, metres from the ship. */
   readonly center: Vector3;
-  /** Half of its length, metres. */
+  /** Half of its length, metres, and how it lies: half its way, and sideways. */
   readonly size: number;
+  readonly along: Vector3;
+  readonly across: Vector3;
   readonly seed: number;
   /** 0 to 1: how much of the way it has run, and how bright it is. */
   readonly run: number;
   readonly light: number;
   readonly hue: readonly [number, number, number];
+}
+/** How a strike lies that begins now. It keeps that while it is seen, however the camera turns. */
+export function boltStand(
+  center: Vector3,
+  eye: Vector3,
+  seed: number,
+  size: number,
+) {
+  const along = new Vector3(),
+    across = new Vector3(),
+    away = center.subtract(eye).normalize(),
+    turn = ((seed % 89) / 89 - 0.5) * 1.1;
+  // Upright at the helm; from above it lies in any direction.
+  if (Math.abs(away.y) < 0.7) along.set(0, -1, 0);
+  else along.set(Math.cos(seed), 0, Math.sin(seed));
+  along.subtractInPlace(away.scale(Vector3.Dot(along, away))).normalize();
+  Vector3.CrossToRef(away, along, across);
+  const c = Math.cos(turn),
+    s = Math.sin(turn),
+    x = along.scale(c).addInPlace(across.scale(s));
+  across.scaleInPlace(c).subtractInPlace(along.scale(s));
+  return {
+    along: x.scaleInPlace(size),
+    across: across.scaleInPlace(size * 0.8),
+  };
 }
 export function createAreaBolt(
   scene: Scene,
@@ -91,7 +118,9 @@ export function createAreaBolt(
     { vertexSource, fragmentSource },
     {
       attributes: ["position"],
-      uniforms: ["worldViewProjection", "along", "across", "bolt", "hue"],
+      uniforms: [
+        ...["worldViewProjection", "along", "across", "bolt", "hue", "arms"],
+      ],
       samplers: ["areaNoise"],
       needAlphaBlending: true,
     },
@@ -102,14 +131,13 @@ export function createAreaBolt(
   material.setTexture("areaNoise", noise);
   mesh.material = material;
   mesh.setEnabled(false);
-  const along = new Vector3(),
-    across = new Vector3(),
-    away = new Vector3(),
-    how = new Vector4(),
-    hue = new Vector3();
-  let stands = -1;
-  material.setVector3("along", along);
-  material.setVector3("across", across);
+  const how = new Vector4(),
+    hue = new Vector3(),
+    arms = new Array<number>(32).fill(0);
+  let shown = -1;
+  material.setVector3("along", hue);
+  material.setVector3("across", hue);
+  material.setArray4("arms", arms);
   material.setVector4("bolt", how);
   material.setVector3("hue", hue);
   return {
@@ -119,23 +147,13 @@ export function createAreaBolt(
       const on = !!camera && !!now && now.light > 0.004;
       mesh.setEnabled(on);
       if (!on) return;
-      const { center, size, seed } = now;
-      // It keeps its place and stand while it is seen, however the camera turns.
-      if (stands !== seed) {
-        stands = seed;
-        const turn = ((seed % 89) / 89 - 0.5) * 1.1;
-        center.subtractToRef(camera.globalPosition, away).normalize();
-        // Upright at the helm; from above it lies in any direction.
-        if (Math.abs(away.y) < 0.7) along.set(0, -1, 0);
-        else along.set(Math.cos(seed), 0, Math.sin(seed));
-        along.subtractInPlace(away.scale(Vector3.Dot(along, away))).normalize();
-        Vector3.CrossToRef(away, along, across);
-        const c = Math.cos(turn),
-          s = Math.sin(turn),
-          x = along.scale(c).addInPlace(across.scale(s));
-        across.scaleInPlace(c).subtractInPlace(along.scale(s));
-        along.copyFrom(x).scaleInPlace(size);
-        across.scaleInPlace(size * 0.8);
+      const { center, size, seed, along, across } = now;
+      if (shown !== seed) {
+        shown = seed;
+        strikeBranches(seed).forEach(({ from, slope, length }, k) =>
+          arms.splice(k * 4, 4, from, slope, length, k),
+        );
+        material.setArray4("arms", arms);
       }
       mesh.position.copyFrom(center);
       const far = Vector3.Distance(center, camera.globalPosition);
