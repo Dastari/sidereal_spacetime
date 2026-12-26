@@ -1,0 +1,363 @@
+/**
+ * What can be set about the space in an area or in a whole system (#1715): a ready look, and every value
+ * of it that shall be another one. The changed value is marked and can be put back to that of the look.
+ */
+import type { PropertyField, PropertyGroup } from "@sidereal/canvas-ui/kit";
+import {
+  AMBIENCE_LOOKS,
+  ambienceLook,
+  CLEAR_AMBIENCE,
+  type AmbienceFog,
+  type AmbienceLight,
+  type AmbienceMusic,
+  type AmbienceRgb,
+  type AmbienceStorm,
+  type AreaAmbience,
+} from "@sidereal/content/ambience";
+import {
+  AREA_SCREEN_EFFECTS,
+  SCREEN_EFFECTS,
+} from "@sidereal/content/screen-effects";
+import { fullAreaAmbience } from "@sidereal/sim/ambience";
+
+/** An area on the map, or the map itself. */
+export interface HasAmbience {
+  ambience?: AreaAmbience;
+  backgroundId?: string;
+}
+export interface AmbienceEdit {
+  /** One step. */
+  now(run: (area: HasAmbience) => void): void;
+  /** While a slider moves: seen at once, one step when it rests. */
+  soon(key: string, run: (area: HasAmbience) => void): void;
+}
+type Part = "fog" | "light" | "storm" | "effects" | "rules";
+type Open = { -readonly [K in keyof AreaAmbience]: AreaAmbience[K] };
+
+/** Changes one value and leaves nothing empty behind. */
+function put(area: HasAmbience, run: (a: Open) => void) {
+  const next: Open = { ...area.ambience };
+  run(next);
+  for (const part of ["fog", "light", "storm", "effects", "rules"] as const)
+    if (next[part] && !Object.keys(next[part]).length) delete next[part];
+  if (Object.keys(next).length) area.ambience = next;
+  else delete area.ambience;
+}
+function putPart(area: HasAmbience, part: Part, values: object) {
+  put(area, (a) => {
+    const all = Object.entries({ ...a[part], ...values }).filter(
+      ([, v]) => v !== undefined,
+    );
+    a[part] = Object.fromEntries(all);
+  });
+}
+
+/** Hue in degrees, colourfulness and brightness 0 to 1. */
+export function hueOf([r, g, b]: AmbienceRgb): [number, number, number] {
+  const most = Math.max(r, g, b),
+    span = most - Math.min(r, g, b);
+  if (!span) return [0, 0, most];
+  const h =
+    most === r
+      ? ((g - b) / span + 6) % 6
+      : most === g
+        ? (b - r) / span + 2
+        : (r - g) / span + 4;
+  return [Math.round(h * 60) % 360, span / most, most];
+}
+export function rgbOf(h: number, s: number, v: number): AmbienceRgb {
+  const at = (n: number) => {
+    const k = (n + h / 60) % 6;
+    return Number(
+      (v * (1 - s * Math.max(0, Math.min(1, k, 4 - k)))).toFixed(3),
+    );
+  };
+  return [at(5), at(3), at(1)];
+}
+/** The body of the fog is the same colour with little light in it. */
+const BODY = 0.16;
+const percent = (v: number) => `${Math.round(v * 100)}%`;
+const MUSIC: Readonly<Record<AmbienceMusic, string>> = {
+  flight: "The usual one of the system",
+  field: "Asteroid field",
+  dark: "Dark",
+};
+
+export function ambienceGroups(
+  area: HasAmbience,
+  edit: AmbienceEdit | undefined,
+  whole = false,
+): PropertyGroup[] {
+  const own = area.ambience ?? {},
+    all = fullAreaAmbience(own),
+    fog: AmbienceFog = { ...CLEAR_AMBIENCE.fog, ...all.fog },
+    light: AmbienceLight = { ...CLEAR_AMBIENCE.light, ...all.light },
+    storm: AmbienceStorm = { ...CLEAR_AMBIENCE.storm, ...all.storm },
+    disabled = !edit;
+  /** A slider for one value of a part. */
+  const slider = (
+    part: Part,
+    key: string,
+    label: string,
+    value: number,
+    range: { min: number; max: number; step: number },
+    format: (v: number) => string,
+    more?: Partial<PropertyField>,
+    to: (v: number) => object = (v) => ({ [key]: v }),
+  ): PropertyField => {
+    const keys = Object.keys(to(value)),
+      changed = keys.some(
+        (k) =>
+          (own[part] as Record<string, unknown> | undefined)?.[k] !== undefined,
+      );
+    return {
+      ...{ id: `ambience-${part}-${key}`, label, disabled, ...range },
+      ...{ kind: "slider", value, format },
+      onChange: (v: number) =>
+        edit?.soon(`${part}-${key}`, (a) => putPart(a, part, to(v))),
+      ...(changed && edit
+        ? {
+            onReset: () =>
+              edit.now((a) =>
+                putPart(
+                  a,
+                  part,
+                  Object.fromEntries(keys.map((k) => [k, undefined])),
+                ),
+              ),
+          }
+        : {}),
+      ...more,
+    } as PropertyField;
+  };
+  const share = { min: 0, max: 1, step: 0.01 },
+    metres = (v: number) => `${Math.round(v)} m`;
+  /** Three sliders for one colour. */
+  const colour = (
+    part: "fog" | "storm",
+    key: "glow" | "color",
+    label: string,
+    rgb: AmbienceRgb,
+  ): PropertyField[] => {
+    const [h, s, v] = hueOf(rgb),
+      to = (next: AmbienceRgb) =>
+        part === "fog"
+          ? {
+              glow: next,
+              color: next.map((c) => Number((c * BODY).toFixed(4))),
+            }
+          : { [key]: next };
+    return [
+      slider(
+        ...([part, `${key}-hue`, `${label}: colour`, h] as const),
+        ...([{ min: 0, max: 359, step: 1 }, (d: number) => `${d}°`] as const),
+        { description: "0 red, 60 yellow, 120 green, 180 cyan, 240 blue" },
+        (d) => to(rgbOf(d, Math.max(s, 0.05), v)),
+      ),
+      slider(
+        ...([part, `${key}-full`, `${label}: colourfulness`, s] as const),
+        ...([
+          share,
+          percent,
+          undefined,
+          (d: number) => to(rgbOf(h, d, v)),
+        ] as const),
+      ),
+      slider(
+        ...([part, `${key}-light`, `${label}: brightness`, v] as const),
+        ...([
+          share,
+          percent,
+          undefined,
+          (d: number) => to(rgbOf(h, s, d)),
+        ] as const),
+      ),
+    ];
+  };
+  const look = ambienceLook(own.look);
+  return [
+    {
+      id: "ambience",
+      title: whole ? "What space is like" : "What space is like in it",
+      fields: [
+        {
+          ...{ id: "ambience-look", label: "Ready look", disabled },
+          ...{ kind: "choice", value: own.look ?? "" },
+          options: [
+            { value: "", label: whole ? "Open space" : "As around it" },
+            ...AMBIENCE_LOOKS.map(({ id, name }) => ({
+              value: id,
+              label: name,
+            })),
+          ],
+          description: look?.description,
+          // A new look comes as it is, with its sky. Rules for ships stay.
+          onChange: (id: string) =>
+            edit?.now((a) => {
+              const rules = a.ambience?.rules,
+                sky = ambienceLook(id)?.backgroundId;
+              if (id || rules)
+                a.ambience = {
+                  ...(id ? { look: id } : {}),
+                  ...(rules ? { rules } : {}),
+                };
+              else delete a.ambience;
+              if (sky) a.backgroundId = sky;
+              else if (!whole && !id) delete a.backgroundId;
+            }),
+        },
+        {
+          ...{ id: "ambience-music", label: "Music", disabled },
+          ...{ kind: "choice", value: all.music ?? "" },
+          options: [
+            { value: "", label: whole ? "As usual" : "As around it" },
+            ...Object.entries(MUSIC).map(([value, label]) => ({
+              value,
+              label,
+            })),
+          ],
+          onChange: (id: string) =>
+            edit?.now((area) =>
+              put(area, (a) => {
+                if (id) a.music = id as AmbienceMusic;
+                else delete a.music;
+              }),
+            ),
+        },
+        {
+          ...{ id: "ambience-dust", label: "Flecks of dust", disabled },
+          ...{ kind: "slider", value: all.dust ?? 0.5, ...share },
+          format: percent,
+          onChange: (v: number) =>
+            edit?.soon("dust", (area) => put(area, (a) => void (a.dust = v))),
+          ...(own.dust !== undefined && edit
+            ? {
+                onReset: () =>
+                  edit.now((area) => put(area, (a) => void delete a.dust)),
+              }
+            : {}),
+        },
+      ],
+    },
+    {
+      id: "ambience-fog",
+      title: "Fog",
+      fields: [
+        slider("fog", "density", "Thickness", fog.density, share, percent),
+        slider(
+          ...(["fog", "clearM", "Clear round the ship", fog.clearM] as const),
+          ...([{ min: 5, max: 300, step: 1 }, metres] as const),
+        ),
+        slider(
+          ...(["fog", "reachM", "Nothing seen after", fog.reachM] as const),
+          ...([{ min: 60, max: 2000, step: 10 }, metres] as const),
+        ),
+        slider(
+          "fog",
+          "lanes",
+          "Banks and clear lanes",
+          fog.lanes,
+          share,
+          percent,
+        ),
+        slider(
+          ...(["fog", "scaleM", "Size of the banks", fog.scaleM] as const),
+          ...([{ min: 40, max: 1000, step: 10 }, metres] as const),
+        ),
+        slider(
+          ...(["fog", "driftMs", "Drift", fog.driftMs] as const),
+          ...([
+            { min: 0, max: 20, step: 0.5 },
+            (v: number) => `${v} m/s`,
+          ] as const),
+        ),
+        ...colour("fog", "glow", "Fog", fog.glow),
+        slider(
+          ...(["fog", "rocks", "Rocks deep below", fog.rocks ?? 0] as const),
+          ...([share, percent] as const),
+        ),
+      ],
+    },
+    {
+      id: "ambience-light",
+      title: "Light",
+      fields: [
+        slider("light", "key", "Light of the star", light.key, share, percent),
+        slider(
+          "light",
+          "ambient",
+          "Light from all sides",
+          light.ambient,
+          share,
+          percent,
+        ),
+      ],
+    },
+    {
+      id: "ambience-storm",
+      title: "Lightning",
+      fields: [
+        slider(
+          ...([
+            "storm",
+            "perMinute",
+            "Strikes a minute",
+            storm.perMinute,
+          ] as const),
+          ...([{ min: 0, max: 20, step: 1 }, String] as const),
+        ),
+        slider(
+          "storm",
+          "brightness",
+          "Brightness",
+          storm.brightness,
+          share,
+          percent,
+        ),
+        ...colour("storm", "color", "Lightning", storm.color),
+      ],
+    },
+    {
+      id: "ambience-effects",
+      title: "Effects over the picture",
+      fields: AREA_SCREEN_EFFECTS.map((name) =>
+        slider(
+          ...(["effects", name, SCREEN_EFFECTS[name].label] as const),
+          ...([all.effects?.[name] ?? 0, share, percent] as const),
+        ),
+      ),
+    },
+    {
+      id: "ambience-rules",
+      title: "Rules for ships",
+      fields: [
+        {
+          ...{ id: "ambience-speed", label: "Highest speed", disabled },
+          ...{ kind: "number", unit: "m/s", min: 0, max: 100_000, step: 5 },
+          value: own.rules?.speedLimitMs ?? 0,
+          description: "0: no limit",
+          onChange: (v: number) =>
+            edit?.now((a) =>
+              putPart(a, "rules", {
+                speedLimitMs: v > 0 ? Math.max(5, v) : undefined,
+              }),
+            ),
+        },
+        slider(
+          ...(["rules", "sensorShare", "Reach of scanners"] as const),
+          ...([
+            own.rules?.sensorShare ?? 1,
+            { min: 0.05, max: 1, step: 0.05 },
+          ] as const),
+          ...([
+            percent,
+            undefined,
+            (v: number) => ({
+              sensorShare: v < 1 ? v : undefined,
+            }),
+          ] as const),
+        ),
+      ],
+    },
+  ];
+}

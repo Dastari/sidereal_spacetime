@@ -7,7 +7,7 @@
 import { AMMO_ITEM_IDS } from "@sidereal/content/weapon-ammunition";
 import { isContraband } from "@sidereal/content/contraband";
 import { FACTORY_PROFILES } from "@sidereal/content/factory";
-import type { Bill } from "@sidereal/content/industry-core";
+import { besideProduct, type Bill } from "@sidereal/content/industry-core";
 import {
   INVENTORY_DEFINITIONS,
   type InventoryDefinition,
@@ -27,6 +27,7 @@ import { shipCoverItem } from "@sidereal/content/ship-covers";
 import {
   partMaterials,
   SHIP_MATERIAL_PRICE,
+  shipMaterialPrice,
 } from "@sidereal/content/ship-materials";
 import { shipPart, shipPartItemId } from "@sidereal/content/ship-part-items";
 import { SCRAP, scrapOf, scrapShare } from "@sidereal/content/recycling";
@@ -43,7 +44,7 @@ import {
 import { BUILD_MACHINES } from "./factory-build";
 import type { CharacterEffects } from "./progression";
 import { SHIP_BUILD_SHOP_ID } from "./ship-build-quote";
-import { askPrice, payPrice } from "./station-economy";
+import { askPrice, askTimes, payPrice } from "./station-economy";
 import { orderWorth } from "./station-orders";
 import {
   bulkOffers,
@@ -220,6 +221,8 @@ export interface EconomyRules {
     readonly id: string;
     readonly output: number;
     readonly inputs: Readonly<Bill>;
+    /** Comes out beside it in a larger machine. */
+    readonly beside?: Readonly<Bill>;
   }[];
   /** One thing taken to pieces. */
   readonly apart: readonly { readonly id: string; readonly gives: Bill }[];
@@ -247,14 +250,14 @@ export function economyRules(planId?: string): EconomyRules {
     shops.some((shop) => shopTakesBack(shop, d));
   // The yard weighs material out without rounding, and orders what no shop has.
   if (shops.some(({ id }) => id === SHIP_BUILD_SHOP_ID))
-    for (const [id, price] of Object.entries(SHIP_MATERIAL_PRICE))
-      cheapest(id, price * SHOP_PRICES.ask.least);
+    for (const id of Object.keys(SHIP_MATERIAL_PRICE))
+      cheapest(id, shipMaterialPrice(id)! * SHOP_PRICES.ask.least);
   const bulk = new Map<string, StationShop>();
   for (const shop of shops) {
-    for (const { definitionId, price } of bulkOffers(shop)) {
+    for (const { definitionId, price, swing } of bulkOffers(shop)) {
       bulk.set(definitionId, shop);
       // By the kilogram nothing is rounded.
-      if (price) cheapest(definitionId, price * SHOP_PRICES.ask.least);
+      if (price) cheapest(definitionId, price * askTimes(2, swing));
     }
     // A quartermaster sells for Chits, which nobody can buy, and binds what is sold.
     if (shop.faction) continue;
@@ -273,18 +276,20 @@ export function economyRules(planId?: string): EconomyRules {
       resell.push({ id: d.id, paid: paid * cheaper, gets });
     }
   }
-  const make = [...keptProducts()].flatMap(([id, { recipe, recycled }]) =>
-    [recipe, recycled].flatMap((way) =>
-      way
-        ? {
-            id,
-            output: way.output * more,
-            inputs: Object.fromEntries(
-              Object.entries(way.inputs).map(([i, n]) => [nameOf(i), n]),
-            ),
-          }
-        : [],
-    ),
+  const make: EconomyRules["make"][number][] = [...keptProducts()].flatMap(
+    ([id, { recipe, recycled }]) =>
+      [recipe, recycled].flatMap((way) =>
+        way
+          ? {
+              id,
+              output: way.output * more,
+              inputs: Object.fromEntries(
+                Object.entries(way.inputs).map(([i, n]) => [nameOf(i), n]),
+              ),
+              beside: Object.fromEntries(besideProduct(way, "md")),
+            }
+          : [],
+      ),
   );
   // Whatever goes into a recycler by hand becomes scrap, which becomes metal, and so on around.
   for (const { id, maxStack } of items.values()) {
@@ -362,6 +367,29 @@ export function freeMoney(rules: EconomyRules): string[] {
       return [`${changed} makes more of itself without end`];
   }
   const found: string[] = [];
+  // Two goods out of one batch: together worth no more than what went in, or the second one is a gift.
+  const wanted = new Set([
+    ...rules.sell.keys(),
+    ...rules.make.flatMap(({ inputs }) => Object.keys(inputs)),
+  ]);
+  const worth = (id: string, n: number) =>
+    wanted.has(id) ? n * (cost.get(id) ?? 0) : 0;
+  for (const { id, output, inputs, beside } of rules.make) {
+    const others = Object.entries(beside ?? {});
+    if (!others.length) continue;
+    const least = Object.entries(inputs).reduce(
+      (sum, [part, n]) => sum + n * (cost.get(part) ?? Infinity),
+      0,
+    );
+    const both = others.reduce(
+      (sum, [other, n]) => sum + worth(other, n),
+      worth(id, output),
+    );
+    if (both > least * (1 + 1e-9))
+      found.push(
+        `${id} and ${others.map(([other]) => other).join(", ")}: made for ${tell(least)}, worth ${tell(both)}`,
+      );
+  }
   for (const { id, paid, gets } of rules.resell)
     if (gets >= paid)
       found.push(`${id}: bought for ${tell(paid)}, sold for ${tell(gets)}`);

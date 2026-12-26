@@ -54,6 +54,7 @@ import {
   PREFAB_OBJECT_PREFIX,
   prefabObjectName,
 } from "./prefab-objects";
+import type { LineStore } from "./station-factory";
 import { REFILL_SUIT_PROPELLANT } from "./suit-propellant";
 
 export const HELM_OBJECT = PREFAB_OBJECT_PREFIX + "mount:helm";
@@ -199,6 +200,8 @@ export interface ShipTipsInput {
     reachable: boolean;
   }>;
   machines: readonly TipObject[];
+  /** The large crates of the lines aboard. */
+  stores?: readonly LineStore[];
   /** The crate in the own beam, and where its middle hangs. */
   carried?: { id: string; name: string; x: number; y: number };
   /** Personal tractor beam tooltip offers for a ship cargo crate. */
@@ -385,14 +388,18 @@ export function shipTips(input: ShipTipsInput): {
         input.place && row.placedObjectId.startsWith(input.place)
           ? row.placedObjectId.slice(input.place.length)
           : undefined,
+      crate = input.stores?.find((c) => c.containerId === row.id),
       id =
+        crate?.id ||
         (key && ship && crateObjects(ship).get(key)) ||
         (input.cargo.some((c) => c.id === row.id)
           ? `cargo:${row.id}`
           : row.placedObjectId),
       stowed = input.cargo.find((c) => c.id === row.id);
     const box =
-        boxOf(id) ?? (stowed ? cargoBox(stowed, ship) : boxAt(at.x, at.y)),
+        crate?.box ??
+        boxOf(id) ??
+        (stowed ? cargoBox(stowed, ship) : boxAt(at.x, at.y)),
       name = placedName(row);
     add(id, name, box, [
       {
@@ -417,6 +424,22 @@ export function shipTips(input: ShipTipsInput): {
         : []),
     ]);
   }
+  // Out of reach: the pointer still finds it, and says so (#1732).
+  for (const { id, name, box } of input.stores ?? [])
+    if (!found.has(id))
+      found.set(id, {
+        ...{ id, name, box, quiet: true },
+        offers: [
+          {
+            id: "open-storage",
+            verb: "crate",
+            label: actionText("Open", name),
+            ...granted(false, boxGapM(box, at.x, at.y)),
+            ...(input.foreign && NOT_YOURS),
+            run: { kind: "object", action: "open-storage" },
+          },
+        ],
+      });
   // The picture shows only where it would land, so nothing there can be pointed at. While it
   // hangs in the beam it is moved or let go, not opened.
   const { carried } = input;

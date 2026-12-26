@@ -37,6 +37,7 @@ import { tickShipShields } from "./ship-shields";
 import { consumeFlightDamage } from "./construction-flight-availability";
 // Frozen Wren r2 document (catalogue @1), so later Wren layout revisions do not move these ids.
 import WREN_R2 from "./fixtures/fed-s-wren-r2.prefab.json";
+import { SHIP_FIGHT } from "@sidereal/sim/ship-fight";
 import {
   characterArmorMitigation,
   CHARACTER_MAX_HEALTH,
@@ -759,6 +760,28 @@ test("own-ship components take catalogue hp minus armour and report catalogue da
   // The owner's view lists the damaged component; the crewmate's does not.
   expect(componentDamageView({ db, sender: owner } as any)).toHaveLength(1);
   expect(componentDamageView({ db, sender: crew } as any)).toHaveLength(0);
+});
+
+test("no salvo destroys a part that the ship cannot do without at once: there is time to turn away", () => {
+  const { db, ctx } = fixture();
+  const hit = () =>
+    damageComponent(ctx, "wren", "mount:core", 1e6, true, undefined, 1, {
+      share: 1,
+      vitalS: SHIP_FIGHT.vitalS,
+    }).targetHp;
+  const start = 1_000_000_000n;
+  ctx.timestamp = { microsSinceUnixEpoch: start } as any;
+  expect(hit()).toBeCloseTo(60);
+  expect(hit()).toBeCloseTo(60);
+  // An eighth of the time that the whole part lasts: ten of its eighty points.
+  const eighth = BigInt(SHIP_FIGHT.vitalS * 125_000);
+  ctx.timestamp = { microsSinceUnixEpoch: start + eighth } as any;
+  expect(hit()).toBeCloseTo(50);
+  ctx.timestamp = { microsSinceUnixEpoch: start + 60_000_000n } as any;
+  expect(hit()).toBeCloseTo(30);
+  expect(db.shipComponentDamage.id.find("wren|mount:core").state).not.toBe(
+    "destroyed",
+  );
 });
 
 test("component damage reaches flight fittings through the server damage producer", () => {

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DbConnection } from "@sidereal/net";
-import { KEYSTONE_PLAN as plan } from "@sidereal/content/station-plan";
+import {
+  KEYSTONE_PAD_PLAN,
+  KEYSTONE_PLAN as plan,
+} from "@sidereal/content/station-plan";
+import { withoutUnseenHangar } from "@sidereal/render/station-docking";
 import { prefabById } from "@sidereal/content/prefabs";
 import { prefabExteriorAssetId } from "@sidereal/sim/ship-exterior";
 import {
@@ -18,6 +22,8 @@ import {
   cratesInBeams,
   dockingPanel,
   hatchesIntoStation,
+  hangarPanelAt,
+  inHangar,
   stationDockingScene,
 } from "./station-docking";
 
@@ -55,12 +61,14 @@ function world(options: {
   at?: [number, number];
   claim?: Record<string, unknown>;
   berths?: Record<string, unknown>[];
-  visit?: boolean;
+  visit?: boolean | Record<string, unknown>;
+  plan?: typeof plan;
   crates?: Record<string, unknown>[];
   deliveries?: Record<string, unknown>[];
   own?: Record<string, unknown>[];
   aboard?: Record<string, unknown>[];
   warnings?: Record<string, unknown>[];
+  hangars?: object[];
   order?: Record<string, unknown>[];
   /** What the ship shows of itself from afar. */
   looks?: { publishedExteriorAssetId: string; appearanceRevision: bigint };
@@ -81,14 +89,21 @@ function world(options: {
     ownStationVisit: table(
       "characterId",
       options.visit
-        ? [{ characterId: "me", stationId: "keystone", returnShipId: "wren" }]
+        ? [
+            {
+              characterId: "me",
+              stationId: "keystone",
+              returnShipId: "wren",
+              ...(options.visit === true ? {} : options.visit),
+            },
+          ]
         : [],
     ),
     visibleStations: table("stationId", [
       {
         stationId: "keystone",
         planId: plan.id,
-        planRevision: plan.revision,
+        planRevision: (options.plan ?? plan).revision,
         name: "Keystone",
         revision: 1n,
         ...host,
@@ -119,6 +134,10 @@ function world(options: {
     ),
     visibleShipLogic: table("key"),
     ownStationBerth: table("shipId", options.claim ? [options.claim] : []),
+    ownHangars: table(
+      "shipId",
+      options.hangars as Record<string, unknown>[] | undefined,
+    ),
     visibleStationBerths: table("key", options.berths),
     visibleStationHatches: table("key"),
     visibleDeliveryShips: table("id", options.deliveries),
@@ -147,6 +166,92 @@ const claim = {
   phase: "docked",
   queue: 0,
 };
+
+const hangar = {
+  ...{ shipId: "wren", stationId: "keystone", berthId: "P1", phase: "docked" },
+  ...{ shipName: "Wren", ownerName: "Me", mine: true, enters: true },
+  ...{ guests: [] as { characterId: string; name: string }[] },
+  ...{ toX: 27, toY: -3, toHeading: 0, moveSeconds: 1, phaseMicros: 0n },
+};
+it("draws the ship of a friend in the hangar where the player was let in", () => {
+  const friend = { ...hangar, shipId: "heron", mine: false, enters: false },
+    landed = (hangarId: string) =>
+      stationDockingScene(
+        world({
+          plan: KEYSTONE_PAD_PLAN,
+          visit: { deck: -1, hangarId },
+          claim: { ...claim, berthId: "P1", phaseMicros: 0n },
+          hangars: [hangar, friend],
+        }),
+        true,
+      )!.landed?.map(({ shipId }) => shipId);
+  expect(landed("heron")).toEqual(["heron"]);
+  expect(landed("wren")).toEqual(["wren"]);
+  // From the passage: the one into which the lock leads.
+  expect(landed("")).toEqual(["wren"]);
+});
+it("asks at the lock who may come along, and into which hangar it leads", () => {
+  const people = [
+      { id: "1", name: "Guest 1" },
+      { id: "2", name: "Guest 2" },
+    ],
+    at = (...hangars: object[]) =>
+      hangarPanelAt(
+        world({ plan: KEYSTONE_PAD_PLAN, hangars }),
+        "keystone",
+        "P1",
+        people,
+      );
+  const guests = [{ characterId: "2", name: "Guest 2" }];
+  expect(at({ ...hangar, guests })?.own).toEqual({
+    ...{ shipId: "wren", waiting: [people[0]], guests: [people[1]] },
+  });
+  // Nobody lets others into the hangar of a friend.
+  const friend = { ...hangar, shipId: "heron", mine: false, ownerName: "Al" };
+  expect(at(friend)).toBeUndefined();
+  expect(at({ ...hangar, enters: false }, friend)).toEqual({
+    hangars: [
+      { shipId: "heron", shipName: "Wren", ownerName: "Al", enters: true },
+      { shipId: "wren", shipName: "Wren", enters: false },
+    ],
+  });
+});
+
+it("leaves the own ship in its hangar in sight from the lock, and nowhere else", () => {
+  const scene = (deck: number, hangarId: string) =>
+      stationDockingScene(
+        world({
+          plan: KEYSTONE_PAD_PLAN,
+          visit: { deck, hangarId },
+          claim: { ...claim, berthId: "P1", phaseMicros: 0n },
+          hangars: [hangar],
+        }),
+        true,
+      )!,
+    drawn = (deck: number, hangarId: string, ...visible: string[]) =>
+      withoutUnseenHangar(scene(deck, hangarId), new Set(visible)).landed?.map(
+        ({ shipId }) => shipId,
+      );
+  expect(drawn(-1, "wren", "own-hangar-P1")).toEqual(["wren"]);
+  // In the lock, while its inner door still stands open, and once it is shut.
+  expect(drawn(-1, "", "hangar-way", "own-hangar-P1")).toEqual(["wren"]);
+  expect(drawn(-1, "", "hangar-way")).toEqual([]);
+  expect(drawn(2, "", "hangar-lobby")).toEqual([]);
+});
+
+it("knows from the helm that the ship is in its own hangar, where no visit is on record", () => {
+  const at = (berthId: string, phase: string) =>
+    inHangar(
+      world({
+        plan: KEYSTONE_PAD_PLAN,
+        claim: { ...claim, berthId, phase },
+      }),
+      "wren",
+    );
+  expect(at("P1", "docked")).toBe(true);
+  expect(at("P1", "rising")).toBe(false);
+  expect(at("N2", "docked")).toBe(false);
+});
 
 describe("docking panel", () => {
   it("offers the free berths that fit, and none that is taken or closed", () => {
@@ -214,6 +319,32 @@ describe("docking panel", () => {
       control: true,
     });
     expect(dockingPanel(own, true, idle)).toMatchObject({ control: false });
+  });
+  it("says that the asked berth is taken, and offers the others (#1682)", () => {
+    const berths = [{ ...docked, shipId: "", state: "docked" }],
+      hold = (wantedBerthId: string) =>
+        dockingPanel(
+          world({
+            at: [60, 700],
+            berths,
+            claim: { ...claim, phase: "hold", berthId: "", wantedBerthId },
+          }),
+          true,
+          idle,
+        )!;
+    const asked = hold("N2");
+    expect(asked.approach!.text).toBe(
+      "Berth N2 is taken. Wait here, or choose another one.",
+    );
+    const ids = asked.free.map(({ id }) => id);
+    expect(ids).toContain("N1");
+    expect(ids).not.toContain("N2");
+    // This ship has no cargo door.
+    expect(ids).not.toContain("C1");
+    expect(hold("")).toMatchObject({
+      free: [],
+      approach: { text: "All berths are taken. Wait at the hold ring." },
+    });
   });
   it("shows the way to the berth, not to the lane, while the ship docks by itself", () => {
     const kept = { ...claim, phase: "assigned" },

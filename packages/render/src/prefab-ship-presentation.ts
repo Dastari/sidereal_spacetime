@@ -14,6 +14,7 @@ import {
 import type { Scene } from "@babylonjs/core/scene";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { helmDetail } from "./prefab-ship/helm-detail";
+import { flightBank, turningBatches } from "./prefab-ship/helm-detail-batches";
 import { createShipShutters } from "./prefab-ship/shutters";
 import { createShipCovers } from "./prefab-ship/ship-covers";
 import { createHiddenPieces } from "./prefab-ship/loose-pieces";
@@ -25,6 +26,8 @@ import { SHIP_THEMES } from "@sidereal/content/ship-themes";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { GlowLayer } from "@babylonjs/core/Layers/glowLayer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { fetchAhead } from "./asset-downloads";
+import { shipModelUrls } from "./prefab-ship/ship-models";
 import { buildShadersAhead } from "./mesh-readiness";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { readShipPrefab } from "@sidereal/content/ship-prefab";
@@ -180,6 +183,7 @@ export async function loadPrefabShipPresentation(
   if (!binding || typeof binding.catalog !== "string") return undefined;
   let doc = readShipPrefab(binding.document);
   const catalog = prefabComponentCatalogFor(binding.catalog);
+  fetchAhead(shipModelUrls(doc), "auto");
   const [
     { createPrefabShipView },
     { createPrefabDoors },
@@ -334,6 +338,22 @@ export async function loadPrefabShipPresentation(
           })
         : undefined;
     if (detail) cleanups.push(() => detail.dispose());
+    if (!local && !visualVariant) {
+      let guns: ReturnType<typeof turningBatches> | undefined,
+        outside: TransformNode | undefined;
+      // After the guns were turned and their lamps set.
+      const turned = scene.onBeforeRenderObservable.add(() => {
+        if (!outside) {
+          outside = flightBank(view.root);
+          guns = outside && turningBatches(outside);
+        }
+        if (outside?.isEnabled()) guns?.update(true);
+      });
+      cleanups.push(() => {
+        scene.onBeforeRenderObservable.remove(turned);
+        guns?.dispose();
+      });
+    }
     const glowBatches = createShipGlowOccluders(
       scene,
       view.root,

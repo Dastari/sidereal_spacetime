@@ -167,7 +167,11 @@ import {
   setStarterPrefab,
 } from "./ship-policy";
 import { systemZone, shipZoneState, shipZoneProjection } from "./zone-tables";
-import { stepZones, ownShipZones as readOwnShipZones } from "./zones";
+import {
+  areaRulesReader,
+  stepZones,
+  ownShipZones as readOwnShipZones,
+} from "./zones";
 import {
   systemMapDefinition,
   fieldAsteroid,
@@ -293,6 +297,14 @@ import {
 } from "./eva-docking-tables";
 import * as evaDocking from "./eva-docking";
 import * as runningDark from "./ship-running-dark";
+import * as shipLampRules from "./ship-lamps";
+import {
+  shipLampAim,
+  shipLamps,
+  shipLampWish,
+  visibleShipLampAimsProjection,
+  visibleShipLampsProjection,
+} from "./ship-lamps-tables";
 import {
   fitShipCover as fitCover,
   visibleShipCovers as shipCoversSeen,
@@ -455,6 +467,12 @@ import * as developer from "./developer";
 import * as developerDefinitionReads from "./developer-definitions";
 import * as developerDrafts from "./developer-drafts";
 import * as developerLive from "./developer-live";
+import {
+  developerEconomy as readDeveloperEconomy,
+  priced,
+  readEconomy,
+  visibleEconomy as visibleEconomyRows,
+} from "./developer-economy";
 import { developerShops as readDeveloperShops } from "./developer-shops";
 import * as developerRead from "./developer-read";
 import {
@@ -677,6 +695,9 @@ import {
   stationEconomy,
   stationStockChange,
   stationYard,
+  economyFactor,
+  economyState,
+  visibleEconomyProjection,
   visibleTradeNewsProjection,
   visibleYardShipProjection,
   ownYardOfferProjection,
@@ -689,6 +710,11 @@ import * as lawAnswer from "./law-answer";
 import * as substances from "./substances";
 import { ownStationFreight as ownStationFreightRows } from "./station-freight";
 import * as stationJobs from "./station-jobs";
+import * as secondHand from "./second-hand";
+import {
+  stationSecondHand,
+  visibleSecondHandProjection,
+} from "./second-hand-tables";
 import * as stationHauls from "./station-hauls";
 import {
   stationHaul,
@@ -743,6 +769,7 @@ import * as stationPowerTables from "./station-power-tables";
 import * as stationDefenceTables from "./station-defence-tables";
 import * as stationDefence from "./station-defence";
 import { stepStationGuns } from "./station-guns";
+import * as hangarGuests from "./hangar-guests";
 import { stepStationGunStores } from "./station-gun-stores";
 import * as stationDocking from "./station-docking";
 import * as stationDockingTables from "./station-docking-tables";
@@ -760,6 +787,14 @@ import * as researchTables from "./research-tables";
 import * as stationSight from "./station-sight";
 import * as stationSightTables from "./station-sight-tables";
 import * as stationAlarm from "./station-alarm";
+import {
+  ownShipRadiation as shipRadiationView,
+  stepStarRadiation,
+} from "./star-radiation";
+import {
+  ownShipRadiationProjection,
+  shipRadiation,
+} from "./star-radiation-tables";
 import * as dialogues from "./rules/dialogues";
 import * as quests from "./rules/quests";
 import * as stationWork from "./rules/work";
@@ -836,11 +871,7 @@ import { walk, assertRevision } from "@sidereal/sim";
 import { CABIN_COLLIDERS } from "@sidereal/content/interior";
 import { bodyDiscoverable } from "@sidereal/content/space";
 import { actuatorOutput, spaceBody } from "./space";
-import {
-  noticeForeignMotions,
-  shipMotionOf,
-  shipMotionsIn,
-} from "./ship-motion";
+import { noticeForeignMotions, shipMotionOf, everyShipIn } from "./ship-motion";
 const character = table(
   {
     name: "character",
@@ -908,6 +939,8 @@ const input = table(
     walkOwedMicros: t.u64().default(0n),
     /** The ship or station in whose directions dx and dy are; "" is unknown (walk-floor.ts). */
     walkFloorId: t.string().default(""),
+    /** Walking time that repeats of a held key have earned and nobody has walked yet: `settleWalk`. */
+    walkDueMicros: t.u64().default(0n),
   },
 );
 const editReceipt = table(
@@ -1129,6 +1162,7 @@ const db = schema(
     shipMissileFlight,
     shipOrdnanceImpact,
     shieldSector,
+    shipRadiation,
     shieldImpact,
     shipDisruption,
     shipMountActivation,
@@ -1162,6 +1196,9 @@ const db = schema(
     shipRun,
     shipRunning,
     shipRunningDark,
+    shipLamps,
+    shipLampAim,
+    shipLampWish,
     shipCover,
     shipCharge,
     shipRunningOrder,
@@ -1270,6 +1307,7 @@ const db = schema(
     stationOutlook: stationPlanTables.stationOutlook,
     stationBerthClaim: stationDockingTables.stationBerthClaim,
     stationBerthState: stationDockingTables.stationBerthState,
+    hangarGuest: stationDockingTables.hangarGuest,
     stationHatch: stationDockingTables.stationHatch,
     stationCargoRelease: stationCargoTables.stationCargoRelease,
     stationBeamJob: stationCargoTables.stationBeamJob,
@@ -1345,6 +1383,7 @@ const db = schema(
     stationYard,
     stationOrder,
     stationHaul,
+    stationSecondHand,
     stationStockChange,
     stationFreight,
     stationFreightOrigin,
@@ -1375,6 +1414,8 @@ const db = schema(
     developerSession,
     developerDraft: developerDraftTable,
     developerDraftStep,
+    economyFactor,
+    economyState,
   },
   {
     env: {
@@ -1383,7 +1424,11 @@ const db = schema(
     },
   },
 );
-// Every reducer writes through tables that move the marks of who may see what (access-marks.ts).
+/** The one reducer that settles the walk itself. */
+let walkCommand: unknown;
+const settlesWalk = <F>(run: F) => ((walkCommand = run), run);
+// Every reducer writes through tables that move the marks of who may see what (access-marks.ts), and
+// works with the prices of today (developer-economy.ts).
 for (const kind of [
   "reducer",
   "init",
@@ -1396,8 +1441,13 @@ for (const kind of [
       const run = args.pop() as (ctx: object, args: unknown) => unknown;
       return define(
         ...args,
-        (ctx: Parameters<typeof watchedContext>[0], sent: unknown) =>
-          run(watchedContext(ctx), sent),
+        (ctx: Parameters<typeof watchedContext>[0], sent: unknown) => {
+          readEconomy(ctx.db);
+          const watched = watchedContext(ctx);
+          if (kind !== "init" && run !== walkCommand)
+            settleWalk(watched as WorldContext);
+          return run(watched, sent);
+        },
       );
     },
   });
@@ -1903,7 +1953,7 @@ export const setIntent = db.reducer(
     dy: t.f64(),
     sprint: t.bool(),
   },
-  (ctx, args) => {
+  settlesWalk((ctx, args) => {
     auth.requireGame(ctx);
     if (
       ![args.throttle, args.turn, args.dx, args.dy].every(
@@ -1919,7 +1969,7 @@ export const setIntent = db.reducer(
       return;
     // While the world step is late, walk the outgoing command up to its replacement.
     // Heartbeats, turns and releases then neither lose nor invent walking time.
-    const walkOwedMicros = walkUpToNow(ctx, actor, command, args);
+    const paid = walkUpToNow(ctx, actor, command, args);
     crewStanceRules.tidyStance(ctx, actor);
     const seat = ctx.db.station.shipId.find(actor.shipId);
     const onStair = !!ctx.db.constructionStairWalk.characterId.find(actor.id);
@@ -1972,10 +2022,10 @@ export const setIntent = db.reducer(
         (controlled
           ? args.throttle > 0 && args.dx === 0 && args.dy === 0
           : args.dx !== 0 || args.dy !== 0),
-      walkOwedMicros,
+      ...paid,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
     });
-  },
+  }),
 );
 /** Down behind cover, or up again (#715). */
 export const setCrouch = db.reducer(
@@ -1998,9 +2048,9 @@ export const vault = db.reducer(
         eva.isInEva(ctx.db, actor.id)
       )
         throw new SenderError("Stand on a deck first");
-      const owed = walkUpToNow(ctx, actor, command, command);
-      if (owed !== command.walkOwedMicros)
-        ctx.db.input.characterId.update({ ...command, walkOwedMicros: owed });
+      const { walkOwedMicros } = walkUpToNow(ctx, actor, command);
+      if (walkOwedMicros !== command.walkOwedMicros)
+        ctx.db.input.characterId.update({ ...command, walkOwedMicros });
       crewStanceRules.vault(
         ctx,
         args,
@@ -2148,14 +2198,23 @@ function shipDocked(
     ].some((l) => l.state === "docked")
   );
 }
-/** Walks the stored command up to this moment, before the next one or a vault takes its place.
- * Answers with the walking time that is still owed after `next`. */
+/**
+ * Settles the stored command up to this moment, before the next one or a vault (no `next`) takes its place.
+ * Answers with the walking time that is still open after it.
+ *
+ * Another direction, a release or a vault walks now. A repeat of the same command changes nothing for the
+ * body, so it only notes the time it has earned, and the world step walks that together with its own (#616):
+ * a late step gets ten repeats a second from everybody, and each of them moved a body, asked what it sees and
+ * reaches, and had its views run. Position, sight and reach still change in one transaction, so nobody is
+ * ever shown a body where they may not see it.
+ */
 function walkUpToNow(
   ctx: WorldContext,
   actor: Infer<typeof character.rowType>,
   command: WalkCommand,
-  next: { dx: number; dy: number },
-) {
+  next?: { dx: number; dy: number; sprint: boolean },
+): Pick<WalkCommand, "walkOwedMicros" | "walkDueMicros"> {
+  const same = !next || (next.dx === command.dx && next.dy === command.dy);
   const lastStep = lastStepMicros(ctx.db);
   // After a stall each command also settles part of the time still owed.
   let { walk: due, owed } = intentWalk(
@@ -2163,13 +2222,52 @@ function walkUpToNow(
     command.updatedMicros,
     command.walkOwedMicros,
     ctx.timestamp.microsSinceUnixEpoch,
-    next.dx === command.dx && next.dy === command.dy,
+    same,
   );
-  if (next.dx === 0 && next.dy === 0) owed = 0n;
-  if (lastStep === undefined || (due <= 0n && owed <= 0n)) return owed;
-  if (!holdsWalk(ctx, actor, command)) return 0n;
-  if (due > 0n) walkFor(ctx, actor.id, command, due, new Timestamp(lastStep));
-  return owed;
+  if (next?.dx === 0 && next.dy === 0) owed = 0n;
+  const open = (walkDueMicros = 0n) => ({
+    walkOwedMicros: owed,
+    walkDueMicros,
+  });
+  const noted = command.walkDueMicros;
+  if (lastStep === undefined || (due + noted <= 0n && owed <= 0n))
+    return open();
+  if (!holdsWalk(ctx, actor, command))
+    return { walkOwedMicros: 0n, walkDueMicros: 0n };
+  if (next && same && next.sprint === command.sprint)
+    return open(
+      noted +
+        crewStanceRules.walkInStance(
+          ctx.db,
+          actor.id,
+          command,
+          due,
+          ctx.timestamp.microsSinceUnixEpoch,
+        ).micros,
+    );
+  due += noted;
+  if (due <= 0n) return open();
+  walkFor(ctx, actor.id, command, due, new Timestamp(lastStep));
+  return open();
+}
+/** Before any action of a player: the body stands where the repeats of its held key have brought it. */
+function settleWalk(ctx: WorldContext) {
+  const { sender } = ctx;
+  if (sender.isEqual(ctx.databaseIdentity)) return;
+  const actor = activeCharacterFor(ctx.db, sender),
+    command = actor && ctx.db.input.characterId.find(actor.id);
+  if (!actor || !command?.walkDueMicros) return;
+  const lastStep = lastStepMicros(ctx.db);
+  if (lastStep !== undefined && holdsWalk(ctx, actor, command))
+    walkFor(
+      ctx,
+      actor.id,
+      command,
+      command.walkDueMicros,
+      new Timestamp(lastStep),
+    );
+  const stored = ctx.db.input.characterId.find(actor.id);
+  if (stored) ctx.db.input.characterId.update({ ...stored, walkDueMicros: 0n });
 }
 type WorldContext = Parameters<typeof constructionInstances.stepActor>[0];
 type WalkCommand = Infer<typeof input.rowType>;
@@ -2421,6 +2519,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     compartmentPressure.stepShipAtmospheres(ctx);
     stepStruck(ctx);
     combatDamage.stepDamage(ctx);
+    stepStarRadiation(ctx, previous?.last);
     stepItemEffects(ctx);
     substances.stepSubstances(ctx);
     // After this tick's damage: a dead character never finishes a medkit.
@@ -2434,6 +2533,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       shipPower.legacyQueuedPowerDamageLoss(ctx, event, fitting),
     );
     runningDark.stepRunningDark(ctx, shipDocked);
+    shipLampRules.stepShipLampAims(ctx, previous?.completedSteps ?? 0);
     const instanceCache = new Map<
       string,
       ReturnType<typeof ctx.db.constructionInstance.id.find>
@@ -2540,6 +2640,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         }
       : orders;
     const hasRunningDark = ctx.db.shipRunningDark.count() > 0n;
+    const areaRules = areaRulesReader(ctx.db);
     const hasVents = ctx.db.engineVent.count() > 0n;
     const hasPushed = ctx.db.pushedPart.count() > 0n;
     const hasBerths = ctx.db.defensePlatformBerth.count() > 0n;
@@ -2679,6 +2780,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             : isShipInTheLight(ctx.db, shipId),
         fixedBodies: (systemId, movers) =>
           stationHull.stationBodies(ctx.db, systemId, movers),
+        speedLimit: (ship) => areaRules(ship).speedLimitMs,
         cruiseObstacles: (systemId, ship, hullM, lookM) =>
           cruiseObstacles(ctx.db, systemId, ship, hullM, lookM),
         fixedObstaclesForMover: (systemId, mover) =>
@@ -2709,7 +2811,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             }
           } else {
             let count = 0;
-            for (const ship of shipMotionsIn(ctx.db, systemId)) {
+            for (const ship of everyShipIn(ctx.db, systemId)) {
               if (++count > SHARED_SYSTEM_MAX_TOTAL_SHIPS)
                 throw Error("Flight migration admission budget");
               if (shipRestOf(ctx.db, ship.shipId)?.flight) continue;
@@ -2880,8 +2982,12 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
       if (!actor.connected) {
         if (!DISCONNECTED_WALK_CLEARED.has(actor.id)) {
           const stored = ctx.db.input.characterId.find(actor.id);
-          if (stored && stored.walkOwedMicros !== 0n)
-            ctx.db.input.characterId.update({ ...stored, walkOwedMicros: 0n });
+          if (stored && (stored.walkOwedMicros || stored.walkDueMicros))
+            ctx.db.input.characterId.update({
+              ...stored,
+              walkOwedMicros: 0n,
+              walkDueMicros: 0n,
+            });
           if (DISCONNECTED_WALK_CLEARED.size >= MAX_DISCONNECTED_WALK_CLEARED)
             DISCONNECTED_WALK_CLEARED.clear();
           DISCONNECTED_WALK_CLEARED.add(actor.id);
@@ -2920,20 +3026,37 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
             fresh,
           )
         : { walk: 0n, owed: 0n };
-      // Read again only when `holdsWalk` may have touched input or `walkOwedMicros` differs.
-      if (held || (command && command.walkOwedMicros !== pay.owed)) {
+      // What the repeats since the last step have earned (`walkUpToNow`), however old the last one is.
+      const due = held?.walkDueMicros ?? 0n;
+      // Read again only when `holdsWalk` may have touched input or something is paid.
+      if (
+        held ||
+        (command &&
+          (command.walkOwedMicros !== pay.owed || command.walkDueMicros))
+      ) {
         const stored = held ? ctx.db.input.characterId.find(actor.id) : command;
-        if (stored && stored.walkOwedMicros !== pay.owed)
+        if (
+          stored &&
+          (stored.walkOwedMicros !== pay.owed || stored.walkDueMicros)
+        )
           ctx.db.input.characterId.update({
             ...stored,
             walkOwedMicros: pay.owed,
+            walkDueMicros: 0n,
           });
       }
-      if (!held || !fresh) {
+      if (!held || (!fresh && !due)) {
         if (actor.sprinting) saveCharacter(ctx, { ...actor, sprinting: false });
         continue;
       }
-      walkFor(ctx, actor.id, held, pay.walk, ctx.timestamp, stationSweeps);
+      walkFor(
+        ctx,
+        actor.id,
+        held,
+        due + pay.walk,
+        ctx.timestamp,
+        stationSweeps,
+      );
     }
     for (const [stationId, sweptFrom] of stationSweeps)
       stationWays.stepStationWaysFor(ctx, stationId, undefined, sweptFrom);
@@ -3572,6 +3695,11 @@ export const evaSetHelmetSeal = db.reducer(
   { sealed: t.bool(), expectedRevision: t.u64(), operationId: t.string() },
   auth.gameAction(alive(eva.evaSetHelmetSeal), true),
 );
+/** Night vision of a shut visor, on or off. */
+export const evaSetNightVision = db.reducer(
+  { on: t.bool() },
+  auth.gameAction(alive(eva.evaSetNightVision), true),
+);
 export const setShipGravity = db.reducer(
   {
     shipId: t.string(),
@@ -3868,6 +3996,11 @@ export const ownShipShields = db.view(
   t.array(ownShipShieldsProjection),
   auth.gameView(shields.ownShipShields),
 );
+export const ownShipRadiation = db.view(
+  { name: "own_ship_radiation", public: true },
+  t.array(ownShipRadiationProjection),
+  auth.gameView(shipRadiationView),
+);
 export const ownSimulationStats = db.view(
   { name: "own_simulation_stats", public: true },
   t.array(simulationSample.rowType),
@@ -3906,12 +4039,12 @@ export const ownShipManifest = db.view(
 export const ownShipRearm = db.view(
   { name: "own_ship_rearm", public: true },
   t.array(rearmProjection),
-  auth.gameView(rearm.ownShipRearm),
+  auth.gameView(priced(rearm.ownShipRearm)),
 );
 export const ownRearmStation = db.view(
   { name: "own_rearm_station", public: true },
   t.array(rearmStationProjection),
-  auth.gameView(rearm.ownRearmStation),
+  auth.gameView(priced(rearm.ownRearmStation)),
 );
 export const rearmShip = db.reducer(
   {
@@ -3975,6 +4108,35 @@ export const visibleShipsRunningDark = db.view(
   { name: "visible_ships_running_dark", public: true },
   t.array(visibleRunningDarkProjection),
   auth.gameView(runningDark.visibleShipsRunningDark),
+);
+/** All front lights or all spot lights of the ship at whose helm you sit. */
+export const setShipLamps = db.reducer(
+  { shipId: t.string(), kind: t.string(), on: t.bool() },
+  auth.gameAction(
+    alive((ctx, args: { shipId: string; kind: string; on: boolean }) =>
+      shipLampRules.setShipLamps(ctx, args),
+    ),
+    true,
+  ),
+);
+export const aimShipSpot = db.reducer(
+  { shipId: t.string(), heading: t.f64() },
+  auth.gameAction(
+    alive((ctx, args: { shipId: string; heading: number }) =>
+      shipLampRules.aimShipSpot(ctx, args),
+    ),
+    true,
+  ),
+);
+export const visibleShipLamps = db.view(
+  { name: "visible_ship_lamps", public: true },
+  t.array(visibleShipLampsProjection),
+  auth.gameView(shipLampRules.visibleShipLamps),
+);
+export const visibleShipLampAims = db.view(
+  { name: "visible_ship_lamp_aims", public: true },
+  t.array(visibleShipLampAimsProjection),
+  auth.gameView(shipLampRules.visibleShipLampAims),
 );
 /** Fit a carried cover to the own ship, or take it off (`content/ship-covers.ts`). */
 export const fitShipCover = db.reducer(
@@ -4419,6 +4581,9 @@ export const developerHistory = db.procedure(t.string(), (ctx) =>
 );
 export const developerShops = db.procedure(t.string(), (ctx) =>
   developer.answerDeveloper(() => ctx.withTx((tx) => readDeveloperShops(tx))),
+);
+export const developerEconomy = db.procedure(t.string(), (ctx) =>
+  developer.answerDeveloper(() => ctx.withTx((tx) => readDeveloperEconomy(tx))),
 );
 export const developerDraftChange = db.reducer(
   {
@@ -5552,6 +5717,19 @@ export const ownStationBerth = db.view(
   t.array(stationDockingTables.ownStationBerthProjection),
   auth.gameView(stationDocking.ownStationBerths),
 );
+export const ownHangars = db.view(
+  { name: "own_hangars", public: true },
+  t.array(stationDockingTables.ownHangarProjection),
+  auth.gameView(hangarGuests.ownHangars),
+);
+export const letIntoHangar = db.reducer(
+  { shipId: t.string(), characterId: t.string(), allowed: t.bool() },
+  auth.gameAction(alive(hangarGuests.letIntoHangar), true),
+);
+export const chooseHangar = db.reducer(
+  { shipId: t.string() },
+  auth.gameAction(alive(hangarGuests.chooseHangar), true),
+);
 export const requestStationBerth = db.reducer(
   { stationId: t.string(), berthId: t.string(), operationId: t.string() },
   auth.gameAction(alive(stationDocking.requestStationBerth), true),
@@ -6025,19 +6203,25 @@ export const visibleShopShelves = db.view(
 export const ownResaleOffers = db.view(
   { name: "own_resale_offers", public: true },
   t.array(ownResaleOfferProjection),
-  auth.gameView(stationShops.ownResaleOffers),
+  auth.gameView(priced(stationShops.ownResaleOffers)),
 );
 /** Additive (#1241): what the docked ships of the player hold for these shops. */
 export const ownCargoResaleOffers = db.view(
   { name: "own_cargo_resale_offers", public: true },
   t.array(ownCargoResaleOfferProjection),
-  auth.gameView(shipCargoSale.ownCargoResaleOffers),
+  auth.gameView(priced(shipCargoSale.ownCargoResaleOffers)),
 );
 /** Additive (#924): ore and metal of the player that these shops buy by the kilogram. */
 export const ownBulkOffers = db.view(
   { name: "own_bulk_offers", public: true },
   t.array(ownBulkOfferProjection),
-  auth.gameView(bulkSale.ownBulkOffers),
+  auth.gameView(priced(bulkSale.ownBulkOffers)),
+);
+/** Additive (#876): what somebody changed about prices, for the browser that works them out as well. */
+export const visibleEconomy = db.view(
+  { name: "visible_economy", public: true },
+  t.array(visibleEconomyProjection),
+  auth.gameView(priced(visibleEconomyRows)),
 );
 export const visibleStationPurse = db.view(
   { name: "visible_station_purse", public: true },
@@ -6048,13 +6232,13 @@ export const visibleStationPurse = db.view(
 export const visibleYardShips = db.view(
   { name: "visible_yard_ships", public: true },
   t.array(visibleYardShipProjection),
-  auth.gameView(yard.visibleYardShips),
+  auth.gameView(priced(yard.visibleYardShips)),
 );
 /** Additive (#1036): what the yard pays for the player's own ships at this station. */
 export const ownYardOffers = db.view(
   { name: "own_yard_offers", public: true },
   t.array(ownYardOfferProjection),
-  auth.gameView(yardSale.ownYardOffers),
+  auth.gameView(priced(yardSale.ownYardOffers)),
 );
 export const visibleStationDeliveries = db.view(
   { name: "visible_station_deliveries", public: true },
@@ -6083,7 +6267,10 @@ export const loadStationFreight = db.reducer(
 );
 /** Additive (#985): your own ships in the berths, with their design, for the ship builder. */
 export const shipsAtCounter = db.procedure(t.string(), (ctx) =>
-  ctx.withTx((tx) => shipBuilding.shipsAtCounter(tx)),
+  ctx.withTx((tx) => {
+    readEconomy(tx.db);
+    return shipBuilding.shipsAtCounter(tx);
+  }),
 );
 /** Additive (#985): change the inside of your own ship at the counter of the Ship Hall. */
 export const changeShip = db.reducer(
@@ -6149,7 +6336,7 @@ export const buyShipRepair = db.reducer(
 export const ownRepairOffer = db.view(
   { name: "own_repair_offer", public: true },
   t.array(ownRepairOfferProjection),
-  auth.gameView(shipBuildQueueOps.ownRepairOffer),
+  auth.gameView(priced(shipBuildQueueOps.ownRepairOffer)),
 );
 /** Additive (#986): stop a build queue and return all unbuilt reserved materials. */
 export const cancelShipBuildQueue = db.reducer(
@@ -6261,7 +6448,7 @@ export const buyBulkGoods = db.reducer(
 export const visibleStationOrders = db.view(
   { name: "visible_station_orders", public: true },
   t.array(visibleStationOrderProjection),
-  auth.gameView(stationOrders.visibleStationOrders),
+  auth.gameView(priced(stationOrders.visibleStationOrders)),
 );
 export const takeStationOrder = db.reducer(
   { orderId: t.string(), operationId: t.string() },
@@ -6284,6 +6471,22 @@ export const takeStationHaul = db.reducer(
 export const deliverStationHaul = db.reducer(
   { haulId: t.string(), operationId: t.string() },
   auth.gameAction(alive(stationHauls.deliverStationHaul), true),
+);
+/** Additive (#1438): the rare pieces that players sold to the shops in this room. */
+export const visibleSecondHand = db.view(
+  { name: "visible_second_hand", public: true },
+  t.array(visibleSecondHandProjection),
+  auth.gameView(secondHand.visibleSecondHand),
+);
+export const buySecondHand = db.reducer(
+  {
+    shopId: t.string(),
+    itemId: t.string(),
+    expectedCredits: t.u64(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(secondHand.buySecondHand), true),
 );
 /** Additive (#1036): buy a finished ship at the counter of the yard. */
 export const buyYardShip = db.reducer(

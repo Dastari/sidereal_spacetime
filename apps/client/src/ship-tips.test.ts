@@ -2,11 +2,14 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { BASTION_PLAN, WREN_PLAN } from "@sidereal/content/prefabs";
 import { prefabToShipMetres } from "@sidereal/sim/prefab-construction";
 import { shipToWorld } from "@sidereal/sim/eva";
+import { stationThingId } from "@sidereal/content/station-things";
+import { lineDesign } from "@sidereal/sim/factory-line-designs";
 import { expect, it } from "vitest";
 import { readObjectTip, type TipObject } from "./object-tip";
 import { prefabObjectDetails } from "./prefab-objects";
 import { publishedExteriorModels } from "./eva";
 import { prefabStorageSocketKey } from "./container-selection";
+import { lineStores } from "./station-factory";
 import {
   HELM_OBJECT,
   shipObjectBoxes,
@@ -286,6 +289,48 @@ it("somebody else's locker says whose it is not, near and far (#1580)", () => {
   expect(read(false, 0.5, true)).toMatchObject([
     { allowed: false, why: "Only for the owner of the ship" },
   ]);
+});
+
+it("a large crate of a line opens under the id the picture knows, and says when it is too far (#1732)", () => {
+  const design = lineDesign("bastion-iron")!,
+    id = stationThingId("store", "s/bastion-iron#ore"),
+    row = {
+      ...{ id: "s/bastion-iron", instanceId: "s", deckId: "d" },
+      ...{ designId: design.id, name: design.name, x: 0, y: 0 },
+      ...{ layoutJson: JSON.stringify(design.layout), stateJson: "{}" },
+      ...{ stockJson: "{}", savedMicros: 0n, mayOrder: true },
+      cratesJson: JSON.stringify({ ore: "box" }),
+    };
+  const stores = lineStores("d", [row]);
+  expect(stores.map((s) => s.id)).toEqual([id]);
+  expect(lineStores("another", [row])).toEqual([]);
+  const [x0, y0] = stores[0]!.box,
+    read = (near: boolean, foreign = false) => {
+      const at = near ? { x: x0 - 0.5, y: y0 } : { x: x0 - 9, y: y0 };
+      return readObjectTip({
+        ...shipTips({
+          ...{ at, interactions: [], cargo: [], ground: [], machines: [] },
+          ...{ stores, foreign, details: () => undefined },
+          containers: near
+            ? [{ id: "box", name: "Ore crate", placedObjectId: "" }]
+            : [],
+        }),
+        ...{ actor: { pose: "standing" }, at, facing: 0, selected: id },
+      })!;
+    };
+  expect(read(true)).toMatchObject({
+    object: { id },
+    rows: [{ id: "open-storage", allowed: true, label: "Open ORE CRATE" }],
+  });
+  expect(read(true).commands.get("open-storage")).toMatchObject({
+    kind: "container",
+    id: "box",
+  });
+  expect(read(false)).toMatchObject({
+    object: { id },
+    rows: [{ allowed: false, why: "Too far away" }],
+  });
+  expect(read(false, true).rows).toMatchObject([{ why: "Not your ship" }]);
 });
 
 it("a guest reads at the fuel tank why their canister stays full", () => {

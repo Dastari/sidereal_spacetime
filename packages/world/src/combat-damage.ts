@@ -25,9 +25,14 @@ import {
   sharedShipPrefab,
   type ShipPrefabDocumentV1,
 } from "@sidereal/content/ship-prefab";
-import { evaSuitCheck, isVisoredHelmet } from "@sidereal/content/crew-wardrobe";
+import {
+  evaSuitCheck,
+  isNightGoggles,
+  isVisoredHelmet,
+} from "@sidereal/content/crew-wardrobe";
 import { prefabComponentDefinition } from "@sidereal/sim/prefab-deck-objects";
 import { shipToWorld, type EvaShipModel } from "@sidereal/sim/eva";
+import { vitalLoss } from "@sidereal/sim/ship-fight";
 import { GUN_PLATFORM } from "@sidereal/sim/gun-platform";
 import { EVA_SUIT_RESOURCES, evaExposureKind } from "@sidereal/sim/eva-suit";
 import { isBreathablePressure } from "@sidereal/sim/compartment-pressure";
@@ -65,7 +70,7 @@ import {
   hasTalent,
   stopDose,
 } from "./ability-state";
-import { standsAgain } from "./last-stand";
+import { justStood, standsAgain } from "./last-stand";
 import { forgetNumb, keepsForLater } from "./numb";
 import { noteFoes } from "./placed-gear";
 import { settleShipLoss } from "./ship-lost";
@@ -231,6 +236,10 @@ export function damageCharacter(
     cause === undefined &&
     !!ctx.db.evaBody?.characterId.find(characterId);
   const bypassArmor = options?.bypassArmor ?? implicitEvaImpactBypass;
+  // Bad air is not a hit.
+  const hit = !bypassArmor || !!cause?.actorId;
+  if (hit && damage > 0 && justStood(ctx.db, characterId, now))
+    return NO_DAMAGE;
   const mitigation =
     !bypassArmor && damage > 0
       ? bracedUntil(ctx.db, characterId, now) ||
@@ -292,8 +301,7 @@ export function damageCharacter(
   const struck = hitCharacter(baseVitals, effectiveDamage, now),
     result = standsAgain(ctx, characterId, struck, {
       now,
-      // Bad air is not a hit.
-      hit: !bypassArmor || !!cause?.actorId,
+      hit,
     });
   const next = {
     characterId,
@@ -556,6 +564,7 @@ export function handleShipDestruction(
 /** How the cause of the damage to a part begins that was stripped to mend another one. */
 export const STRIPPED = "strip:";
 /** Damage a placed component (`mount:<id>`) of the prefab ship `shipId`. */
+const WHOLE_HIT = { share: 1, vitalS: 0 };
 export function damageComponent(
   ctx: Context,
   shipId: string,
@@ -564,6 +573,8 @@ export function damageComponent(
   disclose: boolean,
   cause: LifecycleCause = { causationId: "damage:" + shipId },
   armorMultiplier = 1,
+  /** What of it counts, and how long a part lasts at least that the ship cannot do without (s). */
+  { share, vitalS } = WHOLE_HIT,
 ): AppliedDamage {
   if (!objectId.startsWith("mount:")) return NO_DAMAGE;
   const instance = ctx.db.constructionInstance.id.find(shipId);
@@ -579,12 +590,22 @@ export function damageComponent(
   const maxHp = row?.maxHp ?? definition.integrity.hp;
   const before = row?.hp ?? maxHp;
   const platform = !!ctx.db.defensePlatform?.shipId.find(shipId);
-  const hp = Math.max(
-    0,
-    before -
-      componentHitDamage(damage, definition.integrity.armor, armorMultiplier) *
-        (platform ? GUN_PLATFORM.damageShare : 1),
+  const wanted = Math.min(
+    before,
+    componentHitDamage(damage, definition.integrity.armor, armorMultiplier) *
+      (platform ? GUN_PLATFORM.damageShare : share),
   );
+  const { loss, usedS } = vitalS
+    ? vitalLoss(
+        wanted,
+        maxHp,
+        Number(row?.vitalMicros ?? 0n) / 1e6,
+        Number(ctx.timestamp.microsSinceUnixEpoch) / 1e6,
+        vitalS,
+      )
+    : { loss: wanted, usedS: 0 };
+  // What is left of a part after the last hit is nothing, not a trace.
+  const hp = before - loss < 1e-6 ? 0 : before - loss;
   const applied = before - hp;
   const state = componentDamageState(
     hp,
@@ -626,6 +647,9 @@ export function damageComponent(
       performance: state.performance,
       revision: (row?.revision ?? 0n) + 1n,
       updatedMicros: ctx.timestamp.microsSinceUnixEpoch,
+      vitalMicros: vitalS
+        ? BigInt(Math.round(usedS * 1e6))
+        : (row?.vitalMicros ?? 0n),
     };
     if (row) ctx.db.shipComponentDamage.id.update(next);
     else ctx.db.shipComponentDamage.insert(next);
@@ -773,13 +797,26 @@ function suitExposureFor(ctx: Pick<Context, "db">, characterId: string) {
  */
 export function closeVisor(ctx: Context, characterId: string) {
   const suit = ctx.db.evaSuit.characterId.find(characterId);
-  if (!suit || suit.helmetSealed) return;
+  if (!suit || suit.helmetSealed || !wearsVisor(ctx, characterId)) return;
+  ctx.db.evaSuit.characterId.update({ ...suit, helmetSealed: true });
+}
+
+/** A helmet with a visor is on the head. */
+export const wearsVisor = (ctx: Pick<Context, "db">, characterId: string) =>
+  onTheHead(ctx, characterId, isVisoredHelmet);
+export const wearsNightGoggles = (
+  ctx: Pick<Context, "db">,
+  characterId: string,
+) => onTheHead(ctx, characterId, isNightGoggles);
+function onTheHead(
+  ctx: Pick<Context, "db">,
+  characterId: string,
+  kind: (definitionId: string) => boolean,
+) {
   for (const item of ctx.db.inventoryItem?.by_character.filter(characterId) ??
     [])
-    if (item.equipmentSlot === "helmet" && isVisoredHelmet(item.definitionId)) {
-      ctx.db.evaSuit.characterId.update({ ...suit, helmetSealed: true });
-      return;
-    }
+    if (item.equipmentSlot === "helmet" && kind(item.definitionId)) return true;
+  return false;
 }
 
 function interiorExposureFor(ctx: Pick<Context, "db">, characterId: string) {
@@ -878,6 +915,7 @@ export function stepDamage(ctx: Context) {
         sealIntegrity: 1,
         maglockRequested: true,
         lastExposureMicros,
+        nightVision: false,
         revision: 0n,
       });
     if (due === 0n) return;

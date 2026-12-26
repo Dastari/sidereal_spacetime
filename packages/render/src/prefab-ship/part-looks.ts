@@ -4,12 +4,14 @@
  * reach them as before.
  */
 import { jumpPartModel } from "@sidereal/content/jump-parts";
+import { isShipLamp, wholeLampModel } from "@sidereal/content/ship-lamps";
 import { assetSha256 } from "../asset-digest";
 import manifest from "./part-looks.json";
 import { fleetBytes, fleetModel, fleetUrl } from "./fleet-components";
 import { pinnedModel } from "./pinned-models";
 
 const pins = new Map(manifest.pieces.map((pin) => [pin.part, pin]));
+export const partsWithLook: ReadonlySet<string> = new Set(pins.keys());
 export const partLookUrl = (part: string) =>
   `/assets/ship-components/${manifest.revision}/${part}.glb`;
 
@@ -40,7 +42,9 @@ export async function partLooks<
 /** The model that a ship shows for one part, for places that show the part alone: a shop, the
  * systems window. */
 export async function shownPart(definitionId: string) {
-  const jump = jumpPartModel(definitionId);
+  const jump = isShipLamp(definitionId)
+    ? wholeLampModel(definitionId)
+    : jumpPartModel(definitionId);
   if (jump) {
     const response = await fetch(jump);
     if (!response.ok) throw Error("Model unavailable: " + jump);

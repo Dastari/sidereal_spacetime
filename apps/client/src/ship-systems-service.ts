@@ -26,6 +26,7 @@ import { systemsDesignSource } from "./systems-design-source";
 import type { openSystemsDesign } from "./systems-design";
 import {
   enrichMountDirectoryEntries,
+  withRepairBays,
   hullDamageDirectoryEntries,
   runInstallMountFrame,
   runRepairShipServiceRoute,
@@ -52,6 +53,7 @@ export function openShipSystemsService(
     invalidate: () => void;
     error: (message: string) => void;
     canvas: () => HTMLCanvasElement | null;
+    openRepairStock: (deviceId: string) => void;
   },
 ) {
   gameAudio.prepare("engine-switch");
@@ -174,7 +176,7 @@ export function openShipSystemsService(
     const mountEntries =
       baseDirectory && shipId
         ? enrichMountDirectoryEntries(
-            baseDirectory,
+            withRepairBays(baseDirectory, db, shipId),
             db,
             shipId,
             deckId,
@@ -554,6 +556,18 @@ export function openShipSystemsService(
       void runRepairOrFit("unsocket:" + mountId, () =>
         runUnsocketShipComponent(connection, { shipId, mountId }),
       );
+    },
+    openRepairBay: callbacks.openRepairStock,
+    switchRepairBay: (deviceId, enabled) => {
+      const bay = [...connection.db.ownRepairBays.iter()].find(
+        (row) => row.deviceId === deviceId,
+      );
+      if (bay)
+        void runRepairOrFit("repair-bay:" + deviceId, () =>
+          connection.reducers.setRepairBay({
+            ...{ deviceId, enabled, expectedRevision: bay.revision },
+          }),
+        );
     },
     refuel: (containerId, litres) =>
       void runRepairOrFit("ship-refuel", () =>

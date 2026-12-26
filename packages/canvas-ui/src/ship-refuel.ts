@@ -1,6 +1,6 @@
 import {
   FREE_FUEL_SHARE,
-  FUEL_CREDITS_PER_L,
+  fuelCreditsPerL,
   fuelOffers,
   spareFuelL,
 } from "@sidereal/content/ship-fuel";
@@ -228,7 +228,7 @@ function saleNotes(s: ShipFuelState): string[] {
   const free = `The first ${FREE_FUEL_SHARE * 100}% of a tank is free there.`;
   if (s.sale) return [free];
   return [
-    `Stations and depots sell fuel for ${FUEL_CREDITS_PER_L} credits a litre. ${free}`,
+    `Stations and depots sell fuel for ${fuelCreditsPerL()} credits a litre. ${free}`,
     ...(s.remainingL / s.capacityL < FREE_FUEL_SHARE
       ? [
           "If the ship cannot fly any more, a tow home is free: see Docking & rescue.",
@@ -271,7 +271,7 @@ export function drawFuelSale(
     drawPlate(ui, { ...r, y, h });
     drawText(
       ui,
-      `${nameText(sale.stationName)} · ${FUEL_CREDITS_PER_L} credits a litre`,
+      `${nameText(sale.stationName)} · ${fuelCreditsPerL()} credits a litre`,
       r.x + 10,
       y + 8,
       { size: 15, width: textW },

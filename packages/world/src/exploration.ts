@@ -108,6 +108,8 @@ const LAST_SURVEYED = new Map<
   }
 >();
 const MAX_LAST_SURVEYED = 1024;
+/** A ship that moved less than this since its place was stored has nothing new to survey. */
+const RESTING_M = 1;
 /** Minimum travel (metres) before re-sweeping the 100 m exploration grid between cursor flushes. */
 const SURVEY_STEP_M = 12;
 
@@ -120,10 +122,12 @@ function surveyedHere(ctx: Context, actor: { id: string; shipId: string }) {
     waited = ctx.timestamp.microsSinceUnixEpoch - last.cursorMicros;
   return (
     at?.systemId === last.systemId &&
-    waited > 0n &&
-    waited < CURSOR_MICROS &&
-    Math.hypot(at.x - last.cursorX, at.y - last.cursorY) < CURSOR_M &&
-    Math.hypot(at.x - last.x, at.y - last.y) < SURVEY_STEP_M &&
+    // A ship that lies still is surveyed for good, however long ago that was.
+    (Math.hypot(at.x - last.cursorX, at.y - last.cursorY) < RESTING_M ||
+      (waited > 0n &&
+        waited < CURSOR_MICROS &&
+        Math.hypot(at.x - last.cursorX, at.y - last.cursorY) < CURSOR_M &&
+        Math.hypot(at.x - last.x, at.y - last.y) < SURVEY_STEP_M)) &&
     ctx.db.worldAdmission.characterId.find(actor.id)?.revision ===
       last.revision &&
     ctx.db.explorationCursor.characterId.find(actor.id)?.micros ===
@@ -162,7 +166,7 @@ export function stepExploration(
     last.eva === eva;
   // Suppress repeated scans on a resting ship. A small positional tolerance also absorbs solver jitter.
   const moved = same ? Math.hypot(x - last.x, y - last.y) : Infinity;
-  if (moved < 1) return;
+  if (moved < RESTING_M) return;
   const micros = ctx.timestamp.microsSinceUnixEpoch;
   const prevSurvey = same ? LAST_SURVEYED.get(characterId) : undefined;
   const sameSurvey = Boolean(

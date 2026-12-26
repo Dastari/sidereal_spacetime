@@ -13,6 +13,19 @@ import {
 
 type Context = ReducerCtx<InferSchema<typeof world>>;
 
+/** For a second after it, no further hit harms them. The other pellets of the same shot are no
+ * exception, and bad air still counts. */
+export function justStood(
+  db: Partial<Pick<Context["db"], "abilityCue">>,
+  characterId: string,
+  now: bigint,
+) {
+  const cue = db.abilityCue?.key.find(abilityKey(characterId, LAST_STAND));
+  if (!cue) return false;
+  const since = now - cue.startedMicros;
+  return since >= 0n && since < BigInt(ABILITY_RULES.lastStandSafeMs) * 1000n;
+}
+
 /** What a hit leaves of somebody: the hit as it is, or the last ten health. */
 export function standsAgain(
   ctx: Context,
@@ -24,17 +37,13 @@ export function standsAgain(
     return struck;
   const { lastStandHealth, lastStandMs, lastStandWaitMs } = ABILITY_RULES;
   const key = abilityKey(characterId, LAST_STAND);
-  // The other pellets of the shot that did it are the same hit.
-  const same = ctx.db.abilityCue.key.find(key)?.startedMicros === now;
-  if (!same) {
-    if ((ctx.db.abilityWait.key.find(key)?.readyMicros ?? 0n) > now)
-      return struck;
-    setWait(ctx, characterId, LAST_STAND, lastStandWaitMs);
-    showCue(ctx, characterId, LAST_STAND, lastStandMs);
-  }
+  if ((ctx.db.abilityWait.key.find(key)?.readyMicros ?? 0n) > now)
+    return struck;
+  setWait(ctx, characterId, LAST_STAND, lastStandWaitMs);
+  showCue(ctx, characterId, LAST_STAND, lastStandMs);
   return {
     killed: false,
-    applied: same ? 0 : Math.max(0, struck.applied - lastStandHealth),
+    applied: Math.max(0, struck.applied - lastStandHealth),
     vitals: {
       ...struck.vitals,
       health: lastStandHealth,

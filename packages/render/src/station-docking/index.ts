@@ -57,6 +57,9 @@ import type { StationField } from "../ship-shield-wave";
 import { stationThingId } from "@sidereal/content/station-things";
 import { stationGunOrigins } from "../station-gun-origins";
 import { stationShieldFields } from "../station-shield-field";
+import { padMotion } from "@sidereal/sim/station-pad";
+import { stationStructure } from "@sidereal/sim/station-structure";
+import type { StationInside } from "../station/surround";
 import type { StationKit } from "../station-kit/kit-file";
 import { stationKitOrNone } from "../station-kit/game-kit";
 import {
@@ -67,6 +70,7 @@ import {
 } from "./berth-kit";
 import { createChannel } from "./channel";
 import { createStationCargo, type StationCargoRow } from "./cargo";
+import { bayLeft, createPad, type PadNow } from "./pad";
 import { GlowShape, createGlowMesh, type GlowQuad } from "./glow";
 import { createStationGuns } from "./guns";
 import { createHatch, type HatchNow } from "./hatch";
@@ -76,8 +80,32 @@ import {
   stationBerthSigns,
   stationRoofCodes,
 } from "./roof-codes";
-import { solidBuilder, solidMaterial } from "./solids";
+import {
+  GATE_PRINT,
+  GATE_SHAPES,
+  LANE_UP_M,
+  createLaneGates,
+  gateBoard,
+  gateLights,
+} from "./lane-gates";
 
+export type { PadNow } from "./pad";
+/** A ship on a landing pad, on its way down or up, or below. */
+export interface LandedShip {
+  shipId: string;
+  berthId: string;
+  /** How far it hangs under the plane that ships fly in (m). */
+  dropM: number;
+  /** 0 in, 1 out. */
+  struts: number;
+  stairs: number;
+  /** The door with the stairs. */
+  entryId: string;
+  /** The viewer is aboard: the station rises round the ship. */
+  aboard: boolean;
+  /** Height of its stairs over the floor at a point of the station, while they are down (m). */
+  stairM?: (at: readonly [number, number]) => number;
+}
 export type { StationCargoRow } from "./cargo";
 export interface DockedShipState {
   berthId: string;
@@ -108,6 +136,8 @@ export interface StationDockingState {
   gunsPowered?: boolean;
   /** Is the floor of this room drawn now? The covers of a berth show only then. */
   floorSeen?: (room: string) => boolean;
+  pads?: readonly PadNow[];
+  landed?: readonly LandedShip[];
   /** For the walker on the station; the same object while nothing changes. */
   berths?: BerthPassages;
 }
@@ -123,19 +153,22 @@ const ROOF_OPENS_M = 90,
 /** The hangars whose roofs are taken off, with the beam over the mouth: guns and dishes stand higher
  * than both (#931). So the pilot sees the way in, and their own ship inside. */
 export function openHangars(
-  { plan, pose, viewer, deep = [] }: StationDockingState,
+  { plan, pose, viewer, deep = [], pads = [] }: StationDockingState,
   from: { x: number; y: number },
 ): ReadonlySet<string> {
   const [x, y] = worldToStation(pose, [from.x, from.y]),
     own = viewer?.phase === "hold" ? undefined : viewer?.berthId,
     open = new Set<string>();
   for (const { id, kind, room, at } of plan.berths) {
-    if (kind !== "bay") continue;
+    if (kind !== "bay" && kind !== "pad") continue;
     const away = Math.hypot(x - at[0], y - at[1]);
     if (
       (id === own && away < ROOF_OPENS_M) ||
       (away < ROOF_SEEN_M &&
-        deep.some(({ berthId, ship }) => berthId === id && ship.ahead > 0))
+        (deep.some(({ berthId, ship }) => berthId === id && ship.ahead > 0) ||
+          pads.some(
+            ({ berthId, motion }) => berthId === id && motion.hatch > 0,
+          )))
     )
       open.add(room);
   }
@@ -154,6 +187,76 @@ export function shipsUnderRoof(
       stowed.add(heldId);
   }
   return stowed;
+}
+
+/** Without the ship in an own hangar that the viewer does not see from where they walk. */
+export function withoutUnseenHangar(
+  state: StationDockingState,
+  visible: ReadonlySet<string>,
+): StationDockingState {
+  const unseen = (berthId: string) => {
+    const hangar = state.plan.berths.find(({ id }) => id === berthId)?.hangar;
+    return !!hangar && !visible.has(hangar);
+  };
+  const pads = state.pads?.filter((p) => !p.below || !unseen(p.berthId));
+  return pads?.length === state.pads?.length
+    ? state
+    : {
+        ...state,
+        pads,
+        landed: state.landed?.filter(
+          (ship) =>
+            ship.aboard ||
+            pads!.some(({ berthId }) => berthId === ship.berthId),
+        ),
+      };
+}
+/** 1, or less while the bay goes out of the picture of a viewer aboard a ship on its way down. */
+function leftForAboard({ landed, pads }: StationDockingState) {
+  const own = landed?.find(({ aboard }) => aboard),
+    pad = own && pads?.find(({ berthId }) => berthId === own.berthId);
+  return pad ? bayLeft(pad.motion.hatch) : 1;
+}
+/** While everything above the hangar goes, the opening grows to this (m). */
+const ALL_OPEN_M = 70;
+const HANGARS = new WeakMap<StationPlan, Map<string, ReadonlySet<string>>>();
+const NOTHING: ReadonlySet<string> = new Set();
+/** What a landing pad with a ship on its way, or the hangar round the viewer's own ship, changes in
+ * the picture. Undefined when nothing goes down or up here. */
+export function landingPadSeen(state: StationDockingState | undefined):
+  | {
+      /** How far the station has risen round the viewer's ship (m). */
+      liftM: number;
+      /** So much more than their ship is open to them (m). */
+      openM: number;
+      hangar: { room: string; liftM: number; alone: boolean; dark: boolean };
+      /** For somebody aboard under the closing hatch, once the bay is gone: the hangar is all there is. */
+      inside?: StationInside;
+    }
+  | undefined {
+  if (!state) return undefined;
+  const { plan, landed = [], pads = [] } = state,
+    own = landed.find(({ aboard }) => aboard),
+    pad = pads.find(({ berthId, motion }) =>
+      own ? berthId === own.berthId : motion.down > 0,
+    ),
+    room = plan.berths.find(({ id }) => id === pad?.berthId)?.hangar;
+  if (!pad || !room || !pad.motion.down) return undefined;
+  const liftM = own?.dropM ?? 0,
+    alone = !!own && pad.motion.hatch === 0,
+    // The black round the hangar comes while the last of the station still stands behind it.
+    gone = !!own && leftForAboard(state) === 0;
+  let sets = HANGARS.get(plan);
+  if (!sets) HANGARS.set(plan, (sets = new Map()));
+  let visible = sets.get(room);
+  if (!visible) sets.set(room, (visible = new Set([room])));
+  const station = gone && stationStructure(plan.id, plan.revision);
+  return {
+    liftM,
+    openM: own ? (1 - pad.motion.hatch) * ALL_OPEN_M : 0,
+    hangar: { room, liftM, alone, dark: leftForAboard(state) < 0.7 },
+    inside: station ? { station, visible, open: NOTHING } : undefined,
+  };
 }
 
 /** Farther away the lights are smaller than a pixel (m). */
@@ -179,7 +282,8 @@ type Light = {
   run: number;
 } & (
   | { kind: "lamp"; lamp: LaneLamp; oneWay: boolean }
-  | { kind: "gate" | "ring"; laneId: string }
+  | { kind: "ring"; laneId: string }
+  | { kind: "gate"; laneId: string; face: boolean; oneWay: boolean }
   | { kind: "berth"; berthId: string }
   | { kind: "hatch"; berthId: string; inside: boolean; eva: boolean }
   | { kind: "steady"; mouth?: string }
@@ -278,24 +382,14 @@ export function stationLights(plan: StationPlan) {
       kind: "berth",
       berthId,
     });
-  for (const gate of laneGates(plan)) {
-    const across: StationPoint = [-gate.dir[1], gate.dir[0]];
-    for (const side of [-1, 1])
-      add(
-        flat(
-          GlowShape.Lamp,
-          [
-            gate.at[0] + across[0] * gate.halfM * side,
-            gate.at[1] + across[1] * gate.halfM * side,
-          ],
-          8,
-          GATE_POST_M + 0.4,
-        ),
-        colorOf(gate.laneId),
-        1.2,
-        { kind: "gate", laneId: gate.laneId },
-      );
-  }
+  for (const gate of laneGates(plan))
+    for (const { quad, gain, part } of gateLights(gate))
+      add(quad, colorOf(gate.laneId), gain, {
+        kind: "gate",
+        laneId: gate.laneId,
+        face: part === "face",
+        oneWay: oneWay(gate.laneId),
+      });
   for (const ring of holdRings(plan))
     add(
       flat(GlowShape.Ring, ring.at, 17, LANE_UP_M + 0.3),
@@ -308,17 +402,19 @@ export function stationLights(plan: StationPlan) {
     );
   for (const berth of shipBerths(plan)) {
     // The mouth of a cargo bay has the field of the station's own pieces.
-    if (berth.kind !== "bay") continue;
+    if (berth.kind !== "bay" && berth.kind !== "pad") continue;
     const f = berthFrame(plan, berth),
-      half = berthHalfM(plan, berth);
+      half = berthHalfM(plan, berth),
+      { storeys } = plan.rooms.find(({ id }) => id === berth.room)!,
+      high = (storeys - 1) * plan.deckPitchM + plan.clearHeightM;
     const steady = { kind: "steady", mouth: berth.room } as const;
     add(
       {
         shape: GlowShape.Curtain,
-        at: [f.at[0], f.at[1], plan.clearHeightM / 2],
+        at: [f.at[0], f.at[1], high / 2],
         right: [f.along[0] * half, f.along[1] * half, 0],
-        up: [0, 0, plan.clearHeightM / 2],
-        span: [half * 1.4, plan.clearHeightM * 0.7],
+        up: [0, 0, high / 2],
+        span: [half * 1.4, high * 0.7],
       },
       CURTAIN,
       0.8,
@@ -387,13 +483,9 @@ export function stationLights(plan: StationPlan) {
       });
   return { quads, lights };
 }
-const GATE_POST_M = 7,
-  /** Lamps, arrows and rings of a lane lie below the keel of a ship that flies
-   * or waits over them; at the height of the deck they shone in its rooms. */
-  LANE_UP_M = -3,
-  /** The light of a shield pylon: its height, and how bright it is. The pylon
-   * itself belongs to the outside of the station. */
-  PYLON_GLOW_M = 4.75,
+/** The light of a shield pylon: its height, and how bright it is. The pylon
+ * itself belongs to the outside of the station. */
+const PYLON_GLOW_M = 4.75,
   PYLON_LEVEL = 0.9;
 
 /** Height of the roof over a point, above the dock deck. */
@@ -415,45 +507,7 @@ export function roofHeight(plan: StationPlan, at: StationPoint) {
   return top;
 }
 
-const DARK = "#2b3547",
-  PALE = "#dfe6f0";
-
-function placeSolids(plan: StationPlan, scene: Scene, root: TransformNode) {
-  const material = solidMaterial(scene);
-  const s = solidBuilder();
-  for (const { at, up, berthId } of berthLamps(plan))
-    if (plan.berths.find(({ id }) => id === berthId)!.kind === "cargo")
-      s.drum([at[0], at[1], up - 0.2], 0.55, 0.3, DARK, 8, 0.45);
-  for (const { at, big } of laneLamps(plan))
-    s.drum(
-      [at[0], at[1], LANE_UP_M],
-      big ? 0.9 : 0.6,
-      0.7,
-      DARK,
-      6,
-      big ? 0.7 : 0.45,
-    );
-  for (const { at, dir, halfM } of laneGates(plan)) {
-    const across: StationPoint = [-dir[1], dir[0]];
-    for (const side of [-1, 1])
-      s.box(
-        [
-          at[0] + across[0] * halfM * side,
-          at[1] + across[1] * halfM * side,
-          -3,
-        ],
-        [5, 5, GATE_POST_M + 3],
-        DARK,
-        dir,
-        0.15,
-      );
-    // High above the ships that fly through.
-    s.box([at[0], at[1], GATE_POST_M - 1], [0.9, halfM * 2, 0.7], PALE, dir);
-  }
-  const mesh = s.build("station-dock-solids", scene, material);
-  mesh.parent = root;
-  return { mesh, material };
-}
+const PALE = "#dfe6f0";
 
 /** Berth numbers over the collars, gate signs and HOLD marks: one texture, one draw. */
 function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
@@ -469,6 +523,22 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
     plan.districts.find(
       ({ id }) => id === plan.lanes.find((l) => l.id === laneId)?.district,
     );
+  for (const gate of laneGates(plan))
+    add(
+      {
+        text: `GATE ${gate.letter}`,
+        at: gateBoard(gate).at,
+        up: GATE_PRINT.upM,
+        height: GATE_PRINT.heightM,
+      },
+      district(gate.laneId)?.color ?? PALE,
+    );
+  for (const ring of holdRings(plan))
+    add(
+      { text: "HOLD", at: ring.at, up: LANE_UP_M + 0.3, height: 6.5 },
+      district(ring.lane)?.color ?? PALE,
+    );
+  const onLanes = marks.length;
   for (const { berth, text, at, height } of stationRoofCodes(plan))
     add(
       { text, at, up: roofHeight(plan, at) + 0.6, height },
@@ -478,28 +548,6 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
     add(
       { text, at, up: roofHeight(plan, roofAt) + 0.6, height },
       district(berth.lane)?.color ?? PALE,
-    );
-  for (const gate of laneGates(plan)) {
-    const side = gate.halfM + 9;
-    // Above the gate as the sheet has it: north of a lane that runs east or west.
-    const north: StationPoint =
-      gate.dir[0] >= 0
-        ? [-gate.dir[1], gate.dir[0]]
-        : [gate.dir[1], -gate.dir[0]];
-    add(
-      {
-        text: `GATE ${gate.letter}`,
-        at: [gate.at[0] + north[0] * side, gate.at[1] + north[1] * side],
-        up: 1,
-        height: 8,
-      },
-      district(gate.laneId)?.color ?? PALE,
-    );
-  }
-  for (const ring of holdRings(plan))
-    add(
-      { text: "HOLD", at: ring.at, up: LANE_UP_M + 0.3, height: 6.5 },
-      district(ring.lane)?.color ?? PALE,
     );
   const row = CODE_ROW_PX,
     width = 512,
@@ -570,8 +618,21 @@ function createNumbers(plan: StationPlan, scene: Scene, root: TransformNode) {
     () => !mesh.isDisposed() && paint(),
     () => {},
   );
+  let shown = "";
   return {
     mesh,
+    /** What is printed on roofs goes with them; the gates keep their names. True when that changed. */
+    show(lanes: boolean, roofs: boolean) {
+      if (shown === (shown = `${lanes}:${roofs}`)) return false;
+      const all = marks.length * 6,
+        first = lanes ? 0 : onLanes * 6;
+      mesh.setEnabled(lanes || roofs);
+      Object.assign(mesh.subMeshes[0]!, {
+        indexStart: first,
+        indexCount: (roofs ? all : onLanes * 6) - first,
+      });
+      return true;
+    },
     dispose() {
       texture.dispose();
       material.dispose();
@@ -602,7 +663,6 @@ function createStation(
   outside.parent = root;
   const { quads, lights } = stationLights(plan);
   const glow = createGlowMesh(scene, outside, quads);
-  const solids = placeSolids(plan, scene, outside);
   const numbers = createNumbers(plan, scene, outside);
   const cargo = createStationCargo(scene, root);
   const guns = createStationGuns(scene, root, plan, factionId);
@@ -633,6 +693,12 @@ function createStation(
             ]
           : [];
       }),
+      pads = shipBerths(plan)
+        .filter(({ kind }) => kind === "pad")
+        .map((berth) => ({
+          berth,
+          view: createPad(scene, root, kit, plan, berth),
+        })),
       hatches = stationHatches(plan).map((berth) => ({
         berth,
         view: createHatch(scene, outside, kit, berthFrame(plan, berth), berth),
@@ -652,13 +718,17 @@ function createStation(
         });
       return [kit.part(`berth-lamp-post-${i}`, node, "hand", "far", clampHand)];
     });
+    const gates = createLaneGates(kit, lamps, plan);
     return {
       collars,
       channels,
+      pads,
       hatches,
       lamps,
+      gates,
       dispose() {
-        for (const { view } of [...collars, ...channels, ...hatches])
+        gates.dispose();
+        for (const { view } of [...collars, ...channels, ...pads, ...hatches])
           view.dispose();
         for (const post of posts) post.dispose();
         lamps.dispose();
@@ -683,6 +753,13 @@ function createStation(
         const lane = signals.lanes.get(light.laneId)?.signal ?? "idle";
         light.signal =
           light.kind === "ring" ? (lane === "hold" ? "hold" : "idle") : lane;
+        // Ships leave a lane for both ways through the gate they came in by.
+        if (light.kind === "gate" && light.face)
+          glow.reshape(
+            light.quad,
+            GATE_SHAPES[lane],
+            lane === "outbound" && !light.oneWay,
+          );
       }
     }
   }
@@ -702,16 +779,19 @@ function createStation(
       let changed = false;
       if (pieces) berths ??= createBerths(pieces);
       // From space the same version as the rest of the hull.
-      const detail = state.inside ? "near" : "far";
+      const detail = state.inside ? "near" : "far",
+        left = leftForAboard(state);
       for (const [node, on] of [
         [outside, sight !== "none"],
-        [solids.mesh, sight === "all"],
-        [berths?.lamps, sight === "all"],
+        [berths?.lamps, sight === "all" && left > 0],
       ] as const)
         if (node && node.isEnabled(false) !== on) {
           node.setEnabled(on);
           changed = true;
         }
+      if (berths?.gates.show(detail)) changed = true;
+      if (numbers?.show(sight === "all" && left > 0, !state.inside))
+        changed = true;
       if (state.revision !== revision) {
         const first = revision === undefined;
         revision = state.revision;
@@ -721,10 +801,6 @@ function createStation(
         for (const { berthId, phase } of state.ships)
           if (seen.get(berthId)?.phase !== phase)
             seen.set(berthId, { phase, since: first ? -Infinity : seconds });
-        if (numbers && numbers.mesh.isEnabled(false) === state.inside) {
-          numbers.mesh.setEnabled(!state.inside);
-          changed = true;
-        }
       }
       const phases = new Map(
           state.hatches?.map(({ berthId, phase }) => [berthId, phase]),
@@ -752,17 +828,22 @@ function createStation(
         // Gates and berths show one steady signal: green, amber, red or white.
         const level =
           light.kind === "steady" ||
-          (light.kind === "gate" && light.signal !== "hold") ||
-          (light.kind === "berth" && light.signal !== "idle")
+          ((light.kind === "gate" || light.kind === "berth") &&
+            light.signal !== "idle" &&
+            light.signal !== "hold")
             ? 1
-            : lampLevel(light.signal, light.run, seconds, reduced);
+            : Math.max(
+                lampLevel(light.signal, light.run, seconds, reduced),
+                // The sign of a gate is read at a glance, also while it swells and fades.
+                light.kind === "gate" ? 0.4 : 0,
+              );
         // The hangars beside the one where somebody stands are not drawn: no field hangs there.
         const seen =
           sight === "all" ||
           (light.kind === "steady" &&
             !!light.mouth &&
             !!state.floorSeen?.(light.mouth));
-        glow.set(light.quad, color, seen ? level * light.gain : 0);
+        glow.set(light.quad, color, seen ? level * light.gain * left : 0);
       }
       // The field of a hangar opens round engines that are longer than the room (#1305).
       // From space a ship at rest is not drawn (`shipsUnderRoof`), and its field is whole.
@@ -830,6 +911,24 @@ function createStation(
           )
         )
           changed = true;
+      for (const { berth, view } of berths?.pads ?? [])
+        if (
+          view.set(
+            state.pads?.find(({ berthId }) => berthId === berth.id) ?? {
+              berthId: berth.id,
+              motion: padMotion("", 0),
+              below: false,
+            },
+            dt,
+            seconds,
+            state.floorSeen?.(berth.room) ?? false,
+            reduced,
+            state.landed?.some((s) => s.aboard && s.berthId === berth.id)
+              ? left
+              : 1,
+          )
+        )
+          changed = true;
       for (const { berth, view } of berths?.hatches ?? []) {
         const ship = state.ships.some((held) => held.berthId === berth.id);
         if (
@@ -849,6 +948,7 @@ function createStation(
         kind,
         signal,
         level: glow.level(quad),
+        shape: glow.shape(quad),
       })),
     dispose() {
       berths?.dispose();
@@ -856,8 +956,6 @@ function createStation(
       cargo.dispose();
       guns.dispose();
       glow.dispose();
-      solids.mesh.dispose();
-      solids.material.dispose();
       outside.dispose();
       root.dispose();
     },
@@ -883,6 +981,8 @@ export function createStationDockingView(
       seconds: number,
       reducedMotion = false,
       sight: DockSight = "all",
+      /** How far the station has risen round the viewer's ship on its pad (m). */
+      liftM = 0,
     ): boolean {
       const near =
         state &&
@@ -913,7 +1013,7 @@ export function createStationDockingView(
       }
       station.root.position.set(
         state.pose.x - origin.x,
-        0,
+        liftM,
         origin.y - state.pose.y,
       );
       station.root.rotation.y = state.pose.heading;

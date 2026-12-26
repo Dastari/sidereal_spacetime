@@ -7,20 +7,22 @@ import type { Pt } from "../construction-grammar";
 import type { ShipPrefabDocumentV1 } from "../ship-prefab";
 import {
   armed,
+  commandPost,
   door,
   edge,
   face,
   fixture,
+  frontLights,
+  furnished,
   lockLogic,
   module,
   opening,
   polygonTiles,
   prefab,
   room,
+  spotLight,
   top,
   volume,
-  commandPost,
-  furnished,
 } from "./builders";
 
 const locker = "shipyard.equipment.wall-locker";
@@ -50,7 +52,7 @@ const OUTLINE: Pt[] = [
 ];
 export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "rj.m.marauder-plan",
-  revision: 2,
+  revision: 3,
   name: "Marauder",
   description:
     "Raider built around one table: arms, lock and the shares, all in the same hall.",
@@ -159,6 +161,8 @@ export const MARAUDER_PLAN: ShipPrefabDocumentV1 = prefab({
     module("fire", "console.fire-control.sm", [23.5, -2.5]),
     module("command", "console.command.sm", [22, 3]),
     module("core", "computer-core.md", [21, -4], "port"),
+    ...frontLights("md", [22, 5], [23, -4]),
+    spotLight("md", [22, 0]),
   ],
   armed: [
     armed("guns", "fixed", "LG", [8, -5], "fore", "autocannon.lg"),
