@@ -19,11 +19,6 @@ export interface StationFurnitureProps {
   readonly room: string;
   /** What stands on something else comes after it. */
   readonly pieces: readonly (StationPieceView & { readonly index: number })[];
-  /** Walkways, stairs and cranes above the floor: drawn in outline. */
-  readonly above?: readonly {
-    readonly corners: readonly MapPoint[];
-    readonly kind: "walkway" | "stair" | "crane";
-  }[];
   readonly selected?: number;
   /** Where a piece would stand if it were let go here, and why it cannot. */
   readonly check?: (
@@ -106,21 +101,6 @@ export function createStationFurnitureView(ui: CanvasUI, id: string) {
       const moved = drag?.moved ? p.pieces.find(isDragged) : undefined;
       function isDragged({ index }: { index: number }) {
         return index === drag?.index;
-      }
-      // Below the pieces, so that those stay easy to hit and to read.
-      for (const { corners, kind } of p.above ?? []) {
-        const color = kind === "crane" ? palette.gold : palette.text;
-        c.save();
-        outline(frame, corners);
-        if (kind !== "crane") {
-          c.fillStyle = alpha(color, kind === "stair" ? 0.28 : 0.14);
-          c.fill();
-        }
-        c.strokeStyle = alpha(color, 0.8);
-        c.lineWidth = 1.5;
-        if (kind === "crane") c.setLineDash([8, 5]);
-        c.stroke();
-        c.restore();
       }
       for (const piece of p.pieces) {
         const px = piece.corners.map(frame.pixel),
