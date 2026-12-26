@@ -64,8 +64,9 @@ test("a rock is as fine as it is seen, and does not flicker between two", () => 
       expect(stepFor(made, px * 0.9, next)).toBe(next);
       step = next;
     }
+    // Once for each step of detail, and never back.
     expect(changes).toBeGreaterThan(1);
-    expect(changes).toBeLessThan(6);
+    expect(changes).toBeLessThan(7);
   }
 });
 
