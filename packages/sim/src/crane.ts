@@ -198,16 +198,26 @@ export function jibOf(column: StationPoint, hook: StationPoint) {
     outM: Math.max(0.8, Math.min(JIB_REACH_M, Math.hypot(dx, dy))),
   };
 }
+/** The same stops for the order picker, its floor outline and the hook. */
+export function craneReach(crane: Crane) {
+  if (crane.kind === "jib" || crane.kind === "arm")
+    return {
+      center: crane.at!,
+      inner: 0.8,
+      outer: crane.kind === "jib" ? JIB_REACH_M : 2.2,
+    };
+  const [x0, y0, x1, y1] = crane.field!,
+    [dx, dy] = crane.along === "y" ? [0.9, 1] : [1, 0.9];
+  return { x0: x0 + dx, y0: y0 + dy, x1: x1 - dx, y1: y1 - dy };
+}
 /** Can the hook of this crane hang over a point? */
 export function craneReaches(crane: Crane, [x, y]: StationPoint) {
-  if (crane.kind === "jib" || crane.kind === "arm") {
-    const away = gap(crane.at!, [x, y]);
-    return away >= 0.8 && away <= (crane.kind === "jib" ? JIB_REACH_M : 2.2);
+  const r = craneReach(crane);
+  if (r.center) {
+    const away = gap(r.center, [x, y]);
+    return away >= r.inner && away <= r.outer;
   }
-  const [x0, y0, x1, y1] = crane.field!,
-    // The trolley stops before the runway, the bridge before the end of it.
-    [dx, dy] = crane.along === "y" ? [0.9, 1] : [1, 0.9];
-  return x >= x0 + dx && x <= x1 - dx && y >= y0 + dy && y <= y1 - dy;
+  return x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
 }
 /** A robot arm of two links whose hand hangs down over a point: turn, and the angles of the lower and upper link
  * over the horizontal. */

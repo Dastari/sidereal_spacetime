@@ -142,14 +142,16 @@ function placedCharacter(
   };
 }
 /**
- * The body for `standingSupport`. Decks are flat: the height does not depend on where the body
- * stands, only on whether it has a position at all, so the position itself is not read.
+ * Only a stair or a raised walk needs exact coordinates for standing support.
+ * Keep flat-deck views independent of individual walking steps.
  */
 export function supportedBody(
   body: Pick<Character, "id" | "shipId" | "localX" | "localY"> & {
     placed?: boolean;
   },
+  gantryVisit?: string,
 ) {
+  if (gantryVisit) return body;
   const at = (body.placed ?? isPlaced(body)) ? 0 : NaN;
   return { id: body.id, shipId: body.shipId, localX: at, localY: at };
 }

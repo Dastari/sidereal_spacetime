@@ -1,6 +1,20 @@
 /** Players build production lines in the cargo rooms of their own ship (#699).
  * The same rules plan the blue pieces on the screen and check the request on the
  * server. Rules only: who may build, and what is in a pack, is decided elsewhere. */
+import { HOLD_GANTRY, HOLD_WALK_OFFSET_M } from "@sidereal/content/gantry";
+import {
+  assembly,
+  assemblyBill,
+  assemblyKind,
+  isOverhead,
+  OVERHEAD,
+  overheadAt,
+  footprint,
+  supports,
+  box,
+  walksOf,
+  type OverheadKind,
+} from "./factory-overhead";
 import {
   machineBuildPrice,
   OWNER_BUILD_PRICES,
@@ -133,6 +147,7 @@ export const BUILD_KINDS = [
   "splitter",
   "merger",
   "crate",
+  ...OVERHEAD,
   ...machineKinds,
   "tank",
 ] as const;
@@ -141,7 +156,9 @@ export type BuildKind = (typeof BUILD_KINDS)[number];
 export const BUILD_PRICES = Object.defineProperties(
   { ...fittings } as Partial<Record<BuildKind, Bill>>,
   Object.fromEntries(
-    machineKinds.map((kind) => {
+    [...machineKinds, ...OVERHEAD].map((kind) => {
+      if (isOverhead(kind))
+        return [kind, { enumerable: true, get: () => assemblyBill(kind) }];
       const { facility, size } = BUILD_MACHINES[kind];
       return [
         kind,
@@ -187,10 +204,16 @@ export type BuildEdit =
   | { do: "belt"; from: BeltEnd; to: BeltEnd }
   /** It joins the belts around it, and takes the place of a plain belt. */
   | { do: JointKind; x: number; y: number; level: number; turns: Heading }
-  | { do: "crate" | MachineKind; x: number; y: number; turns: Heading }
+  | {
+      do: "crate" | MachineKind | OverheadKind;
+      x: number;
+      y: number;
+      turns: Heading;
+    }
   /** On the cell in front of a pipe inlet of a larger machine, which it feeds. */
   | { do: "tank"; x: number; y: number }
   /** What stands on this cell: the belt of this level, or else the highest. */
+  | { do: "unmount"; x: number; y: number }
   | { do: "take"; x: number; y: number; level?: number };
 
 const whole = (n: unknown, step = 1): n is number =>
@@ -216,6 +239,11 @@ export function readBuildEdits(json: string): BuildEdit[] {
       (level === undefined || onLevel(level))
     )
       return { do: what, x, y, level };
+    if (whole(x) && whole(y)) {
+      if (what === "unmount") return { do: what, x, y };
+      if (isOverhead(what) && [0, 1, 2, 3].includes(turns))
+        return { do: what, x, y, turns };
+    }
     if (what === "tank" && whole(x) && whole(y)) return { do: what, x, y };
     if (
       isJoint(what) &&
@@ -245,6 +273,8 @@ export type BuildRoom = Box & {
   name: string;
   /** Floor in front of its doors. */
   doors: Box[];
+  tall?: boolean;
+  fixedWalk?: Box[];
 };
 /** The rooms of a ship in which lines may stand: its cargo rooms on the main deck. */
 export function buildRooms(
@@ -269,6 +299,13 @@ export function buildRooms(
     return {
       id: room.id,
       name: room.label,
+      tall: !!(room.tallHold || doc.station),
+      fixedWalk: room.tallHold
+        ? [...HOLD_GANTRY.floors, ...HOLD_GANTRY.stairs.map((s) => s.rect)].map(
+            ([x, y, u, v]) =>
+              box([x, y + HOLD_WALK_OFFSET_M, u, v + HOLD_WALK_OFFSET_M]),
+          )
+        : undefined,
       ...box(room.rect),
       doors: deckApproachZones(
         inside.doors.filter(({ rooms: sides }) => sides.includes(room.id)),
@@ -372,6 +409,8 @@ export const machineKindOf = (
   );
 };
 const kindOf = (layout: FactoryLayout, id: string): BuildKind => {
+  const overhead = layout.overhead?.find((a) => a.id === id);
+  if (overhead) return assemblyKind(overhead);
   if (layout.stores.some((s) => s.id === id)) return "crate";
   const machine = layout.machines.find((m) => m.id === id);
   if (machine) return machineKindOf(machine.facility, machine.size);
@@ -380,8 +419,16 @@ const kindOf = (layout: FactoryLayout, id: string): BuildKind => {
 };
 /** People walk under it. */
 const isHigh = (level: number) => undersideM(level) >= WALK_CLEAR_M;
-const idsOf = ({ pieces, machines, stores, tanks = [] }: FactoryLayout) =>
-  [...pieces, ...machines, ...stores, ...tanks].map(({ id }) => id);
+const idsOf = ({
+  pieces,
+  machines,
+  stores,
+  tanks = [],
+  overhead = [],
+}: FactoryLayout) =>
+  [...pieces, ...machines, ...stores, ...tanks, ...overhead].map(
+    ({ id }) => id,
+  );
 export const addBills = (bills: Iterable<Bill>): Bill => {
   const sum: Bill = {};
   for (const bill of bills)
@@ -765,7 +812,76 @@ export function createBuildSite(input: {
     );
     if (!added.every(fixed) && belts > BUILD_LIMITS.belts)
       return `A ship may have ${BUILD_LIMITS.belts} belts.`;
-    const spots = walk(lineBoxes(layout).map(toShip));
+    const stairways = walksOf(layout);
+    if (layout.overhead?.length) {
+      const floor = lineBoxes({ ...layout, overhead: [] });
+      const reserved: Box[] = [];
+      for (const a of layout.overhead) {
+        const crane = "kind" in a;
+        const parts = [footprint(a), ...(!crane ? a.floors.map(box) : [])];
+        for (const part of parts) {
+          const b = toShip(part);
+          if (!inBox(room, b.x0, b.y0) || !inBox(room, b.x1, b.y1))
+            return "This needs more room inside the hall.";
+          if (
+            room.fixedWalk?.some((other) => overlap(b, other)) ||
+            reserved.some((other) => overlap(part, other))
+          )
+            return "Keep crane rails, legs and stairs clear of the walkway and other cranes.";
+        }
+        reserved.push(...parts);
+        const feet = supports(a);
+        if (!crane) feet.push(footprint(a));
+        for (const foot of feet) {
+          const b = toShip(foot);
+          if (byDoor(b)) return "This would block a door.";
+          if (
+            floor.some((other) => overlap(foot, other)) ||
+            !clear(b) ||
+            things.some((other) => overlap(b, other))
+          )
+            return "Leave the stairs and legs clear of machines, belts and cargo.";
+          if (
+            added.some((p) => p.id === a.id) &&
+            people.some(([x, y]) => gapTo(b, x, y) < BODY_M)
+          )
+            return "Someone is standing there.";
+        }
+      }
+      if (added.some((p) => isOverhead(p.kind))) {
+        if (!room.tall)
+          return "The ceiling is too low. Use a tall hold or station cargo hall.";
+        if ((left(layout)?.powerKw ?? 0) < 0)
+          return "Not enough power for another crane.";
+      }
+    }
+    const spots = walk(
+      [
+        ...lineBoxes(layout),
+        ...stairways.map((g) => box(g.stairs[0]!.rect)),
+      ].map(toShip),
+    );
+    for (const g of stairways) {
+      const b = toShip(footprint(g));
+      if (
+        !spots.some(
+          ([x, y]) =>
+            inBox(b, x, y) &&
+            gapTo(toShip(box(g.stairs[0]!.rect)), x, y) >= BODY_M,
+        )
+      )
+        return "Leave a clear way to the foot of the stairs.";
+    }
+    if (
+      layout.overhead?.length &&
+      people.some(
+        ([x, y]) =>
+          inBox(room, x, y) &&
+          before.some(([u, v]) => Math.hypot(x - u, y - v) < 0.5) &&
+          !spots.some(([u, v]) => Math.hypot(x - u, y - v) < 0.5),
+      )
+    )
+      return "Someone would be shut in.";
     if (room.doors.some((d) => mustReach.includes(d) && !reaches(spots, d)))
       return "This would close the way to a door.";
     if (mustReach.some((box) => !reaches(spots, box)))
@@ -804,6 +920,19 @@ export function createBuildSite(input: {
     edit: BuildEdit,
     newId: () => string,
   ): FactoryLayout | string {
+    if (edit.do === "unmount") {
+      const old = overheadAt(layout, edit.x, edit.y);
+      if (!old) return "Choose a walkway or crane.";
+      return { ...layout, overhead: layout.overhead!.filter((a) => a !== old) };
+    }
+    if (isOverhead(edit.do) && "turns" in edit && "x" in edit)
+      return {
+        ...layout,
+        overhead: [
+          ...(layout.overhead ?? []),
+          assembly(edit.do, newId(), edit.x, edit.y, edit.turns),
+        ],
+      };
     if (edit.do === "take") {
       const id = pieceAt(layout, edit.x, edit.y, edit.level);
       if (!id) return "Nothing of this line stands here.";
@@ -871,6 +1000,7 @@ export function createBuildSite(input: {
       return reason ?? problems[0]?.message ?? lay(layout, [piece]);
     }
     const spot = { id: newId(), x: edit.x, y: edit.y, turns: edit.turns };
+    if (isOverhead(edit.do)) return "Choose a crane or walkway.";
     const fixture =
       edit.do === "crate"
         ? { store: spot }

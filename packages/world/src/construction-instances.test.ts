@@ -348,6 +348,27 @@ function doorFixture() {
     visit: ownLocation(f.ctx)[0],
   };
 }
+test("a walker sees the height of the step under their feet and returns to deck height on exit", () => {
+  const { ctx, visit } = doorFixture();
+  const table = ctx.db.constructionLocation.characterId;
+  const location = table.find(visit.characterId);
+  const profile = JSON.stringify({
+    heightM: 3,
+    floors: [[4, 0, 7, 2]],
+    stairs: [{ rect: [0, 0, 4, 2], up: "e", kind: "stair" }],
+  });
+  table.update({
+    ...location,
+    gantryVisit: visit.visitId + "/walk/" + profile,
+  });
+  // The fixture stands one metre up the four-metre run, on the fourth tread.
+  expect(ownLocation(ctx)[0].standingElevationM).toBeCloseTo(
+    visit.standingElevationM + 0.8,
+  );
+  table.update(location);
+  expect(ownLocation(ctx)[0].standingElevationM).toBe(visit.standingElevationM);
+});
+
 test("native door motion, passability and physical open leaf are authoritative and instance scoped", () => {
   const { ctx, other, instance, door, visit, args } = doorFixture();
   const command = {

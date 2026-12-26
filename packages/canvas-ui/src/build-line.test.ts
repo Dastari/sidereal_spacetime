@@ -222,3 +222,45 @@ test("size buttons keep the chosen machine and expose its full cost and load on 
   expect(words.join(" ")).toContain("48 iron, 12 copper");
   expect(words.join(" ")).toContain("3 × 6 m · 3 lanes · 180 kW");
 });
+
+test.each([
+  [1280, 720],
+  [390, 844],
+])(
+  "the seven build groups have two rows of full labels at %d × %d",
+  (width, height) => {
+    const names = ["Line", "Small", "Medium", "Large", "XL", "High", "Job"];
+    const { ui, view } = open(
+      { width, height },
+      {
+        selected: "Line",
+        tools: names.map((name) => ({
+          id: name,
+          group: name === "Line" ? undefined : name,
+          name,
+          text: "",
+          icon: "grid",
+        })),
+      },
+    );
+    const labels: string[] = [],
+      rows = new Set<number>();
+    ui.text = ((text: string) => void labels.push(text)) as never;
+    ui.button = ((
+      id: string,
+      _label: string,
+      rect: Rect,
+      _run: unknown,
+      o: { content?: (state: { offset: number }) => void },
+    ) => {
+      if (!id.startsWith("build-group-")) return;
+      expect(rect.x).toBeGreaterThanOrEqual(0);
+      expect(rect.x + rect.w).toBeLessThanOrEqual(width);
+      rows.add(rect.y);
+      o.content?.({ offset: 0 });
+    }) as never;
+    view.draw(ui);
+    expect(rows.size).toBe(2);
+    expect(labels).toEqual(expect.arrayContaining(names));
+  },
+);
