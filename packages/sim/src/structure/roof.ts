@@ -47,6 +47,8 @@ export interface RoofShape {
   mended?: boolean;
   /** A short ship has few plates: every large one carries something. */
   full?: boolean;
+  /** Beside glowing crystals the lamps round a name have their colour. */
+  crystals?: boolean;
   /** The parts of a rectangle of tiles that lie inside the rim. */
   shapeOf(rect: Rect, inset?: number, cut?: number): Pt2[][];
 }
@@ -107,6 +109,7 @@ export function roof(
         input.front &&
         !!(input.crystals || input.patched) &&
         x1 - x0 < 16,
+      crystals: !!input.crystals,
       shapeOf: ([x, y, w, d], inset = 0.5, cut = 0) =>
         partsIn(
           octagon(
@@ -461,7 +464,7 @@ function armour(
 /** The name on the roof: on the largest pair of plates near the bow. One reads it
  * from the side of the ship that it is nearer to. */
 function nameOn(
-  { pen, top, shapeOf, full }: RoofShape,
+  { pen, top, shapeOf, full, crystals }: RoofShape,
   plates: Plate[],
   letters: number,
   middle: number,
@@ -530,6 +533,7 @@ function nameOn(
         high,
         top + HIGH,
         middle,
+        crystals ? "emit_a" : "emit_b",
       );
     }
   }
@@ -544,6 +548,7 @@ function fitted(
   letters: number,
   top: number,
   middle: number,
+  glow: "emit_a" | "emit_b",
 ) {
   const u: Range = [x * 16, (x + w) * 16],
     m = (y + d / 2) * 16,
@@ -571,7 +576,7 @@ function fitted(
     pen.box(
       "roof.line",
       "light",
-      "emit_b",
+      glow,
       "up",
       along,
       [at - 0.8, at + 0.8],
