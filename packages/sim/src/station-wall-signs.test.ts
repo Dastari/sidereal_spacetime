@@ -1,4 +1,8 @@
-import { berthOpensToSpace } from "@sidereal/content/station-plan";
+import {
+  berthOpensToSpace,
+  KEYSTONE_PLAN,
+  TUMBE_PLAN,
+} from "@sidereal/content/station-plan";
 import { expect, it } from "vitest";
 import {
   stationDoorSigns,
@@ -12,19 +16,21 @@ it("prints nothing behind a large wall screen", () => {
   const { plan, furnish } = stationStructure("keystone", 1)!;
   const behind = wallPrintsOf(plan, furnish).flatMap((p) => {
     const along = p.facing % 2 ? 1 : 0;
-    return furnish!.rooms[p.room]!.filter(
-      ([piece, ...at]) =>
-        /^(chart\.orbit|screen\.wall\.[24])$/.test(piece) &&
-        Math.abs((at[1 - along] as number) - p.at[1 - along]!) < 1 &&
-        Math.abs((at[along] as number) - p.at[along]!) < p.width / 2 + 2,
-    ).map(() => p.id);
+    return (furnish!.rooms[p.room] ?? [])
+      .filter(
+        ([piece, ...at]) =>
+          /^(chart\.orbit|screen\.wall\.[24])$/.test(piece) &&
+          Math.abs((at[1 - along] as number) - p.at[1 - along]!) < 1 &&
+          Math.abs((at[along] as number) - p.at[along]!) < p.width / 2 + 2,
+      )
+      .map(() => p.id);
   });
   expect(behind).toEqual([]);
 });
 
 it("no furniture covers what is printed on a wall", () => {
-  const covered = ["keystone", "tumbe"].flatMap((id) => {
-    const { plan, furnish } = stationStructure(id, 1)!;
+  const covered = [KEYSTONE_PLAN, TUMBE_PLAN].flatMap(({ id, revision }) => {
+    const { plan, furnish } = stationStructure(id, revision)!;
     const all = wallPrintsOf(plan, furnish);
     return all.flatMap((p) => {
       const [x0, y0, x1, y1] = plan.rooms.find((r) => r.id === p.room)!.rect,
@@ -32,38 +38,40 @@ it("no furniture covers what is printed on a wall", () => {
         // A code alone does not stand right on a shelf, if the room has another.
         lone = !all.some((q) => q.room === p.room && q !== p),
         foot = p.bare ? (lone ? 2.6 : 2.5) : p.high ? 2.05 : 1.6;
-      return furnish!.rooms[p.room]!.filter(([piece, x, y, z, turn]) => {
-        const [ax, ay, , bx, by, top] = STATION_PIECES.get(piece)!.bounds,
-          [c, s] = [Math.cos, Math.sin].map((f) => f((turn * Math.PI) / 180)),
-          corners = [ax, bx].flatMap((a) =>
-            [ay, by].map((b) => [x + a * c! - b * s!, y + a * s! + b * c!]),
-          ),
-          [us, vs] = [0, 1].map((k) => corners.map((q) => q[k]!)),
-          side = [us!, vs!][along]!,
-          // Seen from above, a thing hides less the further it is from the wall's face.
-          off = Math.max(
-            0,
-            [
-              y1 - Math.max(...vs!),
-              x1 - Math.max(...us!),
-              Math.min(...vs!) - y0,
-              Math.min(...us!) - x0,
-            ][p.facing]! - 0.2,
+      return (furnish!.rooms[p.room] ?? [])
+        .filter(([piece, x, y, z, turn]) => {
+          const [ax, ay, , bx, by, top] = STATION_PIECES.get(piece)!.bounds,
+            [c, s] = [Math.cos, Math.sin].map((f) => f((turn * Math.PI) / 180)),
+            corners = [ax, bx].flatMap((a) =>
+              [ay, by].map((b) => [x + a * c! - b * s!, y + a * s! + b * c!]),
+            ),
+            [us, vs] = [0, 1].map((k) => corners.map((q) => q[k]!)),
+            side = [us!, vs!][along]!,
+            // Seen from above, a thing hides less the further it is from the wall's face.
+            off = Math.max(
+              0,
+              [
+                y1 - Math.max(...vs!),
+                x1 - Math.max(...us!),
+                Math.min(...vs!) - y0,
+                Math.min(...us!) - x0,
+              ][p.facing]! - 0.2,
+            );
+          return (
+            Math.min(Math.max(...side), p.at[along]! + p.width / 2) -
+              Math.max(Math.min(...side), p.at[along]! - p.width / 2) >
+              0.1 && z + top - off * Math.SQRT1_2 > foot + 0.05
           );
-        return (
-          Math.min(Math.max(...side), p.at[along]! + p.width / 2) -
-            Math.max(Math.min(...side), p.at[along]! - p.width / 2) >
-            0.1 && z + top - off * Math.SQRT1_2 > foot + 0.05
-        );
-      }).map(([piece]) => `${id} ${p.id} ${piece}`);
+        })
+        .map(([piece]) => `${id} ${p.id} ${piece}`);
     });
   });
   expect(covered).toEqual([]);
 });
 
 it("prints no room name across the way to a ship or to the next wing", () => {
-  const across = ["keystone", "tumbe"].flatMap((id) => {
-    const { plan, furnish } = stationStructure(id, 1)!;
+  const across = [KEYSTONE_PLAN, TUMBE_PLAN].flatMap(({ id, revision }) => {
+    const { plan, furnish } = stationStructure(id, revision)!;
     const ways = [
       ...plan.berths.filter((b) => !berthOpensToSpace(b.kind)),
       ...plan.joints.flatMap((j) => [j.a, j.b]),
@@ -79,6 +87,32 @@ it("prints no room name across the way to a ship or to the next wing", () => {
     );
   });
   expect(across).toEqual([]);
+});
+
+it("no code on a force curtain, and no wall screen over the way to a ship", () => {
+  const wrong = [KEYSTONE_PLAN, TUMBE_PLAN].flatMap(({ id, revision }) => {
+    const { plan, furnish } = stationStructure(id, revision)!;
+    return plan.berths.flatMap(({ id: berth, kind, room, at, normal }) =>
+      berthOpensToSpace(kind)
+        ? wallPrintsOf(plan, furnish)
+            .filter(
+              (p) =>
+                p.room === room &&
+                Math.abs(p.at[0] - at[0]) * Math.abs(normal[0]) < 0.1 &&
+                Math.abs(p.at[1] - at[1]) * Math.abs(normal[1]) < 0.1,
+            )
+            .map((p) => `${berth} ${p.id}`)
+        : (furnish!.rooms[room] ?? [])
+            .filter(
+              ([piece, x, y]) =>
+                /^(chart\.orbit|screen\.wall)/.test(piece) &&
+                Math.hypot(x - at[0], y - at[1]) <
+                  1.6 + STATION_PIECES.get(piece)!.bounds[3],
+            )
+            .map(([piece]) => `${berth} ${piece}`),
+    );
+  });
+  expect(wrong).toEqual([]);
 });
 
 it("no hanging sign covers the name over a door when north is up", () => {
