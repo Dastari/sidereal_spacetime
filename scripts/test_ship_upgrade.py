@@ -16,6 +16,15 @@ class ChosenUpgradePlanTests(unittest.TestCase):
             self.assertEqual(clocks[table], {clock})
         self.assertNotIn('ship_power_device', clocks)
 
+    def test_a_store_of_the_new_plan_is_expected(self):
+        def tables(stores, fitted):
+            return {'inventory_container': [{'id': i, 'ship_id': ship, 'name': name} for i, ship, name in stores],
+                    'instance_inventory_binding': [{'container_id': i, 'instance_id': 'mine'} for i in fitted]}
+        before = tables([('locker', 'mine', 'Gear locker')], ['locker'])
+        after = tables([('locker', 'mine', 'Gear locker'), ('cold', 'mine', 'Cold store'),
+                        ('loose', 'mine', 'Medium crate'), ('theirs', 'other', 'Cold store')], ['locker', 'cold'])
+        self.assertEqual(ship_upgrade.new_stores(before, after, 'mine'), {'cold': 'Cold store'})
+
     def args(self):
         return SimpleNamespace(
             server='http://fixture.invalid', database='fixture', operation_id='upgrade-apply-0001',

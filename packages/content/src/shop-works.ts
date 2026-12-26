@@ -15,6 +15,8 @@ export const WORKS_SHELF: Readonly<Record<string, number>> = {
   // For the kitchen and medicine (#1440).
   "water-ice": 200,
   "raw-scrap": 300,
+  // For the missiles that the station makes.
+  "liquid-hydrogen": 100,
   "nickel-ingot": 760,
   "polymer-resin": 200,
 };

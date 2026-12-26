@@ -5,7 +5,7 @@ import type { InspectAnswer, LookAnswer, LookPerson } from "./answers";
 import { createDeveloperFeed } from "./feed";
 import { distance, readNodeId, worldNodes } from "./list";
 import { EVERYTHING, inspectorPages, rowName } from "./pages";
-import { pickSeen } from "./pick";
+import { pickPressed, pickSeen } from "./pick";
 import {
   developerScene,
   stationDecks,
@@ -161,6 +161,11 @@ test("a press picks the small thing on the large one", () => {
   expect(pickSeen(seen, 62, 3)?.kind).toBe("person");
   expect(pickSeen(seen, 120, 0)?.kind).toBe("ship");
   expect(pickSeen(seen, 900, 0)).toBeUndefined();
+  // Near the floor of a large station the eye is inside of it, so it is not in the list.
+  const floor = { id: "keystone", name: "Keystone" };
+  expect(pickPressed(seen, 900, 0, floor)).toMatchObject({ kind: "station" });
+  expect(pickPressed(seen, 62, 3, floor)?.kind).toBe("person");
+  expect(pickPressed(seen, 900, 0, undefined)).toBeUndefined();
 });
 
 const game = {

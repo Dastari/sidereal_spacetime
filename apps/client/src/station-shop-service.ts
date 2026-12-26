@@ -607,7 +607,7 @@ export function openStationShopService(
       )?.offer;
       const quantity = shelf && left(shelf);
       const credits = Number(
-        payPrice(worth, shelf && { quantity: quantity!, full: shelf.full }),
+        payPrice(worth, shelf && { ...shelf, quantity: quantity! }),
       );
       return {
         credits,
@@ -647,7 +647,7 @@ export function openStationShopService(
           definition = inventoryDefinition(definitionId),
           worth = definition && bulkWorth(definition, shop);
         if (!offer || !worth || !(have || refusal)) return [];
-        const shelf = { quantity: left(offer), full: offer.full },
+        const shelf = { ...offer, quantity: left(offer) },
           purse = trade.view.purse;
         const room = mostTaken(worth, shelf, have, 1n << 60n),
           most =

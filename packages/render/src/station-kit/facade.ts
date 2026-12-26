@@ -29,6 +29,8 @@ export interface FacadeStretch {
   code?: string;
   /** Of a mouth: a channel runs out here, so no sill stands in its way. */
   channel?: true;
+  /** Of a mouth two storeys high: which half this is. Nothing crosses between them. */
+  half?: "low" | "high";
   /** Of a gate: metres to each side of its middle where nothing may stand out
    * from the wall: a collar slides here, or people step out. */
   clearM?: number;
@@ -634,16 +636,20 @@ export function composeFacade(spec: FacadeSpec): Facade {
         [from, stop],
       );
     else if (kind === "mouth") {
-      const { channel } = zone.decks[0] ?? {},
+      const { channel, half } = zone.decks[0] ?? {},
         // Over another storey its wall ends in the same threshold.
         over = !spec.keel?.some(([a, b]) => a < to - 0.01 && b > from + 0.01);
-      if (!channel) run("sill", [], [from, to], { decks: 1 });
+      if (half === "high") {
+        // The mouth goes on below.
+      } else if (!channel) run("sill", [], [from, to], { decks: 1 });
       else if (!over) run("channel.sill", [], [from, to], { decks: 1 });
       run("bay", [], [from, to], { decks: 1, room });
     }
     // Over the mouth of a bay the frame is slim: hulls pass below it, and for what
     // stands on them it opens with the roof of the bay (#931).
-    if (kind === "mouth" && tall === 1)
+    if (kind === "mouth" && zone.decks[0]?.half === "low") {
+      // The mouth goes on above.
+    } else if (kind === "mouth" && tall === 1)
       run("mouth", [], roof, { over: zone.decks[0]?.room });
     else if (kind !== "channel")
       run(
