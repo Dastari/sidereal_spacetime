@@ -1,3 +1,6 @@
+import { access } from "./inventory";
+import { weaponLevel } from "@sidereal/content/material-grades";
+import { characterLevel } from "./item-gear";
 import {
   itemKey,
   stockId,
@@ -80,6 +83,7 @@ import {
   setRecipe,
   startOrder,
   resolveWork,
+  offeredStock,
   type Returned,
 } from "@sidereal/sim/factory-orders";
 import { FIXTURE_REACH_M } from "@sidereal/sim/station-armoury";
@@ -1075,13 +1079,45 @@ function tellMachine(
   const floor = settleLine(ctx, lineId, (now) => {
     let back: Returned;
     try {
+      const owner = args.productId.includes("workshop/accept/")
+        ? access(ctx, ctx.timestamp.microsSinceUnixEpoch)
+        : undefined;
       const work = resolveWork(
         now,
         machineId,
         args.productId,
         ctx.db.characterSkill?.by_character.filter(actor.id) ?? [],
+        owner && now.state.plants[machineId]?.size === "sm"
+          ? offeredStock(
+              now.state.plants[machineId]!,
+              owner.data.items.filter(
+                (i) =>
+                  !i.equipmentSlot && owner.carriedContainer(i.containerId),
+              ),
+            )
+          : undefined,
       );
+      const plant = now.state.plants[machineId];
+      if (
+        plant &&
+        Object.keys(plant.output).some(
+          (id) => id.startsWith("item:") && plant.output[id]! > 0,
+        )
+      )
+        fail("Collect the finished equipment first");
       back = tell(now, work);
+      if (plant) {
+        delete plant.madeLevel;
+        if (work?.recipe?.id.startsWith("workshop/weapon/"))
+          plant.madeLevel = weaponLevel(
+            characterLevel(ctx, actor.id),
+            Math.min(
+              ...Object.keys(work.recipe.inputs)
+                .filter((key) => key.includes("#G"))
+                .map(stockGrade),
+            ),
+          );
+      }
     } catch (error) {
       return fail(error instanceof Error ? error.message : String(error));
     }

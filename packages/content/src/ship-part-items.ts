@@ -3,7 +3,7 @@ import type { ShipComponentDefinition } from "./ship-components";
 import { isJumpPart } from "./jump-parts";
 import { playerShipComponents } from "./ship-components-source";
 import { drawnSizeM } from "./ship-part-sizes";
-import { plainPartId, SOLD_TECHNOLOGY, technologyOf } from "./technology";
+import { plainPartId, soldTechnology, technologyOf } from "./technology";
 
 /**
  * Ship components as goods (#490): one crated part, too heavy to carry, that
@@ -95,7 +95,7 @@ export const isLargePart = (definitionId: string) => {
 };
 /** Made by players and never on a shelf: the large ones, and technologies 3 to 5. */
 export const isMadeOnly = (definitionId: string) =>
-  isLargePart(definitionId) || technologyOf(definitionId) > SOLD_TECHNOLOGY;
+  isLargePart(definitionId) || technologyOf(definitionId) > soldTechnology();
 export const isShipFitting = (componentId: string) =>
   plainPartId(componentId) in FITTINGS;
 
