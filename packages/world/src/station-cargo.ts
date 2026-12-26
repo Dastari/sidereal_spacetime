@@ -20,7 +20,7 @@ import type {
 } from "@sidereal/content/station-plan";
 import { CRANE_LOAD_KG } from "@sidereal/content/gantry";
 import { planDeckOf, standsOnCargoGrid } from "@sidereal/sim/grid-storage";
-import { prefabOrigin } from "@sidereal/content/ship-prefab";
+import { prefabOrigin, prefabCargoGrids } from "@sidereal/content/ship-prefab";
 import {
   CARGO_STANDING_OFFSET_M,
   cargoContainerSpec,
@@ -51,6 +51,7 @@ import {
   type CargoFlight,
   type CargoWait,
   type FloorCrate,
+  type DockTarget,
 } from "@sidereal/sim/station-cargo";
 import { spatialCell } from "@sidereal/sim/spatial-cells";
 import { stationToWorld } from "@sidereal/sim/station-docking";
@@ -556,11 +557,7 @@ interface Transfer {
 interface CraneRequest extends Transfer {
   speed: number;
 }
-interface Destination extends FloorCrate {
-  id: string;
-  deckId: string;
-  source: string;
-}
+type Destination = Omit<DockTarget, "grid" | "reason">;
 const sourceOf = (crate: Crate) =>
   JSON.stringify([
     crate.deckId,
@@ -703,10 +700,49 @@ export function releaseStationCargo(
 }
 
 const targetOf = (r: Release): Destination => JSON.parse(r.destination);
+/** A rotated quay footprint must keep the same working aisle at preview,
+ * confirmation and collection. Never search for a substitute at commit. */
+function quaySlot(target: FloorCrate, floor: FloorCrate[]) {
+  const spec = cargoContainerSpec(target.sizeClass);
+  const size = spec && cargoFootprintForRotation(spec, target.quarterTurns);
+  if (!size) return;
+  return freeFloorSpot(
+    [target.x, target.y, target.x + size.width, target.y + size.height],
+    floor,
+    target.sizeClass,
+    STATION_CARGO.landingGapM,
+    [target.x, target.y],
+    target.quarterTurns,
+  );
+}
+function requestedSlots(preview: string, count: number): FloorCrate[] {
+  let slots;
+  try {
+    slots = JSON.parse(preview);
+  } catch {
+    return fail("Cargo changed. Check the places again");
+  }
+  if (
+    !Array.isArray(slots) ||
+    slots.length !== count ||
+    slots.some(
+      (slot) =>
+        !slot ||
+        !Number.isSafeInteger(slot.x * 2) ||
+        !Number.isSafeInteger(slot.y * 2) ||
+        !Number.isInteger(slot.quarterTurns) ||
+        slot.quarterTurns < 0 ||
+        slot.quarterTurns > 3,
+    )
+  )
+    fail("Choose snapped places on the cargo grid");
+  return slots;
+}
 function dockPlan(
   ctx: Context,
   args: CraneRequest,
   at: ReturnType<typeof ownerAtBay>,
+  confirmed?: string,
 ) {
   const { db } = ctx,
     { stationId, shipId, speed, load } = args;
@@ -739,42 +775,100 @@ function dockPlan(
       !crateInStationBeam(db, r.containerId)
     )
       reserve(targetOf(r));
-  const targets = releases.map((r) => {
+  const entry = doorOf(binding, claim);
+  const room = load && binding.doc.rooms.find((r) => r.id === entry?.room);
+  const grid = room
+    ? prefabCargoGrids(binding.doc, room.deck).find((g) => g.room === room.id)
+        ?.rect
+    : load
+      ? undefined
+      : dock.grid;
+  if (!grid) return fail("No cargo grid at this door");
+  const deckId = room
+    ? [...db.constructionDeck.by_instance.filter(shipId)].find(
+        (d) => planDeckOf(d.elevation) === room.deck,
+      )?.id
+    : stationDeckId(stationId, deck);
+  if (!deckId) return fail("No deck at this cargo door");
+  const picks =
+    confirmed === undefined
+      ? undefined
+      : requestedSlots(confirmed, releases.length);
+  const targets = releases.map((r, i): DockTarget => {
     const crate = db.shipCargoContainer.id.find(r.containerId)!;
+    const spec = cargoContainerSpec(crate.sizeClass)!;
+    const pick = picks?.[i];
+    const target: DockTarget = {
+      id: crate.id,
+      source: sourceOf(crate),
+      sizeClass: crate.sizeClass,
+      deckId,
+      grid,
+      x: pick?.x ?? grid[0],
+      y: pick?.y ?? grid[1],
+      quarterTurns: pick?.quarterTurns ?? 0,
+    };
+    const reject = (reason: string) => {
+      if (picks) fail("Crate " + (i + 1) + " · " + reason);
+      return { ...target, reason };
+    };
     if (
       load &&
       !stationGrid(at, crate, db.stationCrate.containerId.find(crate.id)!, true)
     )
-      fail("This crate is beyond the rails. Wait for the lift or use the beam");
-    const mass = containerContentsMassKg(ctx, crate.id),
-      spec = cargoContainerSpec(crate.sizeClass)!;
+      return reject("Beyond the rails. Wait for the lift or use the beam");
+    const mass = containerContentsMassKg(ctx, crate.id);
     if (!mass.ok || mass.massKg + spec.tareMassKg > CRANE_LOAD_KG.dock)
-      fail("Over the crane limit of 2,000 kg");
+      return reject("Over the crane limit of 2,000 kg");
+    const size = cargoFootprintForRotation(spec, target.quarterTurns)!;
+    if (
+      pick &&
+      (target.x < grid[0] ||
+        target.y < grid[1] ||
+        target.x + size.width > grid[2] ||
+        target.y + size.height > grid[3])
+    )
+      return reject("Outside the cargo grid");
+    if (
+      pick &&
+      load &&
+      placeKeptForBeam(db, shipId, deckId, {
+        x: target.x,
+        y: target.y,
+        ...size,
+      })
+    )
+      return reject("Another crate is on its way here");
     const spot = load
-      ? holdSpot(ctx, binding, claim, crate, undefined, reserved, true)?.place
-      : freeFloorSpot(
-          dock.grid,
-          floor,
-          crate.sizeClass,
-          STATION_CARGO.landingGapM,
-          [34, 142],
-        );
+      ? holdSpot(
+          ctx,
+          binding,
+          claim,
+          crate,
+          pick && { ...target, baseZM: 0 },
+          reserved,
+          true,
+        )?.place
+      : pick
+        ? quaySlot(target, floor)
+        : freeFloorSpot(
+            dock.grid,
+            floor,
+            crate.sizeClass,
+            STATION_CARGO.landingGapM,
+            [34, 142],
+          );
     if (!spot)
-      return fail(
-        load ? "No clear place on the ship grid" : "The crane grid is full",
+      return reject(
+        load
+          ? "No clear place or route to the ship grid"
+          : pick
+            ? "Keep a metre clear around the crate"
+            : "The crane grid is full",
       );
-    const target: Destination = {
-      id: crate.id,
-      source: sourceOf(crate),
-      sizeClass: crate.sizeClass,
-      deckId:
-        "deckId" in spot && typeof spot.deckId === "string"
-          ? spot.deckId
-          : stationDeckId(stationId, deck),
-      x: spot.x,
-      y: spot.y,
-      quarterTurns: spot.quarterTurns,
-    };
+    target.x = spot.x;
+    target.y = spot.y;
+    target.quarterTurns = spot.quarterTurns;
     reserve(target);
     r.destination = JSON.stringify(target);
     r.craneSpeed = speed;
@@ -794,7 +888,7 @@ export function orderDockCrane(
   const at = ownerAtBay(ctx, args),
     request = JSON.stringify({ kind: "dock_crane", ...args });
   if (checkReceipt(ctx, at.actor.id, args.operationId, request)) return;
-  const { releases, preview } = dockPlan(ctx, args, at);
+  const { releases, preview } = dockPlan(ctx, args, at, args.preview);
   if (preview !== args.preview)
     fail("Cargo changed. Check the new places before confirming");
   for (const row of releases) ctx.db.stationCargoRelease.insert(row);
@@ -1442,16 +1536,16 @@ function tryStart(
       return "blocked";
     const deck = stationDockDeck(plan),
       [doorX, doorY] = shipToStation(poseOf(claim), door.hatch);
-    const size = target && cargoFootprintForRotation(spec, target.quarterTurns);
-    const spot = freeFloorSpot(
-      target && size
-        ? [target.x, target.y, target.x + size.width, target.y + size.height]
-        : bay.landing,
-      floorCrates(ctx, stationId, plan, deck),
-      crate.sizeClass,
-      STATION_CARGO.landingGapM,
-      [doorX, doorY],
-    );
+    const floor = floorCrates(ctx, stationId, plan, deck);
+    const spot = target
+      ? quaySlot(target, floor)
+      : freeFloorSpot(
+          bay.landing,
+          floor,
+          crate.sizeClass,
+          STATION_CARGO.landingGapM,
+          [doorX, doorY],
+        );
     if (!spot) return "full";
     place = crate;
     slot = { sizeClass: crate.sizeClass, ...spot };

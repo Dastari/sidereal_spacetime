@@ -250,6 +250,13 @@ export interface FloorCrate {
   y: number;
   quarterTurns: number;
 }
+export interface DockTarget extends FloorCrate {
+  id: string;
+  deckId: string;
+  source: string;
+  grid: readonly [number, number, number, number];
+  reason?: string;
+}
 const footprint = (sizeClass: string, quarterTurns: number) => {
   const spec = cargoContainerSpec(sizeClass);
   return spec && cargoFootprintForRotation(spec, quarterTurns);
@@ -264,8 +271,9 @@ export function freeFloorSpot(
   sizeClass: string,
   gapM: number,
   towards: StationPoint,
+  quarterTurns = 0,
 ): { x: number; y: number; quarterTurns: number } | undefined {
-  const size = footprint(sizeClass, 0);
+  const size = footprint(sizeClass, quarterTurns);
   if (!size) return;
   const taken = crates.flatMap((c) => {
     const s = footprint(c.sizeClass, c.quarterTurns);
@@ -291,7 +299,7 @@ export function freeFloorSpot(
       )
         continue;
       nearest = d;
-      best = { x, y, quarterTurns: 0 };
+      best = { x, y, quarterTurns };
     }
   return best;
 }

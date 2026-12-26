@@ -296,7 +296,11 @@ export async function stationCargoSmoke(
       load: true,
       speed: 1,
     };
-    const preview = await c.procedures.previewDockCrane(request);
+    const [target] = JSON.parse(await c.procedures.previewDockCrane(request));
+    assert(!target.reason, target.reason);
+    // Move and turn the offered ghost before confirming.
+    Object.assign(target, { x: 16.5, y: 6, quarterTurns: 1 });
+    const preview = JSON.stringify([target]);
     await c.reducers.orderDockCrane({
       ...request,
       preview,
@@ -308,7 +312,7 @@ export async function stationCargoSmoke(
     );
     await until(() => added().length === 1, "one crate back aboard");
     assert.equal(added()[0]!.id, ids[0]);
-    const [target] = JSON.parse(preview);
+    assert.equal(added()[0]!.quarterTurns, target.quarterTurns);
     assert.deepEqual([added()[0]!.x, added()[0]!.y], [target.x, target.y]);
     await until(() => !own(ids[0]!), "nothing left of it at the station", 600n);
     assert.equal(own(ids[1]!)?.place, "store");
