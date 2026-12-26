@@ -1,3 +1,4 @@
+import { SHIP_LAMPS, shipLampModel } from "@sidereal/content/ship-lamps";
 import type { ShipPrefabDocumentV1 } from "@sidereal/content/ship-prefab";
 import {
   authoredInteriorComponentPiece,
@@ -31,6 +32,9 @@ export function shipModelUrls(
       ...machines
         .filter(({ id }) => partsWithLook.has(id))
         .map(({ id }) => partLookUrl(id)),
+      ...plan.mounts
+        .filter(({ component }) => component in SHIP_LAMPS)
+        .map(({ component }) => shipLampModel(component)),
     ]),
   ];
 }

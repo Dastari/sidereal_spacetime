@@ -227,6 +227,42 @@ export const stationArmAt = (
       Math.hypot(at[0] - x, at[1] - y) <= STATION_ARM_HEAD_M + 0.05,
   );
 
+const platforms = new WeakMap<CompiledStation, EvaShipModel>();
+/** The platforms at the end of the turret arms, without the station: solid for shots and for
+ * somebody on a spacewalk. */
+export function stationPlatformModel(station: CompiledStation): EvaShipModel {
+  let model = platforms.get(station);
+  if (model) return model;
+  const heads = (station.plan.outside ?? []).filter(
+    ({ kind, mount }) => kind === "turret" && !!mount,
+  );
+  model = {
+    entries: [],
+    airlocks: [],
+    engines: [],
+    hull: heads.map(({ id, at }) => ({
+      id,
+      outline: {
+        outer: Array.from({ length: 12 }, (_, i): P2 => {
+          const a = (i * Math.PI) / 6;
+          return [
+            at[0] + STATION_ARM_HEAD_M * Math.cos(a),
+            at[1] + STATION_ARM_HEAD_M * Math.sin(a),
+          ];
+        }),
+        holes: [],
+      },
+      roofM: STATION_ROOF_M,
+    })),
+    radiusM: Math.max(
+      0,
+      ...heads.map(({ at }) => Math.hypot(...at) + STATION_ARM_HEAD_M),
+    ),
+  };
+  platforms.set(station, model);
+  return model;
+}
+
 const models = new WeakMap<CompiledStation, EvaShipModel>();
 /** What shots at a station meet: its hull and the platforms of its guns. The
  * station's own guns stand on those, so they look past them at the hull. */
@@ -234,32 +270,11 @@ export function stationTargetModel(station: CompiledStation): EvaShipModel {
   let model = models.get(station);
   if (model) return model;
   const hull = stationHullModel(station),
-    heads = (station.plan.outside ?? []).filter(
-      ({ kind, mount }) => kind === "turret" && !!mount,
-    );
+    arms = stationPlatformModel(station);
   model = {
     ...hull,
-    hull: [
-      ...hull.hull,
-      ...heads.map(({ id, at }) => ({
-        id,
-        outline: {
-          outer: Array.from({ length: 12 }, (_, i): P2 => {
-            const a = (i * Math.PI) / 6;
-            return [
-              at[0] + STATION_ARM_HEAD_M * Math.cos(a),
-              at[1] + STATION_ARM_HEAD_M * Math.sin(a),
-            ];
-          }),
-          holes: [],
-        },
-        roofM: STATION_ROOF_M,
-      })),
-    ],
-    radiusM: Math.max(
-      hull.radiusM,
-      ...heads.map(({ at }) => Math.hypot(...at) + STATION_ARM_HEAD_M),
-    ),
+    hull: [...hull.hull, ...arms.hull],
+    radiusM: Math.max(hull.radiusM, arms.radiusM),
   };
   models.set(station, model);
   return model;

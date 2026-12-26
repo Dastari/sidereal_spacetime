@@ -21,7 +21,7 @@ export interface DockingPanelState {
   refusal?: string;
   /** The landing pads here are too small for ships of this size. */
   collarsOnly?: boolean;
-  /** Free berths that fit the ship. */
+  /** Free berths that fit the ship. On hold: the others that it could have now. */
   free: readonly { id: string; place: string }[];
   /** Only the station can say whether they fit. */
   unsure?: boolean;
@@ -206,6 +206,8 @@ export function createDockingPanel() {
     }
   };
   return {
+    /** The berths are listed to choose from. */
+    choosing: () => choosing,
     /** One row, for the low space between two thumbs: where it stands, and the one thing to do
      * next. The window of the station has the rest. */
     drawStrip(
@@ -297,7 +299,14 @@ export function createDockingPanel() {
       /** Inside the window of the station, which has the frame, the name and the numbers. */
       embedded = false,
     ): Rect {
-      if (state.phase || state.refusal || state.tooFar || !state.free.length)
+      // Whoever waits for one berth may still take another one.
+      const others = state.phase === "hold" && state.free.length > 0;
+      if (
+        (state.phase && !others) ||
+        state.refusal ||
+        state.tooFar ||
+        !state.free.length
+      )
         choosing = false;
       if (state.phase) ranOut = "";
       else {
@@ -382,6 +391,7 @@ export function createDockingPanel() {
           Math.ceil(cargo.length / cargoColumns) * (button + 6);
         if (cargoText.length) h += 6;
         if (command || choosing) h += button + 8;
+        if (others) h += button + 6;
         if (self) h += offer.length * 19 + button + 10;
         h += gunsH;
         h += 6;
@@ -599,7 +609,21 @@ export function createDockingPanel() {
           );
           y += Math.ceil(berths.length / columns) * (button + 6);
         }
-      } else if (command)
+      } else if (others) {
+        drawButton(
+          ui,
+          "dock-other",
+          "Choose another berth",
+          { x, y, w: inner, h: button },
+          () => {
+            choosing = true;
+            changed();
+          },
+          { variant: "primary", icon: "dock", pending: state.pending },
+        );
+        y += button + 6;
+      }
+      if (command && (!choosing || others))
         drawButton(
           ui,
           command.id,

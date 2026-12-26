@@ -47,6 +47,7 @@ import { sessionTemplate } from "./orbital-session";
 import { createVesselLifecycle } from "./vessel-lifecycle";
 import {
   buildShadersAhead,
+  framePassed,
   renderRootMeshes,
   renderRootReady,
 } from "./mesh-readiness";
@@ -1112,10 +1113,7 @@ async function buildWorld(
       enqueueWebGPUPipelinePrewarm(scene, small, "scene");
       void buildShadersAhead(
         small,
-        () =>
-          new Promise((done) =>
-            scene.onAfterRenderObservable.addOnce(() => done()),
-          ),
+        () => framePassed(scene),
         () => !scene.isDisposed,
       );
     }
@@ -2052,6 +2050,8 @@ async function buildWorld(
     groundItems: () => groundItems.items(),
     beltOrCrate: {
       pick: factoryScene.pickBeltOrCrate,
+      stores: factoryScene.stores,
+      pickStore: factoryScene.pickStore,
       model: factoryScene.beltOrCrateModel,
     },
     blocked: selectionBlocked,
@@ -3781,6 +3781,7 @@ async function buildWorld(
           !state.awaitingInterior &&
           (vesselPresented || !options.station),
         environment.jumpCovers,
+        performance.now() >= quietAt,
       ) ||
       dronesChanged ||
       watchChanged ||
@@ -3910,6 +3911,7 @@ async function buildWorld(
         state.reducedMotion,
         surround.complete ? "none" : insideStation ? "docked" : "all",
         padLiftM,
+        performance.now() >= quietAt,
       )
     ) {
       fastSnapshot?.invalidate();

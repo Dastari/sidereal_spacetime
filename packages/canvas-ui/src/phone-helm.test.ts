@@ -13,6 +13,17 @@ import type { QuestView } from "./talk/quest-log";
 import { CanvasUI } from "./toolkit";
 
 vi.mock("./scene-surface", () => ({ sceneSurface: () => undefined }));
+/** Where the line of the job was painted last. */
+const jobLine = vi.hoisted(() => ({ at: undefined as Rect | undefined }));
+vi.mock("./talk/quest-log", async (original) => {
+  const log = await original<typeof import("./talk/quest-log")>();
+  const drawQuestTracker: typeof log.drawQuestTracker = (ui, r, ...rest) => {
+    const h = log.drawQuestTracker(ui, r, ...rest);
+    jobLine.at = { ...r, h };
+    return h;
+  };
+  return { ...log, drawQuestTracker };
+});
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -184,6 +195,17 @@ it.each([
   const job = helm(w, h, "helm", { quests: () => [quest] }),
     exit = job.hit("object-tip-use")!;
   free("a job", job);
+  // Its line can be read, and does not lie on the drive.
+  const drive = helm(w, h, "helm", {
+      ...berth("gate"),
+      quests: () => [quest],
+    }),
+    charge = drive.hit("gate-open")!,
+    panel = drive.ui.panels.find((r) => overlaps(r, charge))!,
+    line = jobLine.at!;
+  expect(line.w).toBeGreaterThanOrEqual(140);
+  // On the smallest phone the way out has no corner and lies between them.
+  if (h > 320) expect(overlaps(line, panel)).toBe(false);
   // The way out is whole, and lies on nothing else.
   expect(
     job.ui.hits.filter(

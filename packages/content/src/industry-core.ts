@@ -29,6 +29,16 @@ export type Recipe = {
   /** Left over beside the output, and lost in a machine with one outlet. */
   waste?: Bill;
 };
+/** Waste that is thrown away wherever it comes out. */
+const THROWN_AWAY = "slag";
+/** What a machine gives beside its product: only from the medium size up is there a second outlet. */
+export const besideProduct = (
+  recipe: Recipe | undefined,
+  size: string,
+): (readonly [id: string, units: number])[] =>
+  size === "sm"
+    ? []
+    : Object.entries(recipe?.waste ?? {}).filter(([id]) => id !== THROWN_AWAY);
 export type Product = {
   id: string;
   name: string;

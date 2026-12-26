@@ -3656,6 +3656,7 @@ export const OwnStationBerthStatus = __t.object("OwnStationBerthStatus", {
   phaseMicros: __t.u64(),
   expiresMicros: __t.u64(),
   revision: __t.u64(),
+  wantedBerthId: __t.string(),
 });
 export type OwnStationBerthStatus = __Infer<typeof OwnStationBerthStatus>;
 
