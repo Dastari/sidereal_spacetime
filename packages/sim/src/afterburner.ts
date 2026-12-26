@@ -139,7 +139,7 @@ const pushedJets = new WeakMap<
   { scale: number; actuators: ThrustControl["actuators"] }
 >();
 /** Light Touch (#471): everything but the main drives pushes harder, so the ship brakes, slides and
- * turns harder. It gets no faster, neither ahead nor round. */
+ * turns harder. Its top speeds stay, ahead and round. */
 export function pushJets<T extends ThrustControl>(
   control: T,
   scale: number,
@@ -156,14 +156,18 @@ export function pushJets<T extends ThrustControl>(
     };
     pushedJets.set(control.actuators, jets);
   }
+  // The jets of a small ship can do more than its flight computer asks of them. A tenth more is a
+  // tenth more than the ship did before, so the computer asks for that much more as well.
   const { profile } = control,
+    { maxAcceleration: most, maxAngularAcceleration: mostTurn } = profile,
+    harder = (has: number, asked: number) => Math.min(has, asked) * scale,
     envelope = {
       ...e,
-      reverse: e.reverse * scale,
-      left: e.left * scale,
-      right: e.right * scale,
-      angularPositive: e.angularPositive * scale,
-      angularNegative: e.angularNegative * scale,
+      reverse: harder(e.reverse, most),
+      left: harder(e.left, most),
+      right: harder(e.right, most),
+      angularPositive: harder(e.angularPositive, mostTurn),
+      angularNegative: harder(e.angularNegative, mostTurn),
     };
   return {
     ...control,
@@ -171,7 +175,12 @@ export function pushJets<T extends ThrustControl>(
     envelope,
     profile: {
       ...profile,
-      maxAcceleration: Math.max(profile.maxAcceleration, envelope.reverse),
+      maxAcceleration: Math.max(
+        ...[most, envelope.reverse, envelope.left, envelope.right],
+      ),
+      maxAngularAcceleration: Math.max(
+        ...[mostTurn, envelope.angularPositive, envelope.angularNegative],
+      ),
     },
   };
 }
