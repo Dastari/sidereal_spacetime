@@ -283,7 +283,7 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
   const echo = createRoomEcho(ctx, world);
   const weapon = ctx.createGain();
   weapon.connect(outside.tone);
-  weapon.connect(echo.send);
+  weapon.connect(echo.weapon);
   function filtered(out: AudioNode, reflect = false) {
     const node = ctx.createBiquadFilter();
     node.type = "lowpass";
@@ -327,6 +327,7 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
   let previous: SoundState["scene"] = "menu",
     lastTone = 0;
   return {
+    echoReady: echo.ready,
     world,
     contact,
     vacuum: () => vacuum,
@@ -398,10 +399,9 @@ export function createSceneMix(ctx: BaseAudioContext, buses: Buses) {
         comms.frequency.setTargetAtTime(tone, now, 0.17);
       }
       echo.update(
-        s.scene === "menu" || s.scene === "eva" || s.jump === "travel"
+        !active || empty || s.scene === "eva"
           ? undefined
           : s.surroundings,
-        air,
       );
       const tone = s.scene === "eva" ? 1450 : s.exterior ? 10800 : 5900;
       if (tone !== lastTone) {

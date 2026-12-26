@@ -402,6 +402,7 @@ export function createSoundscape(
     play("radiation-warning", 0.94);
   }
   return {
+    echoReady: mix.echoReady,
     mountAudio,
     playMusic: beds.playMusic,
     stopMusic: beds.stopMusic,
