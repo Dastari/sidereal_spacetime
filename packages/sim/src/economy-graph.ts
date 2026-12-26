@@ -276,19 +276,20 @@ export function economyRules(planId?: string): EconomyRules {
       resell.push({ id: d.id, paid: paid * cheaper, gets });
     }
   }
-  const make = [...keptProducts()].flatMap(([id, { recipe, recycled }]) =>
-    [recipe, recycled].flatMap((way) =>
-      way
-        ? {
-            id,
-            output: way.output * more,
-            inputs: Object.fromEntries(
-              Object.entries(way.inputs).map(([i, n]) => [nameOf(i), n]),
-            ),
-            beside: Object.fromEntries(besideProduct(way, "md")),
-          }
-        : [],
-    ),
+  const make: EconomyRules["make"][number][] = [...keptProducts()].flatMap(
+    ([id, { recipe, recycled }]) =>
+      [recipe, recycled].flatMap((way) =>
+        way
+          ? {
+              id,
+              output: way.output * more,
+              inputs: Object.fromEntries(
+                Object.entries(way.inputs).map(([i, n]) => [nameOf(i), n]),
+              ),
+              beside: Object.fromEntries(besideProduct(way, "md")),
+            }
+          : [],
+      ),
   );
   // Whatever goes into a recycler by hand becomes scrap, which becomes metal, and so on around.
   for (const { id, maxStack } of items.values()) {
