@@ -221,11 +221,8 @@ export function createRemoteCrew(
     if (!disposed) options.onMeshesChanged?.();
   };
 
-  // One tracer material and one label material family; tracers are short-lived boxes.
-  const tracerMaterial = new StandardMaterial("remote-crew-tracer", scene);
-  tracerMaterial.disableLighting = true;
-  tracerMaterial.emissiveColor = new Color3(0.15, 1, 0.35);
-  tracerMaterial.diffuseColor = Color3.Black();
+  // Some crews use the weapon effect instead and never draw tracers.
+  let tracerMaterial: StandardMaterial | undefined;
   const tracers: { mesh: Mesh; start: number }[] = [];
 
   // Crew LOD C3: one low-poly body source per crowd; every marker body is an instance of it, so
@@ -490,6 +487,12 @@ export function createRemoteCrew(
     if (length < 0.05 || reducedMotion || options.tracers === false) return;
     const mesh = CreateBox("remote-crew-tracer", { size: 1 }, scene);
     setMeshRole(mesh, "effect");
+    if (!tracerMaterial) {
+      tracerMaterial = new StandardMaterial("remote-crew-tracer", scene);
+      tracerMaterial.disableLighting = true;
+      tracerMaterial.emissiveColor = new Color3(0.15, 1, 0.35);
+      tracerMaterial.diffuseColor = Color3.Black();
+    }
     mesh.material = tracerMaterial;
     mesh.isPickable = false;
     mesh.position.copyFrom(origin.add(end).scale(0.5));
@@ -838,7 +841,7 @@ export function createRemoteCrew(
       disposed = true;
       for (const t of tracers) t.mesh.dispose();
       tracers.length = 0;
-      tracerMaterial.dispose();
+      tracerMaterial?.dispose();
       markerSource?.dispose();
       markerMaterial?.dispose();
       group.dispose();
