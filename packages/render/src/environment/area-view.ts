@@ -1,3 +1,4 @@
+import {qualityOf} from "../quality-presets";
 /**
  * The ambience of the place where the ship is, each picture: it glides there, and the moving sky, the fog
  * and the lightning are drawn from it. Everything else in the renderer reads `now`.
@@ -405,7 +406,8 @@ export function createAreaView(scene: Scene, root: TransformNode) {
       }
 
       // While they are built nothing is shown of them, and then they come in softly.
-      const showsSky = moving > 0.001 && !f.hidden,
+      const quality=qualityOf(scene);
+      const showsSky = quality.sky && moving > 0.001 && !f.hidden,
         showsFog = ambience.fog.density > 0.002 && !f.hidden;
       const step = f.dt / COME_IN_S;
       if (showsSky && theSky().ready()) skyIn = Math.min(1, skyIn + step);
@@ -509,7 +511,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
           ...{ fog: ambience.fog, place: fog.place },
           ...{ lights: f.lights, strike: shines },
         });
-      if (showsFog && fog && f.rocks?.length)
+      if (quality.fogDetail && showsFog && fog && f.rocks?.length)
         theWisps().update(fogIn, f.camera, {
           ...{ fog: ambience.fog, place: fog.place, strike: hue },
           ...{ rocks: f.rocks, ships: f.ships, flow: moved },
@@ -522,7 +524,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
       if (stone.share) {
         stone.rim = [...ambience.fog.glow];
         stone.tint = [...ambience.light.rockTint!];
-        const lit = Math.max(bright, left * 0.8) * (struck?.near ? 0.55 : 0.25);
+        const lit = !quality.lightning ? 0 : Math.max(bright, left * 0.8) * (struck?.near ? 0.55 : 0.25);
         stone.strike = [hue[0] * lit, hue[1] * lit, hue[2] * lit];
         const at_ = struck?.near ? center : toStrike.scale(95);
         stone.strikeAt = [at_.x, at_.y + (struck?.near ? 30 : 0), at_.z];
@@ -534,7 +536,7 @@ export function createAreaView(scene: Scene, root: TransformNode) {
           key: ambience.light.key,
           ambient: ambience.light.ambient,
           tint: ambience.light.ambientTint,
-          flash: Math.max(
+          flash: !quality.lightning ? 0 : Math.max(
             bright * (struck?.near ? 0.5 : struck?.deep ? 0.08 : 0.2),
             left * 0.12,
             hits * 0.6,

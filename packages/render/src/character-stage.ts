@@ -1,3 +1,4 @@
+import {measureHangar} from "./quality-measurement";
 import { installBabylonDownloads } from "./babylon-downloads";
 import { ROOM_LIGHT_URL } from "./environment/room-light";
 import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
@@ -62,6 +63,7 @@ export type StageOptions = {
   adaptive?: boolean;
   /** Upper limit for drawn pixels. */
   maxPixels?: number;
+  measure?:Storage;
 };
 
 const PORTRAIT = 176;
@@ -80,7 +82,7 @@ function build({
   onInvalidate,
   reducedMotion = () => false,
   adaptive = true,
-  maxPixels,
+  maxPixels,measure,
 }: StageOptions) {
   const canvas = document.createElement("canvas");
   const coarse =
@@ -506,6 +508,8 @@ function build({
     mirror.renderList = [...bodies, ...metal];
   }
 
+  const probe=measureHangar(engine,measure,coarse);
+  const measuring=()=>probe?.active && !busy && !lost && plateState==="ready" && !pending && !layout.moving;
   let quality = 1,
     slowFrames = 0,
     lastFrame = 0,
@@ -518,8 +522,7 @@ function build({
   function fit() {
     const w = Math.max(1, canvas.clientWidth || layout.viewport.w),
       h = Math.max(1, canvas.clientHeight || layout.viewport.h);
-    const ratio =
-      Math.min(
+    const ratio = measuring()?Math.min(globalThis.devicePixelRatio||1,Math.sqrt(12e6/(w*h))) * Math.min(1,probe!.preset.renderScale): Math.min(
         globalThis.devicePixelRatio || 1,
         2,
         Math.sqrt(pixelLimit / (w * h)),
@@ -536,7 +539,7 @@ function build({
     const moving = layout.step(now, reduced);
     fit();
     if (appliedRevision !== layout.revision) dirty = true;
-    if (reduced && !dirty && !moving) return false;
+    if (!measuring() && reduced && !dirty && !moving) return false;
     appliedRevision = layout.revision;
     const { viewport, view, spots } = layout;
     camera.freezeProjectionMatrix(
@@ -606,8 +609,21 @@ function build({
     if (!running) return;
     raf = requestAnimationFrame(loop);
     if (document.hidden) {
+      probe?.stop();
       lastFrame = 0;
       return;
+    }
+    if(measuring()){
+      const start=performance.now();
+      glow.isEnabled=probe!.preset.glow;
+      if(frame(start) && !dirty)probe!.frame(now,performance.now()-start);
+      else probe!.stop();
+      lastFrame=0;
+      return;
+    }
+    if(probe){
+      probe.stop();
+      glow.isEnabled=true;
     }
     // Phones draw idle characters at half rate.
     if (coarse && !layout.moving && !dirty && now - lastFrame < 31) return;
@@ -712,6 +728,7 @@ function build({
     dispose() {
       if (disposed) return;
       disposed = true;
+      probe?.stop();
       running = false;
       cancelAnimationFrame(raf);
       withSceneCoordinateContext(scene, () => {

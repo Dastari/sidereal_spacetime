@@ -74,7 +74,8 @@ void main() {
   vec3 color = mix(blue,cyan,clamp(ink*.8+filament*.4,0.0,1.0));
   // The real actor reflection is faint and fades before the outer rings.
   vec2 reflectionUV = vClip.xy/vClip.w*.5+.5;
-  vec4 reflected = texture2D(reflectionSampler,reflectionUV);
+  vec4 reflected = vec4(0.0);
+  if(reflectionEnabled>0.0)reflected=texture2D(reflectionSampler,reflectionUV);
   float reflection = reflected.a*(1.0-smoothstep(.28,.7,r))*.13*reflectionEnabled;
   color = mix(color,reflected.rgb*vec3(.3,.72,1.0),reflection/(alpha+reflection+.001));
   alpha = clamp(alpha+reflection,0.0,.95);
@@ -106,20 +107,21 @@ export function createHolographicDisc(
     holographicDisc: true,
     role: "effect",
   };
-  const mirror = new MirrorTexture(
+  const mirror = options.reflections===false?undefined:new MirrorTexture(
     "portrait-floor-reflection",
     256,
     scene,
     false,
   );
+  if(mirror){
   mirror.mirrorPlane = new Plane(0, -1, 0, 0.003);
   mirror.clearColor = new Color4(0, 0, 0, 0);
   mirror.renderParticles = false;
   mirror.renderList = [];
   mirror.wrapU = mirror.wrapV = Texture.CLAMP_ADDRESSMODE;
   mirror.activeCamera = scene.activeCamera;
-  const reflections = options.reflections !== false;
-  if (reflections) scene.customRenderTargets.push(mirror);
+  scene.customRenderTargets.push(mirror);
+  }
   const material = new ShaderMaterial(
     "portrait-holographic-light",
     scene,
@@ -131,8 +133,8 @@ export function createHolographicDisc(
       needAlphaBlending: true,
     },
   );
-  material.setTexture("reflectionSampler", mirror);
-  material.setFloat("reflectionEnabled", reflections ? 1 : 0);
+  if(mirror)material.setTexture("reflectionSampler", mirror);
+  material.setFloat("reflectionEnabled", mirror ? 1 : 0);
   material.setFloat("time", 0);
   material.setFloat("motion", 1);
   material.backFaceCulling = false;
@@ -177,10 +179,11 @@ export function createHolographicDisc(
     light,
     setSubjects(meshes: readonly AbstractMesh[]) {
       if (disposed) return;
-      mirror.renderList = meshes.filter(
+      const subjects = meshes.filter(
         (item) => !item.isDisposed() && item.getTotalVertices() > 0,
       );
-      light.includedOnlyMeshes = [...mirror.renderList];
+      if(mirror)mirror.renderList=subjects;
+      light.includedOnlyMeshes = [...subjects];
       if (glow) {
         for (const item of occluders) glow.removeIncludedOnlyMesh(item);
         occluders = meshes.filter(
@@ -206,9 +209,9 @@ export function createHolographicDisc(
       disposed = true;
       occluders = [];
       glow?.dispose();
-      const index = scene.customRenderTargets.indexOf(mirror);
+      if(mirror){const index = scene.customRenderTargets.indexOf(mirror);
       if (index >= 0) scene.customRenderTargets.splice(index, 1);
-      mirror.dispose();
+      mirror.dispose();}
       mesh.dispose();
       material.dispose();
       light.dispose();

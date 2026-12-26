@@ -13,31 +13,13 @@
  * - fogMotion: how fine the fog of an area moves with ships and blasts (environment/fog-flow.ts).
  *
  * URL overrides for reviews and harnesses (not saved): `ao=0|1`, `coat=0|1`, `plastic=0|1`,
- * `glow=0|1`, `renderScale=<0.5..1>`, `fogMotion=off|low|full`.
+ * `glow=0|1`, `renderScale=<0.5..1.5>`, `fogMotion=off|low|full`.
  */
-export interface RenderQuality {
-  plastic: boolean;
-  ssao: boolean;
-  clearCoat: boolean;
-  glow: boolean;
-  renderScale: number;
-  fogMotion: FogMotion;
-}
-export const FOG_MOTIONS = ["off", "low", "full"] as const;
-export type FogMotion = (typeof FOG_MOTIONS)[number];
-
-export const RENDER_QUALITY_DEFAULTS: Readonly<RenderQuality> = Object.freeze({
-  plastic: true,
-  ssao: false,
-  clearCoat: false,
-  glow: true,
-  renderScale: 1,
-  fogMotion: "full",
-});
-
-/** Stepped render-scale choices offered by the debug window. */
-export const RENDER_SCALES = [0.5, 0.67, 0.75, 0.85, 1] as const;
-export const RENDER_SCALE_RANGE = [0.5, 1] as const;
+import {CHOICES,FEATURES,PRESETS,QUALITY,type RenderQuality} from "./quality-presets";
+export { FOG_MOTIONS, RENDER_SCALES, type RenderQuality, type FogMotion } from "./quality-presets";
+import type { FogMotion } from "./quality-presets";
+export const RENDER_QUALITY_DEFAULTS = QUALITY.high;
+export const RENDER_SCALE_RANGE = [0.5, 1.5] as const;
 
 export const RENDER_QUALITY_STORAGE_KEY = "sidereal.renderQuality.v1";
 
@@ -59,23 +41,13 @@ export function normalizeRenderQuality(value: unknown): RenderQuality {
     string,
     unknown
   >;
-  const flag = (key: keyof RenderQuality) =>
-    typeof v[key] === "boolean"
-      ? (v[key] as boolean)
-      : (RENDER_QUALITY_DEFAULTS[key] as boolean);
-  return {
-    plastic: flag("plastic"),
-    ssao: flag("ssao"),
-    clearCoat: flag("clearCoat"),
-    glow: flag("glow"),
-    renderScale:
-      v.renderScale === undefined
-        ? RENDER_QUALITY_DEFAULTS.renderScale
-        : clampScale(v.renderScale),
-    fogMotion:
-      FOG_MOTIONS.find((m) => m === v.fogMotion) ??
-      RENDER_QUALITY_DEFAULTS.fogMotion,
-  };
+  const preset=PRESETS.find(p=>p===v.preset)??"high";
+  const result={...QUALITY[preset]};
+  for(const key of FEATURES){
+    if((CHOICES[key] as readonly unknown[]).includes(v[key])) Object.assign(result,{[key]:v[key]});
+  }
+  if(v.renderScale!==undefined) result.renderScale=clampScale(v.renderScale);
+  return result;
 }
 /** Whoever draws fewer pixels or smooths nothing has a weak card: the fog then moves in its coarse step. */
 export const fogMotionNow = (
@@ -100,22 +72,17 @@ export function applyRenderQualityQuery(
   search = "",
 ): RenderQuality {
   const q = new URLSearchParams(search);
-  const on = (name: string) => {
-    const v = q.get(name);
-    if (v === "0" || v === "off") return false;
-    if (v === "1" || v === "on") return true;
-    return undefined;
-  };
-  const scale = q.get("renderScale");
-  return {
-    plastic: on("plastic") ?? quality.plastic,
-    ssao: on("ao") ?? quality.ssao,
-    clearCoat: on("coat") ?? quality.clearCoat,
-    glow: on("glow") ?? quality.glow,
-    renderScale: scale === null ? quality.renderScale : clampScale(scale),
-    fogMotion:
-      FOG_MOTIONS.find((m) => m === q.get("fogMotion")) ?? quality.fogMotion,
-  };
+  const preset=PRESETS.find(p=>p===q.get("quality"));
+  const result={...(preset?QUALITY[preset]:quality)};
+  for(const key of FEATURES){
+    const raw=q.get(key==="ssao"?"ao":key==="clearCoat"?"coat":key);
+    if(raw===null)continue;
+    if(key==="renderScale"){result.renderScale=clampScale(raw);continue}
+    const choice=(CHOICES[key] as readonly unknown[]).find(value=>typeof value==="boolean"?
+      (value?["1","on"]:["0","off"]).includes(raw):String(value)===raw);
+    if(choice!==undefined)Object.assign(result,{[key]:choice});
+  }
+  return result;
 }
 
 export function writeRenderQuality(
@@ -135,4 +102,17 @@ export function writeRenderQuality(
 /** Hardware scaling level for a render scale (Babylon renders at CSS size / level). */
 export function hardwareScalingForRenderScale(scale: number) {
   return 1 / clampScale(scale);
+}
+
+/** Conservative allowance for colour, depth, MSAA and intermediate targets.
+ * Never downscale the existing 1x view to fit a supersampling request. */
+export function limitedScale(scale:number,w:number,h:number,maxSize:number,memoryGB=4) {
+ if(scale<=1||!w||!h)return scale;
+ const pixels=Math.min(12,Math.max(3,memoryGB*1.5))*1e6;
+ return Math.max(1,Math.min(scale,maxSize/w,maxSize/h,Math.sqrt(pixels/(w*h))));
+}
+export {SMOOTHING, QUALITY, PRESETS, CHOICES, LIGHTS, NEXT_LOAD, FEATURES, type QualityControls, type Feature,type Preset} from "./quality-presets";
+
+export function deviceQuality(){
+ try{return applyRenderQualityQuery(readStoredRenderQuality(globalThis.localStorage),globalThis.location?.search)}catch{return RENDER_QUALITY_DEFAULTS}
 }

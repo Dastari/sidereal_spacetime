@@ -1,3 +1,4 @@
+import {qualityOf} from "../quality-presets";
 import { BODY_HEIGHT_M, MUZZLE_HEIGHT_M } from "@sidereal/sim/body";
 import type { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -185,7 +186,7 @@ export function createRemoteCrew(
   } = {},
 ) {
   const now = options.now ?? (() => performance.now());
-  const fullBodies = options.fullBodies ?? REMOTE_CREW_FULL_BODIES;
+
   const fades = appearFades(scene);
   const group = canAppear(new TransformNode("remote-crew", scene));
   group.parent = shipRoot;
@@ -513,7 +514,7 @@ export function createRemoteCrew(
             : i,
           previous: entries.get(s.id)?.tier,
         })),
-        fullBodies,
+        options.fullBodies ?? qualityOf(scene).crowds,
       );
       for (const id of [...entries.keys()]) if (!tiers.has(id)) leave(id);
       for (const state of states) {

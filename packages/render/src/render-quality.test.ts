@@ -22,7 +22,7 @@ const memory = () => {
 
 describe("render quality switches", () => {
   it("defaults keep the plastic finish and glow on and SSAO off (owner frame-rate report)", () => {
-    expect(RENDER_QUALITY_DEFAULTS).toEqual({
+    expect(RENDER_QUALITY_DEFAULTS).toMatchObject({
       plastic: true,
       ssao: false,
       clearCoat: false,
@@ -66,7 +66,7 @@ describe("render quality switches", () => {
     expect(
       normalizeRenderQuality({ plastic: "no", ssao: 1, renderScale: 0.1 }),
     ).toEqual({ ...RENDER_QUALITY_DEFAULTS, renderScale: 0.5 });
-    expect(normalizeRenderQuality({ renderScale: 4 }).renderScale).toBe(1);
+    expect(normalizeRenderQuality({ renderScale: 4 }).renderScale).toBe(1.5);
     for (const s of RENDER_SCALES)
       expect(normalizeRenderQuality({ renderScale: s }).renderScale).toBe(s);
     expect(normalizeRenderQuality({ fogMotion: "much" }).fogMotion).toBe(
@@ -92,6 +92,7 @@ describe("render quality switches", () => {
         "?ao=1&coat=1&plastic=0&glow=off&renderScale=0.67&fogMotion=off",
       ),
     ).toEqual({
+      ...base,
       plastic: false,
       ssao: true,
       clearCoat: true,

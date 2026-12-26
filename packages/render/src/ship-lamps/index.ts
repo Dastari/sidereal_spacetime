@@ -1,3 +1,4 @@
+import {qualityOf} from "../quality-presets";
 /** Front lights and spot lights of ships: real light on what is near, a visible cone in fog. */
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
@@ -113,7 +114,7 @@ export function createShipLamps(scene: Scene) {
       fog = next;
     },
     /** Whether a lamp has light and halo of its own. Only of more than there can be some have not. */
-    hasHalo: (id: string) => chosen.size < MOST_LAMPS || chosen.has(id),
+    hasHalo: (id: string) => chosen.size < qualityOf(scene).lamps || chosen.has(id),
     /** Lamps that give real light now (review, tests). */
     get lit() {
       return [...chosen];
@@ -154,7 +155,7 @@ export function createShipLamps(scene: Scene) {
           });
       }
       const looked: Point3 = [focus.x, focus.y, focus.z],
-        best = chooseLamps(shining, looked, chosen),
+        best = chooseLamps(shining, looked, chosen, qualityOf(scene).lamps),
         ids = new Set(best.map(({ id }) => id)),
         changed =
           ids.size !== chosen.size || [...ids].some((id) => !chosen.has(id));
@@ -191,6 +192,7 @@ export function createShipLamps(scene: Scene) {
       place[2] = -at.y % ROUND_M;
       step++;
       if (best.length) fans ??= createLampFans(scene);
+      if(fans && best.length)fans.subMeshes[0]!.indexCount = fans.getTotalIndices() * best.length / MOST_LAMPS;
       if (fans && fans.isEnabled() !== best.length > 0)
         fans.setEnabled(best.length > 0);
       return changed;
