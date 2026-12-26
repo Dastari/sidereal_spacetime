@@ -52,6 +52,7 @@ import { resolveInteriorVisibility } from "./interior-visibility";
 import { itemDefinitions } from "./item-definitions";
 import { CRAFTED_ITEM_SOURCE } from "@sidereal/sim/station-shops";
 import { bindPickedUp, requireBoundMove } from "./item-binding";
+import { isGuestShip, isSuitLocker, OWNER_ONLY } from "./owners-storage";
 import {
   CRATE_IN_BEAM,
   CRATE_SEALED,
@@ -940,6 +941,11 @@ export function resolveContainerAccess(
     const shipId = scope?.instanceId || container.shipId;
     if (!shipId || !canAccessShipCargo(ctx, shipId, actor, nowMicros))
       fail("Ship container access denied");
+    if (
+      isGuestShip(ctx, shipId) &&
+      isSuitLocker(ctx, scope?.rootContainerId ?? containerId)
+    )
+      fail(OWNER_ONLY);
     return {
       kind: "ship",
       container,
