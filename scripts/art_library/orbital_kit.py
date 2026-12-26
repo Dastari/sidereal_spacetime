@@ -9,6 +9,7 @@ import gzip
 import hashlib
 import json
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -45,8 +46,22 @@ def material(name):
             "trace": "emit_a",
             "alarm": "emit_b",
             "rotor": "metal",
-        }.get(family_key, slot)
+            "gun_plate": "primary",
+            "gun_mark": "accent",
+            "gun_guard": "accent",
+            "gun_head": "accent",
+            "emit_a@gun": "emit_a",
+            "emit_c@gun": "emit_a",
+            "emit_w@gun": "emit_a",
+        }.get(family_key, slot if slot in PALETTE else slot.split("@")[0])
     ]
+    # Keep the gun kit's authored slot names for paint and gun-lamps.ts.
+    if slot == "emit_a@gun":
+        data = dict(data, strength=0.64)
+    elif slot == "emit_c@gun":
+        data = dict(data, colour=[1, 0.05, 0.62], strength=0.4)
+    elif slot == "emit_w@gun":
+        data = dict(data, colour=[1, 0.44, 0.07], strength=0)
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
@@ -518,7 +533,9 @@ def export(part, folder):
             triangles=3501,
         )
     if part.name.startswith(("drive.", "module.")):
-        spec = next(s for s in COMPONENTS if s["id"] == part.name.split(".", 1)[1])
+        part_id = part.name.split(".", 1)[1]
+        plain = re.sub(r"\.t[2-5](?=\.[^.]+$)", "", part_id)
+        spec = next(s for s in COMPONENTS if s["id"] == plain)
         mount = spec["mount"]
         lo, hi = (list(v) for v in mount["envelopeM"])
         if mount["frame"] == "interior" and spec["kind"] != "hatch":
@@ -528,7 +545,8 @@ def export(part, folder):
             hi[2] = min(hi[2], 37 / 16)
         # A jump drive is the one great machine of its ship, as large as a reactor.
         most = {"warp-drive.lg": 18500, "warp-drive.xl": 24000}.get(spec["id"], 6001)
-        source = dict(boundsMin=lo, boundsMax=hi, triangles=most)
+        # Technology packs enforce the final budget after reducing the raw export.
+        source = dict(boundsMin=lo, boundsMax=hi, triangles=most if plain == part_id else triangles + 1)
     if part.name.startswith("thermal."):
         x = 0.375 if part.name.endswith(".sm") else 0.875
         source = dict(boundsMin=[-x, -0.375, 0], boundsMax=[x, 0.375, 1.5], triangles=6001)
@@ -544,7 +562,9 @@ def export(part, folder):
         lo, hi = (mounts | bays)[part.name]
         source = dict(boundsMin=lo, boundsMax=hi, triangles=6001)
     if part.name.startswith("reactor."):
-        spec = next(s for s in COMPONENTS if s["id"] == part.name)
+        # A better technology takes the same place (orbital_reactor_levels.py).
+        size = part.name.split(".")[-1]
+        spec = next(s for s in COMPONENTS if s["id"] == "reactor." + size)
         lo, hi = spec["mount"]["envelopeM"]
         for i, cells in enumerate(spec["mount"]["cells"]):
             radius = cells / 2 - 0.125
@@ -552,7 +572,7 @@ def export(part, folder):
         source = dict(
             boundsMin=lo, boundsMax=[*hi[:2], min(hi[2], 37 / 16)],
             # As drawn: ship_parts_unseen.py then takes about a third away. XXL has two drums, XL three rows of collars.
-            triangles={"reactor.xxl": 42000, "reactor.xl": 17000}.get(part.name, 16000),
+            triangles={"xxl": 46000, "xl": 18000}.get(size, 16000),
         )
     if part.name == "medical.infusion":
         source = dict(
@@ -660,6 +680,9 @@ def main():
     from orbital_reactor import reactor
 
     parts += [reactor(Block, s) for s in ("sm", "md", "lg", "xl", "xxl")]
+    from orbital_reactor_levels import level
+
+    parts += [level(Block, s, t) for t in (2, 3, 4, 5) for s in ("sm", "md", "lg", "xl", "xxl")]
     from orbital_drives import drive
     from orbital_lift import lift
     from orbital_sensors import sensors

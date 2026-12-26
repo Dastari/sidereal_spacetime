@@ -19,6 +19,7 @@ import type {
 } from "@sidereal/sim/ship-dresser";
 import type { AuthoredInstanceInput } from "./wayfarer-authored-study";
 import { hasPlacedPilotChair } from "./authored-template-objects";
+import { plainPartId } from "@sidereal/content/technology";
 import {
   basisMatrix,
   componentMatrix,
@@ -187,7 +188,8 @@ export function authoredTemplatePropulsion(
     // `authoredInteriorComponentPiece`.
     if (placedChair && component.component === "console.navigation.sm")
       continue;
-    const definition = defs.get(component.component);
+    // Every technology of a part has the place and the outline of the plain one.
+    const definition = defs.get(plainPartId(component.component));
     if (!definition || !catalog.get(component.component)) continue;
     const p = component.placement;
     // Edge leaves are separate animated nodes. A static model would seal open doors.
@@ -198,9 +200,9 @@ export function authoredTemplatePropulsion(
       continue;
     const drive = definition.family === "propulsion";
     const reactor = definition.kind === "reactor";
-    const id = reactor
-      ? definition.id
-      : (drive ? "drive." : "module.") + definition.id;
+    const prefix = reactor ? "" : drive ? "drive." : "module.";
+    const own = prefix + component.component,
+      id = kit?.has(own) ? own : prefix + definition.id;
     const local = kit?.get(id);
     if (local) {
       const [lo, hi] = definition.mount.envelopeM;

@@ -360,7 +360,7 @@ export function createNeonRoom(
         // Off, a tube is dull glass with a hint of its colour.
         for (let v = part.tube[0]; v < part.tube[1]; v++)
           for (let k = 0; k < 3; k++) {
-            const off = 0.16 + color[k] * 0.12;
+            const off = 0.37 + color[k] * 0.15;
             const on = 0.5 + color[k] * 0.5;
             tubeColors[v * 4 + k] = off + (on - off) * level;
           }

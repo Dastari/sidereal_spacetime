@@ -10,11 +10,14 @@ import type { Product } from "@sidereal/content/industry-core";
 import type { FactoryLayout } from "./conveyor-layout";
 import { compileNetwork, SETTLE, STILL_MAX } from "./conveyor-network";
 import {
+  addLanes,
+  lanesAtWork,
   stepFloor,
   type Bin,
   type Floor,
   type FloorState,
 } from "./factory-floor";
+import { MACHINE_SIZES, type MachineSize } from "@sidereal/content/factory";
 import { goodsOfStore, orderOpen } from "./factory-orders";
 
 export const TICK_MICROS = BigInt(TICK_MS) * 1000n;
@@ -23,8 +26,18 @@ export const STEP_BUDGET = 8000;
 /** The same for the timer of a line, which nobody waits for: a world step should not
  * wait for it either. A step costs more with every machine and belt, so a long line
  * goes on in more and smaller parts. About 25 ms for four machines, and for sixteen. */
-export const wakeBudget = ({ machines }: { machines: readonly unknown[] }) =>
-  Math.round((2000 * 4) / Math.max(4, machines.length));
+export const wakeBudget = ({
+  machines,
+}: {
+  machines: readonly { size: MachineSize }[];
+}) =>
+  Math.round(
+    (2000 * 4) /
+      Math.max(
+        4,
+        machines.reduce((n, m) => n + MACHINE_SIZES.indexOf(m.size) + 1, 0),
+      ),
+  );
 /** Long enough for any finite stock. */
 const FOREVER = 400 * 24 * 3600 * (1000 / TICK_MS);
 const PLANT_TICKS = 1000 / TICK_MS;
@@ -374,6 +387,7 @@ export function loadLine(
   const net = compileNetwork(layout);
   if (rest.belts.loads.length !== net.slots.length)
     throw Error("Factory save does not match its layout");
+  addLanes({ layout, state: rest });
   for (const plant of Object.values(rest.plants)) {
     // A changed recipe starts its batch again. Its materials are all still here.
     if (!plant.job || plant.job.revision === INDUSTRY_REVISION) continue;
@@ -406,13 +420,33 @@ export function loadLine(
 export const ticksBetween = (savedMicros: bigint, nowMicros: bigint) =>
   nowMicros > savedMicros ? Number((nowMicros - savedMicros) / TICK_MICROS) : 0;
 
-/** Ticks until a line comes to rest by itself, or undefined while that cannot
- * be told. The floor is used up: pass one that was loaded for this. */
-export function ticksToRest(
+/** What comes next for a line that nobody touches. The floor is used up: pass one that was
+ * loaded for this. */
+export function lookAhead(
   floor: Floor,
   budget = STEP_BUDGET,
-): number | undefined {
-  const { tick } = floor.state;
+): {
+  /** Ticks until it comes to rest by itself, or undefined while that cannot be told. */
+  rest?: number;
+  /** The lanes that draw power until then. One that only waits for goods, or for room, or that
+   * has no order, stands still and draws none. One that waits for power goes on asking for it. */
+  draws: Set<string>;
+} {
+  const { state } = floor,
+    { tick } = state;
+  const begun = lanesAtWork(state).filter((id) => state.plants[id]!.job);
   const run = advanceFloor(floor, FOREVER, { budget, untilIdle: true });
-  return run.idle ? run.lastChange - tick : undefined;
+  return {
+    ...(run.idle && { rest: run.lastChange - tick }),
+    draws: new Set([
+      ...begun,
+      ...run.finished.map(({ machine }) => machine),
+      ...lanesAtWork(state).filter(
+        (id) => !["starved", "blocked"].includes(state.status[id]!),
+      ),
+    ]),
+  };
 }
+/** Only the first of the two. */
+export const ticksToRest = (floor: Floor, budget?: number) =>
+  lookAhead(floor, budget).rest;

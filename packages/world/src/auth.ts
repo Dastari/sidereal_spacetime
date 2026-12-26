@@ -1,3 +1,4 @@
+import { waitForPlace, holdPlace } from "./player-line";
 import { placedContext, saveCharacter } from "./character-place";
 import { recoverConstructionPilotAuthority } from "./construction-pilot-authority";
 import {
@@ -70,6 +71,7 @@ export function registerSession(ctx: Context) {
         ? forever
         : BigInt(Math.floor(kind.expiresSeconds * 1e6)),
   };
+  if (row.game && waitForPlace(ctx, row)) return;
   if (ctx.db.authSession.connectionId.find(row.connectionId))
     ctx.db.authSession.connectionId.update(row);
   else ctx.db.authSession.insert(row);
@@ -118,7 +120,9 @@ export function bindGameSession(ctx: Context, args: { connectionId: string }) {
     game: true,
     expiresMicros,
   };
-  if (previous) ctx.db.authSession.connectionId.update(row);
+  if (waitForPlace(ctx, row)) return;
+  if (ctx.db.authSession.connectionId.find(row.connectionId))
+    ctx.db.authSession.connectionId.update(row);
   else ctx.db.authSession.insert(row);
   syncGameReadAccess(ctx.db, ctx.sender);
 }
@@ -158,30 +162,9 @@ export function requireGame(ctx: Context) {
     throw new SenderError("Game session authentication does not match");
   return kind;
 }
-export function gameAction<A>(
-  action: (ctx: Context, args: A) => void,
-  requireStanding = false,
-) {
+export function gameAction<A>(action: (ctx: Context, args: A) => void) {
   return (ctx: Context, args: A) => {
     requireGame(ctx);
-    if (requireStanding) {
-      const active = activeCharacterFor(ctx.db, ctx.sender);
-      const blocked = active
-        ? !!(
-            ctx.db.constructionTraversal.characterId.find(active.id) ||
-            ctx.db.constructionStairWalk.characterId.find(active.id)
-          )
-        : !!(
-            ctx.db.constructionTraversal.by_owner.filter(ctx.sender).next()
-              .value ||
-            ctx.db.constructionStairWalk.by_owner.filter(ctx.sender).next()
-              .value
-          );
-      if (blocked)
-        throw new SenderError(
-          "Finish active stair movement or finish/cancel the deck traversal before this action",
-        );
-    }
     action(ctx, args);
   };
 }
@@ -239,6 +222,8 @@ export function expireSessions(ctx: Context) {
       ctx.db.retiredIdentity.source.find(session.owner)
     ) {
       ctx.db.authSession.connectionId.delete(session.connectionId);
+      if (session.game) holdPlace(ctx, session.owner);
+      ctx.db.areaReady?.connectionId.delete(session.connectionId);
       affected.push(session.owner);
     }
   for (const owner of affected) {
@@ -458,8 +443,10 @@ export function acceptIdentityLink(
     receiptIdsJson: JSON.stringify(receipts.map((r) => r.id)),
   });
   // Revoke old sockets immediately; their stale reducers and views lose access.
-  for (const session of ctx.db.authSession.by_owner.filter(row.source))
+  for (const session of ctx.db.authSession.by_owner.filter(row.source)) {
     ctx.db.authSession.connectionId.delete(session.connectionId);
+    ctx.db.areaReady?.connectionId.delete(session.connectionId);
+  }
   syncGameReadAccess(ctx.db, row.source);
 }
 export function previousReceipt(ctx: Context, operationId: string) {

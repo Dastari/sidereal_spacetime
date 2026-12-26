@@ -120,8 +120,6 @@ function fixture() {
     couchSeat: table("characterId"),
     station: table("shipId"),
     constructionPilotSeat: table("characterId"),
-    constructionTraversal: table("characterId"),
-    constructionStairWalk: table("characterId"),
     constructionFlightReview: table("characterId"),
     constructionInstance: table("id"),
     constructionLocation: table("characterId"),
@@ -167,7 +165,7 @@ function fixture() {
   db.stationPlanHost.insert({
     stationId: STATION,
     planId: "keystone",
-    planRevision: 1,
+    planRevision: 3,
     stage: "testers",
   });
   let uuid = 0,

@@ -5,7 +5,7 @@
  * Everything can be taken out.
  */
 import { besideProduct, type Bill } from "@sidereal/content/industry-core";
-import { recipeOf, tanksOf, type Floor } from "./factory-floor";
+import { lanesOf, recipeOf, tanksOf, type Floor } from "./factory-floor";
 import { handRoom, handStock } from "./factory-orders";
 import {
   buildPlacesPolicy,
@@ -113,12 +113,21 @@ export function machineBox(
       sides.push(places.slice(i, i + ACROSS).map(() => side));
     }
   };
-  const recipe = recipeOf(floor.catalog, plant);
-  lay("in", [...Object.keys(recipe?.inputs ?? {}), ...tanks]);
-  lay("out", [
-    plant.target,
-    ...besideProduct(recipe, plant.size).map(([id]) => id),
+  const lanes = lanesOf(floor.state, machineId).map((id) => {
+    const lane = floor.state.plants[id]!;
+    return { lane, recipe: recipeOf(floor.catalog, lane) };
+  });
+  lay("in", [
+    ...lanes.flatMap(({ recipe }) => Object.keys(recipe?.inputs ?? {})),
+    ...tanks,
   ]);
+  lay(
+    "out",
+    lanes.flatMap(({ lane, recipe }) => [
+      lane.target,
+      ...besideProduct(recipe, lane.size).map(([id]) => id),
+    ]),
+  );
   if (!rows.length) return undefined;
   const { width, height, policy } = buildPlacesPolicy(
     MACHINE_BOX_KIND,

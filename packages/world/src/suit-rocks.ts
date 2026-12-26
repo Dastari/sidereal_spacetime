@@ -7,6 +7,8 @@ import {
   solidCells,
   type FieldReadDb,
 } from "./asteroid-fields";
+import { isGiantId } from "./giant-asteroids";
+import { solidBody } from "./rock-pieces";
 
 type Rocks = ReturnType<typeof fieldRocksAlong>;
 
@@ -15,7 +17,13 @@ export const rocksAround = (
   db: FieldReadDb,
   systemId: string,
   at: { x: number; y: number },
-): Rocks => fieldRocksAlong(db, systemId, at, at, EVA.bubbleM);
+): Rocks =>
+  fieldRocksAlong(db, systemId, at, at, EVA.bubbleM).filter(
+    (rock) =>
+      // Inside a giant asteroid the wall counts, not the circle round all of it.
+      !isGiantId(rock.id) ||
+      !!solidBody(rock.id, solidCells(db, rock), at, at, EVA.bubbleM),
+  );
 
 /** What a person can hold still against: the station, or a rock that is nearer. */
 export function nearestHold(

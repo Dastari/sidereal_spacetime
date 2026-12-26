@@ -81,8 +81,6 @@ function world() {
     droneArena: table("arenaId"),
     droneGroup: table("id", { by_arena: "arenaId" }),
     constructionLocation: table("characterId"),
-    constructionTraversal: table("characterId"),
-    constructionStairWalk: table("characterId"),
     stationDrone: table("id", { by_arena: "arenaId", by_group: "groupId" }),
     itemEffect: table("itemId"),
     itemRoll: table("itemId"),
@@ -109,7 +107,7 @@ function world() {
   db.stationPlanHost.insert({
     stationId: STATION,
     planId: "keystone",
-    planRevision: 1,
+    planRevision: 3,
     stage: "testers",
   });
   let uuid = 0;

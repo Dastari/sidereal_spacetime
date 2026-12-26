@@ -2,10 +2,7 @@ import { expect, it } from "vitest";
 import { stationWaysView, type StationWaysInput } from "./station-ways";
 import { questLead } from "./quest-lead";
 import { stationNextStep, stationWayTo } from "./station-map-service";
-import {
-  KEYSTONE_PAD_PLAN,
-  KEYSTONE_PLAN,
-} from "@sidereal/content/station-plan";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { KEYSTONE_SERVICES } from "@sidereal/content/station-services";
 import { canOccupyDeck } from "@sidereal/sim/construction-collision";
 import {
@@ -126,16 +123,13 @@ it("leads into the middle of a lift, and says so to somebody in its doors", () =
 });
 
 it("keeps the way from the hangars through the mess free of tables", () => {
-  const pads = stationStructure(
-      KEYSTONE_PAD_PLAN.id,
-      KEYSTONE_PAD_PLAN.revision,
-    )!,
+  const pads = stationStructure(KEYSTONE_PLAN.id, KEYSTONE_PLAN.revision)!,
     frame = stationDeckFrame(pads, "k", 2, {
       doors: new Set(pads.plan.doors.map(({ id }) => id)),
     })!,
     way = stationWayTo(
       {
-        station: { ...station, planRevision: KEYSTONE_PAD_PLAN.revision },
+        station: { ...station, planRevision: KEYSTONE_PLAN.revision },
         ...{ deck: 2, x: 77, y: 17 },
       },
       "general",
@@ -158,7 +152,7 @@ it("keeps the way from the hangars through the mess free of tables", () => {
 });
 
 it("leads back to the ship in its own hangar", () => {
-  const plan = KEYSTONE_PAD_PLAN,
+  const plan = KEYSTONE_PLAN,
     lead = (deck: number, x: number, y: number) =>
       questLead({
         target: { kind: "station", planId: "tumbe" },

@@ -120,7 +120,8 @@ const RIG_UNIT = 1 / 32;
 function reversePorts(scene: Scene, parent: TransformNode) {
   const mesh = new Mesh("eva-reverse-ports", scene);
   const material = new StandardMaterial("eva-port-shell", scene);
-  material.maxSimultaneousLights = 2;
+  // Keep the standard four-light budget during the hidden pack's first
+  // readiness pass. EVA sees the sun, fill and both character lights (#1904).
   material.specularColor.setAll(0.12);
   const palette = ports.colors.map((c) => Color3.FromHexString(c));
   const data = new VertexData(),

@@ -23,7 +23,7 @@ import { stationPlaceOf } from "./station-visit";
 import { rackInReach } from "./station-racks";
 
 const STATION = "keystone-test";
-const station = stationStructure("keystone", 1)!;
+const station = stationStructure("keystone", 3)!;
 const racks = stationRacks(station);
 const GUNS = "armoury/rack.gun-1";
 let world: WorldTestContext;
@@ -242,7 +242,7 @@ beforeEach(() => {
       operationId: op(),
       stationId: STATION,
       planId: "keystone",
-      planRevision: 1,
+      planRevision: 3,
       systemId: system!.id,
       name: "Keystone",
       factionId: "",

@@ -46,7 +46,7 @@ import { STATION_WORKS } from "@sidereal/content/shop-works";
 import { shipName } from "@sidereal/content/display-names";
 import { SKILLS } from "@sidereal/content/progression";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import { STATION_JOBS } from "@sidereal/content/station-jobs";
+import { jobWages, STATION_JOBS } from "@sidereal/content/station-jobs";
 import { shipPictureFile } from "@sidereal/content/ship-pictures";
 import { YARD_SHIPS } from "@sidereal/content/yard-ships";
 import { OWN_STATION } from "@sidereal/content/own-station";
@@ -95,7 +95,11 @@ import {
   stationPowerAnswers,
   type StationSectionState,
 } from "@sidereal/sim/station-sections";
-import { hostedStation, stationToWing } from "@sidereal/sim/station-structure";
+import {
+  hostedStation,
+  stationToWing,
+  wingToStation,
+} from "@sidereal/sim/station-structure";
 import { activeCharacter } from "./character-roster";
 import { createOperationId } from "./operation-id";
 import { pictureOfExterior } from "./ship-picture";
@@ -357,7 +361,14 @@ interface ShopHost {
   /** Set while a talk with whoever serves here waits behind the goods. */
   talk?(): (() => void) | undefined;
   /** What this counter does besides selling. */
-  service?(shopId: string): ShopFront["service"];
+  service?(shopId: string):
+    | {
+        label: string;
+        short: string;
+        /** Why not is said in the window, like a refused order. */
+        run(): Promise<unknown>;
+      }
+    | undefined;
   invalidate(): void;
   /** The server took the order: something was bought here. */
   bought?(shopId: string): void;
@@ -367,7 +378,7 @@ interface ShopHost {
 function frontOf(
   connection: DbConnection,
   shop: StationShop,
-  host?: Pick<ShopHost, "talk" | "service">,
+  host?: Pick<ShopHost, "talk">,
 ): Omit<ShopFront, "pending" | "notice"> & {
   row?: { stationId: string; open: boolean; testCredits: boolean };
 } {
@@ -392,7 +403,6 @@ function frontOf(
       (row ? shutText(connection, row, shop) : "Too far from the counter"),
     connected: connection.isActive && !!actor?.connected,
     talk: host?.talk?.(),
-    service: host?.service?.(shop.id),
   };
 }
 /** One order at a time, and what came of the last one. */
@@ -636,6 +646,44 @@ export function openStationShopService(
   };
   const orders = createOrders(connection, host);
   const order = orders.send;
+  // The shop row can leave the view while its window is still open. Remember
+  // which station to use when giving directions back to the counter.
+  const service = host.service?.(shop.id);
+  const stationId = service && frontOf(connection, shop).row?.stationId;
+  const directions = () => {
+    const spot = host.spot?.(),
+      here = [...connection.db.visibleStations.iter()].find(
+        (s) => s.stationId === stationId,
+      ),
+      station = here && hostedStation(here),
+      layout = station && shopLayout(station, shop!),
+      wing = station?.plan.wings.find((w) => w.id === layout?.wing);
+    if (!spot || !layout || !wing || spot.deck !== layout.deck) return;
+    let nearest = Infinity,
+      way = "";
+    for (const desk of layout.desks) {
+      if (desk.service !== "shop") continue;
+      const [x, y] = wingToStation(wing, desk.at),
+        dx = x - spot.x,
+        dy = y - spot.y,
+        distance = Math.hypot(dx, dy);
+      if (distance >= nearest) continue;
+      nearest = distance;
+      const turn = Math.round((Math.atan2(dx, dy) * 4) / Math.PI);
+      way = [
+        "north",
+        "north-east",
+        "east",
+        "south-east",
+        "south",
+        "south-west",
+        "west",
+        "north-west",
+      ][(turn + 8) % 8]!;
+    }
+    if (way && nearest >= 1)
+      return `Go to the counter, ${Math.round(nearest)} m ${way}.`;
+  };
 
   /** The player's ships at this station, the newest last. */
   const moored = (stationId?: string) =>
@@ -664,7 +712,7 @@ export function openStationShopService(
         : []),
       ...(patrol
         ? [
-            `A patrol for the ${here.find((s) => s.id === patrol.shopId)!.name} pays ${moneyText(CREDITS, patrol.pay.credits)} every ${patrol.waitMs / 60_000} minutes.`,
+            `A patrol for the ${here.find((s) => s.id === patrol.shopId)!.name} pays ${moneyText(CREDITS, jobWages(patrol).credits)} every ${patrol.waitMs / 60_000} minutes.`,
           ]
         : []),
       "Every shop also buys what you find or make, if it sells the same.",
@@ -804,9 +852,19 @@ export function openStationShopService(
         ];
       },
     );
+    const { pending, notice } = orders.state();
+    const way =
+      service &&
+      notice?.text.includes("Go to the counter first") &&
+      directions();
     return {
       ...front,
-      ...orders.state(),
+      pending,
+      notice: way ? { text: way, tone: "danger" } : notice,
+      service: service && {
+        ...service,
+        run: () => void order("", service.run),
+      },
       buysOre: shop!.wants?.includes("iron-ore"),
       goods: [
         ...offers.map(({ offer, definition }) => ({

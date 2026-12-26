@@ -233,6 +233,33 @@ const slotOf = (
   return purity(trim) > purity(secondary) ? "trim" : "secondary";
 };
 
+/** The crystal, its dark bands and its lamps use one hue, even when the power changes.
+ * Use the ship's primary light for the other finishes, including the blue-green crystal fleet. */
+export function shieldEmitterLight(theme: ShipThemeId): RGB {
+  switch (theme) {
+    case "industrial":
+      return [1, 0.38, 0.018];
+    case "riftjack":
+      return [1, 0.089, 0.009];
+    case "federation":
+      return [0.23, 0.58, 1];
+    case "security":
+      return [1, 1, 1];
+    case "aurelian":
+      return [0.43, 0.115, 1];
+    default:
+      return SHIP_THEMES[theme].slots.emit_a.colour;
+  }
+}
+
+/** Keep each emitter's lights separate from ordinary lamps that use the same kit slots. */
+export function shieldEmitterSurface(piece: string, name: string) {
+  return (
+    piece.startsWith("module.shield-emitter.") &&
+    /^(?:blue|emit_[ab])(?:[@~]|$)/.test(name)
+  );
+}
+
 const paints = new Map<ShipThemeId, ShipStructurePaint>();
 /** The colour of a surface, or undefined when the model's usual paint stays. */
 export function componentPaint(
@@ -240,6 +267,10 @@ export function componentPaint(
   piece: string,
   surface: string,
 ): RGB | undefined {
+  if (shieldEmitterSurface(piece, surface) && surface.startsWith("blue")) {
+    const [r, g, b] = shieldEmitterLight(theme);
+    return [r * 0.57, g * 0.57, b * 0.57];
+  }
   if (!themeWearsParts(theme)) return;
   const inside = insideOf(piece, surface);
   if (inside && !BLACK_AND_YELLOW.has(theme))

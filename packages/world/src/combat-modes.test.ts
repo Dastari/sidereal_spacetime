@@ -71,8 +71,6 @@ function fixture(weapon: string, mateAt: [number, number] = [0, 3]) {
     couchSeat: table("characterId"),
     station: table("shipId"),
     inventoryItem: table("id", { by_character: "characterId" }),
-    constructionTraversal: table("characterId"),
-    constructionStairWalk: table("characterId"),
     combatAim: table("characterId"),
     weaponEnergy: table("itemId"),
     combatImpact: table("characterId"),

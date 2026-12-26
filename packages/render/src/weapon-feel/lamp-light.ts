@@ -1,4 +1,5 @@
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import { Quaternion } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { Scene } from "@babylonjs/core/scene";
@@ -38,24 +39,58 @@ export function createLampLight(scene: Scene, lights: WeaponLights) {
     heat = 0,
     empty = false,
     told = false;
+  // Optional parts in the modular weapons. These follow the same heat and ammunition
+  // as the existing lamps, including a model swap while the gun is cooling.
+  let vent: TransformNode | undefined, rounds: TransformNode | undefined;
+  let cores: PBRMaterial[] = [];
   const idleEnd = lampClipSeconds(lights, "idle");
   const show = () => {
     const settings = weaponFeelSettings(scene);
+    if ((vent || cores.length) && lights.heat) {
+      const threshold = lights.heat.showAt;
+      const opening = Math.max(
+        0,
+        Math.min(1, (heat - threshold) / (1 - threshold)),
+      );
+      // Each origin is on the rear edge of its own cover. The core stays seated.
+      const angle = settings.reducedMotion ? 0 : opening * 0.162;
+      if (vent?.rotationQuaternion)
+        Quaternion.RotationYawPitchRollToRef(
+          0,
+          angle,
+          0,
+          vent.rotationQuaternion,
+        );
+      else if (vent) vent.rotation.x = angle;
+      for (const core of cores) {
+        // Only the rotor carries an emissive gradient. Its UV runs from hub to muzzle.
+        const ramp = core.emissiveTexture;
+        if (ramp && "uOffset" in ramp) ramp.uOffset = (opening - 1) * 0.85;
+        setGlowStrength(
+          core,
+          opening * (flashReduced(settings) ? 0.75 : 1.65) * (ramp ? 2 / 3 : 1),
+        );
+      }
+    }
+    if (rounds) rounds.setEnabled(!told);
     const resting = !clip && !empty && idleEnd > 0 && !settings.reducedMotion;
     for (const { material, channel, authored, glass } of lamps) {
       // Every time, because a new outfit repaints the item.
-      material.emissiveColor.scaleToRef(LAMP_GLASS, glass);
+      const spent = told && material.name.endsWith("@charge");
+      material.emissiveColor.scaleToRef(spent ? 0.003 : LAMP_GLASS, glass);
       material.albedoColor = glass;
       setGlowStrength(
         material,
-        authored *
-          lampLevel(lights, channel, {
-            clip: resting ? "idle" : clip,
-            seconds: resting ? idle % idleEnd : since,
-            heat,
-            empty,
-            reducedFlashing: flashReduced(settings),
-          }),
+        spent
+          ? 0
+          : authored *
+              lampLevel(lights, channel, {
+                clip: resting ? "idle" : clip,
+                seconds: resting ? idle % idleEnd : since,
+                heat,
+                empty,
+                reducedFlashing: flashReduced(settings),
+              }),
       );
     }
   };
@@ -71,10 +106,20 @@ export function createLampLight(scene: Scene, lights: WeaponLights) {
     /** The model now standing for the gun; call again when another detail level replaces it. */
     bind(root: TransformNode) {
       keyed.add(root);
+      const nodes = root.getDescendants();
+      vent = nodes.find((n) => n.name === "vent") as TransformNode | undefined;
+      rounds = nodes.find((n) => n.name === "rounds") as
+        TransformNode | undefined;
       const found = new Set<PBRMaterial>();
       for (const mesh of root.getChildMeshes())
         if (mesh.material instanceof PBRMaterial) found.add(mesh.material);
+      cores = [...found].filter((m) => m.name.endsWith("@core"));
+      for (const core of cores) {
+        markPulsing(core);
+        core.emissiveColor.set(1, 0.16, 0.012);
+      }
       lamps = [...found].flatMap((material) => {
+        if (material.name.endsWith("@core")) return [];
         const channel =
           LAMP_CHANNEL[/^slot:([a-z_]+)@/.exec(material.name)?.[1] ?? ""];
         if (channel) markPulsing(material);
@@ -111,6 +156,8 @@ export function createLampLight(scene: Scene, lights: WeaponLights) {
     dispose() {
       scene.onBeforeRenderObservable.remove(observer);
       lamps = [];
+      cores = [];
+      vent = rounds = undefined;
     },
   };
 }

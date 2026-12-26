@@ -31,7 +31,15 @@ import {
 import { setGlowStrength } from "../glow-strength";
 import { applySurfaceFinish } from "../molded-plastic";
 import { GAME_PBR_LIGHT_LIMIT, setPbrLightBudget } from "../pbr-light-budget";
-import { fleetMaterialChannel } from "../prefab-ship/fleet-components";
+import { technologyOf } from "@sidereal/content/technology";
+import type { TechnologyPiece } from "@sidereal/content/technology-art";
+import { MachineState } from "../machine-state";
+import { playback, type Playback } from "../orbital-motion";
+import {
+  fleetBytes,
+  fleetModel,
+  fleetMaterialChannel,
+} from "../prefab-ship/fleet-components";
 import {
   componentMatrix,
   GLTF_TO_ZUP,
@@ -97,6 +105,7 @@ export interface JumpPart {
   readonly nodes: readonly JumpPartNode[];
   readonly thinGroups?: readonly ThinGroup[];
   readonly lamp: PBRMaterial;
+  readonly meniscus?: PBRMaterial;
   readonly ball: StandardMaterial;
 }
 
@@ -176,12 +185,15 @@ const nameOf = (mesh: AbstractMesh) =>
 /** A drive, a tank or the canister in the paint of its ship. */
 export async function loadJumpPart(
   scene: Scene,
-  file: string,
+  file: string | TechnologyPiece,
   theme: ShipPrefabDocumentV1["theme"],
   parent: TransformNode,
   gone: () => boolean,
 ): Promise<JumpPart | undefined> {
-  const asset = await LoadAssetContainerAsync(file, scene, {
+  const bytes =
+    typeof file === "string" ? file : await fleetBytes(file.sha256, file.bytes);
+  if (gone()) return;
+  const asset = await LoadAssetContainerAsync(bytes, scene, {
     pluginExtension: ".glb",
     pluginOptions: { gltf: { createInstances: false } },
   });
@@ -189,7 +201,10 @@ export async function loadJumpPart(
     asset.dispose();
     return;
   }
-  const root = new TransformNode(`jump:${file}`, scene),
+  const root = new TransformNode(
+      `jump:${typeof file === "string" ? file : file.id}`,
+      scene,
+    ),
     lit = new PBRMaterial("jump:paint", scene),
     unused = new PBRMaterial("jump:unused", scene),
     lamp = new PBRMaterial("jump:lamp", scene),
@@ -201,7 +216,7 @@ export async function loadJumpPart(
   setPbrLightBudget(lit, GAME_PBR_LIGHT_LIMIT);
   applySurfaceFinish(lit, "plastic-colour");
   lamp.albedoColor = LIGHT.scale(0.25);
-  lamp.emissiveColor = LIGHT;
+  lamp.emissiveColor = LIGHT.clone();
   lamp.metallic = 0;
   lamp.roughness = 0.4;
   // Thick clear glass: nearly nothing in the middle, a pale edge, a sharp highlight.
@@ -241,6 +256,14 @@ export async function loadJumpPart(
   // The ship's glow asks for one colour of a whole mesh: the edge would lift the black, the vapour would shine.
   for (const material of [ball, puff])
     Object.assign(material, { emissiveIntensity: 0 });
+  const meniscus = asset.meshes.some((m) => m.name === "drift")
+    ? lamp.clone("jump:fuel-edge")
+    : undefined;
+  if (meniscus) {
+    lamp.emissiveColor = new Color3(0.005, 0.125, 0.83);
+    lamp.albedoColor = new Color3(0.005, 0.024, 0.1);
+    meniscus.emissiveColor = new Color3(0.32, 0.76, 1);
+  }
   const own: Record<string, Material> = {
     light: lamp,
     glass_dark: glass,
@@ -318,7 +341,8 @@ export async function loadJumpPart(
         }
       made = [];
       for (const [key, meshes] of groups) {
-        const mine = own[key];
+        const mine =
+          kind === "drift" && key === "light" && meniscus ? meniscus : own[key];
         for (const mesh of bake(
           `jump:${source.name}`,
           meshes,
@@ -380,9 +404,10 @@ export async function loadJumpPart(
   asset.dispose();
   for (const material of [...paint.values(), unused]) material.dispose();
   root.onDisposeObservable.addOnce(() => {
+    meniscus?.dispose();
     for (const material of [lit, lamp, glass, puff, ball]) material.dispose();
   });
-  return { root, nodes, thinGroups, lamp, ball };
+  return { root, nodes, thinGroups, lamp, ball, meniscus };
 }
 
 /** One drive with its clips, its lamps and the light round its ball. */
@@ -392,6 +417,7 @@ export function createJumpDriveModel(
   size: "lg" | "xl",
   theme: ShipPrefabDocumentV1["theme"],
   files = FILES,
+  model?: TechnologyPiece,
 ) {
   const lens = createJumpLens(scene),
     middle = new Vector3(),
@@ -406,7 +432,7 @@ export function createJumpDriveModel(
     disposed = false;
   const ready = loadJumpPart(
     scene,
-    `${files}jump-drive.${size}.glb`,
+    model ?? `${files}jump-drive.${size}.glb`,
     theme,
     parent,
     () => disposed,
@@ -422,7 +448,7 @@ export function createJumpDriveModel(
       return !part || since < BLEND_USUAL_S + 1;
     },
     show(
-      moment: JumpDriveMoment,
+      moment: JumpDriveMoment & { hot?: boolean },
       dt: number,
       {
         still = false,
@@ -446,6 +472,8 @@ export function createJumpDriveModel(
       for (const key of ["glow", "rim", "bend"] as const)
         light[key] += (moment[key] - light[key]) * follow;
       setGlowStrength(part.lamp, light.glow);
+      if (moment.hot) part.lamp.emissiveColor.set(1, 0.21, 0.025);
+      else part.lamp.emissiveColor.copyFrom(LIGHT);
       part.ball.emissiveColor
         .copyFrom(LIGHT)
         .scaleInPlace(Math.min(1, light.rim * 0.8));
@@ -498,7 +526,68 @@ type Built = ReturnType<typeof builtJumpParts>;
 const NOTHING: Built = {};
 const NONE: readonly string[] = [];
 
+export function jumpUpgrade(component?: string) {
+  const pin = component && fleetModel(component);
+  return pin && technologyOf(pin.id) > 1 ? pin : undefined;
+}
+
+export function showTank(
+  tank: JumpPart,
+  fuel: number,
+  machine: MachineState,
+  seconds: number,
+) {
+  const broken = machine.phase === "broken";
+  const off = broken || machine.phase === "off";
+  const hot = machine.phase === "overloaded";
+  const shake = Math.sin(seconds * 9);
+  poseJumpPart(tank, "fill", fuel);
+  const intensity = off
+    ? 0
+    : machine.speed * (hot ? 1.3 : machine.damage ? 0.36 + 0.14 * shake : 0.55);
+  if (tank.meniscus) {
+    setGlowStrength(tank.meniscus, intensity * 1.7);
+    if (hot) tank.lamp.emissiveColor.set(1, 0.14, 0.009);
+    else tank.lamp.emissiveColor.set(0.005, 0.125, 0.83);
+  }
+  setGlowStrength(tank.lamp, intensity);
+  // The header unseats under pressure and the valve comes loose on failure.
+  for (const { name, node } of tank.nodes) {
+    if (!node) continue;
+    if (name === "valve") {
+      node.setEnabled(!broken);
+      const turn = off
+        ? 0
+        : machine.damage
+          ? 0.65 + 0.1 * shake
+          : machine.open + 0.12 * Math.sin(seconds * 2);
+      Quaternion.RotationYawPitchRollToRef(
+        turn,
+        machine.damage * 0.8,
+        0,
+        node.rotationQuaternion!,
+      );
+      node.position.y += hot ? 0.055 + 0.025 * shake : machine.damage * 0.09;
+    }
+    if (name === "drift" && !off)
+      node.position.y +=
+        0.009 *
+        Math.sin(seconds * (hot ? 9 : 3)) *
+        machine.speed *
+        Math.min(1, fuel * 8);
+    if (name === "level" || name === "drift")
+      node.setEnabled(!broken && fuel > 0);
+  }
+  // Keep a foot of the damaged tray on the deck as it tips.
+  const tilt = broken ? 0.16 : machine.damage * 0.055;
+  tank.root.rotation.z = tilt;
+  tank.root.position.y = 0.75 * Math.sin(tilt);
+}
+
 export function createShipJumpDrive(scene: Scene, parent: TransformNode) {
+  const defaults = playback();
+  let tanker = new MachineState(),
+    motor = new MachineState();
   let home: TransformNode | undefined,
     ship: ShipPrefabDocumentV1 | undefined,
     size: string | undefined = "",
@@ -518,6 +607,8 @@ export function createShipJumpDrive(scene: Scene, parent: TransformNode) {
     tank?.root.dispose();
     home = ship = drive = tank = undefined;
     drivePlace = tankPlace = undefined;
+    tanker = new MachineState();
+    motor = new MachineState();
     size = last = "";
   };
   function stand({ at, facing }: JumpPartPlace, doc: ShipPrefabDocumentV1) {
@@ -551,6 +642,7 @@ export function createShipJumpDrive(scene: Scene, parent: TransformNode) {
       bend = true,
       person?: Vector3,
       gone: readonly string[] = NONE,
+      controls: Playback = defaults,
     ): boolean {
       const had = !!home?.isEnabled();
       if (on && builtOf !== on.doc) {
@@ -588,15 +680,19 @@ export function createShipJumpDrive(scene: Scene, parent: TransformNode) {
             drive = createJumpDriveModel(
               scene,
               (drivePlace = stand(place.drive, on.doc)),
-              place.size as "lg" | "xl",
+              (built.drive?.component.split(".").at(-1) ?? place.size) as
+                "lg" | "xl",
               theme,
+              FILES,
+              jumpUpgrade(built.drive?.component),
             );
             drive.ready.catch(lost);
           }
           if (place.tank)
             loadJumpPart(
               scene,
-              `${FILES}quantum-tank.${holds}.glb`,
+              jumpUpgrade(built.tank?.component) ??
+                `${FILES}quantum-tank.${holds}.glb`,
               theme,
               (tankPlace = stand(place.tank, on.doc)),
               () => disposed || home !== under,
@@ -614,28 +710,71 @@ export function createShipJumpDrive(scene: Scene, parent: TransformNode) {
         state.phase === "charging" && state.charge < 1 && step > 0 && step < 0.3
           ? charge + step * (1 - Math.exp(-6 * dt))
           : state.charge;
+      // A drive-only projection can precede the ship power rows on entry.
+      const feed =
+        state.dark && controls.state !== "off"
+          ? { ...controls, state: "off" as const }
+          : controls;
+      motor.advance(feed, built.drive && "mount:" + built.drive.id, dt);
+      tanker.advance(feed, built.tank && "mount:" + built.tank.id, dt);
+      const destroyed = state.destroyed || motor.phase === "broken";
       // Whoever comes later finds it broken; whoever is there sees it break, once.
-      breaking = !state.destroyed
+      breaking = !destroyed
         ? 0
         : last && had
           ? Math.min(1, breaking + dt / BREAKS)
           : 1;
+      const hot = motor.phase === "overloaded" && !destroyed;
       const moment = jumpDriveMoment(
-          { ...state, charge, breaking },
+          {
+            ...state,
+            charge,
+            breaking,
+            destroyed,
+            damaged: state.damaged || motor.phase === "damaged",
+            dark: state.dark || motor.phase === "off",
+            ...(hot
+              ? { phase: "cooldown", part: 0.5 }
+              : motor.phase === "off"
+                ? { phase: "standby", damaged: false }
+                : {}),
+          },
           seconds,
           still,
         ),
         now = `${moment.clip}:${moment.t.toFixed(4)}:${state.fuel.toFixed(3)}:${!!tank}:${bend}:${driveSeen}:${tankSeen}`;
-      if (now === last && had && !drive?.settling) {
+      const animatedTank =
+        !!tank &&
+        !still &&
+        tanker.phase !== "off" &&
+        tanker.phase !== "broken" &&
+        (tanker.damage > 0 ||
+          (built.tank && technologyOf(built.tank.component) > 1));
+      const signature = `${now}:${motor.phase}:${tanker.phase}:${motor.speed}:${tanker.speed}:${tanker.damage}`;
+      if (
+        signature === last &&
+        had &&
+        !animatedTank &&
+        !hot &&
+        !drive?.settling
+      ) {
         drive?.look();
         return false;
       }
-      last = now;
-      drive?.show(moment, dt, { still, bend, person });
-      if (tank) {
-        poseJumpPart(tank, "fill", state.fuel);
-        tank.lamp.emissiveIntensity = 0.55;
-      }
+      last = signature;
+      drive?.show(
+        hot
+          ? {
+              ...moment,
+              hot,
+              glow: 1.2,
+              t: still ? 0.5 : 0.5 + 0.28 * Math.sin(seconds * 3),
+            }
+          : moment,
+        dt,
+        { still, bend, person },
+      );
+      if (tank) showTank(tank, state.fuel, tanker, still ? 0 : seconds);
       return true;
     },
     get bending() {

@@ -195,24 +195,6 @@ it("cannot step off the side of a collar", () => {
   }
 });
 
-it("walks round a ship in a hangar and in through its open door only", () => {
-  const ship = berthed("H2", "fed.m.heron-fleet");
-  const entry = ship.model.entries.find(({ id }) => id === ship.entryId)!;
-  const out = (m: number) =>
-    shipToStation(ship.pose, [
-      entry.hatch[0] + entry.normal[0] * m,
-      entry.hatch[1] + entry.normal[1] * m,
-    ]);
-  const { board } = walkTo(ship, out(2.5), [out(-1)]);
-  expect(board?.entry.id).toBe(ship.entryId);
-  const shut = { ...ship, openEntries: new Set<string>() };
-  const blocked = walkTo(shut, out(2.5), [out(-1)], 40);
-  expect(blocked.board).toBeUndefined();
-  expect(
-    Math.hypot(blocked.at[0] - out(0)[0], blocked.at[1] - out(0)[1]),
-  ).toBeGreaterThan(0.29);
-});
-
 it("does not take a walker aboard who is on the way out", () => {
   const ship = berthed("N2", "fed.s.wren");
   const entry = ship.model.entries.find(({ id }) => id === ship.entryId)!;

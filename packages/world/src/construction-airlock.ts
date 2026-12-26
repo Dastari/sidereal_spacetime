@@ -393,9 +393,7 @@ function validDriver(
     row.driveExpiresMicros <= ctx.timestamp.microsSinceUnixEpoch ||
     !consumeInputControl(ctx, actor.id) ||
     !auth.canConsume(ctx, row.owner) ||
-    ctx.db.couchSeat.characterId.find(actor.id) ||
-    ctx.db.constructionTraversal.characterId.find(actor.id) ||
-    ctx.db.constructionStairWalk.characterId.find(actor.id)
+    ctx.db.couchSeat.characterId.find(actor.id)
   )
     return false;
   try {
@@ -798,9 +796,7 @@ export function ownNativeAirlocks(
     presence?.owner.isEqual(ctx.sender) &&
     session?.owner.isEqual(ctx.sender) &&
     session.game &&
-    !ctx.db.couchSeat.characterId.find(actor!.id) &&
-    !ctx.db.constructionTraversal.characterId.find(actor!.id) &&
-    !ctx.db.constructionStairWalk.characterId.find(actor!.id)
+    !ctx.db.couchSeat.characterId.find(actor!.id)
   );
   const { document, plan } = verified(ctx, row, compile);
   const canService = (doorId: string) =>

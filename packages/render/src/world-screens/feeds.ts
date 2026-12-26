@@ -41,8 +41,6 @@ const lensFor = (fov: number, shape: number) =>
 export const FEED_GAP_MS = 70;
 /** Between two pictures of the camera on the large part, and on the small ones. */
 export const FEED_EVERY_MS = { main: 250, small: 500 } as const;
-/** A camera that nobody saw for so long gives its picture back. */
-const FORGET_MS = 20_000;
 
 /** One camera that is on a glass in view. */
 export interface WantedFeed {
@@ -146,13 +144,11 @@ interface Feed extends Turn {
   shape: number;
   texture: RenderTargetTexture;
   eye: FreeCamera;
-  wantedAt: number;
   size: keyof typeof FEED_PX;
   /** The picture of another size, until there is a new one. */
   before?: RenderTargetTexture;
   /** A picture is on it. */
   drawn: boolean;
-  pictures: number;
   /** Where the lens points: it follows slowly. */
   aim?: Aim;
 }
@@ -194,8 +190,8 @@ export function createCameraFeeds(
     eye.minZ = 0.2;
     texture.activeCamera = eye;
     return {
-      ...{ id, camera, shape, texture, eye, size, everyMs: 0, wantedAt: 0 },
-      ...{ drawnAt: -Infinity, drawn: false, pictures: 0 },
+      ...{ id, camera, shape, texture, eye, size, everyMs: 0 },
+      ...{ drawnAt: -Infinity, drawn: false },
     };
   }
   function drop(feed: Feed) {
@@ -231,7 +227,7 @@ export function createCameraFeeds(
         return eye.isInFrustum(mesh);
       });
       // A shader that is missing is asked for now and drawn when it is there.
-      ready = feed.pictures > 0 || texture.isReadyForRendering();
+      ready = texture.isReadyForRendering();
       if (ready) withoutSeePlayer(scene, () => texture.render());
       texture.renderList = [];
     });
@@ -239,7 +235,11 @@ export function createCameraFeeds(
   }
   return {
     /** Before the scene is drawn. True when a camera got a new picture. */
-    frame(wanted: readonly WantedFeed[], now: number): boolean {
+    frame(
+      wanted: readonly WantedFeed[],
+      now: number,
+      held: ReadonlySet<RenderTargetTexture> = new Set(),
+    ): boolean {
       // One camera on two glasses has the larger picture, at the faster pace.
       const sizes = new Map<string, { of: WantedFeed; size: Feed["size"] }>();
       for (const of of wanted) {
@@ -262,15 +262,23 @@ export function createCameraFeeds(
             old.eye.dispose();
           }
         }
-        feed.wantedAt = now;
+        if (feed.drawn && feed.before && !held.has(feed.before)) {
+          feed.before.dispose();
+          feed.before = undefined;
+        }
         feed.everyMs =
           size === "small" ? FEED_EVERY_MS.small : FEED_EVERY_MS.main;
       }
       for (const feed of feeds.values())
-        if (now - feed.wantedAt > FORGET_MS) drop(feed);
+        if (
+          !sizes.has(feed.id) &&
+          !held.has(feed.texture) &&
+          !(feed.before && held.has(feed.before))
+        )
+          drop(feed);
       if (now - lastAt < FEED_GAP_MS) return false;
       const next = nextFeed(
-        [...feeds.values()].filter(({ wantedAt }) => wantedAt === now),
+        [...feeds.values()].filter(({ id }) => sizes.has(id)),
         now,
       );
       if (!next) return false;
@@ -284,9 +292,7 @@ export function createCameraFeeds(
       }
       next.drawnAt = now;
       next.drawn = true;
-      next.before?.dispose();
-      next.before = undefined;
-      next.pictures++;
+
       pictures++;
       spentMs += performance.now() - started;
       return true;

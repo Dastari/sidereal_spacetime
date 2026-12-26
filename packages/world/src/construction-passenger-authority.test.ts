@@ -132,10 +132,7 @@ function fixture() {
     authSession: "id",
     couchSeat: "characterId",
     constructionPilotSeat: "characterId",
-    constructionStairWalk: "characterId",
-    constructionTraversal: "characterId",
     constructionFlightReview: "characterId",
-    constructionReviewOrigin: "characterId",
     station: "shipId",
     input: "characterId",
     inventoryItem: "id",
@@ -450,10 +447,6 @@ test("crew presentation shows only other bodies on the viewer's own admitted dec
   });
   expect(visibleCrewPresentation(f.ctx)).toEqual([]);
   f.db.constructionLocation.characterId.update(location);
-  // A body on a stair or ladder is owned by those projections, not this one.
-  f.db.constructionStairWalk.insert({ characterId: "passenger" });
-  expect(visibleCrewPresentation(f.ctx)).toEqual([]);
-  f.db.constructionStairWalk.characterId.delete("passenger");
   expect(visibleCrewPresentation(f.ctx)).toHaveLength(1);
   // Back home: visibility ends for both.
   f.db.character.id.update(home.character);
@@ -637,10 +630,6 @@ test("other decks and malformed individual bodies never erase valid current-deck
   });
   addPhysicalCrew(f, "missing-body");
   f.db.character.id.delete("missing-body");
-  addPhysicalCrew(f, "on-stairs");
-  f.db.constructionStairWalk.insert({ characterId: "on-stairs" });
-  addPhysicalCrew(f, "in-transit");
-  f.db.constructionTraversal.insert({ characterId: "in-transit" });
   expect(currentInteriorCrew(f.ctx).map((r) => r.characterId)).toEqual([
     "captain",
     "valid-peer",

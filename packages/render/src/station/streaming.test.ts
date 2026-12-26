@@ -15,12 +15,12 @@ import { stationRoomsAhead } from "./near-rooms";
 import { createStationView } from "./station-view";
 import { createStationAhead } from "./ahead";
 import type { StationVessel } from "./vessel";
-import { berthDoorstep } from "@sidereal/sim/station-doorstep";
+import { berthDoorDeck, berthDoorstep } from "@sidereal/sim/station-doorstep";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { berthFrame } from "@sidereal/sim/station-docking";
 
-const KEYSTONE = { id: "k", planId: "keystone", planRevision: 1 };
-const station = stationStructure("keystone", 1)!;
+const KEYSTONE = { id: "k", planId: "keystone", planRevision: 3 };
+const station = stationStructure("keystone", 3)!;
 const hq = station.plan.rooms.find(({ id }) => id === "hq")!;
 const inHq: [number, number] = [
   (hq.rect[0] + hq.rect[2]) / 2,
@@ -341,9 +341,10 @@ it("shows the room behind the hatch to somebody in the tube of a docked ship", (
 });
 
 it("knows the place inside every berth, and none for somebody in space", () => {
-  for (const { id, room } of station.plan.berths) {
-    const at = berthDoorstep(station, id);
-    if (at) expect(station.roomAt(2, ...at)?.id, id).toBe(room);
+  for (const { id, room, hangar } of station.plan.berths) {
+    const at = berthDoorstep(station, id),
+      deck = berthDoorDeck(station, id);
+    if (at) expect(station.roomAt(deck, ...at)?.id, id).toBe(hangar ?? room);
   }
   expect(berthDoorstep(station, "N2")).toBeDefined();
   expect(berthDoorstep(station, "none")).toBeUndefined();
@@ -431,7 +432,7 @@ it("shows a room to a camera without showing it to the player", () => {
       .filter((mesh) => mesh.isEnabled() && mesh.isVisible)
       .map(({ name }) => name);
   expect(view.withRoom(room, () => {})).toBe(false);
-  view.keepForScreens(new Set([room]));
+  view.keepForScreens(new Map([[room, [[90, 14, -90]]]]));
   // Far longer than a room that nobody needs stays.
   for (let i = 0; i < 300; i++) view.update({ ...inside, dt: 0.1 });
   const before = drawn();
@@ -448,9 +449,16 @@ it("shows a room to a camera without showing it to the player", () => {
   expect(seen.some((name) => name.startsWith("station-door:"))).toBe(true);
   expect(view.rooms.visible.has(room)).toBe(false);
   expect(drawn()).toEqual(before);
-  // Nobody watches any more: it goes like any room that is far away.
-  view.keepForScreens(new Set());
-  for (let i = 0; i < 300; i++) view.update({ ...inside, dt: 0.1 });
+  expect(lowWalls()).toHaveLength(0);
+  // A cut drops a remote room without waiting for ten seconds of capped steps.
+  view.keepForScreens(new Map());
   expect(view.rooms.node(room)).toBeUndefined();
+  view.keepForScreens(new Map([[room, [[90, 14, -90]]]]));
+  for (let i = 0; i < 100; i++) view.update({ ...inside, dt: 0.1 });
+  const remote = view.rooms.node(room);
+  expect(remote).toBeDefined();
+  view.update({ ...inside, rooms: new Set([room]), dt: Infinity });
+  expect(remote!.isDisposed()).toBe(true);
+  expect(lowWalls().length).toBeGreaterThan(0);
   engine.dispose();
 });

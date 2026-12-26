@@ -8,7 +8,7 @@ import {
 } from "./station-hull";
 import { stationStructure } from "./station-structure";
 
-const keystone = stationStructure("keystone", 1)!;
+const keystone = stationStructure("keystone", 3)!;
 const model = stationHullModel(keystone);
 const solid = (x: number, y: number) => evaSolidAt(model, [x, y], new Set());
 
@@ -42,7 +42,8 @@ it("traces shapes with notches, holes and touching corners", () => {
 
 it("is solid everywhere but in the bays", () => {
   for (const room of keystone.plan.rooms) {
-    if (room.kind === "void") continue;
+    // The hangars and ways below the landing pads are in nobody's way.
+    if (room.kind === "void" || room.deck < 0) continue;
     const [x0, y0, x1, y1] = room.rect,
       overBay = keystone.plan.rooms.some(
         (bay) =>
@@ -55,8 +56,8 @@ it("is solid everywhere but in the bays", () => {
     expect(solid((x0 + x1) / 2, (y0 + y1) / 2), room.id).toBe(!overBay);
   }
   // The side wall of a bay stands, its mouth does not.
-  expect(solid(20, 131.8)).toBe(true);
-  expect(solid(0.2, 116)).toBe(false);
+  expect(solid(20, 17.2)).toBe(true);
+  expect(solid(1.2, -3)).toBe(false);
   expect(solid(-1, 60)).toBe(false);
 });
 
@@ -93,8 +94,8 @@ it("stops a ship at the hull, lets it into a bay, and turns with its pose", () =
   const north = fly({ x: 5110, y: -2830, vy: -60 }, body, 2);
   expect(north.impacts).toBeGreaterThan(0);
   expect(north.body.y).toBeGreaterThan(-3000 + 138 + 2.9);
-  // Through the mouth of Hangar 1, along its middle.
-  const bay = fly({ x: 4970, y: -2884, vx: 20 }, body, 3);
+  // Through the mouth of the landing bay, along its middle.
+  const bay = fly({ x: 4970, y: -3003, vx: 20 }, body, 3);
   expect(bay.impacts).toBe(0);
   expect(bay.body.x).toBeCloseTo(5030, 0);
   // Turned a quarter, the north side faces west.

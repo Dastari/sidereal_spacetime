@@ -1,0 +1,69 @@
+{
+  "id": "beam-rifle",
+  "bytes": 135996,
+  "sha256": "bfdc6f45e237a79c6e7e0a17bd0f497f862a9db76d59d18db98a6dca18edb23f",
+  "pieces": [
+    {
+      "file": "beam_rifle.bin",
+      "bytes": 57700,
+      "sha256": "c6e9cb263274b22cc0467bae5ab91840d83f08a9383f2e29795b72e452ff7e70"
+    },
+    {
+      "file": "beam_rifle.lod1.bin",
+      "bytes": 25924,
+      "sha256": "069d9dd4bef8ddda67750eb829054d0873fb88c6db748d2d19b50d2e54d657f7"
+    },
+    {
+      "file": "beam_rifle.t2.glb",
+      "bytes": 107168,
+      "sha256": "65451f1cc30568e98cddf7c6281bdfcf7546cdfff2722212355e4bd1561406f0",
+      "triangles": 2700,
+      "icon": "beam-rifle.t2.webp"
+    },
+    {
+      "file": "beam_rifle.t2.lod1.glb",
+      "bytes": 39920,
+      "sha256": "cde26fa38366a394830f1e42ecef2af86b49098dbe6988f8e261179f112a40e2",
+      "triangles": 770
+    },
+    {
+      "file": "beam_rifle.t3.glb",
+      "bytes": 126460,
+      "sha256": "c9b1ecb501a52c647a441a53f1b2102c3af0614328fe7a4601218d297a1a2dab",
+      "triangles": 2814,
+      "icon": "beam-rifle.t3.webp"
+    },
+    {
+      "file": "beam_rifle.t3.lod1.glb",
+      "bytes": 51596,
+      "sha256": "01e360ee47ca7b6cd120daa958c17120b4eb95a4321cfba0cbe76e91858625e2",
+      "triangles": 954
+    },
+    {
+      "file": "beam_rifle.t4.glb",
+      "bytes": 114980,
+      "sha256": "a1c95fd41f50ba2ad9ad4f1dd08e02354bb05a1ce95a4900a215de4b1e5da6bc",
+      "triangles": 2692,
+      "icon": "beam-rifle.t4.webp"
+    },
+    {
+      "file": "beam_rifle.t4.lod1.glb",
+      "bytes": 43672,
+      "sha256": "ab6a29a0a779e5c2b12e2f77be8feb24a49533bcb3d4fc92ec33c39f6ecfc637",
+      "triangles": 804
+    },
+    {
+      "file": "beam_rifle.t5.glb",
+      "bytes": 124748,
+      "sha256": "82e09917eb273609b1b6b6ddda4c4e61cc014ca8b76aeff7441fdddab75b897a",
+      "triangles": 2730,
+      "icon": "beam-rifle.t5.webp"
+    },
+    {
+      "file": "beam_rifle.t5.lod1.glb",
+      "bytes": 52644,
+      "sha256": "0da54a61936181e804c05a1c3cbc09b3943754de63ac519a3e122f48428be165",
+      "triangles": 930
+    }
+  ]
+}

@@ -4,6 +4,14 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Scene } from "@babylonjs/core/scene";
+import { STATION_AT_REST } from "@sidereal/content/station-panels";
+import {
+  signArrow,
+  type StationFacing,
+} from "@sidereal/content/station-wayfinding";
+import { stationPageScreens } from "@sidereal/sim/page-screens";
+import { stationStructure } from "@sidereal/sim/station-structure";
+import { panelsNow } from "../station-signs/now";
 import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import {
   isBehindGlass,
@@ -11,6 +19,43 @@ import {
 } from "@sidereal/content/station-screens";
 import { createStationView } from "../station/station-view";
 import { attachStationScreens } from "./station-screens";
+
+it("Keystone pages and public pictures point the way a sign facing their reader would", () => {
+  const station = stationStructure("keystone", 3)!,
+    pages = stationPageScreens(station),
+    drill = panelsNow(
+      station.plan,
+      { ...STATION_AT_REST, level: "evacuation", drill: true },
+      new Set(),
+    ),
+    alert = panelsNow(
+      station.plan,
+      { ...STATION_AT_REST, level: "alert", danger: ["atrium"] },
+      new Set(),
+    );
+  expect(
+    pages
+      .filter((p) => p.page === "cameras")
+      .map((p) => p.id)
+      .sort(),
+  ).toEqual([
+    "screen-atrium-north",
+    "screen-council-west",
+    "screen-ready-brief",
+  ]);
+  for (const page of pages) {
+    const warning = drill.warning(page);
+    expect(warning?.drill, page.id).toBe(true);
+    if (page.page !== "cameras") continue;
+    const at: [number, number] = [page.at[0], page.at[1]],
+      way = drill.way(page.room, at)!;
+    expect(way.aim, page.id).toBeDefined();
+    // All three boards hang in the unturned wing.
+    const facing = ((page.facingDeg / 90 + 2) % 4) as StationFacing;
+    expect(warning?.arrow, page.id).toBe(signArrow(at, way.aim!, facing));
+    expect(!!alert.warning(page), page.id).toBe(page.room === "atrium");
+  }
+});
 
 it("a screen hangs there while its own wall stands, whatever the wall across does", () => {
   // Node has no canvas: the page is drawn into nothing.

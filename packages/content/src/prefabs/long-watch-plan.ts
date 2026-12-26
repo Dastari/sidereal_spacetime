@@ -40,7 +40,7 @@ const OUTLINE: Pt[] = [
 ];
 export const LONG_WATCH_PLAN: ShipPrefabDocumentV1 = prefab({
   id: "cw.m.cutter-plan",
-  revision: 5,
+  revision: 6,
   name: "Long Watch",
   description:
     "Cutter of the Common Watch: who is brought in goes lock, desk, cell, and never through the crew's rooms.",
@@ -140,10 +140,12 @@ export const LONG_WATCH_PLAN: ShipPrefabDocumentV1 = prefab({
     top("rad-a", "radiator.lg", [0.5, -4]),
     top("rad-b", "radiator.lg", [0.5, 1]),
     top("rad-c", "radiator.md", [9, 2]),
+    top("shield-a", "shield-emitter.sm", [4, 0]),
     module("reactor", "reactor.lg", [0, -2], "port"),
     module("fuel", "fuel-tank.md", [0, -5], "port"),
     module("coolant", "coolant-pump.md", [2, -5], "port"),
     module("coolant-b", "coolant-pump.md", [3, -5], "port"),
+    module("shield", "shield-generator.sm", [4, -5], "port"),
     module("life", "life-support.md", [0, 4], "starboard"),
     module("battery", "battery.md", [2, 3], "starboard"),
     module("engineer", "console.engineering.sm", [3, 4], "port"),

@@ -82,6 +82,7 @@ import {
   takeEconomyBack,
   type EconomyEffect,
 } from "./developer-economy";
+import { giveMoney, type MoneyEffect } from "./developer-money";
 import { setPatrol, type PatrolEffect } from "./developer-patrols";
 import {
   callStation,
@@ -198,6 +199,7 @@ type Effect =
         | { installed: false };
     }
   | ShopEffect
+  | MoneyEffect
   | PatrolEffect
   | EconomyEffect;
 interface Work {
@@ -208,6 +210,8 @@ interface Work {
   readonly trial: boolean;
   readonly lines: string[];
   readonly warnings: string[];
+  /** What somebody has to tick before it happens. */
+  sure?: string;
   readonly unplaced: DeveloperUnplacedItem[];
   /** What the answer rests on. Nothing that moves by itself belongs in here. */
   readonly basis: unknown[];
@@ -1339,6 +1343,8 @@ function undo(w: Work, operationId: string): Effect {
       return setPatrol(w, effect.before);
     case "economy":
       return takeEconomyBack(w, effect.moves);
+    case "money":
+      return giveMoney(w, { ...effect, amount: -effect.amount });
   }
 }
 function copy(w: Work, change: DeveloperChange & { do: "copy" }): Effect {
@@ -1437,6 +1443,8 @@ function perform(w: Work, change: DeveloperChange): Effect {
       return setPatrol(w, change);
     case "economy":
       return changeEconomy(w, change.edits);
+    case "money":
+      return giveMoney(w, change);
     case "undo":
       return undo(w, change.operationId);
   }
@@ -1487,6 +1495,7 @@ export function developerPlan(
         plan = {
           lines: w.lines,
           warnings: w.warnings,
+          ...(w.sure && { sure: w.sure }),
           basis: basisOf(change, w),
           ...(w.unplaced.length ? { unplaced: w.unplaced } : {}),
         };
@@ -1594,6 +1603,7 @@ const KIND_OF: Readonly<Record<string, string>> = {
   shop: "station",
   stock: "station",
   economy: "goods",
+  money: "person",
 };
 /** Designs that can be put into the world now. */
 export function developerDesigns(ctx: Context): string {

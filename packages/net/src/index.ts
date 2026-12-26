@@ -2,6 +2,7 @@ import { createWorldWatch } from "./world-watch";
 import { gameViewKeys } from "./game-subscriptions";
 export type { SharedWorldReadiness } from "./bind-shared-world";
 import { bindSharedWorld } from "./bind-shared-world";
+import { shipSight } from "./ship-sight";
 export { SharedWorldStore } from "./shared-world-store";
 export type {
   SharedAdmission,
@@ -38,7 +39,7 @@ export type {
   VisibleInventoryContainer as InventoryContainerRow,
   VisibleInventoryHotbar as InventoryHotbarRow,
 } from "./generated/types";
-export type NetworkState = "connecting" | "ready" | "offline";
+export type NetworkState = import("./connection-session").ConnectionStatus;
 
 export const REVISION_DOMAINS = [
   "exhaust",
@@ -168,8 +169,6 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownStationWarnings: "combat",
     ownStationCautions: "combat",
     ownConstructionGrants: "admission",
-    // Remote actuator exhaust plumes
-    visibleShipExhaust: "exhaust",
     // Own-ship flight physics, authored flight fittings & actuator outputs
     ownAuthoredFlights: "flight",
     ownAuthoredFlightFittings: "flight",
@@ -206,6 +205,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     nearbyFieldAsteroids: "asteroids",
     nearbyFieldRockVeins: "world",
     nearbyRockShapes: "world",
+    nearbyGiantAsteroids: "world",
     visibleMiningBeams: "eva",
     ownShipMiningNotice: "inventory",
     // Inventory, cargo, ground items & item presentation definitions
@@ -243,6 +243,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     ownYardOffers: "inventory",
     ownStationOffers: "inventory",
     ownStationGuests: "admission",
+    ownStationAttacks: "admission",
     visibleEconomy: "inventory",
     visibleStationPurse: "inventory",
     visibleStationDeliveries: "inventory",
@@ -251,6 +252,7 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
     // Contraband: the hidden place beside the player, and the law
     ownContrabandOffers: "inventory",
     ownResearch: "inventory",
+    ownSpareShipParts: "inventory",
     ownLawCase: "combat",
     ownSubstanceState: "combat",
     ownCurrencies: "inventory",
@@ -354,6 +356,8 @@ export const GAME_TABLE_DOMAINS: Readonly<Record<GameViewKey, RevisionDomain>> =
 const SHARED_SUPPLEMENTARY_TABLE_DOMAINS = Object.freeze({
   ownWorldAdmission: "admission",
   visibleShipDescriptions: "appearance",
+  // Joined and subscribed by ship-sight.ts
+  visibleShipExhaust: "exhaust",
   ownRosterEquipment: "appearance",
 } as const satisfies Record<string, RevisionDomain>);
 
@@ -544,6 +548,10 @@ export function bindGameTableRevisions(options: {
     SHARED_SUPPLEMENTARY_TABLE_DOMAINS.visibleShipDescriptions,
   );
   attachTable(
+    db.visibleShipExhaust,
+    SHARED_SUPPLEMENTARY_TABLE_DOMAINS.visibleShipExhaust,
+  );
+  attachTable(
     db.ownRosterEquipment,
     SHARED_SUPPLEMENTARY_TABLE_DOMAINS.ownRosterEquipment,
   );
@@ -609,6 +617,7 @@ export function connect(
   const url = new URL(window.location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   const requireProof = !!auth && !isDevelopmentToken(auth.token);
+  let waitingPlace = 0;
   let domainHandle: DomainRevisionHandle | undefined;
   let sharedBinding: ReturnType<typeof bindSharedWorld> | undefined;
   const worldWatch = createWorldWatch({
@@ -651,7 +660,9 @@ export function connect(
     auth,
     requireProof,
     onStatus,
-    onTransportLost: (_conn, willReconnect) => {
+    onTransportLost: (conn, willReconnect) => {
+      // Recheck the position from a fresh snapshot after a dropped waiting socket.
+      if (waitingPlace && willReconnect) conn.disconnect();
       worldWatch.stop();
       sharedBinding?.onDisconnect(willReconnect && !requireProof);
     },
@@ -666,17 +677,67 @@ export function connect(
         !localStorage.getItem("sidereal.lab.token")
       )
         localStorage.setItem("sidereal.lab.token", token);
-      if (!sharedBinding) {
-        sharedBinding = bindSharedWorld({
-          connection: conn,
-          resources,
-          onError: (message) => onStatus("offline", message),
+      // Keep the line separate from every world subscription. Older servers
+      // reject this single query and still understand the normal game queries.
+      const line = conn.db.ownPlayerPlace;
+      let applied = false,
+        started = false,
+        cancelling = false;
+      const proceed = () => {
+        if (started || cancelling || !conn.isActive) return;
+        started = true;
+        stop();
+        resources.remove("line");
+        if (waitingPlace) onStatus("connecting");
+        waitingPlace = 0;
+        if (!sharedBinding) {
+          sharedBinding = bindSharedWorld({
+            connection: conn,
+            resources,
+            onError: (message) => onStatus("offline", message),
+          });
+          sharedBindings.set(conn, sharedBinding);
+        } else {
+          sharedBinding.resumeAfterReconnect();
+        }
+        subscribeGame(conn);
+      };
+      const changed = () => {
+        if (!applied || started || cancelling || !conn.isActive) return;
+        const place = line.id.find("own")?.place;
+        if (!place) return proceed();
+        if (waitingPlace === place) return;
+        waitingPlace = place;
+        onStatus("waiting", undefined, {
+          line: {
+            place,
+            cancel: async () => {
+              if (started || cancelling) return;
+              cancelling = true;
+              await conn.reducers.cancelPlayerLine({});
+            },
+          },
         });
-        sharedBindings.set(conn, sharedBinding);
-      } else {
-        sharedBinding.resumeAfterReconnect();
-      }
-      subscribeGame(conn);
+      };
+      const stop = () => {
+        line.removeOnInsert(changed);
+        line.removeOnUpdate(changed);
+        line.removeOnDelete(changed);
+      };
+      resources.listen(stop);
+      line.onInsert(changed);
+      line.onUpdate(changed);
+      line.onDelete(changed);
+      const subscription = conn
+        .subscriptionBuilder()
+        .onApplied(() => {
+          if (!resources.applied(subscription)) return;
+          applied = true;
+          changed();
+        })
+        .onError(proceed)
+        .subscribe(tables.ownPlayerPlace);
+      resources.retain("line", subscription);
     },
     onDispose: () => {
       worldWatch.stop();
@@ -686,6 +747,8 @@ export function connect(
       onStatus("offline");
     },
   });
+  // Everybody reads the ships in sight from the joined tables that this puts into `connection.db`.
+  shipSight(connection);
   domainHandle = bindGameTableRevisions({
     db: connection.db,
     resources,

@@ -21,6 +21,8 @@ import { CARGO_STANDING_OFFSET_M } from "@sidereal/sim/cargo-containers";
 import {
   addBills,
   BUILD_PRICES,
+  BUILD_MACHINES,
+  isMachineKind,
   buildRooms,
   cargoBoxes,
   createBuildSite,
@@ -59,6 +61,7 @@ import {
   relayLine,
   settleLine,
 } from "./factory-lines";
+import { assertShipSizeAllowed } from "./hull-plans";
 import { transaction } from "./inventory";
 import { breakUp } from "./inventory-operations";
 import { carriedGoods, changePack, goodsText, packTakes } from "./pack-goods";
@@ -172,6 +175,17 @@ export function buildFactoryLine(
     const { layout, added, removed, back, access, problem } = site.draft(edits);
     if (problem) fail(problem);
     if (!added.length && !removed.length) fail("Nothing changes");
+    // Check the builder's plans before taking any metal. An existing machine
+    // needs no plan to run, remove or supply with a belt or tank.
+    for (const { kind } of added) {
+      if (isMachineKind(kind) && BUILD_MACHINES[kind].size !== "sm")
+        assertShipSizeAllowed(
+          ctx,
+          actor.id,
+          undefined,
+          BUILD_MACHINES[kind].plan,
+        );
+    }
     const usable = usableNow(ctx, instance, deckId);
 
     // ---------------------------------------------------------- the new line

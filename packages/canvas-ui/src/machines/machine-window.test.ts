@@ -65,6 +65,36 @@ test("every state draws at desktop, phone and 320 px sizes with controls inside"
     }
 });
 
+test("up to four lanes fit above the machine on every screen, and each can be opened", () => {
+  const ids = ["working", "starved-dry", "full-line", "power"];
+  const views = ids.map((id) => stateSample(id).view);
+  for (const [width, height] of SIZES) {
+    const f = kitFixture(width, height);
+    const window = createMachineWindow(f.ui, "m");
+    const { w, h } = machineWindowSize(views[0]!, width, height);
+    const r = { x: 6, y: 50, w: w - 24, h: h - 62 };
+    let shown = 0;
+    f.ui.draw = () =>
+      window.draw(
+        r,
+        views[shown]!,
+        {},
+        { views, shown, pick: (i) => (shown = i) },
+      );
+    f.paint();
+    const lanes = f.ui.hits.filter(({ id }) => id.startsWith("m-lane-"));
+    expect(lanes.map(({ label }) => label)).toEqual(
+      ids.map((_, i) => `Lane ${i + 1}`),
+    );
+    for (const { rect } of lanes)
+      expect(rect.x + rect.w).toBeLessThanOrEqual(r.x + r.w + 1);
+    // What stopped it is said on the lane itself.
+    expect(new Set(lanes.map(({ a11y }) => a11y?.description)).size).toBe(4);
+    f.click("m-lane-3");
+    expect(shown).toBe(2);
+  }
+});
+
 test("a player loads, starts, pauses and collects with the window's controls", () => {
   const m = mount("small-smelter");
   m.click("m-load");

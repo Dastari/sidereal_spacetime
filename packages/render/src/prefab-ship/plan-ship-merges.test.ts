@@ -369,6 +369,21 @@ describe("instanceRepeatedJoints", () => {
         expect(Vector3.Distance(actual[v], expected[v])).toBeLessThan(1e-4);
       }
     }
+
+    // Break only the first bearing of the first radiator, then repair it.
+    controls.damage = new Map([["mount:rad-1", 1]]);
+    stepRef(0.05);
+    stepInst(0.05);
+    expect(refMeshes[0].isEnabled()).toBe(false);
+    expect(refMeshes[1].isEnabled()).toBe(true);
+    expect(Matrix.FromArray(buf).determinant()).toBe(0);
+    for (const i of [1, 2, 3])
+      expect(Matrix.FromArray(buf, i * 16).determinant()).toBeCloseTo(1);
+    controls.damage = undefined;
+    stepRef(0.05);
+    stepInst(0.05);
+    expect(refMeshes[0].isEnabled()).toBe(true);
+    expect(Matrix.FromArray(buf).determinant()).toBeCloseTo(1);
   });
 
   it("keeps mount-scoped deck louvers grouped per mount and matches exact louver tilt", () => {

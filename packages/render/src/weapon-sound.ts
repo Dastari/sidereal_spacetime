@@ -1,3 +1,4 @@
+import { voiceLimit, weaponRank as rank, suitCutoff } from "./sound-engine";
 import {
   splitProfile,
   weaponClips,
@@ -39,20 +40,10 @@ export type WeaponPlace = {
 const own: WeaponPlace = { own: true, pan: 0, distance: 0 };
 
 /** Players and tails together. Warnings and interface sounds have their own allowance. */
-export const WEAPON_VOICES = 28;
+export const WEAPON_VOICES = voiceLimit.weapons;
 /** Rendered sounds kept in memory; the least recently used go first. */
 export const WEAPON_CACHE_BYTES = SAMPLE_CACHE_BYTES;
 /** Who keeps a voice when all are taken. Your own weapon always does. */
-const rank = {
-  own: 100,
-  shot: 60,
-  blast: 80,
-  pass: 50,
-  impact: 45,
-  handling: 40,
-  tail: 30,
-  small: 12,
-};
 type Rank = keyof typeof rank;
 type Voice = {
   source: AudioBufferSourceNode;
@@ -108,7 +99,7 @@ export function createWeaponSound(
     limit = ctx.createWaveShaper(),
     out = ctx.createGain();
   suit.type = "lowpass";
-  suit.frequency.value = 480;
+  suit.frequency.value = suitCutoff;
   suit.Q.value = 1;
   glue.threshold.value = -16;
   glue.knee.value = 10;
@@ -302,7 +293,7 @@ export function createWeaponSound(
         oldest ??= v;
       }
     }
-    if (shots >= 3 && oldest) release(oldest, 0.02);
+    if (shots >= voiceLimit.burst && oldest) release(oldest, 0.02);
 
     const take = pick(`${shooter}:${id}`, p.takes);
     const rate = spread(damage === "laser" ? 0.013 : 0.026);
@@ -437,7 +428,7 @@ export function createWeaponSound(
         // A few cases on the floor say it all; sixteen a second would be a rattle.
         let count = 0;
         for (const v of voices) if (v.kind === "small") count++;
-        if (count >= 5) return;
+        if (count >= voiceLimit.small) return;
       }
       if (charge)
         for (const v of voices)

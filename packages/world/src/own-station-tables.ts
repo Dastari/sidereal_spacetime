@@ -52,3 +52,24 @@ export const ownStationOfferProjection = t.row("OwnStationOffer", {
   /** Why it is not taken back now. */
   saleRefusal: t.string(),
 });
+
+/** One unread report for an attack, even when several ships joined in. */
+export const stationAttackReport = table(
+  {
+    name: "station_attack_report",
+    public: false,
+    indexes: [{ accessor: "by_ship", algorithm: "btree", columns: ["shipId"] }],
+  },
+  {
+    id: t.string().primaryKey(),
+    shipId: t.string(),
+    characterId: t.string(),
+    startedMicros: t.i64(),
+  },
+);
+
+export const ownStationAttackProjection = t.row("OwnStationAttack", {
+  id: t.string().primaryKey(),
+  shipId: t.string(),
+  startedMicros: t.i64(),
+});

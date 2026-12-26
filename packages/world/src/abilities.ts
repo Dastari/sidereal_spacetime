@@ -735,12 +735,7 @@ export function setSkillChoice(
 /** The place on the deck where somebody sets a thing down: in front of them, or at their feet when
  * something is in the way. */
 function inFront(ctx: Context, actor: Actor, aim: number) {
-  if (
-    ctx.db.evaBody.characterId.find(actor.id) ||
-    ctx.db.constructionTraversal.characterId.find(actor.id) ||
-    ctx.db.constructionStairWalk.characterId.find(actor.id) ||
-    !deckOf(ctx, actor.id)
-  )
+  if (ctx.db.evaBody.characterId.find(actor.id) || !deckOf(ctx, actor.id))
     fail("You need a deck under your feet");
   if (ctx.db.couchSeat.characterId.find(actor.id)) fail("Stand up first");
   const { gearAheadM, gearRadiusM } = ABILITY_RULES,

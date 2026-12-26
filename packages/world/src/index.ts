@@ -39,6 +39,13 @@ import {
   rockLookout,
   shipRockAhead,
 } from "./rock-ahead";
+import {
+  giantAsteroid,
+  giantAsteroidPlan,
+  nearbyGiantProjection,
+} from "./giant-asteroids";
+import { stepGiants } from "./giant-contents";
+import { nearbyGiantsView, setGiantAsteroid } from "./giant-placing";
 import * as freighters from "./freighters";
 import { freighter, freighterSwitch, freighterTrip } from "./freighter-tables";
 import * as pirates from "./pirate-ships";
@@ -67,6 +74,8 @@ import { findPlaces, setWildGates } from "./hidden-places";
 import { syncShipPlacesWithMotions } from "./ship-place";
 import { syncOutlooks } from "./station-outlook";
 import { lastingSecretRow, makeLastingSecret } from "./lasting-secret";
+import * as areaPasses from "./area-passes";
+import { areaPassSwitch, areaReady, shipArea } from "./area-pass-tables";
 import {
   changeMarkKey,
   gatherMarkChance,
@@ -212,12 +221,6 @@ import {
   constructionCargoOperation,
 } from "./construction-cargo-grid-tables";
 import {
-  ownCargoCarriers as readCargoCarriers,
-  ownCargoGrids as readCargoGrids,
-  cargoCarrierProjection,
-  cargoGridProjection,
-} from "./construction-cargo-carrier-views";
-import {
   wayfarerRefitReceipt,
   wayfarerRefitAttachment,
   wayfarerLiquidReceipt,
@@ -358,7 +361,6 @@ import {
   stepSharedWorld,
 } from "./shared-world-physics";
 import { SHARED_SYSTEM_MAX_TOTAL_SHIPS } from "@sidereal/content/shared-system";
-import * as retired from "./construction-retired-views";
 import {
   constructionStairLink,
   constructionStairWalk,
@@ -409,7 +411,6 @@ import {
   shipReserve,
   shipDefense,
   shipDefenseProjection,
-  shipMountActivationProjection,
 } from "./ship-mount-activation-tables";
 import {
   shipAmmoSpent,
@@ -420,10 +421,6 @@ import {
   rearmStationProjection,
 } from "./ship-rearm-tables";
 import * as rearm from "./ship-rearm";
-import {
-  ownShipManifest as readShipManifest,
-  shipManifestProjection,
-} from "./ship-manifest";
 import {
   shipMissileLock,
   shipWeaponCycle,
@@ -524,6 +521,7 @@ import {
   identityLink,
 } from "./auth-tables";
 import { connectionPresence, connected, lastDisconnected } from "./presence";
+import * as playerLine from "./player-line";
 import {
   characterAppearance,
   appearanceReceipt,
@@ -669,9 +667,6 @@ import {
   stationContainerPolicy,
   stationCommerceReceipt,
   characterWallet,
-  visibleStationInstanceProjection,
-  ownStationAdmissionProjection,
-  reachableStationContainerPolicyProjection,
   ownCharacterWalletProjection,
 } from "./station-hosting-tables";
 import * as stationHosting from "./station-hosting";
@@ -682,6 +677,7 @@ import * as yardSale from "./yard-sale";
 import { stepOwnStationDefence } from "./own-station-defence";
 import * as ownedStations from "./own-station";
 import * as ownStationTrade from "./own-station-trade";
+import * as stationAlerts from "./own-station-alerts";
 import * as ownStationTables from "./own-station-tables";
 import * as shipCargoSale from "./ship-cargo-sale";
 import { stepStationEconomy } from "./station-economy";
@@ -1116,6 +1112,8 @@ const db = schema(
     shipTransit,
     shipAutopilot,
     shipRockAhead,
+    giantAsteroid,
+    giantAsteroidPlan,
     pirateBase,
     pirateShip,
     freighterSwitch,
@@ -1159,6 +1157,9 @@ const db = schema(
     connectionPresence,
     authSession,
     gameReadAccess,
+    playerLimit: playerLine.playerLimit,
+    playerPlace: playerLine.playerPlace,
+    waitingProof: playerLine.waitingProof,
     retiredIdentity,
     identityLink,
     characterAppearance,
@@ -1273,6 +1274,9 @@ const db = schema(
     viewMark,
     scannerMarkKey,
     lastingSecretRow,
+    areaPassSwitch,
+    areaReady,
+    shipArea,
     shipPowerLevel,
     shipRest,
     shipBurnerShown,
@@ -1416,6 +1420,7 @@ const db = schema(
     stationDeliveryShip,
     stationYard,
     ownStation: ownStationTables.ownStation,
+    stationAttackReport: ownStationTables.stationAttackReport,
     stationOrder,
     stationHaul,
     stationSecondHand,
@@ -1507,12 +1512,11 @@ const thenTalk =
     action(ctx, args);
     dialogues.refreshTalk(ctx);
   };
-/** Wrap an action callable either by the deployment operator or a live standing game character. */
+/** Wrap an action callable either by the deployment operator or a live game character. */
 const operatorOrGameAction = <A>(
   action: Parameters<typeof auth.gameAction<A>>[0],
-  requireStanding = false,
 ) => {
-  const gated = auth.gameAction(alive(action), requireStanding);
+  const gated = auth.gameAction(alive(action));
   return (ctx: Parameters<typeof gated>[0], args: A) => {
     if (isShipOperator(ctx)) {
       action(ctx, args);
@@ -1532,7 +1536,7 @@ export const setCharacterAppearance = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(appearance.setCharacterAppearance, true),
+  auth.gameAction(appearance.setCharacterAppearance),
 );
 export const createCrewCharacter = db.reducer(
   {
@@ -1559,7 +1563,7 @@ export const selectCharacter = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(characterSelection.selectCharacter, false),
+  auth.gameAction(characterSelection.selectCharacter),
 );
 export const ownActuatorOutputs = db.view(
   { name: "own_actuator_outputs", public: true },
@@ -1894,6 +1898,12 @@ export const ownRockAhead = db.view(
   t.array(ownRockAheadProjection),
   auth.gameView(ownRockAheadView),
 );
+/** The giant asteroids around the player, and the inside of one for those who may know it. */
+export const nearbyGiantAsteroids = db.view(
+  { name: "nearby_giant_asteroids", public: true },
+  t.array(nearbyGiantProjection),
+  auth.gameView(nearbyGiantsView),
+);
 export const ownPirateNotices = db.view(
   { name: "own_pirate_notices", public: true },
   t.array(ownPirateNoticeProjection),
@@ -2117,7 +2127,6 @@ export const vault = db.reducer(
           combatDamage.characterTargets(ctx, { id, shipId: actor.shipId }),
       );
     }),
-    true,
   ),
 );
 export const visibleCrewStance = db.view(
@@ -2548,6 +2557,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     changeMarkKey(ctx);
     makeLastingSecret(ctx);
     auth.expireSessions(ctx);
+    playerLine.expirePlaces(ctx);
     construction.expireGrants(ctx);
     passengers.expireShipPassengers(ctx);
     constructionInteractions.recoverConstructionSeats(ctx);
@@ -2725,6 +2735,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         (place) => mining.shipIn(ctx, id, place),
       );
       mining.stepRemains(ctx, id);
+      stepGiants(ctx, id);
       return stepSharedWorld(ctx, id, {
         preRead: {
           shipExists: (shipId) => {
@@ -3133,6 +3144,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
     checkAccess(ctx.db, connected, checkTurn);
     checkShipParts(ctx.db, checkTurn);
     // A position that an operator changed with SQL shows within a second.
+    areaPasses.stepAreaPasses(ctx);
     const placesResult = syncShipPlacesWithMotions(
       ctx.db,
       connected,
@@ -3194,7 +3206,7 @@ export const pickupGroundItem = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(inventoryOperations.pickupGroundItem), true),
+  auth.gameAction(alive(inventoryOperations.pickupGroundItem)),
 );
 export const splitInventoryStack = db.reducer(
   {
@@ -3207,7 +3219,7 @@ export const splitInventoryStack = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(inventoryOperations.splitStack), true),
+  auth.gameAction(alive(inventoryOperations.splitStack)),
 );
 export const mergeInventoryStacks = db.reducer(
   {
@@ -3216,7 +3228,7 @@ export const mergeInventoryStacks = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(inventoryOperations.mergeStacks), true),
+  auth.gameAction(alive(inventoryOperations.mergeStacks)),
 );
 export const useInventoryItem = db.reducer(
   {
@@ -3225,7 +3237,7 @@ export const useInventoryItem = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(inventoryConsumables.useInventoryItem), true),
+  auth.gameAction(alive(inventoryConsumables.useInventoryItem)),
 );
 /** Put a silencer on a gun; an empty `silencerId` takes the one it has off. */
 export const fitGunSilencer = db.reducer(
@@ -3235,7 +3247,7 @@ export const fitGunSilencer = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(fitSilencer), true),
+  auth.gameAction(alive(fitSilencer)),
 );
 /** Additive (#470): stop the player's own running medkit use. The medkit is kept. */
 export const cancelMedkitUse = db.reducer(
@@ -3258,7 +3270,7 @@ export const resetTalents = db.reducer(
 /** Additive (#471): press an ability button. The server knows what it does. */
 export const useAbility = db.reducer(
   { ability: t.string(), aim: t.f64() },
-  auth.gameAction(alive(abilities.useAbility), true),
+  auth.gameAction(alive(abilities.useAbility)),
 );
 /** Additive (#471): choose which ability lies on which key. */
 export const readyAbility = db.reducer(
@@ -3273,27 +3285,27 @@ export const setSkillChoice = db.reducer(
 /** Additive (#471): take the map somebody beside you offers. */
 export const acceptMapOffer = db.reducer(
   { characterId: t.string() },
-  auth.gameAction(alive(abilities.acceptMap), true),
+  auth.gameAction(alive(abilities.acceptMap)),
 );
 /** Additive (#471): hold on to the line somebody throws you from an airlock. */
 export const acceptLineOffer = db.reducer(
   { characterId: t.string() },
-  auth.gameAction(alive(abilities.acceptLine), true),
+  auth.gameAction(alive(abilities.acceptLine)),
 );
 /** Additive (#1465): the health of one part goes into another of the same kind. */
 export const stripShipPart = db.reducer(
   { targetId: t.string(), donorId: t.string() },
-  auth.gameAction(alive(handRepairs.stripPart), true),
+  auth.gameAction(alive(handRepairs.stripPart)),
 );
 /** Additive (#1465): the part that repair drones fix first, or "" for none. */
 export const aimRepairDrones = db.reducer(
   { objectId: t.string() },
-  auth.gameAction(alive(repairBay.aimRepairDrones), true),
+  auth.gameAction(alive(repairBay.aimRepairDrones)),
 );
 /** Additive (#1465): offer the repair drones to a docked ship, or call them back with "". */
 export const sendRepairDrones = db.reducer(
   { shipId: t.string() },
-  auth.gameAction(alive(droneForeman.sendRepairDrones), true),
+  auth.gameAction(alive(droneForeman.sendRepairDrones)),
 );
 /** Additive (#1465): make a small thing out of the bag: "begin", "finish" when it is ready, or "cancel". */
 export const fieldBench = db.reducer(
@@ -3303,12 +3315,12 @@ export const fieldBench = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(workAtFieldBench), true),
+  auth.gameAction(alive(workAtFieldBench)),
 );
 /** Additive (#1465): say yes to what the pilot of another ship offers. */
 export const acceptSkillOffer = db.reducer(
   { characterId: t.string(), ability: t.string() },
-  auth.gameAction(alive(abilities.acceptSkillOffer), true),
+  auth.gameAction(alive(abilities.acceptSkillOffer)),
 );
 /** Additive (#1465): the fallen choose to come back at the beacon of a friend, or not to. */
 export const comeBackAtBeacon = db.reducer(
@@ -3325,7 +3337,7 @@ export const transferLiquid = db.reducer(
     expectedCharacterRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(inventoryLiquids.transferLiquid), true),
+  auth.gameAction(alive(inventoryLiquids.transferLiquid)),
 );
 export const transferInventoryItem = db.reducer(
   {
@@ -3334,7 +3346,7 @@ export const transferInventoryItem = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(inventoryOperations.transferItem), true),
+  auth.gameAction(alive(inventoryOperations.transferItem)),
 );
 export const takeAllInventoryItems = db.reducer(
   {
@@ -3342,15 +3354,15 @@ export const takeAllInventoryItems = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(inventoryOperations.takeAll), true),
+  auth.gameAction(alive(inventoryOperations.takeAll)),
 );
 export const dropInventoryItem = db.reducer(
   { itemId: t.string(), expectedRevision: t.u64(), operationId: t.string() },
-  auth.gameAction(alive(inventoryOperations.dropItem), true),
+  auth.gameAction(alive(inventoryOperations.dropItem)),
 );
 export const destroyInventoryItem = db.reducer(
   { itemId: t.string(), expectedRevision: t.u64(), operationId: t.string() },
-  auth.gameAction(alive(inventoryOperations.destroyItem), true),
+  auth.gameAction(alive(inventoryOperations.destroyItem)),
 );
 export const takeApartInventoryItem = db.reducer(
   {
@@ -3359,7 +3371,7 @@ export const takeApartInventoryItem = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(inventoryOperations.takeApartItem), true),
+  auth.gameAction(alive(inventoryOperations.takeApartItem)),
 );
 export const storeAllInventoryItems = db.reducer(
   {
@@ -3368,7 +3380,7 @@ export const storeAllInventoryItems = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(inventoryOperations.storeAll), true),
+  auth.gameAction(alive(inventoryOperations.storeAll)),
 );
 export const claimStarterKit = db.reducer(
   auth.gameAction((ctx) => {
@@ -3377,11 +3389,11 @@ export const claimStarterKit = db.reducer(
     // storage would otherwise be minted on a ship that does not exist.
     if (actor && isAwaitingShip(actor)) return;
     if (!preserveShipKit(ctx)) inventory.claimKit(ctx);
-  }, true),
+  }),
 );
 export const claimCharacterArmory = db.reducer(
   { expectedRevision: t.u64(), operationId: t.string() },
-  auth.gameAction(alive(inventory.claimCharacterArmory), true),
+  auth.gameAction(alive(inventory.claimCharacterArmory)),
 );
 export const moveInventoryItem = db.reducer(
   {
@@ -3393,11 +3405,11 @@ export const moveInventoryItem = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(inventory.moveItem), true),
+  auth.gameAction(alive(inventory.moveItem)),
 );
 export const equipInventoryItem = db.reducer(
   { itemId: t.string(), expectedRevision: t.u64(), operationId: t.string() },
-  auth.gameAction(alive(inventory.equipItem), true),
+  auth.gameAction(alive(inventory.equipItem)),
 );
 export const unequipInventoryItem = db.reducer(
   {
@@ -3406,7 +3418,7 @@ export const unequipInventoryItem = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(inventory.unequipItem), true),
+  auth.gameAction(alive(inventory.unequipItem)),
 );
 export const assignInventoryHotbar = db.reducer(
   {
@@ -3415,11 +3427,11 @@ export const assignInventoryHotbar = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(inventory.assignHotbar), true),
+  auth.gameAction(alive(inventory.assignHotbar)),
 );
 export const activateInventoryHotbar = db.reducer(
   { slot: t.u8(), expectedRevision: t.u64(), operationId: t.string() },
-  auth.gameAction(alive(inventory.activateHotbar), true),
+  auth.gameAction(alive(inventory.activateHotbar)),
 );
 
 export const ownInteractions = db.view(
@@ -3434,7 +3446,7 @@ export const interactObject = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(interactions.interact), true),
+  auth.gameAction(alive(interactions.interact)),
 );
 
 export const ownCombat = db.view(
@@ -3505,7 +3517,7 @@ export const setShipDeviceEnabled = db.reducer(
     enabled: t.bool(),
     expectedRevision: t.u64(),
   },
-  auth.gameAction(shipSwitches.setShipDeviceEnabled, true),
+  auth.gameAction(shipSwitches.setShipDeviceEnabled),
 );
 /** The starting handle of a reactor: "begin", "finish" after four seconds, or "cancel" (#1220). */
 export const startReactorByHand = db.reducer(
@@ -3524,11 +3536,11 @@ export const setShipEngineEnabled = db.reducer(
 );
 export const setCombatAim = db.reducer(
   { active: t.bool(), angle: t.f64() },
-  auth.gameAction(combat.setAim, true),
+  auth.gameAction(combat.setAim),
 );
 export const fireWeapon = db.reducer(
   { itemId: t.string(), expectedRevision: t.u64(), operationId: t.string() },
-  auth.gameAction(combat.fire, true),
+  auth.gameAction(combat.fire),
 );
 /** Additive (#258): atomically update aim and fire the equipped weapon in one transaction. */
 export const fireWeaponWithAim = db.reducer(
@@ -3538,7 +3550,7 @@ export const fireWeaponWithAim = db.reducer(
     operationId: t.string(),
     aimAngle: t.f64(),
   },
-  auth.gameAction(combat.fireWithAim, true),
+  auth.gameAction(combat.fireWithAim),
 );
 /** Cursor intent only. The server reconstructs the ray from the actor. */
 export const fireWeaponAt = db.reducer(
@@ -3550,12 +3562,12 @@ export const fireWeaponAt = db.reducer(
     aimDistance: t.f64(),
     aimHeight: t.f64(),
   },
-  auth.gameAction(combat.fireAt, true),
+  auth.gameAction(combat.fireAt),
 );
 /** Additive (items batch A, 2026-09-29): manual reload of the equipped weapon. */
 export const reloadWeapon = db.reducer(
   { itemId: t.string(), expectedRevision: t.u64(), operationId: t.string() },
-  auth.gameAction(combat.reload, true),
+  auth.gameAction(combat.reload),
 );
 /** Additive (items batch A): latest combat action (weapon mode, ray end points, thrown charge,
  * reload, stun) of every body on the viewer's deck, the viewer included; see combat.ts. */
@@ -3668,12 +3680,10 @@ export const visibleMedkitUse = db.view(
  */
 export const pressShipButton = db.reducer(
   { shipId: t.string(), deviceId: t.string() },
-  auth.gameAction(
-    (ctx, args) =>
-      shipLogic.pressShipButton(ctx, args, (actorId, shipId) =>
-        eva.exteriorPanelAllowed(ctx, actorId, shipId),
-      ),
-    true,
+  auth.gameAction((ctx, args) =>
+    shipLogic.pressShipButton(ctx, args, (actorId, shipId) =>
+      eva.exteriorPanelAllowed(ctx, actorId, shipId),
+    ),
   ),
 );
 export const visibleShipLogic = db.view(
@@ -3710,7 +3720,7 @@ export const evaSetSuit = db.reducer(
 );
 export const evaServiceSuit = db.reducer(
   { expectedRevision: t.u64(), operationId: t.string() },
-  auth.gameAction(alive(eva.evaServiceSuit), true),
+  auth.gameAction(alive(eva.evaServiceSuit)),
 );
 /** Refill suit thruster propellant from a finite tank in reach. See suit-propellant.ts. */
 export const refillSuitPropellant = db.reducer(
@@ -3720,7 +3730,7 @@ export const refillSuitPropellant = db.reducer(
     expectedSuitRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(refillSuitPropellantAction), true),
+  auth.gameAction(alive(refillSuitPropellantAction)),
 );
 /** Pour fuel from a reachable fuel canister into an installed ship propellant tank. */
 export const refuelShipFromCanister = db.reducer(
@@ -3731,7 +3741,7 @@ export const refuelShipFromCanister = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(refuelShipFromCanisterAction), true),
+  auth.gameAction(alive(refuelShipFromCanisterAction)),
 );
 /** Fill a fuel canister in reach from the tanks of the ship. */
 export const fillCanisterFromShip = db.reducer(
@@ -3740,7 +3750,7 @@ export const fillCanisterFromShip = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(fillCanisterFromShipAction), true),
+  auth.gameAction(alive(fillCanisterFromShipAction)),
 );
 /** Pour a canister of quantum fuel in reach into the tank of the ship's jump drive. */
 export const fillQuantumTank = db.reducer(
@@ -3749,21 +3759,21 @@ export const fillQuantumTank = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(fillQuantumTankAction), true),
+  auth.gameAction(alive(fillQuantumTankAction)),
 );
 export const evaSetHelmetSeal = db.reducer(
   { sealed: t.bool(), expectedRevision: t.u64(), operationId: t.string() },
-  auth.gameAction(alive(eva.evaSetHelmetSeal), true),
+  auth.gameAction(alive(eva.evaSetHelmetSeal)),
 );
 /** Night vision of a shut visor, on or off. */
 export const evaSetNightVision = db.reducer(
   { on: t.bool() },
-  auth.gameAction(alive(eva.evaSetNightVision), true),
+  auth.gameAction(alive(eva.evaSetNightVision)),
 );
 /** The lamps on helmet and gun, on or off. */
 export const evaSetLamp = db.reducer(
   { on: t.bool() },
-  auth.gameAction(alive(eva.evaSetLamp), true),
+  auth.gameAction(alive(eva.evaSetLamp)),
 );
 export const setShipGravity = db.reducer(
   {
@@ -3772,7 +3782,7 @@ export const setShipGravity = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(eva.setShipGravity), true),
+  auth.gameAction(alive(eva.setShipGravity)),
 );
 export const ownShipGravity = db.view(
   { name: "own_ship_gravity", public: true },
@@ -3787,7 +3797,7 @@ export const cycleShipVent = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(compartmentPressure.cycleShipVent), true),
+  auth.gameAction(alive(compartmentPressure.cycleShipVent)),
 );
 export const ownShipAtmosphere = db.view(
   { name: "own_ship_atmosphere", public: true },
@@ -3868,7 +3878,7 @@ export const setConstructionGrant = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(construction.setGrant, true),
+  auth.gameAction(construction.setGrant),
 );
 export const saveConstructionDraft = db.reducer(
   {
@@ -3878,7 +3888,7 @@ export const saveConstructionDraft = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(construction.saveDraft, true),
+  auth.gameAction(construction.saveDraft),
 );
 export const savePrefabShipDraft = db.reducer(
   {
@@ -3888,7 +3898,7 @@ export const savePrefabShipDraft = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(construction.savePrefabDraft, true),
+  auth.gameAction(construction.savePrefabDraft),
 );
 export const applyShipDraftOperation = db.reducer(
   {
@@ -3898,7 +3908,7 @@ export const applyShipDraftOperation = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(shipDraftOps.applyShipDraftOperation, true),
+  auth.gameAction(shipDraftOps.applyShipDraftOperation),
 );
 export const operatorSupplyRepairBay = db.reducer(
   { deviceId: t.string(), operationId: t.string() },
@@ -3907,11 +3917,11 @@ export const operatorSupplyRepairBay = db.reducer(
 /** Additive (#471): how a repair bay works: "", "rush" or "thrift". */
 export const setRepairBayPace = db.reducer(
   { deviceId: t.string(), pace: t.string(), expectedRevision: t.u64() },
-  auth.gameAction(alive(repairBay.setRepairBayPace), true),
+  auth.gameAction(alive(repairBay.setRepairBayPace)),
 );
 export const setRepairBay = db.reducer(
   { deviceId: t.string(), enabled: t.bool(), expectedRevision: t.u64() },
-  auth.gameAction(alive(repairBay.setRepairBay), true),
+  auth.gameAction(alive(repairBay.setRepairBay)),
 );
 export const transferRepairStock = db.reducer(
   {
@@ -3926,7 +3936,7 @@ export const transferRepairStock = db.reducer(
     x: t.i32(),
     y: t.i32(),
   },
-  auth.gameAction(alive(repairBay.transferRepairStock), true),
+  auth.gameAction(alive(repairBay.transferRepairStock)),
 );
 export const ownRepairBays = db.view(
   { name: "own_repair_bays", public: true },
@@ -3949,12 +3959,12 @@ export const repairShipVoxel = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(shipVoxelDamageOps.repairShipVoxel), true),
+  auth.gameAction(alive(shipVoxelDamageOps.repairShipVoxel)),
 );
 /** Additive (#422): work by hand on a broken part or a hole in the hull. The world step ends it. */
 export const startHandRepair = db.reducer(
   { targetId: t.string(), withKits: t.bool() },
-  auth.gameAction(alive(handRepairs.startHandRepair), true),
+  auth.gameAction(alive(handRepairs.startHandRepair)),
 );
 export const cancelHandRepair = db.reducer(
   {},
@@ -3964,11 +3974,6 @@ export const ownHandRepair = db.view(
   { name: "own_hand_repair", public: true },
   t.array(handRepairs.handRepairProjection),
   auth.gameView(handRepairs.ownHandRepairView),
-);
-export const visibleShipMountActivations = db.view(
-  { name: "visible_ship_mount_activations", public: true },
-  t.array(shipMountActivationProjection),
-  auth.gameView(shipMountActivations.visibleShipMountActivations),
 );
 export const visibleShipMountTraces = db.view(
   { name: "visible_ship_mount_traces", public: true },
@@ -4101,11 +4106,6 @@ export const ownShipDefense = db.view(
   t.array(shipDefenseProjection),
   auth.gameView(shipMountActivations.ownShipDefense),
 );
-export const ownShipManifest = db.view(
-  { name: "own_ship_manifest", public: true },
-  t.array(shipManifestProjection),
-  auth.gameView(readShipManifest),
-);
 export const ownShipRearm = db.view(
   { name: "own_ship_rearm", public: true },
   t.array(rearmProjection),
@@ -4125,7 +4125,7 @@ export const rearmShip = db.reducer(
     expectedPrice: t.u32(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(rearm.rearmShip), true),
+  auth.gameAction(alive(rearm.rearmShip)),
 );
 /** Fuel for the tanks of a ship at a station or depot, by the litre. See ship-fuel-sale.ts. */
 export const buyShipFuel = db.reducer(
@@ -4136,7 +4136,7 @@ export const buyShipFuel = db.reducer(
     mostCredits: t.u32(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(buyShipFuelAction), true),
+  auth.gameAction(alive(buyShipFuelAction)),
 );
 export const setShipAmmoTest = db.reducer(
   {
@@ -4144,7 +4144,7 @@ export const setShipAmmoTest = db.reducer(
     enabled: t.bool(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(rearm.setShipAmmoTest), true),
+  auth.gameAction(alive(rearm.setShipAmmoTest)),
 );
 export const operatorResetTestShip = db.reducer(
   { characterId: t.string(), shipId: t.string(), operationId: t.string() },
@@ -4166,7 +4166,6 @@ export const setRunningDark = db.reducer(
     alive((ctx, args: { shipId: string; enabled: boolean }) =>
       runningDark.setRunningDark(ctx, args, shipDocked),
     ),
-    true,
   ),
 );
 export const ownShipRunningDark = db.view(
@@ -4186,7 +4185,6 @@ export const setShipLamps = db.reducer(
     alive((ctx, args: { shipId: string; kind: string; on: boolean }) =>
       shipLampRules.setShipLamps(ctx, args),
     ),
-    true,
   ),
 );
 export const aimShipSpot = db.reducer(
@@ -4195,7 +4193,6 @@ export const aimShipSpot = db.reducer(
     alive((ctx, args: { shipId: string; heading: number }) =>
       shipLampRules.aimShipSpot(ctx, args),
     ),
-    true,
   ),
 );
 export const visibleShipLamps = db.view(
@@ -4216,7 +4213,7 @@ export const ownShipScreens = db.view(
 );
 export const chooseShipScreen = db.reducer(
   { shipId: t.string(), screenId: t.string(), cameraId: t.string() },
-  auth.gameAction(alive(shipScreenRules.chooseShipScreen), true),
+  auth.gameAction(alive(shipScreenRules.chooseShipScreen)),
 );
 export const wireShipScreen = db.reducer(
   {
@@ -4225,7 +4222,7 @@ export const wireShipScreen = db.reducer(
     cameraId: t.string(),
     wired: t.bool(),
   },
-  auth.gameAction(alive(shipScreenRules.wireShipScreen), true),
+  auth.gameAction(alive(shipScreenRules.wireShipScreen)),
 );
 /** Fit a carried cover to the own ship, or take it off (`content/ship-covers.ts`). */
 export const fitShipCover = db.reducer(
@@ -4236,7 +4233,7 @@ export const fitShipCover = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(fitCover), true),
+  auth.gameAction(alive(fitCover)),
 );
 export const visibleShipCovers = db.view(
   { name: "visible_ship_covers", public: true },
@@ -4251,7 +4248,7 @@ export const visibleShipWounds = db.view(
 );
 export const setShipDefense = db.reducer(
   { shipId: t.string(), enabled: t.bool() },
-  auth.gameAction(alive(shipMountActivations.setShipDefense), true),
+  auth.gameAction(alive(shipMountActivations.setShipDefense)),
 );
 export const setShipFireMode = db.reducer(
   {
@@ -4260,7 +4257,7 @@ export const setShipFireMode = db.reducer(
     operationId: t.string(),
     mode: t.string(),
   },
-  auth.gameAction(alive(shipMountActivations.setShipFireMode), true),
+  auth.gameAction(alive(shipMountActivations.setShipFireMode)),
 );
 export const setMissileLock = db.reducer(
   {
@@ -4269,7 +4266,7 @@ export const setMissileLock = db.reducer(
     variant: t.string(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(shipMountActivations.setMissileLock), true),
+  auth.gameAction(alive(shipMountActivations.setMissileLock)),
 );
 export const launchShipMissile = db.reducer(
   {
@@ -4281,7 +4278,7 @@ export const launchShipMissile = db.reducer(
     operationId: t.string(),
     localHeading: t.f64(),
   },
-  auth.gameAction(alive(shipMountActivations.launchShipMissile), true),
+  auth.gameAction(alive(shipMountActivations.launchShipMissile)),
 );
 export const fireShipMountAt = db.reducer(
   {
@@ -4290,7 +4287,7 @@ export const fireShipMountAt = db.reducer(
     operationId: t.string(),
     localHeading: t.f64(),
   },
-  auth.gameAction(alive(shipMountActivations.fireShipMountAt), true),
+  auth.gameAction(alive(shipMountActivations.fireShipMountAt)),
 );
 export const ownShipMountSlots = db.view(
   { name: "own_ship_mount_slots", public: true },
@@ -4306,7 +4303,7 @@ export const installMountFrame = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(shipMounts.installMountFrame), true),
+  auth.gameAction(alive(shipMounts.installMountFrame)),
 );
 export const socketShipComponent = db.reducer(
   {
@@ -4316,7 +4313,7 @@ export const socketShipComponent = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(shipMounts.socketShipComponent), true),
+  auth.gameAction(alive(shipMounts.socketShipComponent)),
 );
 export const unsocketShipComponent = db.reducer(
   {
@@ -4326,7 +4323,7 @@ export const unsocketShipComponent = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(shipMounts.unsocketShipComponent), true),
+  auth.gameAction(alive(shipMounts.unsocketShipComponent)),
 );
 export const ownShipServiceRoutes = db.view(
   { name: "own_ship_service_routes", public: true },
@@ -4351,7 +4348,7 @@ export const commitShipServiceGraph = db.reducer(
     expectedGraphRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(shipServiceRoutes.commitShipServiceGraph), true),
+  auth.gameAction(alive(shipServiceRoutes.commitShipServiceGraph)),
 );
 export const editShipServiceRoute = db.reducer(
   {
@@ -4366,7 +4363,7 @@ export const editShipServiceRoute = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(shipServiceRoutes.editShipServiceRoute), true),
+  auth.gameAction(alive(shipServiceRoutes.editShipServiceRoute)),
 );
 export const editShipServiceFeedthrough = db.reducer(
   {
@@ -4381,7 +4378,7 @@ export const editShipServiceFeedthrough = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(shipServiceRoutes.editShipServiceFeedthrough), true),
+  auth.gameAction(alive(shipServiceRoutes.editShipServiceFeedthrough)),
 );
 export const repairShipServiceRoute = db.reducer(
   {
@@ -4390,7 +4387,7 @@ export const repairShipServiceRoute = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(shipServiceRoutes.repairShipServiceRoute), true),
+  auth.gameAction(alive(shipServiceRoutes.repairShipServiceRoute)),
 );
 export const publishConstructionBlueprint = db.reducer(
   {
@@ -4399,7 +4396,7 @@ export const publishConstructionBlueprint = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(construction.publishBlueprint, true),
+  auth.gameAction(construction.publishBlueprint),
 );
 
 /** Content definition registry (roadmap X-1). Admin-scoped: rows only for the kinds the sender
@@ -4747,7 +4744,7 @@ export const spawnConstructionBlueprint = db.reducer(
     sourceDeckId: t.string(),
     operationId: t.string(),
   },
-  auth.gameAction(constructionInstances.spawnBlueprint, true),
+  auth.gameAction(constructionInstances.spawnBlueprint),
 );
 export const captureConstructionBlueprint = db.reducer(
   {
@@ -4757,7 +4754,7 @@ export const captureConstructionBlueprint = db.reducer(
     expectedInstanceRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(constructionInstances.captureBlueprint, true),
+  auth.gameAction(constructionInstances.captureBlueprint),
 );
 export const refitConstructionInstance = db.reducer(
   {
@@ -4768,7 +4765,7 @@ export const refitConstructionInstance = db.reducer(
     sourceDeckId: t.string(),
     operationId: t.string(),
   },
-  auth.gameAction(constructionInstances.refitInstance, true),
+  auth.gameAction(constructionInstances.refitInstance),
 );
 
 export const ownConstructionLocation = db.view(
@@ -4790,34 +4787,13 @@ export const setConstructionDoor = db.reducer(
     open: t.bool(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(constructionDoors.requestDoor), true),
+  auth.gameAction(alive(constructionDoors.requestDoor)),
 );
 
 export const ownConstructionNativePressure = db.view(
   { name: "own_construction_native_pressure", public: true },
   t.array(nativePressure.nativePressureProjection),
   auth.gameView(nativePressure.ownNativePressure),
-);
-
-export const ownConstructionTraversals = db.view(
-  { name: "own_construction_traversals", public: true },
-  t.array(retired.traversalProjection),
-  retired.nobody,
-);
-export const ownConstructionTraversalLinks = db.view(
-  { name: "own_construction_traversal_links", public: true },
-  t.array(retired.traversalLinkProjection),
-  retired.nobody,
-);
-export const ownConstructionStairWalks = db.view(
-  { name: "own_construction_stair_walks", public: true },
-  t.array(retired.stairWalkProjection),
-  retired.nobody,
-);
-export const ownConstructionStairEgressGeometry = db.view(
-  { name: "own_construction_stair_egress_geometry", public: true },
-  t.array(retired.stairEgressProjection),
-  retired.nobody,
 );
 
 // Shared-space admission is explicit and additive. No login relocates a ship.
@@ -4840,6 +4816,17 @@ export const setExplorationFocus = db.reducer(
   { systemId: t.string(), chunkX: t.i32(), chunkY: t.i32(), active: t.bool() },
   auth.gameAction(exploration.setExplorationFocus),
 );
+/** Outside `gameView`: also whoever waits in line reads the own place (#1762). */
+export const ownPlayerPlace = db.view(
+  { name: "own_player_place", public: true },
+  t.array(playerLine.ownPlayerPlaceProjection),
+  playerLine.ownPlayerPlace,
+);
+export const cancelPlayerLine = db.reducer(playerLine.cancelPlayerLine);
+export const operatorSetPlayerLimit = db.reducer(
+  { operationId: t.string(), places: t.u32() },
+  playerLine.operatorSetPlayerLimit,
+);
 export const ownWorldAdmission = db.view(
   { name: "own_world_admission", public: true },
   t.array(sharedViews.ownWorldAdmissionProjection),
@@ -4857,10 +4844,48 @@ export const visibleActuatorExhaust = db.view(
   t.array(sharedViews.visibleActuatorExhaustProjection),
   auth.gameView(sharedViews.visibleActuatorExhaust),
 );
+/** For pages opened before release 51; newer ones ask `near_ship_motion` and the area views. */
 export const visibleShipMotion = db.view(
   { name: "visible_ship_motion", public: true },
   t.array(sharedViews.visibleShipMotionProjection),
   auth.gameView(sharedViews.visibleShipMotion),
+);
+/** Ships around a player that no pass brings, and the passes to the rest (area-passes.ts). */
+export const nearShipMotion = db.view(
+  { name: "near_ship_motion", public: true },
+  t.array(sharedViews.visibleShipMotionProjection),
+  auth.gameView(areaPasses.nearShipMotion),
+);
+export const nearShipExhaust = db.view(
+  { name: "near_ship_exhaust", public: true },
+  t.array(sharedViews.visibleShipExhaustProjection),
+  auth.gameView(areaPasses.nearShipExhaust),
+);
+export const ownAreaPasses = db.view(
+  { name: "own_area_passes", public: true },
+  t.array(areaPasses.areaPassProjection),
+  auth.gameView(areaPasses.ownAreaPasses),
+);
+/** Intent of a page: all areas around this cell have answered, so `near_*` may stop (`since` 0: not any more). */
+export const sayAreasReady = db.reducer(
+  { since: t.u64(), cellX: t.i64(), cellY: t.i64() },
+  (ctx, args) => {
+    auth.requireGame(ctx);
+    areaPasses.sayAreasReady(ctx, args);
+  },
+);
+/** Worked out once for everybody who shows the same pass: nothing here may depend on who asks. */
+export const areaShipMotion = db.anonymousView(
+  { name: "area_ship_motion", public: true },
+  { pass: t.string() },
+  t.array(sharedViews.visibleShipMotionProjection),
+  areaPasses.areaShipMotion,
+);
+export const areaShipExhaust = db.anonymousView(
+  { name: "area_ship_exhaust", public: true },
+  { pass: t.string() },
+  t.array(sharedViews.visibleShipExhaustProjection),
+  areaPasses.areaShipExhaust,
 );
 export const visibleShipDescriptions = db.view(
   { name: "visible_ship_descriptions", public: true },
@@ -4923,7 +4948,7 @@ export const transferScopedCargoItem = db.reducer(
     y: t.i32(),
     rotated: t.bool(),
   },
-  auth.gameAction(alive(scopedCargo.moveScopedCargo), true),
+  auth.gameAction(alive(scopedCargo.moveScopedCargo)),
 );
 export const equipScopedCargoItem = db.reducer(
   {
@@ -4934,7 +4959,7 @@ export const equipScopedCargoItem = db.reducer(
     expectedSourceRevision: t.u64(),
     expectedCharacterRevision: t.u64(),
   },
-  auth.gameAction(alive(scopedCargo.equipScopedCargoItem), true),
+  auth.gameAction(alive(scopedCargo.equipScopedCargoItem)),
 );
 export const exchangeSuitLocker = db.reducer(
   {
@@ -4943,7 +4968,7 @@ export const exchangeSuitLocker = db.reducer(
     expectedSourceRevision: t.u64(),
     expectedCharacterRevision: t.u64(),
   },
-  auth.gameAction(alive(scopedCargo.exchangeSuitLocker), true),
+  auth.gameAction(alive(scopedCargo.exchangeSuitLocker)),
 );
 export const setShipInventoryGrant = db.reducer(
   {
@@ -4978,7 +5003,7 @@ export const placeCargoContainer = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(cargoContainers.placeCargoContainer), true),
+  auth.gameAction(alive(cargoContainers.placeCargoContainer)),
 );
 export const moveCargoContainer = db.reducer(
   {
@@ -4990,7 +5015,7 @@ export const moveCargoContainer = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(cargoContainers.moveCargoContainer), true),
+  auth.gameAction(alive(cargoContainers.moveCargoContainer)),
 );
 export const transferBetweenContainers = db.reducer(
   {
@@ -5005,7 +5030,7 @@ export const transferBetweenContainers = db.reducer(
     expectedDestinationRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(cargoContainers.transferBetweenContainers), true),
+  auth.gameAction(alive(cargoContainers.transferBetweenContainers)),
 );
 
 export const ownConstructionSeat = db.view(
@@ -5020,14 +5045,14 @@ export const enterAuthoredPilot = db.reducer(
     expectedStationRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(enterConstructionPilotAuthority), true),
+  auth.gameAction(alive(enterConstructionPilotAuthority)),
 );
 export const leaveAuthoredPilot = db.reducer(
   auth.gameAction((ctx) => {
     const actor = activeCharacterFor(ctx.db, ctx.sender);
     if (!actor?.connected) throw new SenderError("Active character required");
     recoverConstructionPilotAuthority(ctx, actor.id, "stand");
-  }, true),
+  }),
 );
 export const ownAuthoredFlights = db.view(
   { name: "own_authored_flights", public: true },
@@ -5055,17 +5080,6 @@ export const ownNativeAirlocks = db.view(
   { name: "own_native_airlocks", public: true },
   t.array(nativeAirlock.nativeAirlockProjection),
   auth.gameView(nativeAirlock.ownNativeAirlocks),
-);
-
-export const ownCargoCarriers = db.view(
-  { name: "own_cargo_carriers", public: true },
-  t.array(cargoCarrierProjection),
-  auth.gameView(readCargoCarriers),
-);
-export const ownCargoGrids = db.view(
-  { name: "own_cargo_grids", public: true },
-  t.array(cargoGridProjection),
-  auth.gameView(readCargoGrids),
 );
 
 /** Operator ship reducers resolve ship catalogues: load registry-composed ones first (X-3b). */
@@ -5098,10 +5112,29 @@ export const operatorSetWildGates = db.reducer(
   { operationId: t.string(), on: t.bool() },
   withComponentSnapshots(setWildGates),
 );
+/** A giant asteroid (#1752): in no world until somebody places it. Without a plan it is taken away. */
+export const operatorSetGiantAsteroid = db.reducer(
+  {
+    operationId: t.string(),
+    id: t.string(),
+    systemId: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+    shellJson: t.string(),
+    heartJson: t.string(),
+    contentsJson: t.string(),
+  },
+  withComponentSnapshots(setGiantAsteroid),
+);
 /** Supply ships that fly near players and can be attacked (#1441): off until somebody turns them on. */
 export const operatorSetFreighters = db.reducer(
   { operationId: t.string(), on: t.bool() },
   withComponentSnapshots(freighters.setFreighters),
+);
+/** Players in space share the work of seeing ships (#1787): off until somebody turns it on. */
+export const operatorSetAreaPasses = db.reducer(
+  { operationId: t.string(), on: t.bool() },
+  areaPasses.setAreaPasses,
 );
 /** The patrol of a station that helps against pirates (#1224): off until somebody turns it on. */
 export const operatorSetStationPatrol = db.reducer(
@@ -5387,7 +5420,7 @@ export const applySystemMap = db.reducer(
     sourceFingerprint: t.string(),
     operationId: t.string(),
   },
-  auth.gameAction(systemMap.applySystemMap, true),
+  auth.gameAction(systemMap.applySystemMap),
 );
 
 export const nearbyFieldAsteroids = db.view(
@@ -5414,7 +5447,7 @@ export const editShipFurnishing = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(editFurnishing, true),
+  auth.gameAction(editFurnishing),
 );
 
 export const ownShipDockingLinks = db.view(
@@ -5438,7 +5471,7 @@ export const requestDockedBoarding = db.reducer(
     targetShipId: t.string(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(evaDocking.requestDockedBoarding), true),
+  auth.gameAction(alive(evaDocking.requestDockedBoarding)),
 );
 export const cancelDockedBoardingRequest = db.reducer(
   {
@@ -5446,7 +5479,7 @@ export const cancelDockedBoardingRequest = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(evaDocking.cancelDockedBoardingRequest), true),
+  auth.gameAction(alive(evaDocking.cancelDockedBoardingRequest)),
 );
 export const acceptDockedBoardingRequest = db.reducer(
   {
@@ -5457,7 +5490,7 @@ export const acceptDockedBoardingRequest = db.reducer(
     durationSeconds: t.u32(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(evaDocking.acceptDockedBoardingRequest), true),
+  auth.gameAction(alive(evaDocking.acceptDockedBoardingRequest)),
 );
 export const requestShipDock = db.reducer(
   {
@@ -5467,7 +5500,7 @@ export const requestShipDock = db.reducer(
     targetEntryId: t.string(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(evaDocking.requestShipDock), true),
+  auth.gameAction(alive(evaDocking.requestShipDock)),
 );
 export const acceptShipDock = db.reducer(
   {
@@ -5475,7 +5508,7 @@ export const acceptShipDock = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(evaDocking.acceptShipDock), true),
+  auth.gameAction(alive(evaDocking.acceptShipDock)),
 );
 export const undockShip = db.reducer(
   {
@@ -5483,7 +5516,7 @@ export const undockShip = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(evaDocking.undockShip), true),
+  auth.gameAction(alive(evaDocking.undockShip)),
 );
 
 export const ownEvaTetherLinks = db.view(
@@ -5504,7 +5537,7 @@ export const attachEvaTether = db.reducer(
     mode: t.string(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(evaTether.attachEvaTether), true),
+  auth.gameAction(alive(evaTether.attachEvaTether)),
 );
 export const setEvaTetherMode = db.reducer(
   {
@@ -5512,7 +5545,7 @@ export const setEvaTetherMode = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(evaTether.setEvaTetherMode), true),
+  auth.gameAction(alive(evaTether.setEvaTetherMode)),
 );
 export const detachEvaTether = db.reducer(
   {
@@ -5520,7 +5553,7 @@ export const detachEvaTether = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(evaTether.detachEvaTether), true),
+  auth.gameAction(alive(evaTether.detachEvaTether)),
 );
 export const boardTetheredRescue = db.reducer(
   {
@@ -5528,7 +5561,7 @@ export const boardTetheredRescue = db.reducer(
     shipId: t.string(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(evaTether.boardTetheredRescue), true),
+  auth.gameAction(alive(evaTether.boardTetheredRescue)),
 );
 
 export const ownTractorBeamLinks = db.view(
@@ -5548,7 +5581,7 @@ export const engageTractorBeam = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(tractorBeam.engageTractorBeam), true),
+  auth.gameAction(alive(tractorBeam.engageTractorBeam)),
 );
 export const updateTractorTarget = db.reducer(
   {
@@ -5559,14 +5592,14 @@ export const updateTractorTarget = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(tractorBeam.updateTractorTarget), true),
+  auth.gameAction(alive(tractorBeam.updateTractorTarget)),
 );
 export const releaseTractorBeam = db.reducer(
   {
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(tractorBeam.releaseTractorBeam, true),
+  auth.gameAction(tractorBeam.releaseTractorBeam),
 );
 export const snapTractorCargoToGrid = db.reducer(
   {
@@ -5577,7 +5610,7 @@ export const snapTractorCargoToGrid = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(tractorBeam.snapTractorCargoToGrid), true),
+  auth.gameAction(alive(tractorBeam.snapTractorCargoToGrid)),
 );
 
 export const visibleSalvageContainers = db.view(
@@ -5598,11 +5631,11 @@ export const lootSalvageItem = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(salvage.lootSalvageItem), true),
+  auth.gameAction(alive(salvage.lootSalvageItem)),
 );
 export const collectSalvage = db.reducer(
   { shipId: t.string(), salvageId: t.string() },
-  auth.gameAction(alive(collect), true),
+  auth.gameAction(alive(collect)),
 );
 export const visibleShipSalvageDrones = db.view(
   { name: "visible_ship_salvage_drones", public: true },
@@ -5611,7 +5644,7 @@ export const visibleShipSalvageDrones = db.view(
 );
 export const collectSalvageByDrone = db.reducer(
   { shipId: t.string(), salvageId: t.string() },
-  auth.gameAction(alive(collectByDrone), true),
+  auth.gameAction(alive(collectByDrone)),
 );
 
 // Procedural asteroid mining (#1180, #1045).
@@ -5641,22 +5674,22 @@ export const startMiningRock = db.reducer(
     rockId: t.string(),
     veinIndex: t.i32().optional(),
   },
-  auth.gameAction(alive(mining.startMiningRock), true),
+  auth.gameAction(alive(mining.startMiningRock)),
 );
 export const carveRock = db.reducer(
   { shipId: t.string(), rockId: t.string(), x: t.f64(), y: t.f64() },
-  auth.gameAction(alive(mining.carveRock), true),
+  auth.gameAction(alive(mining.carveRock)),
 );
 export const stopMiningRock = db.reducer(
   {
     shipId: t.string(),
     mountId: t.string().optional(),
   },
-  auth.gameAction(alive(mining.stopMiningRock), true),
+  auth.gameAction(alive(mining.stopMiningRock)),
 );
 export const revealRockFind = db.reducer(
   { shipId: t.string(), rockId: t.string() },
-  auth.gameAction(alive(mining.revealRockFind), true),
+  auth.gameAction(alive(mining.revealRockFind)),
 );
 
 // Plan stations (#490).
@@ -5736,23 +5769,23 @@ export const ownHangars = db.view(
 );
 export const letIntoHangar = db.reducer(
   { shipId: t.string(), characterId: t.string(), allowed: t.bool() },
-  auth.gameAction(alive(hangarGuests.letIntoHangar), true),
+  auth.gameAction(alive(hangarGuests.letIntoHangar)),
 );
 export const chooseHangar = db.reducer(
   { shipId: t.string() },
-  auth.gameAction(alive(hangarGuests.chooseHangar), true),
+  auth.gameAction(alive(hangarGuests.chooseHangar)),
 );
 export const requestStationBerth = db.reducer(
   { stationId: t.string(), berthId: t.string(), operationId: t.string() },
-  auth.gameAction(alive(stationDocking.requestStationBerth), true),
+  auth.gameAction(alive(stationDocking.requestStationBerth)),
 );
 export const cancelStationBerth = db.reducer(
   { operationId: t.string() },
-  auth.gameAction(alive(stationDocking.cancelStationBerth), true),
+  auth.gameAction(alive(stationDocking.cancelStationBerth)),
 );
 export const leaveStationBerth = db.reducer(
   { operationId: t.string() },
-  auth.gameAction(alive(stationDocking.leaveStationBerth), true),
+  auth.gameAction(alive(stationDocking.leaveStationBerth)),
 );
 export const operatorSetStationBerthClosed = db.reducer(
   {
@@ -5781,7 +5814,7 @@ export const setStationCrane = db.reducer(
     ordersJson: t.string(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(stationCranes.setStationCrane), true),
+  auth.gameAction(alive(stationCranes.setStationCrane)),
 );
 export const ownStationCargo = db.view(
   { name: "own_station_cargo", public: true },
@@ -5797,23 +5830,23 @@ export const releaseStationCargo = db.reducer(
     load: t.bool(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(stationCargo.releaseStationCargo), true),
+  auth.gameAction(alive(stationCargo.releaseStationCargo)),
 );
 export const withdrawStationCargo = db.reducer(
   { containerIds: t.array(t.string()), operationId: t.string() },
-  auth.gameAction(alive(stationCargo.withdrawStationCargo), true),
+  auth.gameAction(alive(stationCargo.withdrawStationCargo)),
 );
 export const enterStation = db.reducer(
   { stationId: t.string() },
-  auth.gameAction(alive(stationPlan.enterStation), true),
+  auth.gameAction(alive(stationPlan.enterStation)),
 );
 export const leaveStation = db.reducer(
   {},
-  auth.gameAction(alive(stationPlan.leaveStation), true),
+  auth.gameAction(alive(stationPlan.leaveStation)),
 );
 export const useStationAirlock = db.reducer(
   { stationId: t.string() },
-  auth.gameAction(alive(stationAirlock.useStationAirlock), true),
+  auth.gameAction(alive(stationAirlock.useStationAirlock)),
 );
 export const visibleStationDoors = db.view(
   { name: "visible_station_doors", public: true },
@@ -5848,23 +5881,23 @@ export const visibleScreenLooks = db.view(
 );
 export const switchScreenCamera = db.reducer(
   { screenId: t.string(), slot: t.i32(), cameraId: t.string() },
-  auth.gameAction(alive(screenFeeds.switchScreenCamera), true),
+  auth.gameAction(alive(screenFeeds.switchScreenCamera)),
 );
 export const callStationLift = db.reducer(
   { liftId: t.string(), deck: t.i32() },
-  auth.gameAction(alive(stationWays.callLift), true),
+  auth.gameAction(alive(stationWays.callLift)),
 );
 export const pressStationDoor = db.reducer(
   { doorId: t.string() },
-  auth.gameAction(alive(stationWays.pressDoor), true),
+  auth.gameAction(alive(stationWays.pressDoor)),
 );
 export const lockStationDoor = db.reducer(
   { doorId: t.string(), locked: t.bool() },
-  auth.gameAction(alive(stationWays.lockDoor), true),
+  auth.gameAction(alive(stationWays.lockDoor)),
 );
 export const closeStationGate = db.reducer(
   { gateId: t.string(), closed: t.bool() },
-  auth.gameAction(alive(stationWays.closeGate), true),
+  auth.gameAction(alive(stationWays.closeGate)),
 );
 export const visibleStationSections = db.view(
   { name: "visible_station_sections", public: true },
@@ -5900,7 +5933,7 @@ export const ownStationCautions = db.view(
 );
 export const setStationSwitch = db.reducer(
   { targetId: t.string(), on: t.bool(), expectedRevision: t.u64() },
-  auth.gameAction(alive(stationPower.setStationSwitch), true),
+  auth.gameAction(alive(stationPower.setStationSwitch)),
 );
 export const operatorSetStationFault = db.reducer(
   {
@@ -5921,7 +5954,7 @@ export const visibleFactoryLines = db.view(
 );
 export const lookAtFactory = db.reducer(
   {},
-  auth.gameAction(alive(factoryLines.lookAtFactory), true),
+  auth.gameAction(alive(factoryLines.lookAtFactory)),
 );
 export const orderFactoryMachine = db.reducer(
   {
@@ -5930,16 +5963,16 @@ export const orderFactoryMachine = db.reducer(
     productId: t.string(),
     batches: t.u32(),
   },
-  auth.gameAction(alive(factoryLines.orderFactoryMachine), true),
+  auth.gameAction(alive(factoryLines.orderFactoryMachine)),
 );
 /** Choose what a waiting machine makes, before it is started. */
 export const setFactoryRecipe = db.reducer(
   { lineId: t.string(), machineId: t.string(), productId: t.string() },
-  auth.gameAction(alive(factoryLines.setFactoryRecipe), true),
+  auth.gameAction(alive(factoryLines.setFactoryRecipe)),
 );
 export const changeFactoryOrder = db.reducer(
   { lineId: t.string(), machineId: t.string(), change: t.string() },
-  auth.gameAction(alive(factoryLines.changeFactoryOrder), true),
+  auth.gameAction(alive(factoryLines.changeFactoryOrder)),
 );
 /** Build and take away pieces of a line in a cargo room, all of them or none (#699). */
 export const ownBuildingMetal = db.view(
@@ -5956,12 +5989,12 @@ export const buildFactoryLine = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(factoryBuilding.buildFactoryLine), true),
+  auth.gameAction(alive(factoryBuilding.buildFactoryLine)),
 );
 /** A machine as a storage: what lies in it is there to take, and a small one is filled there. */
 export const openFactoryMachine = db.reducer(
   { lineId: t.string(), machineId: t.string() },
-  auth.gameAction(alive(factoryLines.openFactoryMachine), true),
+  auth.gameAction(alive(factoryLines.openFactoryMachine)),
 );
 /** The hand slots of a small machine (#699). */
 export const loadFactoryMachine = db.reducer(
@@ -5973,7 +6006,7 @@ export const loadFactoryMachine = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(factoryBuilding.loadFactoryMachine), true),
+  auth.gameAction(alive(factoryBuilding.loadFactoryMachine)),
 );
 export const scrapInMachine = db.reducer(
   {
@@ -5983,7 +6016,7 @@ export const scrapInMachine = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(factoryBuilding.scrapInMachine), true),
+  auth.gameAction(alive(factoryBuilding.scrapInMachine)),
 );
 export const unloadFactoryMachine = db.reducer(
   {
@@ -5993,7 +6026,7 @@ export const unloadFactoryMachine = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(factoryBuilding.unloadFactoryMachine), true),
+  auth.gameAction(alive(factoryBuilding.unloadFactoryMachine)),
 );
 export const wakeFactoryLine = db.reducer(
   { onSchedule: factoryTables.factoryWake },
@@ -6041,7 +6074,7 @@ export const repairFactoryMachine = db.reducer(
     lineId: t.string(),
     machineId: t.string(),
   },
-  auth.gameAction(alive(factoryLines.repairFactoryMachine), true),
+  auth.gameAction(alive(factoryLines.repairFactoryMachine)),
 );
 
 // The arena's combat drones (#490).
@@ -6069,7 +6102,7 @@ export const ownStationState = db.view(
 );
 export const setStationDrill = db.reducer(
   { on: t.bool() },
-  auth.gameAction(alive(stationState.setStationDrill), true),
+  auth.gameAction(alive(stationState.setStationDrill)),
 );
 // What the character who plays now knows of each station they have been on (#1808).
 export const ownStationMaps = db.view(
@@ -6079,7 +6112,7 @@ export const ownStationMaps = db.view(
 );
 export const takeStationMap = db.reducer(
   { fixtureId: t.string() },
-  auth.gameAction(alive(stationMap.takeStationMap), true),
+  auth.gameAction(alive(stationMap.takeStationMap)),
 );
 // What a guard says to the player (#879).
 export const ownReactions = db.view(
@@ -6091,17 +6124,17 @@ export const ownReactions = db.view(
 export const ownDialogue = db.view(
   { name: "own_dialogue", public: true },
   t.array(ruleTables.ownDialogueProjection),
-  auth.gameView(dialogues.ownDialogue),
+  auth.gameView(priced(dialogues.ownDialogue)),
 );
 export const startTalk = db.reducer(
   { npcId: t.string() },
-  auth.gameAction(alive(dialogues.startTalk), true),
+  auth.gameAction(alive(dialogues.startTalk)),
 );
 export const chooseDialogue = db.reducer(
   { serial: t.u64(), choice: t.u32() },
-  auth.gameAction(alive(dialogues.chooseDialogue), true),
+  auth.gameAction(alive(dialogues.chooseDialogue)),
 );
-export const endTalk = db.reducer({}, auth.gameAction(dialogues.endTalk, true));
+export const endTalk = db.reducer({}, auth.gameAction(dialogues.endTalk));
 // Scripted station scenes (#876): delivered only while playing for this player, never as a list.
 export const ownScene = db.view(
   { name: "own_scene", public: true },
@@ -6110,17 +6143,17 @@ export const ownScene = db.view(
 );
 export const endScene = db.reducer(
   { playId: t.string(), skipped: t.bool() },
-  auth.gameAction(scenes.endScene, true),
+  auth.gameAction(scenes.endScene),
 );
 export const ownQuests = db.view(
   { name: "own_quests", public: true },
   t.array(ruleTables.ownQuestProjection),
-  auth.gameView(quests.ownQuests),
+  auth.gameView(priced(quests.ownQuests)),
 );
 export const ownQuestPast = db.view(
   { name: "own_quest_past", public: true },
   t.array(ruleTables.ownQuestPastProjection),
-  auth.gameView(quests.ownQuestPast),
+  auth.gameView(priced(quests.ownQuestPast)),
 );
 // What the character knows, and what they read or hear at this moment (#1783).
 export const ownKnowledge = db.view(
@@ -6145,11 +6178,11 @@ export const ownHearing = db.view(
 );
 export const readThing = db.reducer(
   { piece: t.string() },
-  auth.gameAction(alive(knowledge.readThing), true),
+  auth.gameAction(alive(knowledge.readThing)),
 );
 export const stopReading = db.reducer(
   {},
-  auth.gameAction(knowledge.stopReading, true),
+  auth.gameAction(knowledge.stopReading),
 );
 export const crossLead = db.reducer(
   { topic: t.string(), crossed: t.bool() },
@@ -6162,7 +6195,7 @@ export const ownStationWork = db.view(
 );
 export const abandonQuest = db.reducer(
   { questId: t.string() },
-  auth.gameAction(thenTalk(quests.abandonQuest), true),
+  auth.gameAction(thenTalk(quests.abandonQuest)),
 );
 export const visibleBrokenCameras = db.view(
   { name: "visible_broken_cameras", public: true },
@@ -6190,7 +6223,7 @@ export const spawnDrones = db.reducer(
     returns: t.string(),
     side: t.string(),
   },
-  auth.gameAction(alive(drones.spawnDrones), true),
+  auth.gameAction(alive(drones.spawnDrones)),
 );
 export const ownArenaPrizes = db.view(
   { name: "own_arena_prizes", public: true },
@@ -6203,7 +6236,7 @@ export const collectArenaPrize = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(collectPrize), true),
+  auth.gameAction(alive(collectPrize)),
 );
 /** Additive (#465): the blueprints of a character, and what the research desk does for them. */
 export const ownResearch = db.view(
@@ -6217,7 +6250,22 @@ export const startStudy = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(research.startStudy), true),
+  auth.gameAction(alive(research.startStudy)),
+);
+/** Additive: plans for ship parts of a better technology, from a spare part. */
+export const ownSpareShipParts = db.view(
+  { name: "own_spare_ship_parts", public: true },
+  t.array(researchTables.ownSpareShipPartProjection),
+  auth.gameView(research.ownSpareShipParts),
+);
+export const startPlanStudy = db.reducer(
+  {
+    planId: t.string(),
+    partId: t.string(),
+    expectedRevision: t.u64(),
+    operationId: t.string(),
+  },
+  auth.gameAction(alive(research.startPlanStudy)),
 );
 export const startMaking = db.reducer(
   {
@@ -6225,7 +6273,7 @@ export const startMaking = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(research.startMaking), true),
+  auth.gameAction(alive(research.startMaking)),
 );
 /** Additive (#1465): the same with the stats the maker chose, for twice the material. */
 export const startCustomOrder = db.reducer(
@@ -6235,19 +6283,19 @@ export const startCustomOrder = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(research.startMaking), true),
+  auth.gameAction(alive(research.startMaking)),
 );
 export const collectResearch = db.reducer(
   { expectedRevision: t.u64(), operationId: t.string() },
-  auth.gameAction(alive(research.collectResearch), true),
+  auth.gameAction(alive(research.collectResearch)),
 );
 export const clearDrones = db.reducer(
   {},
-  auth.gameAction(alive(drones.clearDrones), true),
+  auth.gameAction(alive(drones.clearDrones)),
 );
 export const setArenaAmmo = db.reducer(
   { endless: t.bool() },
-  auth.gameAction(alive(drones.setArenaAmmo), true),
+  auth.gameAction(alive(drones.setArenaAmmo)),
 );
 export const ownTestItems = db.view(
   { name: "own_test_items", public: true },
@@ -6256,7 +6304,7 @@ export const ownTestItems = db.view(
 );
 export const openStationRack = db.reducer(
   { rackId: t.string() },
-  auth.gameAction(alive(stationRacks.openStationRack), true),
+  auth.gameAction(alive(stationRacks.openStationRack)),
 );
 export const restStationRack = db.reducer(
   { onSchedule: stationRacksTables.stationRackTimer },
@@ -6273,21 +6321,6 @@ export const visibleRackSlots = db.view(
   ]),
 );
 
-export const visibleStationInstances = db.view(
-  { name: "visible_station_instances", public: true },
-  t.array(visibleStationInstanceProjection),
-  auth.gameView(stationHosting.visibleStationInstances),
-);
-export const ownStationAdmission = db.view(
-  { name: "own_station_admission", public: true },
-  t.array(ownStationAdmissionProjection),
-  auth.gameView(stationHosting.ownStationAdmission),
-);
-export const reachableStationContainerPolicies = db.view(
-  { name: "reachable_station_container_policies", public: true },
-  t.array(reachableStationContainerPolicyProjection),
-  auth.gameView(stationHosting.reachableStationContainerPolicies),
-);
 export const ownCharacterWallet = db.view(
   { name: "own_character_wallet", public: true },
   t.array(ownCharacterWalletProjection),
@@ -6367,7 +6400,7 @@ export const ownStationFreight = db.view(
 );
 export const loadStationFreight = db.reducer(
   { freightId: t.string(), shipId: t.string(), operationId: t.string() },
-  auth.gameAction(alive(stationShops.loadStationFreight), true),
+  auth.gameAction(alive(stationShops.loadStationFreight)),
 );
 /** Additive (#985): your own ships in the berths, with their design, for the ship builder. */
 export const shipsAtCounter = db.procedure(t.string(), (ctx) =>
@@ -6385,7 +6418,7 @@ export const changeShip = db.reducer(
     expectedCredits: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(shipBuilding.changeShip), true),
+  auth.gameAction(alive(shipBuilding.changeShip)),
 );
 export const upgradeChangedShip = db.reducer(
   {
@@ -6393,7 +6426,7 @@ export const upgradeChangedShip = db.reducer(
     expectedInstanceRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(shipBuilding.upgradeChangedShip), true),
+  auth.gameAction(alive(shipBuilding.upgradeChangedShip)),
 );
 /** Additive (#986): operator switch between instant-for-credits and drone build queue. */
 export const operatorSetShipBuildMode = db.reducer(
@@ -6408,7 +6441,7 @@ export const startShipBuildQueue = db.reducer(
     commandsJson: t.string(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(shipBuildQueueOps.startShipBuildQueue), true),
+  auth.gameAction(alive(shipBuildQueueOps.startShipBuildQueue)),
 );
 /** Additive (#1491): drones build a new ship from the bare hull of a plan; it is moored when done. */
 export const startNewShip = db.reducer(
@@ -6417,7 +6450,7 @@ export const startNewShip = db.reducer(
     commandsJson: t.string(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(shipBuildNew.startNewShip), true),
+  auth.gameAction(alive(shipBuildNew.startNewShip)),
 );
 /** Additive (#986): repair damaged/destroyed hull sections and components via the same drone build queue. */
 export const startShipRepairQueue = db.reducer(
@@ -6425,7 +6458,7 @@ export const startShipRepairQueue = db.reducer(
     shipId: t.string(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(shipBuildQueueOps.startShipRepairQueue), true),
+  auth.gameAction(alive(shipBuildQueueOps.startShipRepairQueue)),
 );
 /** Additive (#1442): the station at whose berth the ship lies mends it for credits. */
 export const buyShipRepair = db.reducer(
@@ -6435,7 +6468,7 @@ export const buyShipRepair = db.reducer(
     mostCredits: t.u32(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(shipBuildQueueOps.buyShipRepair), true),
+  auth.gameAction(alive(shipBuildQueueOps.buyShipRepair)),
 );
 export const ownRepairOffer = db.view(
   { name: "own_repair_offer", public: true },
@@ -6445,12 +6478,12 @@ export const ownRepairOffer = db.view(
 /** Additive (#986): stop a build queue and return all unbuilt reserved materials. */
 export const cancelShipBuildQueue = db.reducer(
   { shipId: t.string(), operationId: t.string() },
-  auth.gameAction(alive(shipBuildQueueOps.cancelShipBuildQueue), true),
+  auth.gameAction(alive(shipBuildQueueOps.cancelShipBuildQueue)),
 );
 /** Additive (#986): immediately check and resume a paused build queue (e.g. after bringing material). */
 export const resumeShipBuildQueue = db.reducer(
   { shipId: t.string() },
-  auth.gameAction(alive(shipBuildQueueOps.resumeShipBuildQueue), true),
+  auth.gameAction(alive(shipBuildQueueOps.resumeShipBuildQueue)),
 );
 /** Additive (#986): scheduled wake that commits one finished piece per timer firing. */
 export const wakeShipBuildQueue = db.reducer(
@@ -6471,12 +6504,12 @@ export const deliverHullPlanTrial = db.reducer(
     quantity: t.u32(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(hullPlansOps.deliverHullPlanTrial), true),
+  auth.gameAction(alive(hullPlansOps.deliverHullPlanTrial)),
 );
 /** Additive (#987): claim the next hull plan licence once XP, skills, and trial/research are met. */
 export const claimHullPlan = db.reducer(
   { operationId: t.string() },
-  auth.gameAction(alive(hullPlansOps.claimHullPlan), true),
+  auth.gameAction(alive(hullPlansOps.claimHullPlan)),
 );
 /** Additive (#987): move a berthed ship's hull size class up (with plan) or down (when it fits). */
 export const resizeShipPlan = db.reducer(
@@ -6486,7 +6519,7 @@ export const resizeShipPlan = db.reducer(
     targetSizeClass: t.string(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(hullPlansOps.resizeShipPlan), true),
+  auth.gameAction(alive(hullPlansOps.resizeShipPlan)),
 );
 /** Additive (#987): filtered view of the active character's own hull plans and progress. */
 export const ownHullPlans = db.view(
@@ -6504,7 +6537,7 @@ export const buyShopItem = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(stationShops.buyShopItem), true),
+  auth.gameAction(alive(stationShops.buyShopItem)),
 );
 export const sellShopItem = db.reducer(
   {
@@ -6514,7 +6547,7 @@ export const sellShopItem = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(stationShops.sellShopItem), true),
+  auth.gameAction(alive(stationShops.sellShopItem)),
 );
 /** Additive (#1241): sell out of a container on the cargo grid of a docked ship. */
 export const sellShipCargo = db.reducer(
@@ -6524,7 +6557,7 @@ export const sellShipCargo = db.reducer(
     expectedCredits: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(shipCargoSale.sellShipCargo), true),
+  auth.gameAction(alive(shipCargoSale.sellShipCargo)),
 );
 /** Additive (#924): sell so many kilograms of one ore or metal. */
 export const sellBulkGoods = db.reducer(
@@ -6535,7 +6568,7 @@ export const sellBulkGoods = db.reducer(
     expectedCredits: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(bulkSale.sellBulkGoods), true),
+  auth.gameAction(alive(bulkSale.sellBulkGoods)),
 );
 /** Additive (#1441): buy so many kilograms of one ore or metal into the crates of a docked ship. */
 export const buyBulkGoods = db.reducer(
@@ -6546,7 +6579,7 @@ export const buyBulkGoods = db.reducer(
     expectedCredits: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(bulkSale.buyBulkGoods), true),
+  auth.gameAction(alive(bulkSale.buyBulkGoods)),
 );
 /** Additive (#1438): what the shops in this room ask players to bring. */
 export const visibleStationOrders = db.view(
@@ -6556,11 +6589,11 @@ export const visibleStationOrders = db.view(
 );
 export const takeStationOrder = db.reducer(
   { orderId: t.string(), operationId: t.string() },
-  auth.gameAction(alive(stationOrders.takeStationOrder), true),
+  auth.gameAction(alive(stationOrders.takeStationOrder)),
 );
 export const deliverStationOrder = db.reducer(
   { orderId: t.string(), operationId: t.string() },
-  auth.gameAction(alive(stationOrders.deliverStationOrder), true),
+  auth.gameAction(alive(stationOrders.deliverStationOrder)),
 );
 /** Additive: a station of one's own, bought at the yard, and whom its owner lets in. */
 export const buyOwnStation = db.reducer(
@@ -6572,11 +6605,11 @@ export const buyOwnStation = db.reducer(
     expectedCredits: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(ownStationTrade.buyOwnStation), true),
+  auth.gameAction(alive(ownStationTrade.buyOwnStation)),
 );
 export const sellOwnStation = db.reducer(
   { expectedCredits: t.u64(), operationId: t.string() },
-  auth.gameAction(alive(ownStationTrade.sellOwnStation), true),
+  auth.gameAction(alive(ownStationTrade.sellOwnStation)),
 );
 export const setStationGuest = db.reducer(
   { name: t.string(), allow: t.bool(), uses: t.bool() },
@@ -6586,6 +6619,15 @@ export const visibleOwnStations = db.view(
   { name: "visible_own_stations", public: true },
   t.array(ownStationTables.visibleOwnStationProjection),
   auth.gameView(ownedStations.visibleOwnStations),
+);
+export const readStationAttack = db.reducer(
+  { id: t.string() },
+  auth.gameAction(stationAlerts.readStationAttack),
+);
+export const ownStationAttacks = db.view(
+  { name: "own_station_attacks", public: true },
+  t.array(ownStationTables.ownStationAttackProjection),
+  auth.gameView(stationAlerts.ownStationAttacks),
 );
 export const ownStationGuests = db.view(
   { name: "own_station_guests", public: true },
@@ -6605,11 +6647,11 @@ export const visibleStationHauls = db.view(
 );
 export const takeStationHaul = db.reducer(
   { haulId: t.string(), operationId: t.string() },
-  auth.gameAction(alive(stationHauls.takeStationHaul), true),
+  auth.gameAction(alive(stationHauls.takeStationHaul)),
 );
 export const deliverStationHaul = db.reducer(
   { haulId: t.string(), operationId: t.string() },
-  auth.gameAction(alive(stationHauls.deliverStationHaul), true),
+  auth.gameAction(alive(stationHauls.deliverStationHaul)),
 );
 /** Additive (#1438): the rare pieces that players sold to the shops in this room. */
 export const visibleSecondHand = db.view(
@@ -6625,7 +6667,7 @@ export const buySecondHand = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(secondHand.buySecondHand), true),
+  auth.gameAction(alive(secondHand.buySecondHand)),
 );
 /** Additive (#1036): buy a finished ship at the counter of the yard. */
 export const buyYardShip = db.reducer(
@@ -6634,7 +6676,7 @@ export const buyYardShip = db.reducer(
     expectedCredits: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(yard.buyYardShip), true),
+  auth.gameAction(alive(yard.buyYardShip)),
 );
 /** Additive (#1036): sell an own, empty ship at a berth to the yard. */
 export const sellShipToYard = db.reducer(
@@ -6643,7 +6685,7 @@ export const sellShipToYard = db.reducer(
     expectedCredits: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(yardSale.sellShipToYard), true),
+  auth.gameAction(alive(yardSale.sellShipToYard)),
 );
 /** Additive (#718): what a hidden place right beside the player offers. */
 export const ownContrabandOffers = db.view(
@@ -6670,7 +6712,7 @@ export const buyContraband = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(contrabandTrade.buyContraband), true),
+  auth.gameAction(alive(contrabandTrade.buyContraband)),
 );
 export const sellContraband = db.reducer(
   {
@@ -6679,7 +6721,7 @@ export const sellContraband = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(contrabandTrade.sellContraband), true),
+  auth.gameAction(alive(contrabandTrade.sellContraband)),
 );
 export const answerLaw = db.reducer(
   {
@@ -6687,15 +6729,15 @@ export const answerLaw = db.reducer(
     expectedRevision: t.u64(),
     operationId: t.string(),
   },
-  auth.gameAction(alive(lawAnswer.answerLaw), true),
+  auth.gameAction(alive(lawAnswer.answerLaw)),
 );
 export const leaveInterview = db.reducer(
   {},
-  auth.gameAction(alive(lawAnswer.leaveInterview), true),
+  auth.gameAction(alive(lawAnswer.leaveInterview)),
 );
 export const claimTestAllowance = db.reducer(
   { operationId: t.string() },
-  auth.gameAction(alive(stationShops.claimTestAllowance), true),
+  auth.gameAction(alive(stationShops.claimTestAllowance)),
 );
 /** What a character has beside credits, the latest changes of all their money, and their jobs. */
 export const ownCurrencies = db.view(
@@ -6715,15 +6757,15 @@ export const ownJobs = db.view(
 );
 export const takeStationJob = db.reducer(
   { jobId: t.string(), operationId: t.string() },
-  auth.gameAction(alive(thenTalk(stationJobs.takeStationJob)), true),
+  auth.gameAction(alive(thenTalk(stationJobs.takeStationJob))),
 );
 export const claimStationJob = db.reducer(
   { jobId: t.string(), operationId: t.string() },
-  auth.gameAction(alive(thenTalk(stationJobs.claimStationJob)), true),
+  auth.gameAction(alive(thenTalk(stationJobs.claimStationJob))),
 );
 export const dropStationJob = db.reducer(
   { jobId: t.string() },
-  auth.gameAction(alive(thenTalk(stationJobs.dropStationJob)), true),
+  auth.gameAction(alive(thenTalk(stationJobs.dropStationJob))),
 );
 export const operatorGrantCurrency = db.reducer(
   {
@@ -6799,7 +6841,7 @@ export const operatorRemoveSystemField = db.reducer(
 export const callShipTow = db.reducer(
   { call: t.bool() },
   // Also for the dead: the death screen offers it.
-  auth.gameAction(shipTows.callShipTow, true),
+  auth.gameAction(shipTows.callShipTow),
 );
 export const visibleShipTows = db.view(
   { name: "visible_ship_tows", public: true },
@@ -6824,14 +6866,14 @@ export const requestShipTransit = db.reducer(
     gateId: t.string(),
     shipId: t.string(),
   },
-  auth.gameAction(alive(transitGate.requestShipTransit), true),
+  auth.gameAction(alive(transitGate.requestShipTransit)),
 );
 export const cancelShipTransit = db.reducer(
   {
     operationId: t.string(),
     gateId: t.string(),
   },
-  operatorOrGameAction(transitGate.cancelShipTransit, true),
+  operatorOrGameAction(transitGate.cancelShipTransit),
 );
 export const visibleShipJumpDrives = db.view(
   { name: "visible_ship_jump_drives", public: true },
@@ -6857,7 +6899,6 @@ export const requestShipJumpDrive = db.reducer(
           skillPacts.jumpTogether(ctx, args);
       },
     ),
-    true,
   ),
 );
 export const cancelShipJumpDrive = db.reducer(
@@ -6865,7 +6906,7 @@ export const cancelShipJumpDrive = db.reducer(
     operationId: t.string(),
     shipId: t.string(),
   },
-  auth.gameAction(jumpDrive.cancelShipJumpDrive, true),
+  auth.gameAction(jumpDrive.cancelShipJumpDrive),
 );
 export const operatorSetShipJumpDrive = db.reducer(
   {

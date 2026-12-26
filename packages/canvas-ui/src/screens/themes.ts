@@ -471,33 +471,56 @@ export const SCREEN_LOOKS: Readonly<Record<ScreenTheme, ScreenLook>> = {
     },
   },
 };
-const alerts = new Map<ScreenTheme, ScreenLook>();
-/** A theme in danger: its corners, bars and letters stay, everything else is red
- * and white, and arrows run along the strip. */
-function alertLook(theme: ScreenTheme): ScreenLook {
-  const known = alerts.get(theme);
-  if (known) return known;
-  const { skin: worn, emblem, tube, text } = SCREEN_LOOKS[theme],
-    { frame, faces } = worn ?? {},
-    { corner } = frame ?? {};
-  const made: ScreenLook = {
-    ...{ emblem, tube, text },
-    skin: skin({
+/** `warning`: something happened close by, amber with dark letters. `true`: danger. */
+export type ScreenAlert = boolean | "warning";
+const ALARMS = {
+  danger: {
+    seeds: {
       ...{ night: "#2a0006", panel: "#5e0312", top: "#96061f" },
       ...{ main: "#ffffff", line: "#ff7480" },
       ...{ text: "#ffffff", soft: "#ffd3d6", muted: "#f0a5ab" },
       ...{ danger: "#ffb3ba", warning: "#ffe04a", success: "#8dffc4" },
+    },
+    band: { fill: "#ee1230", ink: "#ffffff", markColor: "#ffffff" },
+  },
+  warning: {
+    seeds: {
+      ...{ night: "#e08a00", panel: "#f5a30f", top: "#ffb52c" },
+      ...{ main: "#2a1a00", line: "#5a3a00" },
+      ...{ text: "#140c00", soft: "#2f1e00", muted: "#5a3d08" },
+      ...{ danger: "#a3000c", warning: "#7a1d00", success: "#0b4d20" },
+    },
+    band: { fill: "#140c00", ink: "#ffb52c", markColor: "#ffb52c" },
+  },
+} as const;
+const alerts = new Map<string, ScreenLook>();
+/** A theme in danger: its corners, bars and letters stay, everything else is red
+ * and white, and arrows run along the strip. */
+function alertLook(theme: ScreenTheme, kind: keyof typeof ALARMS): ScreenLook {
+  const key = `${theme}/${kind}`,
+    known = alerts.get(key);
+  if (known) return known;
+  const { skin: worn, emblem, tube, text } = SCREEN_LOOKS[theme],
+    { frame, faces } = worn ?? {},
+    { corner } = frame ?? {},
+    { seeds, band } = ALARMS[kind];
+  const made: ScreenLook = {
+    ...{ emblem, tube, text },
+    skin: skin({
+      ...seeds,
       cut: (frame?.panelCut ?? 12) * (corner === "slant" ? 2 : 1),
       ...{ corner, bar: frame?.bar, mark: frame?.mark, faces },
       ...{ border: 2, glow: 0 },
     }),
-    band: {
-      ...{ fill: "#ee1230", ink: "#ffffff" },
-      ...{ mark: "arrows", markColor: "#ffffff" },
-    },
+    band: { ...band, mark: "arrows" },
   };
-  alerts.set(theme, made);
+  alerts.set(key, made);
   return made;
 }
-export const screenLook = (theme: ScreenTheme, alert = false): ScreenLook =>
-  alert ? alertLook(theme) : SCREEN_LOOKS[theme];
+export const screenLook = (
+  theme: ScreenTheme,
+  alert: ScreenAlert = false,
+): ScreenLook =>
+  alert
+    ? alertLook(theme, alert === "warning" ? "warning" : "danger")
+    : SCREEN_LOOKS[theme];

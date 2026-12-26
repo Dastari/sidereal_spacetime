@@ -24,6 +24,7 @@ import {
   type PrefabComponentCatalog,
   type ShipPrefabDocumentV1,
 } from "./ship-prefab";
+import { plainPartId, technologyBill, technologyOf } from "./technology";
 
 /** One more whenever a number or a material below changes. What a player has built is recorded with
  * the revision it was paid by. */
@@ -117,12 +118,16 @@ function split(units: number, mix: Mix): Bill {
 export function partMaterials(componentId: string, massKg: number): Bill {
   const mix = mixOf.get(componentId.split(".")[0]);
   if (!mix) throw Error(`No material for ${componentId}`);
-  return split(Math.max(1, Math.round(massKg)), mix);
+  return technologyBill(
+    split(Math.max(1, Math.round(massKg)), mix),
+    technologyOf(componentId),
+  );
 }
 
-/** What patching a damaged part takes, for all of its health. A jump drive takes metal frames, or a scratch would need crystals. */
+/** What patching a damaged part takes, for all of its health. A jump drive takes metal frames, or a scratch would need crystals, and a better technology the
+ * metals of the plain part. */
 export function repairPartMaterials(componentId: string, massKg: number): Bill {
-  const bill = partMaterials(componentId, massKg);
+  const bill = partMaterials(plainPartId(componentId), massKg);
   return isJumpDrivePart(componentId)
     ? { "metal-frame": Object.values(bill).reduce((sum, n) => sum + n, 0) }
     : bill;

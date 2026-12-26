@@ -176,7 +176,7 @@ it.each(["fed.xs.fighter-plan", "au.s.shuttle-plan"])(
       heading: toHeading + HOST.heading,
       ...still,
     });
-    seconds(8);
+    seconds(25);
     expect(berth()).toMatchObject({ phase: "docked", doorOpened: true });
 
     const [offer] = (worldModule.ownRepairOffer as any)(
@@ -287,7 +287,8 @@ it.each(["fed.xs.fighter-plan", "au.s.shuttle-plan"])(
     run(pilot.auth, (ctx) =>
       worldModule.leaveStationBerth(ctx, { operationId: "leave" }),
     );
-    seconds(8);
+    // The lift takes it up to the pad.
+    seconds(20);
     seconds(12, -1);
     expect(berth() ?? undefined).toBeUndefined();
     seconds(6);

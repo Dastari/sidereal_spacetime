@@ -21,10 +21,15 @@ import {
   stationWays,
   walkLength,
   type StationGuide,
+  type StationGuideLeg,
   type StationWays,
   type WayNode,
   type WayPlace,
 } from "@sidereal/content/station-wayfinding";
+import { GANTRY_CABIN_M } from "@sidereal/content/gantry";
+import type { StationFurnish } from "@sidereal/content/station-furnish";
+import { openFloor, type FloorThing } from "./station-open-floor";
+import { stationFixtureSize } from "./station-structure";
 
 export interface StationBlocks {
   /** Doors that are locked. Whoever is behind one may still come out. */
@@ -39,6 +44,8 @@ export interface StationBlocks {
 export interface StationStep {
   /** The next door, lift or joint. None: the goal is in this room. */
   node?: WayNode;
+  /** Stop selected by the route, including lifts which skip a dangerous deck. */
+  toDeck?: number;
   /** What an arrow points at. */
   aim: StationPoint;
   /** Metres left. */
@@ -62,12 +69,11 @@ interface Reach {
   onward?: string;
 }
 
-/** Where people leave the station: a ship at its collar, gate, bay or landing pad. At a cargo berth
+/** Where people leave the station: a ship at its collar, gate or landing pad. At a cargo berth
  * no ship is fast. A suit lock leads into space: only for whoever reaches nothing else. */
 const LEAVES: Record<StationBerth["kind"], "first" | "last" | undefined> = {
   collar: "first",
   gate: "first",
-  bay: "first",
   pad: "first",
   eva: "last",
   cargo: undefined,
@@ -88,6 +94,23 @@ function waysOf(plan: StationPlan) {
   let ways = staffWays.get(plan);
   if (!ways) staffWays.set(plan, (ways = stationWays(plan, "staff")));
   return ways;
+}
+
+/** Panels in the rooms beside the place itself go on with it. */
+export function stationAlertRooms(
+  plan: StationPlan,
+  danger: ReadonlySet<string>,
+) {
+  const ways = waysOf(plan);
+  const near = new Set(danger);
+  for (const { rooms, across } of ways.nodes.values())
+    if (rooms.some((room) => danger.has(room)))
+      for (const room of [
+        ...rooms,
+        ...across.flatMap(({ node }) => ways.nodes.get(node)!.rooms),
+      ])
+        near.add(room);
+  return near;
 }
 
 export function stationRoutes(plan: StationPlan, blocks: StationBlocks = {}) {
@@ -200,6 +223,8 @@ export function stationRoutes(plan: StationPlan, blocks: StationBlocks = {}) {
       if (node.kind !== "door" && !jumps(node, on)) continue;
       take({
         node,
+        toDeck:
+          node.link && on.onward ? ways.nodes.get(on.onward)?.deck : undefined,
         aim: aimAt(from.at, node, rooms.get(here)),
         distance: leg(here, from.at, node.at) + on.cost,
         goal: on.goal,
@@ -211,6 +236,45 @@ export function stationRoutes(plan: StationPlan, blocks: StationBlocks = {}) {
   const jumps = (node: WayNode, { onward }: Reach) =>
     node.across.some(({ node: other }) => other === onward);
 
+  /** What stands on the floor of a room. */
+  const standing = (room: string, furnish?: StationFurnish): FloorThing[] => [
+    ...plan.links.flatMap(({ rect: [x0, y0, x1, y1], stops }) =>
+      stops.some((stop) => stop.room === room)
+        ? [[(x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0, 0] as const]
+        : [],
+    ),
+    ...plan.fixtures.flatMap((fixture) => {
+      const size = fixture.room === room && stationFixtureSize(fixture);
+      return size && fixture.kind !== "scanner-gate"
+        ? [[...fixture.at, size[0], size[1], fixture.rotationDeg] as const]
+        : [];
+    }),
+    // A raised walkway hides the floor below it and, seen from the south, some behind it.
+    ...(plan.gantries ?? []).flatMap((gantry) =>
+      gantry.room === room
+        ? [
+            ...gantry.floors,
+            ...gantry.stairs.map(({ rect }) => rect),
+            ...(gantry.cabins ?? []).map(
+              ({ at: [x, y] }) =>
+                [x, y, x + GANTRY_CABIN_M, y + GANTRY_CABIN_M] as const,
+            ),
+          ].map(([x0, y0, x1, y1]) => {
+            const back = y1 + gantry.heightM * Math.SQRT2;
+            return [
+              (x0 + x1) / 2,
+              (y0 + back) / 2,
+              x1 - x0,
+              back - y0,
+              0,
+            ] as const;
+          })
+        : [],
+    ),
+    ...(furnish?.blockers[room] ?? []).map(
+      ([x, y, w, d, , turn = 0]) => [x, y, w, d, turn] as const,
+    ),
+  ];
   const exits: Goal[] = [...stationExits(plan), ...stationExits(plan, "last")]
     .filter(({ id }) => !blocks.berths?.has(id))
     .flatMap(({ id, room, at, normal, hangar, kind }): Goal[] => {
@@ -261,15 +325,23 @@ export function stationRoutes(plan: StationPlan, blocks: StationBlocks = {}) {
     },
     /**
      * The lit lines on the floor to the ways out: every stretch once, however many people walk it.
-     * A room that nobody comes through gets one from its middle.
+     * A room that nobody comes through gets one from its middle. They keep to the open floor: off
+     * the walls, and round what stands there.
      */
-    lines(): StationGuide[] {
+    lines(furnish?: StationFurnish): StationGuide[] {
       const reach = outward(),
         guides: StationGuide[] = [];
+      /** The stretches of a room that end at the same place, and the part of each to lay anew. */
+      const ends = new Map<
+        string,
+        { leg: StationGuideLeg; before: number; after: number }[]
+      >();
       const add = (
         room: string,
         at: StationPoint,
         { onward, goal, cost }: Pick<Reach, "onward" | "goal" | "cost">,
+        /** Off a stair or lift: its first metres stay as they are. */
+        link = false,
       ) => {
         const { wing, deck } = rooms.get(room)!,
           next = onward ? ways.nodes.get(onward) : undefined,
@@ -277,6 +349,13 @@ export function stationRoutes(plan: StationPlan, blocks: StationBlocks = {}) {
         const leg = next
           ? stationGuide(ways, { wing, deck, room, at }, room, [next])?.legs[0]
           : { wing, deck, room, points: squareWay(at, exit.at!) };
+        if (leg && !leg.lock && leg.points.length > 1) {
+          const inner = leg.points.length > 3 || !link,
+            before = link && inner ? 1 : 0,
+            after = next?.link && leg.points.length - before > 2 ? 1 : 0,
+            key = `${room}/${leg.points.at(-1 - after)}`;
+          ends.set(key, [...(ends.get(key) ?? []), { leg, before, after }]);
+        }
         if (leg)
           guides.push({
             to: goal,
@@ -297,7 +376,7 @@ export function stationRoutes(plan: StationPlan, blocks: StationBlocks = {}) {
             : passes(node, room);
         if (!comes) continue;
         walked.add(room);
-        add(room, node.at, { onward, goal, cost });
+        add(room, node.at, { onward, goal, cost }, node.kind === "link");
       }
       for (const room of ways.rooms.values()) {
         if (walked.has(room.id)) continue;
@@ -309,6 +388,31 @@ export function stationRoutes(plan: StationPlan, blocks: StationBlocks = {}) {
             goal: next.goal,
             cost: next.distance,
           });
+      }
+      // Laid when somebody first looks into the room: a big station has a hundred of them.
+      for (const list of ends.values()) {
+        const { room, points } = list[0]!.leg,
+          goal = points.at(-1 - list[0]!.after)!,
+          starts = list.map(({ leg, before }) => leg.points[before]!);
+        let way: ReturnType<typeof openFloor> | undefined;
+        for (const { leg, before, after } of list) {
+          const { points } = leg;
+          let laid: StationPoint[] | undefined;
+          Object.defineProperty(leg, "points", {
+            enumerable: true,
+            get: () =>
+              (laid ??= [
+                ...points.slice(0, before),
+                ...(way ??= openFloor(
+                  rooms.get(room)!.rect,
+                  standing(room, furnish),
+                  goal,
+                  starts,
+                ))(points[before]!),
+                ...(after ? points.slice(-after) : []),
+              ]),
+          });
+        }
       }
       return guides;
     },

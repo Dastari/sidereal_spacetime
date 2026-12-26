@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 import {
   newAsteroidField,
-  newMapDepot,
   newMapGate,
   newSystemMap,
   type SystemMapDocument,
@@ -131,7 +130,7 @@ test("gates and depots can be added, edited, removed, validated, and undone", ()
     destinationSystemId: ACUBENS.id,
   };
   const depot = {
-    ...newMapDepot("depot-berth", planet.x - 1500, planet.y),
+    ...{ id: "depot-berth", x: planet.x - 1500, y: planet.y },
     name: "Berth depot",
     radiusM: 320,
   };

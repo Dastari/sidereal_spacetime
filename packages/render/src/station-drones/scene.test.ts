@@ -45,7 +45,7 @@ test("tells once what breaks off, and what a shot at it strikes", () => {
   const station = createStationVessel(scene, ship, {
     id: "k",
     planId: "keystone",
-    planRevision: 1,
+    planRevision: 3,
   });
   const deck = [...station.station.station.decks.keys()].at(-1)!,
     floorM = station.station.station.decks.get(deck)!.elevationM;

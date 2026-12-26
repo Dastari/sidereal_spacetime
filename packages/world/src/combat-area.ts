@@ -40,11 +40,6 @@ export function caughtNear(
   for (const body of ctx.db.character.by_ship.filter(at.shipId)) {
     if (++count > 256) break;
     if (body.id === byId || !body.connected || isDead(ctx, body.id)) continue;
-    if (
-      ctx.db.constructionTraversal.characterId.find(body.id) ||
-      ctx.db.constructionStairWalk.characterId.find(body.id)
-    )
-      continue;
     const deckId =
       stationDeckOf(ctx, body.id) ??
       ctx.db.constructionLocation.characterId.find(body.id)?.deckId ??

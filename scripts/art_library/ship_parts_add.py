@@ -32,10 +32,14 @@ for new, _, after in (a.partition(":") for a in sys.argv[sys.argv.index("--") + 
         pin, block = dict(id=new, sha256=hashlib.sha256(b"").hexdigest(), triangles=0, bytes=0), b""
     else:
         from orbital_reactor import reactor
+        from orbital_reactor_levels import level
 
         assert new.startswith("reactor."), new
         with tempfile.TemporaryDirectory() as folder:
-            _, pin = kit.export(reactor(kit.Block, new.split(".")[1]), Path(folder))
+            # `reactor.t3.sm` is technology 3 of `reactor.sm`.
+            *technology, size = new.split(".")[1:]
+            part = level(kit.Block, size, int(technology[0][1:])) if technology else reactor(kit.Block, size)
+            _, pin = kit.export(part, Path(folder))
             block = (Path(folder) / (new + ".glb")).read_bytes()
     blocks[new] = block
     if not after:

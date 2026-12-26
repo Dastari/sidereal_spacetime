@@ -11,9 +11,8 @@ import { BOW_HOSTS } from "./bow-fixtures";
  * Query: ?prefab=<id>&interior=1|0&inspect=1 (3/4 flight camera)&x=&y= (crew, ship metres)
  * &visitor=1: the crew is a visitor who sees only the rooms the server would list from that place;
  *   any other value is the owner. window.__prefabMove(x, y) walks them and answers again.
- * &berth=REFIT: made fast at that berth of Keystone, with its roof as the game opens it;
+ * &berth=N2: made fast at that berth of Keystone, with its roof as the game opens it;
  *   window.__berthMetres(out) moves the ship that far out along its way.
- * &pads=1: Keystone with its landing pads.
  * &eva=x,y: a spacewalk at this place of Keystone; window.__prefabEva(x, y, heading) moves it. The
  *   ship lies far away, so nothing but the station and `&asteroids=` can hide the astronaut.
  * &wounds=<ship-wounds text>: holes in the hull and lost outside parts.
@@ -35,10 +34,7 @@ import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-cat
 import { prefabConstructionDocument } from "@sidereal/sim/prefab-construction";
 import { gateLook } from "@sidereal/content/jump-gates";
 import { gateParts } from "@sidereal/sim/jump-gate";
-import {
-  KEYSTONE_PAD_PLAN,
-  KEYSTONE_PLAN,
-} from "@sidereal/content/station-plan";
+import { KEYSTONE_PLAN } from "@sidereal/content/station-plan";
 import { EVA, prefabEvaModel } from "@sidereal/sim/eva";
 import { fitBerth, shipDockProfile } from "@sidereal/sim/station-docking";
 import type { StationDockingState } from "../../packages/render/src/station-docking";
@@ -157,12 +153,9 @@ if (perf) {
   });
 }
 
-/** `&pads=1`: with the landing pads. */
-const keystone = q.get("pads") === "1" ? KEYSTONE_PAD_PLAN : KEYSTONE_PLAN;
-
 /** This ship at a berth of Keystone, as the server and the client would report it. */
 function moored(berthId: string) {
-  const plan = keystone,
+  const plan = KEYSTONE_PLAN,
     fit = fitBerth(
       plan,
       berthId,
@@ -213,7 +206,7 @@ function moored(berthId: string) {
 
 /** Keystone alone, for somebody outside. */
 const docksOfKeystone = (): StationDockingState => ({
-  ...{ revision: "spacewalk", stationId: "keystone", plan: keystone },
+  ...{ revision: "spacewalk", stationId: "keystone", plan: KEYSTONE_PLAN },
   factionId: "federation",
   pose: { x: 0, y: 0, heading: 0 },
   traffic: { taken: new Set(), closed: new Set() },

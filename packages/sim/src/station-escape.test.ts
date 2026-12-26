@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
-  KEYSTONE_PAD_PLAN,
   KEYSTONE_PLAN,
   TUMBE_PLAN,
   type StationPlan,
   type StationPoint,
 } from "@sidereal/content/station-plan";
+import {
+  KEYSTONE_FURNISH,
+  TUMBE_FURNISH,
+} from "@sidereal/content/station-furnish";
 import {
   doorSignReader,
   middle,
@@ -127,17 +130,17 @@ function follow(
     }
     if (node.link || node.kind === "joint") {
       if (blocks.links?.has(node.link?.id ?? "")) return `shut ${node.id}`;
-      // They get off where the panel of the next deck goes on: the nearest to the way out.
-      const ends = node.across
-        .map(({ node: id, cost }) => {
-          const other = routes.ways.nodes.get(id)!,
-            room = other.rooms[0]!,
-            { wing, deck } = other,
-            next = { wing, deck, room, at: other.at };
-          return { next, cost, on: routes.out(next)?.distance ?? Infinity };
-        })
-        .sort((a, b) => a.cost + a.on - b.cost - b.on);
-      place = ends[0]!.next;
+      // Follow only the stop printed on the panel. No knowledge of danger or routing.
+      const stop = node.across
+        .map(({ node }) => routes.ways.nodes.get(node)!)
+        .find((other) => !node.link || other.deck === step.toDeck);
+      if (!stop) return `missing deck at ${node.id}`;
+      place = {
+        wing: stop.wing,
+        deck: stop.deck,
+        room: stop.rooms[0]!,
+        at: stop.at,
+      };
     } else {
       if (!mayPass(node.id, place.room, blocks)) return `shut ${node.id}`;
       const { door } = { door: plan.doors.find(({ id }) => id === node.id) };
@@ -152,7 +155,6 @@ function follow(
 
 describe.each([
   ["Keystone", KEYSTONE_PLAN],
-  ["Keystone with landing pads", KEYSTONE_PAD_PLAN],
   ["Tumbe", TUMBE_PLAN],
 ])("the way out of %s", (_name, plan) => {
   const places = panels(plan),
@@ -226,3 +228,53 @@ it("runs every line on the floor towards the way out", () => {
     if (kind !== "void") expect([id, rooms.has(id)]).toEqual([id, true]);
   for (const { fromM, distance } of lines) expect(fromM).toBe(-distance);
 });
+
+it.each([
+  ["Keystone", KEYSTONE_PLAN, KEYSTONE_FURNISH],
+  ["Tumbe", TUMBE_PLAN, TUMBE_FURNISH],
+] as const)(
+  "%s: the lines keep a metre off the walls and round what stands there",
+  (_name, plan, furnish) => {
+    const lines = stationRoutes(plan).lines(furnish),
+      plain = stationRoutes(plan).lines(),
+      tight: string[] = [];
+    for (const [i, { legs }] of lines.entries()) {
+      const { room, points } = legs[0]!,
+        { rect } = plan.rooms.find(({ id }) => id === room)!;
+      // It still leads from the same door to the same one.
+      expect(points[0]).toEqual(plain[i]!.legs[0]!.points[0]);
+      expect(points.at(-1)).toEqual(plain[i]!.legs[0]!.points.at(-1));
+      let wall = 0,
+        under = 0;
+      for (const [k, b] of points.slice(1).entries()) {
+        const a = points[k]!,
+          long = Math.hypot(b[0] - a[0], b[1] - a[1]),
+          along = Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1]) ? 1 : 0;
+        for (let s = 0; s < long; s += 0.25) {
+          const at = [0, 1].map((n) => a[n]! + ((b[n]! - a[n]!) * s) / long),
+            v = at[along]!;
+          // Half of the line itself is 0.37 m.
+          if (Math.min(v - rect[along]!, rect[along + 2]! - v) < 1.37)
+            wall += 0.25;
+          if (
+            (furnish.blockers[room] ?? []).some(([x, y, w, d, , turn = 0]) => {
+              const r = (turn * Math.PI) / 180,
+                [dx, dy] = [at[0]! - x, at[1]! - y];
+              return (
+                Math.abs(dx * Math.cos(r) + dy * Math.sin(r)) < w / 2 &&
+                Math.abs(dy * Math.cos(r) - dx * Math.sin(r)) < d / 2
+              );
+            })
+          )
+            under += 0.25;
+        }
+      }
+      // In the workshops the only short way leads behind a lift that stands a metre from the wall.
+      if (wall > 2 && room !== "shops")
+        tight.push(`${room}: ${wall} m along a wall`);
+      // Behind a counter, and where a line begins in the middle of a full room.
+      if (under > 1.5) tight.push(`${room}: ${under} m under things`);
+    }
+    expect(tight).toEqual([]);
+  },
+);

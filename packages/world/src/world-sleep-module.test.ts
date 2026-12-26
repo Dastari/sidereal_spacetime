@@ -293,7 +293,7 @@ function stationWorld() {
     ctx.db.stationPlanHost.insert({
       stationId: STATION,
       planId: "keystone",
-      planRevision: 1,
+      planRevision: 3,
       systemId,
       name: "Keystone",
       factionId: "",
@@ -330,7 +330,7 @@ function stationStory(awake: boolean) {
     { db } = w,
     seen: Record<string, unknown> = {};
   const look = (name: string) => (seen[name] = everything(w));
-  const ways = stationWaysOf(stationStructure("keystone", 1)!);
+  const ways = stationWaysOf(stationStructure("keystone", 3)!);
   const blast = [...ways.doorways.values()].find(
     ({ timing }) => timing.mode === "button",
   )!;
@@ -476,7 +476,7 @@ describe("a world with nobody online (#501)", () => {
         ctx.db.stationPlanHost.insert({
           stationId: "test-station",
           planId: "none",
-          planRevision: 1,
+          planRevision: 3,
           systemId: waiting.systemId,
           name: "Test",
           factionId: "",
@@ -559,7 +559,7 @@ describe("a world with nobody online (#501)", () => {
           ({ id }) => db.character.id.find(id)!.shipId,
         );
         w.logout();
-        const berths = shipBerths(stationStructure("keystone", 1)!.plan);
+        const berths = shipBerths(stationStructure("keystone", 3)!.plan);
         w.harness.withReducerTx(w.operatorAuth, (ctx) => {
           const claim = (shipId: string, n: number, phase: string) => {
             const at = { x: 5_000 + n * 200, y: 5_300, vx: 10, vy: 3 };

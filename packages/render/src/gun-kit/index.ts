@@ -8,6 +8,7 @@
  * Lamps are a texel of a small table for each state, so a gun is one material
  * and guns of one kind in one state are drawn together.
  */
+import { technologyOf } from "@sidereal/content/technology";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture";
@@ -27,6 +28,7 @@ import {
 } from "../station-kit/paints";
 import {
   GUN_LAMPS,
+  PLASMA_LAMP,
   gunKitPiece,
   gunKitUrl,
   type GunKitNode,
@@ -46,12 +48,27 @@ const dimmed = (byte: number, share: number) => {
 };
 
 /** The paint of a faction with its lamps in every state. */
-export function createGunMaterials(scene: Scene, factionId?: string) {
+export function createGunMaterials(
+  scene: Scene,
+  factionId?: string,
+  plasma = false,
+) {
   const paint = stationKitTables([
       stationKitFaction(factionId) ?? "federation",
     ]),
-    // The armed lamps are amber for every faction.
+    // Except on plasma turrets the armed lamps are amber for every faction.
     amber = stationKitTables(["safety"]).emissive;
+  // The station uses a separate mesh for the ring. Give its power lamps and
+  // the turret's armed windows the same tint, keeping emit_c for the chamber.
+  if (plasma)
+    STATION_SLOTS.forEach((slot, column) => {
+      if (!/^emit_[ab]/.test(slot)) return;
+      const light = slot.startsWith("emit_b") ? amber : paint.emissive;
+      PLASMA_LAMP.forEach((channel, k) => {
+        paint.albedo[4 * column + k] = dimmed(255, channel * 0.12);
+        light[4 * column + k] = dimmed(255, channel / STATION_LAMP_GAIN);
+      });
+    });
   const table = (data: Uint8Array, name: string) => {
     const texture = RawTexture.CreateRGBATexture(
       data,
@@ -134,6 +151,11 @@ export async function loadGunKitPiece(
   far: boolean,
   bytes: (file: string) => Promise<Uint8Array> = read,
 ): Promise<Map<GunKitNode, Mesh>> {
+  if (technologyOf(id) > 1) {
+    const { stationGunLevel } = await import("./technology");
+    const level = await stationGunLevel(scene, id, far);
+    if (level) return level;
+  }
   const file = gunKitPiece(id)?.files[far ? 1 : 0]?.file;
   if (!file) return new Map();
   const asset = await SceneLoader.LoadAssetContainerAsync(

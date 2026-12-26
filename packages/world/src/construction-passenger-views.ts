@@ -268,8 +268,7 @@ const support = createConstructionStandingSupport();
  * The bodies the current actor may see: characters standing on the actor's own current deck of the
  * ship or hosted station the actor is aboard, when the actor holds owned, accepted-passenger, or
  * admitted-station-visitor interior access there.
- * Stair/traversal bodies are excluded (their projections own moving vertical poses). Returns
- * undefined when the viewer has no valid interior scope. Membership comes from accepted
+ * Returns undefined when the viewer has no valid interior scope. Membership comes from accepted
  * locations, so other decks' moving character rows do not invalidate this deck's crew.
  * Shared by every crew projection so they can never disagree about who is visible.
  */
@@ -306,13 +305,6 @@ export function visibleInteriorBodies(ctx: Context) {
       visibility &&
       body.id !== a.id &&
       !isBodyVisible(ctx, visibility, body, instance, deck)
-    )
-      continue;
-    // Stair/traversal projections own moving vertical poses; do not expose stale
-    // standing coordinates as an alternate accepted transform.
-    if (
-      ctx.db.constructionStairWalk.characterId.find(body.id) ||
-      ctx.db.constructionTraversal.characterId.find(body.id)
     )
       continue;
     try {

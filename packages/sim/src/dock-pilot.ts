@@ -62,13 +62,12 @@ export const DOCK_PILOT = {
   /** Not nearer to the berth than this without going on (us): something is in the way. */
   patienceMicros: 40_000_000n,
 } as const;
-/** How exactly the ship must stand before it moves in (m, rad). A bay has walls. */
+/** How exactly the ship must stand before it moves in (m, rad). The bay of a pad has walls. */
 const EXACT = {
-  bay: { sideM: 0.4, turnRad: 0.03 },
+  pad: { sideM: 0.4, turnRad: 0.03 },
   open: { sideM: 2, turnRad: 0.12 },
 } as const;
-const exactAt = ({ kind }: BerthFit) =>
-  EXACT[kind === "bay" || kind === "pad" ? "bay" : "open"];
+const exactAt = ({ kind }: BerthFit) => EXACT[kind === "pad" ? "pad" : "open"];
 
 export interface DockRun {
   fit: BerthFit;

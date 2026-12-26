@@ -214,34 +214,7 @@ describe("on a ship", () => {
       });
     },
   ];
-  const traversal: Pose = [
-    "between decks",
-    { pose: "standing", way: "traversal" },
-    (ctx) => {
-      ctx.db.constructionTraversal.insert({
-        characterId: me,
-        id: "t",
-        owner: ctx.sender,
-        instanceId: shipId,
-        linkId: "",
-        visitId: "",
-        sourceDeckId: "",
-        destinationDeckId: "",
-        instanceRevision: 1n,
-        linkRevision: 1n,
-        revision: 1n,
-        locationRevision: 1n,
-        stateJson: "{}",
-        acceptedX: 0,
-        acceptedY: 0,
-        acceptedZ: 0,
-        phase: "",
-        interruption: "",
-        lastTick: 0n,
-      });
-    },
-  ];
-  const poses = [crouched, seated, helm, traversal, dead];
+  const poses = [crouched, seated, helm, dead];
 
   test("another seat", () => {
     const places = view("ownInteractions").map((r): Point => [

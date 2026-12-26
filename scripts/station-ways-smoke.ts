@@ -12,7 +12,7 @@ import { stationWaysOf } from "../packages/sim/src/station-ways-passages";
 import type { StationPlayer } from "./station-smoke";
 
 type Wait = (fn: () => boolean, message: string) => Promise<void>;
-const ways = stationWaysOf(stationStructure("keystone", 1)!);
+const ways = stationWaysOf(stationStructure("keystone", 3)!);
 
 /** Both start by the west door between the Arrivals hall and the Wharf. */
 export async function stationWaysSmoke(

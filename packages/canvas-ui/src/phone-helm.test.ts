@@ -5,7 +5,7 @@ import {
   states,
 } from "../../../scripts/game-ui-review/fixtures";
 import { createGameUI, type GameUIActions } from "./index";
-import { helmBarRect } from "./action-bar";
+import { shipActionRects } from "./ship-hud";
 import { touchHudRects, touchRects } from "./input/touch-controls";
 import { kitFixture } from "./kit/test-fixture";
 import { overlaps, type Rect } from "./layout";
@@ -38,6 +38,7 @@ function helm(
   name: string | (typeof states)[string],
   change: Partial<GameUIActions> = {},
   touch = true,
+  scale = 1,
 ) {
   vi.stubGlobal("innerWidth", w);
   vi.stubGlobal("innerHeight", h);
@@ -95,6 +96,8 @@ function helm(
     settle();
   };
   settle();
+  ui.scale = scale;
+  if (scale !== 1) settle();
   // The first touch brings up the thumbs.
   if (touch) tap(w / 2, h - 2);
   const hit = (id: string) => ui.hits.find((q) => q.id === id)?.rect,
@@ -103,16 +106,17 @@ function helm(
       hidden: new Set(["lock", "climb"] as const),
     },
     settings = { leftHanded: false, touchSize: 1 },
-    top = ui.panels[0]!.y + ui.panels[0]!.h,
-    bar = helmBarRect(w, h),
-    { area } = touchHudRects(bar, top, w, now, settings),
-    [stick, fire] = touchRects(area, now, settings) as [Rect, Rect];
+    { navigation, weapons: bar } = shipActionRects(ui.width, ui.height),
+    top = navigation.y + navigation.h,
+    { area } = touchHudRects(bar, top, ui.width, now, settings),
+    rims = touchRects(area, now, settings),
+    [stick, fire] = rims as [Rect, Rect];
   return {
-    ...{ ui, hit, stick, fire },
+    ...{ ui, hit, stick, fire, rims },
     panelAt: ({ x, y }: Rect) => ui.panels.find((r) => r.x === x && r.y === y),
     press(id: string) {
       const { x, y, w, h } = hit(id)!;
-      tap(x + w / 2, y + h / 2);
+      tap((x + w / 2) * scale, (y + h / 2) * scale);
     },
     /** What lies on the stick or on the fire button. */
     onThumbs: () =>
@@ -163,7 +167,7 @@ const berth = (which: "assigned" | "gate"): Partial<GameUIActions> => {
   };
 };
 
-it.each([
+const phones = [
   [390, 844],
   [320, 568],
   [844, 390],
@@ -171,7 +175,43 @@ it.each([
   [568, 320],
   [932, 430],
   [1024, 768],
-])("leaves the stick and the fire button free at %i x %i", (w, h) => {
+] as const;
+
+it.each(phones)(
+  "keeps both gate actions clear of the thumbs at larger sizes on %i x %i",
+  (w, h) => {
+    for (const scale of [1.25, 1.5]) {
+      const game = helm(w, h, "gate", {}, true, scale);
+      const window = game.hit("object-details-surface")!;
+      const weapons = game.ui.hits.filter((q) =>
+        q.id.startsWith("fire-group-"),
+      );
+      for (const key of weapons)
+        expect(
+          game.rims.some((r) => overlaps(r, key.rect)),
+          key.id,
+        ).toBe(false);
+      for (const thumb of game.rims)
+        expect(
+          overlaps(window, thumb),
+          JSON.stringify({ scale, window, thumb }),
+        ).toBe(false);
+      if (w === 844 && h === 390) {
+        const exit = game.hit("object-tip-use")!;
+        expect([window, ...game.rims].some((r) => overlaps(r, exit))).toBe(
+          false,
+        );
+      }
+      for (const id of ["object-action-gate-open", "object-action-fly"]) {
+        const action = game.hit(id)!;
+        expect(action.h * scale, id).toBeGreaterThanOrEqual(40);
+        expect(action.w, id).toBeGreaterThanOrEqual(115);
+      }
+    }
+  },
+);
+
+it.each(phones)("keeps the thumbs clear at %i x %i", (w, h) => {
   const free = (what: string, game: ReturnType<typeof helm>) =>
     expect(game.onThumbs(), what).toEqual([]);
 

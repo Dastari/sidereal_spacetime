@@ -27,7 +27,8 @@ const SPECIAL: readonly [RegExp, number][] = [
 /** A little over the aim is a matter of taste; half as much again is not. */
 const SLACK = 1.5;
 /** The aim for a factory machine counts for each of its lanes (rule D7). */
-const lanesOf = (id: string) => (/-md$/.test(id) ? 2 : /-lg$/.test(id) ? 3 : 1);
+const lanesOf = (id: string) =>
+  /-md$/.test(id) ? 2 : /-lg$/.test(id) ? 3 : /-xl$/.test(id) ? 4 : 1;
 export const budgetOf = ({ id, kind }: Pick<Model, "id" | "kind">) =>
   (SPECIAL.find(([pattern]) => pattern.test(id))?.[1] ?? BY_KIND[kind]) *
   (kind === "machine" ? lanesOf(id) : 1);

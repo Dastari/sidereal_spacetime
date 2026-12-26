@@ -472,7 +472,9 @@ describe("wall buttons (E)", () => {
         pressedMicros: 0n,
       },
     ];
-    const { doors, fields } = logicDoorStates(rows, "wren", logic);
+    const { doors, fields, outerOpen } = logicDoorStates(rows, "wren", logic);
+    expect(outerOpen).toBe(true);
+    expect(logicDoorStates(rows, "kite", logic).outerOpen).toBe(false);
     expect(fields.size).toBe(0);
     const powered = rows.map((row) => ({ ...row, light: "field" }));
     expect([...logicDoorStates(powered, "wren", logic).fields]).toEqual([

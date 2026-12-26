@@ -1,0 +1,200 @@
+{
+  "sha256": "6697a2efc28f15baa53d5d687a7d453203ace07bd99dc8499b40e9e2d6aabfd4",
+  "bytes": 366468,
+  "pieces": [
+    {
+      "id": "module.fuel-tank.t2.lg",
+      "sha256": "726f7a1cb09d962516d4b4298271c86b01971449a5d6f5fb23e9a14a08ea753c",
+      "bytes": 130400,
+      "triangles": 1832
+    },
+    {
+      "id": "far.module.fuel-tank.t2.lg",
+      "sha256": "428f92487ef3c2e062543028b64c21236e690911eb7971630295ec7670009fa9",
+      "bytes": 109744,
+      "triangles": 1512
+    },
+    {
+      "id": "module.fuel-tank.t2.md",
+      "sha256": "a4c821e1c22875e3c3952cf441de837f62318c87791e696ae909d6eaf95e11b8",
+      "bytes": 95848,
+      "triangles": 1256
+    },
+    {
+      "id": "far.module.fuel-tank.t2.md",
+      "sha256": "fee3bf45ea8b649c885ca9d7df1bac9fb2d75129662d51868775f51281fca9dc",
+      "bytes": 83832,
+      "triangles": 1096
+    },
+    {
+      "id": "module.fuel-tank.t2.sm",
+      "sha256": "37e45c618f16a25e2ab1ad85dce1aa9182bcfab153bf73413a951b10c1f5f80b",
+      "bytes": 59736,
+      "triangles": 696
+    },
+    {
+      "id": "far.module.fuel-tank.t2.sm",
+      "sha256": "82ee9bff032dd17c630c87e0a20e2c185e3f4397dd97f3e91e5e650ce31c341b",
+      "bytes": 47708,
+      "triangles": 536
+    },
+    {
+      "id": "module.fuel-tank.t3.lg",
+      "sha256": "5b667c1946f808d50a6c5e4e0cc08ff92c25d12d72bd6b4c2a33e424c2bbc5a0",
+      "bytes": 135972,
+      "triangles": 1896
+    },
+    {
+      "id": "far.module.fuel-tank.t3.lg",
+      "sha256": "98243eccbd9b7c5b5d451ebc344df98f0104f73621df2aa68b7972618c0ab2ee",
+      "bytes": 115308,
+      "triangles": 1576
+    },
+    {
+      "id": "module.fuel-tank.t3.md",
+      "sha256": "de14a726824ab5e9ff1e4e08a1f2ee3dc51a1a1badef7ea832320438eca0171f",
+      "bytes": 100564,
+      "triangles": 1320
+    },
+    {
+      "id": "far.module.fuel-tank.t3.md",
+      "sha256": "5bf13dfd467e0837f6d97048378be2662ca62d1c9dc2926c1c0452a63812c709",
+      "bytes": 88544,
+      "triangles": 1160
+    },
+    {
+      "id": "module.fuel-tank.t3.sm",
+      "sha256": "74aef000cb49990fc047b1b51df5e069a913b1d84648fe7f9ae9c0e98ee2b4fc",
+      "bytes": 62724,
+      "triangles": 728
+    },
+    {
+      "id": "far.module.fuel-tank.t3.sm",
+      "sha256": "71b07f9aa9fcb05ffadb15c8d3436753b9c9bf232f3b99d0d39039e50028124e",
+      "bytes": 50700,
+      "triangles": 568
+    },
+    {
+      "id": "module.fuel-tank.t4.lg",
+      "sha256": "7e6e656fcfb04ec5ddf92f003b0fa0e0a0a528070420656bee1a0e4f99d54ebe",
+      "bytes": 110408,
+      "triangles": 1496
+    },
+    {
+      "id": "far.module.fuel-tank.t4.lg",
+      "sha256": "6e7fa1b6af2dd72553fb06dbaf3ce7be141cdbbc037673eecc8e7f67c60277f0",
+      "bytes": 83596,
+      "triangles": 1080
+    },
+    {
+      "id": "module.fuel-tank.t4.md",
+      "sha256": "f8594056f1f451fe46603b0b9f0fc385a06a7c00ac31f75cf53bace4cc3d7ede",
+      "bytes": 90712,
+      "triangles": 1176
+    },
+    {
+      "id": "far.module.fuel-tank.t4.md",
+      "sha256": "146030aaaae6ac015f117f042e3ec0686b4ce302fa0a0f3a124ff1ae85f07431",
+      "bytes": 71972,
+      "triangles": 920
+    },
+    {
+      "id": "module.fuel-tank.t4.sm",
+      "sha256": "be3f0c1cfcabfc3c13c86adc328a88944adccf2b80544ad5c4d658eeef9dc19b",
+      "bytes": 55556,
+      "triangles": 612
+    },
+    {
+      "id": "far.module.fuel-tank.t4.sm",
+      "sha256": "eba10122ee249e267ea82dc5f7248d1e5b61b449bd7eddbb9227a11b88d5c21c",
+      "bytes": 39832,
+      "triangles": 416
+    },
+    {
+      "id": "module.fuel-tank.t5.lg",
+      "sha256": "5d1d3d8e32d9def8b42f364877b0adc32afff39b9cebc46a4b0f633609c2be12",
+      "bytes": 145932,
+      "triangles": 1984
+    },
+    {
+      "id": "far.module.fuel-tank.t5.lg",
+      "sha256": "2abd3f5a4c3200805b95c8bc4b9217687bfea33a46226640022f359490c91d54",
+      "bytes": 115176,
+      "triangles": 1520
+    },
+    {
+      "id": "module.fuel-tank.t5.md",
+      "sha256": "b2533af5c40b029a078ca7ac83518066686b199a2ca66fb5c72b2920dfd40f8c",
+      "bytes": 118580,
+      "triangles": 1556
+    },
+    {
+      "id": "far.module.fuel-tank.t5.md",
+      "sha256": "d521ea7cb5df78eb1a6cc4f3a6a5a3dbb082fd77de39927c99b704680b80bd1b",
+      "bytes": 98160,
+      "triangles": 1276
+    },
+    {
+      "id": "module.fuel-tank.t5.sm",
+      "sha256": "c8e180249e4a76f5f4234fde5092fef34b0a122c7a01b882cb19a6b9d4ae1ae6",
+      "bytes": 71192,
+      "triangles": 824
+    },
+    {
+      "id": "far.module.fuel-tank.t5.sm",
+      "sha256": "7f208874a06bb14d1f2afc84b388b2814854d05832310ca735f23dff9bbe9a2f",
+      "bytes": 54956,
+      "triangles": 604
+    }
+  ],
+  "parts": {
+    "fuel-tank.t2.lg": {
+      "sha256": "6fc771bc36bb695f01126002f4c94ef20fcb72aa35a825391f601f9d1d39faae",
+      "model": "726f7a1cb09d962516d4b4298271c86b01971449a5d6f5fb23e9a14a08ea753c"
+    },
+    "fuel-tank.t2.md": {
+      "sha256": "4af04b694b8dc9a81fd47d3ba8f90b1d255ed42a14e826bec4187f363ceba581",
+      "model": "a4c821e1c22875e3c3952cf441de837f62318c87791e696ae909d6eaf95e11b8"
+    },
+    "fuel-tank.t2.sm": {
+      "sha256": "e909496fdd4b77273c27eafedc7e58c7fb24dc7534d73aaa35a6c865fd9736b3",
+      "model": "37e45c618f16a25e2ab1ad85dce1aa9182bcfab153bf73413a951b10c1f5f80b"
+    },
+    "fuel-tank.t3.lg": {
+      "sha256": "f3e6d1fd273dc6a193c30e5474b7fcbcf946e80615ceef26af3a008ffbcf802b",
+      "model": "5b667c1946f808d50a6c5e4e0cc08ff92c25d12d72bd6b4c2a33e424c2bbc5a0"
+    },
+    "fuel-tank.t3.md": {
+      "sha256": "f27ee5f75184842ba7f6e6022fb55d3410d2a57afc8051e1269833fd8b66eaee",
+      "model": "de14a726824ab5e9ff1e4e08a1f2ee3dc51a1a1badef7ea832320438eca0171f"
+    },
+    "fuel-tank.t3.sm": {
+      "sha256": "49b1a3a922268ea6da914514e2702b2360081409219d91d70e91e66ab065b097",
+      "model": "74aef000cb49990fc047b1b51df5e069a913b1d84648fe7f9ae9c0e98ee2b4fc"
+    },
+    "fuel-tank.t4.lg": {
+      "sha256": "7daf7b63afbb6d4ea8300d932379edc9dfd1ed4ad14681e93d54273978dd9816",
+      "model": "7e6e656fcfb04ec5ddf92f003b0fa0e0a0a528070420656bee1a0e4f99d54ebe"
+    },
+    "fuel-tank.t4.md": {
+      "sha256": "25509ff7b760b80253f23bf246b5630c4dbe517303a13e738e467cdf84db7fa0",
+      "model": "f8594056f1f451fe46603b0b9f0fc385a06a7c00ac31f75cf53bace4cc3d7ede"
+    },
+    "fuel-tank.t4.sm": {
+      "sha256": "0f465f7d7b5a377847e35034628ed8f0fc65a5b97e6e7d6dc40b0aee2a425d2d",
+      "model": "be3f0c1cfcabfc3c13c86adc328a88944adccf2b80544ad5c4d658eeef9dc19b"
+    },
+    "fuel-tank.t5.lg": {
+      "sha256": "79c0c2cad073243ce81a6c3dba1f97547536cb2d9731a87b7738a26a94597924",
+      "model": "5d1d3d8e32d9def8b42f364877b0adc32afff39b9cebc46a4b0f633609c2be12"
+    },
+    "fuel-tank.t5.md": {
+      "sha256": "e3c154db75fc7e26aedd754541908b401b82ff918894bdeb6f831a707664d234",
+      "model": "b2533af5c40b029a078ca7ac83518066686b199a2ca66fb5c72b2920dfd40f8c"
+    },
+    "fuel-tank.t5.sm": {
+      "sha256": "9b4b1a57156f12b0be21838bfbb2139da65e28b944f603517d2730fc1471bd57",
+      "model": "c8e180249e4a76f5f4234fde5092fef34b0a122c7a01b882cb19a6b9d4ae1ae6"
+    }
+  }
+}

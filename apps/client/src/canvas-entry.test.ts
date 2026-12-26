@@ -56,6 +56,7 @@ const harness = vi.hoisted(() => ({
         busy: () => boolean;
         show: (later: () => void, interrupted?: boolean) => unknown;
         stop: ReturnType<typeof vi.fn>;
+        recoverLoad: ReturnType<typeof vi.fn>;
         outage: ReturnType<typeof vi.fn>;
       },
   notice: undefined as
@@ -101,10 +102,12 @@ vi.mock("./new-release", () => ({
   }) => {
     const stop = vi.fn(),
       outage = vi.fn();
-    harness.release = { ...options, stop, outage };
+    harness.release = { ...options, stop, outage, recoverLoad: vi.fn() };
     return {
       outage,
       dispose: stop,
+      recoverLoad: harness.release.recoverLoad,
+      enteredWorld: vi.fn(),
       get newer() {
         return harness.newer;
       },
@@ -441,7 +444,17 @@ it("offers a new release only while nothing else is going on", async () => {
   const release = harness.release!;
   harness.receive!(loading);
   expect(release.busy()).toBe(true);
+  expect(release.recoverLoad).not.toHaveBeenCalled();
+  const failed = {
+    state: { kind: "loading", error: "The game did not arrive." },
+  } as const;
+  harness.receive!(failed);
+  harness.receive!(failed);
+  expect(release.recoverLoad).toHaveBeenCalledOnce();
+  const stillStopped = release.recoverLoad.mock.calls[0]![0];
+  expect(stillStopped()).toBe(true);
   harness.receive!(choosing([person("a")]));
+  expect(stillStopped()).toBe(false);
   expect(release.busy()).toBe(false);
   harness.receive!(choosing([person("a")], { busy: "save" }));
   expect(release.busy()).toBe(true);

@@ -1,3 +1,7 @@
+import { stationSignKit } from "@sidereal/canvas-ui/screens";
+import { stationSigns } from "@sidereal/content/station-wayfinding";
+import type { StationNow } from "@sidereal/content/station-panels";
+import { panelsNow } from "./now";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { STATION_AT_REST } from "@sidereal/content/station-panels";
@@ -57,7 +61,9 @@ it("turns every panel red and back again, also where nobody was when it began", 
 
 it("a closed shop keeps its neon; one that nobody may enter loses it until it is over", () => {
   const scene = sceneOf(),
-    signs = createStationSigns(scene, KEYSTONE_PLAN);
+    signs = createStationSigns(scene, KEYSTONE_PLAN, {
+      signKit: stationSignKit,
+    });
   signs.setRoomVisible("promw", true);
   let at = 0;
   const neon = () => {
@@ -66,7 +72,16 @@ it("a closed shop keeps its neon; one that nobody may enter loses it until it is
       .filter(({ name }) => name.startsWith("station-neon-promw"))
       .reduce((n, mesh) => n + mesh.getTotalVertices(), 0);
   };
-  const lit = neon();
+  const glow = () =>
+    scene.meshes
+      .filter(
+        (m) =>
+          m.name.startsWith("station-neon-promw") && m.name.endsWith("-halo"),
+      )
+      .flatMap((m) => Array.from(m.getVerticesData("color")!))
+      .reduce((sum, c) => sum + c, 0);
+  const lit = neon(),
+    bright = glow();
   const guns = (why: "closed" | "locked") =>
     signs.setStation({
       ...STATION_AT_REST,
@@ -75,11 +90,70 @@ it("a closed shop keeps its neon; one that nobody may enter loses it until it is
     });
   guns("closed");
   expect(neon()).toBe(lit);
+  expect(glow()).toBeLessThan(bright);
   guns("locked");
   const less = neon();
   expect(less).toBeGreaterThan(0);
   expect(less).toBeLessThan(lit);
   signs.setStation(STATION_AT_REST);
   expect(neon()).toBe(lit);
+  signs.dispose();
+});
+
+it("identifies only public places on guides and shows the safe lift stop", () => {
+  const guides = stationSigns(KEYSTONE_PLAN);
+  const panels = (now: Partial<StationNow>) =>
+    panelsNow(KEYSTONE_PLAN, { ...STATION_AT_REST, ...now }, new Set());
+  const alert = panels({ level: "alert", danger: ["secoff", "promw"] });
+  const staff = panels({ level: "alert", danger: ["secoff"] });
+  const notice = panels({
+    level: "notice",
+    closed: [{ place: "exchange", why: "locked" }],
+  });
+  const places = guides.map((g) => notice.guide(g).strip?.place);
+  expect(places).toContain("Freight exchange");
+  expect(places).toContain(undefined);
+  for (const g of guides) {
+    expect(alert.guide(g).strip).toEqual({
+      level: "alert",
+      place: "Market Row",
+    });
+    expect(staff.guide(g).strip).toEqual({ level: "alert", place: undefined });
+  }
+  expect(
+    panels({ level: "evacuation", danger: ["atrium"] }).way("wlobby", [134, 93])
+      ?.toDeck,
+  ).toBe(3);
+});
+
+it("the shop neon leaves and returns with its own page during the wave", () => {
+  const scene = sceneOf(),
+    signs = createStationSigns(scene, KEYSTONE_PLAN, {
+      signKit: stationSignKit,
+    });
+  signs.setRoomVisible("arrivals", true);
+  signs.setRoomVisible("promw", true);
+  signs.update(1, true);
+  const panel = () => scene.getMeshByName("station-signs-promw")!;
+  const neon = () =>
+    scene.meshes.some(
+      (m) => m.name.startsWith("station-neon-promw") && m.isEnabled(),
+    );
+  const before = panel();
+  expect(neon()).toBe(true);
+  signs.setStation(
+    { ...STATION_AT_REST, level: "evacuation" },
+    { deck: 2, at: [134, 118] },
+  );
+  signs.update(2, true);
+  expect(neon()).toBe(panel() === before);
+  signs.update(3, true);
+  expect(neon()).toBe(false);
+  const exit = panel();
+  signs.setStation(STATION_AT_REST, { deck: 2, at: [134, 118] });
+  signs.update(4, true);
+  expect(neon()).toBe(panel() !== exit);
+  signs.update(5, true);
+  expect(neon()).toBe(true);
   signs.dispose();
 });

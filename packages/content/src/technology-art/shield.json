@@ -1,0 +1,392 @@
+{
+  "sha256": "47494339a87973ccf71448d76fe6eb69c1b2390ba93fb543f1b17dbfd46e81f7",
+  "bytes": 963135,
+  "pieces": [
+    {
+      "id": "module.shield-emitter.t2.lg",
+      "sha256": "79a19d001e37be4316e1f5ff56595680492f111aa9013ad5926e1e80e10c8b67",
+      "bytes": 86952,
+      "triangles": 972
+    },
+    {
+      "id": "far.module.shield-emitter.t2.lg",
+      "sha256": "cc7eba2845641bd12dd9b4f025eddf180ccc97c9b8741a5a03eb086640a77e60",
+      "bytes": 62076,
+      "triangles": 634
+    },
+    {
+      "id": "module.shield-emitter.t2.md",
+      "sha256": "9659e31ee185e19410db173ec42b90d44e493e257c213eef520ba559b551358f",
+      "bytes": 86972,
+      "triangles": 972
+    },
+    {
+      "id": "far.module.shield-emitter.t2.md",
+      "sha256": "528d5207de9f073ec7b5ce906ad96e6cea009668f5bac5092dd03bd9babab951",
+      "bytes": 62100,
+      "triangles": 634
+    },
+    {
+      "id": "module.shield-emitter.t2.sm",
+      "sha256": "96c557157169b98c2d051422b0a84c44ddc8516a1e313127cde53c50557aa108",
+      "bytes": 87000,
+      "triangles": 972
+    },
+    {
+      "id": "far.module.shield-emitter.t2.sm",
+      "sha256": "7aec66e837b33d399d4637ec4240d3febe961099ffade06fd270b0448c4ffea1",
+      "bytes": 62140,
+      "triangles": 634
+    },
+    {
+      "id": "module.shield-emitter.t3.lg",
+      "sha256": "e92e489175fdcd58217f71e62f923c0e13be4bf1edb69f9c6761ac5ab8127f8f",
+      "bytes": 112768,
+      "triangles": 1344
+    },
+    {
+      "id": "far.module.shield-emitter.t3.lg",
+      "sha256": "b3cd2aac621e79e75361bdf0f15aebb31944fe646804abdff111082740d06de3",
+      "bytes": 73624,
+      "triangles": 786
+    },
+    {
+      "id": "module.shield-emitter.t3.md",
+      "sha256": "8be24d9fb035bc1407dd9698f0651bddfa55c33896ad97f9db89c79232beabd7",
+      "bytes": 112796,
+      "triangles": 1344
+    },
+    {
+      "id": "far.module.shield-emitter.t3.md",
+      "sha256": "f4cf7bf360cef8b312aada19e3a2030a325a6d41f147859ce727c6ca16a66e10",
+      "bytes": 73652,
+      "triangles": 786
+    },
+    {
+      "id": "module.shield-emitter.t3.sm",
+      "sha256": "0d5e5a16aaa4bdc76da4d11bd250bf18cd6450c7394ba1f429e50b3f67b2a8b8",
+      "bytes": 112832,
+      "triangles": 1344
+    },
+    {
+      "id": "far.module.shield-emitter.t3.sm",
+      "sha256": "5d0e0041d1d897980c5e88c1daca6e18698dd151f642bde3d278a32881c924c8",
+      "bytes": 73692,
+      "triangles": 786
+    },
+    {
+      "id": "module.shield-emitter.t4.lg",
+      "sha256": "bb45b4c97ec5a22107ff062d466908d91547fcd1aa28c4cc456d2f11ea5d7447",
+      "bytes": 107288,
+      "triangles": 1074
+    },
+    {
+      "id": "far.module.shield-emitter.t4.lg",
+      "sha256": "52b3ade08a392c72067e1ecc0ff1da3c716e90fbf5ccd3d6e9385e8096c89448",
+      "bytes": 76144,
+      "triangles": 616
+    },
+    {
+      "id": "module.shield-emitter.t4.md",
+      "sha256": "4efd4530a266199d38257eba21d783a3cc4942f6d36bbcad767a910b37b06fac",
+      "bytes": 107320,
+      "triangles": 1074
+    },
+    {
+      "id": "far.module.shield-emitter.t4.md",
+      "sha256": "24be4007185373b939830af879cda7b0411cce38ab398029047b25b0f0dbb7c6",
+      "bytes": 76176,
+      "triangles": 616
+    },
+    {
+      "id": "module.shield-emitter.t4.sm",
+      "sha256": "8bec1c3cbebf7a86f49cc4396e4cc19fa72ac9cab465ff791acbd92faefdffad",
+      "bytes": 107360,
+      "triangles": 1074
+    },
+    {
+      "id": "far.module.shield-emitter.t4.sm",
+      "sha256": "644df592abc089e1576704489402b379f5d275e5a35968d9f922620166adcef2",
+      "bytes": 76220,
+      "triangles": 616
+    },
+    {
+      "id": "module.shield-emitter.t5.lg",
+      "sha256": "705a28da771a8d50295b9361310d72ea14e0122894ad7e2e38d0a135a11171bd",
+      "bytes": 146708,
+      "triangles": 1524
+    },
+    {
+      "id": "far.module.shield-emitter.t5.lg",
+      "sha256": "80b073b6547558f5849b45f5f1fc6665358d77277773830cb44405f6d9d1deed",
+      "bytes": 105736,
+      "triangles": 990
+    },
+    {
+      "id": "module.shield-emitter.t5.md",
+      "sha256": "e852b2a0f143d9498771cd46fdf7a679ef4f24b9801c3b593bf33af46651387c",
+      "bytes": 146792,
+      "triangles": 1524
+    },
+    {
+      "id": "far.module.shield-emitter.t5.md",
+      "sha256": "285699c3afea1894fc8b2518b37e397ab2259a2cde9be7a2fea18ffe1e9d6a76",
+      "bytes": 105796,
+      "triangles": 990
+    },
+    {
+      "id": "module.shield-emitter.t5.sm",
+      "sha256": "be82469c503cd8f1cb8b672a516fed653566b720a3f6c43310e32aa958dd1fb3",
+      "bytes": 146860,
+      "triangles": 1524
+    },
+    {
+      "id": "far.module.shield-emitter.t5.sm",
+      "sha256": "ac2e19169c8201155451613c611893637126cc6d2c0cd74c21737d981452b281",
+      "bytes": 105852,
+      "triangles": 990
+    },
+    {
+      "id": "module.shield-generator.t2.lg",
+      "sha256": "4f973840242dced8e9f99bf233e2e493ac9620f1e87aba78ee4dd710fbe74210",
+      "bytes": 115332,
+      "triangles": 1476
+    },
+    {
+      "id": "far.module.shield-generator.t2.lg",
+      "sha256": "b8d90aef72db91845f56ac46602a5d3b75d8378eafc106a9ca0951b805713541",
+      "bytes": 109004,
+      "triangles": 1360
+    },
+    {
+      "id": "module.shield-generator.t2.md",
+      "sha256": "4e27d0135b4f07655fdfccb78f87292fdcc377f7c711974950e8d85d3e9fc87f",
+      "bytes": 111128,
+      "triangles": 1412
+    },
+    {
+      "id": "far.module.shield-generator.t2.md",
+      "sha256": "0a70fccccf97d1d43766152c777970b7fe785f1f853e589082e9266d48602424",
+      "bytes": 104804,
+      "triangles": 1296
+    },
+    {
+      "id": "module.shield-generator.t2.sm",
+      "sha256": "94174a36ea5ababb584c8b12a23fef377de583d29499324d6a0838dc26fc6241",
+      "bytes": 106932,
+      "triangles": 1348
+    },
+    {
+      "id": "far.module.shield-generator.t2.sm",
+      "sha256": "f090516d4df98a44f03e550896e23f6047b41dc86a13214a2567c8cc76076cc3",
+      "bytes": 100600,
+      "triangles": 1232
+    },
+    {
+      "id": "module.shield-generator.t3.lg",
+      "sha256": "1375c708c45215be8302c169a8fb1046eaf131f19ade85780583404696369e24",
+      "bytes": 100736,
+      "triangles": 1272
+    },
+    {
+      "id": "far.module.shield-generator.t3.lg",
+      "sha256": "480db919885ed8e4558df3958e94d0a4d1d265ea9aa641b1ab4233388d05ad6d",
+      "bytes": 94428,
+      "triangles": 1160
+    },
+    {
+      "id": "module.shield-generator.t3.md",
+      "sha256": "ee2556f3bdfd387f9a68b7d45c3acf220c62f3b790c9207c6a14ca6a899c68bd",
+      "bytes": 96540,
+      "triangles": 1208
+    },
+    {
+      "id": "far.module.shield-generator.t3.md",
+      "sha256": "b3159f24f9f9876341f3227a3b7e8c310c54ffc1c9c2f9e55d08ae9d3287a91e",
+      "bytes": 90228,
+      "triangles": 1096
+    },
+    {
+      "id": "module.shield-generator.t3.sm",
+      "sha256": "e8976c0dc7379460a81cae59e9c92989ae5b97308ed3d0dbd4cda486c08c38d7",
+      "bytes": 92348,
+      "triangles": 1144
+    },
+    {
+      "id": "far.module.shield-generator.t3.sm",
+      "sha256": "0f273762833fae899fd2e87e8b84d9868599a5cfd0d41eba39e49d6924ff26ae",
+      "bytes": 86036,
+      "triangles": 1032
+    },
+    {
+      "id": "module.shield-generator.t4.lg",
+      "sha256": "e7337bdc86432a8e9af3a893ee70854c2df4cbd32dc3a0bb191a8eaf61e74bf3",
+      "bytes": 111552,
+      "triangles": 1404
+    },
+    {
+      "id": "far.module.shield-generator.t4.lg",
+      "sha256": "f6dedd84c4d04fcd1578840def53db36bdc9103a267131f697bbd8e9d2c5f26c",
+      "bytes": 95108,
+      "triangles": 1148
+    },
+    {
+      "id": "module.shield-generator.t4.md",
+      "sha256": "e9004fe102d6c333e7d251b1659efe62602b354c811b8304a9b21423b39fe1a6",
+      "bytes": 107360,
+      "triangles": 1340
+    },
+    {
+      "id": "far.module.shield-generator.t4.md",
+      "sha256": "dfa8eed76d8ae501d7ebb3e7463d24b5ab1ee0420c346fa53693d66b806ae9af",
+      "bytes": 90912,
+      "triangles": 1084
+    },
+    {
+      "id": "module.shield-generator.t4.sm",
+      "sha256": "acf809728939a3d01dcb731b40368b1582390815193f1ffc18660fc93b3f001d",
+      "bytes": 103176,
+      "triangles": 1276
+    },
+    {
+      "id": "far.module.shield-generator.t4.sm",
+      "sha256": "4d88a75550164956d85d1deb47f4fe975386264ccc0de97b2b6ab4eb76baecd9",
+      "bytes": 86728,
+      "triangles": 1020
+    },
+    {
+      "id": "module.shield-generator.t5.lg",
+      "sha256": "dd943624f0190458c8a085d6f5c785106308c3fa36b5a1449d69bad43c4f6e07",
+      "bytes": 122312,
+      "triangles": 1444
+    },
+    {
+      "id": "far.module.shield-generator.t5.lg",
+      "sha256": "0ab5753d6f2212224956e2775f3a768829c1723dfb978a2e0730ed97bc7fe51c",
+      "bytes": 109500,
+      "triangles": 1236
+    },
+    {
+      "id": "module.shield-generator.t5.md",
+      "sha256": "4032bb6fc0043c0eebac833734acd57ab86fb9e8a7fd4a8c2e2cddcd2f357d90",
+      "bytes": 118128,
+      "triangles": 1380
+    },
+    {
+      "id": "far.module.shield-generator.t5.md",
+      "sha256": "425a7b72ae2f0c549e1e02bef6bee4dceecb7d918d6af5f99001161c547e561e",
+      "bytes": 105300,
+      "triangles": 1172
+    },
+    {
+      "id": "module.shield-generator.t5.sm",
+      "sha256": "e695a6e2cf583760fbe676dc5cfcc30f4bc9b7766a5061367d78b1cd4e15bd63",
+      "bytes": 113928,
+      "triangles": 1316
+    },
+    {
+      "id": "far.module.shield-generator.t5.sm",
+      "sha256": "604006b5684feb8024e7efa38533ecf6b763f9d61fd9e88d390f31bfedf4a4d4",
+      "bytes": 101088,
+      "triangles": 1108
+    }
+  ],
+  "parts": {
+    "shield-emitter.t2.lg": {
+      "sha256": "fa2523b367aed5e2508822c1f01ebcb752495c83b5911af12b8a131d796db88a",
+      "model": "79a19d001e37be4316e1f5ff56595680492f111aa9013ad5926e1e80e10c8b67"
+    },
+    "shield-emitter.t2.md": {
+      "sha256": "17f2e1bfeac3827d49096a26e45d9dff116fc3cdfacfc118331fd32225e4bb2c",
+      "model": "9659e31ee185e19410db173ec42b90d44e493e257c213eef520ba559b551358f"
+    },
+    "shield-emitter.t2.sm": {
+      "sha256": "35752ed8f1e01a7b87dccb13b2042f36d762e523cd059d7ffc7548a6a1b53c65",
+      "model": "96c557157169b98c2d051422b0a84c44ddc8516a1e313127cde53c50557aa108"
+    },
+    "shield-emitter.t3.lg": {
+      "sha256": "2f7e740a28adfd3c40805144f9b2ecf51a9366fd2f3de1ce74995df099605c57",
+      "model": "e92e489175fdcd58217f71e62f923c0e13be4bf1edb69f9c6761ac5ab8127f8f"
+    },
+    "shield-emitter.t3.md": {
+      "sha256": "e46fcf684a70912164a29146f963038126493eb44c5f13e087702849a4b2657d",
+      "model": "8be24d9fb035bc1407dd9698f0651bddfa55c33896ad97f9db89c79232beabd7"
+    },
+    "shield-emitter.t3.sm": {
+      "sha256": "abaeafb7b9b14774fd4ff97af12f1ed4de3d68752d5f8fd00b342f5e2849ead0",
+      "model": "0d5e5a16aaa4bdc76da4d11bd250bf18cd6450c7394ba1f429e50b3f67b2a8b8"
+    },
+    "shield-emitter.t4.lg": {
+      "sha256": "75de4732d0345374ac0ca4c499c5645eff88bbfafe6c4113968f79ab944bc268",
+      "model": "bb45b4c97ec5a22107ff062d466908d91547fcd1aa28c4cc456d2f11ea5d7447"
+    },
+    "shield-emitter.t4.md": {
+      "sha256": "82b1a140212b3ab11922a575e969f50fb0483cb8d9e4a4541991cbcc7ebae8a9",
+      "model": "4efd4530a266199d38257eba21d783a3cc4942f6d36bbcad767a910b37b06fac"
+    },
+    "shield-emitter.t4.sm": {
+      "sha256": "f5b3ad66ba6a97a79bc8d8a9aad476277fb96c612a5746defb1b47ba066b5b75",
+      "model": "8bec1c3cbebf7a86f49cc4396e4cc19fa72ac9cab465ff791acbd92faefdffad"
+    },
+    "shield-emitter.t5.lg": {
+      "sha256": "ac85a5632c7fcbb3f84f2f9f4631712ce0427296b238dc767dbf6d8fc119139c",
+      "model": "705a28da771a8d50295b9361310d72ea14e0122894ad7e2e38d0a135a11171bd"
+    },
+    "shield-emitter.t5.md": {
+      "sha256": "30b94af1a8bb2ed8b2ac992b11ecb52b95c55709684a04304fbae4fec5f1c0ef",
+      "model": "e852b2a0f143d9498771cd46fdf7a679ef4f24b9801c3b593bf33af46651387c"
+    },
+    "shield-emitter.t5.sm": {
+      "sha256": "d189df1840b20e1ea347e027ee80f8570eb856874fe44a32191694e010764937",
+      "model": "be82469c503cd8f1cb8b672a516fed653566b720a3f6c43310e32aa958dd1fb3"
+    },
+    "shield-generator.t2.lg": {
+      "sha256": "5ab7b6522cb7df8cb2f30e9e05631594aa9998d447f7fbc1a5688b84a777540b",
+      "model": "4f973840242dced8e9f99bf233e2e493ac9620f1e87aba78ee4dd710fbe74210"
+    },
+    "shield-generator.t2.md": {
+      "sha256": "56cf3b96352af7398cb893bd6e530533e65cd5baac1cd8f45737ddbf711be869",
+      "model": "4e27d0135b4f07655fdfccb78f87292fdcc377f7c711974950e8d85d3e9fc87f"
+    },
+    "shield-generator.t2.sm": {
+      "sha256": "1db31e5ee50e74e7105d2974a683734eb6a123c559d24de0f1c18ca6fc4a4e86",
+      "model": "94174a36ea5ababb584c8b12a23fef377de583d29499324d6a0838dc26fc6241"
+    },
+    "shield-generator.t3.lg": {
+      "sha256": "772af639c1970b79ee59d41b67fd6b2c2500ff43dc93483719b3006154af23c3",
+      "model": "1375c708c45215be8302c169a8fb1046eaf131f19ade85780583404696369e24"
+    },
+    "shield-generator.t3.md": {
+      "sha256": "ebd1a408e8f2518390743a4a91988ef36f6a032fc9f9865cb3f8850cda78c760",
+      "model": "ee2556f3bdfd387f9a68b7d45c3acf220c62f3b790c9207c6a14ca6a899c68bd"
+    },
+    "shield-generator.t3.sm": {
+      "sha256": "3d95410bb1450094c11d03f2d55d93cd35efe5f2e745226d87ee7441f38ce47a",
+      "model": "e8976c0dc7379460a81cae59e9c92989ae5b97308ed3d0dbd4cda486c08c38d7"
+    },
+    "shield-generator.t4.lg": {
+      "sha256": "6d95e2dc994cca029cf9887d983420e5ddd535ef5f4952e2143974f16283082e",
+      "model": "e7337bdc86432a8e9af3a893ee70854c2df4cbd32dc3a0bb191a8eaf61e74bf3"
+    },
+    "shield-generator.t4.md": {
+      "sha256": "903b87839258a5432f5f6e010e05ecf0baedd0880fb6354349f52edb4261e1ec",
+      "model": "e9004fe102d6c333e7d251b1659efe62602b354c811b8304a9b21423b39fe1a6"
+    },
+    "shield-generator.t4.sm": {
+      "sha256": "afb2aecff5b7138c4101ff96682db08e36348e09687ec382d2129d880e6b1d9c",
+      "model": "acf809728939a3d01dcb731b40368b1582390815193f1ffc18660fc93b3f001d"
+    },
+    "shield-generator.t5.lg": {
+      "sha256": "f3fa0f99304cf900ece50a2f3189388c053356f43478c2ee1e0338582f4ea031",
+      "model": "dd943624f0190458c8a085d6f5c785106308c3fa36b5a1449d69bad43c4f6e07"
+    },
+    "shield-generator.t5.md": {
+      "sha256": "f0bbb414c5a2fd2c08311689af70973e3ae4a94c606f11b8fe4793f1ae904f3e",
+      "model": "4032bb6fc0043c0eebac833734acd57ab86fb9e8a7fd4a8c2e2cddcd2f357d90"
+    },
+    "shield-generator.t5.sm": {
+      "sha256": "72c5ca6e46a0b187cf761c1f83de23bb64ae14b507be66ee3657c054b7e0ef62",
+      "model": "e695a6e2cf583760fbe676dc5cfcc30f4bc9b7766a5061367d78b1cd4e15bd63"
+    }
+  }
+}

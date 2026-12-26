@@ -100,7 +100,7 @@ it("works the ways out only after a step or a moving door, and only when needed"
 });
 
 function keystone() {
-  const station = stationStructure("keystone", 1)!;
+  const station = stationStructure("keystone", 3)!;
   return { station, paths: createSoundPaths(stationSoundPlan(station)) };
 }
 it("joins the decks of the real station by its stairs and holes in the floor", () => {

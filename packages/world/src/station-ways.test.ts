@@ -76,8 +76,6 @@ beforeEach(() => {
     constructionLocation: table("characterId", { by_instance: "instanceId" }),
     constructionFlightBinding: table("shipId"),
     constructionInstance: table("id"),
-    constructionTraversal: table("characterId"),
-    constructionStairWalk: table("characterId"),
     characterVitals: table("characterId"),
     evaBody: table("characterId"),
     input: table("characterId"),
@@ -100,7 +98,7 @@ beforeEach(() => {
   db.stationPlanHost.insert({
     stationId: "keystone",
     planId: "keystone",
-    planRevision: 1,
+    planRevision: 3,
     systemId: "sol",
     stage: "testers",
   });
@@ -160,7 +158,7 @@ const seenBy = (n: number) =>
   visibleInteriorBodies(as(n))!
     .bodies.map(({ body }: any) => body.id)
     .sort();
-const ways = () => stationWaysOf(stationStructure("keystone", 1)!);
+const ways = () => stationWaysOf(stationStructure("keystone", 3)!);
 const ctxOf = (owner: string) => ({ ...ctx, sender: owner });
 const lift = "l1-lift-2",
   lifting = () => db.stationLiftState.id.find("keystone/" + lift);
@@ -422,7 +420,7 @@ test("swept walker across a scanner gate triggers the scan (#639)", () => {
 });
 
 test("a door opens before a visitor of the station walks through it (#879)", () => {
-  const station = stationStructure("keystone", 1)!,
+  const station = stationStructure("keystone", 3)!,
     round = VISITOR_ROUNDS.find((r) => r.postId === "visitor-terrace-1")!,
     door = station.decks
       .get(3)!

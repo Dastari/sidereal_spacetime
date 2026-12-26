@@ -389,6 +389,8 @@ export interface ShipComponentDefinition {
   variant: string;
   faction: ShipFaction;
   sizeClass: ShipSizeClass;
+  /** Revision 7+: 2 to 5. Without it the part is technology 1 (`technology.ts`). */
+  technology?: number;
   mount: ShipComponentMount;
   massKg: number;
   integrity: ShipComponentIntegrity;
@@ -540,7 +542,9 @@ export function validateShipComponentCatalog(
       bad(id, "supplies power without a power output");
     if (c.fluids.coolantDemandLps > 0 && !has("coolant", "in"))
       bad(id, "needs coolant without a coolant input");
+    // A better technology has the lines of its plain part: what cooled itself still does.
     if (
+      !c.technology &&
       c.heat.activeKw > SHIP_THERMAL_MODEL.airCooledMaxKw &&
       c.fluids.coolantDemandLps <= 0
     )

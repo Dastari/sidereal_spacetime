@@ -178,6 +178,20 @@ test("a change is agreed to only after the list is there, and never when it cann
   expect(said).toContain("Undo brings it back");
   f.click("review-accept");
   expect(calls.accept).toHaveBeenCalledOnce();
+  // Much at once: the button waits for the tick, also when it is opened again.
+  plan = { lines: ["It is much"], warnings: [], sure: "Yes, all of it" };
+  review.open();
+  f.paint();
+  f.click("review-accept");
+  expect(calls.accept).toHaveBeenCalledOnce();
+  f.click("review-sure");
+  review.open();
+  f.paint();
+  f.click("review-accept");
+  expect(calls.accept).toHaveBeenCalledOnce();
+  f.click("review-sure");
+  f.click("review-accept");
+  expect(calls.accept).toHaveBeenCalledTimes(2);
   plan = { lines: [], warnings: [], blocked: "Somebody is aboard" };
   expect(spoken(f)).toContain("Somebody is aboard");
   expect(f.has("review-accept")).toBe(false);

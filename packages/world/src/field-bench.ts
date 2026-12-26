@@ -44,8 +44,6 @@ function handsFree({ db }: Context, id: string) {
     db.evaBody.characterId.find(id) ||
     db.couchSeat.characterId.find(id) ||
     db.constructionPilotSeat.characterId.find(id) ||
-    db.constructionTraversal.characterId.find(id) ||
-    db.constructionStairWalk.characterId.find(id) ||
     db.medkitUse.characterId.find(id) ||
     db.handRepair.characterId.find(id)
   );

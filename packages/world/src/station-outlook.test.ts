@@ -17,7 +17,7 @@ import { saveShipMotion } from "./ship-place";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
 import { show } from "./view-scenario-test-support";
 
-const station = stationStructure("keystone", 1)!,
+const station = stationStructure("keystone", 3)!,
   NAMES = ["visitor", "north", "south", "held"] as const;
 type Name = (typeof NAMES)[number];
 /** In the plan: before the glass of the Wharf, and far behind the other side. */
@@ -95,7 +95,7 @@ describe("what somebody on foot in Keystone is sent of space (#797)", () => {
         operationId: "outlook-station",
         stationId: "keystone-test",
         planId: "keystone",
-        planRevision: 1,
+        planRevision: 3,
         systemId: near.systemId,
         name: "Keystone",
         factionId: "federation",
@@ -166,10 +166,10 @@ describe("what somebody on foot in Keystone is sent of space (#797)", () => {
     expect([...db.stationDoorState.iter()].map((row) => row.wayId)).toEqual([]);
     expect(walkTo(8)).toEqual(["visitor"]);
   });
-  test("a ship at a collar from every room, one in a hangar from there and from the room next to it", () => {
+  test("a ship at a collar from every room, one over its pad from the bay, and one in its own hangar from nowhere", () => {
     const { by_station } = db.stationBerthClaim;
     expect([...by_station.filter("keystone-test")]).toEqual([]);
-    const claim = (berthId: string, kind: string) =>
+    const claim = (berthId: string, kind: string, phase = "docked") =>
       operator((ctx) => {
         ctx.db.stationBerthClaim.shipId.delete(ships.held);
         ctx.db.stationBerthClaim.insert({
@@ -181,7 +181,7 @@ describe("what somebody on foot in Keystone is sent of space (#797)", () => {
           entryId: "",
           kind,
           characterId: characters.held,
-          phase: "docked",
+          phase,
           collarM: 0,
           shiftM: 0,
           fromX: 0,
@@ -197,7 +197,8 @@ describe("what somebody on foot in Keystone is sent of space (#797)", () => {
           collarOut: false,
           doorOpened: false,
           queuedMicros: 0n,
-          phaseMicros: 0n,
+          // The hatch is just opening.
+          phaseMicros: ctx.timestamp.microsSinceUnixEpoch,
           expiresMicros: 0n,
           revision: 1n,
         });
@@ -207,14 +208,15 @@ describe("what somebody on foot in Keystone is sent of space (#797)", () => {
     enter("belts");
     claim("N3", "collar");
     expect(seen()).toEqual(["visitor", "held"]);
-    claim("H1", "bay");
+    claim("P1", "pad", "rising");
     expect(seen()).toEqual(["visitor"]);
     // Its name stands on the departures board.
     expect(seen("visibleShipDescriptions")).toEqual(["visitor", "held"]);
-    enter("h1");
+    enter("pad-bay-P1");
     expect(seen()).toContain("held");
-    enter("street");
-    expect(seen()).toEqual(["visitor", "held"]);
+    claim("P1", "pad");
+    for (const view of ["visibleShipMotion", "visibleShipDescriptions"])
+      expect(seen(view), view).not.toContain("held");
     operator((ctx) => void ctx.db.stationBerthClaim.shipId.delete(ships.held));
   });
   test("everything around from the chamber of an airlock", () => {

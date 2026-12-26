@@ -176,58 +176,64 @@ def bolts(part, r, z, n, y0, size=0.026, high=0.03, turn=0.0, slot="metal"):
 # ---------------------------------------------------------------- drive
 
 
-def drive(size, glass=True):
-    s = DRIVES[size]
+def drive(size, glass=True, upgrade=None, far=False):
+    # Optional workshop fittings keep the original vessel, docking kinematics,
+    # valve positions and authored damage clips common to all technologies.
+    t = upgrade.t if upgrade else 1
+    s = upgrade.dims(size) if upgrade else DRIVES[size]
+    cap = 1.444 if t == 5 else CAP
     w, d, y0, R, z = (s[k] for k in ("w", "d", "y", "R", "z"))
     big, nodes, B = size == "xl", {}, Block("frame")
     # Drip tray, split bed with a lighter walk plate in front, feet of the bed bolted to the deck.
-    prism(B, "dark", octagon(w, d, 0.3), 0, 0.1, up)
-    prism(B, "secondary", octagon(w - 0.05, d - 0.05, 0.28), 0.09, 0.18, up)
+    outline = upgrade.outline if upgrade else octagon
+    prism(B, "dark", outline(w, d, 0.3), 0, 0.1, up)
+    prism(B, "secondary", outline(w - 0.05, d - 0.05, 0.28), 0.09, 0.18, up)
     front = d - 0.05
-    for i in range(ceil((2 * w - 0.7) / 0.2)):
-        x = -w + 0.45 + i * 0.2
+    for i in range(ceil((2 * w - 0.7) / 0.2) if t < 3 else 4 if t == 5 else 5):
+        x = -w + 0.45 + i * 0.2 if t < 3 else (i - (1.5 if t == 5 else 2)) * 0.2
         prism(B, "hazard" if i % 2 else "dark", [(x - 0.1, front - 0.1), (x - 0.01, front - 0.1), (x + 0.04, front - 0.01), (x - 0.05, front - 0.01)], 0.17, 0.187, up, 0)
     for ex in (-1, 1):
-        for yy in (-d + 0.42, -0.2, d - 0.42):
+        for yy in ((-d + 0.42, -0.2, d - 0.42) if t < 3 else (-0.5, 0, 0.5)):
             box(B, "trim", ex * (w - 0.1), yy, 0.17, 0.13, 0.3, 0.05, 0.02)
             for e in (-1, 1):
                 drum(B, "metal", (ex * (w - 0.1), yy + e * 0.09, 0.235), 0.04, 0.03, 2, 6)
 
-    # Lifting eyes, seams of the bed plates, and paint worn where people walk.
-    for ex in (-1, 1):
-        if ex < 0 or big:
-            grating(B, ex * (w - 0.42), d - 0.86, 0.56, 0.3 if not big else 0.4)
-        for k in range(3):
-            x = ex * (w - 0.3 - k * 0.17)
-            prism(B, "metal", [(x - 0.05, d - 0.24), (x + 0.03, d - 0.24), (x + 0.05, d - 0.2), (x - 0.03, d - 0.19)], 0.187, 0.195, up, 0)
-        box(B, "trim", ex * (w - 0.17), -0.72, 0.17, 0.1, 0.62, 0.012, 0.02, 0.004)
-        for yy in (-d + 0.2, d - 0.14):
-            lathe(B, [(0.03, 0.17, "metal"), (0.055, 0.17, "metal"), (0.055, 0.215, "metal"), (0.03, 0.215, "metal")], ex * (w - 0.24), yy, 8, closed=True)
-    # The bed is laid of plates: joints with bolts on both sides, some plates lighter, edges worn to the metal.
-    rear, fore, inner = y0 - (1.06 if not big else 1.3), y0 + (1.08 if not big else 1.32), 0.62 if not big else 0.8
-    for x0, x1, a, b in ((-w + 0.1, -inner, rear, y0 - 0.45), (inner, w - 0.1, rear, y0 - 0.45), (-inner, inner, -d + 0.1, rear), (inner, w - 0.1, fore - 0.35, d - 0.17)):
-        box(B, "trim", (x0 + x1) / 2, (a + b) / 2, 0.17, x1 - x0 - 0.05, b - a - 0.05, 0.016, 0.03, 0.004)
-    for yy in (rear, y0 - 0.45, fore):
-        box(B, "dark", 0, yy, 0.176, 2 * w - 0.14, 0.022, 0.009, 0, 0)
-        for i in range(ceil(2 * w / 0.34)):
-            x = -w + 0.18 + i * 0.34
-            for e in (-1, 1):
-                if hypot(x, yy + e * 0.05 - y0) > (1.06 if not big else 1.3) and abs(x) < w - 0.1:
-                    box(B, "metal", x, yy + e * 0.05, 0.182, 0.032, 0.032, 0.012, 0.009, 0)
-    for ex in (-1, 1):
-        for a, b in ((-d + 0.08, rear), (fore, d - 0.17)):
-            box(B, "dark", ex * inner, (a + b) / 2, 0.176, 0.022, b - a, 0.009, 0, 0)
-        for i, yy in enumerate((-0.81, -0.55, -0.1, 0.17, 0.52, 0.86)):
-            wide = (0.09, 0.16, 0.07, 0.2, 0.11, 0.14)[(i + (ex > 0) * 2) % 6]
-            box(B, "metal", ex * (w - 0.058), yy * d, 0.1695, 0.03 + 0.008 * (i % 3), wide, 0.0125, 0.008, 0)
-    for i in range(5):
-        box(B, "metal", (-0.78 + i * 0.37) * w, d - 0.057, 0.1695, 0.1 + 0.05 * (i * 2 % 3), 0.026, 0.0125, 0.008, 0)
+    if t == 1:
+        # Lifting eyes, seams of the bed plates, and paint worn where people walk.
+        for ex in (-1, 1):
+            if ex < 0 or big:
+                grating(B, ex * (w - 0.42), d - 0.86, 0.56, 0.3 if not big else 0.4)
+            for k in range(3):
+                x = ex * (w - 0.3 - k * 0.17)
+                prism(B, "metal", [(x - 0.05, d - 0.24), (x + 0.03, d - 0.24), (x + 0.05, d - 0.2), (x - 0.03, d - 0.19)], 0.187, 0.195, up, 0)
+            box(B, "trim", ex * (w - 0.17), -0.72, 0.17, 0.1, 0.62, 0.012, 0.02, 0.004)
+            for yy in (-d + 0.2, d - 0.14):
+                lathe(B, [(0.03, 0.17, "metal"), (0.055, 0.17, "metal"), (0.055, 0.215, "metal"), (0.03, 0.215, "metal")], ex * (w - 0.24), yy, 8, closed=True)
+        # The bed is laid of plates: joints with bolts on both sides, some plates lighter, edges worn to the metal.
+        rear, fore, inner = y0 - (1.06 if not big else 1.3), y0 + (1.08 if not big else 1.32), 0.62 if not big else 0.8
+        for x0, x1, a, b in ((-w + 0.1, -inner, rear, y0 - 0.45), (inner, w - 0.1, rear, y0 - 0.45), (-inner, inner, -d + 0.1, rear), (inner, w - 0.1, fore - 0.35, d - 0.17)):
+            box(B, "trim", (x0 + x1) / 2, (a + b) / 2, 0.17, x1 - x0 - 0.05, b - a - 0.05, 0.016, 0.03, 0.004)
+        for yy in (rear, y0 - 0.45, fore):
+            box(B, "dark", 0, yy, 0.176, 2 * w - 0.14, 0.022, 0.009, 0, 0)
+            for i in range(ceil(2 * w / 0.34)):
+                x = -w + 0.18 + i * 0.34
+                for e in (-1, 1):
+                    if hypot(x, yy + e * 0.05 - y0) > (1.06 if not big else 1.3) and abs(x) < w - 0.1:
+                        box(B, "metal", x, yy + e * 0.05, 0.182, 0.032, 0.032, 0.012, 0.009, 0)
+        for ex in (-1, 1):
+            for a, b in ((-d + 0.08, rear), (fore, d - 0.17)):
+                box(B, "dark", ex * inner, (a + b) / 2, 0.176, 0.022, b - a, 0.009, 0, 0)
+            for i, yy in enumerate((-0.81, -0.55, -0.1, 0.17, 0.52, 0.86)):
+                wide = (0.09, 0.16, 0.07, 0.2, 0.11, 0.14)[(i + (ex > 0) * 2) % 6]
+                box(B, "metal", ex * (w - 0.058), yy * d, 0.1695, 0.03 + 0.008 * (i % 3), wide, 0.0125, 0.008, 0)
+        for i in range(5):
+            box(B, "metal", (-0.78 + i * 0.37) * w, d - 0.057, 0.1695, 0.1 + 0.05 * (i * 2 % 3), 0.026, 0.0125, 0.008, 0)
     # Pedestal: a white ring of eight blocks, wound coils between them, a dished collar that holds the vessel.
     seat_r, seat_z = R * cos(SEAT), z + R * sin(SEAT)
-    foot = 1.0 if not big else 1.24
+    foot = (1.24 if big else 1.0) - (0.11 if t >= 3 else 0)
     lathe(B, [(foot + 0.02, 0.17, "dark"), (foot + 0.02, 0.24, "trim"), (foot - 0.05, 0.28, "dark"), (foot - 0.14, 0.28, "dark"), (foot - 0.14, seat_z - 0.24, "dark"),
               (seat_r - 0.1, seat_z - 0.16, "dark"), (0.1, seat_z - 0.16, "dark")], 0, y0, 16, pi / 16)
-    n = 8 if not big else 12
+    n = (8 if not big else 12) if t == 1 else (6, 5, 4, 4)[t-2]
     for i in range(n):
         a = (i + 0.5) * 2 * pi / n
         put = around(a, y0)
@@ -260,12 +266,12 @@ def drive(size, glass=True):
 
     # The frame of the vessel: four straps under the cap, away from the diagonals of the camera.
     strap = R + 0.012
-    for i in range(4):
+    for i in (range(4) if t == 1 else (0, 2, 3) if t < 4 else ()):
         put = around(i * pi / 2, y0)
         prev = None
-        cuts = 7
+        cuts = 7 if t == 1 else 6
         for k in range(cuts + 1):
-            e = mix(SEAT, CAP, k / cuts)
+            e = mix(SEAT, cap, k / cuts)
             here = [(strap * cos(e) - 0.004, z + strap * sin(e)), ((strap + 0.035) * cos(e), z + (strap + 0.035) * sin(e))]
             if prev:
                 prism(B, "metal", [prev[0], prev[1], here[1], here[0]], -0.045, 0.045, put, 0.006)
@@ -274,9 +280,13 @@ def drive(size, glass=True):
         turn = len(B.verts)
         box(B, "trim", 0, 0, 0, 0.13, 0.19, 0.12, 0.02)
         moved(B, turn, lambda x, y, h, c=c, a=i * pi / 2: (c[0] + x * cos(a) - y * sin(a), c[1] + x * sin(a) + y * cos(a), seat_z - 0.02 + h))
-    top = z + R * sin(CAP)
-    lathe(B, [(R * cos(CAP) + 0.07, top - 0.03, "secondary"), (R * cos(CAP) + 0.07, top + 0.03, "primary"), (R * cos(CAP) + 0.03, top + 0.065, "primary"), (0.1, top + 0.075, "metal"), (0.09, top + 0.11, "metal")], 0, y0, 16)
-    bolts(B, R * cos(CAP) + 0.02, top + 0.05, 8, y0, 0.02, 0.03, pi / 8)
+    top = z + R * sin(cap)
+    lid = B if t < 4 else Block("lid")
+    lathe(lid, [(R * cos(cap) + (0.07 if t < 4 else 0.018), top - 0.03, "secondary"), (R * cos(cap) + (0.07 if t < 4 else 0.018), top + 0.03, "primary"), (R * cos(cap) + (0.03 if t < 4 else 0), top + 0.065, "primary"), (0.1, top + 0.075, "metal"), (0.09, top + 0.11, "metal")], 0, y0, 16)
+    bolts(lid, R * cos(cap) + (0.02 if t < 4 else -0.02), top + 0.05, 8, y0, 0.02, 0.03, pi / 8)
+
+    if lid is not B:
+        nodes["lid"] = (lid, 0, 0, 0)
 
     # Behind: a low plant block with the switch gear, two upright coolant flasks, and the cables over the bed.
     r_hinge = s["hinge"][0]
@@ -286,7 +296,9 @@ def drive(size, glass=True):
     gear_w = 0.86 if not big else 1.2
     for ex, paint in ((-1, "gear"), (1, "cool")):
         x = ex * (w - 0.12 - gear_w / 2)
-        if paint == "gear":
+        if upgrade:
+            upgrade.plant(B, paint, x, mid, gear_w, deep)
+        elif paint == "gear":
             box(B, "secondary", x, mid, 0.17, gear_w, deep, 0.92, 0.05, 0.03)
             box(B, "primary", x, mid, 1.08, gear_w + 0.03, deep + 0.03, 0.09, 0.05, 0.025)
             # Breakers with bare levers on the inner face, and a door with hinges.
@@ -318,10 +330,11 @@ def drive(size, glass=True):
                 box(B, "blue", xx, mid + r + 0.004, 0.55, 0.09, 0.016, 0.12, 0, 0)
             xs = [x + (k - (m - 1) / 2) * gear_w / m for k in range(m)]
             hose(B, "metal", [(xs[0], mid, 1.15), (xs[0], mid, 1.21), (xs[-1], mid, 1.21), (xs[-1], mid, 1.15)], 0.032, 8, 5)
+    service = -DRIVES[size]["d"] + 0.24
     # Ports in the gap between them, straight over the lines under the floor.
     for i, (slot, r) in enumerate((("orange", 0.075), ("metal", 0.05), ("blue", 0.075), ("light", 0.085))):
         x = (i - 1.5) * (0.2 if not big else 0.24)
-        port(B, "metal" if slot == "light" else slot, x, back + 0.12, r)
+        port(B, "metal" if slot == "light" else slot, x, service, r)
     # Cables and coolant from the plant to the pedestal, with a clip on the bed.
     entry = lambda deg, v=0.46: around(radians(deg), y0)(foot + 0.02, v, 0)  # noqa: E731
     gx, cx = -(w - 0.12 - gear_w / 2), w - 0.12 - gear_w / 2
@@ -338,12 +351,12 @@ def drive(size, glass=True):
         hose(B, "metal", [(x, rim - 0.1, 0.36), (x, rim + 0.13, 0.32), (mix(x, end[0], 0.5), mix(rim, end[1], 0.6), 0.27), end], 0.036)
         drum(B, "blue", (x, rim + 0.05, 0.36), 0.06, 0.055, 1, 8)
         drum(B, "metal", end, 0.07, 0.056, 1, 8)
-    hose(B, "rubber", [(-0.3, back + 0.12, 0.27), (-0.34, back + 0.13, 0.5), (gx + gear_w / 2 + 0.02, mid, 0.55)], 0.045)
-    hose(B, "metal", [(0.1, back + 0.12, 0.27), (0.14, back + 0.13, 0.5), (cx - gear_w / 2 + 0.06, mid, 0.55)], 0.04)
+    hose(B, "rubber", [(-0.3, service, 0.27), (-0.34, back + 0.13, 0.5), (gx + gear_w / 2 + 0.02, mid, 0.55)], 0.045)
+    hose(B, "metal", [(0.1, service, 0.27), (0.14, back + 0.13, 0.5), (cx - gear_w / 2 + 0.06, mid, 0.55)], 0.04)
     # Quantum fuel: one bare pipe from its port to the needle, with a valve.
     fx = 0.3 if not big else 0.36
     end = entry(270, 0.36)
-    hose(B, "metal", [(fx, back + 0.12, 0.27), (fx, back + 0.2, 0.36), (fx * 0.6, rim + 0.06, 0.36), end], 0.05, 8)
+    hose(B, "metal", [(fx, service, 0.27), (fx, back + 0.2, 0.36), (fx * 0.6, rim + 0.06, 0.36), end], 0.05, 8)
     drum(B, "primary", (fx * 0.62, rim + 0.03, 0.36), 0.12, 0.085, 1, 8)
     drum(B, "metal", (fx * 0.62, rim + 0.03, 0.47), 0.1, 0.02, 2, 6)
     drum(B, "hazard", (fx * 0.62, rim + 0.03, 0.525), 0.02, 0.07, 2, 8)
@@ -361,7 +374,10 @@ def drive(size, glass=True):
         for k in range(5):
             box(B, "metal", x, y + (k - 2) * dd * 0.16, 0.17 + h + 0.013, ww * (0.72 if k % 2 else 0.62), 0.022, 0.012, 0, 0)
         box(B, "hazard", x, y + dd / 2 + 0.004, 0.17 + h - 0.055, ww - 0.12, 0.012, 0.035, 0, 0)
-    console(B, -w + 0.44, d - 0.33, 0.62 if not big else 0.74)
+    if t >= 3:
+        console(B, -w + 0.52, d - 0.46, 0.47)
+    else:
+        console(B, -w + 0.44, d - 0.33, 0.62 if not big else 0.74)
 
     # The arms: hinge brackets stay on the bed, the rest moves.
     hu, hv = s["hinge"]
@@ -372,7 +388,10 @@ def drive(size, glass=True):
             lo, hi = sorted((e * (ww / 2 + 0.015), e * (ww / 2 + 0.075)))
             prism(B, "primary", [(hu - 0.2, 0.17), (hu + 0.19, 0.17), (hu + 0.13, 0.5), (hu + 0.05, 0.6), (hu - 0.05, 0.6), (hu - 0.13, 0.5)], lo, hi, put, 0.014)
             pin = put(hu, hv, e * (ww / 2 + 0.09))
-            drum(B, "metal", pin, 0.04, 0.062, 0 if deg % 180 else 1, 10)
+            if t == 2:
+                upgrade.axle(B, pin, radians(deg))
+            else:
+                drum(B, "metal", pin, 0.04, 0.062, 0 if deg % 180 else 1, 10)
         prism(B, "trim", [(hu - 0.24, 0.16), (hu + 0.21, 0.16), (hu + 0.21, 0.26), (hu - 0.24, 0.26)], -ww / 2 - 0.1, ww / 2 + 0.1, put, 0.02)
         for u in (hu - 0.17, hu + 0.17):
             for e in (-1, 1):
@@ -385,20 +404,24 @@ def drive(size, glass=True):
 
     # Beam: dark core between white cheeks, a warning edge, bolts, and the lug of the ram.
     long = s["beam"]
-    p = Block("beam")
-    h = ww / 2
-    prism(p, "dark", [(-0.1, -0.05), (0.07, -0.05), (0.085, long * 0.5), (0.055, long + 0.05), (-0.065, long + 0.05), (-0.12, long * 0.45)], -h * 0.72, h * 0.72, side, 0.02)
-    prism(p, "primary", [(0.0, 0.05), (0.1, 0.05), (0.13, long * 0.5), (0.09, long - 0.1), (0.02, long - 0.1)], -h, h, side, 0.025)
-    prism(p, "secondary", [(0.09, 0.2), (0.125, 0.2), (0.15, long * 0.5), (0.12, long - 0.24), (0.09, long - 0.24)], -h * 0.55, h * 0.55, side, 0.012)
-    prism(p, "hazard", [(0.08, long - 0.2), (0.118, long - 0.2), (0.108, long - 0.15), (0.08, long - 0.15)], -h * 0.9, h * 0.9, side, 0)
-    for e in (-1, 1):
-        lo, hi = sorted((e * h * 0.72, e * (h - 0.004)))
-        prism(p, "secondary", [(-0.09, long - 0.17), (0.07, long - 0.17), (0.07, long + 0.03), (0.0, long + 0.085), (-0.07, long + 0.03)], lo, hi, side, 0.012)
-        drum(p, "metal", (0, e * (h + 0.004), long), 0.05, 0.058, 1, 10)
-        for v in (0.24, 0.42):
-            drum(p, "metal", (0.055, e * h, v), 0.03, 0.02, 1, 6)
-    box(p, "metal", 0.142, 0, long * 0.62, 0.02, h * 0.5, 0.1, 0.006, 0.004)
-    beam = p
+    if upgrade:
+        h = ww / 2
+        beam = upgrade.beam(h, long)
+    else:
+        p = Block("beam")
+        h = ww / 2
+        prism(p, "dark", [(-0.1, -0.05), (0.07, -0.05), (0.085, long * 0.5), (0.055, long + 0.05), (-0.065, long + 0.05), (-0.12, long * 0.45)], -h * 0.72, h * 0.72, side, 0.02)
+        prism(p, "primary", [(0.0, 0.05), (0.1, 0.05), (0.13, long * 0.5), (0.09, long - 0.1), (0.02, long - 0.1)], -h, h, side, 0.025)
+        prism(p, "secondary", [(0.09, 0.2), (0.125, 0.2), (0.15, long * 0.5), (0.12, long - 0.24), (0.09, long - 0.24)], -h * 0.55, h * 0.55, side, 0.012)
+        prism(p, "hazard", [(0.08, long - 0.2), (0.118, long - 0.2), (0.108, long - 0.15), (0.08, long - 0.15)], -h * 0.9, h * 0.9, side, 0)
+        for e in (-1, 1):
+            lo, hi = sorted((e * h * 0.72, e * (h - 0.004)))
+            prism(p, "secondary", [(-0.09, long - 0.17), (0.07, long - 0.17), (0.07, long + 0.03), (0.0, long + 0.085), (-0.07, long + 0.03)], lo, hi, side, 0.012)
+            drum(p, "metal", (0, e * (h + 0.004), long), 0.05, 0.058, 1, 10)
+            for v in (0.24, 0.42):
+                drum(p, "metal", (0.055, e * h, v), 0.03, 0.02, 1, 6)
+        box(p, "metal", 0.142, 0, long * 0.62, 0.02, h * 0.5, 0.1, 0.006, 0.004)
+        beam = p
 
     # Forearm: a tapering box with a side plate, ending in the clamp with a rubber seal and four bolts.
     dock_u, dock_v = (R + 0.055) * cos(DOCK), z + (R + 0.055) * sin(DOCK)
@@ -409,9 +432,10 @@ def drive(size, glass=True):
     q = Block("fore")
     f = fore_long
     # Drawn along +x from the elbow; +z is the outer side.
-    prism(q, "dark", [(-0.07, -0.07), (f - 0.1, -0.06), (f - 0.1, 0.06), (0.05, 0.085), (-0.07, 0.05)], -h * 0.62, h * 0.62, side, 0.015)
-    prism(q, "primary", [(-0.03, 0.05), (f - 0.12, 0.03), (f - 0.12, 0.09), (0.1, 0.125), (0.0, 0.11)], -h * 0.86, h * 0.86, side, 0.018)
-    prism(q, "accent", [(0.12, 0.11), (0.2, 0.1), (0.2, 0.128), (0.12, 0.135)], -h * 0.6, h * 0.6, side, 0)
+    if t < 4:
+        prism(q, "dark", [(-0.07, -0.07), (f - 0.1, -0.06), (f - 0.1, 0.06), (0.05, 0.085), (-0.07, 0.05)], -h * 0.62, h * 0.62, side, 0.015)
+        prism(q, "primary", [(-0.03, 0.05), (f - 0.12, 0.03), (f - 0.12, 0.09), (0.1, 0.125), (0.0, 0.11)], -h * 0.86, h * 0.86, side, 0.018)
+        prism(q, "accent", [(0.12, 0.11), (0.2, 0.1), (0.2, 0.128), (0.12, 0.135)], -h * 0.6, h * 0.6, side, 0)
     twist = pi + DOCK - fore_dir  # the clamp faces the middle of the vessel, not along the arm
     c_, s_ = cos(twist), sin(twist)
     clamp = lambda u, v, w_: ((f + (u * c_ - v * s_)), w_, (u * s_ + v * c_))  # noqa: E731
@@ -440,7 +464,7 @@ def drive(size, glass=True):
         nodes[f"beam.{i}"] = (beam, a)
         nodes[f"fore.{i}"] = (fore, a)
         for k in (0, 1):
-            for e in (0, 1):
+            for e in ((0, 1) if t < 4 else (k,)):
                 nodes[f"ram.{i * 4 + k * 2 + e}"] = (cyl, a)
                 nodes[f"rod.{i * 4 + k * 2 + e}"] = (rod, a)
     made.update(hu=hu, hv=hv, long=long, y=y0, fore=fore_dir, f=f, h=h, lean1=lean1)
@@ -484,7 +508,7 @@ def drive(size, glass=True):
     box(flap, "metal", 0, fd - 0.05, 0.028, fw * 0.4, 0.03, 0.02, 0, 0)
     for i in (0, 1):
         x = gx + (i - 0.5) * gear_w * 0.47
-        nodes[f"flap.{i}"] = (flap, x, mid - fd / 2, 1.175)
+        nodes[f"flap.{i}"] = (flap, x, mid - fd / 2, (1.175, 1.135, 0.935, 0.735, 0.615)[t-1])
     for i, ex in enumerate((-1, 1)):
         x, y = ex * (w - 0.42), rim + 0.1 + fd / 2 + (0.12 if not big else 0.2)
         # Grille in the bed.
@@ -503,7 +527,7 @@ def drive(size, glass=True):
     vessel, broken = Block("glass"), Block("broken")
     if glass:
         for r, back_ in ((R, False), (R - 0.045, True)):
-            skin(vessel, r, z, y0, SEAT, CAP, back_)
+            skin(vessel, r, z, y0, SEAT, cap, back_, 16 if far else 28, 6 if far else 8)
         for i in range(20):
             a, b = i * pi / 10, (i + 1) * pi / 10
             tall = radians((8, 22, 4, 15, 27, 10, 2, 18, 6, 24)[i * 7 % 10])
@@ -529,10 +553,12 @@ def drive(size, glass=True):
             hose(crack, "x_lounge_pale_blue", pts, 0.008, 3, 1)
         nodes["crack"] = (crack, 0, 0, 0)
     ball = Block("ball")
-    skin(ball, 1.0, 0.0, 0.0, -pi / 2 + 0.02, pi / 2 - 0.02, False, 28, 12)
+    skin(ball, 1.0, 0.0, 0.0, -pi / 2 + 0.02, pi / 2 - 0.02, False, 16 if far else 28, 8 if far else 12)
     nodes["ball"] = (ball, 0, y0, z)
     nodes["frame"] = (B, 0, 0, 0)
     made.update(s, rest=dish - 0.045, seat_r=seat_r)
+    if upgrade:
+        upgrade.fit(nodes, made)
     return nodes, made
 
 

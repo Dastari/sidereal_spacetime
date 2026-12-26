@@ -1,7 +1,11 @@
 /** Rules of the jobs a counter hands out (#716): where a patrol goes, and what counts. */
 import type { StationPlan, StationPoint } from "@sidereal/content/station-plan";
-import type { PatrolRules, StationJob } from "@sidereal/content/station-jobs";
-import { CHIT_LIMIT, CREDITS_PER_CHIT } from "@sidereal/content/currencies";
+import {
+  jobWages,
+  type PatrolRules,
+  type StationJob,
+} from "@sidereal/content/station-jobs";
+import { CHIT_LIMIT, chitWorth } from "@sidereal/content/currencies";
 import { stationToWorld, type StationPose } from "./station-docking";
 import { nearestAlong } from "./station-lanes";
 import { wingToStation } from "./station-structure";
@@ -98,14 +102,15 @@ export const jobReadyMicros = (job: StationJob, takenMicros: bigint) =>
 export function splitChits(due: bigint, has: bigint) {
   const room = BigInt(CHIT_LIMIT) - has;
   const chits = room <= 0n ? 0n : room < due ? room : due;
-  return { chits, credits: (due - chits) * BigInt(CREDITS_PER_CHIT) };
+  return { chits, credits: (due - chits) * BigInt(chitWorth()) };
 }
 export function jobPay(job: StationJob, has: bigint) {
-  const due = BigInt(job.pay.chits);
+  const pay = jobWages(job),
+    due = BigInt(pay.chits);
   const { chits, credits } = splitChits(due, has);
   return {
     chits,
-    credits: BigInt(job.pay.credits) + credits,
+    credits: BigInt(pay.credits) + credits,
     /** The work counts in full towards the shelves, whatever it was paid in. */
     earned: due,
   };

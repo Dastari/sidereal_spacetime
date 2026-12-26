@@ -197,10 +197,6 @@ export function constructionPilotRepository(
         standing:
           (!tableNonEmpty(ctx.db.couchSeat) ||
             !ctx.db.couchSeat.characterId.find(a.id)) &&
-          (!tableNonEmpty(ctx.db.constructionStairWalk) ||
-            !ctx.db.constructionStairWalk.characterId.find(a.id)) &&
-          (!tableNonEmpty(ctx.db.constructionTraversal) ||
-            !ctx.db.constructionTraversal.characterId.find(a.id)) &&
           !seatOf(a.id),
       };
     },

@@ -190,7 +190,7 @@ export function dockingRevision(
 }
 
 export const DOCKING_STRIP_H = 48;
-/** The narrowest button for a berth name such as REFIT. */
+/** The narrowest button for a berth name. */
 const BERTH_MIN_W = 68;
 /** The pilot's docking panel: ask for a berth, follow the approach, undock. */
 export function createDockingPanel() {

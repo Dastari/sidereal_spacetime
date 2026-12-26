@@ -1,3 +1,4 @@
+import { sightPastGiants } from "./giant-asteroids";
 import { EXHAUST_LEVELS } from "@sidereal/sim/exhaust-levels";
 import { exhaustForViews, type ShownExhaust } from "./shown-figures";
 import {
@@ -316,7 +317,8 @@ const visitingFrom = (
  * otherwise their ship. `center` stays the admitted ship's motion row (always visible to its own
  * character); `point` is where discovery is measured from.
  *
- * `seesShip` and `sees` are asked besides the distance: inside a station walls count (#797).
+ * `seesShip` and `sees` are asked besides the distance: the walls of a station count (#797), and those of a
+ * giant asteroid (#1752).
  *
  * In a view `point` reads the ship's exact position when it is used, and `cells` only its map cell.
  * Use `point` as late as possible: a view that used it runs again at every step of a flight.
@@ -345,10 +347,16 @@ export function spaceObserver(ctx: SharedViewContext) {
       : sightFromStation(ctx.db as object, aboard, admitted.characterId);
   // From a ship down in its own hangar nobody sees space.
   const below = !from && shipsBelow(ctx.db).has(admitted.shipId);
-  const seesShip = (ship: { shipId: string; x: number; y: number }) =>
-      !below && (!sight || sight.ship(ship)),
+  /** Nor who is inside a giant asteroid, from outside of it. */
+  const past = sightPastGiants(
+      ctx.db as object,
+      admitted.systemId,
+      () => from ?? center,
+    ),
+    seesShip = (ship: { shipId: string; x: number; y: number }) =>
+      !below && (!sight || sight.ship(ship)) && (!past || past(ship)),
     sees = (at: { x: number; y: number }, reachM?: number) =>
-      !below && (!sight || sight.thing(at, reachM)),
+      !below && (!sight || sight.thing(at, reachM)) && (!past || past(at)),
     named = () => sight?.named() ?? [];
   const cell = from ? undefined : placedCellOf(center);
   if (cell)

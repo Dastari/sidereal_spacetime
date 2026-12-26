@@ -14,7 +14,7 @@ export async function knowledgeSmoke(
 ) {
   const { reducers, db } = p.c,
     { stationId } = [...db.ownStationVisit.iter()][0]!,
-    place = readablePlaces(stationStructure("keystone", 1)!).get(NOTE)!,
+    place = readablePlaces(stationStructure("keystone", 3)!).get(NOTE)!,
     page = () => [...db.ownReading.iter()][0];
   let ready = false;
   p.c

@@ -42,7 +42,6 @@ import {
   stepShipDefense,
   stepPlatformDefense,
   ownShipDefense,
-  visibleShipMountActivations,
   visibleShipMountTraces,
 } from "./ship-mount-activation";
 import { applyShipStrike } from "./ship-strike";
@@ -350,27 +349,6 @@ test("fresh power, compiled availability and per-placement supply are required",
   ctx.db.shipSystemsDirty.shipId.find = () => ({});
   expect(() => fire(ctx, cmd)).toThrow(/unavailable/);
   expect(events.size).toBe(0);
-});
-
-test("only the occupied helm and discovered ship observers receive public effects, without receipts", () => {
-  const { ctx } = fixture();
-  fire(ctx, cmd);
-  const expected = [
-    {
-      key: "wren/turret",
-      shipId,
-      mountId: cmd.mountId,
-      sequence: 1n,
-      activatedMicros: 1_000_000n,
-    },
-  ];
-  expect(visibleShipMountActivations(ctx)).toEqual(expected);
-  ctx.contacts = [{ shipId }];
-  expect(visibleShipMountActivations(ctx)).toEqual(expected);
-  ctx.sender = "observer";
-  expect(visibleShipMountActivations(ctx)).toEqual(expected);
-  ctx.contacts = [{ shipId: "other" }];
-  expect(visibleShipMountActivations(ctx)).toEqual([]);
 });
 
 test("replays and cooldowns cannot drain reserves twice", () => {
@@ -1147,7 +1125,7 @@ function nearStation(ctx: any) {
   const host = {
     stationId: "keystone",
     planId: "keystone",
-    planRevision: 1,
+    planRevision: 3,
     systemId: "home",
     stage: "testers",
     x: 0,

@@ -227,24 +227,4 @@ describe("struts and stairs", () => {
           expect(input.stairs, name).toHaveLength(1);
         }
   });
-  it("shut doors pass over the sill of a hangar", () => {
-    const { pieces } = JSON.parse(
-        readFileSync(
-          new URL(
-            "../../../../scripts/art_library/station_kit/pieces.json",
-            import.meta.url,
-          ),
-          "utf8",
-        ),
-      ) as { pieces: { id: string; bounds: [number[], number[]] }[] },
-      sill = pieces.find(({ id }) => id === "facade.channel.sill.1.1")!
-        .bounds[1][2]!;
-    for (const id of Object.keys(SHIP_STRUTS))
-      for (const layer of buildStructure(ship(id)).layers)
-        if (layer.part.startsWith("gear."))
-          expect(
-            layerBounds(layer).low[2]! / TEXELS,
-            `${id} ${layer.part}`,
-          ).toBeGreaterThan(sill);
-  });
 });

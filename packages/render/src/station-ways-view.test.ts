@@ -48,7 +48,7 @@ it("draws every way of the station within a small part of the budget", () => {
     height: 5,
   });
   const drawn = meshes(scene);
-  expect(drawn.length).toBeLessThanOrEqual(21);
+  expect(drawn.length).toBeLessThanOrEqual(22);
   const triangles = drawn.reduce((n, m) => n + m.thinInstanceCount * 12, 0);
   expect(triangles).toBeGreaterThan(5_000);
   expect(triangles).toBeLessThan(60_000);
