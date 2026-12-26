@@ -1,4 +1,5 @@
 import type { ChitFaction } from "./currencies";
+import { sumNow } from "./economy-factors";
 
 /**
  * Jobs that a counter hands out (#716). A job is data; its rules are in `@sidereal/sim/station-jobs`.
@@ -26,6 +27,7 @@ export interface StationJob {
   text: string;
   /** The same in a few words, for the task at the edge of the screen. */
   step: string;
+  /** As the game was written; `jobWages` says what it pays now. */
   pay: { credits: number; chits: number };
   /** Time from taking one to taking the next. */
   waitMs: number;
@@ -53,5 +55,9 @@ export const STATION_JOBS: readonly StationJob[] = [
   },
 ];
 export const stationJob = (id: string) => STATION_JOBS.find((j) => j.id === id);
+export const jobWages = ({ id, pay }: StationJob): StationJob["pay"] => ({
+  credits: sumNow(`sum:${id}:credits`, pay.credits),
+  chits: sumNow(`sum:${id}:chits`, pay.chits),
+});
 export const jobsAt = (shopId: string) =>
   STATION_JOBS.filter((j) => j.shopId === shopId);

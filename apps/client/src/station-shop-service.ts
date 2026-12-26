@@ -44,7 +44,7 @@ import { STATION_WORKS } from "@sidereal/content/shop-works";
 import { shipName } from "@sidereal/content/display-names";
 import { SKILLS } from "@sidereal/content/progression";
 import { defaultPrefabComponentCatalog } from "@sidereal/content/ship-prefab-catalog";
-import { STATION_JOBS } from "@sidereal/content/station-jobs";
+import { jobWages, STATION_JOBS } from "@sidereal/content/station-jobs";
 import { shipPictureFile } from "@sidereal/content/ship-pictures";
 import { YARD_SHIPS } from "@sidereal/content/yard-ships";
 import { GUN_SKIN_NAMES } from "@sidereal/content/gun-looks";
@@ -578,7 +578,7 @@ export function openStationShopService(
         : []),
       ...(patrol
         ? [
-            `A patrol for the ${here.find((s) => s.id === patrol.shopId)!.name} pays ${moneyText(CREDITS, patrol.pay.credits)} every ${patrol.waitMs / 60_000} minutes.`,
+            `A patrol for the ${here.find((s) => s.id === patrol.shopId)!.name} pays ${moneyText(CREDITS, jobWages(patrol).credits)} every ${patrol.waitMs / 60_000} minutes.`,
           ]
         : []),
       "Every shop also buys what you find or make, if it sells the same.",

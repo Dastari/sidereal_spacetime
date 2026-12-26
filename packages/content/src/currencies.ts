@@ -1,3 +1,5 @@
+import { sumNow } from "./economy-factors";
+
 /**
  * The kinds of money (#716). Credits are ordinary money, Chits are the thanks of one faction, and
  * Lodestars are a rare prize. One kind cannot be changed into another, and players cannot give
@@ -13,8 +15,11 @@ export const LODESTAR_LIMIT = 200;
  * characters and none can be removed, so this is no way to earn. Before characters can be removed,
  * pay it once for each place of the account. */
 export const STARTING_CREDITS = 500;
+export const startingCredits = () =>
+  sumNow("sum:new-character", STARTING_CREDITS);
 /** What one Chit is worth in goods. A job pays this for each Chit over the limit. */
 export const CREDITS_PER_CHIT = 25;
+export const chitWorth = () => sumNow("sum:chit", CREDITS_PER_CHIT);
 /** Prices in Chits are whole steps of this. */
 const CHIT_STEP = 5;
 
@@ -63,5 +68,5 @@ export function moneyText(id: string, amount: number) {
 export const chitPrice = (credits: number) =>
   Math.max(
     CHIT_STEP,
-    Math.round(credits / CREDITS_PER_CHIT / CHIT_STEP) * CHIT_STEP,
+    Math.round(credits / chitWorth() / CHIT_STEP) * CHIT_STEP,
   );

@@ -136,7 +136,18 @@ export type DeveloperChange =
       readonly do: "economy";
       readonly edits: readonly EconomyEdit[];
     }
+  | {
+      /** Money for a player, or away from them. */
+      readonly do: "money";
+      /** The character. */
+      readonly id: string;
+      readonly currency: string;
+      /** Whole. Less than nothing: they lose it. */
+      readonly amount: number;
+    }
   | { readonly do: "undo"; readonly operationId: string };
+/** The most that one change gives or takes. */
+export const MONEY_MOST = 1e7;
 
 /** What the shops of a station have now, for whoever designs them. */
 export interface DeveloperShops {
@@ -374,6 +385,11 @@ const READ: Readonly<Record<string, (v: Fields) => DeveloperChange>> = {
     } catch (error) {
       return refuse((error as Error).message);
     }
+  },
+  money: (v) => {
+    const amount = number(v.amount, MONEY_MOST);
+    if (!Number.isInteger(amount) || !amount) refuse("Invalid amount");
+    return { do: "money", id: id(v.id), currency: id(v.currency), amount };
   },
   undo: (v) => ({ do: "undo", operationId: id(v.operationId) }),
 };

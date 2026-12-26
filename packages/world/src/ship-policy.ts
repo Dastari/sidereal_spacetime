@@ -1,4 +1,4 @@
-import { CREDITS, STARTING_CREDITS } from "@sidereal/content/currencies";
+import { CREDITS, startingCredits } from "@sidereal/content/currencies";
 import { SenderError } from "spacetimedb/server";
 import type { InferSchema, ReducerCtx } from "spacetimedb/server";
 import { insertCharacter } from "./character-place";
@@ -162,7 +162,7 @@ export function createShiplessCharacter(
     { id, owner: ctx.sender },
     {
       currency: CREDITS,
-      delta: BigInt(STARTING_CREDITS),
+      delta: BigInt(startingCredits()),
       reason: "new-character",
       operationId: `create:${id}`,
     },

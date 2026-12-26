@@ -6,6 +6,7 @@
 import {
   ECONOMY_FIELD_IDS,
   ECONOMY_FIELDS,
+  factorOf,
   hundredths,
   perEconomy,
   withEconomyFactors,
@@ -13,6 +14,7 @@ import {
   type EconomyField,
   type GoodsFactors,
 } from "@sidereal/content/economy-factors";
+import { ECONOMY_SUMS, economySum } from "@sidereal/content/economy-sums";
 import { MATERIAL_MARKUP } from "@sidereal/content/goods-prices";
 import {
   INVENTORY_DEFINITIONS,
@@ -54,9 +56,11 @@ import {
   shopTakesBack,
 } from "./station-shops";
 
+/** A kind of goods, or the sums that hang on no good. */
+export type EconomyClass = ShopGoods | "sums";
 export type EconomyScope =
   | { readonly good: string }
-  | { readonly class: ShopGoods }
+  | { readonly class: EconomyClass }
   | { readonly all: true };
 /** One number of one good, of a class or of everything. */
 export interface EconomyEdit {
@@ -67,7 +71,8 @@ export interface EconomyEdit {
   /** Or so many times what it is now. */
   readonly times?: number;
 }
-export const GOODS_CLASSES: Readonly<Record<ShopGoods, string>> = {
+export const GOODS_CLASSES: Readonly<Record<EconomyClass, string>> = {
+  sums: "Pay and fees",
   metal: "Ore, metal and material",
   "ship-fuel": "Ship fuel",
   "ship-ammo": "Ship ammunition",
@@ -114,7 +119,7 @@ export const ECONOMY_PLANS: readonly string[] = [
 export interface EconomyGood {
   readonly id: string;
   readonly name: string;
-  readonly class: ShopGoods;
+  readonly class: EconomyClass;
   /** No shop has it. */
   readonly halfMade?: boolean;
 }
@@ -156,6 +161,8 @@ export function economyGoods(): ReadonlyMap<string, EconomyGood> {
             ...{ id, name: product.name, class: "metal", halfMade: true },
           });
       }
+    for (const { id, name } of ECONOMY_SUMS)
+      goods.set(id, { id, name, class: "sums" });
     listed = goods;
   }
   return listed;
@@ -164,6 +171,8 @@ const nameOf = (id: string) => economyGoods().get(id)?.name ?? id;
 
 /** The base price of one now. Ore has none in a shop: there it is what the recipe list counts. */
 export function goodPrice(id: string): number {
+  const sum = economySum(id);
+  if (sum) return sum.now();
   if (id === SHIP_FUEL_ID) return fuelCreditsPerL();
   const d = economyGoods().get(id)?.halfMade ? undefined : itemOf(id);
   if (!d) return shipMaterialPrice(id) ?? hundredths(costNow(id));
@@ -231,10 +240,11 @@ const clamp = (field: EconomyField, value: number) => {
   const { least, most } = ECONOMY_FIELDS[field];
   return Math.round(Math.min(most, Math.max(least, value)) * 1e4) / 1e4;
 };
-const inScope = (of: EconomyScope): readonly EconomyGood[] => {
+/** Pay and fees do not follow when all goods get dearer: they are changed on their own. */
+export const inScope = (of: EconomyScope): readonly EconomyGood[] => {
   const all = [...economyGoods().values()];
   return "all" in of
-    ? all
+    ? all.filter((g) => g.class !== "sums")
     : "class" in of
       ? all.filter((g) => g.class === of.class)
       : all.filter((g) => g.id === of.good);
@@ -246,7 +256,8 @@ export function applyEconomyEdits(
 ): EconomyFactors {
   const out: Record<string, GoodsFactors> = { ...factors };
   for (const { of, field, to, times } of edits)
-    for (const { id } of inScope(of)) {
+    for (const { id, class: kind } of inScope(of)) {
+      if (kind === "sums" && field !== "price") continue;
       const now = out[id]?.[field] ?? 1,
         next = clamp(field, to ?? now * (times ?? 1)),
         { [field]: _, ...others } = out[id] ?? {},
@@ -352,6 +363,8 @@ const material = (id: string) => {
   const d = itemOf(id);
   return d && materialWorth(d);
 };
+/** So many times what was written, before somebody has to agree. */
+const PAID_MOST = 2;
 /** Every way that the numbers of now go wrong, by what it is about. */
 function findings(quests: readonly Quest[]) {
   const leaks = new Map<string, string>();
@@ -387,7 +400,12 @@ function findings(quests: readonly Quest[]) {
   for (const quest of quests)
     for (const { message } of questEconomyIssues(quest))
       jobs.set(`${quest.name} ${message}`, `${quest.name}: ${message}`);
-  return { leaks, dear, cheap, jobs, trade: tradeADay() };
+  const high = new Map(
+    ECONOMY_SUMS.filter(
+      ({ id, paid }) => paid && factorOf(id, "price") > PAID_MOST,
+    ).map(({ id, name, unit, now }) => [id, `${name}: ${now()} ${unit}`]),
+  );
+  return { leaks, dear, cheap, jobs, high, trade: tradeADay() };
 }
 const LISTED = 5;
 const some = (title: string, lines: readonly string[]) =>
@@ -406,11 +424,12 @@ export function economyFaults(
   quests: readonly Quest[],
 ): { readonly refused: readonly string[]; readonly warnings: string[] } {
   const now = withEconomyFactors(after, () => findings(quests)),
-    was =
-      now.leaks.size || now.dear.size || now.cheap.size || now.jobs.size
-        ? withEconomyFactors(before, () => findings(quests))
-        : undefined;
-  const fresh = (key: "leaks" | "dear" | "cheap" | "jobs") =>
+    was = [now.leaks, now.dear, now.cheap, now.jobs, now.high].some(
+      (m) => m.size,
+    )
+      ? withEconomyFactors(before, () => findings(quests))
+      : undefined;
+  const fresh = (key: "leaks" | "dear" | "cheap" | "jobs" | "high") =>
     [...now[key]].filter(([id]) => !was?.[key].has(id)).map(([, line]) => line);
   const trade = was?.trade ?? withEconomyFactors(before, tradeADay);
   return {
@@ -419,6 +438,10 @@ export function economyFaults(
       ...some("A quest would pay too much.", fresh("jobs")),
     ],
     warnings: [
+      ...some(
+        `More than ${PAID_MOST} times what the game was written for.`,
+        fresh("high"),
+      ),
       ...some(
         "Shops pay back more than three quarters of what they ask.",
         fresh("dear"),
@@ -455,7 +478,7 @@ export interface EconomyAnswer {
   }[];
 }
 
-const isClass = (v: unknown): v is ShopGoods =>
+const isClass = (v: unknown): v is EconomyClass =>
   typeof v === "string" && Object.hasOwn(GOODS_CLASSES, v);
 export const EDITS_MOST = 60;
 /** The edits, with nothing in them that was not asked for. Throws what is wrong. */

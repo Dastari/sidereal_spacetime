@@ -81,6 +81,7 @@ import {
   takeEconomyBack,
   type EconomyEffect,
 } from "./developer-economy";
+import { giveMoney, type MoneyEffect } from "./developer-money";
 import { openShop, setStock, type ShopEffect } from "./developer-shops";
 import { VESSEL_BLUEPRINT_PREFIX } from "./developer-draft-vessel";
 import { takeLeftCharactersAlong } from "./developer-safety";
@@ -184,6 +185,7 @@ type Effect =
         | { installed: false };
     }
   | ShopEffect
+  | MoneyEffect
   | EconomyEffect;
 interface Work {
   readonly ctx: Context;
@@ -1314,6 +1316,8 @@ function undo(w: Work, operationId: string): Effect {
       return setStock(w, effect.before);
     case "economy":
       return takeEconomyBack(w, effect.moves);
+    case "money":
+      return giveMoney(w, { ...effect, amount: -effect.amount });
   }
 }
 function copy(w: Work, change: DeveloperChange & { do: "copy" }): Effect {
@@ -1404,6 +1408,8 @@ function perform(w: Work, change: DeveloperChange): Effect {
       return setStock(w, change);
     case "economy":
       return changeEconomy(w, change.edits);
+    case "money":
+      return giveMoney(w, change);
     case "undo":
       return undo(w, change.operationId);
   }
@@ -1560,6 +1566,7 @@ const KIND_OF: Readonly<Record<string, string>> = {
   shop: "station",
   stock: "station",
   economy: "goods",
+  money: "person",
 };
 /** Designs that can be put into the world now. */
 export function developerDesigns(ctx: Context): string {

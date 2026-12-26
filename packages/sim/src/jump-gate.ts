@@ -2,7 +2,11 @@
  * How a jump gate takes a ship and lets it go (#248). Pure; the server moves the ship by it, and the
  * client says with the same words what is still missing. The sequence itself is `transit-gate.ts`.
  */
-import type { GateFares, GateLook } from "@sidereal/content/jump-gates";
+import {
+  gateFareNow,
+  type GateFares,
+  type GateLook,
+} from "@sidereal/content/jump-gates";
 import { HOME_SYSTEM } from "@sidereal/content/star-systems";
 import { evaSolids, type EvaShipModel, type P2 } from "./eva";
 import { jumpTravelMicros } from "./jump-travel";
@@ -187,7 +191,7 @@ export function gateFare(
   fromSystemId: string,
   balance: number,
 ) {
-  const fare = fares[sizeClass],
+  const fare = gateFareNow(fares, sizeClass),
     short = Math.max(0, fare - balance);
   return fromSystemId === HOME_SYSTEM || !short
     ? { fare, short }
