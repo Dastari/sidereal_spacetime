@@ -87,6 +87,9 @@ export function createFieldSounds(
   ) => {
     if (has(name)) send(name, ...rest);
   };
+  const hush = (name: string = "strike-leader") => {
+    if (has(name)) stop(name);
+  };
   let active = false,
     leader: number | undefined,
     struck: number | undefined,
@@ -95,7 +98,7 @@ export function createFieldSounds(
     trip: { outAt: number; backAt: number; out: boolean } | undefined;
   const next = new Map<string, number>();
   function clear() {
-    if (leader !== undefined && has("strike-leader")) stop("strike-leader");
+    if (leader !== undefined) hush();
     if (active) beds();
     active = frayed = false;
     leader = trip = undefined;
@@ -134,7 +137,8 @@ export function createFieldSounds(
       }
       // The shield under a load that never stops. Stars have their own sound.
       const load = hazard && !hazard.star && hazard.harm && hazard.inside,
-        { stage, failsInS } = hazard?.notice ?? {};
+        stage = hazard?.notice.stage,
+        failsInS = hazard?.notice.failsInS;
       if (load && (stage === "holds" || stage === "fails")) {
         levels["shield-simmer"] = between(SIMMER, hazard.dose);
         const strain =
@@ -183,7 +187,7 @@ export function createFieldSounds(
         }
         if (s.inS <= 0) leader = undefined;
       } else if (leader !== undefined) {
-        if (has("strike-leader")) stop("strike-leader");
+        hush();
         leader = undefined;
       }
       if (trip && !trip.out && now >= trip.outAt) {

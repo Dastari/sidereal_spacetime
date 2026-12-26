@@ -198,7 +198,7 @@ export interface HazardWarning {
   /** What it takes from the shield, against what the generators give: from 1 on the shield wears. */
   strain: number;
   /** For the helm. */
-  notice: StationWayNotice;
+  notice: Extract<StationWayNotice, { kind: "hazard" }>;
 }
 export function hazardWarning(
   row: { shipId: string; starId: string; harmMicros: bigint } | undefined,
