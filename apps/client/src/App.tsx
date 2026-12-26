@@ -769,6 +769,7 @@ export default function App({
   // Legacy stock-ship inspection catalog is retired with its assets (see below).
   const [equipmentCatalog] = useState<EquipmentCatalog>();
   const appearanceWrites = useRef(Promise.resolve());
+  const [line,setLine]=useState<Extract<EntryState,{kind:"waiting"}>>();
   const [status, setStatus] = useState("connecting"),
     [error, showError] = useState("");
   const [errorNote] = useState(() =>
@@ -1174,7 +1175,10 @@ export default function App({
           sharedEnabled ? getSharedWorldBinding(c)?.store : undefined,
         );
       },
-      (s, e) => {
+      (s, e, waiting) => {
+        setLine(waiting ? {kind:"waiting",place:waiting.place,cancel:()=>{
+          void waiting.cancel().then(()=>onSignOutRef.current(),()=>onSignOutRef.current());
+        }} : undefined);
         if (s !== "ready") clearControlsRef.current();
         setStatus(s);
         if (e) {
@@ -9008,12 +9012,12 @@ export default function App({
         : "stopped";
   const worldEntryReportedRef = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
-    const report = enteredWorld ? `world ${outage}` : undefined;
+    const report = enteredWorld && !line ? `world ${outage}` : undefined;
     if (report && worldEntryReportedRef.current === report) return;
     if (ready) wasReady.current = true;
     // The roster needs no world. It loads behind this screen for the active
     // character, and Play waits for it.
-    const state: EntryState = enteredWorld
+    const state: EntryState = line ? line : enteredWorld
       ? { kind: "world" }
       : ready && c && !(entering && actor)
         ? {
@@ -9085,6 +9089,7 @@ export default function App({
     });
   }, [
     status,
+    line,
     error,
     entryError,
     entryBusy,
