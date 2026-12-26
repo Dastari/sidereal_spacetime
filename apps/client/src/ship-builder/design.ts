@@ -6,11 +6,12 @@ import {
   type ShapeTilePlacement,
 } from "@sidereal/content/construction-grammar";
 import {
-  isSideGun,
+  isSidePart,
   mountTileAccepts,
   mountTileRequired,
   mountTileSizes,
 } from "@sidereal/content/ship-mount-tiles";
+import { isShipLamp } from "@sidereal/content/ship-lamps";
 import {
   roomStampSize,
   shipRoomStamp,
@@ -148,6 +149,8 @@ const WALL_NAMES = {
 } as const;
 /** So near to a door or an open side, the wall tool closes it. */
 const CLOSE_M = 0.35;
+/** So near to a side of the hull a lamp in the hand goes onto it, metres. */
+const LAMP_SIDE_REACH_M = 1.5;
 
 type WallCommand = Extract<VesselCommand, { do: "wall" } | { do: "room-part" }>;
 
@@ -251,8 +254,12 @@ export function createShipDesign(
     | undefined;
   const sideGunSpec = (what: string) => {
     const part = catalog.get(what);
-    return part && isSideGun(part) ? part : undefined;
+    return part && isSidePart(part) ? part : undefined;
   };
+  /** Whether a piece that is turned like this stands on the side of the hull. A lamp can stand on the roof too. */
+  const onSide = (what: string, turn?: Turn) =>
+    !!sideGunSpec(what) &&
+    (!isShipLamp(what) || turn === "port" || turn === "starboard");
   const engineSpec = (what: string) => {
     const part = catalog.get(what);
     return part &&
@@ -628,7 +635,20 @@ export function createShipDesign(
     }
     if (sideGunSpec(what)) {
       const snapped = snapSideGun(ship, what, near, { catalog });
-      return { id, what, turn: snapped.turn, at: snapped.at };
+      // Away from the sides of the hull a lamp goes on the roof.
+      if (
+        !isShipLamp(what) ||
+        Math.hypot(near[0] - snapped.at[0], near[1] - snapped.at[1]) <
+          LAMP_SIDE_REACH_M
+      )
+        return { id, what, turn: snapped.turn, at: snapped.at };
+      return {
+        ...{ id, what, turn: "fore" as Turn },
+        at: snapPiece(ship, what, near, "fore", {
+          catalog,
+          grid: profile.grid,
+        }),
+      };
     }
     if (engineSpec(what)) {
       const snapped = snapEngine(ship, what, near, { catalog });
@@ -749,7 +769,7 @@ export function createShipDesign(
                   catalog,
                   profile,
                 )
-              : sideGunSpec(what)
+              : sideGunSpec(what) && !isShipLamp(what)
                 ? hasSideGunSlot(ship, what, { catalog, profile })
                 : engineSpec(what)
                   ? hasEngineSocket(ship, what, { catalog, profile })
@@ -899,7 +919,7 @@ export function createShipDesign(
       } else if (
         !part ||
         part.attach.includes("interior") ||
-        isSideGun(part) ||
+        isSidePart(part) ||
         engineSpec(what) ||
         openRoofSpec(what)
       ) {
@@ -907,7 +927,7 @@ export function createShipDesign(
           id: freshId(what),
           what,
           turn:
-            part && isSideGun(part) ? "port" : engineSpec(what) ? "aft" : turn,
+            part && isSidePart(part) ? "port" : engineSpec(what) ? "aft" : turn,
         };
         refreshExteriorGuides();
       } else if (roofGunSpec(what)) {
@@ -1182,7 +1202,7 @@ export function createShipDesign(
       }
       const boxes = carriedPieces(ship, at, { catalog });
       const problem = canPlace(ship, at, { catalog, profile })[0];
-      const isSide = !!sideGunSpec(at.what);
+      const isSide = onSide(at.what, at.turn);
       const previewMount = isSide
         ? {
             id: at.id,
@@ -1201,7 +1221,7 @@ export function createShipDesign(
                 id: b.id,
                 component: b.what,
                 attach:
-                  sideGunSpec(b.what) || engineSpec(b.what)
+                  onSide(b.what, b.turn) || engineSpec(b.what)
                     ? ("face" as const)
                     : openRoofSpec(b.what)
                       ? ("top" as const)

@@ -849,6 +849,11 @@ const FIXTURES = read({
     "Information",
     "Which ship is at which berth, and which is coming.",
   ],
+  "supply-board": [
+    "Supply board",
+    "Information",
+    "Which supply ships come next, and what they bring.",
+  ],
   "sign-hanging": ["Sign", "Information", "Shows the way."],
   "map-kiosk": [
     "Station map",
