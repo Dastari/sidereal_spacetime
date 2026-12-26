@@ -25,6 +25,12 @@ import {
   type ShipVec3,
 } from "./ship-components";
 import { CONSTRUCTION_GRAMMAR } from "./construction-grammar";
+import {
+  OPEN_TECHNOLOGY,
+  technologiesOf,
+  technologyOf,
+  type Technology,
+} from "./technology";
 
 export const SHIP_COMPONENT_CATALOG_ID = "ship-components-v1";
 /**
@@ -55,11 +61,16 @@ export const SHIP_COMPONENT_CATALOG_ID = "ship-components-v1";
  * - 6 (2026-12-25, #1203): the jump drive is real and takes quantum fuel from one of two tanks,
  *   everything else as in revision 5. The ship builder reads it (`SHIP_BUILD_CATALOG_REVISION`). A
  *   ship keeps its own revision until a jump drive is built into it.
+ * - 7 (2026-12-26): technologies 2 to 5 of the parts that have them (`technology.ts`), everything
+ *   else as in revision 6. A ship comes here with the first such part. Players build with 6 until
+ *   `OPEN_TECHNOLOGY` goes up.
  */
 export const SHIP_COMPONENT_CATALOG_REVISION = 4;
-export const SHIP_COMPONENT_CATALOG_REVISIONS = [1, 2, 3, 4, 5, 6] as const;
+export const SHIP_COMPONENT_CATALOG_REVISIONS = [1, 2, 3, 4, 5, 6, 7] as const;
 /** What a player can build with, and what shops and factories know. */
-export const SHIP_BUILD_CATALOG_REVISION = 6;
+export const SHIP_TECHNOLOGY_CATALOG_REVISION = 7;
+export const SHIP_BUILD_CATALOG_REVISION =
+  (OPEN_TECHNOLOGY as Technology) > 1 ? SHIP_TECHNOLOGY_CATALOG_REVISION : 6;
 export type ShipComponentCatalogRevision =
   (typeof SHIP_COMPONENT_CATALOG_REVISIONS)[number];
 /** Art-library revision directory that holds the exported component GLBs. */
@@ -2843,6 +2854,9 @@ export function buildShipComponentCatalog(
     .flatMap(build)
     .map(applyGrammar)
     .map(applyRevisionRules(revision))
+    .flatMap((c) =>
+      revision >= SHIP_TECHNOLOGY_CATALOG_REVISION ? technologiesOf(c) : c,
+    )
     .map(clean);
   return {
     schema: SHIP_COMPONENT_SCHEMA,
@@ -2884,5 +2898,7 @@ export function buildShipComponentCatalog(
  * the reactor XXL stands inside a ship too (#1047). */
 export const playerShipComponents = () =>
   buildShipComponentCatalog(SHIP_BUILD_CATALOG_REVISION).components.filter(
-    (c) => !(c.sizeClass === "XXL" && c.mount.sockets.includes("top")),
+    (c) =>
+      !(c.sizeClass === "XXL" && c.mount.sockets.includes("top")) &&
+      technologyOf(c.id) <= OPEN_TECHNOLOGY,
   );

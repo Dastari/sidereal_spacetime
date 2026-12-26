@@ -17,7 +17,7 @@ export function jumpPartModel(componentId: string): string | undefined {
   const tank = QUANTUM_TANK_PARTS[componentId];
   if (tank) return `${JUMP_PART_FILES}quantum-tank.${tank}.glb`;
   return isJumpDrivePart(componentId)
-    ? `${JUMP_PART_FILES}jump-drive.${componentId.slice("warp-drive.".length)}.glb`
+    ? `${JUMP_PART_FILES}jump-drive.${componentId.split(".").at(-1)}.glb`
     : undefined;
 }
 

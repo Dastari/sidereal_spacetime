@@ -12,12 +12,13 @@ import {
 } from "./ship-components-source";
 import { prefabCatalogFromShipComponents } from "./ship-prefab-components";
 import type { PrefabComponentCatalog } from "./ship-prefab";
+import { plainPartId } from "./technology";
 
 /** Public URL of a component GLB once published by `scripts/prepare_app.py`. */
 export const componentVisualUrl = (id: string) =>
   isShipLamp(id)
     ? wholeLampModel(id)
-    : `/assets/ship-components/${SHIP_COMPONENT_ART_REVISION}/${id}.glb`;
+    : `/assets/ship-components/${SHIP_COMPONENT_ART_REVISION}/${plainPartId(id)}.glb`;
 
 const cached = new Map<ShipComponentCatalogRevision, PrefabComponentCatalog>();
 
