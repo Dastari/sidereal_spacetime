@@ -1,4 +1,5 @@
 import type { Identity } from "spacetimedb";
+import { isWaiting, type PlaceDb } from "./player-line";
 
 export type ReadAccessDb = {
   retiredIdentity: { source: { find(owner: Identity): unknown } };
@@ -14,24 +15,26 @@ export type ReadAccessDb = {
   };
 };
 
-export type AccessDb = ReadAccessDb & {
-  gameReadAccess?: {
-    owner: {
-      find(
-        owner: Identity,
-      ): { owner: Identity; allowed: boolean } | null | undefined;
-      update(row: { owner: Identity; allowed: boolean }): unknown;
+export type AccessDb = ReadAccessDb &
+  PlaceDb & {
+    gameReadAccess?: {
+      owner: {
+        find(
+          owner: Identity,
+        ): { owner: Identity; allowed: boolean } | null | undefined;
+        update(row: { owner: Identity; allowed: boolean }): unknown;
+      };
+      insert(row: { owner: Identity; allowed: boolean }): unknown;
     };
-    insert(row: { owner: Identity; allowed: boolean }): unknown;
   };
-};
 
-/** Keep `game_read_access` aligned with `auth_session` + `retired_identity`. Writes only on flip. */
+/** Keep `game_read_access` aligned with `auth_session` + `retired_identity`, and shut for whoever
+ * waits in line (#1762). Writes only on flip. */
 export function syncGameReadAccess(db: AccessDb, owner: Identity) {
   const table = db.gameReadAccess;
   if (!table) return;
   let allowed = false;
-  if (!db.retiredIdentity.source.find(owner)) {
+  if (!db.retiredIdentity.source.find(owner) && !isWaiting(db, owner)) {
     for (const s of db.authSession.by_owner.filter(owner)) {
       if (s.game) {
         allowed = true;

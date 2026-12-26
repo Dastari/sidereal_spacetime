@@ -19,6 +19,7 @@ import { activeCharacterFor } from "./active-character";
 import { endDeveloper } from "./developer-safety";
 import { syncComponentSnapshots } from "./component-catalog-sync";
 import { hasGameReadAccess, syncGameReadAccess } from "./game-read-access";
+import { isWaiting, keepPlace, movePlaces, WAITING } from "./player-line";
 type Context = ReducerCtx<InferSchema<typeof world>>;
 type ReadContext = Pick<ViewCtx<InferSchema<typeof world>>, "db" | "sender">;
 const forever = 18446744073709551615n;
@@ -47,6 +48,18 @@ function classify(ctx: Context, admittedExpiresSeconds?: number) {
     );
   }
 }
+/** An account came, was proven or left: its place among the players, then what it may read. */
+export function sessionsChanged(ctx: Context, owner: Identity) {
+  const live =
+    !ctx.db.retiredIdentity.source.find(owner) &&
+    [...ctx.db.authSession.by_owner.filter(owner)].some((s) => s.game);
+  keepPlace(ctx, owner, live);
+  syncGameReadAccess(ctx.db, owner);
+}
+/** Free places go to the first in line. */
+export function stepPlayerLine(ctx: Context, previousMicros?: bigint) {
+  movePlaces(ctx, previousMicros, (owner) => syncGameReadAccess(ctx.db, owner));
+}
 export function registerSession(ctx: Context) {
   const kind = classify(ctx);
   // Views identify the principal, not the requesting socket: admitting a dashboard
@@ -73,7 +86,7 @@ export function registerSession(ctx: Context) {
   if (ctx.db.authSession.connectionId.find(row.connectionId))
     ctx.db.authSession.connectionId.update(row);
   else ctx.db.authSession.insert(row);
-  syncGameReadAccess(ctx.db, ctx.sender);
+  sessionsChanged(ctx, ctx.sender);
 }
 /** HTTP calls carry the original provider JWT in Authorization. The host verifies
  * that JWT; the module never accepts client-parsed claims or a requested expiry.
@@ -120,7 +133,7 @@ export function bindGameSession(ctx: Context, args: { connectionId: string }) {
   };
   if (previous) ctx.db.authSession.connectionId.update(row);
   else ctx.db.authSession.insert(row);
-  syncGameReadAccess(ctx.db, ctx.sender);
+  sessionsChanged(ctx, ctx.sender);
 }
 export function canReadGame(ctx: ReadContext): boolean {
   // Ships may pin registry-composed component catalogues (X-3b): load them before any read.
@@ -130,6 +143,7 @@ export function canReadGame(ctx: ReadContext): boolean {
 export function canConsume(ctx: Context, owner: Identity): boolean {
   return (
     !ctx.db.retiredIdentity.source.find(owner) &&
+    !isWaiting(ctx.db, owner) &&
     [...ctx.db.authSession.by_owner.filter(owner)].some(
       (s) => s.game && s.expiresMicros > ctx.timestamp.microsSinceUnixEpoch,
     )
@@ -137,6 +151,7 @@ export function canConsume(ctx: Context, owner: Identity): boolean {
 }
 export function requireGame(ctx: Context) {
   syncComponentSnapshots(ctx.db);
+  if (isWaiting(ctx.db, ctx.sender)) throw new SenderError(WAITING);
   if (!ctx.connectionId || !canConsume(ctx, ctx.sender))
     throw new SenderError("Active game authentication required");
   const session = ctx.db.authSession.connectionId.find(
@@ -242,7 +257,7 @@ export function expireSessions(ctx: Context) {
       affected.push(session.owner);
     }
   for (const owner of affected) {
-    syncGameReadAccess(ctx.db, owner);
+    sessionsChanged(ctx, owner);
     if (!canConsume(ctx, owner)) clearOwner(ctx, owner);
   }
 }
@@ -460,7 +475,7 @@ export function acceptIdentityLink(
   // Revoke old sockets immediately; their stale reducers and views lose access.
   for (const session of ctx.db.authSession.by_owner.filter(row.source))
     ctx.db.authSession.connectionId.delete(session.connectionId);
-  syncGameReadAccess(ctx.db, row.source);
+  sessionsChanged(ctx, row.source);
 }
 export function previousReceipt(ctx: Context, operationId: string) {
   for (const linked of ctx.db.retiredIdentity.by_target.filter(ctx.sender)) {

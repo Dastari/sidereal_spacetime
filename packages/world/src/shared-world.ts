@@ -300,6 +300,9 @@ function caller(ctx: SharedJoinContext, args: JoinSharedSystemArgs) {
     );
   return { actor, ship };
 }
+/** What a player reads when no ship can come into the system any more (#1762). */
+export const SYSTEM_FULL =
+  "This star system has no room for another ship. Try again when a ship has left it.";
 /** Deterministic server berth. Conservative hull bounding circles guarantee no
  * overlap without replacing the actual capsule contact representation. */
 /** `ownRadiusM` lets larger prefab hulls reserve a wider berth; the default is the
@@ -311,7 +314,7 @@ export function reserveBerth(
   owner?: Identity,
 ) {
   if (shipPlacesIn(db, systemId) >= SHARED_SYSTEM_MAX_TOTAL_SHIPS)
-    throw new SenderError("Shared contact island is full");
+    throw new SenderError(SYSTEM_FULL);
   const berth = freeBerth(db, systemId, ownRadiusM, owner);
   if (!berth) throw new SenderError("No safe shared-system berth available");
   return berth;

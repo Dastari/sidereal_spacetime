@@ -1,5 +1,4 @@
-import { registerSession, canConsume } from "./auth";
-import { syncGameReadAccess } from "./game-read-access";
+import { registerSession, canConsume, sessionsChanged } from "./auth";
 import {
   table,
   t,
@@ -33,7 +32,7 @@ export function lastDisconnected(ctx: Context): boolean {
       ctx.connectionId.toHexString(),
     );
     ctx.db.authSession.connectionId.delete(ctx.connectionId.toHexString());
-    syncGameReadAccess(ctx.db, ctx.sender);
+    sessionsChanged(ctx, ctx.sender);
   }
   return !canConsume(ctx, ctx.sender);
 }
