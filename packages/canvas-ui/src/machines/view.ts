@@ -11,6 +11,7 @@ import {
   type MachineSize,
 } from "@sidereal/content/factory";
 import {
+  besideProduct,
   FACILITIES,
   madeIn,
   type Facility,

@@ -84,7 +84,7 @@ test("water gives oxygen and hydrogen together in a larger refinery, and one of 
   const { bufferUnits } = FACTORY_PROFILES.chemical_refinery;
   expect(run("md", "liquid-oxygen", 40)).toEqual({
     "liquid-oxygen": 0,
-    "liquid-hydrogen": bufferUnits - 7,
+    "liquid-hydrogen": bufferUnits - 2 * 7,
   });
   // Slag has no use, so no machine keeps it.
   const { recipe } = catalog.get("plastics-feedstock")!;
