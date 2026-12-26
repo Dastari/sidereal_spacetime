@@ -271,7 +271,7 @@ test("a patrol of drones is changed, taken back, and must have room for its roun
             rooms: ["arrivals", "security"],
             round: [
               [117, 110],
-              [119, 103],
+              [124, 103],
             ],
           },
         ],
