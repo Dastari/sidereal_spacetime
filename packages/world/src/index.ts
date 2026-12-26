@@ -1330,6 +1330,7 @@ const db = schema(
     stationCameraWatch: stationSightTables.stationCameraWatch,
     stationScreenPick: screenFeedTables.stationScreenPick,
     stationScreenWatch: screenFeedTables.stationScreenWatch,
+    stationScreenRoom: screenFeedTables.stationScreenRoom,
     ruleState: ruleTables.ruleState,
     personNote: ruleTables.personNote,
     characterQuest: ruleTables.characterQuest,
