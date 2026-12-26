@@ -142,6 +142,21 @@ const PLANS: Readonly<Record<string, readonly StationScreen[]>> = {
 export const stationScreens = (planId: string): readonly StationScreen[] =>
   PLANS[planId] ?? [];
 
+/** Something painted or lit at this point, in the frame of `at`, lies under the glass
+ * of a screen and is not seen any more. */
+export function isBehindGlass(
+  { at, facingDeg, widthM, heightM }: StationScreen,
+  [x, y, z]: readonly [x: number, y: number, z: number],
+): boolean {
+  const a = (facingDeg * Math.PI) / 180,
+    [dx, dy] = [x - at[0], y - at[1]];
+  return (
+    Math.abs(dx * Math.sin(a) + dy * Math.cos(a)) < 0.25 &&
+    Math.abs(dx * Math.cos(a) - dy * Math.sin(a)) < widthM / 2 &&
+    Math.abs(z - at[2]) < heightM / 2
+  );
+}
+
 /** The cameras that a screen can be switched to. */
 export function screenCameras(
   planId: string,

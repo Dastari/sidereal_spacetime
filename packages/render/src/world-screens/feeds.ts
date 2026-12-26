@@ -154,7 +154,8 @@ export function createCameraFeeds(
       { generateMipMaps: false },
     );
     texture.samples = 4;
-    texture.clearColor = new Color4(0.012, 0.016, 0.03, 1);
+    // What lies behind the room is dark, and still told apart from a dead glass.
+    texture.clearColor = new Color4(0.035, 0.05, 0.1, 1);
     texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
     texture.renderList = [];
     const eye = new FreeCamera(

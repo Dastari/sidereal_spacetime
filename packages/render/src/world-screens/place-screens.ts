@@ -70,6 +70,9 @@ export interface ScreenPlace extends Pick<FeedWorld, "withRoom"> {
 /** On a glass this small nobody sees a picture move, pixels of the player's screen:
  * it gets one and keeps it. */
 const LEAST_PX = 22;
+/** From this height on, pixels of the player's screen, a picture gets more pixels of
+ * its own, and keeps them until it is clearly smaller again. */
+const CLOSE_PX = { from: 320, until: 250 } as const;
 /** From the glass of a screen on a wall back to the wall, metres. */
 const WALL_M = 0.17;
 
@@ -86,6 +89,7 @@ interface Shown {
     glass: ReturnType<typeof createFeedGlass>;
     camera: string;
     state: ScreenFeedState;
+    close: boolean;
   }[];
   page: ReturnType<typeof createPageGlass>;
   light: ReturnType<typeof createScreenLight> | undefined;
@@ -167,6 +171,7 @@ export function attachScreens(
           glass: createFeedGlass(scene, mesh, screen, slot),
           camera: "",
           state: "connecting",
+          close: false,
         };
       }),
       page: createPageGlass(
@@ -279,11 +284,16 @@ export function attachScreens(
           changed = true;
         }
         for (const [i, slot] of own.slots.entries()) {
+          const px = own.pxPerM * screen.heightM * screen.slots[i]!.h;
+          slot.close =
+            !!screen.slots[i]!.main &&
+            (f.inUse === screen.id ||
+              px > (slot.close ? CLOSE_PX.until : CLOSE_PX.from));
           if (slot.state === "connecting" || (slot.state === "live" && large))
             wanted.push({
               id: slot.camera,
               main: !!screen.slots[i]!.main,
-              close: !!screen.slots[i]!.main && f.inUse === screen.id,
+              close: slot.close,
             });
           slot.glass.sharp(f.inUse === screen.id);
           slot.glass.update(feeds.picture(slot.camera), slot.state, {
