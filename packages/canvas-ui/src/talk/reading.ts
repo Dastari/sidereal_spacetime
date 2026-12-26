@@ -54,6 +54,7 @@ export function createReadingWindow(
       return;
     }
     if (view.state === "reading") {
+      ui.wake(80);
       drawProgress(
         ui,
         { x: r.x, y: r.y + 8, w: r.w, h: 60 },
