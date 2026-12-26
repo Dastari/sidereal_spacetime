@@ -269,7 +269,11 @@ function wallScreens(doc: ShipPrefabDocumentV1): StationScreen[] {
         at: [x + cos * along + sin * off, y - sin * along + cos * off, z],
         ...{ facingDeg: (yaw * 180) / Math.PI, leanDeg: 0 },
         ...{ widthM: glass.widthM, heightM: glass.heightM, pixelsWide: 512 },
-        ...{ shape: "flat", theme: "plain", hung: false },
+        ...{ shape: "flat", theme: "plain", hung: true },
+        // Its light falls on the wall at the back of the piece.
+        wallM:
+          off +
+          (fixture.facing === "fore" || fixture.facing === "aft" ? w : d) / 2,
         ...{ readM: 3, seeM: 10, access: "security", page: "cameras" },
         slots: [{ x: 0, y: 0, w: 1, h: 1, camera: "", main: true }],
       },
