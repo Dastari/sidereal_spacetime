@@ -24,7 +24,7 @@ export const shipArea = table(
     systemId: t.string(),
     cellX: t.i64(),
     cellY: t.i64(),
-    /** Nobody aboard gets passes before the ship has flown up to this tick. 0: they do. */
+    /** Nobody aboard gets passes before this tick of the world. 0: they do. */
     noPassUntilTick: t.u64(),
   },
 );

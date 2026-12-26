@@ -28,6 +28,7 @@ import {
   AREA_CELL_M,
   areaCellOf,
   clearShipAreas,
+  endNoPass,
   saveShipAreas,
 } from "./ship-area";
 import { shipMotionOf, type ShipMotionRow } from "./ship-motion";
@@ -51,12 +52,16 @@ type Db = View["db"] | SharedView["db"];
 const PERIOD_MICROS = 600_000_000n;
 const periodOf = (micros: bigint) => micros / PERIOD_MICROS;
 
-/** At every world step: the next period, about every ten minutes. */
+/** At every world step: the next period, about every ten minutes, and who gets passes again. */
 export function stepAreaPasses(ctx: Pick<Context, "db" | "timestamp">) {
   const now = ctx.db.areaPassSwitch.id.find(0),
-    period = periodOf(ctx.timestamp.microsSinceUnixEpoch);
-  if (now?.on && period > now.period)
+    micros = ctx.timestamp.microsSinceUnixEpoch,
+    period = periodOf(micros),
+    tick = micros / 50_000n;
+  if (!now?.on) return;
+  if (period > now.period)
     ctx.db.areaPassSwitch.id.update({ ...now, period });
+  if (tick % 5n === 0n) endNoPass(ctx.db, tick);
 }
 /** Operator only: turns the passes on or off while the game runs. */
 export function setAreaPasses(

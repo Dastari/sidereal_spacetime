@@ -276,6 +276,8 @@ describe("a flight", () => {
     w.step();
     /** What the passes of a player are made from: a new row of it makes the server ask again. */
     const read = (who: typeof other) => {
+      // Once before, so that both readings find in memory what the marks allow.
+      w.passes(who);
       const rows = new Set<string>(),
         ctx = w.own(who),
         note = (found: any) => {
@@ -429,10 +431,10 @@ test("no passes in a suit, on a station, in supercruise, outside the game or bef
     saveShipMotion(ctx.db, shipMotionOf<ShipMotionRow>(ctx.db, reader.shipId)!);
   });
   without("just out of supercruise");
-  for (let i = 0; i < 42; i++) {
-    w.place(reader, 10 + i / 10, 10);
-    w.step();
-  }
+  w.step(35);
+  without("a moment later");
+  // Also for a ship that rests meanwhile.
+  w.step(15);
   expect(w.passes(reader)).toHaveLength(AREA_NEIGHBOURS.length);
 
   const { x, y, systemId } = shipMotionOf<ShipMotionRow>(db, reader.shipId)!;

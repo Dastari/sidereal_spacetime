@@ -37,9 +37,16 @@ function noPassUntil(
   inField: boolean,
 ) {
   if (inField) return IN_FIELD;
-  if (!old?.noPassUntilTick) return 0n;
-  if (old.noPassUntilTick === IN_FIELD) return row.serverTick + NO_PASS_TICKS;
-  return row.serverTick < old.noPassUntilTick ? old.noPassUntilTick : 0n;
+  if (old?.noPassUntilTick === IN_FIELD) return row.serverTick + NO_PASS_TICKS;
+  // `endNoPass` takes it away: the tick of a ship at rest stands still.
+  return old?.noPassUntilTick ?? 0n;
+}
+/** Those who left supercruise two seconds before `tick` get passes again. */
+export function endNoPass(database: object, tick: bigint) {
+  const { shipArea } = database as AreaDb;
+  for (const row of [...(shipArea?.iter() ?? [])])
+    if (row.noPassUntilTick && row.noPassUntilTick <= tick)
+      shipArea!.shipId.update({ ...row, noPassUntilTick: 0n });
 }
 function write(
   db: AreaDb,
