@@ -52,6 +52,9 @@ export interface BerthedShip {
 export const BERTH_DOOR_HALF_M = 1.5;
 /** The walkway reaches this far into the ship's doorway, so the two floors overlap (m). */
 const OVERLAP_M = 1.2;
+/** The doorway of a ship that stands on a floor ends this far behind its door. The deepest body there
+ * can still go aboard, and still keeps the door from closing (m). */
+const POCKET_M = EVA.doorwayDepthM + 2 * EVA.bodyRadiusM - 0.05;
 /** The last part of a tube leads to the ship's narrower door, open or shut: who walks along one
  * side slides through instead of stopping at the frame (m). */
 const FUNNEL_M = 0.9;
@@ -343,14 +346,25 @@ function hullWalls(ship: BerthedShip): Segments {
         ...edges.filter((s) => !kept.has(s)).map((s) => out(s.a)),
       );
     edges = cut;
+    const back = gap.map((p): StationPoint => [
+      p[0] - e.normal[0] * POCKET_M,
+      p[1] - e.normal[1] * POCKET_M,
+    ]);
     for (const [k, p] of gap.entries())
       edges.push({
         id: `hull:${ship.berthId}:${e.id}:${k}`,
         // Some hatches lie a little inside the line of the hull.
         a: [p[0] + e.normal[0] * recess, p[1] + e.normal[1] * recess],
-        b: [p[0] - e.normal[0] * OVERLAP_M, p[1] - e.normal[1] * OVERLAP_M],
+        b: back[k]!,
         halfWidthM: 0,
       });
+    // Who pushes at a slant is not taken aboard, and must not get round the end into the hull.
+    edges.push({
+      id: `hull:${ship.berthId}:${e.id}:back`,
+      a: back[0]!,
+      b: back[1]!,
+      halfWidthM: 0,
+    });
   });
   for (const edge of edges)
     segments.push({

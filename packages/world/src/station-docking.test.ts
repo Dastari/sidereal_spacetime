@@ -111,7 +111,10 @@ import {
   readGroundPlacement,
   writeGroundPlacement,
 } from "@sidereal/sim/ground-placement";
-import { shipToStation } from "@sidereal/sim/station-berth-floor";
+import {
+  shipToStation,
+  stationToShip,
+} from "@sidereal/sim/station-berth-floor";
 import {
   STATION_BODY_RADIUS_M,
   stationDeckId,
@@ -1611,6 +1614,52 @@ describe("landing pad with a hangar for each ship", () => {
       f.db.stationVisit.characterId.find(who.id);
     return { f, run, land, down, out, go, crew, spot, entryOf };
   };
+
+  it("lets nobody past the door of a ship into the space under its hull", () => {
+    const w = padWorld(),
+      a = w.land(1);
+    w.down(a);
+    const { toX, toY, toHeading } = w.f.claim(a),
+      pose = { x: toX, y: toY, heading: toHeading },
+      entry = w.entryOf(a);
+    // At a slant nobody is taken aboard: that needs a clear push towards the ship.
+    for (const slant of [1, -1])
+      for (const inward of [0.1, 0.25]) {
+        w.out(a);
+        // Just behind the door, where somebody stands who has left the ship.
+        const top = shipToStation(pose, [
+          entry.hatch[0] - entry.normal[0] * 0.1,
+          entry.hatch[1] - entry.normal[1] * 0.1,
+        ]);
+        expect(w.go(a, top)).toBe(true);
+        const [dx, dy] = rotate(
+          [0, 1].map(
+            (n) =>
+              entry.along[n]! * slant * Math.sqrt(1 - inward ** 2) -
+              entry.normal[n]! * inward,
+          ) as [number, number],
+          toHeading,
+        );
+        w.f.walk(a, dx, dy, 200);
+        const body = w.f.db.character.id.find(a.id);
+        expect(body.shipId).toBe(STATION);
+        // And from where that ends the way down the stairs is free.
+        const [ox, oy] = rotate(entry.normal, toHeading);
+        w.f.walk(a, ox, oy, 60);
+        const [x, y] = stationToShip(pose, [
+          w.f.db.character.id.find(a.id).localX,
+          w.f.db.character.id.find(a.id).localY,
+        ]);
+        expect(
+          (x - entry.hatch[0]) * entry.normal[0] +
+            (y - entry.hatch[1]) * entry.normal[1],
+          `slant ${slant}, inward ${inward}`,
+        ).toBeGreaterThan(2);
+        // Home for the next round.
+        w.f.walk(a, -ox, -oy, 200);
+        expect(w.f.db.character.id.find(a.id).shipId).toBe(a.shipId);
+      }
+  });
 
   it("takes a ship down out of space, and the pad is free for the next", () => {
     const w = padWorld(),
