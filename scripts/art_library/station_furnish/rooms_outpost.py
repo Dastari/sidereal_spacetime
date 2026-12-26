@@ -258,7 +258,7 @@ def own_hangar():
     r.put("drum.cable", 17.0, 1.0, 14, RED)
     r.put("barrel.4", 14.0, 1.2, 0, BLUE)
     r.put("crate.stack.c", 9.0, 0.9, 0, RED)
-    r.put("rack.pallet.3", 41.0, 41.0, 0, AMBER)
+    r.put("rack.pallet.3", 41.5, 41.0, 0, AMBER)
     r.put("rack.pallet.3", 38.0, 41.0, 0, AMBER)
     r.put("crate.stack.c", 32.0, 41.1, 0, RED)
     r.put("drum.cable", 29.0, 41.0, 8, AMBER)
