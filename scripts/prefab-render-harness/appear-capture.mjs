@@ -105,8 +105,8 @@ try {
       window.clock = {
         hold: () => void (held ??= real()),
         free: () => void (held = undefined),
-        /** So many milliseconds later, in pictures of a fiftieth of a second. */
-        async pass(ms, step = 20) {
+        /** So many milliseconds later, in pictures of a twentieth of a second. */
+        async pass(ms, step = 50) {
           for (let left = ms; left > 0; left -= step) {
             held += Math.min(step, left);
             await drawn(1);
@@ -145,6 +145,16 @@ try {
     clock.hold();
     await clock.pass(3000, 100);
   })()`);
+  /** Drawn, but without the dots in its shader: it would stand there whole while the rest fades. */
+  const whole = await run(`(() => {
+    const below = (name) => __scene.getTransformNodeByName(name)?.getChildMeshes() ?? [];
+    return ["remote-ships", "remote-crew"].flatMap(below).filter((mesh) => {
+      const source = mesh.sourceMesh ?? mesh;
+      return mesh.isEnabled() && source.subMeshes?.some(({ effect }) =>
+        effect?.isReady() && !effect.defines.includes("#define APPEARS"));
+    }).map((mesh) => mesh.name);
+  })()`);
+  console.log("cannot fade:", [...new Set(whole)].join(", ") || "nothing");
   const shoot = async () =>
       Buffer.from(
         (await page("Page.captureScreenshot", { format: "png" })).data,
@@ -167,7 +177,7 @@ try {
       for (const way of ["in", "out"]) {
         const empty = { camera: thing.camera };
         await set(way === "in" ? empty : thing, light);
-        await run("clock.pass(3000, 100)");
+        await run("clock.pass(1200, 100)");
         await set(way === "in" ? thing : empty, light);
         let at = 0;
         for (const ms of MOMENTS) {
