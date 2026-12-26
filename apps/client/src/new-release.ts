@@ -2,6 +2,7 @@
  * Tells an open tab that a newer release is live. The names of the program files
  * change with every release, so the page itself says which one it belongs to.
  */
+const RELOAD_KEY = "sidereal.entry.reloadedFrom";
 const CHECK_MS = 5 * 60_000,
   /** Coming back to the tab again and again asks no more often than this. */
   REST_MS = 60_000,
@@ -97,6 +98,28 @@ export function createReleaseWatch(options: ReleaseWatchOptions) {
   return {
     check,
     look,
+    /** A stopped load is the only time the tab may update itself. Read the
+     * page afresh, even if a previous check had found a newer release. */
+    async recoverLoad(stillStopped: () => boolean) {
+      if (!own || disposed) return;
+      try {
+        const live = programOf((await options.read()) ?? "");
+        if (!live || live === own || disposed || !stillStopped()) return;
+        // Keep the guard until a successful entry, even across a rollback.
+        if (sessionStorage.getItem(RELOAD_KEY)) return;
+        sessionStorage.setItem(RELOAD_KEY, own);
+        if (sessionStorage.getItem(RELOAD_KEY) === own) location.reload();
+      } catch {
+        // Offline or storage blocked. Leave Try again to the player.
+      }
+    },
+    enteredWorld() {
+      try {
+        sessionStorage.removeItem(RELOAD_KEY);
+      } catch {
+        // Storage is optional.
+      }
+    },
     get newer() {
       return newer;
     },
@@ -130,7 +153,7 @@ export function watchForRelease(
       )
       .join(""),
     read: async () => {
-      const answer = await fetch("/", { cache: "no-cache" });
+      const answer = await fetch("/", { cache: "no-store" });
       return answer.ok ? answer.text() : undefined;
     },
     hidden: () => document.hidden,
@@ -145,6 +168,8 @@ export function watchForRelease(
     looking = setInterval(watch.look, LOOK_MS);
   return {
     outage: watch.outage,
+    recoverLoad: watch.recoverLoad,
+    enteredWorld: watch.enteredWorld,
     get newer() {
       return watch.newer;
     },

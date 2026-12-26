@@ -72,7 +72,7 @@
     c.strokeRect(button.x + 0.5, button.y + 0.5, button.w - 1, button.h - 1);
     c.fillStyle = colors.text;
     c.font = "600 " + theme.label + "px " + theme.fonts.body;
-    c.fillText("Load again", w / 2, button.y + button.h / 2 + 1);
+    c.fillText("Try again", w / 2, button.y + button.h / 2 + 1);
   }
   function overButton(event) {
     return (
