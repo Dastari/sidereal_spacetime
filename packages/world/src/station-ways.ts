@@ -40,6 +40,7 @@ import {
   visibleStationRooms,
 } from "@sidereal/sim/station-visibility";
 import {
+  joinsDecks,
   liftOf,
   DOOR_BUTTON_REACH_M,
   LIFT_CALL_REACH_M,
@@ -151,6 +152,7 @@ export function settleOnWays(
     live,
     { deck: place.deck, ...to },
     nowOf(ctx) ?? 0n,
+    place.visit.linkId,
   );
   return next.linkId &&
     next.linkId === place.visit.linkId &&
@@ -249,7 +251,7 @@ export function stationPersonRooms(
   },
 ): string[] {
   const { station, stationId } = place;
-  if (!place.visit.linkId) {
+  if (!joinsDecks(stationWaysOf(station), place.visit.linkId)) {
     const room = station.roomAt(place.deck, place.x, place.y);
     if (room) return [room.id];
     const hatch = hatchBehind(station.plan, place);

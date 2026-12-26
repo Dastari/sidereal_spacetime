@@ -29,7 +29,7 @@ for size in (1, 4):
     fitting(f"crane.runway.{size}", (size, 0.34, 0.52), f"Runway of a crane with its rail, {size} m", "crane")(lambda p, n=size: runway(p, n))
 
 
-@fitting("crane.pillar", (0.7, 0.7, 3.3), "Pillar below a crane runway", "crane")
+@fitting("crane.pillar", (1.55, 0.7, 2.78), "Pillar below a crane runway", "crane")
 def _(p):
     top = 3.3 - 0.52
     p.cbox("secondary", (-0.35, 0.35), (-0.35, 0.35), (0, 0.12), 0.09, 0.02, shade=1.1)
@@ -42,7 +42,7 @@ def _(p):
 
 
 # ---- the bridge ----------------------------------------------------------------------------------------------------
-@fitting("crane.truck", (1.9, 0.44, 0.55), "Wheels of a crane bridge on one rail", "crane")
+@fitting("crane.truck", (2.04, 0.5, 0.46), "Wheels of a crane bridge on one rail", "crane")
 def _(p):
     with p.pin(YELLOW):
         p.slab("primary", (-0.95, 0.95), (-0.2, 0.2), (0.07, 0.46), 0.05, 0.016)
@@ -59,7 +59,7 @@ def _(p):
     p.solid()
 
 
-@fitting("crane.girder.1", (1, 1.3, 0.5), "Two girders of a crane bridge, 1 m of its span", "crane")
+@fitting("crane.girder.1", (1, 1.3, 0.54), "Two girders of a crane bridge, 1 m of its span", "crane")
 def _(p):
     """Along X. The trolley runs on top, the ropes go down between."""
     for y in (-0.5, 0.5):
@@ -72,7 +72,7 @@ def _(p):
     p.solid()
 
 
-@fitting("crane.trolley", (1.2, 1.36, 0.5), "Trolley of a crane with its winch", "crane")
+@fitting("crane.trolley", (1.2, 1.36, 0.56), "Trolley of a crane with its winch", "crane")
 def _(p):
     """z = 0 lies on the rails of the girders."""
     p.cbox("primary", (-0.55, 0.55), (-0.62, 0.62), (0.08, 0.2), 0.08, 0.02)
@@ -103,8 +103,10 @@ def _(p):
 
 @fitting("crane.rope", (0.36, 0.24, 1), "Ropes of a crane, 1 m; the game draws them longer or shorter", "crane")
 def _(p):
+    # Thick enough to be more than one dot from far away.
+    half = 0.04 if p.lod else 0.022
     for x in (-0.13, 0.13):
-        p.box("dark", (x - 0.022, x + 0.022), (-0.022, 0.022), (0, 1), 0, skip="ud")
+        p.box("dark", (x - half, x + half), (-half, half), (0, 1), 0, skip="ud")
     p.solid()
 
 
@@ -170,7 +172,7 @@ def _(p):
     for x in (-3.36, 4.96):
         p.box("dark", (x - 0.08, x + 0.08), (-0.6, 0.6), (4.0, 4.36), 0.02)
     p.cbox("secondary", (-3.3, -2.3), (0.68, 1.5), (3.2, 4.3), 0.1, 0.03, shade=1.3)
-    p.plate("emit_a_mid" if False else "emit_a", -3.1, 3.7, -2.5, 4.1, 0.677, 0.03, shade=0.35)
+    p.plate("emit_a", -3.1, 3.7, -2.5, 4.1, 0.677, 0.03, shade=0.35)
     p.solid(*((x - 0.3, y - 0.3, x + 0.3, y + 0.3, 4.0) for x in (-3, 0) for y in (-1.15, 1.15)))
 
 
@@ -189,7 +191,6 @@ def _(p):
 def _(p):
     p.cbox("secondary", (-0.48, 0.48), (-0.48, 0.48), (0, 0.16), 0.14, 0.02, shade=1.2)
     p.lathe("primary", [(0.38, 0.16), (0.34, 0.42), (0.34, 0.5), (0, 0.5)], (0, 0), 20)
-    stripes(p, -0.42, 0.42, -0.42, 0.42, 0.18, 0.0) if False else None
     p.solid((-0.45, -0.45, 0.45, 0.45, 2.2))
 
 
@@ -230,7 +231,7 @@ def _(p):
 
 
 # ---- the desk ------------------------------------------------------------------------------------------------------
-@fitting("crane.desk", (1.2, 0.7, 1.1), "Control desk of a crane: levers and a picture of its field", "crane")
+@fitting("crane.desk", (1.24, 0.7, 1.42), "Control desk of a crane: levers and a picture of its field", "crane")
 def _(p):
     from forms import screen
 

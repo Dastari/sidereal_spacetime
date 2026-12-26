@@ -90,6 +90,15 @@ export interface CranePose {
   /** Something moves. */
   moving: boolean;
 }
+/** Where a crane waits that nobody has used. */
+export function craneRest(crane: Crane): StationPoint {
+  if (crane.kind === "jib") return [crane.at![0] + 2.4, crane.at![1]];
+  if (crane.kind === "arm") return [crane.at![0] + 1.2, crane.at![1]];
+  const [x0, y0, x1, y1] = crane.field!;
+  return crane.along === "y"
+    ? [(x0 + x1) / 2, y0 + 1.5]
+    : [x0 + 1.5, (y0 + y1) / 2];
+}
 export const craneAtRest = (crane: Crane, at: StationPoint): CranePose => ({
   at: [...at],
   hookM: craneHookTop(crane),

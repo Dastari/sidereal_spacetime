@@ -1,6 +1,7 @@
 /** The geometry of a gantry, worked out from its plan once: what stands in the way on the floor, where one walks
  * up there, and its edges for the drawing. Metres of the wing. */
 import {
+  CRANE_RAIL_M,
   GANTRY_CABIN_M,
   type Gantry,
   type GantryStair,
@@ -237,6 +238,33 @@ function withFoot({ rect: [x0, y0, x1, y1], up }: GantryStair): StationRect {
   ];
 }
 
+/** What of the gantries and cranes stands on the floor. */
+export function overheadBlockers(plan: StationPlan) {
+  const box = ([x, y]: StationPoint, half: number, heightM: number) => ({
+    rect: [x - half, y - half, x + half, y + half] as StationRect,
+    heightM,
+  });
+  return [
+    ...(plan.gantries ?? []).map(({ legs = [], heightM, ...at }) => ({
+      ...at,
+      boxes: legs.map((leg) => box(leg, 0.18, heightM - 0.14)),
+    })),
+    ...(plan.cranes ?? []).map(({ at: column, pillars = [], ...at }) => ({
+      ...at,
+      boxes: [
+        ...pillars.map((p) => box(p, 0.24, CRANE_RAIL_M)),
+        ...(column
+          ? [
+              at.kind === "jib"
+                ? box(column, 0.32, 3.1)
+                : box(column, 0.48, 2.2),
+            ]
+          : []),
+      ],
+    })),
+  ];
+}
+
 const known = new WeakMap<StationPlan, ReadonlyMap<string, GantryModel>>();
 export function stationGantries(
   plan: StationPlan,
@@ -274,6 +302,18 @@ export function onGantry(
     (model.gantry.floors.some((r) => inside(x, y, r)) ||
       model.cabins.some(({ rect }) => inside(x, y, rect)))
   );
+}
+/** Top of the step under a point in line with a stair, for feet, metres over the floor of the room. The steps are
+ * those of the models (scripts/art_library/station_furnish/gantry.py). A ladder has none. */
+export function gantryTread(
+  { heightM, stairs }: Pick<Gantry, "heightM" | "stairs">,
+  index: number,
+  x: number,
+  y: number,
+) {
+  const t = climbed(stairs[index]!, x, y),
+    n = Math.round(heightM / 0.2);
+  return t <= 0 ? 0 : (Math.min(n, Math.floor(t * n) + 1) * heightM) / n;
 }
 /** Metres over the floor of the room. */
 export function gantryHeight(model: GantryModel, x: number, y: number) {

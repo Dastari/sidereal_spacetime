@@ -1177,6 +1177,7 @@ def factory():
         r.put("cart.tool", x + 1.8, y + 0.2, 20, "cargo:red")
     r.put("drum.cable", 16.0, 35.6, 15, "cargo:amber")
     r.put("lifter", 24.0, 38.0, 200)
+    r.put("crane.desk", 51.5, 30.5)
     r.person("crew.b", 13.6, 29.0, 200)
     r.person("crew.a", 20.0, 28.6, 0)
     r.person("crew.c", 11.0, 27.2, 90)

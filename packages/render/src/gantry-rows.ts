@@ -40,13 +40,40 @@ const between = (a: StationPoint, b: StationPoint) => {
   };
 };
 
+/** The tiles in strips one tile wide, each as long as it can be: the middle line of each. */
+export function strips(tiles: readonly StationPoint[]) {
+  const left = new Set(tiles.map(String)),
+    out: { a: StationPoint; b: StationPoint; turn: number }[] = [];
+  const run = ([x, y]: StationPoint, dx: number, dy: number) => {
+    let n = 0;
+    while (left.has(`${x + dx * n},${y + dy * n}`)) n++;
+    return n;
+  };
+  for (const tile of [...tiles].sort((p, q) => p[1] - q[1] || p[0] - q[0])) {
+    if (!left.has(String(tile))) continue;
+    const [x, y] = tile,
+      [east, north] = [run(tile, 1, 0), run(tile, 0, 1)],
+      [dx, dy, n] = east >= north ? [1, 0, east] : [0, 1, north];
+    for (let i = 0; i < n; i++) left.delete(`${x + dx * i},${y + dy * i}`);
+    out.push({
+      a: [x + dy / 2, y + dx / 2],
+      b: [x + dy / 2 + dx * n, y + dx / 2 + dy * n],
+      turn: dx ? 0 : 90,
+    });
+  }
+  return out;
+}
+
 export function gantryRows(gantry: Gantry): StationFurnishRow[] {
   const { tiles, edges, posts, cabins } = gantryModel(gantry),
     { heightM: z, stairs, legs = [], brackets = [] } = gantry,
     size = z === 3 ? "30" : "15",
     rows: StationFurnishRow[] = [];
-  for (const [x, y] of tiles)
-    rows.push(["gantry.grate", x + 0.5, y + 0.5, z, 0]);
+  for (const { a, b, turn } of strips(tiles)) {
+    const line = between(a, b);
+    for (const [t, long] of lengths(line.long, [4, 2, 1]))
+      rows.push([`gantry.grate.${long}`, ...line.at(t), z, turn]);
+  }
   for (const { side, a, b, open } of edges) {
     const line = between(a, b);
     for (const [t, long] of lengths(line.long, [4, 2, 1]))

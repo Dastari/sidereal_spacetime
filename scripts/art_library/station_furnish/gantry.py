@@ -1,10 +1,11 @@
 """Gantries: raised walkways that people really walk on, in tiles of one metre.
 
-The game puts a gantry together from its plan (packages/content/src/gantry.ts): a grate for each tile, an edge with
+The game puts a gantry together from its plan (packages/content/src/gantry.ts): strips of grating, an edge with
 or without a rail for each open side, a post at each corner, legs or wall brackets, stairs and ladders. So a corner,
 a crossing or an end is no piece of its own. Edges and grates have z = 0 at the walking level, an edge lies on the
 line of its tile with its outside to -Y. Stairs stand on the floor and go up to +X.
-The grating is wide open bars, no texture: it is part of the mesh of the room and costs no draw call."""
+The grating is wide open bars, no texture: it is part of the mesh of the room and costs no draw call
+and, in strips of 4 m, about 20 triangles a tile."""
 
 from math import atan2, cos, hypot, pi, sin
 
@@ -62,14 +63,19 @@ def _(p):
     p.solid()
 
 
-@fitting("gantry.grate", (1, 1, 0.12), "Open grating of a gantry, one tile", "gantry")
-def _(p):
+def grate(p, long):
+    h = long / 2
     for i in range(5):
         y = -0.4 + i * 0.2
-        p.box("metal", (-0.5, 0.5), (y - 0.036, y + 0.036), (-0.05, -0.004), 0, shade=STEEL * 0.8, skip="lr")
-    for x in (-0.25, 0.25):
-        p.box("metal", (x - 0.03, x + 0.03), (-0.5, 0.5), (-0.13, -0.05), 0, shade=GRAPHITE * 1.4, skip="fb")
+        p.box("metal", (-h, h), (y - 0.036, y + 0.036), (-0.05, -0.004), 0, shade=STEEL * 0.8, skip="lr")
+    for i in range(int(long)):
+        x = i + 0.5 - h
+        p.box("metal", (x - 0.04, x + 0.04), (-0.5, 0.5), (-0.13, -0.05), 0, shade=GRAPHITE * 1.4, skip="fb")
     p.solid()
+
+
+for size in (1, 2, 4):
+    fitting(f"gantry.grate.{size}", (size, 1, 0.13), f"Open grating of a gantry, a strip of {size} m", "gantry")(lambda p, n=size: grate(p, n))
 
 
 @fitting("gantry.plate", (1, 1, 0.12), "Closed floor of a gantry, one tile", "gantry")
@@ -176,7 +182,7 @@ def _(p):
 
 
 # ---- control cabin -----------------------------------------------------------------------------------------------
-@fitting("gantry.cabin", (3, 3, 2.35), "Control cabin of a crane on a gantry: glass on four sides, open to the front", "gantry")
+@fitting("gantry.cabin", (3.26, 3.26, 2.22), "Control cabin of a crane on a gantry: glass on four sides, open to the front", "gantry")
 def _(p):
     """Stands on the tiles of a gantry; z = 0 is the walking level. The way in is the middle metre of the front."""
     h, t = 1.44, 0.14

@@ -276,6 +276,18 @@ function sortLayout() {
   f = swap(f, [10, 1], { kind: "sorter", filter: ["iron-ore"] });
   return swap(f, [24, 1], { kind: "sorter", filter: ["nickel-ore"] });
 }
+/** Crates and nothing else: a crane fills and empties them. */
+function yardLayout() {
+  const f = emptyLayout(26, 4);
+  f.stores = [
+    { id: "ore-1", x: 2, y: 2, turns: 0 },
+    { id: "ore-2", x: 5, y: 2, turns: 0 },
+    { id: "metal-1", x: 18, y: 2, turns: 0 },
+    { id: "metal-2", x: 21, y: 2, turns: 0 },
+    { id: "metal-3", x: 24, y: 2, turns: 0 },
+  ];
+  return fixtures(f);
+}
 /** A long belt from one crate to another. */
 function carryLayout(lengthM: number) {
   const f = emptyLayout(lengthM, 4);
@@ -344,6 +356,11 @@ const oreCrate = (
   access,
   policy: "staff_only",
 });
+const yardCrate = (
+  store: string,
+  name: string,
+  access: StationPoint,
+): LineCrate => ({ store, name, access, policy: "staff_only" });
 export const LINE_DESIGNS: readonly LineDesign[] = [
   {
     id: "keystone-iron",
@@ -367,6 +384,22 @@ export const LINE_DESIGNS: readonly LineDesign[] = [
         access: [18, 5.5],
         policy: "staff_only",
       },
+    ],
+  },
+  {
+    id: "keystone-yard",
+    name: "Crane yard",
+    place: { planId: "keystone", room: "factory" },
+    // Below the bridge crane, which carries ore from here to the iron line and its ingots back.
+    origin: [123, 51],
+    layout: yardLayout(),
+    orders: {},
+    crates: [
+      yardCrate("ore-1", "Ore crate 1", [2, 0.5]),
+      yardCrate("ore-2", "Ore crate 2", [5, 0.5]),
+      yardCrate("metal-1", "Metal crate 1", [18, 0.5]),
+      yardCrate("metal-2", "Metal crate 2", [21, 0.5]),
+      yardCrate("metal-3", "Metal crate 3", [24, 0.5]),
     ],
   },
   {

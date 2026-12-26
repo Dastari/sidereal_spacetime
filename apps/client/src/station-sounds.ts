@@ -301,7 +301,7 @@ export function createStationSounds(
       cues.add(`${kind}-open`).add(`${kind}-close`);
       if (shaft.spec.capacity) cues.add("lift-arrive").add("cabin-stop");
     }
-    if (all.stairs.size) cues.add("grating");
+    if (all.stairs.size || all.gantries.size) cues.add("grating");
     ways = [...cues];
   }
 
@@ -444,7 +444,8 @@ export function createStationSounds(
         paths = createSoundPaths(planOf(m.station));
       }
       paths!.listen(m, ({ id }) => shutOf(m, id));
-      stair = all.stairs.has(m.linkId);
+      // Stairs and gantries are both open steel grating.
+      stair = all.stairs.has(m.linkId) || all.gantries.has(m.linkId);
       const wasPrivate = privateBay;
       privateBay = inHangarRoom(m.station, m);
       if (time >= loadAt) {

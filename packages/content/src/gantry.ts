@@ -38,6 +38,19 @@ export const GANTRY_STAIRS: Record<
   ladder: { runM: () => 1, wideM: 1 },
 };
 
+/** What a crane does again and again while it is on: goods from one crate of a factory line to another, each as
+ * `<line design>/<store>`. Both stand on the cargo grid below it. */
+export interface CraneOrder {
+  from: string;
+  to: string;
+  /** Only this product; every factory good that the other crate takes without it. */
+  goods?: string;
+}
+/** What one load may weigh, kg. */
+export const CRANE_LOAD_KG = { bridge: 1000, jib: 300, arm: 80, dock: 2000 };
+/** What it draws from the power of its room while it is under way. */
+export const CRANE_POWER_KW = { bridge: 24, jib: 8, arm: 5, dock: 48 };
+
 /** `bridge`: girders on two runways over a field. `jib`: an arm on a column. `arm`: a robot arm. `dock`: a portal
  * on rails before a berth. */
 export type CraneKind = "bridge" | "jib" | "arm" | "dock";
@@ -55,6 +68,10 @@ export interface Crane {
   at?: StationPoint;
   /** Pillars below the runways. */
   pillars?: StationPoint[];
+  /** The control desk: a piece of furniture of its room, `<room>/crane.desk-<n>`. */
+  desk?: string;
+  /** What it does until somebody at the desk says otherwise. */
+  orders?: CraneOrder[];
 }
 /** Top of the runway rails over the floor. */
 export const CRANE_RAIL_M = 3.3;
