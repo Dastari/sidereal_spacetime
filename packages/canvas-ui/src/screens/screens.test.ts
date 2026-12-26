@@ -164,9 +164,13 @@ for (const theme of ["plain", "industrial", "amber"] as const)
           );
         // Every page one step away, then every one behind the first tiles.
         const first = open(page, size, theme);
+        let roomDone = false;
         wrong.push(...first.faults.map((f) => `${where}: ${f}`));
         for (const id of first.keys()) {
-          if (id === "screen-close") continue;
+          // One room of a map is like the others.
+          if (id === "screen-close" || (id.startsWith("map-room-") && roomDone))
+            continue;
+          roomDone ||= id.startsWith("map-room-");
           const next = open(page, size, theme);
           next.press(id);
           const deeper = next.keys().find((key) => key.startsWith("tile-"));

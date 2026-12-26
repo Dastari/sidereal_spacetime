@@ -36,6 +36,8 @@ export interface ScreenTile {
   readonly value?: string;
   readonly art?: ScreenArt;
   readonly tone?: ScreenTone;
+  /** In place of the one of its tone: that of a part of the station. */
+  readonly color?: string;
   readonly chosen?: boolean;
   /** Without it the tile only shows something. */
   readonly run?: () => void;
@@ -419,7 +421,7 @@ export function drawTile(
   pictures: false | "above" | "beside",
 ) {
   const run = tile.run,
-    color = toneColor(tile.tone);
+    color = tile.color ?? toneColor(tile.tone);
   const inside = (ink: string, dy: number) => {
     const x = r.x + 10,
       w = r.w - 20,
@@ -472,16 +474,18 @@ export function drawTile(
       );
       return;
     }
-    const mark = signOf(tile.art, r.h),
+    const name = textWidth(ui, tile.label, LETTER),
+      sign = signOf(tile.art, r.h),
+      // The name before a sign that says nothing more.
+      mark = !tile.value && name <= w && name > w - sign - 9 ? 0 : sign,
       left = x + (mark ? mark + 9 : 0),
       room = x + w - left,
-      name = textWidth(ui, tile.label, LETTER),
       besides = () => room - (value ? textWidth(ui, value, large) + 10 : 0);
     // A smaller value rather than half a word.
     if (r.h < TWO_LINES && name > besides()) large = LETTER;
     const beside = besides(),
       one = name <= beside;
-    if (tile.art)
+    if (tile.art && mark)
       drawArt(
         ui,
         typeof tile.art === "function"

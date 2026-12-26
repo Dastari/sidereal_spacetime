@@ -15,11 +15,14 @@ import { type CanvasUI, palette, rgba } from "../../toolkit";
 import type { IdlePicture } from "../pictures";
 import type { ScreenSource } from "../sheet-view";
 
+const ROOM = "map-room-";
 /** The rooms of the deck without a word, the place of the panel, and the way. */
 export function deckPicture(
   ways: StationWays,
   here: WayPlace,
   guide?: StationGuide,
+  /** The rooms can be pressed, and the one under the pointer lights up. */
+  use?: { press(room: string): void; over(room: string | undefined): void },
 ): IdlePicture {
   const { bounds, areas } = deckScene(ways.plan, here.wing, here.deck),
     [x0, y0, x1, y1] = bounds,
@@ -33,9 +36,29 @@ export function deckPicture(
       low = r.y + (r.h + (y1 - y0) * k) / 2,
       at = ([x, y]: readonly [number, number]) =>
         [left + (x - x0) * k, low - (y - y0) * k] as const,
-      line = Math.max(3, r.h * 0.022);
+      line = Math.max(3, r.h * 0.022),
+      hovered =
+        use &&
+        areas.find(
+          ({ id, press }) =>
+            press && (ui.hover === ROOM + id || ui.focus === ROOM + id),
+        )?.id;
+    use?.over(hovered);
     c.save();
-    for (const { loops, color, id } of areas) {
+    for (const { loops, color, id, label, press } of areas) {
+      if (use && press) {
+        const corners = loops[0]!.map(at),
+          [xs, ys] = [corners.map(([x]) => x), corners.map(([, y]) => y)],
+          rect = { x: Math.min(...xs), y: Math.min(...ys) };
+        ui.hits.push({
+          ...{ id: ROOM + id, label, action: () => use.press(id) },
+          rect: {
+            ...rect,
+            w: Math.max(...xs) - rect.x,
+            h: Math.max(...ys) - rect.y,
+          },
+        });
+      }
       c.beginPath();
       for (const loop of loops) {
         loop.forEach((point, i) =>
@@ -44,11 +67,15 @@ export function deckPicture(
         c.closePath();
       }
       c.fillStyle = color
-        ? rgba(color, id === here.room || id === guide?.to ? 0.95 : 0.55)
+        ? rgba(color, [here.room, guide?.to, hovered].includes(id) ? 1 : 0.5)
         : rgba(palette.muted, 0.16);
       c.fill();
       c.strokeStyle = "rgba(4,8,20,0.9)";
       c.lineWidth = Math.max(1, line * 0.35);
+      c.stroke();
+      if (id !== hovered) continue;
+      c.strokeStyle = palette.text;
+      c.lineWidth = line * 0.7;
       c.stroke();
     }
     c.lineJoin = c.lineCap = "round";
@@ -104,7 +131,19 @@ export function createMapSource(
           .sort((a, b) => a.distance! - b.distance!),
       }))
       .filter((area) => area.places.length),
-    quiet = deckPicture(ways, here);
+    quiet = deckPicture(ways, here),
+    pressed = deckPicture(ways, here, undefined, {
+      press(room) {
+        const place = places.find((it) => it.room === room);
+        if (place) choose(place)();
+      },
+      over(room) {
+        if (room === over) return;
+        over = room;
+        options.change();
+      },
+    });
+  let over: string | undefined;
   let area: (typeof areas)[number] | undefined,
     finding = false,
     chosen: { place: MapPlace; picture: IdlePicture } | undefined;
@@ -167,21 +206,19 @@ export function createMapSource(
           ...{ id: "areas", title: "Where to?", icon: "map-pin", back },
           tiles: areas.map((it) => ({
             ...{ id: it.id, label: nameText(it.name) },
-            art: (ui, r) => {
-              const s = Math.min(r.w, r.h) * 0.7;
-              ui.ctx.fillStyle = it.color;
-              ui.ctx.fillRect(
-                ...([r.x + (r.w - s) / 2, r.y + (r.h - s) / 2, s, s] as const),
-              );
-            },
+            ...{ art: "map-pin", color: it.color },
             run: go(() => (area = it)),
           })),
         };
+      const place = places.find(({ room }) => room === over),
+        room = ways.rooms.get(over ?? here.room);
       return {
         ...{ id: "map", title: "Map", icon: "map-pin" },
-        picture: (ui, r) => quiet(ui, r, 0),
-        headline: nameText(ways.rooms.get(here.room)?.name ?? "You are here"),
-        text: `You are here, deck ${here.deck}.`,
+        picture: (ui, r) => pressed(ui, r, 0),
+        headline: nameText(room?.name ?? "Station"),
+        text: place
+          ? `${walkingDistance(place.distance!)} from here.`
+          : `You are here, deck ${here.deck}.`,
         keys: [
           {
             ...{ id: "find", label: "Find a place", icon: "search" },
