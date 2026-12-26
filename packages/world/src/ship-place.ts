@@ -16,6 +16,7 @@
  * until the next step (ship-place.test.ts looks for writes that do not).
  */
 import type { Infer, InferSchema, ReducerCtx } from "spacetimedb/server";
+import { sightPastGiants } from "./giant-asteroids";
 import { spatialCell, withinSpaceDiscovery } from "@sidereal/sim/spatial-cells";
 import type world from "./index";
 import type * as tables from "./ship-place-tables";
@@ -203,7 +204,8 @@ function contactsOf(
       cx = cell.cellX,
       cy = cell.cellY;
     const sight =
-      observer.host && sightFromStation(db, observer.host, observer.id);
+        observer.host && sightFromStation(db, observer.host, observer.id),
+      past = sightPastGiants(db as object, systemId, () => observer);
     const shipIds: string[] = [];
     const nearIds: string[] = [];
     for (let i = 0; i < ships.length; i++) {
@@ -219,7 +221,8 @@ function contactsOf(
         Math.abs(Number(s.cellX) - cx) <= 1 &&
         Math.abs(Number(s.cellY) - cy) <= 1 &&
         withinSpaceDiscovery(observer, s) &&
-        (!sight || sight.ship(s))
+        (!sight || sight.ship(s)) &&
+        (!past || past(s))
       ) {
         shipIds.push(s.shipId);
         if (Math.hypot(s.x - x, s.y - y) <= HATCH_RANGE_M)
@@ -234,7 +237,8 @@ function contactsOf(
         Math.abs(Number(b.cellX) - cx) <= 1 &&
         Math.abs(Number(b.cellY) - cy) <= 1 &&
         withinSpaceDiscovery(observer, b) &&
-        (!sight || sight.thing(b, b.radius))
+        (!sight || sight.thing(b, b.radius)) &&
+        (!past || past(b))
       )
         bodyIds.push(b.bodyId);
     }

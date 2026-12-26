@@ -39,6 +39,13 @@ import {
   rockLookout,
   shipRockAhead,
 } from "./rock-ahead";
+import {
+  giantAsteroid,
+  giantAsteroidPlan,
+  nearbyGiantProjection,
+} from "./giant-asteroids";
+import { stepGiants } from "./giant-contents";
+import { nearbyGiantsView, setGiantAsteroid } from "./giant-placing";
 import * as freighters from "./freighters";
 import { freighter, freighterSwitch, freighterTrip } from "./freighter-tables";
 import * as pirates from "./pirate-ships";
@@ -1104,6 +1111,8 @@ const db = schema(
     shipTransit,
     shipAutopilot,
     shipRockAhead,
+    giantAsteroid,
+    giantAsteroidPlan,
     pirateBase,
     pirateShip,
     freighterSwitch,
@@ -1886,6 +1895,12 @@ export const ownRockAhead = db.view(
   { name: "own_rock_ahead", public: true },
   t.array(ownRockAheadProjection),
   auth.gameView(ownRockAheadView),
+);
+/** The giant asteroids around the player, and the inside of one for those who may know it. */
+export const nearbyGiantAsteroids = db.view(
+  { name: "nearby_giant_asteroids", public: true },
+  t.array(nearbyGiantProjection),
+  auth.gameView(nearbyGiantsView),
 );
 export const ownPirateNotices = db.view(
   { name: "own_pirate_notices", public: true },
@@ -2718,6 +2733,7 @@ function runWorldStep(ctx: StepContext, time: bigint, asleep: boolean) {
         (place) => mining.shipIn(ctx, id, place),
       );
       mining.stepRemains(ctx, id);
+      stepGiants(ctx, id);
       return stepSharedWorld(ctx, id, {
         preRead: {
           shipExists: (shipId) => {
@@ -5093,6 +5109,20 @@ export const operatorSetPirateBase = db.reducer(
 export const operatorSetWildGates = db.reducer(
   { operationId: t.string(), on: t.bool() },
   withComponentSnapshots(setWildGates),
+);
+/** A giant asteroid (#1752): in no world until somebody places it. Without a plan it is taken away. */
+export const operatorSetGiantAsteroid = db.reducer(
+  {
+    operationId: t.string(),
+    id: t.string(),
+    systemId: t.string(),
+    x: t.f64(),
+    y: t.f64(),
+    shellJson: t.string(),
+    heartJson: t.string(),
+    contentsJson: t.string(),
+  },
+  withComponentSnapshots(setGiantAsteroid),
 );
 /** Supply ships that fly near players and can be attacked (#1441): off until somebody turns them on. */
 export const operatorSetFreighters = db.reducer(

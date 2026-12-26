@@ -1,3 +1,4 @@
+import type { SeenGiant } from "./mining/look/giants";
 import type { ShipStrike } from "./environment/area-strike";
 import type { AreaView } from "./environment/area-view";
 import {
@@ -632,6 +633,8 @@ export type SceneState = {
   dead?: boolean;
   vistaId?: string;
   spaceRegion?: SpaceRegion;
+  /** Giant asteroids near by, with their inside if the player may know it (#1752). */
+  giants?: readonly SeenGiant[];
   /** A free camera (#876): whole decks of a station within this reach, closed doors or not. */
   overview?: { readonly reachM: number };
   /** Active scripted station scene (#876): local-only camera and player puppet pose; keeps interior visibility rules. */
@@ -3708,6 +3711,7 @@ async function buildWorld(
       reducedMotion: state.reducedMotion ?? false,
       reducedFlash: state.reducedFlash,
       bodies: wholeBodies,
+      giants: focusedBodyId ? undefined : state.giants,
       sight: bodies,
       ships: () =>
         [...(remoteShips?.seen() ?? [])].map(({ center, radius }) => ({

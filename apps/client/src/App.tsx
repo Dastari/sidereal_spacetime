@@ -7774,6 +7774,7 @@ export default function App({
               ...shipSalvageBeams(salvagePiles),
             ]
           : [],
+      giants: ready && c ? [...c.db.nearbyGiantAsteroids.iter()] : [],
       mining:
         ready && c && actor?.connected
           ? miningForScene({

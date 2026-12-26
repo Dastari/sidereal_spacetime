@@ -15,6 +15,7 @@ import {
   type ShipMotionRow,
 } from "./ship-motion";
 import { upsertActiveCharacterSession } from "./character-selection";
+import { TEST_HEART, TEST_SHELL } from "./giant-test-plan";
 import { endAreaReady } from "./ship-area";
 import { saveShipMotion, shipBelowChanged } from "./ship-place";
 
@@ -259,6 +260,45 @@ test("with passes a player sees the same ships as before, at every border and be
     }
   expect([seen, hidden]).toEqual([16, 12]);
   w.expectPlaces("after all of it");
+});
+
+test("no pass shows a ship in a giant asteroid, and who looks in through its mouth sees it", () => {
+  const system = shipMotionOf<ShipMotionRow>(w.db, other.shipId)!.systemId,
+    [X, Y] = [60_000, 40_000];
+  w.operator((ctx) =>
+    worldModule.operatorSetGiantAsteroid(ctx, {
+      ...{ operationId: "area-giant", id: "lump", systemId: system },
+      ...{ x: X, y: Y, contentsJson: "" },
+      shellJson: JSON.stringify(TEST_SHELL),
+      heartJson: JSON.stringify(TEST_HEART),
+    }),
+  );
+  const sees = () =>
+      ask<Row>("visibleShipMotion", w.own(reader)).some(
+        (r) => r.shipId === other.shipId,
+      ),
+    /** Of the cells around the ship, for anybody who has a right pass from elsewhere. */
+    shown = () =>
+      [...w.db.shipArea.iter()].some((r: any) => r.shipId === other.shipId);
+  for (const [what, from, to, seen] of [
+    ["beside each other outside", [0, -300], [40, -300], true],
+    ["behind the rock", [0, 260], [0, 30], false],
+    ["looking in", [0, -260], [0, 30], true],
+    ["both inside", [30, 30], [0, 30], true],
+    ["looking out", [0, 30], [0, -260], true],
+    ["out again", [0, 700], [100, 700], true],
+  ] as const) {
+    w.place(reader, X + from[0], Y + from[1]);
+    w.place(other, X + to[0], Y + to[1]);
+    w.step();
+    w.expectAsBefore(reader, what);
+    w.expectAsBefore(other, what);
+    expect(sees(), what).toBe(seen);
+    expect(shown(), what).toBe(to[1] !== 30);
+  }
+  // Two seconds after the asteroid is out of reach the passes come back.
+  w.step(60);
+  expect(w.passes(reader)).toHaveLength(AREA_NEIGHBOURS.length);
 });
 
 describe("a flight", () => {

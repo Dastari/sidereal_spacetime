@@ -99,6 +99,8 @@ const PRIVATE_TABLES = [
   "inventory_container",
   "ship_world_motion",
   "station_camera_watch",
+  "giant_asteroid",
+  "giant_asteroid_plan",
   "station_state",
   "station_screen_pick",
   "station_screen_watch",
@@ -747,6 +749,9 @@ export async function areaPassSmoke(options: {
     views.unsubscribe();
   }
 }
+=====
+}
+
 /** `own_station_state` (#1816): told to those on the station, without who caused it, until they leave. */
 export async function stationStateLeakSmoke(
   staff: DbConnection,

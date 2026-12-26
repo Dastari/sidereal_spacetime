@@ -33,6 +33,12 @@ import { MINING_LIMITS, veinAppearanceForMaterial } from "@sidereal/sim/mining";
 import { CARVING, isMassive } from "@sidereal/sim/rock-carving";
 import { cellAt, cellOnLine } from "@sidereal/sim/rock-pieces";
 import type { SpaceMover } from "./shared-world-physics";
+import {
+  giantById,
+  giantsAlong,
+  sightPastGiants,
+  type GiantReadDb,
+} from "./giant-asteroids";
 import { placedCellOf } from "./ship-place";
 import {
   cutRockPiece,
@@ -85,7 +91,8 @@ export interface AsteroidRockStateRow {
   cellsLeft: string;
 }
 
-export interface FieldReadDb extends PieceReadDb, KeepClearDb, SecretDb {
+export interface FieldReadDb
+  extends PieceReadDb, KeepClearDb, SecretDb, GiantReadDb {
   systemMapDefinition?: {
     id: {
       find(
@@ -433,6 +440,7 @@ export function nearbyProceduralFieldRocks(
   );
   const seen = new Set<string>();
   const result: ProceduralFieldRock[] = [];
+  const past = sightPastGiants(db, systemId, () => observer);
   for (const entry of compiled.fields) {
     for (const cell of cells) {
       const rocks = cachedFieldRocksInCell(
@@ -446,7 +454,7 @@ export function nearbyProceduralFieldRocks(
         if (!withinSpaceDiscovery(observer, rock)) continue;
         const state = db.asteroidRockState?.rockId.find(rock.id);
         if (state && (state.respawnCount > 0 || state.depleted)) continue;
-        if (!inStation(rock)) {
+        if (!inStation(rock) && (!past || past(rock))) {
           seen.add(rock.id);
           result.push(rock);
         }
@@ -462,14 +470,19 @@ export function nearbyProceduralFieldRocks(
       cell.cellY,
     )) {
       if (seen.has(rock.id)) continue;
-      if (withinSpaceDiscovery(observer, rock) && !inStation(rock)) {
+      if (
+        withinSpaceDiscovery(observer, rock) &&
+        !inStation(rock) &&
+        (!past || past(rock))
+      ) {
         seen.add(rock.id);
         result.push(rock);
       }
     }
   }
   for (const row of rockPiecesIn(db, systemId, cells))
-    if (withinSpaceDiscovery(observer, row)) result.push(pieceAsRock(row).rock);
+    if (withinSpaceDiscovery(observer, row) && (!past || past(row)))
+      result.push(pieceAsRock(row).rock);
   return result;
 }
 
@@ -686,8 +699,11 @@ export function fieldRocksAlong(
   pad: number,
   inStation?: InStation,
 ): ProceduralFieldRock[] {
-  const compiled = compiledFieldsFor(db, systemId);
-  if (!compiled || !compiled.fields.length) return [];
+  const found = giantsAlong(db, systemId, from, to, pad).map(
+      ({ rock }) => rock,
+    ),
+    compiled = compiledFieldsFor(db, systemId);
+  if (!compiled || !compiled.fields.length) return found;
 
   const reach = pad + compiled.maxRockRadius + 2,
     minX = Math.min(from.x, to.x) - reach,
@@ -706,8 +722,7 @@ export function fieldRocksAlong(
     cells: { cellX: number; cellY: number }[] = [];
   const dx = to.x - from.x,
     dy = to.y - from.y,
-    far = dx * dx + dy * dy,
-    found: ProceduralFieldRock[] = [];
+    far = dx * dx + dy * dy;
   // A long way crosses few of the cells around it.
   const beside = Math.sqrt(far) * (reach + W * Math.SQRT1_2);
   for (let cellX = Math.floor(minX / W); cellX <= maxX / W; cellX++)
@@ -765,6 +780,8 @@ export function solidCells(
   db: FieldReadDb,
   rock: Pick<ProceduralFieldRock, "id" | "x" | "y" | "radius" | "seed">,
 ) {
+  const giant = giantById(db, rock.id);
+  if (giant) return giant.form;
   const piece = isPieceId(rock.id)
     ? db.asteroidRockPiece?.id.find(rock.id)
     : undefined;
@@ -809,8 +826,14 @@ export function massiveFieldRocksAlong(
   hullM: number,
 ) {
   const compiled = compiledFieldsFor(db, systemId),
-    found = new Map<string, ProceduralFieldRock>();
-  if (!compiled || !isMassive(compiled.maxRockRadius)) return [];
+    found = new Map(
+      giantsAlong(db, systemId, from, to, hullM).map(({ rock }) => [
+        rock.id,
+        rock,
+      ]),
+    );
+  if (!compiled || !isMassive(compiled.maxRockRadius))
+    return [...found.values()];
   const dx = to.x - from.x,
     dy = to.y - from.y,
     pad = hullM + compiled.maxRockRadius + 2;
@@ -1010,7 +1033,8 @@ export function nearbyRockForms(
 ) {
   const compiled = compiledFieldsFor(db, systemId);
   if (!compiled?.fields.length) return [];
-  const cells = neighboringSpatialCells(
+  const past = sightPastGiants(db, systemId, () => observer),
+    cells = neighboringSpatialCells(
       placedCellOf(observer)?.() ?? spatialCell(observer),
     ),
     ids = new Set(
@@ -1032,7 +1056,12 @@ export function nearbyRockForms(
   for (const row of rockPiecesIn(db, systemId, cells)) ids.add(row.id);
   return [...ids].flatMap((id) => {
     const found = resolveProceduralFieldRock(db, systemId, id);
-    if (!found || !withinSpaceDiscovery(observer, found.rock)) return [];
+    if (
+      !found ||
+      !withinSpaceDiscovery(observer, found.rock) ||
+      (past && !past(found.rock))
+    )
+      return [];
     const { rock, state } = found,
       piece = isPieceId(id) ? db.asteroidRockPiece?.id.find(id) : undefined,
       form = solidCells(db, rock),

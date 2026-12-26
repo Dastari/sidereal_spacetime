@@ -192,6 +192,7 @@ import OperatorSetDeveloperGrantReducer from "./operator_set_developer_grant_red
 import OperatorSetFactionPolicyReducer from "./operator_set_faction_policy_reducer";
 import OperatorSetFactoryCratePolicyReducer from "./operator_set_factory_crate_policy_reducer";
 import OperatorSetFreightersReducer from "./operator_set_freighters_reducer";
+import OperatorSetGiantAsteroidReducer from "./operator_set_giant_asteroid_reducer";
 import OperatorSetItemLookReducer from "./operator_set_item_look_reducer";
 import OperatorSetPirateBaseReducer from "./operator_set_pirate_base_reducer";
 import OperatorSetPlayerLimitReducer from "./operator_set_player_limit_reducer";
@@ -380,6 +381,7 @@ import NearShipExhaustRow from "./near_ship_exhaust_table";
 import NearShipMotionRow from "./near_ship_motion_table";
 import NearbyFieldAsteroidsRow from "./nearby_field_asteroids_table";
 import NearbyFieldRockVeinsRow from "./nearby_field_rock_veins_table";
+import NearbyGiantAsteroidsRow from "./nearby_giant_asteroids_table";
 import NearbyRockShapesRow from "./nearby_rock_shapes_table";
 import OwnAbilitiesRow from "./own_abilities_table";
 import OwnActiveCharacterRow from "./own_active_character_table";
@@ -735,6 +737,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, NearbyFieldRockVeinsRow),
+  nearbyGiantAsteroids: __table({
+    name: 'nearby_giant_asteroids',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, NearbyGiantAsteroidsRow),
   nearbyRockShapes: __table({
     name: 'nearby_rock_shapes',
     indexes: [
@@ -2514,6 +2523,7 @@ const reducersSchema = __reducers(
   __reducerSchema("operator_set_faction_policy", OperatorSetFactionPolicyReducer),
   __reducerSchema("operator_set_factory_crate_policy", OperatorSetFactoryCratePolicyReducer),
   __reducerSchema("operator_set_freighters", OperatorSetFreightersReducer),
+  __reducerSchema("operator_set_giant_asteroid", OperatorSetGiantAsteroidReducer),
   __reducerSchema("operator_set_item_look", OperatorSetItemLookReducer),
   __reducerSchema("operator_set_pirate_base", OperatorSetPirateBaseReducer),
   __reducerSchema("operator_set_player_limit", OperatorSetPlayerLimitReducer),

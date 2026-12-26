@@ -1,4 +1,4 @@
-import { clamp } from "./noise";
+import { clamp } from "@sidereal/sim/rock-noise";
 
 /** A map in plan view over the cells of a rock, in metres from its middle; `z` is -y of the world. */
 export type PlanMap = (x: number, z: number) => number;
